@@ -31,16 +31,24 @@ final class KitTemplatesTests: XCTestCase {
         XCTAssertEqual(euclideousKitTemplate(id: "nope").id, "gm")    // unknown ⇒ gm
     }
 
-    // §3.5/§0.4/§5 release line — APPS shows only ABLETON, MICROTONIC, RUISMAKER; HARDWARE every row except SP-404MKII.
+    // QUALITY PASS (2026-11-26): ABLETON + MICROTONIC removed (not on iOS); the verified iOS apps now show in release; only
+    // the unverified ones (AR-909, GADGET, SP-404MKII) stay DEBUG-only.
     func testCommunityFilter() {
-        let release = euclideousKitTemplatesForPicker(includeCommunity: false)
-        let relApps = release.filter { $0.group == .apps }.map { $0.id }
-        XCTAssertEqual(relApps, ["ableton", "microtonic", "ruismaker"])
-        let relHw = release.filter { $0.group == .hardware }.map { $0.id }
-        XCTAssertFalse(relHw.contains("sp404mk2"))
-        XCTAssertTrue(relHw.contains("tr8s") && relHw.contains("mpc-classic") && relHw.contains("tr06") && relHw.contains("volca-beats"))
-        let dev = euclideousKitTemplatesForPicker(includeCommunity: true).map { $0.id }
-        XCTAssertTrue(dev.contains("gadget") && dev.contains("digistix") && dev.contains("sp404mk2") && dev.contains("ruismaker-fm"))
+        let ids = euclideousKitTemplates.map { $0.id }
+        XCTAssertFalse(ids.contains("ableton"), "Ableton (not an iOS app) removed")
+        XCTAssertFalse(ids.contains("microtonic"), "Microtonic (desktop only) removed")
+        let release = Set(euclideousKitTemplatesForPicker(includeCommunity: false).map { $0.id })
+        for v in ["ruismaker", "ruismaker-fm", "egdr808", "egpulse", "hammerhead", "mv08", "beathawk", "fac-drumkit", "gr16", "koala", "digistix", "va-drum-sm", "va-drum2"] {
+            XCTAssertTrue(release.contains(v), "\(v) should be release-visible after verification")
+        }
+        let dev = Set(euclideousKitTemplatesForPicker(includeCommunity: true).map { $0.id })
+        for c in ["ar909", "gadget", "sp404mk2"] {
+            XCTAssertFalse(release.contains(c), "\(c) stays community/hidden in release")
+            XCTAssertTrue(dev.contains(c), "\(c) still shows in a DEBUG build")
+        }
+        // HARDWARE unchanged by the pass — all verified, SP-404MKII still community.
+        let relHw = release.filter { ["tr8s", "mpc-classic", "tr06", "volca-beats"].contains($0) }
+        XCTAssertEqual(relHw.count, 4)
     }
 
     // §7.5 — shared maps: TR-8 and TR-909 have identical ranks; TR-1000's key 47 is NOT in its keys (so the UI shows the GM name).

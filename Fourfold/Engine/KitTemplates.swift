@@ -35,6 +35,9 @@ private let trRanks = rk([(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), 
 private let trKeys: K = [(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (43, "LT"), (46, "OH"), (47, "MT"), (49, "CRASH"), (50, "HT"), (51, "RIDE")]
 private let chromRanks = rk([(36, "PAD 1"), (37, "PAD 2"), (38, "PAD 3"), (39, "PAD 4"), (40, "PAD 5"), (41, "PAD 6"), (42, "PAD 7"), (43, "PAD 8")])
 private let chromKeys: K = chromRanks.map { ($0.note, $0.name) } + [(44, "PAD 9"), (45, "PAD 10"), (46, "PAD 11"), (47, "PAD 12"), (48, "PAD 13"), (49, "PAD 14"), (50, "PAD 15"), (51, "PAD 16")]
+// DigiStix: 16 pads CONTIGUOUS from note 48 (community sheet) — not the chrom-from-36 grid.
+private let chrom48Ranks = rk([(48, "PAD 1"), (49, "PAD 2"), (50, "PAD 3"), (51, "PAD 4"), (52, "PAD 5"), (53, "PAD 6"), (54, "PAD 7"), (55, "PAD 8")])
+private let chrom48Keys: K = chrom48Ranks.map { ($0.note, $0.name) } + [(56, "PAD 9"), (57, "PAD 10"), (58, "PAD 11"), (59, "PAD 12"), (60, "PAD 13"), (61, "PAD 14"), (62, "PAD 15"), (63, "PAD 16")]
 
 private func row(_ id: String, _ name: String, _ group: EuclideousKitTemplateGroup, _ conf: EuclideousKitTemplateConfidence,
                  ranks: [EuclideousKitRank], keys: K) -> EuclideousKitTemplate {
@@ -45,44 +48,44 @@ private func row(_ id: String, _ name: String, _ group: EuclideousKitTemplateGro
 let euclideousKitTemplates: [EuclideousKitTemplate] = [
     row("gm", "GM", .gm, .verified, ranks: gmRanks, keys: gmKeys),
 
-    // APPS
-    row("ableton", "ABLETON", .apps, .secondary, ranks: chromRanks, keys: chromKeys),
-    row("ar909", "AR-909", .apps, .community,
-        ranks: rk([(36, "KICK"), (40, "RIM"), (37, "SNR"), (41, "CLAP"), (38, "CH"), (42, "LT"), (39, "OH"), (46, "CRASH")]),
-        keys: [(36, "KICK"), (37, "SNR"), (38, "CH"), (39, "OH"), (40, "RIM"), (41, "CLAP"), (42, "LT"), (43, "MT"), (44, "HT"), (45, "RIDE"), (46, "CRASH")]),
-    row("beathawk", "BEATHAWK", .apps, .community, ranks: chromRanks, keys: chromKeys),
-    row("digistix", "DIGISTIX", .apps, .community,
-        ranks: rk([(48, "KICK"), (54, "RIM"), (49, "SNR"), (53, "CLAP"), (50, "CH"), (58, "LT"), (51, "OH"), (60, "CRASH")]),
-        keys: [(48, "KICK"), (49, "SNR"), (50, "CH"), (51, "OH"), (52, "KICK 2"), (53, "CLAP"), (54, "RIM"), (55, "PERC"), (56, "HT"), (57, "MT"), (58, "LT"), (59, "F TOM"), (60, "CRASH"), (61, "SHAKER"), (62, "RIDE"), (63, "TAMB")]),
-    row("egpulse", "EG PULSE", .apps, .community,
-        ranks: rk([(36, "PAD 1"), (38, "PAD 2"), (42, "PAD 3"), (46, "PAD 4"), (49, "PAD 5"), (50, "PAD 6"), (47, "PAD 7"), (43, "PAD 8")]),
-        keys: [(36, "PAD 1"), (38, "PAD 2"), (42, "PAD 3"), (46, "PAD 4"), (49, "PAD 5"), (50, "PAD 6"), (47, "PAD 7"), (43, "PAD 8"), (37, "PAD 9"), (39, "PAD 10"), (40, "PAD 11"), (41, "PAD 12"), (44, "PAD 13"), (45, "PAD 14"), (48, "PAD 15"), (51, "PAD 16")]),
-    row("egdr808", "EGDR808", .apps, .community,
+    // APPS — iOS only. Maps verified 2026-11-26 against the community "iOS Drum Apps MIDI Layouts" master sheet (Frank303)
+    // + each app's docs (sources in the status log). ABLETON (Live is not on iOS) and MICROTONIC (desktop VST/AU only, no iOS
+    // build) were REMOVED. Verified apps are `.secondary` (shown in release); AR-909 / GADGET stay `.community` (exact notes
+    // unconfirmed — DEBUG only). Alphabetical; ids are stable (a saved doc's kitTemplate id survives).
+    row("beathawk", "BEATHAWK", .apps, .secondary, ranks: chromRanks, keys: chromKeys),   // 16 pads chromatic from 36 (sheet)
+    row("digistix", "DIGISTIX", .apps, .secondary, ranks: chrom48Ranks, keys: chrom48Keys),   // 16 pads CONTIGUOUS from 48 (sheet); voices depend on the loaded kit, so PAD n
+    row("egpulse", "EG PULSE", .apps, .secondary,   // the factory GM-scatter default (sheet): Pad 1-4 = kick/snare/closed-hat/open-hat
+        ranks: rk([(36, "KICK"), (38, "SNR"), (42, "CH"), (46, "OH"), (49, "PAD 5"), (50, "PAD 6"), (47, "PAD 7"), (43, "PAD 8")]),
+        keys: [(36, "KICK"), (38, "SNR"), (42, "CH"), (46, "OH"), (49, "PAD 5"), (50, "PAD 6"), (47, "PAD 7"), (43, "PAD 8"), (37, "PAD 9"), (39, "PAD 10"), (40, "PAD 11"), (41, "PAD 12"), (44, "PAD 13"), (45, "PAD 14"), (48, "PAD 15"), (51, "PAD 16")]),
+    row("egdr808", "EGDR808", .apps, .secondary,
         ranks: rk([(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (43, "LT"), (46, "OH"), (49, "CYM")]),
         keys: [(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (43, "LT"), (46, "OH"), (47, "MT"), (49, "CYM"), (50, "HT"), (56, "COWB")]),
-    row("fac-drumkit", "FAC DRUMKIT", .apps, .community, ranks: chromRanks, keys: chromKeys),
-    row("gadget", "GADGET", .apps, .community, ranks: chromRanks, keys: chromKeys),
-    row("gr16", "GR-16", .apps, .community, ranks: chromRanks, keys: chromKeys),
-    row("hammerhead", "HAMMERHEAD", .apps, .community,
+    row("fac-drumkit", "FAC DRUMKIT", .apps, .secondary, ranks: chromRanks, keys: chromKeys),
+    row("gr16", "GR-16", .apps, .secondary, ranks: chromRanks, keys: chromKeys),
+    row("hammerhead", "HAMMERHEAD", .apps, .secondary,
         ranks: rk([(36, "KICK"), (45, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (48, "SNR 2"), (46, "OH"), (50, "COWB")]),
         keys: [(36, "KICK"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (45, "RIM"), (46, "OH"), (48, "SNR 2"), (50, "COWB"), (49, "KICK"), (51, "SNR"), (54, "CLAP"), (56, "RIM"), (58, "SNR 2"), (61, "COWB"), (63, "CH"), (66, "OH")]),
-    row("koala", "KOALA", .apps, .community, ranks: chromRanks, keys: chromKeys),
-    row("microtonic", "MICROTONIC", .apps, .secondary, ranks: chromRanks, keys: chromKeys),
-    row("mv08", "MV08", .apps, .community,
+    row("koala", "KOALA", .apps, .secondary, ranks: chromRanks, keys: chromKeys),   // default pad note offset 36 (Koala manual)
+    row("mv08", "MV08", .apps, .secondary,
         ranks: rk([(60, "KICK"), (66, "RIM"), (61, "SNR"), (62, "CLAP"), (70, "CH"), (63, "LT"), (69, "OH"), (68, "CYM")]),
         keys: [(60, "KICK"), (61, "SNR"), (62, "CLAP"), (63, "LT"), (64, "MT"), (65, "HT"), (66, "RIM"), (67, "BELL"), (68, "CYM"), (69, "OH"), (70, "CH"), (71, "L CNGA"), (72, "M CNGA"), (73, "H CNGA"), (74, "CLAVE"), (75, "MARACA")]),
     row("ruismaker", "RUISMAKER", .apps, .secondary,
         ranks: rk([(49, "KICK"), (61, "HT"), (51, "SNR"), (54, "CLAP"), (63, "CH"), (56, "LT"), (66, "OH"), (58, "MT")]),
         keys: [(49, "KICK"), (51, "SNR"), (54, "CLAP"), (56, "LT"), (58, "MT"), (61, "HT"), (63, "CH"), (66, "OH")]),
-    row("ruismaker-fm", "RUISMAKER FM", .apps, .community,
-        ranks: rk([(49, "KICK"), (54, "FX1"), (51, "SNR"), (51, "SNR"), (58, "CH"), (56, "FX2"), (61, "OH"), (61, "OH")]),
+    row("ruismaker-fm", "RUISMAKER FM", .apps, .secondary,   // six voices (sheet); the last two ranks repeat the hats to fill 8
+        ranks: rk([(49, "KICK"), (51, "SNR"), (54, "FX1"), (56, "FX2"), (58, "CH"), (61, "OH"), (58, "CH"), (61, "OH")]),
         keys: [(49, "KICK"), (51, "SNR"), (54, "FX1"), (56, "FX2"), (58, "CH"), (61, "OH")]),
-    row("va-drum-sm", "VA DRUM SM", .apps, .community,
+    row("va-drum-sm", "VA DRUM SM", .apps, .secondary,
         ranks: rk([(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (45, "LT"), (46, "OH"), (49, "CYM")]),
         keys: [(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (40, "KICK 2"), (41, "LT 2"), (42, "CH"), (43, "MT 2"), (44, "HT 2"), (45, "LT"), (46, "OH"), (47, "MT"), (48, "HT"), (49, "CYM"), (50, "COWB"), (51, "SNR 2")]),
-    row("va-drum2", "VA DRUM2", .apps, .community,
+    row("va-drum2", "VA DRUM2", .apps, .secondary,
         ranks: rk([(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (40, "CH"), (42, "LT"), (41, "OH"), (45, "CYM")]),
         keys: [(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (40, "CH"), (41, "OH"), (42, "LT"), (43, "MT"), (44, "HT"), (45, "CYM"), (46, "COWB"), (47, "L CNGA"), (48, "M CNGA"), (49, "H CNGA"), (50, "MARACA"), (51, "CLAVE"), (52, "KICK 2"), (53, "RIM 2"), (54, "SNR 2"), (55, "CLAP 2"), (56, "CH 2"), (57, "OH 2"), (58, "LT 2"), (59, "MT 2"), (60, "HT 2"), (61, "CRASH"), (62, "RIDE")]),
+    // APPS — community / unverified (DEBUG only): exact notes not confirmed against a source.
+    row("ar909", "AR-909", .apps, .community,
+        ranks: rk([(36, "KICK"), (40, "RIM"), (37, "SNR"), (41, "CLAP"), (38, "CH"), (42, "LT"), (39, "OH"), (46, "CRASH")]),
+        keys: [(36, "KICK"), (37, "SNR"), (38, "CH"), (39, "OH"), (40, "RIM"), (41, "CLAP"), (42, "LT"), (43, "MT"), (44, "HT"), (45, "RIDE"), (46, "CRASH")]),
+    row("gadget", "GADGET", .apps, .community, ranks: chromRanks, keys: chromKeys),   // drum-gadget pad notes are fixed but undocumented — unverified
 
     // HARDWARE
     row("circuit-rhythm", "CIRCUIT RHYTHM", .hardware, .verified,
