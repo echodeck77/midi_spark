@@ -4108,7 +4108,6 @@ struct PluginState: Codable, Equatable {
     var euclideousLinesResolved: [EuclidLine] {
         let L = euclideousLines
         let isGenuinelyFresh = (L == nil)
-        let defKitNotes = defaultKitNotesResolved, defKitVel = defaultKitVelResolved   // KIT CARD V2 §2.1: the session default (nil ⇒ GM)
         return (0..<4).map { i in
             var line = i < (L ?? []).count ? L![i] : Self.euclideousDefaultLine(i)
             // LEGATO REMOVED FROM A LANE'S GATE (2026-10-19): a stored 100% (an older session, or one set before this) loads as 99% — the UI and the engine (which are fed from
@@ -4118,10 +4117,8 @@ struct PluginState: Codable, Equatable {
             if line.isUntouchedLane { line.useRiff = true }
             if let g = line.gate, g > euclideousLaneGateMax { line.gate = euclideousLaneGateMax }
             if let g = line.notesGate, g > euclideousLaneGateMax { line.notesGate = euclideousLaneGateMax }
-            // KIT CARD V2 §2.1: a lane that FOLLOWS the session default plays/shows defaultKit — baked HERE (the one resolve point) so
-            // the snapshot and the UI agree; the explicit flag is kept true so the resolved line still reads as following. nil default ⇒
-            // GM ⇒ byte-identical to a fresh GM lane (golden unchanged by construction).
-            if line.kitFollowsDefaultResolved { line.kitNotes = defKitNotes; line.kitVel = defKitVel; line.kitFollowsDefault = true }
+            // DRUM SWAP (ferry 2026-11-29, §6): KIT mode is removed — the KIT CARD V2 default-kit baking is gone. A DRUM lane's
+            // note comes from `drumNote` (read into `EuclideousKitSnap` in SnapshotBuilder); `kitNotes`/`defaultKit` stay decodable, unread.
             if line.resetSteps == nil {
                 // §9: "new pages: 1 step" is a MIGRATION rule, not `resetStepsResolved`'s own raw default
                 // (that accessor's nil-default is OFF, deliberately — see its own doc comment) — a

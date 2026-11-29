@@ -545,9 +545,7 @@ enum SnapshotBuilder {
                             kit.swapOf[li] = l.swapOfResolved
                             kit.swapMask[li] = euclideousSwapPattern(hits: l.swapHitsResolved, of: l.swapOfResolved, offset: l.swapOffsetResolved, custom: l.swapCustomResolved)
                         }
-                    case .kit:
-                        let n = l.kitNotesResolved, v = l.kitVelResolved
-                        for r in 0..<8 { kit.notes[li * 8 + r] = n[r]; kit.vel[li * 8 + r] = v[r] }
+                    case .kit: break   // DRUM SWAP (ferry 2026-11-29, §6): KIT mode is removed — `laneModeResolved` never returns .kit (it coerces to .drum); the case stays only for the exhaustive switch.
                     case .melodic: break   // on == false; nothing to fill
                     }
                 }
