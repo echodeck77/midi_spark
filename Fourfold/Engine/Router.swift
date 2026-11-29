@@ -3882,7 +3882,17 @@ final class Router {
                                  let ph = euclideousLaneChainPhase(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: t, chains: chains, legacySpanBeats: ladderSpanBeats)
                                  return ph.rawIsHit ? euclidTickDelay[ph.raw] : 0
                              }, fill: fillPlan) { tick, mTickBeat, _, _ in
-                    if kitLane { fillKitPool(lineIndex) }   // KIT SOURCE §2.1: the pool is the 8 kit notes; no CANON / sources / stacked build
+                    if kitLane {
+                        fillKitPool(lineIndex)   // KIT SOURCE §2.1: the pool is the 8 kit notes; no CANON / sources / stacked build
+                        // DRUM SWAP (ferry 2026-11-29, §2.2/§2.3): on a hit with count i (hits since the RHYTHM origin — a pure closed form via `chains.hitsBefore`, 0 at transport start and at each RESETS rhythm restart, spanning restarts), if the swap pattern's cell (i mod OF) is lit, every note the lane sends this hit uses swapNote in place of the drum note. The DRUM pool is one note ×8, so overwriting it here covers riff + stack, and the ratchet / FILL / ALT deferred strikes carry the chosen pitch, legato / note-off refcount on the emitted note — all follow swapNote for free. Off / unlit ⇒ byte-identical.
+                        if euclideousKit.swapActiveLane(lineIndex) {
+                            let i = chains.hitsBefore(tick, sub: sub, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits)
+                            if euclideousSwapActive(index: i, on: true, mask: euclideousKit.swapMask[lineIndex], of: euclideousKit.swapOf[lineIndex]) {
+                                let sn = Int(euclideousKit.swapNote[lineIndex])
+                                for r in 0..<8 { globalSrcBuf[r].note = sn }
+                            }
+                        }
+                    }
                     else if canonLane { refreshCanonStack(beat: mTickBeat, delayBeats: canonDelayBeats, lane: lineIndex, plan: lanePlan, mask: laneKey) }   // CHORD CANON: this lane's own pool, `d` beats back
                     else if !laneIsDefault { refreshLaneStack(plan: lanePlan, mask: laneKey, atBeat: mTickBeat) }   // INPUTS: this lane's own chips and mode
                     else {
