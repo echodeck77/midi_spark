@@ -438,4 +438,66 @@ final class RestartEditorUITests: XCTestCase {
         euclideousApplyRestartEdit(.source(rhythm: true, lane: 2), to: &l, lane: 2, pin: nil)   // back to the lane's own
         XCTAssertNil(l.restartRhythmSource, "stored as nil, not as an explicit own lane"); XCTAssertFalse(euclideousLockDeviated(line: l, from: f))
     }
+
+    // MARK: AMEND 2 — the reset buttons (§2 / §5)
+    private func lit(_ l: EuclidLine, lane: Int = 0) -> (lane: Bool, rhythm: Bool, melody: Bool) { euclideousResetsButtonsLit(euclideousRestartSettings(line: l, lane: lane)) }
+    private func tap(_ b: EuclideousResetsButton, _ l: EuclidLine, lane: Int = 0) -> EuclidLine { var m = l; euclideousApplyResetsButton(b, to: &m, lane: lane); return m }
+
+    func testResetsButtonLitStates() {   // §5.1 / §1.3
+        XCTAssertFalse(lit(pinned()).lane || lit(pinned()).rhythm || lit(pinned()).melody, "none lit = free")
+        var r = pinned(); r.restartRhythmBars = [2]; r.restartRhythmOn = true
+        XCTAssertEqual([lit(r).lane, lit(r).rhythm, lit(r).melody], [false, true, false], "RHYTHM: withRhythm off + active rhythm")
+        var la = r; la.restartMelodyWithRhythm = true
+        XCTAssertEqual([lit(la).lane, lit(la).rhythm, lit(la).melody], [true, false, false], "LANE: withRhythm on + active rhythm")
+        var me = pinned(); me.restartMelodyPasses = [2]; me.restartMelodyOn = true
+        XCTAssertEqual([lit(me).lane, lit(me).rhythm, lit(me).melody], [false, false, true], "MELODY: active melody")
+        var both = r; both.restartMelodyPasses = [3]; both.restartMelodyOn = true
+        XCTAssertEqual([lit(both).lane, lit(both).rhythm, lit(both).melody], [false, true, true], "RHYTHM + MELODY can both be lit")
+    }
+    func testResetsFromNone() {   // §5.2
+        let la = tap(.lane, pinned())
+        XCTAssertEqual(la.restartRhythmChainResolved.links, [1]); XCTAssertTrue(la.restartMelodyWithRhythmResolved); XCTAssertTrue(lit(la).lane)
+        XCTAssertEqual(euclideousResetsButtonStripTarget(.lane, line: pinned(), lane: 0)?.rhythm, true, "LANE from none opens the rhythm strip")
+        let r = tap(.rhythm, pinned())
+        XCTAssertEqual(r.restartRhythmChainResolved.links, [1]); XCTAssertFalse(r.restartMelodyWithRhythmResolved); XCTAssertTrue(lit(r).rhythm)
+        XCTAssertEqual(euclideousResetsButtonStripTarget(.rhythm, line: pinned(), lane: 0)?.rhythm, true)
+        let m = tap(.melody, pinned())
+        XCTAssertEqual(m.restartMelodyChainResolved.links, [1]); XCTAssertFalse(m.restartMelodyWithRhythmResolved); XCTAssertTrue(lit(m).melody)
+        XCTAssertEqual(euclideousResetsButtonStripTarget(.melody, line: pinned(), lane: 0)?.rhythm, false)
+    }
+    func testResetsLaneCarryOver() {   // §5.3
+        var lane = pinned(); lane.restartRhythmBars = [2, 1, 1]; lane.restartRhythmUnit = .bar; lane.restartRhythmOn = true; lane.restartMelodyWithRhythm = true
+        let r = tap(.rhythm, lane)   // LANE [2,1,1] BAR → RHYTHM: rhythm kept, melody free, no strip
+        XCTAssertEqual(r.restartRhythmChainResolved.links, [2, 1, 1]); XCTAssertEqual(r.restartRhythmUnitResolved, .bar)
+        XCTAssertEqual([lit(r).rhythm, lit(r).melody, lit(r).lane], [true, false, false]); XCTAssertNil(euclideousResetsButtonStripTarget(.rhythm, line: lane, lane: 0))
+        var lp = pinned(); lp.restartRhythmBars = [2, 1, 1]; lp.restartRhythmUnit = .pass; lp.restartRhythmSource = 1; lp.restartRhythmOn = true; lp.restartMelodyWithRhythm = true
+        let mp = tap(.melody, lp)   // LANE [2,1,1] PASS of lane 2 → MELODY: melody PASS of lane 2, rhythm free
+        XCTAssertEqual(mp.restartMelodyChainResolved.links, [2, 1, 1]); XCTAssertEqual(mp.restartMelodyUnitResolved, .pass); XCTAssertEqual(mp.restartMelodySourceResolved(ownLane: 0), 1)
+        XCTAssertTrue(lit(mp).melody); XCTAssertFalse(lit(mp).rhythm)
+        var lr = pinned(); lr.restartRhythmBars = [1]; lr.restartRhythmUnit = .riff; lr.restartRhythmOn = true; lr.restartMelodyWithRhythm = true
+        let mr = tap(.melody, lr)   // LANE RIFF [1] → MELODY: melody BAR [1]
+        XCTAssertEqual(mr.restartMelodyUnitResolved, .bar); XCTAssertEqual(mr.restartMelodyChainResolved.links, [1])
+    }
+    func testResetsToLane() {   // §5.4
+        var l = pinned(); l.restartRhythmBars = [2]; l.restartRhythmUnit = .bar; l.restartRhythmOn = true
+        l.restartMelodyPasses = [3]; l.restartMelodyUnit = .hit; l.restartMelodyOn = true
+        let la = tap(.lane, l)   // RHYTHM BAR [2] + MELODY HIT [3] → LANE: rhythm [2], withRhythm on, melody inactive w/ [3] kept
+        XCTAssertEqual(la.restartRhythmChainResolved.links, [2]); XCTAssertEqual(la.restartRhythmUnitResolved, .bar); XCTAssertTrue(la.restartMelodyWithRhythmResolved)
+        XCTAssertTrue(lit(la).lane); XCTAssertFalse(lit(la).melody); XCTAssertEqual(la.restartMelodyPasses, [3], "melody keeps its stored [3]")
+        var m = pinned(); m.restartMelodyPasses = [3]; m.restartMelodyUnit = .hit; m.restartMelodyOn = true
+        XCTAssertEqual(tap(.lane, m).restartRhythmChainResolved.links, [3], "MELODY HIT [3] alone → LANE: rhythm BAR [3]")
+        XCTAssertEqual(tap(.lane, m).restartRhythmUnitResolved, .bar)
+        var h = pinned(); h.restartMelodyPasses = [5]; h.restartMelodyUnit = .hit; h.restartMelodyOn = true
+        XCTAssertEqual(tap(.lane, h).restartRhythmChainResolved.links, [6], "§2.5: a HIT 5 → BAR 6")
+    }
+    func testResetsLitOff() {   // §5.5
+        var la = pinned(); la.restartRhythmBars = [2, 1, 1]; la.restartRhythmOn = true; la.restartMelodyWithRhythm = true
+        let off = tap(.lane, la)
+        XCTAssertEqual(off.restartRhythmBars, [1]); XCTAssertFalse(off.restartRhythmOnResolved); XCTAssertTrue(off.restartMelodyWithRhythmResolved, "withRhythm stays on")
+        XCTAssertFalse(lit(off).lane || lit(off).rhythm || lit(off).melody, "LANE off leaves none lit")
+        XCTAssertNil(euclideousResetsButtonStripTarget(.lane, line: la, lane: 0))
+        var m = pinned(); m.restartMelodyPasses = [4]; m.restartMelodyOn = true
+        let mOff = tap(.melody, m)
+        XCTAssertEqual(mOff.restartMelodyPasses, [1]); XCTAssertFalse(mOff.restartMelodyOnResolved)
+    }
 }

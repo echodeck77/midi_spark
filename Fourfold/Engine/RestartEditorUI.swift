@@ -358,6 +358,13 @@ enum EuclideousRestartEdit: Equatable {
     case addLink(rhythm: Bool)
     case removeLink(rhythm: Bool, slot: Int)  // §3: a long press (or VoiceOver's "Remove link") — ONE edit; never the only link
     case deleteLink(rhythm: Bool, slot: Int)  // AMEND 1 §3.4: the value strip's ⌫ — removes ANY slot (later links shift up); the only link ⇒ chain inactive, links reset to [1]
+    case resetButton(EuclideousResetsButton)  // AMEND 2 §2: a RESET LANE / RHYTHM / MELODY button tap — the state machine in `euclideousApplyResetsButton`
+}
+/// AMEND 2 §1: the three per-lane reset buttons. LANE = withRhythm on + an active rhythm chain; RHYTHM = withRhythm off + an active rhythm chain; MELODY = an active melody chain.
+enum EuclideousResetsButton: Equatable { case lane, rhythm, melody }
+/// AMEND 2 §1.3 — which buttons are lit, from a lane's resolved restart settings. None lit = free. LANE excludes the other two; RHYTHM and MELODY can both be lit.
+func euclideousResetsButtonsLit(_ s: EuclideousRestartSettings) -> (lane: Bool, rhythm: Bool, melody: Bool) {
+    (s.withRhythm && s.rhythmActive, !s.withRhythm && s.rhythmActive, s.melodyActive)
 }
 /// §3: the value a vertical drag of a count chip lands on — `startValue` stepped through the unit's ladder, 6 pt to begin and 12 pt a step (up increases), clamped to the ladder's ends. A pure function so the drag's arithmetic is tested, not the gesture.
 func euclideousRestartCountChipDragValue(startValue: Int, translationY: CGFloat, hit: Bool) -> Int {
@@ -485,6 +492,93 @@ private func euclideousApplyRestartEditCore(_ e: EuclideousRestartEdit, to l: in
             links.remove(at: slot)
             if rhythm { l.restartRhythmBars = links } else { l.restartMelodyPasses = links }
         }
+    case .resetButton(let button):
+        euclideousApplyResetsButton(button, to: &l, lane: lane)
+    }
+}
+
+// MARK: - AMEND 2 §2 — the RESET LANE / RHYTHM / MELODY button state machine (pure)
+
+/// §2.5: move a chain's links to the other chain, mapping the unit and remapping any count that the target unit can't hold.
+/// Melody → rhythm: PASS → PASS (with RESTART UNITS 2.2's rhythm-PASS "never its own lane" fix), BAR → BAR, HIT → BAR (5 → 6, 7 → 8). Activates the rhythm chain; the melody chain is left to the caller.
+private func euclideousMoveMelodyToRhythm(_ l: inout EuclidLine, lane: Int) {
+    let own = max(0, min(3, lane))
+    let links = l.restartMelodyChainResolved.links
+    switch l.restartMelodyUnitResolved {
+    case .pass:
+        l.restartRhythmUnit = .pass
+        let src = l.restartMelodySourceResolved(ownLane: lane)
+        l.restartRhythmSource = (src == own) ? (own + 1) % 4 : src   // RESTART UNITS 2.2: rhythm PASS never counts its own lane
+        l.restartRhythmBars = links
+    case .bar:
+        l.restartRhythmUnit = .bar
+        l.restartRhythmBars = links
+    case .hit:
+        l.restartRhythmUnit = .bar                                   // rhythm has no HIT
+        l.restartRhythmBars = links.map { $0 == 5 ? 6 : ($0 == 7 ? 8 : $0) }   // RESTART UNITS 2.2: 5 → 6, 7 → 8
+    }
+    l.restartRhythmOn = true
+}
+/// §2.5: rhythm → melody: PASS → PASS (keeping the source — melody PASS allows any lane), BAR → BAR, RIFF → BAR (RIFF's values are all valid for BAR, no remap). Activates the melody chain; the rhythm chain is left to the caller.
+private func euclideousMoveRhythmToMelody(_ l: inout EuclidLine, lane: Int) {
+    let links = l.restartRhythmChainResolved.links
+    switch l.restartRhythmUnitResolved {
+    case .pass:
+        l.restartMelodyUnit = .pass
+        l.restartMelodySource = l.restartRhythmSourceResolved(ownLane: lane)   // already a non-own lane
+        l.restartMelodyPasses = links
+    case .bar:
+        l.restartMelodyUnit = .bar
+        l.restartMelodyPasses = links
+    case .riff:
+        l.restartMelodyUnit = .bar                                   // melody has no RIFF (RIFF's {1,2,3,4,6,8} are all valid for BAR)
+        l.restartMelodyPasses = links
+    }
+    l.restartMelodyOn = true
+}
+/// AMEND 2 §2.1–2.4 — apply a reset-button tap to a lane's restart state. Only recombines the existing fields, so every result was reachable before (no new engine behaviour).
+func euclideousApplyResetsButton(_ button: EuclideousResetsButton, to l: inout EuclidLine, lane: Int) {
+    let s = euclideousRestartSettings(line: l, lane: lane)
+    let laneLit = s.withRhythm && s.rhythmActive, rhythmLit = !s.withRhythm && s.rhythmActive, melodyLit = s.melodyActive
+    switch button {
+    case .lane:
+        if laneLit {                         // §2.4: off — rhythm inactive, links [1], withRhythm stays on
+            l.restartRhythmBars = [1]; l.restartRhythmOn = false
+        } else if s.rhythmActive {           // §2.1 from RHYTHM (± MELODY): withRhythm on, melody inactive, rhythm kept
+            l.restartMelodyWithRhythm = true; l.restartMelodyOn = false
+        } else if melodyLit {                // §2.1 from MELODY alone: move melody → rhythm, withRhythm on, melody inactive
+            euclideousMoveMelodyToRhythm(&l, lane: lane)
+            l.restartMelodyWithRhythm = true; l.restartMelodyOn = false
+        } else {                             // §2.1 from none: withRhythm on, rhythm [1] (kept unit/source)
+            l.restartRhythmBars = [1]; l.restartRhythmOn = true; l.restartMelodyWithRhythm = true
+        }
+    case .rhythm:
+        if rhythmLit {                       // §2.4: off
+            l.restartRhythmBars = [1]; l.restartRhythmOn = false
+        } else if laneLit {                  // §2.2 from LANE: withRhythm off, rhythm kept, melody stays inactive
+            l.restartMelodyWithRhythm = false
+        } else {                             // §2.2 from MELODY or none: withRhythm off, rhythm [1]
+            l.restartMelodyWithRhythm = false; l.restartRhythmBars = [1]; l.restartRhythmOn = true
+        }
+    case .melody:
+        if melodyLit {                       // §2.4: off
+            l.restartMelodyPasses = [1]; l.restartMelodyOn = false
+        } else if laneLit {                  // §2.3 from LANE: move rhythm → melody, withRhythm off, rhythm inactive
+            euclideousMoveRhythmToMelody(&l, lane: lane)
+            l.restartMelodyWithRhythm = false; l.restartRhythmOn = false
+        } else {                             // §2.3 from RHYTHM or none: withRhythm off, melody [1]
+            l.restartMelodyWithRhythm = false; l.restartMelodyPasses = [1]; l.restartMelodyOn = true
+        }
+    }
+}
+/// AMEND 2 §2.1–2.3 / §2.6 — which count chip's value strip a button tap opens (read from the FROM state): slot 0 of the now-active chain. nil for a lit-button tap or a carry-over/move tap (§2.4, "no strip opens").
+func euclideousResetsButtonStripTarget(_ button: EuclideousResetsButton, line l: EuclidLine, lane: Int) -> (rhythm: Bool, slot: Int)? {
+    let s = euclideousRestartSettings(line: l, lane: lane)
+    let laneLit = s.withRhythm && s.rhythmActive, rhythmLit = !s.withRhythm && s.rhythmActive, melodyLit = s.melodyActive
+    switch button {
+    case .lane:   return (laneLit || s.rhythmActive || melodyLit) ? nil : (true, 0)    // only "from none"
+    case .rhythm: return (rhythmLit || laneLit) ? nil : (true, 0)                       // from MELODY / none
+    case .melody: return (melodyLit || laneLit) ? nil : (false, 0)                      // from RHYTHM / none
     }
 }
 
