@@ -173,7 +173,10 @@ func drawEuclideousStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripFrame
     for i in 0..<n where i < d.hits.count && euclideousStripColumnLook(kind: d.hits[i].kind, tone: .a).floorBar {
         let bar = euclideousStripFloorBarFrame(column: d.frames[i].column)
         let shape = RoundedRectangle(cornerRadius: M.floorBarRadius).path(in: bar)
-        if d.hits[i].swapped {   // DRUM SWAP §4: a hit the swap takes reads hollow — #17191E fill + a 1.5 pt lane-colour border — in place of the filled bar
+        if d.hits[i].swapped && d.hits[i].swapLayer {   // AMENDMENT 1 §4.1: a LAYER hit reads as the filled bar with a 1.5 pt white border (both drums sound)
+            ctx.fill(shape, with: .color(d.tint))
+            ctx.stroke(shape, with: .color(Color(hex: 0xF2F4F7)), lineWidth: 1.5)
+        } else if d.hits[i].swapped {   // DRUM SWAP §4: a SWAP hit reads hollow — #17191E fill + a 1.5 pt lane-colour border — in place of the filled bar
             ctx.fill(shape, with: .color(Color(hex: 0x17191E)))
             ctx.stroke(shape, with: .color(d.tint), lineWidth: 1.5)
         } else {

@@ -2988,8 +2988,9 @@ struct EuclideousPage: View {
         var legs = euclideousStripLegs(pattern: pattern, hitSteps: hitSteps, prediction: prediction, lapSteps: steps, ranks: ranks, anyLit: layerOn, fxTieColumns: riffPoly ? 0 : euclideousFXTieColumns(fx, line: line, lane: idx),   // POLY: the FX rows are off
                                        pingPong: dispDir == .pingpong, riffPlays: playsRiff, grey: grey, onRest: riffPoly ? .skip : line.riffOnRestResolved, cfg: cfg, lapStartTick: lapStartTick,   // POLY: ON REST is SKIP — no hollow REPEAT chip on a silent column
                                        notes: notes, poly: polySnap, polyOrdinals: polyOrdinals,
-                                       swapOn: line.laneModeResolved == .drum && line.swapOnResolved,   // DRUM SWAP §4: mark the hits the swap takes (hollow); shares the engine's euclideousSwapActive
+                                       swapOn: line.laneModeResolved == .drum && line.swapOnResolved,   // DRUM SWAP §4: mark the hits the swap takes; shares the engine's euclideousSwapActive
                                        swapMask: euclideousSwapPattern(hits: line.swapHitsResolved, of: line.swapOfResolved, offset: line.swapOffsetResolved, custom: line.swapCustomResolved), swapOf: line.swapOfResolved,
+                                       swapLayer: line.swapModeResolved == .layer,   // AMENDMENT 1 §4.1: LAYER → filled + white border; SWAP → hollow
                                        name: stripNoteName)
         // VoiceOver (§6): read the sweep the lane is on at this body (PING-PONG has two); the note at a written rank is the riff grid's row name, a pitch is spoken as the NOTES tab's keys speak it
         var nowLeg = 0
@@ -8280,17 +8281,16 @@ struct EuclideousPage: View {
         // DRUM CARD V2 §3.1 (Paul 2026-11-26): DRUM has its OWN fixed rows — MODE 36, DRUM 54, VEL 96, APPLY built; NO POOL
         // (every rank is the same note, §3.3/§5). Slack sits above APPLY (the Spacer). Scroll fallback if a very short card.
         if mode == .drum {
-            // DRUM SWAP (ferry 2026-11-29, §3.1): MODE 34 · DRUM 52 · SWAP 50 · swap pattern 56 · spare · bottom (GRID + APPLY) 28. No VEL section / headphone / CONVERT.
-            let modeH: CGFloat = 34, drumH: CGFloat = 52, swapH: CGFloat = 50, patH: CGFloat = 56, bottomH: CGFloat = 28, gap: CGFloat = 8
+            // DRUM SWAP (ferry 2026-11-29) + AMENDMENT 1 (§3.4): MODE 34 · DRUM 52 · SWAP 50 · swap pattern 56 · spare. No VEL/headphone/CONVERT; GRID + APPLY TO ALL removed (the freed height sits under the pattern row).
+            let modeH: CGFloat = 34, drumH: CGFloat = 52, swapH: CGFloat = 50, patH: CGFloat = 56, gap: CGFloat = 8
             let drumRows = VStack(spacing: gap) {
                 modeRow(idx, line, accent, fullWidth: fullWidth, height: modeH)
                 drumRowFilling(idx, line, accent, fullWidth: fullWidth, height: drumH)
                 swapRow(idx, line, accent, fullWidth: fullWidth, height: swapH)
                 swapPatternRow(idx, line, accent, fullWidth: fullWidth, height: patH)
                 Spacer(minLength: 0)
-                swapBottomRow(idx, accent, fullWidth: fullWidth, height: bottomH)
             }
-            let needed = modeH + drumH + swapH + patH + bottomH + gap * 5
+            let needed = modeH + drumH + swapH + patH + gap * 4
             if contentAreaH >= needed { return AnyView(drumRows.frame(width: fullWidth, height: contentAreaH, alignment: .top)) }
             return AnyView(ScrollView(.vertical, showsIndicators: false) { drumRows.frame(width: fullWidth, alignment: .top) }
                 .frame(width: fullWidth, height: contentAreaH, alignment: .top))
@@ -9017,7 +9017,7 @@ struct EuclideousPage: View {
         let labelW = EuclideousPoolTabMetrics.labelColumn, on = line.swapOnResolved, laneCol = lane100(accent)
         let selH = min(42, height)
         return AnyView(HStack(spacing: 0) {
-            swapToggle(idx, on: on, laneCol: laneCol).frame(width: labelW, alignment: .leading)
+            swapPills(idx, line, laneCol: laneCol).frame(width: labelW, alignment: .leading)
             swapSelector(idx, line, on: on, laneCol: laneCol).frame(width: 140, height: selH)
             Spacer(minLength: 6)
             HStack(spacing: 4) {
@@ -9028,18 +9028,24 @@ struct EuclideousPage: View {
         }.frame(width: fullWidth, height: height))
     }
 
-    /// §3.4 the SWAP on/off pill — a tap toggles swapOn (one undo step).
-    private func swapToggle(_ idx: Int, on: Bool, laneCol: Color) -> some View {
-        HStack(spacing: 3) {
-            if on { Circle().fill(laneCol).frame(width: 5, height: 5) }
-            Text("SWAP").font(.system(size: 8, weight: .heavy, design: .monospaced)).tracking(0.06 * 8)
-                .foregroundColor(Color(hex: on ? 0x0D0F14 : 0x8A909A))
+    /// AMENDMENT 1 §3.1/§3.2 — the two mode pills, SWAP above LAYER. Tap an unlit pill ⇒ second drum on in that mode; tap the lit pill ⇒ off (mode kept). At most one lit; neither while swapOn is false. One undo step.
+    private func swapPills(_ idx: Int, _ line: EuclidLine, laneCol: Color) -> some View {
+        let on = line.swapOnResolved, mode = line.swapModeResolved
+        func pill(_ title: String, _ m: EuclideousSwapMode) -> some View {
+            let lit = on && mode == m
+            return HStack(spacing: 3) {
+                if lit { Circle().fill(laneCol).frame(width: 5, height: 5) }
+                Text(title).font(.system(size: 7.5, weight: .heavy, design: .monospaced)).tracking(0.05 * 7.5)
+                    .foregroundColor(Color(hex: lit ? 0x0D0F14 : 0x8A909A))
+            }
+            .frame(width: 44, height: 19)
+            .background(RoundedRectangle(cornerRadius: 5).fill(lit ? Color(hex: 0xEDEFF3) : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(lit ? .clear : Color(hex: 0x33363E), lineWidth: 1))
+            .contentShape(Rectangle())
+            .onTapGesture { edit(idx) { if lit { $0.swapOn = false } else { $0.swapOn = true; $0.swapMode = m } } }   // §3.2 tap lit = off (keep mode); tap unlit = on in that mode
+            .accessibilityElement(children: .ignore).accessibilityLabel(m == .swap ? "Swap" : "Layer").accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
         }
-        .padding(.horizontal, 5).frame(height: 22)
-        .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color(hex: 0xEDEFF3) : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? .clear : Color(hex: 0x33363E), lineWidth: 1))
-        .contentShape(Rectangle()).onTapGesture { edit(idx) { $0.swapOn = !($0.swapOn ?? false) } }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Swap").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        return VStack(spacing: 3) { pill("SWAP", .swap); pill("LAYER", .layer) }
     }
 
     /// §3.4 the swap-note selector — ‹ field › like the DRUM selector; OFF shows "OFF"; a tap while off turns SWAP on without changing the note.
@@ -9090,7 +9096,7 @@ struct EuclideousPage: View {
                 if !on { edit(idx) { $0.swapOn = true } }   // §3.4 off: a tap turns SWAP on without changing the note
                 swapScrubLane = nil
             })
-        .accessibilityElement(children: .ignore).accessibilityLabel("Swap note")
+        .accessibilityElement(children: .ignore).accessibilityLabel("Second drum note")
         .accessibilityValue(on ? "\(shown), \(euclideousAccessibleNoteName(UInt8(shown), flatKey: false))" : "off")
         .accessibilityAdjustableAction { d in guard on else { return }; swapStepNote(idx, by: d == .increment ? 1 : -1, newStep: true) }
     }
@@ -9108,7 +9114,7 @@ struct EuclideousPage: View {
                     }
                 }
                 .onEnded { _ in swapStepTask?.cancel(); swapStepTask = nil })
-            .accessibilityElement(children: .ignore).accessibilityLabel(left ? "Swap note down" : "Swap note up").accessibilityAddTraits(.isButton)
+            .accessibilityElement(children: .ignore).accessibilityLabel(left ? "Second drum note down" : "Second drum note up").accessibilityAddTraits(.isButton)
     }
     private func swapStepNote(_ idx: Int, by delta: Int, newStep: Bool) {
         guard idx < lines.count else { return }
@@ -9147,7 +9153,7 @@ struct EuclideousPage: View {
             }
             .onEnded { _ in swapBoxDragLane = nil })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(field == 0 ? "Swap hits" : (field == 1 ? "Swap of" : "Swap offset"))
+        .accessibilityLabel(field == 0 ? "Second drum hits" : (field == 1 ? "Second drum of" : "Second drum offset"))
         .accessibilityValue("\(value)")
         .accessibilityAdjustableAction { d in swapApplyBox(idx, field: field, to: value + (d == .increment ? 1 : -1), newStep: true) }
     }
@@ -9167,6 +9173,7 @@ struct EuclideousPage: View {
     private func swapPatternRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
         let labelW = EuclideousPoolTabMetrics.labelColumn, on = line.swapOnResolved, laneCol = lane100(accent)
         let of = line.swapOfResolved
+        let isLayer = line.swapModeResolved == .layer   // AMENDMENT 1 §3.3: a lit cell is drawn by mode
         let cells = euclideousSwapPatternCells(width: fullWidth, height: height, labelW: labelW, of: of)
         let mask = euclideousSwapPattern(hits: line.swapHitsResolved, of: of, offset: line.swapOffsetResolved, custom: line.swapCustomResolved)
         return AnyView(ZStack(alignment: .topLeading) {
@@ -9174,10 +9181,15 @@ struct EuclideousPage: View {
                 for (j, r) in cells.enumerated() {
                     let lit = (mask >> UInt32(j)) & 1 == 1
                     let path = Path(roundedRect: r, cornerRadius: 3)
-                    ctx.fill(path, with: .color(Color(hex: lit ? 0x17191E : 0x24262B)))
-                    if lit {
-                        ctx.stroke(path, with: .color(laneCol), lineWidth: 2)
-                        ctx.stroke(Path(roundedRect: r.insetBy(dx: 3, dy: 3), cornerRadius: 2), with: .color(laneCol.opacity(0.22)), lineWidth: 3)
+                    if lit && isLayer {   // LAYER: lane colour at 85% with a 2 pt white border
+                        ctx.fill(path, with: .color(laneCol.opacity(0.85)))
+                        ctx.stroke(path, with: .color(Color(hex: 0xF2F4F7)), lineWidth: 2)
+                    } else {
+                        ctx.fill(path, with: .color(Color(hex: lit ? 0x17191E : 0x24262B)))
+                        if lit {   // SWAP: hollow — #17191E + a 2 pt lane border + an inner ring
+                            ctx.stroke(path, with: .color(laneCol), lineWidth: 2)
+                            ctx.stroke(Path(roundedRect: r.insetBy(dx: 3, dy: 3), cornerRadius: 2), with: .color(laneCol.opacity(0.22)), lineWidth: 3)
+                        }
                     }
                 }
             }
@@ -9212,26 +9224,13 @@ struct EuclideousPage: View {
                     }
                 })
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Swap pattern")
+            .accessibilityLabel("Second drum pattern")
             .accessibilityValue(line.swapCustomResolved != nil ? "custom, \(line.swapCustomResolved!.filter { $0 }.count) of \(of)" : "\(line.swapHitsResolved) of \(of), offset \(line.swapOffsetResolved)")
         }.frame(width: fullWidth, height: height, alignment: .topLeading))
     }
 
     /// §3.6 the bottom row — GRID (placeholder, does nothing) + APPLY TO ALL filling the rest.
-    private func swapBottomRow(_ idx: Int, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
-        AnyView(HStack(spacing: 8) {
-            HStack(spacing: 7) {
-                Image(systemName: "square.grid.2x2").font(.system(size: 11, weight: .semibold)).foregroundColor(Color(hex: 0xC9CDD4)).frame(width: 11, height: 11)
-                Text("GRID").font(.system(size: 10, weight: .heavy, design: .monospaced)).tracking(0.16 * 10).foregroundColor(Color(hex: 0xC9CDD4))
-            }
-            .frame(width: 84, height: min(28, height))
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x22242A)))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0x4A4E57), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-            .contentShape(Rectangle())   // §3.6 placeholder: no action, no undo
-            .accessibilityElement(children: .ignore).accessibilityLabel("Grid settings").accessibilityAddTraits(.isButton)   // §5.5 placeholder — a button that does nothing yet
-            inputsApplyAllButton(idx, accent, fullWidth: fullWidth - 84 - 8, height: min(28, height))
-        }.frame(width: fullWidth, height: height))
-    }
+    // AMENDMENT 1 §3.4: the DRUM bottom row (GRID placeholder + APPLY TO ALL) is removed — `swapBottomRow` deleted. MELODIC keeps `inputsApplyAllButton` (its own call in the MELODIC body).
     /// §4.2 TO KIT: turn the drum + its ramp into a kit (notes = drum note, names = drum GM name, velocities = the ramp), and switch the lane to KIT — one undo step. The drum's own fields are unchanged, so switching back to DRUM restores it; undo brings back the old kit + mode.
     private func toKitFromDrum(lane: Int) {
         let l = lane < lines.count ? lines[lane] : EuclidLine(noteSel: .all)
