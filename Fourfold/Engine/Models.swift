@@ -898,7 +898,9 @@ struct EuclidLine: Codable, Equatable {
     var swapOf: UInt8? = nil                    // nil ⇒ 7; read 1…32
     var swapOffset: UInt8? = nil                // nil ⇒ 0; read 0…swapOf−1
     var swapCustom: [Bool]? = nil               // a hand-edited pattern; §2.1 uses it ONLY while its length == swapOf
+    var swapMode: EuclideousSwapMode? = nil     // AMENDMENT 1 (§1.1): SWAP replaces the drum · LAYER sounds both; nil ⇒ SWAP
     var swapOnResolved: Bool { swapOn ?? false }
+    var swapModeResolved: EuclideousSwapMode { swapMode ?? .swap }
     func swapNoteResolved(lane: Int) -> UInt8 { swapNote.map { min(127, $0) } ?? EuclidLine.swapNoteDefault(lane: lane) }
     var swapOfResolved: Int { max(1, min(32, Int(swapOf ?? 7))) }                              // §1.3
     var swapHitsResolved: Int { max(1, min(swapOfResolved, Int(swapHits ?? 1))) }              // §1.3: 1 ≤ hits ≤ of
@@ -1544,6 +1546,7 @@ extension EuclidLine {
         swapOf = (try? c.decodeIfPresent(UInt8.self, forKey: .swapOf)).flatMap { $0 }
         swapOffset = (try? c.decodeIfPresent(UInt8.self, forKey: .swapOffset)).flatMap { $0 }
         swapCustom = (try? c.decodeIfPresent([Bool].self, forKey: .swapCustom)).flatMap { $0 }
+        swapMode = (try? c.decodeIfPresent(EuclideousSwapMode.self, forKey: .swapMode)).flatMap { $0 }   // AMENDMENT 1 (§1.1): nil / unknown ⇒ SWAP
         // DRUM SWAP §1.4: KIT mode is removed — a stored KIT lane (laneMode .kit, or the kitOn+KIT migration) opens as DRUM on its kit's rank-1 note (else the per-lane DRUM default). The kit fields stay decodable; they are no longer read or written.
         if laneModeResolvedRaw == .kit {
             if drumNote == nil, let k = kitNotes?.first { drumNote = min(127, k) }

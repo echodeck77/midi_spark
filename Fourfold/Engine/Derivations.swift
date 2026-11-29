@@ -13451,6 +13451,10 @@ func euclideousDrumNote(_ line: EuclidLine, lane: Int) -> UInt8 { line.drumNote.
 
 // MARK: - DRUM SWAP (ferry 2026-11-29)
 
+/// AMENDMENT 1 (§1.1): what the second drum does on a hit the pattern picks — SWAP replaces the main drum, LAYER sounds both. Unknown stored ⇒ SWAP (the custom decoder's `try?`).
+enum EuclideousSwapMode: String, Codable, Equatable { case swap = "SWAP", layer = "LAYER" }
+
+
 /// §2.1 — the swap's Euclid pattern as a bitmask of `of` cells (bit j = cell j lit). If `custom` is non-nil and its length
 /// equals `of`, it IS the pattern; otherwise the Euclid pattern of `hits` over `of` (`(j×hits) mod of < hits` — which the app's
 /// `euclidPatternInto` matches), rotated by `offset` (cell j takes the unrotated cell (j − offset) mod of; the app rotates by
@@ -13825,7 +13829,7 @@ func euclideousApplyInputsToAll(_ lines: inout [EuclidLine], from idx: Int) {
         lines[i].fixedMode = s.fixedMode; lines[i].drumNote = s.drumNote; lines[i].drumLow = s.drumLow; lines[i].drumHigh = s.drumHigh; lines[i].drumRamp = s.drumRamp
         lines[i].laneMode = s.laneModeResolved   // INPUTS MODE §1.6: copy the resolved mode (materialised so a source whose mode is still the migrated default carries explicitly)
         // DRUM SWAP §1.6: copy the six swap fields along with everything above (swapNote raw, like drumNote — a nil source propagates "default" so each target keeps its own per-lane swap note).
-        lines[i].swapOn = s.swapOn; lines[i].swapNote = s.swapNote; lines[i].swapHits = s.swapHits; lines[i].swapOf = s.swapOf; lines[i].swapOffset = s.swapOffset; lines[i].swapCustom = s.swapCustom
+        lines[i].swapOn = s.swapOn; lines[i].swapNote = s.swapNote; lines[i].swapHits = s.swapHits; lines[i].swapOf = s.swapOf; lines[i].swapOffset = s.swapOffset; lines[i].swapCustom = s.swapCustom; lines[i].swapMode = s.swapMode   // AMENDMENT 1 §1.3
     }
 }
 

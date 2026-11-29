@@ -131,6 +131,24 @@ final class DrumSwapTests: XCTestCase {
         XCTAssertEqual(strip.indices.filter { strip[$0].swapped }, [0, 2, 4, 6], "1 of 2 ⇒ every other rhythm hit drawn hollow")
     }
 
+    // AMENDMENT 1 §6.1 — swapMode defaults to SWAP; an old session (nil) decodes as SWAP.
+    func testSwapModeDefault() throws {
+        XCTAssertEqual(EuclidLine(noteSel: .all).swapModeResolved, .swap)
+        var l = EuclidLine(noteSel: .all); l.swapMode = nil
+        let back = try JSONDecoder().decode(EuclidLine.self, from: try JSONEncoder().encode(l))
+        XCTAssertEqual(back.swapModeResolved, .swap)
+        var layer = EuclidLine(noteSel: .all); layer.swapMode = .layer
+        XCTAssertEqual(try JSONDecoder().decode(EuclidLine.self, from: try JSONEncoder().encode(layer)).swapModeResolved, .layer)
+    }
+
+    // AMENDMENT 1 §1.3 — APPLY TO ALL copies swapMode too.
+    func testApplyToAllCopiesMode() {
+        var lines = (0..<4).map { _ in EuclidLine(noteSel: .all) }
+        lines[0].swapOn = true; lines[0].swapMode = .layer
+        euclideousApplyInputsToAll(&lines, from: 0)
+        for i in 1..<4 { XCTAssertEqual(lines[i].swapMode, .layer) }
+    }
+
     // §7.8 — APPLY TO ALL copies the six swap fields.
     func testApplyToAll() {
         var lines = (0..<4).map { _ in EuclidLine(noteSel: .all) }

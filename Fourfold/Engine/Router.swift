@@ -3882,14 +3882,17 @@ final class Router {
                                  let ph = euclideousLaneChainPhase(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: t, chains: chains, legacySpanBeats: ladderSpanBeats)
                                  return ph.rawIsHit ? euclidTickDelay[ph.raw] : 0
                              }, fill: fillPlan) { tick, mTickBeat, _, _ in
+                    // DRUM SWAP AMENDMENT 1 (§2.1): a LAYER hit SOUNDS BOTH drums — the swap note to add alongside the main drum note, injected before `emitHit` (set below; nil = none / SWAP).
+                    var layerSwapNote: Int? = nil
                     if kitLane {
                         fillKitPool(lineIndex)   // KIT SOURCE §2.1: the pool is the 8 kit notes; no CANON / sources / stacked build
-                        // DRUM SWAP (ferry 2026-11-29, §2.2/§2.3): on a hit with count i (hits since the RHYTHM origin — a pure closed form via `chains.hitsBefore`, 0 at transport start and at each RESETS rhythm restart, spanning restarts), if the swap pattern's cell (i mod OF) is lit, every note the lane sends this hit uses swapNote in place of the drum note. The DRUM pool is one note ×8, so overwriting it here covers riff + stack, and the ratchet / FILL / ALT deferred strikes carry the chosen pitch, legato / note-off refcount on the emitted note — all follow swapNote for free. Off / unlit ⇒ byte-identical.
+                        // DRUM SWAP (ferry 2026-11-29, §2.2/§2.3): on a hit with count i (hits since the RHYTHM origin — a pure closed form via `chains.hitsBefore`, 0 at transport start and at each RESETS rhythm restart, spanning restarts), if the swap pattern's cell (i mod OF) is lit: SWAP replaces the drum note (overwrite the pool — covers riff + stack + the ratchet / FILL / ALT deferred strikes + legato / note-off for free); LAYER keeps the pool and records the note to ADD alongside the drum note just before `emitHit`. Off / unlit ⇒ byte-identical.
                         if euclideousKit.swapActiveLane(lineIndex) {
                             let i = chains.hitsBefore(tick, sub: sub, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits)
                             if euclideousSwapActive(index: i, on: true, mask: euclideousKit.swapMask[lineIndex], of: euclideousKit.swapOf[lineIndex]) {
                                 let sn = Int(euclideousKit.swapNote[lineIndex])
-                                for r in 0..<8 { globalSrcBuf[r].note = sn }
+                                if euclideousKit.swapLayer[lineIndex] { layerSwapNote = sn }   // LAYER: add it alongside; keep the drum note in the pool
+                                else { for r in 0..<8 { globalSrcBuf[r].note = sn } }           // SWAP: replace the drum note
                             }
                         }
                     }
@@ -5033,6 +5036,14 @@ final class Router {
                                     euclideousEchoCycleNum[lineIndex] = cy
                                 }
                                 euclideousEchoCurrent[lineIndex].append(count: pitchCount, from: pitches, ranks: pitchRank)
+                            }
+
+                            // DRUM SWAP AMENDMENT 1 (§2.1 LAYER): sound the second drum ALONGSIDE the main drum — add it once, mirroring the primary drum pitch (index 0: the riff note, FIRST by NOTE VIEW's convention) so it
+                            // plays at the hit's velocity (same base + rank ⇒ same emit-time kitVel scaling), gate and outputs (§2.3). Added here, before `emitHit`, so every strike path (main / ratchet / mask-repeat / ROLL) and
+                            // the note-off refcount cover it; the same-pitch dedup collapses it when swapNote == drumNote (§2.2). No main note this hit (pitchCount 0) ⇒ nothing to double. (Added after the ECHO capture above, so a
+                            // SHADOW/ECHO follower of a LAYER lane does not replay the layered note — a declared limit.)
+                            if let ln = layerSwapNote, pitchCount >= 1, pitchCount < 9 {
+                                addPitch(ln, vel: pitchVel[0], gate: pitchGate[0], notesLayer: pitchBus[0] == Int(notesBus), rank: pitchRank[0])
                             }
 
                             // ANSWER ferry (2026-11-02), 4a: everything from here to the end of the hit — the mask, the lane's MIX stage (LANES mute / solo, HOCKET, the legato reconcile, the strikes, the ratchets, the ROLL / RUN spread, the

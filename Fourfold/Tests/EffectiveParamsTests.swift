@@ -854,7 +854,7 @@ final class EffectiveParamsTests: XCTestCase {
         l.kitOn = true; l.kitNotes = [36, 38, 42, 46, 50, 45, 48, 51]; l.kitNames = ["K", "S", "CH", "OH", "T1", "T2", "T3", "CR"]; l.kitVel = [100, 96, 88, 80, 75, 70, 92, 85]; l.kitTemplate = "ableton"
         l.fixedMode = .drum; l.drumNote = 40; l.drumLow = 30; l.drumHigh = 90; l.drumRamp = .down; l.laneMode = .drum   // DRUM SWAP (ferry 2026-11-29): KIT is removed — a stored .kit decodes as .drum (§1.4), so the round-trip fixture is a DRUM lane
         // DRUM SWAP (ferry 2026-11-29): the six swap fields — set non-default so the round-trip + the Mirror "every optional field populated" check cover them.
-        l.swapOn = true; l.swapNote = 46; l.swapHits = 3; l.swapOf = 9; l.swapOffset = 2; l.swapCustom = [true, false, true, false, true, false, false, true, false]
+        l.swapOn = true; l.swapNote = 46; l.swapHits = 3; l.swapOf = 9; l.swapOffset = 2; l.swapCustom = [true, false, true, false, true, false, false, true, false]; l.swapMode = .layer
         l.kitFollowsDefault = false   // KIT CARD V2 field, decode-only now — populated so the round-trip's "every optional field" check covers it
         // every OPTIONAL stored field is populated (so this test can't silently stop covering a newly added one)
         for child in Mirror(reflecting: l).children {

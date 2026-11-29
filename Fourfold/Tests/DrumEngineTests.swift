@@ -81,6 +81,37 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertTrue(ons.allSatisfy { $0.vel == 91 }, "the same-pitch collapse keeps the loudest chosen rank (7 ⇒ 91), not 2 or 5")
     }
 
+    // DRUM SWAP AMENDMENT 1 §6.3 — LAYER sounds BOTH drums on a picked hit, the same drum alone on an unpicked hit, and once when equal.
+    func testLayerSoundsBothDrums() {
+        var l = drumLine(note: 38, low: 100, high: 100, ramp: .up)   // flat velocity so both notes read at the same vel
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapOf = 2; l.swapHits = 1; l.swapOffset = 0   // cell 0 ⇒ every other hit is picked
+        let ons = run(state([l]), beats: 24).laneOns(0)
+        XCTAssertFalse(ons.isEmpty)
+        // group ons by sample (one hit); a picked hit has {38,50}, an unpicked hit {38}.
+        var bySample: [Int64: Set<UInt8>] = [:]; var velBySample: [Int64: Set<UInt8>] = [:]
+        for e in ons { bySample[e.sample, default: []].insert(e.note); velBySample[e.sample, default: []].insert(e.vel) }
+        let layered = bySample.values.filter { $0 == [38, 50] }.count
+        let soloHits = bySample.values.filter { $0 == [38] }.count
+        XCTAssertGreaterThan(layered, 0, "some hits layer 38 + 50")
+        XCTAssertGreaterThan(soloHits, 0, "some hits play 38 alone")
+        XCTAssertTrue(bySample.values.allSatisfy { $0 == [38] || $0 == [38, 50] }, "every hit is 38 or 38+50 — swapNote never sounds alone")
+        for (s, notes) in bySample where notes == [38, 50] { XCTAssertEqual(velBySample[s]?.count, 1, "layered notes share one velocity") }
+        // every 50 has its own note-off
+        let on50 = run(state([l]), beats: 24).events.filter { $0.note == 50 && $0.status == 0x90 && $0.vel > 0 }.count
+        let off50 = run(state([l]), beats: 24).events.filter { $0.note == 50 && ($0.status == 0x80 || ($0.status == 0x90 && $0.vel == 0)) }.count
+        XCTAssertEqual(on50, off50, "every layered swap note gets its own note-off")
+    }
+
+    // AMENDMENT 1 §2.2 — LAYER with swapNote == drumNote sounds once (the same-pitch rule).
+    func testLayerEqualNoteSoundsOnce() {
+        var l = drumLine(note: 42, low: 100, high: 100, ramp: .up)
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 42; l.swapOf = 1; l.swapHits = 1   // every hit picked, swap == drum
+        let ons = run(state([l]), beats: 16).laneOns(0)
+        var bySample: [Int64: Int] = [:]; for e in ons where e.note == 42 { bySample[e.sample, default: 0] += 1 }
+        XCTAssertFalse(bySample.isEmpty)
+        XCTAssertTrue(bySample.values.allSatisfy { $0 == 1 }, "an equal layer note sounds once per hit")
+    }
+
     // §4.8 — the one-shot editor/scrub audition fires a note-on + its note-off even while STOPPED (the DRUM/SWAP note preview).
     func testAuditionSoundsWhileStopped() {
         let st = state([drumLine(note: 42)])
