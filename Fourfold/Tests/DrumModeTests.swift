@@ -74,8 +74,9 @@ final class DrumModeTests: XCTestCase {
         var l = EuclidLine(noteSel: .all)
         XCTAssertNil(l.laneMode); XCTAssertEqual(l.laneModeResolved, .melodic)
         l.kitOn = false; XCTAssertEqual(l.laneModeResolved, .melodic)
-        l.kitOn = true; l.fixedMode = nil; XCTAssertEqual(l.laneModeResolved, .kit)
-        l.fixedMode = .kit; XCTAssertEqual(l.laneModeResolved, .kit)
+        // DRUM SWAP (ferry 2026-11-29, §1.4): KIT is removed — a migrated kitOn+KIT lane resolves to DRUM (laneModeResolved coerces .kit → .drum; the raw read still reports .kit).
+        l.kitOn = true; l.fixedMode = nil; XCTAssertEqual(l.laneModeResolved, .drum); XCTAssertEqual(l.laneModeResolvedRaw, .kit)
+        l.fixedMode = .kit; XCTAssertEqual(l.laneModeResolved, .drum)
         l.fixedMode = .drum; XCTAssertEqual(l.laneModeResolved, .drum)
         l.laneMode = .melodic; XCTAssertEqual(l.laneModeResolved, .melodic, "an explicit laneMode wins over the old fields")
         XCTAssertTrue(EuclidLine(noteSel: .all).laneModeResolved == .melodic)

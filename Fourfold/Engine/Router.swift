@@ -4468,8 +4468,13 @@ final class Router {
                                 }
                                 let bus = Int(notesLayer ? addNotesBus : addRiffBus)
                                 for j in 0..<pitchCount where pitches[j] == v && pitchBus[j] == bus {
-                                    // HIGHEST VELOCITY WINS (Paul 2026-11-27, generalising KIT SOURCE §3.4): a duplicate pitch on the same part sounds ONCE, at the LOUDER velocity (and, for KIT, carries the louder rank's label). Equal velocity ⇒ first stays (byte-identical).
-                                    if vel > pitchVel[j] {
+                                    // HIGHEST VELOCITY WINS (Paul 2026-11-27, generalising KIT SOURCE §3.4): a duplicate pitch on the same part sounds ONCE, at the LOUDER velocity (and carries the louder rank's label). For a DRUM/KIT lane the SOUNDING velocity is base × kitVel(rank) — scaled later at `emitOneOutput` — so compare the EFFECTIVE velocity, not the (equal) base, or the loudest ramp rank would lose. A tie keeps the first (byte-identical); a non-kit lane compares base, as before (DRUM SWAP ferry 2026-11-29 fix — the pre-ferry base-only compare broke DRUM's loudest-rank).
+                                    let kitLaneHere = euclideousKit.kitOn(lineIndex)
+                                    func effVel(_ baseVel: UInt8, _ r: UInt8) -> Int {
+                                        guard kitLaneHere, r >= 1 else { return Int(baseVel) }
+                                        return Int(euclideousKitScaledVelocity(base: Int(baseVel), kitVel: Int(euclideousKit.vel(lane: lineIndex, rank: Int(r) - 1))) ?? 0)
+                                    }
+                                    if effVel(vel, rank ?? pitchRank[j]) > effVel(pitchVel[j], pitchRank[j]) {
                                         pitchVel[j] = vel
                                         if let nr = rank, nr >= 1 { pitchRank[j] = nr }
                                     }

@@ -13467,6 +13467,47 @@ func euclideousSwapPattern(hits: Int, of: Int, offset: Int, custom: [Bool]?) -> 
     return (mask >> UInt32(cell)) & 1 == 1
 }
 
+/// §3.5 — toggle one cell of the swap pattern: start from the CURRENT resolved pattern (custom or the Euclid of hits/of/offset),
+/// flip cell `j`, and return it as a new custom array — UNLESS the flip would leave zero lit cells (then nil = no change, §3.5).
+func euclideousSwapToggleCell(hits: Int, of: Int, offset: Int, custom: [Bool]?, cell j: Int) -> [Bool]? {
+    let n = max(1, min(32, of)); guard j >= 0, j < n else { return nil }
+    let mask = euclideousSwapPattern(hits: hits, of: n, offset: offset, custom: custom)
+    var cells = (0..<n).map { (mask >> UInt32($0)) & 1 == 1 }
+    cells[j].toggle()
+    guard cells.contains(true) else { return nil }   // never clear the last lit cell
+    return cells
+}
+
+/// §3.5 — rotate a custom pattern by `delta` cells (wrapping), mirroring an OFFSET change so a hand-edited pattern moves with it.
+func euclideousSwapRotateCustom(_ custom: [Bool], by delta: Int) -> [Bool] {
+    let n = custom.count; guard n > 0 else { return custom }
+    let d = ((delta % n) + n) % n
+    return (0..<n).map { custom[(($0 - d) % n + n) % n] }
+}
+
+/// §3.4 — the SWAP row's three value boxes (HITS · OF · OFFSET), each equal, 4 apart, after the 140-wide selector + 6 gap.
+func euclideousSwapRowFrames(rowWidth: CGFloat, rowHeight: CGFloat, labelW: CGFloat, selectorW: CGFloat = 140) -> (selector: CGRect, boxes: [CGRect]) {
+    let h: CGFloat = min(42, rowHeight)
+    let y = (rowHeight - h) / 2
+    let selX = labelW
+    let sel = CGRect(x: selX, y: y, width: selectorW, height: h)
+    let boxesX = selX + selectorW + 6
+    let avail = max(0, rowWidth - boxesX)
+    let bw = max(0, (avail - 4 * 2) / 3)   // three boxes, two 4-pt gaps
+    let boxes = (0..<3).map { CGRect(x: boxesX + CGFloat($0) * (bw + 4), y: y, width: bw, height: h) }
+    return (sel, boxes)
+}
+
+/// §3.5 — the swap-pattern row's `of` cells, 2 apart, filling the width after the (empty) label column.
+func euclideousSwapPatternCells(width: CGFloat, height: CGFloat, labelW: CGFloat, of: Int) -> [CGRect] {
+    let n = max(1, min(32, of))
+    let h: CGFloat = min(44, height)
+    let y = (height - h) / 2
+    let avail = max(0, width - labelW)
+    let cw = max(0, (avail - CGFloat(n - 1) * 2) / CGFloat(n))
+    return (0..<n).map { CGRect(x: labelW + CGFloat($0) * (cw + 2), y: y, width: cw, height: h) }
+}
+
 /// DRUM CARD V2 §2.2 — the note a vertical scrub lands on: `start + round((startY − y) / 12)` (12 pt per note, up raises),
 /// clamped 0…127. `startNote` is the note at touch-down, `startY` the touch-down y, `y` the current y (screen coords).
 func euclideousDrumScrubNote(startNote: Int, startY: CGFloat, y: CGFloat) -> Int {

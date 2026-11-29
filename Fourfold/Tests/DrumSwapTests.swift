@@ -81,6 +81,42 @@ final class DrumSwapTests: XCTestCase {
         XCTAssertEqual(back.swapHits, 2); XCTAssertEqual(back.swapOf, 9); XCTAssertEqual(back.swapOffset, 3)
     }
 
+    // §3.5 — toggle a cell: flips from the current resolved pattern; a flip that would clear the LAST lit cell is a no-op (nil).
+    func testToggleCell() {
+        // 1 of 7 lights cell 0; toggling cell 3 adds it → {0,3}.
+        let c = euclideousSwapToggleCell(hits: 1, of: 7, offset: 0, custom: nil, cell: 3)
+        XCTAssertEqual(c?.enumerated().filter { $0.element }.map { $0.offset }, [0, 3])
+        // toggling the ONLY lit cell (0) off would clear everything → nil (no change).
+        XCTAssertNil(euclideousSwapToggleCell(hits: 1, of: 7, offset: 0, custom: nil, cell: 0))
+    }
+
+    // §3.5 — rotate a custom pattern (mirrors an OFFSET change).
+    func testRotateCustom() {
+        let c = [true, false, false, false]
+        XCTAssertEqual(euclideousSwapRotateCustom(c, by: 1), [false, true, false, false])
+        XCTAssertEqual(euclideousSwapRotateCustom(c, by: -1), [false, false, false, true])
+    }
+
+    // §9 — the SWAP row frames: three equal boxes inside the row width, after the 140 selector.
+    func testSwapRowFrames() {
+        let f = euclideousSwapRowFrames(rowWidth: 363, rowHeight: 50, labelW: 50)
+        XCTAssertEqual(f.selector.width, 140)
+        XCTAssertEqual(f.boxes.count, 3)
+        XCTAssertEqual(f.boxes[0].width, f.boxes[1].width, accuracy: 0.01)
+        XCTAssertEqual(f.boxes[1].width, f.boxes[2].width, accuracy: 0.01)
+        XCTAssertLessThanOrEqual(f.boxes[2].maxX, 363.01, "the last box lies inside the row")
+    }
+
+    // §9 — 32 cells fit the pattern row (all inside the width).
+    func testSwapPatternCells() {
+        for of in [7, 16, 32] {
+            let cells = euclideousSwapPatternCells(width: 363, height: 56, labelW: 50, of: of)
+            XCTAssertEqual(cells.count, of)
+            XCTAssertGreaterThan(cells[0].width, 0, "of \(of): cells have positive width")
+            XCTAssertLessThanOrEqual(cells[of - 1].maxX, 363.01, "of \(of): the last cell lies inside the row")
+        }
+    }
+
     // §7.8 — APPLY TO ALL copies the six swap fields.
     func testApplyToAll() {
         var lines = (0..<4).map { _ in EuclidLine(noteSel: .all) }
