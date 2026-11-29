@@ -2456,3 +2456,11 @@ Decide the portrait behaviour first; the structural change follows.
 ## DRUM SWAP AMENDMENT 1 (2026-11-29)
 - The GRID placeholder is REMOVED from the DRUM card (AMENDMENT 1 §3.4) — the grid-driven drum design (the canvas's parked boards) is still a later ferry, now with no placeholder on the card.
 - LAYER echo limit: a LAYER note is injected after the ECHO capture, so a SHADOW/ECHO follower of a LAYER lane won't replay the layered note. Revisit only if a followed LAYER lane becomes a real use case.
+
+## ★ RESETS V3 AMEND 2 (2026-11-29; branch `feature/resets-v3-amend2`; full writeup in `euclideous-status-log.md`; landed in slices)
+Replaces the link button + linked/split views with three RESET LANE · RHYTHM · MELODY buttons that choose what each lane resets. LANE = one chain for rhythm+melody; RHYTHM and MELODY can each (and both) be lit, each with its own counts; none lit = free. No sound change (buttons only recombine existing restart fields; golden byte-identical).
+- [x] **Slice 2 — button logic (§2):** `EuclideousResetsButton` + `.resetButton` edit; `euclideousApplyResetsButton` state machine (2.1–2.4), `euclideousMoveMelody/RhythmTo…` (§2.5 unit+count map), `euclideousResetsButtonsLit` (§1.3), `euclideousResetsButtonStripTarget`. Tests §5.1–5.5. Golden byte-identical by construction.
+- [x] **Slice 3 — buttons + rows (§1/§3):** `euclideousResetsCardLayoutV3` → buttons + lit-part sections; `resetsButtonsRow`/`resetsButton`/`resetsButtonTap`/`resetsPartLabel`; link button + linked/split draws removed (`resetsLinkButton` kept compiled). Tests reworked (`testV3ButtonsAndParts`, `testResetsStripRow`, five-row 274 + truncation).
+- [x] **Slice 4 — VoiceOver (§4) + tests + docs:** button toggles, row label static text, link button out of the tree.
+- [ ] **DEVICE-OWED:** the §7 block in `euclideous-device-verification-debt.md` (buttons read as "what resets"; lit vs unlit in all four lane colours; light+pick-count feels like one action; RHYTHM+MELODY both lit stays readable).
+- [ ] **Known (device-owed):** §3.4's five-row case needs 274 pt of content height — confirm it fits (drawn, never shrunk) at AUM's smaller lane-card heights; §1.1 button-label width is an estimate (truncates below TW ≈ 270).

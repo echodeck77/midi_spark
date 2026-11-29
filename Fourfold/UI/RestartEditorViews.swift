@@ -405,7 +405,8 @@ struct EuclideousRestartSectionView: View {
             if showsTimeline { timeline }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(rhythm ? EuclideousRestartEditorAX.rhythmGroup : EuclideousRestartEditorAX.melodyGroup)
+        // AMEND 2 §4.2: on the card the group reads the part's kind ("Lane / Rhythm / Melody restarts"), not the chain; the row label (static text) is read first by `cardLabelView`.
+        .accessibilityLabel((cardMode ? cardLabel.map { "\($0.capitalized) restarts" } : nil) ?? (rhythm ? EuclideousRestartEditorAX.rhythmGroup : EuclideousRestartEditorAX.melodyGroup))
         .accessibilityFocused(focus, equals: .section(rhythm: rhythm))
     }
 
@@ -497,11 +498,12 @@ struct EuclideousRestartSectionView: View {
             .accessibilityLabel(EuclideousRestartEditorAX.addLink(rhythm: rhythm))
             .accessibilityAddTraits(.isButton)
     }
-    /// §3.4 / AMEND 1 §5.2: the split label ("RHYTHM"/"MELODY"), 8 pt heavy, CENTRED in its [x 10, x 64] column so it lines up with the tile's label (which is drawn the same way, §8).
+    /// §3.4 / AMEND 1 §5.2 / AMEND 2 §3.1: the row label ("LANE" / "RHYTHM" / "MELODY"), 8 pt heavy, CENTRED in its [x 10, x 64] column so it lines up with the tile's label (§8). AMEND 2 §4.2: read as STATIC TEXT ("Lane"/"Rhythm"/"Melody") before the controls.
     private func cardLabelView(_ s: String) -> some View {
         let r = frames.labelColumn
         return Text(s).font(.system(size: 8, weight: .heavy, design: .monospaced)).tracking(0.08 * 8).foregroundColor(Color(hex: 0xAAB0BA))
-            .frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY).accessibilityHidden(true)
+            .frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
+            .accessibilityElement(children: .ignore).accessibilityLabel(s.capitalized)
     }
     /// §3.8: the card's − frame — sp4 after the + box (or after the last chip at four links); shown at 1+ links.
     private func cardMinusFrame() -> CGRect? {

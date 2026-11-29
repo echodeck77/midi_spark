@@ -1221,3 +1221,8 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
   - A clap layered on 1 of 4 snares (LAYER, 39, 1 of 4) sounds like one doubled hit, not a flam, on a GM drum app and over MIDI to hardware.
   - The two pills (SWAP above LAYER) are easy to tell apart and to hit at real size.
   - Layered hits (filled + white outline) and swapped hits (hollow) are distinguishable on the lane strip in all four lane colours.
+- **RESETS V3 AMEND 2 (ferry 2026-11-29) — the three reset buttons (§7):**
+  - The three buttons (RESET LANE · RHYTHM · MELODY) read as "what this lane resets" at a glance, and lit vs unlit is obvious in all four lane colours (lit = lane100 @ 20 % + a 1.5 pt lane100 ring + white text).
+  - Lighting a button and picking a count in the strip it opens feels like ONE action (the strip opens on the new chip; ⌫ cancels the add).
+  - A card with RHYTHM and MELODY both lit (two labelled rows, + a strip) stays readable and fits — §3.4's content height is 274 pt; confirm it isn't clipped at AUM's smaller lane-card heights (it's drawn at the formula's values, never shrunk).
+  - "RESET MELODY" doesn't truncate at the real plug-in widths (the label-width floor is an estimate, ~86 pt per button ⇒ TW ≳ 270).
