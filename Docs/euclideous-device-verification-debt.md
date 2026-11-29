@@ -1209,3 +1209,10 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
   - The notches read as CUTS at a glance in all four lane colours (the 3.5×5 track-colour cut-out at the trailing-top corner, leading corners still rounded) — distinct from the white bar/beat grid lines; confirm a run of close cuts drops its crowded notches cleanly (the <3 pt rule).
   - JUDGMENT CALLS to confirm: the ALL restart glyph reuses `arrow.clockwise` (no glyph existed in the built label) — confirm the mark; the split-row labels are drawn CENTRED in [x10,x64] to line up with the tile's centred labels — confirm they read as one column; "N OF M" / the chips / the ruler truncate rather than shrink on a narrow AUM width — confirm nothing important is lost.
   - A MELODY-chip value strip can push a short card's content past its box (drawn, not clipped) — confirm it doesn't collide badly at AUM's smaller heights; if it does, a floor/relayout is owed.
+
+- **DRUM SWAP (ferry 2026-11-29):**
+  - "Every seventh open hat" (SWAP on, 46, 1 of 7) against a 9-of-16 closed hat sounds like a drifting open hat, not a mistake, on a GM drum app.
+  - The swap pattern's cells are easy to tap at 7, 16 and 32 cells, and the drags (vertical = hits, horizontal = offset) don't toggle cells by accident.
+  - The hollow swapped hits read clearly on the lane strip in all four lane colours.
+  - Losing the card's velocity controls (the old VEL section / ramp / headphone, now gone) doesn't block anyone in beta — note what testers ask for.
+  - The simplified DRUM card (MODE · DRUM · SWAP · pattern · GRID + APPLY) is legible at AUM's smaller heights; the GRID placeholder reads as "coming", not broken.
