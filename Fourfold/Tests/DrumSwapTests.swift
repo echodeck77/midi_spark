@@ -117,6 +117,20 @@ final class DrumSwapTests: XCTestCase {
         }
     }
 
+    // §4 — the lane strip marks the hits the swap takes (`swapped`), using the SAME index as the engine.
+    func testStripSwappedHits() {
+        var l = EuclidLine(pulses: 8, steps: 8, noteSel: .all); l.rate = .r1_16; l.useRiff = true; l.riffOn = true; l.sourceMode = .midi
+        l.laneMode = .drum; l.swapOn = true; l.swapOf = 2; l.swapHits = 1; l.swapOffset = 0   // cell 0 lit ⇒ every other hit index
+        let cfg = euclideousWalkLaneConfig(lane: 0, lines: [l], cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8)!
+        let hitSteps = euclideousLapHitSteps(pulses: 8, steps: 8, rotate: 0, tilt: 0, patternMiss: false, customHits: nil)
+        var pattern = [Bool](repeating: false, count: 8); for h in hitSteps { pattern[h.bufIdx] = true }
+        let sts = euclideousFooterStates(hitSteps: hitSteps, lapSteps: 8, prediction: nil, riffRanksResolved: [1, 2, 3, 4, 5, 6, 7, 8], anyLit: true)
+        let mask = euclideousSwapPattern(hits: 1, of: 2, offset: 0, custom: nil)
+        let strip = euclideousStripHits(pattern: pattern, hitSteps: hitSteps, states: sts, ranks: [1, 2, 3, 4, 5, 6, 7, 8], riffPlays: true, grey: false, onRest: .skip,
+                                        cfg: cfg, lapStartTick: 0, notes: nil, keyLabels: false, swapOn: true, swapMask: mask, swapOf: 2, name: { _ in "" })
+        XCTAssertEqual(strip.indices.filter { strip[$0].swapped }, [0, 2, 4, 6], "1 of 2 ⇒ every other rhythm hit drawn hollow")
+    }
+
     // §7.8 — APPLY TO ALL copies the six swap fields.
     func testApplyToAll() {
         var lines = (0..<4).map { _ in EuclidLine(noteSel: .all) }

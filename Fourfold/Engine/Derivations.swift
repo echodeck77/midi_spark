@@ -10751,6 +10751,8 @@ struct EuclideousStripHit: Equatable {
     /// from `euclideousStripStackRanks` (the engine's own `euclideousNotesHitPitches` → `euclideousPoolRankOf`); empty = the hit
     /// is predicted silent (CHANCE-dropped / WHEN-excluded / empty pool / POLY) ⇒ the §5.1 #2B2D33 placeholder.
     var predictedStackRanks: [Int] = []
+    /// DRUM SWAP (ferry 2026-11-29, §4): the swap WILL take this hit (its rhythm-hit-index since the origin is lit in the swap pattern) ⇒ the painter draws the hit hollow. Set only on a DRUM lane with SWAP on; shares the engine's `euclideousSwapActive`.
+    var swapped: Bool = false
 }
 /// What the key row needs to know about the lane's notes layer: the layer on (`euclideousNotesLayerIsOn`), WHEN, CHANCE, the way, the play list and the lane index (CHANCE's roll is seeded with it).
 struct EuclideousStripNotes {
@@ -10781,9 +10783,12 @@ func euclideousStripRepeatRank(cfg c: EuclideousWalkLaneConfig, ranks: [Int], ti
 ///   · `notes` nil = the notes layer is off / ignored: every key is unlit.
 ///   · `name` names a pitch the way the riff grid does; `keyLabels` false skips the label work (k is not free) when the keys are too narrow to show one.
 func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [EuclidFooterState], ranks: [Int], riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest,
-                         cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, keyLabels: Bool = true, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil, name: (Int) -> String) -> [EuclideousStripHit] {
+                         cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, keyLabels: Bool = true, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil,
+                         swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, name: (Int) -> String) -> [EuclideousStripHit] {
     let n = pattern.count
     var out = [EuclideousStripHit](repeating: EuclideousStripHit(), count: n)
+    // DRUM SWAP §4: hits per cycle (for the rhythm-hit-index) — the pattern's lit steps in one lap.
+    let swapCycleHits = swapOn ? max(1, pattern.filter { $0 }.count) : 1
     var tickAt = [Int](repeating: -1, count: n)
     for hs in hitSteps where hs.bufIdx >= 0 && hs.bufIdx < n { tickAt[hs.bufIdx] = hs.tick }   // PING-PONG writes a step twice; the later leg wins, as in the footers
     func writtenRank(_ column: Int) -> Int { column >= 1 && column <= ranks.count ? max(0, min(8, ranks[column - 1])) : 0 }
@@ -10838,6 +10843,11 @@ func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [Eu
         } else {
             hit.key = EuclideousStripKey(plays: false, chanceRing: false, label: nil, picked: [])
         }
+        // DRUM SWAP §4: is this hit one the swap takes? Its rhythm-hit-index since the origin via the engine's own `chains.hitsBefore`, then `euclideousSwapActive`. Only when SWAP is on and we can place the hit on the tick axis.
+        if swapOn, let cfg, let t = absTick {
+            let i0 = cfg.chains.hitsBefore(t, sub: cfg.sub, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: euclidCycleLen(cfg.dir, n: cfg.n), cycleHits: swapCycleHits)
+            hit.swapped = euclideousSwapActive(index: i0, on: true, mask: swapMask, of: swapOf)
+        }
         out[i] = hit
     }
     return out
@@ -10859,7 +10869,8 @@ func euclideousStripLegIndex(raw: Double, n: Int, legCount: Int) -> Int { legCou
 /// The strip's legs for the pass the footers show: `hitSteps` / `prediction` are the footers' (`euclideousLapHitSteps`, `euclideousFooterPass`), split into sweeps for PING-PONG; each leg's states come from
 /// `euclideousFooterStates` over its own hits and its chips, gaps and keys from `euclideousStripHits`.
 func euclideousStripLegs(pattern: [Bool], hitSteps: [EuclidHitStep], prediction: [Int]?, lapSteps: Int, ranks: [Int], anyLit: Bool, fxTieColumns: UInt8, pingPong: Bool,
-                         riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest, cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil, name: (Int) -> String) -> [EuclideousStripLeg] {
+                         riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest, cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil,
+                         swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, name: (Int) -> String) -> [EuclideousStripLeg] {
     let all = Array(hitSteps.indices)
     let groups: [[Int]] = pingPong ? [all.filter { hitSteps[$0].tick < lapSteps }, all.filter { hitSteps[$0].tick >= lapSteps }] : [all]
     return groups.map { idxs in
@@ -10869,7 +10880,7 @@ func euclideousStripLegs(pattern: [Bool], hitSteps: [EuclidHitStep], prediction:
         var polyRest: ((Int, Int) -> Bool)? = nil
         if let poly, let cfg, let ords { polyRest = { k, col in k < ords.count && poly.topTriggerRank(col, euclideousPolyTrigger(cfg: cfg, ordinal: ords[k])) < 1 } }
         let states = euclideousFooterStates(hitSteps: steps, lapSteps: lapSteps, prediction: pred, riffRanksResolved: ranks, anyLit: anyLit, fxTieColumns: fxTieColumns, polyRest: polyRest)
-        let hits = euclideousStripHits(pattern: pattern, hitSteps: steps, states: states, ranks: ranks, riffPlays: riffPlays, grey: grey, onRest: onRest, cfg: cfg, lapStartTick: lapStartTick, notes: notes, poly: poly, polyOrdinals: ords, name: name)
+        let hits = euclideousStripHits(pattern: pattern, hitSteps: steps, states: states, ranks: ranks, riffPlays: riffPlays, grey: grey, onRest: onRest, cfg: cfg, lapStartTick: lapStartTick, notes: notes, poly: poly, polyOrdinals: ords, swapOn: swapOn, swapMask: swapMask, swapOf: swapOf, name: name)
         return EuclideousStripLeg(hitSteps: steps, hits: hits)
     }
 }

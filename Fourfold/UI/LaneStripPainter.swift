@@ -172,7 +172,13 @@ func drawEuclideousStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripFrame
     // comb that makes the Euclid spread countable at a glance. On hits only (a gap reads as a rest the rhythm still hits: its ring is its mark).
     for i in 0..<n where i < d.hits.count && euclideousStripColumnLook(kind: d.hits[i].kind, tone: .a).floorBar {
         let bar = euclideousStripFloorBarFrame(column: d.frames[i].column)
-        ctx.fill(RoundedRectangle(cornerRadius: M.floorBarRadius).path(in: bar), with: .color(d.tint))
+        let shape = RoundedRectangle(cornerRadius: M.floorBarRadius).path(in: bar)
+        if d.hits[i].swapped {   // DRUM SWAP §4: a hit the swap takes reads hollow — #17191E fill + a 1.5 pt lane-colour border — in place of the filled bar
+            ctx.fill(shape, with: .color(Color(hex: 0x17191E)))
+            ctx.stroke(shape, with: .color(d.tint), lineWidth: 1.5)
+        } else {
+            ctx.fill(shape, with: .color(d.tint))
+        }
     }
 
     // 4. the chips — the RIFF layer, drawn only while RIFF is enabled (Paul 2026-11-06)

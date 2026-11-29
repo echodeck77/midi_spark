@@ -2987,7 +2987,10 @@ struct EuclideousPage: View {
             ? EuclideousStripNotes(layerOn: true, when: line.notesWhenResolved, chance: line.notesChanceResolved, way: line.notesPlayAsResolved, list: notesPlayList(line), lane: idx) : nil
         var legs = euclideousStripLegs(pattern: pattern, hitSteps: hitSteps, prediction: prediction, lapSteps: steps, ranks: ranks, anyLit: layerOn, fxTieColumns: riffPoly ? 0 : euclideousFXTieColumns(fx, line: line, lane: idx),   // POLY: the FX rows are off
                                        pingPong: dispDir == .pingpong, riffPlays: playsRiff, grey: grey, onRest: riffPoly ? .skip : line.riffOnRestResolved, cfg: cfg, lapStartTick: lapStartTick,   // POLY: ON REST is SKIP — no hollow REPEAT chip on a silent column
-                                       notes: notes, poly: polySnap, polyOrdinals: polyOrdinals, name: stripNoteName)
+                                       notes: notes, poly: polySnap, polyOrdinals: polyOrdinals,
+                                       swapOn: line.laneModeResolved == .drum && line.swapOnResolved,   // DRUM SWAP §4: mark the hits the swap takes (hollow); shares the engine's euclideousSwapActive
+                                       swapMask: euclideousSwapPattern(hits: line.swapHitsResolved, of: line.swapOfResolved, offset: line.swapOffsetResolved, custom: line.swapCustomResolved), swapOf: line.swapOfResolved,
+                                       name: stripNoteName)
         // VoiceOver (§6): read the sweep the lane is on at this body (PING-PONG has two); the note at a written rank is the riff grid's row name, a pitch is spoken as the NOTES tab's keys speak it
         var nowLeg = 0
         if legs.count > 1, let cfg, let lapStartTick { nowLeg = euclideousStripLegIndex(raw: Double(euclideousDisplayLaneTick(stripRate, beat: stripBeat, sub: cfg.sub) - lapStartTick), n: steps, legCount: legs.count) }
