@@ -1,0 +1,95 @@
+//  DrumSwapTests.swift — DRUM SWAP ferry (2026-11-29): the model, the pure swap pattern/active fns, §1.3/§1.4/§1.6 (§7.1/2/6/7/8).
+//  The engine tests (§7.3/4/5: counting, swapped notes, note-offs) live in RouterTests / PortsStressTests (slice 3).
+
+import XCTest
+
+final class DrumSwapTests: XCTestCase {
+
+    private func litCells(_ mask: UInt32, of: Int) -> [Int] { (0..<of).filter { (mask >> UInt32($0)) & 1 == 1 } }
+
+    // §7.1 — defaults: swap off, 1 of 7, offset 0; the per-lane swap notes 35, 37, 46, 38.
+    func testDefaults() {
+        let l = EuclidLine(noteSel: .all)
+        XCTAssertFalse(l.swapOnResolved)
+        XCTAssertEqual(l.swapHitsResolved, 1)
+        XCTAssertEqual(l.swapOfResolved, 7)
+        XCTAssertEqual(l.swapOffsetResolved, 0)
+        XCTAssertNil(l.swapCustomResolved)
+        XCTAssertEqual((0..<4).map { l.swapNoteResolved(lane: $0) }, [35, 37, 46, 38])
+    }
+
+    // §7.2 — pattern: 1 of 7 lights cell 0; 3 of 8 lights 0, 3, 6; offset 2 rotates later by 2; custom used only while its length == OF.
+    func testPattern() {
+        XCTAssertEqual(litCells(euclideousSwapPattern(hits: 1, of: 7, offset: 0, custom: nil), of: 7), [0])
+        XCTAssertEqual(litCells(euclideousSwapPattern(hits: 3, of: 8, offset: 0, custom: nil), of: 8), [0, 3, 6])
+        // offset 2 ⇒ each lit cell moves 2 later (cell j takes unrotated (j−2) mod of): {0,3,6} → {2,5,0} → sorted {0,2,5}
+        XCTAssertEqual(litCells(euclideousSwapPattern(hits: 3, of: 8, offset: 2, custom: nil), of: 8), [0, 2, 5])
+        // a custom of the right length IS the pattern…
+        let custom = [true, false, false, true, false, false, false]   // length 7
+        XCTAssertEqual(litCells(euclideousSwapPattern(hits: 1, of: 7, offset: 0, custom: custom), of: 7), [0, 3])
+        // …but a custom of the wrong length is ignored (falls back to Euclid 1 of 7 = {0}).
+        XCTAssertEqual(litCells(euclideousSwapPattern(hits: 1, of: 7, offset: 0, custom: [true, true]), of: 7), [0])
+    }
+
+    // §7.2 (active) — the index→cell test: 1 of 7 swaps hits 0, 7, 14, 21… (every (i mod 7)==0).
+    func testActive() {
+        let mask = euclideousSwapPattern(hits: 1, of: 7, offset: 0, custom: nil)
+        for i: Int64 in [0, 7, 14, 21] { XCTAssertTrue(euclideousSwapActive(index: i, on: true, mask: mask, of: 7)) }
+        for i: Int64 in [1, 2, 6, 8, 13] { XCTAssertFalse(euclideousSwapActive(index: i, on: true, mask: mask, of: 7)) }
+        XCTAssertFalse(euclideousSwapActive(index: 0, on: false, mask: mask, of: 7), "off ⇒ never active")
+    }
+
+    // §7.6 — edits: the §1.3 constraints; changing OF clamps hits+offset and clears custom.
+    func testConstraints() {
+        var l = EuclidLine(noteSel: .all)
+        l.swapOf = 4; l.swapHits = 9; l.swapOffset = 9; l.swapCustom = [true, false, true, false]
+        EuclidLine.swapClamp(&l, ofChanged: true)
+        XCTAssertEqual(l.swapOfResolved, 4)
+        XCTAssertEqual(l.swapHitsResolved, 4, "hits clamped to OF")
+        XCTAssertEqual(l.swapOffsetResolved, 3, "offset clamped to OF−1")
+        XCTAssertNil(l.swapCustom, "OF change clears custom")
+        // a non-OF edit (ofChanged false) keeps a valid custom.
+        l.swapCustom = [true, false, true, false]
+        EuclidLine.swapClamp(&l, ofChanged: false)
+        XCTAssertEqual(l.swapCustom?.count, 4)
+    }
+
+    // §7.7 — KIT: a stored KIT lane decodes as DRUM on its kit's rank-1 note; no KIT mode survives.
+    func testKitDecodesAsDrum() throws {
+        var kitLane = EuclidLine(noteSel: .all)
+        kitLane.laneMode = .kit
+        kitLane.kitNotes = [41, 43, 45, 47, 48, 50, 52, 53]   // rank 1 = 41
+        kitLane.drumNote = nil
+        let data = try JSONEncoder().encode(kitLane)
+        let back = try JSONDecoder().decode(EuclidLine.self, from: data)
+        XCTAssertEqual(back.laneModeResolved, .drum)
+        XCTAssertNotEqual(back.laneModeResolved, .kit)
+        XCTAssertEqual(back.drumNote, 41, "DRUM note = the kit's rank-1 note")
+        // a KIT lane with no kit notes falls back to the per-lane DRUM default (drumNote stays nil).
+        var bare = EuclidLine(noteSel: .all); bare.laneMode = .kit; bare.kitNotes = nil; bare.drumNote = nil
+        let bareBack = try JSONDecoder().decode(EuclidLine.self, from: try JSONEncoder().encode(bare))
+        XCTAssertEqual(bareBack.laneModeResolved, .drum)
+        XCTAssertNil(bareBack.drumNote)
+    }
+
+    // §7.7 (round-trip) — the six swap fields survive encode→decode.
+    func testSwapRoundTrip() throws {
+        var l = EuclidLine(noteSel: .all)
+        l.swapOn = true; l.swapNote = 46; l.swapHits = 2; l.swapOf = 9; l.swapOffset = 3; l.swapCustom = nil
+        let back = try JSONDecoder().decode(EuclidLine.self, from: try JSONEncoder().encode(l))
+        XCTAssertEqual(back.swapOn, true); XCTAssertEqual(back.swapNote, 46)
+        XCTAssertEqual(back.swapHits, 2); XCTAssertEqual(back.swapOf, 9); XCTAssertEqual(back.swapOffset, 3)
+    }
+
+    // §7.8 — APPLY TO ALL copies the six swap fields.
+    func testApplyToAll() {
+        var lines = (0..<4).map { _ in EuclidLine(noteSel: .all) }
+        lines[0].laneMode = .drum
+        lines[0].swapOn = true; lines[0].swapNote = 42; lines[0].swapHits = 3; lines[0].swapOf = 11; lines[0].swapOffset = 2
+        euclideousApplyInputsToAll(&lines, from: 0)
+        for i in 1..<4 {
+            XCTAssertEqual(lines[i].swapOn, true); XCTAssertEqual(lines[i].swapNote, 42)
+            XCTAssertEqual(lines[i].swapHits, 3); XCTAssertEqual(lines[i].swapOf, 11); XCTAssertEqual(lines[i].swapOffset, 2)
+        }
+    }
+}

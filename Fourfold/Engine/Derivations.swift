@@ -13438,6 +13438,35 @@ private extension Array { subscript(safe i: Int) -> Element? { indices.contains(
 /// §1.2 the lane's resolved drum note: the stored value, else the per-lane default (nil stays nil in the model so nothing saved changes).
 func euclideousDrumNote(_ line: EuclidLine, lane: Int) -> UInt8 { line.drumNote.map { min(127, $0) } ?? euclideousDrumNoteDefault(lane: lane) }
 
+// MARK: - DRUM SWAP (ferry 2026-11-29)
+
+/// §2.1 — the swap's Euclid pattern as a bitmask of `of` cells (bit j = cell j lit). If `custom` is non-nil and its length
+/// equals `of`, it IS the pattern; otherwise the Euclid pattern of `hits` over `of` (`(j×hits) mod of < hits` — which the app's
+/// `euclidPatternInto` matches), rotated by `offset` (cell j takes the unrotated cell (j − offset) mod of; the app rotates by
+/// `+rot`, so `rotation = ((−offset) mod of)`). Fixed-size, allocation-free on the read side (the mask is built on the main thread).
+func euclideousSwapPattern(hits: Int, of: Int, offset: Int, custom: [Bool]?) -> UInt32 {
+    let n = max(1, min(32, of))
+    var mask: UInt32 = 0
+    if let c = custom, c.count == n {
+        for j in 0..<n where c[j] { mask |= (1 << UInt32(j)) }
+        return mask
+    }
+    let k = max(0, min(n, hits))
+    let rot = ((-offset) % n + n) % n
+    for j in 0..<n {
+        let src = (j + rot) % n
+        if (src * k) % n < k { mask |= (1 << UInt32(j)) }
+    }
+    return mask
+}
+
+/// §2.3 — is the hit with index `i` (hits since the lane's rhythm origin, §2.2) a swapped hit?
+@inline(__always) func euclideousSwapActive(index i: Int64, on: Bool, mask: UInt32, of: Int) -> Bool {
+    guard on, of > 0 else { return false }
+    let cell = Int(((i % Int64(of)) + Int64(of)) % Int64(of))
+    return (mask >> UInt32(cell)) & 1 == 1
+}
+
 /// DRUM CARD V2 §2.2 — the note a vertical scrub lands on: `start + round((startY − y) / 12)` (12 pt per note, up raises),
 /// clamped 0…127. `startNote` is the note at touch-down, `startY` the touch-down y, `y` the current y (screen coords).
 func euclideousDrumScrubNote(startNote: Int, startY: CGFloat, y: CGFloat) -> Int {
@@ -13743,6 +13772,8 @@ func euclideousApplyInputsToAll(_ lines: inout [EuclidLine], from idx: Int) {
         // DRUM MODE §1.6: copy fixedMode + the four drum fields. drumNote is copied RAW (Paul 2026-11-24): a source lane left at its default (nil) propagates "default" so each target keeps its OWN per-lane drum note (KICK/SNR/CH/CLAP); only an EXPLICITLY-set note is forced onto all. (drumLow/High/Ramp were already raw and share one default across lanes, so they resolve the same either way.)
         lines[i].fixedMode = s.fixedMode; lines[i].drumNote = s.drumNote; lines[i].drumLow = s.drumLow; lines[i].drumHigh = s.drumHigh; lines[i].drumRamp = s.drumRamp
         lines[i].laneMode = s.laneModeResolved   // INPUTS MODE §1.6: copy the resolved mode (materialised so a source whose mode is still the migrated default carries explicitly)
+        // DRUM SWAP §1.6: copy the six swap fields along with everything above (swapNote raw, like drumNote — a nil source propagates "default" so each target keeps its own per-lane swap note).
+        lines[i].swapOn = s.swapOn; lines[i].swapNote = s.swapNote; lines[i].swapHits = s.swapHits; lines[i].swapOf = s.swapOf; lines[i].swapOffset = s.swapOffset; lines[i].swapCustom = s.swapCustom
     }
 }
 

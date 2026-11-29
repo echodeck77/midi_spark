@@ -538,6 +538,13 @@ enum SnapshotBuilder {
                         let note = euclideousDrumNote(l, lane: li)
                         let ramp = euclideousDrumRampVels(low: l.drumLowResolved, high: l.drumHighResolved, ramp: l.drumRampResolved)
                         for r in 0..<8 { kit.notes[li * 8 + r] = note; kit.vel[li * 8 + r] = ramp[r] }
+                        // DRUM SWAP (ferry 2026-11-29, §1.7/§2.1): the per-lane second drum + its final Euclid pattern (rotated / custom). Off ⇒ the Router skips the swap branch.
+                        if l.swapOnResolved {
+                            kit.swapOn[li] = true
+                            kit.swapNote[li] = l.swapNoteResolved(lane: li)
+                            kit.swapOf[li] = l.swapOfResolved
+                            kit.swapMask[li] = euclideousSwapPattern(hits: l.swapHitsResolved, of: l.swapOfResolved, offset: l.swapOffsetResolved, custom: l.swapCustomResolved)
+                        }
                     case .kit:
                         let n = l.kitNotesResolved, v = l.kitVelResolved
                         for r in 0..<8 { kit.notes[li * 8 + r] = n[r]; kit.vel[li * 8 + r] = v[r] }

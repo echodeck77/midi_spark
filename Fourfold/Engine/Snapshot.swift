@@ -335,10 +335,16 @@ struct EuclideousKitSnap: Equatable {
     var on: [Bool] = [false, false, false, false]
     var notes: [UInt8] = []   // lane*8 + rank; empty ⇒ no KIT lane
     var vel: [UInt8] = []
+    // DRUM SWAP (ferry 2026-11-29, §1.7): the per-lane second drum — all off ⇒ the Router skips every swap branch, byte-identical.
+    var swapOn: [Bool] = [false, false, false, false]
+    var swapNote: [UInt8] = [0, 0, 0, 0]
+    var swapOf: [Int] = [1, 1, 1, 1]        // the modulus the hit count is taken mod (1…32)
+    var swapMask: [UInt32] = [0, 0, 0, 0]   // the final rotated / custom pattern (bit j = cell j lit)
     var anyOn: Bool { on.contains(true) }
     func kitOn(_ lane: Int) -> Bool { lane >= 0 && lane < 4 && on[lane] }
     @inline(__always) func note(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < notes.count ? notes[i] : 0 }
     @inline(__always) func vel(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < vel.count ? vel[i] : 100 }
+    @inline(__always) func swapActiveLane(_ lane: Int) -> Bool { lane >= 0 && lane < 4 && swapOn[lane] }
 }
 
 struct SnapParams {

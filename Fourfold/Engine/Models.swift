@@ -883,9 +883,37 @@ struct EuclidLine: Codable, Equatable {
     // INPUTS MODE (ferry 2026-11-24, §1.1): the lane's mode — MELODIC | DRUM | KIT — REPLACES `kitOn` (kit ferry) and `fixedMode` (drum ferry) as the switch. Additive-Optional; the custom decoder reads it; `kitOn`/`fixedMode` stay decodable and are no longer written (§1.2).
     var laneMode: EuclideousLaneMode? = nil
     /// §1.2: nil migrates from the old fields — kitOn off ⇒ MELODIC; kitOn on + fixedMode DRUM ⇒ DRUM; kitOn on + KIT/nil ⇒ KIT. (`kitOnResolved`/`fixedModeResolved` default false/.kit, so this is exactly §1.2.)
-    var laneModeResolved: EuclideousLaneMode { if let m = laneMode { return m }; return kitOnResolved ? (fixedModeResolved == .drum ? .drum : .kit) : .melodic }
+    var laneModeResolvedRaw: EuclideousLaneMode { if let m = laneMode { return m }; return kitOnResolved ? (fixedModeResolved == .drum ? .drum : .kit) : .melodic }
+    /// DRUM SWAP (ferry 2026-11-29, §1.4): KIT mode is removed — a resolved KIT coerces to DRUM (the decoder also rewrites a stored KIT lane to DRUM on its kit's rank-1 note). `EuclideousLaneMode.kit` stays decodable but is never used.
+    var laneModeResolved: EuclideousLaneMode { let m = laneModeResolvedRaw; return m == .kit ? .drum : m }
     /// The render-side "is this a fixed-note (kit/drum) lane" the engine keys off (replaces the old `kitOnResolved`).
     var euclideousFixedLane: Bool { laneModeResolved != .melodic }
+    // DRUM SWAP (ferry 2026-11-29, §1.1): a DRUM lane's optional SECOND drum — it replaces the main drum on the hits its OWN Euclid
+    // pattern (swapHits of swapOf, rotated by swapOffset) picks, counted in the lane's hits (§2.2, derived from the rhythm origin).
+    // Additive-Optional, declared here with the other fixed-lane fields; the custom decoder reads each; the engine reads the
+    // render-ready `EuclideousKitSnap` swap fields, filled in SnapshotBuilder. §1.2 defaults: off / note-by-lane / 1 of 7 / offset 0 / no custom.
+    var swapOn: Bool? = nil
+    var swapNote: UInt8? = nil                  // nil ⇒ the per-lane default (35/37/46/38) via `swapNoteResolved(lane:)`
+    var swapHits: UInt8? = nil                  // nil ⇒ 1; read 1…swapOf
+    var swapOf: UInt8? = nil                    // nil ⇒ 7; read 1…32
+    var swapOffset: UInt8? = nil                // nil ⇒ 0; read 0…swapOf−1
+    var swapCustom: [Bool]? = nil               // a hand-edited pattern; §2.1 uses it ONLY while its length == swapOf
+    var swapOnResolved: Bool { swapOn ?? false }
+    func swapNoteResolved(lane: Int) -> UInt8 { swapNote.map { min(127, $0) } ?? EuclidLine.swapNoteDefault(lane: lane) }
+    var swapOfResolved: Int { max(1, min(32, Int(swapOf ?? 7))) }                              // §1.3
+    var swapHitsResolved: Int { max(1, min(swapOfResolved, Int(swapHits ?? 1))) }              // §1.3: 1 ≤ hits ≤ of
+    var swapOffsetResolved: Int { max(0, min(swapOfResolved - 1, Int(swapOffset ?? 0))) }      // §1.3: 0 ≤ offset < of
+    /// §2.1: the stored custom pattern, used ONLY when its length equals swapOf (else nil ⇒ the Euclid pattern).
+    var swapCustomResolved: [Bool]? { guard let c = swapCustom, c.count == swapOfResolved else { return nil }; return c }
+    /// §1.2: the default swap note per lane (NOT the drum 36/38/42/39) — lane 1 35, 2 37, 3 46, 4 38.
+    static func swapNoteDefault(lane: Int) -> UInt8 { let t: [UInt8] = [35, 37, 46, 38]; return t[max(0, min(3, lane))] }
+    /// §1.3: enforce the swap constraints after any swap edit. `ofChanged` ⇒ clamp hits+offset to the new OF and clear the custom pattern.
+    static func swapClamp(_ l: inout EuclidLine, ofChanged: Bool) {
+        let of = max(1, min(32, Int(l.swapOf ?? 7))); l.swapOf = UInt8(of)
+        if let h = l.swapHits { l.swapHits = UInt8(max(1, min(of, Int(h)))) }
+        if let o = l.swapOffset { l.swapOffset = UInt8(max(0, min(of - 1, Int(o)))) }
+        if ofChanged { l.swapCustom = nil }
+    }
     /// §3.1: nil (own) or a legal 0…3 that is not this lane; any out-of-range or self value resolves to own here (the stored value
     /// is cleaned at load by `normalizeEuclidFromAtLoad`; this is the render-thread-safe read). Mirrors `riffSourceLaneResolved`.
     func euclidFromResolved(ownLane: Int) -> Int? { guard let s = euclidFrom, s >= 0, s < 4, s != ownLane else { return nil }; return s }
@@ -1509,6 +1537,18 @@ extension EuclidLine {
         drumHigh = (try? c.decodeIfPresent(UInt8.self, forKey: .drumHigh)).flatMap { $0 }
         drumRamp = (try? c.decodeIfPresent(EuclideousDrumRamp.self, forKey: .drumRamp)).flatMap { $0 }
         laneMode = (try? c.decodeIfPresent(EuclideousLaneMode.self, forKey: .laneMode)).flatMap { $0 }   // INPUTS MODE §1.2: nil ⇒ migrate from kitOn/fixedMode at read time (laneModeResolved)
+        // DRUM SWAP (ferry 2026-11-29): the custom decoder must read each swap field, or a saved swap is lost on load (resolvers clamp at read time).
+        swapOn = (try? c.decodeIfPresent(Bool.self, forKey: .swapOn)).flatMap { $0 }
+        swapNote = (try? c.decodeIfPresent(UInt8.self, forKey: .swapNote)).flatMap { $0 }
+        swapHits = (try? c.decodeIfPresent(UInt8.self, forKey: .swapHits)).flatMap { $0 }
+        swapOf = (try? c.decodeIfPresent(UInt8.self, forKey: .swapOf)).flatMap { $0 }
+        swapOffset = (try? c.decodeIfPresent(UInt8.self, forKey: .swapOffset)).flatMap { $0 }
+        swapCustom = (try? c.decodeIfPresent([Bool].self, forKey: .swapCustom)).flatMap { $0 }
+        // DRUM SWAP §1.4: KIT mode is removed — a stored KIT lane (laneMode .kit, or the kitOn+KIT migration) opens as DRUM on its kit's rank-1 note (else the per-lane DRUM default). The kit fields stay decodable; they are no longer read or written.
+        if laneModeResolvedRaw == .kit {
+            if drumNote == nil, let k = kitNotes?.first { drumNote = min(127, k) }
+            laneMode = .drum
+        }
         notesBassOn = (try? c.decodeIfPresent(Bool.self, forKey: .notesBassOn)).flatMap { $0 }
         notesBassMode = (try? c.decodeIfPresent(EuclideousBassMode.self, forKey: .notesBassMode)).flatMap { $0 }
         notesShiftStart = (try? c.decodeIfPresent(Int.self, forKey: .notesShiftStart)).flatMap { $0 }
