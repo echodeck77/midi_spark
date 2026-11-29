@@ -1216,3 +1216,8 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
   - The hollow swapped hits read clearly on the lane strip in all four lane colours.
   - Losing the card's velocity controls (the old VEL section / ramp / headphone, now gone) doesn't block anyone in beta — note what testers ask for.
   - The simplified DRUM card (MODE · DRUM · SWAP · pattern · GRID + APPLY) is legible at AUM's smaller heights; the GRID placeholder reads as "coming", not broken.
+
+- **DRUM SWAP AMENDMENT 1 — LAYER (ferry 2026-11-29):**
+  - A clap layered on 1 of 4 snares (LAYER, 39, 1 of 4) sounds like one doubled hit, not a flam, on a GM drum app and over MIDI to hardware.
+  - The two pills (SWAP above LAYER) are easy to tell apart and to hit at real size.
+  - Layered hits (filled + white outline) and swapped hits (hollow) are distinguishable on the lane strip in all four lane colours.
