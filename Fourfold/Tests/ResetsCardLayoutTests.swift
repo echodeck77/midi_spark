@@ -91,27 +91,25 @@ final class ResetsCardLayoutTests: XCTestCase {
         near(f.minusBox(count: 4)!.maxX, 220, "§4.9: four links + − box end at x 220"); near(f.minusBox(count: 4)!.width, 28, "− box 28 wide")
     }
 
-    // MARK: RESETS V3 §3 — the reworked card (one tile + linked/split rows, a link button, no FREE pills)
-    func testV3LinkedVsSplitLayout() {
+    // MARK: RESETS V3 AMEND 2 §1/§3 — three reset buttons + one labelled section per lit button
+    func testV3ButtonsAndParts() {
         let size = landscape()
-        // LINKED (withRhythm on, melody inactive, rhythm active): one part, 2 rows, the melody not laid out, units from x 0, the link button at the trailing edge.
-        let linked = euclideousResetsCardLayoutV3(size: size, rhythmActive: true, melodyActive: false, withRhythm: true)
-        XCTAssertTrue(linked.linked)
-        near(linked.tile.minY, 0, "tile at the top"); near(linked.tile.height, 46, "tile 46 tall")
-        XCTAssertEqual(linked.rowCount, 2)
-        XCTAssertTrue(linked.melody.chips.isEmpty, "the melody isn't laid out in the linked view")
-        near(linked.rhythm.chips.first!.minX, 0, "linked: units from x 0")
-        near(linked.linkButton.maxX, size.width, "the link button sits at the trailing edge"); near(linked.linkButton.width, 28, "28 wide")
-        // SPLIT (withRhythm off): two labelled parts, units from x 54, MELODY below RHYTHM's rows.
-        let split = euclideousResetsCardLayoutV3(size: size, rhythmActive: true, melodyActive: true, withRhythm: false)
-        XCTAssertFalse(split.linked); XCTAssertEqual(split.rowCount, 4, "both parts active ⇒ four rows")
-        near(split.rhythm.labelColumn.minX, 10, "split RHYTHM label at x 10 (AMEND 1 §5.2)"); near(split.rhythm.labelColumn.width, 54, "label 54 wide")
-        near(split.rhythm.chips.first!.minX, 64, "split: units from x 64 (AMEND 1 §5.2, was 54)")
-        XCTAssertGreaterThan(split.melody.top, split.rhythm.countChips.first!.maxY, "MELODY sits below RHYTHM's two rows")
-        // a FREE linked lane: one row, the + box on row 1, and the link button still shown (§3.4 departure).
-        let free = euclideousResetsCardLayoutV3(size: size, rhythmActive: false, melodyActive: false, withRhythm: true)
-        XCTAssertTrue(free.linked); XCTAssertEqual(free.rowCount, 1)
-        near(free.rhythm.countChips[0].minY, 46 + 8, "an inactive chain's + box is on row 1, not a phantom row 2")
-        near(free.linkButton.maxX, size.width, "a free linked lane still shows the link button")
+        // §1.1: three equal buttons across TW, 40 tall, sp6, from x 0, sp8 under the 46 pt tile. §3.2: none lit ⇒ no sections.
+        let free = euclideousResetsCardLayoutV3(size: size, rhythmActive: false, melodyActive: false, withRhythm: false)
+        near(free.tile.minY, 0, "tile at the top"); near(free.tile.height, 46, "tile 46 tall")
+        XCTAssertEqual(free.buttons.count, 3); XCTAssertTrue(free.buttons.allSatisfy { $0.height == 40 })
+        near(free.buttons[0].minX, 0, "first button at x 0"); near(free.buttons[2].maxX, size.width, "the three buttons span TW")
+        near(free.buttons[0].width, free.buttons[2].width, "equal widths"); near(free.buttons[1].minX - free.buttons[0].maxX, 6, "sp6 between buttons")
+        near(free.buttons[0].minY, 54, "sp8 under the 46 pt tile")
+        XCTAssertTrue(free.parts.isEmpty, "§3.2: none lit ⇒ nothing below the buttons"); XCTAssertFalse(free.buttonTruncates, "the labels fit at the landscape width")
+        near(free.contentBottom, 94, "content ends at the buttons' bottom when none lit")
+        // §5.6: LANE lit ⇒ one part labelled LANE; label x 10, controls x 64; sp8 below the buttons.
+        let lane = euclideousResetsCardLayoutV3(size: size, rhythmActive: true, melodyActive: false, withRhythm: true)
+        XCTAssertEqual(lane.parts.map { $0.kind }, [.lane]); near(lane.parts[0].section.labelColumn.minX, 10, "label x 10"); near(lane.parts[0].section.chips.first!.minX, 64, "controls x 64")
+        near(lane.parts[0].section.top, 102, "the first part sits sp8 below the 40 pt buttons")
+        // §5.6: RHYTHM + MELODY both lit ⇒ two parts, RHYTHM first, MELODY below RHYTHM's rows.
+        let both = euclideousResetsCardLayoutV3(size: size, rhythmActive: true, melodyActive: true, withRhythm: false)
+        XCTAssertEqual(both.parts.map { $0.kind }, [.rhythm, .melody], "RHYTHM first, then MELODY")
+        XCTAssertGreaterThan(both.parts[1].section.top, both.parts[0].section.countChips.first!.maxY, "MELODY sits below RHYTHM's rows")
     }
 }

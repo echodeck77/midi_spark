@@ -4553,26 +4553,19 @@ struct EuclideousPage: View {
                     .offset(x: V.tile.minX, y: V.tile.minY)
             }
             .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
-            // §3.3/§3.4: the RHYTHM part (the only part when linked; labelled when split) then, split only, the MELODY part — declared RHYTHM → MELODY so VoiceOver reads them in order. No FREE pills; nothing dims (§3.2).
-            EuclideousRestartSectionView(input: input, focus: $restartFocus, frames: V.rhythm, rhythm: true, settings: settings, showsTimeline: false, showsName: false,
-                                         onEdit: edit,
-                                         runningBar: resetsRunningBar(cfg, settings: settings, lane: idx, running: running, kind: .rhythm, beatAt: input.beatAt, barBeats: clock.beatsPerBar, scheduleSet: restartScheduleSet),
-                                         cardMode: true, cardLabel: V.linked ? nil : "RHYTHM",
-                                         openSlot: (openForLane?.rhythm == true) ? openForLane?.slot : nil,
-                                         onOpenToggle: { slot in toggleResetsStrip(lane: idx, rhythm: true, slot: slot) })
+            // AMEND 2 §1: the three reset buttons under the tile (RESET LANE · RHYTHM · MELODY).
+            resetsButtonsRow(idx, line: line, settings: settings, buttons: V.buttons, accent: accent)
                 .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
-            if !V.linked {
-                EuclideousRestartSectionView(input: input, focus: $restartFocus, frames: V.melody, rhythm: false, settings: settings, showsTimeline: false, showsName: false,
+            // AMEND 2 §3.1: one labelled control section per LIT button, in the order the layout returns (LANE · RHYTHM · MELODY). None lit ⇒ nothing here (§3.2).
+            ForEach(Array(V.parts.enumerated()), id: \.offset) { _, p in
+                EuclideousRestartSectionView(input: input, focus: $restartFocus, frames: p.section, rhythm: p.rhythm, settings: settings, showsTimeline: false, showsName: false,
                                              onEdit: edit,
-                                             runningBar: resetsRunningBar(cfg, settings: settings, lane: idx, running: running, kind: .melody, beatAt: input.beatAt, barBeats: clock.beatsPerBar, scheduleSet: restartScheduleSet),
-                                             cardMode: true, cardLabel: "MELODY",
-                                             openSlot: (openForLane?.rhythm == false) ? openForLane?.slot : nil,
-                                             onOpenToggle: { slot in toggleResetsStrip(lane: idx, rhythm: false, slot: slot) })
+                                             runningBar: resetsRunningBar(cfg, settings: settings, lane: idx, running: running, kind: p.rhythm ? .rhythm : .melody, beatAt: input.beatAt, barBeats: clock.beatsPerBar, scheduleSet: restartScheduleSet),
+                                             cardMode: true, cardLabel: resetsPartLabel(p.kind),
+                                             openSlot: (openForLane?.rhythm == p.rhythm) ? openForLane?.slot : nil,
+                                             onOpenToggle: { slot in toggleResetsStrip(lane: idx, rhythm: p.rhythm, slot: slot) })
                     .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
             }
-            // §3.6: the WITH RHYTHM link button — on the rhythm/top controls row (shown even on a free linked lane, §3.4 departure, so it can be split without a count first).
-            resetsLinkButton(on: settings.withRhythm, accent: accent, button: V.linkButton, hit: V.linkButtonHit, onToggle: { resetsStripOpen = nil; restartEdit(idx, .withRhythm, true) })
-                .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
             // AMEND 1 §3.5: the open value strip — its own row below the open chip's counts row (the layout shifted rows below it down). A value sets the chip and closes; ⌫ deletes the link and closes.
             if let o = openForLane, V.stripRow != .zero {
                 let chain = o.rhythm ? settings.rhythm : settings.melody
@@ -4704,6 +4697,39 @@ struct EuclideousPage: View {
         .onTapGesture(perform: onToggle)
         .position(x: hit.midX, y: hit.midY)
         .accessibilityElement(children: .ignore).accessibilityLabel(EuclideousRestartEditorAX.withRhythm(on: on)).accessibilityAddTraits(.isButton).ringToggleTrait()
+    }
+
+    // MARK: AMEND 2 — the three reset buttons (RESET LANE · RHYTHM · MELODY). `resetsLinkButton` above is kept compiled but unmounted (§3.3).
+    private func resetsPartLabel(_ k: EuclideousResetsButton) -> String { k == .lane ? "LANE" : (k == .rhythm ? "RHYTHM" : "MELODY") }
+    /// §2: a reset-button tap — one undo step. Opens the new chip's value strip when §2.1–2.3 ask, else closes any open strip (§2.4/§2.6). The strip target reads the FROM state (before the edit).
+    private func resetsButtonTap(_ idx: Int, _ button: EuclideousResetsButton, line: EuclidLine) {
+        let strip = euclideousResetsButtonStripTarget(button, line: line, lane: idx)
+        restartEdit(idx, .resetButton(button), true)
+        resetsStripOpen = strip.map { EuclideousResetsStripTarget.lane(lane: idx, rhythm: $0.rhythm, slot: $0.slot) }
+    }
+    /// §1.1: the row of three equal buttons; each lit state read from the lane's resolved settings (§1.3).
+    private func resetsButtonsRow(_ idx: Int, line: EuclidLine, settings: EuclideousRestartSettings, buttons: [CGRect], accent: Color) -> some View {
+        let state = euclideousResetsButtonsLit(settings)
+        let specs: [(EuclideousResetsButton, String, Bool)] = [(.lane, "RESET LANE", state.lane), (.rhythm, "RESET RHYTHM", state.rhythm), (.melody, "RESET MELODY", state.melody)]
+        return ZStack(alignment: .topLeading) {
+            ForEach(0..<min(specs.count, buttons.count), id: \.self) { i in
+                resetsButton(text: specs[i].1, lit: specs[i].2, frame: buttons[i], accent: accent) { resetsButtonTap(idx, specs[i].0, line: line) }
+            }
+        }
+    }
+    /// §1.1/§1.2: one reset button — 10 pt heavy, 0.06 em, one line, truncates (never shrinks). Lit = lane100 @ 20 % fill + 1.5 pt lane100 inner stroke + #F2F4F7; unlit = #22252C + #8A909A. VoiceOver finalised in slice 4 (§4.1).
+    private func resetsButton(text: String, lit: Bool, frame: CGRect, accent: Color, onTap: @escaping () -> Void) -> some View {
+        Text(text).font(.system(size: 10, weight: .heavy)).tracking(0.06 * 10).lineLimit(1)
+            .foregroundColor(Color(hex: lit ? 0xF2F4F7 : 0x8A909A))
+            .frame(width: frame.width, height: frame.height)
+            .background(RoundedRectangle(cornerRadius: 8).fill(lit ? lane100(accent).opacity(0.20) : Color(hex: 0x22252C)))
+            .overlay { if lit { RoundedRectangle(cornerRadius: 8).strokeBorder(lane100(accent), lineWidth: 1.5) } }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTap)
+            .offset(x: frame.minX, y: frame.minY)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text == "RESET LANE" ? "Reset lane" : (text == "RESET RHYTHM" ? "Reset rhythm" : "Reset melody"))
+            .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
     }
 
     /// RESETS V2 §3.6 — the per-frame closure feeding a half's running-link bar: the running link + the span fraction at a date (the SAME fraction as the ruler's playhead). nil (no closure) when stopped or the lane has no config, so the chips stay static. Captures only values + `beatAt` (no View `self`).

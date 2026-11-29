@@ -284,66 +284,61 @@ func euclideousRestartValueStripLayout(width: CGFloat, count: Int) -> Euclideous
 
 // MARK: - RESETS V3 §3 — the reworked card: one tile + linked/split control rows (no FREE pills; a link button). Pure geometry; `EuclideousResetsControlsView` draws the sections, `resetsTileV3` the tile.
 
+struct EuclideousResetsPart: Equatable {
+    var kind: EuclideousResetsButton   // §3.1 label: LANE / RHYTHM / MELODY
+    var rhythm: Bool                   // which chain it edits (LANE & RHYTHM → the rhythm chain; MELODY → the melody chain)
+    var section: EuclideousRestartSectionFramesV2
+}
 struct EuclideousResetsCardLayoutV3: Equatable {
     var size: CGSize
     var tile: CGRect                 // §2.2: one tile, TW × 46, at the top
-    var linked: Bool                 // AMEND 1 §2.1: withRhythm on ⇒ ONE part (rhythm; the melody follows)
-    var rhythm: EuclideousRestartSectionFramesV2
-    var melody: EuclideousRestartSectionFramesV2   // split only; unused in the linked view
-    var rhythmActive: Bool, melodyActive: Bool
-    var linkButton: CGRect           // §3.6: 28 × 28 on the rhythm/top controls row, x TW − 28
-    var linkButtonHit: CGRect        // §3.6: a 36 × 44 touch target
-    var rowCount: Int                // §3.1: for the floor report
-    var row1Fits: Bool               // §3.4: row 1 needs TW ≥ 54 + units + 10 + squares + 8 + 28
+    var buttons: [CGRect]            // AMEND 2 §1.1: RESET LANE · RHYTHM · MELODY — 3 equal, sp6, x0..TW, 40 tall, sp8 under the tile
+    var buttonTruncates: Bool        // §1.1: the longest label wouldn't fit a button (report; never shrink)
+    var parts: [EuclideousResetsPart]  // §3.1: one labelled section per LIT button, in order LANE · RHYTHM · MELODY
+    var stripRow: CGRect = .zero     // AMEND 1 §3.5: the open value strip's row (under its part's counts); .zero when none open
+    var row1Fits: Bool               // §3.1: a part's row 1 needs TW ≥ 64 + units + squares
     var contentBottom: CGFloat
-    var stripRow: CGRect = .zero     // AMEND 1 §3.5: the open value strip's row (from the counts' x to TW, 28 tall); .zero when none open
 }
-/// §3.1–§3.4 — the card's tile + control frames. A part's unit chips + sources sit on row 1 (ONLY while the chain is active, §3.5); the count chips + (add) on row 2. An inactive chain shows ONLY its + box, on row 1. Split adds a 54 pt label column; the link button rides the rhythm/top row. AMEND 1 §3.5: `openStrip` inserts a value-strip row below that section's counts row and pushes rows below it down.
+/// AMEND 2 §1/§3 — the card's tile + the three reset buttons + one labelled control section per LIT button (LANE · RHYTHM · MELODY in order). A part's unit chips + sources sit on row 1 (x 64; the label at x 10), the count chips + add on row 2; `openStrip` opens a value-strip row under its part's counts. None lit ⇒ no sections (§3.2). The link button and the linked/split views are gone (§3.3).
 func euclideousResetsCardLayoutV3(size: CGSize, rhythmActive: Bool, melodyActive: Bool, withRhythm: Bool, openStrip: EuclideousResetsStripSide? = nil) -> EuclideousResetsCardLayoutV3 {
     let TW = max(1, size.width)
     let tileH = EuclideousResetsTileMetrics.height
-    let rowH: CGFloat = 28, rowGap: CGFloat = 8, ctrlTop = tileH + 8, stripH: CGFloat = 28
-    let linked = withRhythm   // AMEND 1 §2.1: linked ⇔ withRhythm on (the melody chain is kept inactive while withRhythm is on — §2.2 enforces it at the edit and at load, so a lit link never sits beside a split view, §8)
-    let unitW: CGFloat = 40, unitGap: CGFloat = 4, srcW: CGFloat = 20, srcGap: CGFloat = 4, countW: CGFloat = 36, countGap: CGFloat = 4, labelW: CGFloat = 54, unitsToSrc: CGFloat = 10   // AMEND 1 §3.1: count chips 36 wide (was 44)
-    let labelX: CGFloat = 10, splitX: CGFloat = 64   // AMEND 1 §5.2: the split label sits at x 10 (the tile's label x), its controls start at x 64 (= 10 + labelW, was 54)
-    let linkButton = CGRect(x: TW - 28, y: ctrlTop + (rowH - 28) / 2, width: 28, height: 28)
-    let linkButtonHit = CGRect(x: TW - 36, y: ctrlTop + (rowH - 44) / 2, width: 36, height: 44)
-    func part(top: CGFloat, x0: CGFloat, label: CGRect, active: Bool) -> EuclideousRestartSectionFramesV2 {
-        let chips = (0..<3).map { CGRect(x: x0 + CGFloat($0) * (unitW + unitGap), y: top, width: unitW, height: rowH) }
-        let srcStart = (chips.last?.maxX ?? x0) + unitsToSrc
+    let rowH: CGFloat = 28, rowGap: CGFloat = 8, stripH: CGFloat = 28
+    let unitW: CGFloat = 40, unitGap: CGFloat = 4, srcW: CGFloat = 20, srcGap: CGFloat = 4, countW: CGFloat = 36, countGap: CGFloat = 4, labelW: CGFloat = 54, unitsToSrc: CGFloat = 10
+    let labelX: CGFloat = 10, splitX: CGFloat = 64   // §3.1: label at x 10 (the tile's label x), controls from x 64
+    let buttonsH: CGFloat = 40, buttonGap: CGFloat = 6, estLabelW: CGFloat = 86   // §1.1: "RESET MELODY" at 10 pt heavy (an estimate — the exact text width is device-owed)
+    // §1.1: the three buttons, sp8 under the tile
+    let buttonsTop = tileH + 8
+    let eqW = (TW - 2 * buttonGap) / 3
+    let buttons = (0..<3).map { CGRect(x: CGFloat($0) * (eqW + buttonGap), y: buttonsTop, width: max(0, eqW), height: buttonsH) }
+    let buttonTruncates = eqW < estLabelW
+    // §1.3: which buttons are lit (LANE excludes RHYTHM; RHYTHM and MELODY can coexist)
+    let laneLit = withRhythm && rhythmActive, rhythmLit = !withRhythm && rhythmActive, melodyLit = melodyActive
+    func sectionFrames(top: CGFloat) -> EuclideousRestartSectionFramesV2 {
+        let chips = (0..<3).map { CGRect(x: splitX + CGFloat($0) * (unitW + unitGap), y: top, width: unitW, height: rowH) }
+        let srcStart = (chips.last?.maxX ?? splitX) + unitsToSrc
         let sources = (0..<4).map { CGRect(x: srcStart + CGFloat($0) * (srcW + srcGap), y: top, width: srcW, height: rowH) }
-        let countTop = active ? top + rowH + rowGap : top            // §3.3: an inactive chain's + box is on row 1, not a phantom row 2
-        let countChips = (0..<EuclideousRestartChain.maxLinks).map { CGRect(x: x0 + CGFloat($0) * (countW + countGap), y: countTop, width: countW, height: rowH) }   // AMEND 1 §1.1: six slots (was four)
-        return EuclideousRestartSectionFramesV2(top: top, labelColumn: label, freePill: .zero, chips: chips, sources: sources, countChips: countChips, axisLabel: nil, cells: [])
+        let countChips = (0..<EuclideousRestartChain.maxLinks).map { CGRect(x: splitX + CGFloat($0) * (countW + countGap), y: top + rowH + rowGap, width: countW, height: rowH) }   // AMEND 1 §1.1: six slots
+        return EuclideousRestartSectionFramesV2(top: top, labelColumn: CGRect(x: labelX, y: top, width: labelW, height: rowH), freePill: .zero, chips: chips, sources: sources, countChips: countChips, axisLabel: nil, cells: [])
     }
-    let rhythmRows = rhythmActive ? 2 : 1
-    let rhythmX0: CGFloat = linked ? 0 : splitX   // AMEND 1 §5.2: split controls from x 64
-    let rhythm = part(top: ctrlTop, x0: rhythmX0, label: linked ? .zero : CGRect(x: labelX, y: ctrlTop, width: labelW, height: rowH), active: rhythmActive)
-    var melody = EuclideousRestartSectionFramesV2(top: 0, labelColumn: .zero, freePill: .zero, chips: [], sources: [], countChips: [], axisLabel: nil, cells: [])
-    var rows = rhythmRows
-    var bottom = ctrlTop + CGFloat(rhythmRows) * rowH + CGFloat(max(0, rhythmRows - 1)) * rowGap
+    var lit: [(EuclideousResetsButton, Bool)] = []
+    if laneLit { lit = [(.lane, true)] } else { if rhythmLit { lit.append((.rhythm, true)) }; if melodyLit { lit.append((.melody, false)) } }
+    var parts: [EuclideousResetsPart] = []
     var stripRow = CGRect.zero
-    // §3.5: a RHYTHM strip sits sp8 below the rhythm counts row and pushes the melody section down.
-    if openStrip == .rhythm, rhythmActive {
-        stripRow = CGRect(x: rhythmX0, y: bottom + rowGap, width: max(0, TW - rhythmX0), height: stripH)
-        bottom = stripRow.maxY
-    }
-    if !linked {
-        let melodyTop = bottom + rowGap
-        melody = part(top: melodyTop, x0: splitX, label: CGRect(x: labelX, y: melodyTop, width: labelW, height: rowH), active: melodyActive)
-        let melodyRows = melodyActive ? 2 : 1
-        rows += melodyRows
-        bottom = melodyTop + CGFloat(melodyRows) * rowH + CGFloat(max(0, melodyRows - 1)) * rowGap
-        // §3.5: a MELODY strip sits sp8 below the melody counts row and extends the content down.
-        if openStrip == .melody, melodyActive {
-            stripRow = CGRect(x: splitX, y: bottom + rowGap, width: max(0, TW - splitX), height: stripH)
-            bottom = stripRow.maxY
+    var y = buttonsTop + buttonsH + 8   // §3.1: the first part sits sp8 below the buttons
+    for (kind, rhythm) in lit {
+        let section = sectionFrames(top: y)
+        var partBottom = section.countChips.first?.maxY ?? (y + rowH + rowGap + rowH)
+        if (rhythm && openStrip == .rhythm) || (!rhythm && openStrip == .melody) {   // §3.1: the strip opens under THIS part's counts
+            stripRow = CGRect(x: splitX, y: partBottom + rowGap, width: max(0, TW - splitX), height: stripH)
+            partBottom = stripRow.maxY
         }
+        parts.append(EuclideousResetsPart(kind: kind, rhythm: rhythm, section: section))
+        y = partBottom + rowGap   // §3.1: sp8 between one part's rows and the next's
     }
-    let row1Fits = TW >= splitX + 3 * unitW + 2 * unitGap + unitsToSrc + 4 * srcW + 3 * srcGap + 8 + 28   // AMEND 1 §5.2: the controls' +10 shift raises the fit threshold
-    return EuclideousResetsCardLayoutV3(size: size, tile: CGRect(x: 0, y: 0, width: TW, height: tileH), linked: linked,
-                                        rhythm: rhythm, melody: melody, rhythmActive: rhythmActive, melodyActive: melodyActive,
-                                        linkButton: linkButton, linkButtonHit: linkButtonHit, rowCount: rows, row1Fits: row1Fits, contentBottom: bottom, stripRow: stripRow)
+    let contentBottom = parts.isEmpty ? (buttonsTop + buttonsH) : (y - rowGap)   // §3.4: contents at the top; spare space falls at the bottom
+    let row1Fits = TW >= splitX + 3 * unitW + 2 * unitGap + unitsToSrc + 4 * srcW + 3 * srcGap + 8 + 28
+    return EuclideousResetsCardLayoutV3(size: size, tile: CGRect(x: 0, y: 0, width: TW, height: tileH), buttons: buttons, buttonTruncates: buttonTruncates, parts: parts, stripRow: stripRow, row1Fits: row1Fits, contentBottom: contentBottom)
 }
 
 // MARK: - what a tap does (§7.4) — one undo step each

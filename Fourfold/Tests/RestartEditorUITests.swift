@@ -171,12 +171,14 @@ final class RestartEditorUITests: XCTestCase {
         XCTAssertTrue(w.restartMelodyWithRhythmResolved); XCTAssertFalse(w.restartMelodyOnResolved, "withRhythm on ⇒ the melody chain is inactive")
         XCTAssertEqual(w.restartMelodyPasses, [4, 2], "its stored links are kept")
     }
-    func testLinkOnAlwaysShowsLinkedView() {
-        // AMEND 1 §2.1: linked ⇔ withRhythm on, regardless of the melody chain's active flag (§8: a lit link never sits beside a split view).
-        let sz = CGSize(width: 360, height: 400)
-        XCTAssertTrue(euclideousResetsCardLayoutV3(size: sz, rhythmActive: true, melodyActive: true, withRhythm: true).linked, "withRhythm on ⇒ linked even if melodyActive is somehow true")
-        XCTAssertTrue(euclideousResetsCardLayoutV3(size: sz, rhythmActive: true, melodyActive: false, withRhythm: true).linked)
-        XCTAssertFalse(euclideousResetsCardLayoutV3(size: sz, rhythmActive: true, melodyActive: false, withRhythm: false).linked, "withRhythm off ⇒ split")
+    func testResetsFiveRowHeightAndTruncation() {   // AMEND 2 §3.4 / §1.1
+        // §3.4: RHYTHM + MELODY both lit with a strip open on MELODY = tile + buttons + five rows; the content height is reported (never shrunk).
+        let both = euclideousResetsCardLayoutV3(size: CGSize(width: 360, height: 460), rhythmActive: true, melodyActive: true, withRhythm: false, openStrip: .melody)
+        XCTAssertEqual(both.parts.count, 2)
+        XCTAssertEqual(both.contentBottom, 274, "46 tile + 8 + 40 buttons + 8 + RHYTHM(28+8+28) + 8 + MELODY(28+8+28) + 8 + strip 28")
+        // §1.1: a narrow card truncates the longest button label (reported, never shrunk)
+        XCTAssertFalse(euclideousResetsCardLayoutV3(size: CGSize(width: 360, height: 420), rhythmActive: false, melodyActive: false, withRhythm: false).buttonTruncates)
+        XCTAssertTrue(euclideousResetsCardLayoutV3(size: CGSize(width: 240, height: 420), rhythmActive: false, melodyActive: false, withRhythm: false).buttonTruncates, "a 240 pt card truncates RESET MELODY")
     }
     func testValueStripLayout() {
         // AMEND 1 §3.3: value buttons share the width less the ⌫ (28) and its gap (4), clamped [26, 40]; the ⌫ sits sp4 after the last value.
@@ -189,21 +191,18 @@ final class RestartEditorUITests: XCTestCase {
         let narrow = euclideousRestartValueStripLayout(width: 150, count: 8)   // the share < 26
         XCTAssertEqual(narrow.buttonW, 26); XCTAssertTrue(narrow.under26, "§3.3: a share below 26 is reported")
     }
-    func testCardLayoutStripRow() {
-        // AMEND 1 §3.5: an open RHYTHM strip sits sp8 below the rhythm counts row and pushes the melody section down by 36 (28 + sp8).
-        let sz = CGSize(width: 360, height: 420)
-        let plain = euclideousResetsCardLayoutV3(size: sz, rhythmActive: true, melodyActive: true, withRhythm: false)
+    func testResetsStripRow() {   // AMEND 1 §3.5 under AMEND 2's parts
+        let sz = CGSize(width: 360, height: 460)
+        let both = euclideousResetsCardLayoutV3(size: sz, rhythmActive: true, melodyActive: true, withRhythm: false)   // RHYTHM + MELODY, no strip
+        XCTAssertEqual(both.stripRow, .zero, "no strip row when none open")
         let openR = euclideousResetsCardLayoutV3(size: sz, rhythmActive: true, melodyActive: true, withRhythm: false, openStrip: .rhythm)
-        XCTAssertEqual(openR.stripRow.height, 28)
-        XCTAssertEqual(openR.stripRow.minX, plain.rhythm.countChips[0].minX, "the strip starts at the counts' x")
-        XCTAssertEqual(openR.stripRow.maxX, sz.width, "… to TW")
-        XCTAssertEqual(openR.stripRow.minY, plain.rhythm.countChips[0].maxY + 8, "sp8 below the counts row")
-        XCTAssertEqual(openR.melody.top, plain.melody.top + 36, "the melody section moved down by 28 + sp8")
+        XCTAssertEqual(openR.stripRow.height, 28); XCTAssertEqual(openR.stripRow.minX, 64); XCTAssertEqual(openR.stripRow.maxX, sz.width)
+        XCTAssertEqual(openR.stripRow.minY, both.parts[0].section.countChips[0].maxY + 8, "sp8 below the RHYTHM counts")
+        XCTAssertGreaterThan(openR.parts[1].section.top, both.parts[1].section.top, "the MELODY part moved down under the RHYTHM strip")
         let openM = euclideousResetsCardLayoutV3(size: sz, rhythmActive: true, melodyActive: true, withRhythm: false, openStrip: .melody)
-        XCTAssertEqual(openM.melody.top, plain.melody.top, "the melody section is unmoved under a melody strip")
-        XCTAssertEqual(openM.stripRow.minY, plain.melody.countChips[0].maxY + 8)
-        XCTAssertGreaterThan(openM.contentBottom, plain.contentBottom, "a melody strip extends the content down")
-        XCTAssertEqual(plain.stripRow, .zero, "no strip row when none open")
+        XCTAssertEqual(openM.parts[1].section.top, both.parts[1].section.top, "the MELODY part is unmoved under its own strip")
+        XCTAssertEqual(openM.stripRow.minY, both.parts[1].section.countChips[0].maxY + 8)
+        XCTAssertGreaterThan(openM.contentBottom, both.contentBottom, "a melody strip extends the content down")
     }
     func testDeleteLinkEdit() {
         // AMEND 1 §3.4: ⌫ removes any slot (later links shift up).
@@ -255,17 +254,6 @@ final class RestartEditorUITests: XCTestCase {
         XCTAssertEqual(last, 10, "a dropped notch doesn't advance the last-kept x")
         let c = euclideousNotchKeep(x: 13, lastKept: last); XCTAssertTrue(c.keep, "3 pt from the last KEPT is kept"); last = c.lastKept
         XCTAssertEqual(last, 13)
-    }
-    func testSplitLabelsAlignToTileAtX10() {
-        // AMEND 1 §5.2: split row labels at x 10 (the tile's label x), their controls from x 64; linked rows unchanged (x 0).
-        let sz = CGSize(width: 440, height: 400)
-        let split = euclideousResetsCardLayoutV3(size: sz, rhythmActive: true, melodyActive: true, withRhythm: false)
-        XCTAssertEqual(split.rhythm.labelColumn.minX, 10); XCTAssertEqual(split.melody.labelColumn.minX, 10)
-        XCTAssertEqual(split.rhythm.chips.first!.minX, 64); XCTAssertEqual(split.melody.chips.first!.minX, 64)
-        XCTAssertEqual(split.rhythm.countChips.first!.minX, 64, "count rows start at x 64 too")
-        XCTAssertEqual(EuclideousResetsTileMetrics.labelX, 10, "the tile's label x the split rows align to")
-        let linked = euclideousResetsCardLayoutV3(size: sz, rhythmActive: true, melodyActive: false, withRhythm: true)
-        XCTAssertEqual(linked.rhythm.chips.first!.minX, 0, "linked controls from x 0")
     }
     func testEveryVoiceOverLabel() {
         // AMEND 1 §6.1: the chip reads "Every N <unit>", no "link N", no hint.
