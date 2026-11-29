@@ -1069,7 +1069,12 @@ extension PortsStressTests {
             }
             let a = run(baseState), b = run(ruleState)
             func slice(_ evs: [TaggedEmitter.Ev]) -> [String] {
-                evs.filter { ($0.status == 0x90 || $0.status == 0x80) && (($0.cable == 3 || $0.cable == 4) || ($0.cable == 0 && ($0.chan == 2 || $0.chan == 3))) }.map { "\($0.sample)/\($0.cable)/\($0.status)/\($0.chan)/\($0.note)/\($0.vel)" }
+                // HIGHEST VELOCITY WINS (Paul 2026-11-27, e4b94d0): when a rule reroutes a line onto an output, a same-pitch
+                // duplicate there now resolves to the LOUDER velocity — so a rerouted note can carry a different velocity than
+                // the un-rerouted baseline did (intended). This test's invariant is ROUTING purity — WHICH note lands on 3/4,
+                // on which cable/channel, at which sample — so compare on (sample, cable, status, channel, note) and leave the
+                // velocity field out (velocity is covered by the golden harness + the per-emit fingerprint streams).
+                evs.filter { ($0.status == 0x90 || $0.status == 0x80) && (($0.cable == 3 || $0.cable == 4) || ($0.cable == 0 && ($0.chan == 2 || $0.chan == 3))) }.map { "\($0.sample)/\($0.cable)/\($0.status)/\($0.chan)/\($0.note)" }
             }
             let sa = slice(a).sorted(), sb = slice(b).sorted()          // as sets: which voice slot a note lands in (so the order a window's offs come out in) shifts when another lane's notes are routed
             litRuns += 1
