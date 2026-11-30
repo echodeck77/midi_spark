@@ -1226,3 +1226,9 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
   - Lighting a button and picking a count in the strip it opens feels like ONE action (the strip opens on the new chip; ⌫ cancels the add).
   - A card with RHYTHM and MELODY both lit (two labelled rows, + a strip) stays readable and fits — §3.4's content height is 274 pt; confirm it isn't clipped at AUM's smaller lane-card heights (it's drawn at the formula's values, never shrunk).
   - "RESET MELODY" doesn't truncate at the real plug-in widths (the label-width floor is an estimate, ~86 pt per button ⇒ TW ≳ 270).
+
+- **DRUM LADDER (ferry 2026-11-29):**
+  - The default ladder (ghost·ghost·normal·normal·accent·accent·flam·roll) sounds musical with no setup on a GM drum app and one hardware drum machine.
+  - Flams sound like flams (the forward-only fallback: quiet grace at the hit, loud main 20 ms later), not doubled notes or late hits, at 90 and 140 BPM.
+  - A riff walk over stack-chosen ranks sounds like a build and a breakdown, not noise.
+  - The role glyphs are readable at real size, especially FLAM and ROLL; the LADDER row + DYN are legible at AUM heights.

@@ -9014,10 +9014,10 @@ struct EuclideousPage: View {
         editStep(idx, newStep) { $0.drumNote = UInt8(nn) }
         if !clock.playing { drumAudition(idx, nn) }
     }
-    /// §2.4 the stopped audition — the new note once at drumHigh through the lane's outputs (reusing the kit one-shot).
+    /// §2.4 the stopped audition — the new note once, at full velocity, through the lane's outputs (reusing the kit one-shot). DRUM LADDER: drumHigh is decode-only now, so the preview plays at 100.
     private func drumAudition(_ idx: Int, _ note: Int) {
         guard idx < lines.count else { return }
-        if let v = euclideousKitScaledVelocity(base: 100, kitVel: lines[idx].drumHighResolved) { onKitAudition(idx, note, Int(v)) }
+        onKitAudition(idx, note, 100)
     }
 
     // MARK: - DRUM SWAP (ferry 2026-11-29) — the DRUM selector (filling), SWAP toggle + selector + HITS/OF/OFFSET, the pattern row, GRID
@@ -9157,7 +9157,7 @@ struct EuclideousPage: View {
     /// §2.5 the stopped swap audition — the new swap note once at drumHigh through the lane's outputs.
     private func swapAudition(_ idx: Int, _ note: Int) {
         guard idx < lines.count else { return }
-        if let v = euclideousKitScaledVelocity(base: 100, kitVel: lines[idx].drumHighResolved) { onKitAudition(idx, note, Int(v)) }
+        onKitAudition(idx, note, 100)   // DRUM LADDER: drumHigh decode-only — the swap-note preview plays at 100
     }
 
     /// §3.4 one of HITS · OF · OFFSET — label over value; a vertical drag changes it 1 per 16 pt (up raises), within §1.3.

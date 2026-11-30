@@ -2464,3 +2464,8 @@ Replaces the link button + linked/split views with three RESET LANE · RHYTHM ·
 - [x] **Slice 4 — VoiceOver (§4) + tests + docs:** button toggles, row label static text, link button out of the tree.
 - [ ] **DEVICE-OWED:** the §7 block in `euclideous-device-verification-debt.md` (buttons read as "what resets"; lit vs unlit in all four lane colours; light+pick-count feels like one action; RHYTHM+MELODY both lit stays readable).
 - [ ] **Known (device-owed):** §3.4's five-row case needs 274 pt of content height — confirm it fits (drawn, never shrunk) at AUM's smaller lane-card heights; §1.1 button-label width is an estimate (truncates below TW ≈ 270).
+
+## DRUM LADDER follow-ups (2026-11-29)
+- The LADDER tap's FLAM/ROLL audition plays a single note at the role velocity, not the flam grace / roll double — wire the audition to play flam/roll "as they'd play" (§3.4) if Paul wants it.
+- The §3.4 sounding-rank ring on a ladder cell (note-on→off) is not wired — needs the per-lane sounding-rank feed.
+- ROLL adds its 2nd strike unless a MASK ratchet is active; an FX-ratchet ROLL hit could exceed 2 (§2.7 "RATCH's count stands" — edge).
