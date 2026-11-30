@@ -22,9 +22,12 @@ struct NoteRollRecord: Equatable {
     var rank: UInt8 = 0
 
     static let outsMask: UInt8 = 0x0F, endFlag: UInt8 = 0x10, heldFlag: UInt8 = 0x20
+    /// DRUM SWAP VISUAL (2026-11-30, §1): bit 6 — this note is the second drum's (the swapped note, or a LAYER second note, incl. its flam grace / roll strikes). The MUTE roll draws it hollow.
+    static let secondDrumFlag: UInt8 = 0x40
     var outs: UInt8 { flags & NoteRollRecord.outsMask }
     var isEnd: Bool { flags & NoteRollRecord.endFlag != 0 }
     var isHeld: Bool { flags & NoteRollRecord.heldFlag != 0 }
+    var isSecondDrum: Bool { flags & NoteRollRecord.secondDrumFlag != 0 }
     var isSilent: Bool { outs == 0 }
 }
 
@@ -85,6 +88,7 @@ struct NoteRollNote: Equatable {
     var velocity: UInt8
     var outs: UInt8             // 0 = silent (the part is routed nowhere)
     var rank: UInt8 = 0         // MIX ROWS: the pool rank 1…8 it was chosen from (0 = none)
+    var secondDrum: Bool = false   // DRUM SWAP VISUAL (2026-11-30, §1): the note is the second drum's (NoteRollRecord bit 6, from the START record)
 }
 
 /// Main-thread state behind the card backs: each part's recent notes. Pure — fed with drained records, read with a beat window.
@@ -106,7 +110,7 @@ struct NoteRollModel: Equatable {
                 if let i = parts[p].lastIndex(where: { names($0) && $0.endBeat == nil }) ?? parts[p].lastIndex(where: names) { parts[p][i].endBeat = r.onBeat + Double(r.length) }
                 continue
             }
-            parts[p].append(NoteRollNote(onBeat: r.onBeat, endBeat: r.isHeld || !r.length.isFinite ? nil : r.onBeat + Double(r.length), pitch: r.pitch, velocity: r.velocity, outs: r.outs, rank: r.rank))
+            parts[p].append(NoteRollNote(onBeat: r.onBeat, endBeat: r.isHeld || !r.length.isFinite ? nil : r.onBeat + Double(r.length), pitch: r.pitch, velocity: r.velocity, outs: r.outs, rank: r.rank, secondDrum: r.isSecondDrum))
             if parts[p].count > NoteRollModel.perPartCap { parts[p].removeFirst(parts[p].count - NoteRollModel.perPartCap) }
             lastOnBeat[p] = max(lastOnBeat[p], r.onBeat)
             for o in 0..<4 where r.outs & (1 << UInt8(o)) != 0 { lastOnBeatByOutput[p][o] = max(lastOnBeatByOutput[p][o], r.onBeat) }

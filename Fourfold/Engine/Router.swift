@@ -1421,6 +1421,7 @@ final class Router {
         // RATCH LENGTH ferry (2026-11-15): an emitter-ratchet strike tail is tagged with its OUTPUT and its HIT beat, so a later emitter hit on that output can CHOKE this tail's still-pending strikes (the LENGTH 2/3/4 spill) — per output, without touching any other output's tails. −1 = not an emitter-ratchet tail (an ordinary ROLL/RUN deferred strike): never choked.
         var emitterOut: Int8 = -1
         var emitterHitBeat: Double = 0   // the beat of the HIT that pushed it — the choke cancels only tails from an EARLIER hit, so two lanes hitting one output at the same beat never cancel each other's strikes
+        var secondDrum = false           // DRUM SWAP VISUAL §1: this tail's strikes are the second drum's (a swap/layer note's deferred flam-main / roll / ratchet strikes) — the drain marks the roll record
     }
     private static let echoTailCap = 256
     private var echoTails = [EchoTail](repeating: EchoTail(), count: Router.echoTailCap)
@@ -1444,6 +1445,11 @@ final class Router {
     private var euclideousOutputMuteAny = false
     // MUTE TAB: the MUSICAL onset beat of the strike currently being emitted (adversarial review 2026-11-02) — the output-mute gate judges the cell on THIS, not the swing-warped sample beat, so it agrees with the drawn grid and the per-lane mute (both use the musical beat). Set per strike (`strikeChord` / the echo-tail drain, where `tau` is the absolute musical onset); only read when `euclideousOutputMuteAny`.
     private var euclideousStrikeMuteBeat: Double = 0
+    // DRUM SWAP VISUAL (2026-11-30, §1): the current drum HIT's second-drum state (set once per swap-active hit around its emit, cleared after) + a per-DEFERRED-strike flag (set by the echo drain from `EchoTail.secondDrum`). `rollNoteStruck` marks the roll record from these.
+    private var euclideousHitSwapActive = false    // a swap/layer-active drum hit is being emitted
+    private var euclideousHitSwapWhole = false     // SWAP ⇒ every note of the hit is the second drum (the pool is all swapNote); LAYER ⇒ only the swapNote pitch
+    private var euclideousHitSwapNote = -1          // the lane's swap note (LAYER: the pitch to mark)
+    private var euclideousStrikeSecondDrum = false // a deferred strike (flam main / roll) that is the second drum's
     private(set) var floodDropped = 0          // session total surfaced to HEALTH ("dropped N this session")
 
     private var echoTailsActive: Bool { echoTails.contains { $0.active } }
@@ -1458,11 +1464,13 @@ final class Router {
             for i in echoTails.indices where echoTails[i].onset < echoTails[oldest].onset { oldest = i }
             slot = oldest
         }
+        // DRUM SWAP VISUAL §1: a tail pushed during a swap-active drum hit is the second drum's when its note matches (SWAP ⇒ the whole hit; LAYER ⇒ the swapNote) — so a flam-main / roll / ratchet deferred strike draws hollow in the roll too.
+        let secondDrum = euclideousHitSwapActive && (euclideousHitSwapWhole || Int(note) == euclideousHitSwapNote)
         echoTails[slot] = EchoTail(active: true, onset: onset, note: note, rank: rank, vel: vel, busMask: busMask, outsOverride: outsOverride ?? 0xFF, outsExclude: outsOverride == nil ? outsExclude : 0, outsOnly: outsOverride == nil ? outsOnly : 0x0F,
                                    timeBeats: timeBeats, repeats: min(16, repeats), feedDelay: feedDelay,
                                    decay: decay, offset: offset, pitch: pitch, gateBeats: gateBeats,
                                    lane: euclideousStrikeLane, velOffsets: euclideousStrikeVelOffset,
-                                   emitterOut: emitterOut, emitterHitBeat: emitterHitBeat)   // RATCH LENGTH: tag an emitter-ratchet strike tail with its output + hit beat (for the per-output choke)
+                                   emitterOut: emitterOut, emitterHitBeat: emitterHitBeat, secondDrum: secondDrum)   // RATCH LENGTH: tag an emitter-ratchet strike tail with its output + hit beat (for the per-output choke)
     }
     /// RATCH LENGTH ferry (2026-11-15) §3.3 — the per-output CHOKE: a new emitter hit on output `x` (at musical beat `b`) cancels the still-pending ratchet strikes that an EARLIER hit left on `x` (the LENGTH 2/3/4 spill), on that output ONLY.
     /// A tail is truncated to the strikes that fall strictly before `b`; if none do, it is retired. Tails from the SAME hit beat (two lanes on one output at one beat) are left alone, and every other output's tails are untouched.
@@ -2023,7 +2031,9 @@ final class Router {
     @inline(__always) private func rollNoteStruck(part: Int, note: UInt8, velocity: UInt8, onSample: Int64, offSample: Int64, outs: UInt8, rank: UInt8) {
         let held = offSample == .max && outs & NoteRollRecord.outsMask != 0     // a silent note has no voice to close, so it is never left open (a legato strike of one is drawn as a tick)
         let length: Float = held ? .infinity : offSample == .max ? 0 : Float(max(0, Double(offSample - onSample) * fBeatsPerSample))
-        rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0), rank: rank))
+        // DRUM SWAP VISUAL §1: mark a second-drum note — a deferred flam/roll strike (euclideousStrikeSecondDrum), or (for an immediate strike) a SWAP hit's whole note / a LAYER hit's swapNote pitch.
+        let secondDrum = euclideousStrikeSecondDrum || (euclideousHitSwapActive && (euclideousHitSwapWhole || Int(note) == euclideousHitSwapNote))
+        rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0) | (secondDrum ? NoteRollRecord.secondDrumFlag : 0), rank: rank))
     }
     /// One articulation (note, on/off samples) fanned across the PARTS in `busMask` (usually one: a lane's riff or its notes). Fourfold has no rack (claim / flatten / curve / fence / mono / pocket / conversation), no ALT / TURNS / DEAL
     /// routing and no receiver strip, so a part is just: enabled? → the outputs it is routed to (`outsOverride`, else `partOut`) → for each output the flood budget and the two cables (the output's own and ALL), stamped with the output's channel.
@@ -2334,6 +2344,7 @@ final class Router {
             let e = echoTails[i]
             euclideousStrikeLane = e.lane   // LANE SOLO: the repeat's voice is tagged with the lane that pushed it
             euclideousStrikeRank = e.rank   // MIX ROWS: …and drawn on the pool rank it was struck from
+            euclideousStrikeSecondDrum = e.secondDrum   // DRUM SWAP VISUAL §1: a deferred second-drum strike (flam main / roll / ratchet) marks its roll record
             if e.onset + (Double(e.repeats) + 1) * e.timeBeats < mStart { echoTails[i].active = false; continue }   // all past → retire
             for k in 1...e.repeats {
                 let tau = e.onset + (Double(k) + e.offset) * e.timeBeats     // OFFSET nudges each echo off the grid
@@ -2367,6 +2378,7 @@ final class Router {
         }
         euclideousStrikeLane = -1
         euclideousStrikeRank = 0
+        euclideousStrikeSecondDrum = false   // DRUM SWAP VISUAL §1
     }
 
     /// The shared subdivision-tick scaffold for ARP and RATCHET. Walks every tick of length `sub`
@@ -3892,6 +3904,7 @@ final class Router {
                              }, fill: fillPlan) { tick, mTickBeat, _, _ in
                     // DRUM SWAP AMENDMENT 1 (§2.1): a LAYER hit SOUNDS BOTH drums — the swap note to add alongside the main drum note, injected before `emitHit` (set below; nil = none / SWAP).
                     var layerSwapNote: Int? = nil
+                    var hitSwapWholeNote: Int? = nil   // DRUM SWAP VISUAL §1: a SWAP hit (the whole pool is this swapNote) — marks every note of the hit as the second drum's
                     if kitLane {
                         fillKitPool(lineIndex)   // KIT SOURCE §2.1: the pool is the 8 kit notes; no CANON / sources / stacked build
                         // DRUM SWAP (ferry 2026-11-29, §2.2/§2.3): on a hit with count i (hits since the RHYTHM origin — a pure closed form via `chains.hitsBefore`, 0 at transport start and at each RESETS rhythm restart, spanning restarts), if the swap pattern's cell (i mod OF) is lit: SWAP replaces the drum note (overwrite the pool — covers riff + stack + the ratchet / FILL / ALT deferred strikes + legato / note-off for free); LAYER keeps the pool and records the note to ADD alongside the drum note just before `emitHit`. Off / unlit ⇒ byte-identical.
@@ -3900,7 +3913,7 @@ final class Router {
                             if euclideousSwapActive(index: i, on: true, mask: euclideousKit.swapMask[lineIndex], of: euclideousKit.swapOf[lineIndex]) {
                                 let sn = Int(euclideousKit.swapNote[lineIndex])
                                 if euclideousKit.swapLayer[lineIndex] { layerSwapNote = sn }   // LAYER: add it alongside; keep the drum note in the pool
-                                else { for r in 0..<8 { globalSrcBuf[r].note = sn } }           // SWAP: replace the drum note
+                                else { for r in 0..<8 { globalSrcBuf[r].note = sn }; hitSwapWholeNote = sn }   // SWAP: replace the drum note (the whole hit is the second drum)
                             }
                         }
                     }
@@ -5077,6 +5090,10 @@ final class Router {
                             if let ln = layerSwapNote, pitchCount >= 1, pitchCount < 9 {
                                 addPitch(ln, vel: pitchVel[0], gate: pitchGate[0], notesLayer: pitchBus[0] == Int(notesBus), rank: pitchRank[0])
                             }
+                            // DRUM SWAP VISUAL §1: tag this swap-active hit so `rollNoteStruck` + `pushEchoTail` mark its second-drum notes (SWAP = the whole hit; LAYER = the swapNote pitch) — set BEFORE the flam/roll + emitHit so their deferred tails auto-mark by note; reset after the own emit.
+                            euclideousHitSwapActive = hitSwapWholeNote != nil || layerSwapNote != nil
+                            euclideousHitSwapWhole = hitSwapWholeNote != nil
+                            euclideousHitSwapNote = hitSwapWholeNote ?? layerSwapNote ?? -1
 
                             // DRUM LADDER (ferry 2026-11-29, §2.6/§2.7): FLAM + ROLL on the chosen rank's role, for every drum pitch (the main + any LAYER copy — §2.8). The engine schedules FORWARD only, so FLAM uses the §2.6
                             // FALLBACK: the onset strike becomes the quiet grace (60 % of the role velocity, a short gate) and the loud MAIN is deferred 20 ms via the echo ring (feedDelay/decay 1 = a clean single strike, its own
@@ -5696,6 +5713,7 @@ final class Router {
                                 tradeRecNotesMask = notesPitchMask; tradeRecSlotBits = notesSlotBits; tradeRecHadRiff = hadRiffNote
                             }
                             if !tradeAwayNow { emitHit(asLane: lineIndex) }
+                            euclideousHitSwapActive = false   // DRUM SWAP VISUAL §1: cleared after the lane's own emit, so a traded emit below is never mis-marked
                             if tradePushNow != 0 {
                                 for x in 0..<4 where tradePushNow & (UInt8(1) << UInt8(x)) != 0 {
                                     guard linesView[x].enabledResolved else { continue }   // a PLAY-off lane is silent, as a hocket destination is

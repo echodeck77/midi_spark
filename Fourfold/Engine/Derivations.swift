@@ -8004,6 +8004,7 @@ struct EmitterRollNote: Equatable {
     var riff: Bool             // the sending PART: riff (true) or stack / notes (false)
     var audible: Bool          // the output's mute cell at this onset sounds (false = muted → a grey outline, not a filled bar)
     var ghost: Bool            // predicted upcoming (true, dim) vs played from the log (false, solid)
+    var secondDrum: Bool = false   // DRUM SWAP VISUAL (2026-11-30, §4): the note is the second drum's (NoteRollRecord bit 6) → drawn HOLLOW (a border, no fill)
 }
 
 /// A pre-predicted upcoming hit of one lane routed to the output (the page builds these from the shared walk mirror `euclideousLaneRollHits`).
@@ -8068,7 +8069,7 @@ func euclideousEmitterRoll(output: Int, windowStart: Double, windowEnd: Double, 
             let end = min(n.endBeat ?? playhead, windowEnd)
             out.append(EmitterRollNote(onset: n.onBeat, length: max(0, end - n.onBeat), pitch: n.pitch,
                                        lane: part >> 1, riff: part & 1 == 0,
-                                       audible: euclideousLaneAudible(beat: n.onBeat, cells16: cells16, unitBeats: unitBeats), ghost: false))
+                                       audible: euclideousLaneAudible(beat: n.onBeat, cells16: cells16, unitBeats: unitBeats), ghost: false, secondDrum: n.secondDrum))   // DRUM SWAP VISUAL §4
         }
     }
     // UPCOMING ghosts: onset strictly after the playhead, inside the window. `pitch` when it is known (the riff walk's resolved note), else nil ⇒ the §3.3 middle line.
@@ -10754,6 +10755,7 @@ struct EuclideousStripHit: Equatable {
     /// DRUM SWAP (ferry 2026-11-29, §4): the swap WILL take this hit (its rhythm-hit-index since the origin is lit in the swap pattern) ⇒ the painter draws the hit hollow (SWAP) or filled + a white border (LAYER). Set only on a DRUM lane with the second drum on; shares the engine's `euclideousSwapActive`.
     var swapped: Bool = false
     var swapLayer: Bool = false   // AMENDMENT 1 §4.1: the lane's mode is LAYER (filled + white border) rather than SWAP (hollow)
+    var swapChip: String? = nil   // DRUM SWAP VISUAL (2026-11-30, §2): the second-drum note over this hit — "46" (SWAP) / "+46" (LAYER); nil = no chip
 }
 /// What the key row needs to know about the lane's notes layer: the layer on (`euclideousNotesLayerIsOn`), WHEN, CHANCE, the way, the play list and the lane index (CHANCE's roll is seeded with it).
 struct EuclideousStripNotes {
@@ -10785,7 +10787,7 @@ func euclideousStripRepeatRank(cfg c: EuclideousWalkLaneConfig, ranks: [Int], ti
 ///   · `name` names a pitch the way the riff grid does; `keyLabels` false skips the label work (k is not free) when the keys are too narrow to show one.
 func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [EuclidFooterState], ranks: [Int], riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest,
                          cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, keyLabels: Bool = true, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil,
-                         swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, name: (Int) -> String) -> [EuclideousStripHit] {
+                         swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, swapNote: Int = 0, name: (Int) -> String) -> [EuclideousStripHit] {
     let n = pattern.count
     var out = [EuclideousStripHit](repeating: EuclideousStripHit(), count: n)
     // DRUM SWAP §4: hits per cycle (for the rhythm-hit-index) — the pattern's lit steps in one lap.
@@ -10849,6 +10851,7 @@ func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [Eu
             let i0 = cfg.chains.hitsBefore(t, sub: cfg.sub, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: euclidCycleLen(cfg.dir, n: cfg.n), cycleHits: swapCycleHits)
             hit.swapped = euclideousSwapActive(index: i0, on: true, mask: swapMask, of: swapOf)
             hit.swapLayer = swapLayer   // AMENDMENT 1 §4.1
+            if hit.swapped { hit.swapChip = (swapLayer ? "+" : "") + "\(swapNote)" }   // DRUM SWAP VISUAL §2: the second-drum note chip ("46" / "+46")
         }
         out[i] = hit
     }
@@ -10872,7 +10875,7 @@ func euclideousStripLegIndex(raw: Double, n: Int, legCount: Int) -> Int { legCou
 /// `euclideousFooterStates` over its own hits and its chips, gaps and keys from `euclideousStripHits`.
 func euclideousStripLegs(pattern: [Bool], hitSteps: [EuclidHitStep], prediction: [Int]?, lapSteps: Int, ranks: [Int], anyLit: Bool, fxTieColumns: UInt8, pingPong: Bool,
                          riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest, cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil,
-                         swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, name: (Int) -> String) -> [EuclideousStripLeg] {
+                         swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, swapNote: Int = 0, name: (Int) -> String) -> [EuclideousStripLeg] {
     let all = Array(hitSteps.indices)
     let groups: [[Int]] = pingPong ? [all.filter { hitSteps[$0].tick < lapSteps }, all.filter { hitSteps[$0].tick >= lapSteps }] : [all]
     return groups.map { idxs in
@@ -10882,7 +10885,7 @@ func euclideousStripLegs(pattern: [Bool], hitSteps: [EuclidHitStep], prediction:
         var polyRest: ((Int, Int) -> Bool)? = nil
         if let poly, let cfg, let ords { polyRest = { k, col in k < ords.count && poly.topTriggerRank(col, euclideousPolyTrigger(cfg: cfg, ordinal: ords[k])) < 1 } }
         let states = euclideousFooterStates(hitSteps: steps, lapSteps: lapSteps, prediction: pred, riffRanksResolved: ranks, anyLit: anyLit, fxTieColumns: fxTieColumns, polyRest: polyRest)
-        let hits = euclideousStripHits(pattern: pattern, hitSteps: steps, states: states, ranks: ranks, riffPlays: riffPlays, grey: grey, onRest: onRest, cfg: cfg, lapStartTick: lapStartTick, notes: notes, poly: poly, polyOrdinals: ords, swapOn: swapOn, swapMask: swapMask, swapOf: swapOf, swapLayer: swapLayer, name: name)
+        let hits = euclideousStripHits(pattern: pattern, hitSteps: steps, states: states, ranks: ranks, riffPlays: riffPlays, grey: grey, onRest: onRest, cfg: cfg, lapStartTick: lapStartTick, notes: notes, poly: poly, polyOrdinals: ords, swapOn: swapOn, swapMask: swapMask, swapOf: swapOf, swapLayer: swapLayer, swapNote: swapNote, name: name)
         return EuclideousStripLeg(hitSteps: steps, hits: hits)
     }
 }
@@ -11007,6 +11010,7 @@ func euclideousStripHitsPhrase(hits: [EuclideousStripHit], spokenRank: (Int) -> 
                 if !c.grey, let n = spokenRank(c.rank) { s += ", " + n }
             }
         } else { s += ", hit" }
+        if let chip = h.swapChip { s += chip.hasPrefix("+") ? ", layer " + chip.dropFirst() : ", second drum " + chip }   // DRUM SWAP VISUAL §5
         if let k = h.key, k.plays, let lowest = k.picked.min() {
             s += k.picked.count == 1 ? ", notes play " + spokenPitch(lowest) : ", notes play " + spokenPitch(lowest) + " and \(k.picked.count - 1) more"
         }
@@ -13473,6 +13477,24 @@ func euclideousDrumRoleVelocity(_ role: EuclideousDrumRole, dyn: Int) -> Int {
 
 /// §2.2 — the riff's ladder shift from its current rank r (1…8): −3, −2, −1, 0, 0, +1, +2, +3.
 func euclideousDrumRiffShift(rank r: Int) -> Int { let t = [-3, -2, -1, 0, 0, 1, 2, 3]; return t[max(0, min(7, r - 1))] }
+
+// MARK: - DRUM SWAP VISUAL (2026-11-30)
+
+/// §2.2 — a swap-chip's natural width: ≥ 14, else ~5 pt per character + 2 pt padding each side (7 pt heavy monospaced).
+func euclideousSwapChipWidth(_ text: String) -> CGFloat { max(14, CGFloat(text.count) * 5 + 4) }
+
+/// §2.2 — the chip frames for a strip's swap chips, each centred over its step (10 tall at `top`). A chip may overhang a narrow step equally; two that would TOUCH are shrunk equally to meet at the midpoint between their
+/// centres (so they never overlap, §2.2). `chips` are (step centre x, text) in step order; returns a frame per chip in the same order. Pure (tested §6.5).
+func euclideousSwapChipFrames(chips: [(center: CGFloat, text: String)], top: CGFloat, height: CGFloat = 10) -> [CGRect] {
+    var rects = chips.map { c -> CGRect in let w = euclideousSwapChipWidth(c.text); return CGRect(x: c.center - w / 2, y: top, width: w, height: height) }
+    for i in 1..<max(1, chips.count) where rects[i - 1].maxX > rects[i].minX + 0.001 {   // the two touch — shrink both to meet at the midpoint between their centres (reported: they don't fit at their natural width)
+        let mid = (chips[i - 1].center + chips[i].center) / 2
+        let lw = max(0, (mid - chips[i - 1].center) * 2), rw = max(0, (chips[i].center - mid) * 2)
+        rects[i - 1] = CGRect(x: chips[i - 1].center - lw / 2, y: top, width: min(rects[i - 1].width, lw), height: height)
+        rects[i]     = CGRect(x: chips[i].center - rw / 2,     y: top, width: min(rects[i].width, rw),     height: height)
+    }
+    return rects
+}
 
 /// §3.4 — the next role in the cycle GHOST → NORMAL → ACCENT → FLAM → ROLL → GHOST.
 func euclideousDrumNextRole(_ r: EuclideousDrumRole) -> EuclideousDrumRole {

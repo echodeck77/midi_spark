@@ -173,7 +173,15 @@ func drawEuclideousStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripFrame
     for i in 0..<n where i < d.hits.count && euclideousStripColumnLook(kind: d.hits[i].kind, tone: .a).floorBar {
         let bar = euclideousStripFloorBarFrame(column: d.frames[i].column)
         let shape = RoundedRectangle(cornerRadius: M.floorBarRadius).path(in: bar)
-        if d.hits[i].swapped && d.hits[i].swapLayer {   // AMENDMENT 1 §4.1: a LAYER hit reads as the filled bar with a 1.5 pt white border (both drums sound)
+        // DRUM SWAP VISUAL §3: a second-drum hit flashes WHITE while it sounds (its strike flash is bright) — in place of the hollow (SWAP) / outlined (LAYER) look.
+        let swapFlash: Bool = {
+            guard d.hits[i].swapped, i < d.riffStrikes.count, let s = d.riffStrikes[i] else { return false }
+            return euclideousPulseEnvelopes(velocity: s.velocity, seconds: s.seconds, scale: d.scale).f > 0.4
+        }()
+        if swapFlash {   // §3.1
+            ctx.fill(shape, with: .color(Color(hex: 0xF2F4F7)))
+            ctx.stroke(shape, with: .color(Color(hex: 0xF2F4F7)), lineWidth: 1.5)
+        } else if d.hits[i].swapped && d.hits[i].swapLayer {   // AMENDMENT 1 §4.1: a LAYER hit reads as the filled bar with a 1.5 pt white border (both drums sound)
             ctx.fill(shape, with: .color(d.tint))
             ctx.stroke(shape, with: .color(Color(hex: 0xF2F4F7)), lineWidth: 1.5)
         } else if d.hits[i].swapped {   // DRUM SWAP §4: a SWAP hit reads hollow — #17191E fill + a 1.5 pt lane-colour border — in place of the filled bar
@@ -186,6 +194,7 @@ func drawEuclideousStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripFrame
 
     // 4. the chips — the RIFF layer, drawn only while RIFF is enabled (Paul 2026-11-06)
     for i in 0..<n where d.riffShown && i < d.hits.count {
+        if d.hits[i].swapChip != nil { continue }   // DRUM SWAP VISUAL §2.3: the second-drum chip takes the slot — the riff chip isn't drawn for this hit
         guard let chip = d.hits[i].chip else { continue }
         let isCurrent = d.current == i && !chip.hollow && !chip.grey && d.riffLook?.hollow != true
         let riffRests = d.riffLook?.hollow == true                                            // HOCKET §9.3: a resting layer's marks are hollow and don't flash
@@ -231,6 +240,28 @@ func drawEuclideousStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripFrame
         if euclideousStripShowsChipLabel(columnWidth: d.frames[i].column.width) {
             let text = Text("\(chip.column)").font(stripFont(M.chipLabelSize)).foregroundColor(labelColour)
             ctx.draw(ctx.resolve(text), at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
+        }
+    }
+
+    // 4b. DRUM SWAP VISUAL §2 — the second-drum note chips, centred over each swapped hit's step (in place of the riff chip). At rest #2A2D34 + a 1 pt lane@60 % ring, ink #F2F4F7; WHITE (ink #0D0F14) while it sounds (§3.1).
+    let swapChips: [(i: Int, center: CGFloat, text: String)] = (0..<n).compactMap { i in
+        guard i < d.hits.count, let t = d.hits[i].swapChip else { return nil }
+        return (i, d.frames[i].column.midX, t)
+    }
+    if !swapChips.isEmpty {
+        let frames = euclideousSwapChipFrames(chips: swapChips.map { ($0.center, $0.text) }, top: 1)
+        for (k, c) in swapChips.enumerated() where k < frames.count {
+            let frame = frames[k]
+            let strike = c.i < d.riffStrikes.count ? d.riffStrikes[c.i] : nil
+            let sounding = strike.map { euclideousPulseEnvelopes(velocity: $0.velocity, seconds: $0.seconds, scale: d.scale).f > 0.4 } ?? false
+            let shape = RoundedRectangle(cornerRadius: 2).path(in: frame)
+            if sounding { ctx.fill(shape, with: .color(Color(hex: 0xF2F4F7))) }
+            else {
+                ctx.fill(shape, with: .color(Color(hex: 0x2A2D34)))
+                ctx.stroke(RoundedRectangle(cornerRadius: 2).path(in: frame.insetBy(dx: 0.5, dy: 0.5)), with: .color(d.tint.opacity(0.6)), lineWidth: 1)
+            }
+            let ink = sounding ? Color(hex: 0x0D0F14) : Color(hex: 0xF2F4F7)
+            ctx.draw(ctx.resolve(Text(c.text).font(.system(size: 7, weight: .heavy, design: .monospaced)).foregroundColor(ink)), at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
         }
     }
 

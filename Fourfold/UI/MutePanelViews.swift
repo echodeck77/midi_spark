@@ -96,6 +96,7 @@ private struct EuclideousMuteStripView: View, Equatable {
             let shape = RoundedRectangle(cornerRadius: 2).path(in: r)
             let c = n.lane >= 0 && n.lane < accents.count ? accents[n.lane] : EuclideousMutePalette.neutral
             if !n.audible { ctx.stroke(shape, with: .color(EuclideousMutePalette.outline), lineWidth: 1) }   // a predicted hit that this cell silences
+            else if n.secondDrum { ctx.stroke(shape, with: .color(n.ghost ? c.opacity(0.38) : c), lineWidth: 1.5) }   // DRUM SWAP VISUAL §4: a second-drum note draws HOLLOW — a 1.5 pt border in the colour it would otherwise fill with
             else if n.ghost { ctx.fill(shape, with: .color(c.opacity(0.38))) }                               // upcoming
             else {                                                                                           // played
                 ctx.fill(shape, with: .color(c))
