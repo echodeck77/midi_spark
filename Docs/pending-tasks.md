@@ -2469,3 +2469,6 @@ Replaces the link button + linked/split views with three RESET LANE · RHYTHM ·
 - The LADDER tap's FLAM/ROLL audition plays a single note at the role velocity, not the flam grace / roll double — wire the audition to play flam/roll "as they'd play" (§3.4) if Paul wants it.
 - The §3.4 sounding-rank ring on a ladder cell (note-on→off) is not wired — needs the per-lane sounding-rank feed.
 - ROLL adds its 2nd strike unless a MASK ratchet is active; an FX-ratchet ROLL hit could exceed 2 (§2.7 "RATCH's count stands" — edge).
+
+## DRUM SWAP VISUAL follow-up (2026-11-30)
+- The §3 white flash follows the step's strike envelope (f > 0.4), not a literal note-on→last-off hold across a flam grace / roll — if it reads as too brief/long on device, drive it from the engine's per-note on/off instead.

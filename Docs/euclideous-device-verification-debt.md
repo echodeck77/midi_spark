@@ -1234,3 +1234,8 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
   - The role glyphs are readable at real size, especially FLAM and ROLL; the LADDER row + DYN are legible at AUM heights.
 
 - **DRUM LADDER AMENDMENT 1 (ferry 2026-11-30):** the DRUM card fits without scrolling in AUM's plugin window at its default size and full screen, and in the standalone app (all 4 lanes in DRUM); SWAP off reads as off across the selector, boxes and pattern.
+
+- **DRUM SWAP VISUAL (ferry 2026-11-30):**
+  - The white second-drum flash is noticeable in peripheral vision while watching another lane, at 90 and 140 BPM.
+  - "+46" (LAYER) chips are legible at 16 steps at real size, without touching their neighbours.
+  - Hollow second-drum notes are distinguishable from filled main-drum notes in the MUTE roll in all four lane colours.
