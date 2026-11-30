@@ -13478,6 +13478,28 @@ func euclideousDrumRoleVelocity(_ role: EuclideousDrumRole, dyn: Int) -> Int {
 /// §2.2 — the riff's ladder shift from its current rank r (1…8): −3, −2, −1, 0, 0, +1, +2, +3.
 func euclideousDrumRiffShift(rank r: Int) -> Int { let t = [-3, -2, -1, 0, 0, 1, 2, 3]; return t[max(0, min(7, r - 1))] }
 
+// MARK: - DRUM LADDER AMENDMENT 2 (ferry 2026-11-30)
+
+/// §1.1 — a ROLL's two strikes are a fixed 1/32 note apart, LOCKED TO TEMPO: a quarter note = 1 beat, so a 1/32 = 0.125 beat.
+/// Constant in beats ⇒ its sample spacing scales with tempo (a fixed musical 1/32), independent of rate / step / note-length / gate / gap.
+let euclideousDrumRollSpacingBeats = 0.125
+
+/// §2.1 — a rolling strike RISES in velocity: strike `i` of `n` at role velocity `v` plays at round(v · (0.6 + 0.4·i/(n−1))), floored at 1.
+/// n ≤ 1 ⇒ `v` unchanged. For n = 2 (a roll/flam): i=0 ⇒ 60 % (100→60, 35→21), i=1 ⇒ 100 %.
+func euclideousDrumRollStrikeVel(roleVel v: Int, i: Int, n: Int) -> Int {
+    guard n > 1 else { return v }
+    let t = Double(max(0, min(n - 1, i))) / Double(n - 1)
+    return max(1, Int((Double(v) * (0.6 + 0.4 * t)).rounded()))
+}
+
+/// §3.1 — the role a drum hit actually SOUNDS: a FLAM or ROLL on a LONELY hit (its next hit more than 2 of the lane's steps
+/// away) demotes to a plain ACCENT (one note, ACCENT velocity). Every other role is unchanged. Display keeps the real role —
+/// this is the engine-side effective role only. `nextHitSteps` = the gap to the next pattern hit in lane steps.
+func euclideousDrumRoleSounds(_ role: EuclideousDrumRole, nextHitSteps: Double) -> EuclideousDrumRole {
+    if (role == .flam || role == .roll) && nextHitSteps > 2.0 + 1e-6 { return .accent }
+    return role
+}
+
 // MARK: - DRUM SWAP VISUAL (2026-11-30)
 
 /// §2.2 — a swap-chip's natural width: ≥ 14, else ~5 pt per character + 2 pt padding each side (7 pt heavy monospaced).
