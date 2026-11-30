@@ -1239,3 +1239,8 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
   - The white second-drum flash is noticeable in peripheral vision while watching another lane, at 90 and 140 BPM.
   - "+46" (LAYER) chips are legible at 16 steps at real size, without touching their neighbours.
   - Hollow second-drum notes are distinguishable from filled main-drum notes in the MUTE roll in all four lane colours.
+- **DRUM LADDER AMENDMENT 2 (ferry 2026-11-30):**
+  - Rolls now sound tight at any hit gap (the fixed 1/32 spacing) — the "hanging roll on sparse lanes" is gone.
+  - Rolls rise audibly (60 → 100 %) at various tempi and step rates.
+  - A flam/roll on an isolated hit (> 2 steps clear) now reads as a clean accent, not a mistimed roll.
+  - §3's next-hit lookahead ignores FILL/ALT extra hits — check a FILL region doesn't wrongly demote a roll that is actually dense once filled.
