@@ -141,6 +141,41 @@ final class RouterTests: XCTestCase {
 
     // MARK: tests
 
+    // EUCLID FROM diagnosis (Paul 2026-11-30): a FLIPPED follower — tapping display cell b must toggle EXACTLY cell b of the
+    // follower's effective (sounding) pattern. Reproduces tapStep's logic: rootBox = (b - added) % n, then toggle the ROOT.
+    func testEuclidFromFlippedFollowerTapTogglesTheTappedCell() {
+        func followerEff(_ ls: [EuclidLine], _ lane: Int) -> [Bool] {
+            let eff = euclideousEffectiveLine(ls, lane)
+            var cells = [Bool](repeating: false, count: 16), micro = [Double](repeating: 0, count: 16)
+            let n = euclideousBuildHitPatternInto(eff, cells: &cells, micro: &micro)
+            return Array(cells.prefix(n))
+        }
+        // Mirrors tapStep's FIXED mapping: rootBox = (box + added) % n (was `box - added`, the sign bug that made
+        // tapping a step toggle the wrong cell under any euclidFromOffset). Exactly cell b must change, every combination.
+        func check(_ label: String, fromOffset: Int, flip: Bool, followerDir: EuclidDir, rootRotate: Int) {
+            var root = EuclidLine(target: 0, pulses: 3, steps: 8); root.rotate = rootRotate
+            var follower = EuclidLine(target: 0, pulses: 1, steps: 8)
+            follower.euclidFrom = 0; follower.euclidFromOffset = fromOffset; follower.patternMiss = flip; follower.direction = followerDir
+            let lines = [root, follower, EuclidLine(enabled: false), EuclidLine(enabled: false)]
+            let (rootIdx, added) = euclideousEuclidRoot(lines, 1)
+            let n = max(2, euclideousEffectiveEuclid(lines, 1).steps)
+            for b in 0..<n {
+                var ls = lines
+                let before = followerEff(ls, 1)
+                let rootBox = ((b + added) % n + n) % n   // the fix
+                euclideousToggleStepHit(&ls[rootIdx], box: rootBox)
+                let after = followerEff(ls, 1)
+                let changed = (0..<n).filter { $0 < before.count && $0 < after.count && before[$0] != after[$0] }
+                XCTAssertEqual(changed, [b], "\(label): tapping display cell \(b) toggled \(changed), not just [\(b)]")
+            }
+        }
+        check("flip + offset 2, FWD", fromOffset: 2, flip: true, followerDir: .fwd, rootRotate: 0)
+        check("NO-flip + offset 3, FWD", fromOffset: 3, flip: false, followerDir: .fwd, rootRotate: 0)
+        check("flip + offset 2 + root rotate 1", fromOffset: 2, flip: true, followerDir: .fwd, rootRotate: 1)
+        check("pure flip, no offset", fromOffset: 0, flip: true, followerDir: .fwd, rootRotate: 0)
+        check("flip + offset 2 + follower REV", fromOffset: 2, flip: true, followerDir: .bkw, rootRotate: 0)
+    }
+
     // FIRST-HIT-AT-START (Paul 2026-11-30): the first hit on the first step must sound when the host transport starts,
     // including when the plugin was FREE-RUNNING (KEEP PLAYING + a held chord) just before. The Kernel keeps `playing`
     // true across that transition and jumps the beat, so the Router sees no play-edge and must still restart cleanly.

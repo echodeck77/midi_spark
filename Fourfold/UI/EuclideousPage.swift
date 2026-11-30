@@ -3384,7 +3384,12 @@ struct EuclideousPage: View {
         let (root, added) = euclideousEuclidRoot(lines, idx)
         guard root != idx else { editStep(idx, true) { l in euclideousToggleStepHit(&l, box: box) }; return }
         let n = max(2, euclideousEffectiveEuclid(lines, idx).steps)
-        let rootBox = ((box - added) % n + n) % n
+        // EUCLID FROM offset fix (Paul 2026-11-30): the follower's display is the root rotated by `added` (the summed
+        // `euclidFromOffset`), so the follower's cell `box` reads the ROOT's displayed cell `box + added` — NOT `box - added`.
+        // With the old `- added`, any non-zero FROM offset made a tap toggle the WRONG cell (off by 2·added); it only looked
+        // offset-specific because a FLIPPED follower makes the mis-toggle obvious. `euclideousToggleStepHit` handles the root's
+        // own rotate/flip/direction internally, so only the relative FROM offset is applied here. (RouterTests pins every combo.)
+        let rootBox = ((box + added) % n + n) % n
         editStep(root, true) { l in euclideousToggleStepHit(&l, box: rootBox) }
         euclidPulseEdit(root: root, follower: idx)
     }
