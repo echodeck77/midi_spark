@@ -5046,12 +5046,62 @@ final class Router {
                                 euclideousEchoCurrent[lineIndex].append(count: pitchCount, from: pitches, ranks: pitchRank)
                             }
 
+                            // DRUM LADDER (ferry 2026-11-29, §2.3): on a DRUM lane the riff + stack compose ONE intensity ladder — collapse the gathered drumNote pitches to the single chosen RANK. The gathered notes are all the
+                            // same drum note (drumNote, or swapNote if SWAP replaced the pool), so only the rank — → role velocity (kit.vel) + flam/roll — changes. PLAY STACK only ⇒ the highest stack rank; PLAY RIFF only ⇒ the riff's
+                            // rank; both ⇒ the highest stack rank + the riff's shift (dropped < 1, clamped to 8). Melodic lanes never enter (gated on the drum kit) ⇒ byte-identical.
+                            if euclideousKit.kitOn(lineIndex), pitchCount > 0 {
+                                var riffRank = 0, stackMax = 0, riffIdx = -1, stackIdx = -1
+                                for j in 0..<pitchCount {
+                                    if pitchBus[j] == Int(riffBus) { if Int(pitchRank[j]) > riffRank { riffRank = Int(pitchRank[j]); riffIdx = j } }
+                                    else if pitchBus[j] == Int(notesBus) { if Int(pitchRank[j]) > stackMax { stackMax = Int(pitchRank[j]); stackIdx = j } }
+                                }
+                                var chosenRank = 0, keepIdx = -1
+                                if riffRank >= 1 && stackMax >= 1 {                               // both: the stack shifted by the riff, on the lane's riff part
+                                    let s = stackMax + euclideousDrumRiffShift(rank: riffRank)
+                                    if s >= 1 { chosenRank = min(8, s); keepIdx = riffIdx }
+                                } else if riffRank >= 1 { chosenRank = riffRank; keepIdx = riffIdx }   // riff only
+                                else if stackMax >= 1 { chosenRank = stackMax; keepIdx = stackIdx }    // stack only
+                                if chosenRank >= 1, keepIdx >= 0 {
+                                    let note = pitches[keepIdx], g = pitchGate[keepIdx], bus = pitchBus[keepIdx], base = pitchVel[keepIdx]
+                                    pitchCount = 1
+                                    pitches[0] = note; pitchGate[0] = g; pitchBus[0] = bus; pitchVel[0] = base; pitchRank[0] = UInt8(chosenRank)
+                                    pitchOuts[0] = 0xFF; polyBeats[0] = 0
+                                    notesPitchMask = (bus == Int(notesBus)) ? 1 : 0
+                                } else { pitchCount = 0; notesPitchMask = 0 }   // the shift dropped it, or no part sounded this hit
+                            }
+
                             // DRUM SWAP AMENDMENT 1 (§2.1 LAYER): sound the second drum ALONGSIDE the main drum — add it once, mirroring the primary drum pitch (index 0: the riff note, FIRST by NOTE VIEW's convention) so it
                             // plays at the hit's velocity (same base + rank ⇒ same emit-time kitVel scaling), gate and outputs (§2.3). Added here, before `emitHit`, so every strike path (main / ratchet / mask-repeat / ROLL) and
                             // the note-off refcount cover it; the same-pitch dedup collapses it when swapNote == drumNote (§2.2). No main note this hit (pitchCount 0) ⇒ nothing to double. (Added after the ECHO capture above, so a
                             // SHADOW/ECHO follower of a LAYER lane does not replay the layered note — a declared limit.)
                             if let ln = layerSwapNote, pitchCount >= 1, pitchCount < 9 {
                                 addPitch(ln, vel: pitchVel[0], gate: pitchGate[0], notesLayer: pitchBus[0] == Int(notesBus), rank: pitchRank[0])
+                            }
+
+                            // DRUM LADDER (ferry 2026-11-29, §2.6/§2.7): FLAM + ROLL on the chosen rank's role, for every drum pitch (the main + any LAYER copy — §2.8). The engine schedules FORWARD only, so FLAM uses the §2.6
+                            // FALLBACK: the onset strike becomes the quiet grace (60 % of the role velocity, a short gate) and the loud MAIN is deferred 20 ms via the echo ring (feedDelay/decay 1 = a clean single strike, its own
+                            // note-off). ROLL adds one deferred strike at the RATCH spacing (2 strikes) unless this hit is already ratcheting (then RATCH's count stands). GHOST/NORMAL/ACCENT just strike once at the role velocity.
+                            if euclideousKit.kitOn(lineIndex), pitchCount > 0 {
+                                let flam20 = 0.020 * (tempo / 60.0)
+                                let rollSpace = max(0.010 * (tempo / 60.0), min(nextHitGapBeats * 0.5, max(0.010 * (tempo / 60.0), gate * nextHitGapBeats)))
+                                let hitRatcheting = maskedChancePassed && mm.modeResolved == .ratchet
+                                let saveLane = euclideousStrikeLane; euclideousStrikeLane = Int8(lineIndex); defer { euclideousStrikeLane = saveLane }
+                                for j in 0..<pitchCount {
+                                    let ri = Int(euclideousKit.role(lane: lineIndex, rank: max(0, Int(pitchRank[j]) - 1)))
+                                    guard ri >= 0, ri < EuclideousDrumRole.allCases.count, finalPitch(pitches[j], oct: 0) != nil else { continue }
+                                    let role = EuclideousDrumRole.allCases[ri]
+                                    let base = Int(pitchVel[j])   // the pad base; FLAM/ROLL role velocity is 100, so the absolute emitted velocity == base
+                                    let bus = UInt8(truncatingIfNeeded: pitchBus[j])
+                                    if role == .flam {
+                                        pushEchoTail(onset: mTickBeat, note: UInt8(clamping: pitches[j]), vel: UInt8(clamping: base), rank: pitchRank[j], busMask: bus,
+                                                     timeBeats: flam20, repeats: 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: gateBeatsOf(j))   // the MAIN, 20 ms late
+                                        pitchVel[j] = UInt8(max(1, Int((0.6 * Double(base)).rounded())))   // the onset strike is now the quiet grace
+                                        pitchGate[j] = min(pitchGate[j], 0.08)                              // …short (device-owed exact 15 ms; floored by the 5 ms minimum)
+                                    } else if role == .roll, !hitRatcheting {
+                                        pushEchoTail(onset: mTickBeat, note: UInt8(clamping: pitches[j]), vel: UInt8(clamping: base), rank: pitchRank[j], busMask: bus,
+                                                     timeBeats: rollSpace, repeats: 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: gateBeatsOf(j))   // the 2nd strike, one RATCH spacing after the onset strike
+                                    }
+                                }
                             }
 
                             // ANSWER ferry (2026-11-02), 4a: everything from here to the end of the hit — the mask, the lane's MIX stage (LANES mute / solo, HOCKET, the legato reconcile, the strikes, the ratchets, the ROLL / RUN spread, the

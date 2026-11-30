@@ -341,6 +341,8 @@ struct EuclideousKitSnap: Equatable {
     var swapOf: [Int] = [1, 1, 1, 1]        // the modulus the hit count is taken mod (1…32)
     var swapMask: [UInt32] = [0, 0, 0, 0]   // the final rotated / custom pattern (bit j = cell j lit)
     var swapLayer: [Bool] = [false, false, false, false]   // AMENDMENT 1: this lane's second drum is LAYER (sound both) rather than SWAP (replace)
+    var roles: [UInt8] = []   // DRUM LADDER: lane*8 + rank → EuclideousDrumRole.rawValue index; empty ⇒ no DRUM lane (GHOST default via the accessor)
+    @inline(__always) func role(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < roles.count ? roles[i] : 0 }
     var anyOn: Bool { on.contains(true) }
     func kitOn(_ lane: Int) -> Bool { lane >= 0 && lane < 4 && on[lane] }
     @inline(__always) func note(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < notes.count ? notes[i] : 0 }

@@ -916,6 +916,15 @@ struct EuclidLine: Codable, Equatable {
         if let o = l.swapOffset { l.swapOffset = UInt8(max(0, min(of - 1, Int(o)))) }
         if ofChanged { l.swapCustom = nil }
     }
+    // DRUM LADDER (ferry 2026-11-29, §1.1): each rank of a DRUM lane plays a ROLE from a fixed intensity ladder; DYN sets the loudness spread.
+    // Additive-Optional, declared with the swap fields; the custom decoder reads each; the engine reads the render-ready `EuclideousKitSnap` (roles → velocity + flam/roll). §1.2 defaults below.
+    var ladderRoles: [EuclideousDrumRole]? = nil   // 8 entries; nil ⇒ the default ladder
+    var dyn: UInt8? = nil                          // 0…100; nil ⇒ 100
+    static let defaultLadder: [EuclideousDrumRole] = [.ghost, .ghost, .normal, .normal, .accent, .accent, .flam, .roll]
+    /// §1.2: the 8 resolved roles (pad / clamp to 8 from the default ladder).
+    var ladderRolesResolved: [EuclideousDrumRole] { guard let r = ladderRoles, r.count == 8 else { return EuclidLine.defaultLadder }; return r }
+    /// §1.2: DYN 0…100, nil ⇒ 100.
+    var dynResolved: Int { max(0, min(100, Int(dyn ?? 100))) }
     /// §3.1: nil (own) or a legal 0…3 that is not this lane; any out-of-range or self value resolves to own here (the stored value
     /// is cleaned at load by `normalizeEuclidFromAtLoad`; this is the render-thread-safe read). Mirrors `riffSourceLaneResolved`.
     func euclidFromResolved(ownLane: Int) -> Int? { guard let s = euclidFrom, s >= 0, s < 4, s != ownLane else { return nil }; return s }
@@ -1547,6 +1556,8 @@ extension EuclidLine {
         swapOffset = (try? c.decodeIfPresent(UInt8.self, forKey: .swapOffset)).flatMap { $0 }
         swapCustom = (try? c.decodeIfPresent([Bool].self, forKey: .swapCustom)).flatMap { $0 }
         swapMode = (try? c.decodeIfPresent(EuclideousSwapMode.self, forKey: .swapMode)).flatMap { $0 }   // AMENDMENT 1 (§1.1): nil / unknown ⇒ SWAP
+        ladderRoles = (try? c.decodeIfPresent([EuclideousDrumRole].self, forKey: .ladderRoles)).flatMap { $0 }   // DRUM LADDER (§1.1): nil ⇒ the default ladder
+        dyn = (try? c.decodeIfPresent(UInt8.self, forKey: .dyn)).flatMap { $0 }
         // DRUM SWAP §1.4: KIT mode is removed — a stored KIT lane (laneMode .kit, or the kitOn+KIT migration) opens as DRUM on its kit's rank-1 note (else the per-lane DRUM default). The kit fields stay decodable; they are no longer read or written.
         if laneModeResolvedRaw == .kit {
             if drumNote == nil, let k = kitNotes?.first { drumNote = min(127, k) }

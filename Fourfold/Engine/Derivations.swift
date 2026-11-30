@@ -13456,6 +13456,41 @@ func euclideousDrumNote(_ line: EuclidLine, lane: Int) -> UInt8 { line.drumNote.
 /// AMENDMENT 1 (§1.1): what the second drum does on a hit the pattern picks — SWAP replaces the main drum, LAYER sounds both. Unknown stored ⇒ SWAP (the custom decoder's `try?`).
 enum EuclideousSwapMode: String, Codable, Equatable { case swap = "SWAP", layer = "LAYER" }
 
+// MARK: - DRUM LADDER (ferry 2026-11-29)
+
+/// §1.1: a DRUM rank's role on the fixed intensity ladder. Higher = more. Unknown stored ⇒ GHOST (the custom decoder's `try?`).
+enum EuclideousDrumRole: String, Codable, Equatable, CaseIterable { case ghost = "GHOST", normal = "NORMAL", accent = "ACCENT", flam = "FLAM", roll = "ROLL" }
+
+/// §2.1 — the role's velocity (0…100, fed to the kit velocity chain). ACCENT/FLAM/ROLL 100; NORMAL 100−30·dyn/100; GHOST 100−65·dyn/100 (rounded). dyn 0 ⇒ all 100.
+func euclideousDrumRoleVelocity(_ role: EuclideousDrumRole, dyn: Int) -> Int {
+    let d = max(0, min(100, dyn))
+    switch role {
+    case .accent, .flam, .roll: return 100
+    case .normal: return Int((100.0 - 30.0 * Double(d) / 100.0).rounded())
+    case .ghost:  return Int((100.0 - 65.0 * Double(d) / 100.0).rounded())
+    }
+}
+
+/// §2.2 — the riff's ladder shift from its current rank r (1…8): −3, −2, −1, 0, 0, +1, +2, +3.
+func euclideousDrumRiffShift(rank r: Int) -> Int { let t = [-3, -2, -1, 0, 0, 1, 2, 3]; return t[max(0, min(7, r - 1))] }
+
+/// §2.3 — which rank(s) a DRUM hit plays. PLAY STACK only ⇒ the stack's ranks; PLAY RIFF only ⇒ the riff's rank; both ⇒ each stack rank + the riff shift
+/// (a shifted rank > 8 plays as 8, < 1 plays nothing), then the single HIGHEST resulting rank wins. Returns [] when nothing sounds. Pure.
+func euclideousDrumRankChoice(riffOn: Bool, notesOn: Bool, riffRank: Int, stackRanks: [Int]) -> [Int] {
+    if riffOn && notesOn {
+        var best = 0
+        for s in stackRanks {
+            let shifted = s + euclideousDrumRiffShift(rank: riffRank)
+            if shifted < 1 { continue }
+            best = max(best, min(8, shifted))
+        }
+        return best >= 1 ? [best] : []
+    }
+    if riffOn { return riffRank >= 1 ? [min(8, max(1, riffRank))] : [] }
+    if notesOn { return stackRanks.filter { $0 >= 1 }.map { min(8, $0) } }
+    return []
+}
+
 
 /// §2.1 — the swap's Euclid pattern as a bitmask of `of` cells (bit j = cell j lit). If `custom` is non-nil and its length
 /// equals `of`, it IS the pattern; otherwise the Euclid pattern of `hits` over `of` (`(j×hits) mod of < hits` — which the app's
@@ -13832,6 +13867,7 @@ func euclideousApplyInputsToAll(_ lines: inout [EuclidLine], from idx: Int) {
         lines[i].laneMode = s.laneModeResolved   // INPUTS MODE §1.6: copy the resolved mode (materialised so a source whose mode is still the migrated default carries explicitly)
         // DRUM SWAP §1.6: copy the six swap fields along with everything above (swapNote raw, like drumNote — a nil source propagates "default" so each target keeps its own per-lane swap note).
         lines[i].swapOn = s.swapOn; lines[i].swapNote = s.swapNote; lines[i].swapHits = s.swapHits; lines[i].swapOf = s.swapOf; lines[i].swapOffset = s.swapOffset; lines[i].swapCustom = s.swapCustom; lines[i].swapMode = s.swapMode   // AMENDMENT 1 §1.3
+        lines[i].ladderRoles = s.ladderRoles; lines[i].dyn = s.dyn   // DRUM LADDER §1.4
     }
 }
 

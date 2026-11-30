@@ -529,15 +529,20 @@ enum SnapshotBuilder {
             // INPUTS MODE (§2): a lane is a fixed-note (KIT / DRUM) lane by its `laneMode` (which migrates from the old kitOn/fixedMode). MELODIC ⇒ off.
             if kitLanes.prefix(4).contains(where: { $0.euclideousFixedLane }) {
                 var kit = EuclideousKitSnap()
-                kit.notes = [UInt8](repeating: 0, count: 32); kit.vel = [UInt8](repeating: 100, count: 32)
+                kit.notes = [UInt8](repeating: 0, count: 32); kit.vel = [UInt8](repeating: 100, count: 32); kit.roles = [UInt8](repeating: 0, count: 32)
                 for (li, l) in kitLanes.prefix(4).enumerated() {   // KIT CARD V2 §2.1: a following lane's effective kit is baked upstream in `euclideousLinesResolved`, so `l.kitNotesResolved` is already the session default
                     kit.on[li] = l.euclideousFixedLane
                     // DRUM / KIT fill this lane's snapshot: KIT → the 8 kit notes + per-rank kitVel; DRUM → one note (×8) + the velocity ramp. The Router reads `kitSnap` uniformly (pitch bypass, §3.1 scale, §3.4 dedup, fillKitPool, audition all unchanged).
                     switch l.laneModeResolved {
                     case .drum:
                         let note = euclideousDrumNote(l, lane: li)
-                        let ramp = euclideousDrumRampVels(low: l.drumLowResolved, high: l.drumHighResolved, ramp: l.drumRampResolved)
-                        for r in 0..<8 { kit.notes[li * 8 + r] = note; kit.vel[li * 8 + r] = ramp[r] }
+                        // DRUM LADDER (ferry 2026-11-29, §2.1): each rank's role gives its velocity (0…100, fed to the kit chain) and is carried for flam/roll dispatch. Replaces the old velocity ramp (drumLow/High/Ramp decode-only now).
+                        let roles = l.ladderRolesResolved, dyn = l.dynResolved
+                        for r in 0..<8 {
+                            kit.notes[li * 8 + r] = note
+                            kit.vel[li * 8 + r] = UInt8(clamping: euclideousDrumRoleVelocity(roles[r], dyn: dyn))
+                            kit.roles[li * 8 + r] = UInt8(EuclideousDrumRole.allCases.firstIndex(of: roles[r]) ?? 0)
+                        }
                         // DRUM SWAP (ferry 2026-11-29, §1.7/§2.1): the per-lane second drum + its final Euclid pattern (rotated / custom). Off ⇒ the Router skips the swap branch.
                         if l.swapOnResolved {
                             kit.swapOn[li] = true
