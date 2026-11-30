@@ -141,6 +141,49 @@ final class RouterTests: XCTestCase {
 
     // MARK: tests
 
+    // FIRST-HIT-AT-START (Paul 2026-11-30): the first hit on the first step must sound when the host transport starts,
+    // including when the plugin was FREE-RUNNING (KEEP PLAYING + a held chord) just before. The Kernel keeps `playing`
+    // true across that transition and jumps the beat, so the Router sees no play-edge and must still restart cleanly.
+    func testFirstStepHitSoundsAtHostStartAfterFreeRun() {
+        var c = Machine(machineID: "gold", type: .euclid)
+        c.paramsA.euclideousRiff = EuclideousRiff(steps: 2, ranks: [1, 3])
+        c.paramsA.euclidLines = [EuclidLine(target: 0, pulses: 4, steps: 4, useRiff: true)]   // a hit on every 1/8 step: step 0 at beat 0 is a hit
+        let b = box(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) }, receivers: [Receiver(name: "1")]) { $0.cells[0][0] = Cell(machineID: "gold", buses: [.a]) }
+        let pool = chord([60, 64, 67, 72])
+        let tempo = 120.0, sr = 48_000.0, frames: UInt32 = 1024
+        let windowBeats = Double(frames) * tempo / 60.0 / sr
+
+        // The note-ons the lane emits in ONE host-start window at beat 0, given what came before it. `kernelRestart`
+        // simulates the Kernel calling `forceTransportStartEdge()` on the host-start-after-free-run edge (the fix).
+        func firstStartWindowOns(precededByFreeRun: Bool, kernelRestart: Bool) -> Int {
+            let r = Router(); var diag = KernelDiag(); let e = RecordingEmitter(); var ts = 0.0
+            if precededByFreeRun {
+                // FREE-RUN: `playing` is already true and the beat advances from ~0 (the Kernel's freeRunBeat), still inside
+                // step 0's cell — so free-run fires tick 0 and leaves it as the dedup's last tick.
+                for i in 1...4 { r.process(box: b, pool: pool, playing: true, beatPos: Double(i) * windowBeats, tempo: tempo,
+                                           sampleRate: sr, timestampSample: ts, frameCount: frames, out: e, diag: &diag); ts += Double(frames) }
+            } else {
+                // CLEAN: the host is STOPPED (silent) just before.
+                for _ in 0..<4 { r.process(box: b, pool: pool, playing: false, beatPos: 0, tempo: tempo,
+                                           sampleRate: sr, timestampSample: ts, frameCount: frames, out: e, diag: &diag); ts += Double(frames) }
+            }
+            let before = e.ons.filter { $0.cable == 1 }.count
+            if kernelRestart { r.forceTransportStartEdge() }   // what the Kernel now does when the host starts after free-run
+            // HOST PRESSES START: `playing` true, the beat is the host playhead at bar 1 (beat 0).
+            r.process(box: b, pool: pool, playing: true, beatPos: 0, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, out: e, diag: &diag)
+            return e.ons.filter { $0.cable == 1 }.count - before
+        }
+
+        let clean = firstStartWindowOns(precededByFreeRun: false, kernelRestart: false)
+        XCTAssertGreaterThan(clean, 0, "a clean host start sounds the first step's hit")
+        // The bug: without the restart signal the free-run's tick 0 stays in the dedup and the host's first hit is lost.
+        XCTAssertLessThan(firstStartWindowOns(precededByFreeRun: true, kernelRestart: false), clean,
+                          "reproduces the bug: with no restart signal the first step's hit is deduped away")
+        // The fix: forceTransportStartEdge() restarts the Router cleanly so the first hit sounds, same as a clean start.
+        XCTAssertEqual(firstStartWindowOns(precededByFreeRun: true, kernelRestart: true), clean,
+                       "forceTransportStartEdge() makes pressing start after free-run sound the first step's hit")
+    }
+
     // MUTE TAB §2.3 (EMITTER ROLL ferry 2026-11-09): a note that STARTS in an audible cell but sustains into a MUTED
     // cell on its own output ends at that cell boundary (the off is clamped at emission). With the new host-relative
     // UNIT, a lane at a 1-beat step (gate 0.9 ⇒ a ~0.9-beat note) and output A muted at cell 2 with a 1/16 (¼-beat)

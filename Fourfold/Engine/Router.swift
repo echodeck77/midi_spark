@@ -1498,6 +1498,14 @@ final class Router {
         euclideousRootNote = lowest
         euclideousRootT = euclideousRootTranspose(lowestHeld: lowest, baseC: euclideousKeyBaseC)
     }
+    /// FIRST-HIT-AT-START (Paul 2026-11-30): the Kernel calls this the moment the HOST transport starts after the plugin was
+    /// FREE-RUNNING (KEEP PLAYING kept `playing` true the whole time the host was stopped, so the Router never saw a stop edge).
+    /// Clearing `wasPlaying` makes the very next `process(playing: true)` detect the play-edge and run its full restart (the
+    /// tick dedup, the riff walk, the mask, the canon clock, …) — so the first hit on the first step is NOT deduped against the
+    /// free-run's last fired tick (the bug: the free-run's beat-0 hit left `lastTick = 0`, and the host-start window at beat 0
+    /// then skipped its own tick 0).
+    func forceTransportStartEdge() { wasPlaying = false }
+
     private func performReset() {
         for i in voices.indices { voices[i].active = false; voices[i].offSample = .max; voices[i].silent = false }
         for i in refcount.indices { refcount[i] = 0 }

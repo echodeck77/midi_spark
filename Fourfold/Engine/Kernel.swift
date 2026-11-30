@@ -542,6 +542,11 @@ final class Kernel {
             freeRunEmptyStreak = 0
             freeRunActive = false; freeRunBeat = 0
             router.externalFlush(box: box, atSample: renderSampleImmediate, out: liveEmitter)   // Finding 1: flush glide/mod too (no process() edge here → stale glide slot otherwise)
+            // FIRST-HIT-AT-START (Paul 2026-11-30): if the HOST transport is what just started, `playing` stayed true across the
+            // whole free-run, so the Router would see no play-edge and the host's first hit (step 0 at beat 0) would be DEDUPED
+            // against the free-run's last fired tick. Force the Router to restart cleanly for this window. (If instead free-run
+            // was merely disabled while the host stays stopped, `playing` is false and the Router sees its own stop edge below.)
+            if playing { router.forceTransportStartEdge() }
         }
         diag.beat = rBeat            // EFFECTIVE beat (host OR free-run) → UI beat-driven playheads work while the host is stopped (Paul 2026-08-29)
         diag.effectivePlaying = rPlaying   // host OR free-run actually running → the UI shows "playing" only when sound is really happening (Paul 2026-09-04)
