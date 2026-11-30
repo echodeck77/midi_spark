@@ -99,7 +99,7 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertEqual(onCount, offCount, "every grace + main has its own note-off (no stuck notes)")
     }
 
-    // DRUM LADDER §2.7 — ROLL: two strikes within the hit (the onset + one at the RATCH spacing).
+    // DRUM LADDER §2.7 — ROLL: two strikes within the hit (amd 2: the onset + one a fixed 1/32 note later; see testRollLockedToTempoAndRises for the spacing/rise).
     func testRoll() {
         var l = drumLine(note: 42)
         l.ladderRoles = [.roll, .roll, .roll, .roll, .roll, .roll, .roll, .roll]
@@ -138,6 +138,58 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertFalse(bySample.isEmpty)
         XCTAssertTrue(bySample.values.allSatisfy { $0 == 1 }, "an equal layer note sounds once per hit")
     }
+
+    // ── DRUM LADDER AMENDMENT 2 (2026-11-30) ─────────────────────────────────────────────────────────────────────
+
+    // A drum lane driven by one lit stack rank, every rank the given role (so every hit is that role regardless of the pool rank).
+    private func ladderLine(pulses: Int, steps: Int, role: EuclideousDrumRole, note: UInt8 = 42) -> EuclidLine {
+        var l = EuclidLine(target: 0, pulses: pulses, steps: steps, octave: 0, rate: .r1_4, useRiff: true, riffOn: true, sourceMode: .midi)
+        l.gate = 0.5; l.laneMode = .drum; l.drumNote = note
+        l.ladderRoles = Array(repeating: role, count: 8)
+        l.riffOn = false; l.notesOn = true; l.setLitOrder(.derived(litNotes: 0b0000_0001, top: false, top2: false))
+        l.notesGate = 0.3; l.notesVoicesChain = [EuclideousVoicesChip(value: .all)]
+        return l
+    }
+    // Group ons into one-per-hit clusters (strikes within `gap` samples of the previous belong to the same hit).
+    private func clusters(_ evs: [DrumEmitter.Ev], gap: Int64) -> [[DrumEmitter.Ev]] {
+        var out: [[DrumEmitter.Ev]] = []
+        for e in evs.sorted(by: { $0.sample < $1.sample }) {
+            if let last = out.last?.last, e.sample - last.sample <= gap { out[out.count - 1].append(e) } else { out.append([e]) }
+        }
+        return out
+    }
+
+    // §1.1/§1.2/§2.1 — a ROLL hit is TWO strikes a fixed 1/32 note apart (0.125 beat = 3000 samples @120 BPM, 48 kHz), rising 60 → 100 — regardless of how far apart the lane's hits are.
+    func testRollLockedToTempoAndRises() {
+        // .r1_4 ⇒ a step is 1 beat = 24000 samples; a 1/32 roll strike is 3000 samples — far below the step gap. Two lanes, dense and sparse (≤ 2-step gaps, so neither demotes).
+        for (pulses, steps) in [(8, 8), (4, 8)] {   // 8-of-8 ⇒ 1-step gaps; 4-of-8 ⇒ 2-step gaps
+            let ons = run(state([ladderLine(pulses: pulses, steps: steps, role: .roll)]), beats: 16).laneOns(0).filter { $0.note == 42 }
+            let cs = clusters(ons, gap: 12000)
+            XCTAssertFalse(cs.isEmpty, "\(pulses)-of-\(steps)")
+            for c in cs.dropLast() {   // drop the last cluster (may be clipped by the stop)
+                XCTAssertEqual(c.count, 2, "\(pulses)-of-\(steps): a roll hit is exactly two strikes")
+                XCTAssertEqual(Int(c[1].sample - c[0].sample), 3000, accuracy: 900, "\(pulses)-of-\(steps): the two strikes are a fixed 1/32 (3000 samples) apart — NOT scaled by the hit gap")
+                XCTAssertEqual(Int(c[0].vel), 60, accuracy: 2, "first strike 60 %")
+                XCTAssertEqual(Int(c[1].vel), 100, accuracy: 2, "second strike 100 %")
+            }
+        }
+    }
+
+    // §3 — a ROLL (or FLAM) on a LONELY hit (next hit > 2 lane-steps away) plays as a plain ACCENT: one strike, full velocity.
+    func testLonelyRollBecomesAccent() {
+        let ons = run(state([ladderLine(pulses: 2, steps: 16, role: .roll)]), beats: 24).laneOns(0).filter { $0.note == 42 }   // hits 8 steps apart ⇒ lonely
+        let cs = clusters(ons, gap: 6000)
+        XCTAssertFalse(cs.isEmpty)
+        for c in cs {
+            XCTAssertEqual(c.count, 1, "a lonely roll is a single strike (no second strike)")
+            XCTAssertEqual(c[0].vel, 100, "at the full ACCENT velocity")
+        }
+    }
+
+    // §1.3 — a ROLL hit is EXACTLY its two tempo-locked strikes: it never adds strikes on top (it REPLACES any mask ratchet on that hit).
+    // (testRollLockedToTempoAndRises already asserts `c.count == 2` per hit — a non-suppressed ratchet would make it > 2. The mask
+    // ratchet is inert in production and does not engage the notes-layer drum path in this harness, so there is no 3× control to
+    // compare against; the suppression itself — `if rollSuppressRatchet { nRep = nil }` — is a one-line guard, covered by review.)
 
     // §4.8 — the one-shot editor/scrub audition fires a note-on + its note-off even while STOPPED (the DRUM/SWAP note preview).
     func testAuditionSoundsWhileStopped() {

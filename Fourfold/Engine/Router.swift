@@ -5095,28 +5095,38 @@ final class Router {
                             euclideousHitSwapWhole = hitSwapWholeNote != nil
                             euclideousHitSwapNote = hitSwapWholeNote ?? layerSwapNote ?? -1
 
-                            // DRUM LADDER (ferry 2026-11-29, §2.6/§2.7): FLAM + ROLL on the chosen rank's role, for every drum pitch (the main + any LAYER copy — §2.8). The engine schedules FORWARD only, so FLAM uses the §2.6
-                            // FALLBACK: the onset strike becomes the quiet grace (60 % of the role velocity, a short gate) and the loud MAIN is deferred 20 ms via the echo ring (feedDelay/decay 1 = a clean single strike, its own
-                            // note-off). ROLL adds one deferred strike at the RATCH spacing (2 strikes) unless this hit is already ratcheting (then RATCH's count stands). GHOST/NORMAL/ACCENT just strike once at the role velocity.
+                            // DRUM LADDER (ferry 2026-11-29, §2.6/§2.7; AMENDMENT 2, 2026-11-30): FLAM + ROLL on the chosen rank's role, for every drum pitch (the main + any LAYER copy — §2.8). The engine schedules FORWARD only, so both
+                            // use the same shape: the ONSET strike is the FIRST, quiet strike (60 % of the role velocity, §2.1 rise, a short gate) and the loud 100 % SECOND strike is deferred via the echo ring (feedDelay/decay 1 =
+                            // a clean single strike, its own note-off). FLAM's second strike is a fixed 20 ms late (§4, unchanged); ROLL's is a fixed 1/32 NOTE late, LOCKED TO TEMPO (amd 2 §1.1 — was gap-derived, which hung on sparse
+                            // lanes), each strike ≤ 80 % of a 1/32 (§1.2), and the ROLL REPLACES any mask ratchet on this hit (§1.3). A FLAM or ROLL on a LONELY hit (its next hit > 2 lane-steps away) demotes to a plain ACCENT —
+                            // one strike at full role velocity (amd 2 §3). GHOST/NORMAL/ACCENT (and a demoted flam/roll) just strike once at the role velocity.
+                            var rollSuppressRatchet = false   // amd 2 §1.3: set when a ROLL fires on this hit ⇒ `emitHit` drops the mask ratchet below
                             if euclideousKit.kitOn(lineIndex), pitchCount > 0 {
                                 let flam20 = 0.020 * (tempo / 60.0)
-                                let rollSpace = max(0.010 * (tempo / 60.0), min(nextHitGapBeats * 0.5, max(0.010 * (tempo / 60.0), gate * nextHitGapBeats)))
-                                let hitRatcheting = maskedChancePassed && mm.modeResolved == .ratchet
+                                let rollSpace = euclideousDrumRollSpacingBeats   // amd 2 §1.1: a fixed 1/32 note, tempo-locked (independent of rate / step / note-length / gate / gap)
+                                let rollGateCap = 0.8 * rollSpace                // amd 2 §1.2: a roll strike is no longer than 80 % of a 1/32 (= 0.1 beat)
                                 let saveLane = euclideousStrikeLane; euclideousStrikeLane = Int8(lineIndex); defer { euclideousStrikeLane = saveLane }
                                 for j in 0..<pitchCount {
                                     let ri = Int(euclideousKit.role(lane: lineIndex, rank: max(0, Int(pitchRank[j]) - 1)))
                                     guard ri >= 0, ri < EuclideousDrumRole.allCases.count, finalPitch(pitches[j], oct: 0) != nil else { continue }
-                                    let role = EuclideousDrumRole.allCases[ri]
+                                    // amd 2 §3: the role this hit SOUNDS — a lonely flam/roll demotes to ACCENT (one full-velocity strike). `nextHitGapBeats` is the base chain pattern's gap (mask-oblivious); FILL/ALT not counted (device-owed).
+                                    let role = euclideousDrumRoleSounds(EuclideousDrumRole.allCases[ri], nextHitSteps: sub > 0 ? nextHitGapBeats / sub : 0)
+                                    guard role == .flam || role == .roll else { continue }   // demoted / GHOST / NORMAL / ACCENT: the onset strike stands as the single full-velocity hit
                                     let base = Int(pitchVel[j])   // the pad base; FLAM/ROLL role velocity is 100, so the absolute emitted velocity == base
                                     let bus = UInt8(truncatingIfNeeded: pitchBus[j])
-                                    if role == .flam {
-                                        pushEchoTail(onset: mTickBeat, note: UInt8(clamping: pitches[j]), vel: UInt8(clamping: base), rank: pitchRank[j], busMask: bus,
-                                                     timeBeats: flam20, repeats: 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: gateBeatsOf(j))   // the MAIN, 20 ms late
-                                        pitchVel[j] = UInt8(max(1, Int((0.6 * Double(base)).rounded())))   // the onset strike is now the quiet grace
-                                        pitchGate[j] = min(pitchGate[j], 0.08)                              // …short (device-owed exact 15 ms; floored by the 5 ms minimum)
-                                    } else if role == .roll, !hitRatcheting {
-                                        pushEchoTail(onset: mTickBeat, note: UInt8(clamping: pitches[j]), vel: UInt8(clamping: base), rank: pitchRank[j], busMask: bus,
-                                                     timeBeats: rollSpace, repeats: 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: gateBeatsOf(j))   // the 2nd strike, one RATCH spacing after the onset strike
+                                    let v0 = euclideousDrumRollStrikeVel(roleVel: base, i: 0, n: 2)   // the onset / first strike — 60 %
+                                    let v1 = euclideousDrumRollStrikeVel(roleVel: base, i: 1, n: 2)   // the deferred / second strike — 100 %
+                                    let spacing = role == .flam ? flam20 : rollSpace
+                                    let deferredGate = role == .roll ? min(gateBeatsOf(j), rollGateCap) : gateBeatsOf(j)
+                                    pushEchoTail(onset: mTickBeat, note: UInt8(clamping: pitches[j]), vel: UInt8(clamping: v1), rank: pitchRank[j], busMask: bus,
+                                                 timeBeats: spacing, repeats: 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: deferredGate)   // the loud 2nd strike
+                                    pitchVel[j] = UInt8(max(1, v0))   // the onset strike is now the quiet first strike
+                                    if role == .roll {
+                                        // amd 2 §1.2: cap the onset's emitted gate at the same 80 %-of-a-1/32 (gateBeats ≈ gate · nextHitGapBeats in the no-tie case, so divide the cap by the gap). Device-owed under RING / an odd tie.
+                                        pitchGate[j] = min(pitchGate[j], rollGateCap / max(nextHitGapBeats, 1e-6))
+                                        rollSuppressRatchet = true
+                                    } else {
+                                        pitchGate[j] = min(pitchGate[j], 0.08)   // FLAM grace stays short (§2.6; device-owed exact 15 ms, floored by the 5 ms minimum)
                                     }
                                 }
                             }
@@ -5571,6 +5581,7 @@ final class Router {
                                 }
                                 let emitMasks: UInt8 = (emitMissedOuts << 4) | emitRatchetOuts
                                 var nRep = maskRatchetReps(lineIndex: lineIndex, rank: repRank, mm: mm, maskedChancePassed: maskedChancePassed, sub: sub, tempo: tempo)
+                                if rollSuppressRatchet { nRep = nil }   // DRUM LADDER amd 2 §1.3: a ROLL hit's two tempo-locked strikes REPLACE the mask ratchet (a demoted roll does not set the flag ⇒ its ratchet stands)
                                 // FILL §2.5 ROLL: a fired hit inside a region strikes 1+round(ROLL·u) times — max with any mask ratchet, riding the shared RATCH path below (repSpacing = subAtHit/nRep, so a RUSH slot's roll rides its own shrinking step). 1 off a fill ⇒ nRep unchanged ⇒ byte-identical.
                                 if euclideousFillRollNow > 1 { nRep = max(nRep ?? 1, euclideousFillRollNow) }
                                 // RUN (§7.4): its notes are never carried on legato and never stay open into the next hit — they take part in the reconcile as ordinary (below-100%) notes, so what the
