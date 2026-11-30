@@ -8311,20 +8311,19 @@ struct EuclideousPage: View {
         // DRUM CARD V2 §3.1 (Paul 2026-11-26): DRUM has its OWN fixed rows — MODE 36, DRUM 54, VEL 96, APPLY built; NO POOL
         // (every rank is the same note, §3.3/§5). Slack sits above APPLY (the Spacer). Scroll fallback if a very short card.
         if mode == .drum {
-            // DRUM LADDER (ferry 2026-11-29, §3.1): MODE 34 · DRUM 48 (selector 42) · SWAP 50 · swap pattern 42 (cells 34) · LADDER 48. (DRUM SWAP's 52/56/46/44 reset here.) No VEL/headphone/CONVERT/GRID/APPLY on DRUM.
-            let modeH: CGFloat = 34, drumH: CGFloat = 48, swapH: CGFloat = 50, patH: CGFloat = 42, ladderH: CGFloat = 48, gap: CGFloat = 8
-            let drumRows = VStack(spacing: gap) {
-                modeRow(idx, line, accent, fullWidth: fullWidth, height: modeH)
-                drumRowFilling(idx, line, accent, fullWidth: fullWidth, height: drumH)
-                swapRow(idx, line, accent, fullWidth: fullWidth, height: swapH)
-                swapPatternRow(idx, line, accent, fullWidth: fullWidth, height: patH)
-                ladderRow(idx, line, accent, fullWidth: fullWidth, height: ladderH)
-                Spacer(minLength: 0)
+            // DRUM LADDER AMENDMENT 1 (ferry 2026-11-30, §1): MODE · DRUM · SWAP · swap pattern · LADDER, NO inter-row gap (§1.2) and NEVER a scroll view (§1.1).
+            // The rows fit the tab body — natural when it's tall enough (the Spacer takes the spare below LADDER, §1.4), else scaled proportionally to exactly the body height (§1.3, never clips).
+            let h = euclideousDrumRowHeights(contentAreaH: contentAreaH)   // [MODE, DRUM, SWAP, swap-pattern, LADDER]
+            let fits = h.heights == [34, 48, 50, 42, 48]
+            let drumRows = VStack(spacing: 0) {
+                modeRow(idx, line, accent, fullWidth: fullWidth, height: h.heights[0])
+                drumRowFilling(idx, line, accent, fullWidth: fullWidth, height: h.heights[1])
+                swapRow(idx, line, accent, fullWidth: fullWidth, height: h.heights[2])
+                swapPatternRow(idx, line, accent, fullWidth: fullWidth, height: h.heights[3])
+                ladderRow(idx, line, accent, fullWidth: fullWidth, height: h.heights[4])
+                if fits { Spacer(minLength: 0) }
             }
-            let needed = modeH + drumH + swapH + patH + ladderH + gap * 5
-            if contentAreaH >= needed { return AnyView(drumRows.frame(width: fullWidth, height: contentAreaH, alignment: .top)) }
-            return AnyView(ScrollView(.vertical, showsIndicators: false) { drumRows.frame(width: fullWidth, alignment: .top) }
-                .frame(width: fullWidth, height: contentAreaH, alignment: .top))
+            return AnyView(drumRows.frame(width: fullWidth, height: contentAreaH, alignment: .top))
         }
         // KIT CARD V2 §3.1 (Paul 2026-11-26): KIT's OWN fixed rows — MODE 34, KIT 32, RANKS 44, NOTE 50, VEL 30, APPLY; NO POOL,
         // no editor overlay. Slack sits above APPLY. Scroll fallback on a very short card.
@@ -9093,6 +9092,7 @@ struct EuclideousPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1E2026)))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? laneCol : Color(hex: 0x33363E), style: StrokeStyle(lineWidth: on ? 1.5 : 1, dash: on ? [4, 3] : [])))
+        .opacity(euclideousSwapOffDim(on: on))   // DRUM LADDER AMEND 1 §2.1: SWAP off ⇒ the selector dims to 42 % like the boxes + pattern, so the whole SWAP area reads as off
     }
     private func swapField(_ idx: Int, shown: Int, docNote: Int, on: Bool, laneCol: Color, scrubbing: Bool) -> some View {
         Group {
@@ -9172,7 +9172,7 @@ struct EuclideousPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x1E2026)))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0x33363E), lineWidth: 1))
-        .opacity(on ? 1 : 0.42).allowsHitTesting(on)
+        .opacity(euclideousSwapOffDim(on: on)).allowsHitTesting(on)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { v in
@@ -9225,7 +9225,7 @@ struct EuclideousPage: View {
                 }
             }
             .frame(width: fullWidth, height: height)
-            .opacity(on ? 1 : 0.42).allowsHitTesting(on)
+            .opacity(euclideousSwapOffDim(on: on)).allowsHitTesting(on)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in

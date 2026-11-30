@@ -1232,3 +1232,5 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
   - Flams sound like flams (the forward-only fallback: quiet grace at the hit, loud main 20 ms later), not doubled notes or late hits, at 90 and 140 BPM.
   - A riff walk over stack-chosen ranks sounds like a build and a breakdown, not noise.
   - The role glyphs are readable at real size, especially FLAM and ROLL; the LADDER row + DYN are legible at AUM heights.
+
+- **DRUM LADDER AMENDMENT 1 (ferry 2026-11-30):** the DRUM card fits without scrolling in AUM's plugin window at its default size and full screen, and in the standalone app (all 4 lanes in DRUM); SWAP off reads as off across the selector, boxes and pattern.

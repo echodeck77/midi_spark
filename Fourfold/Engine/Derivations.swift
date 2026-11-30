@@ -13479,6 +13479,21 @@ func euclideousDrumNextRole(_ r: EuclideousDrumRole) -> EuclideousDrumRole {
     let all = EuclideousDrumRole.allCases; let i = all.firstIndex(of: r) ?? 0; return all[(i + 1) % all.count]
 }
 
+/// AMENDMENT 1 §1 — the DRUM card's 5 row heights for a tab-body of `contentAreaH`, NEVER scrolling / clipping. Natural MODE 34 · DRUM 48 · SWAP 50 · swap-pattern 42 · LADDER 48 (no inter-row gap, §1.2);
+/// if the body is shorter, scale every row proportionally so they sum to exactly `contentAreaH` (§1.3, never clips); `below36` flags a non-exempt row (DRUM/SWAP/pattern/LADDER — MODE + the pills excepted) scaled under 36 pt.
+func euclideousDrumRowHeights(contentAreaH: CGFloat) -> (heights: [CGFloat], below36: Bool) {
+    let natural: [CGFloat] = [34, 48, 50, 42, 48]   // MODE · DRUM · SWAP · swap-pattern · LADDER
+    let total: CGFloat = natural.reduce(0, +)        // 222
+    guard contentAreaH < total else { return (natural, false) }
+    let k = max(0, contentAreaH) / total
+    let scaled = natural.map { $0 * k }
+    let below36 = [1, 2, 3, 4].contains { scaled[$0] < 36 }   // the non-exempt rows (MODE at index 0 may shrink)
+    return (scaled, below36)
+}
+
+/// AMENDMENT 1 §2.1 — the SWAP area's dim factor: full on, 42 % off (the existing INPUTS-MODE dim). The selector, the HITS·OF·OFFSET boxes and the swap pattern row all use it.
+func euclideousSwapOffDim(on: Bool) -> Double { on ? 1.0 : 0.42 }
+
 /// §3.2 — the LADDER row's 8 cells (3 apart, 40 tall, filling the row less the label column, the DYN box and a 6-pt gap) + the DYN box (right).
 func euclideousLadderRowFrames(rowWidth: CGFloat, rowHeight: CGFloat, labelW: CGFloat, dynW: CGFloat = 46) -> (cells: [CGRect], dyn: CGRect) {
     let h: CGFloat = min(40, rowHeight), dh: CGFloat = min(40, rowHeight)

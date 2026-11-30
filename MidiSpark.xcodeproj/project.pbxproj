@@ -379,6 +379,7 @@
 		98438A098C9E21AEC8237627 /* FourfoldBluetoothMIDIView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91D8C6146A8A708D00931B05 /* FourfoldBluetoothMIDIView.swift */; };
 		98B88E222AD58D08D018376B /* RateTileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0B38E5A55AE0D534C7B3AEE /* RateTileTests.swift */; };
 		98ECE7B1E434F3414D1E9A1B /* HardeningInvariants.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA50DA32261577FC40AF655C /* HardeningInvariants.swift */; };
+		994160817D99B1FAFC88C5E8 /* DrumLadderAmend1Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D646CE6E1D9DB133BD94EAB3 /* DrumLadderAmend1Tests.swift */; };
 		99988F247FD22A5143E99B8D /* FourfoldAudioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4719CCB62E446D031068139 /* FourfoldAudioUnit.swift */; };
 		999F001A6896EB83AB4DF907 /* RiffArrowPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B42102CE93C5093BDE344B9C /* RiffArrowPainter.swift */; };
 		9A1D0C39FFDB7F8E415ABD0B /* AltCardLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8808AAE9F71E311EC51BB40D /* AltCardLayoutTests.swift */; };
@@ -1029,6 +1030,7 @@
 		D4730170C71768BFA49DCB6C /* ChordCanonSourcesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChordCanonSourcesTests.swift; sourceTree = "<group>"; };
 		D4B004FB0FED39A5E1961BD8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		D55A85A75D05FE74FC00D73B /* AltRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AltRouterTests.swift; sourceTree = "<group>"; };
+		D646CE6E1D9DB133BD94EAB3 /* DrumLadderAmend1Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrumLadderAmend1Tests.swift; sourceTree = "<group>"; };
 		D67906574F7AC7903958AF3B /* RiffPanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiffPanelTests.swift; sourceTree = "<group>"; };
 		D7FF4747235BE7D3D8815C2A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		D8A3525B4B47CA5BEA33A14F /* MidiSparkAU.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MidiSparkAU.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1239,6 +1241,7 @@
 				A11AE3A0BF3AC4B072700339 /* DirectionDisplayTests.swift */,
 				2FB91E069D79F245FC6A47A9 /* DrumCardV2Tests.swift */,
 				1A99B52AC1DB532228F1369F /* DrumEngineTests.swift */,
+				D646CE6E1D9DB133BD94EAB3 /* DrumLadderAmend1Tests.swift */,
 				39CDF3564B6F0412B6C273EC /* DrumLadderTests.swift */,
 				DC2A91FB90BA693FE1DE6ECA /* DrumModeTests.swift */,
 				97DC2027F3EC1FF2AD478B74 /* DrumSwapTests.swift */,
@@ -2176,6 +2179,7 @@
 				F07697603C75FE4AA225AF36 /* DirectionDisplayTests.swift in Sources */,
 				2F8C6C7A0C917B6AEFA6C9E5 /* DrumCardV2Tests.swift in Sources */,
 				C9C2B55256F9A3A724984C20 /* DrumEngineTests.swift in Sources */,
+				994160817D99B1FAFC88C5E8 /* DrumLadderAmend1Tests.swift in Sources */,
 				BBFEABFCB6D24ECBC7A5775A /* DrumLadderTests.swift in Sources */,
 				22184DD0C531CD4EB2351776 /* DrumModeTests.swift in Sources */,
 				FA673CDE55BEC363A2801CEA /* DrumSwapTests.swift in Sources */,
