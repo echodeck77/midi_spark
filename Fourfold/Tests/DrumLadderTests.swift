@@ -49,6 +49,22 @@ final class DrumLadderTests: XCTestCase {
         XCTAssertEqual(euclideousDrumRankChoice(riffOn: false, notesOn: false, riffRank: 4, stackRanks: [2]), [])
     }
 
+    // §3.4 — the role cycle: ghost → normal → accent → flam → roll → ghost.
+    func testNextRole() {
+        XCTAssertEqual([EuclideousDrumRole.ghost, .normal, .accent, .flam, .roll].map { euclideousDrumNextRole($0) }, [.normal, .accent, .flam, .roll, .ghost])
+    }
+
+    // §9 — the LADDER row frames: 8 equal cells inside the row, the DYN box 46 wide at the right.
+    func testLadderRowFrames() {
+        let f = euclideousLadderRowFrames(rowWidth: 363, rowHeight: 48, labelW: 50)
+        XCTAssertEqual(f.cells.count, 8)
+        XCTAssertEqual(f.dyn.width, 46)
+        XCTAssertEqual(f.dyn.maxX, 363, accuracy: 0.01)
+        XCTAssertGreaterThan(f.cells[0].width, 0)
+        XCTAssertLessThanOrEqual(f.cells[7].maxX, f.dyn.minX - 6 + 0.01, "the last cell sits left of the DYN box + its 6-pt gap")
+        XCTAssertEqual(f.cells[0].width, f.cells[7].width, accuracy: 0.01)
+    }
+
     // §1.4 — APPLY TO ALL copies ladderRoles + dyn.
     func testApplyToAll() {
         var lines = (0..<4).map { _ in EuclidLine(noteSel: .all) }

@@ -1159,6 +1159,10 @@ struct EuclideousPage: View {
     @State private var swapPatStartHits = 0
     @State private var swapPatStartOffset = 0
     @State private var swapPatWrote = false
+    // DRUM LADDER (ferry 2026-11-29): the DYN box's vertical drag (transient).
+    @State private var dynDragLane: Int? = nil
+    @State private var dynDragStart = 100
+    @State private var dynDragWrote = false
     @State private var lastSelectedKitRank: [Int: Int] = [:]     // KIT CARD V2: the SELECTED rank per lane (NOTE / VEL edit it); 0 on load (§1.4)
     @State private var kitTemplatePickerOpen = false             // KIT TEMPLATES §3.2: the template picker over the kit editor body (UI only)
     // KIT CARD V2 §3.3 drag-to-copy state (transient, never saved): the lifted rank + its finger position + the cell under the finger.
@@ -8307,16 +8311,17 @@ struct EuclideousPage: View {
         // DRUM CARD V2 §3.1 (Paul 2026-11-26): DRUM has its OWN fixed rows — MODE 36, DRUM 54, VEL 96, APPLY built; NO POOL
         // (every rank is the same note, §3.3/§5). Slack sits above APPLY (the Spacer). Scroll fallback if a very short card.
         if mode == .drum {
-            // DRUM SWAP (ferry 2026-11-29) + AMENDMENT 1 (§3.4): MODE 34 · DRUM 52 · SWAP 50 · swap pattern 56 · spare. No VEL/headphone/CONVERT; GRID + APPLY TO ALL removed (the freed height sits under the pattern row).
-            let modeH: CGFloat = 34, drumH: CGFloat = 52, swapH: CGFloat = 50, patH: CGFloat = 56, gap: CGFloat = 8
+            // DRUM LADDER (ferry 2026-11-29, §3.1): MODE 34 · DRUM 48 (selector 42) · SWAP 50 · swap pattern 42 (cells 34) · LADDER 48. (DRUM SWAP's 52/56/46/44 reset here.) No VEL/headphone/CONVERT/GRID/APPLY on DRUM.
+            let modeH: CGFloat = 34, drumH: CGFloat = 48, swapH: CGFloat = 50, patH: CGFloat = 42, ladderH: CGFloat = 48, gap: CGFloat = 8
             let drumRows = VStack(spacing: gap) {
                 modeRow(idx, line, accent, fullWidth: fullWidth, height: modeH)
                 drumRowFilling(idx, line, accent, fullWidth: fullWidth, height: drumH)
                 swapRow(idx, line, accent, fullWidth: fullWidth, height: swapH)
                 swapPatternRow(idx, line, accent, fullWidth: fullWidth, height: patH)
+                ladderRow(idx, line, accent, fullWidth: fullWidth, height: ladderH)
                 Spacer(minLength: 0)
             }
-            let needed = modeH + drumH + swapH + patH + gap * 4
+            let needed = modeH + drumH + swapH + patH + ladderH + gap * 5
             if contentAreaH >= needed { return AnyView(drumRows.frame(width: fullWidth, height: contentAreaH, alignment: .top)) }
             return AnyView(ScrollView(.vertical, showsIndicators: false) { drumRows.frame(width: fullWidth, alignment: .top) }
                 .frame(width: fullWidth, height: contentAreaH, alignment: .top))
@@ -9022,7 +9027,7 @@ struct EuclideousPage: View {
         let labelW = EuclideousPoolTabMetrics.labelColumn
         let note = Int(euclideousDrumNote(line, lane: idx)), laneCol = lane100(accent)
         let scrubbing = drumScrubLane == idx, shown = scrubbing ? drumScrubNote : note
-        let selH = min(46, height)
+        let selH = min(42, height)   // DRUM LADDER §3.1: the DRUM selector is 42 tall (was 46)
         return AnyView(HStack(spacing: 0) {
             Text("DRUM").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: labelW, alignment: .leading).accessibilityHidden(true)
             HStack(spacing: 0) {
@@ -9256,6 +9261,85 @@ struct EuclideousPage: View {
     }
 
     /// §3.6 the bottom row — GRID (placeholder, does nothing) + APPLY TO ALL filling the rest.
+    // DRUM LADDER (ferry 2026-11-29, §3.2-§3.5): the LADDER row — 8 role cells (tap to cycle, stopped ⇒ audition) + the DYN box.
+    private func ladderRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
+        let labelW = EuclideousPoolTabMetrics.labelColumn, laneCol = lane100(accent)
+        let roles = line.ladderRolesResolved
+        let f = euclideousLadderRowFrames(rowWidth: fullWidth, rowHeight: height, labelW: labelW)
+        func posTL<V: View>(_ r: CGRect, _ content: () -> V) -> some View { content().frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
+        func fillPct(_ role: EuclideousDrumRole) -> Double { switch role { case .ghost: return 0.10; case .normal: return 0.15; case .accent: return 0.20; case .flam: return 0.25; case .roll: return 0.30 } }
+        return AnyView(ZStack(alignment: .topLeading) {
+            Text("LADDER").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
+                .frame(width: labelW, alignment: .leading).offset(y: (height - 12) / 2).accessibilityHidden(true)
+            ForEach(0..<8, id: \.self) { r in
+                let role = roles[r]
+                posTL(f.cells[r]) {
+                    VStack(spacing: 0) {
+                        Text("\(r + 1)").font(.system(size: 7, weight: .regular, design: .monospaced)).foregroundColor(Color(hex: 0xAEB3BB))
+                        Spacer(minLength: 0)
+                        ladderGlyph(role).frame(height: 16)
+                    }
+                    .padding(.init(top: 4, leading: 0, bottom: 5, trailing: 0))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(laneCol.opacity(fillPct(role))))
+                    .contentShape(Rectangle())
+                    .onTapGesture { ladderCycle(idx, rank: r) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Rank \(r + 1), \(role.rawValue.lowercased())")
+                    .accessibilityHint("next: \(euclideousDrumNextRole(role).rawValue.lowercased())")
+                    .accessibilityAddTraits(.isButton)
+                }
+            }
+            posTL(f.dyn) { dynBox(idx, line) }
+        }.frame(width: fullWidth, height: height, alignment: .topLeading))
+    }
+    /// §3.3 — the role glyph (#F2F4F7, bottom-centred): GHOST dot, NORMAL short bar, ACCENT tall bar, FLAM small+tall, ROLL three bars.
+    private func ladderGlyph(_ role: EuclideousDrumRole) -> some View {
+        let ink = Color(hex: 0xF2F4F7)
+        func bar(_ w: CGFloat, _ h: CGFloat, _ op: Double = 1) -> some View { RoundedRectangle(cornerRadius: 1).fill(ink.opacity(op)).frame(width: w, height: h) }
+        return Group {
+            switch role {
+            case .ghost:  Circle().fill(ink).frame(width: 5, height: 5).padding(.bottom, 1)
+            case .normal: bar(4, 8)
+            case .accent: bar(4, 15)
+            case .flam:   HStack(alignment: .bottom, spacing: 2) { bar(3, 6, 0.7); bar(4, 15) }
+            case .roll:   HStack(alignment: .bottom, spacing: 2) { bar(2, 9); bar(2, 9); bar(2, 9) }
+            }
+        }.frame(maxHeight: .infinity, alignment: .bottom)
+    }
+    /// §3.5 — the DYN box: a vertical drag changes it 5 per 12 pt (up raises), 0…100; nothing sounds.
+    private func dynBox(_ idx: Int, _ line: EuclidLine) -> some View {
+        let v = line.dynResolved
+        return VStack(spacing: 2) {
+            Text("DYN").font(.system(size: 7, weight: .semibold, design: .monospaced)).tracking(0.08 * 7).foregroundColor(Color(hex: 0x8A909A))
+            Text("\(v)%").font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x1E2026)))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0x33363E), lineWidth: 1))
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                let starting = dynDragLane != idx
+                if starting { dynDragLane = idx; dynDragStart = v; dynDragWrote = false }
+                let nv = max(0, min(100, dynDragStart + Int(((g.startLocation.y - g.location.y) / 12).rounded()) * 5))   // §3.5 up raises, 5 per 12 pt
+                if nv != line.dynResolved { editStep(idx, !dynDragWrote) { $0.dyn = UInt8(nv) }; dynDragWrote = true }
+            }
+            .onEnded { _ in dynDragLane = nil })
+        .accessibilityElement(children: .ignore).accessibilityLabel("Dynamics").accessibilityValue("\(v) percent")
+        .accessibilityAdjustableAction { d in edit(idx) { $0.dyn = UInt8(max(0, min(100, line.dynResolved + (d == .increment ? 5 : -5)))) } }
+    }
+    /// §3.4 — cycle a rank's role (one undo step); stopped ⇒ audition that role once on drumNote.
+    private func ladderCycle(_ idx: Int, rank r: Int) {
+        guard idx < lines.count else { return }
+        let next = euclideousDrumNextRole(lines[idx].ladderRolesResolved[r])
+        edit(idx) { var roles = $0.ladderRolesResolved; roles[r] = next; $0.ladderRoles = roles }
+        if !clock.playing {
+            let vel = euclideousDrumRoleVelocity(next, dyn: lines[idx].dynResolved)
+            if let v = euclideousKitScaledVelocity(base: 100, kitVel: vel) { onKitAudition(idx, Int(euclideousDrumNote(lines[idx], lane: idx)), Int(v)) }   // §3.4 (flam/roll doubling in the audition is a simplified single note — device-owed)
+        }
+    }
+
     // AMENDMENT 1 §3.4: the DRUM bottom row (GRID placeholder + APPLY TO ALL) is removed — `swapBottomRow` deleted. MELODIC keeps `inputsApplyAllButton` (its own call in the MELODIC body).
     /// §4.2 TO KIT: turn the drum + its ramp into a kit (notes = drum note, names = drum GM name, velocities = the ramp), and switch the lane to KIT — one undo step. The drum's own fields are unchanged, so switching back to DRUM restores it; undo brings back the old kit + mode.
     private func toKitFromDrum(lane: Int) {

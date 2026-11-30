@@ -13474,6 +13474,24 @@ func euclideousDrumRoleVelocity(_ role: EuclideousDrumRole, dyn: Int) -> Int {
 /// §2.2 — the riff's ladder shift from its current rank r (1…8): −3, −2, −1, 0, 0, +1, +2, +3.
 func euclideousDrumRiffShift(rank r: Int) -> Int { let t = [-3, -2, -1, 0, 0, 1, 2, 3]; return t[max(0, min(7, r - 1))] }
 
+/// §3.4 — the next role in the cycle GHOST → NORMAL → ACCENT → FLAM → ROLL → GHOST.
+func euclideousDrumNextRole(_ r: EuclideousDrumRole) -> EuclideousDrumRole {
+    let all = EuclideousDrumRole.allCases; let i = all.firstIndex(of: r) ?? 0; return all[(i + 1) % all.count]
+}
+
+/// §3.2 — the LADDER row's 8 cells (3 apart, 40 tall, filling the row less the label column, the DYN box and a 6-pt gap) + the DYN box (right).
+func euclideousLadderRowFrames(rowWidth: CGFloat, rowHeight: CGFloat, labelW: CGFloat, dynW: CGFloat = 46) -> (cells: [CGRect], dyn: CGRect) {
+    let h: CGFloat = min(40, rowHeight), dh: CGFloat = min(40, rowHeight)
+    let y = (rowHeight - h) / 2, dy = (rowHeight - dh) / 2
+    let dynX = rowWidth - dynW
+    let dyn = CGRect(x: dynX, y: dy, width: dynW, height: dh)
+    let cellsX = labelW
+    let avail = max(0, dynX - 6 - cellsX)
+    let cw = max(0, (avail - 7 * 3) / 8)   // 8 cells, 7 gaps of 3
+    let cells = (0..<8).map { CGRect(x: cellsX + CGFloat($0) * (cw + 3), y: y, width: cw, height: h) }
+    return (cells, dyn)
+}
+
 /// §2.3 — which rank(s) a DRUM hit plays. PLAY STACK only ⇒ the stack's ranks; PLAY RIFF only ⇒ the riff's rank; both ⇒ each stack rank + the riff shift
 /// (a shifted rank > 8 plays as 8, < 1 plays nothing), then the single HIGHEST resulting rank wins. Returns [] when nothing sounds. Pure.
 func euclideousDrumRankChoice(riffOn: Bool, notesOn: Bool, riffRank: Int, stackRanks: [Int]) -> [Int] {
@@ -13553,7 +13571,7 @@ func euclideousSwapRowFrames(rowWidth: CGFloat, rowHeight: CGFloat, labelW: CGFl
 /// §3.5 — the swap-pattern row's `of` cells, 2 apart, filling the width after the (empty) label column.
 func euclideousSwapPatternCells(width: CGFloat, height: CGFloat, labelW: CGFloat, of: Int) -> [CGRect] {
     let n = max(1, min(32, of))
-    let h: CGFloat = min(44, height)
+    let h: CGFloat = min(34, height)   // DRUM LADDER §3.1: the swap-pattern cells are 34 tall (was 44)
     let y = (height - h) / 2
     let avail = max(0, width - labelW)
     let cw = max(0, (avail - CGFloat(n - 1) * 2) / CGFloat(n))
