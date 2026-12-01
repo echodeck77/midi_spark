@@ -3068,7 +3068,8 @@ struct EuclideousPage: View {
                                    // The band ("the line along the bottom") is an ACTIVE indicator — it shows only when the part would SOUND, so it must fold in the header
                                    // PLAY RIFF / PLAY STACK master exactly as the engine does (`laneSounds(L.riffOnResolved, p.riffMaster)` / `…(notesOnResolved, p.stackMaster)`,
                                    // Router.swift:6358/6365). Without this, "stop stack" (stackMaster off) left the stack band drawn so the lane looked like it was still running.
-                                   riffPartOn: laneSounds(!euclideousMixLayerIsOff(line, notes: false), riffMaster), notesPartOn: laneSounds(!euclideousMixLayerIsOff(line, notes: true), stackMaster), altHitSteps: altHitSteps,
+                                   // DRUM LANE STRIP (ferry 2026-12-01, §3.4): a drum lane's bands STAY reserved (both frac 1) whether or not a part is on — §3.4 dims the glyphs/chips/hits in-place (the painter's drumDim/swapDim), it does NOT collapse the band. (Collapsing would let the cells extend over the role glyphs / second-drum chips, which sit at the fixed band positions.)
+                                   riffPartOn: isDrumLane ? true : laneSounds(!euclideousMixLayerIsOff(line, notes: false), riffMaster), notesPartOn: isDrumLane ? true : laneSounds(!euclideousMixLayerIsOff(line, notes: true), stackMaster), altHitSteps: altHitSteps,
                                    displayScale: pageFitScale,   // LANE STRIP CLARITY §1.1: the strip's slim decision is on-screen width
                                    riffSourceColor: riffSourceColorRGB(idx),   // RIFF SOURCE §9: a reader's chips wear its source lane's colour
                                    drum: isDrumLane, drumRole: drumRole, playDrumOn: line.riffOnResolved, playSwapOn: line.notesOnResolved)   // DRUM LANE STRIP §3
@@ -3683,15 +3684,20 @@ struct EuclideousPage: View {
         let drumInert = isDrum && isNotes && !line.swapOnResolved   // §2.2: the right button is inert (42 %) while there is no second drum
         let on = isDrum ? (isNotes ? line.notesOnResolved : line.riffOnResolved) : !euclideousMixLayerIsOff(line, notes: isNotes)
         let part = 2 * idx + (isNotes ? 1 : 0)
+        // DRUM LANE STRIP (ferry 2026-12-01 fix): both drums EMIT on the RIFF part (the second drum tagged `secondDrum`), so the
+        // feed for BOTH drum buttons is the riff part — PLAY DRUM flares on the main (`!secondDrum`), PLAY SWAP on the second
+        // (`secondDrum`). Reading the notes part (2·idx+1) for PLAY SWAP left its lamp stuck at the 55 % rest opacity (it never
+        // flared, since no note ever files there on a drum lane) — "a little dimmed at times". Melodic unchanged (`part`, no filter).
+        let feedPart = isDrum ? 2 * idx : part
         let audible = !partSoloSilenced(idx, part: isNotes ? 1 : 0)
         let heldByHeader = on && (isNotes ? !stackMaster : !riffMaster)   // HEADER v2 §3.5: the lane's own part is on but its master is off
         let label = isDrum ? "Play \(isNotes ? (line.swapModeResolved == .layer ? "layer" : "swap") : "drum"), lane \(idx + 1)"
                            : "Play \(isNotes ? "stack" : "riff"), lane \(idx + 1)"
         return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
-            let notes = part < rollLive.model.parts.count ? rollLive.model.parts[part] : []
+            let notes = feedPart < rollLive.model.parts.count ? rollLive.model.parts[feedPart] : []
             let nowBeat = walkTagBeat(at: tl.date)
             // §1.4/§8.5: the triangle follows the HELD SET (a note sounding now, routed to an emitter, audible), not the playhead.
-            let sounding = on && audible && notes.contains { $0.outs != 0 && euclideousMixNoteSounds($0, at: nowBeat) }
+            let sounding = on && audible && notes.contains { n in n.outs != 0 && euclideousMixNoteSounds(n, at: nowBeat) && (!isDrum || n.secondDrum == isNotes) }
             // §4: in place of PLAY, a chip of the part's most recent note-on hit (nil ⇒ PLAY). Computed in a helper so this ViewBuilder closure stays `let`s + one view (a bare mutating `if` here fails type inference under the harness compiler).
             // DRUM LANE STRIP (2026-12-01, §2): a drum lane shows the word (DRUM / SWAP / LAYER), not a riff/stack note chip, and carries no riff-source tab.
             let noteChip = isDrum ? nil : partNoteChip(idx: idx, notes: notes, nowBeat: nowBeat, on: on, audible: audible, rail: rail, feed: feed)

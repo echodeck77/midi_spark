@@ -4647,7 +4647,7 @@ final class Router {
                             // just works, and a muted/solo-silenced source still drives this (§5.2).
                             // ANSWER v2 (2026-11-06): MIRROR joins the SHADOW branch — it takes the SAME source strike SHADOW would, then flips each note's rank in the source pool (N+1−r, §6.2) BEFORE INTERVAL/OCTAVE; an empty source pool mutes that pitch.
                             let shadowOrEchoValid = (listenPitch == .shadow || listenPitch == .echo || listenPitch == .mirror) && listenSource >= 0 && listenSource < 4 && listenSource != lineIndex
-                            if shadowOrEchoValid {
+                            if shadowOrEchoValid, !kitLane {   // DRUM LANE STRIP (ferry 2026-12-01 fix): a DRUM lane IGNORES a PITCH follow (SHADOW/ECHO/MIRROR) — it plays its own drum (DRUM PRODUCE, on its own rhythm), never the source's melodic pitch. Without `!kitLane`, the follower's melodic note was struck onto the kit lane's riff bus AND the drum note was added (double, and a melodic pitch on a drum).
                                 let notesBefore = pitchCount
                                 func strikeFrom(_ cycle: EuclideousEchoCycle, _ idx: Int) {
                                     cycle.forEachPitch(idx) { note, srcRank in
@@ -6166,8 +6166,9 @@ final class Router {
                             let (onset, duration) = nvTiming(hitGate)
                             pushNoteViewEvent(lane: lineIndex, onsetBeat: onset, durationBeat: duration, kind: 0, noteCount: hitNC)
                         }
-                    } else if isEuclideousRow, notesGaps, notesOn, litOrder.count > 0, !lanesSeqMuted,
+                    } else if isEuclideousRow, notesGaps, notesOn, !kitLane, litOrder.count > 0, !lanesSeqMuted,
                               !((listenPitch == .shadow || listenPitch == .echo || listenPitch == .mirror) && listenSource >= 0 && listenSource < 4 && listenSource != lineIndex) {
+                        // DRUM LANE STRIP (ferry 2026-12-01 fix): a DRUM lane does NOT fill the GAP with stack notes either — `!kitLane` (the hit-path gathers already carry it). Without this, a drum lane whose WHEN is GAP (a stale field a mode switch can't clear, since the stack UI is hidden) struck phantom kit-pool notes on rest ticks, bypassing the rank-4 + INTENSITY model.
                         // STACK WHEN ferry (2026-11-22, §2.4/§5) — a GAP step: the rhythm does NOT hit here, but GAP is on, so the stack fills the space (one lane answering itself). A gap stack is NOT a hit — the riff walk, the hit ordinal,
                         // CC, ratchet, the mask and RESETS all live inside `if isHit` above and never run on this non-hit tick. It plays ONE strike per pitch (no ratchet, §5.2), at the lane's notes gate from the step's start (§5.3),
                         // sharing the STACK sequence with hit stacks through the kept-step ordinal `k` (§3.3), with the ALT state at the gap step for STEP/BAR/PASS and the LAST hit's for the HIT unit (§5.4/§5.5).

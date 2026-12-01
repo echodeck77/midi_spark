@@ -359,4 +359,27 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertGreaterThan(earlierCount, n / 2, "feel −3 pulls most hits earlier")
         XCTAssertGreaterThan(laterCount, n / 2, "feel +3 pushes most hits later")
     }
+
+    // DRUM LANE STRIP (ferry 2026-12-01, adversarial-review fix 1) — a DRUM lane does NOT fill GAP steps with stack notes.
+    // A stale WHEN=GAP + lit stack ranks (reachable by switching a melodic GAP lane to DRUM, where the stack UI is hidden)
+    // must NOT strike phantom kit-pool notes on the rests, bypassing the rank-4 model. Every strike is the rank-4 hit (NORMAL 70).
+    func testDrumLaneIgnoresGapStack() {
+        var l = EuclidLine(target: 0, pulses: 2, steps: 8, octave: 0, rate: .r1_4, useRiff: true, riffOn: true, sourceMode: .midi)   // 2-of-8 ⇒ 6 GAP steps
+        l.gate = 0.5; l.laneMode = .drum; l.drumNote = 38
+        l.notesGaps = true; l.notesOn = true; l.setLitOrder(.derived(litNotes: 0b0000_0001, top: false, top2: false))   // GAP on, rank 1 (GHOST, vel 35) lit — the stale stack
+        let ons = run(state([l]), beats: 24).laneOns(0).filter { $0.note == 38 }
+        XCTAssertFalse(ons.isEmpty)
+        XCTAssertTrue(ons.allSatisfy { $0.vel == 70 }, "only the rank-4 drum hits (70) — no phantom GAP strike at the lit rank's GHOST velocity (35)")
+    }
+
+    // DRUM LANE STRIP (ferry 2026-12-01, adversarial-review fix 2) — a DRUM lane IGNORES a PITCH follow (SHADOW/ECHO/MIRROR):
+    // set to SHADOW of a melodic source, it plays its OWN drum note, never the source's melodic pitch (which otherwise leaked onto the kit lane).
+    func testDrumLaneIgnoresPitchFollow() {
+        var drum = drumLine(note: 38)   // lane 0
+        drum.listenPitch = .shadow; drum.listenSource = 1
+        let src = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_4, useRiff: true, riffOn: true, sourceMode: .midi)   // lane 1: melodic, walks the held pool
+        let notes = run(state([drum, src]), beats: 24).laneNotes(0)   // cable 1 = lane 0 (the drum)
+        XCTAssertFalse(notes.isEmpty)
+        XCTAssertTrue(notes.allSatisfy { $0 == 38 }, "a drum SHADOW lane plays only its drum note — no melodic source pitch leaks onto the kit lane")
+    }
 }
