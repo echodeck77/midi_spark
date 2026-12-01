@@ -119,6 +119,10 @@ final class Router {
     private var euclideousDrumRepeatNote = [Int](repeating: -1, count: 4)
     private var euclideousDrumRepeatVel  = [UInt8](repeating: 100, count: 4)
     private var euclideousDrumRepeatRank = [UInt8](repeating: 4, count: 4)
+    /// DRUM GRID §3.3: RATE "takes effect on the next beat" — the effective per-lane multiplier held here and only refreshed from the pad
+    /// at a host-beat boundary (so a change lands on the beat, where the ×1 grids align, and the rate is constant within a window ⇒ no mid-step glitch). Reset at the transport edge.
+    private var euclideousDrumRateApplied = [Double](repeating: 1, count: 4)
+    private var euclideousDrumRatePrevBeat = Int.min
     /// The UI's LIVE solo word (`Kernel.euclideousSoloLive`: 0x100 | the effective mask once the page has spoken, else 0 = "use the snapshot's"). Written by the main thread the instant a SOLO button is touched,
     /// read here once per render window — so solo reaches the engine within a buffer, not a snapshot rebuild later.
     private var soloLiveWord: UInt16 = 0
@@ -2771,6 +2775,7 @@ final class Router {
             // (mutated in place, no re-allocation on the render thread).
             for i in 0..<4 { euclideousEchoCurrent[i].reset(); euclideousEchoLast[i].reset(); euclideousEchoCycleNum[i] = Int64.min; euclideousEchoFollowerJ[i] = 0 }
             for i in 0..<4 { euclideousDrumRepeatNote[i] = -1 }   // DRUM GRID §3.4: no previous hit since the transport start ⇒ REPEAT sounds nothing
+            for i in 0..<4 { euclideousDrumRateApplied[i] = 1 }; euclideousDrumRatePrevBeat = Int.min   // DRUM GRID §3.3: a run re-adopts the pad's RATE on its first window
             clearEchoTails()                             // ECHO: transport start/stop kills tails (spec v1)
             flushEuclideousLegato()   // MOD: reset the CC on transport edges
         }
@@ -3109,10 +3114,12 @@ final class Router {
         // elsewhere in the grid). Only the Euclideous per-line HIT/MISS pick calls below pass a real value
         // (that lane's own resolved pool), so a chord can no longer be picked from the wrong lane's notes.
         func strikeChord(tau: Double, velScale: Double, gateBeats: Double, onlyIndex: Int? = nil, octave: Int = 0, explicitNote: Int? = nil, rank: UInt8 = 0, explicitVel: UInt8? = nil, busOverride: UInt8? = nil, outsOverride: UInt8? = nil, srcOverride: ArraySlice<(note: Int, vel: UInt8)>? = nil, onVoiceOpened: (Int) -> Void = { _ in }, euclideousLegato: Bool = false) {
-            // DRUM GRID §3.5: FEEL shifts the EMITTED onset/off by a signed beat offset; `tau` (the musical logic — mute gate, chopMask, storeArtic) is unchanged. The earlier side relies on sampleOf's own window-start clamp; the later side is clamped to the window end here. feel 0 ⇒ byte-identical.
+            // DRUM GRID §3.5: FEEL shifts the EMITTED onset/off by a signed beat offset; `tau` (the musical logic — mute gate, chopMask, storeArtic) is unchanged. sampleOf's own max(0,…) clamps the EARLIER side to the window start
+            // ("clamp to what it can"). FEEL DEFERRAL (follow-up): a LATER shift whose onset lands PAST this window is deferred to the echo ring (fires in the right future window, with its own note-off) rather than clamped to the window end —
+            // so ±3 reaches a full 1/32 at any buffer. feel 0 ⇒ byte-identical.
             let onMusical = tau + euclideousStrikeFeelBeats
-            var onT = sampleOf(musical: onMusical, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
-            if euclideousStrikeFeelBeats != 0 { onT = max(windowStart, min(windowEnd - 1, onT)) }
+            let onT = sampleOf(musical: onMusical, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
+            let deferFeel = euclideousStrikeFeelBeats != 0 && !gateBeats.isInfinite && onT >= windowEnd
             euclideousStrikeMuteBeat = tau   // MUTE TAB: the output-mute gate reads the MUSICAL onset, not the warped sample beat (adversarial review 2026-11-02)
             euclideousStrikeRank = rank      // MIX ROWS: the roll record and the voice's END record name the pool rank this strike came from (0 outside the Euclideous hit paths)
             defer { euclideousStrikeRank = 0 }
@@ -3128,6 +3135,15 @@ final class Router {
                 let n = rawNote + transpose + 12 * octave
                 guard n >= 0 && n <= 127 else { return }
                 let vel = clampVel(Int((Double(max(1, rawVel)) * velScale * euclideousFillVelFactorNow).rounded()))   // inherited velocity × envelope × FILL swell (§2.6; factor 1 off a fill ⇒ byte-identical; round + clamp 1…127)
+                if deferFeel {   // FEEL DEFERRAL: the shifted onset belongs to a future window — push ONE strike at `onMusical` (feel already baked in ⇒ zero the scratch so pushEchoTail doesn't add it again); the drain fires it there with its own note-off.
+                    if emits {
+                        let save = euclideousStrikeFeelBeats; euclideousStrikeFeelBeats = 0
+                        pushEchoTail(onset: onMusical, note: UInt8(n), vel: UInt8(clamping: vel), rank: rank, busMask: busOverride ?? bm, outsOverride: outsOverride,
+                                     timeBeats: 1, repeats: 1, feedDelay: 1, decay: 1, offset: -1, pitch: 0, gateBeats: gateBeats)   // offset −1 ⇒ fires exactly at `onMusical` (onset + (1−1)·timeBeats)
+                        euclideousStrikeFeelBeats = save
+                    }
+                    return
+                }
                 storeArtic(row: r, on: onT, off: offT, note: UInt8(n), beat: tau)
                 if !emits { return }
                 if tbm != 0 {
@@ -3762,7 +3778,7 @@ final class Router {
                 // directly (`listenSpeed` IS the exponent — no sign inversion to remember, unlike the old
                 // FOLLOW's `listenFollowRatio`).
                 // DRUM GRID §3.3: RATE (X) scales a DRUM lane's step length by 1/mult (×¼…×4) — the lane's whole step clock, so the walk / gate / TIE / the hit schedule all follow and it multiplies with FILL (which divides `sub` again by its own multiplier). Step index stays the pure `floor(beat·mult/sub)`, so returning to ×1 rejoins the ×1 grid with no drift. mult 1 (neutral / non-drum) ⇒ byte-identical.
-                let drumRateMult = euclideousKit.kitOn(lineIndex) ? euclideousKit.padRate(lineIndex) : 1
+                let drumRateMult = euclideousKit.kitOn(lineIndex) ? euclideousDrumRateApplied[lineIndex] : 1   // §3.3: the BEAT-QUANTIZED applied multiplier (adopted at a host beat above), not the raw pad value
                 let sub = (copyOrFillValid ? listenRhythmSourceRateBeats / pow(2.0, Double(listenSpeed)) : rate) / max(0.0001, drumRateMult)
                 // RESET SPAN (Paul 2026-10-08, §2.2): Euclideous's own GLOBAL reset-span control — resolved
                 // directly from `doc.euclideousResetSpanBarsResolved` into `p.euclideousResetSpanBars` (gated
@@ -6432,6 +6448,14 @@ final class Router {
             emitterVelocities = isEuclideousRow ? p.emitterVelocities : EmitterVelocitySnap()   // EMITTER VELOCITY: the Euclideous row's four per-output velocity accents (inert default elsewhere)
             emitterVelAny = emitterVelocities.anyOn
             euclideousKit = isEuclideousRow ? p.kitSnap : EuclideousKitSnap()   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
+            // DRUM GRID §3.3: adopt each lane's RATE multiplier only when the window enters a new HOST beat (so a mid-step change lands on the next beat, not instantly). Between beats the applied rate holds ⇒ the rate is constant within a window.
+            if isEuclideousRow {
+                let beatFloor = Int(floor(beatPos + 1e-9))
+                if beatFloor != euclideousDrumRatePrevBeat {
+                    for l in 0..<4 { euclideousDrumRateApplied[l] = euclideousKit.padRate(l) }
+                    euclideousDrumRatePrevBeat = beatFloor
+                }
+            }
             emitterCCs = isEuclideousRow ? p.emitterCCs : EmitterCCSnap()   // EMITTER CC — CC SLOTS: the Euclideous row's 4×3 CC slots (inert default elsewhere)
             emitterCCAny = emitterCCs.anyOn
             do {   // CC SLOTS: the off→on edge per SLOT — a freshly-on slot waits for the next hit and starts from a clean "no value sent"

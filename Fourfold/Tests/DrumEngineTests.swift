@@ -301,6 +301,37 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertEqual(Double(xHalf), Double(x1) / 2, accuracy: Double(x1) * 0.25, "×½ ≈ half the hits")
     }
 
+    // §3.3 RATE change takes effect ON THE NEXT HOST BEAT, not mid-step. Switch ×1→×2 at beat 2.4: the ×2 half-beat
+    // hit at beat 2.5 must NOT appear (the applied multiplier holds ×1 until beat 3); ×2 fires from beat 3 (e.g. 3.5).
+    func testRateChangeWaitsForTheBeat() {
+        func box(_ step: Int) -> SnapshotBox {
+            var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false; l.drumPadXValue = step
+            var d = state([l]); d.drumPadX = .rate
+            var pl = d.sourcePlanResolved; pl.midiOctaves = .keep; d.euclideousSourcePlan = pl
+            return SnapshotBuilder.build(from: d)
+        }
+        let boxX1 = box(2), boxX2 = box(3)   // ×1 ; ×2
+        let e = DrumEmitter(); let router = Router(); var diag = KernelDiag()
+        let tempo = 120.0, sr = 48_000.0, frames: UInt32 = 2048; var ts = 0.0
+        func beatNow() -> Double { ts * tempo / 60.0 / sr }
+        func phase(_ bx: SnapshotBox, toBeat: Double) {
+            while beatNow() < toBeat { router.process(box: bx, pool: held(), playing: true, beatPos: beatNow(), tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: e, diag: &diag); ts += Double(frames) }
+        }
+        phase(boxX1, toBeat: 2.4)   // ×1: hits at beats 0, 1, 2
+        phase(boxX2, toBeat: 4.4)   // ×2 requested mid-beat 2.4 — held until beat 3
+        let ons = e.laneOns(0)
+        // the sample window for (beat 2.45, beat 2.95) — where a *mid-beat* ×2 adoption would place a hit at 2.5
+        let earlyX2 = ons.filter { Double($0.sample) > 2.45 * 24_000 && Double($0.sample) < 2.95 * 24_000 }
+        XCTAssertTrue(earlyX2.isEmpty, "the ×2 change is held until beat 3 — no half-beat hit at 2.5")
+        // ×2 is live by beat 3 ⇒ a hit around beat 3.5 (a ×1 lane would have nothing between beats 3 and 4)
+        let afterBeat = ons.contains { abs(Double($0.sample) - 3.5 * 24_000) < 2_048 }
+        XCTAssertTrue(afterBeat, "×2 fires from the beat boundary (a hit at ~3.5)")
+        router.process(box: boxX2, pool: held(), playing: false, beatPos: beatNow(), tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: e, diag: &diag)   // STOP window drains pending offs
+        let allOns = e.events.filter { $0.note == 38 && $0.status == 0x90 && $0.vel > 0 }.count
+        let offs = e.events.filter { $0.note == 38 && ($0.status == 0x80 || ($0.status == 0x90 && $0.vel == 0)) }.count
+        XCTAssertEqual(allOns, offs, "every hit across the rate change has its note-off")
+    }
+
     // §3.4 REPEAT (X): while ON, the lane stops its own pattern and replays its LAST struck hit at the host-grid division; OFF resumes; nothing since transport start ⇒ silent.
     func testRepeat() {
         func box(_ repeatStep: Int?) -> SnapshotBox {
@@ -349,15 +380,16 @@ final class DrumEngineTests: XCTestCase {
         let early = onsAt(0), mid = onsAt(3), late = onsAt(6)
         let n = min(early.count, mid.count, late.count)
         XCTAssertGreaterThan(n, 8)
-        var earlierCount = 0, laterCount = 0
+        var earlierCount = 0, fullLater = 0
+        // +3 = +3 × 1/96 note = 1/8 beat = 3000 samples at 120 BPM / 48 kHz (a full 1/32), now reached via echo-ring deferral — NOT the old ~1-buffer clamp.
         for i in 0..<n {
-            XCTAssertLessThanOrEqual(early[i].sample, mid[i].sample)
-            XCTAssertGreaterThanOrEqual(late[i].sample, mid[i].sample)
+            XCTAssertLessThanOrEqual(early[i].sample, mid[i].sample)                 // −3 never later than 0
+            XCTAssertGreaterThanOrEqual(late[i].sample, mid[i].sample)               // +3 never earlier than 0
             if early[i].sample < mid[i].sample { earlierCount += 1 }
-            if late[i].sample > mid[i].sample { laterCount += 1 }
+            if abs((late[i].sample - mid[i].sample) - 3000) <= 400 { fullLater += 1 }
         }
-        XCTAssertGreaterThan(earlierCount, n / 2, "feel −3 pulls most hits earlier")
-        XCTAssertGreaterThan(laterCount, n / 2, "feel +3 pushes most hits later")
+        XCTAssertGreaterThan(earlierCount, n / 2, "feel −3 pulls most hits earlier (clamped at the window start)")
+        XCTAssertGreaterThan(fullLater, n / 2, "feel +3 reaches the full 1/32 (~3000 samples) via deferral, not a ~1-buffer clamp")
     }
 
     // DRUM LANE STRIP (ferry 2026-12-01, adversarial-review fix 1) — a DRUM lane does NOT fill GAP steps with stack notes.
