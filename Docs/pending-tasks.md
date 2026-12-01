@@ -2472,3 +2472,10 @@ Replaces the link button + linked/split views with three RESET LANE · RHYTHM ·
 
 ## DRUM SWAP VISUAL follow-up (2026-11-30)
 - The §3 white flash follows the step's strike envelope (f > 0.4), not a literal note-on→last-off hold across a flam grace / roll — if it reads as too brief/long on device, drive it from the engine's per-note on/off instead.
+
+## ★ DRUM GRID (2026-12-01; branch `feature/drum-grid`; log in `euclideous-status-log.md`; landing in slices)
+- [x] Slice 2 — model (`PluginState.drumPadX/Y/Link/Latch/toneCC`, `EuclidLine.drumPadXValue/YValue`) + pure fns (`// MARK: - DRUM GRID`) + `DrumGridTests` (`9b5b32d`→landed).
+- [x] Slice 3 engine — INTENSITY (`525b9b4`), VARIATION + TONE (`5861940`), FEEL (`b90c53c`); each gated, golden IDENTICAL.
+- [ ] Slice 3 engine — **REPEAT (§3.4) + RATE (§3.3) still to build** (deferred after the UI per Paul 2026-12-01). REPEAT = suppress the pattern + strike the last hit at the host-grid division; RATE = scale the lane step clock (`sub/rateMult`, multiplies with FILL) with the transition quantised to the next host beat. Both deep in the per-hit closure.
+- [ ] Slice 4 — the DRUM tab + four XY pads; Slice 5 — the settings page.
+- [ ] **FEEL follow-up (Paul 2026-12-01: ship the clamp now):** the later-direction shift is clamped to the render buffer (earlier→window start, later→window end), so at small host buffers ±1/2/3 converge. Reaching the full ±1/32 at any buffer needs cross-window deferral (route the shifted onset through a deferral ring that still applies mute/solo). Earlier direction works as specced.

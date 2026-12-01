@@ -271,6 +271,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func uiEuclideousActiveRiff() -> Int { document.activeRiffResolved }
     func uiRiffPoly() -> Bool { document.riffPolyResolved }                  // POLY RIFF (2026-10-29)
     func uiPolyRiff() -> EuclideousPolyRiff? { document.polyRiff }
+    // DRUM GRID (2026-12-01): the page-level pad axes + LINK / LATCH + the TONE CC (saved, undoable settings; the per-lane puck values ride in euclideousLines).
+    func uiDrumPadX() -> DrumPadX { document.drumPadXResolved }
+    func uiDrumPadY() -> DrumPadY { document.drumPadYResolved }
+    func uiDrumPadLink() -> Bool { document.drumPadLinkResolved }
+    func uiDrumPadLatch() -> Bool { document.drumPadLatchResolved }
+    func uiDrumToneCC() -> Int { document.drumToneCCResolved }
     func uiCanonUnit() -> CanonUnit { document.canonUnitResolved }           // CHORD CANON (2026-10-31): the page's DELAY unit (part of the music — saved with a preset, undoable)
     func uiAllChain() -> [UInt8] { document.allChainResolved }               // RESETS V3 (2026-11-24): the document-level ALL reset chain
     func uiRibbonSettings() -> RibbonSettings { .defaults }   // RIBBON SETTINGS REMOVED (Paul 2026-11-17): the UI always sees the defaults — the settings tab and its button are unmounted, TUTTI / LOOP / LATCH / PARTS are unreachable, and a stored document's settings are inert (the field still decodes and round-trips)

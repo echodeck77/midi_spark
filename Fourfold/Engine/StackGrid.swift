@@ -215,10 +215,10 @@ func euclideousStackGridLayout(box: CGSize) -> EuclideousStackGridLayout {
 
 /// The riff panel's two views, in the header switch. RIFF is the default; the choice is UI state — never saved, never an undo step.
 enum EuclideousRiffPanelTab: Int, CaseIterable, Equatable {
-    case riff = 0, stack = 1
+    case riff = 0, stack = 1, drum = 2   // DRUM GRID (2026-12-01): the third grid-panel tab — four XY pads
     static let opening: EuclideousRiffPanelTab = .riff
-    var label: String { self == .riff ? "RIFF" : "STACK" }
-    var spoken: String { self == .riff ? "Riff" : "Stack" }
+    var label: String { switch self { case .riff: return "RIFF"; case .stack: return "STACK"; case .drum: return "DRUM" } }
+    var spoken: String { switch self { case .riff: return "Riff"; case .stack: return "Stack"; case .drum: return "Drum" } }
 }
 
 // MARK: - the axis

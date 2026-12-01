@@ -243,6 +243,7 @@
 		5CC2E7BFF602338C725BE990 /* MixPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 509B7DDC7021AB0416D8EBF9 /* MixPanel.swift */; };
 		5CD10BE7CE98FDD633F57ACB /* EuclideousPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBEC1F7B72193F1CEA1119EC /* EuclideousPresets.swift */; };
 		5CE639FE1C31C52CF9452B0C /* PresetStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99F625F72C3FD2D49A4440D5 /* PresetStoreTests.swift */; };
+		5D4E488D47E3D6260D8F0FF5 /* DrumGridViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2C43D1A9F715E1D4E9EC0F /* DrumGridViews.swift */; };
 		5E970B6C60B8B0AF78C866B7 /* RiffPanelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67906574F7AC7903958AF3B /* RiffPanelTests.swift */; };
 		5F8E55CF7C486A785073EA05 /* EmitterTokenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EED14AFBC380ACC035A573D3 /* EmitterTokenView.swift */; };
 		5FD01647844F232A578DB2B1 /* EmitterRatchetLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9DD9EE712131F93295E6111 /* EmitterRatchetLive.swift */; };
@@ -589,6 +590,7 @@
 		EDCE7FC362CBDE98EF5C09C3 /* CanonHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 176469F1675E0C309D28B215 /* CanonHistory.swift */; };
 		EE31C6028B5FF7F317CCF8EE /* SceneFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D364D224C3D245B4D5AE548 /* SceneFactory.swift */; };
 		EE37CC6CDDD09C122230995F /* EmitterRatchetV2Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 325E09E13B4C1DE6C0EAA04E /* EmitterRatchetV2Tests.swift */; };
+		EFFAB6F8BDA22CE08C0D6698 /* DrumGridViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2C43D1A9F715E1D4E9EC0F /* DrumGridViews.swift */; };
 		F00A3C3B78F764B6D950A2DA /* FourfoldAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FECA3302B50E7D4800DF132 /* FourfoldAccessibilityTests.swift */; };
 		F05E9AE1A7913956B2AE8C67 /* LaneLockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7DA6ABCB082900BEE40BD4E /* LaneLockTests.swift */; };
 		F07697603C75FE4AA225AF36 /* DirectionDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11AE3A0BF3AC4B072700339 /* DirectionDisplayTests.swift */; };
@@ -1106,6 +1108,7 @@
 		FDF54D865F988739612526D4 /* EuclideousSettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EuclideousSettingsSheet.swift; sourceTree = "<group>"; };
 		FEE80CBE66F559F0CE6CC544 /* RiffStackDotsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiffStackDotsTests.swift; sourceTree = "<group>"; };
 		FEEB3F91B098254B25E5B502 /* ReelExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelExportTests.swift; sourceTree = "<group>"; };
+		FF2C43D1A9F715E1D4E9EC0F /* DrumGridViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrumGridViews.swift; sourceTree = "<group>"; };
 		FF7A8325F865AF22AAF72663 /* StackGridTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StackGridTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -1422,6 +1425,7 @@
 				F9F426003B0AC179AD87C598 /* CardBackViews.swift */,
 				D8B4EB81B60BC27EE565FAD2 /* CCPanelViews.swift */,
 				CFD093523154373C2AAE660A /* DesignKit.swift */,
+				FF2C43D1A9F715E1D4E9EC0F /* DrumGridViews.swift */,
 				EED14AFBC380ACC035A573D3 /* EmitterTokenView.swift */,
 				85642BF61CDCAAD973E1AD76 /* EuclideousPage.swift */,
 				FDF54D865F988739612526D4 /* EuclideousSettingsSheet.swift */,
@@ -1956,6 +1960,7 @@
 				E2328DE8513AA01051578B12 /* Derivations.swift in Sources */,
 				CD888CC73ABF80F56B20C95F /* DesignKit.swift in Sources */,
 				7258783B60191EF8E5A237BD /* Diag.swift in Sources */,
+				5D4E488D47E3D6260D8F0FF5 /* DrumGridViews.swift in Sources */,
 				535A1B2559F8F03BB5220091 /* Emission.swift in Sources */,
 				BC98D1582EBC34745319BF04 /* EmitterCCTrace.swift in Sources */,
 				23ADDE8FC723ED3BDE946883 /* EmitterRatchetLive.swift in Sources */,
@@ -2408,6 +2413,7 @@
 				4AAAD0D744835419AF120580 /* Derivations.swift in Sources */,
 				05DAA79479B5AE2D667435E8 /* DesignKit.swift in Sources */,
 				113044D12C85756D9F258C57 /* Diag.swift in Sources */,
+				EFFAB6F8BDA22CE08C0D6698 /* DrumGridViews.swift in Sources */,
 				5A8A8BD8E9DBBC7033433590 /* Emission.swift in Sources */,
 				951101D316775CD792A3B5F4 /* EmitterCCTrace.swift in Sources */,
 				5FD01647844F232A578DB2B1 /* EmitterRatchetLive.swift in Sources */,

@@ -69,6 +69,11 @@ struct FourfoldRootView: View {
     var euclideousActiveRiff: Int { get { m.euclideousActiveRiff } nonmutating set { m.euclideousActiveRiff = newValue } }
     var euclideousRiffPoly: Bool { get { m.euclideousRiffPoly } nonmutating set { m.euclideousRiffPoly = newValue } }
     var euclideousPolyRiff: EuclideousPolyRiff? { get { m.euclideousPolyRiff } nonmutating set { m.euclideousPolyRiff = newValue } }
+    var euclideousDrumPadX: DrumPadX { get { m.euclideousDrumPadX } nonmutating set { m.euclideousDrumPadX = newValue } }
+    var euclideousDrumPadY: DrumPadY { get { m.euclideousDrumPadY } nonmutating set { m.euclideousDrumPadY = newValue } }
+    var euclideousDrumPadLink: Bool { get { m.euclideousDrumPadLink } nonmutating set { m.euclideousDrumPadLink = newValue } }
+    var euclideousDrumPadLatch: Bool { get { m.euclideousDrumPadLatch } nonmutating set { m.euclideousDrumPadLatch = newValue } }
+    var euclideousDrumToneCC: Int { get { m.euclideousDrumToneCC } nonmutating set { m.euclideousDrumToneCC = newValue } }
     var euclideousLanesSeq: EuclideousLanesSeq { get { m.euclideousLanesSeq } nonmutating set { m.euclideousLanesSeq = newValue } }
     var euclideousFX: EuclideousFX { get { m.euclideousFX } nonmutating set { m.euclideousFX = newValue } }
     var hocketRules: [HocketRule] { get { m.hocketRules } nonmutating set { m.hocketRules = newValue } }
@@ -180,6 +185,7 @@ struct FourfoldRootView: View {
         AnyView(
             EuclideousPage(lines: euclideousLines,
                                                riffs: euclideousRiffs, activeRiff: euclideousActiveRiff, riffPoly: euclideousRiffPoly, polyRiff: euclideousPolyRiff ?? EuclideousPolyRiff(),
+                                               drumPadX: euclideousDrumPadX, drumPadY: euclideousDrumPadY, drumPadLink: euclideousDrumPadLink, drumPadLatch: euclideousDrumPadLatch, drumToneCC: euclideousDrumToneCC,   // DRUM GRID (2026-12-01)
                                                riffPositions: euclideousRiffPositions, riffWalkState: euclideousRiffWalkState, maskPositions: euclideousMaskPositions, riffLivePool: euclideousRiffLivePool,
                                                lanesSeq: euclideousLanesSeq, riffsSeq: euclideousRiffsSeq, fx: euclideousFX,
                                                hocketRules: hocketRules, emitterRatchets: emitterRatchets, emitterVelocities: emitterVelocities, emitterCCs: emitterCCs, outputMutes: euclideousOutputMutes, gridChance: euclideousGridChance, gridChanceFlash: meters.gridChanceFlash,
@@ -398,6 +404,57 @@ struct FourfoldRootView: View {
                                                    if on && stored == nil { stored = EuclideousPolyRiff.seeded(from: euclideousRiffs[max(0, min(euclideousRiffs.count - 1, euclideousActiveRiff))]) }
                                                    euclideousRiffPoly = on; euclideousPolyRiff = stored
                                                    au?.editDocument { $0.riffPoly = on ? true : nil; $0.polyRiff = stored }
+                                                   publish()
+                                               },
+                                               // DRUM GRID (2026-12-01): pad MOVEMENT writes the per-lane value LIVE with NO undo step (§1.4) — it still saves (editDocument) and reaches the engine (publish).
+                                               onEditDrumPad: { mutate in
+                                                   var lines = euclideousLines
+                                                   mutate(&lines)
+                                                   guard lines != euclideousLines else { return }
+                                                   setEuclideousLines(lines)
+                                                   au?.editDocument { $0.euclideousLines = lines }
+                                                   publish()
+                                               },
+                                               // DRUM GRID (2026-12-01): LINK / LATCH / the axes / the TONE CC are undoable settings — one step each (§1.4). The default value restores "nil".
+                                               onSetDrumPadLink: { on in
+                                                   guard on != euclideousDrumPadLink else { return }
+                                                   euclideousRecordUndo(coalesceKey: nil)
+                                                   euclideousDrumPadLink = on
+                                                   au?.editDocument { $0.drumPadLink = on ? true : nil }
+                                                   publish()
+                                               },
+                                               onSetDrumPadLatch: { on in
+                                                   guard on != euclideousDrumPadLatch else { return }
+                                                   euclideousRecordUndo(coalesceKey: nil)
+                                                   euclideousDrumPadLatch = on
+                                                   au?.editDocument { $0.drumPadLatch = on ? true : nil }
+                                                   publish()
+                                               },
+                                               onSetDrumPadX: { ax in   // §4.2: one undo step; the axis change resets every lane's X value to the new param's neutral (nil)
+                                                   guard ax != euclideousDrumPadX else { return }
+                                                   euclideousRecordUndo(coalesceKey: nil)
+                                                   euclideousDrumPadX = ax
+                                                   var lines = euclideousLines
+                                                   for i in lines.indices { lines[i].drumPadXValue = nil }
+                                                   setEuclideousLines(lines)
+                                                   au?.editDocument { $0.drumPadX = ax == .rate ? nil : ax; $0.euclideousLines = lines }
+                                                   publish()
+                                               },
+                                               onSetDrumPadY: { ax in
+                                                   guard ax != euclideousDrumPadY else { return }
+                                                   euclideousRecordUndo(coalesceKey: nil)
+                                                   euclideousDrumPadY = ax
+                                                   var lines = euclideousLines
+                                                   for i in lines.indices { lines[i].drumPadYValue = nil }
+                                                   setEuclideousLines(lines)
+                                                   au?.editDocument { $0.drumPadY = ax == .intensity ? nil : ax; $0.euclideousLines = lines }
+                                                   publish()
+                                               },
+                                               onSetDrumToneCC: { cc in
+                                                   guard cc != euclideousDrumToneCC else { return }
+                                                   euclideousRecordUndo(coalesceKey: nil)
+                                                   euclideousDrumToneCC = cc
+                                                   au?.editDocument { $0.drumToneCC = cc == 74 ? nil : UInt8(clamping: cc) }
                                                    publish()
                                                },
                                                // RIFF SOURCE ferry (2026-11-22, §6.8): set lane idx's riff source (nil = own), normalised (self/loop → own), as ONE undo step. A no-op is dropped.
@@ -798,6 +855,7 @@ struct FourfoldRootView: View {
         euclideousRiffs = au.uiEuclideousRiffs()
         euclideousActiveRiff = au.uiEuclideousActiveRiff()
         euclideousRiffPoly = au.uiRiffPoly(); euclideousPolyRiff = au.uiPolyRiff()
+        euclideousDrumPadX = au.uiDrumPadX(); euclideousDrumPadY = au.uiDrumPadY(); euclideousDrumPadLink = au.uiDrumPadLink(); euclideousDrumPadLatch = au.uiDrumPadLatch(); euclideousDrumToneCC = au.uiDrumToneCC()   // DRUM GRID (2026-12-01)
         euclideousCanonUnit = au.uiCanonUnit()
         euclideousAllChain = au.uiAllChain()   // RESETS V3
         euclideousRibbonSettings = au.uiRibbonSettings()
@@ -865,7 +923,8 @@ struct FourfoldRootView: View {
                                 riffPoly: euclideousRiffPoly, polyRiff: euclideousPolyRiff, canonUnit: euclideousCanonUnit,
                                 ribbonSettings: euclideousRibbonSettings, riffMaster: riffMaster, stackMaster: stackMaster,   // HEADER v2 §1.6: the masters are undoable
                                 gridChance: euclideousGridChance,   // GRID CHANCE (2026-11-22): the two grids' chance is undoable
-                                allChain: euclideousAllChain)   // RESETS V3 (2026-11-24): the document-level ALL reset chain is undoable
+                                allChain: euclideousAllChain,   // RESETS V3 (2026-11-24): the document-level ALL reset chain is undoable
+                                drumPadX: euclideousDrumPadX, drumPadY: euclideousDrumPadY, drumPadLink: euclideousDrumPadLink, drumPadLatch: euclideousDrumPadLatch, drumToneCC: euclideousDrumToneCC)   // DRUM GRID (2026-12-01): the pad settings are undoable
     }
     /// Called BEFORE a mutation, with the PRE-mutation live state (`UndoStack.record`'s own documented
     /// contract) — every undoable Euclideous edit funnel (onEdit/onEditRiff/onEditChords/onSetResetSpanBars/
@@ -939,6 +998,7 @@ struct FourfoldRootView: View {
         euclideousAllChain = s.allChain   // RESETS V3 (2026-11-24): restore the document-level ALL reset chain
         euclideousHoldLatchMode = s.holdLatchMode
         riffMaster = s.riffMaster; stackMaster = s.stackMaster   // HEADER v2 §1.6: restore the masters (undo/redo)
+        euclideousDrumPadX = s.drumPadX; euclideousDrumPadY = s.drumPadY; euclideousDrumPadLink = s.drumPadLink; euclideousDrumPadLatch = s.drumPadLatch; euclideousDrumToneCC = s.drumToneCC   // DRUM GRID (2026-12-01)
         au?.editDocument {
             $0.euclideousLines = lines; $0.euclideousRiff = s.riff; $0.euclideousResetSpanBars = s.resetSpanBars
             $0.euclideousKeyRoot = s.keyRoot; $0.euclideousKeyType = s.keyType
@@ -963,6 +1023,8 @@ struct FourfoldRootView: View {
             $0.euclideousAllChain = s.allChain.isEmpty ? nil : s.allChain   // RESETS V3: an empty chain restores "nothing stored"
             $0.euclideousHoldLatchMode = s.holdLatchMode
             $0.riffMaster = s.riffMaster ? nil : false; $0.stackMaster = s.stackMaster ? nil : false   // HEADER v2 §1.6: ON restores "nil" (default), OFF explicit
+            $0.drumPadX = s.drumPadX == .rate ? nil : s.drumPadX; $0.drumPadY = s.drumPadY == .intensity ? nil : s.drumPadY   // DRUM GRID: the default axis restores "nil"
+            $0.drumPadLink = s.drumPadLink ? true : nil; $0.drumPadLatch = s.drumPadLatch ? true : nil; $0.drumToneCC = s.drumToneCC == 74 ? nil : UInt8(clamping: s.drumToneCC)
         }
         historyMoved(clearStack: false)
         publish()
@@ -1284,6 +1346,12 @@ final class FourfoldModel: ObservableObject {
     @Published var euclideousActiveRiff: Int = 0
     @Published var euclideousRiffPoly: Bool = false           // POLY RIFF (2026-10-29)
     @Published var euclideousPolyRiff: EuclideousPolyRiff? = nil
+    // DRUM GRID (2026-12-01): the page-level pad axes + LINK / LATCH + TONE CC (settings; per-lane puck values ride in euclideousLines).
+    @Published var euclideousDrumPadX: DrumPadX = .rate
+    @Published var euclideousDrumPadY: DrumPadY = .intensity
+    @Published var euclideousDrumPadLink: Bool = false
+    @Published var euclideousDrumPadLatch: Bool = false
+    @Published var euclideousDrumToneCC: Int = 74
     @Published var euclideousCanonUnit: CanonUnit = .passes   // CHORD CANON (2026-10-31): the DELAY unit shared by the four lanes
     @Published var euclideousAllChain: [UInt8] = []   // RESETS V3 (2026-11-24): the document-level ALL reset chain (host-bar counts; empty = no ALL); undoable, saved with the document
     @Published var euclideousRibbonSettings: RibbonSettings = .defaults   // RIBBON SETTINGS (2026-11-16): the saved ribbon settings (TOUCH/RELEASE/LATCH/PARTS/marks)

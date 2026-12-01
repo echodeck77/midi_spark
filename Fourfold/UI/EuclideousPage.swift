@@ -832,6 +832,12 @@ struct EuclideousPage: View {
     /// POLY RIFF (2026-10-29): the MONO | POLY mode and the POLY riff (the four riff boxes are gone; `riffs` / `activeRiff` are only the MONO riff now — the one that was active).
     let riffPoly: Bool
     let polyRiff: EuclideousPolyRiff
+    // DRUM GRID (2026-12-01): the current pad axes + LINK / LATCH + the TONE CC (page-level settings).
+    let drumPadX: DrumPadX
+    let drumPadY: DrumPadY
+    let drumPadLink: Bool
+    let drumPadLatch: Bool
+    let drumToneCC: Int
     let riffPositions: [Int]
     // RIFF POSITION MARKERS + LANE FOOTERS (Paul 2026-10-12 ferry): each lane's live hit-ordinal + DRUNK walk
     // state — the main-thread cycle prediction's own `startOrd`/`drunkLive` baseline, same live-poll class as
@@ -988,6 +994,13 @@ struct EuclideousPage: View {
     let onEditRiffs: (@escaping (inout [EuclideousRiff]) -> Void) -> Void
     let onSetActiveRiff: (Int) -> Void
     let onSetRiffPoly: (Bool) -> Void
+    // DRUM GRID (2026-12-01): pad movement (per-lane value, NO undo); LINK / LATCH / the axes / the TONE CC (undoable settings, one step each).
+    let onEditDrumPad: (@escaping (inout [EuclidLine]) -> Void) -> Void
+    let onSetDrumPadLink: (Bool) -> Void
+    let onSetDrumPadLatch: (Bool) -> Void
+    let onSetDrumPadX: (DrumPadX) -> Void
+    let onSetDrumPadY: (DrumPadY) -> Void
+    let onSetDrumToneCC: (Int) -> Void
     // RIFF SOURCE ferry (2026-11-22, §6.8): set lane `idx`'s riff source (nil = own), normalised, as ONE undo step.
     let onSetRiffSource: (Int, Int?) -> Void
     let onEditPolyRiff: (@escaping (inout EuclideousPolyRiff) -> Void) -> Void
@@ -1692,6 +1705,10 @@ struct EuclideousPage: View {
     // SOURCE `EuclidLine.resetStepsResolved` reads, per Models.swift's own doc comment there).
     @State private var resetPopupLane: Int? = nil
     @State private var resetChipFrames: [Int: CGRect] = [:]
+    // DRUM GRID (2026-12-01): the settings page's open flag (UI only, never saved/undone, §4) and, per touched pad, the
+    // baseline step values of ALL four lanes at touch-down (for LINK's same-step-delta move, §2.5). Keyed by the touched lane.
+    @State private var drumSettingsOpen = false
+    @State private var drumPadBaseline: [Int: [(x: Int, y: Int)]] = [:]
     // FOUR RIFFS (restored 2026-10-18): a long press on a riff tab opens COPY/PASTE/CLEAR for that tab;
     // `riffClipboard` is the one-slot clipboard it shares across all four tabs.
     @State private var riffTabMenuLane: Int? = nil
@@ -2306,7 +2323,7 @@ struct EuclideousPage: View {
             return compactTabSegment(label: t.label, selected: sel) { compactRightGrid = false; if sequencerTab != t { sequencerTab = t }; if t != .cc { ccExpanded = nil } }
         }
         return HStack(spacing: 2) {
-            gridSeg(.riff, "RIFF"); gridSeg(.stack, "STACK")
+            gridSeg(.riff, "RIFF"); gridSeg(.stack, "STACK"); gridSeg(.drum, "DRUM")   // DRUM GRID (2026-12-01)
             Color.clear.frame(width: 8)                                        // the extra sp10 before MUTE (2 already between)
             ForEach(Array(emitters.enumerated()), id: \.element.rawValue) { _, t in emitterSeg(t) }
         }
@@ -9724,7 +9741,7 @@ struct EuclideousPage: View {
     /// the selected one #DFE3EA with ink. A tap selects the view (UI state: never saved, no undo step). A long press on RIFF offers CLEAR for the riff showing. VoiceOver "Riff" / "Stack" — never starting "Riff, " or "Riff 1" (the UI tests match those prefixes).
     /// POLY is no longer offered: the segment is gone, `onSetRiffPoly` and the model stay, and a stored POLY document keeps its POLY grid under RIFF (nothing in the UI switches a lane in or out of POLY). A DEBUG build launched with `--poly-control`
     /// (the UI tests' hook for the POLY grid) draws the old POLY segment between RIFF and STACK, and RIFF then switches the lane back to MONO as the MONO segment did.
-    private enum RiffHeaderSegment: Hashable { case riff, poly, stack }
+    private enum RiffHeaderSegment: Hashable { case riff, poly, stack, drum }
     private var riffPolyControl: Bool {
         #if DEBUG
         return ProcessInfo.processInfo.arguments.contains("--poly-control")
@@ -9735,7 +9752,7 @@ struct EuclideousPage: View {
     private func riffModeRow(height: CGFloat) -> some View {
         let ink = Color(hex: 0x0D0F14)
         let polyControl = riffPolyControl
-        let segments: [RiffHeaderSegment] = polyControl ? [.riff, .poly, .stack] : [.riff, .stack]
+        let segments: [RiffHeaderSegment] = polyControl ? [.riff, .poly, .stack, .drum] : [.riff, .stack, .drum]   // DRUM GRID (2026-12-01): the third tab
         return HStack(spacing: 2) {
             ForEach(segments, id: \.self) { seg in
                 let sel: Bool = ribbonSettingsOpen ? false : {   // RIBBON SETTINGS §5.1: neither shows as selected while the settings tab is open
@@ -9743,9 +9760,10 @@ struct EuclideousPage: View {
                     case .riff:  return riffPanelTab == .riff && (!polyControl || !riffPoly)
                     case .poly:  return riffPanelTab == .riff && riffPoly
                     case .stack: return riffPanelTab == .stack
+                    case .drum:  return riffPanelTab == .drum
                     }
                 }()
-                Text(seg == .riff ? "RIFF" : (seg == .poly ? "POLY" : "STACK")).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1.1)
+                Text(seg == .riff ? "RIFF" : (seg == .poly ? "POLY" : (seg == .stack ? "STACK" : "DRUM"))).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1.1)
                     .foregroundColor(sel ? ink : Color(hex: FourfoldStyle.label))   // CONSISTENCY PASS 1: #B4BAC4 unselected (was #AAB0BA), matching the shared strip
                     .frame(maxWidth: .infinity).frame(height: max(1, height - 4))
                     .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.segmentRadius).fill(sel ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))   // CONSISTENCY PASS 1: the shared strip's segment radius 6 (was 4)
@@ -9757,11 +9775,12 @@ struct EuclideousPage: View {
                         case .riff:  riffPanelTab = .riff; if polyControl { onSetRiffPoly(false) }
                         case .poly:  riffPanelTab = .riff; onSetRiffPoly(true)
                         case .stack: riffPanelTab = .stack; riffDragLastCell = nil
+                        case .drum:  riffPanelTab = .drum; riffDragLastCell = nil   // DRUM GRID (2026-12-01)
                         }
                     }
-                    .onLongPressGesture(minimumDuration: 0.5) { if seg != .stack { riffTabMenuLane = 0 } }
+                    .onLongPressGesture(minimumDuration: 0.5) { if seg == .riff || seg == .poly { riffTabMenuLane = 0 } }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(seg == .riff ? "Riff" : (seg == .poly ? "Poly" : "Stack"))
+                    .accessibilityLabel(seg == .riff ? "Riff" : (seg == .poly ? "Poly" : (seg == .stack ? "Stack" : "Drum")))
                     .accessibilityAddTraits(sel ? [.isButton, .isSelected] : [.isButton])
             }
         }
@@ -9778,7 +9797,136 @@ struct EuclideousPage: View {
     private func riffGridView(box: CGSize, showTabRow: Bool = true) -> AnyView {
         // GRID CHANCE (Paul 2026-11-23): the % toggle + pickers/sliders are mounted at the PAGE level (pageBody), not here, so a tap anywhere OUTSIDE the riff panel closes the editor (req 1).
         // COMPACT LAYOUT §3.2 (2026-11-26): the Compact right column drives selection from ONE 6-tab row, so it renders the grid with `showTabRow: false` (its own RIFF│STACK row is omitted).
+        if riffPanelTab == .drum { return AnyView(drumGridView(box: box, showTabRow: showTabRow)) }   // DRUM GRID (2026-12-01)
         return riffPanelTab == .stack ? AnyView(stackGridView(box: box, showTabRow: showTabRow)) : (riffPoly ? AnyView(polyRiffGridView(box: box, showTabRow: showTabRow)) : AnyView(monoRiffGridView(box: box, showTabRow: showTabRow)))
+    }
+
+    // MARK: - DRUM GRID (ferry 2026-12-01)
+
+    private func drumLaneXStep(_ lane: Int) -> Int { (lane < lines.count ? lines[lane].drumPadXValue : nil) ?? euclideousDrumPadNeutral(drumPadX.param) }
+    private func drumLaneYStep(_ lane: Int) -> Int { (lane < lines.count ? lines[lane].drumPadYValue : nil) ?? euclideousDrumPadNeutral(drumPadY.param) }
+    /// §2.5 LINK baseline: the step values of all four lanes at a pad's touch-down.
+    private func drumPadDown(lane: Int) { drumPadBaseline[lane] = (0..<4).map { (drumLaneXStep($0), drumLaneYStep($0)) } }
+    /// §2.4 / §2.5: a drag moves this lane's puck to the touch (snapped); LINK moves every DRUM lane by the same step delta from the baseline (clamped).
+    private func drumPadDrag(lane: Int, fracX: Double, fracY: Double) {
+        let xp = drumPadX.param, yp = drumPadY.param
+        let nx = euclideousDrumPadSnapToStep(fraction: fracX, param: xp), ny = euclideousDrumPadSnapToStep(fraction: fracY, param: yp)
+        let xmax = euclideousDrumPadStepCount(xp) - 1, ymax = euclideousDrumPadStepCount(yp) - 1
+        if drumPadLink, let base = drumPadBaseline[lane], base.count == 4, lane < base.count {
+            let dx = nx - base[lane].0, dy = ny - base[lane].1
+            onEditDrumPad { lns in for L in 0..<min(4, lns.count) where lns[L].laneModeResolved == .drum {
+                lns[L].drumPadXValue = max(0, min(xmax, base[L].0 + dx)); lns[L].drumPadYValue = max(0, min(ymax, base[L].1 + dy)) } }
+        } else {
+            onEditDrumPad { lns in guard lane < lns.count else { return }; lns[lane].drumPadXValue = nx; lns[lane].drumPadYValue = ny }
+        }
+    }
+    /// §2.4 release: LATCH off ⇒ the puck(s) return to neutral (LINK ⇒ every DRUM lane); LATCH on ⇒ stay. A neutral value is stored as nil.
+    private func drumPadUp(lane: Int) {
+        drumPadBaseline[lane] = nil
+        guard !drumPadLatch else { return }
+        if drumPadLink { onEditDrumPad { lns in for L in 0..<min(4, lns.count) where lns[L].laneModeResolved == .drum { lns[L].drumPadXValue = nil; lns[L].drumPadYValue = nil } } }
+        else { onEditDrumPad { lns in guard lane < lns.count else { return }; lns[lane].drumPadXValue = nil; lns[lane].drumPadYValue = nil } }
+    }
+    /// §2.4 a double tap returns this pad to neutral on both axes, whatever LATCH is.
+    private func drumPadDouble(lane: Int) { onEditDrumPad { lns in guard lane < lns.count else { return }; lns[lane].drumPadXValue = nil; lns[lane].drumPadYValue = nil } }
+
+    /// §2 — the DRUM tab: a 22-tall header (the tab strip + LINK / LATCH / gear), then the 2×2 pads (or the settings page, §4).
+    private func drumGridView(box: CGSize, showTabRow: Bool = true) -> AnyView {
+        let contentW = box.width - sp8 * 2, contentH = box.height - sp8 * 2
+        let hl = euclideousDrumHeaderLayout(width: contentW)
+        let grid = euclideousDrumPadGridFrames(size: CGSize(width: contentW, height: contentH))
+        let xp = drumPadX.param, yp = drumPadY.param
+        let gx = (0..<euclideousDrumPadStepCount(xp)).map { euclideousDrumPadStepFraction(step: $0, param: xp) }
+        let gy = (0..<euclideousDrumPadStepCount(yp)).map { euclideousDrumPadStepFraction(step: $0, param: yp) }
+        let padsTop = grid.pads.first?.minY ?? (hl.height + 6)
+        return AnyView(EuclideousStackBreak { AnyView(ZStack(alignment: .topLeading) {
+            if showTabRow { riffModeRow(height: hl.height).frame(width: max(1, hl.segments.last?.maxX ?? 0), height: hl.height) }
+            EuclideousDrumHeaderTile(label: "LINK", on: drumPadLink) { onSetDrumPadLink(!drumPadLink) }.frame(width: hl.link.width, height: hl.height).offset(x: hl.link.minX)
+            EuclideousDrumHeaderTile(label: "LATCH", on: drumPadLatch) { onSetDrumPadLatch(!drumPadLatch) }.frame(width: hl.latch.width, height: hl.height).offset(x: hl.latch.minX)
+            Image(systemName: "gearshape").font(.system(size: 14)).foregroundColor(Color(hex: 0xC9CDD4))
+                .frame(width: hl.gear.width, height: hl.height).contentShape(Rectangle())
+                .onTapGesture { drumSettingsOpen.toggle() }.offset(x: hl.gear.minX)
+                .accessibilityLabel("Drum grid settings")
+            if drumSettingsOpen {
+                drumSettingsBody(width: contentW, top: padsTop, height: max(1, contentH - padsTop))
+            } else {
+                ForEach(0..<4, id: \.self) { lane in
+                    let f = grid.pads[lane]
+                    let isDrum = lane < lines.count && lines[lane].laneModeResolved == .drum
+                    EuclideousDrumPad(lane: lane, accent: lane100(laneAccents[lane % laneAccents.count]), isDrum: isDrum, link: drumPadLink,
+                                      valueText: euclideousDrumPadValueText(x: drumPadX, xStep: drumLaneXStep(lane), y: drumPadY, yStep: drumLaneYStep(lane)),
+                                      fracX: euclideousDrumPadStepFraction(step: drumLaneXStep(lane), param: xp),
+                                      fracY: euclideousDrumPadStepFraction(step: drumLaneYStep(lane), param: yp),
+                                      gridX: gx, gridY: gy, centreX: euclideousDrumPadNeutralIsCentre(xp), centreY: euclideousDrumPadNeutralIsCentre(yp), reduceMotion: reduceMotion,
+                                      onDown: { drumPadDown(lane: lane) }, onDrag: { fx, fy in drumPadDrag(lane: lane, fracX: fx, fracY: fy) },
+                                      onUp: { drumPadUp(lane: lane) }, onDoubleTap: { drumPadDouble(lane: lane) })
+                        .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+                }
+            }
+        }
+        .frame(width: contentW, height: contentH, alignment: .topLeading)) }
+            .padding(sp8).frame(width: box.width, height: box.height, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card))))
+    }
+
+    /// §4 — the settings page in place of the pads (opened by the gear). A back arrow + rows X · Y · (CC while TONE is on an axis).
+    private func drumSettingsBody(width: CGFloat, top: CGFloat, height: CGFloat) -> some View {
+        let rowH: CGFloat = 34, gap: CGFloat = 10
+        let toneShown = drumPadX == .tone || drumPadY == .tone
+        return VStack(alignment: .leading, spacing: gap) {
+            HStack(spacing: sp8) {
+                Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)).foregroundColor(Color(hex: 0xC9CDD4))
+                    .frame(width: 28, height: 24).contentShape(Rectangle()).onTapGesture { drumSettingsOpen = false }.accessibilityLabel("Back")
+                Text("DRUM GRID").font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1.1).foregroundColor(Color(hex: FourfoldStyle.label))
+            }
+            drumSettingRow("X", options: [("RATE", DrumPadX.rate), ("REPEAT", .repeatDiv), ("FEEL", .feel), ("TONE", .tone)], current: drumPadX, rowH: rowH, spoken: "X axis") { onSetDrumPadX($0) }
+            drumSettingRow("Y", options: [("INTENSITY", DrumPadY.intensity), ("VARIATION", .variation), ("TONE", .tone)], current: drumPadY, rowH: rowH, spoken: "Y axis") { onSetDrumPadY($0) }
+            if toneShown {
+                HStack(spacing: sp8) {
+                    Text("CC").font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: 0x959BA6)).frame(width: 64, alignment: .leading)
+                    drumToneCCStepper()
+                }.frame(height: rowH)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
+        .offset(y: top - rowH - gap - 34)   // sit the back/header row where the first pad row's top is, leaving the panel header above
+        .accessibilityElement(children: .contain)
+    }
+    /// One labelled segmented choice row (the shared selected look).
+    private func drumSettingRow<T: Equatable>(_ label: String, options: [(String, T)], current: T, rowH: CGFloat, spoken: String, pick: @escaping (T) -> Void) -> some View {
+        HStack(spacing: sp8) {
+            Text(label).font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: 0x959BA6)).frame(width: 64, alignment: .leading)
+            HStack(spacing: 2) {
+                ForEach(0..<options.count, id: \.self) { i in
+                    let sel = options[i].1 == current
+                    Text(options[i].0).font(.system(size: 9, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundColor(sel ? Color(hex: 0x0D0F14) : Color(hex: FourfoldStyle.label))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.segmentRadius).fill(sel ? Color(hex: FourfoldStyle.selectedFill) : .clear))
+                        .contentShape(Rectangle()).onTapGesture { pick(options[i].1) }
+                        .accessibilityAddTraits(sel ? [.isButton, .isSelected] : [.isButton])
+                }
+            }
+            .padding(2).background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)))
+        }
+        .frame(height: rowH)
+        .accessibilityElement(children: .contain).accessibilityLabel(spoken)
+    }
+    /// §4.1 the TONE CC number stepper (0…127).
+    private func drumToneCCStepper() -> some View {
+        HStack(spacing: sp8) {
+            drumCCButton("−") { onSetDrumToneCC(max(0, drumToneCC - 1)) }
+            Text("\(drumToneCC)").font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.value)).frame(minWidth: 34)
+            drumCCButton("+") { onSetDrumToneCC(min(127, drumToneCC + 1)) }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Tone CC").accessibilityValue("\(drumToneCC)")
+        .accessibilityAdjustableAction { d in onSetDrumToneCC(d == .increment ? min(127, drumToneCC + 1) : max(0, drumToneCC - 1)) }
+    }
+    private func drumCCButton(_ s: String, _ tap: @escaping () -> Void) -> some View {
+        Text(s).font(.system(size: 15, weight: .heavy)).foregroundColor(Color(hex: FourfoldStyle.label))
+            .frame(width: 30, height: 28).background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)))
+            .contentShape(Rectangle()).onTapGesture(perform: tap)
     }
     // RIBBON SETTINGS §4 — the sliders button in the bottom-left free space (its frame from `euclideousRibbonSettingsLayout`).
     private func ribbonSettingsButton(box: CGSize) -> some View {

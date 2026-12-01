@@ -5027,6 +5027,12 @@ struct EuclideousUndoSnapshot: Equatable {
     var stackMaster: Bool = true
     var gridChance: EuclideousGridChance = EuclideousGridChance()   // GRID CHANCE (2026-11-22): the two grids' per-axis chance — undoable page-level state (§1.4: a CLR is one step); all-default restores "nothing stored" (nil)
     var allChain: [UInt8] = []   // RESETS V3 (2026-11-24): the document-level ALL reset chain (host-bar counts) — undoable page-level state; empty restores "nothing stored" (nil)
+    // DRUM GRID (2026-12-01): the four XY pads' axis assignment, LINK / LATCH and the TONE CC — undoable page-level settings (§1.4: each settings change is one step; pad MOVEMENT is not in undo, so the per-lane drumPad values in `lines` are restored but a drag records no step). Defaults ⇒ old snapshots / the tripwire are unaffected.
+    var drumPadX: DrumPadX = .rate
+    var drumPadY: DrumPadY = .intensity
+    var drumPadLink: Bool = false
+    var drumPadLatch: Bool = false
+    var drumToneCC: Int = 74
     /// UNDO-5 (2026-10-25): lanes' PLAY/STOP are never undoable (§7.3) — EXCEPT across a preset load, which is itself a step and replaces them: only such a step carries the flags it must put back (`nil` = every other step, which
     /// keeps the live flags as always). Captured by `loadPreset` / `loadFactoryPreset`, and re-stamped on the opposite side when that step is undone or redone so ↶ and ↷ both land on the right flags.
     var presetPlay: [EuclideousLanePlay]? = nil
