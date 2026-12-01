@@ -9265,6 +9265,7 @@ struct EuclideousPage: View {
         let cells = euclideousSwapPatternCells(width: fullWidth, height: height, labelW: labelW, of: of)
         let mask = euclideousSwapPattern(hits: line.swapHitsResolved, of: of, offset: line.swapOffsetResolved, custom: line.swapCustomResolved)
         let dim = euclideousSwapOffDim(on: on)   // AMENDMENT 1 §3.1: SWAP off ⇒ 42 %. Baked into EVERY Canvas colour (not a view `.opacity`, which the lit-cell border escaped in the device build) so every cell AND its borders dim together.
+        let cfg = on ? riffWalkConfig(idx) : nil   // DRUM LANE STRIP (2026-12-01): the lane's rhythm walk — the live playhead reads `hitsBefore` off it. Built once per body (stable between edits); the per-tick closure only runs the closed form.
         return AnyView(ZStack(alignment: .topLeading) {
             Canvas { ctx, _ in
                 for (j, r) in cells.enumerated() {
@@ -9315,6 +9316,20 @@ struct EuclideousPage: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Second drum pattern")
             .accessibilityValue(line.swapCustomResolved != nil ? "custom, \(line.swapCustomResolved!.filter { $0 }.count) of \(of)" : "\(line.swapHitsResolved) of \(of), offset \(line.swapOffsetResolved)")
+            // DRUM LANE STRIP (ferry 2026-12-01, Paul): highlight which swap-Euclid STEP is playing — a live 2 pt #F2F4F7 playhead ring on
+            // the OF-cell the engine marks swap-active for the most recent hit (`euclideousSwapLiveCell`), advancing one cell per rhythm hit
+            // and wrapping at OF. 30 Hz TimelineView; `cfg` captured from the body (no per-tick walk rebuild). Only while SWAP is on and playing.
+            if on, let cfg {
+                TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
+                    Canvas { ctx, _ in
+                        guard let cell = euclideousSwapLiveCell(beat: walkTagBeat(at: tl.date), playing: clock.playing, chains: cfg.chains, buf: cfg.buf, n: cfg.n, dir: cfg.dir, sub: cfg.sub, of: of),
+                              cell >= 0, cell < cells.count else { return }
+                        ctx.stroke(Path(roundedRect: cells[cell].insetBy(dx: -1, dy: -1), cornerRadius: 4), with: .color(Color(hex: 0xF2F4F7)), lineWidth: 2)
+                    }
+                    .frame(width: fullWidth, height: height)
+                    .allowsHitTesting(false)
+                }
+            }
         }.frame(width: fullWidth, height: height, alignment: .topLeading))
     }
 

@@ -160,4 +160,17 @@ final class DrumSwapTests: XCTestCase {
             XCTAssertEqual(lines[i].swapHits, 3); XCTAssertEqual(lines[i].swapOf, 11); XCTAssertEqual(lines[i].swapOffset, 2)
         }
     }
+
+    // DRUM LANE STRIP (ferry 2026-12-01, Paul) — the swap-pattern playhead: the live OF-cell advances one per rhythm hit (cell = hit ordinal mod OF), wrapping at OF, matching the engine's swap index. nil while stopped.
+    func testSwapLiveCell() {
+        let buf = [Bool](repeating: true, count: 8)   // 8-of-8 ⇒ every tick is a hit ⇒ hit ordinal == tick
+        func cell(_ beat: Double) -> Int? { euclideousSwapLiveCell(beat: beat, playing: true, chains: .off, buf: buf, n: 8, dir: .fwd, sub: 1.0, of: 4) }
+        XCTAssertEqual(cell(0.0), 0)
+        XCTAssertEqual(cell(1.0), 1)
+        XCTAssertEqual(cell(3.0), 3)
+        XCTAssertEqual(cell(4.0), 0, "wraps at OF = 4")
+        XCTAssertEqual(cell(6.0), 2)
+        XCTAssertNil(euclideousSwapLiveCell(beat: 2.0, playing: false, chains: .off, buf: buf, n: 8, dir: .fwd, sub: 1.0, of: 4), "no playhead while stopped")
+        XCTAssertNil(euclideousSwapLiveCell(beat: 2.0, playing: true, chains: .off, buf: buf, n: 8, dir: .fwd, sub: 1.0, of: 0), "OF 0 ⇒ nil")
+    }
 }

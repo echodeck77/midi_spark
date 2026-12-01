@@ -13728,6 +13728,21 @@ func euclideousSwapToggleCell(hits: Int, of: Int, offset: Int, custom: [Bool]?, 
     return cells
 }
 
+/// DRUM LANE STRIP (ferry 2026-12-01): which OF-cell of the swap Euclid is PLAYING now — the cell the engine marks swap-active for the
+/// MOST RECENT rhythm hit (the swap pointer advances one cell per hit, `i = chains.hitsBefore(hitTick)`, cell = `i mod OF`). `buf`/`n`/`dir`/
+/// `sub`/`chains` are the lane's rhythm walk (its `EuclideousWalkLaneConfig`); `beat` is the live UI beat. nil when stopped, OF<1, or no hit yet.
+func euclideousSwapLiveCell(beat: Double, playing: Bool, chains: EuclideousLaneRestartChains, buf: [Bool], n: Int, dir: EuclidDir, sub: Double, of: Int) -> Int? {
+    guard playing, of >= 1, n >= 1, sub > 1e-9, !buf.isEmpty else { return nil }
+    let tick = Int64((beat / sub).rounded(.down))
+    let cycleLen = euclidCycleLen(dir, n: n)
+    var cycleHits = 0
+    for s in 0..<cycleLen { let r = euclidReadIndex(s, n: n, dir: dir); if r >= 0, r < buf.count, buf[r] { cycleHits += 1 } }
+    // fired = hits whose tick ≤ now (hitsBefore counts STRICTLY before, so pass tick+1); the most recent hit's 0-based ordinal is fired−1, and the engine's swap index at that hit is exactly that ordinal.
+    let fired = chains.hitsBefore(tick + 1, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+    guard fired >= 1 else { return nil }
+    return Int((fired - 1) % Int64(of))
+}
+
 /// §3.5 — rotate a custom pattern by `delta` cells (wrapping), mirroring an OFFSET change so a hand-edited pattern moves with it.
 func euclideousSwapRotateCustom(_ custom: [Bool], by delta: Int) -> [Bool] {
     let n = custom.count; guard n > 0 else { return custom }
