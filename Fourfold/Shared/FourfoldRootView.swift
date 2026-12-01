@@ -267,7 +267,9 @@ struct FourfoldRootView: View {
                                                // RE-ENABLE ON ENABLE (Paul 2026-11-20): enabling a lane's part while its master is OFF turns the master back ON with ONLY that lane
                                                // playing (every other lane's same part off). ONE undo step: record once, mutate lines + the master together, publish once.
                                                onEnableLanePartSolo: { lane, isNotes in
-                                                   let lines = euclideousEnableLanePartSolo(euclideousLines, lane: lane, isNotes: isNotes)
+                                                   // DRUM GRID amd 1 (2026-12-01): a DRUM lane's PLAY DRUM / PLAY SWAP re-enables the master but does NOT solo-off the other drums (all four should play).
+                                                   let solo = !(lane >= 0 && lane < euclideousLines.count && euclideousLines[lane].laneModeResolved == .drum)
+                                                   let lines = euclideousEnableLanePartSolo(euclideousLines, lane: lane, isNotes: isNotes, solo: solo)
                                                    let masterOn = isNotes ? stackMaster : riffMaster
                                                    guard lines != euclideousLines || !masterOn else { return }   // UNDO-6: a complete no-op (already soloed to this lane AND its master already on) records nothing
                                                    applyLandedLockSnaps()

@@ -11219,19 +11219,25 @@ func euclideousStackMasterPips(master: Bool, parts: [Bool], hasRanks: [Bool]) ->
 /// RE-ENABLE ON ENABLE (Paul 2026-11-20): turn lane `lane`'s part ON and every OTHER lane's same part OFF, so re-enabling a
 /// stopped PLAY RIFF / PLAY STACK master from a single lane's switch leaves ONLY that lane playing. For NOTES (the stack), it
 /// lights the lowest rank when the lane has none, so the layer actually reads on. Pure; the caller also flips the master on.
-func euclideousEnableLanePartSolo(_ lines: [EuclidLine], lane: Int, isNotes: Bool) -> [EuclidLine] {
+/// `solo` true (the default, melodic) — turning a part ON while its master is off re-enables the master with ONLY this lane's
+/// part playing (every other lane's same part turned off). `solo` false (DRUM GRID amd 1 fix, 2026-12-01) — turn ON this
+/// lane's part (+ enable the lane) and leave every OTHER lane untouched, so re-enabling the master resumes them all: a DRUM
+/// lane's PLAY DRUM / PLAY SWAP must never silence the other drums ("tap lane 4 → the others stop, as if soloed", Paul).
+func euclideousEnableLanePartSolo(_ lines: [EuclidLine], lane: Int, isNotes: Bool, solo: Bool = true) -> [EuclidLine] {
     guard lane >= 0, lane < lines.count else { return lines }
     var out = lines
     for i in out.indices {
+        let isThis = (i == lane)
+        guard solo || isThis else { continue }   // no-solo: only THIS lane changes; the others keep their part
         if isNotes {
-            out[i].notesOn = (i == lane)
-            if i == lane {
+            out[i].notesOn = isThis
+            if isThis {
                 out[i].enabled = true   // AUTO-ENABLE (Paul 2026-11-21): the lane's own PLAY/STOP starts too, so this path always sounds
                 if !euclideousNotesHaveSelection(out[i]) { var o = EuclideousLitOrder(); o.append(0); out[i].setLitOrder(o) }
             }
         } else {
-            out[i].riffOn = (i == lane)
-            if i == lane { out[i].enabled = true }   // AUTO-ENABLE (Paul 2026-11-21)
+            out[i].riffOn = isThis
+            if isThis { out[i].enabled = true }   // AUTO-ENABLE (Paul 2026-11-21)
         }
     }
     return out

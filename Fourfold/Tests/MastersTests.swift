@@ -46,6 +46,12 @@ final class MastersTests: XCTestCase {
         XCTAssertFalse(er[0].enabledResolved, "other lanes stay stopped")
         let en = euclideousEnableLanePartSolo(stopped, lane: 3, isNotes: true)
         XCTAssertTrue(en[3].enabledResolved, "stack solo from a stopped lane enables that lane")
+        // DRUM GRID amd 1 (2026-12-01): `solo: false` turns ON only this lane's part and leaves every OTHER lane untouched — a DRUM lane's PLAY DRUM must not silence the other drums.
+        let noSolo = euclideousEnableLanePartSolo(lines, lane: 3, isNotes: false, solo: false)
+        XCTAssertEqual(noSolo.map { $0.riffOnResolved }, [true, true, true, true], "no-solo: lane 3 on, the others KEEP their PLAY DRUM")
+        XCTAssertTrue(noSolo[3].enabledResolved, "no-solo still enables this lane")
+        var off3 = lines; off3[3].riffOn = false
+        XCTAssertEqual(euclideousEnableLanePartSolo(off3, lane: 3, isNotes: false, solo: false).map { $0.riffOnResolved }, [true, true, true, true], "no-solo turns THIS lane on without touching the others")
     }
     // PLAY STACK (Paul 2026-11-20): a lane with no ranks selected shows EMPTY (not the off-outline) — it must not read as enabled.
     func testStackMasterPipsEmptyWhenNoRanks() {
