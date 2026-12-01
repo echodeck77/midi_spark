@@ -9267,7 +9267,7 @@ struct EuclideousPage: View {
                         ctx.fill(path, with: .color(laneCol.opacity(0.85)))
                         ctx.stroke(path, with: .color(Color(hex: 0xF2F4F7)), lineWidth: 2)
                     } else {
-                        ctx.fill(path, with: .color(Color(hex: lit ? 0x17191E : 0x24262B)))
+                        ctx.fill(path, with: .color(Color(hex: lit ? FourfoldStyle.card : 0x24262B)))   // the card tone (§1.5: read FourfoldStyle, not the literal)
                         if lit {   // SWAP: hollow — #17191E + a 2 pt lane border + an inner ring
                             ctx.stroke(path, with: .color(laneCol), lineWidth: 2)
                             ctx.stroke(Path(roundedRect: r.insetBy(dx: 3, dy: 3), cornerRadius: 2), with: .color(laneCol.opacity(0.22)), lineWidth: 3)

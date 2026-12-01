@@ -191,7 +191,7 @@ func drawEuclideousStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripFrame
             ctx.fill(shape, with: .color(d.tint))
             ctx.stroke(shape, with: .color(Color(hex: 0xF2F4F7)), lineWidth: 1.5)
         } else if d.hits[i].swapped {   // DRUM SWAP §4: a SWAP hit reads hollow — #17191E fill + a 1.5 pt lane-colour border — in place of the filled bar
-            ctx.fill(shape, with: .color(Color(hex: 0x17191E)))
+            ctx.fill(shape, with: .color(Color(hex: FourfoldStyle.card)))   // the card tone (§1.5: read FourfoldStyle, not the literal)
             ctx.stroke(shape, with: .color(d.tint), lineWidth: 1.5)
         } else {
             ctx.fill(shape, with: .color(d.tint))
