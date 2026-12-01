@@ -2473,9 +2473,12 @@ Replaces the link button + linked/split views with three RESET LANE · RHYTHM ·
 ## DRUM SWAP VISUAL follow-up (2026-11-30)
 - The §3 white flash follows the step's strike envelope (f > 0.4), not a literal note-on→last-off hold across a flam grace / roll — if it reads as too brief/long on device, drive it from the engine's per-note on/off instead.
 
-## ★ DRUM GRID (2026-12-01; branch `feature/drum-grid`; log in `euclideous-status-log.md`; landing in slices)
-- [x] Slice 2 — model (`PluginState.drumPadX/Y/Link/Latch/toneCC`, `EuclidLine.drumPadXValue/YValue`) + pure fns (`// MARK: - DRUM GRID`) + `DrumGridTests` (`9b5b32d`→landed).
-- [x] Slice 3 engine — INTENSITY (`525b9b4`), VARIATION + TONE (`5861940`), FEEL (`b90c53c`); each gated, golden IDENTICAL.
-- [ ] Slice 3 engine — **REPEAT (§3.4) + RATE (§3.3) still to build** (deferred after the UI per Paul 2026-12-01). REPEAT = suppress the pattern + strike the last hit at the host-grid division; RATE = scale the lane step clock (`sub/rateMult`, multiplies with FILL) with the transition quantised to the next host beat. Both deep in the per-hit closure.
-- [ ] Slice 4 — the DRUM tab + four XY pads; Slice 5 — the settings page.
+## ★ DRUM GRID (2026-12-01; LANDED through `9c99b31`; log in `euclideous-status-log.md`)
+Collided with the parallel **DRUM LANE STRIP** ferry (which landed first and did INTENSITY axis-aware + the drum rank model `rank = middle rung + INTENSITY`, riff/stack ignored); my DRUM GRID rebased onto it, dropping my redundant INTENSITY.
+- [x] Slice 2 — model (`PluginState.drumPadX/Y/Link/Latch/toneCC`, `EuclidLine.drumPadXValue/YValue`) + pure fns (`// MARK: - DRUM GRID`) + `DrumGridTests` (`9b5b32d`, landed).
+- [x] INTENSITY (§3.1) — done by DRUM LANE STRIP (`EuclideousKitSnap.intensityShift`, gated on the Y axis in SnapshotBuilder).
+- [x] VARIATION (§3.2) + FEEL (§3.5) + TONE (§3.6) engine — rebased onto the DRUM PRODUCE block (`9c99b31`); gated, golden IDENTICAL, alloc 0.
+- [x] Slice 4 — the DRUM tab + four XY pads (`EuclideousRiffPanelTab.drum`); Slice 5 — the settings page (`74d5561`).
+- [ ] **RATE (§3.3) + REPEAT (§3.4) still to build.** RATE = scale the lane step clock (`sub/rateMult`, multiplies with FILL) with the transition quantised to the next host beat; REPEAT = suppress the pattern + strike the last hit at the host-grid division (1/8·1/16·1/32), resume on OFF. Both deep in the per-hit closure. The pads for RATE/REPEAT already write values (no-op until these land).
 - [ ] **FEEL follow-up (Paul 2026-12-01: ship the clamp now):** the later-direction shift is clamped to the render buffer (earlier→window start, later→window end), so at small host buffers ±1/2/3 converge. Reaching the full ±1/32 at any buffer needs cross-window deferral (route the shifted onset through a deferral ring that still applies mute/solo). Earlier direction works as specced.
+- [ ] **TONE/VARIATION/FEEL + the pads are DEVICE-OWED** (no macOS UI reach): the pad feel (two fingers on two pads, snapping, LATCH/LINK), the settings page, and the three params by ear.
