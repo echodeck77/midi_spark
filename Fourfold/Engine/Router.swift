@@ -111,6 +111,10 @@ final class Router {
     private var euclideousNotesAuditionOrder = EuclideousLitOrder()
     /// MIX ROWS (2026-11-03): the POOL rank (1…8, 0 = none) of the strike being emitted — set by `strikeChord` / the echo-tail drain, read by `emitOneBus` for the roll record and stamped on the voice for its END record.
     private var euclideousStrikeRank: UInt8 = 0
+    /// DRUM GRID §3.2: when > 0, the strike being emitted is a VARIATION-GHOSTED drum hit — emitOneOutput scales by this role velocity (the GHOST velocity at the lane's DYN) instead of the chosen rank's own `kitVel`. Set per hit around `emitHit`, reset to 0 after.
+    private var euclideousStrikeForceGhostVel: Int = 0
+    /// DRUM GRID §3.5: FEEL — a signed beat offset added to every EMITTED onset/off of the drum hit being processed (the musical logic keeps the true beat). Earlier onsets clamp to the window start, later ones to its end.
+    private var euclideousStrikeFeelBeats: Double = 0
     /// The UI's LIVE solo word (`Kernel.euclideousSoloLive`: 0x100 | the effective mask once the page has spoken, else 0 = "use the snapshot's"). Written by the main thread the instant a SOLO button is touched,
     /// read here once per render window — so solo reaches the engine within a buffer, not a snapshot rebuild later.
     private var soloLiveWord: UInt16 = 0
@@ -1466,7 +1470,7 @@ final class Router {
         }
         // DRUM SWAP VISUAL §1: a tail pushed during a swap-active drum hit is the second drum's when its note matches (SWAP ⇒ the whole hit; LAYER ⇒ the swapNote) — so a flam-main / roll / ratchet deferred strike draws hollow in the roll too.
         let secondDrum = euclideousHitSwapActive && (euclideousHitSwapWhole || Int(note) == euclideousHitSwapNote)
-        echoTails[slot] = EchoTail(active: true, onset: onset, note: note, rank: rank, vel: vel, busMask: busMask, outsOverride: outsOverride ?? 0xFF, outsExclude: outsOverride == nil ? outsExclude : 0, outsOnly: outsOverride == nil ? outsOnly : 0x0F,
+        echoTails[slot] = EchoTail(active: true, onset: onset + euclideousStrikeFeelBeats, note: note, rank: rank, vel: vel, busMask: busMask, outsOverride: outsOverride ?? 0xFF, outsExclude: outsOverride == nil ? outsExclude : 0, outsOnly: outsOverride == nil ? outsOnly : 0x0F,   // DRUM GRID §3.5: a tail pushed during a FEEL-shifted drum hit carries the same shift (0 outside a drum hit ⇒ byte-identical)
                                    timeBeats: timeBeats, repeats: min(16, repeats), feedDelay: feedDelay,
                                    decay: decay, offset: offset, pitch: pitch, gateBeats: gateBeats,
                                    lane: euclideousStrikeLane, velOffsets: euclideousStrikeVelOffset,
@@ -2120,7 +2124,8 @@ final class Router {
         // KIT SOURCE (2026-11-23, §3): on a KIT lane, scale the now-FINAL velocity by the struck rank's kitVel ÷ 100 — the LAST stage (after EMITTER VELOCITY). kitVel 0 ⇒ send NO note (the flood counter above already counted it, and the
         // roll/walk/hit counters are upstream, so it still "counts as played", §3.2). euclideousStrikeRank is 1…8 for a pool hit (0 for the free-run audition, which carries its own scaled velocity, §4.8/§5.5). anyOn false ⇒ untouched.
         if euclideous, euclideousKit.anyOn, euclideousStrikeRank >= 1, euclideousStrikeLane < 4, euclideousKit.kitOn(Int(euclideousStrikeLane)) {
-            guard let scaled = euclideousKitScaledVelocity(base: Int(velOn), kitVel: Int(euclideousKit.vel(lane: Int(euclideousStrikeLane), rank: Int(euclideousStrikeRank) - 1))) else { return -1 }
+            let kv = euclideousStrikeForceGhostVel > 0 ? euclideousStrikeForceGhostVel : Int(euclideousKit.vel(lane: Int(euclideousStrikeLane), rank: Int(euclideousStrikeRank) - 1))   // DRUM GRID §3.2: a VARIATION-ghosted hit scales by the GHOST velocity
+            guard let scaled = euclideousKitScaledVelocity(base: Int(velOn), kitVel: kv) else { return -1 }
             velOn = scaled
         }
         // HOCKET §7.3: a strike by a part of a LIT rule joins a sounding key instead of re-articulating it (never a legato hold — those are tracked per slot; unreachable in production, gate max 0.99).
@@ -3099,7 +3104,10 @@ final class Router {
         // elsewhere in the grid). Only the Euclideous per-line HIT/MISS pick calls below pass a real value
         // (that lane's own resolved pool), so a chord can no longer be picked from the wrong lane's notes.
         func strikeChord(tau: Double, velScale: Double, gateBeats: Double, onlyIndex: Int? = nil, octave: Int = 0, explicitNote: Int? = nil, rank: UInt8 = 0, explicitVel: UInt8? = nil, busOverride: UInt8? = nil, outsOverride: UInt8? = nil, srcOverride: ArraySlice<(note: Int, vel: UInt8)>? = nil, onVoiceOpened: (Int) -> Void = { _ in }, euclideousLegato: Bool = false) {
-            let onT = sampleOf(musical: tau, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
+            // DRUM GRID §3.5: FEEL shifts the EMITTED onset/off by a signed beat offset; `tau` (the musical logic — mute gate, chopMask, storeArtic) is unchanged. The earlier side relies on sampleOf's own window-start clamp; the later side is clamped to the window end here. feel 0 ⇒ byte-identical.
+            let onMusical = tau + euclideousStrikeFeelBeats
+            var onT = sampleOf(musical: onMusical, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
+            if euclideousStrikeFeelBeats != 0 { onT = max(windowStart, min(windowEnd - 1, onT)) }
             euclideousStrikeMuteBeat = tau   // MUTE TAB: the output-mute gate reads the MUSICAL onset, not the warped sample beat (adversarial review 2026-11-02)
             euclideousStrikeRank = rank      // MIX ROWS: the roll record and the voice's END record name the pool rank this strike came from (0 outside the Euclideous hit paths)
             defer { euclideousStrikeRank = 0 }
@@ -3108,7 +3116,7 @@ final class Router {
             // non-finite musical offset into `sampleOf`, producing garbage. Every OTHER caller passes a
             // finite `gateBeats`, so `.isInfinite` is never true for them — zero behaviour change elsewhere.
             let offT: Int64 = gateBeats.isInfinite ? Int64.max
-                : sampleOf(musical: tau + gateBeats, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
+                : sampleOf(musical: onMusical + gateBeats, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)   // DRUM GRID §3.5: the off shifts with the onset (gate preserved)
             // THE NINE PORTS (2026-10-26): `busOverride` is the port this strike leaves on (one bit — a lane's riff or its notes). There is no MAIN OUT gate any more.
             let tbm = chopMask(cell, m: tau, S: S, base: busOverride ?? bm)
             func strikeOne(_ rawNote: Int, _ rawVel: UInt8) {
@@ -5014,6 +5022,17 @@ final class Router {
                                 if let sn = secondNote, notesOn, sn >= 0 { addPitch(sn, vel: drumBase, gate: gate, rank: rk) }   // SECOND — PLAY SWAP (same-pitch dedup collapses swapNote == drumNote, §2.2)
                                 if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }   // NOTE VIEW primary + the strip's role-glyph / strike feed
                             }
+                            // DRUM GRID §3.2: VARIATION (Y) — a per-hit chance to DROP (silence; the SILENCE guard below closes legato, the walk already advanced) or GHOST (force the ghost role velocity below; single strike) this drum hit.
+                            // splitmix64 keyed on (lane, hit ordinal since the RHYTHM origin — the closed form SWAP uses), replay-exact; independent of the SWAP count. Level 0 (neutral) ⇒ keep ⇒ byte-identical.
+                            var hitForcedGhost = false
+                            if kitLane, pitchCount > 0, euclideousKit.padVariation(lineIndex) > 0 {
+                                let vi = chains.hitsBefore(tick, sub: sub, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits)
+                                switch euclideousDrumVariationDecision(level: euclideousKit.padVariation(lineIndex), lane: lineIndex, step: Int64(vi)) {
+                                case .keep:  break
+                                case .drop:  pitchCount = 0; notesPitchMask = 0
+                                case .ghost: hitForcedGhost = true
+                                }
+                            }
                             // SILENCE: "if none are lit, the hit is silent" (riff off) / the riff genuinely
                             // produced nothing AND nothing is lit (riff on, SKIP-degraded or empty pool).
                             guard pitchCount > 0 else {
@@ -5079,6 +5098,8 @@ final class Router {
                             // synthesised by the DRUM PRODUCE block above (before the SILENCE guard), independent of the riff/stack gather, with the rank set to the middle rung + INTENSITY. `euclideousDrumRiffShift`
                             // is no longer read on a drum lane (§1.3; it stays compiled for the pure mirror test). The LAYER second drum is produced there too, gated by PLAY SWAP (§1.2).
                             // DRUM SWAP VISUAL §1: tag this swap-active hit so `rollNoteStruck` + `pushEchoTail` mark its second-drum notes (SWAP = the whole hit; LAYER = the swapNote pitch) — set BEFORE the flam/roll + emitHit so their deferred tails auto-mark by note; reset after the own emit.
+                            // DRUM GRID §3.5: FEEL — this drum hit's emitted onsets/offs shift by the lane's pad value (set before the flam/roll + emitHit so every strike path reads it; reset after the own emit).
+                            euclideousStrikeFeelBeats = kitLane ? euclideousKit.padFeel(lineIndex) : 0
                             euclideousHitSwapActive = hitSwapWholeNote != nil || layerSwapNote != nil
                             euclideousHitSwapWhole = hitSwapWholeNote != nil
                             euclideousHitSwapNote = hitSwapWholeNote ?? layerSwapNote ?? -1
@@ -5089,7 +5110,7 @@ final class Router {
                             // lanes), each strike ≤ 80 % of a 1/32 (§1.2), and the ROLL REPLACES any mask ratchet on this hit (§1.3). A FLAM or ROLL on a LONELY hit (its next hit > 2 lane-steps away) demotes to a plain ACCENT —
                             // one strike at full role velocity (amd 2 §3). GHOST/NORMAL/ACCENT (and a demoted flam/roll) just strike once at the role velocity.
                             var rollSuppressRatchet = false   // amd 2 §1.3: set when a ROLL fires on this hit ⇒ `emitHit` drops the mask ratchet below
-                            if euclideousKit.kitOn(lineIndex), pitchCount > 0 {
+                            if euclideousKit.kitOn(lineIndex), pitchCount > 0, !hitForcedGhost {   // DRUM GRID §3.2: a VARIATION-ghosted hit is a single quiet strike — no flam/roll
                                 let flam20 = 0.020 * (tempo / 60.0)
                                 let rollSpace = euclideousDrumRollSpacingBeats   // amd 2 §1.1: a fixed 1/32 note, tempo-locked (independent of rate / step / note-length / gate / gap)
                                 let rollGateCap = 0.8 * rollSpace                // amd 2 §1.2: a roll strike is no longer than 80 % of a 1/32 (= 0.1 beat)
@@ -5711,8 +5732,11 @@ final class Router {
                                 for j in 0..<pitchCount { tradeRecRaw[j] = pitchRaw[j]; tradeRecRank[j] = pitchRank[j]; tradeRecGate[j] = pitchGate[j]; tradeRecPoly[j] = polyBeats[j] }
                                 tradeRecNotesMask = notesPitchMask; tradeRecSlotBits = notesSlotBits; tradeRecHadRiff = hadRiffNote
                             }
+                            euclideousStrikeForceGhostVel = hitForcedGhost ? euclideousDrumRoleVelocity(.ghost, dyn: euclideousKit.dynOf(lineIndex)) : 0   // DRUM GRID §3.2: ghost this hit's own emit (main + mask ratchet); reset below so a traded emit is unaffected
                             if !tradeAwayNow { emitHit(asLane: lineIndex) }
                             euclideousHitSwapActive = false   // DRUM SWAP VISUAL §1: cleared after the lane's own emit, so a traded emit below is never mis-marked
+                            euclideousStrikeForceGhostVel = 0
+                            euclideousStrikeFeelBeats = 0   // DRUM GRID §3.5: reset so the echo-tail DRAIN (window top) and a traded emit are never shifted
                             if tradePushNow != 0 {
                                 for x in 0..<4 where tradePushNow & (UInt8(1) << UInt8(x)) != 0 {
                                     guard linesView[x].enabledResolved else { continue }   // a PLAY-off lane is silent, as a hocket destination is
@@ -6616,6 +6640,13 @@ final class Router {
                 hocketLiveCounts = live
                 // EMITTER CC (CC tab, Nov 2026): the per-output CC ramp pass — the ramp from the last emission to the window end, plus the mute gate (LOW once, amendment 1). Inert (no ON emitter) ⇒ byte-identical, no messages.
                 ccRampPass(windowStart: windowStart, windowEnd: windowEnd, endBeat: fBeatPos + windowBeats - 1e-9, beatsPerSample: beatsPerSample, out: out)
+                // DRUM GRID §3.6: TONE — each DRUM lane with TONE on an axis sends its CC on its OWN routed outputs (emitModCC → partOut). emitModCC's per-(cable,ch,cc) dedup ⇒ it sends ONLY when the value changed ⇒ ≤ once per window (≈ the ≤10 ms rule). TONE off ⇒ no message, byte-identical.
+                if euclideousKit.anyOn {
+                    for lane in 0..<4 where euclideousKit.kitOn(lane) && euclideousKit.padToneOn[lane] {
+                        let busMask = FourfoldPorts.busMask(lane: lane, part: .riff) | FourfoldPorts.busMask(lane: lane, part: .notes)
+                        emitModCC(cc: euclideousKit.padToneCC, value: euclideousKit.padToneValue[lane], busMask: busMask, atSample: windowStart, out: out)
+                    }
+                }
             }
             linesView = p.euclidLines   // release the scratch lines (so the next window rewrites them in place)
         default:

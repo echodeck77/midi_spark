@@ -346,6 +346,16 @@ struct EuclideousKitSnap: Equatable {
     // DRUM LANE STRIP (ferry 2026-12-01, §1.3): the Y-axis INTENSITY ladder shift (−3…+3) baked per lane in SnapshotBuilder — the ONE drum-grid value the render thread reads. A drum hit plays rank clamp(4 + this). 0 (the default, and any non-INTENSITY Y axis) ⇒ rank 4 ⇒ byte-identical. (VARIATION is deferred to the DRUM GRID engine slice.)
     var intensityShift: [Int] = [0, 0, 0, 0]
     @inline(__always) func intensityShift(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? intensityShift[lane] : 0 }
+    // DRUM GRID (ferry 2026-12-01, §3): the per-lane RESOLVED pad effects for the OTHER params (INTENSITY is `intensityShift` above), baked axis-aware in SnapshotBuilder. All-neutral ⇒ the Router adds nothing ⇒ byte-identical.
+    var padVariationLevel: [Int]    = [0, 0, 0, 0]       // §3.2 0 … 6 (0 = off)
+    var padFeelBeats:      [Double] = [0, 0, 0, 0]       // §3.5 signed onset offset in beats (step × 1/96 note)
+    var padToneOn:         [Bool]   = [false, false, false, false]   // §3.6 TONE is a parameter on one of this lane's axes
+    var padToneValue:      [Int]    = [64, 64, 64, 64]   // §3.6 the CC value the lane sends
+    var padToneCC:         Int      = 74                  // §3.6 the page-level TONE CC number
+    var dyn:               [Int]    = [100, 100, 100, 100]   // §3.2 the lane's resolved DYN — the VARIATION ghost velocity reads it
+    @inline(__always) func padVariation(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? padVariationLevel[lane] : 0 }
+    @inline(__always) func padFeel(_ lane: Int) -> Double { lane >= 0 && lane < 4 ? padFeelBeats[lane] : 0 }
+    @inline(__always) func dynOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? dyn[lane] : 100 }
     var anyOn: Bool { on.contains(true) }
     func kitOn(_ lane: Int) -> Bool { lane >= 0 && lane < 4 && on[lane] }
     @inline(__always) func note(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < notes.count ? notes[i] : 0 }

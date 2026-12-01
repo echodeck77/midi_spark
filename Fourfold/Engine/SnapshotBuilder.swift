@@ -35,7 +35,8 @@ enum SnapshotBuilder {
             var sc = SnapMachine()
             sc.transpose = Int8(max(-24, min(24, machine.transpose)))   // the active type's transpose
             sc.on = machine.onResolved   // delta §9 item 1: carry the ON assignments to the render (nil → unassigned)
-            sc.a = resolve(machine.paramsA, type: machine.type, fallback: nil)   // morph removed: the one param bag (A)
+            sc.a = resolve(machine.paramsA, type: machine.type, fallback: nil,
+                           drumPadX: doc.drumPadXResolved, drumPadY: doc.drumPadYResolved, drumToneCC: doc.drumToneCCResolved)   // morph removed: the one param bag (A)
             sc.hue = hues[machine.machineID] ?? 0   // DISPLAY hue (packed RGB) for the reel's machine-by-cell roll; 0 ⇒ UI falls back
             machines[i] = sc
             machineIndexByID[machine.machineID] = i
@@ -66,7 +67,8 @@ enum SnapshotBuilder {
                 if cell.processors?.isEmpty == true {
                     markPassthrough(&sc)                  // EXPLICIT empty chain → source-only hold-tail (bypassed identity slot)
                 } else if let chain = override ?? template, !chain.allSatisfy({ $0.bypassed }) {
-                    sc.procs = chain.map { resolve($0.params, type: $0.type, fallback: nil) }
+                    sc.procs = chain.map { resolve($0.params, type: $0.type, fallback: nil,
+                                                   drumPadX: doc.drumPadXResolved, drumPadY: doc.drumPadYResolved, drumToneCC: doc.drumToneCCResolved) }
                     sc.slotBypass = chain.map { $0.bypassed }
                     sc.bypassed = chain[0].bypassed
                 } else if override != nil || template != nil {
@@ -313,7 +315,9 @@ enum SnapshotBuilder {
     }
 
     // Map document params → flat indices. `fallback` = A-state for sparse-B inheritance.
-    private static func resolve(_ p: MachineParams, type: ProcessorType, fallback: SnapParams?) -> SnapParams {
+    // DRUM GRID (ferry 2026-12-01): the page-level pad axes are threaded in (they live on PluginState, not MachineParams) so the kit loop can bake each DRUM lane's VARIATION / FEEL / TONE effects axis-aware from the SAME lines INTENSITY reads. Defaults are the §1.3 neutrals ⇒ non-euclideous calls unaffected.
+    private static func resolve(_ p: MachineParams, type: ProcessorType, fallback: SnapParams?,
+                                drumPadX: DrumPadX = .rate, drumPadY: DrumPadY = .intensity, drumToneCC: Int = 74) -> SnapParams {
         var out = fallback ?? SnapParams()
         out.type = type
         if let v = p.octaves { out.octaves = UInt8(clamp(v, 1, 4)) }
@@ -549,6 +553,16 @@ enum SnapshotBuilder {
                         }
                         // DRUM LANE STRIP (ferry 2026-12-01, §1.3): bake the Y-axis INTENSITY shift from THIS lane (the same source the kit build reads), assuming Y = INTENSITY (the default); the doc-level block below zeroes it when the Y axis is NOT intensity. Neutral ⇒ 0 ⇒ rank 4.
                         kit.intensityShift[li] = euclideousDrumIntensityShift(step: l.drumPadYValue ?? euclideousDrumPadNeutralStep(.intensity))
+                        kit.dyn[li] = dyn   // DRUM GRID §3.2: the VARIATION ghost velocity reads the lane's DYN
+                        // DRUM GRID §3: VARIATION (Y option), FEEL (X option), TONE (either) — baked axis-aware from THIS lane's pad values (the SAME source INTENSITY reads). A param is active only on the axis carrying it; neutral ⇒ 0 ⇒ byte-identical.
+                        kit.padToneCC = drumToneCC
+                        let xp = drumPadX.param, yp = drumPadY.param
+                        let xv = l.drumPadXValue ?? euclideousDrumPadNeutralStep(xp)
+                        let yv = l.drumPadYValue ?? euclideousDrumPadNeutralStep(yp)
+                        if yp == .variation { kit.padVariationLevel[li] = euclideousDrumVariationLevel(step: yv) }
+                        if xp == .feel      { kit.padFeelBeats[li] = euclideousDrumFeelBeats(step: xv) }
+                        if xp == .tone      { kit.padToneOn[li] = true; kit.padToneValue[li] = max(0, min(127, xv)) }
+                        if yp == .tone      { kit.padToneOn[li] = true; kit.padToneValue[li] = max(0, min(127, yv)) }
                         // DRUM SWAP (ferry 2026-11-29, §1.7/§2.1): the per-lane second drum + its final Euclid pattern (rotated / custom). Off ⇒ the Router skips the swap branch.
                         if l.swapOnResolved {
                             kit.swapOn[li] = true

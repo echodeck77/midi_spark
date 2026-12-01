@@ -253,4 +253,60 @@ final class DrumEngineTests: XCTestCase {
         let offs = e.events.filter { $0.note == 60 && ($0.status == 0x80 || ($0.status == 0x90 && $0.vel == 0)) }
         XCTAssertFalse(offs.isEmpty, "and its note-off is sent (no stuck preview note) while stopped")
     }
+
+    // ── DRUM GRID (2026-12-01): VARIATION · TONE · FEEL ──────────────────────────────────────────────────────────
+
+    // §3.2 VARIATION (Y): level 6 DROPS some hits (fewer ons) and GHOSTS others (lower velocity) vs level 0 (byte-identical).
+    // A uniform-ACCENT ladder (rank 4 = accent, vel 100) makes a drop a missing on and a ghost a velocity below 100.
+    func testVariation() {
+        func onsAt(_ level: Int) -> [DrumEmitter.Ev] {
+            var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false
+            l.ladderRoles = Array(repeating: .accent, count: 8); l.dyn = 100
+            l.drumPadYValue = level
+            var st = state([l]); st.drumPadY = .variation
+            return run(st, beats: 64).laneOns(0)
+        }
+        let base = onsAt(0), varied = onsAt(6)
+        XCTAssertGreaterThan(base.count, 40, "the baseline has many hits")
+        XCTAssertTrue(base.allSatisfy { $0.vel == base[0].vel }, "level 0 is uniform (all accent)")
+        XCTAssertLessThan(varied.count, base.count, "level 6 DROPS some hits")
+        XCTAssertLessThan(varied.map { Int($0.vel) }.min() ?? 999, Int(base[0].vel), "level 6 GHOSTS some hits (lower velocity)")
+    }
+
+    // §3.6 TONE: a DRUM lane with TONE on an axis sends CC drumToneCC (default 74) at the puck value on its OWN outputs (own cable + ALL), de-duped.
+    func testTone() {
+        var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false
+        l.drumPadXValue = 100
+        var st = state([l]); st.drumPadX = .tone
+        let ccs = run(st, beats: 8).events.filter { $0.status == 0xB0 && $0.note == 74 }
+        XCTAssertFalse(ccs.isEmpty, "TONE sends CC 74")
+        XCTAssertTrue(ccs.allSatisfy { $0.vel == 100 }, "at the puck value 100")
+        XCTAssertTrue(ccs.contains { $0.cable == 1 } && ccs.contains { $0.cable == 0 }, "on the lane's output A + ALL")
+        XCTAssertLessThanOrEqual(ccs.filter { $0.cable == 1 }.count, 2, "sent on change, not every window")
+        let noTone = run(state([drumLine(note: 38)]), beats: 8).events.filter { $0.status == 0xB0 && $0.note == 74 }
+        XCTAssertTrue(noTone.isEmpty, "no TONE axis ⇒ no CC 74")
+    }
+
+    // §3.5 FEEL (X): −3 shifts a drum lane's notes earlier, +3 later (buffer-clamped, so directional here); note-offs follow.
+    func testFeel() {
+        func onsAt(_ step: Int) -> [DrumEmitter.Ev] {
+            var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false
+            l.ladderRoles = Array(repeating: .accent, count: 8); l.dyn = 100
+            l.drumPadXValue = step
+            var st = state([l]); st.drumPadX = .feel
+            return run(st, beats: 16).laneOns(0)
+        }
+        let early = onsAt(0), mid = onsAt(3), late = onsAt(6)
+        let n = min(early.count, mid.count, late.count)
+        XCTAssertGreaterThan(n, 8)
+        var earlierCount = 0, laterCount = 0
+        for i in 0..<n {
+            XCTAssertLessThanOrEqual(early[i].sample, mid[i].sample)
+            XCTAssertGreaterThanOrEqual(late[i].sample, mid[i].sample)
+            if early[i].sample < mid[i].sample { earlierCount += 1 }
+            if late[i].sample > mid[i].sample { laterCount += 1 }
+        }
+        XCTAssertGreaterThan(earlierCount, n / 2, "feel −3 pulls most hits earlier")
+        XCTAssertGreaterThan(laterCount, n / 2, "feel +3 pushes most hits later")
+    }
 }
