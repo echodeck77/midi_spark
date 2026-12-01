@@ -132,34 +132,38 @@ final class DrumGridTests: XCTestCase {
         XCTAssertEqual(euclideousDrumPadAxisText(.repeatDiv, step: 0), "OFF")
     }
 
-    // §2.2 / §6.12 — the DRUM header layout: three equal segments on the left, LINK/LATCH/gear right-aligned 8 apart, 22 tall.
-    func testHeaderLayout() {
-        let h = euclideousDrumHeaderLayout(width: 364)
-        XCTAssertEqual(h.height, 22)
-        XCTAssertEqual(h.segments.count, 3)
-        XCTAssertEqual(h.segments[0].width, h.segments[1].width, accuracy: 0.01)
-        XCTAssertEqual(h.segments[1].width, h.segments[2].width, accuracy: 0.01)
-        XCTAssertEqual(h.gear.maxX, 364, accuracy: 0.01)          // gear flush right
-        XCTAssertEqual(h.gear.width, 22)
-        XCTAssertEqual(h.gear.minX - h.latch.maxX, 8, accuracy: 0.01)   // 8 apart
-        XCTAssertEqual(h.latch.minX - h.link.maxX, 8, accuracy: 0.01)
-        XCTAssertLessThanOrEqual(h.segments[2].maxX, h.link.minX - 8 + 0.01)   // segments end a gap before LINK
-        for r in h.segments + [h.link, h.latch, h.gear] { XCTAssertEqual(r.height, 22) }
+    // AMENDMENT 1 §1.3 — the DRUM FOOT row: LINK + LATCH at the leading edge 8 apart, the gear flush right, 22 tall.
+    func testFootLayout() {
+        let f = euclideousDrumFootLayout(width: 364)
+        XCTAssertEqual(f.height, 22)
+        XCTAssertEqual(f.link.minX, 0, accuracy: 0.01)                     // LINK at the leading edge
+        XCTAssertEqual(f.latch.minX - f.link.maxX, 8, accuracy: 0.01)      // 8 apart
+        XCTAssertEqual(f.gear.maxX, 364, accuracy: 0.01)                   // gear flush right
+        XCTAssertEqual(f.gear.width, 22)
+        XCTAssertLessThanOrEqual(f.latch.maxX, f.gear.minX + 0.01)         // LATCH ends before the gear
+        for r in [f.link, f.latch, f.gear] { XCTAssertEqual(r.height, 22) }
     }
 
-    // §2.2 / §6.12 — the 2×2 pad grid fills the content area in lane-card order, 6 apart, below the 22 header + 6 gap.
+    // AMENDMENT 1 §3.2 / §4.5 — the role-glyph box is ≥ 9 pt at every layout size (a short compact band grows, taller bands keep their height).
+    func testRoleGlyphBoxHeight() {
+        XCTAssertEqual(euclideousDrumRoleGlyphHeight(bandH: 6), 9, accuracy: 0.01)    // a short compact band grows to 9
+        XCTAssertEqual(euclideousDrumRoleGlyphHeight(bandH: 9), 9, accuracy: 0.01)
+        XCTAssertEqual(euclideousDrumRoleGlyphHeight(bandH: 14), 14, accuracy: 0.01)  // a tall band keeps its own height
+        for bh in stride(from: CGFloat(4), through: 20, by: 0.5) { XCTAssertGreaterThanOrEqual(euclideousDrumRoleGlyphHeight(bandH: bh), 9) }
+    }
+
+    // AMENDMENT 1 §1.2 — the 2×2 pad grid fills the BODY rect in lane-card order, 6 apart (no header reserved).
     func testPadGridFrames() {
-        let g = euclideousDrumPadGridFrames(size: CGSize(width: 364, height: 289))
-        XCTAssertEqual(g.header, CGRect(x: 0, y: 0, width: 364, height: 22))
-        XCTAssertEqual(g.pads.count, 4)
+        let pads = euclideousDrumPadGridFrames(body: CGSize(width: 364, height: 261))
+        XCTAssertEqual(pads.count, 4)
         // lane order: 1 TL, 2 TR, 3 BL, 4 BR
-        XCTAssertEqual(g.pads[0].minX, 0, accuracy: 0.01);          XCTAssertEqual(g.pads[1].minX, g.pads[0].maxX + 6, accuracy: 0.01)
-        XCTAssertEqual(g.pads[2].minY, g.pads[0].maxY + 6, accuracy: 0.01)
-        XCTAssertEqual(g.pads[0].minX, g.pads[2].minX, accuracy: 0.01)   // columns aligned
-        XCTAssertEqual(g.pads[1].minX, g.pads[3].minX, accuracy: 0.01)
-        XCTAssertEqual(g.pads[0].minY, 28, accuracy: 0.01)              // header 22 + gap 6
-        XCTAssertEqual(g.pads[1].maxX, 364, accuracy: 0.01)            // fills the width
-        XCTAssertEqual(g.pads[3].maxY, 289, accuracy: 0.01)           // fills the height
-        for r in g.pads { XCTAssertGreaterThan(r.width, 0); XCTAssertGreaterThan(r.height, 0) }
+        XCTAssertEqual(pads[0].minX, 0, accuracy: 0.01); XCTAssertEqual(pads[0].minY, 0, accuracy: 0.01)   // fills from the body's top-left
+        XCTAssertEqual(pads[1].minX, pads[0].maxX + 6, accuracy: 0.01)
+        XCTAssertEqual(pads[2].minY, pads[0].maxY + 6, accuracy: 0.01)
+        XCTAssertEqual(pads[0].minX, pads[2].minX, accuracy: 0.01)   // columns aligned
+        XCTAssertEqual(pads[1].minX, pads[3].minX, accuracy: 0.01)
+        XCTAssertEqual(pads[1].maxX, 364, accuracy: 0.01)            // fills the width
+        XCTAssertEqual(pads[3].maxY, 261, accuracy: 0.01)            // fills the height
+        for r in pads { XCTAssertGreaterThan(r.width, 0); XCTAssertGreaterThan(r.height, 0) }
     }
 }

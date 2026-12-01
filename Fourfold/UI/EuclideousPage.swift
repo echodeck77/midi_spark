@@ -9264,25 +9264,26 @@ struct EuclideousPage: View {
         let isLayer = line.swapModeResolved == .layer   // AMENDMENT 1 §3.3: a lit cell is drawn by mode
         let cells = euclideousSwapPatternCells(width: fullWidth, height: height, labelW: labelW, of: of)
         let mask = euclideousSwapPattern(hits: line.swapHitsResolved, of: of, offset: line.swapOffsetResolved, custom: line.swapCustomResolved)
+        let dim = euclideousSwapOffDim(on: on)   // AMENDMENT 1 §3.1: SWAP off ⇒ 42 %. Baked into EVERY Canvas colour (not a view `.opacity`, which the lit-cell border escaped in the device build) so every cell AND its borders dim together.
         return AnyView(ZStack(alignment: .topLeading) {
             Canvas { ctx, _ in
                 for (j, r) in cells.enumerated() {
                     let lit = (mask >> UInt32(j)) & 1 == 1
                     let path = Path(roundedRect: r, cornerRadius: 3)
                     if lit && isLayer {   // LAYER: lane colour at 85% with a 2 pt white border
-                        ctx.fill(path, with: .color(laneCol.opacity(0.85)))
-                        ctx.stroke(path, with: .color(Color(hex: 0xF2F4F7)), lineWidth: 2)
+                        ctx.fill(path, with: .color(laneCol.opacity(0.85 * dim)))
+                        ctx.stroke(path, with: .color(Color(hex: 0xF2F4F7).opacity(dim)), lineWidth: 2)
                     } else {
-                        ctx.fill(path, with: .color(Color(hex: lit ? FourfoldStyle.card : 0x24262B)))   // the card tone (§1.5: read FourfoldStyle, not the literal)
+                        ctx.fill(path, with: .color(Color(hex: lit ? FourfoldStyle.card : 0x24262B).opacity(dim)))   // the card tone (§1.5: read FourfoldStyle, not the literal)
                         if lit {   // SWAP: hollow — #17191E + a 2 pt lane border + an inner ring
-                            ctx.stroke(path, with: .color(laneCol), lineWidth: 2)
-                            ctx.stroke(Path(roundedRect: r.insetBy(dx: 3, dy: 3), cornerRadius: 2), with: .color(laneCol.opacity(0.22)), lineWidth: 3)
+                            ctx.stroke(path, with: .color(laneCol.opacity(dim)), lineWidth: 2)
+                            ctx.stroke(Path(roundedRect: r.insetBy(dx: 3, dy: 3), cornerRadius: 2), with: .color(laneCol.opacity(0.22 * dim)), lineWidth: 3)
                         }
                     }
                 }
             }
             .frame(width: fullWidth, height: height)
-            .opacity(euclideousSwapOffDim(on: on)).allowsHitTesting(on)
+            .allowsHitTesting(on)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
@@ -9837,46 +9838,63 @@ struct EuclideousPage: View {
     private func drumPadDouble(lane: Int) { onEditDrumPad { lns in guard lane < lns.count else { return }; lns[lane].drumPadXValue = nil; lns[lane].drumPadYValue = nil } }
 
     /// §2 — the DRUM tab: a 22-tall header (the tab strip + LINK / LATCH / gear), then the 2×2 pads (or the settings page, §4).
+    // AMENDMENT 1 §1 — the DRUM tab as a clean top-to-bottom VStack: the tab strip (full width, built looks) · 6 · the body
+    // (the four pads, or the settings page) · 6 · the foot row (LINK · LATCH · gear). Nothing in the body draws over the strip
+    // or foot (a plain VStack ⇒ true by construction). The compact layout omits the strip (its 6-tab row is the strip).
     private func drumGridView(box: CGSize, showTabRow: Bool = true) -> AnyView {
         let contentW = box.width - sp8 * 2, contentH = box.height - sp8 * 2
-        let hl = euclideousDrumHeaderLayout(width: contentW)
-        let grid = euclideousDrumPadGridFrames(size: CGSize(width: contentW, height: contentH))
+        let stripH = EuclideousRiffPanelMetrics.tabRowH, footH: CGFloat = 22, gap: CGFloat = 6
+        let headUsed = showTabRow ? stripH + gap : 0
+        let bodyH = max(1, contentH - headUsed - gap - footH)
+        let pads = euclideousDrumPadGridFrames(body: CGSize(width: contentW, height: bodyH))
+        let foot = euclideousDrumFootLayout(width: contentW, height: footH)
         let xp = drumPadX.param, yp = drumPadY.param
         let gx = (0..<euclideousDrumPadStepCount(xp)).map { euclideousDrumPadStepFraction(step: $0, param: xp) }
         let gy = (0..<euclideousDrumPadStepCount(yp)).map { euclideousDrumPadStepFraction(step: $0, param: yp) }
-        let padsTop = grid.pads.first?.minY ?? (hl.height + 6)
-        return AnyView(EuclideousStackBreak { AnyView(ZStack(alignment: .topLeading) {
-            if showTabRow { riffModeRow(height: hl.height).frame(width: max(1, hl.segments.last?.maxX ?? 0), height: hl.height) }
-            EuclideousDrumHeaderTile(label: "LINK", on: drumPadLink) { onSetDrumPadLink(!drumPadLink) }.frame(width: hl.link.width, height: hl.height).offset(x: hl.link.minX)
-            EuclideousDrumHeaderTile(label: "LATCH", on: drumPadLatch) { onSetDrumPadLatch(!drumPadLatch) }.frame(width: hl.latch.width, height: hl.height).offset(x: hl.latch.minX)
-            Image(systemName: "gearshape").font(.system(size: 14)).foregroundColor(Color(hex: 0xC9CDD4))
-                .frame(width: hl.gear.width, height: hl.height).contentShape(Rectangle())
-                .onTapGesture { drumSettingsOpen.toggle() }.offset(x: hl.gear.minX)
-                .accessibilityLabel("Drum grid settings")
-            if drumSettingsOpen {
-                drumSettingsBody(width: contentW, top: padsTop, height: max(1, contentH - padsTop))
-            } else {
-                ForEach(0..<4, id: \.self) { lane in
-                    let f = grid.pads[lane]
-                    let isDrum = lane < lines.count && lines[lane].laneModeResolved == .drum
-                    EuclideousDrumPad(lane: lane, accent: lane100(laneAccents[lane % laneAccents.count]), isDrum: isDrum, link: drumPadLink,
-                                      valueText: euclideousDrumPadValueText(x: drumPadX, xStep: drumLaneXStep(lane), y: drumPadY, yStep: drumLaneYStep(lane)),
-                                      fracX: euclideousDrumPadStepFraction(step: drumLaneXStep(lane), param: xp),
-                                      fracY: euclideousDrumPadStepFraction(step: drumLaneYStep(lane), param: yp),
-                                      gridX: gx, gridY: gy, centreX: euclideousDrumPadNeutralIsCentre(xp), centreY: euclideousDrumPadNeutralIsCentre(yp), reduceMotion: reduceMotion,
-                                      onDown: { drumPadDown(lane: lane) }, onDrag: { fx, fy in drumPadDrag(lane: lane, fracX: fx, fracY: fy) },
-                                      onUp: { drumPadUp(lane: lane) }, onDoubleTap: { drumPadDouble(lane: lane) })
-                        .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+        return AnyView(EuclideousStackBreak { AnyView(VStack(spacing: 0) {
+            if showTabRow { riffModeRow(height: stripH).frame(width: contentW, height: stripH); Color.clear.frame(height: gap) }
+            ZStack(alignment: .topLeading) {   // the body — pads OR the settings page
+                if drumSettingsOpen {
+                    drumSettingsBody(width: contentW, height: bodyH)
+                } else {
+                    ForEach(0..<4, id: \.self) { lane in
+                        let f = pads[lane]
+                        let isDrum = lane < lines.count && lines[lane].laneModeResolved == .drum
+                        EuclideousDrumPad(lane: lane, accent: lane100(laneAccents[lane % laneAccents.count]), isDrum: isDrum, link: drumPadLink,
+                                          valueText: euclideousDrumPadValueText(x: drumPadX, xStep: drumLaneXStep(lane), y: drumPadY, yStep: drumLaneYStep(lane)),
+                                          fracX: euclideousDrumPadStepFraction(step: drumLaneXStep(lane), param: xp),
+                                          fracY: euclideousDrumPadStepFraction(step: drumLaneYStep(lane), param: yp),
+                                          gridX: gx, gridY: gy, centreX: euclideousDrumPadNeutralIsCentre(xp), centreY: euclideousDrumPadNeutralIsCentre(yp), reduceMotion: reduceMotion,
+                                          onDown: { drumPadDown(lane: lane) }, onDrag: { fx, fy in drumPadDrag(lane: lane, fracX: fx, fracY: fy) },
+                                          onUp: { drumPadUp(lane: lane) }, onDoubleTap: { drumPadDouble(lane: lane) })
+                            .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+                    }
                 }
-            }
+            }.frame(width: contentW, height: bodyH, alignment: .topLeading)
+            Color.clear.frame(height: gap)
+            ZStack(alignment: .topLeading) {   // the foot row: LINK · LATCH (leading) · gear (trailing)
+                EuclideousDrumHeaderTile(label: "LINK", on: drumPadLink) { onSetDrumPadLink(!drumPadLink) }.frame(width: foot.link.width, height: footH).offset(x: foot.link.minX)
+                EuclideousDrumHeaderTile(label: "LATCH", on: drumPadLatch) { onSetDrumPadLatch(!drumPadLatch) }.frame(width: foot.latch.width, height: footH).offset(x: foot.latch.minX)
+                drumSettingsGear(lit: drumSettingsOpen).frame(width: foot.gear.width, height: footH).offset(x: foot.gear.minX)
+            }.frame(width: contentW, height: footH, alignment: .topLeading)
         }
         .frame(width: contentW, height: contentH, alignment: .topLeading)) }
             .padding(sp8).frame(width: box.width, height: box.height, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card))))
     }
+    /// §1.3 the settings gear: #C9CDD4 glyph; while settings are open, lit (#EDEFF3 in a 22×22 #2A2D34 r6 square). Tap toggles.
+    private func drumSettingsGear(lit: Bool) -> some View {
+        Image(systemName: "gearshape").font(.system(size: 14)).foregroundColor(Color(hex: lit ? 0xEDEFF3 : 0xC9CDD4))
+            .frame(width: 22, height: 22)
+            .background(lit ? RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x2A2D34)) : nil)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+            .onTapGesture { drumSettingsOpen.toggle() }
+            .accessibilityLabel("Drum grid settings").accessibilityAddTraits(lit ? [.isButton, .isSelected] : [.isButton])
+    }
 
     /// §4 — the settings page in place of the pads (opened by the gear). A back arrow + rows X · Y · (CC while TONE is on an axis).
-    private func drumSettingsBody(width: CGFloat, top: CGFloat, height: CGFloat) -> some View {
+    // AMENDMENT 1 §2 — the settings page sits at the TOP of the body (no offset); rows: back arrow · X · Y · (CC while TONE).
+    private func drumSettingsBody(width: CGFloat, height: CGFloat) -> some View {
         let rowH: CGFloat = 34, gap: CGFloat = 10
         let toneShown = drumPadX == .tone || drumPadY == .tone
         return VStack(alignment: .leading, spacing: gap) {
@@ -9896,7 +9914,6 @@ struct EuclideousPage: View {
             Spacer(minLength: 0)
         }
         .frame(width: width, height: height, alignment: .topLeading)
-        .offset(y: top - rowH - gap - 34)   // sit the back/header row where the first pad row's top is, leaving the panel header above
         .accessibilityElement(children: .contain)
     }
     /// One labelled segmented choice row (the shared selected look).
@@ -9999,6 +10016,8 @@ struct EuclideousPage: View {
         let open = stack ? stackChanceOpen : riffChanceOpen
         let set = stack ? gridChance.stackSet : gridChance.riffSet
         let toggleRect = stack ? euclideousStackChanceToggleRect(box: box) : euclideousRiffChanceToggleRect(box: box)
+        // DRUM GRID AMENDMENT 1 §1.4: the % toggle + editor belong to the RIFF and STACK tabs only — nothing of the riff/stack grids draws or responds on the DRUM tab.
+        if riffPanelTab != .drum {
         ZStack(alignment: .topLeading) {
             if open {
                 // §6.1: a touch not on the GRID / a ladder button / a slider / the toggle closes. The close-catcher is the bottom layer; the grid-cell consume-region (next) and the editor's own controls sit above it and swallow their touches.
@@ -10013,6 +10032,7 @@ struct EuclideousPage: View {
             }
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
+        }
     }
 
     /// GRID CHANCE §5.3 (amendment 1, A5): while the RIFF chance SLIDERS cover the grid, the live arrows + stack dots must stay ABOVE them. The grid's own `riffPanelOverlay` sits under the chance overlay (zIndex 8), so this paints a second, hit-test-free copy at the page's top (zIndex 9). Only while an axis is chosen on the RIFF grid — the stack grid's live look lives in its cells, which dim by design (§5.3).

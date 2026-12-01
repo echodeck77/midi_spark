@@ -1250,3 +1250,5 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
   - The drum hit looks read in all four lane colours — normal (lane fill), hollow SWAP, lane+white-border LAYER, white flash while a second drum sounds.
   - The §3.4 dims read: PLAY DRUM off ⇒ the top glyphs + normal hits at 42 %; PLAY SWAP off ⇒ the bottom chips + second-drum hits at 42 %.
   - The §4.2 VISUAL dims NOT yet applied (functionally inert already — the engine ignores a drum lane's riff/stack): the riff-panel STACK grid column/ranks, the ribbon toggles, the stack emitter toggles and grid CHANCE for a drum lane. And the MIX riff-row "DRUM" text label (no row text slot in MIX v2).
+
+- DRUM GRID AMENDMENT 1 (2026-12-01): the DRUM tab + its FOOT row (LINK · LATCH · gear) read correctly in AUM's compact layout and full screen and in the standalone app; opening settings replaces only the pads (never covers the tab strip or foot); the SWAP-off pattern reads as off (42 %, lit borders included) and the strip's role glyphs are tell-apart-able at the compact band height (the ≥9 pt box, taken from the hits).

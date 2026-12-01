@@ -13602,39 +13602,30 @@ func euclideousDrumPadValueText(x: DrumPadX, xStep: Int, y: DrumPadY, yStep: Int
     euclideousDrumPadAxisText(x.param, step: xStep) + " · " + euclideousDrumPadAxisText(y.param, step: yStep)
 }
 
-/// §2.2 — the DRUM tab's header row (22 tall): three EQUAL tab segments on the left, then LINK, LATCH and the gear
-/// right-aligned, 8 apart. LINK/LATCH widths are padding-0-10 around the 9 pt labels (fixed estimates — device-owed);
-/// the gear is 22×22. Segments fill the width left of the controls. All rects share y 0, height 22.
-struct EuclideousDrumHeaderLayout: Equatable { var segments: [CGRect]; var link: CGRect; var latch: CGRect; var gear: CGRect; var height: CGFloat }
-func euclideousDrumHeaderLayout(width: CGFloat, height: CGFloat = 22,
-                                linkW: CGFloat = 46, latchW: CGFloat = 54, gearW: CGFloat = 22, gap: CGFloat = 8) -> EuclideousDrumHeaderLayout {
-    let gearX  = width - gearW
-    let latchX = gearX - gap - latchW
-    let linkX  = latchX - gap - linkW
-    let segsRight = linkX - gap                         // the segments end a gap before LINK
-    let segsW = max(0, segsRight)
-    let segW = max(0, (segsW - 2 * 2) / 3)              // 3 equal segments, 2 pt between (the RIFF|STACK strip's inset)
-    let segments = (0..<3).map { CGRect(x: CGFloat($0) * (segW + 2), y: 0, width: segW, height: height) }
-    return EuclideousDrumHeaderLayout(segments: segments,
-                                      link:  CGRect(x: linkX,  y: 0, width: linkW,  height: height),
-                                      latch: CGRect(x: latchX, y: 0, width: latchW, height: height),
-                                      gear:  CGRect(x: gearX,  y: 0, width: gearW,  height: height),
-                                      height: height)
+/// AMENDMENT 1 §3.2 — the role-glyph box on the lane strip is at least 9 pt tall at EVERY layout size (the per-part band `hH`
+/// is ≈ round(T × 0.2) ≈ 9 at T 44 and smaller on narrow layouts, which rendered the glyph as illegible ticks/dots). When
+/// `bandH` is shorter, the box takes the extra height DOWN from the strip's hit band rather than shrinking the glyph.
+func euclideousDrumRoleGlyphHeight(bandH: CGFloat) -> CGFloat { max(9, bandH) }
+
+/// AMENDMENT 1 §1.3 — the DRUM tab's FOOT row (22 tall): LINK + LATCH at the leading edge, 8 apart (padding-0-10 around
+/// the 9 pt labels — fixed estimates, device-owed); the 22×22 gear at the trailing edge. The tab strip is the full-width
+/// `riffModeRow` above the body — NOT part of this row (AMENDMENT 1 §1.1 moved these controls out of the header).
+struct EuclideousDrumFootLayout: Equatable { var link: CGRect; var latch: CGRect; var gear: CGRect; var height: CGFloat }
+func euclideousDrumFootLayout(width: CGFloat, height: CGFloat = 22,
+                              linkW: CGFloat = 46, latchW: CGFloat = 54, gearW: CGFloat = 22, gap: CGFloat = 8) -> EuclideousDrumFootLayout {
+    EuclideousDrumFootLayout(link:  CGRect(x: 0,                     y: 0, width: linkW,  height: height),
+                             latch: CGRect(x: linkW + gap,           y: 0, width: latchW, height: height),
+                             gear:  CGRect(x: max(0, width - gearW),  y: 0, width: gearW,  height: height),
+                             height: height)
 }
 
-/// §2.2 — the four XY pads in a 2×2 filling the panel content area (`size`), in lane-card order (lane 1 TL, 2 TR, 3 BL, 4 BR),
-/// 6 apart. `headerH` (the 22 header) + `headerGap` (6) sit above. Pads split the width and the remaining height evenly.
-struct EuclideousDrumPadGrid: Equatable { var header: CGRect; var pads: [CGRect] }
-func euclideousDrumPadGridFrames(size: CGSize, headerH: CGFloat = 22, headerGap: CGFloat = 6, padGap: CGFloat = 6) -> EuclideousDrumPadGrid {
-    let header = CGRect(x: 0, y: 0, width: size.width, height: headerH)
-    let top = headerH + headerGap
-    let padsAreaH = max(0, size.height - top)
+/// AMENDMENT 1 §1.2 — the four XY pads in a 2×2 filling the BODY rect (`body`), in lane-card order (lane 1 TL, 2 TR, 3 BL,
+/// 4 BR), 6 apart. The body is the region between the tab strip (+6) and the foot row (+6); the pads own all of it.
+func euclideousDrumPadGridFrames(body size: CGSize, padGap: CGFloat = 6) -> [CGRect] {
     let padW = max(0, (size.width - padGap) / 2)
-    let padH = max(0, (padsAreaH - padGap) / 2)
-    let col: [CGFloat] = [0, padW + padGap]
-    let row: [CGFloat] = [top, top + padH + padGap]
-    let pads = [(0, 0), (1, 0), (0, 1), (1, 1)].map { (c, r) in CGRect(x: col[c], y: row[r], width: padW, height: padH) }   // 1 TL, 2 TR, 3 BL, 4 BR
-    return EuclideousDrumPadGrid(header: header, pads: pads)
+    let padH = max(0, (size.height - padGap) / 2)
+    let col: [CGFloat] = [0, padW + padGap], row: [CGFloat] = [0, padH + padGap]
+    return [(0, 0), (1, 0), (0, 1), (1, 1)].map { (c, r) in CGRect(x: col[c], y: row[r], width: padW, height: padH) }   // 1 TL, 2 TR, 3 BL, 4 BR
 }
 
 // MARK: - DRUM SWAP VISUAL (2026-11-30)

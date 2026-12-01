@@ -320,10 +320,10 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
     // §5: the shared CC trace (over the cells, under the glyphs).
     if let cc = d.cc { laneStripDrawCC(&ctx, cc, playhead: cc.playhead) }
 
-    // §3.1 top row — the role glyph over each hit (no riff chips). #8A909A at rest, #F2F4F7 while the hit sounds; dims with PLAY DRUM.
+    // §3.1 top row — the role glyph over each hit (no riff chips). AMENDMENT 1 §3.2: #AEB3BB at rest, #F2F4F7 while the hit sounds; dims with PLAY DRUM.
     if let role = d.drumRole {
         for i in 0..<n where isHitCell(i) {
-            let colour = (riffRing(i) ? Color(hex: 0xF2F4F7) : Color(hex: 0x8A909A)).opacity(drumDim)
+            let colour = (riffRing(i) ? Color(hex: 0xF2F4F7) : Color(hex: 0xAEB3BB)).opacity(drumDim)
             drawDrumRoleGlyph(&ctx, centerX: d.frames.cells[i].midX, bandTop: d.frames.headerY, bandH: d.frames.bands.hH, role: role, colour: colour)
         }
     }
@@ -361,8 +361,9 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
 /// §3.3 — the role glyph as Canvas (the SwiftUI `ladderGlyph`'s shapes): GHOST dot, NORMAL short bar, ACCENT tall bar, FLAM
 /// small + tall, ROLL three bars. Bottom-aligned in the band, centred on `centerX`, scaled so the tall bar (15) fills the band.
 func drawDrumRoleGlyph(_ ctx: inout GraphicsContext, centerX: CGFloat, bandTop: CGFloat, bandH: CGFloat, role: EuclideousDrumRole, colour: Color) {
-    let s = max(0.1, bandH / 15.0)
-    let bottom = bandTop + bandH
+    let boxH = euclideousDrumRoleGlyphHeight(bandH: bandH)   // AMENDMENT 1 §3.2: a ≥9 pt box (extends down into the hits when the band is shorter) so the glyph never shrinks to ticks/dots
+    let s = max(0.1, boxH / 15.0)
+    let bottom = bandTop + boxH
     func bar(_ cx: CGFloat, _ w: CGFloat, _ h: CGFloat, _ op: Double = 1) {
         let rect = CGRect(x: cx - w * s / 2, y: bottom - h * s, width: w * s, height: h * s)
         ctx.fill(RoundedRectangle(cornerRadius: 1).path(in: rect), with: .color(colour.opacity(op)))
