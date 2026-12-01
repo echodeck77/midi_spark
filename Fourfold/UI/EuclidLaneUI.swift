@@ -226,14 +226,18 @@ struct EuclidLaneBox: View {
         .overlay(alignment: .topLeading) {
             if strip != nil, compact {
                 let railH = LaneStripBandMetrics.railH
+                // DRUM LANE STRIP (ferry 2026-12-01 fix): a DRUM lane keeps BOTH bands reserved (`riffPartOn`/`notesPartOn` forced true, so the role glyphs / second-drum chips aren't overrun by the cells), so the RAIL must read the
+                // actual play state (`playDrumOn`/`playSwapOn`) instead — else PLAY DRUM off still showed a bright top rail ("looks active when disabled"). A MELODIC lane reads the part flags as before (the band and the rail agree).
+                let riffRailOn = (strip?.drum ?? false) ? (strip?.playDrumOn ?? false) : (strip?.riffPartOn ?? false)
+                let stackRailOn = (strip?.drum ?? false) ? (strip?.playSwapOn ?? false) : (strip?.notesPartOn ?? false)
                 ZStack(alignment: .topLeading) {
                     accent.frame(width: max(0, width - badgeReserve), height: railH)             // riff: top edge
-                        .opacity((strip?.riffPartOn ?? false) ? 1 : 0)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: strip?.riffPartOn ?? false)   // COMPACT+STRIP STYLE §4.3: 0.15 s (was 0.12)
+                        .opacity(riffRailOn ? 1 : 0)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: riffRailOn)   // COMPACT+STRIP STYLE §4.3: 0.15 s (was 0.12)
                     accent.frame(width: max(0, width - leadReserve), height: railH)               // stack: bottom edge
                         .offset(x: leadReserve, y: max(0, height - railH))
-                        .opacity((strip?.notesPartOn ?? false) ? 1 : 0)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: strip?.notesPartOn ?? false)   // COMPACT+STRIP STYLE §4.3: 0.15 s (was 0.12)
+                        .opacity(stackRailOn ? 1 : 0)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: stackRailOn)   // COMPACT+STRIP STYLE §4.3: 0.15 s (was 0.12)
                 }
                 .frame(width: width, height: height, alignment: .topLeading)
                 .opacity(soloDim ? EuclideousLaneDimStyle.opacity : 1)   // §6.3: a solo-silenced lane dims the rails with the rest of the strip
