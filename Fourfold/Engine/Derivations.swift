@@ -13500,6 +13500,138 @@ func euclideousDrumRoleSounds(_ role: EuclideousDrumRole, nextHitSteps: Double) 
     return role
 }
 
+// MARK: - DRUM GRID (ferry 2026-11-30)
+
+/// §1.1 the X axis's parameter. Unknown stored ⇒ RATE (tolerant via the model's synthesized decode + `drumPadXResolved`).
+enum DrumPadX: String, Codable, Equatable { case rate = "RATE", repeatDiv = "REPEAT", feel = "FEEL", tone = "TONE" }
+/// §1.1 the Y axis's parameter. Unknown stored ⇒ INTENSITY.
+enum DrumPadY: String, Codable, Equatable { case intensity = "INTENSITY", variation = "VARIATION", tone = "TONE" }
+/// The six distinct drum-pad parameters — the identity the pure step/neutral/effect helpers key on (X and Y map onto it).
+enum DrumPadParam: Equatable { case rate, repeatDiv, feel, tone, intensity, variation }
+extension DrumPadX { var param: DrumPadParam { switch self { case .rate: return .rate; case .repeatDiv: return .repeatDiv; case .feel: return .feel; case .tone: return .tone } } }
+extension DrumPadY { var param: DrumPadParam { switch self { case .intensity: return .intensity; case .variation: return .variation; case .tone: return .tone } } }
+
+/// §3 — how many discrete steps a parameter has (TONE is continuous 0…127, reported as 128 positions).
+func euclideousDrumPadStepCount(_ p: DrumPadParam) -> Int {
+    switch p {
+    case .rate:      return 5    // ×¼ ×½ ×1 ×2 ×4
+    case .repeatDiv: return 4    // OFF 1/8 1/16 1/32
+    case .feel:      return 7    // −3 … +3
+    case .tone:      return 128  // 0 … 127
+    case .intensity: return 7    // −3 … +3
+    case .variation: return 7    // 0 … 6
+    }
+}
+/// §3 — the parameter's NEUTRAL step index (the value a puck returns/resets to): RATE/FEEL/INTENSITY centred, REPEAT/VARIATION at one end, TONE 64.
+func euclideousDrumPadNeutralStep(_ p: DrumPadParam) -> Int {
+    switch p {
+    case .rate:      return 2    // ×1 (centre)
+    case .repeatDiv: return 0    // OFF (left)
+    case .feel:      return 3    // 0 (centre)
+    case .tone:      return 64   // neutral 64 (centre)
+    case .intensity: return 3    // 0 (centre)
+    case .variation: return 0    // 0 (bottom)
+    }
+}
+/// §3 — the parameter's neutral the AXIS carries (identical to the step; a lane whose stored value is nil reads this).
+func euclideousDrumPadNeutral(_ p: DrumPadParam) -> Int { euclideousDrumPadNeutralStep(p) }
+/// §3 — true when the parameter's neutral sits at the CENTRE (draws a centre line on the pad, §2.2): RATE/FEEL/INTENSITY (and TONE at 64).
+func euclideousDrumPadNeutralIsCentre(_ p: DrumPadParam) -> Bool { p == .rate || p == .feel || p == .intensity || p == .tone }
+
+/// §2.4 — snap a 0…1 axis fraction (0 = left/bottom, 1 = right/top) to the NEAREST step index for `p`. TONE is unsnapped (round to 0…127).
+func euclideousDrumPadSnapToStep(fraction f: Double, param p: DrumPadParam) -> Int {
+    let n = euclideousDrumPadStepCount(p)
+    let clamped = max(0.0, min(1.0, f))
+    return max(0, min(n - 1, Int((clamped * Double(n - 1)).rounded())))
+}
+/// The inverse: a step index → its 0…1 fraction along the axis (for drawing the puck / grid lines).
+func euclideousDrumPadStepFraction(step: Int, param p: DrumPadParam) -> Double {
+    let n = euclideousDrumPadStepCount(p); guard n > 1 else { return 0 }
+    return Double(max(0, min(n - 1, step))) / Double(n - 1)
+}
+
+/// §3.3 — RATE multiplier from the step index: ×¼ ×½ ×1 ×2 ×4 (neutral ×1 at step 2).
+func euclideousDrumRateMultiplier(step: Int) -> Double { [0.25, 0.5, 1.0, 2.0, 4.0][max(0, min(4, step))] }
+/// §3.4 — REPEAT division in BEATS from the step index: OFF ⇒ 0; 1/8 ⇒ 0.5; 1/16 ⇒ 0.25; 1/32 ⇒ 0.125 (a quarter = 1 beat).
+func euclideousDrumRepeatDivBeats(step: Int) -> Double { [0.0, 0.5, 0.25, 0.125][max(0, min(3, step))] }
+/// §3.5 — FEEL signed step from the index (−3 … +3, neutral 0 at step 3).
+func euclideousDrumFeelSteps(step: Int) -> Int { max(0, min(6, step)) - 3 }
+/// §3.5 — FEEL time offset in BEATS: step × 1/96 note (a third of a 1/32; a quarter = 1 beat ⇒ 1/96 = 1/24 beat). Negative = earlier.
+func euclideousDrumFeelBeats(step: Int) -> Double { Double(euclideousDrumFeelSteps(step: step)) / 24.0 }
+/// §3.1 — INTENSITY signed ladder shift from the index (−3 … +3, neutral 0 at step 3). Added to the DRUM LADDER 2.3 riff shift before the clamp.
+func euclideousDrumIntensityShift(step: Int) -> Int { max(0, min(6, step)) - 3 }
+/// §3.2 — VARIATION level from the index (0 … 6, neutral 0).
+func euclideousDrumVariationLevel(step: Int) -> Int { max(0, min(6, step)) }
+/// §3.2 — the change probability as a percent: 8 × level.
+func euclideousDrumVariationPct(level v: Int) -> Int { 8 * max(0, min(6, v)) }
+
+/// §3.2 — per-hit VARIATION decision on the render thread, from `splitmix64Mix` (the grid-chance idiom), replay-exact and
+/// allocation-free. At level v a hit is CHANGED with probability 8·v %; a changed hit is DROPPED half the time and played as a
+/// GHOST the other half. Independent of the SWAP count (§3.2). Keyed on (lane, step-since-melody-origin) with its own salt.
+enum EuclideousDrumVariation: Equatable { case keep, drop, ghost }
+let euclideousDrumVariationSalt: UInt64 = 0x4452_554D_5641_5249   // "DRUMVARI" — distinct from the mask / RATCHET / NOTES / grid / CANON-SLIP / FILL salts
+@inline(__always) func euclideousDrumVariationDecision(level v: Int, lane: Int, step: Int64) -> EuclideousDrumVariation {
+    guard v > 0 else { return .keep }
+    let x = UInt64(bitPattern: step) &* 0x9E37_79B9_7F4A_7C15
+          &+ UInt64(truncatingIfNeeded: lane)
+          &+ euclideousDrumVariationSalt
+    let h = splitmix64Mix(x)
+    if Int(h % 100) >= euclideousDrumVariationPct(level: v) { return .keep }   // not changed this hit
+    return ((h >> 40) & 1) == 0 ? .drop : .ghost                               // changed: half dropped, half ghost
+}
+
+/// §2.3 — a parameter's value LABEL for one axis at step `s`. Signed params (FEEL / INTENSITY) always show a sign incl. "+0";
+/// RATE "×2" / "×½" / "×¼"; REPEAT "OFF" / "1/8" / "1/16" / "1/32"; VARIATION the plain level; TONE the raw 0…127.
+func euclideousDrumPadAxisText(_ p: DrumPadParam, step s: Int) -> String {
+    switch p {
+    case .rate:      return ["×¼", "×½", "×1", "×2", "×4"][max(0, min(4, s))]
+    case .repeatDiv: return ["OFF", "1/8", "1/16", "1/32"][max(0, min(3, s))]
+    case .feel:      let v = euclideousDrumFeelSteps(step: s);      return v >= 0 ? "+\(v)" : "−\(-v)"   // U+2212 minus, matching the spec's typography
+    case .intensity: let v = euclideousDrumIntensityShift(step: s); return v >= 0 ? "+\(v)" : "−\(-v)"
+    case .variation: return "\(euclideousDrumVariationLevel(step: s))"
+    case .tone:      return "\(max(0, min(127, s)))"
+    }
+}
+/// §2.3 — the puck's two-value label, X first: e.g. "×2 · +1", "1/16 · −2", "96 · 3".
+func euclideousDrumPadValueText(x: DrumPadX, xStep: Int, y: DrumPadY, yStep: Int) -> String {
+    euclideousDrumPadAxisText(x.param, step: xStep) + " · " + euclideousDrumPadAxisText(y.param, step: yStep)
+}
+
+/// §2.2 — the DRUM tab's header row (22 tall): three EQUAL tab segments on the left, then LINK, LATCH and the gear
+/// right-aligned, 8 apart. LINK/LATCH widths are padding-0-10 around the 9 pt labels (fixed estimates — device-owed);
+/// the gear is 22×22. Segments fill the width left of the controls. All rects share y 0, height 22.
+struct EuclideousDrumHeaderLayout: Equatable { var segments: [CGRect]; var link: CGRect; var latch: CGRect; var gear: CGRect; var height: CGFloat }
+func euclideousDrumHeaderLayout(width: CGFloat, height: CGFloat = 22,
+                                linkW: CGFloat = 46, latchW: CGFloat = 54, gearW: CGFloat = 22, gap: CGFloat = 8) -> EuclideousDrumHeaderLayout {
+    let gearX  = width - gearW
+    let latchX = gearX - gap - latchW
+    let linkX  = latchX - gap - linkW
+    let segsRight = linkX - gap                         // the segments end a gap before LINK
+    let segsW = max(0, segsRight)
+    let segW = max(0, (segsW - 2 * 2) / 3)              // 3 equal segments, 2 pt between (the RIFF|STACK strip's inset)
+    let segments = (0..<3).map { CGRect(x: CGFloat($0) * (segW + 2), y: 0, width: segW, height: height) }
+    return EuclideousDrumHeaderLayout(segments: segments,
+                                      link:  CGRect(x: linkX,  y: 0, width: linkW,  height: height),
+                                      latch: CGRect(x: latchX, y: 0, width: latchW, height: height),
+                                      gear:  CGRect(x: gearX,  y: 0, width: gearW,  height: height),
+                                      height: height)
+}
+
+/// §2.2 — the four XY pads in a 2×2 filling the panel content area (`size`), in lane-card order (lane 1 TL, 2 TR, 3 BL, 4 BR),
+/// 6 apart. `headerH` (the 22 header) + `headerGap` (6) sit above. Pads split the width and the remaining height evenly.
+struct EuclideousDrumPadGrid: Equatable { var header: CGRect; var pads: [CGRect] }
+func euclideousDrumPadGridFrames(size: CGSize, headerH: CGFloat = 22, headerGap: CGFloat = 6, padGap: CGFloat = 6) -> EuclideousDrumPadGrid {
+    let header = CGRect(x: 0, y: 0, width: size.width, height: headerH)
+    let top = headerH + headerGap
+    let padsAreaH = max(0, size.height - top)
+    let padW = max(0, (size.width - padGap) / 2)
+    let padH = max(0, (padsAreaH - padGap) / 2)
+    let col: [CGFloat] = [0, padW + padGap]
+    let row: [CGFloat] = [top, top + padH + padGap]
+    let pads = [(0, 0), (1, 0), (0, 1), (1, 1)].map { (c, r) in CGRect(x: col[c], y: row[r], width: padW, height: padH) }   // 1 TL, 2 TR, 3 BL, 4 BR
+    return EuclideousDrumPadGrid(header: header, pads: pads)
+}
+
 // MARK: - DRUM SWAP VISUAL (2026-11-30)
 
 /// §2.2 — a swap-chip's natural width: ≥ 14, else ~5 pt per character + 2 pt padding each side (7 pt heavy monospaced).

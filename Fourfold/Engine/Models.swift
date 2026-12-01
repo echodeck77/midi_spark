@@ -925,6 +925,12 @@ struct EuclidLine: Codable, Equatable {
     var ladderRolesResolved: [EuclideousDrumRole] { guard let r = ladderRoles, r.count == 8 else { return EuclidLine.defaultLadder }; return r }
     /// §1.2: DYN 0…100, nil ⇒ 100.
     var dynResolved: Int { max(0, min(100, Int(dyn ?? 100))) }
+    // DRUM GRID (ferry 2026-11-30, §1.2): this drum lane's puck position on each axis — a STEP INDEX into the axis's current
+    // parameter (or a raw 0…127 for TONE), nil ⇒ the parameter's neutral (resolved in SnapshotBuilder, which knows the axis).
+    // Pad movement writes these LIVE with no undo; saved with the session (§1.1). The engine reads the resolved effect off
+    // `EuclideousKitSnap`, not these raw fields.
+    var drumPadXValue: Int? = nil
+    var drumPadYValue: Int? = nil
     /// §3.1: nil (own) or a legal 0…3 that is not this lane; any out-of-range or self value resolves to own here (the stored value
     /// is cleaned at load by `normalizeEuclidFromAtLoad`; this is the render-thread-safe read). Mirrors `riffSourceLaneResolved`.
     func euclidFromResolved(ownLane: Int) -> Int? { guard let s = euclidFrom, s >= 0, s < 4, s != ownLane else { return nil }; return s }
@@ -1558,6 +1564,9 @@ extension EuclidLine {
         swapMode = (try? c.decodeIfPresent(EuclideousSwapMode.self, forKey: .swapMode)).flatMap { $0 }   // AMENDMENT 1 (§1.1): nil / unknown ⇒ SWAP
         ladderRoles = (try? c.decodeIfPresent([EuclideousDrumRole].self, forKey: .ladderRoles)).flatMap { $0 }   // DRUM LADDER (§1.1): nil ⇒ the default ladder
         dyn = (try? c.decodeIfPresent(UInt8.self, forKey: .dyn)).flatMap { $0 }
+        // DRUM GRID (§1.2): the custom decoder must read each puck field, or a latched puck is lost on load.
+        drumPadXValue = (try? c.decodeIfPresent(Int.self, forKey: .drumPadXValue)).flatMap { $0 }
+        drumPadYValue = (try? c.decodeIfPresent(Int.self, forKey: .drumPadYValue)).flatMap { $0 }
         // DRUM SWAP §1.4: KIT mode is removed — a stored KIT lane (laneMode .kit, or the kitOn+KIT migration) opens as DRUM on its kit's rank-1 note (else the per-lane DRUM default). The kit fields stay decodable; they are no longer read or written.
         if laneModeResolvedRaw == .kit {
             if drumNote == nil, let k = kitNotes?.first { drumNote = min(127, k) }
@@ -4254,6 +4263,19 @@ struct PluginState: Codable, Equatable {
     // axis under 100) is enforced by the UI (§4) and repaired at load by `normalizeGridChanceAtLoad` (keep rank, reset the other).
     var euclideousGridChance: EuclideousGridChance? = nil
     var euclideousGridChanceResolved: EuclideousGridChance { euclideousGridChance ?? EuclideousGridChance() }
+    // DRUM GRID (ferry 2026-11-30, §1.1): the four XY pads' axis assignment, LINK / LATCH, and the TONE CC number.
+    // Page-level, additive-Optional (synthesized Codable tolerates absence), saved; settings changes are undoable (pad
+    // movement is not, §1.4). §1.3 defaults: X RATE, Y INTENSITY, LINK/LATCH off, CC 74.
+    var drumPadX: DrumPadX? = nil
+    var drumPadY: DrumPadY? = nil
+    var drumPadLink: Bool? = nil
+    var drumPadLatch: Bool? = nil
+    var drumToneCC: UInt8? = nil
+    var drumPadXResolved: DrumPadX { drumPadX ?? .rate }
+    var drumPadYResolved: DrumPadY { drumPadY ?? .intensity }
+    var drumPadLinkResolved: Bool { drumPadLink ?? false }
+    var drumPadLatchResolved: Bool { drumPadLatch ?? false }
+    var drumToneCCResolved: Int { max(0, min(127, Int(drumToneCC ?? 74))) }
     // KIT CARD V2 (ferry 2026-11-26, §1.2): the session DEFAULT KIT — the kit every lane with `kitFollowsDefault` true plays/shows
     // (§2). nil ⇒ the GM kit @100 (§1.3); `defaultKitIsCustom` false ⇒ label GM, true ⇒ CUSTOM. Additive-Optional, saved. The
     // engine reads the per-lane EFFECTIVE kit (baked in SnapshotBuilder), never these directly (§1.7).
