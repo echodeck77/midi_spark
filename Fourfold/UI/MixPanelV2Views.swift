@@ -219,6 +219,9 @@ struct EuclideousMixV2BandView: View {
             RoundedRectangle(cornerRadius: 8).fill(Color(hex: notes ? 0x131418 : 0x1E2025)).frame(width: f.plate.width, height: f.plate.height)
                 .offset(x: f.plate.minX, y: f.plate.minY), alignment: .topLeading)
         .opacity(holdDim ? EuclideousLaneDimStyle.opacity : 1)   // §5.2 the hold trace dims rows that don't reach the held output; restored at once on release
+        // DRUM LANE STRIP (ferry 2026-12-01, §4.3): on a DRUM lane the RIFF row carries all the drum's notes (both drums emit on the riff part); the STACK (NOTES) row is redundant — drawn at 42 %, inert.
+        .opacity(notes && line.laneModeResolved == .drum ? EuclideousLaneDimStyle.opacity : 1)
+        .allowsHitTesting(!(notes && line.laneModeResolved == .drum))
     }
 
     /// OCT (§4.8): "OCT" centred in the top 9, then the five boxes in the remaining height less 2; the touch frame is each box's width by the row.

@@ -33,20 +33,14 @@ final class DrumLadderTests: XCTestCase {
         XCTAssertEqual((1...8).map { euclideousDrumRiffShift(rank: $0) }, [-3, -2, -1, 0, 0, 1, 2, 3])
     }
 
-    // §5.4 — rank choice.
-    func testRankChoice() {
-        // stack only ⇒ the stack's ranks (clamped to 8, <1 dropped)
-        XCTAssertEqual(euclideousDrumRankChoice(riffOn: false, notesOn: true, riffRank: 0, stackRanks: [2, 5, 7]), [2, 5, 7])
-        // riff only ⇒ the riff's rank
-        XCTAssertEqual(euclideousDrumRankChoice(riffOn: true, notesOn: false, riffRank: 4, stackRanks: []), [4])
-        // both ⇒ stack + shift(riff), highest wins. riff rank 8 ⇒ shift +3: {2,5,7}→{5,8,10→8} ⇒ highest 8
-        XCTAssertEqual(euclideousDrumRankChoice(riffOn: true, notesOn: true, riffRank: 8, stackRanks: [2, 5, 7]), [8])
-        // both, riff rank 1 ⇒ shift −3: {2,5,7}→{-1 drop, 2, 4} ⇒ highest 4
-        XCTAssertEqual(euclideousDrumRankChoice(riffOn: true, notesOn: true, riffRank: 1, stackRanks: [2, 5, 7]), [4])
-        // both, a shift that drops every stack rank below 1 ⇒ silence
-        XCTAssertEqual(euclideousDrumRankChoice(riffOn: true, notesOn: true, riffRank: 1, stackRanks: [1, 2]), [])  // 1-3=-2 drop, 2-3=-1 drop
-        // neither ⇒ nothing
-        XCTAssertEqual(euclideousDrumRankChoice(riffOn: false, notesOn: false, riffRank: 4, stackRanks: [2]), [])
+    // DRUM LANE STRIP (ferry 2026-12-01, §1.3/§6.3) — the played rank is the MIDDLE rung (4) + the Y INTENSITY shift, clamped:
+    // above 8 ⇒ 8, below 1 ⇒ nil (the hit drops). The riff/stack ranks are no longer consulted (DRUM LADDER 2.3 + euclideousDrumRankChoice retired).
+    func testPlayedRank() {
+        XCTAssertEqual(euclideousDrumPlayedRank(intensityShift: 0), 4, "neutral ⇒ the middle rung")
+        XCTAssertEqual(euclideousDrumPlayedRank(intensityShift: 2), 6, "+2 ⇒ rank 6")
+        XCTAssertEqual(euclideousDrumPlayedRank(intensityShift: -3), 1, "−3 ⇒ rank 1 (the INTENSITY floor)")
+        XCTAssertEqual(euclideousDrumPlayedRank(intensityShift: 4), 8, "above 8 clamps to 8 (+4 ⇒ 8)")
+        XCTAssertNil(euclideousDrumPlayedRank(intensityShift: -4), "below 1 ⇒ nil (the hit drops)")
     }
 
     // §3.4 — the role cycle: ghost → normal → accent → flam → roll → ghost.

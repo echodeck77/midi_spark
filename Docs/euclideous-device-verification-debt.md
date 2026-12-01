@@ -1244,3 +1244,9 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
   - Rolls rise audibly (60 → 100 %) at various tempi and step rates.
   - A flam/roll on an isolated hit (> 2 steps clear) now reads as a clean accent, not a mistimed roll.
   - §3's next-hit lookahead ignores FILL/ALT extra hits — check a FILL region doesn't wrongly demote a roll that is actually dense once filled.
+- **DRUM LANE STRIP (ferry 2026-12-01):**
+  - The role glyphs on the strip's top row are legible at 16 steps at real size (ghost dot / short bar / tall bar / small+tall / three bars, scaled to the small header band).
+  - PLAY SWAP muting the open hats on a hat lane is quick and obvious during playback (the right button reads SWAP/LAYER, dims + inert with swapOn off).
+  - The drum hit looks read in all four lane colours — normal (lane fill), hollow SWAP, lane+white-border LAYER, white flash while a second drum sounds.
+  - The §3.4 dims read: PLAY DRUM off ⇒ the top glyphs + normal hits at 42 %; PLAY SWAP off ⇒ the bottom chips + second-drum hits at 42 %.
+  - The §4.2 VISUAL dims NOT yet applied (functionally inert already — the engine ignores a drum lane's riff/stack): the riff-panel STACK grid column/ranks, the ribbon toggles, the stack emitter toggles and grid CHANCE for a drum lane. And the MIX riff-row "DRUM" text label (no row text slot in MIX v2).

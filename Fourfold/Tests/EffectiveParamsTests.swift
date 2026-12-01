@@ -857,6 +857,7 @@ final class EffectiveParamsTests: XCTestCase {
         l.swapOn = true; l.swapNote = 46; l.swapHits = 3; l.swapOf = 9; l.swapOffset = 2; l.swapCustom = [true, false, true, false, true, false, false, true, false]; l.swapMode = .layer
         l.kitFollowsDefault = false   // KIT CARD V2 field, decode-only now — populated so the round-trip's "every optional field" check covers it
         l.ladderRoles = [.ghost, .normal, .accent, .flam, .roll, .ghost, .normal, .accent]; l.dyn = 60   // DRUM LADDER (ferry 2026-11-29)
+        l.drumPadXValue = 1; l.drumPadYValue = 5   // DRUM GRID (ferry 2026-11-30): the per-lane pad positions — set so the round-trip + Mirror coverage checks reach them (was omitted when the fields were added; DRUM LANE STRIP fix 2026-12-01)
         // every OPTIONAL stored field is populated (so this test can't silently stop covering a newly added one)
         for child in Mirror(reflecting: l).children {
             let m = Mirror(reflecting: child.value)

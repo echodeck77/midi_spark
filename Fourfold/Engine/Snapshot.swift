@@ -343,6 +343,9 @@ struct EuclideousKitSnap: Equatable {
     var swapLayer: [Bool] = [false, false, false, false]   // AMENDMENT 1: this lane's second drum is LAYER (sound both) rather than SWAP (replace)
     var roles: [UInt8] = []   // DRUM LADDER: lane*8 + rank → EuclideousDrumRole.rawValue index; empty ⇒ no DRUM lane (GHOST default via the accessor)
     @inline(__always) func role(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < roles.count ? roles[i] : 0 }
+    // DRUM LANE STRIP (ferry 2026-12-01, §1.3): the Y-axis INTENSITY ladder shift (−3…+3) baked per lane in SnapshotBuilder — the ONE drum-grid value the render thread reads. A drum hit plays rank clamp(4 + this). 0 (the default, and any non-INTENSITY Y axis) ⇒ rank 4 ⇒ byte-identical. (VARIATION is deferred to the DRUM GRID engine slice.)
+    var intensityShift: [Int] = [0, 0, 0, 0]
+    @inline(__always) func intensityShift(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? intensityShift[lane] : 0 }
     var anyOn: Bool { on.contains(true) }
     func kitOn(_ lane: Int) -> Bool { lane >= 0 && lane < 4 && on[lane] }
     @inline(__always) func note(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < notes.count ? notes[i] : 0 }

@@ -13558,8 +13558,13 @@ func euclideousDrumRepeatDivBeats(step: Int) -> Double { [0.0, 0.5, 0.25, 0.125]
 func euclideousDrumFeelSteps(step: Int) -> Int { max(0, min(6, step)) - 3 }
 /// §3.5 — FEEL time offset in BEATS: step × 1/96 note (a third of a 1/32; a quarter = 1 beat ⇒ 1/96 = 1/24 beat). Negative = earlier.
 func euclideousDrumFeelBeats(step: Int) -> Double { Double(euclideousDrumFeelSteps(step: step)) / 24.0 }
-/// §3.1 — INTENSITY signed ladder shift from the index (−3 … +3, neutral 0 at step 3). Added to the DRUM LADDER 2.3 riff shift before the clamp.
+/// §3.1 — INTENSITY signed ladder shift from the index (−3 … +3, neutral 0 at step 3). DRUM LANE STRIP (2026-12-01): on a DRUM lane this is added to the base rung (rank 4), NOT the retired riff shift (§1.3).
 func euclideousDrumIntensityShift(step: Int) -> Int { max(0, min(6, step)) - 3 }
+
+/// DRUM LANE STRIP (ferry 2026-12-01, §1.3): a DRUM hit's played ladder rank = the middle rung (4) + the Y-axis INTENSITY shift,
+/// then clamped — above 8 plays 8, below 1 plays NOTHING (nil ⇒ the hit drops). The riff, the riff shift and the stack ranks no
+/// longer affect a drum lane (a following accent ferry replaces the flat base 4). VARIATION is not wired yet (deferred).
+@inline(__always) func euclideousDrumPlayedRank(intensityShift s: Int) -> Int? { let r = 4 + s; return r < 1 ? nil : min(8, r) }
 /// §3.2 — VARIATION level from the index (0 … 6, neutral 0).
 func euclideousDrumVariationLevel(step: Int) -> Int { max(0, min(6, step)) }
 /// §3.2 — the change probability as a percent: 8 × level.
@@ -13683,22 +13688,9 @@ func euclideousLadderRowFrames(rowWidth: CGFloat, rowHeight: CGFloat, labelW: CG
     return (cells, dyn)
 }
 
-/// §2.3 — which rank(s) a DRUM hit plays. PLAY STACK only ⇒ the stack's ranks; PLAY RIFF only ⇒ the riff's rank; both ⇒ each stack rank + the riff shift
-/// (a shifted rank > 8 plays as 8, < 1 plays nothing), then the single HIGHEST resulting rank wins. Returns [] when nothing sounds. Pure.
-func euclideousDrumRankChoice(riffOn: Bool, notesOn: Bool, riffRank: Int, stackRanks: [Int]) -> [Int] {
-    if riffOn && notesOn {
-        var best = 0
-        for s in stackRanks {
-            let shifted = s + euclideousDrumRiffShift(rank: riffRank)
-            if shifted < 1 { continue }
-            best = max(best, min(8, shifted))
-        }
-        return best >= 1 ? [best] : []
-    }
-    if riffOn { return riffRank >= 1 ? [min(8, max(1, riffRank))] : [] }
-    if notesOn { return stackRanks.filter { $0 >= 1 }.map { min(8, $0) } }
-    return []
-}
+// DRUM LANE STRIP (ferry 2026-12-01, §1.3): `euclideousDrumRankChoice` (the old DRUM LADDER 2.3 riff+stack rank picker) is DELETED
+// — a drum lane's rank is now the middle rung + INTENSITY (`euclideousDrumPlayedRank`), with the riff/stack ignored. `euclideousDrumRiffShift`
+// above stays compiled (it documents the retired ladder shift and keeps `testRiffShift`), but no production code reads it any more.
 
 
 /// §2.1 — the swap's Euclid pattern as a bitmask of `of` cells (bit j = cell j lit). If `custom` is non-nil and its length

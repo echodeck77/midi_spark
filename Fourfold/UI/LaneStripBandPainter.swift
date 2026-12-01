@@ -52,6 +52,12 @@ struct EuclideousStripBandInput {
     /// RIFF SOURCE ferry (§9): a READER lane's riff chips + rank marks take the SOURCE lane's colour (§3.11 on the card
     /// strip), in place of the borrowed cell's riff-map colour — so the chip says the line comes from the source. nil ⇒ own.
     var riffSourceColor: EuclideousRGB? = nil
+    /// DRUM LANE STRIP (ferry 2026-12-01, §3): a DRUM lane's strip — role glyphs on top (no riff chips/ring/arrow), the swap
+    /// hit looks (hollow / layer-white-border / white flash), the second-drum chips on the bottom (no stack footer, no rank marks).
+    var drum: Bool = false
+    var drumRole: EuclideousDrumRole? = nil
+    var playDrumOn: Bool = true    // §3.4: off ⇒ the role glyphs + the normal hits at 42 %
+    var playSwapOn: Bool = true    // §3.4: off ⇒ the second-drum chips + the second-drum hits at 42 %
 }
 
 /// §5.4: the faint CC trace — a 1 pt line, a 3 pt dot at each hit's value, a 4 pt dot at the playhead. Over the cells,
@@ -88,6 +94,8 @@ private func laneStripChipFont(_ size: CGFloat) -> Font { .system(size: size, we
 func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInput) {
     typealias M = LaneStripBandMetrics
     let n = d.frames.cells.count
+    // DRUM LANE STRIP (ferry 2026-12-01, §3): a DRUM lane has its own strip — role glyphs on top, drum/swap hit looks, second-drum chips on the bottom; no riff chips/ring/arrow, no stack footer, no rank marks. MELODIC lanes fall through to the code below, unchanged.
+    if d.drum { drawDrumLaneStrip(&ctx, d); return }
     let riffFrac = d.frames.riffFrac, stackFrac = d.frames.stackFrac
 
     // PLAY BUTTONS RAIL+NOTE §2.5: NO track plate / bridge / band background / band outline is drawn — the running-part
@@ -244,6 +252,127 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
         var c = ctx
         c.clip(to: RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell))
         c.fill(Path(laneStripTickRect(cell: cell)), with: .color(Color(M.soundStroke)))
+    }
+}
+
+/// DRUM LANE STRIP (ferry 2026-12-01, §3): the DRUM variant — role glyphs on top (no riff chips/ring/arrow), the drum/swap hit
+/// looks in the cells (normal lane colour / hollow SWAP / lane + white border LAYER / white flash while a second drum sounds),
+/// and the second-drum chips on the bottom (no stack footer, no rank marks). CC trace + playhead are the shared look. §3.4: with
+/// PLAY DRUM off the top glyphs + the normal hits draw at 42 %; with PLAY SWAP off the bottom chips + the second-drum hits do.
+func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInput) {
+    typealias M = LaneStripBandMetrics
+    let n = d.frames.cells.count
+    func isHitCell(_ i: Int) -> Bool { i < d.hits.count && d.hits[i].kind != .rhythmRest }
+    func riffRing(_ i: Int) -> Bool { i < d.sounding.riffRing.count && d.sounding.riffRing[i] }   // both drum notes ride the riff part ⇒ this is the drum sounding NOW
+    let drumDim = d.playDrumOn ? 1.0 : 0.42   // §3.4
+    let swapDim = d.playSwapOn ? 1.0 : 0.42
+    let white = Color(hex: 0xF2F4F7)
+
+    // the playhead-on-a-hit outer glow (the shared look)
+    if let p = d.playheadStep, p >= 0, p < n, isHitCell(p) {
+        let T = d.frames.footerY + d.frames.bands.hH + d.frames.bands.gap + d.frames.railH
+        var g = ctx
+        g.clip(to: Path(CGRect(x: 0, y: 0, width: d.stripWidth, height: T)))
+        g.drawLayer { layer in
+            layer.addFilter(.blur(radius: M.glowBlur))
+            layer.fill(RoundedRectangle(cornerRadius: M.cellRadius).path(in: d.frames.cells[p]), with: .color(d.tint.opacity(M.glowAlpha)))
+        }
+    }
+
+    // the cells — a rest (shared look), a normal drum hit (lane colour as built), or a swapped hit (§3.2 hollow / layer / flash).
+    for i in 0..<n {
+        let cell = d.frames.cells[i]
+        let shape = RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell)
+        let atPlayhead = d.playheadStep == i
+        guard isHitCell(i) else {
+            if atPlayhead { ctx.fill(shape, with: .color(Color(M.playheadStepFill))) }
+            else {
+                ctx.fill(shape, with: .color(Color(M.stepFill)))
+                let hl = CGRect(x: cell.minX, y: cell.minY, width: cell.width, height: M.restHighlightH)
+                ctx.fill(RoundedRectangle(cornerRadius: M.restHighlightH / 2).path(in: hl), with: .color(Color(M.restHighlight).opacity(M.restHighlightAlpha)))
+            }
+            continue
+        }
+        let swapped = d.hits[i].swapped, swapLayer = d.hits[i].swapLayer, sounding = riffRing(i)
+        let inset = RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell.insetBy(dx: 0.75, dy: 0.75))
+        if swapped {   // §3.2 the SECOND drum, dimming with PLAY SWAP
+            if sounding {   // §3: white flash while it sounds
+                ctx.fill(shape, with: .color(white.opacity(swapDim)))
+                ctx.stroke(inset, with: .color(white.opacity(swapDim)), lineWidth: 1.5)
+            } else if swapLayer {   // LAYER: lane fill + white border
+                ctx.fill(shape, with: .color(d.tint.opacity(swapDim)))
+                ctx.stroke(inset, with: .color(white.opacity(swapDim)), lineWidth: 1.5)
+            } else {   // SWAP: hollow — dark fill + lane border
+                ctx.fill(shape, with: .color(Color(M.stepFill).opacity(swapDim)))
+                ctx.stroke(inset, with: .color(d.tint.opacity(swapDim)), lineWidth: 1.5)
+            }
+        } else {   // §3.2 a normal drum hit — the lane-colour gradient + bottom bar, dimming with PLAY DRUM
+            let dark = Color(stripHitColour(lane: d.hitColourLane, atPlayhead: false)).opacity(drumDim)
+            let mid = Color(stripHitMidColour(lane: d.hitColourLane)).opacity(drumDim)
+            let top = atPlayhead ? d.tint.opacity(drumDim) : mid
+            let bottom = atPlayhead ? mid : dark
+            ctx.fill(shape, with: .linearGradient(Gradient(colors: [top, bottom]), startPoint: CGPoint(x: cell.midX, y: cell.minY), endPoint: CGPoint(x: cell.midX, y: cell.maxY)))
+            let bar = CGRect(x: cell.minX, y: cell.maxY - M.bottomBarH, width: cell.width, height: M.bottomBarH)
+            ctx.fill(RoundedRectangle(cornerRadius: M.bottomBarH / 2).path(in: bar), with: .color(d.tint.opacity(drumDim)))
+        }
+    }
+
+    // §5: the shared CC trace (over the cells, under the glyphs).
+    if let cc = d.cc { laneStripDrawCC(&ctx, cc, playhead: cc.playhead) }
+
+    // §3.1 top row — the role glyph over each hit (no riff chips). #8A909A at rest, #F2F4F7 while the hit sounds; dims with PLAY DRUM.
+    if let role = d.drumRole {
+        for i in 0..<n where isHitCell(i) {
+            let colour = (riffRing(i) ? Color(hex: 0xF2F4F7) : Color(hex: 0x8A909A)).opacity(drumDim)
+            drawDrumRoleGlyph(&ctx, centerX: d.frames.cells[i].midX, bandTop: d.frames.headerY, bandH: d.frames.bands.hH, role: role, colour: colour)
+        }
+    }
+
+    // §3.3 bottom row — the second-drum chips ("46" / "+46", DRUM SWAP VISUAL 2.2's look + white flash). Empty when swapOn false (no swapChip). Dims with PLAY SWAP.
+    let chips: [(i: Int, center: CGFloat, text: String)] = (0..<n).compactMap { i in
+        guard i < d.hits.count, let t = d.hits[i].swapChip else { return nil }
+        return (i, d.frames.cells[i].midX, t)
+    }
+    if !chips.isEmpty {
+        let hH = d.frames.bands.hH, chipH = min(10, hH)
+        let frames = euclideousSwapChipFrames(chips: chips.map { ($0.center, $0.text) }, top: d.frames.footerY + max(0, (hH - chipH) / 2), height: chipH)
+        for (k, c) in chips.enumerated() where k < frames.count {
+            let frame = frames[k], sounding = riffRing(c.i)
+            let shape = RoundedRectangle(cornerRadius: 2).path(in: frame)
+            if sounding { ctx.fill(shape, with: .color(white.opacity(swapDim))) }
+            else {
+                ctx.fill(shape, with: .color(Color(hex: 0x2A2D34).opacity(swapDim)))
+                ctx.stroke(RoundedRectangle(cornerRadius: 2).path(in: frame.insetBy(dx: 0.5, dy: 0.5)), with: .color(d.tint.opacity(0.6 * swapDim)), lineWidth: 1)
+            }
+            let ink = (sounding ? Color(hex: 0x0D0F14) : Color(hex: 0xF2F4F7)).opacity(swapDim)
+            ctx.draw(ctx.resolve(Text(c.text).font(.system(size: 7, weight: .heavy, design: .monospaced)).foregroundColor(ink)), at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
+        }
+    }
+
+    // §6: the shared playhead tick.
+    if let p = d.playheadStep, p >= 0 && p < n {
+        let cell = d.frames.cells[p]
+        var c = ctx
+        c.clip(to: RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell))
+        c.fill(Path(laneStripTickRect(cell: cell)), with: .color(Color(M.soundStroke)))
+    }
+}
+
+/// §3.3 — the role glyph as Canvas (the SwiftUI `ladderGlyph`'s shapes): GHOST dot, NORMAL short bar, ACCENT tall bar, FLAM
+/// small + tall, ROLL three bars. Bottom-aligned in the band, centred on `centerX`, scaled so the tall bar (15) fills the band.
+func drawDrumRoleGlyph(_ ctx: inout GraphicsContext, centerX: CGFloat, bandTop: CGFloat, bandH: CGFloat, role: EuclideousDrumRole, colour: Color) {
+    let s = max(0.1, bandH / 15.0)
+    let bottom = bandTop + bandH
+    func bar(_ cx: CGFloat, _ w: CGFloat, _ h: CGFloat, _ op: Double = 1) {
+        let rect = CGRect(x: cx - w * s / 2, y: bottom - h * s, width: w * s, height: h * s)
+        ctx.fill(RoundedRectangle(cornerRadius: 1).path(in: rect), with: .color(colour.opacity(op)))
+    }
+    switch role {
+    case .ghost:  let dia = 5 * s; ctx.fill(Circle().path(in: CGRect(x: centerX - dia / 2, y: bottom - dia - s, width: dia, height: dia)), with: .color(colour))
+    case .normal: bar(centerX, 4, 8)
+    case .accent: bar(centerX, 4, 15)
+    case .flam:   bar(centerX - 2.5 * s, 3, 6, 0.7); bar(centerX + 2 * s, 4, 15)
+    case .roll:   bar(centerX - 4 * s, 2, 9); bar(centerX, 2, 9); bar(centerX + 4 * s, 2, 9)
     }
 }
 

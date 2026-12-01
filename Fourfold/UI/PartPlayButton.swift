@@ -38,6 +38,8 @@ struct EuclideousPartPlayButton: View {
     var heldByHeader: Bool = false   // HEADER v2 §3.5: this part's master is off while the lane's own part is on — the on-look button fades to 40 % (still tappable; nothing sounds) and VoiceOver says ", held by header"
     var riffSourceTab: Int? = nil    // RIFF SOURCE ferry §5.1: on the RIFF button of a READER, the source lane (0-based) shown as a small tab after "RIFF". Own ⇒ nil ⇒ unchanged.
     var riffSourceTabColor: Color = .clear
+    var nameOverride: String? = nil  // DRUM LANE STRIP (2026-12-01, §2): a drum lane names the buttons PLAY DRUM / PLAY SWAP|LAYER instead of RIFF / STACK. nil ⇒ RIFF / STACK as built.
+    var inert: Bool = false          // §2.2: the right (PLAY SWAP) button when swapOn is false — drawn at 42 % and takes no tap (the stored mode still shows).
     let onTap: () -> Void
 
     @GestureState private var pressed = false   // §1.5: filled #2B2D33 while a touch is down, cleared at once on release
@@ -57,11 +59,12 @@ struct EuclideousPartPlayButton: View {
                 DragGesture(minimumDistance: 0)
                     .updating($pressed) { _, s, _ in s = true }
                     .onEnded { v in
+                        guard !inert else { return }   // §2.2: the inert PLAY SWAP button (swapOn false) takes no tap
                         let w = target?.width ?? tile.width, h = target?.height ?? tile.height
                         if (0...w).contains(v.location.x) && (0...h).contains(v.location.y) { onTap() }
                     }
             )
-            .opacity(heldByHeader ? 0.4 : 1)   // HEADER v2 §3.5: a part-on button under an off master fades
+            .opacity(inert ? 0.42 : (heldByHeader ? 0.4 : 1))   // §2.2 inert (swapOn off) 42 %; HEADER v2 §3.5: a part-on button under an off master fades
             .transaction { $0.animation = nil }   // §A4.6 looks change at once, with no ease
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(axLabel)
@@ -110,7 +113,7 @@ struct EuclideousPartPlayButton: View {
             .lineLimit(1).frame(height: type.playLineH)
     }
     private var nameText: some View {
-        let name = Text(isNotes ? "STACK" : "RIFF").font(.system(size: type.nameSize, weight: .heavy, design: .monospaced)).tracking(type.nameTracking)
+        let name = Text(nameOverride ?? (isNotes ? "STACK" : "RIFF")).font(.system(size: type.nameSize, weight: .heavy, design: .monospaced)).tracking(type.nameTracking)
             .foregroundColor(Color(hex: EuclideousPartPlayLook.nameInkHex)).lineLimit(1).truncationMode(.tail)   // §4.2: #F2F4F7 · §A3.4 truncate, never shrink
             .fixedSize(horizontal: false, vertical: true).frame(height: type.nameLineH)
         // RIFF SOURCE ferry §5.1: a reader's RIFF button carries the source lane as a small tab after the word, centred as a pair. (§5.2's top-trailing fallback at a tight width is device-owed — flagged.)

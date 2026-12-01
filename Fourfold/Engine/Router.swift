@@ -3912,8 +3912,8 @@ final class Router {
                             let i = chains.hitsBefore(tick, sub: sub, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits)
                             if euclideousSwapActive(index: i, on: true, mask: euclideousKit.swapMask[lineIndex], of: euclideousKit.swapOf[lineIndex]) {
                                 let sn = Int(euclideousKit.swapNote[lineIndex])
-                                if euclideousKit.swapLayer[lineIndex] { layerSwapNote = sn }   // LAYER: add it alongside; keep the drum note in the pool
-                                else { for r in 0..<8 { globalSrcBuf[r].note = sn }; hitSwapWholeNote = sn }   // SWAP: replace the drum note (the whole hit is the second drum)
+                                if euclideousKit.swapLayer[lineIndex] { layerSwapNote = sn }   // LAYER: add it alongside the main drum (the DRUM PRODUCE block below)
+                                else { hitSwapWholeNote = sn }   // SWAP: the whole hit is the second drum. DRUM LANE STRIP (2026-12-01): no longer overwrites the pool — the DRUM PRODUCE block synthesises the note from this flag, so PLAY DRUM off + PLAY SWAP on still sounds the second drum (§1.2).
                             }
                         }
                     }
@@ -4645,7 +4645,7 @@ final class Router {
                                     euclideousEchoFollowerJ[lineIndex] += 1
                                 }
                                 if pitchCount > notesBefore { hadRiffNote = true; riffRank = thisLaneCount; riffNote = pitches[notesBefore] }
-                            } else if riffOn, thisLaneCount > 0, polyOn, !riffSourceRest {   // RIFF SOURCE §7.3: a reader with no source hit rests (no riff note, no on-rest)
+                            } else if riffOn, !kitLane, thisLaneCount > 0, polyOn, !riffSourceRest {   // RIFF SOURCE §7.3: a reader with no source hit rests (no riff note, no on-rest). DRUM LANE STRIP (2026-12-01): a drum lane does NOT gather the riff — the DRUM PRODUCE block synthesises its note (§1.3).
                                 // POLY RIFF (2026-10-29): the walk lands on one column of the 16-column grid and EVERY note that starts there strikes — each through the same INVERT → TRANSPOSE → `riffResolve` → out-transpose →
                                 // `addPitch` steps as a MONO note (lowest rank first, so pitch 0 is "the riff note" for NOTE VIEW's primary / +n convention). A note rings for its LENGTH in walk steps from this hit
                                 // (`euclideousPolyRingBeats`; length 1 is exactly MONO's `gate × gap to the next hit`); the FX tab is off and ON REST is SKIP — no start ⇒ a SKIP-like rest hit. A note moved below rank 1 by
@@ -4704,7 +4704,7 @@ final class Router {
                                     rk += 1
                                 }
                                 if !hadRiffNote { restEnd = 1 }
-                            } else if riffOn, thisLaneCount > 0, !riffSourceRest {   // RIFF SOURCE §7.3: a reader with no source hit rests (no riff note, no on-rest)
+                            } else if riffOn, !kitLane, thisLaneCount > 0, !riffSourceRest {   // RIFF SOURCE §7.3: a reader with no source hit rests (no riff note, no on-rest). DRUM LANE STRIP (2026-12-01): a drum lane does NOT gather the riff (§1.3).
                                 let naturalLeapStep = (maskedChancePassed && mm.modeResolved == .leap)
                                     ? (((playedStep + mm.leapStepsResolved) % riffLength) + riffLength) % riffLength
                                     : playedStep
@@ -4881,7 +4881,7 @@ final class Router {
                             let stackKept = stackChosen && (!notesFirst || euclideousNotesIsFirstChosenInPass(buf: euclidBuf, w: nw, tick: tick,
                                                                  passCy: euclideousLaneChainTick(buf: euclidBuf, n: nw.n, dir: nw.dir, cycleLen: nw.cycleLen, sub: nw.sub, tick: tick, chains: nw.chains, legacySpanBeats: nw.legacySpanBeats, advanceStep: nw.advanceStep).cy,
                                                                  when: notesWhen, gapOn: notesGaps, thisBeat: mTickBeat, rankAt: stackRankAt))
-                            if !shadowOrEchoValid, notesOn, thisLaneCount > 0, litOrder.count > 0, stackKept {
+                            if !shadowOrEchoValid, notesOn, !kitLane, thisLaneCount > 0, litOrder.count > 0, stackKept {   // DRUM LANE STRIP (2026-12-01, §1.3/§4.2): a drum lane's stack layer contributes NO pitches — notesOn is now PLAY SWAP (gated in the DRUM PRODUCE block), not the stack.
                                 let notesK = euclideousNotesKeptCountBefore(buf: euclidBuf, w: nw, tick: tick, originTick: chains.melodyOriginTick(mTickBeat, sub: sub),
                                                                             when: notesWhen, gapOn: notesGaps, firstOn: notesFirst, advOrd: notesH, thisBeat: mTickBeat, rankAt: stackRankAt)
                                 do {
@@ -4970,7 +4970,7 @@ final class Router {
                             }
                             // TIE (§8.3-§8.4): how far each layer's notes carry on. Only a hit that strikes something asks (the riff note through every tied rest; the notes layer's notes up to
                             // the first tied rest the notes layer itself strikes on, working k forward from this hit's).
-                            if !polyOn, riffOn, pitchCount > 0, riffOnRest == .tie {   // POLY: length replaces TIE
+                            if !polyOn, riffOn, !kitLane, pitchCount > 0, riffOnRest == .tie {   // POLY: length replaces TIE. DRUM LANE STRIP (2026-12-01): a drum lane never ties off the riff walk (it doesn't gather the riff).
                                 let heldForTie = hadRiffNote ? riffNote : heldRiffPitch
                                 let notesOnlyOuts = (partOut[notesBus.trailingZeroBitCount] & ~partOut[riffBus.trailingZeroBitCount]) & 0x0F   // outputs the notes reach that the riff does not
                                 var scanH = notesH + 1
@@ -4997,6 +4997,22 @@ final class Router {
                                     ext = tieLookaheads(hasNotesStrikes: false, notesStrikes: { _, _, _ in false })
                                 }
                                 tieExt = ext.riff; tieNotesExt = ext.notes
+                            }
+                            // DRUM LANE STRIP (ferry 2026-12-01, §1.2/§1.3): a DRUM lane synthesises its note(s) HERE — the riff/notes gathers are disabled above (§5), so the MAIN drum
+                            // (gated by `riffOn` = PLAY DRUM) and the SECOND drum (swapNote, gated by `notesOn` = PLAY SWAP) are produced INDEPENDENTLY, both on the RIFF bus (⇒ `riffOutMask`, §1.4).
+                            // The rank is the middle rung (4) + the Y-axis INTENSITY shift, clamped (above 8 ⇒ 8, below 1 ⇒ the hit drops — then `pitchCount` stays 0 and the SILENCE guard below closes
+                            // legato). SWAP replaces the main (`hitSwapWholeNote`); LAYER adds alongside (`layerSwapNote`). Both go through `addPitch` → `emitHit`, so the collapse/LAYER-inject that used
+                            // to live below (now deleted), flam/roll, ratchet, legato and the note-off refcount all cover them. The base velocity is the lane's VEL (`velocityAbsolute`), scaled at emit by
+                            // the role velocity (`euclideousKit.vel`, §DRUM LADDER). Gated on `kitLane` ⇒ a melodic lane never enters ⇒ byte-identical (no golden/stress doc is a drum lane).
+                            if kitLane, isHit, let drumRank = euclideousDrumPlayedRank(intensityShift: euclideousKit.intensityShift(lineIndex)) {
+                                let rk = UInt8(drumRank)
+                                let drumBase = UInt8(clamping: velocityAbsolute)
+                                let drumNote = Int(euclideousKit.note(lane: lineIndex, rank: 0))   // the one drum note (all 8 ranks identical)
+                                let secondNote = hitSwapWholeNote ?? layerSwapNote               // SWAP ⇒ the whole hit; LAYER ⇒ alongside; nil ⇒ no second drum this hit
+                                let mainReplaced = hitSwapWholeNote != nil                        // SWAP replaces the main drum
+                                if riffOn, !mainReplaced { addPitch(drumNote, vel: drumBase, gate: gate, rank: rk) }        // MAIN — PLAY DRUM
+                                if let sn = secondNote, notesOn, sn >= 0 { addPitch(sn, vel: drumBase, gate: gate, rank: rk) }   // SECOND — PLAY SWAP (same-pitch dedup collapses swapNote == drumNote, §2.2)
+                                if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }   // NOTE VIEW primary + the strip's role-glyph / strike feed
                             }
                             // SILENCE: "if none are lit, the hit is silent" (riff off) / the riff genuinely
                             // produced nothing AND nothing is lit (riff on, SKIP-degraded or empty pool).
@@ -5059,37 +5075,9 @@ final class Router {
                                 euclideousEchoCurrent[lineIndex].append(count: pitchCount, from: pitches, ranks: pitchRank)
                             }
 
-                            // DRUM LADDER (ferry 2026-11-29, §2.3): on a DRUM lane the riff + stack compose ONE intensity ladder — collapse the gathered drumNote pitches to the single chosen RANK. The gathered notes are all the
-                            // same drum note (drumNote, or swapNote if SWAP replaced the pool), so only the rank — → role velocity (kit.vel) + flam/roll — changes. PLAY STACK only ⇒ the highest stack rank; PLAY RIFF only ⇒ the riff's
-                            // rank; both ⇒ the highest stack rank + the riff's shift (dropped < 1, clamped to 8). Melodic lanes never enter (gated on the drum kit) ⇒ byte-identical.
-                            if euclideousKit.kitOn(lineIndex), pitchCount > 0 {
-                                var riffRank = 0, stackMax = 0, riffIdx = -1, stackIdx = -1
-                                for j in 0..<pitchCount {
-                                    if pitchBus[j] == Int(riffBus) { if Int(pitchRank[j]) > riffRank { riffRank = Int(pitchRank[j]); riffIdx = j } }
-                                    else if pitchBus[j] == Int(notesBus) { if Int(pitchRank[j]) > stackMax { stackMax = Int(pitchRank[j]); stackIdx = j } }
-                                }
-                                var chosenRank = 0, keepIdx = -1
-                                if riffRank >= 1 && stackMax >= 1 {                               // both: the stack shifted by the riff, on the lane's riff part
-                                    let s = stackMax + euclideousDrumRiffShift(rank: riffRank)
-                                    if s >= 1 { chosenRank = min(8, s); keepIdx = riffIdx }
-                                } else if riffRank >= 1 { chosenRank = riffRank; keepIdx = riffIdx }   // riff only
-                                else if stackMax >= 1 { chosenRank = stackMax; keepIdx = stackIdx }    // stack only
-                                if chosenRank >= 1, keepIdx >= 0 {
-                                    let note = pitches[keepIdx], g = pitchGate[keepIdx], bus = pitchBus[keepIdx], base = pitchVel[keepIdx]
-                                    pitchCount = 1
-                                    pitches[0] = note; pitchGate[0] = g; pitchBus[0] = bus; pitchVel[0] = base; pitchRank[0] = UInt8(chosenRank)
-                                    pitchOuts[0] = 0xFF; polyBeats[0] = 0
-                                    notesPitchMask = (bus == Int(notesBus)) ? 1 : 0
-                                } else { pitchCount = 0; notesPitchMask = 0 }   // the shift dropped it, or no part sounded this hit
-                            }
-
-                            // DRUM SWAP AMENDMENT 1 (§2.1 LAYER): sound the second drum ALONGSIDE the main drum — add it once, mirroring the primary drum pitch (index 0: the riff note, FIRST by NOTE VIEW's convention) so it
-                            // plays at the hit's velocity (same base + rank ⇒ same emit-time kitVel scaling), gate and outputs (§2.3). Added here, before `emitHit`, so every strike path (main / ratchet / mask-repeat / ROLL) and
-                            // the note-off refcount cover it; the same-pitch dedup collapses it when swapNote == drumNote (§2.2). No main note this hit (pitchCount 0) ⇒ nothing to double. (Added after the ECHO capture above, so a
-                            // SHADOW/ECHO follower of a LAYER lane does not replay the layered note — a declared limit.)
-                            if let ln = layerSwapNote, pitchCount >= 1, pitchCount < 9 {
-                                addPitch(ln, vel: pitchVel[0], gate: pitchGate[0], notesLayer: pitchBus[0] == Int(notesBus), rank: pitchRank[0])
-                            }
+                            // DRUM LANE STRIP (ferry 2026-12-01, §1.3): the old DRUM LADDER riff+stack collapse and the AMENDMENT 1 LAYER inject that lived here are REMOVED — a drum lane's note(s) are now
+                            // synthesised by the DRUM PRODUCE block above (before the SILENCE guard), independent of the riff/stack gather, with the rank set to the middle rung + INTENSITY. `euclideousDrumRiffShift`
+                            // is no longer read on a drum lane (§1.3; it stays compiled for the pure mirror test). The LAYER second drum is produced there too, gated by PLAY SWAP (§1.2).
                             // DRUM SWAP VISUAL §1: tag this swap-active hit so `rollNoteStruck` + `pushEchoTail` mark its second-drum notes (SWAP = the whole hit; LAYER = the swapNote pitch) — set BEFORE the flam/roll + emitHit so their deferred tails auto-mark by note; reset after the own emit.
                             euclideousHitSwapActive = hitSwapWholeNote != nil || layerSwapNote != nil
                             euclideousHitSwapWhole = hitSwapWholeNote != nil

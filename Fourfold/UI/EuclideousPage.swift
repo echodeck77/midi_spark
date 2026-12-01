@@ -2676,13 +2676,17 @@ struct EuclideousPage: View {
         // A part-on lane with no hits plays nothing, so its pip reads as off (like a part-off lane), matching the VoiceOver value.
         let parts = (0..<4).map { i -> Bool in
             guard i < lines.count else { return false }
-            let partOn = isNotes ? euclideousNotesLayerIsOn(lines[i]) : lines[i].riffOnResolved
+            // DRUM LANE STRIP (ferry 2026-12-01, §4.1): on a DRUM lane the masters gate PLAY DRUM (riffOn) / PLAY SWAP (notesOn) — read the RAW flag (a drum lane has no lit-note selection, so `euclideousNotesLayerIsOn` would read the stack pip off even when PLAY SWAP is on).
+            let isDrum = lines[i].laneModeResolved == .drum
+            let partOn = isDrum ? (isNotes ? lines[i].notesOnResolved : lines[i].riffOnResolved)
+                                : (isNotes ? euclideousNotesLayerIsOn(lines[i]) : lines[i].riffOnResolved)
             return partOn && euclideousLaneRunsInEngine(lines[i])
         }
         // PLAY STACK (Paul 2026-11-20): a lane with NO ranks selected shows an EMPTY pip (not the off-outline) — nothing for its stack to play, so it must not read as enabled.
         let pips: [EuclideousMasterPip]
         if isNotes {
-            let hasRanks = (0..<4).map { i in i < lines.count && euclideousNotesHaveSelection(lines[i]) }
+            // DRUM LANE STRIP §4.1: a DRUM lane's "stack" is its SECOND drum — it has something to play iff SWAP is on (not a lit-note selection).
+            let hasRanks = (0..<4).map { i in i < lines.count && (lines[i].laneModeResolved == .drum ? lines[i].swapOnResolved : euclideousNotesHaveSelection(lines[i])) }
             pips = euclideousStackMasterPips(master: on, parts: parts, hasRanks: hasRanks)
         } else {
             pips = euclideousMasterPips(master: on, parts: parts)
@@ -3032,6 +3036,14 @@ struct EuclideousPage: View {
                 for i in 0..<legs[l].hits.count where i < pr.count { legs[l].hits[i].predictedStackRanks = pr[i] }
             }
         }
+        // DRUM LANE STRIP (ferry 2026-12-01, §3.1): on a DRUM lane the top row shows the ROLE every hit plays — rank 4 + the Y-axis
+        // INTENSITY shift (the DRUM GRID pad UI is not built yet, so the Y axis is its default INTENSITY; `drumPadYValue` nil ⇒ rank 4).
+        // The STORED role (not the amd-2 lonely-hit demote — "display keeps the real role"). INTENSITY floors at rank 1 ⇒ never nil here.
+        let isDrumLane = line.laneModeResolved == .drum
+        let drumRole: EuclideousDrumRole? = isDrumLane
+            ? euclideousDrumPlayedRank(intensityShift: euclideousDrumIntensityShift(step: line.drumPadYValue ?? euclideousDrumPadNeutralStep(.intensity)))
+                .map { line.ladderRolesResolved[max(0, min(7, $0 - 1))] }
+            : nil
         // `riffPlays` gates the riff's active indicators (the current chip + the STACK-grid arrow `riffGhost`), so it must fold in the header PLAY RIFF master —
         // "stop riff" (riffMaster off) silences the riff on every lane, so its walk is not running. The band's `riffPartOn` carries the master separately (above).
         return EuclideousStripPlan(legs: legs, sweepLength: steps, cfg: cfg, lapStartTick: lapStartTick, riffPlays: playsRiff && !(noteSource == .midi && pool.isEmpty) && riffMaster, shadowed: shadowed, hitsPhrase: phrase, hocketRules: hocketRules, hocketLive: hocketLive, lane: idx,
@@ -3041,7 +3053,8 @@ struct EuclideousPage: View {
                                    // Router.swift:6358/6365). Without this, "stop stack" (stackMaster off) left the stack band drawn so the lane looked like it was still running.
                                    riffPartOn: laneSounds(!euclideousMixLayerIsOff(line, notes: false), riffMaster), notesPartOn: laneSounds(!euclideousMixLayerIsOff(line, notes: true), stackMaster), altHitSteps: altHitSteps,
                                    displayScale: pageFitScale,   // LANE STRIP CLARITY §1.1: the strip's slim decision is on-screen width
-                                   riffSourceColor: riffSourceColorRGB(idx))   // RIFF SOURCE §9: a reader's chips wear its source lane's colour
+                                   riffSourceColor: riffSourceColorRGB(idx),   // RIFF SOURCE §9: a reader's chips wear its source lane's colour
+                                   drum: isDrumLane, drumRole: drumRole, playDrumOn: line.riffOnResolved, playSwapOn: line.notesOnResolved)   // DRUM LANE STRIP §3
     }
     /// A pitch named the way the riff grid names its rows (`riffNoteLabelColumn`): C4, A♭3 — spelled relative to what is held for MIDI IN / CHORDS, from the key for KEY.
     private func stripNoteName(_ p: Int) -> String {
@@ -3645,23 +3658,32 @@ struct EuclideousPage: View {
     private func partPlayButton(_ idx: Int, isNotes: Bool, rail: Bool = true, feed: EuclideousMixStripFeed? = nil) -> AnyView {
         let accent = laneAccents[idx % laneAccents.count]
         let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all)
-        let on = !euclideousMixLayerIsOff(line, notes: isNotes)
+        // DRUM LANE STRIP (ferry 2026-12-01, §2): on a DRUM lane the two buttons speak the drum's language — left PLAY DRUM (the riff flag),
+        // right PLAY SWAP / PLAY LAYER (the stack flag, named by the swap mode). The drum's on/off reads the RAW flag (a drum lane has no lit-note
+        // selection, so `euclideousMixLayerIsOff`/`euclideousNotesLayerIsOn` would read the right button off even when PLAY SWAP is on).
+        let isDrum = line.laneModeResolved == .drum
+        let drumName: String? = isDrum ? (isNotes ? (line.swapModeResolved == .layer ? "LAYER" : "SWAP") : "DRUM") : nil
+        let drumInert = isDrum && isNotes && !line.swapOnResolved   // §2.2: the right button is inert (42 %) while there is no second drum
+        let on = isDrum ? (isNotes ? line.notesOnResolved : line.riffOnResolved) : !euclideousMixLayerIsOff(line, notes: isNotes)
         let part = 2 * idx + (isNotes ? 1 : 0)
         let audible = !partSoloSilenced(idx, part: isNotes ? 1 : 0)
         let heldByHeader = on && (isNotes ? !stackMaster : !riffMaster)   // HEADER v2 §3.5: the lane's own part is on but its master is off
-        let label = "Play \(isNotes ? "stack" : "riff"), lane \(idx + 1)"
+        let label = isDrum ? "Play \(isNotes ? (line.swapModeResolved == .layer ? "layer" : "swap") : "drum"), lane \(idx + 1)"
+                           : "Play \(isNotes ? "stack" : "riff"), lane \(idx + 1)"
         return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
             let notes = part < rollLive.model.parts.count ? rollLive.model.parts[part] : []
             let nowBeat = walkTagBeat(at: tl.date)
             // §1.4/§8.5: the triangle follows the HELD SET (a note sounding now, routed to an emitter, audible), not the playhead.
             let sounding = on && audible && notes.contains { $0.outs != 0 && euclideousMixNoteSounds($0, at: nowBeat) }
             // §4: in place of PLAY, a chip of the part's most recent note-on hit (nil ⇒ PLAY). Computed in a helper so this ViewBuilder closure stays `let`s + one view (a bare mutating `if` here fails type inference under the harness compiler).
-            let noteChip = partNoteChip(idx: idx, notes: notes, nowBeat: nowBeat, on: on, audible: audible, rail: rail, feed: feed)
+            // DRUM LANE STRIP (2026-12-01, §2): a drum lane shows the word (DRUM / SWAP / LAYER), not a riff/stack note chip, and carries no riff-source tab.
+            let noteChip = isDrum ? nil : partNoteChip(idx: idx, notes: notes, nowBeat: nowBeat, on: on, audible: audible, rail: rail, feed: feed)
             // RIFF SOURCE ferry §5.1: a reader's PLAY RIFF carries its source lane as a tab (riff part only), so the borrow shows from every tab.
-            let riffSrc = isNotes ? nil : line.riffSourceLaneResolved(ownLane: idx)
+            let riffSrc = (isNotes || isDrum) ? nil : line.riffSourceLaneResolved(ownLane: idx)
             EuclideousPartPlayButton(isNotes: isNotes, accent: accent, on: on, sounding: sounding, noteChip: noteChip,
                                      railEdge: (on && rail) ? (isNotes ? .bottom : .top) : nil, axLabel: label, heldByHeader: heldByHeader,
-                                     riffSourceTab: riffSrc, riffSourceTabColor: riffSrc.map { lane100(laneAccents[$0 % laneAccents.count]) } ?? .clear) { cardBackToggle(idx, isNotes ? .notes : .riff) }
+                                     riffSourceTab: riffSrc, riffSourceTabColor: riffSrc.map { lane100(laneAccents[$0 % laneAccents.count]) } ?? .clear,
+                                     nameOverride: drumName, inert: drumInert) { cardBackToggle(idx, isNotes ? .notes : .riff) }
         }
         // HEADER MASTER SOLO (Paul 2026-11-21): the button glyph dims to 42 % while JUST this part is solo-silenced (a held PLAY RIFF / PLAY STACK) and the lane still sounds its other part — so the silent part reads as silent on every tab.
         .opacity(partOnlySilenced(idx, part: isNotes ? 1 : 0) ? EuclideousLaneDimStyle.opacity : 1)
@@ -4244,8 +4266,14 @@ struct EuclideousPage: View {
                             .transition(.opacity)
                     }
                 }
+                // DRUM LANE STRIP (ferry 2026-12-01, §4.2): on a DRUM lane the riff no longer drives the sound, so the whole RIFF tab draws at 42 % and takes no touches (its stored values are kept, just inert).
+                .opacity(line.laneModeResolved == .drum ? EuclideousLaneDimStyle.opacity : 1)
+                .allowsHitTesting(line.laneModeResolved != .drum)
         case .notes:
             notesTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
+                // DRUM LANE STRIP (ferry 2026-12-01, §4.2): on a DRUM lane the stack (NOTES) tab is redundant — drawn at 42 %, inert (values kept).
+                .opacity(line.laneModeResolved == .drum ? EuclideousLaneDimStyle.opacity : 1)
+                .allowsHitTesting(line.laneModeResolved != .drum)
         case .pool:
             EuclideousStackBreak { AnyView(poolTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
         case .listen:
@@ -8521,7 +8549,7 @@ struct EuclideousPage: View {
             selectedNote: picker ? drumNote : nil,
             onMakeDrum: picker ? nil : {   // §4.1/§4.5: send the selected rank's note to DRUM, set laneMode DRUM, close — one undo step; low/high/ramp kept
                 let n = notes[rank]
-                edit(lane) { $0.drumNote = n; $0.laneMode = .drum }
+                edit(lane) { $0.drumNote = n; $0.laneMode = .drum; $0.riffOn = true; $0.notesOn = true }   // DRUM LANE STRIP (2026-12-01, §1.1): CONVERT TO DRUM turns both play flags on in the same undo step
                 kitEditor = nil; kitEditorIsDrumPicker = false
             },
             onShift: { delta in   // §3.2/§3.3: move every note; keep names (materialise them so a nil-named kit doesn't re-derive GM names) + velocities; §3.5 the range follows the selected rank, the prev-note shifts with the kit
@@ -8576,7 +8604,7 @@ struct EuclideousPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: 8).fill(lit ? Color(hex: 0xEDEFF3) : .clear))
             .contentShape(Rectangle())
-            .onTapGesture { if mode != m { edit(idx) { $0.laneMode = m } } }   // §1.5 one undo step; tapping the lit segment does nothing
+            .onTapGesture { if mode != m { edit(idx) { $0.laneMode = m; if m == .drum { $0.riffOn = true; $0.notesOn = true } } } }   // §1.5 one undo step; tapping the lit segment does nothing. DRUM LANE STRIP (2026-12-01, §1.1): switching TO DRUM turns both play flags (PLAY DRUM / PLAY SWAP) on in the SAME step; DRUM→MELODIC leaves them.
             .accessibilityElement(children: .ignore).accessibilityLabel(m == .melodic ? "Melodic" : (m == .drum ? "Drum" : "Kit"))
             .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
         }
@@ -8737,7 +8765,7 @@ struct EuclideousPage: View {
     private func kitConvertToDrum(_ lane: Int) {
         guard lane < lines.count else { return }
         let n = lines[lane].kitNotesResolved[lastSelectedKitRank[lane] ?? 0]
-        edit(lane) { $0.drumNote = n; $0.laneMode = .drum }
+        edit(lane) { $0.drumNote = n; $0.laneMode = .drum; $0.riffOn = true; $0.notesOn = true }   // DRUM LANE STRIP (2026-12-01, §1.1): CONVERT TO DRUM turns both play flags on in the same undo step
     }
     /// §3.4 NOTE row — the DRUM selector editing the SELECTED rank's note + CONVERT TO DRUM.
     private func kitNoteRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {

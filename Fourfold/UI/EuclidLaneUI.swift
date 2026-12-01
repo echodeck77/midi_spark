@@ -572,7 +572,8 @@ struct EuclidCometBar: View {
                                                                        sounding: sounding, cc: ccTrace, riffShown: strip.riffPartOn, notesShown: strip.notesPartOn, cellDim: cellDim, altHitSteps: strip.altHitSteps,
                                                                        fillPlayheadFlash: fillPlayheadFlash,
                                                                        hitColourLane: hitColourLane ?? pulseLane,   // CLARITY §5.1: the CARD's lane picks the hit colour; EUCLID FROM: a follower's hits adopt the source lane's colour (nil ⇒ the card's own)
-                                                                       riffSourceColor: strip.riffSourceColor))   // RIFF SOURCE §9: a reader's chips take its source lane's colour
+                                                                       riffSourceColor: strip.riffSourceColor,   // RIFF SOURCE §9: a reader's chips take its source lane's colour
+                                                                       drum: strip.drum, drumRole: strip.drumRole, playDrumOn: strip.playDrumOn, playSwapOn: strip.playSwapOn))   // DRUM LANE STRIP §3
                     return
                 }
                 // BOX CONTENT IS DIRECTION-INDEPENDENT — box `i` always shows `buf[i]`, the raw pattern buffer at

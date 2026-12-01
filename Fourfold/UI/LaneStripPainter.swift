@@ -70,6 +70,12 @@ struct EuclideousStripPlan {
     /// RIFF SOURCE ferry (§9): a READER lane borrows another lane's riff column, so its strip chips carry the SOURCE lane's
     /// COLOUR (not the riff-map colour of the borrowed cell) — the strip says whose line it is. nil ⇒ an own lane, unchanged.
     var riffSourceColor: EuclideousRGB? = nil
+    /// DRUM LANE STRIP (ferry 2026-12-01, §3): a DRUM lane's strip shows ROLE glyphs on top (no riff chips/ring/arrow) and the
+    /// second-drum chips on the bottom (no stack footer); the swap hit looks come from the per-hit `swapped`/`swapLayer`/`swapChip`.
+    var drum: Bool = false
+    var drumRole: EuclideousDrumRole? = nil   // the role every hit plays (rank 4 + INTENSITY), drawn as the top-row glyph
+    var playDrumOn: Bool = true               // §3.4: PLAY DRUM (riffOn) — off ⇒ the top glyphs + the normal hits draw at 42 %
+    var playSwapOn: Bool = true               // §3.4: PLAY SWAP (notesOn) — off ⇒ the bottom chips + the second-drum hits draw at 42 %
 
     func legIndex(raw: Double) -> Int { euclideousStripLegIndex(raw: raw, n: sweepLength, legCount: legs.count) }
 }

@@ -159,6 +159,10 @@ enum SnapshotBuilder {
                     sc.procs[0].emitterCCs = EmitterCCSnap(doc.euclideousEmitterCCsResolved)   // EMITTER CC (CC tab, Nov 2026): page-level per-output CC emitters (no Euclid pattern of their own)
                     sc.procs[0].outputMutes = doc.euclideousOutputMutesResolved   // MUTE TAB (output mute, 2026-11-02): page-level, no MachineParams hop — a plain value struct for the render thread; nil ⇒ nothing muted, byte-identical
                     sc.procs[0].gridChance = doc.euclideousGridChanceResolved   // GRID CHANCE (2026-11-22): page-level, no MachineParams hop; all 100 (the default) ⇒ every hit path is byte-identical
+                    // DRUM LANE STRIP (ferry 2026-12-01, §1.3): the per-lane INTENSITY shift was baked in `resolve` (assuming Y = INTENSITY, the default) from the lane's own `drumPadYValue`. The axis choice lives on PluginState (not MachineParams), so gate it HERE: if the Y axis is NOT intensity, the stored value is a VARIATION/TONE value, not an intensity step, so zero the shift (⇒ rank 4). Default Y = intensity ⇒ the bake stands.
+                    if sc.procs[0].kitSnap.anyOn, doc.drumPadYResolved != .intensity {
+                        for li in 0..<4 where li < sc.procs[0].kitSnap.intensityShift.count { sc.procs[0].kitSnap.intensityShift[li] = 0 }
+                    }
                     sc.procs[0].euclideousLanesSeqOn = doc.euclideousLanesSeqOnResolved
                     sc.procs[0].euclideousLanesSeqRate = doc.euclideousLanesSeqRateResolved
                     sc.procs[0].euclideousLanesSeqLen = doc.euclideousLanesSeqLenResolved
@@ -543,6 +547,8 @@ enum SnapshotBuilder {
                             kit.vel[li * 8 + r] = UInt8(clamping: euclideousDrumRoleVelocity(roles[r], dyn: dyn))
                             kit.roles[li * 8 + r] = UInt8(EuclideousDrumRole.allCases.firstIndex(of: roles[r]) ?? 0)
                         }
+                        // DRUM LANE STRIP (ferry 2026-12-01, §1.3): bake the Y-axis INTENSITY shift from THIS lane (the same source the kit build reads), assuming Y = INTENSITY (the default); the doc-level block below zeroes it when the Y axis is NOT intensity. Neutral ⇒ 0 ⇒ rank 4.
+                        kit.intensityShift[li] = euclideousDrumIntensityShift(step: l.drumPadYValue ?? euclideousDrumPadNeutralStep(.intensity))
                         // DRUM SWAP (ferry 2026-11-29, §1.7/§2.1): the per-lane second drum + its final Euclid pattern (rotated / custom). Off ⇒ the Router skips the swap branch.
                         if l.swapOnResolved {
                             kit.swapOn[li] = true

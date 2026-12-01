@@ -58,37 +58,44 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertFalse(notes.contains(48), "the held chord never leaks in")
     }
 
-    // DRUM LADDER §2.1 — role velocity: the default ladder puts GHOST (35) / NORMAL (70) / ACCENT (100) velocities across the ranks at dyn 100.
-    func testRoleVelocity() {
-        var l = drumLine(note: 38)
-        l.riffOn = false; l.notesOn = true; l.notesVoicesChain = [EuclideousVoicesChip(value: .all)]
-        // stack lights ranks 1 (ghost=35), 3 (normal=70), 5 (accent=100) — but §2.3 collapses to the HIGHEST rank per hit, so drive one rank at a time.
-        func velForRank(_ r: Int) -> UInt8? {
-            var ll = l; ll.setLitOrder(.derived(litNotes: UInt8(1 << (r - 1)), top: false, top2: false))
-            return run(state([ll]), beats: 16).laneOns(0).first(where: { $0.note == 38 })?.vel
+    // DRUM LANE STRIP (ferry 2026-12-01, §1.3/§6.3) — the drum sounds through PLAY DRUM (riffOn); every hit plays the ladder's
+    // MIDDLE rung (rank 4) at INTENSITY 0, moved by the Y-axis INTENSITY. The riff position and the stack ranks no longer matter.
+    // Default ladder: rank 1 GHOST (35), rank 4 NORMAL (70), rank 6 ACCENT (100) at dyn 100. INTENSITY step 3 = +0 (rank 4), 5 = +2 (rank 6), 0 = −3 (rank 1).
+    func testRungIsMiddleRungMovedByIntensity() {
+        func velAtIntensity(_ step: Int?) -> UInt8? {
+            var l = drumLine(note: 38); l.drumPadYValue = step   // Y defaults to INTENSITY
+            return run(state([l]), beats: 16).laneOns(0).first(where: { $0.note == 38 })?.vel
         }
-        XCTAssertEqual(velForRank(1), 35, "rank 1 GHOST @ dyn 100")
-        XCTAssertEqual(velForRank(3), 70, "rank 3 NORMAL")
-        XCTAssertEqual(velForRank(5), 100, "rank 5 ACCENT")
+        XCTAssertEqual(velAtIntensity(nil), 70, "INTENSITY neutral ⇒ rank 4 ⇒ NORMAL 70")
+        XCTAssertEqual(velAtIntensity(3), 70, "INTENSITY +0 ⇒ rank 4 ⇒ NORMAL 70")
+        XCTAssertEqual(velAtIntensity(5), 100, "INTENSITY +2 ⇒ rank 6 ⇒ ACCENT 100")
+        XCTAssertEqual(velAtIntensity(0), 35, "INTENSITY −3 ⇒ rank 1 ⇒ GHOST 35")
     }
 
-    // DRUM LADDER §2.3 — stack ranks 2, 5, 7 collapse to the HIGHEST (7); rank 7's default role is FLAM (a flam, not a single note).
-    func testStackHighestRankChosen() {
-        var l = drumLine(note: 42)
-        l.ladderRoles = [.ghost, .normal, .normal, .normal, .accent, .accent, .accent, .accent]   // make rank 7 ACCENT for a clean single-note check of the rank choice
-        l.riffOn = false; l.notesOn = true; l.setLitOrder(.derived(litNotes: 0b0101_0010, top: false, top2: false))   // ranks 2, 5, 7
-        l.notesGate = 0.3; l.notesVoicesChain = [EuclideousVoicesChip(value: .all)]
-        var bySample: [Int64: [UInt8]] = [:]
-        for ev in run(state([l]), beats: 16).laneOns(0).filter({ $0.note == 42 }) { bySample[ev.sample, default: []].append(ev.vel) }
-        XCTAssertFalse(bySample.isEmpty)
-        XCTAssertTrue(bySample.values.allSatisfy { $0.count == 1 && $0[0] == 100 }, "ranks {2,5,7} ⇒ highest 7 ⇒ ACCENT ⇒ one note at 100")
+    // §6.3 — riff position and the stack's lit ranks change NOTHING on a drum lane: whatever the stack/riff, every hit is rank 4 (NORMAL 70).
+    func testRiffAndStackDoNotAffectDrumRank() {
+        func vel(_ mutate: (inout EuclidLine) -> Void) -> Set<UInt8> {
+            var l = drumLine(note: 38); mutate(&l)
+            return Set(run(state([l]), beats: 16).laneOns(0).filter { $0.note == 38 }.map { $0.vel })
+        }
+        let plain = vel { _ in }
+        XCTAssertEqual(plain, [70], "rank 4 NORMAL on every hit")
+        XCTAssertEqual(vel { $0.setLitOrder(.derived(litNotes: 0b1111_1111, top: true, top2: true)) }, [70], "every stack rank lit ⇒ still rank 4")
+        XCTAssertEqual(vel { $0.notesOn = false }, [70], "PLAY SWAP off ⇒ the main drum is still rank 4")
+        XCTAssertEqual(vel { $0.melodyTranspose = 5 }, [70], "shifting the riff ranks (TRANS) ⇒ still rank 4")
     }
 
-    // DRUM LADDER §2.6 — FLAM: the grace (≈60 % of the role velocity) and the main (role velocity) sound, each with its own note-off; the fallback is grace-at-hit + main 20 ms later.
+    // DRUM LANE STRIP §6.2 — INTENSITY below −3 drops the hit (rank < 1 plays nothing).
+    func testIntensityBelowOneDropsTheHit() {
+        var l = drumLine(note: 38); l.drumPadYValue = 0   // step 0 = −3 ⇒ rank 1 (still sounds)
+        XCTAssertFalse(run(state([l]), beats: 16).laneNotes(0).isEmpty, "rank 1 still plays")
+        // (the step range can't reach rank < 1 on its own — INTENSITY floors at −3 ⇒ rank 1 — so the "drop" is proven by the pure euclideousDrumPlayedRank in DrumLadderTests; here we assert rank 1 is the floor and sounds.)
+    }
+
+    // DRUM LADDER §2.6 — FLAM: the grace (≈60 % of the role velocity) and the main (role velocity) sound, each with its own note-off. Driven by PLAY DRUM now (every hit rank 4 = FLAM when the whole ladder is FLAM).
     func testFlam() {
         var l = drumLine(note: 42)
-        l.ladderRoles = [.flam, .flam, .flam, .flam, .flam, .flam, .flam, .flam]
-        l.riffOn = false; l.notesOn = true; l.setLitOrder(.derived(litNotes: 0b0000_0001, top: false, top2: false)); l.notesGate = 0.3; l.notesVoicesChain = [EuclideousVoicesChip(value: .all)]
+        l.ladderRoles = Array(repeating: .flam, count: 8)
         let e = run(state([l]), beats: 16)
         let ons = e.laneOns(0).filter { $0.note == 42 }
         XCTAssertGreaterThan(ons.count, 0)
@@ -99,13 +106,53 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertEqual(onCount, offCount, "every grace + main has its own note-off (no stuck notes)")
     }
 
-    // DRUM LADDER §2.7 — ROLL: two strikes within the hit (amd 2: the onset + one a fixed 1/32 note later; see testRollLockedToTempoAndRises for the spacing/rise).
+    // DRUM LADDER §2.7 — ROLL: two strikes within the hit (amd 2: the onset + one a fixed 1/32 note later). Driven by PLAY DRUM.
     func testRoll() {
         var l = drumLine(note: 42)
-        l.ladderRoles = [.roll, .roll, .roll, .roll, .roll, .roll, .roll, .roll]
-        l.riffOn = false; l.notesOn = true; l.setLitOrder(.derived(litNotes: 0b0000_0001, top: false, top2: false)); l.notesGate = 0.3; l.notesVoicesChain = [EuclideousVoicesChip(value: .all)]
+        l.ladderRoles = Array(repeating: .roll, count: 8)
         let ons = run(state([l]), beats: 16).laneOns(0).filter { $0.note == 42 }
         XCTAssertGreaterThan(ons.count, 2, "a ROLL hit strikes twice (so more total ons than a single-strike role)")
+    }
+
+    // DRUM LANE STRIP §6.2 — MUTING: PLAY DRUM (riffOn) gates the main drum; PLAY SWAP (notesOn) gates the second drum; independently, in both SWAP and LAYER.
+    func testMutingByPlayFlags() {
+        // base: SWAP mode, every-other hit picked (swapOf 2, cell 0), main 38 / second 50.
+        func makeSwap(mode: EuclideousSwapMode, drum: Bool, swap: Bool) -> EuclidLine {
+            var l = drumLine(note: 38); l.riffOn = drum; l.notesOn = swap
+            l.swapOn = true; l.swapMode = mode; l.swapNote = 50; l.swapOf = 2; l.swapHits = 1; l.swapOffset = 0
+            return l
+        }
+        func sets(_ l: EuclidLine) -> [Set<UInt8>] {
+            var bySample: [Int64: Set<UInt8>] = [:]
+            for e in run(state([l]), beats: 24).laneOns(0) { bySample[e.sample, default: []].insert(e.note) }
+            return Array(bySample.values)
+        }
+        // SWAP: unswapped hit = {38} (main), swapped hit = {50} (second).
+        let swapBoth = sets(makeSwap(mode: .swap, drum: true, swap: true))
+        XCTAssertTrue(swapBoth.contains([38]) && swapBoth.contains([50]), "SWAP both on: {38} and {50}")
+        XCTAssertTrue(sets(makeSwap(mode: .swap, drum: false, swap: true)).allSatisfy { $0 == [50] }, "PLAY DRUM off: unswapped hits silent, swapped = second only")
+        XCTAssertTrue(sets(makeSwap(mode: .swap, drum: true, swap: false)).allSatisfy { $0 == [38] }, "PLAY SWAP off (SWAP): swapped hits silent, only the main")
+        XCTAssertTrue(sets(makeSwap(mode: .swap, drum: false, swap: false)).isEmpty, "both off: silent")
+        // LAYER: picked hit = {38,50}, unpicked = {38}.
+        let layerBoth = sets(makeSwap(mode: .layer, drum: true, swap: true))
+        XCTAssertTrue(layerBoth.contains([38, 50]) && layerBoth.contains([38]), "LAYER both on: {38,50} and {38}")
+        XCTAssertTrue(sets(makeSwap(mode: .layer, drum: false, swap: true)).allSatisfy { $0 == [50] }, "PLAY DRUM off (LAYER): layered hits send only the second drum")
+        XCTAssertTrue(sets(makeSwap(mode: .layer, drum: true, swap: false)).allSatisfy { $0 == [38] }, "PLAY SWAP off (LAYER): layered hits send only the main drum")
+    }
+
+    // DRUM LANE STRIP §4.1/§7 — the header PLAY RIFF / PLAY STACK masters gate a drum lane's main / second drum (they already gate riffOn/notesOn in the engine).
+    func testMastersGateDrumLane() {
+        func withMasters(riff: Bool, stack: Bool) -> [Set<UInt8>] {
+            var l = drumLine(note: 38); l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapOf = 1; l.swapHits = 1   // every hit layered
+            var st = state([l]); st.riffMaster = riff; st.stackMaster = stack
+            var bySample: [Int64: Set<UInt8>] = [:]
+            for e in run(st, beats: 16).laneOns(0) { bySample[e.sample, default: []].insert(e.note) }
+            return Array(bySample.values)
+        }
+        XCTAssertTrue(withMasters(riff: true, stack: true).allSatisfy { $0 == [38, 50] }, "both masters on: both drums")
+        XCTAssertTrue(withMasters(riff: false, stack: true).allSatisfy { $0 == [50] }, "PLAY RIFF master off: no main drum")
+        XCTAssertTrue(withMasters(riff: true, stack: false).allSatisfy { $0 == [38] }, "PLAY STACK master off: no second drum")
+        XCTAssertTrue(withMasters(riff: false, stack: false).isEmpty, "both masters off: silent")
     }
 
     // DRUM SWAP AMENDMENT 1 §6.3 — LAYER sounds BOTH drums on a picked hit, the same drum alone on an unpicked hit, and once when equal.
@@ -143,11 +190,10 @@ final class DrumEngineTests: XCTestCase {
 
     // A drum lane driven by one lit stack rank, every rank the given role (so every hit is that role regardless of the pool rank).
     private func ladderLine(pulses: Int, steps: Int, role: EuclideousDrumRole, note: UInt8 = 42) -> EuclidLine {
+        // DRUM LANE STRIP (2026-12-01): driven by PLAY DRUM (riffOn) — every hit plays rank 4, whose role (the whole ladder is one role) is `role`.
         var l = EuclidLine(target: 0, pulses: pulses, steps: steps, octave: 0, rate: .r1_4, useRiff: true, riffOn: true, sourceMode: .midi)
         l.gate = 0.5; l.laneMode = .drum; l.drumNote = note
         l.ladderRoles = Array(repeating: role, count: 8)
-        l.riffOn = false; l.notesOn = true; l.setLitOrder(.derived(litNotes: 0b0000_0001, top: false, top2: false))
-        l.notesGate = 0.3; l.notesVoicesChain = [EuclideousVoicesChip(value: .all)]
         return l
     }
     // Group ons into one-per-hit clusters (strikes within `gap` samples of the previous belong to the same hit).
