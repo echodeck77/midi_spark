@@ -347,6 +347,10 @@ struct EuclideousKitSnap: Equatable {
     var intensityShift: [Int] = [0, 0, 0, 0]
     @inline(__always) func intensityShift(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? intensityShift[lane] : 0 }
     // DRUM GRID (ferry 2026-12-01, §3): the per-lane RESOLVED pad effects for the OTHER params (INTENSITY is `intensityShift` above), baked axis-aware in SnapshotBuilder. All-neutral ⇒ the Router adds nothing ⇒ byte-identical.
+    var padRateMult:       [Double] = [1, 1, 1, 1]       // §3.3 the lane's step-rate multiplier (×¼ … ×4; 1 = ×1)
+    @inline(__always) func padRate(_ lane: Int) -> Double { lane >= 0 && lane < 4 ? padRateMult[lane] : 1 }
+    var padRepeatDivBeats: [Double] = [0, 0, 0, 0]       // §3.4 0 = OFF; else the REPEAT host-grid division in beats (1/8 = 0.5, 1/16 = 0.25, 1/32 = 0.125)
+    @inline(__always) func padRepeat(_ lane: Int) -> Double { lane >= 0 && lane < 4 ? padRepeatDivBeats[lane] : 0 }
     var padVariationLevel: [Int]    = [0, 0, 0, 0]       // §3.2 0 … 6 (0 = off)
     var padFeelBeats:      [Double] = [0, 0, 0, 0]       // §3.5 signed onset offset in beats (step × 1/96 note)
     var padToneOn:         [Bool]   = [false, false, false, false]   // §3.6 TONE is a parameter on one of this lane's axes

@@ -287,6 +287,56 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertTrue(noTone.isEmpty, "no TONE axis ⇒ no CC 74")
     }
 
+    // §3.3 RATE (X): ×2 doubles a drum lane's hit rate, ×½ halves it, ×1 is the baseline (and the pure driftless step = floor(beat·mult/sub)).
+    func testRate() {
+        func hitCount(_ step: Int) -> Int {
+            var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false
+            l.drumPadXValue = step
+            var st = state([l]); st.drumPadX = .rate
+            return run(st, beats: 16).laneOns(0).count
+        }
+        let x1 = hitCount(2), x2 = hitCount(3), xHalf = hitCount(1)   // ×1 · ×2 · ×½
+        XCTAssertGreaterThan(x1, 8)
+        XCTAssertEqual(Double(x2), Double(x1) * 2, accuracy: Double(x1) * 0.25, "×2 ≈ double the hits")
+        XCTAssertEqual(Double(xHalf), Double(x1) / 2, accuracy: Double(x1) * 0.25, "×½ ≈ half the hits")
+    }
+
+    // §3.4 REPEAT (X): while ON, the lane stops its own pattern and replays its LAST struck hit at the host-grid division; OFF resumes; nothing since transport start ⇒ silent.
+    func testRepeat() {
+        func box(_ repeatStep: Int?) -> SnapshotBox {
+            var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false; l.drumPadXValue = repeatStep
+            var d = state([l]); d.drumPadX = .repeatDiv
+            var pl = d.sourcePlanResolved; pl.midiOctaves = .keep; d.euclideousSourcePlan = pl
+            return SnapshotBuilder.build(from: d)
+        }
+        let boxOff = box(nil), boxOn = box(2)   // OFF (neutral) ; 1/16
+        let e = DrumEmitter(); let router = Router(); var diag = KernelDiag()
+        let tempo = 120.0, sr = 48_000.0, frames: UInt32 = 2048; var ts = 0.0
+        func beatNow() -> Double { ts * tempo / 60.0 / sr }
+        func phase(_ bx: SnapshotBox, toBeat: Double) {
+            while beatNow() < toBeat { router.process(box: bx, pool: held(), playing: true, beatPos: beatNow(), tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: e, diag: &diag); ts += Double(frames) }
+        }
+        phase(boxOff, toBeat: 4)                       // REPEAT off: the lane plays + captures the last hit
+        let captured = e.laneOns(0).count
+        XCTAssertGreaterThan(captured, 0, "REPEAT off: the lane plays")
+        phase(boxOn, toBeat: 8)                         // REPEAT on (1/16): a steady stream of the captured hit
+        let repeated = e.laneOns(0).count - captured
+        XCTAssertGreaterThan(repeated, 8, "REPEAT on (1/16): a steady stream (≈16 per bar)")
+        XCTAssertTrue(e.laneOns(0).allSatisfy { $0.note == 38 }, "repeats the captured drum note")
+        // a final STOP window drains any pending note-offs (as the transport would), then assert none are stuck
+        router.process(box: boxOn, pool: held(), playing: false, beatPos: beatNow(), tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, out: e, diag: &diag)
+        let ons = e.events.filter { $0.note == 38 && $0.status == 0x90 && $0.vel > 0 }.count
+        let offs = e.events.filter { $0.note == 38 && ($0.status == 0x80 || ($0.status == 0x90 && $0.vel == 0)) }.count
+        XCTAssertEqual(ons, offs, "every repeat strike has its note-off")
+    }
+
+    // §3.4 REPEAT with NO prior hit (on from the transport start) sounds nothing.
+    func testRepeatSilentWithoutAPriorHit() {
+        var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false; l.drumPadXValue = 2   // 1/16, on from the start
+        var st = state([l]); st.drumPadX = .repeatDiv
+        XCTAssertTrue(run(st, beats: 8).laneOns(0).isEmpty, "REPEAT with no prior hit is silent")
+    }
+
     // §3.5 FEEL (X): −3 shifts a drum lane's notes earlier, +3 later (buffer-clamped, so directional here); note-offs follow.
     func testFeel() {
         func onsAt(_ step: Int) -> [DrumEmitter.Ev] {

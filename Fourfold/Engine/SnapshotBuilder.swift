@@ -559,6 +559,8 @@ enum SnapshotBuilder {
                         let xp = drumPadX.param, yp = drumPadY.param
                         let xv = l.drumPadXValue ?? euclideousDrumPadNeutralStep(xp)
                         let yv = l.drumPadYValue ?? euclideousDrumPadNeutralStep(yp)
+                        if xp == .rate      { kit.padRateMult[li] = euclideousDrumRateMultiplier(step: xv) }
+                        if xp == .repeatDiv { kit.padRepeatDivBeats[li] = euclideousDrumRepeatDivBeats(step: xv) }
                         if yp == .variation { kit.padVariationLevel[li] = euclideousDrumVariationLevel(step: yv) }
                         if xp == .feel      { kit.padFeelBeats[li] = euclideousDrumFeelBeats(step: xv) }
                         if xp == .tone      { kit.padToneOn[li] = true; kit.padToneValue[li] = max(0, min(127, xv)) }

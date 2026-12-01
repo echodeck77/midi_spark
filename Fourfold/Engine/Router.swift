@@ -115,6 +115,10 @@ final class Router {
     private var euclideousStrikeForceGhostVel: Int = 0
     /// DRUM GRID §3.5: FEEL — a signed beat offset added to every EMITTED onset/off of the drum hit being processed (the musical logic keeps the true beat). Earlier onsets clamp to the window start, later ones to its end.
     private var euclideousStrikeFeelBeats: Double = 0
+    /// DRUM GRID §3.4: REPEAT — each drum lane's LAST struck main hit (note / base velocity / pool rank; −1 note = none since the transport started). The REPEAT division stream replays it; it is captured on a normal (REPEAT-off) hit and never while REPEAT suppresses the pattern. Reset at the transport edge.
+    private var euclideousDrumRepeatNote = [Int](repeating: -1, count: 4)
+    private var euclideousDrumRepeatVel  = [UInt8](repeating: 100, count: 4)
+    private var euclideousDrumRepeatRank = [UInt8](repeating: 4, count: 4)
     /// The UI's LIVE solo word (`Kernel.euclideousSoloLive`: 0x100 | the effective mask once the page has spoken, else 0 = "use the snapshot's"). Written by the main thread the instant a SOLO button is touched,
     /// read here once per render window — so solo reaches the engine within a buffer, not a snapshot rebuild later.
     private var soloLiveWord: UInt16 = 0
@@ -2766,6 +2770,7 @@ final class Router {
             // stale cycle from a previous run bleeds into the next one. Mirrors every sibling reset above
             // (mutated in place, no re-allocation on the render thread).
             for i in 0..<4 { euclideousEchoCurrent[i].reset(); euclideousEchoLast[i].reset(); euclideousEchoCycleNum[i] = Int64.min; euclideousEchoFollowerJ[i] = 0 }
+            for i in 0..<4 { euclideousDrumRepeatNote[i] = -1 }   // DRUM GRID §3.4: no previous hit since the transport start ⇒ REPEAT sounds nothing
             clearEchoTails()                             // ECHO: transport start/stop kills tails (spec v1)
             flushEuclideousLegato()   // MOD: reset the CC on transport edges
         }
@@ -3756,7 +3761,9 @@ final class Router {
                 // LISTEN REBUILT §3.3 (SPEED): the follower's own step length is the SOURCE's own ÷ 2^SPEED,
                 // directly (`listenSpeed` IS the exponent — no sign inversion to remember, unlike the old
                 // FOLLOW's `listenFollowRatio`).
-                let sub = copyOrFillValid ? listenRhythmSourceRateBeats / pow(2.0, Double(listenSpeed)) : rate
+                // DRUM GRID §3.3: RATE (X) scales a DRUM lane's step length by 1/mult (×¼…×4) — the lane's whole step clock, so the walk / gate / TIE / the hit schedule all follow and it multiplies with FILL (which divides `sub` again by its own multiplier). Step index stays the pure `floor(beat·mult/sub)`, so returning to ×1 rejoins the ×1 grid with no drift. mult 1 (neutral / non-drum) ⇒ byte-identical.
+                let drumRateMult = euclideousKit.kitOn(lineIndex) ? euclideousKit.padRate(lineIndex) : 1
+                let sub = (copyOrFillValid ? listenRhythmSourceRateBeats / pow(2.0, Double(listenSpeed)) : rate) / max(0.0001, drumRateMult)
                 // RESET SPAN (Paul 2026-10-08, §2.2): Euclideous's own GLOBAL reset-span control — resolved
                 // directly from `doc.euclideousResetSpanBarsResolved` into `p.euclideousResetSpanBars` (gated
                 // to Euclideous's own row in SnapshotBuilder, 0 for every other `.euclid` cell) — OVERRIDES the
@@ -3899,6 +3906,20 @@ final class Router {
                         euclideousRiffClocks[lineIndex].captureRiff(dir: riffDir, length: riffLength, stride: riffStride, rotate: riffRotate, every: riffAdvanceEvery, columns: (isEuclideousRow && p.polyRiff.on) ? EuclideousPolyMetrics.columns : 8, seed: UInt64(bitPattern: Int64(riffDirSeed)), source: euclideousRiffSrc[lineIndex])
                     }
                     return
+                }
+                // DRUM GRID §3.4: REPEAT — while ON, a DRUM lane replays its LAST struck hit at the host-grid division (1/8·1/16·1/32), locked to the host grid, INDEPENDENT of the lane's own pattern (iterateTicks still runs below, its DRUM PRODUCE suppressed, so the walk/timeline advances and OFF resumes in place). Nothing struck since the transport start ⇒ silent; a solo-silenced or PLAY-DRUM-off lane repeats nothing. The division strike reuses `strikeChord` (output mute + flood + legato + the note-off refcount all apply); the velocity is the latched base scaled by the rank's role velocity at emit.
+                if euclideousKit.kitOn(lineIndex), lineIndex < 4, euclideousKit.padRepeat(lineIndex) > 0, euclideousDrumRepeatNote[lineIndex] >= 0, riffOn,
+                   euclideousLaneMayStrike(lane: lineIndex, soloMask: soloMaskNow(snapshot: p.soloMask), muteAudible: true, enabled: true, partMask: partSoloMaskNow(snapshot: p.partSoloMask)) {
+                    let div = euclideousKit.padRepeat(lineIndex)
+                    let rbus = FourfoldPorts.busMask(lane: lineIndex, part: .riff)
+                    let saveLane = euclideousStrikeLane; euclideousStrikeLane = Int8(lineIndex); defer { euclideousStrikeLane = saveLane }
+                    var d = (mWinStart / div - 1e-9).rounded(.up) * div, guardN = 0
+                    while d < mWinEnd - 1e-9, guardN < 4096 {
+                        guardN += 1
+                        strikeChord(tau: d, velScale: 1.0, gateBeats: div * 0.9, octave: 0, explicitNote: euclideousDrumRepeatNote[lineIndex],
+                                    rank: euclideousDrumRepeatRank[lineIndex], explicitVel: euclideousDrumRepeatVel[lineIndex], busOverride: rbus)
+                        d += div
+                    }
                 }
                 iterateTicks(row: r, effColumn: effColumn, sub: sub, gateFraction: 0.9,
                              beatPos: beatPos, windowBeats: windowBeats, windowStart: windowStart,
@@ -5018,9 +5039,14 @@ final class Router {
                                 let drumNote = Int(euclideousKit.note(lane: lineIndex, rank: 0))   // the one drum note (all 8 ranks identical)
                                 let secondNote = hitSwapWholeNote ?? layerSwapNote               // SWAP ⇒ the whole hit; LAYER ⇒ alongside; nil ⇒ no second drum this hit
                                 let mainReplaced = hitSwapWholeNote != nil                        // SWAP replaces the main drum
-                                if riffOn, !mainReplaced { addPitch(drumNote, vel: drumBase, gate: gate, rank: rk) }        // MAIN — PLAY DRUM
-                                if let sn = secondNote, notesOn, sn >= 0 { addPitch(sn, vel: drumBase, gate: gate, rank: rk) }   // SECOND — PLAY SWAP (same-pitch dedup collapses swapNote == drumNote, §2.2)
-                                if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }   // NOTE VIEW primary + the strip's role-glyph / strike feed
+                                // DRUM GRID §3.4: while REPEAT is ON this lane stops producing its own hits — the division stream (above, before iterateTicks) replays the last struck hit instead. The walk/timeline still advanced (iterateTicks runs), so OFF resumes in place; the latch is NOT updated by a suppressed hit (it keeps the pre-REPEAT hit).
+                                let repeatOn = euclideousKit.padRepeat(lineIndex) > 0
+                                if !repeatOn {
+                                    if riffOn, !mainReplaced { addPitch(drumNote, vel: drumBase, gate: gate, rank: rk) }        // MAIN — PLAY DRUM
+                                    if let sn = secondNote, notesOn, sn >= 0 { addPitch(sn, vel: drumBase, gate: gate, rank: rk) }   // SECOND — PLAY SWAP (same-pitch dedup collapses swapNote == drumNote, §2.2)
+                                    if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }   // NOTE VIEW primary + the strip's role-glyph / strike feed
+                                    if riffOn, !mainReplaced, lineIndex < 4 { euclideousDrumRepeatNote[lineIndex] = drumNote; euclideousDrumRepeatVel[lineIndex] = drumBase; euclideousDrumRepeatRank[lineIndex] = rk }   // §3.4: remember this hit for REPEAT
+                                }
                             }
                             // DRUM GRID §3.2: VARIATION (Y) — a per-hit chance to DROP (silence; the SILENCE guard below closes legato, the walk already advanced) or GHOST (force the ghost role velocity below; single strike) this drum hit.
                             // splitmix64 keyed on (lane, hit ordinal since the RHYTHM origin — the closed form SWAP uses), replay-exact; independent of the SWAP count. Level 0 (neutral) ⇒ keep ⇒ byte-identical.
