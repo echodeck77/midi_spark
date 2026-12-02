@@ -10813,9 +10813,11 @@ struct EuclideousStripHit: Equatable {
     /// is predicted silent (CHANCE-dropped / WHEN-excluded / empty pool / POLY) ⇒ the §5.1 #2B2D33 placeholder.
     var predictedStackRanks: [Int] = []
     /// DRUM SWAP (ferry 2026-11-29, §4): the swap WILL take this hit (its rhythm-hit-index since the origin is lit in the swap pattern) ⇒ the painter draws the hit hollow (SWAP) or filled + a white border (LAYER). Set only on a DRUM lane with the second drum on; shares the engine's `euclideousSwapActive`.
-    var swapped: Bool = false
+    var swapped: Bool = false      // DRUM COUNT (2026-12-02, §4.1): the second drum sounds at THIS cell (the TARGET) — hollow (SWAP) / white-border (LAYER) on a hit, dashed (`swapOnRest`) on a rest.
     var swapLayer: Bool = false   // AMENDMENT 1 §4.1: the lane's mode is LAYER (filled + white border) rather than SWAP (hollow)
     var swapChip: String? = nil   // DRUM SWAP VISUAL (2026-11-30, §2): the second-drum note over this hit — "46" (SWAP) / "+46" (LAYER); nil = no chip
+    var swapOnRest: Bool = false  // DRUM COUNT §4.1: the second-drum TARGET lands on a REST cell ⇒ #17191E + a 1.5 pt dashed lane border (no hit under it)
+    var swapVacated: Bool = false // DRUM COUNT §4.2: a main hit the SWAP second drum LEFT (DELAY > 0 moved it away) ⇒ #24262B + a 1 pt dashed lane@45 % border, no role glyph
 }
 /// What the key row needs to know about the lane's notes layer: the layer on (`euclideousNotesLayerIsOn`), WHEN, CHANCE, the way, the play list and the lane index (CHANCE's roll is seeded with it).
 struct EuclideousStripNotes {
@@ -10847,7 +10849,8 @@ func euclideousStripRepeatRank(cfg c: EuclideousWalkLaneConfig, ranks: [Int], ti
 ///   · `name` names a pitch the way the riff grid does; `keyLabels` false skips the label work (k is not free) when the keys are too narrow to show one.
 func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [EuclidFooterState], ranks: [Int], riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest,
                          cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, keyLabels: Bool = true, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil,
-                         swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, swapNote: Int = 0, name: (Int) -> String) -> [EuclideousStripHit] {
+                         swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, swapNote: Int = 0,
+                         swapCount: EuclideousSwapCount = .hits, swapWhich: EuclideousSwapWhich = .first, swapDelay: Int = 0, name: (Int) -> String) -> [EuclideousStripHit] {
     let n = pattern.count
     var out = [EuclideousStripHit](repeating: EuclideousStripHit(), count: n)
     // DRUM SWAP §4: hits per cycle (for the rhythm-hit-index) — the pattern's lit steps in one lap.
@@ -10906,12 +10909,22 @@ func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [Eu
         } else {
             hit.key = EuclideousStripKey(plays: false, chanceRing: false, label: nil, picked: [])
         }
-        // DRUM SWAP §4: is this hit one the swap takes? Its rhythm-hit-index since the origin via the engine's own `chains.hitsBefore`, then `euclideousSwapActive`. Only when SWAP is on and we can place the hit on the tick axis.
+        // DRUM COUNT (ferry 2026-12-02, §4): draw the second drum where it SOUNDS (the TARGET) — the BACKWARD lookup the engine uses. For this cell's tick `t`, the source is `t − swapDelay`; if it was picked (HITS/MISSES/PASSES, euclideousSwapSourcePicked) and no RESETS restart fell between, the second drum lands HERE (hollow / white-border on a hit, dashed on a rest — `swapOnRest`). §4.2: a cell that is a picked SWAP HIT source (d>0) is VACATED (the main moved away). Default (HITS/DELAY 0) ⇒ srcTick == t ⇒ the same cells as the old DRUM SWAP marking.
         if swapOn, let cfg, let t = absTick {
-            let i0 = cfg.chains.hitsBefore(t, sub: cfg.sub, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: euclidCycleLen(cfg.dir, n: cfg.n), cycleHits: swapCycleHits)
-            hit.swapped = euclideousSwapActive(index: i0, on: true, mask: swapMask, of: swapOf)
-            hit.swapLayer = swapLayer   // AMENDMENT 1 §4.1
-            if hit.swapped { hit.swapChip = (swapLayer ? "+" : "") + "\(swapNote)" }   // DRUM SWAP VISUAL §2: the second-drum note chip ("46" / "+46")
+            let cl = euclidCycleLen(cfg.dir, n: cfg.n)
+            let srcTick = t - Int64(swapDelay)
+            let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: swapCount, which: swapWhich, mask: swapMask, of: swapOf, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, cycleHits: swapCycleHits, sub: cfg.sub, chains: cfg.chains)
+            let originTickO = euclideousLaneChainPhase(buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, sub: cfg.sub, tick: t, chains: cfg.chains, legacySpanBeats: 0).originTickO
+            if src.picked, srcTick >= originTickO {
+                hit.swapped = true
+                hit.swapLayer = swapLayer   // AMENDMENT 1 §4.1
+                hit.swapChip = (swapLayer ? "+" : "") + "\(swapNote)"   // DRUM SWAP VISUAL §2
+                hit.swapOnRest = hit.kind == .rhythmRest   // §4.1: the target lands on a rest cell ⇒ dashed
+            }
+            if !swapLayer, swapDelay > 0 {   // §4.2: is THIS cell a picked SWAP HIT source whose main moved away?
+                let selfSrc = euclideousSwapSourcePicked(sourceTick: t, count: swapCount, which: swapWhich, mask: swapMask, of: swapOf, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, cycleHits: swapCycleHits, sub: cfg.sub, chains: cfg.chains)
+                if selfSrc.picked, !selfSrc.isRest { hit.swapVacated = true }
+            }
         }
         out[i] = hit
     }
@@ -10935,7 +10948,8 @@ func euclideousStripLegIndex(raw: Double, n: Int, legCount: Int) -> Int { legCou
 /// `euclideousFooterStates` over its own hits and its chips, gaps and keys from `euclideousStripHits`.
 func euclideousStripLegs(pattern: [Bool], hitSteps: [EuclidHitStep], prediction: [Int]?, lapSteps: Int, ranks: [Int], anyLit: Bool, fxTieColumns: UInt8, pingPong: Bool,
                          riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest, cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil,
-                         swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, swapNote: Int = 0, name: (Int) -> String) -> [EuclideousStripLeg] {
+                         swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, swapNote: Int = 0,
+                         swapCount: EuclideousSwapCount = .hits, swapWhich: EuclideousSwapWhich = .first, swapDelay: Int = 0, name: (Int) -> String) -> [EuclideousStripLeg] {
     let all = Array(hitSteps.indices)
     let groups: [[Int]] = pingPong ? [all.filter { hitSteps[$0].tick < lapSteps }, all.filter { hitSteps[$0].tick >= lapSteps }] : [all]
     return groups.map { idxs in
@@ -10945,7 +10959,7 @@ func euclideousStripLegs(pattern: [Bool], hitSteps: [EuclidHitStep], prediction:
         var polyRest: ((Int, Int) -> Bool)? = nil
         if let poly, let cfg, let ords { polyRest = { k, col in k < ords.count && poly.topTriggerRank(col, euclideousPolyTrigger(cfg: cfg, ordinal: ords[k])) < 1 } }
         let states = euclideousFooterStates(hitSteps: steps, lapSteps: lapSteps, prediction: pred, riffRanksResolved: ranks, anyLit: anyLit, fxTieColumns: fxTieColumns, polyRest: polyRest)
-        let hits = euclideousStripHits(pattern: pattern, hitSteps: steps, states: states, ranks: ranks, riffPlays: riffPlays, grey: grey, onRest: onRest, cfg: cfg, lapStartTick: lapStartTick, notes: notes, poly: poly, polyOrdinals: ords, swapOn: swapOn, swapMask: swapMask, swapOf: swapOf, swapLayer: swapLayer, swapNote: swapNote, name: name)
+        let hits = euclideousStripHits(pattern: pattern, hitSteps: steps, states: states, ranks: ranks, riffPlays: riffPlays, grey: grey, onRest: onRest, cfg: cfg, lapStartTick: lapStartTick, notes: notes, poly: poly, polyOrdinals: ords, swapOn: swapOn, swapMask: swapMask, swapOf: swapOf, swapLayer: swapLayer, swapNote: swapNote, swapCount: swapCount, swapWhich: swapWhich, swapDelay: swapDelay, name: name)
         return EuclideousStripLeg(hitSteps: steps, hits: hits)
     }
 }

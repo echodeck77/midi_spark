@@ -284,8 +284,12 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
         let cell = d.frames.cells[i]
         let shape = RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell)
         let atPlayhead = d.playheadStep == i
+        let inset = RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell.insetBy(dx: 0.75, dy: 0.75))
         guard isHitCell(i) else {
-            if atPlayhead { ctx.fill(shape, with: .color(Color(M.playheadStepFill))) }
+            if d.hits[i].swapped {   // DRUM COUNT §4.1: a second-drum TARGET on a REST cell — #17191E + a 1.5 pt dashed lane border (the chip rides the bottom row)
+                ctx.fill(shape, with: .color(Color(hex: 0x17191E).opacity(swapDim)))
+                ctx.stroke(inset, with: .color(d.tint.opacity(swapDim)), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5]))
+            } else if atPlayhead { ctx.fill(shape, with: .color(Color(M.playheadStepFill))) }
             else {
                 ctx.fill(shape, with: .color(Color(M.stepFill)))
                 let hl = CGRect(x: cell.minX, y: cell.minY, width: cell.width, height: M.restHighlightH)
@@ -294,8 +298,10 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
             continue
         }
         let swapped = d.hits[i].swapped, swapLayer = d.hits[i].swapLayer, sounding = riffRing(i)
-        let inset = RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell.insetBy(dx: 0.75, dy: 0.75))
-        if swapped {   // §3.2 the SECOND drum, dimming with PLAY SWAP
+        if d.hits[i].swapVacated {   // DRUM COUNT §4.2: a main hit the SWAP second drum LEFT (DELAY moved it) — #24262B + a 1 pt dashed lane@45 % border; no role glyph (handled below)
+            ctx.fill(shape, with: .color(Color(hex: 0x24262B).opacity(drumDim)))
+            ctx.stroke(inset, with: .color(d.tint.opacity(0.45 * drumDim)), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5]))
+        } else if swapped {   // §3.2 the SECOND drum, dimming with PLAY SWAP
             if sounding {   // §3: white flash while it sounds
                 ctx.fill(shape, with: .color(white.opacity(swapDim)))
                 ctx.stroke(inset, with: .color(white.opacity(swapDim)), lineWidth: 1.5)
@@ -322,7 +328,7 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
 
     // §3.1 top row — the role glyph over each hit (no riff chips). AMENDMENT 1 §3.2: #AEB3BB at rest, #F2F4F7 while the hit sounds; dims with PLAY DRUM.
     if let role = d.drumRole {
-        for i in 0..<n where isHitCell(i) {
+        for i in 0..<n where isHitCell(i) && !d.hits[i].swapVacated {   // DRUM COUNT §4.2: no role glyph over a vacated (moved-away) hit
             let colour = (riffRing(i) ? Color(hex: 0xF2F4F7) : Color(hex: 0xAEB3BB)).opacity(drumDim)
             drawDrumRoleGlyph(&ctx, centerX: d.frames.cells[i].midX, bandTop: d.frames.headerY, bandH: d.frames.bands.hH, role: role, colour: colour)
         }
