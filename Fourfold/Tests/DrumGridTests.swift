@@ -42,6 +42,25 @@ final class DrumGridTests: XCTestCase {
         var again = d; again.normalizeDrumLockAtLoad(); XCTAssertFalse(again.drumPadLockResolved)   // idempotent
     }
 
+    // AMD 2 §3 — the picker: X offers RATE·REPEAT·FEEL, Y offers INTENSITY·VARIATION; the 2-column layout fits inside the pad; choosing a parameter resets that axis's value AND lock to the new param's neutral.
+    func testPicker() {
+        XCTAssertEqual(euclideousDrumPickerChoices(isY: false), ["RATE", "REPEAT", "FEEL"])
+        XCTAssertEqual(euclideousDrumPickerChoices(isY: true), ["INTENSITY", "VARIATION"])
+        // layout: axis letter top-left; 3 X choices lay out 2 + 1 in a 2-col grid, all inside the pad
+        let L = euclideousDrumPickerLayout(pad: CGSize(width: 180, height: 140), count: 3)
+        XCTAssertEqual(L.buttons.count, 3)
+        XCTAssertEqual(L.letter.minX, 6, accuracy: 0.01); XCTAssertEqual(L.letter.minY, 6, accuracy: 0.01)
+        XCTAssertEqual(L.buttons[0].minY, L.buttons[1].minY, accuracy: 0.01)   // row 0: choices 0 & 1 side by side
+        XCTAssertGreaterThan(L.buttons[2].minY, L.buttons[0].minY)             // choice 2 on row 1
+        XCTAssertEqual(L.buttons[0].height, 26, accuracy: 0.01)
+        for r in L.buttons { XCTAssertGreaterThanOrEqual(r.minX, 6 - 0.01); XCTAssertLessThanOrEqual(r.maxX, 180 - 6 + 0.01); XCTAssertLessThanOrEqual(r.maxY, 140 - 6 + 0.01) }
+        // §3.3 choosing a NON-default param, then its value/lock nil, resolves to the NEW param's neutral — not the old
+        var l = EuclidLine(noteSel: .all); l.drumPadXValue = 4; l.drumPadXLock = 4   // was ×4 on RATE
+        l.drumPadXParam = .feel; l.drumPadXValue = nil; l.drumPadXLock = nil          // picked FEEL (the page nils value + lock)
+        XCTAssertEqual(l.drumPadXStepResolved, euclideousDrumPadNeutralStep(.feel))
+        XCTAssertEqual(l.drumPadXLockResolved, euclideousDrumPadNeutralStep(.feel))
+    }
+
     // §6 — step counts + the X/Y → param mapping.
     func testStepCountsAndMapping() {
         XCTAssertEqual(euclideousDrumPadStepCount(.rate), 5)

@@ -5,12 +5,17 @@
 import SwiftUI
 
 /// §2.3 — one XY pad for a drum lane. A MELODIC lane's pad draws at 42 % with no puck and ignores touch (§2.6).
+/// AMD 2 (§2/§3): two tappable corner labels (Y top-left, X bottom-right) each open that axis's PICKER in place of the pad.
 struct EuclideousDrumPad: View {
     let lane: Int
     let accent: Color
     let isDrum: Bool
     let link: Bool
-    let valueText: String
+    /// §2.1 the two labels: each axis's parameter NAME and its VALUE string (X at the bottom-right, Y at the top-left).
+    let xName: String
+    let xValue: String
+    let yName: String
+    let yValue: String
     /// The puck's position as 0…1 fractions along each axis (0 = left/bottom, 1 = right/top).
     let fracX: Double
     let fracY: Double
@@ -20,15 +25,35 @@ struct EuclideousDrumPad: View {
     let centreX: Bool
     let centreY: Bool
     let reduceMotion: Bool
+    /// §3 the picker: which axis is open on THIS pad (0 none · 1 X · 2 Y), the choices for the open axis, and the selected index.
+    let openAxis: Int
+    let pickerChoices: [String]
+    let pickerSelected: Int
     /// Touch reporting (all 0…1, origin top-left; the page inverts Y and snaps). The page owns link/latch/baseline.
     let onDown: () -> Void
     let onDrag: (_ fracX: Double, _ fracY: Double) -> Void
     let onUp: () -> Void
     let onDoubleTap: () -> Void
+    /// §2.3 a corner label tap opens/closes that axis's picker (1 X · 2 Y). §3.2 a picker choice is picked by index; the axis letter tap closes it.
+    let onLabelTap: (_ axis: Int) -> Void
+    let onPick: (_ index: Int) -> Void
 
     @GestureState private var live = false
     @State private var touching = false
     @State private var lastTapAt: Date? = nil
+
+    // §2.1 one corner label: NAME (9 pt heavy, 0.04 em, #9BA1AB) + 5 pt + VALUE (9 pt heavy, #F2F4F7). Touch = text + 6 all sides, ≥ 22 tall; a tap opens/closes the picker (never moves the puck).
+    private func cornerLabel(name: String, value: String, axis: Int, trailing: Bool) -> some View {
+        HStack(spacing: 5) {
+            Text(name).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(0.04 * 9).foregroundColor(Color(hex: 0x9BA1AB))
+            Text(value).font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
+        }
+        .padding(6).frame(minHeight: euclideousDrumLabelTouchHeight, alignment: trailing ? .trailing : .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { onLabelTap(axis) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Lane \(lane + 1) \(axis == 1 ? "X" : "Y") axis").accessibilityValue(name.lowercased()).accessibilityAddTraits(.isButton)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -36,7 +61,9 @@ struct EuclideousDrumPad: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x14161A))
                 RoundedRectangle(cornerRadius: 8).strokeBorder(accent.opacity(link ? 0.75 : 0.35), lineWidth: 1)   // §2.2: 35 %, 75 % while LINK is on
-                if isDrum {
+                if isDrum && openAxis != 0 {
+                    pickerBody(size: geo.size)           // §3 the picker replaces the grid / labels / puck
+                } else if isDrum {
                     Canvas { ctx, size in
                         // §2.2 faint grid lines at the parameters' steps + a centre line on any centre-neutral axis
                         for f in gridX { let x = CGFloat(f) * size.width
@@ -48,10 +75,11 @@ struct EuclideousDrumPad: View {
                         if centreY { let y = size.height / 2
                             ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(.white.opacity(0.12)), lineWidth: 1) }
                     }
-                    // §2.3 values, top-left (6 in, 4 down), X first
-                    Text(valueText).font(.system(size: 8, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xC9CDD4))
-                        .offset(x: 6, y: 4)
-                    // §2.3 the puck: 22 pt lane-colour circle, 2 pt #F2F4F7 border + shadow, centred on X / Y
+                    // §2.1 Y label top-left, X label bottom-right
+                    cornerLabel(name: yName, value: yValue, axis: 2, trailing: false)
+                    cornerLabel(name: xName, value: xValue, axis: 1, trailing: true)
+                        .frame(width: w, height: h, alignment: .bottomTrailing)
+                    // §2.3 the puck: 22 pt lane-colour circle, 2 pt #F2F4F7 border + shadow, centred on X / Y — drawn OVER the labels (§2.3)
                     let px = CGFloat(fracX) * w, py = (1 - CGFloat(fracY)) * h
                     Circle().fill(accent).overlay(Circle().strokeBorder(Color(hex: 0xF2F4F7), lineWidth: 2))
                         .frame(width: 22, height: 22)
@@ -61,7 +89,7 @@ struct EuclideousDrumPad: View {
                 }
             }
             .contentShape(Rectangle())
-            .gesture(isDrum ? DragGesture(minimumDistance: 0)
+            .gesture((isDrum && openAxis == 0) ? DragGesture(minimumDistance: 0)   // §3.4: no puck move while a picker is open
                 .updating($live) { _, s, _ in s = true }
                 .onChanged { g in
                     if !touching { touching = true; onDown() }
@@ -77,10 +105,31 @@ struct EuclideousDrumPad: View {
                 } : nil)
             .onChange(of: live) { v in if !v && touching { touching = false; onUp() } }   // a system-cancelled touch still releases (latch/neutral)
             .opacity(isDrum ? 1 : 0.42)   // §2.6 a MELODIC lane is inert at 42 %
-            .accessibilityElement(children: .ignore)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel("Lane \(lane + 1) pad")
-            .accessibilityValue(isDrum ? valueText : "melodic")
         }
+    }
+
+    // §3.2 — the picker inside the pad: the axis letter (top-left, tap = close) + a 2-column grid of choices.
+    @ViewBuilder private func pickerBody(size: CGSize) -> some View {
+        let L = euclideousDrumPickerLayout(pad: size, count: pickerChoices.count)
+        ZStack(alignment: .topLeading) {
+            Text(openAxis == 1 ? "X" : "Y").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x9BA1AB))
+                .frame(width: L.letter.width, height: L.letter.height, alignment: .leading).offset(x: L.letter.minX, y: L.letter.minY)
+                .contentShape(Rectangle()).onTapGesture { onLabelTap(openAxis) }   // §3.4 a tap on the axis letter closes
+                .accessibilityLabel("Close \(openAxis == 1 ? "X" : "Y") axis picker").accessibilityAddTraits(.isButton)
+            ForEach(0..<pickerChoices.count, id: \.self) { i in
+                let r = L.buttons[i], sel = i == pickerSelected
+                Text(pickerChoices[i]).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(0.12 * 9).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundColor(sel ? Color(hex: 0x0D0F14) : Color(hex: 0xC9CDD4))
+                    .frame(width: r.width, height: r.height)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(sel ? Color(hex: 0xEDEFF3) : .clear))
+                    .overlay(sel ? nil : RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0x33363E), lineWidth: 1))
+                    .offset(x: r.minX, y: r.minY)
+                    .contentShape(Rectangle()).onTapGesture { onPick(i) }
+                    .accessibilityLabel(pickerChoices[i].lowercased()).accessibilityAddTraits(sel ? [.isButton, .isSelected] : [.isButton])
+            }
+        }.frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
 

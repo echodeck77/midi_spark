@@ -994,6 +994,8 @@ struct EuclideousPage: View {
     let onSetRiffPoly: (Bool) -> Void
     // DRUM GRID (2026-12-01 · AMD 2 2026-12-02): pad movement + per-lane axis/chance edits (no undo for movement; a param choice + a chance drag ARE undo steps, §1.7). onEditDrumPad writes `euclideousLines` (restored by undo); the LINK/LATCH/LOCK toggles are NOT undoable and live AFTER `onSoloDown` with the other non-undoable settings.
     let onEditDrumPad: (@escaping (inout [EuclidLine]) -> Void) -> Void
+    // DRUM GRID AMD 2 §1.7: an UNDOABLE per-lane edit (a picker choice / a chance drag) on the grid-CHANCE undo path — `newStep` starts a fresh burst (one step per drag / one per choice).
+    let onEditDrumUndoable: (_ newStep: Bool, @escaping (inout [EuclidLine]) -> Void) -> Void
     // RIFF SOURCE ferry (2026-11-22, §6.8): set lane `idx`'s riff source (nil = own), normalised, as ONE undo step.
     let onSetRiffSource: (Int, Int?) -> Void
     let onEditPolyRiff: (@escaping (inout EuclideousPolyRiff) -> Void) -> Void
@@ -1703,8 +1705,10 @@ struct EuclideousPage: View {
     @State private var resetPopupLane: Int? = nil
     @State private var resetChipFrames: [Int: CGRect] = [:]
     // DRUM GRID (2026-12-01 · AMD 2): per touched pad, the baseline step values of ALL four lanes at touch-down (for LINK's
-    // same-step-delta move, §4). Keyed by the touched lane. (AMD 2 removed the settings page; §1.6's open picker + drumChanceOpen state are added in the axis/chance slices.)
+    // same-step-delta move, §4). Keyed by the touched lane.
     @State private var drumPadBaseline: [Int: [(x: Int, y: Int)]] = [:]
+    // DRUM GRID AMD 2 §1.6/§3: the one open axis picker (lane + axis: 1 X · 2 Y), or nil. UI only, never saved/undone; one at a time.
+    @State private var drumPicker: (lane: Int, axis: Int)? = nil
     // FOUR RIFFS (restored 2026-10-18): a long press on a riff tab opens COPY/PASTE/CLEAR for that tab;
     // `riffClipboard` is the one-slot clipboard it shares across all four tabs.
     @State private var riffTabMenuLane: Int? = nil
@@ -9897,6 +9901,21 @@ struct EuclideousPage: View {
     }
     /// §2.4 a double tap returns this pad to neutral on both axes, whatever LATCH is.
     private func drumPadDouble(lane: Int) { onEditDrumPad { lns in guard lane < lns.count else { return }; lns[lane].drumPadXValue = nil; lns[lane].drumPadYValue = nil } }
+    /// §3.1/§3.4 a corner-label (or axis-letter) tap opens this axis's picker, or closes it if it was already open (one at a time).
+    private func drumPickerTap(lane: Int, axis: Int) {
+        if let p = drumPicker, p.lane == lane, p.axis == axis { drumPicker = nil } else { drumPicker = (lane, axis) }
+    }
+    /// §3.3 a picker choice applies at once (ONE undo step) and resets that lane's value + lock value on the axis to the new parameter's neutral (nil), then closes.
+    private func drumPickerPick(lane: Int, index: Int) {
+        guard let p = drumPicker, p.lane == lane else { return }
+        let isY = p.axis == 2
+        onEditDrumUndoable(true) { lns in
+            guard lane < lns.count else { return }
+            if isY { if index < DrumPadY.allCases.count { lns[lane].drumPadYParam = DrumPadY.allCases[index] }; lns[lane].drumPadYValue = nil; lns[lane].drumPadYLock = nil }
+            else   { if index < DrumPadX.allCases.count { lns[lane].drumPadXParam = DrumPadX.allCases[index] }; lns[lane].drumPadXValue = nil; lns[lane].drumPadXLock = nil }
+        }
+        drumPicker = nil
+    }
 
     /// §2 — the DRUM tab: a 22-tall header (the tab strip + LINK / LATCH / gear), then the 2×2 pads (or the settings page, §4).
     // AMENDMENT 1 §1 — the DRUM tab as a clean top-to-bottom VStack: the tab strip (full width, built looks) · 6 · the body
@@ -9912,19 +9931,29 @@ struct EuclideousPage: View {
         return AnyView(EuclideousStackBreak { AnyView(VStack(spacing: 0) {
             if showTabRow { riffModeRow(height: stripH).frame(width: contentW, height: stripH); Color.clear.frame(height: gap) }
             ZStack(alignment: .topLeading) {   // the body — the four pads (AMD 2: no settings page)
+                if drumPicker != nil { Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { drumPicker = nil } }   // §3.4 a touch anywhere outside a pad closes the open picker (the gaps + the body behind the pads)
                 ForEach(0..<4, id: \.self) { lane in
                     let f = pads[lane]
                     let isDrum = lane < lines.count && lines[lane].laneModeResolved == .drum
                     let xp = drumLaneXParam(lane), yp = drumLaneYParam(lane)   // AMD 2 §1.2: the pad's own axes
                     let gx = (0..<euclideousDrumPadStepCount(xp)).map { euclideousDrumPadStepFraction(step: $0, param: xp) }
                     let gy = (0..<euclideousDrumPadStepCount(yp)).map { euclideousDrumPadStepFraction(step: $0, param: yp) }
+                    let openAxis = (drumPicker?.lane == lane) ? (drumPicker?.axis ?? 0) : 0
+                    let isY = openAxis == 2
+                    let choices = isDrum ? euclideousDrumPickerChoices(isY: isY) : []
+                    let selected = isY ? (DrumPadY.allCases.firstIndex(of: lines[lane].drumPadYParamResolved) ?? 0)
+                                       : (openAxis == 1 ? (DrumPadX.allCases.firstIndex(of: lines[lane].drumPadXParamResolved) ?? 0) : 0)
                     EuclideousDrumPad(lane: lane, accent: lane100(laneAccents[lane % laneAccents.count]), isDrum: isDrum, link: drumPadLink,
-                                      valueText: isDrum ? euclideousDrumPadValueText(x: lines[lane].drumPadXParamResolved, xStep: drumLaneXStep(lane), y: lines[lane].drumPadYParamResolved, yStep: drumLaneYStep(lane)) : "",
+                                      xName: isDrum ? lines[lane].drumPadXParamResolved.rawValue : "", xValue: isDrum ? euclideousDrumPadAxisText(xp, step: drumLaneXStep(lane)) : "",
+                                      yName: isDrum ? lines[lane].drumPadYParamResolved.rawValue : "", yValue: isDrum ? euclideousDrumPadAxisText(yp, step: drumLaneYStep(lane)) : "",
                                       fracX: euclideousDrumPadStepFraction(step: drumLaneXStep(lane), param: xp),
                                       fracY: euclideousDrumPadStepFraction(step: drumLaneYStep(lane), param: yp),
                                       gridX: gx, gridY: gy, centreX: euclideousDrumPadNeutralIsCentre(xp), centreY: euclideousDrumPadNeutralIsCentre(yp), reduceMotion: reduceMotion,
+                                      openAxis: openAxis, pickerChoices: choices, pickerSelected: selected,
                                       onDown: { drumPadDown(lane: lane) }, onDrag: { fx, fy in drumPadDrag(lane: lane, fracX: fx, fracY: fy) },
-                                      onUp: { drumPadUp(lane: lane) }, onDoubleTap: { drumPadDouble(lane: lane) })
+                                      onUp: { drumPadUp(lane: lane) }, onDoubleTap: { drumPadDouble(lane: lane) },
+                                      onLabelTap: { axis in drumPickerTap(lane: lane, axis: axis) },
+                                      onPick: { index in drumPickerPick(lane: lane, index: index) })
                         .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                 }
             }.frame(width: contentW, height: bodyH, alignment: .topLeading)

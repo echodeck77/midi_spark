@@ -415,6 +415,17 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.euclideousLines = lines }
                                                    publish()
                                                },
+                                               // DRUM GRID AMD 2 §1.7: a picker choice / chance drag is an UNDO step on the grid-CHANCE path — `newStep` opens a burst (one step per choice / per drag).
+                                               onEditDrumUndoable: { newStep, mutate in
+                                                   var lines = euclideousLines
+                                                   mutate(&lines)
+                                                   if newStep { m.checkpoint.newBurst() }
+                                                   guard lines != euclideousLines else { return }
+                                                   if m.checkpoint.take(changed: true) { euclideousRecordUndo(coalesceKey: nil) }
+                                                   setEuclideousLines(lines)
+                                                   au?.editDocument { $0.euclideousLines = lines }
+                                                   publish()
+                                               },
                                                // DRUM GRID AMD 2 §1.7: LINK / LATCH / LOCK are NOT undo steps — their closures live AFTER onSoloUp (the non-undoable region the undo-audit tripwire expects).
                                                // RIFF SOURCE ferry (2026-11-22, §6.8): set lane idx's riff source (nil = own), normalised (self/loop → own), as ONE undo step. A no-op is dropped.
                                                onSetRiffSource: { idx, src in

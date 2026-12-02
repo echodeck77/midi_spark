@@ -13587,9 +13587,9 @@ func euclideousDrumRoleSounds(_ role: EuclideousDrumRole, nextHitSteps: Double) 
 // MARK: - DRUM GRID (ferry 2026-11-30)
 
 /// §1.1 the X axis's parameter (PER LANE since AMD 2). Unknown stored ⇒ RATE (tolerant via the decoder + `EuclidLine.drumPadXParamResolved`).
-enum DrumPadX: String, Codable, Equatable { case rate = "RATE", repeatDiv = "REPEAT", feel = "FEEL" }   // AMD 2 (2026-12-02): TONE removed — X is RATE · REPEAT · FEEL
+enum DrumPadX: String, Codable, Equatable, CaseIterable { case rate = "RATE", repeatDiv = "REPEAT", feel = "FEEL" }   // AMD 2 (2026-12-02): TONE removed — X is RATE · REPEAT · FEEL
 /// §1.1 the Y axis's parameter. Unknown stored ⇒ INTENSITY.
-enum DrumPadY: String, Codable, Equatable { case intensity = "INTENSITY", variation = "VARIATION" }   // AMD 2: TONE removed — Y is INTENSITY · VARIATION
+enum DrumPadY: String, Codable, Equatable, CaseIterable { case intensity = "INTENSITY", variation = "VARIATION" }   // AMD 2: TONE removed — Y is INTENSITY · VARIATION
 /// The distinct drum-pad parameters — the identity the pure step/neutral/effect helpers key on (X and Y map onto it).
 enum DrumPadParam: Equatable { case rate, repeatDiv, feel, intensity, variation }
 extension DrumPadX { var param: DrumPadParam { switch self { case .rate: return .rate; case .repeatDiv: return .repeatDiv; case .feel: return .feel } } }
@@ -13678,9 +13678,33 @@ func euclideousDrumPadAxisText(_ p: DrumPadParam, step s: Int) -> String {
     case .variation: return "\(euclideousDrumVariationLevel(step: s))"
     }
 }
-/// §2.3 — the puck's two-value label, X first: e.g. "×2 · +1", "1/16 · −2", "96 · 3".
+/// §2.3 — the puck's two-value label, X first: e.g. "×2 · +1", "1/16 · −2", "96 · 3". (AMD 2 draws the X and Y labels SEPARATELY — see §2.1; this combined form stays for VoiceOver / legacy callers.)
 func euclideousDrumPadValueText(x: DrumPadX, xStep: Int, y: DrumPadY, yStep: Int) -> String {
     euclideousDrumPadAxisText(x.param, step: xStep) + " · " + euclideousDrumPadAxisText(y.param, step: yStep)
+}
+
+// MARK: - DRUM GRID AMD 2 — per-pad labels + the axis picker (§2, §3)
+
+/// §3.2 — the choices a picker shows for an axis (isY ⇒ Y's INTENSITY/VARIATION, else X's RATE/REPEAT/FEEL), as parameter names.
+func euclideousDrumPickerChoices(isY: Bool) -> [String] { isY ? DrumPadY.allCases.map { $0.rawValue } : DrumPadX.allCases.map { $0.rawValue } }
+
+/// §2.5 — a corner LABEL's estimated touch width (text + 6 pt on each side; 9 pt heavy monospaced ≈ 5.4 pt/char). Height is a flat `euclideousDrumLabelTouchHeight` (≥ 22). Device-owed; reported for the layout audit.
+func euclideousDrumLabelTouchWidth(_ text: String) -> CGFloat { CGFloat(text.count) * 5.4 + 12 }
+let euclideousDrumLabelTouchHeight: CGFloat = 22   // §2.3: at least 22 tall
+
+/// §3.2 — the picker's frames inside a pad of `size`, inset 6: the axis-letter rect (top-left), then one rect per choice in a 2-column grid (6 apart, each 26 tall, filling the width). `count` = the number of choices (3 for X — the 4th place stays empty —, 2 for Y).
+struct EuclideousDrumPickerLayout: Equatable { var letter: CGRect; var buttons: [CGRect] }
+func euclideousDrumPickerLayout(pad size: CGSize, count: Int, inset: CGFloat = 6, letterH: CGFloat = 12, gap: CGFloat = 6, buttonH: CGFloat = 26) -> EuclideousDrumPickerLayout {
+    let contentW = max(0, size.width - inset * 2)
+    let letter = CGRect(x: inset, y: inset, width: contentW, height: letterH)
+    let colW = max(0, (contentW - gap) / 2)
+    let top = inset + letterH + gap
+    var buttons: [CGRect] = []
+    for i in 0..<max(0, count) {
+        let r = i / 2, c = i % 2
+        buttons.append(CGRect(x: inset + CGFloat(c) * (colW + gap), y: top + CGFloat(r) * (buttonH + gap), width: colW, height: buttonH))
+    }
+    return EuclideousDrumPickerLayout(letter: letter, buttons: buttons)
 }
 
 /// AMENDMENT 1 §3.2 — the role-glyph box on the lane strip is at least 9 pt tall at EVERY layout size (the per-part band `hH`
