@@ -414,4 +414,72 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertFalse(notes.isEmpty)
         XCTAssertTrue(notes.allSatisfy { $0 == 38 }, "a drum SHADOW lane plays only its drum note — no melodic source pitch leaks onto the kit lane")
     }
+
+    // ── DRUM COUNT (ferry 2026-12-02) ────────────────────────────────────────────────────────────────────────────
+    private func drumLineN(note: UInt8, pulses: Int, steps: Int) -> EuclidLine {
+        var l = EuclidLine(target: 0, pulses: pulses, steps: steps, octave: 0, rate: .r1_4, useRiff: true, riffOn: true, sourceMode: .midi)
+        l.gate = 0.5; l.laneMode = .drum; l.drumNote = note
+        return l
+    }
+
+    // §7.3 MISSES — a 4-of-16 lane, 1 of 1: the second drum sounds on EVERY rest, alone, at GHOST velocity (35 @ dyn 100); in SWAP and LAYER (identical at a rest).
+    func testCountMissesGhostOnRests() {
+        for layer in [false, true] {
+            var l = drumLineN(note: 36, pulses: 4, steps: 16)
+            l.swapOn = true; l.swapMode = layer ? .layer : .swap; l.swapNote = 42; l.swapCount = .misses; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
+            let ons = run(state([l]), beats: 32).laneOns(0)
+            let seconds = ons.filter { $0.note == 42 }, mainSamples = Set(ons.filter { $0.note == 36 }.map { $0.sample })
+            XCTAssertGreaterThan(seconds.count, 3, "MISSES sounds the second drum on rests (layer=\(layer))")
+            XCTAssertTrue(seconds.allSatisfy { $0.vel == 35 }, "a MISSES second drum is GHOST (35) (layer=\(layer))")
+            XCTAssertFalse(seconds.contains { mainSamples.contains($0.sample) }, "the second drum sits on rests, not the kick steps (layer=\(layer))")
+        }
+    }
+
+    // §7.5 DELAY (LAYER) — 1 of 1, DELAY 2: every kick kept; one second drum 2 steps after each kick.
+    func testCountDelayLayerShifts() {
+        var l = drumLineN(note: 36, pulses: 4, steps: 16)
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 42; l.swapCount = .hits; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 2
+        let ons = run(state([l]), beats: 32).laneOns(0)
+        let kicks = ons.filter { $0.note == 36 }.map { Double($0.sample) }, seconds = ons.filter { $0.note == 42 }.map { Double($0.sample) }
+        XCTAssertGreaterThan(kicks.count, 3, "every kick kept")
+        XCTAssertGreaterThanOrEqual(seconds.count, kicks.count - 1, "≈ one second drum per source (the last may clip at the stop)")
+        guard kicks.count >= 2 else { return XCTFail("need two kicks for the step size") }
+        let stepS = (kicks[1] - kicks[0]) / 4.0   // 4-of-16 ⇒ kicks are 4 steps apart
+        for s in seconds { XCTAssertTrue(kicks.contains { abs(s - ($0 + 2 * stepS)) < stepS * 0.5 }, "each second drum is 2 steps after a kick") }
+    }
+
+    // §7.5/§7.6 DELAY (SWAP) — 1 of 1, DELAY 1: every picked hit MOVES one step later; no main 36 sounds where it was.
+    func testCountDelaySwapMovesHit() {
+        var l = drumLineN(note: 36, pulses: 4, steps: 16)
+        l.swapOn = true; l.swapMode = .swap; l.swapNote = 42; l.swapCount = .hits; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 1
+        let ons = run(state([l]), beats: 32).laneOns(0)
+        XCTAssertTrue(ons.filter { $0.note == 36 }.isEmpty, "SWAP 1-of-1 moves EVERY hit — no main 36 sounds")
+        XCTAssertGreaterThan(ons.filter { $0.note == 42 }.count, 3, "the second drum 42 sounds (one step later)")
+    }
+
+    // §7.4 PASSES — 1 of 1, FIRST/LAST, LAYER: the second drum on the first (or last) hit of every pass, once per pass.
+    func testCountPassesFirstLast() {
+        for which in [EuclideousSwapWhich.first, .last] {
+            var l = drumLineN(note: 36, pulses: 4, steps: 16)   // a pass = the 16-step cycle; hits at 0,4,8,12
+            l.swapOn = true; l.swapMode = .layer; l.swapNote = 49; l.swapCount = .passes; l.swapWhich = which; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
+            let ons = run(state([l]), beats: 64).laneOns(0)
+            let seconds = ons.filter { $0.note == 49 }, kicks = ons.filter { $0.note == 36 }
+            let mainSamples = Set(kicks.map { $0.sample })
+            XCTAssertGreaterThan(seconds.count, 1, "PASSES sounds once per pass (which=\(which))")
+            XCTAssertTrue(seconds.allSatisfy { mainSamples.contains($0.sample) }, "PASSES LAYER lands on a hit (which=\(which))")
+            XCTAssertLessThan(seconds.count, kicks.count, "one per pass, not per hit (which=\(which))")
+        }
+    }
+
+    // §8 — no stuck notes: every on has an off after the stop, incl. delayed + MISSES second drums.
+    func testCountNoStuckNotes() {
+        var l = drumLineN(note: 36, pulses: 5, steps: 16)
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 42; l.swapCount = .misses; l.swapOf = 3; l.swapHits = 1; l.swapDelay = 3
+        let e = run(state([l]), beats: 40)
+        for note: UInt8 in [36, 42] {
+            let on = e.events.filter { $0.note == note && $0.status == 0x90 && $0.vel > 0 }.count
+            let off = e.events.filter { $0.note == note && ($0.status == 0x80 || ($0.status == 0x90 && $0.vel == 0)) }.count
+            XCTAssertEqual(on, off, "note \(note): every on has an off (no stuck note)")
+        }
+    }
 }

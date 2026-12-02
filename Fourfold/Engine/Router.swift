@@ -3947,20 +3947,16 @@ final class Router {
                                  let ph = euclideousLaneChainPhase(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: t, chains: chains, legacySpanBeats: ladderSpanBeats)
                                  return ph.rawIsHit ? euclidTickDelay[ph.raw] : 0
                              }, fill: fillPlan) { tick, mTickBeat, _, _ in
-                    // DRUM SWAP AMENDMENT 1 (§2.1): a LAYER hit SOUNDS BOTH drums — the swap note to add alongside the main drum note, injected before `emitHit` (set below; nil = none / SWAP).
+                    // DRUM SWAP AMENDMENT 1 (§2.1) / DRUM COUNT (§2.4): the second drum sounds at THIS tick (the TARGET) — `layerSwapNote` = LAYER (add alongside), `hitSwapWholeNote` = SWAP (the whole hit is the second drum). Set in the DRUM COUNT block below from the BACKWARD lookup (was the source-tick swap test).
                     var layerSwapNote: Int? = nil
-                    var hitSwapWholeNote: Int? = nil   // DRUM SWAP VISUAL §1: a SWAP hit (the whole pool is this swapNote) — marks every note of the hit as the second drum's
+                    var hitSwapWholeNote: Int? = nil   // DRUM SWAP VISUAL §1: a SWAP target — marks every note of the hit as the second drum's
+                    // DRUM COUNT (ferry 2026-12-02) per-tick scratch (locals — reset each tick, no cross-tick leak): the source-side SWAP main-suppression (d>0), whether the target's source was a REST (MISSES ⇒ GHOST), the second-drum pitch slot, and the SOURCE's next-hit gap for the amd-2 demote.
+                    var swapSuppressMainSrc = false, secondDrumIsRest = false
+                    var secondDrumPitchIdx = -1
+                    var secondDrumSourceGap = 0.0
                     if kitLane {
                         fillKitPool(lineIndex)   // KIT SOURCE §2.1: the pool is the 8 kit notes; no CANON / sources / stacked build
-                        // DRUM SWAP (ferry 2026-11-29, §2.2/§2.3): on a hit with count i (hits since the RHYTHM origin — a pure closed form via `chains.hitsBefore`, 0 at transport start and at each RESETS rhythm restart, spanning restarts), if the swap pattern's cell (i mod OF) is lit: SWAP replaces the drum note (overwrite the pool — covers riff + stack + the ratchet / FILL / ALT deferred strikes + legato / note-off for free); LAYER keeps the pool and records the note to ADD alongside the drum note just before `emitHit`. Off / unlit ⇒ byte-identical.
-                        if euclideousKit.swapActiveLane(lineIndex) {
-                            let i = chains.hitsBefore(tick, sub: sub, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits)
-                            if euclideousSwapActive(index: i, on: true, mask: euclideousKit.swapMask[lineIndex], of: euclideousKit.swapOf[lineIndex]) {
-                                let sn = Int(euclideousKit.swapNote[lineIndex])
-                                if euclideousKit.swapLayer[lineIndex] { layerSwapNote = sn }   // LAYER: add it alongside the main drum (the DRUM PRODUCE block below)
-                                else { hitSwapWholeNote = sn }   // SWAP: the whole hit is the second drum. DRUM LANE STRIP (2026-12-01): no longer overwrites the pool — the DRUM PRODUCE block synthesises the note from this flag, so PLAY DRUM off + PLAY SWAP on still sounds the second drum (§1.2).
-                            }
-                        }
+                        // DRUM COUNT (ferry 2026-12-02): the second-drum decision moved BELOW the per-tick phase (it needs `ph`/`isHit`/`cy`), to the DRUM COUNT block after `isHit`.
                     }
                     else if canonLane { refreshCanonStack(beat: mTickBeat, delayBeats: canonDelayBeats, lane: lineIndex, plan: lanePlan, mask: laneKey) }   // CHORD CANON: this lane's own pool, `d` beats back
                     else if !laneIsDefault { refreshLaneStack(plan: lanePlan, mask: laneKey, atBeat: mTickBeat) }   // INPUTS: this lane's own chips and mode
@@ -4003,6 +3999,26 @@ final class Router {
                     let withinDelayGrace = copyOrFillValid && listenDelay > 0
                         && (mTickBeat - euclideousListenTransportStartBeat) < Double(listenDelay) * sub - 1e-9
                     let isHit = rawIsHit && !withinDelayGrace
+                    // DRUM COUNT (ferry 2026-12-02, §2.2–2.4): the second drum is decided BACKWARD at the TARGET tick — the source step is `tick − swapDelay`. If that source was picked (a HIT with its hit-count lit / a REST with its miss-count lit / a pass's FIRST/LAST hit of a lit pass), the second drum sounds HERE, delayed `swapDelay` of the lane's steps. The `srcTick >= ph.originTickO` guard is §2.8 (no RESETS rhythm restart between the source and now) + the pre-start grace, both free. Default (HITS / FIRST / DELAY 0): `srcTick == tick`, the source test == today's `euclideousSwapActive(hitsBefore)`, `swapSuppressMainSrc` false ⇒ byte-identical. Transport stopped ⇒ this tick never runs (§2.9).
+                    if kitLane, euclideousKit.swapActiveLane(lineIndex) {
+                        let d = euclideousKit.swapDelay(lineIndex)
+                        let cnt = euclideousKit.swapCountOf(lineIndex), whch = euclideousKit.swapWhichOf(lineIndex)
+                        let sMask = euclideousKit.swapMask[lineIndex], sOf = euclideousKit.swapOf[lineIndex]
+                        let layer = euclideousKit.swapLayer[lineIndex]
+                        let srcTick = tick - Int64(d)
+                        let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: cnt, which: whch, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
+                        if src.picked, srcTick >= ph.originTickO {
+                            let sn = Int(euclideousKit.swapNote[lineIndex])
+                            if layer { layerSwapNote = sn } else { hitSwapWholeNote = sn }   // the second drum sounds at THIS target tick
+                            secondDrumIsRest = src.isRest
+                            secondDrumSourceGap = euclideousNextChainHitGapBeats(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: srcTick, cap: cycleLen * 4, chains: chains, legacySpanBeats: ladderSpanBeats)   // §2.6: the amd-2 demote reads the SOURCE's next-hit (= nextHitGapBeats when d == 0)
+                        }
+                        // §2.4 source-side SWAP suppression (d > 0): this HIT is itself a picked SWAP source whose second drum moved away, so the main drops out here.
+                        if !layer, d > 0, isHit {
+                            let selfSrc = euclideousSwapSourcePicked(sourceTick: tick, count: cnt, which: whch, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
+                            swapSuppressMainSrc = selfSrc.picked && !selfSrc.isRest
+                        }
+                    }
                     // NOTE VIEW (Paul 2026-10-10 ferry) — two small helpers shared by all 4 push sites below.
                     // `finalPitch` replicates (not reuses — `strikeChord`'s `strikeOne` is a widely-shared
                     // closure, not Euclideous-specific, so threading a side-channel through it would be the
@@ -4080,7 +4096,9 @@ final class Router {
                     let lanesSeqMuted = !euclideousLaneMayStrike(lane: lineIndex, soloMask: isEuclideousRow ? soloMaskNow(snapshot: p.soloMask) : 0,
                                                                  muteAudible: euclideousLaneAudible(beat: mTickBeat, cells16: muteCells, unitBeats: muteUnitBeats), enabled: true,
                                                                  partMask: isEuclideousRow ? partSoloMaskNow(snapshot: p.partSoloMask) : 0)   // PER-PART SOLO: the lane is silent only when NEITHER part may sound
-                    if isHit {
+                    // DRUM COUNT (ferry 2026-12-02, §2.3): a second drum targeted at THIS tick sounds even when the tick is a REST (a MISSES source, or a delayed hit landing on a rest), so the per-hit block must run for it too. `secondActive` is drum-only (set in the DRUM COUNT block above) ⇒ a melodic lane's gate is `isHit` exactly ⇒ byte-identical. The MAIN drum inside stays `isHit`-only (the DRUM PRODUCE block); the riff/notes gathers are `!kitLane`-skipped, and the closed-form counters have no per-tick side effect.
+                    let secondActive = hitSwapWholeNote != nil || layerSwapNote != nil
+                    if isHit || secondActive {
                         // VELOCITY 0 = EFFECTIVELY OFF (Paul 2026-10-03: "investigate if the lane is effectively
                         // off with zero velocity") — confirmed by testing, not assumed: strikeChord's own
                         // clampVel floors EVERY note to MIDI 1...127 (the inherited-velocity-safety floor, not
@@ -5049,25 +5067,26 @@ final class Router {
                             // legato). SWAP replaces the main (`hitSwapWholeNote`); LAYER adds alongside (`layerSwapNote`). Both go through `addPitch` → `emitHit`, so the collapse/LAYER-inject that used
                             // to live below (now deleted), flam/roll, ratchet, legato and the note-off refcount all cover them. The base velocity is the lane's VEL (`velocityAbsolute`), scaled at emit by
                             // the role velocity (`euclideousKit.vel`, §DRUM LADDER). Gated on `kitLane` ⇒ a melodic lane never enters ⇒ byte-identical (no golden/stress doc is a drum lane).
-                            if kitLane, isHit, let drumRank = euclideousDrumPlayedRank(intensityShift: euclideousKit.intensityShift(lineIndex)) {
+                            // DRUM COUNT (ferry 2026-12-02, §2.4): the guard fires on a rest TARGET tick too (`isHit || secondActive`, the widened outer gate above), so a MISSES / delayed second drum sounds where no main hit is. The MAIN is still `isHit`-only; the SECOND sounds at THIS target. `mainReplaced` (§2.4 SWAP) covers both suppressions — the source-side (d>0, decided at the source) and the target-side (a SWAP target that lands on a main hit).
+                            if kitLane, (isHit || secondActive), let drumRank = euclideousDrumPlayedRank(intensityShift: euclideousKit.intensityShift(lineIndex)) {
                                 let rk = UInt8(drumRank)
                                 let drumBase = UInt8(clamping: velocityAbsolute)
                                 let drumNote = Int(euclideousKit.note(lane: lineIndex, rank: 0))   // the one drum note (all 8 ranks identical)
-                                let secondNote = hitSwapWholeNote ?? layerSwapNote               // SWAP ⇒ the whole hit; LAYER ⇒ alongside; nil ⇒ no second drum this hit
-                                let mainReplaced = hitSwapWholeNote != nil                        // SWAP replaces the main drum
+                                let secondNote = hitSwapWholeNote ?? layerSwapNote               // SWAP ⇒ the whole hit; LAYER ⇒ alongside; nil ⇒ no second drum this tick
+                                let mainReplaced = swapSuppressMainSrc || (hitSwapWholeNote != nil && isHit)   // §2.4: SWAP removes the main at the source (d>0) AND at a target holding a hit
                                 // DRUM GRID §3.4: while REPEAT is ON this lane stops producing its own hits — the division stream (above, before iterateTicks) replays the last struck hit instead. The walk/timeline still advanced (iterateTicks runs), so OFF resumes in place; the latch is NOT updated by a suppressed hit (it keeps the pre-REPEAT hit).
                                 let repeatOn = euclideousKit.padRepeat(lineIndex) > 0
                                 if !repeatOn {
-                                    if riffOn, !mainReplaced { addPitch(drumNote, vel: drumBase, gate: gate, rank: rk) }        // MAIN — PLAY DRUM
-                                    if let sn = secondNote, notesOn, sn >= 0 { addPitch(sn, vel: drumBase, gate: gate, rank: rk) }   // SECOND — PLAY SWAP (same-pitch dedup collapses swapNote == drumNote, §2.2)
+                                    if riffOn, isHit, !mainReplaced { addPitch(drumNote, vel: drumBase, gate: gate, rank: rk) }        // MAIN — PLAY DRUM (only on a real hit)
+                                    if let sn = secondNote, notesOn, sn >= 0 { secondDrumPitchIdx = pitchCount; addPitch(sn, vel: drumBase, gate: gate, rank: rk) }   // SECOND — PLAY SWAP (same-pitch dedup collapses swapNote == drumNote, §2.2); the slot is tracked for the flam/roll SOURCE gap + MISSES ghost
                                     if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }   // NOTE VIEW primary + the strip's role-glyph / strike feed
-                                    if riffOn, !mainReplaced, lineIndex < 4 { euclideousDrumRepeatNote[lineIndex] = drumNote; euclideousDrumRepeatVel[lineIndex] = drumBase; euclideousDrumRepeatRank[lineIndex] = rk }   // §3.4: remember this hit for REPEAT
+                                    if riffOn, isHit, !mainReplaced, lineIndex < 4 { euclideousDrumRepeatNote[lineIndex] = drumNote; euclideousDrumRepeatVel[lineIndex] = drumBase; euclideousDrumRepeatRank[lineIndex] = rk }   // §3.4: remember this hit for REPEAT (the MAIN only)
                                 }
                             }
                             // DRUM GRID §3.2: VARIATION (Y) — a per-hit chance to DROP (silence; the SILENCE guard below closes legato, the walk already advanced) or GHOST (force the ghost role velocity below; single strike) this drum hit.
                             // splitmix64 keyed on (lane, hit ordinal since the RHYTHM origin — the closed form SWAP uses), replay-exact; independent of the SWAP count. Level 0 (neutral) ⇒ keep ⇒ byte-identical.
                             var hitForcedGhost = false
-                            if kitLane, pitchCount > 0, euclideousKit.padVariation(lineIndex) > 0 {
+                            if kitLane, pitchCount > 0, isHit, euclideousKit.padVariation(lineIndex) > 0 {   // DRUM COUNT: VARIATION is the MAIN hit's (isHit); a rest-target second drum is not re-rolled (§2.5 limit — it follows the target, not the source).
                                 let vi = chains.hitsBefore(tick, sub: sub, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits)
                                 switch euclideousDrumVariationDecision(level: euclideousKit.padVariation(lineIndex), lane: lineIndex, step: Int64(vi)) {
                                 case .keep:  break
@@ -5075,6 +5094,8 @@ final class Router {
                                 case .ghost: hitForcedGhost = true
                                 }
                             }
+                            // DRUM COUNT (§2.5): a MISSES (rest) source on a REST target (no main hit here) plays ONE GHOST note at the ghost role velocity. Hit-wide ghost is safe because only the second drum sounds this tick; a MISSES second landing on a main hit keeps the rank role (declared limit).
+                            if kitLane, secondDrumIsRest, !isHit, pitchCount > 0 { hitForcedGhost = true }
                             // SILENCE: "if none are lit, the hit is silent" (riff off) / the riff genuinely
                             // produced nothing AND nothing is lit (riff on, SKIP-degraded or empty pool).
                             guard pitchCount > 0 else {
@@ -5161,7 +5182,9 @@ final class Router {
                                     let ri = Int(euclideousKit.role(lane: lineIndex, rank: max(0, Int(pitchRank[j]) - 1)))
                                     guard ri >= 0, ri < EuclideousDrumRole.allCases.count, finalPitch(pitches[j], oct: 0) != nil else { continue }
                                     // amd 2 §3: the role this hit SOUNDS — a lonely flam/roll demotes to ACCENT (one full-velocity strike). `nextHitGapBeats` is the base chain pattern's gap (mask-oblivious); FILL/ALT not counted (device-owed).
-                                    let role = euclideousDrumRoleSounds(EuclideousDrumRole.allCases[ri], nextHitSteps: sub > 0 ? nextHitGapBeats / sub : 0)
+                                    // DRUM COUNT (§2.6): the SECOND drum's demote reads its SOURCE's next-hit gap (`secondDrumSourceGap`), not the target's — "counted on the lane's rhythm as if the second drum were off". Equal to `nextHitGapBeats` when DELAY 0 ⇒ byte-identical.
+                                    let gapForDemote = (j == secondDrumPitchIdx) ? secondDrumSourceGap : nextHitGapBeats
+                                    let role = euclideousDrumRoleSounds(EuclideousDrumRole.allCases[ri], nextHitSteps: sub > 0 ? gapForDemote / sub : 0)
                                     guard role == .flam || role == .roll else { continue }   // demoted / GHOST / NORMAL / ACCENT: the onset strike stands as the single full-velocity hit
                                     let base = Int(pitchVel[j])   // the pad base; FLAM/ROLL role velocity is 100, so the absolute emitted velocity == base
                                     let bus = UInt8(truncatingIfNeeded: pitchBus[j])
