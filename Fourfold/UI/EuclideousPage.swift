@@ -3583,7 +3583,11 @@ struct EuclideousPage: View {
         let isNotes = part == .notes
         // RE-ENABLE ON ENABLE (Paul 2026-11-20): turning a lane's part ON while its master (PLAY RIFF / PLAY STACK) is OFF
         // re-enables the master with ONLY this lane playing (every other lane's same part turned off) — one undo step.
-        let currentlyOn = idx < lines.count && (isNotes ? euclideousNotesLayerIsOn(lines[idx]) : lines[idx].riffOnResolved)
+        // DRUM LANE STRIP review (Paul 2026-12-02 "doesn't react first time"): on a drum lane PLAY SWAP is the RAW `notesOn`
+        // flag — a drum lane has no lit-note selection, so reading `euclideousNotesLayerIsOn` (always false there) meant a tap
+        // could never turn PLAY SWAP off and the edit below lit a phantom stack note instead. Melodic unchanged.
+        let isDrum = idx < lines.count && lines[idx].laneModeResolved == .drum
+        let currentlyOn = idx < lines.count && (isNotes ? (isDrum ? lines[idx].notesOnResolved : euclideousNotesLayerIsOn(lines[idx])) : lines[idx].riffOnResolved)
         let masterOn = isNotes ? stackMaster : riffMaster
         if !currentlyOn && !masterOn { onEnableLanePartSolo(idx, isNotes); return }
         edit(idx) { l in
@@ -3594,6 +3598,14 @@ struct EuclideousPage: View {
             if part == .riff {
                 let newOn = !(l.riffOnResolved)
                 l.riffOn = newOn
+                if newOn { l.enabled = true }
+                return
+            }
+            // DRUM LANE STRIP review (Paul 2026-12-02): PLAY SWAP on a drum lane just flips the raw `notesOn` flag — no
+            // lit-note selection (a drum lane's stack layer contributes no pitches); lighting one here left the switch stuck on.
+            if isDrum {
+                let newOn = !(l.notesOnResolved)
+                l.notesOn = newOn
                 if newOn { l.enabled = true }
                 return
             }
@@ -3683,7 +3695,11 @@ struct EuclideousPage: View {
         let isDrum = line.laneModeResolved == .drum
         let drumName: String? = isDrum ? (isNotes ? (line.swapModeResolved == .layer ? "LAYER" : "SWAP") : "DRUM") : nil
         let drumInert = isDrum && isNotes && !line.swapOnResolved   // §2.2: the right button is inert (42 %) while there is no second drum
-        let on = isDrum ? (isNotes ? line.notesOnResolved : line.riffOnResolved) : !euclideousMixLayerIsOff(line, notes: isNotes)
+        // DRUM LANE STRIP review (Paul 2026-12-02 "look on when off"): PLAY SWAP reads ON only when there IS a second drum
+        // (`swapOn`) AND it is enabled (`notesOn`). Switching a lane TO drum sets `notesOn = true` but leaves `swapOn` false,
+        // so reading `notesOn` alone lit a filled lamp on every fresh drum lane with no second drum. PLAY DRUM is the raw riff
+        // flag; a melodic lane is unchanged.
+        let on = isDrum ? (isNotes ? (line.swapOnResolved && line.notesOnResolved) : line.riffOnResolved) : !euclideousMixLayerIsOff(line, notes: isNotes)
         let part = 2 * idx + (isNotes ? 1 : 0)
         // DRUM LANE STRIP (ferry 2026-12-01 fix): both drums EMIT on the RIFF part (the second drum tagged `secondDrum`), so the
         // feed for BOTH drum buttons is the riff part — PLAY DRUM flares on the main (`!secondDrum`), PLAY SWAP on the second
