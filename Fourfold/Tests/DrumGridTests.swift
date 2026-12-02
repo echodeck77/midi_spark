@@ -78,6 +78,15 @@ final class DrumGridTests: XCTestCase {
         XCTAssertEqual(r.count, 4)
     }
 
+    // AMD 2 §5.4/§10.3 — release: LATCH on ⇒ stay (no write); LOCK on ⇒ return to the lock values; neither ⇒ to neutral (nil).
+    func testReleaseValues() {
+        XCTAssertNil(euclideousDrumReleaseValues(latch: true, lock: false, lockX: 1, lockY: 2))                     // LATCH ⇒ stay
+        let locked = euclideousDrumReleaseValues(latch: false, lock: true, lockX: 4, lockY: 5)
+        XCTAssertEqual(locked?.x, 4); XCTAssertEqual(locked?.y, 5)                                                  // LOCK ⇒ lock values
+        let neutral = euclideousDrumReleaseValues(latch: false, lock: false, lockX: 4, lockY: 5)
+        XCTAssertNotNil(neutral); XCTAssertNil(neutral?.x); XCTAssertNil(neutral?.y)                                // neither ⇒ to neutral (nil)
+    }
+
     // §6 — step counts + the X/Y → param mapping.
     func testStepCountsAndMapping() {
         XCTAssertEqual(euclideousDrumPadStepCount(.rate), 5)

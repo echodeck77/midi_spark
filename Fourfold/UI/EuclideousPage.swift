@@ -9918,12 +9918,17 @@ struct EuclideousPage: View {
             onEditDrumPad { lns in guard lane < lns.count else { return }; lns[lane].drumPadXValue = nx; lns[lane].drumPadYValue = ny }
         }
     }
-    /// §2.4 release: LATCH off ⇒ the puck(s) return to neutral (LINK ⇒ every DRUM lane); LATCH on ⇒ stay. A neutral value is stored as nil.
+    /// §5.4 release, per lane/axis: LATCH on ⇒ stay; LOCK on ⇒ return to the lock values; neither ⇒ to neutral (nil). LINK ⇒ every DRUM lane.
     private func drumPadUp(lane: Int) {
         drumPadBaseline[lane] = nil
-        guard !drumPadLatch else { return }
-        if drumPadLink { onEditDrumPad { lns in for L in 0..<min(4, lns.count) where lns[L].laneModeResolved == .drum { lns[L].drumPadXValue = nil; lns[L].drumPadYValue = nil } } }
-        else { onEditDrumPad { lns in guard lane < lns.count else { return }; lns[lane].drumPadXValue = nil; lns[lane].drumPadYValue = nil } }
+        onEditDrumPad { lns in
+            func put(_ L: Int) {
+                guard L < lns.count, lns[L].laneModeResolved == .drum,
+                      let rv = euclideousDrumReleaseValues(latch: drumPadLatch, lock: drumPadLock, lockX: lns[L].drumPadXLockResolved, lockY: lns[L].drumPadYLockResolved) else { return }
+                lns[L].drumPadXValue = rv.x; lns[L].drumPadYValue = rv.y
+            }
+            if drumPadLink { for L in 0..<min(4, lns.count) { put(L) } } else { put(lane) }
+        }
     }
     /// §2.4 a double tap returns this pad to neutral on both axes, whatever LATCH is.
     private func drumPadDouble(lane: Int) { onEditDrumPad { lns in guard lane < lns.count else { return }; lns[lane].drumPadXValue = nil; lns[lane].drumPadYValue = nil } }
@@ -9975,6 +9980,9 @@ struct EuclideousPage: View {
                                       fracX: euclideousDrumPadStepFraction(step: drumLaneXStep(lane), param: xp),
                                       fracY: euclideousDrumPadStepFraction(step: drumLaneYStep(lane), param: yp),
                                       gridX: gx, gridY: gy, centreX: euclideousDrumPadNeutralIsCentre(xp), centreY: euclideousDrumPadNeutralIsCentre(yp), reduceMotion: reduceMotion,
+                                      lockOn: drumPadLock && isDrum,
+                                      lockFracX: isDrum ? euclideousDrumPadStepFraction(step: lines[lane].drumPadXLockResolved, param: xp) : 0,
+                                      lockFracY: isDrum ? euclideousDrumPadStepFraction(step: lines[lane].drumPadYLockResolved, param: yp) : 0,
                                       openAxis: openAxis, pickerChoices: choices, pickerSelected: selected,
                                       onDown: { drumPadDown(lane: lane) }, onDrag: { fx, fy in drumPadDrag(lane: lane, fracX: fx, fracY: fy) },
                                       onUp: { drumPadUp(lane: lane) }, onDoubleTap: { drumPadDouble(lane: lane) },
@@ -9984,9 +9992,10 @@ struct EuclideousPage: View {
                 }
             }.frame(width: contentW, height: bodyH, alignment: .topLeading)
             Color.clear.frame(height: gap)
-            ZStack(alignment: .topLeading) {   // the foot row: LINK · LATCH (leading); LOCK (§5) + % (§6) added in later slices
+            ZStack(alignment: .topLeading) {   // §5.1 the foot row: LINK · LATCH · LOCK (leading); the % toggle (§6) is added in the chance slice
                 EuclideousDrumHeaderTile(label: "LINK", on: drumPadLink) { onSetDrumPadLink(!drumPadLink) }.frame(width: foot.link.width, height: footH).offset(x: foot.link.minX)
                 EuclideousDrumHeaderTile(label: "LATCH", on: drumPadLatch) { onSetDrumPadLatch(!drumPadLatch) }.frame(width: foot.latch.width, height: footH).offset(x: foot.latch.minX)
+                EuclideousDrumHeaderTile(label: "LOCK", on: drumPadLock) { onSetDrumPadLock(!drumPadLock) }.frame(width: foot.lock.width, height: footH).offset(x: foot.lock.minX)
             }.frame(width: contentW, height: footH, alignment: .topLeading)
         }
         .frame(width: contentW, height: contentH, alignment: .topLeading)) }

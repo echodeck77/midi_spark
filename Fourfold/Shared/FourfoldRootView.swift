@@ -633,7 +633,13 @@ struct FourfoldRootView: View {
                                                    guard on != euclideousDrumPadLock else { return }
                                                    euclideousDrumPadLock = on
                                                    if on { euclideousDrumPadLatch = false }   // §5.2 LOCK on ⇒ LATCH off
-                                                   au?.editDocument { d in d.drumPadLock = on ? true : nil; if on { d.drumPadLatch = nil } }
+                                                   var lines = euclideousLines
+                                                   for i in lines.indices where lines[i].laneModeResolved == .drum {
+                                                       if on { lines[i].drumPadXLock = lines[i].drumPadXStepResolved; lines[i].drumPadYLock = lines[i].drumPadYStepResolved }   // §5.2/§5.6 record every puck's position as its lock values
+                                                       else  { lines[i].drumPadXValue = nil; lines[i].drumPadYValue = nil }                                                        // §5.5 LOCK off ⇒ every puck to neutral
+                                                   }
+                                                   setEuclideousLines(lines)   // not an undo step (§1.7)
+                                                   au?.editDocument { d in d.drumPadLock = on ? true : nil; if on { d.drumPadLatch = nil }; d.euclideousLines = lines }
                                                    publish()
                                                },
                                                // PER-PART SOLO (MIX v2, 2026-11-05, §7.6): lane solo's rule on the part mask — touch-down holds the part at once, a lift clears it and, for a tap, flips its latched bit in the SAME update; the live word goes to

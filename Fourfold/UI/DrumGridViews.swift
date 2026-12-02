@@ -25,6 +25,10 @@ struct EuclideousDrumPad: View {
     let centreX: Bool
     let centreY: Bool
     let reduceMotion: Bool
+    /// §5.8 while the grid's LOCK is on, draw a dashed lock RING at the lock values (its 0…1 fractions on this pad's axes), under the puck.
+    let lockOn: Bool
+    let lockFracX: Double
+    let lockFracY: Double
     /// §3 the picker: which axis is open on THIS pad (0 none · 1 X · 2 Y), the choices for the open axis, and the selected index.
     let openAxis: Int
     let pickerChoices: [String]
@@ -79,6 +83,11 @@ struct EuclideousDrumPad: View {
                     cornerLabel(name: yName, value: yValue, axis: 2, trailing: false)
                     cornerLabel(name: xName, value: xValue, axis: 1, trailing: true)
                         .frame(width: w, height: h, alignment: .bottomTrailing)
+                    // §5.8 the lock ring: 22 pt, no fill, 1.5 pt lane colour, dashed 3-on-2.5, at the lock values, UNDER the puck
+                    if lockOn {
+                        Circle().strokeBorder(accent, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5])).frame(width: 22, height: 22)
+                            .position(x: min(max(11, CGFloat(lockFracX) * w), w - 11), y: min(max(11, (1 - CGFloat(lockFracY)) * h), h - 11))
+                    }
                     // §2.3 the puck: 22 pt lane-colour circle, 2 pt #F2F4F7 border + shadow, centred on X / Y — drawn OVER the labels (§2.3)
                     let px = CGFloat(fracX) * w, py = (1 - CGFloat(fracY)) * h
                     Circle().fill(accent).overlay(Circle().strokeBorder(Color(hex: 0xF2F4F7), lineWidth: 2))
@@ -146,7 +155,7 @@ struct EuclideousDrumHeaderTile: View {
             .overlay(on ? nil : RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0x33363E), lineWidth: 1))
             .contentShape(Rectangle())
             .onTapGesture(perform: tap)
-            .accessibilityLabel(label == "LINK" ? "Link" : "Latch")
+            .accessibilityLabel(label.prefix(1).uppercased() + label.dropFirst().lowercased())   // "Link" / "Latch" / "Lock"
             .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
     }
 }

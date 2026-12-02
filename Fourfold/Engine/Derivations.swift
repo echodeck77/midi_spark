@@ -13706,6 +13706,13 @@ func euclideousDrumPadValueText(x: DrumPadX, xStep: Int, y: DrumPadY, yStep: Int
 /// §3.2 — the choices a picker shows for an axis (isY ⇒ Y's INTENSITY/VARIATION, else X's RATE/REPEAT/FEEL), as parameter names.
 func euclideousDrumPickerChoices(isY: Bool) -> [String] { isY ? DrumPadY.allCases.map { $0.rawValue } : DrumPadX.allCases.map { $0.rawValue } }
 
+/// §5.4 / §10.3 — the values a puck takes on RELEASE, per axis. LATCH on ⇒ nil (the caller leaves the puck where it is — "stay"); LOCK on ⇒ the lane's lock steps (return there); neither ⇒ (nil, nil) meaning "to neutral" (a nil step the caller stores). (LATCH and LOCK are never both on — §1.5.)
+func euclideousDrumReleaseValues(latch: Bool, lock: Bool, lockX: Int, lockY: Int) -> (x: Int?, y: Int?)? {
+    if latch { return nil }                 // stay — no write
+    if lock  { return (lockX, lockY) }      // §5.4 return to the lock values
+    return (nil, nil)                       // §5.4 to neutral (nil ⇒ the param's neutral)
+}
+
 /// §4 / §10.2 — LINK's move: the `touched` pad's finger is at (newFracX, newFracY); every DRUM lane's puck moves by the SAME fractional delta from its own baseline (fraction of its pad), then snaps to the nearest step of ITS OWN parameter and clamps 0…1. Each lane keeps its own parameter + its own offset. `baseline` and `params` are per lane (index 0…n-1); returns the new (x, y) STEP per lane. Pure, allocation-bounded.
 func euclideousDrumLinkedValues(baseline: [(x: Int, y: Int)], params: [(x: DrumPadParam, y: DrumPadParam)], touched: Int, newFracX: Double, newFracY: Double) -> [(x: Int, y: Int)] {
     let n = min(baseline.count, params.count)
