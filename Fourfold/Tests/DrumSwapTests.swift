@@ -97,14 +97,13 @@ final class DrumSwapTests: XCTestCase {
         XCTAssertEqual(euclideousSwapRotateCustom(c, by: -1), [false, false, false, true])
     }
 
-    // §9 — the SWAP row frames: three equal boxes inside the row width, after the 140 selector.
+    // §9 / DRUM COUNT §3.3 — the SWAP row frames: FOUR equal boxes (HITS·OF·OFFSET·DELAY) inside the row width, after the 124 selector.
     func testSwapRowFrames() {
         let f = euclideousSwapRowFrames(rowWidth: 363, rowHeight: 50, labelW: 50)
-        XCTAssertEqual(f.selector.width, 140)
-        XCTAssertEqual(f.boxes.count, 3)
-        XCTAssertEqual(f.boxes[0].width, f.boxes[1].width, accuracy: 0.01)
-        XCTAssertEqual(f.boxes[1].width, f.boxes[2].width, accuracy: 0.01)
-        XCTAssertLessThanOrEqual(f.boxes[2].maxX, 363.01, "the last box lies inside the row")
+        XCTAssertEqual(f.selector.width, 124)
+        XCTAssertEqual(f.boxes.count, 4)
+        XCTAssertEqual(f.boxes[0].width, f.boxes[3].width, accuracy: 0.01)
+        XCTAssertLessThanOrEqual(f.boxes[3].maxX, 363.01, "the last box lies inside the row")
     }
 
     // §9 — 32 cells fit the pattern row (all inside the width).

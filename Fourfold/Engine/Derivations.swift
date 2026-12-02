@@ -13724,8 +13724,8 @@ func euclideousDrumNextRole(_ r: EuclideousDrumRole) -> EuclideousDrumRole {
 /// AMENDMENT 1 §1 — the DRUM card's 5 row heights for a tab-body of `contentAreaH`, NEVER scrolling / clipping. Natural MODE 34 · DRUM 48 · SWAP 50 · swap-pattern 42 · LADDER 48 (no inter-row gap, §1.2);
 /// if the body is shorter, scale every row proportionally so they sum to exactly `contentAreaH` (§1.3, never clips); `below36` flags a non-exempt row (DRUM/SWAP/pattern/LADDER — MODE + the pills excepted) scaled under 36 pt.
 func euclideousDrumRowHeights(contentAreaH: CGFloat) -> (heights: [CGFloat], below36: Bool) {
-    let natural: [CGFloat] = [34, 48, 50, 42, 48]   // MODE · DRUM · SWAP · swap-pattern · LADDER
-    let total: CGFloat = natural.reduce(0, +)        // 222
+    let natural: [CGFloat] = [34, 48, 50, 42, 34]   // DRUM COUNT (2026-12-02): MODE · DRUM · SWAP · swap-pattern · COUNT (was LADDER 48; LADDER + DYN left the card)
+    let total: CGFloat = natural.reduce(0, +)        // 208
     guard contentAreaH < total else { return (natural, false) }
     let k = max(0, contentAreaH) / total
     let scaled = natural.map { $0 * k }
@@ -13792,19 +13792,29 @@ func euclideousSwapToggleCell(hits: Int, of: Int, offset: Int, custom: [Bool]?, 
     return cells
 }
 
-/// DRUM LANE STRIP (ferry 2026-12-01): which OF-cell of the swap Euclid is PLAYING now — the cell the engine marks swap-active for the
-/// MOST RECENT rhythm hit (the swap pointer advances one cell per hit, `i = chains.hitsBefore(hitTick)`, cell = `i mod OF`). `buf`/`n`/`dir`/
-/// `sub`/`chains` are the lane's rhythm walk (its `EuclideousWalkLaneConfig`); `beat` is the live UI beat. nil when stopped, OF<1, or no hit yet.
-func euclideousSwapLiveCell(beat: Double, playing: Bool, chains: EuclideousLaneRestartChains, buf: [Bool], n: Int, dir: EuclidDir, sub: Double, of: Int) -> Int? {
+/// DRUM LANE STRIP (ferry 2026-12-01; DRUM COUNT §3.4, 2026-12-02): which OF-cell of the swap Euclid is COUNTING now, by COUNT mode —
+/// HITS: the cell of the most recent hit (`hitsBefore`); MISSES: the most recent rest (`missesBefore`); PASSES: the current pass (`passIndex`).
+/// `buf`/`n`/`dir`/`sub`/`chains` are the lane's rhythm walk; `beat` is the live UI beat. nil when stopped, OF<1, or nothing counted yet.
+func euclideousSwapLiveCell(beat: Double, playing: Bool, chains: EuclideousLaneRestartChains, buf: [Bool], n: Int, dir: EuclidDir, sub: Double, of: Int, count: EuclideousSwapCount = .hits) -> Int? {
     guard playing, of >= 1, n >= 1, sub > 1e-9, !buf.isEmpty else { return nil }
     let tick = Int64((beat / sub).rounded(.down))
     let cycleLen = euclidCycleLen(dir, n: n)
     var cycleHits = 0
     for s in 0..<cycleLen { let r = euclidReadIndex(s, n: n, dir: dir); if r >= 0, r < buf.count, buf[r] { cycleHits += 1 } }
-    // fired = hits whose tick ≤ now (hitsBefore counts STRICTLY before, so pass tick+1); the most recent hit's 0-based ordinal is fired−1, and the engine's swap index at that hit is exactly that ordinal.
-    let fired = chains.hitsBefore(tick + 1, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
-    guard fired >= 1 else { return nil }
-    return Int((fired - 1) % Int64(of))
+    switch count {
+    case .passes:
+        return Int((euclideousChainPassIndexAt(tick, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen) % Int64(of) + Int64(of)) % Int64(of))
+    case .misses:
+        // the most recent REST's 0-based miss ordinal = missesBefore(tick+1) − 1 (counts strictly before, so +1 to include a rest now).
+        let fired = euclideousChainMissesBefore(tick + 1, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+        guard fired >= 1 else { return nil }
+        return Int((fired - 1) % Int64(of))
+    case .hits:
+        // fired = hits whose tick ≤ now; the most recent hit's 0-based ordinal is fired−1, the engine's swap index at that hit.
+        let fired = chains.hitsBefore(tick + 1, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+        guard fired >= 1 else { return nil }
+        return Int((fired - 1) % Int64(of))
+    }
 }
 
 /// §3.5 — rotate a custom pattern by `delta` cells (wrapping), mirroring an OFFSET change so a hand-edited pattern moves with it.
@@ -13815,15 +13825,16 @@ func euclideousSwapRotateCustom(_ custom: [Bool], by delta: Int) -> [Bool] {
 }
 
 /// §3.4 — the SWAP row's three value boxes (HITS · OF · OFFSET), each equal, 4 apart, after the 140-wide selector + 6 gap.
-func euclideousSwapRowFrames(rowWidth: CGFloat, rowHeight: CGFloat, labelW: CGFloat, selectorW: CGFloat = 140) -> (selector: CGRect, boxes: [CGRect]) {
+func euclideousSwapRowFrames(rowWidth: CGFloat, rowHeight: CGFloat, labelW: CGFloat, selectorW: CGFloat = 124) -> (selector: CGRect, boxes: [CGRect]) {
+    // DRUM COUNT (ferry 2026-12-02, §3.3): the selector is 124 (was 140) and there are FOUR boxes (HITS · OF · OFFSET · DELAY), 3 apart.
     let h: CGFloat = min(42, rowHeight)
     let y = (rowHeight - h) / 2
     let selX = labelW
     let sel = CGRect(x: selX, y: y, width: selectorW, height: h)
     let boxesX = selX + selectorW + 6
     let avail = max(0, rowWidth - boxesX)
-    let bw = max(0, (avail - 4 * 2) / 3)   // three boxes, two 4-pt gaps
-    let boxes = (0..<3).map { CGRect(x: boxesX + CGFloat($0) * (bw + 4), y: y, width: bw, height: h) }
+    let bw = max(0, (avail - 3 * 3) / 4)   // four boxes, three 3-pt gaps
+    let boxes = (0..<4).map { CGRect(x: boxesX + CGFloat($0) * (bw + 3), y: y, width: bw, height: h) }
     return (sel, boxes)
 }
 

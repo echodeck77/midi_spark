@@ -8370,14 +8370,14 @@ struct EuclideousPage: View {
         if mode == .drum {
             // DRUM LADDER AMENDMENT 1 (ferry 2026-11-30, §1): MODE · DRUM · SWAP · swap pattern · LADDER, NO inter-row gap (§1.2) and NEVER a scroll view (§1.1).
             // The rows fit the tab body — natural when it's tall enough (the Spacer takes the spare below LADDER, §1.4), else scaled proportionally to exactly the body height (§1.3, never clips).
-            let h = euclideousDrumRowHeights(contentAreaH: contentAreaH)   // [MODE, DRUM, SWAP, swap-pattern, LADDER]
-            let fits = h.heights == [34, 48, 50, 42, 48]
+            let h = euclideousDrumRowHeights(contentAreaH: contentAreaH)   // DRUM COUNT (2026-12-02): [MODE, DRUM, SWAP, swap-pattern, COUNT]
+            let fits = h.heights == [34, 48, 50, 42, 34]
             let drumRows = VStack(spacing: 0) {
                 modeRow(idx, line, accent, fullWidth: fullWidth, height: h.heights[0])
                 drumRowFilling(idx, line, accent, fullWidth: fullWidth, height: h.heights[1])
                 swapRow(idx, line, accent, fullWidth: fullWidth, height: h.heights[2])
                 swapPatternRow(idx, line, accent, fullWidth: fullWidth, height: h.heights[3])
-                ladderRow(idx, line, accent, fullWidth: fullWidth, height: h.heights[4])
+                countRow(idx, line, accent, fullWidth: fullWidth, height: h.heights[4])   // DRUM COUNT (§3.5/§3.6): COUNT segments + FIRST/LAST (LADDER + DYN removed; ladderRow/dynBox stay compiled, unmounted)
                 if fits { Spacer(minLength: 0) }
             }
             return AnyView(drumRows.frame(width: fullWidth, height: contentAreaH, alignment: .top))
@@ -9105,12 +9105,13 @@ struct EuclideousPage: View {
         let selH = min(42, height)
         return AnyView(HStack(spacing: 0) {
             swapPills(idx, line, laneCol: laneCol).frame(width: labelW, alignment: .leading)
-            swapSelector(idx, line, on: on, laneCol: laneCol).frame(width: 140, height: selH)
+            swapSelector(idx, line, on: on, laneCol: laneCol).frame(width: 124, height: selH)   // DRUM COUNT §3.3: 124 (was 140) to make room for the 4th box
             Spacer(minLength: 6)
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {   // §3.3: four boxes, 3 apart
                 swapBox(idx, line, field: 0, on: on).frame(maxWidth: .infinity)
                 swapBox(idx, line, field: 1, on: on).frame(maxWidth: .infinity)
                 swapBox(idx, line, field: 2, on: on).frame(maxWidth: .infinity)
+                swapBox(idx, line, field: 3, on: on).frame(maxWidth: .infinity)   // DELAY
             }.frame(maxWidth: .infinity, maxHeight: selH)
         }.frame(width: fullWidth, height: height))
     }
@@ -9221,10 +9222,11 @@ struct EuclideousPage: View {
     private func swapBox(_ idx: Int, _ line: EuclidLine, field: Int, on: Bool) -> some View {
         let of = line.swapOfResolved
         let litCount = line.swapCustomResolved?.filter { $0 }.count ?? line.swapHitsResolved
-        let (label, value): (String, Int) = field == 0 ? ("HITS", litCount) : (field == 1 ? ("OF", of) : ("OFFSET", line.swapOffsetResolved))
+        // DRUM COUNT §3.3: field 3 = DELAY (0…15).
+        let (label, value): (String, Int) = field == 0 ? ("HITS", litCount) : (field == 1 ? ("OF", of) : (field == 2 ? ("OFFSET", line.swapOffsetResolved) : ("DELAY", line.swapDelayResolved)))
         return VStack(spacing: 2) {
-            Text(label).font(.system(size: 7, weight: .semibold, design: .monospaced)).tracking(0.08 * 7).foregroundColor(Color(hex: 0x8A909A))
-            Text("\(value)").font(.system(size: 16, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
+            Text(label).font(.system(size: 6.5, weight: .semibold, design: .monospaced)).tracking(0.04 * 6.5).foregroundColor(Color(hex: 0x8A909A))   // §3.3: 6.5 pt, 0.04 em
+            Text("\(value)").font(.system(size: 15, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))   // §3.3: 15 pt heavy
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x1E2026)))
@@ -9241,20 +9243,59 @@ struct EuclideousPage: View {
             }
             .onEnded { _ in swapBoxDragLane = nil })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(field == 0 ? "Second drum hits" : (field == 1 ? "Second drum of" : "Second drum offset"))
-        .accessibilityValue("\(value)")
+        .accessibilityLabel(field == 0 ? "Second drum hits" : (field == 1 ? "Second drum of" : (field == 2 ? "Second drum offset" : "Second drum delay")))   // §5.3
+        .accessibilityValue(field == 3 ? "\(value) steps" : "\(value)")
         .accessibilityAdjustableAction { d in swapApplyBox(idx, field: field, to: value + (d == .increment ? 1 : -1), newStep: true) }
     }
-    /// §1.3 write one of the three values, clamped; HITS/OF clear the custom pattern.
+    /// §1.3 / DRUM COUNT §3.3 write one of the four values, clamped; HITS/OF clear the custom pattern; DELAY is 0…15.
     private func swapApplyBox(_ idx: Int, field: Int, to raw: Int, newStep: Bool) {
         guard idx < lines.count else { return }
         editStep(idx, newStep) { l in
             switch field {
             case 0:  l.swapHits = UInt8(max(1, min(l.swapOfResolved, raw))); l.swapCustom = nil   // §3.4 dragging HITS clears custom
             case 1:  l.swapOf = UInt8(max(1, min(32, raw))); EuclidLine.swapClamp(&l, ofChanged: true)
-            default: l.swapOffset = UInt8(max(0, min(l.swapOfResolved - 1, raw)))
+            case 2:  l.swapOffset = UInt8(max(0, min(l.swapOfResolved - 1, raw)))
+            default: l.swapDelay = UInt8(max(0, min(15, raw)))   // §3.3 DELAY
             }
         }
+    }
+
+    /// DRUM COUNT (ferry 2026-12-02, §3.5/§3.6) — the COUNT row: "COUNT" + HITS·MISSES·PASSES segments, then FIRST·LAST (inert unless PASSES).
+    /// The whole row dims + inert when swapOn is false (§3.7). Each change is one undo step (§1.4). An `AnyView` leaf (the 1 MB extension-stack rule).
+    private func countRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
+        let labelW = EuclideousPoolTabMetrics.labelColumn, on = line.swapOnResolved, dim = euclideousSwapOffDim(on: on)
+        let count = line.swapCountResolved, which = line.swapWhichResolved, passes = count == .passes, laneCol = lane100(accent)
+        func seg(_ title: String, _ c: EuclideousSwapCount, _ w: CGFloat) -> some View {
+            let sel = count == c
+            return Text(title).font(.system(size: 9.5, weight: .heavy, design: .monospaced)).tracking(0.08 * 9.5).lineLimit(1)
+                .foregroundColor(Color(hex: sel ? 0x0D0F14 : 0x9BA1AB)).frame(width: w, height: 24)
+                .background(RoundedRectangle(cornerRadius: 7).fill(sel ? Color(hex: 0xEDEFF3) : .clear))
+                .overlay(sel ? nil : RoundedRectangle(cornerRadius: 7).strokeBorder(Color(hex: 0x2C2F36), lineWidth: 1))
+                .contentShape(Rectangle())
+                .onTapGesture { if on, count != c { edit(idx) { $0.swapCount = c } } }
+                .accessibilityElement(children: .ignore).accessibilityLabel(c == .hits ? "Hits" : (c == .misses ? "Misses" : "Passes"))
+                .accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
+        }
+        func fl(_ title: String, _ w: EuclideousSwapWhich) -> some View {
+            let sel = which == w
+            return Text(title).font(.system(size: 8.5, weight: .heavy, design: .monospaced)).tracking(0.08 * 8.5).lineLimit(1)
+                .foregroundColor(Color(hex: sel ? 0xF2F4F7 : 0x8A909A)).frame(maxWidth: .infinity, maxHeight: 20)
+                .background(RoundedRectangle(cornerRadius: 6).fill(sel ? Color(hex: 0x2A2D34) : .clear))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(sel ? laneCol : Color(hex: 0x2C2F36), lineWidth: 1))
+                .contentShape(Rectangle())
+                .onTapGesture { if on, passes, which != w { edit(idx) { $0.swapWhich = w } } }
+                .opacity(passes ? 1 : 0.42)   // §3.6: inert + dim unless PASSES
+                .accessibilityElement(children: .ignore).accessibilityLabel(w == .first ? "First hit" : "Last hit")
+                .accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
+        }
+        return AnyView(HStack(spacing: 0) {
+            Text("COUNT").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(0.06 * 9).foregroundColor(Color(hex: 0x8A909A)).frame(width: labelW, alignment: .leading).accessibilityHidden(true)
+            HStack(spacing: 4) { seg("HITS", .hits, 50); seg("MISSES", .misses, 60); seg("PASSES", .passes, 60) }.accessibilityElement(children: .contain).accessibilityLabel("Second drum counts")
+            Spacer(minLength: 8)
+            HStack(spacing: 3) { fl("FIRST", .first); fl("LAST", .last) }.frame(maxWidth: .infinity).allowsHitTesting(passes)
+        }
+        .frame(width: fullWidth, height: height, alignment: .center)
+        .opacity(dim).allowsHitTesting(on))   // §3.7: swapOn false ⇒ the whole row at 42 %, inert
     }
 
     /// §3.5 the swap pattern as a Euclid lane — cells + a gesture (vertical hits, horizontal offset, tap toggles a cell).
@@ -9262,6 +9303,7 @@ struct EuclideousPage: View {
         let labelW = EuclideousPoolTabMetrics.labelColumn, on = line.swapOnResolved, laneCol = lane100(accent)
         let of = line.swapOfResolved
         let isLayer = line.swapModeResolved == .layer   // AMENDMENT 1 §3.3: a lit cell is drawn by mode
+        let count = line.swapCountResolved, isMisses = count == .misses   // DRUM COUNT §3.4: MISSES lit cells are dashed, in either mode
         let cells = euclideousSwapPatternCells(width: fullWidth, height: height, labelW: labelW, of: of)
         let mask = euclideousSwapPattern(hits: line.swapHitsResolved, of: of, offset: line.swapOffsetResolved, custom: line.swapCustomResolved)
         let dim = euclideousSwapOffDim(on: on)   // AMENDMENT 1 §3.1: SWAP off ⇒ 42 %. Baked into EVERY Canvas colour (not a view `.opacity`, which the lit-cell border escaped in the device build) so every cell AND its borders dim together.
@@ -9271,7 +9313,10 @@ struct EuclideousPage: View {
                 for (j, r) in cells.enumerated() {
                     let lit = (mask >> UInt32(j)) & 1 == 1
                     let path = Path(roundedRect: r, cornerRadius: 3)
-                    if lit && isLayer {   // LAYER: lane colour at 85% with a 2 pt white border
+                    if lit && isMisses {   // DRUM COUNT §3.4: MISSES — #17191E + a 2 pt DASHED lane-colour border, in either mode
+                        ctx.fill(path, with: .color(Color(hex: 0x17191E).opacity(dim)))
+                        ctx.stroke(path, with: .color(laneCol.opacity(dim)), style: StrokeStyle(lineWidth: 2, dash: [3, 2.5]))
+                    } else if lit && isLayer {   // LAYER: lane colour at 85% with a 2 pt white border
                         ctx.fill(path, with: .color(laneCol.opacity(0.85 * dim)))
                         ctx.stroke(path, with: .color(Color(hex: 0xF2F4F7).opacity(dim)), lineWidth: 2)
                     } else {
@@ -9322,7 +9367,7 @@ struct EuclideousPage: View {
             if on, let cfg {
                 TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
                     Canvas { ctx, _ in
-                        guard let cell = euclideousSwapLiveCell(beat: walkTagBeat(at: tl.date), playing: clock.playing, chains: cfg.chains, buf: cfg.buf, n: cfg.n, dir: cfg.dir, sub: cfg.sub, of: of),
+                        guard let cell = euclideousSwapLiveCell(beat: walkTagBeat(at: tl.date), playing: clock.playing, chains: cfg.chains, buf: cfg.buf, n: cfg.n, dir: cfg.dir, sub: cfg.sub, of: of, count: count),   // DRUM COUNT §3.4: the playhead follows the COUNT (hits / misses / passes)
                               cell >= 0, cell < cells.count else { return }
                         ctx.stroke(Path(roundedRect: cells[cell].insetBy(dx: -1, dy: -1), cornerRadius: 4), with: .color(Color(hex: 0xF2F4F7)), lineWidth: 2)
                     }
