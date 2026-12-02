@@ -30,6 +30,68 @@ private final class RecordingEmitter: MIDIEmitter {
 
 final class RouterTests: XCTestCase {
 
+    // FIRST-HIT-AT-START (Paul 2026-12-02): a host (AUM observed) can report a slightly NEGATIVE beat position
+    // on the first buffer after the transport starts — its beat clock is anchored a hair AHEAD of the buffer
+    // boundary, so beat 0 falls a few samples into that first window. A negative musical position used to floor
+    // to pass −1 and wrap the derived column to the LAST column (a tiny −ε → column 7), so the beat-0 hit
+    // (column 0) was rejected by the per-row column-membership gate and the very first note was LOST. Repro from
+    // the device report: step 0 lit on all four lanes, a CHORDS source (nothing held), 20 bpm, start from stopped
+    // — the first note consistently didn't sound. The fix clamps the derived musical position to 0 in `process`.
+    func testFirstStepHitSoundsWhenHostReportsNegativeBeatAtStart() {
+        var c = Machine(machineID: "gold", type: .euclid)
+        c.paramsA.euclidLines = (0..<4).map { _ in EuclidLine(target: 0, pulses: 1, steps: 1, noteSel: .low, sourceMode: .chords) }   // step 0 a hit on all four lanes
+        var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) },
+                             scenes: [{ var s = SceneState.empty(); s.cells[0][Snap.euclideousRow] = Cell(machineID: "gold", buses: [.a]); return s }()])
+        st.euclideousNoteSource = .chords
+        st.euclideousKeyRoot = 0; st.euclideousKeyType = .major
+        st.euclideousChords = { var m = MachineParams(); m.chordsDegrees = [0]; m.chordsSteps = 1; return m }()   // C major tonic — a non-empty GENERATED pool, nothing held (the device case)
+        let box = SnapshotBuilder.build(keeping: st)
+        let tempo = 20.0, sr = 48_000.0, frames: UInt32 = 1024
+
+        // Note-ons the first PLAYING window emits, given `stoppedWindows` silent windows (the host rendering while
+        // stopped, as AUM does) before the transport starts and reports `firstPlayBeat` on its first buffer.
+        func firstPlayWindowOns(stoppedWindows: Int, firstPlayBeat: Double) -> Int {
+            let r = Router(); var diag = KernelDiag(); let e = RecordingEmitter(); var ts = 0.0
+            for _ in 0..<stoppedWindows {
+                r.process(box: box, pool: NotePool(), playing: false, beatPos: 0, tempo: tempo,
+                          sampleRate: sr, timestampSample: ts, frameCount: frames, out: e, diag: &diag)
+                ts += Double(frames)
+            }
+            let before = e.ons.count
+            r.process(box: box, pool: NotePool(), playing: true, beatPos: firstPlayBeat, tempo: tempo,
+                      sampleRate: sr, timestampSample: ts, frameCount: frames, out: e, diag: &diag)
+            return e.ons.count - before
+        }
+
+        let windowBeats = Double(frames) * tempo / 60.0 / sr
+        let clean = firstPlayWindowOns(stoppedWindows: 4, firstPlayBeat: 0)
+        XCTAssertGreaterThan(clean, 0, "a clean host start at beat 0 sounds the first step's hit")
+        // The bug + fix: a tiny-negative beat on the first playing buffer — small enough that beat 0 is still
+        // INSIDE this window (the host anchored its clock a few samples early) — must sound the SAME first hit as
+        // a clean beat-0 start. These used to be lost to the column-wrap (−ε → column 7 of pass −1).
+        for neg in [-1e-7, -0.001, -windowBeats * 0.5] {
+            XCTAssertEqual(firstPlayWindowOns(stoppedWindows: 4, firstPlayBeat: neg), clean,
+                           "a start reporting beatPos \(neg) (beat 0 still in-window) must still sound the first step's hit")
+        }
+        // Count-in is NOT broken: a beat a FULL step before 0 (beat 0 genuinely in the future, not in this window)
+        // stays silent this window — then fires the first hit exactly when a window finally contains beat 0.
+        XCTAssertEqual(firstPlayWindowOns(stoppedWindows: 4, firstPlayBeat: -0.5), 0,
+                       "during a genuine count-in (beat 0 still ahead) the first window is silent")
+        let countIn = { () -> Int in
+            let r = Router(); var diag = KernelDiag(); let e = RecordingEmitter(); var ts = 0.0, beat = -0.5
+            var firstHitWindow = -1, w = 0
+            while beat < 0.5 {   // walk the count-in up through beat 0
+                let before = e.ons.count
+                r.process(box: box, pool: NotePool(), playing: true, beatPos: beat, tempo: tempo,
+                          sampleRate: sr, timestampSample: ts, frameCount: frames, out: e, diag: &diag)
+                if firstHitWindow < 0 && e.ons.count > before { firstHitWindow = w }
+                beat += windowBeats; ts += Double(frames); w += 1
+            }
+            return firstHitWindow
+        }()
+        XCTAssertGreaterThan(countIn, 0, "a count-in sounds the first hit only once a window reaches beat 0, not on the count-in's first window")
+    }
+
     // MARK: setup helpers
 
     /// A one-scene document with the given machines + cell layout, then its resolved SnapshotBox.

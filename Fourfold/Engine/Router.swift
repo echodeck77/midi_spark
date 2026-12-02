@@ -2832,7 +2832,16 @@ final class Router {
         // ---- derived column (§7). Musical space, so swing warps the beat→column map consistently
         //      with the arp ticks below. The COLUMN-SUBSET LAP (§5b) warps WHICH column is effective
         //      (held keys); the TRUE timeline — pass, swing — is unwarped (all off mNow). ----
-        let mNow = musicalOf(beatPos, stepBeats: S, a: a)
+        // FIRST-HIT-AT-START (Paul 2026-12-02): some hosts (AUM among them) report a slightly NEGATIVE beat
+        // position on the first buffer after the transport starts — the host's beat clock is anchored a hair
+        // AHEAD of the buffer boundary, so beat 0 lands a few samples in. A negative musical position floors to
+        // pass −1 and the LAST column (a tiny −ε wraps posInCycle to the end of the cycle → column 7), so the
+        // beat-0 hit (column 0) is rejected by the per-row column-membership gate in `iterateTicks` and the very
+        // first note is LOST. For a bar-1-start sequencer a pre-beat-0 position IS the start: clamp the derived
+        // musical position to 0. Positive beats are untouched (byte-identical golden); the strike's own SAMPLE is
+        // still computed from the true (possibly negative) `beatPos` by `sampleOf`, so the note fires at its
+        // correct in-buffer offset, not early. (Repro: step 0 lit, CHORDS source, host start → first note silent.)
+        let mNow = max(0, musicalOf(beatPos, stepBeats: S, a: a))
         let govBeat = Int(beatPos.rounded(.down))                  // FLOOD GOVERNOR: reset the per-emitter budget each beat
         if govBeat != lastGovBeat { lastGovBeat = govBeat; for i in 0..<FourfoldPorts.outputCount { noteOnsThisBeat[i] = 0; euclideousOnsThisBeat[i] = 0 } }
         let cycleBeats = Double(Snap.cols) * S
