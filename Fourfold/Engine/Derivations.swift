@@ -13706,6 +13706,21 @@ func euclideousDrumPadValueText(x: DrumPadX, xStep: Int, y: DrumPadY, yStep: Int
 /// §3.2 — the choices a picker shows for an axis (isY ⇒ Y's INTENSITY/VARIATION, else X's RATE/REPEAT/FEEL), as parameter names.
 func euclideousDrumPickerChoices(isY: Bool) -> [String] { isY ? DrumPadY.allCases.map { $0.rawValue } : DrumPadX.allCases.map { $0.rawValue } }
 
+/// §4 / §10.2 — LINK's move: the `touched` pad's finger is at (newFracX, newFracY); every DRUM lane's puck moves by the SAME fractional delta from its own baseline (fraction of its pad), then snaps to the nearest step of ITS OWN parameter and clamps 0…1. Each lane keeps its own parameter + its own offset. `baseline` and `params` are per lane (index 0…n-1); returns the new (x, y) STEP per lane. Pure, allocation-bounded.
+func euclideousDrumLinkedValues(baseline: [(x: Int, y: Int)], params: [(x: DrumPadParam, y: DrumPadParam)], touched: Int, newFracX: Double, newFracY: Double) -> [(x: Int, y: Int)] {
+    let n = min(baseline.count, params.count)
+    guard touched >= 0, touched < n else { return baseline }
+    let dX = newFracX - euclideousDrumPadStepFraction(step: baseline[touched].x, param: params[touched].x)   // the touched pad's fractional travel
+    let dY = newFracY - euclideousDrumPadStepFraction(step: baseline[touched].y, param: params[touched].y)
+    var out = baseline
+    for L in 0..<n {
+        let fX = euclideousDrumPadStepFraction(step: baseline[L].x, param: params[L].x) + dX
+        let fY = euclideousDrumPadStepFraction(step: baseline[L].y, param: params[L].y) + dY
+        out[L] = (euclideousDrumPadSnapToStep(fraction: fX, param: params[L].x), euclideousDrumPadSnapToStep(fraction: fY, param: params[L].y))
+    }
+    return out
+}
+
 /// §2.5 — a corner LABEL's estimated touch width (text + 6 pt on each side; 9 pt heavy monospaced ≈ 5.4 pt/char). Height is a flat `euclideousDrumLabelTouchHeight` (≥ 22). Device-owed; reported for the layout audit.
 func euclideousDrumLabelTouchWidth(_ text: String) -> CGFloat { CGFloat(text.count) * 5.4 + 12 }
 let euclideousDrumLabelTouchHeight: CGFloat = 22   // §2.3: at least 22 tall

@@ -61,6 +61,23 @@ final class DrumGridTests: XCTestCase {
         XCTAssertEqual(l.drumPadXLockResolved, euclideousDrumPadNeutralStep(.feel))
     }
 
+    // AMD 2 §4/§10.2 — LINK moves every lane by the same FRACTIONAL delta, each snapping to its OWN param; a half-width drag of a RATE lane from step 0 lands its mid-step AND a FEEL lane (7 steps) at ITS mid-step; parameters are not linked.
+    func testLinkedValues() {
+        // lane 0 RATE@0, lane 1 FEEL@0, lane 2 REPEAT@0, lane 3 INTENSITY@0 (all at the bottom/left ⇒ fraction 0)
+        let base: [(x: Int, y: Int)] = [(0, 0), (0, 0), (0, 0), (0, 0)]
+        let params: [(x: DrumPadParam, y: DrumPadParam)] = [(.rate, .intensity), (.feel, .variation), (.repeatDiv, .intensity), (.rate, .intensity)]
+        // drag lane 0 to fracX 0.5 (half its width), fracY 0.5 ⇒ every lane's X/Y moves +0.5 of ITS own axis, snapped
+        let r = euclideousDrumLinkedValues(baseline: base, params: params, touched: 0, newFracX: 0.5, newFracY: 0.5)
+        XCTAssertEqual(r[0].x, euclideousDrumPadSnapToStep(fraction: 0.5, param: .rate))   // RATE 5 steps → 2 (×1)
+        XCTAssertEqual(r[1].x, euclideousDrumPadSnapToStep(fraction: 0.5, param: .feel))   // FEEL 7 steps → 3 (0), each by half ITS width
+        XCTAssertEqual(r[2].x, euclideousDrumPadSnapToStep(fraction: 0.5, param: .repeatDiv))
+        XCTAssertEqual(r[1].y, euclideousDrumPadSnapToStep(fraction: 0.5, param: .variation))   // the Y delta uses each lane's own Y param
+        // the touched lane lands exactly where a direct snap would (delta from its own baseline)
+        XCTAssertEqual(r[0].x, euclideousDrumPadSnapToStep(fraction: 0.5, param: .rate))
+        // params are untouched (LINK moves pucks, not parameter choices) — the function returns only step values
+        XCTAssertEqual(r.count, 4)
+    }
+
     // §6 — step counts + the X/Y → param mapping.
     func testStepCountsAndMapping() {
         XCTAssertEqual(euclideousDrumPadStepCount(.rate), 5)

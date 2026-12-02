@@ -9904,17 +9904,17 @@ struct EuclideousPage: View {
     private func drumLaneYStep(_ lane: Int) -> Int { lane < lines.count ? lines[lane].drumPadYStepResolved : euclideousDrumPadNeutralStep(.intensity) }
     /// §2.5 LINK baseline: the step values of all four lanes at a pad's touch-down.
     private func drumPadDown(lane: Int) { drumPadBaseline[lane] = (0..<4).map { (drumLaneXStep($0), drumLaneYStep($0)) } }
-    /// §2.4 / §4.1: a drag moves this lane's puck to the touch (snapped to ITS param); LINK moves every DRUM lane by the same step delta from the baseline, each clamped to its OWN param. (§4's fractional link is refined in that slice — in step 2 every lane defaults to RATE/INTENSITY so a step delta is exact.)
+    /// §2.4 / §4.1: a drag moves this lane's puck to the touch (snapped to ITS param); LINK moves EVERY drum lane by the same FRACTIONAL delta of the pad, each snapping to its OWN parameter's steps and keeping its own offset (`euclideousDrumLinkedValues`).
     private func drumPadDrag(lane: Int, fracX: Double, fracY: Double) {
         guard lane < lines.count else { return }
-        let xp = lines[lane].drumPadXParamResolved.param, yp = lines[lane].drumPadYParamResolved.param
-        let nx = euclideousDrumPadSnapToStep(fraction: fracX, param: xp), ny = euclideousDrumPadSnapToStep(fraction: fracY, param: yp)
-        if drumPadLink, let base = drumPadBaseline[lane], base.count == 4, lane < base.count {
-            let dx = nx - base[lane].0, dy = ny - base[lane].1
+        if drumPadLink, let base = drumPadBaseline[lane], base.count == 4 {
+            let params = (0..<4).map { (x: drumLaneXParam($0), y: drumLaneYParam($0)) }
+            let next = euclideousDrumLinkedValues(baseline: base, params: params, touched: lane, newFracX: fracX, newFracY: fracY)
             onEditDrumPad { lns in for L in 0..<min(4, lns.count) where lns[L].laneModeResolved == .drum {
-                let lxmax = euclideousDrumPadStepCount(lns[L].drumPadXParamResolved.param) - 1, lymax = euclideousDrumPadStepCount(lns[L].drumPadYParamResolved.param) - 1
-                lns[L].drumPadXValue = max(0, min(lxmax, base[L].0 + dx)); lns[L].drumPadYValue = max(0, min(lymax, base[L].1 + dy)) } }
+                lns[L].drumPadXValue = next[L].x; lns[L].drumPadYValue = next[L].y } }
         } else {
+            let nx = euclideousDrumPadSnapToStep(fraction: fracX, param: lines[lane].drumPadXParamResolved.param)
+            let ny = euclideousDrumPadSnapToStep(fraction: fracY, param: lines[lane].drumPadYParamResolved.param)
             onEditDrumPad { lns in guard lane < lns.count else { return }; lns[lane].drumPadXValue = nx; lns[lane].drumPadYValue = ny }
         }
     }
