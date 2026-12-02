@@ -4011,11 +4011,11 @@ final class Router {
                     // DRUM COUNT (ferry 2026-12-02, §2.2–2.4): the second drum is decided BACKWARD at the TARGET tick — the source step is `tick − swapDelay`. If that source was picked (a HIT with its hit-count lit / a REST with its miss-count lit / a pass's FIRST/LAST hit of a lit pass), the second drum sounds HERE, delayed `swapDelay` of the lane's steps. The `srcTick >= ph.originTickO` guard is §2.8 (no RESETS rhythm restart between the source and now) + the pre-start grace, both free. Default (HITS / FIRST / DELAY 0): `srcTick == tick`, the source test == today's `euclideousSwapActive(hitsBefore)`, `swapSuppressMainSrc` false ⇒ byte-identical. Transport stopped ⇒ this tick never runs (§2.9).
                     if kitLane, euclideousKit.swapActiveLane(lineIndex) {
                         let d = euclideousKit.swapDelay(lineIndex)
-                        let cnt = euclideousKit.swapCountOf(lineIndex), whch = euclideousKit.swapWhichOf(lineIndex)
+                        let cnt = euclideousKit.swapCountOf(lineIndex), pk = euclideousKit.swapPasses(lineIndex)   // DRUM COUNT AMENDMENT 1: the combinable FIRST/MID/LAST picks
                         let sMask = euclideousKit.swapMask[lineIndex], sOf = euclideousKit.swapOf[lineIndex]
                         let layer = euclideousKit.swapLayer[lineIndex]
                         let srcTick = tick - Int64(d)
-                        let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: cnt, which: whch, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
+                        let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: cnt, first: pk.first, mid: pk.mid, last: pk.last, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
                         if src.picked, srcTick >= ph.originTickO {
                             let sn = Int(euclideousKit.swapNote[lineIndex])
                             if layer { layerSwapNote = sn } else { hitSwapWholeNote = sn }   // the second drum sounds at THIS target tick
@@ -4024,7 +4024,7 @@ final class Router {
                         }
                         // §2.4 source-side SWAP suppression (d > 0): this HIT is itself a picked SWAP source whose second drum moved away, so the main drops out here.
                         if !layer, d > 0, isHit {
-                            let selfSrc = euclideousSwapSourcePicked(sourceTick: tick, count: cnt, which: whch, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
+                            let selfSrc = euclideousSwapSourcePicked(sourceTick: tick, count: cnt, first: pk.first, mid: pk.mid, last: pk.last, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
                             swapSuppressMainSrc = selfSrc.picked && !selfSrc.isRest
                         }
                     }

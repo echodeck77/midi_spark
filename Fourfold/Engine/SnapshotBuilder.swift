@@ -569,7 +569,9 @@ enum SnapshotBuilder {
                             kit.swapLayer[li] = l.swapModeResolved == .layer   // AMENDMENT 1 (§1.7): LAYER sounds both drums; SWAP replaces
                             // DRUM COUNT (ferry 2026-12-02): what the pattern counts, which pass-hit, and the step delay. Defaults (HITS/FIRST/0) ⇒ byte-identical.
                             kit.swapCountRaw[li] = { switch l.swapCountResolved { case .hits: return 0; case .misses: return 1; case .passes: return 2 } }()
-                            kit.swapWhichLast[li] = l.swapWhichResolved == .last
+                            kit.swapPassFirst[li] = l.swapPassFirstResolved   // DRUM COUNT AMENDMENT 1 (§1.1): the three combinable PASSES picks
+                            kit.swapPassMid[li] = l.swapPassMidResolved
+                            kit.swapPassLast[li] = l.swapPassLastResolved
                             kit.swapDelaySteps[li] = l.swapDelayResolved
                         }
                     case .kit: break   // DRUM SWAP (ferry 2026-11-29, §6): KIT mode is removed — `laneModeResolved` never returns .kit (it coerces to .drum); the case stays only for the exhaustive switch.

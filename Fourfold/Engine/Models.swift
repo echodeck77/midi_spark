@@ -901,11 +901,20 @@ struct EuclidLine: Codable, Equatable {
     var swapMode: EuclideousSwapMode? = nil     // AMENDMENT 1 (§1.1): SWAP replaces the drum · LAYER sounds both; nil ⇒ SWAP
     // DRUM COUNT (ferry 2026-12-02, §1.1): what the second-drum pattern counts (HITS today / MISSES rests / PASSES laps), which hit of a picked pass PASSES takes, and a delay in the lane's steps. Additive-Optional; §1.2 defaults HITS / FIRST / 0 (= today's second drum). §1.3: these change nothing about swapHits/Of/Offset/Custom.
     var swapCount: EuclideousSwapCount? = nil   // nil ⇒ .hits
-    var swapWhich: EuclideousSwapWhich? = nil   // nil ⇒ .first (PASSES only)
+    var swapWhich: EuclideousSwapWhich? = nil   // DRUM COUNT AMENDMENT 1 (§1.2): decode-only now — carried into swapPassFirst/Last at decode, no longer read or written
     var swapDelay: UInt8? = nil                 // nil ⇒ 0; read 0…15
+    // DRUM COUNT AMENDMENT 1 (ferry 2026-12-02, §1.1): on PASSES the second drum takes any combination of the pass's FIRST hit, its MIDDLE hits and its LAST hit. Additive-Optional; §1.2 default (all nil) ⇒ FIRST only (= today). At least one resolves true.
+    var swapPassFirst: Bool? = nil
+    var swapPassMid: Bool? = nil
+    var swapPassLast: Bool? = nil
     var swapCountResolved: EuclideousSwapCount { swapCount ?? .hits }
-    var swapWhichResolved: EuclideousSwapWhich { swapWhich ?? .first }
+    var swapWhichResolved: EuclideousSwapWhich { swapWhich ?? .first }   // kept for the migration input only
     var swapDelayResolved: Int { max(0, min(15, Int(swapDelay ?? 0))) }
+    // §1.2: all three nil ⇒ FIRST only; otherwise each is its own flag (nil ⇒ false). The UI keeps at least one lit (§1.1), so a deliberately-all-false state never reaches here.
+    private var swapPassAllNil: Bool { swapPassFirst == nil && swapPassMid == nil && swapPassLast == nil }
+    var swapPassFirstResolved: Bool { swapPassAllNil ? true : (swapPassFirst ?? false) }
+    var swapPassMidResolved: Bool { swapPassAllNil ? false : (swapPassMid ?? false) }
+    var swapPassLastResolved: Bool { swapPassAllNil ? false : (swapPassLast ?? false) }
     var swapOnResolved: Bool { swapOn ?? false }
     var swapModeResolved: EuclideousSwapMode { swapMode ?? .swap }
     func swapNoteResolved(lane: Int) -> UInt8 { swapNote.map { min(127, $0) } ?? EuclidLine.swapNoteDefault(lane: lane) }
@@ -1591,8 +1600,15 @@ extension EuclidLine {
         swapCustom = (try? c.decodeIfPresent([Bool].self, forKey: .swapCustom)).flatMap { $0 }
         swapMode = (try? c.decodeIfPresent(EuclideousSwapMode.self, forKey: .swapMode)).flatMap { $0 }   // AMENDMENT 1 (§1.1): nil / unknown ⇒ SWAP
         swapCount = (try? c.decodeIfPresent(EuclideousSwapCount.self, forKey: .swapCount)).flatMap { $0 }   // DRUM COUNT (§1.1): nil / unknown ⇒ HITS
-        swapWhich = (try? c.decodeIfPresent(EuclideousSwapWhich.self, forKey: .swapWhich)).flatMap { $0 }   // nil / unknown ⇒ FIRST
+        swapWhich = (try? c.decodeIfPresent(EuclideousSwapWhich.self, forKey: .swapWhich)).flatMap { $0 }   // DRUM COUNT AMENDMENT 1: decode-only (migrated below)
         swapDelay = (try? c.decodeIfPresent(UInt8.self, forKey: .swapDelay)).flatMap { $0 }                 // nil ⇒ 0
+        // DRUM COUNT AMENDMENT 1 (§1.1/§1.2): the three combinable pass picks. If a session predates the amendment (none stored) but carries a DRUM COUNT swapWhich, migrate it ONCE: LAST ⇒ last only, FIRST ⇒ first only. A brand-new/nil lane leaves all three nil ⇒ FIRST only via the resolver.
+        swapPassFirst = (try? c.decodeIfPresent(Bool.self, forKey: .swapPassFirst)).flatMap { $0 }
+        swapPassMid = (try? c.decodeIfPresent(Bool.self, forKey: .swapPassMid)).flatMap { $0 }
+        swapPassLast = (try? c.decodeIfPresent(Bool.self, forKey: .swapPassLast)).flatMap { $0 }
+        if swapPassFirst == nil, swapPassMid == nil, swapPassLast == nil, let w = swapWhich {
+            swapPassFirst = (w == .first); swapPassLast = (w == .last)
+        }
         ladderRoles = (try? c.decodeIfPresent([EuclideousDrumRole].self, forKey: .ladderRoles)).flatMap { $0 }   // DRUM LADDER (§1.1): nil ⇒ the default ladder
         dyn = (try? c.decodeIfPresent(UInt8.self, forKey: .dyn)).flatMap { $0 }
         // DRUM GRID (§1.2): the custom decoder must read each puck field, or a latched puck is lost on load.

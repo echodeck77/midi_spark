@@ -443,16 +443,34 @@ final class DrumEngineTests: XCTestCase {
 
     // §7.4 PASSES — 1 of 1, FIRST/LAST, LAYER: the second drum on the first (or last) hit of every pass, once per pass.
     func testCountPassesFirstLast() {
-        for which in [EuclideousSwapWhich.first, .last] {
+        // DRUM COUNT AMENDMENT 1: (first, mid, last) — FIRST only, then LAST only.
+        for picks in [(true, false, false), (false, false, true)] {
             var l = drumLineN(note: 36, pulses: 4, steps: 16)   // a pass = the 16-step cycle; hits at 0,4,8,12
-            l.swapOn = true; l.swapMode = .layer; l.swapNote = 49; l.swapCount = .passes; l.swapWhich = which; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
+            l.swapOn = true; l.swapMode = .layer; l.swapNote = 49; l.swapCount = .passes; l.swapPassFirst = picks.0; l.swapPassMid = picks.1; l.swapPassLast = picks.2; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
             let ons = run(state([l]), beats: 64).laneOns(0)
             let seconds = ons.filter { $0.note == 49 }, kicks = ons.filter { $0.note == 36 }
             let mainSamples = Set(kicks.map { $0.sample })
-            XCTAssertGreaterThan(seconds.count, 1, "PASSES sounds once per pass (which=\(which))")
-            XCTAssertTrue(seconds.allSatisfy { mainSamples.contains($0.sample) }, "PASSES LAYER lands on a hit (which=\(which))")
-            XCTAssertLessThan(seconds.count, kicks.count, "one per pass, not per hit (which=\(which))")
+            XCTAssertGreaterThan(seconds.count, 1, "PASSES sounds once per pass (picks=\(picks))")
+            XCTAssertTrue(seconds.allSatisfy { mainSamples.contains($0.sample) }, "PASSES LAYER lands on a hit (picks=\(picks))")
+            XCTAssertLessThan(seconds.count, kicks.count, "one per pass, not per hit (picks=\(picks))")
         }
+    }
+
+    // DRUM COUNT AMENDMENT 1 §6/§5.2 — a 4-hit pass with MID + LAYER: the second drum on the two inner hits (2 & 3), not the ends; combinable with FIRST/LAST.
+    func testCountPassesMid() {
+        var l = drumLineN(note: 36, pulses: 4, steps: 16)   // hits at steps 0,4,8,12
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapCount = .passes; l.swapPassFirst = false; l.swapPassMid = true; l.swapPassLast = false; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
+        let ons = run(state([l]), beats: 64).laneOns(0)
+        let kicks = ons.filter { $0.note == 36 }, seconds = ons.filter { $0.note == 50 }
+        let kickSamples = kicks.map { $0.sample }.sorted()
+        let secondSamples = Set(seconds.map { $0.sample })
+        XCTAssertFalse(secondSamples.isEmpty, "MID sounds the inner hits")
+        XCTAssertTrue(seconds.allSatisfy { kickSamples.contains($0.sample) }, "MID LAYER lands on a hit")
+        // in each 16-step pass the two inner hits (steps 4, 8) carry the second drum, never the first (0) or last (12)
+        XCTAssertTrue(secondSamples.allSatisfy { s in
+            let k = kickSamples.firstIndex(of: s).map { $0 % 4 } ?? -1   // ordinal within its 4-hit pass
+            return k == 1 || k == 2
+        }, "MID takes only hits 2 & 3 of each pass")
     }
 
     // §8 — no stuck notes: every on has an off after the stop, incl. delayed + MISSES second drums.

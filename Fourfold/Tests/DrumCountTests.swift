@@ -36,8 +36,8 @@ final class DrumCountTests: XCTestCase {
         XCTAssertEqual(euclideousLastLitCycleIndex(buf: empty, n: 8, dir: .fwd, cycleLen: 8), -1)
     }
 
-    private func pick(_ count: EuclideousSwapCount, which: EuclideousSwapWhich = .first, mask: UInt32, of: Int, at s: Int64) -> EuclideousSwapSource {
-        euclideousSwapSourcePicked(sourceTick: s, count: count, which: which, mask: mask, of: of, buf: buf, n: n, dir: .fwd, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
+    private func pick(_ count: EuclideousSwapCount, first: Bool = true, mid: Bool = false, last: Bool = false, mask: UInt32, of: Int, at s: Int64) -> EuclideousSwapSource {
+        euclideousSwapSourcePicked(sourceTick: s, count: count, first: first, mid: mid, last: last, mask: mask, of: of, buf: buf, n: n, dir: .fwd, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
     }
 
     // §2.2 HITS — a hit with hit-count i picked when cell (i mod OF) lit. (= today's second drum.)
@@ -57,24 +57,72 @@ final class DrumCountTests: XCTestCase {
         XCTAssertFalse(pick(.misses, mask: 0b001, of: 3, at: 0).picked, "a HIT is never a MISSES source")
     }
 
-    // §2.2 PASSES — the pass's FIRST or LAST hit of a picked pass.
+    // §2.2 PASSES — the pass's FIRST or LAST hit of a picked pass (this 2-hit lane has no MID).
     func testPickPasses() {
         // of 1, every pass picked. FIRST = the hit at step 0; LAST = the hit at step 4.
-        XCTAssertTrue(pick(.passes, which: .first, mask: 0b1, of: 1, at: 0).picked, "pass 0 first hit")
-        XCTAssertFalse(pick(.passes, which: .first, mask: 0b1, of: 1, at: 4).picked, "step 4 is not the first hit")
-        XCTAssertTrue(pick(.passes, which: .first, mask: 0b1, of: 1, at: 8).picked, "pass 1 first hit")
-        XCTAssertTrue(pick(.passes, which: .last, mask: 0b1, of: 1, at: 4).picked, "pass 0 last hit")
-        XCTAssertFalse(pick(.passes, which: .last, mask: 0b1, of: 1, at: 0).picked, "step 0 is not the last hit")
+        XCTAssertTrue(pick(.passes, first: true, mask: 0b1, of: 1, at: 0).picked, "pass 0 first hit")
+        XCTAssertFalse(pick(.passes, first: true, mask: 0b1, of: 1, at: 4).picked, "step 4 is not the first hit")
+        XCTAssertTrue(pick(.passes, first: true, mask: 0b1, of: 1, at: 8).picked, "pass 1 first hit")
+        XCTAssertTrue(pick(.passes, first: false, last: true, mask: 0b1, of: 1, at: 4).picked, "pass 0 last hit")
+        XCTAssertFalse(pick(.passes, first: false, last: true, mask: 0b1, of: 1, at: 0).picked, "step 0 is not the last hit")
         // of 4, cell 0 ⇒ passes 0, 4, 8.
-        XCTAssertTrue(pick(.passes, which: .first, mask: 0b0001, of: 4, at: 0).picked)
-        XCTAssertFalse(pick(.passes, which: .first, mask: 0b0001, of: 4, at: 8).picked, "pass 1 not picked (cell 1 unlit)")
-        XCTAssertTrue(pick(.passes, which: .first, mask: 0b0001, of: 4, at: 32).picked, "pass 4 picked")
+        XCTAssertTrue(pick(.passes, first: true, mask: 0b0001, of: 4, at: 0).picked)
+        XCTAssertFalse(pick(.passes, first: true, mask: 0b0001, of: 4, at: 8).picked, "pass 1 not picked (cell 1 unlit)")
+        XCTAssertTrue(pick(.passes, first: true, mask: 0b0001, of: 4, at: 32).picked, "pass 4 picked")
     }
 
     // §2.2 PASSES — a pass with no hits picks nothing.
     func testPickPassesEmptyPattern() {
         let empty = [Bool](repeating: false, count: 8)
-        let r = euclideousSwapSourcePicked(sourceTick: 0, count: .passes, which: .first, mask: 0b1, of: 1, buf: empty, n: 8, dir: .fwd, cycleLen: 8, cycleHits: 0, sub: 1.0, chains: .off)
+        let r = euclideousSwapSourcePicked(sourceTick: 0, count: .passes, first: true, mask: 0b1, of: 1, buf: empty, n: 8, dir: .fwd, cycleLen: 8, cycleHits: 0, sub: 1.0, chains: .off)
         XCTAssertFalse(r.picked, "cycleHits 0 ⇒ nothing")
+    }
+
+    // DRUM COUNT AMENDMENT 1 §2.1 — the hit ordinal + total of a cycle (play order).
+    func testPassHitOrdinal() {
+        // 4-hit lane: steps 0,2,4,6 all hit.
+        let four: [Bool] = [true, false, true, false, true, false, true, false]
+        func o(_ s: Int) -> (ordinal: Int, total: Int) { euclideousPassHitOrdinal(rawStep: s, buf: four, n: 8, dir: .fwd, cycleLen: 8) }
+        XCTAssertEqual(o(0).ordinal, 0); XCTAssertEqual(o(0).total, 4)
+        XCTAssertEqual(o(2).ordinal, 1); XCTAssertEqual(o(4).ordinal, 2); XCTAssertEqual(o(6).ordinal, 3)
+        XCTAssertEqual(o(1).ordinal, -1, "a rest step has no ordinal")
+    }
+
+    // DRUM COUNT AMENDMENT 1 §2.1 / §5.2 — FIRST · MID · LAST on a 4-hit lane, combinable.
+    func testPickPassesFirstMidLast() {
+        // 4-of-8 lane, hits at 0,2,4,6; of 1 ⇒ every pass picked.
+        let four: [Bool] = [true, false, true, false, true, false, true, false]
+        func p(first: Bool, mid: Bool, last: Bool, at s: Int64) -> Bool {
+            euclideousSwapSourcePicked(sourceTick: s, count: .passes, first: first, mid: mid, last: last, mask: 0b1, of: 1, buf: four, n: 8, dir: .fwd, cycleLen: 8, cycleHits: 4, sub: 1.0, chains: .off).picked
+        }
+        // FIRST → hit 1 (step 0) only
+        XCTAssertEqual([0, 2, 4, 6].map { p(first: true, mid: false, last: false, at: Int64($0)) }, [true, false, false, false])
+        // MID → hits 2 & 3 (steps 2, 4)
+        XCTAssertEqual([0, 2, 4, 6].map { p(first: false, mid: true, last: false, at: Int64($0)) }, [false, true, true, false])
+        // LAST → hit 4 (step 6)
+        XCTAssertEqual([0, 2, 4, 6].map { p(first: false, mid: false, last: true, at: Int64($0)) }, [false, false, false, true])
+        // FIRST + LAST → the ends
+        XCTAssertEqual([0, 2, 4, 6].map { p(first: true, mid: false, last: true, at: Int64($0)) }, [true, false, false, true])
+        // all three → the whole pass
+        XCTAssertEqual([0, 2, 4, 6].map { p(first: true, mid: true, last: true, at: Int64($0)) }, [true, true, true, true])
+        // an unpicked pass (of 2, cell 1 unlit for pass 1) picks nothing
+        XCTAssertFalse(euclideousSwapSourcePicked(sourceTick: 8, count: .passes, first: true, mid: true, last: true, mask: 0b01, of: 2, buf: four, n: 8, dir: .fwd, cycleLen: 8, cycleHits: 4, sub: 1.0, chains: .off).picked, "pass 1 unpicked")
+    }
+
+    // DRUM COUNT AMENDMENT 1 §2.1 — edges: H 1 (first==last, mid none); H 2 (mid none).
+    func testPickPassesEdges() {
+        // H 1: a single hit at step 0.
+        let one: [Bool] = [true, false, false, false, false, false, false, false]
+        func p1(first: Bool, mid: Bool, last: Bool) -> Bool {
+            euclideousSwapSourcePicked(sourceTick: 0, count: .passes, first: first, mid: mid, last: last, mask: 0b1, of: 1, buf: one, n: 8, dir: .fwd, cycleLen: 8, cycleHits: 1, sub: 1.0, chains: .off).picked
+        }
+        XCTAssertTrue(p1(first: true, mid: false, last: false), "H1: FIRST takes the only hit")
+        XCTAssertTrue(p1(first: false, mid: false, last: true), "H1: LAST takes the only hit")
+        XCTAssertFalse(p1(first: false, mid: true, last: false), "H1: MID picks nothing")
+        // H 2: hits at 0 and 4 (the class `buf`). MID picks nothing.
+        XCTAssertFalse(pick(.passes, first: false, mid: true, last: false, mask: 0b1, of: 1, at: 0).picked, "H2: MID picks nothing at step 0")
+        XCTAssertFalse(pick(.passes, first: false, mid: true, last: false, mask: 0b1, of: 1, at: 4).picked, "H2: MID picks nothing at step 4")
+        XCTAssertTrue(pick(.passes, first: true, mid: true, last: true, mask: 0b1, of: 1, at: 0).picked, "H2: first")
+        XCTAssertTrue(pick(.passes, first: true, mid: true, last: true, mask: 0b1, of: 1, at: 4).picked, "H2: last")
     }
 }

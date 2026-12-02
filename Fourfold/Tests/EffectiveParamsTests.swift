@@ -855,7 +855,8 @@ final class EffectiveParamsTests: XCTestCase {
         l.fixedMode = .drum; l.drumNote = 40; l.drumLow = 30; l.drumHigh = 90; l.drumRamp = .down; l.laneMode = .drum   // DRUM SWAP (ferry 2026-11-29): KIT is removed — a stored .kit decodes as .drum (§1.4), so the round-trip fixture is a DRUM lane
         // DRUM SWAP (ferry 2026-11-29): the six swap fields — set non-default so the round-trip + the Mirror "every optional field populated" check cover them.
         l.swapOn = true; l.swapNote = 46; l.swapHits = 3; l.swapOf = 9; l.swapOffset = 2; l.swapCustom = [true, false, true, false, true, false, false, true, false]; l.swapMode = .layer
-        l.swapCount = .passes; l.swapWhich = .last; l.swapDelay = 7   // DRUM COUNT (ferry 2026-12-02): non-default so the round-trip + Mirror coverage reach them
+        l.swapCount = .passes; l.swapWhich = .last; l.swapDelay = 7   // DRUM COUNT (ferry 2026-12-02): non-default so the round-trip + Mirror coverage reach them (swapWhich decode-only since AMENDMENT 1, still a stored field so it round-trips)
+        l.swapPassFirst = true; l.swapPassMid = true; l.swapPassLast = false   // DRUM COUNT AMENDMENT 1 (ferry 2026-12-02): the three combinable pass picks
         l.kitFollowsDefault = false   // KIT CARD V2 field, decode-only now — populated so the round-trip's "every optional field" check covers it
         l.ladderRoles = [.ghost, .normal, .accent, .flam, .roll, .ghost, .normal, .accent]; l.dyn = 60   // DRUM LADDER (ferry 2026-11-29)
         l.drumPadXValue = 1; l.drumPadYValue = 5   // DRUM GRID: the per-lane pad positions — set so the round-trip + Mirror coverage checks reach them

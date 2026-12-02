@@ -3017,7 +3017,7 @@ struct EuclideousPage: View {
                                        swapMask: euclideousSwapPattern(hits: line.swapHitsResolved, of: line.swapOfResolved, offset: line.swapOffsetResolved, custom: line.swapCustomResolved), swapOf: line.swapOfResolved,
                                        swapLayer: line.swapModeResolved == .layer,   // AMENDMENT 1 §4.1: LAYER → filled + white border; SWAP → hollow
                                        swapNote: Int(line.swapNoteResolved(lane: idx)),   // DRUM SWAP VISUAL §2: the chip's number
-                                       swapCount: line.swapCountResolved, swapWhich: line.swapWhichResolved, swapDelay: line.swapDelayResolved,   // DRUM COUNT §4: the strip draws the second drum at its target
+                                       swapCount: line.swapCountResolved, swapFirst: line.swapPassFirstResolved, swapMid: line.swapPassMidResolved, swapLast: line.swapPassLastResolved, swapDelay: line.swapDelayResolved,   // DRUM COUNT (+AMENDMENT 1) §4: the strip draws the second drum at its target
                                        name: stripNoteName)
         // VoiceOver (§6): read the sweep the lane is on at this body (PING-PONG has two); the note at a written rank is the riff grid's row name, a pitch is spoken as the NOTES tab's keys speak it
         var nowLeg = 0
@@ -9265,7 +9265,10 @@ struct EuclideousPage: View {
     /// The whole row dims + inert when swapOn is false (§3.7). Each change is one undo step (§1.4). An `AnyView` leaf (the 1 MB extension-stack rule).
     private func countRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
         let labelW = EuclideousPoolTabMetrics.labelColumn, on = line.swapOnResolved, dim = euclideousSwapOffDim(on: on)
-        let count = line.swapCountResolved, which = line.swapWhichResolved, passes = count == .passes, laneCol = lane100(accent)
+        let count = line.swapCountResolved, passes = count == .passes, laneCol = lane100(accent)
+        // DRUM COUNT AMENDMENT 1 (§3.1): the three combinable PASSES picks.
+        let pf = line.swapPassFirstResolved, pm = line.swapPassMidResolved, pl = line.swapPassLastResolved
+        let litCount = (pf ? 1 : 0) + (pm ? 1 : 0) + (pl ? 1 : 0)
         func seg(_ title: String, _ c: EuclideousSwapCount, _ w: CGFloat) -> some View {
             let sel = count == c
             return Text(title).font(.system(size: 9.5, weight: .heavy, design: .monospaced)).tracking(0.08 * 9.5).lineLimit(1)
@@ -9277,23 +9280,32 @@ struct EuclideousPage: View {
                 .accessibilityElement(children: .ignore).accessibilityLabel(c == .hits ? "Hits" : (c == .misses ? "Misses" : "Passes"))
                 .accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
         }
-        func fl(_ title: String, _ w: EuclideousSwapWhich) -> some View {
-            let sel = which == w
+        // DRUM COUNT AMENDMENT 1 (§3.1): FIRST · MID · LAST toggle — tap toggles that one; a tap on the only lit toggle does nothing (§3.1); every edit keeps ≥1 lit and materialises all three concretely so turning one on never silently clears the nil-default FIRST.
+        func pass(_ title: String, _ lit: Bool, _ which: Int, _ axLabel: String) -> some View {
             return Text(title).font(.system(size: 8.5, weight: .heavy, design: .monospaced)).tracking(0.08 * 8.5).lineLimit(1)
-                .foregroundColor(Color(hex: sel ? 0xF2F4F7 : 0x8A909A)).frame(maxWidth: .infinity, maxHeight: 20)
-                .background(RoundedRectangle(cornerRadius: 6).fill(sel ? Color(hex: 0x2A2D34) : .clear))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(sel ? laneCol : Color(hex: 0x2C2F36), lineWidth: 1))
+                .foregroundColor(Color(hex: lit ? 0xF2F4F7 : 0x8A909A)).frame(maxWidth: .infinity, maxHeight: 20)
+                .background(RoundedRectangle(cornerRadius: 6).fill(lit ? Color(hex: 0x2A2D34) : .clear))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(lit ? laneCol : Color(hex: 0x2C2F36), lineWidth: 1))
                 .contentShape(Rectangle())
-                .onTapGesture { if on, passes, which != w { edit(idx) { $0.swapWhich = w } } }
-                .opacity(passes ? 1 : 0.42)   // §3.6: inert + dim unless PASSES
-                .accessibilityElement(children: .ignore).accessibilityLabel(w == .first ? "First hit" : "Last hit")
-                .accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
+                .onTapGesture {
+                    guard on, passes else { return }
+                    if lit, litCount <= 1 { return }   // §3.1: can't turn off the only lit toggle
+                    edit(idx) { l in
+                        var f = l.swapPassFirstResolved, m = l.swapPassMidResolved, ll = l.swapPassLastResolved
+                        switch which { case 0: f.toggle(); case 1: m.toggle(); default: ll.toggle() }
+                        if !f && !m && !ll { f = true }   // §1.1: at least one stays lit
+                        l.swapPassFirst = f; l.swapPassMid = m; l.swapPassLast = ll
+                    }
+                }
+                .opacity(passes ? 1 : 0.42)   // §3.2: inert + dim unless PASSES
+                .accessibilityElement(children: .ignore).accessibilityLabel(axLabel)
+                .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
         }
         return AnyView(HStack(spacing: 0) {
             Text("COUNT").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(0.06 * 9).foregroundColor(Color(hex: 0x8A909A)).frame(width: labelW, alignment: .leading).accessibilityHidden(true)
             HStack(spacing: 4) { seg("HITS", .hits, 50); seg("MISSES", .misses, 60); seg("PASSES", .passes, 60) }.accessibilityElement(children: .contain).accessibilityLabel("Second drum counts")
             Spacer(minLength: 8)
-            HStack(spacing: 3) { fl("FIRST", .first); fl("LAST", .last) }.frame(maxWidth: .infinity).allowsHitTesting(passes)
+            HStack(spacing: 3) { pass("FIRST", pf, 0, "First hit"); pass("MID", pm, 1, "Middle hits"); pass("LAST", pl, 2, "Last hit") }.frame(maxWidth: .infinity).allowsHitTesting(passes)
         }
         .frame(width: fullWidth, height: height, alignment: .center)
         .opacity(dim).allowsHitTesting(on))   // §3.7: swapOn false ⇒ the whole row at 42 %, inert
@@ -9361,7 +9373,21 @@ struct EuclideousPage: View {
                 })
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Second drum pattern")
-            .accessibilityValue(line.swapCustomResolved != nil ? "custom, \(line.swapCustomResolved!.filter { $0 }.count) of \(of)" : "\(line.swapHitsResolved) of \(of), offset \(line.swapOffsetResolved)")
+            .accessibilityValue({
+                // DRUM COUNT AMENDMENT 1 (§4.2): on PASSES, name the picks — "1 of 4, first and last, offset 0".
+                var s = line.swapCustomResolved != nil ? "custom, \(line.swapCustomResolved!.filter { $0 }.count) of \(of)" : "\(line.swapHitsResolved) of \(of)"
+                if count == .passes {
+                    var picks: [String] = []
+                    if line.swapPassFirstResolved { picks.append("first") }
+                    if line.swapPassMidResolved { picks.append("middle") }
+                    if line.swapPassLastResolved { picks.append("last") }
+                    if picks.count == 1 { s += ", " + picks[0] }
+                    else if picks.count == 2 { s += ", " + picks[0] + " and " + picks[1] }
+                    else if picks.count == 3 { s += ", first, middle and last" }
+                }
+                s += ", offset \(line.swapOffsetResolved)"
+                return s
+            }())
             // DRUM LANE STRIP (ferry 2026-12-01, Paul): highlight which swap-Euclid STEP is playing — a live 2 pt #F2F4F7 playhead ring on
             // the OF-cell the engine marks swap-active for the most recent hit (`euclideousSwapLiveCell`), advancing one cell per rhythm hit
             // and wrapping at OF. 30 Hz TimelineView; `cfg` captured from the body (no per-tick walk rebuild). Only while SWAP is on and playing.
