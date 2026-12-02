@@ -5,30 +5,41 @@ import XCTest
 
 final class DrumGridTests: XCTestCase {
 
-    // §6.1 — defaults: X RATE, Y INTENSITY, LINK/LATCH off, CC 74; every puck at its parameter's neutral; old sessions decode to them.
+    // AMD 2 §11.1 — defaults: each lane X RATE, Y INTENSITY, chance 100/100, lock at neutral; LINK/LATCH/LOCK off; old sessions decode to them. (TONE + the page-level axes are gone.)
     func testDefaults() throws {
         let p = PluginState(machines: [], scenes: [])
-        XCTAssertEqual(p.drumPadXResolved, .rate)
-        XCTAssertEqual(p.drumPadYResolved, .intensity)
         XCTAssertFalse(p.drumPadLinkResolved)
         XCTAssertFalse(p.drumPadLatchResolved)
-        XCTAssertEqual(p.drumToneCCResolved, 74)
+        XCTAssertFalse(p.drumPadLockResolved)
         let l = EuclidLine(noteSel: .all)
-        XCTAssertNil(l.drumPadXValue)   // nil ⇒ the axis's neutral (resolved in SnapshotBuilder)
-        XCTAssertNil(l.drumPadYValue)
-        // a stored session round-trips
+        XCTAssertEqual(l.drumPadXParamResolved, .rate)
+        XCTAssertEqual(l.drumPadYParamResolved, .intensity)
+        XCTAssertEqual(l.drumChanceResolved, 100)
+        XCTAssertEqual(l.secondChanceResolved, 100)
+        XCTAssertNil(l.drumPadXValue); XCTAssertNil(l.drumPadYValue)
+        XCTAssertEqual(l.drumPadXLockResolved, euclideousDrumPadNeutralStep(.rate))        // §1.4 lock at the param's neutral
+        XCTAssertEqual(l.drumPadYLockResolved, euclideousDrumPadNeutralStep(.intensity))
+        // a stored session round-trips the page LOCK/LATCH and each lane's axes, lock values and chances
         var q = PluginState(machines: [], scenes: [])
-        q.drumPadX = .feel; q.drumPadY = .tone; q.drumPadLink = true; q.drumPadLatch = true; q.drumToneCC = 7
+        q.drumPadLatch = true; q.drumPadLock = true   // (§1.5 only enforced at load via normalizeDrumLockAtLoad, not on raw decode)
         let backP = try JSONDecoder().decode(PluginState.self, from: try JSONEncoder().encode(q))
-        XCTAssertEqual(backP.drumPadXResolved, .feel)
-        XCTAssertEqual(backP.drumPadYResolved, .tone)
-        XCTAssertTrue(backP.drumPadLinkResolved)
-        XCTAssertTrue(backP.drumPadLatchResolved)
-        XCTAssertEqual(backP.drumToneCCResolved, 7)
-        var m = EuclidLine(noteSel: .all); m.drumPadXValue = 3; m.drumPadYValue = 96
+        XCTAssertTrue(backP.drumPadLatchResolved); XCTAssertTrue(backP.drumPadLockResolved)
+        var m = EuclidLine(noteSel: .all)
+        m.drumPadXParam = .feel; m.drumPadYParam = .variation; m.drumPadXValue = 3; m.drumPadYValue = 2
+        m.drumPadXLock = 5; m.drumPadYLock = 1; m.drumChance = 60; m.secondChance = 25
         let backL = try JSONDecoder().decode(EuclidLine.self, from: try JSONEncoder().encode(m))
-        XCTAssertEqual(backL.drumPadXValue, 3)
-        XCTAssertEqual(backL.drumPadYValue, 96)
+        XCTAssertEqual(backL.drumPadXParamResolved, .feel); XCTAssertEqual(backL.drumPadYParamResolved, .variation)
+        XCTAssertEqual(backL.drumPadXValue, 3); XCTAssertEqual(backL.drumPadYValue, 2)
+        XCTAssertEqual(backL.drumPadXLock, 5); XCTAssertEqual(backL.drumPadYLock, 1)
+        XCTAssertEqual(backL.drumChanceResolved, 60); XCTAssertEqual(backL.secondChanceResolved, 25)
+    }
+
+    // AMD 2 §1.5 — a session saved with BOTH LATCH and LOCK on keeps LATCH and turns LOCK off at load (idempotent).
+    func testLatchLockExclusiveAtLoad() {
+        var d = PluginState(machines: [], scenes: []); d.drumPadLatch = true; d.drumPadLock = true
+        d.normalizeDrumLockAtLoad()
+        XCTAssertTrue(d.drumPadLatchResolved); XCTAssertFalse(d.drumPadLockResolved)
+        var again = d; again.normalizeDrumLockAtLoad(); XCTAssertFalse(again.drumPadLockResolved)   // idempotent
     }
 
     // §6 — step counts + the X/Y → param mapping.
@@ -38,13 +49,11 @@ final class DrumGridTests: XCTestCase {
         XCTAssertEqual(euclideousDrumPadStepCount(.feel), 7)
         XCTAssertEqual(euclideousDrumPadStepCount(.intensity), 7)
         XCTAssertEqual(euclideousDrumPadStepCount(.variation), 7)
-        XCTAssertEqual(euclideousDrumPadStepCount(.tone), 128)
         XCTAssertEqual(DrumPadX.rate.param, .rate)
         XCTAssertEqual(DrumPadX.repeatDiv.param, .repeatDiv)
-        XCTAssertEqual(DrumPadX.tone.param, .tone)
+        XCTAssertEqual(DrumPadX.feel.param, .feel)
         XCTAssertEqual(DrumPadY.intensity.param, .intensity)
         XCTAssertEqual(DrumPadY.variation.param, .variation)
-        XCTAssertEqual(DrumPadY.tone.param, .tone)
     }
 
     // §3 — neutrals + the centre-line test.
@@ -54,8 +63,7 @@ final class DrumGridTests: XCTestCase {
         XCTAssertEqual(euclideousDrumPadNeutral(.feel), 3)       // 0
         XCTAssertEqual(euclideousDrumPadNeutral(.intensity), 3)  // 0
         XCTAssertEqual(euclideousDrumPadNeutral(.variation), 0)  // 0
-        XCTAssertEqual(euclideousDrumPadNeutral(.tone), 64)
-        for p in [DrumPadParam.rate, .feel, .intensity, .tone] { XCTAssertTrue(euclideousDrumPadNeutralIsCentre(p)) }
+        for p in [DrumPadParam.rate, .feel, .intensity] { XCTAssertTrue(euclideousDrumPadNeutralIsCentre(p)) }
         for p in [DrumPadParam.repeatDiv, .variation] { XCTAssertFalse(euclideousDrumPadNeutralIsCentre(p)) }
     }
 
@@ -68,10 +76,9 @@ final class DrumGridTests: XCTestCase {
         XCTAssertEqual(euclideousDrumPadSnapToStep(fraction: 1.0, param: .rate), 4)
         XCTAssertEqual(euclideousDrumPadSnapToStep(fraction: -0.5, param: .rate), 0)   // clamped
         XCTAssertEqual(euclideousDrumPadSnapToStep(fraction: 1.5, param: .rate), 4)
-        // TONE: continuous
-        XCTAssertEqual(euclideousDrumPadSnapToStep(fraction: 0.0, param: .tone), 0)
-        XCTAssertEqual(euclideousDrumPadSnapToStep(fraction: 0.5, param: .tone), 64)   // round(0.5·127)=64
-        XCTAssertEqual(euclideousDrumPadSnapToStep(fraction: 1.0, param: .tone), 127)
+        // VARIATION: 7 steps 0…6
+        XCTAssertEqual(euclideousDrumPadSnapToStep(fraction: 0.0, param: .variation), 0)
+        XCTAssertEqual(euclideousDrumPadSnapToStep(fraction: 1.0, param: .variation), 6)
         // the fraction round-trips a step's own centre back to that step
         for s in 0..<euclideousDrumPadStepCount(.feel) {
             XCTAssertEqual(euclideousDrumPadSnapToStep(fraction: euclideousDrumPadStepFraction(step: s, param: .feel), param: .feel), s)
@@ -126,22 +133,23 @@ final class DrumGridTests: XCTestCase {
     func testValueText() {
         XCTAssertEqual(euclideousDrumPadValueText(x: .rate, xStep: 3, y: .intensity, yStep: 4), "×2 · +1")
         XCTAssertEqual(euclideousDrumPadValueText(x: .repeatDiv, xStep: 2, y: .intensity, yStep: 1), "1/16 · −2")
-        XCTAssertEqual(euclideousDrumPadValueText(x: .tone, xStep: 96, y: .variation, yStep: 3), "96 · 3")
+        XCTAssertEqual(euclideousDrumPadValueText(x: .feel, xStep: 5, y: .variation, yStep: 3), "+2 · 3")
         XCTAssertEqual(euclideousDrumPadValueText(x: .feel, xStep: 3, y: .intensity, yStep: 3), "+0 · +0")   // signed zero
         XCTAssertEqual(euclideousDrumPadAxisText(.rate, step: 0), "×¼")
         XCTAssertEqual(euclideousDrumPadAxisText(.repeatDiv, step: 0), "OFF")
     }
 
-    // AMENDMENT 1 §1.3 — the DRUM FOOT row: LINK + LATCH at the leading edge 8 apart, the gear flush right, 22 tall.
+    // AMD 2 §5.1/§6.1 — the DRUM FOOT row: LINK · LATCH · LOCK at the leading edge 8 apart; the 40-wide % toggle flush right, 22 tall.
     func testFootLayout() {
         let f = euclideousDrumFootLayout(width: 364)
         XCTAssertEqual(f.height, 22)
         XCTAssertEqual(f.link.minX, 0, accuracy: 0.01)                     // LINK at the leading edge
-        XCTAssertEqual(f.latch.minX - f.link.maxX, 8, accuracy: 0.01)      // 8 apart
-        XCTAssertEqual(f.gear.maxX, 364, accuracy: 0.01)                   // gear flush right
-        XCTAssertEqual(f.gear.width, 22)
-        XCTAssertLessThanOrEqual(f.latch.maxX, f.gear.minX + 0.01)         // LATCH ends before the gear
-        for r in [f.link, f.latch, f.gear] { XCTAssertEqual(r.height, 22) }
+        XCTAssertEqual(f.latch.minX - f.link.maxX, 8, accuracy: 0.01)      // LINK → LATCH, 8 apart
+        XCTAssertEqual(f.lock.minX - f.latch.maxX, 8, accuracy: 0.01)      // LATCH → LOCK, 8 apart
+        XCTAssertEqual(f.chance.maxX, 364, accuracy: 0.01)                 // % flush right
+        XCTAssertEqual(f.chance.width, 40)
+        XCTAssertLessThanOrEqual(f.lock.maxX, f.chance.minX + 0.01)        // LOCK ends before the % toggle
+        for r in [f.link, f.latch, f.lock, f.chance] { XCTAssertEqual(r.height, 22) }
     }
 
     // AMENDMENT 1 §3.2 / §4.5 — the role-glyph box is ≥ 9 pt at every layout size (a short compact band grows, taller bands keep their height).

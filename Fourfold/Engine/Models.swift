@@ -938,6 +938,27 @@ struct EuclidLine: Codable, Equatable {
     // `EuclideousKitSnap`, not these raw fields.
     var drumPadXValue: Int? = nil
     var drumPadYValue: Int? = nil
+    // DRUM GRID AMD 2 (ferry 2026-12-02, §1.2): per-pad axes + per-drum CHANCE. Each lane picks its OWN X (RATE|REPEAT|FEEL)
+    // and Y (INTENSITY|VARIATION) parameter; the lock values are where the puck snaps back while the grid's LOCK is on
+    // (same units as the *Value steps); drumChance/secondChance are the main/second drum probabilities. Additive-Optional,
+    // saved (§1.1). nil ⇒ §1.4: X RATE, Y INTENSITY, lock at the param's neutral, chance 100. Engine reads the resolved
+    // effect off `EuclideousKitSnap`, not these.
+    var drumPadXParam: DrumPadX? = nil
+    var drumPadYParam: DrumPadY? = nil
+    var drumPadXLock: Int? = nil
+    var drumPadYLock: Int? = nil
+    var drumChance: Int? = nil
+    var secondChance: Int? = nil
+    var drumPadXParamResolved: DrumPadX { drumPadXParam ?? .rate }
+    var drumPadYParamResolved: DrumPadY { drumPadYParam ?? .intensity }
+    var drumChanceResolved: Int { max(0, min(100, drumChance ?? 100)) }
+    var secondChanceResolved: Int { max(0, min(100, secondChance ?? 100)) }
+    /// §3 — the puck's current step on each axis (stored value, else the axis param's neutral).
+    var drumPadXStepResolved: Int { drumPadXValue ?? euclideousDrumPadNeutralStep(drumPadXParamResolved.param) }
+    var drumPadYStepResolved: Int { drumPadYValue ?? euclideousDrumPadNeutralStep(drumPadYParamResolved.param) }
+    /// §5 — the lock step on each axis (stored lock value, else the axis param's neutral = §1.4).
+    var drumPadXLockResolved: Int { drumPadXLock ?? euclideousDrumPadNeutralStep(drumPadXParamResolved.param) }
+    var drumPadYLockResolved: Int { drumPadYLock ?? euclideousDrumPadNeutralStep(drumPadYParamResolved.param) }
     /// §3.1: nil (own) or a legal 0…3 that is not this lane; any out-of-range or self value resolves to own here (the stored value
     /// is cleaned at load by `normalizeEuclidFromAtLoad`; this is the render-thread-safe read). Mirrors `riffSourceLaneResolved`.
     func euclidFromResolved(ownLane: Int) -> Int? { guard let s = euclidFrom, s >= 0, s < 4, s != ownLane else { return nil }; return s }
@@ -1577,6 +1598,13 @@ extension EuclidLine {
         // DRUM GRID (§1.2): the custom decoder must read each puck field, or a latched puck is lost on load.
         drumPadXValue = (try? c.decodeIfPresent(Int.self, forKey: .drumPadXValue)).flatMap { $0 }
         drumPadYValue = (try? c.decodeIfPresent(Int.self, forKey: .drumPadYValue)).flatMap { $0 }
+        // DRUM GRID AMD 2 (§1.2): the per-pad axes, lock values and per-drum chances — read each or a saved choice is lost (resolvers default at read time; an unknown axis string folds to nil ⇒ RATE / INTENSITY).
+        drumPadXParam = (try? c.decodeIfPresent(DrumPadX.self, forKey: .drumPadXParam)).flatMap { $0 }
+        drumPadYParam = (try? c.decodeIfPresent(DrumPadY.self, forKey: .drumPadYParam)).flatMap { $0 }
+        drumPadXLock = (try? c.decodeIfPresent(Int.self, forKey: .drumPadXLock)).flatMap { $0 }
+        drumPadYLock = (try? c.decodeIfPresent(Int.self, forKey: .drumPadYLock)).flatMap { $0 }
+        drumChance = (try? c.decodeIfPresent(Int.self, forKey: .drumChance)).flatMap { $0 }
+        secondChance = (try? c.decodeIfPresent(Int.self, forKey: .secondChance)).flatMap { $0 }
         // DRUM SWAP §1.4: KIT mode is removed — a stored KIT lane (laneMode .kit, or the kitOn+KIT migration) opens as DRUM on its kit's rank-1 note (else the per-lane DRUM default). The kit fields stay decodable; they are no longer read or written.
         if laneModeResolvedRaw == .kit {
             if drumNote == nil, let k = kitNotes?.first { drumNote = min(127, k) }
@@ -4273,19 +4301,15 @@ struct PluginState: Codable, Equatable {
     // axis under 100) is enforced by the UI (§4) and repaired at load by `normalizeGridChanceAtLoad` (keep rank, reset the other).
     var euclideousGridChance: EuclideousGridChance? = nil
     var euclideousGridChanceResolved: EuclideousGridChance { euclideousGridChance ?? EuclideousGridChance() }
-    // DRUM GRID (ferry 2026-11-30, §1.1): the four XY pads' axis assignment, LINK / LATCH, and the TONE CC number.
-    // Page-level, additive-Optional (synthesized Codable tolerates absence), saved; settings changes are undoable (pad
-    // movement is not, §1.4). §1.3 defaults: X RATE, Y INTENSITY, LINK/LATCH off, CC 74.
-    var drumPadX: DrumPadX? = nil
-    var drumPadY: DrumPadY? = nil
+    // DRUM GRID (ferry 2026-11-30 · AMD 2 2026-12-02, §1.1/§1.3): the four XY pads' LINK / LATCH and the grid's LOCK.
+    // Page-level, additive-Optional (synthesized Codable tolerates absence), saved; LINK/LATCH/LOCK movement is NOT undoable
+    // (§1.7). AMD 2 removed the page-level axis assignment (now PER-LANE on EuclidLine) and the TONE CC. §1.4 defaults: all off.
     var drumPadLink: Bool? = nil
     var drumPadLatch: Bool? = nil
-    var drumToneCC: UInt8? = nil
-    var drumPadXResolved: DrumPadX { drumPadX ?? .rate }
-    var drumPadYResolved: DrumPadY { drumPadY ?? .intensity }
+    var drumPadLock: Bool? = nil                 // AMD 2 §1.3: per-session LOCK (records every puck's position; a released puck snaps back there)
     var drumPadLinkResolved: Bool { drumPadLink ?? false }
     var drumPadLatchResolved: Bool { drumPadLatch ?? false }
-    var drumToneCCResolved: Int { max(0, min(127, Int(drumToneCC ?? 74))) }
+    var drumPadLockResolved: Bool { drumPadLock ?? false }
     // KIT CARD V2 (ferry 2026-11-26, §1.2): the session DEFAULT KIT — the kit every lane with `kitFollowsDefault` true plays/shows
     // (§2). nil ⇒ the GM kit @100 (§1.3); `defaultKitIsCustom` false ⇒ label GM, true ⇒ CUSTOM. Additive-Optional, saved. The
     // engine reads the per-lane EFFECTIVE kit (baked in SnapshotBuilder), never these directly (§1.7).
@@ -4507,6 +4531,8 @@ struct PluginState: Codable, Equatable {
     /// the production-only point, so `SnapshotBuilder` keeps feeding `doc.hocketRulesResolved` (empty here) and the engine tests
     /// that build a `PluginState` with rules directly still exercise the kept-compiled remap. Run beside `normalizeSoloAtLoad`.
     mutating func normalizeHocketAtLoad() { hocketRules = nil }
+    /// DRUM GRID AMD 2 §1.5: LATCH and LOCK are never both on. A loaded session with both KEEPS LATCH and turns LOCK off. Not an undo step; idempotent. Run beside `normalizeSoloAtLoad`.
+    mutating func normalizeDrumLockAtLoad() { if drumPadLatchResolved && drumPadLockResolved { drumPadLock = nil } }
     /// GRID CHANCE §1.2: per grid at most one of its two axes may hold a value under 100. A load that breaks it (both the rank AND the other axis set on one grid) KEEPS the rank array and resets the other axis to 100,
     /// per grid. Idempotent; guarded (a no-op when nothing is stored or the invariant already holds). Not an undo step. Run beside `normalizeSoloAtLoad` at every document entry (session setter, PresetStore.decode, factory make, initDoc).
     mutating func normalizeGridChanceAtLoad() {
@@ -5037,12 +5063,9 @@ struct EuclideousUndoSnapshot: Equatable {
     var stackMaster: Bool = true
     var gridChance: EuclideousGridChance = EuclideousGridChance()   // GRID CHANCE (2026-11-22): the two grids' per-axis chance — undoable page-level state (§1.4: a CLR is one step); all-default restores "nothing stored" (nil)
     var allChain: [UInt8] = []   // RESETS V3 (2026-11-24): the document-level ALL reset chain (host-bar counts) — undoable page-level state; empty restores "nothing stored" (nil)
-    // DRUM GRID (2026-12-01): the four XY pads' axis assignment, LINK / LATCH and the TONE CC — undoable page-level settings (§1.4: each settings change is one step; pad MOVEMENT is not in undo, so the per-lane drumPad values in `lines` are restored but a drag records no step). Defaults ⇒ old snapshots / the tripwire are unaffected.
-    var drumPadX: DrumPadX = .rate
-    var drumPadY: DrumPadY = .intensity
-    var drumPadLink: Bool = false
-    var drumPadLatch: Bool = false
-    var drumToneCC: Int = 74
+    // DRUM GRID AMD 2 (2026-12-02, §1.7): no page-level drum field is undoable — LINK / LATCH / LOCK and pad MOVEMENT are not
+    // in undo, and the axis choice + chance (per lane) ride the `lines` capture above. So the undo snapshot carries NO drum-pad
+    // fields (the old drumPadX/Y/Link/Latch/toneCC were removed with the page-level axes + TONE).
     /// UNDO-5 (2026-10-25): lanes' PLAY/STOP are never undoable (§7.3) — EXCEPT across a preset load, which is itself a step and replaces them: only such a step carries the flags it must put back (`nil` = every other step, which
     /// keeps the live flags as always). Captured by `loadPreset` / `loadFactoryPreset`, and re-stamped on the opposite side when that step is undone or redone so ↶ and ↷ both land on the right flags.
     var presetPlay: [EuclideousLanePlay]? = nil

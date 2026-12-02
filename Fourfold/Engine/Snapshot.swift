@@ -362,12 +362,14 @@ struct EuclideousKitSnap: Equatable {
     @inline(__always) func padRepeat(_ lane: Int) -> Double { lane >= 0 && lane < 4 ? padRepeatDivBeats[lane] : 0 }
     var padVariationLevel: [Int]    = [0, 0, 0, 0]       // §3.2 0 … 6 (0 = off)
     var padFeelBeats:      [Double] = [0, 0, 0, 0]       // §3.5 signed onset offset in beats (step × 1/96 note)
-    var padToneOn:         [Bool]   = [false, false, false, false]   // §3.6 TONE is a parameter on one of this lane's axes
-    var padToneValue:      [Int]    = [64, 64, 64, 64]   // §3.6 the CC value the lane sends
-    var padToneCC:         Int      = 74                  // §3.6 the page-level TONE CC number
+    // DRUM GRID AMD 2 (ferry 2026-12-02, §7): the per-lane main/second drum CHANCE (0…100). 100 (the default) ⇒ the Router rolls nothing (euclideousGridChanceAllows short-circuits with no RNG) ⇒ byte-identical. (TONE was removed this ferry — the padTone* fields are gone.)
+    var drumChance:        [Int]    = [100, 100, 100, 100]   // §7.1 the main drum's probability
+    var secondChance:      [Int]    = [100, 100, 100, 100]   // §7.1 the SWAP/LAYER second drum's probability
     var dyn:               [Int]    = [100, 100, 100, 100]   // §3.2 the lane's resolved DYN — the VARIATION ghost velocity reads it
     @inline(__always) func padVariation(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? padVariationLevel[lane] : 0 }
     @inline(__always) func padFeel(_ lane: Int) -> Double { lane >= 0 && lane < 4 ? padFeelBeats[lane] : 0 }
+    @inline(__always) func drumChanceOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(0, min(100, drumChance[lane])) : 100 }
+    @inline(__always) func secondChanceOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(0, min(100, secondChance[lane])) : 100 }
     @inline(__always) func dynOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? dyn[lane] : 100 }
     var anyOn: Bool { on.contains(true) }
     func kitOn(_ lane: Int) -> Bool { lane >= 0 && lane < 4 && on[lane] }

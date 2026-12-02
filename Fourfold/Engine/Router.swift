@@ -6723,13 +6723,7 @@ final class Router {
                 hocketLiveCounts = live
                 // EMITTER CC (CC tab, Nov 2026): the per-output CC ramp pass — the ramp from the last emission to the window end, plus the mute gate (LOW once, amendment 1). Inert (no ON emitter) ⇒ byte-identical, no messages.
                 ccRampPass(windowStart: windowStart, windowEnd: windowEnd, endBeat: fBeatPos + windowBeats - 1e-9, beatsPerSample: beatsPerSample, out: out)
-                // DRUM GRID §3.6: TONE — each DRUM lane with TONE on an axis sends its CC on its OWN routed outputs (emitModCC → partOut). emitModCC's per-(cable,ch,cc) dedup ⇒ it sends ONLY when the value changed ⇒ ≤ once per window (≈ the ≤10 ms rule). TONE off ⇒ no message, byte-identical.
-                if euclideousKit.anyOn {
-                    for lane in 0..<4 where euclideousKit.kitOn(lane) && euclideousKit.padToneOn[lane] {
-                        let busMask = FourfoldPorts.busMask(lane: lane, part: .riff) | FourfoldPorts.busMask(lane: lane, part: .notes)
-                        emitModCC(cc: euclideousKit.padToneCC, value: euclideousKit.padToneValue[lane], busMask: busMask, atSample: windowStart, out: out)
-                    }
-                }
+                // DRUM GRID AMD 2 (ferry 2026-12-02): TONE (the drum grid's CC send) was removed — the CC tab is the only drum-grid CC path now.
             }
             linesView = p.euclidLines   // release the scratch lines (so the next window rewrites them in place)
         default:

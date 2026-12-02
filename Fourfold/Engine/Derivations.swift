@@ -13586,14 +13586,14 @@ func euclideousDrumRoleSounds(_ role: EuclideousDrumRole, nextHitSteps: Double) 
 
 // MARK: - DRUM GRID (ferry 2026-11-30)
 
-/// §1.1 the X axis's parameter. Unknown stored ⇒ RATE (tolerant via the model's synthesized decode + `drumPadXResolved`).
-enum DrumPadX: String, Codable, Equatable { case rate = "RATE", repeatDiv = "REPEAT", feel = "FEEL", tone = "TONE" }
+/// §1.1 the X axis's parameter (PER LANE since AMD 2). Unknown stored ⇒ RATE (tolerant via the decoder + `EuclidLine.drumPadXParamResolved`).
+enum DrumPadX: String, Codable, Equatable { case rate = "RATE", repeatDiv = "REPEAT", feel = "FEEL" }   // AMD 2 (2026-12-02): TONE removed — X is RATE · REPEAT · FEEL
 /// §1.1 the Y axis's parameter. Unknown stored ⇒ INTENSITY.
-enum DrumPadY: String, Codable, Equatable { case intensity = "INTENSITY", variation = "VARIATION", tone = "TONE" }
-/// The six distinct drum-pad parameters — the identity the pure step/neutral/effect helpers key on (X and Y map onto it).
-enum DrumPadParam: Equatable { case rate, repeatDiv, feel, tone, intensity, variation }
-extension DrumPadX { var param: DrumPadParam { switch self { case .rate: return .rate; case .repeatDiv: return .repeatDiv; case .feel: return .feel; case .tone: return .tone } } }
-extension DrumPadY { var param: DrumPadParam { switch self { case .intensity: return .intensity; case .variation: return .variation; case .tone: return .tone } } }
+enum DrumPadY: String, Codable, Equatable { case intensity = "INTENSITY", variation = "VARIATION" }   // AMD 2: TONE removed — Y is INTENSITY · VARIATION
+/// The distinct drum-pad parameters — the identity the pure step/neutral/effect helpers key on (X and Y map onto it).
+enum DrumPadParam: Equatable { case rate, repeatDiv, feel, intensity, variation }
+extension DrumPadX { var param: DrumPadParam { switch self { case .rate: return .rate; case .repeatDiv: return .repeatDiv; case .feel: return .feel } } }
+extension DrumPadY { var param: DrumPadParam { switch self { case .intensity: return .intensity; case .variation: return .variation } } }
 
 /// §3 — how many discrete steps a parameter has (TONE is continuous 0…127, reported as 128 positions).
 func euclideousDrumPadStepCount(_ p: DrumPadParam) -> Int {
@@ -13601,7 +13601,6 @@ func euclideousDrumPadStepCount(_ p: DrumPadParam) -> Int {
     case .rate:      return 5    // ×¼ ×½ ×1 ×2 ×4
     case .repeatDiv: return 4    // OFF 1/8 1/16 1/32
     case .feel:      return 7    // −3 … +3
-    case .tone:      return 128  // 0 … 127
     case .intensity: return 7    // −3 … +3
     case .variation: return 7    // 0 … 6
     }
@@ -13612,7 +13611,6 @@ func euclideousDrumPadNeutralStep(_ p: DrumPadParam) -> Int {
     case .rate:      return 2    // ×1 (centre)
     case .repeatDiv: return 0    // OFF (left)
     case .feel:      return 3    // 0 (centre)
-    case .tone:      return 64   // neutral 64 (centre)
     case .intensity: return 3    // 0 (centre)
     case .variation: return 0    // 0 (bottom)
     }
@@ -13620,7 +13618,7 @@ func euclideousDrumPadNeutralStep(_ p: DrumPadParam) -> Int {
 /// §3 — the parameter's neutral the AXIS carries (identical to the step; a lane whose stored value is nil reads this).
 func euclideousDrumPadNeutral(_ p: DrumPadParam) -> Int { euclideousDrumPadNeutralStep(p) }
 /// §3 — true when the parameter's neutral sits at the CENTRE (draws a centre line on the pad, §2.2): RATE/FEEL/INTENSITY (and TONE at 64).
-func euclideousDrumPadNeutralIsCentre(_ p: DrumPadParam) -> Bool { p == .rate || p == .feel || p == .intensity || p == .tone }
+func euclideousDrumPadNeutralIsCentre(_ p: DrumPadParam) -> Bool { p == .rate || p == .feel || p == .intensity }
 
 /// §2.4 — snap a 0…1 axis fraction (0 = left/bottom, 1 = right/top) to the NEAREST step index for `p`. TONE is unsnapped (round to 0…127).
 func euclideousDrumPadSnapToStep(fraction f: Double, param p: DrumPadParam) -> Int {
@@ -13678,7 +13676,6 @@ func euclideousDrumPadAxisText(_ p: DrumPadParam, step s: Int) -> String {
     case .feel:      let v = euclideousDrumFeelSteps(step: s);      return v >= 0 ? "+\(v)" : "−\(-v)"   // U+2212 minus, matching the spec's typography
     case .intensity: let v = euclideousDrumIntensityShift(step: s); return v >= 0 ? "+\(v)" : "−\(-v)"
     case .variation: return "\(euclideousDrumVariationLevel(step: s))"
-    case .tone:      return "\(max(0, min(127, s)))"
     }
 }
 /// §2.3 — the puck's two-value label, X first: e.g. "×2 · +1", "1/16 · −2", "96 · 3".
@@ -13691,15 +13688,16 @@ func euclideousDrumPadValueText(x: DrumPadX, xStep: Int, y: DrumPadY, yStep: Int
 /// `bandH` is shorter, the box takes the extra height DOWN from the strip's hit band rather than shrinking the glyph.
 func euclideousDrumRoleGlyphHeight(bandH: CGFloat) -> CGFloat { max(9, bandH) }
 
-/// AMENDMENT 1 §1.3 — the DRUM tab's FOOT row (22 tall): LINK + LATCH at the leading edge, 8 apart (padding-0-10 around
-/// the 9 pt labels — fixed estimates, device-owed); the 22×22 gear at the trailing edge. The tab strip is the full-width
-/// `riffModeRow` above the body — NOT part of this row (AMENDMENT 1 §1.1 moved these controls out of the header).
-struct EuclideousDrumFootLayout: Equatable { var link: CGRect; var latch: CGRect; var gear: CGRect; var height: CGFloat }
+/// DRUM GRID AMD 2 §5.1 — the DRUM tab's FOOT row (22 tall): LINK · LATCH · LOCK at the leading edge, 8 apart (in DRUM
+/// GRID 2.1's button looks); the 40×22 % CHANCE toggle (§6.1) at the trailing edge. The gear is gone (AMD 2 removed the
+/// settings page). The tab strip is the full-width `riffModeRow` above the body — NOT part of this row.
+struct EuclideousDrumFootLayout: Equatable { var link: CGRect; var latch: CGRect; var lock: CGRect; var chance: CGRect; var height: CGFloat }
 func euclideousDrumFootLayout(width: CGFloat, height: CGFloat = 22,
-                              linkW: CGFloat = 46, latchW: CGFloat = 54, gearW: CGFloat = 22, gap: CGFloat = 8) -> EuclideousDrumFootLayout {
-    EuclideousDrumFootLayout(link:  CGRect(x: 0,                     y: 0, width: linkW,  height: height),
-                             latch: CGRect(x: linkW + gap,           y: 0, width: latchW, height: height),
-                             gear:  CGRect(x: max(0, width - gearW),  y: 0, width: gearW,  height: height),
+                              linkW: CGFloat = 46, latchW: CGFloat = 54, lockW: CGFloat = 46, chanceW: CGFloat = 40, gap: CGFloat = 8) -> EuclideousDrumFootLayout {
+    EuclideousDrumFootLayout(link:   CGRect(x: 0,                               y: 0, width: linkW,   height: height),
+                             latch:  CGRect(x: linkW + gap,                     y: 0, width: latchW,  height: height),
+                             lock:   CGRect(x: linkW + gap + latchW + gap,      y: 0, width: lockW,   height: height),
+                             chance: CGRect(x: max(0, width - chanceW),         y: 0, width: chanceW, height: height),
                              height: height)
 }
 

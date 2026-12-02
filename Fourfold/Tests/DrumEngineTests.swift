@@ -262,9 +262,8 @@ final class DrumEngineTests: XCTestCase {
         func onsAt(_ level: Int) -> [DrumEmitter.Ev] {
             var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false
             l.ladderRoles = Array(repeating: .accent, count: 8); l.dyn = 100
-            l.drumPadYValue = level
-            var st = state([l]); st.drumPadY = .variation
-            return run(st, beats: 64).laneOns(0)
+            l.drumPadYParam = .variation; l.drumPadYValue = level   // AMD 2 §1.2: the Y axis is per-lane
+            return run(state([l]), beats: 64).laneOns(0)
         }
         let base = onsAt(0), varied = onsAt(6)
         XCTAssertGreaterThan(base.count, 40, "the baseline has many hits")
@@ -273,27 +272,14 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertLessThan(varied.map { Int($0.vel) }.min() ?? 999, Int(base[0].vel), "level 6 GHOSTS some hits (lower velocity)")
     }
 
-    // §3.6 TONE: a DRUM lane with TONE on an axis sends CC drumToneCC (default 74) at the puck value on its OWN outputs (own cable + ALL), de-duped.
-    func testTone() {
-        var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false
-        l.drumPadXValue = 100
-        var st = state([l]); st.drumPadX = .tone
-        let ccs = run(st, beats: 8).events.filter { $0.status == 0xB0 && $0.note == 74 }
-        XCTAssertFalse(ccs.isEmpty, "TONE sends CC 74")
-        XCTAssertTrue(ccs.allSatisfy { $0.vel == 100 }, "at the puck value 100")
-        XCTAssertTrue(ccs.contains { $0.cable == 1 } && ccs.contains { $0.cable == 0 }, "on the lane's output A + ALL")
-        XCTAssertLessThanOrEqual(ccs.filter { $0.cable == 1 }.count, 2, "sent on change, not every window")
-        let noTone = run(state([drumLine(note: 38)]), beats: 8).events.filter { $0.status == 0xB0 && $0.note == 74 }
-        XCTAssertTrue(noTone.isEmpty, "no TONE axis ⇒ no CC 74")
-    }
+    // AMD 2 (2026-12-02): TONE was removed from the drum grid — `testTone` is deleted (no CC is sent from the drum grid).
 
-    // §3.3 RATE (X): ×2 doubles a drum lane's hit rate, ×½ halves it, ×1 is the baseline (and the pure driftless step = floor(beat·mult/sub)).
+    // §3.3 RATE (X): ×2 doubles a drum lane's hit rate, ×½ halves it, ×1 is the baseline (and the pure driftless step = floor(beat·mult/sub)). X defaults to RATE (per lane).
     func testRate() {
         func hitCount(_ step: Int) -> Int {
             var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false
-            l.drumPadXValue = step
-            var st = state([l]); st.drumPadX = .rate
-            return run(st, beats: 16).laneOns(0).count
+            l.drumPadXValue = step   // X defaults to RATE
+            return run(state([l]), beats: 16).laneOns(0).count
         }
         let x1 = hitCount(2), x2 = hitCount(3), xHalf = hitCount(1)   // ×1 · ×2 · ×½
         XCTAssertGreaterThan(x1, 8)
@@ -305,8 +291,8 @@ final class DrumEngineTests: XCTestCase {
     // hit at beat 2.5 must NOT appear (the applied multiplier holds ×1 until beat 3); ×2 fires from beat 3 (e.g. 3.5).
     func testRateChangeWaitsForTheBeat() {
         func box(_ step: Int) -> SnapshotBox {
-            var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false; l.drumPadXValue = step
-            var d = state([l]); d.drumPadX = .rate
+            var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false; l.drumPadXValue = step   // X defaults to RATE
+            var d = state([l])
             var pl = d.sourcePlanResolved; pl.midiOctaves = .keep; d.euclideousSourcePlan = pl
             return SnapshotBuilder.build(from: d)
         }
@@ -335,8 +321,8 @@ final class DrumEngineTests: XCTestCase {
     // §3.4 REPEAT (X): while ON, the lane stops its own pattern and replays its LAST struck hit at the host-grid division; OFF resumes; nothing since transport start ⇒ silent.
     func testRepeat() {
         func box(_ repeatStep: Int?) -> SnapshotBox {
-            var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false; l.drumPadXValue = repeatStep
-            var d = state([l]); d.drumPadX = .repeatDiv
+            var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false; l.drumPadXParam = .repeatDiv; l.drumPadXValue = repeatStep
+            var d = state([l])
             var pl = d.sourcePlanResolved; pl.midiOctaves = .keep; d.euclideousSourcePlan = pl
             return SnapshotBuilder.build(from: d)
         }
@@ -363,9 +349,8 @@ final class DrumEngineTests: XCTestCase {
 
     // §3.4 REPEAT with NO prior hit (on from the transport start) sounds nothing.
     func testRepeatSilentWithoutAPriorHit() {
-        var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false; l.drumPadXValue = 2   // 1/16, on from the start
-        var st = state([l]); st.drumPadX = .repeatDiv
-        XCTAssertTrue(run(st, beats: 8).laneOns(0).isEmpty, "REPEAT with no prior hit is silent")
+        var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false; l.drumPadXParam = .repeatDiv; l.drumPadXValue = 2   // 1/16, on from the start
+        XCTAssertTrue(run(state([l]), beats: 8).laneOns(0).isEmpty, "REPEAT with no prior hit is silent")
     }
 
     // §3.5 FEEL (X): −3 shifts a drum lane's notes earlier, +3 later (buffer-clamped, so directional here); note-offs follow.
@@ -373,9 +358,8 @@ final class DrumEngineTests: XCTestCase {
         func onsAt(_ step: Int) -> [DrumEmitter.Ev] {
             var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false
             l.ladderRoles = Array(repeating: .accent, count: 8); l.dyn = 100
-            l.drumPadXValue = step
-            var st = state([l]); st.drumPadX = .feel
-            return run(st, beats: 16).laneOns(0)
+            l.drumPadXParam = .feel; l.drumPadXValue = step
+            return run(state([l]), beats: 16).laneOns(0)
         }
         let early = onsAt(0), mid = onsAt(3), late = onsAt(6)
         let n = min(early.count, mid.count, late.count)
