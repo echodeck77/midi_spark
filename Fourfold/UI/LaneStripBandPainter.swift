@@ -286,8 +286,8 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
         let atPlayhead = d.playheadStep == i
         let inset = RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell.insetBy(dx: 0.75, dy: 0.75))
         guard isHitCell(i) else {
-            if d.hits[i].swapped {   // DRUM COUNT §4.1: a second-drum TARGET on a REST cell — #17191E + a 1.5 pt dashed lane border (the chip rides the bottom row)
-                ctx.fill(shape, with: .color(Color(hex: 0x17191E).opacity(swapDim)))
+            if d.hits[i].swapped {   // DRUM COUNT §4.1: a second-drum TARGET on a REST cell — the card tone + a 1.5 pt dashed lane border (the chip rides the bottom row)
+                ctx.fill(shape, with: .color(Color(hex: FourfoldStyle.card).opacity(swapDim)))
                 ctx.stroke(inset, with: .color(d.tint.opacity(swapDim)), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5]))
             } else if atPlayhead { ctx.fill(shape, with: .color(Color(M.playheadStepFill))) }
             else {

@@ -4,29 +4,25 @@ import XCTest
 
 final class DrumLadderAmend1Tests: XCTestCase {
 
-    // §3.1 — the 5 rows fit inside the tab body at the reference card heights (no clip, no scroll), natural when it fits.
+    // §3.1 / DRUM COUNT §3.1 — the 5 rows (MODE·DRUM·SWAP·pattern·COUNT) fit inside the tab body at the reference card heights (no clip, no scroll), natural when it fits. The natural total is 208 (COUNT 34 replaced LADDER 48).
     func testFitsAtReference() {
-        // reference lane card ≈ 301 tall ⇒ contentAreaH = 301 − 72 = 229 (EuclideousLaneCardMetrics.contentAreaH).
         let bodyH = EuclideousLaneCardMetrics.contentAreaH(cardHeight: 301)
-        XCTAssertGreaterThanOrEqual(bodyH, 222, "the reference body holds the 222-pt natural stack")
+        XCTAssertGreaterThanOrEqual(bodyH, 208, "the reference body holds the 208-pt natural stack")
         let r = euclideousDrumRowHeights(contentAreaH: bodyH)
-        XCTAssertEqual(r.heights, [34, 48, 50, 42, 48], "fits ⇒ natural heights")
+        XCTAssertEqual(r.heights, [34, 48, 50, 42, 34], "fits ⇒ natural heights")
         XCTAssertFalse(r.below36)
         XCTAssertLessThanOrEqual(r.heights.reduce(0, +), bodyH + 0.01, "the rows never exceed the body (no clip)")
     }
 
-    // §1.3 — a shorter card scales every row proportionally to exactly the body height; never exceeds it.
+    // §1.3 — a shorter card (body < the 208 natural total) scales every row proportionally to exactly the body height; never exceeds it.
     func testScalesWhenShort() {
-        for bodyH in [120.0, 160.0, 200.0, 221.0] as [CGFloat] {
+        for bodyH in [120.0, 160.0, 200.0, 207.0] as [CGFloat] {
             let r = euclideousDrumRowHeights(contentAreaH: bodyH)
             XCTAssertEqual(r.heights.reduce(0, +), bodyH, accuracy: 0.01, "body \(bodyH): the scaled rows sum to exactly the body (no clip, no gap)")
-            XCTAssertNotEqual(r.heights, [34, 48, 50, 42, 48], "body \(bodyH): scaled, not natural")
+            XCTAssertNotEqual(r.heights, [34, 48, 50, 42, 34], "body \(bodyH): scaled, not natural")
         }
-        // under 36 on a non-exempt row ⇒ reported
+        // a scaled body always pushes a non-exempt row under 36 (COUNT's natural 34 is already below the threshold)
         XCTAssertTrue(euclideousDrumRowHeights(contentAreaH: 160).below36, "a 160-pt body pushes a non-exempt row under 36")
-        // a comfortable short body keeps the four non-exempt rows ≥ 36
-        let big = euclideousDrumRowHeights(contentAreaH: 221)
-        XCTAssertFalse(big.below36, "221 keeps every non-exempt row ≥ 36")
     }
 
     // §2 — the SWAP off dim factor: 1.0 on, 0.42 off (the selector / boxes / pattern all use it).

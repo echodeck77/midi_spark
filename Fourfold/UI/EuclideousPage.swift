@@ -9314,8 +9314,8 @@ struct EuclideousPage: View {
                 for (j, r) in cells.enumerated() {
                     let lit = (mask >> UInt32(j)) & 1 == 1
                     let path = Path(roundedRect: r, cornerRadius: 3)
-                    if lit && isMisses {   // DRUM COUNT §3.4: MISSES — #17191E + a 2 pt DASHED lane-colour border, in either mode
-                        ctx.fill(path, with: .color(Color(hex: 0x17191E).opacity(dim)))
+                    if lit && isMisses {   // DRUM COUNT §3.4: MISSES — the card tone + a 2 pt DASHED lane-colour border, in either mode
+                        ctx.fill(path, with: .color(Color(hex: FourfoldStyle.card).opacity(dim)))
                         ctx.stroke(path, with: .color(laneCol.opacity(dim)), style: StrokeStyle(lineWidth: 2, dash: [3, 2.5]))
                     } else if lit && isLayer {   // LAYER: lane colour at 85% with a 2 pt white border
                         ctx.fill(path, with: .color(laneCol.opacity(0.85 * dim)))
