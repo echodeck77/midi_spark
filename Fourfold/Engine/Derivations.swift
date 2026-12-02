@@ -7271,6 +7271,66 @@ func euclideousNextChainHitGapBeats(buf: [Bool], n: Int, dir: EuclidDir, cycleLe
     }
     return Double(cap) * sub
 }
+
+// MARK: - DRUM COUNT (ferry 2026-12-02): the second drum counts hits / misses / passes, FIRST or LAST of a pass, delayed by steps.
+
+/// §2.1 — MISSES strictly before absolute `tick`, since the rhythm origin: every step that is NOT a hit. = (ticks since the
+/// rhythm origin) − (hits before). Base pattern + custom only (FILL/ALT are per-window Router overrides the chain core never sees — the same limit amd-2's neighbour rule carries).
+func euclideousChainMissesBefore(_ tick: Int64, chains: EuclideousLaneRestartChains, sub: Double, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, cycleHits: Int) -> Int64 {
+    let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: 0)
+    let hits = chains.hitsBefore(tick, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+    return max(0, ph.localT - hits)   // localT = steps since the rhythm origin; minus the hits = the rests
+}
+
+/// §2.1/§2.2 — the PASS ordinal the tick sits in (one euclid cycle = one pass), counted from the rhythm origin. = the Router's `cy`.
+func euclideousChainPassIndexAt(_ tick: Int64, chains: EuclideousLaneRestartChains, sub: Double, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int) -> Int64 {
+    let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: 0)
+    return (ph.localT - Int64(ph.raw)) / Int64(max(1, cycleLen))
+}
+
+/// §2.2/§3 — the RAW cycle index of the FIRST lit step in one cycle (−1 if the pattern is empty). A pass = one cycle, so the
+/// first/last hit sits at the same raw index in every pass (the rhythm origin realigns `raw`), direction-aware via `euclidReadIndex`.
+func euclideousFirstLitCycleIndex(buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int) -> Int {
+    guard !buf.isEmpty, n > 0 else { return -1 }
+    let cl = max(1, cycleLen)
+    for s in 0..<cl { let r = euclidReadIndex(s, n: n, dir: dir); if r >= 0, r < buf.count, buf[r] { return s } }
+    return -1
+}
+/// §2.2/§3 — the RAW cycle index of the LAST lit step in one cycle (−1 if empty).
+func euclideousLastLitCycleIndex(buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int) -> Int {
+    guard !buf.isEmpty, n > 0 else { return -1 }
+    let cl = max(1, cycleLen)
+    for s in stride(from: cl - 1, through: 0, by: -1) { let r = euclidReadIndex(s, n: n, dir: dir); if r >= 0, r < buf.count, buf[r] { return s } }
+    return -1
+}
+
+/// §2.2 — the picked-source decision for ONE candidate source tick `s`, the single entry the Router (and the strip) call.
+/// HITS: `s` is a hit whose hit-count i has cell (i mod OF) lit. MISSES: `s` is a rest whose miss-count has the cell lit. PASSES:
+/// `s`'s pass `cy` has cell (cy mod OF) lit AND `s` is that pass's FIRST/LAST hit (a pass with no hits never matches — `want` is −1).
+struct EuclideousSwapSource: Equatable { var picked = false; var isRest = false }
+func euclideousSwapSourcePicked(sourceTick s: Int64, count: EuclideousSwapCount, which: EuclideousSwapWhich,
+                                mask: UInt32, of: Int, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, cycleHits: Int,
+                                sub: Double, chains: EuclideousLaneRestartChains) -> EuclideousSwapSource {
+    let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: s, chains: chains, legacySpanBeats: 0)
+    switch count {
+    case .hits:
+        guard ph.rawIsHit else { return .init() }
+        let i = chains.hitsBefore(s, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+        return .init(picked: euclideousSwapActive(index: i, on: true, mask: mask, of: of), isRest: false)
+    case .misses:
+        guard !ph.rawIsHit else { return .init() }
+        let hits = chains.hitsBefore(s, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+        let i = max(0, ph.localT - hits)   // rests strictly before s
+        return .init(picked: euclideousSwapActive(index: i, on: true, mask: mask, of: of), isRest: true)
+    case .passes:
+        guard cycleHits > 0, ph.rawIsHit else { return .init() }
+        let cy = (ph.localT - Int64(ph.raw)) / Int64(max(1, cycleLen))
+        guard euclideousSwapActive(index: cy, on: true, mask: mask, of: of) else { return .init() }
+        let want = which == .first ? euclideousFirstLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
+                                    : euclideousLastLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
+        return .init(picked: ph.raw == want, isRest: false)
+    }
+}
 /// The chain-era counterpart of `euclideousRiffTieExtensionBeats`. §4.6: a melody restart ends a TIE run (no hit
 /// moves) — a hit under a later melody origin than the note's own ends the run, with no `locked:` special case.
 func euclideousChainTieExtensionBeats(buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, sub: Double, tick: Int64,
@@ -13465,6 +13525,10 @@ func euclideousDrumNote(_ line: EuclidLine, lane: Int) -> UInt8 { line.drumNote.
 
 /// AMENDMENT 1 (§1.1): what the second drum does on a hit the pattern picks — SWAP replaces the main drum, LAYER sounds both. Unknown stored ⇒ SWAP (the custom decoder's `try?`).
 enum EuclideousSwapMode: String, Codable, Equatable { case swap = "SWAP", layer = "LAYER" }
+/// DRUM COUNT (ferry 2026-12-02, §1.1): what the second drum's Euclid pattern counts — the lane's HITS (today) · MISSES (its rests) · PASSES (its laps). Unknown stored ⇒ HITS.
+enum EuclideousSwapCount: String, Codable, Equatable { case hits = "HITS", misses = "MISSES", passes = "PASSES" }
+/// DRUM COUNT §1.1: on PASSES, which hit of a picked pass the second drum takes. Unknown stored ⇒ FIRST.
+enum EuclideousSwapWhich: String, Codable, Equatable { case first = "FIRST", last = "LAST" }
 
 // MARK: - DRUM LADDER (ferry 2026-11-29)
 
@@ -14080,6 +14144,7 @@ func euclideousApplyInputsToAll(_ lines: inout [EuclidLine], from idx: Int) {
         lines[i].laneMode = s.laneModeResolved   // INPUTS MODE §1.6: copy the resolved mode (materialised so a source whose mode is still the migrated default carries explicitly)
         // DRUM SWAP §1.6: copy the six swap fields along with everything above (swapNote raw, like drumNote — a nil source propagates "default" so each target keeps its own per-lane swap note).
         lines[i].swapOn = s.swapOn; lines[i].swapNote = s.swapNote; lines[i].swapHits = s.swapHits; lines[i].swapOf = s.swapOf; lines[i].swapOffset = s.swapOffset; lines[i].swapCustom = s.swapCustom; lines[i].swapMode = s.swapMode   // AMENDMENT 1 §1.3
+        lines[i].swapCount = s.swapCount; lines[i].swapWhich = s.swapWhich; lines[i].swapDelay = s.swapDelay   // DRUM COUNT §1.5
         lines[i].ladderRoles = s.ladderRoles; lines[i].dyn = s.dyn   // DRUM LADDER §1.4
     }
 }

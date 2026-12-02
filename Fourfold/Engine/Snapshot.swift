@@ -341,6 +341,15 @@ struct EuclideousKitSnap: Equatable {
     var swapOf: [Int] = [1, 1, 1, 1]        // the modulus the hit count is taken mod (1…32)
     var swapMask: [UInt32] = [0, 0, 0, 0]   // the final rotated / custom pattern (bit j = cell j lit)
     var swapLayer: [Bool] = [false, false, false, false]   // AMENDMENT 1: this lane's second drum is LAYER (sound both) rather than SWAP (replace)
+    // DRUM COUNT (ferry 2026-12-02): the second drum's COUNT (what its pattern counts), FIRST/LAST (PASSES), and DELAY (lane steps). All defaults (HITS/FIRST/0) ⇒ today's second drum ⇒ byte-identical.
+    var swapCountRaw: [UInt8] = [0, 0, 0, 0]               // 0 HITS · 1 MISSES · 2 PASSES
+    var swapWhichLast: [Bool] = [false, false, false, false]   // FIRST (false) · LAST (true) — PASSES only
+    var swapDelaySteps: [Int] = [0, 0, 0, 0]              // 0…15 of the lane's steps
+    @inline(__always) func swapCountOf(_ lane: Int) -> EuclideousSwapCount {
+        switch (lane >= 0 && lane < 4) ? swapCountRaw[lane] : 0 { case 1: return .misses; case 2: return .passes; default: return .hits }
+    }
+    @inline(__always) func swapWhichOf(_ lane: Int) -> EuclideousSwapWhich { (lane >= 0 && lane < 4 && swapWhichLast[lane]) ? .last : .first }
+    @inline(__always) func swapDelay(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(0, min(15, swapDelaySteps[lane])) : 0 }
     var roles: [UInt8] = []   // DRUM LADDER: lane*8 + rank → EuclideousDrumRole.rawValue index; empty ⇒ no DRUM lane (GHOST default via the accessor)
     @inline(__always) func role(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < roles.count ? roles[i] : 0 }
     // DRUM LANE STRIP (ferry 2026-12-01, §1.3): the Y-axis INTENSITY ladder shift (−3…+3) baked per lane in SnapshotBuilder — the ONE drum-grid value the render thread reads. A drum hit plays rank clamp(4 + this). 0 (the default, and any non-INTENSITY Y axis) ⇒ rank 4 ⇒ byte-identical. (VARIATION is deferred to the DRUM GRID engine slice.)

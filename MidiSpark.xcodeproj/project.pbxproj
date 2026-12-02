@@ -65,6 +65,7 @@
 		17EAAB1A648218E348603562 /* FXTabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61A29EBC243C8C44F0013668 /* FXTabTests.swift */; };
 		180727125096C44442B220D3 /* EuclideousPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBEC1F7B72193F1CEA1119EC /* EuclideousPresets.swift */; };
 		1897002395044D097D109D39 /* MidiSparkAudioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BE087ACC1F36051FD8C707A /* MidiSparkAudioUnit.swift */; };
+		1950FF2495829D445EA353E3 /* DrumCountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB063FFA85E3C1D33C041573 /* DrumCountTests.swift */; };
 		1A20747CD8C5C94DB29A9532 /* PresetBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 500BF1C84A48860BBCA8AED1 /* PresetBrowser.swift */; };
 		1A37FBAB45A99C761D1F279B /* PolyRiffEdit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C340F6C0DDE17211F0D4E422 /* PolyRiffEdit.swift */; };
 		1A3B2656E03557B4A9AB7E8D /* PresetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B3A5042BEB2CA838EC80D6F /* PresetStore.swift */; };
@@ -1102,6 +1103,7 @@
 		F8F30766AEE34AB998FBBAED /* EuclideousFillModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EuclideousFillModelTests.swift; sourceTree = "<group>"; };
 		F9F33A41FDB47C91D08D42B4 /* RestartFlashPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestartFlashPainter.swift; sourceTree = "<group>"; };
 		F9F426003B0AC179AD87C598 /* CardBackViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardBackViews.swift; sourceTree = "<group>"; };
+		FB063FFA85E3C1D33C041573 /* DrumCountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrumCountTests.swift; sourceTree = "<group>"; };
 		FB579E7A98D1755158B6B0DE /* ManualView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualView.swift; sourceTree = "<group>"; };
 		FBCB1A8913CBDE416F8B6821 /* LaneSoloPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneSoloPainter.swift; sourceTree = "<group>"; };
 		FD4A5B0315C96A7904CA1D0A /* FXPanelPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXPanelPainter.swift; sourceTree = "<group>"; };
@@ -1249,6 +1251,7 @@
 				9240C6CA393EE4F4B6FD09AB /* DerivationsTests.swift */,
 				A11AE3A0BF3AC4B072700339 /* DirectionDisplayTests.swift */,
 				2FB91E069D79F245FC6A47A9 /* DrumCardV2Tests.swift */,
+				FB063FFA85E3C1D33C041573 /* DrumCountTests.swift */,
 				1A99B52AC1DB532228F1369F /* DrumEngineTests.swift */,
 				70FA0968B68BC27F4796398C /* DrumGridTests.swift */,
 				D646CE6E1D9DB133BD94EAB3 /* DrumLadderAmend1Tests.swift */,
@@ -2192,6 +2195,7 @@
 				48945756C07AD7AD3107E51D /* Diag.swift in Sources */,
 				F07697603C75FE4AA225AF36 /* DirectionDisplayTests.swift in Sources */,
 				2F8C6C7A0C917B6AEFA6C9E5 /* DrumCardV2Tests.swift in Sources */,
+				1950FF2495829D445EA353E3 /* DrumCountTests.swift in Sources */,
 				C9C2B55256F9A3A724984C20 /* DrumEngineTests.swift in Sources */,
 				EC3F8B4BDE180D78B92186EA /* DrumGridTests.swift in Sources */,
 				994160817D99B1FAFC88C5E8 /* DrumLadderAmend1Tests.swift in Sources */,
