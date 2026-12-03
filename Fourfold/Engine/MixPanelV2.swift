@@ -405,6 +405,17 @@ enum EuclideousMixV2AX {
     }
     static func octave(notes: Bool, value: Int) -> String { "\(part(notes: notes)) octave \(euclideousOctValueText(value))" }
     static let reset = "Reset"
+    // MIX DRUMS §6.2
+    static func nudge(second: Bool, value: Int) -> String {
+        let ms = value == 0 ? "0 milliseconds" : "\(value > 0 ? "plus" : "minus") \(abs(value)) milliseconds"
+        return "\(second ? "Second drum" : "Drum") nudge \(ms)"
+    }
+    static func pitchTile(second: Bool, note: UInt8, layer: Bool, inert: Bool) -> String {
+        if inert { return "Second drum off" }
+        let name = euclideousAccessibleNoteName(note, flatKey: false)
+        if second { return "\(layer ? "Layer" : "Swap") \(Int(note)), \(name)" }
+        return "Drum \(Int(note)), \(name)"
+    }
 }
 
 // MARK: - §3.2 the pool never lights
@@ -521,6 +532,30 @@ func euclideousMixV2FieldGeometry(size: CGSize, frac: Double) -> (fill: CGRect, 
     let travel = max(1, size.width - F.inset * 2)
     let x = F.inset + CGFloat(max(0, min(1, frac))) * travel
     return (CGRect(x: 0, y: 0, width: x, height: size.height), CGRect(x: x - F.edge / 2, y: 0, width: F.edge, height: size.height), travel)
+}
+
+// MARK: - MIX DRUMS §4.5 NUDGE tile (bipolar, centre-anchored; the VEL/GATE field's look + ticks)
+
+/// §4.5 — the value text: "0ms", "+6ms", "−4ms" (U+2212 for the minus). Clamped −20…+20.
+func euclideousMixV2NudgeText(_ ms: Int) -> String {
+    let v = max(-20, min(20, ms))
+    if v == 0 { return "0ms" }
+    return (v > 0 ? "+\(v)" : "\u{2212}\(-v)") + "ms"
+}
+/// §4.5 — the marker (at (value + 20) ÷ 40 × width, no inset) and the centre→marker fill; value 0 ⇒ no fill. Ticks reuse VEL's tenths.
+func euclideousMixV2NudgeGeometry(size: CGSize, value: Int) -> (marker: CGRect, fill: CGRect) {
+    typealias F = EuclideousMixV2FieldLook
+    let v = CGFloat(max(-20, min(20, value)))
+    let markerX = (v + 20) / 40 * size.width
+    let centre = size.width / 2
+    let marker = CGRect(x: markerX - F.edge / 2, y: 0, width: F.edge, height: size.height)
+    let fill = v == 0 ? .zero : CGRect(x: min(centre, markerX), y: 0, width: abs(markerX - centre), height: size.height)
+    return (marker, fill)
+}
+/// §4.5 — a relative horizontal drag over the tile's full width spans the whole range (−20…+20), 1 ms steps.
+func euclideousMixV2NudgeDrag(start: Int, translationX: CGFloat, trackWidth: CGFloat) -> Int {
+    let perMs = max(1, trackWidth) / 40
+    return max(-20, min(20, start + Int((translationX / perMs).rounded())))
 }
 
 // MARK: - §5.5 OCT on the RIFF and NOTES tabs

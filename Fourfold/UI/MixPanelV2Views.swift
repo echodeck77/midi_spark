@@ -114,7 +114,14 @@ struct EuclideousMixV2BandView: View {
     private var locked: AnyView? { callbacks.lockBadge(lane) }
     private func partSoloDim(_ notes: Bool) -> Bool { let i = 2 * lane + (notes ? 1 : 0); return i < input.partSoloSilenced.count && input.partSoloSilenced[i] }
 
-    var body: some View {
+    /// MIX DRUMS (ferry 2026-12-03, §3): a DRUM lane draws the drum band (DRUM + SECOND DRUM rows); a MELODIC lane is unchanged.
+    private var isDrum: Bool { line.laneModeResolved == .drum }
+
+    @ViewBuilder var body: some View {
+        if isDrum { drumBody } else { melodicBody }
+    }
+
+    private var melodicBody: some View {
         let hasLock = locked != nil
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: EuclideousMixV2StripMetrics.bandRadius).fill(Color(hex: EuclideousMixV2StripMetrics.bandFillHex))
@@ -240,6 +247,105 @@ struct EuclideousMixV2BandView: View {
                 .offset(x: f.oct.minX, y: (f.octTargets.first?.minY ?? boxes.minY))
         }
         .opacity(dimmed ? EuclideousLaneDimStyle.opacity : 1)
+    }
+
+    // MARK: - MIX DRUMS (ferry 2026-12-03, §3–§6): the DRUM band — a full-width strip, DRUM + SECOND DRUM rows, no pool/fork/OCT.
+
+    private var drumBand: EuclideousMixV2DrumBandFrames { euclideousMixV2DrumBand(band, innerW: layout.innerW, rowH: layout.rowH, tileH: layout.tileH) }
+
+    private var drumBody: some View {
+        let hasLock = locked != nil
+        let db = drumBand
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: EuclideousMixV2StripMetrics.bandRadius).fill(Color(hex: EuclideousMixV2StripMetrics.bandFillHex))
+            RoundedRectangle(cornerRadius: EuclideousMixV2StripMetrics.bandRadius).strokeBorder(Color(hex: EuclideousMixV2StripMetrics.bandBorderHex), lineWidth: 1)
+            ZStack(alignment: .topLeading) {
+                EuclideousMixV2DrumBandCanvas(lane: lane, band: band, drum: db, layout: layout, input: input, laneDim: laneDim, partDim: [partSoloDim(false), partSoloDim(true)])
+                    .allowsHitTesting(false)
+                // top line: the lane play tile (over the pool column) + the full-width strip
+                callbacks.play(lane, db.play.size, EuclideousMixV2Metrics.playTarget)
+                    .frame(width: EuclideousMixV2Metrics.playTarget.width, height: EuclideousMixV2Metrics.playTarget.height, alignment: .top)
+                    .offset(x: db.play.minX, y: db.play.minY)
+                    .accessibilitySortPriority(100)
+                Color.clear.frame(width: db.stripFrame.width, height: db.stripFrame.height).offset(x: db.stripFrame.minX, y: db.stripFrame.minY)
+                    .allowsHitTesting(false).accessibilityElement(children: .ignore)
+                    .accessibilityLabel(EuclideousMixStripSpokenView.label(for: input.strips[lane])).accessibilitySortPriority(99)
+                drumStripGesturePad(db: db, hasLock: hasLock)
+                if let badge = locked {
+                    badge.frame(width: EuclideousLockBadge.size, height: EuclideousLockBadge.size).scaleEffect(EuclideousMixV2Metrics.badge / EuclideousLockBadge.size)
+                        .frame(width: EuclideousMixV2Metrics.badge, height: EuclideousMixV2Metrics.badge)
+                        .offset(x: band.badge.minX, y: band.badge.minY).accessibilitySortPriority(98.5)
+                }
+                Group {
+                    drumPartRow(second: false, f: db.drum, base: 96)
+                    drumPartRow(second: true, f: db.second, base: 86)
+                }
+                .opacity(laneDim ? EuclideousLaneDimStyle.opacity : 1)
+                .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: laneDim)
+            }
+            .frame(width: band.inner.width, height: band.inner.height, alignment: .topLeading)
+            .offset(x: band.inner.minX - band.frame.minX, y: band.inner.minY - band.frame.minY)
+        }
+        .frame(width: band.frame.width, height: band.frame.height, alignment: .topLeading)
+        .offset(x: band.frame.minX, y: band.frame.minY)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(EuclideousMixAX.lane(lane))
+    }
+
+    private func drumStripGesturePad(db: EuclideousMixV2DrumBandFrames, hasLock: Bool) -> some View {
+        // the drum strip runs full width; when locked, stop the steps before the lock badge (as the melodic strip does)
+        let frame = db.stripFrame
+        let stepsFrame = hasLock ? CGRect(x: db.stripSteps.minX, y: db.stripSteps.minY, width: max(0, band.badge.minX - EuclideousMixV2Metrics.boxGap - db.stripSteps.minX), height: db.stripSteps.height) : db.stripSteps
+        let w = hasLock ? max(0, stepsFrame.maxX + EuclideousMixV2Metrics.stripInset - frame.minX) : frame.width
+        let cells = euclideousMixStripCells(strip: stepsFrame, steps: input.strips[lane].n, mode: input.stripMode)
+        let g = callbacks.stripGestures, lane = self.lane
+        let padX = frame.minX
+        return EuclidGesturePad(onRotateDelta: { g.rotate(lane, $0) }, onHitsDelta: { g.hits(lane, $0) }, onStepsDelta: { g.steps(lane, $0) },
+                                onAllRotateDelta: { g.allRotate($0) }, onAllHitsDelta: { g.allHits($0) }, onDragState: { g.dragState(lane, $0, $1) },
+                                rotateStepPt: euclideousMixStripRotateStepPt(cells: cells),
+                                onTap: { p in if let i = euclideousStripStepAtX(p.x + padX, columnMinXs: cells.map { $0.minX }, columnW: cells.first?.width ?? 0) { g.tapStep(lane, i) } })
+            .frame(width: w, height: frame.height).offset(x: frame.minX, y: frame.minY)
+    }
+
+    /// §4 — one DRUM row: S · pitch tile · stack · VEL · GATE · NUDGE · A–D. The DRUM row = riff part, SECOND = notes part.
+    private func drumPartRow(second: Bool, f: EuclideousMixV2DrumRowFrames, base: Double) -> some View {
+        let part = second ? EuclideousCardPart.notes : EuclideousCardPart.riff
+        let partIndex = 2 * lane + (second ? 1 : 0)
+        // §4.2 the pitch tile's on-state: DRUM = riffOn (PLAY DRUM); SECOND = swapOn && notesOn (PLAY SWAP — off when there's no second drum), inert when !swapOn
+        let swapOn = line.swapOnResolved
+        let on = second ? (swapOn && line.notesOnResolved) : line.riffOnResolved
+        let inert = second && !swapOn
+        let mask = second ? line.notesOutMaskResolved(lane: lane) : line.riffOutMaskResolved(lane: lane)
+        let partDim = (!on || partSoloDim(second)) && !inert   // §4.7: an off / silenced part dims stack/VEL/GATE/NUDGE; inert handles its own 60 %
+        func own(_ e: EuclideousMixV2Element) -> Double { euclideousMixV2OwnOpacity(laneDimmed: laneDim, partDimmed: partDim || inert, element: e) }
+        let holdDim = !heldOutputs.isEmpty && !heldOutputs.contains { o in mask & (UInt8(1) << UInt8(o)) != 0 }
+        let drumNote = euclideousDrumNote(line, lane: lane)
+        let pitchNote = second ? line.swapNoteResolved(lane: lane) : drumNote
+        return ZStack(alignment: .topLeading) {
+            EuclideousMixV2SoloButton(lane: lane, part: partIndex, notes: second, latched: (input.partSoloLatched >> UInt8(partIndex)) & 1 != 0, drumFrames: f,
+                                      onDown: { callbacks.partSoloDown(partIndex) }, onUp: { callbacks.partSoloUp(partIndex, $0) })
+                .offset(x: f.soloTarget.minX, y: f.soloTarget.minY).accessibilitySortPriority(base)
+            EuclideousMixV2DrumPitchTile(lane: lane, second: second, note: pitchNote, on: on, inert: inert, layer: line.swapModeResolved == .layer, accent: accent, size: f.pitch.size) { callbacks.toggleOn(lane, part) }
+                .offset(x: f.pitch.minX, y: f.pitch.minY).accessibilitySortPriority(base - 1)
+            EuclideousMixV2StackAX(lane: lane, notes: second, area: f.stack, input: input).accessibilitySortPriority(base - 2)
+            EuclideousMixV2FieldTile(kind: .velocity, notes: second, value: euclideousMixSliderValue(of: line, kind: .velocity, notes: second), accent: accent, size: f.vel.size, dimmed: own(.vel) < 1,
+                                     onEditStep: { newStep, mutate in callbacks.editStep(lane, newStep, mutate) })
+                .offset(x: f.vel.minX, y: f.vel.minY).accessibilitySortPriority(base - 3)
+            EuclideousMixV2FieldTile(kind: .gate, notes: second, value: euclideousMixSliderValue(of: line, kind: .gate, notes: second), accent: accent, size: f.gate.size, dimmed: own(.gate) < 1,
+                                     onEditStep: { newStep, mutate in callbacks.editStep(lane, newStep, mutate) })
+                .offset(x: f.gate.minX, y: f.gate.minY).accessibilitySortPriority(base - 4)
+            EuclideousMixV2NudgeTile(lane: lane, second: second, value: second ? line.stackNudgeResolved : line.riffNudgeResolved, accent: accent, size: f.nudge.size, dimmed: own(.oct) < 1,
+                                     onEditStep: { newStep, mutate in callbacks.editStep(lane, newStep, mutate) })
+                .offset(x: f.nudge.minX, y: f.nudge.minY).accessibilitySortPriority(base - 5)
+            ForEach(0..<4, id: \.self) { o in
+                EuclideousMixV2OutButton(output: o, on: euclideousJackIsPlugged(mask: mask, output: o), notes: second, accent: accent, target: f.outTargets[o].size, circle: f.outCircles[o].size,
+                                         outputMuted: o < input.outputMuted.count && input.outputMuted[o], altRouted: false) { callbacks.toggleOut(lane, part, o) }
+                    .offset(x: f.outTargets[o].minX, y: f.outTargets[o].minY).accessibilitySortPriority(base - 6 - Double(o) * 0.1)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: second ? 0x131418 : 0x1E2025)).frame(width: f.plate.width, height: f.plate.height)
+            .offset(x: f.plate.minX, y: f.plate.minY), alignment: .topLeading)
+        .opacity(holdDim ? EuclideousLaneDimStyle.opacity : 1)
     }
 }
 
@@ -401,12 +507,23 @@ struct EuclideousMixV2SoloButton: View {
     let part: Int
     let notes: Bool
     let latched: Bool
-    let frames: EuclideousMixV2RowFrames
+    let soloTarget: CGRect
+    let tileH: CGFloat
     let onDown: () -> Void
     let onUp: (Bool) -> Void
+    // the melodic and drum row frames both carry a soloTarget + tileH
+    init(lane: Int, part: Int, notes: Bool, latched: Bool, frames: EuclideousMixV2RowFrames, onDown: @escaping () -> Void, onUp: @escaping (Bool) -> Void) {
+        self.init(lane: lane, part: part, notes: notes, latched: latched, soloTarget: frames.soloTarget, tileH: frames.tileH, onDown: onDown, onUp: onUp)
+    }
+    init(lane: Int, part: Int, notes: Bool, latched: Bool, drumFrames f: EuclideousMixV2DrumRowFrames, onDown: @escaping () -> Void, onUp: @escaping (Bool) -> Void) {
+        self.init(lane: lane, part: part, notes: notes, latched: latched, soloTarget: f.soloTarget, tileH: f.tileH, onDown: onDown, onUp: onUp)
+    }
+    init(lane: Int, part: Int, notes: Bool, latched: Bool, soloTarget: CGRect, tileH: CGFloat, onDown: @escaping () -> Void, onUp: @escaping (Bool) -> Void) {
+        self.lane = lane; self.part = part; self.notes = notes; self.latched = latched; self.soloTarget = soloTarget; self.tileH = tileH; self.onDown = onDown; self.onUp = onUp
+    }
 
     var body: some View {
-        let target = frames.soloTarget.size, tileH = frames.tileH
+        let target = soloTarget.size, tileH = self.tileH
         return EuclideousSoloPressable(lane: lane, accent: .clear, latched: latched, tile: target, target: target,
                                        look: { latched, held in
                                            let look = euclideousMixV2SoloLook(latched: latched, heldLook: held)
@@ -579,6 +696,216 @@ struct EuclideousMixV2FieldTile: View {
     private func reset() {
         let n = notes, k = kind
         onEditStep(true) { l in euclideousMixSliderReset(&l, kind: k, notes: n) }
+    }
+}
+
+// MARK: - MIX DRUMS §4.5: the NUDGE tile (bipolar, centre-anchored; the VEL/GATE field's look)
+
+struct EuclideousMixV2NudgeTile: View {
+    let lane: Int
+    let second: Bool               // false = the DRUM row (riffNudge), true = the SECOND DRUM row (stackNudge)
+    let value: Int                 // −20…+20 ms
+    let accent: Color
+    let size: CGSize
+    let dimmed: Bool
+    let onEditStep: (Bool, @escaping (inout EuclidLine) -> Void) -> Void
+
+    @State private var burst = EuclideousPadUndoBurst()
+    @State private var axis: Bool? = nil   // true = horizontal (moving), false = vertical (ignored)
+    @State private var startValue = 0
+    @State private var lastWritten: Int? = nil
+    @GestureState private var gestureLive = false
+
+    var body: some View {
+        typealias F = EuclideousMixV2FieldLook
+        let text = euclideousMixV2NudgeText(value)
+        let sizes = euclideousMixV2FieldTextSizes(tileWidth: size.width, labelChars: 5, valueChars: text.count)
+        let g = euclideousMixV2NudgeGeometry(size: size, value: value)
+        let accent = self.accent
+        return ZStack {
+            Canvas { ctx, sz in
+                let shape = Path(roundedRect: CGRect(origin: .zero, size: sz), cornerRadius: F.radius)
+                ctx.fill(shape, with: .color(Color(hex: F.groundHex)))
+                var c = ctx; c.clip(to: shape)
+                if g.fill.width > 0 { c.fill(Path(g.fill), with: .color(Color(hex: F.fillHex).opacity(F.fillAlpha))) }   // §4.5 centre → marker, no fill at 0
+                for tf in euclideousMixV2FieldTickFracs {
+                    let x = CGFloat(tf) * sz.width
+                    c.fill(Path(CGRect(x: x - F.tickW / 2, y: sz.height - F.tickH, width: F.tickW, height: F.tickH)), with: .color(Color(hex: F.tickHex)))
+                }
+                c.fill(Path(g.marker), with: .color(accent))
+            }
+            HStack(spacing: 4) {
+                Text("NUDGE").font(.system(size: sizes.label, weight: .semibold, design: .monospaced)).tracking(sizes.label >= 10 ? 0.8 : 1.4)
+                    .foregroundColor(Color(hex: F.labelHex)).lineLimit(1).padding(.horizontal, 3).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: F.groundHex).opacity(sizes.label >= 10 ? 1 : 0.72)))
+                Spacer(minLength: 0)
+                Text(text).font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: F.valueHex)).lineLimit(1)
+                    .padding(.horizontal, 3).padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: F.valueBackingRadius).fill(Color(hex: F.valueBackingHex).opacity(F.valueBackingAlpha)))
+            }
+            .padding(.horizontal, 6).allowsHitTesting(false)
+        }
+        .frame(width: size.width, height: size.height)
+        .opacity(dimmed ? EuclideousLaneDimStyle.opacity : 1)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 4)
+            .updating($gestureLive) { _, live, _ in live = true }
+            .onChanged { d in
+                if axis == nil {
+                    axis = abs(d.translation.width) >= abs(d.translation.height)
+                    if axis == true { startValue = value; lastWritten = nil; burst.touchDown(at: now()) }
+                }
+                guard axis == true else { return }
+                let v = euclideousMixV2NudgeDrag(start: startValue, translationX: d.translation.width, trackWidth: size.width)
+                if v == lastWritten { return }
+                lastWritten = v; write(v, newStepAlways: false)
+            }
+            .onEnded { _ in finish() })
+        .onChange(of: gestureLive) { live in if !live { finish() } }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { write(0, newStepAlways: true) })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(EuclideousMixV2AX.nudge(second: second, value: value))
+        .accessibilityAdjustableAction { dir in write(max(-20, min(20, value + (dir == .increment ? 1 : -1))), newStepAlways: true) }
+        .accessibilityAction(named: EuclideousMixAX.reset) { write(0, newStepAlways: true) }
+    }
+    private func finish() { if axis == true { burst.touchEnd(at: now()) }; axis = nil; lastWritten = nil }
+    private func write(_ v: Int, newStepAlways: Bool) {
+        let newStep = newStepAlways ? true : burst.nextWriteNeedsNewStep()
+        let s = second
+        onEditStep(newStep) { l in if s { l.stackNudge = v } else { l.riffNudge = v } }
+    }
+}
+
+// MARK: - MIX DRUMS §4.2: the pitch tile (the part's toggle) — number over note name
+
+struct EuclideousMixV2DrumPitchTile: View {
+    let lane: Int
+    let second: Bool
+    let note: UInt8
+    let on: Bool
+    let inert: Bool      // §4.2: the SECOND DRUM tile with swapOn false — "OFF", 60 %, no tap
+    let layer: Bool      // §4.2: a LAYER second drum shows "+" before the number
+    let accent: Color
+    let size: CGSize
+    let onTap: () -> Void
+
+    var body: some View {
+        let radius: CGFloat = 6
+        return ZStack {
+            background(radius: radius)
+            if inert {
+                Text("OFF").font(.system(size: 10, weight: .heavy, design: .monospaced)).tracking(0.1 * 10).foregroundColor(Color(hex: 0x6E7480))
+            } else {
+                VStack(spacing: 1) {
+                    Text((second && layer ? "+" : "") + "\(Int(note))").font(.system(size: 15, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: numberHex))
+                    Text(euclideousNoteViewName(note, flatKey: false)).font(.system(size: 7.5, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: nameHex).opacity(nameAlpha))
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .opacity(inert ? 0.6 : 1)
+        .contentShape(Rectangle())
+        .allowsHitTesting(!inert)
+        .onTapGesture { onTap() }
+        .transaction { $0.animation = nil }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(EuclideousMixV2AX.pitchTile(second: second, note: note, layer: layer, inert: inert))
+        .accessibilityValue(inert ? "" : (on ? "on" : "off"))
+        .accessibilityAddTraits(.isButton)
+    }
+    // §4.2 colours
+    private var numberHex: UInt32 { inert ? 0x6E7480 : (on ? (second ? 0xF2F4F7 : 0x0D0F14) : 0x8A909A) }
+    private var nameHex: UInt32 { on ? (second ? 0x8A909A : 0x0D0F14) : 0x8A909A }
+    private var nameAlpha: Double { (on && !second) ? 0.62 : 1 }   // DRUM-row ON name is ink @ 62 %
+    @ViewBuilder private func background(radius: CGFloat) -> some View {
+        if inert {
+            RoundedRectangle(cornerRadius: radius).fill(Color(hex: 0x1F2127))
+                .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color(hex: 0x33363E), lineWidth: 1))
+        } else if second {
+            RoundedRectangle(cornerRadius: radius).fill(on ? accent.opacity(0.2) : Color(hex: 0x1F2127))
+                .overlay(RoundedRectangle(cornerRadius: radius).inset(by: 0.75).strokeBorder(accent.opacity(on ? 1 : 0.45), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5])))
+        } else {
+            RoundedRectangle(cornerRadius: radius).fill(on ? accent : Color(hex: 0x1F2127))
+                .overlay(on ? nil : RoundedRectangle(cornerRadius: radius).inset(by: 0.75).strokeBorder(accent.opacity(0.45), lineWidth: 1.5))
+        }
+    }
+}
+
+// MARK: - MIX DRUMS §5: the DRUM band's live canvas — a full-width strip + the two drum-row stacks (no pool/fork/HITS-STEPS)
+
+struct EuclideousMixV2DrumBandCanvas: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let lane: Int
+    let band: EuclideousMixV2BandFrames
+    let drum: EuclideousMixV2DrumBandFrames
+    let layout: EuclideousMixV2Layout
+    let input: EuclideousMixV2Input
+    let laneDim: Bool
+    let partDim: [Bool]   // [drum (riff), second (notes)]
+
+    var body: some View {
+        typealias S = EuclideousMixV2StripMetrics
+        let feed = input.strips[lane]
+        let line = lane < input.lines.count ? input.lines[lane] : EuclidLine(noteSel: .all)
+        let partOn = [line.riffOnResolved, line.swapOnResolved && line.notesOnResolved]
+        let model = input.rolls
+        let clock = input.clock, beatAt = input.beatAt, mode = input.stripMode
+        let accent = input.accents[lane % input.accents.count], dim = laneDim, partDim = self.partDim
+        let cells = euclideousMixStripCells(strip: drum.stripSteps, steps: feed.n, mode: mode)
+        let band = self.band, lane = self.lane, drum = self.drum
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !input.live)) { tl in
+            Canvas { ctx, size in
+                let nowBeat = beatAt(tl.date)
+                // the full-width strip frame (never dimmed)
+                ctx.fill(Path(roundedRect: drum.stripFrame, cornerRadius: S.frameRadius), with: .color(Color(hex: S.frameFillHex)))
+                ctx.stroke(Path(roundedRect: drum.stripFrame.insetBy(dx: 0.5, dy: 0.5), cornerRadius: S.frameRadius - 0.5), with: .color(accent.opacity(S.frameBorderAlpha)), lineWidth: 1)
+                let liveBeat = clock.anchor + tl.date.timeIntervalSince(clock.anchorAt) * clock.tempo / 60.0
+                let running = clock.playing && feed.lanePlaying && !(feed.mutedAt?(liveBeat) ?? false)
+                let raw = (feed.fill?.active ?? false)
+                    ? euclideousLaneCometChainRaw(beat: liveBeat, n: feed.n, dir: feed.dir, sub: feed.sub, chains: feed.chains ?? .off, legacySpanBeats: 0, fill: feed.fill)
+                    : (feed.chains.map { euclideousLaneCometChainRaw(beat: liveBeat, n: feed.n, dir: feed.dir, sub: feed.sub, chains: $0, legacySpanBeats: 0) }
+                        ?? euclidCometRaw(mTickBeat: liveBeat, sub: feed.sub, spanBeats: 0, n: feed.n, dir: feed.dir))
+                let legIdx = min(max(0, feed.legs.count - 1), euclideousStripLegIndex(raw: running ? raw : 0, n: feed.n, legCount: feed.legs.count))
+                let stepList = feed.legs.isEmpty ? [] : euclideousMixStripSteps(hits: feed.legs[legIdx].hits)
+                let current = euclideousMixStripCurrent(raw: raw, steps: feed.n, dir: feed.dir, running: running)
+                for (i, cell) in cells.enumerated() where i < stepList.count {
+                    let look = euclideousMixV2CellLook(isHit: stepList[i].isHit, isCurrent: current == i)   // §5.1 drum hit looks (swap/layer/rest/moved) are a slice-6 follow-up
+                    let shape = Path(roundedRect: cell, cornerRadius: S.radius)
+                    switch look.fill {
+                    case .solid(let hex): ctx.fill(shape, with: .color(Color(hex: hex)))
+                    case .lane(let a): ctx.fill(shape, with: .color(accent.opacity(a)))
+                    }
+                    if look.glow { var gc = ctx; gc.addFilter(.shadow(color: accent, radius: S.glow, x: 0, y: 0)); gc.fill(shape, with: .color(accent)) }
+                    if look.bottomLine { var c = ctx; c.clip(to: shape); c.fill(Path(CGRect(x: cell.minX, y: cell.maxY - S.bottomLine, width: cell.width, height: S.bottomLine)), with: .color(accent)) }
+                }
+                // below the strip: ONE dim; the two drum-row stacks (no pool, no fork)
+                var below = ctx
+                if dim { below.opacity = EuclideousLaneDimStyle.opacity }
+                for k in 0..<2 {
+                    let row = k == 0 ? drum.drum : drum.second
+                    let notes = model.model.parts[2 * lane + k]
+                    let cellsNow = euclideousMixV2StackCells(notes: notes, nowBeat: nowBeat)
+                    let frames = euclideousMixV2StackFrames(tile: row.stack)
+                    var c = below
+                    c.opacity = below.opacity * euclideousMixV2OwnOpacity(laneDimmed: dim, partDimmed: !partOn[k] || partDim[k], element: .stack)
+                    typealias K = EuclideousMixV2StackMetrics
+                    for (i, f) in frames.enumerated() {
+                        let shape = Path(roundedRect: f, cornerRadius: K.radius)
+                        switch cellsNow[i] {
+                        case .unlit: c.fill(shape, with: .color(Color(hex: partOn[k] ? K.unlitOnHex : K.unlitOffHex)))
+                        case .silent:
+                            c.fill(shape, with: .color(Color(hex: partOn[k] ? K.unlitOnHex : K.unlitOffHex)))
+                            c.stroke(Path(roundedRect: f.insetBy(dx: K.silentLine / 2, dy: K.silentLine / 2), cornerRadius: max(0, K.radius - 0.5)), with: .color(accent), lineWidth: K.silentLine)
+                        case .lit:
+                            var gc = c; gc.addFilter(.shadow(color: accent, radius: K.glow, x: 0, y: 0)); gc.fill(shape, with: .color(accent))
+                        }
+                    }
+                }
+                _ = band   // band kept for symmetry with the melodic canvas signature
+            }
+            .frame(width: band.inner.width, height: band.inner.height)
+        }
+        .frame(width: band.inner.width, height: band.inner.height)
     }
 }
 

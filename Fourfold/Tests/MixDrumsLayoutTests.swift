@@ -60,6 +60,35 @@ final class MixDrumsLayoutTests: XCTestCase {
         XCTAssertTrue(b.floored, "a narrow panel flags the floor")
     }
 
+    // §7 test 7 — the NUDGE tile's geometry: marker and centre fill at −20, 0, +6, +20; a full-width drag spans the range; text.
+    func testNudgeTileText() {
+        XCTAssertEqual(euclideousMixV2NudgeText(0), "0ms")
+        XCTAssertEqual(euclideousMixV2NudgeText(6), "+6ms")
+        XCTAssertEqual(euclideousMixV2NudgeText(-4), "\u{2212}4ms", "U+2212 minus")
+        XCTAssertEqual(euclideousMixV2NudgeText(50), "+20ms", "clamp"); XCTAssertEqual(euclideousMixV2NudgeText(-50), "\u{2212}20ms")
+    }
+    func testNudgeTileGeometry() {
+        let sz = CGSize(width: 92, height: 41)
+        let mid: CGFloat = 46
+        let g0 = euclideousMixV2NudgeGeometry(size: sz, value: 0)
+        XCTAssertEqual(g0.marker.midX, mid, accuracy: eps, "0 ⇒ marker at centre"); XCTAssertEqual(g0.fill, .zero, "0 ⇒ no fill")
+        let gLo = euclideousMixV2NudgeGeometry(size: sz, value: -20)
+        XCTAssertEqual(gLo.marker.midX, 0, accuracy: eps, "−20 ⇒ marker at the left edge")
+        XCTAssertEqual(gLo.fill.minX, 0, accuracy: eps); XCTAssertEqual(gLo.fill.width, mid, accuracy: eps, "fill centre → left")
+        let gHi = euclideousMixV2NudgeGeometry(size: sz, value: 20)
+        XCTAssertEqual(gHi.marker.midX, 92, accuracy: eps, "+20 ⇒ marker at the right edge")
+        let g6 = euclideousMixV2NudgeGeometry(size: sz, value: 6)
+        XCTAssertEqual(g6.marker.midX, (6 + 20.0) / 40 * 92, accuracy: eps, "+6 ⇒ (v+20)/40 × width")
+        XCTAssertEqual(g6.fill.minX, mid, accuracy: eps); XCTAssertEqual(g6.fill.width, g6.marker.midX - mid, accuracy: eps, "fill centre → marker")
+    }
+    func testNudgeTileDragSpansRange() {
+        // a full-width drag from 0 reaches ±20
+        XCTAssertEqual(euclideousMixV2NudgeDrag(start: 0, translationX: 92, trackWidth: 92), 20)
+        XCTAssertEqual(euclideousMixV2NudgeDrag(start: 0, translationX: -92, trackWidth: 92), -20)
+        XCTAssertEqual(euclideousMixV2NudgeDrag(start: 0, translationX: 0, trackWidth: 92), 0)
+        XCTAssertEqual(euclideousMixV2NudgeDrag(start: 10, translationX: 92 / 40 * 5, trackWidth: 92), 15, "1 ms per width/40")
+    }
+
     // the four bands' panel-space tops are the shared layout's (unchanged).
     func testBandFramesAreTheSharedBand() {
         let lay = euclideousMixV2Layout(size: land)
