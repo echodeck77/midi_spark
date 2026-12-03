@@ -1232,6 +1232,12 @@ struct EuclideousPage: View {
     // a migration.
     @State private var singleTouchedLanes: Set<Int> = []
     @State private var allRowsTouched = false
+    // GESTURE HINT (Paul 2026-12-02): a per-lane 0.3 s hold timer that drives `singleTouchedLanes` — the lane STRIP's own
+    // built-in `touched` scale-up (EuclidLaneBox, `.scaleEffect(touched ? 1.07 : …)`) which was inert because nothing set these
+    // sets. A finger on the comet strip inserts the lane only once it has been DOWN past `EuclideousRingPress.holdSeconds`, so a
+    // tap (toggling a hit, released well under 0.3 s) cancels the timer and never scales the strip — only the strip reacts, not
+    // the whole card. `euclidStripTouchHold(_:down:)` is the one driver, wired into the strip's `onDragState`.
+    @State private var euclidStripHoldTask: [Task<Void, Never>?] = [nil, nil, nil, nil]
     // RHYTHM GESTURE CONTROLS (Paul 2026-10-14: "pulling up add hits, down removes hits, left and right are
     // offset — these existing controls exist in euclid mask") — re-enables the main step-box row's own
     // `EuclidGesturePad` (NEUTERED back on 2026-10-09 when the 4 square pads, later the 6 sliders, took over
@@ -2128,13 +2134,10 @@ struct EuclideousPage: View {
             if mixPanelShows {
                 EuclideousStackBreak { AnyView(mixPanel(size: page.lanes[0].union(page.lanes[3]).size)) }.offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
             } else {
-                // GESTURE HINT — HOLD LIFT (Paul 2026-12-02): a card lifted by a hold rises above its three neighbours so the
-                // grown edge + glow are never clipped under an adjacent card (zIndex is a sibling-order concern, so it lives here,
-                // not inside the card). `.offset` is unaffected by zIndex, so the gesture-before-offset rule still holds.
-                EuclideousStackBreak { AnyView(laneCardSided(0, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[0].minX, y: page.lanes[0].minY).zIndex(euclideousLaneLifted[0] ? 1 : 0)
-                EuclideousStackBreak { AnyView(laneCardSided(1, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[1].minX, y: page.lanes[1].minY).zIndex(euclideousLaneLifted[1] ? 1 : 0)
-                EuclideousStackBreak { AnyView(laneCardSided(2, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[2].minX, y: page.lanes[2].minY).zIndex(euclideousLaneLifted[2] ? 1 : 0)
-                EuclideousStackBreak { AnyView(laneCardSided(3, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[3].minX, y: page.lanes[3].minY).zIndex(euclideousLaneLifted[3] ? 1 : 0)
+                EuclideousStackBreak { AnyView(laneCardSided(0, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
+                EuclideousStackBreak { AnyView(laneCardSided(1, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[1].minX, y: page.lanes[1].minY)
+                EuclideousStackBreak { AnyView(laneCardSided(2, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[2].minX, y: page.lanes[2].minY)
+                EuclideousStackBreak { AnyView(laneCardSided(3, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[3].minX, y: page.lanes[3].minY)
             }
             // RESETS V3 §4: the ALL row (the document-level reset chain) sits in the reserved rect above the four lane cards while the RESETS tab is selected.
             if pageTab == .resets, !mixPanelShows, page.allRowRect != .zero {
@@ -3203,6 +3206,7 @@ struct EuclideousPage: View {
                       onDragState: { point, allRows in
                           lockCometTouch(idx, lane: euclidStripRhythmTarget(idx), down: point != nil, all: allRows)   // LANE LOCK 6.2: a finger on the comet bar writes lock fields too
                           euclidStripDragState(idx, point)
+                          euclidStripTouchHold(idx, down: point != nil)   // GESTURE HINT (Paul 2026-12-02): hold ≥ 0.3 s → scale this lane's strip (not on a tap)
                       },
                       // TAP A STEP (2026-11-08): one tap toggles that step's hit. A lane borrowing RHYTHM (COPY / FILL) has no pattern of its own to edit by position, so its taps do nothing.
                       onTapStep: { i in if gestureLane == idx { tapStep(idx, i) } },
@@ -3490,12 +3494,7 @@ struct EuclideousPage: View {
         if euclideousRandomMode || euclideousLockMode { return AnyView(laneCard(idx, width: width, height: height)) }
         _ = cardFlipTick                                           // the tick's bump is what re-evaluates this once the last card has turned
         guard let start = cardFlipStart, euclideousCardFlipIsLive(since: Date().timeIntervalSince(start), reduceMotion: reduceMotion) else {
-            // GESTURE HINT — HOLD LIFT (Paul 2026-12-02): the settled, non-flipping card answers a HOLD by lifting (scale + glow),
-            // wired to the 0.3 s hold-crossing so a tap (toggling a hit) never flashes it. Scoped here on purpose — random / lock
-            // mode cards have their OWN feedback (the plain `laneCard` branch above), and a mid-flip card is already animating.
-            return AnyView(pageTabCardView(pageTab, idx, width: width, height: height)
-                .modifier(EuclideousLaneHoldLift(accent: lane100(laneAccents[idx % laneAccents.count]), reduceMotion: reduceMotion,
-                                                 onLift: { lifted in if euclideousLaneLifted[idx] != lifted { euclideousLaneLifted[idx] = lifted } })))
+            return AnyView(pageTabCardView(pageTab, idx, width: width, height: height))
         }
         // PERF (2026-11-18): `flipping: true` freezes each card's strip TimelineView for the turn — both the old and the
         // new tab content render for ~490 ms, so this halves the per-frame strip cost during the flip (the stutter Paul hit).
@@ -4180,10 +4179,6 @@ struct EuclideousPage: View {
     private func lockSpoken(_ idx: Int, _ c: EuclideousLockControl, _ value: String) -> String { euclideousLockAppendSnapWords(value, outlined: lockOn(idx, c)) }
     @State private var lockCometHeld: [[Int]] = [[], [], [], []]
     @State private var lockOverlayHeld: [Bool] = [false, false, false, false]
-    // GESTURE HINT — HOLD LIFT (Paul 2026-12-02): which lane cards are currently lifted by a hold (EuclideousLaneHoldLift reports
-    // the hold-crossing). Only used to raise the lifted card's zIndex in pageBody so it draws OVER its neighbours; the scale/glow
-    // itself lives inside the modifier. Never set during a body eval (only from the gesture's callbacks).
-    @State private var euclideousLaneLifted: [Bool] = [false, false, false, false]
     /// A finger on lane `card`'s comet bar edits `lane`'s pattern (every lane for a two-finger gesture): the locked lanes among them count as held until it lifts — exactly the lanes counted at touch-down / when the gesture widened.
     private func lockCometTouch(_ card: Int, lane: Int, down: Bool, all: Bool) {
         guard card >= 0, card < lockCometHeld.count else { return }
@@ -7746,6 +7741,27 @@ struct EuclideousPage: View {
         guard euclideousEuclidRoot(lines, idx).root != idx else { return }
         if point == nil { rhythmGestureSnapshot[idx] = nil; rhythmOffsetAccum[idx] = 0; rhythmHitsAccum[idx] = 0 }
         else if rhythmGestureSnapshot[idx] == nil { rhythmGestureSnapshot[idx] = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all); rhythmOffsetAccum[idx] = 0; rhythmHitsAccum[idx] = 0 }
+    }
+    /// GESTURE HINT (Paul 2026-12-02): the comet strip's own `onDragState` fires on RAW touch-down (EuclidGesturePad's TouchView),
+    /// so to teach a HOLD without flashing on a tap we gate it by time: a finger DOWN on the strip starts a 0.3 s timer
+    /// (`EuclideousRingPress.holdSeconds`); if it is still down when the timer fires, the lane joins `singleTouchedLanes` and the
+    /// strip scales up (`EuclidLaneBox`'s `touched`). A tap (release < 0.3 s) or any lift cancels the timer, so a hit-toggle never
+    /// scales the strip. A sustained adjustment drag passes 0.3 s and shows the scale too (it IS "in use"). Only the strip reacts.
+    private func euclidStripTouchHold(_ idx: Int, down: Bool) {
+        guard idx >= 0, idx < euclidStripHoldTask.count else { return }
+        if down {
+            // Fire once per touch: `onDragState` reports non-nil on every drag tick, so ignore it if this lane is already armed/held.
+            guard euclidStripHoldTask[idx] == nil, !singleTouchedLanes.contains(idx) else { return }
+            euclidStripHoldTask[idx] = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(EuclideousRingPress.holdSeconds * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                euclidStripHoldTask[idx] = nil
+                _ = singleTouchedLanes.insert(idx)   // held past 0.3 s → the strip scales up (EuclidLaneBox `.scaleEffect(touched…)`)
+            }
+        } else {
+            euclidStripHoldTask[idx]?.cancel(); euclidStripHoldTask[idx] = nil
+            singleTouchedLanes.remove(idx)
+        }
     }
     // ALL-LANES 2-finger variants — mirror MASK's own SIMPLER, direct-mutation model (no edited-pattern
     // rebuild awareness here), a disclosed scope trade-off: a hand-edited lane caught by an all-lanes bump
