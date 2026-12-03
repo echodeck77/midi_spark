@@ -307,8 +307,9 @@ final class PartSoloTests: XCTestCase {
 
     // MARK: DRUM lane — the two drums solo independently (Paul 2026-12-03)
 
-    /// Four lanes with lane 1 a LAYER drum: every hit sounds the MAIN drum (38, PLAY DRUM / riff part) AND the SECOND drum
-    /// (50, PLAY SWAP / notes part), both on the riff BUS (part 0). The other three lanes are the usual melodic ones.
+    /// Four lanes with lane 1 a LAYER drum: every hit sounds the MAIN drum (38, PLAY DRUM / riff part 0) AND the SECOND drum
+    /// (50, PLAY SWAP / notes part 1). MIX DRUMS (2026-12-03, §1.2): the second drum now routes to the NOTES part/bus (not the
+    /// riff), so the feed files it under part 1. The other three lanes are the usual melodic ones.
     private func layeredDrumFourLanes() -> [EuclidLine] {
         var lines = fourLanes()
         var d = EuclidLine(target: 0, pulses: 8, steps: 8, velocityAbsolute: 100, rate: .r1_4, useRiff: true, riffOn: true, sourceMode: .midi)
@@ -320,10 +321,10 @@ final class PartSoloTests: XCTestCase {
     }
     func testHoldingPlaySwapSolosTheSecondDrumAndPlayDrumTheMainOnADrumLane() {
         let lines = layeredDrumFourLanes()
-        // no solo: lane 1's riff bus (part 0) carries BOTH drums
-        let none = starts(play(state(lines), beats: 6).records).filter { Int($0.part) == 0 }
-        XCTAssertTrue(none.contains { !$0.isSecondDrum }, "no solo: the main drum sounds")
-        XCTAssertTrue(none.contains { $0.isSecondDrum }, "no solo: the second drum sounds")
+        // no solo (MIX DRUMS §1.2): the MAIN drum files under the riff part (0), the SECOND drum under the notes part (1)
+        let none = starts(play(state(lines), beats: 6).records)
+        XCTAssertTrue(none.contains { Int($0.part) == 0 && !$0.isSecondDrum }, "no solo: the main drum on the riff part")
+        XCTAssertTrue(none.contains { Int($0.part) == 1 && $0.isSecondDrum }, "no solo: the second drum on the notes part")
         // hold PLAY SWAP — the notes part of lane 1 (bit 1): ONLY the second drum survives (the main and every other lane drop)
         let swap = play(state(lines), beats: 6, live: { _ in Live(lane: 0, part: 1 << 1) })
         let swapHits = starts(swap.records)
