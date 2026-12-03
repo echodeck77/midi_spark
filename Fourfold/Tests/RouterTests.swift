@@ -3865,7 +3865,7 @@ final class RouterTests: XCTestCase {
     /// Acceptance #5 (literal): NOTES VEL offsets the lit notes' own velocity, never the riff note's — and a
     /// riff/lit pitch collision sounds ONCE, at the riff's own velocity (the riff layer's `addPitch` always
     /// runs first, so first-insertion-wins dedup gives this for free, not a special case).
-    func testEuclideousNotesVelOffsetsLitNotesOnlyAndCollisionSoundsOnceAtRiffVelocity() {
+    func testEuclideousNotesVelOffsetsLitNotesOnlyAndCollisionSoundsOnceAtTheLouderVelocity() {
         func onsFor(ranks: [Int], litMask: UInt8, offset: Int) -> [(note: UInt8, vel: UInt8)] {
             var c = Machine(machineID: "gold", type: .euclid)
             c.paramsA.euclideousRiff = EuclideousRiff(steps: 1, ranks: ranks)
@@ -3887,11 +3887,13 @@ final class RouterTests: XCTestCase {
         XCTAssertEqual(distinct[0].note, 60); XCTAssertEqual(Int(distinct[0].vel), 120, "lit note: velocityAbsolute(100) + notesVelOffset(20)")
         XCTAssertEqual(distinct[1].note, 64); XCTAssertEqual(Int(distinct[1].vel), 100, "riff note: velocityAbsolute alone, unaffected by notesVelOffset")
         // Riff resolves rank1 (pool[0]=60); rank1 is ALSO lit with the SAME +20 offset — the identical pitch
-        // from both layers must collapse to exactly ONE note-on, at the RIFF's own velocity (100), not 120.
+        // from both layers must collapse to exactly ONE note-on. HIGHEST VELOCITY WINS (Paul 2026-11-27): the
+        // collision sounds at the LOUDER of the two velocities — here the lit note's 120 (riff 100 + offset 20),
+        // not the riff's 100 (the old "riff addPitch runs first ⇒ riff wins" rule was superseded by that change).
         let collision = onsFor(ranks: [1], litMask: 0b0000_0001, offset: 20)
         XCTAssertEqual(collision.count, 1, "a riff/lit pitch collision sounds once, not twice")
         XCTAssertEqual(collision[0].note, 60)
-        XCTAssertEqual(Int(collision[0].vel), 100, "the collision sounds at the RIFF's own velocity, since the riff layer's addPitch always runs first")
+        XCTAssertEqual(Int(collision[0].vel), 120, "the collision sounds at the LOUDER velocity (the lit note's 120) — HIGHEST VELOCITY WINS, Paul 2026-11-27")
     }
 
     /// `notesOn: false` silences the whole notes layer while the riff is off — the lit bits themselves are

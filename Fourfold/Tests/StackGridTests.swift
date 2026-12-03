@@ -148,9 +148,10 @@ final class StackGridTests: XCTestCase {
         XCTAssertEqual(euclideousStackAxisSpec(.top).topKind, 2, "TOP is the NOTES key's TOP box"); XCTAssertEqual(euclideousStackAxisSpec(.topMinus1).topKind, 3); XCTAssertEqual(euclideousStackAxisSpec(.topMinus2).topKind, 4)
         for row in [EuclideousStackRow.top, .topMinus1, .topMinus2] { XCTAssertEqual(euclideousStackAxisSpec(row).name, "", "the label alone, no second line") }
     }
-    func testTheHeaderSwitchIsRiffThenStackAndOpensOnRiff() {
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label }, ["RIFF", "STACK"]); XCTAssertEqual(EuclideousRiffPanelTab.opening, .riff)
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken }, ["Riff", "Stack"])
+    func testTheHeaderSwitchIsRiffThenStackThenDrumAndOpensOnRiff() {
+        // DRUM GRID (2026-12-01) added the DRUM tab to the riff panel's header switch; it opens on RIFF as before.
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label }, ["RIFF", "STACK", "DRUM"]); XCTAssertEqual(EuclideousRiffPanelTab.opening, .riff)
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken }, ["Riff", "Stack", "Drum"])
     }
     func testTheNotesTabIsCalledStackInTheTabStrip() {
         XCTAssertEqual(EuclideousPageTab.notes.label, "STACK"); XCTAssertEqual(EuclideousPageTab.notes.spokenName, "Stack")
