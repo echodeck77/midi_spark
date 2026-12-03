@@ -9784,6 +9784,21 @@ let euclideousStackGridChanceSalt: UInt64 = 0x5354_414B_4752_4944   // "STAKGRID
     chance >= 100 || euclideousGridChanceRoll(lane: lane, step: step, coord: coord, salt: salt) < chance
 }
 
+// MARK: - DRUM GRID AMD 2 — per-drum CHANCE (§7, §10.4)
+
+/// §7.2 the drum CHANCE salt — distinct from RIFFGRID / STAKGRID / NOTES / DRUMVARI (shares "DRUM" with DRUMVARI but the low word differs, so the 64-bit mix input never collides).
+let euclideousDrumChanceSalt: UInt64 = 0x4452_554D_4348_4E43   // "DRUMCHNC"
+/// §10.4 — does a drum note sound? `role` 0 = the MAIN drum (drumChance), 1 = the SECOND drum (secondChance). Keyed (lane, step-since-rhythm-origin, role) with the drum salt, via the grid-chance idiom: chance 100 ⇒ always (NO RNG call ⇒ byte-identical), 0 ⇒ never. Replay-exact, allocation-free.
+@inline(__always) func euclideousDrumNotePasses(lane: Int, step: Int64, role: Int, chance: Int) -> Bool {
+    euclideousGridChanceAllows(chance: chance, lane: lane, step: step, coord: role, salt: euclideousDrumChanceSalt)
+}
+/// §7.1/§7.5 — roll once for a drum note; returns the gate AND, when the axis is under 100 (§1.2), a FIRED/DROPPED cell event (grid kind 2, axis = role, index = lane) for the % toggle's cells.
+func euclideousDrumChanceRoll(lane: Int, step: Int64, role: Int, onBeat: Double, chance: Int) -> (pass: Bool, event: GridChanceEvent?) {
+    let pass = euclideousDrumNotePasses(lane: lane, step: step, role: role, chance: chance)
+    guard chance < 100 else { return (pass, nil) }
+    return (pass, GridChanceEvent(onBeat: onBeat, grid: 2, axis: UInt8(role), index: UInt8(max(0, min(3, lane))), fired: pass))
+}
+
 /// §9.2 / §2.1: does a riff hit sound? `rank` is the played rank (1…8, after holds/LOOP/TUTTI, before octave/transpose);
 /// `column` is the riff position it read (0…7). The riff grid's active axis decides — POSITION → `riffColumn[column]`,
 /// else RANK → `riffRank[rank-1]`. A rest (rank < 1) under the RANK axis always passes (rank chance needs a rank). All 100 ⇒ true.

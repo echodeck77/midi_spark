@@ -65,8 +65,9 @@ final class GridChanceEventRing {
 /// Main-thread state behind the % toggle's cells: per (grid, axis, cell) the newest roll's display-clock onset + result. Pure — fed with drained events (stamped to the display clock), read with `now`. 2 grids × 2 axes × 8 cells, flat.
 struct GridChanceFlashModel: Equatable {
     static let frameTol = 1.0 / 60.0           // §3.4: two events a frame apart count as "the same frame"
-    private var onsetAt = [Double](repeating: -.infinity, count: 32)   // slot = grid·16 + axis·8 + cell
-    private var fired   = [Bool](repeating: false, count: 32)
+    // slot = grid·16 + axis·8 + cell. DRUM GRID AMD 2 (§7.5): a THIRD grid kind 2 (the drum % toggle) lands at slots 32…43 (axis = role 0/1, cell = lane 0…3), so the arrays are 48 wide (was 32 for the two riff/stack grids).
+    private var onsetAt = [Double](repeating: -.infinity, count: 48)
+    private var fired   = [Bool](repeating: false, count: 48)
 
     @inline(__always) private static func slot(grid: Int, axis: Int, cell: Int) -> Int { grid * 16 + axis * 8 + min(7, max(0, cell)) }
 
@@ -91,5 +92,5 @@ struct GridChanceFlashModel: Equatable {
         return onsetAt[s].isFinite ? (onsetAt[s], fired[s]) : nil
     }
     /// Forget everything (a transport restart / document load): the cells should not flash a beat that is about to come round again.
-    mutating func clear() { onsetAt = [Double](repeating: -.infinity, count: 32); fired = [Bool](repeating: false, count: 32) }
+    mutating func clear() { onsetAt = [Double](repeating: -.infinity, count: 48); fired = [Bool](repeating: false, count: 48) }
 }

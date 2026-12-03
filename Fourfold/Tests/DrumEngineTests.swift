@@ -318,6 +318,35 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertEqual(allOns, offs, "every hit across the rate change has its note-off")
     }
 
+    // AMD 2 §7 — per-drum CHANCE: drumChance 0 silences the MAIN drum only (the LAYER second still sounds); secondChance 0 silences the SECOND only; the roll is replay-exact.
+    private func layerLine() -> EuclidLine {
+        var l = drumLine(note: 38); l.riffOn = true; l.notesOn = true   // notesOn = PLAY SWAP (the second drum)
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapHits = 7; l.swapOf = 7   // a distinct second-drum note, on every step
+        return l
+    }
+    func testDrumChanceSilencesMainOnly() {
+        var l = layerLine(); l.drumChance = 0
+        let ons = run(state([l]), beats: 16).laneOns(0)
+        XCTAssertFalse(ons.isEmpty)
+        XCTAssertTrue(ons.allSatisfy { $0.note != 38 }, "drumChance 0 silences every MAIN drum note (38)")
+        XCTAssertTrue(ons.contains { $0.note == 50 }, "the SECOND drum (secondChance 100) still sounds")
+    }
+    func testSecondChanceSilencesSecondOnly() {
+        var l = layerLine(); l.secondChance = 0
+        let ons = run(state([l]), beats: 16).laneOns(0)
+        XCTAssertTrue(ons.contains { $0.note == 38 }, "the MAIN drum still sounds")
+        XCTAssertTrue(ons.allSatisfy { $0.note != 50 }, "secondChance 0 silences the SWAP/LAYER second drum (50)")
+    }
+    func testChanceLeavesNoStuckNoteAndIsReplayExact() {
+        var l = layerLine(); l.drumChance = 50; l.secondChance = 50
+        let a = run(state([l]), beats: 16), b = run(state([l]), beats: 16)   // §7.2 replay-exact: same document ⇒ same output
+        XCTAssertEqual(a.events.map { "\($0.sample)\($0.cable)\($0.status)\($0.note)\($0.vel)" }, b.events.map { "\($0.sample)\($0.cable)\($0.status)\($0.note)\($0.vel)" })
+        let onCount = a.events.filter { $0.status == 0x90 && $0.vel > 0 }.count
+        let offCount = a.events.filter { $0.status == 0x80 || ($0.status == 0x90 && $0.vel == 0) }.count
+        XCTAssertEqual(onCount, offCount, "every surviving note-on has its note-off; a silenced note opens none")
+        XCTAssertLessThan(onCount, run(state([layerLine()]), beats: 16).events.filter { $0.status == 0x90 && $0.vel > 0 }.count, "chance 50 sounds fewer notes than chance 100")
+    }
+
     // §3.4 REPEAT (X): while ON, the lane stops its own pattern and replays its LAST struck hit at the host-grid division; OFF resumes; nothing since transport start ⇒ silent.
     func testRepeat() {
         func box(_ repeatStep: Int?) -> SnapshotBox {

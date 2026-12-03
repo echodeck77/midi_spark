@@ -3963,6 +3963,7 @@ final class Router {
                     var swapSuppressMainSrc = false, secondDrumIsRest = false
                     var secondDrumPitchIdx = -1
                     var secondDrumSourceGap = 0.0
+                    var pitchChanceSilent: UInt16 = 0   // DRUM GRID AMD 2 §7: bit j set ⇒ pitch j failed its drum/second CHANCE roll — its wire note-on/off is skipped (the counters + ECHO still saw it). Per-tick scratch; 0 ⇒ byte-identical.
                     if kitLane {
                         fillKitPool(lineIndex)   // KIT SOURCE §2.1: the pool is the 8 kit notes; no CANON / sources / stacked build
                         // DRUM COUNT (ferry 2026-12-02): the second-drum decision moved BELOW the per-tick phase (it needs `ph`/`isHit`/`cy`), to the DRUM COUNT block after `isHit`.
@@ -5095,9 +5096,10 @@ final class Router {
                             // DRUM GRID §3.2: VARIATION (Y) — a per-hit chance to DROP (silence; the SILENCE guard below closes legato, the walk already advanced) or GHOST (force the ghost role velocity below; single strike) this drum hit.
                             // splitmix64 keyed on (lane, hit ordinal since the RHYTHM origin — the closed form SWAP uses), replay-exact; independent of the SWAP count. Level 0 (neutral) ⇒ keep ⇒ byte-identical.
                             var hitForcedGhost = false
+                            // DRUM GRID AMD 2 §7.6: the hit ordinal since the RHYTHM origin — the SAME step VARIATION uses — fed to BOTH VARIATION and the per-drum CHANCE roll so they are coherent (distinct salts ⇒ independent values). Drum lane only (a closed form, no alloc; off the golden/stress/alloc path, which has no drum lane).
+                            let viStep: Int64 = kitLane ? Int64(chains.hitsBefore(tick, sub: sub, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits)) : 0
                             if kitLane, pitchCount > 0, isHit, euclideousKit.padVariation(lineIndex) > 0 {   // DRUM COUNT: VARIATION is the MAIN hit's (isHit); a rest-target second drum is not re-rolled (§2.5 limit — it follows the target, not the source).
-                                let vi = chains.hitsBefore(tick, sub: sub, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits)
-                                switch euclideousDrumVariationDecision(level: euclideousKit.padVariation(lineIndex), lane: lineIndex, step: Int64(vi)) {
+                                switch euclideousDrumVariationDecision(level: euclideousKit.padVariation(lineIndex), lane: lineIndex, step: viStep) {
                                 case .keep:  break
                                 case .drop:  pitchCount = 0; notesPitchMask = 0
                                 case .ghost: hitForcedGhost = true
@@ -5166,6 +5168,20 @@ final class Router {
                                 euclideousEchoCurrent[lineIndex].append(count: pitchCount, from: pitches, ranks: pitchRank)
                             }
 
+                            // DRUM GRID AMD 2 §7: per-drum CHANCE — the LAST gate before emitters. Each surviving pitch rolls ONCE (role 0 MAIN vs drumChance / role 1 SECOND vs secondChance, independent) keyed on (lane, the rhythm-origin
+                            // ordinal, role). A fail marks the pitch SILENT (`pitchChanceSilent`) — its wire note-on/off is skipped in the strike loops — but the note still counted for every emitter counter (RATCH/VEL run off the full
+                            // pitchCount below) and the ECHO capture (above) + the REPEAT latch (set in DRUM PRODUCE). mute/solo/mask/VARIATION already ran (a dropped/silenced hit returned at the SILENCE/AVOID guards, so it never rolls or
+                            // flashes a cell). Each roll < 100 flashes the % toggle's cell (§7.5). 100 ⇒ no RNG, no silence, no event ⇒ byte-identical.
+                            if kitLane {
+                                for j in 0..<pitchCount {
+                                    let role = (j == secondDrumPitchIdx) ? 1 : 0
+                                    let chance = role == 1 ? euclideousKit.secondChanceOf(lineIndex) : euclideousKit.drumChanceOf(lineIndex)
+                                    let r = euclideousDrumChanceRoll(lane: lineIndex, step: viStep, role: role, onBeat: mTickBeat, chance: chance)
+                                    if !r.pass { pitchChanceSilent |= UInt16(1) << UInt16(j) }
+                                    if let ev = r.event { gridChanceEventRing.push(ev) }
+                                }
+                            }
+
                             // DRUM LANE STRIP (ferry 2026-12-01, §1.3): the old DRUM LADDER riff+stack collapse and the AMENDMENT 1 LAYER inject that lived here are REMOVED — a drum lane's note(s) are now
                             // synthesised by the DRUM PRODUCE block above (before the SILENCE guard), independent of the riff/stack gather, with the rank set to the middle rung + INTENSITY. `euclideousDrumRiffShift`
                             // is no longer read on a drum lane (§1.3; it stays compiled for the pure mirror test). The LAYER second drum is produced there too, gated by PLAY SWAP (§1.2).
@@ -5187,7 +5203,7 @@ final class Router {
                                 let rollSpace = euclideousDrumRollSpacingBeats   // amd 2 §1.1: a fixed 1/32 note, tempo-locked (independent of rate / step / note-length / gate / gap)
                                 let rollGateCap = 0.8 * rollSpace                // amd 2 §1.2: a roll strike is no longer than 80 % of a 1/32 (= 0.1 beat)
                                 let saveLane = euclideousStrikeLane; euclideousStrikeLane = Int8(lineIndex); defer { euclideousStrikeLane = saveLane }
-                                for j in 0..<pitchCount {
+                                for j in 0..<pitchCount where (pitchChanceSilent >> UInt16(j)) & 1 == 0 {   // §7: a CHANCE-silenced pitch gets no flam/roll (onset demote + deferred loud strike skipped); its onset is suppressed in emitHit too
                                     let ri = Int(euclideousKit.role(lane: lineIndex, rank: max(0, Int(pitchRank[j]) - 1)))
                                     guard ri >= 0, ri < EuclideousDrumRole.allCases.count, finalPitch(pitches[j], oct: 0) != nil else { continue }
                                     // amd 2 §3: the role this hit SOUNDS — a lonely flam/roll demotes to ACCENT (one full-velocity strike). `nextHitGapBeats` is the base chain pattern's gap (mask-oblivious); FILL/ALT not counted (device-owed).
@@ -5229,6 +5245,8 @@ final class Router {
                                 let maskedChancePassed = emitLane == ownLineIndex && ownMaskedChancePassed   // the mask is a lane's own generation: a traded-in hit is never masked
                                 let lanesSeqMuted = emitLane == ownLineIndex ? ownLanesSeqMuted : tradeLaneIsSilenced(emitLane, atBeat: mTickBeat)
                                 let nvSent = emitLane == ownLineIndex ? ownNvSent : (isEuclideousRow && chopMask(cell, m: mTickBeat, S: S, base: riffBus | notesBus) != 0)
+                                // DRUM GRID AMD 2 §7: pitch j is CHANCE-silenced on the OWN emit only (a TRADE re-voices a different set — the bits don't apply). Silenced ⇒ its strikes + deferred tails + display are skipped; the counters above ran off the full pitchCount.
+                                func pitchSilenced(_ j: Int) -> Bool { emitLane == ownLineIndex && (pitchChanceSilent >> UInt16(j)) & 1 != 0 }
                                 let savedStrikeLane = euclideousStrikeLane
                                 euclideousStrikeLane = Int8(emitLane)
                                 defer { euclideousStrikeLane = savedStrikeLane }
@@ -5277,7 +5295,7 @@ final class Router {
                                     }
                                     if nvSent {
                                         var nc = 0
-                                        for j in 0..<pitchCount where nc < Router.noteViewMaxNotes { if let p = finalPitch(pitches[j], oct: 0) { nvScratch[nc] = p; nvVelScratch[nc] = pitchVel[j]; nvDestScratch[nc] = Int8(truncatingIfNeeded: pitchBus[j].trailingZeroBitCount); nc += 1 } }
+                                        for j in 0..<pitchCount where nc < Router.noteViewMaxNotes && !pitchSilenced(j) { if let p = finalPitch(pitches[j], oct: 0) { nvScratch[nc] = p; nvVelScratch[nc] = pitchVel[j]; nvDestScratch[nc] = Int8(truncatingIfNeeded: pitchBus[j].trailingZeroBitCount); nc += 1 } }   // §7.5: a CHANCE-silenced pitch lights no role glyph / sounding mark
                                         if nc > 0 {
                                             let (onset, duration) = nvTiming(repGb)
                                             // WIPE TELEMETRY: a REPEAT TRIGGER (this branch) still reports the
@@ -5617,7 +5635,7 @@ final class Router {
                                         let effLen = emitterStrikeResolveLength(rc.length, stepBeats: subAtHit, tempo: tempo, maxCount: rc.maxCount)   // RATCH LENGTH §2.3: the same AUTO resolution the decision/cap used (maxCount ⇒ stable per emitter)
                                         let evenFlat = rc.bend == 0 && rc.vel == .flat     // BEND 0 + FLAT ⇒ even spacing + one velocity ⇒ today's single-tail path (byte-identical)
                                         let span = emitterStrikeSpanBeats(length: effLen, stepBeats: subAtHit)
-                                        for j in 0..<pitchCount where emitOutsOf(j) & xBit != 0 {
+                                        for j in 0..<pitchCount where emitOutsOf(j) & xBit != 0 && !pitchSilenced(j) {   // §7: a CHANCE-silenced pitch sends nothing on any output (the emitter counters already ticked above)
                                             guard let fp = finalPitch(pitches[j], oct: 0) else { continue }
                                             let tieLast = tieOf(j) > 0
                                             let repBusMask = chopMask(cell, m: mTickBeat, S: S, base: busOf(j) ?? bm)
@@ -5704,7 +5722,7 @@ final class Router {
                                     // MIX TAB: each pitch's repeats use ITS OWN gate — `(sub / nRep) × pitchGate[j]`. RATE: the spacing is in host beats at this hit (sub/m inside a run), so a ×2 run halves it too (§2.6/§7.10).
                                     let repSpacing = subAtHit / Double(nRep)
                                     for j in 0..<pitchCount {
-                                        guard strikesPlain(j) else { continue }   // EMITTER RATCHET: every output of this pitch ratchets on its own — it strikes nothing the ordinary way
+                                        guard strikesPlain(j), !pitchSilenced(j) else { continue }   // EMITTER RATCHET: every output of this pitch ratchets on its own — it strikes nothing the ordinary way. §7: a CHANCE-silenced pitch strikes nothing here either
                                         // ferry §4.1: a ratchet's repeats follow the note they repeat — pitch j's own layer mask (the already-resolved busMask the deferred echo tail carries).
                                         let repBusMask = chopMask(cell, m: mTickBeat, S: S, base: busOf(j) ?? bm)
                                         // each repeat lasts its pitch's gate × its slot, never under the 5 ms floor (the slot itself is ≥ 10 ms: `euclideousRatchetCap`)
@@ -5734,7 +5752,7 @@ final class Router {
                                     // ("a downstream ECHO echoes only strike 0, not the ratchet copies").
                                     if nvSent {
                                         var nc = 0
-                                        for j in 0..<pitchCount where nc < Router.noteViewMaxNotes { if let p = finalPitch(pitches[j], oct: 0) { nvScratch[nc] = p; nvVelScratch[nc] = pitchVel[j]; nvDestScratch[nc] = Int8(truncatingIfNeeded: pitchBus[j].trailingZeroBitCount); nc += 1 } }
+                                        for j in 0..<pitchCount where nc < Router.noteViewMaxNotes && !pitchSilenced(j) { if let p = finalPitch(pitches[j], oct: 0) { nvScratch[nc] = p; nvVelScratch[nc] = pitchVel[j]; nvDestScratch[nc] = Int8(truncatingIfNeeded: pitchBus[j].trailingZeroBitCount); nc += 1 } }   // §7.5: a CHANCE-silenced pitch lights no role glyph / sounding mark
                                         if nc > 0 {
                                             let (onset, duration) = nvTiming(repSpacing * pitchGate[0])   // NOTE VIEW's one duration: pitch 0's
                                             pushNoteViewEvent(lane: lineIndex, onsetBeat: onset, durationBeat: duration, kind: 0, noteCount: nc,
@@ -5763,7 +5781,7 @@ final class Router {
                                                                                   legato: pitchGate[firstNotes] >= 1.0, tempo: tempo)
                                 }
                                 // ferry §4.1: ROLL/RUN spread the NOTES layer's own notes — each deferred strike routes to pitch j's own mask (notesBus, or a §4.2 collision slot's notesOnly).
-                                for j in 0..<pitchCount where handled & (UInt16(1) << UInt16(j)) == 0 && strikesPlain(j) {
+                                for j in 0..<pitchCount where handled & (UInt16(1) << UInt16(j)) == 0 && strikesPlain(j) && !pitchSilenced(j) {   // §7: skip a CHANCE-silenced pitch's ordinary / ROLL / RUN strike
                                     if (isRun || isRoll) && slotNibble(j) != 0xF {
                                         let pos = strikePosition(j)
                                         let start = Double(pos) * (isRun ? runSlot : rollSpacing)

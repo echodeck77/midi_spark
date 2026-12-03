@@ -87,6 +87,26 @@ final class DrumGridTests: XCTestCase {
         XCTAssertNotNil(neutral); XCTAssertNil(neutral?.x); XCTAssertNil(neutral?.y)                                // neither ⇒ to neutral (nil)
     }
 
+    // AMD 2 §7.2/§10.4 — the per-drum CHANCE roll: 100 always passes, 0 never; 50 ≈ 48–52 % over 10 000; replay-exact; a NEW salt distinct from every existing one; the FIRED/DROPPED event targets grid 2 (role, lane).
+    func testDrumChanceRoll() {
+        for s in 0..<200 { XCTAssertTrue(euclideousDrumNotePasses(lane: 0, step: Int64(s), role: 0, chance: 100)) }
+        for s in 0..<200 { XCTAssertFalse(euclideousDrumNotePasses(lane: 0, step: Int64(s), role: 1, chance: 0)) }
+        var pass = 0
+        for s in 0..<10_000 where euclideousDrumNotePasses(lane: 1, step: Int64(s), role: 0, chance: 50) { pass += 1 }
+        XCTAssertEqual(Double(pass) / 100.0, 50.0, accuracy: 2.5, "≈ 50 % pass at chance 50 (got \(Double(pass)/100.0) %)")
+        // main (role 0) and second (role 1) roll INDEPENDENTLY (differ on some steps)
+        var diffs = 0
+        for s in 0..<500 where euclideousDrumNotePasses(lane: 2, step: Int64(s), role: 0, chance: 50) != euclideousDrumNotePasses(lane: 2, step: Int64(s), role: 1, chance: 50) { diffs += 1 }
+        XCTAssertGreaterThan(diffs, 0, "the two drums' rolls are independent (role is in the key)")
+        // the salt collides with none in use
+        XCTAssertFalse([euclideousRiffGridChanceSalt, euclideousStackGridChanceSalt, euclideousDrumVariationSalt].contains(euclideousDrumChanceSalt))   // (euclideousNotesChanceSalt is private; it is 0x4E4F_5445_5343_4841, ≠ DRUMCHNC)
+        // under 100 ⇒ a grid-2 event (role = axis, lane = index); 100 ⇒ no event
+        XCTAssertEqual(euclideousDrumChanceRoll(lane: 3, step: 7, role: 1, onBeat: 1, chance: 60).event?.grid, 2)
+        XCTAssertEqual(euclideousDrumChanceRoll(lane: 3, step: 7, role: 1, onBeat: 1, chance: 60).event?.axis, 1)
+        XCTAssertEqual(euclideousDrumChanceRoll(lane: 3, step: 7, role: 1, onBeat: 1, chance: 60).event?.index, 3)
+        XCTAssertNil(euclideousDrumChanceRoll(lane: 3, step: 7, role: 1, onBeat: 1, chance: 100).event)
+    }
+
     // §6 — step counts + the X/Y → param mapping.
     func testStepCountsAndMapping() {
         XCTAssertEqual(euclideousDrumPadStepCount(.rate), 5)
