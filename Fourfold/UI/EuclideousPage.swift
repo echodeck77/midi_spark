@@ -2128,10 +2128,13 @@ struct EuclideousPage: View {
             if mixPanelShows {
                 EuclideousStackBreak { AnyView(mixPanel(size: page.lanes[0].union(page.lanes[3]).size)) }.offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
             } else {
-                EuclideousStackBreak { AnyView(laneCardSided(0, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
-                EuclideousStackBreak { AnyView(laneCardSided(1, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[1].minX, y: page.lanes[1].minY)
-                EuclideousStackBreak { AnyView(laneCardSided(2, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[2].minX, y: page.lanes[2].minY)
-                EuclideousStackBreak { AnyView(laneCardSided(3, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[3].minX, y: page.lanes[3].minY)
+                // GESTURE HINT — HOLD LIFT (Paul 2026-12-02): a card lifted by a hold rises above its three neighbours so the
+                // grown edge + glow are never clipped under an adjacent card (zIndex is a sibling-order concern, so it lives here,
+                // not inside the card). `.offset` is unaffected by zIndex, so the gesture-before-offset rule still holds.
+                EuclideousStackBreak { AnyView(laneCardSided(0, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[0].minX, y: page.lanes[0].minY).zIndex(euclideousLaneLifted[0] ? 1 : 0)
+                EuclideousStackBreak { AnyView(laneCardSided(1, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[1].minX, y: page.lanes[1].minY).zIndex(euclideousLaneLifted[1] ? 1 : 0)
+                EuclideousStackBreak { AnyView(laneCardSided(2, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[2].minX, y: page.lanes[2].minY).zIndex(euclideousLaneLifted[2] ? 1 : 0)
+                EuclideousStackBreak { AnyView(laneCardSided(3, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[3].minX, y: page.lanes[3].minY).zIndex(euclideousLaneLifted[3] ? 1 : 0)
             }
             // RESETS V3 §4: the ALL row (the document-level reset chain) sits in the reserved rect above the four lane cards while the RESETS tab is selected.
             if pageTab == .resets, !mixPanelShows, page.allRowRect != .zero {
@@ -3487,7 +3490,12 @@ struct EuclideousPage: View {
         if euclideousRandomMode || euclideousLockMode { return AnyView(laneCard(idx, width: width, height: height)) }
         _ = cardFlipTick                                           // the tick's bump is what re-evaluates this once the last card has turned
         guard let start = cardFlipStart, euclideousCardFlipIsLive(since: Date().timeIntervalSince(start), reduceMotion: reduceMotion) else {
-            return AnyView(pageTabCardView(pageTab, idx, width: width, height: height))
+            // GESTURE HINT — HOLD LIFT (Paul 2026-12-02): the settled, non-flipping card answers a HOLD by lifting (scale + glow),
+            // wired to the 0.3 s hold-crossing so a tap (toggling a hit) never flashes it. Scoped here on purpose — random / lock
+            // mode cards have their OWN feedback (the plain `laneCard` branch above), and a mid-flip card is already animating.
+            return AnyView(pageTabCardView(pageTab, idx, width: width, height: height)
+                .modifier(EuclideousLaneHoldLift(accent: lane100(laneAccents[idx % laneAccents.count]), reduceMotion: reduceMotion,
+                                                 onLift: { lifted in if euclideousLaneLifted[idx] != lifted { euclideousLaneLifted[idx] = lifted } })))
         }
         // PERF (2026-11-18): `flipping: true` freezes each card's strip TimelineView for the turn — both the old and the
         // new tab content render for ~490 ms, so this halves the per-frame strip cost during the flip (the stutter Paul hit).
@@ -4172,6 +4180,10 @@ struct EuclideousPage: View {
     private func lockSpoken(_ idx: Int, _ c: EuclideousLockControl, _ value: String) -> String { euclideousLockAppendSnapWords(value, outlined: lockOn(idx, c)) }
     @State private var lockCometHeld: [[Int]] = [[], [], [], []]
     @State private var lockOverlayHeld: [Bool] = [false, false, false, false]
+    // GESTURE HINT — HOLD LIFT (Paul 2026-12-02): which lane cards are currently lifted by a hold (EuclideousLaneHoldLift reports
+    // the hold-crossing). Only used to raise the lifted card's zIndex in pageBody so it draws OVER its neighbours; the scale/glow
+    // itself lives inside the modifier. Never set during a body eval (only from the gesture's callbacks).
+    @State private var euclideousLaneLifted: [Bool] = [false, false, false, false]
     /// A finger on lane `card`'s comet bar edits `lane`'s pattern (every lane for a two-finger gesture): the locked lanes among them count as held until it lifts — exactly the lanes counted at touch-down / when the gesture widened.
     private func lockCometTouch(_ card: Int, lane: Int, down: Bool, all: Bool) {
         guard card >= 0, card < lockCometHeld.count else { return }

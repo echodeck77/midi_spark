@@ -346,6 +346,97 @@ struct EuclideousLaneTap: ViewModifier {
     }
 }
 
+// MARK: - GESTURE HINT — HOLD LIFT (Paul 2026-12-02)
+
+/// The look of the hold-lift, gathered so Paul can tune it by eye on the device (every value below is device-owed — I can't
+/// see it render). Set `scale` to 1 (or raise `holdLiftEnabled` to false at the call site) to disable the lift entirely.
+enum EuclideousLaneHoldLook {
+    static let scale: CGFloat = 1.03        // the card grows this much while held (centred; a gentle "lift", not a jump)
+    static let corner: CGFloat = 12         // matches the lane card's own RoundedRectangle (EuclideousPage.swift §laneCard background)
+    static let border: CGFloat = 1.5
+    static let borderOpacity: Double = 0.65 // the lane-coloured ring that swells in
+    static let shadowOpacity: Double = 0.45
+    static let shadowRadius: CGFloat = 10
+    static let inSeconds: Double = 0.20      // swell IN over this — a swell reads as a held STATE, a snap reads as an event (the tap's language)
+    static let outSeconds: Double = 0.15     // settle back a touch faster on release
+    static let reduceSeconds: Double = 0.12  // Reduce Motion: a quick crossfade of the static border only
+}
+
+/// Teach that the Euclid lanes answer a HOLD, without ever flashing on a tap.
+///
+/// While a finger rests on a lane card past the project's 0.3 s hold threshold the whole card LIFTS (a gentle scale) and
+/// wears a lane-coloured glow, so a hold reads as "something is happening". It is wired to the hold CROSSING (0.3 s,
+/// `EuclideousRingPress`) — NEVER touch-down — so a TAP (toggling a hit, released well under 0.3 s) can never trigger it
+/// (Paul's hard constraint). A quick drag (the finger moves > `dragCancel` before 0.3 s, e.g. a fast rail scrub) cancels the
+/// lift too; a deliberate hold-then-scrub keeps it (the drag after the hold fired no longer cancels, exactly as `EuclideousRingPress`).
+///
+/// Added as a `.simultaneousGesture` so every control INSIDE the card keeps working underneath — this never consumes a touch.
+/// It reuses the codebase's proven tap-vs-hold machine (`DragGesture(minimumDistance: 0)` + `Task.sleep(holdSeconds)` + a
+/// `@GestureState` backstop) — the same one `EuclideousHeaderMasterTouch` / the SOLO button / the padlock use — rather than a
+/// `LongPressGesture.sequenced`, which this project has avoided for composition reasons.
+///
+/// Reduce Motion drops the scale and shadow and keeps only the static border (the lift still happens, it just doesn't move).
+/// `onLift` lets the owner raise the held card's `zIndex` so it draws OVER its neighbours while lifted.
+struct EuclideousLaneHoldLift: ViewModifier {
+    let accent: Color
+    let reduceMotion: Bool
+    let onLift: (Bool) -> Void
+    @State private var press = EuclideousRingPress()
+    @State private var holdTask: Task<Void, Never>? = nil
+    @State private var lifted = false
+    @GestureState private var touching = false
+    private typealias K = EuclideousLaneHoldLook
+    func body(content: Content) -> some View {
+        content
+            // overlay + shadow BEFORE scaleEffect so they scale WITH the card (an overlay after a scaleEffect is laid out at
+            // the un-scaled size and would sit mis-aligned over the grown card).
+            .overlay(
+                RoundedRectangle(cornerRadius: K.corner)
+                    .strokeBorder(accent, lineWidth: K.border)
+                    .opacity(lifted ? K.borderOpacity : 0)
+                    .allowsHitTesting(false)
+            )
+            .shadow(color: accent.opacity((lifted && !reduceMotion) ? K.shadowOpacity : 0),
+                    radius: (lifted && !reduceMotion) ? K.shadowRadius : 0)
+            .scaleEffect((lifted && !reduceMotion) ? K.scale : 1, anchor: .center)
+            .animation(reduceMotion ? .easeInOut(duration: K.reduceSeconds)
+                                    : .easeOut(duration: lifted ? K.inSeconds : K.outSeconds),
+                       value: lifted)
+            // `.simultaneousGesture` (gesture BEFORE the page's `.offset`, per the offset-moves-only-drawing rule) so the card's
+            // own taps/drags still fire; this one only decides the lift.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($touching) { _, t, _ in t = true }
+                    .onChanged { v in
+                        if !press.down {
+                            press.touchDown()
+                            holdTask = Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: UInt64(EuclideousRingPress.holdSeconds * 1_000_000_000))
+                                guard !Task.isCancelled else { return }
+                                if case .holdBegan = press.holdTimerFired() { setLifted(true) }
+                            }
+                        } else {
+                            press.moved(distance: Double(hypot(v.translation.width, v.translation.height)))
+                            if press.cancelled, !lifted { holdTask?.cancel(); holdTask = nil }
+                        }
+                    }
+                    .onEnded { _ in finish() }
+            )
+            // backstop: if the drag is interrupted without `.onEnded` (system gesture, scroll steal), `touching` resets and we tear down.
+            .onChange(of: touching) { t in
+                guard !t else { return }
+                Task { @MainActor in if press.down { finish() } }
+            }
+            .onDisappear { if press.down { finish() } }
+    }
+    private func setLifted(_ v: Bool) { if lifted != v { lifted = v; onLift(v) } }
+    private func finish() {
+        holdTask?.cancel(); holdTask = nil
+        _ = press.touchEnded()
+        setLifted(false)
+    }
+}
+
 // MARK: - 5.1 / 5.2 the badge on a locked lane's top row (TAB STRIP 2026-10-29: it used to end the card's tab row)
 
 /// The padlock badge: 34 × 34 in the card's top row, before the SOLO tile (`EuclideousLockBadge`), a 44-tall touch target centred on it. Tap unlocks (7.3), a hold locks what's playing (7.2). At L it is a quiet outline; while the lane has moved it counts
