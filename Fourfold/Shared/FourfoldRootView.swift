@@ -105,6 +105,8 @@ struct FourfoldRootView: View {
     var euclideousHoldLatchMode: EuclideousHoldLatchMode? { get { m.euclideousHoldLatchMode } nonmutating set { m.euclideousHoldLatchMode = newValue } }
     var riffMaster: Bool { get { m.riffMaster } nonmutating set { m.riffMaster = newValue } }     // HEADER v2 §1.1: the resolved global PLAY-part masters (UI mirror of the document)
     var stackMaster: Bool { get { m.stackMaster } nonmutating set { m.stackMaster = newValue } }
+    var drumMaster: Bool { get { m.drumMaster } nonmutating set { m.drumMaster = newValue } }     // DRUM MASTERS (Paul 2026-12-03): the drum pair (PLAY DRUM / PLAY SWAP), UI mirror of the document
+    var swapMaster: Bool { get { m.swapMaster } nonmutating set { m.swapMaster = newValue } }
     var euclideousSoloMask: UInt8 { get { m.euclideousSoloMask } nonmutating set { m.euclideousSoloMask = newValue } }
     var euclideousSoloHeld: UInt8 { get { m.euclideousSoloHeld } nonmutating set { m.euclideousSoloHeld = newValue } }
     var euclideousPartSoloMask: UInt8 { get { m.euclideousPartSoloMask } nonmutating set { m.euclideousPartSoloMask = newValue } }   // PER-PART SOLO (MIX v2): latched
@@ -836,6 +838,7 @@ struct FourfoldRootView: View {
         euclideousSourcePlan = au.uiEuclideousSourcePlan()
         euclideousHoldLatchMode = au.uiEuclideousHoldLatchMode()
         riffMaster = au.uiRiffMaster(); stackMaster = au.uiStackMaster()     // HEADER v2 §1.1 / §2.2: mirror the masters (a host param write lands in the document; this read moves the header)
+        drumMaster = au.uiDrumMaster(); swapMaster = au.uiSwapMaster()       // DRUM MASTERS (Paul 2026-12-03): mirror the drum pair from the document on load / preset / restore
         euclideousSoloMask = au.uiEuclideousSoloMask()
         au.setEuclideousSoloLive(euclideousSoloEffective(latched: euclideousSoloMask, held: euclideousSoloHeld))   // the live word follows the document (a restore / a preset load)
         euclideousPartSoloMask = au.uiEuclideousPartSoloMask()
@@ -918,7 +921,7 @@ struct FourfoldRootView: View {
                                 emitterVelocities: emitterVelocities, emitterCCs: emitterCCs,
                                 outputMutes: euclideousOutputMutes,
                                 riffPoly: euclideousRiffPoly, polyRiff: euclideousPolyRiff, canonUnit: euclideousCanonUnit,
-                                ribbonSettings: euclideousRibbonSettings, riffMaster: riffMaster, stackMaster: stackMaster,   // HEADER v2 §1.6: the masters are undoable
+                                ribbonSettings: euclideousRibbonSettings, riffMaster: riffMaster, stackMaster: stackMaster, drumMaster: drumMaster, swapMaster: swapMaster,   // HEADER v2 §1.6: the masters are undoable · DRUM MASTERS (2026-12-03): the drum pair too
                                 gridChance: euclideousGridChance,   // GRID CHANCE (2026-11-22): the two grids' chance is undoable
                                 allChain: euclideousAllChain)   // RESETS V3 (2026-11-24): the document-level ALL reset chain is undoable. DRUM GRID AMD 2 §1.7: no drum-pad field is undoable — the per-lane axis/chance ride `lines`.
     }
@@ -994,6 +997,7 @@ struct FourfoldRootView: View {
         euclideousAllChain = s.allChain   // RESETS V3 (2026-11-24): restore the document-level ALL reset chain
         euclideousHoldLatchMode = s.holdLatchMode
         riffMaster = s.riffMaster; stackMaster = s.stackMaster   // HEADER v2 §1.6: restore the masters (undo/redo)
+        drumMaster = s.drumMaster; swapMaster = s.swapMaster     // DRUM MASTERS (2026-12-03): restore the drum pair too
         // DRUM GRID AMD 2 §1.7: LINK / LATCH / LOCK are not undoable (left as they are); the per-lane axis/chance ride the `lines` restore above.
         au?.editDocument {
             $0.euclideousLines = lines; $0.euclideousRiff = s.riff; $0.euclideousResetSpanBars = s.resetSpanBars
@@ -1019,6 +1023,7 @@ struct FourfoldRootView: View {
             $0.euclideousAllChain = s.allChain.isEmpty ? nil : s.allChain   // RESETS V3: an empty chain restores "nothing stored"
             $0.euclideousHoldLatchMode = s.holdLatchMode
             $0.riffMaster = s.riffMaster ? nil : false; $0.stackMaster = s.stackMaster ? nil : false   // HEADER v2 §1.6: ON restores "nil" (default), OFF explicit
+            $0.drumMaster = s.drumMaster ? nil : false; $0.swapMaster = s.swapMaster ? nil : false   // DRUM MASTERS (2026-12-03): same ON=nil / OFF=false
             // DRUM GRID AMD 2 §1.7: no drum-pad field is baked back by undo (LINK/LATCH/LOCK not undoable; per-lane axis/chance ride `euclideousLines`).
         }
         historyMoved(clearStack: false)
@@ -1217,6 +1222,8 @@ struct FourfoldRootView: View {
         let ehlm = au.uiEuclideousHoldLatchMode(); if ehlm != euclideousHoldLatchMode { euclideousHoldLatchMode = ehlm; euclideousResynced = true }
         let erm = au.uiRiffMaster(); if erm != riffMaster { riffMaster = erm; euclideousResynced = true }       // HEADER v2 §2.2: a host automation write to Play riff / Play stack moves the header here
         let esm = au.uiStackMaster(); if esm != stackMaster { stackMaster = esm; euclideousResynced = true }
+        let edm = au.uiDrumMaster(); if edm != drumMaster { drumMaster = edm; euclideousResynced = true }       // DRUM MASTERS (2026-12-03): a preset load / restore changing the document's drum pair moves the header
+        let eswm = au.uiSwapMaster(); if eswm != swapMaster { swapMaster = eswm; euclideousResynced = true }
         // SEQUENCER PANEL (2026-10-14 ferry) — same checklist discipline as the 6 lines just above.
         let erfs = au.uiEuclideousRiffs(); if erfs != euclideousRiffs { euclideousRiffs = erfs; euclideousResynced = true }
         let ear = au.uiEuclideousActiveRiff(); if ear != euclideousActiveRiff { euclideousActiveRiff = ear; euclideousResynced = true }
@@ -1376,6 +1383,8 @@ final class FourfoldModel: ObservableObject {
     @Published var euclideousHoldLatchMode: EuclideousHoldLatchMode? = nil
     @Published var riffMaster: Bool = true     // HEADER v2 §1.1: resolved global PLAY-part masters
     @Published var stackMaster: Bool = true
+    @Published var drumMaster: Bool = true     // DRUM MASTERS (Paul 2026-12-03): resolved global drum masters (PLAY DRUM / PLAY SWAP)
+    @Published var swapMaster: Bool = true
     @Published var euclideousSoloMask: UInt8 = 0
     @Published var euclideousSoloHeld: UInt8 = 0
     @Published var euclideousPartSoloMask: UInt8 = 0   // PER-PART SOLO (MIX v2): latched (saved) …

@@ -311,6 +311,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func uiEuclideousHoldLatchMode() -> EuclideousHoldLatchMode? { document.euclideousHoldLatchMode }   // HOLD/LATCH (2026-10-20): nil = off, no Resolved coercion needed
     func uiRiffMaster() -> Bool { document.riffMasterResolved }     // HEADER v2 §1.1: the two global PLAY-part masters (resolved default ON). The page edits them through `editDocument` like any field; the AU params (addr 2/3) read the same document.
     func uiStackMaster() -> Bool { document.stackMasterResolved }
+    func uiDrumMaster() -> Bool { document.drumMasterResolved }     // DRUM MASTERS (Paul 2026-12-03): the drum pair (PLAY DRUM / PLAY SWAP), resolved default ON. No host param (unlike riff/stack addr 2/3) — the page edits them through `editDocument`.
+    func uiSwapMaster() -> Bool { document.swapMasterResolved }
     func uiEuclideousSoloMask() -> UInt8 { document.euclideousSoloMaskResolved }
     func uiEuclideousPartSoloMask() -> UInt8 { document.euclideousPartSoloMaskResolved }   // PER-PART SOLO (MIX v2, 2026-11-05)
     /// LANE SOLO: the effective mask (latched | held) straight to the render thread — no snapshot in the way. Main thread.

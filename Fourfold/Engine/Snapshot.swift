@@ -448,6 +448,10 @@ struct SnapParams {
     // lane's own PLAY gate via `laneSounds` (Derivations). Both true ⇒ byte-identical to pre-ferry (golden).
     var riffMaster: Bool = true
     var stackMaster: Bool = true
+    // DRUM MASTERS (Paul 2026-12-03): the drum pair (PLAY DRUM / PLAY SWAP), resolved. The Router ANDs these into a DRUM lane's
+    // PLAY gate (instead of riff/stack) via `laneSounds`. Both true ⇒ byte-identical (a drum lane plays as it did when it rode riff/stack).
+    var drumMaster: Bool = true
+    var swapMaster: Bool = true
     // EUCLIDEOUS CHORDS (Paul 2026-10-08): the page's own self-contained chord progression reuses the SHARED
     // chords* fields directly (chordsMode/chordsDegrees/chordsSteps/chordsRateBeats/chordsRotate/chordsVoicing/
     // chordsSpread, already present on SnapParams for the regular CHORDS processor) rather than a parallel

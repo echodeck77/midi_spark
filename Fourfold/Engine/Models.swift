@@ -4472,6 +4472,14 @@ struct PluginState: Codable, Equatable {
     var stackMaster: Bool? = nil
     var riffMasterResolved: Bool { riffMaster ?? true }
     var stackMasterResolved: Bool { stackMaster ?? true }
+    // DRUM MASTERS (Paul 2026-12-03): PLAY DRUM / PLAY SWAP (alt drum) — the global masters for a DRUM lane's two drums, SEPARATE
+    // from riff/stack (a drum lane's main drum rides this instead of riffMaster, its second drum instead of stackMaster). Additive-
+    // optional, resolving to ON when absent, so every existing session (incl. a drum lane that previously rode riff/stack) loads
+    // with both on — the only behaviour change is that "stop riff" no longer stops a drum (by design: drums have their own masters).
+    var drumMaster: Bool? = nil
+    var swapMaster: Bool? = nil
+    var drumMasterResolved: Bool { drumMaster ?? true }
+    var swapMasterResolved: Bool { swapMaster ?? true }
     // EUCLIDEOUS CHORDS (Paul 2026-10-08): "next to [KEY] place a chords button that opens a pop-up to a
     // chord grid with rate control... base this on the existing chord grid used on the chord door." Stored
     // as a plain MachineParams — the EXACT same storage shape the chord door's own `Receiver.chordSeqs:
@@ -5087,6 +5095,8 @@ struct EuclideousUndoSnapshot: Equatable {
     var ribbonSettings: RibbonSettings = .defaults   // RIBBON SETTINGS (2026-11-16): the saved ribbon settings — undoable page-level state (TOUCH/RELEASE/LATCH/PARTS/marks); `.defaults` restores "nil"
     var riffMaster: Bool = true                  // HEADER v2 §1.6: the two global PLAY-part masters — undoable page-level state (a tap is one step, like a lane-card PLAY). Default ON ⇒ an old snapshot restores both on.
     var stackMaster: Bool = true
+    var drumMaster: Bool = true                  // DRUM MASTERS (Paul 2026-12-03): the drum pair — undoable page-level state like riff/stack; default ON ⇒ an old snapshot restores both on.
+    var swapMaster: Bool = true
     var gridChance: EuclideousGridChance = EuclideousGridChance()   // GRID CHANCE (2026-11-22): the two grids' per-axis chance — undoable page-level state (§1.4: a CLR is one step); all-default restores "nothing stored" (nil)
     var allChain: [UInt8] = []   // RESETS V3 (2026-11-24): the document-level ALL reset chain (host-bar counts) — undoable page-level state; empty restores "nothing stored" (nil)
     // DRUM GRID AMD 2 (2026-12-02, §1.7): no page-level drum field is undoable — LINK / LATCH / LOCK and pad MOVEMENT are not
