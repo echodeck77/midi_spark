@@ -861,6 +861,7 @@ final class EffectiveParamsTests: XCTestCase {
         l.ladderRoles = [.ghost, .normal, .accent, .flam, .roll, .ghost, .normal, .accent]; l.dyn = 60   // DRUM LADDER (ferry 2026-11-29)
         l.drumPadXValue = 1; l.drumPadYValue = 5   // DRUM GRID: the per-lane pad positions — set so the round-trip + Mirror coverage checks reach them
         l.drumPadXParam = .feel; l.drumPadYParam = .variation; l.drumPadXLock = 4; l.drumPadYLock = 2; l.drumChance = 60; l.secondChance = 25   // DRUM GRID AMD 2 (ferry 2026-12-02): the per-lane axes, lock values and chances
+        l.riffNudge = 6; l.stackNudge = -4   // MIX DRUMS (ferry 2026-12-03): the per-part NUDGE
         // every OPTIONAL stored field is populated (so this test can't silently stop covering a newly added one)
         for child in Mirror(reflecting: l).children {
             let m = Mirror(reflecting: child.value)
