@@ -35,6 +35,11 @@ enum EuclideousMixV2Metrics {
     static let floorV: CGFloat = 72, floorRowH: CGFloat = 44, floorBandH: CGFloat = 140
     // §4.8 OCT
     static let octLabelH: CGFloat = 9, octBottomGap: CGFloat = 2
+    // MIX DRUMS (ferry 2026-12-03, §3–§4): a DRUM band's row — S · pitch tile · stack · VEL · GATE · NUDGE · A–D (no OCT, no pool, no fork).
+    static let pitchTileW: CGFloat = 48, nudgeW: CGFloat = 92
+    /// §3.3 everything in a DRUM row but the two sliders, plate insets included: 6 + 22 + 4 + 48 + 6 + 30 + 6 + 4 + 4 + 92 + 6 + 104. V = (innerW − 6 − 326) ÷ 2.
+    static let drumRowFixed: CGFloat = 326
+    static let drumFloorV: CGFloat = 120   // §3.6
 }
 
 enum EuclideousMixV2Floor: Equatable, Hashable { case slider, row, band }
@@ -164,6 +169,65 @@ func euclideousMixV2Layout(size: CGSize) -> EuclideousMixV2Layout {
     if bandH < M.floorBandH { floors.append(.band) }
     return EuclideousMixV2Layout(size: size, bandW: bandW, bandH: bandH, innerW: innerW, innerH: innerH, blockW: blockW, rowH: rowH, tileH: tileH, sliderW: v, chipH: chipH,
                                  bands: bands, emitterColumn: column, emitters: emitters, emitterCards: emitterCards, inlets: inlets, floors: floors)
+}
+
+// MARK: - MIX DRUMS (ferry 2026-12-03, §3): a DRUM band's layout, beside §1 — no pool, no fork, two live drum rows.
+
+/// One DRUM row (the DRUM row = riff part, the SECOND DRUM row = notes part), in band-inner coordinates. §4.1–4.6.
+struct EuclideousMixV2DrumRowFrames: Equatable {
+    var plate: CGRect           // the full-innerW plate (§3.2/§3.3)
+    var tileH: CGFloat
+    var solo: CGRect, soloTarget: CGRect   // §4.1 S
+    var pitch: CGRect           // §4.2 the pitch tile (the part's toggle)
+    var stack: CGRect           // §4.3
+    var vel: CGRect, gate: CGRect   // §4.4
+    var nudge: CGRect           // §4.5 (in place of OCT)
+    var outs: CGRect            // §4.6 A–D
+    var outTargets: [CGRect], outCircles: [CGRect]
+    var centreY: CGFloat { plate.midY }
+}
+/// A DRUM band: the same frame/inner/play as a melodic band, a full-width strip (no HITS/STEPS), and two drum rows.
+struct EuclideousMixV2DrumBandFrames: Equatable {
+    var frame: CGRect, inner: CGRect
+    var play: CGRect, playTarget: CGRect
+    var stripFrame: CGRect, stripSteps: CGRect
+    var drum: EuclideousMixV2DrumRowFrames, second: EuclideousMixV2DrumRowFrames
+    var sliderW: CGFloat        // §3.4 V
+    var floored: Bool           // §3.6 V < 120
+    func row(second isSecond: Bool) -> EuclideousMixV2DrumRowFrames { isSecond ? second : drum }
+}
+
+/// §3 — a DRUM band's frames, computed from the shared band (`euclideousMixV2Layout`'s band n) and the panel's rowH/tileH/innerW.
+/// Report (§3.2 interpretation): the spec says "the strip frame runs the band's full innerW"; that would collide with the lane
+/// play tile (x 0–56), so the strip runs from the play tile (blockX) to the inner right edge — the full width LESS the play tile,
+/// with no HITS/STEPS reserve. The rows ARE full-innerW plates (x 0). A–D's right edge is innerW − 3, aligning with melodic (§3.5).
+func euclideousMixV2DrumBand(_ band: EuclideousMixV2BandFrames, innerW: CGFloat, rowH: CGFloat, tileH: CGFloat) -> EuclideousMixV2DrumBandFrames {
+    typealias M = EuclideousMixV2Metrics
+    let v = (innerW - 2 * M.plateInset - M.drumRowFixed) / 2
+    func drumRow(top: CGFloat) -> EuclideousMixV2DrumRowFrames {
+        let plate = CGRect(x: 0, y: top, width: innerW, height: rowH)   // §3.2/§3.3 full innerW
+        let y = top + M.plateInset
+        var x = plate.minX + M.plateInset
+        let solo = CGRect(x: x, y: y, width: M.soloW, height: tileH)
+        let soloTarget = CGRect(x: plate.minX, y: top, width: M.plateInset + M.soloW + 1, height: rowH)
+        x += M.soloW + M.gapSoloToggle
+        let pitch = CGRect(x: x, y: y, width: M.pitchTileW, height: tileH); x += M.pitchTileW + M.gapToggleStack
+        let stack = CGRect(x: x, y: y, width: M.stackW, height: tileH); x += M.stackW + M.gapStackVel
+        let vel = CGRect(x: x, y: y, width: v, height: tileH); x += v + M.gapSlider
+        let gate = CGRect(x: x, y: y, width: v, height: tileH); x += v + M.gapGateOct
+        let nudge = CGRect(x: x, y: y, width: M.nudgeW, height: tileH); x += M.nudgeW + M.gapOctOuts
+        let outs = CGRect(x: x, y: y, width: M.outsW, height: tileH)
+        let outTargets = (0..<4).map { CGRect(x: outs.minX + CGFloat($0) * M.outW, y: top, width: M.outW, height: rowH) }
+        let outCircles = (0..<4).map { CGRect(x: outs.minX + CGFloat($0) * M.outW + (M.outW - 22) / 2, y: y + (tileH - 22) / 2, width: 22, height: 22) }
+        return EuclideousMixV2DrumRowFrames(plate: plate, tileH: tileH, solo: solo, soloTarget: soloTarget, pitch: pitch, stack: stack,
+                                            vel: vel, gate: gate, nudge: nudge, outs: outs, outTargets: outTargets, outCircles: outCircles)
+    }
+    // the strip: from the play tile (blockX) to the inner right edge (innerW − plateInset, aligning with A–D), top 30, no HITS/STEPS
+    let stripFrame = CGRect(x: M.blockX, y: 0, width: max(0, innerW - M.plateInset - M.blockX), height: M.topLineH)
+    let stripSteps = CGRect(x: stripFrame.minX + M.stripInset, y: M.stripInset, width: max(0, stripFrame.width - 2 * M.stripInset), height: M.topLineH - 2 * M.stripInset)
+    return EuclideousMixV2DrumBandFrames(frame: band.frame, inner: band.inner, play: band.play, playTarget: band.playTarget,
+                                         stripFrame: stripFrame, stripSteps: stripSteps,
+                                         drum: drumRow(top: M.riffRowTop), second: drumRow(top: 42 + rowH), sliderW: v, floored: v < M.drumFloorV)
 }
 
 /// §3.3: the fork's two cubic curves — from the pool's mid-height to each row's centre, control points (63.8, y0) and (62.2, y1).
