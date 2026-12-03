@@ -13674,6 +13674,17 @@ func euclideousDrumRepeatDivBeats(step: Int) -> Double { [0.0, 0.5, 0.25, 0.125]
 func euclideousDrumFeelSteps(step: Int) -> Int { max(0, min(6, step)) - 3 }
 /// §3.5 — FEEL time offset in BEATS: step × 1/96 note (a third of a 1/32; a quarter = 1 beat ⇒ 1/96 = 1/24 beat). Negative = earlier.
 func euclideousDrumFeelBeats(step: Int) -> Double { Double(euclideousDrumFeelSteps(step: step)) / 24.0 }
+
+// MARK: - MIX DRUMS — NUDGE (ferry 2026-12-03, §2.1)
+
+/// §2.1 — NUDGE in BEATS: a fixed millisecond offset, converted at the current tempo (a quarter = 60/tempo seconds ⇒
+/// 1 ms = tempo/60/1000 beat). Negative schedules earlier. The note's length is unchanged — its note-off moves by the
+/// same beats (the Router adds this to BOTH the onset and the gate-shifted off, exactly as FEEL does). 0 ⇒ 0 ⇒ byte-identical.
+@inline(__always) func euclideousNudgeBeats(ms: Int, tempo: Double) -> Double { Double(ms) / 1000.0 * (tempo / 60.0) }
+
+/// §2.1 — the spec's `nudgedTime` identity, in whatever unit the step time is given (the off uses the same shift, so the
+/// length is preserved). Kept pure + tested so the engine's shift cannot drift from the specified behaviour.
+@inline(__always) func euclideousNudgedTime(_ stepTime: Double, byBeats shift: Double) -> Double { stepTime + shift }
 /// §3.1 — INTENSITY signed ladder shift from the index (−3 … +3, neutral 0 at step 3). DRUM LANE STRIP (2026-12-01): on a DRUM lane this is added to the base rung (rank 4), NOT the retired riff shift (§1.3).
 func euclideousDrumIntensityShift(step: Int) -> Int { max(0, min(6, step)) - 3 }
 

@@ -547,6 +547,9 @@ enum SnapshotBuilder {
                             kit.roles[li * 8 + r] = UInt8(EuclideousDrumRole.allCases.firstIndex(of: roles[r]) ?? 0)
                         }
                         kit.dyn[li] = dyn   // DRUM GRID §3.2: the VARIATION ghost velocity reads the lane's DYN
+                        // MIX DRUMS (ferry 2026-12-03, §1.1): the per-part NUDGE (DRUM = riff, SECOND DRUM = stack). Both 0 ⇒ no shift ⇒ byte-identical.
+                        kit.riffNudgeMs[li] = l.riffNudgeResolved
+                        kit.stackNudgeMs[li] = l.stackNudgeResolved
                         // DRUM GRID AMD 2 §3: each DRUM lane picks its OWN X (RATE|REPEAT|FEEL) and Y (INTENSITY|VARIATION) parameter;
                         // bake the active effect from this lane's pad step. A param acts only on the axis carrying it; neutral ⇒ 0 ⇒ byte-identical.
                         let xp = l.drumPadXParamResolved.param, yp = l.drumPadYParamResolved.param

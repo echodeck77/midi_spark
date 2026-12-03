@@ -958,6 +958,13 @@ struct EuclidLine: Codable, Equatable {
     var drumPadYLock: Int? = nil
     var drumChance: Int? = nil
     var secondChance: Int? = nil
+    // MIX DRUMS (ferry 2026-12-03, §1.1): per-part NUDGE — a small timing offset in ms (−20…+20) the DRUM
+    // (riff) and SECOND DRUM (stack) notes play off the grid by. Additive-Optional; nil ⇒ 0 ⇒ byte-identical.
+    // Drum-only (MELODIC lanes never read them); the render thread reads them off EuclideousKitSnap. NOT a lane-lock field.
+    var riffNudge: Int? = nil
+    var stackNudge: Int? = nil
+    var riffNudgeResolved: Int { max(-20, min(20, riffNudge ?? 0)) }
+    var stackNudgeResolved: Int { max(-20, min(20, stackNudge ?? 0)) }
     var drumPadXParamResolved: DrumPadX { drumPadXParam ?? .rate }
     var drumPadYParamResolved: DrumPadY { drumPadYParam ?? .intensity }
     var drumChanceResolved: Int { max(0, min(100, drumChance ?? 100)) }
@@ -1621,6 +1628,9 @@ extension EuclidLine {
         drumPadYLock = (try? c.decodeIfPresent(Int.self, forKey: .drumPadYLock)).flatMap { $0 }
         drumChance = (try? c.decodeIfPresent(Int.self, forKey: .drumChance)).flatMap { $0 }
         secondChance = (try? c.decodeIfPresent(Int.self, forKey: .secondChance)).flatMap { $0 }
+        // MIX DRUMS (ferry 2026-12-03, §1.1): the per-part NUDGE values — read each or a saved value is lost (encode is synthesized ⇒ round-trips).
+        riffNudge = (try? c.decodeIfPresent(Int.self, forKey: .riffNudge)).flatMap { $0 }
+        stackNudge = (try? c.decodeIfPresent(Int.self, forKey: .stackNudge)).flatMap { $0 }
         // DRUM SWAP §1.4: KIT mode is removed — a stored KIT lane (laneMode .kit, or the kitOn+KIT migration) opens as DRUM on its kit's rank-1 note (else the per-lane DRUM default). The kit fields stay decodable; they are no longer read or written.
         if laneModeResolvedRaw == .kit {
             if drumNote == nil, let k = kitNotes?.first { drumNote = min(127, k) }

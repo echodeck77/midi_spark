@@ -360,6 +360,12 @@ struct EuclideousKitSnap: Equatable {
     // DRUM LANE STRIP (ferry 2026-12-01, §1.3): the Y-axis INTENSITY ladder shift (−3…+3) baked per lane in SnapshotBuilder — the ONE drum-grid value the render thread reads. A drum hit plays rank clamp(4 + this). 0 (the default, and any non-INTENSITY Y axis) ⇒ rank 4 ⇒ byte-identical. (VARIATION is deferred to the DRUM GRID engine slice.)
     var intensityShift: [Int] = [0, 0, 0, 0]
     @inline(__always) func intensityShift(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? intensityShift[lane] : 0 }
+    // MIX DRUMS (ferry 2026-12-03, §1.1): the per-part NUDGE in ms (−20…+20) — the DRUM (riff) and SECOND DRUM (stack)
+    // timing offset. Baked per lane in SnapshotBuilder's DRUM case. Both 0 (the default) ⇒ no shift ⇒ byte-identical.
+    var riffNudgeMs:  [Int] = [0, 0, 0, 0]
+    var stackNudgeMs: [Int] = [0, 0, 0, 0]
+    @inline(__always) func riffNudge(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(-20, min(20, riffNudgeMs[lane])) : 0 }
+    @inline(__always) func stackNudge(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(-20, min(20, stackNudgeMs[lane])) : 0 }
     // DRUM GRID (ferry 2026-12-01, §3): the per-lane RESOLVED pad effects for the OTHER params (INTENSITY is `intensityShift` above), baked axis-aware in SnapshotBuilder. All-neutral ⇒ the Router adds nothing ⇒ byte-identical.
     var padRateMult:       [Double] = [1, 1, 1, 1]       // §3.3 the lane's step-rate multiplier (×¼ … ×4; 1 = ×1)
     @inline(__always) func padRate(_ lane: Int) -> Double { lane >= 0 && lane < 4 ? padRateMult[lane] : 1 }

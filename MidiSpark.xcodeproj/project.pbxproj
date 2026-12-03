@@ -364,6 +364,7 @@
 		90976F2400C14A53375B151D /* EuclideousRandomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D5FD8318A130F2A8C70369A /* EuclideousRandomTests.swift */; };
 		90A12848863D80612038D078 /* PlayAsSequenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A5CDA9228755C13703AA880 /* PlayAsSequenceTests.swift */; };
 		90CAF376E5D83AE1DE42ED0E /* UntouchedLaneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2E434FEDE5AC96D7475BCE9 /* UntouchedLaneTests.swift */; };
+		913B4BE4A8D374FC447ADA64 /* MixDrumsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2030AF3D4F5437E58164B099 /* MixDrumsTests.swift */; };
 		9181BD2325284B21706DD007 /* NotesTabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 354DBFBF5F37251A2C53939E /* NotesTabTests.swift */; };
 		931CCC7F9A8C3258AF1EAA1F /* MixPanelV2Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C169CE907BA9CDA80D21519 /* MixPanelV2Tests.swift */; };
 		9380473CD41B52BD940490C1 /* FourfoldRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2BFE0F83FD6BBB2D3A8654C /* FourfoldRootView.swift */; };
@@ -724,6 +725,7 @@
 		1E7276323AD09B685069F520 /* LaneStripBandsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneStripBandsTests.swift; sourceTree = "<group>"; };
 		1E82635E86506C99FF107FC8 /* NotesTabPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesTabPainter.swift; sourceTree = "<group>"; };
 		1FE84D11C4695B381242AD6D /* DesignKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignKit.swift; sourceTree = "<group>"; };
+		2030AF3D4F5437E58164B099 /* MixDrumsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixDrumsTests.swift; sourceTree = "<group>"; };
 		20AB7B8688724B64F843182A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		215CC43E9C5A2250AB3EC766 /* InputsRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputsRouterTests.swift; sourceTree = "<group>"; };
 		21FBCA687DA3D7C57F31B353 /* Derivations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Derivations.swift; sourceTree = "<group>"; };
@@ -1321,6 +1323,7 @@
 				7A20C66088682B1B60A45B7C /* MidiFileTests.swift */,
 				45EDC2BE8955A84E568CE6A0 /* MidiInOctavesTests.swift */,
 				372CA48448A531F0C9C47D25 /* MigrationTests.swift */,
+				2030AF3D4F5437E58164B099 /* MixDrumsTests.swift */,
 				5AD500F94EC4D567F8FB244C /* MixPanelTests.swift */,
 				5C169CE907BA9CDA80D21519 /* MixPanelV2Tests.swift */,
 				A953ED029FC2910FF1C5C1B4 /* MutationOracleTests.swift */,
@@ -2289,6 +2292,7 @@
 				BFADB19C396460B7B42F4BC2 /* MidiFileTests.swift in Sources */,
 				5495BE04F784F6B9DF629FD7 /* MidiInOctavesTests.swift in Sources */,
 				545028F07A69D1A05607B1BD /* MigrationTests.swift in Sources */,
+				913B4BE4A8D374FC447ADA64 /* MixDrumsTests.swift in Sources */,
 				5CC2E7BFF602338C725BE990 /* MixPanel.swift in Sources */,
 				A1ECBA555D764C8005420CF1 /* MixPanelTests.swift in Sources */,
 				F59BA16461447F290F0778CB /* MixPanelV2.swift in Sources */,
