@@ -25,6 +25,11 @@ struct EuclideousDrumPad: View {
     let centreX: Bool
     let centreY: Bool
     let reduceMotion: Bool
+    /// The STRIKE PULSE feed (shared with the lane strip / riff) — the puck swells + glows accurately on each of this lane's hits, decaying on the same dejittered beat clock. `pulseScale` is the device's PULSE level (0 off · 0.6 subtle · 1 full); `pulseLive` keeps the 60 fps clock running for 1.5 s after the transport stops.
+    let pulseFeed: EuclideousPulseFeed
+    let pulseLane: Int
+    let pulseScale: Double
+    let pulseLive: Bool
     /// §5.8 while the grid's LOCK is on, draw a dashed lock RING at the lock values (its 0…1 fractions on this pad's axes), under the puck.
     let lockOn: Bool
     let lockFracX: Double
@@ -59,6 +64,15 @@ struct EuclideousDrumPad: View {
         .accessibilityLabel("Lane \(lane + 1) \(axis == 1 ? "X" : "Y") axis").accessibilityValue(name.lowercased()).accessibilityAddTraits(.isButton)
     }
 
+    /// The puck's 0…1 pulse at `now`: the louder of this lane's latest riff + notes strike envelopes, on the shared STRIKE PULSE clock. 0 when PULSE is off (`pulseScale == 0`).
+    private func puckPulse(now: Double) -> Double {
+        guard pulseScale > 0 else { return 0 }
+        var f = 0.0
+        if let s = pulseFeed.latestHappened(lane: pulseLane, now: now, riff: true) { f = max(f, euclideousPulseEnvelopes(velocity: Int(s.riffVel), seconds: now - s.onsetAt, scale: pulseScale).f) }
+        if let s = pulseFeed.latestHappened(lane: pulseLane, now: now, riff: false) { f = max(f, euclideousPulseEnvelopes(velocity: Int(s.notesVel), seconds: now - s.onsetAt, scale: pulseScale).f) }
+        return f
+    }
+
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
@@ -88,13 +102,18 @@ struct EuclideousDrumPad: View {
                         Circle().strokeBorder(accent, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5])).frame(width: 22, height: 22)
                             .position(x: min(max(11, CGFloat(lockFracX) * w), w - 11), y: min(max(11, (1 - CGFloat(lockFracY)) * h), h - 11))
                     }
-                    // §2.3 the puck: 22 pt lane-colour circle, 2 pt #F2F4F7 border + shadow, centred on X / Y — drawn OVER the labels (§2.3)
+                    // §2.3 the puck: 22 pt lane-colour circle, 2 pt #F2F4F7 border + shadow, centred on X / Y — drawn OVER the labels (§2.3).
+                    // It SWELLS + glows (lane colour) on each of this lane's hits via the shared STRIKE PULSE feed — accurate to the beat, decaying on the dejittered clock.
                     let px = CGFloat(fracX) * w, py = (1 - CGFloat(fracY)) * h
-                    Circle().fill(accent).overlay(Circle().strokeBorder(Color(hex: 0xF2F4F7), lineWidth: 2))
-                        .frame(width: 22, height: 22)
-                        .shadow(color: .black.opacity(0.55), radius: 10, x: 0, y: 3)
-                        .scaleEffect(touching && !reduceMotion ? 1.12 : 1.0)
-                        .position(x: min(max(11, px), w - 11), y: min(max(11, py), h - 11))
+                    TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
+                        let f = reduceMotion ? 0 : puckPulse(now: tl.date.timeIntervalSinceReferenceDate)   // 0…1 strike envelope (0 when PULSE is off)
+                        Circle().fill(accent).overlay(Circle().strokeBorder(Color(hex: 0xF2F4F7), lineWidth: 2))
+                            .frame(width: 22, height: 22)
+                            .shadow(color: accent.opacity(0.7 * f), radius: 4 + 11 * f)              // the strike glow, in the lane's colour
+                            .shadow(color: .black.opacity(0.55), radius: 10, x: 0, y: 3)
+                            .scaleEffect((touching && !reduceMotion ? 1.12 : 1.0) * (1 + 0.24 * f))   // a velocity-scaled swell on the hit
+                            .position(x: min(max(11, px), w - 11), y: min(max(11, py), h - 11))
+                    }
                 }
             }
             .contentShape(Rectangle())
@@ -125,9 +144,10 @@ struct EuclideousDrumPad: View {
         let L = euclideousDrumPickerLayout(pad: size, count: pickerChoices.count)
         ZStack(alignment: .topLeading) {
             Text(openAxis == 1 ? "X" : "Y").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x9BA1AB))
-                .frame(width: L.letter.width, height: L.letter.height, alignment: .leading).offset(x: L.letter.minX, y: L.letter.minY)
-                .contentShape(Rectangle()).onTapGesture { onLabelTap(openAxis) }   // §3.4 a tap on the axis letter closes
+                .frame(width: L.letter.width, height: L.letter.height, alignment: .leading)
+                .contentShape(Rectangle()).onTapGesture { onLabelTap(openAxis) }   // §3.4 a tap on the axis letter closes — gesture BEFORE .offset (a tap handler after .offset leaves the hit area at the un-offset origin)
                 .accessibilityLabel("Close \(openAxis == 1 ? "X" : "Y") axis picker").accessibilityAddTraits(.isButton)
+                .offset(x: L.letter.minX, y: L.letter.minY)
             ForEach(0..<pickerChoices.count, id: \.self) { i in
                 let r = L.buttons[i], sel = i == pickerSelected
                 Text(pickerChoices[i]).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(0.12 * 9).lineLimit(1).minimumScaleFactor(0.7)
@@ -135,9 +155,9 @@ struct EuclideousDrumPad: View {
                     .frame(width: r.width, height: r.height)
                     .background(RoundedRectangle(cornerRadius: 6).fill(sel ? Color(hex: 0xEDEFF3) : .clear))
                     .overlay(sel ? nil : RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0x33363E), lineWidth: 1))
-                    .offset(x: r.minX, y: r.minY)
-                    .contentShape(Rectangle()).onTapGesture { onPick(i) }
+                    .contentShape(Rectangle()).onTapGesture { onPick(i) }   // gesture BEFORE .offset (else the tap target stays at the un-offset origin — the bug that made choices unselectable)
                     .accessibilityLabel(pickerChoices[i].lowercased()).accessibilityAddTraits(sel ? [.isButton, .isSelected] : [.isButton])
+                    .offset(x: r.minX, y: r.minY)
             }
         }.frame(width: size.width, height: size.height, alignment: .topLeading)
     }

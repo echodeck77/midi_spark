@@ -10103,6 +10103,7 @@ struct EuclideousPage: View {
                                       fracX: euclideousDrumPadStepFraction(step: drumLaneXStep(lane), param: xp),
                                       fracY: euclideousDrumPadStepFraction(step: drumLaneYStep(lane), param: yp),
                                       gridX: gx, gridY: gy, centreX: euclideousDrumPadNeutralIsCentre(xp), centreY: euclideousDrumPadNeutralIsCentre(yp), reduceMotion: reduceMotion,
+                                      pulseFeed: pulseFeed, pulseLane: lane, pulseScale: euclideousPulseScale(level: pulseLevel), pulseLive: pulseLive,
                                       lockOn: drumPadLock && isDrum,
                                       lockFracX: isDrum ? euclideousDrumPadStepFraction(step: lines[lane].drumPadXLockResolved, param: xp) : 0,
                                       lockFracY: isDrum ? euclideousDrumPadStepFraction(step: lines[lane].drumPadYLockResolved, param: yp) : 0,
