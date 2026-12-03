@@ -23,6 +23,10 @@ targetTemplates:
       - path: Fourfold/Engine    # the engine copy + Fourfold-owned logic (Foundation-only files here are also the FourfoldTests target's sources)
       - path: Fourfold/UI        # the Fourfold page and its painters
       - path: Fourfold/Shared    # the root view, reel browser, telemetry, transport clock
+      # HELP (2026-12-03): Paul's guide, bundled as a FOLDER reference (index.html + img/) so the header ? opens it offline in both the app and the AUv3. `type: folder` copies it verbatim into Resources/fourfold-guide/.
+      - path: Docs/manual/fourfold-guide
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: Atomics
         product: Atomics

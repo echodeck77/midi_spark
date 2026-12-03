@@ -1748,6 +1748,7 @@ struct EuclideousPage: View {
     // as `laneTab` above.
     @State private var settingsOpen = false
     @State private var settingsTab = 0
+    @State private var helpOpen = false   // HELP (2026-12-03): the header ?'s web-view overlay (one overlay at a time)
     // HOCKET (2026-10-27): the pop-up's open state and which rule tab it shows — neither is saved; it opens on R1 (§2.4).
     @State private var hocketPopupOpen = false
     @State private var hocketShowing = 0
@@ -1998,6 +1999,15 @@ struct EuclideousPage: View {
                     )
                     .padding(.horizontal, sp16)
                     .zIndex(5)
+                }
+                // HELP (2026-12-03): the header ?'s web-view overlay — the SAME non-modal placement as the settings sheet (framed below the header, one overlay at a time).
+                if helpOpen {
+                    let pg = pageGeometry(box)
+                    FourfoldHelpSheet(containerW: pg.containerW, containerH: box.height,
+                                      headerBottomY: HM.topMargin + pg.hdr.height,
+                                      onClose: { helpOpen = false })
+                        .padding(.horizontal, sp16)
+                        .zIndex(5)
                 }
                 // HOCKET RETIRED (2026-11-17, Paul: "I now achieve the same thing with ALT"): the pop-up is no longer mounted (there is no button to open it; `hocketPopupOpen` can never be true). `HocketPopup` stays compiled, unmounted.
                 // PLAY AS SEQUENCE (2026-11-08) §3: the 13-mode pop-up, opened by a chip. The scrim closes it; choosing a tile sets the chip's mode and closes.
@@ -2803,12 +2813,23 @@ struct EuclideousPage: View {
             Spacer().frame(width: 14)
             Image(systemName: "folder").font(.system(size: 18, weight: .medium)).foregroundColor(headerDim)
                 .frame(width: target, height: HM.rowH).contentShape(Rectangle())
-                .onTapGesture { settingsOpen = false; harmonyOpen = false; hocketPopupOpen = false; onOpenPresets() }   // §2.1: opening it closes the other overlays first
+                .onTapGesture { settingsOpen = false; harmonyOpen = false; hocketPopupOpen = false; helpOpen = false; onOpenPresets() }   // §2.1: opening it closes the other overlays first
                 .accessibilityLabel("Presets").accessibilityAddTraits(.isButton)
             // SWING REMOVED (HEADER v2 §6.4, Paul 2026-11-19): the "metronome"-glyph swing button + its popover are gone;
             // the `swing` document field and its engine path are untouched (old sessions keep their swing).
             // REEL (2026-10-23): the pass browser / MIDI recorder. DEV-only (`euclideousReelVisible`): hidden in release.
             if euclideousReelVisible { reelHeaderButton(target: target) }
+            // HELP (2026-12-03): a ? icon opening the bundled help page in a web-view overlay (one overlay at a time).
+            Image(systemName: "questionmark.circle").font(.system(size: 18, weight: .medium)).foregroundColor(helpOpen ? Color(hex: 0x0D0F14) : headerDim)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 8).fill(helpOpen ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
+                .animation(.easeInOut(duration: 0.15), value: helpOpen)
+                .frame(width: target, height: HM.rowH).contentShape(Rectangle())
+                .onTapGesture {
+                    if !helpOpen { closeAllOtherOverlays(); settingsOpen = false }
+                    helpOpen.toggle()
+                }
+                .accessibilityLabel("Help").accessibilityAddTraits(.isButton).accessibilityAddTraits(helpOpen ? .isSelected : [])
             // FOURFOLD SETTINGS (2026-10-15 ferry §1): the × (xmark) LEAVES the header — its old job (back to
             // the workbench) moves to the sheet footer's WORKBENCH link (§7.1). UTILITIES is now 4 icons (SWING joined
             // it 2026-10-17, REEL 2026-10-23 — `euclideousHeaderGroupWidths` carries the real count).
@@ -2878,6 +2899,7 @@ struct EuclideousPage: View {
         notesChainPopup = nil; notesShiftPopup = nil; notesRepeatPopup = nil   // PLAY AS ROWS (2026-11-11 / amend 1): the ORDER/VOICES/SPREAD, SHIFT and REPEAT pop-ups
         commitOpenKitName(); kitEditor = nil; kitEditorIsDrumPicker = false; kitTemplatePickerOpen = false           // KIT SOURCE (§4.1): the same; KIT EDITOR V2 §2.1 commits a typed name first
         kitPickerLane = nil   // KIT CARD V2 §4.2: the standalone picker is one overlay at a time too
+        helpOpen = false      // HELP (2026-12-03): the web-view overlay is one overlay at a time too
     }
 
     /// PER-LANE RESTART PRESETS popup (2026-10-15 ferry §6, replacing the 2026-10-14 ferry's plain OFF/

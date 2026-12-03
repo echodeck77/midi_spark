@@ -4973,8 +4973,9 @@ func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = Euclideou
     // project (riff/stack OR drum/swap, byte-identical to before), 4 when a project mixes melodic and drum lanes (all four shown).
     let mc = max(1, masterCount)
     let masters = CGFloat(mc) * M.masterW + CGFloat(mc - 1) * 6 + 14
+    // HELP (2026-12-03): a ? icon joins the utilities icons (presets · [REEL dev] · HELP · settings) — always shown, one more `t`.
     return EuclideousHeaderGroupWidths(brand: brand, notes: buttonWidth + M.sp8 + M.holdLatchWidth,   // HEADER STATUS ferry (2026-11-15): NOTES = the (now content-hugging) button + sp8 + HOLD/LATCH
-                                       utilities: masters + (reelVisible ? 3 : 2) * t, gap: compact ? M.sp8 : M.sp16)
+                                       utilities: masters + (reelVisible ? 4 : 3) * t, gap: compact ? M.sp8 : M.sp16)
 }
 
 struct EuclideousHeaderGroupFrame: Equatable { var x: CGFloat; var width: CGFloat; var row: Int }
