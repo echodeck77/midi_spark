@@ -115,6 +115,17 @@ final class Router {
     private var euclideousStrikeForceGhostVel: Int = 0
     /// DRUM GRID §3.5: FEEL — a signed beat offset added to every EMITTED onset/off of the drum hit being processed (the musical logic keeps the true beat). Earlier onsets clamp to the window start, later ones to its end.
     private var euclideousStrikeFeelBeats: Double = 0
+    /// MIX DRUMS §2: NUDGE — a signed per-PART beat offset (riff = the DRUM, notes = the SECOND DRUM), set per drum hit around `emitHit`
+    /// like FEEL. Which value a strike takes is keyed on its BUS (`euclideousStrikeNudgeNotesBus` = the lane's notes bus); a non-drum
+    /// hit sets `euclideousStrikeNudgeNotesBus = 0`, so `euclideousNudgeForBus` returns the (also 0) riff value ⇒ byte-identical.
+    private var euclideousStrikeNudgeRiffBeats: Double = 0
+    private var euclideousStrikeNudgeNotesBeats: Double = 0
+    private var euclideousStrikeNudgeNotesBus: UInt8 = 0
+    /// The NUDGE shift for a strike leaving on `bus` — the notes (SECOND DRUM) value on the notes bus, the riff (DRUM) value otherwise.
+    @inline(__always) private func euclideousNudgeForBus(_ bus: UInt8?) -> Double {
+        guard euclideousStrikeNudgeNotesBus != 0 else { return euclideousStrikeNudgeRiffBeats }
+        return bus == euclideousStrikeNudgeNotesBus ? euclideousStrikeNudgeNotesBeats : euclideousStrikeNudgeRiffBeats
+    }
     /// DRUM GRID §3.4: REPEAT — each drum lane's LAST struck main hit (note / base velocity / pool rank; −1 note = none since the transport started). The REPEAT division stream replays it; it is captured on a normal (REPEAT-off) hit and never while REPEAT suppresses the pattern. Reset at the transport edge.
     private var euclideousDrumRepeatNote = [Int](repeating: -1, count: 4)
     private var euclideousDrumRepeatVel  = [UInt8](repeating: 100, count: 4)
@@ -1478,7 +1489,7 @@ final class Router {
         }
         // DRUM SWAP VISUAL §1: a tail pushed during a swap-active drum hit is the second drum's when its note matches (SWAP ⇒ the whole hit; LAYER ⇒ the swapNote) — so a flam-main / roll / ratchet deferred strike draws hollow in the roll too.
         let secondDrum = euclideousHitSwapActive && (euclideousHitSwapWhole || Int(note) == euclideousHitSwapNote)
-        echoTails[slot] = EchoTail(active: true, onset: onset + euclideousStrikeFeelBeats, note: note, rank: rank, vel: vel, busMask: busMask, outsOverride: outsOverride ?? 0xFF, outsExclude: outsOverride == nil ? outsExclude : 0, outsOnly: outsOverride == nil ? outsOnly : 0x0F,   // DRUM GRID §3.5: a tail pushed during a FEEL-shifted drum hit carries the same shift (0 outside a drum hit ⇒ byte-identical)
+        echoTails[slot] = EchoTail(active: true, onset: onset + euclideousStrikeFeelBeats + euclideousNudgeForBus(busMask), note: note, rank: rank, vel: vel, busMask: busMask, outsOverride: outsOverride ?? 0xFF, outsExclude: outsOverride == nil ? outsExclude : 0, outsOnly: outsOverride == nil ? outsOnly : 0x0F,   // DRUM GRID §3.5 + MIX DRUMS §2: a tail pushed during a FEEL/NUDGE-shifted drum hit carries the same per-bus shift (0 outside a drum hit ⇒ byte-identical)
                                    timeBeats: timeBeats, repeats: min(16, repeats), feedDelay: feedDelay,
                                    decay: decay, offset: offset, pitch: pitch, gateBeats: gateBeats,
                                    lane: euclideousStrikeLane, velOffsets: euclideousStrikeVelOffset,
@@ -3126,9 +3137,12 @@ final class Router {
             // DRUM GRID §3.5: FEEL shifts the EMITTED onset/off by a signed beat offset; `tau` (the musical logic — mute gate, chopMask, storeArtic) is unchanged. sampleOf's own max(0,…) clamps the EARLIER side to the window start
             // ("clamp to what it can"). FEEL DEFERRAL (follow-up): a LATER shift whose onset lands PAST this window is deferred to the echo ring (fires in the right future window, with its own note-off) rather than clamped to the window end —
             // so ±3 reaches a full 1/32 at any buffer. feel 0 ⇒ byte-identical.
-            let onMusical = tau + euclideousStrikeFeelBeats
+            // MIX DRUMS §2: NUDGE rides the FEEL path exactly — a signed beat shift added to the onset (and the off follows, gate preserved).
+            // Picked per-strike by the bus so a LAYER hit's main (riff) and second (notes) drums move independently (§2.2). 0 ⇒ unchanged.
+            let shift = euclideousStrikeFeelBeats + euclideousNudgeForBus(busOverride ?? bm)
+            let onMusical = tau + shift
             let onT = sampleOf(musical: onMusical, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
-            let deferFeel = euclideousStrikeFeelBeats != 0 && !gateBeats.isInfinite && onT >= windowEnd
+            let deferFeel = shift != 0 && !gateBeats.isInfinite && onT >= windowEnd
             euclideousStrikeMuteBeat = tau   // MUTE TAB: the output-mute gate reads the MUSICAL onset, not the warped sample beat (adversarial review 2026-11-02)
             euclideousStrikeRank = rank      // MIX ROWS: the roll record and the voice's END record name the pool rank this strike came from (0 outside the Euclideous hit paths)
             defer { euclideousStrikeRank = 0 }
@@ -3144,12 +3158,13 @@ final class Router {
                 let n = rawNote + transpose + 12 * octave
                 guard n >= 0 && n <= 127 else { return }
                 let vel = clampVel(Int((Double(max(1, rawVel)) * velScale * euclideousFillVelFactorNow).rounded()))   // inherited velocity × envelope × FILL swell (§2.6; factor 1 off a fill ⇒ byte-identical; round + clamp 1…127)
-                if deferFeel {   // FEEL DEFERRAL: the shifted onset belongs to a future window — push ONE strike at `onMusical` (feel already baked in ⇒ zero the scratch so pushEchoTail doesn't add it again); the drain fires it there with its own note-off.
+                if deferFeel {   // FEEL/NUDGE DEFERRAL: the shifted onset belongs to a future window — push ONE strike at `onMusical` (feel + nudge already baked in ⇒ zero the scratches so pushEchoTail doesn't add them again); the drain fires it there with its own note-off.
                     if emits {
-                        let save = euclideousStrikeFeelBeats; euclideousStrikeFeelBeats = 0
+                        let sf = euclideousStrikeFeelBeats, sr = euclideousStrikeNudgeRiffBeats, sn = euclideousStrikeNudgeNotesBeats, sb = euclideousStrikeNudgeNotesBus
+                        euclideousStrikeFeelBeats = 0; euclideousStrikeNudgeRiffBeats = 0; euclideousStrikeNudgeNotesBeats = 0; euclideousStrikeNudgeNotesBus = 0
                         pushEchoTail(onset: onMusical, note: UInt8(n), vel: UInt8(clamping: vel), rank: rank, busMask: busOverride ?? bm, outsOverride: outsOverride,
                                      timeBeats: 1, repeats: 1, feedDelay: 1, decay: 1, offset: -1, pitch: 0, gateBeats: gateBeats)   // offset −1 ⇒ fires exactly at `onMusical` (onset + (1−1)·timeBeats)
-                        euclideousStrikeFeelBeats = save
+                        euclideousStrikeFeelBeats = sf; euclideousStrikeNudgeRiffBeats = sr; euclideousStrikeNudgeNotesBeats = sn; euclideousStrikeNudgeNotesBus = sb
                     }
                     return
                 }
@@ -5087,8 +5102,10 @@ final class Router {
                                 // DRUM GRID §3.4: while REPEAT is ON this lane stops producing its own hits — the division stream (above, before iterateTicks) replays the last struck hit instead. The walk/timeline still advanced (iterateTicks runs), so OFF resumes in place; the latch is NOT updated by a suppressed hit (it keeps the pre-REPEAT hit).
                                 let repeatOn = euclideousKit.padRepeat(lineIndex) > 0
                                 if !repeatOn {
-                                    if riffOn, isHit, !mainReplaced { addPitch(drumNote, vel: drumBase, gate: gate, rank: rk) }        // MAIN — PLAY DRUM (only on a real hit)
-                                    if let sn = secondNote, notesOn, sn >= 0 { secondDrumPitchIdx = pitchCount; addPitch(sn, vel: drumBase, gate: gate, rank: rk) }   // SECOND — PLAY SWAP (same-pitch dedup collapses swapNote == drumNote, §2.2); the slot is tracked for the flam/roll SOURCE gap + MISSES ghost
+                                    if riffOn, isHit, !mainReplaced { addPitch(drumNote, vel: drumBase, gate: gate, rank: rk) }        // MAIN — PLAY DRUM (only on a real hit), on the RIFF part (riff VEL/GATE/emitters)
+                                    // MIX DRUMS §1.2/§1.3: the SECOND drum routes to the STACK part (`notesLayer` → notesBus/notesOutMask) and takes the STACK part's VEL (`notesVelocity`) + GATE (`notesGate`).
+                                    // A fresh lane routes both parts to its own emitter with equal VEL/GATE ⇒ sounds as before; the solo/feed §1.4/§4.3 then separate the two drums by part for free. (No golden/stress doc is a drum lane ⇒ byte-identical.)
+                                    if let sn = secondNote, notesOn, sn >= 0 { secondDrumPitchIdx = pitchCount; addPitch(sn, vel: UInt8(clamping: notesVelocity), gate: notesGate, notesLayer: true, rank: rk) }   // SECOND — PLAY SWAP (same-pitch dedup/absorb collapses swapNote == drumNote on a fresh lane, §2.2); slot tracked for the flam/roll SOURCE gap + MISSES ghost
                                     if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }   // NOTE VIEW primary + the strip's role-glyph / strike feed
                                     if riffOn, isHit, !mainReplaced, lineIndex < 4 { euclideousDrumRepeatNote[lineIndex] = drumNote; euclideousDrumRepeatVel[lineIndex] = drumBase; euclideousDrumRepeatRank[lineIndex] = rk }   // §3.4: remember this hit for REPEAT (the MAIN only)
                                 }
@@ -5188,6 +5205,10 @@ final class Router {
                             // DRUM SWAP VISUAL §1: tag this swap-active hit so `rollNoteStruck` + `pushEchoTail` mark its second-drum notes (SWAP = the whole hit; LAYER = the swapNote pitch) — set BEFORE the flam/roll + emitHit so their deferred tails auto-mark by note; reset after the own emit.
                             // DRUM GRID §3.5: FEEL — this drum hit's emitted onsets/offs shift by the lane's pad value (set before the flam/roll + emitHit so every strike path reads it; reset after the own emit).
                             euclideousStrikeFeelBeats = kitLane ? euclideousKit.padFeel(lineIndex) : 0
+                            // MIX DRUMS §2: the per-part NUDGE for this drum hit — DRUM (riff bus) and SECOND DRUM (notes bus) each by their own ms, keyed on the bus. Non-drum ⇒ notesBus 0 ⇒ no shift ⇒ byte-identical.
+                            euclideousStrikeNudgeRiffBeats = kitLane ? euclideousNudgeBeats(ms: euclideousKit.riffNudge(lineIndex), tempo: tempo) : 0
+                            euclideousStrikeNudgeNotesBeats = kitLane ? euclideousNudgeBeats(ms: euclideousKit.stackNudge(lineIndex), tempo: tempo) : 0
+                            euclideousStrikeNudgeNotesBus = kitLane ? notesBus : 0
                             euclideousHitSwapActive = hitSwapWholeNote != nil || layerSwapNote != nil
                             euclideousHitSwapWhole = hitSwapWholeNote != nil
                             euclideousHitSwapNote = hitSwapWholeNote ?? layerSwapNote ?? -1
@@ -5840,6 +5861,7 @@ final class Router {
                             euclideousHitSwapActive = false   // DRUM SWAP VISUAL §1: cleared after the lane's own emit, so a traded emit below is never mis-marked
                             euclideousStrikeForceGhostVel = 0
                             euclideousStrikeFeelBeats = 0   // DRUM GRID §3.5: reset so the echo-tail DRAIN (window top) and a traded emit are never shifted
+                            euclideousStrikeNudgeRiffBeats = 0; euclideousStrikeNudgeNotesBeats = 0; euclideousStrikeNudgeNotesBus = 0   // MIX DRUMS §2: same — the drain reads baked onsets, a traded emit is the other lane's
                             if tradePushNow != 0 {
                                 for x in 0..<4 where tradePushNow & (UInt8(1) << UInt8(x)) != 0 {
                                     guard linesView[x].enabledResolved else { continue }   // a PLAY-off lane is silent, as a hocket destination is

@@ -3711,15 +3711,14 @@ struct EuclideousPage: View {
         // flag; a melodic lane is unchanged.
         let on = isDrum ? (isNotes ? (line.swapOnResolved && line.notesOnResolved) : line.riffOnResolved) : !euclideousMixLayerIsOff(line, notes: isNotes)
         let part = 2 * idx + (isNotes ? 1 : 0)
-        // DRUM LANE STRIP (ferry 2026-12-01 fix): both drums EMIT on the RIFF part (the second drum tagged `secondDrum`), so the
-        // feed for BOTH drum buttons is the riff part — PLAY DRUM flares on the main (`!secondDrum`), PLAY SWAP on the second
-        // (`secondDrum`). Reading the notes part (2·idx+1) for PLAY SWAP left its lamp stuck at the 55 % rest opacity (it never
-        // flared, since no note ever files there on a drum lane) — "a little dimmed at times". Melodic unchanged (`part`, no filter).
-        let feedPart = isDrum ? 2 * idx : part
+        // MIX DRUMS (ferry 2026-12-03, §1.2): the SECOND drum now routes to the STACK part, so each drum button reads its NATURAL
+        // part — PLAY DRUM the riff part (2·idx, `!secondDrum`), PLAY SWAP the notes part (2·idx+1, `secondDrum`). (Supersedes the
+        // DRUM LANE STRIP fix that read 2·idx for both when both drums shared the riff part.) Melodic unchanged.
+        let feedPart = part
         // MOMENTARY PART SOLO (Paul 2026-12-03): hold this button → momentary-solo its part (not the tap). Every button solos its
-        // own natural part bit — riff 2n (PLAY RIFF / PLAY DRUM) or notes 2n+1 (PLAY STACK / PLAY SWAP). On a DRUM lane both drums
-        // emit on the riff BUS, but the Router's solo drop-filter reads the SECOND drum as the notes part (it is gated by PLAY SWAP),
-        // so PLAY SWAP solos the second drum alone and PLAY DRUM the main alone.
+        // own natural part bit — riff 2n (PLAY RIFF / PLAY DRUM) or notes 2n+1 (PLAY STACK / PLAY SWAP). With MIX DRUMS the second
+        // drum emits on the NOTES bus, so soloing the notes part (2·idx+1) silences it directly (`dropSoloSilencedPitches` keys on
+        // the pitch's bus); the main drum solos on the riff part.
         let soloPart = part
         let holdSolo: ((Bool) -> Void)? = soloOnHold ? { down in if down { onPartSoloDown(soloPart) } else { onPartSoloUp(soloPart, false) } } : nil   // false: never LATCH a solo from the play button — momentary only, and the TAP stays the part on/off toggle
         let audible = !partSoloSilenced(idx, part: isNotes ? 1 : 0)
