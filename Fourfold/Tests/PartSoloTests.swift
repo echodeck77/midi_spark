@@ -304,6 +304,39 @@ final class PartSoloTests: XCTestCase {
         XCTAssertEqual(c[0].params.partSoloMask, 0x12)
         XCTAssertNil(FourfoldCompose.chain(FourfoldCompose.Input(lines: fourLanes(), riff: EuclideousRiff(), riffs: [], activeRiff: 0, soloMask: 0, locks: [], lockRevs: 0))[0].params.partSoloMask, "0 composes as nil: a pre-feature chain")
     }
+
+    // MARK: DRUM lane — the two drums solo independently (Paul 2026-12-03)
+
+    /// Four lanes with lane 1 a LAYER drum: every hit sounds the MAIN drum (38, PLAY DRUM / riff part) AND the SECOND drum
+    /// (50, PLAY SWAP / notes part), both on the riff BUS (part 0). The other three lanes are the usual melodic ones.
+    private func layeredDrumFourLanes() -> [EuclidLine] {
+        var lines = fourLanes()
+        var d = EuclidLine(target: 0, pulses: 8, steps: 8, velocityAbsolute: 100, rate: .r1_4, useRiff: true, riffOn: true, sourceMode: .midi)
+        d.gate = 0.5; d.laneMode = .drum; d.drumNote = 38
+        d.notesOn = true                                                                       // PLAY SWAP on (gates the second drum)
+        d.swapOn = true; d.swapMode = .layer; d.swapNote = 50; d.swapOf = 1; d.swapHits = 1    // every hit = main 38 + second 50
+        lines[0] = d
+        return lines
+    }
+    func testHoldingPlaySwapSolosTheSecondDrumAndPlayDrumTheMainOnADrumLane() {
+        let lines = layeredDrumFourLanes()
+        // no solo: lane 1's riff bus (part 0) carries BOTH drums
+        let none = starts(play(state(lines), beats: 6).records).filter { Int($0.part) == 0 }
+        XCTAssertTrue(none.contains { !$0.isSecondDrum }, "no solo: the main drum sounds")
+        XCTAssertTrue(none.contains { $0.isSecondDrum }, "no solo: the second drum sounds")
+        // hold PLAY SWAP — the notes part of lane 1 (bit 1): ONLY the second drum survives (the main and every other lane drop)
+        let swap = play(state(lines), beats: 6, live: { _ in Live(lane: 0, part: 1 << 1) })
+        let swapHits = starts(swap.records)
+        XCTAssertFalse(swapHits.isEmpty, "the second drum still sounds while PLAY SWAP is held")
+        XCTAssertTrue(swapHits.allSatisfy { $0.isSecondDrum }, "PLAY SWAP held: only the second drum — no main, no other lane")
+        XCTAssertEqual(swap.emitter.stuck, 0)
+        // hold PLAY DRUM — the riff part of lane 1 (bit 0): ONLY the main drum survives
+        let main = play(state(lines), beats: 6, live: { _ in Live(lane: 0, part: 1 << 0) })
+        let mainHits = starts(main.records)
+        XCTAssertFalse(mainHits.isEmpty, "the main drum still sounds while PLAY DRUM is held")
+        XCTAssertTrue(mainHits.allSatisfy { !$0.isSecondDrum }, "PLAY DRUM held: only the main drum")
+        XCTAssertEqual(main.emitter.stuck, 0)
+    }
 }
 
 private struct SplitMix64 {

@@ -3715,11 +3715,11 @@ struct EuclideousPage: View {
         // (`secondDrum`). Reading the notes part (2·idx+1) for PLAY SWAP left its lamp stuck at the 55 % rest opacity (it never
         // flared, since no note ever files there on a drum lane) — "a little dimmed at times". Melodic unchanged (`part`, no filter).
         let feedPart = isDrum ? 2 * idx : part
-        // MOMENTARY PART SOLO (Paul 2026-12-03): hold this button → momentary-solo its part (not the tap). A melodic lane solos its
-        // own part (riff 2n / notes 2n+1); a DRUM lane's two drums BOTH emit on the riff part (2n), so either drum button solos the
-        // riff part — soloing the notes part (2n+1) there would silence everything (nothing emits on it). Limitation flagged: the
-        // per-part mask can't isolate the second drum from the first (they share the riff part).
-        let soloPart = isDrum ? 2 * idx : part
+        // MOMENTARY PART SOLO (Paul 2026-12-03): hold this button → momentary-solo its part (not the tap). Every button solos its
+        // own natural part bit — riff 2n (PLAY RIFF / PLAY DRUM) or notes 2n+1 (PLAY STACK / PLAY SWAP). On a DRUM lane both drums
+        // emit on the riff BUS, but the Router's solo drop-filter reads the SECOND drum as the notes part (it is gated by PLAY SWAP),
+        // so PLAY SWAP solos the second drum alone and PLAY DRUM the main alone.
+        let soloPart = part
         let holdSolo: ((Bool) -> Void)? = soloOnHold ? { down in if down { onPartSoloDown(soloPart) } else { onPartSoloUp(soloPart, false) } } : nil   // false: never LATCH a solo from the play button — momentary only, and the TAP stays the part on/off toggle
         let audible = !partSoloSilenced(idx, part: isNotes ? 1 : 0)
         let heldByHeader = on && (isNotes ? !stackMaster : !riffMaster)   // HEADER v2 §3.5: the lane's own part is on but its master is off

@@ -5378,7 +5378,18 @@ final class Router {
                                     var newPitchMask: UInt16 = 0
                                     var newSlotBits: UInt64 = ~0
                                     for j in 0..<pitchCount {
-                                        if pitchBus[j] > 0 && soloPartBits & pitchBus[j] != 0 { dropped = true; continue }
+                                        // MOMENTARY PART SOLO on a DRUM lane (Paul 2026-12-03): both drums share the riff BUS
+                                        // (§1.4), but their PART identity differs — the MAIN drum is PLAY DRUM (riff, gated by
+                                        // riffOn) and the SECOND drum is PLAY SWAP (notes, gated by notesOn). So for the SOLO test
+                                        // the second drum reads as the NOTES part (bit 2n+1), letting a held PLAY SWAP solo it alone
+                                        // and a held PLAY DRUM the main alone. Identified by VALUE (the test rollNoteStruck /
+                                        // pushEchoTail use), robust to any pitch compaction. Non-drum pitches keep `pitchBus[j]`, so
+                                        // every melodic lane — and the whole golden / stress corpus, which has no drum lane — is
+                                        // byte-identical. (The mid-note cut sweep still keys on the shared bus; a drum ring is short,
+                                        // so engaging the solo re-strikes rather than leaving it — device-owed.)
+                                        let soloBit = (kitLane && euclideousHitSwapActive && (euclideousHitSwapWhole || Int(pitches[j]) == euclideousHitSwapNote))
+                                                      ? (1 << (2 * lineIndex + 1)) : pitchBus[j]
+                                        if soloBit > 0 && soloPartBits & soloBit != 0 { dropped = true; continue }
                                         let nib = (notesSlotBits >> UInt64(4 * j)) & 0xF
                                         pitches[w] = pitches[j]; pitchGate[w] = pitchGate[j]; polyBeats[w] = polyBeats[j]; pitchRank[w] = pitchRank[j]; pitchVel[w] = pitchVel[j]; pitchRaw[w] = pitchRaw[j]; pitchBus[w] = pitchBus[j]; pitchOuts[w] = pitchOuts[j]
                                         if (notesPitchMask >> UInt16(j)) & 1 != 0 { newPitchMask |= UInt16(1) << UInt16(w) }
