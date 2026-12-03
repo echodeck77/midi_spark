@@ -3228,7 +3228,7 @@ struct EuclideousPage: View {
                       // LANE SOLO (2026-10-21, §1): the step-count box's slot — same 44 × 44 frame, so the strip doesn't move — now holds the SOLO button. `stepCountBadge` (and its parameter) stay, unused here (§1.3): the
                       // step count is still on the RHYTHM tab's STEPS stepper and in the strip's boxes. `soloDim` is "this lane is solo-silenced": its play button and strip dim; the button never does.
                       // PLAY RIFF / PLAY STACK ferry (2026-11-07): the play tile → PLAY RIFF (lead), the SOLO tile's slot → PLAY STACK — same 44 × 44 frames, so the comet strip and lock badge don't move. Lane PLAY / lane SOLO leave the card (MIX keeps the strip play + per-part solo).
-                      soloButton: partPlayButton(idx, isNotes: true, feed: chipFeed), soloButtonWidth: stepCountBadgeTotalWidth, soloDim: soloDimContent, leadTile: partPlayButton(idx, isNotes: false, feed: chipFeed),
+                      soloButton: partPlayButton(idx, isNotes: true, feed: chipFeed, soloOnHold: true), soloButtonWidth: stepCountBadgeTotalWidth, soloDim: soloDimContent, leadTile: partPlayButton(idx, isNotes: false, feed: chipFeed, soloOnHold: true),   // MOMENTARY PART SOLO (Paul 2026-12-03): hold PLAY RIFF / PLAY STACK (and the drum PLAY DRUM / PLAY SWAP) to solo that part while held
                       // §4.1: both parts off → the comet strip greys (42 %) and keeps walking; one part on → no dim
                       partsOffDim: euclideousMixLayerIsOff(line, notes: false) && euclideousMixLayerIsOff(line, notes: true),
                       // EXACT DIMENSIONS (2026-10-13 ferry): zero self-padding, 6pt spacing, the CHIP+
@@ -3695,7 +3695,7 @@ struct EuclideousPage: View {
     /// the tick closure never rebuilds a plan (it was rebuilding the whole strip plan per tick, ×8 buttons). The tick is
     /// 30 Hz: the chip/triangle read `rollLive`, which the 30 Hz poll fills — sampling faster reads identical data. nil feed
     /// (the random card, `rail: false`, or stopped) ⇒ no chip, the word PLAY.
-    private func partPlayButton(_ idx: Int, isNotes: Bool, rail: Bool = true, feed: EuclideousMixStripFeed? = nil) -> AnyView {
+    private func partPlayButton(_ idx: Int, isNotes: Bool, rail: Bool = true, feed: EuclideousMixStripFeed? = nil, soloOnHold: Bool = false) -> AnyView {
         let accent = laneAccents[idx % laneAccents.count]
         let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all)
         // DRUM LANE STRIP (ferry 2026-12-01, §2): on a DRUM lane the two buttons speak the drum's language — left PLAY DRUM (the riff flag),
@@ -3715,6 +3715,12 @@ struct EuclideousPage: View {
         // (`secondDrum`). Reading the notes part (2·idx+1) for PLAY SWAP left its lamp stuck at the 55 % rest opacity (it never
         // flared, since no note ever files there on a drum lane) — "a little dimmed at times". Melodic unchanged (`part`, no filter).
         let feedPart = isDrum ? 2 * idx : part
+        // MOMENTARY PART SOLO (Paul 2026-12-03): hold this button → momentary-solo its part (not the tap). A melodic lane solos its
+        // own part (riff 2n / notes 2n+1); a DRUM lane's two drums BOTH emit on the riff part (2n), so either drum button solos the
+        // riff part — soloing the notes part (2n+1) there would silence everything (nothing emits on it). Limitation flagged: the
+        // per-part mask can't isolate the second drum from the first (they share the riff part).
+        let soloPart = isDrum ? 2 * idx : part
+        let holdSolo: ((Bool) -> Void)? = soloOnHold ? { down in if down { onPartSoloDown(soloPart) } else { onPartSoloUp(soloPart, false) } } : nil   // false: never LATCH a solo from the play button — momentary only, and the TAP stays the part on/off toggle
         let audible = !partSoloSilenced(idx, part: isNotes ? 1 : 0)
         let heldByHeader = on && (isNotes ? !stackMaster : !riffMaster)   // HEADER v2 §3.5: the lane's own part is on but its master is off
         let label = isDrum ? "Play \(isNotes ? (line.swapModeResolved == .layer ? "layer" : "swap") : "drum"), lane \(idx + 1)"
@@ -3732,7 +3738,7 @@ struct EuclideousPage: View {
             EuclideousPartPlayButton(isNotes: isNotes, accent: accent, on: on, sounding: sounding, noteChip: noteChip,
                                      railEdge: (on && rail) ? (isNotes ? .bottom : .top) : nil, axLabel: label, heldByHeader: heldByHeader,
                                      riffSourceTab: riffSrc, riffSourceTabColor: riffSrc.map { lane100(laneAccents[$0 % laneAccents.count]) } ?? .clear,
-                                     nameOverride: drumName, inert: drumInert) { cardBackToggle(idx, isNotes ? .notes : .riff) }
+                                     nameOverride: drumName, inert: drumInert, onHold: holdSolo) { cardBackToggle(idx, isNotes ? .notes : .riff) }
         }
         // HEADER MASTER SOLO (Paul 2026-11-21): the button glyph dims to 42 % while JUST this part is solo-silenced (a held PLAY RIFF / PLAY STACK) and the lane still sounds its other part — so the silent part reads as silent on every tab.
         .opacity(partOnlySilenced(idx, part: isNotes ? 1 : 0) ? EuclideousLaneDimStyle.opacity : 1)

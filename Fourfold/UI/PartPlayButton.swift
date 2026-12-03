@@ -40,9 +40,18 @@ struct EuclideousPartPlayButton: View {
     var riffSourceTabColor: Color = .clear
     var nameOverride: String? = nil  // DRUM LANE STRIP (2026-12-01, §2): a drum lane names the buttons PLAY DRUM / PLAY SWAP|LAYER instead of RIFF / STACK. nil ⇒ RIFF / STACK as built.
     var inert: Bool = false          // §2.2: the right (PLAY SWAP) button when swapOn is false — drawn at 42 % and takes no tap (the stored mode still shows).
+    // MOMENTARY PART SOLO (Paul 2026-12-03): press-and-hold this button past the project's 0.3 s hold to momentary-solo its part
+    // (the lane card passes it; it is NOT the tap). `true` at the hold crossing, `false` on release; a hold never also toggles the
+    // part (Paul: "should not affect the tap on/off behaviour"). nil (MIX's PLAY buttons — MIX has its own S buttons —, the BUILD
+    // page) ⇒ no hold at all: tap-only, byte-identical to before.
+    var onHold: ((Bool) -> Void)? = nil
     let onTap: () -> Void
 
     @GestureState private var pressed = false   // §1.5: filled #2B2D33 while a touch is down, cleared at once on release
+    // MOMENTARY PART SOLO (Paul 2026-12-03): the tap-vs-hold machine (the SOLO button / header master / MIX emitter pattern — a
+    // DragGesture(minimumDistance: 0) + a Task.sleep(holdSeconds), NOT a LongPressGesture). Only armed when `onHold` is set.
+    @State private var press = EuclideousRingPress()
+    @State private var holdTask: Task<Void, Never>? = nil
 
     private var type: EuclideousPartPlayType { euclideousPartPlayType(height: tile.height, isNotes: isNotes) }   // COMPACT+STRIP STYLE §4.2: fixed sizes, name by part
 
@@ -52,18 +61,37 @@ struct EuclideousPartPlayButton: View {
             .background(tileBackground)   // §1.1/§1.2/§1.5 no fill, a 1 pt #5B606A stroke, #2B2D33 while pressed
             .frame(width: target?.width ?? tile.width, height: target?.height ?? tile.height, alignment: .top)
             .contentShape(Rectangle())
-            // §1.5/§1.6: ONE min-0 drag does BOTH the touch-down #2B2D33 highlight (updating) and the tap (onEnded, when the
-            // release is within the tile). The earlier `.simultaneousGesture(DragGesture) + .onTapGesture` pair swallowed the
-            // tap — the riff/stack toggle stopped working. No hold, no double-tap (§2.6); the action is unchanged (§1.6).
+            // §1.5/§1.6: ONE min-0 drag does the touch-down #2B2D33 highlight (updating) and the tap (onEnded, when the release is
+            // within the tile). The earlier `.simultaneousGesture(DragGesture) + .onTapGesture` pair swallowed the tap — the
+            // riff/stack toggle stopped working, so it all stays on this ONE gesture.
+            // MOMENTARY PART SOLO (Paul 2026-12-03): when `onHold` is set, the SAME gesture also arms a 0.3 s hold timer on
+            // touch-down; if it fires while still down the part momentary-solos (`onHold(true)`) and the release is a HOLD, not a
+            // TAP — so a hold never toggles the part. `onHold == nil` ⇒ the timer is never armed and this is exactly the old tap.
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .updating($pressed) { _, s, _ in s = true }
+                    .onChanged { _ in
+                        guard !inert, !press.down else { return }
+                        press.touchDown()
+                        guard onHold != nil else { return }   // tap-only callers arm no timer
+                        holdTask = Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: UInt64(EuclideousRingPress.holdSeconds * 1_000_000_000))
+                            guard !Task.isCancelled else { return }
+                            if case .holdBegan = press.holdTimerFired() { onHold?(true) }   // held past 0.3 s → momentary-solo this part
+                        }
+                    }
                     .onEnded { v in
                         guard !inert else { return }   // §2.2: the inert PLAY SWAP button (swapOn false) takes no tap
-                        let w = target?.width ?? tile.width, h = target?.height ?? tile.height
-                        if (0...w).contains(v.location.x) && (0...h).contains(v.location.y) { onTap() }
+                        finishPartPlay(ended: true, releaseIn: v.location)
                     }
             )
+            // backstop: a touch cancelled without `.onEnded` (system gesture, scroll steal) still ends a started hold — the
+            // deferred `if press.down` means a normal release (handled by onEnded first) makes this a no-op (the SOLO button's rule).
+            .onChange(of: pressed) { p in
+                guard !p else { return }
+                Task { @MainActor in if press.down { finishPartPlay(ended: false, releaseIn: nil) } }
+            }
+            .onDisappear { if press.down { finishPartPlay(ended: false, releaseIn: nil) } }
             .opacity(inert ? 0.42 : (heldByHeader ? 0.4 : 1))   // §2.2 inert (swapOn off) 42 %; HEADER v2 §3.5: a part-on button under an off master fades
             .transaction { $0.animation = nil }   // §A4.6 looks change at once, with no ease
             .accessibilityElement(children: .ignore)
@@ -71,6 +99,22 @@ struct EuclideousPartPlayButton: View {
             .accessibilityValue((on ? "on" : "off") + (heldByHeader ? ", held by header" : "") + (riffSourceTab.map { ", reading lane \($0 + 1)" } ?? ""))   // §6.2 / §7.1 · HEADER v2 §10.4 · RIFF SOURCE §10.4
             .accessibilityAddTraits(.isButton)
             .ringToggleTrait()
+    }
+
+    /// MOMENTARY PART SOLO (Paul 2026-12-03): end the press. `.onEnded` (ended: true) resolves TAP vs HOLD by elapsed time
+    /// (`EuclideousRingPress`): a HOLD (the 0.3 s timer fired) → `onHold(false)` and NEVER a tap; a TAP → `onTap()` only if the
+    /// release was inside the tile (the original rule). The cancel backstop (ended: false) only unwinds a started hold — it never
+    /// taps. `press.touchEnded()`/`touchCancelled()` reset `press.down`, so if onEnded ran first the deferred backstop is a no-op.
+    private func finishPartPlay(ended: Bool, releaseIn loc: CGPoint?) {
+        holdTask?.cancel(); holdTask = nil
+        switch ended ? press.touchEnded() : press.touchCancelled() {
+        case .tap:
+            guard let loc else { break }   // a tap only comes from onEnded, which always carries the release point
+            let w = target?.width ?? tile.width, h = target?.height ?? tile.height
+            if (0...w).contains(loc.x) && (0...h).contains(loc.y) { onTap() }
+        case .holdEnded, .holdBegan: onHold?(false)   // release of a momentary solo
+        case .none: break
+        }
     }
 
     private var content: some View {
