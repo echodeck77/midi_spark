@@ -3117,6 +3117,7 @@ struct EuclideousPage: View {
         // on its RIFF part. A stopped / zero-hit / muted lane sounds no riff, so it shows no arrow (the main grid DIMS a muted arrow — here it hides,
         // matching the STACK grid's sounding cells, which vanish when muted because their feed carries no `outs`).
         guard plan.riffPlays, let cfg = plan.cfg, idx < riffPositions.count,
+              lines[idx].laneModeResolved != .drum,   // DRUM (Paul 2026-12-03): a drum lane's riff doesn't sound (the drum synthesises its own note), so the STACK grid shows NO riff arrow for it — the "stack showing riff indicators" on drum lanes
               euclideousLaneIsRunning(transportPlaying: clock.playing, line: lines[idx]),
               euclideousLaneAudible(beat: lanesMusicalBeat(real: beat), cells16: cfg.muteCells, unitBeats: cfg.muteUnitBeats),
               !partSoloSilenced(idx, part: 0) else { return nil }
@@ -7017,7 +7018,7 @@ struct EuclideousPage: View {
           let notesPart = part < rollLive.model.parts.count ? rollLive.model.parts[part] : []
           // RIFF SHARES THE RANK fires only while the STACK actually plays this lane (the §2.5 dedup) — not when the stack is STOPPED
           // (PLAY STACK off, the header master off, the lane disabled or solo-silenced); then the riff plays alone (Paul 2026-11-23, see stackCell).
-          let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(idx, part: 1)
+          let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(idx, part: 1) && line.laneModeResolved != .drum   // DRUM (Paul 2026-12-03): a drum lane's stack doesn't sound, so its rank tiles don't ring from the drum's riff-part feed (settings stay visible, movement stops)
           let riffPart = (stackPlays && 2 * idx < rollLive.model.parts.count) ? rollLive.model.parts[2 * idx] : []
           ZStack(alignment: .topLeading) {
             notesRanksButton(idx, frame: lay.rankLabel)   // amend 3 §C1.1: the RANKS label is a button that opens the pop-up
@@ -10770,9 +10771,14 @@ struct EuclideousPage: View {
             // `walkTagShows(i)`'s own test, inlined against the override-aware `line` above (that function
             // reads `lines[i]` directly, which would bypass the held-original substitution).
             let riffOn = euclideousLanePlaysRiff(line) && riffMaster   // "stop riff" (header PLAY RIFF master off) silences every lane's riff, so its grid arrow must not show as running
-            let running = euclideousLaneIsRunning(transportPlaying: clock.playing, line: line)
+            // DRUM (Paul 2026-12-03): a drum lane's RIFF doesn't sound — the drum synthesises its own note, independent of the riff
+            // walk — so the riff grid keeps the lane's SETTINGS (the static rail columns, the rank cells, `riffOn` left true so the
+            // rail renders) but shows NO movement: no walking arrow / rail chevron (gated on `running`) and no note-cell flash (the
+            // drum hits the riff PART, which would otherwise flare its rank). Non-drum ⇒ byte-identical.
+            let isDrum = line.laneModeResolved == .drum
+            let running = euclideousLaneIsRunning(transportPlaying: clock.playing, line: line) && !isDrum
             let muted = !euclideousLaneAudible(beat: lanesMusicalBeat(real: beat), cells16: cfg.muteCells, unitBeats: cfg.muteUnitBeats)
-            let flare = riffPulse(i, now: now)?.f ?? 0   // PULSE §4.1: velocity-scaled flash of the lane's latest riff strike (was the comet bar's step-based flare)
+            let flare = isDrum ? 0 : (riffPulse(i, now: now)?.f ?? 0)   // PULSE §4.1: velocity-scaled flash of the lane's latest riff strike (was the comet bar's step-based flare); a drum lane's riff doesn't sound, so no flash
             // `running` is NOT gated on the mute: a muted hit still advances the walk, and the arrow / rail stay on it (dimmed to 42%).
             // a lane that is not RUNNING (its PLAY / STOP off, 0 HITS, or the transport stopped) has no arrow: the engine keeps its last step, and an arrow resting on it read as a lane still walking
             let plan = (euclideousLaneArrowShows(riffOn: riffOn, running: running) && i < riffPositions.count)
@@ -11050,7 +11056,10 @@ struct EuclideousPage: View {
             // stack note into the riff strike (§2.5) exists only then. With the stack STOPPED (PLAY STACK off per-lane, the header PLAY
             // STACK master off, the lane disabled or its stack solo-silenced) the riff plays alone: its ARROW shows the rank (below), and
             // a lit stack cell must NOT flash as if the stack were running (Paul 2026-11-23).
-            let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(lane, part: 1)
+            // DRUM (Paul 2026-12-03): a drum lane's STACK doesn't sound — the drum synthesises its own note on the riff part — so a
+            // lit stack cell (leftover lit notes survive the switch to drum) must NOT flash from the drum's riff-part feed. `on`
+            // stays, so the lit cells still SHOW (the setting); only the movement stops. Non-drum ⇒ unchanged.
+            let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(lane, part: 1) && line.laneModeResolved != .drum
             let riffPart = (on && stackPlays && 2 * lane < rollLive.model.parts.count) ? rollLive.model.parts[2 * lane] : []
             let s = euclideousStackSounding(notesPart: notesPart, riffPart: riffPart, rank: r, nowBeat: beat)
             sounding = s.sounding
