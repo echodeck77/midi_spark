@@ -4956,7 +4956,7 @@ struct EuclideousHeaderGroupWidths: Equatable {
     var gap: CGFloat            // the space between row-1 groups: sp16 (A, B) or sp8 (C)
 }
 /// Each group's width, once, from the same constants the views draw with.
-func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth, reelVisible: Bool = euclideousReelVisible) -> EuclideousHeaderGroupWidths {
+func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth, reelVisible: Bool = euclideousReelVisible, masterCount: Int = 2) -> EuclideousHeaderGroupWidths {
     typealias M = EuclideousHeaderMetrics
     let t = compact ? M.compactTarget : M.target
     let wordmarkW = M.wordmarkWidth
@@ -4969,7 +4969,10 @@ func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = Euclideou
     // replaces the 184 source control + the 120 key pill). HOLD/LATCH stays (§8); nothing else in the group moves.
     // HEADER v2 §3.1 (2026-11-19): UTILITIES now LEADS with the two PLAY-part masters (124 each, sp6 between, sp14 before the icons);
     // SWING is gone (§6.4); the icons are presets · [REEL dev] · settings (2 in release, 3 in the DEBUG dev build).
-    let masters = 2 * M.masterW + 6 + 14   // PLAY RIFF · sp6 · PLAY STACK · sp14
+    // DRUM MASTERS (Paul 2026-12-03): `masterCount` buttons (124 each, sp6 between, sp14 before the icons) — 2 for an all-one-type
+    // project (riff/stack OR drum/swap, byte-identical to before), 4 when a project mixes melodic and drum lanes (all four shown).
+    let mc = max(1, masterCount)
+    let masters = CGFloat(mc) * M.masterW + CGFloat(mc - 1) * 6 + 14
     return EuclideousHeaderGroupWidths(brand: brand, notes: buttonWidth + M.sp8 + M.holdLatchWidth,   // HEADER STATUS ferry (2026-11-15): NOTES = the (now content-hugging) button + sp8 + HOLD/LATCH
                                        utilities: masters + (reelVisible ? 3 : 2) * t, gap: compact ? M.sp8 : M.sp16)
 }
@@ -4996,8 +4999,8 @@ func euclideousHeaderANeeds(_ w: EuclideousHeaderGroupWidths) -> CGFloat {
 /// The header's layout A / B / C for a container width — the ladder's ONE decision (A: landscape and wide enough for all three groups on one
 /// row; B: two rows; C: two compact rows when even B won't fit). It depends only on the width and the orientation, never on where the
 /// riff panel sits, so the page layout can take the kind as an input and the header can then take its positions from the page layout.
-func euclideousHeaderKind(containerW: CGFloat, isLandscape: Bool, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth) -> EuclideousHeaderLayout.Kind {
-    let full = euclideousHeaderGroupWidths(compact: false, buttonWidth: buttonWidth)
+func euclideousHeaderKind(containerW: CGFloat, isLandscape: Bool, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth, masterCount: Int = 2) -> EuclideousHeaderLayout.Kind {
+    let full = euclideousHeaderGroupWidths(compact: false, buttonWidth: buttonWidth, masterCount: masterCount)
     let aNeeds = euclideousHeaderANeeds(full)
     // B and C put NOTES alone on row 2, so row 1 (BRAND + UTILITIES) is what decides B against C (483.88). Narrower than NOTES itself (306, Sources panel v2) the group overflows whichever row it is on — the old D's third row only ever existed for the switch.
     let bNeeds = full.brand + full.utilities + full.gap
@@ -5021,9 +5024,9 @@ func euclideousHeaderFit(available: CGFloat, buttonFull: CGFloat, buttonNoNext: 
 /// The first layout that fits `containerW` (page width − sp16 × 2). Portrait never uses A. TAB STRIP (2026-10-29): in layout A NOTES (the source control, the key pill, HOLD and LATCH) is CENTRED between BRAND's trailing edge
 /// and UTILITIES' leading edge — it used to sit on the riff panel's leading edge (`riffLeadingX`, container coordinates, kept as a parameter and no longer read) slid left to clear UTILITIES. Positions are solved with ONE clamp, so no
 /// combination of slides can leave two groups closer than their stated gap while the layout still "fits".
-func euclideousHeaderLayout(containerW: CGFloat, isLandscape: Bool, riffLeadingX: CGFloat, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth) -> EuclideousHeaderLayout {
-    let full = euclideousHeaderGroupWidths(compact: false, buttonWidth: buttonWidth)
-    let kind = euclideousHeaderKind(containerW: containerW, isLandscape: isLandscape, buttonWidth: buttonWidth)
+func euclideousHeaderLayout(containerW: CGFloat, isLandscape: Bool, riffLeadingX: CGFloat, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth, masterCount: Int = 2) -> EuclideousHeaderLayout {
+    let full = euclideousHeaderGroupWidths(compact: false, buttonWidth: buttonWidth, masterCount: masterCount)
+    let kind = euclideousHeaderKind(containerW: containerW, isLandscape: isLandscape, buttonWidth: buttonWidth, masterCount: masterCount)
     if kind == .a {
         let uX = containerW - full.utilities
         // NOTES: centred in the space between BRAND's trailing edge and UTILITIES' leading edge (the HOCKET pill's reserved slot), and never closer to either than the gap.
@@ -5033,7 +5036,7 @@ func euclideousHeaderLayout(containerW: CGFloat, isLandscape: Bool, riffLeadingX
                                       notes: .init(x: notesX, width: full.notes, row: 0), utilities: .init(x: uX, width: full.utilities, row: 0))
     }
     let compact = kind == .c || kind == .d
-    let w = compact ? euclideousHeaderGroupWidths(compact: true, buttonWidth: buttonWidth) : full
+    let w = compact ? euclideousHeaderGroupWidths(compact: true, buttonWidth: buttonWidth, masterCount: masterCount) : full
     let uX = containerW - w.utilities
     if kind == .d {
         return EuclideousHeaderLayout(kind: .d, widths: w,
@@ -5719,8 +5722,8 @@ func euclideousPageLayout(size: CGSize, headerKind: EuclideousHeaderLayout.Kind,
                                 allRowRect: allRowRect, gutterX: P.margin + cw + P.gap / 2, floors: euclideousPageFloors(box: box, laneBox: laneBox, stripWidth: strip.width))
 }
 /// `euclideousPageLayout` with the header kind taken from the header's own ladder for this view width — what the page itself calls.
-func euclideousPageLayout(size: CGSize, bottomInset: CGFloat = 0, allRow: CGFloat = 0) -> EuclideousPageLayout {
-    let kind = euclideousHeaderKind(containerW: size.width - EuclideousPageMetrics.margin * 2, isLandscape: size.width > size.height)
+func euclideousPageLayout(size: CGSize, bottomInset: CGFloat = 0, allRow: CGFloat = 0, masterCount: Int = 2) -> EuclideousPageLayout {
+    let kind = euclideousHeaderKind(containerW: size.width - EuclideousPageMetrics.margin * 2, isLandscape: size.width > size.height, masterCount: masterCount)
     return euclideousPageLayout(size: size, headerKind: kind, bottomInset: bottomInset, allRow: allRow)
 }
 

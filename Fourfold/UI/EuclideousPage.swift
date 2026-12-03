@@ -927,6 +927,11 @@ struct EuclideousPage: View {
     let stackMaster: Bool
     let onSetRiffMaster: (Bool) -> Void
     let onSetStackMaster: (Bool) -> Void
+    // DRUM MASTERS (Paul 2026-12-03): the drum pair (PLAY DRUM / PLAY SWAP), separate from riff/stack; a tap toggles (one undo step), a hold reuses the part-solo path (drum main = riff part, second drum = notes part).
+    let drumMaster: Bool
+    let swapMaster: Bool
+    let onSetDrumMaster: (Bool) -> Void
+    let onSetSwapMaster: (Bool) -> Void
     // HEADER MASTER SOLO (Paul 2026-11-21): (isNotes, down) — press-and-hold a master momentarily solos that PART across all four lanes (sets/clears the held part-solo bits). Not a toggle, not per-lane; a tap still toggles the master.
     let onHeaderPartSoloHold: (Bool, Bool) -> Void
     // RE-ENABLE ON ENABLE (Paul 2026-11-20): (lane, isNotes) — turn this lane's part ON, every other lane's same part OFF, and the master ON, as ONE undo step.
@@ -2088,10 +2093,18 @@ struct EuclideousPage: View {
     }
     /// RESETS V3 §4.1: while RESETS is the selected tab, the page reserves a 46 pt ALL row below the strip (the cards shrink to fit).
     private var resetsAllRow: CGFloat { pageTab == .resets ? 46 : 0 }
+    // DRUM MASTERS (Paul 2026-12-03): how many header PLAY-part master buttons show — 2 for an all-one-type project (riff/stack OR
+    // drum/swap), 4 when melodic and drum lanes are mixed. The header + page layout reserve width for exactly this many.
+    private var headerMasterCount: Int {
+        let anyMelodic = lines.contains { $0.laneModeResolved != .drum }
+        let anyDrum = lines.contains { $0.laneModeResolved == .drum }
+        return (anyMelodic ? 2 : 0) + (anyDrum ? 2 : 0)
+    }
     private func pageGeometry(_ size: CGSize) -> (containerW: CGFloat, hdr: EuclideousHeaderLayout, page: EuclideousPageLayout) {
         let containerW = size.width - sp16 * 2
-        let page = euclideousPageLayout(size: size, bottomInset: pageBottomInset, allRow: resetsAllRow)
-        let hdr = euclideousHeaderLayout(containerW: containerW, isLandscape: page.isLandscape, riffLeadingX: page.riffLeadingX, buttonWidth: headerButtonLayoutWidth)
+        let mc = headerMasterCount
+        let page = euclideousPageLayout(size: size, bottomInset: pageBottomInset, allRow: resetsAllRow, masterCount: mc)
+        let hdr = euclideousHeaderLayout(containerW: containerW, isLandscape: page.isLandscape, riffLeadingX: page.riffLeadingX, buttonWidth: headerButtonLayoutWidth, masterCount: mc)
         return (containerW, hdr, page)
     }
     private func pageBody(_ size: CGSize) -> some View {
@@ -2198,7 +2211,7 @@ struct EuclideousPage: View {
     // and the grid-chance editor overlay are not wired in Compact (the dice/padlock are DEV-only; grid-chance is §3.4-owed).
     private func compactBody(_ size: CGSize) -> some View {
         let g = pageGeometry(size)                                             // the header is unchanged (§2) — reuse the full header layout
-        let kind = euclideousHeaderKind(containerW: size.width - sp16 * 2, isLandscape: true)
+        let kind = euclideousHeaderKind(containerW: size.width - sp16 * 2, isLandscape: true, masterCount: headerMasterCount)   // DRUM MASTERS: a mixed project reserves four master buttons
         let L = euclideousCompactLayout(size: size, headerKind: kind, bottomInset: pageBottomInset, allRow: resetsAllRow)
         let coverLeft = mixPanelShows || harmonyOpen || (kitEditor != nil)     // §2.6: these overlays cover the card + strips panel
         return ZStack(alignment: .topLeading) {
@@ -2693,25 +2706,26 @@ struct EuclideousPage: View {
     }
     // HEADER v2 §3.3/§3.4: a global PLAY-part MASTER — a gate across every lane. Triangle · "PLAY"/part-name · a 2×2 lane-pip grid.
     // An `AnyView`-returning leaf (the 1 MB extension-stack rule). The pips show which lanes' OWN part is on (state, not activity).
-    private func headerMasterButton(isNotes: Bool) -> AnyView {
-        let on = isNotes ? stackMaster : riffMaster
-        let name = isNotes ? "STACK" : "RIFF"
+    private func headerMasterButton(isNotes: Bool, drum: Bool = false) -> AnyView {
+        // DRUM MASTERS (Paul 2026-12-03): one button builder for all four masters. `drum` picks the pair (false = RIFF/STACK on
+        // riffMaster/stackMaster, true = DRUM/SWAP on drumMaster/swapMaster); `isNotes` picks the second of each (STACK / SWAP).
+        let on = drum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
+        let name = drum ? (isNotes ? "SWAP" : "DRUM") : (isNotes ? "STACK" : "RIFF")
         // §3.4 amended (Paul 2026-11-20): a pip lights only when the lane will ACTUALLY play that part — its part switch is on
-        // AND the lane produces output (`euclideousLaneRunsInEngine`: hits > 0 or an inverted pattern, and the lane enabled).
-        // A part-on lane with no hits plays nothing, so its pip reads as off (like a part-off lane), matching the VoiceOver value.
+        // AND the lane produces output (`euclideousLaneRunsInEngine`). DRUM MASTERS: each master governs only its OWN lane type, so
+        // a lane of the other type shows no pip (a drum lane is empty under RIFF/STACK, a melodic lane empty under DRUM/SWAP).
         let parts = (0..<4).map { i -> Bool in
-            guard i < lines.count else { return false }
-            // DRUM LANE STRIP (ferry 2026-12-01, §4.1): on a DRUM lane the masters gate PLAY DRUM (riffOn) / PLAY SWAP (notesOn) — read the RAW flag (a drum lane has no lit-note selection, so `euclideousNotesLayerIsOn` would read the stack pip off even when PLAY SWAP is on).
-            let isDrum = lines[i].laneModeResolved == .drum
-            let partOn = isDrum ? (isNotes ? lines[i].notesOnResolved : lines[i].riffOnResolved)
-                                : (isNotes ? euclideousNotesLayerIsOn(lines[i]) : lines[i].riffOnResolved)
+            guard i < lines.count, (lines[i].laneModeResolved == .drum) == drum else { return false }
+            // A DRUM lane's "stack" is its SECOND drum (swapOn && notesOn — raw flags, no lit-note selection); a melodic lane's stack is its lit-note layer.
+            let partOn = drum ? (isNotes ? (lines[i].swapOnResolved && lines[i].notesOnResolved) : lines[i].riffOnResolved)
+                              : (isNotes ? euclideousNotesLayerIsOn(lines[i]) : lines[i].riffOnResolved)
             return partOn && euclideousLaneRunsInEngine(lines[i])
         }
         // PLAY STACK (Paul 2026-11-20): a lane with NO ranks selected shows an EMPTY pip (not the off-outline) — nothing for its stack to play, so it must not read as enabled.
         let pips: [EuclideousMasterPip]
         if isNotes {
-            // DRUM LANE STRIP §4.1: a DRUM lane's "stack" is its SECOND drum — it has something to play iff SWAP is on (not a lit-note selection).
-            let hasRanks = (0..<4).map { i in i < lines.count && (lines[i].laneModeResolved == .drum ? lines[i].swapOnResolved : euclideousNotesHaveSelection(lines[i])) }
+            // the second-part pip is EMPTY unless the lane (of this master's type) has something to play — a lit-note selection, or SWAP on for a drum lane.
+            let hasRanks = (0..<4).map { i in i < lines.count && (lines[i].laneModeResolved == .drum) == drum && (drum ? lines[i].swapOnResolved : euclideousNotesHaveSelection(lines[i])) }
             pips = euclideousStackMasterPips(master: on, parts: parts, hasRanks: hasRanks)
         } else {
             pips = euclideousMasterPips(master: on, parts: parts)
@@ -2737,13 +2751,13 @@ struct EuclideousPage: View {
             // HEADER MASTER SOLO (Paul 2026-11-21): a TAP still toggles the master; a press-and-hold (≥ 0.3 s, the house convention) momentarily
             // solos this PART across all four lanes — `onHeaderPartSoloHold(isNotes, down)` sets/clears the held part-solo bits. One gesture, no toggle on a hold.
             .overlay(EuclideousHeaderMasterTouch(
-                onTapToggle: { if isNotes { onSetStackMaster(!on) } else { onSetRiffMaster(!on) } },
-                onHold: { down in onHeaderPartSoloHold(isNotes, down) }))
+                onTapToggle: { if drum { if isNotes { onSetSwapMaster(!on) } else { onSetDrumMaster(!on) } } else { if isNotes { onSetStackMaster(!on) } else { onSetRiffMaster(!on) } } },
+                onHold: { down in onHeaderPartSoloHold(isNotes, down) }))   // DRUM MASTERS: the hold reuses the part-solo path — drum main = riff part (isNotes false), second drum = notes part (isNotes true)
             // HEADER MASTER SOLO (Paul 2026-11-21): while the OTHER master is held (this part solo-silenced across every lane), this button dims to 42 % — the clearest "this part is held silent" signal, right at the finger. Opacity doesn't affect hit-testing, so the tap/hold still works.
             .opacity(partGloballySilenced(part: isNotes ? 1 : 0) ? EuclideousLaneDimStyle.opacity : 1)
             .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: partGloballySilenced(part: isNotes ? 1 : 0))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Play \(isNotes ? "stack" : "riff"), all lanes")
+            .accessibilityLabel("Play \(name.lowercased()), all lanes")
             .accessibilityHint("Double tap to toggle; touch and hold to solo this part")
             .accessibilityValue(euclideousMasterVoiceOverValue(master: on, parts: parts))
             .accessibilityAddTraits(.isButton)
@@ -2761,11 +2775,23 @@ struct EuclideousPage: View {
     // MARK: UTILITIES — PLAY RIFF / PLAY STACK masters, presets, reel, settings (swing removed — HEADER v2 §6.4)
     private func headerUtilities(_ layout: EuclideousHeaderLayout) -> some View {
         let target = layout.compact ? HM.compactTarget : HM.target
+        // DRUM MASTERS (Paul 2026-12-03): the melodic pair shows iff any lane is melodic; the drum pair iff any lane is a drum —
+        // so an all-one-type project shows exactly two buttons (as before), a mixed one shows all four. `headerMasterCount` reserves the width.
+        let anyMelodic = lines.contains { $0.laneModeResolved != .drum }
+        let anyDrum = lines.contains { $0.laneModeResolved == .drum }
         return HStack(spacing: 0) {
             // HEADER v2 §3.1: PLAY RIFF · sp6 · PLAY STACK · sp14 · sessions · settings. The masters lead the right group.
-            headerMasterButton(isNotes: false)
-            Spacer().frame(width: 6)
-            headerMasterButton(isNotes: true)
+            if anyMelodic {
+                headerMasterButton(isNotes: false)
+                Spacer().frame(width: 6)
+                headerMasterButton(isNotes: true)
+            }
+            if anyMelodic && anyDrum { Spacer().frame(width: 6) }
+            if anyDrum {
+                headerMasterButton(isNotes: false, drum: true)
+                Spacer().frame(width: 6)
+                headerMasterButton(isNotes: true, drum: true)
+            }
             Spacer().frame(width: 14)
             Image(systemName: "folder").font(.system(size: 18, weight: .medium)).foregroundColor(headerDim)
                 .frame(width: target, height: HM.rowH).contentShape(Rectangle())

@@ -256,6 +256,22 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.stackMaster = v ? nil : false }
                                                    publish()
                                                },
+                                               // DRUM MASTERS (Paul 2026-12-03): the drum pair — same one-undo-step toggle as riff/stack. ON restores nil (default), OFF explicit.
+                                               drumMaster: drumMaster, swapMaster: swapMaster,
+                                               onSetDrumMaster: { v in
+                                                   guard v != drumMaster else { return }
+                                                   euclideousRecordUndo(coalesceKey: nil)
+                                                   drumMaster = v
+                                                   au?.editDocument { $0.drumMaster = v ? nil : false }
+                                                   publish()
+                                               },
+                                               onSetSwapMaster: { v in
+                                                   guard v != swapMaster else { return }
+                                                   euclideousRecordUndo(coalesceKey: nil)
+                                                   swapMaster = v
+                                                   au?.editDocument { $0.swapMaster = v ? nil : false }
+                                                   publish()
+                                               },
                                                // HEADER MASTER SOLO (Paul 2026-11-21): press-and-hold PLAY RIFF / PLAY STACK momentarily solos that PART across all four lanes.
                                                // Reuses the per-part held-solo path (bits 0x55 riff / 0xAA notes) — the render thread gets the live word first, `publish()` follows; no undo, nothing saved.
                                                onHeaderPartSoloHold: { isNotes, down in
