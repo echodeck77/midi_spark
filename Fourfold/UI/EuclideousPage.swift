@@ -1715,6 +1715,8 @@ struct EuclideousPage: View {
     @State private var drumPadBaseline: [Int: [(x: Int, y: Int)]] = [:]
     // DRUM GRID AMD 2 §1.6/§3: the one open axis picker (lane + axis: 1 X · 2 Y), or nil. UI only, never saved/undone; one at a time.
     @State private var drumPicker: (lane: Int, axis: Int)? = nil
+    // DRUM GRID AMD 2 §1.6/§6: the % CHANCE editing panel open flag (the pads show the two DRUM/SWAP sliders). UI only, never saved/undone.
+    @State private var drumChanceOpen = false
     // FOUR RIFFS (restored 2026-10-18): a long press on a riff tab opens COPY/PASTE/CLEAR for that tab;
     // `riffClipboard` is the one-slot clipboard it shares across all four tabs.
     @State private var riffTabMenuLane: Int? = nil
@@ -9991,6 +9993,74 @@ struct EuclideousPage: View {
         }
         drumPicker = nil
     }
+    // §6.1 — the % CHANCE toggle is SET when any DRUM lane's main or second chance is under 100.
+    private var drumChanceSet: Bool { lines.contains { $0.laneModeResolved == .drum && ($0.drumChanceResolved < 100 || $0.secondChanceResolved < 100) } }
+    /// §6.1/§6.2 — the % toggle at the foot's trailing edge: unset shows "%", set shows the 4×2 cells, open adds the outline; a tap toggles the editing panel (opening closes any picker, §6.8).
+    private func drumChanceToggleView(rect: CGRect) -> some View {
+        let set = drumChanceSet
+        return Group {
+            if set { drumChanceCells(size: rect.size) }
+            else { Text("%").font(.system(size: GCUI.glyph, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xAAB0BA)) }
+        }
+        .frame(width: rect.width, height: rect.height)
+        .background(RoundedRectangle(cornerRadius: GCUI.toggleRadius).fill(set ? Color(hex: 0xDFE3EA) : Color(hex: 0x2A2D34)))
+        .overlay { if drumChanceOpen { RoundedRectangle(cornerRadius: GCUI.toggleRadius + 2).stroke(Color(hex: 0xDFE3EA), lineWidth: 1).padding(-2) } }
+        .contentShape(Rectangle()).onTapGesture { drumChanceOpen.toggle(); if drumChanceOpen { drumPicker = nil } }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Drum chance").accessibilityValue(set ? "set" : "not set").accessibilityAddTraits(.isButton)
+        .position(x: rect.midX, y: rect.midY)
+    }
+    /// §6.2 — the toggle's 4×2 cells: top row L1-drum · L1-second · L2-drum · L2-second; bottom L3 / L4. Idle opacity by the chance value; flash fed by grid-2 events (role = axis, lane = index). A MELODIC lane's cells sit at 10 % and never flash.
+    private func drumChanceCells(size: CGSize) -> some View {
+        let inset: CGFloat = 4, gp: CGFloat = 1.5
+        let cw = max(0, (size.width - inset * 2 - gp * 3) / 4), ch = max(0, (size.height - inset * 2 - gp) / 2)
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: false), paused: !pulseLive)) { tl in
+            let now = tl.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, _ in
+                for c in 0..<8 {
+                    let col = c % 4, row = c / 4, lane = row * 2 + col / 2, role = col % 2
+                    let f = CGRect(x: inset + CGFloat(col) * (cw + gp), y: inset + CGFloat(row) * (ch + gp), width: cw, height: ch)
+                    let isDrum = lane < lines.count && lines[lane].laneModeResolved == .drum
+                    let value = isDrum ? (role == 0 ? lines[lane].drumChanceResolved : lines[lane].secondChanceResolved) : 100
+                    ctx.fill(Path(roundedRect: f, cornerRadius: 1), with: .color(Color(hex: 0x0D0F14).opacity(isDrum ? euclideousGridChanceCellIdleOpacity(value: value) : 0.10)))
+                    if isDrum {
+                        switch euclideousGridChanceCellFlash(latest: gridChanceFlash.model.latest(grid: 2, axis: role, cell: lane), now: now) {
+                        case .idle:   break
+                        case .fired:  ctx.fill(Path(roundedRect: f, cornerRadius: 1), with: .color(Color(hex: 0x0D0F14)))
+                        case .dropped: ctx.stroke(Path(roundedRect: f.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 1), with: .color(Color(hex: 0x0D0F14)), lineWidth: 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    /// §6.3–§6.7 — one pad while the chance panel is open: a header (DRUM · SWAP/LAYER) over two vertical sliders (drumChance left, secondChance right). A second drum that is off dims its slider + label to 30 % and ignores touch (§6.6); a MELODIC pad is 42 % and empty (§6.7).
+    private func drumChancePad(lane: Int, frame f: CGRect) -> some View {
+        let isDrum = lane < lines.count && lines[lane].laneModeResolved == .drum
+        let accent = lane100(laneAccents[lane % laneAccents.count])
+        let line = lane < lines.count ? lines[lane] : EuclidLine(enabled: false)
+        let inset: CGFloat = 6, headerH: CGFloat = 14, g: CGFloat = 4
+        let contentW = max(0, f.width - inset * 2), sliderTop = inset + headerH + g
+        let sliderH = max(0, f.height - sliderTop - inset), sw = max(0, (contentW - g) / 2)
+        let secondActive = line.swapOnResolved && line.notesOnResolved   // §6.6 the second drum is on (a SWAP/LAYER is configured AND PLAY SWAP is on)
+        let secondLabel = line.swapModeResolved == .layer ? "LAYER" : "SWAP"
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x14161A))
+            RoundedRectangle(cornerRadius: 8).strokeBorder(accent.opacity(0.35), lineWidth: 1)
+            if isDrum {
+                HStack(spacing: 0) {
+                    HStack(spacing: 4) { Circle().fill(accent).frame(width: 6, height: 6); Text("DRUM").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xC9CDD4)) }.frame(width: sw, alignment: .leading)
+                    HStack(spacing: 4) { Circle().fill(accent).frame(width: 6, height: 6); Text(secondLabel).font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xC9CDD4)) }.frame(width: sw, alignment: .leading).opacity(secondActive ? 1 : 0.3)
+                }.frame(width: contentW, height: headerH, alignment: .leading).offset(x: inset, y: inset)
+                chanceSlider(rect: CGRect(x: inset, y: sliderTop, width: sw, height: sliderH), vertical: true, value: line.drumChanceResolved, axName: "Lane \(lane + 1) drum chance") { newStep, v in
+                    onEditDrumUndoable(newStep) { lns in guard lane < lns.count else { return }; lns[lane].drumChance = v } }
+                chanceSlider(rect: CGRect(x: inset + sw + g, y: sliderTop, width: sw, height: sliderH), vertical: true, value: line.secondChanceResolved, axName: "Lane \(lane + 1) \(secondLabel.lowercased()) chance") { newStep, v in
+                    onEditDrumUndoable(newStep) { lns in guard lane < lns.count else { return }; lns[lane].secondChance = v } }
+                    .opacity(secondActive ? 1 : 0.3).allowsHitTesting(secondActive)
+            }
+        }
+        .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
+        .opacity(isDrum ? 1 : 0.42)
+    }
 
     /// §2 — the DRUM tab: a 22-tall header (the tab strip + LINK / LATCH / gear), then the 2×2 pads (or the settings page, §4).
     // AMENDMENT 1 §1 — the DRUM tab as a clean top-to-bottom VStack: the tab strip (full width, built looks) · 6 · the body
@@ -10005,8 +10075,11 @@ struct EuclideousPage: View {
         let foot = euclideousDrumFootLayout(width: contentW, height: footH)
         return AnyView(EuclideousStackBreak { AnyView(VStack(spacing: 0) {
             if showTabRow { riffModeRow(height: stripH).frame(width: contentW, height: stripH); Color.clear.frame(height: gap) }
-            ZStack(alignment: .topLeading) {   // the body — the four pads (AMD 2: no settings page)
-                if drumPicker != nil { Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { drumPicker = nil } }   // §3.4 a touch anywhere outside a pad closes the open picker (the gaps + the body behind the pads)
+            ZStack(alignment: .topLeading) {   // the body — the four pads (AMD 2: XY pads, or the % CHANCE sliders)
+                if drumPicker != nil || drumChanceOpen { Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { drumPicker = nil; drumChanceOpen = false } }   // §3.4/§6.8 a touch outside a pad closes the open picker / chance panel (the gaps + the body behind the pads)
+                if drumChanceOpen {
+                    ForEach(0..<4, id: \.self) { lane in drumChancePad(lane: lane, frame: pads[lane]) }
+                } else {
                 ForEach(0..<4, id: \.self) { lane in
                     let f = pads[lane]
                     let isDrum = lane < lines.count && lines[lane].laneModeResolved == .drum
@@ -10034,12 +10107,14 @@ struct EuclideousPage: View {
                                       onPick: { index in drumPickerPick(lane: lane, index: index) })
                         .frame(width: f.width, height: f.height).offset(x: f.minX, y: f.minY)
                 }
+                }
             }.frame(width: contentW, height: bodyH, alignment: .topLeading)
             Color.clear.frame(height: gap)
-            ZStack(alignment: .topLeading) {   // §5.1 the foot row: LINK · LATCH · LOCK (leading); the % toggle (§6) is added in the chance slice
+            ZStack(alignment: .topLeading) {   // §5.1/§6.1 the foot row: LINK · LATCH · LOCK (leading); the % CHANCE toggle (trailing)
                 EuclideousDrumHeaderTile(label: "LINK", on: drumPadLink) { onSetDrumPadLink(!drumPadLink) }.frame(width: foot.link.width, height: footH).offset(x: foot.link.minX)
                 EuclideousDrumHeaderTile(label: "LATCH", on: drumPadLatch) { onSetDrumPadLatch(!drumPadLatch) }.frame(width: foot.latch.width, height: footH).offset(x: foot.latch.minX)
                 EuclideousDrumHeaderTile(label: "LOCK", on: drumPadLock) { onSetDrumPadLock(!drumPadLock) }.frame(width: foot.lock.width, height: footH).offset(x: foot.lock.minX)
+                drumChanceToggleView(rect: foot.chance)   // §6.1 the % toggle (unset %, set = cells, open = outline)
             }.frame(width: contentW, height: footH, alignment: .topLeading)
         }
         .frame(width: contentW, height: contentH, alignment: .topLeading)) }
