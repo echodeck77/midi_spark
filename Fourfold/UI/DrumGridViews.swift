@@ -114,8 +114,9 @@ struct EuclideousDrumPad: View {
                 } : nil)
             .onChange(of: live) { v in if !v && touching { touching = false; onUp() } }   // a system-cancelled touch still releases (latch/neutral)
             .opacity(isDrum ? 1 : 0.42)   // §2.6 a MELODIC lane is inert at 42 %
-            .accessibilityElement(children: .contain)
+            .accessibilityElement(children: .contain)   // §8.1/§8.2: the pad groups its two axis-label buttons (each reads its parameter + value); a melodic pad reads "melodic"
             .accessibilityLabel("Lane \(lane + 1) pad")
+            .accessibilityValue(isDrum ? "" : "melodic")
         }
     }
 

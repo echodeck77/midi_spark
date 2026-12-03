@@ -2470,6 +2470,12 @@ Replaces the link button + linked/split views with three RESET LANE · RHYTHM ·
 - The §3.4 sounding-rank ring on a ladder cell (note-on→off) is not wired — needs the per-lane sounding-rank feed.
 - ROLL adds its 2nd strike unless a MASK ratchet is active; an FX-ratchet ROLL hit could exceed 2 (§2.7 "RATCH's count stands" — edge).
 
+## DRUM GRID AMENDMENT 2 follow-ups (2026-12-03; LANDED in slices; full writeup in `euclideous-status-log.md`)
+Per-pad axes (RATE·REPEAT·FEEL / INTENSITY·VARIATION, tapped from the pad labels), LOCK, per-drum % CHANCE; TONE removed. Byte-identical at the defaults.
+- [ ] **Declared limit — chance vs a legato (100 % gate) drum note:** the CHANCE gate skips the strike loops, but a pitch carried by `reconcileEuclidLegato` (a GATE-100 % drum note held across hits) isn't chance-gated (the reconcile strikes via its own path). Drum lanes rarely use 100 % gate; flag if a held drum note ignores a low chance on device.
+- [ ] **Declared limit — mask-CHORD extras:** extra pitches a per-lane mask CHORD adds (the mask is inert in production for drum lanes) roll at role 0 (MAIN). Revisit if the mask ever drives a drum lane.
+- [ ] **Device-owed (debt file):** the label-vs-puck touch feel + the picker, LOCK's snap-back + dashed rings, the two vertical sliders + the 4×2 cells at the compact / iPad-mini width (incl. LOCK ↔ % crowding — the foot clamps % flush-right), and the by-ear thinning that drumChance/secondChance give.
+
 ## DRUM SWAP VISUAL follow-up (2026-11-30)
 - The §3 white flash follows the step's strike envelope (f > 0.4), not a literal note-on→last-off hold across a flam grace / roll — if it reads as too brief/long on device, drive it from the engine's per-note on/off instead.
 
