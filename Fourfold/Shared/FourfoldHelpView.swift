@@ -14,6 +14,15 @@ import WebKit
 /// A token whose bundle is the one this shared code — and the help HTML resource — is compiled into (app OR appex).
 private final class FourfoldHelpBundleToken {}
 
+/// Bridges the title-bar search button to the web view's native Find-on-page (`UIFindInteraction`, iOS 16+). Holds a weak
+/// ref to the WKWebView the representable makes; the button calls `presentFind()`. On iOS 15 (the floor) find is unavailable,
+/// so `available` is false and the button hides — the only runtime we've RUN on is iPadOS 26/27, which has it.
+final class FourfoldHelpController: ObservableObject {
+    weak var web: WKWebView?
+    var available: Bool { if #available(iOS 16.0, *) { return true } else { return false } }
+    func presentFind() { if #available(iOS 16.0, *) { web?.findInteraction?.presentFindNavigator(showingReplace: false) } }
+}
+
 enum FourfoldHelp {
     /// The bundled guide's index.html (inside the `fourfold-guide` folder reference), or nil if missing (the view shows a fallback).
     static var url: URL? { Bundle(for: FourfoldHelpBundleToken.self).url(forResource: "index", withExtension: "html", subdirectory: "fourfold-guide") }
@@ -23,6 +32,7 @@ enum FourfoldHelp {
 /// no back/forward, no external navigation (a tap on an off-site link is cancelled — this is a local manual).
 private struct FourfoldHelpWebView: UIViewRepresentable {
     let url: URL
+    var controller: FourfoldHelpController
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
@@ -33,6 +43,8 @@ private struct FourfoldHelpWebView: UIViewRepresentable {
         web.backgroundColor = .clear
         web.scrollView.backgroundColor = .clear
         web.scrollView.contentInsetAdjustmentBehavior = .never
+        if #available(iOS 16.0, *) { web.isFindInteractionEnabled = true }   // native Find-on-page (search/find facility — the magnifier button + Cmd+F present it)
+        controller.web = web
         web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         return web
     }
@@ -53,12 +65,21 @@ struct FourfoldHelpSheet: View {
     var headerBottomY: CGFloat
     let onClose: () -> Void
 
+    @StateObject private var controller = FourfoldHelpController()
+
     var body: some View {
         let topPad: CGFloat = 8
         return VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 0) {
                 Text("HELP").font(.system(size: 13, weight: .heavy, design: .monospaced)).tracking(1.5).foregroundColor(Color(hex: 0xAAB0BA))
                 Spacer()
+                if controller.available {   // the native Find-on-page (iOS 16+); hidden on iOS 15 where WKWebView has no find
+                    Button(action: { controller.presentFind() }) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .semibold)).foregroundColor(Color(hex: 0xDFE3EA))
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Find in help")
+                }
                 Button(action: onClose) {
                     Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundColor(Color(hex: 0xDFE3EA))
                         .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -69,7 +90,7 @@ struct FourfoldHelpSheet: View {
             Divider().background(Color(hex: 0x25272D))
             Group {
                 if let url = FourfoldHelp.url {
-                    FourfoldHelpWebView(url: url)
+                    FourfoldHelpWebView(url: url, controller: controller)
                 } else {
                     Text("Help is unavailable in this build.").font(.system(size: 14)).foregroundColor(Color(hex: 0x8A909A))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
