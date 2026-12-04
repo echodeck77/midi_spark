@@ -4490,23 +4490,34 @@ struct EuclideousPage: View {
     /// §5.4 — one band (RIFF or STACK). The grouped panel, the part tile, then OUT · tokens · OCT · OCT-boxes over VEL · VEL-slider · GATE · GATE-slider. Each pill is its setting's label + switch (§6.3); the controls are read-only while the pill is off (§6.4).
     private func altBandView(_ idx: Int, _ line: EuclidLine, _ accent: Color, notes: Bool, f: EuclideousAltBandFrames) -> some View {
         let part = line.altPart(notes: notes)
-        let partName = notes ? "STACK" : "RIFF", spoken = notes ? "Stack" : "Riff"
+        let drum = line.laneModeResolved == .drum   // ALT-DRUMS ferry (§1/§3/§5): DRUM/SWAP labels, OCT→NOTE, the SWAP-band dim
+        let partName = drum ? (notes ? "SWAP" : "DRUM") : (notes ? "STACK" : "RIFF")
+        let spoken   = drum ? (notes ? "Swap" : "Drum") : (notes ? "Stack" : "Riff")
         let mainOct = notes ? line.octaveResolved : line.riffOctaveResolved
         let mainVel = notes ? line.notesVelocityResolved : line.velocityAbsoluteResolved
         let mainGate = euclideousMixSliderValue(of: line, kind: .gate, notes: notes)
-        let fixed = line.euclideousFixedLane   // INPUTS MODE §5.2/§5.3: ALT's OCT (pitch) and GATE dim + inert on a DRUM / KIT lane
+        let noteMain = Int(notes ? line.swapNoteResolved(lane: idx) : euclideousDrumNote(line, lane: idx))   // §3 the drum / second-drum note the NOTE override starts from
+        let fixed = line.euclideousFixedLane   // INPUTS MODE §5.2/§5.3: ALT's OCT (pitch) dims + inert on a DRUM / KIT lane (GATE stays live, below)
+        let swapInactive = drum && notes && !(line.swapOnResolved && line.notesOnResolved)   // §5 the second drum is off ⇒ dim the whole SWAP band, inert, keep its values
         func dimFixed<V: View>(_ v: V) -> some View { v.opacity(fixed ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!fixed) }
         return ZStack(alignment: .topLeading) {
             riffBandFrame(dim: false) { Color.clear }.frame(width: f.panel.width, height: f.panel.height).offset(x: f.panel.minX, y: f.panel.minY)
-            // STYLE PASS 1 §2.4: NO tile — the part name draws as bare text at its built size and place (was a control
-            // tile + 1 pt #3A3E47 stroke). The §2.4 hairline between the bands is drawn by `altTabContent`.
-            Text(partName).font(.system(size: 8.5, weight: .heavy, design: .monospaced)).tracking(0.5).foregroundColor(Color(hex: FourfoldStyle.value))
-                .frame(width: f.partTile.width, height: f.partTile.height).offset(x: f.partTile.minX, y: f.partTile.minY)
-            // row 1 — OUT pill · tokens · OCT pill · OCT boxes
+            // STYLE PASS 1 §2.4: NO tile — the part name draws as bare text at its built size and place. §5: a DRUM SWAP band shows the second-drum mode (SWAP/LAYER) as a small tag under the label.
+            VStack(alignment: .leading, spacing: 2) {
+                Text(partName).font(.system(size: 8.5, weight: .heavy, design: .monospaced)).tracking(0.5).foregroundColor(Color(hex: FourfoldStyle.value))
+                if drum && notes { Text(line.swapModeResolved == .layer ? "LAYER" : "SWAP").font(.system(size: 6.5, weight: .heavy, design: .monospaced)).tracking(0.3).foregroundColor(Color(hex: 0x8A909A)) }
+            }
+            .frame(width: f.partTile.width, height: f.partTile.height, alignment: .center).offset(x: f.partTile.minX, y: f.partTile.minY)
+            // row 1 — OUT pill · tokens · (OCT boxes → NOTE on a drum lane)
             EuclideousAltPill(label: "OUT", on: part.outActive, accent: accent, frame: f.outPill, axLabel: "\(spoken) out override, \(part.outActive ? "on" : "off")") { altTogglePill(idx, notes: notes, .out) }
             altTokenRow(idx, notes: notes, altMask: part.outValue ?? 0, mainMask: notes ? line.notesOutMaskResolved(lane: idx) : line.riffOutMaskResolved(lane: idx), on: part.outActive, accent: accent, frame: f.tokens)
-            dimFixed(EuclideousAltPill(label: "OCT", on: part.octActive, accent: accent, frame: f.octPill, axLabel: "\(spoken) octave override, \(fixed ? "inactive" : (part.octActive ? "on" : "off"))") { altTogglePill(idx, notes: notes, .oct) })
-            dimFixed(altOctControl(idx, notes: notes, alt: part.octValue ?? mainOct, main: mainOct, on: part.octActive, accent: accent, frame: f.octBoxes))
+            if drum {   // §3: NOTE override in the OCT slot (pill not dimFixed — it's live on drums)
+                EuclideousAltPill(label: "NOTE", on: part.noteActive, accent: accent, frame: f.octPill, axLabel: "\(spoken) note override, \(part.noteActive ? "on" : "off")") { altTogglePill(idx, notes: notes, .note) }
+                altNoteControl(idx, notes: notes, line: line, main: noteMain, on: part.noteActive, accent: accent, frame: f.octBoxes)
+            } else {
+                dimFixed(EuclideousAltPill(label: "OCT", on: part.octActive, accent: accent, frame: f.octPill, axLabel: "\(spoken) octave override, \(fixed ? "inactive" : (part.octActive ? "on" : "off"))") { altTogglePill(idx, notes: notes, .oct) })
+                dimFixed(altOctControl(idx, notes: notes, alt: part.octValue ?? mainOct, main: mainOct, on: part.octActive, accent: accent, frame: f.octBoxes))
+            }
             // row 2 — VEL pill · VEL slider · GATE pill · GATE slider
             EuclideousAltPill(label: "VEL", on: part.velActive, accent: accent, frame: f.velPill, axLabel: "\(spoken) velocity override, \(part.velActive ? "on" : "off")") { altTogglePill(idx, notes: notes, .vel) }
             EuclideousAltSliderTile(main: mainVel, value: part.velValue ?? mainVel, range: 1...127, gate: false, on: part.velActive, accent: accent, frame: f.velSlider,
@@ -4517,6 +4528,28 @@ struct EuclideousPage: View {
                                     axLabel: part.gateActive ? "\(spoken) alt gate, \(part.gateValue ?? mainGate) percent, main \(mainGate)" : "\(spoken) gate, main \(mainGate) percent",
                                     onWrite: { v, s in altPartEdit(idx, notes: notes, newStep: s) { p in altEnsureOn(&p, .gate, line: line, idx: idx, notes: notes); p.gate = v } }, onReset: { altPartEdit(idx, notes: notes) { $0.gate = mainGate } })
         }
+        .opacity(swapInactive ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!swapInactive)   // §5: the whole SWAP band dims + ignores touch when the second drum is off (its saved overrides stay)
+    }
+    /// ALT-DRUMS ferry (§3/§6): the DRUM-lane NOTE override control — the SAME `drumField`/`drumChevron` as the MODE drum row (reused, not copied), laid ‹ · field · › in the OCT slot with narrow 18-pt chevron columns (no dividers). Routes to the band's own scrub group (`drum*` for the DRUM band, `swap*` for the SWAP band). Pill-off ⇒ read-only, showing the main note.
+    @ViewBuilder private func altNoteControl(_ idx: Int, notes: Bool, line: EuclidLine, main: Int, on: Bool, accent: Color, frame: CGRect) -> some View {
+        let laneCol = lane100(accent)
+        let refs = notes ? drumNoteRefsSwap : drumNoteRefsMain
+        let scrubbing = refs.lane.wrappedValue == idx
+        let stored = ((notes ? line.altNotes : line.altRiff)?.note).map { Int($0) }
+        let shown = scrubbing ? refs.note.wrappedValue : (on ? (stored ?? main) : main)
+        let onScrub: (Int, Bool) -> Void = { nn, ns in
+            altPartEdit(idx, notes: notes, newStep: ns) { p in altEnsureOn(&p, .note, line: line, idx: idx, notes: notes); p.note = UInt8(nn) }
+            if !clock.playing { notes ? swapAudition(idx, nn) : drumAudition(idx, nn) }
+        }
+        let step: (Int, Bool) -> Void = { d, ns in altStepNote(idx, notes: notes, line: line, by: d, newStep: ns) }
+        let live: () -> Int = { (idx < lines.count ? ((notes ? lines[idx].altNotes : lines[idx].altRiff)?.note).map { Int($0) } : nil) ?? main }
+        HStack(spacing: 0) {
+            drumChevron(idx: idx, left: true, laneCol: laneCol, readOnly: !on, refs: refs, step: step).frame(width: 18)
+            drumField(idx: idx, shown: shown, docNote: on ? (stored ?? main) : main, laneCol: laneCol, scrubbing: scrubbing, readOnly: !on,
+                      voLabel: "\(notes ? "Swap" : "Drum") note override", refs: refs, live: live, onScrub: onScrub, step: step).frame(maxWidth: .infinity)
+            drumChevron(idx: idx, left: false, laneCol: laneCol, readOnly: !on, refs: refs, step: step).frame(width: 18)
+        }
+        .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
     }
     /// §5.7 — the four emitter tokens A–D; a token in the alt set takes the lit look; each MAIN-mask emitter carries a pip below it. All unlit at 38 % while the pill is off (§5.8); a tap toggles the bit while on (§6.5).
     private func altTokenRow(_ idx: Int, notes: Bool, altMask: UInt8, mainMask: UInt8, on: Bool, accent: Color, frame: CGRect) -> some View {
@@ -4573,7 +4606,7 @@ struct EuclideousPage: View {
 
     // MARK: ALT edits (§6) — each one undo step
 
-    private enum AltField { case out, oct, vel, gate }
+    private enum AltField { case out, oct, vel, gate, note }   // ALT-DRUMS ferry (§3): NOTE replaces OCT on a DRUM lane's band
     /// §6.3 — toggle an override's pill. Turning it on with no stored value copies the part's CURRENT main value first, so nothing sounds different until the alt is edited; turning it off keeps the value.
     private func altTogglePill(_ idx: Int, notes: Bool, _ which: AltField) {
         guard idx >= 0, idx < lines.count else { return }
@@ -4584,6 +4617,7 @@ struct EuclideousPage: View {
             case .oct:  let on = !(p.octOn ?? false);  p.octOn = on;  if on && p.oct == nil { p.oct = notes ? line.octaveResolved : line.riffOctaveResolved }
             case .vel:  let on = !(p.velOn ?? false);  p.velOn = on;  if on && p.vel == nil { p.vel = notes ? line.notesVelocityResolved : line.velocityAbsoluteResolved }
             case .gate: let on = !(p.gateOn ?? false); p.gateOn = on; if on && p.gate == nil { p.gate = euclideousMixSliderValue(of: line, kind: .gate, notes: notes) }
+            case .note: let on = !(p.noteOn ?? false); p.noteOn = on; if on && p.note == nil { p.note = notes ? line.swapNoteResolved(lane: idx) : euclideousDrumNote(line, lane: idx) }   // §3: DRUM band copies the drum note, SWAP band the second-drum note
             }
         }
     }
@@ -4594,7 +4628,17 @@ struct EuclideousPage: View {
         case .oct:  if p.octOn != true  { p.octOn = true;  if p.oct == nil  { p.oct = notes ? line.octaveResolved : line.riffOctaveResolved } }
         case .vel:  if p.velOn != true  { p.velOn = true;  if p.vel == nil  { p.vel = notes ? line.notesVelocityResolved : line.velocityAbsoluteResolved } }
         case .gate: if p.gateOn != true { p.gateOn = true; if p.gate == nil { p.gate = euclideousMixSliderValue(of: line, kind: .gate, notes: notes) } }
+        case .note: if p.noteOn != true { p.noteOn = true; if p.note == nil { p.note = notes ? line.swapNoteResolved(lane: idx) : euclideousDrumNote(line, lane: idx) } }
         }
+    }
+    /// ALT-DRUMS ferry (§3): a ±1 step of a DRUM-lane band's NOTE override (chevron / VoiceOver), clamped 0–127, one undo step; auditions when stopped. Mirrors `drumStepNote`.
+    private func altStepNote(_ idx: Int, notes: Bool, line: EuclidLine, by delta: Int, newStep: Bool) {
+        guard idx < lines.count else { return }
+        let p0 = notes ? lines[idx].altNotes : lines[idx].altRiff
+        let base = Int(p0?.note ?? (notes ? line.swapNoteResolved(lane: idx) : euclideousDrumNote(line, lane: idx)))
+        let nn = max(0, min(127, base + delta)); guard nn != base else { return }
+        altPartEdit(idx, notes: notes, newStep: newStep) { p in altEnsureOn(&p, .note, line: line, idx: idx, notes: notes); p.note = UInt8(nn) }
+        if !clock.playing { notes ? swapAudition(idx, nn) : drumAudition(idx, nn) }
     }
     /// Mutate a part's alt overrides (`altRiff` / `altNotes`) as one undo step (`newStep` false coalesces a drag).
     private func altPartEdit(_ idx: Int, notes: Bool, newStep: Bool = true, _ mutate: @escaping (inout EuclideousAltPart) -> Void) {
@@ -9105,58 +9149,63 @@ struct EuclideousPage: View {
             posTL(f.selector) { RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1E2026)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(laneCol, lineWidth: 1.5)) }
             posTL(f.leftDivider) { Rectangle().fill(Color(hex: 0x33363E)) }
             posTL(f.rightDivider) { Rectangle().fill(Color(hex: 0x33363E)) }
-            posTL(f.field) { drumField(idx: idx, shown: shown, docNote: note, laneCol: laneCol, scrubbing: scrubbing) }
-            posTL(f.decButton) { drumChevron(idx: idx, left: true, laneCol: laneCol) }
-            posTL(f.incButton) { drumChevron(idx: idx, left: false, laneCol: laneCol) }
+            posTL(f.field) { drumField(idx: idx, shown: shown, docNote: note, laneCol: laneCol, scrubbing: scrubbing, refs: drumNoteRefsMain,
+                                       live: { idx < lines.count ? Int(euclideousDrumNote(lines[idx], lane: idx)) : note },
+                                       onScrub: { nn, ns in editStep(idx, ns) { $0.drumNote = UInt8(nn) }; if !clock.playing { drumAudition(idx, nn) } },
+                                       step: { d, ns in drumStepNote(idx, by: d, newStep: ns) }) }
+            posTL(f.decButton) { drumChevron(idx: idx, left: true, laneCol: laneCol, refs: drumNoteRefsMain) { d, ns in drumStepNote(idx, by: d, newStep: ns) } }
+            posTL(f.incButton) { drumChevron(idx: idx, left: false, laneCol: laneCol, refs: drumNoteRefsMain) { d, ns in drumStepNote(idx, by: d, newStep: ns) } }
             posTL(f.convert) { drumConvertButton(idx: idx) }
         }
         .frame(width: fullWidth, height: height, alignment: .topLeading))
     }
-    /// §3.3 the field: `NUMBER NAME`, baseline-aligned, with the vertical scrub (12 pt/note) + the scrubbing fill.
-    private func drumField(idx: Int, shown: Int, docNote: Int, laneCol: Color, scrubbing: Bool) -> some View {
+    /// ALT-DRUMS ferry (§6): the drum-note control's transient scrub/hold bindings, bundled so the ONE component serves the MODE drum row AND the ALT NOTE override. MODE + ALT-DRUM pass the `drum*` group (never co-visible); the ALT SWAP band passes the `swap*` group (the two ALT bands ARE co-visible, so they need separate state).
+    struct DrumNoteRefs { var lane: Binding<Int?>; var startNote: Binding<Int>; var note: Binding<Int>; var wrote: Binding<Bool>; var task: Binding<Task<Void, Never>?> }
+    private var drumNoteRefsMain: DrumNoteRefs { DrumNoteRefs(lane: $drumScrubLane, startNote: $drumScrubStartNote, note: $drumScrubNote, wrote: $drumScrubWrote, task: $drumStepTask) }
+    private var drumNoteRefsSwap: DrumNoteRefs { DrumNoteRefs(lane: $swapScrubLane, startNote: $swapScrubStartNote, note: $swapScrubNote, wrote: $swapScrubWrote, task: $swapStepTask) }
+
+    /// §3.3 the field: `NUMBER NAME`, baseline-aligned, with the vertical scrub (12 pt/note) + the scrubbing fill. Generalised (ALT-DRUMS §6): `readOnly` dims it + kills touch (the ALT pill-off state); `live`/`onScrub`/`step` route to the drum note OR an ALT part's note. Fonts/sizes/colours/scrub/name unchanged ⇒ MODE is byte-identical.
+    private func drumField(idx: Int, shown: Int, docNote: Int, laneCol: Color, scrubbing: Bool, readOnly: Bool = false, voLabel: String = "Drum note",
+                           refs: DrumNoteRefs, live: @escaping () -> Int, onScrub: @escaping (Int, Bool) -> Void, step: @escaping (Int, Bool) -> Void) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Text("\(shown)").font(.system(size: 24, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
             Text(euclideousNoteViewName(UInt8(shown), flatKey: false)).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: 0x8A909A))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).fill(scrubbing ? laneCol.opacity(0.18) : Color.clear))
+        .opacity(readOnly ? 0.45 : 1)   // §3: pill-off ⇒ dimmed + read-only (shows the main note)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
+        .gesture(readOnly ? nil : DragGesture(minimumDistance: 0)
             .onChanged { v in
-                let starting = drumScrubLane != idx
-                if starting { drumScrubLane = idx; drumScrubStartNote = docNote; drumScrubNote = docNote; drumScrubWrote = false }
-                let nn = euclideousDrumScrubNote(startNote: drumScrubStartNote, startY: v.startLocation.y, y: v.location.y)
-                guard nn != drumScrubNote else { return }
-                drumScrubNote = nn
-                let cur = idx < lines.count ? Int(euclideousDrumNote(lines[idx], lane: idx)) : docNote
-                if nn != cur {
-                    editStep(idx, !drumScrubWrote) { $0.drumNote = UInt8(nn) }   // §2.2 live; §1.3 one undo step per drag
-                    drumScrubWrote = true
-                    if !clock.playing { drumAudition(idx, nn) }                   // §2.4 stopped ⇒ audition; playing ⇒ the live hits are what you hear
-                }
+                if refs.lane.wrappedValue != idx { refs.lane.wrappedValue = idx; refs.startNote.wrappedValue = docNote; refs.note.wrappedValue = docNote; refs.wrote.wrappedValue = false }
+                let nn = euclideousDrumScrubNote(startNote: refs.startNote.wrappedValue, startY: v.startLocation.y, y: v.location.y)
+                guard nn != refs.note.wrappedValue else { return }
+                refs.note.wrappedValue = nn
+                if nn != live() { onScrub(nn, !refs.wrote.wrappedValue); refs.wrote.wrappedValue = true }   // §2.2 live; §1.3 one undo step per drag (the caller's onScrub persists + auditions)
             }
-            .onEnded { _ in drumScrubLane = nil })
+            .onEnded { _ in refs.lane.wrappedValue = nil })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Drum note")
+        .accessibilityLabel(voLabel)
         .accessibilityValue("\(shown), \(euclideousAccessibleNoteName(UInt8(shown), flatKey: false))")
-        .accessibilityAdjustableAction { d in drumStepNote(idx, by: d == .increment ? 1 : -1, newStep: true) }
+        .accessibilityAdjustableAction { d in if !readOnly { step(d == .increment ? 1 : -1, true) } }
     }
-    /// §3.3 a ‹ / › stepper: tap = ±1 (one undo step); hold repeats after 400 ms every 80 ms (one undo step from touch-down).
-    private func drumChevron(idx: Int, left: Bool, laneCol: Color) -> some View {
+    /// §3.3 a ‹ / › stepper: tap = ±1 (one undo step); hold repeats after 400 ms every 80 ms (one undo step from touch-down). Generalised like `drumField`.
+    private func drumChevron(idx: Int, left: Bool, laneCol: Color, readOnly: Bool = false, refs: DrumNoteRefs, step: @escaping (Int, Bool) -> Void) -> some View {
         DrumSelectorChevron(left: left).stroke(laneCol, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
             .frame(width: 10, height: 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .opacity(readOnly ? 0.45 : 1)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
+            .gesture(readOnly ? nil : DragGesture(minimumDistance: 0)
                 .onChanged { _ in
-                    guard drumStepTask == nil else { return }
-                    drumStepNote(idx, by: left ? -1 : 1, newStep: true)
-                    drumStepTask = Task { @MainActor in
+                    guard refs.task.wrappedValue == nil else { return }
+                    step(left ? -1 : 1, true)
+                    refs.task.wrappedValue = Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 400_000_000)
-                        while !Task.isCancelled { drumStepNote(idx, by: left ? -1 : 1, newStep: false); try? await Task.sleep(nanoseconds: 80_000_000) }
+                        while !Task.isCancelled { step(left ? -1 : 1, false); try? await Task.sleep(nanoseconds: 80_000_000) }
                     }
                 }
-                .onEnded { _ in drumStepTask?.cancel(); drumStepTask = nil })
+                .onEnded { _ in refs.task.wrappedValue?.cancel(); refs.task.wrappedValue = nil })
             .accessibilityElement(children: .ignore).accessibilityLabel(left ? "Note down" : "Note up").accessibilityAddTraits(.isButton)
     }
     /// §3.3 CONVERT DRUM TO KIT — two lines, filling the row; does what TO KIT did (one undo step).
@@ -9196,11 +9245,14 @@ struct EuclideousPage: View {
         return AnyView(HStack(spacing: 0) {
             Text("DRUM").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: labelW, alignment: .leading).accessibilityHidden(true)
             HStack(spacing: 0) {
-                drumChevron(idx: idx, left: true, laneCol: laneCol).frame(width: 44)
+                drumChevron(idx: idx, left: true, laneCol: laneCol, refs: drumNoteRefsMain) { d, ns in drumStepNote(idx, by: d, newStep: ns) }.frame(width: 44)
                 Rectangle().fill(Color(hex: 0x33363E)).frame(width: 1, height: 22)
-                drumField(idx: idx, shown: shown, docNote: note, laneCol: laneCol, scrubbing: scrubbing).frame(maxWidth: .infinity)
+                drumField(idx: idx, shown: shown, docNote: note, laneCol: laneCol, scrubbing: scrubbing, refs: drumNoteRefsMain,
+                          live: { idx < lines.count ? Int(euclideousDrumNote(lines[idx], lane: idx)) : note },
+                          onScrub: { nn, ns in editStep(idx, ns) { $0.drumNote = UInt8(nn) }; if !clock.playing { drumAudition(idx, nn) } },
+                          step: { d, ns in drumStepNote(idx, by: d, newStep: ns) }).frame(maxWidth: .infinity)
                 Rectangle().fill(Color(hex: 0x33363E)).frame(width: 1, height: 22)
-                drumChevron(idx: idx, left: false, laneCol: laneCol).frame(width: 44)
+                drumChevron(idx: idx, left: false, laneCol: laneCol, refs: drumNoteRefsMain) { d, ns in drumStepNote(idx, by: d, newStep: ns) }.frame(width: 44)
             }
             .frame(maxWidth: .infinity, maxHeight: selH)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1E2026)))
