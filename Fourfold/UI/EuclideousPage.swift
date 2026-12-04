@@ -2087,9 +2087,11 @@ struct EuclideousPage: View {
         }
         return ((g1 ? 1 : 0) + (g2 ? 1 : 0), midi, midi && root)
     }
-    private var headerButtonLayoutWidth: CGFloat {
+    private func headerButtonLayoutWidth(compressed: Bool = false) -> CGFloat {
+        // DRUM MASTERS (Paul 2026-12-04): COMPRESSED drops the chord-grid tokens + the MIDI lamp/readout (keeps the key + chevron),
+        // so the Harmony button narrows to reclaim header width for the four masters in a mixed project.
         let c = headerStatusCounts
-        return euclideousHeaderLayoutButtonWidth(tokenCount: c.tokenCount, lampShown: c.lampShown, readoutShown: c.readoutShown, step: 0)
+        return euclideousHeaderLayoutButtonWidth(tokenCount: compressed ? 0 : c.tokenCount, lampShown: compressed ? false : c.lampShown, readoutShown: compressed ? false : c.readoutShown, step: 0)
     }
     /// RESETS V3 §4.1: while RESETS is the selected tab, the page reserves a 46 pt ALL row below the strip (the cards shrink to fit).
     private var resetsAllRow: CGFloat { pageTab == .resets ? 46 : 0 }
@@ -2100,18 +2102,24 @@ struct EuclideousPage: View {
         let anyDrum = lines.contains { $0.laneModeResolved == .drum }
         return (anyMelodic ? 2 : 0) + (anyDrum ? 2 : 0)
     }
-    private func pageGeometry(_ size: CGSize) -> (containerW: CGFloat, hdr: EuclideousHeaderLayout, page: EuclideousPageLayout) {
+    private func pageGeometry(_ size: CGSize) -> (containerW: CGFloat, hdr: EuclideousHeaderLayout, page: EuclideousPageLayout, compressNotes: Bool) {
         let containerW = size.width - sp16 * 2
         let mc = headerMasterCount
-        let page = euclideousPageLayout(size: size, bottomInset: pageBottomInset, allRow: resetsAllRow, masterCount: mc)
-        let hdr = euclideousHeaderLayout(containerW: containerW, isLandscape: page.isLandscape, riffLeadingX: page.riffLeadingX, buttonWidth: headerButtonLayoutWidth, masterCount: mc)
-        return (containerW, hdr, page)
+        // DRUM MASTERS (Paul 2026-12-04): compress the Harmony button ONLY when the four masters would otherwise force a two-row
+        // header (which pushes the page down and hid the foot). The effective button width feeds BOTH the header and the page box,
+        // so the page's top edge (64 for one row / 111 for two) stays consistent with what the header actually draws.
+        let compress = euclideousHeaderNotesCompress(containerW: containerW, isLandscape: size.width > size.height, masterCount: mc,
+                                                     fullButtonWidth: headerButtonLayoutWidth(compressed: false), compressedButtonWidth: headerButtonLayoutWidth(compressed: true))
+        let btn = headerButtonLayoutWidth(compressed: compress)
+        let page = euclideousPageLayout(size: size, bottomInset: pageBottomInset, allRow: resetsAllRow, masterCount: mc, buttonWidth: btn)
+        let hdr = euclideousHeaderLayout(containerW: containerW, isLandscape: page.isLandscape, riffLeadingX: page.riffLeadingX, buttonWidth: btn, masterCount: mc)
+        return (containerW, hdr, page, compress)
     }
     private func pageBody(_ size: CGSize) -> some View {
         let g = pageGeometry(size)
         let page = g.page, box = page.box, laneBox = page.laneBox
         return ZStack(alignment: .topLeading) {
-            EuclideousStackBreak { AnyView(fourfoldHeader(g.hdr, containerW: g.containerW)) }
+            EuclideousStackBreak { AnyView(fourfoldHeader(g.hdr, containerW: g.containerW, compressNotes: g.compressNotes)) }
                 .offset(x: sp16, y: HM.topMargin)
             // TAB STRIP (2026-10-29): the lane area's one tab strip sits right after the header in the tree (VoiceOver reads header → strip → …) and below `modeFinishLayer`, so lock mode's full-page tap catcher swallows a touch on it.
             EuclideousStackBreak { AnyView(laneViewStrip(width: page.strip.width)) }
@@ -2215,7 +2223,7 @@ struct EuclideousPage: View {
         let L = euclideousCompactLayout(size: size, headerKind: kind, bottomInset: pageBottomInset, allRow: resetsAllRow)
         let coverLeft = mixPanelShows || harmonyOpen || (kitEditor != nil)     // §2.6: these overlays cover the card + strips panel
         return ZStack(alignment: .topLeading) {
-            EuclideousStackBreak { AnyView(fourfoldHeader(g.hdr, containerW: g.containerW)) }.offset(x: sp16, y: HM.topMargin)
+            EuclideousStackBreak { AnyView(fourfoldHeader(g.hdr, containerW: g.containerW, compressNotes: g.compressNotes)) }.offset(x: sp16, y: HM.topMargin)
             EuclideousStackBreak { AnyView(laneViewStrip(width: L.strip.width)) }.offset(x: L.strip.minX, y: L.strip.minY)
             if pageTab == .resets, L.allRowRect != .zero {
                 EuclideousStackBreak { AnyView(EuclideousAllRowView(chain: euclideousAllChain, rect: L.allRowRect, barBeats: clock.beatsPerBar,
@@ -2478,12 +2486,12 @@ struct EuclideousPage: View {
     private var headerMuted: Color { Color(hex: FourfoldStyle.label) }   // STYLE PASS 1 §5.2 (was #AAB0BA)
     private var headerDim: Color { Color(hex: FourfoldStyle.label) }   // STYLE PASS 1 §5.2: one icon colour (was #8A909A)
 
-    private func fourfoldHeader(_ layout: EuclideousHeaderLayout, containerW: CGFloat) -> some View {
+    private func fourfoldHeader(_ layout: EuclideousHeaderLayout, containerW: CGFloat, compressNotes: Bool = false) -> some View {
         let rowStep = HM.rowH + HM.sp4
         return ZStack(alignment: .topLeading) {
             headerBrand(layout).frame(width: layout.brand.width, height: HM.rowH, alignment: .leading)
                 .offset(x: layout.brand.x, y: CGFloat(layout.brand.row) * rowStep)
-            headerNotes(fallbackStep: euclideousHeaderFallbackStep(tokenCount: headerStatusCounts.tokenCount, lampShown: headerStatusCounts.lampShown, readoutShown: headerStatusCounts.readoutShown, kind: layout.kind, containerW: containerW))
+            headerNotes(fallbackStep: euclideousHeaderFallbackStep(tokenCount: headerStatusCounts.tokenCount, lampShown: headerStatusCounts.lampShown, readoutShown: headerStatusCounts.readoutShown, kind: layout.kind, containerW: containerW), compressed: compressNotes)
                 .frame(width: layout.notes.width, height: HM.rowH, alignment: .leading)
                 .offset(x: layout.notes.x, y: CGFloat(layout.notes.row) * rowStep)
             headerUtilities(layout).frame(width: layout.utilities.width, height: HM.rowH, alignment: .trailing)
@@ -2634,14 +2642,14 @@ struct EuclideousPage: View {
     }
 
     // MARK: NOTES — the HARMONY button (INPUTS + HARMONY §6; it was the SOURCES button) + HOLD/LATCH
-    private func headerNotes(fallbackStep: Int) -> some View {
+    private func headerNotes(fallbackStep: Int, compressed: Bool = false) -> some View {
         HStack(spacing: HM.sp8) {
-            headerSourceButton(fallbackStep: fallbackStep)
+            headerSourceButton(fallbackStep: fallbackStep, compressed: compressed)
             headerHoldLatch()
         }
     }
     /// HEADER STATUS ferry (2026-11-15): the button that toggles HARMONY — content-hugging, showing the KEY, a token per in-use chord grid (icon + playing column + name), the MIDI lamp and ROOT transpose. The §7 pure functions decide the parts.
-    private func headerSourceButton(fallbackStep: Int) -> some View {
+    private func headerSourceButton(fallbackStep: Int, compressed: Bool = false) -> some View {
         let g1 = chordSets.count > 0 ? chordSets[0] : MachineParams()
         let g2 = chordSets.count > 1 ? chordSets[1] : MachineParams()
         let g1deg = g1.chordsDegreesResolved16(), g1col = g1.chordsColoursResolved16(), g1steps = g1.chordsStepsResolved
@@ -2670,7 +2678,7 @@ struct EuclideousPage: View {
             let parts = euclideousHeaderStatus(keyRoot: keyRoot, keyType: keyType, grid1: gs1, grid1Degrees: g1deg, grid1Colours: g1col, grid1Steps: g1steps,
                                                grid2: gs2, grid2Degrees: g2deg, grid2Colours: g2col, grid2Steps: g2steps, midiInUse: midiInUse, midiLit: midiLit, rootInUse: rootInUse, t: t)
             EuclideousHarmonyHeaderButton(parts: parts, keyRoot: keyRoot, keyType: keyType, grid1Degrees: g1deg, grid1Steps: g1steps, grid2Degrees: g2deg, grid2Steps: g2steps,
-                                          running: running, t: t, fallbackStep: fallbackStep,
+                                          running: running, t: t, fallbackStep: fallbackStep, compressed: compressed,
                                           open: harmonyOpen, onTap: { if harmonyOpen { closeHarmony() } else { openHarmony() } })
         }
         .onChange(of: sourceStatus.midiNoteOnCount) { _ in headerLampAt = Date().timeIntervalSinceReferenceDate }

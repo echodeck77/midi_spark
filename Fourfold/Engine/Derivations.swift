@@ -5722,9 +5722,18 @@ func euclideousPageLayout(size: CGSize, headerKind: EuclideousHeaderLayout.Kind,
                                 allRowRect: allRowRect, gutterX: P.margin + cw + P.gap / 2, floors: euclideousPageFloors(box: box, laneBox: laneBox, stripWidth: strip.width))
 }
 /// `euclideousPageLayout` with the header kind taken from the header's own ladder for this view width — what the page itself calls.
-func euclideousPageLayout(size: CGSize, bottomInset: CGFloat = 0, allRow: CGFloat = 0, masterCount: Int = 2) -> EuclideousPageLayout {
-    let kind = euclideousHeaderKind(containerW: size.width - EuclideousPageMetrics.margin * 2, isLandscape: size.width > size.height, masterCount: masterCount)
+func euclideousPageLayout(size: CGSize, bottomInset: CGFloat = 0, allRow: CGFloat = 0, masterCount: Int = 2, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth) -> EuclideousPageLayout {
+    let kind = euclideousHeaderKind(containerW: size.width - EuclideousPageMetrics.margin * 2, isLandscape: size.width > size.height, buttonWidth: buttonWidth, masterCount: masterCount)
     return euclideousPageLayout(size: size, headerKind: kind, bottomInset: bottomInset, allRow: allRow)
+}
+
+/// DRUM MASTERS (Paul 2026-12-04): should the Harmony (NOTES) button be COMPRESSED to keep the header on one row? Only when the
+/// drum pair makes four masters (`masterCount >= 4`) AND the full-width button would push the header to two rows (kind ≠ A) AND
+/// compressing it rescues one row. Portrait never uses A, so it never compresses. Keeps the full button whenever there is room.
+func euclideousHeaderNotesCompress(containerW: CGFloat, isLandscape: Bool, masterCount: Int, fullButtonWidth: CGFloat, compressedButtonWidth: CGFloat) -> Bool {
+    guard masterCount >= 4, isLandscape else { return false }
+    guard euclideousHeaderKind(containerW: containerW, isLandscape: isLandscape, buttonWidth: fullButtonWidth, masterCount: masterCount) != .a else { return false }
+    return euclideousHeaderKind(containerW: containerW, isLandscape: isLandscape, buttonWidth: compressedButtonWidth, masterCount: masterCount) == .a
 }
 
 // MARK: - UNIFORM SCALE-TO-FIT (small-window)
