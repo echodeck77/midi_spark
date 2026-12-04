@@ -140,19 +140,21 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertTrue(sets(makeSwap(mode: .layer, drum: true, swap: false)).allSatisfy { $0 == [38] }, "PLAY SWAP off (LAYER): layered hits send only the main drum")
     }
 
-    // DRUM LANE STRIP §4.1/§7 — the header PLAY RIFF / PLAY STACK masters gate a drum lane's main / second drum (they already gate riffOn/notesOn in the engine).
+    // DRUM MASTERS (Paul 2026-12-03): a DRUM lane's main / second drum follow the DRUM pair — PLAY DRUM (`drumMaster`) / PLAY SWAP
+    // (`swapMaster`) — NOT the melodic PLAY RIFF / PLAY STACK masters (those gate melodic lanes). The engine keys on `kitSnap.kitOn`
+    // (Router: `euclideousKit.kitOn(lane) ? drumMaster : riffMaster`). (Updated from the pre-DRUM-MASTERS version that set riff/stackMaster.)
     func testMastersGateDrumLane() {
-        func withMasters(riff: Bool, stack: Bool) -> [Set<UInt8>] {
+        func withMasters(drum: Bool, swap: Bool) -> [Set<UInt8>] {
             var l = drumLine(note: 38); l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapOf = 1; l.swapHits = 1   // every hit layered
-            var st = state([l]); st.riffMaster = riff; st.stackMaster = stack
+            var st = state([l]); st.drumMaster = drum ? nil : false; st.swapMaster = swap ? nil : false   // nil = ON, false = OFF (as the page mirror writes)
             var bySample: [Int64: Set<UInt8>] = [:]
             for e in run(st, beats: 16).laneOns(0) { bySample[e.sample, default: []].insert(e.note) }
             return Array(bySample.values)
         }
-        XCTAssertTrue(withMasters(riff: true, stack: true).allSatisfy { $0 == [38, 50] }, "both masters on: both drums")
-        XCTAssertTrue(withMasters(riff: false, stack: true).allSatisfy { $0 == [50] }, "PLAY RIFF master off: no main drum")
-        XCTAssertTrue(withMasters(riff: true, stack: false).allSatisfy { $0 == [38] }, "PLAY STACK master off: no second drum")
-        XCTAssertTrue(withMasters(riff: false, stack: false).isEmpty, "both masters off: silent")
+        XCTAssertTrue(withMasters(drum: true, swap: true).allSatisfy { $0 == [38, 50] }, "both masters on: both drums")
+        XCTAssertTrue(withMasters(drum: false, swap: true).allSatisfy { $0 == [50] }, "PLAY DRUM master off: no main drum")
+        XCTAssertTrue(withMasters(drum: true, swap: false).allSatisfy { $0 == [38] }, "PLAY SWAP master off: no second drum")
+        XCTAssertTrue(withMasters(drum: false, swap: false).isEmpty, "both masters off: silent")
     }
 
     // DRUM SWAP AMENDMENT 1 §6.3 — LAYER sounds BOTH drums on a picked hit, the same drum alone on an unpicked hit, and once when equal.
