@@ -334,9 +334,12 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
         }
     }
 
-    // §3.3 bottom row — the second-drum chips ("46" / "+46", DRUM SWAP VISUAL 2.2's look + white flash). Empty when swapOn false (no swapChip). Dims with PLAY SWAP.
+    // §3.3 bottom row — the drum NOTE chips (DRUM SWAP VISUAL 2.2's look + white flash). The second-drum number ("46" / "+46")
+    // on a swap-target cell, else the MAIN drum number (DRUM PITCH READOUTS 2026-12-04, slice 2) on a sounding main-hit cell —
+    // never both in one cell (the base pass omits the main where the swap takes over). Dims with PLAY SWAP / PLAY DRUM alike.
     let chips: [(i: Int, center: CGFloat, text: String)] = (0..<n).compactMap { i in
-        guard i < d.hits.count, let t = d.hits[i].swapChip else { return nil }
+        guard i < d.hits.count else { return nil }
+        guard let t = d.hits[i].swapChip ?? d.hits[i].drumChip else { return nil }
         return (i, d.frames.cells[i].midX, t)
     }
     if !chips.isEmpty {

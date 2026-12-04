@@ -10871,6 +10871,7 @@ struct EuclideousStripHit: Equatable {
     var swapChip: String? = nil   // DRUM SWAP VISUAL (2026-11-30, §2): the second-drum note over this hit — "46" (SWAP) / "+46" (LAYER); nil = no chip
     var swapOnRest: Bool = false  // DRUM COUNT §4.1: the second-drum TARGET lands on a REST cell ⇒ #17191E + a 1.5 pt dashed lane border (no hit under it)
     var swapVacated: Bool = false // DRUM COUNT §4.2: a main hit the SWAP second drum LEFT (DELAY > 0 moved it away) ⇒ #24262B + a 1 pt dashed lane@45 % border, no role glyph
+    var drumChip: String? = nil   // DRUM PITCH READOUTS (2026-12-04, slice 2): the MAIN drum note over this hit — "36" (or the ALT-NOTE override on an ALT step); nil = no main hit here. Symmetric with `swapChip`.
 }
 /// What the key row needs to know about the lane's notes layer: the layer on (`euclideousNotesLayerIsOn`), WHEN, CHANCE, the way, the play list and the lane index (CHANCE's roll is seeded with it).
 struct EuclideousStripNotes {

@@ -3147,6 +3147,30 @@ struct EuclideousPage: View {
             ? euclideousDrumPlayedRank(intensityShift: euclideousDrumIntensityShift(step: line.drumPadYValue ?? euclideousDrumPadNeutralStep(.intensity)))
                 .map { line.ladderRolesResolved[max(0, min(7, $0 - 1))] }
             : nil
+        // DRUM PITCH READOUTS (2026-12-04, slice 2): the foot shows BOTH drums' live notes. Base = the stored MAIN drum on every
+        // sounding main-hit cell (the swap chip already holds the SECOND drum on its target cells; a SWAP-replaced / LAYER-doubled
+        // / vacated cell shows the swap number, so the main is omitted there — one band can't show two). On an ALT step with an
+        // active ALT NOTE override the shown number becomes the actually-emitted pitch (DRUM = altRiff, SWAP = altNotes), mirroring
+        // the Router's gate (`noteActive` + `noteValue`). The per-step tick is the lap start + buf index — the same device-owed
+        // approximation `altHitSteps` uses (FILL's extra firings aren't modelled; PING-PONG's legs share one lapStartTick).
+        if isDrumLane {
+            let mainBase = Int(euclideousDrumNote(line, lane: idx))
+            let altMainNote = (line.altRiff?.noteActive ?? false) ? line.altRiff?.noteValue : nil
+            let altSwapNote = (line.altNotes?.noteActive ?? false) ? line.altNotes?.noteValue : nil
+            for l in 0..<legs.count {
+                for i in 0..<legs[l].hits.count {
+                    var h = legs[l].hits[i]
+                    let altHere = altHitSteps.contains(i)
+                    if (h.kind == .hit || h.kind == .gap) && !h.swapped && !h.swapVacated {
+                        h.drumChip = "\((altHere ? altMainNote : nil) ?? mainBase)"
+                    }
+                    if altHere, let swap = altSwapNote, let existing = h.swapChip {
+                        h.swapChip = (existing.hasPrefix("+") ? "+" : "") + "\(swap)"   // keep the LAYER "+" prefix
+                    }
+                    legs[l].hits[i] = h
+                }
+            }
+        }
         // `riffPlays` gates the riff's active indicators (the current chip + the STACK-grid arrow `riffGhost`), so it must fold in the header PLAY RIFF master —
         // "stop riff" (riffMaster off) silences the riff on every lane, so its walk is not running. The band's `riffPartOn` carries the master separately (above).
         return EuclideousStripPlan(legs: legs, sweepLength: steps, cfg: cfg, lapStartTick: lapStartTick, riffPlays: playsRiff && !(noteSource == .midi && pool.isEmpty) && riffMaster, shadowed: shadowed, hitsPhrase: phrase, hocketRules: hocketRules, hocketLive: hocketLive, lane: idx,
