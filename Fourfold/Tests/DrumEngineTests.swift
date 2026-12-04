@@ -58,6 +58,50 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertFalse(notes.contains(48), "the held chord never leaks in")
     }
 
+    // ALT-DRUMS ferry (2026-12-04) acceptance §8 — a DRUM lane's ALT DRUM band NOTE override, UNIT HIT, MAIN 3 / ALT 1: every 4th hit plays the override note (the "closed hat → open hat on the 4th" case).
+    func testAltNoteOverrideOnMainDrum() {
+        var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false
+        l.altUnit = .hit; l.altMainCount = 3; l.altAltCount = 1
+        l.altRiff = EuclideousAltPart(noteOn: true, note: 50)   // the DRUM band's NOTE override → the open hat
+        let notes = run(state([l]), beats: 16).laneNotes(0)
+        XCTAssertGreaterThan(notes.count, 8)
+        for (i, n) in notes.enumerated() { XCTAssertEqual(n, i % 4 == 3 ? 50 : 38, "hit \(i): MMMA ⇒ every 4th is the override") }
+    }
+    // §2/§3 — the SWAP band's NOTE override hits the SECOND drum only; the main is untouched. (LAYER lane so both sound.)
+    func testAltNoteOverrideOnSecondDrum() {
+        var l = drumLine(note: 38); l.riffOn = true; l.notesOn = true
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapHits = 7; l.swapOf = 7
+        l.altUnit = .hit; l.altMainCount = 3; l.altAltCount = 1
+        l.altNotes = EuclideousAltPart(noteOn: true, note: 70)   // the SWAP band's NOTE override
+        let ons = run(state([l]), beats: 16).laneOns(0)
+        XCTAssertTrue(ons.contains { $0.note == 38 }, "the MAIN drum (38) is unaffected")
+        XCTAssertTrue(ons.contains { $0.note == 70 }, "the SECOND drum plays the override (70) on ALT hits")
+        XCTAssertTrue(ons.contains { $0.note == 50 }, "and its own note (50) on MAIN hits")
+    }
+    // §2/§4 — VEL and GATE overrides on the DRUM band change the main drum's emitted velocity and note-off length on ALT hits; a lane with no pill on is byte-identical to no ALT.
+    func testAltVelGateOverrideOnDrum() {
+        func run38(_ setup: (inout EuclidLine) -> Void) -> DrumEmitter {
+            var l = drumLine(note: 38); l.riffOn = true; l.notesOn = false
+            l.ladderRoles = Array(repeating: .accent, count: 8); l.dyn = 100   // flat role ⇒ the emitted vel is the base, so an override shows
+            l.altUnit = .hit; l.altMainCount = 3; l.altAltCount = 1
+            setup(&l); return run(state([l]), beats: 16)
+        }
+        let velOns = run38 { $0.altRiff = EuclideousAltPart(velOn: true, vel: 40) }.laneOns(0).filter { $0.note == 38 }
+        XCTAssertTrue(velOns.contains { $0.vel == 40 }, "ALT hits carry the VEL override (40)")
+        XCTAssertTrue(velOns.contains { $0.vel == 100 }, "MAIN hits keep the base (100)")
+        // GATE: off-lengths differ when a GATE override is set (shorter gate ⇒ shorter note). Compare the set of (on→off) durations.
+        func offLens(_ e: DrumEmitter) -> Set<Int64> {
+            let evs = e.events.filter { $0.note == 38 }
+            var ons: [Int64: Int64] = [:]; var lens = Set<Int64>()
+            for ev in evs { if ev.status == 0x90 && ev.vel > 0 { ons[Int64(ev.cable)] = ev.sample }
+                            else if let on = ons[Int64(ev.cable)] { lens.insert(ev.sample - on); ons[Int64(ev.cable)] = nil } }
+            return lens
+        }
+        let withGate = offLens(run38 { $0.altRiff = EuclideousAltPart(gateOn: true, gate: 10) })   // very short gate on ALT hits
+        let noGate = offLens(run38 { _ in })
+        XCTAssertNotEqual(withGate, noGate, "a GATE override changes the drum note-off length on ALT hits")
+    }
+
     // DRUM LANE STRIP (ferry 2026-12-01, §1.3/§6.3) — the drum sounds through PLAY DRUM (riffOn); every hit plays the ladder's
     // MIDDLE rung (rank 4) at INTENSITY 0, moved by the Y-axis INTENSITY. The riff position and the stack ranks no longer matter.
     // Default ladder: rank 1 GHOST (35), rank 4 NORMAL (70), rank 6 ACCENT (100) at dyn 100. INTENSITY step 3 = +0 (rank 4), 5 = +2 (rank 6), 0 = −3 (rank 1).

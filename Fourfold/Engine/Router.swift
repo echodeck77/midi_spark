@@ -4212,6 +4212,7 @@ final class Router {
                         var altRiffOct = riffOctave, altNotesOct = octave, altRiffVel = velocityAbsolute, altNotesVel = notesVelocity
                         var altRiffGate: Double? = nil, altNotesGate: Double? = nil   // nil ⇒ the strike site's own gate
                         var altRiffOut: UInt8? = nil, altNotesOut: UInt8? = nil       // nil ⇒ 0xFF (the part's own mask); a 0 mask is a rest (no note-on / no ALL)
+                        var altRiffNote: Int? = nil, altNotesNote: Int? = nil         // ALT-DRUMS ferry (§3): the NOTE override — DRUM lane only; nil ⇒ the drum's own note (drumNote / swapNote)
                         if altUses {
                             let altBar = Int(((mTickBeat / max(1e-6, beatsPerBar)) + 1e-9).rounded(.down))   // §2.2 BAR: the absolute host bar (FILL 1.4's source), reset by no restart
                             let altX = euclideousAltX(unit: altUnitRes, hit: Int(ord), step: Int(localT), pass: Int(cy), bar: altBar)
@@ -4224,6 +4225,9 @@ final class Router {
                                 if altNotesPart.velActive, let v = altNotesPart.velValue { altNotesVel = v }
                                 if altNotesPart.gateActive, let v = altNotesPart.gateValue { altNotesGate = Double(v) / 100 }   // KIT EDITOR V2 §1: gate stays live
                                 if altNotesPart.outActive { altNotesOut = altNotesPart.outValue }
+                                // ALT-DRUMS ferry (§3): the NOTE override replaces the drum note — DRUM lanes ONLY (mirrors OCT's `!kitLane`; a melodic lane shows OCT, never NOTE, so this is never set there).
+                                if kitLane, altRiffPart.noteActive, let v = altRiffPart.noteValue { altRiffNote = v }
+                                if kitLane, altNotesPart.noteActive, let v = altNotesPart.noteValue { altNotesNote = v }
                             }
                         }
                         // EUCLID MASK (Paul 2026-10-10 ferry) — §2.1: "advances one step per SOUNDING step of
@@ -5102,12 +5106,13 @@ final class Router {
                                 // DRUM GRID §3.4: while REPEAT is ON this lane stops producing its own hits — the division stream (above, before iterateTicks) replays the last struck hit instead. The walk/timeline still advanced (iterateTicks runs), so OFF resumes in place; the latch is NOT updated by a suppressed hit (it keeps the pre-REPEAT hit).
                                 let repeatOn = euclideousKit.padRepeat(lineIndex) > 0
                                 if !repeatOn {
-                                    if riffOn, isHit, !mainReplaced { addPitch(drumNote, vel: drumBase, gate: gate, rank: rk) }        // MAIN — PLAY DRUM (only on a real hit), on the RIFF part (riff VEL/GATE/emitters)
+                                    // ALT-DRUMS ferry (§2/§3/§4): the ALT tab's DRUM band overrides the MAIN drum, the SWAP band the SECOND — NOTE / VEL / GATE / OUT, each `?? the drum's own value` (so inert off ⇒ byte-identical, and alt only in the cycle's ALT portion). riff part ↔ main, notes part ↔ second (1:1).
+                                    if riffOn, isHit, !mainReplaced { addPitch(altRiffNote ?? drumNote, vel: UInt8(clamping: altRiffVel), gate: altRiffGate ?? gate, rank: rk, altOuts: altRiffOut) }        // MAIN — PLAY DRUM (only on a real hit), on the RIFF part (riff VEL/GATE/emitters + NOTE)
                                     // MIX DRUMS §1.2/§1.3: the SECOND drum routes to the STACK part (`notesLayer` → notesBus/notesOutMask) and takes the STACK part's VEL (`notesVelocity`) + GATE (`notesGate`).
                                     // A fresh lane routes both parts to its own emitter with equal VEL/GATE ⇒ sounds as before; the solo/feed §1.4/§4.3 then separate the two drums by part for free. (No golden/stress doc is a drum lane ⇒ byte-identical.)
-                                    if let sn = secondNote, notesOn, sn >= 0 { secondDrumPitchIdx = pitchCount; addPitch(sn, vel: UInt8(clamping: notesVelocity), gate: notesGate, notesLayer: true, rank: rk) }   // SECOND — PLAY SWAP (same-pitch dedup/absorb collapses swapNote == drumNote on a fresh lane, §2.2); slot tracked for the flam/roll SOURCE gap + MISSES ghost
+                                    if let sn = secondNote, notesOn, sn >= 0 { secondDrumPitchIdx = pitchCount; addPitch(altNotesNote ?? Int(sn), vel: UInt8(clamping: altNotesVel), gate: altNotesGate ?? notesGate, notesLayer: true, rank: rk, altOuts: altNotesOut) }   // SECOND — PLAY SWAP (same-pitch dedup/absorb collapses swapNote == drumNote on a fresh lane, §2.2); slot tracked for the flam/roll SOURCE gap + MISSES ghost
                                     if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }   // NOTE VIEW primary + the strip's role-glyph / strike feed
-                                    if riffOn, isHit, !mainReplaced, lineIndex < 4 { euclideousDrumRepeatNote[lineIndex] = drumNote; euclideousDrumRepeatVel[lineIndex] = drumBase; euclideousDrumRepeatRank[lineIndex] = rk }   // §3.4: remember this hit for REPEAT (the MAIN only)
+                                    if riffOn, isHit, !mainReplaced, lineIndex < 4 { euclideousDrumRepeatNote[lineIndex] = altRiffNote ?? drumNote; euclideousDrumRepeatVel[lineIndex] = UInt8(clamping: altRiffVel); euclideousDrumRepeatRank[lineIndex] = rk }   // §3.4: remember this hit for REPEAT (the MAIN only; carries the ALT override if active)
                                 }
                             }
                             // DRUM GRID §3.2: VARIATION (Y) — a per-hit chance to DROP (silence; the SILENCE guard below closes legato, the walk already advanced) or GHOST (force the ghost role velocity below; single strike) this drum hit.
