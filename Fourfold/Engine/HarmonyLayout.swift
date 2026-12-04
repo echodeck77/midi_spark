@@ -37,6 +37,11 @@ enum EuclideousHarmonyMetrics {
     static let popoverRowGap: CGFloat = 8
     static let popoverLabelW: CGFloat = 58
     static let popoverRowH: CGFloat = 26             // the ADVANCE / RESTART rows' own height (chords page 5.3 / 5.4)
+    // DRUM TEMPLATE ON HARMONY (2026-12-04): the mixed-mode DRUMS strip below the band; the all-drum page's title + note tiles + inline picker.
+    static let drumsStripH: CGFloat = 44, drumsGapAbove: CGFloat = 8
+    static let drumTileW: CGFloat = 46, drumTileH: CGFloat = 36, drumTileGap: CGFloat = 6   // a note tile: number over name
+    static let drumTitleH: CGFloat = 30, drumTilesGapAbove: CGFloat = 12, drumTilesGapBelow: CGFloat = 16
+    static let drumPickerWideH: CGFloat = 40, drumPickerRowH: CGFloat = 36, drumPickerCols = 8, drumPickerLabelH: CGFloat = 20
     static let pickKeyH: CGFloat = 52                // 5.11 the existing PICK editor's key height
     static let pickStepperW: CGFloat = 84
     static let pickPopoverGapBelow: CGFloat = 6      // 5.11: its bottom 6 above the PICK strip
@@ -69,6 +74,7 @@ struct EuclideousHarmonyLayout: Equatable {
     var column0: CGRect, column1: CGRect     // content-relative; both the same height
     var gridH: CGFloat                       // column-relative grid height
     var pickStrip: CGRect, midiStrip: CGRect // the bottom band, content-relative
+    var drumsStrip: CGRect = .zero           // DRUM TEMPLATE ON HARMONY (2026-12-04): the mixed-mode full-width DRUMS strip below the band (.zero ⇒ not shown)
     // column-relative ys
     var gridTitleY: CGFloat { 0 }
     var stripY: CGFloat { EuclideousHarmonyMetrics.gridTitleH + EuclideousHarmonyMetrics.stripGapAbove }
@@ -115,10 +121,13 @@ let euclideousHarmonyPopoverHeight: CGFloat = 2 * EuclideousHarmonyMetrics.popov
 let euclideousHarmonyPickPopoverHeight: CGFloat = 2 * EuclideousHarmonyMetrics.popoverPad + EuclideousHarmonyMetrics.pickKeyH
 
 /// §4.3 / §5: the page in the lane-cards block. `scaleCount` is `ScaleType.allCases.count` (13).
-func euclideousHarmonyLayout(block: CGSize, scaleCount: Int = 13) -> EuclideousHarmonyLayout {
+func euclideousHarmonyLayout(block: CGSize, scaleCount: Int = 13, hasDrums: Bool = false) -> EuclideousHarmonyLayout {
     let m = EuclideousHarmonyMetrics.self
     let content = CGRect(x: m.padding, y: m.padding, width: max(0, block.width - 2 * m.padding), height: max(0, block.height - 2 * m.padding))
     let w = content.width
+    // DRUM TEMPLATE ON HARMONY: in a mixed project the band (PICK/MIDI) moves up to leave a full-width DRUMS strip at the bottom.
+    let drumsStrip = hasDrums ? CGRect(x: 0, y: content.height - m.drumsStripH, width: w, height: m.drumsStripH) : .zero
+    let bandBottomRoom = hasDrums ? m.drumsStripH + m.drumsGapAbove : 0
     var y: CGFloat = 0
     let titleRow = CGRect(x: 0, y: y, width: w, height: m.titleH)
     let closeTarget = CGRect(x: w - m.closeTarget, y: y + (m.titleH - m.closeTarget) / 2, width: m.closeTarget, height: m.closeTarget)
@@ -138,7 +147,7 @@ func euclideousHarmonyLayout(block: CGSize, scaleCount: Int = 13) -> EuclideousH
     let chordsHeading = CGRect(x: 0, y: y, width: w, height: m.chordsHeadingH)
     y += m.chordsHeadingH + m.columnsGapAbove
     let colTop = y
-    let bandY = max(colTop, content.height - m.bandH)
+    let bandY = max(colTop, content.height - m.bandH - bandBottomRoom)
     let colBottom = max(colTop, bandY - m.bandGapAbove)
     let colH = colBottom - colTop
     let colW = max(0, (w - m.columnGap) / 2)
@@ -149,7 +158,56 @@ func euclideousHarmonyLayout(block: CGSize, scaleCount: Int = 13) -> EuclideousH
     let midiStrip = CGRect(x: colW + m.columnGap, y: bandY, width: colW, height: m.bandH)
     return EuclideousHarmonyLayout(block: block, content: content, titleRow: titleRow, closeTarget: closeTarget, rootRow: rootRow, rootKeyW: rootKeyW,
                                    scaleRows: scaleRows, scaleChipW: chipW, scalePerRow: perRow, chordsHeading: chordsHeading, columnW: colW,
-                                   column0: column0, column1: column1, gridH: gridH, pickStrip: pickStrip, midiStrip: midiStrip)
+                                   column0: column0, column1: column1, gridH: gridH, pickStrip: pickStrip, midiStrip: midiStrip, drumsStrip: drumsStrip)
+}
+
+// MARK: - DRUM TEMPLATE ON HARMONY (2026-12-04): the all-drum page layout — title, note tiles (8/row wrapping), inline picker
+
+struct EuclideousHarmonyDrumLayout: Equatable {
+    var content: CGRect
+    var titleRow: CGRect, closeTarget: CGRect
+    var tiles: [CGRect]                      // content-relative, 8 per row wrapping; one per template note (empty for ALL NOTES)
+    var pickerTop: CGFloat                   // content-relative y where the inline picker begins
+    var allNotesButton: CGRect, gmButton: CGRect
+    var iosLabel: CGRect, iosTiles: [CGRect]
+    var hardwareLabel: CGRect, hardwareTiles: [CGRect]
+}
+
+/// §all-drum: the page when every lane is DRUM — the template name title, its notes as tiles (8/row), then the inline picker
+/// (ALL NOTES | GENERAL MIDI wide buttons, then IOS + HARDWARE 8-col grids). `noteCount` = the template's note count (0 = ALL NOTES).
+func euclideousHarmonyDrumLayout(block: CGSize, noteCount: Int, iosCount: Int, hardwareCount: Int) -> EuclideousHarmonyDrumLayout {
+    let m = EuclideousHarmonyMetrics.self
+    let content = CGRect(x: m.padding, y: m.padding, width: max(0, block.width - 2 * m.padding), height: max(0, block.height - 2 * m.padding))
+    let w = content.width
+    var y: CGFloat = 0
+    let titleRow = CGRect(x: 0, y: y, width: w, height: m.titleH)
+    let closeTarget = CGRect(x: w - m.closeTarget, y: y + (m.titleH - m.closeTarget) / 2, width: m.closeTarget, height: m.closeTarget)
+    y += m.titleH + m.drumTilesGapAbove
+    func grid(_ count: Int, startY: CGFloat, cols: Int, tileW: CGFloat, tileH: CGFloat, gap: CGFloat) -> ([CGRect], CGFloat) {
+        guard count > 0 else { return ([], startY) }
+        var out: [CGRect] = []
+        let rows = (count + cols - 1) / cols
+        for i in 0..<count { let r = i / cols, c = i % cols
+            out.append(CGRect(x: CGFloat(c) * (tileW + gap), y: startY + CGFloat(r) * (tileH + gap), width: tileW, height: tileH)) }
+        return (out, startY + CGFloat(rows) * (tileH + gap) - gap)
+    }
+    // the template's note tiles — 8 per row, the panel's own tile width
+    let tileW = max(0, (w - CGFloat(m.drumPickerCols - 1) * m.drumTileGap) / CGFloat(m.drumPickerCols))
+    let (tiles, tilesBottom) = grid(noteCount, startY: y, cols: m.drumPickerCols, tileW: tileW, tileH: m.drumTileH, gap: m.drumTileGap)
+    y = (noteCount > 0 ? tilesBottom : y) + m.drumTilesGapBelow
+    let pickerTop = y
+    // ALL NOTES | GENERAL MIDI as two wide buttons
+    let halfW = max(0, (w - m.drumTileGap) / 2)
+    let allNotesButton = CGRect(x: 0, y: y, width: halfW, height: m.drumPickerWideH)
+    let gmButton = CGRect(x: halfW + m.drumTileGap, y: y, width: halfW, height: m.drumPickerWideH)
+    y += m.drumPickerWideH + m.drumTilesGapBelow
+    let iosLabel = CGRect(x: 0, y: y, width: w, height: m.drumPickerLabelH); y += m.drumPickerLabelH + m.drumTileGap
+    let (iosTiles, iosBottom) = grid(iosCount, startY: y, cols: m.drumPickerCols, tileW: tileW, tileH: m.drumPickerRowH, gap: m.drumTileGap)
+    y = iosBottom + m.drumTilesGapBelow
+    let hwLabel = CGRect(x: 0, y: y, width: w, height: m.drumPickerLabelH); y += m.drumPickerLabelH + m.drumTileGap
+    let (hwTiles, _) = grid(hardwareCount, startY: y, cols: m.drumPickerCols, tileW: tileW, tileH: m.drumPickerRowH, gap: m.drumTileGap)
+    return EuclideousHarmonyDrumLayout(content: content, titleRow: titleRow, closeTarget: closeTarget, tiles: tiles, pickerTop: pickerTop,
+                                       allNotesButton: allNotesButton, gmButton: gmButton, iosLabel: iosLabel, iosTiles: iosTiles, hardwareLabel: hwLabel, hardwareTiles: hwTiles)
 }
 
 // MARK: - the pill's popover rows (5.9)

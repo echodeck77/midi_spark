@@ -2984,7 +2984,9 @@ struct EuclideousPage: View {
                               lines: lines, chordSets: chordSets, laneHex: [0xF25959, 0x59BFF2, 0xF2BF40, 0x8CD973], playing: clock.playing,
                               playingColumn: { set, beat in chordsPagePlayingColumn(set: set, beat: beat) }, beatAt: { walkTagBeat(at: $0) },
                               rows: $harmonyRows, popover: $harmonyPopover, pickOctave: $pickEditorOctave,
-                              onSetKeyRoot: onSetKeyRoot, onSetKeyType: onSetKeyType, onEditChordSet: onEditChordSet, onSetPlan: onSetSourcePlan, onClose: { closeHarmony() })
+                              onSetKeyRoot: onSetKeyRoot, onSetKeyType: onSetKeyType, onEditChordSet: onEditChordSet, onSetPlan: onSetSourcePlan,
+                              drumTemplate: drumTemplate, onSetDrumTemplate: onSetDrumTemplate, includeCommunityTemplates: euclideousReelVisible,   // DRUM TEMPLATE ON HARMONY (2026-12-04); DEBUG-only community templates track the same flag as REEL
+                              onClose: { closeHarmony() })
     }
     /// 4.2: opening always starts on CHORDS with no popover open; the page is one overlay at a time with presets, settings and the hocket pop-up.
     private func openHarmony() { closeAllOtherOverlays(); harmonyRows = .chords; harmonyPopover = .none; harmonyOpen = true }
