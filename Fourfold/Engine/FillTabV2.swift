@@ -272,3 +272,40 @@ func euclideousFillV2StepAX(_ f: EuclideousFillV2Step, _ line: EuclidLine) -> St
 func euclideousFillV2ToggleAX(_ which: String, on: Bool) -> String { "Fill \(which), \(on ? "on" : "off")" }   // rush / break / land
 func euclideousFillV2LoopAX(_ loop: Int) -> String { "Fill loop, \(loop) bars" }
 func euclideousFillV2ShapeAX(climb: Bool) -> String { "Fill shape, \(climb ? "climb" : "arch")" }
+
+// MARK: - FILL · DRUMS ferry (Paul 2026-12-04) §3 — the DRUM-lane tab (ORDER → drum move, DRUMS toggles, 3RD note, LAND +note).
+// Pure layer only (test target): texts, indices, frames, neutrality, VoiceOver. DRUM lanes replace §4.3's ORDER + row 3
+// (NOTES/RANKS); the other controls (SPEED/LENGTH/HITS/SWELL/ROLL/CHANCE/BREAK/LAND) stay. MELODIC/KIT keep FILL TAB V2.
+
+/// §3.2 ORDER on a DRUM lane: how the fill moves between the lit drums. Text segments (like HITS), not glyphs.
+let euclideousFillDrumOrderTexts = ["RUN", "ALT", "GAPS", "SHUF", "STUT"]   // SHUFFLE/STUTTER abbreviated to fit 5 text segments
+let euclideousFillDrumOrderSpoken = ["run", "alternate", "gaps", "shuffle", "stutter"]
+let euclideousFillDrumOrderCases: [EuclideousFillDrumOrder] = [.run, .alt, .gaps, .shuffle, .stutter]
+func euclideousFillDrumOrderIndex(_ o: EuclideousFillDrumOrder) -> Int { euclideousFillDrumOrderCases.firstIndex(of: o) ?? 0 }
+func euclideousFillDrumOrderAt(_ i: Int) -> EuclideousFillDrumOrder { euclideousFillDrumOrderCases[max(0, min(euclideousFillDrumOrderCases.count - 1, i))] }
+/// §5.1 — RUN (index 0) is the neutral drum order (draws grey, no lane colour), like FWD/KEEP.
+func euclideousFillDrumOrderIsNeutral(_ i: Int) -> Bool { i == 0 }
+/// §3.2 — ORDER is INERT (whole tile dims, taps do nothing) when fewer than two drums are lit (one drum ⇒ order has no meaning, §6.5).
+func euclideousFillDrumOrderInert(_ set: EuclideousFillDrumSet) -> Bool { euclideousFillLitCount(set) < 2 }
+
+/// §3.3 DRUMS — the three combinable drum toggles, drawn leading→trailing MAIN · 2ND · 3RD in a shared seg row.
+enum EuclideousFillDrumToggle: Int, CaseIterable { case main = 0, second = 1, third = 2
+    var label: String { switch self { case .main: return "MAIN"; case .second: return "2ND"; case .third: return "3RD" } }
+    var kind: EuclideousFillDrumKind { switch self { case .main: return .main; case .second: return .second; case .third: return .third } }
+    var bit: EuclideousFillDrumSet { switch self { case .main: return .main; case .second: return .second; case .third: return .third } }
+}
+/// The drum note each toggle displays: MAIN = the lane's drum note, 2ND = its swap note, 3RD = the fill-only third. Read-only for MAIN/2ND (set elsewhere); 3RD is edited in its own field.
+func euclideousFillDrumToggleNote(_ t: EuclideousFillDrumToggle, line: EuclidLine, lane: Int) -> Int {
+    switch t { case .main: return Int(euclideousDrumNote(line, lane: lane)); case .second: return Int(line.swapNoteResolved(lane: lane)); case .third: return Int(line.fillThirdResolved) }
+}
+/// Toggle a drum bit (§1.2: the set may go empty here; `fillDrumsResolved` then reads MAIN — the UI shows MAIN lit again).
+func euclideousFillDrumToggleSet(_ t: EuclideousFillDrumToggle, _ line: inout EuclidLine) {
+    var s = line.fillDrumsResolved
+    if s.contains(t.bit) { s.remove(t.bit) } else { s.insert(t.bit) }
+    line.fillDrums = s.isEmpty ? nil : s   // empty ⇒ nil ⇒ resolves to MAIN (stored compactly, §1.2)
+}
+/// §8 VoiceOver for a drum toggle: "Main drum, on, note 36" etc.
+func euclideousFillDrumToggleAX(_ t: EuclideousFillDrumToggle, lit: Bool, noteName: String) -> String {
+    "\(t == .main ? "Main" : (t == .second ? "Second" : "Third")) drum, \(lit ? "on" : "off"), \(noteName)"
+}
+func euclideousFillDrumOrderAX(index i: Int) -> String { "Fill order, \(euclideousFillDrumOrderSpoken[max(0, min(euclideousFillDrumOrderSpoken.count - 1, i))])" }

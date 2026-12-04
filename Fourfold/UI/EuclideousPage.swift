@@ -5658,8 +5658,23 @@ struct EuclideousPage: View {
                                                                      axLabel: euclideousFillV2ToggleAX("rush", on: line.fillCurveResolved == .rush)) {
             self.edit(idx) { $0.fillCurve = $0.fillCurveResolved == .rush ? .steady : .rush }
         })))
-        layers.append(seg(.order, L.order)); layers.append(seg(.hits, L.hits)); layers.append(seg(.notes, L.notes))
-        layers.append(pos(L.ranks, fillV2RanksTile(idx: idx, line: line, accent: accent, size: L.ranks.size)))
+        // FILL · DRUMS §3.2/§3.3: on a DRUM lane ORDER becomes the drum-move control and row 3 (NOTES/RANKS) becomes the DRUMS
+        // toggles + the 3RD note field; HITS and the other controls are unchanged. MELODIC/KIT keep FILL TAB V2 exactly.
+        let isDrumFill = line.laneModeResolved == .drum
+        if isDrumFill {
+            layers.append(pos(L.order, AnyView(EuclideousFillDrumOrderTile(line: line, accent: accent, size: L.order.size, radius: 6,
+                                                                           inert: euclideousFillDrumOrderInert(line.fillDrumsResolved)) { i in
+                self.edit(idx) { $0.fillDrumOrder = euclideousFillDrumOrderAt(i) }
+            })))
+            layers.append(seg(.hits, L.hits))
+            layers.append(pos(L.notes, AnyView(EuclideousFillDrumsToggleTile(line: line, lane: idx, accent: accent, size: L.notes.size, radius: 6, flatKey: false) { t in
+                self.edit(idx) { euclideousFillDrumToggleSet(t, &$0) }
+            })))
+            layers.append(pos(L.ranks, fillV2DrumThirdField(idx: idx, line: line, accent: accent, size: L.ranks.size)))
+        } else {
+            layers.append(seg(.order, L.order)); layers.append(seg(.hits, L.hits)); layers.append(seg(.notes, L.notes))
+            layers.append(pos(L.ranks, fillV2RanksTile(idx: idx, line: line, accent: accent, size: L.ranks.size)))
+        }
         // row 4: the steppers + BREAK | LAND
         layers.append(pos(L.swell, fillV2StepperTile(.swell, idx: idx, line: line, accent: accent, size: L.swell.size)))
         layers.append(pos(L.roll, fillV2StepperTile(.roll, idx: idx, line: line, accent: accent, size: L.roll.size)))
@@ -5668,8 +5683,12 @@ struct EuclideousPage: View {
                                                                     axLabel: euclideousFillV2ToggleAX("break", on: line.fillBreakResolved)) {
             self.edit(idx) { $0.fillBreak = !line.fillBreakResolved }
         })))
-        layers.append(pos(L.land, AnyView(EuclideousFillV2ToggleTile(label: "LAND", on: line.fillLandResolved, accent: accent, size: L.land.size, radius: 6,
-                                                                     axLabel: euclideousFillV2ToggleAX("land", on: line.fillLandResolved)) {
+        // FILL · DRUMS §3.5: on a DRUM lane LAND shows "+<3rd note>" when on (it adds the third drum on the downbeat); off reads "LAND".
+        let landName = euclideousNoteViewName(UInt8(clamping: Int(line.fillThirdResolved)), flatKey: false)
+        let landLabel = (isDrumFill && line.fillLandResolved) ? "+\(landName)" : "LAND"
+        let landAX = isDrumFill ? "Fill land, \(line.fillLandResolved ? "on, adds \(landName)" : "off")" : euclideousFillV2ToggleAX("land", on: line.fillLandResolved)
+        layers.append(pos(L.land, AnyView(EuclideousFillV2ToggleTile(label: landLabel, on: line.fillLandResolved, accent: accent, size: L.land.size, radius: 6,
+                                                                     axLabel: landAX) {
             self.edit(idx) { $0.fillLand = !line.fillLandResolved }
         })))
         return layers
@@ -9227,6 +9246,34 @@ struct EuclideousPage: View {
         guard nn != cur else { return }
         editStep(idx, newStep) { $0.drumNote = UInt8(nn) }
         if !clock.playing { drumAudition(idx, nn) }
+    }
+    /// FILL · DRUMS §3.4 — a one-note step for the 3RD (fill-only) drum note from its ‹ › steppers / VoiceOver; clamps 0–127, a stopped step auditions.
+    private func fillThirdStepNote(_ idx: Int, by delta: Int, newStep: Bool) {
+        guard idx < lines.count else { return }
+        let cur = Int(lines[idx].fillThirdResolved)
+        let nn = max(0, min(127, cur + delta))
+        guard nn != cur else { return }
+        editStep(idx, newStep) { $0.fillThird = UInt8(nn) }
+        if !clock.playing { drumAudition(idx, nn) }
+    }
+    /// FILL · DRUMS §3.3 — the 3RD note field (its own tile): ‹ NUMBER NAME ›, reusing the drum-note editor (scrub 12 pt/note,
+    /// chevrons ±1 / hold-repeat, one undo step). Shares `drumNoteRefsMain` — the MODE drum row and this FILL field are never co-visible.
+    private func fillV2DrumThirdField(idx: Int, line: EuclidLine, accent: Color, size: CGSize) -> AnyView {
+        let docNote = Int(line.fillThirdResolved)
+        let shown = (drumScrubLane == idx ? drumScrubNote : docNote)
+        let refs = drumNoteRefsMain
+        return AnyView(EuclideousFillV2Tile(label: "3RD", size: size, radius: 6) {
+            HStack(spacing: 1) {
+                drumChevron(idx: idx, left: true, laneCol: accent, refs: refs) { d, ns in self.fillThirdStepNote(idx, by: d, newStep: ns) }
+                drumField(idx: idx, shown: shown, docNote: docNote, laneCol: accent, scrubbing: drumScrubLane == idx, voLabel: "Third drum note", refs: refs,
+                          live: { idx < self.lines.count ? Int(self.lines[idx].fillThirdResolved) : 49 },
+                          onScrub: { nn, ns in self.editStep(idx, ns) { $0.fillThird = UInt8(nn) }; if !self.clock.playing { self.drumAudition(idx, nn) } },
+                          step: { d, ns in self.fillThirdStepNote(idx, by: d, newStep: ns) })
+                drumChevron(idx: idx, left: false, laneCol: accent, refs: refs) { d, ns in self.fillThirdStepNote(idx, by: d, newStep: ns) }
+            }
+            .padding(.horizontal, 3).padding(.top, 7)   // clear the tile's top-leading label (device-owed: the 24 pt number is tight in a 36 pt row)
+            .frame(width: size.width, height: size.height)
+        })
     }
     /// §2.4 the stopped audition — the new note once, at full velocity, through the lane's outputs (reusing the kit one-shot). DRUM LADDER: drumHigh is decode-only now, so the preview plays at 100.
     private func drumAudition(_ idx: Int, _ note: Int) {

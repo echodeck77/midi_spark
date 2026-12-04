@@ -87,4 +87,26 @@ final class FillDrumsTests: XCTestCase {
             XCTAssertEqual(sequence(order: o, lit: lit, hitSteps: [0, 3, 6]), Array(repeating: 36, count: 8), "order \(o) with one drum")
         }
     }
+
+    // §3.2 (slice 4) — the ORDER tile's index ↔ case round-trips, RUN is neutral, and it's inert with fewer than two drums lit.
+    func testTabOrderIndexNeutralInert() {
+        for (i, o) in euclideousFillDrumOrderCases.enumerated() {
+            XCTAssertEqual(euclideousFillDrumOrderIndex(o), i); XCTAssertEqual(euclideousFillDrumOrderAt(i), o)
+        }
+        XCTAssertTrue(euclideousFillDrumOrderIsNeutral(0)); XCTAssertFalse(euclideousFillDrumOrderIsNeutral(1))   // RUN neutral
+        XCTAssertTrue(euclideousFillDrumOrderInert([.main]), "one drum ⇒ order inert")
+        XCTAssertFalse(euclideousFillDrumOrderInert([.main, .second]), "two drums ⇒ order active")
+        XCTAssertEqual(euclideousFillDrumOrderAt(99), .stutter, "clamps high"); XCTAssertEqual(euclideousFillDrumOrderAt(-1), .run, "clamps low")
+    }
+
+    // §3.3 (slice 4) — a toggle flips its drum bit; emptying the set stores nil (resolves to MAIN); each toggle reads its own note.
+    func testTabDrumToggleSetAndNotes() {
+        var l = EuclidLine(noteSel: .all); l.laneMode = .drum; l.drumNote = 40; l.swapNote = 44; l.fillThird = 51
+        XCTAssertEqual(euclideousFillDrumToggleNote(.main, line: l, lane: 0), 40)
+        XCTAssertEqual(euclideousFillDrumToggleNote(.second, line: l, lane: 0), 44)
+        XCTAssertEqual(euclideousFillDrumToggleNote(.third, line: l, lane: 0), 51)
+        euclideousFillDrumToggleSet(.second, &l); XCTAssertEqual(l.fillDrumsResolved, [.main, .second])   // add 2ND
+        euclideousFillDrumToggleSet(.main, &l);   XCTAssertEqual(l.fillDrumsResolved, [.second])          // drop MAIN
+        euclideousFillDrumToggleSet(.second, &l); XCTAssertNil(l.fillDrums); XCTAssertEqual(l.fillDrumsResolved, [.main], "emptied ⇒ nil ⇒ MAIN")
+    }
 }

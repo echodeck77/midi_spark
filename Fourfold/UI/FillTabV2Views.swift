@@ -122,6 +122,86 @@ struct EuclideousFillV2SegmentedTile: View {
     }
 }
 
+// MARK: - FILL · DRUMS ferry (Paul 2026-12-04) §3 — the DRUM-lane tiles (ORDER = drum move, DRUMS toggles). Reuse the V2
+// tile/segment looks and frame maths; only the identity + the toggles are new. 3RD note + LAND "+note" live in EuclideousPage.
+
+/// §3.2 — ORDER on a DRUM lane: RUN/ALT/GAPS/SHUF/STUT text segments writing `fillDrumOrder`. INERT (whole tile dims, taps
+/// ignored) when fewer than two drums are lit (§6.5). Mirrors `EuclideousFillV2SegmentedTile`'s look, lane colour per §5.1.
+struct EuclideousFillDrumOrderTile: View {
+    let line: EuclidLine
+    let accent: Color
+    let size: CGSize
+    let radius: CGFloat
+    let inert: Bool
+    let onSelect: (Int) -> Void
+    var body: some View {
+        let row = euclideousFillV2SegRow(tileSize: size)
+        let frames = euclideousFillV2SegFrames(row: row, count: euclideousFillDrumOrderTexts.count)
+        let selected = euclideousFillDrumOrderIndex(line.fillDrumOrderResolved)
+        return EuclideousFillV2Tile(label: "ORDER", size: size, radius: radius) {
+            ForEach(0..<euclideousFillDrumOrderTexts.count, id: \.self) { i in
+                let isSel = i == selected
+                ZStack {
+                    EuclideousFillV2SegBack(selected: isSel, neutral: euclideousFillDrumOrderIsNeutral(i), accent: accent)
+                    Text(euclideousFillDrumOrderTexts[i])
+                        .font(.system(size: 6.5, weight: .heavy, design: .monospaced))
+                        .foregroundColor(Color(hex: isSel ? EuclideousFillV2Look.segSelectedText : EuclideousFillV2Look.segIdleText))
+                        .lineLimit(1).minimumScaleFactor(0.55)
+                }
+                .frame(width: frames[i].width, height: frames[i].height)
+                .contentShape(Rectangle())   // gesture BEFORE .position (the HIT REGION FIX rule)
+                .onTapGesture { if !inert, i != selected { onSelect(i) } }
+                .position(x: frames[i].midX, y: frames[i].midY)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(euclideousFillDrumOrderAX(index: i))
+                .accessibilityAddTraits(isSel ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .opacity(inert ? 0.42 : 1)   // §3.2: <2 drums lit ⇒ the order has no meaning
+    }
+}
+
+/// §3.3 — the three combinable DRUM toggles (MAIN · 2ND · 3RD), each a lit/unlit segment showing its drum's note name. A tap
+/// toggles the bit (one undo step). MAIN/2ND notes are set elsewhere (read-only here); 3RD is edited in its own field.
+struct EuclideousFillDrumsToggleTile: View {
+    let line: EuclidLine
+    let lane: Int
+    let accent: Color
+    let size: CGSize
+    let radius: CGFloat
+    let flatKey: Bool
+    let onToggle: (EuclideousFillDrumToggle) -> Void
+    var body: some View {
+        let row = euclideousFillV2SegRow(tileSize: size)
+        let frames = euclideousFillV2SegFrames(row: row, count: 3)
+        let set = line.fillDrumsResolved
+        return EuclideousFillV2Tile(label: "DRUMS", size: size, radius: radius) {
+            ForEach(0..<3, id: \.self) { i in
+                let t = EuclideousFillDrumToggle(rawValue: i) ?? .main
+                let lit = set.contains(t.bit)
+                let note = euclideousFillDrumToggleNote(t, line: line, lane: lane)
+                let name = euclideousNoteViewName(UInt8(clamping: note), flatKey: flatKey)
+                ZStack {
+                    EuclideousFillV2SegBack(selected: lit, neutral: false, accent: accent)
+                    VStack(spacing: 0.5) {
+                        Text(t.label).font(.system(size: 6.5, weight: .heavy, design: .monospaced))
+                        Text(name).font(.system(size: 6, weight: .medium, design: .monospaced)).opacity(0.85)
+                    }
+                    .foregroundColor(Color(hex: lit ? EuclideousFillV2Look.segSelectedText : EuclideousFillV2Look.segIdleText))
+                    .lineLimit(1).minimumScaleFactor(0.55)
+                }
+                .frame(width: frames[i].width, height: frames[i].height)
+                .contentShape(Rectangle())
+                .onTapGesture { onToggle(t) }
+                .position(x: frames[i].midX, y: frames[i].midY)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(euclideousFillDrumToggleAX(t, lit: lit, noteName: name))
+                .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+    }
+}
+
 /// §4.4 — a − / + stepper button: a tap steps once; holding repeats after 0.4 s every 0.12 s (ONE undo step per hold).
 struct EuclideousFillV2StepButton: View {
     let text: String
