@@ -3811,9 +3811,11 @@ struct EuclideousPage: View {
             // §4: in place of PLAY, a chip of the part's most recent note-on hit (nil ⇒ PLAY). Computed in a helper so this ViewBuilder closure stays `let`s + one view (a bare mutating `if` here fails type inference under the harness compiler).
             // DRUM LANE STRIP (2026-12-01, §2): a drum lane shows the word (DRUM / SWAP / LAYER), not a riff/stack note chip, and carries no riff-source tab.
             let noteChip = isDrum ? nil : partNoteChip(idx: idx, notes: notes, nowBeat: nowBeat, on: on, audible: audible, rail: rail, feed: feed)
+            // DRUM PITCH READOUTS (2026-12-04): a drum lane shows its OWN chip — the live emitted pitch, travel-coloured (comet afterglow) — in place of the word DRUM / SWAP / LAYER.
+            let drumChip = isDrum ? drumPlayChip(idx: idx, isNotes: isNotes, notes: notes, nowBeat: nowBeat, nowRef: tl.date.timeIntervalSinceReferenceDate, on: on, audible: audible) : nil
             // RIFF SOURCE ferry §5.1: a reader's PLAY RIFF carries its source lane as a tab (riff part only), so the borrow shows from every tab.
             let riffSrc = (isNotes || isDrum) ? nil : line.riffSourceLaneResolved(ownLane: idx)
-            EuclideousPartPlayButton(isNotes: isNotes, accent: accent, on: on, sounding: sounding, noteChip: noteChip,
+            EuclideousPartPlayButton(isNotes: isNotes, accent: accent, on: on, sounding: sounding, noteChip: noteChip, drumNoteChip: drumChip,
                                      railEdge: (on && rail) ? (isNotes ? .bottom : .top) : nil, axLabel: label, heldByHeader: heldByHeader,
                                      riffSourceTab: riffSrc, riffSourceTabColor: riffSrc.map { lane100(laneAccents[$0 % laneAccents.count]) } ?? .clear,
                                      nameOverride: drumName, inert: drumInert, onHold: holdSolo) { cardBackToggle(idx, isNotes ? .notes : .riff) }
@@ -3839,6 +3841,20 @@ struct EuclideousPage: View {
         return euclideousPartNoteChip(held: notes, hits: hits,
                                       stepOf: { euclideousStripNoteStep(raw: cometRawAt($0), n: feed.n, dir: feed.dir) ?? -1 },
                                       hitSteps: hitSteps, now: nowBeat)
+    }
+    /// DRUM PITCH READOUTS (2026-12-04): the drum play-button chip — the part's live emitted pitch, travel-coloured (the comet
+    /// afterglow: the lane tint brightened by the strike envelope `f`). Pitch from the roll feed (`euclideousDrumPlayPitch` — the
+    /// actual note, post ALT-NOTE / SWAP / LAYER); brightness from the pulse feed (the SAME strike-recency envelope the pucks and
+    /// the riff flare read). nil ⇒ the part is off / stopped / solo-silenced / nothing has sounded ⇒ the word DRUM / SWAP / LAYER.
+    private func drumPlayChip(idx: Int, isNotes: Bool, notes: [NoteRollNote], nowBeat: Double, nowRef: Double, on: Bool, audible: Bool) -> EuclideousDrumPlayChip? {
+        guard on, audible, clock.playing else { return nil }
+        guard let pitch = euclideousDrumPlayPitch(held: notes, secondDrum: isNotes, now: nowBeat) else { return nil }
+        let p = euclideousPulseScale(level: pulseLevel)
+        var f = 0.0
+        if p > 0, let s = pulseFeed.latestHappened(lane: idx, now: nowRef, riff: !isNotes) {   // main drum = riff layer, second drum = notes layer (the Router's bus split)
+            f = euclideousPulseEnvelopes(velocity: Int(isNotes ? s.notesVel : s.riffVel), seconds: nowRef - s.onsetAt, scale: p).f
+        }
+        return EuclideousDrumPlayChip(label: "\(pitch)", fill: euclideousDrumPlayChipFill(lane: idx, f: f), sounding: f > 0.35)
     }
     /// The SOLO button of lane `idx` (§2-3), built here as an `AnyView` like every other leaf of the lane card (the page's construction chain has almost no stack to spare in a debug build).
     private func soloButton(_ idx: Int, _ accent: Color) -> AnyView {

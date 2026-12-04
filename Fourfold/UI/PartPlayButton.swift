@@ -31,6 +31,7 @@ struct EuclideousPartPlayButton: View {
     let on: Bool
     var sounding: Bool = false
     var noteChip: EuclideousPartNoteChip? = nil   // §4: nil ⇒ the word PLAY; non-nil ⇒ a chip of the part's most recent note-on hit
+    var drumNoteChip: EuclideousDrumPlayChip? = nil   // DRUM PITCH READOUTS (2026-12-04): a DRUM lane's own chip — the live emitted pitch, travel-coloured (comet afterglow). nil ⇒ the word PLAY (part off / stopped / nothing sounded).
     var railEdge: EuclideousTileRailEdge? = nil
     var tile = CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: EuclideousLaneCardMetrics.cometRowH)
     var target: CGSize? = nil
@@ -129,7 +130,11 @@ struct EuclideousPartPlayButton: View {
     /// §4.1: line 1 is the triangle, then the word PLAY — or, while the part is running and has started a note, a chip of its
     /// most recent note-on hit (§4.2: 3 pt right of the triangle, filling to 3 pt inside the tile's right edge).
     @ViewBuilder private var topLine: some View {
-        if let noteChip {
+        if let drumNoteChip {
+            HStack(spacing: 3) { lamp; drumChipView(drumNoteChip) }   // DRUM PITCH READOUTS (2026-12-04): the drum's live pitch, travel-coloured
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 3)
+        } else if let noteChip {
             HStack(spacing: 3) { lamp; noteChipView(noteChip) }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 3)   // COMPACT+STRIP STYLE §4.2: the content leading inset handles the left; the chip fills to 3 pt from the right
@@ -151,6 +156,17 @@ struct EuclideousPartPlayButton: View {
         }
         .frame(maxWidth: .infinity).frame(height: hH)
         .allowsHitTesting(false)   // §4.8: the chip never takes touches — a tap on it is a tap on the tile (it was eating the toggle)
+    }
+    /// DRUM PITCH READOUTS (2026-12-04): the drum lane's own chip — the live emitted pitch number on the travel-coloured fill,
+    /// drawn by the SAME `laneStripDrawChip` the riff tile uses (identical radius / ink / sound-stroke). The brightness is already
+    /// in `fill` (comet afterglow); opacity stays 1 so the number never fades. Non-interactive, like the melodic chip.
+    @ViewBuilder private func drumChipView(_ nc: EuclideousDrumPlayChip) -> some View {
+        let hH = LaneStripBandMetrics.bandH(T: tile.height)
+        Canvas { ctx, size in
+            laneStripDrawChip(&ctx, slot: CGRect(origin: .zero, size: size), steps: 8, fill: .rgb(nc.fill), label: nc.label, hollow: false, sounding: nc.sounding)
+        }
+        .frame(maxWidth: .infinity).frame(height: hH)
+        .allowsHitTesting(false)   // §4.8: a tap on the chip is a tap on the tile
     }
     private var playText: some View {
         Text("PLAY").font(.system(size: type.playSize, weight: .heavy, design: .monospaced)).tracking(type.playTracking).foregroundColor(Color(hex: EuclideousPartPlayLook.playInkHex))   // §4.2: #AAB0BA

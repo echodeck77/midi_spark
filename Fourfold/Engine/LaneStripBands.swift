@@ -568,6 +568,39 @@ func euclideousPartNoteChip(held: [NoteRollNote], hits: [EuclideousStripHit], st
     return EuclideousPartNoteChip(chip: hits[step].chip, ranks: ranks, sounding: euclideousMixNoteSounds(newest, at: now))
 }
 
+// MARK: - DRUM PITCH READOUTS (2026-12-04) — the play-button chip on a DRUM lane
+
+/// The play-button chip a DRUM lane shows in place of the word PLAY — the SAME `laneStripDrawChip` the riff tile uses, but
+/// TRAVEL-COLOURED: a GM pitch number on the lane's own tint, brightened by the strike envelope (comet afterglow). `fill`
+/// already carries the brightness (it is lifted toward the lane token as the strike fades in, NOT applied as opacity — opacity
+/// would fade the number too, see `euclideousDrumPlayChipFill`); `sounding` adds the free white sound-stroke. nil ⇒ the part
+/// is off / stopped / nothing has sounded ⇒ the word PLAY (the melodic §4.6 fallback).
+struct EuclideousDrumPlayChip: Equatable {
+    var label: String
+    var fill: EuclideousRGB
+    var sounding: Bool
+}
+
+/// The live pitch a drum part last emitted: the newest `NoteRollNote` routed to an emitter (`outs != 0` ⇒ a VARIATION-dropped /
+/// silent hit is skipped) on this part's drum (`secondDrum == isNotes`), not in the future (`onBeat <= now`). `.pitch` already
+/// carries the ALT NOTE override and SWAP/LAYER, so it is the note that actually sounded. nil ⇒ nothing has sounded on this drum.
+func euclideousDrumPlayPitch(held: [NoteRollNote], secondDrum: Bool, now: Double) -> UInt8? {
+    var newest: NoteRollNote? = nil
+    for n in held where n.outs != 0 && n.secondDrum == secondDrum && n.onBeat <= now {
+        if newest == nil || n.onBeat > newest!.onBeat { newest = n }
+    }
+    return newest?.pitch
+}
+
+/// The travel-coloured fill for a drum play chip: the lane token mixed OVER the resting tile fill #25272C by the strike
+/// envelope `f` (0 = idle floor, 1 = full lane colour on a fresh strike), floor 0.55 so the dark ink stays legible even at
+/// idle. Brightness lives in the fill, never in opacity (`laneStripDrawChip` fades label + fill by `opacity`).
+func euclideousDrumPlayChipFill(lane: Int, f: Double) -> EuclideousRGB {
+    let token = euclideousLaneTokens[((lane % 4) + 4) % 4]
+    let rest = EuclideousRGB(r: 0x25, g: 0x27, b: 0x2C)   // §tileRestFillHex
+    return euclideousMixOKLCH(rest, token, t: 0.55 + 0.45 * max(0, min(1, f)))
+}
+
 /// §5: the stack ranks the NOTES layer is PREDICTED to play on each hit — the engine's OWN `euclideousNotesHitPitches`
 /// (fuzz-proven against the Router's notes body) mapped to pool ranks by `euclideousPoolRankOf` (the Router's own stamp), so
 /// an upcoming predicted chip and the played chip (which reads a note record's stamped rank) agree as a hit transitions.
