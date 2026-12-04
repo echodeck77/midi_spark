@@ -66,6 +66,31 @@ final class KitTemplatesTests: XCTestCase {
         XCTAssertFalse(rel.contains { $0.id == "gadget-tokyo" }, "community hidden in release")
         XCTAssertTrue(euclideousDrumTemplatePickerItems(includeCommunity: true).contains { $0.id == "gadget-tokyo" })
     }
+    // off-template snap/step through a template set (IELECTRIBE = {36,38,39,40,41,42,46,49}).
+    func testDrumTemplateSnapAndStep() {
+        let set = euclideousDrumTemplateNotes(id: "ielectribe")!
+        // the ferry's example: off-template 37 snaps by direction
+        XCTAssertEqual(euclideousSnapInDirection(note: 37, set: set, up: true), 38)
+        XCTAssertEqual(euclideousSnapInDirection(note: 37, set: set, up: false), 36)
+        // scrub: off-template 37, one step up ⇒ 38; one down ⇒ 36 (startY−y = ±12)
+        XCTAssertEqual(euclideousDrumScrubNote(startNote: 37, startY: 100, y: 88, set: set), 38)
+        XCTAssertEqual(euclideousDrumScrubNote(startNote: 37, startY: 100, y: 112, set: set), 36)
+        XCTAssertEqual(euclideousDrumScrubNote(startNote: 37, startY: 100, y: 100, set: set), 37, "no drag ⇒ the off-template note stays put")
+        // scrub in-set: 36 (idx 0) up two members ⇒ 39
+        XCTAssertEqual(euclideousDrumScrubNote(startNote: 36, startY: 100, y: 76, set: set), 39)
+        // clamp at the ends
+        XCTAssertEqual(euclideousDrumScrubNote(startNote: 49, startY: 100, y: 40, set: set), 49)
+        // chevron step
+        XCTAssertEqual(euclideousDrumStepInSet(note: 38, up: true, set: set), 39)
+        XCTAssertEqual(euclideousDrumStepInSet(note: 38, up: false, set: set), 36)
+        XCTAssertEqual(euclideousDrumStepInSet(note: 37, up: true, set: set), 38, "off-template chevron snaps in direction")
+        // ALL NOTES (nil) ⇒ free ±1, byte-identical to the old scrub
+        XCTAssertEqual(euclideousDrumScrubNote(startNote: 60, startY: 100, y: 88, set: nil),
+                       euclideousDrumScrubNote(startNote: 60, startY: 100, y: 88))
+        XCTAssertEqual(euclideousDrumStepInSet(note: 60, up: true, set: nil), 61)
+        XCTAssertTrue(euclideousDrumNoteOffTemplate(37, set: set)); XCTAssertFalse(euclideousDrumNoteOffTemplate(38, set: set))
+        XCTAssertFalse(euclideousDrumNoteOffTemplate(37, set: nil), "ALL NOTES ⇒ nothing off-template")
+    }
     func testDrumTemplateRoundTrips() throws {
         var st = PluginState.makeInit()
         XCTAssertEqual(st.euclideousDrumTemplateResolved, "all", "a new session ⇒ ALL NOTES")

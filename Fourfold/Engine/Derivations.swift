@@ -13971,6 +13971,43 @@ func euclideousDrumScrubNote(startNote: Int, startY: CGFloat, y: CGFloat) -> Int
     return max(0, min(127, startNote + steps))
 }
 
+// MARK: - DRUM TEMPLATE ON HARMONY (ferry 2026-12-04): stepping a drum selector through a template's note set
+
+/// The set member strictly in the drag direction (up ⇒ smallest > note; down ⇒ largest < note); none ⇒ the nearest end.
+/// `set` is ascending + non-empty. This is the "first drag snaps by direction" rule for an off-template note (e.g. 37 up→38, down→36).
+func euclideousSnapInDirection(note: Int, set: [UInt8], up: Bool) -> UInt8 {
+    guard !set.isEmpty else { return UInt8(clamping: max(0, min(127, note))) }
+    if up { return set.first { Int($0) > note } ?? set.last! }
+    return set.last { Int($0) < note } ?? set.first!
+}
+/// Scrub a drum note by a vertical drag, stepping through `set` one member per 12 pt (ascending). An off-template startNote's
+/// first step snaps in the drag direction, then steps in-set. `set` nil/empty ⇒ the free ±1 math (byte-identical, every ALL-NOTES
+/// and non-drum caller). `steps == 0` keeps an off-template note put (so it stays shown, dashed, until the user actually drags).
+func euclideousDrumScrubNote(startNote: Int, startY: CGFloat, y: CGFloat, set: [UInt8]?) -> Int {
+    guard let set = set, !set.isEmpty else { return euclideousDrumScrubNote(startNote: startNote, startY: startY, y: y) }
+    let steps = Int(((startY - y) / 12).rounded())
+    if steps == 0 { return startNote }
+    if let idx = set.firstIndex(of: UInt8(clamping: max(0, min(127, startNote)))) {
+        return Int(set[max(0, min(set.count - 1, idx + steps))])
+    }
+    let up = steps > 0
+    let snapped = euclideousSnapInDirection(note: startNote, set: set, up: up)
+    let si = set.firstIndex(of: snapped) ?? 0
+    return Int(set[max(0, min(set.count - 1, si + (steps - (up ? 1 : -1))))])   // one step consumed by the directional snap
+}
+/// One chevron / VoiceOver step through `set` (up/down) from `note`; an off-template note snaps in that direction first.
+/// `set` nil/empty ⇒ the free ±1 clamp (byte-identical).
+func euclideousDrumStepInSet(note: Int, up: Bool, set: [UInt8]?) -> Int {
+    guard let set = set, !set.isEmpty else { return max(0, min(127, note + (up ? 1 : -1))) }
+    if let idx = set.firstIndex(of: UInt8(clamping: max(0, min(127, note)))) { return Int(set[max(0, min(set.count - 1, idx + (up ? 1 : -1)))]) }
+    return Int(euclideousSnapInDirection(note: note, set: set, up: up))
+}
+/// Is `note` off the template (drawn dashed + dimmed)? false for ALL NOTES (nil set) or a note in the set.
+func euclideousDrumNoteOffTemplate(_ note: Int, set: [UInt8]?) -> Bool {
+    guard let set = set else { return false }
+    return !set.contains(UInt8(clamping: max(0, min(127, note))))
+}
+
 /// DRUM CARD V2 §3.3 — the DRUM row's frames (in row-local coords, origin at the row's top-left). The label column, then the
 /// 190×46 selector (‹ 40 | field | › 40, 1 pt dividers at 26 tall), 8 clear, then CONVERT DRUM TO KIT filling the rest at 46 tall.
 struct EuclideousDrumRowFrames: Equatable {

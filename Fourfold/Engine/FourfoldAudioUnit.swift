@@ -306,6 +306,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func uiEuclideousResetSpanBars() -> Int { document.euclideousResetSpanBarsResolved }
     func uiEuclideousKeyRoot() -> Int { document.euclideousKeyRootResolved }
     func uiEuclideousKeyType() -> ScaleType { document.euclideousKeyTypeResolved }
+    func uiEuclideousDrumTemplate() -> String { document.euclideousDrumTemplateResolved }   // DRUM TEMPLATE ON HARMONY (2026-12-04)
     func uiEuclideousNoteSource() -> EuclideousLaneSource { document.euclideousNoteSourceResolved }
     func uiEuclideousSourcePlan() -> SourcePlan? { document.euclideousSourcePlan }   // SOURCES STACK: the raw optional (nil ⇒ UI shows the derived plan)
     func uiEuclideousHoldLatchMode() -> EuclideousHoldLatchMode? { document.euclideousHoldLatchMode }   // HOLD/LATCH (2026-10-20): nil = off, no Resolved coercion needed

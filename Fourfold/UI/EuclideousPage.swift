@@ -895,6 +895,10 @@ struct EuclideousPage: View {
     let resetSpanBars: Int
     let keyRoot: Int
     let keyType: ScaleType
+    // DRUM TEMPLATE ON HARMONY (ferry 2026-12-04): the session-global drum template id ("all" = ALL NOTES). `drumTemplateSet` is
+    // the ascending note set every drum pitch selector steps through (nil ⇒ no filter). Read-only this slice (the picker is slice 4).
+    var drumTemplate: String = "all"
+    var drumTemplateSet: [UInt8]? { euclideousDrumTemplateNotes(id: drumTemplate) }
     // SWING (2026-10-17, "put the swing control onto the header"): the SAME scene-wide `SceneState.swing`
     // (AUParameter 1, 50 straight … 75) the main workbench's own ArrangementBar slider already edits — this
     // is a second UI surface onto EXISTING live model, not new document state. Default stays 50 (the
@@ -9207,12 +9211,14 @@ struct EuclideousPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).fill(scrubbing ? laneCol.opacity(0.18) : Color.clear))
-        .opacity(readOnly ? 0.45 : 1)   // §3: pill-off ⇒ dimmed + read-only (shows the main note)
+        // DRUM TEMPLATE ON HARMONY: an off-template note draws a 1 pt dashed outline + dims (never remapped; the first drag snaps it in).
+        .overlay(euclideousDrumNoteOffTemplate(shown, set: drumTemplateSet) && !readOnly ? RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0x8A909A), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5])) : nil)
+        .opacity(readOnly ? 0.45 : (euclideousDrumNoteOffTemplate(shown, set: drumTemplateSet) ? 0.6 : 1))   // §3: pill-off ⇒ dimmed + read-only; off-template ⇒ 0.6
         .contentShape(Rectangle())
         .gesture(readOnly ? nil : DragGesture(minimumDistance: 0)
             .onChanged { v in
                 if refs.lane.wrappedValue != idx { refs.lane.wrappedValue = idx; refs.startNote.wrappedValue = docNote; refs.note.wrappedValue = docNote; refs.wrote.wrappedValue = false }
-                let nn = euclideousDrumScrubNote(startNote: refs.startNote.wrappedValue, startY: v.startLocation.y, y: v.location.y)
+                let nn = euclideousDrumScrubNote(startNote: refs.startNote.wrappedValue, startY: v.startLocation.y, y: v.location.y, set: drumTemplateSet)   // DRUM TEMPLATE ON HARMONY: step through the session template's notes (nil ⇒ free)
                 guard nn != refs.note.wrappedValue else { return }
                 refs.note.wrappedValue = nn
                 if nn != live() { onScrub(nn, !refs.wrote.wrappedValue); refs.wrote.wrappedValue = true }   // §2.2 live; §1.3 one undo step per drag (the caller's onScrub persists + auditions)
@@ -9257,7 +9263,7 @@ struct EuclideousPage: View {
     private func drumStepNote(_ idx: Int, by delta: Int, newStep: Bool) {
         guard idx < lines.count else { return }
         let cur = Int(euclideousDrumNote(lines[idx], lane: idx))
-        let nn = max(0, min(127, cur + delta))
+        let nn = euclideousDrumStepInSet(note: cur, up: delta > 0, set: drumTemplateSet)   // DRUM TEMPLATE ON HARMONY: chevron steps through the template (off-template snaps in direction)
         guard nn != cur else { return }
         editStep(idx, newStep) { $0.drumNote = UInt8(nn) }
         if !clock.playing { drumAudition(idx, nn) }
@@ -9266,7 +9272,7 @@ struct EuclideousPage: View {
     private func fillThirdStepNote(_ idx: Int, by delta: Int, newStep: Bool) {
         guard idx < lines.count else { return }
         let cur = Int(lines[idx].fillThirdResolved)
-        let nn = max(0, min(127, cur + delta))
+        let nn = euclideousDrumStepInSet(note: cur, up: delta > 0, set: drumTemplateSet)   // DRUM TEMPLATE ON HARMONY
         guard nn != cur else { return }
         editStep(idx, newStep) { $0.fillThird = UInt8(nn) }
         if !clock.playing { drumAudition(idx, nn) }
@@ -9388,13 +9394,16 @@ struct EuclideousPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 6).fill(scrubbing ? laneCol.opacity(0.18) : .clear))
+        // DRUM TEMPLATE ON HARMONY: an on second drum whose note is off-template draws a dashed outline + dims.
+        .overlay(on && euclideousDrumNoteOffTemplate(shown, set: drumTemplateSet) ? RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0x8A909A), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5])) : nil)
+        .opacity(on && euclideousDrumNoteOffTemplate(shown, set: drumTemplateSet) ? 0.6 : 1)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { v in
                 guard on else { return }   // off: a tap (onEnded, no drag) turns it on; a drag does nothing until on
                 let starting = swapScrubLane != idx
                 if starting { swapScrubLane = idx; swapScrubStartNote = docNote; swapScrubNote = docNote; swapScrubWrote = false }
-                let nn = euclideousDrumScrubNote(startNote: swapScrubStartNote, startY: v.startLocation.y, y: v.location.y)
+                let nn = euclideousDrumScrubNote(startNote: swapScrubStartNote, startY: v.startLocation.y, y: v.location.y, set: drumTemplateSet)   // DRUM TEMPLATE ON HARMONY
                 guard nn != swapScrubNote else { return }
                 swapScrubNote = nn
                 let cur = idx < lines.count ? Int(lines[idx].swapNoteResolved(lane: idx)) : docNote
@@ -9430,7 +9439,7 @@ struct EuclideousPage: View {
     }
     private func swapStepNote(_ idx: Int, by delta: Int, newStep: Bool) {
         guard idx < lines.count else { return }
-        let cur = Int(lines[idx].swapNoteResolved(lane: idx)), nn = max(0, min(127, cur + delta))
+        let cur = Int(lines[idx].swapNoteResolved(lane: idx)), nn = euclideousDrumStepInSet(note: cur, up: delta > 0, set: drumTemplateSet)   // DRUM TEMPLATE ON HARMONY
         guard nn != cur else { return }
         editStep(idx, newStep) { $0.swapNote = UInt8(nn) }
         if !clock.playing { swapAudition(idx, nn) }

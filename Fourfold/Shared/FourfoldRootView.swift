@@ -94,6 +94,7 @@ struct FourfoldRootView: View {
     var euclideousRiffWalkState: [Int64] { get { m.euclideousRiffWalkState } nonmutating set { m.euclideousRiffWalkState = newValue } }
     var euclideousResetSpanBars: Int { get { m.euclideousResetSpanBars } nonmutating set { m.euclideousResetSpanBars = newValue } }
     var euclideousKeyRoot: Int { get { m.euclideousKeyRoot } nonmutating set { m.euclideousKeyRoot = newValue } }
+    var euclideousDrumTemplate: String { get { m.euclideousDrumTemplate } nonmutating set { m.euclideousDrumTemplate = newValue } }   // DRUM TEMPLATE ON HARMONY (2026-12-04)
     var euclideousKeyType: ScaleType { get { m.euclideousKeyType } nonmutating set { m.euclideousKeyType = newValue } }
     var euclideousNoteSource: EuclideousLaneSource { get { m.euclideousNoteSource } nonmutating set { m.euclideousNoteSource = newValue } }
     var euclideousSourcePlan: SourcePlan? { get { m.euclideousSourcePlan } nonmutating set { m.euclideousSourcePlan = newValue } }
@@ -202,6 +203,7 @@ struct FourfoldRootView: View {
                                                wipeEvents: euclideousWipeEvent, strikeEvents: euclideousStrikeEvent,
                                                pulseFeed: meters.pulse, pulseLevel: pulseLevel,
                                                resetSpanBars: euclideousResetSpanBars, keyRoot: euclideousKeyRoot, keyType: euclideousKeyType,
+                                               drumTemplate: euclideousDrumTemplate,   // DRUM TEMPLATE ON HARMONY (2026-12-04): the session template (read-only this slice; the picker/setter is slice 4)
                                                // SWING (2026-10-17): the SAME global setter/readback ArrangementBar's own header
                                                // slider already uses — a second UI surface onto one shared value, not new state
                                                // (`refreshTiming` re-polls `swing` right after, matching ArrangementBar's own
@@ -849,6 +851,7 @@ struct FourfoldRootView: View {
         euclideousRiff = au.uiEuclideousRiff()
         euclideousResetSpanBars = au.uiEuclideousResetSpanBars()
         euclideousKeyRoot = au.uiEuclideousKeyRoot()
+        euclideousDrumTemplate = au.uiEuclideousDrumTemplate()   // DRUM TEMPLATE ON HARMONY (2026-12-04): mirror the session template on load / preset / restore
         euclideousKeyType = au.uiEuclideousKeyType()
         euclideousNoteSource = au.uiEuclideousNoteSource()
         euclideousSourcePlan = au.uiEuclideousSourcePlan()
@@ -1225,6 +1228,7 @@ struct FourfoldRootView: View {
         // checklist (see the fresh-plugin-load history above), so each of the 6 new fields gets its own line.
         let ersb = au.uiEuclideousResetSpanBars(); if ersb != euclideousResetSpanBars { euclideousResetSpanBars = ersb; euclideousResynced = true }
         let ekr = au.uiEuclideousKeyRoot(); if ekr != euclideousKeyRoot { euclideousKeyRoot = ekr; euclideousResynced = true }
+        let edt = au.uiEuclideousDrumTemplate(); if edt != euclideousDrumTemplate { euclideousDrumTemplate = edt; euclideousResynced = true }   // DRUM TEMPLATE ON HARMONY (2026-12-04)
         let ekt = au.uiEuclideousKeyType(); if ekt != euclideousKeyType { euclideousKeyType = ekt; euclideousResynced = true }
         let esol = au.uiEuclideousSoloMask(); if esol != euclideousSoloMask { euclideousSoloMask = esol; au.setEuclideousSoloLive(euclideousSoloEffective(latched: esol, held: euclideousSoloHeld)); euclideousResynced = true }   // LANE SOLO: a preset load / session restore replaces it
         let epsol = au.uiEuclideousPartSoloMask(); if epsol != euclideousPartSoloMask { euclideousPartSoloMask = epsol; au.setEuclideousPartSoloLive(euclideousPartSoloEffective(latched: epsol, held: euclideousPartSoloHeld)); euclideousResynced = true }   // PER-PART SOLO: a preset load / restore
@@ -1392,6 +1396,7 @@ final class FourfoldModel: ObservableObject {
     @Published var euclideousStrikeEvent: [Router.EuclideousNoteViewEventSnapshot?] = [nil, nil, nil, nil]
     @Published var euclideousRiffWalkState: [Int64] = Array(repeating: 0, count: 4)
     @Published var euclideousResetSpanBars: Int = 0
+    @Published var euclideousDrumTemplate: String = "all"   // DRUM TEMPLATE ON HARMONY (2026-12-04): the session-global template id ("all" = ALL NOTES)
     @Published var euclideousKeyRoot: Int = 0
     @Published var euclideousKeyType: ScaleType = .naturalMinor
     @Published var euclideousNoteSource: EuclideousLaneSource = .key
