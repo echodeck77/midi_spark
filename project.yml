@@ -41,8 +41,8 @@ targetTemplates:
         TARGETED_DEVICE_FAMILY: "2"
         # ONE version for the app AND its embedded AU extension (App Store validation wants them to agree): MARKETING_VERSION is the user-visible version, CURRENT_PROJECT_VERSION the build
         # number that must go up on every upload. Both plists read these two (`$(MARKETING_VERSION)`); `sh Scripts/bump-build.sh` raises the build number.
-        MARKETING_VERSION: "0.3.0"
-        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "0.5.0"
+        CURRENT_PROJECT_VERSION: "9"
 targets:
   MidiSpark:
     type: application
