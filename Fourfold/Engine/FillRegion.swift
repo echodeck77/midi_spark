@@ -280,3 +280,33 @@ func euclideousFillPlayheadFlash(plan: EuclideousFillPlan?, beat: Double, sub: D
     if soundsHit { return .sounds }
     return std ? .silencedMiss : .none
 }
+
+// MARK: - FILL · DRUMS (Paul 2026-12-04) §2.3 — which drum a fill slot plays
+
+/// §2.3: the lit drums in the order THIRD, SECOND, MAIN, skipping unlit ones (never empty — `fillDrumsResolved` guarantees MAIN).
+func euclideousFillLitDrums(_ set: EuclideousFillDrumSet) -> [EuclideousFillDrumKind] {
+    var out: [EuclideousFillDrumKind] = []
+    if set.contains(.third)  { out.append(.third) }
+    if set.contains(.second) { out.append(.second) }
+    if set.contains(.main)   { out.append(.main) }
+    return out.isEmpty ? [.main] : out
+}
+
+/// §2.3 (pure): which lit drum time-slot `k` plays, given the region slot count `N`, the lit drums (ordered THIRD, SECOND, MAIN),
+/// the ORDER, whether this slot's forward step is a rhythm hit (GAPS), the running count of sounding NON-hit slots `nonHitIndex`
+/// (GAPS, from 0 in time order), and the per-slot SHUFFLE draw `shuffleR` ∈ [0,1). `k` runs over EVERY slot (sounding or not) for RUN.
+/// n == 1 ⇒ the one drum, every order. Canvas (all three lit, E(3,8), HITS ALL, N 8): RUN 3 3 3 2 2 2 M M · ALT 3 2 M 3 2 M 3 2 ·
+/// GAPS M 3 2 M 3 2 M 3 · STUTTER 3×8 (3 = THIRD = lit[0], M = MAIN = lit[n−1]).
+func euclideousFillDrumPick(k: Int, N: Int, lit: [EuclideousFillDrumKind], order: EuclideousFillDrumOrder,
+                            isRhythmHit: Bool, nonHitIndex: Int, shuffleR: Double) -> EuclideousFillDrumKind {
+    let n = lit.count
+    guard n > 0 else { return .main }
+    if n == 1 { return lit[0] }
+    switch order {
+    case .run:     return lit[max(0, min(n - 1, N > 0 ? (k * n) / N : 0))]
+    case .alt:     return lit[((k % n) + n) % n]
+    case .gaps:    return isRhythmHit ? lit[n - 1] : lit[((nonHitIndex % (n - 1)) + (n - 1)) % (n - 1)]
+    case .shuffle: return lit[max(0, min(n - 1, Int(shuffleR * Double(n))))]
+    case .stutter: return lit[0]
+    }
+}

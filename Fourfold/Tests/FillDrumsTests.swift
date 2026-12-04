@@ -1,0 +1,88 @@
+//  FillDrumsTests.swift — FILL · DRUMS ferry (Paul 2026-12-04) §6 tests 1,3,4,5,6 (model + the pure drum-pick).
+//  The engine/tab/roll tests live elsewhere (slices 3–5). Pure, Foundation-only (macOS test target).
+
+import XCTest
+
+final class FillDrumsTests: XCTestCase {
+
+    // §6.1/§6.6 — defaults + "never empty".
+    func testDefaults() {
+        let l = EuclidLine(noteSel: .all)
+        XCTAssertEqual(l.fillDrumsResolved, [.main], "nil fillDrums ⇒ MAIN only")
+        XCTAssertEqual(l.fillDrumOrderResolved, .run, "nil fillDrumOrder ⇒ RUN")
+        XCTAssertEqual(l.fillThirdResolved, 49, "nil fillThird ⇒ 49")
+        var empty = l; empty.fillDrums = EuclideousFillDrumSet(rawValue: 0)
+        XCTAssertEqual(empty.fillDrumsResolved, [.main], "§1.2: an empty set decodes to MAIN")
+    }
+
+    // §6.1 — round-trips; a nil-field line decodes to the defaults.
+    func testDecodeToDefaults() throws {
+        var l = EuclidLine(noteSel: .all)
+        l.fillDrums = [.second, .third]; l.fillDrumOrder = .gaps; l.fillThird = 60
+        let back = try JSONDecoder().decode(EuclidLine.self, from: try JSONEncoder().encode(l))
+        XCTAssertEqual(back.fillDrumsResolved, [.second, .third]); XCTAssertEqual(back.fillDrumOrderResolved, .gaps); XCTAssertEqual(back.fillThirdResolved, 60)
+        let bare = try JSONDecoder().decode(EuclidLine.self, from: try JSONEncoder().encode(EuclidLine(noteSel: .all)))
+        XCTAssertEqual(bare.fillDrumsResolved, [.main]); XCTAssertEqual(bare.fillDrumOrderResolved, .run); XCTAssertEqual(bare.fillThirdResolved, 49)
+    }
+
+    // §1.4 — a drum lane is fill-neutral at MAIN/RUN + the shared no-ops (so `fillRuns(isDrum:true)` is false even with a bar lit).
+    func testDrumNeutral() {
+        var l = EuclidLine(noteSel: .all)
+        l.fillOn = true; l.fillBars = [Bool](repeating: true, count: 8); l.fillHits = .keep   // a bar lit, HITS KEEP (the no-op)
+        XCTAssertTrue(l.fillDrumNeutral)
+        XCTAssertFalse(l.fillRuns(isDrum: true), "§1.4 neutral ⇒ no fill region on a DRUM lane")
+        l.fillDrumOrder = .alt
+        XCTAssertFalse(l.fillDrumNeutral); XCTAssertTrue(l.fillRuns(isDrum: true), "a non-neutral order arms the fill")
+        l.fillDrumOrder = .run; l.fillDrums = [.main, .second]
+        XCTAssertFalse(l.fillDrumNeutral, "a second lit drum is not neutral")
+    }
+
+    // helpers for the pure pick
+    private func note(_ k: EuclideousFillDrumKind) -> Int { switch k { case .third: return 49; case .second: return 38; case .main: return 36 } }
+    /// Drive the pure pick over an 8-slot region (HITS ALL ⇒ every slot sounds), hits at `hitSteps`, in time order.
+    private func sequence(order: EuclideousFillDrumOrder, lit: [EuclideousFillDrumKind], hitSteps: Set<Int>, N: Int = 8, shuffleR: [Double] = []) -> [Int] {
+        var out: [Int] = []; var g = 0
+        for k in 0..<N {
+            let hit = hitSteps.contains(k)
+            let r = k < shuffleR.count ? shuffleR[k] : 0
+            out.append(note(euclideousFillDrumPick(k: k, N: N, lit: lit, order: order, isRhythmHit: hit, nonHitIndex: g, shuffleR: r)))
+            if !hit { g += 1 }
+        }
+        return out
+    }
+
+    // §6.3 — the canvas truth tables: all three lit, E(3,8) hits {0,3,6}, HITS ALL, N 8.
+    func testOrderTruthTables() {
+        let lit: [EuclideousFillDrumKind] = [.third, .second, .main]   // §2.3 order THIRD, SECOND, MAIN
+        let hits: Set<Int> = [0, 3, 6]
+        XCTAssertEqual(sequence(order: .run, lit: lit, hitSteps: hits),  [49, 49, 49, 38, 38, 38, 36, 36])
+        XCTAssertEqual(sequence(order: .alt, lit: lit, hitSteps: hits),  [49, 38, 36, 49, 38, 36, 49, 38])
+        XCTAssertEqual(sequence(order: .gaps, lit: lit, hitSteps: hits), [36, 49, 38, 36, 49, 38, 36, 49])
+        XCTAssertEqual(sequence(order: .stutter, lit: lit, hitSteps: hits), Array(repeating: 49, count: 8))
+    }
+
+    // §6.3 — SHUFFLE reads its per-slot draw and is deterministic for the same draws.
+    func testShuffleDeterministic() {
+        let lit: [EuclideousFillDrumKind] = [.third, .second, .main]
+        let draws = [0.05, 0.9, 0.5, 0.0, 0.99, 0.34, 0.67, 0.5]
+        let a = sequence(order: .shuffle, lit: lit, hitSteps: [], shuffleR: draws)
+        XCTAssertEqual(a, sequence(order: .shuffle, lit: lit, hitSteps: [], shuffleR: draws), "same draws ⇒ same sequence")
+        // ⌊r·3⌋: 0.05→0(49) 0.9→2(36) 0.5→1(38) 0.0→0(49) 0.99→2(36) 0.34→1(38) 0.67→2(36) 0.5→1(38)
+        XCTAssertEqual(a, [49, 36, 38, 49, 36, 38, 36, 38])
+    }
+
+    // §6.4 — GAPS with MAIN + 2ND: hits pick MAIN (lit[n−1]), every other slot picks 2ND (the single non-hit drum).
+    func testGapsTwoLitPick() {
+        let lit: [EuclideousFillDrumKind] = [.second, .main]   // 2ND + MAIN lit ⇒ ordered SECOND, MAIN
+        let seq = sequence(order: .gaps, lit: lit, hitSteps: [0, 3, 6])
+        XCTAssertEqual(seq, [36, 38, 38, 36, 38, 38, 36, 38], "hits ⇒ 36 (main, lowest); gaps ⇒ 38 (second)")
+    }
+
+    // §6.5 — one lit drum: every order gives the same note; (the tab's ORDER tile is inert — slice 4).
+    func testOneLitEveryOrderSame() {
+        let lit: [EuclideousFillDrumKind] = [.main]
+        for o in EuclideousFillDrumOrder.allCases {
+            XCTAssertEqual(sequence(order: o, lit: lit, hitSteps: [0, 3, 6]), Array(repeating: 36, count: 8), "order \(o) with one drum")
+        }
+    }
+}

@@ -382,6 +382,9 @@ struct EuclideousKitSnap: Equatable {
     @inline(__always) func drumChanceOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(0, min(100, drumChance[lane])) : 100 }
     @inline(__always) func secondChanceOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(0, min(100, secondChance[lane])) : 100 }
     @inline(__always) func dynOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? dyn[lane] : 100 }
+    // FILL · DRUMS (ferry 2026-12-04, §1.1): the per-lane fill-only THIRD drum note, baked in SnapshotBuilder's DRUM case. The fill reads it at emit when the third drum is picked, and on LAND's downbeat. Default 49 ⇒ unused unless 3RD is lit / LAND is on.
+    var fillThirdNote: [UInt8] = [49, 49, 49, 49]
+    @inline(__always) func fillThird(_ lane: Int) -> UInt8 { lane >= 0 && lane < 4 ? fillThirdNote[lane] : 49 }
     var anyOn: Bool { on.contains(true) }
     func kitOn(_ lane: Int) -> Bool { lane >= 0 && lane < 4 && on[lane] }
     @inline(__always) func note(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < notes.count ? notes[i] : 0 }

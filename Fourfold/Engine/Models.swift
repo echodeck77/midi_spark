@@ -963,8 +963,24 @@ struct EuclidLine: Codable, Equatable {
     // Drum-only (MELODIC lanes never read them); the render thread reads them off EuclideousKitSnap. NOT a lane-lock field.
     var riffNudge: Int? = nil
     var stackNudge: Int? = nil
+    // FILL · DRUMS ferry (Paul 2026-12-04, §1.1): the DRUM-lane FILL controls. Additive-Optional, decode to the defaults (§1.2);
+    // stored on MELODIC lanes too but inert there (§1.3). NOT a lane-lock field. fillDrums/fillDrumOrder thread through the
+    // EuclidLine literal (read in the fill region); fillThird through EuclideousKitSnap (read at emit, like swapNote).
+    var fillDrums: EuclideousFillDrumSet? = nil        // §1.1 [MAIN]; combinable, never empty (empty decodes to MAIN)
+    var fillDrumOrder: EuclideousFillDrumOrder? = nil  // §1.1 [RUN]
+    var fillThird: UInt8? = nil                        // §1.1 the fill-only third drum's MIDI note [49]
     var riffNudgeResolved: Int { max(-20, min(20, riffNudge ?? 0)) }
     var stackNudgeResolved: Int { max(-20, min(20, stackNudge ?? 0)) }
+    // FILL · DRUMS resolvers (§1.1/§1.2).
+    var fillDrumsResolved: EuclideousFillDrumSet { let d = fillDrums ?? [.main]; return d.isEmpty ? [.main] : d }   // §1.2 never empty
+    var fillDrumOrderResolved: EuclideousFillDrumOrder { fillDrumOrder ?? .run }
+    var fillThirdResolved: UInt8 { min(127, fillThird ?? 49) }
+    /// §1.4 — a DRUM lane's neutral fill (⇒ `fillRuns` false ⇒ no fill region): MAIN only, RUN, plus the shared fields at their
+    /// no-op (SWELL 0, HITS KEEP, ROLL 0, no BREAK, no LAND). The melodic ORDER/NOTES/RANKS are ignored on a DRUM lane.
+    var fillDrumNeutral: Bool { fillSpeedMultiplier == 1 && fillCurveResolved == .steady && fillDrumsResolved == [.main] && fillDrumOrderResolved == .run && fillSwellResolved == 0 && fillHitsResolved == .keep && fillRollResolved == 0 && !fillBreakResolved && !fillLandResolved }
+    /// §1.4/§1.5 — drum-aware `usesFill`: a DRUM lane uses the drum-neutral, a MELODIC/KIT lane the melodic `fillNeutral`. The engine
+    /// passes `isDrum` (from the kit snap) because the snapshot's EuclidLine does not carry `laneMode`.
+    func fillRuns(isDrum: Bool) -> Bool { fillOnResolved && fillAnyBarLit && !(isDrum ? fillDrumNeutral : fillNeutral) }
     var drumPadXParamResolved: DrumPadX { drumPadXParam ?? .rate }
     var drumPadYParamResolved: DrumPadY { drumPadYParam ?? .intensity }
     var drumChanceResolved: Int { max(0, min(100, drumChance ?? 100)) }
@@ -1668,6 +1684,10 @@ extension EuclidLine {
         fillChance = (try? c.decodeIfPresent(UInt8.self, forKey: .fillChance)).flatMap { $0 }
         fillLand = (try? c.decodeIfPresent(Bool.self, forKey: .fillLand)).flatMap { $0 }
         fillNotes = (try? c.decodeIfPresent(EuclideousFillNotes.self, forKey: .fillNotes)).flatMap { $0 }   // FILL TAB V2 §1.3 (try? ⇒ an unknown stored value reads as the default)
+        // FILL · DRUMS ferry (2026-12-04, §1.1): the custom decoder must read these or a saved DRUM-lane fill setting is lost on load (encode is synthesised, so it already writes them). try? ⇒ an unknown stored value reads as the default.
+        fillDrums = (try? c.decodeIfPresent(EuclideousFillDrumSet.self, forKey: .fillDrums)).flatMap { $0 }
+        fillDrumOrder = (try? c.decodeIfPresent(EuclideousFillDrumOrder.self, forKey: .fillDrumOrder)).flatMap { $0 }
+        fillThird = (try? c.decodeIfPresent(UInt8.self, forKey: .fillThird)).flatMap { $0 }
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.
         notesLitOrder = nil
@@ -1848,6 +1868,19 @@ enum EuclideousFillHits: String, Codable, CaseIterable { case keep, all, flip, b
 /// FILL TAB V2 §1.3 — what the fill's sounding slots PLAY: the riff as today, one flattened pitch, an alternating
 /// pedal (rank 1 of the lane's stack), octave jumps, or a chord (each voice + 2 and + 4 ranks). [RIFF]
 enum EuclideousFillNotes: String, Codable, CaseIterable { case riff, flat, pedal, oct, chord }
+
+// FILL · DRUMS ferry (Paul 2026-12-04): on a DRUM lane the FILL tab's melodic ORDER/NOTES/RANKS become drum controls — ORDER
+// says how the fill MOVES between the lane's drums (step order is always forward), DRUMS is which drums it may use, and a
+// fill-only THIRD drum note. MELODIC/KIT lanes never read these.
+enum EuclideousFillDrumOrder: String, Codable, CaseIterable { case run, alt, gaps, shuffle, stutter }   // §1.1 [run]; RUN maps onto V2's index-0 (FWD) neutral
+enum EuclideousFillDrumKind: Equatable { case third, second, main }   // the engine's pick; `lit` is ordered THIRD, SECOND, MAIN (§2.3)
+/// §1.1 — which drums the fill may use (combinable, never empty; default MAIN). A single `rawValue` stored property, so Codable synthesises to the bitfield.
+struct EuclideousFillDrumSet: OptionSet, Codable, Equatable {
+    let rawValue: UInt8
+    static let main   = EuclideousFillDrumSet(rawValue: 1 << 0)
+    static let second = EuclideousFillDrumSet(rawValue: 1 << 1)
+    static let third  = EuclideousFillDrumSet(rawValue: 1 << 2)
+}
 
 /// ALT ferry (2026-11-14) §1.1: one part's four overrides, each an on-flag (its pill) + an optional stored value kept across a toggle (§1.2). Additive-Optional, decode-tolerant, Equatable (rides undo / preset / snapshot inside `EuclidLine`).
 /// Values are in the controls' own units: OUT a 4-bit A–D mask (0 = a rest), OCT −2…+2, VEL 1…127 (MIX VEL), GATE 1…99 % (MIX GATE). The `*Active` flags default OFF ⇒ a nil struct is "all off" ⇒ the lane sounds as before.

@@ -527,7 +527,9 @@ enum SnapshotBuilder {
                                                                       // RIFF SOURCE ferry (2026-11-22): which lane this one borrows its riff COLUMN from — declared last in Models.swift, threaded here or a reader silently reverts to OWN each render. nil (own) ⇒ bit-identical.
                                                                       riffSourceLane: $0.riffSourceLane,
                                                                       euclidFrom: $0.euclidFrom,
-                                                                      euclidFromOffset: $0.euclidFromOffset) }   // EUCLIDEOUS (Paul 2026-10-05): this is a fresh literal, not copy-with-mutation — every EuclidLine field must be threaded through here or it silently resets each render (the exact gotcha a prior RATE-automation feature was bitten by). customHits (the usability-ferry hand-edited-pattern override) added 2026-10-12 — missing it here would have silently reverted every hand edit to pure Euclid on the very next snapshot rebuild. (KIT SOURCE: kit fields are deliberately NOT threaded — the engine reads `out.kitSnap`, built next from the SAME lanes, so no per-hit allocation.)
+                                                                      euclidFromOffset: $0.euclidFromOffset,
+                                                                      // FILL · DRUMS ferry (2026-12-04): the DRUM-lane fill ORDER + lit drums — declared last in Models.swift, threaded here or the fill region reverts to the defaults each render. (fillThird is baked into kitSnap below, like swapNote — read at emit.)
+                                                                      fillDrums: $0.fillDrums, fillDrumOrder: $0.fillDrumOrder) }   // EUCLIDEOUS (Paul 2026-10-05): this is a fresh literal, not copy-with-mutation — every EuclidLine field must be threaded through here or it silently resets each render (the exact gotcha a prior RATE-automation feature was bitten by). customHits (the usability-ferry hand-edited-pattern override) added 2026-10-12 — missing it here would have silently reverted every hand edit to pure Euclid on the very next snapshot rebuild. (KIT SOURCE: kit fields are deliberately NOT threaded — the engine reads `out.kitSnap`, built next from the SAME lanes, so no per-hit allocation.)
         // KIT SOURCE (2026-11-23, §1.6/§2.1): the render-ready drum kit, from the SAME lanes the engine reads (this cell's `euclidLinesForEditing()`). Empty while no lane has KIT on ⇒ the Router skips every KIT branch, byte-identical.
         do {
             let kitLanes = p.euclidLinesForEditing()
@@ -552,6 +554,7 @@ enum SnapshotBuilder {
                         // MIX DRUMS (ferry 2026-12-03, §1.1): the per-part NUDGE (DRUM = riff, SECOND DRUM = stack). Both 0 ⇒ no shift ⇒ byte-identical.
                         kit.riffNudgeMs[li] = l.riffNudgeResolved
                         kit.stackNudgeMs[li] = l.stackNudgeResolved
+                        kit.fillThirdNote[li] = l.fillThirdResolved   // FILL · DRUMS (ferry 2026-12-04, §1.1): the fill-only third drum note, read at emit when 3RD is picked / on LAND
                         // DRUM GRID AMD 2 §3: each DRUM lane picks its OWN X (RATE|REPEAT|FEEL) and Y (INTENSITY|VARIATION) parameter;
                         // bake the active effect from this lane's pad step. A param acts only on the axis carrying it; neutral ⇒ 0 ⇒ byte-identical.
                         let xp = l.drumPadXParamResolved.param, yp = l.drumPadYParamResolved.param
