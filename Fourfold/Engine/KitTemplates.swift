@@ -65,6 +65,12 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
     row("hammerhead", "HAMMERHEAD", .apps, .secondary,
         ranks: rk([(36, "KICK"), (45, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (48, "SNR 2"), (46, "OH"), (50, "COWB")]),
         keys: [(36, "KICK"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (45, "RIM"), (46, "OH"), (48, "SNR 2"), (50, "COWB"), (49, "KICK"), (51, "SNR"), (54, "CLAP"), (56, "RIM"), (58, "SNR 2"), (61, "COWB"), (63, "CH"), (66, "OH")]),
+    // IELECTRIBE — Korg iELECTRIBE for iPad, official MIDI Implementation v1.5.1 (channel 10, 8 voices one-per-rank;
+    // the app fixes the channel — a template stores no channel). NOTE NUMBERS exactly per the spec; names abbreviated to
+    // the ≤6-char kit-name cap (SYNTH 1…4 → SYN1…4). CH/OH/CRASH/CLAP are the ER-1 part names.
+    row("ielectribe", "IELECTRIBE", .apps, .verified,
+        ranks: rk([(36, "SYN1"), (38, "SYN2"), (40, "SYN3"), (41, "SYN4"), (39, "CLAP"), (42, "CH"), (46, "OH"), (49, "CRASH")]),
+        keys: [(36, "SYN1"), (38, "SYN2"), (39, "CLAP"), (40, "SYN3"), (41, "SYN4"), (42, "CH"), (46, "OH"), (49, "CRASH")]),
     row("koala", "KOALA", .apps, .secondary, ranks: chromRanks, keys: chromKeys),   // default pad note offset 36 (Koala manual)
     row("mv08", "MV08", .apps, .secondary,
         ranks: rk([(60, "KICK"), (66, "RIM"), (61, "SNR"), (62, "CLAP"), (70, "CH"), (63, "LT"), (69, "OH"), (68, "CYM")]),
@@ -86,6 +92,16 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
         ranks: rk([(36, "KICK"), (40, "RIM"), (37, "SNR"), (41, "CLAP"), (38, "CH"), (42, "LT"), (39, "OH"), (46, "CRASH")]),
         keys: [(36, "KICK"), (37, "SNR"), (38, "CH"), (39, "OH"), (40, "RIM"), (41, "CLAP"), (42, "LT"), (43, "MT"), (44, "HT"), (45, "RIDE"), (46, "CRASH")]),
     row("gadget", "GADGET", .apps, .community, ranks: chromRanks, keys: chromKeys),   // drum-gadget pad notes are fixed but undocumented — unverified
+    // GADGET GLADSTONE / TOKYO — community maps (Octachron thread, Loopy Pro forum); Korg unconfirmed, so DEBUG-only.
+    // NOTE NUMBERS exactly per the ferry; names abbreviated to the ≤6 cap + the codebase's drum conventions
+    // (SNARE 2→SNR 2, HH CLOSE→CH, HH OPEN→OH, TOM HI/MID/LO→HT/MT/LT). Gladstone has 10 notes: the 8 lane ranks are
+    // the lowest 8 (CRASH/RIDE stay in `keys` for naming). Tokyo has 4: the ranks repeat them to fill 8 (as RUISMAKER FM does).
+    row("gadget-gladstone", "GADGET GLADSTONE", .apps, .community,
+        ranks: rk([(36, "KICK"), (37, "SNR"), (38, "SNR 2"), (39, "CH"), (40, "OH"), (41, "HT"), (42, "MT"), (43, "LT")]),
+        keys: [(36, "KICK"), (37, "SNR"), (38, "SNR 2"), (39, "CH"), (40, "OH"), (41, "HT"), (42, "MT"), (43, "LT"), (44, "CRASH"), (45, "RIDE")]),
+    row("gadget-tokyo", "GADGET TOKYO", .apps, .community,
+        ranks: rk([(36, "BD"), (37, "SD"), (38, "TOM"), (39, "PERC"), (36, "BD"), (37, "SD"), (38, "TOM"), (39, "PERC")]),
+        keys: [(36, "BD"), (37, "SD"), (38, "TOM"), (39, "PERC")]),
 
     // HARDWARE
     row("circuit-rhythm", "CIRCUIT RHYTHM", .hardware, .verified,

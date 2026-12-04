@@ -38,11 +38,11 @@ final class KitTemplatesTests: XCTestCase {
         XCTAssertFalse(ids.contains("ableton"), "Ableton (not an iOS app) removed")
         XCTAssertFalse(ids.contains("microtonic"), "Microtonic (desktop only) removed")
         let release = Set(euclideousKitTemplatesForPicker(includeCommunity: false).map { $0.id })
-        for v in ["ruismaker", "ruismaker-fm", "egdr808", "egpulse", "hammerhead", "mv08", "beathawk", "fac-drumkit", "gr16", "koala", "digistix", "va-drum-sm", "va-drum2"] {
+        for v in ["ruismaker", "ruismaker-fm", "egdr808", "egpulse", "hammerhead", "ielectribe", "mv08", "beathawk", "fac-drumkit", "gr16", "koala", "digistix", "va-drum-sm", "va-drum2"] {
             XCTAssertTrue(release.contains(v), "\(v) should be release-visible after verification")
         }
         let dev = Set(euclideousKitTemplatesForPicker(includeCommunity: true).map { $0.id })
-        for c in ["ar909", "gadget", "sp404mk2"] {
+        for c in ["ar909", "gadget", "gadget-gladstone", "gadget-tokyo", "sp404mk2"] {   // IELECTRIBE is release (official spec); the two GADGET maps are community/DEBUG-only
             XCTAssertFalse(release.contains(c), "\(c) stays community/hidden in release")
             XCTAssertTrue(dev.contains(c), "\(c) still shows in a DEBUG build")
         }
