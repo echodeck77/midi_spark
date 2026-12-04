@@ -883,23 +883,32 @@ struct EuclideousHarmonyHeaderButton: View {
     let t: Int
     let fallbackStep: Int      // §5.2: 0 full · 1 name hidden · 2 icon hidden
     var compressed: Bool = false   // DRUM MASTERS (Paul 2026-12-04): drop the chord-grid tokens + the MIDI lamp/readout (keep the key + chevron) to reclaim header width for a mixed project's four masters. The reserved width (`headerButtonLayoutWidth(compressed:)`) matches.
+    var allDrum: Bool = false       // DRUM TEMPLATE ON HARMONY (2026-12-04): every lane DRUM ⇒ show only the template name + chevron
+    var drumTemplateName: String = ""
+    var drumTemplateIsAllNotes: Bool = true
     let open: Bool
     let onTap: () -> Void
 
     private typealias M = EuclideousHeaderStatusMetrics
     var body: some View {
         HStack(spacing: 0) {
-            Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)   // §4.3 key 11 pt heavy, 0.08 em, always in full
-                .frame(width: EuclideousHeaderMetrics.textWidth(min(M.keyMaxChars, parts.keyLabel.count), size: M.keySize, tracking: M.keyTracking), alignment: .leading)   // §4.3 hug up to 13 chars
-            if !compressed {   // DRUM MASTERS (Paul 2026-12-04): COMPRESSED shows only the key + chevron — the tokens and the MIDI lamp are dropped so the four masters fit on one row.
-                ForEach(Array(parts.tokens.enumerated()), id: \.offset) { i, tok in
-                    if i == 0 { divider } else { Spacer().frame(width: M.tokenGap) }   // §2.2 divider before the first token, sp10 between tokens
-                    tokenView(tok)
-                }
-                if parts.lamp != .hidden {
-                    divider
-                    lampView(lit: parts.lamp == .lit)
-                    if let r = parts.readout { Spacer().frame(width: M.readoutSp); readoutView(r) }
+            if allDrum {
+                // DRUM TEMPLATE ON HARMONY (2026-12-04): every lane DRUM ⇒ the template name + chevron only (no key / chords / MIDI lamp); ALL NOTES reads dimmed.
+                Text(drumTemplateName).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize)
+                    .foregroundColor(Color(h: drumTemplateIsAllNotes ? 0x8A909A : 0xF2F4F7)).lineLimit(1).truncationMode(.tail).fixedSize()
+            } else {
+                Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)   // §4.3 key 11 pt heavy, 0.08 em, always in full
+                    .frame(width: EuclideousHeaderMetrics.textWidth(min(M.keyMaxChars, parts.keyLabel.count), size: M.keySize, tracking: M.keyTracking), alignment: .leading)   // §4.3 hug up to 13 chars
+                if !compressed {   // DRUM MASTERS (Paul 2026-12-04): COMPRESSED shows only the key + chevron — the tokens and the MIDI lamp are dropped so the four masters fit on one row.
+                    ForEach(Array(parts.tokens.enumerated()), id: \.offset) { i, tok in
+                        if i == 0 { divider } else { Spacer().frame(width: M.tokenGap) }   // §2.2 divider before the first token, sp10 between tokens
+                        tokenView(tok)
+                    }
+                    if parts.lamp != .hidden {
+                        divider
+                        lampView(lit: parts.lamp == .lit)
+                        if let r = parts.readout { Spacer().frame(width: M.readoutSp); readoutView(r) }
+                    }
                 }
             }
             Spacer().frame(width: M.sp6)
@@ -912,7 +921,7 @@ struct EuclideousHarmonyHeaderButton: View {
         .overlay(open ? RoundedRectangle(cornerRadius: 8).strokeBorder(Color(h: FourfoldStyle.selectedFill), lineWidth: 1.5) : nil)
         .contentShape(Rectangle()).onTapGesture(perform: onTap)
         .accessibilityElement(children: .ignore).accessibilityLabel("Harmony")
-        .accessibilityValue(euclideousHeaderVoiceOver(parts: parts, keySpoken: euclideousKeySpokenName(root: keyRoot, type: keyType), running: running, t: t) + (open ? ", expanded" : ", collapsed"))
+        .accessibilityValue((allDrum ? "Drum template, \(drumTemplateName)" : euclideousHeaderVoiceOver(parts: parts, keySpoken: euclideousKeySpokenName(root: keyRoot, type: keyType), running: running, t: t)) + (open ? ", expanded" : ", collapsed"))
         .accessibilityAddTraits(.isButton)
     }
     private var divider: some View {   // §2.2: 1 × 14 #3A3E47, sp8 either side

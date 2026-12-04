@@ -2694,6 +2694,9 @@ struct EuclideousPage: View {
                                                grid2: gs2, grid2Degrees: g2deg, grid2Colours: g2col, grid2Steps: g2steps, midiInUse: midiInUse, midiLit: midiLit, rootInUse: rootInUse, t: t)
             EuclideousHarmonyHeaderButton(parts: parts, keyRoot: keyRoot, keyType: keyType, grid1Degrees: g1deg, grid1Steps: g1steps, grid2Degrees: g2deg, grid2Steps: g2steps,
                                           running: running, t: t, fallbackStep: fallbackStep, compressed: compressed,
+                                          allDrum: !lines.isEmpty && lines.allSatisfy { $0.laneModeResolved == .drum },   // DRUM TEMPLATE ON HARMONY (2026-12-04): all-drum ⇒ the header shows the template name only
+                                          drumTemplateName: drumTemplate == "all" ? "ALL NOTES" : euclideousKitTemplate(id: drumTemplate).name,
+                                          drumTemplateIsAllNotes: drumTemplate == "all",
                                           open: harmonyOpen, onTap: { if harmonyOpen { closeHarmony() } else { openHarmony() } })
         }
         .onChange(of: sourceStatus.midiNoteOnCount) { _ in headerLampAt = Date().timeIntervalSinceReferenceDate }
