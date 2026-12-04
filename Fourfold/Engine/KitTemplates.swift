@@ -46,7 +46,7 @@ private func row(_ id: String, _ name: String, _ group: EuclideousKitTemplateGro
 
 /// §5 the rows, in picker order (GM, then APPS, then HARDWARE).
 let euclideousKitTemplates: [EuclideousKitTemplate] = [
-    row("gm", "GM", .gm, .verified, ranks: gmRanks, keys: gmKeys),
+    row("gm", "GENERAL MIDI", .gm, .verified, ranks: gmRanks, keys: gmKeys),   // DRUM TEMPLATE ON HARMONY (2026-12-04): label is GENERAL MIDI in full, never "GM" (id stays "gm")
 
     // APPS — iOS only. Maps verified 2026-11-26 against the community "iOS Drum Apps MIDI Layouts" master sheet (Frank303)
     // + each app's docs (sources in the status log). ABLETON (Live is not on iOS) and MICROTONIC (desktop VST/AU only, no iOS
@@ -146,4 +146,25 @@ func euclideousKitTemplate(id: String?) -> EuclideousKitTemplate {
 /// The picker's rows: COMMUNITY rows appear only when `includeCommunity` (a DEBUG build), §3.5/§0.4.
 func euclideousKitTemplatesForPicker(includeCommunity: Bool) -> [EuclideousKitTemplate] {
     euclideousKitTemplates.filter { includeCommunity || $0.confidence != .community }
+}
+
+// MARK: - DRUM TEMPLATE ON HARMONY (ferry 2026-12-04): the session-global template as a note FILTER
+
+/// The special session-template id for "no filter" (notes 0–127). nil / this id ⇒ every drum selector steps freely.
+let euclideousDrumTemplateAllNotes = "all"
+
+/// The sorted-ascending, de-duplicated note set a drum pitch selector steps through for a session template id.
+/// nil ⇒ ALL NOTES (no filter). Uses the template's full `keys` map (the device's whole named note set), not just its 8 ranks.
+func euclideousDrumTemplateNotes(id: String?) -> [UInt8]? {
+    guard let id = id, id != euclideousDrumTemplateAllNotes else { return nil }
+    let t = euclideousKitTemplate(id: id)
+    return Array(Set(t.keys.map { $0.note })).sorted()
+}
+
+/// The HARMONY picker's items in order: ALL NOTES, GENERAL MIDI, then the existing templates (APPS then HARDWARE),
+/// community rows only in a DEBUG build. Returned as (id, name); ALL NOTES is `euclideousDrumTemplateAllNotes`.
+func euclideousDrumTemplatePickerItems(includeCommunity: Bool) -> [(id: String, name: String)] {
+    var out: [(id: String, name: String)] = [(euclideousDrumTemplateAllNotes, "ALL NOTES")]
+    for t in euclideousKitTemplatesForPicker(includeCommunity: includeCommunity) { out.append((t.id, t.name)) }   // GM row is first and already named "GENERAL MIDI"
+    return out
 }

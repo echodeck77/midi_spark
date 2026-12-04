@@ -35,7 +35,7 @@ struct EuclideousKitEditorView: View {
     var onShift: (Int) -> Void = { _ in }              // KIT EDITOR V2 §3.2: OCT ±12 / SEMI ±1 — move every rank's note
     var onCopy: (EuclideousKitCopyDir) -> Void = { _ in }   // §3.7: ▼ / ▲ copy the selected rank down / up
     // KIT TEMPLATES (ferry 2026-11-25): the header's RESET GM slot becomes a template button that opens a picker over the body.
-    var templateName: String = "GM"
+    var templateName: String = "GENERAL MIDI"   // DRUM TEMPLATE ON HARMONY (2026-12-04): GENERAL MIDI in full, never "GM"
     var currentTemplateId: String = "gm"
     var templatePickerOpen: Bool = false
     var pickerTemplates: [EuclideousKitTemplate] = []

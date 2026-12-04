@@ -4402,6 +4402,11 @@ struct PluginState: Codable, Equatable {
     var euclideousKeyRootResolved: Int { ((euclideousKeyRoot ?? 0) % 12 + 12) % 12 }
     var euclideousKeyType: ScaleType? = nil
     var euclideousKeyTypeResolved: ScaleType { euclideousKeyType ?? .naturalMinor }
+    // DRUM TEMPLATE ON HARMONY (ferry 2026-12-04): the session-global drum machine template id. nil ⇒ ALL NOTES
+    // (no filter, 0–127 — the new-session default); "gm" ⇒ GENERAL MIDI; else a `KitTemplates` id. It filters every
+    // drum pitch selector (ascending), shows in the header, and titles the all-drum HARMONY page. Saved with the session.
+    var euclideousDrumTemplate: String? = nil
+    var euclideousDrumTemplateResolved: String { euclideousDrumTemplate ?? "all" }
     // ONE GLOBAL RIFF/NOTE SOURCE (Paul 2026-10-12, second same-day ferry) — SUPERSEDES the per-lane
     // `EuclidLine.sourceMode` (now decode-only, kept only as this migration's own source of old data; the
     // render path never reads it again). MIGRATION: an old doc carries 4 independent per-lane values —

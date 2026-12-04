@@ -51,6 +51,29 @@ final class KitTemplatesTests: XCTestCase {
         XCTAssertEqual(relHw.count, 4)
     }
 
+    // DRUM TEMPLATE ON HARMONY (2026-12-04) — the session template as a note filter + the GENERAL MIDI label.
+    func testDrumTemplateFilter() {
+        XCTAssertNil(euclideousDrumTemplateNotes(id: nil), "nil ⇒ ALL NOTES (no filter)")
+        XCTAssertNil(euclideousDrumTemplateNotes(id: "all"))
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "ielectribe"), [36, 38, 39, 40, 41, 42, 46, 49], "ascending, from keys")
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "gadget-tokyo"), [36, 37, 38, 39])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "gadget-gladstone"), [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], "all 10 keys incl. CRASH/RIDE")
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "gm"), (UInt8(35)...UInt8(81)).map { $0 }, "GM = its whole key table")
+        // picker items: ALL NOTES first, GENERAL MIDI second; community gated
+        let rel = euclideousDrumTemplatePickerItems(includeCommunity: false)
+        XCTAssertEqual(rel.first?.id, "all"); XCTAssertEqual(rel.first?.name, "ALL NOTES")
+        XCTAssertEqual(rel[1].id, "gm"); XCTAssertEqual(rel[1].name, "GENERAL MIDI", "GM is written GENERAL MIDI in full")
+        XCTAssertFalse(rel.contains { $0.id == "gadget-tokyo" }, "community hidden in release")
+        XCTAssertTrue(euclideousDrumTemplatePickerItems(includeCommunity: true).contains { $0.id == "gadget-tokyo" })
+    }
+    func testDrumTemplateRoundTrips() throws {
+        var st = PluginState.makeInit()
+        XCTAssertEqual(st.euclideousDrumTemplateResolved, "all", "a new session ⇒ ALL NOTES")
+        st.euclideousDrumTemplate = "ielectribe"
+        let back = try JSONDecoder().decode(PluginState.self, from: try JSONEncoder().encode(st))
+        XCTAssertEqual(back.euclideousDrumTemplate, "ielectribe")
+    }
+
     // §7.5 — shared maps: TR-8 and TR-909 have identical ranks; TR-1000's key 47 is NOT in its keys (so the UI shows the GM name).
     func testSharedMaps() {
         XCTAssertEqual(euclideousKitTemplate(id: "tr8").notes, euclideousKitTemplate(id: "tr909").notes)
