@@ -5,6 +5,14 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## FILL · DRUMS follow-ups (ferry landed 2026-12-04, `18ddaaaf`/`6f3e04e4`/`4ae8df00`; full writeup in `euclideous-status-log.md`)
+- **LAND third velocity** — on the rejoin step the fill-only third shares the step's single `forceGhostVel` with the forced main, so it rides the main's role × the 1.3 land boost, not the spec's flat ACCENT(dyn). A clean fix needs a second emit pass (or a per-pitch velocity override at emit). DECIDE whether it matters by ear.
+- **ROLL on drums** — the drum-fill branch does not read `fillRollNow` (the ratchet), so the ROLL stepper is inert on a drum lane though still shown. DECIDE: wire ROLL into the drum pick (a picked drum ratcheted n×) or hide the ROLL stepper on drum lanes.
+- **GAPS vs HITS** — GAPS's non-hit cycle only advances on sounding slots, so it's designed for HITS ALL; with HITS KEEP it reads as all-MAIN. Fine as built; revisit if it confuses.
+- **Flam leak** — a flam/roll scheduled by a pick just BEFORE a region (deferred EchoTail, drained before the fill loop) can land inside the region, which §2.7 otherwise clears. Rare; device-owed.
+- **Roll plain span** — the drum roll preview mirrors only MAIN outside a region; the lane's normal SECOND (SWAP/LAYER/DELAY) is not drawn. Extend the predictor if the preview needs it.
+- **Full UI verification owed** — slices 4–5 are device-owed UI; run `Scripts/fourfold-harness/ui-tests.sh` (tap/audit/monkey) + `screenshots.sh` on a working simulator and eyeball the FILL tab + roll on a drum lane at both references + the iPad mini (the simulator was unavailable this session).
+
 ## ★ RESETS V3 (2026-11-24; branch `resets-v3`; log in `euclideous-status-log.md`; landing in slices)
 A document-level ALL reset (1–4 host-bar counts; resets every lane completely at each restart) + a reworked RESETS tab (one tile, rhythm+melody block rows on one ruler; linked=1 controls row / split=2; no FREE pills/link row/hatching/resolve count). ALL is the only engine change; empty ALL sounds as today. Chord grid insulated from ALL by default + a per-grid "Honour restarts" toggle (HARMONY page, off).
 - [x] **Slice A — model foundation (inert, byte-identical):** `PluginState.euclideousAllChain` + `allChainResolved`; `RestartUnitsModelTests` round-trip/bounds. No reader yet.
