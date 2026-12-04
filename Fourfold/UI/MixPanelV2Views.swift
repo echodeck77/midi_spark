@@ -38,6 +38,8 @@ struct EuclideousMixV2Input {
     var hocketLive: HocketLiveModel
     /// EMITTER TOKEN ferry (2026-11-07): is output A–D muted (its MUTE-tab gate has any cell cleared, `hasMute`)? Drives the emitter's muted look (§3.4), the wires' dashed/clipped look (§4.2) and the routing circles' routed-muted look (§2.3).
     var outputMuted: [Bool] = [false, false, false, false]
+    /// DRUM TEMPLATE ON HARMONY (2026-12-04): the session template's note set (nil ⇒ ALL NOTES). A drum pitch tile off this set draws dashed + dimmed (the "MIX glyph" off-template look).
+    var drumTemplateSet: [UInt8]? = nil
 }
 struct EuclideousMixV2Callbacks {
     /// The card's own play tile at a frame (tile size, touch target).
@@ -325,7 +327,7 @@ struct EuclideousMixV2BandView: View {
             EuclideousMixV2SoloButton(lane: lane, part: partIndex, notes: second, latched: (input.partSoloLatched >> UInt8(partIndex)) & 1 != 0, drumFrames: f,
                                       onDown: { callbacks.partSoloDown(partIndex) }, onUp: { callbacks.partSoloUp(partIndex, $0) })
                 .offset(x: f.soloTarget.minX, y: f.soloTarget.minY).accessibilitySortPriority(base)
-            EuclideousMixV2DrumPitchTile(lane: lane, second: second, note: pitchNote, on: on, inert: inert, layer: line.swapModeResolved == .layer, accent: accent, size: f.pitch.size) { callbacks.toggleOn(lane, part) }
+            EuclideousMixV2DrumPitchTile(lane: lane, second: second, note: pitchNote, on: on, inert: inert, layer: line.swapModeResolved == .layer, offTemplate: euclideousDrumNoteOffTemplate(Int(pitchNote), set: input.drumTemplateSet), accent: accent, size: f.pitch.size) { callbacks.toggleOn(lane, part) }
                 .offset(x: f.pitch.minX, y: f.pitch.minY).accessibilitySortPriority(base - 1)
             EuclideousMixV2StackAX(lane: lane, notes: second, area: f.stack, input: input).accessibilitySortPriority(base - 2)
             EuclideousMixV2FieldTile(kind: .velocity, notes: second, value: euclideousMixSliderValue(of: line, kind: .velocity, notes: second), accent: accent, size: f.vel.size, dimmed: own(.vel) < 1,
@@ -785,6 +787,7 @@ struct EuclideousMixV2DrumPitchTile: View {
     let on: Bool
     let inert: Bool      // §4.2: the SECOND DRUM tile with swapOn false — "OFF", 60 %, no tap
     let layer: Bool      // §4.2: a LAYER second drum shows "+" before the number
+    var offTemplate: Bool = false   // DRUM TEMPLATE ON HARMONY (2026-12-04): the note isn't in the session template — dashed + dimmed
     let accent: Color
     let size: CGSize
     let onTap: () -> Void
@@ -793,6 +796,7 @@ struct EuclideousMixV2DrumPitchTile: View {
         let radius: CGFloat = 6
         return ZStack {
             background(radius: radius)
+            if offTemplate && !inert { RoundedRectangle(cornerRadius: radius).strokeBorder(Color(hex: 0x8A909A), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5])) }
             if inert {
                 Text("OFF").font(.system(size: 10, weight: .heavy, design: .monospaced)).tracking(0.1 * 10).foregroundColor(Color(hex: 0x6E7480))
             } else {
@@ -803,7 +807,7 @@ struct EuclideousMixV2DrumPitchTile: View {
             }
         }
         .frame(width: size.width, height: size.height)
-        .opacity(inert ? 0.6 : 1)
+        .opacity(inert ? 0.6 : (offTemplate ? 0.6 : 1))   // DRUM TEMPLATE ON HARMONY: an off-template note dims like the other selectors
         .contentShape(Rectangle())
         .allowsHitTesting(!inert)
         .onTapGesture { onTap() }
