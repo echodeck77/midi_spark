@@ -41,6 +41,7 @@ struct EuclideousFillRollNote: Equatable {
     var land = false
     var broken = false   // BREAK-dropped (drawn as the region's silence — hatched span, no fill)
     var stack = false
+    var drumRow: Int? = nil   // FILL · DRUMS §4: nil = melodic (draw by pitch); 0/1/2 = a fixed drum row (THIRD / SECOND / MAIN) — the view draws three hairline rows, not a pitch axis
 }
 
 /// One bar of the roll row. `regionLo/Hi` frame the fill region's wash (0/0 = none this bar); `skipped` = lit but the
@@ -57,6 +58,8 @@ struct EuclideousFillRollBar: Equatable {
 func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane: Int,
                            pool: [Int], riffOct: Int, baseVel: Int, ranks: [Int],
                            bar b: Int, beatsPerBar: Double, originBeat: Double) -> EuclideousFillRollBar {
+    // FILL · DRUMS §4: a DRUM lane's roll is three fixed drum rows, not a pitch axis — its own predictor (mirrors the Router's drum branch).
+    if line.laneModeResolved == .drum { return euclideousFillDrumRollBar(cfg: cfg, line: line, lane: lane, bar: b, beatsPerBar: beatsPerBar, originBeat: originBeat) }
     var out = EuclideousFillRollBar()
     guard cfg.sub > 0, beatsPerBar > 0, !pool.isEmpty, !ranks.isEmpty else { return out }
     let borrowing = line.listenPitchResolved == .shadow || line.listenPitchResolved == .echo
@@ -216,6 +219,78 @@ func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane
                 }
             }
         }
+    }
+    return out
+}
+
+/// FILL · DRUMS §4 — the roll-row prediction for a DRUM lane: three fixed rows (0 THIRD · 1 SECOND · 2 MAIN). Mirrors the
+/// Router's drum branch (`euclideousFillDrumPick`, same seeds; HITS/BREAK/LAND/CHANCE as the melodic path). The plain span
+/// outside a region shows MAIN on each rhythm hit; the lane's normal SECOND (SWAP/LAYER/DELAY) is NOT mirrored (disclosed
+/// limit — the fill region is the preview's point). Fill drums draw at NORMAL(dyn)×SWELL; LAND strikes MAIN + THIRD.
+func euclideousFillDrumRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane: Int,
+                               bar b: Int, beatsPerBar: Double, originBeat: Double) -> EuclideousFillRollBar {
+    var out = EuclideousFillRollBar()
+    guard cfg.sub > 0, beatsPerBar > 0 else { return out }
+    let cycleLen = euclidCycleLen(cfg.dir, n: cfg.n)
+    let plan = EuclideousFillPlan(line: line, lane: lane, originBeat: originBeat, beatsPerBar: beatsPerBar, sub: cfg.sub, isDrum: true)
+    let region = plan.active ? plan.region(bar: b) : nil
+    // lit-but-skipped (CHANCE said no): frame the would-be region, dashed (§3.6).
+    if plan.active, region == nil, (plan.armed >> UInt16(((b % plan.loop) + plan.loop) % plan.loop)) & 1 != 0,
+       !euclideousFillChancePlays(lane: lane, bar: b, chance: plan.chance) {
+        out.skipped = true
+        let E = Double(b + 1) * beatsPerBar; out.regionHi = E; out.regionLo = E - plan.lengthFraction * beatsPerBar
+    }
+    let barLo = Double(b) * beatsPerBar, barHi = Double(b + 1) * beatsPerBar
+    let originTick = Int64((originBeat / cfg.sub).rounded(.down))
+    let normalV = max(1, min(127, euclideousDrumRoleVelocity(.normal, dyn: line.dynResolved)))
+    let accentV = max(1, min(127, euclideousDrumRoleVelocity(.accent, dyn: line.dynResolved)))
+    let mainNote = Int(euclideousDrumNote(line, lane: lane)), secondNote = Int(line.swapNoteResolved(lane: lane)), thirdNote = Int(line.fillThirdResolved)
+    func rowOf(_ k: EuclideousFillDrumKind) -> Int { switch k { case .third: return 0; case .second: return 1; case .main: return 2 } }
+    func noteOf(_ k: EuclideousFillDrumKind) -> Int { switch k { case .third: return thirdNote; case .second: return secondNote; case .main: return mainNote } }
+    // the previous bar's LAND: this bar's first step strikes MAIN + THIRD (the forced rejoin, §2.6).
+    let landedInto = plan.active && (plan.region(bar: b - 1)?.land ?? false)
+    // ---- the PLAIN span [barLo, region?.F ?? barHi): MAIN on each rhythm hit (normal SECOND not mirrored) ----
+    let plainHi = region?.F ?? barHi
+    var t = Int64((barLo / cfg.sub - 1e-9).rounded(.up))
+    while Double(t) * cfg.sub < plainHi - 1e-9 {
+        let hostBeat = Double(t) * cfg.sub
+        let info = euclideousLaneChainTick(buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cycleLen, sub: cfg.sub, tick: t,
+                                           chains: cfg.chains, legacySpanBeats: cfg.spanBeats, advanceStep: cfg.advanceStep, hostBeat: hostBeat)
+        let isLandStep = landedInto && hostBeat < barLo + cfg.sub - 1e-9
+        if info.rawIsHit || isLandStep {
+            let gate = max(0.002, cfg.sub * cfg.gate * (isLandStep ? 2 : 1))
+            out.notes.append(EuclideousFillRollNote(onset: hostBeat, length: gate, pitch: mainNote, vel: isLandStep ? accentV : normalV, land: isLandStep, drumRow: 2))
+            if isLandStep { out.notes.append(EuclideousFillRollNote(onset: hostBeat, length: gate, pitch: thirdNote, vel: accentV, land: true, drumRow: 0)) }   // §2.6 LAND: + the third
+        }
+        t += 1
+    }
+    // ---- the FILL region: the drum picks ----
+    guard let rg = region else { return out }
+    out.regionLo = rg.F; out.regionHi = rg.E
+    if rg.breakOn { out.breakLo = rg.E - rg.D / 4; out.breakHi = rg.E }
+    let N = euclideousFillCount(rg, origin: originBeat, sub: cfg.sub)
+    guard N > 0 else { return out }
+    let drums = line.fillDrumsResolved, order = line.fillDrumOrderResolved
+    var gaps = 0   // §2.3 GAPS: the sounding base-rest index, in time order — exactly the Router's per-lane counter
+    for s in 0..<N {
+        // the drum content walk is FWD (fillOrder is the melodic order, unset on a drum lane ⇒ identity), so contentK ≈ j0+s; the pick keys on the TIME slot s.
+        let contentK = euclideousFillSourceStep(rg, origin: originBeat, sub: cfg.sub, count: N, slot: s, shuffle: nil)
+        let tick = contentK + originTick
+        let hostBeat = euclideousFillSlotHostBeat(rg, origin: originBeat, sub: cfg.sub, slot: s)
+        let slotLen = euclideousFillStepHostLength(rg, origin: originBeat, sub: cfg.sub, slot: s)
+        let broken = euclideousFillBreakDrops(rg, hostBeat: hostBeat)
+        let hitsActive = rg.hits != .keep
+        let info = euclideousLaneChainTick(buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cycleLen, sub: cfg.sub, tick: tick,
+                                           chains: cfg.chains, legacySpanBeats: cfg.spanBeats, advanceStep: cfg.advanceStep || hitsActive, hostBeat: hostBeat)
+        let sounds: Bool
+        switch rg.hits { case .keep: sounds = info.rawIsHit; case .all: sounds = true; case .flip: sounds = !info.rawIsHit; case .build: sounds = s >= (N + 1) / 2 ? true : info.rawIsHit }
+        guard sounds else { continue }
+        let shuffleR = order == .shuffle ? euclideousFillDrumShuffleDraw(lane: lane, bar: b, slot: s) : 0
+        let pick = euclideousFillDrumPick(k: s, N: N, drums: drums, order: order, isRhythmHit: info.rawIsHit, nonHitIndex: gaps, shuffleR: shuffleR)
+        if !info.rawIsHit { gaps += 1 }
+        let swell = euclideousFillSwellFactor(swell: rg.swell, slot: s, count: N)
+        let vel = max(1, min(127, Int((Double(normalV) * swell).rounded())))
+        out.notes.append(EuclideousFillRollNote(onset: hostBeat, length: max(0.002, slotLen * cfg.gate), pitch: noteOf(pick), vel: vel, fill: true, broken: broken, drumRow: rowOf(pick)))
     }
     return out
 }

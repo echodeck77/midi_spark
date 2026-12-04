@@ -99,6 +99,35 @@ final class FillDrumsTests: XCTestCase {
         XCTAssertEqual(euclideousFillDrumOrderAt(99), .stutter, "clamps high"); XCTAssertEqual(euclideousFillDrumOrderAt(-1), .run, "clamps low")
     }
 
+    // §4 (slice 5) — the roll predictor's drum path mirrors the pick: RUN all-3-lit ⇒ rows THIRD×3, SECOND×3, MAIN×2, each
+    // carrying its drum's note, at NORMAL(dyn). Shares euclideousFillDrumPick with the Router, so preview == sound by construction.
+    private func drumRollCfg(_ l: EuclidLine) -> EuclideousWalkLaneConfig {
+        var buf = [Bool](repeating: false, count: 64); var micro = [Double](repeating: 0, count: 64)
+        let n = euclideousBuildHitPatternInto(l, cells: &buf, micro: &micro)
+        var cfg = EuclideousWalkLaneConfig(buf: Array(buf.prefix(n)), n: n, dir: .fwd, sub: 0.5)
+        cfg.riffDir = .forward; cfg.length = 8; cfg.stride = 1; cfg.rotate = 0; cfg.every = 1; cfg.columns = 8; cfg.gate = 0.5
+        return cfg
+    }
+    func testDrumRollBarRunMirrorsPicks() {
+        var l = EuclidLine(target: 0, pulses: 8, steps: 8, useRiff: true, riffOn: true, sourceMode: .midi)
+        l.rate = .r1_8; l.gate = 0.5; l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.fillThird = 49; l.notesOn = false
+        l.fillOn = true; l.fillBars = [Bool](repeating: true, count: 8); l.fillDrums = [.main, .second, .third]; l.fillDrumOrder = .run; l.fillHits = .all
+        let bar = euclideousFillRollBar(cfg: drumRollCfg(l), line: l, lane: 0, pool: [60, 62, 64], riffOct: 0, baseVel: 90, ranks: [1, 2, 3, 4, 5, 6, 7, 8], bar: 0, beatsPerBar: 4, originBeat: 0)
+        let fills = bar.notes.filter { $0.fill }.sorted { $0.onset < $1.onset }
+        XCTAssertEqual(fills.map { $0.drumRow ?? -1 }, [0, 0, 0, 1, 1, 1, 2, 2], "RUN: THIRD / SECOND / MAIN rows")
+        XCTAssertEqual(fills.map { $0.pitch }, [49, 49, 49, 38, 38, 38, 36, 36], "each row carries its drum's note")
+        XCTAssertTrue(fills.allSatisfy { $0.vel == 70 }, "NORMAL(dyn=100) = 70, SWELL off")
+    }
+    func testDrumRollBarLandAddsThird() {
+        var l = EuclidLine(target: 0, pulses: 8, steps: 8, useRiff: true, riffOn: true, sourceMode: .midi)
+        l.rate = .r1_8; l.gate = 0.5; l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.fillThird = 49; l.notesOn = false
+        l.fillOn = true; l.fillBars = [true] + [Bool](repeating: false, count: 7); l.fillDrums = [.main]; l.fillLand = true; l.fillHits = .all
+        let bar1 = euclideousFillRollBar(cfg: drumRollCfg(l), line: l, lane: 0, pool: [60], riffOct: 0, baseVel: 90, ranks: [1, 2, 3, 4, 5, 6, 7, 8], bar: 1, beatsPerBar: 4, originBeat: 0)
+        let atLand = bar1.notes.filter { abs($0.onset - 4.0) < 1e-6 }
+        XCTAssertEqual(Set(atLand.map { $0.drumRow ?? -1 }), [0, 2], "§2.6 LAND: MAIN (row 2) + THIRD (row 0) on the downbeat")
+        XCTAssertTrue(atLand.allSatisfy { $0.land && $0.vel == 100 }, "both at ACCENT (100), flagged land")
+    }
+
     // §3.3 (slice 4) — a toggle flips its drum bit; emptying the set stores nil (resolves to MAIN); each toggle reads its own note.
     func testTabDrumToggleSetAndNotes() {
         var l = EuclidLine(noteSel: .all); l.laneMode = .drum; l.drumNote = 40; l.swapNote = 44; l.fillThird = 51

@@ -5609,6 +5609,9 @@ struct EuclideousPage: View {
         for r in effectiveGridRanks { mix(r &+ 7) }
         for p in pool { mix(p &+ 1000) }
         mix(line.riffOctaveResolved); mix(line.velocityAbsoluteResolved); mix(euclideousNotesLayerIsOn(line) ? 1 : 0); mix(line.octaveResolved)
+        // FILL · DRUMS §4: the drum fill's own inputs must re-key the roll prediction (the drum path reads these, the melodic one ignores them).
+        mix(line.laneModeResolved == .drum ? 1 : 0); mix(Int(line.fillDrumsResolved.rawValue)); mix(euclideousFillDrumOrderIndex(line.fillDrumOrderResolved))
+        mix(Int(line.fillThirdResolved)); mix(line.dynResolved); mix(Int(euclideousDrumNote(line, lane: idx))); mix(Int(line.swapNoteResolved(lane: idx)))
         if let e = fillV2Memo.entries[idx], e.key == h { return e }
         var entry = EuclideousFillV2RollMemo.Entry(); entry.key = h; entry.cycleStart = cycleStart
         if let cfg = riffWalkConfig(idx), !pool.isEmpty {
@@ -5641,7 +5644,8 @@ struct EuclideousPage: View {
             let current = barNow == bar
             let sounding = current && lit && fillOn && !rb.skipped && (beat.map { $0 >= rb.regionLo - 1e-9 && $0 < rb.regionHi && rb.regionHi > rb.regionLo } ?? false)
             layers.append(pos(L.cells[i], fillV2Cell(idx: idx, i: i, rb: rb, lit: lit, fillOn: fillOn, current: current, sounding: sounding,
-                                                     prog: prog, accent: accent, size: L.cells[i].size, lo: entry.lo, hi: entry.hi, barLo: Double(bar) * bpb, bpb: bpb)))
+                                                     prog: prog, accent: accent, size: L.cells[i].size, lo: entry.lo, hi: entry.hi, barLo: Double(bar) * bpb, bpb: bpb,
+                                                     drum: line.laneModeResolved == .drum)))
         }
         // §3.9 LOOP
         layers.append(pos(L.loopTile, AnyView(EuclideousFillV2LoopTile(loop: loop, size: L.loopTile.size, radius: 6) {
@@ -5709,7 +5713,7 @@ struct EuclideousPage: View {
     }
     /// §3.3–§3.6 one bar cell: the looks, the number chip, the progress line and the predicted notes (grey outside a fill, lane colour inside).
     private func fillV2Cell(idx: Int, i: Int, rb: EuclideousFillRollBar, lit: Bool, fillOn: Bool, current: Bool, sounding: Bool,
-                            prog: Double, accent: Color, size: CGSize, lo: Int, hi: Int, barLo: Double, bpb: Double) -> AnyView {
+                            prog: Double, accent: Color, size: CGSize, lo: Int, hi: Int, barLo: Double, bpb: Double, drum: Bool = false) -> AnyView {
         let fillColour: Color = sounding ? lane100(accent).opacity(0.24)
             : (lit && fillOn ? Color(hex: 0x2C2427) : (current ? Color(hex: 0x30333A) : Color(hex: 0x26282D)))
         let border: Color = lit ? lane100(accent) : .clear                            // §3.5: lit (FILL on or off) wears the border
@@ -5741,9 +5745,20 @@ struct EuclideousPage: View {
                         }
                     }
                 }
+                // FILL · DRUMS §4: a drum lane draws three fixed rows (0 THIRD · 1 SECOND · 2 MAIN) with hairlines; a note sits in its drum's row, not on a pitch axis.
+                let drumBand = area.height / 3
+                if drum {
+                    for r in 1..<3 {   // the two hairlines between the three rows
+                        let y = area.minY + CGFloat(r) * drumBand
+                        ctx.stroke(Path { $0.move(to: CGPoint(x: area.minX, y: y)); $0.addLine(to: CGPoint(x: area.maxX, y: y)) }, with: .color(Color(hex: 0x4A4D57).opacity(0.5)), lineWidth: 0.5)
+                    }
+                }
+                func drumRowY(_ row: Int) -> CGFloat { area.minY + CGFloat(row) * drumBand + 1 }
                 for n in rb.notes where !n.broken {
                     let x0 = xOf(n.onset), x1 = xOf(n.onset + n.length)
-                    let rect = CGRect(x: x0, y: yOf(n.pitch), width: max(1, x1 - x0), height: max(0.5, rowH - 0.75))
+                    let y = drum ? drumRowY(n.drumRow ?? 2) : yOf(n.pitch)
+                    let h = drum ? max(0.5, drumBand - 2) : max(0.5, rowH - 0.75)
+                    let rect = CGRect(x: x0, y: y, width: max(1, x1 - x0), height: h)
                     let colour: Color = n.land ? lane100(accent)
                         : ((n.fill && !rb.skipped) ? lane100(accent).opacity(0.35 + 0.65 * Double(n.vel) / 127) : Color(hex: 0x8A909A).opacity(0.38))
                     ctx.fill(Path(roundedRect: rect, cornerRadius: 0.75), with: .color(colour))
