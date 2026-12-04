@@ -594,6 +594,7 @@
 		EBAECBA5B3E3F98B83E42E48 /* ReelDeckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA5DC7EFEB4471221D0D8474 /* ReelDeckTests.swift */; };
 		EBC5C46DF44DF3FB225CBABA /* LaneStripFuzzTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4D4A126C52BC03C659EC8C /* LaneStripFuzzTests.swift */; };
 		EC3F8B4BDE180D78B92186EA /* DrumGridTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70FA0968B68BC27F4796398C /* DrumGridTests.swift */; };
+		ED200D8B60C2FA9FF09889F5 /* FillDrumsRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC0108FA85323646CC7F458D /* FillDrumsRouterTests.swift */; };
 		ED3B41CB67B5883BFE0F07E1 /* Atomics in Frameworks */ = {isa = PBXBuildFile; productRef = 651E122AE1C1D347649F79D7 /* Atomics */; };
 		ED4ACDE921858A747C42FAD4 /* EuclideousRandom.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EF40284845F3E33748CC1CE /* EuclideousRandom.swift */; };
 		EDCE7FC362CBDE98EF5C09C3 /* CanonHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 176469F1675E0C309D28B215 /* CanonHistory.swift */; };
@@ -1090,6 +1091,7 @@
 		EA5DC7EFEB4471221D0D8474 /* ReelDeckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelDeckTests.swift; sourceTree = "<group>"; };
 		EAE73B92A4EF42A15B2A9DDF /* FourfoldSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldSelfTest.swift; sourceTree = "<group>"; };
 		EBD9DBBEEFA1051724E66556 /* LanesGridTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanesGridTests.swift; sourceTree = "<group>"; };
+		EC0108FA85323646CC7F458D /* FillDrumsRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillDrumsRouterTests.swift; sourceTree = "<group>"; };
 		EC16C1FCF618F1F29BFE95E2 /* CCRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CCRows.swift; sourceTree = "<group>"; };
 		EC54EDBA0255B7D576D73FD4 /* FourfoldParamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldParamTests.swift; sourceTree = "<group>"; };
 		ECFE8D7BE003B21267B1EE96 /* FourfoldTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FourfoldTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1294,6 +1296,7 @@
 				9D5FD8318A130F2A8C70369A /* EuclideousRandomTests.swift */,
 				A1DD17EBF919E7EA11693D51 /* EuclidTabV2Tests.swift */,
 				E60CB6DE9B3C049B124DC771 /* FillBlockTests.swift */,
+				EC0108FA85323646CC7F458D /* FillDrumsRouterTests.swift */,
 				C330C03E499AFCAE0736AD1D /* FillDrumsTests.swift */,
 				2CBBE0C6BCCAB378B92C134A /* FillEngineTests.swift */,
 				0E0F668B86AC559602B8B4B5 /* FillRouterTests.swift */,
@@ -2257,6 +2260,7 @@
 				17EAAB1A648218E348603562 /* FXTabTests.swift in Sources */,
 				A16E18269EFED495B4EE7FCA /* FillBlock.swift in Sources */,
 				F3BE1F383F1751428036C807 /* FillBlockTests.swift in Sources */,
+				ED200D8B60C2FA9FF09889F5 /* FillDrumsRouterTests.swift in Sources */,
 				7A503AE25EA4A92683092441 /* FillDrumsTests.swift in Sources */,
 				3D69F2AE2E4E4FAD31E29C37 /* FillEngineTests.swift in Sources */,
 				1201E348FC95B54F90EE8A18 /* FillPreview.swift in Sources */,

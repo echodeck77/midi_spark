@@ -26,6 +26,8 @@ struct EuclideousFillRegion: Equatable {
     var roll = 0                 // FILL TAB §2.5 0…4
     var breakOn = false
     var land = false             // FILL TAB §2.6
+    var fillDrums: EuclideousFillDrumSet = [.main]   // FILL · DRUMS §1.1: the lit drums (DRUM lanes only); MELODIC/KIT ⇒ unused
+    var fillDrumOrder: EuclideousFillDrumOrder = .run   // §1.1: how the fill moves between the lit drums
 
     /// Step-display gate (Paul 2026-11-15): does this region change WHICH steps fire, WHEN, or whether they sound — i.e. the RHYTHM — vs the lane's ordinary ×1 forward walk? Only then should a step indicator (the comet) follow the
     /// fill "as it sounds"; a fill that merely recolours (RANKS) or reshapes velocity (SWELL) leaves the steps exactly where the base walk puts them, so the comet should keep the base step lighting. SPEED ≠ ×1, a non-forward ORDER,
@@ -52,17 +54,22 @@ struct EuclideousFillPlan: Equatable {
     var hits: EuclideousFillHits = .keep
     var notes: EuclideousFillNotes = .riff     // FILL TAB V2 §2.3
     var ranks = 0, swell = 0, roll = 0, breakOn = false, land = false, chance = 100
+    var fillDrums: EuclideousFillDrumSet = [.main]   // FILL · DRUMS §1.1 (DRUM lanes)
+    var fillDrumOrder: EuclideousFillDrumOrder = .run
     var originBeat = 0.0          // the lane's rhythm restart origin (host beats)
     var beatsPerBar = 4.0
     var sub = 0.25                // the lane step length (host beats)
     init() {}
-    init(line: EuclidLine, lane: Int = 0, originBeat: Double, beatsPerBar: Double, sub: Double) {
-        guard line.usesFill else { return }
+    /// FILL · DRUMS §1.4: `isDrum` selects the drum-neutral gate (`fillRuns`) — a drum lane with HITS KEEP + ≥2 drums is melodically
+    /// neutral but still fills, so `usesFill` alone would never arm it. MELODIC callers omit it ⇒ `fillRuns(false) == usesFill`, byte-identical.
+    init(line: EuclidLine, lane: Int = 0, originBeat: Double, beatsPerBar: Double, sub: Double, isDrum: Bool = false) {
+        guard line.fillRuns(isDrum: isDrum) else { return }
         active = true; self.lane = lane; loop = line.fillLoopResolved
         if let bars = line.fillBars { for i in 0..<min(16, bars.count) where bars[i] { armed |= (1 << UInt16(i)) } }   // read in place — no allocation on the render thread
         m = line.fillSpeedMultiplier; lengthFraction = line.fillLengthFraction
         curve = line.fillCurveResolved; order = line.fillOrderResolved; shape = line.fillShapeResolved; hits = line.fillHitsResolved; notes = line.fillNotesResolved
         ranks = line.fillRanksResolved; swell = line.fillSwellResolved; roll = line.fillRollResolved; breakOn = line.fillBreakResolved; land = line.fillLandResolved; chance = line.fillChanceResolved
+        fillDrums = line.fillDrumsResolved; fillDrumOrder = line.fillDrumOrderResolved   // FILL · DRUMS §1.1 (read on a DRUM lane; inert on MELODIC/KIT)
         self.originBeat = originBeat; self.beatsPerBar = beatsPerBar; self.sub = sub
     }
     /// §2.1/§2.7 — the fill region of (0-based) bar `n`, or nil if the lane does not fill it (unarmed, or the CHANCE draw skipped it — a skipped bar plays exactly as no fill, §2.7).
@@ -74,6 +81,7 @@ struct EuclideousFillPlan: Equatable {
         r.D = lengthFraction * beatsPerBar; r.E = Double(n + 1) * beatsPerBar; r.F = r.E - r.D
         r.curve = curve; r.order = order; r.shape = shape; r.hits = hits; r.notes = notes
         r.ranks = ranks; r.swell = swell; r.roll = roll; r.breakOn = breakOn; r.land = land
+        r.fillDrums = fillDrums; r.fillDrumOrder = fillDrumOrder   // FILL · DRUMS §1.1
         return r
     }
 }
@@ -281,32 +289,44 @@ func euclideousFillPlayheadFlash(plan: EuclideousFillPlan?, beat: Double, sub: D
     return std ? .silencedMiss : .none
 }
 
-// MARK: - FILL · DRUMS (Paul 2026-12-04) §2.3 — which drum a fill slot plays
+// MARK: - FILL · DRUMS (Paul 2026-12-04) §2.3 — which drum a fill slot plays (allocation-free: the render thread calls `…Pick`)
 
-/// §2.3: the lit drums in the order THIRD, SECOND, MAIN, skipping unlit ones (never empty — `fillDrumsResolved` guarantees MAIN).
-func euclideousFillLitDrums(_ set: EuclideousFillDrumSet) -> [EuclideousFillDrumKind] {
-    var out: [EuclideousFillDrumKind] = []
-    if set.contains(.third)  { out.append(.third) }
-    if set.contains(.second) { out.append(.second) }
-    if set.contains(.main)   { out.append(.main) }
-    return out.isEmpty ? [.main] : out
+/// §2.3: how many drums are lit (never 0 — `fillDrumsResolved` guarantees MAIN).
+@inline(__always) func euclideousFillLitCount(_ set: EuclideousFillDrumSet) -> Int {
+    (set.contains(.third) ? 1 : 0) + (set.contains(.second) ? 1 : 0) + (set.contains(.main) ? 1 : 0)
+}
+/// §2.3: the `index`-th lit drum in the order THIRD, SECOND, MAIN (no allocation). `index` is expected in 0…count−1.
+@inline(__always) func euclideousFillLitDrum(_ set: EuclideousFillDrumSet, _ index: Int) -> EuclideousFillDrumKind {
+    var i = max(0, index)
+    if set.contains(.third)  { if i == 0 { return .third };  i -= 1 }
+    if set.contains(.second) { if i == 0 { return .second }; i -= 1 }
+    return .main   // MAIN (or the only lit drum); the clamped index never overshoots a non-empty set
 }
 
-/// §2.3 (pure): which lit drum time-slot `k` plays, given the region slot count `N`, the lit drums (ordered THIRD, SECOND, MAIN),
-/// the ORDER, whether this slot's forward step is a rhythm hit (GAPS), the running count of sounding NON-hit slots `nonHitIndex`
-/// (GAPS, from 0 in time order), and the per-slot SHUFFLE draw `shuffleR` ∈ [0,1). `k` runs over EVERY slot (sounding or not) for RUN.
-/// n == 1 ⇒ the one drum, every order. Canvas (all three lit, E(3,8), HITS ALL, N 8): RUN 3 3 3 2 2 2 M M · ALT 3 2 M 3 2 M 3 2 ·
-/// GAPS M 3 2 M 3 2 M 3 · STUTTER 3×8 (3 = THIRD = lit[0], M = MAIN = lit[n−1]).
-func euclideousFillDrumPick(k: Int, N: Int, lit: [EuclideousFillDrumKind], order: EuclideousFillDrumOrder,
+/// §2.3 (pure, allocation-free): which lit drum time-slot `k` plays. `drums` is the lit set (ordered THIRD, SECOND, MAIN);
+/// `N` the region slot count; `isRhythmHit` whether this slot's forward step is a rhythm hit (GAPS); `nonHitIndex` the running
+/// count of sounding NON-hit slots (GAPS, from 0 in time order); `shuffleR` ∈ [0,1) the per-slot SHUFFLE draw. `k` runs over EVERY
+/// slot (sounding or not) for RUN. n == 1 ⇒ the one drum, every order. Canvas (all three lit, E(3,8), HITS ALL, N 8):
+/// RUN 3 3 3 2 2 2 M M · ALT 3 2 M 3 2 M 3 2 · GAPS M 3 2 M 3 2 M 3 · STUTTER 3×8 (3 = THIRD = lit[0], M = MAIN = lit[n−1]).
+func euclideousFillDrumPick(k: Int, N: Int, drums: EuclideousFillDrumSet, order: EuclideousFillDrumOrder,
                             isRhythmHit: Bool, nonHitIndex: Int, shuffleR: Double) -> EuclideousFillDrumKind {
-    let n = lit.count
+    let n = euclideousFillLitCount(drums)
     guard n > 0 else { return .main }
-    if n == 1 { return lit[0] }
+    if n == 1 { return euclideousFillLitDrum(drums, 0) }
     switch order {
-    case .run:     return lit[max(0, min(n - 1, N > 0 ? (k * n) / N : 0))]
-    case .alt:     return lit[((k % n) + n) % n]
-    case .gaps:    return isRhythmHit ? lit[n - 1] : lit[((nonHitIndex % (n - 1)) + (n - 1)) % (n - 1)]
-    case .shuffle: return lit[max(0, min(n - 1, Int(shuffleR * Double(n))))]
-    case .stutter: return lit[0]
+    case .run:     return euclideousFillLitDrum(drums, max(0, min(n - 1, N > 0 ? (k * n) / N : 0)))
+    case .alt:     return euclideousFillLitDrum(drums, ((k % n) + n) % n)
+    case .gaps:    return isRhythmHit ? euclideousFillLitDrum(drums, n - 1) : euclideousFillLitDrum(drums, ((nonHitIndex % (n - 1)) + (n - 1)) % (n - 1))
+    case .shuffle: return euclideousFillLitDrum(drums, max(0, min(n - 1, Int(shuffleR * Double(n)))))
+    case .stutter: return euclideousFillLitDrum(drums, 0)
     }
+}
+
+/// §2.3 SHUFFLE — the per-slot draw r ∈ [0,1) for a DRUM-lane fill, seeded from (lane, bar) and the slot. Deterministic and
+/// repeats bar-to-bar for the same bar (so a located bar matches playing through). Its own salt — a clean per-slot draw rather
+/// than reusing V2's Fisher–Yates internal sequence (reported, FILL · DRUMS §9.5).
+@inline(__always) func euclideousFillDrumShuffleDraw(lane: Int, bar n: Int, slot s: Int) -> Double {
+    var x = 0x243F6A8885A308D3 &* UInt64(bitPattern: Int64(lane &+ 1)) &+ (0x13198A2E03707344 &* UInt64(bitPattern: Int64(n))) &+ (0xA4093822299F31D0 &* UInt64(bitPattern: Int64(s &+ 1)))   // FILL-DRUM-SHUFFLE salt
+    x = splitmix64Mix(x)
+    return Double(x >> 11) * (1.0 / 9007199254740992.0)   // 53-bit mantissa → [0,1)
 }

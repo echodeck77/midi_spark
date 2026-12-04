@@ -555,6 +555,7 @@ enum SnapshotBuilder {
                         kit.riffNudgeMs[li] = l.riffNudgeResolved
                         kit.stackNudgeMs[li] = l.stackNudgeResolved
                         kit.fillThirdNote[li] = l.fillThirdResolved   // FILL · DRUMS (ferry 2026-12-04, §1.1): the fill-only third drum note, read at emit when 3RD is picked / on LAND
+                        kit.swapNote[li] = l.swapNoteResolved(lane: li)   // FILL · DRUMS §2.5: the SECOND drum's note is the lane's swap note — baked here (not only under `swapOnResolved`) so a fill that lights 2ND sounds even with the SWAP feature off. Idempotent with the swapOn block below; the normal second-drum path still only reads it when swapOn.
                         // DRUM GRID AMD 2 §3: each DRUM lane picks its OWN X (RATE|REPEAT|FEEL) and Y (INTENSITY|VARIATION) parameter;
                         // bake the active effect from this lane's pad step. A param acts only on the axis carrying it; neutral ⇒ 0 ⇒ byte-identical.
                         let xp = l.drumPadXParamResolved.param, yp = l.drumPadYParamResolved.param

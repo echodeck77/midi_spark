@@ -41,11 +41,13 @@ final class FillDrumsTests: XCTestCase {
     private func note(_ k: EuclideousFillDrumKind) -> Int { switch k { case .third: return 49; case .second: return 38; case .main: return 36 } }
     /// Drive the pure pick over an 8-slot region (HITS ALL ⇒ every slot sounds), hits at `hitSteps`, in time order.
     private func sequence(order: EuclideousFillDrumOrder, lit: [EuclideousFillDrumKind], hitSteps: Set<Int>, N: Int = 8, shuffleR: [Double] = []) -> [Int] {
+        var set: EuclideousFillDrumSet = []
+        for k in lit { set.insert(k == .third ? .third : (k == .second ? .second : .main)) }
         var out: [Int] = []; var g = 0
         for k in 0..<N {
             let hit = hitSteps.contains(k)
             let r = k < shuffleR.count ? shuffleR[k] : 0
-            out.append(note(euclideousFillDrumPick(k: k, N: N, lit: lit, order: order, isRhythmHit: hit, nonHitIndex: g, shuffleR: r)))
+            out.append(note(euclideousFillDrumPick(k: k, N: N, drums: set, order: order, isRhythmHit: hit, nonHitIndex: g, shuffleR: r)))
             if !hit { g += 1 }
         }
         return out
