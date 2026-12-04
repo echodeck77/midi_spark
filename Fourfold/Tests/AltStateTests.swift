@@ -63,6 +63,18 @@ final class AltStateTests: XCTestCase {
         var l = EuclidLine(); l.altNotes = EuclideousAltPart(velOn: true, vel: 100); XCTAssertTrue(l.usesAlt)
     }
 
+    // ALT-DRUMS ferry (2026-12-04, §3) — the NOTE override: active only with the pill, clamped 0–127, in anyOn, round-trips.
+    func testNoteOverride() {
+        XCTAssertTrue(EuclideousAltPart(noteOn: true).anyOn)
+        XCTAssertFalse(EuclideousAltPart(noteOn: false, note: 60).anyOn)        // stored but pill off ⇒ not active
+        XCTAssertEqual(EuclideousAltPart(noteOn: true, note: 60).noteValue, 60)
+        XCTAssertNil(EuclideousAltPart(noteOn: false).noteValue)                // no stored note ⇒ nil (the band shows the main)
+        XCTAssertEqual(EuclideousAltPart(note: 200).noteValue, 127)             // clamps the top
+        var l = EuclidLine(); l.altRiff = EuclideousAltPart(noteOn: true, note: 42)
+        let back = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(l))
+        XCTAssertEqual(back.altRiff?.noteOn, true); XCTAssertEqual(back.altRiff?.note, 42)
+    }
+
     // §9.17 — locating at a tick gives the same cycle states as playing through (the display helper the cycle strip + §5.9 marks use).
     func testLocateMatchesTheCycle() {
         let cfg = EuclideousWalkLaneConfig(buf: [Bool](repeating: true, count: 8), n: 8, dir: .fwd, sub: 0.5)   // every step a hit ⇒ tick i is hit ordinal i

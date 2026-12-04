@@ -839,8 +839,8 @@ final class EffectiveParamsTests: XCTestCase {
         l.rateBars = [0, 3, 3, 1, 0, 0, 4, 0]; l.rateFree = true; l.rateBrush = 2   // RATE (2026-11-12): the 8-box speed strip, the FREE pill and the brush
         l.fillOn = false; l.fillBars = [false, true, true, false, false, false, true, false]; l.fillSpeed = 4; l.fillLength = 2; l.fillReverse = true; l.fillRanks = -5; l.fillSwell = 2; l.fillBreak = true   // FILL (2026-11-13): the eight per-lane fill fields
         l.altUnit = .bar; l.altMainCount = 5; l.altAltCount = 2   // ALT (2026-11-14): the cycle fields
-        l.altRiff = EuclideousAltPart(outOn: true, out: 0b1010, octOn: true, oct: 2, velOn: true, vel: 120, gateOn: true, gate: 40)   // the RIFF part's four overrides
-        l.altNotes = EuclideousAltPart(outOn: true, out: 0, octOn: false, oct: nil, velOn: true, vel: 33, gateOn: false, gate: nil)    // the STACK part — a rest (out 0) + a VEL override
+        l.altRiff = EuclideousAltPart(outOn: true, out: 0b1010, octOn: true, oct: 2, velOn: true, vel: 120, gateOn: true, gate: 40, noteOn: true, note: 50)   // the RIFF part's overrides incl. the ALT-DRUMS NOTE override
+        l.altNotes = EuclideousAltPart(outOn: true, out: 0, octOn: false, oct: nil, velOn: true, vel: 33, gateOn: false, gate: nil, noteOn: false, note: 72)    // the STACK part — a rest (out 0) + a VEL override + a stored (off) NOTE
         // FILL TAB (2026-11-14): the whole-card fields — fillBars widened to 16, the new loop/curve/order/shape/hits/roll/chance/land
         l.fillBars = (0..<16).map { $0 % 3 == 0 }; l.fillLoop = 16; l.fillCurve = .rush; l.fillOrder = .bounce; l.fillShape = .arch; l.fillHits = .flip; l.fillRoll = 3; l.fillChance = 50; l.fillLand = true; l.fillNotes = .pedal   // FILL TAB V2
         var order = EuclideousLitOrder(); for p in [0, 2, 4, 6, 8, 9] { order.append(p) }; l.setLitOrder(order)   // = the litNotes / topLit / top2Lit set above

@@ -1856,16 +1856,19 @@ struct EuclideousAltPart: Codable, Equatable {
     var octOn: Bool? = nil;  var oct: Int? = nil
     var velOn: Bool? = nil;  var vel: Int? = nil
     var gateOn: Bool? = nil; var gate: Int? = nil
+    var noteOn: Bool? = nil; var note: UInt8? = nil   // ALT-DRUMS ferry (2026-12-04, §3): the NOTE override — replaces OCT on a DRUM lane's band (OCT fields stay, decode-only there). 0–127; drum-only in the UI.
     var outActive: Bool { outOn ?? false }
     var octActive: Bool { octOn ?? false }
     var velActive: Bool { velOn ?? false }
     var gateActive: Bool { gateOn ?? false }
-    var anyOn: Bool { outActive || octActive || velActive || gateActive }
+    var noteActive: Bool { noteOn ?? false }
+    var anyOn: Bool { outActive || octActive || velActive || gateActive || noteActive }
     /// Clamped stored values (a malformed value folds into range; OUT keeps its 4 bits, 0 allowed).
     var outValue: UInt8? { out.map { $0 & 0x0F } }
     var octValue: Int? { oct.map { max(-2, min(2, $0)) } }
     var velValue: Int? { vel.map { max(1, min(127, $0)) } }
     var gateValue: Int? { gate.map { max(1, min(99, $0)) } }
+    var noteValue: Int? { note.map { Int(min(127, $0)) } }   // §3 range 0–127 (UInt8 ⇒ 0 floor is free)
 }
 
 enum EuclideousAnswerRhythmMode: String, Codable, CaseIterable {
