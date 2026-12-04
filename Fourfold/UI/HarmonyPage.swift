@@ -230,6 +230,10 @@ struct EuclideousHarmonyPage: View {
         let dl = euclideousHarmonyDrumLayout(block: size, noteCount: 0, iosCount: ios.count, hardwareCount: hw.count)
         return ZStack(alignment: .topLeading) {
             Color.black.opacity(0.55).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { drumPickerOpen = false }
+            // an OPAQUE panel so the page doesn't show through (Paul 2026-12-04: "the background still shows the page underneath, not legible")
+            RoundedRectangle(cornerRadius: 12).fill(Color(h: 0x1A1C21))
+                .overlay(RoundedRectangle(cornerRadius: 12).inset(by: 0.5).stroke(Color(h: 0x2E3138), lineWidth: 1))
+                .frame(width: size.width, height: size.height)
             ZStack(alignment: .topLeading) {
                 Text("DRUM TEMPLATE").font(mono(13, .heavy)).tracking(0.1 * 13).foregroundColor(Color(h: 0xAAB0BA))
                     .frame(width: dl.titleRow.width, height: dl.titleRow.height, alignment: .leading).offset(x: dl.titleRow.minX, y: dl.titleRow.minY)
@@ -886,6 +890,7 @@ struct EuclideousHarmonyHeaderButton: View {
     var allDrum: Bool = false       // DRUM TEMPLATE ON HARMONY (2026-12-04): every lane DRUM ⇒ show only the template name + chevron
     var drumTemplateName: String = ""
     var drumTemplateIsAllNotes: Bool = true
+    var showDrumTemplate: Bool = false   // MIXED mode: pageGeometry confirmed the template segment fits ONE header row (never forces a two-row wrap)
     let open: Bool
     let onTap: () -> Void
 
@@ -909,6 +914,12 @@ struct EuclideousHarmonyHeaderButton: View {
                         lampView(lit: parts.lamp == .lit)
                         if let r = parts.readout { Spacer().frame(width: M.readoutSp); readoutView(r) }
                     }
+                }
+                if showDrumTemplate {   // DRUM TEMPLATE ON HARMONY (2026-12-04): a mixed project with a chosen template shows it as a trailing segment; pageGeometry already reserved its width and proved it keeps the header one row.
+                    divider
+                    Text(drumTemplateName).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize)
+                        .foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)
+                        .frame(width: EuclideousHeaderMetrics.textWidth(min(M.keyMaxChars, drumTemplateName.count), size: M.keySize, tracking: M.keyTracking), alignment: .leading)
                 }
             }
             Spacer().frame(width: M.sp6)

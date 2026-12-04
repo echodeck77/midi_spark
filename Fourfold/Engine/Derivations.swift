@@ -5066,6 +5066,13 @@ func euclideousHeaderLayoutButtonWidth(tokenCount: Int, lampShown: Bool, readout
     return w + M.sp6 + M.chevronW + M.pad
 }
 
+/// DRUM TEMPLATE ON HARMONY (2026-12-04): the extra width the mixed-mode header's TEMPLATE segment adds — a divider + the
+/// template name (key font). Added to the reserved button width only when a template is shown; ALL NOTES ⇒ not called ⇒ width unchanged.
+func euclideousHeaderDrumTemplateWidth(name: String) -> CGFloat {
+    typealias M = EuclideousHeaderStatusMetrics
+    return M.dividerSp + M.dividerW + M.dividerSp + EuclideousHeaderMetrics.textWidth(min(M.keyMaxChars, name.count), size: M.keySize, tracking: M.keyTracking)
+}
+
 /// HEADER v2 §3.6(a): the token-narrowing fit step for a layout — A sizes NOTES to the button so it always fits (step 0);
 /// B / C put NOTES on its own row, so if the full token (with the next-chord slot) + sp8 + HOLD/LATCH doesn't fit, the
 /// next-chord slot is dropped (step 1). The chord NAME is never hidden (§3.6). Chosen from the widest case, so a layout
