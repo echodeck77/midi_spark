@@ -137,7 +137,7 @@ final class HocketModelTests: XCTestCase {
     func testUndoRestoresThePreviousRulesAndAnEmptySetMeansNothingStored() {
         var stack = UndoStack<EuclideousUndoSnapshot>()
         func snap(_ rules: [HocketRule]) -> EuclideousUndoSnapshot {
-            EuclideousUndoSnapshot(lines: [], riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0,
+            EuclideousUndoSnapshot(lines: [], riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, drumTemplate: "all", chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0,
                                    lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(), hocketRules: rules)
         }
         let a = [rule(main: [1], alt: [2])], b = [rule(main: [1], alt: [2]) { $0.mode = .pass }]

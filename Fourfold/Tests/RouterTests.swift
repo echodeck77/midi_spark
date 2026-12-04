@@ -8045,7 +8045,7 @@ extension RouterTests {
         XCTAssertEqual(doc.euclideousLinesResolved[0].riffOutMask, 0b0101); XCTAssertEqual(doc.euclideousLinesResolved[0].notesOutMask, 0b1000)
         // undo: a snapshot that differs only in a mask is a different snapshot, so a jack edit records a step
         func snap(_ lines: [EuclidLine]) -> EuclideousUndoSnapshot {
-            EuclideousUndoSnapshot(lines: lines, riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0,
+            EuclideousUndoSnapshot(lines: lines, riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, drumTemplate: "all", chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0,
                                    lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(), hocketRules: [])
         }
         var m = l; m.notesOutMask = 0b1001

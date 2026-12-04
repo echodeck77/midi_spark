@@ -613,6 +613,13 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.euclideousKeyType = v }
                                                    publish()
                                                },
+                                               onSetDrumTemplate: { v in   // DRUM TEMPLATE ON HARMONY (2026-12-04): one undo step; "all" ⇒ stored nil (ALL NOTES default)
+                                                   guard v != euclideousDrumTemplate else { return }
+                                                   euclideousRecordUndo(coalesceKey: nil)
+                                                   euclideousDrumTemplate = v
+                                                   au?.editDocument { $0.euclideousDrumTemplate = v == "all" ? nil : v }
+                                                   publish()
+                                               },
                                                // LANE SOLO (2026-10-21, §3): touch-down puts the lane in the HELD mask at once (it counts as soloed for sound and every dim from the moment of touch); the lift clears it and — for a tap
                                                // only — flips the lane's LATCHED bit, in the SAME update (one publish, no flicker). Neither records undo (the output rings don't); only the latched mask is saved.
                                                // The effective mask goes to the render thread FIRST (`setEuclideousSoloLive`: one store the kernel reads at its next window), so the mute does not wait for the scene to be composed and a
@@ -931,7 +938,7 @@ struct FourfoldRootView: View {
     // ── undo / redo / lane lock (copied from DiagView) ──
     func euclideousSnapshot() -> EuclideousUndoSnapshot {
         EuclideousUndoSnapshot(lines: euclideousLines, riff: euclideousRiff, resetSpanBars: euclideousResetSpanBars,
-                                keyRoot: euclideousKeyRoot, keyType: euclideousKeyType,
+                                keyRoot: euclideousKeyRoot, keyType: euclideousKeyType, drumTemplate: euclideousDrumTemplate,
                                 chordSets: euclideousChordSets, activeChordSet: euclideousActiveChordSet,
                                 noteSource: euclideousNoteSource, sourcePlan: euclideousSourcePlan,
                                 riffs: euclideousRiffs, activeRiff: euclideousActiveRiff,
@@ -995,6 +1002,7 @@ struct FourfoldRootView: View {
         euclideousRiff = s.riff
         euclideousResetSpanBars = s.resetSpanBars
         euclideousKeyRoot = s.keyRoot
+        euclideousDrumTemplate = s.drumTemplate   // DRUM TEMPLATE ON HARMONY (2026-12-04)
         euclideousKeyType = s.keyType
         euclideousChordSets = s.chordSets
         euclideousActiveChordSet = s.activeChordSet
@@ -1020,7 +1028,7 @@ struct FourfoldRootView: View {
         // DRUM GRID AMD 2 §1.7: LINK / LATCH / LOCK are not undoable (left as they are); the per-lane axis/chance ride the `lines` restore above.
         au?.editDocument {
             $0.euclideousLines = lines; $0.euclideousRiff = s.riff; $0.euclideousResetSpanBars = s.resetSpanBars
-            $0.euclideousKeyRoot = s.keyRoot; $0.euclideousKeyType = s.keyType
+            $0.euclideousKeyRoot = s.keyRoot; $0.euclideousKeyType = s.keyType; $0.euclideousDrumTemplate = s.drumTemplate == "all" ? nil : s.drumTemplate   // DRUM TEMPLATE ON HARMONY (2026-12-04)
             $0.euclideousChordSets = s.chordSets; $0.activeChordSet = s.activeChordSet
             $0.euclideousNoteSource = s.noteSource
             $0.euclideousSourcePlan = s.sourcePlan

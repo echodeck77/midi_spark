@@ -721,7 +721,7 @@ final class EmitterRatchetTests: XCTestCase {
     func testADragThatReturnsToItsStartIsNotAnUndoStep() {
         var undo = UndoStack<EuclideousUndoSnapshot>()
         func snap(_ s: EmitterRatchetSet) -> EuclideousUndoSnapshot {
-            var x = EuclideousUndoSnapshot(lines: [], riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0,
+            var x = EuclideousUndoSnapshot(lines: [], riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, drumTemplate: "all", chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0,
                                            lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq())
             x.emitterRatchets = s
             return x

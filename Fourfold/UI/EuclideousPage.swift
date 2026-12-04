@@ -1038,6 +1038,7 @@ struct EuclideousPage: View {
     let onSetResetSpanBars: (Int) -> Void
     let onSetKeyRoot: (Int) -> Void
     let onSetKeyType: (ScaleType) -> Void
+    var onSetDrumTemplate: (String) -> Void = { _ in }   // DRUM TEMPLATE ON HARMONY (2026-12-04): the picker sets the session template (one undo step)
     /// LANE SOLO §3: a finger lands on lane i's SOLO button / lifts off it (`latchToggles` = it was a tap).
     let onSoloDown: (Int) -> Void
     let onSoloUp: (Int, Bool) -> Void

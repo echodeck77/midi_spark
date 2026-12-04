@@ -5104,6 +5104,7 @@ struct EuclideousUndoSnapshot: Equatable {
     var resetSpanBars: Int
     var keyRoot: Int
     var keyType: ScaleType
+    var drumTemplate: String   // DRUM TEMPLATE ON HARMONY (2026-12-04): the session drum template id ("all" = ALL NOTES)
     // CHORDS GRID ferry (2026-10-24) replaced the single `chords` grid with 4 progressions + which plays.
     var chordSets: [MachineParams]
     var activeChordSet: Int

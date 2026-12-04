@@ -205,7 +205,7 @@ final class UndoAuditTests: XCTestCase {
         }
     }
     private func snapshot(_ lines: [EuclidLine]) -> EuclideousUndoSnapshot {
-        EuclideousUndoSnapshot(lines: lines, riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major,
+        EuclideousUndoSnapshot(lines: lines, riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, drumTemplate: "all",
                                chordSets: [MachineParams(), MachineParams(), MachineParams(), MachineParams()], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0,
                                lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq())
     }
@@ -269,7 +269,7 @@ final class UndoAuditTests: XCTestCase {
         let capture = try body(of: src, from: "func euclideousSnapshot()", to: "func euclideousRecordUndo")
         let apply = try body(of: src, from: "func euclideousApply(", to: "func euclideousUndoAction")
         let labels = Mirror(reflecting: snapshot([])).children.compactMap { $0.label }
-        XCTAssertEqual(Set(labels), ["lines", "riff", "resetSpanBars", "keyRoot", "keyType", "chordSets", "activeChordSet", "noteSource", "sourcePlan", "riffs", "activeRiff", "lanesSeq", "riffsSeq", "fx", "holdLatchMode", "hocketRules", "emitterRatchets", "emitterVelocities", "emitterCCs", "outputMutes", "riffPoly", "polyRiff", "canonUnit", "presetPlay", "ribbonSettings", "riffMaster", "stackMaster", "drumMaster", "swapMaster", "gridChance", "allChain"],   // gridChance: GRID CHANCE ferry (2026-11-22) left this list stale at its landing, fixed here; allChain: RESETS V3 (2026-11-24) the document-level ALL reset chain. DRUM GRID AMD 2 (2026-12-02): the drumPad* page fields left the undo snapshot (§1.7 — LINK/LATCH/LOCK are not undoable; the per-lane axis/chance ride `lines`). DRUM MASTERS (2026-12-03): drumMaster/swapMaster — the drum PLAY pair is undoable like the melodic pair (snapshot+apply handle them; the list was left stale at that landing, fixed here).
+        XCTAssertEqual(Set(labels), ["lines", "riff", "resetSpanBars", "keyRoot", "keyType", "chordSets", "activeChordSet", "noteSource", "sourcePlan", "riffs", "activeRiff", "lanesSeq", "riffsSeq", "fx", "holdLatchMode", "hocketRules", "emitterRatchets", "emitterVelocities", "emitterCCs", "outputMutes", "riffPoly", "polyRiff", "canonUnit", "presetPlay", "ribbonSettings", "riffMaster", "stackMaster", "drumMaster", "swapMaster", "gridChance", "allChain", "drumTemplate"],   // gridChance: GRID CHANCE ferry (2026-11-22) left this list stale at its landing, fixed here; allChain: RESETS V3 (2026-11-24) the document-level ALL reset chain. DRUM GRID AMD 2 (2026-12-02): the drumPad* page fields left the undo snapshot (§1.7 — LINK/LATCH/LOCK are not undoable; the per-lane axis/chance ride `lines`). DRUM MASTERS (2026-12-03): drumMaster/swapMaster — the drum PLAY pair is undoable like the melodic pair (snapshot+apply handle them; the list was left stale at that landing, fixed here).
                        "the undo snapshot changed shape: update `euclideousSnapshot()`, `euclideousApply` and this list together")
         for l in labels {
             let uses = apply.components(separatedBy: "s.\(l)").count - 1
