@@ -4462,7 +4462,7 @@ struct PluginState: Codable, Equatable {
     // (no filter, 0–127 — the new-session default); "gm" ⇒ GENERAL MIDI; else a `KitTemplates` id. It filters every
     // drum pitch selector (ascending), shows in the header, and titles the all-drum HARMONY page. Saved with the session.
     var euclideousDrumTemplate: String? = nil
-    var euclideousDrumTemplateResolved: String { euclideousDrumTemplate ?? "all" }
+    var euclideousDrumTemplateResolved: String { euclideousDrumTemplate ?? "gm" }   // DRUM POOL ferry (2026-12-05) §5.1: the session template defaults to GM (was ALL NOTES). nil ⇒ GM (no migration; old sessions re-filter to GM, Paul 2026-12-05). ALL NOTES is now stored EXPLICITLY ("all"), never nil.
     // ONE GLOBAL RIFF/NOTE SOURCE (Paul 2026-10-12, second same-day ferry) — SUPERSEDES the per-lane
     // `EuclidLine.sourceMode` (now decode-only, kept only as this migration's own source of old data; the
     // render path never reads it again). MIGRATION: an old doc carries 4 independent per-lane values —

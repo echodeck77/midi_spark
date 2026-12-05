@@ -613,11 +613,11 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.euclideousKeyType = v }
                                                    publish()
                                                },
-                                               onSetDrumTemplate: { v in   // DRUM TEMPLATE ON HARMONY (2026-12-04): one undo step; "all" ⇒ stored nil (ALL NOTES default)
+                                               onSetDrumTemplate: { v in   // one undo step. DRUM POOL §5.1: the default is GM now (nil ⇒ GM), so ALL NOTES is stored EXPLICITLY ("all"), not nil — store v verbatim.
                                                    guard v != euclideousDrumTemplate else { return }
                                                    euclideousRecordUndo(coalesceKey: nil)
                                                    euclideousDrumTemplate = v
-                                                   au?.editDocument { $0.euclideousDrumTemplate = v == "all" ? nil : v }
+                                                   au?.editDocument { $0.euclideousDrumTemplate = v }
                                                    publish()
                                                },
                                                // LANE SOLO (2026-10-21, §3): touch-down puts the lane in the HELD mask at once (it counts as soloed for sound and every dim from the moment of touch); the lift clears it and — for a tap
@@ -1028,7 +1028,7 @@ struct FourfoldRootView: View {
         // DRUM GRID AMD 2 §1.7: LINK / LATCH / LOCK are not undoable (left as they are); the per-lane axis/chance ride the `lines` restore above.
         au?.editDocument {
             $0.euclideousLines = lines; $0.euclideousRiff = s.riff; $0.euclideousResetSpanBars = s.resetSpanBars
-            $0.euclideousKeyRoot = s.keyRoot; $0.euclideousKeyType = s.keyType; $0.euclideousDrumTemplate = s.drumTemplate == "all" ? nil : s.drumTemplate   // DRUM TEMPLATE ON HARMONY (2026-12-04)
+            $0.euclideousKeyRoot = s.keyRoot; $0.euclideousKeyType = s.keyType; $0.euclideousDrumTemplate = s.drumTemplate   // DRUM POOL §5.1: store verbatim (ALL NOTES is "all", not nil)
             $0.euclideousChordSets = s.chordSets; $0.activeChordSet = s.activeChordSet
             $0.euclideousNoteSource = s.noteSource
             $0.euclideousSourcePlan = s.sourcePlan

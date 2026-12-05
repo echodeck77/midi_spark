@@ -93,7 +93,7 @@ final class KitTemplatesTests: XCTestCase {
     }
     func testDrumTemplateRoundTrips() throws {
         var st = PluginState.makeInit()
-        XCTAssertEqual(st.euclideousDrumTemplateResolved, "all", "a new session ⇒ ALL NOTES")
+        XCTAssertEqual(st.euclideousDrumTemplateResolved, "gm", "DRUM POOL §5.1: a new session ⇒ GM (was ALL NOTES)")
         st.euclideousDrumTemplate = "ielectribe"
         let back = try JSONDecoder().decode(PluginState.self, from: try JSONEncoder().encode(st))
         XCTAssertEqual(back.euclideousDrumTemplate, "ielectribe")
