@@ -13916,6 +13916,18 @@ func euclideousDrumRowHeights(contentAreaH: CGFloat) -> (heights: [CGFloat], bel
     return (scaled, below36)
 }
 
+/// DRUM POOL ferry (2026-12-05) §1.4 — the DRUM card's rows on MODE now: MODE · DRUM · POOL · OUT (the second-drum block moved
+/// to STACK). Natural [34, 48, 64, 38] (sum 184); shorter cards scale proportionally (never clipped), like euclideousDrumRowHeights.
+func euclideousDrumPoolRowHeights(contentAreaH: CGFloat) -> (heights: [CGFloat], below36: Bool) {
+    let natural: [CGFloat] = [34, 48, 64, 38]   // MODE · DRUM · POOL · OUT
+    let total: CGFloat = natural.reduce(0, +)    // 184
+    guard contentAreaH < total else { return (natural, false) }
+    let k = max(0, contentAreaH) / total
+    let scaled = natural.map { $0 * k }
+    let below36 = [1, 2].contains { scaled[$0] < 36 }   // DRUM/POOL shouldn't shrink below a comfortable touch; MODE (0) + OUT (3, tokens) may
+    return (scaled, below36)
+}
+
 /// AMENDMENT 1 §2.1 — the SWAP area's dim factor: full on, 42 % off (the existing INPUTS-MODE dim). The selector, the HITS·OF·OFFSET boxes and the swap pattern row all use it.
 func euclideousSwapOffDim(on: Bool) -> Double { on ? 1.0 : 0.42 }
 
