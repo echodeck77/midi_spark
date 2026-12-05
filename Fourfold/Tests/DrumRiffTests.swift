@@ -76,6 +76,34 @@ final class DrumRiffTests: XCTestCase {
         for r in 1...8 { XCTAssertEqual(euclideousDrumRiffRung(rank: r, lo: 5, hi: 5), 5) }   // flat
     }
 
+    // §6.11 range-well touch: nearer-of-lo/hi; a tie moves hi; drag past the other flips.
+    func testRangeTouch() {
+        // lo 3, hi 6: touch rung 2 (nearer lo) ⇒ lo→2
+        XCTAssertEqual(euclideousDrumRiffRangeTouch(cell: 2, lo: 3, hi: 6).lo, 2)
+        // touch rung 7 (nearer hi) ⇒ hi→7
+        XCTAssertEqual(euclideousDrumRiffRangeTouch(cell: 7, lo: 3, hi: 6).hi, 7)
+        // a tie (cell equidistant) moves hi: lo 3, hi 5, cell 4 ⇒ hi→4
+        let tie = euclideousDrumRiffRangeTouch(cell: 4, lo: 3, hi: 5); XCTAssertEqual(tie.lo, 3); XCTAssertEqual(tie.hi, 4)
+        // dragging lo past hi flips: lo 3, hi 6, touch 8 is nearer hi ⇒ hi→8; then touch 7 with lo 3 hi 8 nearer... move the nearer
+        let flip = euclideousDrumRiffRangeTouch(cell: 8, lo: 6, hi: 2)   // lo 6 hi 2: cell 8 nearer lo(6) ⇒ lo→8 (lo now above hi, allowed)
+        XCTAssertEqual(flip.lo, 8); XCTAssertEqual(flip.hi, 2)
+    }
+
+    // §6.12 — the new bands' derived frames at both references (the drum tab reuses euclideousRiffTabLayout).
+    func testBandFrames() {
+        func frames(_ w: CGFloat, _ h: CGFloat) -> (every: CGFloat, well: CGFloat) {
+            let l = euclideousRiffTabLayout(contentAreaH: h, fullWidth: w, sp4: 4)
+            let every = (w - l.contentInset) - l.advanceEveryX   // §3.3 EVERY spans x advanceEveryX … W−inset
+            let well = (w - 2 * l.contentInset - 4) / 2          // §3.5 two wells 4 apart in the band's inner width
+            return (every, well)
+        }
+        let land = frames(360.67, 233), port = frames(367, 233.67)
+        XCTAssertEqual(land.every, 240.67, accuracy: 0.01)
+        XCTAssertEqual(port.every, 247, accuracy: 0.01)
+        XCTAssertEqual(land.well, 174.335, accuracy: 0.01)
+        XCTAssertEqual(port.well, 177.5, accuracy: 0.01)
+    }
+
     // §6.10 readout.
     func testReadout() {
         // LEN 8 forward ⇒ n 8
