@@ -3147,6 +3147,23 @@ struct EuclideousPage: View {
             ? euclideousDrumPlayedRank(intensityShift: euclideousDrumIntensityShift(step: line.drumPadYValue ?? euclideousDrumPadNeutralStep(.intensity)))
                 .map { line.ladderRolesResolved[max(0, min(7, $0 - 1))] }
             : nil
+        // DRUM RIFF ferry (2026-12-05 §4.1): when the lane's riff is IN, each hit's MAIN rung comes from the riff rank at the
+        // HOST-CLOCK column at that step's time (lap start + the step's tick → beat → column, the same beat the reader-source
+        // lookup uses). nil ⇒ OUT (role glyphs as built). A rest/empty column scales as `lo` (§2.4).
+        var drumRiffRungs: [Int]? = nil
+        if isDrumLane, line.drumRiffInResolved, let cfg, let lst = lapStartTick {
+            let dir = line.euclideousRiffDirResolved, len = line.riffLengthResolved
+            let u = euclideousDrumRiffUnitSixteenths(line.drumRiffEveryResolved, beatsPerBar: 4)   // display assumes 4/4 for BAR (device-owed, as the tile/walk)
+            let lo = line.drumRungLoResolved, hi = line.drumRungHiResolved
+            var arr = [Int](repeating: 0, count: steps)
+            for hs in hitSteps where hs.bufIdx >= 0 && hs.bufIdx < steps {
+                let beat = Double(lst + Int64(hs.tick)) * cfg.sub
+                let col = euclideousDrumRiffColumn(positionSixteenths: max(0, beat) * 4, unit16: u, direction: dir, length: len)
+                let rank = col >= 0 && col < ranks.count ? ranks[col] : 0
+                arr[hs.bufIdx] = euclideousDrumRiffRung(rank: rank >= 1 ? rank : lo, lo: lo, hi: hi)
+            }
+            drumRiffRungs = arr
+        }
         // DRUM PITCH READOUTS (2026-12-04, slice 2): the foot shows BOTH drums' live notes. Base = the stored MAIN drum on every
         // sounding main-hit cell (the swap chip already holds the SECOND drum on its target cells; a SWAP-replaced / LAYER-doubled
         // / vacated cell shows the swap number, so the main is omitted there — one band can't show two). On an ALT step with an
@@ -3182,7 +3199,7 @@ struct EuclideousPage: View {
                                    riffPartOn: isDrumLane ? true : laneSounds(!euclideousMixLayerIsOff(line, notes: false), riffMaster), notesPartOn: isDrumLane ? true : laneSounds(!euclideousMixLayerIsOff(line, notes: true), stackMaster), altHitSteps: altHitSteps,
                                    displayScale: pageFitScale,   // LANE STRIP CLARITY §1.1: the strip's slim decision is on-screen width
                                    riffSourceColor: riffSourceColorRGB(idx),   // RIFF SOURCE §9: a reader's chips wear its source lane's colour
-                                   drum: isDrumLane, drumRole: drumRole, playDrumOn: line.riffOnResolved, playSwapOn: line.notesOnResolved)   // DRUM LANE STRIP §3
+                                   drum: isDrumLane, drumRole: drumRole, drumRiffRungs: drumRiffRungs, playDrumOn: line.riffOnResolved, playSwapOn: line.notesOnResolved)   // DRUM LANE STRIP §3 / DRUM RIFF §4.1
     }
     /// A pitch named the way the riff grid names its rows (`riffNoteLabelColumn`): C4, A♭3 — spelled relative to what is held for MIDI IN / CHORDS, from the key for KEY.
     private func stripNoteName(_ p: Int) -> String {

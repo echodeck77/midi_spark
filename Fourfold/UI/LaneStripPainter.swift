@@ -74,6 +74,9 @@ struct EuclideousStripPlan {
     /// second-drum chips on the bottom (no stack footer); the swap hit looks come from the per-hit `swapped`/`swapLayer`/`swapChip`.
     var drum: Bool = false
     var drumRole: EuclideousDrumRole? = nil   // the role every hit plays (rank 4 + INTENSITY), drawn as the top-row glyph
+    // DRUM RIFF ferry (2026-12-05 §4.1): per step the MAIN drum's rung (1…8) when the lane's riff is IN — the top row draws
+    // a rung chip instead of the role glyph. nil ⇒ riff OUT (role glyphs as built). A 0 entry (rest / swapped) draws nothing.
+    var drumRiffRungs: [Int]? = nil
     var playDrumOn: Bool = true               // §3.4: PLAY DRUM (riffOn) — off ⇒ the top glyphs + the normal hits draw at 42 %
     var playSwapOn: Bool = true               // §3.4: PLAY SWAP (notesOn) — off ⇒ the bottom chips + the second-drum hits draw at 42 %
 
