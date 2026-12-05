@@ -5130,7 +5130,10 @@ final class Router {
                                     let anchor = euclideousAllRestartAtOrBeforeNoAlloc(beat: mTickBeat, barBeats: beatsPerBar, chain: p.euclideousAllChain)
                                     let unit16 = euclideousDrumRiffUnitSixteenths(euclideousKit.drumRiffEveryOf(lineIndex), beatsPerBar: beatsPerBar)
                                     let pos16 = max(0, mTickBeat - anchor) * 4   // sixteenths since the anchor (host song position 0, or the latest ALL reset)
-                                    let col = euclideousDrumRiffColumn(positionSixteenths: pos16, unit16: unit16, direction: riffDir, length: riffLength)   // §1.3 direction + LEN reuse the riff's own fields; STRIDE/SHIFT/EVERY not read
+                                    // DRUM RIFF is an 8-column MONO accent track (the ferry's model): clamp LEN to the 8 grid columns so POLY's
+                                    // wider riffLength (up to 16) can't fold the column into 0…7 against a 16-wide walk period — keeping the engine and the
+                                    // MONO-resolver display (drumRiffWalk/drumRiffDisplayColumn read `riffLengthResolved`, ≤8) in agreement.
+                                    let col = euclideousDrumRiffColumn(positionSixteenths: pos16, unit16: unit16, direction: riffDir, length: min(8, riffLength))   // §1.3 direction + LEN reuse the riff's own fields; STRIDE/SHIFT/EVERY not read
                                     let r = (col >= 0 && col < ranks.count) ? Int(ranks[col]) : 0   // the written rank at the column (0 = empty ⇒ plays lo, §2.4)
                                     let dLo = euclideousKit.drumRungLoOf(lineIndex), dHi = euclideousKit.drumRungHiOf(lineIndex)
                                     let sLo = euclideousKit.swapRungLoOf(lineIndex), sHi = euclideousKit.swapRungHiOf(lineIndex)
