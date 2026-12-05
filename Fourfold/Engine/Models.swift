@@ -969,12 +969,29 @@ struct EuclidLine: Codable, Equatable {
     var fillDrums: EuclideousFillDrumSet? = nil        // §1.1 [MAIN]; combinable, never empty (empty decodes to MAIN)
     var fillDrumOrder: EuclideousFillDrumOrder? = nil  // §1.1 [RUN]
     var fillThird: UInt8? = nil                        // §1.1 the fill-only third drum's MIDI note [49]
+    // DRUM RIFF ferry (2026-12-05) §1.1: per DRUM lane the riff becomes a dynamics/accent track read on the host clock.
+    // Additive-Optional, saved; NOT a lane-lock field; stored on MELODIC lanes too but never read there (§1.3). Direction
+    // and LEN reuse the riff's own `riffDir`/`riffLength` (§1.3). Read at EMIT ⇒ baked into EuclideousKitSnap (like swapNote),
+    // NOT threaded through the SnapshotBuilder EuclidLine literal.
+    var drumRiffIn: Bool? = nil                        // §1.2 default true — the lane opts IN to the riff
+    var drumRiffEvery: EuclideousDrumRiffEvery? = nil  // §1.2 default S16 — the host-clock division
+    var drumRungLo: Int? = nil                         // §1.2 default 3 — the rung for riff rank 1 (DRUM range MIN)
+    var drumRungHi: Int? = nil                         // §1.2 default 6 — the rung for riff rank 8 (DRUM range MAX)
+    var swapRungLo: Int? = nil                         // §1.2 default 3 — the second drum's range MIN
+    var swapRungHi: Int? = nil                         // §1.2 default 6 — the second drum's range MAX
     var riffNudgeResolved: Int { max(-20, min(20, riffNudge ?? 0)) }
     var stackNudgeResolved: Int { max(-20, min(20, stackNudge ?? 0)) }
     // FILL · DRUMS resolvers (§1.1/§1.2).
     var fillDrumsResolved: EuclideousFillDrumSet { let d = fillDrums ?? [.main]; return d.isEmpty ? [.main] : d }   // §1.2 never empty
     var fillDrumOrderResolved: EuclideousFillDrumOrder { fillDrumOrder ?? .run }
     var fillThirdResolved: UInt8 { min(127, fillThird ?? 49) }
+    // DRUM RIFF resolvers (§1.2 defaults; a malformed stored rung folds into 1…8).
+    var drumRiffInResolved: Bool { drumRiffIn ?? true }
+    var drumRiffEveryResolved: EuclideousDrumRiffEvery { drumRiffEvery ?? .s16 }
+    var drumRungLoResolved: Int { max(1, min(8, drumRungLo ?? 3)) }
+    var drumRungHiResolved: Int { max(1, min(8, drumRungHi ?? 6)) }
+    var swapRungLoResolved: Int { max(1, min(8, swapRungLo ?? 3)) }
+    var swapRungHiResolved: Int { max(1, min(8, swapRungHi ?? 6)) }
     /// §1.4 — a DRUM lane's neutral fill (⇒ `fillRuns` false ⇒ no fill region): MAIN only, RUN, plus the shared fields at their
     /// no-op (SWELL 0, HITS KEEP, ROLL 0, no BREAK, no LAND). The melodic ORDER/NOTES/RANKS are ignored on a DRUM lane.
     var fillDrumNeutral: Bool { fillSpeedMultiplier == 1 && fillCurveResolved == .steady && fillDrumsResolved == [.main] && fillDrumOrderResolved == .run && fillSwellResolved == 0 && fillHitsResolved == .keep && fillRollResolved == 0 && !fillBreakResolved && !fillLandResolved }
@@ -1688,6 +1705,13 @@ extension EuclidLine {
         fillDrums = (try? c.decodeIfPresent(EuclideousFillDrumSet.self, forKey: .fillDrums)).flatMap { $0 }
         fillDrumOrder = (try? c.decodeIfPresent(EuclideousFillDrumOrder.self, forKey: .fillDrumOrder)).flatMap { $0 }
         fillThird = (try? c.decodeIfPresent(UInt8.self, forKey: .fillThird)).flatMap { $0 }
+        // DRUM RIFF ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — an old session decodes to the §1.2 defaults.
+        drumRiffIn = (try? c.decodeIfPresent(Bool.self, forKey: .drumRiffIn)).flatMap { $0 }
+        drumRiffEvery = (try? c.decodeIfPresent(EuclideousDrumRiffEvery.self, forKey: .drumRiffEvery)).flatMap { $0 }
+        drumRungLo = (try? c.decodeIfPresent(Int.self, forKey: .drumRungLo)).flatMap { $0 }
+        drumRungHi = (try? c.decodeIfPresent(Int.self, forKey: .drumRungHi)).flatMap { $0 }
+        swapRungLo = (try? c.decodeIfPresent(Int.self, forKey: .swapRungLo)).flatMap { $0 }
+        swapRungHi = (try? c.decodeIfPresent(Int.self, forKey: .swapRungHi)).flatMap { $0 }
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.
         notesLitOrder = nil
@@ -1873,6 +1897,22 @@ enum EuclideousFillNotes: String, Codable, CaseIterable { case riff, flat, pedal
 // says how the fill MOVES between the lane's drums (step order is always forward), DRUMS is which drums it may use, and a
 // fill-only THIRD drum note. MELODIC/KIT lanes never read these.
 enum EuclideousFillDrumOrder: String, Codable, CaseIterable { case run, alt, gaps, shuffle, stutter }   // §1.1 [run]; RUN maps onto V2's index-0 (FWD) neutral
+/// DRUM RIFF ferry (2026-12-05) §1.1/§2.1: a DRUM lane reads the shared riff on the HOST CLOCK, one column per EVERY.
+/// The divisions are fixed fractions of the bar so lanes stay locked to the bar and to each other. Unit in SIXTEENTHS:
+/// a BAR is `beatsPerBar × 4` sixteenths (16 in 4/4) — the engine only knows `beatsPerBar` in quarter-notes, so BAR is derived.
+enum EuclideousDrumRiffEvery: String, Codable, CaseIterable {
+    case s16 = "S16", s8 = "S8", s4 = "S4", s2 = "S2", bar = "BAR"
+    /// §2.1: the unit in sixteenths. S16 1 · S8 2 · S4 4 · S2 8 · BAR `beatsPerBar·4` (≥1; 16 in 4/4).
+    func unitSixteenths(beatsPerBar: Double) -> Int {
+        switch self {
+        case .s16: return 1
+        case .s8:  return 2
+        case .s4:  return 4
+        case .s2:  return 8
+        case .bar: return max(1, Int((beatsPerBar * 4).rounded()))
+        }
+    }
+}
 enum EuclideousFillDrumKind: Equatable { case third, second, main }   // the engine's pick; `lit` is ordered THIRD, SECOND, MAIN (§2.3)
 /// §1.1 — which drums the fill may use (combinable, never empty; default MAIN). A single `rawValue` stored property, so Codable synthesises to the bitfield.
 struct EuclideousFillDrumSet: OptionSet, Codable, Equatable {
