@@ -1,0 +1,52 @@
+import Foundation
+
+// DRUM RIFF ferry (2026-12-05, Fourfold only) — the pure §2.1–§2.4 maths. On a DRUM lane the shared riff becomes a
+// dynamics / accent track read on the HOST CLOCK: one column per EVERY, the column's riff rank scaled into a per-drum
+// rung range. Foundation-only, allocation-free, no Date()/random — safe on the render thread and unit-testable. The
+// column mapping reuses the walk's own `euclideousRiffColumn` / `euclideousFXWalkPeriod` (Derivations.swift) so a drum
+// riff can never disagree with the melodic walk about where a column lives; direction + length are the riff's own fields
+// (§1.3), STRIDE / SHIFT / ADVANCE EVERY are NOT read (every = 1, stride = 1, shift = 0).
+
+/// §2.1: the unit in sixteenths for a division. Thin free wrapper over the enum (so the Router and the tab share one call).
+/// S16 1 · S8 2 · S4 4 · S2 8 · BAR `beatsPerBar·4` (16 in 4/4; the engine only knows `beatsPerBar` in quarter-notes).
+@inline(__always) func euclideousDrumRiffUnitSixteenths(_ every: EuclideousDrumRiffEvery, beatsPerBar: Double) -> Int {
+    every.unitSixteenths(beatsPerBar: beatsPerBar)
+}
+
+/// §2.2: the walk's read-order length n for a drum lane — FWD/REV `length`, PING-PONG `2·length` (stride 1, so no reduction).
+/// Used by the cycle readout (§3.4) and the `mod n` the ferry's tests name; the column itself wraps internally.
+@inline(__always) func euclideousDrumRiffCycleLength(direction dir: RiffDir, length: Int) -> Int {
+    euclideousFXWalkPeriod(dir: dir, length: max(1, length), stride: 1)
+}
+
+/// §2.2: the riff COLUMN (0-based, 0…columns−1) a drum lane plays at a host position.
+/// `positionSixteenths` = sixteenths since the lane's anchor (§2.3: host song position 0, re-anchored at an ALL reset).
+/// `k = floor(p ÷ u)`; the column is the walk's k-th entry (`euclideousRiffColumn` wraps by the walk period, so passing the
+/// un-modded ordinal is equivalent to `R[k mod n]`). STRIDE/SHIFT/EVERY are not read (§1.3): every 1, stride 1, shift 0.
+/// A hit uses its OWN grid time for `positionSixteenths`, so swing / NUDGE / FEEL never move it into another column.
+@inline(__always) func euclideousDrumRiffColumn(positionSixteenths p: Double, unit16 u: Int, direction dir: RiffDir, length: Int, columns: Int = 8) -> Int {
+    let uu = max(1, u)
+    let k = Int64((p + 1e-9) / Double(uu))   // floor for p ≥ 0 (the anchor is never ahead of the hit)
+    return euclideousRiffColumn(ordinal: max(0, k), every: 1, direction: dir, length: max(1, length), stride: 1, shift: 0, columns: columns)
+}
+
+/// §2.4: the ladder rung (1…8) for a riff rank. `r` is the riff's written rank (1…8) at the column; `lo`/`hi` the drum's
+/// range — `lo` is the rung for rank 1, `hi` the rung for rank 8. `lo` may be above `hi` (the shape flips); `lo == hi` gives
+/// one flat rung. A column with NO rank plays `lo` — the caller passes `lo` (or any r it likes) for an empty column; this
+/// function assumes a real rank. Rounds halves UP (`floor(x + 0.5)`, toward +∞ for either slope direction).
+@inline(__always) func euclideousDrumRiffRung(rank r: Int, lo: Int, hi: Int) -> Int {
+    let rr = max(1, min(8, r)), lc = max(1, min(8, lo)), hc = max(1, min(8, hi))
+    let v = Double(lc) + Double(rr - 1) * Double(hc - lc) / 7.0
+    let rung = Int((v + 0.5).rounded(.down))
+    return max(1, min(8, rung))
+}
+
+/// §3.4: the cycle readout for the EVERY band — the walk's whole duration `t = n × u` sixteenths.
+/// A multiple of the bar ⇒ "N BAR(S)"; else a multiple of 4 ⇒ "N BEAT(S)"; else "N/16".
+func euclideousDrumRiffCycleReadout(n: Int, unit16 u: Int, beatsPerBar: Double) -> String {
+    let t = max(1, n) * max(1, u)
+    let barSix = max(1, Int((beatsPerBar * 4).rounded()))
+    if t % barSix == 0 { let b = t / barSix; return b == 1 ? "1 BAR" : "\(b) BARS" }
+    if t % 4 == 0 { let b = t / 4; return b == 1 ? "1 BEAT" : "\(b) BEATS" }
+    return "\(t)/16"
+}
