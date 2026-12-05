@@ -564,6 +564,9 @@ enum SnapshotBuilder {
                         kit.drumRungHi[li]    = l.drumRungHiResolved
                         kit.swapRungLo[li]    = l.swapRungLoResolved
                         kit.swapRungHi[li]    = l.swapRungHiResolved
+                        // DRUM POOL (ferry 2026-12-05 §1.1): the lane's 8-drum pool + lit flags — the second drum's note is ORDER's pick over the lit ranks (euclideousDrumStackNote), replacing swapNote.
+                        kit.drumPool[li]      = l.drumPoolResolved(lane: li)
+                        kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li)
                         kit.swapNote[li] = l.swapNoteResolved(lane: li)   // FILL · DRUMS §2.5: the SECOND drum's note is the lane's swap note — baked here (not only under `swapOnResolved`) so a fill that lights 2ND sounds even with the SWAP feature off. Idempotent with the swapOn block below; the normal second-drum path still only reads it when swapOn.
                         // DRUM GRID AMD 2 §3: each DRUM lane picks its OWN X (RATE|REPEAT|FEEL) and Y (INTENSITY|VARIATION) parameter;
                         // bake the active effect from this lane's pad step. A param acts only on the axis carrying it; neutral ⇒ 0 ⇒ byte-identical.

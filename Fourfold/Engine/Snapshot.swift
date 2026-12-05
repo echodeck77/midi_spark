@@ -385,6 +385,12 @@ struct EuclideousKitSnap: Equatable {
     // FILL · DRUMS (ferry 2026-12-04, §1.1): the per-lane fill-only THIRD drum note, baked in SnapshotBuilder's DRUM case. The fill reads it at emit when the third drum is picked, and on LAND's downbeat. Default 49 ⇒ unused unless 3RD is lit / LAND is on.
     var fillThirdNote: [UInt8] = [49, 49, 49, 49]
     @inline(__always) func fillThird(_ lane: Int) -> UInt8 { lane >= 0 && lane < 4 ? fillThirdNote[lane] : 49 }
+    // DRUM POOL (ferry 2026-12-05 §1.1): each DRUM lane's 8-drum pool + which are lit; the second drum's note is ORDER's pick
+    // over the lit ranks (replaces swapNote). Baked in SnapshotBuilder's DRUM case. Read at emit via `euclideousDrumStackNote`.
+    var drumPool:    [[UInt8]] = [[], [], [], []]
+    var drumPoolLit: [[Bool]]  = [[], [], [], []]
+    @inline(__always) func drumPoolOf(_ lane: Int) -> [UInt8] { lane >= 0 && lane < 4 ? drumPool[lane] : [] }
+    @inline(__always) func drumPoolLitOf(_ lane: Int) -> [Bool] { lane >= 0 && lane < 4 ? drumPoolLit[lane] : [] }
     // DRUM RIFF (ferry 2026-12-05): per DRUM lane the riff is a host-clock dynamics track. Baked in SnapshotBuilder's DRUM case.
     // `drumRiffIn` default true ⇒ the lane reads the riff; OUT (false) ⇒ the INTENSITY/VARIATION path exactly as before.
     var drumRiffIn:    [Bool] = [true, true, true, true]

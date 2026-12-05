@@ -4054,7 +4054,13 @@ final class Router {
                         let srcTick = tick - Int64(d)
                         let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: cnt, first: pk.first, mid: pk.mid, last: pk.last, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
                         if src.picked, srcTick >= ph.originTickO {
-                            let sn = Int(euclideousKit.swapNote[lineIndex])
+                            // DRUM POOL (ferry 2026-12-05 §2.2/§2.3): the note is ORDER's pick over the lit ranks at the closed-form stack step s
+                            // (the count of fired second-drum targets since the rhythm origin), NOT swapNote. One lit rank ⇒ that rank's note every time.
+                            let s = euclideousDrumStackStep(srcTick: srcTick, originTick: ph.originTickO, count: cnt, first: pk.first, mid: pk.mid, last: pk.last,
+                                                            mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
+                            let sn = Int(euclideousDrumStackNote(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex),
+                                                                 orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep,
+                                                                 lane: lineIndex, step: s))
                             if layer { layerSwapNote = sn } else { hitSwapWholeNote = sn }   // the second drum sounds at THIS target tick
                             secondDrumIsRest = src.isRest
                             secondDrumSourceGap = euclideousNextChainHitGapBeats(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: srcTick, cap: cycleLen * 4, chains: chains, legacySpanBeats: ladderSpanBeats)   // §2.6: the amd-2 demote reads the SOURCE's next-hit (= nextHitGapBeats when d == 0)

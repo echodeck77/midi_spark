@@ -71,7 +71,7 @@ final class DrumEngineTests: XCTestCase {
     // §2/§3 — the SWAP band's NOTE override hits the SECOND drum only; the main is untouched. (LAYER lane so both sound.)
     func testAltNoteOverrideOnSecondDrum() {
         var l = drumLine(note: 38); l.riffOn = true; l.notesOn = true
-        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapHits = 7; l.swapOf = 7
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.drumPool = [UInt8](repeating: 50, count: 8); l.swapHits = 7; l.swapOf = 7
         l.altUnit = .hit; l.altMainCount = 3; l.altAltCount = 1
         l.altNotes = EuclideousAltPart(noteOn: true, note: 70)   // the SWAP band's NOTE override
         let ons = run(state([l]), beats: 16).laneOns(0)
@@ -164,7 +164,7 @@ final class DrumEngineTests: XCTestCase {
         // base: SWAP mode, every-other hit picked (swapOf 2, cell 0), main 38 / second 50.
         func makeSwap(mode: EuclideousSwapMode, drum: Bool, swap: Bool) -> EuclidLine {
             var l = drumLine(note: 38); l.riffOn = drum; l.notesOn = swap
-            l.swapOn = true; l.swapMode = mode; l.swapNote = 50; l.swapOf = 2; l.swapHits = 1; l.swapOffset = 0
+            l.swapOn = true; l.swapMode = mode; l.swapNote = 50; l.drumPool = [UInt8](repeating: 50, count: 8); l.swapOf = 2; l.swapHits = 1; l.swapOffset = 0
             return l
         }
         func sets(_ l: EuclidLine) -> [Set<UInt8>] {
@@ -190,7 +190,7 @@ final class DrumEngineTests: XCTestCase {
     // (Router: `euclideousKit.kitOn(lane) ? drumMaster : riffMaster`). (Updated from the pre-DRUM-MASTERS version that set riff/stackMaster.)
     func testMastersGateDrumLane() {
         func withMasters(drum: Bool, swap: Bool) -> [Set<UInt8>] {
-            var l = drumLine(note: 38); l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapOf = 1; l.swapHits = 1   // every hit layered
+            var l = drumLine(note: 38); l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.drumPool = [UInt8](repeating: 50, count: 8); l.swapOf = 1; l.swapHits = 1   // every hit layered
             var st = state([l]); st.drumMaster = drum ? nil : false; st.swapMaster = swap ? nil : false   // nil = ON, false = OFF (as the page mirror writes)
             var bySample: [Int64: Set<UInt8>] = [:]
             for e in run(st, beats: 16).laneOns(0) { bySample[e.sample, default: []].insert(e.note) }
@@ -205,7 +205,7 @@ final class DrumEngineTests: XCTestCase {
     // DRUM SWAP AMENDMENT 1 §6.3 — LAYER sounds BOTH drums on a picked hit, the same drum alone on an unpicked hit, and once when equal.
     func testLayerSoundsBothDrums() {
         var l = drumLine(note: 38, low: 100, high: 100, ramp: .up)   // flat velocity so both notes read at the same vel
-        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapOf = 2; l.swapHits = 1; l.swapOffset = 0   // cell 0 ⇒ every other hit is picked
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.drumPool = [UInt8](repeating: 50, count: 8); l.swapOf = 2; l.swapHits = 1; l.swapOffset = 0   // cell 0 ⇒ every other hit is picked
         let ons = run(state([l]), beats: 24).laneOns(0)
         XCTAssertFalse(ons.isEmpty)
         // group ons by sample (one hit); a picked hit has {38,50}, an unpicked hit {38}.
@@ -226,7 +226,7 @@ final class DrumEngineTests: XCTestCase {
     // AMENDMENT 1 §2.2 — LAYER with swapNote == drumNote sounds once (the same-pitch rule).
     func testLayerEqualNoteSoundsOnce() {
         var l = drumLine(note: 42, low: 100, high: 100, ramp: .up)
-        l.swapOn = true; l.swapMode = .layer; l.swapNote = 42; l.swapOf = 1; l.swapHits = 1   // every hit picked, swap == drum
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 42; l.drumPool = [UInt8](repeating: 42, count: 8); l.swapOf = 1; l.swapHits = 1   // every hit picked, swap == drum
         let ons = run(state([l]), beats: 16).laneOns(0)
         var bySample: [Int64: Int] = [:]; for e in ons where e.note == 42 { bySample[e.sample, default: 0] += 1 }
         XCTAssertFalse(bySample.isEmpty)
@@ -369,7 +369,7 @@ final class DrumEngineTests: XCTestCase {
     // AMD 2 §7 — per-drum CHANCE: drumChance 0 silences the MAIN drum only (the LAYER second still sounds); secondChance 0 silences the SECOND only; the roll is replay-exact.
     private func layerLine() -> EuclidLine {
         var l = drumLine(note: 38); l.riffOn = true; l.notesOn = true   // notesOn = PLAY SWAP (the second drum)
-        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapHits = 7; l.swapOf = 7   // a distinct second-drum note, on every step
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.drumPool = [UInt8](repeating: 50, count: 8); l.swapHits = 7; l.swapOf = 7   // a distinct second-drum note, on every step
         return l
     }
     func testDrumChanceSilencesMainOnly() {
@@ -487,7 +487,7 @@ final class DrumEngineTests: XCTestCase {
     func testCountMissesGhostOnRests() {
         for layer in [false, true] {
             var l = drumLineN(note: 36, pulses: 4, steps: 16)
-            l.swapOn = true; l.swapMode = layer ? .layer : .swap; l.swapNote = 42; l.swapCount = .misses; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
+            l.swapOn = true; l.swapMode = layer ? .layer : .swap; l.swapNote = 42; l.drumPool = [UInt8](repeating: 42, count: 8); l.swapCount = .misses; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
             let ons = run(state([l]), beats: 32).laneOns(0)
             let seconds = ons.filter { $0.note == 42 }, mainSamples = Set(ons.filter { $0.note == 36 }.map { $0.sample })
             XCTAssertGreaterThan(seconds.count, 3, "MISSES sounds the second drum on rests (layer=\(layer))")
@@ -499,7 +499,7 @@ final class DrumEngineTests: XCTestCase {
     // §7.5 DELAY (LAYER) — 1 of 1, DELAY 2: every kick kept; one second drum 2 steps after each kick.
     func testCountDelayLayerShifts() {
         var l = drumLineN(note: 36, pulses: 4, steps: 16)
-        l.swapOn = true; l.swapMode = .layer; l.swapNote = 42; l.swapCount = .hits; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 2
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 42; l.drumPool = [UInt8](repeating: 42, count: 8); l.swapCount = .hits; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 2
         let ons = run(state([l]), beats: 32).laneOns(0)
         let kicks = ons.filter { $0.note == 36 }.map { Double($0.sample) }, seconds = ons.filter { $0.note == 42 }.map { Double($0.sample) }
         XCTAssertGreaterThan(kicks.count, 3, "every kick kept")
@@ -512,7 +512,7 @@ final class DrumEngineTests: XCTestCase {
     // §7.5/§7.6 DELAY (SWAP) — 1 of 1, DELAY 1: every picked hit MOVES one step later; no main 36 sounds where it was.
     func testCountDelaySwapMovesHit() {
         var l = drumLineN(note: 36, pulses: 4, steps: 16)
-        l.swapOn = true; l.swapMode = .swap; l.swapNote = 42; l.swapCount = .hits; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 1
+        l.swapOn = true; l.swapMode = .swap; l.swapNote = 42; l.drumPool = [UInt8](repeating: 42, count: 8); l.swapCount = .hits; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 1
         let ons = run(state([l]), beats: 32).laneOns(0)
         XCTAssertTrue(ons.filter { $0.note == 36 }.isEmpty, "SWAP 1-of-1 moves EVERY hit — no main 36 sounds")
         XCTAssertGreaterThan(ons.filter { $0.note == 42 }.count, 3, "the second drum 42 sounds (one step later)")
@@ -523,7 +523,7 @@ final class DrumEngineTests: XCTestCase {
         // DRUM COUNT AMENDMENT 1: (first, mid, last) — FIRST only, then LAST only.
         for picks in [(true, false, false), (false, false, true)] {
             var l = drumLineN(note: 36, pulses: 4, steps: 16)   // a pass = the 16-step cycle; hits at 0,4,8,12
-            l.swapOn = true; l.swapMode = .layer; l.swapNote = 49; l.swapCount = .passes; l.swapPassFirst = picks.0; l.swapPassMid = picks.1; l.swapPassLast = picks.2; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
+            l.swapOn = true; l.swapMode = .layer; l.swapNote = 49; l.drumPool = [UInt8](repeating: 49, count: 8); l.swapCount = .passes; l.swapPassFirst = picks.0; l.swapPassMid = picks.1; l.swapPassLast = picks.2; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
             let ons = run(state([l]), beats: 64).laneOns(0)
             let seconds = ons.filter { $0.note == 49 }, kicks = ons.filter { $0.note == 36 }
             let mainSamples = Set(kicks.map { $0.sample })
@@ -536,7 +536,7 @@ final class DrumEngineTests: XCTestCase {
     // DRUM COUNT AMENDMENT 1 §6/§5.2 — a 4-hit pass with MID + LAYER: the second drum on the two inner hits (2 & 3), not the ends; combinable with FIRST/LAST.
     func testCountPassesMid() {
         var l = drumLineN(note: 36, pulses: 4, steps: 16)   // hits at steps 0,4,8,12
-        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.swapCount = .passes; l.swapPassFirst = false; l.swapPassMid = true; l.swapPassLast = false; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 50; l.drumPool = [UInt8](repeating: 50, count: 8); l.swapCount = .passes; l.swapPassFirst = false; l.swapPassMid = true; l.swapPassLast = false; l.swapOf = 1; l.swapHits = 1; l.swapDelay = 0
         let ons = run(state([l]), beats: 64).laneOns(0)
         let kicks = ons.filter { $0.note == 36 }, seconds = ons.filter { $0.note == 50 }
         let kickSamples = kicks.map { $0.sample }.sorted()
@@ -553,7 +553,7 @@ final class DrumEngineTests: XCTestCase {
     // §8 — no stuck notes: every on has an off after the stop, incl. delayed + MISSES second drums.
     func testCountNoStuckNotes() {
         var l = drumLineN(note: 36, pulses: 5, steps: 16)
-        l.swapOn = true; l.swapMode = .layer; l.swapNote = 42; l.swapCount = .misses; l.swapOf = 3; l.swapHits = 1; l.swapDelay = 3
+        l.swapOn = true; l.swapMode = .layer; l.swapNote = 42; l.drumPool = [UInt8](repeating: 42, count: 8); l.swapCount = .misses; l.swapOf = 3; l.swapHits = 1; l.swapDelay = 3
         let e = run(state([l]), beats: 40)
         for note: UInt8 in [36, 42] {
             let on = e.events.filter { $0.note == note && $0.status == 0x90 && $0.vel > 0 }.count
@@ -595,5 +595,30 @@ final class DrumEngineTests: XCTestCase {
         let onsOUTv = run(state([variationLane(in: false)]), beats: 16).laneOns(0).count
         XCTAssertEqual(onsINv, onsIN0, "IN: VARIATION drops nothing — same hit count with and without it")
         XCTAssertLessThan(onsOUTv, onsIN0, "OUT (control): VARIATION drops some hits")
+    }
+
+    // MARK: - DRUM POOL (ferry 2026-12-05) — the second drum's note is ORDER over the lit pool ranks
+
+    /// a SWAP lane (second drum replaces the main) with its DEFAULT pool and ONE lit rank plays exactly that rank's note
+    /// — §8.1: with one lit rank a lane plays as it did with that rank's note as swapNote.
+    func testDrumPoolSecondDrumPlaysTheOneLitRank() {
+        // lane 0 default pool = [35,41,43,45,…]; light only rank 3 (= 43). SWAP + 8/8 ⇒ every hit is the second drum = 43.
+        var l = drumLine(note: 36); l.swapOn = true; l.swapMode = .swap; l.swapHits = 8; l.swapOf = 8
+        var lit = [Bool](repeating: false, count: 8); lit[2] = true; l.drumPoolLit = lit   // rank 3
+        let notes = run(state([l]), beats: 16).laneNotes(0)
+        XCTAssertFalse(notes.isEmpty)
+        XCTAssertTrue(notes.allSatisfy { $0 == 43 }, "one lit rank ⇒ every second-drum note is that rank's pool note (43)")
+    }
+
+    /// lit ranks 2 & 4 with ORDER UP alternate across second-drum hits (one voice each) — §8.2/§9 "a different tom each pass".
+    func testDrumPoolOrderUpAlternatesAcrossHits() {
+        // lane 0 default pool: rank 2 = 41, rank 4 = 45. SWAP + 8/8 ⇒ a second drum every step; UP walks 41,45,41,45,…
+        var l = drumLine(note: 36); l.swapOn = true; l.swapMode = .swap; l.swapHits = 8; l.swapOf = 8
+        var lit = [Bool](repeating: false, count: 8); lit[1] = true; lit[3] = true; l.drumPoolLit = lit   // ranks 2 & 4
+        l.notesOrderChain = [EuclideousOrderChip(value: .up, hits: 4)]
+        let notes = run(state([l]), beats: 16).laneNotes(0)
+        XCTAssertGreaterThanOrEqual(notes.count, 8)
+        XCTAssertEqual(Set(notes), Set([41, 45]), "only the two lit ranks' notes sound")
+        XCTAssertEqual(Array(notes.prefix(4)), [41, 45, 41, 45], "UP alternates the two lit ranks, one per hit")
     }
 }

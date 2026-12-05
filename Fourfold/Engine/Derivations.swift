@@ -13726,6 +13726,52 @@ func euclideousDrumPoolDefault(lane: Int) -> [UInt8] { euclideousDrumPoolDefault
 func euclideousDrumPoolLitDefault(lane: Int) -> [Bool] {
     var l = [Bool](repeating: false, count: 8); l[euclideousDrumPoolLitIndex[max(0, min(3, lane))]] = true; return l
 }
+
+/// DRUM POOL ferry (2026-12-05) §2.2 — the CLOSED-FORM "stack step s": the number of second-drum notes this lane has SENT
+/// since its rhythm origin, counted BEFORE the current one (0-based). The second drum fires at a target tick whose source is
+/// `srcTick`; s = the count of PICKED sources in `[originTick, srcTick)` (`euclideousSwapSourcePicked`, the SAME predicate the
+/// Router fires on). A delayed note and two-sources-on-one-target are counted once (each source tick is one pick); the count
+/// resets at a transport edge and a RESETS rhythm restart because `originTick` is the lane's rhythm origin at `srcTick`. Within
+/// one rhythm segment the pick pattern is periodic with `T = cycleLen·of` ticks (a multiple of the rhythm cycle AND of the
+/// `of`-hit mask realignment for HITS/MISSES/PASSES), so s = (full periods)·(picks per period) + (picks in the partial span) —
+/// bounded to ≤ 2·T predicate calls regardless of how long the segment has run. No new render-thread state (invariant 2).
+func euclideousDrumStackStep(srcTick: Int64, originTick: Int64,
+                             count: EuclideousSwapCount, first: Bool, mid: Bool, last: Bool,
+                             mask: UInt32, of: Int, buf: [Bool], n: Int, dir: EuclidDir,
+                             cycleLen: Int, cycleHits: Int, sub: Double, chains: EuclideousLaneRestartChains) -> Int64 {
+    guard srcTick > originTick else { return 0 }
+    let T = Int64(max(1, cycleLen) * max(1, of))
+    @inline(__always) func picks(_ a: Int64, _ b: Int64) -> Int64 {   // picked sources in [a, b)
+        guard b > a else { return 0 }
+        var c: Int64 = 0, t = a
+        while t < b {
+            if euclideousSwapSourcePicked(sourceTick: t, count: count, first: first, mid: mid, last: last, mask: mask, of: of,
+                                          buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains).picked { c += 1 }
+            t += 1
+        }
+        return c
+    }
+    let span = srcTick - originTick
+    let F = span / T, r = span % T
+    let perPeriod = picks(originTick, originTick + T)
+    return F * perPeriod + picks(originTick, originTick + r)
+}
+
+/// §2.3 — the second drum's NOTE at stack step `s`: run the lane's ORDER chain over the LIT ranks (rank order) at position `s`,
+/// VOICES forced to 1 (nil voicesChain ⇒ the resolver's default), no repeat roles (§2.3) and no SPREAD/BASS (§3.5); the one
+/// resolved rank's `drumPool` note. With one lit rank every note is that rank's note. `lit`/`pool` are the resolved arrays.
+func euclideousDrumStackNote(lit: [Bool], pool: [UInt8], orderChain: [EuclideousOrderChip]?,
+                             shiftStart: Int, driftOn: Bool, driftStep: Int, lane: Int, step s: Int64) -> UInt8 {
+    var litOrder = EuclideousLitOrder()
+    for k in 0..<min(8, lit.count) where lit[k] { litOrder.append(k) }   // §2.3 lit ranks in rank order (position k = rank k+1)
+    guard litOrder.count > 0 else { return pool.first ?? 36 }            // §1.1 guarantees ≥1 lit; safety fallback
+    let hit = euclideousRowsResolve(orderChain: orderChain, voicesChain: nil, spreadChain: nil,
+                                    litOrder: litOrder, roles: 0, bassOn: false, bassMode: .hold,
+                                    shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep, lane: lane, hitOrdinal: max(0, s))
+    let rank = hit.count > 0 ? hit[0] : (litOrder[0] + 1)   // VOICES 1 ⇒ one rank; fall back to the lowest lit rank
+    let idx = max(1, min(8, rank)) - 1
+    return idx < pool.count ? pool[idx] : (pool.first ?? 36)
+}
 /// §3.2 — VARIATION level from the index (0 … 6, neutral 0).
 func euclideousDrumVariationLevel(step: Int) -> Int { max(0, min(6, step)) }
 /// §3.2 — the change probability as a percent: 8 × level.
