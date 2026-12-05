@@ -979,6 +979,10 @@ struct EuclidLine: Codable, Equatable {
     var drumRungHi: Int? = nil                         // §1.2 default 6 — the rung for riff rank 8 (DRUM range MAX)
     var swapRungLo: Int? = nil                         // §1.2 default 3 — the second drum's range MIN
     var swapRungHi: Int? = nil                         // §1.2 default 6 — the second drum's range MAX
+    // DRUM POOL ferry (2026-12-05) §1.1: a DRUM lane's pool of 8 drums + which are lit. Additive-Optional, saved; NOT lane-lock.
+    // Read at EMIT (baked into EuclideousKitSnap, like swapNote). No migration (§0.2) — nil decodes to the §1.2 per-lane GM defaults.
+    var drumPool: [UInt8]? = nil                       // §1.1 8 notes 0…127; nil ⇒ euclideousDrumPoolDefault(lane)
+    var drumPoolLit: [Bool]? = nil                     // §1.1 8 flags, ≥1 true; nil ⇒ the §1.2 single lit rank per lane
     var riffNudgeResolved: Int { max(-20, min(20, riffNudge ?? 0)) }
     var stackNudgeResolved: Int { max(-20, min(20, stackNudge ?? 0)) }
     // FILL · DRUMS resolvers (§1.1/§1.2).
@@ -992,6 +996,15 @@ struct EuclidLine: Codable, Equatable {
     var drumRungHiResolved: Int { max(1, min(8, drumRungHi ?? 6)) }
     var swapRungLoResolved: Int { max(1, min(8, swapRungLo ?? 3)) }
     var swapRungHiResolved: Int { max(1, min(8, swapRungHi ?? 6)) }
+    // DRUM POOL resolvers (§1.2 per-lane GM defaults; §5.2's remap-on-create is a no-op — the template table has no GM-drum identity, §5.3).
+    func drumPoolResolved(lane: Int) -> [UInt8] {
+        if let p = drumPool, p.count == 8 { return p }
+        return euclideousDrumPoolDefault(lane: lane)
+    }
+    func drumPoolLitResolved(lane: Int) -> [Bool] {
+        if let l = drumPoolLit, l.count == 8, l.contains(true) { return l }
+        return euclideousDrumPoolLitDefault(lane: lane)
+    }
     /// §1.4 — a DRUM lane's neutral fill (⇒ `fillRuns` false ⇒ no fill region): MAIN only, RUN, plus the shared fields at their
     /// no-op (SWELL 0, HITS KEEP, ROLL 0, no BREAK, no LAND). The melodic ORDER/NOTES/RANKS are ignored on a DRUM lane.
     var fillDrumNeutral: Bool { fillSpeedMultiplier == 1 && fillCurveResolved == .steady && fillDrumsResolved == [.main] && fillDrumOrderResolved == .run && fillSwellResolved == 0 && fillHitsResolved == .keep && fillRollResolved == 0 && !fillBreakResolved && !fillLandResolved }
@@ -1712,6 +1725,9 @@ extension EuclidLine {
         drumRungHi = (try? c.decodeIfPresent(Int.self, forKey: .drumRungHi)).flatMap { $0 }
         swapRungLo = (try? c.decodeIfPresent(Int.self, forKey: .swapRungLo)).flatMap { $0 }
         swapRungHi = (try? c.decodeIfPresent(Int.self, forKey: .swapRungHi)).flatMap { $0 }
+        // DRUM POOL ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — nil ⇒ the §1.2 per-lane GM defaults.
+        drumPool = (try? c.decodeIfPresent([UInt8].self, forKey: .drumPool)).flatMap { $0 }
+        drumPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .drumPoolLit)).flatMap { $0 }
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.
         notesLitOrder = nil

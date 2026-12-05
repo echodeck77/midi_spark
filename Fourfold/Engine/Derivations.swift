@@ -13713,6 +13713,19 @@ func euclideousDrumIntensityShift(step: Int) -> Int { max(0, min(6, step)) - 3 }
 /// then clamped — above 8 plays 8, below 1 plays NOTHING (nil ⇒ the hit drops). The riff, the riff shift and the stack ranks no
 /// longer affect a drum lane (a following accent ferry replaces the flat base 4). VARIATION is not wired yet (deferred).
 @inline(__always) func euclideousDrumPlayedRank(intensityShift s: Int) -> Int? { let r = 4 + s; return r < 1 ? nil : min(8, r) }
+// DRUM POOL ferry (2026-12-05) §1.2 — the default per-lane pool (GM, ranks 1…8 low→high energy) and its single lit rank.
+// The lit rank is today's default second drum (35/37/46/38), so a fresh lane plays exactly as before until more are lit.
+private let euclideousDrumPoolDefaults: [[UInt8]] = [
+    [35, 41, 43, 45, 47, 48, 50, 49],   // lane 1, lit rank 1 (35)
+    [37, 75, 76, 40, 39, 54, 56, 55],   // lane 2, lit rank 1 (37)
+    [44, 46, 51, 59, 53, 55, 49, 57],   // lane 3, lit rank 2 (46)
+    [38, 70, 69, 54, 60, 61, 63, 64],   // lane 4, lit rank 1 (38)
+]
+private let euclideousDrumPoolLitIndex: [Int] = [0, 0, 1, 0]   // §1.2 the one lit rank per lane (0-based)
+func euclideousDrumPoolDefault(lane: Int) -> [UInt8] { euclideousDrumPoolDefaults[max(0, min(3, lane))] }
+func euclideousDrumPoolLitDefault(lane: Int) -> [Bool] {
+    var l = [Bool](repeating: false, count: 8); l[euclideousDrumPoolLitIndex[max(0, min(3, lane))]] = true; return l
+}
 /// §3.2 — VARIATION level from the index (0 … 6, neutral 0).
 func euclideousDrumVariationLevel(step: Int) -> Int { max(0, min(6, step)) }
 /// §3.2 — the change probability as a percent: 8 × level.
