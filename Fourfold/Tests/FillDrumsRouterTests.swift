@@ -26,7 +26,7 @@ final class FillDrumsRouterTests: XCTestCase {
                               dyn: UInt8 = 0, velAbs: Int = 100,
                               riffMask: UInt8 = 0b0001, notesMask: UInt8 = 0b0100) -> EuclidLine {
         var l = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_8, useRiff: true, riffOn: true, sourceMode: .midi)
-        l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.dyn = dyn
+        l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.drumPool = [UInt8](repeating: 38, count: 8); l.dyn = dyn   // DRUM POOL (ferry 2026-12-05): the 2ND drum's note is the lit pool rank now, not swapNote — fill the pool with 38 so the fill 2ND = the expected 38
         l.notesOn = true; l.velocityAbsolute = velAbs
         l.riffOutMask = riffMask; l.notesOutMask = notesMask
         l.fillOn = true; l.fillBars = armed                               // fillLength nil ⇒ BAR = whole-bar region (F = bar start, E = bar end)

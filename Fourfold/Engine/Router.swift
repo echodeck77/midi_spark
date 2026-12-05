@@ -5168,7 +5168,7 @@ final class Router {
                                             switch pick {
                                             case .main:   if riffOn  { addPitch(drumNote, vel: nrm, gate: gate, rank: rk) }                                                            // MAIN → RIFF part
                                             case .third:  if riffOn  { addPitch(Int(euclideousKit.fillThird(lineIndex)), vel: nrm, gate: gate, rank: rk) }                              // THIRD (fill-only) → RIFF part
-                                            case .second: if notesOn { addPitch(Int(euclideousKit.swapNote[lineIndex]), vel: nrm, gate: notesGate, notesLayer: true, rank: rkSecond) }  // SECOND → STACK part (DRUM RIFF §2.7: the second drum takes the SWAP range's rung; no secondDrumPitchIdx — the fill SECOND engages no flam/roll/MISSES)
+                                            case .second: if notesOn { addPitch(Int(euclideousDrumStackNote(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex), orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, step: 0)), vel: nrm, gate: notesGate, notesLayer: true, rank: rkSecond) }  // DRUM POOL §6.2: the FILL 2ND plays the §2.3 note (step 0, no advance), not swapNote; SWAP range's rung; no flam/roll/MISSES
                                             }
                                             if !ph.rawIsHit { euclideousFillGapsCount[lineIndex] += 1 }   // §2.3 GAPS: count sounding base-rest slots so the non-hit cycle advances
                                         }

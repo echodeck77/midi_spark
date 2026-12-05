@@ -244,7 +244,7 @@ func euclideousFillDrumRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, 
     let originTick = Int64((originBeat / cfg.sub).rounded(.down))
     let normalV = max(1, min(127, euclideousDrumRoleVelocity(.normal, dyn: line.dynResolved)))
     let accentV = max(1, min(127, euclideousDrumRoleVelocity(.accent, dyn: line.dynResolved)))
-    let mainNote = Int(euclideousDrumNote(line, lane: lane)), secondNote = Int(line.swapNoteResolved(lane: lane)), thirdNote = Int(line.fillThirdResolved)
+    let mainNote = Int(euclideousDrumNote(line, lane: lane)), secondNote = Int(euclideousDrumStackDisplayNote(line: line, lane: lane)), thirdNote = Int(line.fillThirdResolved)   // DRUM POOL §6.2: the 2ND preview shows the §2.3 note
     func rowOf(_ k: EuclideousFillDrumKind) -> Int { switch k { case .third: return 0; case .second: return 1; case .main: return 2 } }
     func noteOf(_ k: EuclideousFillDrumKind) -> Int { switch k { case .third: return thirdNote; case .second: return secondNote; case .main: return mainNote } }
     // the previous bar's LAND: this bar's first step strikes MAIN + THIRD (the forced rejoin, §2.6).

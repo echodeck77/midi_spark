@@ -296,7 +296,7 @@ enum EuclideousFillDrumToggle: Int, CaseIterable { case main = 0, second = 1, th
 }
 /// The drum note each toggle displays: MAIN = the lane's drum note, 2ND = its swap note, 3RD = the fill-only third. Read-only for MAIN/2ND (set elsewhere); 3RD is edited in its own field.
 func euclideousFillDrumToggleNote(_ t: EuclideousFillDrumToggle, line: EuclidLine, lane: Int) -> Int {
-    switch t { case .main: return Int(euclideousDrumNote(line, lane: lane)); case .second: return Int(line.swapNoteResolved(lane: lane)); case .third: return Int(line.fillThirdResolved) }
+    switch t { case .main: return Int(euclideousDrumNote(line, lane: lane)); case .second: return Int(euclideousDrumStackDisplayNote(line: line, lane: lane)); case .third: return Int(line.fillThirdResolved) }   // DRUM POOL §6.1: 2ND shows the §2.3 note
 }
 /// Toggle a drum bit (§1.2: the set may go empty here; `fillDrumsResolved` then reads MAIN — the UI shows MAIN lit again).
 func euclideousFillDrumToggleSet(_ t: EuclideousFillDrumToggle, _ line: inout EuclidLine) {

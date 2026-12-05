@@ -13735,7 +13735,7 @@ func euclideousDrumPoolLitDefault(lane: Int) -> [Bool] {
 /// one rhythm segment the pick pattern is periodic with `T = cycleLen·of` ticks (a multiple of the rhythm cycle AND of the
 /// `of`-hit mask realignment for HITS/MISSES/PASSES), so s = (full periods)·(picks per period) + (picks in the partial span) —
 /// bounded to ≤ 2·T predicate calls regardless of how long the segment has run. No new render-thread state (invariant 2).
-func euclideousDrumStackStep(srcTick: Int64, originTick: Int64,
+@inline(never) func euclideousDrumStackStep(srcTick: Int64, originTick: Int64,
                              count: EuclideousSwapCount, first: Bool, mid: Bool, last: Bool,
                              mask: UInt32, of: Int, buf: [Bool], n: Int, dir: EuclidDir,
                              cycleLen: Int, cycleHits: Int, sub: Double, chains: EuclideousLaneRestartChains) -> Int64 {
@@ -13760,7 +13760,9 @@ func euclideousDrumStackStep(srcTick: Int64, originTick: Int64,
 /// §2.3 — the second drum's NOTE at stack step `s`: run the lane's ORDER chain over the LIT ranks (rank order) at position `s`,
 /// VOICES forced to 1 (nil voicesChain ⇒ the resolver's default), no repeat roles (§2.3) and no SPREAD/BASS (§3.5); the one
 /// resolved rank's `drumPool` note. With one lit rank every note is that rank's note. `lit`/`pool` are the resolved arrays.
-func euclideousDrumStackNote(lit: [Bool], pool: [UInt8], orderChain: [EuclideousOrderChip]?,
+// @inline(never): keeps euclideousRowsResolve's LARGE stack frame OUT of runEuclidLine's — inlining it there overflowed the
+// 544 K OOP render-thread stack (device crash 2026-12-05; macOS/sim tests can't catch it, their stacks are far larger).
+@inline(never) func euclideousDrumStackNote(lit: [Bool], pool: [UInt8], orderChain: [EuclideousOrderChip]?,
                              shiftStart: Int, driftOn: Bool, driftStep: Int, lane: Int, step s: Int64) -> UInt8 {
     var litOrder = EuclideousLitOrder()
     for k in 0..<min(8, lit.count) where lit[k] { litOrder.append(k) }   // §2.3 lit ranks in rank order (position k = rank k+1)
@@ -13771,6 +13773,15 @@ func euclideousDrumStackNote(lit: [Bool], pool: [UInt8], orderChain: [Euclideous
     let rank = hit.count > 0 ? hit[0] : (litOrder[0] + 1)   // VOICES 1 ⇒ one rank; fall back to the lowest lit rank
     let idx = max(1, min(8, rank)) - 1
     return idx < pool.count ? pool[idx] : (pool.first ?? 36)
+}
+
+/// §6.1/§6.2 — the single note the second drum's readers show (MIX tile, FILL 2ND, strip chips, VoiceOver) and FILL plays:
+/// the §2.3 note at step 0 (the next pick from the start of the ORDER walk over the lit ranks), WITHOUT advancing s. With one
+/// lit rank it is that rank's note. (A per-lane "most recent played" tracker is a deferred display nicety — §6.1's first option.)
+func euclideousDrumStackDisplayNote(line: EuclidLine, lane: Int) -> UInt8 {
+    euclideousDrumStackNote(lit: line.drumPoolLitResolved(lane: lane), pool: line.drumPoolResolved(lane: lane),
+                            orderChain: line.notesOrderChainResolved, shiftStart: line.notesShiftStartResolved,
+                            driftOn: line.notesDriftOnResolved, driftStep: line.notesDriftStepResolved, lane: lane, step: 0)
 }
 /// §3.2 — VARIATION level from the index (0 … 6, neutral 0).
 func euclideousDrumVariationLevel(step: Int) -> Int { max(0, min(6, step)) }

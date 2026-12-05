@@ -110,7 +110,7 @@ final class FillDrumsTests: XCTestCase {
     }
     func testDrumRollBarRunMirrorsPicks() {
         var l = EuclidLine(target: 0, pulses: 8, steps: 8, useRiff: true, riffOn: true, sourceMode: .midi)
-        l.rate = .r1_8; l.gate = 0.5; l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.fillThird = 49; l.notesOn = false
+        l.rate = .r1_8; l.gate = 0.5; l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.drumPool = [UInt8](repeating: 38, count: 8); l.fillThird = 49; l.notesOn = false
         l.fillOn = true; l.fillBars = [Bool](repeating: true, count: 8); l.fillDrums = [.main, .second, .third]; l.fillDrumOrder = .run; l.fillHits = .all
         let bar = euclideousFillRollBar(cfg: drumRollCfg(l), line: l, lane: 0, pool: [60, 62, 64], riffOct: 0, baseVel: 90, ranks: [1, 2, 3, 4, 5, 6, 7, 8], bar: 0, beatsPerBar: 4, originBeat: 0)
         let fills = bar.notes.filter { $0.fill }.sorted { $0.onset < $1.onset }
@@ -120,7 +120,7 @@ final class FillDrumsTests: XCTestCase {
     }
     func testDrumRollBarLandAddsThird() {
         var l = EuclidLine(target: 0, pulses: 8, steps: 8, useRiff: true, riffOn: true, sourceMode: .midi)
-        l.rate = .r1_8; l.gate = 0.5; l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.fillThird = 49; l.notesOn = false
+        l.rate = .r1_8; l.gate = 0.5; l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.drumPool = [UInt8](repeating: 38, count: 8); l.fillThird = 49; l.notesOn = false
         l.fillOn = true; l.fillBars = [true] + [Bool](repeating: false, count: 7); l.fillDrums = [.main]; l.fillLand = true; l.fillHits = .all
         let bar1 = euclideousFillRollBar(cfg: drumRollCfg(l), line: l, lane: 0, pool: [60], riffOct: 0, baseVel: 90, ranks: [1, 2, 3, 4, 5, 6, 7, 8], bar: 1, beatsPerBar: 4, originBeat: 0)
         let atLand = bar1.notes.filter { abs($0.onset - 4.0) < 1e-6 }
@@ -130,7 +130,7 @@ final class FillDrumsTests: XCTestCase {
 
     // §3.3 (slice 4) — a toggle flips its drum bit; emptying the set stores nil (resolves to MAIN); each toggle reads its own note.
     func testTabDrumToggleSetAndNotes() {
-        var l = EuclidLine(noteSel: .all); l.laneMode = .drum; l.drumNote = 40; l.swapNote = 44; l.fillThird = 51
+        var l = EuclidLine(noteSel: .all); l.laneMode = .drum; l.drumNote = 40; l.swapNote = 44; l.drumPool = [UInt8](repeating: 44, count: 8); l.fillThird = 51
         XCTAssertEqual(euclideousFillDrumToggleNote(.main, line: l, lane: 0), 40)
         XCTAssertEqual(euclideousFillDrumToggleNote(.second, line: l, lane: 0), 44)
         XCTAssertEqual(euclideousFillDrumToggleNote(.third, line: l, lane: 0), 51)

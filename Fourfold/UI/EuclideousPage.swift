@@ -3104,7 +3104,7 @@ struct EuclideousPage: View {
                                        swapOn: line.laneModeResolved == .drum && line.swapOnResolved,   // DRUM SWAP §4: mark the hits the swap takes; shares the engine's euclideousSwapActive
                                        swapMask: euclideousSwapPattern(hits: line.swapHitsResolved, of: line.swapOfResolved, offset: line.swapOffsetResolved, custom: line.swapCustomResolved), swapOf: line.swapOfResolved,
                                        swapLayer: line.swapModeResolved == .layer,   // AMENDMENT 1 §4.1: LAYER → filled + white border; SWAP → hollow
-                                       swapNote: Int(line.swapNoteResolved(lane: idx)),   // DRUM SWAP VISUAL §2: the chip's number
+                                       swapNote: Int(line.laneModeResolved == .drum ? euclideousDrumStackDisplayNote(line: line, lane: idx) : line.swapNoteResolved(lane: idx)),   // DRUM POOL §6.1: a drum lane's second-drum chip shows the §2.3 note (per-target s is a deferred nicety; one lit rank is exact)
                                        swapCount: line.swapCountResolved, swapFirst: line.swapPassFirstResolved, swapMid: line.swapPassMidResolved, swapLast: line.swapPassLastResolved, swapDelay: line.swapDelayResolved,   // DRUM COUNT (+AMENDMENT 1) §4: the strip draws the second drum at its target
                                        name: stripNoteName)
         // VoiceOver (§6): read the sweep the lane is on at this body (PING-PONG has two); the note at a written rank is the riff grid's row name, a pitch is spoken as the NOTES tab's keys speak it

@@ -322,7 +322,7 @@ struct EuclideousMixV2BandView: View {
         func own(_ e: EuclideousMixV2Element) -> Double { euclideousMixV2OwnOpacity(laneDimmed: laneDim, partDimmed: partDim || inert, element: e) }
         let holdDim = !heldOutputs.isEmpty && !heldOutputs.contains { o in mask & (UInt8(1) << UInt8(o)) != 0 }
         let drumNote = euclideousDrumNote(line, lane: lane)
-        let pitchNote = second ? line.swapNoteResolved(lane: lane) : drumNote
+        let pitchNote = second ? euclideousDrumStackDisplayNote(line: line, lane: lane) : drumNote   // DRUM POOL §6.1: the SECOND DRUM tile shows the §2.3 note (the next ORDER pick over the lit pool), not swapNote
         return ZStack(alignment: .topLeading) {
             EuclideousMixV2SoloButton(lane: lane, part: partIndex, notes: second, latched: (input.partSoloLatched >> UInt8(partIndex)) & 1 != 0, drumFrames: f,
                                       onDown: { callbacks.partSoloDown(partIndex) }, onUp: { callbacks.partSoloUp(partIndex, $0) })

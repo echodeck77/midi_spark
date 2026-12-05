@@ -22,7 +22,7 @@ final class MixDrumsRouterTests: XCTestCase {
                           riffNudge: Int = 0, stackNudge: Int = 0) -> EuclidLine {
         var l = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_4, useRiff: true, riffOn: true, sourceMode: .midi)
         l.laneMode = .drum; l.drumNote = drumNote
-        l.swapOn = true; l.swapMode = swap; l.swapNote = swapNote; l.swapHits = 8; l.swapOf = 8   // every step a swap source ⇒ every hit layers/swaps
+        l.swapOn = true; l.swapMode = swap; l.swapNote = swapNote; l.drumPool = [UInt8](repeating: swapNote, count: 8); l.swapHits = 8; l.swapOf = 8   // every step a swap source ⇒ every hit layers/swaps (DRUM POOL: the 2nd note is the lit pool rank now — fill the pool with swapNote)
         l.notesOn = true
         l.velocityAbsolute = riffVel; l.notesVelocity = notesVel; l.gate = riffGate; l.notesGate = notesGate
         l.riffOutMask = riffMask; l.notesOutMask = notesMask
