@@ -1778,6 +1778,7 @@ struct EuclideousPage: View {
     private var resetsAllOpenSlot: Int? { if case let .all(s) = resetsStripOpen { return s }; return nil }
     private func toggleResetsAllStrip(slot: Int) { let t = EuclideousResetsStripTarget.all(slot: slot); resetsStripOpen = (resetsStripOpen == t) ? nil : t }
     @State private var riffSourcePickerLane: Int? = nil   // RIFF SOURCE ferry (§6): the lane whose riff-source picker is open (one at a time, §6.10). Ephemeral, never saved.
+    @State private var drumRangeTapAt: [Int: Date] = [:]   // DRUM RIFF §3.5: the last tap time per range well (key = lane·2 + swap), for the manual double-tap (the file's convention, not a sibling TapGesture). Ephemeral.
     private func closeOtherRiffPickerOverlays(except idx: Int) { stepsPickerLane = nil; restartEditorLane = nil; notesPickerOpen.removeAll() }   // §6.1: the picker replaces the tile/walk/MOVE area; close the other card overlays
     @State private var restartEditorOpenedFromRhythm = true   // RESTART UNITS: which tile opened the editor (VoiceOver focus goes to its section, and back to the tile on close)
     @AccessibilityFocusState private var restartFocus: EuclideousRestartFocus?
@@ -7038,7 +7039,7 @@ struct EuclideousPage: View {
                 for k in 0..<P {
                     let colIdx = euclideousRiffColumn(ordinal: Int64(k), every: 1, direction: dir, length: len, stride: 1, shift: 0, columns: 8)
                     let rank = colIdx < stepRanks.count ? stepRanks[colIdx] : 0
-                    let rung = euclideousDrumRiffRung(rank: rank >= 1 ? rank : bandLo, lo: lo, hi: hi)
+                    let rung = rank >= 1 ? euclideousDrumRiffRung(rank: rank, lo: lo, hi: hi) : lo   // §2.4 an empty column plays `lo` directly (matches the engine's `dLo` and the strip)
                     let x = k < grid.xs.count ? grid.xs[k] : CGFloat(k) * (w + 2.5)
                     for r in 0..<8 {
                         let rc = 8 - r   // the rung this cell represents (top = 8)
@@ -7121,18 +7122,21 @@ struct EuclideousPage: View {
 
     /// §3.5 — the range band: two wells (DRUM + SWAP/LAYER), 4 apart, each 8 rung cells with a nearer-of-lo/hi drag and double-tap→3–6.
     private func drumRiffRangeBand(_ idx: Int, _ line: EuclidLine, _ accent: Color, layout: EuclideousRiffTabLayout) -> some View {
-        riffBandFrame(dim: false) {
+        let on = line.drumRiffInResolved
+        return riffBandFrame(dim: false) {
             HStack(spacing: 4) {
-                drumRiffRangeWell(idx, accent, key: "DRUM", lo: line.drumRungLoResolved, hi: line.drumRungHiResolved, inert: false,
+                drumRiffRangeWell(idx, accent, wellKey: idx * 2, key: "DRUM", lo: line.drumRungLoResolved, hi: line.drumRungHiResolved, inert: false, on: on,
                                   set: { lo, hi in edit(idx) { $0.drumRungLo = lo; $0.drumRungHi = hi } }).frame(maxWidth: .infinity)
-                drumRiffRangeWell(idx, accent, key: line.swapModeResolved == .layer ? "LAYER" : "SWAP",
-                                  lo: line.swapRungLoResolved, hi: line.swapRungHiResolved, inert: !line.swapOnResolved,
+                drumRiffRangeWell(idx, accent, wellKey: idx * 2 + 1, key: line.swapModeResolved == .layer ? "LAYER" : "SWAP",
+                                  lo: line.swapRungLoResolved, hi: line.swapRungHiResolved, inert: !line.swapOnResolved, on: on,
                                   set: { lo, hi in edit(idx) { $0.swapRungLo = lo; $0.swapRungHi = hi } }).frame(maxWidth: .infinity)
             }
         }
     }
-    private func drumRiffRangeWell(_ idx: Int, _ accent: Color, key: String, lo: Int, hi: Int, inert: Bool, set: @escaping (Int, Int) -> Void) -> some View {
+    private func drumRiffRangeWell(_ idx: Int, _ accent: Color, wellKey: Int, key: String, lo: Int, hi: Int, inert: Bool, on: Bool, set: @escaping (Int, Int) -> Void) -> some View {
         let valueShown = "\(lo)\u{2013}\(hi)"   // §3.5: lo first even when it is above hi ("6–2")
+        // §3.7: ONE dim — the well draws at 42 % when the riff is OUT or the second drum is off; the two never stack (dims never stack). OUT stays LIVE (hit-testing), SWAP-off is inert.
+        let dim = inert || !on
         return VStack(spacing: 2) {
             HStack {
                 Text(key).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
@@ -7154,13 +7158,22 @@ struct EuclideousPage: View {
                     }
                 }
                 .contentShape(Rectangle())
-                .highPriorityGesture(TapGesture(count: 2).onEnded { if !inert { set(3, 6) } })   // §3.5 double-tap ⇒ 3–6
-                .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                    guard !inert else { return }
-                    let cell = max(1, min(8, Int(g.location.x / (cw + gap)) + 1))
-                    let r = euclideousDrumRiffRangeTouch(cell: cell, lo: lo, hi: hi); set(r.lo, r.hi)
-                })
-            }.opacity(inert ? 0.42 : 1).allowsHitTesting(!inert)
+                // §3.5 ONE drag (minimumDistance 0): onChanged moves the nearer-of-lo/hi to the touched cell; a non-moving touch within 0.35 s of the
+                // previous one is a DOUBLE-TAP → reset 3–6 — detected manually in onEnded, NOT via a sibling TapGesture (this file's §168 convention).
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        guard !inert else { return }
+                        let cell = max(1, min(8, Int(g.location.x / (cw + gap)) + 1))
+                        let r = euclideousDrumRiffRangeTouch(cell: cell, lo: lo, hi: hi); set(r.lo, r.hi)
+                    }
+                    .onEnded { g in
+                        guard !inert else { return }
+                        guard abs(g.translation.width) < 8, abs(g.translation.height) < 8 else { drumRangeTapAt[wellKey] = nil; return }   // a real drag, not a tap
+                        let now = Date()
+                        if let last = drumRangeTapAt[wellKey], now.timeIntervalSince(last) < 0.35 { set(3, 6); drumRangeTapAt[wellKey] = nil }
+                        else { drumRangeTapAt[wellKey] = now }
+                    })
+            }.opacity(dim ? 0.42 : 1).allowsHitTesting(!inert)
         }
         .accessibilityElement(children: .ignore).accessibilityLabel("\(key.capitalized) range")
         .accessibilityValue(inert ? "off" : "\(lo) to \(hi)")
