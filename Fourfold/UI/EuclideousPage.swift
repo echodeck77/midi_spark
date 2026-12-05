@@ -11702,8 +11702,9 @@ struct EuclideousPage: View {
     private func stackCellNames(_ row: EuclideousStackRow, lane: Int) -> (name: String, spoken: String) {
         let line = lane < lines.count ? lines[lane] : EuclidLine(noteSel: .all)
         let lp = lane < lanePools.count ? lanePools[lane] : EuclideousLanePoolNotes()
-        if line.euclideousFixedLane, case .rank(let r) = row, r >= 1, r <= 8 {   // KIT/DRUM: the rank chips show the NOTE NUMBER (a DRUM lane's one drum note); better than a pitch name for drums
-            let n = Int(line.laneModeResolved == .drum ? euclideousDrumNote(line, lane: lane) : line.kitNotesResolved[r - 1])
+        if line.euclideousFixedLane, case .rank(let r) = row, r >= 1, r <= 8 {   // KIT/DRUM: the rank chips show the NOTE NUMBER
+            // DRUM POOL ferry (2026-12-05 §4.1): a DRUM lane's rank shows its OWN drumPool note (per rank), not the one drum note.
+            let n = Int(line.laneModeResolved == .drum ? line.drumPoolResolved(lane: lane)[r - 1] : line.kitNotesResolved[r - 1])
             return ("\(n)", "rank \(r), note \(n)")
         }
         if case .rank(let r) = row {   // §5.1: the SAME namer POOL uses, so a rank reads the same note on the grid and on POOL
@@ -11718,9 +11719,13 @@ struct EuclideousPage: View {
         let line = lane < lines.count ? lines[lane] : EuclidLine(noteSel: .all)
         let lp = lane < lanePools.count ? lanePools[lane] : EuclideousLanePoolNotes()
         let accent = laneAccents[lane % laneAccents.count]
-        let on = euclideousStackCellIsOn(line, row: row, poolCount: lp.count)
-        let position = row.position(poolCount: lp.count)
-        let (name, spoken) = names   // PERF: hoisted (see stackCellNames)
+        // DRUM POOL ferry (2026-12-05 §4): a DRUM column's rank rows light the pool (drumPoolLit); its TOP/TOP-1/TOP-2 rows are empty + inert (§4.3); no riff arrow / stack dots (§4.4).
+        let isDrum = line.laneModeResolved == .drum
+        let drumRank: Int? = { if isDrum, case .rank(let r) = row, r >= 1, r <= 8 { return r } else { return nil } }()
+        let drumInertTop = isDrum && drumRank == nil   // §4.3 a non-rank row on a drum lane
+        let on = isDrum ? (drumRank.map { line.drumPoolLitResolved(lane: lane)[$0 - 1] } ?? false) : euclideousStackCellIsOn(line, row: row, poolCount: lp.count)
+        let position = drumInertTop ? nil : row.position(poolCount: lp.count)
+        let (name, spoken) = drumInertTop ? ("", "empty") : names   // §4.3 a drum TOP row draws empty
         let poolCount = lp.count
         // STACK GRID LIVE §2: the NOTES part lights the cell while its rank sounds; a note-on glows it. Only while playing (stopped = rest + names, §6.2).
         // RIFF SHARES THE RANK (Paul 2026-11-22): a lit (ON) cell ALSO flashes when the RIFF part plays the same rank — incl. the §2.5 dedup that merges a lit notes pitch into the riff strike (the NOTES feed then has nothing). Only for ON cells, so an unlit rank the riff reads never lights a stack cell.
@@ -11747,7 +11752,7 @@ struct EuclideousPage: View {
         let look = euclideousStackCellLook(selected: on, sounding: sounding || heldCell, glowAgeSeconds: glowAge, reduceMotion: reduceMotion)
         // STACK GRID RIFF ARROW §2: lane `lane`'s riff reads this rank now → the arrow (its column + the REPEAT flag). Only a rank row whose rank is the ghost chip's gets one.
         var arrowChip: (column: Int, rank: Int, isRepeat: Bool)? = nil
-        if case .rank(let r) = row, let g = ghost, g.rank == r { arrowChip = (g.column, r, g.hollow) }
+        if !isDrum, case .rank(let r) = row, let g = ghost, g.rank == r { arrowChip = (g.column, r, g.hollow) }   // §4.4 no riff arrow on a drum column
         // §4.2: a lane whose NOTES part is silenced (per-part / lane solo) draws its rest cells, names and arrow at 42 %, once; nothing sounds then (the feed carries no outs for it).
         let dimmed = partSoloSilenced(lane, part: 1)
         // HELD RIBBON HIGHLIGHT (2026-11-17): while the STACK ribbon is held, the held rank's row keeps full strength and every other row fades (all four lanes — the hold overrides every lane).
@@ -11760,9 +11765,11 @@ struct EuclideousPage: View {
                 .contentShape(Rectangle())
                 .modifier(laneTapMod(lane, tapMaxSeconds: EuclideousRingPress.holdSeconds,
                                      onHold: position.map { pos in { (down: Bool) in   // Touch-down: audition this rank alone — light it, grey the lane's others, and tell the engine, immediately (no hold-threshold wait). Release restores; a quick tap also toggles (decided on release by elapsed time).
-                                         if down { stackAuditionLane = lane; stackAuditionPos = pos; onStackAudition(lane, pos) }
+                                         // DRUM POOL §4.2: a drum column auditions the rank's POOL note directly (no engine stack-override — a drum lane's stack isn't a melodic pool).
+                                         if let dr = drumRank { if down { onKitAudition(lane, Int(line.drumPoolResolved(lane: lane)[dr - 1]), 100) } }
+                                         else if down { stackAuditionLane = lane; stackAuditionPos = pos; onStackAudition(lane, pos) }
                                          else if stackAuditionLane == lane && stackAuditionPos == pos { stackAuditionLane = -1; stackAuditionPos = -1; onStackAudition(lane, nil) }
-                                     } }) { if position != nil { edit(lane) { _ = euclideousStackCellToggle(&$0, row: row, poolCount: poolCount) } } })
+                                     } }) { if let dr = drumRank { drumRankToggle(lane, dr - 1) } else if position != nil { edit(lane) { _ = euclideousStackCellToggle(&$0, row: row, poolCount: poolCount) } } })   // §4.2 drum: light/unlight the pool rank
                 .modifier(lockOutlineMod(lane, .noteKey(position ?? 0), accent))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Lane \(lane + 1), \(row.spoken), \(spoken)")
