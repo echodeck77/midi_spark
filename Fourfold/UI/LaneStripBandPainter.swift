@@ -56,6 +56,7 @@ struct EuclideousStripBandInput {
     /// hit looks (hollow / layer-white-border / white flash), the second-drum chips on the bottom (no stack footer, no rank marks).
     var drum: Bool = false
     var drumRole: EuclideousDrumRole? = nil
+    var drumRiffRungs: [Int]? = nil   // DRUM RIFF ferry (2026-12-05 §4.1): per step the MAIN rung (1…8) when the riff is IN; the top row draws a chip instead of the role glyph. nil ⇒ OUT.
     var playDrumOn: Bool = true    // §3.4: off ⇒ the role glyphs + the normal hits at 42 %
     var playSwapOn: Bool = true    // §3.4: off ⇒ the second-drum chips + the second-drum hits at 42 %
 }
@@ -326,8 +327,23 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
     // §5: the shared CC trace (over the cells, under the glyphs).
     if let cc = d.cc { laneStripDrawCC(&ctx, cc, playhead: cc.playhead) }
 
-    // §3.1 top row — the role glyph over each hit (no riff chips). AMENDMENT 1 §3.2: #AEB3BB at rest, #F2F4F7 while the hit sounds; dims with PLAY DRUM.
-    if let role = d.drumRole {
+    // §3.1 top row. DRUM RIFF ferry (2026-12-05 §4.1): with the riff IN (`drumRiffRungs` present) each main-sounding hit (NOT a
+    // swapped / vacated cell) wears a RUNG CHIP — 11 pt heavy #F2F4F7 on lane100 @ 25 %, radius 4, the row's height; a sounding
+    // hit takes the strip's sounding look (#F2F4F7 fill, ink text). Riff OUT (nil) ⇒ the role glyph as built.
+    if let rungs = d.drumRiffRungs {
+        let hH = d.frames.bands.hH, chipH = min(hH, 14), chipW: CGFloat = 16
+        for i in 0..<n where isHitCell(i) && !d.hits[i].swapVacated && !d.hits[i].swapped {
+            let rung = i < rungs.count ? rungs[i] : 0
+            guard rung >= 1 else { continue }   // a rest / unscaled cell shows nothing on top
+            let cx = d.frames.cells[i].midX
+            let frame = CGRect(x: cx - chipW / 2, y: d.frames.headerY + max(0, (hH - chipH) / 2), width: chipW, height: chipH)
+            let sounding = riffRing(i)
+            ctx.fill(RoundedRectangle(cornerRadius: 4).path(in: frame), with: .color((sounding ? Color(hex: 0xF2F4F7) : d.tint.opacity(0.25)).opacity(drumDim)))
+            let ink = (sounding ? Color(hex: 0x0D0F14) : Color(hex: 0xF2F4F7)).opacity(drumDim)
+            ctx.draw(ctx.resolve(Text("\(rung)").font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(ink)), at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
+        }
+    } else if let role = d.drumRole {
+        // AMENDMENT 1 §3.2: #AEB3BB at rest, #F2F4F7 while the hit sounds; dims with PLAY DRUM.
         for i in 0..<n where isHitCell(i) && !d.hits[i].swapVacated {   // DRUM COUNT §4.2: no role glyph over a vacated (moved-away) hit
             let colour = (riffRing(i) ? Color(hex: 0xF2F4F7) : Color(hex: 0xAEB3BB)).opacity(drumDim)
             drawDrumRoleGlyph(&ctx, centerX: d.frames.cells[i].midX, bandTop: d.frames.headerY, bandH: d.frames.bands.hH, role: role, colour: colour)
