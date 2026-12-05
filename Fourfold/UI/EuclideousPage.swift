@@ -4431,17 +4431,20 @@ struct EuclideousPage: View {
                 }
             }
         case .riff:
-            // RIFF SOURCE ferry (§6.1): the picker draws OVER the tile/walk/MOVE area (filled with the card colour) when open. Height ≈ §6.1's 130 at the reference (Row A top → MOVE band bottom), clamped to the body.
-            riffTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
-                .overlay(alignment: .top) {
-                    if riffSourcePickerLane == idx {
-                        riffSourcePicker(idx, width: fullWidth, height: min(contentAreaH, 130))
-                            .transition(.opacity)
+            // DRUM RIFF ferry (2026-12-05 §3): a DRUM lane's RIFF tab is the host-clock dynamics editor (live, not the inert dimmed
+            // melodic tab the DRUM LANE STRIP ferry left). A MELODIC lane keeps the melodic tab + its source-picker overlay.
+            if line.laneModeResolved == .drum {
+                drumRiffTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
+            } else {
+                // RIFF SOURCE ferry (§6.1): the picker draws OVER the tile/walk/MOVE area (filled with the card colour) when open. Height ≈ §6.1's 130 at the reference (Row A top → MOVE band bottom), clamped to the body.
+                riffTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
+                    .overlay(alignment: .top) {
+                        if riffSourcePickerLane == idx {
+                            riffSourcePicker(idx, width: fullWidth, height: min(contentAreaH, 130))
+                                .transition(.opacity)
+                        }
                     }
-                }
-                // DRUM LANE STRIP (ferry 2026-12-01, §4.2): on a DRUM lane the riff no longer drives the sound, so the whole RIFF tab draws at 42 % and takes no touches (its stored values are kept, just inert).
-                .opacity(line.laneModeResolved == .drum ? EuclideousLaneDimStyle.opacity : 1)
-                .allowsHitTesting(line.laneModeResolved != .drum)
+            }
         case .notes:
             notesTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
                 // DRUM LANE STRIP (ferry 2026-12-01, §4.2): on a DRUM lane the stack (NOTES) tab is redundant — drawn at 42 %, inert (values kept).
@@ -6922,6 +6925,245 @@ struct EuclideousPage: View {
             if paused { listenPausedOverlay(idx, line, label: "RIFF", width: fullWidth, height: contentAreaH) { $0.answerPitchOn = false } }
         }
     }
+    // MARK: - DRUM RIFF tab (ferry 2026-12-05 §3) — on a DRUM lane the RIFF tab is a host-clock dynamics / accent editor.
+    // The tile is IN/OUT; the WALK draws velocity bars with the range shown; EVERY replaces ADVANCE EVERY + STRIDE; the two
+    // ranges replace the NOTES band; LEN moves to OCT's place; OCT/SHIFT/TRANS/FLIP are not drawn (§1.3). MELODIC is unchanged.
+
+    /// §2.2/§4.3 (display): the riff column a DRUM lane plays NOW, from the UI beat. The display anchors at song position 0
+    /// and assumes 4/4 for the BAR unit (the engine re-anchors at the latest ALL reset and uses the host meter — exact there;
+    /// a brief post-ALL-reset / odd-meter display lag is device-owed).
+    private func drumRiffDisplayColumn(_ idx: Int, _ line: EuclidLine, beat: Double) -> Int {
+        let u = euclideousDrumRiffUnitSixteenths(line.drumRiffEveryResolved, beatsPerBar: 4)
+        return euclideousDrumRiffColumn(positionSixteenths: max(0, beat) * 4, unit16: u, direction: line.euclideousRiffDirResolved, length: line.riffLengthResolved)
+    }
+
+    /// §3 — the whole DRUM-lane RIFF tab. Same four rows as the melodic tab (tile+WALK · MOVE · ranges · A–D+LEN); only the
+    /// contents named in §3 change. The walk/MOVE/ranges/LEN dim to 42 % while the riff is OUT but stay live (§3.7); the tile
+    /// and the A–D tokens never dim.
+    private func drumRiffTabContent(_ idx: Int, _ line: EuclidLine, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat) -> some View {
+        let layout = euclideousRiffTabLayout(contentAreaH: contentAreaH, fullWidth: fullWidth, sp4: sp4)
+        let on = line.drumRiffInResolved
+        return VStack(spacing: layout.rowGap) {
+            HStack(spacing: 0) {
+                drumRiffTile(idx, line, accent, layout: layout)
+                Spacer().frame(width: 8)
+                drumRiffWalk(idx, line, accent, layout: layout).opacity(on ? 1 : 0.42)   // §3.7 walk dims OUT, stays live
+            }
+            .padding(.horizontal, layout.contentInset)
+            .frame(height: layout.rowAHeight)
+            drumRiffMoveBand(idx, line, accent, layout: layout).frame(height: layout.bandHeight).opacity(on ? 1 : 0.42)   // §3.7
+            drumRiffRangeBand(idx, line, accent, layout: layout).frame(height: layout.bandHeight)   // §3.7 wells dim per-well below (SWAP-off is its own 42 %)
+            drumRiffBottomRow(idx, line, accent, fullWidth: fullWidth - 2 * layout.contentInset, on: on)
+                .padding(.horizontal, layout.contentInset).frame(height: layout.outputRowHeight)
+        }
+    }
+
+    /// §3.1 — the tile: a tap toggles `drumRiffIn` (IN/OUT). Mini-grid thumbnail + the clock-column playing cell + "RIFF" / in|out.
+    private func drumRiffTile(_ idx: Int, _ line: EuclidLine, _ accent: Color, layout: EuclideousRiffTabLayout) -> some View {
+        let on = line.drumRiffInResolved
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 15, reduceMotion: reduceMotion), paused: !(clock.playing && on))) { tl in
+            let cur = (clock.playing && on) ? drumRiffDisplayColumn(idx, line, beat: walkTagBeat(at: tl.date)) : -1
+            let stepRanks = euclideousRiffStepRanks(ranks: effectiveGridRanks, invert: false, transpose: 0)   // §1.3 FLIP/TRANS not read on a drum lane
+            VStack(spacing: 0) {
+                Canvas { ctx, size in drumRiffDrawMiniGrid(&ctx, size: size, stepRanks: stepRanks, current: cur, accent: accent, on: on) }
+                    .frame(width: layout.gridSize, height: layout.gridSize).padding(.top, layout.gridTop)
+                HStack(spacing: 3) {
+                    Text("RIFF").font(.system(size: 9, weight: .heavy, design: .monospaced)).kerning(9 * 0.16).foregroundColor(Color(hex: on ? 0xF2F4F7 : 0x959BA6)).fixedSize()
+                    Text(on ? "IN" : "OUT").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x0D0F14))
+                        .padding(.horizontal, 4).padding(.vertical, 1)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(on ? lane100(accent) : Color(hex: 0x4A4E57)))
+                }.frame(height: layout.labelHeight).padding(.top, 2)
+                Spacer(minLength: 0)
+            }
+            .frame(width: layout.tileWidth, height: layout.rowAHeight)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+            .contentShape(Rectangle())
+            .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) },
+                                        action: { edit(idx) { $0.drumRiffIn = !$0.drumRiffInResolved } }))
+            .euclideousHelp("Riff IN: the drum riff sets each hit's accent. Tap to turn it off (OUT).")
+            .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Riff").accessibilityValue(on ? "in" : "out")
+        }
+    }
+    /// The tile's thumbnail: 8 rows × the riff columns; a written cell lit, the clock column ringed.
+    private func drumRiffDrawMiniGrid(_ ctx: inout GraphicsContext, size: CGSize, stepRanks: [Int], current: Int, accent: Color, on: Bool) {
+        let cols = 8, gap: CGFloat = 1
+        let cw = (size.width - CGFloat(cols - 1) * gap) / CGFloat(cols)
+        let ch = (size.height - 7 * gap) / 8
+        for c in 0..<cols {
+            let rank = c < stepRanks.count ? stepRanks[c] : 0
+            for r in 0..<8 {
+                let lit = rank >= 1 && (8 - r) <= rank   // fill from the bottom up to the written rank
+                let x = CGFloat(c) * (cw + gap), y = CGFloat(r) * (ch + gap)
+                let col = lit ? (on ? lane100(accent) : Color(hex: 0x6B707A)) : Color(hex: euclideousRiffWalkUnlitHex)
+                ctx.fill(Path(roundedRect: CGRect(x: x, y: y, width: cw, height: ch), cornerRadius: 1), with: .color(col))
+            }
+            if c == current {
+                let x = CGFloat(c) * (cw + gap)
+                ctx.stroke(Path(roundedRect: CGRect(x: x, y: 0, width: cw, height: size.height), cornerRadius: 1.5), with: .color(lane100(accent)), lineWidth: 1.5)
+            }
+        }
+    }
+
+    /// §3.2 — the WALK: velocity bars. Each column fills rungs 1…its DRUM-range rung; cells between lo…hi are #2A2D33, the rest unlit.
+    private func drumRiffWalk(_ idx: Int, _ line: EuclidLine, _ accent: Color, layout: EuclideousRiffTabLayout) -> some View {
+        let on = line.drumRiffInResolved
+        let dir = line.euclideousRiffDirResolved, len = line.riffLengthResolved
+        let P = min(16, max(1, euclideousDrumRiffCycleLength(direction: dir, length: len)))
+        let lo = line.drumRungLoResolved, hi = line.drumRungHiResolved
+        let stepRanks = euclideousRiffStepRanks(ranks: effectiveGridRanks, invert: false, transpose: 0)
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 15, reduceMotion: reduceMotion), paused: !(clock.playing && on))) { tl in
+            let cur = (clock.playing && on) ? drumRiffDisplayColumn(idx, line, beat: walkTagBeat(at: tl.date)) : -1
+            Canvas { ctx, size in
+                let grid = euclideousRiffWalkGrid(n: P, innerWidth: size.width)
+                let cell = layout.gridCell, gap = layout.gridGap, w = grid.columnWidth
+                let band = min(max(lo, hi), 8), bandLo = min(lo, hi)
+                for k in 0..<P {
+                    let colIdx = euclideousRiffColumn(ordinal: Int64(k), every: 1, direction: dir, length: len, stride: 1, shift: 0, columns: 8)
+                    let rank = colIdx < stepRanks.count ? stepRanks[colIdx] : 0
+                    let rung = euclideousDrumRiffRung(rank: rank >= 1 ? rank : bandLo, lo: lo, hi: hi)
+                    let x = k < grid.xs.count ? grid.xs[k] : CGFloat(k) * (w + 2.5)
+                    for r in 0..<8 {
+                        let rc = 8 - r   // the rung this cell represents (top = 8)
+                        let filled = rc <= rung
+                        let inBand = rc >= bandLo && rc <= band
+                        let y = CGFloat(r) * (cell + gap)
+                        let c: Color = filled ? (k == cur ? lane100(accent) : lane100(accent).opacity(0.7))
+                                               : (inBand ? Color(hex: 0x2A2D33) : Color(hex: euclideousRiffWalkUnlitHex))
+                        ctx.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: cell), cornerRadius: 1), with: .color(c))
+                    }
+                    let numY = layout.labelTop
+                    ctx.draw(Text("\(colIdx + 1)").font(.system(size: 7, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: 0x8A909A)),
+                             at: CGPoint(x: x + w / 2, y: numY + 5))
+                }
+            }
+        }
+        .frame(width: layout.walkWidth, height: layout.rowAHeight)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Walk")
+        .accessibilityValue("\(P) columns, range \(lo) to \(hi)")
+    }
+
+    /// §3.3 — the MOVE band: the direction control (drum variant: sets `riffDir` only, no on/off), then EVERY (5 segments + cycle readout).
+    private func drumRiffMoveBand(_ idx: Int, _ line: EuclidLine, _ accent: Color, layout: EuclideousRiffTabLayout) -> some View {
+        riffBandFrame(dim: false) {
+            HStack(spacing: 0) {
+                drumRiffDirectionControl(idx, line, accent).frame(width: 3 * layout.directionButtonWidth + 2 * 3)
+                Spacer().frame(width: 4)
+                drumRiffEveryTile(idx, line, accent).frame(maxWidth: .infinity)
+            }
+        }
+    }
+    /// §3.3 — the direction segments, drum variant: a tap sets `riffDir` (no riffOn / no IN-OUT toggle — the tile owns IN/OUT).
+    private func drumRiffDirectionControl(_ idx: Int, _ line: EuclidLine, _ accent: Color) -> some View {
+        func seg(_ kind: RiffDirectionKind, _ dir: RiffDir) -> some View {
+            let lit = line.euclideousRiffDirResolved == dir
+            return RiffDirectionIcon(kind: kind)
+                .stroke(Color(hex: FourfoldSelect.switchInk(lit)), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                .frame(width: 20, height: 14.67).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: 8).fill(lit ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
+                .contentShape(Rectangle())
+                .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) }, action: { edit(idx) { $0.riffDir = dir } }))
+                .accessibilityElement(children: .ignore).accessibilityLabel(riffDirectionName(kind)).accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+        }
+        return HStack(spacing: 2) { seg(.backward, .reverse); seg(.pingpong, .pingpong); seg(.forward, .forward) }
+            .padding(3).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+    }
+    /// §3.3/§3.4 — EVERY: key line "EVERY" + the cycle readout, then five segments S16·S8·S4·S2·BAR.
+    private func drumRiffEveryTile(_ idx: Int, _ line: EuclidLine, _ accent: Color) -> some View {
+        let every = line.drumRiffEveryResolved
+        let dir = line.euclideousRiffDirResolved
+        let n = euclideousDrumRiffCycleLength(direction: dir, length: line.riffLengthResolved)
+        let readout = euclideousDrumRiffCycleReadout(n: n, unit16: euclideousDrumRiffUnitSixteenths(every, beatsPerBar: 4), beatsPerBar: 4)
+        let order: [(EuclideousDrumRiffEvery, String)] = [(.s16, "1/16"), (.s8, "1/8"), (.s4, "1/4"), (.s2, "1/2"), (.bar, "BAR")]
+        return VStack(spacing: 2) {
+            HStack {
+                Text("EVERY").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
+                Spacer()
+                Text(readout).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
+            }.frame(height: 10)
+            HStack(spacing: 2) {
+                ForEach(order, id: \.0) { (e, lbl) in
+                    let sel = every == e
+                    Text(lbl).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: FourfoldSelect.switchInk(sel))).lineLimit(1).minimumScaleFactor(1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(sel ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
+                        .contentShape(Rectangle())
+                        .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) }, action: { edit(idx) { $0.drumRiffEvery = e } }))
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Every \(drumRiffEveryWord(e))").accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(4).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+        .accessibilityValue(readout)
+    }
+    private func drumRiffEveryWord(_ e: EuclideousDrumRiffEvery) -> String {
+        switch e { case .s16: return "sixteenth"; case .s8: return "eighth"; case .s4: return "quarter"; case .s2: return "half bar"; case .bar: return "bar" }
+    }
+
+    /// §3.5 — the range band: two wells (DRUM + SWAP/LAYER), 4 apart, each 8 rung cells with a nearer-of-lo/hi drag and double-tap→3–6.
+    private func drumRiffRangeBand(_ idx: Int, _ line: EuclidLine, _ accent: Color, layout: EuclideousRiffTabLayout) -> some View {
+        riffBandFrame(dim: false) {
+            HStack(spacing: 4) {
+                drumRiffRangeWell(idx, accent, key: "DRUM", lo: line.drumRungLoResolved, hi: line.drumRungHiResolved, inert: false,
+                                  set: { lo, hi in edit(idx) { $0.drumRungLo = lo; $0.drumRungHi = hi } }).frame(maxWidth: .infinity)
+                drumRiffRangeWell(idx, accent, key: line.swapModeResolved == .layer ? "LAYER" : "SWAP",
+                                  lo: line.swapRungLoResolved, hi: line.swapRungHiResolved, inert: !line.swapOnResolved,
+                                  set: { lo, hi in edit(idx) { $0.swapRungLo = lo; $0.swapRungHi = hi } }).frame(maxWidth: .infinity)
+            }
+        }
+    }
+    private func drumRiffRangeWell(_ idx: Int, _ accent: Color, key: String, lo: Int, hi: Int, inert: Bool, set: @escaping (Int, Int) -> Void) -> some View {
+        let valueShown = "\(lo)\u{2013}\(hi)"   // §3.5: lo first even when it is above hi ("6–2")
+        return VStack(spacing: 2) {
+            HStack {
+                Text(key).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
+                Spacer()
+                Text(inert ? "OFF" : valueShown).font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
+            }.frame(height: 12).accessibilityHidden(true)
+            GeometryReader { geo in
+                let cells = 8, gap: CGFloat = 3
+                let cw = (geo.size.width - CGFloat(cells - 1) * gap) / CGFloat(cells)
+                HStack(spacing: gap) {
+                    ForEach(0..<cells, id: \.self) { i in
+                        let rung = i + 1
+                        let inBand = rung >= min(lo, hi) && rung <= max(lo, hi)
+                        let edge = rung == lo || rung == hi
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(inBand ? lane100(accent).opacity(0.35 + 0.65 * Double(rung - 1) / 7) : Color(hex: 0x2A2D33))
+                            .overlay(edge ? RoundedRectangle(cornerRadius: 4).stroke(Color(hex: 0xF2F4F7), lineWidth: 1.5) : nil)
+                            .frame(width: cw)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                    guard !inert else { return }
+                    let cell = max(1, min(8, Int(g.location.x / (cw + gap)) + 1))
+                    let r = euclideousDrumRiffRangeTouch(cell: cell, lo: lo, hi: hi); set(r.lo, r.hi)
+                })
+            }.opacity(inert ? 0.42 : 1).allowsHitTesting(!inert)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(key.capitalized) range")
+        .accessibilityValue(inert ? "off" : "\(lo) to \(hi)").accessibilityAddTraits(.isButton)
+    }
+
+    /// §3.6 — the bottom row: A–D tokens (as built) + LEN in OCT's place; OCT is not drawn. §3.7: A–D never dims; LEN dims OUT but stays live.
+    private func drumRiffBottomRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, on: Bool) -> some View {
+        let gap = sp4
+        let outW = max(1, (fullWidth - gap) * 0.55)
+        return HStack(spacing: gap) {
+            partOutputToggles(idx, accent: accent, mask: line.riffOutMaskResolved(lane: idx), label: "Drum output") { l, o in
+                let own = UInt8(1) << UInt8(max(0, min(3, idx)))
+                let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o)
+                l.riffOutMask = m == own ? nil : m
+            }.frame(width: outW)
+            melodyStepper("LEN", value: line.riffLengthResolved, range: 1...8, width: max(1, fullWidth - outW - gap), help: "How many riff columns the walk loops over", lane: idx, keyOverValue: true) { v in edit(idx) { euclideousSetRiffLength(&$0, v) } }
+                .frame(width: max(1, fullWidth - outW - gap)).opacity(on ? 1 : 0.42)
+                .accessibilityElement(children: .ignore).accessibilityLabel("Length").accessibilityValue("\(line.riffLengthResolved)")
+        }
+    }
+
     /// §7 (LISTEN REBUILT, 2026-10-23): the opacity a borrowed tab's own content dims to underneath its
     /// paused-card overlay (replaces the old SHADOW-only 0.42).
     private enum EuclideousListenPauseMetrics { static let dimOpacity: Double = 0.18 }

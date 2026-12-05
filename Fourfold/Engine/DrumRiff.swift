@@ -41,6 +41,15 @@ import Foundation
     return max(1, min(8, rung))
 }
 
+/// §3.5: a range-well touch — moving whichever of `lo`/`hi` is NEARER the touched rung cell (a tie moves `hi`), to that cell.
+/// `cell` is the 1-based rung (1…8) the finger is on. Returns the new (lo, hi) — either may end up above the other (the flip, §2.4).
+func euclideousDrumRiffRangeTouch(cell: Int, lo: Int, hi: Int) -> (lo: Int, hi: Int) {
+    let c = max(1, min(8, cell))
+    let dLo = abs(c - lo), dHi = abs(c - hi)
+    if dLo < dHi { return (c, hi) }     // lo strictly nearer ⇒ move lo
+    return (lo, c)                       // hi nearer, or a tie ⇒ move hi
+}
+
 /// §3.4: the cycle readout for the EVERY band — the walk's whole duration `t = n × u` sixteenths.
 /// A multiple of the bar ⇒ "N BAR(S)"; else a multiple of 4 ⇒ "N BEAT(S)"; else "N/16".
 func euclideousDrumRiffCycleReadout(n: Int, unit16 u: Int, beatsPerBar: Double) -> String {
