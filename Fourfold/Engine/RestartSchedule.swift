@@ -71,6 +71,21 @@ func euclideousAllRestartAtOrBefore(beat: Double, barBeats: Double, chain: [UInt
     return best
 }
 
+/// DRUM RIFF (ferry 2026-12-05) §2.3: the latest ALL restart at or before `beat`, ALLOCATION-FREE (no `offsets` array) so it
+/// is safe to call per hit on the render thread — the drum riff re-anchors here. Same result as `euclideousAllRestartAtOrBefore`
+/// for a host-bar-line `beat` (iterates the chain inline like `euclideousAllRestartCount`). Empty chain / beat ≤ 0 ⇒ 0.
+func euclideousAllRestartAtOrBeforeNoAlloc(beat: Double, barBeats: Double, chain: [UInt8]) -> Double {
+    let total = euclideousAllTotalBars(chain)
+    guard total > 0, barBeats > 0, beat > schedEps else { return 0 }
+    let bars = Int((beat / barBeats) + 1e-6)                  // whole host bars elapsed
+    let periods = bars / total
+    let rem = bars % total
+    var bestOff = 0                                           // 0 = the period boundary (also a restart)
+    var acc = 0
+    for c in chain { acc += Int(c); if acc <= rem { bestOff = acc } else { break } }
+    return Double(periods * total + bestOff) * barBeats
+}
+
 /// The next ALL restart strictly after `beat` (nil ⇒ no ALL).
 func euclideousNextAllRestart(after beat: Double, barBeats: Double, chain: [UInt8]) -> Double? {
     let total = euclideousAllTotalBars(chain)

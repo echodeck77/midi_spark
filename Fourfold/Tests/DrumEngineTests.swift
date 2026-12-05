@@ -22,6 +22,7 @@ final class DrumEngineTests: XCTestCase {
     private func drumLine(note: UInt8, low: UInt8 = 40, high: UInt8 = 100, ramp: EuclideousDrumRamp = .up) -> EuclidLine {
         var l = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_4, useRiff: true, riffOn: true, sourceMode: .midi)
         l.gate = 0.5; l.laneMode = .drum; l.drumNote = note; l.drumLow = low; l.drumHigh = high; l.drumRamp = ramp
+        l.drumRiffIn = false   // DRUM RIFF (ferry 2026-12-05): these cases cover the OUT (INTENSITY/ladder) path, which §2.6 keeps byte-identical to pre-ferry; the IN path is in testDrumRiff*
         return l
     }
     private func state(_ lines: [EuclidLine]) -> PluginState {
@@ -240,6 +241,7 @@ final class DrumEngineTests: XCTestCase {
         var l = EuclidLine(target: 0, pulses: pulses, steps: steps, octave: 0, rate: .r1_4, useRiff: true, riffOn: true, sourceMode: .midi)
         l.gate = 0.5; l.laneMode = .drum; l.drumNote = note
         l.ladderRoles = Array(repeating: role, count: 8)
+        l.drumRiffIn = false   // DRUM RIFF: OUT — these cover the ladder role/flam/roll mechanism unchanged by the ferry
         return l
     }
     // Group ons into one-per-hit clusters (strikes within `gap` samples of the previous belong to the same hit).
@@ -558,5 +560,40 @@ final class DrumEngineTests: XCTestCase {
             let off = e.events.filter { $0.note == note && ($0.status == 0x80 || ($0.status == 0x90 && $0.vel == 0)) }.count
             XCTAssertEqual(on, off, "note \(note): every on has an off (no stuck note)")
         }
+    }
+
+    // MARK: - DRUM RIFF (ferry 2026-12-05) — the host-clock riff rung (§2.5, §6.7, §6.9)
+
+    /// a DRUM lane whose riff is IN with a FLAT range (lo == hi) plays EVERY hit at one rung regardless of the riff rank (§2.4).
+    func testDrumRiffFlatRangeIsOneLevel() {
+        var l = drumLine(note: 38); l.drumRiffIn = true
+        l.drumRungLo = 3; l.drumRungHi = 3
+        var roles = Array(repeating: EuclideousDrumRole.ghost, count: 8); roles[2] = .accent; l.ladderRoles = roles; l.dyn = 100   // rung 3 ⇒ ladder[2] = ACCENT; anything else ⇒ GHOST
+        let ons = run(state([l]), beats: 16).laneOns(0)
+        XCTAssertFalse(ons.isEmpty)
+        XCTAssertEqual(Set(ons.map { $0.vel }).count, 1, "a flat range pins the rung ⇒ one velocity across every hit")
+    }
+
+    /// a WIDE range (1…8) with an ascending ladder makes the riff drive the dynamics — more than one velocity across the hits (§2.5).
+    func testDrumRiffWideRangeVariesByRiffRank() {
+        var l = drumLine(note: 38); l.drumRiffIn = true
+        l.drumRungLo = 1; l.drumRungHi = 8
+        l.ladderRoles = [.ghost, .ghost, .ghost, .normal, .normal, .accent, .accent, .accent]; l.dyn = 100   // low rungs quiet, high rungs loud
+        let ons = run(state([l]), beats: 16).laneOns(0)
+        XCTAssertGreaterThan(Set(ons.map { $0.vel }).count, 1, "the riff rank scaled into a wide range varies the accent across hits")
+    }
+
+    /// §6.9 — VARIATION has NO effect on an IN lane (it is not rolled), and its full effect on an OUT lane (the control).
+    func testDrumRiffInIgnoresVariation() {
+        func variationLane(in inOn: Bool) -> EuclidLine {
+            var l = drumLine(note: 38); l.drumRiffIn = inOn
+            l.drumPadYParam = .variation; l.drumPadYValue = 6   // level 6 = 48% change chance (DROP removes a note-on OUT)
+            return l
+        }
+        let onsIN0  = run(state([{ var l = drumLine(note: 38); l.drumRiffIn = true; return l }()]), beats: 16).laneOns(0).count
+        let onsINv  = run(state([variationLane(in: true)]),  beats: 16).laneOns(0).count
+        let onsOUTv = run(state([variationLane(in: false)]), beats: 16).laneOns(0).count
+        XCTAssertEqual(onsINv, onsIN0, "IN: VARIATION drops nothing — same hit count with and without it")
+        XCTAssertLessThan(onsOUTv, onsIN0, "OUT (control): VARIATION drops some hits")
     }
 }

@@ -385,6 +385,20 @@ struct EuclideousKitSnap: Equatable {
     // FILL · DRUMS (ferry 2026-12-04, §1.1): the per-lane fill-only THIRD drum note, baked in SnapshotBuilder's DRUM case. The fill reads it at emit when the third drum is picked, and on LAND's downbeat. Default 49 ⇒ unused unless 3RD is lit / LAND is on.
     var fillThirdNote: [UInt8] = [49, 49, 49, 49]
     @inline(__always) func fillThird(_ lane: Int) -> UInt8 { lane >= 0 && lane < 4 ? fillThirdNote[lane] : 49 }
+    // DRUM RIFF (ferry 2026-12-05): per DRUM lane the riff is a host-clock dynamics track. Baked in SnapshotBuilder's DRUM case.
+    // `drumRiffIn` default true ⇒ the lane reads the riff; OUT (false) ⇒ the INTENSITY/VARIATION path exactly as before.
+    var drumRiffIn:    [Bool] = [true, true, true, true]
+    var drumRiffEvery: [EuclideousDrumRiffEvery] = [.s16, .s16, .s16, .s16]   // §2.1 the EVERY division; the BAR unit needs the render thread's beatsPerBar, so the unit is derived there, not baked
+    var drumRungLo:    [Int]  = [3, 3, 3, 3]         // §1.2 the DRUM range (rung for riff rank 1 / rank 8)
+    var drumRungHi:    [Int]  = [6, 6, 6, 6]
+    var swapRungLo:    [Int]  = [3, 3, 3, 3]         // §1.2 the SECOND drum's range
+    var swapRungHi:    [Int]  = [6, 6, 6, 6]
+    @inline(__always) func drumRiffInOf(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? drumRiffIn[lane] : true }
+    @inline(__always) func drumRiffEveryOf(_ lane: Int) -> EuclideousDrumRiffEvery { lane >= 0 && lane < 4 ? drumRiffEvery[lane] : .s16 }
+    @inline(__always) func drumRungLoOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumRungLo[lane])) : 3 }
+    @inline(__always) func drumRungHiOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumRungHi[lane])) : 6 }
+    @inline(__always) func swapRungLoOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, swapRungLo[lane])) : 3 }
+    @inline(__always) func swapRungHiOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, swapRungHi[lane])) : 6 }
     var anyOn: Bool { on.contains(true) }
     func kitOn(_ lane: Int) -> Bool { lane >= 0 && lane < 4 && on[lane] }
     @inline(__always) func note(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < notes.count ? notes[i] : 0 }
@@ -480,6 +494,10 @@ struct SnapParams {
     // RESTART UNITS (2026-11-04): the four lanes' simulated restart schedules (built on the MAIN thread by `SnapshotBuilder`; the render thread only READS the immutable tables — it never simulates and never allocates), gated to `Snap.euclideousRow`.
     // nil (every other row, and a snapshot built without one) ⇒ the Router reads the closed-form restart functions, exactly as before.
     var restartSchedule: EuclideousRestartScheduleSet? = nil
+    // DRUM RIFF (ferry 2026-12-05) §2.3: the document's ALL-reset chain (host-bar counts), so a DRUM lane's host-clock riff
+    // re-anchors at the latest ALL reset (via the alloc-free `euclideousAllRestartAtOrBeforeNoAlloc`). Empty ⇒ anchor at
+    // song position 0. An immutable array only READ on the render thread (no alloc on read). RESETS V3 already builds it.
+    var euclideousAllChain: [UInt8] = []
     // RESETS V3 §1.6 (2026-11-24): the restart schedule built WITHOUT the ALL reset — what the chord grid's LOOP/RIFF advance reads so ALL never advances it (insulated by default). Equal to `restartSchedule` when `allChain` is empty (no second build), so every ALL-empty document is unchanged. (The per-grid "Honour restarts" toggle, when it ships, will point the grid at `restartSchedule` instead.)
     var restartScheduleNoAll: EuclideousRestartScheduleSet? = nil
     // POLY RIFF (2026-10-29): the page-level POLY riff and its mode flag, gated to `Snap.euclideousRow` — fixed-size flat arrays, only ever READ on the render thread. `on` false (the default) ⇒ the Router takes its MONO path, bit for bit.
