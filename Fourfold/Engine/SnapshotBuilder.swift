@@ -153,6 +153,7 @@ enum SnapshotBuilder {
                     sc.procs[0].restartScheduleNoAll = doc.allChainResolved.isEmpty ? sc.procs[0].restartSchedule
                         : euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
                                                        riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: [])
+                    sc.procs[0].euclideousAllChain = doc.allChainResolved   // DRUM RIFF (2026-12-05) §2.3: the ALL-reset chain, so a DRUM lane's host-clock riff re-anchors at the latest ALL reset (empty ⇒ anchor at song position 0)
                     sc.procs[0].polyRiff = doc.polyRiffSnapResolved   // POLY RIFF (2026-10-29): page-level, no MachineParams hop — fixed-size value data for the render thread
                     sc.procs[0].euclideousFX = doc.euclideousFXResolved   // FX TAB (2026-10-18): page-level, no MachineParams hop — same shape as the sequencer fields below
                     sc.procs[0].hocketRules = HocketRulesSnap(rules: doc.hocketRulesResolved)   // HOCKET RETIRED (2026-11-17): production documents carry no rules (stripped at load, `normalizeHocketAtLoad`), so this is empty there; the engine path + the direct-injection tests (HocketRouterTests) stay intact
@@ -555,6 +556,14 @@ enum SnapshotBuilder {
                         kit.riffNudgeMs[li] = l.riffNudgeResolved
                         kit.stackNudgeMs[li] = l.stackNudgeResolved
                         kit.fillThirdNote[li] = l.fillThirdResolved   // FILL · DRUMS (ferry 2026-12-04, §1.1): the fill-only third drum note, read at emit when 3RD is picked / on LAND
+                        // DRUM RIFF (ferry 2026-12-05, §1.1/§2.5): per DRUM lane the riff is a host-clock dynamics track. IN ⇒ the hit's rung is the
+                        // riff rank at the host-clock column scaled into the drum/swap range (Router); OUT ⇒ the INTENSITY/VARIATION path exactly as before.
+                        kit.drumRiffIn[li]    = l.drumRiffInResolved
+                        kit.drumRiffEvery[li] = l.drumRiffEveryResolved
+                        kit.drumRungLo[li]    = l.drumRungLoResolved
+                        kit.drumRungHi[li]    = l.drumRungHiResolved
+                        kit.swapRungLo[li]    = l.swapRungLoResolved
+                        kit.swapRungHi[li]    = l.swapRungHiResolved
                         kit.swapNote[li] = l.swapNoteResolved(lane: li)   // FILL · DRUMS §2.5: the SECOND drum's note is the lane's swap note — baked here (not only under `swapOnResolved`) so a fill that lights 2ND sounds even with the SWAP feature off. Idempotent with the swapOn block below; the normal second-drum path still only reads it when swapOn.
                         // DRUM GRID AMD 2 §3: each DRUM lane picks its OWN X (RATE|REPEAT|FEEL) and Y (INTENSITY|VARIATION) parameter;
                         // bake the active effect from this lane's pad step. A param acts only on the axis carrying it; neutral ⇒ 0 ⇒ byte-identical.
