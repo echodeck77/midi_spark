@@ -7154,6 +7154,7 @@ struct EuclideousPage: View {
                     }
                 }
                 .contentShape(Rectangle())
+                .highPriorityGesture(TapGesture(count: 2).onEnded { if !inert { set(3, 6) } })   // §3.5 double-tap ⇒ 3–6
                 .gesture(DragGesture(minimumDistance: 0).onChanged { g in
                     guard !inert else { return }
                     let cell = max(1, min(8, Int(g.location.x / (cw + gap)) + 1))
@@ -7162,7 +7163,13 @@ struct EuclideousPage: View {
             }.opacity(inert ? 0.42 : 1).allowsHitTesting(!inert)
         }
         .accessibilityElement(children: .ignore).accessibilityLabel("\(key.capitalized) range")
-        .accessibilityValue(inert ? "off" : "\(lo) to \(hi)").accessibilityAddTraits(.isButton)
+        .accessibilityValue(inert ? "off" : "\(lo) to \(hi)")
+        // §5.3: custom actions (each one undo step via `set`). "minimum" = lo (rung for rank 1), "maximum" = hi (rung for rank 8).
+        .accessibilityAction(named: "Raise minimum") { if !inert { set(min(8, lo + 1), hi) } }
+        .accessibilityAction(named: "Lower minimum") { if !inert { set(max(1, lo - 1), hi) } }
+        .accessibilityAction(named: "Raise maximum") { if !inert { set(lo, min(8, hi + 1)) } }
+        .accessibilityAction(named: "Lower maximum") { if !inert { set(lo, max(1, hi - 1)) } }
+        .accessibilityAction(named: "Reset") { if !inert { set(3, 6) } }   // §3.5 double-tap default
     }
 
     /// §3.6 — the bottom row: A–D tokens (as built) + LEN in OCT's place; OCT is not drawn. §3.7: A–D never dims; LEN dims OUT but stays live.
