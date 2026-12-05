@@ -4466,10 +4466,13 @@ struct EuclideousPage: View {
                     }
             }
         case .notes:
-            notesTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
-                // DRUM LANE STRIP (ferry 2026-12-01, §4.2): on a DRUM lane the stack (NOTES) tab is redundant — drawn at 42 %, inert (values kept).
-                .opacity(line.laneModeResolved == .drum ? EuclideousLaneDimStyle.opacity : 1)
-                .allowsHitTesting(line.laneModeResolved != .drum)
+            // DRUM POOL ferry (2026-12-05 §3): a DRUM lane's STACK tab is now LIVE — RANKS (light the pool drums) + the moved
+            // SWAP/LAYER·COUNT block + ORDER. A MELODIC lane keeps the PLAY AS ROWS tab.
+            if line.laneModeResolved == .drum {
+                drumStackTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
+            } else {
+                notesTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
+            }
         case .pool:
             EuclideousStackBreak { AnyView(poolTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
         case .listen:
@@ -9750,6 +9753,74 @@ struct EuclideousPage: View {
             partOutputToggles(idx, accent: accent, mask: line.notesOutMaskResolved(lane: idx), label: "Stack output") { l, o in
                 let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = (m == own ? nil : m)
             }
+        }.frame(width: fullWidth, height: height))
+    }
+
+    /// DRUM POOL ferry (2026-12-05 §3) — the STACK tab on a DRUM lane: RANKS (light the pool) · SWAP/LAYER block (no note selector) · pattern · COUNT · ORDER.
+    private func drumStackTabContent(_ idx: Int, _ line: EuclidLine, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat) -> some View {
+        // §3.1 natural row heights [RANKS, SWAP, pattern, COUNT, ORDER]; shorter bodies scale proportionally (never clipped).
+        let natural: [CGFloat] = [48, 50, 42, 34, 30], total: CGFloat = natural.reduce(0, +)   // 204
+        let k = contentAreaH < total ? max(0, contentAreaH) / total : 1
+        let h = natural.map { $0 * k }, fits = k >= 1
+        let swapOn = line.swapOnResolved, litCount = line.drumPoolLitResolved(lane: idx).filter { $0 }.count
+        return VStack(spacing: 0) {
+            drumStackRanksRow(idx, line, accent, fullWidth: fullWidth, height: h[0]).opacity(swapOn ? 1 : EuclideousLaneDimStyle.opacity)   // §3.6 off ⇒ 42 % but live
+            drumStackSwapRow(idx, line, accent, fullWidth: fullWidth, height: h[1])
+            swapPatternRow(idx, line, accent, fullWidth: fullWidth, height: h[2])
+            countRow(idx, line, accent, fullWidth: fullWidth, height: h[3])
+            notesChainRow(idx, line, kind: .order, accent: accent, width: fullWidth)   // §3.4 writes the lane's ORDER chain (read by §2.3)
+                .frame(width: fullWidth, height: h[4]).opacity((swapOn && litCount > 1) ? 1 : EuclideousLaneDimStyle.opacity)   // §3.4 one lit rank / §3.6 off ⇒ 42 %, still live
+            if fits { Spacer(minLength: 0) }
+        }.frame(width: fullWidth, height: contentAreaH, alignment: .top)
+    }
+    /// §3.2 — RANKS: "RANKS" + eight cells (rank # · drumPool note · name), a tap lights/unlights the rank; the last lit rank can't be unlit.
+    private func drumStackRanksRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> some View {
+        let labelW = EuclideousPoolTabMetrics.labelColumn, pool = line.drumPoolResolved(lane: idx), lit = line.drumPoolLitResolved(lane: idx)
+        return HStack(spacing: 0) {
+            Text("RANKS").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: labelW, alignment: .leading).accessibilityHidden(true)
+            GeometryReader { geo in
+                let gap: CGFloat = 6, w = max(1, (geo.size.width - 7 * gap) / 8)
+                HStack(spacing: gap) {
+                    ForEach(0..<8, id: \.self) { k in drumRankCell(idx, rank: k, note: Int(pool[k]), lit: lit[k], width: w, accent: accent) }
+                }
+            }
+        }.frame(width: fullWidth, height: height)
+    }
+    private func drumRankCell(_ idx: Int, rank k: Int, note: Int, lit: Bool, width: CGFloat, accent: Color) -> some View {
+        let numName = lit ? Color(hex: 0x2A2B30) : Color(hex: 0x8A909A), noteInk = lit ? Color(hex: 0x151518) : Color(hex: 0xF2F4F7)
+        return VStack(spacing: 0) {
+            Text("\(k + 1)").font(.system(size: 7, weight: .heavy, design: .monospaced)).foregroundColor(numName).lineLimit(1)
+            Spacer(minLength: 0)
+            Text("\(note)").font(.system(size: 15, weight: .heavy, design: .monospaced)).foregroundColor(noteInk).lineLimit(1)
+            Text(euclideousNoteViewName(UInt8(max(0, min(127, note))), flatKey: false)).font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(numName).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4).frame(width: width).frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 10).fill(lit ? lane100(accent) : Color(hex: 0x202125)))
+        .contentShape(Rectangle()).onTapGesture { drumRankToggle(idx, k) }
+        .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Rank \(k + 1), \(note), \(euclideousAccessibleNoteName(UInt8(max(0, min(127, note))), flatKey: false))").accessibilityValue(lit ? "lit" : "unlit")
+    }
+    /// §3.2/§4.2 — toggle a pool rank's lit flag (one undo step); a tap that would unlight the last lit rank does nothing.
+    private func drumRankToggle(_ idx: Int, _ k: Int) {
+        editStep(idx, true) { l in
+            var lit = l.drumPoolLitResolved(lane: idx)
+            guard k >= 0, k < 8 else { return }
+            if lit[k] { if lit.filter({ $0 }).count <= 1 { return }; lit[k] = false } else { lit[k] = true }
+            l.drumPoolLit = lit
+        }
+    }
+    /// §3.3 — the SWAP/LAYER block on STACK: the pills (label column) + the four boxes (HITS·OF·OFFSET·DELAY), WIDENED now the note selector is gone.
+    private func drumStackSwapRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
+        let labelW = EuclideousPoolTabMetrics.labelColumn, on = line.swapOnResolved, laneCol = lane100(accent), selH = min(42, height)
+        return AnyView(HStack(spacing: 0) {
+            swapPills(idx, line, laneCol: laneCol).frame(width: labelW, alignment: .leading)
+            HStack(spacing: 3) {
+                swapBox(idx, line, field: 0, on: on).frame(maxWidth: .infinity)
+                swapBox(idx, line, field: 1, on: on).frame(maxWidth: .infinity)
+                swapBox(idx, line, field: 2, on: on).frame(maxWidth: .infinity)
+                swapBox(idx, line, field: 3, on: on).frame(maxWidth: .infinity)
+            }.frame(maxWidth: .infinity, maxHeight: selH)
         }.frame(width: fullWidth, height: height))
     }
 
