@@ -110,4 +110,44 @@ final class KitTemplatesTests: XCTestCase {
         XCTAssertEqual(euclideousKitTemplate(id: "ruismaker").keyName(49), "KICK")
         XCTAssertNil(euclideousKitTemplate(id: "ruismaker").keyName(50))   // 50 not in its keys ⇒ GM (H TOM)
     }
+
+    // DRUM TEMPLATES v2 (2026-12-05): new rows, shared maps, and release/DEBUG visibility.
+    func testTemplatesV2() {
+        let all = Set(euclideousKitTemplates.map { $0.id })
+        // shared maps give identical note sets (acceptance)
+        XCTAssertEqual(euclideousKitTemplate(id: "egdr909").notes, euclideousKitTemplate(id: "egdr808").notes)
+        XCTAssertEqual(euclideousKitTemplate(id: "egdr909").names, euclideousKitTemplate(id: "egdr808").names)
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "egdr909"), euclideousDrumTemplateNotes(id: "egdr808"))
+        XCTAssertEqual(euclideousKitTemplate(id: "tr08").notes, euclideousKitTemplate(id: "tr8").notes)   // TR-08 = tr map
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "tr08"), euclideousDrumTemplateNotes(id: "tr8"))
+
+        // filter sets = exactly the ferry's listed notes (ascending)
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "ruismaker-gm"), [36, 38, 39, 42, 45, 46, 48, 50])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "ruismaker-noir"), [24, 48, 60, 72, 84, 96, 108, 120])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "seekbeats"), [48, 49, 50, 51, 52, 53, 54, 55])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "funkbox"), [36, 37, 38, 39, 42, 43, 46, 48])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "dm1-dm2"), [36, 37, 38, 39, 42, 43, 46, 56])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "boom808"), [36, 37, 42, 50, 51, 52, 57, 58])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "boom909"), [36, 37, 42, 50, 51, 52, 67, 68])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "patterning2"), [60, 62, 64, 65, 67, 69, 71, 72])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "ispark"), [60, 61, 62, 63, 64, 65, 66, 68])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "elastic-drums"), [36, 37, 38, 39, 40, 41], "6 voices only; 42/43 left out")
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "drumbrute"), [36, 38, 39, 40, 42, 43, 45, 47])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "axon2"), [36, 37, 38, 39, 40, 41, 42, 43])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "beatmaker3"), [0, 1, 2, 3, 4, 5, 6, 7])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "vatanator"), [48, 51, 54, 57, 60, 63, 66, 69])
+        XCTAssertEqual(euclideousDrumTemplateNotes(id: "circuit"), [60, 62, 64, 65, 67, 69, 71, 82])
+
+        // release vs DEBUG-only
+        let release = Set(euclideousKitTemplatesForPicker(includeCommunity: false).map { $0.id })
+        for r in ["ruismaker-gm", "ruismaker-noir", "seekbeats", "funkbox", "dm1-dm2", "boom808", "boom909",
+                  "patterning2", "ispark", "elastic-drums", "egdr909", "tr08", "drumbrute"] {
+            XCTAssertTrue(all.contains(r), "\(r) added"); XCTAssertTrue(release.contains(r), "\(r) is release-visible")
+        }
+        for d in ["axon2", "beatmaker3", "vatanator", "circuit"] {
+            XCTAssertTrue(all.contains(d), "\(d) added")
+            XCTAssertFalse(release.contains(d), "\(d) stays DEBUG-only")
+            XCTAssertTrue(euclideousKitTemplatesForPicker(includeCommunity: true).contains { $0.id == d })
+        }
+    }
 }

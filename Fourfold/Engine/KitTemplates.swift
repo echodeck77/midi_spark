@@ -38,6 +38,9 @@ private let chromKeys: K = chromRanks.map { ($0.note, $0.name) } + [(44, "PAD 9"
 // DigiStix: 16 pads CONTIGUOUS from note 48 (community sheet) — not the chrom-from-36 grid.
 private let chrom48Ranks = rk([(48, "PAD 1"), (49, "PAD 2"), (50, "PAD 3"), (51, "PAD 4"), (52, "PAD 5"), (53, "PAD 6"), (54, "PAD 7"), (55, "PAD 8")])
 private let chrom48Keys: K = chrom48Ranks.map { ($0.note, $0.name) } + [(56, "PAD 9"), (57, "PAD 10"), (58, "PAD 11"), (59, "PAD 12"), (60, "PAD 13"), (61, "PAD 14"), (62, "PAD 15"), (63, "PAD 16")]
+// EGDR808 map (Elliott Garage drums) — shared by EGDR909 (templates v2: "give EGDR909 EGDR808's map", §EGDR909).
+private let egdr808Ranks = rk([(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (43, "LT"), (46, "OH"), (49, "CYM")])
+private let egdr808Keys: K = [(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (43, "LT"), (46, "OH"), (47, "MT"), (49, "CYM"), (50, "HT"), (56, "COWB")]
 
 private func row(_ id: String, _ name: String, _ group: EuclideousKitTemplateGroup, _ conf: EuclideousKitTemplateConfidence,
                  ranks: [EuclideousKitRank], keys: K) -> EuclideousKitTemplate {
@@ -53,14 +56,33 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
     // build) were REMOVED. Verified apps are `.secondary` (shown in release); AR-909 / GADGET stay `.community` (exact notes
     // unconfirmed — DEBUG only). Alphabetical; ids are stable (a saved doc's kitTemplate id survives).
     row("beathawk", "BEATHAWK", .apps, .secondary, ranks: chromRanks, keys: chromKeys),   // 16 pads chromatic from 36 (sheet)
+    // templates v2 (2026-12-05, ROZETA): BoomBeats 808/909 drum machines (iOS).
+    row("boom808", "BOOM808", .apps, .secondary,
+        ranks: rk([(36, "KICK"), (37, "SNR"), (42, "CLAP"), (50, "LT"), (51, "MT"), (52, "HT"), (58, "CH"), (57, "OH")]),
+        keys: [(36, "KICK"), (37, "SNR"), (42, "CLAP"), (50, "LT"), (51, "MT"), (52, "HT"), (57, "OH"), (58, "CH")]),
+    row("boom909", "BOOM909", .apps, .secondary,
+        ranks: rk([(36, "KICK"), (37, "SNR"), (42, "CLAP"), (50, "LT"), (51, "MT"), (52, "HT"), (67, "CH"), (68, "OH")]),
+        keys: [(36, "KICK"), (37, "SNR"), (42, "CLAP"), (50, "LT"), (51, "MT"), (52, "HT"), (67, "CH"), (68, "OH")]),
     row("digistix", "DIGISTIX", .apps, .secondary, ranks: chrom48Ranks, keys: chrom48Keys),   // 16 pads CONTIGUOUS from 48 (sheet); voices depend on the loaded kit, so PAD n
+    // templates v2 (2026-12-05, ROZETA): DM1 / DM2 (Fingerlab) share one map.
+    row("dm1-dm2", "DM1/DM2", .apps, .secondary,
+        ranks: rk([(36, "KICK"), (38, "SNR"), (39, "CLAP"), (37, "LT"), (56, "MT"), (43, "HT"), (42, "CH"), (46, "OH")]),
+        keys: [(36, "KICK"), (37, "LT"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (43, "HT"), (46, "OH"), (56, "MT")]),
     row("egpulse", "EG PULSE", .apps, .secondary,   // the factory GM-scatter default (sheet): Pad 1-4 = kick/snare/closed-hat/open-hat
         ranks: rk([(36, "KICK"), (38, "SNR"), (42, "CH"), (46, "OH"), (49, "PAD 5"), (50, "PAD 6"), (47, "PAD 7"), (43, "PAD 8")]),
         keys: [(36, "KICK"), (38, "SNR"), (42, "CH"), (46, "OH"), (49, "PAD 5"), (50, "PAD 6"), (47, "PAD 7"), (43, "PAD 8"), (37, "PAD 9"), (39, "PAD 10"), (40, "PAD 11"), (41, "PAD 12"), (44, "PAD 13"), (45, "PAD 14"), (48, "PAD 15"), (51, "PAD 16")]),
-    row("egdr808", "EGDR808", .apps, .secondary,
-        ranks: rk([(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (43, "LT"), (46, "OH"), (49, "CYM")]),
-        keys: [(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (43, "LT"), (46, "OH"), (47, "MT"), (49, "CYM"), (50, "HT"), (56, "COWB")]),
+    row("egdr808", "EGDR808", .apps, .secondary, ranks: egdr808Ranks, keys: egdr808Keys),
+    row("egdr909", "EGDR909", .apps, .secondary, ranks: egdr808Ranks, keys: egdr808Keys),   // templates v2: shares EGDR808's map
+    // templates v2 (2026-12-05, ROZETA): Elastic Drums — six voices on 36–41 (the dev's own 6-channel map, Loopy Pro forum);
+    // Rozeta's extra 42/43 left out. The six notes fill 8 ranks by repeating the last (§Data rules).
+    row("elastic-drums", "ELASTIC DRUMS", .apps, .secondary,
+        ranks: rk([(36, "CH 1"), (37, "CH 2"), (38, "CH 3"), (39, "CH 4"), (40, "CH 5"), (41, "CH 6"), (41, "CH 6"), (41, "CH 6")]),
+        keys: [(36, "CH 1"), (37, "CH 2"), (38, "CH 3"), (39, "CH 4"), (40, "CH 5"), (41, "CH 6")]),
     row("fac-drumkit", "FAC DRUMKIT", .apps, .secondary, ranks: chromRanks, keys: chromKeys),
+    // templates v2 (2026-12-05, ROZETA): Funkbox (Synthetic Bits).
+    row("funkbox", "FUNKBOX", .apps, .secondary,
+        ranks: rk([(36, "KICK"), (38, "SNR"), (39, "CLAP"), (43, "LT"), (48, "MT"), (37, "HT"), (42, "CH"), (46, "OH")]),
+        keys: [(36, "KICK"), (37, "HT"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (43, "LT"), (46, "OH"), (48, "MT")]),
     row("gr16", "GR-16", .apps, .secondary, ranks: chromRanks, keys: chromKeys),
     row("hammerhead", "HAMMERHEAD", .apps, .secondary,
         ranks: rk([(36, "KICK"), (45, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (48, "SNR 2"), (46, "OH"), (50, "COWB")]),
@@ -71,16 +93,36 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
     row("ielectribe", "IELECTRIBE", .apps, .verified,
         ranks: rk([(36, "SYN1"), (38, "SYN2"), (40, "SYN3"), (41, "SYN4"), (39, "CLAP"), (42, "CH"), (46, "OH"), (49, "CRASH")]),
         keys: [(36, "SYN1"), (38, "SYN2"), (39, "CLAP"), (40, "SYN3"), (41, "SYN4"), (42, "CH"), (46, "OH"), (49, "CRASH")]),
+    // templates v2 (2026-12-05, ROZETA): iSpark (Arturia).
+    row("ispark", "ISPARK", .apps, .secondary,
+        ranks: rk([(60, "KICK"), (61, "SNR"), (68, "CLAP"), (66, "LT"), (65, "MT"), (64, "HT"), (62, "CH"), (63, "OH")]),
+        keys: [(60, "KICK"), (61, "SNR"), (62, "CH"), (63, "OH"), (64, "HT"), (65, "MT"), (66, "LT"), (68, "CLAP")]),
     row("koala", "KOALA", .apps, .secondary, ranks: chromRanks, keys: chromKeys),   // default pad note offset 36 (Koala manual)
     row("mv08", "MV08", .apps, .secondary,
         ranks: rk([(60, "KICK"), (66, "RIM"), (61, "SNR"), (62, "CLAP"), (70, "CH"), (63, "LT"), (69, "OH"), (68, "CYM")]),
         keys: [(60, "KICK"), (61, "SNR"), (62, "CLAP"), (63, "LT"), (64, "MT"), (65, "HT"), (66, "RIM"), (67, "BELL"), (68, "CYM"), (69, "OH"), (70, "CH"), (71, "L CNGA"), (72, "M CNGA"), (73, "H CNGA"), (74, "CLAVE"), (75, "MARACA")]),
+    // templates v2 (2026-12-05, ROZETA): Patterning 2 (Olympia Noise Co.); two sources now agree (kit-templates draft left it unconfirmed).
+    row("patterning2", "PATTERNING 2", .apps, .secondary,
+        ranks: rk([(60, "KICK"), (62, "SNR"), (64, "CLAP"), (65, "LT"), (67, "MT"), (69, "HT"), (71, "CH"), (72, "OH")]),
+        keys: [(60, "KICK"), (62, "SNR"), (64, "CLAP"), (65, "LT"), (67, "MT"), (69, "HT"), (71, "CH"), (72, "OH")]),
     row("ruismaker", "RUISMAKER", .apps, .secondary,
         ranks: rk([(49, "KICK"), (61, "HT"), (51, "SNR"), (54, "CLAP"), (63, "CH"), (56, "LT"), (66, "OH"), (58, "MT")]),
         keys: [(49, "KICK"), (51, "SNR"), (54, "CLAP"), (56, "LT"), (58, "MT"), (61, "HT"), (63, "CH"), (66, "OH")]),
     row("ruismaker-fm", "RUISMAKER FM", .apps, .secondary,   // six voices (sheet); the last two ranks repeat the hats to fill 8
         ranks: rk([(49, "KICK"), (51, "SNR"), (54, "FX1"), (56, "FX2"), (58, "CH"), (61, "OH"), (58, "CH"), (61, "OH")]),
         keys: [(49, "KICK"), (51, "SNR"), (54, "FX1"), (56, "FX2"), (58, "CH"), (61, "OH")]),
+    // templates v2 (2026-12-05, ROZETA): Ruismaker with its General MIDI keymap on (distinct from RUISMAKER's native map above).
+    row("ruismaker-gm", "RUISMAKER GM", .apps, .secondary,
+        ranks: rk([(36, "KICK"), (38, "SNR"), (39, "CLAP"), (45, "LT"), (48, "MT"), (50, "HT"), (42, "CH"), (46, "OH")]),
+        keys: [(36, "KICK"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (45, "LT"), (46, "OH"), (48, "MT"), (50, "HT")]),
+    // templates v2 (2026-12-05, ROZETA): Ruismaker Noir — one voice per octave, each played from its C.
+    row("ruismaker-noir", "RUISMAKER NOIR", .apps, .secondary,
+        ranks: rk([(24, "KICK"), (48, "SNR"), (60, "CLAP"), (72, "LT"), (84, "MT"), (96, "HT"), (108, "CH"), (120, "OH")]),
+        keys: [(24, "KICK"), (48, "SNR"), (60, "CLAP"), (72, "LT"), (84, "MT"), (96, "HT"), (108, "CH"), (120, "OH")]),
+    // templates v2 (2026-12-05, ROZETA): SeekBeats (Developer Service Co.).
+    row("seekbeats", "SEEKBEATS", .apps, .secondary,
+        ranks: rk([(48, "KICK"), (49, "SNR"), (50, "CLAP"), (51, "LT"), (52, "MT"), (53, "HT"), (54, "CH"), (55, "OH")]),
+        keys: [(48, "KICK"), (49, "SNR"), (50, "CLAP"), (51, "LT"), (52, "MT"), (53, "HT"), (54, "CH"), (55, "OH")]),
     row("va-drum-sm", "VA DRUM SM", .apps, .secondary,
         ranks: rk([(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (45, "LT"), (46, "OH"), (49, "CYM")]),
         keys: [(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (40, "KICK 2"), (41, "LT 2"), (42, "CH"), (43, "MT 2"), (44, "HT 2"), (45, "LT"), (46, "OH"), (47, "MT"), (48, "HT"), (49, "CYM"), (50, "COWB"), (51, "SNR 2")]),
@@ -91,6 +133,14 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
     row("ar909", "AR-909", .apps, .community,
         ranks: rk([(36, "KICK"), (40, "RIM"), (37, "SNR"), (41, "CLAP"), (38, "CH"), (42, "LT"), (39, "OH"), (46, "CRASH")]),
         keys: [(36, "KICK"), (37, "SNR"), (38, "CH"), (39, "OH"), (40, "RIM"), (41, "CLAP"), (42, "LT"), (43, "MT"), (44, "HT"), (45, "RIDE"), (46, "CRASH")]),
+    // templates v2 (2026-12-05, ROZETA): Axon 2 lists 36–43; Axon has seven nodes, so 43 may not sound — DEBUG-only, device-owed. No roles given ⇒ PAD n.
+    row("axon2", "AXON 2", .apps, .community,
+        ranks: rk([(36, "PAD 1"), (37, "PAD 2"), (38, "PAD 3"), (39, "PAD 4"), (40, "PAD 5"), (41, "PAD 6"), (42, "PAD 7"), (43, "PAD 8")]),
+        keys: [(36, "PAD 1"), (37, "PAD 2"), (38, "PAD 3"), (39, "PAD 4"), (40, "PAD 5"), (41, "PAD 6"), (42, "PAD 7"), (43, "PAD 8")]),
+    // templates v2 (2026-12-05, ROZETA): BeatMaker 3 pads on 0–7 (user-reassignable, pads continue upward) — DEBUG-only, device-owed. No roles ⇒ PAD n.
+    row("beatmaker3", "BEATMAKER 3", .apps, .community,
+        ranks: rk([(0, "PAD 1"), (1, "PAD 2"), (2, "PAD 3"), (3, "PAD 4"), (4, "PAD 5"), (5, "PAD 6"), (6, "PAD 7"), (7, "PAD 8")]),
+        keys: [(0, "PAD 1"), (1, "PAD 2"), (2, "PAD 3"), (3, "PAD 4"), (4, "PAD 5"), (5, "PAD 6"), (6, "PAD 7"), (7, "PAD 8")]),
     row("gadget", "GADGET", .apps, .community, ranks: chromRanks, keys: chromKeys),   // drum-gadget pad notes are fixed but undocumented — unverified
     // GADGET GLADSTONE / TOKYO — community maps (Octachron thread, Loopy Pro forum); Korg unconfirmed, so DEBUG-only.
     // NOTE NUMBERS exactly per the ferry; names abbreviated to the ≤6 cap + the codebase's drum conventions
@@ -102,11 +152,24 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
     row("gadget-tokyo", "GADGET TOKYO", .apps, .community,
         ranks: rk([(36, "BD"), (37, "SD"), (38, "TOM"), (39, "PERC"), (36, "BD"), (37, "SD"), (38, "TOM"), (39, "PERC")]),
         keys: [(36, "BD"), (37, "SD"), (38, "TOM"), (39, "PERC")]),
+    // templates v2 (2026-12-05, ROZETA): Vatanator — answers three notes per pad, so DEBUG-only pending a device check.
+    row("vatanator", "VATANATOR", .apps, .community,
+        ranks: rk([(48, "KICK"), (51, "SNR"), (60, "CLAP"), (63, "LT"), (66, "MT"), (69, "HT"), (54, "CH"), (57, "OH")]),
+        keys: [(48, "KICK"), (51, "SNR"), (54, "CH"), (57, "OH"), (60, "CLAP"), (63, "LT"), (66, "MT"), (69, "HT")]),
 
     // HARDWARE
+    // templates v2 (2026-12-05, ROZETA): the original Novation Circuit (NOT Circuit Rhythm) — four drum parts 60/62/64/65;
+    // Rozeta's extra 67/69/71/82 kept pending a device check (remove any that don't sound) ⇒ DEBUG-only.
+    row("circuit", "CIRCUIT", .hardware, .community,
+        ranks: rk([(60, "KICK"), (62, "SNR"), (64, "CLAP"), (65, "LT"), (67, "MT"), (69, "HT"), (71, "CH"), (82, "OH")]),
+        keys: [(60, "KICK"), (62, "SNR"), (64, "CLAP"), (65, "LT"), (67, "MT"), (69, "HT"), (71, "CH"), (82, "OH")]),
     row("circuit-rhythm", "CIRCUIT RHYTHM", .hardware, .verified,
         ranks: rk([(36, "TRK 1"), (38, "TRK 2"), (40, "TRK 3"), (41, "TRK 4"), (43, "TRK 5"), (45, "TRK 6"), (47, "TRK 7"), (48, "TRK 8")]),
         keys: [(36, "TRK 1"), (38, "TRK 2"), (40, "TRK 3"), (41, "TRK 4"), (43, "TRK 5"), (45, "TRK 6"), (47, "TRK 7"), (48, "TRK 8")]),
+    // templates v2 (2026-12-05, ROZETA): Arturia DrumBrute.
+    row("drumbrute", "DRUMBRUTE", .hardware, .secondary,
+        ranks: rk([(36, "KICK"), (38, "SNR"), (39, "CLAP"), (47, "LT"), (45, "MT"), (40, "HT"), (42, "CH"), (43, "OH")]),
+        keys: [(36, "KICK"), (38, "SNR"), (39, "CLAP"), (40, "HT"), (42, "CH"), (43, "OH"), (45, "MT"), (47, "LT")]),
     row("drumlogue", "DRUMLOGUE", .hardware, .verified,
         ranks: rk([(36, "KICK"), (37, "RIM"), (40, "SNR"), (39, "CLAP"), (42, "CH"), (45, "LT"), (46, "OH"), (52, "SP1")]),
         keys: [(36, "KICK"), (37, "RIM"), (39, "CLAP"), (40, "SNR"), (42, "CH"), (45, "LT"), (46, "OH"), (50, "HT"), (52, "SP1"), (53, "SP2"), (55, "MULTI")]),
@@ -127,6 +190,7 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
     row("tr06", "TR-06", .hardware, .verified,
         ranks: rk([(36, "KICK"), (50, "HT"), (38, "SNR"), (38, "SNR"), (42, "CH"), (47, "LT"), (46, "OH"), (49, "CYM")]),
         keys: [(36, "KICK"), (38, "SNR"), (42, "CH"), (46, "OH"), (47, "LT"), (49, "CYM"), (50, "HT")]),
+    row("tr08", "TR-08", .hardware, .verified, ranks: trRanks, keys: trKeys),   // templates v2: shares the tr map (Rozeta = TR-8/08/09)
     row("tr707", "TR-707", .hardware, .secondary, ranks: trRanks, keys: trKeys + [(54, "TAMB"), (56, "COWB")]),
     row("tr8", "TR-8", .hardware, .verified, ranks: trRanks, keys: trKeys),
     row("tr8s", "TR-8S", .hardware, .verified, ranks: trRanks, keys: trKeys),
