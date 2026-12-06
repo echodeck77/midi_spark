@@ -44,24 +44,15 @@ struct EuclideousHarmonyPage: View {
     let onSetKeyType: (ScaleType) -> Void
     let onEditChordSet: (Int, @escaping (inout MachineParams) -> Void) -> Void
     let onSetPlan: (SourcePlan) -> Void
-    var drumTemplate: String = "all"                         // DRUM TEMPLATE ON HARMONY (2026-12-04): the session template id ("all" = ALL NOTES)
-    var onSetDrumTemplate: (String) -> Void = { _ in }
-    var includeCommunityTemplates: Bool = false              // DEBUG ⇒ community templates in the picker
     let onClose: () -> Void
 
     private static let space = "euclideousHarmonyPage"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var anchors: [String: CGRect] = [:]
-    @State private var drumPickerOpen = false                // DRUM TEMPLATE ON HARMONY: the mixed-mode template picker overlay (all-drum uses an inline picker)
-    // DRUM TEMPLATE ON HARMONY: lane-mode (lanes count by MODE). all-drum hides every melodic control; a mixed/all-melodic page shows the DRUMS strip.
-    private var allDrum: Bool { !lines.isEmpty && lines.allSatisfy { $0.laneModeResolved == .drum } }
-    private var anyMelodic: Bool { lines.contains { $0.laneModeResolved != .drum } }
-    private var drumNotes: [UInt8] { euclideousDrumTemplateNotes(id: drumTemplate) ?? [] }   // [] for ALL NOTES ⇒ no tiles
-    private var drumTemplateName: String { drumTemplate == "all" ? "ALL NOTES" : euclideousKitTemplate(id: drumTemplate).name }
     // DRAW (Paul 2026-11-21): the chord grids paint on drag like the riff grid — one overlay owns the gesture; this tracks the last cell it touched (so a drag edits each cell once) and, in COLOUR mode, the on/off value the first cell toggled to (then painted across the rest).
     @State private var chordDragLastCell: (col: Int, row: Int)? = nil
     @State private var chordDragColourVal: Int? = nil
-    private var L: EuclideousHarmonyLayout { euclideousHarmonyLayout(block: size, scaleCount: ScaleType.allCases.count, hasDrums: anyMelodic) }
+    private var L: EuclideousHarmonyLayout { euclideousHarmonyLayout(block: size, scaleCount: ScaleType.allCases.count, hasDrums: false) }   // DRUM KIT ferry §5.1: HARMONY has no drum section any more
     private var rootPc: Int { ((keyRoot % 12) + 12) % 12 }
     private var minorKey: Bool { euclideousScaleIsMinor(keyType.intervals) }
     private var flat: Bool { euclideousKeyIsFlat(rootPc, scaleType: keyType) }
@@ -71,10 +62,7 @@ struct EuclideousHarmonyPage: View {
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 12).fill(Color(h: 0x1A1C21))
                 .overlay(RoundedRectangle(cornerRadius: 12).inset(by: 0.5).stroke(Color(h: 0x2E3138), lineWidth: 1))   // 4.1
-            if allDrum {
-                // DRUM TEMPLATE ON HARMONY: every lane DRUM ⇒ the key/scale/CHORDS/PICK/MIDI are hidden (kept, restored on return to melodic); title = template, note tiles + the inline picker.
-                drumBody(size)
-            } else {
+            do {   // DRUM KIT ferry §5.1: no all-drum page — HARMONY is always the key / scale / CHORDS / PICK / MIDI IN page
                 ZStack(alignment: .topLeading) {
                     titleRow(L)
                     rootRow(L)
@@ -84,13 +72,11 @@ struct EuclideousHarmonyPage: View {
                     column(1, L)
                     pickStrip(L)
                     midiStrip(L)
-                    drumsStrip(L)   // DRUM TEMPLATE ON HARMONY: the mixed/all-melodic DRUMS strip at the bottom
                 }
                 .frame(width: L.content.width, height: L.content.height, alignment: .topLeading)
                 .offset(x: L.content.minX, y: L.content.minY)
                 if popover != .none { catcher }
                 popoverView(L)
-                if drumPickerOpen { drumPickerOverlay }   // the template picker over the mixed page
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -123,131 +109,7 @@ struct EuclideousHarmonyPage: View {
         popover = .pick
     }
 
-    // MARK: - DRUM TEMPLATE ON HARMONY (ferry 2026-12-04)
-
-    /// A note tile: the number large over the note name small (e.g. 36 / C1). Labels + values only.
-    private func drumNoteTile(_ note: UInt8, frame: CGRect) -> some View {
-        VStack(spacing: 1) {
-            Text("\(Int(note))").font(mono(15)).foregroundColor(Color(h: 0xF2F4F7))
-            Text(euclideousNoteViewName(note, flatKey: false)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Color(h: 0x8A909A))
-        }
-        .frame(width: frame.width, height: frame.height)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color(h: 0x22242A)))
-        .offset(x: frame.minX, y: frame.minY)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Int(note)), \(euclideousAccessibleNoteName(note, flatKey: false))")
-    }
-    /// The template button (selected style + chevron) — opens the picker. Used in the mixed DRUMS strip.
-    private func drumTemplateButton(width: CGFloat, height: CGFloat) -> some View {
-        Button(action: { drumPickerOpen = true }) {
-            HStack(spacing: 4) {
-                Text(drumTemplateName).font(mono(11)).tracking(0.04 * 11).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium)).foregroundColor(Color(h: 0xAAB0BA))
-            }
-            .padding(.horizontal, 8).frame(width: width, height: height)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color(h: FourfoldStyle.control)))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Drum template, \(drumTemplateName)").accessibilityAddTraits(.isButton)
-    }
-    /// 5 (mixed / all-melodic): the full-width DRUMS strip below the band — label, template button, the template's note tiles (none for ALL NOTES).
-    private func drumsStrip(_ L: EuclideousHarmonyLayout) -> some View {
-        let s = L.drumsStrip
-        let m = EuclideousHarmonyMetrics.self
-        let buttonW: CGFloat = 150
-        let tilesX = 54 + buttonW + 10
-        return ZStack(alignment: .topLeading) {
-            Text("DRUMS").font(mono(10, .heavy)).tracking(0.1 * 10).foregroundColor(Color(h: 0xAAB0BA))
-                .frame(width: 48, height: s.height, alignment: .leading)
-            drumTemplateButton(width: buttonW, height: 30).offset(x: 54, y: (s.height - 30) / 2)
-            // the template's note tiles, ascending, clipped to the strip's right
-            ForEach(Array(drumNotes.enumerated()), id: \.offset) { i, n in
-                let x = tilesX + CGFloat(i) * (m.drumTileW + m.drumTileGap)
-                if x + m.drumTileW <= s.width { drumNoteTile(n, frame: CGRect(x: x, y: (s.height - m.drumTileH) / 2, width: m.drumTileW, height: m.drumTileH)) }
-            }
-        }
-        .frame(width: s.width, height: s.height, alignment: .topLeading)
-        .offset(x: s.minX, y: s.minY)
-        .accessibilityElement(children: .contain).accessibilityLabel("Drums")
-    }
-
-    /// 5 (all-drum): the whole page is the template name + its note tiles + the inline picker (no melodic controls).
-    private func drumBody(_ size: CGSize) -> some View {
-        let items = euclideousDrumTemplatePickerItems(includeCommunity: includeCommunityTemplates)
-        let ios = items.filter { euclideousKitTemplate(id: $0.id).group == .apps && $0.id != "all" }
-        let hw = items.filter { euclideousKitTemplate(id: $0.id).group == .hardware }
-        let dl = euclideousHarmonyDrumLayout(block: size, noteCount: drumNotes.count, iosCount: ios.count, hardwareCount: hw.count)
-        return ZStack(alignment: .topLeading) {
-            // title = the template name + the close button
-            HStack(spacing: 0) {
-                Text(drumTemplateName).font(mono(24)).tracking(0.02 * 24).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)
-                    .accessibilityAddTraits(.isHeader).accessibilityLabel("Drum template, \(drumTemplateName)")
-                Spacer(minLength: 8)
-                Button(action: onClose) {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundColor(Color(h: 0xAAB0BA))
-                        .frame(width: m0.closeSize, height: m0.closeSize).background(RoundedRectangle(cornerRadius: 6).fill(Color(h: 0x2A2D34)))
-                        .frame(width: m0.closeTarget, height: m0.closeTarget)
-                }.buttonStyle(.plain).accessibilityLabel("Close harmony")
-            }
-            .frame(width: dl.titleRow.width, height: dl.titleRow.height).offset(x: dl.titleRow.minX, y: dl.titleRow.minY)
-            ForEach(Array(zip(drumNotes.indices, drumNotes)), id: \.0) { i, n in
-                if i < dl.tiles.count { drumNoteTile(n, frame: dl.tiles[i]) }
-            }
-            // the inline picker: ALL NOTES | GENERAL MIDI, then IOS + HARDWARE grids
-            drumPickerCell("all", "ALL NOTES", frame: dl.allNotesButton)
-            drumPickerCell("gm", "GENERAL MIDI", frame: dl.gmButton)
-            pickerLabel("IOS", dl.iosLabel)
-            ForEach(Array(ios.enumerated()), id: \.offset) { i, it in if i < dl.iosTiles.count { drumPickerCell(it.id, it.name, frame: dl.iosTiles[i]) } }
-            pickerLabel("HARDWARE", dl.hardwareLabel)
-            ForEach(Array(hw.enumerated()), id: \.offset) { i, it in if i < dl.hardwareTiles.count { drumPickerCell(it.id, it.name, frame: dl.hardwareTiles[i]) } }
-        }
-        .frame(width: dl.content.width, height: dl.content.height, alignment: .topLeading)
-        .offset(x: dl.content.minX, y: dl.content.minY)
-        .accessibilityElement(children: .contain).accessibilityLabel("Harmony, drums")
-    }
-    private var m0: EuclideousHarmonyMetrics.Type { EuclideousHarmonyMetrics.self }
-    private func pickerLabel(_ t: String, _ f: CGRect) -> some View {
-        Text(t).font(mono(10, .heavy)).tracking(0.1 * 10).foregroundColor(Color(h: 0x8A909A))
-            .frame(width: f.width, height: f.height, alignment: .leading).offset(x: f.minX, y: f.minY).accessibilityHidden(true)
-    }
-    /// A picker cell: `name`, white selected style when it's the session template; tap sets it (one undo step) + closes the overlay.
-    private func drumPickerCell(_ id: String, _ name: String, frame: CGRect) -> some View {
-        let sel = drumTemplate == id
-        return Button(action: { onSetDrumTemplate(id); drumPickerOpen = false }) {
-            Text(name).font(mono(11)).tracking(0.04 * 11).foregroundColor(Color(h: sel ? 0x0D0F14 : UInt32(FourfoldStyle.label)))
-                .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4)
-                .frame(width: frame.width, height: frame.height)
-                .background(RoundedRectangle(cornerRadius: 6).fill(sel ? Color(h: UInt32(FourfoldStyle.selectedFill)) : Color(h: FourfoldStyle.control)))
-        }
-        .buttonStyle(.plain).offset(x: frame.minX, y: frame.minY)
-        .accessibilityLabel(name).accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
-    }
-    /// The mixed-page template picker, as a block-sized overlay (its inline picker over a scrim), closed by an outside tap.
-    private var drumPickerOverlay: some View {
-        let items = euclideousDrumTemplatePickerItems(includeCommunity: includeCommunityTemplates)
-        let ios = items.filter { euclideousKitTemplate(id: $0.id).group == .apps && $0.id != "all" }
-        let hw = items.filter { euclideousKitTemplate(id: $0.id).group == .hardware }
-        let dl = euclideousHarmonyDrumLayout(block: size, noteCount: 0, iosCount: ios.count, hardwareCount: hw.count)
-        return ZStack(alignment: .topLeading) {
-            Color.black.opacity(0.55).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { drumPickerOpen = false }
-            // an OPAQUE panel so the page doesn't show through (Paul 2026-12-04: "the background still shows the page underneath, not legible")
-            RoundedRectangle(cornerRadius: 12).fill(Color(h: 0x1A1C21))
-                .overlay(RoundedRectangle(cornerRadius: 12).inset(by: 0.5).stroke(Color(h: 0x2E3138), lineWidth: 1))
-                .frame(width: size.width, height: size.height)
-            ZStack(alignment: .topLeading) {
-                Text("DRUM TEMPLATE").font(mono(13, .heavy)).tracking(0.1 * 13).foregroundColor(Color(h: 0xAAB0BA))
-                    .frame(width: dl.titleRow.width, height: dl.titleRow.height, alignment: .leading).offset(x: dl.titleRow.minX, y: dl.titleRow.minY)
-                drumPickerCell("all", "ALL NOTES", frame: dl.allNotesButton)
-                drumPickerCell("gm", "GENERAL MIDI", frame: dl.gmButton)
-                pickerLabel("IOS", dl.iosLabel)
-                ForEach(Array(ios.enumerated()), id: \.offset) { i, it in if i < dl.iosTiles.count { drumPickerCell(it.id, it.name, frame: dl.iosTiles[i]) } }
-                pickerLabel("HARDWARE", dl.hardwareLabel)
-                ForEach(Array(hw.enumerated()), id: \.offset) { i, it in if i < dl.hardwareTiles.count { drumPickerCell(it.id, it.name, frame: dl.hardwareTiles[i]) } }
-            }
-            .frame(width: dl.content.width, height: dl.content.height, alignment: .topLeading).offset(x: dl.content.minX, y: dl.content.minY)
-        }
-        .accessibilityElement(children: .contain).accessibilityLabel("Drum template picker")
-    }
+    // DRUM KIT ferry (2026-12-06) §5.3: the DRUMS strip, the all-drum page and the template picker were DELETED (a drum lane's template is on its MODE card).
 
     // MARK: 5.1 title row
     private func titleRow(_ L: EuclideousHarmonyLayout) -> some View {
@@ -887,21 +749,13 @@ struct EuclideousHarmonyHeaderButton: View {
     let t: Int
     let fallbackStep: Int      // §5.2: 0 full · 1 name hidden · 2 icon hidden
     var compressed: Bool = false   // DRUM MASTERS (Paul 2026-12-04): drop the chord-grid tokens + the MIDI lamp/readout (keep the key + chevron) to reclaim header width for a mixed project's four masters. The reserved width (`headerButtonLayoutWidth(compressed:)`) matches.
-    var allDrum: Bool = false       // DRUM TEMPLATE ON HARMONY (2026-12-04): every lane DRUM ⇒ show only the template name + chevron
-    var drumTemplateName: String = ""
-    var drumTemplateIsAllNotes: Bool = true
-    var showDrumTemplate: Bool = false   // MIXED mode: pageGeometry confirmed the template segment fits ONE header row (never forces a two-row wrap)
     let open: Bool
     let onTap: () -> Void
 
     private typealias M = EuclideousHeaderStatusMetrics
     var body: some View {
         HStack(spacing: 0) {
-            if allDrum {
-                // DRUM TEMPLATE ON HARMONY (2026-12-04): every lane DRUM ⇒ the template name + chevron only (no key / chords / MIDI lamp); ALL NOTES reads dimmed.
-                Text(drumTemplateName).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize)
-                    .foregroundColor(Color(h: drumTemplateIsAllNotes ? 0x8A909A : 0xF2F4F7)).lineLimit(1).truncationMode(.tail).fixedSize()
-            } else {
+            do {   // DRUM KIT ferry §5.2: no drum template segment, no all-drum value
                 Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)   // §4.3 key 11 pt heavy, 0.08 em, always in full
                     .frame(width: EuclideousHeaderMetrics.textWidth(min(M.keyMaxChars, parts.keyLabel.count), size: M.keySize, tracking: M.keyTracking), alignment: .leading)   // §4.3 hug up to 13 chars
                 if !compressed {   // DRUM MASTERS (Paul 2026-12-04): COMPRESSED shows only the key + chevron — the tokens and the MIDI lamp are dropped so the four masters fit on one row.
@@ -915,12 +769,6 @@ struct EuclideousHarmonyHeaderButton: View {
                         if let r = parts.readout { Spacer().frame(width: M.readoutSp); readoutView(r) }
                     }
                 }
-                if showDrumTemplate {   // DRUM TEMPLATE ON HARMONY (2026-12-04): a mixed project with a chosen template shows it as a trailing segment; pageGeometry already reserved its width and proved it keeps the header one row.
-                    divider
-                    Text(drumTemplateName).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize)
-                        .foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)
-                        .frame(width: EuclideousHeaderMetrics.textWidth(min(M.keyMaxChars, drumTemplateName.count), size: M.keySize, tracking: M.keyTracking), alignment: .leading)
-                }
             }
             Spacer().frame(width: M.sp6)
             Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium)).foregroundColor(Color(h: FourfoldStyle.label)).rotationEffect(.degrees(open ? 180 : 0)).fixedSize().accessibilityHidden(true)
@@ -932,7 +780,7 @@ struct EuclideousHarmonyHeaderButton: View {
         .overlay(open ? RoundedRectangle(cornerRadius: 8).strokeBorder(Color(h: FourfoldStyle.selectedFill), lineWidth: 1.5) : nil)
         .contentShape(Rectangle()).onTapGesture(perform: onTap)
         .accessibilityElement(children: .ignore).accessibilityLabel("Harmony")
-        .accessibilityValue((allDrum ? "Drum template, \(drumTemplateName)" : euclideousHeaderVoiceOver(parts: parts, keySpoken: euclideousKeySpokenName(root: keyRoot, type: keyType), running: running, t: t)) + (open ? ", expanded" : ", collapsed"))
+        .accessibilityValue(euclideousHeaderVoiceOver(parts: parts, keySpoken: euclideousKeySpokenName(root: keyRoot, type: keyType), running: running, t: t) + (open ? ", expanded" : ", collapsed"))
         .accessibilityAddTraits(.isButton)
     }
     private var divider: some View {   // §2.2: 1 × 14 #3A3E47, sp8 either side
