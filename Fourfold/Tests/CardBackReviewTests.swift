@@ -121,6 +121,6 @@ final class CardBackReviewTests: XCTestCase {
         XCTAssertEqual(narrow.kind, .c); XCTAssertEqual(narrow.rowCount, 2); XCTAssertTrue(narrow.compact)
         XCTAssertEqual([narrow.brand.row, narrow.utilities.row, narrow.notes.row], [0, 0, 1])
         XCTAssertEqual(EuclideousPageMetrics.top(.d), 159); XCTAssertEqual(EuclideousPageMetrics.top(.c), 111)
-        XCTAssertEqual(euclideousHeaderKind(containerW: 651.8, isLandscape: false), .c); XCTAssertEqual(euclideousHeaderKind(containerW: 651.88, isLandscape: false), .b)   // HEADER v2 + HELP (2026-12-03): B needs 651.88 (the masters + the HELP icon widened UTILITIES)
+        XCTAssertEqual(euclideousHeaderKind(containerW: 753.8, isLandscape: false), .c); XCTAssertEqual(euclideousHeaderKind(containerW: 753.88, isLandscape: false), .b)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)   // HEADER v2 + HELP (2026-12-03): B needs 651.88 (the masters + the HELP icon widened UTILITIES)
     }
 }

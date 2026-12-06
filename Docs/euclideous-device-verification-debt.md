@@ -1275,3 +1275,8 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - The compact kit selectors (≈54 × 48) are easy to scrub and step at real size; ‹ › (14 wide) are hittable.
 - The TEMPLATE and KIT drop-downs are quick to use with a finger; the template list (≈50 rows) is easy to scan.
 - HARMONY reads cleanly without its drum section; the header button is the right width with no template segment.
+## HEADER MODE (2026-12-06; branch feature/drum-header-mode, not on main)
+- The header MELODIC | DRUM switch (96 × 24, 9 pt) reads clearly and is easy to hit; "MELODIC" isn't squeezed by its minimum scale.
+- Switching to DRUM and back in AUM sounds right on all four lanes with no stuck notes, and is ONE undo step.
+- VELOCITY / KIT read well in the page strip and the grid header (VELOCITY is the longest strip label) on every iPad.
+- The DRUM card without its MODE row and the melodic POOL card with the reclaimed height look balanced.

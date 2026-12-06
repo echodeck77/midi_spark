@@ -119,13 +119,13 @@ struct EuclideousLaneViewStrip: View {
         let glyphs = euclideousLaneStripGlyphs(tab: t, lines: lines, planMode: planMode)   // kept only for the VoiceOver label — the visual enabled-state cluster is removed (Paul 2026-11-11); `cluster`/the glyph views stay compiled, unmounted
         return ZStack(alignment: .topLeading) {
             if sel { RoundedRectangle(cornerRadius: M.segmentRadius).fill(Color(M.selectedFill)).frame(width: seg.width, height: seg.height).offset(x: seg.minX, y: seg.minY) }
-            label(t.label, selected: sel)
+            label(t.label(drum: euclideousSessionIsDrum(lines)), selected: sel)   // HEADER MODE (2026-12-06): VELOCITY / KIT in a drum session
                 .frame(width: seg.width, height: seg.height).offset(x: seg.minX, y: seg.minY)
                 .allowsHitTesting(false).accessibilityHidden(true)
             Color.clear.frame(width: target.width, height: target.height).contentShape(Rectangle())
                 .onTapGesture { onSelect(t) }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(euclideousLaneStripLabel(tab: t, glyphs: glyphs))
+                .accessibilityLabel(euclideousLaneStripLabel(tab: t, glyphs: glyphs, drum: euclideousSessionIsDrum(lines)))
                 .accessibilityAddTraits(sel ? [.isButton, .isSelected] : [.isButton])
                 .offset(x: target.minX, y: target.minY)
         }

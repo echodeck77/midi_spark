@@ -5,6 +5,12 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ HEADER MODE (2026-12-06; branch `feature/drum-header-mode` off `feature/drum-kit` — NOT on main)
+- DECIDE: rename RIFF/STACK to VELOCITY/KIT in the other places too (ALT tab, RIBBON SETTINGS rows, MIX row labels) in a drum session?
+- DECIDE: the emitter VEL tab sits beside a VELOCITY grid in a drum session — rename one of them?
+- Tidy: the per-lane "is this a drum lane" branches (MIX, strip, masters' pips) can read `euclideousSessionIsDrum` once mixed sessions are gone for good.
+- Device: the four HEADER MODE lines in `euclideous-device-verification-debt.md`.
+
 ## ★ DRUM KIT (2026-12-06; branch `feature/drum-kit` — NOT on main; log in `euclideous-status-log.md`)
 - DECIDE: the RUISMAKER GM template row's name (a native RUISMAKER row exists, so plain "RUISMAKER" would duplicate).
 - DECIDE: land on main or keep on the branch (the ferry says merge nothing).

@@ -39,12 +39,13 @@ final class FourfoldTapTests: XCTestCase {
     //  testThePlayRiffAndPlayStackButtonsSwitchTheirPartsAndUndo below — a redundant tile test added during the
     //  toggle-regression fix was removed; that existing test is the regression guard.)
 
-    /// STACK GRID (2026-11-08): the riff panel's header switch shows RIFF and STACK, RIFF selected on a fresh launch; there is no POLY option (the debug `--poly-control` flag brings the old segment back for the POLY tests below) and no riff boxes.
+    /// STACK GRID (2026-11-08): the riff panel's header switch shows RIFF and STACK, STACK selected on a fresh launch (HEADER MODE 2026-12-06; was RIFF) and no DRUM grid in release; there is no POLY option (the debug `--poly-control` flag brings the old segment back for the POLY tests below) and no riff boxes.
     func testTheRiffPanelHasARiffStackSwitchAndNoPoly() {
-        let app = XCUIApplication.fresh()
+        let app = XCUIApplication.fresh(riffGrid: false)
         let riff = app.buttons["Riff"], stack = app.buttons["Stack"]
         need(riff, "the RIFF segment"); need(stack, "the STACK segment")
-        XCTAssertTrue(riff.isSelected, "RIFF is the default"); XCTAssertFalse(stack.isSelected)
+        XCTAssertTrue(stack.isSelected, "STACK is the default (HEADER MODE 2026-12-06)"); XCTAssertFalse(riff.isSelected)
+        riff.tap(); XCTAssertTrue(app.buttons["Riff"].isSelected)
         XCTAssertFalse(app.buttons["Poly"].exists, "there is no POLY option"); XCTAssertFalse(app.buttons["Mono"].exists, "MONO is RIFF now")
         XCTAssertEqual(app.els(prefix: "Riff 1").count, 0, "the four riff boxes are gone")
         stack.tap(); XCTAssertTrue(app.buttons["Stack"].isSelected); XCTAssertFalse(app.buttons["Riff"].isSelected)
@@ -260,7 +261,7 @@ final class FourfoldTapTests: XCTestCase {
         need(app.el("Advance every"), "the RIFF tab's ADVANCE EVERY row")   // (the WALK strip above it is dropped on a card too short for it — the iPad mini — so it is not the thing to look for)
         app.els(prefix: "Stack, ").firstMatch.tap()
         need(app.el("Notes layer, off, 0 notes lit"), "the NOTES tab's layer switch")
-        app.els(prefix: "Lane Mode, ").firstMatch.tap()   // POOL → INPUTS → LANE MODE (Paul 2026-11-25)
+        app.els(prefix: "Pool, ").firstMatch.tap()   // POOL → INPUTS → LANE MODE (Paul 2026-11-25)
         need(app.els(prefix: "Now, lane 1").firstMatch, "the LANE MODE tab's NOW row")
         need(app.el("Canon delay, lane 1"), "the LANE MODE tab's CANON row")
         app.buttons["Euclid"].tap()
@@ -276,7 +277,7 @@ final class FourfoldTapTests: XCTestCase {
     func testTheInputsTabSwitchesSourcesMidiModeAndTheGridPicker() {
         let app = XCUIApplication.fresh(["--autoplay"])   // a stopped engine has no pools to show (as before the ferry: the old shared pool was only refreshed while playing)
         Thread.sleep(forTimeInterval: 1.5)
-        app.els(prefix: "Lane Mode, ").firstMatch.tap()
+        app.els(prefix: "Pool, ").firstMatch.tap()
         need(app.els(prefix: "Now, lane 1").firstMatch, "the NOW row (a leaf: the status feed does not re-run the page)")
         // SOURCES: a toggle is one undo step, the lane's name is in its label
         XCTAssertEqual(value(need(app.el("Key, lane 1"), "lane 1's KEY toggle")), "on")
@@ -335,7 +336,7 @@ final class FourfoldTapTests: XCTestCase {
     /// every source (the factory document has MIDI IN and KEY on), so it reports no "no effect" reason. The value follows a tap a moment later (the edit goes through the document and back), so each check waits for it.
     func testTheCanonRowStepsDelayAndTheSharedUnit() {
         let app = XCUIApplication.fresh()
-        app.els(prefix: "Lane Mode, ").firstMatch.tap()   // the POOL tab renamed INPUTS; CANON lives there
+        app.els(prefix: "Pool, ").firstMatch.tap()   // the POOL tab renamed INPUTS; CANON lives there
         func waitValue(_ label: String, _ prefix: String, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
             let end = Date().addingTimeInterval(4)
             while !value(app.el(label)).hasPrefix(prefix) && Date() < end { Thread.sleep(forTimeInterval: 0.1) }

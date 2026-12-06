@@ -121,7 +121,7 @@ final class FourfoldScreenshotTests: XCTestCase {
         let mute = app.buttons.matching(NSPredicate(format: "label == %@", "MUTE")).element(boundBy: 0)
         if mute.waitForExistence(timeout: 2) { mute.tap(); Thread.sleep(forTimeInterval: 1) }
         attach("10-compact-3-right-mute")
-        let mode = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Mode")).element(boundBy: 0)
+        let mode = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Pool, ")).element(boundBy: 0)
         if mode.waitForExistence(timeout: 2) { mode.tap(); Thread.sleep(forTimeInterval: 1) }
         attach("10-compact-4-mode-tab")
         XCUIDevice.shared.orientation = .portrait
@@ -163,7 +163,7 @@ final class FourfoldScreenshotTests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
             func tap(_ label: String) { let e = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch; if e.waitForExistence(timeout: 3) { e.tap(); Thread.sleep(forTimeInterval: 0.5) } }
             func tapPrefix(_ p: String) { let e = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", p)).firstMatch; if e.waitForExistence(timeout: 3) { e.tap(); Thread.sleep(forTimeInterval: 0.5) } }
-            tapPrefix("Lane Mode, "); Thread.sleep(forTimeInterval: 1); attach("12-inputs-\(tag)-0-bare")
+            tapPrefix("Pool, "); Thread.sleep(forTimeInterval: 1); attach("12-inputs-\(tag)-0-bare")
             tap("Chords 2, lane 1"); tap("Chords 2, lane 3"); tap("Chords 1, lane 3"); Thread.sleep(forTimeInterval: 0.6); attach("12-inputs-\(tag)-0b-chord-grids")   // TWO CHORD GRIDS: lane 1 on CHORD 2; lane 3 to CHORD 2 and back to CHORD 1 (the default)
             tap("Replace, lane 1"); tap("Root, lane 2"); tap("Replace, lane 3"); tap("Root, lane 3"); Thread.sleep(forTimeInterval: 0.8); attach("12-inputs-\(tag)-1-midi-modes")
             tap("MIDI in, lane 4"); tap("Key, lane 2"); Thread.sleep(forTimeInterval: 1); attach("12-inputs-\(tag)-2-midi-chip-off-dims-the-row")

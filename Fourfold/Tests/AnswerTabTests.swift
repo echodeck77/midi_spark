@@ -306,10 +306,11 @@ final class AnswerTabTests: XCTestCase {
     // MARK: strip: six tabs
 
     func testTheStripReadsRhythmRiffNotesPoolAnswerMix() {
-        XCTAssertEqual(EuclideousPageTab.allCases.map(\.label), ["EUCLID", "RIFF", "STACK", "MODE", "ANSWER", "RESETS", "MIX", "FILL", "ALT"])   // POOL→INPUTS→LANE MODE→MODE (2026-11-26); NOTES→STACK; the ANSWER (.listen) case STAYS in allCases (rawValue coupling) even though its tab is removed from the strip
+        XCTAssertEqual(EuclideousPageTab.allCases.map(\.label), ["EUCLID", "RIFF", "STACK", "POOL", "ANSWER", "RESETS", "MIX", "FILL", "ALT"])   // POOL→INPUTS→LANE MODE→MODE (2026-11-26); NOTES→STACK; the ANSWER (.listen) case STAYS in allCases (rawValue coupling) even though its tab is removed from the strip
         XCTAssertEqual(EuclideousPageTab.allCases.map(\.rawValue), [0, 1, 2, 3, 4, 5, 6, 7, 8])
         // the strip DRAWS them MODE first, RESETS after RIFF + STACK, FILL after RESETS, then ALT, MIX (the display order is separate from the raw-value coupling; ANSWER is filtered out by euclideousLaneStripOrder)
-        XCTAssertEqual(euclideousPageTabOrder.map(\.label), ["MODE", "EUCLID", "RIFF", "STACK", "RESETS", "FILL", "ANSWER", "ALT", "MIX"])   // euclideousPageTabOrder keeps the raw order incl. ANSWER; the strip filters it (testAnswerTabIsRemovedFromTheStrip)
+        XCTAssertEqual(euclideousPageTabOrder.map(\.label), ["POOL", "EUCLID", "RIFF", "STACK", "RESETS", "FILL", "ANSWER", "ALT", "MIX"])   // euclideousPageTabOrder keeps the raw order incl. ANSWER; the strip filters it (testAnswerTabIsRemovedFromTheStrip)
+        XCTAssertEqual(euclideousPageTabOrder.map { $0.label(drum: true) }, ["POOL", "EUCLID", "VELOCITY", "KIT", "RESETS", "FILL", "ANSWER", "ALT", "MIX"], "HEADER MODE (2026-12-06): a drum session renames RIFF → VELOCITY, STACK → KIT")
         XCTAssertEqual(euclideousPageTabOrder.count, EuclideousPageTab.allCases.count)
         XCTAssertEqual(Set(euclideousPageTabOrder), Set(EuclideousPageTab.allCases), "every tab appears exactly once")
         XCTAssertEqual(EuclideousTabKind.allCases.map(\.rawValue), [0, 1, 2, 3, 4, 5, 7, 8])   // FILL = 7, ALT = 8 (both skip MIX's 6, which has no front tab)
@@ -346,8 +347,8 @@ final class AnswerTabTests: XCTestCase {
         var ls = lanes(); ls[2].listenSource = 1; ls[2].answerRhythmOn = true; ls[1].chordDelay = 2
         XCTAssertEqual(euclideousLaneStripLabel(tab: .listen, glyphs: euclideousLaneStripGlyphs(tab: .listen, lines: ls)), "Answer, lane 3 following lane 2")
         XCTAssertEqual(euclideousLaneStripLabel(tab: .listen, glyphs: euclideousLaneStripGlyphs(tab: .listen, lines: lanes())), "Answer, all off")
-        XCTAssertEqual(euclideousLaneStripLabel(tab: .pool, glyphs: euclideousLaneStripGlyphs(tab: .pool, lines: ls)), "Mode, lane 2 set")
-        XCTAssertEqual(euclideousLaneStripLabel(tab: .pool, glyphs: euclideousLaneStripGlyphs(tab: .pool, lines: lanes())), "Mode, nothing set")
+        XCTAssertEqual(euclideousLaneStripLabel(tab: .pool, glyphs: euclideousLaneStripGlyphs(tab: .pool, lines: ls)), "Pool, lane 2 set")
+        XCTAssertEqual(euclideousLaneStripLabel(tab: .pool, glyphs: euclideousLaneStripGlyphs(tab: .pool, lines: lanes())), "Pool, nothing set")
     }
 
     // MARK: SHADOW's mover is allocation-free (the Release audit exercises it now) and unchanged

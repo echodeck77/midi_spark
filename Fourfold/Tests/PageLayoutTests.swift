@@ -141,13 +141,13 @@ final class PageLayoutTests: XCTestCase {
         let full = euclideousHeaderGroupWidths(compact: false)
         XCTAssertEqual(full.notes, 306, accuracy: 0.01, "Sources panel v2: the SOURCES button (192) + sp8 + HOLD/LATCH (106)")
         let aNeeds = euclideousHeaderANeeds(full)   // HEADER v2 + HELP (2026-12-03): brand 191.88 + gap + notes 306 + gap + utilities 444 = 973.88 (the HELP icon added 44 to UTILITIES)
-        XCTAssertEqual(aNeeds, 973.88, accuracy: 0.01)
+        XCTAssertEqual(aNeeds, 1075.88, accuracy: 0.01)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)
         let bNeeds = full.brand + full.utilities + full.gap
         XCTAssertEqual(euclideousHeaderKind(containerW: aNeeds, isLandscape: true), .a)
         XCTAssertEqual(euclideousHeaderKind(containerW: aNeeds - 0.01, isLandscape: true), .b)
         XCTAssertEqual(euclideousHeaderKind(containerW: 5000, isLandscape: false), .b, "portrait never uses A")
         XCTAssertEqual(euclideousHeaderKind(containerW: bNeeds - 0.01, isLandscape: false), .c)
-        XCTAssertEqual(bNeeds, 651.88, accuracy: 0.01)   // HEADER v2 + HELP: brand 191.88 + utilities 444 + gap 16
+        XCTAssertEqual(bNeeds, 753.88, accuracy: 0.01)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)   // HEADER v2 + HELP: brand 191.88 + utilities 444 + gap 16
         XCTAssertEqual(euclideousHeaderKind(containerW: bNeeds, isLandscape: false), .b)
         for cw in stride(from: 200, through: 2400, by: 3) { for landscape in [true, false] { XCTAssertNotEqual(euclideousHeaderKind(containerW: CGFloat(cw), isLandscape: landscape), .d, "\(cw): the three-row layout is retired") } }
         for cw in stride(from: 300, through: 1500, by: 7) { for landscape in [true, false] {
@@ -387,7 +387,7 @@ final class PageLayoutTests: XCTestCase {
     func testNotesIsCentredAt1190() {
         // layout A centres NOTES (306) between BRAND (0…191.88) and UTILITIES. HEADER v2 + HELP (2026-12-03): the wider UTILITIES (444) moves the centred NOTES further left (321.94 → 299.94).
         let l = headerFor(land, landscapeRef)
-        XCTAssertEqual(l.notes.x, 299.94, accuracy: 0.01)
+        XCTAssertEqual(l.notes.x, 248.94, accuracy: 0.01)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)
         XCTAssertEqual(l.notes.x - l.brand.width, l.utilities.x - (l.notes.x + l.notes.width), accuracy: 1e-9)
         XCTAssertLessThan(l.notes.x, land.riffLeadingX)
     }
@@ -433,7 +433,7 @@ final class PageLayoutTests: XCTestCase {
         XCTAssertTrue(Set(wl.floors).isSuperset(of: [.mixCellW, .mixPadH, .rhythmZones, .riffRows, .fxRows]), "\(wl.floors)")
         XCTAssertTrue(Set(wl.floors).contains(.mixPadHStop))
         let wp = euclideousPageLayout(size: CGSize(width: 700, height: 900))   // 600 → 650 (LANE LOCK ferry §2.2): B's floor rose ≈564 → ≈616 · 650 → 700 (FOURFOLD REEL LINK 2026-10-23): → ≈660, so a 650-wide portrait view is layout C now
-        XCTAssertEqual(wp.headerKind, .b); XCTAssertEqual(wp.box.width, 330, accuracy: 1e-9); XCTAssertEqual(wp.box.height, (900 - 111 - 32) / 3, accuracy: 1e-9)
+        XCTAssertEqual(wp.headerKind, .c, "HEADER MODE (2026-12-06): container 668 < B's 753.88 → the compact two-row C (same 111 top as B)"); XCTAssertEqual(wp.box.width, 330, accuracy: 1e-9); XCTAssertEqual(wp.box.height, (900 - 111 - 32) / 3, accuracy: 1e-9)
         XCTAssertFalse(wp.floors.isEmpty)
         // each flag is exactly its threshold
         // (the card's chrome is 68 now — PLAY BUTTONS AMENDMENT 1, g = 4 under the top row: a card 259 tall has contentAreaH 191, 260 has 192 — it was 263 / 264 at chrome 72, 295 / 296 with the tab row)
