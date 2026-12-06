@@ -897,7 +897,7 @@ struct EuclideousPage: View {
     let keyType: ScaleType
     // DRUM TEMPLATE ON HARMONY (ferry 2026-12-04): the session-global drum template id ("all" = ALL NOTES). `drumTemplateSet` is
     // the ascending note set every drum pitch selector steps through (nil ⇒ no filter). Read-only this slice (the picker is slice 4).
-    var drumTemplate: String = "all"
+    var drumTemplate: String = "gm"   // DRUM KIT ferry: the document default (nil ⇒ GENERAL MIDI)
     var drumTemplateSet: [UInt8]? { euclideousDrumTemplateNotes(id: drumTemplate) }
     // DRUM KIT ferry (2026-12-06): every drum selector / readout reads its LANE's effective template and kit (own, LANE n link, or the
     // leader's) through the ONE `euclideousDrumEffective*` derivation. `drumPrep` gives a lane with no template of its own the document's old
