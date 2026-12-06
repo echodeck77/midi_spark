@@ -204,6 +204,9 @@ Detail and history: the archive and the status log.
 - **Pipeline.** The Euclideous row is composed by `FourfoldCompose` (one `.euclid` cell) and runs
   through the ordinary Router/Kernel/SnapshotBox path. `Router.runEuclidLine` is the per-lane engine;
   `Derivations.swift` holds the Foundation-only pure functions both the Router and every display call.
+- **Session mode (DRUM | MELODIC, branch `feature/drum-header-mode`).** One header switch writes every lane
+  (`euclideousSetSessionMode`); `euclideousSessionIsDrum` (lane 1) decides the VELOCITY/KIT names and the masters. The
+  engine still reads each lane's `laneMode`. Proof: `DrumKitTests.testSessionModeSwitch`.
 - **ONE per-tick core.** `euclideousLaneChainTick`/`euclideousLaneChainPhase` decide pattern phase and
   riff ordinal (`advOrd`) from the restart chains' origins. The Router, TIE lookahead, next-hit gap,
   walk mirror (`euclideousWalkTick`), lane strip and rolls all call it — change walk arithmetic THERE.

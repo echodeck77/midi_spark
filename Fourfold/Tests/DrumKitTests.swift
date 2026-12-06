@@ -207,11 +207,12 @@ final class DrumKitTests: XCTestCase {
         XCTAssertEqual(euclideousDrumStepInSet(note: 35, up: true, set: set0), 36, "first move snaps up onto the template")
     }
 
-    // 7. Card: MODE, row A, row B, OUT fit at both references; floors met there; every frame printed (and smaller areas reported).
+    // 7. Card: row A, row B, OUT fit (HEADER MODE 2026-12-06: no MODE row — row A starts the card) at both references; floors met there; every frame printed (and smaller areas reported).
     func testCardLayout() {
         for (w, h) in [(CGFloat(360.67), CGFloat(229)), (367, 229.67)] {
             let L = euclideousDrumKitCardLayout(width: w, height: h)
-            print("DRUMKIT CARD \(w)×\(h): mode \(L.mode) template \(L.template) drum \(L.drum) kit \(L.kit) cell0 \(L.cells[0]) cell7 \(L.cells[7]) out \(L.out) floors \(L.floors)")
+            XCTAssertEqual(L.template.minY, 0, "no MODE row above row A")
+            print("DRUMKIT CARD \(w)×\(h): template \(L.template) drum \(L.drum) kit \(L.kit) cell0 \(L.cells[0]) cell7 \(L.cells[7]) out \(L.out) floors \(L.floors)")
             XCTAssertLessThanOrEqual(L.out.maxY, h + 0.01, "fits the area")
             XCTAssertEqual(L.floors, [], "floors met at the reference")
             XCTAssertEqual(L.cells.count, 8)
@@ -225,6 +226,30 @@ final class DrumKitTests: XCTestCase {
         for (w, h) in [(CGFloat(330), CGFloat(200)), (300, 180), (343, 214)] {
             print("DRUMKIT CARD \(w)×\(h): floors \(euclideousDrumKitCardLayout(width: w, height: h).floors)")
         }
+    }
+
+    // HEADER MODE (Paul 2026-12-06): the header's MELODIC | DRUM switch sets every lane; lane 1 decides what the session shows.
+    func testSessionModeSwitch() {
+        var mel = (0..<4).map { _ in EuclidLine() }
+        XCTAssertFalse(euclideousSessionIsDrum(mel), "a new session is MELODIC")
+        mel[1].riffOn = false; mel[2].notesOn = false
+        let drum = euclideousSetSessionMode(mel, drum: true)
+        XCTAssertTrue(euclideousSessionIsDrum(drum))
+        XCTAssertEqual(drum.map { $0.laneModeResolved }, [.drum, .drum, .drum, .drum], "every lane switches")
+        XCTAssertTrue(drum.allSatisfy { $0.riffOn != false && $0.notesOn != false }, "TO DRUM turns both play flags on (DRUM LANE STRIP §1.1)")
+        XCTAssertEqual(euclideousSetSessionMode(drum, drum: true), drum, "already DRUM: unchanged")
+        let back = euclideousSetSessionMode(drum, drum: false)
+        XCTAssertFalse(euclideousSessionIsDrum(back))
+        XCTAssertEqual(back.map { $0.laneModeResolved }, [.melodic, .melodic, .melodic, .melodic])
+        XCTAssertTrue(back.allSatisfy { $0.riffOn != false && $0.notesOn != false }, "DRUM → MELODIC leaves the play flags")
+        XCTAssertFalse(euclideousSessionIsDrum([]), "no lanes: MELODIC")
+        // a kit link to a lane that goes MELODIC settles in the same edit (DRUM KIT §2.6) — here the whole session goes, so no DRUM lane is left to hold a link
+        var linked = drumLines()
+        linked = euclideousDrumChooseKit(linked, lane: 2, kit: euclideousDrumBuiltinKits(template: "gm")[1])
+        linked = euclideousDrumChooseKitLink(linked, lane: 1, to: 2)
+        XCTAssertEqual(linked[1].drumKitLink, 2)
+        let off = euclideousSetSessionMode(linked, drum: false)
+        XCTAssertTrue(off.allSatisfy { $0.laneModeResolved == .melodic })
     }
 
     // 8. The TEMPLATE list: ALL NOTES, GENERAL MIDI, then devices in one alphabetical run, community rows only in DEBUG.

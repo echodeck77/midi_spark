@@ -31,8 +31,8 @@ final class HocketLooksTests: XCTestCase {
         XCTAssertEqual(HocketButtonMetrics.reservedWidth, 92)
         XCTAssertEqual(HocketButtonMetrics.target, 44); XCTAssertEqual(HocketButtonMetrics.height, 30); XCTAssertEqual(HocketButtonMetrics.radius, 7)
         // HEADER v2 (2026-11-19) + HELP (2026-12-03): UTILITIES is the two 124 pt masters (sp6 between, sp14 before the icons) = 268, then 4 DEBUG icons (presets · REEL · HELP · settings); SWING is gone, HOCKET stays unmounted.
-        XCTAssertEqual(euclideousHeaderGroupWidths(compact: false).utilities, 268 + 4 * 44)
-        XCTAssertEqual(euclideousHeaderGroupWidths(compact: true).utilities, 268 + 4 * 36)
+        XCTAssertEqual(euclideousHeaderGroupWidths(compact: false).utilities, 102 + 268 + 4 * 44)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)
+        XCTAssertEqual(euclideousHeaderGroupWidths(compact: true).utilities, 102 + 268 + 4 * 36)
     }
 
     // MARK: - test 13 — the rule tabs and the on/off button

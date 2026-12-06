@@ -18,10 +18,15 @@ enum EuclideousPageTab: Int, CaseIterable, Equatable {
     /// The front tab this page tab shows on the cards; nil for MIX (the backs). RESETS is a front tab (rawValue 5 → `EuclideousTabKind.resets`).
     var front: EuclideousTabKind? { self == .mix ? nil : EuclideousTabKind(rawValue: rawValue) }
     var isMix: Bool { self == .mix }
-    var spokenName: String {
-        switch self { case .rhythm: return "Euclid"; case .riff: return "Riff"; case .notes: return "Stack"; case .pool: return "Mode"; case .listen: return "Answer"; case .resets: return "Resets"; case .mix: return "Mix"; case .fill: return "Fill"; case .alt: return "Alt" }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26); both cases keep their code names `.rhythm` / `.pool`, so the rawValue coupling is untouched; ALT (2026-11-14)
+    var spokenName: String { spokenName(drum: false) }
+    var label: String { label(drum: false) }
+    /// HEADER MODE (Paul 2026-12-06): MODE → POOL in every session; in a DRUM session RIFF reads VELOCITY and STACK reads KIT (display only — the code names stay).
+    func label(drum: Bool) -> String { spokenName(drum: drum).uppercased() }
+    func spokenName(drum: Bool) -> String {
+        if drum, self == .riff { return "Velocity" }
+        if drum, self == .notes { return "Kit" }
+        switch self { case .rhythm: return "Euclid"; case .riff: return "Riff"; case .notes: return "Stack"; case .pool: return "Pool"; case .listen: return "Answer"; case .resets: return "Resets"; case .mix: return "Mix"; case .fill: return "Fill"; case .alt: return "Alt" }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (Paul 2026-12-06); both cases keep their code names `.rhythm` / `.pool`, so the rawValue coupling is untouched; ALT (2026-11-14)
     }
-    var label: String { spokenName.uppercased() }
 }
 /// The LEFT-TO-RIGHT order the strip draws its segments (Paul 2026-11-05: INPUTS first, before RHYTHM). This is DELIBERATELY separate from the raw values — `.pool`'s rawValue (3) still drives the `.front` / `EuclideousTabKind` coupling and must not move; only the display position changes.
 let euclideousPageTabOrder: [EuclideousPageTab] = [.pool, .rhythm, .riff, .notes, .resets, .fill, .listen, .alt, .mix]   // RESETS moved after RIFF + STACK (Paul 2026-11-19); FILL after STACK (2026-11-13); ALT between ANSWER and MIX (2026-11-14)
@@ -161,10 +166,10 @@ struct EuclideousLaneStripSegmentContent: Equatable {
     var cluster: CGRect?          // nil: RHYTHM, or the clusters are hidden
     var glyphs: [CGRect]          // the four glyph frames (empty when there is no cluster)
 }
-func euclideousLaneStripSegmentContent(segment: CGRect, tab: EuclideousPageTab, clustersVisible: Bool) -> EuclideousLaneStripSegmentContent {
+func euclideousLaneStripSegmentContent(segment: CGRect, tab: EuclideousPageTab, clustersVisible: Bool, drum: Bool = false) -> EuclideousLaneStripSegmentContent {
     typealias M = EuclideousLaneStripMetrics
     let shape = euclideousLaneStripShape(tab)
-    let labelW = min(segment.width, M.labelWidth(tab.label.count))
+    let labelW = min(segment.width, M.labelWidth(tab.label(drum: drum).count))
     let hasCluster = clustersVisible && shape != .none
     let clusterW = hasCluster ? euclideousLaneStripClusterWidth(shape) : 0
     let groupW = labelW + (hasCluster ? M.labelClusterGap + clusterW : 0)
@@ -206,8 +211,8 @@ func euclideousLaneStripGlyphLook(_ glyph: EuclideousTabGlyph, selected: Bool) -
 let euclideousLaneStripGroupLabel = "Lane view"
 /// A segment's spoken name: "Rhythm"; "Riff, lanes 1, 2 and 4 on" / "Riff, all on" / "Riff, all off" (NOTES likewise); "Pool, lanes 1 and 3 set" / "Pool, nothing set"; "Answer, lane 3 following lane 2" (several:
 /// "…, lane 1 following lane 2 and lane 3 following lane 4") / "Answer, all off"; "Mix". `glyphs` are the four lanes' states for the tab (empty for RHYTHM and MIX).
-func euclideousLaneStripLabel(tab: EuclideousPageTab, glyphs: [EuclideousTabGlyph]) -> String {
-    let name = tab.spokenName
+func euclideousLaneStripLabel(tab: EuclideousPageTab, glyphs: [EuclideousTabGlyph], drum: Bool = false) -> String {
+    let name = tab.spokenName(drum: drum)
     guard euclideousLaneStripShape(tab) != .none, glyphs.count == 4 else { return name }
     let onLanes = glyphs.enumerated().filter { $0.element.on }.map { $0.offset + 1 }
     func joined(_ parts: [String]) -> String {

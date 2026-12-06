@@ -1959,14 +1959,14 @@ final class DerivationsTests: XCTestCase {
         // WIDENED 312→426 (2026-10-20, HOLD/LATCH): two fixed-width chips (48+54) + the sp4 between them + the sp8 before them. UTILITIES is 4 icons (presets · SWING · REEL · settings).
         XCTAssertEqual(f.notes, 306, "Sources panel v2: the SOURCES button (192) + sp8 + HOLD/LATCH (106); it was 426 (source control 184 + key pill 120 + HOLD/LATCH)")
         // HEADER v2 (2026-11-19) + HELP (2026-12-03): UTILITIES LEADS with the two 124 pt masters (= 268), then the icons. DEBUG (REEL visible) = 268 + 4×44 = 444 (presets · REEL · HELP · settings).
-        XCTAssertEqual(f.utilities, 444, "masters (2×124 + 6 + 14 = 268) + 4 icons × 44 (presets · REEL · HELP · settings)")
+        XCTAssertEqual(f.utilities, 546, "switch 96 + 6 + masters (2×124 + 6 + 14 = 268) + 4 icons × 44 (presets · REEL · HELP · settings)")
         // REEL DEV-only (Paul 2026-11-19): the macOS test target is DEBUG, so `euclideousReelVisible` is true. In release the REEL icon is dropped — UTILITIES is masters + 3 icons (presets · HELP · settings).
-        XCTAssertEqual(euclideousHeaderGroupWidths(compact: false, reelVisible: false).utilities, 400, "REEL hidden: 268 + 3 icons × 44 (presets · HELP · settings)")
-        XCTAssertEqual(euclideousHeaderGroupWidths(compact: true, reelVisible: false).utilities, 376, "REEL hidden, compact: 268 + 3 × 36 (the masters are a fixed 124, not compact-scaled)")
+        XCTAssertEqual(euclideousHeaderGroupWidths(compact: false, reelVisible: false).utilities, 502, "REEL hidden: 102 + 268 + 3 icons × 44 (presets · HELP · settings)")
+        XCTAssertEqual(euclideousHeaderGroupWidths(compact: true, reelVisible: false).utilities, 478, "REEL hidden, compact: 102 + 268 + 3 × 36 (the masters are a fixed 124, not compact-scaled)")
         XCTAssertEqual(HM.segmentedWidth, 184)
         let c = euclideousHeaderGroupWidths(compact: true)
-        XCTAssertEqual(c.brand, 93, "compact: the mark and two 36 pt targets (it was 181 with the dice and the padlock, 44 pt each)"); XCTAssertEqual(c.utilities, 412)   // HEADER v2 + HELP: masters 268 + 4 × 36
-        XCTAssertEqual(c.brand + c.utilities + c.gap, 93 + 412 + 8, "layout C's row 1: BRAND and UTILITIES, one gap apart")
+        XCTAssertEqual(c.brand, 93, "compact: the mark and two 36 pt targets (it was 181 with the dice and the padlock, 44 pt each)"); XCTAssertEqual(c.utilities, 514)   // HEADER v2 + HELP: masters 268 + 4 × 36
+        XCTAssertEqual(c.brand + c.utilities + c.gap, 93 + 514 + 8, "layout C's row 1: BRAND and UTILITIES, one gap apart")
         XCTAssertEqual(HM.topMargin, 9, "a 44pt row centred on the 31pt centre line")
         XCTAssertEqual(HM.wordmarkWidth, 8 * 11 * 0.76, accuracy: 1e-9)
     }
@@ -1982,12 +1982,12 @@ final class DerivationsTests: XCTestCase {
         }
         // the 1190 reference: 191.88 | 192.06 | NOTES 383.94…689.94 | 192.06 | 882 UTILITIES
         let ref = hdrLayout(1158, landscape: true)
-        XCTAssertEqual(ref.notes.x, 299.94, accuracy: 0.01)   // HEADER v2 + HELP: the wider UTILITIES (444) shifts the centred NOTES further left
+        XCTAssertEqual(ref.notes.x, 248.94, accuracy: 0.01)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)   // HEADER v2 + HELP: the wider UTILITIES (444) shifts the centred NOTES further left
     }
     func testLayoutAAtItsFloorHasOneGapEitherSideOfNotes() {
         let full = euclideousHeaderGroupWidths(compact: false)
         let w = euclideousHeaderANeeds(full)   // A's exact need
-        XCTAssertEqual(w, 973.88, accuracy: 0.01)   // HEADER v2 + HELP: 191.88 + 16 + 306 + 16 + 444 (the masters + HELP icon widened UTILITIES)
+        XCTAssertEqual(w, 1075.88, accuracy: 0.01)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)   // HEADER v2 + HELP: 191.88 + 16 + 306 + 16 + 444 (the masters + HELP icon widened UTILITIES)
         let l = hdrLayout(w, landscape: true)
         XCTAssertEqual(l.kind, .a)
         XCTAssertEqual(l.notes.x - (l.brand.x + l.brand.width), full.gap, accuracy: 1e-9)
@@ -1998,20 +1998,20 @@ final class DerivationsTests: XCTestCase {
     }
     func testLayoutBAt700AndCAt500() {
         // HEADER v2 + HELP (2026-12-03): the masters + the HELP icon widened UTILITIES to 444, so B now needs 651.88 (BRAND 191.88 + UTILITIES 444 + gap) and C's compact UTILITIES is 412.
-        let b = hdrLayout(700, landscape: false)
+        let b = hdrLayout(800, landscape: false)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6): B needs 753.88, C row 0 needs 615
         XCTAssertEqual(b.kind, .b); XCTAssertEqual(b.rowCount, 2); XCTAssertEqual(b.height, 44 + 4 + 44)
         XCTAssertEqual(b.notes.row, 1); XCTAssertEqual(b.notes.x, 0, "NOTES alone leads row 2 (the switch that used to lead it is the lane strip's MIX)")
         XCTAssertEqual([b.brand.row, b.utilities.row], [0, 0])
-        assertHeaderInvariants(b, 700, "B@700")
-        XCTAssertEqual(hdrLayout(660, landscape: false).kind, .b, "660 ≥ 651.88 → B")
-        let c = hdrLayout(540, landscape: false)   // C's row 0 = BRAND 93 + gap 8 + compact UTILITIES 412 = 513 ≤ 540 < 651.88 → C: the groups fit a row but B's full-size row does not
+        assertHeaderInvariants(b, 800, "B@800")
+        XCTAssertEqual(hdrLayout(760, landscape: false).kind, .b, "760 ≥ 753.88 → B")
+        let c = hdrLayout(640, landscape: false)   // C's row 0 = BRAND 93 + gap 8 + compact UTILITIES 412 = 513 ≤ 540 < 651.88 → C: the groups fit a row but B's full-size row does not
         XCTAssertEqual(c.kind, .c); XCTAssertTrue(c.compact)
         XCTAssertEqual(c.widths.gap, 8)
-        assertHeaderInvariants(c, 540, "C@540 (compact UTILITIES 412 fits)")
+        assertHeaderInvariants(c, 640, "C@640 (compact UTILITIES 514 fits)")
         // Below the widest group (compact UTILITIES 412) overflow is inherent — the header cannot make a 412 pt group narrower; §3.6(c) masters-on-own-row is the device-owed answer for pathologically narrow windows (real devices are ≥ 744).
         XCTAssertEqual(hdrLayout(350, landscape: false).kind, .c)
         // a landscape page too narrow for A falls to B, never A; portrait never uses A, however wide.
-        XCTAssertEqual(hdrLayout(700, landscape: true).kind, .b)
+        XCTAssertEqual(hdrLayout(800, landscape: true).kind, .b)
         XCTAssertEqual(hdrLayout(1200, landscape: false).kind, .b)
     }
     func testFourfoldKeySpokenNameSpellsOutEveryScale() {

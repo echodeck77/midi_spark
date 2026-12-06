@@ -4805,6 +4805,7 @@ enum EuclideousHeaderMetrics {
     static var segmentedWidth: CGFloat { segmentWidths.reduce(0, +) + segmentInset * 2 }   // 184
     static let keyPillWidth: CGFloat = 120           // Sources panel v2: the key pill is gone; kept only for the KEY pop-up card width until that is deleted too
     static let sourceButtonWidth: CGFloat = 192
+    static let modeSwitchW: CGFloat = 96   // HEADER MODE (Paul 2026-12-06): the MELODIC | DRUM switch leading UTILITIES, sp6 before the masters — 96 (not a master's 124) so the iPad mini 6 keeps the one-row header (A needs 1075.88 ≤ its 1101 container)
     static let masterW: CGFloat = 124   // HEADER v2 §3.3/§11: a PLAY-part master button's width (tunable on device)      // Sources panel v2 §4.1: the one SOURCES button (four pips + the key label + a chevron)
     // HOLD/LATCH (Paul 2026-10-20): two fixed-width chips after the key pill, same "nothing moves when the
     // selection changes" shape as `segmentWidths` above — chip 0 = HOLD (4 chars), chip 1 = LATCH (5 chars).
@@ -4956,7 +4957,7 @@ struct EuclideousHeaderGroupWidths: Equatable {
     var gap: CGFloat            // the space between row-1 groups: sp16 (A, B) or sp8 (C)
 }
 /// Each group's width, once, from the same constants the views draw with.
-func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth, reelVisible: Bool = euclideousReelVisible, masterCount: Int = 2) -> EuclideousHeaderGroupWidths {
+func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth, reelVisible: Bool = euclideousReelVisible, masterCount: Int = 2, modeSwitch: Bool = true) -> EuclideousHeaderGroupWidths {
     typealias M = EuclideousHeaderMetrics
     let t = compact ? M.compactTarget : M.target
     let wordmarkW = M.wordmarkWidth
@@ -4972,7 +4973,8 @@ func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = Euclideou
     // DRUM MASTERS (Paul 2026-12-03): `masterCount` buttons (124 each, sp6 between, sp14 before the icons) — 2 for an all-one-type
     // project (riff/stack OR drum/swap, byte-identical to before), 4 when a project mixes melodic and drum lanes (all four shown).
     let mc = max(1, masterCount)
-    let masters = CGFloat(mc) * M.masterW + CGFloat(mc - 1) * 6 + 14
+    // HEADER MODE (Paul 2026-12-06): the MELODIC | DRUM switch leads the group (modeSwitchW + sp6), before the masters.
+    let masters = (modeSwitch ? M.modeSwitchW + 6 : 0) + CGFloat(mc) * M.masterW + CGFloat(mc - 1) * 6 + 14
     // HELP (2026-12-03): a ? icon joins the utilities icons (presets · [REEL dev] · HELP · settings) — always shown, one more `t`.
     return EuclideousHeaderGroupWidths(brand: brand, notes: buttonWidth + M.sp8 + M.holdLatchWidth,   // HEADER STATUS ferry (2026-11-15): NOTES = the (now content-hugging) button + sp8 + HOLD/LATCH
                                        utilities: masters + (reelVisible ? 4 : 3) * t, gap: compact ? M.sp8 : M.sp16)
@@ -5736,10 +5738,10 @@ func euclideousPageLayout(size: CGSize, bottomInset: CGFloat = 0, allRow: CGFloa
 }
 
 /// DRUM MASTERS (Paul 2026-12-04): should the Harmony (NOTES) button be COMPRESSED to keep the header on one row? Only when the
-/// drum pair makes four masters (`masterCount >= 4`) AND the full-width button would push the header to two rows (kind ≠ A) AND
+/// drum pair makes four masters (`masterCount >= 4`; since HEADER MODE 2026-12-06, whenever — the MELODIC | DRUM switch is always there) AND the full-width button would push the header to two rows (kind ≠ A) AND
 /// compressing it rescues one row. Portrait never uses A, so it never compresses. Keeps the full button whenever there is room.
 func euclideousHeaderNotesCompress(containerW: CGFloat, isLandscape: Bool, masterCount: Int, fullButtonWidth: CGFloat, compressedButtonWidth: CGFloat) -> Bool {
-    guard masterCount >= 4, isLandscape else { return false }
+    guard isLandscape else { return false }   // HEADER MODE (2026-12-06): the header's MELODIC | DRUM switch takes width in every session, so the compression is no longer a four-masters-only fallback
     guard euclideousHeaderKind(containerW: containerW, isLandscape: isLandscape, buttonWidth: fullButtonWidth, masterCount: masterCount) != .a else { return false }
     return euclideousHeaderKind(containerW: containerW, isLandscape: isLandscape, buttonWidth: compressedButtonWidth, masterCount: masterCount) == .a
 }
@@ -14710,6 +14712,23 @@ func euclideousDrumLinksSettled(old: [EuclidLine], new: [EuclidLine]) -> [Euclid
     return out
 }
 
+/// HEADER MODE (Paul 2026-12-06): the instrument is DRUM or MELODIC as a whole — the header's switch sets every lane at once and the
+/// per-lane MODE row is gone. Lane 1's mode decides what the session shows (a mixed session, saved before this, is unsupported: its
+/// lanes still play their own modes, and the labels and the switch follow lane 1). The engine still reads each lane's `laneMode`.
+func euclideousSessionIsDrum(_ lines: [EuclidLine]) -> Bool { lines.first?.laneModeResolved == .drum }
+/// HEADER MODE: switch every lane to DRUM or MELODIC in one edit (one undo step at the caller). Switching TO DRUM turns both play flags
+/// (PLAY DRUM / PLAY SWAP) on, as the per-lane switch did (DRUM LANE STRIP §1.1); DRUM → MELODIC leaves them. A lane already in the
+/// target mode is untouched, so an all-DRUM session switched to DRUM is byte-identical. DRUM KIT §2.6's links settle in the same edit.
+func euclideousSetSessionMode(_ lines: [EuclidLine], drum: Bool) -> [EuclidLine] {
+    let m: EuclideousLaneMode = drum ? .drum : .melodic
+    var out = lines
+    for i in out.indices where out[i].laneModeResolved != m {
+        out[i].laneMode = m
+        if drum { out[i].riffOn = true; out[i].notesOn = true }
+    }
+    return euclideousDrumLinksSettled(old: lines, new: out)
+}
+
 /// §1.3 / §2.5 choose a template (id) for `lane`: OWN, set up. Never changes a note (§2.7).
 func euclideousDrumChooseTemplate(_ lines: [EuclidLine], lane: Int, id: String) -> [EuclidLine] {
     guard lane >= 0 && lane < lines.count else { return lines }
@@ -14758,19 +14777,20 @@ func euclideousDrumEditKitNote(_ lines: [EuclidLine], lane: Int, slot: Int, note
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
 
-/// DRUM KIT §3, re-laid by Paul 2026-12-06 after the first device run: MODE 22 · row A = TEMPLATE | DRUM selector, half the width each
+/// DRUM KIT §3, re-laid by Paul 2026-12-06 after the first device run: row A = TEMPLATE | DRUM selector, half the width each
 /// (8 apart) 40 · KIT, half the width, 32 · the eight compact selectors in two rows of four ACROSS THE FULL WIDTH (2 × 40, 6 apart) ·
-/// OUT 32, rows 4 apart = 228. A shorter area scales every row by the same factor. `floors` names any §3.4 floor a frame misses.
+/// OUT 32, rows 4 apart = 202. HEADER MODE (Paul 2026-12-06): the MODE row (22 + a gap) is gone — the header switches the session.
+/// A shorter area scales every row by the same factor. `floors` names any §3.4 floor a frame misses.
 struct EuclideousDrumKitCardLayout {
-    var mode: CGRect = .zero, template: CGRect = .zero, drum: CGRect = .zero, kit: CGRect = .zero, out: CGRect = .zero
+    var template: CGRect = .zero, drum: CGRect = .zero, kit: CGRect = .zero, out: CGRect = .zero
     var cells: [CGRect] = []
     var floors: [String] = []
 }
 enum EuclideousDrumKitCardMetrics {
-    static let modeH: CGFloat = 22, rowAH: CGFloat = 40, kitH: CGFloat = 32, cellH: CGFloat = 40, cellRowGap: CGFloat = 6, outH: CGFloat = 32, rowGap: CGFloat = 4
+    static let rowAH: CGFloat = 40, kitH: CGFloat = 32, cellH: CGFloat = 40, cellRowGap: CGFloat = 6, outH: CGFloat = 32, rowGap: CGFloat = 4
     static let colGap: CGFloat = 8, cellGap: CGFloat = 8
     static let cellMinW: CGFloat = 44, chevronW: CGFloat = 14, cellMinH: CGFloat = 36
-    static var naturalH: CGFloat { modeH + rowAH + kitH + cellH * 2 + cellRowGap + outH + rowGap * 4 }   // 228
+    static var naturalH: CGFloat { rowAH + kitH + cellH * 2 + cellRowGap + outH + rowGap * 3 }   // 202
 }
 func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> EuclideousDrumKitCardLayout {
     typealias M = EuclideousDrumKitCardMetrics
@@ -14778,7 +14798,6 @@ func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> Euclide
     let gap = M.rowGap * k, half = (W - M.colGap) / 2
     var L = EuclideousDrumKitCardLayout()
     var y: CGFloat = 0
-    L.mode = CGRect(x: 0, y: y, width: W, height: M.modeH * k); y += M.modeH * k + gap
     L.template = CGRect(x: 0, y: y, width: half, height: M.rowAH * k)
     L.drum = CGRect(x: half + M.colGap, y: y, width: half, height: M.rowAH * k); y += M.rowAH * k + gap
     L.kit = CGRect(x: 0, y: y, width: half, height: M.kitH * k); y += M.kitH * k + gap

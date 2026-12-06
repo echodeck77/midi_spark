@@ -801,7 +801,7 @@ enum EuclideousLaneTab: Int, CaseIterable {
     // are all untouched, just never reachable from the UI and never fed a genuinely-enabled mask by the
     // one call site that used to (see Router.swift's own call-site comment).
     case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8   // ANSWER FERRY: POOL joined, LISTEN is ANSWER on screen (the case keeps its code name); RESETS added 2026-11-11, FILL 2026-11-13, ALT 2026-11-14 (rawValues 7, 8 past MIX's 6); coupled by raw value with EuclideousTabKind / EuclideousPageTab
-    var label: String { switch self { case .rhythm: "EUCLID"; case .riff: "RIFF"; case .notes: "NOTES"; case .pool: "MODE"; case .listen: "ANSWER"; case .resets: "RESETS"; case .fill: "FILL"; case .alt: "ALT" } }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26)
+    var label: String { switch self { case .rhythm: "EUCLID"; case .riff: "RIFF"; case .notes: "NOTES"; case .pool: "POOL"; case .listen: "ANSWER"; case .resets: "RESETS"; case .fill: "FILL"; case .alt: "ALT" } }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (Paul 2026-12-06)
 }
 
 /// STACK BREAK (2026-10-25, crash `FourfoldAU-2026-10-25-213535.ips`): the extension's main thread has a 1 MB stack and building the page eagerly nests
@@ -1741,6 +1741,8 @@ struct EuclideousPage: View {
     @State private var riffTabMenuLane: Int? = nil
     /// STACK GRID ferry (2026-11-08): which of the riff panel's two views shows — RIFF by default, never saved, never an undo step.
     @State private var riffPanelTab: EuclideousRiffPanelTab = .opening
+    /// HEADER MODE (Paul 2026-12-06): the session is DRUM or MELODIC as a whole (lane 1 decides) — drives the header switch and the VELOCITY / KIT names.
+    private var sessionDrum: Bool { euclideousSessionIsDrum(lines) }
     /// COMPACT LAYOUT (2026-11-26) §2.3/§3: which lane's card the Compact layout shows (chip-selected), and whether the Compact
     /// right column shows the RIFF/STACK grid (true) or an emitter tab (false). Both ephemeral — never saved, never an undo step;
     /// they survive a FULL↔COMPACT class switch (§1.4). The grid sub-tab lives on `riffPanelTab`, the emitter on `sequencerTab`.
@@ -2127,11 +2129,8 @@ struct EuclideousPage: View {
     private var resetsAllRow: CGFloat { pageTab == .resets ? 46 : 0 }
     // DRUM MASTERS (Paul 2026-12-03): how many header PLAY-part master buttons show — 2 for an all-one-type project (riff/stack OR
     // drum/swap), 4 when melodic and drum lanes are mixed. The header + page layout reserve width for exactly this many.
-    private var headerMasterCount: Int {
-        let anyMelodic = lines.contains { $0.laneModeResolved != .drum }
-        let anyDrum = lines.contains { $0.laneModeResolved == .drum }
-        return (anyMelodic ? 2 : 0) + (anyDrum ? 2 : 0)
-    }
+    // HEADER MODE (Paul 2026-12-06): the session is DRUM or MELODIC as a whole, so exactly two masters show (RIFF/STACK or DRUM/SWAP).
+    private var headerMasterCount: Int { 2 }
     private func pageGeometry(_ size: CGSize) -> (containerW: CGFloat, hdr: EuclideousHeaderLayout, page: EuclideousPageLayout, compressNotes: Bool, showDrumTemplate: Bool) {
         let containerW = size.width - sp16 * 2
         let mc = headerMasterCount
@@ -2366,7 +2365,7 @@ struct EuclideousPage: View {
                 RoundedRectangle(cornerRadius: 1).fill(lane100(accent)).frame(height: 2).padding(.horizontal, cardInset).padding(.top, cardInset)
             }
             .clipped()
-            .accessibilityElement(children: .contain).accessibilityLabel("Lane \(idx + 1) \(frontCardPageTab.spokenName)")   // §5.2: the card is one "Lane N TAB" group
+            .accessibilityElement(children: .contain).accessibilityLabel("Lane \(idx + 1) \(frontCardPageTab.spokenName(drum: sessionDrum))")   // §5.2: the card is one "Lane N TAB" group
     }
     /// The page tab the Compact card shows (for its §5.2 VoiceOver label) — the front tab, not MIX (the MIX overlay covers the card).
     private var frontCardPageTab: EuclideousPageTab { pageTab.isMix ? .rhythm : pageTab }
@@ -2385,7 +2384,7 @@ struct EuclideousPage: View {
             return compactTabSegment(label: t.label, selected: sel) { compactRightGrid = false; if sequencerTab != t { sequencerTab = t }; if t != .cc { ccExpanded = nil } }
         }
         return HStack(spacing: 2) {
-            gridSeg(.riff, "RIFF"); gridSeg(.stack, "STACK"); gridSeg(.drum, "DRUM")   // DRUM GRID (2026-12-01)
+            ForEach(euclideousRiffPanelTabs(), id: \.rawValue) { t in gridSeg(t, t.label(drum: sessionDrum)) }   // DRUM GRID (2026-12-01) dev-only; VELOCITY / KIT in a drum session (HEADER MODE 2026-12-06)
             Color.clear.frame(width: 8)                                        // the extra sp10 before MUTE (2 already between)
             ForEach(Array(emitters.enumerated()), id: \.element.rawValue) { _, t in emitterSeg(t) }
         }
@@ -2815,26 +2814,48 @@ struct EuclideousPage: View {
         case .empty: return AnyView(Color.clear.frame(width: 7, height: 7))
         }
     }
+    /// HEADER MODE (Paul 2026-12-06): the session's MELODIC | DRUM switch — the lane strip's segmented look, 96 × 24 (the masters' height).
+    /// A tap on the other segment switches EVERY lane (`euclideousSetSessionMode`) in one undo step; tapping the lit one does nothing.
+    private func headerModeSwitch() -> AnyView {
+        let drum = sessionDrum
+        func seg(_ title: String, _ isDrum: Bool) -> some View {
+            let lit = drum == isDrum
+            return Text(title).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(0.5).lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundColor(Color(hex: FourfoldSelect.switchInk(lit)))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: 7).fill(lit ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard drum != isDrum else { return }
+                    let tpl = drumTemplate
+                    onEdit { ls in   // one undo step; DRUM KIT §2.6's links settle in the same step (as the per-lane MODE row did)
+                        let prep = ls.map { l -> EuclidLine in var l = l; if l.drumTemplate == nil { l.drumTemplate = tpl }; return l }
+                        ls = euclideousSetSessionMode(prep, drum: isDrum)
+                    }
+                }
+                .accessibilityElement(children: .ignore).accessibilityLabel(isDrum ? "Drum" : "Melodic")
+                .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+        }
+        return AnyView(HStack(spacing: 2) { seg("MELODIC", false); seg("DRUM", true) }
+            .padding(2)
+            .frame(width: EuclideousHeaderMetrics.modeSwitchW, height: 24)
+            .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: FourfoldStyle.control)))
+            .frame(height: HM.rowH)
+            .accessibilityElement(children: .contain).accessibilityLabel("Instrument mode"))
+    }
     // MARK: UTILITIES — PLAY RIFF / PLAY STACK masters, presets, reel, settings (swing removed — HEADER v2 §6.4)
     private func headerUtilities(_ layout: EuclideousHeaderLayout) -> some View {
         let target = layout.compact ? HM.compactTarget : HM.target
-        // DRUM MASTERS (Paul 2026-12-03): the melodic pair shows iff any lane is melodic; the drum pair iff any lane is a drum —
-        // so an all-one-type project shows exactly two buttons (as before), a mixed one shows all four. `headerMasterCount` reserves the width.
-        let anyMelodic = lines.contains { $0.laneModeResolved != .drum }
-        let anyDrum = lines.contains { $0.laneModeResolved == .drum }
+        // HEADER MODE (Paul 2026-12-06): the MELODIC | DRUM switch leads the group, then the session's ONE pair of masters —
+        // RIFF/STACK in a melodic session, DRUM/SWAP in a drum session (the DRUM MASTERS mixed case of four is gone).
+        let drum = sessionDrum
         return HStack(spacing: 0) {
+            headerModeSwitch()
+            Spacer().frame(width: 6)
             // HEADER v2 §3.1: PLAY RIFF · sp6 · PLAY STACK · sp14 · sessions · settings. The masters lead the right group.
-            if anyMelodic {
-                headerMasterButton(isNotes: false)
-                Spacer().frame(width: 6)
-                headerMasterButton(isNotes: true)
-            }
-            if anyMelodic && anyDrum { Spacer().frame(width: 6) }
-            if anyDrum {
-                headerMasterButton(isNotes: false, drum: true)
-                Spacer().frame(width: 6)
-                headerMasterButton(isNotes: true, drum: true)
-            }
+            headerMasterButton(isNotes: false, drum: drum)
+            Spacer().frame(width: 6)
+            headerMasterButton(isNotes: true, drum: drum)
             Spacer().frame(width: 14)
             Image(systemName: "folder").font(.system(size: 18, weight: .medium)).foregroundColor(headerDim)
                 .frame(width: target, height: HM.rowH).contentShape(Rectangle())
@@ -8903,24 +8924,22 @@ struct EuclideousPage: View {
         // KIT CARD V2 §3.1 (Paul 2026-11-26): KIT's OWN fixed rows — MODE 34, KIT 32, RANKS 44, NOTE 50, VEL 30, APPLY; NO POOL,
         // no editor overlay. Slack sits above APPLY. Scroll fallback on a very short card.
         if mode == .kit {
-            let modeH: CGFloat = 34, kitH: CGFloat = 32, ranksH: CGFloat = 44, noteH: CGFloat = 50, velH: CGFloat = 30, gap: CGFloat = 8
+            let kitH: CGFloat = 32, ranksH: CGFloat = 44, noteH: CGFloat = 50, velH: CGFloat = 30, gap: CGFloat = 8   // HEADER MODE (2026-12-06): no MODE row (unreachable: KIT resolves to DRUM)
             let kitRows = VStack(spacing: gap) {
-                modeRow(idx, line, accent, fullWidth: fullWidth, height: modeH)
                 kitRow(idx, line, accent, fullWidth: fullWidth, height: kitH)
                 kitRanksRow(idx, line, accent, fullWidth: fullWidth, height: ranksH)
                 kitNoteRow(idx, line, accent, fullWidth: fullWidth, height: noteH)
                 kitVelRow(idx, line, accent, fullWidth: fullWidth, height: velH)
                 Spacer(minLength: 0)   // APPLY TO ALL removed from KIT (Paul 2026-11-27)
             }
-            let needed = modeH + kitH + ranksH + noteH + velH + gap * 5
+            let needed = kitH + ranksH + noteH + velH + gap * 4
             if contentAreaH >= needed { return AnyView(kitRows.frame(width: fullWidth, height: contentAreaH, alignment: .top)) }
             return AnyView(ScrollView(.vertical, showsIndicators: false) { kitRows.frame(width: fullWidth, alignment: .top) }
                 .frame(width: fullWidth, height: contentAreaH, alignment: .top))
         }
-        let modeH: CGFloat = 30
-        let layout = euclideousInputsTabLayout(contentAreaH: max(0, contentAreaH - buttonH - modeH - 28))
+        // HEADER MODE (Paul 2026-12-06): the MODE row left the card (the header switches the whole session) — its 30 + one gap go back to the rows.
+        let layout = euclideousInputsTabLayout(contentAreaH: max(0, contentAreaH - buttonH - 14))
         let rows = VStack(spacing: layout.gap) {
-            modeRow(idx, line, accent, fullWidth: fullWidth, height: modeH)
             poolNowRow(idx, accent, fullWidth: fullWidth, height: layout.nowH)
             switch mode {
             case .melodic:
@@ -9130,41 +9149,7 @@ struct EuclideousPage: View {
         }
         .frame(width: fullWidth, height: height))
     }
-    /// INPUTS MODE §3.1: the MODE row — three segments MELODIC · DRUM · KIT in a #17191E well; the lit one #EDEFF3 / ink #0D0F14 with the lane dot. A tap selects (one undo step); tapping the lit one does nothing.
-    private func modeRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat, labelColumn: Bool = true) -> AnyView {
-        let labelW = labelColumn ? EuclideousPoolTabMetrics.labelColumn : 0   // DRUM KIT §3.1: the drum card has no label column
-        let mode = line.laneModeResolved
-        let h = min(EuclideousPoolTabMetrics.toggleH, height)
-        func seg(_ title: String, _ m: EuclideousLaneMode) -> some View {
-            let lit = mode == m
-            return HStack(spacing: 9) {
-                if lit { Circle().fill(lane100(accent)).frame(width: 8, height: 8) }
-                Text(title).font(.system(size: 13, weight: .heavy, design: .monospaced)).tracking(1.3).lineLimit(1).minimumScaleFactor(0.6)
-                    .foregroundColor(Color(hex: lit ? 0x0D0F14 : 0xA6ACB6))   // LEGIBILITY (Paul 2026-11-26): unselected MODE segment one shade lighter (was #8A909A)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 8).fill(lit ? Color(hex: 0xEDEFF3) : .clear))
-            .contentShape(Rectangle())
-            .onTapGesture { if mode != m { let tpl = drumTemplate; onEdit { ls in   // DRUM KIT §2.6: a mode change settles LANE n links in the SAME step
-                guard idx >= 0, idx < ls.count else { return }
-                let prep: ([EuclidLine]) -> [EuclidLine] = { $0.map { var l = $0; if l.drumTemplate == nil { l.drumTemplate = tpl }; return l } }
-                let old = prep(ls); var new = old
-                new[idx].laneMode = m; if m == .drum { new[idx].riffOn = true; new[idx].notesOn = true }
-                ls = euclideousDrumLinksSettled(old: old, new: new)
-            } } }   // §1.5 one undo step; tapping the lit segment does nothing. DRUM LANE STRIP (2026-12-01, §1.1): switching TO DRUM turns both play flags (PLAY DRUM / PLAY SWAP) on in the SAME step; DRUM→MELODIC leaves them.
-            .accessibilityElement(children: .ignore).accessibilityLabel(m == .melodic ? "Melodic" : (m == .drum ? "Drum" : "Kit"))
-            .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
-        }
-        return AnyView(HStack(spacing: 0) {
-            if labelColumn { Text("MODE").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: labelW, alignment: .leading).accessibilityHidden(true) }
-            HStack(spacing: 4) { seg("MELODIC", .melodic); seg("DRUM", .drum) }   // DRUM SWAP (ferry 2026-11-29, §3.2): MODE is MELODIC · DRUM — KIT removed
-                .padding(4)
-                .frame(maxWidth: .infinity, maxHeight: h)
-                .background(RoundedRectangle(cornerRadius: 11).fill(Color(hex: FourfoldStyle.card)))
-        }
-        .frame(width: fullWidth, height: height)
-        .accessibilityElement(children: .contain).accessibilityLabel("Mode"))
-    }
+    // HEADER MODE (Paul 2026-12-06): the per-lane MODE row (`modeRow`) is DELETED — the header's MELODIC | DRUM switch (`headerModeSwitch`) sets every lane.
     /// INPUTS MODE §3.4 / KIT TEMPLATES (Paul 2026-11-26): the KIT row — label, the TEMPLATE selector (2/3, prominent: the lane's
     /// current template name + a chevron, a tap opens the picker straight away) and EDIT (1/3). RESET GM is gone from the row — GM
     /// is the first row of the picker, so choosing it there is the reset.
@@ -9668,7 +9653,6 @@ struct EuclideousPage: View {
         let L = euclideousDrumKitCardLayout(width: fullWidth, height: contentAreaH)
         func pos<V: View>(_ r: CGRect, _ v: V) -> some View { v.frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
         return ZStack(alignment: .topLeading) {
-            pos(L.mode, modeRow(idx, line, accent, fullWidth: L.mode.width, height: L.mode.height, labelColumn: false))
             pos(L.template, drumDropDown(idx, accent, key: "TEMPLATE", value: euclideousDrumTemplateLabel(drumKitLines, lane: idx),
                                          linked: euclideousDrumTemplateSourceLane(drumKitLines, lane: idx), wraps: false, kind: 0))
             pos(L.drum, drumMainSelector(idx, line, accent))
@@ -10838,7 +10822,9 @@ struct EuclideousPage: View {
     private func riffModeRow(height: CGFloat) -> some View {
         let ink = Color(hex: 0x0D0F14)
         let polyControl = riffPolyControl
-        let segments: [RiffHeaderSegment] = polyControl ? [.riff, .poly, .stack, .drum] : [.riff, .stack, .drum]   // DRUM GRID (2026-12-01): the third tab
+        let drumSeg: [RiffHeaderSegment] = euclideousDrumGridVisible ? [.drum] : []   // DRUM GRID (2026-12-01): the third tab — DEV-only (HEADER MODE 2026-12-06)
+        let segments: [RiffHeaderSegment] = (polyControl ? [.riff, .poly, .stack] : [.riff, .stack]) + drumSeg
+        let drum = sessionDrum   // HEADER MODE: RIFF → VELOCITY, STACK → KIT in a drum session
         return HStack(spacing: 2) {
             ForEach(segments, id: \.self) { seg in
                 let sel: Bool = ribbonSettingsOpen ? false : {   // RIBBON SETTINGS §5.1: neither shows as selected while the settings tab is open
@@ -10849,7 +10835,7 @@ struct EuclideousPage: View {
                     case .drum:  return riffPanelTab == .drum
                     }
                 }()
-                Text(seg == .riff ? "RIFF" : (seg == .poly ? "POLY" : (seg == .stack ? "STACK" : "DRUM"))).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1.1)
+                Text(seg == .riff ? EuclideousRiffPanelTab.riff.label(drum: drum) : (seg == .poly ? "POLY" : (seg == .stack ? EuclideousRiffPanelTab.stack.label(drum: drum) : "DRUM"))).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1.1)
                     .foregroundColor(sel ? ink : Color(hex: FourfoldStyle.label))   // CONSISTENCY PASS 1: #B4BAC4 unselected (was #AAB0BA), matching the shared strip
                     .frame(maxWidth: .infinity).frame(height: max(1, height - 4))
                     .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.segmentRadius).fill(sel ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))   // CONSISTENCY PASS 1: the shared strip's segment radius 6 (was 4)
@@ -10866,7 +10852,7 @@ struct EuclideousPage: View {
                     }
                     .onLongPressGesture(minimumDuration: 0.5) { if seg == .riff || seg == .poly { riffTabMenuLane = 0 } }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(seg == .riff ? "Riff" : (seg == .poly ? "Poly" : (seg == .stack ? "Stack" : "Drum")))
+                    .accessibilityLabel(seg == .riff ? EuclideousRiffPanelTab.riff.spoken(drum: drum) : (seg == .poly ? "Poly" : (seg == .stack ? EuclideousRiffPanelTab.stack.spoken(drum: drum) : "Drum")))
                     .accessibilityAddTraits(sel ? [.isButton, .isSelected] : [.isButton])
             }
         }
