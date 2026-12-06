@@ -4,26 +4,33 @@ import Foundation
 /// DRUM POOL ferry (2026-12-05) §8 — the pure pool defaults + the ORDER-over-lit-ranks note pick.
 final class DrumPoolTests: XCTestCase {
 
-    // §8.1 defaults: 1.2's pools + lit ranks; old sessions decode to them; the lit rank is the old second-drum default.
+    // Default pool (Paul 2026-12-06): the session TEMPLATE's own 8 ranks sorted ascending — a real device voice in every slot,
+    // lowest→highest (no empty / off-template higher voices), the SAME palette for every lane. nil ⇒ GM.
     func testDefaults() {
-        XCTAssertEqual(euclideousDrumPoolDefault(lane: 0), [35, 41, 43, 45, 47, 48, 50, 49])
-        XCTAssertEqual(euclideousDrumPoolDefault(lane: 1), [37, 75, 76, 40, 39, 54, 56, 55])
-        XCTAssertEqual(euclideousDrumPoolDefault(lane: 2), [44, 46, 51, 59, 53, 55, 49, 57])
-        XCTAssertEqual(euclideousDrumPoolDefault(lane: 3), [38, 70, 69, 54, 60, 61, 63, 64])
-        // the single lit rank per lane is today's default second drum (35/37/46/38)
-        let oldSwap: [UInt8] = [35, 37, 46, 38]
+        let gm: [UInt8] = [36, 37, 38, 39, 42, 44, 46, 49]   // gmRanks sorted
+        let tr909: [UInt8] = [36, 37, 38, 39, 42, 43, 46, 49]
         for lane in 0..<4 {
-            let lit = euclideousDrumPoolLitDefault(lane: lane)
-            XCTAssertEqual(lit.filter { $0 }.count, 1, "exactly one lit rank by default")
-            let idx = lit.firstIndex(of: true)!
-            XCTAssertEqual(euclideousDrumPoolDefault(lane: lane)[idx], oldSwap[lane], "the lit rank is the old second drum")
+            XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: nil), gm, "nil ⇒ GM, ascending")
+            XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "all"), gm, "ALL NOTES ⇒ GM kit")
+            XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "gm"), gm)
+            XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "tr909"), tr909, "a non-GM template uses ITS ranks sorted")
+            XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "tr909").sorted(), tr909, "ascending")
+            // every slot is a real template voice (nothing off-template / empty)
+            let set = Set(euclideousKitTemplate(id: "tr909").notes)
+            XCTAssertTrue(euclideousDrumPoolDefault(lane: lane, template: "tr909").allSatisfy { set.contains($0) })
+        }
+        // the lit rank per lane = the slot nearest the historical default second drum (35/37/46/38 = kick/rim/open-hat/snare)
+        for (lane, idx) in [(0, 0), (1, 1), (2, 6), (3, 2)] {   // GM pool: 36→0, 37→1, 46→6, 38→2
+            let lit = euclideousDrumPoolLitDefault(lane: lane, template: "gm")
+            XCTAssertEqual(lit.filter { $0 }.count, 1, "exactly one lit rank")
+            XCTAssertEqual(lit.firstIndex(of: true), idx, "lane \(lane) lights the nearest-to-old-second-drum slot")
         }
         // resolvers + round-trip
         let l = EuclidLine()
-        XCTAssertEqual(l.drumPoolResolved(lane: 2), euclideousDrumPoolDefault(lane: 2))
-        XCTAssertEqual(l.drumPoolLitResolved(lane: 2), euclideousDrumPoolLitDefault(lane: 2))
+        XCTAssertEqual(l.drumPoolResolved(lane: 2, template: "tr909"), tr909)
+        XCTAssertEqual(l.drumPoolLitResolved(lane: 2, template: "gm"), euclideousDrumPoolLitDefault(lane: 2, template: "gm"))
         let back = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(EuclidLine()))
-        XCTAssertNil(back.drumPool); XCTAssertEqual(back.drumPoolResolved(lane: 0), euclideousDrumPoolDefault(lane: 0))
+        XCTAssertNil(back.drumPool); XCTAssertEqual(back.drumPoolResolved(lane: 0, template: "gm"), gm)
     }
 
     // §8.3 one voice + §2.3: with one lit rank, every note is that rank's pool note, at any s.

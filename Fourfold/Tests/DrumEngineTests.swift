@@ -603,8 +603,9 @@ final class DrumEngineTests: XCTestCase {
     /// a SWAP lane (second drum replaces the main) with its DEFAULT pool and ONE lit rank plays exactly that rank's note
     /// — §8.1: with one lit rank a lane plays as it did with that rank's note as swapNote.
     func testDrumPoolSecondDrumPlaysTheOneLitRank() {
-        // lane 0 default pool = [35,41,43,45,…]; light only rank 3 (= 43). SWAP + 8/8 ⇒ every hit is the second drum = 43.
+        // an EXPLICIT pool so the test is independent of the default (now the session template's ranks). Light rank 3 (= 43). SWAP + 8/8 ⇒ every hit is the second drum = 43.
         var l = drumLine(note: 36); l.swapOn = true; l.swapMode = .swap; l.swapHits = 8; l.swapOf = 8
+        l.drumPool = [35, 41, 43, 45, 47, 48, 50, 49]
         var lit = [Bool](repeating: false, count: 8); lit[2] = true; l.drumPoolLit = lit   // rank 3
         let notes = run(state([l]), beats: 16).laneNotes(0)
         XCTAssertFalse(notes.isEmpty)
@@ -613,8 +614,9 @@ final class DrumEngineTests: XCTestCase {
 
     /// lit ranks 2 & 4 with ORDER UP alternate across second-drum hits (one voice each) — §8.2/§9 "a different tom each pass".
     func testDrumPoolOrderUpAlternatesAcrossHits() {
-        // lane 0 default pool: rank 2 = 41, rank 4 = 45. SWAP + 8/8 ⇒ a second drum every step; UP walks 41,45,41,45,…
+        // an EXPLICIT pool (rank 2 = 41, rank 4 = 45). SWAP + 8/8 ⇒ a second drum every step; UP walks 41,45,41,45,…
         var l = drumLine(note: 36); l.swapOn = true; l.swapMode = .swap; l.swapHits = 8; l.swapOf = 8
+        l.drumPool = [35, 41, 43, 45, 47, 48, 50, 49]
         var lit = [Bool](repeating: false, count: 8); lit[1] = true; lit[3] = true; l.drumPoolLit = lit   // ranks 2 & 4
         l.notesOrderChain = [EuclideousOrderChip(value: .up, hits: 4)]
         let notes = run(state([l]), beats: 16).laneNotes(0)

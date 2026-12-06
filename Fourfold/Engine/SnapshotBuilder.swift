@@ -35,7 +35,7 @@ enum SnapshotBuilder {
             var sc = SnapMachine()
             sc.transpose = Int8(max(-24, min(24, machine.transpose)))   // the active type's transpose
             sc.on = machine.onResolved   // delta §9 item 1: carry the ON assignments to the render (nil → unassigned)
-            sc.a = resolve(machine.paramsA, type: machine.type, fallback: nil)   // morph removed: the one param bag (A)
+            sc.a = resolve(machine.paramsA, type: machine.type, fallback: nil, drumTemplate: doc.euclideousDrumTemplateResolved)   // morph removed: the one param bag (A)
             sc.hue = hues[machine.machineID] ?? 0   // DISPLAY hue (packed RGB) for the reel's machine-by-cell roll; 0 ⇒ UI falls back
             machines[i] = sc
             machineIndexByID[machine.machineID] = i
@@ -66,7 +66,7 @@ enum SnapshotBuilder {
                 if cell.processors?.isEmpty == true {
                     markPassthrough(&sc)                  // EXPLICIT empty chain → source-only hold-tail (bypassed identity slot)
                 } else if let chain = override ?? template, !chain.allSatisfy({ $0.bypassed }) {
-                    sc.procs = chain.map { resolve($0.params, type: $0.type, fallback: nil) }
+                    sc.procs = chain.map { resolve($0.params, type: $0.type, fallback: nil, drumTemplate: doc.euclideousDrumTemplateResolved) }
                     sc.slotBypass = chain.map { $0.bypassed }
                     sc.bypassed = chain[0].bypassed
                 } else if override != nil || template != nil {
@@ -315,7 +315,7 @@ enum SnapshotBuilder {
     // Map document params → flat indices. `fallback` = A-state for sparse-B inheritance.
     // DRUM GRID AMD 2 (ferry 2026-12-02): each DRUM lane's X/Y parameter is now PER LANE (on EuclidLine), so the kit loop bakes
     // RATE / REPEAT / FEEL / INTENSITY / VARIATION and the per-drum CHANCE straight from the lane — no page-level axis to thread. (TONE was removed.)
-    private static func resolve(_ p: MachineParams, type: ProcessorType, fallback: SnapParams?) -> SnapParams {
+    private static func resolve(_ p: MachineParams, type: ProcessorType, fallback: SnapParams?, drumTemplate: String = "gm") -> SnapParams {
         var out = fallback ?? SnapParams()
         out.type = type
         if let v = p.octaves { out.octaves = UInt8(clamp(v, 1, 4)) }
@@ -565,8 +565,8 @@ enum SnapshotBuilder {
                         kit.swapRungLo[li]    = l.swapRungLoResolved
                         kit.swapRungHi[li]    = l.swapRungHiResolved
                         // DRUM POOL (ferry 2026-12-05 §1.1): the lane's 8-drum pool + lit flags — the second drum's note is ORDER's pick over the lit ranks (euclideousDrumStackNote), replacing swapNote.
-                        kit.drumPool[li]      = l.drumPoolResolved(lane: li)
-                        kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li)
+                        kit.drumPool[li]      = l.drumPoolResolved(lane: li, template: drumTemplate)       // Paul 2026-12-06: the default pool is the session template's own ranks sorted ascending — no empty higher voices
+                        kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li, template: drumTemplate)
                         kit.swapNote[li] = l.swapNoteResolved(lane: li)   // FILL · DRUMS §2.5: the SECOND drum's note is the lane's swap note — baked here (not only under `swapOnResolved`) so a fill that lights 2ND sounds even with the SWAP feature off. Idempotent with the swapOn block below; the normal second-drum path still only reads it when swapOn.
                         // DRUM GRID AMD 2 §3: each DRUM lane picks its OWN X (RATE|REPEAT|FEEL) and Y (INTENSITY|VARIATION) parameter;
                         // bake the active effect from this lane's pad step. A param acts only on the axis carrying it; neutral ⇒ 0 ⇒ byte-identical.

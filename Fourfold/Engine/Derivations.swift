@@ -13713,18 +13713,23 @@ func euclideousDrumIntensityShift(step: Int) -> Int { max(0, min(6, step)) - 3 }
 /// then clamped — above 8 plays 8, below 1 plays NOTHING (nil ⇒ the hit drops). The riff, the riff shift and the stack ranks no
 /// longer affect a drum lane (a following accent ferry replaces the flat base 4). VARIATION is not wired yet (deferred).
 @inline(__always) func euclideousDrumPlayedRank(intensityShift s: Int) -> Int? { let r = 4 + s; return r < 1 ? nil : min(8, r) }
-// DRUM POOL ferry (2026-12-05) §1.2 — the default per-lane pool (GM, ranks 1…8 low→high energy) and its single lit rank.
-// The lit rank is today's default second drum (35/37/46/38), so a fresh lane plays exactly as before until more are lit.
-private let euclideousDrumPoolDefaults: [[UInt8]] = [
-    [35, 41, 43, 45, 47, 48, 50, 49],   // lane 1, lit rank 1 (35)
-    [37, 75, 76, 40, 39, 54, 56, 55],   // lane 2, lit rank 1 (37)
-    [44, 46, 51, 59, 53, 55, 49, 57],   // lane 3, lit rank 2 (46)
-    [38, 70, 69, 54, 60, 61, 63, 64],   // lane 4, lit rank 1 (38)
-]
-private let euclideousDrumPoolLitIndex: [Int] = [0, 0, 1, 0]   // §1.2 the one lit rank per lane (0-based)
-func euclideousDrumPoolDefault(lane: Int) -> [UInt8] { euclideousDrumPoolDefaults[max(0, min(3, lane))] }
-func euclideousDrumPoolLitDefault(lane: Int) -> [Bool] {
-    var l = [Bool](repeating: false, count: 8); l[euclideousDrumPoolLitIndex[max(0, min(3, lane))]] = true; return l
+// DRUM POOL default (Paul 2026-12-06 — supersedes the §1.2 per-lane GM energy pools): the default pool is the SESSION
+// TEMPLATE's own 8 ranks SORTED ASCENDING by pitch. Every slot is a real device voice (so a non-GM template no longer
+// shows empty / off-template higher voices), lowest→highest (not the old "order by intensity"). Same palette for every
+// lane — `euclideousKitTemplate(id:)` returns GM for nil / "all" / unknown, so the GM kit is the fallback. The 8 ranks
+// may include a duplicate note (a few templates repeat a voice to fill 8); kept as-is so the pool is always exactly 8.
+func euclideousDrumPoolDefault(lane: Int, template: String? = nil) -> [UInt8] {
+    euclideousKitTemplate(id: template).notes.sorted()
+}
+// The single lit rank = the pool slot whose note is NEAREST the lane's historical default second drum
+// ([35, 37, 46, 38] = kick / rim / open-hat / snare), so the default second-drum ROLE carries across every template.
+private let euclideousDrumPoolLitTargets: [UInt8] = [35, 37, 46, 38]
+func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] {
+    let pool = euclideousDrumPoolDefault(lane: lane, template: template)
+    let target = Int(euclideousDrumPoolLitTargets[max(0, min(3, lane))])
+    var best = 0, bestD = Int.max
+    for (i, n) in pool.enumerated() { let d = abs(Int(n) - target); if d < bestD { bestD = d; best = i } }
+    var l = [Bool](repeating: false, count: 8); if !pool.isEmpty { l[min(7, best)] = true }; return l
 }
 
 /// DRUM POOL ferry (2026-12-05) §2.2 — the CLOSED-FORM "stack step s": the number of second-drum notes this lane has SENT
@@ -13778,8 +13783,8 @@ func euclideousDrumPoolLitDefault(lane: Int) -> [Bool] {
 /// §6.1/§6.2 — the single note the second drum's readers show (MIX tile, FILL 2ND, strip chips, VoiceOver) and FILL plays:
 /// the §2.3 note at step 0 (the next pick from the start of the ORDER walk over the lit ranks), WITHOUT advancing s. With one
 /// lit rank it is that rank's note. (A per-lane "most recent played" tracker is a deferred display nicety — §6.1's first option.)
-func euclideousDrumStackDisplayNote(line: EuclidLine, lane: Int) -> UInt8 {
-    euclideousDrumStackNote(lit: line.drumPoolLitResolved(lane: lane), pool: line.drumPoolResolved(lane: lane),
+func euclideousDrumStackDisplayNote(line: EuclidLine, lane: Int, template: String? = nil) -> UInt8 {
+    euclideousDrumStackNote(lit: line.drumPoolLitResolved(lane: lane, template: template), pool: line.drumPoolResolved(lane: lane, template: template),
                             orderChain: line.notesOrderChainResolved, shiftStart: line.notesShiftStartResolved,
                             driftOn: line.notesDriftOnResolved, driftStep: line.notesDriftStepResolved, lane: lane, step: 0)
 }

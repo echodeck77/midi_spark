@@ -1001,14 +1001,16 @@ struct EuclidLine: Codable, Equatable {
     var drumRungHiResolved: Int { max(1, min(8, drumRungHi ?? 6)) }
     var swapRungLoResolved: Int { max(1, min(8, swapRungLo ?? 3)) }
     var swapRungHiResolved: Int { max(1, min(8, swapRungHi ?? 6)) }
-    // DRUM POOL resolvers (§1.2 per-lane GM defaults; §5.2's remap-on-create is a no-op — the template table has no GM-drum identity, §5.3).
-    func drumPoolResolved(lane: Int) -> [UInt8] {
+    // DRUM POOL resolvers. The default is now the SESSION TEMPLATE's own ranks sorted ascending (Paul 2026-12-06): every slot a
+    // real device voice, lowest→highest — no empty/off-template higher voices (the old per-lane GM energy order is retired).
+    // `template` nil ⇒ GM (the historical shape). An explicitly-stored pool is kept verbatim regardless of template.
+    func drumPoolResolved(lane: Int, template: String? = nil) -> [UInt8] {
         if let p = drumPool, p.count == 8 { return p }
-        return euclideousDrumPoolDefault(lane: lane)
+        return euclideousDrumPoolDefault(lane: lane, template: template)
     }
-    func drumPoolLitResolved(lane: Int) -> [Bool] {
+    func drumPoolLitResolved(lane: Int, template: String? = nil) -> [Bool] {
         if let l = drumPoolLit, l.count == 8, l.contains(true) { return l }
-        return euclideousDrumPoolLitDefault(lane: lane)
+        return euclideousDrumPoolLitDefault(lane: lane, template: template)
     }
     /// §1.4 — a DRUM lane's neutral fill (⇒ `fillRuns` false ⇒ no fill region): MAIN only, RUN, plus the shared fields at their
     /// no-op (SWELL 0, HITS KEEP, ROLL 0, no BREAK, no LAND). The melodic ORDER/NOTES/RANKS are ignored on a DRUM lane.

@@ -3104,7 +3104,7 @@ struct EuclideousPage: View {
                                        swapOn: line.laneModeResolved == .drum && line.swapOnResolved,   // DRUM SWAP §4: mark the hits the swap takes; shares the engine's euclideousSwapActive
                                        swapMask: euclideousSwapPattern(hits: line.swapHitsResolved, of: line.swapOfResolved, offset: line.swapOffsetResolved, custom: line.swapCustomResolved), swapOf: line.swapOfResolved,
                                        swapLayer: line.swapModeResolved == .layer,   // AMENDMENT 1 §4.1: LAYER → filled + white border; SWAP → hollow
-                                       swapNote: Int(line.laneModeResolved == .drum ? euclideousDrumStackDisplayNote(line: line, lane: idx) : line.swapNoteResolved(lane: idx)),   // DRUM POOL §6.1: a drum lane's second-drum chip shows the §2.3 note (per-target s is a deferred nicety; one lit rank is exact)
+                                       swapNote: Int(line.laneModeResolved == .drum ? euclideousDrumStackDisplayNote(line: line, lane: idx, template: drumTemplate) : line.swapNoteResolved(lane: idx)),   // DRUM POOL §6.1: a drum lane's second-drum chip shows the §2.3 note (per-target s is a deferred nicety; one lit rank is exact)
                                        swapCount: line.swapCountResolved, swapFirst: line.swapPassFirstResolved, swapMid: line.swapPassMidResolved, swapLast: line.swapPassLastResolved, swapDelay: line.swapDelayResolved,   // DRUM COUNT (+AMENDMENT 1) §4: the strip draws the second drum at its target
                                        name: stripNoteName)
         // VoiceOver (§6): read the sweep the lane is on at this body (PING-PONG has two); the note at a written rank is the riff grid's row name, a pitch is spoken as the NOTES tab's keys speak it
@@ -9680,11 +9680,11 @@ struct EuclideousPage: View {
     private func drumPoolSelectorRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
         let labelW = EuclideousPoolTabMetrics.labelColumn, laneCol = lane100(accent), selH = min(42, height)
         let picked = drumPoolPicked[idx] ?? -1, p = max(0, min(7, picked))
-        let cur = picked < 0 ? Int(euclideousDrumNote(line, lane: idx)) : Int(line.drumPoolResolved(lane: idx)[p])
+        let cur = picked < 0 ? Int(euclideousDrumNote(line, lane: idx)) : Int(line.drumPoolResolved(lane: idx, template: drumTemplate)[p])
         let scrubbing = drumScrubLane == idx, shown = scrubbing ? drumScrubNote : cur
-        func liveNote() -> Int { guard idx < lines.count else { return cur }; return picked < 0 ? Int(euclideousDrumNote(lines[idx], lane: idx)) : Int(lines[idx].drumPoolResolved(lane: idx)[p]) }
+        func liveNote() -> Int { guard idx < lines.count else { return cur }; return picked < 0 ? Int(euclideousDrumNote(lines[idx], lane: idx)) : Int(lines[idx].drumPoolResolved(lane: idx, template: drumTemplate)[p]) }
         func writeNote(_ nn: Int, _ ns: Bool) {
-            editStep(idx, ns) { l in if picked < 0 { l.drumNote = UInt8(nn) } else { var pool = l.drumPoolResolved(lane: idx); pool[p] = UInt8(nn); l.drumPool = pool } }
+            editStep(idx, ns) { l in if picked < 0 { l.drumNote = UInt8(nn) } else { var pool = l.drumPoolResolved(lane: idx, template: drumTemplate); pool[p] = UInt8(nn); l.drumPool = pool } }
             if !clock.playing { onKitAudition(idx, nn, 100) }   // §1.5 stopped audition on whichever cell it edits
         }
         func stepNote(_ d: Int, _ ns: Bool) { writeNote(euclideousDrumStepInSet(note: liveNote(), up: d > 0, set: drumTemplateSet), ns) }
@@ -9707,7 +9707,7 @@ struct EuclideousPage: View {
 
     /// §1.6 — the POOL row: "POOL" + 9 cells (DRUM at 1.35× a rank cell + 6 extra before rank 1, then ranks 1-8), 6 apart. A tap picks a cell (view state) and auditions its note when stopped.
     private func drumPoolRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
-        let labelW = EuclideousPoolTabMetrics.labelColumn, pool = line.drumPoolResolved(lane: idx), picked = drumPoolPicked[idx] ?? -1
+        let labelW = EuclideousPoolTabMetrics.labelColumn, pool = line.drumPoolResolved(lane: idx, template: drumTemplate), picked = drumPoolPicked[idx] ?? -1
         return AnyView(HStack(spacing: 0) {
             Text("POOL").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: labelW, alignment: .leading).accessibilityHidden(true)
             GeometryReader { geo in
@@ -9778,7 +9778,7 @@ struct EuclideousPage: View {
         let natural: [CGFloat] = [48, 50, 42, 34, 30], total: CGFloat = natural.reduce(0, +)   // 204
         let k = contentAreaH < total ? max(0, contentAreaH) / total : 1
         let h = natural.map { $0 * k }, fits = k >= 1
-        let swapOn = line.swapOnResolved, litCount = line.drumPoolLitResolved(lane: idx).filter { $0 }.count
+        let swapOn = line.swapOnResolved, litCount = line.drumPoolLitResolved(lane: idx, template: drumTemplate).filter { $0 }.count
         return VStack(spacing: 0) {
             drumStackRanksRow(idx, line, accent, fullWidth: fullWidth, height: h[0]).opacity(swapOn ? 1 : EuclideousLaneDimStyle.opacity)   // §3.6 off ⇒ 42 % but live
             drumStackSwapRow(idx, line, accent, fullWidth: fullWidth, height: h[1])
@@ -9791,7 +9791,7 @@ struct EuclideousPage: View {
     }
     /// §3.2 — RANKS: "RANKS" + eight cells (rank # · drumPool note · name), a tap lights/unlights the rank; the last lit rank can't be unlit.
     private func drumStackRanksRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> some View {
-        let labelW = EuclideousPoolTabMetrics.labelColumn, pool = line.drumPoolResolved(lane: idx), lit = line.drumPoolLitResolved(lane: idx)
+        let labelW = EuclideousPoolTabMetrics.labelColumn, pool = line.drumPoolResolved(lane: idx, template: drumTemplate), lit = line.drumPoolLitResolved(lane: idx, template: drumTemplate)
         // §1.6/§3.2: the sounding ring from SECOND-DRUM notes only (by pool pitch) — the same rule as the grid (euclideousStackSounding, drumSecondPitch).
         return HStack(spacing: 0) {
             Text("RANKS").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: labelW, alignment: .leading).accessibilityHidden(true)
@@ -9829,7 +9829,7 @@ struct EuclideousPage: View {
     /// §3.2/§4.2 — toggle a pool rank's lit flag (one undo step); a tap that would unlight the last lit rank does nothing.
     private func drumRankToggle(_ idx: Int, _ k: Int) {
         editStep(idx, true) { l in
-            var lit = l.drumPoolLitResolved(lane: idx)
+            var lit = l.drumPoolLitResolved(lane: idx, template: drumTemplate)
             guard k >= 0, k < 8 else { return }
             if lit[k] { if lit.filter({ $0 }).count <= 1 { return }; lit[k] = false } else { lit[k] = true }
             l.drumPoolLit = lit
@@ -11729,7 +11729,7 @@ struct EuclideousPage: View {
         let lp = lane < lanePools.count ? lanePools[lane] : EuclideousLanePoolNotes()
         if line.euclideousFixedLane, case .rank(let r) = row, r >= 1, r <= 8 {   // KIT/DRUM: the rank chips show the NOTE NUMBER
             // DRUM POOL ferry (2026-12-05 §4.1): a DRUM lane's rank shows its OWN drumPool note (per rank), not the one drum note.
-            let n = Int(line.laneModeResolved == .drum ? line.drumPoolResolved(lane: lane)[r - 1] : line.kitNotesResolved[r - 1])
+            let n = Int(line.laneModeResolved == .drum ? line.drumPoolResolved(lane: lane, template: drumTemplate)[r - 1] : line.kitNotesResolved[r - 1])
             return ("\(n)", "rank \(r), note \(n)")
         }
         if case .rank(let r) = row {   // §5.1: the SAME namer POOL uses, so a rank reads the same note on the grid and on POOL
@@ -11748,7 +11748,7 @@ struct EuclideousPage: View {
         let isDrum = line.laneModeResolved == .drum
         let drumRank: Int? = { if isDrum, case .rank(let r) = row, r >= 1, r <= 8 { return r } else { return nil } }()
         let drumInertTop = isDrum && drumRank == nil   // §4.3 a non-rank row on a drum lane
-        let on = isDrum ? (drumRank.map { line.drumPoolLitResolved(lane: lane)[$0 - 1] } ?? false) : euclideousStackCellIsOn(line, row: row, poolCount: lp.count)
+        let on = isDrum ? (drumRank.map { line.drumPoolLitResolved(lane: lane, template: drumTemplate)[$0 - 1] } ?? false) : euclideousStackCellIsOn(line, row: row, poolCount: lp.count)
         let position = drumInertTop ? nil : row.position(poolCount: lp.count)
         let (name, spoken) = drumInertTop ? ("", "empty") : names   // §4.3 a drum TOP row draws empty
         let poolCount = lp.count
@@ -11767,7 +11767,7 @@ struct EuclideousPage: View {
             let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(lane, part: 1) && line.laneModeResolved != .drum
             let riffPart = (on && stackPlays && 2 * lane < rollLive.model.parts.count) ? rollLive.model.parts[2 * lane] : []
             // DRUM POOL AMD 1 §1.2: a drum cell lights only for a SECOND-DRUM note on its pool note (by pitch); main-drum rungs / no second drum ⇒ static.
-            let drumPitch: Int? = isDrum ? (r >= 1 && r <= 8 ? Int(line.drumPoolResolved(lane: lane)[r - 1]) : nil) : nil
+            let drumPitch: Int? = isDrum ? (r >= 1 && r <= 8 ? Int(line.drumPoolResolved(lane: lane, template: drumTemplate)[r - 1]) : nil) : nil
             let s = euclideousStackSounding(notesPart: notesPart, riffPart: riffPart, rank: r, nowBeat: beat, drumSecondPitch: drumPitch)
             sounding = s.sounding
             glowAge = s.glowOnset.map { (beat - $0) * 60 / max(1, clock.tempo) }
@@ -11787,14 +11787,14 @@ struct EuclideousPage: View {
         let cellOpacity: Double = greyed ? 0.28 : (dimmed ? EuclideousLaneDimStyle.opacity : (heldRowFades ? EuclideousRibbonSettingsMetrics.unmarkedFade : 1))
         return AnyView(
             EuclideousStackCellView(name: name, look: look, arrowChip: arrowChip, live: position != nil, accent: lane100(accent), size: size, fontSize: fontSize,
-                                    drumNoteName: drumRank.map { euclideousNoteViewName(UInt8(max(0, min(127, Int(line.drumPoolResolved(lane: lane)[$0 - 1])))), flatKey: false) })   // §4.1 the pool note's name
+                                    drumNoteName: drumRank.map { euclideousNoteViewName(UInt8(max(0, min(127, Int(line.drumPoolResolved(lane: lane, template: drumTemplate)[$0 - 1])))), flatKey: false) })   // §4.1 the pool note's name
                 .opacity(cellOpacity)
                 .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: cellOpacity)
                 .contentShape(Rectangle())
                 .modifier(laneTapMod(lane, tapMaxSeconds: EuclideousRingPress.holdSeconds,
                                      onHold: position.map { pos in { (down: Bool) in   // Touch-down: audition this rank alone — light it, grey the lane's others, and tell the engine, immediately (no hold-threshold wait). Release restores; a quick tap also toggles (decided on release by elapsed time).
                                          // DRUM POOL §4.2: a drum column auditions the rank's POOL note directly (no engine stack-override — a drum lane's stack isn't a melodic pool).
-                                         if let dr = drumRank { if down { onKitAudition(lane, Int(line.drumPoolResolved(lane: lane)[dr - 1]), 100) } }
+                                         if let dr = drumRank { if down { onKitAudition(lane, Int(line.drumPoolResolved(lane: lane, template: drumTemplate)[dr - 1]), 100) } }
                                          else if down { stackAuditionLane = lane; stackAuditionPos = pos; onStackAudition(lane, pos) }
                                          else if stackAuditionLane == lane && stackAuditionPos == pos { stackAuditionLane = -1; stackAuditionPos = -1; onStackAudition(lane, nil) }
                                      } }) { if let dr = drumRank { drumRankToggle(lane, dr - 1) } else if position != nil { edit(lane) { _ = euclideousStackCellToggle(&$0, row: row, poolCount: poolCount) } } })   // §4.2 drum: light/unlight the pool rank
