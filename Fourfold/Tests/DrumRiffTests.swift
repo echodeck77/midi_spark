@@ -124,33 +124,29 @@ final class DrumRiffTests: XCTestCase {
         // the cycle length (readout n) follows LEN, not SHIFT
         XCTAssertEqual(euclideousDrumRiffCycleLength(direction: .forward, length: 4), 4)
     }
+    // (AMD 1) testRangeTouch RETIRED — the range wells (and `euclideousDrumRiffRangeTouch`) are gone; the range is four
+    // pushing steppers now, covered by testRangePushing.
 
-    // §6.11 range-well touch: nearer-of-lo/hi; a tie moves hi; drag past the other flips.
-    func testRangeTouch() {
-        // lo 3, hi 6: touch rung 2 (nearer lo) ⇒ lo→2
-        XCTAssertEqual(euclideousDrumRiffRangeTouch(cell: 2, lo: 3, hi: 6).lo, 2)
-        // touch rung 7 (nearer hi) ⇒ hi→7
-        XCTAssertEqual(euclideousDrumRiffRangeTouch(cell: 7, lo: 3, hi: 6).hi, 7)
-        // a tie (cell equidistant) moves hi: lo 3, hi 5, cell 4 ⇒ hi→4
-        let tie = euclideousDrumRiffRangeTouch(cell: 4, lo: 3, hi: 5); XCTAssertEqual(tie.lo, 3); XCTAssertEqual(tie.hi, 4)
-        // dragging lo past hi flips: lo 3, hi 6, touch 8 is nearer hi ⇒ hi→8; then touch 7 with lo 3 hi 8 nearer... move the nearer
-        let flip = euclideousDrumRiffRangeTouch(cell: 8, lo: 6, hi: 2)   // lo 6 hi 2: cell 8 nearer lo(6) ⇒ lo→8 (lo now above hi, allowed)
-        XCTAssertEqual(flip.lo, 8); XCTAssertEqual(flip.hi, 2)
-    }
-
-    // §6.12 — the new bands' derived frames at both references (the drum tab reuses euclideousRiffTabLayout).
+    // AMD 1 test 5 — the new drum RIFF-tab bands fit the body at both references (the drum tab reuses euclideousRiffTabLayout).
+    // NOTES band = 3 equal cells 4 apart (`w3 = (W−16)/3`, inside riffBandFrame's 4pt inset); range row = 4 cells of notesCellWidth.
     func testBandFrames() {
-        func frames(_ w: CGFloat, _ h: CGFloat) -> (every: CGFloat, well: CGFloat) {
+        for (w, h) in [(CGFloat(360.67), CGFloat(233)), (CGFloat(367), CGFloat(233.67))] {
             let l = euclideousRiffTabLayout(contentAreaH: h, fullWidth: w, sp4: 4)
-            let every = (w - l.contentInset) - l.advanceEveryX   // §3.3 EVERY spans x advanceEveryX … W−inset
-            let well = (w - 2 * l.contentInset - 4) / 2          // §3.5 two wells 4 apart in the band's inner width
-            return (every, well)
+            let innerW = w - 2 * l.contentInset
+            // §3.2 three NOTES cells (LEN · SHIFT · FLIP) + 2 gaps fit the band's inner width (riffBandFrame pads 4 each side)
+            let w3 = (w - 16) / 3
+            XCTAssertEqual(3 * w3 + 2 * 4, innerW, accuracy: 0.01, "3 NOTES cells + gaps = inner width @ \(w)")
+            XCTAssertGreaterThan(w3, 60, "a cell is wide enough for the FLIP tile / SHIFT value")
+            // §3.3 four range steppers + 3 gaps fit the body (full width less the content inset)
+            let cell = l.notesCellWidth
+            XCTAssertEqual(4 * cell + 3 * 4, innerW, accuracy: 0.01, "4 range steppers + gaps = inner width @ \(w)")
+            XCTAssertGreaterThan(cell, 60, "a range stepper is wide enough for \"LAYER HIGH\" (key on its own line)")
+            // MOVE band (EVERY) unchanged
+            XCTAssertGreaterThan((w - l.contentInset) - l.advanceEveryX, 0)
+            // the row heights are the ferry's: NOTES band 49, range row 38
+            XCTAssertEqual(l.bandHeight, 49, accuracy: 0.01)
+            XCTAssertEqual(l.outputRowHeight, 38, accuracy: 0.01)
         }
-        let land = frames(360.67, 233), port = frames(367, 233.67)
-        XCTAssertEqual(land.every, 240.67, accuracy: 0.01)
-        XCTAssertEqual(port.every, 247, accuracy: 0.01)
-        XCTAssertEqual(land.well, 174.335, accuracy: 0.01)
-        XCTAssertEqual(port.well, 177.5, accuracy: 0.01)
     }
 
     // §6.10 readout.

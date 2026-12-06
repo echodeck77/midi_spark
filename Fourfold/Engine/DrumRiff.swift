@@ -63,14 +63,8 @@ import Foundation
     let h = max(1, min(8, v)); return (min(lo, h), h)
 }
 
-/// §3.5: a range-well touch — moving whichever of `lo`/`hi` is NEARER the touched rung cell (a tie moves `hi`), to that cell.
-/// `cell` is the 1-based rung (1…8) the finger is on. Returns the new (lo, hi) — either may end up above the other (the flip, §2.4).
-func euclideousDrumRiffRangeTouch(cell: Int, lo: Int, hi: Int) -> (lo: Int, hi: Int) {
-    let c = max(1, min(8, cell))
-    let dLo = abs(c - lo), dHi = abs(c - hi)
-    if dLo < dHi { return (c, hi) }     // lo strictly nearer ⇒ move lo
-    return (lo, c)                       // hi nearer, or a tie ⇒ move hi
-}
+// (AMD 1 §3.5) `euclideousDrumRiffRangeTouch` — the range WELLS' nearer-of-lo/hi drag — is RETIRED with the wells: the range is
+// now four steppers (§3.3) that push via `euclideousDrumRungSetLow/SetHigh`, and lo ≤ hi always (no drag-past flip).
 
 /// DRUM POOL AMENDMENT 1 (2026-12-06) §2 — the OUT row's layout, full card width, no "OUT" label: DRUM + 4 tokens leading,
 /// STACK + 4 tokens trailing-aligned. Tokens target 40 wide, 6 apart, 10 after each label; shrink to fit (never clip). The
