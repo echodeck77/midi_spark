@@ -5,6 +5,13 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ DRUM KIT (2026-12-06; branch `feature/drum-kit` — NOT on main; log in `euclideous-status-log.md`)
+- DECIDE: the RUISMAKER GM template row's name (a native RUISMAKER row exists, so plain "RUISMAKER" would duplicate).
+- DECIDE: land on main or keep on the branch (the ferry says merge nothing).
+- A drop-down list closes only on a tap inside its own card (or choosing); close it on a tab change / tap elsewhere on the page.
+- Delete the unmounted DRUM POOL row views and HarmonyLayout's drum frame functions once nothing pins them.
+- Device: the four DRUM KIT lines in `euclideous-device-verification-debt.md`.
+
 ## FILL · DRUMS follow-ups (ferry landed 2026-12-04, `18ddaaaf`/`6f3e04e4`/`4ae8df00`; full writeup in `euclideous-status-log.md`)
 - **LAND third velocity** — on the rejoin step the fill-only third shares the step's single `forceGhostVel` with the forced main, so it rides the main's role × the 1.3 land boost, not the spec's flat ACCENT(dyn). A clean fix needs a second emit pass (or a per-pitch velocity override at emit). DECIDE whether it matters by ear.
 - **ROLL on drums** — the drum-fill branch does not read `fillRollNow` (the ratchet), so the ROLL stepper is inert on a drum lane though still shown. DECIDE: wire ROLL into the drum pick (a picked drum ratcheted n×) or hide the ROLL stepper on drum lanes.
