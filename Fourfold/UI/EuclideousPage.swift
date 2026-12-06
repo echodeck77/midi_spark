@@ -11786,7 +11786,8 @@ struct EuclideousPage: View {
         let heldRowFades: Bool = { guard stackRankHold != 0 else { return false }; if case .rank(let r) = row { return r != stackRankHold }; return true }()
         let cellOpacity: Double = greyed ? 0.28 : (dimmed ? EuclideousLaneDimStyle.opacity : (heldRowFades ? EuclideousRibbonSettingsMetrics.unmarkedFade : 1))
         return AnyView(
-            EuclideousStackCellView(name: name, look: look, arrowChip: arrowChip, live: position != nil, accent: lane100(accent), size: size, fontSize: fontSize)
+            EuclideousStackCellView(name: name, look: look, arrowChip: arrowChip, live: position != nil, accent: lane100(accent), size: size, fontSize: fontSize,
+                                    drumNoteName: drumRank.map { euclideousNoteViewName(UInt8(max(0, min(127, Int(line.drumPoolResolved(lane: lane)[$0 - 1])))), flatKey: false) })   // §4.1 the pool note's name
                 .opacity(cellOpacity)
                 .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: cellOpacity)
                 .contentShape(Rectangle())

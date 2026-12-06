@@ -16,10 +16,14 @@ struct EuclideousStackCellView: View {
     let accent: Color
     let size: CGSize
     let fontSize: CGFloat
+    /// DRUM POOL AMD 1 §4.1: on a DRUM column the cell shows the note NUMBER (`name`) + this note NAME after it (0.55× the number,
+    /// #D8DADE lit / #5C616B unlit), and the unlit border is the lane colour at 35% (not the faint 0.12). nil ⇒ a melodic cell (unchanged).
+    var drumNoteName: String? = nil
     private typealias AT = EuclideousStackArrowTuning
     var body: some View {
         let lit = look.fillAlpha > 0
         let arrow = arrowChip.map { euclideousStackRiffArrow(cell: CGRect(origin: .zero, size: size), column: $0.column, rank: $0.rank, isRepeat: $0.isRepeat) }
+        let drumBorder = drumNoteName != nil
         ZStack {
             if look.glowAlpha > 0 {   // §2.2 the note-on glow — lane colour, a 4 pt blur, drawn OUTSIDE the cell frame and under it
                 // §2.2 note-on glow. PERF (2026-11-20): blur a CONSTANT-opacity shape and fade the whole thing with `.opacity` — animating the fill opacity under a blur re-rasterises the blurred layer every frame; `.opacity` on top does not.
@@ -27,13 +31,20 @@ struct EuclideousStackCellView: View {
                     .frame(width: size.width + 6, height: size.height + 6).blur(radius: EuclideousStackTuning.glowBlur).opacity(look.glowAlpha)
             }
             RoundedRectangle(cornerRadius: 5).fill(lit ? accent.opacity(look.fillAlpha) : Color(hex: 0x1F2127))
-            if !lit { RoundedRectangle(cornerRadius: 5).strokeBorder(accent.opacity(live ? 0.3 : 0.12), lineWidth: 1) }
+            if !lit { RoundedRectangle(cornerRadius: 5).strokeBorder(accent.opacity(drumBorder ? 0.35 : (live ? 0.3 : 0.12)), lineWidth: drumBorder ? 1.5 : 1) }   // §4.1 drum: lane @ 35%, 1.5 pt
             if look.labelInk {   // STACK GREY §5.1: a 2 pt #F2F4F7 inner stroke marks a SOUNDING cell (labelInk ⇔ sounding) — over the fill, under the name and the riff arrow
                 RoundedRectangle(cornerRadius: 5).strokeBorder(Color(hex: 0xF2F4F7), lineWidth: 2)
             }
             // §3.1: the name is centred in the cell width MINUS a 22 pt left inset, so it never moves when the arrow appears (arrow or not).
-            Text(name).font(stackHeavyMono(fontSize)).foregroundColor(label(lit)).lineLimit(1)   // truncate, never shrink
-                .position(x: (AT.nameInset + size.width) / 2, y: size.height / 2)
+            if let dn = drumNoteName {   // §4.1 DRUM: number + smaller note name
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(name).font(stackHeavyMono(fontSize)).foregroundColor(label(lit))
+                    Text(dn).font(stackHeavyMono(fontSize * 0.55)).foregroundColor(Color(hex: lit ? 0xD8DADE : 0x5C616B))
+                }.lineLimit(1).position(x: (AT.nameInset + size.width) / 2, y: size.height / 2)
+            } else {
+                Text(name).font(stackHeavyMono(fontSize)).foregroundColor(label(lit)).lineLimit(1)   // truncate, never shrink
+                    .position(x: (AT.nameInset + size.width) / 2, y: size.height / 2)
+            }
             if let arrow { riffArrow(arrow) }   // §2: the riff arrow, drawn LAST (over the name); never dimmed/tinted by the cell's state
         }
         .frame(width: size.width, height: size.height)
