@@ -111,36 +111,57 @@ final class DrumKitTests: XCTestCase {
         XCTAssertEqual(B[1].drumTemplate, "beathawk")
     }
 
-    // 5. Offers: only set-up, unlinked DRUM lanes, never the lane itself; no chain or loop can be built in either list.
+    // 5. Offers (Paul 2026-12-06): every other DRUM lane that isn't itself linked; picking one that isn't set up pins it first; no chain or loop.
     func testOffers() {
         var L = drumLines()
-        XCTAssertEqual(euclideousDrumKitLinkOffers(L, lane: 0), [], "nothing set up ⇒ nothing offered")
-        L = euclideousDrumChooseKit(L, lane: 1, kit: euclideousDrumNamedGMKits[1])
-        L = euclideousDrumChooseTemplate(L, lane: 3, id: "gm")
-        XCTAssertEqual(euclideousDrumKitLinkOffers(L, lane: 0), [1])
-        XCTAssertEqual(euclideousDrumKitLinkOffers(L, lane: 1), [], "never the lane itself")
-        XCTAssertEqual(euclideousDrumTemplateLinkOffers(L, lane: 0), [3])
-        // lane 1 links to 2 ⇒ lane 2 can no longer link to 1 (1 is linked) — no loop
-        L = euclideousDrumChooseKitLink(L, lane: 0, to: 1)
-        XCTAssertFalse(euclideousDrumKitLinkOffers(L, lane: 1).contains(0))
-        XCTAssertEqual(euclideousDrumChooseKitLink(L, lane: 1, to: 0), L, "a refused link changes nothing")
-        // a third lane can't chain through a linked lane
-        L = euclideousDrumChooseKit(L, lane: 2, kit: euclideousDrumNamedGMKits[2])
+        XCTAssertEqual(euclideousDrumKitLinkOffers(L, lane: 0), [1, 2, 3], "every other drum lane, set up or not")
+        XCTAssertEqual(euclideousDrumTemplateLinkOffers(L, lane: 2), [0, 1, 3])
+        // picking an untouched lane pins it (its current kit + template become its own), then links
+        L = euclideousDrumChooseTemplate(L, lane: 0, id: "hammerhead")
+        let before = euclideousDrumEffectiveKit(L, lane: 2)
+        L = euclideousDrumChooseKitLink(L, lane: 0, to: 2)
+        XCTAssertTrue(L[2].drumKitTouchedResolved)
+        XCTAssertNil(L[2].drumKitLink)
+        XCTAssertEqual(euclideousDrumEffectiveKit(L, lane: 2), before, "the pinned lane keeps exactly what it played")
+        XCTAssertEqual(euclideousDrumKitSourceLane(L, lane: 0), 2)
+        XCTAssertEqual(euclideousDrumKitLabel(L, lane: 0), "LANE 3")
+        // a linked lane is never offered, so no chain or loop can be built
         XCTAssertFalse(euclideousDrumKitLinkOffers(L, lane: 2).contains(0))
-        // exhaustive: from every reachable link state, following a lane's source never revisits a lane
-        for a in 0..<4 { for b in 0..<4 {
+        XCTAssertEqual(euclideousDrumChooseKitLink(L, lane: 2, to: 0), L, "a refused link changes nothing")
+        // exhaustive: from any sequence of two links, following a lane's source never revisits a lane
+        for a in 0..<4 { for b in 0..<4 { for c in 0..<4 { for d in 0..<4 {
             var M = drumLines()
-            for i in 0..<4 { M = euclideousDrumChooseKit(M, lane: i, kit: euclideousDrumNamedGMKits[i]) }
             M = euclideousDrumChooseKitLink(M, lane: a, to: b)
-            M = euclideousDrumChooseKitLink(M, lane: b, to: a)
+            M = euclideousDrumChooseKitLink(M, lane: c, to: d)
             for s in 0..<4 {
                 var seen: Set<Int> = [s], cur = s
-                while let n = euclideousDrumKitSourceLane(M, lane: cur) { XCTAssertFalse(seen.contains(n), "loop \(a)↔\(b)"); seen.insert(n); cur = n }
+                while let n = euclideousDrumKitSourceLane(M, lane: cur) { XCTAssertFalse(seen.contains(n), "loop \(a)→\(b), \(c)→\(d)"); seen.insert(n); cur = n }
             }
-        } }
+        } } } }
         // a MELODIC lane is never offered
-        var N = drumLines(); N = euclideousDrumChooseKit(N, lane: 1, kit: euclideousDrumNamedGMKits[1]); N[1].laneMode = .melodic
-        XCTAssertEqual(euclideousDrumKitLinkOffers(N, lane: 0), [])
+        var N = drumLines(); N[1].laneMode = .melodic
+        XCTAssertEqual(euclideousDrumKitLinkOffers(N, lane: 0), [2, 3])
+    }
+
+    // 5b. The KIT list is the full list whatever the lane's template (Paul 2026-12-06); recent rows.
+    func testFullKitListAndRecent() {
+        let all = euclideousDrumAllKits(includeCommunity: false)
+        XCTAssertEqual(all.prefix(5).map { $0.name }, ["GENERAL MIDI", "KICK · TOMS", "SNARE · PERC", "HATS · CYMBALS", "HAND PERC"])
+        XCTAssertTrue(all.contains { $0.id == "tpl:hammerhead" })
+        XCTAssertTrue(all.contains { $0.id == "tpl:beathawk" } && all.contains { $0.name == "BEATHAWK 9–16" })
+        XCTAssertGreaterThan(all.count, 20, "far more than one template's kits")
+        XCTAssertEqual(Set(all.map { $0.id }).count, all.count)
+        for k in all { XCTAssertEqual(k.notes, k.notes.sorted()) }
+        // a kit from another template can be chosen on a HAMMERHEAD lane and is named
+        var L = drumLines()
+        L = euclideousDrumChooseTemplate(L, lane: 0, id: "hammerhead")
+        L = euclideousDrumChooseKit(L, lane: 0, kit: all.first { $0.id == "tpl:beathawk" }!)
+        XCTAssertEqual(euclideousDrumKitLabel(L, lane: 0), "BEATHAWK")
+        XCTAssertEqual(euclideousDrumEffectiveTemplate(L, lane: 0), "hammerhead", "choosing a kit never changes the template")
+        // recent: newest first, no repeats, at most 4
+        var r: [String] = []
+        for id in ["a", "b", "c", "a", "d", "e"] { r = euclideousDrumRecentPushed(r, id) }
+        XCTAssertEqual(r, ["e", "d", "a", "c"])
     }
 
     // 6. Built-in kits per template (findings decision 1 + D2): all ascending.

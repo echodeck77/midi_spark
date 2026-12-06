@@ -1787,6 +1787,8 @@ struct EuclideousPage: View {
     private var resetsAllOpenSlot: Int? { if case let .all(s) = resetsStripOpen { return s }; return nil }
     private func toggleResetsAllStrip(slot: Int) { let t = EuclideousResetsStripTarget.all(slot: slot); resetsStripOpen = (resetsStripOpen == t) ? nil : t }
     @State private var riffSourcePickerLane: Int? = nil   // RIFF SOURCE ferry (§6): the lane whose riff-source picker is open (one at a time, §6.10). Ephemeral, never saved.
+    @AppStorage("fourfold.drumTemplateRecent") private var drumTemplateRecent: String = ""   // RECENT rows (app-wide, not the document)
+    @AppStorage("fourfold.drumKitRecent") private var drumKitRecent: String = ""
     @State private var drumDropDownOpen: (lane: Int, kind: Int)? = nil   // DRUM KIT §4: the open drop-down (kind 0 TEMPLATE, 1 KIT). View state only.
     @State private var kitCellScrub: (lane: Int, slot: Int, start: Int, note: Int, wrote: Bool)? = nil   // DRUM KIT §3.4: the compact selector being scrubbed
     @State private var kitCellTask: Task<Void, Never>? = nil   // DRUM KIT §3.4: a held ‹ › repeat
@@ -9671,14 +9673,14 @@ struct EuclideousPage: View {
                                          linked: euclideousDrumTemplateSourceLane(drumKitLines, lane: idx), wraps: false, kind: 0))
             pos(L.drum, drumMainSelector(idx, line, accent))
             pos(L.kit, drumDropDown(idx, accent, key: "KIT", value: euclideousDrumKitLabel(drumKitLines, lane: idx),
-                                    linked: euclideousDrumKitSourceLane(drumKitLines, lane: idx), wraps: true, kind: 1))
+                                    linked: euclideousDrumKitSourceLane(drumKitLines, lane: idx), wraps: false, kind: 1))
             ForEach(0..<8, id: \.self) { s in pos(L.cells[s], drumKitCell(idx, slot: s, accent)) }
             pos(L.out, drumPoolOutRow(idx, line, accent, fullWidth: L.out.width, height: L.out.height))
             if let open = drumDropDownOpen, open.lane == idx {
                 // §4 a tap anywhere else on the card closes the list; the list hangs under its drop-down, inside the card.
                 Color.black.opacity(0.001).frame(width: fullWidth, height: contentAreaH).onTapGesture { drumDropDownOpen = nil }.accessibilityHidden(true)
                 let anchor = open.kind == 0 ? L.template : L.kit
-                let top = open.kind == 0 ? anchor.maxY + 4 : anchor.minY + 30
+                let top = anchor.maxY + 4
                 let w = min(fullWidth, max(anchor.width, 210))
                 drumDropDownList(idx, accent, kind: open.kind).frame(width: w, height: max(80, contentAreaH - top)).offset(x: 0, y: top)
             }
@@ -9705,17 +9707,30 @@ struct EuclideousPage: View {
             onEdit { ls in ls = f(ls.map { var l = $0; if l.drumTemplate == nil { l.drumTemplate = tpl }; return l }) }
             drumDropDownOpen = nil
         }
+        var recent: [Row] = []
+        let tplRecent = drumTemplateRecent.split(separator: ",").map(String.init), kitRecent = drumKitRecent.split(separator: ",").map(String.init)
         if kind == 0 {
-            for it in euclideousDrumTemplateDropDownItems(includeCommunity: community) {
-                rows.append((it.id, it.name, tplSource == nil && effTpl == it.id, { apply { euclideousDrumChooseTemplate($0, lane: idx, id: it.id) } }))
+            let items = euclideousDrumTemplateDropDownItems(includeCommunity: community)
+            func chooseTpl(_ id: String) { drumTemplateRecent = euclideousDrumRecentPushed(tplRecent, id).joined(separator: ","); apply { euclideousDrumChooseTemplate($0, lane: idx, id: id) } }
+            for id in tplRecent { if let it = items.first(where: { $0.id == id }) {
+                recent.append(("R" + it.id, it.name, tplSource == nil && effTpl == it.id, { chooseTpl(it.id) }))
+            } }
+            for it in items {
+                rows.append((it.id, it.name, tplSource == nil && effTpl == it.id, { chooseTpl(it.id) }))
             }
             for n in euclideousDrumTemplateLinkOffers(kl, lane: idx) {
                 links.append(("L\(n)", "LANE \(n + 1)", tplSource == n, { apply { euclideousDrumChooseTemplateLink($0, lane: idx, to: n) } }))
             }
             if let n = tplSource, !links.contains(where: { $0.key == "L\(n)" }) { links.append(("L\(n)", "LANE \(n + 1)", true, { drumDropDownOpen = nil })) }   // the leader shows as the current row
         } else {
-            for k in euclideousDrumBuiltinKits(template: effTpl) {
-                rows.append((k.id, k.name, kitSource == nil && kitLabel == k.name, { apply { euclideousDrumChooseKit($0, lane: idx, kit: k) } }))
+            // Paul 2026-12-06: the FULL kit list (every template's kits), whatever the lane's template — RECENT first, then the lanes.
+            let all = euclideousDrumAllKits(includeCommunity: community)
+            func chooseKit(_ k: EuclideousDrumKitOption) { drumKitRecent = euclideousDrumRecentPushed(kitRecent, k.id).joined(separator: ","); apply { euclideousDrumChooseKit($0, lane: idx, kit: k) } }
+            for id in kitRecent { if let k = all.first(where: { $0.id == id }) {
+                recent.append(("R" + k.id, k.name, kitSource == nil && kitLabel == k.name, { chooseKit(k) }))
+            } }
+            for k in all {
+                rows.append((k.id, k.name, kitSource == nil && kitLabel == k.name, { chooseKit(k) }))
             }
             for n in euclideousDrumKitLinkOffers(kl, lane: idx) {
                 links.append(("L\(n)", "LANE \(n + 1)", kitSource == n, { apply { euclideousDrumChooseKitLink($0, lane: idx, to: n) } }))
@@ -9735,11 +9750,14 @@ struct EuclideousPage: View {
         }
         return ScrollView(.vertical, showsIndicators: true) {
             VStack(spacing: 2) {
-                ForEach(rows.indices, id: \.self) { i in row(rows[i]) }
+                // RECENT, then the lanes, then the full list — each block after a divider (labels and values only, no headings).
+                ForEach(recent.indices, id: \.self) { i in row(recent[i]) }
+                if !recent.isEmpty { Rectangle().fill(Color(hex: 0x33363E)).frame(height: 1).padding(.vertical, 4) }
                 if !links.isEmpty {
-                    Rectangle().fill(Color(hex: 0x33363E)).frame(height: 1).padding(.vertical, 4)
                     ForEach(links.indices, id: \.self) { i in row(links[i]) }
+                    Rectangle().fill(Color(hex: 0x33363E)).frame(height: 1).padding(.vertical, 4)
                 }
+                ForEach(rows.indices, id: \.self) { i in row(rows[i]) }
             }
             .padding(4)
         }
@@ -9776,14 +9794,14 @@ struct EuclideousPage: View {
         let cur = Int(euclideousDrumNote(line, lane: idx))
         let scrubbing = drumScrubLane == idx, shown = scrubbing ? drumScrubNote : cur
         return HStack(spacing: 0) {
-            drumChevron(idx: idx, left: true, laneCol: laneCol, refs: drumNoteRefsMain) { d, ns in drumStepNote(idx, by: d, newStep: ns) }.frame(width: 40)
+            drumChevron(idx: idx, left: true, laneCol: laneCol, refs: drumNoteRefsMain) { d, ns in drumStepNote(idx, by: d, newStep: ns) }.frame(width: 30)
             Rectangle().fill(Color(hex: 0x33363E)).frame(width: 1, height: 22)
             drumField(idx: idx, shown: shown, docNote: cur, laneCol: laneCol, scrubbing: scrubbing, voLabel: "Drum note", key: "DRUM", refs: drumNoteRefsMain,
                       live: { idx < lines.count ? Int(euclideousDrumNote(lines[idx], lane: idx)) : cur },
                       onScrub: { nn, ns in editStep(idx, ns) { $0.drumNote = UInt8(nn) }; if !clock.playing { drumAudition(idx, nn) } },
                       step: { d, ns in drumStepNote(idx, by: d, newStep: ns) }).frame(maxWidth: .infinity)
             Rectangle().fill(Color(hex: 0x33363E)).frame(width: 1, height: 22)
-            drumChevron(idx: idx, left: false, laneCol: laneCol, refs: drumNoteRefsMain) { d, ns in drumStepNote(idx, by: d, newStep: ns) }.frame(width: 40)
+            drumChevron(idx: idx, left: false, laneCol: laneCol, refs: drumNoteRefsMain) { d, ns in drumStepNote(idx, by: d, newStep: ns) }.frame(width: 30)
         }
         .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1E2026)))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(laneCol, lineWidth: 1.5))

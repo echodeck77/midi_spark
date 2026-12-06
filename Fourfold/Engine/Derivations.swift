@@ -14632,8 +14632,15 @@ func euclideousDrumTemplateLinkAllowed(_ lines: [EuclidLine], lane: Int, to n: I
 func euclideousDrumKitLinkAllowed(_ lines: [EuclidLine], lane: Int, to n: Int) -> Bool {
     n != lane && euclideousIsDrumLane(lines, n) && lines[n].drumKitTouchedResolved && lines[n].drumKitLink == nil
 }
-func euclideousDrumTemplateLinkOffers(_ lines: [EuclidLine], lane: Int) -> [Int] { lines.indices.filter { euclideousDrumTemplateLinkAllowed(lines, lane: lane, to: $0) } }
-func euclideousDrumKitLinkOffers(_ lines: [EuclidLine], lane: Int) -> [Int] { lines.indices.filter { euclideousDrumKitLinkAllowed(lines, lane: lane, to: $0) } }
+/// Paul 2026-12-06 (after the first device run): the lists offer EVERY other DRUM lane that isn't itself linked — set up or not. Choosing
+/// one that isn't set up first pins it (its current template / kit become its own, in the same undo step), so a link never points at a
+/// lane that follows, and no chain or loop can form (`euclideousDrumChoose…Link`).
+func euclideousDrumTemplateLinkOffers(_ lines: [EuclidLine], lane: Int) -> [Int] {
+    lines.indices.filter { $0 != lane && euclideousIsDrumLane(lines, $0) && lines[$0].drumTemplateLink == nil }
+}
+func euclideousDrumKitLinkOffers(_ lines: [EuclidLine], lane: Int) -> [Int] {
+    lines.indices.filter { $0 != lane && euclideousIsDrumLane(lines, $0) && lines[$0].drumKitLink == nil }
+}
 
 /// The lane whose TEMPLATE `lane` reads (an explicit link, else the leader for an untouched lane), or nil when it uses its own.
 func euclideousDrumTemplateSourceLane(_ lines: [EuclidLine], lane: Int) -> Int? {
@@ -14681,9 +14688,8 @@ func euclideousDrumTemplateLabel(_ lines: [EuclidLine], lane: Int) -> String {
 func euclideousDrumKitLabel(_ lines: [EuclidLine], lane: Int) -> String {
     if let n = euclideousDrumKitSourceLane(lines, lane: lane) { return "LANE \(n + 1)" }
     guard lane >= 0 && lane < lines.count else { return "CUSTOM" }
-    let kits = euclideousDrumBuiltinKits(template: euclideousDrumEffectiveTemplate(lines, lane: lane))
     let id = lines[lane].drumKitID ?? (lines[lane].drumPool == nil ? "tpl" : "custom")
-    return kits.first { $0.id == id }?.name ?? "CUSTOM"
+    return euclideousDrumKitOption(id: id, template: euclideousDrumEffectiveTemplate(lines, lane: lane))?.name ?? "CUSTOM"
 }
 
 /// §2.6 settle links after any edit: a lane whose explicit link is no longer allowed (lane n linked elsewhere, went MELODIC, …) keeps
@@ -14713,8 +14719,11 @@ func euclideousDrumChooseTemplate(_ lines: [EuclidLine], lane: Int, id: String) 
 }
 /// §2.5 link `lane`'s template to lane n (only when allowed; otherwise unchanged).
 func euclideousDrumChooseTemplateLink(_ lines: [EuclidLine], lane: Int, to n: Int) -> [EuclidLine] {
-    guard lane >= 0 && lane < lines.count, euclideousDrumTemplateLinkAllowed(lines, lane: lane, to: n) else { return lines }
+    guard lane >= 0 && lane < lines.count, euclideousDrumTemplateLinkOffers(lines, lane: lane).contains(n) else { return lines }
     var out = lines
+    if !out[n].drumTemplateTouchedResolved {   // pin the target: what it reads now becomes its own
+        out[n].drumTemplate = euclideousDrumEffectiveTemplate(lines, lane: n); out[n].drumTemplateLink = nil; out[n].drumTemplateTouched = true
+    }
     out[lane].drumTemplateLink = n; out[lane].drumTemplateTouched = true
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
@@ -14727,8 +14736,15 @@ func euclideousDrumChooseKit(_ lines: [EuclidLine], lane: Int, kit: EuclideousDr
 }
 /// §2.5 link `lane`'s kit to lane n (drumPool left as it was; only when allowed).
 func euclideousDrumChooseKitLink(_ lines: [EuclidLine], lane: Int, to n: Int) -> [EuclidLine] {
-    guard lane >= 0 && lane < lines.count, euclideousDrumKitLinkAllowed(lines, lane: lane, to: n) else { return lines }
+    guard lane >= 0 && lane < lines.count, euclideousDrumKitLinkOffers(lines, lane: lane).contains(n) else { return lines }
     var out = lines
+    if !out[n].drumKitTouchedResolved {   // pin the target: the kit it plays now becomes its own (its name kept where it is a built-in)
+        let label = euclideousDrumKitLabel(lines, lane: n)
+        out[n].drumPool = euclideousDrumEffectiveKit(lines, lane: n)
+        out[n].drumKitID = euclideousDrumAllKits(includeCommunity: true).first { $0.name == label }?.id ?? "custom"
+        out[n].drumKitLink = nil; out[n].drumKitTouched = true
+        if !out[n].drumTemplateTouchedResolved { out[n].drumTemplate = euclideousDrumEffectiveTemplate(lines, lane: n); out[n].drumTemplateTouched = true }
+    }
     out[lane].drumKitLink = n; out[lane].drumKitTouched = true
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
@@ -14742,39 +14758,36 @@ func euclideousDrumEditKitNote(_ lines: [EuclidLine], lane: Int, slot: Int, note
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
 
-/// DRUM KIT ferry §3 (findings decision 2): the drum MODE card's frames in the content area (no label column). Natural heights
-/// MODE 24 · row A 44 · row B 104 (two rows of 48 + 8) · OUT 38, 6 apart = 228; a shorter area scales every row by the same factor
-/// (the spare height goes first — there is none below 228). Row A: TEMPLATE 0.31 of the width, 8, the DRUM selector. Row B: KIT (same
-/// width, full row height), 8, eight compact selectors in two rows of four, 8 apart. `floors` names any §3.4 floor a frame misses.
+/// DRUM KIT §3, re-laid by Paul 2026-12-06 after the first device run: MODE 22 · row A = TEMPLATE | DRUM selector, half the width each
+/// (8 apart) 40 · KIT, half the width, 32 · the eight compact selectors in two rows of four ACROSS THE FULL WIDTH (2 × 40, 6 apart) ·
+/// OUT 32, rows 4 apart = 228. A shorter area scales every row by the same factor. `floors` names any §3.4 floor a frame misses.
 struct EuclideousDrumKitCardLayout {
     var mode: CGRect = .zero, template: CGRect = .zero, drum: CGRect = .zero, kit: CGRect = .zero, out: CGRect = .zero
     var cells: [CGRect] = []
     var floors: [String] = []
 }
 enum EuclideousDrumKitCardMetrics {
-    static let modeH: CGFloat = 24, rowAH: CGFloat = 44, rowBH: CGFloat = 104, outH: CGFloat = 38, rowGap: CGFloat = 6
-    static let colGap: CGFloat = 8, cellGap: CGFloat = 8, templateShare: CGFloat = 0.31
+    static let modeH: CGFloat = 22, rowAH: CGFloat = 40, kitH: CGFloat = 32, cellH: CGFloat = 40, cellRowGap: CGFloat = 6, outH: CGFloat = 32, rowGap: CGFloat = 4
+    static let colGap: CGFloat = 8, cellGap: CGFloat = 8
     static let cellMinW: CGFloat = 44, chevronW: CGFloat = 14, cellMinH: CGFloat = 36
-    static var naturalH: CGFloat { modeH + rowAH + rowBH + outH + rowGap * 3 }   // 228
+    static var naturalH: CGFloat { modeH + rowAH + kitH + cellH * 2 + cellRowGap + outH + rowGap * 4 }   // 228
 }
 func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> EuclideousDrumKitCardLayout {
     typealias M = EuclideousDrumKitCardMetrics
     let k = min(1, max(0, H) / M.naturalH)
-    let modeH = M.modeH * k, aH = M.rowAH * k, bH = M.rowBH * k, outH = M.outH * k, gap = M.rowGap * k
+    let gap = M.rowGap * k, half = (W - M.colGap) / 2
     var L = EuclideousDrumKitCardLayout()
-    let leadW = (W * M.templateShare).rounded(.down)
     var y: CGFloat = 0
-    L.mode = CGRect(x: 0, y: y, width: W, height: modeH); y += modeH + gap
-    L.template = CGRect(x: 0, y: y, width: leadW, height: aH)
-    L.drum = CGRect(x: leadW + M.colGap, y: y, width: max(1, W - leadW - M.colGap), height: aH); y += aH + gap
-    L.kit = CGRect(x: 0, y: y, width: leadW, height: bH)
-    let x0 = leadW + M.colGap
-    let cw = max(1, (W - x0 - M.cellGap * 3) / 4), ch = max(1, (bH - M.cellGap * k) / 2)
+    L.mode = CGRect(x: 0, y: y, width: W, height: M.modeH * k); y += M.modeH * k + gap
+    L.template = CGRect(x: 0, y: y, width: half, height: M.rowAH * k)
+    L.drum = CGRect(x: half + M.colGap, y: y, width: half, height: M.rowAH * k); y += M.rowAH * k + gap
+    L.kit = CGRect(x: 0, y: y, width: half, height: M.kitH * k); y += M.kitH * k + gap
+    let cw = max(1, (W - M.cellGap * 3) / 4), ch = M.cellH * k
     for r in 0..<2 { for c in 0..<4 {
-        L.cells.append(CGRect(x: x0 + CGFloat(c) * (cw + M.cellGap), y: y + CGFloat(r) * (ch + M.cellGap * k), width: cw, height: ch))
+        L.cells.append(CGRect(x: CGFloat(c) * (cw + M.cellGap), y: y + CGFloat(r) * (ch + M.cellRowGap * k), width: cw, height: ch))
     } }
-    y += bH + gap
-    L.out = CGRect(x: 0, y: y, width: W, height: outH)
+    y += ch * 2 + M.cellRowGap * k + gap
+    L.out = CGRect(x: 0, y: y, width: W, height: M.outH * k)
     if cw < M.cellMinW { L.floors.append("cell width \(cw) < \(M.cellMinW)") }
     if ch < M.cellMinH { L.floors.append("cell height \(ch) < \(M.cellMinH)") }
     return L
@@ -14796,4 +14809,35 @@ func euclideousDrumTemplateDropDownItems(includeCommunity: Bool) -> [(id: String
     let devices = euclideousKitTemplatesForPicker(includeCommunity: includeCommunity).filter { $0.id != "gm" }
         .map { (id: $0.id, name: $0.name) }.sorted { $0.name < $1.name }
     return [(euclideousDrumTemplateAllNotes, "ALL NOTES"), ("gm", "GENERAL MIDI")] + devices
+}
+
+
+/// Paul 2026-12-06 (after the first device run): the KIT list is the FULL list, not the lane's template's: GENERAL MIDI's own kit and
+/// its four named kits, then every device's own kit (and its PADS 9–16 kit, named "<DEVICE> 9–16") in one alphabetical run. Ids are
+/// template-qualified ("tpl:<id>", "pads916:<id>"); the four named kits keep their ids. All notes ascending (D2).
+func euclideousDrumAllKits(includeCommunity: Bool) -> [EuclideousDrumKitOption] {
+    var out: [EuclideousDrumKitOption] = []
+    let gm = euclideousDrumBuiltinKits(template: "gm")
+    out.append(EuclideousDrumKitOption(id: "tpl:gm", name: gm[0].name, notes: gm[0].notes))
+    out += euclideousDrumNamedGMKits
+    let devices = euclideousKitTemplatesForPicker(includeCommunity: includeCommunity).filter { $0.id != "gm" }.sorted { $0.name < $1.name }
+    for t in devices {
+        for k in euclideousDrumBuiltinKits(template: t.id) {
+            if k.id == "tpl" { out.append(EuclideousDrumKitOption(id: "tpl:\(t.id)", name: k.name, notes: k.notes)) }
+            if k.id == "pads916" { out.append(EuclideousDrumKitOption(id: "pads916:\(t.id)", name: "\(t.name) 9–16", notes: k.notes)) }
+        }
+    }
+    return out
+}
+/// A stored kit id → its option. Bare "tpl" / "pads916" (written before the full list) resolve against the lane's template.
+func euclideousDrumKitOption(id: String, template: String) -> EuclideousDrumKitOption? {
+    if id == "tpl" || id == "pads916" {
+        guard let k = euclideousDrumBuiltinKits(template: template).first(where: { $0.id == id }) else { return nil }
+        return id == "tpl" ? k : EuclideousDrumKitOption(id: "pads916:\(template)", name: "\(euclideousKitTemplate(id: template).name) 9–16", notes: k.notes)
+    }
+    return euclideousDrumAllKits(includeCommunity: true).first { $0.id == id }
+}
+/// The RECENT rows (most recent first, at most 4, no repeats) — app-wide, kept outside the document.
+func euclideousDrumRecentPushed(_ list: [String], _ id: String, cap: Int = 4) -> [String] {
+    Array(([id] + list.filter { $0 != id }).prefix(cap))
 }
