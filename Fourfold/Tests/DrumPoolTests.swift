@@ -44,6 +44,22 @@ final class DrumPoolTests: XCTestCase {
         XCTAssertEqual(got, [41, 45, 41, 45], "UP walks the two lit ranks, one per step, repeating")
     }
 
+    // AMD 1 §1.2 — a DRUM cell's sounding look: ONLY a second-drum note on the cell's pool pitch; main-drum notes never mark it.
+    func testDrumSoundingFromSecondDrumPitchOnly() {
+        let pitch = 56   // the lit pool rank's note (e.g. rank 7)
+        // a SECOND-DRUM note at that pitch ⇒ the cell sounds (whatever the feed's `rank`, which carries the rung, not the pool rank)
+        let second = NoteRollNote(onBeat: 0, endBeat: 2, pitch: UInt8(pitch), velocity: 100, outs: 1, rank: 4, secondDrum: true)
+        XCTAssertTrue(euclideousStackSounding(notesPart: [second], rank: 7, nowBeat: 1, drumSecondPitch: pitch).sounding)
+        // a MAIN-drum note (secondDrum false) at the same pitch + the matching rung ⇒ NEVER marks a drum cell
+        let main = NoteRollNote(onBeat: 0, endBeat: 2, pitch: UInt8(pitch), velocity: 100, outs: 1, rank: 4, secondDrum: false)
+        XCTAssertFalse(euclideousStackSounding(notesPart: [main], rank: 7, nowBeat: 1, drumSecondPitch: pitch).sounding)
+        // a second-drum note of a DIFFERENT pitch doesn't light this cell
+        let other = NoteRollNote(onBeat: 0, endBeat: 2, pitch: 41, velocity: 100, outs: 1, rank: 4, secondDrum: true)
+        XCTAssertFalse(euclideousStackSounding(notesPart: [other], rank: 7, nowBeat: 1, drumSecondPitch: pitch).sounding)
+        // no second-drum notes at all (a lane with no second drum) ⇒ never sounding
+        XCTAssertFalse(euclideousStackSounding(notesPart: [], rank: 2, nowBeat: 1, drumSecondPitch: 46).sounding)
+    }
+
     // safety: nothing lit (shouldn't happen — §1.1 guarantees ≥1) falls back to the pool's first note.
     func testNoLitFallback() {
         let pool: [UInt8] = [36, 41, 43, 45, 47, 48, 50, 49]

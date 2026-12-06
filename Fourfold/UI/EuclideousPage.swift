@@ -9780,17 +9780,25 @@ struct EuclideousPage: View {
     /// §3.2 — RANKS: "RANKS" + eight cells (rank # · drumPool note · name), a tap lights/unlights the rank; the last lit rank can't be unlit.
     private func drumStackRanksRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> some View {
         let labelW = EuclideousPoolTabMetrics.labelColumn, pool = line.drumPoolResolved(lane: idx), lit = line.drumPoolLitResolved(lane: idx)
+        // §1.6/§3.2: the sounding ring from SECOND-DRUM notes only (by pool pitch) — the same rule as the grid (euclideousStackSounding, drumSecondPitch).
         return HStack(spacing: 0) {
             Text("RANKS").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: labelW, alignment: .leading).accessibilityHidden(true)
-            GeometryReader { geo in
-                let gap: CGFloat = 6, w = max(1, (geo.size.width - 7 * gap) / 8)
-                HStack(spacing: gap) {
-                    ForEach(0..<8, id: \.self) { k in drumRankCell(idx, rank: k, note: Int(pool[k]), lit: lit[k], width: w, accent: accent) }
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
+                let beat = walkTagBeat(at: tl.date)
+                let notesPart = (2 * idx + 1) < rollLive.model.parts.count ? rollLive.model.parts[2 * idx + 1] : []
+                GeometryReader { geo in
+                    let gap: CGFloat = 6, w = max(1, (geo.size.width - 7 * gap) / 8)
+                    HStack(spacing: gap) {
+                        ForEach(0..<8, id: \.self) { k in
+                            let snd = clock.playing && euclideousStackSounding(notesPart: notesPart, rank: k + 1, nowBeat: beat, drumSecondPitch: Int(pool[k])).sounding
+                            drumRankCell(idx, rank: k, note: Int(pool[k]), lit: lit[k], sounding: snd, width: w, accent: accent)
+                        }
+                    }
                 }
             }
         }.frame(width: fullWidth, height: height)
     }
-    private func drumRankCell(_ idx: Int, rank k: Int, note: Int, lit: Bool, width: CGFloat, accent: Color) -> some View {
+    private func drumRankCell(_ idx: Int, rank k: Int, note: Int, lit: Bool, sounding: Bool, width: CGFloat, accent: Color) -> some View {
         let numName = lit ? Color(hex: 0x2A2B30) : Color(hex: 0x8A909A), noteInk = lit ? Color(hex: 0x151518) : Color(hex: 0xF2F4F7)
         return VStack(spacing: 0) {
             Text("\(k + 1)").font(.system(size: 7, weight: .heavy, design: .monospaced)).foregroundColor(numName).lineLimit(1)
@@ -9801,6 +9809,7 @@ struct EuclideousPage: View {
         }
         .padding(.vertical, 4).frame(width: width).frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 10).fill(lit ? lane100(accent) : Color(hex: 0x202125)))
+        .overlay(sounding ? RoundedRectangle(cornerRadius: 10).strokeBorder(Color(hex: 0xF2F4F7), lineWidth: 1.5) : nil)   // §3.2 the sounding ring (second-drum notes only)
         .contentShape(Rectangle()).onTapGesture { drumRankToggle(idx, k) }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel("Rank \(k + 1), \(note), \(euclideousAccessibleNoteName(UInt8(max(0, min(127, note))), flatKey: false))").accessibilityValue(lit ? "lit" : "unlit")
@@ -11745,7 +11754,9 @@ struct EuclideousPage: View {
             // stays, so the lit cells still SHOW (the setting); only the movement stops. Non-drum ⇒ unchanged.
             let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(lane, part: 1) && line.laneModeResolved != .drum
             let riffPart = (on && stackPlays && 2 * lane < rollLive.model.parts.count) ? rollLive.model.parts[2 * lane] : []
-            let s = euclideousStackSounding(notesPart: notesPart, riffPart: riffPart, rank: r, nowBeat: beat)
+            // DRUM POOL AMD 1 §1.2: a drum cell lights only for a SECOND-DRUM note on its pool note (by pitch); main-drum rungs / no second drum ⇒ static.
+            let drumPitch: Int? = isDrum ? (r >= 1 && r <= 8 ? Int(line.drumPoolResolved(lane: lane)[r - 1]) : nil) : nil
+            let s = euclideousStackSounding(notesPart: notesPart, riffPart: riffPart, rank: r, nowBeat: beat, drumSecondPitch: drumPitch)
             sounding = s.sounding
             glowAge = s.glowOnset.map { (beat - $0) * 60 / max(1, clock.tempo) }
         }

@@ -150,8 +150,20 @@ func rankNoteNameSpoken(rank: Int, pool: EuclideousLanePoolNotes, octave: Int, s
 /// strike (the §2.5 same-output dedup drops the duplicate notes note, so the NOTES part carries nothing for it). The caller passes `riffPart` ONLY for a lit/selected cell (an unlit rank the riff happens
 /// to read never lights a stack cell); an empty `riffPart` ⇒ the old NOTES-only behaviour (§2.6).
 struct EuclideousStackSounding: Equatable { var sounding: Bool; var glowOnset: Double? }
-func euclideousStackSounding(notesPart: [NoteRollNote], riffPart: [NoteRollNote] = [], rank: Int, nowBeat: Double) -> EuclideousStackSounding {
+/// DRUM POOL AMENDMENT 1 (2026-12-06) §1.2: on a DRUM lane the grid/RANKS cell takes the sounding look ONLY for a SECOND-DRUM note
+/// on THIS cell's pool rank — pass `drumSecondPitch` = the cell's pool note; then only `secondDrum` notes whose pitch matches light
+/// it (the feed carries the rung as `rank`, not the pool rank, so the pitch — which IS `drumPool[rank]` — is the key). Main-drum
+/// notes (not `secondDrum`) never mark a drum cell, so a lane with no second drum is static. `riffPart` is ignored in this mode.
+/// (Known: two lit ranks sharing one pool note both light — the pitch can't tell them apart; device-owed, the default pools are unique.)
+func euclideousStackSounding(notesPart: [NoteRollNote], riffPart: [NoteRollNote] = [], rank: Int, nowBeat: Double, drumSecondPitch: Int? = nil) -> EuclideousStackSounding {
     var sounding = false, newestOn = -Double.infinity
+    if let pitch = drumSecondPitch {
+        for n in notesPart where n.secondDrum && Int(n.pitch) == pitch && n.outs != 0 && n.onBeat <= nowBeat {
+            if euclideousMixNoteSounds(n, at: nowBeat) { sounding = true }
+            newestOn = max(newestOn, n.onBeat)
+        }
+        return EuclideousStackSounding(sounding: sounding, glowOnset: newestOn.isFinite ? newestOn : nil)
+    }
     for n in notesPart where Int(n.rank) == rank && n.outs != 0 && n.onBeat <= nowBeat {
         if euclideousMixNoteSounds(n, at: nowBeat) { sounding = true }
         newestOn = max(newestOn, n.onBeat)
