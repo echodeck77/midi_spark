@@ -14741,3 +14741,51 @@ func euclideousDrumEditKitNote(_ lines: [EuclidLine], lane: Int, slot: Int, note
     out[lane].drumPool = pool; out[lane].drumKitID = "custom"; out[lane].drumKitLink = nil; out[lane].drumKitTouched = true
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
+
+/// DRUM KIT ferry §3 (findings decision 2): the drum MODE card's frames in the content area (no label column). Natural heights
+/// MODE 24 · row A 44 · row B 104 (two rows of 48 + 8) · OUT 38, 6 apart = 228; a shorter area scales every row by the same factor
+/// (the spare height goes first — there is none below 228). Row A: TEMPLATE 0.31 of the width, 8, the DRUM selector. Row B: KIT (same
+/// width, full row height), 8, eight compact selectors in two rows of four, 8 apart. `floors` names any §3.4 floor a frame misses.
+struct EuclideousDrumKitCardLayout {
+    var mode: CGRect = .zero, template: CGRect = .zero, drum: CGRect = .zero, kit: CGRect = .zero, out: CGRect = .zero
+    var cells: [CGRect] = []
+    var floors: [String] = []
+}
+enum EuclideousDrumKitCardMetrics {
+    static let modeH: CGFloat = 24, rowAH: CGFloat = 44, rowBH: CGFloat = 104, outH: CGFloat = 38, rowGap: CGFloat = 6
+    static let colGap: CGFloat = 8, cellGap: CGFloat = 8, templateShare: CGFloat = 0.31
+    static let cellMinW: CGFloat = 44, chevronW: CGFloat = 14, cellMinH: CGFloat = 36
+    static var naturalH: CGFloat { modeH + rowAH + rowBH + outH + rowGap * 3 }   // 228
+}
+func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> EuclideousDrumKitCardLayout {
+    typealias M = EuclideousDrumKitCardMetrics
+    let k = min(1, max(0, H) / M.naturalH)
+    let modeH = M.modeH * k, aH = M.rowAH * k, bH = M.rowBH * k, outH = M.outH * k, gap = M.rowGap * k
+    var L = EuclideousDrumKitCardLayout()
+    let leadW = (W * M.templateShare).rounded(.down)
+    var y: CGFloat = 0
+    L.mode = CGRect(x: 0, y: y, width: W, height: modeH); y += modeH + gap
+    L.template = CGRect(x: 0, y: y, width: leadW, height: aH)
+    L.drum = CGRect(x: leadW + M.colGap, y: y, width: max(1, W - leadW - M.colGap), height: aH); y += aH + gap
+    L.kit = CGRect(x: 0, y: y, width: leadW, height: bH)
+    let x0 = leadW + M.colGap
+    let cw = max(1, (W - x0 - M.cellGap * 3) / 4), ch = max(1, (bH - M.cellGap * k) / 2)
+    for r in 0..<2 { for c in 0..<4 {
+        L.cells.append(CGRect(x: x0 + CGFloat(c) * (cw + M.cellGap), y: y + CGFloat(r) * (ch + M.cellGap * k), width: cw, height: ch))
+    } }
+    y += bH + gap
+    L.out = CGRect(x: 0, y: y, width: W, height: outH)
+    if cw < M.cellMinW { L.floors.append("cell width \(cw) < \(M.cellMinW)") }
+    if ch < M.cellMinH { L.floors.append("cell height \(ch) < \(M.cellMinH)") }
+    return L
+}
+
+/// DRUM KIT §6.1 / §6.3 the drop-downs' VoiceOver labels: "Template, BEATHAWK" / "Template, lane 1"; "Kit, lane 1" / "Kit, hats and cymbals" / "Kit, custom".
+func euclideousDrumTemplateSpoken(_ lines: [EuclidLine], lane: Int) -> String {
+    if let n = euclideousDrumTemplateSourceLane(lines, lane: lane) { return "Template, lane \(n + 1)" }
+    return "Template, " + euclideousDrumTemplateName(euclideousDrumEffectiveTemplate(lines, lane: lane))
+}
+func euclideousDrumKitSpoken(_ lines: [EuclidLine], lane: Int) -> String {
+    if let n = euclideousDrumKitSourceLane(lines, lane: lane) { return "Kit, lane \(n + 1)" }
+    return "Kit, " + euclideousDrumKitLabel(lines, lane: lane).replacingOccurrences(of: " · ", with: " and ").lowercased()
+}
