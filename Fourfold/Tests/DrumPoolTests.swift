@@ -33,6 +33,18 @@ final class DrumPoolTests: XCTestCase {
         XCTAssertNil(back.drumPool); XCTAssertEqual(back.drumPoolResolved(lane: 0, template: "gm"), gm)
     }
 
+    // 2026-12-06 — an explicitly-cleared pool (all-false) is a legitimate EMPTY state the resolver PRESERVES (so the STACK grid
+    // can show zero lit); only a nil (never-set) pool falls back to the default single lit rank.
+    func testEmptyLitPoolResolvesToEmpty() {
+        var cleared = EuclidLine(); cleared.drumPoolLit = [Bool](repeating: false, count: 8)
+        XCTAssertEqual(cleared.drumPoolLitResolved(lane: 0, template: "gm"), [Bool](repeating: false, count: 8), "an explicit all-false persists (empty pool)")
+        var fresh = EuclidLine(); fresh.drumPoolLit = nil
+        XCTAssertTrue(fresh.drumPoolLitResolved(lane: 0, template: "gm").contains(true), "nil still defaults to a single lit rank")
+        // a cleared pool survives a round-trip as all-false (not re-filled to the default on decode)
+        let back = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(cleared))
+        XCTAssertEqual(back.drumPoolLitResolved(lane: 0, template: "gm"), [Bool](repeating: false, count: 8), "the empty pool round-trips")
+    }
+
     // §8.3 one voice + §2.3: with one lit rank, every note is that rank's pool note, at any s.
     func testOneLitRankIsConstant() {
         let pool: [UInt8] = [36, 41, 43, 45, 47, 48, 50, 49]

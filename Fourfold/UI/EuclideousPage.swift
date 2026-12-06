@@ -9790,7 +9790,7 @@ struct EuclideousPage: View {
             if fits { Spacer(minLength: 0) }
         }.frame(width: fullWidth, height: contentAreaH, alignment: .top)
     }
-    /// §3.2 — RANKS: "RANKS" + eight cells (rank # · drumPool note · name), a tap lights/unlights the rank; the last lit rank can't be unlit.
+    /// §3.2 — RANKS: "RANKS" + eight cells (rank # · drumPool note · name), a tap lights/unlights the rank; every rank can be unlit (2026-12-06 — an empty pool silences the second drum, like the melodic stack).
     private func drumStackRanksRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> some View {
         let labelW = EuclideousPoolTabMetrics.labelColumn, pool = line.drumPoolResolved(lane: idx, template: drumTemplate), lit = line.drumPoolLitResolved(lane: idx, template: drumTemplate)
         // §1.6/§3.2: the sounding ring from SECOND-DRUM notes only (by pool pitch) — the same rule as the grid (euclideousStackSounding, drumSecondPitch).
@@ -9827,12 +9827,12 @@ struct EuclideousPage: View {
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel("Rank \(k + 1), \(note), \(euclideousAccessibleNoteName(UInt8(max(0, min(127, note))), flatKey: false))").accessibilityValue(lit ? "lit" : "unlit")
     }
-    /// §3.2/§4.2 — toggle a pool rank's lit flag (one undo step); a tap that would unlight the last lit rank does nothing.
+    /// §3.2/§4.2 — toggle a pool rank's lit flag (one undo step). Every rank can be cleared (2026-12-06): an empty pool is a legitimate state that silences the pool-driven second drum, exactly as clearing the melodic stack silences the notes layer.
     private func drumRankToggle(_ idx: Int, _ k: Int) {
         editStep(idx, true) { l in
             var lit = l.drumPoolLitResolved(lane: idx, template: drumTemplate)
             guard k >= 0, k < 8 else { return }
-            if lit[k] { if lit.filter({ $0 }).count <= 1 { return }; lit[k] = false } else { lit[k] = true }
+            lit[k].toggle()   // 2026-12-06: the last lit rank CAN now be unlit (reaching zero ⇒ silent second drum)
             l.drumPoolLit = lit
         }
     }

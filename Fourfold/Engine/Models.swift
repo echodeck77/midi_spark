@@ -987,7 +987,7 @@ struct EuclidLine: Codable, Equatable {
     // DRUM POOL ferry (2026-12-05) §1.1: a DRUM lane's pool of 8 drums + which are lit. Additive-Optional, saved; NOT lane-lock.
     // Read at EMIT (baked into EuclideousKitSnap, like swapNote). No migration (§0.2) — nil decodes to the §1.2 per-lane GM defaults.
     var drumPool: [UInt8]? = nil                       // §1.1 8 notes 0…127; nil ⇒ euclideousDrumPoolDefault(lane)
-    var drumPoolLit: [Bool]? = nil                     // §1.1 8 flags, ≥1 true; nil ⇒ the §1.2 single lit rank per lane
+    var drumPoolLit: [Bool]? = nil                     // §1.1 8 flags; nil ⇒ the §1.2 single lit rank per lane. An explicit all-false is a legitimate EMPTY pool (the second drum is then silent); the old "≥1 true" invariant was retired 2026-12-06 so the STACK grid can clear every rank.
     var riffNudgeResolved: Int { max(-20, min(20, riffNudge ?? 0)) }
     var stackNudgeResolved: Int { max(-20, min(20, stackNudge ?? 0)) }
     // FILL · DRUMS resolvers (§1.1/§1.2).
@@ -1009,7 +1009,7 @@ struct EuclidLine: Codable, Equatable {
         return euclideousDrumPoolDefault(lane: lane, template: template)
     }
     func drumPoolLitResolved(lane: Int, template: String? = nil) -> [Bool] {
-        if let l = drumPoolLit, l.count == 8, l.contains(true) { return l }
+        if let l = drumPoolLit, l.count == 8 { return l }   // an explicit all-false is a legitimate EMPTY pool now (2026-12-06); only nil falls back to the default single lit rank
         return euclideousDrumPoolLitDefault(lane: lane, template: template)
     }
     /// §1.4 — a DRUM lane's neutral fill (⇒ `fillRuns` false ⇒ no fill region): MAIN only, RUN, plus the shared fields at their

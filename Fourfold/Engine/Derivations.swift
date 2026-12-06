@@ -13771,7 +13771,7 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
                              shiftStart: Int, driftOn: Bool, driftStep: Int, lane: Int, step s: Int64) -> UInt8 {
     var litOrder = EuclideousLitOrder()
     for k in 0..<min(8, lit.count) where lit[k] { litOrder.append(k) }   // §2.3 lit ranks in rank order (position k = rank k+1)
-    guard litOrder.count > 0 else { return pool.first ?? 36 }            // §1.1 guarantees ≥1 lit; safety fallback
+    guard litOrder.count > 0 else { return pool.first ?? 36 }            // empty pool: the EMIT path now gates the second drum off before here (2026-12-06), so this is the display / safety fallback only
     let hit = euclideousRowsResolve(orderChain: orderChain, voicesChain: nil, spreadChain: nil,
                                     litOrder: litOrder, roles: 0, bassOn: false, bassMode: .hold,
                                     shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep, lane: lane, hitOrdinal: max(0, s))
