@@ -995,6 +995,19 @@ struct EuclidLine: Codable, Equatable {
     // Read at EMIT (baked into EuclideousKitSnap, like swapNote). No migration (§0.2) — nil decodes to the §1.2 per-lane GM defaults.
     var drumPool: [UInt8]? = nil                       // §1.1 8 notes 0…127; nil ⇒ euclideousDrumPoolDefault(lane)
     var drumPoolLit: [Bool]? = nil                     // §1.1 8 flags; nil ⇒ the §1.2 single lit rank per lane. An explicit all-false is a legitimate EMPTY pool (the second drum is then silent); the old "≥1 true" invariant was retired 2026-12-06 so the STACK grid can clear every rank.
+    // DRUM KIT ferry (2026-12-06) §1.1: per-lane TEMPLATE + KIT choice. Additive-Optional, saved; NOT lane-lock. Read on the MAIN thread only
+    // (SnapshotBuilder bakes the effective kit; the render thread never sees these). Resolved ONLY through the `euclideousDrumEffective*` functions
+    // (Derivations.swift `// MARK: - DRUM KIT`) — never read `drumTemplate` directly for a lane's template: a lane may follow or link.
+    var drumTemplate: String? = nil                    // §1.1 a template id ("all" = ALL NOTES, "gm", a table row); nil ⇒ GENERAL MIDI (D1)
+    var drumTemplateLink: Int? = nil                   // §1.1 templateSource: nil = OWN, 0…3 = LANE n+1
+    var drumKitID: String? = nil                       // §1.1 kitSource BUILTIN id / "custom"; nil ⇒ the template's own kit
+    var drumKitLink: Int? = nil                        // §1.1 kitSource LANE n+1 (0…3); nil = not linked
+    var drumKitTouched: Bool? = nil                    // §1.3 nil ⇒ "a stored pool counts as set up" (see `drumKitTouchedResolved`)
+    var drumTemplateTouched: Bool? = nil               // §1.3 nil ⇒ false
+    var drumTemplateResolvedOwn: String { drumTemplate ?? "gm" }
+    // A pool edited before this ferry (drumPool stored, flag absent) counts as set up, so it is never silently replaced by a leader's kit.
+    var drumKitTouchedResolved: Bool { drumKitTouched ?? (drumPool != nil) }
+    var drumTemplateTouchedResolved: Bool { drumTemplateTouched ?? false }
     var riffNudgeResolved: Int { max(-20, min(20, riffNudge ?? 0)) }
     var stackNudgeResolved: Int { max(-20, min(20, stackNudge ?? 0)) }
     // FILL · DRUMS resolvers (§1.1/§1.2).
@@ -1751,6 +1764,13 @@ extension EuclidLine {
         // DRUM POOL ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — nil ⇒ the §1.2 per-lane GM defaults.
         drumPool = (try? c.decodeIfPresent([UInt8].self, forKey: .drumPool)).flatMap { $0 }
         drumPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .drumPoolLit)).flatMap { $0 }
+        // DRUM KIT ferry §1.1: tolerant decode; a link outside 0…3 is dropped.
+        drumTemplate = (try? c.decodeIfPresent(String.self, forKey: .drumTemplate)).flatMap { $0 }
+        drumTemplateLink = (try? c.decodeIfPresent(Int.self, forKey: .drumTemplateLink)).flatMap { $0 }.flatMap { (0...3).contains($0) ? $0 : nil }
+        drumKitID = (try? c.decodeIfPresent(String.self, forKey: .drumKitID)).flatMap { $0 }
+        drumKitLink = (try? c.decodeIfPresent(Int.self, forKey: .drumKitLink)).flatMap { $0 }.flatMap { (0...3).contains($0) ? $0 : nil }
+        drumKitTouched = (try? c.decodeIfPresent(Bool.self, forKey: .drumKitTouched)).flatMap { $0 }
+        drumTemplateTouched = (try? c.decodeIfPresent(Bool.self, forKey: .drumTemplateTouched)).flatMap { $0 }
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.
         notesLitOrder = nil
@@ -4723,6 +4743,16 @@ struct PluginState: Codable, Equatable {
     /// the matching switch of the RESOLVED plan (the old engine ANDed them), then the four switches are written true (the fields stay decodable; nothing writes them again). Not an undo step. Idempotent and `==`-neutral for a document whose switches
     /// already resolve all true (the function returns without touching it); materialises the four default lines when a switch was off and the document holds none. Run at every document entry: the session setter, `PresetStore.decode`,
     /// a factory preset's `make()`, the AU's initial document. Returns whether anything changed.
+    /// DRUM KIT ferry (2026-12-06) §1.4: a document saved with the single session-wide drum template opens with every lane's own
+    /// `drumTemplate` set to it (OWN, not touched), so each lane hears the template it heard before. Lanes that already have their own
+    /// template are left alone. Idempotent; not an undo step. Run at every document entry beside `normalizeSourcesAtLoad`.
+    @discardableResult mutating func normalizeDrumTemplatesAtLoad() -> Bool {
+        guard let t = euclideousDrumTemplate, var lines = euclideousLines else { return false }
+        var changed = false
+        for i in lines.indices where lines[i].drumTemplate == nil { lines[i].drumTemplate = t; changed = true }
+        if changed { euclideousLines = lines }
+        return changed
+    }
     @discardableResult mutating func normalizeSourcesAtLoad() -> Bool {
         let plan = sourcePlanResolved
         let panel = euclideousPanelSwitches(plan)

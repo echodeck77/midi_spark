@@ -452,7 +452,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     public override init(componentDescription: AudioComponentDescription,
                          options: AudioComponentInstantiationOptions = []) throws {
         var initDoc = PluginState.makeInit()   // ONE build (Paul 2026-09-11): reuse it for both the document and the initial snapshot (was two makeInit calls at instantiation)
-        initDoc.normalizeSourcesAtLoad()       // INPUTS + HARMONY §1.3: (not inside `makeInit` — the factory presets build on it and replace the lanes)
+        initDoc.normalizeSourcesAtLoad(); initDoc.normalizeDrumTemplatesAtLoad()       // INPUTS + HARMONY §1.3: (not inside `makeInit` — the factory presets build on it and replace the lanes)
         initDoc.normalizeKitFollowsAtLoad()    // KIT CARD V2 §1.3: default-follow vs custom per lane
         initDoc.normalizeHocketAtLoad()        // HOCKET RETIRED (2026-11-17): no production document hockets
         initDoc.normalizeRiffSourcesAtLoad()   // RIFF SOURCE ferry (2026-11-22, §8.2): clean any self/loop riff-source to OWN
@@ -598,7 +598,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let keepSameNoteGuard = document.euclideousSameNoteGuard   // SAME-NOTE GAP GUARD (2026-10-31): rig setting, kept across a preset load
         editDocument {
             $0 = fp.make(); $0.migrateLegacyRoutingIfNeeded()   // migrate is a no-op for v4 builders
-            $0.normalizeSourcesAtLoad()                          // INPUTS + HARMONY §1.3: a factory preset opens with its lanes' own sources, the switches true
+            $0.normalizeSourcesAtLoad(); $0.normalizeDrumTemplatesAtLoad()                          // INPUTS + HARMONY §1.3: a factory preset opens with its lanes' own sources, the switches true
             $0.normalizeHocketAtLoad()                           // HOCKET RETIRED (2026-11-17)
             $0.normalizeRiffSourcesAtLoad()                      // RIFF SOURCE ferry (2026-11-22, §8.2)
             $0.normalizeEuclidFromAtLoad()                       // EUCLID FROM ferry (2026-11-22, §3.2)
@@ -820,7 +820,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             doc.normalizeChordSetsAtLoad()       // TWO CHORD GRIDS: an old document's four progressions become two (the playing one is grid 1)
             doc.normalizeSoloAtLoad()            // ONE SOLO: an old document's lane solo becomes its two part bits
             doc.normalizeDrumLockAtLoad()        // DRUM GRID AMD 2 §1.5: LATCH + LOCK both on ⇒ keep LATCH, LOCK off
-            doc.normalizeSourcesAtLoad()         // INPUTS + HARMONY §1.3: lane chips take the old global switches; the switches read true
+            doc.normalizeSourcesAtLoad(); doc.normalizeDrumTemplatesAtLoad()         // INPUTS + HARMONY §1.3: lane chips take the old global switches; the switches read true
             doc.normalizeHocketAtLoad()          // HOCKET RETIRED (2026-11-17): an old session's stored rules are dropped — no document hockets
             doc.normalizeRiffSourcesAtLoad()     // RIFF SOURCE ferry (2026-11-22, §8.2): a self/loop riff-source becomes OWN
             doc.normalizeEuclidFromAtLoad()      // EUCLID FROM ferry (2026-11-22, §3.2): a self/loop FROM becomes none

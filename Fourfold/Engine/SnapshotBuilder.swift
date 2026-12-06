@@ -534,6 +534,9 @@ enum SnapshotBuilder {
         // KIT SOURCE (2026-11-23, §1.6/§2.1): the render-ready drum kit, from the SAME lanes the engine reads (this cell's `euclidLinesForEditing()`). Empty while no lane has KIT on ⇒ the Router skips every KIT branch, byte-identical.
         do {
             let kitLanes = p.euclidLinesForEditing()
+            // DRUM KIT ferry §1.4: a lane with no template of its own takes the document's old session-wide one (the load step writes it;
+            // this covers a document built in memory). Main thread only.
+            let drumKitLanes: [EuclidLine] = kitLanes.map { var l = $0; if l.drumTemplate == nil { l.drumTemplate = drumTemplate }; return l }
             // INPUTS MODE (§2): a lane is a fixed-note (KIT / DRUM) lane by its `laneMode` (which migrates from the old kitOn/fixedMode). MELODIC ⇒ off.
             if kitLanes.prefix(4).contains(where: { $0.euclideousFixedLane }) {
                 var kit = EuclideousKitSnap()
@@ -567,8 +570,8 @@ enum SnapshotBuilder {
                         kit.drumRiffShift[li] = l.riffRotateResolved     // AMD 1 §2.2: the riff's own SHIFT, read on a DRUM lane
                         kit.drumRiffFlip[li]  = l.riffInvertResolved      // AMD 1 §2.1/§2.3: FLIP NOTES turns the accent shape upside down, both drums
                         // DRUM POOL (ferry 2026-12-05 §1.1): the lane's 8-drum pool + lit flags — the second drum's note is ORDER's pick over the lit ranks (euclideousDrumStackNote), replacing swapNote.
-                        kit.drumPool[li]      = l.drumPoolResolved(lane: li, template: drumTemplate)       // Paul 2026-12-06: the default pool is the session template's own ranks sorted ascending — no empty higher voices
-                        kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li, template: drumTemplate)
+                        kit.drumPool[li]      = euclideousDrumEffectiveKit(drumKitLanes, lane: li)   // DRUM KIT ferry §2.3: the lane's EFFECTIVE kit (own, LANE n link or the leader's), its template per lane — baked on the main thread
+                        kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li, template: euclideousDrumEffectiveTemplate(drumKitLanes, lane: li))   // §2.8 lit is the lane's own
                         kit.swapNote[li] = l.swapNoteResolved(lane: li)   // FILL · DRUMS §2.5: the SECOND drum's note is the lane's swap note — baked here (not only under `swapOnResolved`) so a fill that lights 2ND sounds even with the SWAP feature off. Idempotent with the swapOn block below; the normal second-drum path still only reads it when swapOn.
                         // DRUM GRID AMD 2 §3: each DRUM lane picks its OWN X (RATE|REPEAT|FEEL) and Y (INTENSITY|VARIATION) parameter;
                         // bake the active effect from this lane's pad step. A param acts only on the axis carrying it; neutral ⇒ 0 ⇒ byte-identical.
