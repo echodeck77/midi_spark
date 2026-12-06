@@ -83,6 +83,7 @@
 <h2 id="idea">What it is</h2>
 <p>Fourfold is a four-lane MIDI sequencer for iPad, available as an AUv3 and as a standalone app. Each lane plays a Euclidean rhythm that you shape with your fingertips. All four lanes take their notes from one shared grid, and those notes follow whatever key or chords you feed in. One drag on a lane or across the grid can make the music sparser or busier, simpler or more tangled, lower or higher.</p>
 <p>The grid doesn't store pitches. It stores <em>ranks</em>, from 1 (the lowest note a lane has to play with) to 8 (the highest). Change the chord and every lane follows it, with nothing to reprogram. Unless you add chance, a pattern plays back the same way every time.</p>
+<p>Underneath, each melodic lane reads that shared pool of ranks in two ways at once: its <span class="ctl">RIFF</span> walks across the grid, reading one rank at each step as a line, while its <span class="ctl">STACK</span> sounds several ranks together as a voicing — both on the lane's own rhythm. With four lanes drawing on one harmonic field, Fourfold behaves less like a single sequencer than like a small ensemble of readers playing from the same page.</p>
 </div>
 
 <h2 id="modes">Melodic and drum lanes</h2>
@@ -350,6 +351,7 @@
 <h4>STACK grid</h4>
 <ul>
   <li>The cells show the real note names for the current chord, so you can watch the voicing change as the chords move.</li>
+  <li>Give each lane's stack a different set of ranks, such as the low ranks on one lane and the high ones on another, and the four lanes voice the same chord across different registers, like sections of a band.</li>
   <li>Press and hold a cell to hear that rank on its own.</li>
 </ul>
 </section>
