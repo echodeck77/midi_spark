@@ -462,7 +462,8 @@ final class DrumEngineTests: XCTestCase {
         l.notesGaps = true; l.notesOn = true; l.setLitOrder(.derived(litNotes: 0b0000_0001, top: false, top2: false))   // GAP on, rank 1 (GHOST, vel 35) lit — the stale stack
         let ons = run(state([l]), beats: 24).laneOns(0).filter { $0.note == 38 }
         XCTAssertFalse(ons.isEmpty)
-        XCTAssertTrue(ons.allSatisfy { $0.vel == 70 }, "only the rank-4 drum hits (70) — no phantom GAP strike at the lit rank's GHOST velocity (35)")
+        // VELOCITY-ONLY (Paul 2026-12-05): the main drum now plays the riff as DYNAMICS — a rung-scaled velocity (base 127 ⇒ 16/32/48/… , never 35), not the ladder's flat rank-4 NORMAL 70. The GAP-ignore invariant stands: no phantom strike at the stale lit-rank GHOST velocity (35).
+        XCTAssertFalse(ons.contains { $0.vel == 35 }, "a drum lane ignores the GAP stack — no phantom strike at the lit rank's GHOST velocity (35)")
     }
 
     // DRUM LANE STRIP (ferry 2026-12-01, adversarial-review fix 2) — a DRUM lane IGNORES a PITCH follow (SHADOW/ECHO/MIRROR):

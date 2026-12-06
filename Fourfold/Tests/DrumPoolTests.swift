@@ -74,6 +74,30 @@ final class DrumPoolTests: XCTestCase {
         XCTAssertEqual(euclideousDrumOutRowLayout(fullWidth: 600).token, 40, accuracy: 0.01)
     }
 
+    // VELOCITY-ONLY riff (Paul 2026-12-05): the rung scales the base VEL, 8 even levels, rung 8 = full, clamped 1…127.
+    func testDrumRiffVelocityIsEightEvenLevels() {
+        XCTAssertEqual(euclideousDrumRiffVelocity(rung: 8, vel: 127), 127, "rung 8 = the full base")
+        XCTAssertEqual(euclideousDrumRiffVelocity(rung: 4, vel: 127), 64, "rung 4 ≈ half (127·4/8 = 63.5 → 64)")
+        XCTAssertEqual(euclideousDrumRiffVelocity(rung: 1, vel: 127), 16, "rung 1 = 1/8 (127/8 = 15.875 → 16)")
+        XCTAssertEqual(euclideousDrumRiffVelocity(rung: 8, vel: 100), 100)
+        XCTAssertEqual(euclideousDrumRiffVelocity(rung: 1, vel: 8), 1, "never below 1")
+        // monotonic non-decreasing in the rung
+        var prev = 0
+        for r in 1...8 { let v = euclideousDrumRiffVelocity(rung: r, vel: 110); XCTAssertGreaterThanOrEqual(v, prev); prev = v }
+        // clamps the rung + the base
+        XCTAssertEqual(euclideousDrumRiffVelocity(rung: 20, vel: 999), 127)
+        XCTAssertEqual(euclideousDrumRiffVelocity(rung: 0, vel: 127), 16, "rung 0 clamps to 1")
+    }
+
+    // DRUM lanes default to MAX velocity (Paul 2026-12-05): drumVelResolved = 127 when unset; melodic stays 100.
+    func testDrumVelDefaultsMax() {
+        let l = EuclidLine()
+        XCTAssertEqual(l.drumVelResolved, 127)
+        XCTAssertEqual(l.velocityAbsoluteResolved, 100, "melodic default unchanged ⇒ no golden document moves")
+        var set = EuclidLine(); set.velocityAbsolute = 90
+        XCTAssertEqual(set.drumVelResolved, 90, "a user-set VEL is respected")
+    }
+
     // safety: nothing lit (shouldn't happen — §1.1 guarantees ≥1) falls back to the pool's first note.
     func testNoLitFallback() {
         let pool: [UInt8] = [36, 41, 43, 45, 47, 48, 50, 49]

@@ -308,6 +308,11 @@ struct EuclidLine: Codable, Equatable {
     // equivalent.
     var velocityAbsolute: Int? = nil
     var velocityAbsoluteResolved: Int { max(1, min(127, velocityAbsolute ?? 100)) }
+    // DRUM lanes default to MAX velocity (Paul 2026-12-05): with the riff IN (the default), the riff is the primary
+    // quiet→loud control (euclideousDrumRiffVelocity scales DOWN from the base), so a drum lane's base VEL should start
+    // at the top. Drum-only (used at the DRUM PRODUCE base + the MIX drum VEL readout); melodic lanes keep the 100
+    // default, so no golden document moves. A user-set VEL is respected; nil ⇒ 127.
+    var drumVelResolved: Int { max(1, min(127, velocityAbsolute ?? 127)) }
     // HIT/MISS SPLIT (Paul 2026-10-02): "the off notes" — a MISS (rest) step can now ALSO strike a note, with its
     // own note-select/velocity/gate/octave, fully independent of the HIT side. `missNoteSel` is the on/off switch
     // for the whole feature: nil ⇒ OFF (today's silent-rest behaviour, byte-identical for every existing doc) —

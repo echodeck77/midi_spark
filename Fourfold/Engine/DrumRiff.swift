@@ -41,6 +41,17 @@ import Foundation
     return max(1, min(8, rung))
 }
 
+/// VELOCITY-ONLY (Paul 2026-12-05): a DRUM lane's riff is a pure dynamics track — the rung (1…8) scales the drum's base
+/// velocity, nothing else. No ladder role, so NO flam/roll/ghost character comes from the riff (the "flam on the top rank"
+/// was the default ladder's rung-7 FLAM / rung-8 ROLL; those only apply with the riff OUT now). Eight even levels: rung 8 =
+/// the full base VEL, rung 1 = 1/8 of it; a narrow DRUM/SWAP range therefore gives a shallow accent, a wide range the full
+/// quiet→loud span. Clamped 1…127 (never silent). Pure, allocation-free — safe on the render thread.
+@inline(__always) func euclideousDrumRiffVelocity(rung: Int, vel: Int) -> Int {
+    let r = max(1, min(8, rung))
+    let v = (Double(max(1, min(127, vel))) * Double(r) / 8.0).rounded()
+    return max(1, min(127, Int(v)))
+}
+
 /// §3.5: a range-well touch — moving whichever of `lo`/`hi` is NEARER the touched rung cell (a tie moves `hi`), to that cell.
 /// `cell` is the 1-based rung (1…8) the finger is on. Returns the new (lo, hi) — either may end up above the other (the flip, §2.4).
 func euclideousDrumRiffRangeTouch(cell: Int, lo: Int, hi: Int) -> (lo: Int, hi: Int) {
