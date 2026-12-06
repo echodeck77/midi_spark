@@ -1270,3 +1270,8 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 ## DRUM RIFF AMENDMENT 1 (2026-12-06; branch feature/drum-riff, not on main)
 - SHIFT on a 1/16 hat lane audibly moves its accents off the beat while the kick (another lane) stays put.
 - The four range steppers (DRUM LOW/HIGH, SWAP/LAYER LOW/HIGH) are quicker and clearer to set than the two wells were, and reading LEN · SHIFT · FLIP is legible at both references + on every iPad.
+## DRUM KIT (2026-12-06; branch feature/drum-kit, not on main)
+- Setting a kit on lane 1 and hearing lanes 2–4 follow is obvious, not surprising, in AUM.
+- The compact kit selectors (≈54 × 48) are easy to scrub and step at real size; ‹ › (14 wide) are hittable.
+- The TEMPLATE and KIT drop-downs are quick to use with a finger; the template list (≈50 rows) is easy to scan.
+- HARMONY reads cleanly without its drum section; the header button is the right width with no template segment.
