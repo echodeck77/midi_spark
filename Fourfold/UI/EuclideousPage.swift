@@ -9685,8 +9685,77 @@ struct EuclideousPage: View {
                                     linked: euclideousDrumKitSourceLane(drumKitLines, lane: idx), wraps: true, kind: 1))
             ForEach(0..<8, id: \.self) { s in pos(L.cells[s], drumKitCell(idx, slot: s, accent)) }
             pos(L.out, drumPoolOutRow(idx, line, accent, fullWidth: L.out.width, height: L.out.height))
+            if let open = drumDropDownOpen, open.lane == idx {
+                // §4 a tap anywhere else on the card closes the list; the list hangs under its drop-down, inside the card.
+                Color.black.opacity(0.001).frame(width: fullWidth, height: contentAreaH).onTapGesture { drumDropDownOpen = nil }.accessibilityHidden(true)
+                let anchor = open.kind == 0 ? L.template : L.kit
+                let top = open.kind == 0 ? anchor.maxY + 4 : anchor.minY + 30
+                let w = min(fullWidth, max(anchor.width, 210))
+                drumDropDownList(idx, accent, kind: open.kind).frame(width: w, height: max(80, contentAreaH - top)).offset(x: 0, y: top)
+            }
         }
         .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
+    }
+
+    /// DRUM KIT §4 one plain list: names only, the current choice selected, a divider before the LANE n rows. Choosing writes ONE undo step and closes.
+    private func drumDropDownList(_ idx: Int, _ accent: Color, kind: Int) -> some View {
+        let kl = drumKitLines
+        #if DEBUG
+        let community = true
+        #else
+        let community = false
+        #endif
+        let effTpl = euclideousDrumEffectiveTemplate(kl, lane: idx)
+        let tplSource = euclideousDrumTemplateSourceLane(kl, lane: idx), kitSource = euclideousDrumKitSourceLane(kl, lane: idx)
+        let kitLabel = euclideousDrumKitLabel(kl, lane: idx)
+        typealias Row = (key: String, name: String, lit: Bool, act: () -> Void)
+        var rows: [Row] = []
+        var links: [Row] = []
+        let tpl = drumTemplate
+        func apply(_ f: @escaping ([EuclidLine]) -> [EuclidLine]) {
+            onEdit { ls in ls = f(ls.map { var l = $0; if l.drumTemplate == nil { l.drumTemplate = tpl }; return l }) }
+            drumDropDownOpen = nil
+        }
+        if kind == 0 {
+            for it in euclideousDrumTemplateDropDownItems(includeCommunity: community) {
+                rows.append((it.id, it.name, tplSource == nil && effTpl == it.id, { apply { euclideousDrumChooseTemplate($0, lane: idx, id: it.id) } }))
+            }
+            for n in euclideousDrumTemplateLinkOffers(kl, lane: idx) {
+                links.append(("L\(n)", "LANE \(n + 1)", tplSource == n, { apply { euclideousDrumChooseTemplateLink($0, lane: idx, to: n) } }))
+            }
+            if let n = tplSource, !links.contains(where: { $0.key == "L\(n)" }) { links.append(("L\(n)", "LANE \(n + 1)", true, { drumDropDownOpen = nil })) }   // the leader shows as the current row
+        } else {
+            for k in euclideousDrumBuiltinKits(template: effTpl) {
+                rows.append((k.id, k.name, kitSource == nil && kitLabel == k.name, { apply { euclideousDrumChooseKit($0, lane: idx, kit: k) } }))
+            }
+            for n in euclideousDrumKitLinkOffers(kl, lane: idx) {
+                links.append(("L\(n)", "LANE \(n + 1)", kitSource == n, { apply { euclideousDrumChooseKitLink($0, lane: idx, to: n) } }))
+            }
+            if let n = kitSource, !links.contains(where: { $0.key == "L\(n)" }) { links.append(("L\(n)", "LANE \(n + 1)", true, { drumDropDownOpen = nil })) }
+        }
+        func row(_ r: Row) -> some View {
+            HStack(spacing: 8) {
+                if r.lit { Circle().fill(lane100(accent)).frame(width: 7, height: 7) }
+                Text(r.name).font(.system(size: 12, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7).foregroundColor(Color(hex: r.lit ? 0x0D0F14 : 0xF2F4F7))
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 10).frame(maxWidth: .infinity).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 7).fill(r.lit ? Color(hex: 0xEDEFF3) : Color.clear))
+            .contentShape(Rectangle()).onTapGesture(perform: r.act)
+            .accessibilityElement(children: .ignore).accessibilityLabel(r.name).accessibilityAddTraits(r.lit ? [.isButton, .isSelected] : .isButton)
+        }
+        return ScrollView(.vertical, showsIndicators: true) {
+            VStack(spacing: 2) {
+                ForEach(rows.indices, id: \.self) { i in row(rows[i]) }
+                if !links.isEmpty {
+                    Rectangle().fill(Color(hex: 0x33363E)).frame(height: 1).padding(.vertical, 4)
+                    ForEach(links.indices, id: \.self) { i in row(links[i]) }
+                }
+            }
+            .padding(4)
+        }
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1A1C21)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(hex: 0x2E3138), lineWidth: 1)))
+        .accessibilityElement(children: .contain).accessibilityLabel(kind == 0 ? "Templates" : "Kits")
     }
 
     /// §3.3 / §3.4 a drop-down: key over value (heavy), a chevron trailing; a following / linked lane wears a 1.5 pt lane-colour border at 40 %.
