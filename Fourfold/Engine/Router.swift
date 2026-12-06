@@ -5139,12 +5139,15 @@ final class Router {
                                     // DRUM RIFF is an 8-column MONO accent track (the ferry's model): clamp LEN to the 8 grid columns so POLY's
                                     // wider riffLength (up to 16) can't fold the column into 0…7 against a 16-wide walk period — keeping the engine and the
                                     // MONO-resolver display (drumRiffWalk/drumRiffDisplayColumn read `riffLengthResolved`, ≤8) in agreement.
-                                    let col = euclideousDrumRiffColumn(positionSixteenths: pos16, unit16: unit16, direction: riffDir, length: min(8, riffLength))   // §1.3 direction + LEN reuse the riff's own fields; STRIDE/SHIFT/EVERY not read
-                                    let r = (col >= 0 && col < ranks.count) ? Int(ranks[col]) : 0   // the written rank at the column (0 = empty ⇒ plays lo, §2.4)
+                                    // AMD 1 §1.3/§2.2: the riff's own SHIFT + FLIP are read now (direction + LEN already were). SHIFT is clamped to the 8-grid (a MONO accent track); FLIP turns the shape upside down (§2.1), both drums (§2.3).
+                                    let riffShift = max(0, min(7, euclideousKit.drumRiffShiftOf(lineIndex)))
+                                    let flip = euclideousKit.drumRiffFlipOf(lineIndex)
+                                    let col = euclideousDrumRiffColumn(positionSixteenths: pos16, unit16: unit16, direction: riffDir, length: min(8, riffLength), shift: riffShift)
+                                    let r = (col >= 0 && col < ranks.count) ? Int(ranks[col]) : 0   // the written rank at the column (0 = empty ⇒ plays lo with FLIP off, hi with it on, §2.1)
                                     let dLo = euclideousKit.drumRungLoOf(lineIndex), dHi = euclideousKit.drumRungHiOf(lineIndex)
                                     let sLo = euclideousKit.swapRungLoOf(lineIndex), sHi = euclideousKit.swapRungHiOf(lineIndex)
-                                    rkMain   = UInt8(r >= 1 ? euclideousDrumRiffRung(rank: r, lo: dLo, hi: dHi) : dLo)
-                                    rkSecond = UInt8(r >= 1 ? euclideousDrumRiffRung(rank: r, lo: sLo, hi: sHi) : sLo)
+                                    rkMain   = UInt8(r >= 1 ? euclideousDrumRiffRung(rank: r, lo: dLo, hi: dHi, flip: flip) : (flip ? dHi : dLo))
+                                    rkSecond = UInt8(r >= 1 ? euclideousDrumRiffRung(rank: r, lo: sLo, hi: sHi, flip: flip) : (flip ? sHi : sLo))
                                 } else {
                                     let dr = UInt8(drumRankOut!); rkMain = dr; rkSecond = dr   // OUT: the INTENSITY rung drives both drums, exactly as before
                                 }

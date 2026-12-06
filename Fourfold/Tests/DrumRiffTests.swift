@@ -65,15 +65,64 @@ final class DrumRiffTests: XCTestCase {
         XCTAssertEqual(euclideousDrumRiffColumn(positionSixteenths: bar5, unit16: 4, direction: .forward, length: 8), 4)
     }
 
-    // §6.6 rung.
+    // AMD 1 test 1 — rung with FLIP (the old lo>hi flip is retired; lo≤hi always + a FLIP flag).
     func testRung() {
+        // FLIP off: ascending lo→hi
         XCTAssertEqual(euclideousDrumRiffRung(rank: 1, lo: 3, hi: 8), 3)
         XCTAssertEqual(euclideousDrumRiffRung(rank: 5, lo: 3, hi: 8), 6)
         XCTAssertEqual(euclideousDrumRiffRung(rank: 8, lo: 3, hi: 8), 8)
-        XCTAssertEqual(euclideousDrumRiffRung(rank: 1, lo: 6, hi: 2), 6)   // flip
-        XCTAssertEqual(euclideousDrumRiffRung(rank: 4, lo: 6, hi: 2), 4)
-        XCTAssertEqual(euclideousDrumRiffRung(rank: 8, lo: 6, hi: 2), 2)
-        for r in 1...8 { XCTAssertEqual(euclideousDrumRiffRung(rank: r, lo: 5, hi: 5), 5) }   // flat
+        // FLIP on: r′ = 9 − r, so the shape is upside down
+        XCTAssertEqual(euclideousDrumRiffRung(rank: 1, lo: 3, hi: 8, flip: true), 8)
+        XCTAssertEqual(euclideousDrumRiffRung(rank: 4, lo: 3, hi: 8, flip: true), 6)
+        XCTAssertEqual(euclideousDrumRiffRung(rank: 8, lo: 3, hi: 8, flip: true), 3)
+        // flat lo==hi: every rank → that rung, either way
+        for r in 1...8 { XCTAssertEqual(euclideousDrumRiffRung(rank: r, lo: 5, hi: 5), 5) }
+        for r in 1...8 { XCTAssertEqual(euclideousDrumRiffRung(rank: r, lo: 5, hi: 5, flip: true), 5) }
+    }
+
+    // AMD 1 test 2 — §1.2 pushing: LOW can't pass HIGH, HIGH can't pass LOW; clamped 1…8.
+    func testRangePushing() {
+        XCTAssertEqual(euclideousDrumRungSetLow(7, lo: 6, hi: 6).lo, 7)      // LOW 6→7 with HIGH 6
+        XCTAssertEqual(euclideousDrumRungSetLow(7, lo: 6, hi: 6).hi, 7)      // HIGH carried up to 7
+        XCTAssertEqual(euclideousDrumRungSetHigh(2, lo: 3, hi: 3).hi, 2)     // HIGH 3→2 with LOW 3
+        XCTAssertEqual(euclideousDrumRungSetHigh(2, lo: 3, hi: 3).lo, 2)     // LOW carried down to 2
+        // normal moves don't drag the other
+        XCTAssertEqual(euclideousDrumRungSetHigh(7, lo: 3, hi: 6).lo, 3)
+        XCTAssertEqual(euclideousDrumRungSetLow(2, lo: 3, hi: 6).hi, 6)
+        // clamp 1…8
+        XCTAssertEqual(euclideousDrumRungSetLow(9, lo: 3, hi: 6).lo, 8)
+        XCTAssertEqual(euclideousDrumRungSetLow(9, lo: 3, hi: 6).hi, 8)
+        XCTAssertEqual(euclideousDrumRungSetHigh(0, lo: 3, hi: 6).hi, 1)
+        XCTAssertEqual(euclideousDrumRungSetHigh(0, lo: 3, hi: 6).lo, 1)
+    }
+
+    // AMD 1 test 3 — §1.3 decode: a stored lo>hi pair opens swapped with FLIP NOTES on, and sounds the same.
+    func testDecodeFlippedRange() {
+        var l = EuclidLine(); l.laneMode = .drum
+        l.drumRungLo = 6; l.drumRungHi = 2; l.riffInvert = false   // the old flip stored as lo>hi
+        let back = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(l))
+        XCTAssertEqual(back.drumRungLo, 2); XCTAssertEqual(back.drumRungHi, 6)   // swapped
+        XCTAssertEqual(back.riffInvertResolved, true)                           // FLIP on
+        // the sound is unchanged: the old 6→2 (descending) == the new 2…6 with FLIP, rank for rank
+        for r in 1...8 {
+            XCTAssertEqual(euclideousDrumRiffRung(rank: r, lo: 6, hi: 2),
+                           euclideousDrumRiffRung(rank: r, lo: 2, hi: 6, flip: true), "rank \(r) sounds the same after the swap")
+        }
+        // an unflipped doc is byte-identical (no riffInvert set)
+        var k = EuclidLine(); k.laneMode = .drum; k.drumRungLo = 3; k.drumRungHi = 6
+        let kb = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(k))
+        XCTAssertEqual(kb.drumRungLo, 3); XCTAssertEqual(kb.drumRungHi, 6); XCTAssertNil(kb.riffInvert)
+    }
+
+    // AMD 1 test 4 — §2.2 SHIFT: a drum lane reads LEN columns starting at SHIFT, wrapping, as the melodic walk does.
+    func testShift() {
+        // LEN 4, SHIFT 2, forward, S16 (unit 1): ordinals 0…3 read 0-based columns 2,3,4,5 (= 1-based 3,4,5,6), then wrap
+        let got = (0..<6).map { euclideousDrumRiffColumn(positionSixteenths: Double($0), unit16: 1, direction: .forward, length: 4, shift: 2) }
+        XCTAssertEqual(got, [2, 3, 4, 5, 2, 3], "LEN 4 from SHIFT 2 reads cols 3,4,5,6 then wraps")
+        // SHIFT 0 is the un-shifted walk
+        XCTAssertEqual(euclideousDrumRiffColumn(positionSixteenths: 0, unit16: 1, direction: .forward, length: 4, shift: 0), 0)
+        // the cycle length (readout n) follows LEN, not SHIFT
+        XCTAssertEqual(euclideousDrumRiffCycleLength(direction: .forward, length: 4), 4)
     }
 
     // §6.11 range-well touch: nearer-of-lo/hi; a tie moves hi; drag past the other flips.

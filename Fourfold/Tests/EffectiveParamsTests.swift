@@ -863,7 +863,7 @@ final class EffectiveParamsTests: XCTestCase {
         l.drumPadXParam = .feel; l.drumPadYParam = .variation; l.drumPadXLock = 4; l.drumPadYLock = 2; l.drumChance = 60; l.secondChance = 25   // DRUM GRID AMD 2 (ferry 2026-12-02): the per-lane axes, lock values and chances
         l.riffNudge = 6; l.stackNudge = -4   // MIX DRUMS (ferry 2026-12-03): the per-part NUDGE
         l.fillDrums = [.main, .second, .third]; l.fillDrumOrder = .gaps; l.fillThird = 51   // FILL · DRUMS (ferry 2026-12-04): the lit drums, the drum-move order and the fill-only third note
-        l.drumRiffIn = false; l.drumRiffEvery = .bar; l.drumRungLo = 2; l.drumRungHi = 7; l.swapRungLo = 5; l.swapRungHi = 1   // DRUM RIFF (ferry 2026-12-05): the IN flag, EVERY and the two rung ranges (swap lo>hi for the flip case)
+        l.drumRiffIn = false; l.drumRiffEvery = .bar; l.drumRungLo = 2; l.drumRungHi = 7; l.swapRungLo = 1; l.swapRungHi = 5   // DRUM RIFF (ferry 2026-12-05): the IN flag, EVERY and the two rung ranges. AMD 1 §1.2: lo≤hi always (the flip is now FLIP NOTES); a stored lo>hi decodes swapped (tested in DrumRiffTests.testDecodeFlippedRange), so this round-trip test keeps lo≤hi
         l.drumPool = [60, 61, 62, 63, 64, 65, 66, 67]; l.drumPoolLit = [true, false, true, false, false, false, false, false]   // DRUM POOL (ferry 2026-12-05): the 8-drum pool + lit flags
         // every OPTIONAL stored field is populated (so this test can't silently stop covering a newly added one)
         for child in Mirror(reflecting: l).children {

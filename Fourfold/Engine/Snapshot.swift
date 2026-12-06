@@ -399,6 +399,11 @@ struct EuclideousKitSnap: Equatable {
     var drumRungHi:    [Int]  = [6, 6, 6, 6]
     var swapRungLo:    [Int]  = [3, 3, 3, 3]         // §1.2 the SECOND drum's range
     var swapRungHi:    [Int]  = [6, 6, 6, 6]
+    // AMD 1 §1.1/§2: the riff's own SHIFT (`riffRotate`) + FLIP NOTES (`riffInvert`) read on a DRUM lane — baked here (not a new lane field).
+    var drumRiffShift: [Int]  = [0, 0, 0, 0]
+    var drumRiffFlip:  [Bool] = [false, false, false, false]
+    @inline(__always) func drumRiffShiftOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? drumRiffShift[lane] : 0 }
+    @inline(__always) func drumRiffFlipOf(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? drumRiffFlip[lane] : false }
     @inline(__always) func drumRiffInOf(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? drumRiffIn[lane] : true }
     @inline(__always) func drumRiffEveryOf(_ lane: Int) -> EuclideousDrumRiffEvery { lane >= 0 && lane < 4 ? drumRiffEvery[lane] : .s16 }
     @inline(__always) func drumRungLoOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumRungLo[lane])) : 3 }
