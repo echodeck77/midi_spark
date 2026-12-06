@@ -1778,7 +1778,6 @@ struct EuclideousPage: View {
     private var resetsAllOpenSlot: Int? { if case let .all(s) = resetsStripOpen { return s }; return nil }
     private func toggleResetsAllStrip(slot: Int) { let t = EuclideousResetsStripTarget.all(slot: slot); resetsStripOpen = (resetsStripOpen == t) ? nil : t }
     @State private var riffSourcePickerLane: Int? = nil   // RIFF SOURCE ferry (§6): the lane whose riff-source picker is open (one at a time, §6.10). Ephemeral, never saved.
-    @State private var drumRangeTapAt: [Int: Date] = [:]   // DRUM RIFF §3.5: the last tap time per range well (key = lane·2 + swap), for the manual double-tap (the file's convention, not a sibling TapGesture). Ephemeral.
     @State private var drumPoolPicked: [Int: Int] = [:]   // DRUM POOL §1.3: the POOL cell the DRUM selector edits (lane → −1 DRUM / 0…7 rank). View state: never saved, never undone, back to DRUM (absent) on a tab/mode change.
     private func closeOtherRiffPickerOverlays(except idx: Int) { stepsPickerLane = nil; restartEditorLane = nil; notesPickerOpen.removeAll() }   // §6.1: the picker replaces the tile/walk/MOVE area; close the other card overlays
     @State private var restartEditorOpenedFromRhythm = true   // RESTART UNITS: which tile opened the editor (VoiceOver focus goes to its section, and back to the tile on close)
@@ -6980,10 +6979,78 @@ struct EuclideousPage: View {
             .padding(.horizontal, layout.contentInset)
             .frame(height: layout.rowAHeight)
             drumRiffMoveBand(idx, line, accent, layout: layout).frame(height: layout.bandHeight).opacity(on ? 1 : 0.42)   // §3.7
-            drumRiffRangeBand(idx, line, accent, layout: layout).frame(height: layout.bandHeight)   // §3.7 wells dim per-well below (SWAP-off is its own 42 %)
-            drumRiffBottomRow(idx, line, accent, fullWidth: fullWidth - 2 * layout.contentInset, on: on)
+            drumRiffNotesBand(idx, line, accent, fullWidth: fullWidth).frame(height: layout.bandHeight)   // AMD 1 §3.2: LEN · SHIFT · FLIP (3 cells); §3.7 OUT dims the band, stays live
+            drumRiffRangeStepperRow(idx, line, accent, fullWidth: fullWidth - 2 * layout.contentInset, cellW: layout.notesCellWidth, on: on)   // AMD 1 §3.3: DRUM/SWAP LOW/HIGH steppers
                 .padding(.horizontal, layout.contentInset).frame(height: layout.outputRowHeight)
         }
+    }
+
+    /// AMD 1 §3.2 — the NOTES band on a DRUM lane: three equal cells 4 apart (`w3 = (fullWidth − 16)/3`, inside `riffBandFrame`'s 4pt inset),
+    /// LEN · SHIFT · FLIP, reusing the melodic steppers + the FLIP NOTES tile (single-line "FLIP"). §3.7: the band dims OUT but stays live.
+    private func drumRiffNotesBand(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat) -> some View {
+        let on = line.drumRiffInResolved
+        let w3 = max(1, (fullWidth - 16) / 3)
+        let n = line.riffLengthResolved, shift = line.riffRotateResolved
+        return riffBandFrame(dim: !on) {
+            HStack(spacing: 4) {
+                melodyStepper("LEN", value: n, range: 1...8, width: w3, help: "How many riff columns, from SHIFT, the accent walk loops over", lane: idx, outline: lockOn(idx, .length), keyOverValue: true) { v in edit(idx) { euclideousSetRiffLength(&$0, v) } }
+                    .frame(width: w3)
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Length").accessibilityValue(lockSpoken(idx, .length, "\(n)"))
+                    .accessibilityAdjustableAction { dir in switch dir { case .increment: edit(idx) { euclideousSetRiffLength(&$0, min(8, n + 1)) }; case .decrement: edit(idx) { euclideousSetRiffLength(&$0, max(1, n - 1)) }; @unknown default: break } }
+                melodyStepper("SHIFT", value: shift, range: 0...7, width: w3, wraps: true, lane: idx, outline: lockOn(idx, .shift), keyOverValue: true) { v in edit(idx) { euclideousSetRiffShift(&$0, v, columns: 8) } }
+                    .frame(width: w3)
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Shift").accessibilityValue(lockSpoken(idx, .shift, "\(shift)"))
+                    .accessibilityAdjustableAction { dir in switch dir { case .increment: edit(idx) { euclideousSetRiffShift(&$0, (shift + 1) % 8, columns: 8) }; case .decrement: edit(idx) { euclideousSetRiffShift(&$0, (shift + 7) % 8, columns: 8) }; @unknown default: break } }
+                drumRiffFlipButton(idx, line, accent).frame(width: w3)
+            }
+        }
+    }
+
+    /// AMD 1 §3.2 — FLIP: the FLIP NOTES tile as built (icon + on-look + `riffInvert` setter + lane-lock tap), labelled "FLIP" on ONE line.
+    private func drumRiffFlipButton(_ idx: Int, _ line: EuclidLine, _ accent: Color) -> some View {
+        let on = line.riffInvertResolved
+        let ink = on ? Color(hex: FourfoldStyle.selectedInk) : Color(hex: 0xAAB0BA)
+        return HStack(spacing: 8) {
+            ZStack {
+                RiffFlipNotesContours().stroke(ink, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                RiffFlipNotesAxis().stroke(ink, style: StrokeStyle(lineWidth: 1.4, dash: [2, 2.5]))
+            }
+            .frame(width: 20, height: 22)
+            Text("FLIP").font(.system(size: 11, weight: .heavy, design: .monospaced)).tracking(1.1).foregroundColor(ink)   // §3.2: one line
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))))
+        .modifier(EuclideousLockOutline(on: lockOn(idx, .riffInvert), accent: accent))
+        .contentShape(Rectangle())
+        .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) }, action: { edit(idx) { $0.riffInvert = !($0.riffInvertResolved) } }))
+        .euclideousHelp("Flip the accent shape upside down")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Flip").accessibilityValue(lockSpoken(idx, .riffInvert, on ? "on" : "off"))
+        .accessibilityAddTraits(.isButton).ringToggleTrait()   // §4.1 toggle, selected trait when on
+    }
+
+    /// AMD 1 §3.3 — the four range steppers (full body width): DRUM LOW · DRUM HIGH · SWAP/LAYER LOW · HIGH. 1–8, no wrap, pushing (§1.2).
+    /// §3.4: with the second drum off, its pair shows "OFF", dims 42 % and is inert (values kept). §3.7: OUT dims the live pair, stays live.
+    private func drumRiffRangeStepperRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, cellW: CGFloat, on: Bool) -> some View {
+        let dLo = line.drumRungLoResolved, dHi = line.drumRungHiResolved
+        let sLo = line.swapRungLoResolved, sHi = line.swapRungHiResolved
+        let swapInert = !line.swapOnResolved
+        let swapKey = line.swapModeResolved == .layer ? "LAYER" : "SWAP"
+        return HStack(spacing: sp4) {
+            drumRungStepper("DRUM LOW",  idx, value: dLo, inert: false, live: on, cellW: cellW) { v in let r = euclideousDrumRungSetLow(v, lo: dLo, hi: dHi); edit(idx) { $0.drumRungLo = r.lo; $0.drumRungHi = r.hi } }
+            drumRungStepper("DRUM HIGH", idx, value: dHi, inert: false, live: on, cellW: cellW) { v in let r = euclideousDrumRungSetHigh(v, lo: dLo, hi: dHi); edit(idx) { $0.drumRungLo = r.lo; $0.drumRungHi = r.hi } }
+            drumRungStepper("\(swapKey) LOW",  idx, value: sLo, inert: swapInert, live: on, cellW: cellW) { v in let r = euclideousDrumRungSetLow(v, lo: sLo, hi: sHi); edit(idx) { $0.swapRungLo = r.lo; $0.swapRungHi = r.hi } }
+            drumRungStepper("\(swapKey) HIGH", idx, value: sHi, inert: swapInert, live: on, cellW: cellW) { v in let r = euclideousDrumRungSetHigh(v, lo: sLo, hi: sHi); edit(idx) { $0.swapRungLo = r.lo; $0.swapRungHi = r.hi } }
+        }
+    }
+    /// One range stepper — reuses `melodyStepper` (tap halves + undo as built; no hold-repeat exists, findings §1). Inert (§3.4) shows "OFF", 42 %, no touches.
+    private func drumRungStepper(_ label: String, _ idx: Int, value: Int, inert: Bool, live: Bool, cellW: CGFloat, onChange: @escaping (Int) -> Void) -> some View {
+        let dim = inert || !live   // §3.7 OUT dims; §3.4 SWAP-off dims — never stacked
+        return melodyStepper(label, value: value, range: 1...8, width: cellW, valueText: inert ? "OFF" : nil, lowDisabled: inert, highDisabled: inert, lane: idx, keyOverValue: true) { v in if !inert { onChange(v) } }
+            .frame(width: cellW).opacity(dim ? 0.42 : 1).allowsHitTesting(!inert)
+            .accessibilityElement(children: .ignore).accessibilityLabel(label.capitalized)
+            .accessibilityValue(inert ? "off" : "rung \(value)")
+            .accessibilityAdjustableAction { dir in guard !inert else { return }; switch dir { case .increment: onChange(min(8, value + 1)); case .decrement: onChange(max(1, value - 1)); @unknown default: break } }
     }
 
     /// §3.1 — the tile: a tap toggles `drumRiffIn` (IN/OUT). Mini-grid thumbnail + the clock-column playing cell + "RIFF" / in|out.
@@ -7130,86 +7197,6 @@ struct EuclideousPage: View {
         switch e { case .s16: return "sixteenth"; case .s8: return "eighth"; case .s4: return "quarter"; case .s2: return "half bar"; case .bar: return "bar" }
     }
 
-    /// §3.5 — the range band: two wells (DRUM + SWAP/LAYER), 4 apart, each 8 rung cells with a nearer-of-lo/hi drag and double-tap→3–6.
-    private func drumRiffRangeBand(_ idx: Int, _ line: EuclidLine, _ accent: Color, layout: EuclideousRiffTabLayout) -> some View {
-        let on = line.drumRiffInResolved
-        return riffBandFrame(dim: false) {
-            HStack(spacing: 4) {
-                drumRiffRangeWell(idx, accent, wellKey: idx * 2, key: "DRUM", lo: line.drumRungLoResolved, hi: line.drumRungHiResolved, inert: false, on: on,
-                                  set: { lo, hi in edit(idx) { $0.drumRungLo = lo; $0.drumRungHi = hi } }).frame(maxWidth: .infinity)
-                drumRiffRangeWell(idx, accent, wellKey: idx * 2 + 1, key: line.swapModeResolved == .layer ? "LAYER" : "SWAP",
-                                  lo: line.swapRungLoResolved, hi: line.swapRungHiResolved, inert: !line.swapOnResolved, on: on,
-                                  set: { lo, hi in edit(idx) { $0.swapRungLo = lo; $0.swapRungHi = hi } }).frame(maxWidth: .infinity)
-            }
-        }
-    }
-    private func drumRiffRangeWell(_ idx: Int, _ accent: Color, wellKey: Int, key: String, lo: Int, hi: Int, inert: Bool, on: Bool, set: @escaping (Int, Int) -> Void) -> some View {
-        let valueShown = "\(lo)\u{2013}\(hi)"   // §3.5: lo first even when it is above hi ("6–2")
-        // §3.7: ONE dim — the well draws at 42 % when the riff is OUT or the second drum is off; the two never stack (dims never stack). OUT stays LIVE (hit-testing), SWAP-off is inert.
-        let dim = inert || !on
-        return VStack(spacing: 2) {
-            HStack {
-                Text(key).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
-                Spacer()
-                Text(inert ? "OFF" : valueShown).font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
-            }.frame(height: 12).accessibilityHidden(true)
-            GeometryReader { geo in
-                let cells = 8, gap: CGFloat = 3
-                let cw = (geo.size.width - CGFloat(cells - 1) * gap) / CGFloat(cells)
-                HStack(spacing: gap) {
-                    ForEach(0..<cells, id: \.self) { i in
-                        let rung = i + 1
-                        let inBand = rung >= min(lo, hi) && rung <= max(lo, hi)
-                        let edge = rung == lo || rung == hi
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(inBand ? lane100(accent).opacity(0.35 + 0.65 * Double(rung - 1) / 7) : Color(hex: 0x2A2D33))
-                            .overlay(edge ? RoundedRectangle(cornerRadius: 4).stroke(Color(hex: 0xF2F4F7), lineWidth: 1.5) : nil)
-                            .frame(width: cw)
-                    }
-                }
-                .contentShape(Rectangle())
-                // §3.5 ONE drag (minimumDistance 0): onChanged moves the nearer-of-lo/hi to the touched cell; a non-moving touch within 0.35 s of the
-                // previous one is a DOUBLE-TAP → reset 3–6 — detected manually in onEnded, NOT via a sibling TapGesture (this file's §168 convention).
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { g in
-                        guard !inert else { return }
-                        let cell = max(1, min(8, Int(g.location.x / (cw + gap)) + 1))
-                        let r = euclideousDrumRiffRangeTouch(cell: cell, lo: lo, hi: hi); set(r.lo, r.hi)
-                    }
-                    .onEnded { g in
-                        guard !inert else { return }
-                        guard abs(g.translation.width) < 8, abs(g.translation.height) < 8 else { drumRangeTapAt[wellKey] = nil; return }   // a real drag, not a tap
-                        let now = Date()
-                        if let last = drumRangeTapAt[wellKey], now.timeIntervalSince(last) < 0.35 { set(3, 6); drumRangeTapAt[wellKey] = nil }
-                        else { drumRangeTapAt[wellKey] = now }
-                    })
-            }.opacity(dim ? 0.42 : 1).allowsHitTesting(!inert)
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(key.capitalized) range")
-        .accessibilityValue(inert ? "off" : "\(lo) to \(hi)")
-        // §5.3: custom actions (each one undo step via `set`). "minimum" = lo (rung for rank 1), "maximum" = hi (rung for rank 8).
-        .accessibilityAction(named: "Raise minimum") { if !inert { set(min(8, lo + 1), hi) } }
-        .accessibilityAction(named: "Lower minimum") { if !inert { set(max(1, lo - 1), hi) } }
-        .accessibilityAction(named: "Raise maximum") { if !inert { set(lo, min(8, hi + 1)) } }
-        .accessibilityAction(named: "Lower maximum") { if !inert { set(lo, max(1, hi - 1)) } }
-        .accessibilityAction(named: "Reset") { if !inert { set(3, 6) } }   // §3.5 double-tap default
-    }
-
-    /// §3.6 — the bottom row: A–D tokens (as built) + LEN in OCT's place; OCT is not drawn. §3.7: A–D never dims; LEN dims OUT but stays live.
-    private func drumRiffBottomRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, on: Bool) -> some View {
-        let gap = sp4
-        let outW = max(1, (fullWidth - gap) * 0.55)
-        return HStack(spacing: gap) {
-            partOutputToggles(idx, accent: accent, mask: line.riffOutMaskResolved(lane: idx), label: "Drum output") { l, o in
-                let own = UInt8(1) << UInt8(max(0, min(3, idx)))
-                let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o)
-                l.riffOutMask = m == own ? nil : m
-            }.frame(width: outW)
-            melodyStepper("LEN", value: line.riffLengthResolved, range: 1...8, width: max(1, fullWidth - outW - gap), help: "How many riff columns the walk loops over", lane: idx, keyOverValue: true) { v in edit(idx) { euclideousSetRiffLength(&$0, v) } }
-                .frame(width: max(1, fullWidth - outW - gap)).opacity(on ? 1 : 0.42)
-                .accessibilityElement(children: .ignore).accessibilityLabel("Length").accessibilityValue("\(line.riffLengthResolved)")
-        }
-    }
 
     /// §7 (LISTEN REBUILT, 2026-10-23): the opacity a borrowed tab's own content dims to underneath its
     /// paused-card overlay (replaces the old SHADOW-only 0.42).
