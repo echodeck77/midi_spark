@@ -7403,8 +7403,8 @@ struct EuclideousPage: View {
         }
         .frame(maxHeight: .infinity, alignment: .center)
     }
-    private func partOutputDisc(_ letter: String, on: Bool, accent: Color, label: String, outputMuted: Bool = false, tap: @escaping () -> Void) -> some View {
-        EuclideousPartOutDiscArt(letter: letter, on: on, accent: accent, diameter: 28, outputMuted: outputMuted)   // EMITTER TOKEN: the token's routing look; a routed-to-muted output shows the dashed lane ring (§2.3)
+    private func partOutputDisc(_ letter: String, on: Bool, accent: Color, label: String, diameter: CGFloat = 28, outputMuted: Bool = false, tap: @escaping () -> Void) -> some View {
+        EuclideousPartOutDiscArt(letter: letter, on: on, accent: accent, diameter: diameter, outputMuted: outputMuted)   // EMITTER TOKEN: the token's routing look; a routed-to-muted output shows the dashed lane ring (§2.3)
             .contentShape(Circle()).onTapGesture(perform: tap)
             .accessibilityElement(children: .ignore).accessibilityLabel("\(label) \(letter)")
             .accessibilityValue(on ? (outputMuted ? "on, output muted" : "on") : "off").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)   // §8.2: routed to a muted output
@@ -9744,17 +9744,29 @@ struct EuclideousPage: View {
     }
 
     /// §1.7 — the OUT row: "DRUM" A-D (writes the lane's riff mask) + "STACK" A-D (writes the stack/notes mask). MIX's A-D toggles write the same masks.
+    // AMD 1 §2: no "OUT" label; DRUM + 4 tokens leading, STACK + 4 tokens trailing-aligned; tokens sized to fit the full card width (never clipped).
     private func drumPoolOutRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
-        let labelW = EuclideousPoolTabMetrics.labelColumn
+        let L = euclideousDrumOutRowLayout(fullWidth: fullWidth)
         let own = UInt8(1) << UInt8(max(0, min(3, idx)))
+        func group(_ label: String, labelW: CGFloat, mask: UInt8, voLabel: String, write: @escaping (inout EuclidLine, Int) -> Void) -> some View {
+            HStack(spacing: 0) {
+                Text(label).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7)).frame(width: labelW, alignment: .leading).lineLimit(1).fixedSize()
+                Spacer().frame(width: L.labelGap)
+                HStack(spacing: L.tokenGap) {
+                    ForEach(0..<4, id: \.self) { o in
+                        partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: voLabel, diameter: L.disc, outputMuted: outputMutes[o].hasMute) {
+                            editStep(idx, true) { write(&$0, o) }
+                        }.frame(width: L.token)
+                    }
+                }
+            }
+        }
         return AnyView(HStack(spacing: 0) {
-            Text("OUT").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: labelW, alignment: .leading).accessibilityHidden(true)
-            Text("DRUM").font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7)).frame(width: 46, alignment: .leading)
-            partOutputToggles(idx, accent: accent, mask: line.riffOutMaskResolved(lane: idx), label: "Drum output") { l, o in
+            group("DRUM", labelW: L.drumLabelW, mask: line.riffOutMaskResolved(lane: idx), voLabel: "Drum output") { l, o in
                 let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o); l.riffOutMask = (m == own ? nil : m)
             }
-            Text("STACK").font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7)).frame(width: 52, alignment: .leading)
-            partOutputToggles(idx, accent: accent, mask: line.notesOutMaskResolved(lane: idx), label: "Stack output") { l, o in
+            Spacer(minLength: 0)
+            group("STACK", labelW: L.stackLabelW, mask: line.notesOutMaskResolved(lane: idx), voLabel: "Stack output") { l, o in
                 let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = (m == own ? nil : m)
             }
         }.frame(width: fullWidth, height: height))

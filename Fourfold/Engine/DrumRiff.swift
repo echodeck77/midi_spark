@@ -50,6 +50,21 @@ func euclideousDrumRiffRangeTouch(cell: Int, lo: Int, hi: Int) -> (lo: Int, hi: 
     return (lo, c)                       // hi nearer, or a tie ⇒ move hi
 }
 
+/// DRUM POOL AMENDMENT 1 (2026-12-06) §2 — the OUT row's layout, full card width, no "OUT" label: DRUM + 4 tokens leading,
+/// STACK + 4 tokens trailing-aligned. Tokens target 40 wide, 6 apart, 10 after each label; shrink to fit (never clip). The
+/// ferry's 32 floor is a target — on a narrow card (~360) 8 tokens + two labels can't reach 32, so `token` is the real fit and
+/// `meetsFloor` reports whether it hit 32. The disc art shrinks with the token when below 28.
+struct EuclideousDrumOutLayout: Equatable {
+    var token: CGFloat; var disc: CGFloat; var drumLabelW: CGFloat; var stackLabelW: CGFloat; var labelGap: CGFloat; var tokenGap: CGFloat; var meetsFloor: Bool
+}
+func euclideousDrumOutRowLayout(fullWidth: CGFloat) -> EuclideousDrumOutLayout {
+    let drumLabelW: CGFloat = 38, stackLabelW: CGFloat = 44, labelGap: CGFloat = 10, tokenGap: CGFloat = 6
+    let fixed = drumLabelW + stackLabelW + 2 * labelGap + 2 * (3 * tokenGap)   // the two labels, their gaps, and the within-group token gaps (no middle spare needed)
+    let maxToken = (max(1, fullWidth) - fixed) / 8                             // 8 tokens share the rest
+    let token = min(40, max(16, maxToken))                                     // §2.2 target 40; shrink to fit, never below a usable 16
+    return EuclideousDrumOutLayout(token: token, disc: min(28, token - 2), drumLabelW: drumLabelW, stackLabelW: stackLabelW, labelGap: labelGap, tokenGap: tokenGap, meetsFloor: token >= 32)
+}
+
 /// §3.4: the cycle readout for the EVERY band — the walk's whole duration `t = n × u` sixteenths.
 /// A multiple of the bar ⇒ "N BAR(S)"; else a multiple of 4 ⇒ "N BEAT(S)"; else "N/16".
 func euclideousDrumRiffCycleReadout(n: Int, unit16 u: Int, beatsPerBar: Double) -> String {

@@ -60,6 +60,20 @@ final class DrumPoolTests: XCTestCase {
         XCTAssertFalse(euclideousStackSounding(notesPart: [], rank: 2, nowBeat: 1, drumSecondPitch: 46).sounding)
     }
 
+    // AMD 1 §2 — the OUT row fits the card at both references (card inner = laneBox − 20): 360.67 (L) / 367 (P). No clip.
+    func testOutRowFits() {
+        for w in [CGFloat(360.67), 367] {
+            let L = euclideousDrumOutRowLayout(fullWidth: w)
+            let groupW = { (labelW: CGFloat) in labelW + L.labelGap + 4 * L.token + 3 * L.tokenGap }
+            let total = groupW(L.drumLabelW) + groupW(L.stackLabelW)
+            XCTAssertLessThanOrEqual(total, w + 0.01, "both OUT groups fit the card width \(w) (token \(L.token))")
+            XCTAssertGreaterThan(L.token, 16, "tokens stay usable")
+            XCTAssertLessThanOrEqual(L.disc, L.token, "the disc art fits inside its token")
+        }
+        // a wide card reaches the 40 target
+        XCTAssertEqual(euclideousDrumOutRowLayout(fullWidth: 600).token, 40, accuracy: 0.01)
+    }
+
     // safety: nothing lit (shouldn't happen — §1.1 guarantees ≥1) falls back to the pool's first note.
     func testNoLitFallback() {
         let pool: [UInt8] = [36, 41, 43, 45, 47, 48, 50, 49]
