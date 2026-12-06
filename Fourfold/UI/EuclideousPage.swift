@@ -2140,14 +2140,8 @@ struct EuclideousPage: View {
         let compress = euclideousHeaderNotesCompress(containerW: containerW, isLandscape: landscape, masterCount: mc,
                                                      fullButtonWidth: headerButtonLayoutWidth(compressed: false), compressedButtonWidth: headerButtonLayoutWidth(compressed: true))
         let baseBtn = headerButtonLayoutWidth(compressed: compress)
-        // DRUM TEMPLATE ON HARMONY (Paul 2026-12-04): show the template name on the header button when a template is selected — but
-        // ONLY if it still fits one header row (its presence must NOT force a two-row header, which pushes the page down). All-drum
-        // uses the dedicated narrower header (handled in the button). ALL NOTES / compressed ⇒ no segment ⇒ the base width is unchanged.
-        let allDrumHdr = !lines.isEmpty && lines.allSatisfy { $0.laneModeResolved == .drum }
-        let tw: CGFloat = (!allDrumHdr && !compress && drumTemplate != "all") ? euclideousHeaderDrumTemplateWidth(name: euclideousKitTemplate(id: drumTemplate).name) : 0
-        let showDrumTemplate = tw > 0 && euclideousHeaderKind(containerW: containerW, isLandscape: landscape, buttonWidth: baseBtn + tw, masterCount: mc)
-                                        == euclideousHeaderKind(containerW: containerW, isLandscape: landscape, buttonWidth: baseBtn, masterCount: mc)
-        let btn = showDrumTemplate ? baseBtn + tw : baseBtn
+        let showDrumTemplate = false   // DRUM KIT ferry §5.2: the header button has no drum template segment
+        let btn = baseBtn
         let page = euclideousPageLayout(size: size, bottomInset: pageBottomInset, allRow: resetsAllRow, masterCount: mc, buttonWidth: btn)
         let hdr = euclideousHeaderLayout(containerW: containerW, isLandscape: page.isLandscape, riffLeadingX: page.riffLeadingX, buttonWidth: btn, masterCount: mc)
         return (containerW, hdr, page, compress, showDrumTemplate)
@@ -2717,10 +2711,6 @@ struct EuclideousPage: View {
                                                grid2: gs2, grid2Degrees: g2deg, grid2Colours: g2col, grid2Steps: g2steps, midiInUse: midiInUse, midiLit: midiLit, rootInUse: rootInUse, t: t)
             EuclideousHarmonyHeaderButton(parts: parts, keyRoot: keyRoot, keyType: keyType, grid1Degrees: g1deg, grid1Steps: g1steps, grid2Degrees: g2deg, grid2Steps: g2steps,
                                           running: running, t: t, fallbackStep: fallbackStep, compressed: compressed,
-                                          allDrum: !lines.isEmpty && lines.allSatisfy { $0.laneModeResolved == .drum },   // DRUM TEMPLATE ON HARMONY (2026-12-04): all-drum ⇒ the header shows the template name only
-                                          drumTemplateName: drumTemplate == "all" ? "ALL NOTES" : euclideousKitTemplate(id: drumTemplate).name,
-                                          drumTemplateIsAllNotes: drumTemplate == "all",
-                                          showDrumTemplate: showDrumTemplate,   // MIXED mode: draw the template segment only when pageGeometry confirmed it fits one header row
 
                                           open: harmonyOpen, onTap: { if harmonyOpen { closeHarmony() } else { openHarmony() } })
         }
@@ -3013,7 +3003,6 @@ struct EuclideousPage: View {
                               playingColumn: { set, beat in chordsPagePlayingColumn(set: set, beat: beat) }, beatAt: { walkTagBeat(at: $0) },
                               rows: $harmonyRows, popover: $harmonyPopover, pickOctave: $pickEditorOctave,
                               onSetKeyRoot: onSetKeyRoot, onSetKeyType: onSetKeyType, onEditChordSet: onEditChordSet, onSetPlan: onSetSourcePlan,
-                              drumTemplate: drumTemplate, onSetDrumTemplate: onSetDrumTemplate, includeCommunityTemplates: euclideousReelVisible,   // DRUM TEMPLATE ON HARMONY (2026-12-04); DEBUG-only community templates track the same flag as REEL
                               onClose: { closeHarmony() })
     }
     /// 4.2: opening always starts on CHORDS with no popover open; the page is one overlay at a time with presets, settings and the hocket pop-up.

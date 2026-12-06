@@ -219,4 +219,13 @@ final class DrumKitTests: XCTestCase {
         XCTAssertTrue(rel.allSatisfy { !community.contains($0.id) }, "no community rows in release")
         XCTAssertEqual(Set(dbg.map { $0.id }).count, dbg.count, "no duplicates")
     }
+
+    // 10. HARMONY: no drum control on the page or in its header button; nothing there reads or writes a drum template (a source tripwire).
+    func testHarmonyHasNoDrumControls() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("UI/HarmonyPage.swift")
+        let src = try String(contentsOf: url, encoding: .utf8)
+        for word in ["drumTemplate", "onSetDrumTemplate", "drumsStrip", "drumBody", "drumPicker", "euclideousDrumTemplatePickerItems", "allDrum", "showDrumTemplate"] {
+            XCTAssertFalse(src.contains(word), "HarmonyPage.swift still mentions \(word)")
+        }
+    }
 }
