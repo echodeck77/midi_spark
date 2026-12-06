@@ -14789,3 +14789,11 @@ func euclideousDrumKitSpoken(_ lines: [EuclidLine], lane: Int) -> String {
     if let n = euclideousDrumKitSourceLane(lines, lane: lane) { return "Kit, lane \(n + 1)" }
     return "Kit, " + euclideousDrumKitLabel(lines, lane: lane).replacingOccurrences(of: " · ", with: " and ").lowercased()
 }
+
+/// DRUM KIT §4.1 the TEMPLATE drop-down's template rows: ALL NOTES, GENERAL MIDI, then every device template in ONE alphabetical run
+/// (no IOS / HARDWARE groups); community rows only when `includeCommunity` (DEBUG). The LANE n rows are appended by the view.
+func euclideousDrumTemplateDropDownItems(includeCommunity: Bool) -> [(id: String, name: String)] {
+    let devices = euclideousKitTemplatesForPicker(includeCommunity: includeCommunity).filter { $0.id != "gm" }
+        .map { (id: $0.id, name: $0.name) }.sorted { $0.name < $1.name }
+    return [(euclideousDrumTemplateAllNotes, "ALL NOTES"), ("gm", "GENERAL MIDI")] + devices
+}

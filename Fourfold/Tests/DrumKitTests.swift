@@ -205,4 +205,18 @@ final class DrumKitTests: XCTestCase {
             print("DRUMKIT CARD \(w)×\(h): floors \(euclideousDrumKitCardLayout(width: w, height: h).floors)")
         }
     }
+
+    // 8. The TEMPLATE list: ALL NOTES, GENERAL MIDI, then devices in one alphabetical run, community rows only in DEBUG.
+    func testTemplateList() {
+        let rel = euclideousDrumTemplateDropDownItems(includeCommunity: false)
+        XCTAssertEqual(rel.prefix(2).map { $0.name }, ["ALL NOTES", "GENERAL MIDI"])
+        let dev = rel.dropFirst(2).map { $0.name }
+        XCTAssertEqual(Array(dev), dev.sorted(), "one alphabetical run")
+        XCTAssertFalse(dev.contains("GENERAL MIDI"))
+        let dbg = euclideousDrumTemplateDropDownItems(includeCommunity: true)
+        XCTAssertGreaterThanOrEqual(dbg.count, rel.count)
+        let community = Set(euclideousKitTemplates.filter { $0.confidence == .community }.map { $0.id })
+        XCTAssertTrue(rel.allSatisfy { !community.contains($0.id) }, "no community rows in release")
+        XCTAssertEqual(Set(dbg.map { $0.id }).count, dbg.count, "no duplicates")
+    }
 }
