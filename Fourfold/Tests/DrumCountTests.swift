@@ -125,4 +125,40 @@ final class DrumCountTests: XCTestCase {
         XCTAssertTrue(pick(.passes, first: true, mid: true, last: true, mask: 0b1, of: 1, at: 0).picked, "H2: first")
         XCTAssertTrue(pick(.passes, first: true, mid: true, last: true, mask: 0b1, of: 1, at: 4).picked, "H2: last")
     }
+
+    private func pickMiss(inner: Bool, outer: Bool, mask: UInt32, of: Int, at s: Int64) -> EuclideousSwapSource {
+        euclideousSwapSourcePicked(sourceTick: s, count: .misses, missInner: inner, missOuter: outer, mask: mask, of: of, buf: buf, n: n, dir: .fwd, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
+    }
+
+    // DRUM COUNT AMENDMENT 2 §2.2 — MISSES regions. The class buf has hits at 0 & 4, so firstLit 0 / lastLit 4:
+    // INNER rests = steps 1,2,3 (between the hits); OUTER rests = steps 5,6,7 (after the last hit, the tail). of 1 ⇒ every rest's cell lit.
+    func testPickMissesInnerOuter() {
+        let inner: [Int64] = [1, 2, 3], outer: [Int64] = [5, 6, 7]
+        for s in inner { XCTAssertTrue(pickMiss(inner: true, outer: false, mask: 0b1, of: 1, at: s).picked, "INNER keeps interior rest \(s)") }
+        for s in outer { XCTAssertFalse(pickMiss(inner: true, outer: false, mask: 0b1, of: 1, at: s).picked, "INNER drops tail rest \(s)") }
+        for s in inner { XCTAssertFalse(pickMiss(inner: false, outer: true, mask: 0b1, of: 1, at: s).picked, "OUTER drops interior rest \(s)") }
+        for s in outer { XCTAssertTrue(pickMiss(inner: false, outer: true, mask: 0b1, of: 1, at: s).picked, "OUTER keeps tail rest \(s)") }
+        // BOTH regions == today's MISSES (every rest) — the default-arg path and the both-on path agree.
+        for s in inner + outer {
+            XCTAssertTrue(pickMiss(inner: true, outer: true, mask: 0b1, of: 1, at: s).picked)
+            XCTAssertEqual(pickMiss(inner: true, outer: true, mask: 0b1, of: 1, at: s).picked, pick(.misses, mask: 0b1, of: 1, at: s).picked, "both regions == default MISSES at \(s)")
+        }
+        XCTAssertFalse(pickMiss(inner: true, outer: true, mask: 0b1, of: 1, at: 0).picked, "a HIT is never a MISSES source, any region")
+        // The region gates AFTER the OF-count (the count is unchanged): of 3 / cell 0 picks miss 0 (step 1, inner) + miss 3 (step 5, outer); INNER-only keeps only step 1.
+        XCTAssertTrue(pickMiss(inner: true, outer: false, mask: 0b001, of: 3, at: 1).picked)
+        XCTAssertFalse(pickMiss(inner: true, outer: false, mask: 0b001, of: 3, at: 5).picked, "miss 3 is cell-0-lit but OUTER")
+        XCTAssertFalse(pickMiss(inner: true, outer: false, mask: 0b001, of: 3, at: 2).picked, "step 2 is INNER but miss 1 → cell 1 unlit")
+    }
+
+    // DRUM COUNT AMENDMENT 2 §2.2 — an empty cycle has no phrase span ⇒ every rest is OUTER (INNER picks nothing).
+    func testPickMissesInnerOuterEmptyPattern() {
+        let empty = [Bool](repeating: false, count: 8)
+        func m(inner: Bool, outer: Bool, at s: Int64) -> Bool {
+            euclideousSwapSourcePicked(sourceTick: s, count: .misses, missInner: inner, missOuter: outer, mask: 0b1, of: 1, buf: empty, n: 8, dir: .fwd, cycleLen: 8, cycleHits: 0, sub: 1.0, chains: .off).picked
+        }
+        for s: Int64 in 0..<8 {
+            XCTAssertTrue(m(inner: false, outer: true, at: s), "every step is a rest and OUTER (no hits)")
+            XCTAssertFalse(m(inner: true, outer: false, at: s), "no phrase span ⇒ INNER empty")
+        }
+    }
 }

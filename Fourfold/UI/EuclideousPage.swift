@@ -3104,7 +3104,7 @@ struct EuclideousPage: View {
                                        swapMask: euclideousSwapPattern(hits: line.swapHitsResolved, of: line.swapOfResolved, offset: line.swapOffsetResolved, custom: line.swapCustomResolved), swapOf: line.swapOfResolved,
                                        swapLayer: line.swapModeResolved == .layer,   // AMENDMENT 1 §4.1: LAYER → filled + white border; SWAP → hollow
                                        swapNote: Int(line.laneModeResolved == .drum ? euclideousDrumStackDisplayNote(line: line, lane: idx, template: drumTemplate) : line.swapNoteResolved(lane: idx)),   // DRUM POOL §6.1: a drum lane's second-drum chip shows the §2.3 note (per-target s is a deferred nicety; one lit rank is exact)
-                                       swapCount: line.swapCountResolved, swapFirst: line.swapPassFirstResolved, swapMid: line.swapPassMidResolved, swapLast: line.swapPassLastResolved, swapDelay: line.swapDelayResolved,   // DRUM COUNT (+AMENDMENT 1) §4: the strip draws the second drum at its target
+                                       swapCount: line.swapCountResolved, swapFirst: line.swapPassFirstResolved, swapMid: line.swapPassMidResolved, swapLast: line.swapPassLastResolved, swapMissInner: line.swapMissInnerResolved, swapMissOuter: line.swapMissOuterResolved, swapDelay: line.swapDelayResolved,   // DRUM COUNT (+AMENDMENT 1/2) §4: the strip draws the second drum at its target
                                        name: stripNoteName)
         // VoiceOver (§6): read the sweep the lane is on at this body (PING-PONG has two); the note at a written rank is the riff grid's row name, a pitch is spoken as the NOTES tab's keys speak it
         var nowLeg = 0
@@ -10005,10 +10005,13 @@ struct EuclideousPage: View {
     /// The whole row dims + inert when swapOn is false (§3.7). Each change is one undo step (§1.4). An `AnyView` leaf (the 1 MB extension-stack rule).
     private func countRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
         let labelW = EuclideousPoolTabMetrics.labelColumn, on = line.swapOnResolved, dim = euclideousSwapOffDim(on: on)
-        let count = line.swapCountResolved, passes = count == .passes, laneCol = lane100(accent)
+        let count = line.swapCountResolved, passes = count == .passes, misses = count == .misses, laneCol = lane100(accent)
         // DRUM COUNT AMENDMENT 1 (§3.1): the three combinable PASSES picks.
         let pf = line.swapPassFirstResolved, pm = line.swapPassMidResolved, pl = line.swapPassLastResolved
         let litCount = (pf ? 1 : 0) + (pm ? 1 : 0) + (pl ? 1 : 0)
+        // DRUM COUNT AMENDMENT 2 (§3.1): the two combinable MISSES region picks — INNER (gaps between first and last hit) · OUTER (lead-in + tail).
+        let mi = line.swapMissInnerResolved, mo = line.swapMissOuterResolved
+        let missLitCount = (mi ? 1 : 0) + (mo ? 1 : 0)
         func seg(_ title: String, _ c: EuclideousSwapCount, _ w: CGFloat) -> some View {
             let sel = count == c
             return Text(title).font(.system(size: 9.5, weight: .heavy, design: .monospaced)).tracking(0.08 * 9.5).lineLimit(1)
@@ -10041,11 +10044,39 @@ struct EuclideousPage: View {
                 .accessibilityElement(children: .ignore).accessibilityLabel(axLabel)
                 .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
         }
+        // DRUM COUNT AMENDMENT 2 (§3.1): INNER · OUTER toggle — same shape as `pass`, shown when COUNT = MISSES; keeps ≥1 lit, materialises both so turning one on never clears the nil-default. which: 0 = inner, 1 = outer.
+        func miss(_ title: String, _ lit: Bool, _ which: Int, _ axLabel: String) -> some View {
+            return Text(title).font(.system(size: 8.5, weight: .heavy, design: .monospaced)).tracking(0.08 * 8.5).lineLimit(1)
+                .foregroundColor(Color(hex: lit ? 0xF2F4F7 : 0x8A909A)).frame(maxWidth: .infinity, maxHeight: 20)
+                .background(RoundedRectangle(cornerRadius: 6).fill(lit ? Color(hex: 0x2A2D34) : .clear))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(lit ? laneCol : Color(hex: 0x2C2F36), lineWidth: 1))
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard on, misses else { return }
+                    if lit, missLitCount <= 1 { return }   // §3.1: can't turn off the only lit toggle
+                    edit(idx) { l in
+                        var inr = l.swapMissInnerResolved, out = l.swapMissOuterResolved
+                        if which == 0 { inr.toggle() } else { out.toggle() }
+                        if !inr && !out { inr = true }   // §1.1: at least one stays lit
+                        l.swapMissInner = inr; l.swapMissOuter = out
+                    }
+                }
+                .opacity(misses ? 1 : 0.42)
+                .accessibilityElement(children: .ignore).accessibilityLabel(axLabel)
+                .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+        }
         return AnyView(HStack(spacing: 0) {
             Text("COUNT").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(0.06 * 9).foregroundColor(Color(hex: 0x8A909A)).frame(width: labelW, alignment: .leading).accessibilityHidden(true)
             HStack(spacing: 4) { seg("HITS", .hits, 50); seg("MISSES", .misses, 60); seg("PASSES", .passes, 60) }.accessibilityElement(children: .contain).accessibilityLabel("Second drum counts")
             Spacer(minLength: 8)
-            HStack(spacing: 3) { pass("FIRST", pf, 0, "First hit"); pass("MID", pm, 1, "Middle hits"); pass("LAST", pl, 2, "Last hit") }.frame(maxWidth: .infinity).allowsHitTesting(passes)
+            // DRUM COUNT AMENDMENT 2 (§3.1): the trailing cluster is PASSES' FIRST/MID/LAST, MISSES' INNER/OUTER, or (HITS) the pass toggles dimmed/inert.
+            Group {
+                if misses {
+                    HStack(spacing: 3) { miss("INNER", mi, 0, "Inner rests, between first and last hit"); miss("OUTER", mo, 1, "Outer rests, lead-in and tail") }
+                } else {
+                    HStack(spacing: 3) { pass("FIRST", pf, 0, "First hit"); pass("MID", pm, 1, "Middle hits"); pass("LAST", pl, 2, "Last hit") }
+                }
+            }.frame(maxWidth: .infinity).allowsHitTesting(passes || misses)
         }
         .frame(width: fullWidth, height: height, alignment: .center)
         .opacity(dim).allowsHitTesting(on))   // §3.7: swapOn false ⇒ the whole row at 42 %, inert
@@ -10124,6 +10155,10 @@ struct EuclideousPage: View {
                     if picks.count == 1 { s += ", " + picks[0] }
                     else if picks.count == 2 { s += ", " + picks[0] + " and " + picks[1] }
                     else if picks.count == 3 { s += ", first, middle and last" }
+                } else if count == .misses {
+                    // DRUM COUNT AMENDMENT 2 (§4.2): name the region(s) — "inner", "outer", or both (= every rest).
+                    let inr = line.swapMissInnerResolved, out = line.swapMissOuterResolved
+                    if inr && out { s += ", every rest" } else if inr { s += ", inner rests" } else if out { s += ", outer rests" }
                 }
                 s += ", offset \(line.swapOffsetResolved)"
                 return s

@@ -81,6 +81,18 @@ final class DrumSwapTests: XCTestCase {
         XCTAssertEqual(back.swapHits, 2); XCTAssertEqual(back.swapOf, 9); XCTAssertEqual(back.swapOffset, 3)
     }
 
+    // DRUM COUNT AMENDMENT 2 — the MISSES region picks survive encode→decode; a pre-amendment lane (both nil) resolves to both (every rest, = today).
+    func testMissRegionRoundTrip() throws {
+        var l = EuclidLine(noteSel: .all)
+        l.swapMissInner = true; l.swapMissOuter = false
+        let back = try JSONDecoder().decode(EuclidLine.self, from: try JSONEncoder().encode(l))
+        XCTAssertEqual(back.swapMissInner, true); XCTAssertEqual(back.swapMissOuter, false)
+        XCTAssertTrue(back.swapMissInnerResolved); XCTAssertFalse(back.swapMissOuterResolved)
+        // both nil ⇒ both resolve true (byte-identical to today's MISSES).
+        let bare = EuclidLine(noteSel: .all)
+        XCTAssertTrue(bare.swapMissInnerResolved); XCTAssertTrue(bare.swapMissOuterResolved)
+    }
+
     // §3.5 — toggle a cell: flips from the current resolved pattern; a flip that would clear the LAST lit cell is a no-op (nil).
     func testToggleCell() {
         // 1 of 7 lights cell 0; toggling cell 3 adds it → {0,3}.

@@ -912,6 +912,9 @@ struct EuclidLine: Codable, Equatable {
     var swapPassFirst: Bool? = nil
     var swapPassMid: Bool? = nil
     var swapPassLast: Bool? = nil
+    // DRUM COUNT AMENDMENT 2 (2026-12-06, §1.1): on MISSES the second drum fires only on rests in the chosen REGION(s) of the lane's phrase — INNER (rests BETWEEN the first and last hit of the cycle, the interior gaps) and/or OUTER (rests BEFORE the first hit or AFTER the last, the lead-in + tail). Additive-Optional, two combinable flags; §1.2 default (both nil) ⇒ both ⇒ every rest (= today's MISSES). At least one resolves true (the UI keeps one lit). FIRST/MID/LAST have no musical meaning for rests, so MISSES uses this pair instead.
+    var swapMissInner: Bool? = nil
+    var swapMissOuter: Bool? = nil
     var swapCountResolved: EuclideousSwapCount { swapCount ?? .hits }
     var swapWhichResolved: EuclideousSwapWhich { swapWhich ?? .first }   // kept for the migration input only
     var swapDelayResolved: Int { max(0, min(15, Int(swapDelay ?? 0))) }
@@ -920,6 +923,10 @@ struct EuclidLine: Codable, Equatable {
     var swapPassFirstResolved: Bool { swapPassAllNil ? true : (swapPassFirst ?? false) }
     var swapPassMidResolved: Bool { swapPassAllNil ? false : (swapPassMid ?? false) }
     var swapPassLastResolved: Bool { swapPassAllNil ? false : (swapPassLast ?? false) }
+    // AMENDMENT 2 §1.2: both nil ⇒ both true (every rest, = today); otherwise each is its own flag (nil ⇒ false). The UI keeps at least one lit, so an all-false state never reaches here.
+    private var swapMissAllNil: Bool { swapMissInner == nil && swapMissOuter == nil }
+    var swapMissInnerResolved: Bool { swapMissAllNil ? true : (swapMissInner ?? false) }
+    var swapMissOuterResolved: Bool { swapMissAllNil ? true : (swapMissOuter ?? false) }
     var swapOnResolved: Bool { swapOn ?? false }
     var swapModeResolved: EuclideousSwapMode { swapMode ?? .swap }
     func swapNoteResolved(lane: Int) -> UInt8 { swapNote.map { min(127, $0) } ?? EuclidLine.swapNoteDefault(lane: lane) }
@@ -1669,6 +1676,9 @@ extension EuclidLine {
         if swapPassFirst == nil, swapPassMid == nil, swapPassLast == nil, let w = swapWhich {
             swapPassFirst = (w == .first); swapPassLast = (w == .last)
         }
+        // DRUM COUNT AMENDMENT 2 (§1.1/§1.2): the two combinable MISSES region picks. Both nil ⇒ both (every rest, = today) via the resolver; no migration needed (a pre-amendment MISSES lane fired on every rest, which both-on reproduces exactly).
+        swapMissInner = (try? c.decodeIfPresent(Bool.self, forKey: .swapMissInner)).flatMap { $0 }
+        swapMissOuter = (try? c.decodeIfPresent(Bool.self, forKey: .swapMissOuter)).flatMap { $0 }
         ladderRoles = (try? c.decodeIfPresent([EuclideousDrumRole].self, forKey: .ladderRoles)).flatMap { $0 }   // DRUM LADDER (§1.1): nil ⇒ the default ladder
         dyn = (try? c.decodeIfPresent(UInt8.self, forKey: .dyn)).flatMap { $0 }
         // DRUM GRID (§1.2): the custom decoder must read each puck field, or a latched puck is lost on load.

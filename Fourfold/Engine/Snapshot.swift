@@ -347,12 +347,18 @@ struct EuclideousKitSnap: Equatable {
     var swapPassFirst: [Bool] = [true, true, true, true]
     var swapPassMid: [Bool] = [false, false, false, false]
     var swapPassLast: [Bool] = [false, false, false, false]
+    // DRUM COUNT AMENDMENT 2 (2026-12-06): the combinable MISSES region picks — INNER (gaps between first and last hit) · OUTER (lead-in + tail). Default (both on) ⇒ every rest ⇒ today's MISSES.
+    var swapMissInner: [Bool] = [true, true, true, true]
+    var swapMissOuter: [Bool] = [true, true, true, true]
     var swapDelaySteps: [Int] = [0, 0, 0, 0]              // 0…15 of the lane's steps
     @inline(__always) func swapCountOf(_ lane: Int) -> EuclideousSwapCount {
         switch (lane >= 0 && lane < 4) ? swapCountRaw[lane] : 0 { case 1: return .misses; case 2: return .passes; default: return .hits }
     }
     @inline(__always) func swapPasses(_ lane: Int) -> (first: Bool, mid: Bool, last: Bool) {
         (lane >= 0 && lane < 4) ? (swapPassFirst[lane], swapPassMid[lane], swapPassLast[lane]) : (true, false, false)
+    }
+    @inline(__always) func swapMisses(_ lane: Int) -> (inner: Bool, outer: Bool) {
+        (lane >= 0 && lane < 4) ? (swapMissInner[lane], swapMissOuter[lane]) : (true, true)
     }
     @inline(__always) func swapDelay(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(0, min(15, swapDelaySteps[lane])) : 0 }
     var roles: [UInt8] = []   // DRUM LADDER: lane*8 + rank → EuclideousDrumRole.rawValue index; empty ⇒ no DRUM lane (GHOST default via the accessor)

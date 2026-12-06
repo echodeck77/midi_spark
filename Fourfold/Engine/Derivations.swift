@@ -7346,6 +7346,7 @@ func euclideousPassHitOrdinal(rawStep s: Int, buf: [Bool], n: Int, dir: EuclidDi
 struct EuclideousSwapSource: Equatable { var picked = false; var isRest = false }
 func euclideousSwapSourcePicked(sourceTick s: Int64, count: EuclideousSwapCount,
                                 first: Bool = true, mid: Bool = false, last: Bool = false,
+                                missInner: Bool = true, missOuter: Bool = true,
                                 mask: UInt32, of: Int, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, cycleHits: Int,
                                 sub: Double, chains: EuclideousLaneRestartChains) -> EuclideousSwapSource {
     let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: s, chains: chains, legacySpanBeats: 0)
@@ -7356,6 +7357,11 @@ func euclideousSwapSourcePicked(sourceTick s: Int64, count: EuclideousSwapCount,
         return .init(picked: euclideousSwapActive(index: i, on: true, mask: mask, of: of), isRest: false)
     case .misses:
         guard !ph.rawIsHit else { return .init() }
+        // DRUM COUNT AMENDMENT 2 (§2.2): gate the rest by its REGION of the cycle's phrase — INNER = strictly between the first and last lit step (an interior gap), OUTER = before the first / after the last (the lead-in + tail). An empty cycle (no lit step) has no phrase span ⇒ every rest is OUTER. The OF-mask counting (`i`, every rest before `s`) is UNCHANGED — the region only gates; both regions on ⇒ byte-identical to the old MISSES.
+        let firstLit = euclideousFirstLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
+        let lastLit = euclideousLastLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
+        let isInner = firstLit >= 0 && ph.raw > firstLit && ph.raw < lastLit
+        guard (missInner && isInner) || (missOuter && !isInner) else { return .init() }
         let hits = chains.hitsBefore(s, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
         let i = max(0, ph.localT - hits)   // rests strictly before s
         return .init(picked: euclideousSwapActive(index: i, on: true, mask: mask, of: of), isRest: true)
@@ -10904,7 +10910,7 @@ func euclideousStripRepeatRank(cfg c: EuclideousWalkLaneConfig, ranks: [Int], ti
 func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [EuclidFooterState], ranks: [Int], riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest,
                          cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, keyLabels: Bool = true, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil,
                          swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, swapNote: Int = 0,
-                         swapCount: EuclideousSwapCount = .hits, swapFirst: Bool = true, swapMid: Bool = false, swapLast: Bool = false, swapDelay: Int = 0, name: (Int) -> String) -> [EuclideousStripHit] {
+                         swapCount: EuclideousSwapCount = .hits, swapFirst: Bool = true, swapMid: Bool = false, swapLast: Bool = false, swapMissInner: Bool = true, swapMissOuter: Bool = true, swapDelay: Int = 0, name: (Int) -> String) -> [EuclideousStripHit] {
     let n = pattern.count
     var out = [EuclideousStripHit](repeating: EuclideousStripHit(), count: n)
     // DRUM SWAP §4: hits per cycle (for the rhythm-hit-index) — the pattern's lit steps in one lap.
@@ -10967,7 +10973,7 @@ func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [Eu
         if swapOn, let cfg, let t = absTick {
             let cl = euclidCycleLen(cfg.dir, n: cfg.n)
             let srcTick = t - Int64(swapDelay)
-            let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: swapCount, first: swapFirst, mid: swapMid, last: swapLast, mask: swapMask, of: swapOf, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, cycleHits: swapCycleHits, sub: cfg.sub, chains: cfg.chains)
+            let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: swapCount, first: swapFirst, mid: swapMid, last: swapLast, missInner: swapMissInner, missOuter: swapMissOuter, mask: swapMask, of: swapOf, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, cycleHits: swapCycleHits, sub: cfg.sub, chains: cfg.chains)
             let originTickO = euclideousLaneChainPhase(buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, sub: cfg.sub, tick: t, chains: cfg.chains, legacySpanBeats: 0).originTickO
             if src.picked, srcTick >= originTickO {
                 hit.swapped = true
@@ -10976,7 +10982,7 @@ func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [Eu
                 hit.swapOnRest = hit.kind == .rhythmRest   // §4.1: the target lands on a rest cell ⇒ dashed
             }
             if !swapLayer, swapDelay > 0 {   // §4.2: is THIS cell a picked SWAP HIT source whose main moved away?
-                let selfSrc = euclideousSwapSourcePicked(sourceTick: t, count: swapCount, first: swapFirst, mid: swapMid, last: swapLast, mask: swapMask, of: swapOf, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, cycleHits: swapCycleHits, sub: cfg.sub, chains: cfg.chains)
+                let selfSrc = euclideousSwapSourcePicked(sourceTick: t, count: swapCount, first: swapFirst, mid: swapMid, last: swapLast, missInner: swapMissInner, missOuter: swapMissOuter, mask: swapMask, of: swapOf, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, cycleHits: swapCycleHits, sub: cfg.sub, chains: cfg.chains)
                 if selfSrc.picked, !selfSrc.isRest { hit.swapVacated = true }
             }
         }
@@ -11003,7 +11009,7 @@ func euclideousStripLegIndex(raw: Double, n: Int, legCount: Int) -> Int { legCou
 func euclideousStripLegs(pattern: [Bool], hitSteps: [EuclidHitStep], prediction: [Int]?, lapSteps: Int, ranks: [Int], anyLit: Bool, fxTieColumns: UInt8, pingPong: Bool,
                          riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest, cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil,
                          swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, swapNote: Int = 0,
-                         swapCount: EuclideousSwapCount = .hits, swapFirst: Bool = true, swapMid: Bool = false, swapLast: Bool = false, swapDelay: Int = 0, name: (Int) -> String) -> [EuclideousStripLeg] {
+                         swapCount: EuclideousSwapCount = .hits, swapFirst: Bool = true, swapMid: Bool = false, swapLast: Bool = false, swapMissInner: Bool = true, swapMissOuter: Bool = true, swapDelay: Int = 0, name: (Int) -> String) -> [EuclideousStripLeg] {
     let all = Array(hitSteps.indices)
     let groups: [[Int]] = pingPong ? [all.filter { hitSteps[$0].tick < lapSteps }, all.filter { hitSteps[$0].tick >= lapSteps }] : [all]
     return groups.map { idxs in
@@ -11013,7 +11019,7 @@ func euclideousStripLegs(pattern: [Bool], hitSteps: [EuclidHitStep], prediction:
         var polyRest: ((Int, Int) -> Bool)? = nil
         if let poly, let cfg, let ords { polyRest = { k, col in k < ords.count && poly.topTriggerRank(col, euclideousPolyTrigger(cfg: cfg, ordinal: ords[k])) < 1 } }
         let states = euclideousFooterStates(hitSteps: steps, lapSteps: lapSteps, prediction: pred, riffRanksResolved: ranks, anyLit: anyLit, fxTieColumns: fxTieColumns, polyRest: polyRest)
-        let hits = euclideousStripHits(pattern: pattern, hitSteps: steps, states: states, ranks: ranks, riffPlays: riffPlays, grey: grey, onRest: onRest, cfg: cfg, lapStartTick: lapStartTick, notes: notes, poly: poly, polyOrdinals: ords, swapOn: swapOn, swapMask: swapMask, swapOf: swapOf, swapLayer: swapLayer, swapNote: swapNote, swapCount: swapCount, swapFirst: swapFirst, swapMid: swapMid, swapLast: swapLast, swapDelay: swapDelay, name: name)
+        let hits = euclideousStripHits(pattern: pattern, hitSteps: steps, states: states, ranks: ranks, riffPlays: riffPlays, grey: grey, onRest: onRest, cfg: cfg, lapStartTick: lapStartTick, notes: notes, poly: poly, polyOrdinals: ords, swapOn: swapOn, swapMask: swapMask, swapOf: swapOf, swapLayer: swapLayer, swapNote: swapNote, swapCount: swapCount, swapFirst: swapFirst, swapMid: swapMid, swapLast: swapLast, swapMissInner: swapMissInner, swapMissOuter: swapMissOuter, swapDelay: swapDelay, name: name)
         return EuclideousStripLeg(hitSteps: steps, hits: hits)
     }
 }
@@ -13742,6 +13748,7 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
 /// bounded to ≤ 2·T predicate calls regardless of how long the segment has run. No new render-thread state (invariant 2).
 @inline(never) func euclideousDrumStackStep(srcTick: Int64, originTick: Int64,
                              count: EuclideousSwapCount, first: Bool, mid: Bool, last: Bool,
+                             missInner: Bool = true, missOuter: Bool = true,
                              mask: UInt32, of: Int, buf: [Bool], n: Int, dir: EuclidDir,
                              cycleLen: Int, cycleHits: Int, sub: Double, chains: EuclideousLaneRestartChains) -> Int64 {
     guard srcTick > originTick else { return 0 }
@@ -13750,7 +13757,7 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
         guard b > a else { return 0 }
         var c: Int64 = 0, t = a
         while t < b {
-            if euclideousSwapSourcePicked(sourceTick: t, count: count, first: first, mid: mid, last: last, mask: mask, of: of,
+            if euclideousSwapSourcePicked(sourceTick: t, count: count, first: first, mid: mid, last: last, missInner: missInner, missOuter: missOuter, mask: mask, of: of,
                                           buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains).picked { c += 1 }
             t += 1
         }
@@ -14405,6 +14412,7 @@ func euclideousApplyInputsToAll(_ lines: inout [EuclidLine], from idx: Int) {
         lines[i].swapOn = s.swapOn; lines[i].swapNote = s.swapNote; lines[i].swapHits = s.swapHits; lines[i].swapOf = s.swapOf; lines[i].swapOffset = s.swapOffset; lines[i].swapCustom = s.swapCustom; lines[i].swapMode = s.swapMode   // AMENDMENT 1 §1.3
         lines[i].swapCount = s.swapCount; lines[i].swapDelay = s.swapDelay   // DRUM COUNT §1.5
         lines[i].swapPassFirst = s.swapPassFirst; lines[i].swapPassMid = s.swapPassMid; lines[i].swapPassLast = s.swapPassLast   // DRUM COUNT AMENDMENT 1 §1.5 (swapWhich no longer copied)
+        lines[i].swapMissInner = s.swapMissInner; lines[i].swapMissOuter = s.swapMissOuter   // DRUM COUNT AMENDMENT 2 §1.5
         lines[i].ladderRoles = s.ladderRoles; lines[i].dyn = s.dyn   // DRUM LADDER §1.4
     }
 }

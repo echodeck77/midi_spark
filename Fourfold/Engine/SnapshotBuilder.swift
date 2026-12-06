@@ -595,6 +595,8 @@ enum SnapshotBuilder {
                             kit.swapPassFirst[li] = l.swapPassFirstResolved   // DRUM COUNT AMENDMENT 1 (§1.1): the three combinable PASSES picks
                             kit.swapPassMid[li] = l.swapPassMidResolved
                             kit.swapPassLast[li] = l.swapPassLastResolved
+                            kit.swapMissInner[li] = l.swapMissInnerResolved   // DRUM COUNT AMENDMENT 2: the two combinable MISSES region picks — INNER · OUTER (default both ⇒ every rest)
+                            kit.swapMissOuter[li] = l.swapMissOuterResolved
                             kit.swapDelaySteps[li] = l.swapDelayResolved
                         }
                     case .kit: break   // DRUM SWAP (ferry 2026-11-29, §6): KIT mode is removed — `laneModeResolved` never returns .kit (it coerces to .drum); the case stays only for the exhaustive switch.

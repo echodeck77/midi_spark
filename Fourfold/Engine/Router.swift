@@ -4049,14 +4049,15 @@ final class Router {
                     if kitLane, euclideousKit.swapActiveLane(lineIndex), euclideousKit.drumPoolLitOf(lineIndex).contains(true) {   // DRUM POOL (2026-12-06): an EMPTY pool (every STACK rank cleared) ⇒ the pool-driven second drum does not exist — skip the whole swap/layer decision so the main is never suppressed for a drum that won't sound
                         let d = euclideousKit.swapDelay(lineIndex)
                         let cnt = euclideousKit.swapCountOf(lineIndex), pk = euclideousKit.swapPasses(lineIndex)   // DRUM COUNT AMENDMENT 1: the combinable FIRST/MID/LAST picks
+                        let mr = euclideousKit.swapMisses(lineIndex)   // DRUM COUNT AMENDMENT 2: the combinable MISSES region picks — INNER · OUTER
                         let sMask = euclideousKit.swapMask[lineIndex], sOf = euclideousKit.swapOf[lineIndex]
                         let layer = euclideousKit.swapLayer[lineIndex]
                         let srcTick = tick - Int64(d)
-                        let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: cnt, first: pk.first, mid: pk.mid, last: pk.last, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
+                        let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: cnt, first: pk.first, mid: pk.mid, last: pk.last, missInner: mr.inner, missOuter: mr.outer, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
                         if src.picked, srcTick >= ph.originTickO {
                             // DRUM POOL (ferry 2026-12-05 §2.2/§2.3): the note is ORDER's pick over the lit ranks at the closed-form stack step s
                             // (the count of fired second-drum targets since the rhythm origin), NOT swapNote. One lit rank ⇒ that rank's note every time.
-                            let s = euclideousDrumStackStep(srcTick: srcTick, originTick: ph.originTickO, count: cnt, first: pk.first, mid: pk.mid, last: pk.last,
+                            let s = euclideousDrumStackStep(srcTick: srcTick, originTick: ph.originTickO, count: cnt, first: pk.first, mid: pk.mid, last: pk.last, missInner: mr.inner, missOuter: mr.outer,
                                                             mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
                             let sn = Int(euclideousDrumStackNote(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex),
                                                                  orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep,
@@ -4067,7 +4068,7 @@ final class Router {
                         }
                         // §2.4 source-side SWAP suppression (d > 0): this HIT is itself a picked SWAP source whose second drum moved away, so the main drops out here.
                         if !layer, d > 0, isHit {
-                            let selfSrc = euclideousSwapSourcePicked(sourceTick: tick, count: cnt, first: pk.first, mid: pk.mid, last: pk.last, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
+                            let selfSrc = euclideousSwapSourcePicked(sourceTick: tick, count: cnt, first: pk.first, mid: pk.mid, last: pk.last, missInner: mr.inner, missOuter: mr.outer, mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
                             swapSuppressMainSrc = selfSrc.picked && !selfSrc.isRest
                         }
                     }
