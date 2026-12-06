@@ -40,6 +40,8 @@ struct EuclideousMixV2Input {
     var outputMuted: [Bool] = [false, false, false, false]
     /// DRUM TEMPLATE ON HARMONY (2026-12-04): the session template's note set (nil ⇒ ALL NOTES). A drum pitch tile off this set draws dashed + dimmed (the "MIX glyph" off-template look).
     var drumTemplateSet: [UInt8]? = nil
+    /// Paul 2026-12-06: the session template ID — so the SECOND-drum pitch tile resolves the pool note against the active template (its default pool is the template's ranks), not the GM fallback.
+    var drumTemplate: String? = nil
 }
 struct EuclideousMixV2Callbacks {
     /// The card's own play tile at a frame (tile size, touch target).
@@ -322,7 +324,7 @@ struct EuclideousMixV2BandView: View {
         func own(_ e: EuclideousMixV2Element) -> Double { euclideousMixV2OwnOpacity(laneDimmed: laneDim, partDimmed: partDim || inert, element: e) }
         let holdDim = !heldOutputs.isEmpty && !heldOutputs.contains { o in mask & (UInt8(1) << UInt8(o)) != 0 }
         let drumNote = euclideousDrumNote(line, lane: lane)
-        let pitchNote = second ? euclideousDrumStackDisplayNote(line: line, lane: lane) : drumNote   // DRUM POOL §6.1: the SECOND DRUM tile shows the §2.3 note (the next ORDER pick over the lit pool), not swapNote
+        let pitchNote = second ? euclideousDrumStackDisplayNote(line: line, lane: lane, template: input.drumTemplate) : drumNote   // DRUM POOL §6.1: the SECOND DRUM tile shows the §2.3 note (the next ORDER pick over the lit pool), not swapNote; template-aware (Paul 2026-12-06) so a non-GM session's note matches what plays
         return ZStack(alignment: .topLeading) {
             EuclideousMixV2SoloButton(lane: lane, part: partIndex, notes: second, latched: (input.partSoloLatched >> UInt8(partIndex)) & 1 != 0, drumFrames: f,
                                       onDown: { callbacks.partSoloDown(partIndex) }, onUp: { callbacks.partSoloUp(partIndex, $0) })

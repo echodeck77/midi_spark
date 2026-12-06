@@ -57,9 +57,9 @@ struct EuclideousFillRollBar: Equatable {
 /// the previous bar's LAND accent on this bar's first step, and the skipped-bar state.
 func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane: Int,
                            pool: [Int], riffOct: Int, baseVel: Int, ranks: [Int],
-                           bar b: Int, beatsPerBar: Double, originBeat: Double) -> EuclideousFillRollBar {
+                           bar b: Int, beatsPerBar: Double, originBeat: Double, template: String? = nil) -> EuclideousFillRollBar {
     // FILL · DRUMS §4: a DRUM lane's roll is three fixed drum rows, not a pitch axis — its own predictor (mirrors the Router's drum branch).
-    if line.laneModeResolved == .drum { return euclideousFillDrumRollBar(cfg: cfg, line: line, lane: lane, bar: b, beatsPerBar: beatsPerBar, originBeat: originBeat) }
+    if line.laneModeResolved == .drum { return euclideousFillDrumRollBar(cfg: cfg, line: line, lane: lane, bar: b, beatsPerBar: beatsPerBar, originBeat: originBeat, template: template) }
     var out = EuclideousFillRollBar()
     guard cfg.sub > 0, beatsPerBar > 0, !pool.isEmpty, !ranks.isEmpty else { return out }
     let borrowing = line.listenPitchResolved == .shadow || line.listenPitchResolved == .echo
@@ -228,7 +228,7 @@ func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane
 /// outside a region shows MAIN on each rhythm hit; the lane's normal SECOND (SWAP/LAYER/DELAY) is NOT mirrored (disclosed
 /// limit — the fill region is the preview's point). Fill drums draw at NORMAL(dyn)×SWELL; LAND strikes MAIN + THIRD.
 func euclideousFillDrumRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane: Int,
-                               bar b: Int, beatsPerBar: Double, originBeat: Double) -> EuclideousFillRollBar {
+                               bar b: Int, beatsPerBar: Double, originBeat: Double, template: String? = nil) -> EuclideousFillRollBar {
     var out = EuclideousFillRollBar()
     guard cfg.sub > 0, beatsPerBar > 0 else { return out }
     let cycleLen = euclidCycleLen(cfg.dir, n: cfg.n)
@@ -244,7 +244,7 @@ func euclideousFillDrumRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, 
     let originTick = Int64((originBeat / cfg.sub).rounded(.down))
     let normalV = max(1, min(127, euclideousDrumRoleVelocity(.normal, dyn: line.dynResolved)))
     let accentV = max(1, min(127, euclideousDrumRoleVelocity(.accent, dyn: line.dynResolved)))
-    let mainNote = Int(euclideousDrumNote(line, lane: lane)), secondNote = Int(euclideousDrumStackDisplayNote(line: line, lane: lane)), thirdNote = Int(line.fillThirdResolved)   // DRUM POOL §6.2: the 2ND preview shows the §2.3 note
+    let mainNote = Int(euclideousDrumNote(line, lane: lane)), secondNote = Int(euclideousDrumStackDisplayNote(line: line, lane: lane, template: template)), thirdNote = Int(line.fillThirdResolved)   // DRUM POOL §6.2: the 2ND preview shows the §2.3 note (template-aware, Paul 2026-12-06)
     func rowOf(_ k: EuclideousFillDrumKind) -> Int { switch k { case .third: return 0; case .second: return 1; case .main: return 2 } }
     func noteOf(_ k: EuclideousFillDrumKind) -> Int { switch k { case .third: return thirdNote; case .second: return secondNote; case .main: return mainNote } }
     // the previous bar's LAND: this bar's first step strikes MAIN + THIRD (the forced rejoin, §2.6).

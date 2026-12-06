@@ -170,6 +170,7 @@ struct EuclideousFillDrumsToggleTile: View {
     let size: CGSize
     let radius: CGFloat
     let flatKey: Bool
+    var drumTemplate: String? = nil   // Paul 2026-12-06: the session template so 2ND's note matches the active kit's pool
     let onToggle: (EuclideousFillDrumToggle) -> Void
     var body: some View {
         let row = euclideousFillV2SegRow(tileSize: size)
@@ -179,7 +180,7 @@ struct EuclideousFillDrumsToggleTile: View {
             ForEach(0..<3, id: \.self) { i in
                 let t = EuclideousFillDrumToggle(rawValue: i) ?? .main
                 let lit = set.contains(t.bit)
-                let note = euclideousFillDrumToggleNote(t, line: line, lane: lane)
+                let note = euclideousFillDrumToggleNote(t, line: line, lane: lane, template: drumTemplate)
                 let name = euclideousNoteViewName(UInt8(clamping: note), flatKey: flatKey)
                 ZStack {
                     EuclideousFillV2SegBack(selected: lit, neutral: false, accent: accent)

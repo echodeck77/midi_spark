@@ -3582,7 +3582,8 @@ struct EuclideousPage: View {
             riffGlyphs: (0..<4).map { riffGlyph($0, $0 < lines.count ? lines[$0] : EuclidLine(noteSel: .all)) },
             rolls: rollLive, beatAt: { walkTagBeat(at: $0) }, clock: clock, live: pulseLive, stripMode: mixStripMode, toggleMode: mixToggleMode, hocketRules: hocketRules, hocketLive: hocketLive,
             outputMuted: (0..<4).map { outputMutes[$0].hasMute },   // EMITTER TOKEN (2026-11-07): is output A–D muted (the MUTE tab has gated any of it)
-            drumTemplateSet: drumTemplateSet)   // DRUM TEMPLATE ON HARMONY (2026-12-04): the session template filter for the MIX pitch tiles' off-template look
+            drumTemplateSet: drumTemplateSet,   // DRUM TEMPLATE ON HARMONY (2026-12-04): the session template filter for the MIX pitch tiles' off-template look
+            drumTemplate: drumTemplate)   // Paul 2026-12-06: the template id so the SECOND-drum pitch readout resolves the pool note against the active template
         let callbacks = EuclideousMixV2Callbacks(
             play: { idx, tile, target in
                 let on = idx < lines.count ? lines[idx].enabledResolved : true
@@ -5710,7 +5711,7 @@ struct EuclideousPage: View {
             for b in 0..<loop {
                 entry.bars.append(euclideousFillRollBar(cfg: cfg, line: line, lane: idx, pool: pool, riffOct: line.riffOctaveResolved,
                                                         baseVel: line.velocityAbsoluteResolved, ranks: effectiveGridRanks,
-                                                        bar: cycleStart + b, beatsPerBar: bpb, originBeat: 0))
+                                                        bar: cycleStart + b, beatsPerBar: bpb, originBeat: 0, template: drumTemplate))
             }
         } else {
             entry.bars = (0..<loop).map { _ in EuclideousFillRollBar() }
@@ -5763,7 +5764,7 @@ struct EuclideousPage: View {
                 self.edit(idx) { $0.fillDrumOrder = euclideousFillDrumOrderAt(i) }
             })))
             layers.append(seg(.hits, L.hits))
-            layers.append(pos(L.notes, AnyView(EuclideousFillDrumsToggleTile(line: line, lane: idx, accent: accent, size: L.notes.size, radius: 6, flatKey: false) { t in
+            layers.append(pos(L.notes, AnyView(EuclideousFillDrumsToggleTile(line: line, lane: idx, accent: accent, size: L.notes.size, radius: 6, flatKey: false, drumTemplate: drumTemplate) { t in
                 self.edit(idx) { euclideousFillDrumToggleSet(t, &$0) }
             })))
             layers.append(pos(L.ranks, fillV2DrumThirdField(idx: idx, line: line, accent: accent, size: L.ranks.size)))
