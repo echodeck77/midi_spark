@@ -151,7 +151,7 @@ final class DrumKitTests: XCTestCase {
         XCTAssertTrue(all.contains { $0.id == "tpl:beathawk" } && all.contains { $0.name == "BEATHAWK 9–16" })
         XCTAssertGreaterThan(all.count, 20, "far more than one template's kits")
         XCTAssertEqual(Set(all.map { $0.id }).count, all.count)
-        for k in all { XCTAssertEqual(k.notes, k.notes.sorted()) }
+        for k in all { XCTAssertEqual(k.notes, k.notes.sorted()); XCTAssertFalse(k.name.contains("GM"), "never written GM") }
         // a kit from another template can be chosen on a HAMMERHEAD lane and is named
         var L = drumLines()
         L = euclideousDrumChooseTemplate(L, lane: 0, id: "hammerhead")
@@ -179,7 +179,7 @@ final class DrumKitTests: XCTestCase {
         for t in euclideousKitTemplates { for k in euclideousDrumBuiltinKits(template: t.id) {
             XCTAssertEqual(k.notes, k.notes.sorted(), "\(t.id) \(k.name) ascending")
             XCTAssertEqual(k.notes.count, 8)
-            if k.id != "tpl" { XCTAssertFalse(k.name.contains("GM"), "never written GM") }   // "tpl" carries the table's own row name (RUISMAKER GM is reported, not renamed here)
+            XCTAssertFalse(k.name.contains("GM"), "never written GM")
         } }
         // the template kit IS every lane's default kit
         var L = drumLines(); L = euclideousDrumChooseTemplate(L, lane: 0, id: "beathawk")
