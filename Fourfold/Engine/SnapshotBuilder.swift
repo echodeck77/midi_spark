@@ -564,6 +564,8 @@ enum SnapshotBuilder {
                         kit.drumRungHi[li]    = l.drumRungHiResolved
                         kit.swapRungLo[li]    = l.swapRungLoResolved
                         kit.swapRungHi[li]    = l.swapRungHiResolved
+                        kit.drumRiffShift[li] = l.riffRotateResolved     // AMD 1 §2.2: the riff's own SHIFT, read on a DRUM lane
+                        kit.drumRiffFlip[li]  = l.riffInvertResolved      // AMD 1 §2.1/§2.3: FLIP NOTES turns the accent shape upside down, both drums
                         // DRUM POOL (ferry 2026-12-05 §1.1): the lane's 8-drum pool + lit flags — the second drum's note is ORDER's pick over the lit ranks (euclideousDrumStackNote), replacing swapNote.
                         kit.drumPool[li]      = l.drumPoolResolved(lane: li, template: drumTemplate)       // Paul 2026-12-06: the default pool is the session template's own ranks sorted ascending — no empty higher voices
                         kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li, template: drumTemplate)

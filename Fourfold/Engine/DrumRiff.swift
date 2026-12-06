@@ -19,23 +19,25 @@ import Foundation
     euclideousFXWalkPeriod(dir: dir, length: max(1, length), stride: 1)
 }
 
-/// §2.2: the riff COLUMN (0-based, 0…columns−1) a drum lane plays at a host position.
+/// §2.2 (AMD 1): the riff COLUMN (0-based, 0…columns−1) a drum lane plays at a host position.
 /// `positionSixteenths` = sixteenths since the lane's anchor (§2.3: host song position 0, re-anchored at an ALL reset).
 /// `k = floor(p ÷ u)`; the column is the walk's k-th entry (`euclideousRiffColumn` wraps by the walk period, so passing the
-/// un-modded ordinal is equivalent to `R[k mod n]`). STRIDE/SHIFT/EVERY are not read (§1.3): every 1, stride 1, shift 0.
-/// A hit uses its OWN grid time for `positionSixteenths`, so swing / NUDGE / FEEL never move it into another column.
-@inline(__always) func euclideousDrumRiffColumn(positionSixteenths p: Double, unit16 u: Int, direction dir: RiffDir, length: Int, columns: Int = 8) -> Int {
+/// un-modded ordinal is equivalent to `R[k mod n]`). AMD 1 §2.2: SHIFT is now read (the riff's own `riffRotate`), so a DRUM
+/// lane reads LEN columns STARTING AT `shift`, wrapping at the grid width, as the melodic walk does; STRIDE/EVERY still not
+/// read (every 1, stride 1). A hit uses its OWN grid time for `positionSixteenths`, so swing / NUDGE / FEEL never move it.
+@inline(__always) func euclideousDrumRiffColumn(positionSixteenths p: Double, unit16 u: Int, direction dir: RiffDir, length: Int, shift: Int = 0, columns: Int = 8) -> Int {
     let uu = max(1, u)
     let k = Int64((p + 1e-9) / Double(uu))   // floor for p ≥ 0 (the anchor is never ahead of the hit)
-    return euclideousRiffColumn(ordinal: max(0, k), every: 1, direction: dir, length: max(1, length), stride: 1, shift: 0, columns: columns)
+    return euclideousRiffColumn(ordinal: max(0, k), every: 1, direction: dir, length: max(1, length), stride: 1, shift: shift, columns: columns)
 }
 
-/// §2.4: the ladder rung (1…8) for a riff rank. `r` is the riff's written rank (1…8) at the column; `lo`/`hi` the drum's
-/// range — `lo` is the rung for rank 1, `hi` the rung for rank 8. `lo` may be above `hi` (the shape flips); `lo == hi` gives
-/// one flat rung. A column with NO rank plays `lo` — the caller passes `lo` (or any r it likes) for an empty column; this
-/// function assumes a real rank. Rounds halves UP (`floor(x + 0.5)`, toward +∞ for either slope direction).
-@inline(__always) func euclideousDrumRiffRung(rank r: Int, lo: Int, hi: Int) -> Int {
-    let rr = max(1, min(8, r)), lc = max(1, min(8, lo)), hc = max(1, min(8, hi))
+/// §2.1 (AMD 1): the ladder rung (1…8) for a riff rank. `r` is the riff's written rank (1…8) at the column; `lo`/`hi` the
+/// drum's range — `lo` is the rung for rank 1, `hi` the rung for rank 8, with `lo ≤ hi` ALWAYS now (the old lo>hi flip is
+/// replaced by `flip`). `flip` (= the riff's FLIP NOTES) turns the shape upside down: `r′ = 9 − r`. `lo == hi` gives one flat
+/// rung either way. The caller handles the empty column (`lo` with FLIP off, `hi` with it on). Halves round UP.
+@inline(__always) func euclideousDrumRiffRung(rank r: Int, lo: Int, hi: Int, flip: Bool = false) -> Int {
+    let rc = max(1, min(8, r)), rr = flip ? 9 - rc : rc
+    let lc = max(1, min(8, lo)), hc = max(1, min(8, hi))
     let v = Double(lc) + Double(rr - 1) * Double(hc - lc) / 7.0
     let rung = Int((v + 0.5).rounded(.down))
     return max(1, min(8, rung))
@@ -50,6 +52,15 @@ import Foundation
     let r = max(1, min(8, rung))
     let v = (Double(max(1, min(127, vel))) * Double(r) / 8.0).rounded()
     return max(1, min(127, Int(v)))
+}
+
+/// AMD 1 §1.2: the four range steppers keep `lo ≤ hi` by PUSHING. Setting LOW to `v` raises HIGH with it if `v` passes it;
+/// setting HIGH to `v` lowers LOW with it if `v` passes it. Both clamp 1…8. One `(lo, hi)` result ⇒ one undo step at the call site.
+@inline(__always) func euclideousDrumRungSetLow(_ v: Int, lo: Int, hi: Int) -> (lo: Int, hi: Int) {
+    let l = max(1, min(8, v)); return (l, max(hi, l))
+}
+@inline(__always) func euclideousDrumRungSetHigh(_ v: Int, lo: Int, hi: Int) -> (lo: Int, hi: Int) {
+    let h = max(1, min(8, v)); return (min(lo, h), h)
 }
 
 /// §3.5: a range-well touch — moving whichever of `lo`/`hi` is NEARER the touched rung cell (a tie moves `hi`), to that cell.

@@ -1732,6 +1732,12 @@ extension EuclidLine {
         drumRungHi = (try? c.decodeIfPresent(Int.self, forKey: .drumRungHi)).flatMap { $0 }
         swapRungLo = (try? c.decodeIfPresent(Int.self, forKey: .swapRungLo)).flatMap { $0 }
         swapRungHi = (try? c.decodeIfPresent(Int.self, forKey: .swapRungHi)).flatMap { $0 }
+        // DRUM RIFF AMENDMENT 1 §1.3: the ONLY migration (§0.2). The old flip was lo>hi; it is now FLIP NOTES with lo≤hi. A stored pair
+        // with lo above hi (saved on the branch before the amendment) decodes SWAPPED with FLIP NOTES (`riffInvert`) ON, so it sounds the
+        // same (riffInvert is decoded above at :1520). FLIP is lane-wide (both drums, §2.3) — if only one range was flipped, swapping it +
+        // flipping both is the accepted limit (§1.3). riffInvert is set only if a swap happened, so an unflipped doc is byte-identical.
+        if let lo = drumRungLo, let hi = drumRungHi, lo > hi { drumRungLo = hi; drumRungHi = lo; riffInvert = true }
+        if let lo = swapRungLo, let hi = swapRungHi, lo > hi { swapRungLo = hi; swapRungHi = lo; riffInvert = true }
         // DRUM POOL ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — nil ⇒ the §1.2 per-lane GM defaults.
         drumPool = (try? c.decodeIfPresent([UInt8].self, forKey: .drumPool)).flatMap { $0 }
         drumPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .drumPoolLit)).flatMap { $0 }
