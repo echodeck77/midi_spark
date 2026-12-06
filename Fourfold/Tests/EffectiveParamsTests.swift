@@ -865,6 +865,8 @@ final class EffectiveParamsTests: XCTestCase {
         l.fillDrums = [.main, .second, .third]; l.fillDrumOrder = .gaps; l.fillThird = 51   // FILL · DRUMS (ferry 2026-12-04): the lit drums, the drum-move order and the fill-only third note
         l.drumRiffIn = false; l.drumRiffEvery = .bar; l.drumRungLo = 2; l.drumRungHi = 7; l.swapRungLo = 1; l.swapRungHi = 5   // DRUM RIFF (ferry 2026-12-05): the IN flag, EVERY and the two rung ranges. AMD 1 §1.2: lo≤hi always (the flip is now FLIP NOTES); a stored lo>hi decodes swapped (tested in DrumRiffTests.testDecodeFlippedRange), so this round-trip test keeps lo≤hi
         l.drumPool = [60, 61, 62, 63, 64, 65, 66, 67]; l.drumPoolLit = [true, false, true, false, false, false, false, false]   // DRUM POOL (ferry 2026-12-05): the 8-drum pool + lit flags
+        l.swapMissInner = true; l.swapMissOuter = false   // DRUM COUNT AMENDMENT 2: MISSES INNER / OUTER
+        l.drumTemplate = "tr909"; l.drumTemplateLink = 2; l.drumKitID = "custom"; l.drumKitLink = 1; l.drumKitTouched = true; l.drumTemplateTouched = true   // DRUM KIT ferry (2026-12-06)
         // every OPTIONAL stored field is populated (so this test can't silently stop covering a newly added one)
         for child in Mirror(reflecting: l).children {
             let m = Mirror(reflecting: child.value)
