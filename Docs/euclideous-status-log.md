@@ -12983,3 +12983,13 @@ On a DRUM lane the shared riff becomes a **dynamics / accent track** (a 909 Tota
 **Spec vs code (reported):** DRUM ACCENT SPREAD §1 was never built — the replaced rank is the landed DRUM LADDER `4+INTENSITY`; the melodic riff tile opens the source picker (not a flag toggle); `drumLow/High/Ramp` are still UI-read (not reused); the body is 233/233.67 not 229; BAR is derived (`beatsPerBar×4`), the host never gives bar-in-sixteenths; the DISPLAY anchors at song position 0 / assumes 4/4 (the engine re-anchors at ALL and uses the host meter).
 
 **Commits on `feature/drum-riff`:** 833221f0 findings · ad55cd82 model · e498b7c4 pure+tests · a67912eb engine · 1ca0ac22 RIFF tab · 6d45cc26 strip · (this) docs. **Not merged, not shipped.**
+
+---
+
+## DRUM POOL AMENDMENT 1 (ferry 2026-12-06; Fourfold only; branch `feature/drum-riff` — NOT on main)
+Four display-only fixes from Paul's recording (no engine change ⇒ golden + `--octaves-keep` IDENTICAL, alloc untouched by construction). Findings: `Docs/drum-pool-amend1-findings.md`.
+- **§1 STACK grid + RANKS row:** the cell `on` already read `drumPoolLit` only; the fault was the SOUNDING look matching the feed's `rank` (= the second drum's SWAP-range ladder RUNG 3–6), not the lit POOL rank. Fix: `euclideousStackSounding` gains `drumSecondPitch` — a DRUM cell lights only for a `secondDrum` feed note whose PITCH == the cell's pool note (the note IS `drumPool[rank]`, so pitch keys the lit rank; the feed flags the second drum + carries its pitch already). Main-drum notes / no-second-drum lanes never light a drum cell. The RANKS row (`drumStackRanksRow`) got the same ring. No MODE writer of `drumPoolLit` exists. Known: duplicate pool notes light both ranks (pitch can't disambiguate).
+- **§2 OUT row:** overflowed (fixed OUT+DRUM+toggles+STACK+toggles + Spacers > card). Rebuilt via `euclideousDrumOutRowLayout` — no "OUT" label; DRUM+4 leading / STACK+4 trailing; tokens target 40, shrink to fit (`partOutputDisc` gained a `diameter`; disc shrinks with the token). At the references (card inner 360.67/367) the token is ~27.8/28.6 — below the ferry's 32 target on a ~360 card (reported), nothing clipped.
+- **§3 strip bottom row:** draws only the second-drum `swapChip` ("+56"/"56"); the main drum's `drumChip` is gone from the bottom row (top-row rung chips unchanged).
+- **§4 grid cell:** the drum cell shows the note name after the number (0.55×, #D8DADE/#5C616B) and a lane-colour 35% unlit border.
+- Tests: `DrumPoolTests` (sounding by second-drum pitch; OUT fit at both references). Commits `984b5eaa`…`21107269` + the Release redeploy to EchoPad.
