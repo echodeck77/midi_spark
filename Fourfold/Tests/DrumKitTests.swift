@@ -228,4 +228,36 @@ final class DrumKitTests: XCTestCase {
             XCTAssertFalse(src.contains(word), "HarmonyPage.swift still mentions \(word)")
         }
     }
+
+    // 9. Unaffected: template / kit changes never touch drumPoolLit, drumNote, the STACK / RIFF settings or a MELODIC lane.
+    func testTemplateAndKitChangesTouchNothingElse() {
+        var L = drumLines()
+        L[3].laneMode = .melodic; L[3].riffOctave = 1
+        L[0].drumNote = 40; L[0].drumPoolLit = [true, false, true, false, false, false, false, false]; L[0].swapOn = true; L[0].drumRungLo = 2
+        let before = L
+        var M = euclideousDrumChooseTemplate(L, lane: 0, id: "beathawk")
+        M = euclideousDrumChooseKit(M, lane: 0, kit: euclideousDrumBuiltinKits(template: "beathawk")[1])
+        M = euclideousDrumChooseKitLink(M, lane: 1, to: 0)
+        M = euclideousDrumEditKitNote(M, lane: 2, slot: 4, note: 70)
+        M = euclideousDrumChooseTemplateLink(M, lane: 2, to: 0)
+        for i in 0..<4 {
+            var a = M[i], b = before[i]
+            a.drumTemplate = nil; a.drumTemplateLink = nil; a.drumKitID = nil; a.drumKitLink = nil; a.drumKitTouched = nil; a.drumTemplateTouched = nil; a.drumPool = nil
+            b.drumTemplate = nil; b.drumTemplateLink = nil; b.drumKitID = nil; b.drumKitLink = nil; b.drumKitTouched = nil; b.drumTemplateTouched = nil; b.drumPool = nil
+            XCTAssertEqual(a, b, "lane \(i + 1): only the template / kit fields changed")
+        }
+        XCTAssertEqual(M[3], before[3], "the MELODIC lane is untouched")
+    }
+
+    // 6.x VoiceOver strings (§6.1 / §6.3).
+    func testSpoken() {
+        var L = drumLines()
+        XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 0), "Template, GENERAL MIDI")
+        L = euclideousDrumChooseKit(L, lane: 0, kit: euclideousDrumNamedGMKits[2])
+        XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit, hats and cymbals")
+        XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 1), "Kit, lane 1")
+        XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 1), "Template, lane 1")
+        L = euclideousDrumEditKitNote(L, lane: 0, slot: 0, note: 35)
+        XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit, custom")
+    }
 }

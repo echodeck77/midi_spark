@@ -1404,7 +1404,7 @@ final class FourfoldModel: ObservableObject {
     @Published var euclideousStrikeEvent: [Router.EuclideousNoteViewEventSnapshot?] = [nil, nil, nil, nil]
     @Published var euclideousRiffWalkState: [Int64] = Array(repeating: 0, count: 4)
     @Published var euclideousResetSpanBars: Int = 0
-    @Published var euclideousDrumTemplate: String = "all"   // DRUM TEMPLATE ON HARMONY (2026-12-04): the session-global template id ("all" = ALL NOTES)
+    @Published var euclideousDrumTemplate: String = "gm"   // DRUM KIT ferry: matches the document default (nil ⇒ GENERAL MIDI) before the first load; DRUM TEMPLATE ON HARMONY (2026-12-04): the session-global template id ("all" = ALL NOTES)
     @Published var euclideousKeyRoot: Int = 0
     @Published var euclideousKeyType: ScaleType = .naturalMinor
     @Published var euclideousNoteSource: EuclideousLaneSource = .key
