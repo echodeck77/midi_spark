@@ -13726,8 +13726,10 @@ func euclideousDrumIntensityShift(step: Int) -> Int { max(0, min(6, step)) - 3 }
 // shows empty / off-template higher voices), lowest→highest (not the old "order by intensity"). Same palette for every
 // lane — `euclideousKitTemplate(id:)` returns GM for nil / "all" / unknown, so the GM kit is the fallback. The 8 ranks
 // may include a duplicate note (a few templates repeat a voice to fill 8); kept as-is so the pool is always exactly 8.
+// DRUM KIT TAB ferry (2026-12-07) §2.2: `template` is now the lane's KIT template. ALL NOTES / GENERAL MIDI / nil ⇒ the lane's own
+// default kit (GENERAL MIDI's ranks ascending, as above); a device ⇒ its first eight notes ascending (`euclideousDrumKitLoad`).
 func euclideousDrumPoolDefault(lane: Int, template: String? = nil) -> [UInt8] {
-    euclideousKitTemplate(id: template).notes.sorted()
+    euclideousDrumKitLoad(template: template, half: 1, lane: lane)
 }
 // The single lit rank = the pool slot whose note is NEAREST the lane's historical default second drum
 // ([35, 37, 46, 38] = kick / rim / open-hat / snare), so the default second-drum ROLE carries across every template.
@@ -14581,41 +14583,13 @@ func euclideousInputsRootReadout(mode: MidiMode, t: Int) -> EuclideousRootReadou
 // these — SnapshotBuilder (the sound, MAIN thread), the MODE card, the drop-downs, the filtered selectors. Change the rules HERE.
 // Pure, main-thread only (they allocate); the render thread only ever reads the kit SnapshotBuilder baked from them.
 
-/// §2.1 a kit the KIT drop-down offers. `notes` are always ascending (D2).
-struct EuclideousDrumKitOption: Equatable {
-    let id: String
-    let name: String
-    let notes: [UInt8]
-}
-
-/// The four named GENERAL MIDI kits (DRUM POOL 1.2's notes), stored ascending (D2). Never written "GM".
-let euclideousDrumNamedGMKits: [EuclideousDrumKitOption] = [
-    EuclideousDrumKitOption(id: "kick-toms",    name: "KICK · TOMS",    notes: [35, 41, 43, 45, 47, 48, 50, 49].sorted()),
-    EuclideousDrumKitOption(id: "snare-perc",   name: "SNARE · PERC",   notes: [37, 75, 76, 40, 39, 54, 56, 55].sorted()),
-    EuclideousDrumKitOption(id: "hats-cymbals", name: "HATS · CYMBALS", notes: [44, 46, 51, 59, 53, 55, 49, 57].sorted()),
-    EuclideousDrumKitOption(id: "hand-perc",    name: "HAND PERC",      notes: [38, 70, 69, 54, 60, 61, 63, 64].sorted()),
-]
-
 /// The display name of a template id ("all" = ALL NOTES; every other id through the table, GENERAL MIDI for "gm"/unknown).
 func euclideousDrumTemplateName(_ id: String) -> String {
     id == euclideousDrumTemplateAllNotes ? "ALL NOTES" : euclideousKitTemplate(id: id).name
 }
 
-/// §2.1 (with the findings' decision 1): the built-in kits a template offers, in order —
-/// (i) "tpl": the template's own 8 ranks ascending, named after the template (ALL NOTES ⇒ GENERAL MIDI's) — every lane's default kit;
-/// (ii) "pads916": PADS 9–16, only for a 16-pad layout (ranks all named PAD…, ≥ 16 keys);
-/// (iii) under GENERAL MIDI and ALL NOTES, the four named kits.
-func euclideousDrumBuiltinKits(template: String) -> [EuclideousDrumKitOption] {
-    let all = template == euclideousDrumTemplateAllNotes
-    let t = euclideousKitTemplate(id: all ? "gm" : template)
-    var out = [EuclideousDrumKitOption(id: "tpl", name: t.name, notes: t.notes.sorted())]
-    let keys = Array(Set(t.keys.map { $0.note })).sorted()
-    if keys.count >= 16, t.ranks.allSatisfy({ $0.name.hasPrefix("PAD") }) {
-        out.append(EuclideousDrumKitOption(id: "pads916", name: "PADS 9–16", notes: Array(keys[8..<16])))
-    }
-    if all || t.id == "gm" { out += euclideousDrumNamedGMKits }
-    return out
-}
+// DRUM KIT TAB ferry (2026-12-07): DRUM KIT §2.1's built-in kits (the template's own kit, PADS 9–16, the four named GENERAL MIDI kits)
+// are retired — the KIT drop-down lists templates (`euclideousDrumKitListItems`). A pool stored from one of them reads CUSTOM.
 
 @inline(__always) private func euclideousIsDrumLane(_ lines: [EuclidLine], _ i: Int) -> Bool {
     i >= 0 && i < lines.count && lines[i].laneModeResolved == .drum
@@ -14678,7 +14652,15 @@ func euclideousDrumEffectiveTemplate(_ lines: [EuclidLine], lane: Int, depth: In
 func euclideousDrumEffectiveKit(_ lines: [EuclidLine], lane: Int, depth: Int = 0) -> [UInt8] {
     guard lane >= 0 && lane < lines.count else { return euclideousDrumPoolDefault(lane: 0) }
     if depth < 4, let n = euclideousDrumKitSourceLane(lines, lane: lane) { return euclideousDrumEffectiveKit(lines, lane: n, depth: depth + 1) }
-    return lines[lane].drumPoolResolved(lane: lane, template: euclideousDrumEffectiveTemplate(lines, lane: lane))
+    return lines[lane].drumPoolResolved(lane: lane, template: euclideousDrumEffectiveKitTemplate(lines, lane: lane))
+}
+
+/// DRUM KIT TAB §2.4/§2.5 the lane's EFFECTIVE kit template — it travels with the kit: a linked or following kit reads its source
+/// lane's kit template; otherwise the lane's own (`kitTemplate`, nil ⇒ ALL NOTES). Filters the eight kit selectors only.
+func euclideousDrumEffectiveKitTemplate(_ lines: [EuclidLine], lane: Int, depth: Int = 0) -> String {
+    guard lane >= 0 && lane < lines.count else { return euclideousDrumTemplateAllNotes }
+    if depth < 4, let n = euclideousDrumKitSourceLane(lines, lane: lane) { return euclideousDrumEffectiveKitTemplate(lines, lane: n, depth: depth + 1) }
+    return lines[lane].drumKitTemplateResolvedOwn
 }
 
 /// The TEMPLATE drop-down's value text: "LANE n" while it reads another lane, else the template's name.
@@ -14686,12 +14668,23 @@ func euclideousDrumTemplateLabel(_ lines: [EuclidLine], lane: Int) -> String {
     if let n = euclideousDrumTemplateSourceLane(lines, lane: lane) { return "LANE \(n + 1)" }
     return euclideousDrumTemplateName(euclideousDrumEffectiveTemplate(lines, lane: lane))
 }
-/// The KIT drop-down's value text: "LANE n", "CUSTOM", or the built-in kit's name.
+/// DRUM KIT TAB §2.3 the KIT drop-down's value: "LANE n" while linked or following; the kit template's row name (§2.1) while the
+/// loaded kit is untouched (`drumKitID` "k1"/"k2", or no stored pool); "CUSTOM" once any of its notes was edited (or for a pool
+/// stored by an older build — no migration, §0.2).
 func euclideousDrumKitLabel(_ lines: [EuclidLine], lane: Int) -> String {
     if let n = euclideousDrumKitSourceLane(lines, lane: lane) { return "LANE \(n + 1)" }
     guard lane >= 0 && lane < lines.count else { return "CUSTOM" }
-    let id = lines[lane].drumKitID ?? (lines[lane].drumPool == nil ? "tpl" : "custom")
-    return euclideousDrumKitOption(id: id, template: euclideousDrumEffectiveTemplate(lines, lane: lane))?.name ?? "CUSTOM"
+    guard let half = euclideousDrumKitLoadedHalf(lines[lane]) else { return "CUSTOM" }
+    return euclideousDrumKitRowName(template: lines[lane].drumKitTemplateResolvedOwn, half: half)
+}
+/// Which half of its kit template a lane's OWN kit holds untouched: 1, 2 ("9–16"), or nil for CUSTOM.
+func euclideousDrumKitLoadedHalf(_ l: EuclidLine) -> Int? {
+    switch l.drumKitID {
+    case "k1": return 1
+    case "k2": return 2
+    case nil: return l.drumPool == nil ? 1 : nil
+    default: return nil
+    }
 }
 
 /// §2.6 settle links after any edit: a lane whose explicit link is no longer allowed (lane n linked elsewhere, went MELODIC, …) keeps
@@ -14702,6 +14695,7 @@ func euclideousDrumLinksSettled(old: [EuclidLine], new: [EuclidLine]) -> [Euclid
     for x in out.indices where euclideousIsDrumLane(out, x) {
         if let n = out[x].drumKitLink, !euclideousDrumKitLinkAllowed(out, lane: x, to: n) {
             out[x].drumPool = euclideousDrumEffectiveKit(old, lane: x)
+            out[x].drumKitTemplate = euclideousDrumEffectiveKitTemplate(old, lane: x)   // DRUM KIT TAB §2.3: CUSTOM keeps its filter
             out[x].drumKitLink = nil; out[x].drumKitID = "custom"; out[x].drumKitTouched = true
         }
         if let n = out[x].drumTemplateLink, !euclideousDrumTemplateLinkAllowed(out, lane: x, to: n) {
@@ -14709,6 +14703,9 @@ func euclideousDrumLinksSettled(old: [EuclidLine], new: [EuclidLine]) -> [Euclid
             out[x].drumTemplateLink = nil; out[x].drumTemplateTouched = true
         }
     }
+    // DRUM KIT TAB §1.3: wherever drumTemplate is set, kitTemplate is stored explicitly too (ALL NOTES as "all"), so a saved lane always
+    // carries its kit template and the decode-time copy (`kitTemplate = drumTemplate` when the key is absent) never re-fires.
+    for x in out.indices where out[x].drumTemplate != nil && out[x].drumKitTemplate == nil { out[x].drumKitTemplate = euclideousDrumTemplateAllNotes }
     return out
 }
 
@@ -14746,24 +14743,31 @@ func euclideousDrumChooseTemplateLink(_ lines: [EuclidLine], lane: Int, to n: In
     out[lane].drumTemplateLink = n; out[lane].drumTemplateTouched = true
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
-/// §2.5 choose a built-in kit: its notes into drumPool, BUILTIN, set up.
-func euclideousDrumChooseKit(_ lines: [EuclidLine], lane: Int, kit: EuclideousDrumKitOption) -> [EuclidLine] {
+/// DRUM KIT TAB §2.2 choose a template in KIT: kitTemplate set, its kit (`half` 1 = first eight, 2 = "9–16") loaded into drumPool,
+/// BUILTIN, the kit set up (kitTouched). Never touches the main drum or drumTemplate (§2.6).
+func euclideousDrumChooseKitTemplate(_ lines: [EuclidLine], lane: Int, id: String, half: Int = 1) -> [EuclidLine] {
     guard lane >= 0 && lane < lines.count else { return lines }
     var out = lines
-    out[lane].drumPool = kit.notes; out[lane].drumKitID = kit.id; out[lane].drumKitLink = nil; out[lane].drumKitTouched = true
+    out[lane].drumKitTemplate = id
+    out[lane].drumPool = euclideousDrumKitLoad(template: id, half: half, lane: lane)
+    out[lane].drumKitID = half == 2 ? "k2" : "k1"; out[lane].drumKitLink = nil; out[lane].drumKitTouched = true
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
 /// §2.5 link `lane`'s kit to lane n (drumPool left as it was; only when allowed).
 func euclideousDrumChooseKitLink(_ lines: [EuclidLine], lane: Int, to n: Int) -> [EuclidLine] {
     guard lane >= 0 && lane < lines.count, euclideousDrumKitLinkOffers(lines, lane: lane).contains(n) else { return lines }
     var out = lines
-    if !out[n].drumKitTouchedResolved {   // pin the target: the kit it plays now becomes its own (its name kept where it is a built-in)
-        let label = euclideousDrumKitLabel(lines, lane: n)
+    if !out[n].drumKitTouchedResolved {   // pin the target: the kit it plays now becomes its own, with its kit template (and its name where untouched)
+        let src = euclideousDrumKitSourceLane(lines, lane: n)
+        let half = src.flatMap { s in euclideousDrumKitLoadedHalf(lines[s]) } ?? (src == nil ? euclideousDrumKitLoadedHalf(lines[n]) : nil)
         out[n].drumPool = euclideousDrumEffectiveKit(lines, lane: n)
-        out[n].drumKitID = euclideousDrumAllKits(includeCommunity: true).first { $0.name == label }?.id ?? "custom"
+        out[n].drumKitTemplate = euclideousDrumEffectiveKitTemplate(lines, lane: n)
+        out[n].drumKitID = half == 2 ? "k2" : (half == 1 ? "k1" : "custom")
         out[n].drumKitLink = nil; out[n].drumKitTouched = true
         if !out[n].drumTemplateTouchedResolved { out[n].drumTemplate = euclideousDrumEffectiveTemplate(lines, lane: n); out[n].drumTemplateTouched = true }
     }
+    // DRUM KIT TAB §2.2: the lane takes n's effective kit template with the notes (what it keeps if the link later breaks).
+    out[lane].drumKitTemplate = euclideousDrumEffectiveKitTemplate(out, lane: n)
     out[lane].drumKitLink = n; out[lane].drumKitTouched = true
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
@@ -14773,6 +14777,7 @@ func euclideousDrumEditKitNote(_ lines: [EuclidLine], lane: Int, slot: Int, note
     var out = lines
     var pool = euclideousDrumEffectiveKit(lines, lane: lane)
     pool[slot] = min(127, note)
+    out[lane].drumKitTemplate = euclideousDrumEffectiveKitTemplate(lines, lane: lane)   // DRUM KIT TAB §2.3: CUSTOM, kitTemplate unchanged and still filtering
     out[lane].drumPool = pool; out[lane].drumKitID = "custom"; out[lane].drumKitLink = nil; out[lane].drumKitTouched = true
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
@@ -14831,30 +14836,43 @@ func euclideousDrumTemplateDropDownItems(includeCommunity: Bool) -> [(id: String
 }
 
 
-/// Paul 2026-12-06 (after the first device run): the KIT list is the FULL list, not the lane's template's: GENERAL MIDI's own kit and
-/// its four named kits, then every device's own kit (and its PADS 9–16 kit, named "<DEVICE> 9–16") in one alphabetical run. Ids are
-/// template-qualified ("tpl:<id>", "pads916:<id>"); the four named kits keep their ids. All notes ascending (D2).
-func euclideousDrumAllKits(includeCommunity: Bool) -> [EuclideousDrumKitOption] {
-    var out: [EuclideousDrumKitOption] = []
-    let gm = euclideousDrumBuiltinKits(template: "gm")
-    out.append(EuclideousDrumKitOption(id: "tpl:gm", name: gm[0].name, notes: gm[0].notes))
-    out += euclideousDrumNamedGMKits
-    let devices = euclideousKitTemplatesForPicker(includeCommunity: includeCommunity).filter { $0.id != "gm" }.sorted { $0.name < $1.name }
-    for t in devices {
-        for k in euclideousDrumBuiltinKits(template: t.id) {
-            if k.id == "tpl" { out.append(EuclideousDrumKitOption(id: "tpl:\(t.id)", name: k.name, notes: k.notes)) }
-            if k.id == "pads916" { out.append(EuclideousDrumKitOption(id: "pads916:\(t.id)", name: "\(t.name) 9–16", notes: k.notes)) }
-        }
+/// DRUM KIT TAB ferry (2026-12-07) §2.1/§2.2 — the KIT drop-down lists TEMPLATES (not kits). A device's notes are its whole named
+/// note set ascending (the same set that filters its selectors); ALL NOTES and GENERAL MIDI load the lane's own default kit.
+func euclideousDrumKitDeviceNotes(_ id: String) -> [UInt8] {
+    euclideousDrumTemplateNotes(id: id) ?? []
+}
+/// Whether a template id loads a device's notes (false for ALL NOTES / GENERAL MIDI / unknown ⇒ the lane's default kit).
+func euclideousDrumKitIsDevice(_ id: String?) -> Bool {
+    guard let id = id, id != euclideousDrumTemplateAllNotes, id != "gm" else { return false }
+    return euclideousKitTemplates.contains { $0.id == id }
+}
+/// §2.2 the eight notes choosing `template` in KIT loads: ALL NOTES / GENERAL MIDI ⇒ the lane's own default kit (GENERAL MIDI's ranks
+/// ascending — DRUM POOL 1.2 as built); a device ⇒ its first eight notes ascending (`half` 2 ⇒ its next eight), the last note repeated
+/// when there are fewer than eight.
+func euclideousDrumKitLoad(template: String?, half: Int = 1, lane: Int) -> [UInt8] {
+    guard euclideousDrumKitIsDevice(template), let id = template else { return euclideousKitTemplate(id: "gm").notes.sorted() }
+    let all = euclideousDrumKitDeviceNotes(id)
+    let from = half == 2 ? min(8, all.count) : 0
+    var eight = Array(all[from..<min(all.count, from + 8)])
+    if eight.isEmpty { eight = [all.last ?? 36] }
+    while eight.count < 8 { eight.append(eight.last!) }
+    return eight
+}
+/// §2.1 a KIT row's name: the template's name; a device with more than eight notes is "NAME 1–8" / "NAME 9–16".
+func euclideousDrumKitRowName(template: String, half: Int) -> String {
+    let name = euclideousDrumTemplateName(template)
+    guard euclideousDrumKitIsDevice(template), euclideousDrumKitDeviceNotes(template).count > 8 else { return name }
+    return name + (half == 2 ? " 9–16" : " 1–8")
+}
+/// §2.1 the KIT list's template rows, in the template picker's order (ALL NOTES, GENERAL MIDI, then the devices — DEBUG-only rows only
+/// when `includeCommunity`); a device with more than eight notes twice (1–8, 9–16). The LANE n rows follow, added by the view.
+func euclideousDrumKitListItems(includeCommunity: Bool) -> [(id: String, half: Int, name: String)] {
+    var out: [(id: String, half: Int, name: String)] = []
+    for it in euclideousDrumTemplateDropDownItems(includeCommunity: includeCommunity) {
+        out.append((it.id, 1, euclideousDrumKitRowName(template: it.id, half: 1)))
+        if euclideousDrumKitIsDevice(it.id), euclideousDrumKitDeviceNotes(it.id).count > 8 { out.append((it.id, 2, euclideousDrumKitRowName(template: it.id, half: 2))) }
     }
     return out
-}
-/// A stored kit id → its option. Bare "tpl" / "pads916" (written before the full list) resolve against the lane's template.
-func euclideousDrumKitOption(id: String, template: String) -> EuclideousDrumKitOption? {
-    if id == "tpl" || id == "pads916" {
-        guard let k = euclideousDrumBuiltinKits(template: template).first(where: { $0.id == id }) else { return nil }
-        return id == "tpl" ? k : EuclideousDrumKitOption(id: "pads916:\(template)", name: "\(euclideousKitTemplate(id: template).name) 9–16", notes: k.notes)
-    }
-    return euclideousDrumAllKits(includeCommunity: true).first { $0.id == id }
 }
 /// The RECENT rows (most recent first, at most 4, no repeats) — app-wide, kept outside the document.
 func euclideousDrumRecentPushed(_ list: [String], _ id: String, cap: Int = 4) -> [String] {

@@ -11,15 +11,15 @@ final class DrumKitTests: XCTestCase {
         (0..<n).map { _ in var l = EuclidLine(); l.laneMode = .drum; return l }
     }
 
-    // 1. Defaults: each lane on its template's own kit (ascending, D2) and GENERAL MIDI (D1); no leader.
+    // 1. Defaults: each lane on its own default kit (GENERAL MIDI's ranks, ascending) and ALL NOTES (DRUM KIT TAB §1.2, was GENERAL MIDI); no leader.
     func testDefaults() {
         let L = drumLines()
         XCTAssertNil(euclideousDrumLeader(L))
         for i in 0..<4 {
-            XCTAssertEqual(euclideousDrumEffectiveTemplate(L, lane: i), "gm")
+            XCTAssertEqual(euclideousDrumEffectiveTemplate(L, lane: i), "all")
             XCTAssertEqual(euclideousDrumEffectiveKit(L, lane: i), gm)
-            XCTAssertEqual(euclideousDrumTemplateLabel(L, lane: i), "GENERAL MIDI")
-            XCTAssertEqual(euclideousDrumKitLabel(L, lane: i), "GENERAL MIDI")
+            XCTAssertEqual(euclideousDrumTemplateLabel(L, lane: i), "ALL NOTES")
+            XCTAssertEqual(euclideousDrumKitLabel(L, lane: i), "ALL NOTES")
             XCTAssertNil(euclideousDrumKitSourceLane(L, lane: i))
             XCTAssertNil(euclideousDrumTemplateSourceLane(L, lane: i))
         }
@@ -54,7 +54,7 @@ final class DrumKitTests: XCTestCase {
         XCTAssertEqual(euclideousDrumEffectiveKit(L, lane: 2)[7], 51)
         XCTAssertNil(L[2].drumPool, "a follower stores nothing")
         // set lane 3's kit: lanes 2 and 4 still follow lane 1
-        L = euclideousDrumChooseKit(L, lane: 2, kit: euclideousDrumBuiltinKits(template: "gm")[0])
+        L = euclideousDrumChooseKitTemplate(L, lane: 2, id: "gm")
         XCTAssertEqual(euclideousDrumKitSourceLane(L, lane: 1), 0)
         XCTAssertEqual(euclideousDrumKitSourceLane(L, lane: 3), 0)
         XCTAssertNil(euclideousDrumKitSourceLane(L, lane: 2))
@@ -71,12 +71,12 @@ final class DrumKitTests: XCTestCase {
     // 3. Linking kits: LANE 3 is read live; a note edit copies, applies and goes CUSTOM in ONE write (one undo step = the funnel's one edit).
     func testLinkingKits() {
         var L = drumLines()
-        L = euclideousDrumChooseKit(L, lane: 2, kit: euclideousDrumNamedGMKits[2])
-        L = euclideousDrumChooseKit(L, lane: 0, kit: euclideousDrumNamedGMKits[0])   // lane 1 leads; lane 2 would follow it
+        L = euclideousDrumChooseKitTemplate(L, lane: 2, id: "tr909")
+        L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "volca-beats")   // lane 1 leads; lane 2 would follow it
         let beforeLink = L
         L = euclideousDrumChooseKitLink(L, lane: 1, to: 2)
         XCTAssertEqual(euclideousDrumKitLabel(L, lane: 1), "LANE 3")
-        XCTAssertEqual(euclideousDrumEffectiveKit(L, lane: 1), euclideousDrumNamedGMKits[2].notes)
+        XCTAssertEqual(euclideousDrumEffectiveKit(L, lane: 1), euclideousDrumKitLoad(template: "tr909", lane: 2))
         L = euclideousDrumEditKitNote(L, lane: 2, slot: 0, note: 40)
         XCTAssertEqual(euclideousDrumEffectiveKit(L, lane: 1)[0], 40, "live")
         let linked = L
@@ -143,54 +143,18 @@ final class DrumKitTests: XCTestCase {
         XCTAssertEqual(euclideousDrumKitLinkOffers(N, lane: 0), [2, 3])
     }
 
-    // 5b. The KIT list is the full list whatever the lane's template (Paul 2026-12-06); recent rows.
-    func testFullKitListAndRecent() {
-        let all = euclideousDrumAllKits(includeCommunity: false)
-        XCTAssertEqual(all.prefix(5).map { $0.name }, ["GENERAL MIDI", "KICK · TOMS", "SNARE · PERC", "HATS · CYMBALS", "HAND PERC"])
-        XCTAssertTrue(all.contains { $0.id == "tpl:hammerhead" })
-        XCTAssertTrue(all.contains { $0.id == "tpl:beathawk" } && all.contains { $0.name == "BEATHAWK 9–16" })
-        XCTAssertGreaterThan(all.count, 20, "far more than one template's kits")
-        XCTAssertEqual(Set(all.map { $0.id }).count, all.count)
-        for k in all { XCTAssertEqual(k.notes, k.notes.sorted()); XCTAssertFalse(k.name.contains("GM"), "never written GM") }
-        // a kit from another template can be chosen on a HAMMERHEAD lane and is named
-        var L = drumLines()
-        L = euclideousDrumChooseTemplate(L, lane: 0, id: "hammerhead")
-        L = euclideousDrumChooseKit(L, lane: 0, kit: all.first { $0.id == "tpl:beathawk" }!)
-        XCTAssertEqual(euclideousDrumKitLabel(L, lane: 0), "BEATHAWK")
-        XCTAssertEqual(euclideousDrumEffectiveTemplate(L, lane: 0), "hammerhead", "choosing a kit never changes the template")
-        // recent: newest first, no repeats, at most 4
+    // RECENT (the TEMPLATE list keeps it): newest first, no repeats, at most 4. DRUM KIT TAB retired the KIT list's built-in kits (tests in DrumKitTabTests).
+    func testRecentRows() {
         var r: [String] = []
         for id in ["a", "b", "c", "a", "d", "e"] { r = euclideousDrumRecentPushed(r, id) }
         XCTAssertEqual(r, ["e", "d", "a", "c"])
     }
 
-    // 6. Built-in kits per template (findings decision 1 + D2): all ascending.
-    func testBuiltinKits() {
-        for t in ["gm", "all"] {
-            let k = euclideousDrumBuiltinKits(template: t)
-            XCTAssertEqual(k.map { $0.name }, ["GENERAL MIDI", "KICK · TOMS", "SNARE · PERC", "HATS · CYMBALS", "HAND PERC"])
-            XCTAssertEqual(k[0].notes, gm)
-        }
-        let pads = euclideousDrumBuiltinKits(template: "beathawk")
-        XCTAssertEqual(pads.map { $0.name }, ["BEATHAWK", "PADS 9–16"])
-        XCTAssertEqual(pads[0].notes, Array(UInt8(36)...UInt8(43)))
-        XCTAssertEqual(pads[1].notes, Array(UInt8(44)...UInt8(51)))
-        XCTAssertEqual(euclideousDrumBuiltinKits(template: "volca-beats").map { $0.name }, ["VOLCA BEATS"], "a named 10-note map has no PADS 9–16")
-        for t in euclideousKitTemplates { for k in euclideousDrumBuiltinKits(template: t.id) {
-            XCTAssertEqual(k.notes, k.notes.sorted(), "\(t.id) \(k.name) ascending")
-            XCTAssertEqual(k.notes.count, 8)
-            XCTAssertFalse(k.name.contains("GM"), "never written GM")
-        } }
-        // the template kit IS every lane's default kit
-        var L = drumLines(); L = euclideousDrumChooseTemplate(L, lane: 0, id: "beathawk")
-        XCTAssertEqual(euclideousDrumEffectiveKit(L, lane: 0), pads[0].notes)
-    }
-
     // 6b. Templates: a lane's template change never changes a note; off-template is judged per lane, and snapping is by direction.
     func testTemplatesNeverMoveANote() {
         var L = drumLines()
-        L = euclideousDrumChooseKit(L, lane: 0, kit: euclideousDrumNamedGMKits[0])
-        L = euclideousDrumChooseKit(L, lane: 1, kit: euclideousDrumNamedGMKits[0])
+        L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "tr909")
+        L = euclideousDrumChooseKitTemplate(L, lane: 1, id: "tr909")
         L = euclideousDrumChooseTemplate(L, lane: 1, id: "gm")   // lane 2 sets its own template, so it no longer follows lane 1's
         let before = (0..<4).map { euclideousDrumEffectiveKit(L, lane: $0) }
         let lit = L.map { $0.drumPoolLit }, main = L.map { $0.drumNote }
@@ -245,7 +209,7 @@ final class DrumKitTests: XCTestCase {
         XCTAssertFalse(euclideousSessionIsDrum([]), "no lanes: MELODIC")
         // a kit link to a lane that goes MELODIC settles in the same edit (DRUM KIT §2.6) — here the whole session goes, so no DRUM lane is left to hold a link
         var linked = drumLines()
-        linked = euclideousDrumChooseKit(linked, lane: 2, kit: euclideousDrumBuiltinKits(template: "gm")[1])
+        linked = euclideousDrumChooseKitTemplate(linked, lane: 2, id: "gm")
         linked = euclideousDrumChooseKitLink(linked, lane: 1, to: 2)
         XCTAssertEqual(linked[1].drumKitLink, 2)
         let off = euclideousSetSessionMode(linked, drum: false)
@@ -282,14 +246,14 @@ final class DrumKitTests: XCTestCase {
         L[0].drumNote = 40; L[0].drumPoolLit = [true, false, true, false, false, false, false, false]; L[0].swapOn = true; L[0].drumRungLo = 2
         let before = L
         var M = euclideousDrumChooseTemplate(L, lane: 0, id: "beathawk")
-        M = euclideousDrumChooseKit(M, lane: 0, kit: euclideousDrumBuiltinKits(template: "beathawk")[1])
+        M = euclideousDrumChooseKitTemplate(M, lane: 0, id: "beathawk", half: 2)
         M = euclideousDrumChooseKitLink(M, lane: 1, to: 0)
         M = euclideousDrumEditKitNote(M, lane: 2, slot: 4, note: 70)
         M = euclideousDrumChooseTemplateLink(M, lane: 2, to: 0)
         for i in 0..<4 {
             var a = M[i], b = before[i]
-            a.drumTemplate = nil; a.drumTemplateLink = nil; a.drumKitID = nil; a.drumKitLink = nil; a.drumKitTouched = nil; a.drumTemplateTouched = nil; a.drumPool = nil
-            b.drumTemplate = nil; b.drumTemplateLink = nil; b.drumKitID = nil; b.drumKitLink = nil; b.drumKitTouched = nil; b.drumTemplateTouched = nil; b.drumPool = nil
+            a.drumTemplate = nil; a.drumTemplateLink = nil; a.drumKitID = nil; a.drumKitLink = nil; a.drumKitTouched = nil; a.drumTemplateTouched = nil; a.drumPool = nil; a.drumKitTemplate = nil
+            b.drumTemplate = nil; b.drumTemplateLink = nil; b.drumKitID = nil; b.drumKitLink = nil; b.drumKitTouched = nil; b.drumTemplateTouched = nil; b.drumPool = nil; b.drumKitTemplate = nil
             XCTAssertEqual(a, b, "lane \(i + 1): only the template / kit fields changed")
         }
         XCTAssertEqual(M[3], before[3], "the MELODIC lane is untouched")
@@ -298,9 +262,9 @@ final class DrumKitTests: XCTestCase {
     // 6.x VoiceOver strings (§6.1 / §6.3).
     func testSpoken() {
         var L = drumLines()
-        XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 0), "Template, GENERAL MIDI")
-        L = euclideousDrumChooseKit(L, lane: 0, kit: euclideousDrumNamedGMKits[2])
-        XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit, hats and cymbals")
+        XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 0), "Template, ALL NOTES")
+        L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "volca-beats")
+        XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit, volca beats 1–8")
         XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 1), "Kit, lane 1")
         XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 1), "Template, lane 1")
         L = euclideousDrumEditKitNote(L, lane: 0, slot: 0, note: 35)

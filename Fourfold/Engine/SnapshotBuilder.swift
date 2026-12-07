@@ -571,7 +571,7 @@ enum SnapshotBuilder {
                         kit.drumRiffFlip[li]  = l.riffInvertResolved      // AMD 1 §2.1/§2.3: FLIP NOTES turns the accent shape upside down, both drums
                         // DRUM POOL (ferry 2026-12-05 §1.1): the lane's 8-drum pool + lit flags — the second drum's note is ORDER's pick over the lit ranks (euclideousDrumStackNote), replacing swapNote.
                         kit.drumPool[li]      = euclideousDrumEffectiveKit(drumKitLanes, lane: li)   // DRUM KIT ferry §2.3: the lane's EFFECTIVE kit (own, LANE n link or the leader's), its template per lane — baked on the main thread
-                        kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li, template: euclideousDrumEffectiveTemplate(drumKitLanes, lane: li))   // §2.8 lit is the lane's own
+                        kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li, template: euclideousDrumEffectiveKitTemplate(drumKitLanes, lane: li))   // DRUM KIT TAB: the lit default follows the KIT's template   // §2.8 lit is the lane's own
                         kit.swapNote[li] = l.swapNoteResolved(lane: li)   // FILL · DRUMS §2.5: the SECOND drum's note is the lane's swap note — baked here (not only under `swapOnResolved`) so a fill that lights 2ND sounds even with the SWAP feature off. Idempotent with the swapOn block below; the normal second-drum path still only reads it when swapOn.
                         // DRUM GRID AMD 2 §3: each DRUM lane picks its OWN X (RATE|REPEAT|FEEL) and Y (INTENSITY|VARIATION) parameter;
                         // bake the active effect from this lane's pad step. A param acts only on the axis carrying it; neutral ⇒ 0 ⇒ byte-identical.

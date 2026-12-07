@@ -1004,7 +1004,11 @@ struct EuclidLine: Codable, Equatable {
     var drumKitLink: Int? = nil                        // §1.1 kitSource LANE n+1 (0…3); nil = not linked
     var drumKitTouched: Bool? = nil                    // §1.3 nil ⇒ "a stored pool counts as set up" (see `drumKitTouchedResolved`)
     var drumTemplateTouched: Bool? = nil               // §1.3 nil ⇒ false
-    var drumTemplateResolvedOwn: String { drumTemplate ?? "gm" }
+    // DRUM KIT TAB ferry (2026-12-07) §1.1: the KIT's own template (filters the eight kit selectors; `drumTemplate` now filters the
+    // main drum only). nil ⇒ ALL NOTES (§1.2). Never read directly for a lane's kit template — `euclideousDrumEffectiveKitTemplate`.
+    var drumKitTemplate: String? = nil   // stored as `drumKitTemplate`: the key "kitTemplate" already belongs to the old KIT lane (KIT TEMPLATES ferry, :862)
+    var drumTemplateResolvedOwn: String { drumTemplate ?? euclideousDrumTemplateAllNotes }   // DRUM KIT TAB §1.2: nil ⇒ ALL NOTES (was GENERAL MIDI)
+    var drumKitTemplateResolvedOwn: String { drumKitTemplate ?? euclideousDrumTemplateAllNotes }
     // A pool edited before this ferry (drumPool stored, flag absent) counts as set up, so it is never silently replaced by a leader's kit.
     var drumKitTouchedResolved: Bool { drumKitTouched ?? (drumPool != nil) }
     var drumTemplateTouchedResolved: Bool { drumTemplateTouched ?? false }
@@ -1771,6 +1775,11 @@ extension EuclidLine {
         drumKitLink = (try? c.decodeIfPresent(Int.self, forKey: .drumKitLink)).flatMap { $0 }.flatMap { (0...3).contains($0) ? $0 : nil }
         drumKitTouched = (try? c.decodeIfPresent(Bool.self, forKey: .drumKitTouched)).flatMap { $0 }
         drumTemplateTouched = (try? c.decodeIfPresent(Bool.self, forKey: .drumTemplateTouched)).flatMap { $0 }
+        // DRUM KIT TAB §1.3 (the ferry's one migration): a lane saved before kitTemplate existed takes its drumTemplate, so its kit keeps
+        // the filter it had. Every writer of drumTemplate also writes kitTemplate explicitly (`euclideousDrumWriteTemplates`), so a
+        // document saved from now on always carries the key when drumTemplate is set, and the copy never re-fires on a round trip.
+        if c.contains(.drumKitTemplate) { drumKitTemplate = (try? c.decodeIfPresent(String.self, forKey: .drumKitTemplate)).flatMap { $0 } }
+        else { drumKitTemplate = drumTemplate }
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.
         notesLitOrder = nil
