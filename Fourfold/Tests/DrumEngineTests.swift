@@ -646,4 +646,15 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertFalse(notes.isEmpty, "the MAIN drum keeps playing")
         XCTAssertTrue(notes.allSatisfy { $0 == 36 }, "empty pool ⇒ the LAYER second drum is silent; only the main (36) plays")
     }
+
+    /// Paul 2026-12-07: a DRUM lane with EVERY setting at its default, in a fresh session with no riff written — the riff plays
+    /// 8 7 6 5 8 7 6 5 over the full 1…8 range, so the top rank reaches 127 (127 × r/8: 127 · 111 · 95 · 79).
+    func testDefaultDrumLaneTopRiffIsFullVelocity() {
+        var l = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_16, useRiff: true, riffOn: true, sourceMode: .midi)
+        l.laneMode = .drum; l.drumNote = 38
+        var st = state([l])
+        st.machines = st.machines.map { m in var m = m; if m.machineID == "gold" { m.paramsA.euclideousRiff = nil }; return m }
+        let vels = run(st, beats: 4).laneOns(0).filter { $0.note == 38 }.map { $0.vel }
+        XCTAssertEqual(Array(vels.prefix(8)), [127, 111, 95, 79, 127, 111, 95, 79])
+    }
 }

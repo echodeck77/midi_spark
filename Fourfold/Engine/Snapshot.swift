@@ -401,10 +401,10 @@ struct EuclideousKitSnap: Equatable {
     // `drumRiffIn` default true ⇒ the lane reads the riff; OUT (false) ⇒ the INTENSITY/VARIATION path exactly as before.
     var drumRiffIn:    [Bool] = [true, true, true, true]
     var drumRiffEvery: [EuclideousDrumRiffEvery] = [.s16, .s16, .s16, .s16]   // §2.1 the EVERY division; the BAR unit needs the render thread's beatsPerBar, so the unit is derived there, not baked
-    var drumRungLo:    [Int]  = [3, 3, 3, 3]         // §1.2 the DRUM range (rung for riff rank 1 / rank 8)
-    var drumRungHi:    [Int]  = [6, 6, 6, 6]
-    var swapRungLo:    [Int]  = [3, 3, 3, 3]         // §1.2 the SECOND drum's range
-    var swapRungHi:    [Int]  = [6, 6, 6, 6]
+    var drumRungLo:    [Int]  = [1, 1, 1, 1]         // §1.2 the DRUM range (rung for riff rank 1 / rank 8)
+    var drumRungHi:    [Int]  = [8, 8, 8, 8]
+    var swapRungLo:    [Int]  = [1, 1, 1, 1]         // §1.2 the SECOND drum's range
+    var swapRungHi:    [Int]  = [8, 8, 8, 8]
     // AMD 1 §1.1/§2: the riff's own SHIFT (`riffRotate`) + FLIP NOTES (`riffInvert`) read on a DRUM lane — baked here (not a new lane field).
     var drumRiffShift: [Int]  = [0, 0, 0, 0]
     var drumRiffFlip:  [Bool] = [false, false, false, false]
@@ -412,10 +412,10 @@ struct EuclideousKitSnap: Equatable {
     @inline(__always) func drumRiffFlipOf(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? drumRiffFlip[lane] : false }
     @inline(__always) func drumRiffInOf(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? drumRiffIn[lane] : true }
     @inline(__always) func drumRiffEveryOf(_ lane: Int) -> EuclideousDrumRiffEvery { lane >= 0 && lane < 4 ? drumRiffEvery[lane] : .s16 }
-    @inline(__always) func drumRungLoOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumRungLo[lane])) : 3 }
-    @inline(__always) func drumRungHiOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumRungHi[lane])) : 6 }
-    @inline(__always) func swapRungLoOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, swapRungLo[lane])) : 3 }
-    @inline(__always) func swapRungHiOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, swapRungHi[lane])) : 6 }
+    @inline(__always) func drumRungLoOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumRungLo[lane])) : 1 }
+    @inline(__always) func drumRungHiOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumRungHi[lane])) : 8 }
+    @inline(__always) func swapRungLoOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, swapRungLo[lane])) : 1 }
+    @inline(__always) func swapRungHiOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, swapRungHi[lane])) : 8 }
     var anyOn: Bool { on.contains(true) }
     func kitOn(_ lane: Int) -> Bool { lane >= 0 && lane < 4 && on[lane] }
     @inline(__always) func note(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < notes.count ? notes[i] : 0 }

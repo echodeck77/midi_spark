@@ -1110,7 +1110,7 @@ struct EuclideousPage: View {
         return effectiveMonoRanks
     }
     private var effectiveMonoRanks: [Int] {
-        riffs[max(0, min(3, activeRiff))].ranksResolved
+        riffs[max(0, min(3, activeRiff))].ranksResolved(drum: euclideousSessionIsDrum(lines))   // Paul 2026-12-07: DRUM session default 8 7 6 5 8 7 6 5
     }
     /// POLY RIFF: the notes as the engine's snapshot holds them — every picture of a lane's walk (arrows, strip, LANES roll) asks it what a hit strikes (`PolyRiffSnap.triggerMask` under `euclideousPolyTrigger`, the Router's own call:
     /// which end of a held note a hit meets depends on the way the walk is moving at that hit), never the per-column `effectiveGridRanks`, which is the grid's own start-only reading. nil in MONO.
@@ -10815,7 +10815,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     Text("\(i + 1)").font(.system(size: 9, weight: .heavy, design: .monospaced))
                         .foregroundColor(sel ? ink : Color(hex: 0xAAB0BA))
                     Color.clear.frame(width: 6, height: 1)
-                    riffMiniIcon(ranks: i < riffs.count ? riffs[i].ranksResolved : [],
+                    riffMiniIcon(ranks: i < riffs.count ? riffs[i].ranksResolved(drum: euclideousSessionIsDrum(lines)) : [],
                                  noteColor: sel ? ink : Color(hex: 0xDFE3EA),
                                  dotColor: sel ? ink.opacity(0.3) : Color(hex: 0x4A4E57),
                                  style: .tab)
@@ -12150,11 +12150,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func riffSetRank(col: Int, rank: Int, n: Int, toggle: Bool) {
         // FOUR RIFFS (2026-10-14 ferry §7): the grid always edits WHICHEVER tab is active — mutate
         // exactly that one slot of the 4-element array, leaving the other 3 riffs untouched.
-        let idx = max(0, min(3, activeRiff))
+        let idx = max(0, min(3, activeRiff)), drumDefault = euclideousSessionIsDrum(lines)
         onEditRiffs { riffs in
             guard idx < riffs.count else { return }
             var r = riffs[idx]
-            var rr = (0..<n).map { k -> Int in let rv = r.ranksResolved; return k < rv.count ? rv[k] : 0 }
+            var rr = (0..<n).map { k -> Int in let rv = r.ranksResolved(drum: drumDefault); return k < rv.count ? rv[k] : 0 }
             if col < rr.count { rr[col] = (toggle && rr[col] == rank) ? 0 : rank }
             r.ranks = rr; r.steps = n
             riffs[idx] = r

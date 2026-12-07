@@ -619,8 +619,9 @@ enum SnapshotBuilder {
         // their own, separate call sites, tasks #31/#32).
         out.euclidLines = euclideousListenBreakLoopsOnTheNewModel(out.euclidLines)
         out.euclidLines = euclideousNormalizeTrades(out.euclidLines).lines   // ANSWER 6.5: the same safety net for a document that never went through a load path (a fixture, a host that sets state oddly)
+        let riffDrumDefault = euclideousSessionIsDrum(p.euclidLinesForEditing())   // Paul 2026-12-07: an unwritten riff in a DRUM session = 8 7 6 5 8 7 6 5
         out.euclideousRiff = { let r = p.euclideousRiff ?? EuclideousRiff(); var rr = r
-            rr.steps = max(1, min(32, r.steps)); rr.ranks = r.ranksResolved
+            rr.steps = max(1, min(32, r.steps)); rr.ranks = r.ranksResolved(drum: riffDrumDefault)
             return rr }()   // EUCLIDEOUS's own shared riff pattern (Paul 2026-10-06), pre-resolved/clamped once here
         // FOUR RIFFS (2026-10-14 ferry §7) — same `MachineParams`-routed path as `euclideousRiff` directly
         // above (not the row-gated PluginState path other Euclideous page-globals use — see that block's
@@ -630,7 +631,7 @@ enum SnapshotBuilder {
         // Router.swift's `playingRiffIdx` lookup reads `.ranks ?? []` (empty, not the real default).
         out.euclideousRiffs = euclideousRiffsMigrated(p.riffs, legacySingular: out.euclideousRiff).map { r in
             var rr = r
-            rr.steps = max(1, min(32, r.steps)); rr.ranks = r.ranksResolved
+            rr.steps = max(1, min(32, r.steps)); rr.ranks = r.ranksResolved(drum: riffDrumDefault)
             return rr
         }
         out.activeRiff = max(0, min(3, p.activeRiff ?? 0))

@@ -987,10 +987,10 @@ struct EuclidLine: Codable, Equatable {
     // NOT threaded through the SnapshotBuilder EuclidLine literal.
     var drumRiffIn: Bool? = nil                        // §1.2 default true — the lane opts IN to the riff
     var drumRiffEvery: EuclideousDrumRiffEvery? = nil  // §1.2 default S16 — the host-clock division
-    var drumRungLo: Int? = nil                         // §1.2 default 3 — the rung for riff rank 1 (DRUM range MIN)
-    var drumRungHi: Int? = nil                         // §1.2 default 6 — the rung for riff rank 8 (DRUM range MAX)
-    var swapRungLo: Int? = nil                         // §1.2 default 3 — the second drum's range MIN
-    var swapRungHi: Int? = nil                         // §1.2 default 6 — the second drum's range MAX
+    var drumRungLo: Int? = nil                         // default 1 (Paul 2026-12-07; was §1.2's 3) — the rung for riff rank 1 (DRUM range MIN)
+    var drumRungHi: Int? = nil                         // default 8 (Paul 2026-12-07; was §1.2's 6) — the rung for riff rank 8 (DRUM range MAX)
+    var swapRungLo: Int? = nil                         // default 1 (Paul 2026-12-07; was 3) — the second drum's range MIN
+    var swapRungHi: Int? = nil                         // default 8 (Paul 2026-12-07; was 6) — the second drum's range MAX
     // DRUM POOL ferry (2026-12-05) §1.1: a DRUM lane's pool of 8 drums + which are lit. Additive-Optional, saved; NOT lane-lock.
     // Read at EMIT (baked into EuclideousKitSnap, like swapNote). No migration (§0.2) — nil decodes to the §1.2 per-lane GM defaults.
     var drumPool: [UInt8]? = nil                       // §1.1 8 notes 0…127; nil ⇒ euclideousDrumPoolDefault(lane)
@@ -1021,10 +1021,10 @@ struct EuclidLine: Codable, Equatable {
     // DRUM RIFF resolvers (§1.2 defaults; a malformed stored rung folds into 1…8).
     var drumRiffInResolved: Bool { drumRiffIn ?? true }
     var drumRiffEveryResolved: EuclideousDrumRiffEvery { drumRiffEvery ?? .s16 }
-    var drumRungLoResolved: Int { max(1, min(8, drumRungLo ?? 3)) }
-    var drumRungHiResolved: Int { max(1, min(8, drumRungHi ?? 6)) }
-    var swapRungLoResolved: Int { max(1, min(8, swapRungLo ?? 3)) }
-    var swapRungHiResolved: Int { max(1, min(8, swapRungHi ?? 6)) }
+    var drumRungLoResolved: Int { max(1, min(8, drumRungLo ?? 1)) }   // Paul 2026-12-07: full range 1…8 by default (was 3…6 ⇒ the top riff rank played 95, not 127)
+    var drumRungHiResolved: Int { max(1, min(8, drumRungHi ?? 8)) }
+    var swapRungLoResolved: Int { max(1, min(8, swapRungLo ?? 1)) }
+    var swapRungHiResolved: Int { max(1, min(8, swapRungHi ?? 8)) }
     // DRUM POOL resolvers. The default is now the SESSION TEMPLATE's own ranks sorted ascending (Paul 2026-12-06): every slot a
     // real device voice, lowest→highest — no empty/off-template higher voices (the old per-lane GM energy order is retired).
     // `template` nil ⇒ GM (the historical shape). An explicitly-stored pool is kept verbatim regardless of template.
@@ -2182,10 +2182,15 @@ struct EuclideousRiff: Codable, Equatable {
     // length instead (caught by this feature's own migration test failing against the naive `ranks: []`
     // before this helper existed).
     static var empty: EuclideousRiff { EuclideousRiff(steps: 8, ranks: [Int](repeating: 0, count: 8)) }
-    var ranksResolved: [Int] {
+    /// Paul 2026-12-07: in a DRUM session the riff is the VELOCITY grid, and an unwritten one defaults to 8 7 6 5 8 7 6 5 (loud on
+    /// the beat, falling away); a MELODIC session keeps the ascending figure. The riff is shared, so this follows the session's mode.
+    static let drumDefaultShape = [8, 7, 6, 5, 8, 7, 6, 5]
+    var ranksResolved: [Int] { ranksResolved(drum: false) }
+    func ranksResolved(drum: Bool) -> [Int] {
         let n = stepsResolved
-        var r = ranks ?? (0..<n).map { Self.defaultShape[$0 % Self.defaultShape.count] }
-        if r.count < n { r += (r.count..<n).map { Self.defaultShape[$0 % Self.defaultShape.count] } }
+        let shape = drum ? Self.drumDefaultShape : Self.defaultShape
+        var r = ranks ?? (0..<n).map { shape[$0 % shape.count] }
+        if r.count < n { r += (r.count..<n).map { shape[$0 % shape.count] } }
         if r.count > n { r = Array(r.prefix(n)) }
         return r
     }
