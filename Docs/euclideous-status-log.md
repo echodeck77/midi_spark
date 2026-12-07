@@ -13050,3 +13050,23 @@ EchoPad crash in AUM (Debug device build of 697d4407): `EXC_BAD_ACCESS` "Thread 
 closure #3 in runEuclidLine 98 K, runSegment 70 K, emitGeneratorRow 70 K, runEuclidLine 61 K, emitTickRow 33 K, emitHit 33 K …).
 Fix: `project.yml` FourfoldEngine template, Debug config → `SWIFT_OPTIMIZATION_LEVEL -O` (both Fourfold targets). Optimised the same
 chain is ~160 KB. Release (TestFlight) was always optimised, so it was never exposed. `#if DEBUG` is unaffected.
+
+## 2026-12-07 — DRUM KIT TAB ferry (`Docs/ferry-drum-kit-tab.md`, findings `Docs/drum-kit-tab-findings.md`)
+Branch `feature/drum-kit-tab` off main; Paul chose option A (land each green step on main — supersedes the ferry's "feature/drum-riff, merge nothing").
+- **Model (§1–§2):** per-lane `EuclidLine.drumKitTemplate` (stored key `drumKitTemplate`, because `kitTemplate` was the old KIT lane's) beside
+  `drumTemplate`; both nil ⇒ ALL NOTES (was GENERAL MIDI). A branch session without the key takes the lane's `drumTemplate` (§1.3). KIT list =
+  templates in picker order (a > 8-note device as "NAME 1–8" / "NAME 9–16") + LANE n; RECENT and the named GM kits are gone.
+  `euclideousDrumChooseKitTemplate` loads a template's notes ascending (GM ⇒ the lane's own default ranks; short devices repeat the last note).
+  The kit template travels with the kit through a link or the leader (`euclideousDrumEffectiveKitTemplate`).
+- **Card (§3):** `euclideousDrumKitCardLayout` scales the 682-wide canvas by k = W/682 (type floors 9 / rank 8; cellMinH 32): DRUM label,
+  template | pitch selector, the KIT well (drop-down + eight selectors), DRUM OUTPUT · KIT OUTPUT. Off-template = dimmed number/name + dashed
+  line under the number; kit chevrons #6E7480.
+- **Header (§4):** MELODIC | DRUM after undo/redo in BRAND at a master's 124 × 24 (segments 150 : 130). A needs 1103.88 (was 1075.88), B
+  781.88 (was 753.88) — the 1190 / 814 references keep A / B. DRUM mode doesn't draw the harmony button, HOLD or LATCH. Drum strip labels
+  KIT · EUCLID · VELOCITY · SWAP; the panel stays VELOCITY · KIT (DRUM grid tab DEBUG-only, as already built).
+- **§5:** the session-wide template has no reader — `normalizeDrumTemplatesAtLoad`, `euclideousDrumTemplateResolved`, SnapshotBuilder's
+  bridge + `resolve(drumTemplate:)`, the AU accessor, the root-view mirror/setter/resync, the undo-snapshot field + probe, the page's
+  `drumTemplate`/`drumPrep`/`onSetDrumTemplate`/`showDrumTemplate`, and the dead HARMONY drum layout all removed; the field only decodes.
+  A dev session that set it opens with template-less lanes at ALL NOTES.
+- **§6:** "Drum template, X[, following lane n]", "Kit template, X" / "Kit, custom" / "Kit, lane n"; headings Drum/Kit; output groups.
+- Tests: `DrumKitTabTests` (1–5), `DrumKitTabCardTests` (6–8), `DrumKitTabHeaderTests` (9–10), `DrumKitTabGlobalTemplateTests` (11).

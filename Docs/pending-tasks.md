@@ -2536,3 +2536,10 @@ All seven slices + DRUM POOL + AMD 1 + the velocity-only/template-pool follow-up
 ## DRUM POOL AMENDMENT 1 (2026-12-06) — on feature/drum-riff, NOT on main
 Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-findings.md`): §1 STACK grid/RANKS lit = drumPoolLit only + sounding = second-drum note on its pool rank (by pitch, via euclideousStackSounding drumSecondPitch); §2 OUT row fits (euclideousDrumOutRowLayout, no "OUT" label, tokens shrink to fit ~27.8/28.6 at the references — below the 32 target on a ~360 card, reported); §3 strip bottom chips = swapChip only (main drum's drumChip dropped); §4 grid cell note name + lane-colour unlit border. All display-only (no engine change ⇒ golden/alloc untouched). DrumPoolTests 6/6, DrumEngineTests green.
 - [ ] Device test the four fixes (device-debt line). KNOWN: duplicate pool notes light both ranks (pitch-keyed); OUT tokens below the 32 target on a narrow card.
+
+## DRUM KIT TAB (2026-12-07) — landed on main (Paul's option A)
+- [ ] **Device test** — §9 lines in `Docs/euclideous-device-verification-debt.md`.
+- [ ] **DECIDE** — calls made where the ferry and the code disagreed, or the ferry was silent: both templates default to ALL NOTES (was GM); KIT
+  list without RECENT / named kits; the panel's DRUM grid tab stays visible in DEBUG; MELODIC | DRUM at a master's 124 (the canvas's 2 × 140
+  = 144 dropped the portrait reference to the compact header); kit cell floor 32 high (was 36); stored key `drumKitTemplate`; a dev
+  session's old session-wide template is no longer copied onto lanes.
