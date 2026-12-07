@@ -10423,7 +10423,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             if on, let cfg {
                 TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
                     Canvas { ctx, _ in
-                        guard let cell = euclideousSwapLiveCell(beat: walkTagBeat(at: tl.date), playing: clock.playing, chains: cfg.chains, buf: cfg.buf, n: cfg.n, dir: cfg.dir, sub: cfg.sub, of: of, count: count),   // DRUM COUNT §3.4: the playhead follows the COUNT (hits / misses / passes)
+                        guard let cell = euclideousSwapLiveCell(beat: walkTagBeat(at: tl.date), playing: clock.playing, chains: cfg.chains, buf: cfg.buf, n: cfg.n, dir: cfg.dir, sub: cfg.sub, of: of, count: count, missInner: line.swapMissInnerResolved, missOuter: line.swapMissOuterResolved),   // DRUM COUNT §3.4: the playhead follows the COUNT (hits / misses / passes)
                               cell >= 0, cell < cells.count else { return }
                         ctx.stroke(Path(roundedRect: cells[cell].insetBy(dx: -1, dy: -1), cornerRadius: 4), with: .color(Color(hex: 0xF2F4F7)), lineWidth: 2)
                     }

@@ -7310,6 +7310,30 @@ func euclideousChainMissesBefore(_ tick: Int64, chains: EuclideousLaneRestartCha
     return max(0, ph.localT - hits)   // localT = steps since the rhythm origin; minus the hits = the rests
 }
 
+/// DRUM COUNT AMENDMENT 2, fixed Paul 2026-12-07 (device): the MISSES ordinal the OF pattern reads. Both regions on ⇒ every rest
+/// (`euclideousChainMissesBefore`, byte-identical). ONE region on ⇒ only THAT region's rests count — counting every rest let the
+/// gated-out region swallow lit cells, so picks fell irregularly (4/16, 2 of 3: the tail played O.O, missing its middle step).
+/// Closed form (raw realigns at the rhythm origin): full cycles × the region's rests per cycle + the region's rests before `raw`.
+/// One fixed scan of the cycle, allocation-free. The engine's pick and the strip's live cell both read this.
+func euclideousChainRegionMissesBefore(_ tick: Int64, inner: Bool, outer: Bool, chains: EuclideousLaneRestartChains, sub: Double, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, cycleHits: Int) -> Int64 {
+    if inner == outer {   // both on (and the never-stored both-off) ⇒ every rest, as before
+        return euclideousChainMissesBefore(tick, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+    }
+    let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: 0)
+    let cl = max(1, cycleLen)
+    let firstLit = euclideousFirstLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
+    let lastLit = euclideousLastLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
+    var perCycle: Int64 = 0, beforeRaw: Int64 = 0
+    for st in 0..<cl {
+        let r = euclidReadIndex(st, n: n, dir: dir)
+        guard r >= 0, r < buf.count, !buf[r] else { continue }
+        let isInner = firstLit >= 0 && st > firstLit && st < lastLit
+        guard isInner == inner else { continue }
+        perCycle += 1; if st < ph.raw { beforeRaw += 1 }
+    }
+    return max(0, (ph.localT - Int64(ph.raw)) / Int64(cl)) * perCycle + beforeRaw
+}
+
 /// §2.1/§2.2 — the PASS ordinal the tick sits in (one euclid cycle = one pass), counted from the rhythm origin. = the Router's `cy`.
 func euclideousChainPassIndexAt(_ tick: Int64, chains: EuclideousLaneRestartChains, sub: Double, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int) -> Int64 {
     let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: 0)
@@ -7370,8 +7394,7 @@ func euclideousSwapSourcePicked(sourceTick s: Int64, count: EuclideousSwapCount,
         let lastLit = euclideousLastLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
         let isInner = firstLit >= 0 && ph.raw > firstLit && ph.raw < lastLit
         guard (missInner && isInner) || (missOuter && !isInner) else { return .init() }
-        let hits = chains.hitsBefore(s, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
-        let i = max(0, ph.localT - hits)   // rests strictly before s
+        let i = euclideousChainRegionMissesBefore(s, inner: missInner, outer: missOuter, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
         return .init(picked: euclideousSwapActive(index: i, on: true, mask: mask, of: of), isRest: true)
     case .passes:
         guard cycleHits > 0, ph.rawIsHit else { return .init() }
@@ -14023,7 +14046,7 @@ func euclideousSwapToggleCell(hits: Int, of: Int, offset: Int, custom: [Bool]?, 
 /// DRUM LANE STRIP (ferry 2026-12-01; DRUM COUNT §3.4, 2026-12-02): which OF-cell of the swap Euclid is COUNTING now, by COUNT mode —
 /// HITS: the cell of the most recent hit (`hitsBefore`); MISSES: the most recent rest (`missesBefore`); PASSES: the current pass (`passIndex`).
 /// `buf`/`n`/`dir`/`sub`/`chains` are the lane's rhythm walk; `beat` is the live UI beat. nil when stopped, OF<1, or nothing counted yet.
-func euclideousSwapLiveCell(beat: Double, playing: Bool, chains: EuclideousLaneRestartChains, buf: [Bool], n: Int, dir: EuclidDir, sub: Double, of: Int, count: EuclideousSwapCount = .hits) -> Int? {
+func euclideousSwapLiveCell(beat: Double, playing: Bool, chains: EuclideousLaneRestartChains, buf: [Bool], n: Int, dir: EuclidDir, sub: Double, of: Int, count: EuclideousSwapCount = .hits, missInner: Bool = true, missOuter: Bool = true) -> Int? {
     guard playing, of >= 1, n >= 1, sub > 1e-9, !buf.isEmpty else { return nil }
     let tick = Int64((beat / sub).rounded(.down))
     let cycleLen = euclidCycleLen(dir, n: n)
@@ -14034,7 +14057,7 @@ func euclideousSwapLiveCell(beat: Double, playing: Bool, chains: EuclideousLaneR
         return Int((euclideousChainPassIndexAt(tick, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen) % Int64(of) + Int64(of)) % Int64(of))
     case .misses:
         // the most recent REST's 0-based miss ordinal = missesBefore(tick+1) − 1 (counts strictly before, so +1 to include a rest now).
-        let fired = euclideousChainMissesBefore(tick + 1, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+        let fired = euclideousChainRegionMissesBefore(tick + 1, inner: missInner, outer: missOuter, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
         guard fired >= 1 else { return nil }
         return Int((fired - 1) % Int64(of))
     case .hits:

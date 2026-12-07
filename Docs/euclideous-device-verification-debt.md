@@ -1285,3 +1285,4 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - VELOCITY / KIT read well in the page strip and the grid header (VELOCITY is the longest strip label) on every iPad.
 - The DRUM card without its MODE row and the melodic POOL card with the reclaimed height look balanced.
 - 2026-12-07 DEBUG RENDER-STACK FIX: Debug device build plays in AUM in DRUM and MELODIC sessions without the render-thread stack crash (Paul to confirm).
+- 2026-12-07 MISSES INNER/OUTER count fix: on a 16-step lane (e.g. 4 of 16), MISSES + OUTER only, pattern 2 of 3 — the tail's three rests play second drum, rest, second drum every bar (was irregular); the OF ring on the strip steps once per OUTER rest only.

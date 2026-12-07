@@ -144,10 +144,13 @@ final class DrumCountTests: XCTestCase {
             XCTAssertEqual(pickMiss(inner: true, outer: true, mask: 0b1, of: 1, at: s).picked, pick(.misses, mask: 0b1, of: 1, at: s).picked, "both regions == default MISSES at \(s)")
         }
         XCTAssertFalse(pickMiss(inner: true, outer: true, mask: 0b1, of: 1, at: 0).picked, "a HIT is never a MISSES source, any region")
-        // The region gates AFTER the OF-count (the count is unchanged): of 3 / cell 0 picks miss 0 (step 1, inner) + miss 3 (step 5, outer); INNER-only keeps only step 1.
+        // Paul 2026-12-07: with ONE region on, the OF pattern counts only that region's rests. of 3 / cell 0: INNER rests 1,2,3 are
+        // its misses 0,1,2 ⇒ step 1 only; next cycle 9,10,11 are 3,4,5 ⇒ step 9. OUTER rests 5,6,7 are its misses 0,1,2 ⇒ step 5.
         XCTAssertTrue(pickMiss(inner: true, outer: false, mask: 0b001, of: 3, at: 1).picked)
-        XCTAssertFalse(pickMiss(inner: true, outer: false, mask: 0b001, of: 3, at: 5).picked, "miss 3 is cell-0-lit but OUTER")
-        XCTAssertFalse(pickMiss(inner: true, outer: false, mask: 0b001, of: 3, at: 2).picked, "step 2 is INNER but miss 1 → cell 1 unlit")
+        XCTAssertFalse(pickMiss(inner: true, outer: false, mask: 0b001, of: 3, at: 2).picked, "INNER miss 1 → cell 1 unlit")
+        XCTAssertTrue(pickMiss(inner: true, outer: false, mask: 0b001, of: 3, at: 9).picked, "INNER miss 3 → cell 0")
+        XCTAssertTrue(pickMiss(inner: false, outer: true, mask: 0b001, of: 3, at: 5).picked, "OUTER miss 0 → cell 0")
+        XCTAssertFalse(pickMiss(inner: false, outer: true, mask: 0b001, of: 3, at: 6).picked)
     }
 
     // DRUM COUNT AMENDMENT 2 §2.2 — an empty cycle has no phrase span ⇒ every rest is OUTER (INNER picks nothing).
@@ -159,6 +162,34 @@ final class DrumCountTests: XCTestCase {
         for s: Int64 in 0..<8 {
             XCTAssertTrue(m(inner: false, outer: true, at: s), "every step is a rest and OUTER (no hits)")
             XCTAssertFalse(m(inner: true, outer: false, at: s), "no phrase span ⇒ INNER empty")
+        }
+    }
+
+    // Paul 2026-12-07 (device): OUTER / INNER on lanes longer or shorter than 8 — the OF pattern walks the region's rests in order, with
+    // none skipped (4/16 OUTER, 2 of 3 used to play the tail O.O and drop its middle step), and the strip's live cell agrees.
+    func testMissRegionCountsOnlyItsOwnRests() {
+        for (k, n) in [(3, 5), (3, 8), (5, 12), (4, 16), (5, 16), (7, 16), (9, 24)] {
+            let b = (0..<n).map { ($0 * k) % n < k }
+            let first = b.firstIndex(of: true)!, last = b.lastIndex(of: true)!
+            for (inner, outer) in [(false, true), (true, false)] {
+                for (h, of) in [(1, 1), (2, 3), (1, 7), (3, 5)] {
+                    let mask = euclideousSwapPattern(hits: h, of: of, offset: 0, custom: nil)
+                    var ord: Int64 = 0
+                    for t in 0..<Int64(3 * n) {
+                        let st = Int(t) % n
+                        let p = euclideousSwapSourcePicked(sourceTick: t, count: .misses, missInner: inner, missOuter: outer, mask: mask, of: of,
+                                                           buf: b, n: n, dir: .fwd, cycleLen: n, cycleHits: k, sub: 0.25, chains: .off).picked
+                        let inRegion = !b[st] && ((st > first && st < last) == inner)
+                        XCTAssertEqual(p, inRegion && euclideousSwapActive(index: ord, on: true, mask: mask, of: of),
+                                       "\(k)/\(n) \(inner ? "INNER" : "OUTER") \(h) of \(of) at \(t)")
+                        if inRegion {
+                            XCTAssertEqual(euclideousSwapLiveCell(beat: Double(t) * 0.25, playing: true, chains: .off, buf: b, n: n, dir: .fwd, sub: 0.25, of: of,
+                                                                  count: .misses, missInner: inner, missOuter: outer), Int(ord % Int64(of)), "live cell \(k)/\(n) at \(t)")
+                            ord += 1
+                        }
+                    }
+                }
+            }
         }
     }
 }
