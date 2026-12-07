@@ -152,3 +152,108 @@ final class DrumKitTabTests: XCTestCase {
         XCTAssertEqual(euclideousDrumKitLabel(M, lane: 3), "CUSTOM")
     }
 }
+
+/// DRUM KIT TAB §7 tests 6–8 — the card's frames (every device layout), the off-template look and the lane-colour budget.
+final class DrumKitTabCardTests: XCTestCase {
+
+    /// Every layout the card is drawn in: the two scale-to-fit references (every real iPad at or below them lays out AT them and
+    /// scales), the larger iPads at their own size, and Compact at its reference and a large ALWAYS window (§ every device layout).
+    static func cardAreas() -> [(String, CGFloat, CGFloat)] {
+        var out: [(String, CGFloat, CGFloat)] = []
+        for (name, size) in [("landscape ref 1190×726", EuclideousScaleToFit.landscapeRef), ("portrait ref 814×1102", EuclideousScaleToFit.portraitRef),
+                             ("Pro 11 1210×834", CGSize(width: 1210, height: 834)), ("Air 13 1366×1024", CGSize(width: 1366, height: 1024)),
+                             ("Pro 13 1376×1032", CGSize(width: 1376, height: 1032)), ("Pro 11 portrait 834×1210", CGSize(width: 834, height: 1210)),
+                             ("Air 13 portrait 1024×1366", CGSize(width: 1024, height: 1366)), ("Pro 13 portrait 1032×1376", CGSize(width: 1032, height: 1376))] {
+            let p = euclideousPageLayout(size: size)
+            let lb = p.laneBox
+            out.append((name, EuclideousLaneCardMetrics.innerWidth(cardWidth: lb.width), EuclideousLaneCardMetrics.contentAreaH(cardHeight: lb.height)))
+        }
+        for (name, size) in [("compact ref 730×594", EuclideousScaleToFit.compactRef), ("compact 1366×1024", CGSize(width: 1366, height: 1024))] {
+            let c = euclideousCompactLayout(size: size, headerKind: .a)
+            out.append((name, EuclideousLaneCardMetrics.innerWidth(cardWidth: c.card.width), max(1, c.card.height - EuclideousLaneCardMetrics.inset * 2)))
+        }
+        return out
+    }
+
+    // 6. Card: DRUM label, the half-width template with the pitch selector beside it, the KIT well (half-width drop-down, eight selectors),
+    //    the outputs row; no label column; every frame inside the card everywhere; nothing clipped.
+    func testCardFrames() {
+        for (name, w, h) in Self.cardAreas() {
+            let L = euclideousDrumKitCardLayout(width: w, height: h)
+            print(String(format: "DRUM KIT TAB CARD %@ (%.2f × %.2f, k %.4f, natural %.1f): ", name, w, h, L.k, L.naturalHeight)
+                  + "drumLabel \(L.drumLabel) template \(L.template) drum \(L.drum) well \(L.well) kitLabel \(L.kitLabel) kit \(L.kit) cell0 \(L.cells[0]) cell7 \(L.cells[7]) out \(L.out) token \(L.token) fonts label \(L.labelFont) value \(L.valueFont) note \(L.noteFont)/\(L.nameFont) cell \(L.cellRankFont)/\(L.cellNoteFont)/\(L.cellNameFont) floors \(L.floors)")
+            let card = CGRect(x: 0, y: 0, width: w, height: h).insetBy(dx: -0.01, dy: -0.01)
+            for r in [L.drumLabel, L.template, L.drum, L.well, L.kitLabel, L.kit, L.out] + L.cells { XCTAssertTrue(card.contains(r), "\(name): \(r) inside the card") }
+            XCTAssertEqual(L.template.minX, 0, "\(name): no label column")
+            XCTAssertEqual(L.template.width, L.drum.width, accuracy: 0.01, "\(name): two equal halves")
+            XCTAssertEqual(L.template.minY, L.drum.minY)
+            XCTAssertGreaterThan(L.template.minY, L.drumLabel.minY, "DRUM label above")
+            XCTAssertTrue(L.well.contains(L.kitLabel) && L.well.contains(L.kit) && L.cells.allSatisfy { L.well.contains($0) }, "\(name): the KIT section is inside the well")
+            XCTAssertEqual(L.kit.width, (L.well.width - 2 * L.kit.minX - 10 * L.k) / 2, accuracy: 0.01, "\(name): the KIT drop-down is half the well")
+            XCTAssertGreaterThan(L.well.minY, L.template.maxY); XCTAssertGreaterThan(L.out.minY, L.well.maxY)
+            XCTAssertEqual(L.cells.count, 8)
+            for a in 0..<8 { for b in (a + 1)..<8 { XCTAssertFalse(L.cells[a].intersects(L.cells[b])) } }
+            XCTAssertFalse(L.floors.contains { $0.hasPrefix("outputs clip") }, "\(name): outputs never clip")
+            // the outputs row fits: two labels, gaps, eight tokens
+            let used = 2 * (L.outLabelW + L.outLabelGap + 4 * L.token + 3 * L.tokenGap)
+            XCTAssertLessThanOrEqual(used, w + 0.01, "\(name): DRUM OUTPUT / KIT OUTPUT and their tokens fit")
+            XCTAssertGreaterThanOrEqual(L.token, EuclideousDrumKitCardMetrics.tokenMinW * L.k - 0.01)
+            XCTAssertGreaterThanOrEqual(L.cells[0].width, EuclideousDrumKitCardMetrics.cellMinW, "\(name): cell width floor")
+        }
+        // the references: the natural layout fits without scaling (spare height below the outputs)
+        for (w, h) in [(CGFloat(360.67), CGFloat(229)), (367, 229.67)] {
+            let L = euclideousDrumKitCardLayout(width: w, height: h)
+            XCTAssertLessThanOrEqual(L.naturalHeight, h, "the reference keeps the canvas proportions unscaled")
+        }
+    }
+
+    // 6b. Labels: "DRUM OUTPUT", "KIT OUTPUT", "CUSTOM" and long template names fit or take an ellipsis (truncation, never shrinking).
+    func testLabelsNeverClipOrShrink() throws {
+        let src = try Self.cardSource()
+        XCTAssertFalse(src.contains("minimumScaleFactor"), "truncate, never shrink")
+        XCTAssertTrue(src.contains(".truncationMode(.tail)"), "a long template name takes an ellipsis")
+        XCTAssertTrue(src.contains("\"DRUM OUTPUT\"") && src.contains("\"KIT OUTPUT\""))
+        XCTAssertFalse(src.contains("\"GM\""), "GM is never written")
+    }
+
+    // 7. Off-template looks: no dashed border on the card; dimmed number and name with the dashed line under the number; first drag snaps by direction.
+    func testOffTemplateLook() throws {
+        let src = try Self.cardSource()
+        XCTAssertFalse(src.contains("strokeBorder(Color(hex: 0x8A909A), style: StrokeStyle(lineWidth: 1, dash"), "no dashed border on the KIT tab's card")
+        let stack = try Self.function("drumNoteStack")
+        XCTAssertTrue(stack.contains("0x6E7480") && stack.contains("0x55565C") && stack.contains("lineWidth: 1.5, dash"), "number #6E7480, name #55565C, a 1.5 dashed line")
+        let set: [UInt8] = [36, 38, 42]
+        XCTAssertTrue(euclideousDrumNoteOffTemplate(40, set: set))
+        XCTAssertEqual(euclideousDrumStepInSet(note: 40, up: true, set: set), 42, "first step up snaps up")
+        XCTAssertEqual(euclideousDrumStepInSet(note: 40, up: false, set: set), 38, "first step down snaps down")
+    }
+
+    // 8. Colour: the kit chevrons are #6E7480 in every state; lane colour only on the pitch selector, the L mark and the following borders.
+    func testColour() throws {
+        let cell = try Self.function("drumKitCell")
+        XCTAssertTrue(cell.contains("let chevCol = Color(hex: 0x6E7480)"))
+        XCTAssertFalse(cell.contains("chevCol = linked"), "never grey/lane by state")
+        let dd = try Self.function("drumDropDown")
+        XCTAssertTrue(dd.contains("laneCol.opacity(0.4)"), "following border at 40 %")
+        let card = try Self.function("drumKitCard")
+        XCTAssertFalse(card.contains("laneCol"), "the card body itself draws nothing in the lane colour")
+        let out = try Self.function("drumKitOutputsRow")
+        XCTAssertFalse(out.contains("lane100("), "outputs use the built token looks only")
+    }
+
+    // MARK: source helpers (the SwiftUI card has no unit-test reach — these read the view source, as the HARMONY tripwire does)
+    static func pageSource() throws -> String {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("UI/EuclideousPage.swift")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+    static func function(_ name: String) throws -> String {
+        let s = try pageSource()
+        guard let a = s.range(of: "private func \(name)(") else { XCTFail("no \(name)"); return "" }
+        let rest = s[a.upperBound...]
+        let b = rest.range(of: "\n    private func ")?.lowerBound ?? rest.endIndex
+        return String(s[a.lowerBound..<b])
+    }
+    static func cardSource() throws -> String {
+        try ["drumKitCard", "drumCardSectionLabel", "drumKitOutputsRow", "drumDropDown", "drumMainSelector", "drumKitCell", "drumNoteStack"].map { try function($0) }.joined(separator: "\n")
+    }
+}

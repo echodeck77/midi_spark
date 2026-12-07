@@ -14782,38 +14782,85 @@ func euclideousDrumEditKitNote(_ lines: [EuclidLine], lane: Int, slot: Int, note
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
 
-/// DRUM KIT §3, re-laid by Paul 2026-12-06 after the first device run: row A = TEMPLATE | DRUM selector, half the width each
-/// (8 apart) 40 · KIT, half the width, 32 · the eight compact selectors in two rows of four ACROSS THE FULL WIDTH (2 × 40, 6 apart) ·
-/// OUT 32, rows 4 apart = 202. HEADER MODE (Paul 2026-12-06): the MODE row (22 + a gap) is gone — the header switches the session.
-/// A shorter area scales every row by the same factor. `floors` names any §3.4 floor a frame misses.
+/// DRUM KIT TAB ferry (2026-12-07) §3 — the KIT tab's card in DRUM mode (board "KIT tab · A · stacked templates"), replacing DRUM KIT §3.
+/// Top to bottom, no label column: the DRUM label, 6, [DRUM template | main pitch selector] (two halves, 10 apart, 64); 12; the KIT well
+/// (fill #18191C, radius 14, padding 12: the KIT label, 10, [KIT drop-down | empty] 64, 10, the eight selectors 2 × 4, 66 tall, 8 apart);
+/// 12; the outputs row (tokens 40); then spare height. Every number is on the canvas's 682-wide card and is scaled by k = width / 682
+/// (§0: keep the proportions at the app's references). Type sizes scale too, with a 9 pt legibility floor (8 for the rank digit, as built);
+/// a label row is never shorter than its type (11). A shorter area scales every vertical measure by one factor. `floors` names any
+/// floor a frame misses; the outputs' tokens shrink (not below 32 on the canvas) before anything clips (§3.5).
 struct EuclideousDrumKitCardLayout {
-    var template: CGRect = .zero, drum: CGRect = .zero, kit: CGRect = .zero, out: CGRect = .zero
+    var drumLabel: CGRect = .zero, template: CGRect = .zero, drum: CGRect = .zero
+    var well: CGRect = .zero, kitLabel: CGRect = .zero, kit: CGRect = .zero
     var cells: [CGRect] = []
+    var out: CGRect = .zero
+    var k: CGFloat = 1                      // width / 682
+    var token: CGFloat = 0, tokenGap: CGFloat = 0, outLabelGap: CGFloat = 0, outLabelW: CGFloat = 0
+    var labelFont: CGFloat = 9, valueFont: CGFloat = 9, markFont: CGFloat = 9
+    var noteFont: CGFloat = 18, nameFont: CGFloat = 9
+    var cellRankFont: CGFloat = 8, cellNoteFont: CGFloat = 10.5, cellNameFont: CGFloat = 9
+    var chevron: CGSize = .zero
     var floors: [String] = []
+    var naturalHeight: CGFloat = 0
 }
 enum EuclideousDrumKitCardMetrics {
-    static let rowAH: CGFloat = 40, kitH: CGFloat = 32, cellH: CGFloat = 40, cellRowGap: CGFloat = 6, outH: CGFloat = 32, rowGap: CGFloat = 4
-    static let colGap: CGFloat = 8, cellGap: CGFloat = 8
-    static let cellMinW: CGFloat = 44, chevronW: CGFloat = 14, cellMinH: CGFloat = 36
-    static var naturalH: CGFloat { rowAH + kitH + cellH * 2 + cellRowGap + outH + rowGap * 3 }   // 202
+    static let canvasW: CGFloat = 682
+    static let gap: CGFloat = 12, labelH: CGFloat = 14, labelGap: CGFloat = 6, rowH: CGFloat = 64, halfGap: CGFloat = 10
+    static let wellPad: CGFloat = 12, wellGap: CGFloat = 10, wellRadius: CGFloat = 14
+    static let cellH: CGFloat = 66, cellGap: CGFloat = 8, chevronW: CGFloat = 24, chevronH: CGFloat = 50
+    static let tokenW: CGFloat = 40, tokenMinW: CGFloat = 32, tokenGap: CGFloat = 6, outLabelGap: CGFloat = 10
+    static let labelFont: CGFloat = 11, labelTracking: CGFloat = 0.18, valueFont: CGFloat = 18, valueTracking: CGFloat = 0.04, markFont: CGFloat = 12
+    static let noteFont: CGFloat = 34, nameFont: CGFloat = 17, cellRankFont: CGFloat = 9, cellNoteFont: CGFloat = 20, cellNameFont: CGFloat = 10
+    static let typeFloor: CGFloat = 9, rankFloor: CGFloat = 8, labelRowFloor: CGFloat = 11
+    static let cellMinW: CGFloat = 44, cellMinH: CGFloat = 32, rowMinH: CGFloat = 32, tokenMinPt: CGFloat = 16
+    /// "DRUM OUTPUT" / "KIT OUTPUT" width in the label face at `font` (monospaced advance 0.6 em + 0.18 em tracking).
+    static func outLabelWidth(_ text: String, font: CGFloat) -> CGFloat { CGFloat(text.count) * font * (0.6 + labelTracking) }
 }
 func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> EuclideousDrumKitCardLayout {
     typealias M = EuclideousDrumKitCardMetrics
-    let k = min(1, max(0, H) / M.naturalH)
-    let gap = M.rowGap * k, half = (W - M.colGap) / 2
     var L = EuclideousDrumKitCardLayout()
+    let k = max(0.01, W / M.canvasW)
+    L.k = k
+    L.labelFont = max(M.typeFloor, M.labelFont * k); L.valueFont = max(M.typeFloor, M.valueFont * k); L.markFont = max(M.typeFloor, M.markFont * k)
+    L.noteFont = max(M.typeFloor, M.noteFont * k); L.nameFont = max(M.typeFloor, M.nameFont * k)
+    L.cellRankFont = max(M.rankFloor, M.cellRankFont * k); L.cellNoteFont = max(M.typeFloor, M.cellNoteFont * k); L.cellNameFont = max(M.typeFloor, M.cellNameFont * k)
+    let labelH = max(M.labelRowFloor, M.labelH * k)
+    // natural vertical measures (pt), then one factor if the area is shorter
+    let natural: [CGFloat] = [labelH, M.labelGap * k, M.rowH * k, M.gap * k,
+                              M.wellPad * k, labelH, M.wellGap * k, M.rowH * k, M.wellGap * k, M.cellH * k, M.cellGap * k, M.cellH * k, M.wellPad * k,
+                              M.gap * k, M.tokenW * k]
+    let total = natural.reduce(0, +)
+    L.naturalHeight = total
+    let v = total > 0 ? min(1, max(0, H) / total) : 1
+    let h = natural.map { $0 * v }
     var y: CGFloat = 0
-    L.template = CGRect(x: 0, y: y, width: half, height: M.rowAH * k)
-    L.drum = CGRect(x: half + M.colGap, y: y, width: half, height: M.rowAH * k); y += M.rowAH * k + gap
-    L.kit = CGRect(x: 0, y: y, width: half, height: M.kitH * k); y += M.kitH * k + gap
-    let cw = max(1, (W - M.cellGap * 3) / 4), ch = M.cellH * k
+    let half = (W - M.halfGap * k) / 2
+    L.drumLabel = CGRect(x: 0, y: y, width: W, height: h[0]); y += h[0] + h[1]
+    L.template = CGRect(x: 0, y: y, width: half, height: h[2])
+    L.drum = CGRect(x: half + M.halfGap * k, y: y, width: half, height: h[2]); y += h[2] + h[3]
+    let wellTop = y, pad = M.wellPad * k, innerW = W - 2 * pad
+    y += h[4]
+    L.kitLabel = CGRect(x: pad, y: y, width: innerW, height: h[5]); y += h[5] + h[6]
+    L.kit = CGRect(x: pad, y: y, width: (innerW - M.halfGap * k) / 2, height: h[7]); y += h[7] + h[8]
+    let cw = max(1, (innerW - M.cellGap * k * 3) / 4), ch = h[9]
     for r in 0..<2 { for c in 0..<4 {
-        L.cells.append(CGRect(x: CGFloat(c) * (cw + M.cellGap), y: y + CGFloat(r) * (ch + M.cellRowGap * k), width: cw, height: ch))
+        L.cells.append(CGRect(x: pad + CGFloat(c) * (cw + M.cellGap * k), y: y + CGFloat(r) * (ch + h[10]), width: cw, height: ch))
     } }
-    y += ch * 2 + M.cellRowGap * k + gap
-    L.out = CGRect(x: 0, y: y, width: W, height: M.outH * k)
+    y += h[9] + h[10] + h[11] + h[12]
+    L.well = CGRect(x: 0, y: wellTop, width: W, height: y - wellTop); y += h[13]
+    L.out = CGRect(x: 0, y: y, width: W, height: h[14])
+    L.chevron = CGSize(width: M.chevronW * k, height: min(ch, M.chevronH * k * v))
+    // §3.5 outputs: label · 10 · four tokens (6 apart) at each end; shrink the tokens (not below 32 on the canvas) so nothing clips.
+    L.outLabelGap = M.outLabelGap * k; L.tokenGap = M.tokenGap * k
+    L.outLabelW = max(M.outLabelWidth("DRUM OUTPUT", font: L.labelFont), M.outLabelWidth("KIT OUTPUT", font: L.labelFont))
+    let room = (W - 2 * (L.outLabelW + L.outLabelGap + 3 * L.tokenGap) - M.halfGap * k) / 8   // the two groups and a 10 gap between them
+    L.token = min(M.tokenW * k, h[14], max(M.tokenMinW * k, room))
+    if room < M.tokenW * k { L.floors.append("tokens shrunk to \(L.token) (room \(room))") }
+    if room < M.tokenMinW * k { L.floors.append("outputs clip: room \(room) < \(M.tokenMinW * k)") }
     if cw < M.cellMinW { L.floors.append("cell width \(cw) < \(M.cellMinW)") }
     if ch < M.cellMinH { L.floors.append("cell height \(ch) < \(M.cellMinH)") }
+    if h[2] < M.rowMinH { L.floors.append("row height \(h[2]) < \(M.rowMinH)") }
+    if L.token < M.tokenMinPt { L.floors.append("token \(L.token) < \(M.tokenMinPt)") }
     return L
 }
 

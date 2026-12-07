@@ -171,26 +171,7 @@ final class DrumKitTests: XCTestCase {
         XCTAssertEqual(euclideousDrumStepInSet(note: 35, up: true, set: set0), 36, "first move snaps up onto the template")
     }
 
-    // 7. Card: row A, row B, OUT fit (HEADER MODE 2026-12-06: no MODE row — row A starts the card) at both references; floors met there; every frame printed (and smaller areas reported).
-    func testCardLayout() {
-        for (w, h) in [(CGFloat(360.67), CGFloat(229)), (367, 229.67)] {
-            let L = euclideousDrumKitCardLayout(width: w, height: h)
-            XCTAssertEqual(L.template.minY, 0, "no MODE row above row A")
-            print("DRUMKIT CARD \(w)×\(h): template \(L.template) drum \(L.drum) kit \(L.kit) cell0 \(L.cells[0]) cell7 \(L.cells[7]) out \(L.out) floors \(L.floors)")
-            XCTAssertLessThanOrEqual(L.out.maxY, h + 0.01, "fits the area")
-            XCTAssertEqual(L.floors, [], "floors met at the reference")
-            XCTAssertEqual(L.cells.count, 8)
-            XCTAssertLessThanOrEqual(L.cells[7].maxX, w + 0.01)
-            XCTAssertEqual(L.kit.width, L.template.width)
-            XCTAssertGreaterThanOrEqual(L.cells[0].width, EuclideousDrumKitCardMetrics.cellMinW)
-            XCTAssertGreaterThan(L.template.minX + L.template.width, 0)
-            for a in 0..<8 { for b in (a + 1)..<8 { XCTAssertFalse(L.cells[a].intersects(L.cells[b])) } }
-            XCTAssertFalse(L.kit.intersects(L.cells[0]))
-        }
-        for (w, h) in [(CGFloat(330), CGFloat(200)), (300, 180), (343, 214)] {
-            print("DRUMKIT CARD \(w)×\(h): floors \(euclideousDrumKitCardLayout(width: w, height: h).floors)")
-        }
-    }
+    // 7. (DRUM KIT §3's card) — replaced by DRUM KIT TAB §3; its frames are tested in DrumKitTabCardTests.testCardFrames.
 
     // HEADER MODE (Paul 2026-12-06): the header's MELODIC | DRUM switch sets every lane; lane 1 decides what the session shows.
     func testSessionModeSwitch() {
