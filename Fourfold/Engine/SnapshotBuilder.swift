@@ -35,7 +35,7 @@ enum SnapshotBuilder {
             var sc = SnapMachine()
             sc.transpose = Int8(max(-24, min(24, machine.transpose)))   // the active type's transpose
             sc.on = machine.onResolved   // delta §9 item 1: carry the ON assignments to the render (nil → unassigned)
-            sc.a = resolve(machine.paramsA, type: machine.type, fallback: nil, drumTemplate: doc.euclideousDrumTemplateResolved)   // morph removed: the one param bag (A)
+            sc.a = resolve(machine.paramsA, type: machine.type, fallback: nil)   // morph removed: the one param bag (A)
             sc.hue = hues[machine.machineID] ?? 0   // DISPLAY hue (packed RGB) for the reel's machine-by-cell roll; 0 ⇒ UI falls back
             machines[i] = sc
             machineIndexByID[machine.machineID] = i
@@ -66,7 +66,7 @@ enum SnapshotBuilder {
                 if cell.processors?.isEmpty == true {
                     markPassthrough(&sc)                  // EXPLICIT empty chain → source-only hold-tail (bypassed identity slot)
                 } else if let chain = override ?? template, !chain.allSatisfy({ $0.bypassed }) {
-                    sc.procs = chain.map { resolve($0.params, type: $0.type, fallback: nil, drumTemplate: doc.euclideousDrumTemplateResolved) }
+                    sc.procs = chain.map { resolve($0.params, type: $0.type, fallback: nil) }
                     sc.slotBypass = chain.map { $0.bypassed }
                     sc.bypassed = chain[0].bypassed
                 } else if override != nil || template != nil {
@@ -315,7 +315,7 @@ enum SnapshotBuilder {
     // Map document params → flat indices. `fallback` = A-state for sparse-B inheritance.
     // DRUM GRID AMD 2 (ferry 2026-12-02): each DRUM lane's X/Y parameter is now PER LANE (on EuclidLine), so the kit loop bakes
     // RATE / REPEAT / FEEL / INTENSITY / VARIATION and the per-drum CHANCE straight from the lane — no page-level axis to thread. (TONE was removed.)
-    private static func resolve(_ p: MachineParams, type: ProcessorType, fallback: SnapParams?, drumTemplate: String = "gm") -> SnapParams {
+    private static func resolve(_ p: MachineParams, type: ProcessorType, fallback: SnapParams?) -> SnapParams {   // DRUM KIT TAB §5.2 (2026-12-07): the unused session-template parameter is gone
         var out = fallback ?? SnapParams()
         out.type = type
         if let v = p.octaves { out.octaves = UInt8(clamp(v, 1, 4)) }
@@ -534,9 +534,8 @@ enum SnapshotBuilder {
         // KIT SOURCE (2026-11-23, §1.6/§2.1): the render-ready drum kit, from the SAME lanes the engine reads (this cell's `euclidLinesForEditing()`). Empty while no lane has KIT on ⇒ the Router skips every KIT branch, byte-identical.
         do {
             let kitLanes = p.euclidLinesForEditing()
-            // DRUM KIT ferry §1.4: a lane with no template of its own takes the document's old session-wide one (the load step writes it;
-            // this covers a document built in memory). Main thread only.
-            let drumKitLanes: [EuclidLine] = kitLanes.map { var l = $0; if l.drumTemplate == nil { l.drumTemplate = drumTemplate }; return l }
+            // DRUM KIT TAB §5.2 (2026-12-07): no session-wide template any more — a lane with no template of its own is ALL NOTES.
+            let drumKitLanes = kitLanes
             // INPUTS MODE (§2): a lane is a fixed-note (KIT / DRUM) lane by its `laneMode` (which migrates from the old kitOn/fixedMode). MELODIC ⇒ off.
             if kitLanes.prefix(4).contains(where: { $0.euclideousFixedLane }) {
                 var kit = EuclideousKitSnap()

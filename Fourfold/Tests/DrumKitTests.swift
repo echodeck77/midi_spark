@@ -12,7 +12,7 @@ final class DrumKitTests: XCTestCase {
     }
 
     // 1. Defaults: each lane on its own default kit (GENERAL MIDI's ranks, ascending) and ALL NOTES (DRUM KIT TAB §1.2, was GENERAL MIDI); no leader.
-    func testDefaults() {
+    func testDefaults() throws {
         let L = drumLines()
         XCTAssertNil(euclideousDrumLeader(L))
         for i in 0..<4 {
@@ -23,13 +23,11 @@ final class DrumKitTests: XCTestCase {
             XCTAssertNil(euclideousDrumKitSourceLane(L, lane: i))
             XCTAssertNil(euclideousDrumTemplateSourceLane(L, lane: i))
         }
-        // §1.4: an old session-wide template lands on every lane, OWN, not set up.
+        // DRUM KIT TAB §5.2 (2026-12-07): the §1.4 load step is gone with the session template — an old session-wide value no longer
+        // reaches the lanes (they stay at their own ALL NOTES); the field still decodes.
         var doc = PluginState.makeInit(); doc.euclideousLines = L; doc.euclideousDrumTemplate = "tr909"
-        XCTAssertTrue(doc.normalizeDrumTemplatesAtLoad())
-        let M = doc.euclideousLines!
-        XCTAssertTrue(M.allSatisfy { $0.drumTemplate == "tr909" && !$0.drumTemplateTouchedResolved })
-        XCTAssertNil(euclideousDrumLeader(M))
-        XCTAssertFalse(doc.normalizeDrumTemplatesAtLoad(), "idempotent")
+        let M = try XCTUnwrap(try JSONDecoder().decode(PluginState.self, from: try JSONEncoder().encode(doc)).euclideousLines)
+        XCTAssertTrue(M.allSatisfy { $0.drumTemplate == nil && $0.drumTemplateResolvedOwn == euclideousDrumTemplateAllNotes })
         // a pool stored before the ferry counts as set up (never silently replaced by a leader's kit)
         var old = EuclidLine(); old.drumPool = [1, 2, 3, 4, 5, 6, 7, 8]
         XCTAssertTrue(old.drumKitTouchedResolved)

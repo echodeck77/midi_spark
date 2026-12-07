@@ -998,7 +998,7 @@ struct EuclidLine: Codable, Equatable {
     // DRUM KIT ferry (2026-12-06) §1.1: per-lane TEMPLATE + KIT choice. Additive-Optional, saved; NOT lane-lock. Read on the MAIN thread only
     // (SnapshotBuilder bakes the effective kit; the render thread never sees these). Resolved ONLY through the `euclideousDrumEffective*` functions
     // (Derivations.swift `// MARK: - DRUM KIT`) — never read `drumTemplate` directly for a lane's template: a lane may follow or link.
-    var drumTemplate: String? = nil                    // §1.1 a template id ("all" = ALL NOTES, "gm", a table row); nil ⇒ GENERAL MIDI (D1)
+    var drumTemplate: String? = nil                    // §1.1 a template id ("all" = ALL NOTES, "gm", a table row); nil ⇒ ALL NOTES (DRUM KIT TAB §1.2; was GENERAL MIDI)
     var drumTemplateLink: Int? = nil                   // §1.1 templateSource: nil = OWN, 0…3 = LANE n+1
     var drumKitID: String? = nil                       // §1.1 kitSource BUILTIN id / "custom"; nil ⇒ the template's own kit
     var drumKitLink: Int? = nil                        // §1.1 kitSource LANE n+1 (0…3); nil = not linked
@@ -4513,8 +4513,9 @@ struct PluginState: Codable, Equatable {
     // DRUM TEMPLATE ON HARMONY (ferry 2026-12-04): the session-global drum machine template id. nil ⇒ ALL NOTES
     // (no filter, 0–127 — the new-session default); "gm" ⇒ GENERAL MIDI; else a `KitTemplates` id. It filters every
     // drum pitch selector (ascending), shows in the header, and titles the all-drum HARMONY page. Saved with the session.
+    // DRUM KIT TAB §5 (2026-12-07): the session-wide template is GONE — nothing reads this field; it only decodes and round-trips so an old
+    // session still opens. Each lane's own `drumTemplate` / `drumKitTemplate` (nil ⇒ ALL NOTES) is the only template.
     var euclideousDrumTemplate: String? = nil
-    var euclideousDrumTemplateResolved: String { euclideousDrumTemplate ?? "gm" }   // DRUM POOL ferry (2026-12-05) §5.1: the session template defaults to GM (was ALL NOTES). nil ⇒ GM (no migration; old sessions re-filter to GM, Paul 2026-12-05). ALL NOTES is now stored EXPLICITLY ("all"), never nil.
     // ONE GLOBAL RIFF/NOTE SOURCE (Paul 2026-10-12, second same-day ferry) — SUPERSEDES the per-lane
     // `EuclidLine.sourceMode` (now decode-only, kept only as this migration's own source of old data; the
     // render path never reads it again). MIGRATION: an old doc carries 4 independent per-lane values —
@@ -4752,16 +4753,8 @@ struct PluginState: Codable, Equatable {
     /// the matching switch of the RESOLVED plan (the old engine ANDed them), then the four switches are written true (the fields stay decodable; nothing writes them again). Not an undo step. Idempotent and `==`-neutral for a document whose switches
     /// already resolve all true (the function returns without touching it); materialises the four default lines when a switch was off and the document holds none. Run at every document entry: the session setter, `PresetStore.decode`,
     /// a factory preset's `make()`, the AU's initial document. Returns whether anything changed.
-    /// DRUM KIT ferry (2026-12-06) §1.4: a document saved with the single session-wide drum template opens with every lane's own
-    /// `drumTemplate` set to it (OWN, not touched), so each lane hears the template it heard before. Lanes that already have their own
-    /// template are left alone. Idempotent; not an undo step. Run at every document entry beside `normalizeSourcesAtLoad`.
-    @discardableResult mutating func normalizeDrumTemplatesAtLoad() -> Bool {
-        guard let t = euclideousDrumTemplate, var lines = euclideousLines else { return false }
-        var changed = false
-        for i in lines.indices where lines[i].drumTemplate == nil { lines[i].drumTemplate = t; changed = true }
-        if changed { euclideousLines = lines }
-        return changed
-    }
+    // DRUM KIT TAB §5.2 (2026-12-07): `normalizeDrumTemplatesAtLoad` (DRUM KIT §1.4 — copied the session template onto template-less lanes)
+    // is removed with the session template: it was the field's last reader. A dev-build session that set it opens with those lanes at ALL NOTES.
     @discardableResult mutating func normalizeSourcesAtLoad() -> Bool {
         let plan = sourcePlanResolved
         let panel = euclideousPanelSwitches(plan)
@@ -5222,7 +5215,7 @@ struct EuclideousUndoSnapshot: Equatable {
     var resetSpanBars: Int
     var keyRoot: Int
     var keyType: ScaleType
-    var drumTemplate: String   // DRUM TEMPLATE ON HARMONY (2026-12-04): the session drum template id ("all" = ALL NOTES)
+    // DRUM KIT TAB §5.2 (2026-12-07): the session drum template left the snapshot with the field's last reader (each lane's own is in `lines`).
     // CHORDS GRID ferry (2026-10-24) replaced the single `chords` grid with 4 progressions + which plays.
     var chordSets: [MachineParams]
     var activeChordSet: Int

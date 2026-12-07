@@ -300,3 +300,49 @@ final class DrumKitTabHeaderTests: XCTestCase {
         XCTAssertEqual(EuclideousPageTab.notes.spokenName(drum: true), "Swap")
     }
 }
+
+/// DRUM KIT TAB §7 test 11 — the session-wide template is gone: no HARMONY drum controls, no header template segment, and no reader of
+/// `PluginState.euclideousDrumTemplate` anywhere in the shipped sources (it only decodes and round-trips, so old sessions open).
+final class DrumKitTabGlobalTemplateTests: XCTestCase {
+    private static var root: URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent() }
+    private static func sources() throws -> [(name: String, text: String)] {
+        var out: [(String, String)] = []
+        for dir in ["Engine", "UI", "Shared", "AU", "App"] {
+            let d = root.appendingPathComponent(dir)
+            guard let e = FileManager.default.enumerator(at: d, includingPropertiesForKeys: nil) else { continue }
+            for case let u as URL in e where u.pathExtension == "swift" { out.append((dir + "/" + u.lastPathComponent, try String(contentsOf: u, encoding: .utf8))) }
+        }
+        return out
+    }
+
+    func testGlobalTemplate() throws {
+        let src = try Self.sources()
+        XCTAssertGreaterThan(src.count, 20)
+        // no reader: in CODE (comments stripped) the one declaration in Models.swift is the only mention of the field
+        func code(_ t: String) -> [String] { t.components(separatedBy: "\n").map { l in l.range(of: "//").map { String(l[..<$0.lowerBound]) } ?? l } }
+        let word = try NSRegularExpression(pattern: "euclideousDrumTemplate\\b")
+        let mentions = src.flatMap { f in code(f.text).filter { word.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }.map { (f.name, $0) } }
+        XCTAssertEqual(mentions.map(\.0), ["Engine/Models.swift"], "only the decodable field's declaration: \(mentions.map { "\($0.0): \($0.1.trimmingCharacters(in: .whitespaces).prefix(90))" })")
+        XCTAssertTrue(mentions.first?.1.contains("var euclideousDrumTemplate: String? = nil") ?? false)
+        for gone in ["euclideousDrumTemplateResolved", "normalizeDrumTemplatesAtLoad", "uiEuclideousDrumTemplate", "onSetDrumTemplate", "showDrumTemplate", "drumPrep(", "EuclideousHarmonyDrumLayout", "hasDrums"] {
+            let hits = src.filter { code($0.text).contains { $0.contains(gone) } }.map(\.name)
+            XCTAssertTrue(hits.isEmpty, "\(gone) is still in \(hits)")
+        }
+        // HARMONY: no drum control
+        let harmony = try XCTUnwrap(src.first { $0.name == "UI/HarmonyPage.swift" }).text
+        for word in ["drumTemplate", "drumsStrip", "drumPicker", "allDrum"] { XCTAssertFalse(harmony.contains(word), "HarmonyPage mentions \(word)") }
+        // header: no template segment
+        let header = try DrumKitTabCardTests.function("headerSourceButton") + DrumKitTabCardTests.function("fourfoldHeader")
+        XCTAssertFalse(header.contains("Template"), "no drum template segment in the header")
+        // the undo snapshot no longer carries it
+        XCTAssertFalse(Mirror(reflecting: EuclideousUndoSnapshot(lines: [], riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0, lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(), hocketRules: [])).children.contains { $0.label == "drumTemplate" })
+        // a session-wide value saved by an older build still decodes, and changes nothing a lane plays
+        var doc = PluginState.makeInit(); doc.euclideousDrumTemplate = "tr909"
+        var lines = (0..<4).map { _ -> EuclidLine in var l = EuclidLine(); l.laneMode = .drum; return l }
+        doc.euclideousLines = lines
+        let back = try JSONDecoder().decode(PluginState.self, from: try JSONEncoder().encode(doc))
+        XCTAssertEqual(back.euclideousDrumTemplate, "tr909")
+        lines = try XCTUnwrap(back.euclideousLines)
+        for i in 0..<4 { XCTAssertEqual(euclideousDrumEffectiveTemplate(lines, lane: i), euclideousDrumTemplateAllNotes) }
+    }
+}

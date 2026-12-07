@@ -170,7 +170,7 @@ struct EuclideousFillDrumsToggleTile: View {
     let size: CGSize
     let radius: CGFloat
     let flatKey: Bool
-    var drumTemplate: String? = nil   // Paul 2026-12-06: the session template so 2ND's note matches the active kit's pool
+    var drumTemplate: String? = nil   // the lane's effective KIT template (DRUM KIT TAB; was the session template) so 2ND's note matches its pool
     let onToggle: (EuclideousFillDrumToggle) -> Void
     var body: some View {
         let row = euclideousFillV2SegRow(tileSize: size)

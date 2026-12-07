@@ -895,15 +895,10 @@ struct EuclideousPage: View {
     let resetSpanBars: Int
     let keyRoot: Int
     let keyType: ScaleType
-    // DRUM TEMPLATE ON HARMONY (ferry 2026-12-04): the session-global drum template id ("all" = ALL NOTES). `drumTemplateSet` is
-    // the ascending note set every drum pitch selector steps through (nil ⇒ no filter). Read-only this slice (the picker is slice 4).
-    var drumTemplate: String = "gm"   // DRUM KIT ferry: the document default (nil ⇒ GENERAL MIDI)
-    var drumTemplateSet: [UInt8]? { euclideousDrumTemplateNotes(id: drumTemplate) }
-    // DRUM KIT ferry (2026-12-06): every drum selector / readout reads its LANE's effective template and kit (own, LANE n link, or the
-    // leader's) through the ONE `euclideousDrumEffective*` derivation. `drumPrep` gives a lane with no template of its own the document's old
-    // session-wide one (the same bridge SnapshotBuilder applies), so display and sound agree.
-    private func drumPrep(_ ls: [EuclidLine]) -> [EuclidLine] { ls.map { var l = $0; if l.drumTemplate == nil { l.drumTemplate = drumTemplate }; return l } }
-    private var drumKitLines: [EuclidLine] { drumPrep(lines) }
+    // DRUM KIT (2026-12-06) + DRUM KIT TAB §5.2 (2026-12-07): every drum selector / readout reads its LANE's effective template, kit
+    // template and kit (own, LANE n link, or the leader's) through the ONE `euclideousDrumEffective*` derivation, straight from the lines —
+    // the session-wide template (`drumTemplate`, `drumTemplateSet`, `drumPrep`'s bridge) is gone, so a lane with none of its own is ALL NOTES.
+    private var drumKitLines: [EuclidLine] { lines }
     private func laneTemplate(_ i: Int) -> String { euclideousDrumEffectiveTemplate(drumKitLines, lane: i) }
     private func laneTemplateSet(_ i: Int) -> [UInt8]? { euclideousDrumTemplateNotes(id: laneTemplate(i)) }
     private func laneKit(_ i: Int) -> [UInt8] { euclideousDrumEffectiveKit(drumKitLines, lane: i) }
@@ -1050,7 +1045,6 @@ struct EuclideousPage: View {
     let onSetResetSpanBars: (Int) -> Void
     let onSetKeyRoot: (Int) -> Void
     let onSetKeyType: (ScaleType) -> Void
-    var onSetDrumTemplate: (String) -> Void = { _ in }   // DRUM TEMPLATE ON HARMONY (2026-12-04): the picker sets the session template (one undo step)
     /// LANE SOLO §3: a finger lands on lane i's SOLO button / lifts off it (`latchToggles` = it was a tap).
     let onSoloDown: (Int) -> Void
     let onSoloUp: (Int, Bool) -> Void
@@ -2134,7 +2128,7 @@ struct EuclideousPage: View {
     // drum/swap), 4 when melodic and drum lanes are mixed. The header + page layout reserve width for exactly this many.
     // HEADER MODE (Paul 2026-12-06): the session is DRUM or MELODIC as a whole, so exactly two masters show (RIFF/STACK or DRUM/SWAP).
     private var headerMasterCount: Int { 2 }
-    private func pageGeometry(_ size: CGSize) -> (containerW: CGFloat, hdr: EuclideousHeaderLayout, page: EuclideousPageLayout, compressNotes: Bool, showDrumTemplate: Bool) {
+    private func pageGeometry(_ size: CGSize) -> (containerW: CGFloat, hdr: EuclideousHeaderLayout, page: EuclideousPageLayout, compressNotes: Bool) {
         let containerW = size.width - sp16 * 2
         let mc = headerMasterCount
         let landscape = size.width > size.height
@@ -2144,17 +2138,16 @@ struct EuclideousPage: View {
         let compress = euclideousHeaderNotesCompress(containerW: containerW, isLandscape: landscape, masterCount: mc,
                                                      fullButtonWidth: headerButtonLayoutWidth(compressed: false), compressedButtonWidth: headerButtonLayoutWidth(compressed: true))
         let baseBtn = headerButtonLayoutWidth(compressed: compress)
-        let showDrumTemplate = false   // DRUM KIT ferry §5.2: the header button has no drum template segment
         let btn = baseBtn
         let page = euclideousPageLayout(size: size, bottomInset: pageBottomInset, allRow: resetsAllRow, masterCount: mc, buttonWidth: btn)
         let hdr = euclideousHeaderLayout(containerW: containerW, isLandscape: page.isLandscape, riffLeadingX: page.riffLeadingX, buttonWidth: btn, masterCount: mc)
-        return (containerW, hdr, page, compress, showDrumTemplate)
+        return (containerW, hdr, page, compress)
     }
     private func pageBody(_ size: CGSize) -> some View {
         let g = pageGeometry(size)
         let page = g.page, box = page.box, laneBox = page.laneBox
         return ZStack(alignment: .topLeading) {
-            EuclideousStackBreak { AnyView(fourfoldHeader(g.hdr, containerW: g.containerW, compressNotes: g.compressNotes, showDrumTemplate: g.showDrumTemplate)) }
+            EuclideousStackBreak { AnyView(fourfoldHeader(g.hdr, containerW: g.containerW, compressNotes: g.compressNotes)) }
                 .offset(x: sp16, y: HM.topMargin)
             // TAB STRIP (2026-10-29): the lane area's one tab strip sits right after the header in the tree (VoiceOver reads header → strip → …) and below `modeFinishLayer`, so lock mode's full-page tap catcher swallows a touch on it.
             EuclideousStackBreak { AnyView(laneViewStrip(width: page.strip.width)) }
@@ -2258,7 +2251,7 @@ struct EuclideousPage: View {
         let L = euclideousCompactLayout(size: size, headerKind: kind, bottomInset: pageBottomInset, allRow: resetsAllRow)
         let coverLeft = mixPanelShows || harmonyOpen || (kitEditor != nil)     // §2.6: these overlays cover the card + strips panel
         return ZStack(alignment: .topLeading) {
-            EuclideousStackBreak { AnyView(fourfoldHeader(g.hdr, containerW: g.containerW, compressNotes: g.compressNotes, showDrumTemplate: g.showDrumTemplate)) }.offset(x: sp16, y: HM.topMargin)
+            EuclideousStackBreak { AnyView(fourfoldHeader(g.hdr, containerW: g.containerW, compressNotes: g.compressNotes)) }.offset(x: sp16, y: HM.topMargin)
             EuclideousStackBreak { AnyView(laneViewStrip(width: L.strip.width)) }.offset(x: L.strip.minX, y: L.strip.minY)
             if pageTab == .resets, L.allRowRect != .zero {
                 EuclideousStackBreak { AnyView(EuclideousAllRowView(chain: euclideousAllChain, rect: L.allRowRect, barBeats: clock.beatsPerBar,
@@ -2521,13 +2514,13 @@ struct EuclideousPage: View {
     private var headerMuted: Color { Color(hex: FourfoldStyle.label) }   // STYLE PASS 1 §5.2 (was #AAB0BA)
     private var headerDim: Color { Color(hex: FourfoldStyle.label) }   // STYLE PASS 1 §5.2: one icon colour (was #8A909A)
 
-    private func fourfoldHeader(_ layout: EuclideousHeaderLayout, containerW: CGFloat, compressNotes: Bool = false, showDrumTemplate: Bool = false) -> some View {
+    private func fourfoldHeader(_ layout: EuclideousHeaderLayout, containerW: CGFloat, compressNotes: Bool = false) -> some View {
         let rowStep = HM.rowH + HM.sp4
         return ZStack(alignment: .topLeading) {
             headerBrand(layout).frame(width: layout.brand.width, height: HM.rowH, alignment: .leading)
                 .offset(x: layout.brand.x, y: CGFloat(layout.brand.row) * rowStep)
 if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status button, HOLD and LATCH aren't drawn (their state is kept)
-                            headerNotes(fallbackStep: euclideousHeaderFallbackStep(tokenCount: headerStatusCounts.tokenCount, lampShown: headerStatusCounts.lampShown, readoutShown: headerStatusCounts.readoutShown, kind: layout.kind, containerW: containerW), compressed: compressNotes, showDrumTemplate: showDrumTemplate)
+                            headerNotes(fallbackStep: euclideousHeaderFallbackStep(tokenCount: headerStatusCounts.tokenCount, lampShown: headerStatusCounts.lampShown, readoutShown: headerStatusCounts.readoutShown, kind: layout.kind, containerW: containerW), compressed: compressNotes)
                 .frame(width: layout.notes.width, height: HM.rowH, alignment: .leading)
                 .offset(x: layout.notes.x, y: CGFloat(layout.notes.row) * rowStep)
             }
@@ -2683,14 +2676,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
 
     // MARK: NOTES — the HARMONY button (INPUTS + HARMONY §6; it was the SOURCES button) + HOLD/LATCH
-    private func headerNotes(fallbackStep: Int, compressed: Bool = false, showDrumTemplate: Bool = false) -> some View {
+    private func headerNotes(fallbackStep: Int, compressed: Bool = false) -> some View {
         HStack(spacing: HM.sp8) {
-            headerSourceButton(fallbackStep: fallbackStep, compressed: compressed, showDrumTemplate: showDrumTemplate)
+            headerSourceButton(fallbackStep: fallbackStep, compressed: compressed)
             headerHoldLatch()
         }
     }
     /// HEADER STATUS ferry (2026-11-15): the button that toggles HARMONY — content-hugging, showing the KEY, a token per in-use chord grid (icon + playing column + name), the MIDI lamp and ROOT transpose. The §7 pure functions decide the parts.
-    private func headerSourceButton(fallbackStep: Int, compressed: Bool = false, showDrumTemplate: Bool = false) -> some View {
+    private func headerSourceButton(fallbackStep: Int, compressed: Bool = false) -> some View {
         let g1 = chordSets.count > 0 ? chordSets[0] : MachineParams()
         let g2 = chordSets.count > 1 ? chordSets[1] : MachineParams()
         let g1deg = g1.chordsDegreesResolved16(), g1col = g1.chordsColoursResolved16(), g1steps = g1.chordsStepsResolved
@@ -9739,9 +9732,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         typealias Row = (key: String, name: String, lit: Bool, act: () -> Void)
         var rows: [Row] = []
         var links: [Row] = []
-        let tpl = drumTemplate
         func apply(_ f: @escaping ([EuclidLine]) -> [EuclidLine]) {
-            onEdit { ls in ls = f(ls.map { var l = $0; if l.drumTemplate == nil { l.drumTemplate = tpl }; return l }) }
+            onEdit { ls in ls = f(ls) }   // DRUM KIT TAB §5.2: no session-template bridge
             drumDropDownOpen = nil
         }
         var recent: [Row] = []
@@ -9846,11 +9838,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// §2.4 write kit note `slot`: a linked / following kit is copied first, then CUSTOM — one undo step per gesture (`newStep`).
     private func drumKitWrite(_ idx: Int, slot: Int, note: Int, newStep: Bool) {
-        let tpl = drumTemplate, n = UInt8(max(0, min(127, note)))
+        let n = UInt8(max(0, min(127, note)))
         onEditStep(newStep) { ls in
             guard idx >= 0, idx < ls.count else { return }
-            let prep = ls.map { (l: EuclidLine) -> EuclidLine in var l = l; if l.drumTemplate == nil { l.drumTemplate = tpl }; return l }
-            ls = euclideousDrumEditKitNote(prep, lane: idx, slot: slot, note: n)
+            ls = euclideousDrumEditKitNote(ls, lane: idx, slot: slot, note: n)   // DRUM KIT TAB §5.2: no session-template bridge
         }
         if !clock.playing { onKitAudition(idx, Int(n), 100) }   // §3.4 each change sounds once with the transport stopped
     }

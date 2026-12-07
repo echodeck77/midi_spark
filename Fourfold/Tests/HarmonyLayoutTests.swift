@@ -102,30 +102,6 @@ final class HarmonyLayoutTests: XCTestCase {
         XCTAssertLessThan(euclideousHarmonyPillEstimatedWidth(plain), w)
     }
 
-    // DRUM TEMPLATE ON HARMONY (2026-12-04): the mixed-mode DRUMS strip + the all-drum page layout.
-    func testDrumsStripAndAllDrumLayout() {
-        let m = EuclideousHarmonyMetrics.self
-        // hasDrums:false ⇒ no strip, and the band is where it always was (byte-identical to the normal layout)
-        let plain = euclideousHarmonyLayout(block: landscape, hasDrums: false)
-        XCTAssertEqual(plain.drumsStrip, .zero)
-        XCTAssertEqual(plain, euclideousHarmonyLayout(block: landscape), "hasDrums:false matches the default")
-        // hasDrums:true ⇒ a full-width strip pinned to the content bottom; the band moves up by stripH + gap
-        let d = euclideousHarmonyLayout(block: landscape, hasDrums: true)
-        XCTAssertEqual(d.drumsStrip, CGRect(x: 0, y: d.content.height - m.drumsStripH, width: d.content.width, height: m.drumsStripH))
-        XCTAssertEqual(d.pickStrip.maxY, d.drumsStrip.minY - m.drumsGapAbove, accuracy: 0.01, "the band sits a gap above the DRUMS strip")
-        XCTAssertLessThan(d.pickStrip.minY, plain.pickStrip.minY, "the band moved up to make room")
-        // the all-drum page: title + 8/row note tiles + the inline picker (ALL NOTES | GENERAL MIDI, IOS/HARDWARE grids)
-        let dl = euclideousHarmonyDrumLayout(block: landscape, noteCount: 10, iosCount: 15, hardwareCount: 16)
-        XCTAssertEqual(dl.tiles.count, 10); XCTAssertEqual(dl.iosTiles.count, 15); XCTAssertEqual(dl.hardwareTiles.count, 16)
-        XCTAssertEqual(dl.tiles[8].minX, 0, accuracy: 0.01, "the 9th tile wraps to row 2, column 0 (8 per row)")
-        XCTAssertGreaterThan(dl.tiles[8].minY, dl.tiles[0].minY)
-        XCTAssertLessThan(dl.allNotesButton.maxX, dl.gmButton.minX, "ALL NOTES | GENERAL MIDI side by side")
-        XCTAssertGreaterThan(dl.pickerTop, dl.titleRow.maxY)
-        // ALL NOTES ⇒ no tiles
-        XCTAssertTrue(euclideousHarmonyDrumLayout(block: landscape, noteCount: 0, iosCount: 15, hardwareCount: 16).tiles.isEmpty)
-        print("HARMONY-DRUMS strip \(f(d.drumsStrip.width))×\(f(d.drumsStrip.height)) · all-drum tiles \(dl.tiles.count) iosTiles \(dl.iosTiles.count)")
-    }
-
     func testTheInputsRowHeightsAtEveryCardHeight() {
         // the card body (contentAreaH) at the reference is 229 (landscape) / 229.67 (portrait); the mini's is shorter
         for h in [229.0, 229.67, 200, 190, 175, 172, 150, 143] {

@@ -52,7 +52,7 @@ struct EuclideousHarmonyPage: View {
     // DRAW (Paul 2026-11-21): the chord grids paint on drag like the riff grid — one overlay owns the gesture; this tracks the last cell it touched (so a drag edits each cell once) and, in COLOUR mode, the on/off value the first cell toggled to (then painted across the rest).
     @State private var chordDragLastCell: (col: Int, row: Int)? = nil
     @State private var chordDragColourVal: Int? = nil
-    private var L: EuclideousHarmonyLayout { euclideousHarmonyLayout(block: size, scaleCount: ScaleType.allCases.count, hasDrums: false) }   // DRUM KIT ferry §5.1: HARMONY has no drum section any more
+    private var L: EuclideousHarmonyLayout { euclideousHarmonyLayout(block: size, scaleCount: ScaleType.allCases.count) }   // DRUM KIT ferry §5.1: HARMONY has no drum section any more
     private var rootPc: Int { ((keyRoot % 12) + 12) % 12 }
     private var minorKey: Bool { euclideousScaleIsMinor(keyType.intervals) }
     private var flat: Bool { euclideousKeyIsFlat(rootPc, scaleType: keyType) }
