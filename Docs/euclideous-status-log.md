@@ -13043,3 +13043,10 @@ Paul, in chat: the DRUM grid tab becomes dev-only; DRUM / MELODIC moves from eac
 - **Names:** `EuclideousPageTab.label(drum:)` / `spokenName(drum:)` and `EuclideousRiffPanelTab.label(drum:)` / `spoken(drum:)` — VELOCITY / KIT in a drum session (page strip, grid header, compact tab row, card VoiceOver group). `.pool` reads POOL / "Pool" always. Code names unchanged. RIFF/STACK elsewhere (ALT tab, RIBBON SETTINGS, MIX rows) NOT renamed.
 - **Grid:** `EuclideousRiffPanelTab.opening` = `.stack`; `euclideousDrumGridVisible` (DEBUG only) + `euclideousRiffPanelTabs()` gate the DRUM tab in both grid headers.
 - **UI tests:** "Mode, " / "Lane Mode, " prefixes → "Pool, "; `XCUIApplication.fresh(riffGrid:)` taps RIFF after launch by default so RIFF-first tests keep their start; `testTheRiffPanelHasARiffStackSwitchAndNoPoly` checks the STACK default.
+
+## 2026-12-07 — DEBUG RENDER-STACK FIX
+EchoPad crash in AUM (Debug device build of 697d4407): `EXC_BAD_ACCESS` "Thread stack size exceeded" on the AU render thread
+(`AUOOPRenderingServer`, 544 KB stack) in `emitHit`. Unoptimised, ONE render chain took ~520 KB of frames (Router.process 135 K,
+closure #3 in runEuclidLine 98 K, runSegment 70 K, emitGeneratorRow 70 K, runEuclidLine 61 K, emitTickRow 33 K, emitHit 33 K …).
+Fix: `project.yml` FourfoldEngine template, Debug config → `SWIFT_OPTIMIZATION_LEVEL -O` (both Fourfold targets). Optimised the same
+chain is ~160 KB. Release (TestFlight) was always optimised, so it was never exposed. `#if DEBUG` is unaffected.

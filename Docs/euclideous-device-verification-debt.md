@@ -1284,3 +1284,4 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - Switching to DRUM and back in AUM sounds right on all four lanes with no stuck notes, and is ONE undo step.
 - VELOCITY / KIT read well in the page strip and the grid header (VELOCITY is the longest strip label) on every iPad.
 - The DRUM card without its MODE row and the melodic POOL card with the reclaimed height look balanced.
+- 2026-12-07 DEBUG RENDER-STACK FIX: Debug device build plays in AUM in DRUM and MELODIC sessions without the render-thread stack crash (Paul to confirm).

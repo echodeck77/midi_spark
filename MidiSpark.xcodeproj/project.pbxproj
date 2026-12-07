@@ -2821,6 +2821,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.paulbarrett.Fourfold;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) FOURFOLD";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				TARGETED_DEVICE_FAMILY = 2;
 			};
 			name = Debug;
@@ -3033,6 +3034,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.paulbarrett.Fourfold.AU;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) FOURFOLD";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				TARGETED_DEVICE_FAMILY = 2;
 			};
 			name = Debug;
