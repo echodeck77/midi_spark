@@ -310,7 +310,7 @@ final class AnswerTabTests: XCTestCase {
         XCTAssertEqual(EuclideousPageTab.allCases.map(\.rawValue), [0, 1, 2, 3, 4, 5, 6, 7, 8])
         // the strip DRAWS them MODE first, RESETS after RIFF + STACK, FILL after RESETS, then ALT, MIX (the display order is separate from the raw-value coupling; ANSWER is filtered out by euclideousLaneStripOrder)
         XCTAssertEqual(euclideousPageTabOrder.map(\.label), ["POOL", "EUCLID", "RIFF", "STACK", "RESETS", "FILL", "ANSWER", "ALT", "MIX"])   // euclideousPageTabOrder keeps the raw order incl. ANSWER; the strip filters it (testAnswerTabIsRemovedFromTheStrip)
-        XCTAssertEqual(euclideousPageTabOrder.map { $0.label(drum: true) }, ["POOL", "EUCLID", "VELOCITY", "KIT", "RESETS", "FILL", "ANSWER", "ALT", "MIX"], "HEADER MODE (2026-12-06): a drum session renames RIFF → VELOCITY, STACK → KIT")
+        XCTAssertEqual(euclideousPageTabOrder.map { $0.label(drum: true) }, ["KIT", "EUCLID", "VELOCITY", "SWAP", "RESETS", "FILL", "ANSWER", "ALT", "MIX"], "DRUM KIT TAB §4.3 (2026-12-07): a drum session reads POOL → KIT, RIFF → VELOCITY, STACK → SWAP")
         XCTAssertEqual(euclideousPageTabOrder.count, EuclideousPageTab.allCases.count)
         XCTAssertEqual(Set(euclideousPageTabOrder), Set(EuclideousPageTab.allCases), "every tab appears exactly once")
         XCTAssertEqual(EuclideousTabKind.allCases.map(\.rawValue), [0, 1, 2, 3, 4, 5, 7, 8])   // FILL = 7, ALT = 8 (both skip MIX's 6, which has no front tab)

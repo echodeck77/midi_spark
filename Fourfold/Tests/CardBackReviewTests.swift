@@ -113,7 +113,7 @@ final class CardBackReviewTests: XCTestCase {
             }
         }
         XCTAssertTrue(overflow.isEmpty, "a header group runs past the container: \(overflow.prefix(4))")
-        XCTAssertEqual(kinds, ["a", "b"], "un-scaled, the page lays the header out only at A (landscape) and B (portrait); C/D are scaled-only — see testTheLadderNeverChoosesTheRetiredThreeRowLayout")
+        XCTAssertEqual(kinds, ["a", "b"], "un-scaled, the page lays the header out only at A (landscape) and B (portrait); C/D are scaled-only — see testTheLadderNeverChoosesTheRetiredThreeRowLayout")   // DRUM KIT TAB: still true with the switch at 124 (B needs 781.88 ≤ the portrait reference's 782)
     }
     /// TAB STRIP (2026-10-29): the three-row D existed to give the PATTERN | MIX switch its own row; the ladder never chooses it now (its layout code and top stay, unreachable).
     func testTheLadderNeverChoosesTheRetiredThreeRowLayout() {
@@ -121,6 +121,6 @@ final class CardBackReviewTests: XCTestCase {
         XCTAssertEqual(narrow.kind, .c); XCTAssertEqual(narrow.rowCount, 2); XCTAssertTrue(narrow.compact)
         XCTAssertEqual([narrow.brand.row, narrow.utilities.row, narrow.notes.row], [0, 0, 1])
         XCTAssertEqual(EuclideousPageMetrics.top(.d), 159); XCTAssertEqual(EuclideousPageMetrics.top(.c), 111)
-        XCTAssertEqual(euclideousHeaderKind(containerW: 753.8, isLandscape: false), .c); XCTAssertEqual(euclideousHeaderKind(containerW: 753.88, isLandscape: false), .b)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)   // HEADER v2 + HELP (2026-12-03): B needs 651.88 (the masters + the HELP icon widened UTILITIES)
+        XCTAssertEqual(euclideousHeaderKind(containerW: 781.8, isLandscape: false), .c); XCTAssertEqual(euclideousHeaderKind(containerW: 781.88, isLandscape: false), .b) // DRUM KIT TAB (2026-12-07): the MELODIC | DRUM switch moved to BRAND at 124 (+6 lead) — BRAND +130, UTILITIES −102 ⇒ A +28 (1103.88), B +48 (781.88)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)   // HEADER v2 + HELP (2026-12-03): B needs 651.88 (the masters + the HELP icon widened UTILITIES)
     }
 }

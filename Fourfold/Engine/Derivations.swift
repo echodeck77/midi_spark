@@ -4805,7 +4805,13 @@ enum EuclideousHeaderMetrics {
     static var segmentedWidth: CGFloat { segmentWidths.reduce(0, +) + segmentInset * 2 }   // 184
     static let keyPillWidth: CGFloat = 120           // Sources panel v2: the key pill is gone; kept only for the KEY pop-up card width until that is deleted too
     static let sourceButtonWidth: CGFloat = 192
-    static let modeSwitchW: CGFloat = 96   // HEADER MODE (Paul 2026-12-06): the MELODIC | DRUM switch leading UTILITIES, sp6 before the masters — 96 (not a master's 124) so the iPad mini 6 keeps the one-row header (A needs 1075.88 ≤ its 1101 container)
+    // DRUM KIT TAB §4.1 (2026-12-07): the switch moves to BRAND, right after undo and redo (12 on the canvas before it ⇒ modeSwitchLead), at the
+    // masters' size (124 × 24 — §8 "at the masters' size"): a control-fill container, radius 14, 4 inset, MELODIC 150 : DRUM 130 — canvas
+    // numbers halved (the board is Paul's 2× screenshot) and the two segments sharing the 120 inside a master's 124 in the canvas's 150 : 130.
+    // 124, not the canvas's 2 × 140 = 144: at 144 the portrait reference (container 782) fell from B to the compact C. Was 96, leading UTILITIES.
+    static let modeSwitchLead: CGFloat = 6, modeSwitchInset: CGFloat = 2
+    static var modeSwitchSegW: [CGFloat] { let inner = masterW - modeSwitchInset * 2; return [inner * 150 / 280, inner * 130 / 280] }   // 64.29 · 55.71
+    static var modeSwitchW: CGFloat { masterW }   // 124
     static let masterW: CGFloat = 124   // HEADER v2 §3.3/§11: a PLAY-part master button's width (tunable on device)      // Sources panel v2 §4.1: the one SOURCES button (four pips + the key label + a chevron)
     // HOLD/LATCH (Paul 2026-10-20): two fixed-width chips after the key pill, same "nothing moves when the
     // selection changes" shape as `segmentWidths` above — chip 0 = HOLD (4 chars), chip 1 = LATCH (5 chars).
@@ -4962,7 +4968,7 @@ func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = Euclideou
     let t = compact ? M.compactTarget : M.target
     let wordmarkW = M.wordmarkWidth
     // TAB STRIP ferry (2026-10-29) §5.1: BRAND is the mark, the wordmark, undo and redo — the dice and the padlock (each a target + an sp8 gap: 52 at 44, 44 at the compact 36) moved into the lane strip: 295.88 → 191.88, compact 181 → 93.
-    let brand = M.markSize + M.sp8 + (compact ? 0 : wordmarkW + M.sp16) + 2 * t
+    let brand = M.markSize + M.sp8 + (compact ? 0 : wordmarkW + M.sp16) + 2 * t + (modeSwitch ? M.modeSwitchLead + M.modeSwitchW : 0)   // DRUM KIT TAB §4.1: the switch ends BRAND
     // UTILITIES is the HOCKET button (HOCKET ferry, 2026-10-27: a text pill sized for its widest label, "HOCKET · 4", plus the sp8 before the presets button) then 4 icons (presets · SWING, 2026-10-17 · REEL, 2026-10-23 ·
     // settings), one `t`-wide touch target each. The pill's width follows its label (`HocketButtonMetrics.width(litRules:)`); the header reserves the widest so nothing else moves when the count appears.
     // THE NINE PORTS (2026-10-26): the OUTPUTS group (the four output rings) is gone — a note's port is fixed by its lane and layer.
@@ -4973,8 +4979,8 @@ func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = Euclideou
     // DRUM MASTERS (Paul 2026-12-03): `masterCount` buttons (124 each, sp6 between, sp14 before the icons) — 2 for an all-one-type
     // project (riff/stack OR drum/swap, byte-identical to before), 4 when a project mixes melodic and drum lanes (all four shown).
     let mc = max(1, masterCount)
-    // HEADER MODE (Paul 2026-12-06): the MELODIC | DRUM switch leads the group (modeSwitchW + sp6), before the masters.
-    let masters = (modeSwitch ? M.modeSwitchW + 6 : 0) + CGFloat(mc) * M.masterW + CGFloat(mc - 1) * 6 + 14
+    // DRUM KIT TAB §4.1 (2026-12-07): the MELODIC | DRUM switch left UTILITIES for BRAND (it led the masters since HEADER MODE).
+    let masters = CGFloat(mc) * M.masterW + CGFloat(mc - 1) * 6 + 14
     // HELP (2026-12-03): a ? icon joins the utilities icons (presets · [REEL dev] · HELP · settings) — always shown, one more `t`.
     return EuclideousHeaderGroupWidths(brand: brand, notes: buttonWidth + M.sp8 + M.holdLatchWidth,   // HEADER STATUS ferry (2026-11-15): NOTES = the (now content-hugging) button + sp8 + HOLD/LATCH
                                        utilities: masters + (reelVisible ? 4 : 3) * t, gap: compact ? M.sp8 : M.sp16)

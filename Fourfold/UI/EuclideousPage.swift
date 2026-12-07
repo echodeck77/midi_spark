@@ -2526,9 +2526,11 @@ struct EuclideousPage: View {
         return ZStack(alignment: .topLeading) {
             headerBrand(layout).frame(width: layout.brand.width, height: HM.rowH, alignment: .leading)
                 .offset(x: layout.brand.x, y: CGFloat(layout.brand.row) * rowStep)
-            headerNotes(fallbackStep: euclideousHeaderFallbackStep(tokenCount: headerStatusCounts.tokenCount, lampShown: headerStatusCounts.lampShown, readoutShown: headerStatusCounts.readoutShown, kind: layout.kind, containerW: containerW), compressed: compressNotes, showDrumTemplate: showDrumTemplate)
+if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status button, HOLD and LATCH aren't drawn (their state is kept)
+                            headerNotes(fallbackStep: euclideousHeaderFallbackStep(tokenCount: headerStatusCounts.tokenCount, lampShown: headerStatusCounts.lampShown, readoutShown: headerStatusCounts.readoutShown, kind: layout.kind, containerW: containerW), compressed: compressNotes, showDrumTemplate: showDrumTemplate)
                 .frame(width: layout.notes.width, height: HM.rowH, alignment: .leading)
                 .offset(x: layout.notes.x, y: CGFloat(layout.notes.row) * rowStep)
+            }
             headerUtilities(layout).frame(width: layout.utilities.width, height: HM.rowH, alignment: .trailing)
                 .offset(x: layout.utilities.x, y: CGFloat(layout.utilities.row) * rowStep)
         }
@@ -2561,6 +2563,9 @@ struct EuclideousPage: View {
                 .onTapGesture { if canRedo { onRedo() } }
                 .euclideousHelp("Redo the last undone change")
                 .accessibilityLabel("Redo").accessibilityAddTraits(.isButton)
+            // DRUM KIT TAB §4.1: MELODIC | DRUM right after undo and redo, before anything else in the header.
+            Color.clear.frame(width: HM.modeSwitchLead, height: 1)
+            headerModeSwitch()
             // TAB STRIP (2026-10-29): the dice and the padlock moved into the lane strip (`laneViewStrip`).
         }
     }
@@ -2820,29 +2825,28 @@ struct EuclideousPage: View {
     /// HEADER MODE (Paul 2026-12-06): the session's MELODIC | DRUM switch — the lane strip's segmented look, 96 × 24 (the masters' height).
     /// A tap on the other segment switches EVERY lane (`euclideousSetSessionMode`) in one undo step; tapping the lit one does nothing.
     private func headerModeSwitch() -> AnyView {
+        // DRUM KIT TAB §4.1: a control-fill container (radius 14, 4 inset on the canvas), the masters' height (24); MELODIC 150 | DRUM 130,
+        // radius 10; labels 18, heavy, 0.1 em; selected #ECECEE / ink #151518, unselected no fill / #C9CAD0. Canvas numbers halved (the
+        // board is a 2× screenshot). Behaviour and undo as built (HEADER MODE): one undo step, every lane, kit links settle.
         let drum = sessionDrum
-        func seg(_ title: String, _ isDrum: Bool) -> some View {
+        func seg(_ title: String, _ isDrum: Bool, width: CGFloat) -> some View {
             let lit = drum == isDrum
-            return Text(title).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(0.5).lineLimit(1).minimumScaleFactor(0.7)
-                .foregroundColor(Color(hex: FourfoldSelect.switchInk(lit)))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: 7).fill(lit ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
+            return Text(title).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(0.1 * 9).lineLimit(1)
+                .foregroundColor(Color(hex: lit ? 0x151518 : 0xC9CAD0))
+                .frame(width: width).frame(maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: 5).fill(lit ? Color(hex: 0xECECEE) : Color.clear))
                 .contentShape(Rectangle())
                 .onTapGesture {
                     guard drum != isDrum else { return }
-                    let tpl = drumTemplate
-                    onEdit { ls in   // one undo step; DRUM KIT §2.6's links settle in the same step (as the per-lane MODE row did)
-                        let prep = ls.map { l -> EuclidLine in var l = l; if l.drumTemplate == nil { l.drumTemplate = tpl }; return l }
-                        ls = euclideousSetSessionMode(prep, drum: isDrum)
-                    }
+                    onEdit { ls in ls = euclideousSetSessionMode(ls, drum: isDrum) }   // one undo step; DRUM KIT §2.6's links settle in the same step
                 }
                 .accessibilityElement(children: .ignore).accessibilityLabel(isDrum ? "Drum" : "Melodic")
                 .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
         }
-        return AnyView(HStack(spacing: 2) { seg("MELODIC", false); seg("DRUM", true) }
-            .padding(2)
-            .frame(width: EuclideousHeaderMetrics.modeSwitchW, height: 24)
-            .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: FourfoldStyle.control)))
+        return AnyView(HStack(spacing: 0) { seg("MELODIC", false, width: HM.modeSwitchSegW[0]); seg("DRUM", true, width: HM.modeSwitchSegW[1]) }
+            .padding(HM.modeSwitchInset)
+            .frame(width: HM.modeSwitchW, height: 24)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldStyle.control)))
             .frame(height: HM.rowH)
             .accessibilityElement(children: .contain).accessibilityLabel("Instrument mode"))
     }
@@ -2853,8 +2857,6 @@ struct EuclideousPage: View {
         // RIFF/STACK in a melodic session, DRUM/SWAP in a drum session (the DRUM MASTERS mixed case of four is gone).
         let drum = sessionDrum
         return HStack(spacing: 0) {
-            headerModeSwitch()
-            Spacer().frame(width: 6)
             // HEADER v2 §3.1: PLAY RIFF · sp6 · PLAY STACK · sp14 · sessions · settings. The masters lead the right group.
             headerMasterButton(isNotes: false, drum: drum)
             Spacer().frame(width: 6)

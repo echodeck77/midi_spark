@@ -23,8 +23,10 @@ enum EuclideousPageTab: Int, CaseIterable, Equatable {
     /// HEADER MODE (Paul 2026-12-06): MODE → POOL in every session; in a DRUM session RIFF reads VELOCITY and STACK reads KIT (display only — the code names stay).
     func label(drum: Bool) -> String { spokenName(drum: drum).uppercased() }
     func spokenName(drum: Bool) -> String {
+        // DRUM KIT TAB §4.3 (2026-12-07): in DRUM mode POOL reads KIT and the stack's tab (built as KIT) reads SWAP, so KIT means one thing.
         if drum, self == .riff { return "Velocity" }
-        if drum, self == .notes { return "Kit" }
+        if drum, self == .pool { return "Kit" }
+        if drum, self == .notes { return "Swap" }
         switch self { case .rhythm: return "Euclid"; case .riff: return "Riff"; case .notes: return "Stack"; case .pool: return "Pool"; case .listen: return "Answer"; case .resets: return "Resets"; case .mix: return "Mix"; case .fill: return "Fill"; case .alt: return "Alt" }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (Paul 2026-12-06); both cases keep their code names `.rhythm` / `.pool`, so the rawValue coupling is untouched; ALT (2026-11-14)
     }
 }

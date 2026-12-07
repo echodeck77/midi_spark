@@ -257,3 +257,46 @@ final class DrumKitTabCardTests: XCTestCase {
         try ["drumKitCard", "drumCardSectionLabel", "drumKitOutputsRow", "drumDropDown", "drumMainSelector", "drumKitCell", "drumNoteStack"].map { try function($0) }.joined(separator: "\n")
     }
 }
+
+/// DRUM KIT TAB §7 tests 9–10 — the header (MELODIC | DRUM after undo and redo at the masters' size; DRUM mode hides the harmony
+/// button, HOLD and LATCH) and the drum tab names.
+final class DrumKitTabHeaderTests: XCTestCase {
+
+    // 9. Header.
+    func testHeader() throws {
+        typealias HM = EuclideousHeaderMetrics
+        XCTAssertEqual(HM.modeSwitchW, HM.masterW, "the masters' size (124 wide; drawn 24 tall like a master)")
+        XCTAssertEqual(HM.modeSwitchSegW[0] + HM.modeSwitchSegW[1] + 2 * HM.modeSwitchInset, HM.modeSwitchW, accuracy: 1e-9)
+        XCTAssertEqual(HM.modeSwitchSegW[0] / HM.modeSwitchSegW[1], 150.0 / 130.0, accuracy: 1e-9, "MELODIC : DRUM as the canvas's 150 : 130")
+        // BRAND carries it now; UTILITIES no longer does
+        let full = euclideousHeaderGroupWidths(compact: false), bare = euclideousHeaderGroupWidths(compact: false, modeSwitch: false)
+        XCTAssertEqual(full.brand - bare.brand, HM.modeSwitchLead + HM.modeSwitchW, accuracy: 1e-9)
+        XCTAssertEqual(full.utilities, bare.utilities)
+        // the references keep their header layouts: A at 1190 landscape, B at 814 portrait
+        XCTAssertEqual(euclideousPageLayout(size: EuclideousScaleToFit.landscapeRef).headerKind, .a)
+        XCTAssertEqual(euclideousPageLayout(size: EuclideousScaleToFit.portraitRef).headerKind, .b)
+        // the view: right after redo in BRAND (before anything else), out of UTILITIES; DRUM mode skips NOTES (the harmony button + HOLD/LATCH)
+        let brand = try DrumKitTabCardTests.function("headerBrand")
+        let redo = try XCTUnwrap(brand.range(of: "accessibilityLabel(\"Redo\")")), sw = try XCTUnwrap(brand.range(of: "headerModeSwitch()"))
+        XCTAssertLessThan(redo.lowerBound, sw.lowerBound, "after undo and redo")
+        XCTAssertFalse(try DrumKitTabCardTests.function("headerUtilities").contains("headerModeSwitch()"))
+        let header = try DrumKitTabCardTests.function("fourfoldHeader")
+        XCTAssertTrue(header.contains("if !sessionDrum {"), "the harmony button, HOLD and LATCH aren't drawn in DRUM mode")
+        // switching mode never touches HOLD / LATCH (page state, not the lines): back to MELODIC restores them as they were
+        let m = (0..<4).map { _ in EuclidLine() }
+        let back = euclideousSetSessionMode(euclideousSetSessionMode(m, drum: true), drum: false)
+        XCTAssertEqual(back.map { $0.laneModeResolved }, [.melodic, .melodic, .melodic, .melodic])
+        XCTAssertFalse(try DrumKitTabCardTests.function("headerModeSwitch").contains("holdLatch"), "the switch writes only the lanes")
+    }
+
+    // 10. Tabs: DRUM mode reads KIT · EUCLID · VELOCITY · SWAP · RESETS · FILL · ALT · MIX; the panel VELOCITY · KIT; MELODIC unchanged.
+    func testTabs() {
+        let strip = euclideousLaneStripOrder(answerVisible: false)
+        XCTAssertEqual(strip.map { $0.label(drum: true) }, ["KIT", "EUCLID", "VELOCITY", "SWAP", "RESETS", "FILL", "ALT", "MIX"])
+        XCTAssertEqual(strip.map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "STACK", "RESETS", "FILL", "ALT", "MIX"], "MELODIC as built")
+        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false).map { $0.label(drum: true) }, ["VELOCITY", "KIT"], "release: no DRUM grid tab")
+        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "STACK"])
+        XCTAssertEqual(EuclideousPageTab.pool.spokenName(drum: true), "Kit")
+        XCTAssertEqual(EuclideousPageTab.notes.spokenName(drum: true), "Swap")
+    }
+}
