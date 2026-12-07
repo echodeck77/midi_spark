@@ -14894,13 +14894,18 @@ func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> Euclide
 }
 
 /// DRUM KIT §6.1 / §6.3 the drop-downs' VoiceOver labels: "Template, BEATHAWK" / "Template, lane 1"; "Kit, lane 1" / "Kit, hats and cymbals" / "Kit, custom".
+/// DRUM KIT TAB §6.1 (2026-12-07): "Drum template, HAMMERHEAD" (the effective template's name), adding ", following lane n" when it comes
+/// from another lane (the leader or a LANE n link). The KIT drop-down: "Kit template, HAMMERHEAD" (the loaded row, "… 9–16" for a second
+/// half), "Kit, custom" after a note edit, "Kit, lane n" when the kit comes from another lane. Names as displayed (the ferry's spelling).
 func euclideousDrumTemplateSpoken(_ lines: [EuclidLine], lane: Int) -> String {
-    if let n = euclideousDrumTemplateSourceLane(lines, lane: lane) { return "Template, lane \(n + 1)" }
-    return "Template, " + euclideousDrumTemplateName(euclideousDrumEffectiveTemplate(lines, lane: lane))
+    let name = "Drum template, " + euclideousDrumTemplateName(euclideousDrumEffectiveTemplate(lines, lane: lane))
+    if let n = euclideousDrumTemplateSourceLane(lines, lane: lane) { return name + ", following lane \(n + 1)" }
+    return name
 }
 func euclideousDrumKitSpoken(_ lines: [EuclidLine], lane: Int) -> String {
     if let n = euclideousDrumKitSourceLane(lines, lane: lane) { return "Kit, lane \(n + 1)" }
-    return "Kit, " + euclideousDrumKitLabel(lines, lane: lane).replacingOccurrences(of: " · ", with: " and ").lowercased()
+    guard lane >= 0, lane < lines.count, euclideousDrumKitLoadedHalf(lines[lane]) != nil else { return "Kit, custom" }
+    return "Kit template, " + euclideousDrumKitLabel(lines, lane: lane)
 }
 
 /// DRUM KIT §4.1 the TEMPLATE drop-down's template rows: ALL NOTES, GENERAL MIDI, then every device template in ONE alphabetical run

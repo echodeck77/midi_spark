@@ -9814,6 +9814,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .onTapGesture { drumDropDownOpen = (drumDropDownOpen?.lane == idx && drumDropDownOpen?.kind == kind) ? nil : (idx, kind) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(kind == 0 ? euclideousDrumTemplateSpoken(drumKitLines, lane: idx) : euclideousDrumKitSpoken(drumKitLines, lane: idx))
+        .accessibilityHint("Opens a list")   // DRUM KIT TAB §6.1
         .accessibilityAddTraits(.isButton)
     }
 

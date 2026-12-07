@@ -241,11 +241,14 @@ final class DrumKitTests: XCTestCase {
     // 6.x VoiceOver strings (§6.1 / §6.3).
     func testSpoken() {
         var L = drumLines()
-        XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 0), "Template, ALL NOTES")
+        // DRUM KIT TAB §6.1
+        XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 0), "Drum template, ALL NOTES")
+        XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit template, ALL NOTES")
         L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "volca-beats")
-        XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit, volca beats 1–8")
+        XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit template, " + euclideousDrumKitRowName(template: "volca-beats", half: 1))
         XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 1), "Kit, lane 1")
-        XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 1), "Template, lane 1")
+        L = euclideousDrumChooseTemplate(L, lane: 0, id: "volca-beats")
+        XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 1), "Drum template, " + euclideousDrumTemplateName("volca-beats") + ", following lane 1")
         L = euclideousDrumEditKitNote(L, lane: 0, slot: 0, note: 35)
         XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit, custom")
     }
