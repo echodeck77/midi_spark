@@ -13070,3 +13070,26 @@ Branch `feature/drum-kit-tab` off main; Paul chose option A (land each green ste
   A dev session that set it opens with template-less lanes at ALL NOTES.
 - **§6:** "Drum template, X[, following lane n]", "Kit template, X" / "Kit, custom" / "Kit, lane n"; headings Drum/Kit; output groups.
 - Tests: `DrumKitTabTests` (1–5), `DrumKitTabCardTests` (6–8), `DrumKitTabHeaderTests` (9–10), `DrumKitTabGlobalTemplateTests` (11).
+
+## DRUM VELOCITY TAB (2026-12-08; branch `feature/drum-riff` — NOT on main, nothing shipped)
+Ferry text + decisions: `Docs/ferry-drum-velocity-tab.md`; findings: `Docs/drum-velocity-tab-findings.md`. Commits: step 1 `9f727f7e`,
+step 2 `6b5391a1`, step 3 `533bcc31`, step 4 `d78a543a`, step 5/6 `628af625`, docs (this entry).
+- **Model (§1):** `EuclidLine.drumVelLevel/Accent` (70/100), `kitVelLevel/Accent` (60/90), the KIT walk `kitRiffDirection/Every/Len/Shift/Stride/Flip`
+  (copied from the DRUM walk on decode of a DRUM lane without them, and by `euclideousSetSessionMode` on switching to DRUM). Pure functions in
+  `Derivations.swift` `// MARK: - DRUM VELOCITY TAB`: `euclideousDrumWalkColumn` (STRIDE), `euclideousDrumVelocity`, `EuclideousDrumWalk`
+  (+ `column(atMusicalBeat:…)`, the ONE display reader, anchored as the engine), cycle readout, pushing setters, summary/spoken strings.
+- **Engine (§2):** every DRUM lane takes the walk path (`drumRiffIn` unread). MAIN / FILL MAIN / 3RD / LAND by the DRUM walk; SWAP / LAYER /
+  MISSES / FILL 2ND by the KIT walk; emitted at rank 0 ⇒ ladder, flam/roll, ghost, INTENSITY, VARIATION never applied. Decision 2: × MIX VEL
+  ÷ 127 after (`euclideousDrumMixScaled`); both parts' MIX VEL default 127 on DRUM lanes (`drumVelResolved` / `drumNotesVelResolved`). An ALT
+  VEL pill takes the MIX VEL's place. Live word `Router.drumLiveVel` (UInt64, lane·2 + kit bytes, the SENT velocity after accent/kit
+  stages) + `drumLiveKitNotes`, → Kernel → `FourfoldAudioUnit.pollDrumLiveVel` → `fastPoll` → `meters.drumVel` (`DrumLiveVelModel`).
+  Golden identical; alloc audit 0 (Release).
+- **Tab (§3):** `drumVelTabContent` replaces `drumRiffTabContent` (kept, unmounted). Frames `euclideousDrumVelTabLayout` (sliders first:
+  32 tracks, growing to ≤ 44 on taller cards; strip rows 14; buttons 40; tile 52 × 32; others canvas × 0.53, text ≥ 9 pt). Whole-row
+  slider touch, one undo step per drag (a second touch within 0.4 s continues it, so a double-tap reset is ONE step). Tiles share
+  `euclideousRiffTileGeometry` with the melodic tile. Open/closed is @State, every lane opens closed.
+- **Displays (§4):** strip chips — text stays the main drum's pitch (§4.1: note chips unchanged); the gate is now each hit's velocity from the
+  DRUM walk with the engine's anchor (old display ignored SHIFT/FLIP, anchored at 0). Riff panel: a running DRUM lane's arrow = the DRUM walk's
+  column (`EuclideousDrumWalk.arrowSeat`); no KIT marker.
+- Tests: `DrumVelocityTabTests` (1–9), `DrumVelocityTabLayoutTests` (10–13), `DrumVelocityTabDisplayTests`; old DRUM tests moved to the new rules
+  (flam/roll ladder tests deleted with a pointer); UI screenshot `FourfoldScreenshotTests.testTheDrumVelocityTab`.
