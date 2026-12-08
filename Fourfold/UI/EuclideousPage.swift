@@ -7310,25 +7310,31 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .accessibilityAddTraits(.isButton)
     }
 
-    /// §3.7 / test 13: the riff tile — the MELODIC tile's cells (`riffMiniGridFill`, ON look) through the
-    /// shared geometry scaled into the frame; the riff as stored; `current` = this walk's playing column.
+    /// VELOCITY GRID §3.3 (replaces DRUM VELOCITY TAB 3.7's riff tile): the session velocity grid in the panel's look, cell for cell, scaled
+    /// (`euclideousVelocityTileGeometry`), no labels or footer; `current` = this walk's playing column, carrying the §3.3 playhead.
     private func drumWalkTile(_ line: EuclidLine, _ w: EuclideousDrumWalk, _ accent: Color, current: Int, width: CGFloat, height: CGFloat) -> some View {
-        let geo = euclideousRiffTileGeometryScaled(width: width, height: height)
-        let glyph = euclideousRiffGlyph(columns: 8, poly: false, stepRanks: effectiveMonoRanks, polyCovers: { _, _ in false }, invert: false, transpose: 0,
-                                        window: Set(0..<8), neverPlay: [], current: current)   // §3.7: the two tiles differ only in their playing cells (no per-walk LEN dimming)
-        return VStack(spacing: geo.gapY) {
-            ForEach((1...8).reversed(), id: \.self) { rank in
-                HStack(spacing: geo.gapX) {
-                    ForEach(0..<8, id: \.self) { col in
-                        RoundedRectangle(cornerRadius: geo.radius)
-                            .fill(riffMiniGridFill(isRiff: true, isHit: glyph.isHit(col: col, rank: rank), isCur: col == glyph.current, accent: accent))
-                            .frame(width: geo.cellW, height: geo.cellH)
-                            .opacity(glyph.opacity(col: col))
+        let geo = euclideousVelocityTileGeometry(width: width, height: height)
+        let grid = velocityGrid
+        let ink = Color(hex: 0xF2F4F7)
+        return ZStack(alignment: .topLeading) {
+            VStack(spacing: geo.gapY) {
+                ForEach((1...8).reversed(), id: \.self) { row in
+                    HStack(spacing: geo.gapX) {
+                        ForEach(0..<8, id: \.self) { col in
+                            let look = euclideousVelocityGridCellLook(row: row, level: grid[col])
+                            RoundedRectangle(cornerRadius: geo.radius).fill(Color(hex: look.rgb).opacity(look.opacity))
+                                .frame(width: geo.cellW, height: geo.cellH)
+                        }
                     }
                 }
             }
+            if let ph = euclideousVelocityTilePlayhead(column: current, geo: geo, height: height) {
+                RoundedRectangle(cornerRadius: euclideousVelocityTilePlayheadRadius).fill(ink.opacity(euclideousVelocityTilePlayheadFill))
+                    .overlay(RoundedRectangle(cornerRadius: euclideousVelocityTilePlayheadRadius).strokeBorder(ink.opacity(euclideousVelocityTilePlayheadStroke), lineWidth: euclideousVelocityTilePlayheadBorder))
+                    .frame(width: ph.width, height: ph.height).offset(x: ph.minX, y: ph.minY)
+            }
         }
-        .frame(width: width, height: height)
+        .frame(width: width, height: height, alignment: .topLeading)
     }
 
 

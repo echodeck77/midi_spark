@@ -188,3 +188,33 @@ final class VelocityGridPanelTests: XCTestCase {
         XCTAssertEqual(euclideousVelocityFooterSpoken(lane: 2, drum: true, first: 0, second: 7), "Lane 3, drum column 1, kit column 8")
     }
 }
+
+/// VELOCITY GRID §6 test 15: the VELOCITY tab buttons' tile (§3.3).
+final class VelocityGridTileTests: XCTestCase {
+    func testTileMatchesThePanelAndThePlayheadFollowsTheWalk() {
+        let r = euclideousVelocityTileRefLayout, g = euclideousVelocityTileGeometry(width: 52, height: 32)
+        let sx = 52 / r.gridSize.width, sy = 32 / r.gridSize.height
+        for col in 0..<8 { for row in 1...8 {
+            let panel = r.cellFrame(column: col, rank: row), tile = g.cell(col: col, rank: row)
+            XCTAssertEqual(tile.minX, (panel.minX - r.firstColumnX) * sx, accuracy: 0.001)
+            XCTAssertEqual(tile.minY, (panel.minY - r.gridTop) * sy, accuracy: 0.001)
+            XCTAssertEqual(tile.width, panel.width * sx, accuracy: 0.001); XCTAssertEqual(tile.height, panel.height * sy, accuracy: 0.001)
+        } }
+        XCTAssertEqual(g.cell(col: 7, rank: 1).maxX, 52, accuracy: 0.001); XCTAssertEqual(g.cell(col: 7, rank: 1).maxY, 32, accuracy: 0.001)
+        XCTAssertEqual(g.radius, 4 * min(sx, sy), accuracy: 1e-9)
+        XCTAssertNil(euclideousVelocityTilePlayhead(column: -1, geo: g, height: 32), "no playhead while the walk isn't playing")
+        // the playhead: column-wide, 3 taller than the tile, on the walk's column — STRIDE 3, and PING-PONG both ways
+        var w = EuclideousDrumWalk(); w.stride = 3
+        var seen: [Int] = []
+        for p in 0..<8 {
+            let c = w.column(positionSixteenths: Double(p), beatsPerBar: 4), ph = euclideousVelocityTilePlayhead(column: c, geo: g, height: 32)!
+            XCTAssertEqual(ph.minX, g.cell(col: c, rank: 1).minX, accuracy: 1e-9); XCTAssertEqual(ph.width, g.cellW, accuracy: 1e-9)
+            XCTAssertEqual(ph.height, 35, accuracy: 1e-9); XCTAssertEqual(ph.minY, -1.5, accuracy: 1e-9)
+            seen.append(c)
+        }
+        XCTAssertEqual(seen, [0, 3, 6, 1, 4, 7, 2, 5])
+        var pp = EuclideousDrumWalk(); pp.direction = .pingpong
+        let xs = (0..<16).map { euclideousVelocityTilePlayhead(column: pp.column(positionSixteenths: Double($0), beatsPerBar: 4), geo: g, height: 32)!.minX }
+        XCTAssertTrue(zip(xs, xs.dropFirst()).contains { $1 > $0 } && zip(xs, xs.dropFirst()).contains { $1 < $0 }, "ping-pong moves both ways")
+    }
+}

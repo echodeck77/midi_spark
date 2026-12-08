@@ -15150,6 +15150,24 @@ func euclideousVelocityFooterOpacity(secondWalk: Bool, current: Bool) -> Double 
 func euclideousVelocityLaneWalks(_ l: EuclidLine) -> (first: EuclideousDrumWalk, second: EuclideousDrumWalk) {
     l.laneModeResolved == .drum ? (l.drumWalk, l.kitWalk) : (l.riffVelWalk, l.stackVelWalk)
 }
+/// §3.3 the VELOCITY tab's button tile: the panel's velocity grid (`euclideousRiffPanelLayout` at the landscape reference: cells 35.58 × 25,
+/// gaps 4, radius 4) scaled cell for cell into `width` × `height` (52 × 32 as built), per axis; no labels, no footer.
+let euclideousVelocityTileRefLayout = euclideousRiffPanelLayout(box: CGSize(width: 380.67, height: 319))
+func euclideousVelocityTileGeometry(width: CGFloat, height: CGFloat) -> EuclideousRiffTileGeometry {
+    let r = euclideousVelocityTileRefLayout
+    let sx = width / r.gridSize.width, sy = height / r.gridSize.height
+    return EuclideousRiffTileGeometry(cellW: r.cellW * sx, cellH: r.cellH * sy, gapX: r.colGap * sx, gapY: EuclideousRiffPanelMetrics.rowGap * sy,
+                                      radius: euclideousVelocityGridCellRadius * min(sx, sy))
+}
+/// §3.3 the playhead on the tile: the playing column's width, 3 taller than the tile (1.5 over each edge), radius 4, fill #F2F4F7 at 18 %
+/// with a 2 inner border of #F2F4F7 at 75 %. nil while the walk isn't playing (column < 0).
+func euclideousVelocityTilePlayhead(column c: Int, geo: EuclideousRiffTileGeometry, height: CGFloat) -> CGRect? {
+    guard c >= 0, c < 8 else { return nil }
+    return CGRect(x: CGFloat(c) * (geo.cellW + geo.gapX), y: -1.5, width: geo.cellW, height: height + 3)
+}
+let euclideousVelocityTilePlayheadRadius: CGFloat = 4, euclideousVelocityTilePlayheadBorder: CGFloat = 2
+let euclideousVelocityTilePlayheadFill = 0.18, euclideousVelocityTilePlayheadStroke = 0.75
+
 /// §5.2/§5.3 VoiceOver strings.
 func euclideousVelocityGridColumnSpoken(_ c: Int) -> String { "Velocity column \(c + 1)" }
 func euclideousVelocityGridLevelSpoken(_ v: Int) -> String { "level \(v)" }
