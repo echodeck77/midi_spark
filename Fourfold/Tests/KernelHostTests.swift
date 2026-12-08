@@ -315,6 +315,10 @@ final class KernelHostTests: XCTestCase {
             h.playing = false; h.render(512)   // stop + flush, on the render thread
             renderDone.signal()
         }
+        // A secondary Thread gets 512 KB by default; the DEBUG render chain (Kernel.render → Router.process → … → emitHit)
+        // is ≈460 KB of static frames alone under Xcode 26.6 (Release ≈130 KB, Scripts/debug-frame-sizes.py, 2026-12-06),
+        // so the default overflowed the guard page (SIGBUS) before the first window finished. This test vets races, not depth.
+        renderer.stackSize = 1 << 20
         // Poll the diag on a third thread (benign UI-feed race, the thing TSan vets).
         let poller = Thread { while !isStopped() { _ = h.kernel.diag; usleep(10_000) } }
         renderer.start(); poller.start()

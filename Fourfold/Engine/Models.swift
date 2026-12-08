@@ -912,6 +912,9 @@ struct EuclidLine: Codable, Equatable {
     var swapPassFirst: Bool? = nil
     var swapPassMid: Bool? = nil
     var swapPassLast: Bool? = nil
+    // DRUM COUNT AMENDMENT 2 (2026-12-06, §1.1): on MISSES the second drum fires only on rests in the chosen REGION(s) of the lane's phrase — INNER (rests BETWEEN the first and last hit of the cycle, the interior gaps) and/or OUTER (rests BEFORE the first hit or AFTER the last, the lead-in + tail). Additive-Optional, two combinable flags; §1.2 default (both nil) ⇒ both ⇒ every rest (= today's MISSES). At least one resolves true (the UI keeps one lit). FIRST/MID/LAST have no musical meaning for rests, so MISSES uses this pair instead.
+    var swapMissInner: Bool? = nil
+    var swapMissOuter: Bool? = nil
     var swapCountResolved: EuclideousSwapCount { swapCount ?? .hits }
     var swapWhichResolved: EuclideousSwapWhich { swapWhich ?? .first }   // kept for the migration input only
     var swapDelayResolved: Int { max(0, min(15, Int(swapDelay ?? 0))) }
@@ -920,6 +923,10 @@ struct EuclidLine: Codable, Equatable {
     var swapPassFirstResolved: Bool { swapPassAllNil ? true : (swapPassFirst ?? false) }
     var swapPassMidResolved: Bool { swapPassAllNil ? false : (swapPassMid ?? false) }
     var swapPassLastResolved: Bool { swapPassAllNil ? false : (swapPassLast ?? false) }
+    // AMENDMENT 2 §1.2: both nil ⇒ both true (every rest, = today); otherwise each is its own flag (nil ⇒ false). The UI keeps at least one lit, so an all-false state never reaches here.
+    private var swapMissAllNil: Bool { swapMissInner == nil && swapMissOuter == nil }
+    var swapMissInnerResolved: Bool { swapMissAllNil ? true : (swapMissInner ?? false) }
+    var swapMissOuterResolved: Bool { swapMissAllNil ? true : (swapMissOuter ?? false) }
     var swapOnResolved: Bool { swapOn ?? false }
     var swapModeResolved: EuclideousSwapMode { swapMode ?? .swap }
     func swapNoteResolved(lane: Int) -> UInt8 { swapNote.map { min(127, $0) } ?? EuclidLine.swapNoteDefault(lane: lane) }
@@ -980,14 +987,31 @@ struct EuclidLine: Codable, Equatable {
     // NOT threaded through the SnapshotBuilder EuclidLine literal.
     var drumRiffIn: Bool? = nil                        // §1.2 default true — the lane opts IN to the riff
     var drumRiffEvery: EuclideousDrumRiffEvery? = nil  // §1.2 default S16 — the host-clock division
-    var drumRungLo: Int? = nil                         // §1.2 default 3 — the rung for riff rank 1 (DRUM range MIN)
-    var drumRungHi: Int? = nil                         // §1.2 default 6 — the rung for riff rank 8 (DRUM range MAX)
-    var swapRungLo: Int? = nil                         // §1.2 default 3 — the second drum's range MIN
-    var swapRungHi: Int? = nil                         // §1.2 default 6 — the second drum's range MAX
+    var drumRungLo: Int? = nil                         // default 1 (Paul 2026-12-07; was §1.2's 3) — the rung for riff rank 1 (DRUM range MIN)
+    var drumRungHi: Int? = nil                         // default 8 (Paul 2026-12-07; was §1.2's 6) — the rung for riff rank 8 (DRUM range MAX)
+    var swapRungLo: Int? = nil                         // default 1 (Paul 2026-12-07; was 3) — the second drum's range MIN
+    var swapRungHi: Int? = nil                         // default 8 (Paul 2026-12-07; was 6) — the second drum's range MAX
     // DRUM POOL ferry (2026-12-05) §1.1: a DRUM lane's pool of 8 drums + which are lit. Additive-Optional, saved; NOT lane-lock.
     // Read at EMIT (baked into EuclideousKitSnap, like swapNote). No migration (§0.2) — nil decodes to the §1.2 per-lane GM defaults.
     var drumPool: [UInt8]? = nil                       // §1.1 8 notes 0…127; nil ⇒ euclideousDrumPoolDefault(lane)
-    var drumPoolLit: [Bool]? = nil                     // §1.1 8 flags, ≥1 true; nil ⇒ the §1.2 single lit rank per lane
+    var drumPoolLit: [Bool]? = nil                     // §1.1 8 flags; nil ⇒ the §1.2 single lit rank per lane. An explicit all-false is a legitimate EMPTY pool (the second drum is then silent); the old "≥1 true" invariant was retired 2026-12-06 so the STACK grid can clear every rank.
+    // DRUM KIT ferry (2026-12-06) §1.1: per-lane TEMPLATE + KIT choice. Additive-Optional, saved; NOT lane-lock. Read on the MAIN thread only
+    // (SnapshotBuilder bakes the effective kit; the render thread never sees these). Resolved ONLY through the `euclideousDrumEffective*` functions
+    // (Derivations.swift `// MARK: - DRUM KIT`) — never read `drumTemplate` directly for a lane's template: a lane may follow or link.
+    var drumTemplate: String? = nil                    // §1.1 a template id ("all" = ALL NOTES, "gm", a table row); nil ⇒ ALL NOTES (DRUM KIT TAB §1.2; was GENERAL MIDI)
+    var drumTemplateLink: Int? = nil                   // §1.1 templateSource: nil = OWN, 0…3 = LANE n+1
+    var drumKitID: String? = nil                       // §1.1 kitSource BUILTIN id / "custom"; nil ⇒ the template's own kit
+    var drumKitLink: Int? = nil                        // §1.1 kitSource LANE n+1 (0…3); nil = not linked
+    var drumKitTouched: Bool? = nil                    // §1.3 nil ⇒ "a stored pool counts as set up" (see `drumKitTouchedResolved`)
+    var drumTemplateTouched: Bool? = nil               // §1.3 nil ⇒ false
+    // DRUM KIT TAB ferry (2026-12-07) §1.1: the KIT's own template (filters the eight kit selectors; `drumTemplate` now filters the
+    // main drum only). nil ⇒ ALL NOTES (§1.2). Never read directly for a lane's kit template — `euclideousDrumEffectiveKitTemplate`.
+    var drumKitTemplate: String? = nil   // stored as `drumKitTemplate`: the key "kitTemplate" already belongs to the old KIT lane (KIT TEMPLATES ferry, :862)
+    var drumTemplateResolvedOwn: String { drumTemplate ?? euclideousDrumTemplateAllNotes }   // DRUM KIT TAB §1.2: nil ⇒ ALL NOTES (was GENERAL MIDI)
+    var drumKitTemplateResolvedOwn: String { drumKitTemplate ?? euclideousDrumTemplateAllNotes }
+    // A pool edited before this ferry (drumPool stored, flag absent) counts as set up, so it is never silently replaced by a leader's kit.
+    var drumKitTouchedResolved: Bool { drumKitTouched ?? (drumPool != nil) }
+    var drumTemplateTouchedResolved: Bool { drumTemplateTouched ?? false }
     var riffNudgeResolved: Int { max(-20, min(20, riffNudge ?? 0)) }
     var stackNudgeResolved: Int { max(-20, min(20, stackNudge ?? 0)) }
     // FILL · DRUMS resolvers (§1.1/§1.2).
@@ -997,10 +1021,10 @@ struct EuclidLine: Codable, Equatable {
     // DRUM RIFF resolvers (§1.2 defaults; a malformed stored rung folds into 1…8).
     var drumRiffInResolved: Bool { drumRiffIn ?? true }
     var drumRiffEveryResolved: EuclideousDrumRiffEvery { drumRiffEvery ?? .s16 }
-    var drumRungLoResolved: Int { max(1, min(8, drumRungLo ?? 3)) }
-    var drumRungHiResolved: Int { max(1, min(8, drumRungHi ?? 6)) }
-    var swapRungLoResolved: Int { max(1, min(8, swapRungLo ?? 3)) }
-    var swapRungHiResolved: Int { max(1, min(8, swapRungHi ?? 6)) }
+    var drumRungLoResolved: Int { max(1, min(8, drumRungLo ?? 1)) }   // Paul 2026-12-07: full range 1…8 by default (was 3…6 ⇒ the top riff rank played 95, not 127)
+    var drumRungHiResolved: Int { max(1, min(8, drumRungHi ?? 8)) }
+    var swapRungLoResolved: Int { max(1, min(8, swapRungLo ?? 1)) }
+    var swapRungHiResolved: Int { max(1, min(8, swapRungHi ?? 8)) }
     // DRUM POOL resolvers. The default is now the SESSION TEMPLATE's own ranks sorted ascending (Paul 2026-12-06): every slot a
     // real device voice, lowest→highest — no empty/off-template higher voices (the old per-lane GM energy order is retired).
     // `template` nil ⇒ GM (the historical shape). An explicitly-stored pool is kept verbatim regardless of template.
@@ -1009,7 +1033,7 @@ struct EuclidLine: Codable, Equatable {
         return euclideousDrumPoolDefault(lane: lane, template: template)
     }
     func drumPoolLitResolved(lane: Int, template: String? = nil) -> [Bool] {
-        if let l = drumPoolLit, l.count == 8, l.contains(true) { return l }
+        if let l = drumPoolLit, l.count == 8 { return l }   // an explicit all-false is a legitimate EMPTY pool now (2026-12-06); only nil falls back to the default single lit rank
         return euclideousDrumPoolLitDefault(lane: lane, template: template)
     }
     /// §1.4 — a DRUM lane's neutral fill (⇒ `fillRuns` false ⇒ no fill region): MAIN only, RUN, plus the shared fields at their
@@ -1669,6 +1693,9 @@ extension EuclidLine {
         if swapPassFirst == nil, swapPassMid == nil, swapPassLast == nil, let w = swapWhich {
             swapPassFirst = (w == .first); swapPassLast = (w == .last)
         }
+        // DRUM COUNT AMENDMENT 2 (§1.1/§1.2): the two combinable MISSES region picks. Both nil ⇒ both (every rest, = today) via the resolver; no migration needed (a pre-amendment MISSES lane fired on every rest, which both-on reproduces exactly).
+        swapMissInner = (try? c.decodeIfPresent(Bool.self, forKey: .swapMissInner)).flatMap { $0 }
+        swapMissOuter = (try? c.decodeIfPresent(Bool.self, forKey: .swapMissOuter)).flatMap { $0 }
         ladderRoles = (try? c.decodeIfPresent([EuclideousDrumRole].self, forKey: .ladderRoles)).flatMap { $0 }   // DRUM LADDER (§1.1): nil ⇒ the default ladder
         dyn = (try? c.decodeIfPresent(UInt8.self, forKey: .dyn)).flatMap { $0 }
         // DRUM GRID (§1.2): the custom decoder must read each puck field, or a latched puck is lost on load.
@@ -1741,6 +1768,18 @@ extension EuclidLine {
         // DRUM POOL ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — nil ⇒ the §1.2 per-lane GM defaults.
         drumPool = (try? c.decodeIfPresent([UInt8].self, forKey: .drumPool)).flatMap { $0 }
         drumPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .drumPoolLit)).flatMap { $0 }
+        // DRUM KIT ferry §1.1: tolerant decode; a link outside 0…3 is dropped.
+        drumTemplate = (try? c.decodeIfPresent(String.self, forKey: .drumTemplate)).flatMap { $0 }
+        drumTemplateLink = (try? c.decodeIfPresent(Int.self, forKey: .drumTemplateLink)).flatMap { $0 }.flatMap { (0...3).contains($0) ? $0 : nil }
+        drumKitID = (try? c.decodeIfPresent(String.self, forKey: .drumKitID)).flatMap { $0 }
+        drumKitLink = (try? c.decodeIfPresent(Int.self, forKey: .drumKitLink)).flatMap { $0 }.flatMap { (0...3).contains($0) ? $0 : nil }
+        drumKitTouched = (try? c.decodeIfPresent(Bool.self, forKey: .drumKitTouched)).flatMap { $0 }
+        drumTemplateTouched = (try? c.decodeIfPresent(Bool.self, forKey: .drumTemplateTouched)).flatMap { $0 }
+        // DRUM KIT TAB §1.3 (the ferry's one migration): a lane saved before kitTemplate existed takes its drumTemplate, so its kit keeps
+        // the filter it had. Every writer of drumTemplate also writes kitTemplate explicitly (`euclideousDrumWriteTemplates`), so a
+        // document saved from now on always carries the key when drumTemplate is set, and the copy never re-fires on a round trip.
+        if c.contains(.drumKitTemplate) { drumKitTemplate = (try? c.decodeIfPresent(String.self, forKey: .drumKitTemplate)).flatMap { $0 } }
+        else { drumKitTemplate = drumTemplate }
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.
         notesLitOrder = nil
@@ -2143,10 +2182,15 @@ struct EuclideousRiff: Codable, Equatable {
     // length instead (caught by this feature's own migration test failing against the naive `ranks: []`
     // before this helper existed).
     static var empty: EuclideousRiff { EuclideousRiff(steps: 8, ranks: [Int](repeating: 0, count: 8)) }
-    var ranksResolved: [Int] {
+    /// Paul 2026-12-07: in a DRUM session the riff is the VELOCITY grid, and an unwritten one defaults to 8 7 6 5 8 7 6 5 (loud on
+    /// the beat, falling away); a MELODIC session keeps the ascending figure. The riff is shared, so this follows the session's mode.
+    static let drumDefaultShape = [8, 7, 6, 5, 8, 7, 6, 5]
+    var ranksResolved: [Int] { ranksResolved(drum: false) }
+    func ranksResolved(drum: Bool) -> [Int] {
         let n = stepsResolved
-        var r = ranks ?? (0..<n).map { Self.defaultShape[$0 % Self.defaultShape.count] }
-        if r.count < n { r += (r.count..<n).map { Self.defaultShape[$0 % Self.defaultShape.count] } }
+        let shape = drum ? Self.drumDefaultShape : Self.defaultShape
+        var r = ranks ?? (0..<n).map { shape[$0 % shape.count] }
+        if r.count < n { r += (r.count..<n).map { shape[$0 % shape.count] } }
         if r.count > n { r = Array(r.prefix(n)) }
         return r
     }
@@ -4474,8 +4518,9 @@ struct PluginState: Codable, Equatable {
     // DRUM TEMPLATE ON HARMONY (ferry 2026-12-04): the session-global drum machine template id. nil ⇒ ALL NOTES
     // (no filter, 0–127 — the new-session default); "gm" ⇒ GENERAL MIDI; else a `KitTemplates` id. It filters every
     // drum pitch selector (ascending), shows in the header, and titles the all-drum HARMONY page. Saved with the session.
+    // DRUM KIT TAB §5 (2026-12-07): the session-wide template is GONE — nothing reads this field; it only decodes and round-trips so an old
+    // session still opens. Each lane's own `drumTemplate` / `drumKitTemplate` (nil ⇒ ALL NOTES) is the only template.
     var euclideousDrumTemplate: String? = nil
-    var euclideousDrumTemplateResolved: String { euclideousDrumTemplate ?? "gm" }   // DRUM POOL ferry (2026-12-05) §5.1: the session template defaults to GM (was ALL NOTES). nil ⇒ GM (no migration; old sessions re-filter to GM, Paul 2026-12-05). ALL NOTES is now stored EXPLICITLY ("all"), never nil.
     // ONE GLOBAL RIFF/NOTE SOURCE (Paul 2026-10-12, second same-day ferry) — SUPERSEDES the per-lane
     // `EuclidLine.sourceMode` (now decode-only, kept only as this migration's own source of old data; the
     // render path never reads it again). MIGRATION: an old doc carries 4 independent per-lane values —
@@ -4713,6 +4758,8 @@ struct PluginState: Codable, Equatable {
     /// the matching switch of the RESOLVED plan (the old engine ANDed them), then the four switches are written true (the fields stay decodable; nothing writes them again). Not an undo step. Idempotent and `==`-neutral for a document whose switches
     /// already resolve all true (the function returns without touching it); materialises the four default lines when a switch was off and the document holds none. Run at every document entry: the session setter, `PresetStore.decode`,
     /// a factory preset's `make()`, the AU's initial document. Returns whether anything changed.
+    // DRUM KIT TAB §5.2 (2026-12-07): `normalizeDrumTemplatesAtLoad` (DRUM KIT §1.4 — copied the session template onto template-less lanes)
+    // is removed with the session template: it was the field's last reader. A dev-build session that set it opens with those lanes at ALL NOTES.
     @discardableResult mutating func normalizeSourcesAtLoad() -> Bool {
         let plan = sourcePlanResolved
         let panel = euclideousPanelSwitches(plan)
@@ -5173,7 +5220,7 @@ struct EuclideousUndoSnapshot: Equatable {
     var resetSpanBars: Int
     var keyRoot: Int
     var keyType: ScaleType
-    var drumTemplate: String   // DRUM TEMPLATE ON HARMONY (2026-12-04): the session drum template id ("all" = ALL NOTES)
+    // DRUM KIT TAB §5.2 (2026-12-07): the session drum template left the snapshot with the field's last reader (each lane's own is in `lines`).
     // CHORDS GRID ferry (2026-10-24) replaced the single `chords` grid with 4 progressions + which plays.
     var chordSets: [MachineParams]
     var activeChordSet: Int

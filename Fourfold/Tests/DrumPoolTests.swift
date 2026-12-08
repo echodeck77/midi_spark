@@ -8,15 +8,15 @@ final class DrumPoolTests: XCTestCase {
     // lowest→highest (no empty / off-template higher voices), the SAME palette for every lane. nil ⇒ GM.
     func testDefaults() {
         let gm: [UInt8] = [36, 37, 38, 39, 42, 44, 46, 49]   // gmRanks sorted
-        let tr909: [UInt8] = [36, 37, 38, 39, 42, 43, 46, 49]
+        let tr909: [UInt8] = [36, 37, 38, 39, 42, 43, 46, 47]   // DRUM KIT TAB §2.2 (2026-12-07): a device's FIRST EIGHT notes ascending (was its 8 ranks sorted, which had CRASH 49)
         for lane in 0..<4 {
             XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: nil), gm, "nil ⇒ GM, ascending")
             XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "all"), gm, "ALL NOTES ⇒ GM kit")
             XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "gm"), gm)
-            XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "tr909"), tr909, "a non-GM template uses ITS ranks sorted")
+            XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "tr909"), tr909, "a device loads its first eight notes")
             XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "tr909").sorted(), tr909, "ascending")
             // every slot is a real template voice (nothing off-template / empty)
-            let set = Set(euclideousKitTemplate(id: "tr909").notes)
+            let set = Set(euclideousKitTemplate(id: "tr909").keys.map { $0.note })
             XCTAssertTrue(euclideousDrumPoolDefault(lane: lane, template: "tr909").allSatisfy { set.contains($0) })
         }
         // the lit rank per lane = the slot nearest the historical default second drum (35/37/46/38 = kick/rim/open-hat/snare)
@@ -31,6 +31,18 @@ final class DrumPoolTests: XCTestCase {
         XCTAssertEqual(l.drumPoolLitResolved(lane: 2, template: "gm"), euclideousDrumPoolLitDefault(lane: 2, template: "gm"))
         let back = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(EuclidLine()))
         XCTAssertNil(back.drumPool); XCTAssertEqual(back.drumPoolResolved(lane: 0, template: "gm"), gm)
+    }
+
+    // 2026-12-06 — an explicitly-cleared pool (all-false) is a legitimate EMPTY state the resolver PRESERVES (so the STACK grid
+    // can show zero lit); only a nil (never-set) pool falls back to the default single lit rank.
+    func testEmptyLitPoolResolvesToEmpty() {
+        var cleared = EuclidLine(); cleared.drumPoolLit = [Bool](repeating: false, count: 8)
+        XCTAssertEqual(cleared.drumPoolLitResolved(lane: 0, template: "gm"), [Bool](repeating: false, count: 8), "an explicit all-false persists (empty pool)")
+        var fresh = EuclidLine(); fresh.drumPoolLit = nil
+        XCTAssertTrue(fresh.drumPoolLitResolved(lane: 0, template: "gm").contains(true), "nil still defaults to a single lit rank")
+        // a cleared pool survives a round-trip as all-false (not re-filled to the default on decode)
+        let back = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(cleared))
+        XCTAssertEqual(back.drumPoolLitResolved(lane: 0, template: "gm"), [Bool](repeating: false, count: 8), "the empty pool round-trips")
     }
 
     // §8.3 one voice + §2.3: with one lit rank, every note is that rank's pool note, at any s.

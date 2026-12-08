@@ -168,7 +168,7 @@ final class FourfoldAccessibilityTests: XCTestCase {
     func testAuditStackGridLandscape() { screen("stack grid", landscape: true) { $0.buttons["Stack"].firstMatch.tap() } }
     func testAuditNotesTabPortrait() { screen("lane tab NOTES", landscape: false, laneTab("Stack, ")) }
     // ANSWER tab removed (Paul 2026-11-25): the ANSWER audits are gone (no tab to reach).
-    func testAuditPoolTabPortrait() { screen("lane tab LANE MODE", landscape: false, laneTab("Lane Mode, ")) }   // POOL → INPUTS → LANE MODE (2026-11-25): NOW · SOURCES · MIDI · CANON
+    func testAuditPoolTabPortrait() { screen("lane tab LANE MODE", landscape: false, laneTab("Pool, ")) }   // POOL → INPUTS → LANE MODE (2026-11-25): NOW · SOURCES · MIDI · CANON
     func testAuditPresetsPortrait()  { screen("presets", landscape: false, open("Presets", expect: "PRESETS")) }
     func testAuditSwingPortrait()    { screen("swing", landscape: false, open("Swing, straight", expect: "SWING")) }
     func testAuditSettingsPortrait() { screen("settings", landscape: false) { $0.buttons["Settings"].tap() } }
@@ -180,7 +180,7 @@ final class FourfoldAccessibilityTests: XCTestCase {
     func testAuditRatchLandscape()    { screen("page RATCH", landscape: true) { $0.buttons["Ratchet"].tap() } }   // RATCH tab ferry (2026-10-28)
     func testAuditRiffTabLandscape()  { screen("lane tab RIFF", landscape: true, laneTab("Riff, ")) }
     func testAuditNotesTabLandscape() { screen("lane tab NOTES", landscape: true, laneTab("Stack, ")) }
-    func testAuditPoolTabLandscape() { screen("lane tab LANE MODE", landscape: true, laneTab("Lane Mode, ")) }   // POOL → INPUTS → LANE MODE (2026-11-25)
+    func testAuditPoolTabLandscape() { screen("lane tab LANE MODE", landscape: true, laneTab("Pool, ")) }   // POOL → INPUTS → LANE MODE (2026-11-25)
     func testAuditPresetsLandscape()  { screen("presets", landscape: true, open("Presets", expect: "PRESETS")) }
     func testAuditSwingLandscape()    { screen("swing", landscape: true, open("Swing, straight", expect: "SWING")) }
     func testAuditSettingsLandscape() { screen("settings", landscape: true) { $0.buttons["Settings"].tap() } }

@@ -39,9 +39,11 @@ struct EuclideousMixV2Input {
     /// EMITTER TOKEN ferry (2026-11-07): is output A–D muted (its MUTE-tab gate has any cell cleared, `hasMute`)? Drives the emitter's muted look (§3.4), the wires' dashed/clipped look (§4.2) and the routing circles' routed-muted look (§2.3).
     var outputMuted: [Bool] = [false, false, false, false]
     /// DRUM TEMPLATE ON HARMONY (2026-12-04): the session template's note set (nil ⇒ ALL NOTES). A drum pitch tile off this set draws dashed + dimmed (the "MIX glyph" off-template look).
-    var drumTemplateSet: [UInt8]? = nil
+    var drumTemplateSets: [[UInt8]?] = [nil, nil, nil, nil]   // DRUM KIT ferry: per lane
     /// Paul 2026-12-06: the session template ID — so the SECOND-drum pitch tile resolves the pool note against the active template (its default pool is the template's ranks), not the GM fallback.
-    var drumTemplate: String? = nil
+    var drumTemplates: [String] = []                            // DRUM KIT ferry: per lane (effective template id)
+    var kitTemplateSets: [[UInt8]?] = [nil, nil, nil, nil]          // DRUM KIT TAB §2.4: per lane, the KIT's template filter (the second drum's tile)
+    var drumKits: [[UInt8]] = []                                // DRUM KIT ferry: per lane (effective kit)
 }
 struct EuclideousMixV2Callbacks {
     /// The card's own play tile at a frame (tile size, touch target).
@@ -324,12 +326,12 @@ struct EuclideousMixV2BandView: View {
         func own(_ e: EuclideousMixV2Element) -> Double { euclideousMixV2OwnOpacity(laneDimmed: laneDim, partDimmed: partDim || inert, element: e) }
         let holdDim = !heldOutputs.isEmpty && !heldOutputs.contains { o in mask & (UInt8(1) << UInt8(o)) != 0 }
         let drumNote = euclideousDrumNote(line, lane: lane)
-        let pitchNote = second ? euclideousDrumStackDisplayNote(line: line, lane: lane, template: input.drumTemplate) : drumNote   // DRUM POOL §6.1: the SECOND DRUM tile shows the §2.3 note (the next ORDER pick over the lit pool), not swapNote; template-aware (Paul 2026-12-06) so a non-GM session's note matches what plays
+        let pitchNote = second ? euclideousDrumStackDisplayNote(line: { var l = line; if lane < input.drumKits.count { l.drumPool = input.drumKits[lane] }; return l }(), lane: lane, template: lane < input.drumTemplates.count ? input.drumTemplates[lane] : nil) : drumNote   // DRUM POOL §6.1: the SECOND DRUM tile shows the §2.3 note (the next ORDER pick over the lit pool), not swapNote; template-aware (Paul 2026-12-06) so a non-GM session's note matches what plays
         return ZStack(alignment: .topLeading) {
             EuclideousMixV2SoloButton(lane: lane, part: partIndex, notes: second, latched: (input.partSoloLatched >> UInt8(partIndex)) & 1 != 0, drumFrames: f,
                                       onDown: { callbacks.partSoloDown(partIndex) }, onUp: { callbacks.partSoloUp(partIndex, $0) })
                 .offset(x: f.soloTarget.minX, y: f.soloTarget.minY).accessibilitySortPriority(base)
-            EuclideousMixV2DrumPitchTile(lane: lane, second: second, note: pitchNote, on: on, inert: inert, layer: line.swapModeResolved == .layer, offTemplate: euclideousDrumNoteOffTemplate(Int(pitchNote), set: input.drumTemplateSet), accent: accent, size: f.pitch.size) { callbacks.toggleOn(lane, part) }
+            EuclideousMixV2DrumPitchTile(lane: lane, second: second, note: pitchNote, on: on, inert: inert, layer: line.swapModeResolved == .layer, offTemplate: euclideousDrumNoteOffTemplate(Int(pitchNote), set: second ? (lane < input.kitTemplateSets.count ? input.kitTemplateSets[lane] : nil) : (lane < input.drumTemplateSets.count ? input.drumTemplateSets[lane] : nil)), accent: accent, size: f.pitch.size) { callbacks.toggleOn(lane, part) }
                 .offset(x: f.pitch.minX, y: f.pitch.minY).accessibilitySortPriority(base - 1)
             EuclideousMixV2StackAX(lane: lane, notes: second, area: f.stack, input: input).accessibilitySortPriority(base - 2)
             EuclideousMixV2FieldTile(kind: .velocity, notes: second, value: euclideousMixSliderValue(of: line, kind: .velocity, notes: second), accent: accent, size: f.vel.size, dimmed: own(.vel) < 1,

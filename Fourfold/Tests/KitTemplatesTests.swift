@@ -93,7 +93,7 @@ final class KitTemplatesTests: XCTestCase {
     }
     func testDrumTemplateRoundTrips() throws {
         var st = PluginState.makeInit()
-        XCTAssertEqual(st.euclideousDrumTemplateResolved, "gm", "DRUM POOL §5.1: a new session ⇒ GM (was ALL NOTES)")
+        XCTAssertNil(st.euclideousDrumTemplate, "DRUM KIT TAB §5: nothing reads the session template; it only decodes and round-trips")
         st.euclideousDrumTemplate = "ielectribe"
         let back = try JSONDecoder().decode(PluginState.self, from: try JSONEncoder().encode(st))
         XCTAssertEqual(back.euclideousDrumTemplate, "ielectribe")
@@ -122,7 +122,7 @@ final class KitTemplatesTests: XCTestCase {
         XCTAssertEqual(euclideousDrumTemplateNotes(id: "tr08"), euclideousDrumTemplateNotes(id: "tr8"))
 
         // filter sets = exactly the ferry's listed notes (ascending)
-        XCTAssertEqual(euclideousDrumTemplateNotes(id: "ruismaker-gm"), [36, 38, 39, 42, 45, 46, 48, 50])
+        XCTAssertEqual(euclideousKitTemplate(id: "ruismaker-gm").id, "gm", "RUISMAKER GM removed (Paul 2026-12-06): a stored id falls back to GENERAL MIDI")
         XCTAssertEqual(euclideousDrumTemplateNotes(id: "ruismaker-noir"), [24, 48, 60, 72, 84, 96, 108, 120])
         XCTAssertEqual(euclideousDrumTemplateNotes(id: "seekbeats"), [48, 49, 50, 51, 52, 53, 54, 55])
         XCTAssertEqual(euclideousDrumTemplateNotes(id: "funkbox"), [36, 37, 38, 39, 42, 43, 46, 48])
@@ -140,7 +140,7 @@ final class KitTemplatesTests: XCTestCase {
 
         // release vs DEBUG-only
         let release = Set(euclideousKitTemplatesForPicker(includeCommunity: false).map { $0.id })
-        for r in ["ruismaker-gm", "ruismaker-noir", "seekbeats", "funkbox", "dm1-dm2", "boom808", "boom909",
+        for r in ["ruismaker-noir", "seekbeats", "funkbox", "dm1-dm2", "boom808", "boom909",
                   "patterning2", "ispark", "elastic-drums", "egdr909", "tr08", "drumbrute"] {
             XCTAssertTrue(all.contains(r), "\(r) added"); XCTAssertTrue(release.contains(r), "\(r) is release-visible")
         }

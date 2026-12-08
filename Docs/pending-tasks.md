@@ -5,6 +5,19 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ HEADER MODE (2026-12-06; branch `feature/drum-header-mode` off `feature/drum-kit` — NOT on main)
+- DECIDE: rename RIFF/STACK to VELOCITY/KIT in the other places too (ALT tab, RIBBON SETTINGS rows, MIX row labels) in a drum session?
+- DECIDE: the emitter VEL tab sits beside a VELOCITY grid in a drum session — rename one of them?
+- Tidy: the per-lane "is this a drum lane" branches (MIX, strip, masters' pips) can read `euclideousSessionIsDrum` once mixed sessions are gone for good.
+- Device: the four HEADER MODE lines in `euclideous-device-verification-debt.md`.
+
+## ★ DRUM KIT (2026-12-06; branch `feature/drum-kit` — NOT on main; log in `euclideous-status-log.md`)
+- DECIDE: the RUISMAKER GM template row's name (a native RUISMAKER row exists, so plain "RUISMAKER" would duplicate).
+- DECIDE: land on main or keep on the branch (the ferry says merge nothing).
+- A drop-down list closes only on a tap inside its own card (or choosing); close it on a tab change / tap elsewhere on the page.
+- Delete the unmounted DRUM POOL row views and HarmonyLayout's drum frame functions once nothing pins them.
+- Device: the four DRUM KIT lines in `euclideous-device-verification-debt.md`.
+
 ## FILL · DRUMS follow-ups (ferry landed 2026-12-04, `18ddaaaf`/`6f3e04e4`/`4ae8df00`; full writeup in `euclideous-status-log.md`)
 - **LAND third velocity** — on the rejoin step the fill-only third shares the step's single `forceGhostVel` with the forced main, so it rides the main's role × the 1.3 land boost, not the spec's flat ACCENT(dyn). A clean fix needs a second emit pass (or a per-pitch velocity override at emit). DECIDE whether it matters by ear.
 - **ROLL on drums** — the drum-fill branch does not read `fillRollNow` (the ratchet), so the ROLL stepper is inert on a drum lane though still shown. DECIDE: wire ROLL into the drum pick (a picked drum ratcheted n×) or hide the ROLL stepper on drum lanes.
@@ -2523,3 +2536,10 @@ All seven slices + DRUM POOL + AMD 1 + the velocity-only/template-pool follow-up
 ## DRUM POOL AMENDMENT 1 (2026-12-06) — on feature/drum-riff, NOT on main
 Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-findings.md`): §1 STACK grid/RANKS lit = drumPoolLit only + sounding = second-drum note on its pool rank (by pitch, via euclideousStackSounding drumSecondPitch); §2 OUT row fits (euclideousDrumOutRowLayout, no "OUT" label, tokens shrink to fit ~27.8/28.6 at the references — below the 32 target on a ~360 card, reported); §3 strip bottom chips = swapChip only (main drum's drumChip dropped); §4 grid cell note name + lane-colour unlit border. All display-only (no engine change ⇒ golden/alloc untouched). DrumPoolTests 6/6, DrumEngineTests green.
 - [ ] Device test the four fixes (device-debt line). KNOWN: duplicate pool notes light both ranks (pitch-keyed); OUT tokens below the 32 target on a narrow card.
+
+## DRUM KIT TAB (2026-12-07) — landed on main (Paul's option A)
+- [ ] **Device test** — §9 lines in `Docs/euclideous-device-verification-debt.md`.
+- [ ] **DECIDE** — calls made where the ferry and the code disagreed, or the ferry was silent: both templates default to ALL NOTES (was GM); KIT
+  list without RECENT / named kits; the panel's DRUM grid tab stays visible in DEBUG; MELODIC | DRUM at a master's 124 (the canvas's 2 × 140
+  = 144 dropped the portrait reference to the compact header); kit cell floor 32 high (was 36); stored key `drumKitTemplate`; a dev
+  session's old session-wide template is no longer copied onto lanes.

@@ -4805,6 +4805,13 @@ enum EuclideousHeaderMetrics {
     static var segmentedWidth: CGFloat { segmentWidths.reduce(0, +) + segmentInset * 2 }   // 184
     static let keyPillWidth: CGFloat = 120           // Sources panel v2: the key pill is gone; kept only for the KEY pop-up card width until that is deleted too
     static let sourceButtonWidth: CGFloat = 192
+    // DRUM KIT TAB §4.1 (2026-12-07): the switch moves to BRAND, right after undo and redo (12 on the canvas before it ⇒ modeSwitchLead), at the
+    // masters' size (124 × 24 — §8 "at the masters' size"): a control-fill container, radius 14, 4 inset, MELODIC 150 : DRUM 130 — canvas
+    // numbers halved (the board is Paul's 2× screenshot) and the two segments sharing the 120 inside a master's 124 in the canvas's 150 : 130.
+    // 124, not the canvas's 2 × 140 = 144: at 144 the portrait reference (container 782) fell from B to the compact C. Was 96, leading UTILITIES.
+    static let modeSwitchLead: CGFloat = 6, modeSwitchInset: CGFloat = 2
+    static var modeSwitchSegW: [CGFloat] { let inner = masterW - modeSwitchInset * 2; return [inner * 150 / 280, inner * 130 / 280] }   // 64.29 · 55.71
+    static var modeSwitchW: CGFloat { masterW }   // 124
     static let masterW: CGFloat = 124   // HEADER v2 §3.3/§11: a PLAY-part master button's width (tunable on device)      // Sources panel v2 §4.1: the one SOURCES button (four pips + the key label + a chevron)
     // HOLD/LATCH (Paul 2026-10-20): two fixed-width chips after the key pill, same "nothing moves when the
     // selection changes" shape as `segmentWidths` above — chip 0 = HOLD (4 chars), chip 1 = LATCH (5 chars).
@@ -4956,12 +4963,12 @@ struct EuclideousHeaderGroupWidths: Equatable {
     var gap: CGFloat            // the space between row-1 groups: sp16 (A, B) or sp8 (C)
 }
 /// Each group's width, once, from the same constants the views draw with.
-func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth, reelVisible: Bool = euclideousReelVisible, masterCount: Int = 2) -> EuclideousHeaderGroupWidths {
+func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = EuclideousHeaderMetrics.sourceButtonWidth, reelVisible: Bool = euclideousReelVisible, masterCount: Int = 2, modeSwitch: Bool = true) -> EuclideousHeaderGroupWidths {
     typealias M = EuclideousHeaderMetrics
     let t = compact ? M.compactTarget : M.target
     let wordmarkW = M.wordmarkWidth
     // TAB STRIP ferry (2026-10-29) §5.1: BRAND is the mark, the wordmark, undo and redo — the dice and the padlock (each a target + an sp8 gap: 52 at 44, 44 at the compact 36) moved into the lane strip: 295.88 → 191.88, compact 181 → 93.
-    let brand = M.markSize + M.sp8 + (compact ? 0 : wordmarkW + M.sp16) + 2 * t
+    let brand = M.markSize + M.sp8 + (compact ? 0 : wordmarkW + M.sp16) + 2 * t + (modeSwitch ? M.modeSwitchLead + M.modeSwitchW : 0)   // DRUM KIT TAB §4.1: the switch ends BRAND
     // UTILITIES is the HOCKET button (HOCKET ferry, 2026-10-27: a text pill sized for its widest label, "HOCKET · 4", plus the sp8 before the presets button) then 4 icons (presets · SWING, 2026-10-17 · REEL, 2026-10-23 ·
     // settings), one `t`-wide touch target each. The pill's width follows its label (`HocketButtonMetrics.width(litRules:)`); the header reserves the widest so nothing else moves when the count appears.
     // THE NINE PORTS (2026-10-26): the OUTPUTS group (the four output rings) is gone — a note's port is fixed by its lane and layer.
@@ -4972,6 +4979,7 @@ func euclideousHeaderGroupWidths(compact: Bool, buttonWidth: CGFloat = Euclideou
     // DRUM MASTERS (Paul 2026-12-03): `masterCount` buttons (124 each, sp6 between, sp14 before the icons) — 2 for an all-one-type
     // project (riff/stack OR drum/swap, byte-identical to before), 4 when a project mixes melodic and drum lanes (all four shown).
     let mc = max(1, masterCount)
+    // DRUM KIT TAB §4.1 (2026-12-07): the MELODIC | DRUM switch left UTILITIES for BRAND (it led the masters since HEADER MODE).
     let masters = CGFloat(mc) * M.masterW + CGFloat(mc - 1) * 6 + 14
     // HELP (2026-12-03): a ? icon joins the utilities icons (presets · [REEL dev] · HELP · settings) — always shown, one more `t`.
     return EuclideousHeaderGroupWidths(brand: brand, notes: buttonWidth + M.sp8 + M.holdLatchWidth,   // HEADER STATUS ferry (2026-11-15): NOTES = the (now content-hugging) button + sp8 + HOLD/LATCH
@@ -5736,10 +5744,10 @@ func euclideousPageLayout(size: CGSize, bottomInset: CGFloat = 0, allRow: CGFloa
 }
 
 /// DRUM MASTERS (Paul 2026-12-04): should the Harmony (NOTES) button be COMPRESSED to keep the header on one row? Only when the
-/// drum pair makes four masters (`masterCount >= 4`) AND the full-width button would push the header to two rows (kind ≠ A) AND
+/// drum pair makes four masters (`masterCount >= 4`; since HEADER MODE 2026-12-06, whenever — the MELODIC | DRUM switch is always there) AND the full-width button would push the header to two rows (kind ≠ A) AND
 /// compressing it rescues one row. Portrait never uses A, so it never compresses. Keeps the full button whenever there is room.
 func euclideousHeaderNotesCompress(containerW: CGFloat, isLandscape: Bool, masterCount: Int, fullButtonWidth: CGFloat, compressedButtonWidth: CGFloat) -> Bool {
-    guard masterCount >= 4, isLandscape else { return false }
+    guard isLandscape else { return false }   // HEADER MODE (2026-12-06): the header's MELODIC | DRUM switch takes width in every session, so the compression is no longer a four-masters-only fallback
     guard euclideousHeaderKind(containerW: containerW, isLandscape: isLandscape, buttonWidth: fullButtonWidth, masterCount: masterCount) != .a else { return false }
     return euclideousHeaderKind(containerW: containerW, isLandscape: isLandscape, buttonWidth: compressedButtonWidth, masterCount: masterCount) == .a
 }
@@ -7302,6 +7310,30 @@ func euclideousChainMissesBefore(_ tick: Int64, chains: EuclideousLaneRestartCha
     return max(0, ph.localT - hits)   // localT = steps since the rhythm origin; minus the hits = the rests
 }
 
+/// DRUM COUNT AMENDMENT 2, fixed Paul 2026-12-07 (device): the MISSES ordinal the OF pattern reads. Both regions on ⇒ every rest
+/// (`euclideousChainMissesBefore`, byte-identical). ONE region on ⇒ only THAT region's rests count — counting every rest let the
+/// gated-out region swallow lit cells, so picks fell irregularly (4/16, 2 of 3: the tail played O.O, missing its middle step).
+/// Closed form (raw realigns at the rhythm origin): full cycles × the region's rests per cycle + the region's rests before `raw`.
+/// One fixed scan of the cycle, allocation-free. The engine's pick and the strip's live cell both read this.
+func euclideousChainRegionMissesBefore(_ tick: Int64, inner: Bool, outer: Bool, chains: EuclideousLaneRestartChains, sub: Double, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, cycleHits: Int) -> Int64 {
+    if inner == outer {   // both on (and the never-stored both-off) ⇒ every rest, as before
+        return euclideousChainMissesBefore(tick, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+    }
+    let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: 0)
+    let cl = max(1, cycleLen)
+    let firstLit = euclideousFirstLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
+    let lastLit = euclideousLastLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
+    var perCycle: Int64 = 0, beforeRaw: Int64 = 0
+    for st in 0..<cl {
+        let r = euclidReadIndex(st, n: n, dir: dir)
+        guard r >= 0, r < buf.count, !buf[r] else { continue }
+        let isInner = firstLit >= 0 && st > firstLit && st < lastLit
+        guard isInner == inner else { continue }
+        perCycle += 1; if st < ph.raw { beforeRaw += 1 }
+    }
+    return max(0, (ph.localT - Int64(ph.raw)) / Int64(cl)) * perCycle + beforeRaw
+}
+
 /// §2.1/§2.2 — the PASS ordinal the tick sits in (one euclid cycle = one pass), counted from the rhythm origin. = the Router's `cy`.
 func euclideousChainPassIndexAt(_ tick: Int64, chains: EuclideousLaneRestartChains, sub: Double, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int) -> Int64 {
     let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: 0)
@@ -7346,6 +7378,7 @@ func euclideousPassHitOrdinal(rawStep s: Int, buf: [Bool], n: Int, dir: EuclidDi
 struct EuclideousSwapSource: Equatable { var picked = false; var isRest = false }
 func euclideousSwapSourcePicked(sourceTick s: Int64, count: EuclideousSwapCount,
                                 first: Bool = true, mid: Bool = false, last: Bool = false,
+                                missInner: Bool = true, missOuter: Bool = true,
                                 mask: UInt32, of: Int, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, cycleHits: Int,
                                 sub: Double, chains: EuclideousLaneRestartChains) -> EuclideousSwapSource {
     let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: s, chains: chains, legacySpanBeats: 0)
@@ -7356,8 +7389,12 @@ func euclideousSwapSourcePicked(sourceTick s: Int64, count: EuclideousSwapCount,
         return .init(picked: euclideousSwapActive(index: i, on: true, mask: mask, of: of), isRest: false)
     case .misses:
         guard !ph.rawIsHit else { return .init() }
-        let hits = chains.hitsBefore(s, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
-        let i = max(0, ph.localT - hits)   // rests strictly before s
+        // DRUM COUNT AMENDMENT 2 (§2.2): gate the rest by its REGION of the cycle's phrase — INNER = strictly between the first and last lit step (an interior gap), OUTER = before the first / after the last (the lead-in + tail). An empty cycle (no lit step) has no phrase span ⇒ every rest is OUTER. The OF-mask counting (`i`, every rest before `s`) is UNCHANGED — the region only gates; both regions on ⇒ byte-identical to the old MISSES.
+        let firstLit = euclideousFirstLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
+        let lastLit = euclideousLastLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
+        let isInner = firstLit >= 0 && ph.raw > firstLit && ph.raw < lastLit
+        guard (missInner && isInner) || (missOuter && !isInner) else { return .init() }
+        let i = euclideousChainRegionMissesBefore(s, inner: missInner, outer: missOuter, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
         return .init(picked: euclideousSwapActive(index: i, on: true, mask: mask, of: of), isRest: true)
     case .passes:
         guard cycleHits > 0, ph.rawIsHit else { return .init() }
@@ -10904,7 +10941,7 @@ func euclideousStripRepeatRank(cfg c: EuclideousWalkLaneConfig, ranks: [Int], ti
 func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [EuclidFooterState], ranks: [Int], riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest,
                          cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, keyLabels: Bool = true, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil,
                          swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, swapNote: Int = 0,
-                         swapCount: EuclideousSwapCount = .hits, swapFirst: Bool = true, swapMid: Bool = false, swapLast: Bool = false, swapDelay: Int = 0, name: (Int) -> String) -> [EuclideousStripHit] {
+                         swapCount: EuclideousSwapCount = .hits, swapFirst: Bool = true, swapMid: Bool = false, swapLast: Bool = false, swapMissInner: Bool = true, swapMissOuter: Bool = true, swapDelay: Int = 0, name: (Int) -> String) -> [EuclideousStripHit] {
     let n = pattern.count
     var out = [EuclideousStripHit](repeating: EuclideousStripHit(), count: n)
     // DRUM SWAP §4: hits per cycle (for the rhythm-hit-index) — the pattern's lit steps in one lap.
@@ -10967,7 +11004,7 @@ func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [Eu
         if swapOn, let cfg, let t = absTick {
             let cl = euclidCycleLen(cfg.dir, n: cfg.n)
             let srcTick = t - Int64(swapDelay)
-            let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: swapCount, first: swapFirst, mid: swapMid, last: swapLast, mask: swapMask, of: swapOf, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, cycleHits: swapCycleHits, sub: cfg.sub, chains: cfg.chains)
+            let src = euclideousSwapSourcePicked(sourceTick: srcTick, count: swapCount, first: swapFirst, mid: swapMid, last: swapLast, missInner: swapMissInner, missOuter: swapMissOuter, mask: swapMask, of: swapOf, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, cycleHits: swapCycleHits, sub: cfg.sub, chains: cfg.chains)
             let originTickO = euclideousLaneChainPhase(buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, sub: cfg.sub, tick: t, chains: cfg.chains, legacySpanBeats: 0).originTickO
             if src.picked, srcTick >= originTickO {
                 hit.swapped = true
@@ -10976,7 +11013,7 @@ func euclideousStripHits(pattern: [Bool], hitSteps: [EuclidHitStep], states: [Eu
                 hit.swapOnRest = hit.kind == .rhythmRest   // §4.1: the target lands on a rest cell ⇒ dashed
             }
             if !swapLayer, swapDelay > 0 {   // §4.2: is THIS cell a picked SWAP HIT source whose main moved away?
-                let selfSrc = euclideousSwapSourcePicked(sourceTick: t, count: swapCount, first: swapFirst, mid: swapMid, last: swapLast, mask: swapMask, of: swapOf, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, cycleHits: swapCycleHits, sub: cfg.sub, chains: cfg.chains)
+                let selfSrc = euclideousSwapSourcePicked(sourceTick: t, count: swapCount, first: swapFirst, mid: swapMid, last: swapLast, missInner: swapMissInner, missOuter: swapMissOuter, mask: swapMask, of: swapOf, buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cl, cycleHits: swapCycleHits, sub: cfg.sub, chains: cfg.chains)
                 if selfSrc.picked, !selfSrc.isRest { hit.swapVacated = true }
             }
         }
@@ -11003,7 +11040,7 @@ func euclideousStripLegIndex(raw: Double, n: Int, legCount: Int) -> Int { legCou
 func euclideousStripLegs(pattern: [Bool], hitSteps: [EuclidHitStep], prediction: [Int]?, lapSteps: Int, ranks: [Int], anyLit: Bool, fxTieColumns: UInt8, pingPong: Bool,
                          riffPlays: Bool, grey: Bool, onRest: EuclidRiffOnRest, cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, notes: EuclideousStripNotes?, poly: PolyRiffSnap? = nil, polyOrdinals: [Int64]? = nil,
                          swapOn: Bool = false, swapMask: UInt32 = 0, swapOf: Int = 1, swapLayer: Bool = false, swapNote: Int = 0,
-                         swapCount: EuclideousSwapCount = .hits, swapFirst: Bool = true, swapMid: Bool = false, swapLast: Bool = false, swapDelay: Int = 0, name: (Int) -> String) -> [EuclideousStripLeg] {
+                         swapCount: EuclideousSwapCount = .hits, swapFirst: Bool = true, swapMid: Bool = false, swapLast: Bool = false, swapMissInner: Bool = true, swapMissOuter: Bool = true, swapDelay: Int = 0, name: (Int) -> String) -> [EuclideousStripLeg] {
     let all = Array(hitSteps.indices)
     let groups: [[Int]] = pingPong ? [all.filter { hitSteps[$0].tick < lapSteps }, all.filter { hitSteps[$0].tick >= lapSteps }] : [all]
     return groups.map { idxs in
@@ -11013,7 +11050,7 @@ func euclideousStripLegs(pattern: [Bool], hitSteps: [EuclidHitStep], prediction:
         var polyRest: ((Int, Int) -> Bool)? = nil
         if let poly, let cfg, let ords { polyRest = { k, col in k < ords.count && poly.topTriggerRank(col, euclideousPolyTrigger(cfg: cfg, ordinal: ords[k])) < 1 } }
         let states = euclideousFooterStates(hitSteps: steps, lapSteps: lapSteps, prediction: pred, riffRanksResolved: ranks, anyLit: anyLit, fxTieColumns: fxTieColumns, polyRest: polyRest)
-        let hits = euclideousStripHits(pattern: pattern, hitSteps: steps, states: states, ranks: ranks, riffPlays: riffPlays, grey: grey, onRest: onRest, cfg: cfg, lapStartTick: lapStartTick, notes: notes, poly: poly, polyOrdinals: ords, swapOn: swapOn, swapMask: swapMask, swapOf: swapOf, swapLayer: swapLayer, swapNote: swapNote, swapCount: swapCount, swapFirst: swapFirst, swapMid: swapMid, swapLast: swapLast, swapDelay: swapDelay, name: name)
+        let hits = euclideousStripHits(pattern: pattern, hitSteps: steps, states: states, ranks: ranks, riffPlays: riffPlays, grey: grey, onRest: onRest, cfg: cfg, lapStartTick: lapStartTick, notes: notes, poly: poly, polyOrdinals: ords, swapOn: swapOn, swapMask: swapMask, swapOf: swapOf, swapLayer: swapLayer, swapNote: swapNote, swapCount: swapCount, swapFirst: swapFirst, swapMid: swapMid, swapLast: swapLast, swapMissInner: swapMissInner, swapMissOuter: swapMissOuter, swapDelay: swapDelay, name: name)
         return EuclideousStripLeg(hitSteps: steps, hits: hits)
     }
 }
@@ -13718,8 +13755,10 @@ func euclideousDrumIntensityShift(step: Int) -> Int { max(0, min(6, step)) - 3 }
 // shows empty / off-template higher voices), lowest→highest (not the old "order by intensity"). Same palette for every
 // lane — `euclideousKitTemplate(id:)` returns GM for nil / "all" / unknown, so the GM kit is the fallback. The 8 ranks
 // may include a duplicate note (a few templates repeat a voice to fill 8); kept as-is so the pool is always exactly 8.
+// DRUM KIT TAB ferry (2026-12-07) §2.2: `template` is now the lane's KIT template. ALL NOTES / GENERAL MIDI / nil ⇒ the lane's own
+// default kit (GENERAL MIDI's ranks ascending, as above); a device ⇒ its first eight notes ascending (`euclideousDrumKitLoad`).
 func euclideousDrumPoolDefault(lane: Int, template: String? = nil) -> [UInt8] {
-    euclideousKitTemplate(id: template).notes.sorted()
+    euclideousDrumKitLoad(template: template, half: 1, lane: lane)
 }
 // The single lit rank = the pool slot whose note is NEAREST the lane's historical default second drum
 // ([35, 37, 46, 38] = kick / rim / open-hat / snare), so the default second-drum ROLE carries across every template.
@@ -13742,6 +13781,7 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
 /// bounded to ≤ 2·T predicate calls regardless of how long the segment has run. No new render-thread state (invariant 2).
 @inline(never) func euclideousDrumStackStep(srcTick: Int64, originTick: Int64,
                              count: EuclideousSwapCount, first: Bool, mid: Bool, last: Bool,
+                             missInner: Bool = true, missOuter: Bool = true,
                              mask: UInt32, of: Int, buf: [Bool], n: Int, dir: EuclidDir,
                              cycleLen: Int, cycleHits: Int, sub: Double, chains: EuclideousLaneRestartChains) -> Int64 {
     guard srcTick > originTick else { return 0 }
@@ -13750,7 +13790,7 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
         guard b > a else { return 0 }
         var c: Int64 = 0, t = a
         while t < b {
-            if euclideousSwapSourcePicked(sourceTick: t, count: count, first: first, mid: mid, last: last, mask: mask, of: of,
+            if euclideousSwapSourcePicked(sourceTick: t, count: count, first: first, mid: mid, last: last, missInner: missInner, missOuter: missOuter, mask: mask, of: of,
                                           buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains).picked { c += 1 }
             t += 1
         }
@@ -13771,7 +13811,7 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
                              shiftStart: Int, driftOn: Bool, driftStep: Int, lane: Int, step s: Int64) -> UInt8 {
     var litOrder = EuclideousLitOrder()
     for k in 0..<min(8, lit.count) where lit[k] { litOrder.append(k) }   // §2.3 lit ranks in rank order (position k = rank k+1)
-    guard litOrder.count > 0 else { return pool.first ?? 36 }            // §1.1 guarantees ≥1 lit; safety fallback
+    guard litOrder.count > 0 else { return pool.first ?? 36 }            // empty pool: the EMIT path now gates the second drum off before here (2026-12-06), so this is the display / safety fallback only
     let hit = euclideousRowsResolve(orderChain: orderChain, voicesChain: nil, spreadChain: nil,
                                     litOrder: litOrder, roles: 0, bassOn: false, bassMode: .hold,
                                     shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep, lane: lane, hitOrdinal: max(0, s))
@@ -14006,7 +14046,7 @@ func euclideousSwapToggleCell(hits: Int, of: Int, offset: Int, custom: [Bool]?, 
 /// DRUM LANE STRIP (ferry 2026-12-01; DRUM COUNT §3.4, 2026-12-02): which OF-cell of the swap Euclid is COUNTING now, by COUNT mode —
 /// HITS: the cell of the most recent hit (`hitsBefore`); MISSES: the most recent rest (`missesBefore`); PASSES: the current pass (`passIndex`).
 /// `buf`/`n`/`dir`/`sub`/`chains` are the lane's rhythm walk; `beat` is the live UI beat. nil when stopped, OF<1, or nothing counted yet.
-func euclideousSwapLiveCell(beat: Double, playing: Bool, chains: EuclideousLaneRestartChains, buf: [Bool], n: Int, dir: EuclidDir, sub: Double, of: Int, count: EuclideousSwapCount = .hits) -> Int? {
+func euclideousSwapLiveCell(beat: Double, playing: Bool, chains: EuclideousLaneRestartChains, buf: [Bool], n: Int, dir: EuclidDir, sub: Double, of: Int, count: EuclideousSwapCount = .hits, missInner: Bool = true, missOuter: Bool = true) -> Int? {
     guard playing, of >= 1, n >= 1, sub > 1e-9, !buf.isEmpty else { return nil }
     let tick = Int64((beat / sub).rounded(.down))
     let cycleLen = euclidCycleLen(dir, n: n)
@@ -14017,7 +14057,7 @@ func euclideousSwapLiveCell(beat: Double, playing: Bool, chains: EuclideousLaneR
         return Int((euclideousChainPassIndexAt(tick, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen) % Int64(of) + Int64(of)) % Int64(of))
     case .misses:
         // the most recent REST's 0-based miss ordinal = missesBefore(tick+1) − 1 (counts strictly before, so +1 to include a rest now).
-        let fired = euclideousChainMissesBefore(tick + 1, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+        let fired = euclideousChainRegionMissesBefore(tick + 1, inner: missInner, outer: missOuter, chains: chains, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
         guard fired >= 1 else { return nil }
         return Int((fired - 1) % Int64(of))
     case .hits:
@@ -14405,6 +14445,7 @@ func euclideousApplyInputsToAll(_ lines: inout [EuclidLine], from idx: Int) {
         lines[i].swapOn = s.swapOn; lines[i].swapNote = s.swapNote; lines[i].swapHits = s.swapHits; lines[i].swapOf = s.swapOf; lines[i].swapOffset = s.swapOffset; lines[i].swapCustom = s.swapCustom; lines[i].swapMode = s.swapMode   // AMENDMENT 1 §1.3
         lines[i].swapCount = s.swapCount; lines[i].swapDelay = s.swapDelay   // DRUM COUNT §1.5
         lines[i].swapPassFirst = s.swapPassFirst; lines[i].swapPassMid = s.swapPassMid; lines[i].swapPassLast = s.swapPassLast   // DRUM COUNT AMENDMENT 1 §1.5 (swapWhich no longer copied)
+        lines[i].swapMissInner = s.swapMissInner; lines[i].swapMissOuter = s.swapMissOuter   // DRUM COUNT AMENDMENT 2 §1.5
         lines[i].ladderRoles = s.ladderRoles; lines[i].dyn = s.dyn   // DRUM LADDER §1.4
     }
 }
@@ -14563,4 +14604,358 @@ func euclideousInputsRootReadout(mode: MidiMode, t: Int) -> EuclideousRootReadou
     let text = t > 0 ? "+\(t)" : (t < 0 ? "\u{2212}\(-t)" : "0")
     let spoken = t > 0 ? "Root transpose, plus \(t)" : (t < 0 ? "Root transpose, minus \(-t)" : "Root transpose, zero")
     return EuclideousRootReadout(text: text, bright: t != 0, spoken: spoken)
+}
+
+// MARK: - DRUM KIT (ferry 2026-12-06): per-lane TEMPLATE + KIT, following the first lane set up, LANE n links
+//
+// ONE place decides a DRUM lane's EFFECTIVE template and kit. Everything that shows or bakes a drum lane's template or kit calls
+// these — SnapshotBuilder (the sound, MAIN thread), the MODE card, the drop-downs, the filtered selectors. Change the rules HERE.
+// Pure, main-thread only (they allocate); the render thread only ever reads the kit SnapshotBuilder baked from them.
+
+/// The display name of a template id ("all" = ALL NOTES; every other id through the table, GENERAL MIDI for "gm"/unknown).
+func euclideousDrumTemplateName(_ id: String) -> String {
+    id == euclideousDrumTemplateAllNotes ? "ALL NOTES" : euclideousKitTemplate(id: id).name
+}
+
+// DRUM KIT TAB ferry (2026-12-07): DRUM KIT §2.1's built-in kits (the template's own kit, PADS 9–16, the four named GENERAL MIDI kits)
+// are retired — the KIT drop-down lists templates (`euclideousDrumKitListItems`). A pool stored from one of them reads CUSTOM.
+
+@inline(__always) private func euclideousIsDrumLane(_ lines: [EuclidLine], _ i: Int) -> Bool {
+    i >= 0 && i < lines.count && lines[i].laneModeResolved == .drum
+}
+
+/// §2.2 the leader: the lowest-numbered DRUM lane with its kit or template set up; nil when none.
+func euclideousDrumLeader(_ lines: [EuclidLine]) -> Int? {
+    lines.indices.first { euclideousIsDrumLane(lines, $0) && (lines[$0].drumKitTouchedResolved || lines[$0].drumTemplateTouchedResolved) }
+}
+
+/// §2.6 a lane n may be offered as a TEMPLATE link to `lane`: a set-up DRUM lane with its own (unlinked) template, never `lane` itself.
+func euclideousDrumTemplateLinkAllowed(_ lines: [EuclidLine], lane: Int, to n: Int) -> Bool {
+    n != lane && euclideousIsDrumLane(lines, n) && lines[n].drumTemplateTouchedResolved && lines[n].drumTemplateLink == nil
+}
+/// §2.6 a lane n may be offered as a KIT link to `lane`: a set-up DRUM lane whose kit isn't linked, never `lane` itself.
+func euclideousDrumKitLinkAllowed(_ lines: [EuclidLine], lane: Int, to n: Int) -> Bool {
+    n != lane && euclideousIsDrumLane(lines, n) && lines[n].drumKitTouchedResolved && lines[n].drumKitLink == nil
+}
+/// Paul 2026-12-06 (after the first device run): the lists offer EVERY other DRUM lane that isn't itself linked — set up or not. Choosing
+/// one that isn't set up first pins it (its current template / kit become its own, in the same undo step), so a link never points at a
+/// lane that follows, and no chain or loop can form (`euclideousDrumChoose…Link`).
+func euclideousDrumTemplateLinkOffers(_ lines: [EuclidLine], lane: Int) -> [Int] {
+    lines.indices.filter { $0 != lane && euclideousIsDrumLane(lines, $0) && lines[$0].drumTemplateLink == nil }
+}
+func euclideousDrumKitLinkOffers(_ lines: [EuclidLine], lane: Int) -> [Int] {
+    lines.indices.filter { $0 != lane && euclideousIsDrumLane(lines, $0) && lines[$0].drumKitLink == nil }
+}
+
+/// The lane whose TEMPLATE `lane` reads (an explicit link, else the leader for an untouched lane), or nil when it uses its own.
+func euclideousDrumTemplateSourceLane(_ lines: [EuclidLine], lane: Int) -> Int? {
+    guard euclideousIsDrumLane(lines, lane) else { return nil }
+    let l = lines[lane]
+    if l.drumTemplateTouchedResolved {
+        if let n = l.drumTemplateLink, euclideousDrumTemplateLinkAllowed(lines, lane: lane, to: n) { return n }
+        return nil
+    }
+    if let ld = euclideousDrumLeader(lines), ld != lane { return ld }
+    return nil
+}
+/// The lane whose KIT `lane` reads (an explicit link, else the leader for an untouched lane), or nil when it uses its own.
+func euclideousDrumKitSourceLane(_ lines: [EuclidLine], lane: Int) -> Int? {
+    guard euclideousIsDrumLane(lines, lane) else { return nil }
+    let l = lines[lane]
+    if l.drumKitTouchedResolved {
+        if let n = l.drumKitLink, euclideousDrumKitLinkAllowed(lines, lane: lane, to: n) { return n }
+        return nil
+    }
+    if let ld = euclideousDrumLeader(lines), ld != lane { return ld }
+    return nil
+}
+
+/// §2.3 the lane's EFFECTIVE template id. `depth` guards against any chain the offers should already prevent.
+func euclideousDrumEffectiveTemplate(_ lines: [EuclidLine], lane: Int, depth: Int = 0) -> String {
+    guard lane >= 0 && lane < lines.count else { return "gm" }
+    if depth < 4, let n = euclideousDrumTemplateSourceLane(lines, lane: lane) { return euclideousDrumEffectiveTemplate(lines, lane: n, depth: depth + 1) }
+    return lines[lane].drumTemplateResolvedOwn
+}
+
+/// §2.3 the lane's EFFECTIVE eight kit notes (what sounds and what the eight selectors show).
+func euclideousDrumEffectiveKit(_ lines: [EuclidLine], lane: Int, depth: Int = 0) -> [UInt8] {
+    guard lane >= 0 && lane < lines.count else { return euclideousDrumPoolDefault(lane: 0) }
+    if depth < 4, let n = euclideousDrumKitSourceLane(lines, lane: lane) { return euclideousDrumEffectiveKit(lines, lane: n, depth: depth + 1) }
+    return lines[lane].drumPoolResolved(lane: lane, template: euclideousDrumEffectiveKitTemplate(lines, lane: lane))
+}
+
+/// DRUM KIT TAB §2.4/§2.5 the lane's EFFECTIVE kit template — it travels with the kit: a linked or following kit reads its source
+/// lane's kit template; otherwise the lane's own (`kitTemplate`, nil ⇒ ALL NOTES). Filters the eight kit selectors only.
+func euclideousDrumEffectiveKitTemplate(_ lines: [EuclidLine], lane: Int, depth: Int = 0) -> String {
+    guard lane >= 0 && lane < lines.count else { return euclideousDrumTemplateAllNotes }
+    if depth < 4, let n = euclideousDrumKitSourceLane(lines, lane: lane) { return euclideousDrumEffectiveKitTemplate(lines, lane: n, depth: depth + 1) }
+    return lines[lane].drumKitTemplateResolvedOwn
+}
+
+/// The TEMPLATE drop-down's value text: "LANE n" while it reads another lane, else the template's name.
+func euclideousDrumTemplateLabel(_ lines: [EuclidLine], lane: Int) -> String {
+    if let n = euclideousDrumTemplateSourceLane(lines, lane: lane) { return "LANE \(n + 1)" }
+    return euclideousDrumTemplateName(euclideousDrumEffectiveTemplate(lines, lane: lane))
+}
+/// DRUM KIT TAB §2.3 the KIT drop-down's value: "LANE n" while linked or following; the kit template's row name (§2.1) while the
+/// loaded kit is untouched (`drumKitID` "k1"/"k2", or no stored pool); "CUSTOM" once any of its notes was edited (or for a pool
+/// stored by an older build — no migration, §0.2).
+func euclideousDrumKitLabel(_ lines: [EuclidLine], lane: Int) -> String {
+    if let n = euclideousDrumKitSourceLane(lines, lane: lane) { return "LANE \(n + 1)" }
+    guard lane >= 0 && lane < lines.count else { return "CUSTOM" }
+    guard let half = euclideousDrumKitLoadedHalf(lines[lane]) else { return "CUSTOM" }
+    return euclideousDrumKitRowName(template: lines[lane].drumKitTemplateResolvedOwn, half: half)
+}
+/// Which half of its kit template a lane's OWN kit holds untouched: 1, 2 ("9–16"), or nil for CUSTOM.
+func euclideousDrumKitLoadedHalf(_ l: EuclidLine) -> Int? {
+    switch l.drumKitID {
+    case "k1": return 1
+    case "k2": return 2
+    case nil: return l.drumPool == nil ? 1 : nil
+    default: return nil
+    }
+}
+
+/// §2.6 settle links after any edit: a lane whose explicit link is no longer allowed (lane n linked elsewhere, went MELODIC, …) keeps
+/// what it read in `old` as its OWN value (kit ⇒ CUSTOM with those notes; template ⇒ OWN). Runs on the MAIN thread inside the edit
+/// that broke the link, so the render thread never writes anything (it only reads the baked kit).
+func euclideousDrumLinksSettled(old: [EuclidLine], new: [EuclidLine]) -> [EuclidLine] {
+    var out = new
+    for x in out.indices where euclideousIsDrumLane(out, x) {
+        if let n = out[x].drumKitLink, !euclideousDrumKitLinkAllowed(out, lane: x, to: n) {
+            out[x].drumPool = euclideousDrumEffectiveKit(old, lane: x)
+            out[x].drumKitTemplate = euclideousDrumEffectiveKitTemplate(old, lane: x)   // DRUM KIT TAB §2.3: CUSTOM keeps its filter
+            out[x].drumKitLink = nil; out[x].drumKitID = "custom"; out[x].drumKitTouched = true
+        }
+        if let n = out[x].drumTemplateLink, !euclideousDrumTemplateLinkAllowed(out, lane: x, to: n) {
+            out[x].drumTemplate = euclideousDrumEffectiveTemplate(old, lane: x)
+            out[x].drumTemplateLink = nil; out[x].drumTemplateTouched = true
+        }
+    }
+    // DRUM KIT TAB §1.3: wherever drumTemplate is set, kitTemplate is stored explicitly too (ALL NOTES as "all"), so a saved lane always
+    // carries its kit template and the decode-time copy (`kitTemplate = drumTemplate` when the key is absent) never re-fires.
+    for x in out.indices where out[x].drumTemplate != nil && out[x].drumKitTemplate == nil { out[x].drumKitTemplate = euclideousDrumTemplateAllNotes }
+    return out
+}
+
+/// HEADER MODE (Paul 2026-12-06): the instrument is DRUM or MELODIC as a whole — the header's switch sets every lane at once and the
+/// per-lane MODE row is gone. Lane 1's mode decides what the session shows (a mixed session, saved before this, is unsupported: its
+/// lanes still play their own modes, and the labels and the switch follow lane 1). The engine still reads each lane's `laneMode`.
+func euclideousSessionIsDrum(_ lines: [EuclidLine]) -> Bool { lines.first?.laneModeResolved == .drum }
+/// HEADER MODE: switch every lane to DRUM or MELODIC in one edit (one undo step at the caller). Switching TO DRUM turns both play flags
+/// (PLAY DRUM / PLAY SWAP) on, as the per-lane switch did (DRUM LANE STRIP §1.1); DRUM → MELODIC leaves them. A lane already in the
+/// target mode is untouched, so an all-DRUM session switched to DRUM is byte-identical. DRUM KIT §2.6's links settle in the same edit.
+func euclideousSetSessionMode(_ lines: [EuclidLine], drum: Bool) -> [EuclidLine] {
+    let m: EuclideousLaneMode = drum ? .drum : .melodic
+    var out = lines
+    for i in out.indices where out[i].laneModeResolved != m {
+        out[i].laneMode = m
+        if drum { out[i].riffOn = true; out[i].notesOn = true }
+    }
+    return euclideousDrumLinksSettled(old: lines, new: out)
+}
+
+/// §1.3 / §2.5 choose a template (id) for `lane`: OWN, set up. Never changes a note (§2.7).
+func euclideousDrumChooseTemplate(_ lines: [EuclidLine], lane: Int, id: String) -> [EuclidLine] {
+    guard lane >= 0 && lane < lines.count else { return lines }
+    var out = lines
+    out[lane].drumTemplate = id; out[lane].drumTemplateLink = nil; out[lane].drumTemplateTouched = true
+    return euclideousDrumLinksSettled(old: lines, new: out)
+}
+/// §2.5 link `lane`'s template to lane n (only when allowed; otherwise unchanged).
+func euclideousDrumChooseTemplateLink(_ lines: [EuclidLine], lane: Int, to n: Int) -> [EuclidLine] {
+    guard lane >= 0 && lane < lines.count, euclideousDrumTemplateLinkOffers(lines, lane: lane).contains(n) else { return lines }
+    var out = lines
+    if !out[n].drumTemplateTouchedResolved {   // pin the target: what it reads now becomes its own
+        out[n].drumTemplate = euclideousDrumEffectiveTemplate(lines, lane: n); out[n].drumTemplateLink = nil; out[n].drumTemplateTouched = true
+    }
+    out[lane].drumTemplateLink = n; out[lane].drumTemplateTouched = true
+    return euclideousDrumLinksSettled(old: lines, new: out)
+}
+/// DRUM KIT TAB §2.2 choose a template in KIT: kitTemplate set, its kit (`half` 1 = first eight, 2 = "9–16") loaded into drumPool,
+/// BUILTIN, the kit set up (kitTouched). Never touches the main drum or drumTemplate (§2.6).
+func euclideousDrumChooseKitTemplate(_ lines: [EuclidLine], lane: Int, id: String, half: Int = 1) -> [EuclidLine] {
+    guard lane >= 0 && lane < lines.count else { return lines }
+    var out = lines
+    out[lane].drumKitTemplate = id
+    out[lane].drumPool = euclideousDrumKitLoad(template: id, half: half, lane: lane)
+    out[lane].drumKitID = half == 2 ? "k2" : "k1"; out[lane].drumKitLink = nil; out[lane].drumKitTouched = true
+    return euclideousDrumLinksSettled(old: lines, new: out)
+}
+/// §2.5 link `lane`'s kit to lane n (drumPool left as it was; only when allowed).
+func euclideousDrumChooseKitLink(_ lines: [EuclidLine], lane: Int, to n: Int) -> [EuclidLine] {
+    guard lane >= 0 && lane < lines.count, euclideousDrumKitLinkOffers(lines, lane: lane).contains(n) else { return lines }
+    var out = lines
+    if !out[n].drumKitTouchedResolved {   // pin the target: the kit it plays now becomes its own, with its kit template (and its name where untouched)
+        let src = euclideousDrumKitSourceLane(lines, lane: n)
+        let half = src.flatMap { s in euclideousDrumKitLoadedHalf(lines[s]) } ?? (src == nil ? euclideousDrumKitLoadedHalf(lines[n]) : nil)
+        out[n].drumPool = euclideousDrumEffectiveKit(lines, lane: n)
+        out[n].drumKitTemplate = euclideousDrumEffectiveKitTemplate(lines, lane: n)
+        out[n].drumKitID = half == 2 ? "k2" : (half == 1 ? "k1" : "custom")
+        out[n].drumKitLink = nil; out[n].drumKitTouched = true
+        if !out[n].drumTemplateTouchedResolved { out[n].drumTemplate = euclideousDrumEffectiveTemplate(lines, lane: n); out[n].drumTemplateTouched = true }
+    }
+    // DRUM KIT TAB §2.2: the lane takes n's effective kit template with the notes (what it keeps if the link later breaks).
+    out[lane].drumKitTemplate = euclideousDrumEffectiveKitTemplate(out, lane: n)
+    out[lane].drumKitLink = n; out[lane].drumKitTouched = true
+    return euclideousDrumLinksSettled(old: lines, new: out)
+}
+/// §2.4 edit kit note `slot` (0…7): copy the effective eight (a linked or following kit is copied first), apply, CUSTOM, set up.
+func euclideousDrumEditKitNote(_ lines: [EuclidLine], lane: Int, slot: Int, note: UInt8) -> [EuclidLine] {
+    guard lane >= 0 && lane < lines.count, (0..<8).contains(slot) else { return lines }
+    var out = lines
+    var pool = euclideousDrumEffectiveKit(lines, lane: lane)
+    pool[slot] = min(127, note)
+    out[lane].drumKitTemplate = euclideousDrumEffectiveKitTemplate(lines, lane: lane)   // DRUM KIT TAB §2.3: CUSTOM, kitTemplate unchanged and still filtering
+    out[lane].drumPool = pool; out[lane].drumKitID = "custom"; out[lane].drumKitLink = nil; out[lane].drumKitTouched = true
+    return euclideousDrumLinksSettled(old: lines, new: out)
+}
+
+/// DRUM KIT TAB ferry (2026-12-07) §3 — the KIT tab's card in DRUM mode (board "KIT tab · A · stacked templates"), replacing DRUM KIT §3.
+/// Top to bottom, no label column: the DRUM label, 6, [DRUM template | main pitch selector] (two halves, 10 apart, 64); 12; the KIT well
+/// (fill #18191C, radius 14, padding 12: the KIT label, 10, [KIT drop-down | empty] 64, 10, the eight selectors 2 × 4, 66 tall, 8 apart);
+/// 12; the outputs row (tokens 40); then spare height. Every number is on the canvas's 682-wide card and is scaled by k = width / 682
+/// (§0: keep the proportions at the app's references). Type sizes scale too, with a 9 pt legibility floor (8 for the rank digit, as built);
+/// a label row is never shorter than its type (11). A shorter area scales every vertical measure by one factor. `floors` names any
+/// floor a frame misses; the outputs' tokens shrink (not below 32 on the canvas) before anything clips (§3.5).
+struct EuclideousDrumKitCardLayout {
+    var drumLabel: CGRect = .zero, template: CGRect = .zero, drum: CGRect = .zero
+    var well: CGRect = .zero, kitLabel: CGRect = .zero, kit: CGRect = .zero
+    var cells: [CGRect] = []
+    var out: CGRect = .zero
+    var k: CGFloat = 1                      // width / 682
+    var token: CGFloat = 0, tokenGap: CGFloat = 0, outLabelGap: CGFloat = 0, outLabelW: CGFloat = 0
+    var labelFont: CGFloat = 9, valueFont: CGFloat = 9, markFont: CGFloat = 9
+    var noteFont: CGFloat = 18, nameFont: CGFloat = 9
+    var cellRankFont: CGFloat = 8, cellNoteFont: CGFloat = 10.5, cellNameFont: CGFloat = 9
+    var chevron: CGSize = .zero
+    var floors: [String] = []
+    var naturalHeight: CGFloat = 0
+}
+enum EuclideousDrumKitCardMetrics {
+    static let canvasW: CGFloat = 682
+    static let gap: CGFloat = 12, labelH: CGFloat = 14, labelGap: CGFloat = 6, rowH: CGFloat = 64, halfGap: CGFloat = 10
+    static let wellPad: CGFloat = 12, wellGap: CGFloat = 10, wellRadius: CGFloat = 14
+    static let cellH: CGFloat = 66, cellGap: CGFloat = 8, chevronW: CGFloat = 24, chevronH: CGFloat = 50
+    static let tokenW: CGFloat = 40, tokenMinW: CGFloat = 32, tokenGap: CGFloat = 6, outLabelGap: CGFloat = 10
+    static let labelFont: CGFloat = 11, labelTracking: CGFloat = 0.18, valueFont: CGFloat = 18, valueTracking: CGFloat = 0.04, markFont: CGFloat = 12
+    static let noteFont: CGFloat = 34, nameFont: CGFloat = 17, cellRankFont: CGFloat = 9, cellNoteFont: CGFloat = 20, cellNameFont: CGFloat = 10
+    static let typeFloor: CGFloat = 9, rankFloor: CGFloat = 8, labelRowFloor: CGFloat = 11
+    static let cellMinW: CGFloat = 44, cellMinH: CGFloat = 32, rowMinH: CGFloat = 32, tokenMinPt: CGFloat = 16
+    /// "DRUM OUTPUT" / "KIT OUTPUT" width in the label face at `font` (monospaced advance 0.6 em + 0.18 em tracking).
+    static func outLabelWidth(_ text: String, font: CGFloat) -> CGFloat { CGFloat(text.count) * font * (0.6 + labelTracking) }
+}
+func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> EuclideousDrumKitCardLayout {
+    typealias M = EuclideousDrumKitCardMetrics
+    var L = EuclideousDrumKitCardLayout()
+    let k = max(0.01, W / M.canvasW)
+    L.k = k
+    L.labelFont = max(M.typeFloor, M.labelFont * k); L.valueFont = max(M.typeFloor, M.valueFont * k); L.markFont = max(M.typeFloor, M.markFont * k)
+    L.noteFont = max(M.typeFloor, M.noteFont * k); L.nameFont = max(M.typeFloor, M.nameFont * k)
+    L.cellRankFont = max(M.rankFloor, M.cellRankFont * k); L.cellNoteFont = max(M.typeFloor, M.cellNoteFont * k); L.cellNameFont = max(M.typeFloor, M.cellNameFont * k)
+    let labelH = max(M.labelRowFloor, M.labelH * k)
+    // natural vertical measures (pt), then one factor if the area is shorter
+    let natural: [CGFloat] = [labelH, M.labelGap * k, M.rowH * k, M.gap * k,
+                              M.wellPad * k, labelH, M.wellGap * k, M.rowH * k, M.wellGap * k, M.cellH * k, M.cellGap * k, M.cellH * k, M.wellPad * k,
+                              M.gap * k, M.tokenW * k]
+    let total = natural.reduce(0, +)
+    L.naturalHeight = total
+    let v = total > 0 ? min(1, max(0, H) / total) : 1
+    let h = natural.map { $0 * v }
+    var y: CGFloat = 0
+    let half = (W - M.halfGap * k) / 2
+    L.drumLabel = CGRect(x: 0, y: y, width: W, height: h[0]); y += h[0] + h[1]
+    L.template = CGRect(x: 0, y: y, width: half, height: h[2])
+    L.drum = CGRect(x: half + M.halfGap * k, y: y, width: half, height: h[2]); y += h[2] + h[3]
+    let wellTop = y, pad = M.wellPad * k, innerW = W - 2 * pad
+    y += h[4]
+    L.kitLabel = CGRect(x: pad, y: y, width: innerW, height: h[5]); y += h[5] + h[6]
+    L.kit = CGRect(x: pad, y: y, width: (innerW - M.halfGap * k) / 2, height: h[7]); y += h[7] + h[8]
+    let cw = max(1, (innerW - M.cellGap * k * 3) / 4), ch = h[9]
+    for r in 0..<2 { for c in 0..<4 {
+        L.cells.append(CGRect(x: pad + CGFloat(c) * (cw + M.cellGap * k), y: y + CGFloat(r) * (ch + h[10]), width: cw, height: ch))
+    } }
+    y += h[9] + h[10] + h[11] + h[12]
+    L.well = CGRect(x: 0, y: wellTop, width: W, height: y - wellTop); y += h[13]
+    L.out = CGRect(x: 0, y: y, width: W, height: h[14])
+    L.chevron = CGSize(width: M.chevronW * k, height: min(ch, M.chevronH * k * v))
+    // §3.5 outputs: label · 10 · four tokens (6 apart) at each end; shrink the tokens (not below 32 on the canvas) so nothing clips.
+    L.outLabelGap = M.outLabelGap * k; L.tokenGap = M.tokenGap * k
+    L.outLabelW = max(M.outLabelWidth("DRUM OUTPUT", font: L.labelFont), M.outLabelWidth("KIT OUTPUT", font: L.labelFont))
+    let room = (W - 2 * (L.outLabelW + L.outLabelGap + 3 * L.tokenGap) - M.halfGap * k) / 8   // the two groups and a 10 gap between them
+    L.token = min(M.tokenW * k, h[14], max(M.tokenMinW * k, room))
+    if room < M.tokenW * k { L.floors.append("tokens shrunk to \(L.token) (room \(room))") }
+    if room < M.tokenMinW * k { L.floors.append("outputs clip: room \(room) < \(M.tokenMinW * k)") }
+    if cw < M.cellMinW { L.floors.append("cell width \(cw) < \(M.cellMinW)") }
+    if ch < M.cellMinH { L.floors.append("cell height \(ch) < \(M.cellMinH)") }
+    if h[2] < M.rowMinH { L.floors.append("row height \(h[2]) < \(M.rowMinH)") }
+    if L.token < M.tokenMinPt { L.floors.append("token \(L.token) < \(M.tokenMinPt)") }
+    return L
+}
+
+/// DRUM KIT §6.1 / §6.3 the drop-downs' VoiceOver labels: "Template, BEATHAWK" / "Template, lane 1"; "Kit, lane 1" / "Kit, hats and cymbals" / "Kit, custom".
+/// DRUM KIT TAB §6.1 (2026-12-07): "Drum template, HAMMERHEAD" (the effective template's name), adding ", following lane n" when it comes
+/// from another lane (the leader or a LANE n link). The KIT drop-down: "Kit template, HAMMERHEAD" (the loaded row, "… 9–16" for a second
+/// half), "Kit, custom" after a note edit, "Kit, lane n" when the kit comes from another lane. Names as displayed (the ferry's spelling).
+func euclideousDrumTemplateSpoken(_ lines: [EuclidLine], lane: Int) -> String {
+    let name = "Drum template, " + euclideousDrumTemplateName(euclideousDrumEffectiveTemplate(lines, lane: lane))
+    if let n = euclideousDrumTemplateSourceLane(lines, lane: lane) { return name + ", following lane \(n + 1)" }
+    return name
+}
+func euclideousDrumKitSpoken(_ lines: [EuclidLine], lane: Int) -> String {
+    if let n = euclideousDrumKitSourceLane(lines, lane: lane) { return "Kit, lane \(n + 1)" }
+    guard lane >= 0, lane < lines.count, euclideousDrumKitLoadedHalf(lines[lane]) != nil else { return "Kit, custom" }
+    return "Kit template, " + euclideousDrumKitLabel(lines, lane: lane)
+}
+
+/// DRUM KIT §4.1 the TEMPLATE drop-down's template rows: ALL NOTES, GENERAL MIDI, then every device template in ONE alphabetical run
+/// (no IOS / HARDWARE groups); community rows only when `includeCommunity` (DEBUG). The LANE n rows are appended by the view.
+func euclideousDrumTemplateDropDownItems(includeCommunity: Bool) -> [(id: String, name: String)] {
+    let devices = euclideousKitTemplatesForPicker(includeCommunity: includeCommunity).filter { $0.id != "gm" }
+        .map { (id: $0.id, name: $0.name) }.sorted { $0.name < $1.name }
+    return [(euclideousDrumTemplateAllNotes, "ALL NOTES"), ("gm", "GENERAL MIDI")] + devices
+}
+
+
+/// DRUM KIT TAB ferry (2026-12-07) §2.1/§2.2 — the KIT drop-down lists TEMPLATES (not kits). A device's notes are its whole named
+/// note set ascending (the same set that filters its selectors); ALL NOTES and GENERAL MIDI load the lane's own default kit.
+func euclideousDrumKitDeviceNotes(_ id: String) -> [UInt8] {
+    euclideousDrumTemplateNotes(id: id) ?? []
+}
+/// Whether a template id loads a device's notes (false for ALL NOTES / GENERAL MIDI / unknown ⇒ the lane's default kit).
+func euclideousDrumKitIsDevice(_ id: String?) -> Bool {
+    guard let id = id, id != euclideousDrumTemplateAllNotes, id != "gm" else { return false }
+    return euclideousKitTemplates.contains { $0.id == id }
+}
+/// §2.2 the eight notes choosing `template` in KIT loads: ALL NOTES / GENERAL MIDI ⇒ the lane's own default kit (GENERAL MIDI's ranks
+/// ascending — DRUM POOL 1.2 as built); a device ⇒ its first eight notes ascending (`half` 2 ⇒ its next eight), the last note repeated
+/// when there are fewer than eight.
+func euclideousDrumKitLoad(template: String?, half: Int = 1, lane: Int) -> [UInt8] {
+    guard euclideousDrumKitIsDevice(template), let id = template else { return euclideousKitTemplate(id: "gm").notes.sorted() }
+    let all = euclideousDrumKitDeviceNotes(id)
+    let from = half == 2 ? min(8, all.count) : 0
+    var eight = Array(all[from..<min(all.count, from + 8)])
+    if eight.isEmpty { eight = [all.last ?? 36] }
+    while eight.count < 8 { eight.append(eight.last!) }
+    return eight
+}
+/// §2.1 a KIT row's name: the template's name; a device with more than eight notes is "NAME 1–8" / "NAME 9–16".
+func euclideousDrumKitRowName(template: String, half: Int) -> String {
+    let name = euclideousDrumTemplateName(template)
+    guard euclideousDrumKitIsDevice(template), euclideousDrumKitDeviceNotes(template).count > 8 else { return name }
+    return name + (half == 2 ? " 9–16" : " 1–8")
+}
+/// §2.1 the KIT list's template rows, in the template picker's order (ALL NOTES, GENERAL MIDI, then the devices — DEBUG-only rows only
+/// when `includeCommunity`); a device with more than eight notes twice (1–8, 9–16). The LANE n rows follow, added by the view.
+func euclideousDrumKitListItems(includeCommunity: Bool) -> [(id: String, half: Int, name: String)] {
+    var out: [(id: String, half: Int, name: String)] = []
+    for it in euclideousDrumTemplateDropDownItems(includeCommunity: includeCommunity) {
+        out.append((it.id, 1, euclideousDrumKitRowName(template: it.id, half: 1)))
+        if euclideousDrumKitIsDevice(it.id), euclideousDrumKitDeviceNotes(it.id).count > 8 { out.append((it.id, 2, euclideousDrumKitRowName(template: it.id, half: 2))) }
+    }
+    return out
+}
+/// The RECENT rows (most recent first, at most 4, no repeats) — app-wide, kept outside the document.
+func euclideousDrumRecentPushed(_ list: [String], _ id: String, cap: Int = 4) -> [String] {
+    Array(([id] + list.filter { $0 != id }).prefix(cap))
 }

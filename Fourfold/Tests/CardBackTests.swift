@@ -28,23 +28,23 @@ final class CardBackTests: XCTestCase {
     /// TAB STRIP (2026-10-29): the switch left the header (MIX is the strip's own tab), taking its 124 with it — and the dice and padlock's 104 went too: A needs 805.88 with the Sources panel v2's 306 pt NOTES (925.88 with the old 426; it was 1153.88), B 483.88 (587.88).
     func testTheHeadersLayoutsWithoutTheSwitch() {
         let full = euclideousHeaderGroupWidths(compact: false)
-        near(euclideousHeaderANeeds(full), 191.88 + 16 + 306 + 16 + 444, "A: BRAND + gap + NOTES (306) + gap + UTILITIES (444 = HEADER v2 masters + presets/REEL/HELP/settings)")   // HELP (2026-12-03): +44 (one icon)
-        near(euclideousHeaderANeeds(full), 973.88)
-        near(full.brand + full.utilities + full.gap, 651.88, "B's row 1: BRAND + UTILITIES (the masters + HELP icon widened it)")
+        near(euclideousHeaderANeeds(full), 321.88 + 16 + 306 + 16 + 444, "A: BRAND (321.88 with the MELODIC | DRUM switch) + gap + NOTES (306) + gap + UTILITIES (444 = HEADER v2 masters + presets/REEL/HELP/settings)") // DRUM KIT TAB (2026-12-07): the MELODIC | DRUM switch moved to BRAND at 124 (+6 lead) — BRAND +130, UTILITIES −102 ⇒ A +28 (1103.88), B +48 (781.88)   // HELP (2026-12-03): +44 (one icon)
+        near(euclideousHeaderANeeds(full), 1103.88)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)
+        near(full.brand + full.utilities + full.gap, 781.88, "B's row 1: BRAND + UTILITIES (the masters + HELP icon widened it)")
         // A at the 1190 reference: NOTES centred between BRAND and UTILITIES
         let p = euclideousPageLayout(size: CGSize(width: 1190, height: 834))
         XCTAssertEqual(p.headerKind, .a)
         let l = euclideousHeaderLayout(containerW: 1158, isLandscape: true, riffLeadingX: p.riffLeadingX)
-        near(l.brand.width, 191.88); near(l.notes.x, 299.94, "NOTES centred in the space between BRAND and the wider UTILITIES (the HELP icon widened UTILITIES, so NOTES shifts left)")
+        near(l.brand.width, 321.88); near(l.notes.x, 364.94, "NOTES centred in the space between BRAND and the wider UTILITIES (the HELP icon widened UTILITIES, so NOTES shifts left)")
         // the widths the layouts DO and DO NOT fit
         let a = euclideousHeaderANeeds(full)
         XCTAssertEqual(euclideousHeaderKind(containerW: a, isLandscape: true), .a); XCTAssertEqual(euclideousHeaderKind(containerW: a - 0.01, isLandscape: true), .b)
         // HEADER v2 + HELP (2026-12-03): A needs container 973.88 ≈ view 1005.88 now, so the A/B boundary moved up ~44 (the HELP icon).
-        for (view, kind) in [(1376.0, EuclideousHeaderLayout.Kind.a), (1210, .a), (1194, .a), (1190, .a), (1186, .a), (1185, .a), (1180, .a), (1176, .a), (1133, .a), (1113, .a), (1024, .a), (994, .b), (962, .b), (961, .b), (900, .b), (838, .b), (800, .b), (738, .b), (700, .b)] {
+        for (view, kind) in [(1376.0, EuclideousHeaderLayout.Kind.a), (1210, .a), (1194, .a), (1190, .a), (1186, .a), (1185, .a), (1180, .a), (1176, .a), (1133, .b), (1113, .b), (1024, .b), (994, .b), (962, .b), (961, .b), (900, .b), (838, .b), (800, .c), (738, .c), (700, .c)]   /* DRUM KIT TAB: A from view 1135.88, B from 813.88 — real iPads below 1190 lay out AT 1190 and scale */ {   // HEADER MODE (2026-12-06): A needs container 1075.88 (view 1107.88), B 753.88 (view 785.88). Real landscape iPads below 1190 lay out AT 1190 and scale (scale-to-fit), so they keep one row
             XCTAssertEqual(euclideousHeaderKind(containerW: CGFloat(view) - 32, isLandscape: true), kind, "landscape view \(view)")
         }
         // B and C: NOTES alone leads row 2
-        let b = euclideousHeaderLayout(containerW: 800, isLandscape: false, riffLeadingX: 0)
+        let b = euclideousHeaderLayout(containerW: 820, isLandscape: false, riffLeadingX: 0)   // DRUM KIT TAB: B needs 781.88
         XCTAssertEqual(b.kind, .b); XCTAssertEqual(b.notes.row, 1); near(b.notes.x, 0)
         let c = euclideousHeaderLayout(containerW: 360, isLandscape: false, riffLeadingX: 0)   // HOCKET RETIRED: B needs 383.88 now, so a .c container is below that (was 440)
         XCTAssertEqual(c.kind, .c); near(c.notes.x + c.notes.width, 306, "NOTES (306) fits from 306")

@@ -624,4 +624,37 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertEqual(Set(notes), Set([41, 45]), "only the two lit ranks' notes sound")
         XCTAssertEqual(Array(notes.prefix(4)), [41, 45, 41, 45], "UP alternates the two lit ranks, one per hit")
     }
+
+    /// 2026-12-06 — an EMPTY pool (every STACK rank cleared) silences the pool-driven second drum. In SWAP the main is no longer
+    /// replaced, so the lane plays only its MAIN drum note (the riff part keeps going — the drum mirror of the melodic stack,
+    /// where clearing the stack silences the notes layer but leaves the riff).
+    func testDrumPoolEmptyPoolSilencesTheSecondDrumInSwap() {
+        var l = drumLine(note: 36); l.swapOn = true; l.swapMode = .swap; l.swapHits = 8; l.swapOf = 8
+        l.drumPool = [35, 41, 43, 45, 47, 48, 50, 49]
+        l.drumPoolLit = [Bool](repeating: false, count: 8)   // the whole pool cleared on the STACK grid
+        let notes = run(state([l]), beats: 16).laneNotes(0)
+        XCTAssertFalse(notes.isEmpty, "the MAIN drum keeps playing")
+        XCTAssertTrue(notes.allSatisfy { $0 == 36 }, "empty pool ⇒ no second-drum note (no pool note sounds); only the main (36) plays")
+    }
+
+    /// 2026-12-06 — the same in LAYER: the second drum would sound ALONGSIDE the main, but an empty pool makes it silent, so only the main sounds.
+    func testDrumPoolEmptyPoolSilencesTheSecondDrumInLayer() {
+        var l = drumLine(note: 36); l.swapOn = true; l.swapMode = .layer; l.swapHits = 8; l.swapOf = 8
+        l.drumPool = [35, 41, 43, 45, 47, 48, 50, 49]
+        l.drumPoolLit = [Bool](repeating: false, count: 8)
+        let notes = run(state([l]), beats: 16).laneNotes(0)
+        XCTAssertFalse(notes.isEmpty, "the MAIN drum keeps playing")
+        XCTAssertTrue(notes.allSatisfy { $0 == 36 }, "empty pool ⇒ the LAYER second drum is silent; only the main (36) plays")
+    }
+
+    /// Paul 2026-12-07: a DRUM lane with EVERY setting at its default, in a fresh session with no riff written — the riff plays
+    /// 8 7 6 5 8 7 6 5 over the full 1…8 range, so the top rank reaches 127 (127 × r/8: 127 · 111 · 95 · 79).
+    func testDefaultDrumLaneTopRiffIsFullVelocity() {
+        var l = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_16, useRiff: true, riffOn: true, sourceMode: .midi)
+        l.laneMode = .drum; l.drumNote = 38
+        var st = state([l])
+        st.machines = st.machines.map { m in var m = m; if m.machineID == "gold" { m.paramsA.euclideousRiff = nil }; return m }
+        let vels = run(st, beats: 4).laneOns(0).filter { $0.note == 38 }.map { $0.vel }
+        XCTAssertEqual(Array(vels.prefix(8)), [127, 111, 95, 79, 127, 111, 95, 79])
+    }
 }

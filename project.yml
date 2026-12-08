@@ -43,6 +43,14 @@ targetTemplates:
         # number that must go up on every upload. Both plists read these two (`$(MARKETING_VERSION)`); `sh Scripts/bump-build.sh` raises the build number.
         MARKETING_VERSION: "0.5.0"
         CURRENT_PROJECT_VERSION: "9"
+      configs:
+        Debug:
+          # RENDER-THREAD STACK (2026-12-07 crash on EchoPad, AUM): the render thread iOS hands the AU (and the app's source node) has ~544 KB of stack.
+          # Unoptimised (-Onone) the engine's giant render functions take ~520 KB of frames for ONE call chain (Router.process 135 K, closure #3 in
+          # runEuclidLine 98 K, runSegment 70 K, emitGeneratorRow 70 K, …) and a Debug device run overflowed the guard page in emitHit. Debug builds
+          # of BOTH Fourfold targets are therefore optimised; `#if DEBUG` (a compilation condition) is unaffected. Measure frames with
+          # `objdump -d` on the built .debug.dylib (sub sp / ___chkstk_darwin sizes) before removing this.
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
 targets:
   MidiSpark:
     type: application
@@ -220,7 +228,6 @@ targets:
       - path: AUExtension/Router.swift      # the render engine — now Foundation-only, unit-testable
       - path: AUExtension/PresetStore.swift  # PRESETS v1 — name sanitize + document round-trip (pure surface)
       - path: AUExtension/CellLibraryStore.swift  # the 8x8 cell library + LibEntry (split out of PresetStore.swift 2026-10-23, Fourfold Step 1a)
-      - path: Fourfold/Engine/FourfoldCompose.swift   # FOURFOLD Step 1b: the Fourfold-only scene composer (Foundation-only)
       - path: AUExtension/Dice.swift         # THE DICE — chain generation + offline (Router-based) evaluation
       - path: AUExtension/EuclideousPresets.swift   # the 20 factory presets (Foundation-only) — the MIX ferry's preset-stream regression test renders them
       - path: AUExtension/BuildSelfTest.swift # in-app MIDI-output self-tests — validated off-device by the meta-test

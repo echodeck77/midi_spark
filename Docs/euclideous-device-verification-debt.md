@@ -1270,3 +1270,21 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 ## DRUM RIFF AMENDMENT 1 (2026-12-06; branch feature/drum-riff, not on main)
 - SHIFT on a 1/16 hat lane audibly moves its accents off the beat while the kick (another lane) stays put.
 - The four range steppers (DRUM LOW/HIGH, SWAP/LAYER LOW/HIGH) are quicker and clearer to set than the two wells were, and reading LEN · SHIFT · FLIP is legible at both references + on every iPad.
+
+## DRUM LANE HEADER = MAIN DRUM PITCH (2026-12-06; branch fix/drum-lane-header-pitch; display-only)
+- Paul: on a DRUM lane's strip the header + foot should both show the drum PITCH NUMBER; the header was showing the riff RANK (the rung 1–8). On a riff-IN drum lane the rung only scales VELOCITY (the velocity-only riff) and the main drum has ONE pitch, so the rung on the header read as a misleading "pitch". Fix (`drawDrumLaneStrip`, LaneStripBandPainter): the top chip now draws the MAIN drum's pitch (`drumChip`, ALT-aware — the same number the foot shows for the SECOND drum); the rung still gates which cells carry a chip. This restores the main-drum readout that DRUM POOL AMD 1 §3 removed from the foot.
+- Device-owed (no macOS reach / no simulator this session): the header number reads as a drum PITCH matching what sounds (and the foot's second-drum number), not a 1–8 rank; a 2-digit pitch (e.g. "46") sits centred in the chip with no clipping at both references + the iPad mini, and a rare 3-digit pitch (≥100) widens the chip without overrunning its neighbours on a dense 16-step strip; the sounding white-flash + dim (PLAY DRUM off ⇒ 42 %) still read; riff-OUT lanes still show the role glyph (unchanged).
+## DRUM KIT (2026-12-06; branch feature/drum-kit, not on main)
+- Setting a kit on lane 1 and hearing lanes 2–4 follow is obvious, not surprising, in AUM.
+- The compact kit selectors (≈54 × 48) are easy to scrub and step at real size; ‹ › (14 wide) are hittable.
+- The TEMPLATE and KIT drop-downs are quick to use with a finger; the template list (≈50 rows) is easy to scan.
+- HARMONY reads cleanly without its drum section; the header button is the right width with no template segment.
+## HEADER MODE (2026-12-06; branch feature/drum-header-mode, not on main)
+- The header MELODIC | DRUM switch (96 × 24, 9 pt) reads clearly and is easy to hit; "MELODIC" isn't squeezed by its minimum scale.
+- Switching to DRUM and back in AUM sounds right on all four lanes with no stuck notes, and is ONE undo step.
+- VELOCITY / KIT read well in the page strip and the grid header (VELOCITY is the longest strip label) on every iPad.
+- The DRUM card without its MODE row and the melodic POOL card with the reclaimed height look balanced.
+- 2026-12-07 DEBUG RENDER-STACK FIX: Debug device build plays in AUM in DRUM and MELODIC sessions without the render-thread stack crash (Paul to confirm).
+- 2026-12-07 MISSES INNER/OUTER count fix: on a 16-step lane (e.g. 4 of 16), MISSES + OUTER only, pattern 2 of 3 — the tail's three rests play second drum, rest, second drum every bar (was irregular); the OF ring on the strip steps once per OUTER rest only.
+- 2026-12-07 DRUM KIT TAB: the DRUM and KIT sections read as two different things at a glance; the dimmed off-template notes are noticed without looking broken; MELODIC | DRUM (now after undo/redo, 124 × 24, 9 pt labels) is found and hit easily in AUM and standalone; card type at k ≈ 0.53 (9 pt floor) is legible on every iPad.
+- 2026-12-07 DRUM velocity defaults: a fresh DRUM session (riff never edited) shows the VELOCITY grid as 8 7 6 5 8 7 6 5 and plays loud→soft per beat (127 · 111 · 95 · 79); DRUM and SWAP ranges read 1–8; switching to MELODIC shows the ascending riff again; editing one cell in DRUM keeps the other seven.

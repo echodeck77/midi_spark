@@ -330,18 +330,18 @@ final class LaneLockTests: XCTestCase {
     }
     func testHeaderThresholds() {
         let full = euclideousHeaderGroupWidths(compact: false), compact = euclideousHeaderGroupWidths(compact: true)
-        XCTAssertEqual(full.brand, 191.88, accuracy: 0.01); XCTAssertEqual(compact.brand, 93)
+        XCTAssertEqual(full.brand, 321.88, accuracy: 0.01); XCTAssertEqual(compact.brand, 223) // DRUM KIT TAB (2026-12-07): the MELODIC | DRUM switch moved to BRAND at 124 (+6 lead) — BRAND +130, UTILITIES −102 ⇒ A +28 (1103.88), B +48 (781.88)
         // TAB STRIP ferry (2026-10-29): the dice, the padlock and the PATTERN | MIX switch left the header — A needs brand + notes (306, Sources panel v2) + utilities + two gaps = 805.88 (view 837.88), B needs brand + utilities + one gap = 483.88 (view 515.88).
         let a = euclideousHeaderANeeds(full)
         let b = full.brand + full.utilities + full.gap
-        XCTAssertEqual(a, 973.88, accuracy: 0.01); XCTAssertEqual(b, 651.88, accuracy: 0.01)   // HEADER v2 + HELP (2026-12-03): UTILITIES gained the masters (+224) and the HELP icon (+44)
-        XCTAssertEqual(euclideousHeaderKind(containerW: 973.8, isLandscape: true), .b); XCTAssertEqual(euclideousHeaderKind(containerW: 973.9, isLandscape: true), .a)   // HELP: A needs 973.88
-        XCTAssertEqual(euclideousHeaderKind(containerW: 651.8, isLandscape: false), .c); XCTAssertEqual(euclideousHeaderKind(containerW: 651.9, isLandscape: false), .b)   // HELP: B needs 651.88
-        XCTAssertEqual(euclideousHeaderKind(containerW: 992, isLandscape: true), .a, "a 1024-wide landscape window (container 992) has the one-row header again")
-        XCTAssertEqual(euclideousHeaderKind(containerW: 1158, isLandscape: true), .a, "the 1190 reference keeps the one-row header (now with 232 pt to spare)")
+        XCTAssertEqual(a, 1103.88, accuracy: 0.01); XCTAssertEqual(b, 781.88, accuracy: 0.01)  // HEADER MODE (2026-12-06): +102 (the 96 pt MELODIC | DRUM switch + sp6)   // HEADER v2 + HELP (2026-12-03): UTILITIES gained the masters (+224) and the HELP icon (+44)
+        XCTAssertEqual(euclideousHeaderKind(containerW: 1103.8, isLandscape: true), .b); XCTAssertEqual(euclideousHeaderKind(containerW: 1103.9, isLandscape: true), .a)   // A needs 1103.88
+        XCTAssertEqual(euclideousHeaderKind(containerW: 781.8, isLandscape: false), .c); XCTAssertEqual(euclideousHeaderKind(containerW: 781.9, isLandscape: false), .b)   // B needs 781.88
+        XCTAssertEqual(euclideousHeaderKind(containerW: 992, isLandscape: true), .b, "HEADER MODE (2026-12-06): a 1024-wide container falls to B — but a real 1024 window lays out at the 1190 reference and scales, so it shows one row")
+        XCTAssertEqual(euclideousHeaderKind(containerW: 1158, isLandscape: true), .a, "the 1190 reference keeps the one-row header (34 pt to spare)")
         XCTAssertEqual(euclideousHeaderKind(containerW: 1148, isLandscape: true), .a, "an iPad Air 11\" at 1180")
-        XCTAssertEqual(euclideousHeaderKind(containerW: 1101, isLandscape: true), .a, "an iPad mini 6 at its full 1133 width")
-        XCTAssertEqual(euclideousHeaderKind(containerW: 680, isLandscape: true), .b, "a sub-A landscape window (680 < 705.88) falls to B; HOCKET RETIRED moved the A need down, so a 812-wide window is now A")
+        XCTAssertEqual(euclideousHeaderKind(containerW: 1101, isLandscape: true), .b, "an iPad mini 6 at its UNSCALED 1133 width falls to B (DRUM KIT TAB); the real mini lays out at the 1190 reference and scales, so it shows one row")
+        XCTAssertEqual(euclideousHeaderKind(containerW: 820, isLandscape: true), .b, "a sub-A landscape window (780 < 1075.88, ≥ 753.88; HEADER MODE 2026-12-06) falls to B; HOCKET RETIRED moved the A need down, so a 812-wide window is now A")
         XCTAssertEqual(euclideousHeaderKind(containerW: 929.9, isLandscape: false), .b, "portrait never uses the one-row header")
     }
 

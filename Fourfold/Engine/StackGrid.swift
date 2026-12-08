@@ -228,9 +228,25 @@ func euclideousStackGridLayout(box: CGSize) -> EuclideousStackGridLayout {
 /// The riff panel's two views, in the header switch. RIFF is the default; the choice is UI state — never saved, never an undo step.
 enum EuclideousRiffPanelTab: Int, CaseIterable, Equatable {
     case riff = 0, stack = 1, drum = 2   // DRUM GRID (2026-12-01): the third grid-panel tab — four XY pads
-    static let opening: EuclideousRiffPanelTab = .riff
-    var label: String { switch self { case .riff: return "RIFF"; case .stack: return "STACK"; case .drum: return "DRUM" } }
-    var spoken: String { switch self { case .riff: return "Riff"; case .stack: return "Stack"; case .drum: return "Drum" } }
+    /// HEADER MODE (Paul 2026-12-06): the grid opens on the STACK view (KIT in a drum session) — was `.riff`.
+    static let opening: EuclideousRiffPanelTab = .stack
+    var label: String { label(drum: false) }
+    var spoken: String { spoken(drum: false) }
+    /// HEADER MODE (Paul 2026-12-06): in a DRUM session RIFF reads VELOCITY (the walk picks a velocity-ramp rung) and STACK reads KIT
+    /// (it lights the drum kit); a MELODIC session keeps RIFF / STACK. Display only — the code names stay.
+    func label(drum: Bool) -> String { switch self { case .riff: return drum ? "VELOCITY" : "RIFF"; case .stack: return drum ? "KIT" : "STACK"; case .drum: return "DRUM" } }
+    func spoken(drum: Bool) -> String { switch self { case .riff: return drum ? "Velocity" : "Riff"; case .stack: return drum ? "Kit" : "Stack"; case .drum: return "Drum" } }
+}
+/// HEADER MODE (Paul 2026-12-06): the DRUM grid (the four XY pads) is DEV-only — its tab shows in the DEBUG build, never in release
+/// (the same convention as the reel and the emitter VEL tab). Its engine and saved pad values are untouched.
+#if DEBUG
+let euclideousDrumGridVisible = true
+#else
+let euclideousDrumGridVisible = false
+#endif
+/// The grid panel's header tabs, left to right: RIFF · STACK, plus DRUM in the dev build. `drumGridVisible` is a parameter only so the tests can check both builds.
+func euclideousRiffPanelTabs(drumGridVisible: Bool = euclideousDrumGridVisible) -> [EuclideousRiffPanelTab] {
+    drumGridVisible ? [.riff, .stack, .drum] : [.riff, .stack]
 }
 
 // MARK: - the axis

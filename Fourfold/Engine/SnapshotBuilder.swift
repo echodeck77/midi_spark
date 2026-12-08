@@ -35,7 +35,7 @@ enum SnapshotBuilder {
             var sc = SnapMachine()
             sc.transpose = Int8(max(-24, min(24, machine.transpose)))   // the active type's transpose
             sc.on = machine.onResolved   // delta §9 item 1: carry the ON assignments to the render (nil → unassigned)
-            sc.a = resolve(machine.paramsA, type: machine.type, fallback: nil, drumTemplate: doc.euclideousDrumTemplateResolved)   // morph removed: the one param bag (A)
+            sc.a = resolve(machine.paramsA, type: machine.type, fallback: nil)   // morph removed: the one param bag (A)
             sc.hue = hues[machine.machineID] ?? 0   // DISPLAY hue (packed RGB) for the reel's machine-by-cell roll; 0 ⇒ UI falls back
             machines[i] = sc
             machineIndexByID[machine.machineID] = i
@@ -66,7 +66,7 @@ enum SnapshotBuilder {
                 if cell.processors?.isEmpty == true {
                     markPassthrough(&sc)                  // EXPLICIT empty chain → source-only hold-tail (bypassed identity slot)
                 } else if let chain = override ?? template, !chain.allSatisfy({ $0.bypassed }) {
-                    sc.procs = chain.map { resolve($0.params, type: $0.type, fallback: nil, drumTemplate: doc.euclideousDrumTemplateResolved) }
+                    sc.procs = chain.map { resolve($0.params, type: $0.type, fallback: nil) }
                     sc.slotBypass = chain.map { $0.bypassed }
                     sc.bypassed = chain[0].bypassed
                 } else if override != nil || template != nil {
@@ -315,7 +315,7 @@ enum SnapshotBuilder {
     // Map document params → flat indices. `fallback` = A-state for sparse-B inheritance.
     // DRUM GRID AMD 2 (ferry 2026-12-02): each DRUM lane's X/Y parameter is now PER LANE (on EuclidLine), so the kit loop bakes
     // RATE / REPEAT / FEEL / INTENSITY / VARIATION and the per-drum CHANCE straight from the lane — no page-level axis to thread. (TONE was removed.)
-    private static func resolve(_ p: MachineParams, type: ProcessorType, fallback: SnapParams?, drumTemplate: String = "gm") -> SnapParams {
+    private static func resolve(_ p: MachineParams, type: ProcessorType, fallback: SnapParams?) -> SnapParams {   // DRUM KIT TAB §5.2 (2026-12-07): the unused session-template parameter is gone
         var out = fallback ?? SnapParams()
         out.type = type
         if let v = p.octaves { out.octaves = UInt8(clamp(v, 1, 4)) }
@@ -534,6 +534,8 @@ enum SnapshotBuilder {
         // KIT SOURCE (2026-11-23, §1.6/§2.1): the render-ready drum kit, from the SAME lanes the engine reads (this cell's `euclidLinesForEditing()`). Empty while no lane has KIT on ⇒ the Router skips every KIT branch, byte-identical.
         do {
             let kitLanes = p.euclidLinesForEditing()
+            // DRUM KIT TAB §5.2 (2026-12-07): no session-wide template any more — a lane with no template of its own is ALL NOTES.
+            let drumKitLanes = kitLanes
             // INPUTS MODE (§2): a lane is a fixed-note (KIT / DRUM) lane by its `laneMode` (which migrates from the old kitOn/fixedMode). MELODIC ⇒ off.
             if kitLanes.prefix(4).contains(where: { $0.euclideousFixedLane }) {
                 var kit = EuclideousKitSnap()
@@ -567,8 +569,8 @@ enum SnapshotBuilder {
                         kit.drumRiffShift[li] = l.riffRotateResolved     // AMD 1 §2.2: the riff's own SHIFT, read on a DRUM lane
                         kit.drumRiffFlip[li]  = l.riffInvertResolved      // AMD 1 §2.1/§2.3: FLIP NOTES turns the accent shape upside down, both drums
                         // DRUM POOL (ferry 2026-12-05 §1.1): the lane's 8-drum pool + lit flags — the second drum's note is ORDER's pick over the lit ranks (euclideousDrumStackNote), replacing swapNote.
-                        kit.drumPool[li]      = l.drumPoolResolved(lane: li, template: drumTemplate)       // Paul 2026-12-06: the default pool is the session template's own ranks sorted ascending — no empty higher voices
-                        kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li, template: drumTemplate)
+                        kit.drumPool[li]      = euclideousDrumEffectiveKit(drumKitLanes, lane: li)   // DRUM KIT ferry §2.3: the lane's EFFECTIVE kit (own, LANE n link or the leader's), its template per lane — baked on the main thread
+                        kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li, template: euclideousDrumEffectiveKitTemplate(drumKitLanes, lane: li))   // DRUM KIT TAB: the lit default follows the KIT's template   // §2.8 lit is the lane's own
                         kit.swapNote[li] = l.swapNoteResolved(lane: li)   // FILL · DRUMS §2.5: the SECOND drum's note is the lane's swap note — baked here (not only under `swapOnResolved`) so a fill that lights 2ND sounds even with the SWAP feature off. Idempotent with the swapOn block below; the normal second-drum path still only reads it when swapOn.
                         // DRUM GRID AMD 2 §3: each DRUM lane picks its OWN X (RATE|REPEAT|FEEL) and Y (INTENSITY|VARIATION) parameter;
                         // bake the active effect from this lane's pad step. A param acts only on the axis carrying it; neutral ⇒ 0 ⇒ byte-identical.
@@ -595,6 +597,8 @@ enum SnapshotBuilder {
                             kit.swapPassFirst[li] = l.swapPassFirstResolved   // DRUM COUNT AMENDMENT 1 (§1.1): the three combinable PASSES picks
                             kit.swapPassMid[li] = l.swapPassMidResolved
                             kit.swapPassLast[li] = l.swapPassLastResolved
+                            kit.swapMissInner[li] = l.swapMissInnerResolved   // DRUM COUNT AMENDMENT 2: the two combinable MISSES region picks — INNER · OUTER (default both ⇒ every rest)
+                            kit.swapMissOuter[li] = l.swapMissOuterResolved
                             kit.swapDelaySteps[li] = l.swapDelayResolved
                         }
                     case .kit: break   // DRUM SWAP (ferry 2026-11-29, §6): KIT mode is removed — `laneModeResolved` never returns .kit (it coerces to .drum); the case stays only for the exhaustive switch.
@@ -615,8 +619,9 @@ enum SnapshotBuilder {
         // their own, separate call sites, tasks #31/#32).
         out.euclidLines = euclideousListenBreakLoopsOnTheNewModel(out.euclidLines)
         out.euclidLines = euclideousNormalizeTrades(out.euclidLines).lines   // ANSWER 6.5: the same safety net for a document that never went through a load path (a fixture, a host that sets state oddly)
+        let riffDrumDefault = euclideousSessionIsDrum(p.euclidLinesForEditing())   // Paul 2026-12-07: an unwritten riff in a DRUM session = 8 7 6 5 8 7 6 5
         out.euclideousRiff = { let r = p.euclideousRiff ?? EuclideousRiff(); var rr = r
-            rr.steps = max(1, min(32, r.steps)); rr.ranks = r.ranksResolved
+            rr.steps = max(1, min(32, r.steps)); rr.ranks = r.ranksResolved(drum: riffDrumDefault)
             return rr }()   // EUCLIDEOUS's own shared riff pattern (Paul 2026-10-06), pre-resolved/clamped once here
         // FOUR RIFFS (2026-10-14 ferry §7) — same `MachineParams`-routed path as `euclideousRiff` directly
         // above (not the row-gated PluginState path other Euclideous page-globals use — see that block's
@@ -626,7 +631,7 @@ enum SnapshotBuilder {
         // Router.swift's `playingRiffIdx` lookup reads `.ranks ?? []` (empty, not the real default).
         out.euclideousRiffs = euclideousRiffsMigrated(p.riffs, legacySingular: out.euclideousRiff).map { r in
             var rr = r
-            rr.steps = max(1, min(32, r.steps)); rr.ranks = r.ranksResolved
+            rr.steps = max(1, min(32, r.steps)); rr.ranks = r.ranksResolved(drum: riffDrumDefault)
             return rr
         }
         out.activeRiff = max(0, min(3, p.activeRiff ?? 0))

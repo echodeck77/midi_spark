@@ -111,10 +111,7 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
     row("ruismaker-fm", "RUISMAKER FM", .apps, .secondary,   // six voices (sheet); the last two ranks repeat the hats to fill 8
         ranks: rk([(49, "KICK"), (51, "SNR"), (54, "FX1"), (56, "FX2"), (58, "CH"), (61, "OH"), (58, "CH"), (61, "OH")]),
         keys: [(49, "KICK"), (51, "SNR"), (54, "FX1"), (56, "FX2"), (58, "CH"), (61, "OH")]),
-    // templates v2 (2026-12-05, ROZETA): Ruismaker with its General MIDI keymap on (distinct from RUISMAKER's native map above).
-    row("ruismaker-gm", "RUISMAKER GM", .apps, .secondary,
-        ranks: rk([(36, "KICK"), (38, "SNR"), (39, "CLAP"), (45, "LT"), (48, "MT"), (50, "HT"), (42, "CH"), (46, "OH")]),
-        keys: [(36, "KICK"), (38, "SNR"), (39, "CLAP"), (42, "CH"), (45, "LT"), (46, "OH"), (48, "MT"), (50, "HT")]),
+    // RUISMAKER GM REMOVED (Paul 2026-12-06): Ruismaker's General MIDI keymap is just GENERAL MIDI; a stored "ruismaker-gm" id resolves to GENERAL MIDI (euclideousKitTemplate's unknown-id fallback).
     // templates v2 (2026-12-05, ROZETA): Ruismaker Noir — one voice per octave, each played from its C.
     row("ruismaker-noir", "RUISMAKER NOIR", .apps, .secondary,
         ranks: rk([(24, "KICK"), (48, "SNR"), (60, "CLAP"), (72, "LT"), (84, "MT"), (96, "HT"), (108, "CH"), (120, "OH")]),
