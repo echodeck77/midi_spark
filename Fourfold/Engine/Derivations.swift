@@ -15077,9 +15077,10 @@ func euclideousVelWalkLenResolved(_ n: Int?) -> Int { max(1, min(8, n ?? 8)) }
 func euclideousVelWalkShiftResolved(_ n: Int?) -> Int { ((n ?? 0) % 8 + 8) % 8 }
 func euclideousVelWalkStrideResolved(_ n: Int?) -> Int { max(1, min(7, n ?? 1)) }
 func euclideousVelResolved(_ v: Int?, _ def: Int) -> Int { max(1, min(127, v ?? def)) }
-/// §1.4 / 0.3: MELODIC LEVEL and ACCENT defaults — interim 100/100 (one velocity) until Paul decides 0.3.
-let euclideousMelodicVelLevelDefault = 100
-let euclideousMelodicVelAccentDefault = 100
+/// §1.4 / 0.3 — Paul 2026-12-08, decision A: MELODIC LEVEL and ACCENT default 127/127. A fresh walk is flat 127, and × MIX VEL ÷ 127 returns the
+/// MIX VEL exactly, so every existing MELODIC session sounds as before (the ferry's interim 100/100 would have played 100 × 100 ÷ 127 = 79).
+let euclideousMelodicVelLevelDefault = 127
+let euclideousMelodicVelAccentDefault = 127
 
 extension EuclidLine {
     /// §1.2: the DRUM walk on its OWN fields (EVERY stays `drumRiffEvery`).

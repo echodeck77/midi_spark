@@ -618,6 +618,12 @@ enum SnapshotBuilder {
                 }
                 out.kitSnap = kit
             }
+            // VELOCITY GRID §2.3 MELODIC: the RIFF / STACK velocity walks of every MELODIC lane (DRUM lanes play DRUM/KIT through kitSnap).
+            var mel = EuclideousMelVelSnap()
+            for (li, l) in kitLanes.prefix(4).enumerated() where l.laneModeResolved == .melodic {
+                mel.set(li * 2, l.riffVelWalk); mel.set(li * 2 + 1, l.stackVelWalk)
+            }
+            out.melVelSnap = mel
         }
         // LISTEN TAB preset-load safety (§4's own "(My interpretation.)"): "if a loaded preset contains a
         // loop, switch off the row that closes it." Applied ONCE here, after every lane's own fields have

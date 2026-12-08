@@ -420,6 +420,20 @@ final class Router {
     private var emitterVelCounter = EmitterVelocityCounter()
     // KIT SOURCE (2026-11-23): the Euclideous row's render-ready drum kit — the one the render thread reads (the pool build in `runEuclidLine` and the per-rank velocity scale in `emitOneOutput`). Set per window from `p.kitSnap`; `anyOn` false (the default) ⇒ every KIT branch is skipped.
     private var euclideousKit = EuclideousKitSnap()
+    private var euclideousMelVel = EuclideousMelVelSnap()   // VELOCITY GRID §2.3: the MELODIC lanes' RIFF/STACK walks (inactive ⇒ untouched)
+    /// VELOCITY GRID §2.1–§2.3 MELODIC: lane `x`'s RIFF (notes false) or STACK walk velocity at musical `beat` × the part's `mix` (MIX VEL, or an
+    /// ALT VEL) ÷ 127 — DRUM VELOCITY TAB 2.4's chain. An inactive walk (DRUM lane, or flat 127) returns `mix` unchanged (byte-identical).
+    @inline(__always) private func euclideousMelWalkScaled(lane x: Int, notes: Bool, mix: Int, beat: Double, beatsPerBar: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> Int {
+        let i = x * 2 + (notes ? 1 : 0)
+        guard x >= 0, x < 4, euclideousMelVel.active[i] else { return mix }
+        let anchor = euclideousAllRestartAtOrBeforeNoAlloc(beat: beat, barBeats: beatsPerBar, chain: allChain)
+        let pos16 = max(0, beat - anchor) * 4
+        let unit16 = euclideousDrumRiffUnitSixteenths(euclideousMelVel.every[i], beatsPerBar: beatsPerBar)
+        let c = euclideousDrumWalkColumn(positionSixteenths: pos16, unit16: unit16, direction: euclideousMelVel.dir[i], length: max(1, min(8, euclideousMelVel.len[i])),
+                                         shift: euclideousMelVel.shift[i], stride: max(1, euclideousMelVel.stride[i]))
+        let v = euclideousDrumVelocity(rank: (c >= 0 && c < 8) ? Int(grid[c]) : 0, level: euclideousMelVel.level[i], accent: euclideousMelVel.accent[i], flip: euclideousMelVel.flip[i])
+        return euclideousDrumMixScaled(v, mix: mix)
+    }
     private var euclideousStrikeVelOffset = SIMD4<Int8>(repeating: 0)   // [output] the signed velocity offset applied at `emitOneOutput` for the strike in flight; 0 everywhere = no change
     private(set) var emitterVelIndexLive: UInt32 = 0xFFFF_FFFF
     /// DRUM VELOCITY TAB §2.6: each DRUM lane's last SENT note-on velocity, after the whole chain — byte (lane·2 + 0 DRUM / 1 KIT), 0 = none yet.
@@ -4306,6 +4320,13 @@ final class Router {
                                 if kitLane, altNotesPart.noteActive, let v = altNotesPart.noteValue { altNotesNote = v }
                             }
                         }
+                        // VELOCITY GRID §2.3 MELODIC (Paul 2026-12-08, decision A): riff notes take the RIFF walk, stack notes the STACK walk, × the part's
+                        // MIX VEL (or its ALT VEL) ÷ 127 — the value every melodic riff/stack/FILL/SHADOW gather below reads, so FILL (SWELL/LAND after, in
+                        // strikeChord) and RATCH (copies of the struck velocity) follow the part they play. Flat 127 (the default) ⇒ untouched.
+                        if !kitLane, euclideousMelVel.anyActive {
+                            altRiffVel = euclideousMelWalkScaled(lane: lineIndex, notes: false, mix: altRiffVel, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousVelocityGrid)
+                            altNotesVel = euclideousMelWalkScaled(lane: lineIndex, notes: true, mix: altNotesVel, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousVelocityGrid)
+                        }
                         // EUCLID MASK (Paul 2026-10-10 ferry) — §2.1: "advances one step per SOUNDING step of
                         // its lane, i.e. after the lane's HIT/MISS invert is applied." `isHit` above is already
                         // POST-invert (ferry C's own `patternMiss` toggle happens before `cycleHits`/`isHitAt`
@@ -6024,8 +6045,10 @@ final class Router {
                                         let v = tradeRecRaw[j] + 12 * (isNotes ? max(-2, min(2, xl.octaveResolved)) : xl.riffOctaveResolved)
                                         // DRUM VELOCITY TAB §2.4 (adversarial review 2026-12-08): a hit traded ONTO a DRUM lane plays that lane's walks — the DRUM walk on its RIFF part,
                                         // the KIT walk on its STACK part — × the part's MIX VEL ÷ 127, at rank 0 (no ladder), exactly as the lane's own hit would. A melodic destination: as before.
+                                        // VELOCITY GRID §2.3: a MELODIC destination plays its own RIFF/STACK walk × its MIX VEL ÷ 127 (flat 127 ⇒ the MIX VEL, as before).
                                         let vel = xDrum ? UInt8(clamping: euclideousDrumMixScaled(isNotes ? xVels.kit : xVels.drum, mix: isNotes ? xl.drumNotesVelResolved : xl.drumVelResolved))
-                                                        : hocketPassedVelocity(fxVel: nil, destNotes: isNotes, destVelocityAbsolute: xl.velocityAbsoluteResolved, destNotesVelocity: xl.notesVelocityResolved)
+                                                        : UInt8(clamping: euclideousMelWalkScaled(lane: x, notes: isNotes, mix: Int(hocketPassedVelocity(fxVel: nil, destNotes: isNotes, destVelocityAbsolute: xl.velocityAbsoluteResolved, destNotesVelocity: xl.notesVelocityResolved)),
+                                                                                                   beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousVelocityGrid))
                                         let at = pitchCount
                                         addPitch(v, vel: vel, gate: tradeRecGate[j], notesLayer: isNotes, rank: xDrum ? 0 : tradeRecRank[j], applyDodge: false)   // the traded set keeps the SENDER's pool rank and its already-resolved pitch (no re-DODGE)
                                         if pitchCount > at {
@@ -6341,7 +6364,7 @@ final class Router {
                         // strike via `explicitNote:` uniformly, mirroring ARP's own `arpVelocity` convention.
                         let (pickIndex, pickRange) = resolveEuclidPick(noteSel, ord: ord, count: laneCount(lineIndex))
                         let hitNotes = laneNotes(lineIndex)
-                        let hitVel = UInt8(velocityAbsolute)
+                        let hitVel = UInt8(clamping: kitLane ? velocityAbsolute : euclideousMelWalkScaled(lane: lineIndex, notes: false, mix: velocityAbsolute, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousVelocityGrid))   // VELOCITY GRID §2.3: NOTE mode is the riff part — the RIFF walk (flat 127 ⇒ unchanged)
                         let hitGate = min(sub * gate, S * 0.95)
                         let hitIdx = resolvedPickIndices(pickIndex, pickRange, count: hitNotes.count)
                         // TRANSPOSE IGNORED IN NOTE MODE (Paul 2026-10-13 ferry, "Engine" rule 1: "Note mode
@@ -6440,6 +6463,10 @@ final class Router {
                                     if altNotesPart.gateActive, let v = altNotesPart.gateValue { altNotesGate = Double(v) / 100 }   // KIT EDITOR V2 §1: gate stays live
                                     if altNotesPart.outActive { altNotesOut = altNotesPart.outValue }
                                 }
+                            }
+                            // VELOCITY GRID §2.3: a GAP stack strike takes the lane's STACK walk at the gap step, like a hit's stack notes.
+                            if !kitLane, euclideousMelVel.anyActive {
+                                altNotesVel = euclideousMelWalkScaled(lane: lineIndex, notes: true, mix: altNotesVel, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousVelocityGrid)
                             }
                             let advOrd = euclideousNotesHitOrdinal(buf: euclidBuf, w: nw, tick: tick)
                             let k = euclideousNotesKeptCountBefore(buf: euclidBuf, w: nw, tick: tick, originTick: chains.melodyOriginTick(mTickBeat, sub: sub),
@@ -6683,6 +6710,7 @@ final class Router {
             emitterVelocities = isEuclideousRow ? p.emitterVelocities : EmitterVelocitySnap()   // EMITTER VELOCITY: the Euclideous row's four per-output velocity accents (inert default elsewhere)
             emitterVelAny = emitterVelocities.anyOn
             euclideousKit = isEuclideousRow ? p.kitSnap : EuclideousKitSnap()   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
+            euclideousMelVel = isEuclideousRow ? p.melVelSnap : EuclideousMelVelSnap()   // VELOCITY GRID §2.3 MELODIC
             if drumLiveVel != 0 || drumLiveKitNotes != 0xFFFF_FFFF {   // DRUM VELOCITY TAB §2.6: a lane that is not DRUM now shows nothing stale when it turns DRUM again
                 for li in 0..<4 where !euclideousKit.kitOn(li) {
                     drumLiveVel &= ~(UInt64(0xFFFF) << UInt64(16 * li)); drumLiveKitNotes |= UInt32(0xFF) << UInt32(8 * li)

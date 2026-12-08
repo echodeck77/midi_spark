@@ -15,7 +15,7 @@ final class VelocityGridTests: XCTestCase {
         for w in [mel.riffVelWalk, mel.stackVelWalk] {
             XCTAssertEqual(w.direction, .forward); XCTAssertEqual(w.every, .s16); XCTAssertEqual(w.length, 8)
             XCTAssertEqual(w.shift, 0); XCTAssertEqual(w.stride, 1); XCTAssertFalse(w.flip)
-            XCTAssertEqual(w.level, 100); XCTAssertEqual(w.accent, 100)   // 0.3 interim
+            XCTAssertEqual(w.level, 127); XCTAssertEqual(w.accent, 127)   // 0.3 decision A (Paul 2026-12-08)
         }
         let d = drumLine().drumVelWalk
         XCTAssertEqual([d.length, d.shift, d.stride], [8, 0, 1]); XCTAssertEqual(d.direction, .forward); XCTAssertFalse(d.flip)

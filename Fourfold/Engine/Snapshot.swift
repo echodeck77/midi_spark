@@ -331,6 +331,27 @@ struct EmitterCCSnap: Equatable {
 /// are empty when NO lane has KIT on (then `anyOn` is false and the Router's KIT branches are all skipped, byte-identical);
 /// otherwise they are 32 long (4 lanes × 8 ranks). A fixed `[Bool]`/`[UInt8]` is read element-wise on the render thread
 /// (no allocation, like `EuclideousGridChance`). kitNames are UI-only and not carried here.
+/// VELOCITY GRID ferry (2026-12-08) §2.3 MELODIC: each MELODIC lane's RIFF (part 0) and STACK (part 1) velocity walk, baked on the main thread —
+/// fixed 8-entry arrays indexed lane·2 + part (render reads only). `active` is false on DRUM lanes and on a walk that is flat 127 (LEVEL = ACCENT = 127,
+/// the decision-A default): × MIX ÷ 127 then returns MIX exactly, so the Router skips it — every pre-feature session is byte-identical.
+struct EuclideousMelVelSnap: Equatable {
+    var active: [Bool] = [Bool](repeating: false, count: 8)
+    var dir:    [RiffDir] = [RiffDir](repeating: .forward, count: 8)
+    var every:  [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: .s16, count: 8)
+    var len:    [Int] = [Int](repeating: 8, count: 8)
+    var shift:  [Int] = [Int](repeating: 0, count: 8)
+    var stride: [Int] = [Int](repeating: 1, count: 8)
+    var flip:   [Bool] = [Bool](repeating: false, count: 8)
+    var level:  [Int] = [Int](repeating: 127, count: 8)
+    var accent: [Int] = [Int](repeating: 127, count: 8)
+    var anyActive: Bool = false
+    mutating func set(_ i: Int, _ w: EuclideousDrumWalk) {
+        let on = !(w.level == 127 && w.accent == 127)
+        active[i] = on; dir[i] = w.direction; every[i] = w.every; len[i] = w.length; shift[i] = w.shift; stride[i] = w.stride; flip[i] = w.flip
+        level[i] = w.level; accent[i] = w.accent; if on { anyActive = true }
+    }
+}
+
 struct EuclideousKitSnap: Equatable {
     var on: [Bool] = [false, false, false, false]
     var notes: [UInt8] = []   // lane*8 + rank; empty ⇒ no KIT lane
@@ -564,6 +585,7 @@ struct SnapParams {
     var gridChance: EuclideousGridChance = EuclideousGridChance()
     // KIT SOURCE (ferry 2026-11-23): the render-ready per-lane drum kit, gated to `Snap.euclideousRow`. `anyOn` false (no KIT lane — the default) ⇒ the Router skips every KIT branch, bit for bit. kitNames are UI-only and NOT here.
     var kitSnap: EuclideousKitSnap = EuclideousKitSnap()
+    var melVelSnap: EuclideousMelVelSnap = EuclideousMelVelSnap()   // VELOCITY GRID §2.3: the MELODIC lanes' RIFF/STACK velocity walks
     var euclideousLanesSeqOn: Bool = false
     var euclideousLanesSeqRate: EuclideousSeqRate = .oneBar
     var euclideousLanesSeqLen: Int = 8
