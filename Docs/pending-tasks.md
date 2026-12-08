@@ -5,6 +5,18 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ VELOCITY GRID (2026-12-08; branch `feature/drum-riff` — NOT on main; ferry `Docs/ferry-velocity-grid.md`, findings `Docs/velocity-grid-findings.md`)
+- **BLOCKING step 6 (0.3 / §2.3 MELODIC):** DRUM VELOCITY TAB's chain is walk × MIX VEL ÷ 127. A MELODIC walk at the interim 100/100 with
+  today's MELODIC MIX VEL default 100 plays 79 — every melodic session quieter. Options: (A, recommended) MELODIC LEVEL/ACCENT default
+  127/127 — a fresh walk is flat 127, × MIX 100 ÷ 127 = 100, byte-identical to today; (B) keep 100/100 and accept 79; (C) MELODIC walk
+  value REPLACES MIX VEL (MIX VEL then does nothing on melodic notes). Steps 6–7 (MELODIC engine + tab, VoiceOver on it) wait on this.
+- DECIDE: footer bars are 3 tall with gaps 1.7/3.4 (5-tall bars need 60 of the 41-tall frame; even 3-tall needs 44). Or take the
+  8-pt gap above the footer (railsTop − 8) to keep 3-tall bars with the ferry's 2/4 gaps?
+- DECIDE: the tab-strip ninth tab (MELODIC VELOCITY) — fits everywhere (≥ 74.6 pt per tab vs VELOCITY ≈ 62.4); not built until step 6.
+- Note: the Compact layout's right tab row now carries three grid tabs in MELODIC (RIFF · VELOCITY · STACK) before MUTE/RATCH/(VEL)/CC.
+- Note: the emitter VEL tab (bottom-right, DEBUG-only) is untouched (out of scope).
+- Unread now: `euclideousRiffTileGeometryScaled` (DRUM tile) and the DRUM-lane riff arrow (`drumSeat`) — the riff panel no longer shows in DRUM mode.
+
 ## ★ DRUM VELOCITY TAB (2026-12-08; branch `feature/drum-riff` — NOT on main; log in `euclideous-status-log.md`)
 - DECIDE: delete the now-unread DRUM-lane fields/UI (`drumRiffIn`, rung ranges, the ladder/INTENSITY/VARIATION on DRUM lanes, `drumRiffTabContent`) or keep them decoding.
 - DECIDE: an ALT VEL pill on a DRUM lane replaces the MIX VEL stage (× ALT ÷ 127) — or should it be absolute as on MELODIC?

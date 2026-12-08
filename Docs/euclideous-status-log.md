@@ -13114,3 +13114,12 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
   `EuclidLine.outMaskDefault(lane:)` (Models) feeds both `…OutMaskResolved`; SnapshotBuilder bakes a drum lane's nil mask to A (the engine's
   lines carry no laneMode); every output toggle stores "equal to the default" as no mask. An explicit mask always wins, and a lane switched
   back to MELODIC returns to its own output. Proof: `SnapshotBuilderTests.testDrumLanesDefaultToOutputA`; golden unchanged.
+- 2026-12-08 VELOCITY GRID (ferry `Docs/ferry-velocity-grid.md`; branch `feature/drum-riff`, not on main; built on `feature/velocity-grid`
+  and pushed onto it fast-forward, `origin/main` merged in first). Steps 1–5 landed, 6–7 wait on Paul's 0.3/MIX decision (pending tasks).
+  ONE session grid `PluginState.velocityGrid` (nil ⇒ 8 3 5 3 7 3 5 3; `euclideousVelocityGridResolved`), baked as `SnapParams.euclideousVelocityGrid`
+  (SIMD8, no heap). Every walk is an `EuclideousDrumWalk` reading it: DRUM lanes `drumWalk` (now its OWN drumVel* fields — copied once from the
+  riff on decode, §1.4) and `kitWalk`; MELODIC `riffVelWalk`/`stackVelWalk` (model only so far). Engine reader: `Router.euclideousDrumWalkVels`
+  (grid, not the riff — a DRUM lane reads no riff). Panel: `EuclideousRiffPanelTab.velocity`, `euclideousRiffPanelTabs(drum:)`, one remembered tab
+  per mode; `velocityGridView` + `velocityFooter` from `euclideousVelocityGridCellLook` / `euclideousVelocityFooterLayout`; tab tile
+  `euclideousVelocityTileGeometry` + playhead. Proofs: `VelocityGridTests`, `VelocityGridPanelTests`, `VelocityGridTileTests`,
+  `DrumVelocityTabTests.testVelocityGridNotRiffDrivesDrumLanes`; golden unchanged (no DRUM lane in it).
