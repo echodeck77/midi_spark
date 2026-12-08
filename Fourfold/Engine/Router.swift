@@ -109,6 +109,9 @@ final class Router {
     private var euclideousNotesAuditionPosNow: Int = 0
     private var euclideousNotesAuditionWordPrev: UInt16 = 0
     private var euclideousNotesAuditionOrder = EuclideousLitOrder()
+    private var euclideousDrumAuditionLaneNow: Int = -1   // DRUM POOL HOLD (2026-12-08): the lane whose POOL cell is held (-1 = none) and the cell (0 = DRUM, 1-8 = kit rank)
+    private var euclideousDrumAuditionCellNow: Int = 0
+    private var euclideousDrumAuditionWordPrev: UInt16 = 0
     /// MIX ROWS (2026-11-03): the POOL rank (1…8, 0 = none) of the strike being emitted — set by `strikeChord` / the echo-tail drain, read by `emitOneBus` for the roll record and stamped on the voice for its END record.
     private var euclideousStrikeRank: UInt8 = 0
     /// DRUM GRID §3.2: when > 0, the strike being emitted is a VARIATION-GHOSTED drum hit — emitOneOutput scales by this role velocity (the GHOST velocity at the lane's DYN) instead of the chosen rank's own `kitVel`. Set per hit around `emitHit`, reset to 0 after.
@@ -2683,6 +2686,7 @@ final class Router {
                  euclideousTestLive: UInt16 = 0,   // INPUTS TEST (2026-11-08): 0 = none; 0x100 | lane auditioning its pool
                  euclideousKitAudWord: UInt32 = 0,   // KIT SOURCE §4.8: one-shot editor audition — seq(16)|lane(2)|vel(7)|note(7), played once per seq change
                  euclideousNotesAuditionLive: UInt16 = 0,   // NOTES AUDITION (2026-11-11): 0 = none; 0x100 | (lane<<4) | position — the held STACK cell, the lane's only lit note while held
+                 euclideousDrumAuditionLive: UInt16 = 0,   // DRUM POOL HOLD (2026-12-08): 0 = none; 0x100 | (lane<<4) | cell (0 = DRUM, 1-8 = kit rank) — every hit of the lane plays only the held pitch
                  euclideousRiffColumnHold: UInt8 = 0,   // Scrub ferry (2026-11-16): the three GLOBAL live holds — 0 = none, 1…8 (read once per window; substitute the note at every lane's hit)
                  euclideousRiffRankHold: UInt8 = 0,
                  euclideousStackRankHold: UInt8 = 0,
@@ -2802,6 +2806,15 @@ final class Router {
             if euclideousNotesAuditionWordPrev & 0x100 != 0 { cutLaneVoices(Int((euclideousNotesAuditionWordPrev >> 4) & 3), atSample: windowStart, out: out) }
             if euclideousNotesAuditionLaneNow >= 0 { cutLaneVoices(euclideousNotesAuditionLaneNow, atSample: windowStart, out: out) }
             euclideousNotesAuditionWordPrev = euclideousNotesAuditionLive
+        }
+        // DRUM POOL HOLD (Paul 2026-12-08): the held DRUM-mode POOL cell (read in the drum block below). On any change — engage, move, release — end the affected lane's sounding notes now, so the held
+        // pitch never sticks past the lift and the lane's own drums don't ring under it. Byte-identical when the word is 0 (no cut; the drum block takes its normal path).
+        euclideousDrumAuditionLaneNow = (euclideousDrumAuditionLive & 0x100 != 0) ? Int((euclideousDrumAuditionLive >> 4) & 3) : -1
+        euclideousDrumAuditionCellNow = Int(euclideousDrumAuditionLive & 0x0F)
+        if euclideousDrumAuditionLive != euclideousDrumAuditionWordPrev {
+            if euclideousDrumAuditionWordPrev & 0x100 != 0 { cutLaneVoices(Int((euclideousDrumAuditionWordPrev >> 4) & 3), atSample: windowStart, out: out) }
+            if euclideousDrumAuditionLaneNow >= 0 { cutLaneVoices(euclideousDrumAuditionLaneNow, atSample: windowStart, out: out) }
+            euclideousDrumAuditionWordPrev = euclideousDrumAuditionLive
         }
         lockLiveWord = euclideousLockLive    // LANE LOCK: the page's held lanes + revisions, read per window (planLocks)
         lockWindowSeconds = sampleRate > 0 ? Double(frameCount) / sampleRate : 0
@@ -5190,7 +5203,21 @@ final class Router {
                                 let mainReplaced = swapSuppressMainSrc || (hitSwapWholeNote != nil && isHit)   // §2.4: SWAP removes the main at the source (d>0) AND at a target holding a hit
                                 // DRUM GRID §3.4: while REPEAT is ON this lane stops producing its own hits — the division stream (above, before iterateTicks) replays the last struck hit instead. The walk/timeline still advanced (iterateTicks runs), so OFF resumes in place; the latch is NOT updated by a suppressed hit (it keeps the pre-REPEAT hit).
                                 let repeatOn = euclideousKit.padRepeat(lineIndex) > 0
-                                if !repeatOn {
+                                if lineIndex == euclideousDrumAuditionLaneNow {
+                                    // DRUM POOL HOLD (Paul 2026-12-08): a held POOL cell replaces this lane's whole drum production — every rhythm hit plays ONLY the held pitch: DRUM (cell 0) on the
+                                    // DRUM part (its outputs, the DRUM walk's velocity × MIX VEL), a kit rank on the KIT part (its outputs, the KIT walk's velocity × MIX VEL). PLAY DRUM / PLAY KIT,
+                                    // FILL, the second drum and REPEAT's latch are not engaged while held; mute/solo/ratchet still apply downstream. Rank 0 ⇒ no ladder.
+                                    if isHit {
+                                        let c = euclideousDrumAuditionCellNow
+                                        if c == 0 {
+                                            addPitch(drumNote, vel: UInt8(clamping: euclideousDrumMixScaled(dVel, mix: Int(altRiffVel))), gate: gate, rank: 0)
+                                        } else {
+                                            let pool = euclideousKit.drumPoolOf(lineIndex)
+                                            if c - 1 < pool.count { addPitch(Int(pool[c - 1]), vel: UInt8(clamping: euclideousDrumMixScaled(kVel, mix: Int(altNotesVel))), gate: notesGate, notesLayer: true, rank: 0) }
+                                        }
+                                        if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }
+                                    }
+                                } else if !repeatOn {
                                     if kitLane, !euclideousFillDrumSetNow.isEmpty {
                                         // FILL · DRUMS ferry (Paul 2026-12-04) §2.3/§2.5/§2.7: inside a drum-fill region the FILL drives WHICH drum sounds (the pure `euclideousFillDrumPick`) — at NORMAL(dyn)×SWELL with NO ladder role (`euclideousFillDrumHitNow` ⇒ emit bypass),
                                         // and the lane's own second drum / flam / roll / MISSES counters are NOT engaged. This REPLACES the normal MAIN/SECOND production below. `isHit` already carries the fill HITS override; a slot that doesn't sound strikes nothing.

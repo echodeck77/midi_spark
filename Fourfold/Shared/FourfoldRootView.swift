@@ -166,6 +166,7 @@ struct FourfoldRootView: View {
             pushLockLive()
             if euclideousTestLane != nil { euclideousTestLane = nil; au?.setEuclideousTestLive(nil) }   // INPUTS TEST: a page that goes away stops its audition — the kernel must not keep auditioning with no UI to stop it
             au?.setEuclideousNotesAuditionLive(nil)   // NOTES AUDITION: a page that goes away releases any held-cell audition
+            au?.setEuclideousDrumAuditionLive(nil)    // DRUM POOL HOLD: the same for a held POOL cell
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in appActive = false }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in appActive = true }
@@ -326,6 +327,9 @@ struct FourfoldRootView: View {
                                                },
                                                onStackAudition: { lane, pos in   // NOTES AUDITION (2026-11-11): a held STACK cell makes its rank the lane's only lit note while held. Ephemeral live word; nil on release.
                                                    au?.setEuclideousNotesAuditionLive(pos.map { (lane, $0) })
+                                               },
+                                               onDrumPoolHold: { lane, cell in   // DRUM POOL HOLD (2026-12-08): a held DRUM-mode POOL cell plays its pitch on every hit of the lane. Ephemeral live word; nil on release.
+                                                   au?.setEuclideousDrumAuditionLive(cell.map { (lane, $0) })
                                                },
                                                onKitAudition: { lane, note, vel in   // KIT SOURCE §4.8: a one-shot editor audition — bump the seq so the render thread plays it once.
                                                    m.euclideousKitAudSeq &+= 1

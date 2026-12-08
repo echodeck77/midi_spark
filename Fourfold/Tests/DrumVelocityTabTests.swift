@@ -126,20 +126,51 @@ final class DrumVelocityTabTests: XCTestCase {
         st.velocityGrid = ranks.map { UInt8(max(1, min(8, $0))) }   // VELOCITY GRID §2.1: the walks read the session velocity grid (the riff above no longer drives a DRUM lane)
         return st
     }
-    private func run(_ st: PluginState, beats: Double = 8, probe: ((Router, DVEmitter) -> Void)? = nil) -> (DVEmitter, Router) {
+    private func run(_ st: PluginState, beats: Double = 8, drumHold: UInt16 = 0, probe: ((Router, DVEmitter) -> Void)? = nil) -> (DVEmitter, Router) {
         let box = SnapshotBuilder.build(from: st)
         let e = DVEmitter(), router = Router(); var diag = KernelDiag()
         let tempo = 120.0, sr = 48_000.0, frames: UInt32 = 512
         var ts = 0.0
         func beatNow() -> Double { ts * tempo / 60.0 / sr }
         while beatNow() < beats {
-            router.process(box: box, pool: NotePool(), playing: true, beatPos: beatNow(), tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: e, diag: &diag)
+            router.process(box: box, pool: NotePool(), playing: true, beatPos: beatNow(), tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, euclideousDrumAuditionLive: drumHold, out: e, diag: &diag)
             probe?(router, e)
             ts += Double(frames)
         }
         router.process(box: box, pool: NotePool(), playing: false, beatPos: beatNow(), tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, out: e, diag: &diag)
         return (e, router)
     }
+    // DRUM POOL HOLD (Paul 2026-12-08): a held POOL cell makes every rhythm hit of the lane play ONLY that pitch, on its part's outputs; release ⇒ every note closed.
+    func testPoolHoldPlaysTheHeldPitchOnEveryHit() {
+        var l = engineLine(); l.drumPool = [40, 41, 42, 43, 44, 45, 46, 47]; l.riffOutMask = 0b0001; l.notesOutMask = 0b0010   // DRUM → A (cable 1), KIT → B (cable 2)
+        let st = state(l)
+        let base = run(st, beats: 4).0
+        let hits = base.ons(note: 36, cable: 1).count   // 8 pulses of 8 at 1/8 over 4 beats (+ the window that crosses beat 4)
+        XCTAssertGreaterThanOrEqual(hits, 8, "no hold: the main drum on every hit")
+        // hold DRUM (cell 0): the main drum alone on every hit, on DRUM's output
+        let d = run(st, beats: 4, drumHold: 0x100 | 0).0
+        XCTAssertEqual(d.ons(note: 36, cable: 1).count, hits)
+        XCTAssertEqual(Set(d.ons.map { $0.note }), [36], "only the held pitch sounds")
+        // hold kit rank 3 (cell 3 = note 42): that pitch alone on every hit, on KIT's output (B) + ALL, never on A
+        let k = run(st, beats: 4, drumHold: 0x100 | 3).0
+        XCTAssertEqual(k.ons(note: 42, cable: 2).count, hits)
+        XCTAssertEqual(k.ons(note: 42, cable: 0).count, hits)
+        XCTAssertEqual(Set(k.ons.map { $0.note }), [42])
+        XCTAssertTrue(k.ons.allSatisfy { $0.cable != 1 })
+        // velocity = the KIT walk × KIT MIX VEL, like a kit hit
+        XCTAssertEqual(k.ons(note: 42, cable: 2).map { $0.vel }, (0..<hits).map { expect(l.kitWalk, hit: $0, ranks: [1, 2, 3, 4, 5, 6, 7, 8]) })
+        // a hold on ANOTHER lane leaves this lane untouched
+        XCTAssertEqual(run(st, beats: 4, drumHold: 0x100 | (1 << 4) | 3).0.ons.map { $0.note }, base.ons.map { $0.note })
+        // every note-on is closed (no stuck note) — per (cable, note)
+        for e in [d, k] {
+            for key in Set(e.ons.map { "\($0.cable)-\($0.note)" }) {
+                let on = e.ons.filter { "\($0.cable)-\($0.note)" == key }.count
+                let off = e.events.filter { ($0.status == 0x80 || ($0.status == 0x90 && $0.vel == 0)) && "\($0.cable)-\($0.note)" == key }.count
+                XCTAssertEqual(on, off, key)
+            }
+        }
+    }
+
     /// The expected velocity of a hit at eighth-note `i` (1/8 rate ⇒ beat i/2 ⇒ p = 2i sixteenths) for `walk` over `ranks`.
     private func expect(_ walk: EuclideousDrumWalk, hit i: Int, ranks: [Int], mix: Int = 127) -> UInt8 {
         UInt8(euclideousDrumMixScaled(walk.velocity(column: walk.column(positionSixteenths: Double(2 * i), beatsPerBar: 4), ranks: ranks), mix: mix))

@@ -963,6 +963,7 @@ struct EuclideousPage: View {
     var onTestUp: (Int) -> Void = { _ in }
     // NOTES AUDITION (2026-11-11): a held STACK cell auditions its rank alone — (lane, position) on engage, (lane, nil) on release. Ephemeral live word.
     var onStackAudition: (Int, Int?) -> Void = { _, _ in }
+    var onDrumPoolHold: (Int, Int?) -> Void = { _, _ in }   // DRUM POOL HOLD (2026-12-08): (lane, cell 0 = DRUM / 1-8 = kit rank) on touch-down, (lane, nil) on release
     var onKitAudition: (Int, Int, Int) -> Void = { _, _, _ in }   // KIT SOURCE §4.8: a one-shot editor audition (lane, note, final velocity)
     var onScrubHolds: (Int, Int, Int) -> Void = { _, _, _ in }   // Scrub ferry (2026-11-16): the three ribbon holds (riffColumn, riffRank, stackRank; 0 = none, 1-8) → the kernel live words
     var onSetLoopSpan: (Int, Int) -> Void = { _, _ in }   // RIBBON SETTINGS §9: the loop span (columns lo, hi; 0 = none) → the kernel live word
@@ -10310,7 +10311,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }.frame(width: fullWidth, height: height))
     }
 
-    /// §1.6 — the POOL row: "POOL" + 9 cells (DRUM at 1.35× a rank cell + 6 extra before rank 1, then ranks 1-8), 6 apart. A tap picks a cell (view state) and auditions its note when stopped.
+    /// §1.6 — the POOL row: "POOL" + 9 cells (DRUM at 1.35× a rank cell + 6 extra before rank 1, then ranks 1-8), 6 apart. A touch picks a cell (view state) and auditions its note once when stopped;
+    /// DRUM POOL HOLD (Paul 2026-12-08): while the finger stays down, every rhythm hit of the lane plays that pitch alone, on its part's outputs (DRUM / KIT).
     private func drumPoolRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
         let labelW = EuclideousPoolTabMetrics.labelColumn, pool = laneKit(idx), picked = drumPoolPicked[idx] ?? -1
         return AnyView(HStack(spacing: 0) {
@@ -10318,10 +10320,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             GeometryReader { geo in
                 let r = max(1, (geo.size.width - 54) / 9.35)   // 1.35r (DRUM) + 8r + 7·6 (gaps) + 12 (6 + the 6 extra before rank 1) = 9.35r + 54
                 HStack(spacing: 0) {
-                    drumPoolCell(idx, key: "DRUM", note: Int(euclideousDrumNote(line, lane: idx)), picked: picked < 0, width: r * 1.35, accent: accent) { drumPoolPick(idx, -1, note: Int(euclideousDrumNote(line, lane: idx))) }
+                    drumPoolCell(idx, cell: 0, key: "DRUM", note: Int(euclideousDrumNote(line, lane: idx)), picked: picked < 0, width: r * 1.35, accent: accent) { drumPoolPick(idx, -1, note: Int(euclideousDrumNote(line, lane: idx))) }
                     Color.clear.frame(width: 12)
                     ForEach(0..<8, id: \.self) { k in
-                        drumPoolCell(idx, key: "\(k + 1)", note: Int(pool[k]), picked: picked == k, width: r, accent: accent) { drumPoolPick(idx, k, note: Int(pool[k])) }
+                        drumPoolCell(idx, cell: k + 1, key: "\(k + 1)", note: Int(pool[k]), picked: picked == k, width: r, accent: accent) { drumPoolPick(idx, k, note: Int(pool[k])) }
                         if k < 7 { Color.clear.frame(width: 6) }
                     }
                 }
@@ -10332,7 +10334,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         drumPoolPicked[idx] = cell   // §1.3 view state: no undo, not saved
         if !clock.playing { onKitAudition(idx, note, 100) }   // §1.6 stopped audition
     }
-    private func drumPoolCell(_ idx: Int, key: String, note: Int, picked: Bool, width: CGFloat, accent: Color, tap: @escaping () -> Void) -> some View {
+    private func drumPoolCell(_ idx: Int, cell: Int, key: String, note: Int, picked: Bool, width: CGFloat, accent: Color, tap: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
             Text(key).font(.system(size: 7, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x8A909A)).lineLimit(1)
             Spacer(minLength: 0)
@@ -10343,8 +10345,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .padding(.vertical, 4).frame(width: width).frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: picked ? 0x26272C : 0x202125)))
         .overlay(picked ? RoundedRectangle(cornerRadius: 10).strokeBorder(lane100(accent), lineWidth: 2) : nil)
-        .contentShape(Rectangle()).onTapGesture(perform: tap)
+        .contentShape(Rectangle())
+        .modifier(EuclideousPressHold(onDown: { tap(); onDrumPoolHold(idx, cell) }, onUp: { onDrumPoolHold(idx, nil) }))   // DRUM POOL HOLD: pick at touch-down, sound on every hit while held, release on lift
         .accessibilityElement(children: .ignore).accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { tap() }   // VoiceOver: a double-tap picks (a hold has no VoiceOver form)
         .accessibilityLabel(key == "DRUM" ? "Drum" : "Rank \(key)").accessibilityValue("\(note), \(euclideousAccessibleNoteName(UInt8(max(0, min(127, note))), flatKey: false))")
     }
 
@@ -12567,8 +12571,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .contentShape(Rectangle())
                 .modifier(laneTapMod(lane, tapMaxSeconds: EuclideousRingPress.holdSeconds,
                                      onHold: position.map { pos in { (down: Bool) in   // Touch-down: audition this rank alone — light it, grey the lane's others, and tell the engine, immediately (no hold-threshold wait). Release restores; a quick tap also toggles (decided on release by elapsed time).
-                                         // DRUM POOL §4.2: a drum column auditions the rank's POOL note directly (no engine stack-override — a drum lane's stack isn't a melodic pool).
-                                         if let dr = drumRank { if down { onKitAudition(lane, Int(laneKit(lane)[dr - 1]), 100) } }
+                                         // KIT grid (Paul 2026-12-08): a drum column does NOT preview its note on touch any more (was DRUM POOL §4.2's one-shot) — hearing a drum is the POOL tab's hold.
+                                         if drumRank != nil { }
                                          else if down { stackAuditionLane = lane; stackAuditionPos = pos; onStackAudition(lane, pos) }
                                          else if stackAuditionLane == lane && stackAuditionPos == pos { stackAuditionLane = -1; stackAuditionPos = -1; onStackAudition(lane, nil) }
                                      } }) { if let dr = drumRank { drumRankToggle(lane, dr - 1) } else if position != nil { edit(lane) { _ = euclideousStackCellToggle(&$0, row: row, poolCount: poolCount) } } })   // §4.2 drum: light/unlight the pool rank
@@ -13620,5 +13624,20 @@ final class EuclideousLanesRollCache {
         let r = make()
         store[lane] = (key, r)
         return r
+    }
+}
+
+
+/// DRUM POOL HOLD (Paul 2026-12-08): a press that reports touch-down at once and lift (or the view going away mid-press) exactly once — for the DRUM-mode POOL cells.
+struct EuclideousPressHold: ViewModifier {
+    let onDown: () -> Void
+    let onUp: () -> Void
+    @State private var down = false
+    func body(content: Content) -> some View {
+        content
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !down { down = true; onDown() } }
+                .onEnded { _ in if down { down = false; onUp() } })
+            .onDisappear { if down { down = false; onUp() } }
     }
 }

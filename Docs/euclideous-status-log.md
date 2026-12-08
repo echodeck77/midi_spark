@@ -13123,3 +13123,11 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
   per mode; `velocityGridView` + `velocityFooter` from `euclideousVelocityGridCellLook` / `euclideousVelocityFooterLayout`; tab tile
   `euclideousVelocityTileGeometry` + playhead. Proofs: `VelocityGridTests`, `VelocityGridPanelTests`, `VelocityGridTileTests`,
   `DrumVelocityTabTests.testVelocityGridNotRiffDrivesDrumLanes`; golden unchanged (no DRUM lane in it).
+
+### 2026-12-08 — DRUM POOL HOLD (Paul, on `feature/drum-riff`)
+- The KIT grid (was STACK) no longer previews a drum column's note on touch; a tap still lights/unlights the rank.
+- DRUM-mode POOL row: touching a cell (DRUM or kit 1-8) picks it (and, stopped, auditions it once as before); while the finger stays
+  down every rhythm hit of that lane plays ONLY the held pitch — DRUM on the DRUM part's outputs, a kit drum on the KIT part's — at that
+  walk's velocity × MIX VEL. Live word `euclideousDrumAuditionLive` (Kernel → `Router.process`), read in the drum block; the Router cuts the
+  lane's voices on every change (no stuck note on lift). PLAY DRUM/KIT, FILL, the second drum and REPEAT's latch are bypassed while held.
+  Proof: `DrumVelocityTabTests.testPoolHoldPlaysTheHeldPitchOnEveryHit`; golden unchanged; alloc 0.

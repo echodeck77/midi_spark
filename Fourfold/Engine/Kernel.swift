@@ -92,6 +92,10 @@ final class Kernel {
     /// NOTES AUDITION (2026-11-11): while a STACK-grid cell is HELD, that lane's NOTES layer plays ONLY that one rank — the same plain main-writes/render-reads hand-off. 0 = none; 0x100 | (lane << 4) | position (position 0-9 = the `EuclideousLitOrder` index: 0-7 ranks 1-8, 8 TOP 2, 9 TOP). Released the instant the finger lifts; the Router cuts the lane's sounding notes on every change so the audition is clean.
     private var euclideousNotesAuditionLive: UInt16 = 0
     func setEuclideousNotesAuditionLive(_ v: (lane: Int, position: Int)?) { euclideousNotesAuditionLive = v.map { 0x100 | UInt16(($0.lane & 3) << 4) | UInt16($0.position & 0x0F) } ?? 0 }
+    /// DRUM POOL HOLD (Paul 2026-12-08): while a DRUM-mode POOL cell is HELD, that lane's every rhythm hit plays ONLY the held pitch — the main drum on the DRUM part's outputs, a kit drum on the KIT part's.
+    /// 0 = none; 0x100 | (lane << 4) | cell (0 = DRUM, 1-8 = kit rank). Same plain main-writes/render-reads hand-off; the Router cuts the lane's sounding notes on every change.
+    private var euclideousDrumAuditionLive: UInt16 = 0
+    func setEuclideousDrumAuditionLive(_ v: (lane: Int, cell: Int)?) { euclideousDrumAuditionLive = v.map { 0x100 | UInt16(($0.lane & 3) << 4) | UInt16(max(0, min(8, $0.cell))) } ?? 0 }
     /// RANDOM MODE ferry (§6.1/§6.3): one pending THROW/TWEAK/BACK/hold override per (lane, tab) — §6.1's
     /// "one slot per card tab," so a lane may have up to 3 in flight at once — carrying the beat each takes
     /// effect at. Flat, 12 slots (`euclideousRandomPendingSlot(lane:tab:)` is the one index every reader/
@@ -583,6 +587,7 @@ final class Kernel {
                         euclideousTestLive: euclideousTestLive,
                         euclideousKitAudWord: euclideousKitAudWord,
                         euclideousNotesAuditionLive: euclideousNotesAuditionLive,
+                        euclideousDrumAuditionLive: euclideousDrumAuditionLive,
                         euclideousRiffColumnHold: euclideousRiffColumnHold,
                         euclideousRiffRankHold: euclideousRiffRankHold,
                         euclideousStackRankHold: euclideousStackRankHold,
