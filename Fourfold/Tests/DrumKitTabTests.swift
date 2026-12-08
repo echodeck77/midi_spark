@@ -289,15 +289,15 @@ final class DrumKitTabHeaderTests: XCTestCase {
         XCTAssertFalse(try DrumKitTabCardTests.function("headerModeSwitch").contains("holdLatch"), "the switch writes only the lanes")
     }
 
-    // 10. Tabs: DRUM mode reads KIT · EUCLID · VELOCITY · SWAP · RESETS · FILL · ALT · MIX; the panel VELOCITY · KIT; MELODIC unchanged.
+    // 10. Tabs (Paul 2026-12-08): DRUM mode reads POOL · EUCLID · VELOCITY · KIT · RESETS · FILL · ALT · MIX; the panel VELOCITY · KIT; MELODIC unchanged.
     func testTabs() {
         let strip = euclideousLaneStripOrder(answerVisible: false)
-        XCTAssertEqual(strip.map { $0.label(drum: true) }, ["KIT", "EUCLID", "VELOCITY", "SWAP", "RESETS", "FILL", "ALT", "MIX"])
+        XCTAssertEqual(strip.map { $0.label(drum: true) }, ["POOL", "EUCLID", "VELOCITY", "KIT", "RESETS", "FILL", "ALT", "MIX"])   // Paul 2026-12-08: POOL stays POOL; the stack tab is KIT
         XCTAssertEqual(strip.map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "STACK", "RESETS", "FILL", "ALT", "MIX"], "MELODIC as built")
         XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false).map { $0.label(drum: true) }, ["VELOCITY", "KIT"], "release: no DRUM grid tab")
         XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "STACK"])
-        XCTAssertEqual(EuclideousPageTab.pool.spokenName(drum: true), "Kit")
-        XCTAssertEqual(EuclideousPageTab.notes.spokenName(drum: true), "Swap")
+        XCTAssertEqual(EuclideousPageTab.pool.spokenName(drum: true), "Pool")
+        XCTAssertEqual(EuclideousPageTab.notes.spokenName(drum: true), "Kit")
     }
 }
 

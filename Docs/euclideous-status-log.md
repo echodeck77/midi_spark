@@ -13070,3 +13070,8 @@ Branch `feature/drum-kit-tab` off main; Paul chose option A (land each green ste
   A dev session that set it opens with template-less lanes at ALL NOTES.
 - **§6:** "Drum template, X[, following lane n]", "Kit template, X" / "Kit, custom" / "Kit, lane n"; headings Drum/Kit; output groups.
 - Tests: `DrumKitTabTests` (1–5), `DrumKitTabCardTests` (6–8), `DrumKitTabHeaderTests` (9–10), `DrumKitTabGlobalTemplateTests` (11).
+
+## 2026-12-08 — drum tab names (Paul)
+DRUM mode's strip now reads POOL · EUCLID · VELOCITY · KIT · RESETS · FILL · ALT · MIX: POOL keeps its MELODIC name (undoing DRUM KIT TAB
+§4.3's POOL → KIT) and the stack tab reads KIT (was SWAP). One place decides: `EuclideousPageTab.spokenName(drum:)` (`Engine/LaneViewStrip.swift`).
+The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELOCITY · KIT tabs are unchanged.
