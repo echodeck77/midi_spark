@@ -9,7 +9,11 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - DECIDE: delete the now-unread DRUM-lane fields/UI (`drumRiffIn`, rung ranges, the ladder/INTENSITY/VARIATION on DRUM lanes, `drumRiffTabContent`) or keep them decoding.
 - DECIDE: an ALT VEL pill on a DRUM lane replaces the MIX VEL stage (× ALT ÷ 127) — or should it be absolute as on MELODIC?
 - DECIDE: the slider thumb is the track's height (canvas: 5 beyond); the canvas's 30/44/12-pt sizes became 14/32/9 — sliders-first.
-- DECIDE: lane lock doesn't cover the new LEVEL/ACCENT/KIT-walk fields (`LaneLockFields`).
+- DECIDE: lane lock doesn't cover the new LEVEL/ACCENT/KIT-walk fields (`LaneLockFields`) — nor the DRUM walk's EVERY (`drumRiffEvery`): a locked DRUM lane snaps back direction/LEN/SHIFT/STRIDE/FLIP but not EVERY or any KIT control (review 2026-12-08).
+- DECIDE (review 2026-12-08): a touch on a slider row's LEVEL/ACCENT label or value jumps the value to 1 or 127 (whole-row jump-to-touch). Relative drag outside the track?
+- DECIDE (review 2026-12-08): a lift-and-regrab on the same slider within 0.4 s is ONE undo step (the double-tap window) — §1.5 says one per drag.
+- Pre-existing (review 2026-12-08): the EVERY cycle readout assumes 4/4 (`EuclideousPage` `beatsPerBar: 4`); under a RIFF random roll / HOLD the engine takes the roll's direction, the DRUM tiles/arrow the stored one.
+- Review 2026-12-08 notes: a DRUM hit TRADED OUT to a melodic lane plays that lane's velocity (the destination's rules, as before); the live strip records the LAST output's velocity when a part sends to several outputs.
 - Pre-existing, reported not fixed: FILL/ghost deferred tails take the ladder role on MELODIC-compatible paths; ratchet tails skip SWELL; REPEAT reuses a stale accent offset; FILL 2ND rolls MAIN's CHANCE.
 - Owed: an accessibility audit pass on a DRUM session (the audit UI test runs MELODIC).
 

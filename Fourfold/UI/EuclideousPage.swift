@@ -1788,7 +1788,7 @@ struct EuclideousPage: View {
     private var resetsAllOpenSlot: Int? { if case let .all(s) = resetsStripOpen { return s }; return nil }
     private func toggleResetsAllStrip(slot: Int) { let t = EuclideousResetsStripTarget.all(slot: slot); resetsStripOpen = (resetsStripOpen == t) ? nil : t }
     @State private var drumVelOpen: [Int] = [0, 0, 0, 0]   // DRUM VELOCITY TAB §3.7: per lane 0 closed · 1 DRUM grid · 2 KIT grid. Ephemeral, never saved, not undoable.
-    @State private var drumVelDragKey: Int? = nil           // §3.4: the slider being dragged (lane·4 + kit·2 + accent) — the first change of a drag opens its undo step
+    @State private var drumVelDragStart: [Int: CGPoint] = [:]   // §3.4: per slider (lane·4 + kit·2 + accent) the start point of the drag that owns its undo step — a NEW start point is a new drag, so a cancelled drag (no onEnded) or a second finger on another slider can't merge or split steps
     @State private var drumVelLastEnd: (key: Int, at: Date) = (-1, .distantPast)   // §3.4: a quick second touch on the same slider (double-tap) continues the step
     @State private var riffSourcePickerLane: Int? = nil   // RIFF SOURCE ferry (§6): the lane whose riff-source picker is open (one at a time, §6.10). Ephemeral, never saved.
     @AppStorage("fourfold.drumTemplateRecent") private var drumTemplateRecent: String = ""   // RECENT rows (app-wide, not the document)
@@ -4736,7 +4736,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             switch which {
             case .out:  let on = !(p.outOn ?? false);  p.outOn = on;  if on && p.out == nil { p.out = notes ? line.notesOutMaskResolved(lane: idx) : line.riffOutMaskResolved(lane: idx) }
             case .oct:  let on = !(p.octOn ?? false);  p.octOn = on;  if on && p.oct == nil { p.oct = notes ? line.octaveResolved : line.riffOctaveResolved }
-            case .vel:  let on = !(p.velOn ?? false);  p.velOn = on;  if on && p.vel == nil { p.vel = notes ? line.notesVelocityResolved : line.velocityAbsoluteResolved }
+            case .vel:  let on = !(p.velOn ?? false);  p.velOn = on;  if on && p.vel == nil { p.vel = notes ? line.mixNotesVelResolved : line.mixRiffVelResolved /* decision 2: what the part plays */ }
             case .gate: let on = !(p.gateOn ?? false); p.gateOn = on; if on && p.gate == nil { p.gate = euclideousMixSliderValue(of: line, kind: .gate, notes: notes) }
             case .note: let on = !(p.noteOn ?? false); p.noteOn = on; if on && p.note == nil { p.note = notes ? line.swapNoteResolved(lane: idx) : euclideousDrumNote(line, lane: idx) }   // §3: DRUM band copies the drum note, SWAP band the second-drum note
             }
@@ -4747,7 +4747,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         switch which {
         case .out:  if p.outOn != true  { p.outOn = true;  if p.out == nil  { p.out = notes ? line.notesOutMaskResolved(lane: idx) : line.riffOutMaskResolved(lane: idx) } }
         case .oct:  if p.octOn != true  { p.octOn = true;  if p.oct == nil  { p.oct = notes ? line.octaveResolved : line.riffOctaveResolved } }
-        case .vel:  if p.velOn != true  { p.velOn = true;  if p.vel == nil  { p.vel = notes ? line.notesVelocityResolved : line.velocityAbsoluteResolved } }
+        case .vel:  if p.velOn != true  { p.velOn = true;  if p.vel == nil  { p.vel = notes ? line.mixNotesVelResolved : line.mixRiffVelResolved /* decision 2: what the part plays */ } }
         case .gate: if p.gateOn != true { p.gateOn = true; if p.gate == nil { p.gate = euclideousMixSliderValue(of: line, kind: .gate, notes: notes) } }
         case .note: if p.noteOn != true { p.noteOn = true; if p.note == nil { p.note = notes ? line.swapNoteResolved(lane: idx) : euclideousDrumNote(line, lane: idx) } }
         }
@@ -7014,7 +7014,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     private func drumVelNoteText(_ n: Int) -> String { "\(n) \(euclideousNoteViewName(UInt8(max(0, min(127, n))), flatKey: false))" }
     /// The live strips / tiles redraw at 30 Hz only while the transport runs (a TimelineView over the polled `drumLiveVel`).
-    private var drumVelSchedule: PeriodicTimelineSchedule { .periodic(from: .now, by: clock.playing ? 1.0 / 30 : 3600) }
+    private var drumVelSchedule: PeriodicTimelineSchedule { .periodic(from: .now, by: (clock.playing && viewAppeared) ? 1.0 / 30 : 3600) }   // review 2026-12-08: paused while the plugin UI is off screen, like `pulseLive`
     /// §2.1 on the UI clock — the column `walk` plays now, anchored as the engine anchors it; -1 while the lane isn't running.
     private func drumWalkLiveColumn(_ line: EuclidLine, _ w: EuclideousDrumWalk, at date: Date) -> Int {
         guard euclideousLaneIsRunning(transportPlaying: clock.playing, line: line) else { return -1 }
@@ -7043,9 +7043,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             ZStack(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(kit ? "KIT" : "DRUM").font(.system(size: L.nameFont, weight: .heavy, design: .monospaced)).tracking(L.nameFont * 0.16)
-                        .foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1).frame(height: 10)
+                        .foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1).frame(height: L.stripNameLineH)
                     Text(drumVelNoteText(note)).font(.system(size: L.noteFont, weight: .bold, design: .monospaced))
-                        .foregroundColor(Color(hex: 0xA3A4AA)).lineLimit(1).frame(height: 10)
+                        .foregroundColor(Color(hex: 0xA3A4AA)).lineLimit(1).frame(height: L.stripNameLineH)
                 }
                 .frame(width: L.nameW, height: L.stripRow.height, alignment: .leading)
                 ZStack(alignment: .leading) {
@@ -7105,13 +7105,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
-                let first = drumVelDragKey != key
-                if first { drumVelDragKey = key }
+                let first = drumVelDragStart[key] != g.startLocation
+                if first { drumVelDragStart[key] = g.startLocation }
                 let continuing = first && drumVelLastEnd.key == key && Date().timeIntervalSince(drumVelLastEnd.at) < 0.4
                 let v = euclideousDrumVelSliderValue(x: g.location.x - L.trackX, width: L.trackW)
                 set(v, first && !continuing)
             }
-            .onEnded { _ in drumVelDragKey = nil; drumVelLastEnd = (key, Date()) })
+            .onEnded { _ in drumVelDragStart[key] = nil; drumVelLastEnd = (key, Date()) })
         .simultaneousGesture(TapGesture(count: 2).onEnded { reset() })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(kit ? "Kit" : "Drum") \(accentRow ? "accent" : "level")")   // §5.1
@@ -9452,7 +9452,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             selectedNote: picker ? drumNote : nil,
             onMakeDrum: picker ? nil : {   // §4.1/§4.5: send the selected rank's note to DRUM, set laneMode DRUM, close — one undo step; low/high/ramp kept
                 let n = notes[rank]
-                edit(lane) { $0.drumNote = n; $0.laneMode = .drum; $0.riffOn = true; $0.notesOn = true }   // DRUM LANE STRIP (2026-12-01, §1.1): CONVERT TO DRUM turns both play flags on in the same undo step
+                edit(lane) { $0.drumNote = n; $0.laneMode = .drum; $0.riffOn = true; $0.notesOn = true; $0.ensureKitWalk() }   // DRUM LANE STRIP (2026-12-01, §1.1): CONVERT TO DRUM turns both play flags on in the same undo step
                 kitEditor = nil; kitEditorIsDrumPicker = false
             },
             onShift: { delta in   // §3.2/§3.3: move every note; keep names (materialise them so a nil-named kit doesn't re-derive GM names) + velocities; §3.5 the range follows the selected rank, the prev-note shifts with the kit
@@ -9640,7 +9640,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func kitConvertToDrum(_ lane: Int) {
         guard lane < lines.count else { return }
         let n = lines[lane].kitNotesResolved[lastSelectedKitRank[lane] ?? 0]
-        edit(lane) { $0.drumNote = n; $0.laneMode = .drum; $0.riffOn = true; $0.notesOn = true }   // DRUM LANE STRIP (2026-12-01, §1.1): CONVERT TO DRUM turns both play flags on in the same undo step
+        edit(lane) { $0.drumNote = n; $0.laneMode = .drum; $0.riffOn = true; $0.notesOn = true; $0.ensureKitWalk() }   // DRUM LANE STRIP (2026-12-01, §1.1): CONVERT TO DRUM turns both play flags on in the same undo step
     }
     /// §3.4 NOTE row — the DRUM selector editing the SELECTED rank's note + CONVERT TO DRUM.
     private func kitNoteRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {

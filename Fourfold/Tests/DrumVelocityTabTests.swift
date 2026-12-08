@@ -113,10 +113,10 @@ final class DrumVelocityTabTests: XCTestCase {
         l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.drumPool = [UInt8](repeating: 38, count: 8); l.notesOn = true; l.gate = 0.5
         return l
     }
-    private func state(_ l: EuclidLine, ranks: [Int] = [1, 2, 3, 4, 5, 6, 7, 8], emitters: EmitterRatchetSet? = nil) -> PluginState {
+    private func state(_ l: EuclidLine, ranks: [Int] = [1, 2, 3, 4, 5, 6, 7, 8], emitters: EmitterRatchetSet? = nil, others: [EuclidLine]? = nil) -> PluginState {
         var c = Machine(machineID: "gold", type: .euclid)
         c.paramsA.euclideousRiff = EuclideousRiff(steps: 8, ranks: ranks)
-        c.paramsA.euclidLines = [l] + (1..<4).map { _ in EuclidLine(enabled: false) }
+        c.paramsA.euclidLines = [l] + (others ?? (1..<4).map { _ in EuclidLine(enabled: false) })
         var sc = SceneState.empty(); sc.stepRate = .r1_8
         sc.cells[0][Snap.euclideousRow] = Cell(machineID: "gold", buses: [.a, .b, .c, .d])
         var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) }, scenes: [sc])
@@ -214,6 +214,22 @@ final class DrumVelocityTabTests: XCTestCase {
         XCTAssertGreaterThan(checked, 5)
         XCTAssertTrue(seenKitNote, "the KIT note published")
         XCTAssertEqual(euclideousDrumMixScaled(50, mix: 100), 39, "DRUM: 50 × 100 ÷ 127")
+        // review 2026-12-08: a second DRUM lane (lane 3) publishes its own bytes from its own output; a MELODIC lane publishes nothing;
+        // the stop edge clears every strip ("–", kit drum 1 before any).
+        var l3 = engineLine(); l3.swapOn = true; l3.swapMode = .layer; l3.swapOf = 1; l3.swapHits = 1; l3.drumNote = 40; l3.drumPool = [UInt8](repeating: 41, count: 8)
+        l3.drumVelLevel = 25; l3.drumVelAccent = 25; l3.kitVelLevel = 111; l3.kitVelAccent = 111
+        let mel = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_8, useRiff: true, riffOn: true, sourceMode: .midi)
+        var checked3 = 0
+        let (_, r3) = run(state(l, others: [mel, l3, EuclidLine(enabled: false)]), beats: 4) { router, e in
+            guard let m3 = e.ons.last(where: { $0.cable == 3 && $0.note == 40 }), let k3 = e.ons.last(where: { $0.cable == 3 && $0.note == 41 }) else { return }
+            XCTAssertEqual(Int((router.drumLiveVel >> 32) & 0xFF), Int(m3.vel), "lane 3 DRUM byte = its last sent main")
+            XCTAssertEqual(Int((router.drumLiveVel >> 40) & 0xFF), Int(k3.vel), "lane 3 KIT byte = its last sent kit drum")
+            XCTAssertEqual((router.drumLiveKitNotes >> 16) & 0xFF, 41, "lane 3's KIT note")
+            XCTAssertEqual((router.drumLiveVel >> 16) & 0xFFFF, 0, "the MELODIC lane 2 publishes nothing")
+            checked3 += 1
+        }
+        XCTAssertGreaterThan(checked3, 5)
+        XCTAssertEqual(r3.drumLiveVel, 0, "the stop edge clears the strips"); XCTAssertEqual(r3.drumLiveKitNotes, 0xFFFF_FFFF)
         let live = DrumLiveVelModel(); live.packed = 0x5A27; live.kitNotes = 0xFFFF_FF26
         XCTAssertEqual(live.velocity(lane: 0, kit: false), 0x27); XCTAssertEqual(live.velocity(lane: 0, kit: true), 0x5A)
         XCTAssertNil(live.velocity(lane: 1, kit: false)); XCTAssertEqual(live.kitNote(lane: 0), 38); XCTAssertNil(live.kitNote(lane: 1))
@@ -246,6 +262,10 @@ final class DrumVelocityTabLayoutTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(L.accentRow.maxY, L.levelRow.maxY); XCTAssertLessThanOrEqual(L.accentRow.maxY, L.blocks[0].height)
             XCTAssertGreaterThanOrEqual(L.levelRow.minY - L.stripRow.maxY, 0); XCTAssertEqual(L.levelRow.minY - L.stripRow.maxY, L.accentRow.minY - L.levelRow.maxY, accuracy: 0.01, "rows spaced evenly")
             XCTAssertGreaterThan(L.trackW, 200, "\(name): the tracks get the width")
+            // review 2026-12-08: the name-over-note stack (centred on the strip row) stays inside the block and above LEVEL
+            let stackTop = L.stripRow.midY - L.stripNameLineH, stackBottom = L.stripRow.midY + L.stripNameLineH
+            XCTAssertGreaterThanOrEqual(stackTop, 0, "\(name): the name line inside the block"); XCTAssertLessThanOrEqual(stackBottom, L.levelRow.minY, "\(name): the note line clear of LEVEL")
+            XCTAssertGreaterThanOrEqual(L.stripNameLineH, L.nameFont, "\(name): each line at least its font size")
             XCTAssertGreaterThan(L.barArea, 30, "\(name): the open grid's bars have room")
             for f in [L.nameFont, L.noteFont, L.stripValueFont, L.keyFont, L.sliderValueFont, L.buttonNameFont, L.summaryFont, L.chevronFont, L.gridFont] { XCTAssertGreaterThanOrEqual(f, 9, "no text below 9 pt") }
             // nothing clipped
@@ -359,5 +379,55 @@ final class DrumVelocityTabDisplayTests: XCTestCase {
         var p = l; p.riffDir = .pingpong; p.riffStride = 1; p.riffRotate = 0
         let seats = (0..<16).map { p.drumWalk.arrowSeat(lane: 0, atMusicalBeat: Double($0) * 0.5 + 0.01, beatsPerBar: 4, allChain: [], ranks: ranks) }
         XCTAssertTrue(seats.contains { $0.heading == .left } && seats.contains { $0.heading == .right }, "PING-PONG turns at its ends")
+    }
+}
+
+
+/// Adversarial review 2026-12-08: the KIT walk survives save/reload untouched; MIX VEL edits and resets keep DRUM lanes at their 127 defaults.
+final class DrumVelocityTabReviewTests: XCTestCase {
+    private func roundTrip(_ l: EuclidLine) -> EuclidLine { try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(l)) }
+
+    func testAnUntouchedKitWalkSurvivesAReload() {
+        // the session switch on a FRESH lane (every DRUM walk field nil) — then the DRUM walk is edited, KIT is not
+        var lines = euclideousSetSessionMode([EuclidLine](repeating: EuclidLine(), count: 4), drum: true)
+        XCTAssertFalse(lines[0].kitWalkUnset, "the KIT walk is stored explicitly at creation")
+        lines[0].riffDir = .reverse; lines[0].riffLength = 5
+        let back = roundTrip(lines[0])
+        XCTAssertEqual(back.kitWalk.direction, .forward); XCTAssertEqual(back.kitWalk.length, 8)
+        XCTAssertEqual(back.kitWalk, lines[0].kitWalk, "what plays before the save plays after it")
+        // CONVERT TO DRUM's edit (the same `ensureKitWalk` the page calls)
+        var c = EuclidLine(); c.laneMode = .drum; c.ensureKitWalk(); c.riffInvert = true; c.riffRotate = 3
+        XCTAssertEqual(roundTrip(c).kitWalk, c.kitWalk)
+        XCTAssertFalse(roundTrip(c).kitWalk.flip)
+        // APPLY TO ALL making lanes DRUM
+        var a = [EuclidLine](repeating: EuclidLine(), count: 4); a[0].laneMode = .drum; a[0].ensureKitWalk()
+        euclideousApplyInputsToAll(&a, from: 0)
+        for i in 1..<4 { XCTAssertFalse(a[i].kitWalkUnset, "lane \(i)"); a[i].riffDir = .reverse; XCTAssertEqual(roundTrip(a[i]).kitWalk.direction, .forward) }
+        // a branch-era DRUM lane (no KIT keys) still copies its DRUM walk once, and is stable from then on
+        var old = EuclidLine(); old.laneMode = .drum; old.riffDir = .reverse; old.riffLength = 3
+        var once = roundTrip(old)
+        XCTAssertEqual(once.kitWalk.direction, .reverse); XCTAssertEqual(once.kitWalk.length, 3)
+        once.riffDir = .forward; once.riffLength = 8
+        XCTAssertEqual(roundTrip(once).kitWalk.direction, .reverse, "no second copy")
+    }
+
+    func testMixVelOnADrumLaneKeepsTheOtherPartAt127() {
+        var d = EuclidLine(); d.laneMode = .drum
+        euclideousMixSliderWrite(&d, kind: .velocity, notes: false, value: 110)
+        XCTAssertEqual(d.mixRiffVelResolved, 110); XCTAssertEqual(d.mixNotesVelResolved, 127, "the KIT part keeps 127")
+        var d2 = EuclidLine(); d2.laneMode = .drum
+        euclideousMixPadWrite(&d2, notes: false, gate: 0.5, velocity: 90)
+        XCTAssertEqual(d2.mixNotesVelResolved, 127, "the MIX pad too")
+        // double-tap: 127 on DRUM (both parts), 100 on MELODIC
+        var r = EuclidLine(); r.laneMode = .drum; r.velocityAbsolute = 40; r.notesVelocity = 50
+        euclideousMixSliderReset(&r, kind: .velocity, notes: false); euclideousMixSliderReset(&r, kind: .velocity, notes: true)
+        XCTAssertEqual([r.mixRiffVelResolved, r.mixNotesVelResolved], [127, 127])
+        var m = EuclidLine(); m.laneMode = .melodic; m.velocityAbsolute = 40; m.notesVelocity = 50
+        euclideousMixSliderReset(&m, kind: .velocity, notes: false); euclideousMixSliderReset(&m, kind: .velocity, notes: true)
+        XCTAssertEqual([m.mixRiffVelResolved, m.mixNotesVelResolved], [100, 100])
+        // MELODIC unchanged: the pin still takes the melodic notes value
+        var mel = EuclidLine(); mel.laneMode = .melodic
+        euclideousMixSliderWrite(&mel, kind: .velocity, notes: false, value: 110)
+        XCTAssertEqual(mel.notesVelocity, 100)
     }
 }

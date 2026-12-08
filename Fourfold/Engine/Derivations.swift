@@ -2756,7 +2756,7 @@ func euclideousSliderCommit(_ field: EuclideousSliderField, _ line: inout Euclid
         line.gate = target
     case .velocity:
         let target = max(1, min(127, Int(newValue.rounded())))
-        if target != line.velocityAbsoluteResolved { euclideousPinNotesLayer(&line, gate: false, velocity: true) }
+        if target != line.mixRiffVelResolved { euclideousPinNotesLayer(&line, gate: false, velocity: true) }   // decision 2: compare with what the part plays
         line.velocityAbsolute = target
     }
 }
@@ -2841,8 +2841,9 @@ func euclideousSliderDoubleTapDefault(_ field: EuclideousSliderField, _ line: in
         if line.gateResolved != 0.9 { euclideousPinNotesLayer(&line, gate: true, velocity: false) }
         line.gate = 0.9
     case .velocity:
-        if line.velocityAbsoluteResolved != 100 { euclideousPinNotesLayer(&line, gate: false, velocity: true) }
-        line.velocityAbsolute = 100
+        let d = line.mixVelDefault   // DRUM VELOCITY TAB decision 2: 127 on a DRUM lane (review 2026-12-08)
+        if line.mixRiffVelResolved != d { euclideousPinNotesLayer(&line, gate: false, velocity: true) }
+        line.velocityAbsolute = d
     }
 }
 
@@ -5949,7 +5950,7 @@ let euclideousLaneGateMax = 0.99
 /// caller's own undo step), so an old session sounds the same until edited and from the first edit the two layers are independent.
 func euclideousPinNotesLayer(_ line: inout EuclidLine, gate: Bool, velocity: Bool) {
     if gate, line.notesGate == nil { line.notesGate = line.gateResolved }
-    if velocity, line.notesVelocity == nil { line.notesVelocity = line.notesVelocityResolved }
+    if velocity, line.notesVelocity == nil { line.notesVelocity = line.mixNotesVelResolved }   // DRUM VELOCITY TAB decision 2: a DRUM lane's KIT part keeps 127 (review 2026-12-08)
 }
 
 /// One pitch's note length in beats (RIFF/NOTES pitches each carry their OWN gate): the gap to the lane's next real hit × that
@@ -14440,7 +14441,7 @@ func euclideousApplyInputsToAll(_ lines: inout [EuclidLine], from idx: Int) {
         lines[i].kitOn = s.kitOn; lines[i].kitNotes = s.kitNotes; lines[i].kitNames = s.kitNames; lines[i].kitVel = s.kitVel; lines[i].kitTemplate = s.kitTemplate   // KIT SOURCE §1.8 + KIT TEMPLATES §1.3
         // DRUM MODE §1.6: copy fixedMode + the four drum fields. drumNote is copied RAW (Paul 2026-11-24): a source lane left at its default (nil) propagates "default" so each target keeps its OWN per-lane drum note (KICK/SNR/CH/CLAP); only an EXPLICITLY-set note is forced onto all. (drumLow/High/Ramp were already raw and share one default across lanes, so they resolve the same either way.)
         lines[i].fixedMode = s.fixedMode; lines[i].drumNote = s.drumNote; lines[i].drumLow = s.drumLow; lines[i].drumHigh = s.drumHigh; lines[i].drumRamp = s.drumRamp
-        lines[i].laneMode = s.laneModeResolved   // INPUTS MODE §1.6: copy the resolved mode (materialised so a source whose mode is still the migrated default carries explicitly)
+        lines[i].laneMode = s.laneModeResolved; lines[i].ensureKitWalk()   // DRUM VELOCITY TAB §1.2: a lane made DRUM here gets its KIT walk too.   INPUTS MODE §1.6: copy the resolved mode (materialised so a source whose mode is still the migrated default carries explicitly)
         // DRUM SWAP §1.6: copy the six swap fields along with everything above (swapNote raw, like drumNote — a nil source propagates "default" so each target keeps its own per-lane swap note).
         lines[i].swapOn = s.swapOn; lines[i].swapNote = s.swapNote; lines[i].swapHits = s.swapHits; lines[i].swapOf = s.swapOf; lines[i].swapOffset = s.swapOffset; lines[i].swapCustom = s.swapCustom; lines[i].swapMode = s.swapMode   // AMENDMENT 1 §1.3
         lines[i].swapCount = s.swapCount; lines[i].swapDelay = s.swapDelay   // DRUM COUNT §1.5
@@ -14751,7 +14752,7 @@ func euclideousSetSessionMode(_ lines: [EuclidLine], drum: Bool) -> [EuclidLine]
     for i in out.indices where out[i].laneModeResolved != m {
         out[i].laneMode = m
         if drum { out[i].riffOn = true; out[i].notesOn = true }
-        if drum, out[i].kitWalkUnset { out[i].copyDrumWalkToKitWalk() }   // DRUM VELOCITY TAB §1.2: the KIT walk is created as a copy of the DRUM walk
+        if drum { out[i].ensureKitWalk() }   // DRUM VELOCITY TAB §1.2: the KIT walk is created as a copy of the DRUM walk
     }
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
@@ -15119,6 +15120,9 @@ struct EuclideousDrumVelTabLayout: Equatable {
     // §3.3/§3.4 columns, row-local x
     var nameW: CGFloat, partGap: CGFloat, valueW: CGFloat, trackX: CGFloat, trackW: CGFloat, valueX: CGFloat
     var stripBarH: CGFloat, thumbW: CGFloat, thumbH: CGFloat
+    /// §3.3 the name-over-note stack: two lines this tall, centred on the 14-tall strip row — 18 in all, so 2 spill above and below (into the block's
+    /// padding and the row gap, never into LEVEL; review 2026-12-08 found the 10 + 10 stack reaching 0.5 into LEVEL at the reference).
+    var stripNameLineH: CGFloat { 9 }
     // §3.7 buttons (DRUM, KIT), and inside one (button-local)
     var buttonFrames: [CGRect]
     var tile: CGRect, buttonColumn: CGRect, chevron: CGRect

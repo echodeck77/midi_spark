@@ -424,6 +424,26 @@ final class Router {
     /// in `emitOneOutput`, read by the 30 Hz poll. `drumLiveKitNotes` = each lane's last KIT note (byte per lane, 0xFF = none yet).
     private(set) var drumLiveVel: UInt64 = 0
     private(set) var drumLiveKitNotes: UInt32 = 0xFFFF_FFFF
+    /// DRUM VELOCITY TAB §2.6 (adversarial review 2026-12-08): a transport edge or a session/preset load starts the strips over ("–", kit drum 1).
+    private func resetDrumLive() { drumLiveVel = 0; drumLiveKitNotes = 0xFFFF_FFFF }
+    /// DRUM VELOCITY TAB §2.1/§2.2: lane `x`'s DRUM and KIT walk velocities (before MIX VEL) at musical `beat` — the ONE engine reader, used by the
+    /// lane's own drum block and by an ANSWER TRADE landing on a DRUM lane, so both play the same column. `riffDir`/`riffLength` are the DRUM walk's
+    /// (the lane's riff fields as the caller resolved them); `ranks` the shared riff's written ranks (0 = empty).
+    @inline(__always) private func euclideousDrumWalkVels(lane x: Int, beat: Double, beatsPerBar: Double, allChain: [UInt8], riffDir: RiffDir, riffLength: Int, ranks: [Int]) -> (drum: Int, kit: Int) {
+        let anchor = euclideousAllRestartAtOrBeforeNoAlloc(beat: beat, barBeats: beatsPerBar, chain: allChain)
+        let pos16 = max(0, beat - anchor) * 4   // sixteenths since the anchor (host song position 0, or the latest ALL reset)
+        let unit16 = euclideousDrumRiffUnitSixteenths(euclideousKit.drumRiffEveryOf(x), beatsPerBar: beatsPerBar)
+        let dCol = euclideousDrumWalkColumn(positionSixteenths: pos16, unit16: unit16, direction: riffDir, length: min(8, riffLength),
+                                            shift: max(0, min(7, euclideousKit.drumRiffShiftOf(x))), stride: euclideousKit.drumRiffStrideOf(x))
+        let dRank = (dCol >= 0 && dCol < ranks.count) ? ranks[dCol] : 0
+        let d = euclideousDrumVelocity(rank: dRank, level: euclideousKit.drumVelLevelOf(x), accent: euclideousKit.drumVelAccentOf(x), flip: euclideousKit.drumRiffFlipOf(x))
+        let kUnit = euclideousDrumRiffUnitSixteenths(euclideousKit.kitEveryOf(x), beatsPerBar: beatsPerBar)
+        let kCol = euclideousDrumWalkColumn(positionSixteenths: pos16, unit16: kUnit, direction: euclideousKit.kitDirOf(x), length: euclideousKit.kitLenOf(x),
+                                            shift: euclideousKit.kitShiftOf(x), stride: euclideousKit.kitStrideOf(x))
+        let kRank = (kCol >= 0 && kCol < ranks.count) ? ranks[kCol] : 0
+        let k = euclideousDrumVelocity(rank: kRank, level: euclideousKit.kitVelLevelOf(x), accent: euclideousKit.kitVelAccentOf(x), flip: euclideousKit.kitFlipOf(x))
+        return (d, k)
+    }
     // EMITTER CC — CC SLOTS (2026-11-12): FOUR outputs × THREE slots = 12 CCs. Each SLOT follows its DRIVER lane's Euclid
     // hits + riff (§3), whatever the lane's routing / PLAY / mute. All OFF ⇒ `emitterCCAny` false ⇒ the whole CC path is skipped
     // (byte-identical). The ramp is a sanctioned accumulator (CLAUDE.md invariant 2): per-SLOT segment + last-sent state, FIXED-SIZE
@@ -2808,6 +2828,7 @@ final class Router {
             }
             for i in 0..<4 { nvHead[i] = 0; nvNew[i] = 0 }   // NOTE VIEW: a fresh play/stop clears any stale queued events, not just future ones (Paul 2026-10-10)
             resetCanonClock()             // CHORD CANON: a run starts at elapsed 0 with an empty history (a held chord is the first entry of the first window)
+            resetDrumLive()   // DRUM VELOCITY TAB §2.6: a fresh play/stop starts the live strips over
             resetEmitterRatchetOrigin()   // EMITTER RATCHET §2.5: every lane's rhythm origin restarts together at a transport edge — the four counters go back to 0 (a lane's OWN restart, an edit to STEPS / HITS / OFFSET: no)
             euclideousHoldLatchPool.reset()   // HOLD/LATCH: a fresh play/stop drops any stale frozen/latched notes (Paul 2026-10-20)
             for i in euclideousHoldLatchPrevHeld.indices { euclideousHoldLatchPrevHeld[i] = false }   // no re-allocation on the render thread — mutate in place, matching every sibling reset above
@@ -2857,6 +2878,7 @@ final class Router {
         if sceneFlush {
             allNotesOff(atSample: renderSampleImmediate, out: out)
             prevEffColumn = -1
+            resetDrumLive()                              // DRUM VELOCITY TAB §2.6: …and the live strips start over
             resetEmitterRatchetOrigin()                  // EMITTER RATCHET §2.5: a session / preset load is a count origin
             resetCanonClock()                            // CHORD CANON: …and a history origin (a loaded preset's lanes do not replay the old document's pool)
             euclideousRootT = 0; euclideousRootNote = -1  // MIDI IN ROOT: a session / preset load starts at 0 (§1.4)
@@ -5165,15 +5187,9 @@ final class Router {
                                     _ = (col, r, dLo, dHi, sLo, sHi)   // DRUM VELOCITY TAB §2.4: the rung ranges are no longer read (replaced by §2.2 below)
                                     // §2.1/§2.2/§2.4: each drum's own walk (DRUM = the riff's fields + STRIDE, KIT = the lane's kitRiff*) to its column, the
                                     // column's riff rank to a velocity between that drum's LEVEL and ACCENT. Emitted at rank 0 ⇒ the ladder is never applied.
-                                    let dCol = euclideousDrumWalkColumn(positionSixteenths: pos16, unit16: unit16, direction: riffDir, length: min(8, riffLength), shift: riffShift,
-                                                                        stride: euclideousKit.drumRiffStrideOf(lineIndex))
-                                    let dRank = (dCol >= 0 && dCol < ranks.count) ? Int(ranks[dCol]) : 0
-                                    dVel = euclideousDrumVelocity(rank: dRank, level: euclideousKit.drumVelLevelOf(lineIndex), accent: euclideousKit.drumVelAccentOf(lineIndex), flip: flip)
-                                    let kUnit = euclideousDrumRiffUnitSixteenths(euclideousKit.kitEveryOf(lineIndex), beatsPerBar: beatsPerBar)
-                                    let kCol = euclideousDrumWalkColumn(positionSixteenths: pos16, unit16: kUnit, direction: euclideousKit.kitDirOf(lineIndex), length: euclideousKit.kitLenOf(lineIndex),
-                                                                        shift: euclideousKit.kitShiftOf(lineIndex), stride: euclideousKit.kitStrideOf(lineIndex))
-                                    let kRank = (kCol >= 0 && kCol < ranks.count) ? Int(ranks[kCol]) : 0
-                                    kVel = euclideousDrumVelocity(rank: kRank, level: euclideousKit.kitVelLevelOf(lineIndex), accent: euclideousKit.kitVelAccentOf(lineIndex), flip: euclideousKit.kitFlipOf(lineIndex))
+                                    let wv = euclideousDrumWalkVels(lane: lineIndex, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, riffDir: riffDir, riffLength: riffLength, ranks: ranks)
+                                    dVel = wv.drum; kVel = wv.kit
+                                    _ = flip
                                     rkMain = 0; rkSecond = 0
                                 } else {
                                     let dr = UInt8(drumRankOut!); rkMain = dr; rkSecond = dr   // OUT: the INTENSITY rung drives both drums, exactly as before
@@ -5983,15 +5999,21 @@ final class Router {
                                     guard linesView[x].enabledResolved else { continue }   // a PLAY-off lane is silent, as a hocket destination is
                                     // Re-voice the recorded set for lane x: its own octave on the raw pitch, its VEL pad under this hit's accent (`hocketPassedVelocity`), this hit's gate; filed under x's parts.
                                     let xl = linesView[x]
+                                    let xDrum = euclideousKit.kitOn(x)
+                                    let xVels = xDrum ? euclideousDrumWalkVels(lane: x, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain,
+                                                                               riffDir: xl.euclideousRiffDirResolved, riffLength: xl.riffLengthResolved, ranks: ranks) : (drum: 0, kit: 0)
                                     addRiffBus = FourfoldPorts.busMask(lane: x, part: .riff); addNotesBus = FourfoldPorts.busMask(lane: x, part: .notes)
                                     pitchCount = 0; notesPitchMask = 0; notesSlotBits = ~0
                                     for j in 0..<9 { pitchBus[j] = -1; pitchOuts[j] = 0xFF; polyBeats[j] = 0 }
                                     for j in 0..<tradeRecCount {
                                         let isNotes = (tradeRecNotesMask >> UInt16(j)) & 1 != 0
                                         let v = tradeRecRaw[j] + 12 * (isNotes ? max(-2, min(2, xl.octaveResolved)) : xl.riffOctaveResolved)
-                                        let vel = hocketPassedVelocity(fxVel: nil, destNotes: isNotes, destVelocityAbsolute: xl.velocityAbsoluteResolved, destNotesVelocity: xl.notesVelocityResolved)
+                                        // DRUM VELOCITY TAB §2.4 (adversarial review 2026-12-08): a hit traded ONTO a DRUM lane plays that lane's walks — the DRUM walk on its RIFF part,
+                                        // the KIT walk on its STACK part — × the part's MIX VEL ÷ 127, at rank 0 (no ladder), exactly as the lane's own hit would. A melodic destination: as before.
+                                        let vel = xDrum ? UInt8(clamping: euclideousDrumMixScaled(isNotes ? xVels.kit : xVels.drum, mix: isNotes ? xl.drumNotesVelResolved : xl.drumVelResolved))
+                                                        : hocketPassedVelocity(fxVel: nil, destNotes: isNotes, destVelocityAbsolute: xl.velocityAbsoluteResolved, destNotesVelocity: xl.notesVelocityResolved)
                                         let at = pitchCount
-                                        addPitch(v, vel: vel, gate: tradeRecGate[j], notesLayer: isNotes, rank: tradeRecRank[j], applyDodge: false)   // the traded set keeps the SENDER's pool rank and its already-resolved pitch (no re-DODGE)
+                                        addPitch(v, vel: vel, gate: tradeRecGate[j], notesLayer: isNotes, rank: xDrum ? 0 : tradeRecRank[j], applyDodge: false)   // the traded set keeps the SENDER's pool rank and its already-resolved pitch (no re-DODGE)
                                         if pitchCount > at {
                                             polyBeats[at] = tradeRecPoly[j]
                                             notesSlotBits = (notesSlotBits & ~(UInt64(0xF) << UInt64(4 * at))) | (((tradeRecSlotBits >> UInt64(4 * j)) & 0xF) << UInt64(4 * at))
@@ -6647,6 +6669,11 @@ final class Router {
             emitterVelocities = isEuclideousRow ? p.emitterVelocities : EmitterVelocitySnap()   // EMITTER VELOCITY: the Euclideous row's four per-output velocity accents (inert default elsewhere)
             emitterVelAny = emitterVelocities.anyOn
             euclideousKit = isEuclideousRow ? p.kitSnap : EuclideousKitSnap()   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
+            if drumLiveVel != 0 || drumLiveKitNotes != 0xFFFF_FFFF {   // DRUM VELOCITY TAB §2.6: a lane that is not DRUM now shows nothing stale when it turns DRUM again
+                for li in 0..<4 where !euclideousKit.kitOn(li) {
+                    drumLiveVel &= ~(UInt64(0xFFFF) << UInt64(16 * li)); drumLiveKitNotes |= UInt32(0xFF) << UInt32(8 * li)
+                }
+            }
             // DRUM GRID §3.3: adopt each lane's RATE multiplier only when the window enters a new HOST beat (so a mid-step change lands on the next beat, not instantly). Between beats the applied rate holds ⇒ the rate is constant within a window.
             if isEuclideousRow {
                 let beatFloor = Int(floor(beatPos + 1e-9))

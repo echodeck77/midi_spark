@@ -188,7 +188,7 @@ func euclideousMixSliderWrite(_ line: inout EuclidLine, kind: EuclideousMixSlide
 /// Double tap: VEL 100, GATE 90% (a new lane's values; RIFF through the sliders' own double-tap default, pin included), TRANS and OCT 0.
 func euclideousMixSliderReset(_ line: inout EuclidLine, kind: EuclideousMixSliderKind, notes: Bool) {
     switch kind {
-    case .velocity: if notes { line.notesVelocity = 100 } else { euclideousSliderDoubleTapDefault(.velocity, &line) }
+    case .velocity: if notes { line.notesVelocity = line.mixVelDefault } else { euclideousSliderDoubleTapDefault(.velocity, &line) }   // DRUM VELOCITY TAB decision 2: 127 on DRUM lanes
     case .gate: if notes { line.notesGate = 0.9 } else { euclideousSliderDoubleTapDefault(.gate, &line) }
     case .transpose, .octave: euclideousMixSliderWrite(&line, kind: kind, notes: notes, value: 0)
     }

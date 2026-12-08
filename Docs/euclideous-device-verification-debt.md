@@ -1291,4 +1291,5 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-08 DRUM VELOCITY TAB (§8, branch `feature/drum-riff`): the 32-tall LEVEL/ACCENT sliders are quick and accurate with a finger anywhere on the row, including pushing and double-tap reset (one undo step).
 - 2026-12-08 DRUM VELOCITY TAB: the live strips (DRUM, KIT) read clearly while playing at 90 and 140 BPM, and show the velocity actually sent (MIX VEL 64 halves them).
 - 2026-12-08 DRUM VELOCITY TAB: a KIT walk on 1/4 backward under a DRUM walk on 1/16 sounds related, not random.
+- 2026-12-08 DRUM VELOCITY TAB (review fixes): a drag interrupted by a second finger or a host hiding the plugin, then a new drag on the same slider, makes its own undo step; the DRUM/KIT name over its note fits the strip row without touching LEVEL.
 - 2026-12-08 DRUM VELOCITY TAB: the riff tiles' playing cells (and the riff panel's DRUM-lane arrow) are easy to follow and match what's heard, including after an ALL reset and in 3/4.

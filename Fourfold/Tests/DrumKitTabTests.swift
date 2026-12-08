@@ -8,7 +8,7 @@ final class DrumKitTabTests: XCTestCase {
     private let gm: [UInt8] = [36, 37, 38, 39, 42, 44, 46, 49]   // the lane's own default kit (GENERAL MIDI's ranks, ascending)
 
     private func drumLines(_ n: Int = 4) -> [EuclidLine] {
-        (0..<n).map { _ in var l = EuclidLine(); l.laneMode = .drum; return l }
+        (0..<n).map { _ in var l = EuclidLine(); l.laneMode = .drum; l.ensureKitWalk(); return l }   // as every production path makes a DRUM lane (DRUM VELOCITY TAB §1.2: the KIT walk stored at creation)
     }
     private func decode(_ json: String) throws -> EuclidLine {
         try JSONDecoder().decode(EuclidLine.self, from: Data(json.utf8))

@@ -13093,3 +13093,13 @@ step 2 `6b5391a1`, step 3 `533bcc31`, step 4 `d78a543a`, step 5/6 `628af625`, do
   column (`EuclideousDrumWalk.arrowSeat`); no KIT marker.
 - Tests: `DrumVelocityTabTests` (1–9), `DrumVelocityTabLayoutTests` (10–13), `DrumVelocityTabDisplayTests`; old DRUM tests moved to the new rules
   (flam/roll ladder tests deleted with a pointer); UI screenshot `FourfoldScreenshotTests.testTheDrumVelocityTab`.
+- **Adversarial review (2026-12-08, two read-only reviewers: engine, UI) — fixes on the branch:** (1) an untouched KIT walk followed the DRUM walk
+  after save/reload (decode's §1.3 copy fired again on all-nil keys) ⇒ `EuclidLine.ensureKitWalk()` stores the KIT walk EXPLICITLY wherever a lane
+  becomes DRUM (session switch, CONVERT TO DRUM ×2, APPLY TO ALL, decode); (2) a DRUM-part MIX VEL edit pinned KIT's MIX VEL to 100 ⇒ the pin, the
+  compare and (3) the double-tap reset read `mixRiffVelResolved`/`mixNotesVelResolved`/`mixVelDefault` (127 on DRUM lanes); (4) an ALT VEL pill
+  seeds what the part plays (127); (5) a cancelled slider drag left its undo key set ⇒ each slider keys its step on the drag's start point;
+  (7) the strip's name/note stack is 2 × 9 (was 2 × 10, 0.5 into LEVEL; layout test checks it); (8) the live words clear at a transport edge, a
+  load, and per lane when it isn't DRUM; (10) the 30 Hz timelines pause while the plugin UI is off screen; (11) an ANSWER TRADE landing on a DRUM
+  lane plays that lane's walks × MIX VEL at rank 0 (one engine reader `Router.euclideousDrumWalkVels`, shared with the lane's own drum block);
+  (12) tests: `DrumVelocityTabReviewTests`, `AnswerRouterTests.testATradeOntoADrumLanePlaysItsDrumWalk`, test 9 widened (lane 3, a MELODIC lane,
+  the stop edge). Logged, not fixed: lane lock/EVERY, label-touch jumps, the 0.4 s merge, the 4/4 readout, roll direction (pending-tasks).

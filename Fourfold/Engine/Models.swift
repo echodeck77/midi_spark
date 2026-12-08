@@ -1059,11 +1059,19 @@ struct EuclidLine: Codable, Equatable {
     var kitRiffFlipResolved: Bool { kitRiffFlip ?? false }
     /// §1.2 "the KIT walk equal to the lane's DRUM walk at the time it's created": true while none of the six KIT walk fields is stored.
     var kitWalkUnset: Bool { kitRiffDirection == nil && kitRiffEvery == nil && kitRiffLen == nil && kitRiffShift == nil && kitRiffStride == nil && kitRiffFlip == nil }
-    /// §1.2: create the KIT walk as a copy of the DRUM walk's stored values (nil stays nil, so the defaults agree too).
+    /// §1.2: create the KIT walk as a copy of the DRUM walk — stored EXPLICITLY (the resolved values), so a saved lane never comes back with all six
+    /// keys missing and gets the §1.3 copy again on reload (adversarial review 2026-12-08: an untouched KIT walk followed the DRUM walk after a save).
     mutating func copyDrumWalkToKitWalk() {
-        kitRiffDirection = riffDir; kitRiffEvery = drumRiffEvery; kitRiffLen = riffLength
-        kitRiffShift = riffRotate; kitRiffStride = riffStride; kitRiffFlip = riffInvert
+        kitRiffDirection = riffDir ?? .forward; kitRiffEvery = drumRiffEveryResolved; kitRiffLen = min(8, riffLengthResolved)
+        kitRiffShift = riffRotateResolved; kitRiffStride = riffStrideResolved; kitRiffFlip = riffInvertResolved
     }
+    /// §1.2: every path that makes a lane DRUM calls this (the session switch, CONVERT TO DRUM, APPLY TO ALL, the decode) — a DRUM lane always carries its KIT walk.
+    mutating func ensureKitWalk() { if laneModeResolved == .drum, kitWalkUnset { copyDrumWalkToKitWalk() } }
+    /// Decision 2: the MIX VEL a part shows and plays — on a DRUM lane a trim after LEVEL/ACCENT (default 127), else the lane's own (default 100).
+    var mixRiffVelResolved: Int { laneModeResolved == .drum ? drumVelResolved : velocityAbsoluteResolved }
+    var mixNotesVelResolved: Int { laneModeResolved == .drum ? drumNotesVelResolved : notesVelocityResolved }
+    /// The MIX VEL double-tap value: 127 on a DRUM lane (LEVEL → ACCENT exactly), 100 elsewhere.
+    var mixVelDefault: Int { laneModeResolved == .drum ? 127 : 100 }
     // DRUM POOL resolvers. The default is now the SESSION TEMPLATE's own ranks sorted ascending (Paul 2026-12-06): every slot a
     // real device voice, lowest→highest — no empty/off-template higher voices (the old per-lane GM energy order is retired).
     // `template` nil ⇒ GM (the historical shape). An explicitly-stored pool is kept verbatim regardless of template.
@@ -1848,7 +1856,7 @@ extension EuclidLine {
         // DRUM VELOCITY TAB §1.3 (the ferry's one migration): a DRUM lane saved without the KIT walk gets it as a copy of its DRUM walk
         // (§1.2 "equal to the DRUM walk at the time it's created"). Only DRUM lanes, only when all six keys are absent — a lane that has
         // been saved since always carries what it stored, and an all-nil DRUM walk copies nil (no stored change).
-        if laneModeResolved == .drum, kitWalkUnset { copyDrumWalkToKitWalk() }
+        ensureKitWalk()
     }
 }
 // NOTES TAB ferry (2026-10-19, §5.1): the ways the lit notes play on a hit they are chosen for. String-raw like every sibling enum; an unknown stored value

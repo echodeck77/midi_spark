@@ -157,6 +157,22 @@ final class AnswerRouterTests: XCTestCase {
         XCTAssertEqual(hitsBetween(e, lane: 3, 16, 24).map { $0.beat }, hitsBetween(base, lane: 3, 16, 24).map { $0.beat }, "bars 5–6: back to its own")
         assertNothingLeftSounding(e)
     }
+    /// DRUM VELOCITY TAB (review 2026-12-08): a hit BORROWED onto a DRUM lane plays that lane's DRUM walk × its MIX VEL ÷ 127, at rank 0 — never the ladder.
+    func testATradeOntoADrumLanePlaysItsDrumWalk() {
+        var st = borrowState()
+        var lines = st.machines.first { $0.machineID == "gold" }!.paramsA.euclidLines!
+        lines[3].laneMode = .drum; lines[3].drumNote = 36; lines[3].drumVelLevel = 30; lines[3].drumVelAccent = 120; lines[3].velocityAbsolute = 100
+        lines[3].ladderRoles = Array(repeating: .ghost, count: 8); lines[3].dyn = 0   // the old ladder: would scale a ranked strike
+        for i in st.machines.indices where st.machines[i].machineID == "gold" { st.machines[i].paramsA.euclidLines = lines }
+        let traded = hitsBetween(run(st, beats: 24), lane: 3, 8, 16)
+        XCTAssertGreaterThan(traded.count, 3)
+        let w = lines[3].drumWalk, ranks = [1, 2, 3, 4, 5, 6, 7, 8]
+        for h in traded {
+            let want = euclideousDrumMixScaled(w.velocity(column: w.column(positionSixteenths: h.beat * 4, beatsPerBar: 4), ranks: ranks), mix: 100)
+            XCTAssertEqual(h.vel, want, "beat \(h.beat): the DRUM walk's velocity × 100 ÷ 127")
+        }
+        XCTAssertGreaterThan(Set(traded.map { $0.vel }).count, 1, "the walk moves the velocity")
+    }
     func testAMutedWithLaneStillSuppliesItsStrikes() {
         let e = run(borrowState(blueMute: true), beats: 24)
         XCTAssertTrue(hits(e, lane: 1).isEmpty, "lane 2 is LANES-muted: it plays nothing itself")
