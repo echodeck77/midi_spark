@@ -15101,6 +15101,62 @@ extension EuclidLine {
     }
 }
 
+// MARK: - VELOCITY GRID §4 — the right-hand panel's VELOCITY tab (pure; the view only paints what these return)
+
+/// §4.2 one cell's look by its row (1…8, 8 on top) and its column's level v: rows above v #222327; row v #F2F4F7; rows below v #F2F4F7
+/// at 14 % + 50 % × row ÷ 8 (row 1 ≈ 20 %, row 7 ≈ 58 %). Radius `euclideousVelocityGridCellRadius`.
+func euclideousVelocityGridCellLook(row: Int, level v: Int) -> (rgb: UInt32, opacity: Double) {
+    if row > v { return (0x222327, 1) }
+    if row == v { return (0xF2F4F7, 1) }
+    return (0xF2F4F7, 0.14 + 0.5 * Double(row) / 8)
+}
+let euclideousVelocityGridCellRadius: CGFloat = 4
+let euclideousVelocityGridLevelInk: UInt32 = 0x55565C   // §4.2 the level numbers 8…1, no box fill
+
+/// §4.3: the (column, level) under a point in the GRID's own space (0,0 = column 0's top-left), clamped to the grid — the riff grid's maths.
+func euclideousVelocityGridHit(_ p: CGPoint, layout l: EuclideousRiffPanelLayout) -> (column: Int, level: Int) {
+    let col = max(0, min(7, Int(p.x / max(1, l.cellW + l.colGap))))
+    let row = max(0, min(7, Int(p.y / max(1, l.cellH + EuclideousRiffPanelMetrics.rowGap))))
+    return (col, 8 - row)
+}
+
+/// §4.4 the footer: eight bars (two per lane, lane 1 on top) in the frame of the RIFF grid's four lane bars (`railsTop`, `railsH`). Nominal: bars 5
+/// tall, 2 between a lane's two, 4 between lanes, the group centred. The 41-tall frame can't hold that (60), so the bars shrink evenly to their
+/// floor 3 and, as that still needs 44, the gaps shrink in proportion (2 → 1.7, 4 → 3.4) — reported (`shrunk`, `gapsShrunk`).
+struct EuclideousVelocityFooterLayout: Equatable {
+    var top: CGFloat, barH: CGFloat, pairGap: CGFloat, laneGap: CGFloat
+    var shrunk: Bool, gapsShrunk: Bool
+    var columnLefts: [CGFloat], cellW: CGFloat
+    /// `walk` 0 = the lane's first walk (DRUM / RIFF), 1 = its second (KIT / STACK).
+    func barTop(lane: Int, walk: Int) -> CGFloat { top + CGFloat(lane) * (2 * barH + pairGap + laneGap) + CGFloat(walk) * (barH + pairGap) }
+    func segment(lane: Int, walk: Int, column c: Int) -> CGRect { CGRect(x: columnLefts[c], y: barTop(lane: lane, walk: walk), width: cellW, height: barH) }
+    var groupH: CGFloat { 8 * barH + 4 * pairGap + 3 * laneGap }
+}
+let euclideousVelocityFooterBarRadius: CGFloat = 2
+func euclideousVelocityFooterLayout(_ l: EuclideousRiffPanelLayout) -> EuclideousVelocityFooterLayout {
+    let H = EuclideousRiffPanelMetrics.railsH
+    var barH: CGFloat = 5, pair: CGFloat = 2, lane: CGFloat = 4, gapsShrunk = false
+    let shrunk = 8 * barH + 4 * pair + 3 * lane > H
+    if shrunk { barH = max(3, (H - 4 * pair - 3 * lane) / 8) }
+    let gaps = 4 * pair + 3 * lane
+    if 8 * barH + gaps > H { let f = max(0, H - 8 * barH) / gaps; pair *= f; lane *= f; gapsShrunk = true }
+    let group = 8 * barH + 4 * pair + 3 * lane
+    return EuclideousVelocityFooterLayout(top: l.railsTop + (H - group) / 2, barH: barH, pairGap: pair, laneGap: lane, shrunk: shrunk, gapsShrunk: gapsShrunk,
+                                          columnLefts: (0..<8).map { l.columnLeft($0) }, cellW: l.cellW)
+}
+/// §4.4 a segment's opacity of the lane colour: first walk 100 % on its current column, 22 % elsewhere; second walk 60 % / 10 %.
+func euclideousVelocityFooterOpacity(secondWalk: Bool, current: Bool) -> Double { secondWalk ? (current ? 0.6 : 0.10) : (current ? 1 : 0.22) }
+/// §2.3 / §4.4: a lane's two velocity walks — DRUM and KIT on a DRUM lane, RIFF and STACK on a MELODIC one.
+func euclideousVelocityLaneWalks(_ l: EuclidLine) -> (first: EuclideousDrumWalk, second: EuclideousDrumWalk) {
+    l.laneModeResolved == .drum ? (l.drumWalk, l.kitWalk) : (l.riffVelWalk, l.stackVelWalk)
+}
+/// §5.2/§5.3 VoiceOver strings.
+func euclideousVelocityGridColumnSpoken(_ c: Int) -> String { "Velocity column \(c + 1)" }
+func euclideousVelocityGridLevelSpoken(_ v: Int) -> String { "level \(v)" }
+func euclideousVelocityFooterSpoken(lane: Int, drum: Bool, first: Int, second: Int) -> String {
+    "Lane \(lane + 1), \(drum ? "drum" : "riff") column \(first + 1), \(drum ? "kit" : "stack") column \(second + 1)"
+}
+
 /// §3.7 the button's summary: ←/⇄/→, the EVERY value, " · FLIP", and " · v" when LEVEL = ACCENT.
 func euclideousDrumEveryLabel(_ e: EuclideousDrumRiffEvery) -> String {
     switch e { case .s16: return "1/16"; case .s8: return "1/8"; case .s4: return "1/4"; case .s2: return "1/2"; case .bar: return "BAR" }

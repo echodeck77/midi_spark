@@ -108,3 +108,83 @@ final class VelocityGridTests: XCTestCase {
         XCTAssertTrue(l.drumVelWalkUnset && l.kitWalkUnset)
     }
 }
+
+/// VELOCITY GRID §6 tests 8–10: the right-hand panel.
+final class VelocityGridPanelTests: XCTestCase {
+    static let refBoxes: [(String, CGSize)] = [("landscape 1190", CGSize(width: 380.67, height: 319)), ("portrait 814", CGSize(width: 387, height: 319.67))]
+
+    // 8. Panel tabs: MELODIC RIFF · VELOCITY · STACK, DRUM VELOCITY · KIT; RIFF and STACK as before; DRUM mode never resolves to RIFF.
+    func testPanelTabs() {
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: false, drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "VELOCITY", "STACK"])
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: false).map { $0.label(drum: true) }, ["VELOCITY", "KIT"])
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: true), [.velocity, .stack, .drum])
+        XCTAssertEqual(EuclideousRiffPanelTab.riff.resolved(drum: true), .velocity)
+        XCTAssertEqual(EuclideousRiffPanelTab.riff.resolved(drum: false), .riff)
+        XCTAssertEqual(EuclideousRiffPanelTab.stack.label(drum: false), "STACK"); XCTAssertEqual(EuclideousRiffPanelTab.riff.label(drum: false), "RIFF")
+        XCTAssertEqual(EuclideousRiffPanelTab.velocity.spoken(drum: true), "Velocity")
+        // RIFF's frames as before (RiffPanelTests pins them); the velocity grid draws in the same layout.
+        let l = euclideousRiffPanelLayout(box: Self.refBoxes[0].1)
+        XCTAssertEqual(l.cellW, 35.58, accuracy: 0.01); XCTAssertEqual(l.rowH, 25, accuracy: 0.01); XCTAssertEqual(l.railsTop, 270, accuracy: 0.01)
+        // the panel remembers its tab per mode: two stores in the view (source tripwire)
+        let src = try! String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/VelocityGridTests.swift", with: "UI/EuclideousPage.swift"))
+        XCTAssertTrue(src.contains("@State private var riffPanelTabMelodic") && src.contains("@State private var riffPanelTabDrum"))
+    }
+
+    // 9. Velocity grid looks: §4.2's colours per row and level; radius 4; the level numbers #55565C with no box.
+    func testCellLooks() {
+        for v in 1...8 { for row in 1...8 {
+            let look = euclideousVelocityGridCellLook(row: row, level: v)
+            if row > v { XCTAssertEqual(look.rgb, 0x222327); XCTAssertEqual(look.opacity, 1) }
+            else if row == v { XCTAssertEqual(look.rgb, 0xF2F4F7); XCTAssertEqual(look.opacity, 1) }
+            else { XCTAssertEqual(look.rgb, 0xF2F4F7); XCTAssertEqual(look.opacity, 0.14 + 0.5 * Double(row) / 8, accuracy: 1e-9) }
+        } }
+        XCTAssertEqual(euclideousVelocityGridCellLook(row: 1, level: 8).opacity, 0.2025, accuracy: 1e-9)   // ≈ 20 %
+        XCTAssertEqual(euclideousVelocityGridCellLook(row: 7, level: 8).opacity, 0.5775, accuracy: 1e-9)   // ≈ 58 %
+        XCTAssertEqual(euclideousVelocityGridCellRadius, 4)
+        XCTAssertEqual(euclideousVelocityGridLevelInk, 0x55565C)
+        // touch mapping: the riff grid's cells — top-left cell is column 0 level 8; bottom-right column 7 level 1; clamped outside
+        for (_, box) in Self.refBoxes {
+            let l = euclideousRiffPanelLayout(box: box)
+            XCTAssertTrue(euclideousVelocityGridHit(CGPoint(x: 1, y: 1), layout: l) == (0, 8))
+            XCTAssertTrue(euclideousVelocityGridHit(CGPoint(x: l.gridSize.width - 1, y: l.gridSize.height - 1), layout: l) == (7, 1))
+            XCTAssertTrue(euclideousVelocityGridHit(CGPoint(x: -20, y: 900), layout: l) == (0, 1))
+            let c3 = l.columnLeft(3) - l.firstColumnX + l.cellW / 2, r5 = l.rowTop(3) - l.gridTop + l.cellH / 2
+            XCTAssertTrue(euclideousVelocityGridHit(CGPoint(x: c3, y: r5), layout: l) == (3, 5))
+        }
+    }
+
+    // 10. Footer: eight bars in the four bars' frame; each lane's two bars light their own walks' columns; nothing clipped.
+    func testFooter() {
+        for (name, box) in Self.refBoxes {
+            let l = euclideousRiffPanelLayout(box: box), F = euclideousVelocityFooterLayout(l)
+            let top = l.railsTop, bottom = l.railsTop + EuclideousRiffPanelMetrics.railsH
+            XCTAssertEqual(F.barH, 3, name); XCTAssertTrue(F.shrunk && F.gapsShrunk, name)
+            XCTAssertEqual(F.pairGap, 1.7, accuracy: 1e-9); XCTAssertEqual(F.laneGap, 3.4, accuracy: 1e-9)
+            XCTAssertEqual(F.groupH, EuclideousRiffPanelMetrics.railsH, accuracy: 1e-9)
+            var prevBottom = -CGFloat.infinity
+            for lane in 0..<4 { for walk in 0..<2 {
+                for c in 0..<8 {
+                    let r = F.segment(lane: lane, walk: walk, column: c)
+                    XCTAssertGreaterThanOrEqual(r.minY, top - 1e-9, name); XCTAssertLessThanOrEqual(r.maxY, bottom + 1e-9, name)
+                    XCTAssertEqual(r.minX, l.railSegmentFrame(lane: 0, column: c).minX, accuracy: 1e-9); XCTAssertEqual(r.width, l.cellW, accuracy: 1e-9)
+                }
+                let y = F.barTop(lane: lane, walk: walk)
+                XCTAssertGreaterThan(y, prevBottom - 1e-9, "bars never overlap"); prevBottom = y + F.barH
+            } }
+        }
+        XCTAssertEqual(euclideousVelocityFooterOpacity(secondWalk: false, current: true), 1)
+        XCTAssertEqual(euclideousVelocityFooterOpacity(secondWalk: false, current: false), 0.22)
+        XCTAssertEqual(euclideousVelocityFooterOpacity(secondWalk: true, current: true), 0.6)
+        XCTAssertEqual(euclideousVelocityFooterOpacity(secondWalk: true, current: false), 0.10)
+        // each lane's two bars follow its own walks: DRUM lanes DRUM/KIT, MELODIC lanes RIFF/STACK
+        var d = EuclidLine(); d.laneMode = .drum; d.ensureKitWalk(); d.kitRiffEvery = .s4; d.kitRiffDirection = .reverse
+        var m = EuclidLine(); m.stackVelEvery = .s8; m.riffVelStride = 3
+        let dw = euclideousVelocityLaneWalks(d), mw = euclideousVelocityLaneWalks(m)
+        XCTAssertEqual(dw.first, d.drumWalk); XCTAssertEqual(dw.second, d.kitWalk)
+        XCTAssertEqual(mw.first, m.riffVelWalk); XCTAssertEqual(mw.second, m.stackVelWalk)
+        XCTAssertEqual(dw.second.column(positionSixteenths: 4, beatsPerBar: 4), 6)
+        XCTAssertEqual(mw.first.column(positionSixteenths: 1, beatsPerBar: 4), 3)
+        XCTAssertEqual(euclideousVelocityFooterSpoken(lane: 0, drum: false, first: 1, second: 5), "Lane 1, riff column 2, stack column 6")
+        XCTAssertEqual(euclideousVelocityFooterSpoken(lane: 2, drum: true, first: 0, second: 7), "Lane 3, drum column 1, kit column 8")
+    }
+}

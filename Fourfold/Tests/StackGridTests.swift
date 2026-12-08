@@ -150,12 +150,13 @@ final class StackGridTests: XCTestCase {
     }
     func testTheHeaderSwitchIsRiffThenStackThenDrumAndOpensOnStack() {
         // DRUM GRID (2026-12-01) added the DRUM tab; HEADER MODE (Paul 2026-12-06): it opens on STACK (KIT in a drum session) and DRUM is dev-only.
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label }, ["RIFF", "STACK", "DRUM"]); XCTAssertEqual(EuclideousRiffPanelTab.opening, .stack)
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken }, ["Riff", "Stack", "Drum"])
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label(drum: true) }, ["VELOCITY", "KIT", "DRUM"], "a drum session renames RIFF and STACK")
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken(drum: true) }, ["Velocity", "Kit", "Drum"])
-        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false), [.riff, .stack], "release: no DRUM grid")
-        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: true), [.riff, .stack, .drum], "dev build: the DRUM grid")
+        // VELOCITY GRID (2026-12-08) §4.1: VELOCITY is its own tab (code .velocity); MELODIC RIFF · VELOCITY · STACK, DRUM VELOCITY · KIT.
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label }, ["RIFF", "STACK", "DRUM", "VELOCITY"]); XCTAssertEqual(EuclideousRiffPanelTab.opening, .stack)
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken }, ["Riff", "Stack", "Drum", "Velocity"])
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label(drum: true) }, ["RIFF", "KIT", "DRUM", "VELOCITY"], "a drum session renames STACK")
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken(drum: true) }, ["Riff", "Kit", "Drum", "Velocity"])
+        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false), [.riff, .velocity, .stack], "release: no DRUM grid")
+        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: true), [.riff, .velocity, .stack, .drum], "dev build: the DRUM grid")
     }
     func testTheNotesTabIsCalledStackInTheTabStrip() {
         XCTAssertEqual(EuclideousPageTab.notes.label, "STACK"); XCTAssertEqual(EuclideousPageTab.notes.spokenName, "Stack")

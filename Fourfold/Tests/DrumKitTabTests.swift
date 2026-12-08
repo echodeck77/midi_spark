@@ -294,8 +294,8 @@ final class DrumKitTabHeaderTests: XCTestCase {
         let strip = euclideousLaneStripOrder(answerVisible: false)
         XCTAssertEqual(strip.map { $0.label(drum: true) }, ["POOL", "EUCLID", "VELOCITY", "KIT", "RESETS", "FILL", "ALT", "MIX"])   // Paul 2026-12-08: POOL stays POOL; the stack tab is KIT
         XCTAssertEqual(strip.map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "STACK", "RESETS", "FILL", "ALT", "MIX"], "MELODIC as built")
-        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false).map { $0.label(drum: true) }, ["VELOCITY", "KIT"], "release: no DRUM grid tab")
-        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "STACK"])
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: false).map { $0.label(drum: true) }, ["VELOCITY", "KIT"], "release: no DRUM grid tab")
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: false, drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "VELOCITY", "STACK"], "VELOCITY GRID §4.1")
         XCTAssertEqual(EuclideousPageTab.pool.spokenName(drum: true), "Pool")
         XCTAssertEqual(EuclideousPageTab.notes.spokenName(drum: true), "Kit")
     }

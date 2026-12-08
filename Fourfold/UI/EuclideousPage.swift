@@ -1741,7 +1741,14 @@ struct EuclideousPage: View {
     // `riffClipboard` is the one-slot clipboard it shares across all four tabs.
     @State private var riffTabMenuLane: Int? = nil
     /// STACK GRID ferry (2026-11-08): which of the riff panel's two views shows — RIFF by default, never saved, never an undo step.
-    @State private var riffPanelTab: EuclideousRiffPanelTab = .opening
+    /// VELOCITY GRID §4.1 (2026-12-08): "the panel remembers its tab per mode" — one remembered tab for MELODIC, one for DRUM (it was ONE
+    /// shared tab); everything reads and writes `riffPanelTab`, which picks the session's. DRUM never shows RIFF (`resolved(drum:)`).
+    @State private var riffPanelTabMelodic: EuclideousRiffPanelTab = .opening
+    @State private var riffPanelTabDrum: EuclideousRiffPanelTab = .opening
+    private var riffPanelTab: EuclideousRiffPanelTab {
+        get { sessionDrum ? riffPanelTabDrum.resolved(drum: true) : riffPanelTabMelodic }
+        nonmutating set { if sessionDrum { riffPanelTabDrum = newValue.resolved(drum: true) } else { riffPanelTabMelodic = newValue } }
+    }
     /// HEADER MODE (Paul 2026-12-06): the session is DRUM or MELODIC as a whole (lane 1 decides) — drives the header switch and the VELOCITY / KIT names.
     private var sessionDrum: Bool { euclideousSessionIsDrum(lines) }
     /// COMPACT LAYOUT (2026-11-26) §2.3/§3: which lane's card the Compact layout shows (chip-selected), and whether the Compact
@@ -1853,6 +1860,9 @@ struct EuclideousPage: View {
     // that is a plain PAINT (always sets, never toggles) — the natural way to draw a melodic shape across
     // the 8 columns without each new column accidentally re-clearing whatever the finger started on.
     @State private var riffDragLastCell: (col: Int, row: Int)? = nil
+    /// VELOCITY GRID §4.3: the grid a paint gesture is building (nil between gestures) and whether it has taken its one undo step yet.
+    @State private var velGridWorking: [Int]? = nil
+    @State private var velGridUndoTaken = false
     // RIFF-CELL WIPES / RESET PROGRESS (Paul 2026-10-10 ferry "riff-cell wipes, reset progress on lane
     // cards" §5) — the first use of Reduce Motion anywhere in this codebase (grepped, zero prior
     // precedent). When on: the riff-cell wipe collapses to a single 150ms flash (no directional sweep, no
@@ -2387,7 +2397,7 @@ struct EuclideousPage: View {
             return compactTabSegment(label: t.label, selected: sel) { compactRightGrid = false; if sequencerTab != t { sequencerTab = t }; if t != .cc { ccExpanded = nil } }
         }
         return HStack(spacing: 2) {
-            ForEach(euclideousRiffPanelTabs(), id: \.rawValue) { t in gridSeg(t, t.label(drum: sessionDrum)) }   // DRUM GRID (2026-12-01) dev-only; VELOCITY / KIT in a drum session (HEADER MODE 2026-12-06)
+            ForEach(euclideousRiffPanelTabs(drum: sessionDrum), id: \.rawValue) { t in gridSeg(t, t.label(drum: sessionDrum)) }   // VELOCITY GRID §4.1   // DRUM GRID (2026-12-01) dev-only; VELOCITY / KIT in a drum session (HEADER MODE 2026-12-06)
             Color.clear.frame(width: 8)                                        // the extra sp10 before MUTE (2 already between)
             ForEach(Array(emitters.enumerated()), id: \.element.rawValue) { _, t in emitterSeg(t) }
         }
@@ -11211,7 +11221,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// the selected one #DFE3EA with ink. A tap selects the view (UI state: never saved, no undo step). A long press on RIFF offers CLEAR for the riff showing. VoiceOver "Riff" / "Stack" — never starting "Riff, " or "Riff 1" (the UI tests match those prefixes).
     /// POLY is no longer offered: the segment is gone, `onSetRiffPoly` and the model stay, and a stored POLY document keeps its POLY grid under RIFF (nothing in the UI switches a lane in or out of POLY). A DEBUG build launched with `--poly-control`
     /// (the UI tests' hook for the POLY grid) draws the old POLY segment between RIFF and STACK, and RIFF then switches the lane back to MONO as the MONO segment did.
-    private enum RiffHeaderSegment: Hashable { case riff, poly, stack, drum }
+    private enum RiffHeaderSegment: Hashable { case riff, poly, velocity, stack, drum }
     private var riffPolyControl: Bool {
         #if DEBUG
         return ProcessInfo.processInfo.arguments.contains("--poly-control")
@@ -11219,23 +11229,29 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return false
         #endif
     }
+    private func segTab(_ s: RiffHeaderSegment) -> EuclideousRiffPanelTab {
+        switch s { case .riff, .poly: return .riff; case .velocity: return .velocity; case .stack: return .stack; case .drum: return .drum }
+    }
     private func riffModeRow(height: CGFloat) -> some View {
         let ink = Color(hex: 0x0D0F14)
         let polyControl = riffPolyControl
-        let drumSeg: [RiffHeaderSegment] = euclideousDrumGridVisible ? [.drum] : []   // DRUM GRID (2026-12-01): the third tab — DEV-only (HEADER MODE 2026-12-06)
-        let segments: [RiffHeaderSegment] = (polyControl ? [.riff, .poly, .stack] : [.riff, .stack]) + drumSeg
-        let drum = sessionDrum   // HEADER MODE: RIFF → VELOCITY, STACK → KIT in a drum session
+        let drum = sessionDrum   // HEADER MODE: STACK → KIT in a drum session
+        // VELOCITY GRID §4.1: MELODIC RIFF · VELOCITY · STACK, DRUM VELOCITY · KIT (+ DRUM dev-only), equal segments; the DEBUG POLY segment follows RIFF.
+        let segments: [RiffHeaderSegment] = euclideousRiffPanelTabs(drum: drum).flatMap { t -> [RiffHeaderSegment] in
+            switch t { case .riff: return polyControl ? [.riff, .poly] : [.riff]; case .velocity: return [.velocity]; case .stack: return [.stack]; case .drum: return [.drum] }
+        }
         return HStack(spacing: 2) {
             ForEach(segments, id: \.self) { seg in
                 let sel: Bool = ribbonSettingsOpen ? false : {   // RIBBON SETTINGS §5.1: neither shows as selected while the settings tab is open
                     switch seg {
                     case .riff:  return riffPanelTab == .riff && (!polyControl || !riffPoly)
                     case .poly:  return riffPanelTab == .riff && riffPoly
+                    case .velocity: return riffPanelTab == .velocity
                     case .stack: return riffPanelTab == .stack
                     case .drum:  return riffPanelTab == .drum
                     }
                 }()
-                Text(seg == .riff ? EuclideousRiffPanelTab.riff.label(drum: drum) : (seg == .poly ? "POLY" : (seg == .stack ? EuclideousRiffPanelTab.stack.label(drum: drum) : "DRUM"))).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1.1)
+                Text(seg == .poly ? "POLY" : segTab(seg).label(drum: drum)).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1.1)
                     .foregroundColor(sel ? ink : Color(hex: FourfoldStyle.label))   // CONSISTENCY PASS 1: #B4BAC4 unselected (was #AAB0BA), matching the shared strip
                     .frame(maxWidth: .infinity).frame(height: max(1, height - 4))
                     .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.segmentRadius).fill(sel ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))   // CONSISTENCY PASS 1: the shared strip's segment radius 6 (was 4)
@@ -11246,13 +11262,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         switch seg {
                         case .riff:  riffPanelTab = .riff; if polyControl { onSetRiffPoly(false) }
                         case .poly:  riffPanelTab = .riff; onSetRiffPoly(true)
+                        case .velocity: riffPanelTab = .velocity; riffDragLastCell = nil   // VELOCITY GRID §4.1
                         case .stack: riffPanelTab = .stack; riffDragLastCell = nil
                         case .drum:  riffPanelTab = .drum; riffDragLastCell = nil   // DRUM GRID (2026-12-01)
                         }
                     }
                     .onLongPressGesture(minimumDuration: 0.5) { if seg == .riff || seg == .poly { riffTabMenuLane = 0 } }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(seg == .riff ? EuclideousRiffPanelTab.riff.spoken(drum: drum) : (seg == .poly ? "Poly" : (seg == .stack ? EuclideousRiffPanelTab.stack.spoken(drum: drum) : "Drum")))
+                    .accessibilityLabel(seg == .poly ? "Poly" : segTab(seg).spoken(drum: drum))   // VELOCITY GRID §5.1: "Velocity" added
                     .accessibilityAddTraits(sel ? [.isButton, .isSelected] : [.isButton])
             }
         }
@@ -11270,6 +11287,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // GRID CHANCE (Paul 2026-11-23): the % toggle + pickers/sliders are mounted at the PAGE level (pageBody), not here, so a tap anywhere OUTSIDE the riff panel closes the editor (req 1).
         // COMPACT LAYOUT §3.2 (2026-11-26): the Compact right column drives selection from ONE 6-tab row, so it renders the grid with `showTabRow: false` (its own RIFF│STACK row is omitted).
         if riffPanelTab == .drum { return AnyView(drumGridView(box: box, showTabRow: showTabRow)) }   // DRUM GRID (2026-12-01)
+        if riffPanelTab == .velocity { return AnyView(EuclideousStackBreak { AnyView(velocityGridView(box: box, showTabRow: showTabRow)) }) }   // VELOCITY GRID §4.2 (both modes)
         return riffPanelTab == .stack ? AnyView(stackGridView(box: box, showTabRow: showTabRow)) : (riffPoly ? AnyView(polyRiffGridView(box: box, showTabRow: showTabRow)) : AnyView(monoRiffGridView(box: box, showTabRow: showTabRow)))
     }
 
@@ -11520,7 +11538,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let set = stack ? gridChance.stackSet : gridChance.riffSet
         let toggleRect = stack ? euclideousStackChanceToggleRect(box: box) : euclideousRiffChanceToggleRect(box: box)
         // DRUM GRID AMENDMENT 1 §1.4: the % toggle + editor belong to the RIFF and STACK tabs only — nothing of the riff/stack grids draws or responds on the DRUM tab.
-        if riffPanelTab != .drum {
+        // VELOCITY GRID §4.4: nor on VELOCITY (its footer keeps the % box's place, empty and inert, drawn by the grid view).
+        if riffPanelTab == .riff || riffPanelTab == .stack {
         ZStack(alignment: .topLeading) {
             if open {
                 // §6.1: a touch not on the GRID / a ladder button / a slider / the toggle closes. The close-catcher is the bottom layer; the grid-cell consume-region (next) and the editor's own controls sit above it and swallow their touches.
@@ -11541,7 +11560,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// GRID CHANCE §5.3 (amendment 1, A5): while the RIFF chance SLIDERS cover the grid, the live arrows + stack dots must stay ABOVE them. The grid's own `riffPanelOverlay` sits under the chance overlay (zIndex 8), so this paints a second, hit-test-free copy at the page's top (zIndex 9). Only while an axis is chosen on the RIFF grid — the stack grid's live look lives in its cells, which dim by design (§5.3).
     @ViewBuilder
     private func chanceLiveIndicatorsAbove(box: CGSize) -> some View {
-        if riffPanelTab != .stack && riffChanceOpen && riffChanceAxis != .none {
+        if riffPanelTab == .riff && riffChanceOpen && riffChanceAxis != .none {
             let layout = euclideousRiffPanelLayout(box: box)
             let ranks = effectiveGridRanks
             let midiEmpty = noteSource == .midi && riffLivePool.isEmpty
@@ -11910,6 +11929,123 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card)))   // STYLE PASS 1 §2.1 (was white@3.5%)
         .overlay(alignment: .topLeading) { riffPanelOverlay(layout: layout, ranks: ranks, suppressArrows: midiEmpty, played: playedNow) }
         .overlay(alignment: .topLeading) { if !riffChanceOpen { scrubRiffRibbons(layout: layout) } }   // Scrub §2.1/§2.2 — off while the chance editor is open (§4.9/§7.2)
+    }
+
+    // MARK: - VELOCITY GRID (ferry 2026-12-08) §4: the session velocity grid on the right-hand panel
+    //
+    // The riff grid's frames (`euclideousRiffPanelLayout`), drawn as white bars (§4.2 `euclideousVelocityGridCellLook`): the left column the level numbers
+    // 8…1 with no box, cells radius 4. A touch sets its column's level to the touched row; a drag paints every column it crosses (§4.3) — ONE undo step
+    // per gesture (taken by the first change). The footer (§4.4) has eight bars, two per lane, in the four lane bars' frame; the % box keeps its place, inert.
+    private func velocityGridView(box: CGSize, showTabRow: Bool = true) -> AnyView {
+        let layout = euclideousRiffPanelLayout(box: box)
+        let cellW = layout.cellW, cellH = layout.cellH, rowGap = EuclideousRiffPanelMetrics.rowGap
+        let grid = velocityGrid
+        let gridW = cellW * 8 + layout.colGap * 7, gridH = cellH * 8 + rowGap * 7
+        return AnyView(VStack(alignment: .leading, spacing: 0) {
+            if showTabRow { riffTopRow(layout) }
+            HStack(spacing: EuclideousRiffPanelMetrics.labelGap) {
+                VStack(spacing: rowGap) {
+                    ForEach((1...8).reversed(), id: \.self) { lvl in
+                        Text("\(lvl)").font(rankLabelFont(EuclideousRankLabelStyle.noteWeight, EuclideousRankLabelStyle.grid.noteSize))
+                            .foregroundColor(Color(hex: euclideousVelocityGridLevelInk)).lineLimit(1)
+                            .frame(width: layout.labelW, height: cellH)
+                    }
+                }
+                .accessibilityHidden(true)
+                ZStack(alignment: .topLeading) {
+                    VStack(spacing: rowGap) {
+                        ForEach((1...8).reversed(), id: \.self) { row in
+                            HStack(spacing: layout.colGap) {
+                                ForEach(0..<8, id: \.self) { c in
+                                    let look = euclideousVelocityGridCellLook(row: row, level: grid[c])
+                                    RoundedRectangle(cornerRadius: euclideousVelocityGridCellRadius).fill(Color(hex: look.rgb).opacity(look.opacity))
+                                        .frame(width: cellW, height: cellH)
+                                }
+                            }
+                        }
+                    }
+                    .accessibilityHidden(true)
+                    Color.clear
+                        .frame(width: gridW, height: gridH)
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                            let hit = euclideousVelocityGridHit(g.location, layout: layout)
+                            var work = velGridWorking ?? velocityGrid
+                            guard work[hit.column] != hit.level else { if velGridWorking == nil { velGridWorking = work }; return }
+                            work = euclideousVelocityGridSet(work, column: hit.column, level: hit.level)
+                            velGridWorking = work
+                            onSetVelocityGrid(work, !velGridUndoTaken)
+                            velGridUndoTaken = true
+                        }.onEnded { _ in velGridWorking = nil; velGridUndoTaken = false })
+                        .accessibilityHidden(true)
+                    // §5.2: eight adjustable elements, one per column.
+                    HStack(spacing: layout.colGap) {
+                        ForEach(0..<8, id: \.self) { c in
+                            Color.clear.frame(width: cellW, height: gridH)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(euclideousVelocityGridColumnSpoken(c))
+                                .accessibilityValue(euclideousVelocityGridLevelSpoken(grid[c]))
+                                .accessibilityAdjustableAction { dir in
+                                    let v = grid[c] + (dir == .increment ? 1 : (dir == .decrement ? -1 : 0))
+                                    guard v != grid[c], (1...8).contains(v) else { return }
+                                    onSetVelocityGrid(euclideousVelocityGridSet(grid, column: c, level: v), true)
+                                }
+                                .allowsHitTesting(false)
+                        }
+                    }
+                }
+            }
+            Color.clear.frame(height: EuclideousRiffPanelMetrics.gridToRails)
+            // §5.3: one static element per lane, in the footer's place (lane 1 to 4).
+            VStack(spacing: 0) {
+                ForEach(0..<4, id: \.self) { i in
+                    Color.clear.frame(height: EuclideousRiffPanelMetrics.railsH / 4)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(velocityFooterSpoken(i))
+                }
+            }
+            .frame(height: EuclideousRiffPanelMetrics.railsH)
+        }
+        .padding(EuclideousRiffPanelMetrics.padding)
+        .frame(width: box.width, height: box.height, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card)))
+        .overlay(alignment: .topLeading) { velocityFooter(layout: layout) })
+    }
+    /// §5.3 "Lane 1, riff column 2, stack column 6" — the columns each walk plays now (1-based); "not running" while the lane is stopped.
+    private func velocityFooterSpoken(_ i: Int) -> String {
+        guard i < lines.count else { return "Lane \(i + 1)" }
+        let line = lines[i], w = euclideousVelocityLaneWalks(line), now = Date()
+        let a = drumWalkLiveColumn(line, w.first, at: now), b = drumWalkLiveColumn(line, w.second, at: now)
+        guard a >= 0, b >= 0 else { return "Lane \(i + 1), not running" }
+        return euclideousVelocityFooterSpoken(lane: i, drum: line.laneModeResolved == .drum, first: a, second: b)
+    }
+    /// §4.4: the empty, inert % box and the eight bars (two per lane: first walk lane colour 100 % / 22 %, second 60 % / 10 %), 30 Hz while running.
+    private func velocityFooter(layout: EuclideousRiffPanelLayout) -> some View {
+        let F = euclideousVelocityFooterLayout(layout)
+        let box = euclideousRiffChanceToggleRect(box: layout.box)
+        let colours = laneAccents.map { lane100($0) }
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: EuclideousGridChanceUI.toggleRadius).fill(Color(hex: 0x2A2D34))
+                .frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY)
+            TimelineView(drumVelSchedule) { tl in
+                Canvas { ctx, _ in
+                    for i in 0..<min(4, lines.count) {
+                        let line = lines[i], w = euclideousVelocityLaneWalks(line)
+                        let cur = [drumWalkLiveColumn(line, w.first, at: tl.date), drumWalkLiveColumn(line, w.second, at: tl.date)]
+                        let colour = colours[i % colours.count]
+                        for walk in 0..<2 { for c in 0..<8 {
+                            let r = F.segment(lane: i, walk: walk, column: c)
+                            ctx.fill(Path(roundedRect: r, cornerRadius: euclideousVelocityFooterBarRadius),
+                                     with: .color(colour.opacity(euclideousVelocityFooterOpacity(secondWalk: walk == 1, current: cur[walk] == c))))
+                        } }
+                    }
+                }
+            }
+            .frame(width: layout.box.width, height: layout.box.height)
+        }
+        .frame(width: layout.box.width, height: layout.box.height, alignment: .topLeading)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     // MARK: - POLY RIFF (2026-10-29): the sixteen-column grid
