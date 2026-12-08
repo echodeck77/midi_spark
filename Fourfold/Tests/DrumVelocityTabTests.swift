@@ -341,3 +341,23 @@ final class DrumVelocityTabLayoutTests: XCTestCase {
         }
     }
 }
+
+/// DRUM VELOCITY TAB §4 — the other displays read the same walk the engine plays.
+final class DrumVelocityTabDisplayTests: XCTestCase {
+    func testArrowSeatFollowsTheDrumWalk() {
+        var l = EuclidLine(); l.laneMode = .drum; l.drumRiffEvery = .s8; l.riffStride = 3; l.riffRotate = 2
+        let ranks = [3, 0, 5, 8, 1, 2, 7, 6], w = l.drumWalk
+        for i in 0..<64 {
+            let beat = Double(i) * 0.25 + 0.01
+            let s = w.arrowSeat(lane: 2, atMusicalBeat: beat, beatsPerBar: 4, allChain: [], ranks: ranks)
+            let c = w.column(atMusicalBeat: beat, beatsPerBar: 4, allChain: [])
+            XCTAssertEqual(s.column, c); XCTAssertEqual(s.hollow, ranks[c] == 0); if ranks[c] > 0 { XCTAssertEqual(s.rank, ranks[c]) }
+            XCTAssertEqual(s.heading, .right); XCTAssertEqual(s.lane, 2)
+        }
+        var r = l; r.riffDir = .reverse
+        XCTAssertEqual(r.drumWalk.arrowSeat(lane: 0, atMusicalBeat: 1, beatsPerBar: 4, allChain: [], ranks: ranks).heading, .left)
+        var p = l; p.riffDir = .pingpong; p.riffStride = 1; p.riffRotate = 0
+        let seats = (0..<16).map { p.drumWalk.arrowSeat(lane: 0, atMusicalBeat: Double($0) * 0.5 + 0.01, beatsPerBar: 4, allChain: [], ranks: ranks) }
+        XCTAssertTrue(seats.contains { $0.heading == .left } && seats.contains { $0.heading == .right }, "PING-PONG turns at its ends")
+    }
+}

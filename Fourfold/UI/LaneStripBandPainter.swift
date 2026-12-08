@@ -56,7 +56,7 @@ struct EuclideousStripBandInput {
     /// hit looks (hollow / layer-white-border / white flash), the second-drum chips on the bottom (no stack footer, no rank marks).
     var drum: Bool = false
     var drumRole: EuclideousDrumRole? = nil
-    var drumRiffRungs: [Int]? = nil   // DRUM RIFF ferry (2026-12-05 §4.1): per step the MAIN rung (1…8) when the riff is IN; the top row draws a chip instead of the role glyph (the chip's TEXT is the MAIN drum PITCH, `drumChip` — the rung only gates WHICH cells get one, since it merely scales velocity). nil ⇒ OUT.
+    var drumRiffRungs: [Int]? = nil   // DRUM RIFF ferry (2026-12-05 §4.1): per step the MAIN rung (1…8) when the riff is IN; the top row draws a chip instead of the role glyph (the chip's TEXT is the MAIN drum PITCH, `drumChip` — the rung only gates WHICH cells get one, since it merely scales velocity). nil ⇒ OUT. DRUM VELOCITY TAB §4.1 (2026-12-08): now each hit's §2.4 VELOCITY (1…127) on every DRUM lane (always set).
     var playDrumOn: Bool = true    // §3.4: off ⇒ the role glyphs + the normal hits at 42 %
     var playSwapOn: Bool = true    // §3.4: off ⇒ the second-drum chips + the second-drum hits at 42 %
 }

@@ -3179,17 +3179,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // DRUM RIFF ferry (2026-12-05 §4.1): when the lane's riff is IN, each hit's MAIN rung comes from the riff rank at the
         // HOST-CLOCK column at that step's time (lap start + the step's tick → beat → column, the same beat the reader-source
         // lookup uses). nil ⇒ OUT (role glyphs as built). A rest/empty column scales as `lo` (§2.4).
+        // DRUM VELOCITY TAB §4.1 (2026-12-08): every DRUM lane walks (no riff IN/OUT any more), so every hit carries a chip; the array holds each
+        // hit's §2.4 velocity (1…127) from the DRUM walk at that step's musical beat, anchored as the engine anchors it (latest ALL reset —
+        // SHIFT, STRIDE and FLIP included; the old display ignored SHIFT/FLIP and anchored at 0). The chip TEXT stays the main drum's pitch
+        // (§4.1: chips that show notes are unchanged); the velocity gates which cells carry one (every hit, since velocity ≥ 1).
         var drumRiffRungs: [Int]? = nil
-        if isDrumLane, line.drumRiffInResolved, let cfg, let lst = lapStartTick {
-            let dir = line.euclideousRiffDirResolved, len = line.riffLengthResolved
-            let u = euclideousDrumRiffUnitSixteenths(line.drumRiffEveryResolved, beatsPerBar: 4)   // display assumes 4/4 for BAR (device-owed, as the tile/walk)
-            let lo = line.drumRungLoResolved, hi = line.drumRungHiResolved
+        if isDrumLane, let cfg, let lst = lapStartTick {
+            let w = line.drumWalk, ranks = effectiveMonoRanks
             var arr = [Int](repeating: 0, count: steps)
             for hs in hitSteps where hs.bufIdx >= 0 && hs.bufIdx < steps {
                 let beat = Double(lst + Int64(hs.tick)) * cfg.sub
-                let col = euclideousDrumRiffColumn(positionSixteenths: max(0, beat) * 4, unit16: u, direction: dir, length: len)
-                let rank = col >= 0 && col < ranks.count ? ranks[col] : 0
-                arr[hs.bufIdx] = euclideousDrumRiffRung(rank: rank >= 1 ? rank : lo, lo: lo, hi: hi)
+                arr[hs.bufIdx] = w.velocity(column: w.column(atMusicalBeat: max(0, beat), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain), ranks: ranks)
             }
             drumRiffRungs = arr
         }
@@ -12052,6 +12052,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         var dimmed: Bool { muted || soloSilenced }   // ONE 42 %, never both multiplied
         let flare: Double           // 0…1, the comet bar's burst + afterglow since the lane's latest real strike
         let plan: EuclideousWalkTagPlan?
+        var drumSeat: EuclideousLaneArrowState? = nil   // DRUM VELOCITY TAB §4.2: a running DRUM lane's arrow = its DRUM walk's column (host clock)
     }
     /// PULSE §4: lane `lane`'s riff strike as the riff panel shows it — the flash f of its latest riff strike that has happened by `now` (a reference-date time), scaled by the played velocity and P, and the
     /// grid row the engine reported for it. nil when nothing is flaring. A gap hit makes no strike, so it never appears here (2.4).
@@ -12109,7 +12110,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 ? euclideousWalkTagPlan(cfg: cfg, ranks: ranks, beat: beat, secondsPerBeat: spb, polledStep: riffPositions[i], running: running,
                                         polledOrdinal: i < riffWalkState.count ? riffWalkState[i] : nil, poly: snap)
                 : nil
-            return RiffLaneFrame(lane: i, cfg: cfg, riffOn: riffOn, running: running, muted: muted, soloSilenced: soloSilenced(i), flare: flare, plan: plan)
+            // DRUM VELOCITY TAB §4.2 (2026-12-08): a running DRUM lane shows its DRUM walk's current column (the KIT walk has no marker here — out of scope)
+            let drumSeat: EuclideousLaneArrowState? = (isDrum && riffOn && euclideousLaneIsRunning(transportPlaying: clock.playing, line: line))
+                ? line.drumWalk.arrowSeat(lane: i, atMusicalBeat: lanesMusicalBeat(real: beat), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain, ranks: effectiveMonoRanks)
+                : nil
+            return RiffLaneFrame(lane: i, cfg: cfg, riffOn: riffOn, running: running, muted: muted, soloSilenced: soloSilenced(i), flare: flare, plan: plan, drumSeat: drumSeat)
         }
     }
     /// The arrows' cells: each lane's seat (`euclideousLaneArrowState`), grouped by the cell they share.
@@ -12117,6 +12122,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let snap = polySnap
         let held = riffColumnHold != 0 || riffRankHold != 0   // Scrub §5.2: a riff hold moves every arrow to the cell its hit PLAYED
         return euclideousArrowCells(frames.flatMap { f -> [EuclideousLaneArrowState] in
+            if let d = f.drumSeat { return [d] }   // DRUM VELOCITY TAB §4.2
             guard let plan = f.plan else { return [] }
             let seat = scrubArrowSeat(euclideousLaneArrowState(lane: f.lane, cfg: f.cfg, plan: plan, polledOrdinal: f.lane < riffWalkState.count ? riffWalkState[f.lane] : 0), ranks: ranks)
             if held { return [seat] }   // §5.2: a hold forces one cell per lane (the one held note — no POLY chord expansion)

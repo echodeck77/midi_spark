@@ -15232,3 +15232,30 @@ func euclideousDrumWalkApply(_ l: inout EuclidLine, kit: Bool, _ e: EuclideousDr
 }
 /// §3.7 a tap on a grid button: open it, close it when it's the open one, switch from the other. 0 closed · 1 DRUM · 2 KIT.
 func euclideousDrumVelOpenAfterTap(_ open: Int, kit: Bool) -> Int { let me = kit ? 2 : 1; return open == me ? 0 : me }
+
+extension EuclideousDrumWalk {
+    /// DRUM VELOCITY TAB §4.2: the riff panel's arrow seat for a DRUM lane — the DRUM walk's column now (the engine's anchor), at that
+    /// column's written rank (a rest ⇒ hollow, at row 1). Heading per §5.1 of the arrow ferry: FWD right, REV left, PING-PONG towards its
+    /// next different column; still when LEN ≤ 1.
+    func arrowSeat(lane: Int, atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8], ranks: [Int]) -> EuclideousLaneArrowState {
+        let col = column(atMusicalBeat: beat, beatsPerBar: beatsPerBar, allChain: allChain)
+        let r = (col >= 0 && col < ranks.count) ? ranks[col] : 0
+        let heading: EuclideousArrowHeading
+        if length <= 1 { heading = .still }
+        else {
+            switch direction {
+            case .reverse: heading = .left
+            case .pingpong, .pendulum:
+                let u = Double(every.unitSixteenths(beatsPerBar: beatsPerBar)) / 4
+                var h: EuclideousArrowHeading = .still
+                for k in 1...(2 * length) {
+                    let c = column(atMusicalBeat: beat + Double(k) * u, beatsPerBar: beatsPerBar, allChain: allChain)
+                    if c != col { h = c > col ? .right : .left; break }
+                }
+                heading = h
+            default: heading = .right
+            }
+        }
+        return EuclideousLaneArrowState(lane: lane, column: max(0, col), rank: r >= 1 ? min(8, r) : 1, hollow: r < 1, heading: heading)
+    }
+}
