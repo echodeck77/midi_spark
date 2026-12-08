@@ -13075,3 +13075,6 @@ Branch `feature/drum-kit-tab` off main; Paul chose option A (land each green ste
 DRUM mode's strip now reads POOL · EUCLID · VELOCITY · KIT · RESETS · FILL · ALT · MIX: POOL keeps its MELODIC name (undoing DRUM KIT TAB
 §4.3's POOL → KIT) and the stack tab reads KIT (was SWAP). One place decides: `EuclideousPageTab.spokenName(drum:)` (`Engine/LaneViewStrip.swift`).
 The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELOCITY · KIT tabs are unchanged.
+- 2026-12-08 (Paul): DRUM mode's play buttons speak DRUM / KIT — the header masters read DRUM · KIT (was DRUM · SWAP) and a drum lane's
+  part buttons PLAY DRUM · PLAY KIT (the second was SWAP or LAYER by the swap mode), VoiceOver "Play kit, lane n" / "Play kit, all lanes".
+  The SWAP / LAYER mode picker and its readouts keep their names.

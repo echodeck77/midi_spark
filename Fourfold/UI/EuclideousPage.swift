@@ -2753,7 +2753,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // DRUM MASTERS (Paul 2026-12-03): one button builder for all four masters. `drum` picks the pair (false = RIFF/STACK on
         // riffMaster/stackMaster, true = DRUM/SWAP on drumMaster/swapMaster); `isNotes` picks the second of each (STACK / SWAP).
         let on = drum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
-        let name = drum ? (isNotes ? "SWAP" : "DRUM") : (isNotes ? "STACK" : "RIFF")
+        let name = drum ? (isNotes ? "KIT" : "DRUM") : (isNotes ? "STACK" : "RIFF")   // Paul 2026-12-08: DRUM mode speaks DRUM / KIT (was DRUM / SWAP)
         // §3.4 amended (Paul 2026-11-20): a pip lights only when the lane will ACTUALLY play that part — its part switch is on
         // AND the lane produces output (`euclideousLaneRunsInEngine`). DRUM MASTERS: each master governs only its OWN lane type, so
         // a lane of the other type shows no pip (a drum lane is empty under RIFF/STACK, a melodic lane empty under DRUM/SWAP).
@@ -3851,7 +3851,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // right PLAY SWAP / PLAY LAYER (the stack flag, named by the swap mode). The drum's on/off reads the RAW flag (a drum lane has no lit-note
         // selection, so `euclideousMixLayerIsOff`/`euclideousNotesLayerIsOn` would read the right button off even when PLAY SWAP is on).
         let isDrum = line.laneModeResolved == .drum
-        let drumName: String? = isDrum ? (isNotes ? (line.swapModeResolved == .layer ? "LAYER" : "SWAP") : "DRUM") : nil
+        let drumName: String? = isDrum ? (isNotes ? "KIT" : "DRUM") : nil   // Paul 2026-12-08: PLAY DRUM / PLAY KIT (was SWAP / LAYER by the swap mode)
         // DRUM POOL ferry (2026-12-05): PLAY SWAP is the drum stack's ENABLER now — it must be LIVE even with no second drum yet
         // (a tap turns it on, like PLAY STACK on a melodic lane). Supersedes DRUM LANE STRIP §2.2's inert-until-swapOn.
         let drumInert = false
@@ -3873,7 +3873,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let holdSolo: ((Bool) -> Void)? = soloOnHold ? { down in if down { onPartSoloDown(soloPart) } else { onPartSoloUp(soloPart, false) } } : nil   // false: never LATCH a solo from the play button — momentary only, and the TAP stays the part on/off toggle
         let audible = !partSoloSilenced(idx, part: isNotes ? 1 : 0)
         let heldByHeader = on && (isNotes ? !stackMaster : !riffMaster)   // HEADER v2 §3.5: the lane's own part is on but its master is off
-        let label = isDrum ? "Play \(isNotes ? (line.swapModeResolved == .layer ? "layer" : "swap") : "drum"), lane \(idx + 1)"
+        let label = isDrum ? "Play \(isNotes ? "kit" : "drum"), lane \(idx + 1)"
                            : "Play \(isNotes ? "stack" : "riff"), lane \(idx + 1)"
         return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
             let notes = feedPart < rollLive.model.parts.count ? rollLive.model.parts[feedPart] : []
