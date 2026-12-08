@@ -15037,6 +15037,72 @@ extension EuclidLine {
     }
 }
 
+// MARK: - VELOCITY GRID (ferry 2026-12-08)
+// One session velocity grid (eight levels 1…8, shared by every lane). Every velocity walk — DRUM and KIT on DRUM lanes, RIFF and STACK on
+// MELODIC lanes — reads it through `EuclideousDrumWalk.velocity(column:ranks:)` with `ranks` = the grid (§2.1: always 1…8, no empty column).
+// Pure, Foundation-only; the resolvers below allocate only on the main thread (the engine reads a baked SIMD8).
+
+/// §1.1: the grid every new session and preset starts with.
+let euclideousVelocityGridDefault: [Int] = [8, 3, 5, 3, 7, 3, 5, 3]
+/// §1.1: a stored grid resolved — eight levels in 1…8; nil, a short array or a malformed level takes the default's value for that column.
+func euclideousVelocityGridResolved(_ stored: [UInt8]?) -> [Int] {
+    (0..<8).map { c in
+        guard let g = stored, c < g.count, (1...8).contains(Int(g[c])) else { return euclideousVelocityGridDefault[c] }
+        return Int(g[c])
+    }
+}
+/// §4.3: set one column's level (clamped 1…8); other columns unchanged.
+func euclideousVelocityGridSet(_ grid: [Int], column: Int, level: Int) -> [Int] {
+    var g = grid.count == 8 ? grid : euclideousVelocityGridResolved(grid.map { UInt8(clamping: $0) })
+    guard column >= 0, column < 8 else { return g }
+    g[column] = max(1, min(8, level)); return g
+}
+/// The stored form: nil when the grid equals the default (every pre-feature document stores nothing).
+func euclideousVelocityGridStored(_ grid: [Int]) -> [UInt8]? {
+    let g = euclideousVelocityGridResolved(grid.map { UInt8(clamping: $0) })
+    return g == euclideousVelocityGridDefault ? nil : g.map { UInt8($0) }
+}
+/// The engine's copy: eight bytes, no heap (invariant 1/3).
+func euclideousVelocityGridSnap(_ grid: [Int]) -> SIMD8<UInt8> {
+    var v = SIMD8<UInt8>(repeating: 1)
+    for c in 0..<8 { v[c] = UInt8(max(1, min(8, c < grid.count ? grid[c] : euclideousVelocityGridDefault[c]))) }
+    return v
+}
+
+// §1.2–§1.4 shared walk resolvers (KIT, DRUM, RIFF and STACK walks all resolve through these).
+/// The same coercion as `euclideousRiffDirResolved`: DRUNK/RANDOM ⇒ FWD, PENDULUM ⇒ PING-PONG; nil ⇒ FWD.
+func euclideousVelWalkDirResolved(_ d: RiffDir?) -> RiffDir {
+    let x = d ?? .forward
+    return (x == .drunk || x == .random) ? .forward : (x == .pendulum ? .pingpong : x)
+}
+func euclideousVelWalkLenResolved(_ n: Int?) -> Int { max(1, min(8, n ?? 8)) }
+func euclideousVelWalkShiftResolved(_ n: Int?) -> Int { ((n ?? 0) % 8 + 8) % 8 }
+func euclideousVelWalkStrideResolved(_ n: Int?) -> Int { max(1, min(7, n ?? 1)) }
+func euclideousVelResolved(_ v: Int?, _ def: Int) -> Int { max(1, min(127, v ?? def)) }
+/// §1.4 / 0.3: MELODIC LEVEL and ACCENT defaults — interim 100/100 (one velocity) until Paul decides 0.3.
+let euclideousMelodicVelLevelDefault = 100
+let euclideousMelodicVelAccentDefault = 100
+
+extension EuclidLine {
+    /// §1.2: the DRUM walk on its OWN fields (EVERY stays `drumRiffEvery`).
+    var drumVelWalk: EuclideousDrumWalk {
+        EuclideousDrumWalk(direction: drumVelDirectionResolved, every: drumRiffEveryResolved, length: drumVelLenResolved, shift: drumVelShiftResolved,
+                           stride: drumVelStrideResolved, flip: drumVelFlipResolved, level: drumVelLevelResolved, accent: drumVelAccentResolved)
+    }
+    /// §1.3: the MELODIC RIFF walk (riff notes).
+    var riffVelWalk: EuclideousDrumWalk {
+        EuclideousDrumWalk(direction: euclideousVelWalkDirResolved(riffVelDirection), every: riffVelEvery ?? .s16, length: euclideousVelWalkLenResolved(riffVelLen),
+                           shift: euclideousVelWalkShiftResolved(riffVelShift), stride: euclideousVelWalkStrideResolved(riffVelStride), flip: riffVelFlip ?? false,
+                           level: riffVelLevelResolved, accent: riffVelAccentResolved)
+    }
+    /// §1.3: the MELODIC STACK walk (stack notes).
+    var stackVelWalk: EuclideousDrumWalk {
+        EuclideousDrumWalk(direction: euclideousVelWalkDirResolved(stackVelDirection), every: stackVelEvery ?? .s16, length: euclideousVelWalkLenResolved(stackVelLen),
+                           shift: euclideousVelWalkShiftResolved(stackVelShift), stride: euclideousVelWalkStrideResolved(stackVelStride), flip: stackVelFlip ?? false,
+                           level: stackVelLevelResolved, accent: stackVelAccentResolved)
+    }
+}
+
 /// §3.7 the button's summary: ←/⇄/→, the EVERY value, " · FLIP", and " · v" when LEVEL = ACCENT.
 func euclideousDrumEveryLabel(_ e: EuclideousDrumRiffEvery) -> String {
     switch e { case .s16: return "1/16"; case .s8: return "1/8"; case .s4: return "1/4"; case .s2: return "1/2"; case .bar: return "BAR" }

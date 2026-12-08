@@ -32,12 +32,13 @@ final class DrumVelocityTabTests: XCTestCase {
         XCTAssertEqual(try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(kept)).kitRiffDirection, .forward)
         var mel = old; mel.laneMode = .melodic
         XCTAssertTrue(try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(mel)).kitWalkUnset)
-        // creation by the session switch copies the DRUM walk at that time; a later DRUM edit leaves KIT alone
+        // creation by the session switch copies the DRUM walk at that time; a later DRUM edit leaves KIT alone.
+        // VELOCITY GRID §1.2/§1.4: the DRUM walk is its own fields now, created at forward/8/0/1/off — the riff's values no longer leak in.
         var m = EuclidLine(); m.laneMode = .melodic; m.riffDir = .reverse; m.riffLength = 4
         var lines = euclideousSetSessionMode([m, m, m, m], drum: true)
-        XCTAssertEqual(lines[0].kitWalk.direction, .reverse); XCTAssertEqual(lines[0].kitWalk.length, 4)
-        lines[0].riffLength = 6
-        XCTAssertEqual(lines[0].kitWalk.length, 4)
+        XCTAssertEqual(lines[0].kitWalk.direction, .forward); XCTAssertEqual(lines[0].kitWalk.length, 8)
+        lines[0].drumVelLen = 6
+        XCTAssertEqual(lines[0].kitWalk.length, 8)
     }
 
     // 2. Column with STRIDE.
@@ -218,6 +219,7 @@ final class DrumVelocityTabTests: XCTestCase {
         // the stop edge clears every strip ("–", kit drum 1 before any).
         var l3 = engineLine(); l3.swapOn = true; l3.swapMode = .layer; l3.swapOf = 1; l3.swapHits = 1; l3.drumNote = 40; l3.drumPool = [UInt8](repeating: 41, count: 8)
         l3.drumVelLevel = 25; l3.drumVelAccent = 25; l3.kitVelLevel = 111; l3.kitVelAccent = 111
+        l3.riffOutMask = 0b0100; l3.notesOutMask = 0b0100   // DRUM lanes default to output A since 599b2572 (Paul 2026-12-08); this check reads lane 3 on its own output C
         let mel = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_8, useRiff: true, riffOn: true, sourceMode: .midi)
         var checked3 = 0
         let (_, r3) = run(state(l, others: [mel, l3, EuclidLine(enabled: false)]), beats: 4) { router, e in

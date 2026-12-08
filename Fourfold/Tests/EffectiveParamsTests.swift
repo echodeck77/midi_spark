@@ -870,6 +870,11 @@ final class EffectiveParamsTests: XCTestCase {
         l.drumKitTemplate = "volca-beats"   // DRUM KIT TAB ferry (2026-12-07)
         l.drumVelLevel = 64; l.drumVelAccent = 104; l.kitVelLevel = 50; l.kitVelAccent = 80   // DRUM VELOCITY TAB ferry (2026-12-08)
         l.kitRiffDirection = .pingpong; l.kitRiffEvery = .s4; l.kitRiffLen = 5; l.kitRiffShift = 3; l.kitRiffStride = 2; l.kitRiffFlip = true
+        // VELOCITY GRID ferry (2026-12-08) §1.2/§1.3
+        l.drumVelDirection = .reverse; l.drumVelLen = 6; l.drumVelShift = 2; l.drumVelStride = 3; l.drumVelFlip = true
+        l.riffVelLevel = 41; l.riffVelAccent = 111; l.stackVelLevel = 33; l.stackVelAccent = 99
+        l.riffVelDirection = .pingpong; l.riffVelEvery = .s8; l.riffVelLen = 7; l.riffVelShift = 1; l.riffVelStride = 2; l.riffVelFlip = true
+        l.stackVelDirection = .reverse; l.stackVelEvery = .bar; l.stackVelLen = 3; l.stackVelShift = 5; l.stackVelStride = 4; l.stackVelFlip = true
         // every OPTIONAL stored field is populated (so this test can't silently stop covering a newly added one)
         for child in Mirror(reflecting: l).children {
             let m = Mirror(reflecting: child.value)

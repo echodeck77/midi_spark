@@ -153,6 +153,7 @@ enum SnapshotBuilder {
                     sc.procs[0].restartScheduleNoAll = doc.allChainResolved.isEmpty ? sc.procs[0].restartSchedule
                         : euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
                                                        riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: [])
+                    sc.procs[0].euclideousVelocityGrid = euclideousVelocityGridSnap(doc.velocityGridResolved)   // VELOCITY GRID §2.1: the session velocity grid, page-level like the ALL chain
                     sc.procs[0].euclideousAllChain = doc.allChainResolved   // DRUM RIFF (2026-12-05) §2.3: the ALL-reset chain, so a DRUM lane's host-clock riff re-anchors at the latest ALL reset (empty ⇒ anchor at song position 0)
                     sc.procs[0].polyRiff = doc.polyRiffSnapResolved   // POLY RIFF (2026-10-29): page-level, no MachineParams hop — fixed-size value data for the render thread
                     sc.procs[0].euclideousFX = doc.euclideousFXResolved   // FX TAB (2026-10-18): page-level, no MachineParams hop — same shape as the sequencer fields below

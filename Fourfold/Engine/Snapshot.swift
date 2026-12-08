@@ -538,6 +538,8 @@ struct SnapParams {
     // re-anchors at the latest ALL reset (via the alloc-free `euclideousAllRestartAtOrBeforeNoAlloc`). Empty ⇒ anchor at
     // song position 0. An immutable array only READ on the render thread (no alloc on read). RESETS V3 already builds it.
     var euclideousAllChain: [UInt8] = []
+    /// VELOCITY GRID ferry (2026-12-08) §2.1: the session velocity grid (eight levels 1…8) every velocity walk reads — eight bytes, no heap.
+    var euclideousVelocityGrid: SIMD8<UInt8> = euclideousVelocityGridSnap(euclideousVelocityGridDefault)
     // RESETS V3 §1.6 (2026-11-24): the restart schedule built WITHOUT the ALL reset — what the chord grid's LOOP/RIFF advance reads so ALL never advances it (insulated by default). Equal to `restartSchedule` when `allChain` is empty (no second build), so every ALL-empty document is unchanged. (The per-grid "Honour restarts" toggle, when it ships, will point the grid at `restartSchedule` instead.)
     var restartScheduleNoAll: EuclideousRestartScheduleSet? = nil
     // POLY RIFF (2026-10-29): the page-level POLY riff and its mode flag, gated to `Snap.euclideousRow` — fixed-size flat arrays, only ever READ on the render thread. `on` false (the default) ⇒ the Router takes its MONO path, bit for bit.

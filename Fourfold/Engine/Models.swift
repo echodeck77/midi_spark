@@ -1009,6 +1009,32 @@ struct EuclidLine: Codable, Equatable {
     var kitRiffShift: Int? = nil                       // wraps at 8, nil ⇒ 0
     var kitRiffStride: Int? = nil                      // 1…7, nil ⇒ 1
     var kitRiffFlip: Bool? = nil                       // nil ⇒ off
+    // VELOCITY GRID ferry (2026-12-08) §1.2: the DRUM walk's OWN direction, LEN, SHIFT, STRIDE and FLIP (it no longer borrows the riff's
+    // riffDir/riffLength/riffRotate/riffStride/riffInvert); EVERY stays `drumRiffEvery`. nil ⇒ forward, 8, 0, 1, off (§1.4). A DRUM lane
+    // decoded without all five copies the riff's once (§1.4, the ferry's one migration). Every walk now reads the session `velocityGrid`.
+    var drumVelDirection: RiffDir? = nil
+    var drumVelLen: Int? = nil                         // 1…8
+    var drumVelShift: Int? = nil                       // wraps at 8
+    var drumVelStride: Int? = nil                      // 1…7
+    var drumVelFlip: Bool? = nil
+    // §1.3 MELODIC lanes: RIFF and STACK each get LEVEL/ACCENT (1…127) and a walk over the velocity grid. Additive-Optional, saved; NOT lane-lock.
+    // LEVEL/ACCENT defaults are 0.3's to decide (interim 100/100 ⇒ one velocity).
+    var riffVelLevel: Int? = nil
+    var riffVelAccent: Int? = nil
+    var stackVelLevel: Int? = nil
+    var stackVelAccent: Int? = nil
+    var riffVelDirection: RiffDir? = nil
+    var riffVelEvery: EuclideousDrumRiffEvery? = nil
+    var riffVelLen: Int? = nil
+    var riffVelShift: Int? = nil
+    var riffVelStride: Int? = nil
+    var riffVelFlip: Bool? = nil
+    var stackVelDirection: RiffDir? = nil
+    var stackVelEvery: EuclideousDrumRiffEvery? = nil
+    var stackVelLen: Int? = nil
+    var stackVelShift: Int? = nil
+    var stackVelStride: Int? = nil
+    var stackVelFlip: Bool? = nil
     // DRUM POOL ferry (2026-12-05) §1.1: a DRUM lane's pool of 8 drums + which are lit. Additive-Optional, saved; NOT lane-lock.
     // Read at EMIT (baked into EuclideousKitSnap, like swapNote). No migration (§0.2) — nil decodes to the §1.2 per-lane GM defaults.
     var drumPool: [UInt8]? = nil                       // §1.1 8 notes 0…127; nil ⇒ euclideousDrumPoolDefault(lane)
@@ -1052,25 +1078,49 @@ struct EuclidLine: Codable, Equatable {
     var kitVelLevelResolved: Int { min(max(1, min(127, kitVelLevel ?? 60)), kitVelAccentRaw) }
     var kitVelAccentResolved: Int { kitVelAccentRaw }
     private var kitVelAccentRaw: Int { max(1, min(127, kitVelAccent ?? 90)) }
-    var kitRiffDirectionResolved: RiffDir {   // the same coercion as `euclideousRiffDirResolved` (DRUNK/RANDOM ⇒ FWD, PENDULUM ⇒ PONG)
-        let d = kitRiffDirection ?? .forward
-        return (d == .drunk || d == .random) ? .forward : (d == .pendulum ? .pingpong : d)
-    }
+    var kitRiffDirectionResolved: RiffDir { euclideousVelWalkDirResolved(kitRiffDirection) }
     var kitRiffEveryResolved: EuclideousDrumRiffEvery { kitRiffEvery ?? .s16 }
-    var kitRiffLenResolved: Int { max(1, min(8, kitRiffLen ?? 8)) }
-    var kitRiffShiftResolved: Int { ((kitRiffShift ?? 0) % 8 + 8) % 8 }
-    var kitRiffStrideResolved: Int { max(1, min(7, kitRiffStride ?? 1)) }
+    var kitRiffLenResolved: Int { euclideousVelWalkLenResolved(kitRiffLen) }
+    var kitRiffShiftResolved: Int { euclideousVelWalkShiftResolved(kitRiffShift) }
+    var kitRiffStrideResolved: Int { euclideousVelWalkStrideResolved(kitRiffStride) }
+    // VELOCITY GRID §1.2/§1.4: the DRUM walk's own fields, resolved like the KIT walk's.
+    var drumVelDirectionResolved: RiffDir { euclideousVelWalkDirResolved(drumVelDirection) }
+    var drumVelLenResolved: Int { euclideousVelWalkLenResolved(drumVelLen) }
+    var drumVelShiftResolved: Int { euclideousVelWalkShiftResolved(drumVelShift) }
+    var drumVelStrideResolved: Int { euclideousVelWalkStrideResolved(drumVelStride) }
+    var drumVelFlipResolved: Bool { drumVelFlip ?? false }
+    var drumVelWalkUnset: Bool { drumVelDirection == nil && drumVelLen == nil && drumVelShift == nil && drumVelStride == nil && drumVelFlip == nil }
+    /// §1.4 (decode only): a DRUM lane saved before this ferry takes the riff's direction, LEN, SHIFT, STRIDE and FLIP NOTES — exactly the values
+    /// the engine read for its DRUM walk (LEN and SHIFT clamped to the 8-column walk as the Router did) — stored EXPLICITLY, so it never re-fires.
+    mutating func copyRiffToDrumVelWalk() {
+        drumVelDirection = euclideousRiffDirResolved; drumVelLen = max(1, min(8, riffLengthResolved)); drumVelShift = max(0, min(7, riffRotateResolved))
+        drumVelStride = riffStrideResolved; drumVelFlip = riffInvertResolved
+    }
+    /// §1.4 "every new lane": forward, LEN 8, SHIFT 0, STRIDE 1, FLIP off — stored explicitly when a lane becomes DRUM, so a later reload's
+    /// decode copy (above) can't take the riff's values instead.
+    mutating func storeDefaultDrumVelWalk() { drumVelDirection = .forward; drumVelLen = 8; drumVelShift = 0; drumVelStride = 1; drumVelFlip = false }
+    // §1.3/§1.4 MELODIC: RIFF and STACK LEVEL/ACCENT (LEVEL ≤ ACCENT, an inverted pair reads LEVEL = ACCENT = the lower) and walks.
+    var riffVelLevelResolved: Int { min(euclideousVelResolved(riffVelLevel, euclideousMelodicVelLevelDefault), riffVelAccentResolved) }
+    var riffVelAccentResolved: Int { euclideousVelResolved(riffVelAccent, euclideousMelodicVelAccentDefault) }
+    var stackVelLevelResolved: Int { min(euclideousVelResolved(stackVelLevel, euclideousMelodicVelLevelDefault), stackVelAccentResolved) }
+    var stackVelAccentResolved: Int { euclideousVelResolved(stackVelAccent, euclideousMelodicVelAccentDefault) }
     var kitRiffFlipResolved: Bool { kitRiffFlip ?? false }
     /// §1.2 "the KIT walk equal to the lane's DRUM walk at the time it's created": true while none of the six KIT walk fields is stored.
     var kitWalkUnset: Bool { kitRiffDirection == nil && kitRiffEvery == nil && kitRiffLen == nil && kitRiffShift == nil && kitRiffStride == nil && kitRiffFlip == nil }
     /// §1.2: create the KIT walk as a copy of the DRUM walk — stored EXPLICITLY (the resolved values), so a saved lane never comes back with all six
     /// keys missing and gets the §1.3 copy again on reload (adversarial review 2026-12-08: an untouched KIT walk followed the DRUM walk after a save).
     mutating func copyDrumWalkToKitWalk() {
-        kitRiffDirection = riffDir ?? .forward; kitRiffEvery = drumRiffEveryResolved; kitRiffLen = min(8, riffLengthResolved)
-        kitRiffShift = riffRotateResolved; kitRiffStride = riffStrideResolved; kitRiffFlip = riffInvertResolved
+        // VELOCITY GRID §1.2: the DRUM walk is its own fields now (was the riff's).
+        kitRiffDirection = drumVelDirectionResolved; kitRiffEvery = drumRiffEveryResolved; kitRiffLen = drumVelLenResolved
+        kitRiffShift = drumVelShiftResolved; kitRiffStride = drumVelStrideResolved; kitRiffFlip = drumVelFlipResolved
     }
     /// §1.2: every path that makes a lane DRUM calls this (the session switch, CONVERT TO DRUM, APPLY TO ALL, the decode) — a DRUM lane always carries its KIT walk.
-    mutating func ensureKitWalk() { if laneModeResolved == .drum, kitWalkUnset { copyDrumWalkToKitWalk() } }
+    /// VELOCITY GRID §1.4: …and its DRUM walk, stored at the new-lane defaults when none is stored (the decoder copies the riff's first).
+    mutating func ensureKitWalk() {
+        guard laneModeResolved == .drum else { return }
+        if drumVelWalkUnset { storeDefaultDrumVelWalk() }
+        if kitWalkUnset { copyDrumWalkToKitWalk() }
+    }
     /// Decision 2: the MIX VEL a part shows and plays — on a DRUM lane a trim after LEVEL/ACCENT (default 127), else the lane's own (default 100).
     var mixRiffVelResolved: Int { laneModeResolved == .drum ? drumVelResolved : velocityAbsoluteResolved }
     var mixNotesVelResolved: Int { laneModeResolved == .drum ? drumNotesVelResolved : notesVelocityResolved }
@@ -1827,6 +1877,28 @@ extension EuclidLine {
         kitRiffShift = (try? c.decodeIfPresent(Int.self, forKey: .kitRiffShift)).flatMap { $0 }
         kitRiffStride = (try? c.decodeIfPresent(Int.self, forKey: .kitRiffStride)).flatMap { $0 }
         kitRiffFlip = (try? c.decodeIfPresent(Bool.self, forKey: .kitRiffFlip)).flatMap { $0 }
+        // VELOCITY GRID §1.2/§1.3: tolerant decode (nil ⇒ §1.4 defaults).
+        drumVelDirection = (try? c.decodeIfPresent(RiffDir.self, forKey: .drumVelDirection)).flatMap { $0 }
+        drumVelLen = (try? c.decodeIfPresent(Int.self, forKey: .drumVelLen)).flatMap { $0 }
+        drumVelShift = (try? c.decodeIfPresent(Int.self, forKey: .drumVelShift)).flatMap { $0 }
+        drumVelStride = (try? c.decodeIfPresent(Int.self, forKey: .drumVelStride)).flatMap { $0 }
+        drumVelFlip = (try? c.decodeIfPresent(Bool.self, forKey: .drumVelFlip)).flatMap { $0 }
+        riffVelLevel = (try? c.decodeIfPresent(Int.self, forKey: .riffVelLevel)).flatMap { $0 }
+        riffVelAccent = (try? c.decodeIfPresent(Int.self, forKey: .riffVelAccent)).flatMap { $0 }
+        stackVelLevel = (try? c.decodeIfPresent(Int.self, forKey: .stackVelLevel)).flatMap { $0 }
+        stackVelAccent = (try? c.decodeIfPresent(Int.self, forKey: .stackVelAccent)).flatMap { $0 }
+        riffVelDirection = (try? c.decodeIfPresent(RiffDir.self, forKey: .riffVelDirection)).flatMap { $0 }
+        riffVelEvery = (try? c.decodeIfPresent(EuclideousDrumRiffEvery.self, forKey: .riffVelEvery)).flatMap { $0 }
+        riffVelLen = (try? c.decodeIfPresent(Int.self, forKey: .riffVelLen)).flatMap { $0 }
+        riffVelShift = (try? c.decodeIfPresent(Int.self, forKey: .riffVelShift)).flatMap { $0 }
+        riffVelStride = (try? c.decodeIfPresent(Int.self, forKey: .riffVelStride)).flatMap { $0 }
+        riffVelFlip = (try? c.decodeIfPresent(Bool.self, forKey: .riffVelFlip)).flatMap { $0 }
+        stackVelDirection = (try? c.decodeIfPresent(RiffDir.self, forKey: .stackVelDirection)).flatMap { $0 }
+        stackVelEvery = (try? c.decodeIfPresent(EuclideousDrumRiffEvery.self, forKey: .stackVelEvery)).flatMap { $0 }
+        stackVelLen = (try? c.decodeIfPresent(Int.self, forKey: .stackVelLen)).flatMap { $0 }
+        stackVelShift = (try? c.decodeIfPresent(Int.self, forKey: .stackVelShift)).flatMap { $0 }
+        stackVelStride = (try? c.decodeIfPresent(Int.self, forKey: .stackVelStride)).flatMap { $0 }
+        stackVelFlip = (try? c.decodeIfPresent(Bool.self, forKey: .stackVelFlip)).flatMap { $0 }
         // DRUM POOL ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — nil ⇒ the §1.2 per-lane GM defaults.
         drumPool = (try? c.decodeIfPresent([UInt8].self, forKey: .drumPool)).flatMap { $0 }
         drumPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .drumPoolLit)).flatMap { $0 }
@@ -1860,6 +1932,9 @@ extension EuclidLine {
         // DRUM VELOCITY TAB §1.3 (the ferry's one migration): a DRUM lane saved without the KIT walk gets it as a copy of its DRUM walk
         // (§1.2 "equal to the DRUM walk at the time it's created"). Only DRUM lanes, only when all six keys are absent — a lane that has
         // been saved since always carries what it stored, and an all-nil DRUM walk copies nil (no stored change).
+        // VELOCITY GRID §1.4 (this ferry's one migration): FIRST a DRUM lane saved without its own DRUM walk takes the riff's values (what
+        // its DRUM walk read until now), so the KIT copy below — and the sound — are unchanged.
+        if laneModeResolved == .drum, drumVelWalkUnset { copyRiffToDrumVelWalk() }
         ensureKitWalk()
     }
 }
@@ -4637,6 +4712,10 @@ struct PluginState: Codable, Equatable {
     // `allChainResolved` bounds it to 6 positive links; the value strip snaps values to the ladder. Read by the restart schedule
     // (§1.7), never per-lane.
     var euclideousAllChain: [UInt8]? = nil
+    /// VELOCITY GRID ferry (2026-12-08) §1.1: the ONE session velocity grid — eight levels (1…8), shared by every lane's velocity walks.
+    /// Additive-Optional, saved with the session (and so with user presets); nil ⇒ 8 3 5 3 7 3 5 3 (every new session and factory preset).
+    var velocityGrid: [UInt8]? = nil
+    var velocityGridResolved: [Int] { euclideousVelocityGridResolved(velocityGrid) }
     var allChainResolved: [UInt8] { Array((euclideousAllChain ?? []).filter { $0 > 0 }.prefix(6)) }
     // SAME-NOTE GAP GUARD (2026-10-31): nil ⇒ ON (default). Shortens a riff note whose very next hit repeats the same
     // pitch, so a host delivering MIDI at buffer granularity can't merge the off with the identical next on (a clipped
@@ -5322,6 +5401,7 @@ struct EuclideousUndoSnapshot: Equatable {
     var drumMaster: Bool = true                  // DRUM MASTERS (Paul 2026-12-03): the drum pair — undoable page-level state like riff/stack; default ON ⇒ an old snapshot restores both on.
     var swapMaster: Bool = true
     var gridChance: EuclideousGridChance = EuclideousGridChance()   // GRID CHANCE (2026-11-22): the two grids' per-axis chance — undoable page-level state (§1.4: a CLR is one step); all-default restores "nothing stored" (nil)
+    var velocityGrid: [Int] = euclideousVelocityGridDefault   // VELOCITY GRID §1.6: the session velocity grid — undoable page-level state (one gesture = one step); the default restores "nothing stored" (nil)
     var allChain: [UInt8] = []   // RESETS V3 (2026-11-24): the document-level ALL reset chain (host-bar counts) — undoable page-level state; empty restores "nothing stored" (nil)
     // DRUM GRID AMD 2 (2026-12-02, §1.7): no page-level drum field is undoable — LINK / LATCH / LOCK and pad MOVEMENT are not
     // in undo, and the axis choice + chance (per lane) ride the `lines` capture above. So the undo snapshot carries NO drum-pad

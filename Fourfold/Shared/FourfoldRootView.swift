@@ -53,7 +53,8 @@ struct FourfoldRootView: View {
     var fxCounts: FxCountsMode { get { m.fxCounts } nonmutating set { m.fxCounts = newValue } }   // RATCH tab ferry (2026-10-28): dev-only rig setting
     var canonEntry: CanonEntry { get { m.canonEntry } nonmutating set { m.canonEntry = newValue } }   // CHORD CANON ferry (2026-10-31): dev-only rig setting
     var euclideousCanonUnit: CanonUnit { get { m.euclideousCanonUnit } nonmutating set { m.euclideousCanonUnit = newValue } }   // CHORD CANON: the page's DELAY unit (undoable)
-    var euclideousAllChain: [UInt8] { get { m.euclideousAllChain } nonmutating set { m.euclideousAllChain = newValue } }   // RESETS V3: the document-level ALL reset chain (undoable)
+    var euclideousAllChain: [UInt8] { get { m.euclideousAllChain } nonmutating set { m.euclideousAllChain = newValue } }
+    var velocityGrid: [Int] { get { m.velocityGrid } nonmutating set { m.velocityGrid = newValue } }   // VELOCITY GRID §1.1: the session velocity grid (undoable)   // RESETS V3: the document-level ALL reset chain (undoable)
     var euclideousRibbonSettings: RibbonSettings { get { m.euclideousRibbonSettings } nonmutating set { m.euclideousRibbonSettings = newValue } }   // RIBBON SETTINGS: the saved ribbon settings (undoable)
     var showPresets: Bool { get { m.showPresets } nonmutating set { m.showPresets = newValue } }
     var presetList: [String] { get { m.presetList } nonmutating set { m.presetList = newValue } }
@@ -874,6 +875,7 @@ struct FourfoldRootView: View {
         euclideousDrumPadLink = au.uiDrumPadLink(); euclideousDrumPadLatch = au.uiDrumPadLatch(); euclideousDrumPadLock = au.uiDrumPadLock()   // DRUM GRID (2026-12-01 · AMD 2): axes are per-lane (ride `lines`), TONE gone
         euclideousCanonUnit = au.uiCanonUnit()
         euclideousAllChain = au.uiAllChain()   // RESETS V3
+        velocityGrid = au.uiVelocityGrid()   // VELOCITY GRID
         euclideousRibbonSettings = au.uiRibbonSettings()
         euclideousLanesSeq = au.uiEuclideousLanesSeq()
         euclideousFX = au.uiEuclideousFX()
@@ -939,6 +941,7 @@ struct FourfoldRootView: View {
                                 riffPoly: euclideousRiffPoly, polyRiff: euclideousPolyRiff, canonUnit: euclideousCanonUnit,
                                 ribbonSettings: euclideousRibbonSettings, riffMaster: riffMaster, stackMaster: stackMaster, drumMaster: drumMaster, swapMaster: swapMaster,   // HEADER v2 §1.6: the masters are undoable · DRUM MASTERS (2026-12-03): the drum pair too
                                 gridChance: euclideousGridChance,   // GRID CHANCE (2026-11-22): the two grids' chance is undoable
+                                velocityGrid: velocityGrid,   // VELOCITY GRID §1.6: the session velocity grid is undoable
                                 allChain: euclideousAllChain)   // RESETS V3 (2026-11-24): the document-level ALL reset chain is undoable. DRUM GRID AMD 2 §1.7: no drum-pad field is undoable — the per-lane axis/chance ride `lines`.
     }
     /// Called BEFORE a mutation, with the PRE-mutation live state (`UndoStack.record`'s own documented
@@ -1011,6 +1014,7 @@ struct FourfoldRootView: View {
         euclideousOutputMutes = s.outputMutes
         euclideousGridChance = s.gridChance   // GRID CHANCE (2026-11-22): restore the two grids' chance
         euclideousAllChain = s.allChain   // RESETS V3 (2026-11-24): restore the document-level ALL reset chain
+        velocityGrid = s.velocityGrid   // VELOCITY GRID §1.6
         euclideousHoldLatchMode = s.holdLatchMode
         riffMaster = s.riffMaster; stackMaster = s.stackMaster   // HEADER v2 §1.6: restore the masters (undo/redo)
         drumMaster = s.drumMaster; swapMaster = s.swapMaster     // DRUM MASTERS (2026-12-03): restore the drum pair too
@@ -1037,6 +1041,7 @@ struct FourfoldRootView: View {
             $0.euclideousOutputMutes = s.outputMutes.isAllDefault ? nil : s.outputMutes   // MUTE TAB: all-default restores "nothing stored"
             $0.euclideousGridChance = s.gridChance.isAllDefault ? nil : s.gridChance   // GRID CHANCE: all 100 restores "nothing stored"
             $0.euclideousAllChain = s.allChain.isEmpty ? nil : s.allChain   // RESETS V3: an empty chain restores "nothing stored"
+            $0.velocityGrid = euclideousVelocityGridStored(s.velocityGrid)   // VELOCITY GRID §1.6: the default restores "nothing stored"
             $0.euclideousHoldLatchMode = s.holdLatchMode
             $0.riffMaster = s.riffMaster ? nil : false; $0.stackMaster = s.stackMaster ? nil : false   // HEADER v2 §1.6: ON restores "nil" (default), OFF explicit
             $0.drumMaster = s.drumMaster ? nil : false; $0.swapMaster = s.swapMaster ? nil : false   // DRUM MASTERS (2026-12-03): same ON=nil / OFF=false
@@ -1248,6 +1253,7 @@ struct FourfoldRootView: View {
         let epr = au.uiPolyRiff(); if epr != euclideousPolyRiff { euclideousPolyRiff = epr; euclideousResynced = true }
         let ecu = au.uiCanonUnit(); if ecu != euclideousCanonUnit { euclideousCanonUnit = ecu; euclideousResynced = true }   // CHORD CANON (2026-10-31)
         let eac = au.uiAllChain(); if eac != euclideousAllChain { euclideousAllChain = eac; euclideousResynced = true }   // RESETS V3
+        let evg = au.uiVelocityGrid(); if evg != velocityGrid { velocityGrid = evg; euclideousResynced = true }   // VELOCITY GRID
         let erbs = au.uiRibbonSettings(); if erbs != euclideousRibbonSettings { euclideousRibbonSettings = erbs; euclideousResynced = true }   // RIBBON SETTINGS (2026-11-16)
         let els = au.uiEuclideousLanesSeq(); if els != euclideousLanesSeq { euclideousLanesSeq = els; euclideousResynced = true }
         let ers = au.uiEuclideousRiffsSeq(); if ers != euclideousRiffsSeq { euclideousRiffsSeq = ers; euclideousResynced = true }
@@ -1370,6 +1376,7 @@ final class FourfoldModel: ObservableObject {
     @Published var euclideousDrumPadLatch: Bool = false
     @Published var euclideousDrumPadLock: Bool = false   // AMD 2 §1.3 (the page-level axes + TONE CC are gone — axes are per-lane now)
     @Published var euclideousCanonUnit: CanonUnit = .passes   // CHORD CANON (2026-10-31): the DELAY unit shared by the four lanes
+    @Published var velocityGrid: [Int] = euclideousVelocityGridDefault   // VELOCITY GRID (2026-12-08) §1.1: the session velocity grid (eight levels 1…8); undoable, saved with the document
     @Published var euclideousAllChain: [UInt8] = []   // RESETS V3 (2026-11-24): the document-level ALL reset chain (host-bar counts; empty = no ALL); undoable, saved with the document
     @Published var euclideousRibbonSettings: RibbonSettings = .defaults   // RIBBON SETTINGS (2026-11-16): the saved ribbon settings (TOUCH/RELEASE/LATCH/PARTS/marks)
     @Published var euclideousLanesSeq: EuclideousLanesSeq = EuclideousLanesSeq()
