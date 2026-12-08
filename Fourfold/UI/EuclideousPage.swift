@@ -4610,7 +4610,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let partName = drum ? (notes ? "SWAP" : "DRUM") : (notes ? "STACK" : "RIFF")
         let spoken   = drum ? (notes ? "Swap" : "Drum") : (notes ? "Stack" : "Riff")
         let mainOct = notes ? line.octaveResolved : line.riffOctaveResolved
-        let mainVel = notes ? line.notesVelocityResolved : ((drum && line.drumRiffInResolved) ? line.drumVelResolved : line.velocityAbsoluteResolved)   // DRUM + riff IN: max-default base (Paul 2026-12-05); riff OUT keeps the lane's own VEL
+        let mainVel = notes ? (drum ? line.drumNotesVelResolved : line.notesVelocityResolved) : (drum ? line.drumVelResolved : line.velocityAbsoluteResolved)   /* DRUM VELOCITY TAB decision 2 */ //   // DRUM + riff IN: max-default base (Paul 2026-12-05); riff OUT keeps the lane's own VEL
         let mainGate = euclideousMixSliderValue(of: line, kind: .gate, notes: notes)
         let noteMain = Int(notes ? line.swapNoteResolved(lane: idx) : euclideousDrumNote(line, lane: idx))   // §3 the drum / second-drum note the NOTE override starts from
         let fixed = line.euclideousFixedLane   // INPUTS MODE §5.2/§5.3: ALT's OCT (pitch) dims + inert on a DRUM / KIT lane (GATE stays live, below)

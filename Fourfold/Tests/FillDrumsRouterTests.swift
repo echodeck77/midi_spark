@@ -91,14 +91,16 @@ final class FillDrumsRouterTests: XCTestCase {
         XCTAssertTrue(e.onsCable(3, before: 96_000).isEmpty, "no SECOND ⇒ nothing on the stack part")
     }
 
-    // §2.5 velocity — the fill drum ignores the lane VEL and the per-rank ladder role; it emits at NORMAL(dyn) (SWELL off ⇒ ×1).
+    // FILL · DRUMS §2.5 as amended by DRUM VELOCITY TAB §2.4: a FILL MAIN plays the DRUM walk's velocity (× MIX VEL ÷ 127), not NORMAL(dyn);
+    // DYN (the ladder) has no effect. Riff 1…8 ascending at 1/8 notes ⇒ each slot's own column.
     func testFillVelocityIsNormalDyn() {
-        let dyn: UInt8 = 60
-        let e = run(state(drumFillLine(drums: [.main], order: .run, dyn: dyn, velAbs: 120)), beats: 4)   // velAbs 120 ≠ NORMAL
-        let expect = UInt8(clamping: euclideousDrumRoleVelocity(.normal, dyn: Int(dyn)))   // 100 − 30·60/100 = 82
-        XCTAssertEqual(expect, 82)
+        var l = drumFillLine(drums: [.main], order: .run, dyn: 60, velAbs: 127)
+        l.drumVelLevel = 90; l.drumVelAccent = 90
+        let e = run(state(l), beats: 4)
         XCTAssertFalse(e.onsCable(1, before: 96_000).isEmpty)
-        XCTAssertTrue(e.onsCable(1, before: 96_000).allSatisfy { $0.vel == expect }, "every fill drum at NORMAL(dyn) = 82, not velAbs 120 nor a role scale")
+        XCTAssertTrue(e.onsCable(1, before: 96_000).allSatisfy { $0.vel == 90 }, "every fill drum at the DRUM walk's flat 90")
+        var m = l; m.velocityAbsolute = 64
+        XCTAssertTrue(run(state(m), beats: 4).onsCable(1, before: 96_000).allSatisfy { Int($0.vel) == euclideousDrumMixScaled(90, mix: 64) }, "MIX VEL trims after")
     }
 
     // §2.6 LAND — bar 0 armed+LAND, bar 1 ×1. The land rejoin (bar 1 downbeat) strikes the fill-only third drum (49) on the riff part,

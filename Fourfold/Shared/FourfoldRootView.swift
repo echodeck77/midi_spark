@@ -1167,7 +1167,8 @@ struct FourfoldRootView: View {
     meters.gridChanceFlash.poll(events: au.pollGridChanceEvents(), anchorBeat: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, beat: meters.beat, playing: d.effectivePlaying)   // GRID CHANCE amd 2 §1/§3: the % toggle's cell flashes, onset-stamped on the display clock like PULSE, from the same 30 Hz poll
     meters.emitters.update(packed: au.pollEmitterIndexPacked(), running: d.effectivePlaying)   // RATCH tab §3.10: each output's current pattern index, from the same 30 Hz poll (cleared while the transport is not running)
     meters.emitterVel.update(packed: au.pollEmitterVelIndexPacked(), running: d.effectivePlaying)   // VELOCITY tab (2026-11-03): each output's velocity-pattern index, same poll
-    meters.cc.update(packed: au.pollEmitterCCValuePacked(), running: d.effectivePlaying)   // CC tab (Nov 2026): each output's current CC value, same poll
+    meters.cc.update(packed: au.pollEmitterCCValuePacked(), running: d.effectivePlaying)
+    let dlv = au.pollDrumLiveVel(); meters.drumVel.packed = dlv.vel; meters.drumVel.kitNotes = dlv.kitNotes   // DRUM VELOCITY TAB §2.6   // CC tab (Nov 2026): each output's current CC value, same poll
     let ss = au.pollEuclideousSourceStatus()   // SOURCES STACK: lane-1 source status on the existing 30 Hz poll (no new timer)
     if ss != euclideousSourceStatus { euclideousSourceStatus = ss }
     let ans = au.pollEuclideousAnswerStatus()   // ANSWER: each lane's running cycle (the CYCLE row's phase bar), same 30 Hz poll

@@ -408,6 +408,29 @@ struct EuclideousKitSnap: Equatable {
     // AMD 1 §1.1/§2: the riff's own SHIFT (`riffRotate`) + FLIP NOTES (`riffInvert`) read on a DRUM lane — baked here (not a new lane field).
     var drumRiffShift: [Int]  = [0, 0, 0, 0]
     var drumRiffFlip:  [Bool] = [false, false, false, false]
+    // DRUM VELOCITY TAB (ferry 2026-12-08) §1.6: LEVEL/ACCENT per drum, the DRUM walk's STRIDE, and the KIT walk — fixed 4-entry arrays (main thread builds, render reads).
+    var drumRiffStride: [Int] = [1, 1, 1, 1]
+    var drumVelLevel:  [Int]  = [70, 70, 70, 70]
+    var drumVelAccent: [Int]  = [100, 100, 100, 100]
+    var kitVelLevel:   [Int]  = [60, 60, 60, 60]
+    var kitVelAccent:  [Int]  = [90, 90, 90, 90]
+    var kitDir:        [RiffDir] = [.forward, .forward, .forward, .forward]
+    var kitEvery:      [EuclideousDrumRiffEvery] = [.s16, .s16, .s16, .s16]
+    var kitLen:        [Int]  = [8, 8, 8, 8]
+    var kitShift:      [Int]  = [0, 0, 0, 0]
+    var kitStride:     [Int]  = [1, 1, 1, 1]
+    var kitFlip:       [Bool] = [false, false, false, false]
+    @inline(__always) func drumRiffStrideOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, drumRiffStride[lane]) : 1 }
+    @inline(__always) func drumVelLevelOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? drumVelLevel[lane] : 70 }
+    @inline(__always) func drumVelAccentOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? drumVelAccent[lane] : 100 }
+    @inline(__always) func kitVelLevelOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? kitVelLevel[lane] : 60 }
+    @inline(__always) func kitVelAccentOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? kitVelAccent[lane] : 90 }
+    @inline(__always) func kitDirOf(_ lane: Int) -> RiffDir { lane >= 0 && lane < 4 ? kitDir[lane] : .forward }
+    @inline(__always) func kitEveryOf(_ lane: Int) -> EuclideousDrumRiffEvery { lane >= 0 && lane < 4 ? kitEvery[lane] : .s16 }
+    @inline(__always) func kitLenOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, kitLen[lane])) : 8 }
+    @inline(__always) func kitShiftOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? kitShift[lane] : 0 }
+    @inline(__always) func kitStrideOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, kitStride[lane]) : 1 }
+    @inline(__always) func kitFlipOf(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? kitFlip[lane] : false }
     @inline(__always) func drumRiffShiftOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? drumRiffShift[lane] : 0 }
     @inline(__always) func drumRiffFlipOf(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? drumRiffFlip[lane] : false }
     @inline(__always) func drumRiffInOf(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? drumRiffIn[lane] : true }

@@ -163,7 +163,7 @@ func euclideousMixSliderStep(kind: EuclideousMixSliderKind, value: Int, up: Bool
 /// What a part's slider shows now.
 func euclideousMixSliderValue(of line: EuclidLine, kind: EuclideousMixSliderKind, notes: Bool) -> Int {
     switch kind {
-    case .velocity: return notes ? line.notesVelocityResolved : ((line.laneModeResolved == .drum && line.drumRiffInResolved) ? line.drumVelResolved : line.velocityAbsoluteResolved)   // DRUM + riff IN: max-default base (Paul 2026-12-05) — the shown VEL matches what the engine plays (riff OUT keeps the lane's own VEL)
+    case .velocity: let drum = line.laneModeResolved == .drum; return notes ? (drum ? line.drumNotesVelResolved : line.notesVelocityResolved) : (drum ? line.drumVelResolved : line.velocityAbsoluteResolved)   /* DRUM VELOCITY TAB decision 2: on DRUM lanes both MIX VELs are trims after LEVEL/ACCENT, default 127 */ //   // DRUM + riff IN: max-default base (Paul 2026-12-05) — the shown VEL matches what the engine plays (riff OUT keeps the lane's own VEL)
     case .gate: return max(1, min(99, Int(((notes ? line.notesGateResolved : line.gateResolved) * 100).rounded())))
     case .transpose: return max(-7, min(7, notes ? line.notesOutTransposeResolved : line.riffOutTransposeResolved))
     case .octave: return euclideousMixOctave(of: line, notes: notes)

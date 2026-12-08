@@ -1040,6 +1040,8 @@ struct EuclidLine: Codable, Equatable {
     var swapRungLoResolved: Int { max(1, min(8, swapRungLo ?? 1)) }
     var swapRungHiResolved: Int { max(1, min(8, swapRungHi ?? 8)) }
     // DRUM VELOCITY TAB §1.2/§1.4 resolvers: 1…127, LEVEL ≤ ACCENT always (a hand-edited inverted pair reads as LEVEL = ACCENT = the lower).
+    /// DRUM VELOCITY TAB decision 2 (Paul 2026-12-08): on a DRUM lane the KIT (stack) part's MIX VEL is a trim after §2.2, default 127.
+    var drumNotesVelResolved: Int { max(1, min(127, notesVelocity ?? 127)) }
     var drumVelLevelResolved: Int { min(max(1, min(127, drumVelLevel ?? 70)), drumVelAccentRaw) }
     var drumVelAccentResolved: Int { drumVelAccentRaw }
     private var drumVelAccentRaw: Int { max(1, min(127, drumVelAccent ?? 100)) }

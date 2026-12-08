@@ -568,6 +568,13 @@ enum SnapshotBuilder {
                         kit.swapRungHi[li]    = l.swapRungHiResolved
                         kit.drumRiffShift[li] = l.riffRotateResolved     // AMD 1 §2.2: the riff's own SHIFT, read on a DRUM lane
                         kit.drumRiffFlip[li]  = l.riffInvertResolved      // AMD 1 §2.1/§2.3: FLIP NOTES turns the accent shape upside down, both drums
+                        // DRUM VELOCITY TAB §1.6: the DRUM walk's STRIDE (now read), each drum's LEVEL/ACCENT, and the KIT walk (`kitWalk` resolves every field).
+                        let kw = l.kitWalk
+                        kit.drumRiffStride[li] = l.riffStrideResolved
+                        kit.drumVelLevel[li] = l.drumVelLevelResolved; kit.drumVelAccent[li] = l.drumVelAccentResolved
+                        kit.kitVelLevel[li] = kw.level; kit.kitVelAccent[li] = kw.accent
+                        kit.kitDir[li] = kw.direction; kit.kitEvery[li] = kw.every; kit.kitLen[li] = kw.length
+                        kit.kitShift[li] = kw.shift; kit.kitStride[li] = kw.stride; kit.kitFlip[li] = kw.flip
                         // DRUM POOL (ferry 2026-12-05 §1.1): the lane's 8-drum pool + lit flags — the second drum's note is ORDER's pick over the lit ranks (euclideousDrumStackNote), replacing swapNote.
                         kit.drumPool[li]      = euclideousDrumEffectiveKit(drumKitLanes, lane: li)   // DRUM KIT ferry §2.3: the lane's EFFECTIVE kit (own, LANE n link or the leader's), its template per lane — baked on the main thread
                         kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li, template: euclideousDrumEffectiveKitTemplate(drumKitLanes, lane: li))   // DRUM KIT TAB: the lit default follows the KIT's template   // §2.8 lit is the lane's own

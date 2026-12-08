@@ -15053,3 +15053,25 @@ func euclideousDrumWalkSpoken(kit: Bool, _ w: EuclideousDrumWalk) -> String {
     let every: String = { switch w.every { case .s16: return "sixteenth"; case .s8: return "eighth"; case .s4: return "quarter"; case .s2: return "half"; case .bar: return "bar" } }()
     return "\(kit ? "Kit" : "Drum") riff, \(dir), every \(every)" + (w.flip ? ", flip" : "")
 }
+
+/// DRUM VELOCITY TAB decision 2 (Paul 2026-12-08): MIX VEL (or an ALT VEL) applies AFTER §2.2 on a DRUM lane: v × mix ÷ 127, halves up, 1…127.
+@inline(__always) func euclideousDrumMixScaled(_ v: Int, mix: Int) -> Int {
+    let m = max(1, min(127, mix))
+    return max(1, min(127, (max(1, min(127, v)) * m * 2 + 127) / 254))
+}
+
+/// DRUM VELOCITY TAB §2.6 — the polled live velocities. A plain class (not published): the tab's 30 Hz TimelineView reads it, so a strike never re-runs a body.
+final class DrumLiveVelModel {
+    var packed: UInt64 = 0
+    var kitNotes: UInt32 = 0xFFFF_FFFF
+    /// The last sent velocity for `lane`'s DRUM (kit false) or KIT part; nil before any.
+    func velocity(lane: Int, kit: Bool) -> Int? {
+        guard lane >= 0, lane < 4 else { return nil }
+        let v = Int((packed >> UInt64(8 * (lane * 2 + (kit ? 1 : 0)))) & 0xFF); return v == 0 ? nil : v
+    }
+    /// The last KIT note `lane` sounded; nil before any.
+    func kitNote(lane: Int) -> Int? {
+        guard lane >= 0, lane < 4 else { return nil }
+        let n = Int((kitNotes >> UInt32(8 * lane)) & 0xFF); return n == 0xFF ? nil : n
+    }
+}
