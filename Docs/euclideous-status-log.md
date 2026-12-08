@@ -13078,3 +13078,7 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
 - 2026-12-08 (Paul): DRUM mode's play buttons speak DRUM / KIT — the header masters read DRUM · KIT (was DRUM · SWAP) and a drum lane's
   part buttons PLAY DRUM · PLAY KIT (the second was SWAP or LAYER by the swap mode), VoiceOver "Play kit, lane n" / "Play kit, all lanes".
   The SWAP / LAYER mode picker and its readouts keep their names.
+- 2026-12-08 (Paul): DRUM lanes default both parts to output A; MELODIC keeps each lane on its own A–D. One rule:
+  `EuclidLine.outMaskDefault(lane:)` (Models) feeds both `…OutMaskResolved`; SnapshotBuilder bakes a drum lane's nil mask to A (the engine's
+  lines carry no laneMode); every output toggle stores "equal to the default" as no mask. An explicit mask always wins, and a lane switched
+  back to MELODIC returns to its own output. Proof: `SnapshotBuilderTests.testDrumLanesDefaultToOutputA`; golden unchanged.

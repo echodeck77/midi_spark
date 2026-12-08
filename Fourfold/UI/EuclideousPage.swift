@@ -3622,7 +3622,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             toggleOut: { idx, part, o in
                 editStep(idx, true) { l in
                     // a mask equal to the lane's own output is stored as NO mask, so tapping an output back leaves the document as it was (and a preset that stores no routing stays that way)
-                    let own = UInt8(1) << UInt8(max(0, min(3, idx)))
+                    let own = l.outMaskDefault(lane: idx)
                     if part == .riff { let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o); l.riffOutMask = m == own ? nil : m }
                     else { let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = m == own ? nil : m }
                 }
@@ -3690,7 +3690,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             jack: { part, o in
                 editStep(idx, true) { l in
                     // a mask equal to the lane's own output is stored as NO mask, so tapping a jack back leaves the document as it was (and a preset that stores no routing stays that way)
-                    let own = UInt8(1) << UInt8(max(0, min(3, idx)))
+                    let own = l.outMaskDefault(lane: idx)
                     if part == .riff { let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o); l.riffOutMask = m == own ? nil : m }
                     else { let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = m == own ? nil : m }
                 }
@@ -6312,7 +6312,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let outW = max(1, (fullWidth - gap) * 0.55)
         return HStack(spacing: gap) {
             partOutputToggles(idx, accent: accent, mask: line.riffOutMaskResolved(lane: idx), label: "Riff output") { l, o in
-                let own = UInt8(1) << UInt8(max(0, min(3, idx)))
+                let own = l.outMaskDefault(lane: idx)
                 let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o)
                 l.riffOutMask = m == own ? nil : m
             }
@@ -7746,7 +7746,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func emitOctRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat) -> some View {
         HStack(spacing: 4) {
             partOutputToggles(idx, accent: accent, mask: line.notesOutMaskResolved(lane: idx), label: "Notes output") { l, o in
-                let own = UInt8(1) << UInt8(max(0, min(3, idx))); let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = m == own ? nil : m
+                let own = l.outMaskDefault(lane: idx); let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = m == own ? nil : m
             }
             Spacer(minLength: 0)
             partOctaveBoxes(idx, oct: max(-2, min(2, line.octaveResolved)), label: "Notes octave") { l, n in l.octave = n == 0 ? nil : n }
@@ -9692,7 +9692,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// §3.5 DRUM OUTPUT + four tokens (the riff mask) leading, KIT OUTPUT + four tokens (the stack mask) trailing; tokens in the built look.
     private func drumKitOutputsRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, L: EuclideousDrumKitCardLayout) -> some View {
-        let own = UInt8(1) << UInt8(idx)
+        let own = line.outMaskDefault(lane: idx)
         func group(_ label: String, spoken: String, mask: UInt8, write: @escaping (inout EuclidLine, Int) -> Void) -> some View {
             HStack(spacing: 0) {
                 Text(label).font(.system(size: L.labelFont, weight: .heavy, design: .monospaced)).tracking(EuclideousDrumKitCardMetrics.labelTracking * L.labelFont)
@@ -9990,7 +9990,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // AMD 1 §2: no "OUT" label; DRUM + 4 tokens leading, STACK + 4 tokens trailing-aligned; tokens sized to fit the full card width (never clipped).
     private func drumPoolOutRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
         let L = euclideousDrumOutRowLayout(fullWidth: fullWidth)
-        let own = UInt8(1) << UInt8(max(0, min(3, idx)))
+        let own = line.outMaskDefault(lane: idx)
         func group(_ label: String, labelW: CGFloat, mask: UInt8, voLabel: String, write: @escaping (inout EuclidLine, Int) -> Void) -> some View {
             HStack(spacing: 0) {
                 Text(label).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7)).frame(width: labelW, alignment: .leading).lineLimit(1).fixedSize()

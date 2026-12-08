@@ -401,7 +401,7 @@ enum SnapshotBuilder {
                                                                       patternMiss: $0.patternMiss,
                                                                       rate: $0.rate,
                                                                       // CARD BACKS (2026-10-28): each part's output mask — declared right after `rate` in Models.swift, so this literal's argument order must match; a field left out here silently resets every render.
-                                                                      riffOutMask: $0.riffOutMask.map { $0 & 0x0F }, notesOutMask: $0.notesOutMask.map { $0 & 0x0F },
+                                                                      riffOutMask: $0.riffOutMask.map { $0 & 0x0F } ?? ($0.laneModeResolved == .drum ? 0b0001 : nil), notesOutMask: $0.notesOutMask.map { $0 & 0x0F } ?? ($0.laneModeResolved == .drum ? 0b0001 : nil),   // Paul 2026-12-08: a DRUM lane's default is output A (`outMaskDefault`); the engine's lines carry no laneMode, so it is baked here
                                                                       useRiff: $0.useRiff, melodyMode: $0.melodyMode,
                                                                       litNotes: $0.litNotes, topLit: $0.topLit, top2Lit: $0.top2Lit, riffOn: $0.riffOn,
                                                                       // LIT NOTES PLUS THE RIFF (Paul 2026-10-13, 2nd same-day ferry) — `melodyMode`
