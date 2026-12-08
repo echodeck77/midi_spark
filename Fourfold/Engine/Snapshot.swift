@@ -420,6 +420,11 @@ struct EuclideousKitSnap: Equatable {
     var kitShift:      [Int]  = [0, 0, 0, 0]
     var kitStride:     [Int]  = [1, 1, 1, 1]
     var kitFlip:       [Bool] = [false, false, false, false]
+    // VELOCITY GRID ferry (2026-12-08) §1.2: the DRUM walk's OWN direction and LEN (SHIFT/FLIP/STRIDE ride drumRiffShift/Flip/Stride, now baked from the walk's own fields).
+    var drumDir:       [RiffDir] = [.forward, .forward, .forward, .forward]
+    var drumLen:       [Int]  = [8, 8, 8, 8]
+    @inline(__always) func drumDirOf(_ lane: Int) -> RiffDir { lane >= 0 && lane < 4 ? drumDir[lane] : .forward }
+    @inline(__always) func drumLenOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumLen[lane])) : 8 }
     @inline(__always) func drumRiffStrideOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, drumRiffStride[lane]) : 1 }
     @inline(__always) func drumVelLevelOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? drumVelLevel[lane] : 70 }
     @inline(__always) func drumVelAccentOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? drumVelAccent[lane] : 100 }

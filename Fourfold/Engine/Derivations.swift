@@ -15027,10 +15027,8 @@ struct EuclideousDrumWalk: Equatable {
     }
 }
 extension EuclidLine {
-    var drumWalk: EuclideousDrumWalk {
-        EuclideousDrumWalk(direction: euclideousRiffDirResolved, every: drumRiffEveryResolved, length: riffLengthResolved, shift: riffRotateResolved,
-                           stride: riffStrideResolved, flip: riffInvertResolved, level: drumVelLevelResolved, accent: drumVelAccentResolved)
-    }
+    /// VELOCITY GRID §1.2: the DRUM walk on its OWN fields (was the riff's riffDir/riffLength/riffRotate/riffStride/riffInvert).
+    var drumWalk: EuclideousDrumWalk { drumVelWalk }
     var kitWalk: EuclideousDrumWalk {
         EuclideousDrumWalk(direction: kitRiffDirectionResolved, every: kitRiffEveryResolved, length: kitRiffLenResolved, shift: kitRiffShiftResolved,
                            stride: kitRiffStrideResolved, flip: kitRiffFlipResolved, level: kitVelLevelResolved, accent: kitVelAccentResolved)
@@ -15288,16 +15286,17 @@ func euclideousDrumVelApply(_ l: inout EuclidLine, kit: Bool, accentRow: Bool, v
 func euclideousDrumVelReset(_ l: inout EuclidLine, kit: Bool) {
     if kit { l.kitVelLevel = nil; l.kitVelAccent = nil } else { l.drumVelLevel = nil; l.drumVelAccent = nil }
 }
-/// §3.6 the open grid's controls — each writes ONLY its walk's field (DRUM = the riff's own fields, KIT = kitRiff*).
+/// §3.6 the open grid's controls — each writes ONLY its walk's field (DRUM = drumVel* (VELOCITY GRID §1.2; was the riff's own), KIT = kitRiff*).
+/// The riff itself is never written from this tab now.
 enum EuclideousDrumWalkEdit { case direction(RiffDir), every(EuclideousDrumRiffEvery), length(Int), shift(Int), stride(Int), toggleFlip }
 func euclideousDrumWalkApply(_ l: inout EuclidLine, kit: Bool, _ e: EuclideousDrumWalkEdit) {
     switch e {
-    case .direction(let d): if kit { l.kitRiffDirection = d } else { l.riffDir = d }
+    case .direction(let d): if kit { l.kitRiffDirection = d } else { l.drumVelDirection = d }
     case .every(let v): if kit { l.kitRiffEvery = v } else { l.drumRiffEvery = v }
-    case .length(let v): let n = max(1, min(8, v)); if kit { l.kitRiffLen = n } else { euclideousSetRiffLength(&l, n) }
-    case .shift(let v): let s = ((v % 8) + 8) % 8; if kit { l.kitRiffShift = s } else { euclideousSetRiffShift(&l, s, columns: 8) }
-    case .stride(let v): let s = max(1, min(7, v)); if kit { l.kitRiffStride = s } else { l.riffStride = s }
-    case .toggleFlip: if kit { l.kitRiffFlip = !l.kitRiffFlipResolved } else { l.riffInvert = !l.riffInvertResolved }
+    case .length(let v): let n = max(1, min(8, v)); if kit { l.kitRiffLen = n } else { l.drumVelLen = n }
+    case .shift(let v): let s = ((v % 8) + 8) % 8; if kit { l.kitRiffShift = s } else { l.drumVelShift = s }
+    case .stride(let v): let s = max(1, min(7, v)); if kit { l.kitRiffStride = s } else { l.drumVelStride = s }
+    case .toggleFlip: if kit { l.kitRiffFlip = !l.kitRiffFlipResolved } else { l.drumVelFlip = !l.drumVelFlipResolved }
     }
 }
 /// §3.7 a tap on a grid button: open it, close it when it's the open one, switch from the other. 0 closed · 1 DRUM · 2 KIT.

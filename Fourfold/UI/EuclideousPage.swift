@@ -874,6 +874,8 @@ struct EuclideousPage: View {
     let gridChanceFlash: GridChanceFlashLive   // GRID CHANCE amd 2 §1/§3: the % toggle's cell flashes — read ONLY inside the toggle's own frame clock
     var euclideousAllChain: [UInt8] = []       // RESETS V3 §1/§4: the document-level ALL reset chain (the ALL row edits it; the tile's span + the engine read it)
     var onSetAllChain: ([UInt8]) -> Void = { _ in }   // RESETS V3 §4: one undo step per ALL edit
+    var velocityGrid: [Int] = euclideousVelocityGridDefault   // VELOCITY GRID ferry (2026-12-08) §1.1: the session velocity grid every velocity walk reads
+    var onSetVelocityGrid: ([Int], Bool) -> Void = { _, _ in }   // §4.3/§1.6: (grid, gesture start) — the root records ONE undo step at a gesture's start
     let hocketLive: HocketLiveModel      // HOCKET §8: the count of each lit rule as the Router last published it — read ONLY by leaf views that observe it
     let rollLive: NoteRollLive           // CARD BACKS §5: each part's recent notes and when each output last took one — read ONLY inside the card backs' own frame clocks
     let emitterLive: EmitterRatchetLive  // RATCH tab §3.10: each output's current pattern index — observed ONLY by the RATCH tab's own leaf views
@@ -3185,7 +3187,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // (§4.1: chips that show notes are unchanged); the velocity gates which cells carry one (every hit, since velocity ≥ 1).
         var drumRiffRungs: [Int]? = nil
         if isDrumLane, let cfg, let lst = lapStartTick {
-            let w = line.drumWalk, ranks = effectiveMonoRanks
+            let w = line.drumWalk, ranks = velocityGrid   // VELOCITY GRID §2.1: the walk reads the session velocity grid (was the riff)
             var arr = [Int](repeating: 0, count: steps)
             for hs in hitSteps where hs.bufIdx >= 0 && hs.bufIdx < steps {
                 let beat = Double(lst + Int64(hs.tick)) * cfg.sub
@@ -7129,7 +7131,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §3.6 the open grid: the well (header, eight bars in read order), the MOVE band, LEN · STRIDE · SHIFT · FLIP — writing ONLY this walk's fields.
     private func drumWalkGrid(_ idx: Int, _ line: EuclidLine, _ accent: Color, kit: Bool, L: EuclideousDrumVelTabLayout) -> some View {
         let w = drumVelWalk(line, kit: kit)
-        let ranks = effectiveMonoRanks
+        let ranks = velocityGrid   // VELOCITY GRID §2.1 (was the riff's effectiveMonoRanks)
         let order = w.displayOrder
         return ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
@@ -12112,7 +12114,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 : nil
             // DRUM VELOCITY TAB §4.2 (2026-12-08): a running DRUM lane shows its DRUM walk's current column (the KIT walk has no marker here — out of scope)
             let drumSeat: EuclideousLaneArrowState? = (isDrum && riffOn && euclideousLaneIsRunning(transportPlaying: clock.playing, line: line))
-                ? line.drumWalk.arrowSeat(lane: i, atMusicalBeat: lanesMusicalBeat(real: beat), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain, ranks: effectiveMonoRanks)
+                ? line.drumWalk.arrowSeat(lane: i, atMusicalBeat: lanesMusicalBeat(real: beat), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain, ranks: velocityGrid)   // VELOCITY GRID §2.1
                 : nil
             return RiffLaneFrame(lane: i, cfg: cfg, riffOn: riffOn, running: running, muted: muted, soloSilenced: soloSilenced(i), flare: flare, plan: plan, drumSeat: drumSeat)
         }

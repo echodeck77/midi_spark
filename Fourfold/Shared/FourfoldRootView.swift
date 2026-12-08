@@ -198,6 +198,15 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.euclideousAllChain = newChain.isEmpty ? nil : newChain }
                                                    publish()
                                                },
+                                               velocityGrid: velocityGrid,
+                                               onSetVelocityGrid: { g, start in   // VELOCITY GRID §4.3/§1.6: one undo step per gesture (recorded at its touch-down), the document stores nil for the default
+                                                   let ng = euclideousVelocityGridResolved(g.map { UInt8(clamping: $0) })
+                                                   guard ng != velocityGrid else { return }
+                                                   if start { euclideousRecordUndo(coalesceKey: nil) }
+                                                   velocityGrid = ng
+                                                   au?.editDocument { $0.velocityGrid = euclideousVelocityGridStored(ng) }
+                                                   publish()
+                                               },
                                                hocketLive: meters.hocket, rollLive: meters.rolls, emitterLive: meters.emitters, emitterVelLive: meters.emitterVel, ccLive: meters.cc,
                                                lanesSeqStep: euclideousLanesSeqStep, riffsSeqStep: euclideousRiffsSeqStep,
                                                wipeEvents: euclideousWipeEvent, strikeEvents: euclideousStrikeEvent,

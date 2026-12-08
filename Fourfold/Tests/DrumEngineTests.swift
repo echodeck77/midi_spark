@@ -572,14 +572,14 @@ final class DrumEngineTests: XCTestCase {
         XCTAssertTrue(notes.allSatisfy { $0 == 36 }, "empty pool ⇒ the LAYER second drum is silent; only the main (36) plays")
     }
 
-    /// A DRUM lane with every setting at its default and no riff written: the riff 8 7 6 5 … between LEVEL 70 and ACCENT 100
-    /// (DRUM VELOCITY TAB §1.2/§2.2): 100 · 96 · 91 · 87.
+    /// A DRUM lane with every setting at its default: VELOCITY GRID §1.1/§2.1 (2026-12-08) — the walk reads the default velocity grid
+    /// 8 3 5 3 7 3 5 3 (no longer the riff's 8 7 6 5 …) between LEVEL 70 and ACCENT 100 (DRUM VELOCITY TAB §1.2/§2.2).
     func testDefaultDrumLaneTopRiffIsFullVelocity() {
         var l = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_16, useRiff: true, riffOn: true, sourceMode: .midi)
         l.laneMode = .drum; l.drumNote = 38
         var st = state([l])
         st.machines = st.machines.map { m in var m = m; if m.machineID == "gold" { m.paramsA.euclideousRiff = nil }; return m }
         let vels = run(st, beats: 4).laneOns(0).filter { $0.note == 38 }.map { $0.vel }
-        XCTAssertEqual(Array(vels.prefix(8)), [100, 96, 91, 87, 100, 96, 91, 87])
+        XCTAssertEqual(Array(vels.prefix(8)), [100, 79, 87, 79, 96, 79, 87, 79])
     }
 }

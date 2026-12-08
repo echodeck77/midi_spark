@@ -567,11 +567,14 @@ enum SnapshotBuilder {
                         kit.drumRungHi[li]    = l.drumRungHiResolved
                         kit.swapRungLo[li]    = l.swapRungLoResolved
                         kit.swapRungHi[li]    = l.swapRungHiResolved
-                        kit.drumRiffShift[li] = l.riffRotateResolved     // AMD 1 §2.2: the riff's own SHIFT, read on a DRUM lane
-                        kit.drumRiffFlip[li]  = l.riffInvertResolved      // AMD 1 §2.1/§2.3: FLIP NOTES turns the accent shape upside down, both drums
-                        // DRUM VELOCITY TAB §1.6: the DRUM walk's STRIDE (now read), each drum's LEVEL/ACCENT, and the KIT walk (`kitWalk` resolves every field).
+                        // VELOCITY GRID §1.2: the DRUM walk is its OWN fields (`drumWalk`), no longer the riff's riffRotate/riffInvert/riffStride/riffDir/riffLength.
+                        let dw = l.drumWalk
+                        kit.drumRiffShift[li] = dw.shift
+                        kit.drumRiffFlip[li]  = dw.flip
+                        kit.drumDir[li] = dw.direction; kit.drumLen[li] = dw.length
+                        // DRUM VELOCITY TAB §1.6: the DRUM walk's STRIDE, each drum's LEVEL/ACCENT, and the KIT walk (`kitWalk` resolves every field).
                         let kw = l.kitWalk
-                        kit.drumRiffStride[li] = l.riffStrideResolved
+                        kit.drumRiffStride[li] = dw.stride
                         kit.drumVelLevel[li] = l.drumVelLevelResolved; kit.drumVelAccent[li] = l.drumVelAccentResolved
                         kit.kitVelLevel[li] = kw.level; kit.kitVelAccent[li] = kw.accent
                         kit.kitDir[li] = kw.direction; kit.kitEvery[li] = kw.every; kit.kitLen[li] = kw.length

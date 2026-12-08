@@ -123,6 +123,7 @@ final class DrumVelocityTabTests: XCTestCase {
         var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) }, scenes: [sc])
         st.euclideousNoteSource = .midi
         st.euclideousEmitterRatchets = emitters
+        st.velocityGrid = ranks.map { UInt8(max(1, min(8, $0))) }   // VELOCITY GRID §2.1: the walks read the session velocity grid (the riff above no longer drives a DRUM lane)
         return st
     }
     private func run(_ st: PluginState, beats: Double = 8, probe: ((Router, DVEmitter) -> Void)? = nil) -> (DVEmitter, Router) {
@@ -198,6 +199,26 @@ final class DrumVelocityTabTests: XCTestCase {
             var l = engineLine(); f(&l)
             XCTAssertEqual(run(state(l, ranks: ranks)).0.events, run(state(engineLine(), ranks: ranks)).0.events, "\(name) has no effect on a DRUM lane")
         }
+    }
+
+    // VELOCITY GRID ferry (2026-12-08) test 6: on a DRUM lane, editing the RIFF grid changes no velocity; editing the VELOCITY grid does.
+    func testVelocityGridNotRiffDrivesDrumLanes() {
+        var l = engineLine(); l.swapOn = true; l.swapMode = .layer; l.swapOf = 1; l.swapHits = 1
+        l.drumVelLevel = 30; l.drumVelAccent = 120; l.kitVelLevel = 20; l.kitVelAccent = 100
+        func notes(riff: [Int], grid: [Int]) -> [DVEmitter.Ev] {
+            var st = state(l, ranks: riff); st.velocityGrid = grid.map { UInt8($0) }
+            return run(st).0.ons
+        }
+        let grid = [8, 3, 5, 3, 7, 3, 5, 3]
+        let a = notes(riff: [1, 2, 3, 4, 5, 6, 7, 8], grid: grid)
+        XCTAssertFalse(a.isEmpty)
+        XCTAssertEqual(a, notes(riff: [8, 8, 0, 0, 1, 1, 0, 5], grid: grid), "the riff no longer moves a DRUM lane's velocity")
+        let b = notes(riff: [1, 2, 3, 4, 5, 6, 7, 8], grid: [1, 3, 5, 3, 7, 3, 5, 3])
+        XCTAssertNotEqual(a.map { $0.vel }, b.map { $0.vel }, "editing the velocity grid does")
+        XCTAssertEqual(a.map { $0.note }, b.map { $0.note }); XCTAssertEqual(a.map { $0.sample }, b.map { $0.sample })
+        // column 0 (hit 0 at p 0) plays the grid's level: 8 ⇒ ACCENT, 1 ⇒ LEVEL, on both drums
+        XCTAssertEqual(a.first { $0.note == 36 }?.vel, 120); XCTAssertEqual(b.first { $0.note == 36 }?.vel, 30)
+        XCTAssertEqual(a.first { $0.note == 38 }?.vel, 100); XCTAssertEqual(b.first { $0.note == 38 }?.vel, 20)
     }
 
     // 9. Live velocity: after a note-on, the published value is its SENT velocity (after MIX VEL); DRUM and KIT separately.
@@ -345,7 +366,7 @@ final class DrumVelocityTabLayoutTests: XCTestCase {
         XCTAssertEqual(d.cell(col: 7, rank: 1).maxX, 52, accuracy: 0.001); XCTAssertEqual(d.cell(col: 7, rank: 1).maxY, 32, accuracy: 0.001)
         // the playing cells: the display column == the engine's column (same anchor) for each walk, with and without an ALL chain
         var l = EuclidLine(); l.laneMode = .drum
-        l.drumRiffEvery = .s16; l.riffDir = .forward; l.riffStride = 3
+        l.drumRiffEvery = .s16; l.drumVelDirection = .forward; l.drumVelStride = 3   // VELOCITY GRID §1.2: the DRUM walk's own fields
         l.kitRiffEvery = .s4; l.kitRiffDirection = .reverse; l.kitRiffFlip = true; l.kitRiffLen = 5; l.kitRiffShift = 2
         for chain in [[UInt8](), [3, 2]] {
             var differ = 0
@@ -367,7 +388,7 @@ final class DrumVelocityTabLayoutTests: XCTestCase {
 /// DRUM VELOCITY TAB §4 — the other displays read the same walk the engine plays.
 final class DrumVelocityTabDisplayTests: XCTestCase {
     func testArrowSeatFollowsTheDrumWalk() {
-        var l = EuclidLine(); l.laneMode = .drum; l.drumRiffEvery = .s8; l.riffStride = 3; l.riffRotate = 2
+        var l = EuclidLine(); l.laneMode = .drum; l.drumRiffEvery = .s8; l.drumVelStride = 3; l.drumVelShift = 2   // VELOCITY GRID §1.2: the DRUM walk's own fields
         let ranks = [3, 0, 5, 8, 1, 2, 7, 6], w = l.drumWalk
         for i in 0..<64 {
             let beat = Double(i) * 0.25 + 0.01
@@ -376,9 +397,9 @@ final class DrumVelocityTabDisplayTests: XCTestCase {
             XCTAssertEqual(s.column, c); XCTAssertEqual(s.hollow, ranks[c] == 0); if ranks[c] > 0 { XCTAssertEqual(s.rank, ranks[c]) }
             XCTAssertEqual(s.heading, .right); XCTAssertEqual(s.lane, 2)
         }
-        var r = l; r.riffDir = .reverse
+        var r = l; r.drumVelDirection = .reverse
         XCTAssertEqual(r.drumWalk.arrowSeat(lane: 0, atMusicalBeat: 1, beatsPerBar: 4, allChain: [], ranks: ranks).heading, .left)
-        var p = l; p.riffDir = .pingpong; p.riffStride = 1; p.riffRotate = 0
+        var p = l; p.drumVelDirection = .pingpong; p.drumVelStride = 1; p.drumVelShift = 0
         let seats = (0..<16).map { p.drumWalk.arrowSeat(lane: 0, atMusicalBeat: Double($0) * 0.5 + 0.01, beatsPerBar: 4, allChain: [], ranks: ranks) }
         XCTAssertTrue(seats.contains { $0.heading == .left } && seats.contains { $0.heading == .right }, "PING-PONG turns at its ends")
     }
