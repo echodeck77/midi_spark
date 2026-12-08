@@ -279,11 +279,15 @@ final class DrumVelocityTabTests: XCTestCase {
             XCTAssertEqual(Int((router.drumLiveVel >> 32) & 0xFF), Int(m3.vel), "lane 3 DRUM byte = its last sent main")
             XCTAssertEqual(Int((router.drumLiveVel >> 40) & 0xFF), Int(k3.vel), "lane 3 KIT byte = its last sent kit drum")
             XCTAssertEqual((router.drumLiveKitNotes >> 16) & 0xFF, 41, "lane 3's KIT note")
-            XCTAssertEqual((router.drumLiveVel >> 16) & 0xFFFF, 0, "the MELODIC lane 2 publishes nothing")
+            if let m2 = e.ons.last(where: { $0.cable == 2 }) {   // VELOCITY GRID §3.2: a MELODIC lane publishes its RIFF part too (for its VELOCITY tab), never into the KIT notes
+                XCTAssertEqual(Int((router.drumLiveVel >> 16) & 0xFF), Int(m2.vel), "the MELODIC lane 2's RIFF byte = its last sent riff note's velocity")
+                XCTAssertEqual(Int((router.liveNotes >> 16) & 0xFF), Int(m2.note), "…and its note")
+            }
+            XCTAssertEqual((router.drumLiveKitNotes >> 8) & 0xFF, 0xFF, "the MELODIC lane 2 writes no KIT note")
             checked3 += 1
         }
         XCTAssertGreaterThan(checked3, 5)
-        XCTAssertEqual(r3.drumLiveVel, 0, "the stop edge clears the strips"); XCTAssertEqual(r3.drumLiveKitNotes, 0xFFFF_FFFF)
+        XCTAssertEqual(r3.drumLiveVel, 0, "the stop edge clears the strips"); XCTAssertEqual(r3.drumLiveKitNotes, 0xFFFF_FFFF); XCTAssertEqual(r3.liveNotes, ~0)
         let live = DrumLiveVelModel(); live.packed = 0x5A27; live.kitNotes = 0xFFFF_FF26
         XCTAssertEqual(live.velocity(lane: 0, kit: false), 0x27); XCTAssertEqual(live.velocity(lane: 0, kit: true), 0x5A)
         XCTAssertNil(live.velocity(lane: 1, kit: false)); XCTAssertEqual(live.kitNote(lane: 0), 38); XCTAssertNil(live.kitNote(lane: 1))

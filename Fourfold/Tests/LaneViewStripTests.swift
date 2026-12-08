@@ -18,12 +18,12 @@ final class LaneViewStripTests: XCTestCase {
         near(L.tabControl, 0, 0, 701.33, 28, "the tab control: what the tiles and the gaps leave")
         near(L.dice, 709.33, 0, 28, 28, "the dice"); near(L.padlock, 741.33, 0, 28, 28, "the padlock")
         near(L.padlock.maxX, 769.33, "the padlock ends on the strip's edge"); near(L.dice.maxX + 4, L.padlock.minX, "sp4 between the tiles"); near(L.tabControl.maxX + 8, L.dice.minX, "sp8 before the dice")
-        XCTAssertEqual(L.segments.count, 8)   // ANSWER removed (2026-11-25): INPUTS/LANE MODE · EUCLID · RIFF · STACK · RESETS · FILL · ALT · MIX
-        for r in L.segments { near(r.width, 84.29, "segment width"); near(r.height, 22, "segment height"); near(r.minY, 3, "3 pt inset") }
-        near(L.segments[0].minX, 3, "3 pt inset"); near(L.segments[1].minX - L.segments[0].maxX, 3, "segments 3 apart"); near(L.tabControl.maxX - L.segments[7].maxX, 3, "3 pt inset at the end (MIX is the eighth)")
+        XCTAssertEqual(L.segments.count, 9)   // ANSWER removed (2026-11-25): POOL · EUCLID · RIFF · VELOCITY (VELOCITY GRID 2026-12-08, MELODIC) · STACK · RESETS · FILL · ALT · MIX
+        for r in L.segments { near(r.width, 74.59, "segment width"); near(r.height, 22, "segment height"); near(r.minY, 3, "3 pt inset") }
+        near(L.segments[0].minX, 3, "3 pt inset"); near(L.segments[1].minX - L.segments[0].maxX, 3, "segments 3 apart"); near(L.tabControl.maxX - L.segments[8].maxX, 3, "3 pt inset at the end (MIX is the ninth)")
         for (r, t) in zip(L.segments, L.segmentTargets) { near(t.width, r.width, "target as wide as the segment"); near(t.height, 44, "target 44 tall"); near(t.midY, r.midY, "centred on the segment"); near(t.midX, r.midX, "centred") }
         near(L.diceTarget.width, 36, "tile targets 36 wide"); near(L.diceTarget.height, 44, "…and 44 tall"); near(L.diceTarget.midX, L.dice.midX, "centred on the tile"); near(L.padlockTarget.midY, L.padlock.midY, "centred")
-        XCTAssertFalse(L.clustersVisible); XCTAssertTrue(L.belowFloor)   // 8 tabs → 84.29 pt segments (< the 96 cluster floor), so the per-lane cluster dots hide at the reference; the labels still fit
+        XCTAssertFalse(L.clustersVisible); XCTAssertTrue(L.belowFloor)   // 9 tabs → 74.59 pt segments (< the 96 cluster floor), so the per-lane cluster dots hide at the reference; the labels still fit
     }
 
     // DICE + PADLOCK dev-only (Paul 2026-11-17): release hides both tiles and the tab control spans the full width;
@@ -44,8 +44,12 @@ final class LaneViewStripTests: XCTestCase {
     // ANSWER removed (Paul 2026-11-25): `.listen` is absent from the strip in EVERY build, but the enum case stays (rawValue coupling + saved-document playback).
     func testAnswerTabIsRemovedFromTheStrip() {
         XCTAssertFalse(euclideousLaneStripOrder().contains(.listen), "ANSWER is not in the strip")
-        XCTAssertEqual(euclideousLaneStripOrder().count, 8)
+        XCTAssertEqual(euclideousLaneStripOrder().count, 9)
         XCTAssertEqual(euclideousLaneStripOrder(), euclideousPageTabOrder.filter { $0 != .listen }, "only ANSWER is dropped; the rest keep their order")
+        // VELOCITY GRID §3.2: a DRUM session drops the MELODIC VELOCITY tab (its VELOCITY is `.riff`) — 8 tabs
+        XCTAssertEqual(euclideousLaneStripOrder(drum: true), euclideousPageTabOrder.filter { $0 != .listen && $0 != .velocity })
+        XCTAssertEqual(euclideousLaneStripOrder(drum: true).map { $0.label(drum: true) }, ["POOL", "EUCLID", "VELOCITY", "KIT", "RESETS", "FILL", "ALT", "MIX"])
+        XCTAssertEqual(euclideousLaneStripOrder().map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "VELOCITY", "STACK", "RESETS", "FILL", "ALT", "MIX"])
         XCTAssertTrue(EuclideousPageTab.allCases.contains(.listen), "the case remains for the rawValue coupling and saved-document playback")
         // the layout divides the control among the visible tabs — eight segments are wider than the old nine, both ending at the control's trailing inset.
         let nine = euclideousLaneStripLayout(width: land.strip.width, tabCount: 9)
@@ -58,19 +62,19 @@ final class LaneViewStripTests: XCTestCase {
         let L = euclideousLaneStripLayout(width: port.strip.width)
         near(port.strip.width, 782)
         near(L.tabControl, 0, 0, 714, 28, "the tab control"); near(L.dice, 722, 0, 28, 28, "dice"); near(L.padlock, 754, 0, 28, 28, "padlock")
-        XCTAssertEqual(L.segments.count, 8); for r in L.segments { near(r.width, 85.88, "segment width") }
-        XCTAssertFalse(L.clustersVisible)   // 8 tabs → 85.88 pt < the 96 floor: clusters hidden, labels fit
+        XCTAssertEqual(L.segments.count, 9); for r in L.segments { near(r.width, 76.0, "segment width") }
+        XCTAssertFalse(L.clustersVisible)   // 9 tabs → 76.0 pt < the 96 floor: clusters hidden, labels fit
     }
     /// §2.6: under 96 pt a segment hides the clusters — on all together — and nothing shrinks: the tiles stay 28, the segments keep 22 tall and the labels are the views' to truncate.
     func testNarrowStripHidesTheClustersOnAllFourAndShrinksNothing() {
-        // a segment is 96 wide when the strip is 8 × 96 + 6 (inset) + 21 (7 gaps) + 8 + 28 + 4 + 28 = 863 (ANSWER removed → 8 segments)
-        let atFloor = euclideousLaneStripLayout(width: 863), under = euclideousLaneStripLayout(width: 862.9)
+        // a segment is 96 wide when the strip is 9 × 96 + 6 (inset) + 24 (8 gaps) + 8 + 28 + 4 + 28 = 962 (VELOCITY GRID: 9 segments in a MELODIC session)
+        let atFloor = euclideousLaneStripLayout(width: 962), under = euclideousLaneStripLayout(width: 961.9)
         XCTAssertTrue(atFloor.clustersVisible); XCTAssertFalse(atFloor.belowFloor); near(atFloor.segmentWidth, 96)
         XCTAssertFalse(under.clustersVisible); XCTAssertTrue(under.belowFloor)
         let narrow = euclideousLaneStripLayout(width: 268)   // a 300-wide portrait window: two 130-wide cards and their gap
         XCTAssertFalse(narrow.clustersVisible)
         near(narrow.dice.width, 28); near(narrow.padlock.width, 28); for r in narrow.segments { near(r.height, 22) }
-        XCTAssertEqual(narrow.segments.count, 8); XCTAssertEqual(Set(narrow.segments.map { $0.width }).count, 1, "eight equal segments")
+        XCTAssertEqual(narrow.segments.count, 9); XCTAssertEqual(Set(narrow.segments.map { $0.width }).count, 1, "nine equal segments")
         for tab in EuclideousPageTab.allCases {
             XCTAssertNil(euclideousLaneStripSegmentContent(segment: narrow.segments[1], tab: tab, clustersVisible: false).cluster, "no cluster on any segment when they are hidden")
         }
@@ -130,7 +134,7 @@ final class LaneViewStripTests: XCTestCase {
     func testTheTabIsOneValueAndTappingTheSelectedSegmentChangesNothing() {
         XCTAssertEqual(EuclideousPageTab.opening, .pool, "the page opens on the POOL (was MODE) tab (Paul 2026-11-27) and never on MIX"); XCTAssertNotEqual(EuclideousPageTab.opening, .mix)
         for t in EuclideousPageTab.allCases { XCTAssertNil(euclideousPageTabTap(current: t, tapped: t), "\(t): tapping the selected segment does nothing") }
-        XCTAssertEqual(EuclideousPageTab.allCases.count, 9)
+        XCTAssertEqual(EuclideousPageTab.allCases.count, 10)
         XCTAssertEqual(EuclideousPageTab.riff.front, .riff); XCTAssertNil(EuclideousPageTab.mix.front); XCTAssertEqual(EuclideousPageTab.resets.front, .resets); XCTAssertEqual(EuclideousPageTab.alt.front, .alt)
     }
     func testEveryChangeBetweenFrontTabsFlipsAndAChangeToOrFromMixIsInstant() {
@@ -178,9 +182,9 @@ final class LaneViewStripTests: XCTestCase {
             XCTAssertEqual(p.strip.maxX, p.lanes[1].maxX, accuracy: 1e-9, name); XCTAssertEqual(p.strip.minY + 28 + 8, p.lanes[0].minY, accuracy: 1e-9, name)
             XCTAssertEqual(p.lanes[3].maxY, p.isLandscape ? p.seq.maxY : p.riff.minY - 8, accuracy: 1e-6, "\(name): the cards end where the old equal boxes did")
             XCTAssertGreaterThan(p.laneBox.height, 0); XCTAssertGreaterThan(content, 0)
-            XCTAssertEqual(S.segments.count, 8); XCTAssertEqual(S.dice.width, 28); XCTAssertEqual(S.padlock.width, 28)
-            // independent of the layout function: the control is the strip less the dice 28, padlock 28 and their gaps 8 / 4 (= 68); a segment is (control − 2 × 3 inset − 7 × 3 gap) ÷ 8, so it is under 96 exactly below 863 (ANSWER removed → 8 segments)
-            XCTAssertEqual(p.floors.contains(.laneStrip), p.strip.width < 863 - 1e-9, name)
+            XCTAssertEqual(S.segments.count, 9); XCTAssertEqual(S.dice.width, 28); XCTAssertEqual(S.padlock.width, 28)
+            // independent of the layout function: the control is the strip less the dice 28, padlock 28 and their gaps 8 / 4 (= 68); a segment is (control − 2 × 3 inset − 8 × 3 gap) ÷ 9, so it is under 96 exactly below 962 (VELOCITY GRID: 9 MELODIC segments)
+            XCTAssertEqual(p.floors.contains(.laneStrip), p.strip.width < 962 - 1e-9, name)
         }
         print(table.joined(separator: "\n"))
     }
@@ -214,8 +218,8 @@ final class LaneViewStripTests: XCTestCase {
         for tab in EuclideousPageTab.allCases where tab != .mix {
             XCTAssertEqual(tab.front.map { "\($0)" }, "\(tab)", "\(tab) must show the card tab of the same name")
         }
-        XCTAssertEqual(EuclideousPageTab.allCases.map { $0.rawValue }, [0, 1, 2, 3, 4, 5, 6, 7, 8])   // RESETS = 5, MIX = 6, FILL = 7, ALT = 8 (2026-11-14)
-        XCTAssertEqual(EuclideousTabKind.allCases.map { "\($0)" }, ["rhythm", "riff", "notes", "pool", "listen", "resets", "fill", "alt"])
+        XCTAssertEqual(EuclideousPageTab.allCases.map { $0.rawValue }, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])   // RESETS = 5, MIX = 6, FILL = 7, ALT = 8 (2026-11-14), VELOCITY = 9 (2026-12-08)
+        XCTAssertEqual(EuclideousTabKind.allCases.map { "\($0)" }, ["rhythm", "riff", "notes", "pool", "listen", "resets", "fill", "alt", "velocity"])
     }
     /// Spec 2.5 puts the padlock sp4 after the dice with 36-wide targets: the two targets share 4 pt, and the padlock (later in the stack) owns it. Pinned so the overlap is a known number, not an accident.
     func testTheDiceAndPadlockTargetsShareFourPointsAndNothingElse() {
@@ -230,7 +234,7 @@ final class LaneViewStripTests: XCTestCase {
     }
     /// At exactly the 96 pt floor every tab's LABEL fits the segment. The painter draws the label only (the cluster is unmounted, Paul 2026-11-11) centred and tail-truncated; the widest labels ("EUCLID"/"RESETS"/"ANSWER", 6) fit easily (LANE MODE → MODE, 2026-11-26).
     func testLabelFitsASegmentAtTheFloor() {
-        let S = euclideousLaneStripLayout(width: 863)   // eight segments at the 96 pt floor (ANSWER removed): 8 × 96 + chrome
+        let S = euclideousLaneStripLayout(width: 962)   // nine segments at the 96 pt floor (VELOCITY GRID): 9 × 96 + chrome
         XCTAssertTrue(S.clustersVisible); near(S.segmentWidth, 96)
         for tab in EuclideousPageTab.allCases where tab != .mix {
             XCTAssertLessThanOrEqual(EuclideousLaneStripMetrics.labelWidth(tab.label.count), S.segmentWidth, "\(tab) label (\(tab.label)) fits the 96 pt floor segment")

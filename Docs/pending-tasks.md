@@ -6,13 +6,15 @@ AND add its commit line to CLAUDE.md status. Terse by design — detail lives in
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
 ## ★ VELOCITY GRID (2026-12-08; branch `feature/drum-riff` — NOT on main; ferry `Docs/ferry-velocity-grid.md`, findings `Docs/velocity-grid-findings.md`)
-- **BLOCKING step 6 (0.3 / §2.3 MELODIC):** DRUM VELOCITY TAB's chain is walk × MIX VEL ÷ 127. A MELODIC walk at the interim 100/100 with
-  today's MELODIC MIX VEL default 100 plays 79 — every melodic session quieter. Options: (A, recommended) MELODIC LEVEL/ACCENT default
-  127/127 — a fresh walk is flat 127, × MIX 100 ÷ 127 = 100, byte-identical to today; (B) keep 100/100 and accept 79; (C) MELODIC walk
-  value REPLACES MIX VEL (MIX VEL then does nothing on melodic notes). Steps 6–7 (MELODIC engine + tab, VoiceOver on it) wait on this.
+- DECIDED (Paul 2026-12-08, "A"): MELODIC LEVEL/ACCENT default 127/127 ⇒ a fresh walk × MIX VEL ÷ 127 = MIX VEL, byte-identical. Steps 6–7 built.
 - DECIDE: footer bars are 3 tall with gaps 1.7/3.4 (5-tall bars need 60 of the 41-tall frame; even 3-tall needs 44). Or take the
   8-pt gap above the footer (railsTop − 8) to keep 3-tall bars with the ferry's 2/4 gaps?
-- DECIDE: the tab-strip ninth tab (MELODIC VELOCITY) — fits everywhere (≥ 74.6 pt per tab vs VELOCITY ≈ 62.4); not built until step 6.
+- Built (step 6b): the MELODIC strip has nine tabs (VELOCITY after RIFF; a DRUM session keeps eight). Segments 74.6 (landscape ref) / 76.0
+  (portrait ref); at 1024×768 in the DEBUG build (dice + padlock shown) VELOCITY is 0.1 pt over its 62.3 segment, so strip labels got
+  `.minimumScaleFactor(0.9)` (release fits outright). The strip is now listed under the 96-pt cluster floor up to a 962-pt strip (was 863) — the clusters are unmounted anyway.
+- DECIDE: the MELODIC VELOCITY tab's live note/strip show the part's LAST SENT note and velocity across every output (the last output wins, as DRUM's).
+- DECIDE: the MELODIC walks' anchoring follows DRUM's (host song position / latest ALL reset), NOT the lane's riff restarts or rhythm-pass chains.
+- Note: lane lock doesn't hold the MELODIC velocity-walk fields (riffVel*/stackVel*) either — same gap as DRUM's, see below.
 - Note: the Compact layout's right tab row now carries three grid tabs in MELODIC (RIFF · VELOCITY · STACK) before MUTE/RATCH/(VEL)/CC.
 - Note: the emitter VEL tab (bottom-right, DEBUG-only) is untouched (out of scope).
 - Unread now: `euclideousRiffTileGeometryScaled` (DRUM tile) and the DRUM-lane riff arrow (`drumSeat`) — the riff panel no longer shows in DRUM mode.

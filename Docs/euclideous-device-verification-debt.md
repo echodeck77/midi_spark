@@ -1298,5 +1298,6 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-08 VELOCITY GRID: the eight footer bars (3 tall, gaps 1.7/3.4 — shrunk from the canvas's 5/2/4) read as four lanes of two walks at real size.
 - 2026-12-08 VELOCITY GRID: painting the velocity grid with a finger (touch sets, drag paints across columns) is quick and accurate; one undo undoes the whole stroke.
 - 2026-12-08 VELOCITY GRID: a DRUM session sounds on the default grid 8 3 5 3 7 3 5 3 (was the riff 8 7 6 5 …) and an old DRUM session keeps its walk's direction/LEN/SHIFT/STRIDE/FLIP after reload; the VELOCITY buttons' tile playhead follows each walk.
-- (owed after step 6) VELOCITY GRID: a melody with its velocity walk at a different LEN and EVERY sounds musical, not random.
 - 2026-12-08 DRUM POOL HOLD: holding a POOL cell (DRUM or 1-8) while playing sounds that pitch on every hit of the lane, on that part's outputs, and stops clean on lift; the KIT grid no longer previews on touch.
+- 2026-12-08 VELOCITY GRID: a melody with its velocity walk at a different LEN and EVERY sounds musical, not random; a fresh MELODIC session sounds exactly as before (walks at 127/127).
+- 2026-12-08 VELOCITY GRID: the MELODIC VELOCITY tab (ninth strip tab) — its RIFF / STACK blocks show the last note sent ("64 E4") and its velocity while playing; LEVEL/ACCENT drags change the riff/stack dynamics; VELOCITY's label is legible (not "VELOC…") on a 1024×768 iPad and the DEBUG build.

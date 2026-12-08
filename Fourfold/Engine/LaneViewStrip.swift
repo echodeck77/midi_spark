@@ -12,7 +12,7 @@ import Foundation
 /// The tab all four lane cards show. MIX is the sixth: whatever is lit is what you see. ANSWER FERRY (2026-11-02): LISTEN is renamed ANSWER (the case keeps its code name `.listen`) and POOL joins between NOTES and ANSWER:
 /// INPUTS · EUCLID · RIFF · STACK · RESETS · ANSWER · MIX (display order in `euclideousPageTabOrder`; RESETS moved after RIFF + STACK, Paul 2026-11-19). The raw values are coupled with `EuclideousTabKind` and the page's `EuclideousLaneTab` — reorder all three together. RESETS (2026-11-11) = rawValue 5 in all three; MIX moved to 6 so it stays the one tab with no `front` (the backs).
 enum EuclideousPageTab: Int, CaseIterable, Equatable {
-    case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, mix = 6, fill = 7, alt = 8   // FILL (2026-11-13) rawValue 7; ALT (2026-11-14) rawValue 8 in all three coupled enums (mix stays 6 as the only front-less tab); display position is set by `euclideousPageTabOrder`
+    case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, mix = 6, fill = 7, alt = 8, velocity = 9   // VELOCITY GRID (2026-12-08): the MELODIC VELOCITY tab after RIFF (a DRUM session's VELOCITY is `.riff`, so `.velocity` is MELODIC-only) · FILL (2026-11-13) rawValue 7; ALT (2026-11-14) rawValue 8 in all three coupled enums (mix stays 6 as the only front-less tab); display position is set by `euclideousPageTabOrder`
     /// The page opens on the MODE tab (`.pool`), never on MIX (the tab is not saved, so every open is this). (Paul 2026-11-27: was `.rhythm`.)
     static let opening: EuclideousPageTab = .pool
     /// The front tab this page tab shows on the cards; nil for MIX (the backs). RESETS is a front tab (rawValue 5 → `EuclideousTabKind.resets`).
@@ -26,11 +26,12 @@ enum EuclideousPageTab: Int, CaseIterable, Equatable {
         // Paul 2026-12-08 (supersedes DRUM KIT TAB §4.3's KIT / SWAP): in DRUM mode POOL stays POOL (as MELODIC) and the stack's tab reads KIT.
         if drum, self == .riff { return "Velocity" }
         if drum, self == .notes { return "Kit" }
-        switch self { case .rhythm: return "Euclid"; case .riff: return "Riff"; case .notes: return "Stack"; case .pool: return "Pool"; case .listen: return "Answer"; case .resets: return "Resets"; case .mix: return "Mix"; case .fill: return "Fill"; case .alt: return "Alt" }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (Paul 2026-12-06); both cases keep their code names `.rhythm` / `.pool`, so the rawValue coupling is untouched; ALT (2026-11-14)
+        if self == .velocity { return "Velocity" }
+        switch self { case .rhythm: return "Euclid"; case .riff: return "Riff"; case .notes: return "Stack"; case .pool: return "Pool"; case .listen: return "Answer"; case .resets: return "Resets"; case .mix: return "Mix"; case .fill: return "Fill"; case .alt: return "Alt"; case .velocity: return "Velocity" }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (Paul 2026-12-06); both cases keep their code names `.rhythm` / `.pool`, so the rawValue coupling is untouched; ALT (2026-11-14)
     }
 }
 /// The LEFT-TO-RIGHT order the strip draws its segments (Paul 2026-11-05: INPUTS first, before RHYTHM). This is DELIBERATELY separate from the raw values — `.pool`'s rawValue (3) still drives the `.front` / `EuclideousTabKind` coupling and must not move; only the display position changes.
-let euclideousPageTabOrder: [EuclideousPageTab] = [.pool, .rhythm, .riff, .notes, .resets, .fill, .listen, .alt, .mix]   // RESETS moved after RIFF + STACK (Paul 2026-11-19); FILL after STACK (2026-11-13); ALT between ANSWER and MIX (2026-11-14)
+let euclideousPageTabOrder: [EuclideousPageTab] = [.pool, .rhythm, .riff, .velocity, .notes, .resets, .fill, .listen, .alt, .mix]   // VELOCITY GRID §3.2: VELOCITY after RIFF (MELODIC only — filtered in a DRUM session)   // RESETS moved after RIFF + STACK (Paul 2026-11-19); FILL after STACK (2026-11-13); ALT between ANSWER and MIX (2026-11-14)
 
 /// ANSWER tab REMOVED from the strip (Paul 2026-11-25): the ANSWER (`.listen`) tab no longer shows in ANY build (it was dev-only since 2026-11-16, hidden in release). The engine is untouched, so a saved document's ANSWER
 /// (CYCLE / TRADE / COPY / FILL) settings still PLAY; only the editing tab is gone. The `.listen` case stays in all three coupled enums (rawValue coupling + saved-document playback); `euclideousPageTabOrder` keeps it (the raw order) and `euclideousLaneStripOrder` filters it out. Flip to `true` to bring the editor back.
@@ -49,8 +50,9 @@ let euclideousReelVisible = false
 let euclideousVelocityTabVisible = false
 #endif
 /// The strip's left-to-right tabs with ANSWER dropped when it is hidden (release) — the ONE list the layout's segment count, the painter's per-segment tab and the tap mapping all read, so they can never disagree. `answerVisible` is a parameter only so the tests can check both builds.
-func euclideousLaneStripOrder(answerVisible: Bool = euclideousAnswerTabVisible) -> [EuclideousPageTab] {
-    answerVisible ? euclideousPageTabOrder : euclideousPageTabOrder.filter { $0 != .listen }
+/// VELOCITY GRID §3.2: a DRUM session drops `.velocity` (its VELOCITY is `.riff`, the DRUM VELOCITY TAB) — MELODIC 9 tabs, DRUM 8.
+func euclideousLaneStripOrder(answerVisible: Bool = euclideousAnswerTabVisible, drum: Bool = false) -> [EuclideousPageTab] {
+    euclideousPageTabOrder.filter { (answerVisible || $0 != .listen) && !(drum && $0 == .velocity) }
 }
 
 /// What a tap on the strip does: nothing when the segment is already selected; otherwise the new tab, which ALWAYS
@@ -66,7 +68,7 @@ func euclideousPageTabTap(current: EuclideousPageTab, tapped: EuclideousPageTab)
 }
 /// Which tab a random card's selector starts on when random mode begins: the page tab, or RHYTHM when the page tab is POOL, ANSWER or MIX (random mode throws RHYTHM, RIFF or NOTES).
 func euclideousRandomStartTab(_ tab: EuclideousPageTab) -> EuclideousRandomTab {
-    switch tab { case .rhythm: return .rhythm; case .riff: return .riff; case .notes: return .notes; case .pool, .listen, .resets, .mix, .fill, .alt: return .rhythm }
+    switch tab { case .rhythm: return .rhythm; case .riff: return .riff; case .notes: return .notes; case .pool, .listen, .resets, .mix, .fill, .alt, .velocity: return .rhythm }
 }
 
 /// What a touch on a strip TAB (a RHYTHM · RIFF · NOTES · LISTEN segment, or MIX) does (TAB STRIP §6): ordinarily it selects the tab; while random mode is on it finishes random mode, and while lock mode is on it finishes lock mode —
@@ -188,7 +190,7 @@ func euclideousLaneStripSegmentContent(segment: CGRect, tab: EuclideousPageTab, 
 
 /// The shape a tab's cluster draws: RIFF square, NOTES bar, POOL and ANSWER circles; RHYTHM and MIX have none. (The same shapes as the lane tab-row glyphs had, at the strip's size.)
 func euclideousLaneStripShape(_ tab: EuclideousPageTab) -> EuclideousGlyphShape {
-    switch tab { case .riff: return .square; case .notes: return .bar; case .pool, .listen: return .circle; case .rhythm, .resets, .mix, .fill, .alt: return .none }
+    switch tab { case .riff: return .square; case .notes: return .bar; case .pool, .listen: return .circle; case .rhythm, .resets, .mix, .fill, .alt, .velocity: return .none }
 }
 /// The four lanes' glyph states for a tab — one call of the clarity pass's glyph-state function per lane (`euclideousTabGlyph`, Derivations.swift), never a second derivation. Empty for RHYTHM and MIX.
 func euclideousLaneStripGlyphs(tab: EuclideousPageTab, lines: [EuclidLine], planMode: MidiMode = .add) -> [EuclideousTabGlyph] {

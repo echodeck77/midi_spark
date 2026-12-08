@@ -800,8 +800,8 @@ enum EuclideousLaneTab: Int, CaseIterable {
     // not added alongside); `EuclidLine.mask`/`EuclidLineMask`/`runEuclidLine`'s own mask-application code
     // are all untouched, just never reachable from the UI and never fed a genuinely-enabled mask by the
     // one call site that used to (see Router.swift's own call-site comment).
-    case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8   // ANSWER FERRY: POOL joined, LISTEN is ANSWER on screen (the case keeps its code name); RESETS added 2026-11-11, FILL 2026-11-13, ALT 2026-11-14 (rawValues 7, 8 past MIX's 6); coupled by raw value with EuclideousTabKind / EuclideousPageTab
-    var label: String { switch self { case .rhythm: "EUCLID"; case .riff: "RIFF"; case .notes: "NOTES"; case .pool: "POOL"; case .listen: "ANSWER"; case .resets: "RESETS"; case .fill: "FILL"; case .alt: "ALT" } }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (Paul 2026-12-06)
+    case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8, velocity = 9   // VELOCITY GRID (2026-12-08): the MELODIC VELOCITY tab, rawValue 9 in all three coupled enums · ANSWER FERRY: POOL joined, LISTEN is ANSWER on screen (the case keeps its code name); RESETS added 2026-11-11, FILL 2026-11-13, ALT 2026-11-14 (rawValues 7, 8 past MIX's 6); coupled by raw value with EuclideousTabKind / EuclideousPageTab
+    var label: String { switch self { case .rhythm: "EUCLID"; case .riff: "RIFF"; case .notes: "NOTES"; case .pool: "POOL"; case .listen: "ANSWER"; case .resets: "RESETS"; case .fill: "FILL"; case .alt: "ALT"; case .velocity: "VELOCITY" } }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (Paul 2026-12-06)
 }
 
 /// STACK BREAK (2026-10-25, crash `FourfoldAU-2026-10-25-213535.ips`): the extension's main thread has a 1 MB stack and building the page eagerly nests
@@ -4496,6 +4496,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         .offset(y: stripShown ? stripH + sp4 : 0)
                 }
             }
+        case .velocity:
+            // VELOCITY GRID §3.2 (2026-12-08): the MELODIC VELOCITY tab — DRUM VELOCITY TAB's tab frame for frame with RIFF / STACK (the view reads the lane's mode).
+            drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
         case .riff:
             // DRUM RIFF ferry (2026-12-05 §3): a DRUM lane's RIFF tab is the host-clock dynamics editor (live, not the inert dimmed
             // melodic tab the DRUM LANE STRIP ferry left). A MELODIC lane keeps the melodic tab + its source-picker overlay.
@@ -7018,14 +7021,19 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
     }
 
-    private func drumVelWalk(_ line: EuclidLine, kit: Bool) -> EuclideousDrumWalk { kit ? line.kitWalk : line.drumWalk }
-    /// §3.3 the drum's note: DRUM = the lane's drum; KIT = the kit drum that sounded last, else kit drum 1.
-    private func drumVelNote(_ idx: Int, _ line: EuclidLine, kit: Bool, live: Int?) -> Int {
+    /// VELOCITY GRID §2.3/§3.2: the lane's two walks — DRUM/KIT on a DRUM lane, RIFF/STACK on a MELODIC one.
+    private func drumVelWalk(_ line: EuclidLine, kit: Bool) -> EuclideousDrumWalk { let w = euclideousVelocityLaneWalks(line); return kit ? w.second : w.first }
+    private func velPartName(_ line: EuclidLine, kit: Bool) -> String { euclideousVelPartName(drum: line.laneModeResolved == .drum, second: kit) }
+    private func velPartSpoken(_ line: EuclidLine, kit: Bool) -> String { euclideousVelPartSpoken(drum: line.laneModeResolved == .drum, second: kit) }
+    /// §3.3 the drum's note: DRUM = the lane's drum; KIT = the kit drum that sounded last, else kit drum 1. VELOCITY GRID §3.2: on a MELODIC lane the
+    /// RIFF / STACK note that sounded last ("64 E4"), nil (shown "–") before any.
+    private func drumVelNote(_ idx: Int, _ line: EuclidLine, kit: Bool) -> Int? {
+        if line.laneModeResolved != .drum { return drumLiveVel.partNote(lane: idx, kit: kit) }
         if !kit { return Int(euclideousDrumNote(line, lane: idx)) }
-        if let n = live { return n }
+        if let n = drumLiveVel.kitNote(lane: idx) { return n }
         let k = laneKit(idx); return k.isEmpty ? 38 : Int(k[0])
     }
-    private func drumVelNoteText(_ n: Int) -> String { "\(n) \(euclideousNoteViewName(UInt8(max(0, min(127, n))), flatKey: false))" }
+    private func drumVelNoteText(_ n: Int?) -> String { n.map { "\($0) \(euclideousNoteViewName(UInt8(max(0, min(127, $0))), flatKey: false))" } ?? "–" }
     /// The live strips / tiles redraw at 30 Hz only while the transport runs (a TimelineView over the polled `drumLiveVel`).
     private var drumVelSchedule: PeriodicTimelineSchedule { .periodic(from: .now, by: (clock.playing && viewAppeared) ? 1.0 / 30 : 3600) }   // review 2026-12-08: paused while the plugin UI is off screen, like `pulseLive`
     /// §2.1 on the UI clock — the column `walk` plays now, anchored as the engine anchors it; -1 while the lane isn't running.
@@ -7052,10 +7060,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func drumVelStripRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, kit: Bool, L: EuclideousDrumVelTabLayout) -> some View {
         TimelineView(drumVelSchedule) { _ in
             let v = drumLiveVel.velocity(lane: idx, kit: kit)
-            let note = drumVelNote(idx, line, kit: kit, live: kit ? drumLiveVel.kitNote(lane: idx) : nil)
+            let note = drumVelNote(idx, line, kit: kit)
             ZStack(alignment: .topLeading) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(kit ? "KIT" : "DRUM").font(.system(size: L.nameFont, weight: .heavy, design: .monospaced)).tracking(L.nameFont * 0.16)
+                    Text(velPartName(line, kit: kit)).font(.system(size: L.nameFont, weight: .heavy, design: .monospaced)).tracking(L.nameFont * 0.16)
                         .foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1).frame(height: L.stripNameLineH)
                     Text(drumVelNoteText(note)).font(.system(size: L.noteFont, weight: .bold, design: .monospaced))
                         .foregroundColor(Color(hex: 0xA3A4AA)).lineLimit(1).frame(height: L.stripNameLineH)
@@ -7080,7 +7088,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
             .frame(width: L.stripRow.width, height: L.stripRow.height, alignment: .topLeading)   // pin top-left (a TimelineView centres a narrower child)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(v.map { "\(kit ? "Kit" : "Drum") velocity \($0)" } ?? "\(kit ? "Kit" : "Drum") velocity")   // §5.2 static text
+            .accessibilityLabel(v.map { "\(velPartSpoken(line, kit: kit)) velocity \($0)" } ?? "\(velPartSpoken(line, kit: kit)) velocity")   // §5.2 static text · VELOCITY GRID §5.4 Riff/Stack
             .accessibilityAddTraits(.isStaticText)
         }
     }
@@ -7127,7 +7135,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .onEnded { _ in drumVelDragStart[key] = nil; drumVelLastEnd = (key, Date()) })
         .simultaneousGesture(TapGesture(count: 2).onEnded { reset() })
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(kit ? "Kit" : "Drum") \(accentRow ? "accent" : "level")")   // §5.1
+        .accessibilityLabel("\(euclideousVelPartSpoken(drum: idx < lines.count ? lines[idx].laneModeResolved == .drum : true, second: kit)) \(accentRow ? "accent" : "level")")   // §5.1 · VELOCITY GRID §5.4
         .accessibilityValue("\(value)")
         .accessibilityAdjustableAction { dir in
             switch dir {
@@ -7149,10 +7157,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 RoundedRectangle(cornerRadius: 7).fill(Color(hex: 0x18191C))
                 TimelineView(drumVelSchedule) { tl in
                     let cur = drumWalkLiveColumn(line, w, at: tl.date)
-                    let note = drumVelNote(idx, line, kit: kit, live: kit ? drumLiveVel.kitNote(lane: idx) : nil)
+                    let note = drumVelNote(idx, line, kit: kit)
                     ZStack(alignment: .topLeading) {
                         HStack(spacing: 5) {
-                            Text(kit ? "KIT" : "DRUM").font(.system(size: L.nameFont, weight: .heavy, design: .monospaced)).tracking(L.nameFont * 0.16).foregroundColor(Color(hex: 0xF2F4F7))
+                            Text(velPartName(line, kit: kit)).font(.system(size: L.nameFont, weight: .heavy, design: .monospaced)).tracking(L.nameFont * 0.16).foregroundColor(Color(hex: 0xF2F4F7))
                             Text(drumVelNoteText(note)).font(.system(size: L.noteFont, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: 0xA3A4AA))
                             Spacer(minLength: 0)
                             Text("\(w.level)–\(w.accent)").font(.system(size: L.gridFont, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
@@ -7293,7 +7301,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
             .frame(width: L.tile.width, height: L.tile.height).offset(x: L.tile.minX, y: L.tile.minY)
             VStack(alignment: .leading, spacing: 1) {
-                Text(kit ? "KIT" : "DRUM").font(.system(size: L.buttonNameFont, weight: .heavy)).tracking(L.buttonNameFont * 0.14).foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1)
+                Text(velPartName(line, kit: kit)).font(.system(size: L.buttonNameFont, weight: .heavy)).tracking(L.buttonNameFont * 0.14).foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1)
                 Text(euclideousDrumWalkSummary(w)).font(.system(size: L.summaryFont, weight: .bold)).foregroundColor(Color(hex: 0x8A909A)).lineLimit(1)
             }
             .frame(width: L.buttonColumn.width, height: L.buttonColumn.height, alignment: .leading).offset(x: L.buttonColumn.minX)
@@ -7306,7 +7314,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             drumVelOpen[idx] = euclideousDrumVelOpenAfterTap(drumVelOpen[idx], kit: kit)   // §3.7 open / close / switch
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(euclideousDrumWalkSpoken(kit: kit, w))   // §5.3
+        .accessibilityLabel(euclideousDrumWalkSpoken(kit: kit, w, drum: line.laneModeResolved == .drum))   // §5.3 · VELOCITY GRID §5.4
         .accessibilityValue(open ? "expanded" : "collapsed")
         .accessibilityAddTraits(.isButton)
     }
@@ -12945,6 +12953,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tab == .ratch ? emitterRatchetTabAccessibilityLabel() : (tab == .velocity ? emitterVelocityTabAccessibilityLabel() : (tab == .cc ? "C C emitters" : tab.label.capitalized)))   // §8.1 (RATCH): "Ratchet"; VELOCITY: "Velocity"; CC: spoken "C C"
                 .accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)   // SwiftUI has no tab trait; button + selected, like the lane tabs
+                .accessibilityIdentifier("emitterTab.\(tab)")   // VELOCITY GRID: "Velocity" is also the panel tab and the MELODIC strip tab (§5.1/§5.4) — UI tests reach this one by id
             }
         }
         .frame(width: width, height: height)

@@ -122,7 +122,7 @@ final class Kernel {
     /// EMITTER RATCHET §3.10: each output's pattern index at its most recent emitter hit, one byte per output A…D (0xFF = none yet) — a plain word the render thread rewrites and the page's 30 Hz poll reads, like the lock snap seq.
     func emitterIndexPacked() -> UInt32 { router.emitterIndexLive }
     func emitterVelIndexPacked() -> UInt32 { router.emitterVelIndexLive }
-    func drumLiveVelPacked() -> (vel: UInt64, kitNotes: UInt32) { (router.drumLiveVel, router.drumLiveKitNotes) }   // DRUM VELOCITY TAB §2.6   // VELOCITY tab (2026-11-03): each output's velocity-pattern index for the strip's current slot
+    func drumLiveVelPacked() -> (vel: UInt64, kitNotes: UInt32, notes: UInt64) { (router.drumLiveVel, router.drumLiveKitNotes, router.liveNotes) }   // VELOCITY GRID §3.2: + every part's last note   // DRUM VELOCITY TAB §2.6   // VELOCITY tab (2026-11-03): each output's velocity-pattern index for the strip's current slot
     func emitterCCValuePacked() -> UInt32 { router.ccValueLive }   // CC tab (Nov 2026): each output's current CC value for the trace (0xFF = none)
     func euclideousAllNotesOffRequest() { euclideousAllNotesOffRequested = true }
     // MULTI-SCENE: a clean one-shot voice flush on a scene SWITCH — closes the old scene's sounding notes so

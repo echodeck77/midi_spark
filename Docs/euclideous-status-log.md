@@ -13131,3 +13131,13 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
   walk's velocity × MIX VEL. Live word `euclideousDrumAuditionLive` (Kernel → `Router.process`), read in the drum block; the Router cuts the
   lane's voices on every change (no stuck note on lift). PLAY DRUM/KIT, FILL, the second drum and REPEAT's latch are bypassed while held.
   Proof: `DrumVelocityTabTests.testPoolHoldPlaysTheHeldPitchOnEveryHit`; golden unchanged; alloc 0.
+- 2026-12-08 VELOCITY GRID steps 6–7 (Paul's decision A — MELODIC LEVEL/ACCENT default 127/127, byte-identical). ENGINE (6a):
+  `SnapParams.melVelSnap` (`EuclideousMelVelSnap`, 8 fixed entries lane·2+part, a walk at 127/127 is inactive) read by
+  `Router.euclideousMelWalkScaled` — riff notes × the RIFF walk, stack notes (incl. GAP) × the STACK walk, then × the part's MIX VEL or ALT VEL
+  ÷ 127; NOTE mode and TRADE onto a melodic lane too; RATCH/FILL follow the struck value. TAB (6b): `EuclideousPageTab.velocity` (rawValue 9 in
+  all three coupled enums), strip order POOL · EUCLID · RIFF · VELOCITY · STACK · … in MELODIC (`euclideousLaneStripOrder(drum:)` drops it in DRUM,
+  where VELOCITY is `.riff`). The tab is `drumVelTabContent` frame for frame; it reads the lane's mode: names RIFF/STACK
+  (`euclideousVelPartName/Spoken`), edits `euclideousDrumVelApply`/`euclideousDrumWalkApply` → `euclideousMelodicWalkApply` write riffVel*/stackVel*,
+  the note shown is the part's last sent note (new live word `Router.liveNotes`, polled with `drumLiveVel`, which now publishes MELODIC parts
+  too; a lane changing mode clears its bytes). VoiceOver (7): "Riff/Stack velocity n", "Riff level", "Riff walk, forward, every …".
+  Proofs: `VelocityGridMelodicTests` (11–14 + spoken), strip tests at 9 tabs; golden/golden-keep unchanged; `--alloc` zero.

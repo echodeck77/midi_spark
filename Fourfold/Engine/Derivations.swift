@@ -6109,7 +6109,7 @@ func euclideousPartPlayFlash(notes: [NoteRollNote], nowBeat: Double, tempo: Doub
 // `euclideousNotesLayerIsOn`, LISTEN a lit row) — and a 1.5 pt outline when off. The MIX pad's label wears the same glyph in the same state, and `euclideousMixLayerIsOff` is the ONE on/off both read.
 
 /// The five lane-card tabs, in tab order (the page's `EuclideousLaneTab` has the same raw values). ANSWER ferry: POOL joined between NOTES and ANSWER (`.listen`, renamed in the UI only).
-enum EuclideousTabKind: Int, CaseIterable { case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8 }   // RESETS (2026-11-11) / FILL (2026-11-13) / ALT (2026-11-14): front tabs with no cluster glyph (shape .none), coupled by rawValue to EuclideousPageTab / EuclideousLaneTab (7, 8 skip MIX's 6, which has no front)
+enum EuclideousTabKind: Int, CaseIterable { case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8, velocity = 9 }   // VELOCITY GRID (2026-12-08): velocity = 9   // RESETS (2026-11-11) / FILL (2026-11-13) / ALT (2026-11-14): front tabs with no cluster glyph (shape .none), coupled by rawValue to EuclideousPageTab / EuclideousLaneTab (7, 8 skip MIX's 6, which has no front)
 enum EuclideousGlyphShape: Equatable { case none, square, bar, circle }
 // LISTEN REBUILT (2026-10-23): the old `.anyLane` case (the AVOID-ANY quartered circle) is retired — the
 // new model has exactly one source lane, never "any lane".
@@ -6129,7 +6129,7 @@ func euclideousListenSource(_ line: EuclidLine, lane: Int) -> EuclideousListenSo
 /// §5.3. `lane` is the lane the tab row belongs to (RIFF and NOTES fill in its colour).
 func euclideousTabGlyph(tab: EuclideousTabKind, line: EuclidLine, lane: Int, planMode: MidiMode = .add) -> EuclideousTabGlyph {
     switch tab {
-    case .rhythm, .resets, .fill, .alt: return EuclideousTabGlyph(shape: .none, on: true, fill: .lane(lane))   // RESETS / FILL / ALT: shape .none, so the strip never draws a cluster for it (like RHYTHM)
+    case .rhythm, .resets, .fill, .alt, .velocity: return EuclideousTabGlyph(shape: .none, on: true, fill: .lane(lane))   // RESETS / FILL / ALT: shape .none, so the strip never draws a cluster for it (like RHYTHM)
     case .riff:   return EuclideousTabGlyph(shape: .square, on: !euclideousMixLayerIsOff(line, notes: false), fill: .lane(lane))
     case .notes:  return EuclideousTabGlyph(shape: .bar, on: !euclideousMixLayerIsOff(line, notes: true), fill: .lane(lane))
     case .pool:   return EuclideousTabGlyph(shape: .circle, on: euclideousPoolGlyphLit(line, planMode: planMode), fill: .lane(lane))   // INPUTS ferry 3.7: lit when the lane's CANON delay is not 0, any of its SOURCES chips is off or its MIDI mode (its own, else the document's) is not ADD
@@ -6205,6 +6205,8 @@ func euclideousTabAccessibilityLabel(tab: EuclideousTabKind, lines: [EuclidLine]
         return "Fill"
     case .alt:
         return "Alt"
+    case .velocity:
+        return "Velocity"   // VELOCITY GRID §3.2
     }
 }
 
@@ -15188,10 +15190,12 @@ func euclideousDrumWalkSummary(_ w: EuclideousDrumWalk) -> String {
     return s
 }
 /// §5.3 VoiceOver: "Drum riff, forward, every sixteenth[, flip]".
-func euclideousDrumWalkSpoken(kit: Bool, _ w: EuclideousDrumWalk) -> String {
+func euclideousDrumWalkSpoken(kit: Bool, _ w: EuclideousDrumWalk, drum: Bool = true) -> String {
     let dir: String = { switch w.direction { case .reverse: return "backward"; case .pendulum, .pingpong: return "ping-pong"; default: return "forward" } }()
     let every: String = { switch w.every { case .s16: return "sixteenth"; case .s8: return "eighth"; case .s4: return "quarter"; case .s2: return "half"; case .bar: return "bar" } }()
-    return "\(kit ? "Kit" : "Drum") riff, \(dir), every \(every)" + (w.flip ? ", flip" : "")
+    // VELOCITY GRID §5.4: a MELODIC lane says "Riff walk" / "Stack walk" ("Riff riff" would read oddly).
+    let name = drum ? "\(kit ? "Kit" : "Drum") riff" : "\(kit ? "Stack" : "Riff") walk"
+    return "\(name), \(dir), every \(every)" + (w.flip ? ", flip" : "")
 }
 
 /// DRUM VELOCITY TAB decision 2 (Paul 2026-12-08): MIX VEL (or an ALT VEL) applies AFTER §2.2 on a DRUM lane: v × mix ÷ 127, halves up, 1…127.
@@ -15204,6 +15208,12 @@ func euclideousDrumWalkSpoken(kit: Bool, _ w: EuclideousDrumWalk) -> String {
 final class DrumLiveVelModel {
     var packed: UInt64 = 0
     var kitNotes: UInt32 = 0xFFFF_FFFF
+    var partNotes: UInt64 = ~0   // VELOCITY GRID §3.2: every part's last sent note (byte lane·2 + part), 0xFF = none
+    /// VELOCITY GRID §3.2: the last note `lane`'s RIFF/DRUM (kit false) or STACK/KIT part sent; nil before any.
+    func partNote(lane: Int, kit: Bool) -> Int? {
+        guard lane >= 0, lane < 4 else { return nil }
+        let n = Int((partNotes >> UInt64(8 * (lane * 2 + (kit ? 1 : 0)))) & 0xFF); return n == 0xFF ? nil : n
+    }
     /// The last sent velocity for `lane`'s DRUM (kit false) or KIT part; nil before any.
     func velocity(lane: Int, kit: Bool) -> Int? {
         guard lane >= 0, lane < 4 else { return nil }
@@ -15352,19 +15362,26 @@ func euclideousDrumVelBand(level: Int, accent: Int, width: CGFloat, minWidth: CG
 }
 
 /// §3.4 one slider's write — the value, pushing the other within 1…127 (`kit` picks the pair, `accentRow` the slider).
+/// VELOCITY GRID §3.2: on a MELODIC lane `kit` false is RIFF, true is STACK (the same tab, frame for frame).
 func euclideousDrumVelApply(_ l: inout EuclidLine, kit: Bool, accentRow: Bool, value v: Int) {
-    let lv = kit ? l.kitVelLevelResolved : l.drumVelLevelResolved, av = kit ? l.kitVelAccentResolved : l.drumVelAccentResolved
-    let r = accentRow ? euclideousDrumVelSetAccent(v, level: lv, accent: av) : euclideousDrumVelSetLevel(v, level: lv, accent: av)
-    if kit { l.kitVelLevel = r.level; l.kitVelAccent = r.accent } else { l.drumVelLevel = r.level; l.drumVelAccent = r.accent }
+    let w = kit ? euclideousVelocityLaneWalks(l).second : euclideousVelocityLaneWalks(l).first
+    let r = accentRow ? euclideousDrumVelSetAccent(v, level: w.level, accent: w.accent) : euclideousDrumVelSetLevel(v, level: w.level, accent: w.accent)
+    if l.laneModeResolved == .drum {
+        if kit { l.kitVelLevel = r.level; l.kitVelAccent = r.accent } else { l.drumVelLevel = r.level; l.drumVelAccent = r.accent }
+    } else {
+        if kit { l.stackVelLevel = r.level; l.stackVelAccent = r.accent } else { l.riffVelLevel = r.level; l.riffVelAccent = r.accent }
+    }
 }
 /// §3.4 double-tap / VoiceOver "Reset": that drum's pair back to §1.2's defaults.
 func euclideousDrumVelReset(_ l: inout EuclidLine, kit: Bool) {
+    if l.laneModeResolved != .drum { if kit { l.stackVelLevel = nil; l.stackVelAccent = nil } else { l.riffVelLevel = nil; l.riffVelAccent = nil }; return }   // VELOCITY GRID: MELODIC ⇒ 127/127
     if kit { l.kitVelLevel = nil; l.kitVelAccent = nil } else { l.drumVelLevel = nil; l.drumVelAccent = nil }
 }
 /// §3.6 the open grid's controls — each writes ONLY its walk's field (DRUM = drumVel* (VELOCITY GRID §1.2; was the riff's own), KIT = kitRiff*).
 /// The riff itself is never written from this tab now.
 enum EuclideousDrumWalkEdit { case direction(RiffDir), every(EuclideousDrumRiffEvery), length(Int), shift(Int), stride(Int), toggleFlip }
 func euclideousDrumWalkApply(_ l: inout EuclidLine, kit: Bool, _ e: EuclideousDrumWalkEdit) {
+    if l.laneModeResolved != .drum { euclideousMelodicWalkApply(&l, stack: kit, e); return }   // VELOCITY GRID §3.2: RIFF / STACK walks
     switch e {
     case .direction(let d): if kit { l.kitRiffDirection = d } else { l.drumVelDirection = d }
     case .every(let v): if kit { l.kitRiffEvery = v } else { l.drumRiffEvery = v }
@@ -15374,6 +15391,22 @@ func euclideousDrumWalkApply(_ l: inout EuclidLine, kit: Bool, _ e: EuclideousDr
     case .toggleFlip: if kit { l.kitRiffFlip = !l.kitRiffFlipResolved } else { l.drumVelFlip = !l.drumVelFlipResolved }
     }
 }
+/// VELOCITY GRID §1.3/§3.2: the MELODIC RIFF (stack false) or STACK walk's controls — each writes only that walk's field.
+func euclideousMelodicWalkApply(_ l: inout EuclidLine, stack: Bool, _ e: EuclideousDrumWalkEdit) {
+    let w = stack ? l.stackVelWalk : l.riffVelWalk
+    switch e {
+    case .direction(let d): if stack { l.stackVelDirection = d } else { l.riffVelDirection = d }
+    case .every(let v): if stack { l.stackVelEvery = v } else { l.riffVelEvery = v }
+    case .length(let v): let n = max(1, min(8, v)); if stack { l.stackVelLen = n } else { l.riffVelLen = n }
+    case .shift(let v): let s = ((v % 8) + 8) % 8; if stack { l.stackVelShift = s } else { l.riffVelShift = s }
+    case .stride(let v): let s = max(1, min(7, v)); if stack { l.stackVelStride = s } else { l.riffVelStride = s }
+    case .toggleFlip: if stack { l.stackVelFlip = !w.flip } else { l.riffVelFlip = !w.flip }
+    }
+}
+/// VELOCITY GRID §3.2/§5.4: the tab's part names — DRUM/KIT on a DRUM lane, RIFF/STACK on a MELODIC one (`spoken` for VoiceOver).
+func euclideousVelPartName(drum: Bool, second: Bool) -> String { drum ? (second ? "KIT" : "DRUM") : (second ? "STACK" : "RIFF") }
+func euclideousVelPartSpoken(drum: Bool, second: Bool) -> String { drum ? (second ? "Kit" : "Drum") : (second ? "Stack" : "Riff") }
+
 /// §3.7 a tap on a grid button: open it, close it when it's the open one, switch from the other. 0 closed · 1 DRUM · 2 KIT.
 func euclideousDrumVelOpenAfterTap(_ open: Int, kit: Bool) -> Int { let me = kit ? 2 : 1; return open == me ? 0 : me }
 

@@ -441,8 +441,12 @@ final class Router {
     /// in `emitOneOutput`, read by the 30 Hz poll. `drumLiveKitNotes` = each lane's last KIT note (byte per lane, 0xFF = none yet).
     private(set) var drumLiveVel: UInt64 = 0
     private(set) var drumLiveKitNotes: UInt32 = 0xFFFF_FFFF
+    /// VELOCITY GRID §3.2 (2026-12-08): every lane's last SENT note per part — byte (lane·2 + 0 RIFF/DRUM, 1 STACK/KIT), 0xFF = none yet. `drumLiveVel`
+    /// now publishes MELODIC lanes too (the RIFF and STACK blocks of the MELODIC VELOCITY tab read both words).
+    private(set) var liveNotes: UInt64 = ~0
+    private var liveKitMask: UInt8 = 0   // which lanes were DRUM last window — a lane that changes mode starts its strips over
     /// DRUM VELOCITY TAB §2.6 (adversarial review 2026-12-08): a transport edge or a session/preset load starts the strips over ("–", kit drum 1).
-    private func resetDrumLive() { drumLiveVel = 0; drumLiveKitNotes = 0xFFFF_FFFF }
+    private func resetDrumLive() { drumLiveVel = 0; drumLiveKitNotes = 0xFFFF_FFFF; liveNotes = ~0 }
     /// DRUM VELOCITY TAB §2.1/§2.2: lane `x`'s DRUM and KIT walk velocities (before MIX VEL) at musical `beat` — the ONE engine reader, used by the
     /// lane's own drum block and by an ANSWER TRADE landing on a DRUM lane, so both play the same column.
     /// VELOCITY GRID §1.2/§2.1: both walks are their own baked fields, and the rank at a column is the session velocity `grid`'s level (1…8) —
@@ -2204,10 +2208,12 @@ final class Router {
         }
         // DRUM VELOCITY TAB §2.6: publish the velocity actually sent (after MIX VEL, SWELL, the per-output accent and any kit stage) for a DRUM lane's
         // DRUM part (bus even: main, FILL MAIN/3RD) or KIT part (bus odd: swap, layer, FILL 2ND). The last output to take the strike wins.
-        if euclideous, euclideousStrikeLane >= 0, euclideousStrikeLane < 4, euclideousKit.kitOn(Int(euclideousStrikeLane)), (bus >> 1) == Int(euclideousStrikeLane) {
+        // VELOCITY GRID §3.2: a MELODIC lane publishes too (RIFF part bus even, STACK part odd), with each part's last note in `liveNotes`.
+        if euclideous, euclideousStrikeLane >= 0, euclideousStrikeLane < 4, (bus >> 1) == Int(euclideousStrikeLane) {
             let li = Int(euclideousStrikeLane), sh = UInt64(8 * (li * 2 + (bus & 1)))
             drumLiveVel = (drumLiveVel & ~(UInt64(0xFF) << sh)) | (UInt64(velOn) << sh)
-            if bus & 1 == 1 { let ns = UInt32(8 * li); drumLiveKitNotes = (drumLiveKitNotes & ~(UInt32(0xFF) << ns)) | (UInt32(note & 0x7F) << ns) }
+            liveNotes = (liveNotes & ~(UInt64(0xFF) << sh)) | (UInt64(note & 0x7F) << sh)
+            if euclideousKit.kitOn(li), bus & 1 == 1 { let ns = UInt32(8 * li); drumLiveKitNotes = (drumLiveKitNotes & ~(UInt32(0xFF) << ns)) | (UInt32(note & 0x7F) << ns) }
         }
         // HOCKET §7.3: a strike by a part of a LIT rule joins a sounding key instead of re-articulating it (never a legato hold — those are tracked per slot; unreachable in production, gate max 0.99).
         // A strike joins a sounding key when its PART is in a lit rule, or when a note group is sounding on that very key at that time (an unlit part's note that lands on a lit part's — on ALL, and on any output the two share
@@ -6711,10 +6717,14 @@ final class Router {
             emitterVelAny = emitterVelocities.anyOn
             euclideousKit = isEuclideousRow ? p.kitSnap : EuclideousKitSnap()   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
             euclideousMelVel = isEuclideousRow ? p.melVelSnap : EuclideousMelVelSnap()   // VELOCITY GRID §2.3 MELODIC
-            if drumLiveVel != 0 || drumLiveKitNotes != 0xFFFF_FFFF {   // DRUM VELOCITY TAB §2.6: a lane that is not DRUM now shows nothing stale when it turns DRUM again
-                for li in 0..<4 where !euclideousKit.kitOn(li) {
-                    drumLiveVel &= ~(UInt64(0xFFFF) << UInt64(16 * li)); drumLiveKitNotes |= UInt32(0xFF) << UInt32(8 * li)
+            // DRUM VELOCITY TAB §2.6 / VELOCITY GRID §3.2: a lane that changes mode (MELODIC ↔ DRUM) starts its strips over — nothing stale from the other mode.
+            var kitMaskNow: UInt8 = 0
+            for li in 0..<4 where euclideousKit.kitOn(li) { kitMaskNow |= UInt8(1) << UInt8(li) }
+            if kitMaskNow != liveKitMask {
+                for li in 0..<4 where (kitMaskNow ^ liveKitMask) & (UInt8(1) << UInt8(li)) != 0 {
+                    drumLiveVel &= ~(UInt64(0xFFFF) << UInt64(16 * li)); liveNotes |= UInt64(0xFFFF) << UInt64(16 * li); drumLiveKitNotes |= UInt32(0xFF) << UInt32(8 * li)
                 }
+                liveKitMask = kitMaskNow
             }
             // DRUM GRID §3.3: adopt each lane's RATE multiplier only when the window enters a new HOST beat (so a mid-step change lands on the next beat, not instantly). Between beats the applied rate holds ⇒ the rate is constant within a window.
             if isEuclideousRow {

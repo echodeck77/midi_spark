@@ -462,7 +462,7 @@ final class FourfoldTapTests: XCTestCase {
         }
         need(app.buttons["Mute"], "the MUTE tab"); assertNone("MUTE")
         app.buttons["Ratchet"].tap(); assertNone("RATCH")
-        app.buttons["Velocity"].tap(); assertNone("VEL")
+        app.buttons["emitterTab.velocity"].tap(); assertNone("VEL")   // by id: "Velocity" also names the panel's and the strip's VELOCITY tabs (VELOCITY GRID §5)
     }
 
     // MARK: RESTART UNITS (2026-11-04)

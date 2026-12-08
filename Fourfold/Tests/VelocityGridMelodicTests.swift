@@ -94,4 +94,55 @@ final class VelocityGridMelodicTests: XCTestCase {
         var explicit = plain; explicit.riffVelLevel = 127; explicit.riffVelAccent = 127; explicit.riffVelEvery = .s4; explicit.riffVelStride = 3
         XCTAssertEqual(render(explicit).ev, d.ev, "a flat-127 walk changes nothing, whatever its other settings")
     }
+
+    // 13. The MELODIC VELOCITY tab is DRUM VELOCITY TAB's tab frame for frame: the same layout function and the same views; only the part names, the
+    // fields written and the note shown differ — every edit writes ONLY the RIFF / STACK walk, never a DRUM/KIT field, and DRUM lanes keep theirs.
+    func testMelodicTabWritesOnlyItsOwnWalks() {
+        var l = lane()
+        euclideousDrumVelApply(&l, kit: false, accentRow: false, value: 40)   // RIFF LEVEL 40 (ACCENT 127 stays above)
+        euclideousDrumVelApply(&l, kit: true, accentRow: true, value: 30)     // STACK ACCENT 30 pushes LEVEL down to 30
+        XCTAssertEqual(l.riffVelWalk.level, 40); XCTAssertEqual(l.riffVelWalk.accent, 127)
+        XCTAssertEqual(l.stackVelWalk.level, 30); XCTAssertEqual(l.stackVelWalk.accent, 30)
+        euclideousDrumWalkApply(&l, kit: false, .length(5)); euclideousDrumWalkApply(&l, kit: false, .toggleFlip)
+        euclideousDrumWalkApply(&l, kit: true, .stride(3)); euclideousDrumWalkApply(&l, kit: true, .direction(.reverse)); euclideousDrumWalkApply(&l, kit: true, .shift(9))
+        XCTAssertEqual(l.riffVelLen, 5); XCTAssertEqual(l.riffVelFlip, true)
+        XCTAssertEqual(l.stackVelStride, 3); XCTAssertEqual(l.stackVelDirection, .reverse); XCTAssertEqual(l.stackVelShift, 1)
+        XCTAssertNil(l.drumVelLevel); XCTAssertNil(l.kitVelLevel); XCTAssertTrue(l.drumVelWalkUnset); XCTAssertTrue(l.kitWalkUnset)
+        XCTAssertNil(l.riffLength); XCTAssertNil(l.riffStride, "the riff's own walk is untouched")
+        euclideousDrumVelReset(&l, kit: false); XCTAssertEqual(l.riffVelWalk.level, 127); XCTAssertEqual(l.riffVelWalk.accent, 127)
+        var d = lane(); d.laneMode = .drum
+        euclideousDrumVelApply(&d, kit: false, accentRow: false, value: 40); euclideousDrumWalkApply(&d, kit: false, .length(5))
+        XCTAssertEqual(d.drumVelLevel, 40); XCTAssertEqual(d.drumVelLen, 5); XCTAssertNil(d.riffVelLevel); XCTAssertNil(d.riffVelLen)
+        XCTAssertEqual(euclideousVelPartName(drum: false, second: false), "RIFF"); XCTAssertEqual(euclideousVelPartName(drum: false, second: true), "STACK")
+        XCTAssertEqual(euclideousVelPartName(drum: true, second: false), "DRUM"); XCTAssertEqual(euclideousVelPartName(drum: true, second: true), "KIT")
+    }
+
+    // 14. The strip: MELODIC nine tabs with VELOCITY after RIFF, DRUM eight; at every iPad layout the widest label (VELOCITY) fits its segment.
+    func testStripFitsNineTabs() {
+        XCTAssertEqual(euclideousLaneStripOrder(), [.pool, .rhythm, .riff, .velocity, .notes, .resets, .fill, .alt, .mix])
+        XCTAssertFalse(euclideousLaneStripOrder(drum: true).contains(.velocity))
+        let sizes: [CGSize] = [CGSize(width: 1376, height: 1032), CGSize(width: 1366, height: 1024), CGSize(width: 1194, height: 834), CGSize(width: 1180, height: 820), CGSize(width: 1133, height: 744),
+                               CGSize(width: 1024, height: 768), CGSize(width: 834, height: 1210), CGSize(width: 820, height: 1180), CGSize(width: 768, height: 1024), CGSize(width: 744, height: 1133)]
+        for size in sizes {
+            let p = euclideousPageLayout(size: size)
+            let rel = euclideousLaneStripLayout(width: p.strip.width, tabCount: 9, tilesVisible: false)   // release: no dice / padlock
+            let dev = euclideousLaneStripLayout(width: p.strip.width, tabCount: 9, tilesVisible: true)
+            for t in euclideousLaneStripOrder() {
+                let w = EuclideousLaneStripMetrics.labelWidth(t.label.count)
+                XCTAssertLessThanOrEqual(w, rel.segmentWidth, "\(size): \(t.label) fits its \(rel.segmentWidth) pt release segment")
+                XCTAssertLessThanOrEqual(w * 0.9, dev.segmentWidth, "\(size): \(t.label) fits the DEBUG segment within the painter's 0.9 minimum scale")
+            }
+        }
+    }
+
+    // §5.4 VoiceOver: the MELODIC tab's names.
+    func testSpokenNames() {
+        XCTAssertEqual(EuclideousPageTab.velocity.spokenName, "Velocity"); XCTAssertEqual(EuclideousPageTab.velocity.label, "VELOCITY")
+        XCTAssertEqual(euclideousVelPartSpoken(drum: false, second: false), "Riff"); XCTAssertEqual(euclideousVelPartSpoken(drum: false, second: true), "Stack")
+        let w = lane().riffVelWalk
+        XCTAssertTrue(euclideousDrumWalkSpoken(kit: false, w, drum: false).hasPrefix("Riff walk, "))
+        XCTAssertTrue(euclideousDrumWalkSpoken(kit: true, w, drum: false).hasPrefix("Stack walk, "))
+        XCTAssertTrue(euclideousDrumWalkSpoken(kit: false, w).hasPrefix("Drum riff, "), "DRUM unchanged")
+        XCTAssertEqual(euclideousTabAccessibilityLabel(tab: .velocity, lines: [lane()], lane: 0), "Velocity")
+    }
 }

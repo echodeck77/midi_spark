@@ -94,7 +94,7 @@ struct EuclideousLaneViewStrip: View {
     let onSelect: (EuclideousPageTab) -> Void
 
     var body: some View {
-        let L = euclideousLaneStripLayout(width: width)
+        let L = euclideousLaneStripLayout(width: width, tabCount: euclideousLaneStripOrder(drum: euclideousSessionIsDrum(lines)).count)   // VELOCITY GRID §3.2: MELODIC 9 tabs, DRUM 8
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: M.containerRadius).fill(Color(M.container)).frame(width: L.tabControl.width, height: L.tabControl.height)
             ForEach(0..<L.segments.count, id: \.self) { i in segment(i, L) }     // RHYTHM · RIFF · NOTES · LISTEN · MIX (MIX is just the fifth segment, 2026-10-30)
@@ -112,9 +112,9 @@ struct EuclideousLaneViewStrip: View {
     // MARK: one segment of the tab control
 
     private func segment(_ i: Int, _ L: EuclideousLaneStripLayout) -> some View {
-        let order = euclideousLaneStripOrder()   // the VISIBLE tabs, left-to-right (INPUTS first), ANSWER dropped in release (2026-11-16)
+        let order = euclideousLaneStripOrder(drum: euclideousSessionIsDrum(lines))   // the VISIBLE tabs, left-to-right (INPUTS first), ANSWER dropped in release (2026-11-16)
         let t = i < order.count ? order[i] : .rhythm
-        let sel = tab == t
+        let sel = tab == t || (tab == .velocity && t == .riff && euclideousSessionIsDrum(lines))   // VELOCITY GRID: MELODIC VELOCITY open when the session turns DRUM ⇒ the DRUM session's VELOCITY (`.riff`) segment lights
         let seg = L.segments[i], target = L.segmentTargets[i]
         let glyphs = euclideousLaneStripGlyphs(tab: t, lines: lines, planMode: planMode)   // kept only for the VoiceOver label — the visual enabled-state cluster is removed (Paul 2026-11-11); `cluster`/the glyph views stay compiled, unmounted
         return ZStack(alignment: .topLeading) {
@@ -133,6 +133,7 @@ struct EuclideousLaneViewStrip: View {
     private func label(_ text: String, selected: Bool) -> some View {
         Text(text).font(.system(size: M.labelFont, weight: .heavy, design: .monospaced)).tracking(M.labelFont * M.labelTracking)
             .foregroundColor(Color(selected ? M.selectedText : M.unselectedText)).lineLimit(1).truncationMode(.tail)
+            .minimumScaleFactor(0.9)   // VELOCITY GRID (2026-12-08): nine tabs — VELOCITY is 0.1 pt over its segment at 1024×768 with the DEBUG tiles; it shrinks a hair there instead of truncating (every other label fits, so nothing else changes)
     }
 
     private func cluster(_ t: EuclideousPageTab, shape: EuclideousGlyphShape, glyphs: [EuclideousTabGlyph], selected: Bool, ground: Color) -> some View {
