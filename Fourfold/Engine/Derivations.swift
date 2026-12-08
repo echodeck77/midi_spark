@@ -15075,3 +15075,160 @@ final class DrumLiveVelModel {
         let n = Int((kitNotes >> UInt32(8 * lane)) & 0xFF); return n == 0xFF ? nil : n
     }
 }
+
+// MARK: - DRUM VELOCITY TAB §3 — the tab's frames (one pure function; the view only places what it returns)
+
+extension EuclideousDrumWalk {
+    /// §2.1 on the UI clock: the column this walk plays at the MUSICAL `beat`, anchored exactly as the engine anchors it (the latest
+    /// ALL reset, else song position 0) — the ONE display reader of a drum walk's playing column (tile, open grid, strip chips).
+    func column(atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8]) -> Int {
+        let anchor = euclideousAllRestartAtOrBefore(beat: beat, barBeats: beatsPerBar, chain: allChain)
+        return column(positionSixteenths: max(0, beat - anchor) * 4, beatsPerBar: beatsPerBar)
+    }
+}
+
+/// §3.7 / test 13: the riff tile's cell geometry for a `width` × `height` frame — the MELODIC tile's 8 × 8 grid (gap 1.4 and cell
+/// radius 1 at its 54.6 square) scaled into the frame, gaps in proportion per axis. The MELODIC tile and both DRUM-lane tiles read it.
+struct EuclideousRiffTileGeometry: Equatable {
+    var cellW: CGFloat, cellH: CGFloat, gapX: CGFloat, gapY: CGFloat, radius: CGFloat
+    func cell(col: Int, rank: Int) -> CGRect {   // rank 8 on top
+        CGRect(x: CGFloat(col) * (cellW + gapX), y: CGFloat(8 - rank) * (cellH + gapY), width: cellW, height: cellH)
+    }
+}
+let euclideousRiffTileRefSize: CGFloat = 54.6
+/// The MELODIC tile's own maths (`riffMiniGrid`): n cells + (n − 1) gaps across, 8 rows + 7 gaps down.
+func euclideousRiffTileGeometry(width: CGFloat, height: CGFloat, columns n: Int = 8, gapX: CGFloat, gapY: CGFloat, radius: CGFloat) -> EuclideousRiffTileGeometry {
+    EuclideousRiffTileGeometry(cellW: max(1, (width - CGFloat(n - 1) * gapX) / CGFloat(n)), cellH: max(1, (height - 7 * gapY) / 8), gapX: gapX, gapY: gapY, radius: radius)
+}
+/// The DRUM-lane tiles: the MELODIC tile at its 54.6 reference (gap 1.4, radius 1) scaled into `width` × `height`, gaps in proportion per axis.
+func euclideousRiffTileGeometryScaled(width: CGFloat, height: CGFloat) -> EuclideousRiffTileGeometry {
+    euclideousRiffTileGeometry(width: width, height: height, gapX: 1.4 * width / euclideousRiffTileRefSize, gapY: 1.4 * height / euclideousRiffTileRefSize,
+                               radius: min(width, height) / euclideousRiffTileRefSize)
+}
+
+/// The DRUM-lane VELOCITY tab, body-local frames (origin = the content area's top-left). Paul 2026-12-08 "sliders first": 32-tall
+/// tracks, 14-tall live-strip rows, a 40-tall buttons row (tile 52 × 32); every other canvas figure × 0.53 (the canvas card is
+/// 682 wide, the real content 360.67), text never below 9 pt.
+struct EuclideousDrumVelTabLayout: Equatable {
+    var width: CGFloat, height: CGFloat
+    // §3.1
+    var body: CGRect, buttons: CGRect
+    // §3.2 blocks (DRUM, KIT) and the rows inside each, block-local
+    var blocks: [CGRect]
+    var stripRow: CGRect, levelRow: CGRect, accentRow: CGRect
+    // §3.3/§3.4 columns, row-local x
+    var nameW: CGFloat, partGap: CGFloat, valueW: CGFloat, trackX: CGFloat, trackW: CGFloat, valueX: CGFloat
+    var stripBarH: CGFloat, thumbW: CGFloat, thumbH: CGFloat
+    // §3.7 buttons (DRUM, KIT), and inside one (button-local)
+    var buttonFrames: [CGRect]
+    var tile: CGRect, buttonColumn: CGRect, chevron: CGRect
+    // §3.6 the open grid (body-local)
+    var well: CGRect, wellInner: CGRect, wellHeaderH: CGFloat, gridColumns: [CGRect], barArea: CGFloat, gridValueH: CGFloat
+    var moveBand: CGRect, stepperRow: CGRect, stepperCells: [CGRect]
+    // fonts (pt)
+    var nameFont: CGFloat = 9, noteFont: CGFloat = 9, stripValueFont: CGFloat = 13, keyFont: CGFloat = 9, sliderValueFont: CGFloat = 15
+    var buttonNameFont: CGFloat = 9, summaryFont: CGFloat = 9, chevronFont: CGFloat = 10, gridFont: CGFloat = 9
+    var allFrames: [CGRect] {
+        [body, buttons, well, wellInner, moveBand, stepperRow] + blocks + buttonFrames + stepperCells
+            + gridColumns.map { $0.offsetBy(dx: wellInner.minX, dy: wellInner.minY) }
+            + buttonFrames.flatMap { b in [tile, buttonColumn, chevron].map { $0.offsetBy(dx: b.minX, dy: b.minY) } }
+            + blocks.flatMap { b in [stripRow, levelRow, accentRow].map { $0.offsetBy(dx: b.minX, dy: b.minY) } }
+    }
+}
+
+func euclideousDrumVelTabLayout(width W: CGFloat, height H: CGFloat) -> EuclideousDrumVelTabLayout {
+    let k: CGFloat = 0.53
+    let gap = (12 * k).rounded()                       // 6: body ↔ buttons
+    let buttonsH: CGFloat = 40
+    let bodyH = max(1, H - gap - buttonsH)
+    let body = CGRect(x: 0, y: 0, width: W, height: bodyH)
+    let buttons = CGRect(x: 0, y: bodyH + gap, width: W, height: buttonsH)
+    // §3.2 blocks: 10 apart → 5; padding 12 × 14 → 4 (vertical, so the 32 tracks fit) × 7
+    let blockGap: CGFloat = 5, padV: CGFloat = 4, padH: CGFloat = 7
+    let blockH = (bodyH - blockGap) / 2
+    let blocks = [CGRect(x: 0, y: 0, width: W, height: blockH), CGRect(x: 0, y: blockH + blockGap, width: W, height: blockH)]
+    let innerH = blockH - 2 * padV, innerW = W - 2 * padH
+    let strip: CGFloat = 14
+    // 32 at the references (Paul: sliders first); a taller card grows them toward the canvas's 44 (gaps ≥ 4), a shorter one shrinks them (floor 20)
+    var track: CGFloat = max(32, min(44, (innerH - strip - 8) / 2))
+    if innerH - strip - 2 * track < 2 { track = max(20, (innerH - strip - 2) / 2) }
+    let rowGap = max(0, (innerH - strip - 2 * track) / 2)
+    let stripRow = CGRect(x: padH, y: padV, width: innerW, height: strip)
+    let levelRow = CGRect(x: padH, y: stripRow.maxY + rowGap, width: innerW, height: track)
+    let accentRow = CGRect(x: padH, y: levelRow.maxY + rowGap, width: innerW, height: track)
+    // §3.3/§3.4 columns: 92 · 16 · track · 16 · 64 → 49 · 8 · track · 8 · 34
+    let nameW: CGFloat = 49, partGap: CGFloat = 8, valueW: CGFloat = 34
+    let trackX = nameW + partGap, valueX = innerW - valueW
+    let trackW = max(1, valueX - partGap - trackX)
+    // §3.7 buttons: 10 apart → 5; padding 0 14 → 6; parts 14 apart → 6; tile 52 × 32; chevron 8
+    let bGap: CGFloat = 5, bPad: CGFloat = 6, bPart: CGFloat = 6, chevW: CGFloat = 8
+    let bW = (W - bGap) / 2
+    let buttonFrames = [CGRect(x: 0, y: buttons.minY, width: bW, height: buttonsH), CGRect(x: bW + bGap, y: buttons.minY, width: bW, height: buttonsH)]
+    let tile = CGRect(x: bPad, y: (buttonsH - 32) / 2, width: 52, height: 32)
+    let chevron = CGRect(x: bW - bPad - chevW, y: 0, width: chevW, height: buttonsH)
+    let colX = tile.maxX + bPart
+    let buttonColumn = CGRect(x: colX, y: 0, width: max(1, chevron.minX - bPart - colX), height: buttonsH)
+    // §3.6 open grid: MOVE 64 → 34, steppers 62 → 33, 10 apart → 5; the well takes the rest
+    let moveH: CGFloat = 34, stepH: CGFloat = 33, gGap: CGFloat = 5
+    let wellH = max(1, bodyH - moveH - stepH - 2 * gGap)
+    let well = CGRect(x: 0, y: 0, width: W, height: wellH)
+    let wellInner = CGRect(x: 7, y: 5, width: W - 14, height: max(1, wellH - 5 - 4))   // padding 10 · 14 · 8 → 5 · 7 · 4
+    let headerH: CGFloat = 11, colGap: CGFloat = 5
+    let colW = (wellInner.width - 7 * colGap) / 8
+    let colTop = headerH + 3
+    let gridColumns = (0..<8).map { CGRect(x: CGFloat($0) * (colW + colGap), y: colTop, width: colW, height: max(1, wellInner.height - colTop)) }
+    let valueH: CGFloat = 11
+    let barArea = max(1, wellInner.height - colTop - 2 * valueH - 4)
+    let moveBand = CGRect(x: 0, y: well.maxY + gGap, width: W, height: moveH)
+    let stepperRow = CGRect(x: 0, y: moveBand.maxY + gGap, width: W, height: stepH)
+    let cGap: CGFloat = 4, cellW = (W - 3 * cGap) / 4
+    let stepperCells = (0..<4).map { CGRect(x: CGFloat($0) * (cellW + cGap), y: stepperRow.minY, width: cellW, height: stepH) }
+    return EuclideousDrumVelTabLayout(width: W, height: H, body: body, buttons: buttons, blocks: blocks, stripRow: stripRow, levelRow: levelRow, accentRow: accentRow,
+                                      nameW: nameW, partGap: partGap, valueW: valueW, trackX: trackX, trackW: trackW, valueX: valueX,
+                                      stripBarH: 4, thumbW: 9, thumbH: track,
+                                      buttonFrames: buttonFrames, tile: tile, buttonColumn: buttonColumn, chevron: chevron,
+                                      well: well, wellInner: wellInner, wellHeaderH: headerH, gridColumns: gridColumns, barArea: barArea, gridValueH: valueH,
+                                      moveBand: moveBand, stepperRow: stepperRow, stepperCells: stepperCells)
+}
+
+/// §3.4 a touch at `x` (track-local) on a `width`-wide track → the value 1…127 (jump-to-touch, steps of 1).
+func euclideousDrumVelSliderValue(x: CGFloat, width: CGFloat) -> Int {
+    guard width > 0 else { return 1 }
+    return max(1, min(127, Int((1 + (x / width) * 126).rounded())))
+}
+/// §3.4 the thumb's centre x (track-local) for `value`.
+func euclideousDrumVelSliderX(_ value: Int, width: CGFloat) -> CGFloat { CGFloat(max(1, min(127, value)) - 1) / 126 * width }
+/// §3.4 the LEVEL–ACCENT band, track-local: never narrower than 4 (2 at 0.53).
+func euclideousDrumVelBand(level: Int, accent: Int, width: CGFloat, minWidth: CGFloat = 2) -> ClosedRange<CGFloat> {
+    let a = euclideousDrumVelSliderX(level, width: width), b = euclideousDrumVelSliderX(accent, width: width)
+    let lo = min(a, b), hi = max(a, b)
+    if hi - lo >= minWidth { return lo...hi }
+    let mid = (lo + hi) / 2
+    let l = max(0, min(width - minWidth, mid - minWidth / 2))
+    return l...(l + minWidth)
+}
+
+/// §3.4 one slider's write — the value, pushing the other within 1…127 (`kit` picks the pair, `accentRow` the slider).
+func euclideousDrumVelApply(_ l: inout EuclidLine, kit: Bool, accentRow: Bool, value v: Int) {
+    let lv = kit ? l.kitVelLevelResolved : l.drumVelLevelResolved, av = kit ? l.kitVelAccentResolved : l.drumVelAccentResolved
+    let r = accentRow ? euclideousDrumVelSetAccent(v, level: lv, accent: av) : euclideousDrumVelSetLevel(v, level: lv, accent: av)
+    if kit { l.kitVelLevel = r.level; l.kitVelAccent = r.accent } else { l.drumVelLevel = r.level; l.drumVelAccent = r.accent }
+}
+/// §3.4 double-tap / VoiceOver "Reset": that drum's pair back to §1.2's defaults.
+func euclideousDrumVelReset(_ l: inout EuclidLine, kit: Bool) {
+    if kit { l.kitVelLevel = nil; l.kitVelAccent = nil } else { l.drumVelLevel = nil; l.drumVelAccent = nil }
+}
+/// §3.6 the open grid's controls — each writes ONLY its walk's field (DRUM = the riff's own fields, KIT = kitRiff*).
+enum EuclideousDrumWalkEdit { case direction(RiffDir), every(EuclideousDrumRiffEvery), length(Int), shift(Int), stride(Int), toggleFlip }
+func euclideousDrumWalkApply(_ l: inout EuclidLine, kit: Bool, _ e: EuclideousDrumWalkEdit) {
+    switch e {
+    case .direction(let d): if kit { l.kitRiffDirection = d } else { l.riffDir = d }
+    case .every(let v): if kit { l.kitRiffEvery = v } else { l.drumRiffEvery = v }
+    case .length(let v): let n = max(1, min(8, v)); if kit { l.kitRiffLen = n } else { euclideousSetRiffLength(&l, n) }
+    case .shift(let v): let s = ((v % 8) + 8) % 8; if kit { l.kitRiffShift = s } else { euclideousSetRiffShift(&l, s, columns: 8) }
+    case .stride(let v): let s = max(1, min(7, v)); if kit { l.kitRiffStride = s } else { l.riffStride = s }
+    case .toggleFlip: if kit { l.kitRiffFlip = !l.kitRiffFlipResolved } else { l.riffInvert = !l.riffInvertResolved }
+    }
+}
+/// §3.7 a tap on a grid button: open it, close it when it's the open one, switch from the other. 0 closed · 1 DRUM · 2 KIT.
+func euclideousDrumVelOpenAfterTap(_ open: Int, kit: Bool) -> Int { let me = kit ? 2 : 1; return open == me ? 0 : me }

@@ -219,3 +219,125 @@ final class DrumVelocityTabTests: XCTestCase {
         XCTAssertNil(live.velocity(lane: 1, kit: false)); XCTAssertEqual(live.kitNote(lane: 0), 38); XCTAssertNil(live.kitNote(lane: 1))
     }
 }
+
+#if canImport(AppKit)
+import AppKit
+#endif
+
+/// DRUM VELOCITY TAB §6 tests 10–13 — the tab's frames, sliders, grids and riff tiles (pure functions; the views only place them).
+final class DrumVelocityTabLayoutTests: XCTestCase {
+    private func textW(_ s: String, _ size: CGFloat, _ wt: NSFont.Weight, mono: Bool, tracking: CGFloat = 0) -> CGFloat {
+        let f = mono ? NSFont.monospacedSystemFont(ofSize: size, weight: wt) : NSFont.systemFont(ofSize: size, weight: wt)
+        return ceil((s as NSString).size(withAttributes: [.font: f, .kern: tracking]).width)
+    }
+
+    // 10. Layout: body (two blocks) + buttons row; every frame inside the card at both references and every device layout; nothing clipped.
+    func testLayout() {
+        for (name, w, h) in DrumKitTabCardTests.cardAreas() {
+            let L = euclideousDrumVelTabLayout(width: w, height: h)
+            let card = CGRect(x: 0, y: 0, width: w, height: h).insetBy(dx: -0.01, dy: -0.01)
+            for r in L.allFrames { XCTAssertTrue(card.contains(r), "\(name): \(r) inside the card") }
+            XCTAssertEqual(L.buttons.maxY, h, accuracy: 0.01, "\(name): the buttons row sits at the bottom")
+            XCTAssertEqual(L.blocks[1].maxY, L.body.maxY, accuracy: 0.01)
+            XCTAssertEqual(L.stepperRow.maxY, L.body.maxY, accuracy: 0.01, "\(name): the open grid fills the body exactly (the card's height doesn't change)")
+            XCTAssertGreaterThanOrEqual(L.thumbH, 32, "\(name): tracks at least 32 tall (Paul 2026-12-08)"); XCTAssertLessThanOrEqual(L.thumbH, 44)
+            if name.contains("ref 1190") || name.contains("ref 814") { XCTAssertEqual(L.thumbH, 32) }
+            XCTAssertEqual(L.stripRow.height, 14); XCTAssertEqual(L.buttons.height, 40); XCTAssertEqual(L.tile.size, CGSize(width: 52, height: 32))
+            XCTAssertGreaterThanOrEqual(L.accentRow.maxY, L.levelRow.maxY); XCTAssertLessThanOrEqual(L.accentRow.maxY, L.blocks[0].height)
+            XCTAssertGreaterThanOrEqual(L.levelRow.minY - L.stripRow.maxY, 0); XCTAssertEqual(L.levelRow.minY - L.stripRow.maxY, L.accentRow.minY - L.levelRow.maxY, accuracy: 0.01, "rows spaced evenly")
+            XCTAssertGreaterThan(L.trackW, 200, "\(name): the tracks get the width")
+            XCTAssertGreaterThan(L.barArea, 30, "\(name): the open grid's bars have room")
+            for f in [L.nameFont, L.noteFont, L.stripValueFont, L.keyFont, L.sliderValueFont, L.buttonNameFont, L.summaryFont, L.chevronFont, L.gridFont] { XCTAssertGreaterThanOrEqual(f, 9, "no text below 9 pt") }
+            // nothing clipped
+            XCTAssertLessThanOrEqual(textW("ACCENT", L.keyFont, .heavy, mono: true, tracking: L.keyFont * 0.12), L.nameW, "\(name): ACCENT")
+            XCTAssertLessThanOrEqual(textW("DRUM", L.nameFont, .heavy, mono: true, tracking: L.nameFont * 0.16), L.nameW)
+            XCTAssertLessThanOrEqual(textW("127 C♯9", L.noteFont, .bold, mono: true), L.nameW)
+            XCTAssertLessThanOrEqual(textW("127", L.sliderValueFont, .heavy, mono: true), L.valueW, "\(name): 127")
+            XCTAssertLessThanOrEqual(textW("127", L.stripValueFont, .heavy, mono: true), L.valueW)
+            XCTAssertLessThanOrEqual(textW("← 1/16 · FLIP · 127", L.summaryFont, .bold, mono: false), L.buttonColumn.width, "\(name): the longest summary")
+            XCTAssertLessThanOrEqual(textW("127", L.gridFont, .heavy, mono: true), L.gridColumns[0].width)
+            let header = textW("DRUM", L.nameFont, .heavy, mono: true, tracking: L.nameFont * 0.16) + 5 + textW("127 C♯9", L.noteFont, .bold, mono: true) + 5 + textW("127–127", L.gridFont, .medium, mono: true)
+            XCTAssertLessThanOrEqual(header, L.wellInner.width)
+            func f(_ r: CGRect) -> String { String(format: "(%.1f,%.1f %.1f×%.1f)", r.minX, r.minY, r.width, r.height) }
+            print("DRUM VELOCITY TAB \(name) \(String(format: "%.2f × %.2f", w, h)): body \(f(L.body)) buttons \(f(L.buttons)) blocks \(f(L.blocks[0])) \(f(L.blocks[1])) "
+                  + "rows strip \(f(L.stripRow)) level \(f(L.levelRow)) accent \(f(L.accentRow)) name \(L.nameW) track x \(L.trackX) w \(String(format: "%.1f", L.trackW)) value \(L.valueW) "
+                  + "buttonsF \(f(L.buttonFrames[0])) \(f(L.buttonFrames[1])) tile \(f(L.tile)) column \(f(L.buttonColumn)) chevron \(f(L.chevron)) "
+                  + "well \(f(L.well)) inner \(f(L.wellInner)) col0 \(f(L.gridColumns[0])) barArea \(String(format: "%.1f", L.barArea)) move \(f(L.moveBand)) steppers \(f(L.stepperRow)) cell \(f(L.stepperCells[0]))")
+        }
+    }
+
+    // 11. Sliders: a touch maps to the value (jump), steps of 1 across the track, pushing as test 5, reset to §1.2.
+    func testSliders() {
+        let w: CGFloat = 247.67
+        XCTAssertEqual(euclideousDrumVelSliderValue(x: 0, width: w), 1); XCTAssertEqual(euclideousDrumVelSliderValue(x: w, width: w), 127)
+        XCTAssertEqual(euclideousDrumVelSliderValue(x: -20, width: w), 1); XCTAssertEqual(euclideousDrumVelSliderValue(x: w + 20, width: w), 127)
+        var prev = 1
+        for i in 0...2000 {
+            let v = euclideousDrumVelSliderValue(x: w * CGFloat(i) / 2000, width: w)
+            XCTAssertLessThanOrEqual(v - prev, 1, "steps of 1"); XCTAssertGreaterThanOrEqual(v, prev); prev = v
+        }
+        for v in 1...127 { XCTAssertEqual(euclideousDrumVelSliderValue(x: euclideousDrumVelSliderX(v, width: w), width: w), v, "thumb centred on its value") }
+        var l = EuclidLine(); l.laneMode = .drum
+        l.drumVelLevel = 100; l.drumVelAccent = 104
+        euclideousDrumVelApply(&l, kit: false, accentRow: false, value: 110)
+        XCTAssertEqual([l.drumVelLevelResolved, l.drumVelAccentResolved], [110, 110], "LEVEL pushes ACCENT")
+        l.kitVelLevel = 64; l.kitVelAccent = 70
+        euclideousDrumVelApply(&l, kit: true, accentRow: true, value: 50)
+        XCTAssertEqual([l.kitVelLevelResolved, l.kitVelAccentResolved], [50, 50], "ACCENT pushes LEVEL")
+        XCTAssertEqual([l.drumVelLevelResolved, l.drumVelAccentResolved], [110, 110], "KIT's slider never touches DRUM")
+        euclideousDrumVelReset(&l, kit: false)
+        XCTAssertEqual([l.drumVelLevelResolved, l.drumVelAccentResolved], [70, 100]); XCTAssertEqual([l.kitVelLevelResolved, l.kitVelAccentResolved], [50, 50])
+        euclideousDrumVelReset(&l, kit: true)
+        XCTAssertEqual([l.kitVelLevelResolved, l.kitVelAccentResolved], [60, 90])
+        let band = euclideousDrumVelBand(level: 84, accent: 84, width: w)
+        XCTAssertEqual(band.upperBound - band.lowerBound, 2, accuracy: 0.001, "the band never narrower than 4 (→ 2)")
+    }
+
+    // 12. Grids: open / switch / close; the controls write only their walk's fields.
+    func testGrids() {
+        XCTAssertEqual(euclideousDrumVelOpenAfterTap(0, kit: false), 1); XCTAssertEqual(euclideousDrumVelOpenAfterTap(1, kit: true), 2)
+        XCTAssertEqual(euclideousDrumVelOpenAfterTap(2, kit: true), 0); XCTAssertEqual(euclideousDrumVelOpenAfterTap(2, kit: false), 1)
+        let edits: [EuclideousDrumWalkEdit] = [.direction(.reverse), .every(.s4), .length(5), .shift(3), .stride(3), .toggleFlip]
+        for kit in [false, true] {
+            var l = EuclidLine(); l.laneMode = .drum; l.copyDrumWalkToKitWalk()
+            let before = l
+            for e in edits { euclideousDrumWalkApply(&l, kit: kit, e) }
+            let mine = kit ? l.kitWalk : l.drumWalk, other = kit ? l.drumWalk : l.kitWalk, otherBefore = kit ? before.drumWalk : before.kitWalk
+            XCTAssertEqual(other, otherBefore, "kit=\(kit): the other walk is untouched")
+            XCTAssertEqual(mine.direction, .reverse); XCTAssertEqual(mine.every, .s4); XCTAssertEqual(mine.length, 5)
+            XCTAssertEqual(mine.shift, 3); XCTAssertEqual(mine.stride, 3); XCTAssertTrue(mine.flip)
+        }
+    }
+
+    // 13. Riff tiles: the MELODIC tile's geometry scaled cell for cell; the DRUM and KIT playing cells follow their own walks (as the engine anchors them).
+    func testRiffTiles() {
+        let mel = euclideousRiffTileGeometry(width: 54.6, height: 54.6, gapX: 1.4, gapY: 1.4, radius: 1)
+        XCTAssertEqual(euclideousRiffTileGeometryScaled(width: 54.6, height: 54.6), mel, "at the melodic tile's size the drum tile IS the melodic tile")
+        let d = euclideousRiffTileGeometryScaled(width: 52, height: 32)
+        let sx: CGFloat = 52 / 54.6, sy: CGFloat = 32 / 54.6
+        for col in 0..<8 { for rank in 1...8 {
+            let m = mel.cell(col: col, rank: rank), c = d.cell(col: col, rank: rank)
+            XCTAssertEqual(c.minX, m.minX * sx, accuracy: 0.001); XCTAssertEqual(c.minY, m.minY * sy, accuracy: 0.001)
+            XCTAssertEqual(c.width, m.width * sx, accuracy: 0.001); XCTAssertEqual(c.height, m.height * sy, accuracy: 0.001)
+        } }
+        XCTAssertEqual(d.cell(col: 7, rank: 1).maxX, 52, accuracy: 0.001); XCTAssertEqual(d.cell(col: 7, rank: 1).maxY, 32, accuracy: 0.001)
+        // the playing cells: the display column == the engine's column (same anchor) for each walk, with and without an ALL chain
+        var l = EuclidLine(); l.laneMode = .drum
+        l.drumRiffEvery = .s16; l.riffDir = .forward; l.riffStride = 3
+        l.kitRiffEvery = .s4; l.kitRiffDirection = .reverse; l.kitRiffFlip = true; l.kitRiffLen = 5; l.kitRiffShift = 2
+        for chain in [[UInt8](), [3, 2]] {
+            var differ = 0
+            for i in 0..<(16 * 12) {
+                let beat = Double(i) / 4 + 0.01
+                let anchor = euclideousAllRestartAtOrBeforeNoAlloc(beat: beat, barBeats: 4, chain: chain)
+                for w in [l.drumWalk, l.kitWalk] {
+                    let engine = euclideousDrumWalkColumn(positionSixteenths: max(0, beat - anchor) * 4, unit16: w.every.unitSixteenths(beatsPerBar: 4), direction: w.direction,
+                                                          length: w.length, shift: w.shift, stride: w.stride)
+                    XCTAssertEqual(w.column(atMusicalBeat: beat, beatsPerBar: 4, allChain: chain), engine)
+                }
+                if l.drumWalk.column(atMusicalBeat: beat, beatsPerBar: 4, allChain: chain) != l.kitWalk.column(atMusicalBeat: beat, beatsPerBar: 4, allChain: chain) { differ += 1 }
+            }
+            XCTAssertGreaterThan(differ, 50, "the two playing cells move independently")
+        }
+    }
+}

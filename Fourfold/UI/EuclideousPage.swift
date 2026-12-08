@@ -891,6 +891,8 @@ struct EuclideousPage: View {
     // PULSE ferry (2026-10-20): the retained strike feed (velocities, display-clock onsets) every strike effect reads, and the PULSE level (0 OFF · 1 SUBTLE · 2 FULL).
     let pulseFeed: EuclideousPulseFeed
     let pulseLevel: Int
+    // DRUM VELOCITY TAB §2.6: the polled last SENT velocities (DRUM / KIT per lane) the tab's live strips read.
+    let drumLiveVel: DrumLiveVelModel
     // PAGE REWORK (Paul 2026-10-07): the new global reset-span/key/source-mode/main-out config (§2.2-§2.4).
     let resetSpanBars: Int
     let keyRoot: Int
@@ -1785,6 +1787,9 @@ struct EuclideousPage: View {
     }
     private var resetsAllOpenSlot: Int? { if case let .all(s) = resetsStripOpen { return s }; return nil }
     private func toggleResetsAllStrip(slot: Int) { let t = EuclideousResetsStripTarget.all(slot: slot); resetsStripOpen = (resetsStripOpen == t) ? nil : t }
+    @State private var drumVelOpen: [Int] = [0, 0, 0, 0]   // DRUM VELOCITY TAB §3.7: per lane 0 closed · 1 DRUM grid · 2 KIT grid. Ephemeral, never saved, not undoable.
+    @State private var drumVelDragKey: Int? = nil           // §3.4: the slider being dragged (lane·4 + kit·2 + accent) — the first change of a drag opens its undo step
+    @State private var drumVelLastEnd: (key: Int, at: Date) = (-1, .distantPast)   // §3.4: a quick second touch on the same slider (double-tap) continues the step
     @State private var riffSourcePickerLane: Int? = nil   // RIFF SOURCE ferry (§6): the lane whose riff-source picker is open (one at a time, §6.10). Ephemeral, never saved.
     @AppStorage("fourfold.drumTemplateRecent") private var drumTemplateRecent: String = ""   // RECENT rows (app-wide, not the document)
     // DRUM KIT TAB §2.1: the KIT list has no RECENT rows any more (the "fourfold.drumKitRecent" key is simply no longer read).
@@ -4482,7 +4487,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             // DRUM RIFF ferry (2026-12-05 §3): a DRUM lane's RIFF tab is the host-clock dynamics editor (live, not the inert dimmed
             // melodic tab the DRUM LANE STRIP ferry left). A MELODIC lane keeps the melodic tab + its source-picker overlay.
             if line.laneModeResolved == .drum {
-                drumRiffTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
+                drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)   // DRUM VELOCITY TAB (2026-12-08): replaces drumRiffTabContent (kept, unmounted)
             } else {
                 // RIFF SOURCE ferry (§6.1): the picker draws OVER the tile/walk/MOVE area (filled with the card colour) when open. Height ≈ §6.1's 130 at the reference (Row A top → MOVE band bottom), clamped to the body.
                 riffTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
@@ -6377,7 +6382,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let poly = riffPoly
         let n = glyph.columns
         let isRiff = line.riffOnResolved
-        let cellW = max(1, (size - CGFloat(n - 1) * gap) / CGFloat(n)), cellH = max(1, (size - 7 * gap) / 8)   // n cells + (n − 1) gaps across, 8 rows + 7 gaps down
+        let geo = euclideousRiffTileGeometry(width: size, height: size, columns: n, gapX: gap, gapY: gap, radius: monoRadius)   // DRUM VELOCITY TAB test 13: the shared tile maths
+        let cellW = geo.cellW, cellH = geo.cellH   // n cells + (n − 1) gaps across, 8 rows + 7 gaps down
         return VStack(spacing: gap) {
             ForEach((1...8).reversed(), id: \.self) { rank in
                 HStack(spacing: gap) {
@@ -6976,6 +6982,344 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             if paused { listenPausedOverlay(idx, line, label: "RIFF", width: fullWidth, height: contentAreaH) { $0.answerPitchOn = false } }
         }
     }
+    // MARK: - DRUM VELOCITY TAB (ferry 2026-12-08 §3) — a DRUM lane's VELOCITY tab: DRUM and KIT blocks (live strip, LEVEL, ACCENT) in
+    // the body, or one walk's open grid; the DRUM and KIT grid buttons below. Frames: `euclideousDrumVelTabLayout` (the view only places them).
+
+    private func drumVelTabContent(_ idx: Int, _ line: EuclidLine, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat) -> some View {
+        let L = euclideousDrumVelTabLayout(width: fullWidth, height: contentAreaH)
+        let open = idx < drumVelOpen.count ? drumVelOpen[idx] : 0   // 0 closed · 1 DRUM · 2 KIT (§3.7: every lane opens closed; never saved)
+        return ZStack(alignment: .topLeading) {
+            if open == 0 {
+                ForEach(0..<2, id: \.self) { b in
+                    drumVelBlock(idx, line, accent, kit: b == 1, L: L)
+                        .frame(width: L.blocks[b].width, height: L.blocks[b].height).offset(x: L.blocks[b].minX, y: L.blocks[b].minY)
+                }
+            } else {
+                drumWalkGrid(idx, line, accent, kit: open == 2, L: L).frame(width: L.body.width, height: L.body.height, alignment: .topLeading)
+            }
+            ForEach(0..<2, id: \.self) { b in
+                drumWalkButton(idx, line, accent, kit: b == 1, open: open == b + 1, L: L)
+                    .frame(width: L.buttonFrames[b].width, height: L.buttonFrames[b].height).offset(x: L.buttonFrames[b].minX, y: L.buttonFrames[b].minY)
+            }
+        }
+        .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
+    }
+
+    private func drumVelWalk(_ line: EuclidLine, kit: Bool) -> EuclideousDrumWalk { kit ? line.kitWalk : line.drumWalk }
+    /// §3.3 the drum's note: DRUM = the lane's drum; KIT = the kit drum that sounded last, else kit drum 1.
+    private func drumVelNote(_ idx: Int, _ line: EuclidLine, kit: Bool, live: Int?) -> Int {
+        if !kit { return Int(euclideousDrumNote(line, lane: idx)) }
+        if let n = live { return n }
+        let k = laneKit(idx); return k.isEmpty ? 38 : Int(k[0])
+    }
+    private func drumVelNoteText(_ n: Int) -> String { "\(n) \(euclideousNoteViewName(UInt8(max(0, min(127, n))), flatKey: false))" }
+    /// The live strips / tiles redraw at 30 Hz only while the transport runs (a TimelineView over the polled `drumLiveVel`).
+    private var drumVelSchedule: PeriodicTimelineSchedule { .periodic(from: .now, by: clock.playing ? 1.0 / 30 : 3600) }
+    /// §2.1 on the UI clock — the column `walk` plays now, anchored as the engine anchors it; -1 while the lane isn't running.
+    private func drumWalkLiveColumn(_ line: EuclidLine, _ w: EuclideousDrumWalk, at date: Date) -> Int {
+        guard euclideousLaneIsRunning(transportPlaying: clock.playing, line: line) else { return -1 }
+        return w.column(atMusicalBeat: lanesMusicalBeat(real: walkTagBeat(at: date)), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain)
+    }
+
+    /// §3.2 one block: fill #18191C, radius 14 (→ 7); the live strip, LEVEL, ACCENT.
+    private func drumVelBlock(_ idx: Int, _ line: EuclidLine, _ accent: Color, kit: Bool, L: EuclideousDrumVelTabLayout) -> some View {
+        let w = drumVelWalk(line, kit: kit)
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 7).fill(Color(hex: 0x18191C))
+            drumVelStripRow(idx, line, accent, kit: kit, L: L)
+                .frame(width: L.stripRow.width, height: L.stripRow.height).offset(x: L.stripRow.minX, y: L.stripRow.minY)
+            drumVelSlider(idx, accent, kit: kit, accentRow: false, walk: w, L: L)
+                .frame(width: L.levelRow.width, height: L.levelRow.height).offset(x: L.levelRow.minX, y: L.levelRow.minY)
+            drumVelSlider(idx, accent, kit: kit, accentRow: true, walk: w, L: L)
+                .frame(width: L.accentRow.width, height: L.accentRow.height).offset(x: L.accentRow.minX, y: L.accentRow.minY)
+        }
+    }
+
+    /// §3.3 the live strip row: name over note · the strip (fill 1 → the last SENT velocity) · the value.
+    private func drumVelStripRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, kit: Bool, L: EuclideousDrumVelTabLayout) -> some View {
+        TimelineView(drumVelSchedule) { _ in
+            let v = drumLiveVel.velocity(lane: idx, kit: kit)
+            let note = drumVelNote(idx, line, kit: kit, live: kit ? drumLiveVel.kitNote(lane: idx) : nil)
+            ZStack(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(kit ? "KIT" : "DRUM").font(.system(size: L.nameFont, weight: .heavy, design: .monospaced)).tracking(L.nameFont * 0.16)
+                        .foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1).frame(height: 10)
+                    Text(drumVelNoteText(note)).font(.system(size: L.noteFont, weight: .bold, design: .monospaced))
+                        .foregroundColor(Color(hex: 0xA3A4AA)).lineLimit(1).frame(height: 10)
+                }
+                .frame(width: L.nameW, height: L.stripRow.height, alignment: .leading)
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: L.stripBarH / 2).fill(Color(hex: 0x26272C))
+                    if let v = v {
+                        let fw = max(L.stripBarH, euclideousDrumVelSliderX(v, width: L.trackW))
+                        if kit {
+                            RoundedRectangle(cornerRadius: L.stripBarH / 2).fill(accent.opacity(0.4))
+                                .overlay(RoundedRectangle(cornerRadius: L.stripBarH / 2).strokeBorder(accent, lineWidth: 1)).frame(width: fw)
+                        } else {
+                            RoundedRectangle(cornerRadius: L.stripBarH / 2).fill(accent).frame(width: fw)
+                        }
+                    }
+                }
+                .frame(width: L.trackW, height: L.stripBarH)
+                .offset(x: L.trackX, y: (L.stripRow.height - L.stripBarH) / 2)
+                Text(v.map { "\($0)" } ?? "–").font(.system(size: L.stripValueFont, weight: .heavy, design: .monospaced)).foregroundColor(accent).lineLimit(1)
+                    .frame(width: L.valueW, height: L.stripRow.height, alignment: .trailing).offset(x: L.valueX)
+            }
+            .frame(width: L.stripRow.width, height: L.stripRow.height, alignment: .topLeading)   // pin top-left (a TimelineView centres a narrower child)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(v.map { "\(kit ? "Kit" : "Drum") velocity \($0)" } ?? "\(kit ? "Kit" : "Drum") velocity")   // §5.2 static text
+            .accessibilityAddTraits(.isStaticText)
+        }
+    }
+
+    /// §3.4 a LEVEL / ACCENT slider. The WHOLE row takes the touch (Paul 2026-12-08): a touch jumps the thumb, a drag moves it in
+    /// steps of 1, pushing the other value (`euclideousDrumVelSetLevel/Accent`); one undo step per drag (a quick second touch — the
+    /// second tap of a double-tap — continues it), double-tap resets this drum's pair to §1.2's defaults in the same step.
+    private func drumVelSlider(_ idx: Int, _ accent: Color, kit: Bool, accentRow: Bool, walk w: EuclideousDrumWalk, L: EuclideousDrumVelTabLayout) -> some View {
+        let value = accentRow ? w.accent : w.level
+        let band = euclideousDrumVelBand(level: w.level, accent: w.accent, width: L.trackW)
+        let key = idx * 4 + (kit ? 2 : 0) + (accentRow ? 1 : 0)
+        let thumbX = euclideousDrumVelSliderX(value, width: L.trackW) - L.thumbW / 2
+        func set(_ v: Int, _ newStep: Bool) {
+            editStep(idx, newStep) { l in euclideousDrumVelApply(&l, kit: kit, accentRow: accentRow, value: v) }
+        }
+        func reset() { editStep(idx, false) { l in euclideousDrumVelReset(&l, kit: kit) } }
+        return ZStack(alignment: .topLeading) {
+            Text(accentRow ? "ACCENT" : "LEVEL").font(.system(size: L.keyFont, weight: .heavy, design: .monospaced)).tracking(L.keyFont * 0.12)
+                .foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1)
+                .frame(width: L.nameW, height: L.thumbH, alignment: .leading)
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0x26272C))
+                Rectangle().fill(accent.opacity(kit ? 0.16 : 0.26))
+                    .frame(width: band.upperBound - band.lowerBound, height: L.thumbH).offset(x: band.lowerBound)
+                RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0xF2F4F7))
+                    .background(RoundedRectangle(cornerRadius: 4.5).fill(Color(hex: 0x1C1D21)).padding(-1.5))   // §3.4 the halo (3 → 1.5)
+                    .frame(width: L.thumbW, height: L.thumbH).offset(x: thumbX)
+            }
+            .frame(width: L.trackW, height: L.thumbH)
+            .offset(x: L.trackX)
+            Text("\(value)").font(.system(size: L.sliderValueFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1)
+                .frame(width: L.valueW, height: L.thumbH, alignment: .trailing).offset(x: L.valueX)
+        }
+        .frame(width: L.levelRow.width, height: L.levelRow.height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                let first = drumVelDragKey != key
+                if first { drumVelDragKey = key }
+                let continuing = first && drumVelLastEnd.key == key && Date().timeIntervalSince(drumVelLastEnd.at) < 0.4
+                let v = euclideousDrumVelSliderValue(x: g.location.x - L.trackX, width: L.trackW)
+                set(v, first && !continuing)
+            }
+            .onEnded { _ in drumVelDragKey = nil; drumVelLastEnd = (key, Date()) })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { reset() })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(kit ? "Kit" : "Drum") \(accentRow ? "accent" : "level")")   // §5.1
+        .accessibilityValue("\(value)")
+        .accessibilityAdjustableAction { dir in
+            switch dir {
+            case .increment: editStep(idx, true) { l in euclideousDrumVelApply(&l, kit: kit, accentRow: accentRow, value: min(127, value + 1)) }
+            case .decrement: editStep(idx, true) { l in euclideousDrumVelApply(&l, kit: kit, accentRow: accentRow, value: max(1, value - 1)) }
+            @unknown default: break
+            }
+        }
+        .accessibilityAction(named: "Reset") { editStep(idx, true) { l in euclideousDrumVelReset(&l, kit: kit) } }
+    }
+
+    /// §3.6 the open grid: the well (header, eight bars in read order), the MOVE band, LEN · STRIDE · SHIFT · FLIP — writing ONLY this walk's fields.
+    private func drumWalkGrid(_ idx: Int, _ line: EuclidLine, _ accent: Color, kit: Bool, L: EuclideousDrumVelTabLayout) -> some View {
+        let w = drumVelWalk(line, kit: kit)
+        let ranks = effectiveMonoRanks
+        let order = w.displayOrder
+        return ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 7).fill(Color(hex: 0x18191C))
+                TimelineView(drumVelSchedule) { tl in
+                    let cur = drumWalkLiveColumn(line, w, at: tl.date)
+                    let note = drumVelNote(idx, line, kit: kit, live: kit ? drumLiveVel.kitNote(lane: idx) : nil)
+                    ZStack(alignment: .topLeading) {
+                        HStack(spacing: 5) {
+                            Text(kit ? "KIT" : "DRUM").font(.system(size: L.nameFont, weight: .heavy, design: .monospaced)).tracking(L.nameFont * 0.16).foregroundColor(Color(hex: 0xF2F4F7))
+                            Text(drumVelNoteText(note)).font(.system(size: L.noteFont, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: 0xA3A4AA))
+                            Spacer(minLength: 0)
+                            Text("\(w.level)–\(w.accent)").font(.system(size: L.gridFont, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
+                        }
+                        .lineLimit(1).frame(width: L.wellInner.width, height: L.wellHeaderH)
+                        .accessibilityElement(children: .combine)
+                        ForEach(0..<8, id: \.self) { i in
+                            let c = order[i].column, walked = order[i].walked
+                            let v = w.velocity(column: c, ranks: ranks)
+                            let isCur = c == cur
+                            let ink = Color(hex: isCur ? 0xF2F4F7 : 0x6E7480)
+                            let f = L.gridColumns[i]
+                            let barH = max(2, L.barArea * CGFloat(v) / 127)
+                            VStack(spacing: 2) {
+                                Text("\(v)").font(.system(size: L.gridFont, weight: .heavy, design: .monospaced)).foregroundColor(ink).lineLimit(1).frame(height: L.gridValueH)
+                                ZStack(alignment: .bottom) {
+                                    Color.clear
+                                    if kit {
+                                        RoundedRectangle(cornerRadius: 2.5).fill(accent.opacity(isCur ? 0.45 : 0.25))
+                                            .overlay(RoundedRectangle(cornerRadius: 2.5).strokeBorder(accent, lineWidth: 1)).frame(height: barH)
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 2.5).fill(accent.opacity(isCur ? 1 : 0.55)).frame(height: barH)
+                                    }
+                                }
+                                .frame(height: L.barArea)
+                                Text("\(c + 1)").font(.system(size: L.gridFont, weight: .bold, design: .monospaced)).foregroundColor(ink).lineLimit(1).frame(height: L.gridValueH)
+                            }
+                            .frame(width: f.width, height: f.height, alignment: .top)
+                            .opacity(walked ? 1 : 0.32)
+                            .offset(x: f.minX, y: f.minY)
+                            .accessibilityElement(children: .ignore).accessibilityLabel("column \(c + 1), velocity \(v)")   // §5.4
+                        }
+                    }
+                    .frame(width: L.wellInner.width, height: L.wellInner.height, alignment: .topLeading)
+                    .offset(x: L.wellInner.minX, y: L.wellInner.minY)
+                    .frame(width: L.well.width, height: L.well.height, alignment: .topLeading)
+                }
+            }
+            .frame(width: L.well.width, height: L.well.height)
+            drumWalkMoveBand(idx, w, accent, kit: kit, L: L)
+                .frame(width: L.moveBand.width, height: L.moveBand.height).offset(x: L.moveBand.minX, y: L.moveBand.minY)
+            drumWalkStepperRow(idx, w, accent, kit: kit, L: L)
+                .frame(width: L.stepperRow.width, height: L.stepperRow.height).offset(x: L.stepperRow.minX, y: L.stepperRow.minY)
+        }
+    }
+
+    /// §3.6 the MOVE band as built (DRUM RIFF §3.3: direction segments, then EVERY with §2.3's readout), writing this walk's fields.
+    private func drumWalkMoveBand(_ idx: Int, _ w: EuclideousDrumWalk, _ accent: Color, kit: Bool, L: EuclideousDrumVelTabLayout) -> some View {
+        func seg(_ kind: RiffDirectionKind, _ dir: RiffDir) -> some View {
+            let lit = w.direction == dir
+            return RiffDirectionIcon(kind: kind)
+                .stroke(Color(hex: FourfoldSelect.switchInk(lit)), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                .frame(width: 20, height: 14.67).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: 8).fill(lit ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
+                .contentShape(Rectangle())
+                .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) },
+                                            action: { edit(idx) { euclideousDrumWalkApply(&$0, kit: kit, .direction(dir)) } }))
+                .accessibilityElement(children: .ignore).accessibilityLabel(riffDirectionName(kind)).accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+        }
+        let readout = euclideousDrumWalkCycleReadout(direction: w.direction, length: w.length, stride: w.stride, unit16: w.every.unitSixteenths(beatsPerBar: 4), beatsPerBar: 4)
+        let order: [(EuclideousDrumRiffEvery, String)] = [(.s16, "1/16"), (.s8, "1/8"), (.s4, "1/4"), (.s2, "1/2"), (.bar, "BAR")]
+        return HStack(spacing: 4) {
+            HStack(spacing: 2) { seg(.backward, .reverse); seg(.pingpong, .pingpong); seg(.forward, .forward) }
+                .padding(3).frame(width: 3 * 34 + 2 * 3).frame(maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+            VStack(spacing: 1) {
+                HStack {
+                    Text("EVERY").font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
+                    Spacer()
+                    Text(readout).font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
+                }.frame(height: 9)
+                HStack(spacing: 2) {
+                    ForEach(order, id: \.0) { (e, lbl) in
+                        let sel = w.every == e
+                        Text(lbl).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: FourfoldSelect.switchInk(sel))).lineLimit(1)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(sel ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
+                            .contentShape(Rectangle())
+                            .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) },
+                                                        action: { edit(idx) { euclideousDrumWalkApply(&$0, kit: kit, .every(e)) } }))
+                            .accessibilityElement(children: .ignore).accessibilityLabel("Every \(drumRiffEveryWord(e))").accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
+                    }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding(3).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+            .accessibilityElement(children: .contain).accessibilityValue(readout)
+        }
+    }
+
+    /// §3.6 LEN · STRIDE · SHIFT (the RIFF tab's steppers) and FLIP (the FLIP NOTES tile), four equal cells — this walk's fields only.
+    private func drumWalkStepperRow(_ idx: Int, _ w: EuclideousDrumWalk, _ accent: Color, kit: Bool, L: EuclideousDrumVelTabLayout) -> some View {
+        let cw = L.stepperCells[0].width, h = L.stepperRow.height
+        func setLen(_ v: Int) { edit(idx) { euclideousDrumWalkApply(&$0, kit: kit, .length(v)) } }
+        func setShift(_ v: Int) { edit(idx) { euclideousDrumWalkApply(&$0, kit: kit, .shift(v)) } }
+        func setStride(_ v: Int) { edit(idx) { euclideousDrumWalkApply(&$0, kit: kit, .stride(v)) } }
+        func adjustable(_ cur: Int, lo: Int, hi: Int, wraps: Bool, _ set: @escaping (Int) -> Void) -> (AccessibilityAdjustmentDirection) -> Void {
+            { dir in switch dir { case .increment: set(cur < hi ? cur + 1 : (wraps ? lo : hi)); case .decrement: set(cur > lo ? cur - 1 : (wraps ? hi : lo)); @unknown default: break } }
+        }
+        let on = w.flip
+        let ink = on ? Color(hex: FourfoldStyle.selectedInk) : Color(hex: 0xAAB0BA)
+        return HStack(spacing: L.stepperCells[1].minX - L.stepperCells[0].maxX) {
+            melodyStepper("LEN", value: w.length, range: 1...8, width: cw, height: h, lane: idx, keyOverValue: true) { setLen($0) }
+                .frame(width: cw).accessibilityElement(children: .ignore).accessibilityLabel("Length").accessibilityValue("\(w.length)")
+                .accessibilityAdjustableAction(adjustable(w.length, lo: 1, hi: 8, wraps: false, setLen))
+            melodyStepper("STRIDE", value: w.stride, range: 1...7, width: cw, height: h, lane: idx, keyOverValue: true) { setStride($0) }
+                .frame(width: cw).accessibilityElement(children: .ignore).accessibilityLabel("Stride").accessibilityValue("\(w.stride)")
+                .accessibilityAdjustableAction(adjustable(w.stride, lo: 1, hi: 7, wraps: false, setStride))
+            melodyStepper("SHIFT", value: w.shift, range: 0...7, width: cw, height: h, wraps: true, lane: idx, keyOverValue: true) { setShift($0) }
+                .frame(width: cw).accessibilityElement(children: .ignore).accessibilityLabel("Shift").accessibilityValue("\(w.shift)")
+                .accessibilityAdjustableAction(adjustable(w.shift, lo: 0, hi: 7, wraps: true, setShift))
+            HStack(spacing: 6) {
+                ZStack {
+                    RiffFlipNotesContours().stroke(ink, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                    RiffFlipNotesAxis().stroke(ink, style: StrokeStyle(lineWidth: 1.4, dash: [2, 2.5]))
+                }
+                .frame(width: 20, height: 22)
+                Text("FLIP").font(.system(size: 11, weight: .heavy, design: .monospaced)).tracking(1.1).foregroundColor(ink)
+            }
+            .frame(width: cw, height: h)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))))
+            .contentShape(Rectangle())
+            .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) },
+                                        action: { edit(idx) { euclideousDrumWalkApply(&$0, kit: kit, .toggleFlip) } }))
+            .accessibilityElement(children: .ignore).accessibilityLabel("Flip").accessibilityValue(on ? "on" : "off")
+            .accessibilityAddTraits(.isButton).ringToggleTrait()
+        }
+    }
+
+    /// §3.7 a grid button: the riff tile (the MELODIC tile, its playing cell this walk's column), name over summary, chevron.
+    private func drumWalkButton(_ idx: Int, _ line: EuclidLine, _ accent: Color, kit: Bool, open: Bool, L: EuclideousDrumVelTabLayout) -> some View {
+        let w = drumVelWalk(line, kit: kit)
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 6).fill(Color(hex: open ? 0x2C2D33 : 0x202125))
+            if open { RoundedRectangle(cornerRadius: 6).strokeBorder(accent, lineWidth: 1) }
+            TimelineView(drumVelSchedule) { tl in
+                drumWalkTile(line, w, accent, current: drumWalkLiveColumn(line, w, at: tl.date), width: L.tile.width, height: L.tile.height)
+            }
+            .frame(width: L.tile.width, height: L.tile.height).offset(x: L.tile.minX, y: L.tile.minY)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(kit ? "KIT" : "DRUM").font(.system(size: L.buttonNameFont, weight: .heavy)).tracking(L.buttonNameFont * 0.14).foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1)
+                Text(euclideousDrumWalkSummary(w)).font(.system(size: L.summaryFont, weight: .bold)).foregroundColor(Color(hex: 0x8A909A)).lineLimit(1)
+            }
+            .frame(width: L.buttonColumn.width, height: L.buttonColumn.height, alignment: .leading).offset(x: L.buttonColumn.minX)
+            Text(open ? "⌃" : "⌄").font(.system(size: L.chevronFont, weight: .bold)).foregroundColor(Color(hex: 0xA3A4AA))
+                .frame(width: L.chevron.width, height: L.chevron.height).offset(x: L.chevron.minX)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard idx < drumVelOpen.count else { return }
+            drumVelOpen[idx] = euclideousDrumVelOpenAfterTap(drumVelOpen[idx], kit: kit)   // §3.7 open / close / switch
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(euclideousDrumWalkSpoken(kit: kit, w))   // §5.3
+        .accessibilityValue(open ? "expanded" : "collapsed")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// §3.7 / test 13: the riff tile — the MELODIC tile's cells (`riffMiniGridFill`, ON look) through the
+    /// shared geometry scaled into the frame; the riff as stored; `current` = this walk's playing column.
+    private func drumWalkTile(_ line: EuclidLine, _ w: EuclideousDrumWalk, _ accent: Color, current: Int, width: CGFloat, height: CGFloat) -> some View {
+        let geo = euclideousRiffTileGeometryScaled(width: width, height: height)
+        let glyph = euclideousRiffGlyph(columns: 8, poly: false, stepRanks: effectiveMonoRanks, polyCovers: { _, _ in false }, invert: false, transpose: 0,
+                                        window: Set(0..<8), neverPlay: [], current: current)   // §3.7: the two tiles differ only in their playing cells (no per-walk LEN dimming)
+        return VStack(spacing: geo.gapY) {
+            ForEach((1...8).reversed(), id: \.self) { rank in
+                HStack(spacing: geo.gapX) {
+                    ForEach(0..<8, id: \.self) { col in
+                        RoundedRectangle(cornerRadius: geo.radius)
+                            .fill(riffMiniGridFill(isRiff: true, isHit: glyph.isHit(col: col, rank: rank), isCur: col == glyph.current, accent: accent))
+                            .frame(width: geo.cellW, height: geo.cellH)
+                            .opacity(glyph.opacity(col: col))
+                    }
+                }
+            }
+        }
+        .frame(width: width, height: height)
+    }
+
+
     // MARK: - DRUM RIFF tab (ferry 2026-12-05 §3) — on a DRUM lane the RIFF tab is a host-clock dynamics / accent editor.
     // The tile is IN/OUT; the WALK draws velocity bars with the range shown; EVERY replaces ADVANCE EVERY + STRIDE; the two
     // ranges replace the NOTES band; LEN moves to OCT's place; OCT/SHIFT/TRANS/FLIP are not drawn (§1.3). MELODIC is unchanged.

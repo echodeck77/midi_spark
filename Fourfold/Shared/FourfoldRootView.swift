@@ -200,7 +200,7 @@ struct FourfoldRootView: View {
                                                hocketLive: meters.hocket, rollLive: meters.rolls, emitterLive: meters.emitters, emitterVelLive: meters.emitterVel, ccLive: meters.cc,
                                                lanesSeqStep: euclideousLanesSeqStep, riffsSeqStep: euclideousRiffsSeqStep,
                                                wipeEvents: euclideousWipeEvent, strikeEvents: euclideousStrikeEvent,
-                                               pulseFeed: meters.pulse, pulseLevel: pulseLevel,
+                                               pulseFeed: meters.pulse, pulseLevel: pulseLevel, drumLiveVel: meters.drumVel,
                                                resetSpanBars: euclideousResetSpanBars, keyRoot: euclideousKeyRoot, keyType: euclideousKeyType,
                                                // SWING (2026-10-17): the SAME global setter/readback ArrangementBar's own header
                                                // slider already uses — a second UI surface onto one shared value, not new state

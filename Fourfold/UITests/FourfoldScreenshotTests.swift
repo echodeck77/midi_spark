@@ -211,6 +211,32 @@ final class FourfoldScreenshotTests: XCTestCase {
         attach("10-riff-3-portrait")
     }
 
+    /// DRUM VELOCITY TAB (2026-12-08): a DRUM lane's VELOCITY tab — the two blocks, then the DRUM grid open, then the KIT grid, landscape and portrait.
+    func testTheDrumVelocityTab() {
+        let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
+        func step(_ el: XCUIElement) { if el.waitForExistence(timeout: 3) { el.tap() } }
+        func toVel() {
+            let v = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Velocity, ' OR label BEGINSWITH 'Riff, '")).firstMatch
+            step(v)
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
+        let mode = app.descendants(matching: .any).matching(identifier: "Instrument mode").firstMatch
+        let drum = mode.waitForExistence(timeout: 3) ? mode.descendants(matching: .any).matching(NSPredicate(format: "label == 'Drum'")).firstMatch : app.buttons["Drum"].firstMatch
+        step(drum); Thread.sleep(forTimeInterval: 1.5)
+        toVel(); Thread.sleep(forTimeInterval: 1.5)
+        attach("20-drumvel-1-blocks-landscape")
+        step(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Drum riff'")).firstMatch); Thread.sleep(forTimeInterval: 1.2)
+        attach("20-drumvel-2-drum-grid-landscape")
+        step(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kit riff'")).firstMatch); Thread.sleep(forTimeInterval: 1.2)
+        attach("20-drumvel-3-kit-grid-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        attach("20-drumvel-4-kit-grid-portrait")
+        step(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Kit riff'")).firstMatch); Thread.sleep(forTimeInterval: 1.2)
+        attach("20-drumvel-5-blocks-portrait")
+    }
+
     /// CHORD CANON (2026-10-31): the LISTEN tab's CANON row in landscape (the card is shorter there than in portrait) and the debug-only CANON ENTRY control on the settings sheet's CLOCK tab.
     func testTheCanonRowAndTheEntrySetting() {
         XCUIDevice.shared.orientation = .landscapeLeft
