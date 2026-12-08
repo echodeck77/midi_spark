@@ -2758,7 +2758,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // DRUM MASTERS (Paul 2026-12-03): one button builder for all four masters. `drum` picks the pair (false = RIFF/STACK on
         // riffMaster/stackMaster, true = DRUM/SWAP on drumMaster/swapMaster); `isNotes` picks the second of each (STACK / SWAP).
         let on = drum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
-        let name = drum ? (isNotes ? "SWAP" : "DRUM") : (isNotes ? "STACK" : "RIFF")
+        let name = drum ? (isNotes ? "KIT" : "DRUM") : (isNotes ? "STACK" : "RIFF")   // Paul 2026-12-08: DRUM mode speaks DRUM / KIT (was DRUM / SWAP)
         // §3.4 amended (Paul 2026-11-20): a pip lights only when the lane will ACTUALLY play that part — its part switch is on
         // AND the lane produces output (`euclideousLaneRunsInEngine`). DRUM MASTERS: each master governs only its OWN lane type, so
         // a lane of the other type shows no pip (a drum lane is empty under RIFF/STACK, a melodic lane empty under DRUM/SWAP).
@@ -3627,7 +3627,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             toggleOut: { idx, part, o in
                 editStep(idx, true) { l in
                     // a mask equal to the lane's own output is stored as NO mask, so tapping an output back leaves the document as it was (and a preset that stores no routing stays that way)
-                    let own = UInt8(1) << UInt8(max(0, min(3, idx)))
+                    let own = l.outMaskDefault(lane: idx)
                     if part == .riff { let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o); l.riffOutMask = m == own ? nil : m }
                     else { let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = m == own ? nil : m }
                 }
@@ -3695,7 +3695,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             jack: { part, o in
                 editStep(idx, true) { l in
                     // a mask equal to the lane's own output is stored as NO mask, so tapping a jack back leaves the document as it was (and a preset that stores no routing stays that way)
-                    let own = UInt8(1) << UInt8(max(0, min(3, idx)))
+                    let own = l.outMaskDefault(lane: idx)
                     if part == .riff { let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o); l.riffOutMask = m == own ? nil : m }
                     else { let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = m == own ? nil : m }
                 }
@@ -3856,7 +3856,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // right PLAY SWAP / PLAY LAYER (the stack flag, named by the swap mode). The drum's on/off reads the RAW flag (a drum lane has no lit-note
         // selection, so `euclideousMixLayerIsOff`/`euclideousNotesLayerIsOn` would read the right button off even when PLAY SWAP is on).
         let isDrum = line.laneModeResolved == .drum
-        let drumName: String? = isDrum ? (isNotes ? (line.swapModeResolved == .layer ? "LAYER" : "SWAP") : "DRUM") : nil
+        let drumName: String? = isDrum ? (isNotes ? "KIT" : "DRUM") : nil   // Paul 2026-12-08: PLAY DRUM / PLAY KIT (was SWAP / LAYER by the swap mode)
         // DRUM POOL ferry (2026-12-05): PLAY SWAP is the drum stack's ENABLER now — it must be LIVE even with no second drum yet
         // (a tap turns it on, like PLAY STACK on a melodic lane). Supersedes DRUM LANE STRIP §2.2's inert-until-swapOn.
         let drumInert = false
@@ -3878,7 +3878,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let holdSolo: ((Bool) -> Void)? = soloOnHold ? { down in if down { onPartSoloDown(soloPart) } else { onPartSoloUp(soloPart, false) } } : nil   // false: never LATCH a solo from the play button — momentary only, and the TAP stays the part on/off toggle
         let audible = !partSoloSilenced(idx, part: isNotes ? 1 : 0)
         let heldByHeader = on && (isNotes ? !stackMaster : !riffMaster)   // HEADER v2 §3.5: the lane's own part is on but its master is off
-        let label = isDrum ? "Play \(isNotes ? (line.swapModeResolved == .layer ? "layer" : "swap") : "drum"), lane \(idx + 1)"
+        let label = isDrum ? "Play \(isNotes ? "kit" : "drum"), lane \(idx + 1)"
                            : "Play \(isNotes ? "stack" : "riff"), lane \(idx + 1)"
         return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
             let notes = feedPart < rollLive.model.parts.count ? rollLive.model.parts[feedPart] : []
@@ -6317,7 +6317,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let outW = max(1, (fullWidth - gap) * 0.55)
         return HStack(spacing: gap) {
             partOutputToggles(idx, accent: accent, mask: line.riffOutMaskResolved(lane: idx), label: "Riff output") { l, o in
-                let own = UInt8(1) << UInt8(max(0, min(3, idx)))
+                let own = l.outMaskDefault(lane: idx)
                 let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o)
                 l.riffOutMask = m == own ? nil : m
             }
@@ -8090,7 +8090,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func emitOctRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat) -> some View {
         HStack(spacing: 4) {
             partOutputToggles(idx, accent: accent, mask: line.notesOutMaskResolved(lane: idx), label: "Notes output") { l, o in
-                let own = UInt8(1) << UInt8(max(0, min(3, idx))); let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = m == own ? nil : m
+                let own = l.outMaskDefault(lane: idx); let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = m == own ? nil : m
             }
             Spacer(minLength: 0)
             partOctaveBoxes(idx, oct: max(-2, min(2, line.octaveResolved)), label: "Notes octave") { l, n in l.octave = n == 0 ? nil : n }
@@ -10036,7 +10036,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// §3.5 DRUM OUTPUT + four tokens (the riff mask) leading, KIT OUTPUT + four tokens (the stack mask) trailing; tokens in the built look.
     private func drumKitOutputsRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, L: EuclideousDrumKitCardLayout) -> some View {
-        let own = UInt8(1) << UInt8(idx)
+        let own = line.outMaskDefault(lane: idx)
         func group(_ label: String, spoken: String, mask: UInt8, write: @escaping (inout EuclidLine, Int) -> Void) -> some View {
             HStack(spacing: 0) {
                 Text(label).font(.system(size: L.labelFont, weight: .heavy, design: .monospaced)).tracking(EuclideousDrumKitCardMetrics.labelTracking * L.labelFont)
@@ -10334,7 +10334,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // AMD 1 §2: no "OUT" label; DRUM + 4 tokens leading, STACK + 4 tokens trailing-aligned; tokens sized to fit the full card width (never clipped).
     private func drumPoolOutRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
         let L = euclideousDrumOutRowLayout(fullWidth: fullWidth)
-        let own = UInt8(1) << UInt8(max(0, min(3, idx)))
+        let own = line.outMaskDefault(lane: idx)
         func group(_ label: String, labelW: CGFloat, mask: UInt8, voLabel: String, write: @escaping (inout EuclidLine, Int) -> Void) -> some View {
             HStack(spacing: 0) {
                 Text(label).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7)).frame(width: labelW, alignment: .leading).lineLimit(1).fixedSize()

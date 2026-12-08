@@ -352,9 +352,13 @@ struct EuclidLine: Codable, Equatable {
     var riffOutMask: UInt8? = nil
     var notesOutMask: UInt8? = nil
     /// This lane's RIFF part's outputs (bits A–D); `lane` is the lane's index (0–3) — the default is its own output.
-    func riffOutMaskResolved(lane: Int) -> UInt8 { (riffOutMask ?? (UInt8(1) << UInt8(max(0, min(3, lane))))) & 0x0F }
+    /// The outputs a part routes to when it stores no mask (Paul 2026-12-08): a MELODIC lane its own output (lane 1 → A … lane 4 → D);
+    /// a DRUM lane output A, both parts — so a drum session starts on one output. The engine's lines don't carry `laneMode`, so
+    /// SnapshotBuilder bakes a drum lane's default in; every output toggle stores "equal to this" as no mask.
+    func outMaskDefault(lane: Int) -> UInt8 { laneModeResolved == .drum ? 0b0001 : UInt8(1) << UInt8(max(0, min(3, lane))) }
+    func riffOutMaskResolved(lane: Int) -> UInt8 { (riffOutMask ?? outMaskDefault(lane: lane)) & 0x0F }
     /// This lane's NOTES part's outputs (bits A–D).
-    func notesOutMaskResolved(lane: Int) -> UInt8 { (notesOutMask ?? (UInt8(1) << UInt8(max(0, min(3, lane))))) & 0x0F }
+    func notesOutMaskResolved(lane: Int) -> UInt8 { (notesOutMask ?? outMaskDefault(lane: lane)) & 0x0F }
     // RIFF ADVANCE (Paul 2026-10-06, EUCLIDEOUS): when on, this lane's hits step through the page's shared
     // EuclideousRiff pattern instead of noteSel/octave — REPLACES them entirely, not layered on top. riffRotate/
     // riffOctave are this lane's own INDEPENDENT offsets into that one shared pattern (driven by the same

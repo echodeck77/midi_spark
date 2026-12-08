@@ -13103,3 +13103,14 @@ step 2 `6b5391a1`, step 3 `533bcc31`, step 4 `d78a543a`, step 5/6 `628af625`, do
   lane plays that lane's walks × MIX VEL at rank 0 (one engine reader `Router.euclideousDrumWalkVels`, shared with the lane's own drum block);
   (12) tests: `DrumVelocityTabReviewTests`, `AnswerRouterTests.testATradeOntoADrumLanePlaysItsDrumWalk`, test 9 widened (lane 3, a MELODIC lane,
   the stop edge). Logged, not fixed: lane lock/EVERY, label-touch jumps, the 0.4 s merge, the 4/4 readout, roll direction (pending-tasks).
+## 2026-12-08 — drum tab names (Paul)
+DRUM mode's strip now reads POOL · EUCLID · VELOCITY · KIT · RESETS · FILL · ALT · MIX: POOL keeps its MELODIC name (undoing DRUM KIT TAB
+§4.3's POOL → KIT) and the stack tab reads KIT (was SWAP). One place decides: `EuclideousPageTab.spokenName(drum:)` (`Engine/LaneViewStrip.swift`).
+The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELOCITY · KIT tabs are unchanged.
+- 2026-12-08 (Paul): DRUM mode's play buttons speak DRUM / KIT — the header masters read DRUM · KIT (was DRUM · SWAP) and a drum lane's
+  part buttons PLAY DRUM · PLAY KIT (the second was SWAP or LAYER by the swap mode), VoiceOver "Play kit, lane n" / "Play kit, all lanes".
+  The SWAP / LAYER mode picker and its readouts keep their names.
+- 2026-12-08 (Paul): DRUM lanes default both parts to output A; MELODIC keeps each lane on its own A–D. One rule:
+  `EuclidLine.outMaskDefault(lane:)` (Models) feeds both `…OutMaskResolved`; SnapshotBuilder bakes a drum lane's nil mask to A (the engine's
+  lines carry no laneMode); every output toggle stores "equal to the default" as no mask. An explicit mask always wins, and a lane switched
+  back to MELODIC returns to its own output. Proof: `SnapshotBuilderTests.testDrumLanesDefaultToOutputA`; golden unchanged.

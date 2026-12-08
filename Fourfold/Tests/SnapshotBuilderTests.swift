@@ -337,6 +337,28 @@ final class SnapshotBuilderTests: XCTestCase {
         XCTAssertEqual(a.euclidLines[0].rate, .r1_8t, "per-line rate must survive the resolve, not silently reset")
     }
 
+    // Paul 2026-12-08: a DRUM lane's parts default to output A (MELODIC lanes keep their own A–D); an explicit mask always wins. The engine's
+    // lines carry no laneMode, so the builder bakes the drum default in — what the page shows is what the engine routes.
+    func testDrumLanesDefaultToOutputA() {
+        var lines = (0..<4).map { _ in EuclidLine(target: 0, pulses: 4, steps: 8) }
+        for i in 0..<4 {   // MELODIC: own output, both parts
+            XCTAssertEqual(lines[i].riffOutMaskResolved(lane: i), UInt8(1) << UInt8(i)); XCTAssertEqual(lines[i].notesOutMaskResolved(lane: i), UInt8(1) << UInt8(i))
+        }
+        lines = euclideousSetSessionMode(lines, drum: true)
+        lines[3].notesOutMask = 0b0100   // an explicit choice stays
+        for i in 0..<4 { XCTAssertEqual(lines[i].riffOutMaskResolved(lane: i), 0b0001, "drum lane \(i + 1) DRUM → A") }
+        XCTAssertEqual((0..<3).map { lines[$0].notesOutMaskResolved(lane: $0) }, [1, 1, 1], "KIT → A")
+        XCTAssertEqual(lines[3].notesOutMaskResolved(lane: 3), 0b0100)
+        let a = box(machines(customizing: 0) { $0.paramsA.euclidLines = lines }) { _ in }.machines[0].a
+        for i in 0..<4 {   // the engine's copy resolves the same
+            XCTAssertEqual(a.euclidLines[i].riffOutMaskResolved(lane: i), lines[i].riffOutMaskResolved(lane: i))
+            XCTAssertEqual(a.euclidLines[i].notesOutMaskResolved(lane: i), lines[i].notesOutMaskResolved(lane: i))
+        }
+        // back to MELODIC: the un-chosen parts are on their own outputs again
+        let m = euclideousSetSessionMode(lines, drum: false)
+        XCTAssertEqual((0..<4).map { m[$0].riffOutMaskResolved(lane: $0) }, [1, 2, 4, 8])
+    }
+
     // ANSWER (2026-11-02): the eleven per-lane fields are threaded through the same fresh literal — missing one would reset it on every render.
     func testEuclidLineAnswerFieldsSurviveSnapshotBuild() {
         var l = EuclidLine(target: 0, pulses: 3, steps: 8)
