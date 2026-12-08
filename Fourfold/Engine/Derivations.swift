@@ -14751,6 +14751,7 @@ func euclideousSetSessionMode(_ lines: [EuclidLine], drum: Bool) -> [EuclidLine]
     for i in out.indices where out[i].laneModeResolved != m {
         out[i].laneMode = m
         if drum { out[i].riffOn = true; out[i].notesOn = true }
+        if drum, out[i].kitWalkUnset { out[i].copyDrumWalkToKitWalk() }   // DRUM VELOCITY TAB §1.2: the KIT walk is created as a copy of the DRUM walk
     }
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
@@ -14958,4 +14959,97 @@ func euclideousDrumKitListItems(includeCommunity: Bool) -> [(id: String, half: I
 /// The RECENT rows (most recent first, at most 4, no repeats) — app-wide, kept outside the document.
 func euclideousDrumRecentPushed(_ list: [String], _ id: String, cap: Int = 4) -> [String] {
     Array(([id] + list.filter { $0 != id }).prefix(cap))
+}
+
+// MARK: - DRUM VELOCITY TAB (ferry 2026-12-08)
+// Pure, Foundation-only, allocation-free (render-thread safe). A DRUM lane has TWO walks over its one riff — DRUM (the riff's own
+// riffDir / drumRiffEvery / riffLength / riffRotate / riffStride / riffInvert) and KIT (the lane's kitRiff* fields) — and each walk's
+// column gives its drum's velocity from that drum's LEVEL (rank 1) … ACCENT (rank 8).
+
+/// §2.1: the column (0…7) a walk reads at `p` sixteenths since the anchor. k = (⌊p ÷ u⌋ × s) mod n, column = R[k], where R is the
+/// read order from direction, LEN and SHIFT (as built: `riffStepAt` then the SHIFT rotation at 8). `riffStepAt(raw: ⌊p÷u⌋·s)` is
+/// exactly R[(⌊p÷u⌋·s) mod n]. s = 1 is DRUM RIFF §2.2 unchanged (`euclideousDrumRiffColumn`).
+@inline(__always) func euclideousDrumWalkColumn(positionSixteenths p: Double, unit16 u: Int, direction dir: RiffDir, length: Int, shift: Int, stride s: Int) -> Int {
+    let uu = max(1, u)
+    let k = Int64((max(0, p) + 1e-9) / Double(uu))
+    return euclideousRiffColumn(ordinal: k, every: 1, direction: dir, length: max(1, length), stride: max(1, s), shift: shift, columns: 8)
+}
+
+/// §2.2: a column's velocity. r′ = 9 − r with FLIP, r without; v = round(L + (r′ − 1)(A − L) ÷ 7), halves up, in 1…127.
+/// `rank` 0 (an empty column) plays L, or A with FLIP. L = A gives L everywhere.
+@inline(__always) func euclideousDrumVelocity(rank r: Int, level: Int, accent: Int, flip: Bool) -> Int {
+    let L = max(1, min(127, level)), A = max(1, min(127, accent))
+    guard r >= 1 else { return flip ? A : L }
+    let rc = min(8, r), rr = flip ? 9 - rc : rc
+    let v = Double(L) + Double(rr - 1) * Double(A - L) / 7.0
+    return max(1, min(127, Int((v + 0.5).rounded(.down))))
+}
+
+/// §2.3: the walk's cycle in units, n ÷ gcd(n, s) (`euclideousFXWalkPeriod`), and its readout in DRUM RIFF 3.4's words.
+func euclideousDrumWalkCycleUnits(direction dir: RiffDir, length: Int, stride: Int) -> Int {
+    euclideousFXWalkPeriod(dir: dir, length: max(1, length), stride: max(1, stride))
+}
+func euclideousDrumWalkCycleReadout(direction dir: RiffDir, length: Int, stride: Int, unit16 u: Int, beatsPerBar: Double) -> String {
+    euclideousDrumRiffCycleReadout(n: euclideousDrumWalkCycleUnits(direction: dir, length: length, stride: stride), unit16: u, beatsPerBar: beatsPerBar)
+}
+
+/// §1.4 / §3.4 pushing: each slider moves only its own value until LEVEL would pass ACCENT, then pushes the other. 1…127.
+func euclideousDrumVelSetLevel(_ v: Int, level: Int, accent: Int) -> (level: Int, accent: Int) {
+    let l = max(1, min(127, v)); return (l, max(accent, l))
+}
+func euclideousDrumVelSetAccent(_ v: Int, level: Int, accent: Int) -> (level: Int, accent: Int) {
+    let a = max(1, min(127, v)); return (min(level, a), a)
+}
+
+/// One walk, resolved — what the tab, the strip and the engine bake all read (DRUM = the riff's fields, KIT = kitRiff*).
+struct EuclideousDrumWalk: Equatable {
+    var direction: RiffDir = .forward, every: EuclideousDrumRiffEvery = .s16, length = 8, shift = 0, stride = 1, flip = false
+    var level = 70, accent = 100
+    func column(positionSixteenths p: Double, beatsPerBar: Double) -> Int {
+        euclideousDrumWalkColumn(positionSixteenths: p, unit16: every.unitSixteenths(beatsPerBar: beatsPerBar), direction: direction, length: length, shift: shift, stride: stride)
+    }
+    /// The velocity this walk plays at `column` of `ranks` (the riff as the engine holds it).
+    func velocity(column c: Int, ranks: [Int]) -> Int {
+        euclideousDrumVelocity(rank: (c >= 0 && c < ranks.count) ? ranks[c] : 0, level: level, accent: accent, flip: flip)
+    }
+    /// §3.6 the open grid's eight columns: the walked columns in read order (first appearance in R), then the columns the walk
+    /// never reaches (LEN < 8), ascending — the caller dims those. Main thread only (allocates).
+    var displayOrder: [(column: Int, walked: Bool)] {
+        let n = euclideousDrumWalkCycleUnits(direction: direction, length: length, stride: 1)
+        var seen = [Bool](repeating: false, count: 8), out: [(Int, Bool)] = []
+        for k in 0..<max(1, n) {
+            let c = euclideousRiffColumn(ordinal: Int64(k), every: 1, direction: direction, length: length, stride: 1, shift: shift, columns: 8)
+            if c >= 0, c < 8, !seen[c] { seen[c] = true; out.append((c, true)) }
+        }
+        for c in 0..<8 where !seen[c] { out.append((c, false)) }
+        return out
+    }
+}
+extension EuclidLine {
+    var drumWalk: EuclideousDrumWalk {
+        EuclideousDrumWalk(direction: euclideousRiffDirResolved, every: drumRiffEveryResolved, length: riffLengthResolved, shift: riffRotateResolved,
+                           stride: riffStrideResolved, flip: riffInvertResolved, level: drumVelLevelResolved, accent: drumVelAccentResolved)
+    }
+    var kitWalk: EuclideousDrumWalk {
+        EuclideousDrumWalk(direction: kitRiffDirectionResolved, every: kitRiffEveryResolved, length: kitRiffLenResolved, shift: kitRiffShiftResolved,
+                           stride: kitRiffStrideResolved, flip: kitRiffFlipResolved, level: kitVelLevelResolved, accent: kitVelAccentResolved)
+    }
+}
+
+/// §3.7 the button's summary: ←/⇄/→, the EVERY value, " · FLIP", and " · v" when LEVEL = ACCENT.
+func euclideousDrumEveryLabel(_ e: EuclideousDrumRiffEvery) -> String {
+    switch e { case .s16: return "1/16"; case .s8: return "1/8"; case .s4: return "1/4"; case .s2: return "1/2"; case .bar: return "BAR" }
+}
+func euclideousDrumWalkSummary(_ w: EuclideousDrumWalk) -> String {
+    let arrow: String = { switch w.direction { case .reverse: return "←"; case .pendulum, .pingpong: return "⇄"; default: return "→" } }()
+    var s = "\(arrow) \(euclideousDrumEveryLabel(w.every))"
+    if w.flip { s += " · FLIP" }
+    if w.level == w.accent { s += " · \(w.level)" }
+    return s
+}
+/// §5.3 VoiceOver: "Drum riff, forward, every sixteenth[, flip]".
+func euclideousDrumWalkSpoken(kit: Bool, _ w: EuclideousDrumWalk) -> String {
+    let dir: String = { switch w.direction { case .reverse: return "backward"; case .pendulum, .pingpong: return "ping-pong"; default: return "forward" } }()
+    let every: String = { switch w.every { case .s16: return "sixteenth"; case .s8: return "eighth"; case .s4: return "quarter"; case .s2: return "half"; case .bar: return "bar" } }()
+    return "\(kit ? "Kit" : "Drum") riff, \(dir), every \(every)" + (w.flip ? ", flip" : "")
 }

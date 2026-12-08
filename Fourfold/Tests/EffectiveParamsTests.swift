@@ -868,6 +868,8 @@ final class EffectiveParamsTests: XCTestCase {
         l.swapMissInner = true; l.swapMissOuter = false   // DRUM COUNT AMENDMENT 2: MISSES INNER / OUTER
         l.drumTemplate = "tr909"; l.drumTemplateLink = 2; l.drumKitID = "custom"; l.drumKitLink = 1; l.drumKitTouched = true; l.drumTemplateTouched = true   // DRUM KIT ferry (2026-12-06)
         l.drumKitTemplate = "volca-beats"   // DRUM KIT TAB ferry (2026-12-07)
+        l.drumVelLevel = 64; l.drumVelAccent = 104; l.kitVelLevel = 50; l.kitVelAccent = 80   // DRUM VELOCITY TAB ferry (2026-12-08)
+        l.kitRiffDirection = .pingpong; l.kitRiffEvery = .s4; l.kitRiffLen = 5; l.kitRiffShift = 3; l.kitRiffStride = 2; l.kitRiffFlip = true
         // every OPTIONAL stored field is populated (so this test can't silently stop covering a newly added one)
         for child in Mirror(reflecting: l).children {
             let m = Mirror(reflecting: child.value)

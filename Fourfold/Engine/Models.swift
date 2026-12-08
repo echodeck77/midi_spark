@@ -991,6 +991,20 @@ struct EuclidLine: Codable, Equatable {
     var drumRungHi: Int? = nil                         // default 8 (Paul 2026-12-07; was §1.2's 6) — the rung for riff rank 8 (DRUM range MAX)
     var swapRungLo: Int? = nil                         // default 1 (Paul 2026-12-07; was 3) — the second drum's range MIN
     var swapRungHi: Int? = nil                         // default 8 (Paul 2026-12-07; was 6) — the second drum's range MAX
+    // DRUM VELOCITY TAB ferry (2026-12-08) §1.1: the rung ranges above and `drumRiffIn` stay decodable but are no longer read or
+    // written. Per DRUM lane: LEVEL (riff rank 1) and ACCENT (rank 8) in real velocity for DRUM (the main drum) and KIT (the second
+    // drum), and the KIT's own walk over the lane's riff. The DRUM walk is the riff's own riffDir/drumRiffEvery/riffLength/riffRotate
+    // (SHIFT)/riffStride/riffInvert (FLIP NOTES). Additive-Optional, saved; NOT lane-lock. Baked into EuclideousKitSnap.
+    var drumVelLevel: Int? = nil                       // §1.2 nil ⇒ 70
+    var drumVelAccent: Int? = nil                      // §1.2 nil ⇒ 100
+    var kitVelLevel: Int? = nil                        // §1.2 nil ⇒ 60
+    var kitVelAccent: Int? = nil                       // §1.2 nil ⇒ 90
+    var kitRiffDirection: RiffDir? = nil               // §1.1 as the riff's direction values; nil ⇒ FWD
+    var kitRiffEvery: EuclideousDrumRiffEvery? = nil   // nil ⇒ S16
+    var kitRiffLen: Int? = nil                         // 1…8, nil ⇒ 8
+    var kitRiffShift: Int? = nil                       // wraps at 8, nil ⇒ 0
+    var kitRiffStride: Int? = nil                      // 1…7, nil ⇒ 1
+    var kitRiffFlip: Bool? = nil                       // nil ⇒ off
     // DRUM POOL ferry (2026-12-05) §1.1: a DRUM lane's pool of 8 drums + which are lit. Additive-Optional, saved; NOT lane-lock.
     // Read at EMIT (baked into EuclideousKitSnap, like swapNote). No migration (§0.2) — nil decodes to the §1.2 per-lane GM defaults.
     var drumPool: [UInt8]? = nil                       // §1.1 8 notes 0…127; nil ⇒ euclideousDrumPoolDefault(lane)
@@ -1025,6 +1039,29 @@ struct EuclidLine: Codable, Equatable {
     var drumRungHiResolved: Int { max(1, min(8, drumRungHi ?? 8)) }
     var swapRungLoResolved: Int { max(1, min(8, swapRungLo ?? 1)) }
     var swapRungHiResolved: Int { max(1, min(8, swapRungHi ?? 8)) }
+    // DRUM VELOCITY TAB §1.2/§1.4 resolvers: 1…127, LEVEL ≤ ACCENT always (a hand-edited inverted pair reads as LEVEL = ACCENT = the lower).
+    var drumVelLevelResolved: Int { min(max(1, min(127, drumVelLevel ?? 70)), drumVelAccentRaw) }
+    var drumVelAccentResolved: Int { drumVelAccentRaw }
+    private var drumVelAccentRaw: Int { max(1, min(127, drumVelAccent ?? 100)) }
+    var kitVelLevelResolved: Int { min(max(1, min(127, kitVelLevel ?? 60)), kitVelAccentRaw) }
+    var kitVelAccentResolved: Int { kitVelAccentRaw }
+    private var kitVelAccentRaw: Int { max(1, min(127, kitVelAccent ?? 90)) }
+    var kitRiffDirectionResolved: RiffDir {   // the same coercion as `euclideousRiffDirResolved` (DRUNK/RANDOM ⇒ FWD, PENDULUM ⇒ PONG)
+        let d = kitRiffDirection ?? .forward
+        return (d == .drunk || d == .random) ? .forward : (d == .pendulum ? .pingpong : d)
+    }
+    var kitRiffEveryResolved: EuclideousDrumRiffEvery { kitRiffEvery ?? .s16 }
+    var kitRiffLenResolved: Int { max(1, min(8, kitRiffLen ?? 8)) }
+    var kitRiffShiftResolved: Int { ((kitRiffShift ?? 0) % 8 + 8) % 8 }
+    var kitRiffStrideResolved: Int { max(1, min(7, kitRiffStride ?? 1)) }
+    var kitRiffFlipResolved: Bool { kitRiffFlip ?? false }
+    /// §1.2 "the KIT walk equal to the lane's DRUM walk at the time it's created": true while none of the six KIT walk fields is stored.
+    var kitWalkUnset: Bool { kitRiffDirection == nil && kitRiffEvery == nil && kitRiffLen == nil && kitRiffShift == nil && kitRiffStride == nil && kitRiffFlip == nil }
+    /// §1.2: create the KIT walk as a copy of the DRUM walk's stored values (nil stays nil, so the defaults agree too).
+    mutating func copyDrumWalkToKitWalk() {
+        kitRiffDirection = riffDir; kitRiffEvery = drumRiffEvery; kitRiffLen = riffLength
+        kitRiffShift = riffRotate; kitRiffStride = riffStride; kitRiffFlip = riffInvert
+    }
     // DRUM POOL resolvers. The default is now the SESSION TEMPLATE's own ranks sorted ascending (Paul 2026-12-06): every slot a
     // real device voice, lowest→highest — no empty/off-template higher voices (the old per-lane GM energy order is retired).
     // `template` nil ⇒ GM (the historical shape). An explicitly-stored pool is kept verbatim regardless of template.
@@ -1765,6 +1802,17 @@ extension EuclidLine {
         // flipping both is the accepted limit (§1.3). riffInvert is set only if a swap happened, so an unflipped doc is byte-identical.
         if let lo = drumRungLo, let hi = drumRungHi, lo > hi { drumRungLo = hi; drumRungHi = lo; riffInvert = true }
         if let lo = swapRungLo, let hi = swapRungHi, lo > hi { swapRungLo = hi; swapRungHi = lo; riffInvert = true }
+        // DRUM VELOCITY TAB §1.1: tolerant decode (nil ⇒ §1.2 defaults).
+        drumVelLevel = (try? c.decodeIfPresent(Int.self, forKey: .drumVelLevel)).flatMap { $0 }
+        drumVelAccent = (try? c.decodeIfPresent(Int.self, forKey: .drumVelAccent)).flatMap { $0 }
+        kitVelLevel = (try? c.decodeIfPresent(Int.self, forKey: .kitVelLevel)).flatMap { $0 }
+        kitVelAccent = (try? c.decodeIfPresent(Int.self, forKey: .kitVelAccent)).flatMap { $0 }
+        kitRiffDirection = (try? c.decodeIfPresent(RiffDir.self, forKey: .kitRiffDirection)).flatMap { $0 }
+        kitRiffEvery = (try? c.decodeIfPresent(EuclideousDrumRiffEvery.self, forKey: .kitRiffEvery)).flatMap { $0 }
+        kitRiffLen = (try? c.decodeIfPresent(Int.self, forKey: .kitRiffLen)).flatMap { $0 }
+        kitRiffShift = (try? c.decodeIfPresent(Int.self, forKey: .kitRiffShift)).flatMap { $0 }
+        kitRiffStride = (try? c.decodeIfPresent(Int.self, forKey: .kitRiffStride)).flatMap { $0 }
+        kitRiffFlip = (try? c.decodeIfPresent(Bool.self, forKey: .kitRiffFlip)).flatMap { $0 }
         // DRUM POOL ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — nil ⇒ the §1.2 per-lane GM defaults.
         drumPool = (try? c.decodeIfPresent([UInt8].self, forKey: .drumPool)).flatMap { $0 }
         drumPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .drumPoolLit)).flatMap { $0 }
@@ -1795,6 +1843,10 @@ extension EuclidLine {
             notesWhen = EuclidLine.migratedNotesWhen(riffOn: riffOnResolved, onRest: riffOnRestResolved)
         }
         if riffOnRest == .fill { riffOnRest = .skip }
+        // DRUM VELOCITY TAB §1.3 (the ferry's one migration): a DRUM lane saved without the KIT walk gets it as a copy of its DRUM walk
+        // (§1.2 "equal to the DRUM walk at the time it's created"). Only DRUM lanes, only when all six keys are absent — a lane that has
+        // been saved since always carries what it stored, and an all-nil DRUM walk copies nil (no stored change).
+        if laneModeResolved == .drum, kitWalkUnset { copyDrumWalkToKitWalk() }
     }
 }
 // NOTES TAB ferry (2026-10-19, §5.1): the ways the lit notes play on a hit they are chosen for. String-raw like every sibling enum; an unknown stored value
