@@ -60,4 +60,13 @@ final class HocketGlyphTests: XCTestCase {
         // the hit event names the output a strike left on, and that wins
         XCTAssertEqual(hocketFlashLane(ownLane: 0, dest: 3), 1); XCTAssertEqual(hocketFlashLane(ownLane: 2, dest: 4), 2); XCTAssertEqual(hocketFlashLane(ownLane: 2, dest: -1), 2, "an event that does not say: the lane's own")
     }
+
+    /// §10.9 — the part state VoiceOver appends to a lane glyph's label (moved here from HocketLooksTests when the pop-up was removed, 2026-12-09).
+    func testPartStateVoiceOverWords() {
+        XCTAssertNil(HocketAX.partState(HocketPartView()))
+        XCTAssertEqual(HocketAX.partState(HocketPartView(play: .resting, carrying: -1)), "resting")
+        XCTAssertEqual(HocketAX.partState(HocketPartView(play: .away(bus: 2), carrying: -1)), "away on the blue lane")
+        XCTAssertEqual(HocketAX.partState(HocketPartView(play: .playing, carrying: 0)), "carrying the red lane\u{2019}s line")
+        XCTAssertEqual(HocketAX.partState(HocketPartView(play: .away(bus: 3), carrying: 1)), "away on the blue lane, carrying the red lane\u{2019}s line", "both for a crossing")
+    }
 }

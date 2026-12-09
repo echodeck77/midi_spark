@@ -860,7 +860,7 @@ struct EuclideousPage: View {
     // FX TAB (2026-10-18 ferry): the page-level FX rows (six rows × the riff's eight columns, per-row lane sets, PASSES / CC / BASE). Read-only here; every
     // edit goes through `onEditFX`, which the VC turns into one document write + one republish.
     let fx: EuclideousFX
-    // HOCKET (2026-10-27): the document's rules ([] = none stored; the pop-up then shows an empty R1). Every edit goes through `onEditHocket`, which the VC turns into one document write + one republish.
+    // HOCKET (2026-10-27): the document's rules ([] = none stored). Read-only since the pop-up was removed (2026-12-09): the lane glyphs still draw a lit rule's state.
     let hocketRules: [HocketRule]
     // EMITTER RATCHET (RATCH tab ferry, 2026-10-28): the document's four output ratchets (all defaults when nothing is stored). Every edit goes through `onEditEmitterRatchet`, which the VC turns into one document write + one republish.
     let emitterRatchets: EmitterRatchetSet
@@ -1024,8 +1024,6 @@ struct EuclideousPage: View {
     /// FX TAB: like `onEditStep` — `newStep: true` takes a `coalesceKey: nil` undo checkpoint (the first value-changing write of a tap / stroke / drag / toggle),
     /// `false` writes into the step already open (the rest of the stroke, a double-tap's second tap).
     let onEditFX: (Bool, @escaping (inout EuclideousFX) -> Void) -> Void
-    /// HOCKET: like `onEditFX` — `newStep: true` takes a `coalesceKey: nil` undo checkpoint, `false` writes into the step already open. The closure edits the rules as the pop-up shows them (an empty R1 when none are stored).
-    let onEditHocket: (Bool, @escaping (inout [HocketRule]) -> Void) -> Void
     /// EMITTER RATCHET: like `onEditFX` — `newStep: true` takes a `coalesceKey: nil` undo checkpoint (a toggle tap, a double-tap reset, a VoiceOver swipe, the first change of a value drag), `false` writes into the step already open.
     let onEditEmitterRatchet: (Bool, @escaping (inout EmitterRatchetSet) -> Void) -> Void
     /// A value drag on the RATCH tab ended (or was cancelled): the page drops its undo step if the drag ended exactly where it began (UNDO-6's rule for checkpoint funnels).
@@ -1774,9 +1772,6 @@ struct EuclideousPage: View {
     @State private var settingsOpen = false
     @State private var settingsTab = 0
     @State private var helpOpen = false   // HELP (2026-12-03): the header ?'s web-view overlay (one overlay at a time)
-    // HOCKET (2026-10-27): the pop-up's open state and which rule tab it shows — neither is saved; it opens on R1 (§2.4).
-    @State private var hocketPopupOpen = false
-    @State private var hocketShowing = 0
     // SWING (2026-10-17): the global, scene-wide SWING control (AUParameter 1 — shared with the rest of the
     // 8×8 grid, not Euclideous-specific data) gets its own anchored popover off a third UTILITIES icon, the
     // same "one overlay at a time" family as `settingsOpen`/`keyPopupOpen`/`chordsPopupOpen` below.
@@ -2046,7 +2041,6 @@ struct EuclideousPage: View {
                         .padding(.horizontal, sp16)
                         .zIndex(5)
                 }
-                // HOCKET RETIRED (2026-11-17, Paul: "I now achieve the same thing with ALT"): the pop-up is no longer mounted (there is no button to open it; `hocketPopupOpen` can never be true). `HocketPopup` stays compiled, unmounted.
                 // PLAY AS SEQUENCE (2026-11-08) §3: the 13-mode pop-up, opened by a chip. The scrim closes it; choosing a tile sets the chip's mode and closes.
                 if let t = playAsPopup {
                     Color.black.opacity(0.55).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { playAsPopup = nil }.zIndex(4)
@@ -2875,7 +2869,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             Spacer().frame(width: 14)
             Image(systemName: "folder").font(.system(size: 18, weight: .medium)).foregroundColor(headerDim)
                 .frame(width: target, height: HM.rowH).contentShape(Rectangle())
-                .onTapGesture { settingsOpen = false; harmonyOpen = false; hocketPopupOpen = false; helpOpen = false; onOpenPresets() }   // §2.1: opening it closes the other overlays first
+                .onTapGesture { settingsOpen = false; harmonyOpen = false; helpOpen = false; onOpenPresets() }   // §2.1: opening it closes the other overlays first
                 .accessibilityLabel("Presets").accessibilityAddTraits(.isButton)
             // SWING REMOVED (HEADER v2 §6.4, Paul 2026-11-19): the "metronome"-glyph swing button + its popover are gone;
             // the `swing` document field and its engine path are untouched (old sessions keep their swing).
@@ -2907,31 +2901,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .accessibilityLabel("Settings").accessibilityAddTraits(.isButton).accessibilityAddTraits(settingsOpen ? .isSelected : [])
         }
     }
-    /// HOCKET (2026-10-27) §1: the header's HOCKET button — a text pill before the presets button (44 pt target, 30 pt drawn, radius 7, 12 pt side padding, 10 pt heavy at 0.08 em), its three looks from the pure
-    /// `hocketButtonLook`. An `AnyView`-returning leaf like the page's other header additions (the 1 MB stack rule). Opening the pop-up closes every other overlay; a tap on it again closes it. Not an undo step.
-    private var hocketHeaderButton: AnyView {
-        let lit = hocketRules.filter { $0.isLit }.count
-        let look = hocketButtonLook(litRules: lit, open: hocketPopupOpen)
-        let label = hocketButtonLabel(litRules: lit)
-        let face = Font.system(size: HocketButtonMetrics.fontSize, weight: .heavy, design: .monospaced)
-        let track = HocketButtonMetrics.tracking * HocketButtonMetrics.fontSize
-        let ink = Color(hex: look.text.hex)
-        return AnyView(
-            (Text(label.word).font(face).tracking(track).foregroundColor(ink) + Text(label.count ?? "").font(face).tracking(track).foregroundColor(ink.opacity(hocketButtonCountOpacity)))
-                .lineLimit(1).fixedSize()
-                .frame(width: HocketButtonMetrics.width(litRules: lit), height: HocketButtonMetrics.height)
-                .background(RoundedRectangle(cornerRadius: HocketButtonMetrics.radius).fill(Color(hex: look.fill.hex).opacity(look.fill.alpha)))
-                .overlay(look.borderWidth > 0 ? AnyView(RoundedRectangle(cornerRadius: HocketButtonMetrics.radius).strokeBorder(Color(hex: look.border.hex), lineWidth: look.borderWidth)) : nil)
-                .frame(width: HocketButtonMetrics.width(litRules: lit), height: HM.rowH).contentShape(Rectangle())
-                .onTapGesture {
-                    if !hocketPopupOpen { closeAllOtherOverlays(); settingsOpen = false; hocketShowing = 0 }   // §2.1 / §2.4: opening it closes the settings sheet and the other pop-ups, and it opens on R1
-                    hocketPopupOpen.toggle()
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(HocketAX.buttonLabel).accessibilityValue(HocketAX.buttonValue(litRules: lit)).accessibilityHint(HocketAX.buttonHint)
-                .accessibilityAddTraits(.isButton).accessibilityAddTraits(hocketPopupOpen ? .isSelected : [])
-        )
-    }
     /// The REEL icon + its touch target. An `AnyView`-returning leaf like the page's other additions: it kept `headerUtilities`' DEBUG frame flat on the 1 MB extension stack (+0.6 KB inline, measured).
     private func reelHeaderButton(target: CGFloat) -> AnyView {
         AnyView(
@@ -2956,7 +2925,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func closeAllOtherOverlays() {
         keyPopupOpen = false; chordsPopupOpen = false; resetPopupLane = nil; riffTabMenuLane = nil
         harmonyOpen = false; harmonyPopover = .none   // HARMONY: one overlay at a time (§4.1)
-        hocketPopupOpen = false   // HOCKET (2026-10-27): the same
         playAsPopup = nil         // PLAY AS SEQUENCE (2026-11-08): the same
         notesChainPopup = nil; notesShiftPopup = nil; notesRepeatPopup = nil   // PLAY AS ROWS (2026-11-11 / amend 1): the ORDER/VOICES/SPREAD, SHIFT and REPEAT pop-ups
         commitOpenKitName(); kitEditor = nil; kitEditorIsDrumPicker = false; kitTemplatePickerOpen = false           // KIT SOURCE (§4.1): the same; KIT EDITOR V2 §2.1 commits a typed name first

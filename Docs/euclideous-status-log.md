@@ -13161,3 +13161,10 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
   `velHitLanes` gates the extra call). The tab is rebuilt on `euclideousVelTabV2Layout` (two columns: header over vertical sliders + meter, or the walk's
   controls; a tile-only grid button toggling its own column, `euclideousVelTabToggled`). Proofs: `VelocityTabV2Tests` (1–5), `VelocityTabV2EngineTests`
   (6–7), `VelocityTabV2LayoutTests` (8–13); golden unchanged.
+
+**2026-12-09 — HOCKET pop-up removed (`chore/remove-hocket-popup`).** Deleted the unmounted `UI/HocketPopup.swift`, the page's dead
+`hocketHeaderButton` + `hocketPopupOpen`/`hocketShowing` state, the `onEditHocket` page callback and its RootView funnel, and the pop-up-only
+pure helpers in `Derivations.swift` (button/tab/on-off/chip looks, `HocketText`, route lines, rule edits, `HocketPopupMetrics`/`hocketPopupFrames`,
+all of `HocketAX` except `partState`). Deleted `HocketLooksTests` (pop-up looks/frames/edits); its `HocketAX.partState` assertions moved to
+`HocketGlyphTests.testPartStateVoiceOverWords`. KEPT: the hocket engine, `hocketRules` field + `normalizeHocketAtLoad`, the lane glyphs,
+`HocketColor`/`HocketPalette` (shared by MIX/card/strip), and the engine tests (Router/Golden/Model/Turn/Glyph). No engine change; golden not re-run.
