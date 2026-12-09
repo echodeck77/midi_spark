@@ -16,9 +16,9 @@ private final class Rig {
     var ts = 0.0, offset = 0.0
     var playing = true
     let frames: UInt32 = 480
-    init(_ st: PluginState) { box = SnapshotBuilder.build(from: st) }
+    init(_ st: PluginState) { box = SnapshotBuilder.build(from: st, chordDelay: true) }
     var beat: Double { ts * 120.0 / 60.0 / 48_000.0 }
-    func swap(_ st: PluginState) { box = SnapshotBuilder.build(from: st) }
+    func swap(_ st: PluginState) { box = SnapshotBuilder.build(from: st, chordDelay: true) }
     func run(to target: Double, flush: Bool = false) {
         var first = flush
         while beat < target - 1e-9 {
@@ -161,7 +161,7 @@ extension PoolEngineTests {
     private func onGrid2(_ l: EuclidLine) -> EuclidLine { var m = l; m.setPoolSrc(4, true); return m }
     /// The chord a grid plays at `beat`, from the same snapshot the engine renders.
     private func gridChord(_ st: PluginState, grid: Int, beat: Double) -> [Int] {
-        let p = SnapshotBuilder.build(from: st).cells[0 * Snap.rows + Snap.euclideousRow].procs[0]
+        let p = SnapshotBuilder.build(from: st, chordDelay: true).cells[0 * Snap.rows + Snap.euclideousRow].procs[0]
         return chordSeqNotes(beat: beat, p, keyRoot: p.euclideousChordKeyRoot, keyTones: p.euclideousChordKeyTones, followNote: nil, grid: grid).sorted()
     }
 

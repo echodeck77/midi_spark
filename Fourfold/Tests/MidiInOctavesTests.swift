@@ -19,9 +19,9 @@ private final class Rig {
     var diag = KernelDiag()
     var ts = 0.0
     let tempo = 120.0, sr = 48_000.0, frames: UInt32 = 480
-    init(_ st: PluginState) { box = SnapshotBuilder.build(from: st) }
+    init(_ st: PluginState) { box = SnapshotBuilder.build(from: st, chordDelay: true) }
     var beat: Double { ts * tempo / 60.0 / sr }
-    func swap(_ st: PluginState) { box = SnapshotBuilder.build(from: st) }
+    func swap(_ st: PluginState) { box = SnapshotBuilder.build(from: st, chordDelay: true) }
     func run(to b: Double) {
         while beat < b {
             router.process(box: box, pool: pool, playing: true, beatPos: beat, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: out, diag: &diag)

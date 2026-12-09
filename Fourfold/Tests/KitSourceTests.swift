@@ -116,17 +116,4 @@ final class KitSourceTests: XCTestCase {
         let b0 = L.blackKeys[0]   // C♯2 = 37
         XCTAssertEqual(euclideousKitKeyAt(CGPoint(x: b0.rect.midX, y: b0.rect.midY), layout: L), 37)
     }
-
-    // §1.8 APPLY TO ALL copies the four kit fields
-    func testApplyToAll() {
-        var lines = [EuclidLine(noteSel: .all), EuclidLine(noteSel: .all), EuclidLine(noteSel: .all), EuclidLine(noteSel: .all)]
-        lines[0].kitOn = true; lines[0].kitNotes = [36, 36, 36, 36, 36, 36, 36, 36]; lines[0].kitVel = [10, 20, 30, 40, 50, 60, 70, 80]; lines[0].kitNames = ["A", "B", "C", "D", "E", "F", "G", "H"]
-        euclideousApplyInputsToAll(&lines, from: 0)
-        for i in 1..<4 {
-            XCTAssertEqual(lines[i].kitOn, true)
-            XCTAssertEqual(lines[i].kitNotes, lines[0].kitNotes)
-            XCTAssertEqual(lines[i].kitVel, lines[0].kitVel)
-            XCTAssertEqual(lines[i].kitNames, lines[0].kitNames)
-        }
-    }
 }

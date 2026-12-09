@@ -9315,41 +9315,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             case .melodic:
                 poolSourcesRow(idx, line, accent, fullWidth: fullWidth, height: layout.sourcesH)
                 inputsMidiRow(idx, line, accent, fullWidth: fullWidth, height: layout.midiH)
-                listenCanonRow(idx, line, fullWidth: fullWidth, height: layout.canonH)
+                // POOL OUTPUTS §2.1: DELAY CHORD's row is not drawn (`listenCanonRow` stays, unmounted; `chordDelayEnabled` is false)
             case .kit: EmptyView()   // KIT CARD V2: handled above (its own fixed rows)
             case .drum: EmptyView()   // handled above
             }
-            Spacer(minLength: 0)   // absorbs the slack between the mode's rows and the button
-            inputsApplyAllButton(idx, accent, fullWidth: fullWidth, height: buttonH)   // PINNED to the foot (Paul 2026-11-25): the spacer above it keeps it at the same y in every mode (MELODIC/DRUM/KIT), evenly aligned at the bottom of the box
+            // POOL OUTPUTS §2.2: APPLY TO ALL removed (Paul 2026-12-09)
         }
         if layout.fits { return AnyView(rows.frame(width: fullWidth, height: contentAreaH, alignment: .top)) }
         return AnyView(ScrollView(.vertical, showsIndicators: false) { rows.frame(width: fullWidth, alignment: .top) }
             .frame(width: fullWidth, height: contentAreaH, alignment: .top))
-    }
-    /// APPLY TO ALL (Paul 2026-11-11): copies THIS lane's INPUTS — SOURCES (`poolSrcMask`, incl. the CHORD 1/2 grid) and MIDI mode (`midiMode`) — onto the other three lanes, as ONE undo step. CANON is deliberately NOT copied (Paul 2026-11-11); NOW is display-only.
-    private func inputsApplyToAll(_ idx: Int) {
-        onEdit { lines in euclideousApplyInputsToAll(&lines, from: idx) }   // §2.5a: one undo step; copies SOURCES + MIDI mode, never DELAY CHORD
-    }
-    /// §2.5b: the APPLY TO ALL button — full card width, 30 tall, r6, #262930, a 1 pt lane-colour inner border (the ONE lane-coloured outline on the card), "APPLY TO ALL" 9 pt heavy 0.18 em #F2F4F7 centred; pressed #30333B. Sits at the FOOT of the tab (below DELAY CHORD/CANON in MELODIC; last row in DRUM/KIT).
-    private struct InputsApplyButtonStyle: ButtonStyle {
-        let accent: Color
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: configuration.isPressed ? 0x30333B : 0x262930)))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(accent, lineWidth: 1))
-                .contentShape(Rectangle())
-        }
-    }
-    private func inputsApplyAllButton(_ idx: Int, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> some View {
-        Button(action: { inputsApplyToAll(idx) }) {
-            Text("APPLY TO ALL").font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(9 * 0.18).lineLimit(1).minimumScaleFactor(0.7).foregroundColor(Color(hex: 0xF2F4F7))
-        }
-        .buttonStyle(InputsApplyButtonStyle(accent: lane100(accent)))
-        .frame(width: fullWidth, height: height)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Apply lane \(idx + 1) inputs to all lanes")
-        .accessibilityAddTraits(.isButton)
     }
     /// §2.2: POOL (was NOW) — the label, eight rank chips of the lane's pool (each received note a source-colour pip), then TEST at the end (§2.2d). Chip names come from the shared `rankNoteName` (§5.1), so a rank reads the same note as the STACK grid.
     private func poolNowRow(_ idx: Int, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {

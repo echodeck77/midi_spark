@@ -457,9 +457,9 @@ final class DrumVelocityTabReviewTests: XCTestCase {
         var c = EuclidLine(); c.laneMode = .drum; c.ensureKitWalk(); c.riffInvert = true; c.riffRotate = 3
         XCTAssertEqual(roundTrip(c).kitWalk, c.kitWalk)
         XCTAssertFalse(roundTrip(c).kitWalk.flip)
-        // APPLY TO ALL making lanes DRUM
-        var a = [EuclidLine](repeating: EuclidLine(), count: 4); a[0].laneMode = .drum; a[0].ensureKitWalk()
-        euclideousApplyInputsToAll(&a, from: 0)
+        // POOL OUTPUTS §2.2: APPLY TO ALL is gone — every lane made DRUM by the session switch, from MELODIC lanes with walks edited
+        var m = EuclidLine(); m.riffDir = .pingpong; m.riffLength = 6
+        var a = euclideousSetSessionMode([EuclidLine](repeating: m, count: 4), drum: true)
         for i in 1..<4 { XCTAssertFalse(a[i].kitWalkUnset, "lane \(i)"); a[i].riffDir = .reverse; XCTAssertEqual(roundTrip(a[i]).kitWalk.direction, .forward) }
         // a branch-era DRUM lane (no KIT keys) still copies its DRUM walk once, and is stable from then on
         var old = EuclidLine(); old.laneMode = .drum; old.riffDir = .reverse; old.riffLength = 3

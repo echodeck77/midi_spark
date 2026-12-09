@@ -327,7 +327,7 @@ final class AnswerTabTests: XCTestCase {
     func testTheInputsGlyphLightsOnACanonDelayASourceOffOrAMidiMode() {
         var l = EuclidLine()
         XCTAssertFalse(euclideousTabGlyph(tab: .pool, line: l, lane: 1).on)
-        l.chordDelay = 2; XCTAssertTrue(euclideousTabGlyph(tab: .pool, line: l, lane: 1).on)
+        l.chordDelay = 2; XCTAssertEqual(euclideousTabGlyph(tab: .pool, line: l, lane: 1).on, chordDelayEnabled, "POOL OUTPUTS §2.1: a stored delay lights the pip only while DELAY CHORD is enabled")
         l.chordDelay = 0; l.poolHold = 9; XCTAssertFalse(euclideousTabGlyph(tab: .pool, line: l, lane: 1).on, "FREEZE is gone: it lights nothing")
         l.poolHold = 0; l.chordSlip = 20; XCTAssertFalse(euclideousTabGlyph(tab: .pool, line: l, lane: 1).on, "…and neither does SLIP")
         l.chordSlip = 0; l.midiMode = .replace; XCTAssertTrue(euclideousTabGlyph(tab: .pool, line: l, lane: 1).on, "a MIDI mode that is not ADD does")
@@ -344,7 +344,7 @@ final class AnswerTabTests: XCTestCase {
         XCTAssertFalse(euclideousTabGlyph(tab: .listen, line: l, lane: 0).on, "TRADE is not following")
     }
     func testStripVoiceOverNamesForAnswerAndPool() {
-        var ls = lanes(); ls[2].listenSource = 1; ls[2].answerRhythmOn = true; ls[1].chordDelay = 2
+        var ls = lanes(); ls[2].listenSource = 1; ls[2].answerRhythmOn = true; ls[1].midiMode = .root   // POOL OUTPUTS §2.1: a MIDI mode ≠ ADD lights the pip (DELAY CHORD is off)
         XCTAssertEqual(euclideousLaneStripLabel(tab: .listen, glyphs: euclideousLaneStripGlyphs(tab: .listen, lines: ls)), "Answer, lane 3 following lane 2")
         XCTAssertEqual(euclideousLaneStripLabel(tab: .listen, glyphs: euclideousLaneStripGlyphs(tab: .listen, lines: lanes())), "Answer, all off")
         XCTAssertEqual(euclideousLaneStripLabel(tab: .pool, glyphs: euclideousLaneStripGlyphs(tab: .pool, lines: ls)), "Pool, lane 2 set")

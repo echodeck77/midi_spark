@@ -13256,6 +13256,11 @@ let euclideousCanonDirtyKey = Int.min + 2
     return Int(splitmix64Mix(x) % 100)
 }
 
+/// POOL OUTPUTS §2.1 (Paul 2026-12-09): DELAY CHORD is switched OFF — its row left the POOL tab. While false the engine applies NO chord delay, whatever is stored:
+/// `SnapshotBuilder.build` hands the render thread `chordDelay = nil` for every lane (the one gate — every Router read of `chordDelayResolved` then sees 0), and the INPUTS pip ignores it.
+/// The document keeps and saves the stored values unchanged. Restoring DELAY CHORD = this constant + the row (`listenCanonRow`, kept in EuclideousPage.swift).
+let chordDelayEnabled = false
+
 /// The beats one DELAY unit is worth for a lane (its own step / lap, the host bar).
 func euclideousCanonUnitBeats(_ unit: CanonUnit, stepBeats: Double, lapBeats: Double, barBeats: Double) -> Double {
     switch unit { case .steps: return stepBeats; case .passes: return lapBeats; case .bars: return barBeats }
@@ -14434,24 +14439,7 @@ func euclideousKitKeyAt(_ p: CGPoint, layout: EuclideousKitEditorLayout) -> UInt
     return nil
 }
 
-/// INPUTS v2 §2.5a / §6.3: APPLY TO ALL — copy a lane's SOURCES (`poolSrcMask`, incl. the CHORD 1/2 grid bit), MIDI mode (`midiMode`) and (KIT SOURCE ferry §1.8) the four kit fields onto every OTHER lane. DELAY CHORD (`chordDelay`) and everything else are left untouched. One mutation ⇒ one undo step. Extracted so it is test-covered.
-func euclideousApplyInputsToAll(_ lines: inout [EuclidLine], from idx: Int) {
-    guard idx >= 0, idx < lines.count else { return }
-    let s = lines[idx]
-    for i in lines.indices where i != idx {
-        lines[i].poolSrcMask = s.poolSrcMask; lines[i].midiMode = s.midiMode
-        lines[i].kitOn = s.kitOn; lines[i].kitNotes = s.kitNotes; lines[i].kitNames = s.kitNames; lines[i].kitVel = s.kitVel; lines[i].kitTemplate = s.kitTemplate   // KIT SOURCE §1.8 + KIT TEMPLATES §1.3
-        // DRUM MODE §1.6: copy fixedMode + the four drum fields. drumNote is copied RAW (Paul 2026-11-24): a source lane left at its default (nil) propagates "default" so each target keeps its OWN per-lane drum note (KICK/SNR/CH/CLAP); only an EXPLICITLY-set note is forced onto all. (drumLow/High/Ramp were already raw and share one default across lanes, so they resolve the same either way.)
-        lines[i].fixedMode = s.fixedMode; lines[i].drumNote = s.drumNote; lines[i].drumLow = s.drumLow; lines[i].drumHigh = s.drumHigh; lines[i].drumRamp = s.drumRamp
-        lines[i].laneMode = s.laneModeResolved; lines[i].ensureKitWalk()   // DRUM VELOCITY TAB §1.2: a lane made DRUM here gets its KIT walk too.   INPUTS MODE §1.6: copy the resolved mode (materialised so a source whose mode is still the migrated default carries explicitly)
-        // DRUM SWAP §1.6: copy the six swap fields along with everything above (swapNote raw, like drumNote — a nil source propagates "default" so each target keeps its own per-lane swap note).
-        lines[i].swapOn = s.swapOn; lines[i].swapNote = s.swapNote; lines[i].swapHits = s.swapHits; lines[i].swapOf = s.swapOf; lines[i].swapOffset = s.swapOffset; lines[i].swapCustom = s.swapCustom; lines[i].swapMode = s.swapMode   // AMENDMENT 1 §1.3
-        lines[i].swapCount = s.swapCount; lines[i].swapDelay = s.swapDelay   // DRUM COUNT §1.5
-        lines[i].swapPassFirst = s.swapPassFirst; lines[i].swapPassMid = s.swapPassMid; lines[i].swapPassLast = s.swapPassLast   // DRUM COUNT AMENDMENT 1 §1.5 (swapWhich no longer copied)
-        lines[i].swapMissInner = s.swapMissInner; lines[i].swapMissOuter = s.swapMissOuter   // DRUM COUNT AMENDMENT 2 §1.5
-        lines[i].ladderRoles = s.ladderRoles; lines[i].dyn = s.dyn   // DRUM LADDER §1.4
-    }
-}
+// POOL OUTPUTS §2.2 (Paul 2026-12-09): APPLY TO ALL and its copy function `euclideousApplyInputsToAll` are removed (the button was its only caller).
 
 // ── §2 THE TAB'S LAYOUT ──────────────────────────────────────────────────────────────────────────────────────────────────
 enum EuclideousPoolTabMetrics {
@@ -14497,7 +14485,7 @@ func euclideousInputsTabLayout(contentAreaH: CGFloat) -> EuclideousInputsTabLayo
 // ── 3.7 THE TAB STRIP'S INPUTS GLYPH ─────────────────────────────────────────────────────────────────────────────────────
 /// INPUTS ferry 3.7: a lane's INPUTS pip is lit when its CANON delay is not 0, any of its SOURCES chips is off, or its MIDI mode (the lane's own, else the document's resolved plan mode) is not ADD. FREEZE, SUSTAIN and SLIP no longer light it: they are gone.
 func euclideousPoolGlyphLit(_ line: EuclidLine, planMode: MidiMode = .add) -> Bool {
-    line.chordDelayResolved != 0 || line.poolSrcMaskResolved != euclideousPoolSrcAll || euclideousLaneMidiMode(line.midiMode, planMode: planMode) != .add
+    (chordDelayEnabled && line.chordDelayResolved != 0) || line.poolSrcMaskResolved != euclideousPoolSrcAll || euclideousLaneMidiMode(line.midiMode, planMode: planMode) != .add
 }
 
 // ── §9 VOICEOVER WORDS ───────────────────────────────────────────────────────────────────────────────────────────────────

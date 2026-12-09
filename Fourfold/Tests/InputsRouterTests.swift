@@ -16,9 +16,9 @@ private final class InRig {
     var ts = 0.0
     var playing = true
     let frames: UInt32 = 480
-    init(_ st: PluginState) { box = SnapshotBuilder.build(from: st) }
+    init(_ st: PluginState) { box = SnapshotBuilder.build(from: st, chordDelay: true) }
     var beat: Double { ts * 120.0 / 60.0 / 48_000.0 }
-    func swap(_ st: PluginState) { box = SnapshotBuilder.build(from: st) }
+    func swap(_ st: PluginState) { box = SnapshotBuilder.build(from: st, chordDelay: true) }
     func run(to target: Double, flush: Bool = false) {
         var first = flush
         while beat < target - 1e-9 {

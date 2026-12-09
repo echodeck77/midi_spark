@@ -41,8 +41,8 @@ final class ChordCanonTests: XCTestCase {
         st.euclideousCanonUnit = unit; st.euclideousCanonEntry = entry
         return st
     }
-    private func run(_ st: PluginState, beats: Double, frames: UInt32 = 2048) -> CanonEmitter {
-        let box = SnapshotBuilder.build(from: st)
+    private func run(_ st: PluginState, beats: Double, frames: UInt32 = 2048, canon: Bool = true) -> CanonEmitter {
+        let box = SnapshotBuilder.build(from: st, chordDelay: canon)   // POOL OUTPUTS §2.1: these tests exercise the dormant DELAY CHORD path (shipped: chordDelayEnabled = false)
         let e = CanonEmitter(); let router = Router(); var diag = KernelDiag()
         let tempo = 120.0, sr = 48_000.0
         let p = NotePool()
@@ -73,6 +73,19 @@ final class ChordCanonTests: XCTestCase {
     }
 
     // MARK: the engine
+
+    // POOL OUTPUTS test 4 (Paul 2026-12-09): with chordDelayEnabled false a session stored with BY 2 plays exactly as BY 0, and saves BY 2 unchanged.
+    func testChordDelaySwitchedOffPlaysAsZeroAndSavesTheStoredValue() {
+        XCTAssertFalse(chordDelayEnabled)
+        let stored = state([lane(delay: 2)], unit: .bars), zero = state([lane()], unit: .bars)
+        let shipped = run(stored, beats: 16, canon: chordDelayEnabled), plain = run(zero, beats: 16, canon: chordDelayEnabled)
+        XCTAssertEqual(shipped.events, plain.events, "BY 2 plays as BY 0")
+        XCTAssertNotEqual(run(stored, beats: 16, canon: true).events, plain.events, "the dormant path still delays when enabled")
+        let back = try! JSONDecoder().decode(PluginState.self, from: JSONEncoder().encode(stored))
+        XCTAssertEqual(back.machines.first { $0.machineID == "gold" }?.paramsA.euclidLines?.first?.chordDelay, 2, "the stored BY 2 is saved unchanged")
+        // the CANON factory preset's lane 2 (BY 2 bars) now plays undelayed
+        XCTAssertEqual(EuclideousPresets.canon().euclideousLinesResolved[1].chordDelay, 2)
+    }
 
     func testAnUndelayedLaneFollowsTheProgression() {
         let e = run(state([lane()]), beats: 16)
@@ -271,7 +284,7 @@ final class ChordCanonTests: XCTestCase {
         #endif
     }
     func testTheSnapshotCarriesTheLaneFieldsAndThePageFields() {
-        let box = SnapshotBuilder.build(from: state([lane(delay: 3, slip: 15), lane()], unit: .bars, entry: nil))
+        let box = SnapshotBuilder.build(from: state([lane(delay: 3, slip: 15), lane()], unit: .bars, entry: nil), chordDelay: true)
         let p = box.cells[0 * Snap.rows + Snap.euclideousRow].procs[0]
         XCTAssertEqual(p.euclidLines[0].chordDelay, 3); XCTAssertEqual(p.euclidLines[0].chordSlip, 15); XCTAssertNil(p.euclidLines[1].chordDelay)
         XCTAssertEqual(p.canonUnit, .bars); XCTAssertEqual(p.canonEntry, .wrap)

@@ -7,7 +7,7 @@ private extension SnapshotBuilder {
     /// Documents here hold notes where they are played (MIDI IN OCTAVES KEEP), so a pool note is the note the test names.
     static func build(keeping st: PluginState) -> SnapshotBox {
         var d = st; var p = d.sourcePlanResolved; p.midiOctaves = .keep; d.euclideousSourcePlan = p
-        return build(from: d)
+        return build(from: d, chordDelay: true)   // POOL OUTPUTS §2.1: the ANSWER × DELAY CHORD test exercises the dormant path
     }
 }
 
@@ -313,7 +313,7 @@ final class AnswerRouterTests: XCTestCase {
     }
     /// Runs `st` and returns every lane's NOW pool as the status feed reports it once the transport has passed each beat in `at`.
     private func poolsAt(_ st: PluginState, at beats: [Double]) -> [Double: [EuclideousLanePoolStatus]] {
-        let box = SnapshotBuilder.build(from: st)
+        let box = SnapshotBuilder.build(from: st, chordDelay: true)
         let router = Router(); var diag = KernelDiag(); let e = AnsEmitter()
         var ts = 0.0, out: [Double: [EuclideousLanePoolStatus]] = [:]
         var pending = beats.sorted()

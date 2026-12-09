@@ -45,23 +45,19 @@ final class InputsV2Tests: XCTestCase {
         XCTAssertEqual(rankNoteName(rank: 1, pool: pool([]), octave: 0, source: .chords, keyRoot: 0, keyType: .major), "\u{2013}", "empty pool")
     }
 
-    // §6.3 — APPLY TO ALL copies SOURCES (poolSrcMask) + MIDI mode onto the other three lanes and leaves their DELAY CHORD (chordDelay) untouched; the source lane is unchanged. (The "one undo restores all three" is guaranteed by the one onEdit call.)
-    func testApplyToAllCopiesSourcesAndMidiModeNotCanon() {
-        var lines = (0..<4).map { _ in EuclidLine(noteSel: .all) }
-        lines[1].poolSrcMask = 0b10101; lines[1].midiMode = .root; lines[1].chordDelay = 3
-        for i in [0, 2, 3] { lines[i].chordDelay = i + 1; lines[i].poolSrcMask = 0; lines[i].midiMode = .add }   // distinct, to prove the copy + the untouched canon
-        euclideousApplyInputsToAll(&lines, from: 1)
-        for i in [0, 2, 3] {
-            XCTAssertEqual(lines[i].poolSrcMask, 0b10101, "lane \(i) copies SOURCES")
-            XCTAssertEqual(lines[i].midiMode, .root, "lane \(i) copies MIDI mode")
-            XCTAssertEqual(lines[i].chordDelay, i + 1, "lane \(i) DELAY CHORD untouched")
-        }
-        XCTAssertEqual(lines[1].chordDelay, 3, "the source lane is unchanged")
-        // out-of-range idx is a no-op
-        var a = lines; euclideousApplyInputsToAll(&a, from: 9); XCTAssertEqual(a, lines)
+    // §6.5 — the card's row heights + fit/scroll. At a comfortable height the four rows are at their ideals (44/30/30/44) and it fits; a very short height scrolls with no row under 30.
+    // POOL OUTPUTS test 5 (Paul 2026-12-09): APPLY TO ALL is gone — no button on the page, no copy function in the engine (it had no other caller, §0.1(d)).
+    func testApplyToAllIsGone() throws {
+        let page = try DrumKitTabCardTests.pageSource()
+        XCTAssertFalse(page.contains("Text(\"APPLY TO ALL\")"))
+        XCTAssertFalse(page.contains("inputsApplyAllButton("))
+        let dv = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Engine/Derivations.swift"), encoding: .utf8)
+        XCTAssertFalse(dv.contains("func euclideousApplyInputsToAll"))
+        // DELAY CHORD's code stays, switched off (§2.1)
+        XCTAssertTrue(page.contains("private func listenCanonRow("))
+        XCTAssertFalse(chordDelayEnabled)
     }
 
-    // §6.5 — the card's row heights + fit/scroll. At a comfortable height the four rows are at their ideals (44/30/30/44) and it fits; a very short height scrolls with no row under 30.
     func testInputsLayoutRowsAndFit() {
         let big = euclideousInputsTabLayout(contentAreaH: 400)
         XCTAssertTrue(big.fits)

@@ -46,7 +46,7 @@ final class ChordCanonSourcesTests: XCTestCase {
     /// 480-frame windows divide a beat (24 000 frames) into 50, and so do 96 and 2 400: a change at beat 4.5 (108 000 frames) lands on a window boundary at each of those sizes. Changes are put at x.5 on purpose: the lanes
     /// hit on whole beats, and a hit a sample either side of a whole beat (the engine's own rounding) must not be able to fall on the other side of a change.
     private func run(_ st: PluginState, beats: Double, frames: UInt32 = 480, _ script: Script = Script()) -> SrcEmitter {
-        var box = SnapshotBuilder.build(from: st)
+        var box = SnapshotBuilder.build(from: st, chordDelay: true)
         let e = SrcEmitter(); let router = Router(); var diag = KernelDiag()
         let tempo = 120.0, sr = 48_000.0
         let p = NotePool()
@@ -56,7 +56,7 @@ final class ChordCanonSourcesTests: XCTestCase {
         let ops = script.ops.sorted { $0.beat < $1.beat }, swaps = script.swaps.sorted { $0.beat < $1.beat }, jumps = script.jumps.sorted { $0.elapsed < $1.elapsed }
         while elapsed() < beats {
             while opsDone < ops.count, ops[opsDone].beat <= elapsed() + 1e-9 { for n in ops[opsDone].off { p.noteOff(n) }; for n in ops[opsDone].on { p.noteOn(n, velocity: 100, channel: 0) }; opsDone += 1 }
-            while swapsDone < swaps.count, swaps[swapsDone].beat <= elapsed() + 1e-9 { box = SnapshotBuilder.build(from: swaps[swapsDone].state); swapsDone += 1 }
+            while swapsDone < swaps.count, swaps[swapsDone].beat <= elapsed() + 1e-9 { box = SnapshotBuilder.build(from: swaps[swapsDone].state, chordDelay: true); swapsDone += 1 }
             while jumpsDone < jumps.count, jumps[jumpsDone].elapsed <= elapsed() + 1e-9 { offset += jumps[jumpsDone].by; jumpsDone += 1 }
             router.process(box: box, pool: p, playing: true, beatPos: elapsed() + offset, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: e, diag: &diag)
             ts += Double(frames)
@@ -218,7 +218,7 @@ final class ChordCanonSourcesTests: XCTestCase {
         // The run's first chord is what a delayed lane holds until its delay runs out: after a stop and a restart that is the chord held at the RESTART, not the one from the first run.
         var st = state([lane(), lane(delay: 1)], plan: plan(midi: true))
         st.euclideousCanonEntry = nil
-        let box = SnapshotBuilder.build(from: st)
+        let box = SnapshotBuilder.build(from: st, chordDelay: true)
         let e = SrcEmitter(); let router = Router(); var diag = KernelDiag()
         let p = NotePool(); var ts = 0.0
         func go(_ n: Int, playing: Bool) { for _ in 0..<n { router.process(box: box, pool: p, playing: playing, beatPos: ts * 120 / 60 / 48_000, tempo: 120, sampleRate: 48_000, timestampSample: ts, frameCount: 480, forceColumn: 0, out: e, diag: &diag); ts += 480 } }

@@ -102,9 +102,9 @@ final class PoolHoldTests: XCTestCase {
 
     /// A lane with FREEZE 2 bars, or LOCK, plays exactly as the same lane with FREEZE 0: the field is kept, nothing reads it.
     func testFreezeNoLongerHoldsAnything() {
-        let off = SnapshotBuilder.build(from: state([lane(), lane(delay: 1, hold: 0)], unit: .bars))
+        let off = SnapshotBuilder.build(from: state([lane(), lane(delay: 1, hold: 0)], unit: .bars), chordDelay: true)
         for hold in [2, 9] {
-            let on = SnapshotBuilder.build(from: state([lane(hold: hold), lane(delay: 1, hold: hold)], unit: .bars))
+            let on = SnapshotBuilder.build(from: state([lane(hold: hold), lane(delay: 1, hold: hold)], unit: .bars), chordDelay: true)
             XCTAssertEqual(run(beats: 24, boxAt: { _ in on }).events, run(beats: 24, boxAt: { _ in off }).events, "FREEZE \(hold): ignored")
         }
         let e = run(beats: 24, boxAt: { _ in off })
@@ -114,15 +114,15 @@ final class PoolHoldTests: XCTestCase {
     /// The same for SLIP: a document that sets it plays as if it were 0.
     func testSlipNoLongerShiftsAnything() {
         var slipped = lane(delay: 1); slipped.chordSlip = 50
-        let on = SnapshotBuilder.build(from: state([slipped], unit: .bars)), off = SnapshotBuilder.build(from: state([lane(delay: 1)], unit: .bars))
+        let on = SnapshotBuilder.build(from: state([slipped], unit: .bars), chordDelay: true), off = SnapshotBuilder.build(from: state([lane(delay: 1)], unit: .bars), chordDelay: true)
         XCTAssertEqual(run(beats: 24, boxAt: { _ in on }).events, run(beats: 24, boxAt: { _ in off }).events)
     }
 
     // MARK: - §5.1 byte-identity at HOLD 0
 
     func testHoldZeroEqualsNoField() {
-        let withZero = SnapshotBuilder.build(from: state([lane(hold: 0), lane(delay: 1, hold: 0)], unit: .bars))
-        let withNil = SnapshotBuilder.build(from: state([lane(hold: nil), lane(delay: 1, hold: nil)], unit: .bars))
+        let withZero = SnapshotBuilder.build(from: state([lane(hold: 0), lane(delay: 1, hold: 0)], unit: .bars), chordDelay: true)
+        let withNil = SnapshotBuilder.build(from: state([lane(hold: nil), lane(delay: 1, hold: nil)], unit: .bars), chordDelay: true)
         let a = run(beats: 24, boxAt: { _ in withZero }).events
         let b = run(beats: 24, boxAt: { _ in withNil }).events
         XCTAssertEqual(a, b, "every FREEZE at 0 (or nil) is byte-identical to the canon-only engine")

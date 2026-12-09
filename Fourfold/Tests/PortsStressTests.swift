@@ -455,7 +455,7 @@ final class PortsStressTests: XCTestCase {
         if answer { reanswer(&st, &an, off: answerOff) }
         if poolFeature { repool(&st, &pl, off: poolOff) }
         if mutes { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff) }
-        var box = SnapshotBuilder.build(from: st)
+        var box = SnapshotBuilder.build(from: st, chordDelay: true)
         let sr = 48_000.0
         var tempo = Double([90, 120, 140].randomElement(using: &g)!)
         var beat = 0.0, ts = 0.0
@@ -469,15 +469,15 @@ final class PortsStressTests: XCTestCase {
         for w in 0..<windows {
             e.win = w
             // mutate the document / transport between windows
-            if Int.random(in: 0...3, using: &g) == 0 { (st, _) = rDoc(&g, rawGates: rawGates); if emitters { st.euclideousEmitterRatchets = rEmitters(&x) }; if velocities { st.euclideousEmitterVelocities = rVelocities(&vx) }; if poly { repoly(&st, &q, modeOff: polyModeOff) }; if canon { recanon(&st, &kc, off: canonOff) }; if octaves { reoctaves(&st, &oc, off: octavesOff) }; if answer { reanswer(&st, &an, off: answerOff) }; if mutes { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff) }; box = SnapshotBuilder.build(from: st) }   // whole new doc
-            if emitters, x.next() % 3 == 0 { st.euclideousEmitterRatchets = rEmitters(&x); box = SnapshotBuilder.build(from: st) }   // RATCH tab ferry: a toggle / value dragged while notes (and deferred strikes) sound
-            if velocities, vx.next() % 3 == 0 { st.euclideousEmitterVelocities = rVelocities(&vx); box = SnapshotBuilder.build(from: st) }   // VELOCITY tab ferry: an accent dragged while notes (and deferred strikes) sound
-            if canon, kc.next() % 3 == 0 { recanon(&st, &kc, off: canonOff); box = SnapshotBuilder.build(from: st) }   // CHORD CANON: a DELAY / SLIP / UNIT edited while notes sound
-            if octaves, oc.next() % 3 == 0 { reoctaves(&st, &oc, off: octavesOff); box = SnapshotBuilder.build(from: st) }
-            if answer, an.next() % 3 == 0 { reanswer(&st, &an, off: answerOff); box = SnapshotBuilder.build(from: st) }   // ANSWER: a switch, a CYCLE, a TRADE or EACH / UNIT edited while notes — and traded notes — sound   // MIDI IN OCTAVES / ROOT: the choice or the mode flipped while notes sound
-            if poolFeature, pl.next() % 3 == 0 { repool(&st, &pl, off: poolOff); box = SnapshotBuilder.build(from: st) }   // POOL: a source toggled or a lane's MIDI mode changed while notes sound
-            if mutes, mu.next() % 3 == 0 { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff); box = SnapshotBuilder.build(from: st) }   // MUTE TAB: an output's cells or pass size edited (a jack muted/unmuted) while notes — and deferred strikes — sound
-            if poly, q.next() % 3 == 0 { repoly(&st, &q, modeOff: polyModeOff); box = SnapshotBuilder.build(from: st) }   // POLY RIFF: the grid edited — notes added, stretched, removed, the mode flipped — while notes (and their long tails) sound
+            if Int.random(in: 0...3, using: &g) == 0 { (st, _) = rDoc(&g, rawGates: rawGates); if emitters { st.euclideousEmitterRatchets = rEmitters(&x) }; if velocities { st.euclideousEmitterVelocities = rVelocities(&vx) }; if poly { repoly(&st, &q, modeOff: polyModeOff) }; if canon { recanon(&st, &kc, off: canonOff) }; if octaves { reoctaves(&st, &oc, off: octavesOff) }; if answer { reanswer(&st, &an, off: answerOff) }; if mutes { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff) }; box = SnapshotBuilder.build(from: st, chordDelay: true) }   // whole new doc
+            if emitters, x.next() % 3 == 0 { st.euclideousEmitterRatchets = rEmitters(&x); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // RATCH tab ferry: a toggle / value dragged while notes (and deferred strikes) sound
+            if velocities, vx.next() % 3 == 0 { st.euclideousEmitterVelocities = rVelocities(&vx); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // VELOCITY tab ferry: an accent dragged while notes (and deferred strikes) sound
+            if canon, kc.next() % 3 == 0 { recanon(&st, &kc, off: canonOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // CHORD CANON: a DELAY / SLIP / UNIT edited while notes sound
+            if octaves, oc.next() % 3 == 0 { reoctaves(&st, &oc, off: octavesOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }
+            if answer, an.next() % 3 == 0 { reanswer(&st, &an, off: answerOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // ANSWER: a switch, a CYCLE, a TRADE or EACH / UNIT edited while notes — and traded notes — sound   // MIDI IN OCTAVES / ROOT: the choice or the mode flipped while notes sound
+            if poolFeature, pl.next() % 3 == 0 { repool(&st, &pl, off: poolOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // POOL: a source toggled or a lane's MIDI mode changed while notes sound
+            if mutes, mu.next() % 3 == 0 { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // MUTE TAB: an output's cells or pass size edited (a jack muted/unmuted) while notes — and deferred strikes — sound
+            if poly, q.next() % 3 == 0 { repoly(&st, &q, modeOff: polyModeOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // POLY RIFF: the grid edited — notes added, stretched, removed, the mode flipped — while notes (and their long tails) sound
             if Int.random(in: 0...2, using: &g) == 0 {   // busChannels change mid-note
                 switch Int.random(in: 0...3, using: &g) {
                 case 0: st.busChannels = (0..<8).map { _ in Int.random(in: 1...16, using: &g) }
@@ -485,7 +485,7 @@ final class PortsStressTests: XCTestCase {
                 case 2: st.busChannels = (0..<4).map { _ in Int.random(in: 1...16, using: &g) }
                 default: st.busChannels = (0..<4).map { _ in Int.random(in: 0...99, using: &g) }
                 }
-                box = SnapshotBuilder.build(from: st)
+                box = SnapshotBuilder.build(from: st, chordDelay: true)
             }
             if Int.random(in: 0...2, using: &g) == 0 {   // CARD BACKS: the part→output masks change mid-note (a jack tapped while notes sound): nothing may strand, move or double
                 let ls = (st.euclideousLines ?? []).map { rRouting(&g, $0) }
@@ -493,7 +493,7 @@ final class PortsStressTests: XCTestCase {
                 let input = FourfoldCompose.Input(lines: ls, riff: st.euclideousRiffResolved, riffs: st.riffsResolved, activeRiff: st.activeRiffResolved,
                                                   soloMask: st.euclideousSoloMaskResolved, locks: st.euclideousLocksResolved, lockRevs: 0)
                 st.scenes = [FourfoldCompose.scene(input)]
-                box = SnapshotBuilder.build(from: st)
+                box = SnapshotBuilder.build(from: st, chordDelay: true)
             }
             if Int.random(in: 0...4, using: &g) == 0 { tempo = Double([60, 90, 120, 160, 200].randomElement(using: &g)!) }
             // note pool churn (MIDI held notes change)
@@ -572,7 +572,7 @@ final class PortsStressTests: XCTestCase {
     func testLegatoOnEveryLanesRiffAndNotesPortHoldsAndClosesWithoutTrapping() {
         for lane in 0..<4 { for notes in [false, true] {
             let (st, pool) = legatoReproDoc(lane: lane, notes: notes, applyResolved: false)   // raw gate 1.0 reaches the engine
-            let box = SnapshotBuilder.build(from: st)
+            let box = SnapshotBuilder.build(from: st, chordDelay: true)
             let router = Router(); var diag = KernelDiag(); let e = TaggedEmitter()
             var beat = 0.0, ts = 0.0
             for _ in 0..<24 {
@@ -797,7 +797,7 @@ final class PortsStressTests: XCTestCase {
             let input = FourfoldCompose.Input(lines: rl, riff: st.euclideousRiffResolved, riffs: st.riffsResolved,
                                               activeRiff: 0, soloMask: 0, locks: st.euclideousLocksResolved, lockRevs: 0)
             st.scenes = [FourfoldCompose.scene(input)]
-            let box = SnapshotBuilder.build(from: st)
+            let box = SnapshotBuilder.build(from: st, chordDelay: true)
             let router = Router(); var diag = KernelDiag(); let e = TaggedEmitter()
             var beat = 0.0, ts = 0.0
             for _ in 0..<20 { router.process(box: box, pool: pool, playing: true, beatPos: beat, tempo: 120, sampleRate: 48000, timestampSample: ts, frameCount: 1024, out: e, diag: &diag); beat += 1024 * 120 / 60 / 48000; ts += 1024 }
@@ -840,7 +840,7 @@ final class PortsStressTests: XCTestCase {
                 let rl = st.euclideousLinesResolved
                 let input = FourfoldCompose.Input(lines: rl, riff: st.euclideousRiffResolved, riffs: st.riffsResolved, activeRiff: 0, soloMask: 0, locks: st.euclideousLocksResolved, lockRevs: 0)
                 st.scenes = [FourfoldCompose.scene(input)]
-                let box = SnapshotBuilder.build(from: st)
+                let box = SnapshotBuilder.build(from: st, chordDelay: true)
                 let router = Router(); var diag = KernelDiag(); let e = TaggedEmitter()
                 var beat = 0.0, ts = 0.0
                 for _ in 0..<24 { router.process(box: box, pool: pool, playing: true, beatPos: beat, tempo: 120, sampleRate: 48000, timestampSample: ts, frameCount: 1024, out: e, diag: &diag); beat += 1024 * 120 / 60 / 48000; ts += 1024 }
@@ -943,7 +943,7 @@ final class PortsStressTests: XCTestCase {
         if distinctChannels { st.busChannels = Array((1...16).shuffled(using: &g).prefix(4)) }
         var rules = rHocketRules(&g)
         st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules)
-        var box = SnapshotBuilder.build(from: st)
+        var box = SnapshotBuilder.build(from: st, chordDelay: true)
         let sr = 48_000.0
         var tempo = Double([120, 140, 160, 200].randomElement(using: &g)!)
         var beat = 0.0, ts = 0.0
@@ -955,12 +955,12 @@ final class PortsStressTests: XCTestCase {
             if Int.random(in: 0...2, using: &g) == 0 {            // a rule edit lands between two windows, with notes sounding
                 editRules(&rules, &g)
                 st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules)
-                box = SnapshotBuilder.build(from: st)
+                box = SnapshotBuilder.build(from: st, chordDelay: true)
             }
             if Int.random(in: 0...9, using: &g) == 0 {            // a whole new set of LANES mutes / lanes, the rules kept
                 let keep = st.hocketRules; let ch = st.busChannels
                 (st, _) = rDoc(&g, lanes: (0..<4).map { _ in rPlayingLane(&g) }, rawGates: rawGates, randomRouting: false); st.euclideousNoteSource = .midi; st.hocketRules = keep; st.busChannels = ch
-                box = SnapshotBuilder.build(from: st)
+                box = SnapshotBuilder.build(from: st, chordDelay: true)
             }
             if Int.random(in: 0...4, using: &g) == 0 { tempo = Double([60, 90, 120, 160, 200].randomElement(using: &g)!) }
             if Int.random(in: 0...7, using: &g) == 0 {
@@ -1055,7 +1055,7 @@ extension PortsStressTests {
             var ruleState = st; ruleState.hocketRules = HocketRuleSet([r]); ruleState.busChannels = st.busChannels
             func run(_ s: PluginState) -> [TaggedEmitter.Ev] {
                 var gg = SM64(UInt64(seed) &* 77)
-                let box = SnapshotBuilder.build(from: s)
+                let box = SnapshotBuilder.build(from: s, chordDelay: true)
                 let router = Router(); var diag = KernelDiag(); let e = TaggedEmitter()
                 var beat = 0.0, ts = 0.0
                 for w in 0..<60 {
@@ -1103,7 +1103,7 @@ extension PortsStressTests {
         var rules = rHocketRules(&g)
         st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules)
         if emitters { st.euclideousEmitterRatchets = rEmitters(&x) }
-        var box = SnapshotBuilder.build(from: st)
+        var box = SnapshotBuilder.build(from: st, chordDelay: true)
         let sr = 48_000.0
         var tempo = Double([120, 140, 160, 200].randomElement(using: &g)!)
         var beat = 0.0, ts = 0.0
@@ -1118,13 +1118,13 @@ extension PortsStressTests {
             let input = FourfoldCompose.Input(lines: ls, riff: st.euclideousRiffResolved, riffs: st.riffsResolved, activeRiff: st.activeRiffResolved,
                                               soloMask: st.euclideousSoloMaskResolved, locks: st.euclideousLocksResolved, lockRevs: 0)
             st.scenes = [FourfoldCompose.scene(input)]
-            box = SnapshotBuilder.build(from: st)
+            box = SnapshotBuilder.build(from: st, chordDelay: true)
         }
         rebuild()
         for w in 0..<windows {
             e.win = w
-            if Int.random(in: 0...2, using: &g) == 0 { editRules(&rules, &g); st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules); box = SnapshotBuilder.build(from: st) }
-            if emitters, x.next() % 3 == 0 { st.euclideousEmitterRatchets = rEmitters(&x); box = SnapshotBuilder.build(from: st) }
+            if Int.random(in: 0...2, using: &g) == 0 { editRules(&rules, &g); st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules); box = SnapshotBuilder.build(from: st, chordDelay: true) }
+            if emitters, x.next() % 3 == 0 { st.euclideousEmitterRatchets = rEmitters(&x); box = SnapshotBuilder.build(from: st, chordDelay: true) }
             if Int.random(in: 0...2, using: &g) == 0 { lanes = lanes.map { rRouting(&g, $0) }; rebuild() }          // masks change with notes sounding
             if Int.random(in: 0...12, using: &g) == 0 { lanes = (0..<4).map { _ in rRouting(&g, rPlayingLane(&g)) }; rebuild() }
             if Int.random(in: 0...4, using: &g) == 0 { tempo = Double([60, 90, 120, 160, 200].randomElement(using: &g)!) }
@@ -1248,7 +1248,7 @@ extension PortsStressTests {
         var rules = hocket ? rHocketRules(&g) : []
         st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules)
         st.euclideousEmitterRatchets = rDenseEmitters(&x, outputs: outputs)
-        var box = SnapshotBuilder.build(from: st)
+        var box = SnapshotBuilder.build(from: st, chordDelay: true)
         let sr = 48_000.0
         var tempo = Double([120, 140, 160, 200].randomElement(using: &g)!)
         var beat = 0.0, ts = 0.0
@@ -1261,14 +1261,14 @@ extension PortsStressTests {
             let input = FourfoldCompose.Input(lines: lanes, riff: st.euclideousRiffResolved, riffs: st.riffsResolved, activeRiff: st.activeRiffResolved,
                                               soloMask: st.euclideousSoloMaskResolved, locks: st.euclideousLocksResolved, lockRevs: 0)
             st.scenes = [FourfoldCompose.scene(input)]
-            box = SnapshotBuilder.build(from: st)
+            box = SnapshotBuilder.build(from: st, chordDelay: true)
         }
         st.euclideousSoloMask = 0
         rebuild()
         for w in 0..<windows {
             e.win = w
-            if hocket, Int.random(in: 0...20, using: &g) == 0 { editRules(&rules, &g); st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules); box = SnapshotBuilder.build(from: st) }
-            if x.next() % 24 == 0 { st.euclideousEmitterRatchets = rDenseEmitters(&x, outputs: outputs); box = SnapshotBuilder.build(from: st) }
+            if hocket, Int.random(in: 0...20, using: &g) == 0 { editRules(&rules, &g); st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules); box = SnapshotBuilder.build(from: st, chordDelay: true) }
+            if x.next() % 24 == 0 { st.euclideousEmitterRatchets = rDenseEmitters(&x, outputs: outputs); box = SnapshotBuilder.build(from: st, chordDelay: true) }
             let editLaneRouting = Int.random(in: 0...30, using: &g) == 0, replaceLanes = Int.random(in: 0...60, using: &g) == 0
             if editLaneRouting && routingEdits { lanes = lanes.map { rRouting(&g, $0) }; rebuild() }
             if replaceLanes && routingEdits { lanes = (0..<4).map { _ in rRouting(&g, rDenseLane(&g, noLegato: noLegato)) }; rebuild() }

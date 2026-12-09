@@ -21,7 +21,8 @@ enum SnapshotBuilder {
         out.chordsRateBeats = p.chordsRateResolved.beats
     }
 
-    static func build(from doc: PluginState, generation: UInt64 = 0, hues: [String: UInt32] = [:], restartBarBeats: Double = 4) -> SnapshotBox {
+    /// `chordDelay`: POOL OUTPUTS §2.1 — false (the shipped `chordDelayEnabled`) bakes every lane's chord delay as nil, so the engine applies none; tests of the dormant DELAY CHORD path pass true.
+    static func build(from doc: PluginState, generation: UInt64 = 0, hues: [String: UInt32] = [:], restartBarBeats: Double = 4, chordDelay canonOn: Bool = chordDelayEnabled) -> SnapshotBox {
         let scene = doc.activeSceneState   // MULTI-SCENE: bounds-safe active scene (never an out-of-range crash)
 
         // ---- machines: resolve each Machine's single (A) param bag + its ON assignments (the A/B morph layer was
@@ -35,7 +36,7 @@ enum SnapshotBuilder {
             var sc = SnapMachine()
             sc.transpose = Int8(max(-24, min(24, machine.transpose)))   // the active type's transpose
             sc.on = machine.onResolved   // delta §9 item 1: carry the ON assignments to the render (nil → unassigned)
-            sc.a = resolve(machine.paramsA, type: machine.type, fallback: nil)   // morph removed: the one param bag (A)
+            sc.a = resolve(machine.paramsA, type: machine.type, fallback: nil, canonOn: canonOn)   // morph removed: the one param bag (A)
             sc.hue = hues[machine.machineID] ?? 0   // DISPLAY hue (packed RGB) for the reel's machine-by-cell roll; 0 ⇒ UI falls back
             machines[i] = sc
             machineIndexByID[machine.machineID] = i
@@ -66,7 +67,7 @@ enum SnapshotBuilder {
                 if cell.processors?.isEmpty == true {
                     markPassthrough(&sc)                  // EXPLICIT empty chain → source-only hold-tail (bypassed identity slot)
                 } else if let chain = override ?? template, !chain.allSatisfy({ $0.bypassed }) {
-                    sc.procs = chain.map { resolve($0.params, type: $0.type, fallback: nil) }
+                    sc.procs = chain.map { resolve($0.params, type: $0.type, fallback: nil, canonOn: canonOn) }
                     sc.slotBypass = chain.map { $0.bypassed }
                     sc.bypassed = chain[0].bypassed
                 } else if override != nil || template != nil {
@@ -316,7 +317,7 @@ enum SnapshotBuilder {
     // Map document params → flat indices. `fallback` = A-state for sparse-B inheritance.
     // DRUM GRID AMD 2 (ferry 2026-12-02): each DRUM lane's X/Y parameter is now PER LANE (on EuclidLine), so the kit loop bakes
     // RATE / REPEAT / FEEL / INTENSITY / VARIATION and the per-drum CHANCE straight from the lane — no page-level axis to thread. (TONE was removed.)
-    private static func resolve(_ p: MachineParams, type: ProcessorType, fallback: SnapParams?) -> SnapParams {   // DRUM KIT TAB §5.2 (2026-12-07): the unused session-template parameter is gone
+    private static func resolve(_ p: MachineParams, type: ProcessorType, fallback: SnapParams?, canonOn: Bool) -> SnapParams {   // DRUM KIT TAB §5.2 (2026-12-07): the unused session-template parameter is gone
         var out = fallback ?? SnapParams()
         out.type = type
         if let v = p.octaves { out.octaves = UInt8(clamp(v, 1, 4)) }
@@ -494,7 +495,8 @@ enum SnapshotBuilder {
                                                                       // CARD BACKS v2 (2026-10-28): each part's out-transpose, declared last in Models.swift — this memberwise literal's argument order must match.
                                                                       riffOutTranspose: nil, notesOutTranspose: nil,   // OUT-TRANSPOSE RETIRED (Paul, 2026-11-07): the stored values still round-trip in the document, but the engine is never handed one
                                                                       // CHORD CANON (2026-10-31): each lane's chord DELAY and SLIP, declared last in Models.swift — this memberwise literal's argument order must match.
-                                                                      chordDelay: $0.chordDelay.map { clamp($0, 0, euclideousCanonMaxDelay) }, chordSlip: $0.chordSlip.map { EuclidLine.legalCanonSlip($0) },
+                                                                      chordDelay: canonOn ? $0.chordDelay.map { clamp($0, 0, euclideousCanonMaxDelay) } : nil,   // POOL OUTPUTS §2.1: DELAY CHORD off ⇒ no stored delay reaches the engine (the document keeps it)
+                                                                      chordSlip: $0.chordSlip.map { EuclidLine.legalCanonSlip($0) },
                                                                       // POOL HOLD (FREEZE, 2026-11-01): each lane's hold, declared last in Models.swift — this memberwise literal's argument order must match. Clamped 0…9 (9 = LOCK); 0/nil skips the engine's hold path.
                                                                       poolHold: $0.poolHold.map { clamp($0, 0, euclideousPoolHoldLock) },
                                                                       // ANSWER (2026-11-02): the eleven per-lane switch / mode / cycle / trade fields, declared last in Models.swift — this memberwise literal's argument order must match.

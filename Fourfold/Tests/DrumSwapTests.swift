@@ -152,26 +152,6 @@ final class DrumSwapTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(EuclidLine.self, from: try JSONEncoder().encode(layer)).swapModeResolved, .layer)
     }
 
-    // AMENDMENT 1 §1.3 — APPLY TO ALL copies swapMode too.
-    func testApplyToAllCopiesMode() {
-        var lines = (0..<4).map { _ in EuclidLine(noteSel: .all) }
-        lines[0].swapOn = true; lines[0].swapMode = .layer
-        euclideousApplyInputsToAll(&lines, from: 0)
-        for i in 1..<4 { XCTAssertEqual(lines[i].swapMode, .layer) }
-    }
-
-    // §7.8 — APPLY TO ALL copies the six swap fields.
-    func testApplyToAll() {
-        var lines = (0..<4).map { _ in EuclidLine(noteSel: .all) }
-        lines[0].laneMode = .drum
-        lines[0].swapOn = true; lines[0].swapNote = 42; lines[0].swapHits = 3; lines[0].swapOf = 11; lines[0].swapOffset = 2
-        euclideousApplyInputsToAll(&lines, from: 0)
-        for i in 1..<4 {
-            XCTAssertEqual(lines[i].swapOn, true); XCTAssertEqual(lines[i].swapNote, 42)
-            XCTAssertEqual(lines[i].swapHits, 3); XCTAssertEqual(lines[i].swapOf, 11); XCTAssertEqual(lines[i].swapOffset, 2)
-        }
-    }
-
     // DRUM LANE STRIP (ferry 2026-12-01, Paul) — the swap-pattern playhead: the live OF-cell advances one per rhythm hit (cell = hit ordinal mod OF), wrapping at OF, matching the engine's swap index. nil while stopped.
     func testSwapLiveCell() {
         let buf = [Bool](repeating: true, count: 8)   // 8-of-8 ⇒ every tick is a hit ⇒ hit ordinal == tick

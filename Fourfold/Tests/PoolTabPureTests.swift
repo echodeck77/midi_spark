@@ -224,7 +224,7 @@ final class PoolTabPureTests: XCTestCase {
     // MARK: 3.7 / §9
     func testTheInputsGlyphLightsForDelayAnySourceOffOrAMidiModeThatIsNotAdd() {
         var l = EuclidLine(); XCTAssertFalse(euclideousPoolGlyphLit(l))
-        l.chordDelay = 1; XCTAssertTrue(euclideousPoolGlyphLit(l)); l.chordDelay = 0
+        l.chordDelay = 1; XCTAssertEqual(euclideousPoolGlyphLit(l), chordDelayEnabled, "POOL OUTPUTS §2.1"); l.chordDelay = 0
         l.poolHold = 2; l.poolSustainOn = true; l.chordSlip = 30
         XCTAssertFalse(euclideousPoolGlyphLit(l), "FREEZE, SUSTAIN and SLIP are gone: they light nothing")
         l.poolHold = 0; l.poolSustainOn = false; l.chordSlip = 0

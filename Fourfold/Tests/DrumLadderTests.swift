@@ -58,12 +58,4 @@ final class DrumLadderTests: XCTestCase {
         XCTAssertLessThanOrEqual(f.cells[7].maxX, f.dyn.minX - 6 + 0.01, "the last cell sits left of the DYN box + its 6-pt gap")
         XCTAssertEqual(f.cells[0].width, f.cells[7].width, accuracy: 0.01)
     }
-
-    // §1.4 — APPLY TO ALL copies ladderRoles + dyn.
-    func testApplyToAll() {
-        var lines = (0..<4).map { _ in EuclidLine(noteSel: .all) }
-        lines[0].laneMode = .drum; lines[0].ladderRoles = [.roll, .roll, .roll, .roll, .roll, .roll, .roll, .roll]; lines[0].dyn = 40
-        euclideousApplyInputsToAll(&lines, from: 0)
-        for i in 1..<4 { XCTAssertEqual(lines[i].ladderRoles, [.roll, .roll, .roll, .roll, .roll, .roll, .roll, .roll]); XCTAssertEqual(lines[i].dyn, 40) }
-    }
 }
