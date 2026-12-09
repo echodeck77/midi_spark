@@ -521,20 +521,6 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.euclideousFX = f }
                                                    publish()
                                                },
-                                               // HOCKET (2026-10-27): one document write + one republish per edit, like the FX tab's — `newStep` takes a `coalesceKey: nil` undo checkpoint (a tap, a stepper tap, a delete,
-                                               // the first change of a drag) and the rest of that gesture writes into it. The pop-up shows an empty R1 when nothing is stored (§5.2); it is stored only once something in it is edited.
-                                               onEditHocket: { newStep, mutate in
-                                                   let before = hocketRules.isEmpty ? [HocketRule()] : hocketRules
-                                                   var r = before
-                                                   mutate(&r)
-                                                   r = HocketRuleSet(r).rules
-                                                   if newStep { m.checkpoint.newBurst() }
-                                                   guard r != before else { return }
-                                                   if m.checkpoint.take(changed: true) { euclideousRecordUndo(coalesceKey: nil) }
-                                                   hocketRules = r
-                                                   au?.editDocument { $0.hocketRules = HocketRuleSet(r) }
-                                                   publish()
-                                               },
                                                // EMITTER RATCHET (RATCH tab ferry, 2026-10-28): one document write + one republish per edit, like the FX tab's — `newStep` takes a `coalesceKey: nil` undo checkpoint (a toggle tap, a double-tap
                                                // reset, a VoiceOver swipe, the first change of a value drag) and the rest of a drag writes into it. An edit that changes nothing records nothing.
                                                onEditEmitterRatchet: { newStep, mutate in

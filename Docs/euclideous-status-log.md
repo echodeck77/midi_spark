@@ -13193,3 +13193,10 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
   MIN NOTE floors the gate length (a next note may cut sooner; the settings line says so); a part that can no longer strike ends its NEXT holds
   (`euclideousEndPartNextHolds`, HITS 0 at the idle-lane guard).
 - Docs corrected: the findings' SAME-NOTE and walk-copy claims were wrong (the copy was never built — follow-up).
+
+**2026-12-09 — HOCKET pop-up removed (`chore/remove-hocket-popup`).** Deleted the unmounted `UI/HocketPopup.swift`, the page's dead
+`hocketHeaderButton` + `hocketPopupOpen`/`hocketShowing` state, the `onEditHocket` page callback and its RootView funnel, and the pop-up-only
+pure helpers in `Derivations.swift` (button/tab/on-off/chip looks, `HocketText`, route lines, rule edits, `HocketPopupMetrics`/`hocketPopupFrames`,
+all of `HocketAX` except `partState`). Deleted `HocketLooksTests` (pop-up looks/frames/edits); its `HocketAX.partState` assertions moved to
+`HocketGlyphTests.testPartStateVoiceOverWords`. KEPT: the hocket engine, `hocketRules` field + `normalizeHocketAtLoad`, the lane glyphs,
+`HocketColor`/`HocketPalette` (shared by MIX/card/strip), and the engine tests (Router/Golden/Model/Turn/Glyph). No engine change; golden not re-run.
