@@ -3638,12 +3638,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             editOctave: { idx, newStep, mutate in editOctave(idx, newStep, mutate) },
             toggleOn: { idx, part in cardBackToggle(idx, part) },
             toggleOut: { idx, part, o in
-                editStep(idx, true) { l in
-                    // a mask equal to the lane's own output is stored as NO mask, so tapping an output back leaves the document as it was (and a preset that stores no routing stays that way)
-                    let own = l.outMaskDefault(lane: idx)
-                    if part == .riff { let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o); l.riffOutMask = m == own ? nil : m }
-                    else { let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = m == own ? nil : m }
-                }
+                editStep(idx, true) { l in euclideousPartOutToggle(&l, lane: idx, notes: part != .riff, output: o) }   // POOL OUTPUTS §1.7: the one write (own output ⇒ nil, as before)
             },
             partSoloDown: { onPartSoloDown($0) },
             partSoloUp: { onPartSoloUp($0, $1) },
@@ -6332,15 +6327,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let gap = sp4
         let outW = max(1, (fullWidth - gap) * 0.55)
         return HStack(spacing: gap) {
-            partOutputToggles(idx, accent: accent, mask: line.riffOutMaskResolved(lane: idx), label: "Riff output") { l, o in
-                let own = l.outMaskDefault(lane: idx)
-                let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o)
-                l.riffOutMask = m == own ? nil : m
-            }
+            partOutputToggles(idx, accent: accent, mask: line.riffOutMaskResolved(lane: idx), label: "Riff output") { l, o in euclideousPartOutToggle(&l, lane: idx, notes: false, output: o) }   // POOL OUTPUTS §1.7: the one write
             .frame(width: outW)
-            partOctaveBoxes(idx, oct: line.riffOctaveResolved, label: "Riff octave", keySize: 10, keyTracking: 0, keyLabelW: 20, keyGap: 4) { l, n in   // §5.4 the OCT key matches LEN's (10 pt, no tracking)
-                l.riffOctave = n == 0 ? nil : n
-            }
+            partOctaveBoxes(idx, oct: line.riffOctaveResolved, label: "Riff octave", keySize: 10, keyTracking: 0, keyLabelW: 20, keyGap: 4) { l, n in euclideousPartOctWrite(&l, notes: false, octave: n) }   // §5.4 the OCT key matches LEN's (10 pt, no tracking); POOL OUTPUTS §1.7: the one write
             .frame(width: max(1, fullWidth - outW - gap))
         }
     }
@@ -8116,11 +8105,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// EMIT + OCT: the four NOTES output toggles (left) and the octave boxes (right) — the pre-ferry controls, unchanged.
     private func emitOctRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat) -> some View {
         HStack(spacing: 4) {
-            partOutputToggles(idx, accent: accent, mask: line.notesOutMaskResolved(lane: idx), label: "Notes output") { l, o in
-                let own = l.outMaskDefault(lane: idx); let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = m == own ? nil : m
-            }
+            partOutputToggles(idx, accent: accent, mask: line.notesOutMaskResolved(lane: idx), label: "Notes output") { l, o in euclideousPartOutToggle(&l, lane: idx, notes: true, output: o) }   // POOL OUTPUTS §1.7: the one write
             Spacer(minLength: 0)
-            partOctaveBoxes(idx, oct: max(-2, min(2, line.octaveResolved)), label: "Notes octave") { l, n in l.octave = n == 0 ? nil : n }
+            partOctaveBoxes(idx, oct: euclideousPartOctShown(line, notes: true), label: "Notes octave") { l, n in euclideousPartOctWrite(&l, notes: true, octave: n) }
         }
         .frame(width: width, height: 28, alignment: .leading)
         .accessibilityElement(children: .contain).accessibilityLabel("Notes output and octave")
@@ -9283,7 +9270,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// MIDI/DELAY-CHORD 44 / 30 / 30 / 44, sp14 → 8 → a 30 pt floor) with the 30 pt APPLY TO ALL button + one gap reserved out of the area. When even the floors do not fit (a very short window) the body scrolls: no row is squeezed under 30 pt.
     private func poolTabContent(_ idx: Int, _ line: EuclidLine, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat) -> some View {
         // INPUTS MODE §3.2: the MODE row (first, under the Euclid strip) + the per-mode body. The MODE row (30) + the APPLY button (30) + their two gaps are reserved out of the area; the remaining four row heights come from the existing layout — MELODIC uses all four (POOL/SOURCES/MIDI/DELAY), DRUM three (POOL/DRUM/VEL), KIT two (POOL/KIT).
-        let buttonH: CGFloat = 30
         let mode = line.laneModeResolved
         // DRUM CARD V2 §3.1 (Paul 2026-11-26): DRUM has its OWN fixed rows — MODE 36, DRUM 54, VEL 96, APPLY built; NO POOL
         // (every rank is the same note, §3.3/§5). Slack sits above APPLY (the Spacer). Scroll fallback if a very short card.
@@ -9308,7 +9294,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .frame(width: fullWidth, height: contentAreaH, alignment: .top))
         }
         // HEADER MODE (Paul 2026-12-06): the MODE row left the card (the header switches the whole session) — its 30 + one gap go back to the rows.
-        let layout = euclideousInputsTabLayout(contentAreaH: max(0, contentAreaH - buttonH - 14))
+        let layout = euclideousInputsTabLayout(contentAreaH: contentAreaH)   // POOL OUTPUTS §1: the whole area (APPLY TO ALL's reserve is gone)
         let rows = VStack(spacing: layout.gap) {
             poolNowRow(idx, accent, fullWidth: fullWidth, height: layout.nowH)
             switch mode {
@@ -9316,14 +9302,41 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 poolSourcesRow(idx, line, accent, fullWidth: fullWidth, height: layout.sourcesH)
                 inputsMidiRow(idx, line, accent, fullWidth: fullWidth, height: layout.midiH)
                 // POOL OUTPUTS §2.1: DELAY CHORD's row is not drawn (`listenCanonRow` stays, unmounted; `chordDelayEnabled` is false)
+                poolOutRow(idx, line, accent, notes: false, fullWidth: fullWidth, height: layout.riffH)   // §1.2 RIFF
+                poolOutRow(idx, line, accent, notes: true, fullWidth: fullWidth, height: layout.stackH)   // §1.3 STACK
             case .kit: EmptyView()   // KIT CARD V2: handled above (its own fixed rows)
             case .drum: EmptyView()   // handled above
             }
-            // POOL OUTPUTS §2.2: APPLY TO ALL removed (Paul 2026-12-09)
+            // POOL OUTPUTS §2.2: APPLY TO ALL removed (Paul 2026-12-09); §1.1 the spare height sits below STACK (the frame's .top alignment — no Spacer, whose extra gap overflowed the old card)
         }
         if layout.fits { return AnyView(rows.frame(width: fullWidth, height: contentAreaH, alignment: .top)) }
         return AnyView(ScrollView(.vertical, showsIndicators: false) { rows.frame(width: fullWidth, alignment: .top) }
             .frame(width: fullWidth, height: contentAreaH, alignment: .top))
+    }
+    /// POOL OUTPUTS §1.2/§1.3 (Paul 2026-12-09): the RIFF / STACK row — the label, the part's A–D tokens (the RIFF tab's, leading) and its OCT (the RIFF tab's key + five boxes, trailing).
+    /// Frames from `euclideousPoolOutRowLayout`; every write is the RIFF / STACK tab's own (`euclideousPartOutToggle` / `euclideousPartOctWrite`), one undo step per tap or OCT gesture.
+    private func poolOutRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, notes: Bool, fullWidth: CGFloat, height: CGFloat) -> AnyView {
+        let L = euclideousPoolOutRowLayout(width: fullWidth, height: height)
+        let mask = notes ? line.notesOutMaskResolved(lane: idx) : line.riffOutMaskResolved(lane: idx)
+        let oct = euclideousPartOctShown(line, notes: notes)
+        return AnyView(ZStack(alignment: .topLeading) {
+            Text(notes ? "STACK" : "RIFF").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).lineLimit(1)
+                .frame(width: L.label.width, height: L.label.height, alignment: .leading).accessibilityHidden(true)
+            HStack(spacing: L.discGap) {
+                ForEach(0..<4, id: \.self) { o in
+                    partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: "Output", diameter: L.disc, outputMuted: outputMutes[o].hasMute) {
+                        editStep(idx, true) { euclideousPartOutToggle(&$0, lane: idx, notes: notes, output: o) }
+                    }
+                }
+            }
+            .frame(width: L.tokens.width, height: L.tokens.height).offset(x: L.tokens.minX, y: L.tokens.minY)
+            .accessibilityElement(children: .contain).accessibilityLabel(notes ? "Stack outputs" : "Riff outputs")   // §4
+            partOctaveBoxes(idx, oct: oct, label: notes ? "Stack octave" : "Riff octave", keySize: 10, keyTracking: 0, keyLabelW: EuclideousPoolOutRowMetrics.octLabelW, keyGap: EuclideousPoolOutRowMetrics.octGap) { l, n in
+                euclideousPartOctWrite(&l, notes: notes, octave: n)
+            }
+            .frame(width: L.octave.width, height: L.octave.height).offset(x: L.octave.minX)
+        }
+        .frame(width: fullWidth, height: height, alignment: .topLeading))
     }
     /// §2.2: POOL (was NOW) — the label, eight rank chips of the lane's pool (each received note a source-colour pip), then TEST at the end (§2.2d). Chip names come from the shared `rankNoteName` (§5.1), so a rank reads the same note as the STACK grid.
     private func poolNowRow(_ idx: Int, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {

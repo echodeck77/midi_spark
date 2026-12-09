@@ -106,7 +106,7 @@ final class HarmonyLayoutTests: XCTestCase {
         // the card body (contentAreaH) at the reference is 229 (landscape) / 229.67 (portrait); the mini's is shorter
         for h in [229.0, 229.67, 200, 190, 175, 172, 150, 143] {
             let l = euclideousInputsTabLayout(contentAreaH: CGFloat(h))
-            print("INPUTS-ROWS body \(h): NOW \(f(l.nowH)) · SOURCES \(f(l.sourcesH)) · MIDI \(f(l.midiH)) · CANON \(f(l.canonH)) · gap \(f(l.gap)) · fits \(l.fits)")
+            print("INPUTS-ROWS body \(h): NOW \(f(l.nowH)) · SOURCES \(f(l.sourcesH)) · MIDI \(f(l.midiH)) · RIFF \(f(l.riffH)) · STACK \(f(l.stackH)) · gap \(f(l.gap)) · fits \(l.fits)")
         }
     }
 }

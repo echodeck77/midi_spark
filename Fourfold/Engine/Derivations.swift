@@ -14445,26 +14445,35 @@ func euclideousKitKeyAt(_ p: CGPoint, layout: EuclideousKitEditorLayout) -> UInt
 enum EuclideousPoolTabMetrics {
     /// INPUTS ferry 3.1: rows sit 14 apart now that two rows are gone; a short card gives that up first, down to today's 8, and only then the rows give up height (down to a 30 pt floor).
     static let gap: CGFloat = 14, minGap: CGFloat = 8, rowIdeal: CGFloat = 44, rowFloor: CGFloat = 30, sourcesH: CGFloat = 30, midiH: CGFloat = 30, toggleH: CGFloat = 26
+    /// POOL OUTPUTS §1.4 (Paul 2026-12-09): the RIFF and STACK rows are "the MIDI row's built height, never under 44" — the MIDI row is built at 30, so 44; they never give up height.
+    static let outRowH: CGFloat = 44
     static let labelColumn: CGFloat = 50
-    static let rows = 4
+    static let rows = 5
 }
 struct EuclideousInputsTabLayout: Equatable {
-    var nowH: CGFloat, sourcesH: CGFloat, midiH: CGFloat, canonH: CGFloat
+    var nowH: CGFloat, sourcesH: CGFloat, midiH: CGFloat, riffH: CGFloat, stackH: CGFloat
     var gap: CGFloat
-    /// false when even the floors do not fit (the body then scrolls; no row is squeezed under 30 pt).
+    /// false when even the floors do not fit (the body then scrolls; no row is squeezed under its floor).
     var fits: Bool
-    var heights: [CGFloat] { [nowH, sourcesH, midiH, canonH] }
+    var heights: [CGFloat] { [nowH, sourcesH, midiH, riffH, stackH] }
+    /// POOL OUTPUTS §1.1: the five body rows top to bottom — POOL, SOURCES, MIDI, RIFF, STACK — full card width, `gap` apart from y 0; the spare height sits below STACK.
+    func rowFrames(width: CGFloat) -> [CGRect] {
+        var y: CGFloat = 0
+        return heights.map { h in defer { y += h + gap }; return CGRect(x: 0, y: y, width: width, height: h) }
+    }
 }
-/// NOW, SOURCES, MIDI, CANON at 44 / 30 / 30 / 44, sp14 apart; a short body shrinks the gaps to 8 first, then the rows give up height evenly down to a 30 pt floor, whole points left over going to the rows below their ideal, top down.
+/// POOL OUTPUTS §1 (Paul 2026-12-09): POOL, SOURCES, MIDI, RIFF, STACK at 44 / 30 / 30 / 44 / 44, sp14 apart; a short body shrinks the gaps to 8 first, then POOL/SOURCES/MIDI give up height evenly
+/// down to a 30 pt floor (RIFF/STACK never go under 44, §1.4), whole points left over going to the rows below their ideal, top down. The whole content area is the input (APPLY TO ALL's reserve is gone).
 func euclideousInputsTabLayout(contentAreaH: CGFloat) -> EuclideousInputsTabLayout {
     typealias M = EuclideousPoolTabMetrics
-    let ideals: [CGFloat] = [M.rowIdeal, M.sourcesH, M.midiH, M.rowIdeal]
-    let floors: [CGFloat] = [M.rowFloor, M.rowFloor, M.rowFloor, M.rowFloor]
+    let ideals: [CGFloat] = [M.rowIdeal, M.sourcesH, M.midiH, M.outRowH, M.outRowH]
+    let floors: [CGFloat] = [M.rowFloor, M.rowFloor, M.rowFloor, M.outRowH, M.outRowH]
     let gaps = CGFloat(M.rows - 1)
     let idealSum = ideals.reduce(0, +)
-    if contentAreaH - idealSum >= gaps * M.gap {
-        return EuclideousInputsTabLayout(nowH: ideals[0], sourcesH: ideals[1], midiH: ideals[2], canonH: ideals[3], gap: M.gap, fits: true)
+    func make(_ h: [CGFloat], _ gap: CGFloat, _ fits: Bool) -> EuclideousInputsTabLayout {
+        EuclideousInputsTabLayout(nowH: h[0], sourcesH: h[1], midiH: h[2], riffH: h[3], stackH: h[4], gap: gap, fits: fits)
     }
+    if contentAreaH - idealSum >= gaps * M.gap { return make(ideals, M.gap, true) }
     let gap = max(M.minGap, ((contentAreaH - idealSum) / gaps).rounded(.down))
     let avail = contentAreaH - gaps * gap
     let floorSum = floors.reduce(0, +)
@@ -14479,8 +14488,58 @@ func euclideousInputsTabLayout(contentAreaH: CGFloat) -> EuclideousInputsTabLayo
         var i = 0
         while left > 0 && i < h.count { if h[i] < ideals[i] { h[i] += 1; left -= 1 }; i += 1 }
     }
-    return EuclideousInputsTabLayout(nowH: h[0], sourcesH: h[1], midiH: h[2], canonH: h[3], gap: gap, fits: extra >= 0)
+    return make(h, gap, extra >= 0)
 }
+
+/// POOL OUTPUTS §1.2/§1.3 + Paul's sizing answer (2026-12-09, "copy the RIFF tab row"): the RIFF / STACK row of the MELODIC POOL card, in the card body's own coordinates (x 0 = the card's left edge).
+/// The label in the 50 pt label column; the RIFF tab's four 28 pt discs 4 apart, leading, vertically centred; then, trailing to the content's edge, the RIFF tab's OCT key (10 pt, a 20 pt column,
+/// 4 gap) and five boxes min(30, fit) wide at the row's height. §1.5: a row too narrow for 30 pt boxes shrinks the discs first (to the 22 pt token), then the boxes (to 24); `shrinks` names each.
+struct EuclideousPoolOutRowLayout: Equatable {
+    var label: CGRect, tokens: CGRect, octave: CGRect, octLabel: CGRect, boxes: CGRect
+    var disc: CGFloat, discGap: CGFloat
+    var boxW: CGFloat { boxes.width / 5 }
+    var shrinks: [String]
+}
+enum EuclideousPoolOutRowMetrics {
+    static let disc: CGFloat = 28, discMin: CGFloat = 22, discGap: CGFloat = 4   // the RIFF tab's `partOutputToggles` (28 pt d28 tokens, 4 apart); 22 = the d22 token
+    static let octLabelW: CGFloat = 20, octGap: CGFloat = 4, sep: CGFloat = 4      // the RIFF tab's OCT key column + gap; `sep` = the RIFF row's sp4 between the tokens and OCT
+    static let boxMax: CGFloat = 30, boxMin: CGFloat = 24
+}
+func euclideousPoolOutRowLayout(width: CGFloat, height: CGFloat) -> EuclideousPoolOutRowLayout {
+    typealias M = EuclideousPoolOutRowMetrics
+    let x0 = EuclideousPoolTabMetrics.labelColumn, cw = max(0, width - x0)
+    var shrinks: [String] = []
+    func boxFit(_ disc: CGFloat) -> CGFloat { ((cw - (4 * disc + 3 * M.discGap) - M.sep - M.octLabelW - M.octGap) / 5).rounded(.down) }
+    var disc = M.disc
+    if boxFit(disc) < M.boxMax {
+        let d = max(M.discMin, min(M.disc, ((cw - M.sep - M.octLabelW - M.octGap - 5 * M.boxMax - 3 * M.discGap) / 4).rounded(.down)))
+        if d < disc { disc = d; shrinks.append("discs \(d)") }
+    }
+    var boxW = min(M.boxMax, boxFit(disc))
+    if boxW < M.boxMax { shrinks.append("boxes \(boxW)") }
+    if boxW < M.boxMin { shrinks.append("boxes below \(M.boxMin)") }
+    boxW = max(1, boxW)
+    let tokensW = 4 * disc + 3 * M.discGap
+    let boxes = CGRect(x: width - 5 * boxW, y: 0, width: 5 * boxW, height: height)
+    let octLabel = CGRect(x: boxes.minX - M.octGap - M.octLabelW, y: 0, width: M.octLabelW, height: height)
+    return EuclideousPoolOutRowLayout(label: CGRect(x: 0, y: 0, width: x0, height: height),
+                                      tokens: CGRect(x: x0, y: ((height - disc) / 2).rounded(.down), width: tokensW, height: disc),
+                                      octave: CGRect(x: octLabel.minX, y: 0, width: width - octLabel.minX, height: height),
+                                      octLabel: octLabel, boxes: boxes, disc: disc, discGap: M.discGap, shrinks: shrinks)
+}
+/// POOL OUTPUTS §1.6/§1.7: the ONE output toggle every surface writes through (POOL row, RIFF tab, STACK tab, MIX): XOR the output into the part's resolved mask; a mask equal to the lane's
+/// own output is stored as nil (so tapping back leaves the document as it was). All-off is allowed and stored as 0 (a silent part), as built (`euclideousJackToggle`).
+func euclideousPartOutToggle(_ l: inout EuclidLine, lane: Int, notes: Bool, output: Int) {
+    let own = l.outMaskDefault(lane: lane)
+    if notes { let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: lane), output: output); l.notesOutMask = m == own ? nil : m }
+    else { let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: lane), output: output); l.riffOutMask = m == own ? nil : m }
+}
+/// POOL OUTPUTS §1.7: the RIFF / STACK tabs' octave write (and the POOL row's): riffOctave or the stack's `octave`, 0 stored as nil. (MIX keeps its own write, which stores 0 — §3.2 unchanged.)
+func euclideousPartOctWrite(_ l: inout EuclidLine, notes: Bool, octave n: Int) {
+    if notes { l.octave = n == 0 ? nil : n } else { l.riffOctave = n == 0 ? nil : n }
+}
+/// The stack octave as the five boxes show it (legacy ±3 clamped to −2…2, as the STACK tab draws it).
+func euclideousPartOctShown(_ l: EuclidLine, notes: Bool) -> Int { notes ? max(-2, min(2, l.octaveResolved)) : l.riffOctaveResolved }
 
 // ── 3.7 THE TAB STRIP'S INPUTS GLYPH ─────────────────────────────────────────────────────────────────────────────────────
 /// INPUTS ferry 3.7: a lane's INPUTS pip is lit when its CANON delay is not 0, any of its SOURCES chips is off, or its MIDI mode (the lane's own, else the document's resolved plan mode) is not ADD. FREEZE, SUSTAIN and SLIP no longer light it: they are gone.

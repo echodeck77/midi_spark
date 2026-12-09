@@ -201,24 +201,22 @@ final class PoolTabPureTests: XCTestCase {
         XCTAssertEqual(euclideousPickedLaneNext(3), 0); XCTAssertEqual(euclideousPickedLaneNext(-1), 0); XCTAssertEqual(euclideousPickedLaneNext(9), 2)
     }
 
-    // MARK: 13 — the tab's layout (INPUTS ferry 3.1: NOW · SOURCES · MIDI · CANON, sp14 giving way to 8, then the rows to a 30 pt floor)
+    // MARK: 13 — the tab's layout. POOL OUTPUTS §1 (2026-12-09): POOL · SOURCES · MIDI · RIFF · STACK at 44/30/30/44/44, sp14 giving way to 8, then POOL/SOURCES/MIDI to a 30 pt floor (RIFF/STACK never under 44)
     func testInputsTabHeightsAtTheReferenceCardsAndShorterOnes() {
-        for h in [229.0, 229.67] {
+        for h in [233.0, 233.67] {   // the card body at the two references (EuclideousLaneCardMetrics: 301 − 68 / 301.67 − 68) — the whole area now (no APPLY TO ALL reserve)
             let l = euclideousInputsTabLayout(contentAreaH: CGFloat(h))
             XCTAssertTrue(l.fits)
-            XCTAssertEqual(l.heights, [44, 30, 30, 44], "body \(h): the four rows are at their ideals")
-            XCTAssertEqual(l.gap, 14, "…sp14 apart (190 of the \(h) pt)")
-            XCTAssertLessThanOrEqual(l.heights.reduce(0, +) + 3 * l.gap, CGFloat(h))
+            XCTAssertEqual(l.heights, [44, 30, 30, 44, 44], "body \(h): the five rows at their ideals")
+            XCTAssertEqual(l.gap, 10, "…the gap gives way first: 41 pt over 4 gaps")
+            XCTAssertLessThanOrEqual(l.heights.reduce(0, +) + 4 * l.gap, CGFloat(h))
         }
-        let edge = euclideousInputsTabLayout(contentAreaH: 190); XCTAssertEqual(edge.gap, 14); XCTAssertEqual(edge.heights, [44, 30, 30, 44]); XCTAssertTrue(edge.fits)
-        let mini = euclideousInputsTabLayout(contentAreaH: 168)   // the gap gives way first: 148 of rows + 3 × 8 = 172 > 168, so a row gives up height, never the gap below 8
-        XCTAssertTrue(mini.fits); XCTAssertEqual(mini.gap, 8); XCTAssertTrue(mini.heights.allSatisfy { $0 >= 30 })
-        XCTAssertEqual(mini.heights.reduce(0, +) + 3 * mini.gap, 168, accuracy: 0.5)
-        let gapShrinks = euclideousInputsTabLayout(contentAreaH: 175); XCTAssertEqual(gapShrinks.heights, [44, 30, 30, 44]); XCTAssertEqual(gapShrinks.gap, 9, "the gap is the only thing to give: 27 pt of 3 gaps")
-        let eight = euclideousInputsTabLayout(contentAreaH: 172); XCTAssertEqual(eight.gap, 8); XCTAssertEqual(eight.heights, [44, 30, 30, 44])
-        let short = euclideousInputsTabLayout(contentAreaH: 130); XCTAssertFalse(short.fits); XCTAssertEqual(short.heights, [30, 30, 30, 30], "never squeezed under the floor")
-        XCTAssertTrue(euclideousInputsTabLayout(contentAreaH: 144).fits, "four 30 pt rows and three gaps of 8 = 144")
-        XCTAssertFalse(euclideousInputsTabLayout(contentAreaH: 143).fits)
+        let edge = euclideousInputsTabLayout(contentAreaH: 248); XCTAssertEqual(edge.gap, 14); XCTAssertEqual(edge.heights, [44, 30, 30, 44, 44]); XCTAssertTrue(edge.fits)
+        let eight = euclideousInputsTabLayout(contentAreaH: 224); XCTAssertEqual(eight.gap, 8); XCTAssertEqual(eight.heights, [44, 30, 30, 44, 44])
+        let mini = euclideousInputsTabLayout(contentAreaH: 220)   // 192 + 4 × 8 = 224 > 220: POOL gives up height, never the gap below 8, never RIFF/STACK
+        XCTAssertTrue(mini.fits); XCTAssertEqual(mini.gap, 8); XCTAssertEqual(mini.heights, [40, 30, 30, 44, 44])
+        XCTAssertEqual(euclideousInputsTabLayout(contentAreaH: 210).heights, [30, 30, 30, 44, 44]); XCTAssertTrue(euclideousInputsTabLayout(contentAreaH: 210).fits, "three 30s, two 44s, four gaps of 8 = 210")
+        let short = euclideousInputsTabLayout(contentAreaH: 130); XCTAssertFalse(short.fits); XCTAssertEqual(short.heights, [30, 30, 30, 44, 44], "never squeezed under the floors")
+        XCTAssertFalse(euclideousInputsTabLayout(contentAreaH: 209).fits)
     }
 
     // MARK: 3.7 / §9

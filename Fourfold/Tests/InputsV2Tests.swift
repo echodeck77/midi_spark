@@ -61,12 +61,12 @@ final class InputsV2Tests: XCTestCase {
     func testInputsLayoutRowsAndFit() {
         let big = euclideousInputsTabLayout(contentAreaH: 400)
         XCTAssertTrue(big.fits)
-        XCTAssertEqual(big.nowH, 44, accuracy: 0.5); XCTAssertEqual(big.canonH, 44, accuracy: 0.5)
+        XCTAssertEqual(big.nowH, 44, accuracy: 0.5); XCTAssertEqual(big.riffH, 44, accuracy: 0.5); XCTAssertEqual(big.stackH, 44, accuracy: 0.5)
         XCTAssertEqual(big.sourcesH, 30, accuracy: 0.5); XCTAssertEqual(big.midiH, 30, accuracy: 0.5)
         let tiny = euclideousInputsTabLayout(contentAreaH: 80)
         XCTAssertFalse(tiny.fits, "the floors do not fit ⇒ the body scrolls")
         for h in tiny.heights { XCTAssertGreaterThanOrEqual(h, 30 - 0.01, "no row squeezed under 30") }
-        // the DELAY CHORD label fits its 50 pt column: "DELAY"/"CHORD" are 5 heavy-mono chars at 10 pt ≈ 5·0.6·10 = 30 pt < 50.
+        // POOL OUTPUTS: "STACK" (the longest label) fits its 50 pt column: 5 mono chars at 10 pt ≈ 5·0.6·10 = 30 pt < 50.
         XCTAssertLessThan(5.0 * 0.6 * 10.0, EuclideousPoolTabMetrics.labelColumn)
     }
 }
