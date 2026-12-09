@@ -58,6 +58,9 @@ struct EuclideousSettingsSheet: View {
     // delivers MIDI at buffer granularity (AUM at a large buffer) can't merge the off with the identical next on.
     let sameNoteGuard: Bool
     let onSetSameNoteGuard: (Bool) -> Void
+    // GATE TAB §5.3 (2026-12-09): MIN NOTE — no note is shorter than this (1–50 ms, default 10). A session setting (undoable, kept across preset loads).
+    var minNoteMs: Int = euclideousMinNoteMsDefault
+    var onSetMinNoteMs: (Int) -> Void = { _ in }
 
     // PULSE (ferry 2026-10-20, §7.1): a device-wide display preference — 0 OFF · 1 SUBTLE · 2 FULL — shown beside CLOCK's own row. Not in the document, no undo.
     let pulseLevel: Int
@@ -98,7 +101,7 @@ struct EuclideousSettingsSheet: View {
         #if DEBUG
         let desired = max(1, max(portsNaturalHeight, max(midiInNaturalHeight, clockNaturalHeight))) + fixedChrome
         #else
-        let desired = max(1, portsNaturalHeight) + fixedChrome
+        let desired = max(1, max(portsNaturalHeight, clockNaturalHeight)) + fixedChrome   // GATE TAB §5.3: MIN NOTE grows CLOCK — measured in release too
         #endif
         let available = max(1, containerH - headerBottomY - 16)
         let cardH = min(desired, available)
@@ -131,7 +134,8 @@ struct EuclideousSettingsSheet: View {
                         .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
                 )
                 .onPreferenceChange(FFSMidiInHeightKey.self) { midiInNaturalHeight = $0 }
-                .background(   // RATCH tab §7.4: the DEBUG-only third measure — CLOCK with its FX COUNTS block
+                #endif
+                .background(   // RATCH tab §7.4: the third measure — CLOCK (its FX COUNTS block in DEBUG; GATE TAB §5.3: its MIN NOTE row in every build)
                     clockTabContent
                         .frame(width: cardW - 16, alignment: .top)
                         .fixedSize(horizontal: false, vertical: true)
@@ -139,7 +143,6 @@ struct EuclideousSettingsSheet: View {
                         .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
                 )
                 .onPreferenceChange(FFSClockHeightKey.self) { clockNaturalHeight = $0 }
-                #endif
         }
     }
 
@@ -353,6 +356,24 @@ struct EuclideousSettingsSheet: View {
         }
         .frame(height: 32)
     }
+    /// GATE TAB §5.3: the PORTS stepper's looks (chevrons, value, #2A2D34 well) for a millisecond value.
+    private func msStepper(_ v: Int, range: ClosedRange<Int>, _ set: @escaping (Int) -> Void) -> some View {
+        let atMin = v <= range.lowerBound, atMax = v >= range.upperBound
+        return HStack(spacing: 0) {
+            Image(systemName: "chevron.left").font(.system(size: 12, weight: .heavy))
+                .foregroundColor(Color(hex: 0xAAB0BA)).opacity(atMin ? 0.4 : 1)
+                .frame(width: 32, height: 32).contentShape(Rectangle())
+                .onTapGesture { if !atMin { set(v - 1) } }
+            Text("\(v) ms").font(.system(size: 12, weight: .heavy, design: .monospaced)).monospacedDigit()
+                .foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1).frame(width: 48)
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .heavy))
+                .foregroundColor(Color(hex: 0xAAB0BA)).opacity(atMax ? 0.4 : 1)
+                .frame(width: 32, height: 32).contentShape(Rectangle())
+                .onTapGesture { if !atMax { set(v + 1) } }
+        }
+        .frame(height: 32)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x2A2D34)))
+    }
     private func portsStepper(_ port: EuclideousPortsTabPort, interactive: Bool) -> some View {
         let ch = port.bus < busChannels.count ? busChannels[port.bus] : port.bus + 1
         let atMin = ch <= 1, atMax = ch >= 16
@@ -405,6 +426,20 @@ struct EuclideousSettingsSheet: View {
             .accessibilityValue(sameNoteGuard ? "on" : "off")
             .accessibilityAddTraits(.isButton)
             .accessibilityAdjustableAction { _ in onSetSameNoteGuard(!sameNoteGuard) }
+            block(name: "MIN NOTE",
+                  description: "No note is shorter than this, however short its gate length — so very short notes still sound on every synth.") {
+                msStepper(minNoteMs, range: euclideousMinNoteMsRange) { onSetMinNoteMs($0) }
+            }
+            .accessibilityElement(children: .ignore)   // §6.3: one adjustable element
+            .accessibilityLabel(euclideousMinNoteSpokenLabel)
+            .accessibilityValue(euclideousMinNoteSpokenValue(minNoteMs))
+            .accessibilityAdjustableAction { dir in
+                switch dir {
+                case .increment: onSetMinNoteMs(min(euclideousMinNoteMsRange.upperBound, minNoteMs + 1))
+                case .decrement: onSetMinNoteMs(max(euclideousMinNoteMsRange.lowerBound, minNoteMs - 1))
+                @unknown default: break
+                }
+            }
             #if DEBUG
             // RATCH tab ferry (2026-10-28) §7: dev-only FX COUNTS — what an output's ratchet counts: HITS (the emitter hits that leave on the output) or STEPS (the striking lane's pattern step). No value, no description line.
             block(name: "FX COUNTS") {

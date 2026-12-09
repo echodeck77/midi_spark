@@ -13161,3 +13161,23 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
   `velHitLanes` gates the extra call). The tab is rebuilt on `euclideousVelTabV2Layout` (two columns: header over vertical sliders + meter, or the walk's
   controls; a tile-only grid button toggling its own column, `euclideousVelTabToggled`). Proofs: `VelocityTabV2Tests` (1–5), `VelocityTabV2EngineTests`
   (6–7), `VelocityTabV2LayoutTests` (8–13); golden unchanged.
+
+### 2026-12-09 — GATE TAB (Paul, on `feature/drum-riff`; ferry `Docs/ferry-gate-tab.md`, findings `Docs/gate-tab-findings.md`)
+- MODEL: session `gateGrid` (8 × 1–4, default 4·2·3·2·4·2·3·2) beside the velocity grid, which drops to 4 levels under a NEW key `velocityLevels`
+  (old `velocityGrid` decodes as ceil(v/2)); `minNoteMs` (1–50, default 10). Per lane and part (drum, kit, riff, stack): SHORT/LONG as
+  `EuclideousGateStop` (20 note values 1/64T…1/2., BAR, NEXT) + a gate walk with the velocity walk's fields. Length =
+  `euclideousGateLengthBeats` (SHORT→LONG on a log scale over the grid level; LONG = NEXT ⇒ BAR for levels 1–3, ∞ for 4).
+- ENGINE: ONE length per hit and part from the gate walk's column (same ordinal rules as the velocity walks, `velHitLanes` covers gate HIT walks);
+  rate and FILL no longer scale it; MIX GATE (`gate`/`notesGate`) is no longer read. A plain note is tagged `endsOnNext`;
+  `euclideousEndPartHolds` closes the part's tagged voices at its next strike; NEXT = `offSample .max` (stop/solo/mute/mode change close it).
+  Exempt (Paul): POLY, TIE, RING, RUN/STRUM keep their built lengths with GATE × segment → min(gate length, segment); ALT GATE keeps
+  altGate × gap. RATCH/mask/DRUM REPEAT strikes: max(MIN NOTE, min(length, spacing)). MIN NOTE replaces the 5 ms floor on the Euclideous row.
+  A lane-mode change now cuts that lane's voices. Live word `drumLiveGate` (stop + 1) → Kernel → AU → `DrumLiveVelModel.gatePacked`.
+- UI: panel tab VEL · GATE (`euclideousVelGatePanelLayout`: GATE half + footer over VEL half + footer, 4 rows each, on the riff columns);
+  strip tab GATE (`EuclideousPageTab.gate = 10`, after VELOCITY; ten MELODIC tabs, 66.83 pt DEBUG at the landscape reference) = the VELOCITY tab
+  frame for frame with SHORT/LONG; tiles are the 8 × 4 halves. MIX GATE tiles and the FX panel mount removed; MIN NOTE on settings CLOCK
+  (undoable, kept across preset loads; the release sheet now measures CLOCK).
+- Every sound fingerprint re-pinned (golden, golden-keep, events, Hocket/Inputs/Router/PortsStress pins): note-on and message counts unchanged, lengths moved.
+  PortsStress draws gate walks from their own stream (`testGateWalkSessions*`); it caught a NEXT hold shortened by an output-mute clamp
+  that never sent its roll END record (fixed: `Voice.rollOpenEnded`).
+- Proofs: `GateTabModelTests` (1–6), `GateEngineTests` (7–11, 18 engine), `GatePanelTests` (12–14), `GateTabTests` (15–18, VoiceOver).

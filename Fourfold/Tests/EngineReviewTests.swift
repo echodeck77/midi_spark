@@ -242,10 +242,11 @@ final class EngineReviewTests: XCTestCase {
     // MARK: F3 — the roll's END record for a note cut at the transport edge says it lasted 0 beats
 
     func testF3_ANoteCutByTheStopEdgeIsEndedWhereTheStopCutIt() {
-        let r = render(state([line(notes: false, gate: 0.9)]), pool: pool([60]), beats: 2.5)
+        var l9 = line(notes: false, gate: 0.9); l9.riffGateShort = .s8d; l9.riffGateLong = .s8d   // GATE TAB: a 0.75-beat note (planned to 2.75)
+        let r = render(state([l9]), pool: pool([60]), beats: 2.5)
         let strikes = r.rolls.filter { !$0.isEnd && abs($0.onBeat - 2.0) < 0.01 }
         let ends = r.rolls.filter { $0.isEnd && abs($0.onBeat - 2.0) < 0.01 }
-        XCTAssertEqual(strikes.count, 1); XCTAssertEqual(ends.count, 1, "the hit at beat 2 (planned to 2.9) was cut by the stop at 2.5")
+        XCTAssertEqual(strikes.count, 1); XCTAssertEqual(ends.count, 1, "the hit at beat 2 (planned to 2.75) was cut by the stop at 2.5")
         XCTAssertEqual(Double(ends.first?.length ?? -1), 0.5, accuracy: 0.05, "…it sounded 0.5 beats; the roll must draw it that long (END record length)")
         var m = NoteRollModel(); m.ingest(r.rolls)
         let n = m.parts[0].first { abs($0.onBeat - 2.0) < 0.01 }
@@ -256,7 +257,8 @@ final class EngineReviewTests: XCTestCase {
 
     /// Lane 1 plays 1-beat hits at 90 % gate; at beat 2.4 the page solos lane 2, which silences lane 1 and cuts the note struck at beat 2 (planned to 2.9) at the window start. The roll must hear about it: one END record for that strike, 0.4 beats long.
     func testASoloCutEndsTheRollNoteWhereItWasCut() {
-        let box = SnapshotBuilder.build(from: state([line(notes: false, gate: 0.9), line(riff: false, notes: false)]))
+        var l9 = line(notes: false, gate: 0.9); l9.riffGateShort = .s8d; l9.riffGateLong = .s8d   // GATE TAB: 0.75-beat notes (the beat-2 note planned to 2.75)
+        let box = SnapshotBuilder.build(from: state([l9, line(riff: false, notes: false)]))
         let e = RevEmitter(); let router = Router(); var diag = KernelDiag(); let p = pool([48, 50, 52, 53, 55, 57, 59, 60])
         var beat = 0.0, ts = 0.0; var rolls: [NoteRollRecord] = []
         while beat < 4.0 {

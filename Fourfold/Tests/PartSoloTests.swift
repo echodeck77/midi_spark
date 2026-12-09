@@ -250,7 +250,8 @@ final class PartSoloTests: XCTestCase {
     /// Changing a part's OCT while a note sounds: the note ends at the pitch it started on (no stuck note), and the NEXT note-on is an octave up. Both the riff's and the notes part's field, as the five boxes write them.
     func testChangingTheOctaveMidNoteEndsTheSoundingNoteAtItsStartingPitchAndMovesTheNextNoteOnByAnOctave() {
         for notesPart in [false, true] {
-            var lines = fourLanes(gate: 0.9).enumerated().map { (i, l) -> EuclidLine in var l = l; l.enabled = i == 0; if notesPart { l.riffOn = false } else { l.notesOn = false }; return l }
+            var lines = fourLanes(gate: 0.9).enumerated().map { (i, l) -> EuclidLine in var l = l; l.enabled = i == 0; if notesPart { l.riffOn = false } else { l.notesOn = false }
+                l.riffGateShort = .s8d; l.riffGateLong = .s8d; l.stackGateShort = .s8d; l.stackGateLong = .s8d; return l }   // GATE TAB: 0.75-beat notes, so one is sounding at the switch
             let st0 = state(lines)
             if notesPart { lines[0].octave = 1 } else { lines[0].riffOctave = 1 }
             let st1 = state(lines)

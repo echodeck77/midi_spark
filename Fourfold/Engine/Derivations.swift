@@ -6109,7 +6109,7 @@ func euclideousPartPlayFlash(notes: [NoteRollNote], nowBeat: Double, tempo: Doub
 // `euclideousNotesLayerIsOn`, LISTEN a lit row) — and a 1.5 pt outline when off. The MIX pad's label wears the same glyph in the same state, and `euclideousMixLayerIsOff` is the ONE on/off both read.
 
 /// The five lane-card tabs, in tab order (the page's `EuclideousLaneTab` has the same raw values). ANSWER ferry: POOL joined between NOTES and ANSWER (`.listen`, renamed in the UI only).
-enum EuclideousTabKind: Int, CaseIterable { case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8, velocity = 9 }   // VELOCITY GRID (2026-12-08): velocity = 9   // RESETS (2026-11-11) / FILL (2026-11-13) / ALT (2026-11-14): front tabs with no cluster glyph (shape .none), coupled by rawValue to EuclideousPageTab / EuclideousLaneTab (7, 8 skip MIX's 6, which has no front)
+enum EuclideousTabKind: Int, CaseIterable { case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8, velocity = 9, gate = 10 }   // GATE TAB §3.1: gate = 10 in all three coupled enums   // VELOCITY GRID (2026-12-08): velocity = 9   // RESETS (2026-11-11) / FILL (2026-11-13) / ALT (2026-11-14): front tabs with no cluster glyph (shape .none), coupled by rawValue to EuclideousPageTab / EuclideousLaneTab (7, 8 skip MIX's 6, which has no front)
 enum EuclideousGlyphShape: Equatable { case none, square, bar, circle }
 // LISTEN REBUILT (2026-10-23): the old `.anyLane` case (the AVOID-ANY quartered circle) is retired — the
 // new model has exactly one source lane, never "any lane".
@@ -6129,7 +6129,7 @@ func euclideousListenSource(_ line: EuclidLine, lane: Int) -> EuclideousListenSo
 /// §5.3. `lane` is the lane the tab row belongs to (RIFF and NOTES fill in its colour).
 func euclideousTabGlyph(tab: EuclideousTabKind, line: EuclidLine, lane: Int, planMode: MidiMode = .add) -> EuclideousTabGlyph {
     switch tab {
-    case .rhythm, .resets, .fill, .alt, .velocity: return EuclideousTabGlyph(shape: .none, on: true, fill: .lane(lane))   // RESETS / FILL / ALT: shape .none, so the strip never draws a cluster for it (like RHYTHM)
+    case .rhythm, .resets, .fill, .alt, .velocity, .gate: return EuclideousTabGlyph(shape: .none, on: true, fill: .lane(lane))   // RESETS / FILL / ALT: shape .none, so the strip never draws a cluster for it (like RHYTHM)
     case .riff:   return EuclideousTabGlyph(shape: .square, on: !euclideousMixLayerIsOff(line, notes: false), fill: .lane(lane))
     case .notes:  return EuclideousTabGlyph(shape: .bar, on: !euclideousMixLayerIsOff(line, notes: true), fill: .lane(lane))
     case .pool:   return EuclideousTabGlyph(shape: .circle, on: euclideousPoolGlyphLit(line, planMode: planMode), fill: .lane(lane))   // INPUTS ferry 3.7: lit when the lane's CANON delay is not 0, any of its SOURCES chips is off or its MIDI mode (its own, else the document's) is not ADD
@@ -6207,6 +6207,8 @@ func euclideousTabAccessibilityLabel(tab: EuclideousTabKind, lines: [EuclidLine]
         return "Alt"
     case .velocity:
         return "Velocity"   // VELOCITY GRID §3.2
+    case .gate:
+        return "Gate"       // GATE TAB §3.1
     }
 }
 
@@ -8414,8 +8416,11 @@ struct EuclideousRollHit: Equatable {
 /// exactly: SHADOW lanes (their pitch comes from the partner, so the roll shows the lane's OWN riff column) and a
 /// FILL hit (it strikes the lane's own NOTE pick, which the rank axis cannot show) — those draw as rests (rank 0).
 /// AVOID's time-based holes (rebuilt 2026-11-01) are likewise NOT predicted here: a hit the source silences still draws (device-owed).
+/// GATE TAB §2.3/§2.4 (2026-12-09): `gateLen` = the riff part's gate-walk length at a hit's beat (∞ = NEXT); given, a plain note is that length (TIE: the gap
+/// + min(length, the tied span); POLY: min(length, segment)) and ENDS at the part's next sounding note — the Router's rule. nil ⇒ the old GATE × gap.
 func euclideousLaneRollHits(cfg c: EuclideousWalkLaneConfig, windowStart: Double, windowBeats: Double, minGateBeats: Double,
                             poly: PolyRiffSnap? = nil, borrowedColumn: ((_ beat: Double) -> Int?)? = nil,
+                            gateLen: ((_ beat: Double) -> Double)? = nil,
                             rankAt: (_ column: Int, _ beat: Double) -> Int) -> [EuclideousRollHit] {
     guard c.sub > 0, c.n > 0, windowBeats > 0 else { return [] }
     let cycleLen = euclidCycleLen(c.dir, n: c.n)
@@ -8424,6 +8429,7 @@ func euclideousLaneRollHits(cfg c: EuclideousWalkLaneConfig, windowStart: Double
     let fxLive = c.playsRiff && c.riffOn && !c.fx.isInert
     var tick = Int64((windowStart / c.sub - 1e-9).rounded(.up))
     var out: [EuclideousRollHit] = []
+    var plain: [Int] = []   // GATE TAB §2.4: the hits whose note the part's next note ends
     while true {
         let beat = Double(tick) * c.sub
         if beat >= windowStart + windowBeats - 1e-9 { break }
@@ -8479,10 +8485,10 @@ func euclideousLaneRollHits(cfg c: EuclideousWalkLaneConfig, windowStart: Double
                 let r = euclideousRiffStepRanks(ranks: [note.rank], invert: c.invert, transpose: c.transpose)[0]
                 guard r >= 1 else { continue }
                 let ring = c.advanceStep
-                    ? euclideousPolyRingBeatsStep(len: note.len, every: c.every, gate: c.gate, nextHitGapBeats: gap, sub: c.sub, minGateBeats: minGateBeats,
+                    ? euclideousPolyRingBeatsStep(len: note.len, every: c.every, gate: c.gate, nextHitGapBeats: gap, sub: c.sub, minGateBeats: minGateBeats, lenBeats: gateLen?(hitBeat) ?? .nan,
                                                   scan: note.len > 1 && c.chains.hasMelodyRestarts
                                                       ? EuclideousPolyStepRestartScan(buf: c.buf, eN: c.n, dir: c.dir, cycleLen: cycleLen, tick: tick, chains: c.chains, legacySpanBeats: c.spanBeats) : nil)
-                    : euclideousPolyRingFromTimes(hitsAhead: euclideousPolyHitsAhead(len: note.len, every: c.every), gate: c.gate, nextHitGapBeats: gap, minGateBeats: minGateBeats,
+ : euclideousPolyRingFromTimes(hitsAhead: euclideousPolyHitsAhead(len: note.len, every: c.every), gate: c.gate, nextHitGapBeats: gap, minGateBeats: minGateBeats, lenBeats: gateLen?(hitBeat) ?? .nan,
                                                   times: times, found: found, restartIndex: restartIndex)
                 out.append(EuclideousRollHit(beat: hitBeat, rank: r, gateBeats: ring, audible: audible)); any = true
             }
@@ -8508,10 +8514,20 @@ func euclideousLaneRollHits(cfg c: EuclideousWalkLaneConfig, windowStart: Double
             let per = max(minGateBeats, slot * g)
             let last = tie > 0 ? max(per, (gap - Double(nStrikes - 1) * slot) + g * tie) : per
             out.append(EuclideousRollHit(beat: hitBeat, rank: max(0, rank), gateBeats: per, audible: audible, strikes: nStrikes, spacingBeats: slot, lastGateBeats: last))
+        } else if let gl = gateLen, fxHit.gatePct == nil {
+            let len = gl(hitBeat)
+            if tie > 0 { out.append(EuclideousRollHit(beat: hitBeat, rank: max(0, rank), gateBeats: max(minGateBeats, gap + min(len, tie)), audible: audible)) }
+            else { if rank >= 1 { plain.append(out.count) }; out.append(EuclideousRollHit(beat: hitBeat, rank: max(0, rank), gateBeats: max(minGateBeats, len), audible: audible)) }
         } else {
             out.append(EuclideousRollHit(beat: hitBeat, rank: max(0, rank), gateBeats: euclideousPitchGateBeats(gate: g, nextHitGapBeats: gap, tieExt: tie, minGateBeats: minGateBeats),
                                          audible: audible))
         }
+    }
+    // GATE TAB §2.4: a plain note ends at its part's next sounding note-on; a NEXT note with none in the window runs to the window's end.
+    for k in plain {
+        let b = out[k].beat
+        if let nx = out[(k + 1)...].first(where: { $0.rank >= 1 && $0.audible && $0.beat > b + 1e-9 }) { out[k].gateBeats = max(minGateBeats, min(out[k].gateBeats, nx.beat - b)) }
+        else if !out[k].gateBeats.isFinite { out[k].gateBeats = max(minGateBeats, windowStart + windowBeats - b) }
     }
     return out
 }
@@ -15285,6 +15301,104 @@ func euclideousVelocityTilePlayhead(column c: Int, geo: EuclideousRiffTileGeomet
 let euclideousVelocityTilePlayheadRadius: CGFloat = 4, euclideousVelocityTilePlayheadBorder: CGFloat = 2
 let euclideousVelocityTilePlayheadFill = 0.18, euclideousVelocityTilePlayheadStroke = 0.75
 
+// MARK: - GATE TAB §4 — the right-hand panel's VEL · GATE view (pure; the view only paints what these return)
+
+/// §4.2 the two halves, top to bottom: GATE half, 6, its footer (34), 10, VEL half, 6, its footer (34) — in the riff grid's frames as built
+/// (`euclideousRiffPanelLayout`: the same tab row, the same column x positions and widths, so switching tabs moves nothing). Each half: the label box in the
+/// riff grid's label column (decision 2 in `Docs/gate-tab-findings.md`: the ferry's 64-wide box + 10 gap would move the columns; the as-built frames win), then
+/// eight columns by four rows, rows `rowGap` (6) apart, level 4 on top. The halves share the height left after the footers equally.
+enum EuclideousVelGateHalf: Int, CaseIterable, Equatable { case gate = 0, vel = 1 }
+enum EuclideousVelGatePanelMetrics {
+    static let halfToFooter: CGFloat = 6, footerH: CGFloat = 34, footerToHalf: CGFloat = 10
+    static let rowGap: CGFloat = 6, rows = 4
+    static let cellRadius: CGFloat = 5
+    static let labelRadius: CGFloat = 10, labelFill: UInt32 = 0x26272C, labelInk: UInt32 = 0xC9CAD0, labelSize: CGFloat = 13, labelTracking: CGFloat = 0.12   // em
+    static let footerBarH: CGFloat = 5, footerBarGap: CGFloat = 3, footerBarRadius: CGFloat = 2
+    static let unlit: UInt32 = 0x222327, unlitBorder: UInt32 = 0x2C2D33, white: UInt32 = 0xF2F4F7
+    static let lineH: CGFloat = 5, lineRadius: CGFloat = 3, lineInset: CGFloat = 6, lineDark: UInt32 = 0x151518
+}
+/// GATE TAB §3.4 the gate tint.
+let euclideousGateTint: UInt32 = 0xC4B8FF
+struct EuclideousVelGatePanelLayout: Equatable {
+    typealias M = EuclideousVelGatePanelMetrics
+    var riff: EuclideousRiffPanelLayout
+    var halfH: CGFloat, cellH: CGFloat
+    var box: CGSize { riff.box }
+    var cellW: CGFloat { riff.cellW }
+    var colGap: CGFloat { riff.colGap }
+    var gridW: CGFloat { riff.cellW * 8 + riff.colGap * 7 }
+    func halfTop(_ h: EuclideousVelGateHalf) -> CGFloat { riff.gridTop + (h == .gate ? 0 : halfH + M.halfToFooter + M.footerH + M.footerToHalf) }
+    func footerTop(_ h: EuclideousVelGateHalf) -> CGFloat { halfTop(h) + halfH + M.halfToFooter }
+    func labelFrame(_ h: EuclideousVelGateHalf) -> CGRect { CGRect(x: EuclideousRiffPanelMetrics.padding, y: halfTop(h), width: riff.labelW, height: halfH) }
+    /// The half's grid in panel space (column 0's left, row 4's top).
+    func gridFrame(_ h: EuclideousVelGateHalf) -> CGRect { CGRect(x: riff.firstColumnX, y: halfTop(h), width: gridW, height: halfH) }
+    /// `row` 1…4 (4 on top).
+    func cellFrame(_ h: EuclideousVelGateHalf, column c: Int, row: Int) -> CGRect {
+        CGRect(x: riff.columnLeft(c), y: halfTop(h) + CGFloat(M.rows - row) * (cellH + M.rowGap), width: cellW, height: cellH)
+    }
+    /// §4.4 lane `lane`'s footer bar, segment `c`: four bars 5 tall, 3 apart, centred in the 34 footer; the segments on the columns' own x.
+    func footerSegment(_ h: EuclideousVelGateHalf, lane: Int, column c: Int) -> CGRect {
+        let group = 4 * M.footerBarH + 3 * M.footerBarGap
+        let top = footerTop(h) + (M.footerH - group) / 2 + CGFloat(lane) * (M.footerBarH + M.footerBarGap)
+        return CGRect(x: riff.columnLeft(c), y: top, width: cellW, height: M.footerBarH)
+    }
+    /// The panel's bottom edge of content (the VEL footer's bottom) — never past `box.height − padding` at a box the riff panel accepts.
+    var contentBottom: CGFloat { footerTop(.vel) + M.footerH }
+}
+func euclideousVelGatePanelLayout(box: CGSize) -> EuclideousVelGatePanelLayout {
+    typealias M = EuclideousVelGatePanelMetrics
+    let r = euclideousRiffPanelLayout(box: box)
+    let avail = box.height - EuclideousRiffPanelMetrics.padding - r.gridTop
+    let halfH = max(4 * 1 + 3 * M.rowGap, (avail - 2 * (M.halfToFooter + M.footerH) - M.footerToHalf) / 2)
+    return EuclideousVelGatePanelLayout(riff: r, halfH: halfH, cellH: max(1, (halfH - 3 * M.rowGap) / 4))
+}
+/// §4.2 / §4.3 one cell's look by its row (1…4, 4 on top) and its column's level: rows above #222327 with a 1 inner border #2C2D33; VEL: row v #F2F4F7, rows
+/// below #F2F4F7 at 14 % + 50 % × row ÷ 4; GATE: row g the gate tint at 85 %, rows below the tint at 16 % + 12 % × row.
+struct EuclideousVelGateCellLook: Equatable { var rgb: UInt32; var opacity: Double; var border: UInt32? }
+func euclideousVelGateCellLook(row: Int, level: Int, gate: Bool) -> EuclideousVelGateCellLook {
+    typealias M = EuclideousVelGatePanelMetrics
+    if row > level { return EuclideousVelGateCellLook(rgb: M.unlit, opacity: 1, border: M.unlitBorder) }
+    if gate { return EuclideousVelGateCellLook(rgb: euclideousGateTint, opacity: row == level ? 0.85 : 0.16 + 0.12 * Double(row), border: nil) }
+    return EuclideousVelGateCellLook(rgb: M.white, opacity: row == level ? 1 : 0.14 + 0.5 * Double(row) / 4, border: nil)
+}
+/// §4.3 a lit GATE cell's length line in the CELL's own space: 5 tall, radius 3, 6 in from the leading edge, vertically centred, row × 25 % of the cell's inner
+/// width (the width inside the 6 insets) long; #151518 on row g, #F2F4F7 at 85 % below it. nil on an unlit cell.
+func euclideousGateLengthLine(row: Int, level: Int, cell: CGSize) -> (rect: CGRect, rgb: UInt32, opacity: Double)? {
+    typealias M = EuclideousVelGatePanelMetrics
+    guard row >= 1, row <= level else { return nil }
+    let inner = max(0, cell.width - 2 * M.lineInset)
+    let r = CGRect(x: M.lineInset, y: (cell.height - M.lineH) / 2, width: inner * CGFloat(row) * 0.25, height: M.lineH)
+    return row == level ? (r, M.lineDark, 1) : (r, M.white, 0.85)
+}
+/// §4.4 a footer segment's look: the first walk's column (DRUM / RIFF) the lane colour at 100 %; the second's (KIT / STACK) at 50 %; both on one column 100 % with a
+/// 1 inner border #F2F4F7; other segments 14 %.
+func euclideousVelGateFooterLook(column c: Int, first a: Int, second b: Int) -> (opacity: Double, border: Bool) {
+    if c == a && c == b { return (1, true) }
+    if c == a { return (1, false) }
+    if c == b { return (0.5, false) }
+    return (0.14, false)
+}
+/// §4.5 the (half, column, level) under a point in PANEL space; nil outside both halves' grids. A drag already in a half stays in it (`lock`): the point is
+/// clamped to that half's grid, so a gesture sets only its own half (test 14).
+func euclideousVelGatePanelHit(_ p: CGPoint, layout l: EuclideousVelGatePanelLayout, lock: EuclideousVelGateHalf? = nil) -> (half: EuclideousVelGateHalf, column: Int, level: Int)? {
+    typealias M = EuclideousVelGatePanelMetrics
+    let half: EuclideousVelGateHalf
+    if let h = lock { half = h }
+    else if l.gridFrame(.gate).contains(p) { half = .gate }
+    else if l.gridFrame(.vel).contains(p) { half = .vel }
+    else { return nil }
+    let g = l.gridFrame(half)
+    let col = max(0, min(7, Int((p.x - g.minX) / max(1, l.cellW + l.colGap))))
+    let row = max(0, min(3, Int((p.y - g.minY) / max(1, l.cellH + M.rowGap))))
+    return (half, col, 4 - row)
+}
+/// §6.2 VoiceOver.
+func euclideousGateGridColumnSpoken(_ c: Int) -> String { "Gate column \(c + 1)" }
+/// §6.2 "Lane 1, gate, drum column 1, kit column 4" (1-based columns; the VEL footer says "velocity").
+func euclideousVelGateFooterSpoken(lane: Int, half: EuclideousVelGateHalf, drum: Bool, first: Int, second: Int) -> String {
+    "Lane \(lane + 1), \(half == .gate ? "gate" : "velocity"), \(drum ? "drum" : "riff") column \(first + 1), \(drum ? "kit" : "stack") column \(second + 1)"
+}
+
 /// §5.2/§5.3 VoiceOver strings.
 func euclideousVelocityGridColumnSpoken(_ c: Int) -> String { "Velocity column \(c + 1)" }
 func euclideousVelocityGridLevelSpoken(_ v: Int) -> String { "level \(v)" }
@@ -15323,6 +15437,12 @@ final class DrumLiveVelModel {
     var packed: UInt64 = 0
     var kitNotes: UInt32 = 0xFFFF_FFFF
     var partNotes: UInt64 = ~0   // VELOCITY GRID §3.2: every part's last sent note (byte lane·2 + part), 0xFF = none
+    var gatePacked: UInt64 = 0   // GATE TAB §2.6: every part's last sent length (byte lane·2 + part) = stop index + 1, 0 = none
+    /// GATE TAB §2.6: the stop nearest the last note `lane`'s DRUM/RIFF (second false) or KIT/STACK part sent (NEXT for an endless hold); nil before any.
+    func gateStop(lane: Int, second: Bool) -> EuclideousGateStop? {
+        guard lane >= 0, lane < 4 else { return nil }
+        let b = Int((gatePacked >> UInt64(8 * (lane * 2 + (second ? 1 : 0)))) & 0xFF); return b == 0 ? nil : EuclideousGateStop.at(b - 1)
+    }
     /// VELOCITY GRID §3.2: the last note `lane`'s RIFF/DRUM (kit false) or STACK/KIT part sent; nil before any.
     func partNote(lane: Int, kit: Bool) -> Int? {
         guard lane >= 0, lane < 4 else { return nil }
@@ -15562,7 +15682,14 @@ enum EuclideousGateStop: String, Codable, CaseIterable, Comparable {
     case s64t = "1/64T", s64 = "1/64", s64d = "1/64.", s32t = "1/32T", s32 = "1/32", s32d = "1/32.", s16t = "1/16T", s16 = "1/16", s16d = "1/16."
     case s8t = "1/8T", s8 = "1/8", s8d = "1/8.", s4t = "1/4T", s4 = "1/4", s4d = "1/4.", s2t = "1/2T", s2 = "1/2", s2d = "1/2.", bar = "BAR", next = "NEXT"
     /// 0…19 in §2.2's order (the slider's stop position).
-    var index: Int { EuclideousGateStop.allCases.firstIndex(of: self)! }
+    var index: Int {   // a switch, not `allCases` (which allocates): the render thread reads it through `beats`
+        switch self {
+        case .s64t: return 0; case .s64: return 1; case .s64d: return 2; case .s32t: return 3; case .s32: return 4; case .s32d: return 5
+        case .s16t: return 6; case .s16: return 7; case .s16d: return 8; case .s8t: return 9; case .s8: return 10; case .s8d: return 11
+        case .s4t: return 12; case .s4: return 13; case .s4d: return 14; case .s2t: return 15; case .s2: return 16; case .s2d: return 17
+        case .bar: return 18; case .next: return 19
+        }
+    }
     static func at(_ i: Int) -> EuclideousGateStop { allCases[max(0, min(allCases.count - 1, i))] }
     static func < (a: EuclideousGateStop, b: EuclideousGateStop) -> Bool { a.index < b.index }
     var label: String { rawValue }
@@ -15571,9 +15698,7 @@ enum EuclideousGateStop: String, Codable, CaseIterable, Comparable {
         switch self {
         case .bar: return max(0.0001, beatsPerBar)
         case .next: return .infinity
-        default:
-            let i = index, base = 4.0 / Double(64 >> (i / 3)) // 1/64, 1/32, 1/16, 1/8, 1/4, 1/2 by thirds
-            switch i % 3 { case 0: return base * 2 / 3; case 2: return base * 1.5; default: return base }
+        default: return euclideousGateStopBeats(index: index, beatsPerBar: beatsPerBar)
         }
     }
     /// §6.1 the VoiceOver name: "one sixteenth", "one sixteenth dotted", "one eighth triplet", "bar", "next".
@@ -15591,28 +15716,38 @@ enum EuclideousGateStop: String, Codable, CaseIterable, Comparable {
 /// §1.4 SHORT and LONG nil ⇒ 1/16.
 let euclideousGateStopDefault: EuclideousGateStop = .s16
 
-/// §2.3 a note's length in beats from the gate walk's level `g` (1…4) at its column. g′ = 5 − g with FLIP, g without. S, L = Short, Long; while Long
-/// is NEXT, L for levels 1–3 is BAR's length and g′ = 4 is unlimited (∞). S·(L÷S)^((g′−1)÷3) — even on a log scale; Short = Long gives one length.
-@inline(__always) func euclideousGateLengthBeats(level g: Int, flip: Bool, short: EuclideousGateStop, long: EuclideousGateStop, beatsPerBar: Double) -> Double {
+/// §2.2 a stop's length by its index (0…19) — allocation-free (the render thread's form). 18 = BAR, 19 = NEXT (∞).
+@inline(__always) func euclideousGateStopBeats(index i: Int, beatsPerBar: Double) -> Double {
+    if i >= 19 { return .infinity }
+    if i == 18 { return max(0.0001, beatsPerBar) }
+    let base = 4.0 / Double(64 >> (max(0, i) / 3))   // 1/64, 1/32, 1/16, 1/8, 1/4, 1/2 by thirds
+    switch max(0, i) % 3 { case 0: return base * 2 / 3; case 2: return base * 1.5; default: return base }
+}
+/// §2.6 the index of the stop nearest a finite length (log distance), allocation-free.
+@inline(__always) func euclideousGateNearestStopIndex(beats: Double, beatsPerBar: Double) -> Int {
+    guard beats.isFinite else { return 19 }
+    guard beats > 0 else { return 0 }
+    var best = 0, bestD = Double.infinity
+    for i in 0..<19 { let d = abs(log(beats) - log(euclideousGateStopBeats(index: i, beatsPerBar: beatsPerBar))); if d < bestD - 1e-12 { bestD = d; best = i } }
+    return best
+}
+/// §2.3 the raw form (beats in, BAR already resolved; NEXT = ∞): the engine's reader.
+@inline(__always) func euclideousGateLengthBeatsRaw(level g: Int, flip: Bool, shortBeats S: Double, longBeats L0: Double, barBeats: Double) -> Double {
     let gc = max(1, min(euclideousGridLevels, g)), gp = flip ? 5 - gc : gc
-    if short == .next { return .infinity }                       // Short ≤ Long ⇒ both NEXT: one (unlimited) length
-    if long == .next && gp == 4 { return .infinity }
-    let S = short.beats(beatsPerBar: beatsPerBar)
-    let L = long == .next ? EuclideousGateStop.bar.beats(beatsPerBar: beatsPerBar) : long.beats(beatsPerBar: beatsPerBar)
+    if S.isInfinite { return .infinity }
+    if L0.isInfinite && gp == 4 { return .infinity }
+    let L = L0.isInfinite ? max(0.0001, barBeats) : L0
     if gp == 1 || abs(L - S) < 1e-12 { return S }
     if gp == 4 { return L }
     return S * pow(L / S, Double(gp - 1) / 3)
 }
-/// §2.6 the stop nearest a length (on the log scale; ∞ ⇒ NEXT) — the live label and the meter.
-func euclideousGateNearestStop(beats: Double, beatsPerBar: Double) -> EuclideousGateStop {
-    guard beats.isFinite, beats > 0 else { return beats > 0 ? .next : .s64t }
-    var best = EuclideousGateStop.s64t, bestD = Double.infinity
-    for s in EuclideousGateStop.allCases where s != .next {
-        let d = abs(log(beats) - log(s.beats(beatsPerBar: beatsPerBar)))
-        if d < bestD - 1e-12 { bestD = d; best = s }
-    }
-    return best
+/// §2.3 a note's length in beats from the gate walk's level `g` (1…4) at its column. g′ = 5 − g with FLIP, g without. S, L = Short, Long; while Long
+/// is NEXT, L for levels 1–3 is BAR's length and g′ = 4 is unlimited (∞). S·(L÷S)^((g′−1)÷3) — even on a log scale; Short = Long gives one length.
+@inline(__always) func euclideousGateLengthBeats(level g: Int, flip: Bool, short: EuclideousGateStop, long: EuclideousGateStop, beatsPerBar: Double) -> Double {
+    euclideousGateLengthBeatsRaw(level: g, flip: flip, shortBeats: short.beats(beatsPerBar: beatsPerBar), longBeats: long.beats(beatsPerBar: beatsPerBar), barBeats: beatsPerBar)
 }
+/// §2.6 the stop nearest a length (on the log scale; ∞ ⇒ NEXT) — the live label and the meter.
+func euclideousGateNearestStop(beats: Double, beatsPerBar: Double) -> EuclideousGateStop { .at(euclideousGateNearestStopIndex(beats: beats, beatsPerBar: beatsPerBar)) }
 /// §1.3 / VELOCITY TAB V2 pushing: SHORT moves alone until it would pass LONG, then pushes it (and LONG pushes SHORT down).
 func euclideousGateSetShort(_ v: EuclideousGateStop, short: EuclideousGateStop, long: EuclideousGateStop) -> (short: EuclideousGateStop, long: EuclideousGateStop) { (v, max(long, v)) }
 func euclideousGateSetLong(_ v: EuclideousGateStop, short: EuclideousGateStop, long: EuclideousGateStop) -> (short: EuclideousGateStop, long: EuclideousGateStop) { (min(short, v), v) }
@@ -15622,6 +15757,9 @@ let euclideousMinNoteMsDefault = 10
 let euclideousMinNoteMsRange = 1...50
 func euclideousMinNoteMsResolved(_ v: Int?) -> Int { max(euclideousMinNoteMsRange.lowerBound, min(euclideousMinNoteMsRange.upperBound, v ?? euclideousMinNoteMsDefault)) }
 /// MIN NOTE in beats at `tempo` BPM.
+/// §6.3 VoiceOver: "Minimum note length", "10 milliseconds".
+let euclideousMinNoteSpokenLabel = "Minimum note length"
+func euclideousMinNoteSpokenValue(_ ms: Int) -> String { ms == 1 ? "1 millisecond" : "\(ms) milliseconds" }
 @inline(__always) func euclideousMinNoteBeats(ms: Int, tempo: Double) -> Double { Double(ms) / 1000 * max(1, tempo) / 60 }
 
 /// The four parts that carry a gate walk: DRUM and KIT on DRUM lanes, RIFF and STACK on MELODIC lanes (the part bus parity: first = 0, second = 1).
@@ -15695,3 +15833,56 @@ func euclideousGateReset(_ l: inout EuclidLine, part p: EuclideousGatePart, long
 /// §3.2 the tracks: the twenty stops evenly spaced, 1/64T at the bottom (fraction 0) and NEXT at the top (1); a drag snaps to the nearest.
 func euclideousGateStopAt(fraction f: Double) -> EuclideousGateStop { EuclideousGateStop.at(Int((max(0, min(1, f)) * 19).rounded())) }
 func euclideousGateStopFraction(_ s: EuclideousGateStop) -> Double { Double(s.index) / 19 }
+
+// MARK: - GATE TAB §3 — the GATE tab (VELOCITY TAB V2 §3 frame for frame; pure helpers the view paints from)
+
+/// §3.2 a stop's y on a vertical track `height` tall (1/64T at the bottom, NEXT at the top), and the stop a touch at `y` snaps to.
+func euclideousGateSliderY(_ s: EuclideousGateStop, height h: CGFloat) -> CGFloat { h - CGFloat(euclideousGateStopFraction(s)) * h }
+func euclideousGateSliderStop(y: CGFloat, height h: CGFloat) -> EuclideousGateStop { euclideousGateStopAt(fraction: Double((h - y) / max(1, h))) }
+/// §3.2 the SHORT–LONG band, measured from the track's bottom, at least `minWidth` tall (VELOCITY TAB V2's band rule).
+func euclideousGateBand(short: EuclideousGateStop, long: EuclideousGateStop, height h: CGFloat, minWidth: CGFloat = 2) -> ClosedRange<CGFloat> {
+    let a = CGFloat(euclideousGateStopFraction(short)) * h, b = CGFloat(euclideousGateStopFraction(long)) * h
+    if b - a >= minWidth { return a...b }
+    let mid = (a + b) / 2, lo = max(0, min(h - minWidth, mid - minWidth / 2))
+    return lo...(lo + minWidth)
+}
+/// §3.2 the value column's font: the VELOCITY tab's 14, reduced only as far as "1/64T" (five monospaced heavy glyphs ≈ 0.62 em each) needs to fit the column;
+/// never under 9 (reported).
+func euclideousGateValueFont(columnWidth w: CGFloat, base: CGFloat = 14) -> CGFloat { max(9, min(base, (w / (5 * 0.62)).rounded(.down))) }
+/// §3.2 the meter: the playing length's stop position (0…1), 0 before any note.
+func euclideousGateMeterFraction(_ s: EuclideousGateStop?) -> Double { s.map { max(1.0 / 19, euclideousGateStopFraction($0)) } ?? 0 }
+/// §6.1 "Drum short", "Riff long".
+func euclideousGateSliderSpoken(drum: Bool, second: Bool, long: Bool) -> String { "\(euclideousVelPartSpoken(drum: drum, second: second)) \(long ? "long" : "short")" }
+/// §6.1 "Drum gate one sixteenth" (the header's live text), "Drum gate" before any note.
+func euclideousGateLiveSpoken(drum: Bool, second: Bool, stop: EuclideousGateStop?) -> String {
+    let p = "\(euclideousVelPartSpoken(drum: drum, second: second)) gate"; return stop.map { "\(p) \($0.spoken)" } ?? p
+}
+
+/// §3.2 / §3.3 the grid buttons' tile: one half of the panel's VEL · GATE view (8 × 4) at the landscape reference, scaled cell for cell into the tile.
+struct EuclideousVelGateTileGeometry: Equatable {
+    var sx: CGFloat, sy: CGFloat
+    var ref: EuclideousVelGatePanelLayout
+    var radius: CGFloat { EuclideousVelGatePanelMetrics.cellRadius * min(sx, sy) }
+    /// `row` 1…4 (4 on top), tile-local.
+    func cell(col: Int, row: Int) -> CGRect {
+        let g = ref.gridFrame(.gate), f = ref.cellFrame(.gate, column: col, row: row)
+        return CGRect(x: (f.minX - g.minX) * sx, y: (f.minY - g.minY) * sy, width: f.width * sx, height: f.height * sy)
+    }
+    /// §4.3's length line, scaled with its cell.
+    func line(col: Int, row: Int, level: Int) -> (rect: CGRect, rgb: UInt32, opacity: Double)? {
+        let f = ref.cellFrame(.gate, column: col, row: row)
+        guard let l = euclideousGateLengthLine(row: row, level: level, cell: f.size) else { return nil }
+        let c = cell(col: col, row: row)
+        return (CGRect(x: c.minX + l.rect.minX * sx, y: c.minY + l.rect.minY * sy, width: l.rect.width * sx, height: l.rect.height * sy), l.rgb, l.opacity)
+    }
+    /// VELOCITY GRID 3.3's playhead on the playing column; nil while the walk isn't playing.
+    func playhead(column c: Int, height: CGFloat) -> CGRect? {
+        guard c >= 0, c < 8 else { return nil }
+        let r = cell(col: c, row: 1); return CGRect(x: r.minX, y: -1.5, width: r.width, height: height + 3)
+    }
+}
+let euclideousVelGateTileRef = euclideousVelGatePanelLayout(box: CGSize(width: 380.67, height: 319))
+func euclideousVelGateTileGeometry(width: CGFloat, height: CGFloat) -> EuclideousVelGateTileGeometry {
+    let r = euclideousVelGateTileRef
+    return EuclideousVelGateTileGeometry(sx: width / r.gridW, sy: height / r.halfH, ref: r)
+}

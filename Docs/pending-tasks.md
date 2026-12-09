@@ -2588,3 +2588,12 @@ Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-fin
   list without RECENT / named kits; the panel's DRUM grid tab stays visible in DEBUG; MELODIC | DRUM at a master's 124 (the canvas's 2 × 140
   = 144 dropped the portrait reference to the compact header); kit cell floor 32 high (was 36); stored key `drumKitTemplate`; a dev
   session's old session-wide template is no longer copied onto lanes.
+
+## GATE TAB (2026-12-09) — on `feature/drum-riff`, NOT on main
+- DECIDE: the 1–4 velocity grid is stored under a NEW key `velocityLevels` (the old `velocityGrid` key can't tell a 1–8 "3" from a 1–4 "3"); keep, or rename?
+- DECIDE: the panel's VEL · GATE halves sit on the riff grid's own columns (gap 4, the 48-wide label column) rather than the spec's 64-wide box / 6 apart — keep?
+- DECIDE: SAME-NOTE GAP still shortens a repeat after the gate length — keep, or retire now that a part's next note ends its last?
+- DECIDE: the default 1/16 makes a fresh session much more staccato than the old 90 % gate; TIE with a 1/16 no longer holds through the rests.
+- Follow-up: lane lock does not cover the gate fields (nor the velocity fields — same open DECIDE).
+- Follow-up: the note roll ignores ALT GATE; the DEBUG-only Compact layout truncates strip labels at ten tabs.
+- Follow-up: the stop list's order is SHORT→LONG by index, but 1/32. is longer than 1/16T (not monotonic in beats) — the length scale reads stop BEATS, so this only affects the slider's look.

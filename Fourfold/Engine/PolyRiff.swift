@@ -233,12 +233,14 @@ func euclideousPolyHitTimes(maxHits: Int, times: inout [Double], buf: [Bool], eN
 /// One poly note's length in beats under ADV HIT, from `euclideousPolyHitTimes`: the time from this hit to the `n`-th hit after it in full, plus GATE × the gap that follows that hit — the TIE rule's shape; with `n == 0` it is exactly
 /// MONO's `gate × gap to the next hit`. A melody restart on or before the note's last hit ends the note AT that hit; a restart that is merely the hit AFTER it is just the end of its final gate-scaled gap. A scan that ran out of hits
 /// (a pattern with too few) rings to the last hit it found, then GATE × the next gap.
-func euclideousPolyRingFromTimes(hitsAhead n: Int, gate: Double, nextHitGapBeats: Double, minGateBeats: Double, times: [Double], found: Int, restartIndex: Int) -> Double {
-    guard n > 0 else { return max(minGateBeats, gate * nextHitGapBeats) }
+/// GATE TAB (Paul 2026-12-09): `lenBeats` (the part's gate length; NaN = the old share) replaces "GATE × a segment" with min(gate length, segment).
+func euclideousPolyRingFromTimes(hitsAhead n: Int, gate: Double, nextHitGapBeats: Double, minGateBeats: Double, lenBeats: Double = .nan, times: [Double], found: Int, restartIndex: Int) -> Double {
+    func seg(_ x: Double) -> Double { lenBeats.isNaN ? gate * x : min(lenBeats, x) }
+    guard n > 0 else { return max(minGateBeats, seg(nextHitGapBeats)) }
     if restartIndex > 0 && restartIndex <= n && restartIndex <= times.count { return max(minGateBeats, times[restartIndex - 1]) }
-    if found > n && n < times.count { return max(minGateBeats, times[n - 1] + gate * (times[n] - times[n - 1])) }
+    if found > n && n < times.count { return max(minGateBeats, times[n - 1] + seg(times[n] - times[n - 1])) }
     let last = found > 0 && found <= times.count ? times[found - 1] : 0
-    return max(minGateBeats, last + gate * nextHitGapBeats)
+    return max(minGateBeats, last + seg(nextHitGapBeats))
 }
 /// The one-note form (the LANES roll draws each bar through it; the Router scans once per hit instead and calls `euclideousPolyRingFromTimes` — the same arithmetic).
 func euclideousPolyRingBeats(hitsAhead n: Int, gate: Double, nextHitGapBeats: Double, minGateBeats: Double,
@@ -256,8 +258,8 @@ struct EuclideousPolyStepRestartScan {
 }
 /// Under ADV STEP the walk counts lane steps (ticks), so a note's extra length is plain time: `(len − 1) × every` steps, then GATE × the gap to the next hit — a length-1 note again exactly MONO's. A melody restart inside that span
 /// ends the note at the restart tick (`scan`, nil = no chain to look at).
-func euclideousPolyRingBeatsStep(len: Int, every: Int, gate: Double, nextHitGapBeats: Double, sub: Double, minGateBeats: Double, scan: EuclideousPolyStepRestartScan? = nil) -> Double {
-    let plain = max(minGateBeats, Double(max(0, len - 1) * max(1, every)) * sub + gate * nextHitGapBeats)
+func euclideousPolyRingBeatsStep(len: Int, every: Int, gate: Double, nextHitGapBeats: Double, sub: Double, minGateBeats: Double, lenBeats: Double = .nan, scan: EuclideousPolyStepRestartScan? = nil) -> Double {
+    let plain = max(minGateBeats, Double(max(0, len - 1) * max(1, every)) * sub + (lenBeats.isNaN ? gate * nextHitGapBeats : min(lenBeats, nextHitGapBeats)))   // GATE TAB: min(gate length, gap)
     guard len > 1, sub > 0, let sc = scan, sc.chains.hasMelodyRestarts else { return plain }
     let limit = Int(plain / sub) + 2
     var j = 1

@@ -83,6 +83,8 @@ final class Router {
         var onSample: Int64 = 0      // HOCKET §7.3: when this voice's note-on sounds (a later strike joins only a holder that is sounding at ITS time)
         var group: Int32 = 0         // HOCKET §7.3: the note group this voice belongs to (1-based id into `groupCount`; 0 = none — every strike to an output of no lit rule)
         var deferClose = false       // HOCKET §7.3: a JOINABLE strike's in-window off waits for the end of the window (every lane has struck by then), so a second holder of the same key can still join it
+        var rollOpenEnded = false    // GATE TAB: a NEXT hold whose roll record went out with no planned end (length ∞) but whose off an output-mute clamp made finite — it still owes the roll an END record when it closes on time
+        var endsOnNext = false       // GATE TAB §2.4 (2026-12-09): a plain Euclideous note — its PART's next note-on ends it (`euclideousEndPartHolds`). POLY / TIE / RING / RUN notes are not.
         var euclideousLegato = false // GATE FOLLOWS THE RHYTHM (2026-10-13 ferry): an IMMORTAL legato-held voice owned
                                      // entirely by reconcileEuclidLegato (its own stateless-per-tick reconcile, mirroring
                                      // rtcHold/glideAnchor exactly). MUST be excluded from the grid hold-reconcile
@@ -421,6 +423,38 @@ final class Router {
     // KIT SOURCE (2026-11-23): the Euclideous row's render-ready drum kit — the one the render thread reads (the pool build in `runEuclidLine` and the per-rank velocity scale in `emitOneOutput`). Set per window from `p.kitSnap`; `anyOn` false (the default) ⇒ every KIT branch is skipped.
     private var euclideousKit = EuclideousKitSnap()
     private var euclideousMelVel = EuclideousMelVelSnap()   // VELOCITY GRID §2.3: the MELODIC lanes' RIFF/STACK walks (inactive ⇒ untouched)
+    private var euclideousGate = EuclideousGateSnap()       // GATE TAB §2.3: every part's gate walk + SHORT/LONG (set per window from `p.gateSnap`)
+    /// GATE TAB §2.4: whether the strike in flight is a PLAIN note (its part's next note-on ends it). Set by the hit's `gateBeatsOf` and the strike sites that
+    /// are exempt (POLY / TIE / RING / RUN); read by `emitOneOutput` (voice tag) and `pushEchoTail` (a deferred strike carries it). A plain value — no state between ticks.
+    private var euclideousStrikeEndsOnNext = true
+    /// GATE TAB §2.6: each part's last SENT note length as its nearest stop — byte (lane·2 + part) = stop index + 1 (20 = NEXT), 0 = none yet. Lock-free like `drumLiveVel`.
+    private(set) var drumLiveGate: UInt64 = 0
+    /// GATE TAB §2.3: lane `x`'s DRUM/RIFF (second false) or KIT/STACK gate length in beats at musical `beat` — the gate walk's column (the velocity walks' own
+    /// ordinal rules, on the gate fields), the session gate `grid`'s level there, SHORT→LONG. ∞ = NEXT.
+    @inline(__always) private func euclideousGateLenBeats(lane x: Int, second: Bool, beat: Double, beatsPerBar bpb: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> Double {
+        guard x >= 0, x < 4 else { return 0.25 }
+        let i = x * 2 + (second ? 1 : 0), g = euclideousGate
+        let anchor = euclideousAllRestartAtOrBeforeNoAlloc(beat: beat, barBeats: bpb, chain: allChain)
+        let pos16 = max(0, beat - anchor) * 4
+        let k = euclideousVelWalkOrdinal(every: g.every[i], positionSixteenths: pos16, beatsPerBar: bpb, stepSixteenths: velWalkStepBeats * 4, hitOrdinal: velWalkHitOrd)
+        let c = euclideousVelWalkColumn(ordinal: k, direction: g.dir[i], length: max(1, min(8, g.len[i])), shift: g.shift[i], stride: max(1, g.stride[i]))
+        let level = (c >= 0 && c < 8) ? Int(grid[c]) : 1
+        let S = g.shortBeats[i] < 0 ? bpb : g.shortBeats[i], L = g.longBeats[i] < 0 ? bpb : g.longBeats[i]
+        return euclideousGateLengthBeatsRaw(level: level, flip: g.flip[i], shortBeats: S, longBeats: L, barBeats: bpb)
+    }
+    /// GATE TAB §2.4: before part `bus` of lane `lane` sends a note-on at `t`, every PLAIN note it still holds ends at `t` (a chord sibling struck at `t` itself is not touched).
+    private func euclideousEndPartHolds(bus: Int, lane: Int, at t: Int64, out: MIDIEmitter?) {
+        let tag = Int8(lane), b = UInt8(bus)
+        for i in voices.indices where voices[i].active && voices[i].endsOnNext && voices[i].euclideousLane == tag && voices[i].bus == b
+            && voices[i].onSample < t && voices[i].offSample > t {
+            closeVoice(i, atSample: t, out: out)
+        }
+    }
+    /// GATE TAB: every NEXT hold (an endless plain note) of lane `lane` ends at `t` — for a lane that stops striking (lane mute, disabled, mode change), so nothing waits for a next note that never comes.
+    private func euclideousEndNextHolds(lane: Int, at t: Int64, out: MIDIEmitter?) {
+        let tag = Int8(lane)
+        for i in voices.indices where voices[i].active && voices[i].endsOnNext && voices[i].euclideousLane == tag && voices[i].offSample == .max { closeVoice(i, atSample: t, out: out) }
+    }
     /// VELOCITY TAB V2 §2.1/§2.2: the hit in flight's STEP length (the lane's own `sub`, beats) and HIT ordinal (pattern hits since the lane's walk origin,
     /// like the riff) — set per tick before any walk velocity is read (plain values, no state carried between ticks). `velHitLanes`: lanes with a HIT walk.
     private var velWalkStepBeats: Double = 0.25
@@ -451,7 +485,7 @@ final class Router {
     private(set) var liveNotes: UInt64 = ~0
     private var liveKitMask: UInt8 = 0   // which lanes were DRUM last window — a lane that changes mode starts its strips over
     /// DRUM VELOCITY TAB §2.6 (adversarial review 2026-12-08): a transport edge or a session/preset load starts the strips over ("–", kit drum 1).
-    private func resetDrumLive() { drumLiveVel = 0; drumLiveKitNotes = 0xFFFF_FFFF; liveNotes = ~0 }
+    private func resetDrumLive() { drumLiveGate = 0; drumLiveVel = 0; drumLiveKitNotes = 0xFFFF_FFFF; liveNotes = ~0 }
     /// DRUM VELOCITY TAB §2.1/§2.2: lane `x`'s DRUM and KIT walk velocities (before MIX VEL) at musical `beat` — the ONE engine reader, used by the
     /// lane's own drum block and by an ANSWER TRADE landing on a DRUM lane, so both play the same column.
     /// VELOCITY GRID §1.2/§2.1: both walks are their own baked fields, and the rank at a column is the session velocity `grid`'s level (1…8) —
@@ -845,6 +879,7 @@ final class Router {
     /// be mistaken for a still-held note the next time a lane reconciles.
     /// Close every voice a lane's tracked legato pitches hold (one own + one ALL voice per output) at `t`, and forget them.
     private func closeLegatoVoices(lane i: Int, atSample t: Int64, out: MIDIEmitter?) {
+        euclideousEndNextHolds(lane: i, at: t, out: out)   // GATE TAB: a lane that stops striking (disabled, muted, solo-silenced) ends its NEXT holds where it ends its legato holds
         let base = i * 9
         for k in 0..<euclideousLegatoCount[i] {
             let n = Int(euclideousLegatoSlotCount[base + k])
@@ -1509,6 +1544,7 @@ final class Router {
         // RATCH LENGTH ferry (2026-11-15): an emitter-ratchet strike tail is tagged with its OUTPUT and its HIT beat, so a later emitter hit on that output can CHOKE this tail's still-pending strikes (the LENGTH 2/3/4 spill) — per output, without touching any other output's tails. −1 = not an emitter-ratchet tail (an ordinary ROLL/RUN deferred strike): never choked.
         var emitterOut: Int8 = -1
         var emitterHitBeat: Double = 0   // the beat of the HIT that pushed it — the choke cancels only tails from an EARLIER hit, so two lanes hitting one output at the same beat never cancel each other's strikes
+        var endsOnNext = true            // GATE TAB §2.4: the strike in flight's `euclideousStrikeEndsOnNext` when the tail was pushed
         var secondDrum = false           // DRUM SWAP VISUAL §1: this tail's strikes are the second drum's (a swap/layer note's deferred flam-main / roll / ratchet strikes) — the drain marks the roll record
     }
     private static let echoTailCap = 256
@@ -1559,6 +1595,8 @@ final class Router {
                                    decay: decay, offset: offset, pitch: pitch, gateBeats: gateBeats,
                                    lane: euclideousStrikeLane, velOffsets: euclideousStrikeVelOffset,
                                    emitterOut: emitterOut, emitterHitBeat: emitterHitBeat, secondDrum: secondDrum)   // RATCH LENGTH: tag an emitter-ratchet strike tail with its output + hit beat (for the per-output choke)
+        echoTails[slot].endsOnNext = euclideousStrikeEndsOnNext   // GATE TAB §2.4
+        if echoTails[slot].gateBeats.isInfinite { echoTails[slot].gateBeats = 1e6 }   // GATE TAB: a deferred strike never carries NEXT (its off must be finite)
     }
     /// RATCH LENGTH ferry (2026-11-15) §3.3 — the per-output CHOKE: a new emitter hit on output `x` (at musical beat `b`) cancels the still-pending ratchet strikes that an EARLIER hit left on `x` (the LENGTH 2/3/4 spill), on that output ONLY.
     /// A tail is truncated to the strikes that fall strictly before `b`; if none do, it is retired. Tails from the SAME hit beat (two lanes on one output at one beat) are left alone, and every other output's tails are untouched.
@@ -1823,6 +1861,8 @@ final class Router {
         voices[slot].bypassRecv = bypassRecv   // BYPASS: tag direct-injection voices so grid/transport flushes skip them
         voices[slot].rtcHold = rtcHold         // RATCHET PATTERN standalone: tag the immortal pass-through sustain (owned by emitColumnRatchetPattern)
         voices[slot].euclideousLane = euclideousStrikeLane   // LANE SOLO: who struck it (stamped unconditionally, so a reused slot's stale tag is always overwritten)
+        voices[slot].rollOpenEnded = false
+        voices[slot].endsOnNext = false   // GATE TAB §2.4: set by `emitOneOutput` for a plain Euclideous strike (a reused slot's stale tag is always cleared)
         voices[slot].euclideousLegato = euclideousLegato   // GATE FOLLOWS THE RHYTHM: tag the immortal legato hold (owned by reconcileEuclidLegato) — unconditional, so a reused slot's stale tag is always cleared
         voices[slot].glideAnchor = meter && !rtcHold  // GLIDE: `meter` marks glide direct-injection voices (its sole users — see
                                                // the comment above + the Voice.glideAnchor note); tag them so the
@@ -1947,7 +1987,7 @@ final class Router {
         guard voices[i].active else { return }
         var time = timeIn
         let cable = voices[i].cable, chan = voices[i].chan, note = voices[i].note
-        let wasSilent = voices[i].silent
+        let wasSilent = voices[i].silent, rollOpenEnded = voices[i].rollOpenEnded
         let plannedOff = voices[i].offSample, startedAt = voices[i].onSample, ofPart = voices[i].bus, wasLegato = voices[i].euclideousLegato, startBeat = voices[i].rollOnBeat, startRank = voices[i].rollRank
         let g = Int(voices[i].group) - 1
         // HOCKET: a voice whose off was held back to the end of the window (`deferClose`) has ALREADY ended at its own `offSample`; an edge that closes it later than that (a transport edge, a mute) must not stretch it.
@@ -1960,7 +2000,7 @@ final class Router {
         // §6a CLAIM: a silent reservation never touched the wire or the refcount — just free the slot.
         if wasSilent { return }
         // CARD BACKS §5: a note cut before its planned end (a mute, a solo, a stop, a panic) — or a legato hold that finally closes — tells the roll where it really ended: once per strike, from the output's own cable.
-        if cable != 0 && (plannedOff == .max || wasLegato || timeIn < plannedOff) {   // a legato hold is closed by the reconcile, which has already rewritten its `offSample` — it always ends with a record
+        if cable != 0 && (plannedOff == .max || wasLegato || rollOpenEnded || timeIn < plannedOff) {   // a legato hold is closed by the reconcile, which has already rewritten its `offSample` — it always ends with a record
             rollRing.push(NoteRollRecord(onBeat: startBeat, length: Float(max(0, Double(max(time, fWindowStart) - startedAt) * fBeatsPerSample)), pitch: note, velocity: 0, part: ofPart & 7, flags: NoteRollRecord.endFlag | (cable <= 4 ? UInt8(1) << (cable &- 1) : 0), rank: startRank))   // RATCH tab: …naming the OUTPUT whose voice closed, so the roll can tell apart several strikes of one pitch that share a start beat   // (a stop / panic / reset cuts at `renderSampleImmediate`, far before any window: clamp to the window's start so the roll shows where it ended)
         }
 
@@ -2167,6 +2207,7 @@ final class Router {
                             onSample: Int64, outsOverride: UInt8? = nil, offSample: Int64, windowEnd: Int64, out: MIDIEmitter?,
                             onVoiceOpened: (Int) -> Void = { _ in }, euclideousLegato: Bool = false) -> Int {
         guard bit(busEnabledMask, bus) else { return -1 }
+        if euclideousStrikeLane >= 0, euclideousStrikeLane < 4 { euclideousEndPartHolds(bus: bus, lane: Int(euclideousStrikeLane), at: onSample, out: out) }   // GATE TAB §2.4: the part's next note ends its last
         var outs = (outsOverride ?? (bus < 8 ? partOut[bus] : 0x0F)) & 0x0F
         let routed = outs
         rollStruckOuts = 0
@@ -2219,6 +2260,9 @@ final class Router {
             let li = Int(euclideousStrikeLane), sh = UInt64(8 * (li * 2 + (bus & 1)))
             drumLiveVel = (drumLiveVel & ~(UInt64(0xFF) << sh)) | (UInt64(velOn) << sh)
             liveNotes = (liveNotes & ~(UInt64(0xFF) << sh)) | (UInt64(note & 0x7F) << sh)
+            // GATE TAB §2.6: the length this note was sent with, as its nearest stop (NEXT for an endless hold)
+            let gIdx = offSample == .max ? 19 : euclideousGateNearestStopIndex(beats: Double(max(0, offSample - onSample)) * fBeatsPerSample, beatsPerBar: beatsPerBar)
+            drumLiveGate = (drumLiveGate & ~(UInt64(0xFF) << sh)) | (UInt64(gIdx + 1) << sh)
             if euclideousKit.kitOn(li), bus & 1 == 1 { let ns = UInt32(8 * li); drumLiveKitNotes = (drumLiveKitNotes & ~(UInt32(0xFF) << ns)) | (UInt32(note & 0x7F) << ns) }
         }
         // HOCKET §7.3: a strike by a part of a LIT rule joins a sounding key instead of re-articulating it (never a legato hold — those are tracked per slot; unreachable in production, gate max 0.99).
@@ -2232,8 +2276,9 @@ final class Router {
         // after the strike's musical onset (`euclideousLaneMuteStart`, the same pure fn the per-lane mute uses), converted to a sample off the window anchor like the per-lane sweep (§2.2). The clamp lands whether the boundary is in
         // this window (closed below) or a later one (`drainDue` closes the voice at its clamped off). Immortal legato holds (offSample .max — none in production, gate ≤ 99 %) are left alone. No-op when no output is muted (byte-identical).
         var effOff = offSample
-        if euclideous, euclideousOutputMuteAny, euclideousOutputMuteCells[o] != 0xFFFF, offSample != .max, fBeatsPerSample > 0 {
-            let lenBeats = Double(offSample - onSample) * fBeatsPerSample
+        if euclideous, euclideousOutputMuteAny, euclideousOutputMuteCells[o] != 0xFFFF, offSample != .max || (euclideousStrikeEndsOnNext && !euclideousLegato), fBeatsPerSample > 0 {
+            // GATE TAB: a NEXT hold (offSample .max) is clamped too — searched over one whole 16-cell strip cycle, which holds every boundary there is
+            let lenBeats = offSample == .max ? 16 * max(1e-6, euclideousOutputMuteUnitBeats[o]) : Double(offSample - onSample) * fBeatsPerSample
             if lenBeats > 0, let b = euclideousLaneMuteStart(fromBeat: euclideousStrikeMuteBeat, toBeat: euclideousStrikeMuteBeat + lenBeats, cells16: euclideousOutputMuteCells[o], unitBeats: euclideousOutputMuteUnitBeats[o]) {
                 let bSample = fWindowStart + Int64(max(0, (b - fBeatPos) / fBeatsPerSample))
                 if bSample > onSample, bSample < effOff { effOff = bSample }
@@ -2241,11 +2286,11 @@ final class Router {
         }
         let own = openVoice(note: note, chan: ch, cable: UInt8(o + 1), bus: UInt8(bus),
                             onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato, join: joinOwn)
-        if own >= 0 { onVoiceOpened(own); rollStruckOuts |= UInt8(1) << UInt8(o); voices[own].rollOnBeat = rollBeat(onSample); voices[own].rollRank = euclideousStrikeRank }
+        if own >= 0 { onVoiceOpened(own); rollStruckOuts |= UInt8(1) << UInt8(o); voices[own].rollOnBeat = rollBeat(onSample); voices[own].rollRank = euclideousStrikeRank; voices[own].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato; voices[own].rollOpenEnded = offSample == .max && effOff != .max }
         if own >= 0 && effOff <= windowEnd { if joinOwn { voices[own].deferClose = true; hocketDeferredCloses = true } else { closeVoice(own, atSample: effOff, out: out) } }
         let all = openVoice(note: note, chan: ch, cable: 0, bus: UInt8(bus),
                             onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato, join: joinAll)
-        if all >= 0 { onVoiceOpened(all) }
+        if all >= 0 { onVoiceOpened(all); voices[all].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato }
         if all >= 0 && effOff <= windowEnd { if joinAll { voices[all].deferClose = true; hocketDeferredCloses = true } else { closeVoice(all, atSample: effOff, out: out) } }
         return Int(ch)
     }
@@ -2442,6 +2487,7 @@ final class Router {
             let e = echoTails[i]
             euclideousStrikeLane = e.lane   // LANE SOLO: the repeat's voice is tagged with the lane that pushed it
             euclideousStrikeRank = e.rank   // MIX ROWS: …and drawn on the pool rank it was struck from
+            euclideousStrikeEndsOnNext = e.endsOnNext   // GATE TAB §2.4: a deferred strike keeps the ending rule it was born with
             euclideousStrikeSecondDrum = e.secondDrum   // DRUM SWAP VISUAL §1: a deferred second-drum strike (flam main / roll / ratchet) marks its roll record
             if e.onset + (Double(e.repeats) + 1) * e.timeBeats < mStart { echoTails[i].active = false; continue }   // all past → retire
             for k in 1...e.repeats {
@@ -2456,7 +2502,7 @@ final class Router {
                                    windowStart: windowStart, S: S, a: a)
                 euclideousStrikeMuteBeat = tau   // MUTE TAB: a deferred strike is judged at ITS own musical onset (adversarial review 2026-11-02)
                 if emitterVelAny { euclideousStrikeVelOffset = e.velOffsets }   // EMITTER VELOCITY: re-apply the per-output offset this tail was born with (skipped once the accent is turned off — the strike then plays at its own velocity)
-                let offT = sampleOf(musical: tau + e.gateBeats, beatPos: beatPos, beatsPerSample: beatsPerSample,
+                let offT = e.gateBeats.isInfinite ? Int64.max : sampleOf(musical: tau + e.gateBeats, beatPos: beatPos, beatsPerSample: beatsPerSample,
                                     windowStart: windowStart, S: S, a: a)
                 var tailBus = e.busMask
                 var tailOuts: UInt8? = e.outsOverride == 0xFF ? nil : e.outsOverride
@@ -2477,6 +2523,7 @@ final class Router {
         euclideousStrikeLane = -1
         euclideousStrikeRank = 0
         euclideousStrikeSecondDrum = false   // DRUM SWAP VISUAL §1
+        euclideousStrikeEndsOnNext = true   // GATE TAB §2.4
     }
 
     /// The shared subdivision-tick scaffold for ARP and RATCHET. Walks every tick of length `sub`
@@ -4051,7 +4098,10 @@ final class Router {
                     var d = (mWinStart / div - 1e-9).rounded(.up) * div, guardN = 0
                     while d < mWinEnd - 1e-9, guardN < 4096 {
                         guardN += 1
-                        strikeChord(tau: d, velScale: 1.0, gateBeats: div * 0.9, octave: 0, explicitNote: euclideousDrumRepeatNote[lineIndex],
+                        // GATE TAB §2.5 (decision 6): a REPEAT strike lasts the shorter of the DRUM gate length and the time to the next strike, never under MIN NOTE (built: 90 % of the division)
+                        let repLen = max(euclideousMinNoteBeats(ms: p.euclideousMinNoteMs, tempo: tempo), min(div, euclideousGateLenBeats(lane: lineIndex, second: false, beat: d, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid)))
+                        euclideousStrikeEndsOnNext = true
+                        strikeChord(tau: d, velScale: 1.0, gateBeats: repLen, octave: 0, explicitNote: euclideousDrumRepeatNote[lineIndex],
                                     rank: euclideousDrumRepeatRank[lineIndex], explicitVel: euclideousDrumRepeatVel[lineIndex], busOverride: rbus)
                         d += div
                     }
@@ -4200,7 +4250,8 @@ final class Router {
                                                           chains: chains, legacySpanBeats: ladderSpanBeats, timing: hitTiming)
                         : sub
                     let overlapBeats10ms = 0.010 * (tempo / 60.0)
-                    let minGateBeats5ms = 0.005 * (tempo / 60.0)
+                    // GATE TAB §2.5: on the Euclideous row the floor is MIN NOTE (ms, settings page; default 10) — every site below that read the 5 ms floor now reads it.
+                    let minGateBeats5ms = isEuclideousRow ? euclideousMinNoteBeats(ms: p.euclideousMinNoteMs, tempo: tempo) : 0.005 * (tempo / 60.0)
                     // §3.1, literal: "length = the gap UP TO the tied hit, plus GATE × the FOLLOWING gap."
                     // Only the TIE's own extension scales with GATE — the gap up to the tied hit itself
                     // (already counted once in `nextHitGapBeats`) is always full/unscaled, since the note
@@ -4312,6 +4363,7 @@ final class Router {
                         // VELOCITY TAB V2 §2.1/§2.2: this hit's STEP length (the lane's own step — a FILL region doesn't change it) and, for a lane with a HIT walk,
                         // its HIT ordinal: hits since the walk origin, like the riff (Paul 2026-12-09) — `advOrd` itself unless the riff counts steps (or a FILL HITS region).
                         velWalkStepBeats = sub
+                        euclideousStrikeEndsOnNext = true   // GATE TAB §2.4: every strike of this hit is plain unless its length rule says otherwise
                         if velHitLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 {
                             velWalkHitOrd = (riffAdvanceStep || euclideousFillHitsNow != 0)
                                 ? euclideousLaneChainTick(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: ladderSpanBeats,
@@ -4348,6 +4400,10 @@ final class Router {
                             altRiffVel = euclideousMelWalkScaled(lane: lineIndex, notes: false, mix: altRiffVel, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousVelocityGrid)
                             altNotesVel = euclideousMelWalkScaled(lane: lineIndex, notes: true, mix: altNotesVel, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousVelocityGrid)
                         }
+                        // GATE TAB §2.3: this hit's note length per part (DRUM/RIFF, KIT/STACK) — the gate walk's level spread SHORT→LONG, in beats at the host tempo
+                        // (∞ = NEXT). Fixed musical lengths: the lane's rate, spacing and FILL don't touch them.
+                        let gateLenRiff = isEuclideousRow ? euclideousGateLenBeats(lane: lineIndex, second: false, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid) : 0.25
+                        let gateLenNotes = isEuclideousRow ? euclideousGateLenBeats(lane: lineIndex, second: true, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid) : 0.25
                         // EUCLID MASK (Paul 2026-10-10 ferry) — §2.1: "advances one step per SOUNDING step of
                         // its lane, i.e. after the lane's HIT/MISS invert is applied." `isHit` above is already
                         // POST-invert (ferry C's own `patternMiss` toggle happens before `cycleHits`/`isHitAt`
@@ -4764,9 +4820,21 @@ final class Router {
                                 ringLenBeats = euclideousNextChainHitGapBeats(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: tick,
                                                                               cap: min(4096, cycleLen * (cyclePeriod + 2)), chains: chains, legacySpanBeats: ladderSpanBeats, timing: hitTiming, hitsAhead: hitsToGo)
                             }
+                            /// GATE TAB §2.3: pitch j's part's gate length this hit (beats; ∞ = NEXT); `gateAltOf` — its part's ALT GATE is on this hit (Paul 2026-12-09: kept, as built).
+                            func gateLenOf(_ j: Int) -> Double { (notesPitchMask >> UInt16(j)) & 1 != 0 ? gateLenNotes : gateLenRiff }
+                            func gateAltOf(_ j: Int) -> Bool { ((notesPitchMask >> UInt16(j)) & 1 != 0 ? altNotesGate : altRiffGate) != nil }
+                            /// A pitch's length. GATE TAB (Paul 2026-12-09): RING, POLY and TIE keep their built lengths (a gate share × a segment becomes min(gate length, segment))
+                            /// and are exempt from the ending rule; an ALT GATE hit keeps the built share × gap; every other note is the gate length, floored at MIN NOTE, and its
+                            /// part's next note ends it (§2.4). Sets `euclideousStrikeEndsOnNext` for the strike it is computed for.
                             func gateBeatsOf(_ j: Int) -> Double {
-                                if ringLenBeats > 0, (notesPitchMask >> UInt16(j)) & 1 != 0 { return ringLenBeats }   // RING: the stack note rings to the next walk-cycle boundary
-                                return polyBeats[j] > 0 ? polyBeats[j] : gateBeatsWithTie(pitchGate[j], tieOf(j))   // a poly note's own length, else the gate-and-TIE rule
+                                if ringLenBeats > 0, (notesPitchMask >> UInt16(j)) & 1 != 0 { euclideousStrikeEndsOnNext = false; return ringLenBeats }   // RING: the stack note rings to the next walk-cycle boundary
+                                if polyBeats[j] > 0 { euclideousStrikeEndsOnNext = false; return polyBeats[j] }   // a poly note's own length
+                                let t = tieOf(j)
+                                if gateAltOf(j) { euclideousStrikeEndsOnNext = t <= 0; return gateBeatsWithTie(pitchGate[j], t) }   // ALT GATE: as built
+                                let len = gateLenOf(j)
+                                if t > 0 { euclideousStrikeEndsOnNext = false; return max(minGateBeats5ms, (nextHitGapBeats + min(len, t)) * rateStepScale) }   // TIE: the gap up to the tied hit + min(gate length, the tied span)
+                                euclideousStrikeEndsOnNext = true
+                                return max(minGateBeats5ms, len)
                             }
                             var wipeColumn: Int8 = -1, wipeRankOut: Int8 = -1
                             var wipeCellColumn: Int8 = -1, repeatedColumn: Int8 = -1   // RESTART TILES: the column whose NOTE struck (the REPEAT lookback's column on a REPEAT hit, else the hit's own)
@@ -4891,10 +4959,10 @@ final class Router {
                                             let note0 = note0Raw
                                             let len = p.polyRiff.triggerLength(col: playedStep, rank: rk, polyTrig)
                                             var ringBeats = riffAdvanceStep
-                                                ? euclideousPolyRingBeatsStep(len: len, every: riffAdvanceEvery, gate: gate, nextHitGapBeats: nextHitGapBeats, sub: sub, minGateBeats: minGateBeats5ms,
+                                                ? euclideousPolyRingBeatsStep(len: len, every: riffAdvanceEvery, gate: gate, nextHitGapBeats: nextHitGapBeats, sub: sub, minGateBeats: minGateBeats5ms, lenBeats: altRiffGate == nil ? gateLenRiff : .nan,
                                                                               scan: len > 1 && chains.hasMelodyRestarts
                                                                                   ? EuclideousPolyStepRestartScan(buf: euclidBuf, eN: eN, dir: eDir, cycleLen: cycleLen, tick: tick, chains: chains, legacySpanBeats: ladderSpanBeats) : nil)
-                                                : euclideousPolyRingFromTimes(hitsAhead: euclideousPolyHitsAhead(len: len, every: riffAdvanceEvery), gate: gate, nextHitGapBeats: nextHitGapBeats, minGateBeats: minGateBeats5ms,
+                                                : euclideousPolyRingFromTimes(hitsAhead: euclideousPolyHitsAhead(len: len, every: riffAdvanceEvery), gate: gate, nextHitGapBeats: nextHitGapBeats, minGateBeats: minGateBeats5ms, lenBeats: altRiffGate == nil ? gateLenRiff : .nan,
                                                                               times: polyHitTimes, found: scanFound, restartIndex: scanRestart)
                                             // SAME-NOTE GAP GUARD is MONO-only (v1): POLY's own length model (`polyBeats` / the roll's prediction) is a separate derivation, so shortening a poly ring here would diverge from the LANES roll. POLY same-pitch repeats are left to the host-buffer fix; the seeded-POLY ≡ MONO invariant is tested with the guard OFF.
                                             let at = pitchCount
@@ -5571,7 +5639,12 @@ final class Router {
                                 // resolved note, never `xf.note` directly) so the uniform loop below lands them at
                                 // exactly `xf.vel`, not double-counted.
                                 let velDelta = Int(xf.vel) - Int(repVelBase)
-                                for extra in xf.extra { addPitch(extra, vel: repVelBase, gate: repGateBase) }   // CHORD's own stab notes, deduped against everything already in the set
+                                for extra in xf.extra {   // CHORD's own stab notes, deduped against everything already in the set
+                                    let before = pitchCount
+                                    addPitch(extra, vel: repVelBase, gate: repGateBase)
+                                    // GATE TAB §2.3 (MIX TAB §7.4's rule): with no riff pitch on the hit the extras come from the stack — they take its gate length (and TIE / RING), not the riff's
+                                    if !hadRiffNote, pitchCount > before { notesPitchMask |= UInt16(1) << UInt16(before) }
+                                }
                                 for i in 0..<pitchCount {
                                     let shifted = pitches[i] + noteDelta
                                     if shifted >= 0 && shifted <= 127 { pitches[i] = shifted }
@@ -5860,8 +5933,10 @@ final class Router {
                                             let repBusMask = chopMask(cell, m: mTickBeat, S: S, base: busOf(j) ?? bm)
                                             if evenFlat {
                                                 let spacing = span / Double(max(1, n))   // = subAtHit/n for LENGTH 1 (today's FIT spacing)
-                                                let gate = max(minGateBeats5ms, spacing * pitchGate[j])
-                                                let lastGate = tieLast ? max(gate, (nextHitGapBeats - Double(n - 1) * spacing) + pitchGate[j] * tieOf(j)) : gate
+                                                // GATE TAB §2.5: each strike lasts the shorter of the gate length and the time to the next strike, never under MIN NOTE (built: spacing × the part's gate share)
+                                                let gate = gateAltOf(j) ? max(minGateBeats5ms, spacing * pitchGate[j]) : max(minGateBeats5ms, min(gateLenOf(j), spacing))
+                                                let lastGate = tieLast ? max(gate, (nextHitGapBeats - Double(n - 1) * spacing) + (gateAltOf(j) ? pitchGate[j] * tieOf(j) : min(gateLenOf(j), tieOf(j)))) : gate
+                                                euclideousStrikeEndsOnNext = true
                                                 strikeChord(tau: mTickBeat, velScale: 1.0, gateBeats: gate, octave: 0, explicitNote: pitches[j], rank: pitchRank[j], explicitVel: pitchVel[j], busOverride: busOf(j), outsOverride: xBit)
                                                 var k = 1
                                                 while k < n && mTickBeat + Double(k) * spacing < mWinEnd {
@@ -5883,8 +5958,9 @@ final class Router {
                                                 for k in 0..<n {
                                                     let start = emitterStrikeStartOffset(k: k, n: n, length: effLen, bend: rc.bend, stepBeats: subAtHit)
                                                     let slot = emitterStrikeSlotBeats(k: k, n: n, length: effLen, bend: rc.bend, stepBeats: subAtHit)
-                                                    var gate = max(minGateBeats5ms, slot * pitchGate[j])
-                                                    if tieLast && k == n - 1 { gate = max(gate, (nextHitGapBeats - start) + pitchGate[j] * tieOf(j)) }   // §3.7
+                                                    var gate = gateAltOf(j) ? max(minGateBeats5ms, slot * pitchGate[j]) : max(minGateBeats5ms, min(gateLenOf(j), slot))   // GATE TAB §2.5
+                                                    if tieLast && k == n - 1 { gate = max(gate, (nextHitGapBeats - start) + (gateAltOf(j) ? pitchGate[j] * tieOf(j) : min(gateLenOf(j), tieOf(j)))) }   // §3.7
+                                                    euclideousStrikeEndsOnNext = true
                                                     let vel = UInt8(max(1, min(127, Int((Double(pitchVel[j]) * emitterStrikeVelShare(vel: rc.vel, depth: rc.depth, k: k, n: n)).rounded()))))   // §2.5 ramp, ≥1
                                                     let tau = mTickBeat + start
                                                     if k == 0 || tau < mWinEnd {
@@ -5945,7 +6021,8 @@ final class Router {
                                         // ferry §4.1: a ratchet's repeats follow the note they repeat — pitch j's own layer mask (the already-resolved busMask the deferred echo tail carries).
                                         let repBusMask = chopMask(cell, m: mTickBeat, S: S, base: busOf(j) ?? bm)
                                         // each repeat lasts its pitch's gate × its slot, never under the 5 ms floor (the slot itself is ≥ 10 ms: `euclideousRatchetCap`)
-                                        let repGate = max(minGateBeats5ms, repSpacing * pitchGate[j])
+                                        let repGate = gateAltOf(j) ? max(minGateBeats5ms, repSpacing * pitchGate[j]) : max(minGateBeats5ms, min(gateLenOf(j), repSpacing))   // GATE TAB §2.5
+                                        euclideousStrikeEndsOnNext = true
                                         strikeChord(tau: mTickBeat, velScale: 1.0, gateBeats: repGate, octave: 0, explicitNote: pitches[j], rank: pitchRank[j],
                                                     explicitVel: pitchVel[j], busOverride: busOf(j), outsOverride: outsStrike(j))
                                         // A pitch outside MIDI 0…127 is dropped by `strikeChord` (strike 0); its deferred strikes must be dropped too — `UInt8(clamping:)` would turn a
@@ -6004,8 +6081,9 @@ final class Router {
                                     if (isRun || isRoll) && slotNibble(j) != 0xF {
                                         let pos = strikePosition(j)
                                         let start = Double(pos) * (isRun ? runSlot : rollSpacing)
-                                        let length = isRun ? max(minGateBeats5ms, runNoteGate * runSlot)
+                                        let length = isRun ? max(minGateBeats5ms, gateAltOf(j) ? runNoteGate * runSlot : min(gateLenOf(j), runSlot))   // GATE TAB (Paul 2026-12-09): RUN keeps its slot — min(gate length, slot)
                                                            : max(minGateBeats5ms, gateBeatsOf(j) - start)   // every note ends where it would without the roll
+                                        euclideousStrikeEndsOnNext = false   // GATE TAB: RUN / STRUM notes are exempt from the ending rule (a later note of the same spread must not end an earlier one)
                                         if pos == 0 || start <= 0 {
                                             strikeChord(tau: mTickBeat, velScale: 1.0, gateBeats: length, octave: 0, explicitNote: pitches[j], rank: pitchRank[j], explicitVel: pitchVel[j], busOverride: busOf(j), outsOverride: outsStrike(j))
                                         } else if mTickBeat + start < mWinEnd {
@@ -6488,6 +6566,7 @@ final class Router {
                             // VELOCITY GRID §2.3: a GAP stack strike takes the lane's STACK walk at the gap step, like a hit's stack notes.
                             // VELOCITY TAB V2: STEP reads the gap step; HIT the last hit before it (a rest tick's hit ordinal is the previous hit's).
                             velWalkStepBeats = sub
+                        euclideousStrikeEndsOnNext = true   // GATE TAB §2.4: every strike of this hit is plain unless its length rule says otherwise
                             if velHitLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 {
                                 velWalkHitOrd = max(0, euclideousLaneChainTick(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: ladderSpanBeats,
                                                                                advanceStep: false, hostBeat: fillPlan != nil ? mTickBeat : nil).advOrd)
@@ -6502,7 +6581,10 @@ final class Router {
                                                                 litOrder: litOrder, roles: notesRankRoles, bassOn: notesBassOn, bassMode: notesBassMode,
                                                                 shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, hitOrdinal: k)
                             let gapNotes = laneNotes(lineIndex)
-                            let gapGate = gateBeatsWithTie(altNotesGate ?? notesGate, 0)   // §5.3: the notes gate from the step's start (no TIE — a gap isn't a riff tie)
+                            // GATE TAB §2.3: a gap stack plays the STACK gate walk's length at this step (ALT GATE on: the built share × gap, Paul 2026-12-09); plain ⇒ its part's next note ends it
+                            let gapGate = altNotesGate != nil ? gateBeatsWithTie(altNotesGate!, 0)
+                                : max(minGateBeats5ms, euclideousGateLenBeats(lane: lineIndex, second: true, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid))
+                            euclideousStrikeEndsOnNext = true
                             let gapOuts: UInt8? = altNotesOut.map { $0 & 0x0F }            // nil ⇒ the notes part's own routing (strikeChord's default), as a hit notes pitch uses
                             var gapNvCount = 0   // STACK WHEN follow-up (2026-11-22): a gap stack also posts a NOTE VIEW event, so it flashes (PULSE) and feeds the lane-strip live strike feed like a hit stack
                             func strikeGap(_ r: Int) {
@@ -6738,18 +6820,21 @@ final class Router {
             emitterVelAny = emitterVelocities.anyOn
             euclideousKit = isEuclideousRow ? p.kitSnap : EuclideousKitSnap()   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
             euclideousMelVel = isEuclideousRow ? p.melVelSnap : EuclideousMelVelSnap()   // VELOCITY GRID §2.3 MELODIC
+            euclideousGate = isEuclideousRow ? p.gateSnap : EuclideousGateSnap()   // GATE TAB §2.3
             var hitLanes: UInt8 = 0   // VELOCITY TAB V2 §2.2: which lanes have a HIT walk (only those pay for the hit ordinal)
             for li in 0..<4 {
                 let drumHit = euclideousKit.kitOn(li) && (euclideousKit.drumRiffEveryOf(li) == .hit || euclideousKit.kitEveryOf(li) == .hit)
                 let melHit = (euclideousMelVel.active[li * 2] && euclideousMelVel.every[li * 2] == .hit) || (euclideousMelVel.active[li * 2 + 1] && euclideousMelVel.every[li * 2 + 1] == .hit)
                 if drumHit || melHit { hitLanes |= UInt8(1) << UInt8(li) }
             }
-            velHitLanes = hitLanes
+            velHitLanes = hitLanes | euclideousGate.hitLanes   // GATE TAB: a lane with a HIT gate walk pays for the hit ordinal too
             // DRUM VELOCITY TAB §2.6 / VELOCITY GRID §3.2: a lane that changes mode (MELODIC ↔ DRUM) starts its strips over — nothing stale from the other mode.
             var kitMaskNow: UInt8 = 0
             for li in 0..<4 where euclideousKit.kitOn(li) { kitMaskNow |= UInt8(1) << UInt8(li) }
             if kitMaskNow != liveKitMask {
                 for li in 0..<4 where (kitMaskNow ^ liveKitMask) & (UInt8(1) << UInt8(li)) != 0 {
+                    cutLaneVoices(li, atSample: windowStart, out: out)   // GATE TAB §2.4 / test 11: a mode change ends whatever the lane holds (NEXT included) — the other mode's parts never end it
+                    drumLiveGate &= ~(UInt64(0xFFFF) << UInt64(16 * li))
                     drumLiveVel &= ~(UInt64(0xFFFF) << UInt64(16 * li)); liveNotes |= UInt64(0xFFFF) << UInt64(16 * li); drumLiveKitNotes |= UInt32(0xFF) << UInt32(8 * li)
                 }
                 liveKitMask = kitMaskNow

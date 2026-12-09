@@ -210,10 +210,8 @@ struct EuclideousMixV2BandView: View {
             EuclideousMixV2FieldTile(kind: .velocity, notes: notes, value: euclideousMixSliderValue(of: line, kind: .velocity, notes: notes), accent: accent, size: f.vel.size, dimmed: own(.vel) < 1,
                                      onEditStep: { newStep, mutate in callbacks.editStep(lane, newStep, mutate) })
                 .offset(x: f.vel.minX, y: f.vel.minY).accessibilitySortPriority(base - 3)
-            // KIT EDITOR V2 §1: GATE stays LIVE on every lane (the INPUTS MODE gate dim is removed). OCT (pitch, §5.2) still dims + inert on a DRUM / KIT lane.
-            EuclideousMixV2FieldTile(kind: .gate, notes: notes, value: euclideousMixSliderValue(of: line, kind: .gate, notes: notes), accent: accent, size: f.gate.size, dimmed: own(.gate) < 1,
-                                     onEditStep: { newStep, mutate in callbacks.editStep(lane, newStep, mutate) })
-                .offset(x: f.gate.minX, y: f.gate.minY).accessibilitySortPriority(base - 4)
+            // GATE TAB §5.2 (2026-12-09): MIX's GATE is not drawn (note length comes only from the GATE tab's walks — the engine no longer reads it); its slot stays empty.
+            // OCT (pitch, §5.2) still dims + inert on a DRUM / KIT lane.
             octave(notes: notes, f: f, dimmed: fixedLane || own(.oct) < 1).opacity(fixedLane ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!fixedLane)
                 .accessibilityValue(fixedLane ? "inactive" : "").accessibilitySortPriority(base - 5)
             // ALT (2026-11-14): a part whose ALT OUT override is armed also lights the alt outputs on the toggles, DIMMED (the main output stays full).
@@ -337,9 +335,7 @@ struct EuclideousMixV2BandView: View {
             EuclideousMixV2FieldTile(kind: .velocity, notes: second, value: euclideousMixSliderValue(of: line, kind: .velocity, notes: second), accent: accent, size: f.vel.size, dimmed: own(.vel) < 1,
                                      onEditStep: { newStep, mutate in callbacks.editStep(lane, newStep, mutate) })
                 .offset(x: f.vel.minX, y: f.vel.minY).accessibilitySortPriority(base - 3)
-            EuclideousMixV2FieldTile(kind: .gate, notes: second, value: euclideousMixSliderValue(of: line, kind: .gate, notes: second), accent: accent, size: f.gate.size, dimmed: own(.gate) < 1,
-                                     onEditStep: { newStep, mutate in callbacks.editStep(lane, newStep, mutate) })
-                .offset(x: f.gate.minX, y: f.gate.minY).accessibilitySortPriority(base - 4)
+            // GATE TAB §5.2: no GATE tile on DRUM lanes either (its slot stays empty).
             EuclideousMixV2NudgeTile(lane: lane, second: second, value: second ? line.stackNudgeResolved : line.riffNudgeResolved, accent: accent, size: f.nudge.size, dimmed: own(.oct) < 1,
                                      onEditStep: { newStep, mutate in callbacks.editStep(lane, newStep, mutate) })
                 .offset(x: f.nudge.minX, y: f.nudge.minY).accessibilitySortPriority(base - 5)

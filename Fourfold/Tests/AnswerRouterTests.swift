@@ -130,6 +130,7 @@ final class AnswerRouterTests: XCTestCase {
     private func borrowState(blueMute: Bool = false, laneOn: Bool = true) -> PluginState {
         let red = lane(rate: .r1_4, oct: 0)
         var blue = lane(rate: .r1_4, oct: 1, vel: 90, gate: 0.4)           // the WITH lane: its own octave, VEL and GATE
+        blue.riffGateShort = .s8; blue.riffGateLong = .s8; blue.stackGateShort = .s8; blue.stackGateLong = .s8   // GATE TAB: the WITH lane's gate length (1/8)
         if blueMute { blue.muteCells16 = 0 }                                 // LANES-muted: it still supplies its strikes
         let green = lane(rate: .r1_8, oct: 0, vel: 100, gate: 0.9)
         var gold = lane(rate: .r1_8, oct: -1, vel: 60, gate: 0.9)            // the trader: octave −1, VEL 60
@@ -152,7 +153,7 @@ final class AnswerRouterTests: XCTestCase {
         let offs4 = e.offs.filter { $0.cable == 4 }.map { beatOf($0.sample) }
         for (i, h) in traded.enumerated() {
             let off = offs4.first { $0 > h.beat + 1e-6 } ?? -1
-            XCTAssertEqual(off - h.beat, 0.4, accuracy: 0.02, "hit \(i): the note lasts lane 2's gate (0.4 of the beat), not lane 4's (0.9)")
+            XCTAssertEqual(off - h.beat, 0.5, accuracy: 0.02, "hit \(i): the note lasts lane 2's gate length (1/8), not lane 4's (1/16)")
         }
         XCTAssertEqual(hitsBetween(e, lane: 3, 16, 24).map { $0.beat }, hitsBetween(base, lane: 3, 16, 24).map { $0.beat }, "bars 5–6: back to its own")
         assertNothingLeftSounding(e)
@@ -235,7 +236,8 @@ final class AnswerRouterTests: XCTestCase {
         var red = lane(oct: 0), blue = lane(oct: 1)
         blue.listenSource = 0; blue.answerPitchOn = true; blue.answerPitchMode = .shadow; blue.answerPitchCycle = true; blue.answerCycleEach = 1; blue.answerCycleUnit = .bars
         red.listenSource = 1
-        func shape(_ x: AnsEmitter) -> [String] { x.events.map { (beatOf($0.sample), $0.cable, $0.status, $0.note) }.sorted { ($0.0, $0.1, $0.2, $0.3) < ($1.0, $1.1, $1.2, $1.3) }.map { "\($0.0):\($0.1):\($0.2):\($0.3)" } }
+        func shape(_ x: AnsEmitter) -> [String] { x.events.filter { beatOf($0.sample) >= 0 && beatOf($0.sample) < 19.9 }.map {   // GATE TAB: a note still sounding when the run stops is ended by the stop flush, whose stamp depends on the buffer — compare the stream inside the run
+             (beatOf($0.sample), $0.cable, $0.status, $0.note) }.sorted { ($0.0, $0.1, $0.2, $0.3) < ($1.0, $1.1, $1.2, $1.3) }.map { "\($0.0):\($0.1):\($0.2):\($0.3)" } }
         let reference = shape(run(state([red, blue]), beats: 20, frames: 2048))
         for frames: UInt32 in [64, 256, 1024, 4096] { XCTAssertEqual(shape(run(state([red, blue]), beats: 20, frames: frames)), reference, "buffer \(frames)") }
     }

@@ -1307,3 +1307,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-09 VELOCITY TAB V2: swapping a column to its controls and back (its grid button) feels obvious, and the other column never moves.
 - 2026-12-09 VELOCITY TAB V2: STEP on a triplet lane and HIT on a sparse kit both sound musical and distinct from the time rates.
 - 2026-12-09 VELOCITY TAB V2: the grid buttons read as buttons with no label; the 20-tall rate segments and 23-tall direction buttons are hittable.
+- 2026-12-09 GATE TAB: short DRUM hits now sound on a GM drum app and a sampler in gate mode at 1/32 and 140 BPM (MIN NOTE 10 ms floor; raise it on the settings CLOCK tab if a sampler still drops them).
+- 2026-12-09 GATE TAB: NEXT on a single lit hit sustains a melodic note for the whole pass and releases cleanly at the next hit (and at stop, solo, mute and a lane-mode change).
+- 2026-12-09 GATE TAB: the panel's GATE and VEL halves (VEL · GATE tab) are told apart at a glance and both feel tappable at real size.
+- 2026-12-09 GATE TAB: a gate walk drifting against the velocity walk sounds like phrasing, not randomness.

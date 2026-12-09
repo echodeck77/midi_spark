@@ -119,15 +119,20 @@ final class VelocityGridMelodicTests: XCTestCase {
     }
 
     // 14. The strip: MELODIC nine tabs with VELOCITY after RIFF, DRUM eight; at every iPad layout the widest label (VELOCITY) fits its segment.
-    func testStripFitsNineTabs() {
-        XCTAssertEqual(euclideousLaneStripOrder(), [.pool, .rhythm, .riff, .velocity, .notes, .resets, .fill, .alt, .mix])
+    /// GATE TAB §3.1 / test 17 (2026-12-09): ten MELODIC tabs. Every iPad at or below the references lays the page out AT a reference and scales it
+    /// (`EuclideousScaleToFit`), so the widths that are drawn are the references' and the larger iPads' own (findings (e): the old raw-size list included
+    /// sizes that are never laid out — 1024×768 is drawn at the landscape reference, scaled).
+    func testStripFitsTenTabs() {
+        XCTAssertEqual(euclideousLaneStripOrder(), [.pool, .rhythm, .riff, .velocity, .gate, .notes, .resets, .fill, .alt, .mix])
         XCTAssertFalse(euclideousLaneStripOrder(drum: true).contains(.velocity))
-        let sizes: [CGSize] = [CGSize(width: 1376, height: 1032), CGSize(width: 1366, height: 1024), CGSize(width: 1194, height: 834), CGSize(width: 1180, height: 820), CGSize(width: 1133, height: 744),
-                               CGSize(width: 1024, height: 768), CGSize(width: 834, height: 1210), CGSize(width: 820, height: 1180), CGSize(width: 768, height: 1024), CGSize(width: 744, height: 1133)]
+        XCTAssertTrue(euclideousLaneStripOrder(drum: true).contains(.gate))
+        let sizes: [CGSize] = [EuclideousScaleToFit.landscapeRef, EuclideousScaleToFit.portraitRef, CGSize(width: 1210, height: 834), CGSize(width: 1376, height: 1032), CGSize(width: 1366, height: 1024),
+                               CGSize(width: 834, height: 1210), CGSize(width: 1024, height: 1366), CGSize(width: 1032, height: 1376)]
         for size in sizes {
             let p = euclideousPageLayout(size: size)
-            let rel = euclideousLaneStripLayout(width: p.strip.width, tabCount: 9, tilesVisible: false)   // release: no dice / padlock
-            let dev = euclideousLaneStripLayout(width: p.strip.width, tabCount: 9, tilesVisible: true)
+            let rel = euclideousLaneStripLayout(width: p.strip.width, tabCount: 10, tilesVisible: false)   // release: no dice / padlock
+            let dev = euclideousLaneStripLayout(width: p.strip.width, tabCount: 10, tilesVisible: true)
+            print(String(format: "GATE TAB strip %.0f×%.0f: release %.2f pt, DEBUG %.2f pt per tab", size.width, size.height, rel.segmentWidth, dev.segmentWidth))
             for t in euclideousLaneStripOrder() {
                 let w = EuclideousLaneStripMetrics.labelWidth(t.label.count)
                 XCTAssertLessThanOrEqual(w, rel.segmentWidth, "\(size): \(t.label) fits its \(rel.segmentWidth) pt release segment")

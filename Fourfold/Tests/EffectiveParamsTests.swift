@@ -875,6 +875,11 @@ final class EffectiveParamsTests: XCTestCase {
         l.riffVelLevel = 41; l.riffVelAccent = 111; l.stackVelLevel = 33; l.stackVelAccent = 99
         l.riffVelDirection = .pingpong; l.riffVelEvery = .s8; l.riffVelLen = 7; l.riffVelShift = 1; l.riffVelStride = 2; l.riffVelFlip = true
         l.stackVelDirection = .reverse; l.stackVelEvery = .bar; l.stackVelLen = 3; l.stackVelShift = 5; l.stackVelStride = 4; l.stackVelFlip = true
+        // GATE TAB ferry (2026-12-09) §1.3: per-part SHORT / LONG and the gate walk
+        l.drumGateShort = .s32; l.drumGateLong = .next; l.drumGateDirection = .reverse; l.drumGateEvery = .s8; l.drumGateLen = 5; l.drumGateShift = 1; l.drumGateStride = 3; l.drumGateFlip = true
+        l.kitGateShort = .s16t; l.kitGateLong = .s4; l.kitGateDirection = .pingpong; l.kitGateEvery = .bar; l.kitGateLen = 4; l.kitGateShift = 2; l.kitGateStride = 2; l.kitGateFlip = true
+        l.riffGateShort = .s64; l.riffGateLong = .s2d; l.riffGateDirection = .reverse; l.riffGateEvery = .s4; l.riffGateLen = 6; l.riffGateShift = 3; l.riffGateStride = 5; l.riffGateFlip = true
+        l.stackGateShort = .s8t; l.stackGateLong = .bar; l.stackGateDirection = .pingpong; l.stackGateEvery = .s8; l.stackGateLen = 7; l.stackGateShift = 4; l.stackGateStride = 7; l.stackGateFlip = true
         // every OPTIONAL stored field is populated (so this test can't silently stop covering a newly added one)
         for child in Mirror(reflecting: l).children {
             let m = Mirror(reflecting: child.value)

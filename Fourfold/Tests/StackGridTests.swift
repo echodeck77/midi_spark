@@ -151,16 +151,16 @@ final class StackGridTests: XCTestCase {
     func testTheHeaderSwitchIsRiffThenStackThenDrumAndOpensOnStack() {
         // DRUM GRID (2026-12-01) added the DRUM tab; HEADER MODE (Paul 2026-12-06): it opens on STACK (KIT in a drum session) and DRUM is dev-only.
         // VELOCITY GRID (2026-12-08) §4.1: VELOCITY is its own tab (code .velocity); MELODIC RIFF · VELOCITY · STACK, DRUM VELOCITY · KIT.
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label }, ["RIFF", "STACK", "DRUM", "VELOCITY"]); XCTAssertEqual(EuclideousRiffPanelTab.opening, .stack)
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken }, ["Riff", "Stack", "Drum", "Velocity"])
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label(drum: true) }, ["RIFF", "KIT", "DRUM", "VELOCITY"], "a drum session renames STACK")
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken(drum: true) }, ["Riff", "Kit", "Drum", "Velocity"])
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label }, ["RIFF", "STACK", "DRUM", "VEL · GATE"]); XCTAssertEqual(EuclideousRiffPanelTab.opening, .stack)
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken }, ["Riff", "Stack", "Drum", "Velocity and gate"])
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label(drum: true) }, ["RIFF", "KIT", "DRUM", "VEL · GATE"], "a drum session renames STACK")
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken(drum: true) }, ["Riff", "Kit", "Drum", "Velocity and gate"])
         XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false), [.riff, .velocity, .stack], "release: no DRUM grid")
         XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: true), [.riff, .velocity, .stack, .drum], "dev build: the DRUM grid")
     }
     func testTheNotesTabIsCalledStackInTheTabStrip() {
         XCTAssertEqual(EuclideousPageTab.notes.label, "STACK"); XCTAssertEqual(EuclideousPageTab.notes.spokenName, "Stack")
-        XCTAssertEqual(euclideousPageTabOrder.map { $0.label }, ["POOL", "EUCLID", "RIFF", "VELOCITY", "STACK", "RESETS", "FILL", "ANSWER", "ALT", "MIX"], "POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (2026-12-06); euclideousPageTabOrder keeps the raw order incl. ANSWER (the strip filters it out)")
+        XCTAssertEqual(euclideousPageTabOrder.map { $0.label }, ["POOL", "EUCLID", "RIFF", "VELOCITY", "GATE", "STACK", "RESETS", "FILL", "ANSWER", "ALT", "MIX"], "POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (2026-12-06); euclideousPageTabOrder keeps the raw order incl. ANSWER (the strip filters it out)")
         XCTAssertEqual(EuclideousPageTab.notes.front, .notes, "behaviour and content stay as they are")
     }
 }

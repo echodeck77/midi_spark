@@ -306,19 +306,19 @@ final class AnswerTabTests: XCTestCase {
     // MARK: strip: six tabs
 
     func testTheStripReadsRhythmRiffNotesPoolAnswerMix() {
-        XCTAssertEqual(EuclideousPageTab.allCases.map(\.label), ["EUCLID", "RIFF", "STACK", "POOL", "ANSWER", "RESETS", "MIX", "FILL", "ALT", "VELOCITY"])   // VELOCITY (2026-12-08, rawValue 9) · POOL→INPUTS→LANE MODE→MODE (2026-11-26); NOTES→STACK; the ANSWER (.listen) case STAYS in allCases (rawValue coupling) even though its tab is removed from the strip
-        XCTAssertEqual(EuclideousPageTab.allCases.map(\.rawValue), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+        XCTAssertEqual(EuclideousPageTab.allCases.map(\.label), ["EUCLID", "RIFF", "STACK", "POOL", "ANSWER", "RESETS", "MIX", "FILL", "ALT", "VELOCITY", "GATE"])   // GATE (2026-12-09, rawValue 10) · VELOCITY (2026-12-08, rawValue 9) · POOL→INPUTS→LANE MODE→MODE (2026-11-26); NOTES→STACK; the ANSWER (.listen) case STAYS in allCases (rawValue coupling) even though its tab is removed from the strip
+        XCTAssertEqual(EuclideousPageTab.allCases.map(\.rawValue), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
         // the strip DRAWS them MODE first, RESETS after RIFF + STACK, FILL after RESETS, then ALT, MIX (the display order is separate from the raw-value coupling; ANSWER is filtered out by euclideousLaneStripOrder)
-        XCTAssertEqual(euclideousPageTabOrder.map(\.label), ["POOL", "EUCLID", "RIFF", "VELOCITY", "STACK", "RESETS", "FILL", "ANSWER", "ALT", "MIX"])   // euclideousPageTabOrder keeps the raw order incl. ANSWER; the strip filters it (testAnswerTabIsRemovedFromTheStrip)
-        XCTAssertEqual(euclideousPageTabOrder.map { $0.label(drum: true) }, ["POOL", "EUCLID", "VELOCITY", "VELOCITY", "KIT", "RESETS", "FILL", "ANSWER", "ALT", "MIX"], "(the second VELOCITY is MELODIC-only — euclideousLaneStripOrder(drum: true) drops it) Paul 2026-12-08: a drum session reads RIFF → VELOCITY, STACK → KIT; POOL stays POOL")
+        XCTAssertEqual(euclideousPageTabOrder.map(\.label), ["POOL", "EUCLID", "RIFF", "VELOCITY", "GATE", "STACK", "RESETS", "FILL", "ANSWER", "ALT", "MIX"])   // euclideousPageTabOrder keeps the raw order incl. ANSWER; the strip filters it (testAnswerTabIsRemovedFromTheStrip)
+        XCTAssertEqual(euclideousPageTabOrder.map { $0.label(drum: true) }, ["POOL", "EUCLID", "VELOCITY", "VELOCITY", "GATE", "KIT", "RESETS", "FILL", "ANSWER", "ALT", "MIX"], "(the second VELOCITY is MELODIC-only — euclideousLaneStripOrder(drum: true) drops it) Paul 2026-12-08: a drum session reads RIFF → VELOCITY, STACK → KIT; POOL stays POOL")
         XCTAssertEqual(euclideousPageTabOrder.count, EuclideousPageTab.allCases.count)
         XCTAssertEqual(Set(euclideousPageTabOrder), Set(EuclideousPageTab.allCases), "every tab appears exactly once")
-        XCTAssertEqual(EuclideousTabKind.allCases.map(\.rawValue), [0, 1, 2, 3, 4, 5, 7, 8, 9])   // FILL = 7, ALT = 8 (both skip MIX's 6, which has no front tab)
+        XCTAssertEqual(EuclideousTabKind.allCases.map(\.rawValue), [0, 1, 2, 3, 4, 5, 7, 8, 9, 10])   // FILL = 7, ALT = 8 (both skip MIX's 6, which has no front tab)
         XCTAssertEqual(EuclideousPageTab.pool.front, .pool); XCTAssertEqual(EuclideousPageTab.listen.front, .listen); XCTAssertNil(EuclideousPageTab.mix.front); XCTAssertEqual(EuclideousPageTab.resets.front, .resets); XCTAssertEqual(EuclideousPageTab.fill.front, .fill); XCTAssertEqual(EuclideousPageTab.alt.front, .alt)
     }
     func testTheSixSegmentsAtTheReferenceWidths() {
         let land = euclideousLaneStripLayout(width: 769.33), port = euclideousLaneStripLayout(width: 782)
-        XCTAssertEqual(land.segments.count, 9); XCTAssertEqual(land.segmentWidth, 74.59, accuracy: 0.01); XCTAssertEqual(port.segmentWidth, 76.0, accuracy: 0.01)   // ANSWER removed (2026-11-25); VELOCITY added (2026-12-08): 9 MELODIC tabs
+        XCTAssertEqual(land.segments.count, 10); XCTAssertEqual(land.segmentWidth, 66.83, accuracy: 0.01); XCTAssertEqual(port.segmentWidth, 68.1, accuracy: 0.01)   // GATE TAB (2026-12-09): 10 MELODIC tabs   // ANSWER removed (2026-11-25); VELOCITY added (2026-12-08): 9 MELODIC tabs
         XCTAssertFalse(land.clustersVisible); XCTAssertFalse(port.clustersVisible)   // 8 tabs → segments below the 96 cluster floor at the reference
         XCTAssertFalse(euclideousLaneStripLayout(width: 660).clustersVisible)
         // at 8 tabs the reference segment (84.29) is BELOW the 96 cluster floor by design — the clusters hide and `.laneStrip` fires (LaneViewStripTests / PageLayoutTests pin this); the labels still fit (widest "EUCLID"/"RESETS" ≈ 50 pt; LANE MODE → MODE 2026-11-26).

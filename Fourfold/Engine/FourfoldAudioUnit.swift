@@ -338,6 +338,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func pollEmitterIndexPacked() -> UInt32 { kernel.emitterIndexPacked() }   // EMITTER RATCHET §3.10: rides the existing 30 Hz fast poll (no array copy — nothing for the render thread to copy-on-write)
     func pollEmitterVelIndexPacked() -> UInt32 { kernel.emitterVelIndexPacked() }
     func pollDrumLiveVel() -> (vel: UInt64, kitNotes: UInt32, notes: UInt64) { kernel.drumLiveVelPacked() }   // DRUM VELOCITY TAB §2.6: same 30 Hz poll   // VELOCITY tab (2026-11-03): same 30 Hz poll
+    func pollDrumLiveGate() -> UInt64 { kernel.drumLiveGatePacked() }   // GATE TAB §2.6: same 30 Hz poll
     func pollEmitterCCValuePacked() -> UInt32 { kernel.emitterCCValuePacked() }   // CC tab (Nov 2026): same 30 Hz poll
     func uiEuclideousLocks() -> [EuclideousLaneLock] { document.euclideousLocksResolved }
     // FOURFOLD SETTINGS (2026-10-15 ferry): MIDI IN tab's channel mask + CLOCK tab's host-stop behaviour.
@@ -600,6 +601,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let keepFxCounts = document.euclideousFxCounts   // RATCH tab ferry (2026-10-28): rig setting, kept across a preset load (§7.3)
         let keepCanonEntry = document.euclideousCanonEntry   // CHORD CANON ferry (2026-10-31): rig setting, kept across a preset load
         let keepSameNoteGuard = document.euclideousSameNoteGuard   // SAME-NOTE GAP GUARD (2026-10-31): rig setting, kept across a preset load
+        let keepMinNote = document.minNoteMs   // GATE TAB §5.3 (decision 7): MIN NOTE is a settings-page value, kept across a preset load
         editDocument {
             $0 = fp.make(); $0.migrateLegacyRoutingIfNeeded()   // migrate is a no-op for v4 builders
             $0.normalizeSourcesAtLoad()                           // INPUTS + HARMONY §1.3: a factory preset opens with its lanes' own sources, the switches true
@@ -615,6 +617,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             $0.euclideousFxCounts = keepFxCounts
             $0.euclideousCanonEntry = keepCanonEntry
             $0.euclideousSameNoteGuard = keepSameNoteGuard
+            $0.minNoteMs = keepMinNote
         }
         clearPendingBuild()   // K2: the new doc carries its own BUILD state — drop the outgoing session's stale pending
         currentPresetName = name
@@ -673,6 +676,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let keepFxCounts = document.euclideousFxCounts   // RATCH tab ferry (2026-10-28): rig setting (§7.3)
         let keepCanonEntry = document.euclideousCanonEntry   // CHORD CANON ferry (2026-10-31): rig setting
         let keepSameNoteGuard = document.euclideousSameNoteGuard   // SAME-NOTE GAP GUARD (2026-10-31): rig setting
+        let keepMinNote = document.minNoteMs   // GATE TAB §5.3
         editDocument {                       // one undoable step
             $0 = doc
             $0.euclideousMidiInChannelMask = keepMidiInMask
@@ -683,6 +687,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             $0.euclideousFxCounts = keepFxCounts
             $0.euclideousCanonEntry = keepCanonEntry
             $0.euclideousSameNoteGuard = keepSameNoteGuard
+            $0.minNoteMs = keepMinNote
         }
         clearPendingBuild()                  // K2: drop the outgoing session's stale BUILD pending (the preset carries its own)
         currentPresetName = PresetStore.sanitize(name)

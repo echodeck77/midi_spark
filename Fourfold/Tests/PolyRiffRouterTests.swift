@@ -19,6 +19,9 @@ final class PolyRiffRouterTests: XCTestCase {
         var l = EuclidLine(target: 0, pulses: 4, steps: 4)
         l.gate = gate; l.velocityAbsolute = 90; l.rate = .r1_4; l.useRiff = true; l.riffOn = true; l.sourceMode = .midi; l.notesOn = true; l.litNotes = 0
         l.riffAdvanceEvery = every; l.riffDir = dir; l.riffLength = length; l.riffStride = stride; l.riffAdvanceStep = step; l.riffInvert = invert; l.melodyTranspose = transpose; l.riffRotate = shift
+        // GATE TAB (Paul 2026-12-09): POLY keeps its built length with "GATE × a segment" → min(gate length, segment). These lanes hit every beat, so a gate
+        // length of `gate` beats (the nearest stop) reproduces the old GATE × one gap: 0.5 → 1/8.
+        let st = euclideousGateNearestStop(beats: gate, beatsPerBar: 4); l.riffGateShort = st; l.riffGateLong = st
         return l
     }
     private func box(_ lines: [EuclidLine], poly: EuclideousPolyRiff?, on: Bool = true, mono: [Int] = [1, 2, 3, 4, 5, 6, 7, 8], fx: EuclideousFX = EuclideousFX()) -> SnapshotBox {
@@ -133,11 +136,12 @@ final class PolyRiffRouterTests: XCTestCase {
             // notes at rank 1 every `len` columns, each `len` long (never touching the next); the walk of length 16 reaches them all
             let spaced = EuclideousPolyRiff(notes: stride2(len))
             let e = run(box([lane(gate: gate, every: every, dir: dir, stride: stride)], poly: spaced), beats: 24)
-            let expected = Double((len - 1) * every) + gate
+            let gb = euclideousGateNearestStop(beats: gate, beatsPerBar: 4).beats(beatsPerBar: 4)
+            let expected = Double((len - 1) * every) + min(gb, 1)   // GATE TAB: the last segment rings min(gate length, the 1-beat gap)
             let ss = soundings(e, 48)
             XCTAssertFalse(ss.isEmpty, "\(dir) stride \(stride) every \(every) len \(len)")
             // a strike that is followed by a re-strike of the same pitch is cut by it; the LAST strike of each run of consecutive hits rings its full length
-            let rings = ss.map { Double($0.off - $0.on) / Double(beat) }
+            let rings = ss.filter { $0.off >= 0 }.map { Double($0.off - $0.on) / Double(beat) }   // the stop flush's offs carry a negative sentinel
             XCTAssertTrue(rings.contains { abs($0 - expected) < 0.01 }, "\(dir) stride \(stride) every \(every) len \(len) gate \(gate): rings \(rings), expected \(expected)")
             for r in rings { XCTAssertLessThanOrEqual(r, expected + 0.01, "no strike rings longer than its length") }
         } } } } }
@@ -215,8 +219,8 @@ final class PolyRiffRouterTests: XCTestCase {
         var checked = 0
         for s in longs.prefix(3) {
             guard let i = times.firstIndex(where: { abs($0 - s.on) <= 2 }), i + 4 < times.count else { continue }
-            let want = Double(times[i + 3]) + 0.5 * Double(times[i + 4] - times[i + 3])
-            XCTAssertEqual(Double(s.off), want, accuracy: 4, "a length-4 note rings 3 hits on, then gate × the gap after that one (hit times \(times[i...i + 4]))")
+            let want = Double(times[i + 3]) + min(0.5 * Double(beat), Double(times[i + 4] - times[i + 3]))   // GATE TAB: min(gate length 1/8, the gap)
+            XCTAssertEqual(Double(s.off), want, accuracy: 4, "a length-4 note rings 3 hits on, then min(gate length, the gap after that one) (hit times \(times[i...i + 4]))")
             XCTAssertGreaterThan(Double(s.off - s.on), Double(l.steps) * 4 * Double(beat) / 8 * 4, "…which here is longer than the old scan's tick cap (cycleLen × (n + 1) steps)")
             checked += 1
         }
@@ -434,7 +438,7 @@ final class PolyRiffRouterTests: XCTestCase {
                          stride: Int(rng.next() % 5) + 1, shift: Int(rng.next() % 16))
             let e = run(box([l], poly: poly), beats: 40)
             let cfg = euclideousWalkLaneConfig(lane: 0, lines: [l], cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8, riffColumns: 16)!
-            let hits = euclideousLaneRollHits(cfg: cfg, windowStart: 0, windowBeats: 30, minGateBeats: 0.01, poly: PolyRiffSnap(poly, on: true)) { c, _ in poly.topRanks[c] }   // the roll asks `euclideousPolyTrigger` per hit, as the Router does
+            let hits = euclideousLaneRollHits(cfg: cfg, windowStart: 0, windowBeats: 30, minGateBeats: 0.01, poly: PolyRiffSnap(poly, on: true), gateLen: { _ in l.riffGateShort!.beats(beatsPerBar: 4) }) { c, _ in poly.topRanks[c] }   // the roll asks `euclideousPolyTrigger` per hit, as the Router does
             let sounded = hits.filter { $0.rank >= 1 }
             // the engine's strikes in the window, keyed by (sample, pitch)
             let ons = e.ons.filter { $0.cable == 1 && $0.sample < 30 * beat - 100 }

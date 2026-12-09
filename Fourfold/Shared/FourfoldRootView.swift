@@ -210,6 +210,15 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.velocityLevels = euclideousVelocityGridStored(ng); $0.velocityGrid = nil }   // GATE TAB §1.2: the 1…4 key; the legacy 1…8 key is never written again
                                                    publish()
                                                },
+                                               gateGrid: gateGrid,
+                                               onSetGateGrid: { g, start in   // GATE TAB §4.5/§1.6: one undo step per gesture, nil stored for the default
+                                                   let ng = euclideousLevelGridResolved(g.map { UInt8(clamping: $0) }, default: euclideousGateGridDefault)
+                                                   guard ng != gateGrid else { return }
+                                                   if start { euclideousRecordUndo(coalesceKey: nil) }
+                                                   gateGrid = ng
+                                                   au?.editDocument { $0.gateGrid = euclideousGateGridStored(ng) }
+                                                   publish()
+                                               },
                                                hocketLive: meters.hocket, rollLive: meters.rolls, emitterLive: meters.emitters, emitterVelLive: meters.emitterVel, ccLive: meters.cc,
                                                lanesSeqStep: euclideousLanesSeqStep, riffsSeqStep: euclideousRiffsSeqStep,
                                                wipeEvents: euclideousWipeEvent, strikeEvents: euclideousStrikeEvent,
@@ -762,6 +771,15 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.euclideousSameNoteGuard = v }
                                                    publish()
                                                },
+                                               minNoteMs: minNoteMs,
+                                               onSetMinNoteMs: { v in   // GATE TAB §5.3/§1.6: one undo step per change; nil stored for the default
+                                                   let nv = euclideousMinNoteMsResolved(v)
+                                                   guard nv != minNoteMs else { return }
+                                                   euclideousRecordUndo(coalesceKey: nil)
+                                                   minNoteMs = nv
+                                                   au?.editDocument { $0.minNoteMs = nv == euclideousMinNoteMsDefault ? nil : nv }
+                                                   publish()
+                                               },
                                                onSetPulseLevel: { pulseLevel = max(0, min(2, $0)) },   // PULSE §7.1: a device preference (@AppStorage), not the document — no undo, no publish
                                                onOpenPresets: openPresets,
                                                reelRecording: d.playing && reelState != 2,   // the 8×8 header's own rule for the tape's red
@@ -1193,7 +1211,7 @@ struct FourfoldRootView: View {
     meters.emitters.update(packed: au.pollEmitterIndexPacked(), running: d.effectivePlaying)   // RATCH tab §3.10: each output's current pattern index, from the same 30 Hz poll (cleared while the transport is not running)
     meters.emitterVel.update(packed: au.pollEmitterVelIndexPacked(), running: d.effectivePlaying)   // VELOCITY tab (2026-11-03): each output's velocity-pattern index, same poll
     meters.cc.update(packed: au.pollEmitterCCValuePacked(), running: d.effectivePlaying)
-    let dlv = au.pollDrumLiveVel(); meters.drumVel.packed = dlv.vel; meters.drumVel.kitNotes = dlv.kitNotes; meters.drumVel.partNotes = dlv.notes   // DRUM VELOCITY TAB §2.6   // CC tab (Nov 2026): each output's current CC value, same poll
+    let dlv = au.pollDrumLiveVel(); meters.drumVel.packed = dlv.vel; meters.drumVel.kitNotes = dlv.kitNotes; meters.drumVel.partNotes = dlv.notes; meters.drumVel.gatePacked = au.pollDrumLiveGate()   // DRUM VELOCITY TAB §2.6 · GATE TAB §2.6   // CC tab (Nov 2026): each output's current CC value, same poll
     let ss = au.pollEuclideousSourceStatus()   // SOURCES STACK: lane-1 source status on the existing 30 Hz poll (no new timer)
     if ss != euclideousSourceStatus { euclideousSourceStatus = ss }
     let ans = au.pollEuclideousAnswerStatus()   // ANSWER: each lane's running cycle (the CYCLE row's phase bar), same 30 Hz poll

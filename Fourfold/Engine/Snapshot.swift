@@ -352,6 +352,27 @@ struct EuclideousMelVelSnap: Equatable {
     }
 }
 
+/// GATE TAB ferry (2026-12-09) §2.3: every part's gate walk and SHORT/LONG, baked on the main thread — fixed 8-entry arrays indexed lane·2 + part
+/// (part 0 = DRUM on a DRUM lane / RIFF on a MELODIC one, 1 = KIT / STACK). SHORT/LONG are stored as beats with BAR = −1 (the render thread resolves it
+/// with the host's beatsPerBar) and NEXT = +∞. Render reads only, element-wise (no allocation).
+struct EuclideousGateSnap: Equatable {
+    var dir:    [RiffDir] = [RiffDir](repeating: .forward, count: 8)
+    var every:  [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: .s16, count: 8)
+    var len:    [Int] = [Int](repeating: 8, count: 8)
+    var shift:  [Int] = [Int](repeating: 0, count: 8)
+    var stride: [Int] = [Int](repeating: 1, count: 8)
+    var flip:   [Bool] = [Bool](repeating: false, count: 8)
+    var shortBeats: [Double] = [Double](repeating: 0.25, count: 8)
+    var longBeats:  [Double] = [Double](repeating: 0.25, count: 8)
+    var hitLanes: UInt8 = 0   // lanes with a HIT gate walk (only those pay for the hit ordinal)
+    static func beats(_ s: EuclideousGateStop) -> Double { s == .bar ? -1 : s.beats(beatsPerBar: 4) }
+    mutating func set(_ i: Int, _ g: EuclideousGateWalk) {
+        dir[i] = g.walk.direction; every[i] = g.walk.every; len[i] = g.walk.length; shift[i] = g.walk.shift; stride[i] = g.walk.stride; flip[i] = g.walk.flip
+        shortBeats[i] = EuclideousGateSnap.beats(g.short); longBeats[i] = EuclideousGateSnap.beats(g.long)
+        if g.walk.every == .hit { hitLanes |= UInt8(1) << UInt8((i >> 1) & 7) }
+    }
+}
+
 struct EuclideousKitSnap: Equatable {
     var on: [Bool] = [false, false, false, false]
     var notes: [UInt8] = []   // lane*8 + rank; empty ⇒ no KIT lane
@@ -585,6 +606,9 @@ struct SnapParams {
     var gridChance: EuclideousGridChance = EuclideousGridChance()
     // KIT SOURCE (ferry 2026-11-23): the render-ready per-lane drum kit, gated to `Snap.euclideousRow`. `anyOn` false (no KIT lane — the default) ⇒ the Router skips every KIT branch, bit for bit. kitNames are UI-only and NOT here.
     var kitSnap: EuclideousKitSnap = EuclideousKitSnap()
+    var gateSnap: EuclideousGateSnap = EuclideousGateSnap()   // GATE TAB §2.3: every part's gate walk
+    var euclideousGateGrid: SIMD8<UInt8> = euclideousVelocityGridSnap(euclideousGateGridDefault)   // GATE TAB §1.1: the session gate grid
+    var euclideousMinNoteMs: Int = euclideousMinNoteMsDefault   // GATE TAB §1.5/§2.5: MIN NOTE
     var melVelSnap: EuclideousMelVelSnap = EuclideousMelVelSnap()   // VELOCITY GRID §2.3: the MELODIC lanes' RIFF/STACK velocity walks
     var euclideousLanesSeqOn: Bool = false
     var euclideousLanesSeqRate: EuclideousSeqRate = .oneBar

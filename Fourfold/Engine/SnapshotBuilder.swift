@@ -154,6 +154,8 @@ enum SnapshotBuilder {
                     sc.procs[0].restartScheduleNoAll = doc.allChainResolved.isEmpty ? sc.procs[0].restartSchedule
                         : euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
                                                        riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: [])
+                    sc.procs[0].euclideousGateGrid = euclideousVelocityGridSnap(doc.gateGridResolved)   // GATE TAB §1.1
+                    sc.procs[0].euclideousMinNoteMs = doc.minNoteMsResolved   // GATE TAB §1.5
                     sc.procs[0].euclideousVelocityGrid = euclideousVelocityGridSnap(doc.velocityGridResolved)   // VELOCITY GRID §2.1: the session velocity grid, page-level like the ALL chain
                     sc.procs[0].euclideousAllChain = doc.allChainResolved   // DRUM RIFF (2026-12-05) §2.3: the ALL-reset chain, so a DRUM lane's host-clock riff re-anchors at the latest ALL reset (empty ⇒ anchor at song position 0)
                     sc.procs[0].polyRiff = doc.polyRiffSnapResolved   // POLY RIFF (2026-10-29): page-level, no MachineParams hop — fixed-size value data for the render thread
@@ -626,6 +628,10 @@ enum SnapshotBuilder {
                 mel.set(li * 2, l.riffVelWalk); mel.set(li * 2 + 1, l.stackVelWalk)
             }
             out.melVelSnap = mel
+            // GATE TAB §2.3: every lane's two gate walks (DRUM/KIT on a DRUM lane, RIFF/STACK on a MELODIC one).
+            var gs = EuclideousGateSnap()
+            for (li, l) in kitLanes.prefix(4).enumerated() { let w = l.gateLaneWalks; gs.set(li * 2, w.first); gs.set(li * 2 + 1, w.second) }
+            out.gateSnap = gs
         }
         // LISTEN TAB preset-load safety (§4's own "(My interpretation.)"): "if a loaded preset contains a
         // loop, switch off the row that closes it." Applied ONCE here, after every lane's own fields have

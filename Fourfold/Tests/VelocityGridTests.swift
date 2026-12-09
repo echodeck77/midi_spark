@@ -115,13 +115,13 @@ final class VelocityGridPanelTests: XCTestCase {
 
     // 8. Panel tabs: MELODIC RIFF · VELOCITY · STACK, DRUM VELOCITY · KIT; RIFF and STACK as before; DRUM mode never resolves to RIFF.
     func testPanelTabs() {
-        XCTAssertEqual(euclideousRiffPanelTabs(drum: false, drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "VELOCITY", "STACK"])
-        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: false).map { $0.label(drum: true) }, ["VELOCITY", "KIT"])
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: false, drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "VEL · GATE", "STACK"])   // GATE TAB §4.1
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: false).map { $0.label(drum: true) }, ["VEL · GATE", "KIT"])
         XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: true), [.velocity, .stack, .drum])
         XCTAssertEqual(EuclideousRiffPanelTab.riff.resolved(drum: true), .velocity)
         XCTAssertEqual(EuclideousRiffPanelTab.riff.resolved(drum: false), .riff)
         XCTAssertEqual(EuclideousRiffPanelTab.stack.label(drum: false), "STACK"); XCTAssertEqual(EuclideousRiffPanelTab.riff.label(drum: false), "RIFF")
-        XCTAssertEqual(EuclideousRiffPanelTab.velocity.spoken(drum: true), "Velocity")
+        XCTAssertEqual(EuclideousRiffPanelTab.velocity.spoken(drum: true), "Velocity and gate")
         // RIFF's frames as before (RiffPanelTests pins them); the velocity grid draws in the same layout.
         let l = euclideousRiffPanelLayout(box: Self.refBoxes[0].1)
         XCTAssertEqual(l.cellW, 35.58, accuracy: 0.01); XCTAssertEqual(l.rowH, 25, accuracy: 0.01); XCTAssertEqual(l.railsTop, 270, accuracy: 0.01)

@@ -123,6 +123,7 @@ final class Kernel {
     func emitterIndexPacked() -> UInt32 { router.emitterIndexLive }
     func emitterVelIndexPacked() -> UInt32 { router.emitterVelIndexLive }
     func drumLiveVelPacked() -> (vel: UInt64, kitNotes: UInt32, notes: UInt64) { (router.drumLiveVel, router.drumLiveKitNotes, router.liveNotes) }   // VELOCITY GRID §3.2: + every part's last note   // DRUM VELOCITY TAB §2.6   // VELOCITY tab (2026-11-03): each output's velocity-pattern index for the strip's current slot
+    func drumLiveGatePacked() -> UInt64 { router.drumLiveGate }   // GATE TAB §2.6: each part's last sent length (stop index + 1, 20 = NEXT)
     func emitterCCValuePacked() -> UInt32 { router.ccValueLive }   // CC tab (Nov 2026): each output's current CC value for the trace (0xFF = none)
     func euclideousAllNotesOffRequest() { euclideousAllNotesOffRequested = true }
     // MULTI-SCENE: a clean one-shot voice flush on a scene SWITCH — closes the old scene's sounding notes so

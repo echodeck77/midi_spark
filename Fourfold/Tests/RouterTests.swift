@@ -288,7 +288,9 @@ final class RouterTests: XCTestCase {
     func testOutputMuteClampsAHeldNoteAtTheCellBoundary() {
         func firstNoteDuration(muteCellsA: UInt16) -> Double {
             var c = Machine(machineID: "gold", type: .euclid)
-            c.paramsA.euclidLines = [EuclidLine(target: 0, pulses: 1, steps: 2, noteSel: .low, rate: .r1_8, sourceMode: .midi)]   // hit on step 0 (beat 0), rest on step 1 — a DISCRETE note (not re-held): gate 0.9 × a ½-beat step ⇒ ~0.45-beat note
+            var lm = EuclidLine(target: 0, pulses: 1, steps: 2, noteSel: .low, rate: .r1_8, sourceMode: .midi)
+            lm.riffGateShort = .s8d; lm.riffGateLong = .s8d; lm.stackGateShort = .s8d; lm.stackGateLong = .s8d   // GATE TAB: a 1/8. (0.75-beat) note
+            c.paramsA.euclidLines = [lm]   // hit on step 0 (beat 0), rest on step 1 — a DISCRETE note (not re-held): gate 0.9 × a ½-beat step ⇒ ~0.45-beat note
             var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) },
                                  scenes: [{ var s = SceneState.empty(); s.cells[0][Snap.euclideousRow] = Cell(machineID: "gold", buses: [.a]); return s }()])
             st.euclideousNoteSource = .midi
@@ -311,7 +313,7 @@ final class RouterTests: XCTestCase {
             return Double(off.sample - on.sample) * (tempo / 60.0 / sr)   // → beats
         }
         let natural = firstNoteDuration(muteCellsA: 0xFFFF)
-        XCTAssertEqual(natural, 0.9, accuracy: 0.03, "unmuted: the note rings its full gate (0.9 × the 1-beat gap to the next hit, through the rest)")
+        XCTAssertEqual(natural, 0.75, accuracy: 0.03, "unmuted: the note rings its full gate length (1/8.)")
         let clamped = firstNoteDuration(muteCellsA: 0xFFFD)   // cell 1 cleared (muted)
         XCTAssertEqual(clamped, 0.25, accuracy: 0.03, "output A cell 1 muted at 1/16: the note is cut at the beat-0.25 boundary")
         XCTAssertLessThan(clamped, natural, "the mute shortens the note; the strike still begins (it starts in an audible cell)")
@@ -324,6 +326,7 @@ final class RouterTests: XCTestCase {
         var c = Machine(machineID: "gold", type: .euclid)
         var line = EuclidLine(target: 0, pulses: 1, steps: 2, noteSel: .low, rate: .r1_8, useRiff: true, sourceMode: .midi)
         line.riffOutMask = 0b0011   // the riff routes to BOTH output A and output B
+        line.riffGateShort = .s8d; line.riffGateLong = .s8d; line.stackGateShort = .s8d; line.stackGateLong = .s8d   // GATE TAB: 1/8. = 0.75 beat
         c.paramsA.euclidLines = [line]
         var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) },
                              scenes: [{ var s = SceneState.empty(); s.cells[0][Snap.euclideousRow] = Cell(machineID: "gold", buses: [.a]); return s }()])
@@ -347,7 +350,7 @@ final class RouterTests: XCTestCase {
             return Double(off.sample - on.sample) * bps
         }
         XCTAssertEqual(dur(cable: 1), 0.25, accuracy: 0.03, "output A (cell 1 muted): cut at the beat-0.25 boundary")
-        XCTAssertEqual(dur(cable: 2), 0.9,  accuracy: 0.03, "output B (unmuted): the same note rings its full gate")
+        XCTAssertEqual(dur(cable: 2), 0.75, accuracy: 0.03, "output B (unmuted): the same note rings its full gate length")
         // ALL carries A's copy (the output's channel 1 → wire 0) and B's (channel 2 → wire 1); A's ends early, B's rings on.
         let aAll = e.offs.first { $0.cable == 0 && $0.chan == 0 }, bAll = e.offs.first { $0.cable == 0 && $0.chan == 1 }
         XCTAssertNotNil(aAll, "A's ALL copy closes"); XCTAssertNotNil(bAll, "B's ALL copy closes")
@@ -361,6 +364,7 @@ final class RouterTests: XCTestCase {
             var c = Machine(machineID: "gold", type: .euclid)
             var line = EuclidLine(target: 0, pulses: 4, steps: 4, rate: .r1_16, useRiff: false, sourceMode: .midi, riffLength: 4)   // riff OFF so only the STACK plays (RING is the stack layer); r1/16 = 0.25-beat steps ⇒ a 1.0-beat, 4-hit walk cycle
             line.notesOn = true; line.setLitOrder(.derived(litNotes: 0b0000_1111, top: false, top2: false)); line.notesGate = 0.3; line.notesRing = ring ? true : nil
+            line.stackGateShort = .s32; line.stackGateLong = .s32   // GATE TAB: the stack's own length (1/32) when RING is off
             c.paramsA.euclidLines = [line]
             var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) },
                                  scenes: [{ var s = SceneState.empty(); s.cells[0][Snap.euclideousRow] = Cell(machineID: "gold", buses: [.a]); return s }()])
@@ -385,7 +389,7 @@ final class RouterTests: XCTestCase {
         }
         let onE = run(ring: true), offE = run(ring: false)
         assertNothingLeftSounding(onE); assertNothingLeftSounding(offE)   // RING self-schedules a finite off per note — nothing may strand
-        XCTAssertEqual(firstDur(offE, note: 60), 0.075, accuracy: 0.03, "RING off: rank-1 note plays its short gate (0.3 × 0.25)")
+        XCTAssertEqual(firstDur(offE, note: 60), 0.125, accuracy: 0.03, "RING off: rank-1 note plays the stack's gate length (1/32)")
         XCTAssertEqual(firstDur(onE, note: 60), 1.0, accuracy: 0.07, "RING on: rank-1 note (struck at beat 0) rings to the walk-cycle boundary at beat 1.0")
     }
 
@@ -1012,8 +1016,9 @@ final class RouterTests: XCTestCase {
     func testEuclideousOnsetsAreSampleAccurateNotQuantizedToTheRenderBlock() {
         var c = Machine(machineID: "gold", type: .euclid)
         // Paul's lane 2, verbatim from the device screenshots: 16 hits on 16 steps, rate 1/16, gate 90%.
-        c.paramsA.euclidLines = [EuclidLine(target: 0, pulses: 16, steps: 16, noteSel: .low,
-                                            gate: 0.9, enabled: true, rate: .r1_16, sourceMode: .midi)]
+        var l90 = EuclidLine(target: 0, pulses: 16, steps: 16, noteSel: .low, gate: 0.9, enabled: true, rate: .r1_16, sourceMode: .midi)
+        l90.riffGateShort = .s32; l90.riffGateLong = .s32; l90.stackGateShort = .s32; l90.stackGateLong = .s32   // GATE TAB: a 1/32 note on every 1/16
+        c.paramsA.euclidLines = [l90]
         var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) },
                              scenes: [{ var s = SceneState.empty()
                                  s.cells[0][Snap.euclideousRow] = Cell(machineID: "gold", buses: [.a])
@@ -1040,11 +1045,11 @@ final class RouterTests: XCTestCase {
         // = 2 or 3 render blocks, instead of a flat 108 = 90% of a 1/16). If note-OFFs are sample-accurate
         // here too, the gate is not broken either — both symptoms are one downstream quantisation.
         let offs = laneOffs(e).map { $0.sample }.sorted()
-        let expectedGate = 0.9 * 0.25 * 60.0 / 110.0 * 48_000.0
+        let expectedGate = 0.125 * 60.0 / 110.0 * 48_000.0   // GATE TAB: 1/32 at 110 BPM
         for (i, on) in onsets.enumerated() where i < offs.count {
             let dur = Double(offs[i] - on)
             XCTAssertEqual(dur, expectedGate, accuracy: 2.0,
-                           "note \(i) lasts \(dur) samples, expected \(expectedGate) (GATE 90% of a 1/16). "
+                           "note \(i) lasts \(dur) samples, expected \(expectedGate) (a 1/32). "
                            + "A duration that is a MULTIPLE OF 2048 (\(dur / 2048) blocks) means the note-off "
                            + "was rounded to the render-block edge.")
         }
@@ -3558,13 +3563,15 @@ final class RouterTests: XCTestCase {
         }
     }
     func testEuclideousMaskRatchetGateConfigIsNowANoOp() {
-        func onceOnly(ratchetReps: Int, gateParam: Double) -> (onset: Int64, off: Int64)? {
+        func onceOnly(ratchetReps: Int, gateParam: EuclideousGateStop) -> (onset: Int64, off: Int64)? {
             var c = Machine(machineID: "gold", type: .euclid)
             var m = EuclidLineMask()
             m.enabled = true; m.pulses = 8; m.steps = 8; m.chance = 1.0
             m.mode = .ratchet; m.ratchetMin = ratchetReps; m.ratchetMax = ratchetReps
-            c.paramsA.euclidLines = [EuclidLine(target: 0, pulses: 8, steps: 8, gate: gateParam, rate: .r1_1, useRiff: false,
-                                                 litNotes: 0b0000_0001, riffOn: false, mask: m, sourceMode: .midi)]
+            var lm = EuclidLine(target: 0, pulses: 8, steps: 8, gate: 0.5, rate: .r1_1, useRiff: false,
+                                litNotes: 0b0000_0001, riffOn: false, mask: m, sourceMode: .midi)
+            lm.riffGateShort = gateParam; lm.riffGateLong = gateParam; lm.stackGateShort = gateParam; lm.stackGateLong = gateParam   // GATE TAB: the length is the gate walk's
+            c.paramsA.euclidLines = [lm]
             var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) },
                                   scenes: [{ var s = SceneState.empty(); s.cells[0][Snap.euclideousRow] = Cell(machineID: "gold", buses: [.a]); return s }()])
             st.euclideousNoteSource = .midi
@@ -3581,11 +3588,12 @@ final class RouterTests: XCTestCase {
         // A "4-repeat ratchet" config now produces exactly ONE onset/offset pair for the tick — never 4 —
         // and GATE sizes that ONE note directly against its own full step length (1 beat @ r1_1), exactly
         // as an unratcheted hit would, confirming the ratchet's own repeat-subdivision math never runs.
-        guard let g30 = onceOnly(ratchetReps: 4, gateParam: 0.3), let g70 = onceOnly(ratchetReps: 4, gateParam: 0.7) else {
+        guard let g30 = onceOnly(ratchetReps: 4, gateParam: .s8), let g70 = onceOnly(ratchetReps: 4, gateParam: .s4d) else {
             return XCTFail("expected exactly one onset/offset pair per tick now that ratchet is inert")
         }
         let dur30 = g30.off - g30.onset, dur70 = g70.off - g70.onset
-        XCTAssertNotEqual(dur30, dur70, "GATE still determines the note's own length directly — 30% vs 70% of one full step must differ")
+        XCTAssertNotEqual(dur30, dur70, "the gate length still determines the note's own length directly — 1/8 vs 1/4. must differ")
+        XCTAssertEqual(Double(dur30), 12_000, accuracy: 2); XCTAssertEqual(Double(dur70), 36_000, accuracy: 2)   // 1/8 = 0.5 beat, 1/4. = 1.5 beats
         XCTAssertLessThan(dur30, dur70, "a smaller GATE must still produce a shorter note")
     }
 
@@ -3594,8 +3602,10 @@ final class RouterTests: XCTestCase {
     func testEuclideousGateAt50PercentMeasuresAgainstTheRealNextHit() {
         var c = Machine(machineID: "gold", type: .euclid)
         c.paramsA.euclideousRiff = EuclideousRiff(steps: 3, ranks: [1, 2, 3])
-        c.paramsA.euclidLines = [EuclidLine(pulses: 3, steps: 8, gate: 0.5, rate: .r1_16, useRiff: true, riffOn: true,
-                                             mask: EuclidLineMask(), sourceMode: .midi, riffLength: 3)]
+        var l50 = EuclidLine(pulses: 3, steps: 8, gate: 0.5, rate: .r1_16, useRiff: true, riffOn: true,
+                             mask: EuclidLineMask(), sourceMode: .midi, riffLength: 3)
+        l50.riffGateShort = .next; l50.riffGateLong = .next   // GATE TAB §2.4: NEXT — each note ends exactly at the REAL next hit (was: GATE 50 % of that gap)
+        c.paramsA.euclidLines = [l50]
         var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) },
                               scenes: [{ var s = SceneState.empty(); s.cells[0][Snap.euclideousRow] = Cell(machineID: "gold", buses: [.a]); return s }()])
         st.euclideousNoteSource = .midi
@@ -3609,14 +3619,14 @@ final class RouterTests: XCTestCase {
         run(SnapshotBuilder.build(keeping: st), chord([60, 64, 67]), beats: 2.2, into: e, forceColumn: 0)
         assertNothingLeftSounding(e)
         let onsFor: (UInt8) -> [Int64] = { note in e.ons.filter { $0.cable == 1 && $0.note == note }.map { $0.sample }.sorted() }
-        let offsFor: (UInt8) -> [Int64] = { note in e.offs.filter { $0.cable == 1 && $0.note == note }.map { $0.sample }.sorted() }
+        let offsFor: (UInt8) -> [Int64] = { note in e.offs.filter { $0.cable == 1 && $0.note == note && $0.sample >= 0 }.map { $0.sample }.sorted() }   // the stop flush stamps its offs at a negative sentinel
         let on1 = onsFor(60)[0], off1 = offsFor(60)[0]
         let on2 = onsFor(64)[0], off2 = offsFor(64)[0]
         let on3 = onsFor(67)[0], off3 = offsFor(67)[0]
         let on1Next = onsFor(60)[1]   // the cycle wraps: hit3 (tick8) replays rank1 = note 60 again
-        XCTAssertEqual(Double(off1 - on1), Double(on2 - on1) * 0.5, accuracy: 2, "1.5 of 3 steps: 50% of the REAL gap to the next hit")
-        XCTAssertEqual(Double(off2 - on2), Double(on3 - on2) * 0.5, accuracy: 2, "1.5 of 3 steps")
-        XCTAssertEqual(Double(off3 - on3), Double(on1Next - on3) * 0.5, accuracy: 2, "1 of 2 steps: the wrap across the end of the cycle")
+        XCTAssertEqual(Double(off1 - on1), Double(on2 - on1), accuracy: 2, "3 steps: NEXT ends at the REAL next hit")
+        XCTAssertEqual(Double(off2 - on2), Double(on3 - on2), accuracy: 2, "3 steps")
+        XCTAssertEqual(Double(off3 - on3), Double(on1Next - on3), accuracy: 2, "2 steps: the wrap across the end of the cycle")
     }
 
     func testEuclideousGateAt100PercentEndsExactly10msAfterTheNextHit() {
@@ -3731,8 +3741,10 @@ final class RouterTests: XCTestCase {
         // pool — "rank2" would resolve to pool[1]=64, not 67 (caught via an RTCDEBUG trace after a first
         // draft literally wrote `2` expecting "the third pool note," not "the second").
         c.paramsA.euclideousRiff = EuclideousRiff(steps: 3, ranks: [1, 0, 3])
-        c.paramsA.euclidLines = [EuclidLine(pulses: 3, steps: 8, gate: 0.6, rate: .r1_16, useRiff: true, riffOn: true,
-                                             mask: EuclidLineMask(), sourceMode: .midi, riffOnRest: .tie, riffLength: 3)]
+        var l60 = EuclidLine(pulses: 3, steps: 8, gate: 0.6, rate: .r1_16, useRiff: true, riffOn: true,
+                             mask: EuclidLineMask(), sourceMode: .midi, riffOnRest: .tie, riffLength: 3)
+        l60.riffGateShort = .s16; l60.riffGateLong = .s16
+        c.paramsA.euclidLines = [l60]
         var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) },
                               scenes: [{ var s = SceneState.empty(); s.cells[0][Snap.euclideousRow] = Cell(machineID: "gold", buses: [.a]); return s }()])
         st.euclideousNoteSource = .midi
@@ -3750,9 +3762,10 @@ final class RouterTests: XCTestCase {
         let stepSamples = 0.25 * samplesPerBeat
         // E(3,8): hits at ticks 0,3,6 — gap hit0→hit1(tie) = 3 steps (UNSCALED), gap hit1→hit2 = 3 steps
         // (the FOLLOWING gap, scaled by GATE 0.6) — ferry §3.1's own literal formula.
-        let expected = 3 * stepSamples + 0.6 * (3 * stepSamples)
+        // GATE TAB (Paul 2026-12-09): the built TIE with "GATE × the gap following it" → min(the gate length, that gap): 1/16 = one step here
+        let expected = 3 * stepSamples + min(0.25 * samplesPerBeat, 3 * stepSamples)
         XCTAssertEqual(Double(note1Off - note1On), expected, accuracy: 4,
-                       "TIE: length = the full gap up to the tied hit, plus GATE × the gap following it")
+                       "TIE: length = the full gap up to the tied hit, plus min(gate length, the gap following it)")
         XCTAssertEqual(Double(note2On - note1On), 6 * stepSamples, accuracy: 4, "sanity: hit2 really lands 6 steps after hit0")
     }
 
@@ -4609,28 +4622,28 @@ final class RouterTests: XCTestCase {
     private let mixPresetGolden: [String: (UInt64, Int)] = [
         // RE-PINNED 2026-11-22 for the 22-preset roster (preset redesign b22ef71/c2788bf/943a7e3), engine unchanged:
         // rebuilt ARPEGGIO LADDER / KOTEKAN / PING-PONG LEAD / SCALE WALK re-captured, the new presets added, retired names dropped.
-        "ARPEGGIO LADDER": (17507764429044057921, 534),
-        "CANON": (17225570131620228913, 534),
-        "CHORD ARP": (18169036232036807009, 280),
-        "COLOUR CHORDS": (17654651548476927897, 280),
-        "FILL RUN": (10006916512454304553, 104),
-        "FIVE ON EIGHT": (3561875688947166997, 178),
-        "HELD CHORDS": (7044908563333674129, 34),
-        "HELD RIFF": (15061388544242261625, 40),
-        "KOTEKAN": (9886034541687801525, 148),
-        "MIRROR LINE": (13143242544839820913, 214),
-        "PARALLEL FIFTH": (17628804973254119921, 214),
-        "PING-PONG LEAD": (4218359815117655473, 248),
-        "REHARMONIZE": (11197936617274105553, 280),
-        "RESTART SHIFT": (83723384704154625, 104),
-        "REVERSE READ": (16158148213219670117, 180),
-        "RIFF LEAD": (16788483917554252641, 120),
-        "ROOT FOLLOW": (13815023496040565321, 120),
-        "SCALE WALK": (8678954877988990313, 164),
-        "STACK ARP": (7042773498625994969, 280),
-        "STRIDE HARMONY": (15855500624376998265, 214),
-        "STUTTER WALK": (5110411729176797201, 376),
-        "TILT PHRASE": (3062272639467697521, 104),
+        "ARPEGGIO LADDER": (11351466442906219161, 534),
+        "CANON": (7844037480851880185, 534),
+        "CHORD ARP": (6791475927262670817, 280),
+        "COLOUR CHORDS": (2951052902061124281, 280),
+        "FILL RUN": (9597246370136819241, 104),
+        "FIVE ON EIGHT": (4652338685144370225, 178),
+        "HELD CHORDS": (897139569007794769, 34),
+        "HELD RIFF": (11471058288385389545, 40),
+        "KOTEKAN": (2872974386041391349, 148),
+        "MIRROR LINE": (7080568139063732409, 214),
+        "PARALLEL FIFTH": (11197346585424283097, 214),
+        "PING-PONG LEAD": (162689743619731849, 248),
+        "REHARMONIZE": (918805825963919761, 280),
+        "RESTART SHIFT": (2005113798984825281, 104),
+        "REVERSE READ": (11038171243717288885, 180),
+        "RIFF LEAD": (16373525669443148713, 120),
+        "ROOT FOLLOW": (16686887257617031233, 120),
+        "SCALE WALK": (13936848050488648017, 164),
+        "STACK ARP": (14362928697641401393, 280),
+        "STRIDE HARMONY": (11030290024478016121, 214),
+        "STUTTER WALK": (17437378023887660865, 376),
+        "TILT PHRASE": (3643546670810025889, 104),
     ]
     func testEveryFactoryPresetRendersTheSameNoteStreamAsBeforeThePerPitchGateEngine() {
         XCTAssertEqual(EuclideousPresets.all.count, 22)
@@ -4656,28 +4669,28 @@ final class RouterTests: XCTestCase {
     private let mixPresetGolden32Bar: [String: (UInt64, Int)] = [
         // RE-PINNED 2026-11-22 for the 22-preset roster (preset redesign b22ef71/c2788bf/943a7e3), engine unchanged:
         // rebuilt ARPEGGIO LADDER / KOTEKAN / PING-PONG LEAD / SCALE WALK re-captured, the new presets added, retired names dropped.
-        "ARPEGGIO LADDER": (256353025541823609, 2118),
-        "CANON": (15204780950593357337, 2118),
-        "CHORD ARP": (16841334467953986889, 1102),
-        "COLOUR CHORDS": (10352096757987299113, 1102),
-        "FILL RUN": (1638056953253202721, 398),
-        "FIVE ON EIGHT": (17553614113513035749, 696),
-        "HELD CHORDS": (12832690856302556713, 118),
-        "HELD RIFF": (9191554228207837049, 142),
-        "KOTEKAN": (16823226400006512661, 580),
-        "MIRROR LINE": (16721895753020550433, 838),
-        "PARALLEL FIFTH": (18263263351990401969, 838),
-        "PING-PONG LEAD": (17014208109823195513, 974),
-        "REHARMONIZE": (17517761124646105921, 1102),
-        "RESTART SHIFT": (9095180156002142225, 398),
-        "REVERSE READ": (4009859248705824481, 708),
-        "RIFF LEAD": (8152728176417774425, 462),
-        "ROOT FOLLOW": (12337628969664805241, 462),
-        "SCALE WALK": (8807159986568892681, 644),
-        "STACK ARP": (16130641568170538433, 1102),
-        "STRIDE HARMONY": (1939724601681602905, 838),
-        "STUTTER WALK": (16914819760861502097, 1486),
-        "TILT PHRASE": (106196684758316305, 398),
+        "ARPEGGIO LADDER": (5612216812043268097, 2118),
+        "CANON": (2147363618587814881, 2118),
+        "CHORD ARP": (11548524817276614769, 1102),
+        "COLOUR CHORDS": (16861406758611461345, 1102),
+        "FILL RUN": (3617642404065062265, 398),
+        "FIVE ON EIGHT": (16943291805188838777, 696),
+        "HELD CHORDS": (7629735152555676921, 118),
+        "HELD RIFF": (6272010696578812017, 142),
+        "KOTEKAN": (12712758311967789045, 580),
+        "MIRROR LINE": (6936118813825782985, 838),
+        "PARALLEL FIFTH": (12610635562089639641, 838),
+        "PING-PONG LEAD": (18228356579780411345, 974),
+        "REHARMONIZE": (9820593249376986777, 1102),
+        "RESTART SHIFT": (2332725970236925441, 398),
+        "REVERSE READ": (3755685663441241165, 708),
+        "RIFF LEAD": (14726775910382330593, 462),
+        "ROOT FOLLOW": (1094630915843362433, 462),
+        "SCALE WALK": (17053184473434092201, 644),
+        "STACK ARP": (4124228417436935561, 1102),
+        "STRIDE HARMONY": (8776581670051738377, 838),
+        "STUTTER WALK": (16660822583943278273, 1486),
+        "TILT PHRASE": (6254961171947735409, 398),
     ]
     func testEveryFactoryPresetRendersTheSameNoteStreamOver32BarsBeforeRestartChains() {
         XCTAssertEqual(EuclideousPresets.all.count, 22)
@@ -4807,8 +4820,8 @@ final class RouterTests: XCTestCase {
     /// unchanged (same hits land, just on different pitches); only the hashes moved.
     /// RECAPTURED (PENDULUM retired, 2026-11-07): the matrix's PENDULUM rows now play as PING-PONG, so the hashes moved again — same hits, a different walk (the counts stand).
     private let riffWalkComboGolden: [String: (UInt64, Int)] = [
-        "harness": (699396146964160373, 2624),
-        "second": (7135311316224948301, 1600)
+        "harness": (12828399884303456981, 2624),
+        "second": (12238566032341906429, 1600)
     ]
     func testRiffWalkComboMatrixBeforeAdvanceEvery() {
         let harness = riffWalkComboMetaHash { riffWalkHarnessLine(dir: $0, adv: $1, stride: $2, len: $3, shift: $4) }
@@ -4822,9 +4835,9 @@ final class RouterTests: XCTestCase {
     /// GOLDEN: ON REST SKIP/FILL/TIE on a riff with real rests (ranks [5, 0, 3, 0, 0, 7, 0, 2]), harness
     /// lane, FWD/ADV HIT/STRIDE 1/LEN 8/SHIFT 0, over 8 passes. CAPTURED on origin/main a49907b.
     private let riffWalkOnRestGolden: [String: (UInt64, Int)] = [
-        "SKIP": (5198820605517400049, 21),
-        "FILL": (5198820605517400049, 21),   // identical to SKIP today — confirms FILL contributes no riff pitch of its own (MIX ferry Q1)
-        "TIE": (2358594927737065278, 21)
+        "SKIP": (9676247457125818209, 21),
+        "FILL": (9676247457125818209, 21),   // identical to SKIP today — confirms FILL contributes no riff pitch of its own (MIX ferry Q1)
+        "TIE": (4698708948751596510, 21)
     ]
     func testRiffWalkOnRestBeforeAdvanceEveryAndRepeat() {
         let beats = 8 * 4.0 + 0.5
@@ -4991,6 +5004,7 @@ final class RouterTests: XCTestCase {
         func rank5NoteOff(onRest: EuclidRiffOnRest) -> Int64? {
             var l = EuclidLine(target: 0, pulses: 8, steps: 8, rate: .r1_8, useRiff: true, litNotes: 0, riffOn: true, sourceMode: .midi, riffLength: 8)
             l.riffOnRest = onRest; l.riffAdvanceEvery = 2
+            if onRest == .tie { l.riffGateShort = .s4; l.riffGateLong = .s4 }   // GATE TAB (Paul 2026-12-09): TIE = the gap + min(gate length, the tied span) — a 1/4 covers the 1-beat rest run
             let e = RecordingEmitter()
             mixRun(mixBox(l, ranks: ranks), beats: 4.5, into: e)
             assertNothingLeftSounding(e)
@@ -5021,6 +5035,7 @@ final class RouterTests: XCTestCase {
     func testLongPingTieReachesAcrossFiftySixRestHits() {
         var l = EuclidLine(target: 0, pulses: 8, steps: 8, rate: .r1_8, useRiff: true, litNotes: 0, riffOn: true, sourceMode: .midi, riffLength: 8)
         l.riffDir = .pingpong; l.riffAdvanceEvery = 4; l.riffOnRest = .tie
+        l.riffGateShort = .next; l.riffGateLong = .next   // GATE TAB: NEXT ⇒ min(∞, the tied span) — the TIE holds the whole rest run
         let ranks = [3, 0, 0, 0, 0, 0, 0, 0]
         let e = RecordingEmitter()
         mixRun(mixBox(l, ranks: ranks), beats: 32.5, into: e)
@@ -5153,22 +5168,27 @@ final class RouterTests: XCTestCase {
     }
     /// One lane: `pulses`-of-4 hits at 1/4 rate (one step = one beat), the riff always reading rank 5 (55), the lit mask on rank 1 (48).
     private func mixLine(pulses: Int, gate: Double, notesGate: Double?, vel: Int = 90, notesVelocity: Int? = nil, litNotes: UInt8 = 0b0000_0001,
-                         riffOn: Bool = true, notesOn: Bool = true, mask: EuclidLineMask? = nil) -> EuclidLine {
-        EuclidLine(target: 0, pulses: pulses, steps: 4, gate: gate, velocityAbsolute: vel, rate: .r1_4, useRiff: true, litNotes: litNotes, riffOn: riffOn,
-                   mask: mask, sourceMode: .midi, riffLength: 1, notesOn: notesOn, notesGate: notesGate, notesVelocity: notesVelocity)
+                         riffOn: Bool = true, notesOn: Bool = true, mask: EuclidLineMask? = nil,
+                         riffLen: EuclideousGateStop? = nil, stackLen: EuclideousGateStop? = nil) -> EuclidLine {
+        var l = EuclidLine(target: 0, pulses: pulses, steps: 4, gate: gate, velocityAbsolute: vel, rate: .r1_4, useRiff: true, litNotes: litNotes, riffOn: riffOn,
+                           mask: mask, sourceMode: .midi, riffLength: 1, notesOn: notesOn, notesGate: notesGate, notesVelocity: notesVelocity)
+        // GATE TAB §2.3 (2026-12-09): a part's length is its gate walk's (SHORT = LONG ⇒ one length); MIX GATE is no longer read
+        if let r = riffLen { l.riffGateShort = r; l.riffGateLong = r }
+        if let st = stackLen { l.stackGateShort = st; l.stackGateLong = st }
+        return l
     }
 
-    // §9.6 — on one hit the riff pitch and the lit notes end at their OWN gates (gap to the next hit = 4 beats = 96 000 samples).
+    // §9.6 → GATE TAB §2.3 — on one hit the riff pitch and the lit notes end at their OWN parts' gate lengths (gap to the next hit = 4 beats); MIX GATE is not read.
     func testMixRiffPitchAndLitNotesEndAtTheirOwnGates() {
         let e = RecordingEmitter()
-        mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: 0.25)), beats: 5, into: e)
-        XCTAssertEqual(Double(mixLength(e, 55) ?? 0), 0.5 * 96_000, accuracy: 6, "the riff pitch ends at GATE (50% of the gap)")
-        XCTAssertEqual(Double(mixLength(e, 48) ?? 0), 0.25 * 96_000, accuracy: 6, "the lit note ends at ITS gate (25%)")
+        mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: 0.25, riffLen: .s2, stackLen: .s4)), beats: 5, into: e)
+        XCTAssertEqual(Double(mixLength(e, 55) ?? 0), 2 * 24_000, accuracy: 6, "the riff pitch ends at the RIFF gate walk's length (1/2)")
+        XCTAssertEqual(Double(mixLength(e, 48) ?? 0), 1 * 24_000, accuracy: 6, "the lit note ends at the STACK's (1/4)")
         assertNothingLeftSounding(e)
-        // not parted (notesGate nil): both layers still read the lane's GATE — exactly the old behaviour
+        // the defaults (SHORT = LONG = 1/16) whatever MIX GATE says
         let old = RecordingEmitter()
         mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: nil)), beats: 5, into: old)
-        XCTAssertEqual(Double(mixLength(old, 55) ?? 0), 0.5 * 96_000, accuracy: 6); XCTAssertEqual(Double(mixLength(old, 48) ?? 0), 0.5 * 96_000, accuracy: 6, "nil ⇒ the lit note follows GATE")
+        XCTAssertEqual(Double(mixLength(old, 55) ?? 0), 6_000, accuracy: 6); XCTAssertEqual(Double(mixLength(old, 48) ?? 0), 6_000, accuracy: 6, "MIX GATE no longer sets a length")
         // PLAY AS ROWS (2026-11-11): the TOP / TOP 2 gate check is retired — those lit positions are gone from the three-chains model (the RANKS row is 1…8 only).
     }
     // §9.6 — per-layer LEGATO: a notes gate of exactly 100% holds the lit notes while the riff retriggers at 60%, and the reverse.
@@ -5187,10 +5207,10 @@ final class RouterTests: XCTestCase {
     // §9.6 — a collision (riff and a lit note on the SAME pitch) sounds once, at the riff's gate and velocity.
     func testMixCollisionSoundsOnceAtTheRiffsGateAndVelocity() {
         let e = RecordingEmitter()
-        mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: 0.25, vel: 90, notesVelocity: 40, litNotes: 0b0001_0000)), beats: 5, into: e)   // lit rank 5 = 55 = the riff pitch
+        mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: 0.25, vel: 90, notesVelocity: 40, litNotes: 0b0001_0000, riffLen: .s2, stackLen: .s4)), beats: 5, into: e)   // lit rank 5 = 55 = the riff pitch
         let ons = e.ons.filter { $0.cable == 1 }
         XCTAssertEqual(ons.count, 2, "one pitch per hit (hits at beats 0 and 4), not two"); XCTAssertTrue(ons.allSatisfy { $0.note == 55 && $0.vel == 90 }, "the riff's velocity wins")
-        XCTAssertEqual(Double(mixLength(e, 55) ?? 0), 0.5 * 96_000, accuracy: 6, "the riff's gate wins")
+        XCTAssertEqual(Double(mixLength(e, 55) ?? 0), 2 * 24_000, accuracy: 6, "the riff's gate length wins")
         assertNothingLeftSounding(e)
     }
     // §9.6 — once pinned, the notes velocity ignores a VEL change; unpinned it still reads VEL + the legacy offset.
@@ -5209,36 +5229,37 @@ final class RouterTests: XCTestCase {
     func testMixMaskAddedChordNotesTakeTheirSourceLayersGate() {
         var m = EuclidLineMask(); m.enabled = true; m.pulses = 2; m.steps = 2; m.chance = 1; m.mode = .chord; m.chordA = 2; m.chordB = 4
         let withRiff = RecordingEmitter()
-        mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: 0.25, litNotes: 0b0000_0001, mask: m)), beats: 5, into: withRiff, maskOn: true)
+        mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: 0.25, litNotes: 0b0000_0001, mask: m, riffLen: .s2, stackLen: .s4)), beats: 5, into: withRiff, maskOn: true)
         let extrasA = Set(withRiff.ons.filter { $0.cable == 1 }.map { $0.note }).subtracting([55, 48])
         XCTAssertFalse(extrasA.isEmpty, "the CHORD mask added notes")
-        for n in extrasA { XCTAssertEqual(Double(mixLength(withRiff, n) ?? 0), 0.5 * 96_000, accuracy: 6, "extra \(n): the riff pitch it comes from sets its gate") }
-        XCTAssertEqual(Double(mixLength(withRiff, 48) ?? 0), 0.25 * 96_000, accuracy: 6, "the lit note keeps the notes gate")
+        for n in extrasA { XCTAssertEqual(Double(mixLength(withRiff, n) ?? 0), 2 * 24_000, accuracy: 6, "extra \(n): the riff pitch it comes from sets its gate length") }
+        XCTAssertEqual(Double(mixLength(withRiff, 48) ?? 0), 1 * 24_000, accuracy: 6, "the lit note keeps the stack's")
         assertNothingLeftSounding(withRiff)
         let litOnly = RecordingEmitter()
-        mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: 0.25, litNotes: 0b0000_0001, riffOn: false, mask: m)), beats: 5, into: litOnly, maskOn: true)
+        mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: 0.25, litNotes: 0b0000_0001, riffOn: false, mask: m, riffLen: .s2, stackLen: .s4)), beats: 5, into: litOnly, maskOn: true)
         let extrasB = Set(litOnly.ons.filter { $0.cable == 1 }.map { $0.note }).subtracting([48])
         XCTAssertFalse(extrasB.isEmpty)
-        for n in extrasB { XCTAssertEqual(Double(mixLength(litOnly, n) ?? 0), 0.25 * 96_000, accuracy: 6, "extra \(n): no riff pitch on this hit, so the notes layer's gate") }
+        for n in extrasB { XCTAssertEqual(Double(mixLength(litOnly, n) ?? 0), 1 * 24_000, accuracy: 6, "extra \(n): no riff pitch on this hit, so the stack's gate length") }
         assertNothingLeftSounding(litOnly)
     }
     // §9.6 (seam) — RATCHET repeats each pitch at (sub / nRep) × ITS OWN gate.
     func testMixRatchetRepeatsEachPitchAtItsOwnGate() {
         var m = EuclidLineMask(); m.enabled = true; m.pulses = 2; m.steps = 2; m.chance = 1; m.mode = .ratchet; m.ratchetMin = 2; m.ratchetMax = 2
         let e = RecordingEmitter()
-        mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: 0.25, mask: m)), beats: 5, into: e, maskOn: true)
-        XCTAssertEqual(Double(mixLength(e, 55) ?? 0), (1.0 / 2) * 0.5 * 24_000, accuracy: 6, "riff repeat: (1/2 beat) × 50%")
-        XCTAssertEqual(Double(mixLength(e, 48) ?? 0), (1.0 / 2) * 0.25 * 24_000, accuracy: 6, "lit repeat: (1/2 beat) × 25%")
+        mixRun(mixBox(mixLine(pulses: 1, gate: 0.5, notesGate: 0.25, mask: m, riffLen: .s16, stackLen: .s32)), beats: 5, into: e, maskOn: true)
+        // GATE TAB §2.5 (decision 6): each repeat = min(its part's gate length, the 1/2-beat spacing)
+        XCTAssertEqual(Double(mixLength(e, 55) ?? 0), 6_000, accuracy: 6, "riff repeat: 1/16 inside the 1/2-beat spacing")
+        XCTAssertEqual(Double(mixLength(e, 48) ?? 0), 3_000, accuracy: 6, "lit repeat: 1/32")
         XCTAssertGreaterThanOrEqual(mixNotes(e, 55).count, 2, "the ratchet really repeated"); assertNothingLeftSounding(e)
     }
     // §9.6 (seam) — the REPEAT hold replays the cached set at each pitch's OWN cached gate (and legato per layer).
     func testMixRepeatReplaysEachPitchAtItsOwnCachedGate() {
         var m = EuclidLineMask(); m.enabled = true; m.pulses = 2; m.steps = 2; m.chance = 1; m.mode = .repeatNote; m.repeatCount = 2
         let e = RecordingEmitter()
-        mixRun(mixBox(mixLine(pulses: 4, gate: 0.5, notesGate: 0.25, mask: m)), beats: 3.5, into: e, maskOn: true)   // hits every beat; hit 0 strikes, hit 1 is the REPEAT hold
+        mixRun(mixBox(mixLine(pulses: 4, gate: 0.5, notesGate: 0.25, mask: m, riffLen: .s8, stackLen: .s16)), beats: 3.5, into: e, maskOn: true)   // hits every beat; hit 0 strikes, hit 1 is the REPEAT hold
         for nth in 0...1 {
-            XCTAssertEqual(Double(mixLength(e, 55, nth) ?? 0), 0.5 * 24_000, accuracy: 6, "riff pitch, sounding \(nth)")
-            XCTAssertEqual(Double(mixLength(e, 48, nth) ?? 0), 0.25 * 24_000, accuracy: 6, "lit pitch, sounding \(nth): the REPLAY used the notes gate, not the lane's GATE")
+            XCTAssertEqual(Double(mixLength(e, 55, nth) ?? 0), 12_000, accuracy: 6, "riff pitch, sounding \(nth)")
+            XCTAssertEqual(Double(mixLength(e, 48, nth) ?? 0), 6_000, accuracy: 6, "lit pitch, sounding \(nth): the REPLAY used the stack's length, not the riff's")
         }
         assertNothingLeftSounding(e)
     }
@@ -5547,6 +5568,7 @@ final class RouterTests: XCTestCase {
         // lookahead has to see the restart, not just the lane's own unbroken pattern.
         func firstNoteLength(rhythmBars: [UInt8]?) -> Double {
             var l = chainLine(rhythmBars: rhythmBars); l.riffOnRest = .tie
+            l.riffGateShort = .next; l.riffGateLong = .next   // GATE TAB: NEXT so the tied length is the whole span the lookahead finds
             let e = RecordingEmitter(); mixRun(mixBox(l, ranks: [1, 0, 0, 0, 0, 0, 0, 2]), beats: 12.9, into: e)
             let on = e.ons.first { $0.cable == 1 && $0.note == 48 }!
             let off = e.offs.first { $0.cable == 1 && $0.note == 48 }!
@@ -5589,7 +5611,10 @@ final class RouterTests: XCTestCase {
                 return Double(off.sample - on.sample) / 24_000
             }
             guard let cfg = euclideousWalkLaneConfig(lane: 0, lines: [c.line], cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8) else { XCTFail(c.name); continue }
-            let roll = euclideousLaneRollHits(cfg: cfg, windowStart: 0, windowBeats: 15.9, minGateBeats: 0.005 * 120 / 60) { col, _ in c.ranks[col] }
+            // GATE TAB §2.3: the riff gate walk at its defaults (SHORT = LONG = 1/16) — every plain note 1/16, ended by the next
+            let gw = c.line.gateLaneWalks.first
+            let roll = euclideousLaneRollHits(cfg: cfg, windowStart: 0, windowBeats: 15.9, minGateBeats: 0.005 * 120 / 60,
+                                              gateLen: { b in gw.lengthBeats(column: gw.walk.column(atMusicalBeat: b, beatsPerBar: 4, allChain: [], stepBeats: 0.25, hitOrdinal: 0), grid: euclideousGateGridDefault, beatsPerBar: 4) }) { col, _ in c.ranks[col] }
             let sounding = roll.filter { $0.audible && $0.rank >= 1 }
             XCTAssertEqual(sounding.count, ons.count, "\(c.name): the roll's audible hits are exactly the Router's note-ons")
             for (r, on) in zip(sounding, ons) {
@@ -5610,7 +5635,7 @@ final class RouterTests: XCTestCase {
         XCTAssertGreaterThan(compared, 40, "the comparison must actually run")
         // the rank the roll plots is the rank the Router reads: with INVERT the contour flips (9 − r) and TRANSPOSE shifts it
         let invCfg = euclideousWalkLaneConfig(lane: 0, lines: [inverted], cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8)!
-        let invRoll = euclideousLaneRollHits(cfg: invCfg, windowStart: 0, windowBeats: 4, minGateBeats: 0.01) { col, _ in up[col] }
+        let invRoll = euclideousLaneRollHits(cfg: invCfg, windowStart: 0, windowBeats: 4, minGateBeats: 0.01, gateLen: { _ in 0.25 }) { col, _ in up[col] }
         XCTAssertFalse(invRoll.isEmpty)
         XCTAssertTrue(invRoll.allSatisfy { $0.rank >= 1 && $0.rank <= 9 })
     }
@@ -5970,21 +5995,21 @@ final class RouterTests: XCTestCase {
     /// note-ons at riff/50): SKIP silences the lit notes on a rest hit, FILL sounds them. (The riff-ferry goldens that show FILL == SKIP had no lit notes.)
     private let notesExampleGolden: [String: (UInt64, Int)] = [
         "FILL/noriff/100": (6644093194360775981, 82),
-        "FILL/noriff/50": (7937948136303615789, 82),
+        "FILL/noriff/50": (13699931409478502541, 82),
         "FILL/riff/100": (863572266244797421, 82),
-        "FILL/riff/50": (9817685442468064405, 104),
+        "FILL/riff/50": (11838837421605250965, 104),
         "REPEAT/noriff/100": (6644093194360775981, 82),
-        "REPEAT/noriff/50": (7937948136303615789, 82),
+        "REPEAT/noriff/50": (13699931409478502541, 82),
         "REPEAT/riff/100": (15452019891297137277, 66),
-        "REPEAT/riff/50": (2133592243371047541, 136),
+        "REPEAT/riff/50": (6028837584688805461, 136),
         "SKIP/noriff/100": (6644093194360775981, 82),
-        "SKIP/noriff/50": (7937948136303615789, 82),
+        "SKIP/noriff/50": (13699931409478502541, 82),
         "SKIP/riff/100": (4614847133733973789, 56),
-        "SKIP/riff/50": (5353028924891627141, 56),
+        "SKIP/riff/50": (1064750529124983173, 56),
         "TIE/noriff/100": (6644093194360775981, 82),
-        "TIE/noriff/50": (7937948136303615789, 82),
+        "TIE/noriff/50": (13699931409478502541, 82),
         "TIE/riff/100": (6371333115068678389, 30),
-        "TIE/riff/50": (7908963382169282661, 56),
+        "TIE/riff/50": (8829902337482024197, 56),
     ]
     // CARD BACKS (2026-10-28) test 1 — DEFAULT ROUTING REPRODUCES THE FOUR-OUTPUT ENGINE. Every scenario the golden tables below cover (the 20 factory presets over 8 and 32 bars, the synthetic and TILT/OFFSET lanes, the NOTES example
     // lane and its seven ways at GATE 50/100) is rendered and its note events — (sample, status, note, velocity), as a SORTED MULTISET, the channel left out — are hashed over the outputs. The pins were captured by running the SAME
@@ -6025,153 +6050,153 @@ final class RouterTests: XCTestCase {
     private let routingPreNinePins: [String: String] = [
         // RE-PINNED 2026-11-22 for the 22-preset roster (preset redesign b22ef71/c2788bf/943a7e3), engine unchanged:
         // rebuilt ARPEGGIO LADDER / KOTEKAN / PING-PONG LEAD / SCALE WALK re-captured, the new presets added, retired names dropped.
-        "ex FILL/false/0.5": "5954136582234813889 82 | 3022371028087518050 41",
+        "ex FILL/false/0.5": "16434375504085441201 82 | 3022371028087518050 41",
         "ex FILL/false/1.0": "13380824488298896729 82 | 3022371028087518050 41",
-        "ex FILL/true/0.5": "6957302411264359709 104 | 11396521384597956277 52",
+        "ex FILL/true/0.5": "4492849044065679965 104 | 11396521384597956277 52",
         "ex FILL/true/1.0": "488833997613740193 82 | 16657009060457469722 41",
-        "ex REPEAT/false/0.5": "5954136582234813889 82 | 3022371028087518050 41",
+        "ex REPEAT/false/0.5": "16434375504085441201 82 | 3022371028087518050 41",
         "ex REPEAT/false/1.0": "13380824488298896729 82 | 3022371028087518050 41",
-        "ex REPEAT/true/0.5": "10282067248499291517 136 | 13048301574900563709 68",
+        "ex REPEAT/true/0.5": "741250061053930317 136 | 13048301574900563709 68",
         "ex REPEAT/true/1.0": "5620266133965740601 66 | 7073461915305744342 33",
-        "ex SKIP/false/0.5": "5954136582234813889 82 | 3022371028087518050 41",
+        "ex SKIP/false/0.5": "16434375504085441201 82 | 3022371028087518050 41",
         "ex SKIP/false/1.0": "13380824488298896729 82 | 3022371028087518050 41",
-        "ex SKIP/true/0.5": "376423326934169661 56 | 8057956855259500729 28",
+        "ex SKIP/true/0.5": "17887920256460776381 56 | 8057956855259500729 28",
         "ex SKIP/true/1.0": "17305268509584102826 56 | 8057956855259500729 28",
-        "ex TIE/false/0.5": "5954136582234813889 82 | 3022371028087518050 41",
+        "ex TIE/false/0.5": "16434375504085441201 82 | 3022371028087518050 41",
         "ex TIE/false/1.0": "13380824488298896729 82 | 3022371028087518050 41",
-        "ex TIE/true/0.5": "16641872727697838525 56 | 8057956855259500729 28",
+        "ex TIE/true/0.5": "12926164241312449245 56 | 8057956855259500729 28",
         "ex TIE/true/1.0": "14003195233926885385 30 | 8984816472417674741 15",
-        "preset32 ARPEGGIO LADDER": "8803531186522291598 2118 | 15165855913571077142 1059",
-        "preset32 CANON": "1748600841202903366 2118 | 4129132462240507901 1059",
-        "preset32 CHORD ARP": "20040650646954550 1102 | 17742480360616481274 551",
-        "preset32 COLOUR CHORDS": "11745794659151138870 1102 | 12162863724895342306 551",
-        "preset32 FILL RUN": "15052365344371346273 398 | 7820373247687282978 199",
-        "preset32 FIVE ON EIGHT": "7450380838683705717 696 | 5545255531059047840 348",
-        "preset32 HELD CHORDS": "8680686608321828598 118 | 13238187478492835045 59",
-        "preset32 HELD RIFF": "9883337847206311665 142 | 6797138419455966117 71",
-        "preset32 KOTEKAN": "6725552249842913357 580 | 17205832033714698045 290",
-        "preset32 MIRROR LINE": "10346249584280013646 838 | 15029089109402566406 419",
-        "preset32 PARALLEL FIFTH": "4677668622546936270 838 | 5680156011950398942 419",
-        "preset32 PING-PONG LEAD": "12125346662382746406 974 | 1785549777051443053 487",
-        "preset32 REHARMONIZE": "10472602140878996102 1102 | 13608448899345785642 551",
-        "preset32 RESTART SHIFT": "1737888591942178865 398 | 7613201515770023600 199",
-        "preset32 REVERSE READ": "5337296474177843466 708 | 8275566104222874678 354",
-        "preset32 RIFF LEAD": "6380894243646610326 462 | 6855525651989632826 231",
-        "preset32 ROOT FOLLOW": "17541827851026471422 462 | 1418253772984093488 231",
-        "preset32 SCALE WALK": "16858551766110858573 644 | 10497373480821834325 322",
-        "preset32 STACK ARP": "3526804035223115558 1102 | 8708718903392938330 551",
-        "preset32 STRIDE HARMONY": "8536016990686471886 838 | 14275037032843466172 419",
-        "preset32 STUTTER WALK": "9906854733768308174 1486 | 9734210293560382405 743",
-        "preset32 TILT PHRASE": "13332859452777110174 398 | 12919627193552513362 199",
-        "preset8 ARPEGGIO LADDER": "2117301423586909542 534 | 1902720480073210545 267",
-        "preset8 CANON": "8239448401107171062 534 | 6311341014825204738 267",
-        "preset8 CHORD ARP": "1251389008339032162 280 | 6134060881266717369 140",
-        "preset8 COLOUR CHORDS": "13906720469901946122 280 | 3440823364999463585 140",
-        "preset8 FILL RUN": "8657668391090904197 104 | 16754073618306355817 52",
-        "preset8 FIVE ON EIGHT": "15941122002791241449 178 | 6657703755665009168 89",
-        "preset8 HELD CHORDS": "2707160521055049846 34 | 16495994274806983058 17",
-        "preset8 HELD RIFF": "12724042794596561741 40 | 1898668757830483112 20",
-        "preset8 KOTEKAN": "13572888562249389853 148 | 16474940440495595605 74",
-        "preset8 MIRROR LINE": "7690202008866773718 214 | 4272518634570735041 107",
-        "preset8 PARALLEL FIFTH": "5992457629374008134 214 | 2692436260323442097 107",
-        "preset8 PING-PONG LEAD": "4368130511243827514 248 | 15566750434060435838 124",
-        "preset8 REHARMONIZE": "11856475126773048634 280 | 781983752179910921 140",
-        "preset8 RESTART SHIFT": "16777961520514021653 104 | 10860728540454394635 52",
-        "preset8 REVERSE READ": "2271580180186179221 180 | 12654031473537866377 90",
-        "preset8 RIFF LEAD": "4264872271015552938 120 | 4702326682196149470 60",
-        "preset8 ROOT FOLLOW": "8085018680506114194 120 | 1036384818709395518 60",
-        "preset8 SCALE WALK": "6111970484520836661 164 | 8887610837069132522 82",
-        "preset8 STACK ARP": "9717770583769460266 280 | 2979382854088990089 140",
-        "preset8 STRIDE HARMONY": "8087954033088581926 214 | 15765487571055691855 107",
-        "preset8 STUTTER WALK": "2137691202167546690 376 | 14409551250614594262 188",
-        "preset8 TILT PHRASE": "15521650633764948298 104 | 18209172786288978472 52",
-        "rp COPY a TILTed OFFSET partner": "17907129410681692829 64 | 12497569155131514237 32",
-        "rp TILT x OFFSET with TIE and REPEAT": "9765171361951948605 64 | 1624544950662902540 32",
-        "rp TILT x OFFSET with rhythm and melody chains": "1778025992217239217 94 | 12002066355611384566 47",
-        "rp TILT x OFFSET x BKW": "8669700509728656950 146 | 15272021055210069308 73",
-        "rp TILT x OFFSET x FWD": "8769097185321595837 152 | 13910102144871619699 76",
-        "rp TILT x OFFSET x PING-PONG": "3050513054761056289 150 | 5126402565271279864 75",
-        "synth four lanes, no FX": "228502263033671941 158 | 18377067661381609793 79",
-        "synth mask ACCENT": "5906925661007546013 32 | 11566788922195620108 16",
-        "synth mask SWELL": "9104256318918306174 26 | 18342960655566470658 13",
-        "synth muted lane with lit notes": "12604216819276212005 32 | 4905549327344107306 16",
-        "ways ALTERNATE/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "preset32 ARPEGGIO LADDER": "528169017337964046 2118 | 15165855913571077142 1059",
+        "preset32 CANON": "3130098758385751030 2118 | 4129132462240507901 1059",
+        "preset32 CHORD ARP": "10330739404062946950 1102 | 17742480360616481274 551",
+        "preset32 COLOUR CHORDS": "15279907247336345302 1102 | 12162863724895342306 551",
+        "preset32 FILL RUN": "18147716015670386153 398 | 7820373247687282978 199",
+        "preset32 FIVE ON EIGHT": "16487044064957334293 696 | 5545255531059047840 348",
+        "preset32 HELD CHORDS": "16192821319847317830 118 | 13238187478492835045 59",
+        "preset32 HELD RIFF": "14759616089095518678 142 | 6797138419455966117 71",
+        "preset32 KOTEKAN": "10916452284467956773 580 | 17205832033714698045 290",
+        "preset32 MIRROR LINE": "11156558082660157518 838 | 15029089109402566406 419",
+        "preset32 PARALLEL FIFTH": "1146375369052823390 838 | 5680156011950398942 419",
+        "preset32 PING-PONG LEAD": "8602952553773106278 974 | 1785549777051443053 487",
+        "preset32 REHARMONIZE": "6974557170052552238 1102 | 13608448899345785642 551",
+        "preset32 RESTART SHIFT": "13254823893047875502 398 | 7613201515770023600 199",
+        "preset32 REVERSE READ": "14608588268263031821 708 | 8275566104222874678 354",
+        "preset32 RIFF LEAD": "7183015391886755486 462 | 6855525651989632826 231",
+        "preset32 ROOT FOLLOW": "1574647086365331326 462 | 1418253772984093488 231",
+        "preset32 SCALE WALK": "1175972482659429189 644 | 10497373480821834325 322",
+        "preset32 STACK ARP": "11700367510704222 1102 | 8708718903392938330 551",
+        "preset32 STRIDE HARMONY": "55511700878059798 838 | 14275037032843466172 419",
+        "preset32 STUTTER WALK": "2125839147359965313 1486 | 9734210293560382405 743",
+        "preset32 TILT PHRASE": "13425918159771395046 398 | 12919627193552513362 199",
+        "preset8 ARPEGGIO LADDER": "11831882033652561030 534 | 1902720480073210545 267",
+        "preset8 CANON": "14168157928224531846 534 | 6311341014825204738 267",
+        "preset8 CHORD ARP": "15095490285601709026 280 | 6134060881266717369 140",
+        "preset8 COLOUR CHORDS": "12693259096399637418 280 | 3440823364999463585 140",
+        "preset8 FILL RUN": "2952970347512209597 104 | 16754073618306355817 52",
+        "preset8 FIVE ON EIGHT": "2121220468169918718 178 | 6657703755665009168 89",
+        "preset8 HELD CHORDS": "17395574988208627654 34 | 16495994274806983058 17",
+        "preset8 HELD RIFF": "14143325230257694042 40 | 1898668757830483112 20",
+        "preset8 KOTEKAN": "14903753279692076637 148 | 16474940440495595605 74",
+        "preset8 MIRROR LINE": "10168424433938609782 214 | 4272518634570735041 107",
+        "preset8 PARALLEL FIFTH": "9816619764865392734 214 | 2692436260323442097 107",
+        "preset8 PING-PONG LEAD": "14451061698080915218 248 | 15566750434060435838 124",
+        "preset8 REHARMONIZE": "1654128126590541746 280 | 781983752179910921 140",
+        "preset8 RESTART SHIFT": "13403619053966878554 104 | 10860728540454394635 52",
+        "preset8 REVERSE READ": "2088218452281308221 180 | 12654031473537866377 90",
+        "preset8 RIFF LEAD": "2368976705328864794 120 | 4702326682196149470 60",
+        "preset8 ROOT FOLLOW": "2820583519949720554 120 | 1036384818709395518 60",
+        "preset8 SCALE WALK": "10410188087786701533 164 | 8887610837069132522 82",
+        "preset8 STACK ARP": "2944856491208437074 280 | 2979382854088990089 140",
+        "preset8 STRIDE HARMONY": "16618334029899466990 214 | 15765487571055691855 107",
+        "preset8 STUTTER WALK": "247346725459308533 376 | 14409551250614594262 188",
+        "preset8 TILT PHRASE": "10158202358910945834 104 | 18209172786288978472 52",
+        "rp COPY a TILTed OFFSET partner": "16800997046538392157 64 | 12497569155131514237 32",
+        "rp TILT x OFFSET with TIE and REPEAT": "2698928058028871949 64 | 1624544950662902540 32",
+        "rp TILT x OFFSET with rhythm and melody chains": "10250103475798384014 94 | 12002066355611384566 47",
+        "rp TILT x OFFSET x BKW": "11608538395761555382 146 | 15272021055210069308 73",
+        "rp TILT x OFFSET x FWD": "8637854685154400373 152 | 13910102144871619699 76",
+        "rp TILT x OFFSET x PING-PONG": "6024812058794610345 150 | 5126402565271279864 75",
+        "synth four lanes, no FX": "1437380090677289854 158 | 18377067661381609793 79",
+        "synth mask ACCENT": "17454324482961878813 32 | 11566788922195620108 16",
+        "synth mask SWELL": "14700872784522631525 26 | 18342960655566470658 13",
+        "synth muted lane with lit notes": "10429384470653521365 32 | 4905549327344107306 16",
+        "ways ALTERNATE/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways ALTERNATE/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways ALTERNATE/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways ALTERNATE/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways ALTERNATE/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways ALTERNATE/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways ALTERNATE/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways ALTERNATE/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways BOUNCE/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways BOUNCE/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways BOUNCE/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways BOUNCE/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways BOUNCE/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways BOUNCE/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways BOUNCE/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways BOUNCE/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways BOUNCE/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways BUILD/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways BUILD/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways BUILD/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways BUILD/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways BUILD/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways BUILD/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways BUILD/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways BUILD/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways BUILD/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways CHORD/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways CHORD/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways CHORD/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways CHORD/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways CHORD/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways CHORD/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways CHORD/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways CHORD/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways CHORD/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways CYCLE/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways CYCLE/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways CYCLE/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways CYCLE/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways CYCLE/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways CYCLE/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways CYCLE/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways CYCLE/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways CYCLE/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways DRONE/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways DRONE/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways DRONE/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways DRONE/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways DRONE/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways DRONE/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways DRONE/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways DRONE/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways DRONE/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways OUTLINE/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways OUTLINE/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways OUTLINE/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways OUTLINE/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways OUTLINE/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways OUTLINE/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways OUTLINE/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways OUTLINE/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways OUTLINE/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways PAIRS/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways PAIRS/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways PAIRS/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways PAIRS/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways PAIRS/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways PAIRS/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways PAIRS/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways PAIRS/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways PAIRS/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways RANDOM/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways RANDOM/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways RANDOM/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways RANDOM/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways RANDOM/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways RANDOM/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways RANDOM/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways RANDOM/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways RANDOM/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways REVERSE/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways REVERSE/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways REVERSE/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways REVERSE/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways REVERSE/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways REVERSE/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways REVERSE/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways REVERSE/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways REVERSE/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways ROLL/REPEAT/0.5": "10841753126489279505 246 | 4251301406344180842 123",
+        "ways ROLL/REPEAT/0.5": "5905325218063473542 246 | 4251301406344180842 123",
         "ways ROLL/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways ROLL/SKIP/0.5": "15586632572691304286 246 | 4711180687863581666 123",
+        "ways ROLL/SKIP/0.5": "17324950705261413993 246 | 4711180687863581666 123",
         "ways ROLL/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways ROLL/TIE/0.5": "10576946722145714430 198 | 479929521500103890 99",
+        "ways ROLL/TIE/0.5": "7081752692650590598 198 | 479929521500103890 99",
         "ways ROLL/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
-        "ways RUN/REPEAT/0.5": "8672467977048659470 246 | 10539182759396493781 123",
+        "ways RUN/REPEAT/0.5": "10611891033522772750 246 | 10539182759396493781 123",
         "ways RUN/REPEAT/1.0": "3617397974624039782 198 | 9250341759079918365 99",
-        "ways RUN/SKIP/0.5": "7091512038416050025 246 | 9318427576628970506 123",
+        "ways RUN/SKIP/0.5": "11878905695872017118 246 | 9318427576628970506 123",
         "ways RUN/SKIP/1.0": "4792091723311626662 246 | 9318427576628970506 123",
-        "ways RUN/TIE/0.5": "6371371870186970209 198 | 9250341759079918365 99",
+        "ways RUN/TIE/0.5": "6032385176808346662 198 | 9250341759079918365 99",
         "ways RUN/TIE/1.0": "56526090655974001 198 | 9250341759079918365 99",
-        "ways SPLIT/REPEAT/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways SPLIT/REPEAT/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways SPLIT/REPEAT/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways SPLIT/SKIP/0.5": "7928904564258556065 246 | 11633908612499049053 123",
+        "ways SPLIT/SKIP/0.5": "2450487977191041137 246 | 11633908612499049053 123",
         "ways SPLIT/SKIP/1.0": "3746641570563216777 6 | 17844888812162820650 3",
-        "ways SPLIT/TIE/0.5": "11931170593978017086 198 | 8992155629387160237 99",
+        "ways SPLIT/TIE/0.5": "8148996805434932633 198 | 8992155629387160237 99",
         "ways SPLIT/TIE/1.0": "3114576742725999998 38 | 16096409678527079717 19",
     ]
     func testDefaultRoutingReproducesTheFourOutputEngineEventForEvent() {
@@ -6505,7 +6530,7 @@ final class RouterTests: XCTestCase {
         XCTAssertEqual(r0.map { $0.note }, [G3, Ab3, C4]); XCTAssertEqual(r0.map { $0.at }, [0, 1200, 2400])
         XCTAssertTrue(e.ons.filter { $0.cable == 1 && $0.sample >= 24_000 && $0.sample < 36_000 }.isEmpty, "the rolled notes — the deferred ones included — leave on the notes part's output (B), never the riff's")
         XCTAssertEqual(e.ons.filter { $0.cable == 2 && $0.sample >= 24_000 && $0.sample < 36_000 }.count, 3)
-        for n in r0 { XCTAssertEqual(n.off, 12_000, "\(n.note) ends where the unrolled hit's notes end") }
+        for n in r0 { XCTAssertEqual(n.off, 6_000, "\(n.note) ends where the unrolled hit's notes end (GATE TAB: the stack's 1/16)") }
         // PLAY AS ROWS: STRUM plays the lit notes in ascending order on EVERY hit (the old ROLL reversed on odd hits — the three-chains model has no k-parity reversal). The hit on 5 (tick 4): G3, A♭3, C4, 25 ms apart; unrolled length 50% of the half-beat gap = 6 000.
         let r1 = notesOnsAt(e, hit: 4, cable: 2)
         XCTAssertEqual(r1.map { $0.note }, [G3, Ab3, C4]); XCTAssertEqual(r1.map { $0.at }, [0, 1200, 2400])
@@ -6525,7 +6550,7 @@ final class RouterTests: XCTestCase {
             XCTAssertEqual(r.map { $0.note }, [G3, Ab3, C4]); XCTAssertEqual(r.map { $0.at }, [0, 4000, 8000])
             XCTAssertTrue(e.ons.filter { $0.cable == 1 && $0.sample >= 24_000 && $0.sample < 36_000 }.isEmpty, "gate \(gate): the spread notes — the deferred ones included — leave on the notes part's output (B)")
             XCTAssertEqual(e.ons.filter { $0.cable == 2 && $0.sample >= 24_000 && $0.sample < 36_000 }.count, 3)
-            for n in r { XCTAssertEqual(Double((n.off ?? 0) - n.at), gate * 4000, accuracy: 2, "gate \(gate): lasts its effective gate as a share of its slot") }
+            for n in r { XCTAssertEqual(Double((n.off ?? 0) - n.at), 4000, accuracy: 2, "gate \(gate): GATE TAB (Paul 2026-12-09) — min(the stack's 1/16, its 1/6-beat slot); MIX GATE is not read") }
             assertNothingLeftSounding(e)
         }
         // PLAY AS ROWS: RUN, both, the hit on 1 — the riff's A♭3 at the hit, and the notes G3, C4 (ascending; m is 2 once A♭3 is dropped) at 0 and 1/4 of a beat after it, both parts on A
@@ -6547,7 +6572,9 @@ final class RouterTests: XCTestCase {
     // test 8: TIE
     func testNotesTieRestsStrikeTheNotesUnderTheHeldRiffNoteAndNeverTheHeldPitchAgain() {
         // RESTS only, TIE, CHORD: the rest hits 3 and 5 strike G3 and C4 under the riff's A♭3 (held from hit 1); hit 8 strikes G3 and A♭3 under the C4 held from hit 6
-        let e = notesRender(notesLine(.chord, when: 0b10, onRest: .tie), passes: 2)
+        var tieLine = notesLine(.chord, when: 0b10, onRest: .tie)
+        tieLine.riffGateShort = .next; tieLine.riffGateLong = .next   // GATE TAB: the riff note's TIE holds the whole tied span (min(∞, span))
+        let e = notesRender(tieLine, passes: 2)
         let g = notesPasses(e, 2)
         for p in 0..<2 { XCTAssertEqual(g[p], [[Ab3], [G3, C4], [G3, C4], [C4], [G3, Ab3]], "pass \(p)") }
         // PLAY AS ROWS (2026-11-11, device-owed): under TIE the notes struck on hit 3 now carry on to the tied rest they next strike (hit 5), ringing ≈1 beat (24 000) instead of their own untied 50%-gate length (12 000) — a notes-layer TIE
@@ -6749,10 +6776,10 @@ final class RouterTests: XCTestCase {
     // RE-BASELINED 2026-10-28 (CARD BACKS): each note now leaves once on its lane's own output (+ ALL) instead of four fanned copies on cables 1-4 (and, between, on per-part ports). The old and new streams were compared event by
     // event (`testDefaultRoutingReproducesTheFourOutputEngineEventForEvent`: the union of outputs A–D equals the old cable-1 stream for every scenario), so a changed hash here is a deliberate re-baseline, not a loss.
     private let syntheticGolden: [String: (UInt64, Int)] = [
-        "four lanes, no FX": (7318854438374737041, 158),
-        "mask ACCENT": (3960708281242124349, 32),
-        "mask SWELL": (8954558365778718345, 26),
-        "muted lane with lit notes": (8367616885400635893, 32),
+        "four lanes, no FX": (4811108512786173901, 158),
+        "mask ACCENT": (6139477175154376637, 32),
+        "mask SWELL": (11251716673102467185, 26),
+        "muted lane with lit notes": (6276327977871591349, 32),
     ]
     func testSyntheticLanesRenderTheirGoldenNoteStreams() {
         for sc in goldenScenarios() {
@@ -6804,12 +6831,12 @@ final class RouterTests: XCTestCase {
     // RE-BASELINED 2026-10-28 (CARD BACKS): each note now leaves once on its lane's own output (+ ALL) instead of four fanned copies on cables 1-4 (and, between, on per-part ports). The old and new streams were compared event by
     // event (`testDefaultRoutingReproducesTheFourOutputEngineEventForEvent`: the union of outputs A–D equals the old cable-1 stream for every scenario), so a changed hash here is a deliberate re-baseline, not a loss.
     private let rhythmPolishGolden: [String: (UInt64, Int)] = [
-        "COPY a TILTed OFFSET partner": (15370162188195479565, 64),
-        "TILT x OFFSET with TIE and REPEAT": (11128407098832679173, 64),
-        "TILT x OFFSET with rhythm and melody chains": (10498771585319943301, 94),
-        "TILT x OFFSET x BKW": (15184206936082100717, 146),
-        "TILT x OFFSET x FWD": (12101093234580300921, 152),
-        "TILT x OFFSET x PING-PONG": (17810263644990751713, 150),
+        "COPY a TILTed OFFSET partner": (7887739415452452549, 64),
+        "TILT x OFFSET with TIE and REPEAT": (14842001141629309777, 64),
+        "TILT x OFFSET with rhythm and melody chains": (9920336042601321877, 94),
+        "TILT x OFFSET x BKW": (3065897171283025245, 146),
+        "TILT x OFFSET x FWD": (4293988196640388525, 152),
+        "TILT x OFFSET x PING-PONG": (11142022366079395781, 150),
     ]
     func testTiltOffsetCopyLanesRenderTheirGoldenNoteStreams() {
         for sc in rhythmPolishScenarios() {
@@ -6896,7 +6923,7 @@ final class RouterTests: XCTestCase {
         for frames: UInt32 in [64, 2048] { assertBeats(rpOns([fine], beats: 4, frames: frames), [1.25, 2.375, 3.5], "TILT-fine, buffer \(frames)") }
         // the same lane read back by the roll's pure chain agrees with the Router
         let cfg = euclideousWalkLaneConfig(lane: 0, lines: [fine], cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8)!
-        let roll = euclideousLaneRollHits(cfg: cfg, windowStart: 0, windowBeats: 3.99, minGateBeats: 0.005) { col, _ in col + 1 }
+        let roll = euclideousLaneRollHits(cfg: cfg, windowStart: 0, windowBeats: 3.99, minGateBeats: 0.005, gateLen: { _ in 0.25 }) { col, _ in col + 1 }
         XCTAssertEqual(roll.map { $0.beat }, [1.25, 2.375, 3.5].map { $0 }, "roll = Router")
     }
     // MARK: - RESTART TILES ferry (2026-10-22): the strike events that feed the MELODY tile's cells
@@ -7035,7 +7062,7 @@ final class RouterTests: XCTestCase {
             let ons = e.ons.filter { $0.cable == 1 && Double($0.sample) / 24_000 < 15.8 }   // the run's last window overshoots 15.9 by a few ms; both sides compare only what is well inside it
             guard let cfg = euclideousWalkLaneConfig(lane: 0, lines: [l], cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8) else { XCTFail("cfg"); continue }
             if !cfg.timing.isNone { withTiming += 1 }
-            let roll = euclideousLaneRollHits(cfg: cfg, windowStart: 0, windowBeats: 15.9, minGateBeats: 0.005) { col, _ in ranks[col] }
+            let roll = euclideousLaneRollHits(cfg: cfg, windowStart: 0, windowBeats: 15.9, minGateBeats: 0.005, gateLen: { _ in 0.25 }) { col, _ in ranks[col] }
             let sounding = roll.filter { $0.audible && $0.rank >= 1 && $0.beat < 15.8 }
             XCTAssertEqual(sounding.count, ons.count, "trial \(trial): the roll's audible hits are exactly the Router's note-ons (\(l.pulses)/\(l.steps) \(dir) rot \(l.rotate) f \(l.offsetFraction ?? 0) tilt \(l.tiltFine ?? -9))")
             for (r, on) in zip(sounding, ons) {
@@ -7211,7 +7238,7 @@ final class RouterTests: XCTestCase {
     }
     /// The notes a silenced lane is ALREADY sounding end at once (a note-off at the first sample of the window the solo lands in) instead of ringing out their gate; the soloed lane's own notes are untouched.
     func testSoloEndsTheSilencedLanesSoundingNotesImmediatelyAndLeavesTheSoloedLaneAlone() {
-        let lines = soloLines { _, l in l.pulses = 8; l.steps = 8; l.rate = .r1_2; l.gate = 0.9 }   // a hit every 2 beats, each note ~1.8 beats long
+        let lines = soloLines { _, l in l.pulses = 8; l.steps = 8; l.rate = .r1_2; l.gate = 0.9; l.riffGateShort = .s2d; l.riffGateLong = .s2d; l.stackGateShort = .s2d; l.stackGateLong = .s2d }   // a hit every 2 beats; GATE TAB: a 1/2. note, ended by the next at 2 beats
         let ref = soloRun(lines, beats: 12) { _ in 0 }
         let run = soloRun(lines, beats: 12, live: { $0 >= 7 ? 0x100 | 0b0001 : 0 }) { _ in 0 }
         let sw = soloWindowStartSample(atOrAfter: 7, windowBeats: run.windowBeats)   // the hit at beat 6 is mid-note (it would end at beat 7.8)
@@ -8063,6 +8090,7 @@ extension RouterTests {
     func testAMaskChangedWhileANoteSoundsNeverMovesOrStrandsIt() {
         var long = fxLine(gate: 0.9)                                       // 1-beat hits, 90 % gate: a note is always sounding when the edit lands
         long.litNotes = 0
+        long.riffGateShort = .s8d; long.riffGateLong = .s8d   // GATE TAB: 0.75-beat notes on 1-beat hits
         func box(_ riffMask: UInt8) -> SnapshotBox { fxBox([long.routed(riff: riffMask, notes: riffMask)]) }
         let before = box(0b0001), after = box(0b0100)                      // A, then C
         let e = RecordingEmitter(); let router = Router(); var diag = KernelDiag()
@@ -8079,7 +8107,7 @@ extension RouterTests {
         XCTAssertEqual(atC.map { Int($0.beat.rounded()) }, [2, 3], "after it they leave on C")
         for n in atA {
             let off = e.offs.first { $0.cable == 1 && $0.note == n.note && Double($0.sample) / 24_000 > n.beat }
-            XCTAssertEqual(Double(off?.sample ?? 0) / 24_000, n.beat + 0.9, accuracy: 0.01, "the note struck on A ends on A at its own gate — the edit at beat \(editBeat) did not cut or move it")
+            XCTAssertEqual(Double(off?.sample ?? 0) / 24_000, n.beat + 0.75, accuracy: 0.01, "the note struck on A ends on A at its own gate — the edit at beat \(editBeat) did not cut or move it")
         }
         XCTAssertTrue(e.events.filter { $0.cable == 2 || $0.cable == 4 }.isEmpty, "nothing on B or D")
         assertNothingLeftSounding(e)
