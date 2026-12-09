@@ -13153,3 +13153,11 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
 - APPLY TO ALL removed along with `euclideousApplyInputsToAll` (it had no other caller) and its 7 tests.
 - Proofs: `PoolOutputsTests` (1–3, 6), `ChordCanonTests.testChordDelaySwitchedOffPlaysAsZeroAndSavesTheStoredValue` (4),
   `InputsV2Tests.testApplyToAllIsGone` (5).
+- 2026-12-09 VELOCITY TAB V2 (ferry `Docs/ferry-velocity-tab-v2.md`; findings `Docs/velocity-tab-v2-findings.md`; branch `feature/drum-riff` only — main stays at `a2947fd0`).
+  EVERY gains STEP and HIT (`EuclideousDrumRiffEvery.step/.hit`, additive, no migration). ONE pair decides every walk's column: `euclideousVelWalkOrdinal`
+  (time rates floor(p ÷ unit); STEP floor(p ÷ the lane's step); HIT the hit ordinal) → `euclideousVelWalkColumn`. HIT counts like the riff (Paul 2026-12-09):
+  `euclideousLaneChainTick(advanceStep: false).advOrd` — the Router reuses `advOrd` unless the riff counts steps, the UI mirror calls
+  `euclideousVelWalkHitOrdinal`. The Router passes the hit in flight's `sub` and ordinal through two plain fields (`velWalkStepBeats`, `velWalkHitOrd`;
+  `velHitLanes` gates the extra call). The tab is rebuilt on `euclideousVelTabV2Layout` (two columns: header over vertical sliders + meter, or the walk's
+  controls; a tile-only grid button toggling its own column, `euclideousVelTabToggled`). Proofs: `VelocityTabV2Tests` (1–5), `VelocityTabV2EngineTests`
+  (6–7), `VelocityTabV2LayoutTests` (8–13); golden unchanged.
