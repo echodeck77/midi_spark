@@ -13141,3 +13141,15 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
   the note shown is the part's last sent note (new live word `Router.liveNotes`, polled with `drumLiveVel`, which now publishes MELODIC parts
   too; a lane changing mode clears its bytes). VoiceOver (7): "Riff/Stack velocity n", "Riff level", "Riff walk, forward, every …".
   Proofs: `VelocityGridMelodicTests` (11–14 + spoken), strip tests at 9 tabs; golden/golden-keep unchanged; `--alloc` zero.
+
+### 2026-12-09 — POOL OUTPUTS (Paul, on `feature/drum-riff`; ferry `Docs/ferry-pool-outputs.md`, findings `Docs/pool-outputs-findings.md`)
+- MELODIC POOL card: POOL · SOURCES · MIDI · RIFF · STACK. The RIFF and STACK rows copy the RIFF tab's bottom row (Paul's sizing answer): label,
+  four 28 pt tokens 4 apart, then the OCT key (10 pt, 20 + 4) and five boxes min(30, fit), 44 tall. Frames from `euclideousPoolOutRowLayout`;
+  heights from `euclideousInputsTabLayout` (44/30/30/44/44, gap 14 → 8, RIFF/STACK never under 44; the whole content area, no Spacer).
+  At the references the gap is 10, with 1 / 1.67 pt spare; no shrink anywhere.
+- One write per field: `euclideousPartOutToggle` (POOL row, RIFF tab, STACK tab, MIX v2) and `euclideousPartOctWrite` (POOL row and tabs).
+- DELAY CHORD switched off: `chordDelayEnabled = false`, gated once in `SnapshotBuilder.resolve` (`build(…, chordDelay:)`; dormant-path tests
+  pass true). The INPUTS pip ignores it. The CANON preset and the 13 delayed golden documents now play undelayed (golden re-pinned).
+- APPLY TO ALL removed along with `euclideousApplyInputsToAll` (it had no other caller) and its 7 tests.
+- Proofs: `PoolOutputsTests` (1–3, 6), `ChordCanonTests.testChordDelaySwitchedOffPlaysAsZeroAndSavesTheStoredValue` (4),
+  `InputsV2Tests.testApplyToAllIsGone` (5).

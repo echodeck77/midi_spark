@@ -5,6 +5,12 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ POOL OUTPUTS (2026-12-09; branch `feature/drum-riff` — NOT on main; ferry `Docs/ferry-pool-outputs.md`, findings `Docs/pool-outputs-findings.md`)
+- **DECIDE — DELAY CHORD's future.** Switched off (`chordDelayEnabled = false`, Derivations), row unmounted (`listenCanonRow` kept). A new home is out of scope. While off, the factory preset **CANON** plays lane 2 undelayed (it stores BY 2 bars), and so do the 13 delayed golden documents (re-pinned; each now plays exactly like its undelayed twin). Restoring = the constant + the row + re-pinning golden.
+- **DECIDE — the stored delay still round-trips invisibly.** A session saved with a delay keeps it, with no control to see or clear it (Paul: no migration, §0.2).
+- Follow-up (not done, out of scope): the DRUM card's outputs row (`drumKitOutputsRow`) and the card-back MIX callbacks keep their own copies of the output toggle; both behave identically to `euclideousPartOutToggle`. Fold them in when DRUM mode is next touched.
+- Sizing: per Paul's chat answer, the rows copy the RIFF tab's bottom row as built (28 pt tokens 4 apart, 10 pt OCT key, 30 pt boxes), not the ferry's 40/6/7 pt values.
+
 ## ★ VELOCITY GRID (2026-12-08; branch `feature/drum-riff` — NOT on main; ferry `Docs/ferry-velocity-grid.md`, findings `Docs/velocity-grid-findings.md`)
 - DECIDED (Paul 2026-12-08, "A"): MELODIC LEVEL/ACCENT default 127/127 ⇒ a fresh walk × MIX VEL ÷ 127 = MIX VEL, byte-identical. Steps 6–7 built.
 - DECIDE: footer bars are 3 tall with gaps 1.7/3.4 (5-tall bars need 60 of the 41-tall frame; even 3-tall needs 44). Or take the

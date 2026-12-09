@@ -1301,3 +1301,5 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-08 DRUM POOL HOLD: holding a POOL cell (DRUM or 1-8) while playing sounds that pitch on every hit of the lane, on that part's outputs, and stops clean on lift; the KIT grid no longer previews on touch.
 - 2026-12-08 VELOCITY GRID: a melody with its velocity walk at a different LEN and EVERY sounds musical, not random; a fresh MELODIC session sounds exactly as before (walks at 127/127).
 - 2026-12-08 VELOCITY GRID: the MELODIC VELOCITY tab (ninth strip tab) — its RIFF / STACK blocks show the last note sent ("64 E4") and its velocity while playing; LEVEL/ACCENT drags change the riff/stack dynamics; VELOCITY's label is legible (not "VELOC…") on a 1024×768 iPad and the DEBUG build.
+- 2026-12-09 POOL OUTPUTS: the MELODIC POOL tab's RIFF and STACK rows read as the riff's and the stack's at a glance, in AUM and standalone.
+- 2026-12-09 POOL OUTPUTS: the POOL tab's A–D tokens (28 pt) and OCT boxes (30 × 44) are easy to hit at real size.
