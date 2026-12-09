@@ -1312,3 +1312,4 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-09 GATE TAB: the panel's GATE and VEL halves (VEL · GATE tab) are told apart at a glance and both feel tappable at real size.
 - 2026-12-09 GATE TAB: a gate walk drifting against the velocity walk sounds like phrasing, not randomness.
 - 2026-12-09 RELEASE TABS: in a Release build the strip reads POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT (MELODIC) and POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL (DRUM); switching to DRUM while on ALT lands on POOL.
+- 2026-12-09 STRIP OUTPUT: on a DRUM lane, DRUM (bar + top chip), KIT (dotted ring + bottom chip), BOTH and NEITHER read apart at a glance; a kit on misses reads as sounding but not selected; the dotted ring survives slim cells; the white flash reads as transitory; the trail (last pass) is not confusing after an edit or a stop.

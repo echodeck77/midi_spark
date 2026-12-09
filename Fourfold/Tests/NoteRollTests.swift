@@ -11,7 +11,7 @@ final class NoteRollTests: XCTestCase {
     // MARK: the ring
 
     func testARecordIsSeventeenBytesInA24ByteStrideAndCarriesEveryField() {   // 16 bytes until MIX ROWS (2026-11-03) added the pool rank
-        XCTAssertEqual(MemoryLayout<NoteRollRecord>.size, 17)
+        XCTAssertEqual(MemoryLayout<NoteRollRecord>.size, 24)   // STRIP OUTPUT: hitLag fills the padding
         XCTAssertEqual(MemoryLayout<NoteRollRecord>.stride, 24)
         let r = NoteRollRecord(onBeat: 12.5, length: 0.75, pitch: 61, velocity: 99, part: 6, flags: 0b0101 | NoteRollRecord.heldFlag)
         XCTAssertEqual(r.outs, 0b0101); XCTAssertTrue(r.isHeld); XCTAssertFalse(r.isEnd); XCTAssertFalse(r.isSilent)

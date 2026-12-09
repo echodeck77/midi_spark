@@ -13204,3 +13204,11 @@ all of `HocketAX` except `partState`). Deleted `HocketLooksTests` (pop-up looks/
   DRUM POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL · ALT · MIX (DRUM order lives in `euclideousLaneStripOrder`). Release hides MIX in both modes and ALT
   in DRUM (`euclideousMixTabVisible` / `euclideousDrumAltTabVisible`, `#if DEBUG` like the reel); the panels and engines stay compiled and keep playing saved settings.
   `euclideousVisiblePageTab` moves the page to POOL when its open tab leaves the strip (ALT when the session turns DRUM in release). Proof: `LaneViewStripTests`.
+- 2026-12-09 STRIP OUTPUT (Paul, chat): a DRUM lane's strip shows what was SENT, not a plan. Three layers: the FILL is the user's selection only
+  (pattern hit / rest — a SWAP hit is no longer drawn hollow); what the DRUM / KIT parts sent at each step this pass — DRUM = bottom bar + top pitch chip,
+  KIT = dotted outline + bottom pitch chip (on a hit or a rest: a kit on a miss is a dotted ring on a dark cell), extra strikes = up to four dots along the top;
+  SOUNDING NOW = those marks turn white (transitory). Source: the note feed (after CHANCE, VARIATION, solo, the MUTE tab, the flood limit, every ratchet —
+  it records only what an output took). Each record now carries `hitLag` (beats from its hit; `Router.euclideousStrikeHitBeat`, set before each tick body,
+  per pad-repeat strike, carried on echo tails), so a ratchet that spills into later steps stays on its hit. ONE function: `laneStripDrumOutput`
+  (LaneStripBands.swift). Proofs: `StripOutputTests`, `NoteRollRankTests.testEveryStrikeCarriesItsLagFromItsHit`. Replaces the planned kit marks, which
+  missed MISSES (rest cells never visited), showed the ORDER walk's step-0 kit note, flashed kit cells off the DRUM part, and ignored FILL.

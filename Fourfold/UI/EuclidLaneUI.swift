@@ -550,6 +550,12 @@ struct EuclidCometBar: View {
                                             stepOf: { b in euclideousStripNoteStep(raw: cometRawAt(b), n: n, dir: dir) ?? -1 },   // §B1: ROUND to the nearest step (was floor, one early)
                                             hitSteps: (0..<n).filter { $0 < soundingHits.count && soundingHits[$0].kind != .rhythmRest },   // §B1.1/§B1.3: snap each note to its hit's step
                                             stackSteps: strip.notesGaps ? Array(0..<n) : nil)   // STACK WHEN §6.1: a gap stack sounds on a non-hit step ⇒ it stays on its own step, not the nearest hit
+                    // STRIP OUTPUT (Paul 2026-12-09): a DRUM lane draws what its DRUM (riff part) and KIT (notes part) SENT this pass, each strike filed under its hit
+                    let drumOut: LaneStripDrumOutput? = (strip.drum && !(riffHeld.isEmpty && stackHeld.isEmpty))
+                        ? laneStripDrumOutput(drumHeld: riffHeld, kitHeld: stackHeld, n: n, now: liveBeat, passBeats: Double(n) * sub,
+                                              stepOf: { b in euclideousStripNoteStep(raw: cometRawAt(b), n: n, dir: dir) ?? -1 },
+                                              hitSteps: (0..<n).filter { $0 < soundingHits.count && soundingHits[$0].kind != .rhythmRest })
+                        : nil
                     // §5: the faint CC trace mapped onto the steps (the emitter's own one-bar curve; the pass is taken to start on a bar line — a flagged approximation). The playhead dot rides the current sweep + value while running.
                     var ccTrace: LaneCCStripTrace? = nil
                     if let ccIn = ccInput {
@@ -577,7 +583,7 @@ struct EuclidCometBar: View {
                                                                        fillPlayheadFlash: fillPlayheadFlash,
                                                                        hitColourLane: hitColourLane ?? pulseLane,   // CLARITY §5.1: the CARD's lane picks the hit colour; EUCLID FROM: a follower's hits adopt the source lane's colour (nil ⇒ the card's own)
                                                                        riffSourceColor: strip.riffSourceColor,   // RIFF SOURCE §9: a reader's chips take its source lane's colour
-                                                                       drum: strip.drum, drumRole: strip.drumRole, drumRiffRungs: strip.drumRiffRungs, playDrumOn: strip.playDrumOn, playSwapOn: strip.playSwapOn))   // DRUM LANE STRIP §3 / DRUM RIFF §4.1
+                                                                       drum: strip.drum, drumRole: strip.drumRole, drumRiffRungs: strip.drumRiffRungs, playDrumOn: strip.playDrumOn, playSwapOn: strip.playSwapOn, drumOut: drumOut))   // DRUM LANE STRIP §3 / DRUM RIFF §4.1 · STRIP OUTPUT
                     return
                 }
                 // BOX CONTENT IS DIRECTION-INDEPENDENT — box `i` always shows `buf[i]`, the raw pattern buffer at

@@ -1555,6 +1555,7 @@ final class Router {
         var emitterOut: Int8 = -1
         var emitterHitBeat: Double = 0   // the beat of the HIT that pushed it — the choke cancels only tails from an EARLIER hit, so two lanes hitting one output at the same beat never cancel each other's strikes
         var endsOnNext = true            // GATE TAB §2.4: the strike in flight's `euclideousStrikeEndsOnNext` when the tail was pushed
+        var hitBeat: Double = 0          // STRIP OUTPUT: the beat of the hit that pushed this tail — its strikes' roll records carry their lag from it
         var secondDrum = false           // DRUM SWAP VISUAL §1: this tail's strikes are the second drum's (a swap/layer note's deferred flam-main / roll / ratchet strikes) — the drain marks the roll record
     }
     private static let echoTailCap = 256
@@ -1583,6 +1584,9 @@ final class Router {
     private var euclideousHitSwapActive = false    // a swap/layer-active drum hit is being emitted
     private var euclideousHitSwapWhole = false     // SWAP ⇒ every note of the hit is the second drum (the pool is all swapNote); LAYER ⇒ only the swapNote pitch
     private var euclideousHitSwapNote = -1          // the lane's swap note (LAYER: the pitch to mark)
+    /// STRIP OUTPUT (Paul 2026-12-09): the musical beat of the hit whose strikes are being emitted — set before each tick's body (`iterateTicks`), per
+    /// pad-repeat strike, and from an echo tail when it drains; `rollNoteStruck` records each strike's lag from it. A plain scalar (render-safe).
+    private var euclideousStrikeHitBeat: Double = 0
     private var euclideousStrikeSecondDrum = false // a deferred strike (flam main / roll) that is the second drum's
     private(set) var floodDropped = 0          // session total surfaced to HEALTH ("dropped N this session")
 
@@ -1604,7 +1608,7 @@ final class Router {
                                    timeBeats: timeBeats, repeats: min(16, repeats), feedDelay: feedDelay,
                                    decay: decay, offset: offset, pitch: pitch, gateBeats: gateBeats,
                                    lane: euclideousStrikeLane, velOffsets: euclideousStrikeVelOffset,
-                                   emitterOut: emitterOut, emitterHitBeat: emitterHitBeat, secondDrum: secondDrum)   // RATCH LENGTH: tag an emitter-ratchet strike tail with its output + hit beat (for the per-output choke)
+                                   emitterOut: emitterOut, emitterHitBeat: emitterHitBeat, hitBeat: euclideousStrikeHitBeat, secondDrum: secondDrum)   // RATCH LENGTH: tag an emitter-ratchet strike tail with its output + hit beat (for the per-output choke)
         echoTails[slot].endsOnNext = euclideousStrikeEndsOnNext   // GATE TAB §2.4
         // GATE TAB (review 2026-12-09): a deferred NEXT strike keeps its ∞ — `drainEchoTails` opens it with `offSample .max`, so the part's next note, a lane mute / disable sweep
         // (`euclideousEndNextHolds`, which looks for `.max`) and the edges end it. (A finite stand-in once slipped past those sweeps and rang until the transport stopped.)
@@ -2172,7 +2176,11 @@ final class Router {
         let length: Float = held ? .infinity : offSample == .max ? 0 : Float(max(0, Double(offSample - onSample) * fBeatsPerSample))
         // DRUM SWAP VISUAL §1: mark a second-drum note — a deferred flam/roll strike (euclideousStrikeSecondDrum), or (for an immediate strike) a SWAP hit's whole note / a LAYER hit's swapNote pitch.
         let secondDrum = euclideousStrikeSecondDrum || (euclideousHitSwapActive && (euclideousHitSwapWhole || Int(note) == euclideousHitSwapNote))
-        rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0) | (secondDrum ? NoteRollRecord.secondDrumFlag : 0), rank: rank))
+        // STRIP OUTPUT: the lag from this strike's hit — the musical onset the mute gate uses minus the hit's beat; a stale scratch (a strike outside
+        // any tick, e.g. an audition) can't produce a sane lag, so anything outside −1 … 64 beats is recorded as the hit itself.
+        let rawLag = euclideousStrikeMuteBeat - euclideousStrikeHitBeat
+        let lag: Float = rawLag > -1 && rawLag < 64 ? Float(rawLag) : 0
+        rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0) | (secondDrum ? NoteRollRecord.secondDrumFlag : 0), rank: rank, hitLag: lag))
     }
     /// One articulation (note, on/off samples) fanned across the PARTS in `busMask` (usually one: a lane's riff or its notes). Fourfold has no rack (claim / flatten / curve / fence / mono / pocket / conversation), no ALT / TURNS / DEAL
     /// routing and no receiver strip, so a part is just: enabled? → the outputs it is routed to (`outsOverride`, else `partOut`) → for each output the flood budget and the two cables (the output's own and ALL), stamped with the output's channel.
@@ -2501,6 +2509,7 @@ final class Router {
             euclideousStrikeRank = e.rank   // MIX ROWS: …and drawn on the pool rank it was struck from
             euclideousStrikeEndsOnNext = e.endsOnNext   // GATE TAB §2.4: a deferred strike keeps the ending rule it was born with
             euclideousStrikeEndsPart = e.emitterOut < 0   // …and an emitter ratchet's deferred strike (always a 2nd…nth) ends nothing on the other outputs
+            euclideousStrikeHitBeat = e.hitBeat   // STRIP OUTPUT: a deferred repeat keeps its hit
             euclideousStrikeSecondDrum = e.secondDrum   // DRUM SWAP VISUAL §1: a deferred second-drum strike (flam main / roll / ratchet) marks its roll record
             if e.onset + (Double(e.repeats) + 1) * e.timeBeats < mStart { echoTails[i].active = false; continue }   // all past → retire
             for k in 1...e.repeats {
@@ -2603,6 +2612,7 @@ final class Router {
                 let mOff = min(mTickBeat + sub * gateFraction, colEnd)
                 let offTime = sampleOf(musical: mOff, beatPos: beatPos, beatsPerSample: beatsPerSample,
                                        windowStart: windowStart, S: S, a: a)
+                euclideousStrikeHitBeat = mTickBeat + delayBeats   // STRIP OUTPUT: the hit every strike of this body belongs to
                 body(tick, mTickBeat + delayBeats, onTime, offTime)
             }
             return
@@ -2712,6 +2722,7 @@ final class Router {
                 let mOff = min(hostBeat + slotLen * gateFraction, colEnd)
                 let offTime = sampleOf(musical: mOff, beatPos: beatPos, beatsPerSample: beatsPerSample,
                                        windowStart: windowStart, S: S, a: a)
+                euclideousStrikeHitBeat = hostBeat + delayBeats   // STRIP OUTPUT
                 body(tick, hostBeat + delayBeats, onTime, offTime)
             }
             segStart = segEnd
@@ -4115,6 +4126,7 @@ final class Router {
                         // GATE TAB §2.5 (decision 6): a REPEAT strike lasts the shorter of the DRUM gate length and the time to the next strike, never under MIN NOTE (built: 90 % of the division)
                         let repLen = max(euclideousMinNoteBeats(ms: p.euclideousMinNoteMs, tempo: tempo), min(div, euclideousGateLenBeats(lane: lineIndex, second: false, beat: d, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid)))
                         euclideousStrikeEndsOnNext = true
+                        euclideousStrikeHitBeat = d   // STRIP OUTPUT: each pad-repeat strike is its own hit
                         strikeChord(tau: d, velScale: 1.0, gateBeats: repLen, octave: 0, explicitNote: euclideousDrumRepeatNote[lineIndex],
                                     rank: euclideousDrumRepeatRank[lineIndex], explicitVel: euclideousDrumRepeatVel[lineIndex], busOverride: rbus)
                         d += div

@@ -67,7 +67,7 @@ final class NoteRollRankTests: XCTestCase {
         XCTAssertEqual(euclideousPoolRankOf([][...], note: 60), 0, "an empty pool names no rank")
     }
     func testTheRecordCarriesARankAndTheModelKeepsIt() {
-        XCTAssertEqual(MemoryLayout<NoteRollRecord>.size, 17); XCTAssertEqual(MemoryLayout<NoteRollRecord>.stride, 24)
+        XCTAssertEqual(MemoryLayout<NoteRollRecord>.size, 24); XCTAssertEqual(MemoryLayout<NoteRollRecord>.stride, 24)   // STRIP OUTPUT: hitLag fills the padding
         XCTAssertEqual(NoteRollRecord(onBeat: 0, length: 1, pitch: 60, velocity: 90, part: 0, flags: 1).rank, 0, "a record built without a rank names none")
         var m = NoteRollModel()
         m.ingest([NoteRollRecord(onBeat: 1, length: 1, pitch: 60, velocity: 90, part: 2, flags: 1, rank: 5),
@@ -113,6 +113,26 @@ final class NoteRollRankTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ratcheted.count, plain.count * 3 - 2, "the ratcheted hit strikes three times (its deferred strikes come through the echo ring)")
         XCTAssertTrue(ratcheted.allSatisfy { Int($0.pitch) == Int(heldPool[2]) }, "…all of rank 3's note")
         XCTAssertTrue(s.allSatisfy { $0.rank >= 1 && $0.rank <= 8 }, "no strike lost its rank on the way through the echo ring")
+    }
+    // STRIP OUTPUT (Paul 2026-12-09): every strike carries its lag from the HIT it belongs to — 0 for the hit's own strike, the ratchet spacing for its repeats
+    // (immediate or deferred through the echo ring) — so the strip files a ratchet under its hit, wherever its strikes land.
+    func testEveryStrikeCarriesItsLagFromItsHit() {
+        // output A's RATCH ratchets every hit 3 times over LENGTH 2 steps (1/4 steps ⇒ strikes 2/3 beat apart, the third 4/3 beats after its hit —
+        // past its own step); a 2-of-8 lane leaves 4 beats between hits, so no later hit chokes them
+        var r = EmitterRatchet(on: true, steps: 2, hits: 2, chance: 100, strikes: 3); r.length = .two
+        var set = EmitterRatchetSet(); set[0] = r
+        let s = starts(play(state([lane(pulses: 2)]) { $0.euclideousEmitterRatchets = set }, beats: 12.5), part: 0)
+        let hits = Dictionary(grouping: s) { (($0.onBeat - Double($0.hitLag)) * 1000).rounded() / 1000 }
+        XCTAssertGreaterThanOrEqual(hits.count, 2, "two or more hits")
+        var whole = 0
+        for (hb, strikes) in hits where strikes.count == 3 {
+            whole += 1
+            XCTAssertEqual(hb, hb.rounded(), accuracy: 1e-3, "the hit sits on its 1/4 grid line")
+            let lags = strikes.map { Double($0.hitLag) }.sorted()
+            XCTAssertEqual(lags[0], 0, accuracy: 1e-4, "the hit's own strike")
+            XCTAssertEqual(lags[1], 2.0 / 3, accuracy: 1e-3); XCTAssertEqual(lags[2], 4.0 / 3, accuracy: 1e-3, "…the last spills past its step and still names its hit")
+        }
+        XCTAssertGreaterThanOrEqual(whole, 2, "whole ratchets were seen")
     }
     func testAnEndRecordRepeatsItsStartsRank() {
         // a long gate (almost the whole beat) and a stop half way through a note: the cut writes an END record

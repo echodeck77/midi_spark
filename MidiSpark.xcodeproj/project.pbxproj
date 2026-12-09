@@ -27,6 +27,7 @@
 		07A28929FA0D94C33CDACFD6 /* HocketTurnTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F140AC21A0E9E7E6E094A95C /* HocketTurnTests.swift */; };
 		07ACA50D9121BF8128E28CBA /* PlayingSilenceLeakTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88507484ADAB7F34EE66162A /* PlayingSilenceLeakTests.swift */; };
 		082EDD25118D30F089077601 /* CellBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F82B632EB1561C42D3E6FEA /* CellBrowser.swift */; };
+		09A5ADF118DD20ACD5627FA3 /* StripOutputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 628B106AEBA7E124F318B89C /* StripOutputTests.swift */; };
 		09E7B614451586A1EF09FF2B /* LaneViewStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 594C398B05FB437D79DB0AFA /* LaneViewStrip.swift */; };
 		09EEBBF55E8EABED564D609C /* RestartSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE4A9F61B5C96E28C70286A0 /* RestartSchedule.swift */; };
 		0AC976F56B3B118220EADFC5 /* PlayAsRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = B97697074543323A5A46DF3D /* PlayAsRows.swift */; };
@@ -865,6 +866,7 @@
 		5FB2E25857363CC39BC7A1F9 /* ReelTapeAdapterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelTapeAdapterTests.swift; sourceTree = "<group>"; };
 		61A29EBC243C8C44F0013668 /* FXTabTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FXTabTests.swift; sourceTree = "<group>"; };
 		61F63E3509EB2EA6FCEF61B7 /* DiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiceTests.swift; sourceTree = "<group>"; };
+		628B106AEBA7E124F318B89C /* StripOutputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripOutputTests.swift; sourceTree = "<group>"; };
 		629EBD1C7DD3BDE6B3AECAD6 /* KitTemplateStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitTemplateStore.swift; sourceTree = "<group>"; };
 		6397AA28EB42C5965E4A7761 /* FourfoldMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldMark.swift; sourceTree = "<group>"; };
 		64516CBB3BE6C619CF15CBF3 /* FourfoldApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldApp.swift; sourceTree = "<group>"; };
@@ -1457,6 +1459,7 @@
 				89E227C46A23C7B9BF9E36CE /* StackGridLiveTests.swift */,
 				FF7A8325F865AF22AAF72663 /* StackGridTests.swift */,
 				8462CE1B718FDEDFE558CB2F /* StackRiffArrowTests.swift */,
+				628B106AEBA7E124F318B89C /* StripOutputTests.swift */,
 				0F99D3AD8D53A00781D79639 /* StylePassTests.swift */,
 				AACBF8AB7F0AEC84050F092D /* TapeStoreTests.swift */,
 				5BBAF9EAD91D06A80F0E92A8 /* TapStepTests.swift */,
@@ -2474,6 +2477,7 @@
 				8C2C89B835B3507C4ABAF06B /* StackGridLiveTests.swift in Sources */,
 				0045AB2F6FFEDC732215D060 /* StackGridTests.swift in Sources */,
 				956845B75C39C6295F60130B /* StackRiffArrowTests.swift in Sources */,
+				09A5ADF118DD20ACD5627FA3 /* StripOutputTests.swift in Sources */,
 				307012B569FAF812C16FFA20 /* StylePassTests.swift in Sources */,
 				357DC14C83401AC839525963 /* StyleTokens.swift in Sources */,
 				3A595E200483D566EADBB617 /* TapStepTests.swift in Sources */,

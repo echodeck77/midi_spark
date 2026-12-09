@@ -59,6 +59,8 @@ struct EuclideousStripBandInput {
     var drumRiffRungs: [Int]? = nil   // DRUM RIFF ferry (2026-12-05 §4.1): per step the MAIN rung (1…8) when the riff is IN; the top row draws a chip instead of the role glyph (the chip's TEXT is the MAIN drum PITCH, `drumChip` — the rung only gates WHICH cells get one, since it merely scales velocity). nil ⇒ OUT. DRUM VELOCITY TAB §4.1 (2026-12-08): now each hit's §2.4 VELOCITY (1…127) on every DRUM lane (always set).
     var playDrumOn: Bool = true    // §3.4: off ⇒ the role glyphs + the normal hits at 42 %
     var playSwapOn: Bool = true    // §3.4: off ⇒ the second-drum chips + the second-drum hits at 42 %
+    /// STRIP OUTPUT (Paul 2026-12-09): what the DRUM and KIT parts actually SENT per step this pass (`laneStripDrumOutput`); nil ⇒ nothing yet (stopped / no feed).
+    var drumOut: LaneStripDrumOutput? = nil
 }
 
 /// §5.4: the faint CC trace — a 1 pt line, a 3 pt dot at each hit's value, a 4 pt dot at the playhead. Over the cells,
@@ -264,7 +266,7 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
     typealias M = LaneStripBandMetrics
     let n = d.frames.cells.count
     func isHitCell(_ i: Int) -> Bool { i < d.hits.count && d.hits[i].kind != .rhythmRest }
-    func riffRing(_ i: Int) -> Bool { i < d.sounding.riffRing.count && d.sounding.riffRing[i] }   // both drum notes ride the riff part ⇒ this is the drum sounding NOW
+    func riffRing(_ i: Int) -> Bool { i < d.sounding.riffRing.count && d.sounding.riffRing[i] }   // the DRUM part sounding at step i (the glow); the KIT rides its own part — `drumOut`
     let drumDim = d.playDrumOn ? 1.0 : 0.42   // §3.4
     let swapDim = d.playSwapOn ? 1.0 : 0.42
     let white = Color(hex: 0xF2F4F7)
@@ -280,102 +282,92 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
         }
     }
 
-    // the cells — a rest (shared look), a normal drum hit (lane colour as built), or a swapped hit (§3.2 hollow / layer / flash).
+    // STRIP OUTPUT (Paul 2026-12-09) — three layers, each with one job:
+    //  1. the FILL is the user's SELECTION only: a pattern hit is the lane-colour cell, a rest the rest cell — nothing that plays changes it;
+    //  2. what was SENT at the step this pass (the note feed, `d.drumOut`): DRUM ⇒ the lane-colour bottom bar + the top pitch chip;
+    //     KIT ⇒ a dotted outline + the bottom pitch chip (on a hit or a rest alike — a kit on a miss is a dotted ring on a dark cell);
+    //     extra strikes of the hit (ratchet / ROLL / flam) ⇒ small dots along the top;
+    //  3. SOUNDING NOW (transitory): that part's marks turn white — the bar and top chip for DRUM, a solid outline and the bottom chip for KIT.
+    let out = d.drumOut ?? .empty(n)
+    func at<T>(_ a: [T], _ i: Int, _ dflt: T) -> T { i < a.count ? a[i] : dflt }
     for i in 0..<n {
         let cell = d.frames.cells[i]
         let shape = RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell)
         let atPlayhead = d.playheadStep == i
-        let inset = RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell.insetBy(dx: 0.75, dy: 0.75))
-        guard isHitCell(i) else {
-            if d.hits[i].swapped {   // DRUM COUNT §4.1: a second-drum TARGET on a REST cell — the card tone + a 1.5 pt dashed lane border (the chip rides the bottom row)
-                ctx.fill(shape, with: .color(Color(hex: FourfoldStyle.card).opacity(swapDim)))
-                ctx.stroke(inset, with: .color(d.tint.opacity(swapDim)), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5]))
-            } else if atPlayhead { ctx.fill(shape, with: .color(Color(M.playheadStepFill))) }
-            else {
-                ctx.fill(shape, with: .color(Color(M.stepFill)))
-                let hl = CGRect(x: cell.minX, y: cell.minY, width: cell.width, height: M.restHighlightH)
-                ctx.fill(RoundedRectangle(cornerRadius: M.restHighlightH / 2).path(in: hl), with: .color(Color(M.restHighlight).opacity(M.restHighlightAlpha)))
-            }
-            continue
-        }
-        let swapped = d.hits[i].swapped, swapLayer = d.hits[i].swapLayer, sounding = riffRing(i)
-        if d.hits[i].swapVacated {   // DRUM COUNT §4.2: a main hit the SWAP second drum LEFT (DELAY moved it) — #24262B + a 1 pt dashed lane@45 % border; no role glyph (handled below)
-            ctx.fill(shape, with: .color(Color(hex: 0x24262B).opacity(drumDim)))
-            ctx.stroke(inset, with: .color(d.tint.opacity(0.45 * drumDim)), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5]))
-        } else if swapped {   // §3.2 the SECOND drum, dimming with PLAY SWAP
-            if sounding {   // §3: white flash while it sounds
-                ctx.fill(shape, with: .color(white.opacity(swapDim)))
-                ctx.stroke(inset, with: .color(white.opacity(swapDim)), lineWidth: 1.5)
-            } else if swapLayer {   // LAYER: lane fill + white border
-                ctx.fill(shape, with: .color(d.tint.opacity(swapDim)))
-                ctx.stroke(inset, with: .color(white.opacity(swapDim)), lineWidth: 1.5)
-            } else {   // SWAP: hollow — dark fill + lane border
-                ctx.fill(shape, with: .color(Color(M.stepFill).opacity(swapDim)))
-                ctx.stroke(inset, with: .color(d.tint.opacity(swapDim)), lineWidth: 1.5)
-            }
-        } else {   // §3.2 a normal drum hit — the lane-colour gradient + bottom bar, dimming with PLAY DRUM
-            let dark = Color(stripHitColour(lane: d.hitColourLane, atPlayhead: false)).opacity(drumDim)
-            let mid = Color(stripHitMidColour(lane: d.hitColourLane)).opacity(drumDim)
-            let top = atPlayhead ? d.tint.opacity(drumDim) : mid
+        if isHitCell(i) {   // 1. selected
+            let dark = Color(stripHitColour(lane: d.hitColourLane, atPlayhead: false)).opacity(d.cellDim)
+            let mid = Color(stripHitMidColour(lane: d.hitColourLane)).opacity(d.cellDim)
+            let top = atPlayhead ? d.tint.opacity(d.cellDim) : mid
             let bottom = atPlayhead ? mid : dark
             ctx.fill(shape, with: .linearGradient(Gradient(colors: [top, bottom]), startPoint: CGPoint(x: cell.midX, y: cell.minY), endPoint: CGPoint(x: cell.midX, y: cell.maxY)))
+        } else if atPlayhead {
+            ctx.fill(shape, with: .color(Color(M.playheadStepFill)))
+        } else {
+            ctx.fill(shape, with: .color(Color(M.stepFill)))
+            let hl = CGRect(x: cell.minX, y: cell.minY, width: cell.width, height: M.restHighlightH)
+            ctx.fill(RoundedRectangle(cornerRadius: M.restHighlightH / 2).path(in: hl), with: .color(Color(M.restHighlight).opacity(M.restHighlightAlpha)))
+        }
+        // 2/3. DRUM sent here ⇒ the bottom bar (white while it sounds)
+        if at(out.drumPitch, i, nil) != nil {
             let bar = CGRect(x: cell.minX, y: cell.maxY - M.bottomBarH, width: cell.width, height: M.bottomBarH)
-            ctx.fill(RoundedRectangle(cornerRadius: M.bottomBarH / 2).path(in: bar), with: .color(d.tint.opacity(drumDim)))
+            ctx.fill(RoundedRectangle(cornerRadius: M.bottomBarH / 2).path(in: bar), with: .color(at(out.drumSounding, i, false) ? white : d.tint.opacity(drumDim)))
+        }
+        // 2/3. KIT sent here ⇒ a dotted outline; solid white while it sounds
+        if at(out.kitPitch, i, nil) != nil {
+            let ring = RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell.insetBy(dx: 0.75, dy: 0.75))
+            if at(out.kitSounding, i, false) {
+                ctx.stroke(ring, with: .color(white), lineWidth: 1.5)
+            } else {
+                ctx.stroke(ring, with: .color(white.opacity(0.8 * swapDim)), style: StrokeStyle(lineWidth: d.frames.slim ? 1.25 : 1.5, lineCap: .round, dash: [0.01, d.frames.slim ? 2.5 : 3.25]))
+            }
+        }
+        // 2. the hit's extra strikes ⇒ up to four small dots along the top (under the playhead tick's 2 pt band)
+        let reps = min(4, max(at(out.drumRepeats, i, 0), at(out.kitRepeats, i, 0)))
+        if reps > 0 {
+            let dot: CGFloat = 2, gap: CGFloat = 2
+            let total = CGFloat(reps) * dot + CGFloat(reps - 1) * gap
+            let x0 = cell.midX - total / 2, y = cell.minY + 3.5
+            for k in 0..<reps {
+                ctx.fill(Path(ellipseIn: CGRect(x: x0 + CGFloat(k) * (dot + gap), y: y, width: dot, height: dot)), with: .color(white.opacity(0.85)))
+            }
         }
     }
 
-    // §5: the shared CC trace (over the cells, under the glyphs).
+    // §5: the shared CC trace (over the cells, under the chips).
     if let cc = d.cc { laneStripDrawCC(&ctx, cc, playhead: cc.playhead) }
 
-    // §3.1 top row. DRUM RIFF ferry (2026-12-05 §4.1): with the riff IN (`drumRiffRungs` present) each main-sounding hit (NOT a
-    // swapped / vacated cell) wears a CHIP — 11 pt heavy #F2F4F7 on lane100 @ 25 %, radius 4, the row's height; a sounding hit takes
-    // the strip's sounding look (#F2F4F7 fill, ink text). Riff OUT (nil) ⇒ the role glyph as built.
-    // DRUM PITCH ON THE HEADER (Paul 2026-12-06): the chip shows the MAIN drum's PITCH, not the riff rank/rung. On a riff-IN drum
-    // lane the rung only scales VELOCITY (the velocity-only riff) — the sounding pitch is the lane's one drum note, which the foot
-    // shows for the SECOND drum, so the head should show it for the MAIN. We draw `drumChip` (the actual main pitch, ALT-aware, the
-    // same number the pitch readout computes); `drumRiffRungs` still gates WHICH cells carry a chip (rung ≥ 1 = a scaled hit).
-    if let rungs = d.drumRiffRungs {
+    // top row — the DRUM pitch each step SENT this pass (the hit's own strike): lane@25 % with #F2F4F7 ink, #F2F4F7 with dark ink while it sounds.
+    do {
         let hH = d.frames.bands.hH, chipH = min(hH, 14)
-        for i in 0..<n where isHitCell(i) && !d.hits[i].swapVacated && !d.hits[i].swapped {
-            let rung = i < rungs.count ? rungs[i] : 0
-            guard rung >= 1 else { continue }   // a rest / unscaled cell shows nothing on top
-            let text = d.hits[i].drumChip ?? "\(rung)"   // the MAIN drum pitch; fall back to the rung defensively (drumChip is set on every drum-lane hit/gap cell)
-            let chipW = max(16, CGFloat(text.count) * 7)   // fit 2–3 digit pitches (the old fixed 16 held 1–2 chars)
-            let cx = d.frames.cells[i].midX
-            let frame = CGRect(x: cx - chipW / 2, y: d.frames.headerY + max(0, (hH - chipH) / 2), width: chipW, height: chipH)
-            let sounding = riffRing(i)
-            ctx.fill(RoundedRectangle(cornerRadius: 4).path(in: frame), with: .color((sounding ? Color(hex: 0xF2F4F7) : d.tint.opacity(0.25)).opacity(drumDim)))
-            let ink = (sounding ? Color(hex: 0x0D0F14) : Color(hex: 0xF2F4F7)).opacity(drumDim)
-            ctx.draw(ctx.resolve(Text(text).font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(ink)), at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
-        }
-    } else if let role = d.drumRole {
-        // AMENDMENT 1 §3.2: #AEB3BB at rest, #F2F4F7 while the hit sounds; dims with PLAY DRUM.
-        for i in 0..<n where isHitCell(i) && !d.hits[i].swapVacated {   // DRUM COUNT §4.2: no role glyph over a vacated (moved-away) hit
-            let colour = (riffRing(i) ? Color(hex: 0xF2F4F7) : Color(hex: 0xAEB3BB)).opacity(drumDim)
-            drawDrumRoleGlyph(&ctx, centerX: d.frames.cells[i].midX, bandTop: d.frames.headerY, bandH: d.frames.bands.hH, role: role, colour: colour)
+        for i in 0..<n {
+            guard let pitch = at(out.drumPitch, i, nil) else { continue }
+            let text = "\(pitch)"
+            let chipW = max(16, CGFloat(text.count) * 7)
+            let frame = CGRect(x: d.frames.cells[i].midX - chipW / 2, y: d.frames.headerY + max(0, (hH - chipH) / 2), width: chipW, height: chipH)
+            let sounding = at(out.drumSounding, i, false)
+            ctx.fill(RoundedRectangle(cornerRadius: 4).path(in: frame), with: .color(sounding ? white : d.tint.opacity(0.25 * drumDim)))
+            ctx.draw(ctx.resolve(Text(text).font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(sounding ? Color(hex: 0x0D0F14) : white.opacity(drumDim))),
+                     at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
         }
     }
 
-    // §3.3 bottom row — the drum NOTE chips (DRUM SWAP VISUAL 2.2's look + white flash). The second-drum number ("46" / "+46")
-    // on a swap-target cell, else the MAIN drum number (DRUM PITCH READOUTS 2026-12-04, slice 2) on a sounding main-hit cell —
-    // never both in one cell (the base pass omits the main where the swap takes over). Dims with PLAY SWAP / PLAY DRUM alike.
-    // DRUM POOL AMD 1 §3.1/§3.2: the bottom row shows ONLY the second drum (swapChip, "+56"/"56"); the main drum's note (drumChip) is not drawn here. No second drum ⇒ no chips.
+    // bottom row — the KIT pitch each step SENT this pass (DRUM SWAP VISUAL 2.2's chip look): #2A2D34 + a 1 pt lane@60 % ring, white while it sounds.
     let chips: [(i: Int, center: CGFloat, text: String)] = (0..<n).compactMap { i in
-        guard i < d.hits.count, let t = d.hits[i].swapChip else { return nil }
-        return (i, d.frames.cells[i].midX, t)
+        guard let p = at(out.kitPitch, i, nil) else { return nil }
+        return (i, d.frames.cells[i].midX, "\(p)")
     }
     if !chips.isEmpty {
         let hH = d.frames.bands.hH, chipH = min(10, hH)
         let frames = euclideousSwapChipFrames(chips: chips.map { ($0.center, $0.text) }, top: d.frames.footerY + max(0, (hH - chipH) / 2), height: chipH)
         for (k, c) in chips.enumerated() where k < frames.count {
-            let frame = frames[k], sounding = riffRing(c.i)
+            let frame = frames[k], sounding = at(out.kitSounding, c.i, false)
             let shape = RoundedRectangle(cornerRadius: 2).path(in: frame)
-            if sounding { ctx.fill(shape, with: .color(white.opacity(swapDim))) }
+            if sounding { ctx.fill(shape, with: .color(white)) }
             else {
                 ctx.fill(shape, with: .color(Color(hex: 0x2A2D34).opacity(swapDim)))
                 ctx.stroke(RoundedRectangle(cornerRadius: 2).path(in: frame.insetBy(dx: 0.5, dy: 0.5)), with: .color(d.tint.opacity(0.6 * swapDim)), lineWidth: 1)
             }
-            let ink = (sounding ? Color(hex: 0x0D0F14) : Color(hex: 0xF2F4F7)).opacity(swapDim)
+            let ink = sounding ? Color(hex: 0x0D0F14) : white.opacity(swapDim)
             ctx.draw(ctx.resolve(Text(c.text).font(.system(size: 7, weight: .heavy, design: .monospaced)).foregroundColor(ink)), at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
         }
     }

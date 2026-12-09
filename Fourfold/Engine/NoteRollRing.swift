@@ -20,6 +20,10 @@ struct NoteRollRecord: Equatable {
     var flags: UInt8            // bits 0–3: the outputs A–D it left on (0 = routed nowhere: silent) · bit 4: END record (bits 0–3 then name the ONE output whose voice closed; 0 = not said) · bit 5: held (a legato note with no planned end)
     /// MIX ROWS (2026-11-03): the POOL rank (1…8) the note was chosen from — before the part's out-transpose and octave; 0 = none (the pool was empty). An END record repeats its START's. A 17th byte, so the record's stride is 24.
     var rank: UInt8 = 0
+    /// STRIP OUTPUT (Paul 2026-12-09): musical beats from the HIT this strike belongs to (the tick's strike beat) to this strike — 0 for the hit's own
+    /// strike, > 0 for its ratchet / ROLL / RUN / emitter-ratchet repeats (which may spill into later steps), slightly < 0 for a flam grace. The lane strip
+    /// files every strike under its hit's step with it. Fills the record's padding (size 17 → 24, stride unchanged).
+    var hitLag: Float = 0
 
     static let outsMask: UInt8 = 0x0F, endFlag: UInt8 = 0x10, heldFlag: UInt8 = 0x20
     /// DRUM SWAP VISUAL (2026-11-30, §1): bit 6 — this note is the second drum's (the swapped note, or a LAYER second note, incl. its flam grace / roll strikes). The MUTE roll draws it hollow.
@@ -89,6 +93,9 @@ struct NoteRollNote: Equatable {
     var outs: UInt8             // 0 = silent (the part is routed nowhere)
     var rank: UInt8 = 0         // MIX ROWS: the pool rank 1…8 it was chosen from (0 = none)
     var secondDrum: Bool = false   // DRUM SWAP VISUAL (2026-11-30, §1): the note is the second drum's (NoteRollRecord bit 6, from the START record)
+    var hitLag: Double = 0         // STRIP OUTPUT: beats from its hit to this strike (`NoteRollRecord.hitLag`)
+    /// The beat of the hit this strike belongs to (host clock).
+    var hitBeat: Double { onBeat - hitLag }
 }
 
 /// Main-thread state behind the card backs: each part's recent notes. Pure — fed with drained records, read with a beat window.
@@ -110,7 +117,7 @@ struct NoteRollModel: Equatable {
                 if let i = parts[p].lastIndex(where: { names($0) && $0.endBeat == nil }) ?? parts[p].lastIndex(where: names) { parts[p][i].endBeat = r.onBeat + Double(r.length) }
                 continue
             }
-            parts[p].append(NoteRollNote(onBeat: r.onBeat, endBeat: r.isHeld || !r.length.isFinite ? nil : r.onBeat + Double(r.length), pitch: r.pitch, velocity: r.velocity, outs: r.outs, rank: r.rank, secondDrum: r.isSecondDrum))
+            parts[p].append(NoteRollNote(onBeat: r.onBeat, endBeat: r.isHeld || !r.length.isFinite ? nil : r.onBeat + Double(r.length), pitch: r.pitch, velocity: r.velocity, outs: r.outs, rank: r.rank, secondDrum: r.isSecondDrum, hitLag: Double(r.hitLag)))
             if parts[p].count > NoteRollModel.perPartCap { parts[p].removeFirst(parts[p].count - NoteRollModel.perPartCap) }
             lastOnBeat[p] = max(lastOnBeat[p], r.onBeat)
             for o in 0..<4 where r.outs & (1 << UInt8(o)) != 0 { lastOnBeatByOutput[p][o] = max(lastOnBeatByOutput[p][o], r.onBeat) }
