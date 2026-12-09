@@ -305,44 +305,7 @@ final class DrumVelocityTabLayoutTests: XCTestCase {
         return ceil((s as NSString).size(withAttributes: [.font: f, .kern: tracking]).width)
     }
 
-    // 10. Layout: body (two blocks) + buttons row; every frame inside the card at both references and every device layout; nothing clipped.
-    func testLayout() {
-        for (name, w, h) in DrumKitTabCardTests.cardAreas() {
-            let L = euclideousDrumVelTabLayout(width: w, height: h)
-            let card = CGRect(x: 0, y: 0, width: w, height: h).insetBy(dx: -0.01, dy: -0.01)
-            for r in L.allFrames { XCTAssertTrue(card.contains(r), "\(name): \(r) inside the card") }
-            XCTAssertEqual(L.buttons.maxY, h, accuracy: 0.01, "\(name): the buttons row sits at the bottom")
-            XCTAssertEqual(L.blocks[1].maxY, L.body.maxY, accuracy: 0.01)
-            XCTAssertEqual(L.stepperRow.maxY, L.body.maxY, accuracy: 0.01, "\(name): the open grid fills the body exactly (the card's height doesn't change)")
-            XCTAssertGreaterThanOrEqual(L.thumbH, 32, "\(name): tracks at least 32 tall (Paul 2026-12-08)"); XCTAssertLessThanOrEqual(L.thumbH, 44)
-            if name.contains("ref 1190") || name.contains("ref 814") { XCTAssertEqual(L.thumbH, 32) }
-            XCTAssertEqual(L.stripRow.height, 14); XCTAssertEqual(L.buttons.height, 40); XCTAssertEqual(L.tile.size, CGSize(width: 52, height: 32))
-            XCTAssertGreaterThanOrEqual(L.accentRow.maxY, L.levelRow.maxY); XCTAssertLessThanOrEqual(L.accentRow.maxY, L.blocks[0].height)
-            XCTAssertGreaterThanOrEqual(L.levelRow.minY - L.stripRow.maxY, 0); XCTAssertEqual(L.levelRow.minY - L.stripRow.maxY, L.accentRow.minY - L.levelRow.maxY, accuracy: 0.01, "rows spaced evenly")
-            XCTAssertGreaterThan(L.trackW, 200, "\(name): the tracks get the width")
-            // review 2026-12-08: the name-over-note stack (centred on the strip row) stays inside the block and above LEVEL
-            let stackTop = L.stripRow.midY - L.stripNameLineH, stackBottom = L.stripRow.midY + L.stripNameLineH
-            XCTAssertGreaterThanOrEqual(stackTop, 0, "\(name): the name line inside the block"); XCTAssertLessThanOrEqual(stackBottom, L.levelRow.minY, "\(name): the note line clear of LEVEL")
-            XCTAssertGreaterThanOrEqual(L.stripNameLineH, L.nameFont, "\(name): each line at least its font size")
-            XCTAssertGreaterThan(L.barArea, 30, "\(name): the open grid's bars have room")
-            for f in [L.nameFont, L.noteFont, L.stripValueFont, L.keyFont, L.sliderValueFont, L.buttonNameFont, L.summaryFont, L.chevronFont, L.gridFont] { XCTAssertGreaterThanOrEqual(f, 9, "no text below 9 pt") }
-            // nothing clipped
-            XCTAssertLessThanOrEqual(textW("ACCENT", L.keyFont, .heavy, mono: true, tracking: L.keyFont * 0.12), L.nameW, "\(name): ACCENT")
-            XCTAssertLessThanOrEqual(textW("DRUM", L.nameFont, .heavy, mono: true, tracking: L.nameFont * 0.16), L.nameW)
-            XCTAssertLessThanOrEqual(textW("127 C♯9", L.noteFont, .bold, mono: true), L.nameW)
-            XCTAssertLessThanOrEqual(textW("127", L.sliderValueFont, .heavy, mono: true), L.valueW, "\(name): 127")
-            XCTAssertLessThanOrEqual(textW("127", L.stripValueFont, .heavy, mono: true), L.valueW)
-            XCTAssertLessThanOrEqual(textW("← 1/16 · FLIP · 127", L.summaryFont, .bold, mono: false), L.buttonColumn.width, "\(name): the longest summary")
-            XCTAssertLessThanOrEqual(textW("127", L.gridFont, .heavy, mono: true), L.gridColumns[0].width)
-            let header = textW("DRUM", L.nameFont, .heavy, mono: true, tracking: L.nameFont * 0.16) + 5 + textW("127 C♯9", L.noteFont, .bold, mono: true) + 5 + textW("127–127", L.gridFont, .medium, mono: true)
-            XCTAssertLessThanOrEqual(header, L.wellInner.width)
-            func f(_ r: CGRect) -> String { String(format: "(%.1f,%.1f %.1f×%.1f)", r.minX, r.minY, r.width, r.height) }
-            print("DRUM VELOCITY TAB \(name) \(String(format: "%.2f × %.2f", w, h)): body \(f(L.body)) buttons \(f(L.buttons)) blocks \(f(L.blocks[0])) \(f(L.blocks[1])) "
-                  + "rows strip \(f(L.stripRow)) level \(f(L.levelRow)) accent \(f(L.accentRow)) name \(L.nameW) track x \(L.trackX) w \(String(format: "%.1f", L.trackW)) value \(L.valueW) "
-                  + "buttonsF \(f(L.buttonFrames[0])) \(f(L.buttonFrames[1])) tile \(f(L.tile)) column \(f(L.buttonColumn)) chevron \(f(L.chevron)) "
-                  + "well \(f(L.well)) inner \(f(L.wellInner)) col0 \(f(L.gridColumns[0])) barArea \(String(format: "%.1f", L.barArea)) move \(f(L.moveBand)) steppers \(f(L.stepperRow)) cell \(f(L.stepperCells[0]))")
-        }
-    }
+    // 10. Layout: replaced by VELOCITY TAB V2 (2026-12-09) — `VelocityTabV2LayoutTests.testLayout` checks the two-column tab.
 
     // 11. Sliders: a touch maps to the value (jump), steps of 1 across the track, pushing as test 5, reset to §1.2.
     func testSliders() {
@@ -373,8 +336,7 @@ final class DrumVelocityTabLayoutTests: XCTestCase {
 
     // 12. Grids: open / switch / close; the controls write only their walk's fields.
     func testGrids() {
-        XCTAssertEqual(euclideousDrumVelOpenAfterTap(0, kit: false), 1); XCTAssertEqual(euclideousDrumVelOpenAfterTap(1, kit: true), 2)
-        XCTAssertEqual(euclideousDrumVelOpenAfterTap(2, kit: true), 0); XCTAssertEqual(euclideousDrumVelOpenAfterTap(2, kit: false), 1)
+        // open / switch / close is VELOCITY TAB V2's per-column toggle now (`VelocityTabV2LayoutTests.testToggle`)
         let edits: [EuclideousDrumWalkEdit] = [.direction(.reverse), .every(.s4), .length(5), .shift(3), .stride(3), .toggleFlip]
         for kit in [false, true] {
             var l = EuclidLine(); l.laneMode = .drum; l.copyDrumWalkToKitWalk()

@@ -12,6 +12,19 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - Sizing: per Paul's chat answer, the rows copy the RIFF tab's bottom row as built (28 pt tokens 4 apart, 10 pt OCT key, 30 pt boxes), not the ferry's 40/6/7 pt values.
 
 ## ★ VELOCITY GRID (2026-12-08; branch `feature/drum-riff` — NOT on main; ferry `Docs/ferry-velocity-grid.md`, findings `Docs/velocity-grid-findings.md`)
+## ★ VELOCITY TAB V2 (2026-12-09; branch `feature/drum-riff` only; ferry `Docs/ferry-velocity-tab-v2.md`, findings `Docs/velocity-tab-v2-findings.md`)
+- DECIDED (Paul 2026-12-09): HIT counts "like the riff" — pattern hits since the walk's origin (closed form, locate-consistent), once per hit (a chord = 1).
+  So a CHANCE-skipped, muted or soloed-out hit still advances (the ferry's "only notes actually sent count" is dropped).
+- HIT's origin is the riff's (song position, the lane's MELODY restarts, an ALL reset) — unlike the time rates and STEP, which a lane's own restarts don't move.
+- DECIDE: the KIT walk on HIT counts every lane hit, not only the hits that carry a KIT note (swap / layer / FILL 2ND) — the KIT picks have no closed form to count.
+- DECIDE: a TRADE onto a lane plays the destination's walks at the SOURCE hit's STEP length and HIT ordinal; GAP stack strikes take the last hit's HIT column.
+- DECIDE: STEP on a DRUM lane follows its RATE pad from the next host beat (the UI reads the pad at once); FILL regions don't change the walk's step; a rate change recounts from the anchor (the column jumps).
+- Source kept over the ferry (reported): the value column is 40 (62 × 0.53 = 33 clips "ACCENT" at its 9 pt floor); the chosen direction/rate segment is the selected look
+  as built (#DFE3EA / #0D0F14, not #ECECEE / #151518); the thumb's halo is #1C1D21 as built (not #18191C); rate labels 11 pt as the HIT | STEP segments.
+- Note: rate segments are 20 tall and direction buttons 23 (canvas 38 / 44 × 0.53) — small touch targets; the grid buttons' "expanded" state is spoken as a value (iOS 15 has no expanded trait).
+- Note: `euclideousDrumWalkCycleReadout` stays for tests, unread by the UI; the old DRUM VELOCITY TAB block / open-grid / buttons views are deleted.
+
+ branch `feature/drum-riff` — NOT on main; ferry `Docs/ferry-velocity-grid.md`, findings `Docs/velocity-grid-findings.md`)
 - DECIDED (Paul 2026-12-08, "A"): MELODIC LEVEL/ACCENT default 127/127 ⇒ a fresh walk × MIX VEL ÷ 127 = MIX VEL, byte-identical. Steps 6–7 built.
 - DECIDE: footer bars are 3 tall with gaps 1.7/3.4 (5-tall bars need 60 of the 41-tall frame; even 3-tall needs 44). Or take the
   8-pt gap above the footer (railsTop − 8) to keep 3-tall bars with the ferry's 2/4 gaps?

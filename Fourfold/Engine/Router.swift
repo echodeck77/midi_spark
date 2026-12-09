@@ -421,6 +421,11 @@ final class Router {
     // KIT SOURCE (2026-11-23): the Euclideous row's render-ready drum kit — the one the render thread reads (the pool build in `runEuclidLine` and the per-rank velocity scale in `emitOneOutput`). Set per window from `p.kitSnap`; `anyOn` false (the default) ⇒ every KIT branch is skipped.
     private var euclideousKit = EuclideousKitSnap()
     private var euclideousMelVel = EuclideousMelVelSnap()   // VELOCITY GRID §2.3: the MELODIC lanes' RIFF/STACK walks (inactive ⇒ untouched)
+    /// VELOCITY TAB V2 §2.1/§2.2: the hit in flight's STEP length (the lane's own `sub`, beats) and HIT ordinal (pattern hits since the lane's walk origin,
+    /// like the riff) — set per tick before any walk velocity is read (plain values, no state carried between ticks). `velHitLanes`: lanes with a HIT walk.
+    private var velWalkStepBeats: Double = 0.25
+    private var velWalkHitOrd: Int64 = 0
+    private var velHitLanes: UInt8 = 0
     /// VELOCITY GRID §2.1–§2.3 MELODIC: lane `x`'s RIFF (notes false) or STACK walk velocity at musical `beat` × the part's `mix` (MIX VEL, or an
     /// ALT VEL) ÷ 127 — DRUM VELOCITY TAB 2.4's chain. An inactive walk (DRUM lane, or flat 127) returns `mix` unchanged (byte-identical).
     @inline(__always) private func euclideousMelWalkScaled(lane x: Int, notes: Bool, mix: Int, beat: Double, beatsPerBar: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> Int {
@@ -428,9 +433,9 @@ final class Router {
         guard x >= 0, x < 4, euclideousMelVel.active[i] else { return mix }
         let anchor = euclideousAllRestartAtOrBeforeNoAlloc(beat: beat, barBeats: beatsPerBar, chain: allChain)
         let pos16 = max(0, beat - anchor) * 4
-        let unit16 = euclideousDrumRiffUnitSixteenths(euclideousMelVel.every[i], beatsPerBar: beatsPerBar)
-        let c = euclideousDrumWalkColumn(positionSixteenths: pos16, unit16: unit16, direction: euclideousMelVel.dir[i], length: max(1, min(8, euclideousMelVel.len[i])),
-                                         shift: euclideousMelVel.shift[i], stride: max(1, euclideousMelVel.stride[i]))
+        let k = euclideousVelWalkOrdinal(every: euclideousMelVel.every[i], positionSixteenths: pos16, beatsPerBar: beatsPerBar, stepSixteenths: velWalkStepBeats * 4, hitOrdinal: velWalkHitOrd)   // VELOCITY TAB V2 §2
+        let c = euclideousVelWalkColumn(ordinal: k, direction: euclideousMelVel.dir[i], length: max(1, min(8, euclideousMelVel.len[i])),
+                                        shift: euclideousMelVel.shift[i], stride: max(1, euclideousMelVel.stride[i]))
         let v = euclideousDrumVelocity(rank: (c >= 0 && c < 8) ? Int(grid[c]) : 0, level: euclideousMelVel.level[i], accent: euclideousMelVel.accent[i], flip: euclideousMelVel.flip[i])
         return euclideousDrumMixScaled(v, mix: mix)
     }
@@ -454,14 +459,15 @@ final class Router {
     @inline(__always) private func euclideousDrumWalkVels(lane x: Int, beat: Double, beatsPerBar: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> (drum: Int, kit: Int) {
         let anchor = euclideousAllRestartAtOrBeforeNoAlloc(beat: beat, barBeats: beatsPerBar, chain: allChain)
         let pos16 = max(0, beat - anchor) * 4   // sixteenths since the anchor (host song position 0, or the latest ALL reset)
-        let unit16 = euclideousDrumRiffUnitSixteenths(euclideousKit.drumRiffEveryOf(x), beatsPerBar: beatsPerBar)
-        let dCol = euclideousDrumWalkColumn(positionSixteenths: pos16, unit16: unit16, direction: euclideousKit.drumDirOf(x), length: euclideousKit.drumLenOf(x),
-                                            shift: max(0, min(7, euclideousKit.drumRiffShiftOf(x))), stride: euclideousKit.drumRiffStrideOf(x))
+        let step16 = velWalkStepBeats * 4   // VELOCITY TAB V2 §2: STEP and HIT read the hit in flight's step and ordinal
+        let dK = euclideousVelWalkOrdinal(every: euclideousKit.drumRiffEveryOf(x), positionSixteenths: pos16, beatsPerBar: beatsPerBar, stepSixteenths: step16, hitOrdinal: velWalkHitOrd)
+        let dCol = euclideousVelWalkColumn(ordinal: dK, direction: euclideousKit.drumDirOf(x), length: euclideousKit.drumLenOf(x),
+                                           shift: max(0, min(7, euclideousKit.drumRiffShiftOf(x))), stride: euclideousKit.drumRiffStrideOf(x))
         let dRank = (dCol >= 0 && dCol < 8) ? Int(grid[dCol]) : 0
         let d = euclideousDrumVelocity(rank: dRank, level: euclideousKit.drumVelLevelOf(x), accent: euclideousKit.drumVelAccentOf(x), flip: euclideousKit.drumRiffFlipOf(x))
-        let kUnit = euclideousDrumRiffUnitSixteenths(euclideousKit.kitEveryOf(x), beatsPerBar: beatsPerBar)
-        let kCol = euclideousDrumWalkColumn(positionSixteenths: pos16, unit16: kUnit, direction: euclideousKit.kitDirOf(x), length: euclideousKit.kitLenOf(x),
-                                            shift: euclideousKit.kitShiftOf(x), stride: euclideousKit.kitStrideOf(x))
+        let kK = euclideousVelWalkOrdinal(every: euclideousKit.kitEveryOf(x), positionSixteenths: pos16, beatsPerBar: beatsPerBar, stepSixteenths: step16, hitOrdinal: velWalkHitOrd)
+        let kCol = euclideousVelWalkColumn(ordinal: kK, direction: euclideousKit.kitDirOf(x), length: euclideousKit.kitLenOf(x),
+                                           shift: euclideousKit.kitShiftOf(x), stride: euclideousKit.kitStrideOf(x))
         let kRank = (kCol >= 0 && kCol < 8) ? Int(grid[kCol]) : 0
         let k = euclideousDrumVelocity(rank: kRank, level: euclideousKit.kitVelLevelOf(x), accent: euclideousKit.kitVelAccentOf(x), flip: euclideousKit.kitFlipOf(x))
         return (d, k)
@@ -4303,6 +4309,15 @@ final class Router {
                                                                legacySpanBeats: ladderSpanBeats, advanceStep: riffAdvanceStep || euclideousFillHitsNow != 0, hostBeat: fillPlan != nil ? mTickBeat : nil)   // FILL §2.3: a HITS region advances the riff walk per STEP so it runs through its columns (KEEP ⇒ unchanged)
                         let hitsUpTo = tickInfo.hitsUpTo
                         let ord = tickInfo.ord
+                        // VELOCITY TAB V2 §2.1/§2.2: this hit's STEP length (the lane's own step — a FILL region doesn't change it) and, for a lane with a HIT walk,
+                        // its HIT ordinal: hits since the walk origin, like the riff (Paul 2026-12-09) — `advOrd` itself unless the riff counts steps (or a FILL HITS region).
+                        velWalkStepBeats = sub
+                        if velHitLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 {
+                            velWalkHitOrd = (riffAdvanceStep || euclideousFillHitsNow != 0)
+                                ? euclideousLaneChainTick(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: ladderSpanBeats,
+                                                          advanceStep: false, hostBeat: fillPlan != nil ? mTickBeat : nil).advOrd
+                                : tickInfo.advOrd
+                        }
                         // ALT ferry (§2/§3): this hit's per-part effective OCT / VEL / GATE / OUT. Decided ONCE here (§2.4 — every note of the hit and every ratchet strike share the state), from the unit's count (all 0-based from the rhythm origin:
                         // HIT `ord`, STEP `localT`, PASS `cy`, BAR the absolute host bar). Defaults = the main values, so a lane with no pill on (altUses false) leaves every value untouched ⇒ byte-identical.
                         var altRiffOct = riffOctave, altNotesOct = octave, altRiffVel = velocityAbsolute, altNotesVel = notesVelocity
@@ -6471,6 +6486,12 @@ final class Router {
                                 }
                             }
                             // VELOCITY GRID §2.3: a GAP stack strike takes the lane's STACK walk at the gap step, like a hit's stack notes.
+                            // VELOCITY TAB V2: STEP reads the gap step; HIT the last hit before it (a rest tick's hit ordinal is the previous hit's).
+                            velWalkStepBeats = sub
+                            if velHitLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 {
+                                velWalkHitOrd = max(0, euclideousLaneChainTick(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: ladderSpanBeats,
+                                                                               advanceStep: false, hostBeat: fillPlan != nil ? mTickBeat : nil).advOrd)
+                            }
                             if !kitLane, euclideousMelVel.anyActive {
                                 altNotesVel = euclideousMelWalkScaled(lane: lineIndex, notes: true, mix: altNotesVel, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousVelocityGrid)
                             }
@@ -6717,6 +6738,13 @@ final class Router {
             emitterVelAny = emitterVelocities.anyOn
             euclideousKit = isEuclideousRow ? p.kitSnap : EuclideousKitSnap()   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
             euclideousMelVel = isEuclideousRow ? p.melVelSnap : EuclideousMelVelSnap()   // VELOCITY GRID §2.3 MELODIC
+            var hitLanes: UInt8 = 0   // VELOCITY TAB V2 §2.2: which lanes have a HIT walk (only those pay for the hit ordinal)
+            for li in 0..<4 {
+                let drumHit = euclideousKit.kitOn(li) && (euclideousKit.drumRiffEveryOf(li) == .hit || euclideousKit.kitEveryOf(li) == .hit)
+                let melHit = (euclideousMelVel.active[li * 2] && euclideousMelVel.every[li * 2] == .hit) || (euclideousMelVel.active[li * 2 + 1] && euclideousMelVel.every[li * 2 + 1] == .hit)
+                if drumHit || melHit { hitLanes |= UInt8(1) << UInt8(li) }
+            }
+            velHitLanes = hitLanes
             // DRUM VELOCITY TAB §2.6 / VELOCITY GRID §3.2: a lane that changes mode (MELODIC ↔ DRUM) starts its strips over — nothing stale from the other mode.
             var kitMaskNow: UInt8 = 0
             for li in 0..<4 where euclideousKit.kitOn(li) { kitMaskNow |= UInt8(1) << UInt8(li) }

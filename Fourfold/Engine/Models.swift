@@ -2111,9 +2111,16 @@ enum EuclideousFillDrumOrder: String, Codable, CaseIterable { case run, alt, gap
 /// a BAR is `beatsPerBar × 4` sixteenths (16 in 4/4) — the engine only knows `beatsPerBar` in quarter-notes, so BAR is derived.
 enum EuclideousDrumRiffEvery: String, Codable, CaseIterable {
     case s16 = "S16", s8 = "S8", s4 = "S4", s2 = "S2", bar = "BAR"
-    /// §2.1: the unit in sixteenths. S16 1 · S8 2 · S4 4 · S2 8 · BAR `beatsPerBar·4` (≥1; 16 in 4/4).
+    /// VELOCITY TAB V2 §1.1 (2026-12-09): additive — STEP (one column per lane step) and HIT (one column per hit the walk plays, counted
+    /// like the riff: pattern hits since the walk's origin). Not time units: `euclideousVelWalkOrdinal` decides them.
+    case step = "STEP", hit = "HIT"
+    /// The five fixed time divisions (the old cases), in display order.
+    static let timeRates: [EuclideousDrumRiffEvery] = [.s16, .s8, .s4, .s2, .bar]
+    var isTime: Bool { self != .step && self != .hit }
+    /// §2.1: the unit in sixteenths. S16 1 · S8 2 · S4 4 · S2 8 · BAR `beatsPerBar·4` (≥1; 16 in 4/4). STEP / HIT have no fixed unit (1 as a harmless fallback).
     func unitSixteenths(beatsPerBar: Double) -> Int {
         switch self {
+        case .step, .hit: return 1
         case .s16: return 1
         case .s8:  return 2
         case .s4:  return 4
