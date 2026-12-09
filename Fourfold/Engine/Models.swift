@@ -1035,6 +1035,42 @@ struct EuclidLine: Codable, Equatable {
     var stackVelShift: Int? = nil
     var stackVelStride: Int? = nil
     var stackVelFlip: Bool? = nil
+    // GATE TAB ferry (2026-12-09) §1.3: per part (drum, kit on DRUM lanes; riff, stack on MELODIC lanes) SHORT and LONG (stops, §2.2; Short ≤ Long)
+    // and a gate walk of its own over the session `gateGrid` — the velocity walks' ranges and values. Additive-Optional, saved; NOT lane-lock.
+    // nil ⇒ 1/16, 1/16 and FWD, S16, 8, 0, 1, off (§1.4: a new lane's velocity walk is at exactly those values, so the gate walk "a copy of it at
+    // creation" is the nil default; it never reads the velocity walk afterwards). Resolved only through `gateWalk(_:)` (Derivations, GATE TAB).
+    var drumGateShort: EuclideousGateStop? = nil
+    var drumGateLong: EuclideousGateStop? = nil
+    var drumGateDirection: RiffDir? = nil
+    var drumGateEvery: EuclideousDrumRiffEvery? = nil
+    var drumGateLen: Int? = nil
+    var drumGateShift: Int? = nil
+    var drumGateStride: Int? = nil
+    var drumGateFlip: Bool? = nil
+    var kitGateShort: EuclideousGateStop? = nil
+    var kitGateLong: EuclideousGateStop? = nil
+    var kitGateDirection: RiffDir? = nil
+    var kitGateEvery: EuclideousDrumRiffEvery? = nil
+    var kitGateLen: Int? = nil
+    var kitGateShift: Int? = nil
+    var kitGateStride: Int? = nil
+    var kitGateFlip: Bool? = nil
+    var riffGateShort: EuclideousGateStop? = nil
+    var riffGateLong: EuclideousGateStop? = nil
+    var riffGateDirection: RiffDir? = nil
+    var riffGateEvery: EuclideousDrumRiffEvery? = nil
+    var riffGateLen: Int? = nil
+    var riffGateShift: Int? = nil
+    var riffGateStride: Int? = nil
+    var riffGateFlip: Bool? = nil
+    var stackGateShort: EuclideousGateStop? = nil
+    var stackGateLong: EuclideousGateStop? = nil
+    var stackGateDirection: RiffDir? = nil
+    var stackGateEvery: EuclideousDrumRiffEvery? = nil
+    var stackGateLen: Int? = nil
+    var stackGateShift: Int? = nil
+    var stackGateStride: Int? = nil
+    var stackGateFlip: Bool? = nil
     // DRUM POOL ferry (2026-12-05) §1.1: a DRUM lane's pool of 8 drums + which are lit. Additive-Optional, saved; NOT lane-lock.
     // Read at EMIT (baked into EuclideousKitSnap, like swapNote). No migration (§0.2) — nil decodes to the §1.2 per-lane GM defaults.
     var drumPool: [UInt8]? = nil                       // §1.1 8 notes 0…127; nil ⇒ euclideousDrumPoolDefault(lane)
@@ -1899,6 +1935,39 @@ extension EuclidLine {
         stackVelShift = (try? c.decodeIfPresent(Int.self, forKey: .stackVelShift)).flatMap { $0 }
         stackVelStride = (try? c.decodeIfPresent(Int.self, forKey: .stackVelStride)).flatMap { $0 }
         stackVelFlip = (try? c.decodeIfPresent(Bool.self, forKey: .stackVelFlip)).flatMap { $0 }
+        // GATE TAB §1.3: tolerant decode (nil ⇒ §1.4 defaults; an unknown stop reads as nil).
+        drumGateShort = (try? c.decodeIfPresent(EuclideousGateStop.self, forKey: .drumGateShort)).flatMap { $0 }
+        drumGateLong = (try? c.decodeIfPresent(EuclideousGateStop.self, forKey: .drumGateLong)).flatMap { $0 }
+        drumGateDirection = (try? c.decodeIfPresent(RiffDir.self, forKey: .drumGateDirection)).flatMap { $0 }
+        drumGateEvery = (try? c.decodeIfPresent(EuclideousDrumRiffEvery.self, forKey: .drumGateEvery)).flatMap { $0 }
+        drumGateLen = (try? c.decodeIfPresent(Int.self, forKey: .drumGateLen)).flatMap { $0 }
+        drumGateShift = (try? c.decodeIfPresent(Int.self, forKey: .drumGateShift)).flatMap { $0 }
+        drumGateStride = (try? c.decodeIfPresent(Int.self, forKey: .drumGateStride)).flatMap { $0 }
+        drumGateFlip = (try? c.decodeIfPresent(Bool.self, forKey: .drumGateFlip)).flatMap { $0 }
+        kitGateShort = (try? c.decodeIfPresent(EuclideousGateStop.self, forKey: .kitGateShort)).flatMap { $0 }
+        kitGateLong = (try? c.decodeIfPresent(EuclideousGateStop.self, forKey: .kitGateLong)).flatMap { $0 }
+        kitGateDirection = (try? c.decodeIfPresent(RiffDir.self, forKey: .kitGateDirection)).flatMap { $0 }
+        kitGateEvery = (try? c.decodeIfPresent(EuclideousDrumRiffEvery.self, forKey: .kitGateEvery)).flatMap { $0 }
+        kitGateLen = (try? c.decodeIfPresent(Int.self, forKey: .kitGateLen)).flatMap { $0 }
+        kitGateShift = (try? c.decodeIfPresent(Int.self, forKey: .kitGateShift)).flatMap { $0 }
+        kitGateStride = (try? c.decodeIfPresent(Int.self, forKey: .kitGateStride)).flatMap { $0 }
+        kitGateFlip = (try? c.decodeIfPresent(Bool.self, forKey: .kitGateFlip)).flatMap { $0 }
+        riffGateShort = (try? c.decodeIfPresent(EuclideousGateStop.self, forKey: .riffGateShort)).flatMap { $0 }
+        riffGateLong = (try? c.decodeIfPresent(EuclideousGateStop.self, forKey: .riffGateLong)).flatMap { $0 }
+        riffGateDirection = (try? c.decodeIfPresent(RiffDir.self, forKey: .riffGateDirection)).flatMap { $0 }
+        riffGateEvery = (try? c.decodeIfPresent(EuclideousDrumRiffEvery.self, forKey: .riffGateEvery)).flatMap { $0 }
+        riffGateLen = (try? c.decodeIfPresent(Int.self, forKey: .riffGateLen)).flatMap { $0 }
+        riffGateShift = (try? c.decodeIfPresent(Int.self, forKey: .riffGateShift)).flatMap { $0 }
+        riffGateStride = (try? c.decodeIfPresent(Int.self, forKey: .riffGateStride)).flatMap { $0 }
+        riffGateFlip = (try? c.decodeIfPresent(Bool.self, forKey: .riffGateFlip)).flatMap { $0 }
+        stackGateShort = (try? c.decodeIfPresent(EuclideousGateStop.self, forKey: .stackGateShort)).flatMap { $0 }
+        stackGateLong = (try? c.decodeIfPresent(EuclideousGateStop.self, forKey: .stackGateLong)).flatMap { $0 }
+        stackGateDirection = (try? c.decodeIfPresent(RiffDir.self, forKey: .stackGateDirection)).flatMap { $0 }
+        stackGateEvery = (try? c.decodeIfPresent(EuclideousDrumRiffEvery.self, forKey: .stackGateEvery)).flatMap { $0 }
+        stackGateLen = (try? c.decodeIfPresent(Int.self, forKey: .stackGateLen)).flatMap { $0 }
+        stackGateShift = (try? c.decodeIfPresent(Int.self, forKey: .stackGateShift)).flatMap { $0 }
+        stackGateStride = (try? c.decodeIfPresent(Int.self, forKey: .stackGateStride)).flatMap { $0 }
+        stackGateFlip = (try? c.decodeIfPresent(Bool.self, forKey: .stackGateFlip)).flatMap { $0 }
         // DRUM POOL ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — nil ⇒ the §1.2 per-lane GM defaults.
         drumPool = (try? c.decodeIfPresent([UInt8].self, forKey: .drumPool)).flatMap { $0 }
         drumPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .drumPoolLit)).flatMap { $0 }
@@ -4721,8 +4790,18 @@ struct PluginState: Codable, Equatable {
     var euclideousAllChain: [UInt8]? = nil
     /// VELOCITY GRID ferry (2026-12-08) §1.1: the ONE session velocity grid — eight levels (1…8), shared by every lane's velocity walks.
     /// Additive-Optional, saved with the session (and so with user presets); nil ⇒ 8 3 5 3 7 3 5 3 (every new session and factory preset).
+    /// GATE TAB §1.2: the PRE-ferry key (levels 1…8) — still decoded (ceil(v ÷ 2)), never written again (every writer stores `velocityLevels`
+    /// and nils this), so a level 3 can never be read on the wrong scale.
     var velocityGrid: [UInt8]? = nil
-    var velocityGridResolved: [Int] { euclideousVelocityGridResolved(velocityGrid) }
+    /// GATE TAB ferry (2026-12-09) §1.1: the session velocity grid, eight levels 1…4. nil ⇒ the legacy key, else 4 2 3 2 4 2 3 2.
+    var velocityLevels: [UInt8]? = nil
+    var velocityGridResolved: [Int] { euclideousVelocityGridResolved(levels: velocityLevels, legacy: velocityGrid) }
+    /// GATE TAB §1.1: the session gate grid, eight levels 1…4, read by every part's gate walk. nil ⇒ 4 2 3 2 4 2 3 2. Saved with the session.
+    var gateGrid: [UInt8]? = nil
+    var gateGridResolved: [Int] { euclideousLevelGridResolved(gateGrid, default: euclideousGateGridDefault) }
+    /// GATE TAB §1.5: no note is shorter than this many milliseconds (1…50, nil ⇒ 10). Settings page MIN NOTE (§5.3); undoable; kept across preset loads.
+    var minNoteMs: Int? = nil
+    var minNoteMsResolved: Int { euclideousMinNoteMsResolved(minNoteMs) }
     var allChainResolved: [UInt8] { Array((euclideousAllChain ?? []).filter { $0 > 0 }.prefix(6)) }
     // SAME-NOTE GAP GUARD (2026-10-31): nil ⇒ ON (default). Shortens a riff note whose very next hit repeats the same
     // pitch, so a host delivering MIDI at buffer granularity can't merge the off with the identical next on (a clipped
@@ -5408,6 +5487,8 @@ struct EuclideousUndoSnapshot: Equatable {
     var drumMaster: Bool = true                  // DRUM MASTERS (Paul 2026-12-03): the drum pair — undoable page-level state like riff/stack; default ON ⇒ an old snapshot restores both on.
     var swapMaster: Bool = true
     var gridChance: EuclideousGridChance = EuclideousGridChance()   // GRID CHANCE (2026-11-22): the two grids' per-axis chance — undoable page-level state (§1.4: a CLR is one step); all-default restores "nothing stored" (nil)
+    var gateGrid: [Int] = euclideousGateGridDefault          // GATE TAB §1.6: the session gate grid — one gesture = one step
+    var minNoteMs: Int = euclideousMinNoteMsDefault          // GATE TAB §1.6: a MIN NOTE change = one step
     var velocityGrid: [Int] = euclideousVelocityGridDefault   // VELOCITY GRID §1.6: the session velocity grid — undoable page-level state (one gesture = one step); the default restores "nothing stored" (nil)
     var allChain: [UInt8] = []   // RESETS V3 (2026-11-24): the document-level ALL reset chain (host-bar counts) — undoable page-level state; empty restores "nothing stored" (nil)
     // DRUM GRID AMD 2 (2026-12-02, §1.7): no page-level drum field is undoable — LINK / LATCH / LOCK and pad MOVEMENT are not

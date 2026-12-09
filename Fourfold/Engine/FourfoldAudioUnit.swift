@@ -276,6 +276,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func uiDrumPadLatch() -> Bool { document.drumPadLatchResolved }
     func uiDrumPadLock() -> Bool { document.drumPadLockResolved }   // AMD 2 §1.3 (axes are per-lane; TONE removed)
     func uiCanonUnit() -> CanonUnit { document.canonUnitResolved }           // CHORD CANON (2026-10-31): the page's DELAY unit (part of the music — saved with a preset, undoable)
+    func uiGateGrid() -> [Int] { document.gateGridResolved }   // GATE TAB §1.1
+    func uiMinNoteMs() -> Int { document.minNoteMsResolved }   // GATE TAB §1.5
     func uiVelocityGrid() -> [Int] { document.velocityGridResolved }   // VELOCITY GRID §1.1: the session velocity grid
     func uiAllChain() -> [UInt8] { document.allChainResolved }               // RESETS V3 (2026-11-24): the document-level ALL reset chain
     func uiRibbonSettings() -> RibbonSettings { .defaults }   // RIBBON SETTINGS REMOVED (Paul 2026-11-17): the UI always sees the defaults — the settings tab and its button are unmounted, TUTTI / LOOP / LATCH / PARTS are unreachable, and a stored document's settings are inert (the field still decodes and round-trips)

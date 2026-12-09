@@ -54,10 +54,10 @@ final class DrumVelocityTabTests: XCTestCase {
     // 3. Velocity.
     func testVelocity() {
         XCTAssertEqual(euclideousDrumVelocity(rank: 1, level: 60, accent: 116, flip: false), 60)
-        XCTAssertEqual(euclideousDrumVelocity(rank: 5, level: 60, accent: 116, flip: false), 92)
-        XCTAssertEqual(euclideousDrumVelocity(rank: 8, level: 60, accent: 116, flip: false), 116)
+        XCTAssertEqual(euclideousDrumVelocity(rank: 3, level: 60, accent: 116, flip: false), 97)   // GATE TAB §2.1: four levels, ÷ 3
+        XCTAssertEqual(euclideousDrumVelocity(rank: 4, level: 60, accent: 116, flip: false), 116)
         XCTAssertEqual(euclideousDrumVelocity(rank: 1, level: 60, accent: 116, flip: true), 116)
-        XCTAssertEqual(euclideousDrumVelocity(rank: 8, level: 60, accent: 116, flip: true), 60)
+        XCTAssertEqual(euclideousDrumVelocity(rank: 4, level: 60, accent: 116, flip: true), 60)
         for r in 0...8 { XCTAssertEqual(euclideousDrumVelocity(rank: r, level: 84, accent: 84, flip: r % 2 == 0), 84) }
         XCTAssertEqual(euclideousDrumVelocity(rank: 0, level: 60, accent: 116, flip: false), 60, "empty column: L")
         XCTAssertEqual(euclideousDrumVelocity(rank: 0, level: 60, accent: 116, flip: true), 116, "empty column with FLIP: A")
@@ -114,7 +114,7 @@ final class DrumVelocityTabTests: XCTestCase {
         l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.drumPool = [UInt8](repeating: 38, count: 8); l.notesOn = true; l.gate = 0.5
         return l
     }
-    private func state(_ l: EuclidLine, ranks: [Int] = [1, 2, 3, 4, 5, 6, 7, 8], emitters: EmitterRatchetSet? = nil, others: [EuclidLine]? = nil) -> PluginState {
+    private func state(_ l: EuclidLine, ranks: [Int] = [1, 2, 3, 4, 1, 2, 3, 4], emitters: EmitterRatchetSet? = nil, others: [EuclidLine]? = nil) -> PluginState {
         var c = Machine(machineID: "gold", type: .euclid)
         c.paramsA.euclideousRiff = EuclideousRiff(steps: 8, ranks: ranks)
         c.paramsA.euclidLines = [l] + (others ?? (1..<4).map { _ in EuclidLine(enabled: false) })
@@ -123,7 +123,7 @@ final class DrumVelocityTabTests: XCTestCase {
         var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) }, scenes: [sc])
         st.euclideousNoteSource = .midi
         st.euclideousEmitterRatchets = emitters
-        st.velocityGrid = ranks.map { UInt8(max(1, min(8, $0))) }   // VELOCITY GRID §2.1: the walks read the session velocity grid (the riff above no longer drives a DRUM lane)
+        st.velocityLevels = ranks.map { UInt8(max(1, min(4, $0))) }   // VELOCITY GRID §2.1: the walks read the session velocity grid (the riff above no longer drives a DRUM lane)
         return st
     }
     private func run(_ st: PluginState, beats: Double = 8, drumHold: UInt16 = 0, probe: ((Router, DVEmitter) -> Void)? = nil) -> (DVEmitter, Router) {
@@ -158,7 +158,7 @@ final class DrumVelocityTabTests: XCTestCase {
         XCTAssertEqual(Set(k.ons.map { $0.note }), [42])
         XCTAssertTrue(k.ons.allSatisfy { $0.cable != 1 })
         // velocity = the KIT walk × KIT MIX VEL, like a kit hit
-        XCTAssertEqual(k.ons(note: 42, cable: 2).map { $0.vel }, (0..<hits).map { expect(l.kitWalk, hit: $0, ranks: [1, 2, 3, 4, 5, 6, 7, 8]) })
+        XCTAssertEqual(k.ons(note: 42, cable: 2).map { $0.vel }, (0..<hits).map { expect(l.kitWalk, hit: $0, ranks: [1, 2, 3, 4, 1, 2, 3, 4]) })
         // a hold on ANOTHER lane leaves this lane untouched
         XCTAssertEqual(run(st, beats: 4, drumHold: 0x100 | (1 << 4) | 3).0.ons.map { $0.note }, base.ons.map { $0.note })
         // every note-on is closed (no stuck note) — per (cable, note)
@@ -180,7 +180,7 @@ final class DrumVelocityTabTests: XCTestCase {
     func testRouting() {
         var l = engineLine(); l.swapOn = true; l.swapMode = .layer; l.swapOf = 1; l.swapHits = 1
         l.drumVelLevel = 40; l.drumVelAccent = 110; l.kitVelLevel = 20; l.kitVelAccent = 60; l.kitRiffDirection = .reverse
-        let ranks = [1, 2, 3, 4, 5, 6, 7, 8]
+        let ranks = [1, 2, 3, 4, 1, 2, 3, 4]   // GATE TAB §1.1: four levels
         let (e, _) = run(state(l, ranks: ranks))
         let mains = e.ons(note: 36), seconds = e.ons(note: 38)
         XCTAssertGreaterThanOrEqual(mains.count, 15); XCTAssertEqual(mains.count, seconds.count)
@@ -211,7 +211,7 @@ final class DrumVelocityTabTests: XCTestCase {
 
     // 8. Chain: MIX VEL applies after §2.2; the ladder, drumRiffIn, INTENSITY and VARIATION have no effect on a DRUM lane.
     func testChainLadderIntensityVariationHaveNoEffect() {
-        let ranks = [1, 2, 3, 4, 5, 6, 7, 8]
+        let ranks = [1, 2, 3, 4, 1, 2, 3, 4]
         let ref = run(state(engineLine(), ranks: ranks)).0.ons(note: 36)
         for (i, ev) in ref.prefix(12).enumerated() { XCTAssertEqual(ev.vel, expect(engineLine().drumWalk, hit: i, ranks: ranks)) }
         var mix = engineLine(); mix.velocityAbsolute = 64
@@ -237,17 +237,17 @@ final class DrumVelocityTabTests: XCTestCase {
         var l = engineLine(); l.swapOn = true; l.swapMode = .layer; l.swapOf = 1; l.swapHits = 1
         l.drumVelLevel = 30; l.drumVelAccent = 120; l.kitVelLevel = 20; l.kitVelAccent = 100
         func notes(riff: [Int], grid: [Int]) -> [DVEmitter.Ev] {
-            var st = state(l, ranks: riff); st.velocityGrid = grid.map { UInt8($0) }
+            var st = state(l, ranks: riff); st.velocityLevels = grid.map { UInt8($0) }
             return run(st).0.ons
         }
-        let grid = [8, 3, 5, 3, 7, 3, 5, 3]
-        let a = notes(riff: [1, 2, 3, 4, 5, 6, 7, 8], grid: grid)
+        let grid = [4, 2, 3, 2, 4, 2, 3, 2]
+        let a = notes(riff: [1, 2, 3, 4, 1, 2, 3, 4], grid: grid)
         XCTAssertFalse(a.isEmpty)
-        XCTAssertEqual(a, notes(riff: [8, 8, 0, 0, 1, 1, 0, 5], grid: grid), "the riff no longer moves a DRUM lane's velocity")
-        let b = notes(riff: [1, 2, 3, 4, 5, 6, 7, 8], grid: [1, 3, 5, 3, 7, 3, 5, 3])
+        XCTAssertEqual(a, notes(riff: [4, 4, 1, 1, 1, 1, 2, 3], grid: grid), "the riff no longer moves a DRUM lane's velocity")
+        let b = notes(riff: [1, 2, 3, 4, 1, 2, 3, 4], grid: [1, 2, 3, 2, 4, 2, 3, 2])
         XCTAssertNotEqual(a.map { $0.vel }, b.map { $0.vel }, "editing the velocity grid does")
         XCTAssertEqual(a.map { $0.note }, b.map { $0.note }); XCTAssertEqual(a.map { $0.sample }, b.map { $0.sample })
-        // column 0 (hit 0 at p 0) plays the grid's level: 8 ⇒ ACCENT, 1 ⇒ LEVEL, on both drums
+        // column 0 (hit 0 at p 0) plays the grid's level: 4 ⇒ ACCENT, 1 ⇒ LEVEL, on both drums
         XCTAssertEqual(a.first { $0.note == 36 }?.vel, 120); XCTAssertEqual(b.first { $0.note == 36 }?.vel, 30)
         XCTAssertEqual(a.first { $0.note == 38 }?.vel, 100); XCTAssertEqual(b.first { $0.note == 38 }?.vel, 20)
     }

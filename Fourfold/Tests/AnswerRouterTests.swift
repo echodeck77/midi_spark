@@ -165,9 +165,10 @@ final class AnswerRouterTests: XCTestCase {
         lines[3].ladderRoles = Array(repeating: .ghost, count: 8); lines[3].dyn = 0   // the old ladder: would scale a ranked strike
         lines[3].riffOutMask = 0b1000; lines[3].notesOutMask = 0b1000   // DRUM lanes default to output A since 599b2572; this test reads lane 4 on its own output D
         for i in st.machines.indices where st.machines[i].machineID == "gold" { st.machines[i].paramsA.euclidLines = lines }
+        let ranks = [4, 2, 3, 2, 1, 2, 3, 2]; st.velocityLevels = ranks.map { UInt8($0) }   // GATE TAB §1.1: the four-level default reads 4 on columns 0 and 4 alike
         let traded = hitsBetween(run(st, beats: 24), lane: 3, 8, 16)
         XCTAssertGreaterThan(traded.count, 3)
-        let w = lines[3].drumWalk, ranks = euclideousVelocityGridDefault   // VELOCITY GRID §2.1: the session velocity grid (was the riff)
+        let w = lines[3].drumWalk   // VELOCITY GRID §2.1: the session velocity grid (was the riff)
         for h in traded {
             let want = euclideousDrumMixScaled(w.velocity(column: w.column(positionSixteenths: h.beat * 4, beatsPerBar: 4), ranks: ranks), mix: 100)
             XCTAssertEqual(h.vel, want, "beat \(h.beat): the DRUM walk's velocity × 100 ÷ 127")

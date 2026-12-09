@@ -30,7 +30,7 @@ final class VelocityGridMelodicTests: XCTestCase {
         st.euclideousNoteSource = .midi
         var pl = st.sourcePlanResolved; pl.midiOctaves = .keep; st.euclideousSourcePlan = pl
         st.euclideousEmitterRatchets = ratch
-        if let g = grid { st.velocityGrid = g.map { UInt8($0) } }
+        if let g = grid { st.velocityLevels = g.map { UInt8($0) } }
         let box = SnapshotBuilder.build(from: st)
         let router = Router(); var diag = KernelDiag(); let e = Rec(); let np = NotePool()
         for n: UInt8 in [48, 50, 52, 53, 55, 57, 59, 60] { np.noteOn(n, velocity: 100, channel: 0) }
@@ -59,7 +59,8 @@ final class VelocityGridMelodicTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(riff.count, 14); XCTAssertGreaterThanOrEqual(stack.count, 14)
         for ev in riff { XCTAssertEqual(ev.vel, expect(l.riffVelWalk, slot: hitIndex(ev)), "riff slot \(hitIndex(ev))") }
         for ev in stack { XCTAssertEqual(ev.vel, expect(l.stackVelWalk, slot: hitIndex(ev)), "stack slot \(hitIndex(ev))") }
-        XCTAssertGreaterThan(Set(riff.map { $0.vel }).count, 2); XCTAssertGreaterThan(Set(stack.map { $0.vel }).count, 1)
+        XCTAssertGreaterThan(Set(riff.map { $0.vel }).count, 1);   // GATE TAB §1.1: the default grid on the eighth-note slots now reads two levels (4, 3)
+        XCTAssertGreaterThan(Set(stack.map { $0.vel }).count, 1)
         // ALT (1 main : 1 alt by HIT), riff ALT VEL 64 ⇒ on ALT hits the RIFF walk × 64 ÷ 127, on main hits × 127 ÷ 127
         var a = l; a.altUnit = .hit; a.altMainCount = 1; a.altAltCount = 1
         var part = EuclideousAltPart(); part.velOn = true; part.vel = 64; a.altRiff = part

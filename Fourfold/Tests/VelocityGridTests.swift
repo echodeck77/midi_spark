@@ -9,8 +9,8 @@ final class VelocityGridTests: XCTestCase {
 
     // 1. Defaults: the grid; the walks (§1.4); a DRUM lane without §1.2's fields takes the riff's values once.
     func testDefaults() {
-        XCTAssertEqual(PluginState.makeInit().velocityGridResolved, [8, 3, 5, 3, 7, 3, 5, 3])
-        XCTAssertEqual(euclideousVelocityGridResolved(nil), [8, 3, 5, 3, 7, 3, 5, 3])
+        XCTAssertEqual(PluginState.makeInit().velocityGridResolved, [4, 2, 3, 2, 4, 2, 3, 2])   // GATE TAB §1.1: four levels
+        XCTAssertEqual(euclideousVelocityGridResolved(nil), [4, 2, 3, 2, 4, 2, 3, 2])
         let mel = EuclidLine()
         for w in [mel.riffVelWalk, mel.stackVelWalk] {
             XCTAssertEqual(w.direction, .forward); XCTAssertEqual(w.every, .s16); XCTAssertEqual(w.length, 8)
@@ -46,19 +46,19 @@ final class VelocityGridTests: XCTestCase {
         XCTAssertEqual([inv.riffVelLevelResolved, inv.riffVelAccentResolved, inv.stackVelLevelResolved, inv.stackVelAccentResolved], [40, 40, 30, 30])
     }
 
-    // 2. Grid: levels stay in 1–8; presets (the whole document) carry it; the undo snapshot carries it.
+    // 2. Grid: levels stay in 1–4 (GATE TAB §1.1); presets (the whole document) carry it; the undo snapshot carries it.
     func testGrid() {
-        XCTAssertEqual(euclideousVelocityGridResolved([9, 0, 2, 4]), [8, 3, 2, 4, 7, 3, 5, 3], "malformed or missing columns read the default")
+        XCTAssertEqual(euclideousVelocityGridResolved([9, 0, 2, 4]), [4, 2, 2, 4, 4, 2, 3, 2], "malformed or missing columns read the default")
         var g = euclideousVelocityGridDefault
-        g = euclideousVelocityGridSet(g, column: 2, level: 12); XCTAssertEqual(g[2], 8)
+        g = euclideousVelocityGridSet(g, column: 2, level: 12); XCTAssertEqual(g[2], 4)
         g = euclideousVelocityGridSet(g, column: 2, level: -3); XCTAssertEqual(g[2], 1)
         XCTAssertEqual(euclideousVelocityGridSet(g, column: 9, level: 4), g)
         XCTAssertNil(euclideousVelocityGridStored(euclideousVelocityGridDefault), "the default stores nothing")
-        var doc = PluginState.makeInit(); doc.velocityGrid = euclideousVelocityGridStored([1, 2, 3, 4, 5, 6, 7, 8])
-        XCTAssertEqual(roundTrip(doc).velocityGridResolved, [1, 2, 3, 4, 5, 6, 7, 8], "a saved session / user preset carries the grid")
+        var doc = PluginState.makeInit(); doc.velocityLevels = euclideousVelocityGridStored([1, 2, 3, 4, 4, 3, 2, 1])
+        XCTAssertEqual(roundTrip(doc).velocityGridResolved, [1, 2, 3, 4, 4, 3, 2, 1], "a saved session / user preset carries the grid")
         for (name, make) in EuclideousPresets.all { XCTAssertEqual(make().velocityGridResolved, euclideousVelocityGridDefault, name) }
-        let snap = euclideousVelocityGridSnap([1, 2, 3, 4, 5, 6, 7, 8])
-        XCTAssertEqual((0..<8).map { Int(snap[$0]) }, [1, 2, 3, 4, 5, 6, 7, 8])
+        let snap = euclideousVelocityGridSnap([1, 2, 3, 4, 4, 3, 2, 1])
+        XCTAssertEqual((0..<8).map { Int(snap[$0]) }, [1, 2, 3, 4, 4, 3, 2, 1])
         XCTAssertTrue(Mirror(reflecting: EuclideousUndoSnapshot(lines: [], riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0, lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(), hocketRules: [])).children.contains { $0.label == "velocityGrid" })
     }
 
@@ -66,15 +66,15 @@ final class VelocityGridTests: XCTestCase {
     func testColumnAndVelocity() {
         let grid = euclideousVelocityGridDefault
         var w = EuclideousDrumWalk(); w.level = 60; w.accent = 116
-        // r = the grid's level (always 1…8): column 0 → 8 → ACCENT; column 1 → 3 → 60 + 2·56/7 = 76
+        // r = the grid's level (GATE TAB: 1…4): column 0 → 4 → ACCENT; column 1 → 2 → 60 + 56/3 ≈ 79; column 2 → 3 → 97
         XCTAssertEqual(w.velocity(column: 0, ranks: grid), 116)
-        XCTAssertEqual(w.velocity(column: 1, ranks: grid), 76)
-        XCTAssertEqual(w.velocity(column: 2, ranks: grid), 92)
+        XCTAssertEqual(w.velocity(column: 1, ranks: grid), 79)
+        XCTAssertEqual(w.velocity(column: 2, ranks: grid), 97)
         w.flip = true
         XCTAssertEqual(w.velocity(column: 0, ranks: grid), 60)
-        // STRIDE walks the grid's columns: stride 3 → 0 3 6 1 4 7 2 5 → levels 8 3 5 3 7 3 5 3 permuted
+        // STRIDE walks the grid's columns: stride 3 → 0 3 6 1 4 7 2 5 → levels 4 2 3 2 4 2 3 2 permuted
         let cols = (0..<8).map { euclideousDrumWalkColumn(positionSixteenths: Double($0), unit16: 1, direction: .forward, length: 8, shift: 0, stride: 3) }
-        XCTAssertEqual(cols.map { grid[$0] }, [8, 3, 5, 3, 7, 3, 5, 3])   // this default grid is symmetric under ×3 mod 8
+        XCTAssertEqual(cols.map { grid[$0] }, [4, 2, 3, 2, 4, 2, 3, 2])   // this default grid is symmetric under ×3 mod 8
         XCTAssertEqual(euclideousDrumWalkCycleReadout(direction: .forward, length: 8, stride: 2, unit16: 1, beatsPerBar: 4), "1 BEAT")
     }
 

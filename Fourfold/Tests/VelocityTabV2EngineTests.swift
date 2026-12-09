@@ -11,7 +11,7 @@ private final class V2Emitter: MIDIEmitter {
 }
 
 final class VelocityTabV2EngineTests: XCTestCase {
-    private let grid = [8, 3, 5, 3, 7, 3, 5, 3]
+    private let grid = [4, 2, 3, 2, 4, 2, 3, 2]
     private func state(_ lines: [EuclidLine]) -> PluginState {
         var c = Machine(machineID: "gold", type: .euclid)
         c.paramsA.euclideousRiff = EuclideousRiff(steps: 8, ranks: [1, 2, 3, 4, 5, 6, 7, 8])
@@ -21,7 +21,7 @@ final class VelocityTabV2EngineTests: XCTestCase {
         var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) }, scenes: [sc])
         st.euclideousNoteSource = .midi
         var pl = st.sourcePlanResolved; pl.midiOctaves = .keep; st.euclideousSourcePlan = pl
-        st.velocityGrid = grid.map { UInt8($0) }
+        st.velocityLevels = grid.map { UInt8($0) }
         return st
     }
     private func run(_ st: PluginState, beats: Double = 8, probe: ((Router, V2Emitter) -> Void)? = nil) -> V2Emitter {

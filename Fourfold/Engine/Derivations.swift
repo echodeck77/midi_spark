@@ -15070,13 +15070,13 @@ func euclideousVelWalkHitOrdinal(_ c: EuclideousWalkLaneConfig, tick t: Int64) -
     return euclideousRiffColumn(ordinal: k, every: 1, direction: dir, length: max(1, length), stride: max(1, s), shift: shift, columns: 8)
 }
 
-/// §2.2: a column's velocity. r′ = 9 − r with FLIP, r without; v = round(L + (r′ − 1)(A − L) ÷ 7), halves up, in 1…127.
-/// `rank` 0 (an empty column) plays L, or A with FLIP. L = A gives L everywhere.
+/// GATE TAB §2.1 (was DRUM VELOCITY TAB §2.2 over 1…8): a column's velocity. r′ = 5 − r with FLIP, r without; v = round(L + (r′ − 1)(A − L) ÷ 3),
+/// halves up, in 1…127. `rank` 0 (an empty column) plays L, or A with FLIP. L = A gives L everywhere.
 @inline(__always) func euclideousDrumVelocity(rank r: Int, level: Int, accent: Int, flip: Bool) -> Int {
     let L = max(1, min(127, level)), A = max(1, min(127, accent))
     guard r >= 1 else { return flip ? A : L }
-    let rc = min(8, r), rr = flip ? 9 - rc : rc
-    let v = Double(L) + Double(rr - 1) * Double(A - L) / 7.0
+    let rc = min(4, r), rr = flip ? 5 - rc : rc
+    let v = Double(L) + Double(rr - 1) * Double(A - L) / 3.0
     return max(1, min(127, Int((v + 0.5).rounded(.down))))
 }
 
@@ -15136,30 +15136,50 @@ extension EuclidLine {
 // MELODIC lanes — reads it through `EuclideousDrumWalk.velocity(column:ranks:)` with `ranks` = the grid (§2.1: always 1…8, no empty column).
 // Pure, Foundation-only; the resolvers below allocate only on the main thread (the engine reads a baked SIMD8).
 
-/// §1.1: the grid every new session and preset starts with.
-let euclideousVelocityGridDefault: [Int] = [8, 3, 5, 3, 7, 3, 5, 3]
-/// §1.1: a stored grid resolved — eight levels in 1…8; nil, a short array or a malformed level takes the default's value for that column.
-func euclideousVelocityGridResolved(_ stored: [UInt8]?) -> [Int] {
+/// §1.1 (GATE TAB ferry 2026-12-09 §1.1: four levels, was 1…8): the grid every new session and preset starts with — the velocity and gate grids alike.
+let euclideousVelocityGridDefault: [Int] = [4, 2, 3, 2, 4, 2, 3, 2]
+let euclideousGateGridDefault: [Int] = [4, 2, 3, 2, 4, 2, 3, 2]
+/// GATE TAB §1.1: the levels a grid column takes.
+let euclideousGridLevels = 4
+/// A stored four-level grid resolved — eight levels in 1…4; nil, a short array or a malformed level takes `def`'s value for that column.
+func euclideousLevelGridResolved(_ stored: [UInt8]?, default def: [Int]) -> [Int] {
     (0..<8).map { c in
-        guard let g = stored, c < g.count, (1...8).contains(Int(g[c])) else { return euclideousVelocityGridDefault[c] }
+        guard let g = stored, c < g.count, (1...euclideousGridLevels).contains(Int(g[c])) else { return def[c] }
         return Int(g[c])
     }
 }
-/// §4.3: set one column's level (clamped 1…8); other columns unchanged.
+/// GATE TAB §1.2: a velocity grid stored before the ferry (`velocityGrid`, levels 1…8) reads as ceil(v ÷ 2). Malformed ⇒ the default's column.
+func euclideousVelocityGridResolvedLegacy(_ stored: [UInt8]) -> [Int] {
+    (0..<8).map { c in
+        guard c < stored.count, (1...8).contains(Int(stored[c])) else { return euclideousVelocityGridDefault[c] }
+        return (Int(stored[c]) + 1) / 2
+    }
+}
+/// The session's velocity grid: `velocityLevels` (1…4, written from GATE TAB on) wins; else a legacy `velocityGrid` (§1.2); else the default.
+func euclideousVelocityGridResolved(levels: [UInt8]?, legacy: [UInt8]?) -> [Int] {
+    if levels != nil { return euclideousLevelGridResolved(levels, default: euclideousVelocityGridDefault) }
+    if let g = legacy { return euclideousVelocityGridResolvedLegacy(g) }
+    return euclideousVelocityGridDefault
+}
+/// Back-compat name: a grid of LEVELS (1…4) resolved.
+func euclideousVelocityGridResolved(_ stored: [UInt8]?) -> [Int] { euclideousLevelGridResolved(stored, default: euclideousVelocityGridDefault) }
+/// §4.5: set one column's level (clamped 1…4); other columns unchanged.
 func euclideousVelocityGridSet(_ grid: [Int], column: Int, level: Int) -> [Int] {
-    var g = grid.count == 8 ? grid : euclideousVelocityGridResolved(grid.map { UInt8(clamping: $0) })
+    var g = grid.count == 8 ? grid.map { max(1, min(euclideousGridLevels, $0)) } : euclideousVelocityGridDefault
     guard column >= 0, column < 8 else { return g }
-    g[column] = max(1, min(8, level)); return g
+    g[column] = max(1, min(euclideousGridLevels, level)); return g
 }
-/// The stored form: nil when the grid equals the default (every pre-feature document stores nothing).
-func euclideousVelocityGridStored(_ grid: [Int]) -> [UInt8]? {
-    let g = euclideousVelocityGridResolved(grid.map { UInt8(clamping: $0) })
-    return g == euclideousVelocityGridDefault ? nil : g.map { UInt8($0) }
+/// The stored form: nil when the grid equals `def` (a session that never touched it stores nothing).
+func euclideousLevelGridStored(_ grid: [Int], default def: [Int]) -> [UInt8]? {
+    let g = euclideousLevelGridResolved(grid.map { UInt8(clamping: $0) }, default: def)
+    return g == def ? nil : g.map { UInt8($0) }
 }
-/// The engine's copy: eight bytes, no heap (invariant 1/3).
+func euclideousVelocityGridStored(_ grid: [Int]) -> [UInt8]? { euclideousLevelGridStored(grid, default: euclideousVelocityGridDefault) }
+func euclideousGateGridStored(_ grid: [Int]) -> [UInt8]? { euclideousLevelGridStored(grid, default: euclideousGateGridDefault) }
+/// The engine's copy: eight bytes, no heap (invariant 1/3). Levels 1…4.
 func euclideousVelocityGridSnap(_ grid: [Int]) -> SIMD8<UInt8> {
     var v = SIMD8<UInt8>(repeating: 1)
-    for c in 0..<8 { v[c] = UInt8(max(1, min(8, c < grid.count ? grid[c] : euclideousVelocityGridDefault[c]))) }
+    for c in 0..<8 { v[c] = UInt8(max(1, min(euclideousGridLevels, c < grid.count ? grid[c] : euclideousVelocityGridDefault[c]))) }
     return v
 }
 
@@ -15534,3 +15554,144 @@ extension EuclideousDrumWalk {
         return EuclideousLaneArrowState(lane: lane, column: max(0, col), rank: r >= 1 ? min(8, r) : 1, hollow: r < 1, heading: heading)
     }
 }
+
+// MARK: - GATE TAB (ferry 2026-12-09) — stops, lengths, gate walks, MIN NOTE (pure; the engine reads baked values, never these resolvers)
+
+/// §2.2 the twenty length stops, shortest first. String-raw (the label) like every sibling enum: an unknown stored value decodes nil (the default).
+enum EuclideousGateStop: String, Codable, CaseIterable, Comparable {
+    case s64t = "1/64T", s64 = "1/64", s64d = "1/64.", s32t = "1/32T", s32 = "1/32", s32d = "1/32.", s16t = "1/16T", s16 = "1/16", s16d = "1/16."
+    case s8t = "1/8T", s8 = "1/8", s8d = "1/8.", s4t = "1/4T", s4 = "1/4", s4d = "1/4.", s2t = "1/2T", s2 = "1/2", s2d = "1/2.", bar = "BAR", next = "NEXT"
+    /// 0…19 in §2.2's order (the slider's stop position).
+    var index: Int { EuclideousGateStop.allCases.firstIndex(of: self)! }
+    static func at(_ i: Int) -> EuclideousGateStop { allCases[max(0, min(allCases.count - 1, i))] }
+    static func < (a: EuclideousGateStop, b: EuclideousGateStop) -> Bool { a.index < b.index }
+    var label: String { rawValue }
+    /// The note value in beats (a quarter = 1 beat): 1/N = 4 ÷ N, triplet × 2/3, dotted × 3/2; BAR = the host bar (`beatsPerBar`); NEXT = ∞ (§2.4 ends it).
+    func beats(beatsPerBar: Double) -> Double {
+        switch self {
+        case .bar: return max(0.0001, beatsPerBar)
+        case .next: return .infinity
+        default:
+            let i = index, base = 4.0 / Double(64 >> (i / 3)) // 1/64, 1/32, 1/16, 1/8, 1/4, 1/2 by thirds
+            switch i % 3 { case 0: return base * 2 / 3; case 2: return base * 1.5; default: return base }
+        }
+    }
+    /// §6.1 the VoiceOver name: "one sixteenth", "one sixteenth dotted", "one eighth triplet", "bar", "next".
+    var spoken: String {
+        switch self {
+        case .bar: return "bar"
+        case .next: return "next"
+        default:
+            let names = ["one sixty-fourth", "one thirty-second", "one sixteenth", "one eighth", "one quarter", "one half"]
+            let i = index, n = names[i / 3]
+            switch i % 3 { case 0: return n + " triplet"; case 2: return n + " dotted"; default: return n }
+        }
+    }
+}
+/// §1.4 SHORT and LONG nil ⇒ 1/16.
+let euclideousGateStopDefault: EuclideousGateStop = .s16
+
+/// §2.3 a note's length in beats from the gate walk's level `g` (1…4) at its column. g′ = 5 − g with FLIP, g without. S, L = Short, Long; while Long
+/// is NEXT, L for levels 1–3 is BAR's length and g′ = 4 is unlimited (∞). S·(L÷S)^((g′−1)÷3) — even on a log scale; Short = Long gives one length.
+@inline(__always) func euclideousGateLengthBeats(level g: Int, flip: Bool, short: EuclideousGateStop, long: EuclideousGateStop, beatsPerBar: Double) -> Double {
+    let gc = max(1, min(euclideousGridLevels, g)), gp = flip ? 5 - gc : gc
+    if short == .next { return .infinity }                       // Short ≤ Long ⇒ both NEXT: one (unlimited) length
+    if long == .next && gp == 4 { return .infinity }
+    let S = short.beats(beatsPerBar: beatsPerBar)
+    let L = long == .next ? EuclideousGateStop.bar.beats(beatsPerBar: beatsPerBar) : long.beats(beatsPerBar: beatsPerBar)
+    if gp == 1 || abs(L - S) < 1e-12 { return S }
+    if gp == 4 { return L }
+    return S * pow(L / S, Double(gp - 1) / 3)
+}
+/// §2.6 the stop nearest a length (on the log scale; ∞ ⇒ NEXT) — the live label and the meter.
+func euclideousGateNearestStop(beats: Double, beatsPerBar: Double) -> EuclideousGateStop {
+    guard beats.isFinite, beats > 0 else { return beats > 0 ? .next : .s64t }
+    var best = EuclideousGateStop.s64t, bestD = Double.infinity
+    for s in EuclideousGateStop.allCases where s != .next {
+        let d = abs(log(beats) - log(s.beats(beatsPerBar: beatsPerBar)))
+        if d < bestD - 1e-12 { bestD = d; best = s }
+    }
+    return best
+}
+/// §1.3 / VELOCITY TAB V2 pushing: SHORT moves alone until it would pass LONG, then pushes it (and LONG pushes SHORT down).
+func euclideousGateSetShort(_ v: EuclideousGateStop, short: EuclideousGateStop, long: EuclideousGateStop) -> (short: EuclideousGateStop, long: EuclideousGateStop) { (v, max(long, v)) }
+func euclideousGateSetLong(_ v: EuclideousGateStop, short: EuclideousGateStop, long: EuclideousGateStop) -> (short: EuclideousGateStop, long: EuclideousGateStop) { (min(short, v), v) }
+
+/// §1.5 MIN NOTE.
+let euclideousMinNoteMsDefault = 10
+let euclideousMinNoteMsRange = 1...50
+func euclideousMinNoteMsResolved(_ v: Int?) -> Int { max(euclideousMinNoteMsRange.lowerBound, min(euclideousMinNoteMsRange.upperBound, v ?? euclideousMinNoteMsDefault)) }
+/// MIN NOTE in beats at `tempo` BPM.
+@inline(__always) func euclideousMinNoteBeats(ms: Int, tempo: Double) -> Double { Double(ms) / 1000 * max(1, tempo) / 60 }
+
+/// The four parts that carry a gate walk: DRUM and KIT on DRUM lanes, RIFF and STACK on MELODIC lanes (the part bus parity: first = 0, second = 1).
+enum EuclideousGatePart: Int, CaseIterable { case drum = 0, kit, riff, stack
+    static func of(drum: Bool, second: Bool) -> EuclideousGatePart { drum ? (second ? .kit : .drum) : (second ? .stack : .riff) }
+    var second: Bool { self == .kit || self == .stack }
+}
+/// A resolved gate walk: the walk (direction, EVERY, LEN, SHIFT, STRIDE, FLIP — level/accent unused) plus SHORT and LONG.
+struct EuclideousGateWalk: Equatable {
+    var walk = EuclideousDrumWalk()
+    var short: EuclideousGateStop = euclideousGateStopDefault, long: EuclideousGateStop = euclideousGateStopDefault
+    /// §2.3 the length this walk gives a column of `grid` (levels 1…4).
+    func lengthBeats(column c: Int, grid: [Int], beatsPerBar: Double) -> Double {
+        euclideousGateLengthBeats(level: (c >= 0 && c < grid.count) ? grid[c] : 1, flip: walk.flip, short: short, long: long, beatsPerBar: beatsPerBar)
+    }
+}
+extension EuclidLine {
+    /// §1.3 the part's gate walk, resolved (the velocity walks' resolvers; SHORT ≤ LONG — an inverted stored pair reads both as the lower).
+    func gateWalk(_ p: EuclideousGatePart) -> EuclideousGateWalk {
+        let k = EuclideousGateKeys.of(p)
+        let lo = self[keyPath: k.long] ?? euclideousGateStopDefault
+        let sh = min(self[keyPath: k.short] ?? euclideousGateStopDefault, lo)
+        let w = EuclideousDrumWalk(direction: euclideousVelWalkDirResolved(self[keyPath: k.direction]), every: self[keyPath: k.every] ?? .s16,
+                                   length: euclideousVelWalkLenResolved(self[keyPath: k.len]), shift: euclideousVelWalkShiftResolved(self[keyPath: k.shift]),
+                                   stride: euclideousVelWalkStrideResolved(self[keyPath: k.stride]), flip: self[keyPath: k.flip] ?? false)
+        return EuclideousGateWalk(walk: w, short: sh, long: lo)
+    }
+    /// A lane's two gate walks — DRUM and KIT on a DRUM lane, RIFF and STACK on a MELODIC one (the footer, §4.4).
+    var gateLaneWalks: (first: EuclideousGateWalk, second: EuclideousGateWalk) {
+        laneModeResolved == .drum ? (gateWalk(.drum), gateWalk(.kit)) : (gateWalk(.riff), gateWalk(.stack))
+    }
+}
+/// The stored fields of one part's gate (the ONE table every reader and writer goes through).
+struct EuclideousGateKeys {
+    let short: WritableKeyPath<EuclidLine, EuclideousGateStop?>, long: WritableKeyPath<EuclidLine, EuclideousGateStop?>
+    let direction: WritableKeyPath<EuclidLine, RiffDir?>, every: WritableKeyPath<EuclidLine, EuclideousDrumRiffEvery?>
+    let len: WritableKeyPath<EuclidLine, Int?>, shift: WritableKeyPath<EuclidLine, Int?>, stride: WritableKeyPath<EuclidLine, Int?>
+    let flip: WritableKeyPath<EuclidLine, Bool?>
+    static func of(_ p: EuclideousGatePart) -> EuclideousGateKeys { all[p.rawValue] }
+    static let all: [EuclideousGateKeys] = [
+        EuclideousGateKeys(short: \.drumGateShort, long: \.drumGateLong, direction: \.drumGateDirection, every: \.drumGateEvery, len: \.drumGateLen, shift: \.drumGateShift, stride: \.drumGateStride, flip: \.drumGateFlip),
+        EuclideousGateKeys(short: \.kitGateShort, long: \.kitGateLong, direction: \.kitGateDirection, every: \.kitGateEvery, len: \.kitGateLen, shift: \.kitGateShift, stride: \.kitGateStride, flip: \.kitGateFlip),
+        EuclideousGateKeys(short: \.riffGateShort, long: \.riffGateLong, direction: \.riffGateDirection, every: \.riffGateEvery, len: \.riffGateLen, shift: \.riffGateShift, stride: \.riffGateStride, flip: \.riffGateFlip),
+        EuclideousGateKeys(short: \.stackGateShort, long: \.stackGateLong, direction: \.stackGateDirection, every: \.stackGateEvery, len: \.stackGateLen, shift: \.stackGateShift, stride: \.stackGateStride, flip: \.stackGateFlip),
+    ]
+}
+/// §3.2 the GATE tab's walk controls — each writes only this part's gate-walk field (the velocity tab's edit vocabulary).
+func euclideousGateWalkApply(_ l: inout EuclidLine, part p: EuclideousGatePart, _ e: EuclideousDrumWalkEdit) {
+    let k = EuclideousGateKeys.of(p)
+    switch e {
+    case .direction(let d): l[keyPath: k.direction] = d
+    case .every(let v): l[keyPath: k.every] = v
+    case .length(let v): l[keyPath: k.len] = max(1, min(8, v))
+    case .shift(let v): l[keyPath: k.shift] = ((v % 8) + 8) % 8
+    case .stride(let v): l[keyPath: k.stride] = max(1, min(7, v))
+    case .toggleFlip: l[keyPath: k.flip] = !l.gateWalk(p).walk.flip
+    }
+}
+/// §3.2 SHORT (`long` false) or LONG set to a stop, with pushing.
+func euclideousGateApply(_ l: inout EuclidLine, part p: EuclideousGatePart, long: Bool, stop v: EuclideousGateStop) {
+    let k = EuclideousGateKeys.of(p), w = l.gateWalk(p)
+    let r = long ? euclideousGateSetLong(v, short: w.short, long: w.long) : euclideousGateSetShort(v, short: w.short, long: w.long)
+    l[keyPath: k.short] = r.short; l[keyPath: k.long] = r.long
+}
+/// The double-tap reset: SHORT and LONG back to nil (1/16).
+func euclideousGateReset(_ l: inout EuclidLine, part p: EuclideousGatePart, long: Bool) {
+    let k = EuclideousGateKeys.of(p), w = l.gateWalk(p)
+    if long { l[keyPath: k.long] = nil; if w.short > euclideousGateStopDefault { l[keyPath: k.short] = nil } }
+    else { l[keyPath: k.short] = nil; if w.long < euclideousGateStopDefault { l[keyPath: k.long] = nil } }
+}
+/// §3.2 the tracks: the twenty stops evenly spaced, 1/64T at the bottom (fraction 0) and NEXT at the top (1); a drag snaps to the nearest.
+func euclideousGateStopAt(fraction f: Double) -> EuclideousGateStop { EuclideousGateStop.at(Int((max(0, min(1, f)) * 19).rounded())) }
+func euclideousGateStopFraction(_ s: EuclideousGateStop) -> Double { Double(s.index) / 19 }
