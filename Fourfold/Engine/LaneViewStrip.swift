@@ -31,7 +31,7 @@ enum EuclideousPageTab: Int, CaseIterable, Equatable {
     }
 }
 /// The LEFT-TO-RIGHT order the strip draws its segments (Paul 2026-11-05: INPUTS first, before RHYTHM). This is DELIBERATELY separate from the raw values — `.pool`'s rawValue (3) still drives the `.front` / `EuclideousTabKind` coupling and must not move; only the display position changes.
-let euclideousPageTabOrder: [EuclideousPageTab] = [.pool, .rhythm, .riff, .velocity, .gate, .notes, .resets, .fill, .listen, .alt, .mix]   // VELOCITY GRID §3.2: VELOCITY after RIFF (MELODIC only — filtered in a DRUM session)   // RESETS moved after RIFF + STACK (Paul 2026-11-19); FILL after STACK (2026-11-13); ALT between ANSWER and MIX (2026-11-14)
+let euclideousPageTabOrder: [EuclideousPageTab] = [.pool, .rhythm, .riff, .notes, .velocity, .gate, .resets, .fill, .listen, .alt, .mix]   // RELEASE TABS (Paul 2026-12-09): RIFF · STACK before VELOCITY · GATE (the DRUM order is in `euclideousLaneStripOrder`)   // VELOCITY GRID §3.2: VELOCITY after RIFF (MELODIC only — filtered in a DRUM session)   // RESETS moved after RIFF + STACK (Paul 2026-11-19); FILL after STACK (2026-11-13); ALT between ANSWER and MIX (2026-11-14)
 
 /// ANSWER tab REMOVED from the strip (Paul 2026-11-25): the ANSWER (`.listen`) tab no longer shows in ANY build (it was dev-only since 2026-11-16, hidden in release). The engine is untouched, so a saved document's ANSWER
 /// (CYCLE / TRADE / COPY / FILL) settings still PLAY; only the editing tab is gone. The `.listen` case stays in all three coupled enums (rawValue coupling + saved-document playback); `euclideousPageTabOrder` keeps it (the raw order) and `euclideousLaneStripOrder` filters it out. Flip to `true` to bring the editor back.
@@ -51,8 +51,32 @@ let euclideousVelocityTabVisible = false
 #endif
 /// The strip's left-to-right tabs with ANSWER dropped when it is hidden (release) — the ONE list the layout's segment count, the painter's per-segment tab and the tap mapping all read, so they can never disagree. `answerVisible` is a parameter only so the tests can check both builds.
 /// VELOCITY GRID §3.2: a DRUM session drops `.velocity` (its VELOCITY is `.riff`, the DRUM VELOCITY TAB) — MELODIC 9 tabs, DRUM 8.
-func euclideousLaneStripOrder(answerVisible: Bool = euclideousAnswerTabVisible, drum: Bool = false) -> [EuclideousPageTab] {
-    euclideousPageTabOrder.filter { (answerVisible || $0 != .listen) && !(drum && $0 == .velocity) }
+/// RELEASE TABS (Paul 2026-12-09): MIX leaves the release build in both modes, ALT leaves it in a DRUM session — kept in the DEBUG dev build
+/// (the reel's convention above). The MIX panel and ALT engine stay compiled and keep playing a saved document's settings.
+#if DEBUG
+let euclideousMixTabVisible = true
+let euclideousDrumAltTabVisible = true
+#else
+let euclideousMixTabVisible = false
+let euclideousDrumAltTabVisible = false
+#endif
+/// RELEASE TABS (Paul 2026-12-09): the parts come before VELOCITY · GATE — MELODIC POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · …;
+/// DRUM POOL · EUCLID · KIT · VELOCITY · GATE · … (a DRUM session's VELOCITY is `.riff`, the DRUM VELOCITY TAB, so `.velocity` is dropped).
+func euclideousLaneStripOrder(answerVisible: Bool = euclideousAnswerTabVisible, drum: Bool = false,
+                              mixVisible: Bool = euclideousMixTabVisible, drumAltVisible: Bool = euclideousDrumAltTabVisible) -> [EuclideousPageTab] {
+    let order: [EuclideousPageTab] = drum ? [.pool, .rhythm, .notes, .riff, .gate, .resets, .fill, .listen, .alt, .mix] : euclideousPageTabOrder
+    return order.filter { t in
+        if t == .listen { return answerVisible }
+        if t == .mix { return mixVisible }
+        if drum, t == .alt { return drumAltVisible }
+        return !(drum && t == .velocity)
+    }
+}
+/// RELEASE TABS: the tab the page shows when the open one has left the strip (ALT when the session turns DRUM in release; MIX never opens there) —
+/// POOL, the opening tab. MELODIC VELOCITY in a DRUM session stays (the strip lights `.riff` for it, VELOCITY GRID).
+func euclideousVisiblePageTab(_ tab: EuclideousPageTab, drum: Bool, order: [EuclideousPageTab]) -> EuclideousPageTab {
+    if order.contains(tab) || (drum && tab == .velocity) { return tab }
+    return .opening
 }
 
 /// What a tap on the strip does: nothing when the segment is already selected; otherwise the new tab, which ALWAYS

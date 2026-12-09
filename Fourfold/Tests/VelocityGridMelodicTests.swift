@@ -123,7 +123,7 @@ final class VelocityGridMelodicTests: XCTestCase {
     /// (`EuclideousScaleToFit`), so the widths that are drawn are the references' and the larger iPads' own (findings (e): the old raw-size list included
     /// sizes that are never laid out — 1024×768 is drawn at the landscape reference, scaled).
     func testStripFitsTenTabs() {
-        XCTAssertEqual(euclideousLaneStripOrder(), [.pool, .rhythm, .riff, .velocity, .gate, .notes, .resets, .fill, .alt, .mix])
+        XCTAssertEqual(euclideousLaneStripOrder(), [.pool, .rhythm, .riff, .notes, .velocity, .gate, .resets, .fill, .alt, .mix])
         XCTAssertFalse(euclideousLaneStripOrder(drum: true).contains(.velocity))
         XCTAssertTrue(euclideousLaneStripOrder(drum: true).contains(.gate))
         let sizes: [CGSize] = [EuclideousScaleToFit.landscapeRef, EuclideousScaleToFit.portraitRef, CGSize(width: 1210, height: 834), CGSize(width: 1376, height: 1032), CGSize(width: 1366, height: 1024),

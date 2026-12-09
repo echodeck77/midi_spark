@@ -13181,3 +13181,7 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
   PortsStress draws gate walks from their own stream (`testGateWalkSessions*`); it caught a NEXT hold shortened by an output-mute clamp
   that never sent its roll END record (fixed: `Voice.rollOpenEnded`).
 - Proofs: `GateTabModelTests` (1–6), `GateEngineTests` (7–11, 18 engine), `GatePanelTests` (12–14), `GateTabTests` (15–18, VoiceOver).
+- 2026-12-09 RELEASE TABS (Paul, chat): the parts come before VELOCITY · GATE — MELODIC POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT · MIX;
+  DRUM POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL · ALT · MIX (DRUM order lives in `euclideousLaneStripOrder`). Release hides MIX in both modes and ALT
+  in DRUM (`euclideousMixTabVisible` / `euclideousDrumAltTabVisible`, `#if DEBUG` like the reel); the panels and engines stay compiled and keep playing saved settings.
+  `euclideousVisiblePageTab` moves the page to POOL when its open tab leaves the strip (ALT when the session turns DRUM in release). Proof: `LaneViewStripTests`.

@@ -47,9 +47,16 @@ final class LaneViewStripTests: XCTestCase {
         XCTAssertEqual(euclideousLaneStripOrder().count, 10)   // GATE TAB
         XCTAssertEqual(euclideousLaneStripOrder(), euclideousPageTabOrder.filter { $0 != .listen }, "only ANSWER is dropped; the rest keep their order")
         // VELOCITY GRID §3.2: a DRUM session drops the MELODIC VELOCITY tab (its VELOCITY is `.riff`) — 8 tabs
-        XCTAssertEqual(euclideousLaneStripOrder(drum: true), euclideousPageTabOrder.filter { $0 != .listen && $0 != .velocity })
-        XCTAssertEqual(euclideousLaneStripOrder(drum: true).map { $0.label(drum: true) }, ["POOL", "EUCLID", "VELOCITY", "GATE", "KIT", "RESETS", "FILL", "ALT", "MIX"])
-        XCTAssertEqual(euclideousLaneStripOrder().map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "VELOCITY", "GATE", "STACK", "RESETS", "FILL", "ALT", "MIX"])
+        XCTAssertEqual(euclideousLaneStripOrder(drum: true).map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL", "ALT", "MIX"])
+        XCTAssertEqual(euclideousLaneStripOrder().map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT", "MIX"])
+        // RELEASE TABS (Paul 2026-12-09): release drops MIX in both modes and ALT in a DRUM session; the DEBUG dev build keeps both
+        XCTAssertEqual(euclideousLaneStripOrder(drum: false, mixVisible: false, drumAltVisible: false).map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT"])
+        XCTAssertEqual(euclideousLaneStripOrder(drum: true, mixVisible: false, drumAltVisible: false).map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"])
+        let rel = euclideousLaneStripOrder(drum: true, mixVisible: false, drumAltVisible: false)
+        XCTAssertEqual(euclideousVisiblePageTab(.alt, drum: true, order: rel), .pool, "ALT open when the session turns DRUM in release → POOL")
+        XCTAssertEqual(euclideousVisiblePageTab(.velocity, drum: true, order: rel), .velocity, "MELODIC VELOCITY stays (the strip lights the DRUM VELOCITY)")
+        XCTAssertEqual(euclideousVisiblePageTab(.gate, drum: true, order: rel), .gate)
+        XCTAssertEqual(euclideousLaneStripLayout(width: 800, tabCount: rel.count).segments.count, 7)
         XCTAssertTrue(EuclideousPageTab.allCases.contains(.listen), "the case remains for the rawValue coupling and saved-document playback")
         // the layout divides the control among the visible tabs — eight segments are wider than the old nine, both ending at the control's trailing inset.
         let nine = euclideousLaneStripLayout(width: land.strip.width, tabCount: 9)

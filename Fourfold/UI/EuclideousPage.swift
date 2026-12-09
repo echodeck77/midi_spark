@@ -1970,6 +1970,10 @@ struct EuclideousPage: View {
                     .onChange(of: historyEpoch) { _ in euclideousRandomHistoryMoved() }
                     .onChange(of: pendingRolls) { _ in euclideousRandomReconcile() }
                     .onChange(of: lines) { _ in euclideousRandomReconcile() }
+                    .onChange(of: euclideousSessionIsDrum(lines)) { drum in   // RELEASE TABS: leave a tab the strip no longer shows (ALT when the session turns DRUM in release)
+                        let t = euclideousVisiblePageTab(pageTab, drum: drum, order: euclideousLaneStripOrder(drum: drum))
+                        if t != pageTab { flipFrom = nil; pageTab = t }
+                    }
                     // §1.4: the view closing (or the host tearing it down) ends random mode as if finished,
                     // keeping whatever's currently playing — the same path the dice-off tap uses.
                     .onDisappear { if euclideousRandomMode { euclideousRandomFinish() } }
