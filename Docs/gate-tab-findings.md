@@ -97,9 +97,11 @@ Paths: M = Engine/Models.swift, D = Engine/Derivations.swift, R = Engine/Router.
 3. **Lane-mode change.** It currently ends no notes, but test 11 requires it to. I'll add a `cutLaneVoices` where the Router already notices a mode change (R:6749–6756), which also covers NEXT holds.
 4. **Lane mute.** Finite notes ring out as built. NEXT holds are closed where legato holds are closed today (R:6652–6692), so they can't hang.
 5. **SAME-NOTE GAP** (a rig setting for hosts that drop a same-sample off/on) stays, applied after the gate length. I'll report it as a length path I kept.
+   - **Correction (adversarial review, 2026-12-09):** as first built it did NOT apply to plain gate-walk notes (only under ALT GATE). Fixed: a plain note whose length reaches the next hit ends the guard's gap early when the next note repeats the key — the RIFF by its one-hit lookahead, the STACK and a DRUM lane's main part always (Paul 2026-12-09).
 6. **DRUM REPEAT stream and the inert MASK repeat / ratchet** use the same rule as RATCH: `min(gate length, time to the next strike)`, floored at MIN NOTE.
 7. **MIN NOTE** is undoable (§1.6) and kept across preset loads like the other settings-page values.
 8. **Gate-walk defaults.** A new lane copies the velocity walk at creation: new session, factory preset build, and `euclideousSetSessionMode` / CONVERT TO DRUM, alongside `ensureKitWalk`. A nil field resolves to the plain defaults (FWD, S16, 8, 0, 1, off), never by reading the velocity walk, so there's no link. Old sessions aren't migrated (§0.2).
+   - **Correction (adversarial review, 2026-12-09):** the copy was never written. Every gate walk resolves to the plain defaults (FWD, S16, 8, 0, 1, off); test 1 passes only because both walks are unset. Open follow-up in `Docs/pending-tasks.md`.
 9. **Every pinned sound fingerprint changes.** That covers golden, golden-keep, golden-events, HocketGolden, InputsGolden, RouterTests' preset fingerprints and the PortsStress fingerprints, because lengths and velocities change everywhere.
    - I re-pin them once after step 3, with the step 2 velocity change included.
    - Before re-pinning, I check that note-on counts are unchanged in every document and that PortsStress's no-stuck-note, ALL = union and channel checks pass.

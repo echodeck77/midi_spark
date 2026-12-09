@@ -116,7 +116,8 @@ final class NoteRollRankTests: XCTestCase {
     }
     func testAnEndRecordRepeatsItsStartsRank() {
         // a long gate (almost the whole beat) and a stop half way through a note: the cut writes an END record
-        let r = play(state([lane(rate: .r1_4, gate: 0.99)]), beats: 4.5)
+        var l = lane(rate: .r1_4, gate: 0.99); l.riffGateShort = .s2; l.riffGateLong = .s2   // GATE TAB: the length is the gate walk's (a half note — still sounding when the stop cuts it)
+        let r = play(state([l]), beats: 4.5)
         let ends = r.filter { $0.isEnd }
         XCTAssertFalse(ends.isEmpty, "the stop cut a sounding note")
         for e in ends {

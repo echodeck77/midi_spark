@@ -15822,7 +15822,9 @@ func euclideousGateWalkApply(_ l: inout EuclidLine, part p: EuclideousGatePart, 
 func euclideousGateApply(_ l: inout EuclidLine, part p: EuclideousGatePart, long: Bool, stop v: EuclideousGateStop) {
     let k = EuclideousGateKeys.of(p), w = l.gateWalk(p)
     let r = long ? euclideousGateSetLong(v, short: w.short, long: w.long) : euclideousGateSetShort(v, short: w.short, long: w.long)
-    l[keyPath: k.short] = r.short; l[keyPath: k.long] = r.long
+    // review 2026-12-09: write only a key whose RESOLVED stop changes — a tap at the current stop leaves the line untouched (a stored nil stays nil), so it records no undo step
+    if r.short != w.short { l[keyPath: k.short] = r.short }
+    if r.long != w.long { l[keyPath: k.long] = r.long }
 }
 /// The double-tap reset: SHORT and LONG back to nil (1/16).
 func euclideousGateReset(_ l: inout EuclidLine, part p: EuclideousGatePart, long: Bool) {

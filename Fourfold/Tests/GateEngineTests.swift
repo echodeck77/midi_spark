@@ -106,7 +106,8 @@ final class GateEngineTests: XCTestCase {
         let e = run([(state([l]), 8, 0)]).0
         let d = e.notes(cable: 1), k = e.notes(cable: 2)
         XCTAssertFalse(d.isEmpty); XCTAssertFalse(k.isEmpty)
-        for n in d { XCTAssertNotNil(n.off); if let nx = d.first(where: { $0.on > n.on }) { XCTAssertEqual(n.off, nx.on) } }
+        // the next DRUM note ends it — the SAME-NOTE GAP (default on) ends a repeat of the same drum ~1.5 buffers early (256-frame windows ⇒ 384 samples)
+        for n in d { XCTAssertNotNil(n.off); if let nx = d.first(where: { $0.on > n.on }), let off = n.off { XCTAssertLessThanOrEqual(off, nx.on); XCTAssertGreaterThanOrEqual(off, nx.on - 400) } }
         for n in k where n.off != nil { XCTAssertEqual(Double(n.off! - n.on), samples(beats: 0.25), accuracy: 3, "KIT is not ended by the DRUM part") }
     }
 
@@ -122,7 +123,8 @@ final class GateEngineTests: XCTestCase {
         // a FILL bar: each note is 1/8 unless its part's next note ends it first — never scaled by the fill's rate
         var f = drum(pulses: 2, steps: 8); f.drumGateShort = .s8; f.drumGateLong = .s8; f.kitGateShort = .s8; f.kitGateLong = .s8; f.fillThird = 49
         f.fillOn = true; f.fillBars = [Bool](repeating: true, count: 8); f.fillDrums = [.main, .second, .third]; f.fillDrumOrder = .run; f.fillHits = .all
-        let e = run([(state([f]), 8, 0)]).0
+        var fs = state([f]); fs.euclideousSameNoteGuard = false   // the SAME-NOTE GAP (on by default) shortens a drum's repeat by its guard gap — that has its own test
+        let e = run([(fs, 8, 0)]).0
         for c: UInt8 in [1, 2] {
             let ns = e.notes(cable: c)
             for n in ns where n.off != nil {
@@ -215,5 +217,59 @@ final class GateEngineTests: XCTestCase {
         let va = a.ev.filter { $0.on }.map { Int($0.vel) }, vc = c.ev.filter { $0.on }.map { Int($0.vel) }
         XCTAssertEqual(va.count, vc.count)
         XCTAssertTrue(zip(va, vc).allSatisfy { $0.1 < $0.0 }, "MIX VEL 64 strikes every note softer than 127: \(Array(va.prefix(4))) vs \(Array(vc.prefix(4)))")
+    }
+
+    // MARK: adversarial review (2026-12-09) — NEXT holds that nothing ended, and RATCH reaching other outputs
+
+    /// A STRUM spread whose stack length is NEXT: each strummed note is exempt from "the next note ends the last" (a later note of the spread must not end an earlier one),
+    /// so it ends at the lane's next hit — it never rings on to the transport stop.
+    func testAStrumAtNextEndsAtTheNextHit() {
+        var l = melodic(pulses: 2, steps: 8); l.riffOn = false; l.litNotes = 0b0000_0111
+        l.notesVoicesChain = [EuclideousVoicesChip(value: .all)]; l.notesSpreadChain = [EuclideousSpreadChip(value: .strum)]
+        l.stackGateShort = .next; l.stackGateLong = .next
+        let e = run([(state([l], gateGrid: [4, 4, 4, 4, 4, 4, 4, 4]), 8, 0)], stop: false).0
+        let stack = e.allNotes(cable: 2).filter { Double($0.on) < samples(beats: 6) }
+        XCTAssertGreaterThan(stack.count, 6)
+        for n in stack { XCTAssertNotNil(n.off, "a strummed NEXT note at \(n.on) never ended") }
+        for n in stack where n.off != nil { XCTAssertLessThanOrEqual(Double(n.off! - n.on), samples(beats: 2) + 3, "…and it ends by the lane's next hit (2 beats on)") }
+    }
+
+    /// RATCH on output A only, the riff routed to A and B: the ratchet's repeats are A's alone — B's note still lasts its own length (to the riff's next note), not one ratchet spacing.
+    func testARatchetOnOneOutputDoesNotShortenTheOtherOutputs() {
+        var em = EmitterRatchetSet(); em[0] = EmitterRatchet(on: true, steps: 1, hits: 1, offset: 0, chance: 100, strikes: 3)
+        var l = melodic(); l.notesOn = false; l.riffOutMask = 0b0011; l.riffGateShort = .s4; l.riffGateLong = .s4
+        let e = run([(state([l], ratch: em), 6, 0)]).0
+        let b = e.notes(cable: 2)
+        XCTAssertGreaterThan(b.count, 6)
+        for (i, n) in b.enumerated() where n.off != nil && i + 1 < b.count {
+            XCTAssertEqual(n.off!, b[i + 1].on, "output B's note ends at the riff's next note (a 1/4 gate on a 1/8 lane), not at A's next ratchet strike")
+        }
+        XCTAssertGreaterThan(e.notes(cable: 1).count, b.count, "A ratchets")
+    }
+
+    /// A part that stops striking — its row switched off, or the lane's hits taken to 0 — ends its NEXT hold (Paul 2026-12-09), within a window.
+    func testAPartThatStopsStrikingEndsItsNextHold() {
+        var on = melodic(pulses: 2, steps: 8); on.notesOn = false; on.riffGateShort = .next; on.riffGateLong = .next
+        var rowOff = on; rowOff.riffOn = false
+        var noHits = on; noHits.pulses = 0
+        for (name, off) in [("row off", rowOff), ("hits 0", noHits)] {
+            let e = run([(state([on]), 4, 0), (state([off]), 8, 0)], stop: false).0
+            let riff = e.allNotes(cable: 1)
+            XCTAssertFalse(riff.isEmpty)
+            for n in riff {
+                guard let off = n.off else { XCTFail("\(name): the NEXT hold struck at \(n.on) still sounds"); continue }
+                XCTAssertLessThanOrEqual(Double(off), samples(beats: 4) + 512, "\(name): it ends when the part goes off")
+            }
+        }
+    }
+
+    /// A SHORT/LONG tap at the current stop leaves the line untouched (no undo step, a stored nil stays nil).
+    func testATapAtTheCurrentStopChangesNothing() {
+        var l = EuclidLine(); let before = l
+        euclideousGateApply(&l, part: .riff, long: true, stop: .s16)
+        euclideousGateApply(&l, part: .riff, long: false, stop: .s16)
+        XCTAssertEqual(l, before)
+        euclideousGateApply(&l, part: .riff, long: true, stop: .s4)
+        XCTAssertEqual(l.riffGateLong, .s4); XCTAssertNil(l.riffGateShort)
     }
 }

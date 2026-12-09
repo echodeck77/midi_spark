@@ -24,20 +24,21 @@ final class MutationOracleTests: XCTestCase {
     }
 
     // A spread across the feature map incl. the mutation-targeted edges (tilt/custom/tie/root).
+    // GATE TAB (2026-12-09): 13 hashes re-pinned — lengths come from the gate walks (+ the SAME-NOTE GAP on a note reaching its repeat); every event count is unchanged.
     private let pins: [String: (UInt64, Int)] = [
-        "(default)": (5483164581228339621, 264),
-        "CHORD ARP": (14912749089064120033, 560),
-        "EUCLID directions": (13557268081135209563, 700),
-        "EUCLID custom tiny": (7022300638227720763, 864),
-        "FIVE ON EIGHT": (8381925510441271585, 356),
-        "INPUTS lanes apart": (8530612876838366861, 264),
-        "INPUTS root transpose": (4970920666746730001, 264),
-        "MIX routing": (4307192896080910421, 200),
-        "RIFF LEAD": (8252341453779098091, 240),
-        "RIFF tie advance": (2280704568982536861, 264),
-        "RIFF walks": (16994671481090744181, 264),
-        "STACK ARP": (325616040662575821, 560),
-        "STACK lit": (16654341988918432671, 348),
+        "(default)": (5770477147280114621, 264),
+        "CHORD ARP": (17750818119269804527, 560),
+        "EUCLID directions": (10738020819260587581, 700),
+        "EUCLID custom tiny": (7659236097281459359, 864),
+        "FIVE ON EIGHT": (11004653140067573815, 356),
+        "INPUTS lanes apart": (3800877131551234889, 264),
+        "INPUTS root transpose": (13505424057929335565, 264),
+        "MIX routing": (16521783781682598485, 200),
+        "RIFF LEAD": (13990756770323983739, 240),
+        "RIFF tie advance": (3561081108132399161, 264),
+        "RIFF walks": (12735453925955962861, 264),
+        "STACK ARP": (17353046469984731783, 560),
+        "STACK lit": (14082956244866600681, 348),
         ]
 
     func testTheMutationOraclePinsHold() {

@@ -13181,3 +13181,15 @@ The SWAP / LAYER part names, the DRUM / SWAP header masters and the panel's VELO
   PortsStress draws gate walks from their own stream (`testGateWalkSessions*`); it caught a NEXT hold shortened by an output-mute clamp
   that never sent its roll END record (fixed: `Voice.rollOpenEnded`).
 - Proofs: `GateTabModelTests` (1–6), `GateEngineTests` (7–11, 18 engine), `GatePanelTests` (12–14), `GateTabTests` (15–18, VoiceOver).
+
+### 2026-12-09 — GATE TAB: adversarial review fixes (on `feature/drum-riff`)
+- Three read-only reviewers (engine · model/UI/undo · ferry vs code); the full suite on `8ebf98f4` was red (21 tests). Fixed:
+  STRUM at NEXT never ending (it now ends at the lane's next hit); deferred NEXT strikes kept ∞ (a 1e6-beat stand-in got past the mute / disable
+  sweeps); FEEL/NUDGE defers NEXT notes; an emitter ratchet's 2nd…nth strikes no longer end the part's note on other outputs
+  (`euclideousStrikeEndsPart`); ALT GATE read for POLY and RUN (the hidden MIX GATE was); a per-lane-muted hit ends the lane's NEXT holds;
+  DRUM REPEAT reads its own lane's walk position; TIE in a FILL no longer scales the gate length; the panel grid's undo flag is taken by the
+  first REAL change and a cancelled drag resets; a SHORT/LONG tap at the current stop writes nothing; the MUTE roll no longer un-swings twice.
+- Paul's calls: SAME-NOTE GAP now trims a note that runs up to its repeat (`sameNoteCapped`: RIFF by lookahead, STACK and DRUM main always);
+  MIN NOTE floors the gate length (a next note may cut sooner; the settings line says so); a part that can no longer strike ends its NEXT holds
+  (`euclideousEndPartNextHolds`, HITS 0 at the idle-lane guard).
+- Docs corrected: the findings' SAME-NOTE and walk-copy claims were wrong (the copy was never built — follow-up).

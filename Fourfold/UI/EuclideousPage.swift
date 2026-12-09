@@ -1870,6 +1870,7 @@ struct EuclideousPage: View {
     @State private var velGridWorking: [Int]? = nil
     @State private var velGridUndoTaken = false
     @State private var gateGridWorking: [Int]? = nil       // GATE TAB §4.5: the GATE half's working copy during a gesture
+    @State private var velGateDragStart: CGPoint? = nil   // review: the running gesture's start (a cancelled gesture never ends — a new start resets the lock)
     @State private var velGateDragHalf: EuclideousVelGateHalf? = nil   // GATE TAB §4.5: the half a gesture started in (it sets only that one)
     // RIFF-CELL WIPES / RESET PROGRESS (Paul 2026-10-10 ferry "riff-cell wipes, reset progress on lane
     // cards" §5) — the first use of Reduce Motion anywhere in this codebase (grepped, zero prior
@@ -7055,11 +7056,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// GATE TAB §2.3 on the UI clock: the length (beats; ∞ = NEXT) lane `idx`'s DRUM/RIFF (second false) or KIT/STACK gate walk gives a note at the REAL beat
     /// `real` — the column as `drumWalkLiveColumn` decides it, the session gate grid, SHORT → LONG. The emitter roll's prediction reads it.
-    private func gateWalkLength(_ idx: Int, _ line: EuclidLine, second: Bool, real: Double) -> Double {
+    /// `musical`: the beat is already the MUSICAL beat (the MUTE roll's window is — review 2026-12-09: un-swinging it again put the column off at swing ≠ 50 %).
+    private func gateWalkLength(_ idx: Int, _ line: EuclidLine, second: Bool, musical m: Double) -> Double {
         let g = second ? line.gateLaneWalks.second : line.gateLaneWalks.first, w = g.walk
         var hitOrd: Int64 = 0
-        if w.every == .hit, let cfg = riffWalkConfig(idx), let h = euclideousVelWalkHitOrdinal(cfg, beat: real) { hitOrd = h }
-        let col = w.column(atMusicalBeat: lanesMusicalBeat(real: real), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
+        if w.every == .hit, let cfg = riffWalkConfig(idx), let h = euclideousVelWalkHitOrdinal(cfg, beat: m) { hitOrd = h }
+        let col = w.column(atMusicalBeat: m, beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
                            stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd)
         return g.lengthBeats(column: max(0, col), grid: gateGrid, beatsPerBar: clock.beatsPerBar)
     }
@@ -12013,30 +12015,35 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .contentShape(Rectangle())
                 .offset(x: L.riff.firstColumnX, y: L.halfTop(.gate))
                 .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                    // review 2026-12-09: a gesture the system cancelled never fires `onEnded` — a new start location is a new gesture, so its half lock and undo flag start fresh
+                    if velGateDragStart != g.startLocation { velGateDragStart = g.startLocation; velGateDragHalf = nil; velGridUndoTaken = false; velGridWorking = nil; gateGridWorking = nil }
                     let p = CGPoint(x: g.location.x + L.riff.firstColumnX, y: g.location.y + L.halfTop(.gate))
                     guard let hit = euclideousVelGatePanelHit(p, layout: L, lock: velGateDragHalf) else { return }
                     if velGateDragHalf == nil { velGateDragHalf = hit.half }
-                    setVelGateLevel(hit.half, column: hit.column, level: hit.level, gestureStart: !velGridUndoTaken)
-                    velGridUndoTaken = true
-                }.onEnded { _ in velGridWorking = nil; gateGridWorking = nil; velGridUndoTaken = false; velGateDragHalf = nil })
+                    // the gesture's undo step is taken by its FIRST real change (a touch on a cell already at that level changes nothing and records nothing)
+                    if setVelGateLevel(hit.half, column: hit.column, level: hit.level, gestureStart: !velGridUndoTaken) { velGridUndoTaken = true }
+                }.onEnded { _ in velGridWorking = nil; gateGridWorking = nil; velGridUndoTaken = false; velGateDragHalf = nil; velGateDragStart = nil })
                 .accessibilityHidden(true)
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card))))
     }
     /// §4.5 a level write to one half's grid (a gesture's working copy so a drag that crosses back doesn't re-record).
-    private func setVelGateLevel(_ h: EuclideousVelGateHalf, column c: Int, level v: Int, gestureStart: Bool) {
+    /// Returns true when it changed the grid (and so called the setter).
+    @discardableResult
+    private func setVelGateLevel(_ h: EuclideousVelGateHalf, column c: Int, level v: Int, gestureStart: Bool) -> Bool {
         if h == .gate {
             var work = gateGridWorking ?? gateGrid
-            guard work[c] != v else { if gateGridWorking == nil { gateGridWorking = work }; return }
+            guard work[c] != v else { if gateGridWorking == nil { gateGridWorking = work }; return false }
             work = euclideousVelocityGridSet(work, column: c, level: v); gateGridWorking = work
             onSetGateGrid(work, gestureStart)
         } else {
             var work = velGridWorking ?? velocityGrid
-            guard work[c] != v else { if velGridWorking == nil { velGridWorking = work }; return }
+            guard work[c] != v else { if velGridWorking == nil { velGridWorking = work }; return false }
             work = euclideousVelocityGridSet(work, column: c, level: v); velGridWorking = work
             onSetVelocityGrid(work, gestureStart)
         }
+        return true
     }
     /// §4.2/§4.3 one half: the label box, the 8 × 4 cells (GATE cells with their length lines), §6.2's eight adjustable columns.
     private func velGateHalf(_ h: EuclideousVelGateHalf, layout L: EuclideousVelGatePanelLayout) -> AnyView {
@@ -13145,7 +13152,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             // GATE TAB §2.3: lengths from the gate walks (the riff part's in the feed; the stack's per onset below, ended by its next onset — §2.4)
             let hits = euclideousLaneRollHits(cfg: cfg, windowStart: from, windowBeats: windowEnd - from, minGateBeats: 0.01, poly: poly,
                                               borrowedColumn: riffSourceColumn0(lane),   // RIFF SOURCE §9: a reader's roll predicts the column it BORROWS, so the pitch it will EMIT is right
-                                              gateLen: { gateWalkLength(lane, l, second: false, real: $0) },
+                                              gateLen: { gateWalkLength(lane, l, second: false, musical: $0) },
                                               rankAt: { col, _ in col >= 0 && col < ranks.count ? ranks[col] : 0 })
             var ghostHits: [EuclideousGhostHit] = []
             var held: UInt8? = nil   // the riff pitch currently held across tied rests, tracked forward (nil at the window edge — the one boundary we cannot see)
@@ -13178,7 +13185,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     }
                 }
                 ghostHits.append(EuclideousGhostHit(onset: onset, riffPitches: riffPitches, riffLens: riffLens, riffBlind: blind, riffBlindLen: blindLen,
-                                                    heldRiffPitch: groupHeld, notesPitches: notesPitches, notesLen: gateWalkLength(lane, l, second: true, real: onset)))
+                                                    heldRiffPitch: groupHeld, notesPitches: notesPitches, notesLen: gateWalkLength(lane, l, second: true, musical: onset)))
                 if tie && !isRest { held = riffPitches.first } else if !tie { held = nil }   // a struck note is the new held pitch; a tied rest keeps it; SKIP/REPEAT/POLY hold nothing
                 i = j
             }

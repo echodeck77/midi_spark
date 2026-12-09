@@ -55,6 +55,11 @@ final class HocketRouterTests: XCTestCase {
     }
 
     /// A lane as the spec describes: 8 steps of 1/16, hits on steps 1, 3, 5, 7 (E(4, 8)), riff and notes both on (the notes layer lights rank 1), in its own octave.
+    /// GATE TAB (2026-12-09): a part's length is its gate walk's (MIX GATE is no longer read). The old shares on these 0.5-beat gaps become stops:
+    /// LONG (was 0.9 × 0.5 = 0.45) → 1/8T = 1/3 beat; SHORT (was 0.25 × 0.5) → 1/32 = 0.125 beat — the same order, both inside the gap.
+    private static let longStop = EuclideousGateStop.s8t, shortStop = EuclideousGateStop.s32
+    private static let longBeats = 1.0 / 3.0, shortBeats = 0.125
+    private func stackGate(_ l: inout EuclidLine, _ s: EuclideousGateStop) { l.stackGateShort = s; l.stackGateLong = s }
     private func laneLine(_ i: Int, riff: Bool = true, notes: Bool = true) -> EuclidLine {
         var l = EuclidLine()
         l.enabled = true; l.pulses = 4; l.steps = 8; l.rotate = 0; l.rate = .r1_16
@@ -71,6 +76,7 @@ final class HocketRouterTests: XCTestCase {
         st.euclideousLines = lanes ?? (0..<4).map { laneLine($0) }
         st.euclideousNoteSource = .midi; st.euclideousSourcePlan = SourcePlan(midiOctaves: .keep); st.euclideousSoloMask = 0
         st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules)
+        st.euclideousSameNoteGuard = false   // GATE TAB (2026-12-09): the guard trims a note reaching its repeat by up to half the gap at big windows — these tests measure note GROUPS (the guard has its own tests)
         configure(&st)
         let ls = rawGates ? st.euclideousLines! : st.euclideousLinesResolved     // raw: gate 1.0 (legato) reaches the engine, as the stress tests feed it
         let input = FourfoldCompose.Input(lines: ls, riff: st.euclideousRiffResolved, riffs: st.riffsResolved, activeRiff: st.activeRiffResolved,
@@ -292,6 +298,7 @@ final class HocketRouterTests: XCTestCase {
         var lanes = (0..<4).map { laneLine($0, riff: false) }
         for i in [0, 1] { lanes[i].octave = 0; lanes[i].litNotes = 0b0000_0001 }
         lanes[0].notesGate = longerFirst ? 0.9 : 0.25; lanes[1].notesGate = longerFirst ? 0.25 : 0.9
+        stackGate(&lanes[0], longerFirst ? Self.longStop : Self.shortStop); stackGate(&lanes[1], longerFirst ? Self.shortStop : Self.longStop)
         let e = render(doc(lanes: lanes, rules: [rule(main: [RN], alt: [BN]) { $0.mode = .pass; $0.own = .merge }]), beats: 2, frames: frames)
         let at = 0.5                                                                  // an ALT turn (the 2nd hit)
         let ctx = "(RED's gate \(lanes[0].notesGate!), BLUE's \(lanes[1].notesGate!), \(frames)-frame windows)"
@@ -299,9 +306,9 @@ final class HocketRouterTests: XCTestCase {
         XCTAssertEqual(e.ons(0).filter { $0.beat == at && $0.note == 60 && $0.chan == chanNibble(blueNotes) }.count, 1, "…and one on ALL \(ctx)")
         let offsBlue = e.offs(blueNotes).filter { $0.note == 60 && $0.beat > at && $0.beat < at + 0.5 }
         XCTAssertEqual(offsBlue.count, 1, "one note-off \(ctx)")
-        // the longer gate is 0.9 of the 0.5-beat gap = 0.45 beat; the shorter is 0.25 × 0.5 = 0.125
-        XCTAssertEqual(offsBlue.first?.beat ?? -1, at + 0.45, accuracy: 0.001, "the off goes out when the LONGER of the two ends \(ctx)")
-        XCTAssertEqual(e.offs(0).filter { $0.note == 60 && $0.chan == chanNibble(blueNotes) && $0.beat > at && $0.beat < at + 0.5 }.first?.beat ?? -1, at + 0.45, accuracy: 0.001, "…on ALL too \(ctx)")
+        // the longer gate is 1/8T = 1/3 beat; the shorter 1/32 = 0.125
+        XCTAssertEqual(offsBlue.first?.beat ?? -1, at + Self.longBeats, accuracy: 0.001, "the off goes out when the LONGER of the two ends \(ctx)")
+        XCTAssertEqual(e.offs(0).filter { $0.note == 60 && $0.chan == chanNibble(blueNotes) && $0.beat > at && $0.beat < at + 0.5 }.first?.beat ?? -1, at + Self.longBeats, accuracy: 0.001, "…on ALL too \(ctx)")
         assertBalanced(e, ctx)
     }
     func testTwoLinesStrikingTheSameKeyOnOneOutputSendOneNoteOnAndOffAtTheLongerEnd() {
@@ -385,6 +392,7 @@ final class HocketRouterTests: XCTestCase {
         var lanes = (0..<4).map { laneLine($0, riff: false) }
         lanes[0].notesVelocity = 100; lanes[1].notesVelocity = 50
         lanes[0].notesGate = 0.25; lanes[1].notesGate = 0.9
+        stackGate(&lanes[0], Self.shortStop); stackGate(&lanes[1], Self.longStop)
         let rules = [rule(main: [RN], alt: [BN]) { $0.mode = .pass; $0.own = .replace }]
         let e = render(doc(lanes: lanes, rules: rules), beats: 4), base = render(doc(lanes: lanes), beats: 4)
         let redVel = Set(base.ons(redNotes).map { Int($0.vel) }), blueVel = Set(base.ons(blueNotes).map { Int($0.vel) })
@@ -394,7 +402,7 @@ final class HocketRouterTests: XCTestCase {
         XCTAssertTrue(altOnBlue.allSatisfy { $0.vel == 50 }, "on ALT turns RED's notes leave on BLUE NOTES under BLUE NOTES' MIX VEL (50), not RED's (100)")
         // RED's own gate travels: 0.25 of the 0.5-beat gap
         let off = e.offs(blueNotes).filter { $0.beat > 0.5 && $0.beat < 1.0 }.map { $0.beat }.min()!
-        XCTAssertEqual(off, 0.5 + 0.125, accuracy: 0.001, "…and with RED's gate, not BLUE's")
+        XCTAssertEqual(off, 0.5 + Self.shortBeats, accuracy: 0.001, "…and with RED's gate, not BLUE's")
     }
 
     // MARK: - test 11, the other order — the off lands at the LONGER holder's end whichever voice is swept last
@@ -582,12 +590,13 @@ final class HocketRouterTests: XCTestCase {
         var lanes = (0..<4).map { laneLine($0, riff: false) }
         for i in [0, 1] { lanes[i].octave = 0 }
         lanes[0].notesGate = 0.9; lanes[1].notesGate = 0.25
+        stackGate(&lanes[0], Self.longStop); stackGate(&lanes[1], Self.shortStop)
         lanes[1].rotate = 1                                              // BLUE's hits fall on 0.25, 0.75, 1.25, 1.75
         let rules = [rule(main: [RN], alt: [BN]) { $0.mode = .pass; $0.own = .merge }]
         let small = render(doc(lanes: lanes, rules: rules), beats: 2, frames: 480)
         let big = render(doc(lanes: lanes, rules: rules), beats: 2, frames: 8192)
         for c in [blueNotes, 0] as [UInt8] {
-            func stream(_ e: HEmitter) -> [String] { e.all(c).filter { $0.note == 60 }.sorted { ($0.sample, $0.on ? 1 : 0) < ($1.sample, $1.on ? 1 : 0) }.map { "\($0.on ? "on" : "off")@\($0.beat)" } }
+            func stream(_ e: HEmitter) -> [String] { e.all(c).filter { $0.note == 60 && $0.sample >= 0 }.sorted { ($0.sample, $0.on ? 1 : 0) < ($1.sample, $1.on ? 1 : 0) }.map { "\($0.on ? "on" : "off")@\($0.beat)" } }
             let s = stream(small), b = stream(big)
             XCTAssertEqual(b, s, "cable \(c): the C4 stream must not depend on the window size\n small(480): \(s)\n big(8192): \(b)")
         }
@@ -810,7 +819,8 @@ final class HocketRouterTests: XCTestCase {
     func testARuleLitWhileAPlainNoteSoundsNeverDoublesItsKey() {
         var lanes = (0..<4).map { laneLine($0, riff: false) }
         for i in [0, 1] { lanes[i].octave = 0 }
-        lanes[1].notesGate = 0.9; lanes[0].rotate = 1; lanes[0].notesGate = 0.25         // BLUE strikes C4 at 0.0 (sounding to 0.45); RED strikes C4 at 0.25 — passed to BLUE NOTES once the rule is lit
+        lanes[1].notesGate = 0.9; lanes[0].rotate = 1; lanes[0].notesGate = 0.25
+        stackGate(&lanes[1], Self.longStop); stackGate(&lanes[0], Self.shortStop)        // BLUE strikes C4 at 0.0 (sounding to 0.45); RED strikes C4 at 0.25 — passed to BLUE NOTES once the rule is lit
         let before = doc(lanes: lanes), after = doc(lanes: lanes, rules: [rule(main: [RN], alt: [BN]) { $0.mode = .pass; $0.own = .merge; $0.offset = 1 }])
         let boxA = partBoxes(before), boxB = partBoxes(after)
         let pool = NotePool(); for n in [60, 64, 67] { pool.noteOn(UInt8(n), velocity: 100, channel: 0) }

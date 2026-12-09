@@ -155,12 +155,17 @@ final class DirectionDisplayTests: XCTestCase {
         var checked = 0
         for trial in 0..<100 {
             let line = DirHarness.randomLine(&rng, timing: rng.bool(0.5))
-            let e = DirHarness.render(DirHarness.document([line]), beats: 18)
+            // GATE TAB (2026-12-09): lengths are the riff gate walk's (the roll is handed them, as the page does) and the part's next note ends the last. The SAME-NOTE GAP's
+            // buffer-sized trim is off here — the roll can't know the host buffer (it is 1.5 buffers at most; the guard has its own tests).
+            var doc = DirHarness.document([line]); doc.euclideousSameNoteGuard = false
+            let e = DirHarness.render(doc, beats: 18)
             guard let cfg = euclideousWalkLaneConfig(lane: 0, lines: [line], cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8) else { XCTFail("no cfg"); continue }
+            let gw = line.gateLaneWalks.first
+            let gateLen: (Double) -> Double = { b in gw.lengthBeats(column: max(0, gw.walk.column(atMusicalBeat: b, beatsPerBar: 4, allChain: [])), grid: euclideousGateGridDefault.map { Int($0) }, beatsPerBar: 4) }
             let toBeat = { (s: Int64) in Double(s) / DirHarness.sr * DirHarness.tempo / 60 }
             let ons = e.ons.filter { $0.cable == 1 }.map { (note: $0.note, beat: toBeat($0.sample), sample: $0.sample) }.sorted { $0.sample < $1.sample }
             let offs = e.offs.filter { $0.cable == 1 }.map { (note: $0.note, sample: $0.sample) }
-            let roll = euclideousLaneRollHits(cfg: cfg, windowStart: 0, windowBeats: 16, minGateBeats: 0.01, rankAt: { col, _ in col + 1 }).filter { $0.beat < 14.8 }
+            let roll = euclideousLaneRollHits(cfg: cfg, windowStart: 0, windowBeats: 16, minGateBeats: 0.01, gateLen: gateLen, rankAt: { col, _ in col + 1 }).filter { $0.beat < 14.8 }
             let heard = ons.filter { $0.beat < 14.8 }
             XCTAssertEqual(roll.count, heard.count, "trial \(trial) \(line.directionResolved) n\(line.steps) frac \(line.offsetFractionResolved) fine \(line.tiltIsFine): roll bars \(roll.map { String(format: "%.2f", $0.beat) }.suffix(4)) vs notes \(heard.map { String(format: "%.2f", $0.beat) }.suffix(4))")
             for (bar, on) in zip(roll, heard) {

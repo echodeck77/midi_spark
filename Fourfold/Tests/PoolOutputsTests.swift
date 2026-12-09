@@ -99,6 +99,7 @@ final class PoolOutputsTests: XCTestCase {
         func doc(_ oct: Int?) -> PluginState {
             var l = EuclidLine(target: 0, pulses: 4, steps: 4)
             l.gate = 0.9; l.velocityAbsolute = 90; l.rate = .r1_4; l.useRiff = true; l.riffOn = true; l.sourceMode = .midi; l.notesOn = false; l.riffOctave = oct
+            l.riffGateShort = .s4; l.riffGateLong = .s4   // GATE TAB: a quarter note, so the note struck on beat 2 is still sounding when the change lands at 2.5
             var c = Machine(machineID: "gold", type: .euclid)
             c.paramsA.euclideousRiff = EuclideousRiff(steps: 8, ranks: [1, 1, 1, 1, 1, 1, 1, 1])
             c.paramsA.euclidLines = [l] + (1..<4).map { _ in EuclidLine(enabled: false) }

@@ -344,7 +344,8 @@ final class EmitterRatchetRouterTests: XCTestCase {
     // MARK: - §10 test 7 — timing
 
     func testThreeStrikesOnAnEighthLaneAt110BPMStartAtZeroASixthAndAThirdOfABeatEachLastingTheGateShareOfItsSlot() {
-        let lane = line(pulses: 8, steps: 8, rate: .r1_8, gate: 0.5)
+        var lane = line(pulses: 8, steps: 8, rate: .r1_8, gate: 0.5)
+        lane.riffGateShort = .s32; lane.riffGateLong = .s32   // GATE TAB §2.5: a strike lasts min(gate length, its slot) — 1/32 = 0.125 beat, inside the 1/6-beat slot
         let e = play(Rig(lines: [lane], emitters: emitters([(0, on(steps: 2, hits: 2, strikes: 3))])), beats: 4, tempo: 110)
         let samplesPerBeat = 48_000.0 * 60 / 110
         let hitBeat = 2.0
@@ -356,7 +357,7 @@ final class EmitterRatchetRouterTests: XCTestCase {
         for (k, s) in strikes.enumerated() {
             XCTAssertEqual(Double(s.sample), hitSample + Double(k) * slot, accuracy: 3, "strike \(k) at hit + k × step ÷ n")
             let off = e.tap.offs(1).first { $0.note == s.note && $0.sample > s.sample }
-            XCTAssertEqual(Double(off?.sample ?? 0) - Double(s.sample), slot * 0.5, accuracy: 4, "each lasts the effective gate (50 %) of its slot")
+            XCTAssertEqual(Double(off?.sample ?? 0) - Double(s.sample), samplesPerBeat * 0.125, accuracy: 4, "each lasts its gate length (1/32), shorter than its slot")
         }
         assertNothingLeftSounding(e.tap)
     }
@@ -614,7 +615,7 @@ final class RatchExpandEngineTests: XCTestCase {
                          emitters: emitters([(0, gap(.fit))]), ranks: [1, 1, 1, 1, 1, 1, 1, 1]), beats: 2)
         // beat 0's three strikes (the later beats' notes close at the abrupt STOP, out of scope here).
         eq(p.tap.ons(1).filter { $0.sample >= 0 && $0.sample < 23_800 }.map { $0.sample }.sorted(), [0, 8_000, 16_000])
-        eq(p.tap.offs(1).filter { $0.sample >= 0 && $0.sample < 23_800 }.map { $0.sample }.sorted(), [4_000, 12_000, 20_000], "each strike lasts GATE × slot = 1/6 beat")
+        eq(p.tap.offs(1).filter { $0.sample >= 0 && $0.sample < 23_800 }.map { $0.sample }.sorted(), [6_000, 14_000, 22_000], "GATE TAB §2.5: each strike lasts min(gate length 1/16 = 6 000, its 8 000 slot)")
         assertNothingLeftSounding(p.tap)
     }
 

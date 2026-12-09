@@ -427,7 +427,7 @@ struct EuclideousSettingsSheet: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAdjustableAction { _ in onSetSameNoteGuard(!sameNoteGuard) }
             block(name: "MIN NOTE",
-                  description: "No note is shorter than this, however short its gate length — so very short notes still sound on every synth.") {
+                  description: "The shortest a gate length can be.") {   // Paul 2026-12-09 (review): a part's next note may still end a note sooner — the floor is on the gate length, not a promise about every note
                 msStepper(minNoteMs, range: euclideousMinNoteMsRange) { onSetMinNoteMs($0) }
             }
             .accessibilityElement(children: .ignore)   // §6.3: one adjustable element

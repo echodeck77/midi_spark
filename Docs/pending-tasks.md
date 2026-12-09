@@ -2592,8 +2592,13 @@ Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-fin
 ## GATE TAB (2026-12-09) — on `feature/drum-riff`, NOT on main
 - DECIDE: the 1–4 velocity grid is stored under a NEW key `velocityLevels` (the old `velocityGrid` key can't tell a 1–8 "3" from a 1–4 "3"); keep, or rename?
 - DECIDE: the panel's VEL · GATE halves sit on the riff grid's own columns (gap 4, the 48-wide label column) rather than the spec's 64-wide box / 6 apart — keep?
-- DECIDE: SAME-NOTE GAP still shortens a repeat after the gate length — keep, or retire now that a part's next note ends its last?
+- DONE (Paul 2026-12-09, after the adversarial review): SAME-NOTE GAP applies when a note runs up to its repeat (RIFF by lookahead; STACK and DRUM main always). The note roll doesn't model its ≤ 1.5-buffer trim.
+- DONE (Paul 2026-12-09): MIN NOTE floors the GATE LENGTH; a part's next note may still end a note sooner (e.g. a 20 ms flam under MIN NOTE 30). The settings line now says so.
+- DONE (Paul 2026-12-09): a part that can no longer strike (row or header master off, HITS 0, a MONO riff of rests only) ends its NEXT holds.
+- Follow-up: §1.4 "gate walks start as a copy of the velocity walk" was never built — every gate walk starts at the plain defaults. Build the copy (new lane, factory presets, CONVERT TO DRUM) or drop it from the spec.
+- Follow-up (review, weaker tests): test 11 uses the hidden per-lane mute; nothing tests that the live gate stop reaches the tab (`drumLiveGate` → `gateStop(lane:)`); the tile test checks shape only; test 18 skips ALT/POLY.
+- Follow-up: `drumWalkLiveColumn` (VELOCITY TAB V2) passes a REAL beat to `euclideousVelWalkHitOrdinal`, where the roll now passes a MUSICAL one — check which the walk mirror wants (swing ≠ 50 % only).
 - DECIDE: the default 1/16 makes a fresh session much more staccato than the old 90 % gate; TIE with a 1/16 no longer holds through the rests.
 - Follow-up: lane lock does not cover the gate fields (nor the velocity fields — same open DECIDE).
 - Follow-up: the note roll ignores ALT GATE; the DEBUG-only Compact layout truncates strip labels at ten tabs.
-- Follow-up: the stop list's order is SHORT→LONG by index, but 1/32. is longer than 1/16T (not monotonic in beats) — the length scale reads stop BEATS, so this only affects the slider's look.
+- Follow-up: the stop list's order is SHORT→LONG by index, but every dotted value is longer than the next triplet (1/32. > 1/16T) and BAR can be shorter than 1/2. in 2/4 — so SHORT ≤ LONG by index can still be SHORT > LONG in beats, and the level spread then runs backwards. Enforce by beats, or reorder the stops?

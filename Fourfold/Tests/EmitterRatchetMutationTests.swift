@@ -267,18 +267,20 @@ final class EmitterRatchetMutationTests: XCTestCase {
     /// Kills: a constant / wrong-pitch velocity in the direct or deferred strikes, the first pitch's gate for every pitch, a gate that ignores the pitch's share.
     func testEveryStrikeKeepsItsPitchsOwnVelocityAndGate() {
         var lane = mLine(gate: 0.5, vel: 90, litNotes: 0b10); lane.notesVelocity = 50; lane.notesGate = 0.25
+        // GATE TAB §2.5: each strike lasts min(its part's gate length, the 8000-sample slot) — riff 1/16 (6000), stack 1/32 (3000)
+        lane.riffGateShort = .s16; lane.riffGateLong = .s16; lane.stackGateShort = .s32; lane.stackGateLong = .s32
         let e = mPlay(MRig(lines: [lane], emitters: mEmitters([(0, mOn(steps: 2, hits: 2, strikes: 3))]), ranks: [1, 1, 1, 1, 1, 1, 1, 1]), beats: 4)
         mAssertNothingLeftSounding(e.tap)
         for b in 0..<4 {
             let t0 = Double(b) * 24_000
-            for (note, vel, gateShare) in [(UInt8(48), UInt8(90), 0.5), (UInt8(50), UInt8(50), 0.25)] {
+            for (note, vel, gateSamples) in [(UInt8(48), UInt8(90), 6_000.0), (UInt8(50), UInt8(50), 3_000.0)] {
                 let ons = e.tap.ons(1).filter { $0.note == note && Int(Double($0.sample) / 24_000 + 0.001) == b }.sorted { $0.sample < $1.sample }
                 XCTAssertEqual(ons.count, 3, "beat \(b) note \(note)")
                 for (k, on) in ons.enumerated() {
                     XCTAssertEqual(on.vel, vel, "beat \(b) note \(note) strike \(k): the pitch's own velocity")
                     XCTAssertEqual(Double(on.sample), t0 + Double(k) * 8_000, accuracy: 3)
                     let off = e.tap.offs(1).first { $0.note == note && $0.sample > on.sample }
-                    XCTAssertEqual(Double(off?.sample ?? 0) - Double(on.sample), 8_000 * gateShare, accuracy: 4, "beat \(b) note \(note) strike \(k): the pitch's own gate share of the slot")
+                    XCTAssertEqual(Double(off?.sample ?? 0) - Double(on.sample), gateSamples, accuracy: 4, "beat \(b) note \(note) strike \(k): the pitch's own gate length, inside its slot")
                 }
             }
         }
@@ -395,13 +397,16 @@ final class EmitterRatchetMutationTests: XCTestCase {
     /// Hits on beats 0, 2, 4, …; the hit at beat 2 is tied (TIE on column 1). A ×4 on every hit. The last strike of the hit at beat 0 must carry through the tie exactly as the plain note does (to the next SOUNDING hit's reach), not just one step.
     /// Kills: using the step instead of the gap to the next hit when the last strike is extended.
     func testTheLastStrikeOfATiedRatchetReachesThroughTheWholeGapToTheNextHit() {
-        var fx = EuclideousFX(); fx.cells[2 * 8 + 1] = 1
-        let lane = mLine(pulses: 2, steps: 4)
-        let plain = mPlay(MRig(lines: [lane], fx: fx), beats: 4)
-        let e = mPlay(MRig(lines: [lane], emitters: mEmitters([(0, mOn(steps: 2, hits: 2, strikes: 4))]), fx: fx), beats: 4)
+        // GATE TAB (2026-12-09): FX TIE is retired (nothing reads the FX grid), so the tie is ON REST = TIE over a riff whose hit at beat 2 reads a rest column
+        var lane = mLine(pulses: 2, steps: 4); lane.riffOnRest = .tie
+        let ranks = [1, 0, 1, 0, 1, 0, 1, 0]
+        let plain = mPlay(MRig(lines: [lane], ranks: ranks), beats: 4)
+        let e = mPlay(MRig(lines: [lane], emitters: mEmitters([(0, mOn(steps: 2, hits: 2, strikes: 4))]), ranks: ranks), beats: 4)
         mAssertNothingLeftSounding(e.tap)
-        let plainOff = Double(plain.tap.offs(1).filter { $0.sample < 48_000 * 2 }.map { $0.sample }.max() ?? 0)
-        let lastOff = Double(e.tap.offs(1).filter { $0.sample < 48_000 * 2 }.map { $0.sample }.max() ?? 0)
+        // GATE TAB (2026-12-09): the FIRST hit's notes only (struck before the next hit at 48 000) — with 1/16 gate lengths the next hit's own ratchet strikes now reach past the tie's end, so the old "latest off in two beats" read them
+        func firstHitEnd(_ t: MTap) -> Double { Double(t.ons(1).filter { $0.sample < 48_000 }.compactMap { on in t.offs(1).first { $0.note == on.note && $0.sample > on.sample }?.sample }.max() ?? 0) }
+        let plainOff = firstHitEnd(plain.tap)
+        let lastOff = firstHitEnd(e.tap)
         XCTAssertGreaterThan(plainOff, 24_000 * 1.5, "fixture: the plain note is carried well past one step")
         XCTAssertEqual(lastOff, plainOff, accuracy: 24_000 * 0.55, "the ratcheted note ends where the tie says, not a step after its last strike (plain \(plainOff), ratcheted \(lastOff))")
         XCTAssertGreaterThan(lastOff, 24_000 * 1.5)

@@ -6,7 +6,7 @@ GOLDEN COLOUR CHORDS: events=2204 hash=349bd5708f0e43bf
 GOLDEN HELD CHORDS: events=236 hash=d1ecba23fb754ddb
 GOLDEN STRIDE HARMONY: events=1676 hash=95dc62ae166fe5c3
 GOLDEN MIRROR LINE: events=1676 hash=7146946c24b374c3
-GOLDEN PING-PONG LEAD: events=1948 hash=a6285a2051ccdfe3
+GOLDEN PING-PONG LEAD: events=1948 hash=5f91a410542aae03
 GOLDEN HELD RIFF: events=284 hash=1c739a61dfada20b
 GOLDEN STUTTER WALK: events=2972 hash=a34cc17d866b46a5
 GOLDEN PARALLEL FIFTH: events=1676 hash=ac779ad58298df1b
@@ -17,11 +17,11 @@ GOLDEN RESTART SHIFT: events=796 hash=138d679209359e4b
 GOLDEN SCALE WALK: events=1288 hash=1b49b30d5ef7d91
 GOLDEN REVERSE READ: events=1416 hash=b1a1e510a4cb3199
 GOLDEN ARPEGGIO LADDER: events=4236 hash=947ccbe18d6ce583
-GOLDEN STACK ARP: events=2204 hash=7fd012562f9a26af
+GOLDEN STACK ARP: events=2204 hash=2bbd1002cedfbc85
 GOLDEN FILL RUN: events=792 hash=f377cd5a8c051159
 GOLDEN REHARMONIZE: events=2204 hash=2cf7f98a530ef157
 GOLDEN ROOT FOLLOW: events=924 hash=a614eeae55d116eb
-GOLDEN ALL: documents=23 events=38276 hash=5a692622f488bc22
+GOLDEN ALL: documents=23 events=38276 hash=8fa604098435fb00
 GOLDEN POLY POLY seeded: events=1032 hash=7e3e2bd3667f72f1
 GOLDEN POLY POLY chords and long notes: events=1800 hash=772e430f66a17a8b
 GOLDEN POLY POLY walks: events=640 hash=bd7bc657c091cf03
@@ -61,8 +61,8 @@ GOLDEN INPUTS INPUTS REPLACE and ROOT on the second chord grid: events=3540 hash
 GOLDEN INPUTS ALL: documents=4 events=14340 hash=7a94f64a256abc75
 GOLDEN HARDENING EUCLID directions and timing: events=2556 hash=86c335df47d0f0f
 GOLDEN HARDENING EUCLID let ring: events=2012 hash=c5f44d8d91cc01e5
-GOLDEN HARDENING RIFF walks: events=2280 hash=91fca3b3ebb054b
-GOLDEN HARDENING STACK chains: events=4192 hash=77f86385d20601a5
+GOLDEN HARDENING RIFF walks: events=2280 hash=feee280a0b30ec2d
+GOLDEN HARDENING STACK chains: events=4192 hash=46dafd4dd9284e4b
 GOLDEN HARDENING STACK ring and shift drift: events=5940 hash=95d4c5326255740f
 GOLDEN HARDENING INPUTS lanes apart: events=3256 hash=5d8d9f5bf5ed240b
 GOLDEN HARDENING CANON delays: events=3748 hash=8d3a33128182d35
@@ -86,7 +86,7 @@ GOLDEN HARDENING COMBO 05 stack chains ring tie: events=244 hash=cb47a7aa2780084
 GOLDEN HARDENING COMBO 06 grids pick key replace: events=388 hash=f6a86bbd51fb09e7
 GOLDEN HARDENING COMBO 07 poly stored document: events=224 hash=70c8b0e93687eba7
 GOLDEN HARDENING COMBO 08 one step zero hits full hits: events=516 hash=e20ef4ba46215883
-GOLDEN HARDENING COMBO 09 maximum lengths: events=12288 hash=83bc4c618d23c98d
+GOLDEN HARDENING COMBO 09 maximum lengths: events=12288 hash=e4e65cb9c814f777
 GOLDEN HARDENING COMBO 10 all lanes one output: events=388 hash=8ad906d1a939e37f
 GOLDEN HARDENING COMBO 11 no outputs: events=0 hash=cbf29ce484222325
 GOLDEN HARDENING COMBO 12 every source off: events=0 hash=cbf29ce484222325
@@ -95,4 +95,4 @@ GOLDEN HARDENING COMBO 14 masters off part solo: events=0 hash=cbf29ce484222325
 GOLDEN HARDENING COMBO 15 locked lanes scrubbed: events=388 hash=da1c2175da2715db
 GOLDEN HARDENING COMBO 16 ratchet cc fill alt: events=4154 hash=ee6d2128d85e2db1
 GOLDEN HARDENING COMBO 17 tempo dense flood: events=65552 hash=39a761a31b834b61
-GOLDEN HARDENING ALL: documents=36 events=155068 hash=c1bb67030e18a6cc
+GOLDEN HARDENING ALL: documents=36 events=155068 hash=fb1547a86b11f946

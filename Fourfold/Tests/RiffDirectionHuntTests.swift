@@ -14,6 +14,9 @@ private final class HuntEmitter: MIDIEmitter {
 }
 
 /// A tiny SplitMix64 so every trial is reproducible from its index.
+/// GATE TAB (2026-12-09): a fresh lane's riff gate walk length — SHORT = LONG = 1/16 = 0.25 beat (the hunt's step is one beat).
+private let huntGateLen = 0.25
+
 struct HuntRng {
     var s: UInt64
     mutating func next() -> UInt64 { s &+= 0x9E3779B97F4A7C15; var z = s; z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) &* 0x94D049BB133111EB; return z ^ (z >> 31) }
@@ -32,7 +35,7 @@ private struct Hunt {
     var invert = false
     var rdir: EuclidDir = .fwd       // the RHYTHM lane's own direction (a PING-PONG rhythm gives the walk 'two legs')
     var melodyPasses: Int? = nil     // MELODY restart every n passes (a pass = one lap of the rhythm); nil = FREE
-    var gate = 0.5
+    var gate = 0.5   // MIX GATE: stored, no longer read for length (GATE TAB §5.2)
 }
 
 private let huntPool: [UInt8] = [48, 50, 52, 53, 55, 57, 59, 60]
@@ -136,7 +139,7 @@ final class RiffDirectionHuntTests: XCTestCase {
             let rank = h.ranks[columnAt(h, k)]
             let nextGap = hi + 1 < hitTicks.count ? Double(hitTicks[hi + 1] - k) : 1
             if let p = rankPitch(rank, h) {
-                var beats = h.gate * nextGap
+                var beats = min(huntGateLen, nextGap)   // GATE TAB §2.3: the riff gate walk's length (default 1/16), ended by the next note
                 if h.onRest == .tie {   // the note carries through every consecutive tied rest (bounded by the walk's period × EVERY hits, at most 64)
                     let L = max(1, h.length), D = bounceSequence(h.dir, L).count
                     let P = L == 1 ? 1 : D / gcdI(D, h.stride)
@@ -148,7 +151,7 @@ final class RiffDirectionHuntTests: XCTestCase {
                         if h.ranks[columnAt(h, k2)] >= 1 { break }
                         last = k2; j += 1
                     }
-                    if last >= 0 { beats = nextGap + h.gate * Double(last - k) }
+                    if last >= 0 { beats = nextGap + min(huntGateLen, Double(last - k)) }   // GATE TAB (Paul 2026-12-09): TIE keeps its built length with gate × span → min(gate length, span)
                 }
                 out.append((k, p, beats)); continue
             }
@@ -156,7 +159,7 @@ final class RiffDirectionHuntTests: XCTestCase {
                 // nearest EARLIER hit (in time) since the melody origin whose column, read now, is not a rest
                 var j = hi - 1
                 while j >= 0, hitTicks[j] >= origin(h, k) {
-                    if let p = rankPitch(h.ranks[columnAt(h, hitTicks[j])], h) { out.append((k, p, h.gate * nextGap)); break }
+                    if let p = rankPitch(h.ranks[columnAt(h, hitTicks[j])], h) { out.append((k, p, min(huntGateLen, nextGap))); break }
                     j -= 1
                 }
             }
@@ -294,7 +297,7 @@ final class RiffDirectionHuntTests: XCTestCase {
         let ons = e.ons.map { (tick: tick($0.sample), sample: $0.sample, note: $0.note) }
         XCTAssertEqual(ons.prefix(2).map { $0.tick }, [3, 7], "the note sounds on the last hit of each pass")
         guard let on = ons.first, let off = e.offs.first(where: { $0.note == on.note && $0.sample > on.sample }) else { return XCTFail("no note") }
-        XCTAssertEqual(Double(off.sample - on.sample) / Double(beatSamples), 1.0, accuracy: 0.01, "the tie ends at the melody restart: GATE 0.5 × the 2-beat gap to the next hit (the model; the engine rings 3.5 beats)")
+        XCTAssertEqual(Double(off.sample - on.sample) / Double(beatSamples), huntGateLen, accuracy: 0.01, "the tie ends at the melody restart: a plain note — the gate length (1/16 = 0.25 beat), not the old GATE × gap")
     }
     /// The same lane under ADV HIT (where the first hit of a pass has ordinal 0): the restart already ends the tie there — the control.
     func testATiedNoteDoesNotRingAcrossAMelodyRestartUnderAdvanceHitControl() {
@@ -306,7 +309,7 @@ final class RiffDirectionHuntTests: XCTestCase {
         let ons = e.ons.map { (tick: tick($0.sample), sample: $0.sample, note: $0.note) }
         XCTAssertEqual(ons.prefix(2).map { $0.tick }, [3, 7])
         guard let on = ons.first, let off = e.offs.first(where: { $0.note == on.note && $0.sample > on.sample }) else { return XCTFail("no note") }
-        XCTAssertEqual(Double(off.sample - on.sample) / Double(beatSamples), 1.0, accuracy: 0.01)
+        XCTAssertEqual(Double(off.sample - on.sample) / Double(beatSamples), huntGateLen, accuracy: 0.01)
     }
     // MARK: D — a MID-PLAY DIRECTION SWITCH: the walk position is derived from the ordinal, so it re-derives; nothing may double-strike, hang or skip
     func testSwitchingTheDirectionMidPlayFollowsTheModelAndLeavesNothingSounding() {
