@@ -7578,7 +7578,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .accessibilityValue(readout)
     }
     private func drumRiffEveryWord(_ e: EuclideousDrumRiffEvery) -> String {
-        switch e { case .s16: return "sixteenth"; case .s8: return "eighth"; case .s4: return "quarter"; case .s2: return "half bar"; case .bar: return "bar" }
+        switch e { case .step: return "step"; case .hit: return "hit"; case .s16: return "sixteenth"; case .s8: return "eighth"; case .s4: return "quarter"; case .s2: return "half bar"; case .bar: return "bar" }
     }
 
 

@@ -15019,6 +15019,47 @@ func euclideousDrumRecentPushed(_ list: [String], _ id: String, cap: Int = 4) ->
 /// §2.1: the column (0…7) a walk reads at `p` sixteenths since the anchor. k = (⌊p ÷ u⌋ × s) mod n, column = R[k], where R is the
 /// read order from direction, LEN and SHIFT (as built: `riffStepAt` then the SHIFT rotation at 8). `riffStepAt(raw: ⌊p÷u⌋·s)` is
 /// exactly R[(⌊p÷u⌋·s) mod n]. s = 1 is DRUM RIFF §2.2 unchanged (`euclideousDrumRiffColumn`).
+// MARK: VELOCITY TAB V2 §2.1/§2.2 (2026-12-09) — every walk's ordinal k, then its column (the ONE pair the engine, the playheads and the footer read)
+
+/// The walk's ordinal k. Time rates: floor(p ÷ unit), p = sixteenths since the anchor (host song position or the latest ALL reset). STEP: floor(p ÷ the
+/// lane's step in sixteenths) — the same anchor, so a rate change recounts from it at the new length (the column jumps). HIT (Paul 2026-12-09: "like the
+/// riff"): `hitOrdinal` = the hits the lane has played since its walk origin before this one (`euclideousLaneChainTick(advanceStep: false).advOrd`).
+@inline(__always) func euclideousVelWalkOrdinal(every: EuclideousDrumRiffEvery, positionSixteenths p: Double, beatsPerBar: Double, stepSixteenths: Double, hitOrdinal: Int64) -> Int64 {
+    switch every {
+    case .hit: return max(0, hitOrdinal)
+    case .step: return Int64((max(0, p) / max(1e-9, stepSixteenths) + 1e-9).rounded(.down))
+    default: return Int64((max(0, p) + 1e-9) / Double(max(1, every.unitSixteenths(beatsPerBar: beatsPerBar))))
+    }
+}
+/// k → column (0…7): the riff's walk arithmetic with EVERY 1 — DRUM VELOCITY TAB 2.1's (k × s) mod n through direction and SHIFT.
+@inline(__always) func euclideousVelWalkColumn(ordinal k: Int64, direction dir: RiffDir, length: Int, shift: Int, stride s: Int) -> Int {
+    euclideousRiffColumn(ordinal: k, every: 1, direction: dir, length: max(1, length), stride: max(1, s), shift: shift, columns: 8)
+}
+/// A DRUM lane's RATE pad multiplier as the document holds it (×¼ … ×4; 1 when X isn't RATE or the lane isn't DRUM) — the value SnapshotBuilder bakes.
+func euclideousDrumLanePadRateMult(_ l: EuclidLine) -> Double {
+    guard l.laneModeResolved == .drum else { return 1 }
+    let xp = l.drumPadXParamResolved.param
+    guard xp == .rate else { return 1 }
+    return euclideousDrumRateMultiplier(step: l.drumPadXValue ?? euclideousDrumPadNeutralStep(xp))
+}
+/// §2.1 the lane's step in beats as the engine runs it (`Router` `sub`): the lane's rate (1/16 unset) — the source's ÷ 2^SPEED while its RHYTHM borrows
+/// (COPY/FILL) — ÷ a DRUM lane's RATE pad. FILL regions don't change it (a velocity walk keeps the lane's own step). The engine adopts a RATE pad change
+/// at the next host beat; this reads the pad at once (a playhead may lead by under a beat while the pad moves).
+func euclideousVelWalkStepBeats(lane: Int, lines: [EuclidLine]) -> Double {
+    guard lane >= 0, lane < lines.count else { return 0.25 }
+    let l = lines[lane]
+    var beats = (l.rate ?? .r1_16).beats
+    if let p = euclideousRhythmBorrowPartner(lane: lane, lines: lines) { beats = (lines[p].rate ?? .r1_16).beats / l.listenSpeedRatioResolved }
+    return beats / max(0.0001, euclideousDrumLanePadRateMult(l))
+}
+/// §2.2 on the UI clock: the HIT ordinal of the latest hit at or before `beat` (nil before the first) — the per-tick core with advanceStep false,
+/// exactly as the Router counts it, so a playhead can't drift from what sounds.
+func euclideousVelWalkHitOrdinal(_ c: EuclideousWalkLaneConfig, beat: Double) -> Int64? {
+    guard let t = euclideousWalkScanHits(c, beat: beat, back: 1, ahead: 0).prev.first else { return nil }
+    return euclideousLaneChainTick(buf: c.buf, n: c.n, dir: c.dir, cycleLen: euclidCycleLen(c.dir, n: c.n), sub: c.sub, tick: t,
+                                   chains: c.chains, legacySpanBeats: c.spanBeats, advanceStep: false).advOrd
+}
+
 @inline(__always) func euclideousDrumWalkColumn(positionSixteenths p: Double, unit16 u: Int, direction dir: RiffDir, length: Int, shift: Int, stride s: Int) -> Int {
     let uu = max(1, u)
     let k = Int64((max(0, p) + 1e-9) / Double(uu))
@@ -15055,8 +15096,10 @@ func euclideousDrumVelSetAccent(_ v: Int, level: Int, accent: Int) -> (level: In
 struct EuclideousDrumWalk: Equatable {
     var direction: RiffDir = .forward, every: EuclideousDrumRiffEvery = .s16, length = 8, shift = 0, stride = 1, flip = false
     var level = 70, accent = 100
-    func column(positionSixteenths p: Double, beatsPerBar: Double) -> Int {
-        euclideousDrumWalkColumn(positionSixteenths: p, unit16: every.unitSixteenths(beatsPerBar: beatsPerBar), direction: direction, length: length, shift: shift, stride: stride)
+    /// VELOCITY TAB V2 §2: `stepSixteenths` (the lane's step) is read on STEP, `hitOrdinal` on HIT; the time rates ignore both.
+    func column(positionSixteenths p: Double, beatsPerBar: Double, stepSixteenths: Double = 1, hitOrdinal: Int64 = 0) -> Int {
+        euclideousVelWalkColumn(ordinal: euclideousVelWalkOrdinal(every: every, positionSixteenths: p, beatsPerBar: beatsPerBar, stepSixteenths: stepSixteenths, hitOrdinal: hitOrdinal),
+                                direction: direction, length: length, shift: shift, stride: stride)
     }
     /// The velocity this walk plays at `column` of `ranks` (the riff as the engine holds it).
     func velocity(column c: Int, ranks: [Int]) -> Int {
@@ -15227,7 +15270,7 @@ func euclideousVelocityFooterSpoken(lane: Int, drum: Bool, first: Int, second: I
 
 /// §3.7 the button's summary: ←/⇄/→, the EVERY value, " · FLIP", and " · v" when LEVEL = ACCENT.
 func euclideousDrumEveryLabel(_ e: EuclideousDrumRiffEvery) -> String {
-    switch e { case .s16: return "1/16"; case .s8: return "1/8"; case .s4: return "1/4"; case .s2: return "1/2"; case .bar: return "BAR" }
+    switch e { case .s16: return "1/16"; case .s8: return "1/8"; case .s4: return "1/4"; case .s2: return "1/2"; case .bar: return "BAR"; case .step: return "STEP"; case .hit: return "HIT" }
 }
 func euclideousDrumWalkSummary(_ w: EuclideousDrumWalk) -> String {
     let arrow: String = { switch w.direction { case .reverse: return "←"; case .pendulum, .pingpong: return "⇄"; default: return "→" } }()
@@ -15239,7 +15282,7 @@ func euclideousDrumWalkSummary(_ w: EuclideousDrumWalk) -> String {
 /// §5.3 VoiceOver: "Drum riff, forward, every sixteenth[, flip]".
 func euclideousDrumWalkSpoken(kit: Bool, _ w: EuclideousDrumWalk, drum: Bool = true) -> String {
     let dir: String = { switch w.direction { case .reverse: return "backward"; case .pendulum, .pingpong: return "ping-pong"; default: return "forward" } }()
-    let every: String = { switch w.every { case .s16: return "sixteenth"; case .s8: return "eighth"; case .s4: return "quarter"; case .s2: return "half"; case .bar: return "bar" } }()
+    let every: String = { switch w.every { case .s16: return "sixteenth"; case .s8: return "eighth"; case .s4: return "quarter"; case .s2: return "half"; case .bar: return "bar"; case .step: return "step"; case .hit: return "hit" } }()
     // VELOCITY GRID §5.4: a MELODIC lane says "Riff walk" / "Stack walk" ("Riff riff" would read oddly).
     let name = drum ? "\(kit ? "Kit" : "Drum") riff" : "\(kit ? "Stack" : "Riff") walk"
     return "\(name), \(dir), every \(every)" + (w.flip ? ", flip" : "")
@@ -15278,9 +15321,9 @@ final class DrumLiveVelModel {
 extension EuclideousDrumWalk {
     /// §2.1 on the UI clock: the column this walk plays at the MUSICAL `beat`, anchored exactly as the engine anchors it (the latest
     /// ALL reset, else song position 0) — the ONE display reader of a drum walk's playing column (tile, open grid, strip chips).
-    func column(atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8]) -> Int {
+    func column(atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8], stepBeats: Double = 0.25, hitOrdinal: Int64 = 0) -> Int {
         let anchor = euclideousAllRestartAtOrBefore(beat: beat, barBeats: beatsPerBar, chain: allChain)
-        return column(positionSixteenths: max(0, beat - anchor) * 4, beatsPerBar: beatsPerBar)
+        return column(positionSixteenths: max(0, beat - anchor) * 4, beatsPerBar: beatsPerBar, stepSixteenths: stepBeats * 4, hitOrdinal: hitOrdinal)
     }
 }
 

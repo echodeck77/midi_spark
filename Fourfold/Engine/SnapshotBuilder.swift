@@ -590,7 +590,7 @@ enum SnapshotBuilder {
                         let xp = l.drumPadXParamResolved.param, yp = l.drumPadYParamResolved.param
                         let xv = l.drumPadXValue ?? euclideousDrumPadNeutralStep(xp)
                         let yv = l.drumPadYValue ?? euclideousDrumPadNeutralStep(yp)
-                        if xp == .rate      { kit.padRateMult[li] = euclideousDrumRateMultiplier(step: xv) }
+                        if xp == .rate      { kit.padRateMult[li] = euclideousDrumRateMultiplier(step: xv) }   // = euclideousDrumLanePadRateMult(l) (VELOCITY TAB V2's STEP reads that on the UI side)
                         if xp == .repeatDiv { kit.padRepeatDivBeats[li] = euclideousDrumRepeatDivBeats(step: xv) }
                         if xp == .feel      { kit.padFeelBeats[li] = euclideousDrumFeelBeats(step: xv) }
                         if yp == .intensity { kit.intensityShift[li] = euclideousDrumIntensityShift(step: yv) }   // §3.1 ladder shift (rank 4 + this); only when Y IS intensity
