@@ -13200,3 +13200,7 @@ pure helpers in `Derivations.swift` (button/tab/on-off/chip looks, `HocketText`,
 all of `HocketAX` except `partState`). Deleted `HocketLooksTests` (pop-up looks/frames/edits); its `HocketAX.partState` assertions moved to
 `HocketGlyphTests.testPartStateVoiceOverWords`. KEPT: the hocket engine, `hocketRules` field + `normalizeHocketAtLoad`, the lane glyphs,
 `HocketColor`/`HocketPalette` (shared by MIX/card/strip), and the engine tests (Router/Golden/Model/Turn/Glyph). No engine change; golden not re-run.
+- 2026-12-09 RELEASE TABS (Paul, chat): the parts come before VELOCITY · GATE — MELODIC POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT · MIX;
+  DRUM POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL · ALT · MIX (DRUM order lives in `euclideousLaneStripOrder`). Release hides MIX in both modes and ALT
+  in DRUM (`euclideousMixTabVisible` / `euclideousDrumAltTabVisible`, `#if DEBUG` like the reel); the panels and engines stay compiled and keep playing saved settings.
+  `euclideousVisiblePageTab` moves the page to POOL when its open tab leaves the strip (ALT when the session turns DRUM in release). Proof: `LaneViewStripTests`.

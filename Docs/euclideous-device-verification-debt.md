@@ -1311,3 +1311,4 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-09 GATE TAB: NEXT on a single lit hit sustains a melodic note for the whole pass and releases cleanly at the next hit (and at stop, solo, mute and a lane-mode change).
 - 2026-12-09 GATE TAB: the panel's GATE and VEL halves (VEL · GATE tab) are told apart at a glance and both feel tappable at real size.
 - 2026-12-09 GATE TAB: a gate walk drifting against the velocity walk sounds like phrasing, not randomness.
+- 2026-12-09 RELEASE TABS: in a Release build the strip reads POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT (MELODIC) and POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL (DRUM); switching to DRUM while on ALT lands on POOL.
