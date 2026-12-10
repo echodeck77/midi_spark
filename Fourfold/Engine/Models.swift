@@ -1095,6 +1095,13 @@ struct EuclidLine: Codable, Equatable {
         guard let t = kitTrim, t.count == 8 else { return [Int](repeating: 0, count: 8) }
         return t.map { max(-euclideousKitTrimMax, min(euclideousKitTrimMax, Int($0))) }
     }
+    // KIT CARD AND RANK ROLES ferry (2026-12-10) — additive-Optional, saved, declared LAST (the SnapshotBuilder memberwise literal threads them in this order).
+    // §1.1 REPEAT's count per rank on the melodic roles: 2 bits/rank (rank r at bit 2·(r−1)) holding count − 2 (×2 · ×3 · ×4); nil ⇒ ×2 everywhere, so a
+    // stored DOUBLE (role raw 1) reads REPEAT ×2 with no migration (§1.3). §2.1 the DRUM lane's OWN roles + repeat counts over its kit ranks, the same
+    // packing — separate from the melodic pair so a lane keeps both sets across a mode change (§2.1). All nil ⇒ every rank ONCE / ×2 ⇒ byte-identical.
+    var notesRankRepeats: UInt16? = nil
+    var drumRole: UInt16? = nil
+    var drumRepeat: UInt16? = nil
     var drumTemplateResolvedOwn: String { drumTemplate ?? euclideousDrumTemplateAllNotes }   // DRUM KIT TAB §1.2: nil ⇒ ALL NOTES (was GENERAL MIDI)
     var drumKitTemplateResolvedOwn: String { drumKitTemplate ?? euclideousDrumTemplateAllNotes }
     // A pool edited before this ferry (drumPool stored, flag absent) counts as set up, so it is never silently replaced by a leader's kit.
@@ -1396,33 +1403,36 @@ struct EuclidLine: Codable, Equatable {
         var m = notesRankThirdLater ?? 0; if t == .later { m |= 1 << UInt8(r - 1) } else { m &= ~(UInt8(1) << UInt8(r - 1)) }
         notesRankThirdLater = m == 0 ? nil : m
     }
-    /// PLAY AS ROWS, AMENDMENT 2 §B1: the repeat ROLE per rank (1…8). `notesRankRolesResolved` is the packed field when it's been set, else it DERIVES once from the old count / second fields (§B1.3: count 1 ⇒ ONCE; count 2/3 + 2nd AGAIN ⇒ DOUBLE; count 2/3 + 2nd LATER ⇒ RETURN; 3rd ignored; nothing ⇒ PEDAL). From the first role write on, `notesRankRoles` is the only source.
+    /// PLAY AS ROWS, AMENDMENT 2 §B1: the repeat ROLE per rank (1…8). `notesRankRolesResolved` is the packed field when it's been set, else it DERIVES once from the old count / second fields (§B1.3: count 1 ⇒ ONCE; count 2/3 + 2nd AGAIN ⇒ DOUBLE; count 2/3 + 2nd LATER ⇒ RETURN; 3rd ignored; the derive never yields PEDAL). From the first role write on, `notesRankRoles` is the only source.
     var notesRankRolesResolved: UInt16 {
         if let r = notesRankRoles { return r }
         var m: UInt16 = 0
         for rank in 1...8 {
-            let role: EuclideousRankRole = notesRankCount(rank) >= 2 ? (notesRankSecond(rank) == .later ? .returns : .double) : .once
+            let role: EuclideousRankRole = notesRankCount(rank) >= 2 ? (notesRankSecond(rank) == .later ? .returns : .repeats) : .once
             m |= UInt16(role.rawValue) << UInt16(2 * (rank - 1))
         }
         return m
     }
     func notesRankRole(_ r: Int) -> EuclideousRankRole {
         guard r >= 1, r <= 8 else { return .once }
-        return EuclideousRankRole(rawValue: Int((notesRankRolesResolved >> UInt16(2 * (r - 1))) & 0b11)) ?? .once
+        return euclideousRoleOf(notesRankRolesResolved, rank: r)
     }
     /// §B1.1-§B1.2: set a rank's role. PEDAL is exclusive (§B1.2): setting it on one rank clears any other rank's PEDAL to ONCE, in the SAME call (one undo step). Seeds from the resolved set (the §B1.3 derive) on the first write, so no other rank loses its role; from then on `notesRankRoles` is authoritative (the old count fields are no longer read).
     mutating func setNotesRankRole(_ r: Int, _ role: EuclideousRankRole) {
         guard r >= 1, r <= 8 else { return }
-        var m = notesRankRolesResolved
-        if role == .pedal {
-            for other in 1...8 where other != r && (m >> UInt16(2 * (other - 1))) & 0b11 == UInt16(EuclideousRankRole.pedal.rawValue) {
-                m &= ~(UInt16(0b11) << UInt16(2 * (other - 1)))
-            }
-        }
-        m &= ~(UInt16(0b11) << UInt16(2 * (r - 1)))
-        m |= UInt16(role.rawValue) << UInt16(2 * (r - 1))
-        notesRankRoles = m
+        notesRankRoles = euclideousRoleWordSet(notesRankRolesResolved, rank: r, role: role)
     }
+    /// KIT CARD AND RANK ROLES §1.1: a melodic rank's REPEAT count (2…4); nil field ⇒ 2. The setter stores nil while every rank is ×2 (so an untouched lane stays byte-identical).
+    func notesRankRepeat(_ r: Int) -> Int { euclideousRepeatCount(notesRankRepeats ?? 0, rank: r) }
+    mutating func setNotesRankRepeat(_ r: Int, _ n: Int) { let w = euclideousRepeatWordSet(notesRankRepeats ?? 0, rank: r, count: n); notesRankRepeats = w == 0 ? nil : w }
+    /// KIT CARD AND RANK ROLES §2.1: the DRUM lane's own role per kit rank (default ONCE) and REPEAT count (default 2). §B1.2 one PEDAL per lane, within drumRole.
+    func drumRankRole(_ r: Int) -> EuclideousRankRole { euclideousRoleOf(drumRole ?? 0, rank: r) }
+    mutating func setDrumRankRole(_ r: Int, _ role: EuclideousRankRole) {
+        guard r >= 1, r <= 8 else { return }
+        let w = euclideousRoleWordSet(drumRole ?? 0, rank: r, role: role); drumRole = w == 0 ? nil : w
+    }
+    func drumRankRepeat(_ r: Int) -> Int { euclideousRepeatCount(drumRepeat ?? 0, rank: r) }
+    mutating func setDrumRankRepeat(_ r: Int, _ n: Int) { let w = euclideousRepeatWordSet(drumRepeat ?? 0, rank: r, count: n); drumRepeat = w == 0 ? nil : w }
     /// The lit order: the stored one when valid, else (5.2) the lit ranks from low to high, then TOP 2, then TOP.
     var litOrderResolved: EuclideousLitOrder {
         if let a = notesLitOrder, let o = EuclideousLitOrder(valid: a) { return o }
@@ -1992,6 +2002,9 @@ extension EuclidLine {
         if c.contains(.drumKitTemplate) { drumKitTemplate = (try? c.decodeIfPresent(String.self, forKey: .drumKitTemplate)).flatMap { $0 } }
         else { drumKitTemplate = drumTemplate }
         kitTrim = (try? c.decodeIfPresent([Int8].self, forKey: .kitTrim)).flatMap { $0 }   // DRUM HOLD AND KIT TRIM §1.1: tolerant, no migration
+        notesRankRepeats = (try? c.decodeIfPresent(UInt16.self, forKey: .notesRankRepeats)).flatMap { $0 }   // KIT CARD AND RANK ROLES §1.1 / §2.1: the custom decoder must read them, or a saved count / drum role is lost on load
+        drumRole = (try? c.decodeIfPresent(UInt16.self, forKey: .drumRole)).flatMap { $0 }
+        drumRepeat = (try? c.decodeIfPresent(UInt16.self, forKey: .drumRepeat)).flatMap { $0 }
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.
         notesLitOrder = nil
@@ -2065,9 +2078,39 @@ enum EuclideousCopyTiming: String, Codable, CaseIterable {
 }
 /// PLAY AS ROWS, AMENDMENT 2 (§B1.1): a rank's repeat ROLE — what it does in the melody. ONCE plays once, DOUBLE doubles straight away, RETURN comes back after the others, PEDAL is the root the line keeps returning to. Stored 2 bits/rank in `notesRankRoles` (raw value = the 2-bit code).
 enum EuclideousRankRole: Int, Equatable, CaseIterable {
-    case once = 0, double = 1, returns = 2, pedal = 3
-    var label: String { switch self { case .once: return "ONCE"; case .double: return "DOUBLE"; case .returns: return "RETURN"; case .pedal: return "PEDAL" } }
-    var spoken: String { switch self { case .once: return "once"; case .double: return "double"; case .returns: return "return"; case .pedal: return "pedal" } }
+    // KIT CARD AND RANK ROLES §1.1 (2026-12-10): DOUBLE became REPEAT (raw 1 kept, so a stored DOUBLE decodes as REPEAT; its count ×2–×4 lives in a separate word, nil ⇒ ×2 — §1.3).
+    case once = 0, repeats = 1, returns = 2, pedal = 3
+    var label: String { switch self { case .once: return "ONCE"; case .repeats: return "REPEAT"; case .returns: return "RETURN"; case .pedal: return "PEDAL" } }
+    var spoken: String { switch self { case .once: return "once"; case .repeats: return "repeat"; case .returns: return "return"; case .pedal: return "pedal" } }
+}
+/// The packed role word (2 bits/rank, rank r at bit 2·(r−1)) — one reader / writer for the melodic and DRUM words. Setting PEDAL clears any other rank's PEDAL to ONCE (§B1.2).
+@inline(__always) func euclideousRoleOf(_ word: UInt16, rank r: Int) -> EuclideousRankRole {
+    guard r >= 1, r <= 8 else { return .once }
+    return EuclideousRankRole(rawValue: Int((word >> UInt16(2 * (r - 1))) & 0b11)) ?? .once
+}
+func euclideousRoleWordSet(_ word: UInt16, rank r: Int, role: EuclideousRankRole) -> UInt16 {
+    guard r >= 1, r <= 8 else { return word }
+    var m = word
+    if role == .pedal {
+        for other in 1...8 where other != r && (m >> UInt16(2 * (other - 1))) & 0b11 == UInt16(EuclideousRankRole.pedal.rawValue) {
+            m &= ~(UInt16(0b11) << UInt16(2 * (other - 1)))
+        }
+    }
+    m &= ~(UInt16(0b11) << UInt16(2 * (r - 1)))
+    m |= UInt16(role.rawValue) << UInt16(2 * (r - 1))
+    return m
+}
+/// KIT CARD AND RANK ROLES §1.1: REPEAT counts, packed 2 bits/rank as count − 2 (0 ⇒ ×2, 1 ⇒ ×3, 2 ⇒ ×4; 3 reads as ×4). Render-safe bit reads.
+@inline(__always) func euclideousRepeatCount(_ word: UInt16, rank r: Int) -> Int {
+    guard r >= 1, r <= 8 else { return 2 }
+    return 2 + min(2, Int((word >> UInt16(2 * (r - 1))) & 0b11))
+}
+func euclideousRepeatWordSet(_ word: UInt16, rank r: Int, count n: Int) -> UInt16 {
+    guard r >= 1, r <= 8 else { return word }
+    var m = word
+    m &= ~(UInt16(0b11) << UInt16(2 * (r - 1)))
+    m |= UInt16(max(2, min(4, n)) - 2) << UInt16(2 * (r - 1))
+    return m
 }
 /// PLAY AS ROWS (§1.1-§1.3): one chip of a chain — a value and how many HITS it lasts before the next chip (1…32). The chain loops after the last chip and resets at the lane's melody restart (the active chip is a pure function of the
 /// hit count since the melody origin, no accumulator). A single chip plays its value always (its count is irrelevant, §3.1). Three concrete chip types (one per value enum), each decode-tolerant like `EuclideousPlayStep`.

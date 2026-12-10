@@ -13336,3 +13336,33 @@ plays that drum on the lane's hits, live; each kit drum gets a velocity trim set
   "REEL replay" two G#3 note-ons (A + ALL) have no off after the change, and a note-off goes to G4 while G#3 sounds; before the change the same
   document already had one stray C3 off. `ReelDeck.closeOpenLoopNotes` appends the closing off at `loopCycle`, which appears not to be emitted
   before the loop wraps; legato makes every note cross the pass boundary, so it now shows. Logged in `Docs/pending-tasks.md`.
+
+  tempo-relative (`EuclideousGateStop`, 1/64T … BAR, NEXT = legato). Don't re-propose it. Still open: the GATE tab's LONG default (NEXT or 1/16;
+  SHORT/LONG are 1/16 today).
+
+## KIT CARD AND RANK ROLES (ferry 2026-12-10, boards J + K; Fourfold only; branch `feature/kit-card-rank-roles`)
+Ratified by Paul 2026-12-10. Findings (§0.1 a–g) are in `Docs/kit-card-rank-roles-findings.md`.
+- **Slice 2: the model and the pass builder (§1–§2).**
+  - **REPEAT.** `EuclideousRankRole.double` became `.repeats` (raw value 1 kept; label REPEAT).
+    - `EuclidLine.notesRankRepeats: UInt16?` stores REPEAT's count per rank, 2 bits each, as count − 2; nil means ×2. A stored DOUBLE therefore reads as REPEAT ×2 with no migration (§1.3).
+    - Shared word helpers in Models: `euclideousRoleOf`, `euclideousRoleWordSet` (which keeps one PEDAL), `euclideousRepeatCount`, `euclideousRepeatWordSet`.
+  - **The pass builder.** `euclideousRowsBuildPass`, `euclideousRowsResolve` and `euclideousRowsDisplayPass` take `repeats:`.
+    - Round 1 now adds `repeatCount` copies of a REPEAT rank.
+    - The worst case, 7 ranks ×4 plus a pedal under BOUNCE, is 60 entries, inside the 64-entry pass buffer.
+    - The Router (TUTTI, notes layer, TIE look-ahead, gap stacks) passes `L.notesRankRepeats ?? 0`, as does the prediction twin.
+  - **DRUM roles.** `drumRole` / `drumRepeat: UInt16?` hold the DRUM lane's own roles over its kit ranks, separate from the melodic set.
+    - They're baked into `EuclideousKitSnap.drumRoleWord/drumRepeatWord`.
+    - `euclideousDrumStackNote(roles:repeats:)` replaces DRUM POOL 2.3's `roles: 0`, at the Router's second drum and FILL's 2ND, in the mute-roll ghost kit, and in `euclideousDrumStackDisplayNote`.
+    - s (the closed-form count of picked sources), SHIFT and DRIFT are unchanged.
+  - **The pop-up's tap decision.** `euclideousRanksPopupTapAction`, the one decision for both modes:
+    - REPEAT on an unlit rank lights it at ×2; on a lit rank with another role it sets ×2.
+    - The selected REPEAT cell steps ×2 → ×3 → ×4; the next tap turns the rank off, keeping REPEAT ×4.
+    - `euclideousDrumRanksPopupCellTap` is the DRUM twin. `euclideousDrumToggleLit` is now the one lit writer for the drum tiles, the STACK grid and the pop-up.
+  - **The rank bar.** `euclideousRankBarSegments(repeatCount:)` draws ×2 at 18 %, ×3 at 12 % and ×4 at 9 %, 1.5 pt apart.
+  - **Lock.** The lane lock holds `notesRankRepeats` with the roles. The DRUM roles don't lock, matching `drumPoolLit`.
+  - **Proofs.**
+    - `RankRolesRepeatTests`: §12 tests 1–5, plus the bar and the DRUM pop-up tap.
+    - `MuteRollDrumGhostTests.testDrumRolesShapeTheSecondDrumInTheRouter`: a real Router plays 51 51 51 54 61 54 repeating with Paul's kit, and the roll predicts it.
+    - The renamed role tests still pass.
+    - Golden is IDENTICAL; `--golden --octaves-keep` against golden-keep is IDENTICAL; Release `--alloc` passes with 0.
+  - **Not as the spec asked.** §2.5 asks for edits to take effect from the next pass. Passes are replayed from the origin with no state kept, the same as melodic since PLAY AS ROWS, so an edit reshapes the current pass at once. Latching it would need a render-thread accumulator, which invariant 2 forbids.

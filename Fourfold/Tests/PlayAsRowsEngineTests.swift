@@ -59,7 +59,7 @@ final class PlayAsRowsEngineTests: XCTestCase {
 
     // §10.5 — VOICES 2 over A B B C (lit 1,2,3, rank 2 DOUBLE): A+B, B+C, A+B, B+C.
     func testVoicesTwoOverABBC() {
-        let c = roles([2: .double])
+        let c = roles([2: .repeats])
         let order = [EuclideousOrderChip(value: .up, hits: 4)], voices = [EuclideousVoicesChip(value: .two, hits: 4)]
         let litO = lit([1, 2, 3])
         let want: [[Int]] = [[1, 2], [2, 3], [1, 2], [2, 3]]

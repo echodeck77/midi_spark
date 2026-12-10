@@ -14,7 +14,7 @@ final class PlayAsRolesTests: XCTestCase {
         l.setNotesRankThird(2, .later)                               // the 3rd copy is ignored (still RETURN)
         XCTAssertNil(l.notesRankRoles, "the derive leaves the role field unset until the first role edit")
         XCTAssertEqual(l.notesRankRole(2), .returns)
-        XCTAssertEqual(l.notesRankRole(3), .double)
+        XCTAssertEqual(l.notesRankRole(3), .repeats)
         XCTAssertEqual(l.notesRankRole(4), .returns)
         XCTAssertEqual(l.notesRankRole(5), .once)
         XCTAssertEqual(l.notesRankRole(1), .once, "an untouched rank is ONCE")
@@ -31,8 +31,8 @@ final class PlayAsRolesTests: XCTestCase {
         XCTAssertEqual(l.notesRankRole(3), .pedal)
         XCTAssertEqual((1...8).filter { l.notesRankRole($0) == .pedal }, [3], "at most one PEDAL per lane")
         // a DOUBLE / RETURN edit leaves the pedal alone
-        l.setNotesRankRole(5, .double)
-        XCTAssertEqual(l.notesRankRole(3), .pedal); XCTAssertEqual(l.notesRankRole(5), .double)
+        l.setNotesRankRole(5, .repeats)
+        XCTAssertEqual(l.notesRankRole(3), .pedal); XCTAssertEqual(l.notesRankRole(5), .repeats)
     }
 
     // §B1: a role edit seeds from the §B1.3-derived set, so another rank's derived role survives the first write.
@@ -42,7 +42,7 @@ final class PlayAsRolesTests: XCTestCase {
         XCTAssertNil(l.notesRankRoles)
         l.setNotesRankRole(5, .pedal)                               // the first role write
         XCTAssertNotNil(l.notesRankRoles)
-        XCTAssertEqual(l.notesRankRole(2), .double, "rank 2's derived DOUBLE survives the first role write")
+        XCTAssertEqual(l.notesRankRole(2), .repeats, "rank 2's derived DOUBLE survives the first role write")
         XCTAssertEqual(l.notesRankRole(5), .pedal)
     }
 
@@ -70,13 +70,13 @@ final class PlayAsRolesTests: XCTestCase {
     // §B6.1 — every §B2.10 worked example.
     func testPassBuilderB2_10Examples() {
         // lit 1,2,3 = A,B,C; ONCE unless named; ORDER UP unless named.
-        XCTAssertEqual(pass([1, 2, 3], order: .up, roles: [2: .double]), [1, 2, 2, 3], "B DOUBLE ⇒ A B B C")
+        XCTAssertEqual(pass([1, 2, 3], order: .up, roles: [2: .repeats]), [1, 2, 2, 3], "B DOUBLE ⇒ A B B C")
         XCTAssertEqual(pass([1, 2, 3], order: .up, roles: [2: .returns]), [1, 2, 3, 2], "B RETURN ⇒ A B C B")
         XCTAssertEqual(pass([1, 2, 3], order: .up, roles: [2: .pedal]), [2, 1, 2, 3], "B PEDAL ⇒ B A B C")
         XCTAssertEqual(pass([1, 2, 3], order: .down, roles: [2: .returns]), [3, 2, 1, 2], "DOWN, B RETURN ⇒ C B A B")
         XCTAssertEqual(pass([1, 2, 3], order: .up, roles: [1: .returns, 2: .returns]), [1, 2, 3, 1, 2], "A and B RETURN ⇒ A B C A B")
         XCTAssertEqual(pass([1, 2, 3], order: .up, roles: [3: .returns]), [1, 2, 3, 3], "C RETURN ⇒ A B C C")
-        XCTAssertEqual(pass([1, 3, 5, 6], order: .up, roles: [1: .pedal, 5: .returns, 6: .double]), [1, 3, 1, 5, 1, 6, 6, 1, 5], "the broken pedal with a double + return")
+        XCTAssertEqual(pass([1, 3, 5, 6], order: .up, roles: [1: .pedal, 5: .returns, 6: .repeats]), [1, 3, 1, 5, 1, 6, 6, 1, 5], "the broken pedal with a double + return")
         XCTAssertEqual(pass([1, 3, 5, 6], order: .up, roles: [1: .pedal]), [1, 3, 1, 5, 1, 6], "the broken pedal 1 3 1 5 1 6")
         XCTAssertEqual(pass([1, 2, 3, 4], order: .bounce), [1, 2, 3, 4, 3, 2], "BOUNCE, lit 1-4")
         XCTAssertEqual(pass([1, 3, 4, 5], order: .bounce, roles: [1: .pedal]), [1, 3, 1, 4, 1, 5, 1, 4], "BOUNCE with a pedal")
@@ -107,7 +107,7 @@ final class PlayAsRolesTests: XCTestCase {
                 let p = pass(litRanks, order: order, roles: map)
                 let pedalRank = map.first { $0.value == .pedal }?.key
                 // each DOUBLE pair is adjacent somewhere (never split by pedal / BOUNCE / round 2)
-                for (r, role) in map where role == .double {
+                for (r, role) in map where role == .repeats {
                     var adjacent = false
                     for i in 1..<max(1, p.count) where p[i] == r && p[i - 1] == r { adjacent = true }
                     XCTAssertTrue(adjacent, "order \(order) code \(code): DOUBLE rank \(r) pair not split")
@@ -127,7 +127,7 @@ final class PlayAsRolesTests: XCTestCase {
                         let n = p.filter { $0 == r }.count
                         switch role {
                         case .once: XCTAssertEqual(n, 1, "order \(order) code \(code): ONCE rank \(r) once")
-                        case .double: XCTAssertEqual(n, 2, "order \(order) code \(code): DOUBLE rank \(r) twice")
+                        case .repeats: XCTAssertEqual(n, 2, "order \(order) code \(code): DOUBLE rank \(r) twice")
                         case .returns: XCTAssertEqual(n, 2, "order \(order) code \(code): RETURN rank \(r) twice")
                         case .pedal: break   // the pedal appears once per group — not a fixed count
                         }
@@ -139,7 +139,7 @@ final class PlayAsRolesTests: XCTestCase {
 
     // §B6.5 — PASS (the display builder) equals the pass builder's output for the current ORDER, before SHIFT.
     func testDisplayPassEqualsTheBuilder() {
-        let litO = lit([1, 3, 5, 6]); let r = roleWord([1: .pedal, 5: .returns, 6: .double])
+        let litO = lit([1, 3, 5, 6]); let r = roleWord([1: .pedal, 5: .returns, 6: .repeats])
         for order in [EuclideousOrderMode.up, .down, .bounce, .outsideIn] {
             let rip = euclideousRowsRanksInPlay(litOrder: litO, bassOn: false)
             let built = euclideousRowsBuildPass(asc: rip.asc, added: rip.added, order: order, roles: r, passIndex: 0, lane: 0, shiftStart: 0, driftOn: false, driftStep: 0)

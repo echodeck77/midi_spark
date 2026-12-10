@@ -9,19 +9,19 @@ final class PlayAsRowsAmendment3Tests: XCTestCase {
         if l.litOrderResolved.contains(rank - 1) { euclideousToggleLitPosition(&l, position: rank - 1) }
     }
 
-    // §C5 test 1 — a tap on an unlit rank's DOUBLE lights it with role DOUBLE, addedOrder gains it at the END; a tap on the selected cell turns it off and keeps the role; both are reversible (one undo step on the page).
+    // §C5 test 1 — a tap on an unlit rank's RETURN lights it with role RETURN (KIT CARD AND RANK ROLES: the REPEAT row now steps ×2→×4 before off — RankRolesRepeatTests), addedOrder gains it at the END; a tap on the selected cell turns it off and keeps the role; both are reversible (one undo step on the page).
     func testPopupTapLightsSetsRoleAndTogglesOff() {
         var l = EuclidLine(noteSel: .all)
         unlit(&l, 5); unlit(&l, 3)                                   // rank 5 then rank 3 are off
         euclideousToggleLitPosition(&l, position: 4)                // light rank 5 first, so the order ends with it
         XCTAssertEqual(l.litOrderResolved.array.last, 4)
-        euclideousRanksPopupCellTap(&l, rank: 3, role: .double)     // §C2.3 tap DOUBLE on unlit rank 3
+        euclideousRanksPopupCellTap(&l, rank: 3, role: .returns)     // §C2.3 tap RETURN on unlit rank 3
         XCTAssertTrue(l.litOrderResolved.contains(2), "the rank lights")
-        XCTAssertEqual(l.notesRankRole(3), .double, "with the chosen role")
+        XCTAssertEqual(l.notesRankRole(3), .returns, "with the chosen role")
         XCTAssertEqual(l.litOrderResolved.array.last, 2, "addedOrder gains it at the end")
-        euclideousRanksPopupCellTap(&l, rank: 3, role: .double)     // §C2.5 tap the selected cell
+        euclideousRanksPopupCellTap(&l, rank: 3, role: .returns)     // §C2.5 tap the selected cell
         XCTAssertFalse(l.litOrderResolved.contains(2), "turns the rank off")
-        XCTAssertEqual(l.notesRankRole(3), .double, "its role is kept")
+        XCTAssertEqual(l.notesRankRole(3), .returns, "its role is kept")
     }
 
     // §C5 test 2 — PEDAL on an unlit rank lights it, makes it the pedal and returns the old pedal to ONCE, in one call.
@@ -53,9 +53,9 @@ final class PlayAsRowsAmendment3Tests: XCTestCase {
         func segs(_ role: EuclideousRankRole, lit: Bool) -> [EuclideousRankBarSeg] { euclideousRankBarSegments(role: role, lit: lit, width: 100) }
         eq(segs(.once, lit: true), [(30, 40)], "ONCE: one 40% bar centred")
         eq(segs(.pedal, lit: true), [(15, 70)], "PEDAL: one 70% bar centred")
-        eq(segs(.double, lit: true), [(31.25, 18), (50.75, 18)], "DOUBLE: two 18% bars 1.5 apart, centred")
+        eq(segs(.repeats, lit: true), [(31.25, 18), (50.75, 18)], "DOUBLE: two 18% bars 1.5 apart, centred")
         eq(segs(.returns, lit: true), [(30, 14), (56, 14)], "RETURN: two 14% bars 12%-of-width apart, centred")
-        eq(segs(.double, lit: false), [(30, 40)], "an unlit tile draws ONCE whatever its role (§C3.2)")
+        eq(segs(.repeats, lit: false), [(30, 40)], "an unlit tile draws ONCE whatever its role (§C3.2)")
         eq(segs(.pedal, lit: false), [(30, 40)], "unlit PEDAL draws ONCE")
     }
 

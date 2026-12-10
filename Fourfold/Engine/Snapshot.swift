@@ -446,6 +446,11 @@ struct EuclideousKitSnap: Equatable {
         let i = lane * 8 + slot
         return (lane >= 0 && lane < 4 && slot >= 0 && slot < 8 && i < kitTrim.count) ? Int(kitTrim[i]) : 0
     }
+    // KIT CARD AND RANK ROLES (ferry 2026-12-10 §2.1): each DRUM lane's own role word + REPEAT-count word over its kit ranks (2 bits/rank). 0 ⇒ every rank ONCE ⇒ byte-identical.
+    var drumRoleWord:   [UInt16] = [0, 0, 0, 0]
+    var drumRepeatWord: [UInt16] = [0, 0, 0, 0]
+    @inline(__always) func drumRoleOf(_ lane: Int) -> UInt16 { lane >= 0 && lane < 4 ? drumRoleWord[lane] : 0 }
+    @inline(__always) func drumRepeatOf(_ lane: Int) -> UInt16 { lane >= 0 && lane < 4 ? drumRepeatWord[lane] : 0 }
     // DRUM RIFF (ferry 2026-12-05): per DRUM lane the riff is a host-clock dynamics track. Baked in SnapshotBuilder's DRUM case.
     // `drumRiffIn` default true ⇒ the lane reads the riff; OUT (false) ⇒ the INTENSITY/VARIATION path exactly as before.
     var drumRiffIn:    [Bool] = [true, true, true, true]

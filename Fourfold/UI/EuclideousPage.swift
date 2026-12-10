@@ -7959,13 +7959,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
           let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(idx, part: 1) && line.laneModeResolved != .drum   // DRUM (Paul 2026-12-03): a drum lane's stack doesn't sound, so its rank tiles don't ring from the drum's riff-part feed (settings stay visible, movement stops)
           let riffPart = (stackPlays && 2 * idx < rollLive.model.parts.count) ? rollLive.model.parts[2 * idx] : []
           ZStack(alignment: .topLeading) {
-            notesRanksButton(idx, frame: lay.rankLabel)   // amend 3 §C1.1: the RANKS label is a button that opens the pop-up
+            notesRanksButton(idx, frame: lay.rankLabel)   // amend 3 §C1.1 + 2026-11-16 follow-up: a STATIC label on MELODIC lanes (a tile tap opens the pop-up)
             ForEach(0..<8, id: \.self) { r in
                 let frame = lay.rankTiles[r]
                 let lit = order.contains(r)
                 let s = euclideousStackSounding(notesPart: notesPart, riffPart: lit ? riffPart : [], rank: r + 1, nowBeat: beat)
                 let sounding = clock.playing && s.sounding   // §4.2: the held set / lamp gate — note-on to the last note-off
-                notesRankTile(idx, rank: r + 1, lit: lit, role: line.notesRankRole(r + 1), accent: accent, sounding: sounding, tileWidth: frame.width)
+                notesRankTile(idx, rank: r + 1, lit: lit, role: line.notesRankRole(r + 1), repeatCount: line.notesRankRepeat(r + 1), accent: accent, sounding: sounding, tileWidth: frame.width)
                     .frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
             }
         }
@@ -7973,18 +7973,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
           .accessibilityElement(children: .contain).accessibilityLabel("Ranks")
         }
     }
-    /// §A2.2-§A2.6 / STACK GREY §4 / ROLES amend 2 §B4: one 1…8 tile — the grid rank style (bold) in the one-selection colour,
-    /// a GREY rank bar under the number (STACK GREY §4.1, `stackRankColour`), then the REPEAT ROLE MARK (§B4.1: ONCE nothing ·
-    /// DOUBLE two dots 1 apart · RETURN two dots 5 apart · PEDAL a 10×1.5 bar, all #1B1D22, lit tiles only), and — while its rank
-    /// sounds — the WHITE inside sounding mark (STACK GREY §4.3: tiles 3 pt apart < 7, so inside: 1.5 pt #F2F4F7 + 1 pt #0D0F14;
-    /// no glow). A tap toggles the rank (§A2.4). (The grey bar + role mark both under the number make a lit non-ONCE tile tight — device-owed, §B8.)
-    private func notesRankTile(_ idx: Int, rank: Int, lit: Bool, role: EuclideousRankRole, accent: Color, sounding: Bool, tileWidth: CGFloat) -> some View {
+    /// §A2.2-§A2.6 / STACK GREY §4 / amend 3 §C3: one 1…8 tile — the grid rank style (bold) in the one-selection colour, the GREY rank
+    /// bar under the number whose SHAPE shows the role (§C3.1; REPEAT draws its count, KIT CARD AND RANK ROLES §1.5), and — while its
+    /// rank sounds — the WHITE inside sounding mark (STACK GREY §4.3: 1.5 pt #F2F4F7 + 1 pt #0D0F14; no glow). A tap OPENS the RANKS
+    /// pop-up (amend 3 follow-up 2026-11-16) — lighting and roles live there.
+    private func notesRankTile(_ idx: Int, rank: Int, lit: Bool, role: EuclideousRankRole, repeatCount: Int, accent: Color, sounding: Bool, tileWidth: CGFloat) -> some View {
         let look = euclideousNotesSelLook(selected: lit, switchedOn: true, playing: false)   // §A1/§A2.2 (the sounding mark is §4's own, kept explicit)
         return ZStack {
             RoundedRectangle(cornerRadius: 4).fill(selFill(look, accent))   // §A2.2 r4
             VStack(spacing: 3) {   // §4.1: 3 pt between the number's baseline and the grey bar; the pair stays centred
                 Text("\(rank)").font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: look.labelHex))   // §A2.2 the grid rank style, scaled
-                notesRankBar(role: role, lit: lit, rank: rank, width: tileWidth)   // amend 3 §C3: ONE grey bar whose SHAPE shows the role (replaces §B4's separate role mark)
+                notesRankBar(role: role, lit: lit, rank: rank, width: tileWidth, repeatCount: repeatCount)   // amend 3 §C3: ONE grey bar whose SHAPE shows the role (replaces §B4's separate role mark)
             }
         }
         .overlay {   // §4.2/§4.3: the white sounding mark, inside the button (no glow, no ease) — the 2 pt lane ring + glow are retired
@@ -8004,8 +8003,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
     }
     /// amend 3 §C3.1: the grey rank bar, 3 tall, filled `stackRankColour(rank)`, whose SHAPE shows the role (ONCE one 40 % bar · DOUBLE two 18 % bars 1.5 apart · RETURN two 14 % bars 12 %-of-width apart · PEDAL one 70 % bar); an unlit tile draws ONCE (§C3.2). Segments from the pure `euclideousRankBarSegments`. (Amend 2 §B4's #1B1D22 dots/bar are removed, §C3.3.)
-    private func notesRankBar(role: EuclideousRankRole, lit: Bool, rank: Int, width: CGFloat) -> some View {
-        let segs = euclideousRankBarSegments(role: role, lit: lit, width: Double(width))
+    private func notesRankBar(role: EuclideousRankRole, lit: Bool, rank: Int, width: CGFloat, repeatCount: Int = 2) -> some View {
+        let segs = euclideousRankBarSegments(role: role, lit: lit, width: Double(width), repeatCount: repeatCount)
         let c = StackRankPalette.colour(rank: rank)
         return Canvas { ctx, _ in
             for s in segs { ctx.fill(Path(roundedRect: CGRect(x: s.x, y: 0, width: s.w, height: 3), cornerRadius: 1.5), with: .color(c)) }
@@ -8108,7 +8107,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             Color.clear.accessibilityLabel("Pass").accessibilityValue("shuffles each pass")
         } else {
             let pass = euclideousRowsDisplayPass(litOrder: line.litOrderResolved, bassOn: line.notesBassOnResolved, order: order,
-                                                 roles: line.notesRankRolesResolved, lane: lane, passIndex: 0)
+                                                 roles: line.notesRankRolesResolved, repeats: line.notesRankRepeats ?? 0, lane: lane, passIndex: 0)
             let pedal = notesPassPedalRank(line)   // §B3.2: the pedal rank (if in play) — its chips are neutral
             let ranks = pass.array
             ScrollView(.horizontal, showsIndicators: false) {
@@ -10699,12 +10698,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// §3.2/§4.2 — toggle a pool rank's lit flag (one undo step). Every rank can be cleared (2026-12-06): an empty pool is a legitimate state that silences the pool-driven second drum, exactly as clearing the melodic stack silences the notes layer.
     private func drumRankToggle(_ idx: Int, _ k: Int) {
-        editStep(idx, true) { l in
-            var lit = l.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx))
-            guard k >= 0, k < 8 else { return }
-            lit[k].toggle()   // 2026-12-06: the last lit rank CAN now be unlit (reaching zero ⇒ silent second drum)
-            l.drumPoolLit = lit
-        }
+        let tpl = laneKitTemplate(idx)
+        editStep(idx, true) { l in euclideousDrumToggleLit(&l, lane: idx, template: tpl, rank: k + 1) }   // KIT CARD AND RANK ROLES §8.5: the one lit writer (tiles · STACK grid · pop-up); the last lit rank CAN be unlit
     }
     /// §3.3 — the SWAP/LAYER block on STACK: the pills (label column) + the four boxes (HITS·OF·OFFSET·DELAY), WIDENED now the note selector is gone.
     private func drumStackSwapRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {

@@ -2386,7 +2386,7 @@ final class Router {
                                                          riffDir: riffDir, stride: stride, length: riffLen, rotate: rotate, seed: seed, every: every, columns: 8)
                             let notesH = euclideousNotesHitOrdinal(buf: clk.buf, w: nw, tick: tick)
                             let rh = euclideousRowsResolve(orderChain: L.notesOrderChain, voicesChain: L.notesVoicesChain, spreadChain: L.notesSpreadChain,
-                                                           litOrder: L.litOrderResolved, roles: L.notesRankRolesResolved,
+                                                           litOrder: L.litOrderResolved, roles: L.notesRankRolesResolved, repeats: L.notesRankRepeats ?? 0,
                                                            bassOn: L.notesBassOnResolved, bassMode: L.notesBassModeResolved, shiftStart: L.notesShiftStartResolved,
                                                            driftOn: L.notesDriftOnResolved, driftStep: L.notesDriftStepResolved, lane: lane, hitOrdinal: notesH)
                             stackRank = rh.bassRank > 0 ? rh.bassRank : (rh.count > 0 ? rh[0] : 0)
@@ -3896,7 +3896,7 @@ final class Router {
                                 // PLAY AS ROWS (2026-11-11): the three NOTES chains (RAW optionals — COW, never the *Resolved array accessors on the render thread) + per-rank counts + bass + shift/drift. The lit notes play through these now
                                 // (`euclideousRowsResolve`), not `notesPlayAs`/`notesPlaySeq` (kept for the random roll's fallback mode and compiled-but-dead PLAY AS playback — §0.2). Defaulted to the §1.9 defaults so the one call site is the only change.
                                 notesOrderChain: [EuclideousOrderChip]? = nil, notesVoicesChain: [EuclideousVoicesChip]? = nil, notesSpreadChain: [EuclideousSpreadChip]? = nil,
-                                notesRankRoles: UInt16 = 0,
+                                notesRankRoles: UInt16 = 0, notesRankRepeats: UInt16 = 0,   // KIT CARD AND RANK ROLES §1.1: REPEAT counts (nil field ⇒ 0 ⇒ ×2)
                                 notesBassOn: Bool = false, notesBassMode: EuclideousBassMode = .hold,
                                 notesShiftStart: Int = 0, notesDriftOn: Bool = false, notesDriftStep: Int = 1,
                                 // LANES GRID (2026-10-18): the per-lane restart / mute grid is resolved INSIDE this function (it needs the
@@ -4251,6 +4251,7 @@ final class Router {
                                                             mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
                             let picked = euclideousDrumStackNoteRanked(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex),
                                                                  orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep,
+                                                                 roles: euclideousKit.drumRoleOf(lineIndex), repeats: euclideousKit.drumRepeatOf(lineIndex),   // KIT CARD AND RANK ROLES §2.3
                                                                  lane: lineIndex, step: s)
                             let sn = Int(picked.note); secondDrumSlot = picked.slot
                             if layer { layerSwapNote = sn } else { hitSwapWholeNote = sn }   // the second drum sounds at THIS target tick
@@ -5246,7 +5247,7 @@ final class Router {
                                     // PLAY AS ROWS (2026-11-11): the chord for this hit — RANKS from the three chains + per-rank counts + BASS (`euclideousRowsResolve`), resolved to pitches at note-on (pool changes heard at once). The bass
                                     // strikes AT the hit (not spread); the chord notes spread per SPREAD (STRUM = ROLL's spacing, RUN = RUN's; §4.4) — the spread block below reads the slots exactly as it did for PLAY AS ROLL / RUN.
                                     let rowsHit = euclideousRowsResolve(orderChain: notesOrderChain, voicesChain: notesVoicesChain, spreadChain: notesSpreadChain,
-                                                                        litOrder: litOrder, roles: notesRankRoles,
+                                                                        litOrder: litOrder, roles: notesRankRoles, repeats: notesRankRepeats,
                                                                         bassOn: notesBassOn, bassMode: notesBassMode, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep,
                                                                         lane: lineIndex, hitOrdinal: notesK)
                                     notesSpreadActive = rowsHit.spread
@@ -5340,7 +5341,7 @@ final class Router {
                                             if isRest {
                                                 // PLAY AS ROWS: what the notes layer would strike on this future hit (the same pure resolver); a pitch the riff holds still strikes on the outputs only the notes use.
                                                 let fut = euclideousRowsResolve(orderChain: notesOrderChain, voicesChain: notesVoicesChain, spreadChain: notesSpreadChain,
-                                                                                litOrder: litOrder, roles: notesRankRoles,
+                                                                                litOrder: litOrder, roles: notesRankRoles, repeats: notesRankRepeats,
                                                                                 bassOn: notesBassOn, bassMode: notesBassMode, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep,
                                                                                 lane: lineIndex, hitOrdinal: scanH)
                                                 func pitchOf(_ r: Int) -> Int? { riffResolve(rank: r + euclideousFillRankOffsetNow, oct: octave, n: thisLaneCount, wrap: .fold, asc: { notes[$0].note }) }   // FILL §2.5 (deferred stack notes of the same slot share its climb; 0 off a fill)
@@ -5428,7 +5429,7 @@ final class Router {
                                             case .main:   if riffOn  { addPitch(heldMain, vel: drumRiffIn ? (heldKitVel ?? fMain) : fMain, gate: gate, rank: rk) }   // DRUM HOLD §2.2/§2.3                                                            // MAIN → RIFF part
                                             case .third:  if riffOn  { addPitch(Int(euclideousKit.fillThird(lineIndex)), vel: fMain, gate: gate, rank: rk) }                              // THIRD (fill-only) → RIFF part
                                             case .second: if notesOn, euclideousKit.drumPoolLitOf(lineIndex).contains(true) {
-                                                let f2 = euclideousDrumStackNoteRanked(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex), orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, step: 0)
+                                                let f2 = euclideousDrumStackNoteRanked(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex), orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, roles: euclideousKit.drumRoleOf(lineIndex), repeats: euclideousKit.drumRepeatOf(lineIndex), lane: lineIndex, step: 0)
                                                 let fSecond = drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(euclideousKitTrimmedVelocity(kVel, trim: euclideousKit.kitTrimOf(lineIndex, slot: f2.slot)), mix: Int(altNotesVel))) : nrm   // DRUM HOLD AND KIT TRIM §2.1: FILL 2ND is a kit rank ⇒ its trim
                                                 addPitch(Int(f2.note), vel: fSecond, gate: notesGate, notesLayer: true, rank: rkSecond) }  // DRUM POOL §6.2: the FILL 2ND plays the §2.3 note (step 0, no advance), not swapNote; SWAP range's rung; no flam/roll/MISSES. 2026-12-06: an EMPTY pool ⇒ the FILL 2ND is silent too.
                                             }
@@ -6675,7 +6676,7 @@ final class Router {
                             let k = euclideousNotesKeptCountBefore(buf: euclidBuf, w: nw, tick: tick, originTick: chains.melodyOriginTick(mTickBeat, sub: sub),
                                                                    when: notesWhen, gapOn: true, firstOn: notesFirst, advOrd: advOrd, thisBeat: mTickBeat, rankAt: gapRankAt)
                             let rowsHit = euclideousRowsResolve(orderChain: notesOrderChain, voicesChain: notesVoicesChain, spreadChain: notesSpreadChain,
-                                                                litOrder: litOrder, roles: notesRankRoles, bassOn: notesBassOn, bassMode: notesBassMode,
+                                                                litOrder: litOrder, roles: notesRankRoles, repeats: notesRankRepeats, bassOn: notesBassOn, bassMode: notesBassMode,
                                                                 shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, hitOrdinal: k)
                             let gapNotes = laneNotes(lineIndex)
                             // GATE TAB §2.3: a gap stack plays the STACK gate walk's length at this step (ALT GATE on: the built share × gap, Paul 2026-12-09); plain ⇒ its part's next note ends it
@@ -7145,7 +7146,7 @@ final class Router {
                               notesVelocity: euclideousKit.kitOn(lineIndex) ? L.drumNotesVelResolved : L.notesVelocityResolved, /* DRUM VELOCITY TAB decision 2: the KIT part's MIX VEL defaults 127 on DRUM lanes */ notesGate: L.notesGateResolved, notesRing: L.notesRingResolved,
                               // PLAY AS ROWS (2026-11-11): the three chains (RAW optionals, no allocation) + per-rank counts + bass + shift/drift. A random roll does not touch them (it sets only the lit notes / WHEN / CHANCE).
                               notesOrderChain: L.notesOrderChain, notesVoicesChain: L.notesVoicesChain, notesSpreadChain: L.notesSpreadChain,
-                              notesRankRoles: L.notesRankRolesResolved,
+                              notesRankRoles: L.notesRankRolesResolved, notesRankRepeats: L.notesRankRepeats ?? 0,
                               notesBassOn: L.notesBassOnResolved, notesBassMode: L.notesBassModeResolved,
                               notesShiftStart: L.notesShiftStartResolved, notesDriftOn: L.notesDriftOnResolved, notesDriftStep: L.notesDriftStepResolved,
                               // LISTEN REBUILT (ferry 2026-10-23) — only Euclideous's own row ever has a

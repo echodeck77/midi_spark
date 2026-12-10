@@ -6240,11 +6240,14 @@ func euclideousToggleLitPosition(_ line: inout EuclidLine, position: Int) {
 
 /// PLAY AS ROWS amend 3 (2026-11-15) §C3 — the grey rank bar's SHAPE shows the role (replaces amend 2 §B4's role marks). The view fills each segment `stackRankColour(rank)`, 3 tall, under the number; an UNLIT tile draws the ONCE shape (§C3.2).
 /// §C3.6 the fractions / the DOUBLE gap are named, tunable on device (stack ranks grey §9's list): ONCE 40 %, DOUBLE two 18 % bars 1.5 pt apart, RETURN two 14 % bars 12 %-of-width apart, PEDAL one 70 % bar — all centred, as % of the tile's WIDTH.
+/// KIT CARD AND RANK ROLES §1.5 (2026-12-10): REPEAT draws `repeatCount` bars 1.5 pt apart, centred — ×2 two at 18 % (the old DOUBLE), ×3 three at 12 %, ×4 four at 9 %.
 enum EuclideousRankBarShape {
     static let onceFrac = 0.40, pedalFrac = 0.70, doubleFrac = 0.18, doubleGapPt = 1.5, returnFrac = 0.14, returnGapFrac = 0.12
+    static let repeat3Frac = 0.12, repeat4Frac = 0.09
+    static func repeatFrac(_ n: Int) -> Double { n >= 4 ? repeat4Frac : (n == 3 ? repeat3Frac : doubleFrac) }
 }
 struct EuclideousRankBarSeg: Equatable { var x: Double; var w: Double }   // (x, width) in pt within [0, width]
-func euclideousRankBarSegments(role: EuclideousRankRole, lit: Bool, width: Double) -> [EuclideousRankBarSeg] {
+func euclideousRankBarSegments(role: EuclideousRankRole, lit: Bool, width: Double, repeatCount: Int = 2) -> [EuclideousRankBarSeg] {
     typealias S = EuclideousRankBarShape
     let W = max(0, width)
     let r = lit ? role : .once   // §C3.2
@@ -6252,9 +6255,10 @@ func euclideousRankBarSegments(role: EuclideousRankRole, lit: Bool, width: Doubl
     switch r {
     case .once:  return one(S.onceFrac)
     case .pedal: return one(S.pedalFrac)
-    case .double:
-        let w = S.doubleFrac * W, total = 2 * w + S.doubleGapPt, x0 = (W - total) / 2
-        return [.init(x: x0, w: w), .init(x: x0 + w + S.doubleGapPt, w: w)]
+    case .repeats:
+        let n = max(2, min(4, repeatCount))
+        let w = S.repeatFrac(n) * W, total = Double(n) * w + Double(n - 1) * S.doubleGapPt, x0 = (W - total) / 2
+        return (0..<n).map { .init(x: x0 + Double($0) * (w + S.doubleGapPt), w: w) }
     case .returns:
         let w = S.returnFrac * W, gap = S.returnGapFrac * W, total = 2 * w + gap, x0 = (W - total) / 2
         return [.init(x: x0, w: w), .init(x: x0 + w + gap, w: w)]
@@ -6262,16 +6266,56 @@ func euclideousRankBarSegments(role: EuclideousRankRole, lit: Bool, width: Doubl
 }
 
 /// amend 3 §C2.3–§C2.6 — a tap on a RANKS pop-up cell (rank 1…8, `role` = the cell's role). UNLIT ⇒ light the rank (through `euclideousToggleLitPosition`, so addedOrder + the STACK grid update) and set the role (§C2.3; PEDAL moves the pedal via `setNotesRankRole`, §C2.6). LIT and this is the selected role ⇒ turn the rank OFF, keeping the role (§C2.5). LIT and a different role ⇒ set the role (§C2.4). ONE undo step (one `line` mutation).
+/// KIT CARD AND RANK ROLES §1.4: the REPEAT row — unlit ⇒ light it, REPEAT ×2; lit with another role ⇒ REPEAT ×2; the selected REPEAT cell steps ×2 → ×3 → ×4,
+/// and a tap at ×4 turns the rank OFF with its role kept as REPEAT ×4 (§C2.5). The other three rows as §C2.3–§C2.5.
 func euclideousRanksPopupCellTap(_ line: inout EuclidLine, rank: Int, role: EuclideousRankRole) {
     guard (1...8).contains(rank) else { return }
     let lit = line.litOrderResolved.contains(rank - 1)
-    if !lit {
+    switch euclideousRanksPopupTapAction(lit: lit, current: line.notesRankRole(rank), count: line.notesRankRepeat(rank), tapped: role) {
+    case .lightWith(let r, let n):
         euclideousToggleLitPosition(&line, position: rank - 1)
-        line.setNotesRankRole(rank, role)
-    } else if line.notesRankRole(rank) == role {
-        euclideousToggleLitPosition(&line, position: rank - 1)   // §C2.5: the role field is untouched, so it is kept
-    } else {
-        line.setNotesRankRole(rank, role)
+        line.setNotesRankRole(rank, r); if let n = n { line.setNotesRankRepeat(rank, n) }
+    case .set(let r, let n):
+        line.setNotesRankRole(rank, r); if let n = n { line.setNotesRankRepeat(rank, n) }
+    case .stepRepeat(let n):
+        line.setNotesRankRepeat(rank, n)
+    case .turnOff:
+        euclideousToggleLitPosition(&line, position: rank - 1)   // §C2.5: the role (and REPEAT count) are untouched, so they are kept
+    }
+}
+/// The ONE decision for a RANKS pop-up cell tap (both modes): what a tap on `tapped`'s cell does to a rank that is `lit` with role `current` and REPEAT count `count`.
+enum EuclideousRanksPopupTap: Equatable { case lightWith(EuclideousRankRole, Int?), set(EuclideousRankRole, Int?), stepRepeat(Int), turnOff }
+func euclideousRanksPopupTapAction(lit: Bool, current: EuclideousRankRole, count: Int, tapped: EuclideousRankRole) -> EuclideousRanksPopupTap {
+    let n: Int? = tapped == .repeats ? 2 : nil   // §1.4: REPEAT is (re)entered at ×2
+    if !lit { return .lightWith(tapped, n) }
+    if current != tapped { return .set(tapped, n) }
+    if tapped == .repeats, count < 4 { return .stepRepeat(count + 1) }
+    return .turnOff
+}
+/// KIT CARD AND RANK ROLES §8.5 / §10.5: toggle a DRUM lane's kit rank `rank` (1…8) lit — THE one lit writer the RANKS tiles, the STACK grid and the pop-up share
+/// (DRUM POOL amendment 1's lit source: `drumPoolLitResolved` with the lane's kit template). Every rank may be cleared (an empty pool silences the second drum).
+func euclideousDrumToggleLit(_ line: inout EuclidLine, lane: Int, template: String?, rank: Int) {
+    guard (1...8).contains(rank) else { return }
+    var lit = line.drumPoolLitResolved(lane: lane, template: template)
+    guard rank - 1 < lit.count else { return }
+    lit[rank - 1].toggle()
+    line.drumPoolLit = lit
+}
+/// KIT CARD AND RANK ROLES §10.5: a RANKS pop-up cell tap on a DRUM lane — the same decision as melodic, writing drumRole / drumRepeat / drumPoolLit.
+func euclideousDrumRanksPopupCellTap(_ line: inout EuclidLine, lane: Int, template: String?, rank: Int, role: EuclideousRankRole) {
+    guard (1...8).contains(rank) else { return }
+    let litNow = line.drumPoolLitResolved(lane: lane, template: template)
+    let lit = rank - 1 < litNow.count && litNow[rank - 1]
+    switch euclideousRanksPopupTapAction(lit: lit, current: line.drumRankRole(rank), count: line.drumRankRepeat(rank), tapped: role) {
+    case .lightWith(let r, let n):
+        euclideousDrumToggleLit(&line, lane: lane, template: template, rank: rank)
+        line.setDrumRankRole(rank, r); if let n = n { line.setDrumRankRepeat(rank, n) }
+    case .set(let r, let n):
+        line.setDrumRankRole(rank, r); if let n = n { line.setDrumRankRepeat(rank, n) }
+    case .stepRepeat(let n):
+        line.setDrumRankRepeat(rank, n)
+    case .turnOff:
+        euclideousDrumToggleLit(&line, lane: lane, template: template, rank: rank)
     }
 }
 
@@ -8218,6 +8262,7 @@ struct EuclideousDrumGhostKit: Equatable {
     var mask: UInt32, of: Int, layer: Bool, delay: Int
     var lit: [Bool], pool: [UInt8]
     var orderChain: [EuclideousOrderChip]?, shiftStart: Int, driftOn: Bool, driftStep: Int
+    var roles: UInt16 = 0, repeats: UInt16 = 0   // KIT CARD AND RANK ROLES §2.1
     /// The lane's KIT settings, or nil when the engine would skip the second drum (`swapActiveLane` off, or no lit rank — Router DRUM POOL 2026-12-06).
     init?(line l: EuclidLine, lane: Int, pool: [UInt8], lit: [Bool]) {
         guard l.laneModeResolved == .drum, l.swapOnResolved, lit.contains(true) else { return nil }
@@ -8227,6 +8272,7 @@ struct EuclideousDrumGhostKit: Equatable {
         of = l.swapOfResolved; layer = l.swapModeResolved == .layer; delay = l.swapDelayResolved
         self.lit = lit; self.pool = pool
         orderChain = l.notesOrderChainResolved; shiftStart = l.notesShiftStartResolved; driftOn = l.notesDriftOnResolved; driftStep = l.notesDriftStepResolved
+        roles = l.drumRole ?? 0; repeats = l.drumRepeat ?? 0
     }
 }
 
@@ -8263,7 +8309,7 @@ func euclideousDrumLaneGhostHits(cfg c: EuclideousWalkLaneConfig, from: Double, 
                                                 missInner: k.missInner, missOuter: k.missOuter, mask: k.mask, of: k.of, buf: c.buf, n: c.n, dir: c.dir,
                                                 cycleLen: cycleLen, cycleHits: cycleHits, sub: c.sub, chains: c.chains)
                 second = euclideousDrumStackNote(lit: k.lit, pool: k.pool, orderChain: k.orderChain, shiftStart: k.shiftStart, driftOn: k.driftOn,
-                                                 driftStep: k.driftStep, lane: lane, step: s)
+                                                 driftStep: k.driftStep, roles: k.roles, repeats: k.repeats, lane: lane, step: s)
                 swapWhole = !k.layer
             }
             if !k.layer, k.delay > 0, isHit { let me = picked(tick, k); suppressSrc = me.picked && !me.isRest }
@@ -10409,7 +10455,7 @@ func euclideousNotesHitPitches(line: EuclidLine, pool: [Int], cfg: EuclideousWal
     // PLAY AS ROWS (2026-11-11): the same pure resolver the Router's notes body runs — the three chains + per-rank counts + bass. (`isRestHit`, `ranks` and `poly` stay in the signature for the callers; the new model needs no count.)
     _ = ranks; _ = poly
     let rowsHit = euclideousRowsResolve(orderChain: line.notesOrderChain, voicesChain: line.notesVoicesChain, spreadChain: line.notesSpreadChain,
-                                        litOrder: line.litOrderResolved, roles: line.notesRankRolesResolved,
+                                        litOrder: line.litOrderResolved, roles: line.notesRankRolesResolved, repeats: line.notesRankRepeats ?? 0,
                                         bassOn: line.notesBassOnResolved, bassMode: line.notesBassModeResolved, shiftStart: line.notesShiftStartResolved, driftOn: line.notesDriftOnResolved, driftStep: line.notesDriftStepResolved,
                                         lane: lane, hitOrdinal: hOrd)
     func pitchOf(_ r: Int) -> Int? { riffResolve(rank: r, oct: oct, n: pool.count, wrap: .fold, asc: { pool[$0] }) }
@@ -13479,23 +13525,24 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
 }
 
 /// §2.3 — the second drum's NOTE at stack step `s`: run the lane's ORDER chain over the LIT ranks (rank order) at position `s`,
-/// VOICES forced to 1 (nil voicesChain ⇒ the resolver's default), no repeat roles (§2.3) and no SPREAD/BASS (§3.5); the one
+/// VOICES forced to 1 (nil voicesChain ⇒ the resolver's default), the DRUM roles (KIT CARD AND RANK ROLES §2.3, replacing DRUM POOL
+/// 2.3's "no repeat roles": `roles`/`repeats` are the lane's drumRole/drumRepeat words, through the SAME pass builder as melodic) and no SPREAD/BASS (§3.5); the one
 /// resolved rank's `drumPool` note. With one lit rank every note is that rank's note. `lit`/`pool` are the resolved arrays.
 // @inline(never): keeps euclideousRowsResolve's LARGE stack frame OUT of runEuclidLine's — inlining it there overflowed the
 // 544 K OOP render-thread stack (device crash 2026-12-05; macOS/sim tests can't catch it, their stacks are far larger).
 @inline(never) func euclideousDrumStackNote(lit: [Bool], pool: [UInt8], orderChain: [EuclideousOrderChip]?,
-                             shiftStart: Int, driftOn: Bool, driftStep: Int, lane: Int, step s: Int64) -> UInt8 {
-    euclideousDrumStackNoteRanked(lit: lit, pool: pool, orderChain: orderChain, shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep, lane: lane, step: s).note
+                             shiftStart: Int, driftOn: Bool, driftStep: Int, roles: UInt16 = 0, repeats: UInt16 = 0, lane: Int, step s: Int64) -> UInt8 {
+    euclideousDrumStackNoteRanked(lit: lit, pool: pool, orderChain: orderChain, shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep, roles: roles, repeats: repeats, lane: lane, step: s).note
 }
 /// DRUM HOLD AND KIT TRIM §2.1: the same pick, also naming the kit SLOT (0…7 = kit rank 1…8) the note was read from, so the engine can
 /// add that rank's trim. The ONE implementation — `euclideousDrumStackNote` is this with the slot dropped.
 @inline(never) func euclideousDrumStackNoteRanked(lit: [Bool], pool: [UInt8], orderChain: [EuclideousOrderChip]?,
-                             shiftStart: Int, driftOn: Bool, driftStep: Int, lane: Int, step s: Int64) -> (note: UInt8, slot: Int) {
+                             shiftStart: Int, driftOn: Bool, driftStep: Int, roles: UInt16 = 0, repeats: UInt16 = 0, lane: Int, step s: Int64) -> (note: UInt8, slot: Int) {
     var litOrder = EuclideousLitOrder()
     for k in 0..<min(8, lit.count) where lit[k] { litOrder.append(k) }   // §2.3 lit ranks in rank order (position k = rank k+1)
     guard litOrder.count > 0 else { return (pool.first ?? 36, 0) }            // empty pool: the EMIT path now gates the second drum off before here (2026-12-06), so this is the display / safety fallback only
     let hit = euclideousRowsResolve(orderChain: orderChain, voicesChain: nil, spreadChain: nil,
-                                    litOrder: litOrder, roles: 0, bassOn: false, bassMode: .hold,
+                                    litOrder: litOrder, roles: roles, repeats: repeats, bassOn: false, bassMode: .hold,
                                     shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep, lane: lane, hitOrdinal: max(0, s))
     let rank = hit.count > 0 ? hit[0] : (litOrder[0] + 1)   // VOICES 1 ⇒ one rank; fall back to the lowest lit rank
     let idx = max(1, min(8, rank)) - 1
@@ -13508,7 +13555,8 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
 func euclideousDrumStackDisplayNote(line: EuclidLine, lane: Int, template: String? = nil) -> UInt8 {
     euclideousDrumStackNote(lit: line.drumPoolLitResolved(lane: lane, template: template), pool: line.drumPoolResolved(lane: lane, template: template),
                             orderChain: line.notesOrderChainResolved, shiftStart: line.notesShiftStartResolved,
-                            driftOn: line.notesDriftOnResolved, driftStep: line.notesDriftStepResolved, lane: lane, step: 0)
+                            driftOn: line.notesDriftOnResolved, driftStep: line.notesDriftStepResolved,
+                            roles: line.drumRole ?? 0, repeats: line.drumRepeat ?? 0, lane: lane, step: 0)
 }
 /// §3.2 — VARIATION level from the index (0 … 6, neutral 0).
 func euclideousDrumVariationLevel(step: Int) -> Int { max(0, min(6, step)) }

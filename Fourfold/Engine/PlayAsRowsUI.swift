@@ -169,9 +169,9 @@ func euclideousNotesSelLook(selected: Bool, switchedOn: Bool, playing: Bool) -> 
 /// §A3.3: the pass of ranks the current ORDER chip plays, BEFORE SHIFT — exactly the §2 builder (`euclideousRowsBuildPass`) with shift/drift off. The PASS row draws one chip per entry, with a centred dot at each round break
 /// (`euclideousRowsRoundBreaks`). `passIndex` only matters for SHUFFLE (a fresh per-pass permutation); non-SHUFFLE is static, so the caller passes 0 while stopped and the live pass index while playing a SHUFFLE chip.
 func euclideousRowsDisplayPass(litOrder: EuclideousLitOrder, bassOn: Bool, order: EuclideousOrderMode,
-                               roles: UInt16, lane: Int, passIndex: Int) -> EuclideousRowsPass {
+                               roles: UInt16, repeats: UInt16 = 0, lane: Int, passIndex: Int) -> EuclideousRowsPass {
     let rip = euclideousRowsRanksInPlay(litOrder: litOrder, bassOn: bassOn)
-    return euclideousRowsBuildPass(asc: rip.asc, added: rip.added, order: order, roles: roles,
+    return euclideousRowsBuildPass(asc: rip.asc, added: rip.added, order: order, roles: roles, repeats: repeats,
                                    passIndex: passIndex, lane: lane, shiftStart: 0, driftOn: false, driftStep: 0)
 }
 // (PLAY AS ROWS amend 2 §B3.2: `euclideousRowsRoundBreaks` is retired — the PASS row has no round separators now.)

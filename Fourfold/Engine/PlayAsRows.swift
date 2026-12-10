@@ -103,11 +103,11 @@ func euclideousRowsKeyOrder(asc: EuclideousRowsRankList, added: EuclideousRowsRa
     return K
 }
 
-/// §B2.3-§B2.8 (PLAY AS ROWS amend 2, replaces §2.3-§2.5): the full pass of ranks for one play-through from the per-rank ROLES. `roles` is 2 bits per rank (0 ONCE · 1 DOUBLE · 2 RETURN · 3 PEDAL). The ranks in play go in key order K; the
-/// PEDAL rank (if in play, §B2.2) is pulled out as `pedal`; the others build a GROUP LIST (round 1: DOUBLE ⇒ [r,r], else [r]; round 2: one [r] per RETURN in K order — §B2.4/§B2.5), BOUNCE mirrors the group list (§B2.6, groups never split),
+/// §B2.3-§B2.8 (PLAY AS ROWS amend 2, replaces §2.3-§2.5): the full pass of ranks for one play-through from the per-rank ROLES. `roles` is 2 bits per rank (0 ONCE · 1 REPEAT · 2 RETURN · 3 PEDAL); `repeats` is REPEAT's count per rank (KIT CARD AND RANK ROLES §1.1). The ranks in play go in key order K; the
+/// PEDAL rank (if in play, §B2.2) is pulled out as `pedal`; the others build a GROUP LIST (round 1: REPEAT ⇒ [r × count], else [r]; round 2: one [r] per RETURN in K order — §B2.4/§B2.5), BOUNCE mirrors the group list (§B2.6, groups never split),
 /// the pedal plays before every group (§B2.7), and SHIFT rotates the finished pass (§B2.8, not SHUFFLE). `passIndex` is passes since the melody origin (DRIFT). Empty when nothing is in play. Allocation-free (stack SIMD group buffers).
 func euclideousRowsBuildPass(asc: EuclideousRowsRankList, added: EuclideousRowsRankList, order: EuclideousOrderMode,
-                             roles: UInt16, passIndex: Int, lane: Int,
+                             roles: UInt16, repeats: UInt16 = 0, passIndex: Int, lane: Int,
                              shiftStart: Int, driftOn: Bool, driftStep: Int) -> EuclideousRowsPass {
     var pass = EuclideousRowsPass()
     guard asc.count > 0 else { return pass }
@@ -117,12 +117,13 @@ func euclideousRowsBuildPass(asc: EuclideousRowsRankList, added: EuclideousRowsR
     for r in 1...8 where role(r) == 3 && asc.contains(r) { pedal = r; break }
     // §B2.3: the others — the ranks in play in key order K, minus the pedal.
     let K = euclideousRowsKeyOrder(asc: asc, added: added, order: order, passIndex: passIndex, lane: lane)
-    // §B2.4/§B2.5: the GROUP LIST (rank + length 1 or 2). Round 1: one group per other (DOUBLE ⇒ len 2). Round 2: one [r] per RETURN other, in K order, appended after round 1.
+    // §B2.4/§B2.5: the GROUP LIST (rank + length). Round 1: one group per other — REPEAT ⇒ len repeatCount (KIT CARD AND RANK ROLES §1.2: 2…4 from `repeats`, 2 bits/rank
+    // holding count − 2, 0 ⇒ ×2 = the old DOUBLE). Round 2: one [r] per RETURN other, in K order, appended after round 1. Worst case 7 others × 4 + pedals + BOUNCE = 60 ≤ the pass's 64.
     var gRank = SIMD32<UInt8>(repeating: 0), gLen = SIMD32<UInt8>(repeating: 0); var gc = 0
     @inline(__always) func addGroup(_ r: Int, _ len: Int) { if gc < 32 { gRank[gc] = UInt8(r); gLen[gc] = UInt8(len); gc += 1 } }
-    for i in 0..<K.count { let r = K[i]; if r == pedal { continue }; addGroup(r, role(r) == 1 ? 2 : 1) }     // round 1
+    for i in 0..<K.count { let r = K[i]; if r == pedal { continue }; addGroup(r, role(r) == 1 ? euclideousRepeatCount(repeats, rank: r) : 1) }     // round 1
     for i in 0..<K.count { let r = K[i]; if r == pedal { continue }; if role(r) == 2 { addGroup(r, 1) } }    // round 2 RETURN
-    // §B2.6: BOUNCE — the group list G followed by G reversed WITHOUT its first and last group (≤ 2 groups ⇒ unchanged). A group is never split, so a DOUBLE stays a pair. Reads only indices < gc0, writes at gc ≥ gc0 — no overlap.
+    // §B2.6: BOUNCE — the group list G followed by G reversed WITHOUT its first and last group (≤ 2 groups ⇒ unchanged). A group is never split, so a REPEAT stays together. Reads only indices < gc0, writes at gc ≥ gc0 — no overlap.
     if order == .bounce, gc > 2 {
         let gc0 = gc
         var j = gc0 - 2; while j >= 1 { if gc < 32 { gRank[gc] = gRank[j]; gLen[gc] = gLen[j]; gc += 1 }; j -= 1 }
@@ -183,7 +184,7 @@ let euclideousRowsRunBlock: Int64 = 2048
 /// §4 — the notes the NOTES layer strikes on the hit that falls `h` hits after the lane's melody origin. ONE closed simulation from the origin: the three chains cycle independently (§3.2), a pass is built when it starts (an ORDER-chip change,
 /// a cursor wrap, GROW's wrap, or every hit under ALL — §3.3, §4.2, §4.3) and consumed across hits by VOICES (§4.1), SPREAD decides the strike spacing (§4.4), BASS the root (§4.5). Pure and allocation-free on the common path.
 func euclideousRowsResolve(orderChain: [EuclideousOrderChip]?, voicesChain: [EuclideousVoicesChip]?, spreadChain: [EuclideousSpreadChip]?,
-                           litOrder: EuclideousLitOrder, roles: UInt16,
+                           litOrder: EuclideousLitOrder, roles: UInt16, repeats: UInt16 = 0,
                            bassOn: Bool, bassMode: EuclideousBassMode, shiftStart: Int, driftOn: Bool, driftStep: Int,
                            lane: Int, hitOrdinal h: Int64) -> EuclideousRowsHit {
     var out = EuclideousRowsHit()
@@ -214,7 +215,7 @@ func euclideousRowsResolve(orderChain: [EuclideousOrderChip]?, voicesChain: [Euc
 
     // The mutated state is INOUT, never captured — a nested func that captures mutable locals heap-boxes them, which the render-path alloc audit forbids (invariant 3). Only the immutable `rip`/counts/… are captured (by value, stack).
     @inline(__always) func rebuild(_ order: EuclideousOrderMode, _ pass: inout EuclideousRowsPass, _ cursor: inout Int, _ passIndex: inout Int) {
-        pass = euclideousRowsBuildPass(asc: rip.asc, added: rip.added, order: order, roles: roles,
+        pass = euclideousRowsBuildPass(asc: rip.asc, added: rip.added, order: order, roles: roles, repeats: repeats,
                                        passIndex: passIndex, lane: lane, shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep)
         passIndex += 1; cursor = 0
     }

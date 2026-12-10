@@ -72,6 +72,32 @@ final class MuteRollDrumGhostTests: XCTestCase {
         XCTAssertEqual(roll, engine, "\(tag): the roll's upcoming notes are exactly what the engine sends", file: file, line: line)
     }
 
+    // KIT CARD AND RANK ROLES §2 / test 4 (Router side): with DRUM roles set, the second drum the REAL Router sends walks the roles' pass (one entry per
+    // second-drum note), and the roll predicts it exactly. Paul's kit; lit 1, 3, 6; rank 1 REPEAT ×3, rank 3 RETURN, UP ⇒ 51 51 51 54 61 54, repeating.
+    func testDrumRolesShapeTheSecondDrumInTheRouter() {
+        var l = drumLine(pulses: 4, steps: 8); withKit(&l, layer: true, count: .hits, hits: 1, of: 1)
+        l.drumPool = [51, 51, 54, 56, 58, 61, 66, 56]
+        l.drumPoolLit = [true, false, true, false, false, true, false, false]
+        l.setDrumRankRole(1, .repeats); l.setDrumRankRepeat(1, 3); l.setDrumRankRole(3, .returns)
+        check(l, "LAYER · HITS · drum roles")
+        // the KIT notes in play order from the rhythm origin: the pass, one entry per second-drum note
+        let full = sentAll(state([l])).filter { $0.part == 1 }.map { Int($0.pitch) }
+        XCTAssertGreaterThanOrEqual(full.count, 12)
+        XCTAssertEqual(Array(full.prefix(12)), [51, 51, 51, 54, 61, 54, 51, 51, 51, 54, 61, 54], "§2.4 one pass entry per second-drum note")
+    }
+    private func sentAll(_ st: PluginState) -> [(beat: Double, part: Int, pitch: UInt8)] {
+        let box = SnapshotBuilder.build(from: st)
+        let router = Router(); var diag = KernelDiag(); let e = SilentEmitter(); let pool = NotePool()
+        let tempo = 120.0, sr = 48_000.0, frames: UInt32 = 480
+        var ts = 0.0, recs: [NoteRollRecord] = []
+        while ts * tempo / 60.0 / sr < 12 {
+            router.process(box: box, pool: pool, playing: true, beatPos: ts * tempo / 60.0 / sr, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: e, diag: &diag)
+            recs += router.rollRing.drain(); ts += Double(frames)
+        }
+        return recs.filter { $0.flags & NoteRollRecord.endFlag == 0 && $0.flags & NoteRollRecord.outsMask != 0 }
+            .sorted { $0.onBeat < $1.onBeat }.map { (Double($0.onBeat), Int($0.part), $0.pitch) }
+    }
+
     func testPlainDrumLane() { check(drumLine(pulses: 5, steps: 16), "DRUM only, 5 of 16") }
 
     func testLayerHitsWalksTheKitOrder() {
