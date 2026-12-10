@@ -15144,8 +15144,15 @@ func euclideousVelTabV2Layout(width W: CGFloat, height H: CGFloat) -> Euclideous
                                     levelTrack: levelTrack, levelValue: levelValue, accentTrack: accentTrack, accentValue: accentValue, meter: meter,
                                     gridCells: gridCells, rates: rates, rateSegments: rateSegments, direction: direction, directionButtons: directionButtons, tile: tile)
 }
-/// §3.6: a tap on a grid button swaps ITS column (bit 0 the first, bit 1 the second) and touches nothing else; both may be open.
-func euclideousVelTabToggled(_ open: UInt8, column: Int) -> UInt8 { open ^ (UInt8(1) << UInt8(max(0, min(1, column)))) }
+/// §3.6 · ONE WALK OPEN (Paul 2026-12-10): `open` is per lane (bit 0 the first column, bit 1 the second). A tap on a grid button opens ITS walk
+/// settings and closes every other one, on every lane — at most one is open at a time; a tap on the open one closes it (all closed).
+func euclideousVelTabToggled(_ open: [UInt8], lane: Int, column: Int) -> [UInt8] {
+    var out = [UInt8](repeating: 0, count: open.count)
+    guard lane >= 0 && lane < open.count else { return out }
+    let bit = UInt8(1) << UInt8(max(0, min(1, column)))
+    if open[lane] & bit == 0 { out[lane] = bit }
+    return out
+}
 /// §3.5 the rates in display order: the five time rates, then STEP · HIT; §4.4 their spoken names.
 let euclideousVelTabRates: [EuclideousDrumRiffEvery] = EuclideousDrumRiffEvery.timeRates + [.step, .hit]
 func euclideousVelRateSpoken(_ e: EuclideousDrumRiffEvery) -> String {

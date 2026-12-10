@@ -156,11 +156,17 @@ final class VelocityTabV2LayoutTests: XCTestCase {
         XCTAssertEqual(band.upperBound - band.lowerBound, L.bandMin, accuracy: 0.001, "the band never shorter than 4 (→ 2)")
     }
 
-    // 10. Toggle: a grid button swaps only its own column; both may be open; the frames (and so the card's height) don't depend on it; it is UI state only.
+    // 10. Toggle — ONE WALK OPEN (Paul 2026-12-10): a grid button opens its own walk and closes every other one on every lane; tapping the open one
+    //     closes it. The frames (and so the card's height) don't depend on it; it is UI state only.
     func testToggle() {
-        XCTAssertEqual(euclideousVelTabToggled(0, column: 0), 1); XCTAssertEqual(euclideousVelTabToggled(0, column: 1), 2)
-        XCTAssertEqual(euclideousVelTabToggled(1, column: 1), 3, "both open"); XCTAssertEqual(euclideousVelTabToggled(3, column: 0), 2, "closing one leaves the other")
-        XCTAssertEqual(euclideousVelTabToggled(2, column: 1), 0)
+        let none: [UInt8] = [0, 0, 0, 0]
+        XCTAssertEqual(euclideousVelTabToggled(none, lane: 0, column: 0), [1, 0, 0, 0]); XCTAssertEqual(euclideousVelTabToggled(none, lane: 2, column: 1), [0, 0, 2, 0])
+        XCTAssertEqual(euclideousVelTabToggled([1, 0, 0, 0], lane: 0, column: 1), [2, 0, 0, 0], "the same lane's other column replaces it")
+        XCTAssertEqual(euclideousVelTabToggled([1, 0, 0, 0], lane: 3, column: 0), [0, 0, 0, 1], "another lane's walk replaces it")
+        XCTAssertEqual(euclideousVelTabToggled([0, 2, 0, 0], lane: 1, column: 1), none, "tapping the open one closes it")
+        XCTAssertEqual(euclideousVelTabToggled([3, 1, 0, 0], lane: 1, column: 1), [0, 2, 0, 0], "an old multi-open state collapses to the one tapped")
+        XCTAssertEqual(euclideousVelTabToggled(none, lane: 7, column: 0), none, "an out-of-range lane opens nothing")
+        for lane in 0..<4 { for c in 0..<2 { XCTAssertLessThanOrEqual(euclideousVelTabToggled([3, 3, 3, 3], lane: lane, column: c).map { $0.nonzeroBitCount }.reduce(0, +), 1) } }
         let L = euclideousVelTabV2Layout(width: 360.67, height: 233)
         for r in [L.levelTrack, L.accentValue, L.meter] + L.gridCells + [L.rates, L.direction] {
             XCTAssertTrue(CGRect(origin: .zero, size: L.view.size).insetBy(dx: -0.01, dy: -0.01).contains(r), "both views fill the same frame — swapping moves nothing")

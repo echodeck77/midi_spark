@@ -13240,3 +13240,7 @@ DRUM strike snapped to the nearest hit (step 7). The DRUM/KIT output already mov
 chips, riff-grid stack dots) had the same no-wrap clamp, and on BKW / PING-PONG's return leg it rounded the mirrored screen position — a note on its tick landed one
 box past the playhead's. It is now `laneStripHitCell(slack: 0.5)`: rounded in ticks, wrapped over the cycle, shown in the sweep's box. FWD mid-pass byte-identical
 (pinned). Display-only; no engine change.
+
+**2026-12-10 — ONE WALK OPEN (Paul; `feature/walk-panel-one-open`).** VELOCITY / GATE tabs: tapping a grid button to open its walk settings now closes every
+other open walk, on every lane (`euclideousVelTabToggled(open:lane:column:)` returns the whole four-lane mask; tapping the open one closes it). Any page-tab change
+clears both masks (`closeTabScopedPickers`), so VELOCITY and GATE always reopen on the levels. Replaces VELOCITY TAB V2 §3.6's "both may be open". UI state only.

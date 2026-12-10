@@ -2673,6 +2673,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func closeTabScopedPickers() {
         stepsPickerLane = nil; restartEditorLane = nil; notesPickerOpen.removeAll(); riffSourcePickerLane = nil; resetsStripOpen = nil   // AMEND 1 §3.7: a tab change closes an open value strip
         drumPoolPicked.removeAll()   // DRUM POOL §1.3: the picked POOL cell is view state — back to DRUM when the tab changes
+        drumVelOpen = [0, 0, 0, 0]; drumGateOpen = [0, 0, 0, 0]   // ONE WALK OPEN (Paul 2026-12-10): VELOCITY / GATE always reopen on the levels, every walk closed
     }
     private func selectPageTab(_ tapped: EuclideousPageTab) {
         if harmonyOpen { closeHarmony() }   // HARMONY §4.2: a tab-strip tap closes the page, then does what it normally does
@@ -7249,9 +7250,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            if gate { guard idx < drumGateOpen.count else { return }; drumGateOpen[idx] = euclideousVelTabToggled(drumGateOpen[idx], column: kit ? 1 : 0); return }
-            guard idx < drumVelOpen.count else { return }
-            drumVelOpen[idx] = euclideousVelTabToggled(drumVelOpen[idx], column: kit ? 1 : 0)
+            // ONE WALK OPEN (Paul 2026-12-10): opening this walk closes every other one, on every lane
+            if gate { drumGateOpen = euclideousVelTabToggled(drumGateOpen, lane: idx, column: kit ? 1 : 0); return }
+            drumVelOpen = euclideousVelTabToggled(drumVelOpen, lane: idx, column: kit ? 1 : 0)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(velPartSpoken(line, kit: kit)) \(gate ? "gate walk" : "walk")")   // §4.3 · GATE TAB §6.1 "Drum gate walk"
