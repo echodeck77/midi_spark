@@ -12,12 +12,15 @@ final class VelocityGridMelodicTests: XCTestCase {
         func ons(cable: UInt8) -> [Ev] { ons.filter { $0.cable == cable }.sorted { $0.sample < $1.sample } }
     }
     private let beatSamples = 24_000.0
+    /// the walk tests read a PATTERNED grid (the pre-2026-12-10 default): the default is the flat top row now, which plays one velocity
+    static let patterned = [4, 2, 3, 2, 4, 2, 3, 2]
 
     /// A MELODIC lane hitting every 1/8 (beat i/2 ⇒ p = 2i sixteenths): the riff walks the pool upward on output A, the stack plays lit rank 1 an octave up on output B.
     private func lane() -> EuclidLine {
         var l = EuclidLine(target: 0, pulses: 8, steps: 8, velocityAbsolute: 127, rate: .r1_8, useRiff: true, litNotes: 0b0000_0001, riffOn: true, sourceMode: .midi)
         l.gate = 0.4; l.notesOn = true; l.notesGate = 0.4; l.octave = 1; l.notesVelocity = 127
         l.riffOutMask = 0b0001; l.notesOutMask = 0b0010
+        l.riffVelEvery = .s16; l.stackVelEvery = .s16   // the walk mechanics on fixed values (VEL/GATE DEFAULTS 2026-12-10 made a fresh walk STEP)
         return l
     }
     private func render(_ l: EuclidLine, beats: Double = 8, grid: [Int]? = nil, ratch: EmitterRatchetSet? = nil) -> Rec {
@@ -30,7 +33,7 @@ final class VelocityGridMelodicTests: XCTestCase {
         st.euclideousNoteSource = .midi
         var pl = st.sourcePlanResolved; pl.midiOctaves = .keep; st.euclideousSourcePlan = pl
         st.euclideousEmitterRatchets = ratch
-        if let g = grid { st.velocityLevels = g.map { UInt8($0) } }
+        st.velocityLevels = (grid ?? VelocityGridMelodicTests.patterned).map { UInt8($0) }   // the patterned grid unless the test gives one
         let box = SnapshotBuilder.build(from: st)
         let router = Router(); var diag = KernelDiag(); let e = Rec(); let np = NotePool()
         for n: UInt8 in [48, 50, 52, 53, 55, 57, 59, 60] { np.noteOn(n, velocity: 100, channel: 0) }
@@ -45,7 +48,7 @@ final class VelocityGridMelodicTests: XCTestCase {
         return e
     }
     private func hitIndex(_ ev: Ev) -> Int { Int(((Double(ev.sample) + 2) / beatSamples * 2).rounded()) }   // the 1/8 slot a note-on sits on
-    private func expect(_ w: EuclideousDrumWalk, slot i: Int, grid: [Int] = euclideousVelocityGridDefault, mix: Int = 127) -> UInt8 {
+    private func expect(_ w: EuclideousDrumWalk, slot i: Int, grid: [Int] = VelocityGridMelodicTests.patterned, mix: Int = 127) -> UInt8 {
         UInt8(euclideousDrumMixScaled(w.velocity(column: w.column(positionSixteenths: Double(2 * i), beatsPerBar: 4), ranks: grid), mix: mix))
     }
 
@@ -88,12 +91,13 @@ final class VelocityGridMelodicTests: XCTestCase {
         for ev in render(l).ons(cable: 1) { XCTAssertEqual(ev.vel, expect(l.riffVelWalk, slot: hitIndex(ev), mix: 64)) }
         var one = lane(); one.riffVelLevel = 90; one.riffVelAccent = 90; one.stackVelLevel = 50; one.stackVelAccent = 50
         XCTAssertEqual(Set(render(one).ons(cable: 1).map { $0.vel }), [90]); XCTAssertEqual(Set(render(one).ons(cable: 2).map { $0.vel }), [50])
-        // decision A: defaults are byte-identical to a lane whose velocity is its MIX VEL (here 100 and 70)
-        var plain = lane(); plain.velocityAbsolute = 100; plain.notesVelocity = 70
-        let d = render(plain)
+        // decision A (kept by VEL/GATE DEFAULTS 2026-12-10: the top-row grid plays MAX 127): defaults — the DEFAULT grid and walks — are byte-identical
+        // to a lane whose velocity is its MIX VEL (here 100 and 70)
+        var plain = lane(); plain.velocityAbsolute = 100; plain.notesVelocity = 70; plain.riffVelEvery = nil; plain.stackVelEvery = nil
+        let d = render(plain, grid: euclideousVelocityGridDefault)
         XCTAssertEqual(Set(d.ons(cable: 1).map { $0.vel }), [100]); XCTAssertEqual(Set(d.ons(cable: 2).map { $0.vel }), [70])
         var explicit = plain; explicit.riffVelLevel = 127; explicit.riffVelAccent = 127; explicit.riffVelEvery = .s4; explicit.riffVelStride = 3
-        XCTAssertEqual(render(explicit).ev, d.ev, "a flat-127 walk changes nothing, whatever its other settings")
+        XCTAssertEqual(render(explicit, grid: euclideousVelocityGridDefault).ev, d.ev, "a flat-127 walk changes nothing, whatever its other settings")
     }
 
     // 13. The MELODIC VELOCITY tab is DRUM VELOCITY TAB's tab frame for frame: the same layout function and the same views; only the part names, the
@@ -101,16 +105,16 @@ final class VelocityGridMelodicTests: XCTestCase {
     func testMelodicTabWritesOnlyItsOwnWalks() {
         var l = lane()
         euclideousDrumVelApply(&l, kit: false, accentRow: false, value: 40)   // RIFF LEVEL 40 (ACCENT 127 stays above)
-        euclideousDrumVelApply(&l, kit: true, accentRow: true, value: 30)     // STACK ACCENT 30 pushes LEVEL down to 30
+        euclideousDrumVelApply(&l, kit: true, accentRow: true, value: 30)     // STACK MAX 30 (MIN 1 stays below)
         XCTAssertEqual(l.riffVelWalk.level, 40); XCTAssertEqual(l.riffVelWalk.accent, 127)
-        XCTAssertEqual(l.stackVelWalk.level, 30); XCTAssertEqual(l.stackVelWalk.accent, 30)
+        XCTAssertEqual(l.stackVelWalk.level, 1); XCTAssertEqual(l.stackVelWalk.accent, 30)
         euclideousDrumWalkApply(&l, kit: false, .length(5)); euclideousDrumWalkApply(&l, kit: false, .toggleFlip)
         euclideousDrumWalkApply(&l, kit: true, .stride(3)); euclideousDrumWalkApply(&l, kit: true, .direction(.reverse)); euclideousDrumWalkApply(&l, kit: true, .shift(9))
         XCTAssertEqual(l.riffVelLen, 5); XCTAssertEqual(l.riffVelFlip, true)
         XCTAssertEqual(l.stackVelStride, 3); XCTAssertEqual(l.stackVelDirection, .reverse); XCTAssertEqual(l.stackVelShift, 1)
         XCTAssertNil(l.drumVelLevel); XCTAssertNil(l.kitVelLevel); XCTAssertTrue(l.drumVelWalkUnset); XCTAssertTrue(l.kitWalkUnset)
         XCTAssertNil(l.riffLength); XCTAssertNil(l.riffStride, "the riff's own walk is untouched")
-        euclideousDrumVelReset(&l, kit: false); XCTAssertEqual(l.riffVelWalk.level, 127); XCTAssertEqual(l.riffVelWalk.accent, 127)
+        euclideousDrumVelReset(&l, kit: false); XCTAssertEqual(l.riffVelWalk.level, 1); XCTAssertEqual(l.riffVelWalk.accent, 127)
         var d = lane(); d.laneMode = .drum
         euclideousDrumVelApply(&d, kit: false, accentRow: false, value: 40); euclideousDrumWalkApply(&d, kit: false, .length(5))
         XCTAssertEqual(d.drumVelLevel, 40); XCTAssertEqual(d.drumVelLen, 5); XCTAssertNil(d.riffVelLevel); XCTAssertNil(d.riffVelLen)

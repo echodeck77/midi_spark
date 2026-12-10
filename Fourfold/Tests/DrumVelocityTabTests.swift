@@ -17,14 +17,14 @@ final class DrumVelocityTabTests: XCTestCase {
     // 1. Defaults; a branch session without the fields decodes to them; the KIT walk copies the DRUM walk on creation.
     func testDefaults() {
         let l = drumLine()
-        XCTAssertEqual([l.drumVelLevelResolved, l.drumVelAccentResolved, l.kitVelLevelResolved, l.kitVelAccentResolved], [70, 100, 60, 90])
+        XCTAssertEqual([l.drumVelLevelResolved, l.drumVelAccentResolved, l.kitVelLevelResolved, l.kitVelAccentResolved], [1, 127, 1, 127])   // VEL/GATE DEFAULTS (2026-12-10): MIN 1, MAX 127 (were 70/100, 60/90)
         XCTAssertEqual(l.kitWalk.direction, l.drumWalk.direction); XCTAssertEqual(l.kitWalk.every, l.drumWalk.every)
         XCTAssertEqual(l.kitWalk.length, l.drumWalk.length); XCTAssertEqual(l.kitWalk.shift, l.drumWalk.shift)
         XCTAssertEqual(l.kitWalk.stride, l.drumWalk.stride); XCTAssertEqual(l.kitWalk.flip, l.drumWalk.flip)
         // §1.3: a DRUM lane saved without the fields: levels default, the KIT walk is a copy of its (edited) DRUM walk.
         var old = drumLine(); old.riffDir = .reverse; old.drumRiffEvery = .s4; old.riffLength = 5; old.riffRotate = 2; old.riffStride = 3; old.riffInvert = true
         let back = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(old))
-        XCTAssertEqual([back.drumVelLevelResolved, back.drumVelAccentResolved, back.kitVelLevelResolved, back.kitVelAccentResolved], [70, 100, 60, 90])
+        XCTAssertEqual([back.drumVelLevelResolved, back.drumVelAccentResolved, back.kitVelLevelResolved, back.kitVelAccentResolved], [1, 127, 1, 127])
         XCTAssertEqual(back.kitWalk.direction, .reverse); XCTAssertEqual(back.kitWalk.every, .s4); XCTAssertEqual(back.kitWalk.length, 5)
         XCTAssertEqual(back.kitWalk.shift, 2); XCTAssertEqual(back.kitWalk.stride, 3); XCTAssertTrue(back.kitWalk.flip)
         // a stored KIT walk is kept (no re-copy), and a MELODIC lane gets nothing written
@@ -85,6 +85,7 @@ final class DrumVelocityTabTests: XCTestCase {
     // 6. Independence: DRUM S16 forward and KIT S4 backward with FLIP read the same riff to their own columns, every unit for 8 bars.
     func testIndependence() {
         var l = drumLine(); l.kitRiffDirection = .reverse; l.kitRiffEvery = .s4; l.kitRiffFlip = true
+        l.drumRiffEvery = .s16; l.drumVelLevel = 70; l.drumVelAccent = 100; l.kitVelLevel = 60; l.kitVelAccent = 90   // the walk mechanics on fixed values (the pre-2026-12-10 defaults)
         let ranks = [8, 7, 6, 5, 8, 7, 6, 5], d = l.drumWalk, k = l.kitWalk
         for p in 0..<(8 * 16) {
             let dc = d.column(positionSixteenths: Double(p), beatsPerBar: 4), kc = k.column(positionSixteenths: Double(p), beatsPerBar: 4)
@@ -96,11 +97,11 @@ final class DrumVelocityTabTests: XCTestCase {
     }
 
     func testSummaryAndSpoken() {
-        var w = EuclideousDrumWalk(); XCTAssertEqual(euclideousDrumWalkSummary(w), "→ 1/16")
+        var w = EuclideousDrumWalk(); XCTAssertEqual(euclideousDrumWalkSummary(w), "→ STEP")   // VEL/GATE DEFAULTS: a fresh walk advances per STEP
         w.direction = .reverse; w.every = .s4; w.flip = true; XCTAssertEqual(euclideousDrumWalkSummary(w), "← 1/4 · FLIP")
-        w = EuclideousDrumWalk(); w.level = 84; w.accent = 84; XCTAssertEqual(euclideousDrumWalkSummary(w), "→ 1/16 · 84")
-        XCTAssertEqual(euclideousDrumWalkSpoken(kit: false, EuclideousDrumWalk()), "Drum riff, forward, every sixteenth")
-        w = EuclideousDrumWalk(); w.flip = true; XCTAssertEqual(euclideousDrumWalkSpoken(kit: true, w), "Kit riff, forward, every sixteenth, flip")
+        w = EuclideousDrumWalk(); w.level = 84; w.accent = 84; XCTAssertEqual(euclideousDrumWalkSummary(w), "→ STEP · 84")
+        XCTAssertEqual(euclideousDrumWalkSpoken(kit: false, EuclideousDrumWalk()), "Drum riff, forward, every step")
+        w = EuclideousDrumWalk(); w.flip = true; XCTAssertEqual(euclideousDrumWalkSpoken(kit: true, w), "Kit riff, forward, every step, flip")
         // §3.6 display order: LEN 5 SHIFT 2 forward ⇒ 2,3,4,5,6 walked then 0,1,7 not
         w = EuclideousDrumWalk(); w.length = 5; w.shift = 2
         XCTAssertEqual(w.displayOrder.map { $0.column }, [2, 3, 4, 5, 6, 0, 1, 7])
@@ -112,6 +113,8 @@ final class DrumVelocityTabTests: XCTestCase {
     private func engineLine() -> EuclidLine {
         var l = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_8, useRiff: true, riffOn: true, sourceMode: .midi)
         l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.drumPool = [UInt8](repeating: 38, count: 8); l.notesOn = true; l.gate = 0.5
+        // the engine tests exercise the walks on fixed values: the pre-2026-12-10 defaults (VEL/GATE DEFAULTS made them MIN 1 / MAX 127 / STEP)
+        l.drumVelLevel = 70; l.drumVelAccent = 100; l.kitVelLevel = 60; l.kitVelAccent = 90; l.drumRiffEvery = .s16; l.kitRiffEvery = .s16
         return l
     }
     private func state(_ l: EuclidLine, ranks: [Int] = [1, 2, 3, 4, 1, 2, 3, 4], emitters: EmitterRatchetSet? = nil, others: [EuclidLine]? = nil) -> PluginState {
@@ -327,9 +330,9 @@ final class DrumVelocityTabLayoutTests: XCTestCase {
         XCTAssertEqual([l.kitVelLevelResolved, l.kitVelAccentResolved], [50, 50], "ACCENT pushes LEVEL")
         XCTAssertEqual([l.drumVelLevelResolved, l.drumVelAccentResolved], [110, 110], "KIT's slider never touches DRUM")
         euclideousDrumVelReset(&l, kit: false)
-        XCTAssertEqual([l.drumVelLevelResolved, l.drumVelAccentResolved], [70, 100]); XCTAssertEqual([l.kitVelLevelResolved, l.kitVelAccentResolved], [50, 50])
+        XCTAssertEqual([l.drumVelLevelResolved, l.drumVelAccentResolved], [1, 127]); XCTAssertEqual([l.kitVelLevelResolved, l.kitVelAccentResolved], [50, 50])
         euclideousDrumVelReset(&l, kit: true)
-        XCTAssertEqual([l.kitVelLevelResolved, l.kitVelAccentResolved], [60, 90])
+        XCTAssertEqual([l.kitVelLevelResolved, l.kitVelAccentResolved], [1, 127])   // reset ⇒ MIN 1 / MAX 127 (VEL/GATE DEFAULTS)
         let band = euclideousDrumVelBand(level: 84, accent: 84, width: w)
         XCTAssertEqual(band.upperBound - band.lowerBound, 2, accuracy: 0.001, "the band never narrower than 4 (→ 2)")
     }

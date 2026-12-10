@@ -9,8 +9,9 @@ final class GateTabModelTests: XCTestCase {
     /// Test 1: defaults.
     func testDefaults() {
         let doc = PluginState.makeInit()
-        XCTAssertEqual(doc.velocityGridResolved, [4, 2, 3, 2, 4, 2, 3, 2])
-        XCTAssertEqual(doc.gateGridResolved, [4, 2, 3, 2, 4, 2, 3, 2])
+        XCTAssertEqual(doc.velocityGridResolved, [4, 4, 4, 4, 4, 4, 4, 4])   // VEL/GATE DEFAULTS (2026-12-10): the top row
+        XCTAssertEqual(doc.gateGridResolved, [4, 4, 4, 4, 4, 4, 4, 4])
+        XCTAssertEqual(EuclidLine().gateWalk(.riff).walk.every, .step, "a fresh gate walk advances per STEP")
         XCTAssertEqual(doc.minNoteMsResolved, 10)
         for (name, make) in EuclideousPresets.all {
             let d = make(); XCTAssertEqual(d.gateGridResolved, euclideousGateGridDefault, name); XCTAssertEqual(d.velocityGridResolved, euclideousVelocityGridDefault, name)
@@ -94,7 +95,7 @@ final class GateTabModelTests: XCTestCase {
         euclideousGateWalkApply(&l, part: .drum, .every(.hit)); euclideousGateWalkApply(&l, part: .drum, .toggleFlip)
         let g = l.gateWalk(.drum).walk
         XCTAssertEqual(g.length, 3); XCTAssertEqual(g.direction, .reverse); XCTAssertEqual(g.every, .hit); XCTAssertTrue(g.flip)
-        XCTAssertEqual(l.drumVelWalk.length, 8, "the velocity walk is untouched"); XCTAssertEqual(l.drumVelWalk.every, .s16)
+        XCTAssertEqual(l.drumVelWalk.length, 8, "the velocity walk is untouched"); XCTAssertEqual(l.drumVelWalk.every, .step)
         let before = l.gateWalk(.kit)
         euclideousDrumWalkApply(&l, kit: true, .length(2)); euclideousDrumWalkApply(&l, kit: true, .stride(3))
         XCTAssertEqual(l.gateWalk(.kit), before, "a later velocity edit doesn't move the gate walk")

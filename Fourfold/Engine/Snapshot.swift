@@ -337,7 +337,7 @@ struct EmitterCCSnap: Equatable {
 struct EuclideousMelVelSnap: Equatable {
     var active: [Bool] = [Bool](repeating: false, count: 8)
     var dir:    [RiffDir] = [RiffDir](repeating: .forward, count: 8)
-    var every:  [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: .s16, count: 8)
+    var every:  [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: euclideousWalkEveryDefault, count: 8)
     var len:    [Int] = [Int](repeating: 8, count: 8)
     var shift:  [Int] = [Int](repeating: 0, count: 8)
     var stride: [Int] = [Int](repeating: 1, count: 8)
@@ -357,7 +357,7 @@ struct EuclideousMelVelSnap: Equatable {
 /// with the host's beatsPerBar) and NEXT = +∞. Render reads only, element-wise (no allocation).
 struct EuclideousGateSnap: Equatable {
     var dir:    [RiffDir] = [RiffDir](repeating: .forward, count: 8)
-    var every:  [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: .s16, count: 8)
+    var every:  [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: euclideousWalkEveryDefault, count: 8)
     var len:    [Int] = [Int](repeating: 8, count: 8)
     var shift:  [Int] = [Int](repeating: 0, count: 8)
     var stride: [Int] = [Int](repeating: 1, count: 8)
@@ -442,7 +442,7 @@ struct EuclideousKitSnap: Equatable {
     // DRUM RIFF (ferry 2026-12-05): per DRUM lane the riff is a host-clock dynamics track. Baked in SnapshotBuilder's DRUM case.
     // `drumRiffIn` default true ⇒ the lane reads the riff; OUT (false) ⇒ the INTENSITY/VARIATION path exactly as before.
     var drumRiffIn:    [Bool] = [true, true, true, true]
-    var drumRiffEvery: [EuclideousDrumRiffEvery] = [.s16, .s16, .s16, .s16]   // §2.1 the EVERY division; the BAR unit needs the render thread's beatsPerBar, so the unit is derived there, not baked
+    var drumRiffEvery: [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: euclideousWalkEveryDefault, count: 4)   // §2.1 the EVERY division; the BAR unit needs the render thread's beatsPerBar, so the unit is derived there, not baked
     var drumRungLo:    [Int]  = [1, 1, 1, 1]         // §1.2 the DRUM range (rung for riff rank 1 / rank 8)
     var drumRungHi:    [Int]  = [8, 8, 8, 8]
     var swapRungLo:    [Int]  = [1, 1, 1, 1]         // §1.2 the SECOND drum's range
@@ -457,7 +457,7 @@ struct EuclideousKitSnap: Equatable {
     var kitVelLevel:   [Int]  = [60, 60, 60, 60]
     var kitVelAccent:  [Int]  = [90, 90, 90, 90]
     var kitDir:        [RiffDir] = [.forward, .forward, .forward, .forward]
-    var kitEvery:      [EuclideousDrumRiffEvery] = [.s16, .s16, .s16, .s16]
+    var kitEvery:      [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: euclideousWalkEveryDefault, count: 4)
     var kitLen:        [Int]  = [8, 8, 8, 8]
     var kitShift:      [Int]  = [0, 0, 0, 0]
     var kitStride:     [Int]  = [1, 1, 1, 1]
@@ -473,7 +473,7 @@ struct EuclideousKitSnap: Equatable {
     @inline(__always) func kitVelLevelOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? kitVelLevel[lane] : 60 }
     @inline(__always) func kitVelAccentOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? kitVelAccent[lane] : 90 }
     @inline(__always) func kitDirOf(_ lane: Int) -> RiffDir { lane >= 0 && lane < 4 ? kitDir[lane] : .forward }
-    @inline(__always) func kitEveryOf(_ lane: Int) -> EuclideousDrumRiffEvery { lane >= 0 && lane < 4 ? kitEvery[lane] : .s16 }
+    @inline(__always) func kitEveryOf(_ lane: Int) -> EuclideousDrumRiffEvery { lane >= 0 && lane < 4 ? kitEvery[lane] : euclideousWalkEveryDefault }
     @inline(__always) func kitLenOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, kitLen[lane])) : 8 }
     @inline(__always) func kitShiftOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? kitShift[lane] : 0 }
     @inline(__always) func kitStrideOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, kitStride[lane]) : 1 }
@@ -481,7 +481,7 @@ struct EuclideousKitSnap: Equatable {
     @inline(__always) func drumRiffShiftOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? drumRiffShift[lane] : 0 }
     @inline(__always) func drumRiffFlipOf(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? drumRiffFlip[lane] : false }
     @inline(__always) func drumRiffInOf(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? drumRiffIn[lane] : true }
-    @inline(__always) func drumRiffEveryOf(_ lane: Int) -> EuclideousDrumRiffEvery { lane >= 0 && lane < 4 ? drumRiffEvery[lane] : .s16 }
+    @inline(__always) func drumRiffEveryOf(_ lane: Int) -> EuclideousDrumRiffEvery { lane >= 0 && lane < 4 ? drumRiffEvery[lane] : euclideousWalkEveryDefault }
     @inline(__always) func drumRungLoOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumRungLo[lane])) : 1 }
     @inline(__always) func drumRungHiOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumRungHi[lane])) : 8 }
     @inline(__always) func swapRungLoOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, swapRungLo[lane])) : 1 }

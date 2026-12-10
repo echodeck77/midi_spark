@@ -509,7 +509,8 @@ final class DrumEngineTests: XCTestCase {
         l.drumRungLo = 1; l.drumRungHi = 8
         l.ladderRoles = [.ghost, .ghost, .ghost, .normal, .normal, .accent, .accent, .accent]; l.dyn = 100   // low rungs quiet, high rungs loud
         l.drumRiffEvery = .step   // (the DRUM velocity walk's EVERY) GATE TAB (2026-12-09): the 4-level default grid gives columns 0 and 4 (where a 1/4 lane lands on a 1/16 walk) the SAME level 4 — walk per STEP so the hits cross the grid
-        let ons = run(state([l]), beats: 16).laneOns(0)
+        var st = state([l]); st.velocityLevels = [4, 2, 3, 2, 4, 2, 3, 2]   // a patterned grid (the default is the flat top row since 2026-12-10)
+        let ons = run(st, beats: 16).laneOns(0)
         XCTAssertGreaterThan(Set(ons.map { $0.vel }).count, 1, "the riff rank scaled into a wide range varies the accent across hits")
     }
 
@@ -581,6 +582,6 @@ final class DrumEngineTests: XCTestCase {
         var st = state([l])
         st.machines = st.machines.map { m in var m = m; if m.machineID == "gold" { m.paramsA.euclideousRiff = nil }; return m }
         let vels = run(st, beats: 4).laneOns(0).filter { $0.note == 38 }.map { $0.vel }
-        XCTAssertEqual(Array(vels.prefix(8)), [100, 80, 90, 80, 100, 80, 90, 80])   // GATE TAB step 2: the default grid 4 2 3 2 4 2 3 2 on four levels (was 8 3 5 3 7 3 5 3 on eight)
+        XCTAssertEqual(Array(vels.prefix(8)), [127, 127, 127, 127, 127, 127, 127, 127])   // VEL/GATE DEFAULTS (2026-12-10): the top-row grid plays MAX 127 (was 100 80 90 80 … on 4 2 3 2 between 70 and 100)
     }
 }

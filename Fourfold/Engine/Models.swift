@@ -1100,7 +1100,7 @@ struct EuclidLine: Codable, Equatable {
     var fillThirdResolved: UInt8 { min(127, fillThird ?? 49) }
     // DRUM RIFF resolvers (§1.2 defaults; a malformed stored rung folds into 1…8).
     var drumRiffInResolved: Bool { drumRiffIn ?? true }
-    var drumRiffEveryResolved: EuclideousDrumRiffEvery { drumRiffEvery ?? .s16 }
+    var drumRiffEveryResolved: EuclideousDrumRiffEvery { drumRiffEvery ?? euclideousWalkEveryDefault }
     var drumRungLoResolved: Int { max(1, min(8, drumRungLo ?? 1)) }   // Paul 2026-12-07: full range 1…8 by default (was 3…6 ⇒ the top riff rank played 95, not 127)
     var drumRungHiResolved: Int { max(1, min(8, drumRungHi ?? 8)) }
     var swapRungLoResolved: Int { max(1, min(8, swapRungLo ?? 1)) }
@@ -1108,14 +1108,14 @@ struct EuclidLine: Codable, Equatable {
     // DRUM VELOCITY TAB §1.2/§1.4 resolvers: 1…127, LEVEL ≤ ACCENT always (a hand-edited inverted pair reads as LEVEL = ACCENT = the lower).
     /// DRUM VELOCITY TAB decision 2 (Paul 2026-12-08): on a DRUM lane the KIT (stack) part's MIX VEL is a trim after §2.2, default 127.
     var drumNotesVelResolved: Int { max(1, min(127, notesVelocity ?? 127)) }
-    var drumVelLevelResolved: Int { min(max(1, min(127, drumVelLevel ?? 70)), drumVelAccentRaw) }
+    var drumVelLevelResolved: Int { min(max(1, min(127, drumVelLevel ?? euclideousVelMinDefault)), drumVelAccentRaw) }
     var drumVelAccentResolved: Int { drumVelAccentRaw }
-    private var drumVelAccentRaw: Int { max(1, min(127, drumVelAccent ?? 100)) }
-    var kitVelLevelResolved: Int { min(max(1, min(127, kitVelLevel ?? 60)), kitVelAccentRaw) }
+    private var drumVelAccentRaw: Int { max(1, min(127, drumVelAccent ?? euclideousVelMaxDefault)) }
+    var kitVelLevelResolved: Int { min(max(1, min(127, kitVelLevel ?? euclideousVelMinDefault)), kitVelAccentRaw) }
     var kitVelAccentResolved: Int { kitVelAccentRaw }
-    private var kitVelAccentRaw: Int { max(1, min(127, kitVelAccent ?? 90)) }
+    private var kitVelAccentRaw: Int { max(1, min(127, kitVelAccent ?? euclideousVelMaxDefault)) }
     var kitRiffDirectionResolved: RiffDir { euclideousVelWalkDirResolved(kitRiffDirection) }
-    var kitRiffEveryResolved: EuclideousDrumRiffEvery { kitRiffEvery ?? .s16 }
+    var kitRiffEveryResolved: EuclideousDrumRiffEvery { kitRiffEvery ?? euclideousWalkEveryDefault }
     var kitRiffLenResolved: Int { euclideousVelWalkLenResolved(kitRiffLen) }
     var kitRiffShiftResolved: Int { euclideousVelWalkShiftResolved(kitRiffShift) }
     var kitRiffStrideResolved: Int { euclideousVelWalkStrideResolved(kitRiffStride) }

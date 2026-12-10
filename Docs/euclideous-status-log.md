@@ -13222,3 +13222,12 @@ Adversarial review of 1045ea17 / d61c7675 (two independent reviewers; finding 1 
 - **Blink:** the trail keeps a mark one step past the pass, until the next pass's strike replaces it.
 - KIT repeats are hollow dots, DRUM's filled. RELEASE TABS' forced fallback closes the tab-scoped pickers (`closeTabScopedPickers`, shared with `selectPageTab`).
 Not changed: PLAY DRUM off with KIT on no longer dims hit cells (selection-only fill, Paul to decide); `laneStripSounding`'s per-note FILL plan rebuild (only consecutive strikes of one hit now share a sweep lookup here); the release-only tab fallback is still checked only as a pure function. Proof: `NoteRollRankTests.testTheStripCountsARealRatchetAtAnyTempoAndSwing` (real feed at 120/127/93.7 BPM, 44.1/48 kHz, swing 50/66/75), `StripOutputTests`.
+
+## VEL/GATE DEFAULTS (Paul 2026-12-10)
+- VELOCITY tab sliders renamed LEVEL → **MIN**, ACCENT → **MAX** (labels + VoiceOver "minimum"/"maximum"; code names `level`/`accent` unchanged).
+- Defaults, applied to EVERY unset value (Paul chose "everything": saved sessions and factory presets with untouched fields follow): MIN 1 / MAX 127 on
+  every velocity walk (`euclideousVelMinDefault`/`euclideousVelMaxDefault`; were DRUM 70/100, KIT 60/90, RIFF/STACK 127/127); the velocity and gate
+  grids on the TOP row `[4×8]` (were 4 2 3 2 4 2 3 2); every velocity and gate walk's EVERY = STEP (`euclideousWalkEveryDefault`, was S16).
+- Sound: MELODIC lanes unchanged (an untouched walk plays MAX 127, as the old 127/127 did); DRUM lanes' untouched hits now play 127 (were 70–100 by the grid).
+  Gate unchanged: SHORT = LONG = 1/16 stays — Paul is deciding whether gate's maximum (NEXT) or a millisecond gate should be the default.
+- Tests that exercise walk mechanics now pin the old values explicitly (patterned grid, 70/100, S16); the default tests expect the new ones.

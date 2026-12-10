@@ -8,7 +8,7 @@ final class DrumRiffTests: XCTestCase {
     func testDefaults() {
         let l = EuclidLine()
         XCTAssertEqual(l.drumRiffInResolved, true)
-        XCTAssertEqual(l.drumRiffEveryResolved, .s16)
+        XCTAssertEqual(l.drumRiffEveryResolved, .step)   // VEL/GATE DEFAULTS (2026-12-10): STEP (was S16)
         XCTAssertEqual(l.drumRungLoResolved, 1, "Paul 2026-12-07: the full range by default")
         XCTAssertEqual(l.drumRungHiResolved, 8)
         XCTAssertEqual(l.swapRungLoResolved, 1)
@@ -21,7 +21,7 @@ final class DrumRiffTests: XCTestCase {
         // an old session (none of the fields present) round-trips to the defaults
         let back = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(EuclidLine()))
         XCTAssertEqual(back.drumRiffInResolved, true)
-        XCTAssertEqual(back.drumRiffEveryResolved, .s16)
+        XCTAssertEqual(back.drumRiffEveryResolved, .step)
     }
 
     // §6.2 the five units (4/4 ⇒ BAR = 16).

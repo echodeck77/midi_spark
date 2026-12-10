@@ -14678,8 +14678,8 @@ func euclideousDrumVelSetAccent(_ v: Int, level: Int, accent: Int) -> (level: In
 
 /// One walk, resolved — what the tab, the strip and the engine bake all read (DRUM = the riff's fields, KIT = kitRiff*).
 struct EuclideousDrumWalk: Equatable {
-    var direction: RiffDir = .forward, every: EuclideousDrumRiffEvery = .s16, length = 8, shift = 0, stride = 1, flip = false
-    var level = 70, accent = 100
+    var direction: RiffDir = .forward, every: EuclideousDrumRiffEvery = euclideousWalkEveryDefault, length = 8, shift = 0, stride = 1, flip = false
+    var level = euclideousVelMinDefault, accent = euclideousVelMaxDefault
     /// VELOCITY TAB V2 §2: `stepSixteenths` (the lane's step) is read on STEP, `hitOrdinal` on HIT; the time rates ignore both.
     func column(positionSixteenths p: Double, beatsPerBar: Double, stepSixteenths: Double = 1, hitOrdinal: Int64 = 0) -> Int {
         euclideousVelWalkColumn(ordinal: euclideousVelWalkOrdinal(every: every, positionSixteenths: p, beatsPerBar: beatsPerBar, stepSixteenths: stepSixteenths, hitOrdinal: hitOrdinal),
@@ -14717,8 +14717,15 @@ extension EuclidLine {
 // Pure, Foundation-only; the resolvers below allocate only on the main thread (the engine reads a baked SIMD8).
 
 /// §1.1 (GATE TAB ferry 2026-12-09 §1.1: four levels, was 1…8): the grid every new session and preset starts with — the velocity and gate grids alike.
-let euclideousVelocityGridDefault: [Int] = [4, 2, 3, 2, 4, 2, 3, 2]
-let euclideousGateGridDefault: [Int] = [4, 2, 3, 2, 4, 2, 3, 2]
+/// VEL/GATE DEFAULTS (Paul 2026-12-10): every column on the TOP row (was 4 2 3 2 4 2 3 2) — an untouched grid plays the walk's MAX (velocity) / LONG (gate).
+let euclideousVelocityGridDefault: [Int] = [4, 4, 4, 4, 4, 4, 4, 4]
+let euclideousGateGridDefault: [Int] = [4, 4, 4, 4, 4, 4, 4, 4]
+/// VEL/GATE DEFAULTS (Paul 2026-12-10): every velocity and gate walk advances one column per lane STEP (was S16).
+let euclideousWalkEveryDefault: EuclideousDrumRiffEvery = .step
+/// VEL/GATE DEFAULTS (Paul 2026-12-10): MIN (was LEVEL) and MAX (was ACCENT) start at the slider's ends, 1 and 127, on every part — DRUM (was 70/100),
+/// KIT (was 60/90), RIFF / STACK (were 127/127). With the top-row grid an untouched walk plays MAX = 127.
+let euclideousVelMinDefault = 1
+let euclideousVelMaxDefault = 127
 /// GATE TAB §1.1: the levels a grid column takes.
 let euclideousGridLevels = 4
 /// A stored four-level grid resolved — eight levels in 1…4; nil, a short array or a malformed level takes `def`'s value for that column.
@@ -14775,8 +14782,8 @@ func euclideousVelWalkStrideResolved(_ n: Int?) -> Int { max(1, min(7, n ?? 1)) 
 func euclideousVelResolved(_ v: Int?, _ def: Int) -> Int { max(1, min(127, v ?? def)) }
 /// §1.4 / 0.3 — Paul 2026-12-08, decision A: MELODIC LEVEL and ACCENT default 127/127. A fresh walk is flat 127, and × MIX VEL ÷ 127 returns the
 /// MIX VEL exactly, so every existing MELODIC session sounds as before (the ferry's interim 100/100 would have played 100 × 100 ÷ 127 = 79).
-let euclideousMelodicVelLevelDefault = 127
-let euclideousMelodicVelAccentDefault = 127
+let euclideousMelodicVelLevelDefault = euclideousVelMinDefault
+let euclideousMelodicVelAccentDefault = euclideousVelMaxDefault
 
 extension EuclidLine {
     /// §1.2: the DRUM walk on its OWN fields (EVERY stays `drumRiffEvery`).
@@ -14786,13 +14793,13 @@ extension EuclidLine {
     }
     /// §1.3: the MELODIC RIFF walk (riff notes).
     var riffVelWalk: EuclideousDrumWalk {
-        EuclideousDrumWalk(direction: euclideousVelWalkDirResolved(riffVelDirection), every: riffVelEvery ?? .s16, length: euclideousVelWalkLenResolved(riffVelLen),
+        EuclideousDrumWalk(direction: euclideousVelWalkDirResolved(riffVelDirection), every: riffVelEvery ?? euclideousWalkEveryDefault, length: euclideousVelWalkLenResolved(riffVelLen),
                            shift: euclideousVelWalkShiftResolved(riffVelShift), stride: euclideousVelWalkStrideResolved(riffVelStride), flip: riffVelFlip ?? false,
                            level: riffVelLevelResolved, accent: riffVelAccentResolved)
     }
     /// §1.3: the MELODIC STACK walk (stack notes).
     var stackVelWalk: EuclideousDrumWalk {
-        EuclideousDrumWalk(direction: euclideousVelWalkDirResolved(stackVelDirection), every: stackVelEvery ?? .s16, length: euclideousVelWalkLenResolved(stackVelLen),
+        EuclideousDrumWalk(direction: euclideousVelWalkDirResolved(stackVelDirection), every: stackVelEvery ?? euclideousWalkEveryDefault, length: euclideousVelWalkLenResolved(stackVelLen),
                            shift: euclideousVelWalkShiftResolved(stackVelShift), stride: euclideousVelWalkStrideResolved(stackVelStride), flip: stackVelFlip ?? false,
                            level: stackVelLevelResolved, accent: stackVelAccentResolved)
     }
@@ -15346,7 +15353,7 @@ extension EuclidLine {
         let k = EuclideousGateKeys.of(p)
         let lo = self[keyPath: k.long] ?? euclideousGateStopDefault
         let sh = min(self[keyPath: k.short] ?? euclideousGateStopDefault, lo)
-        let w = EuclideousDrumWalk(direction: euclideousVelWalkDirResolved(self[keyPath: k.direction]), every: self[keyPath: k.every] ?? .s16,
+        let w = EuclideousDrumWalk(direction: euclideousVelWalkDirResolved(self[keyPath: k.direction]), every: self[keyPath: k.every] ?? euclideousWalkEveryDefault,
                                    length: euclideousVelWalkLenResolved(self[keyPath: k.len]), shift: euclideousVelWalkShiftResolved(self[keyPath: k.shift]),
                                    stride: euclideousVelWalkStrideResolved(self[keyPath: k.stride]), flip: self[keyPath: k.flip] ?? false)
         return EuclideousGateWalk(walk: w, short: sh, long: lo)

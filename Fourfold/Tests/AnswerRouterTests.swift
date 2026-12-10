@@ -162,7 +162,7 @@ final class AnswerRouterTests: XCTestCase {
     func testATradeOntoADrumLanePlaysItsDrumWalk() {
         var st = borrowState()
         var lines = st.machines.first { $0.machineID == "gold" }!.paramsA.euclidLines!
-        lines[3].laneMode = .drum; lines[3].drumNote = 36; lines[3].drumVelLevel = 30; lines[3].drumVelAccent = 120; lines[3].velocityAbsolute = 100
+        lines[3].laneMode = .drum; lines[3].drumNote = 36; lines[3].drumVelLevel = 30; lines[3].drumVelAccent = 120; lines[3].velocityAbsolute = 100; lines[3].drumRiffEvery = .s16   // S16: the expectation below walks by sixteenths
         lines[3].ladderRoles = Array(repeating: .ghost, count: 8); lines[3].dyn = 0   // the old ladder: would scale a ranked strike
         lines[3].riffOutMask = 0b1000; lines[3].notesOutMask = 0b1000   // DRUM lanes default to output A since 599b2572; this test reads lane 4 on its own output D
         for i in st.machines.indices where st.machines[i].machineID == "gold" { st.machines[i].paramsA.euclidLines = lines }

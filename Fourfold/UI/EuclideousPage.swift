@@ -7134,7 +7134,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .frame(width: track.width, height: th)
             .offset(x: track.minX - touch.minX, y: track.minY - touch.minY)
             VStack(alignment: .leading, spacing: L.keyValueGap) {
-                Text(accentRow ? "ACCENT" : "LEVEL").font(.system(size: L.keyFont, weight: .heavy, design: .monospaced)).tracking(L.keyFont * 0.12)
+                Text(accentRow ? "MAX" : "MIN").font(.system(size: L.keyFont, weight: .heavy, design: .monospaced)).tracking(L.keyFont * 0.12)
                     .foregroundColor(Color(hex: 0x8A909A))
                 Text("\(value)").font(.system(size: L.valueFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
             }
@@ -7155,7 +7155,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .simultaneousGesture(TapGesture(count: 2).onEnded { reset() })
         .offset(x: touch.minX, y: touch.minY)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(velPartSpoken(line, kit: kit)) \(accentRow ? "accent" : "level")")   // §4.1
+        .accessibilityLabel("\(velPartSpoken(line, kit: kit)) \(accentRow ? "maximum" : "minimum")")   // VEL/GATE DEFAULTS: MIN / MAX (were LEVEL / ACCENT)   // §4.1
         .accessibilityValue("\(value)")
         .accessibilityAdjustableAction { dir in
             switch dir {
