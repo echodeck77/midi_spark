@@ -169,6 +169,7 @@ struct FourfoldRootView: View {
             if euclideousTestLane != nil { euclideousTestLane = nil; au?.setEuclideousTestLive(nil) }   // INPUTS TEST: a page that goes away stops its audition — the kernel must not keep auditioning with no UI to stop it
             au?.setEuclideousNotesAuditionLive(nil)   // NOTES AUDITION: a page that goes away releases any held-cell audition
             au?.setEuclideousDrumAuditionLive(nil)    // DRUM POOL HOLD: the same for a held POOL cell
+            au?.clearEuclideousDrumHolds()            // DRUM HOLD AND KIT TRIM §1.4: and for a held drum selector
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in appActive = false }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in appActive = true }
@@ -358,6 +359,8 @@ struct FourfoldRootView: View {
                                                    m.euclideousKitAudSeq &+= 1
                                                    au?.setEuclideousKitAudition(lane: lane, note: note, vel: vel, seq: m.euclideousKitAudSeq)
                                                },
+                                               onDrumHold: { lane, selector, note in au?.setEuclideousDrumHold(lane: lane, selector: selector, note: note) },   // DRUM HOLD AND KIT TRIM §1.4/§1.7: the held drum selector straight to the render thread (transient, never undone)
+                                               onEditStepEnded: { euclideousUndo.dropLastStepIfUnchanged(current: euclideousSnapshot()) },   // §1.6 / UNDO-6: a selector gesture that ended where it began is not a step
                                                onScrubHolds: { rc, rr, sr in au?.setEuclideousScrubHolds(riffColumn: rc, riffRank: rr, stackRank: sr) },   // Scrub ferry (2026-11-16): the three ribbon holds straight to the render thread (ephemeral)
                                                onSetLoopSpan: { lo, hi in au?.setEuclideousLoopSpan(lo: lo, hi: hi) },   // RIBBON SETTINGS §9: the loop span straight to the render thread (ephemeral)
                                                chordSets: euclideousChordSets, activeChordSet: euclideousActiveChordSet,

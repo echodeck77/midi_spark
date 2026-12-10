@@ -201,7 +201,7 @@ final class DrumKitTabCardTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(L.cells[0].width, EuclideousDrumKitCardMetrics.cellMinW, "\(name): cell width floor")
         }
         // the references: the natural layout fits without scaling (spare height below the outputs)
-        for (w, h) in [(CGFloat(360.67), CGFloat(229)), (367, 229.67)] {
+        for (w, h) in [(CGFloat(360.67), CGFloat(233)), (367, 233.67)] {   // the real reference card areas (were 4 pt short)
             let L = euclideousDrumKitCardLayout(width: w, height: h)
             XCTAssertLessThanOrEqual(L.naturalHeight, h, "the reference keeps the canvas proportions unscaled")
         }
@@ -230,9 +230,10 @@ final class DrumKitTabCardTests: XCTestCase {
 
     // 8. Colour: the kit chevrons are #6E7480 in every state; lane colour only on the pitch selector, the L mark and the following borders.
     func testColour() throws {
-        let cell = try Self.function("drumKitCell")
-        XCTAssertTrue(cell.contains("let chevCol = Color(hex: 0x6E7480)"))
-        XCTAssertFalse(cell.contains("chevCol = linked"), "never grey/lane by state")
+        // DRUM HOLD AND KIT TRIM (2026-12-10): the kit chevron moved to `kitCellChevron`, shared by the NOTE and VEL views — still #6E7480 in every state.
+        let cell = try Self.function("kitCellChevron")
+        XCTAssertTrue(cell.contains("stroke(Color(hex: 0x6E7480)"))
+        XCTAssertFalse(cell.contains("laneCol") || cell.contains("linked"), "never grey/lane by state")
         let dd = try Self.function("drumDropDown")
         XCTAssertTrue(dd.contains("laneCol.opacity(0.4)"), "following border at 40 %")
         let card = try Self.function("drumKitCard")
@@ -254,7 +255,7 @@ final class DrumKitTabCardTests: XCTestCase {
         return String(s[a.lowerBound..<b])
     }
     static func cardSource() throws -> String {
-        try ["drumKitCard", "drumCardSectionLabel", "drumKitOutputsRow", "drumDropDown", "drumMainSelector", "drumKitCell", "drumNoteStack"].map { try function($0) }.joined(separator: "\n")
+        try ["drumKitCard", "drumCardSectionLabel", "drumKitOutputsRow", "drumDropDown", "drumMainSelector", "drumKitCell", "drumNoteStack", "kitTrimSwitch", "kitCellChevron", "kitNoteCellBody", "kitTrimCellBody"].map { try function($0) }.joined(separator: "\n")
     }
 }
 

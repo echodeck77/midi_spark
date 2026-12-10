@@ -967,6 +967,8 @@ struct EuclideousPage: View {
     var onStackAudition: (Int, Int?) -> Void = { _, _ in }
     var onDrumPoolHold: (Int, Int?) -> Void = { _, _ in }   // DRUM POOL HOLD (2026-12-08): (lane, cell 0 = DRUM / 1-8 = kit rank) on touch-down, (lane, nil) on release
     var onKitAudition: (Int, Int, Int) -> Void = { _, _, _ in }   // KIT SOURCE §4.8: a one-shot editor audition (lane, note, final velocity)
+    var onDrumHold: (Int, Int?, Int) -> Void = { _, _, _ in }   // DRUM HOLD AND KIT TRIM §1.4: (lane, selector 0 = MAIN / 1–8 = kit rank, note) while held; (lane, nil, _) at lift
+    var onEditStepEnded: () -> Void = {}   // DRUM HOLD AND KIT TRIM §1.6: a selector gesture lifted — a step that ended where it began is dropped
     var onScrubHolds: (Int, Int, Int) -> Void = { _, _, _ in }   // Scrub ferry (2026-11-16): the three ribbon holds (riffColumn, riffRank, stackRank; 0 = none, 1-8) → the kernel live words
     var onSetLoopSpan: (Int, Int) -> Void = { _, _ in }   // RIBBON SETTINGS §9: the loop span (columns lo, hi; 0 = none) → the kernel live word
     // CHORDS GRID ferry (Paul 2026-10-24): independently-stored progressions ("tabs"), replacing the single
@@ -1805,8 +1807,25 @@ struct EuclideousPage: View {
     @AppStorage("fourfold.drumTemplateRecent") private var drumTemplateRecent: String = ""   // RECENT rows (app-wide, not the document)
     // DRUM KIT TAB §2.1: the KIT list has no RECENT rows any more (the "fourfold.drumKitRecent" key is simply no longer read).
     @State private var drumDropDownOpen: (lane: Int, kind: Int)? = nil   // DRUM KIT §4: the open drop-down (kind 0 TEMPLATE, 1 KIT). View state only.
-    @State private var kitCellScrub: (lane: Int, slot: Int, start: Int, note: Int, wrote: Bool)? = nil   // DRUM KIT §3.4: the compact selector being scrubbed
-    @State private var kitCellTask: Task<Void, Never>? = nil   // DRUM KIT §3.4: a held ‹ › repeat
+    // DRUM KIT §3.4: the compact selector being scrubbed, and a held ‹ › repeat — per lane (DRUM HOLD AND KIT TRIM §1.4: holds on different lanes run at once)
+    @State private var kitCellScrub: [Int: (slot: Int, start: Int, note: Int, wrote: Bool)] = [:]
+    @State private var kitCellTask: [Int: Task<Void, Never>] = [:]
+    // DRUM HOLD AND KIT TRIM (2026-12-10): §3.1 VEL lit per lane (view state: not saved, not undoable, NOTE on tab / mode change); §1.4 the held
+    // selector per lane (−1 none, 0 MAIN, 1–8 kit rank); §3.3 the trim scrub / hold-repeat per lane; the KIT card's main selector's own scrub state per lane.
+    @State private var kitTrimLit: [Bool] = [false, false, false, false]
+    @State private var drumHoldSel: [Int] = [-1, -1, -1, -1]
+    @State private var kitTrimScrub: [Int: (slot: Int, start: Int, value: Int, wrote: Bool)] = [:]
+    @State private var kitTrimTask: [Int: Task<Void, Never>] = [:]
+    @State private var kitMainScrubOn: [Bool] = [false, false, false, false]
+    @State private var kitMainScrubStart: [Int] = [0, 0, 0, 0]
+    @State private var kitMainScrubNote: [Int] = [0, 0, 0, 0]
+    @State private var kitMainScrubWrote: [Bool] = [false, false, false, false]
+    @State private var kitMainTask: [Int: Task<Void, Never>] = [:]
+    // The value a ‹ › hold-repeat has reached, per lane (main note, kit note, trim): the repeat's Task holds a copy of the page whose `lines`
+    // never update, so it must count from live @State, not re-read the document (it stalled after one step).
+    @State private var kitMainRepeat: [Int] = [0, 0, 0, 0]
+    @State private var kitNoteRepeat: [Int] = [0, 0, 0, 0]
+    @State private var kitTrimRepeat: [Int] = [0, 0, 0, 0]
     @State private var drumPoolPicked: [Int: Int] = [:]   // DRUM POOL §1.3: the POOL cell the DRUM selector edits (lane → −1 DRUM / 0…7 rank). View state: never saved, never undone, back to DRUM (absent) on a tab/mode change.
     private func closeOtherRiffPickerOverlays(except idx: Int) { stepsPickerLane = nil; restartEditorLane = nil; notesPickerOpen.removeAll() }   // §6.1: the picker replaces the tile/walk/MOVE area; close the other card overlays
     @State private var restartEditorOpenedFromRhythm = true   // RESTART UNITS: which tile opened the editor (VoiceOver focus goes to its section, and back to the tile on close)
@@ -1964,10 +1983,11 @@ struct EuclideousPage: View {
                     // `waiting` and, for a landed BACK, decide the tab (§6.6/§5.2); and §6.8, an external
                     // write deciding an undecided tab. Both triggers share ONE idempotent reconciliation
                     // function — see its own doc comment for why.
-                    .onChange(of: historyEpoch) { _ in euclideousRandomHistoryMoved() }
+                    .onChange(of: historyEpoch) { _ in euclideousRandomHistoryMoved(); drumHoldResetAll() }   // DRUM HOLD AND KIT TRIM §1.4: a session load (or undo / redo) ends every hold
                     .onChange(of: pendingRolls) { _ in euclideousRandomReconcile() }
                     .onChange(of: lines) { _ in euclideousRandomReconcile() }
                     .onChange(of: euclideousSessionIsDrum(lines)) { drum in   // RELEASE TABS: leave a tab the strip no longer shows (ALT when the session turns DRUM in release)
+                        drumHoldResetAll()   // DRUM HOLD AND KIT TRIM §1.4 / §3.1: a mode change ends every hold and puts the KIT section back on NOTE
                         let t = euclideousVisiblePageTab(pageTab, drum: drum, order: euclideousLaneStripOrder(drum: drum))
                         if t != pageTab { closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = t }   // review 2026-12-10: close what a tab change closes
                     }
@@ -2675,6 +2695,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         stepsPickerLane = nil; restartEditorLane = nil; notesPickerOpen.removeAll(); riffSourcePickerLane = nil; resetsStripOpen = nil   // AMEND 1 §3.7: a tab change closes an open value strip
         drumPoolPicked.removeAll()   // DRUM POOL §1.3: the picked POOL cell is view state — back to DRUM when the tab changes
         drumVelOpen = [0, 0, 0, 0]; drumGateOpen = [0, 0, 0, 0]   // ONE WALK OPEN (Paul 2026-12-10): VELOCITY / GATE always reopen on the levels, every walk closed
+        drumHoldResetAll()   // DRUM HOLD AND KIT TRIM §1.4 / §3.1: a tab change ends every hold and puts the KIT section back on NOTE
     }
     private func selectPageTab(_ tapped: EuclideousPageTab) {
         if harmonyOpen { closeHarmony() }   // HARMONY §4.2: a tab-strip tap closes the page, then does what it normally does
@@ -9933,13 +9954,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// ALT-DRUMS ferry (§6): the drum-note control's transient scrub/hold bindings, bundled so the ONE component serves the MODE drum row AND the ALT NOTE override. MODE + ALT-DRUM pass the `drum*` group (never co-visible); the ALT SWAP band passes the `swap*` group (the two ALT bands ARE co-visible, so they need separate state).
     struct DrumNoteRefs { var lane: Binding<Int?>; var startNote: Binding<Int>; var note: Binding<Int>; var wrote: Binding<Bool>; var task: Binding<Task<Void, Never>?> }
+    /// DRUM HOLD AND KIT TRIM §1.4: a selector's hold — `begin` at every touch event (true ⇒ this selector holds the lane; false ⇒ another does,
+    /// ignore the touch), `end` at lift / cancel.
+    struct DrumHoldHook { var begin: () -> Bool; var end: () -> Void }
     private var drumNoteRefsMain: DrumNoteRefs { DrumNoteRefs(lane: $drumScrubLane, startNote: $drumScrubStartNote, note: $drumScrubNote, wrote: $drumScrubWrote, task: $drumStepTask) }
     private var drumNoteRefsSwap: DrumNoteRefs { DrumNoteRefs(lane: $swapScrubLane, startNote: $swapScrubStartNote, note: $swapScrubNote, wrote: $swapScrubWrote, task: $swapStepTask) }
 
     /// §3.3 the field: `NUMBER NAME`, baseline-aligned, with the vertical scrub (12 pt/note) + the scrubbing fill. Generalised (ALT-DRUMS §6): `readOnly` dims it + kills touch (the ALT pill-off state); `live`/`onScrub`/`step` route to the drum note OR an ALT part's note. Fonts/sizes/colours/scrub/name unchanged ⇒ MODE is byte-identical.
     private func drumField(idx: Int, shown: Int, docNote: Int, laneCol: Color, scrubbing: Bool, readOnly: Bool = false, voLabel: String = "Drum note", key: String? = nil,
                            refs: DrumNoteRefs, live: @escaping () -> Int, onScrub: @escaping (Int, Bool) -> Void, step: @escaping (Int, Bool) -> Void,
-                           stacked: (note: CGFloat, name: CGFloat, line: CGFloat)? = nil) -> some View {
+                           stacked: (note: CGFloat, name: CGFloat, line: CGFloat)? = nil, hold: DrumHoldHook? = nil) -> some View {
         let off = euclideousDrumNoteOffTemplate(shown, set: laneTemplateSet(idx)) && !readOnly
         return Group {
             if let st = stacked {   // DRUM KIT TAB §3.2: the KIT tab's card — number over name, centred, §3.4's off-template look (no border, no dim)
@@ -9960,20 +9984,21 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .contentShape(Rectangle())
         .gesture(readOnly ? nil : DragGesture(minimumDistance: 0)
             .onChanged { v in
+                if let h = hold, !h.begin() { return }   // DRUM HOLD AND KIT TRIM §1.4: another selector of this lane holds — this touch is ignored until it lifts
                 if refs.lane.wrappedValue != idx { refs.lane.wrappedValue = idx; refs.startNote.wrappedValue = docNote; refs.note.wrappedValue = docNote; refs.wrote.wrappedValue = false }
                 let nn = euclideousDrumScrubNote(startNote: refs.startNote.wrappedValue, startY: v.startLocation.y, y: v.location.y, set: laneTemplateSet(idx))   // DRUM TEMPLATE ON HARMONY: step through the session template's notes (nil ⇒ free)
                 guard nn != refs.note.wrappedValue else { return }
                 refs.note.wrappedValue = nn
                 if nn != live() { onScrub(nn, !refs.wrote.wrappedValue); refs.wrote.wrappedValue = true }   // §2.2 live; §1.3 one undo step per drag (the caller's onScrub persists + auditions)
             }
-            .onEnded { _ in refs.lane.wrappedValue = nil })
+            .onEnded { _ in refs.lane.wrappedValue = nil; hold?.end() })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(voLabel)
         .accessibilityValue("\(shown), \(euclideousAccessibleNoteName(UInt8(shown), flatKey: false))")
         .accessibilityAdjustableAction { d in if !readOnly { step(d == .increment ? 1 : -1, true) } }
     }
     /// §3.3 a ‹ / › stepper: tap = ±1 (one undo step); hold repeats after 400 ms every 80 ms (one undo step from touch-down). Generalised like `drumField`.
-    private func drumChevron(idx: Int, left: Bool, laneCol: Color, readOnly: Bool = false, refs: DrumNoteRefs, step: @escaping (Int, Bool) -> Void) -> some View {
+    private func drumChevron(idx: Int, left: Bool, laneCol: Color, readOnly: Bool = false, refs: DrumNoteRefs, hold: DrumHoldHook? = nil, step: @escaping (Int, Bool) -> Void) -> some View {
         DrumSelectorChevron(left: left).stroke(laneCol, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
             .frame(width: 10, height: 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -9981,6 +10006,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .contentShape(Rectangle())
             .gesture(readOnly ? nil : DragGesture(minimumDistance: 0)
                 .onChanged { _ in
+                    if let h = hold, !h.begin() { return }   // DRUM HOLD AND KIT TRIM §1.4
                     guard refs.task.wrappedValue == nil else { return }
                     step(left ? -1 : 1, true)
                     refs.task.wrappedValue = Task { @MainActor in
@@ -9988,7 +10014,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         while !Task.isCancelled { step(left ? -1 : 1, false); try? await Task.sleep(nanoseconds: 80_000_000) }
                     }
                 }
-                .onEnded { _ in refs.task.wrappedValue?.cancel(); refs.task.wrappedValue = nil })
+                .onEnded { _ in refs.task.wrappedValue?.cancel(); refs.task.wrappedValue = nil; hold?.end() })
             .accessibilityElement(children: .ignore).accessibilityLabel(left ? "Note down" : "Note up").accessibilityAddTraits(.isButton)
     }
     /// §3.3 CONVERT DRUM TO KIT — two lines, filling the row; does what TO KIT did (one undo step).
@@ -10009,7 +10035,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let nn = euclideousDrumStepInSet(note: cur, up: delta > 0, set: laneTemplateSet(idx))   // DRUM TEMPLATE ON HARMONY: chevron steps through the template (off-template snaps in direction)
         guard nn != cur else { return }
         editStep(idx, newStep) { $0.drumNote = UInt8(nn) }
-        if !clock.playing { drumAudition(idx, nn) }
+        drumHoldNote(idx, 0, nn)   // DRUM HOLD AND KIT TRIM §1.4: the hold follows every note change
+        if !clock.playing { drumAudition(idx, nn, selector: 0) }
     }
     /// FILL · DRUMS §3.4 — a one-note step for the 3RD (fill-only) drum note from its ‹ › steppers / VoiceOver; clamps 0–127, a stopped step auditions.
     private func fillThirdStepNote(_ idx: Int, by delta: Int, newStep: Bool) {
@@ -10040,10 +10067,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         })
     }
     /// §2.4 the stopped audition — the new note once, at full velocity, through the lane's outputs (reusing the kit one-shot). DRUM LADDER: drumHigh is decode-only now, so the preview plays at 100.
-    private func drumAudition(_ idx: Int, _ note: Int) {
+    /// DRUM HOLD AND KIT TRIM §2.5: the main drum's and the kit's selectors pass `selector` (0 = MAIN at the DRUM MAX, 1–8 = kit rank at
+    /// its KIT MAX + trim); every other caller (FILL 3RD, the ALT band, …) keeps the built 100.
+    private func drumAudition(_ idx: Int, _ note: Int, selector: Int? = nil) {
         guard idx < lines.count else { return }
-        onKitAudition(idx, note, 100)
+        onKitAudition(idx, note, selector.map { euclideousDrumAuditionVelocity(drumKitLines, lane: idx, selector: $0) } ?? 100)
     }
+
 
     // MARK: - DRUM SWAP (ferry 2026-11-29) — the DRUM selector (filling), SWAP toggle + selector + HITS/OF/OFFSET, the pattern row, GRID
 
@@ -10087,6 +10117,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             pos(L.well, RoundedRectangle(cornerRadius: EuclideousDrumKitCardMetrics.wellRadius * L.k).fill(Color(hex: 0x18191C)).accessibilityHidden(true))
             pos(L.kitLabel, drumCardSectionLabel("KIT", spoken: "Kit", L: L))
             pos(L.kit, drumDropDown(idx, accent, value: euclideousDrumKitLabel(kl, lane: idx), following: kitFollow, mark: nil, L: L, kind: 1))
+            pos(L.kitSwitch, kitTrimSwitch(idx, L: L))   // DRUM HOLD AND KIT TRIM §3.1
             ForEach(0..<8, id: \.self) { s in pos(L.cells[s], drumKitCell(idx, slot: s, accent, L: L)) }
             pos(L.out, drumKitOutputsRow(idx, line, accent, L: L))
             if let open = drumDropDownOpen, open.lane == idx {
@@ -10237,62 +10268,171 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// DRUM KIT TAB §3.2 the main drum's pitch selector as built (scrub, steppers, audition, filtered by the DRUM template), restyled: fill
     /// control, radius 12, a 2 inner border of the lane colour, ‹ › in the lane colour, number (34) over name (17) centred, no key inside.
+    /// DRUM HOLD AND KIT TRIM §1.4: a touch on its field or either stepper holds the lane's main drum (the engine plays the note under the
+    /// finger, live); its scrub state is per lane so holds on different lanes run at once.
     private func drumMainSelector(_ idx: Int, _ line: EuclidLine, _ accent: Color, L: EuclideousDrumKitCardLayout) -> some View {
         let laneCol = lane100(accent), r = 12 * L.k
         let cur = Int(euclideousDrumNote(line, lane: idx))
-        let scrubbing = drumScrubLane == idx, shown = scrubbing ? drumScrubNote : cur
+        let li = max(0, min(3, idx))
+        let refs = DrumNoteRefs(lane: Binding(get: { kitMainScrubOn[li] ? idx : nil }, set: { kitMainScrubOn[li] = ($0 == idx) }),
+                                startNote: Binding(get: { kitMainScrubStart[li] }, set: { kitMainScrubStart[li] = $0 }),
+                                note: Binding(get: { kitMainScrubNote[li] }, set: { kitMainScrubNote[li] = $0 }),
+                                wrote: Binding(get: { kitMainScrubWrote[li] }, set: { kitMainScrubWrote[li] = $0 }),
+                                task: Binding(get: { kitMainTask[li] }, set: { kitMainTask[li] = $0 }))
+        let hook = DrumHoldHook(begin: { drumHoldBegin(idx, 0, note: idx < lines.count ? Int(euclideousDrumNote(lines[idx], lane: idx)) : cur) }, end: { drumHoldEnd(idx, 0) })
+        let scrubbing = kitMainScrubOn[li], shown = scrubbing ? kitMainScrubNote[li] : cur
+        // ‹ › (tap and hold-repeat): count from the repeat's own running note (see `kitMainRepeat`)
+        let chevronStep: (Int, Bool) -> Void = { d, ns in
+            if ns { kitMainRepeat[li] = idx < lines.count ? Int(euclideousDrumNote(lines[idx], lane: idx)) : cur }
+            let from = kitMainRepeat[li]
+            let nn = euclideousDrumStepInSet(note: from, up: d > 0, set: laneTemplateSet(idx))
+            guard nn != from else { return }
+            kitMainRepeat[li] = nn
+            editStep(idx, ns) { $0.drumNote = UInt8(nn) }
+            drumHoldNote(idx, 0, nn)
+            if !clock.playing { drumAudition(idx, nn, selector: 0) }
+        }
         return HStack(spacing: 0) {
-            drumChevron(idx: idx, left: true, laneCol: laneCol, refs: drumNoteRefsMain) { d, ns in drumStepNote(idx, by: d, newStep: ns) }.frame(width: max(28, 56 * L.k))
-            drumField(idx: idx, shown: shown, docNote: cur, laneCol: laneCol, scrubbing: scrubbing, voLabel: "Drum note", refs: drumNoteRefsMain,
+            drumChevron(idx: idx, left: true, laneCol: laneCol, refs: refs, hold: hook, step: chevronStep).frame(width: max(28, 56 * L.k))
+            drumField(idx: idx, shown: shown, docNote: cur, laneCol: laneCol, scrubbing: scrubbing, voLabel: "Drum note", refs: refs,
                       live: { idx < lines.count ? Int(euclideousDrumNote(lines[idx], lane: idx)) : cur },
-                      onScrub: { nn, ns in editStep(idx, ns) { $0.drumNote = UInt8(nn) }; if !clock.playing { drumAudition(idx, nn) } },
+                      onScrub: { nn, ns in editStep(idx, ns) { $0.drumNote = UInt8(nn) }; drumHoldNote(idx, 0, nn); if !clock.playing { drumAudition(idx, nn, selector: 0) } },
                       step: { d, ns in drumStepNote(idx, by: d, newStep: ns) },
-                      stacked: (L.noteFont, L.nameFont, 24 * L.k)).frame(maxWidth: .infinity)
-            drumChevron(idx: idx, left: false, laneCol: laneCol, refs: drumNoteRefsMain) { d, ns in drumStepNote(idx, by: d, newStep: ns) }.frame(width: max(28, 56 * L.k))
+                      stacked: (L.noteFont, L.nameFont, 24 * L.k), hold: hook).frame(maxWidth: .infinity)
+            drumChevron(idx: idx, left: false, laneCol: laneCol, refs: refs, hold: hook, step: chevronStep).frame(width: max(28, 56 * L.k))
         }
         .background(RoundedRectangle(cornerRadius: r).fill(Color(hex: 0x202125)))
-        .overlay(RoundedRectangle(cornerRadius: r).strokeBorder(laneCol, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: r).strokeBorder(laneCol, lineWidth: 2))   // DRUM KIT TAB 3.2's border — it IS §3.5's held look already (reported)
     }
 
-    /// §2.4 write kit note `slot`: a linked / following kit is copied first, then CUSTOM — one undo step per gesture (`newStep`).
+    // MARK: DRUM HOLD AND KIT TRIM (2026-12-10) — the hold (§1.4), NOTE | VEL (§3.1) and the trim selectors (§3.2–3.3)
+
+    /// §1.4 a touch on selector `sel` (0 = MAIN, 1–8 = kit rank) of lane `idx`: it holds the lane unless another selector already does.
+    private func drumHoldBegin(_ idx: Int, _ sel: Int, note: Int) -> Bool {
+        guard idx >= 0, idx < 4 else { return false }
+        if drumHoldSel[idx] == -1 { drumHoldSel[idx] = sel; onDrumHold(idx, sel, note) }
+        return drumHoldSel[idx] == sel
+    }
+    /// §1.4 the hold follows every note change of its own selector.
+    private func drumHoldNote(_ idx: Int, _ sel: Int, _ note: Int) {
+        guard idx >= 0, idx < 4, drumHoldSel[idx] == sel else { return }
+        onDrumHold(idx, sel, note)
+    }
+    /// §1.4 lift / cancel: the hold ends; §1.6 a gesture that ended where it began records nothing.
+    private func drumHoldEnd(_ idx: Int, _ sel: Int) {
+        guard idx >= 0, idx < 4, drumHoldSel[idx] == sel else { return }
+        drumHoldSel[idx] = -1
+        onDrumHold(idx, nil, 0)
+        onEditStepEnded()
+    }
+    /// §1.4 / §3.1 session load, mode change, tab change: every hold ends and every lane's KIT section goes back to NOTE.
+    private func drumHoldResetAll() {
+        for i in 0..<4 where drumHoldSel[i] >= 0 { onDrumHold(i, nil, 0) }
+        drumHoldSel = [-1, -1, -1, -1]
+        kitTrimLit = [false, false, false, false]
+        for t in kitTrimTask.values { t.cancel() }
+        kitTrimTask = [:]; kitTrimScrub = [:]
+    }
+
+    /// §2.4 (DRUM KIT) write kit note `slot`: a linked / following kit is copied first, then CUSTOM — one undo step per gesture (`newStep`).
+    /// DRUM HOLD AND KIT TRIM §1.4 the hold follows it; §2.5 stopped, the new note sounds once at the KIT MAX + this rank's trim.
     private func drumKitWrite(_ idx: Int, slot: Int, note: Int, newStep: Bool) {
         let n = UInt8(max(0, min(127, note)))
         onEditStep(newStep) { ls in
             guard idx >= 0, idx < ls.count else { return }
             ls = euclideousDrumEditKitNote(ls, lane: idx, slot: slot, note: n)   // DRUM KIT TAB §5.2: no session-template bridge
         }
-        if !clock.playing { onKitAudition(idx, Int(n), 100) }   // §3.4 each change sounds once with the transport stopped
+        drumHoldNote(idx, slot + 1, Int(n))
+        if !clock.playing { onKitAudition(idx, Int(n), euclideousDrumAuditionVelocity(drumKitLines, lane: idx, selector: slot + 1)) }
+    }
+    /// §1.3 / §3.3 write kit rank `slot`'s trim (one undo step per gesture); §2.5 stopped, the rank's note sounds once at its new velocity.
+    private func kitTrimWrite(_ idx: Int, slot: Int, trim: Int, newStep: Bool) {
+        let t = max(-euclideousKitTrimMax, min(euclideousKitTrimMax, trim))
+        guard idx >= 0, idx < lines.count, euclideousDrumEffectiveKitTrim(drumKitLines, lane: idx)[slot] != t else { return }
+        onEditStep(newStep) { ls in
+            guard idx >= 0, idx < ls.count else { return }
+            ls = euclideousDrumEditKitTrim(ls, lane: idx, slot: slot, trim: t)
+        }
+        if !clock.playing {
+            let note = Int(laneKit(idx)[slot])
+            onKitAudition(idx, note, euclideousKitTrimmedVelocity(lines[idx].kitVelAccentResolved, trim: t))
+        }
+    }
+
+    /// §3.1 NOTE | VEL in the KIT section's trailing half: a well (#202125, radius 12, padding 4), two equal segments 4 apart (radius 9), labels
+    /// 17 heavy 0.1 em; lit #ECECEE with ink #151518, unlit no fill #C9CAD0. NOTE lit to start. §4.1 two buttons, the selected trait on the lit one.
+    private func kitTrimSwitch(_ idx: Int, L: EuclideousDrumKitCardLayout) -> some View {
+        let vel = idx >= 0 && idx < 4 && kitTrimLit[idx]
+        let box = L.kitSwitch
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: L.switchRadius).fill(Color(hex: 0x202125)).frame(width: box.width, height: box.height).accessibilityHidden(true)
+            ForEach(0..<2, id: \.self) { i in
+                let seg = L.kitSegments[i], lit = (i == 1) == vel
+                Text(i == 0 ? "NOTE" : "VEL").font(.system(size: L.switchFont, weight: .heavy, design: .monospaced)).tracking(EuclideousDrumKitCardMetrics.switchTracking * L.switchFont)
+                    .foregroundColor(Color(hex: lit ? 0x151518 : 0xC9CAD0)).lineLimit(1)
+                    .frame(width: seg.width, height: seg.height)
+                    .background(RoundedRectangle(cornerRadius: L.segmentRadius).fill(lit ? Color(hex: 0xECECEE) : Color.clear))
+                    .contentShape(Rectangle())
+                    .onTapGesture { if idx >= 0 && idx < 4 && kitTrimLit[idx] != (i == 1) { kitTrimLit[idx] = (i == 1) } }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(i == 0 ? "Kit notes" : "Kit velocities")
+                    .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+                    .offset(x: seg.minX - box.minX, y: seg.minY - box.minY)
+            }
+        }
+        .frame(width: box.width, height: box.height, alignment: .topLeading)
     }
 
     /// DRUM KIT TAB §3.3 a kit selector: fill #202125, radius 10; ‹ › at the edges #6E7480 always (24 × 50 on the canvas); centred rank (9, #55565C),
     /// note (20), name (10); behaviour as DRUM KIT 3.4 (scrub vertically, step with ‹ ›), filtered by the KIT's template. §3.4 off-template look.
+    /// DRUM HOLD AND KIT TRIM: with VEL lit the same frame edits the rank's trim (§3.2–3.3); with NOTE lit a touch holds the lane on this
+    /// kit drum (§1.4), drawn with a 2 inner border of the lane colour while the transport runs (§3.5).
     private func drumKitCell(_ idx: Int, slot: Int, _ accent: Color, L: EuclideousDrumKitCardLayout) -> some View {
         let laneCol = lane100(accent)
+        let held = idx >= 0 && idx < 4 && drumHoldSel[idx] == slot + 1 && clock.playing
+        let body: AnyView = (idx >= 0 && idx < 4 && kitTrimLit[idx]) ? kitTrimCellBody(idx, slot: slot, laneCol: laneCol, L: L) : kitNoteCellBody(idx, slot: slot, laneCol: laneCol, L: L)
+        return body.overlay(held ? RoundedRectangle(cornerRadius: 10).strokeBorder(laneCol, lineWidth: 2) : nil)
+    }
+    private func kitCellChevron(_ left: Bool, dimmed: Bool, L: EuclideousDrumKitCardLayout) -> some View {
+        DrumSelectorChevron(left: left).stroke(Color(hex: 0x6E7480), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))   // §3.3 / §3.6 never the lane colour
+            .frame(width: max(5, 9 * L.k * 1.2), height: max(9, 16 * L.k * 1.2))
+            .frame(width: L.chevron.width, height: L.chevron.height).frame(maxHeight: .infinity)
+            .opacity(dimmed ? 0.42 : 1)
+            .contentShape(Rectangle())
+    }
+    /// The kit selector with NOTE lit — as built, plus the hold.
+    private func kitNoteCellBody(_ idx: Int, slot: Int, laneCol: Color, L: EuclideousDrumKitCardLayout) -> AnyView {
         let kit = laneKit(idx), set = laneKitTemplateSet(idx)
-        let scrubbing = kitCellScrub?.lane == idx && kitCellScrub?.slot == slot
-        let shown = scrubbing ? (kitCellScrub?.note ?? Int(kit[slot])) : Int(kit[slot])
+        let sc = kitCellScrub[idx]
+        let scrubbing = sc?.slot == slot
+        let shown = scrubbing ? (sc?.note ?? Int(kit[slot])) : Int(kit[slot])
         let off = euclideousDrumNoteOffTemplate(shown, set: set)
-        let chevCol = Color(hex: 0x6E7480)   // §3.3 / §3.6 never the lane colour
+        let sel = slot + 1
         func liveNote() -> Int { idx < lines.count ? Int(laneKit(idx)[slot]) : shown }
-        func step(_ up: Bool, _ ns: Bool) { drumKitWrite(idx, slot: slot, note: euclideousDrumStepInSet(note: liveNote(), up: up, set: laneKitTemplateSet(idx)), newStep: ns) }
+        func step(_ up: Bool, _ ns: Bool) {
+            if ns { kitNoteRepeat[idx] = liveNote() }   // a repeat counts from its own running note (`kitNoteRepeat`)
+            let from = kitNoteRepeat[idx]
+            let nn = euclideousDrumStepInSet(note: from, up: up, set: laneKitTemplateSet(idx))
+            guard nn != from else { return }   // a step that changes nothing writes nothing (it used to pin a following kit to CUSTOM at a set's end)
+            kitNoteRepeat[idx] = nn
+            drumKitWrite(idx, slot: slot, note: nn, newStep: ns)
+        }
         func chevron(_ left: Bool) -> some View {
-            DrumSelectorChevron(left: left).stroke(chevCol, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
-                .frame(width: max(5, 9 * L.k * 1.2), height: max(9, 16 * L.k * 1.2))
-                .frame(width: L.chevron.width, height: L.chevron.height).frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
+            kitCellChevron(left, dimmed: false, L: L)
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { _ in
-                        guard kitCellTask == nil else { return }
+                        guard drumHoldBegin(idx, sel, note: liveNote()) else { return }   // §1.4
+                        guard kitCellTask[idx] == nil else { return }
                         step(!left, true)
-                        kitCellTask = Task { @MainActor in
+                        kitCellTask[idx] = Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 400_000_000)
                             while !Task.isCancelled { step(!left, false); try? await Task.sleep(nanoseconds: 80_000_000) }
                         }
                     }
-                    .onEnded { _ in kitCellTask?.cancel(); kitCellTask = nil })
+                    .onEnded { _ in kitCellTask[idx]?.cancel(); kitCellTask[idx] = nil; drumHoldEnd(idx, sel) })
                 .accessibilityElement(children: .ignore).accessibilityLabel("Kit \(slot + 1) \(left ? "down" : "up")").accessibilityAddTraits(.isButton)
         }
-        return HStack(spacing: 0) {
+        return AnyView(HStack(spacing: 0) {
             chevron(true)
             VStack(spacing: 1) {
                 Text("\(slot + 1)").font(.system(size: L.cellRankFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x55565C)).lineLimit(1)
@@ -10302,22 +10442,87 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
-                    if !(kitCellScrub?.lane == idx && kitCellScrub?.slot == slot) { kitCellScrub = (idx, slot, Int(kit[slot]), Int(kit[slot]), false) }
-                    guard var sc = kitCellScrub else { return }
+                    guard drumHoldBegin(idx, sel, note: liveNote()) else { return }   // §1.4
+                    if kitCellScrub[idx]?.slot != slot { kitCellScrub[idx] = (slot, Int(kit[slot]), Int(kit[slot]), false) }
+                    guard var sc = kitCellScrub[idx] else { return }
                     let nn = euclideousDrumScrubNote(startNote: sc.start, startY: v.startLocation.y, y: v.location.y, set: laneKitTemplateSet(idx))
                     guard nn != sc.note else { return }
                     sc.note = nn
                     if nn != liveNote() { drumKitWrite(idx, slot: slot, note: nn, newStep: !sc.wrote); sc.wrote = true }
-                    kitCellScrub = sc
+                    kitCellScrub[idx] = sc
                 }
-                .onEnded { _ in kitCellScrub = nil })
+                .onEnded { _ in if kitCellScrub[idx]?.slot == slot { kitCellScrub[idx] = nil }; drumHoldEnd(idx, sel) })
             chevron(false)
         }
         .background(RoundedRectangle(cornerRadius: 10).fill(scrubbing ? laneCol.opacity(0.18) : Color(hex: 0x202125)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Kit \(slot + 1)")
         .accessibilityValue("\(shown), \(euclideousAccessibleNoteName(UInt8(max(0, min(127, shown))), flatKey: false))")
+        .accessibilityAdjustableAction { d in step(d == .increment, true) })
+    }
+    /// §3.2 / §3.3 the kit selector with VEL lit: the same frame, fill, radius and ‹ › (#6E7480); centred, the rank (9, heavy, #55565C), the
+    /// trim (20, heavy: "0" #6E7480, else "+3" / "−2" #F2F4F7) and the note line ("49 C♯2", 10, bold, #A3A4AA). No off-template look.
+    /// ‹ › step 1 and repeat on hold, a vertical drag scrubs 12 pt per step (up raises), ±40 with the steppers at 42% at the ends,
+    /// double-tap on the field sets 0. One undo step each. No hold (§1.5).
+    private func kitTrimCellBody(_ idx: Int, slot: Int, laneCol: Color, L: EuclideousDrumKitCardLayout) -> AnyView {
+        let trims = euclideousDrumEffectiveKitTrim(drumKitLines, lane: idx)
+        let sc = kitTrimScrub[idx]
+        let scrubbing = sc?.slot == slot
+        let shown = scrubbing ? (sc?.value ?? trims[slot]) : trims[slot]
+        let note = Int(laneKit(idx)[slot])
+        func liveTrim() -> Int { euclideousDrumEffectiveKitTrim(drumKitLines, lane: idx)[slot] }
+        func step(_ up: Bool, _ ns: Bool) {
+            if ns { kitTrimRepeat[idx] = liveTrim() }   // a repeat counts from its own running trim (`kitTrimRepeat`)
+            let from = kitTrimRepeat[idx], t = max(-euclideousKitTrimMax, min(euclideousKitTrimMax, from + (up ? 1 : -1)))
+            guard t != from else { return }   // ‹ at −40 / › at +40 do nothing
+            kitTrimRepeat[idx] = t
+            kitTrimWrite(idx, slot: slot, trim: t, newStep: ns)
+        }
+        func chevron(_ left: Bool) -> some View {
+            let atEnd = left ? shown <= -euclideousKitTrimMax : shown >= euclideousKitTrimMax
+            return kitCellChevron(left, dimmed: atEnd, L: L)
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard kitTrimTask[idx] == nil else { return }
+                        step(!left, true)
+                        kitTrimTask[idx] = Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 400_000_000)
+                            while !Task.isCancelled { step(!left, false); try? await Task.sleep(nanoseconds: 80_000_000) }
+                        }
+                    }
+                    .onEnded { _ in kitTrimTask[idx]?.cancel(); kitTrimTask[idx] = nil; onEditStepEnded() })
+                .accessibilityHidden(true)
+        }
+        return AnyView(HStack(spacing: 0) {
+            chevron(true)
+            VStack(spacing: 1) {
+                Text("\(slot + 1)").font(.system(size: L.cellRankFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x55565C)).lineLimit(1)
+                Text(euclideousKitTrimText(shown)).font(.system(size: L.cellNoteFont, weight: .heavy, design: .monospaced))
+                    .foregroundColor(Color(hex: shown == 0 ? 0x6E7480 : 0xF2F4F7)).lineLimit(1)
+                Text(euclideousKitTrimNoteLine(note)).font(.system(size: L.cellNameFont, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: 0xA3A4AA)).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    if kitTrimScrub[idx]?.slot != slot { kitTrimScrub[idx] = (slot, liveTrim(), liveTrim(), false) }
+                    guard var sc = kitTrimScrub[idx] else { return }
+                    let nt = euclideousKitTrimScrub(start: sc.start, startY: v.startLocation.y, y: v.location.y)
+                    guard nt != sc.value else { return }
+                    sc.value = nt
+                    if nt != liveTrim() { kitTrimWrite(idx, slot: slot, trim: nt, newStep: !sc.wrote); sc.wrote = true }
+                    kitTrimScrub[idx] = sc
+                }
+                .onEnded { _ in if kitTrimScrub[idx]?.slot == slot { kitTrimScrub[idx] = nil }; onEditStepEnded() })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { kitTrimWrite(idx, slot: slot, trim: 0, newStep: true) })   // §3.3 double-tap ⇒ 0, one undo step
+            chevron(false)
+        }
+        .background(RoundedRectangle(cornerRadius: 10).fill(scrubbing ? laneCol.opacity(0.18) : Color(hex: 0x202125)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(euclideousKitTrimSpokenLabel(slot: slot))
+        .accessibilityValue(euclideousKitTrimSpokenValue(trim: shown, note: note))
         .accessibilityAdjustableAction { d in step(d == .increment, true) }
+        .accessibilityAction(named: "Reset") { kitTrimWrite(idx, slot: slot, trim: 0, newStep: true) })
     }
 
     /// DRUM KIT TAB §3.4 a note number over its name, centred. Off-template: no border — the number #6E7480 and the name #55565C, with a

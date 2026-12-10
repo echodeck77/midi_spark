@@ -83,3 +83,14 @@ Ferry: `Docs/ferry-drum-hold-kit-trim.md`. Base: main `f12142c7`. R = Fourfold/E
 - **ANSWER TRADE notes on a drum lane:** not a kit rank, so no trim.
 - **REPEAT replays:** replay what the last main hit actually sent (the held drum, if held). They stop at the next hit, as built.
 
+
+## Found while building (reported)
+9. Note naming: the app names 60 C4 (DRUM CARD V2 §2.1, `euclideousNoteViewName`), so note 49 reads "49 C♯3", not the spec's "49 C♯2"; "127 G9" matches.
+   VoiceOver says "C sharp 3" accordingly.
+10. §3.5's held look (a 2 inner lane-colour border) is what the main selector already draws at all times (DRUM KIT TAB 3.2), so holding the main
+    selector shows no change; the kit cells gain the border while held and running.
+11. Spec test 2's "rank 8" is the old 8-level scale; since VELOCITY TAB V2 the grid has 4 levels, so the top column is level 4.
+12. Spec test 9's "100%" gate no longer exists (GATE TAB replaced gate % with SHORT / LONG stops); tested with NEXT and BAR.
+13. Pre-existing: a ‹ › hold-repeat re-read `lines` from inside its Task (a frozen copy of the page) and stalled after one step; fixed on the KIT
+    card, logged in pending tasks for the other steppers.
+14. The Release `--alloc` audit has no DRUM-lane document; the new path is allocation-free by construction only.

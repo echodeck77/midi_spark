@@ -84,6 +84,7 @@ final class Router {
         var group: Int32 = 0         // HOCKET §7.3: the note group this voice belongs to (1-based id into `groupCount`; 0 = none — every strike to an output of no lit rule)
         var deferClose = false       // HOCKET §7.3: a JOINABLE strike's in-window off waits for the end of the window (every lane has struck by then), so a second holder of the same key can still join it
         var rollOpenEnded = false    // GATE TAB: a NEXT hold whose roll record went out with no planned end (length ∞) but whose off an output-mute clamp made finite — it still owes the roll an END record when it closes on time
+        var kitAudition = false      // DRUM HOLD AND KIT TRIM §2.5: a one-shot audition note — the lane's next audition ends it first
         var endsOnNext = false       // GATE TAB §2.4 (2026-12-09): a plain Euclideous note — its PART's next note-on ends it (`euclideousEndPartHolds`). POLY / TIE / RING / RUN notes are not.
         var euclideousLegato = false // GATE FOLLOWS THE RHYTHM (2026-10-13 ferry): an IMMORTAL legato-held voice owned
                                      // entirely by reconcileEuclidLegato (its own stateless-per-tick reconcile, mirroring
@@ -113,6 +114,14 @@ final class Router {
     private var euclideousNotesAuditionOrder = EuclideousLitOrder()
     private var euclideousDrumAuditionLaneNow: Int = -1   // DRUM POOL HOLD (2026-12-08): the lane whose POOL cell is held (-1 = none) and the cell (0 = DRUM, 1-8 = kit rank)
     private var euclideousDrumAuditionCellNow: Int = 0
+    private var euclideousDrumHoldNow: UInt64 = 0   // DRUM HOLD AND KIT TRIM §1.4: the held selector per lane (Kernel's word, read once per window)
+    /// §1.4 the lane's hold: selector −1 = none, 0 = MAIN, 1–8 = kit rank; and its current note.
+    @inline(__always) private func euclideousDrumHoldOf(_ lane: Int) -> (selector: Int, note: Int) {
+        guard lane >= 0 && lane < 4 else { return (-1, 0) }
+        let w = (euclideousDrumHoldNow >> UInt64(lane * 16)) & 0xFFFF
+        return w & 0x8000 == 0 ? (-1, 0) : (Int((w >> 8) & 0x0F), Int(w & 0x7F))
+    }
+    private var euclideousStrikeIsKitAudition = false   // DRUM HOLD AND KIT TRIM §2.5: set while the audition strikes, stamped on its voices
     private var euclideousDrumAuditionWordPrev: UInt16 = 0
     /// MIX ROWS (2026-11-03): the POOL rank (1…8, 0 = none) of the strike being emitted — set by `strikeChord` / the echo-tail drain, read by `emitOneBus` for the roll record and stamped on the voice for its END record.
     private var euclideousStrikeRank: UInt8 = 0
@@ -1870,6 +1879,7 @@ final class Router {
         voices[slot].offSample = offSample
         voices[slot].onSample = onSample
         voices[slot].group = voiceGroup
+        voices[slot].kitAudition = euclideousStrikeIsKitAudition
         voices[slot].silent = silent
         voices[slot].machineIndex = currentMachineIndex   // §2 adoption identity (MACHINE-AND-FACE)
         voices[slot].alt = currentAlt
@@ -2444,8 +2454,12 @@ final class Router {
         let gate = max(Int64(1), Int64(fSampleRate * 0.12))
         var mReset = mask
         while mReset != 0 { let o = Int(mReset.trailingZeroBitCount); mReset &= mReset &- 1; euclideousOnsThisBeat[o] = 0 }   // fresh budget (stopped host freezes it)
-        let saveLane = euclideousStrikeLane, saveRank = euclideousStrikeRank
+        // DRUM HOLD AND KIT TRIM §2.5: first end any audition note still sounding from this lane (fixed scan, no allocation).
+        for i in 0..<voices.count where voices[i].active && voices[i].kitAudition && Int(voices[i].euclideousLane) == lane { closeVoice(i, atSample: windowStart, out: out) }
+        let saveLane = euclideousStrikeLane, saveRank = euclideousStrikeRank, saveEnds = euclideousStrikeEndsOnNext
         euclideousStrikeLane = Int8(lane)
+        euclideousStrikeIsKitAudition = true
+        euclideousStrikeEndsOnNext = false   // an audition is never ended by the part's next note (was the stale value of the last strike)
         euclideousStrikeRank = 0           // the UI passes the final velocity — do not re-scale by kitVel
         euclideousStrikeMuteBeat = fBeatPos
         let onS = windowStart, offS = onS &+ gate
@@ -2454,7 +2468,8 @@ final class Router {
         while m != 0 { let o = Int(m.trailingZeroBitCount); m &= m &- 1
             _ = emitOneOutput(o, part: 2 * lane, note: UInt8(max(0, min(127, note))), velocity: UInt8(max(1, min(127, vel))), onSample: onS, offSample: offS, windowEnd: windowEnd, out: out, onVoiceOpened: { _ in }, euclideousLegato: false)
         }
-        euclideousStrikeLane = saveLane; euclideousStrikeRank = saveRank
+        euclideousStrikeLane = saveLane; euclideousStrikeRank = saveRank; euclideousStrikeEndsOnNext = saveEnds
+        euclideousStrikeIsKitAudition = false
     }
     /// KIT SOURCE §4.8: the sample up to which a one-shot editor-preview voice is still ringing (Int64.min = none). The Kernel's stopped silence-invariant net reads this to exempt the preview.
     private(set) var euclideousKitAuditionOffSample: Int64 = Int64.min
@@ -2787,6 +2802,7 @@ final class Router {
                  euclideousTestLive: UInt16 = 0,   // INPUTS TEST (2026-11-08): 0 = none; 0x100 | lane auditioning its pool
                  euclideousKitAudWord: UInt32 = 0,   // KIT SOURCE §4.8: one-shot editor audition — seq(16)|lane(2)|vel(7)|note(7), played once per seq change
                  euclideousNotesAuditionLive: UInt16 = 0,   // NOTES AUDITION (2026-11-11): 0 = none; 0x100 | (lane<<4) | position — the held STACK cell, the lane's only lit note while held
+                 euclideousDrumHoldLive: UInt64 = 0,   // DRUM HOLD AND KIT TRIM §1.4: per lane 16 bits, 0x8000 | selector<<8 | note (selector 0 = MAIN, 1–8 = kit rank)
                  euclideousDrumAuditionLive: UInt16 = 0,   // DRUM POOL HOLD (2026-12-08): 0 = none; 0x100 | (lane<<4) | cell (0 = DRUM, 1-8 = kit rank) — every hit of the lane plays only the held pitch
                  euclideousRiffColumnHold: UInt8 = 0,   // Scrub ferry (2026-11-16): the three GLOBAL live holds — 0 = none, 1…8 (read once per window; substitute the note at every lane's hit)
                  euclideousRiffRankHold: UInt8 = 0,
@@ -2910,6 +2926,7 @@ final class Router {
         }
         // DRUM POOL HOLD (Paul 2026-12-08): the held DRUM-mode POOL cell (read in the drum block below). On any change — engage, move, release — end the affected lane's sounding notes now, so the held
         // pitch never sticks past the lift and the lane's own drums don't ring under it. Byte-identical when the word is 0 (no cut; the drum block takes its normal path).
+        euclideousDrumHoldNow = euclideousDrumHoldLive   // DRUM HOLD AND KIT TRIM §1.7: no cut on change — §2.6 a held note ends at its own off
         euclideousDrumAuditionLaneNow = (euclideousDrumAuditionLive & 0x100 != 0) ? Int((euclideousDrumAuditionLive >> 4) & 3) : -1
         euclideousDrumAuditionCellNow = Int(euclideousDrumAuditionLive & 0x0F)
         if euclideousDrumAuditionLive != euclideousDrumAuditionWordPrev {
@@ -4153,6 +4170,7 @@ final class Router {
                     // DRUM COUNT (ferry 2026-12-02) per-tick scratch (locals — reset each tick, no cross-tick leak): the source-side SWAP main-suppression (d>0), whether the target's source was a REST (MISSES ⇒ GHOST), the second-drum pitch slot, and the SOURCE's next-hit gap for the amd-2 demote.
                     var swapSuppressMainSrc = false, secondDrumIsRest = false
                     var secondDrumPitchIdx = -1
+                    var secondDrumSlot = -1   // DRUM HOLD AND KIT TRIM §2.1: the kit slot (0…7) the second drum's note was read from — its trim
                     var secondDrumSourceGap = 0.0
                     var pitchChanceSilent: UInt16 = 0   // DRUM GRID AMD 2 §7: bit j set ⇒ pitch j failed its drum/second CHANCE roll — its wire note-on/off is skipped (the counters + ECHO still saw it). Per-tick scratch; 0 ⇒ byte-identical.
                     if kitLane {
@@ -4214,9 +4232,10 @@ final class Router {
                             // (the count of fired second-drum targets since the rhythm origin), NOT swapNote. One lit rank ⇒ that rank's note every time.
                             let s = euclideousDrumStackStep(srcTick: srcTick, originTick: ph.originTickO, count: cnt, first: pk.first, mid: pk.mid, last: pk.last, missInner: mr.inner, missOuter: mr.outer,
                                                             mask: sMask, of: sOf, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
-                            let sn = Int(euclideousDrumStackNote(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex),
+                            let picked = euclideousDrumStackNoteRanked(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex),
                                                                  orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep,
-                                                                 lane: lineIndex, step: s))
+                                                                 lane: lineIndex, step: s)
+                            let sn = Int(picked.note); secondDrumSlot = picked.slot
                             if layer { layerSwapNote = sn } else { hitSwapWholeNote = sn }   // the second drum sounds at THIS target tick
                             secondDrumIsRest = src.isRest
                             secondDrumSourceGap = euclideousNextChainHitGapBeats(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: srcTick, cap: cycleLen * 4, chains: chains, legacySpanBeats: ladderSpanBeats)   // §2.6: the amd-2 demote reads the SOURCE's next-hit (= nextHitGapBeats when d == 0)
@@ -5353,6 +5372,12 @@ final class Router {
                                 let drumRank = Int(rkMain)   // the feed / NOTE VIEW / strip role-glyph rank (the MAIN drum)
                                 let drumBase = UInt8(clamping: velocityAbsolute)
                                 let drumNote = Int(euclideousKit.note(lane: lineIndex, rank: 0))   // the one drum note (all 8 ranks identical)
+                                // DRUM HOLD AND KIT TRIM §2.2/§2.3: a held selector changes only WHICH note the main drum sends (and, for a kit rank k, its
+                                // velocity: the KIT walk's value at this hit + kitTrim[k], then the main drum's MIX VEL). Everything above — walks, s, SWAP /
+                                // COUNT, FILL, RESETS — already ran untouched (§2.4). No hold ⇒ heldMain == drumNote and the velocity paths are unchanged.
+                                let hold = euclideousDrumHoldOf(lineIndex)
+                                let heldMain = hold.selector >= 0 ? hold.note : drumNote
+                                let heldKitVel: UInt8? = hold.selector >= 1 ? UInt8(clamping: euclideousDrumMixScaled(euclideousKitTrimmedVelocity(kVel, trim: euclideousKit.kitTrimOf(lineIndex, slot: hold.selector - 1)), mix: Int(altRiffVel))) : nil
                                 let secondNote = hitSwapWholeNote ?? layerSwapNote               // SWAP ⇒ the whole hit; LAYER ⇒ alongside; nil ⇒ no second drum this tick
                                 let mainReplaced = swapSuppressMainSrc || (hitSwapWholeNote != nil && isHit)   // §2.4: SWAP removes the main at the source (d>0) AND at a target holding a hit
                                 // DRUM GRID §3.4: while REPEAT is ON this lane stops producing its own hits — the division stream (above, before iterateTicks) replays the last struck hit instead. The walk/timeline still advanced (iterateTicks runs), so OFF resumes in place; the latch is NOT updated by a suppressed hit (it keeps the pre-REPEAT hit).
@@ -5367,7 +5392,7 @@ final class Router {
                                             addPitch(drumNote, vel: UInt8(clamping: euclideousDrumMixScaled(dVel, mix: Int(altRiffVel))), gate: gate, rank: 0)
                                         } else {
                                             let pool = euclideousKit.drumPoolOf(lineIndex)
-                                            if c - 1 < pool.count { addPitch(Int(pool[c - 1]), vel: UInt8(clamping: euclideousDrumMixScaled(kVel, mix: Int(altNotesVel))), gate: notesGate, notesLayer: true, rank: 0) }
+                                            if c - 1 < pool.count { addPitch(Int(pool[c - 1]), vel: UInt8(clamping: euclideousDrumMixScaled(euclideousKitTrimmedVelocity(kVel, trim: euclideousKit.kitTrimOf(lineIndex, slot: c - 1)), mix: Int(altNotesVel))), gate: notesGate, notesLayer: true, rank: 0) }
                                         }
                                         if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }
                                     }
@@ -5382,11 +5407,13 @@ final class Router {
                                             euclideousFillDrumHitNow = true   // §2.5: bypass the per-rank ladder role at emit (set forceGhostVel = 100 below; reset with it)
                                             // DRUM VELOCITY TAB §2.4: FILL MAIN / 3RD take the DRUM walk's velocity, FILL 2ND the KIT walk's, × the part's MIX VEL ÷ 127 (decision 2); rank 0 (no ladder). SWELL still rides strikeChord.
                                             let fMain = drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(dVel, mix: Int(altRiffVel))) : nrm
-                                            let fSecond = drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(kVel, mix: Int(altNotesVel))) : nrm
                                             switch pick {
-                                            case .main:   if riffOn  { addPitch(drumNote, vel: fMain, gate: gate, rank: rk) }                                                            // MAIN → RIFF part
+                                            case .main:   if riffOn  { addPitch(heldMain, vel: drumRiffIn ? (heldKitVel ?? fMain) : fMain, gate: gate, rank: rk) }   // DRUM HOLD §2.2/§2.3                                                            // MAIN → RIFF part
                                             case .third:  if riffOn  { addPitch(Int(euclideousKit.fillThird(lineIndex)), vel: fMain, gate: gate, rank: rk) }                              // THIRD (fill-only) → RIFF part
-                                            case .second: if notesOn, euclideousKit.drumPoolLitOf(lineIndex).contains(true) { addPitch(Int(euclideousDrumStackNote(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex), orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, step: 0)), vel: fSecond, gate: notesGate, notesLayer: true, rank: rkSecond) }  // DRUM POOL §6.2: the FILL 2ND plays the §2.3 note (step 0, no advance), not swapNote; SWAP range's rung; no flam/roll/MISSES. 2026-12-06: an EMPTY pool ⇒ the FILL 2ND is silent too.
+                                            case .second: if notesOn, euclideousKit.drumPoolLitOf(lineIndex).contains(true) {
+                                                let f2 = euclideousDrumStackNoteRanked(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex), orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, step: 0)
+                                                let fSecond = drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(euclideousKitTrimmedVelocity(kVel, trim: euclideousKit.kitTrimOf(lineIndex, slot: f2.slot)), mix: Int(altNotesVel))) : nrm   // DRUM HOLD AND KIT TRIM §2.1: FILL 2ND is a kit rank ⇒ its trim
+                                                addPitch(Int(f2.note), vel: fSecond, gate: notesGate, notesLayer: true, rank: rkSecond) }  // DRUM POOL §6.2: the FILL 2ND plays the §2.3 note (step 0, no advance), not swapNote; SWAP range's rung; no flam/roll/MISSES. 2026-12-06: an EMPTY pool ⇒ the FILL 2ND is silent too.
                                             }
                                             if !ph.rawIsHit { euclideousFillGapsCount[lineIndex] += 1 }   // §2.3 GAPS: count sounding base-rest slots so the non-hit cycle advances
                                         }
@@ -5397,14 +5424,15 @@ final class Router {
                                         // DRUM VELOCITY TAB §2.4 + decision 2: the DRUM walk's velocity × the RIFF part's MIX VEL (or its ALT VEL) ÷ 127.
                                         let mainVel:  UInt8 = drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(dVel, mix: Int(altRiffVel))) : UInt8(clamping: altRiffVel)
                                         let mainRank: UInt8 = drumRiffIn ? 0 : rk
-                                        if riffOn, isHit, !mainReplaced { addPitch(altRiffNote ?? drumNote, vel: mainVel, gate: altRiffGate ?? gate, rank: mainRank, altOuts: altRiffOut) }        // MAIN — PLAY DRUM (only on a real hit), on the RIFF part (riff VEL/GATE/emitters + NOTE)
+                                        let heldVel = altRiffNote == nil && drumRiffIn ? (heldKitVel ?? mainVel) : mainVel   // DRUM HOLD §2.3: an ALT NOTE override wins over a hold (that hit doesn't play drumNote)
+                                        if riffOn, isHit, !mainReplaced { addPitch(altRiffNote ?? heldMain, vel: heldVel, gate: altRiffGate ?? gate, rank: mainRank, altOuts: altRiffOut) }        // MAIN — PLAY DRUM (only on a real hit), on the RIFF part (riff VEL/GATE/emitters + NOTE)
                                         // MIX DRUMS §1.2/§1.3: the SECOND drum routes to the STACK part (`notesLayer` → notesBus/notesOutMask) and takes the STACK part's VEL (`notesVelocity`) + GATE (`notesGate`).
                                         // A fresh lane routes both parts to its own emitter with equal VEL/GATE ⇒ sounds as before; the solo/feed §1.4/§4.3 then separate the two drums by part for free. (No golden/stress doc is a drum lane ⇒ byte-identical.)
-                                        if let sn = secondNote, notesOn, sn >= 0 { secondDrumPitchIdx = pitchCount; addPitch(altNotesNote ?? Int(sn), vel: drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(kVel, mix: Int(altNotesVel))) : UInt8(clamping: altNotesVel), gate: altNotesGate ?? notesGate, notesLayer: true, rank: rkSecond, altOuts: altNotesOut) }   // SECOND — PLAY SWAP (DRUM RIFF §2.5/§2.7: the SWAP range's rung); same-pitch dedup/absorb collapses swapNote == drumNote on a fresh lane (§2.2); slot tracked for the flam/roll SOURCE gap + MISSES ghost
+                                        if let sn = secondNote, notesOn, sn >= 0 { secondDrumPitchIdx = pitchCount; addPitch(altNotesNote ?? Int(sn), vel: drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(altNotesNote == nil && secondDrumSlot >= 0 ? euclideousKitTrimmedVelocity(kVel, trim: euclideousKit.kitTrimOf(lineIndex, slot: secondDrumSlot)) : kVel, mix: Int(altNotesVel))) : UInt8(clamping: altNotesVel), gate: altNotesGate ?? notesGate, notesLayer: true, rank: rkSecond, altOuts: altNotesOut) }   // SECOND — PLAY SWAP (DRUM RIFF §2.5/§2.7: the SWAP range's rung); same-pitch dedup/absorb collapses swapNote == drumNote on a fresh lane (§2.2); slot tracked for the flam/roll SOURCE gap + MISSES ghost
                                         // FILL · DRUMS §2.6 LAND: on the LAND rejoin step a DRUM lane also strikes the fill-only third drum alongside the forced main (both ride the main's velocity treatment — role × the 1.3 land boost; exact ACCENT(dyn) deferred, §9.5). §2.4 same-pitch dedup collapses a third == main.
                                         if kitLane, euclideousFillLandThirdNow, riffOn { addPitch(Int(euclideousKit.fillThird(lineIndex)), vel: mainVel, gate: altRiffGate ?? gate, rank: mainRank, altOuts: altRiffOut) }
                                         if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }   // NOTE VIEW primary + the strip's role-glyph / strike feed
-                                        if riffOn, isHit, !mainReplaced, lineIndex < 4 { euclideousDrumRepeatNote[lineIndex] = altRiffNote ?? drumNote; euclideousDrumRepeatVel[lineIndex] = mainVel; euclideousDrumRepeatRank[lineIndex] = mainRank }   // §3.4: remember this hit for REPEAT (the MAIN only; carries the ALT override if active, and the velocity-only rung when riff IN)
+                                        if riffOn, isHit, !mainReplaced, lineIndex < 4 { euclideousDrumRepeatNote[lineIndex] = altRiffNote ?? heldMain; euclideousDrumRepeatVel[lineIndex] = heldVel; euclideousDrumRepeatRank[lineIndex] = mainRank }   // §3.4: remember this hit for REPEAT (the MAIN only; carries the ALT override if active, and the velocity-only rung when riff IN)
                                     }
                                 }
                             }

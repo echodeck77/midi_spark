@@ -439,6 +439,13 @@ struct EuclideousKitSnap: Equatable {
     var drumPoolLit: [[Bool]]  = [[], [], [], []]
     @inline(__always) func drumPoolOf(_ lane: Int) -> [UInt8] { lane >= 0 && lane < 4 ? drumPool[lane] : [] }
     @inline(__always) func drumPoolLitOf(_ lane: Int) -> [Bool] { lane >= 0 && lane < 4 ? drumPoolLit[lane] : [] }
+    // DRUM HOLD AND KIT TRIM (2026-12-10) §1.7/§2.1: each DRUM lane's EFFECTIVE eight kit trims (lane*8 + slot, −40…+40), baked with the
+    // effective kit in SnapshotBuilder's DRUM case. Empty ⇒ every trim 0 (byte-identical).
+    var kitTrim: [Int8] = []
+    @inline(__always) func kitTrimOf(_ lane: Int, slot: Int) -> Int {
+        let i = lane * 8 + slot
+        return (lane >= 0 && lane < 4 && slot >= 0 && slot < 8 && i < kitTrim.count) ? Int(kitTrim[i]) : 0
+    }
     // DRUM RIFF (ferry 2026-12-05): per DRUM lane the riff is a host-clock dynamics track. Baked in SnapshotBuilder's DRUM case.
     // `drumRiffIn` default true ⇒ the lane reads the riff; OUT (false) ⇒ the INTENSITY/VARIATION path exactly as before.
     var drumRiffIn:    [Bool] = [true, true, true, true]

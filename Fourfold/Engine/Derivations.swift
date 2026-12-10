@@ -14399,6 +14399,28 @@ func euclideousDrumEffectiveKitTrim(_ lines: [EuclidLine], lane: Int, depth: Int
     if depth < 4, let n = euclideousDrumKitSourceLane(lines, lane: lane) { return euclideousDrumEffectiveKitTrim(lines, lane: n, depth: depth + 1) }
     return lines[lane].kitTrimResolved
 }
+/// DRUM HOLD AND KIT TRIM §2.5: the stopped audition's velocity for a selector — MAIN (0) at the DRUM walk's ACCENT (MAX), kit rank k
+/// (1–8) at clamp(the KIT walk's ACCENT + kitTrim[k], 1, 127). The KIT walk's ACCENT is the lane's own (the walks aren't shared by a link).
+func euclideousDrumAuditionVelocity(_ lines: [EuclidLine], lane: Int, selector: Int) -> Int {
+    guard lane >= 0 && lane < lines.count else { return 100 }
+    let l = lines[lane]
+    guard selector >= 1 && selector <= 8 else { return max(1, min(127, l.drumVelAccentResolved)) }
+    return euclideousKitTrimmedVelocity(l.kitVelAccentResolved, trim: euclideousDrumEffectiveKitTrim(lines, lane: lane)[selector - 1])
+}
+/// DRUM HOLD AND KIT TRIM §3.2: a trim as shown — "0", "+3", "−2" (a true minus sign, U+2212).
+func euclideousKitTrimText(_ t: Int) -> String { t == 0 ? "0" : (t > 0 ? "+\(t)" : "\u{2212}\(-t)") }
+/// §3.2 the note line under a trim: number and name together, "49 C♯2".
+func euclideousKitTrimNoteLine(_ note: Int) -> String { "\(note) " + euclideousNoteViewName(UInt8(max(0, min(127, note))), flatKey: false) }
+/// §3.3 a vertical drag on a trim: one step per the note scrub's distance (12 pt), up raises, clamped to ±40.
+func euclideousKitTrimScrub(start: Int, startY: CGFloat, y: CGFloat) -> Int {
+    max(-euclideousKitTrimMax, min(euclideousKitTrimMax, start + Int(((startY - y) / 12).rounded())))
+}
+/// §4.2 VoiceOver: "Kit drum 8 velocity trim", value "plus 3, note 49, C sharp 2" ("0, note …" at zero).
+func euclideousKitTrimSpokenLabel(slot: Int) -> String { "Kit drum \(slot + 1) velocity trim" }
+func euclideousKitTrimSpokenValue(trim t: Int, note: Int) -> String {
+    let v = t == 0 ? "0" : (t > 0 ? "plus \(t)" : "minus \(-t)")
+    return "\(v), note \(note), " + euclideousAccessibleNoteName(UInt8(max(0, min(127, note))), flatKey: false)
+}
 /// DRUM HOLD AND KIT TRIM §1.1: the trim range, ±40 velocity.
 let euclideousKitTrimMax = 40
 /// §2.1 (pure): a note played from kit rank k plays clamp(v + kitTrim[k], 1, 127), v being the KIT walk's velocity (DRUM VELOCITY TAB 2.2).
@@ -14574,6 +14596,9 @@ func euclideousDrumEditKitTrim(_ lines: [EuclidLine], lane: Int, slot: Int, trim
 struct EuclideousDrumKitCardLayout {
     var drumLabel: CGRect = .zero, template: CGRect = .zero, drum: CGRect = .zero
     var well: CGRect = .zero, kitLabel: CGRect = .zero, kit: CGRect = .zero
+    // DRUM HOLD AND KIT TRIM §3.1: NOTE | VEL in the KIT section's trailing half — the well, its two segments, their radii and label size.
+    var kitSwitch: CGRect = .zero, kitSegments: [CGRect] = []
+    var switchRadius: CGFloat = 12, segmentRadius: CGFloat = 9, switchFont: CGFloat = 9
     var cells: [CGRect] = []
     var out: CGRect = .zero
     var k: CGFloat = 1                      // width / 682
@@ -14594,6 +14619,10 @@ enum EuclideousDrumKitCardMetrics {
     static let labelFont: CGFloat = 11, labelTracking: CGFloat = 0.18, valueFont: CGFloat = 18, valueTracking: CGFloat = 0.04, markFont: CGFloat = 12
     static let noteFont: CGFloat = 34, nameFont: CGFloat = 17, cellRankFont: CGFloat = 9, cellNoteFont: CGFloat = 20, cellNameFont: CGFloat = 10
     static let typeFloor: CGFloat = 9, rankFloor: CGFloat = 8, labelRowFloor: CGFloat = 11
+    // DRUM HOLD AND KIT TRIM §3.1: the NOTE | VEL switch — well radius 12, padding 4, segments 4 apart, radius 9, labels 17 heavy 0.1 em.
+    static let switchRadius: CGFloat = 12, switchPad: CGFloat = 4, segmentGap: CGFloat = 4, segmentRadius: CGFloat = 9, switchFont: CGFloat = 17, switchTracking: CGFloat = 0.1
+    /// Monospaced width of `text` at `font` with `tracking` em (0.6 em advance), for the no-clip checks.
+    static func textWidth(_ text: String, font: CGFloat, tracking: CGFloat = 0) -> CGFloat { CGFloat(text.count) * font * (0.6 + tracking) }
     static let cellMinW: CGFloat = 44, cellMinH: CGFloat = 32, rowMinH: CGFloat = 32, tokenMinPt: CGFloat = 16
     /// "DRUM OUTPUT" / "KIT OUTPUT" width in the label face at `font` (monospaced advance 0.6 em + 0.18 em tracking).
     static func outLabelWidth(_ text: String, font: CGFloat) -> CGFloat { CGFloat(text.count) * font * (0.6 + labelTracking) }
@@ -14623,7 +14652,12 @@ func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> Euclide
     let wellTop = y, pad = M.wellPad * k, innerW = W - 2 * pad
     y += h[4]
     L.kitLabel = CGRect(x: pad, y: y, width: innerW, height: h[5]); y += h[5] + h[6]
-    L.kit = CGRect(x: pad, y: y, width: (innerW - M.halfGap * k) / 2, height: h[7]); y += h[7] + h[8]
+    L.kit = CGRect(x: pad, y: y, width: (innerW - M.halfGap * k) / 2, height: h[7])
+    L.kitSwitch = CGRect(x: L.kit.maxX + M.halfGap * k, y: y, width: L.kit.width, height: h[7])   // §3.1 the trailing half
+    let sp = M.switchPad * k, sg = M.segmentGap * k, segW = max(1, (L.kitSwitch.width - 2 * sp - sg) / 2)
+    L.kitSegments = (0..<2).map { i in CGRect(x: L.kitSwitch.minX + sp + CGFloat(i) * (segW + sg), y: y + sp, width: segW, height: max(1, h[7] - 2 * sp)) }
+    L.switchRadius = M.switchRadius * k; L.segmentRadius = M.segmentRadius * k; L.switchFont = max(M.typeFloor, M.switchFont * k)
+    y += h[7] + h[8]
     let cw = max(1, (innerW - M.cellGap * k * 3) / 4), ch = h[9]
     for r in 0..<2 { for c in 0..<4 {
         L.cells.append(CGRect(x: pad + CGFloat(c) * (cw + M.cellGap * k), y: y + CGFloat(r) * (ch + h[10]), width: cw, height: ch))
@@ -14643,6 +14677,11 @@ func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> Euclide
     if ch < M.cellMinH { L.floors.append("cell height \(ch) < \(M.cellMinH)") }
     if h[2] < M.rowMinH { L.floors.append("row height \(h[2]) < \(M.rowMinH)") }
     if L.token < M.tokenMinPt { L.floors.append("token \(L.token) < \(M.tokenMinPt)") }
+    // DRUM HOLD AND KIT TRIM §3.8: nothing clipped — NOTE / VEL in a segment; "−40" (the trim) and "127 G9" (the note line) in a cell's centred column.
+    if let seg = L.kitSegments.first, M.textWidth("NOTE", font: L.switchFont, tracking: M.switchTracking) > seg.width { L.floors.append("NOTE clips its segment \(seg.width)") }
+    let column = cw - 2 * L.chevron.width
+    if M.textWidth("−40", font: L.cellNoteFont) > column { L.floors.append("trim clips: column \(column)") }
+    if M.textWidth("127 G9", font: L.cellNameFont) > column { L.floors.append("note line clips: column \(column)") }
     return L
 }
 

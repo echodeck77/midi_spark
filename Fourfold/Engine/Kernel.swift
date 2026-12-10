@@ -95,6 +95,17 @@ final class Kernel {
     /// DRUM POOL HOLD (Paul 2026-12-08): while a DRUM-mode POOL cell is HELD, that lane's every rhythm hit plays ONLY the held pitch — the main drum on the DRUM part's outputs, a kit drum on the KIT part's.
     /// 0 = none; 0x100 | (lane << 4) | cell (0 = DRUM, 1-8 = kit rank). Same plain main-writes/render-reads hand-off; the Router cuts the lane's sounding notes on every change.
     private var euclideousDrumAuditionLive: UInt16 = 0
+    /// DRUM HOLD AND KIT TRIM (2026-12-10) §1.4/§1.7: the held drum selector per lane — 16 bits per lane (lane·16): 0 = none, else
+    /// 0x8000 | (selector << 8) | note (selector 0 = MAIN, 1–8 = kit rank). Transient (never saved / undone); same plain main-writes /
+    /// render-reads hand-off as the other holds; the Router never cuts voices on a change (§2.6: a held note ends at its own off).
+    private var euclideousDrumHoldLive: UInt64 = 0
+    func setEuclideousDrumHold(lane: Int, selector: Int?, note: Int) {
+        guard lane >= 0 && lane < 4 else { return }
+        let sh = UInt64(lane * 16)
+        let v: UInt64 = selector.map { 0x8000 | (UInt64(max(0, min(8, $0))) << 8) | UInt64(max(0, min(127, note))) } ?? 0
+        euclideousDrumHoldLive = (euclideousDrumHoldLive & ~(0xFFFF << sh)) | (v << sh)
+    }
+    func clearEuclideousDrumHolds() { euclideousDrumHoldLive = 0 }
     func setEuclideousDrumAuditionLive(_ v: (lane: Int, cell: Int)?) { euclideousDrumAuditionLive = v.map { 0x100 | UInt16(($0.lane & 3) << 4) | UInt16(max(0, min(8, $0.cell))) } ?? 0 }
     /// RANDOM MODE ferry (§6.1/§6.3): one pending THROW/TWEAK/BACK/hold override per (lane, tab) — §6.1's
     /// "one slot per card tab," so a lane may have up to 3 in flight at once — carrying the beat each takes
@@ -588,6 +599,7 @@ final class Kernel {
                         euclideousTestLive: euclideousTestLive,
                         euclideousKitAudWord: euclideousKitAudWord,
                         euclideousNotesAuditionLive: euclideousNotesAuditionLive,
+                        euclideousDrumHoldLive: euclideousDrumHoldLive,
                         euclideousDrumAuditionLive: euclideousDrumAuditionLive,
                         euclideousRiffColumnHold: euclideousRiffColumnHold,
                         euclideousRiffRankHold: euclideousRiffRankHold,

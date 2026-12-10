@@ -2603,3 +2603,11 @@ Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-fin
 - Follow-up: lane lock does not cover the gate fields (nor the velocity fields — same open DECIDE).
 - Follow-up: the note roll ignores ALT GATE; the DEBUG-only Compact layout truncates strip labels at ten tabs.
 - Follow-up: the stop list's order is SHORT→LONG by index, but every dotted value is longer than the next triplet (1/32. > 1/16T) and BAR can be shorter than 1/2. in 2/4 — so SHORT ≤ LONG by index can still be SHORT > LONG in beats, and the level spread then runs backwards. Enforce by beats, or reorder the stops?
+
+## DRUM HOLD AND KIT TRIM (2026-12-10) — landed on main
+- DECIDE: a held KIT drum takes the DRUM part's MIX VEL (it replaces a main-drum note, on the riff mask); the alternative is the KIT part's.
+- DECIDE: the main selector already carries DRUM KIT TAB 3.2's 2 lane-colour border, so §3.5's held look adds nothing visible there (only the kit cells change). A thicker or brighter held border?
+- Follow-up (latent, untouched): every DRUM-lane pitch reaches the KIT SOURCE stage as rank 8 (the `addPitch` fallback), so `kit.vel[lane*8+7]` (ladder rank 8, ROLL ⇒ 100) scales it — harmless at the default; a ladder edit on rank 8 would change every drum's velocity.
+- Follow-up: the main selector on OTHER cards (the old MODE drum row, FILL 3RD, ALT NOTE) still shares one scrub state across lanes and auditions at 100 — out of this ferry's scope.
+- Follow-up: the MUTE roll's predicted drum notes don't show a held drum (played notes do).
+- Follow-up (found 2026-12-10, pre-existing): every other ‹ › hold-repeat built on `drumChevron` (FILL 3RD, the ALT NOTE bands, the old MODE row) re-reads `lines` from inside its repeat Task — a copy of the page that never updates — so a held stepper stalls one step past where it started. Fixed on the KIT card only (running value in @State: `kitMainRepeat` / `kitNoteRepeat` / `kitTrimRepeat`); the same fix applies to the others.

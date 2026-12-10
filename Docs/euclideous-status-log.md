@@ -13269,3 +13269,23 @@ InputsGolden, HocketGolden, MutationOracle, PortsStress fuzz ×2), plus the test
   thumb or outside the band behaves as before (move / jump). A full range (1…127, the default) can't move.
 - Grid buttons: the tile takes the real VEL · GATE grid's shape (`euclideousVelGateTileAspect` ≈ 3.34 : 1 at the panel reference; was 59 × 30 ≈ 2 : 1) —
   30 tall × ≈100 wide, shrinking with its aspect kept only when the column is narrower than tile + 16. Proof: `RangeDragTests`, `VelocityTabV2LayoutTests`.
+
+**2026-12-10 — DRUM HOLD AND KIT TRIM (Paul's ferry of 2026-12-09; text `Docs/ferry-drum-hold-kit-trim.md`, findings
+`Docs/drum-hold-kit-trim-findings.md`).** Holding a drum selector on the KIT card (the strip's POOL tab in DRUM mode) while the transport runs
+plays that drum on the lane's hits, live; each kit drum gets a velocity trim set from a NOTE | VEL switch.
+- **Trims:** `EuclidLine.kitTrim` (8 × −40…+40, nil ⇒ 0). They belong to the kit: `euclideousDrumEffectiveKitTrim` follows the kit's source lane
+  (leader / LANE n) exactly as the notes do; note edits, link pins and link settlement copy them; a KIT template load resets them. A trim edit on
+  a follower copies notes + trims and sets kitTouched without reading CUSTOM (`euclideousDrumEditKitTrim`). Engine: `clamp(KIT walk velocity +
+  trim[k], 1, 127)` before MIX VEL wherever a kit rank is known — swap / layer (`euclideousDrumStackNoteRanked` names the slot), FILL 2ND, POOL HOLD
+  cells; ratchet / echo copies inherit it. Baked in `EuclideousKitSnap.kitTrim`. Main drum, FILL 3RD, ALT NOTE overrides and ANSWER TRADE untrimmed.
+- **Hold:** `Kernel.euclideousDrumHoldLive` (16 bits per lane: selector 0 MAIN / 1–8 kit rank + note), read once per window. It changes only the
+  main-drum pitch (MAIN, FILL MAIN, LAND, the REPEAT latch; ALT unless an ALT NOTE override) and, for a kit rank, its velocity (KIT walk + trim, then
+  the DRUM part's MIX VEL). Walks, s, SWAP / COUNT, FILL run untouched; no voice cut on change (a held note ends at its own off).
+- **Audition (stopped):** the lane's previous audition note is ended first (`Voice.kitAudition`); MAIN at the DRUM MAX, kit k at KIT MAX + trim
+  (`euclideousDrumAuditionVelocity`); a trim change sounds its rank once. The audition no longer inherits a stale GATE TAB `endsOnNext`.
+- **Card:** NOTE | VEL in the KIT section's trailing half (`kitSwitch` / `kitSegments` in `euclideousDrumKitCardLayout`); VEL turns the eight
+  selectors into trims ("+3" / "−2", the note line "49 C♯3"); per-lane scrub / repeat state so holds on different lanes run at once; a selector
+  gesture that ends where it began records no undo step (`onEditStepEnded` → `dropLastStepIfUnchanged`); the kit ‹ › no longer writes a no-op step
+  (it pinned a following kit to CUSTOM).
+- Proofs: `KitTrimTests`, `DrumHoldEngineTests` (incl. a 40-seed hold / trim fuzz on its own RNG), `KitTrimCardTests`; golden, golden-events and
+  golden-keep SAME; Release `--alloc` PASS (0) — but no harness document has a DRUM lane, so the new path is allocation-free by construction (fixed arrays, tuples, a 256-slot scan), not by measurement.

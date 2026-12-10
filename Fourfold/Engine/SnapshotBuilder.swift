@@ -545,6 +545,7 @@ enum SnapshotBuilder {
             if kitLanes.prefix(4).contains(where: { $0.euclideousFixedLane }) {
                 var kit = EuclideousKitSnap()
                 kit.notes = [UInt8](repeating: 0, count: 32); kit.vel = [UInt8](repeating: 100, count: 32); kit.roles = [UInt8](repeating: 0, count: 32)
+                kit.kitTrim = [Int8](repeating: 0, count: 32)   // DRUM HOLD AND KIT TRIM §1.7: fixed 32, filled per DRUM lane below
                 for (li, l) in kitLanes.prefix(4).enumerated() {   // KIT CARD V2 §2.1: a following lane's effective kit is baked upstream in `euclideousLinesResolved`, so `l.kitNotesResolved` is already the session default
                     kit.on[li] = l.euclideousFixedLane
                     // DRUM / KIT fill this lane's snapshot: KIT → the 8 kit notes + per-rank kitVel; DRUM → one note (×8) + the velocity ramp. The Router reads `kitSnap` uniformly (pitch bypass, §3.1 scale, §3.4 dedup, fillKitPool, audition all unchanged).
@@ -584,6 +585,7 @@ enum SnapshotBuilder {
                         kit.kitDir[li] = kw.direction; kit.kitEvery[li] = kw.every; kit.kitLen[li] = kw.length
                         kit.kitShift[li] = kw.shift; kit.kitStride[li] = kw.stride; kit.kitFlip[li] = kw.flip
                         // DRUM POOL (ferry 2026-12-05 §1.1): the lane's 8-drum pool + lit flags — the second drum's note is ORDER's pick over the lit ranks (euclideousDrumStackNote), replacing swapNote.
+                        for (s, t) in euclideousDrumEffectiveKitTrim(drumKitLanes, lane: li).enumerated() where s < 8 { kit.kitTrim[li * 8 + s] = Int8(t) }   // DRUM HOLD AND KIT TRIM §1.3: the trims ride with the effective kit
                         kit.drumPool[li]      = euclideousDrumEffectiveKit(drumKitLanes, lane: li)   // DRUM KIT ferry §2.3: the lane's EFFECTIVE kit (own, LANE n link or the leader's), its template per lane — baked on the main thread
                         kit.drumPoolLit[li]   = l.drumPoolLitResolved(lane: li, template: euclideousDrumEffectiveKitTemplate(drumKitLanes, lane: li))   // DRUM KIT TAB: the lit default follows the KIT's template   // §2.8 lit is the lane's own
                         kit.swapNote[li] = l.swapNoteResolved(lane: li)   // FILL · DRUMS §2.5: the SECOND drum's note is the lane's swap note — baked here (not only under `swapOnResolved`) so a fill that lights 2ND sounds even with the SWAP feature off. Idempotent with the swapOn block below; the normal second-drum path still only reads it when swapOn.

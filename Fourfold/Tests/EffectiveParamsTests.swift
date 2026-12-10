@@ -868,6 +868,7 @@ final class EffectiveParamsTests: XCTestCase {
         l.swapMissInner = true; l.swapMissOuter = false   // DRUM COUNT AMENDMENT 2: MISSES INNER / OUTER
         l.drumTemplate = "tr909"; l.drumTemplateLink = 2; l.drumKitID = "custom"; l.drumKitLink = 1; l.drumKitTouched = true; l.drumTemplateTouched = true   // DRUM KIT ferry (2026-12-06)
         l.drumKitTemplate = "volca-beats"   // DRUM KIT TAB ferry (2026-12-07)
+        l.kitTrim = [1, -2, 3, -4, 5, -6, 40, -40]   // DRUM HOLD AND KIT TRIM ferry (2026-12-10)
         l.drumVelLevel = 64; l.drumVelAccent = 104; l.kitVelLevel = 50; l.kitVelAccent = 80   // DRUM VELOCITY TAB ferry (2026-12-08)
         l.kitRiffDirection = .pingpong; l.kitRiffEvery = .s4; l.kitRiffLen = 5; l.kitRiffShift = 3; l.kitRiffStride = 2; l.kitRiffFlip = true
         // VELOCITY GRID ferry (2026-12-08) §1.2/§1.3
