@@ -1087,6 +1087,14 @@ struct EuclidLine: Codable, Equatable {
     // DRUM KIT TAB ferry (2026-12-07) §1.1: the KIT's own template (filters the eight kit selectors; `drumTemplate` now filters the
     // main drum only). nil ⇒ ALL NOTES (§1.2). Never read directly for a lane's kit template — `euclideousDrumEffectiveKitTemplate`.
     var drumKitTemplate: String? = nil   // stored as `drumKitTemplate`: the key "kitTemplate" already belongs to the old KIT lane (KIT TEMPLATES ferry, :862)
+    // DRUM HOLD AND KIT TRIM ferry (2026-12-10) §1.1: one velocity trim per kit rank (8 × −40…+40), added to the KIT walk's velocity
+    // (§2.1). Additive-Optional, saved; nil (and any length ≠ 8) ⇒ all 0 (§1.2, no migration). The trims belong to the KIT (§1.3): read a
+    // lane's trims ONLY through `euclideousDrumEffectiveKitTrim`, which follows the leader / LANE n exactly as the kit's notes do.
+    var kitTrim: [Int8]? = nil
+    var kitTrimResolved: [Int] {
+        guard let t = kitTrim, t.count == 8 else { return [Int](repeating: 0, count: 8) }
+        return t.map { max(-euclideousKitTrimMax, min(euclideousKitTrimMax, Int($0))) }
+    }
     var drumTemplateResolvedOwn: String { drumTemplate ?? euclideousDrumTemplateAllNotes }   // DRUM KIT TAB §1.2: nil ⇒ ALL NOTES (was GENERAL MIDI)
     var drumKitTemplateResolvedOwn: String { drumKitTemplate ?? euclideousDrumTemplateAllNotes }
     // A pool edited before this ferry (drumPool stored, flag absent) counts as set up, so it is never silently replaced by a leader's kit.
@@ -1983,6 +1991,7 @@ extension EuclidLine {
         // document saved from now on always carries the key when drumTemplate is set, and the copy never re-fires on a round trip.
         if c.contains(.drumKitTemplate) { drumKitTemplate = (try? c.decodeIfPresent(String.self, forKey: .drumKitTemplate)).flatMap { $0 } }
         else { drumKitTemplate = drumTemplate }
+        kitTrim = (try? c.decodeIfPresent([Int8].self, forKey: .kitTrim)).flatMap { $0 }   // DRUM HOLD AND KIT TRIM §1.1: tolerant, no migration
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.
         notesLitOrder = nil

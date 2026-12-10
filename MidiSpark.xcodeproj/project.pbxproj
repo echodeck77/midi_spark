@@ -369,6 +369,7 @@
 		8CD8A9964E17BBE9BEA50CA3 /* GridChanceEventRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9E0B58DBB24B3A580EF61F5 /* GridChanceEventRing.swift */; };
 		8D5B9D35929B24CDA1B41C1D /* LaneStripBandPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFA05F70850B5402E7877106 /* LaneStripBandPainter.swift */; };
 		8D675D90A9FE50F0246FDB8C /* FillBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 407FD14520B913CDE86C5503 /* FillBlock.swift */; };
+		8DA77C06014EBB2E600E988B /* KitTrimTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B832C1458B9FD53713167031 /* KitTrimTests.swift */; };
 		8DC3AA73114BE6ECD1E1D9BC /* SessionTape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F916631CD0B4974C26CB893 /* SessionTape.swift */; };
 		8E5DFF82368B8CD0F33315AD /* EmitterCCLegacy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C6E676F1410031DD753DD2B /* EmitterCCLegacy.swift */; };
 		8EA5916921B008EDE1CA3DFA /* PlayAsRowsModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ABE000F33B083E91E686CD8 /* PlayAsRowsModelTests.swift */; };
@@ -1031,6 +1032,7 @@
 		B505AD7C314653CD2DB395CD /* FourfoldViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldViewController.swift; sourceTree = "<group>"; };
 		B54289CBCF22127DC50FB520 /* KitCardV2Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitCardV2Tests.swift; sourceTree = "<group>"; };
 		B685D12DF249234FFBB1055E /* Derivations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Derivations.swift; sourceTree = "<group>"; };
+		B832C1458B9FD53713167031 /* KitTrimTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitTrimTests.swift; sourceTree = "<group>"; };
 		B9188F7A070458EDDCB34B2C /* FillStepFlashTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillStepFlashTests.swift; sourceTree = "<group>"; };
 		B94A31D253520EA87F4B4A91 /* LaneStripTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneStripTests.swift; sourceTree = "<group>"; };
 		B97697074543323A5A46DF3D /* PlayAsRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayAsRows.swift; sourceTree = "<group>"; };
@@ -1370,6 +1372,7 @@
 				B54289CBCF22127DC50FB520 /* KitCardV2Tests.swift */,
 				2723EF5DD21AF157C72E87BE /* KitSourceTests.swift */,
 				95DFB40E58B1ED011B0EB609 /* KitTemplatesTests.swift */,
+				B832C1458B9FD53713167031 /* KitTrimTests.swift */,
 				A7DA6ABCB082900BEE40BD4E /* LaneLockTests.swift */,
 				EBD9DBBEEFA1051724E66556 /* LanesGridTests.swift */,
 				225D04471362741A939D49DE /* LaneSoloTests.swift */,
@@ -2363,6 +2366,7 @@
 				123D0AA0616E27394114761A /* KitTemplateStore.swift in Sources */,
 				82AD1C446A3E0D6E37379FD9 /* KitTemplates.swift in Sources */,
 				FD45CC60E5A711816C6FBEE6 /* KitTemplatesTests.swift in Sources */,
+				8DA77C06014EBB2E600E988B /* KitTrimTests.swift in Sources */,
 				F05E9AE1A7913956B2AE8C67 /* LaneLockTests.swift in Sources */,
 				C824D765CA367D040CAEB674 /* LaneSoloTests.swift in Sources */,
 				F93EED8D0A68E7ABB780FA27 /* LaneStripBands.swift in Sources */,

@@ -13469,15 +13469,21 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
 // 544 K OOP render-thread stack (device crash 2026-12-05; macOS/sim tests can't catch it, their stacks are far larger).
 @inline(never) func euclideousDrumStackNote(lit: [Bool], pool: [UInt8], orderChain: [EuclideousOrderChip]?,
                              shiftStart: Int, driftOn: Bool, driftStep: Int, lane: Int, step s: Int64) -> UInt8 {
+    euclideousDrumStackNoteRanked(lit: lit, pool: pool, orderChain: orderChain, shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep, lane: lane, step: s).note
+}
+/// DRUM HOLD AND KIT TRIM §2.1: the same pick, also naming the kit SLOT (0…7 = kit rank 1…8) the note was read from, so the engine can
+/// add that rank's trim. The ONE implementation — `euclideousDrumStackNote` is this with the slot dropped.
+@inline(never) func euclideousDrumStackNoteRanked(lit: [Bool], pool: [UInt8], orderChain: [EuclideousOrderChip]?,
+                             shiftStart: Int, driftOn: Bool, driftStep: Int, lane: Int, step s: Int64) -> (note: UInt8, slot: Int) {
     var litOrder = EuclideousLitOrder()
     for k in 0..<min(8, lit.count) where lit[k] { litOrder.append(k) }   // §2.3 lit ranks in rank order (position k = rank k+1)
-    guard litOrder.count > 0 else { return pool.first ?? 36 }            // empty pool: the EMIT path now gates the second drum off before here (2026-12-06), so this is the display / safety fallback only
+    guard litOrder.count > 0 else { return (pool.first ?? 36, 0) }            // empty pool: the EMIT path now gates the second drum off before here (2026-12-06), so this is the display / safety fallback only
     let hit = euclideousRowsResolve(orderChain: orderChain, voicesChain: nil, spreadChain: nil,
                                     litOrder: litOrder, roles: 0, bassOn: false, bassMode: .hold,
                                     shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep, lane: lane, hitOrdinal: max(0, s))
     let rank = hit.count > 0 ? hit[0] : (litOrder[0] + 1)   // VOICES 1 ⇒ one rank; fall back to the lowest lit rank
     let idx = max(1, min(8, rank)) - 1
-    return idx < pool.count ? pool[idx] : (pool.first ?? 36)
+    return idx < pool.count ? (pool[idx], idx) : (pool.first ?? 36, 0)
 }
 
 /// §6.1/§6.2 — the single note the second drum's readers show (MIX tile, FILL 2ND, strip chips, VoiceOver) and FILL plays:
@@ -14386,6 +14392,24 @@ func euclideousDrumEffectiveKit(_ lines: [EuclidLine], lane: Int, depth: Int = 0
     return lines[lane].drumPoolResolved(lane: lane, template: euclideousDrumEffectiveKitTemplate(lines, lane: lane))
 }
 
+/// DRUM HOLD AND KIT TRIM §1.3: the lane's EFFECTIVE eight kit trims (−40…+40) — they belong to the kit, so they follow exactly the
+/// source the kit's notes follow (`euclideousDrumKitSourceLane`): a follower or a LANE n lane reads its source's trims, live.
+func euclideousDrumEffectiveKitTrim(_ lines: [EuclidLine], lane: Int, depth: Int = 0) -> [Int] {
+    guard lane >= 0 && lane < lines.count else { return [Int](repeating: 0, count: 8) }
+    if depth < 4, let n = euclideousDrumKitSourceLane(lines, lane: lane) { return euclideousDrumEffectiveKitTrim(lines, lane: n, depth: depth + 1) }
+    return lines[lane].kitTrimResolved
+}
+/// DRUM HOLD AND KIT TRIM §1.1: the trim range, ±40 velocity.
+let euclideousKitTrimMax = 40
+/// §2.1 (pure): a note played from kit rank k plays clamp(v + kitTrim[k], 1, 127), v being the KIT walk's velocity (DRUM VELOCITY TAB 2.2).
+/// It replaces v in the chain at the same point: MIX VEL, the KIT SOURCE stage (the 0% rule) and the rest follow unchanged.
+@inline(__always) func euclideousKitTrimmedVelocity(_ v: Int, trim: Int) -> Int { max(1, min(127, v + trim)) }
+/// Stored form of eight trims: nil when every trim is 0 (§1.2's nil rule — a reset kit stores nothing).
+func euclideousKitTrimStored(_ t: [Int]) -> [Int8]? {
+    guard t.count == 8, t.contains(where: { $0 != 0 }) else { return nil }
+    return t.map { Int8(max(-euclideousKitTrimMax, min(euclideousKitTrimMax, $0))) }
+}
+
 /// DRUM KIT TAB §2.4/§2.5 the lane's EFFECTIVE kit template — it travels with the kit: a linked or following kit reads its source
 /// lane's kit template; otherwise the lane's own (`kitTemplate`, nil ⇒ ALL NOTES). Filters the eight kit selectors only.
 func euclideousDrumEffectiveKitTemplate(_ lines: [EuclidLine], lane: Int, depth: Int = 0) -> String {
@@ -14427,6 +14451,7 @@ func euclideousDrumLinksSettled(old: [EuclidLine], new: [EuclidLine]) -> [Euclid
         if let n = out[x].drumKitLink, !euclideousDrumKitLinkAllowed(out, lane: x, to: n) {
             out[x].drumPool = euclideousDrumEffectiveKit(old, lane: x)
             out[x].drumKitTemplate = euclideousDrumEffectiveKitTemplate(old, lane: x)   // DRUM KIT TAB §2.3: CUSTOM keeps its filter
+            out[x].kitTrim = euclideousKitTrimStored(euclideousDrumEffectiveKitTrim(old, lane: x))   // DRUM HOLD AND KIT TRIM §1.3: the trims ride with the notes
             out[x].drumKitLink = nil; out[x].drumKitID = "custom"; out[x].drumKitTouched = true
         }
         if let n = out[x].drumTemplateLink, !euclideousDrumTemplateLinkAllowed(out, lane: x, to: n) {
@@ -14483,6 +14508,7 @@ func euclideousDrumChooseKitTemplate(_ lines: [EuclidLine], lane: Int, id: Strin
     out[lane].drumKitTemplate = id
     out[lane].drumPool = euclideousDrumKitLoad(template: id, half: half, lane: lane)
     out[lane].drumKitID = half == 2 ? "k2" : "k1"; out[lane].drumKitLink = nil; out[lane].drumKitTouched = true
+    out[lane].kitTrim = nil   // DRUM HOLD AND KIT TRIM §1.3: a template load resets the eight trims to 0, in the load's own edit (one undo step)
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
 /// §2.5 link `lane`'s kit to lane n (drumPool left as it was; only when allowed).
@@ -14494,6 +14520,7 @@ func euclideousDrumChooseKitLink(_ lines: [EuclidLine], lane: Int, to n: Int) ->
         let half = src.flatMap { s in euclideousDrumKitLoadedHalf(lines[s]) } ?? (src == nil ? euclideousDrumKitLoadedHalf(lines[n]) : nil)
         out[n].drumPool = euclideousDrumEffectiveKit(lines, lane: n)
         out[n].drumKitTemplate = euclideousDrumEffectiveKitTemplate(lines, lane: n)
+        out[n].kitTrim = euclideousKitTrimStored(euclideousDrumEffectiveKitTrim(lines, lane: n))   // §1.3 the trims are part of the kit it pins
         out[n].drumKitID = half == 2 ? "k2" : (half == 1 ? "k1" : "custom")
         out[n].drumKitLink = nil; out[n].drumKitTouched = true
         if !out[n].drumTemplateTouchedResolved { out[n].drumTemplate = euclideousDrumEffectiveTemplate(lines, lane: n); out[n].drumTemplateTouched = true }
@@ -14511,6 +14538,29 @@ func euclideousDrumEditKitNote(_ lines: [EuclidLine], lane: Int, slot: Int, note
     pool[slot] = min(127, note)
     out[lane].drumKitTemplate = euclideousDrumEffectiveKitTemplate(lines, lane: lane)   // DRUM KIT TAB §2.3: CUSTOM, kitTemplate unchanged and still filtering
     out[lane].drumPool = pool; out[lane].drumKitID = "custom"; out[lane].drumKitLink = nil; out[lane].drumKitTouched = true
+    out[lane].kitTrim = euclideousKitTrimStored(euclideousDrumEffectiveKitTrim(lines, lane: lane))   // DRUM HOLD AND KIT TRIM §1.3: the kit copied is notes AND trims
+    return euclideousDrumLinksSettled(old: lines, new: out)
+}
+/// DRUM HOLD AND KIT TRIM §1.3: set kit rank `slot`'s (0…7) trim, clamped to ±40. On a following or LANE n lane the kit (notes,
+/// trims and kit template) is copied to the lane first and the lane is set up (kitTouched), as a note edit does (DRUM KIT 2.4) — but a
+/// trim edit never makes the KIT drop-down read CUSTOM: the copied kit keeps its source's loaded-kit identity (k1 / k2, or CUSTOM only
+/// when the source's own kit already was). An own kit keeps its `drumKitID` untouched.
+func euclideousDrumEditKitTrim(_ lines: [EuclidLine], lane: Int, slot: Int, trim: Int) -> [EuclidLine] {
+    guard lane >= 0 && lane < lines.count, (0..<8).contains(slot) else { return lines }
+    var out = lines
+    var trims = euclideousDrumEffectiveKitTrim(lines, lane: lane)
+    trims[slot] = max(-euclideousKitTrimMax, min(euclideousKitTrimMax, trim))
+    if let src = euclideousDrumKitSourceLane(lines, lane: lane) {
+        var root = src, d = 0
+        while d < 4, let n = euclideousDrumKitSourceLane(lines, lane: root) { root = n; d += 1 }   // the lane whose OWN kit is being read
+        let half = euclideousDrumKitLoadedHalf(lines[root])
+        out[lane].drumPool = euclideousDrumEffectiveKit(lines, lane: lane)
+        out[lane].drumKitTemplate = euclideousDrumEffectiveKitTemplate(lines, lane: lane)
+        out[lane].drumKitID = half == 2 ? "k2" : (half == 1 ? "k1" : "custom")
+        out[lane].drumKitLink = nil
+    }
+    out[lane].drumKitTouched = true
+    out[lane].kitTrim = euclideousKitTrimStored(trims)
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
 
