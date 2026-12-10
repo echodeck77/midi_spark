@@ -116,7 +116,7 @@ final class VelocityTabV2LayoutTests: XCTestCase {
             XCTAssertEqual(L.view.minY - L.header.maxY, 5, accuracy: 1e-9); XCTAssertEqual(L.header.height, 14)
             XCTAssertGreaterThan(L.levelTrack.height, 100, "\(name): the sliders take the block's height"); XCTAssertEqual(L.levelTrack.height, L.view.height)
             XCTAssertGreaterThan(L.levelTrack.width, 20, "\(name): tracks"); XCTAssertEqual(L.levelTrack.width, L.accentTrack.width, accuracy: 1e-9)
-            XCTAssertEqual(L.tile.size, CGSize(width: 59, height: 30)); XCTAssertEqual(L.tile.midX, L.buttons[0].width / 2, accuracy: 1e-9, "the tile centred")
+            XCTAssertEqual(L.tile.width / L.tile.height, euclideousVelGateTileAspect, accuracy: 0.001, "the grid's own shape (GRID TILE SHAPE 2026-12-10)"); XCTAssertLessThanOrEqual(L.tile.height, 30); XCTAssertEqual(L.tile.midX, L.buttons[0].width / 2, accuracy: 1e-9, "the tile centred")
             for fnt in [L.nameFont, L.noteFont, L.liveFont, L.keyFont, L.valueFont] { XCTAssertGreaterThanOrEqual(fnt, 9, "no text under 9 pt") }
             // nothing clipped
             XCTAssertLessThanOrEqual(textW("ACCENT", L.keyFont, .heavy, tracking: L.keyFont * 0.12), L.levelValue.width, "\(name): ACCENT")

@@ -15210,8 +15210,10 @@ func euclideousVelTabV2Layout(width W: CGFloat, height H: CGFloat) -> Euclideous
     rateSegments += (0..<2).map { CGRect(x: rPad + CGFloat($0) * (t2 + segGap), y: rPad + segH + rRowGap, width: t2, height: segH) }
     let dbW = (innerW - 2 * dirBtnGap - 2 * 2.5) / 3
     let directionButtons = (0..<3).map { CGRect(x: 2.5 + CGFloat($0) * (dbW + dirBtnGap), y: (dirH - dirBtnH) / 2, width: dbW, height: dirBtnH) }
-    // §3.6: the tile 112 × 56 → 59 × 30, centred
-    let tile = CGRect(x: (colW - 59) / 2, y: (btnH - 30) / 2, width: 59, height: 30)
+    // §3.6: the tile, centred — GRID TILE SHAPE (Paul 2026-12-10): the real VEL · GATE grid's proportions (8 × 4, `euclideousVelGateTileAspect` ≈ 3.3 : 1;
+    // was 59 × 30 ≈ 2 : 1), 30 tall, narrower and shorter together only when the column can't hold it with 8 a side
+    let tileW = min(30 * euclideousVelGateTileAspect, max(1, colW - 16)), tileH = tileW / euclideousVelGateTileAspect
+    let tile = CGRect(x: (colW - tileW) / 2, y: (btnH - tileH) / 2, width: tileW, height: tileH)
     return EuclideousVelTabV2Layout(width: W, height: H, columns: columns, blocks: blocks, buttons: buttons, header: header, view: view,
                                     levelTrack: levelTrack, levelValue: levelValue, accentTrack: accentTrack, accentValue: accentValue, meter: meter,
                                     gridCells: gridCells, rates: rates, rateSegments: rateSegments, direction: direction, directionButtons: directionButtons, tile: tile)
@@ -15491,6 +15493,38 @@ func euclideousGateStopFraction(_ s: EuclideousGateStop) -> Double { Double(s.in
 /// §3.2 a stop's y on a vertical track `height` tall (1/64T at the bottom, NEXT at the top), and the stop a touch at `y` snaps to.
 func euclideousGateSliderY(_ s: EuclideousGateStop, height h: CGFloat) -> CGFloat { h - CGFloat(euclideousGateStopFraction(s)) * h }
 func euclideousGateSliderStop(y: CGFloat, height h: CGFloat) -> EuclideousGateStop { euclideousGateStopAt(fraction: Double((h - y) / max(1, h))) }
+// RANGE DRAG (Paul 2026-12-10): on the VELOCITY and GATE tabs a drag that starts INSIDE a slider's band — away from that slider's own thumb — moves the
+// whole range (MIN…MAX, SHORT…LONG) by the finger's travel, keeping its size; at the top or bottom the range stops (it never shrinks).
+/// The thumb's grab zone: a touch within this of the slider's own thumb (track-local y) moves the thumb, as before.
+let euclideousRangeDragThumbGrab: CGFloat = 11
+/// Does a touch at track-local `y` (from the top) on an `h`-tall track start a range drag? `band` is measured from the bottom (`euclideousDrumVelBand` /
+/// `euclideousGateBand`), `thumbY` = this slider's thumb centre (from the top).
+func euclideousRangeDragStarts(y: CGFloat, height h: CGFloat, band: ClosedRange<CGFloat>, thumbY: CGFloat, grab: CGFloat = euclideousRangeDragThumbGrab) -> Bool {
+    let up = h - y
+    return up > band.lowerBound && up < band.upperBound && abs(y - thumbY) > grab
+}
+/// `lo…hi` moved by `delta`, its size kept: the move stops where either end meets `lower` / `upper`.
+func euclideousRangeShifted(lo: Int, hi: Int, by delta: Int, lower: Int, upper: Int) -> (lo: Int, hi: Int) {
+    let d = max(lower - lo, min(upper - hi, delta))
+    return (lo + d, hi + d)
+}
+/// The VELOCITY tab's range drag: MIN and MAX of the walk (`kit` = the second column) set together.
+func euclideousDrumVelSetRange(_ l: inout EuclidLine, kit: Bool, level: Int, accent: Int) {
+    let lo = max(1, min(127, min(level, accent))), hi = max(1, min(127, max(level, accent)))
+    if l.laneModeResolved == .drum {
+        if kit { l.kitVelLevel = lo; l.kitVelAccent = hi } else { l.drumVelLevel = lo; l.drumVelAccent = hi }
+    } else {
+        if kit { l.stackVelLevel = lo; l.stackVelAccent = hi } else { l.riffVelLevel = lo; l.riffVelAccent = hi }
+    }
+}
+/// The GATE tab's range drag: SHORT and LONG set together (only a key whose resolved stop changes is written — the review 2026-12-09 rule).
+func euclideousGateSetRange(_ l: inout EuclidLine, part p: EuclideousGatePart, short s: EuclideousGateStop, long g: EuclideousGateStop) {
+    let k = EuclideousGateKeys.of(p), w = l.gateWalk(p)
+    let lo = min(s, g), hi = max(s, g)
+    if lo != w.short { l[keyPath: k.short] = lo }
+    if hi != w.long { l[keyPath: k.long] = hi }
+}
+
 /// §3.2 the SHORT–LONG band, measured from the track's bottom, at least `minWidth` tall (VELOCITY TAB V2's band rule).
 func euclideousGateBand(short: EuclideousGateStop, long: EuclideousGateStop, height h: CGFloat, minWidth: CGFloat = 2) -> ClosedRange<CGFloat> {
     let a = CGFloat(euclideousGateStopFraction(short)) * h, b = CGFloat(euclideousGateStopFraction(long)) * h
@@ -15534,6 +15568,8 @@ struct EuclideousVelGateTileGeometry: Equatable {
     }
 }
 let euclideousVelGateTileRef = euclideousVelGatePanelLayout(box: CGSize(width: 380.67, height: 319))
+/// GRID TILE SHAPE (2026-12-10): the grid half's width ÷ height at that reference — the grid buttons' tiles take this shape, so their cells look like the grid's.
+let euclideousVelGateTileAspect: CGFloat = euclideousVelGateTileRef.gridW / euclideousVelGateTileRef.halfH
 func euclideousVelGateTileGeometry(width: CGFloat, height: CGFloat) -> EuclideousVelGateTileGeometry {
     let r = euclideousVelGateTileRef
     return EuclideousVelGateTileGeometry(sx: width / r.gridW, sy: height / r.halfH, ref: r)

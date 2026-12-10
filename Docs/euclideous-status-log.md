@@ -13261,3 +13261,11 @@ the release build hides MIX. Now `velocityAbsoluteResolved` and `mixVelDefault` 
 louder). **Do not narrow this back to drum-only.** Proof the re-pin is velocity-only: all 91 golden-events documents differ ONLY in their `vN` bytes
 (sample, cable, channel, kind, note identical); every pinned count beside a re-pinned hash is unchanged. 375 test pins re-derived (RouterTests,
 InputsGolden, HocketGolden, MutationOracle, PortsStress fuzz ×2), plus the tests that asserted the old 100.
+
+## RANGE DRAG + GRID TILE SHAPE (Paul 2026-12-10)
+- VELOCITY and GATE tabs: a drag that starts inside a slider's band, more than 11 pt from that slider's own thumb (`euclideousRangeDragStarts`), moves the whole
+  range — MIN…MAX by value, SHORT…LONG stop by stop — keeping its size; at 1 / 127 (1/64T / NEXT) the move stops (`euclideousRangeShifted`), never shrinks.
+  Written by `euclideousDrumVelSetRange` / `euclideousGateSetRange` (only changed gate keys written); one undo step per drag, as the thumbs. A touch on the
+  thumb or outside the band behaves as before (move / jump). A full range (1…127, the default) can't move.
+- Grid buttons: the tile takes the real VEL · GATE grid's shape (`euclideousVelGateTileAspect` ≈ 3.34 : 1 at the panel reference; was 59 × 30 ≈ 2 : 1) —
+  30 tall × ≈100 wide, shrinking with its aspect kept only when the column is narrower than tile + 16. Proof: `RangeDragTests`, `VelocityTabV2LayoutTests`.

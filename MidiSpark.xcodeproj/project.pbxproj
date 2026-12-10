@@ -175,6 +175,7 @@
 		41A2CB83CC4492FD4F601599 /* SessionTape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F916631CD0B4974C26CB893 /* SessionTape.swift */; };
 		41EB1B53B3D2C051B2975D01 /* FourfoldParam.swift in Sources */ = {isa = PBXBuildFile; fileRef = C86A6F16D4CFCB75CB7DA2D9 /* FourfoldParam.swift */; };
 		4261A727230CC73522219D98 /* TabGlyphPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9A5668DDC237E7254223E5F /* TabGlyphPainter.swift */; };
+		431D7C129D7C7F6BC7A7379C /* RangeDragTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3078EA6C4342E6FB968571 /* RangeDragTests.swift */; };
 		437ACFB4211DDEA15A115CC2 /* FillRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BA41AD77C8490B0DE3D73D5 /* FillRegion.swift */; };
 		43EF03E0FAB80BD845F09937 /* RiffSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E4567FC08B882DEC2BA057 /* RiffSourceTests.swift */; };
 		448F198DA64CD62A63BC958C /* DrumPlayChipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BD3AF74872FB4C1D58AB228 /* DrumPlayChipTests.swift */; };
@@ -909,6 +910,7 @@
 		7BFF4ABC895D8875ACBC3CA2 /* OutputMute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputMute.swift; sourceTree = "<group>"; };
 		7D364D224C3D245B4D5AE548 /* SceneFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneFactory.swift; sourceTree = "<group>"; };
 		7DFB1A5B358F63E58A93D0CA /* FourfoldAppView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldAppView.swift; sourceTree = "<group>"; };
+		7E3078EA6C4342E6FB968571 /* RangeDragTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RangeDragTests.swift; sourceTree = "<group>"; };
 		7FC04EA80539F56545C2F422 /* RiffGridArrowFuzzTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiffGridArrowFuzzTests.swift; sourceTree = "<group>"; };
 		80370E91693CA3F7A0F24FF4 /* GatePanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatePanelTests.swift; sourceTree = "<group>"; };
 		80464AAB8EE39344FDB6CE61 /* VelocityTabV2EngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelocityTabV2EngineTests.swift; sourceTree = "<group>"; };
@@ -1419,6 +1421,7 @@
 				27A99EA407A142E2752035D5 /* PresetsTests.swift */,
 				99F625F72C3FD2D49A4440D5 /* PresetStoreTests.swift */,
 				5B1FE1781AE0C4878A7935FE /* PulseTests.swift */,
+				7E3078EA6C4342E6FB968571 /* RangeDragTests.swift */,
 				4C2389DC9C33A4961918B034 /* RateStripModelTests.swift */,
 				E0B38E5A55AE0D534C7B3AEE /* RateTileTests.swift */,
 				1946456A5B99A0460A26CA77 /* RateTimingTests.swift */,
@@ -2424,6 +2427,7 @@
 				5CE639FE1C31C52CF9452B0C /* PresetStoreTests.swift in Sources */,
 				FB28A847AAEBC2B1EF7112A6 /* PresetsTests.swift in Sources */,
 				692A1708CCCE988100850092 /* PulseTests.swift in Sources */,
+				431D7C129D7C7F6BC7A7379C /* RangeDragTests.swift in Sources */,
 				C0535F9A57D935E39EC42A7E /* RateStripModelTests.swift in Sources */,
 				2D5176E97D60FBE184BABB0A /* RateTile.swift in Sources */,
 				98B88E222AD58D08D018376B /* RateTileTests.swift in Sources */,
