@@ -11986,10 +11986,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .frame(width: L.gridW, height: L.halfTop(.vel) + L.halfH - L.halfTop(.gate))
                 .contentShape(Rectangle())
                 .offset(x: L.riff.firstColumnX, y: L.halfTop(.gate))
-                .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                // Touch fix (Paul 2026-12-10): the drag reads PANEL space directly (a named space on the panel). Converting from the overlay's `.local` space by
+                // adding the grid origin counted the `.offset` twice — `.offset` moves the hit area but not the local origin — so a touch landed ~60 pt right / 34 pt down.
+                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.velGatePanelSpace)).onChanged { g in
                     // review 2026-12-09: a gesture the system cancelled never fires `onEnded` — a new start location is a new gesture, so its half lock and undo flag start fresh
                     if velGateDragStart != g.startLocation { velGateDragStart = g.startLocation; velGateDragHalf = nil; velGridUndoTaken = false; velGridWorking = nil; gateGridWorking = nil }
-                    let p = CGPoint(x: g.location.x + L.riff.firstColumnX, y: g.location.y + L.halfTop(.gate))
+                    let p = g.location
                     guard let hit = euclideousVelGatePanelHit(p, layout: L, lock: velGateDragHalf) else { return }
                     if velGateDragHalf == nil { velGateDragHalf = hit.half }
                     // the gesture's undo step is taken by its FIRST real change (a touch on a cell already at that level changes nothing and records nothing)
@@ -11998,8 +12000,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .accessibilityHidden(true)
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
+        .coordinateSpace(name: Self.velGatePanelSpace)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card))))
     }
+    static let velGatePanelSpace = "velGatePanel"
     /// §4.5 a level write to one half's grid (a gesture's working copy so a drag that crosses back doesn't re-record).
     /// Returns true when it changed the grid (and so called the setter).
     @discardableResult
