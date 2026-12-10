@@ -306,17 +306,29 @@ struct FourfoldRootView: View {
                                                // playing (every other lane's same part off). ONE undo step: record once, mutate lines + the master together, publish once.
                                                onEnableLanePartSolo: { lane, isNotes in
                                                    // DRUM GRID amd 1 (2026-12-01): a DRUM lane's PLAY DRUM / PLAY SWAP re-enables the master but does NOT solo-off the other drums (all four should play).
-                                                   let solo = !(lane >= 0 && lane < euclideousLines.count && euclideousLines[lane].laneModeResolved == .drum)
-                                                   let lines = euclideousEnableLanePartSolo(euclideousLines, lane: lane, isNotes: isNotes, solo: solo)
-                                                   let masterOn = isNotes ? stackMaster : riffMaster
+                                                   let drum = lane >= 0 && lane < euclideousLines.count && euclideousLines[lane].laneModeResolved == .drum
+                                                   let lines = euclideousEnableLanePartSolo(euclideousLines, lane: lane, isNotes: isNotes, solo: !drum)
+                                                   // MASTER FOLLOWS LANE (Paul 2026-12-10): a DRUM lane's parts ride the DRUM / KIT masters (drumMaster / swapMaster) — the ones
+                                                   // its header shows and the engine reads — so those are the ones turned back on; a melodic lane's stay RIFF / STACK.
+                                                   let masterOn = drum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
                                                    guard lines != euclideousLines || !masterOn else { return }   // UNDO-6: a complete no-op (already soloed to this lane AND its master already on) records nothing
                                                    applyLandedLockSnaps()
                                                    euclideousRecordUndo(coalesceKey: nil)
                                                    setEuclideousLines(lines)
-                                                   if isNotes { stackMaster = true } else { riffMaster = true }
+                                                   switch (drum, isNotes) {
+                                                   case (true, true): swapMaster = true
+                                                   case (true, false): drumMaster = true
+                                                   case (false, true): stackMaster = true
+                                                   case (false, false): riffMaster = true
+                                                   }
                                                    au?.editDocument { doc in
                                                        doc.euclideousLines = lines
-                                                       if isNotes { doc.stackMaster = nil } else { doc.riffMaster = nil }
+                                                       switch (drum, isNotes) {
+                                                       case (true, true): doc.swapMaster = nil
+                                                       case (true, false): doc.drumMaster = nil
+                                                       case (false, true): doc.stackMaster = nil
+                                                       case (false, false): doc.riffMaster = nil
+                                                       }
                                                    }
                                                    publish()
                                                },

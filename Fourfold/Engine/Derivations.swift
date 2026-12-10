@@ -11417,6 +11417,8 @@ func euclideousEnableLanePartSolo(_ lines: [EuclidLine], lane: Int, isNotes: Boo
             out[i].notesOn = isThis
             if isThis {
                 out[i].enabled = true   // AUTO-ENABLE (Paul 2026-11-21): the lane's own PLAY/STOP starts too, so this path always sounds
+                // DRUM POOL (2026-12-05): a drum lane's KIT enabler turns the second drum on too (swapOn + notesOn, as `cardBackToggle` does) — MASTER FOLLOWS LANE 2026-12-10.
+                if out[i].laneModeResolved == .drum { out[i].swapOn = true }
                 // DRUM LANE STRIP review (Paul 2026-12-02): a drum lane's PLAY SWAP is the raw notesOn flag — never auto-light a stack note on it (its stack layer plays nothing).
                 if out[i].laneModeResolved != .drum, !euclideousNotesHaveSelection(out[i]) { var o = EuclideousLitOrder(); o.append(0); out[i].setLitOrder(o) }
             }

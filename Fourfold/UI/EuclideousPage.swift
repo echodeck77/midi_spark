@@ -3743,13 +3743,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // stack") — it turns the SECOND drum ON (swapOn + notesOn), the way PLAY STACK enables a melodic lane's notes layer. The
         // SWAP/LAYER pills moved to the STACK tab, so this is the obvious on/off. ON ⇒ both flags; OFF ⇒ notesOn off (swapOn/its
         // settings persist, so the STACK tab stays usable). Supersedes DRUM LANE STRIP's `notesOn`-only toggle + inert-until-swapOn.
+        // MASTER FOLLOWS LANE (Paul 2026-12-10): a drum lane's parts ride the DRUM / KIT masters, not RIFF / STACK — turning a lane's part ON while
+        // ITS master is off turns that master back on (one undo step, `onEnableLanePartSolo`), on every lane type.
+        let masterOn = isDrum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
         if isDrum, isNotes {
             let isOn = idx < lines.count && lines[idx].swapOnResolved && lines[idx].notesOnResolved
+            if !isOn && !masterOn { onEnableLanePartSolo(idx, isNotes); return }
             edit(idx) { l in if isOn { l.notesOn = false } else { l.swapOn = true; l.notesOn = true; l.enabled = true } }
             return
         }
         let currentlyOn = idx < lines.count && (isNotes ? euclideousNotesLayerIsOn(lines[idx]) : lines[idx].riffOnResolved)
-        let masterOn = isNotes ? stackMaster : riffMaster
         if !currentlyOn && !masterOn { onEnableLanePartSolo(idx, isNotes); return }
         edit(idx) { l in
             // AUTO-ENABLE (Paul 2026-11-21): turning a part ON also starts the LANE itself (`enabled`). The visible

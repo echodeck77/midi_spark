@@ -111,4 +111,15 @@ final class MastersTests: XCTestCase {
         XCTAssertEqual(back.riffMaster, false); XCTAssertFalse(back.riffMasterResolved, "riffMaster off reloads off")
         XCTAssertEqual(back.stackMaster, true); XCTAssertTrue(back.stackMasterResolved)
     }
+
+    // MASTER FOLLOWS LANE (Paul 2026-12-10): a DRUM lane's KIT button, pressed while the KIT master is off, turns the second drum ON (swapOn + notesOn,
+    // the same as the button does with its master on) and leaves the other drums alone; the caller turns the KIT (swap) master on, not STACK.
+    func testADrumLanesKitEnableTurnsTheSecondDrumOnWithoutSoloing() {
+        var lines = (0..<4).map { _ -> EuclidLine in var l = EuclidLine(); l.laneMode = .drum; l.notesOn = true; l.swapOn = true; return l }
+        lines[2].notesOn = false; lines[2].swapOn = false; lines[2].enabled = false
+        let r = euclideousEnableLanePartSolo(lines, lane: 2, isNotes: true, solo: false)
+        XCTAssertTrue(r[2].swapOnResolved && r[2].notesOnResolved && r[2].enabledResolved, "lane 3's second drum is on and the lane plays")
+        XCTAssertEqual(r.map { $0.notesOnResolved }, [true, true, true, true], "the other drums keep playing")
+        XCTAssertFalse(euclideousNotesHaveSelection(r[2]), "no stack note lit on a drum lane")
+    }
 }
