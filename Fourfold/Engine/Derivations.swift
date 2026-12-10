@@ -8150,7 +8150,9 @@ struct EmitterRollNote: Equatable {
 /// A pre-predicted upcoming hit of one lane routed to the output (the page builds these from the shared walk mirror `euclideousLaneRollHits`).
 /// `pitch` is the RESOLVED upcoming pitch when it can be known deterministically (the riff walk's rank → the lane's pool, 2026-11-11); nil keeps
 /// the §3.3 middle-line fallback for what can't be predicted (an empty pool, live MIDI that changes before the hit).
-struct EmitterGhostHit: Equatable { var lane: Int; var riff: Bool; var onset: Double; var length: Double; var pitch: UInt8? = nil }
+struct EmitterGhostHit: Equatable { var lane: Int; var riff: Bool; var onset: Double; var length: Double; var pitch: UInt8? = nil
+    var secondDrum: Bool = false   // MUTE ROLL DRUMS (2026-12-10): a DRUM lane's KIT (second drum) ghost — drawn HOLLOW like its played notes (DRUM SWAP VISUAL §4)
+}
 
 /// §3.2 — one upcoming hit of a lane, OUTPUT-INDEPENDENT: the riff's struck pitches (one for MONO, several for POLY) with their own lengths, the notes layer's
 /// picked pitches with their (shared) length, and the riff pitch HELD across a tied rest. Resolved once per lane per window, then split per output by
@@ -8166,7 +8168,9 @@ struct EuclideousGhostHit: Equatable {
     var notesLen: Double
 }
 /// §3.2 — one lane's upcoming ghost hits plus its two part routings. The pure `euclideousGhostsForOutput` turns this into the ghosts for a single output.
-struct EuclideousLaneGhostPlan: Equatable { var lane: Int; var riffOuts: UInt8; var notesOuts: UInt8; var hits: [EuclideousGhostHit] }
+struct EuclideousLaneGhostPlan: Equatable { var lane: Int; var riffOuts: UInt8; var notesOuts: UInt8; var hits: [EuclideousGhostHit]
+    var drum: Bool = false   // MUTE ROLL DRUMS: a DRUM lane — its notes-part ghosts are the KIT (second) drum's
+}
 
 /// §3.2 — the ghosts a lane contributes to ONE output: the riff's struck pitches that route here, plus the notes layer's pitches that route here MINUS any the
 /// riff also plays here. This is the engine's `addPitch` dedup (§2.5) restricted to one output: a notes pitch is dropped on an output the riff reaches iff the riff
@@ -8184,9 +8188,77 @@ func euclideousGhostsForOutput(_ plan: EuclideousLaneGhostPlan, output: Int) -> 
         if notesHere {
             for p in h.notesPitches {
                 if riffHere && (h.riffPitches.contains(p) || h.heldRiffPitch == p) { continue }   // the riff already plays this pitch on this shared output
-                out.append(EmitterGhostHit(lane: plan.lane, riff: false, onset: h.onset, length: h.notesLen, pitch: p))
+                out.append(EmitterGhostHit(lane: plan.lane, riff: false, onset: h.onset, length: h.notesLen, pitch: p, secondDrum: plan.drum))
             }
         }
+    }
+    return out
+}
+
+/// MUTE ROLL DRUMS (Paul 2026-12-10) — the KIT (second drum) settings a DRUM lane's upcoming prediction reads: the snapshot's `kitSnap`
+/// fields for that lane (SnapshotBuilder), so the roll asks exactly what the Router asks. nil on a lane whose swap is off or whose pool is all unlit.
+struct EuclideousDrumGhostKit: Equatable {
+    var count: EuclideousSwapCount, first: Bool, mid: Bool, last: Bool, missInner: Bool, missOuter: Bool
+    var mask: UInt32, of: Int, layer: Bool, delay: Int
+    var lit: [Bool], pool: [UInt8]
+    var orderChain: [EuclideousOrderChip]?, shiftStart: Int, driftOn: Bool, driftStep: Int
+    /// The lane's KIT settings, or nil when the engine would skip the second drum (`swapActiveLane` off, or no lit rank — Router DRUM POOL 2026-12-06).
+    init?(line l: EuclidLine, lane: Int, pool: [UInt8], lit: [Bool]) {
+        guard l.laneModeResolved == .drum, l.swapOnResolved, lit.contains(true) else { return nil }
+        count = l.swapCountResolved; first = l.swapPassFirstResolved; mid = l.swapPassMidResolved; last = l.swapPassLastResolved
+        missInner = l.swapMissInnerResolved; missOuter = l.swapMissOuterResolved
+        mask = euclideousSwapPattern(hits: l.swapHitsResolved, of: l.swapOfResolved, offset: l.swapOffsetResolved, custom: l.swapCustomResolved)
+        of = l.swapOfResolved; layer = l.swapModeResolved == .layer; delay = l.swapDelayResolved
+        self.lit = lit; self.pool = pool
+        orderChain = l.notesOrderChainResolved; shiftStart = l.notesShiftStartResolved; driftOn = l.notesDriftOnResolved; driftStep = l.notesDriftStepResolved
+    }
+}
+
+/// MUTE ROLL DRUMS (Paul 2026-12-10) — a DRUM lane's upcoming hits over `[from, to)`, as the Router's DRUM branch decides them (runEuclidLine, DRUM COUNT /
+/// DRUM POOL): every tick (hit OR rest — a MISSES second drum sounds on a rest) asks the BACKWARD lookup `euclideousSwapSourcePicked(t − delay)`; a pick
+/// sounds the second drum at ORDER's pick (`euclideousDrumStackStep` → `euclideousDrumStackNote`) on the KIT (notes) part; the main `drumNote` sounds on a
+/// hit on the DRUM (riff) part unless SWAP replaced it (a SWAP target holding a hit, or a picked SWAP hit source whose drum moved away, delay > 0).
+/// `drumNote` nil ⇒ the DRUM part is silent (its switch or PLAY DRUM off); `kit` nil ⇒ no second drum (swap off, empty pool, or PLAY SWAP / its switch off).
+/// NOT predicted (each changes per hit or replaces the lane's production, so the played notes stay the truth): FILL drums, REPEAT, ALT overrides,
+/// VARIATION drops, per-drum CHANCE, FEEL / NUDGE shifts, POOL hold, flam / roll / ratchet extra strikes. Main thread only; fixed-work per tick.
+func euclideousDrumLaneGhostHits(cfg c: EuclideousWalkLaneConfig, from: Double, to: Double, drumNote: UInt8?, kit: EuclideousDrumGhostKit?, lane: Int,
+                                 mainLen: (Double) -> Double, kitLen: (Double) -> Double) -> [EuclideousGhostHit] {
+    guard c.sub > 0, c.n > 0, to > from, drumNote != nil || kit != nil else { return [] }
+    let cycleLen = euclidCycleLen(c.dir, n: c.n)
+    var cycleHits = 0
+    for s in 0..<cycleLen where c.buf[euclidReadIndex(s, n: c.n, dir: c.dir)] { cycleHits += 1 }
+    func picked(_ t: Int64, _ k: EuclideousDrumGhostKit) -> (picked: Bool, isRest: Bool) {
+        let r = euclideousSwapSourcePicked(sourceTick: t, count: k.count, first: k.first, mid: k.mid, last: k.last, missInner: k.missInner, missOuter: k.missOuter,
+                                           mask: k.mask, of: k.of, buf: c.buf, n: c.n, dir: c.dir, cycleLen: cycleLen, cycleHits: cycleHits, sub: c.sub, chains: c.chains)
+        return (r.picked, r.isRest)
+    }
+    var out: [EuclideousGhostHit] = []
+    var tick = Int64((from / c.sub - 1e-9).rounded(.up))
+    while Double(tick) * c.sub < to - 1e-9 {
+        defer { tick += 1 }
+        let ph = euclideousLaneChainPhase(buf: c.buf, n: c.n, dir: c.dir, cycleLen: cycleLen, sub: c.sub, tick: tick, chains: c.chains, legacySpanBeats: c.spanBeats)
+        let isHit = ph.rawIsHit
+        var second: UInt8? = nil, swapWhole = false, suppressSrc = false
+        if let k = kit {
+            let srcTick = tick - Int64(k.delay)
+            let src = picked(srcTick, k)
+            if src.picked, srcTick >= ph.originTickO {
+                let s = euclideousDrumStackStep(srcTick: srcTick, originTick: ph.originTickO, count: k.count, first: k.first, mid: k.mid, last: k.last,
+                                                missInner: k.missInner, missOuter: k.missOuter, mask: k.mask, of: k.of, buf: c.buf, n: c.n, dir: c.dir,
+                                                cycleLen: cycleLen, cycleHits: cycleHits, sub: c.sub, chains: c.chains)
+                second = euclideousDrumStackNote(lit: k.lit, pool: k.pool, orderChain: k.orderChain, shiftStart: k.shiftStart, driftOn: k.driftOn,
+                                                 driftStep: k.driftStep, lane: lane, step: s)
+                swapWhole = !k.layer
+            }
+            if !k.layer, k.delay > 0, isHit { let me = picked(tick, k); suppressSrc = me.picked && !me.isRest }
+        }
+        let mainReplaced = suppressSrc || (swapWhole && isHit)
+        let main: UInt8? = (isHit && !mainReplaced) ? drumNote : nil
+        guard main != nil || second != nil else { continue }
+        let beat = Double(tick) * c.sub
+        let onset = c.timing.isNone ? beat : beat + c.timing.delaySteps(raw: ph.raw) * c.sub   // the hit sounds its OFFSET / TILT delay into the cell, as the Router strikes it
+        out.append(EuclideousGhostHit(onset: onset, riffPitches: main.map { [$0] } ?? [], riffLens: main == nil ? [] : [mainLen(onset)], riffBlind: false, riffBlindLen: 0,
+                                      heldRiffPitch: nil, notesPitches: second.map { [$0] } ?? [], notesLen: second == nil ? 0 : kitLen(onset)))
     }
     return out
 }
@@ -8217,7 +8289,7 @@ func euclideousEmitterRoll(output: Int, windowStart: Double, windowEnd: Double, 
         let end = min(g.onset + max(0, g.length), windowEnd)
         out.append(EmitterRollNote(onset: g.onset, length: max(0, end - g.onset), pitch: g.pitch,
                                    lane: g.lane, riff: g.riff,
-                                   audible: euclideousLaneAudible(beat: g.onset, cells16: cells16, unitBeats: unitBeats), ghost: true))
+                                   audible: euclideousLaneAudible(beat: g.onset, cells16: cells16, unitBeats: unitBeats), ghost: true, secondDrum: g.secondDrum))
     }
     return out
 }

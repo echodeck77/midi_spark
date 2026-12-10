@@ -13244,3 +13244,13 @@ box past the playhead's. It is now `laneStripHitCell(slack: 0.5)`: rounded in ti
 **2026-12-10 — ONE WALK OPEN (Paul; `feature/walk-panel-one-open`).** VELOCITY / GATE tabs: tapping a grid button to open its walk settings now closes every
 other open walk, on every lane (`euclideousVelTabToggled(open:lane:column:)` returns the whole four-lane mask; tapping the open one closes it). Any page-tab change
 clears both masks (`closeTabScopedPickers`), so VELOCITY and GATE always reopen on the levels. Replaces VELOCITY TAB V2 §3.6's "both may be open". UI state only.
+
+**2026-12-10 — MUTE ROLL DRUMS (Paul: "review the mute piano roll for accuracy, in particular in drum mode"; `review/mute-roll`).** PLAYED notes were already
+true (the send log). The UPCOMING ghosts were not: `laneGhostPlans` predicted every lane as MELODIC — the riff rank through the lane's pool and the notes layer's
+pool picks, gated by PLAY RIFF / PLAY STACK — so a DRUM lane's ghosts sat at pool pitches (and widened / pinned the row's pitch axis), the KIT ghosts were filled
+not hollow, the notes-layer ghosts ran to the window's end, and a MISSES KIT on a rest was never predicted. Now a DRUM lane uses `euclideousDrumLaneGhostHits`
+(Derivations): every tick asks the Router's own backward DRUM COUNT lookup (`euclideousSwapSourcePicked`), ORDER's KIT pick (`euclideousDrumStackStep` →
+`euclideousDrumStackNote`), SWAP's main replacement / DELAY source suppression, the RATE pad's step and the hit's OFFSET/TILT timing, gated by PLAY DRUM /
+PLAY SWAP; KIT ghosts carry `secondDrum` ⇒ hollow. Proof: `MuteRollDrumGhostTests` runs the real Router (DRUM only, LAYER/SWAP × HITS/MISSES/PASSES, DELAY,
+RATE ×2, BKW) and requires the predicted (onset, part, pitch) set to equal what it sends. Not predicted (played notes stay the truth): FILL drums, REPEAT, ALT
+overrides, VARIATION drops, per-drum CHANCE, FEEL/NUDGE, POOL hold, flam/roll/ratchet extra strikes. Display-only; no Router change.

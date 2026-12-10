@@ -13127,6 +13127,20 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let riffOuts = l.riffOutMaskResolved(lane: lane) & 0x0F
             let notesOuts = l.notesOutMaskResolved(lane: lane) & 0x0F
             guard (riffOuts | notesOuts) != 0, let cfg = riffWalkConfig(lane) else { continue }
+            // MUTE ROLL DRUMS (Paul 2026-12-10): a DRUM lane plays its DRUM note on the DRUM (riff) part and the KIT's ORDER pick on the KIT (notes) part —
+            // never the pool walk below. Predict it with the Router's own DRUM COUNT / DRUM POOL rules (`euclideousDrumLaneGhostHits`), gated by PLAY DRUM / PLAY SWAP.
+            if l.laneModeResolved == .drum {
+                var dcfg = cfg
+                dcfg.sub = cfg.sub / max(0.0001, euclideousDrumLanePadRateMult(l))   // the RATE pad divides the step, as the Router runs it (`euclideousVelWalkStepBeats`)
+                let kit = laneSounds(l.notesOnResolved, swapMaster)
+                    ? EuclideousDrumGhostKit(line: l, lane: lane, pool: laneKit(lane), lit: l.drumPoolLitResolved(lane: lane, template: laneKitTemplate(lane))) : nil
+                let drum: UInt8? = laneSounds(l.riffOnResolved, drumMaster) ? euclideousDrumNote(l, lane: lane) : nil
+                let hits = euclideousDrumLaneGhostHits(cfg: dcfg, from: from, to: windowEnd, drumNote: drum, kit: kit, lane: lane,
+                                                       mainLen: { gateWalkLength(lane, l, second: false, musical: $0) },
+                                                       kitLen: { gateWalkLength(lane, l, second: true, musical: $0) })
+                plans.append(EuclideousLaneGhostPlan(lane: lane, riffOuts: riffOuts, notesOuts: notesOuts, hits: hits, drum: true))
+                continue
+            }
             let pool = lane < lanePools.count ? lanePools[lane].notes.sorted().map { Int($0) } : []   // the lane's live pool (root / key / canon already folded in)
             let riffOct = l.riffOctaveResolved
             let riffLive = l.riffOnResolved && riffMaster   // the riff part emits only when its switch AND the header PLAY RIFF master are on
