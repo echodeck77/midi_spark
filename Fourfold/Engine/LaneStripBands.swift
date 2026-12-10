@@ -631,7 +631,7 @@ func euclideousStripStackRanks(line: EuclidLine, pool: [Int], cfg: EuclideousWal
 /// the MUTE tab, the flood limit and every ratchet — the feed records only what an output took). The fill is NOT here: it stays the
 /// user's selection (the rhythm pattern). Per step: the pitch of the hit's own strike (nil = nothing sent there this pass), how many
 /// extra strikes it had off the hit's own time (ratchet / ROLL / flam / emitter ratchet, filed under their HIT by `hitLag`, so a ratchet that spills into later
-/// steps stays on its hit), and whether any of them is sounding now (the transitory flash).
+/// steps stays on its hit), and whether any of them is sounding now (the transitory flash). nil in the painter ⇒ the lane isn't running.
 struct LaneStripDrumOutput: Equatable {
     var drumPitch: [Int?], kitPitch: [Int?]
     var drumRepeats: [Int], kitRepeats: [Int]
@@ -642,40 +642,57 @@ struct LaneStripDrumOutput: Equatable {
                                    kitRepeats: Array(repeating: 0, count: k), drumSounding: Array(repeating: false, count: k), kitSounding: Array(repeating: false, count: k))
     }
 }
-/// `drumHeld` / `kitHeld` = the lane's DRUM (riff) and KIT (notes) parts' recent notes. A note shows while its HIT is within the last
-/// `passBeats` (the trail: a step keeps the last pass's marks until the playhead plays it again; the newest hit at a step wins).
-/// `stepOf` maps a host beat to its step (the strip's sweep, rounded). The DRUM part snaps to the nearest pattern hit (OFFSET / TILT
-/// move a hit off its grid line; the main drum plays only on hits); the KIT part takes its own step (it may fire on misses).
-/// A note routed nowhere (`outs == 0`) was not sent and is skipped.
-func laneStripDrumOutput(drumHeld: [NoteRollNote], kitHeld: [NoteRollNote], n: Int, now: Double, passBeats: Double,
-                         stepOf: (Double) -> Int, hitSteps: [Int]) -> LaneStripDrumOutput {
+/// STRIP OUTPUT review (2026-12-10): the CELL a strike's hit belongs to, from the sweep at the hit's beat — ONE rule for DRUM and KIT. `raw` is the lane's
+/// time-forward sweep position (ticks into the lap, `cometRawAt`). A hit sounds inside its own tick cell (an OFFSET / TILT delay is always < 1 step), and a
+/// kit on a miss sounds on the rest's own line, so the hit's cell is floor(raw) — `slack` (0.01 step) absorbs the feed's sample-truncated onsets. The tick
+/// cell is then shown in the box the sweep draws it in (BKW mirrored; PING-PONG's return leg mirrored).
+func laneStripHitCell(raw: Double, n: Int, dir: EuclidDir, slack: Double = 0.01) -> Int {
+    guard n > 0, raw.isFinite else { return -1 }
+    let cl = max(1, euclidCycleLen(dir, n: n))
+    var k = Int((raw + slack).rounded(.down)) % cl
+    if k < 0 { k += cl }
+    let box = Int(euclidCometPos(Double(k) + 0.5, n: n, dir: dir).rounded(.down))
+    return max(0, min(n - 1, box))
+}
+/// `drumHeld` / `kitHeld` = the lane's DRUM (riff) and KIT (notes) parts' recent notes, `cellOf` maps a hit beat to its cell (`laneStripHitCell` over the
+/// strip's sweep). A note routed nowhere (`outs == 0`) was not sent and is skipped.
+/// - grouping (review 2026-12-10): a note's HIT is `hitBeat` (= onBeat − hitLag); the strikes of one hit agree only to within sample truncation and swing,
+///   so a step's strikes whose hit beats lie within half a step of each other are ONE hit; a hit more than half a step newer replaces the step's marks
+///   (the next pass), an older one is ignored.
+/// - the hit's own strike is its EARLIEST real onset (its pitch is the chip); a strike more than `strikeEps` beats after it is a REPEAT (a chord or a FILL
+///   main + third share the onset, so they are not); a flam's grace is the earliest, so the main counts as its one repeat.
+/// - the trail: a hit shows while it is within the last pass plus one step (so a mark holds until the next pass's strike replaces it, never blinking off).
+func laneStripDrumOutput(drumHeld: [NoteRollNote], kitHeld: [NoteRollNote], n: Int, now: Double, passBeats: Double, stepBeats: Double,
+                         cellOf: (Double) -> Int) -> LaneStripDrumOutput {
     var out = LaneStripDrumOutput.empty(n)
     guard n > 0 else { return out }
-    // per step: the newest hit beat seen, and that hit's own-strike lag (the smallest |lag| wins the pitch)
-    var drumHit = [Double](repeating: -.infinity, count: n), kitHit = [Double](repeating: -.infinity, count: n)
-    var drumBestLag = [Double](repeating: .infinity, count: n), kitBestLag = [Double](repeating: .infinity, count: n)
-    func file(_ notes: [NoteRollNote], kit: Bool) {
-        for note in notes where note.outs != 0 && note.onBeat <= now + 1e-9 && note.hitBeat > now - passBeats {
-            let raw = stepOf(note.hitBeat)
-            let s = kit ? raw : laneStripSnapToHitStep(raw, hitSteps: hitSteps)
-            guard s >= 0 && s < n else { continue }
+    let half = max(1e-6, 0.5 * stepBeats), keepFrom = now - passBeats - max(0, stepBeats), strikeEps = 0.002
+    var lastHB = Double.nan, lastCell = -1   // PERF: one sweep lookup per hit (the strikes of a hit share it), not per note
+    func cell(_ hb: Double) -> Int {
+        if !lastHB.isNaN, abs(hb - lastHB) < 1e-3 { return lastCell }
+        lastHB = hb; lastCell = cellOf(hb); return lastCell
+    }
+    func file(_ notes: [NoteRollNote], pitch: inout [Int?], repeats: inout [Int], sounding: inout [Bool]) {
+        var anchor = [Double](repeating: -.infinity, count: n), firstOn = [Double](repeating: .infinity, count: n)
+        for note in notes where note.outs != 0 && note.onBeat <= now + 1e-9 {
             let hb = note.hitBeat
-            if kit {
-                if hb > kitHit[s] + 1e-6 { kitHit[s] = hb; kitBestLag[s] = .infinity; out.kitRepeats[s] = 0; out.kitSounding[s] = false; out.kitPitch[s] = nil }
-                guard abs(hb - kitHit[s]) <= 1e-6 else { continue }   // an older pass's strike at this step
-                if abs(note.hitLag) > 1e-4 { out.kitRepeats[s] += 1 }   // a strike at the hit's own time (a chord, FILL main + third) is not a repeat
-                if abs(note.hitLag) < kitBestLag[s] { kitBestLag[s] = abs(note.hitLag); out.kitPitch[s] = Int(note.pitch) }
-                if euclideousMixNoteSounds(note, at: now) { out.kitSounding[s] = true }
-            } else {
-                if hb > drumHit[s] + 1e-6 { drumHit[s] = hb; drumBestLag[s] = .infinity; out.drumRepeats[s] = 0; out.drumSounding[s] = false; out.drumPitch[s] = nil }
-                guard abs(hb - drumHit[s]) <= 1e-6 else { continue }
-                if abs(note.hitLag) > 1e-4 { out.drumRepeats[s] += 1 }   // a strike at the hit's own time (a chord, FILL main + third) is not a repeat
-                if abs(note.hitLag) < drumBestLag[s] { drumBestLag[s] = abs(note.hitLag); out.drumPitch[s] = Int(note.pitch) }
-                if euclideousMixNoteSounds(note, at: now) { out.drumSounding[s] = true }
-            }
+            guard hb > keepFrom else { continue }
+            let s = cell(hb)
+            guard s >= 0 && s < n else { continue }
+            if hb > anchor[s] + half {   // a newer hit at this step: its marks replace the older pass's
+                anchor[s] = hb; firstOn[s] = .infinity; pitch[s] = nil; repeats[s] = 0; sounding[s] = false
+            } else if hb < anchor[s] - half { continue }   // an older pass's strike
+            if note.onBeat < firstOn[s] - strikeEps {   // a new earliest strike: the previous earliest (if any) becomes a repeat
+                if firstOn[s].isFinite { repeats[s] += 1 }
+                firstOn[s] = note.onBeat; pitch[s] = Int(note.pitch)
+            } else if note.onBeat > firstOn[s] + strikeEps {
+                repeats[s] += 1
+            }   // else: the same onset as the hit's own strike (a chord) — not a repeat; the first-seen pitch stays the chip
+            if euclideousMixNoteSounds(note, at: now) { sounding[s] = true }
         }
     }
-    file(drumHeld, kit: false)
-    file(kitHeld, kit: true)
+    file(drumHeld, pitch: &out.drumPitch, repeats: &out.drumRepeats, sounding: &out.drumSounding)
+    lastHB = .nan
+    file(kitHeld, pitch: &out.kitPitch, repeats: &out.kitRepeats, sounding: &out.kitSounding)
     return out
 }

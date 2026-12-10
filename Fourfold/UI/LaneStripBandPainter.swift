@@ -321,14 +321,17 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
                 ctx.stroke(ring, with: .color(white.opacity(0.8 * swapDim)), style: StrokeStyle(lineWidth: d.frames.slim ? 1.25 : 1.5, lineCap: .round, dash: [0.01, d.frames.slim ? 2.5 : 3.25]))
             }
         }
-        // 2. the hit's extra strikes ⇒ up to four small dots along the top (under the playhead tick's 2 pt band)
-        let reps = min(4, max(at(out.drumRepeats, i, 0), at(out.kitRepeats, i, 0)))
+        // 2. the hit's extra strikes ⇒ small dots along the top (under the playhead tick's 2 pt band): DRUM's filled, KIT's hollow (review 2026-12-10:
+        //    say whose ratchet it is), at most four in all, DRUM's first
+        let dReps = min(4, at(out.drumRepeats, i, 0)), kReps = min(4 - dReps, at(out.kitRepeats, i, 0)), reps = dReps + kReps
         if reps > 0 {
-            let dot: CGFloat = 2, gap: CGFloat = 2
+            let dot: CGFloat = 2.5, gap: CGFloat = 1.75
             let total = CGFloat(reps) * dot + CGFloat(reps - 1) * gap
             let x0 = cell.midX - total / 2, y = cell.minY + 3.5
             for k in 0..<reps {
-                ctx.fill(Path(ellipseIn: CGRect(x: x0 + CGFloat(k) * (dot + gap), y: y, width: dot, height: dot)), with: .color(white.opacity(0.85)))
+                let r = CGRect(x: x0 + CGFloat(k) * (dot + gap), y: y, width: dot, height: dot)
+                if k < dReps { ctx.fill(Path(ellipseIn: r), with: .color(white.opacity(0.85))) }
+                else { ctx.stroke(Path(ellipseIn: r.insetBy(dx: 0.4, dy: 0.4)), with: .color(white.opacity(0.85)), lineWidth: 0.8) }
             }
         }
     }

@@ -1587,6 +1587,9 @@ final class Router {
     /// STRIP OUTPUT (Paul 2026-12-09): the musical beat of the hit whose strikes are being emitted — set before each tick's body (`iterateTicks`), per
     /// pad-repeat strike, and from an echo tail when it drains; `rollNoteStruck` records each strike's lag from it. A plain scalar (render-safe).
     private var euclideousStrikeHitBeat: Double = 0
+    /// STRIP OUTPUT review (2026-12-10): the FEEL / NUDGE shift of the strike in flight — `strikeChord` sets it (its `tau` is unshifted); the drain sets 0
+    /// (a tail's onset already carries the shift). The lag includes it, so a shifted hit's every strike — immediate or deferred — points back to ONE hit beat.
+    private var euclideousStrikeShiftBeats: Double = 0
     private var euclideousStrikeSecondDrum = false // a deferred strike (flam main / roll) that is the second drum's
     private(set) var floodDropped = 0          // session total surfaced to HEALTH ("dropped N this session")
 
@@ -2178,7 +2181,7 @@ final class Router {
         let secondDrum = euclideousStrikeSecondDrum || (euclideousHitSwapActive && (euclideousHitSwapWhole || Int(note) == euclideousHitSwapNote))
         // STRIP OUTPUT: the lag from this strike's hit — the musical onset the mute gate uses minus the hit's beat; a stale scratch (a strike outside
         // any tick, e.g. an audition) can't produce a sane lag, so anything outside −1 … 64 beats is recorded as the hit itself.
-        let rawLag = euclideousStrikeMuteBeat - euclideousStrikeHitBeat
+        let rawLag = euclideousStrikeMuteBeat + euclideousStrikeShiftBeats - euclideousStrikeHitBeat
         let lag: Float = rawLag > -1 && rawLag < 64 ? Float(rawLag) : 0
         rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0) | (secondDrum ? NoteRollRecord.secondDrumFlag : 0), rank: rank, hitLag: lag))
     }
@@ -2510,6 +2513,7 @@ final class Router {
             euclideousStrikeEndsOnNext = e.endsOnNext   // GATE TAB §2.4: a deferred strike keeps the ending rule it was born with
             euclideousStrikeEndsPart = e.emitterOut < 0   // …and an emitter ratchet's deferred strike (always a 2nd…nth) ends nothing on the other outputs
             euclideousStrikeHitBeat = e.hitBeat   // STRIP OUTPUT: a deferred repeat keeps its hit
+            euclideousStrikeShiftBeats = 0        // …and its onset already carries any FEEL / NUDGE shift
             euclideousStrikeSecondDrum = e.secondDrum   // DRUM SWAP VISUAL §1: a deferred second-drum strike (flam main / roll / ratchet) marks its roll record
             if e.onset + (Double(e.repeats) + 1) * e.timeBeats < mStart { echoTails[i].active = false; continue }   // all past → retire
             for k in 1...e.repeats {
@@ -3306,6 +3310,7 @@ final class Router {
             // MIX DRUMS §2: NUDGE rides the FEEL path exactly — a signed beat shift added to the onset (and the off follows, gate preserved).
             // Picked per-strike by the bus so a LAYER hit's main (riff) and second (notes) drums move independently (§2.2). 0 ⇒ unchanged.
             let shift = euclideousStrikeFeelBeats + euclideousNudgeForBus(busOverride ?? bm)
+            euclideousStrikeShiftBeats = shift   // STRIP OUTPUT review: the lag counts it (the record's onBeat is shifted)
             let onMusical = tau + shift
             let onT = sampleOf(musical: onMusical, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
             let deferFeel = shift != 0 && !(gateBeats.isInfinite && euclideousLegato) && onT >= windowEnd   // GATE TAB (review): a NEXT hold defers like any note (the drain keeps its ∞); only a legato hold — closed by its own reconcile — never defers

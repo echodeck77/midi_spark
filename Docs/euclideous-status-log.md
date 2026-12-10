@@ -13212,3 +13212,13 @@ all of `HocketAX` except `partState`). Deleted `HocketLooksTests` (pop-up looks/
   per pad-repeat strike, carried on echo tails), so a ratchet that spills into later steps stays on its hit. ONE function: `laneStripDrumOutput`
   (LaneStripBands.swift). Proofs: `StripOutputTests`, `NoteRollRankTests.testEveryStrikeCarriesItsLagFromItsHit`. Replaces the planned kit marks, which
   missed MISSES (rest cells never visited), showed the ORDER walk's step-0 kit note, flashed kit cells off the DRUM part, and ignored FILL.
+
+## STRIP OUTPUT review fixes (2026-12-10)
+Adversarial review of 1045ea17 / d61c7675 (two independent reviewers; finding 1 confirmed by both with probes). Fixed:
+- **Grouping (confirmed):** the feed's onsets are sample-truncated and swing-warped while `hitLag` is exact, so one hit's strikes disagreed by ~1e-5 beats and the 1e-6 match split them (ratchet dots 0/1 instead of 2; the own strike discarded under swing). `laneStripDrumOutput` now treats a step's strikes within half a step of each other as one hit; the earliest onset is the hit's own strike (its pitch is the chip); later onsets (> 0.002 beat) are repeats.
+- **FEEL / NUDGE:** `Router.euclideousStrikeShiftBeats` (set in `strikeChord`, 0 in the echo drain) adds the shift to the lag, so immediate and deferred strikes point back to one unshifted hit — no phantom repeat.
+- **OFFSET / TILT split, FILL snap:** one cell rule for DRUM and KIT, `laneStripHitCell` = the sweep's tick cell at the hit beat (floor + 0.01 step slack), mirrored for BKW / PING-PONG's return leg. No more snapping to the nearest hit.
+- **Stop / edit:** marks only while the lane runs (`running`); stopped ⇒ the selection alone.
+- **Blink:** the trail keeps a mark one step past the pass, until the next pass's strike replaces it.
+- KIT repeats are hollow dots, DRUM's filled. RELEASE TABS' forced fallback closes the tab-scoped pickers (`closeTabScopedPickers`, shared with `selectPageTab`).
+Not changed: PLAY DRUM off with KIT on no longer dims hit cells (selection-only fill, Paul to decide); `laneStripSounding`'s per-note FILL plan rebuild (only consecutive strikes of one hit now share a sweep lookup here); the release-only tab fallback is still checked only as a pure function. Proof: `NoteRollRankTests.testTheStripCountsARealRatchetAtAnyTempoAndSwing` (real feed at 120/127/93.7 BPM, 44.1/48 kHz, swing 50/66/75), `StripOutputTests`.

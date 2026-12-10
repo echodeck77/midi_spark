@@ -551,10 +551,11 @@ struct EuclidCometBar: View {
                                             hitSteps: (0..<n).filter { $0 < soundingHits.count && soundingHits[$0].kind != .rhythmRest },   // §B1.1/§B1.3: snap each note to its hit's step
                                             stackSteps: strip.notesGaps ? Array(0..<n) : nil)   // STACK WHEN §6.1: a gap stack sounds on a non-hit step ⇒ it stays on its own step, not the nearest hit
                     // STRIP OUTPUT (Paul 2026-12-09): a DRUM lane draws what its DRUM (riff part) and KIT (notes part) SENT this pass, each strike filed under its hit
-                    let drumOut: LaneStripDrumOutput? = (strip.drum && !(riffHeld.isEmpty && stackHeld.isEmpty))
-                        ? laneStripDrumOutput(drumHeld: riffHeld, kitHeld: stackHeld, n: n, now: liveBeat, passBeats: Double(n) * sub,
-                                              stepOf: { b in euclideousStripNoteStep(raw: cometRawAt(b), n: n, dir: dir) ?? -1 },
-                                              hitSteps: (0..<n).filter { $0 < soundingHits.count && soundingHits[$0].kind != .rhythmRest })
+                    // review 2026-12-10: only while the lane RUNS — a stopped strip shows the selection alone (the feed isn't cleared on stop, and an edit would
+                    // re-file the old notes onto new cells); one cell rule for both parts (`laneStripHitCell`: the sweep cell the hit started in)
+                    let drumOut: LaneStripDrumOutput? = (strip.drum && running && !(riffHeld.isEmpty && stackHeld.isEmpty))
+                        ? laneStripDrumOutput(drumHeld: riffHeld, kitHeld: stackHeld, n: n, now: liveBeat, passBeats: Double(n) * sub, stepBeats: sub,
+                                              cellOf: { b in laneStripHitCell(raw: cometRawAt(b), n: n, dir: dir) })
                         : nil
                     // §5: the faint CC trace mapped onto the steps (the emitter's own one-bar curve; the pass is taken to start on a bar line — a flagged approximation). The playhead dot rides the current sweep + value while running.
                     var ccTrace: LaneCCStripTrace? = nil

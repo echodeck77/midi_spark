@@ -1,17 +1,18 @@
-//  StripOutputTests.swift — STRIP OUTPUT (Paul 2026-12-09): a DRUM lane's strip shows what the DRUM and KIT parts SENT, each strike filed
-//  under its hit (`laneStripDrumOutput`). The step map here is the plain grid: step = round(beat ÷ 0.25) mod 8 (1/16 steps, 8 per pass).
+//  StripOutputTests.swift — STRIP OUTPUT (Paul 2026-12-09; adversarial review 2026-12-10): a DRUM lane's strip shows what the DRUM and KIT parts SENT, each
+//  strike filed under its hit (`laneStripDrumOutput`), in the cell its hit started in (`laneStripHitCell`). Here: 1/16 steps, 8 per pass, a forward sweep.
+//  The end-to-end check over the real feed is `NoteRollRankTests.testTheStripCountsARealRatchetAtAnyTempoAndSwing`.
 
 import XCTest
 
 final class StripOutputTests: XCTestCase {
     private let sub = 0.25, n = 8
     private var pass: Double { Double(n) * sub }
-    private func stepOf(_ b: Double) -> Int { ((Int((b / sub).rounded()) % n) + n) % n }
+    private func cellOf(_ b: Double) -> Int { laneStripHitCell(raw: (b / sub).truncatingRemainder(dividingBy: Double(n)), n: n, dir: .fwd) }
     private func note(_ on: Double, _ pitch: UInt8, len: Double = 0.1, outs: UInt8 = 1, lag: Double = 0, kit: Bool = false) -> NoteRollNote {
         NoteRollNote(onBeat: on, endBeat: on + len, pitch: pitch, velocity: 100, outs: outs, rank: 1, secondDrum: kit, hitLag: lag)
     }
-    private func run(drum: [NoteRollNote], kit: [NoteRollNote], now: Double, hits: [Int] = [0, 3, 6]) -> LaneStripDrumOutput {
-        laneStripDrumOutput(drumHeld: drum, kitHeld: kit, n: n, now: now, passBeats: pass, stepOf: stepOf, hitSteps: hits)
+    private func run(drum: [NoteRollNote], kit: [NoteRollNote], now: Double) -> LaneStripDrumOutput {
+        laneStripDrumOutput(drumHeld: drum, kitHeld: kit, n: n, now: now, passBeats: pass, stepBeats: sub, cellOf: cellOf)
     }
 
     // the four cases: drum only, kit only (SWAP), both (LAYER), kit on a miss — and nothing where nothing was sent
@@ -19,54 +20,73 @@ final class StripOutputTests: XCTestCase {
         let o = run(drum: [note(0, 36), note(1.5, 36)], kit: [note(0.75, 38, kit: true), note(1.5, 38, kit: true), note(0.25, 42, kit: true)], now: 1.95)
         XCTAssertEqual(o.drumPitch, [36, nil, nil, nil, nil, nil, 36, nil], "DRUM at steps 0 and 6")
         XCTAssertEqual(o.kitPitch, [nil, 42, nil, 38, nil, nil, 38, nil], "KIT on hit 3 (SWAP), hit 6 (LAYER) and rest 1 (a miss)")
-        XCTAssertNil(o.drumPitch[3], "a SWAP hit has no DRUM mark — nothing of the drum was sent there")
     }
 
-    // a note routed nowhere was not sent: no mark
     func testARoutedNowhereNoteIsNotShown() {
-        let o = run(drum: [note(0, 36, outs: 0)], kit: [], now: 0.5)
-        XCTAssertNil(o.drumPitch[0])
+        XCTAssertNil(run(drum: [note(0, 36, outs: 0)], kit: [], now: 0.5).drumPitch[0])
     }
 
-    // CHANCE / VARIATION: a dropped hit has no record ⇒ the selected cell stays unmarked
     func testADroppedHitLeavesItsCellUnmarked() {
-        let o = run(drum: [note(0, 36)], kit: [], now: 1.9)   // hits 3 and 6 were dropped
-        XCTAssertEqual(o.drumPitch.compactMap { $0 }.count, 1)
+        XCTAssertEqual(run(drum: [note(0, 36)], kit: [], now: 1.9).drumPitch.compactMap { $0 }.count, 1)
     }
 
-    // a ratchet's strikes are filed under their hit, even when they spill into the next steps; a chord at the hit's own time is not a repeat
+    // a ratchet's strikes are filed under their hit, even when they spill into the next steps; a chord at the hit's own onset is not a repeat
     func testRatchetSpillStaysOnItsHit() {
         let hit = 0.75   // step 3
-        let strikes = [note(hit, 36), note(hit + 0.25, 36, lag: 0.25), note(hit + 0.5, 36, lag: 0.5)]   // RATCH LENGTH 3: steps 3, 4, 5
-        let o = run(drum: strikes + [note(hit, 49)], kit: [], now: hit + 0.55)
-        XCTAssertEqual(o.drumPitch[3], 36, "the hit's own strike names the pitch (the chord's 49 shares its time — either is the hit's)")
-        XCTAssertNil(o.drumPitch[4]); XCTAssertNil(o.drumPitch[5])
+        let o = run(drum: [note(hit, 36), note(hit, 49), note(hit + 0.25, 36, lag: 0.25), note(hit + 0.5, 36, lag: 0.5)], kit: [], now: hit + 0.55)
+        XCTAssertEqual(o.drumPitch[3], 36); XCTAssertNil(o.drumPitch[4]); XCTAssertNil(o.drumPitch[5])
         XCTAssertEqual(o.drumRepeats[3], 2, "two extra strikes; the chord note is not one")
         XCTAssertTrue(o.drumSounding[3], "the spilled strike sounding now flashes its hit's cell")
     }
 
-    // the trail: a step keeps the last pass's mark until the playhead plays it again; the newest hit wins; older than a pass is gone
-    func testTrailAndNewestPassWins() {
-        let o1 = run(drum: [note(0, 36), note(0.75, 37)], kit: [], now: 1.9)
-        XCTAssertEqual(o1.drumPitch[3], 37, "step 3 kept from this pass")
-        let o2 = run(drum: [note(0.75, 37), note(0.75 + pass, 40)], kit: [], now: 0.8 + pass)
-        XCTAssertEqual(o2.drumPitch[3], 40, "the newer pass's strike replaces it")
-        let o3 = run(drum: [note(0, 36)], kit: [], now: 0.1 + pass)
-        XCTAssertNil(o3.drumPitch[0], "a strike more than a pass old is gone (step 0 is about to play again)")
+    // review finding 1: the feed's onsets are sample-truncated (and swing-warped), so one hit's strikes agree only roughly — still one hit
+    func testJitteredHitBeatsAreStillOneHit() {
+        let hit = 0.75
+        let strikes = [note(hit - 4e-5, 36), note(hit + 0.25 + 3e-5, 36, lag: 0.25), note(hit + 0.5 - 2e-5, 36, lag: 0.5 - 0.03)]   // the last as if swing moved it
+        for order in [strikes, strikes.reversed()] {
+            let o = run(drum: Array(order), kit: [], now: hit + 0.6)
+            XCTAssertEqual(o.drumRepeats[3], 2); XCTAssertEqual(o.drumPitch[3], 36)
+        }
     }
 
-    // sounding is transitory: only while the note sounds
+    // review finding 2: a FEEL / NUDGE-shifted hit — its own strike's lag is the shift (immediate or deferred), so every strike points at one hit; the own
+    // strike is the earliest onset, never counted as a repeat
+    func testAShiftedHitIsOneHitWithNoPhantomRepeat() {
+        let hit = 0.75, shift = 0.04
+        let o = run(drum: [note(hit + shift, 36, lag: shift)], kit: [note(hit + shift, 38, lag: shift, kit: true), note(hit + shift + 0.25, 38, lag: shift + 0.25, kit: true)], now: hit + 0.35)
+        XCTAssertEqual(o.drumRepeats[3], 0, "no phantom repeat from the shift"); XCTAssertEqual(o.drumPitch[3], 36)
+        XCTAssertEqual(o.kitRepeats[3], 1); XCTAssertEqual(o.kitPitch[3], 38)
+    }
+
+    // review finding 3: an OFFSET / TILT-delayed hit (0.6 of a step) keeps DRUM and KIT on its own cell; a FILL drum on a rest stays on the rest
+    func testADelayedHitStaysInItsCellForBothParts() {
+        let hit = 0.75 + 0.6 * sub
+        let o = run(drum: [note(hit, 36), note(0.25, 37)], kit: [note(hit, 38, kit: true)], now: 1.3)
+        XCTAssertEqual(o.drumPitch[3], 36); XCTAssertEqual(o.kitPitch[3], 38, "LAYER stays together")
+        XCTAssertNil(o.kitPitch[4], "…not split onto the next rest")
+        XCTAssertEqual(o.drumPitch[1], 37, "a drum on a rest (FILL) is drawn on that rest, not snapped onto a hit")
+    }
+
+    // review finding 5: the trail — a mark holds a step past the pass (no blink) until the next pass's strike replaces it; then it is gone
+    func testTrailHoldsUntilReplaced() {
+        XCTAssertEqual(run(drum: [note(0.75, 37)], kit: [], now: 0.75 + pass + 0.1).drumPitch[3], 37, "held while the next pass's strike is due")
+        XCTAssertEqual(run(drum: [note(0.75, 37), note(0.75 + pass, 40)], kit: [], now: 0.8 + pass).drumPitch[3], 40, "replaced")
+        XCTAssertNil(run(drum: [note(0.75, 37)], kit: [], now: 0.75 + pass + sub + 0.01).drumPitch[3], "gone once that strike never came (CHANCE dropped it)")
+    }
+
     func testSoundingOnlyWhileTheNoteSounds() {
         let k = [note(0.25, 42, len: 0.1, kit: true)]
         XCTAssertTrue(run(drum: [], kit: k, now: 0.3).kitSounding[1])
         let later = run(drum: [], kit: k, now: 0.6)
-        XCTAssertFalse(later.kitSounding[1]); XCTAssertEqual(later.kitPitch[1], 42, "…the mark stays for the rest of the pass")
+        XCTAssertFalse(later.kitSounding[1]); XCTAssertEqual(later.kitPitch[1], 42)
     }
 
-    // the DRUM part snaps to the nearest pattern hit (OFFSET moves a hit off its line); the KIT keeps its own step
-    func testDrumSnapsToItsHitKitKeepsItsStep() {
-        let o = run(drum: [note(0.75 + 0.15, 36)], kit: [note(0.25, 42, kit: true)], now: 1.0)   // 0.6 of a step late: rounds to step 4, a rest
-        XCTAssertEqual(o.drumPitch[3], 36); XCTAssertNil(o.drumPitch[4])
-        XCTAssertEqual(o.kitPitch[1], 42, "the kit on rest 1 stays there (it is not snapped to hit 0)")
+    // the cell rule follows the sweep: BKW mirrors the box; PING-PONG's return leg mirrors it; the slack absorbs a sample-early onset
+    func testHitCellFollowsTheSweep() {
+        XCTAssertEqual(laneStripHitCell(raw: 2.6, n: 8, dir: .fwd), 2)
+        XCTAssertEqual(laneStripHitCell(raw: 2.9999, n: 8, dir: .fwd), 3, "a sample early is still its own cell")
+        XCTAssertEqual(laneStripHitCell(raw: 2.6, n: 8, dir: .bkw), 5)
+        XCTAssertEqual(laneStripHitCell(raw: 9.3, n: 8, dir: .pingpong), 6, "the return leg's second tick is box 6")
+        XCTAssertEqual(laneStripHitCell(raw: 15.999, n: 8, dir: .pingpong), 0, "a sample before the wrap is the next lap's first tick (box 0)")
     }
 }

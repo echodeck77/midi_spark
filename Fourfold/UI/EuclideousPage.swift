@@ -1968,7 +1968,7 @@ struct EuclideousPage: View {
                     .onChange(of: lines) { _ in euclideousRandomReconcile() }
                     .onChange(of: euclideousSessionIsDrum(lines)) { drum in   // RELEASE TABS: leave a tab the strip no longer shows (ALT when the session turns DRUM in release)
                         let t = euclideousVisiblePageTab(pageTab, drum: drum, order: euclideousLaneStripOrder(drum: drum))
-                        if t != pageTab { flipFrom = nil; pageTab = t }
+                        if t != pageTab { closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = t }   // review 2026-12-10: close what a tab change closes
                     }
                     // §1.4: the view closing (or the host tearing it down) ends random mode as if finished,
                     // keeping whatever's currently playing — the same path the dice-off tap uses.
@@ -2669,13 +2669,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // MARK: THE LANE STRIP — the page's one tab (TAB STRIP 2026-10-29)
     /// A tap on a strip segment: nothing when it is already selected; otherwise every card shows the new tab. Between two front tabs the cards change at once; between MIX and a front tab all four turn over (CARD BACKS §3.3: lane n
     /// starts n × 70 ms late; the frame clock runs until the last has finished). A tap that would start a turn while the cards are still turning is ignored (review 2026-10-28: restarting popped a half-turned card to full width).
+    /// What every tab change closes (a tap, or RELEASE TABS' forced fallback): the STEPS picker, the restart editor and the NOTES picker belong to a card's tab.
+    private func closeTabScopedPickers() {
+        stepsPickerLane = nil; restartEditorLane = nil; notesPickerOpen.removeAll(); riffSourcePickerLane = nil; resetsStripOpen = nil   // AMEND 1 §3.7: a tab change closes an open value strip
+        drumPoolPicked.removeAll()   // DRUM POOL §1.3: the picked POOL cell is view state — back to DRUM when the tab changes
+    }
     private func selectPageTab(_ tapped: EuclideousPageTab) {
         if harmonyOpen { closeHarmony() }   // HARMONY §4.2: a tab-strip tap closes the page, then does what it normally does
         guard let change = euclideousPageTabTap(current: pageTab, tapped: tapped) else { return }
         if change.flips, let start = cardFlipStart, euclideousCardFlipIsLive(since: Date().timeIntervalSince(start), reduceMotion: reduceMotion) { return }
         // the STEPS picker, the restart editor and the NOTES picker belong to a card's tab: they close when the tab changes (the tab row used to close its own lane's; every card shows the one tab now)
-        stepsPickerLane = nil; restartEditorLane = nil; notesPickerOpen.removeAll(); riffSourcePickerLane = nil; resetsStripOpen = nil   // AMEND 1 §3.7: a tab change closes an open value strip
-        drumPoolPicked.removeAll()   // DRUM POOL §1.3: the picked POOL cell is view state — back to DRUM when the tab changes
+        closeTabScopedPickers()
         flipFrom = pageTab
         pageTab = change.tab
         if !change.flips { cardFlipStart = nil }   // MIX ROWS: to or from MIX the view changes at once — a flip still in flight (front → front a moment ago) must not replay over it

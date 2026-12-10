@@ -32,11 +32,11 @@ final class NoteRollRankTests: XCTestCase {
         return st
     }
     /// `beats` of playing windows, then one STOP window (cutting what still sounds). Returns every roll record in order.
-    private func play(_ st: PluginState, beats: Double, pool: [UInt8]? = nil) -> [NoteRollRecord] {
+    private func play(_ st: PluginState, beats: Double, pool: [UInt8]? = nil, tempo: Double = 120, sr: Double = 48_000) -> [NoteRollRecord] {
         let box = SnapshotBuilder.build(from: st)
         let router = Router(); var diag = KernelDiag(); let e = RankEmitter()
         let p = NotePool(); for n in pool ?? heldPool { p.noteOn(n, velocity: 100, channel: 0) }
-        let tempo = 120.0, sr = 48_000.0, frames: UInt32 = 480
+        let frames: UInt32 = 480
         var ts = 0.0, out: [NoteRollRecord] = []
         func beatNow() -> Double { ts * tempo / 60.0 / sr }
         while beatNow() < beats {
@@ -133,6 +133,25 @@ final class NoteRollRankTests: XCTestCase {
             XCTAssertEqual(lags[1], 2.0 / 3, accuracy: 1e-3); XCTAssertEqual(lags[2], 4.0 / 3, accuracy: 1e-3, "…the last spills past its step and still names its hit")
         }
         XCTAssertGreaterThanOrEqual(whole, 2, "whole ratchets were seen")
+    }
+    // STRIP OUTPUT review (2026-12-10): end to end — the REAL feed (sample-truncated onsets, swing-warped strikes) through `NoteRollModel` into the strip's
+    // `laneStripDrumOutput`: every ratcheted hit shows exactly its two extra strikes, its own pitch, at its own cell, at awkward tempos / rates and with swing.
+    func testTheStripCountsARealRatchetAtAnyTempoAndSwing() {
+        var r = EmitterRatchet(on: true, steps: 2, hits: 2, chance: 100, strikes: 3); r.length = .two
+        var set = EmitterRatchetSet(); set[0] = r
+        for (tempo, sr, swing) in [(120.0, 48_000.0, 50), (127.0, 44_100.0, 50), (93.7, 48_000.0, 50), (120.0, 48_000.0, 66), (131.0, 44_100.0, 75)] {
+            let st = state([lane(pulses: 2)]) { $0.euclideousEmitterRatchets = set; $0.scenes[0].swing = swing }
+            var m = NoteRollModel(); m.ingest(play(st, beats: 16.5, tempo: tempo, sr: sr))
+            let sub = 1.0, n = 8
+            for now in [7.9, 15.9] {   // the end of the second / fourth pass: the pass's two hits (steps 0 and 4) have all their strikes
+                let o = laneStripDrumOutput(drumHeld: m.parts[0], kitHeld: [], n: n, now: now, passBeats: Double(n) * sub, stepBeats: sub,
+                                            cellOf: { b in laneStripHitCell(raw: (b / sub).truncatingRemainder(dividingBy: Double(n)), n: n, dir: .fwd) })
+                let tag = "tempo \(tempo) sr \(sr) swing \(swing) now \(now)"
+                XCTAssertEqual(o.drumRepeats[0], 2, tag); XCTAssertEqual(o.drumRepeats[4], 2, tag)
+                XCTAssertNotNil(o.drumPitch[0], tag); XCTAssertNotNil(o.drumPitch[4], tag)
+                XCTAssertEqual(o.drumPitch.compactMap { $0 }.count, 2, "\(tag): only the two hit cells are marked — the spill stays on its hit")
+            }
+        }
     }
     func testAnEndRecordRepeatsItsStartsRank() {
         // a long gate (almost the whole beat) and a stop half way through a note: the cut writes an END record
