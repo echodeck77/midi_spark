@@ -89,4 +89,50 @@ final class StripOutputTests: XCTestCase {
         XCTAssertEqual(laneStripHitCell(raw: 9.3, n: 8, dir: .pingpong), 6, "the return leg's second tick is box 6")
         XCTAssertEqual(laneStripHitCell(raw: 15.999, n: 8, dir: .pingpong), 0, "a sample before the wrap is the next lap's first tick (box 0)")
     }
+
+    // STRIP ACCURACY (Paul 2026-12-10, device screenshot): hits on steps 1·3·5·7 of 8, KIT LAYER alternating (ORDER UP), every strike's onset a sample
+    // early (the feed truncates to the sample). On the 1045ea17 build step 1 drew nothing — its DRUM 36 moved onto step 7, its KIT 51 onto step 8 (a rest,
+    // so it read as a KIT on a miss). The pass's first hit must be filed on step 1 and nothing on step 8.
+    func testAPassFirstHitASampleEarlyIsFiledOnStepOneNotTheLast() {
+        let early = 1.0 / 24_000   // one sample at 120 BPM / 48 kHz
+        var drum: [NoteRollNote] = [], kit: [NoteRollNote] = []
+        let kits: [UInt8] = [51, 61, 51, 61, 51, 61]   // pass 1 steps 0·2·4·6, then pass 2 steps 0·2
+        for (k, beat) in [0.0, 0.5, 1.0, 1.5, 2.0, 2.5].enumerated() {
+            drum.append(note(beat - early, 36)); kit.append(note(beat - early, kits[k], kit: true))
+        }
+        let o = run(drum: drum, kit: kit, now: 2.55)   // the playhead is on step 3 of pass 2, as in the screenshot
+        XCTAssertEqual(o.drumPitch, [36, nil, 36, nil, 36, nil, 36, nil], "DRUM on every hit — step 1 included, nothing on the rests")
+        XCTAssertEqual(o.kitPitch, [51, nil, 61, nil, 51, nil, 61, nil], "KIT 51 on step 1 (pass 2), none on rest 8")
+    }
+
+    // STRIP ACCURACY: the melodic strip's note → step rule (`euclideousStripNoteStep`) is the hit-cell rule with half a step of slack — so it wraps at the
+    // lap line and lands in the box the playhead draws for that tick in every direction.
+    func testNoteStepWrapsAndAgreesWithThePlayheadInEveryDirection() {
+        XCTAssertEqual(euclideousStripNoteStep(raw: 8 - 1e-4, n: 8, dir: .fwd), 0, "a sample before the lap line is the next pass's step 1, not the last step")
+        XCTAssertEqual(euclideousStripNoteStep(raw: 7.6, n: 8, dir: .fwd), 0, "more than half a step late into the last tick rounds to the next lap")
+        for dir in [EuclidDir.fwd, .bkw, .pingpong] {
+            let cl = euclidCycleLen(dir, n: 8)
+            for k in 0..<cl {
+                let onTick = Double(k)
+                XCTAssertEqual(euclideousStripNoteStep(raw: onTick, n: 8, dir: dir), euclideousStripPlayheadStep(raw: onTick + 0.3, n: 8, dir: dir),
+                               "\(dir) tick \(k): a note on its tick is in the playhead's box for that tick")
+                let aSampleEarly = onTick - 1e-4 < 0 ? onTick - 1e-4 + Double(cl) : onTick - 1e-4
+                XCTAssertEqual(euclideousStripNoteStep(raw: aSampleEarly, n: 8, dir: dir), euclideousStripPlayheadStep(raw: onTick + 0.3, n: 8, dir: dir),
+                               "\(dir) tick \(k): a sample early is still that tick")
+            }
+        }
+        // FWD mid-pass is byte-identical to the old screen-space round
+        for i in 0..<150 {
+            let raw = Double(i) * 0.05
+            XCTAssertEqual(euclideousStripNoteStep(raw: raw, n: 8, dir: .fwd), Int(raw.rounded()), "fwd raw \(raw)")
+        }
+    }
+
+    // the melodic strip's riff ring, BKW, a dense pattern (every step a hit, so snapping can't hide an off-by-one): a note struck on tick 3 rings box 4
+    func testABackwardNoteRingsTheBoxThePlayheadIsOn() {
+        let s = laneStripSounding(riffHeld: [note(0.75, 60, len: 0.2)], stackHeld: [], n: 8, now: 0.8, passBeats: pass,
+                                  stepOf: { euclideousStripNoteStep(raw: ($0 / self.sub).truncatingRemainder(dividingBy: 8), n: 8, dir: .bkw) ?? -1 }, hitSteps: Array(0..<8))
+        XCTAssertEqual(s.riffRing.firstIndex(of: true), euclideousStripPlayheadStep(raw: 0.8 / sub, n: 8, dir: .bkw))
+        XCTAssertEqual(s.riffRing.firstIndex(of: true), 4)
+    }
 }

@@ -13231,3 +13231,12 @@ Not changed: PLAY DRUM off with KIT on no longer dims hit cells (selection-only 
 - Sound: MELODIC lanes unchanged (an untouched walk plays MAX 127, as the old 127/127 did); DRUM lanes' untouched hits now play 127 (were 70–100 by the grid).
   Gate unchanged: SHORT = LONG = 1/16 stays — Paul is deciding whether gate's maximum (NEXT) or a millisecond gate should be the default.
 - Tests that exercise walk mechanics now pin the old values explicitly (patterned grid, 70/100, S16); the default tests expect the new ones.
+
+**2026-12-10 — STRIP ACCURACY (Paul's device screenshot; `fix/strip-accuracy`).** Report: a DRUM lane's step 1 (a hit) showed no DRUM pitch, and its last step
+(a rest) showed a KIT strike, read as a stale MISSES setting. Cause, on the installed 1045ea17 build: the feed's sample-truncated onsets put a pass's first
+strike a hair before the lap line; `euclideousStripNoteStep` rounded the SCREEN position and clamped n → n−1 (no wrap), so the KIT strike landed on the last step and the
+DRUM strike snapped to the nearest hit (step 7). The DRUM/KIT output already moved to `laneStripHitCell` in 56715fc4 (pinned now by
+`StripOutputTests.testAPassFirstHitASampleEarlyIsFiledOnStepOneNotTheLast`). Still live on main and fixed here: `euclideousStripNoteStep` (melodic riff rings, stack
+chips, riff-grid stack dots) had the same no-wrap clamp, and on BKW / PING-PONG's return leg it rounded the mirrored screen position — a note on its tick landed one
+box past the playhead's. It is now `laneStripHitCell(slack: 0.5)`: rounded in ticks, wrapped over the cycle, shown in the sweep's box. FWD mid-pass byte-identical
+(pinned). Display-only; no engine change.

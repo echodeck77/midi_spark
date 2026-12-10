@@ -440,11 +440,14 @@ struct LaneStripSounding: Equatable {
 /// §B1.1: the step a NOTE whose sweep position is `raw` belongs to — the NEAREST step (round), not the floored
 /// playhead cell, so a note struck at a step's leading edge lands on that step and not the one before it (the
 /// amendment-1 slot bug: the footer used `euclideousStripPlayheadStep`'s `.rounded(.down)`, one step early).
+/// STRIP ACCURACY (Paul 2026-12-10): rounded in TIME (ticks), wrapped over the cycle, then shown in the box the sweep draws that tick in —
+/// `laneStripHitCell` with half a step of slack, so a note and the playhead name the same box. The old rule rounded the SCREEN position and
+/// clamped: (a) a pass's first note, its onset sample-truncated a hair before the lap line, rounded to n and was clamped onto the LAST step;
+/// (b) BKW / PING-PONG's return leg mirror the screen, so a note on its tick rounded one box past the playhead's. FWD mid-pass is unchanged.
 func euclideousStripNoteStep(raw: Double, n: Int, dir: EuclidDir) -> Int? {
     guard n > 0 else { return nil }
-    var s = Int(euclidCometPos(raw, n: n, dir: dir).rounded())
-    if s < 0 { s = 0 }; if s >= n { s = n - 1 }
-    return s
+    let s = laneStripHitCell(raw: raw, n: n, dir: dir, slack: 0.5)
+    return s >= 0 ? s : nil
 }
 
 /// §B1.1 / §B1.3: snap a note's step to the authored HIT step whose cell lights for it — the nearest hit step,
