@@ -13254,3 +13254,10 @@ not hollow, the notes-layer ghosts ran to the window's end, and a MISSES KIT on 
 PLAY SWAP; KIT ghosts carry `secondDrum` ⇒ hollow. Proof: `MuteRollDrumGhostTests` runs the real Router (DRUM only, LAYER/SWAP × HITS/MISSES/PASSES, DELAY,
 RATE ×2, BKW) and requires the predicted (onset, part, pitch) set to equal what it sends. Not predicted (played notes stay the truth): FILL drums, REPEAT, ALT
 overrides, VARIATION drops, per-drum CHANCE, FEEL/NUDGE, POOL hold, flam/roll/ratchet extra strikes. Display-only; no Router change.
+
+**2026-12-10 — MIX VEL defaults to 127 on EVERY part (Paul).** Paul's 2026-12-05 ask ("default to max velocity") had been applied to DRUM / KIT only
+(`drumVelResolved`), and melodic RIFF / STACK kept 100 "so no golden document moves" — so every melodic VELOCITY walk topped out at 100 (×100÷127), and
+the release build hides MIX. Now `velocityAbsoluteResolved` and `mixVelDefault` default 127 (a stored value is kept; old sessions that left it unset play
+louder). **Do not narrow this back to drum-only.** Proof the re-pin is velocity-only: all 91 golden-events documents differ ONLY in their `vN` bytes
+(sample, cable, channel, kind, note identical); every pinned count beside a re-pinned hash is unchanged. 375 test pins re-derived (RouterTests,
+InputsGolden, HocketGolden, MutationOracle, PortsStress fuzz ×2), plus the tests that asserted the old 100.

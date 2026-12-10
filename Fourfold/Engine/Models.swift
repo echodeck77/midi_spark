@@ -307,7 +307,7 @@ struct EuclidLine: Codable, Equatable {
     // way to reach that state from the UI going forward — the lane's own PLAY/STOP toggle is the live
     // equivalent.
     var velocityAbsolute: Int? = nil
-    var velocityAbsoluteResolved: Int { max(1, min(127, velocityAbsolute ?? 100)) }
+    var velocityAbsoluteResolved: Int { max(1, min(127, velocityAbsolute ?? 127)) }   // MIX VEL default 127 (Paul 2026-12-10): was 100, which capped every walk's MAX at 100 (×100÷127) and the release build hides MIX. A stored value is kept.
     // DRUM lanes default to MAX velocity (Paul 2026-12-05): with the riff IN (the default), the riff is the primary
     // quiet→loud control (euclideousDrumRiffVelocity scales DOWN from the base), so a drum lane's base VEL should start
     // at the top. Drum-only (used at the DRUM PRODUCE base + the MIX drum VEL readout); melodic lanes keep the 100
@@ -1161,7 +1161,7 @@ struct EuclidLine: Codable, Equatable {
     var mixRiffVelResolved: Int { laneModeResolved == .drum ? drumVelResolved : velocityAbsoluteResolved }
     var mixNotesVelResolved: Int { laneModeResolved == .drum ? drumNotesVelResolved : notesVelocityResolved }
     /// The MIX VEL double-tap value: 127 on a DRUM lane (LEVEL → ACCENT exactly), 100 elsewhere.
-    var mixVelDefault: Int { laneModeResolved == .drum ? 127 : 100 }
+    var mixVelDefault: Int { 127 }   // MIX VEL default 127 on every part (Paul 2026-12-10; was 100 on MELODIC)
     // DRUM POOL resolvers. The default is now the SESSION TEMPLATE's own ranks sorted ascending (Paul 2026-12-06): every slot a
     // real device voice, lowest→highest — no empty/off-template higher voices (the old per-lane GM energy order is retired).
     // `template` nil ⇒ GM (the historical shape). An explicitly-stored pool is kept verbatim regardless of template.

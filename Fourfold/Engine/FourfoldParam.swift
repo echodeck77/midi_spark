@@ -74,7 +74,7 @@ func fourfoldParams() -> [FourfoldParamDef] {
         L(10, "Riff Play", 0, 1, 1, .boolean, { $0.riffOnResolved ? 1 : 0 }, { l, v in l.riffOn = v > 0.5 })
         L(11, "Riff Gate", 1, 99, 90, .stepped, { Float((($0.gateResolved) * 100).rounded()) }, { l, v in l.gate = Double(max(1, min(99, v.rounded()))) / 100 })
         L(12, "Riff Octave", -2, 2, 0, .stepped, { Float($0.riffOctaveResolved) }, { l, v in l.riffOctave = max(-2, min(2, Int(v.rounded()))) })
-        L(13, "Riff Velocity", 1, 127, 100, .stepped, { Float($0.velocityAbsoluteResolved) }, { l, v in l.velocityAbsolute = max(1, min(127, Int(v.rounded()))) })
+        L(13, "Riff Velocity", 1, 127, 127, .stepped, { Float($0.velocityAbsoluteResolved) }, { l, v in l.velocityAbsolute = max(1, min(127, Int(v.rounded()))) })
         // stack part (the notes layer)
         L(20, "Stack Play", 0, 1, 0, .boolean, { $0.notesOnResolved ? 1 : 0 }, { l, v in l.notesOn = v > 0.5 })
         L(21, "Stack Gate", 1, 99, 90, .stepped, { Float(($0.notesGateResolved * 100).rounded()) }, { l, v in l.notesGate = Double(max(1, min(99, v.rounded()))) / 100 })

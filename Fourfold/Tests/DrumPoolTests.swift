@@ -112,7 +112,7 @@ final class DrumPoolTests: XCTestCase {
     func testDrumVelDefaultsMax() {
         let l = EuclidLine()
         XCTAssertEqual(l.drumVelResolved, 127)
-        XCTAssertEqual(l.velocityAbsoluteResolved, 100, "melodic default unchanged ⇒ no golden document moves")
+        XCTAssertEqual(l.velocityAbsoluteResolved, 127, "MIX VEL default 127 on melodic too (Paul 2026-12-10)")
         var set = EuclidLine(); set.velocityAbsolute = 90
         XCTAssertEqual(set.drumVelResolved, 90, "a user-set VEL is respected")
     }

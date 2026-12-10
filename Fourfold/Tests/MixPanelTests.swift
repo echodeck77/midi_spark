@@ -154,17 +154,17 @@ final class MixPanelTests: XCTestCase {
     func testTheSlidersWriteTheFieldsTheCardBacksPadsWroteAndNothingElse() {
         // RIFF: VEL / GATE through the sliders' own commit — the first edit PINS the notes layer; TRANS is riffOutTranspose (NOT melodyTranspose); OCT is riffOctave
         var l = EuclidLine()
-        XCTAssertEqual(euclideousMixSliderValue(of: l, kind: .velocity, notes: false), 100); XCTAssertEqual(euclideousMixSliderValue(of: l, kind: .gate, notes: false), 90)
+        XCTAssertEqual(euclideousMixSliderValue(of: l, kind: .velocity, notes: false), 127); XCTAssertEqual(euclideousMixSliderValue(of: l, kind: .gate, notes: false), 90)
         XCTAssertEqual(euclideousMixSliderValue(of: l, kind: .transpose, notes: false), 0); XCTAssertEqual(euclideousMixSliderValue(of: l, kind: .octave, notes: false), 0)
         euclideousMixSliderWrite(&l, kind: .velocity, notes: false, value: 64)
-        XCTAssertEqual(l.velocityAbsoluteResolved, 64); XCTAssertEqual(l.notesVelocity, 100, "the notes layer was PINNED at its old value, so the two now part (card back 6.3)")
+        XCTAssertEqual(l.velocityAbsoluteResolved, 64); XCTAssertEqual(l.notesVelocity, 127, "the notes layer was PINNED at its old value, so the two now part (card back 6.3)")
         euclideousMixSliderWrite(&l, kind: .gate, notes: false, value: 40); XCTAssertEqual(l.gateResolved, 0.4, accuracy: 1e-9); XCTAssertEqual(l.notesGate ?? 0, 0.9, accuracy: 1e-9)
         euclideousMixSliderWrite(&l, kind: .transpose, notes: false, value: 3); XCTAssertEqual(l.riffOutTranspose, 3); XCTAssertNil(l.melodyTranspose, "not the RIFF tab's TRANS")
         euclideousMixSliderWrite(&l, kind: .octave, notes: false, value: -2); XCTAssertEqual(l.riffOctave, -2)
         euclideousMixSliderWrite(&l, kind: .transpose, notes: false, value: 0); XCTAssertNil(l.riffOutTranspose, "0 is stored as nil, so a part put back home leaves the document as it was")
         // NOTES: straight into the notes layer's own fields; OCT into `octave` WITHOUT switching the part on
         var n = EuclidLine(); n.notesOn = false
-        euclideousMixSliderWrite(&n, kind: .velocity, notes: true, value: 33); XCTAssertEqual(n.notesVelocity, 33); XCTAssertEqual(n.velocityAbsoluteResolved, 100, "the riff's VEL is untouched")
+        euclideousMixSliderWrite(&n, kind: .velocity, notes: true, value: 33); XCTAssertEqual(n.notesVelocity, 33); XCTAssertEqual(n.velocityAbsoluteResolved, 127, "the riff's VEL is untouched")
         euclideousMixSliderWrite(&n, kind: .gate, notes: true, value: 55); XCTAssertEqual(n.notesGate ?? 0, 0.55, accuracy: 1e-9)
         euclideousMixSliderWrite(&n, kind: .octave, notes: true, value: 2); XCTAssertEqual(n.octave, 2); XCTAssertFalse(n.notesOnResolved, "a slider on an OFF part must not turn it on")
         euclideousMixSliderWrite(&n, kind: .transpose, notes: true, value: -5); XCTAssertEqual(n.notesOutTranspose, -5)
@@ -176,10 +176,10 @@ final class MixPanelTests: XCTestCase {
     func testADoubleTapSetsTheDefaults() {
         var l = EuclidLine(); l.velocityAbsolute = 30; l.gate = 0.2; l.riffOutTranspose = 4; l.riffOctave = 2
         for k in EuclideousMixSliderKind.allCases { euclideousMixSliderReset(&l, kind: k, notes: false) }
-        XCTAssertEqual([EuclideousMixSliderKind.velocity, .gate, .transpose, .octave].map { euclideousMixSliderValue(of: l, kind: $0, notes: false) }, [100, 90, 0, 0], "VEL 100, GATE 90%, TRANS 0, OCT 0")
+        XCTAssertEqual([EuclideousMixSliderKind.velocity, .gate, .transpose, .octave].map { euclideousMixSliderValue(of: l, kind: $0, notes: false) }, [127, 90, 0, 0], "VEL 127, GATE 90%, TRANS 0, OCT 0")
         var n = EuclidLine(); n.notesVelocity = 20; n.notesGate = 0.1; n.notesOutTranspose = -3; n.octave = -1
         for k in EuclideousMixSliderKind.allCases { euclideousMixSliderReset(&n, kind: k, notes: true) }
-        XCTAssertEqual([EuclideousMixSliderKind.velocity, .gate, .transpose, .octave].map { euclideousMixSliderValue(of: n, kind: $0, notes: true) }, [100, 90, 0, 0])
+        XCTAssertEqual([EuclideousMixSliderKind.velocity, .gate, .transpose, .octave].map { euclideousMixSliderValue(of: n, kind: $0, notes: true) }, [127, 90, 0, 0])
         XCTAssertEqual(EuclideousMixSliderKind.allCases.map { $0.defaultValue }, [100, 90, 0, 0])
     }
     func testVoiceOverStepsBySliderUnitsAndClamps() {

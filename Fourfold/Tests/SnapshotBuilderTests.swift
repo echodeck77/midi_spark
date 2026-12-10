@@ -487,11 +487,11 @@ final class SnapshotBuilderTests: XCTestCase {
             $0.paramsA.euclidLines = [EuclidLine(target: 0, pulses: 4, steps: 8, velocityAbsolute: 55)]
         }) { _ in }.machines[0].a
         XCTAssertEqual(a.euclidLines[0].velocityAbsoluteResolved, 55, "velocityAbsolute must survive the resolve, not silently reset")
-        // an untouched line defaults to 100, never 0 (an illegal MIDI velocity)
+        // an untouched line defaults to 127 (since 2026-12-10), never 0 (an illegal MIDI velocity)
         let untouched = box(machines(customizing: 0) {
             $0.paramsA.euclidLines = [EuclidLine(target: 0, pulses: 4, steps: 8)]
         }) { _ in }.machines[0].a
-        XCTAssertEqual(untouched.euclidLines[0].velocityAbsoluteResolved, 100)
+        XCTAssertEqual(untouched.euclidLines[0].velocityAbsoluteResolved, 127)
         // clamped 1...127, mirroring octave's own clamp precedent above
         let clampedHigh = box(machines(customizing: 0) {
             $0.paramsA.euclidLines = [EuclidLine(target: 0, pulses: 4, steps: 8, velocityAbsolute: 255)]

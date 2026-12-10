@@ -447,10 +447,10 @@ final class DrumVelocityTabReviewTests: XCTestCase {
         XCTAssertEqual([r.mixRiffVelResolved, r.mixNotesVelResolved], [127, 127])
         var m = EuclidLine(); m.laneMode = .melodic; m.velocityAbsolute = 40; m.notesVelocity = 50
         euclideousMixSliderReset(&m, kind: .velocity, notes: false); euclideousMixSliderReset(&m, kind: .velocity, notes: true)
-        XCTAssertEqual([m.mixRiffVelResolved, m.mixNotesVelResolved], [100, 100])
+        XCTAssertEqual([m.mixRiffVelResolved, m.mixNotesVelResolved], [127, 127])   // MIX VEL default 127 on every part (2026-12-10)
         // MELODIC unchanged: the pin still takes the melodic notes value
         var mel = EuclidLine(); mel.laneMode = .melodic
         euclideousMixSliderWrite(&mel, kind: .velocity, notes: false, value: 110)
-        XCTAssertEqual(mel.notesVelocity, 100)
+        XCTAssertEqual(mel.notesVelocity, 127)
     }
 }

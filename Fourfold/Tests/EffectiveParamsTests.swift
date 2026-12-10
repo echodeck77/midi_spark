@@ -777,7 +777,7 @@ final class EffectiveParamsTests: XCTestCase {
         let json = Data(#"{"target":0,"pulses":5,"steps":8,"rotate":0,"invert":false,"gate":0.6,"notesVelOffset":-10}"#.utf8)
         let line = try JSONDecoder().decode(EuclidLine.self, from: json)   // MUST NOT throw
         XCTAssertNil(line.notesGate); XCTAssertNil(line.notesVelocity)
-        XCTAssertEqual(line.notesGateResolved, 0.6, "nil reads the lane's GATE"); XCTAssertEqual(line.notesVelocityResolved, 90, "nil reads VEL (100) + offset (−10)")
+        XCTAssertEqual(line.notesGateResolved, 0.6, "nil reads the lane's GATE"); XCTAssertEqual(line.notesVelocityResolved, 117, "nil reads VEL (127, default since 2026-12-10) + offset (−10)")
     }
     func testVelocityAbsoluteAndTheMixFieldsRoundTripThroughCodable() throws {
         var line = EuclidLine(pulses: 3, steps: 8)

@@ -1687,7 +1687,7 @@ final class DerivationsTests: XCTestCase {
         euclideousSliderDoubleTapDefault(.offset, &line); XCTAssertEqual(line.rotate, 0)
         euclideousSliderDoubleTapDefault(.tilt, &line); XCTAssertEqual(line.tilt, 0)
         euclideousSliderDoubleTapDefault(.gate, &line); XCTAssertEqual(line.gate, 0.9)
-        euclideousSliderDoubleTapDefault(.velocity, &line); XCTAssertEqual(line.velocityAbsolute, 100)
+        euclideousSliderDoubleTapDefault(.velocity, &line); XCTAssertEqual(line.velocityAbsolute, 127)
     }
     func testEuclideousSliderValueTextFormatting() {
         var l = EuclidLine(pulses: 3, steps: 8, noteSel: .all, tilt: 0)
@@ -2427,7 +2427,7 @@ final class DerivationsTests: XCTestCase {
     // §9.4 — resolvers: notesGate nil reads GATE; notesVelocity nil reads VEL + offset (clamped).
     func testNotesGateAndVelocityResolversFollowTheLaneUntilStored() {
         var l = EuclidLine()
-        XCTAssertEqual(l.notesGateResolved, 0.9); XCTAssertEqual(l.notesVelocityResolved, 100)
+        XCTAssertEqual(l.notesGateResolved, 0.9); XCTAssertEqual(l.notesVelocityResolved, 127)   // MIX VEL default 127 (2026-12-10)
         l.gate = 0.55; l.velocityAbsolute = 80
         XCTAssertEqual(l.notesGateResolved, 0.55, "nil reads GATE"); XCTAssertEqual(l.notesVelocityResolved, 80, "nil reads VEL (+ no offset)")
         l.notesVelOffset = 20
@@ -2459,7 +2459,7 @@ final class DerivationsTests: XCTestCase {
         // the sliders' double-tap goes through the same helper
         var d = EuclidLine(); d.gate = 0.4; d.velocityAbsolute = 50
         euclideousSliderDoubleTapDefault(.gate, &d); euclideousSliderDoubleTapDefault(.velocity, &d)
-        XCTAssertEqual(d.gate, 0.9); XCTAssertEqual(d.velocityAbsolute, 100); XCTAssertEqual(d.notesGate, 0.4); XCTAssertEqual(d.notesVelocity, 50)
+        XCTAssertEqual(d.gate, 0.9); XCTAssertEqual(d.velocityAbsolute, 127); XCTAssertEqual(d.notesGate, 0.4); XCTAssertEqual(d.notesVelocity, 50)
         // …and a fresh lane double-tapped at the defaults parts nothing
         var f = EuclidLine(); euclideousSliderDoubleTapDefault(.gate, &f); euclideousSliderDoubleTapDefault(.velocity, &f)
         XCTAssertNil(f.notesGate); XCTAssertNil(f.notesVelocity)
@@ -2486,7 +2486,7 @@ final class DerivationsTests: XCTestCase {
         XCTAssertEqual(l.notesGate, 0.3, "…and the reverse"); XCTAssertEqual(l.notesVelocity, 20)
         let (g, v) = euclideousMixPadValues(of: l, notes: true); XCTAssertEqual(g, 0.3); XCTAssertEqual(v, 20)
         euclideousMixPadReset(&l, notes: true); XCTAssertEqual(l.notesGate, 0.9); XCTAssertEqual(l.notesVelocity, 100)
-        euclideousMixPadReset(&l, notes: false); XCTAssertEqual(l.gate, 0.9); XCTAssertEqual(l.velocityAbsolute, 100)
+        euclideousMixPadReset(&l, notes: false); XCTAssertEqual(l.gate, 0.9); XCTAssertEqual(l.velocityAbsolute, 127)
         XCTAssertTrue(euclideousMixLayerIsOff(EuclidLine(riffOn: false), notes: false)); XCTAssertFalse(euclideousMixLayerIsOff(EuclidLine(), notes: false))
         var n = EuclidLine(); n.notesOn = false
         XCTAssertTrue(euclideousMixLayerIsOff(n, notes: true), "switch off ⇒ off")
