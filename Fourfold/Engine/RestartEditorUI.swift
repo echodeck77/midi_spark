@@ -392,6 +392,9 @@ private func fixSwitch(_ l: inout EuclidLine, rhythm: Bool) {
     else if l.restartMelodyOn == nil { l.restartMelodyOn = l.restartMelodyOnResolved }
 }
 /// §3: any FREE-row edit turns the chain LIVE in the same step — the switch on, a 1 appended if it had no links. (Replaces RESTART UNITS §7.5's "a link edit never turns a switch on" for every edit but `.removeLink`.)
+/// RESETS IN DRUM MODE §B (2026-12-11): how many unit chips a chain offers — 3 (RHYTHM PASS · BAR · RIFF, MELODY PASS · BAR · HIT), but a DRUM lane's
+/// RHYTHM drops RIFF (it counts the melodic riff a drum lane hides; a stored RIFF already loads as BAR there).
+func euclideousRestartUnitChipCount(rhythm: Bool, drum: Bool) -> Int { (rhythm && drum) ? 2 : 3 }
 private func turnChainLive(_ l: inout EuclidLine, rhythm: Bool) {
     // Idempotent at the RESOLVED level: only flip the switch when the chain isn't already live, so calling this on an
     // already-active chain (e.g. re-tapping the current unit) leaves the stored fields untouched and registers no edit.
@@ -410,7 +413,7 @@ private func euclideousApplyRestartEditCore(_ e: EuclideousRestartEdit, to l: in
         // §3: tapping a unit chip must ALWAYS wake a FREE row (via `turnChainLive` below) — even when the chosen unit
         // already equals the resolved default (melody PASS, rhythm BAR). The old `guard … != units[index]` returned early
         // in exactly that case, so the first tap on the default unit of a free chain did nothing.
-        guard index >= 0, index < 3 else { return }
+        guard index >= 0, index < euclideousRestartUnitChipCount(rhythm: rhythm, drum: l.laneModeResolved == .drum) else { return }   // §B: no RIFF on a DRUM lane
         if rhythm {
             let units: [EuclideousRhythmRestartUnit] = [.pass, .bar, .riff]   // §2.2 order: short → long (PASS · BAR · RIFF)
             if l.restartRhythmUnitResolved != units[index] {

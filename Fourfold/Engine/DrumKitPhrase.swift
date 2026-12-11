@@ -152,3 +152,78 @@ func euclideousDrumRowHitOrdinal(_ c: EuclideousWalkLaneConfig, beat: Double) ->
     guard let t = euclideousWalkScanHits(c, beat: beat, back: 1, ahead: 0).prev.first else { return nil }
     return euclideousDrumRowHitOrdinal(c, tick: t)
 }
+
+// MARK: - §C (plan rev 2): the RESETS tile's KIT row on a DRUM lane — kit passes, "N OF M" kit notes
+
+/// The kit pass length: one run through the lit kit ranks with their DRUM roles (REPEAT ×n, RETURN, PEDAL), under the ORDER chain's first mode — the
+/// RANKS pop-up's PASS row. 0 when no rank is lit.
+func euclideousKitPassLength(_ k: EuclideousDrumGhostKit, lane: Int) -> Int {
+    var o = EuclideousLitOrder()
+    for r in 0..<min(8, k.lit.count) where k.lit[r] { o.append(r) }
+    guard o.count > 0 else { return 0 }
+    let order = k.orderChain?.first?.value ?? .up
+    return euclideousRowsDisplayPass(litOrder: o, bassOn: false, order: order, roles: k.roles, repeats: k.repeats, lane: lane, passIndex: 0).array.count
+}
+
+/// One second-drum target on the lane's tick grid: the target tick (source + DELAY) and its phrase position `s`. nil when no source is picked there.
+private func euclideousKitTarget(_ c: EuclideousWalkLaneConfig, _ k: EuclideousDrumGhostKit, tick: Int64, cycleLen: Int, cycleHits: Int) -> Int64? {
+    let src = tick - Int64(k.delay)
+    let ph = euclideousLaneChainPhase(buf: c.buf, n: c.n, dir: c.dir, cycleLen: cycleLen, sub: c.sub, tick: tick, chains: c.chains, legacySpanBeats: c.spanBeats)
+    guard src >= ph.originTickO else { return nil }
+    let p = euclideousSwapSourcePicked(sourceTick: src, count: k.count, first: k.first, mid: k.mid, last: k.last, missInner: k.missInner, missOuter: k.missOuter,
+                                       mask: k.mask, of: k.of, buf: c.buf, n: c.n, dir: c.dir, cycleLen: cycleLen, cycleHits: cycleHits, sub: c.sub, chains: c.chains)
+    guard p.picked else { return nil }
+    let shape = EuclideousDrumPickShape(count: k.count, first: k.first, mid: k.mid, last: k.last, missInner: k.missInner, missOuter: k.missOuter, mask: k.mask, of: k.of)
+    return euclideousDrumKitStep(srcTick: src, kitOrigin: ph.originTickM, shape: shape, buf: c.buf, n: c.n, dir: c.dir, cycleLen: cycleLen, cycleHits: cycleHits, sub: c.sub, chains: c.chains)
+}
+
+/// The KIT row's blocks over the display window: a block starts at each target whose phrase position is a multiple of the pass length (a new kit pass) and
+/// runs to the next one; it is CUT when a KIT restart (or the window's last restart) ends it before its pass completed. Bounded scan (≤ 4096 ticks); main thread.
+func euclideousResetsKitBlocks(cfg c: EuclideousWalkLaneConfig, kit k: EuclideousDrumGhostKit, lane: Int, displayStart: Double, displayLen: Double) -> [EuclideousRestartRulerBlock] {
+    let eps = 1e-9
+    let P = Int64(euclideousKitPassLength(k, lane: lane))
+    guard c.sub > 0, c.n > 0, displayLen > eps, P > 0 else { return [] }
+    let cycleLen = euclidCycleLen(c.dir, n: c.n)
+    var cycleHits = 0
+    for s in 0..<cycleLen where c.buf[euclidReadIndex(s, n: c.n, dir: c.dir)] { cycleHits += 1 }
+    let displayEnd = displayStart + displayLen
+    // walk back from the window's start to the pass start in progress (bounded)
+    var t = Int64((displayStart / c.sub + eps).rounded(.down)), back = 0
+    var starts: [(tick: Int64, s: Int64)] = []
+    while back < 4096, t >= 0 {
+        if let s = euclideousKitTarget(c, k, tick: t, cycleLen: cycleLen, cycleHits: cycleHits), s % P == 0 { starts.append((t, s)); break }
+        t -= 1; back += 1
+    }
+    // forward through the window: every target that starts a pass (s a multiple of P)
+    let firstTick = Int64((displayStart / c.sub + eps).rounded(.down))
+    var x = (starts.first?.tick ?? (firstTick - 1)) + 1
+    let endTick = Int64((displayEnd / c.sub + eps).rounded(.up))
+    while x <= endTick, x - firstTick < 4096 {
+        if let s = euclideousKitTarget(c, k, tick: x, cycleLen: cycleLen, cycleHits: cycleHits), s % P == 0 { starts.append((x, s)) }
+        x += 1
+    }
+    var out: [EuclideousRestartRulerBlock] = []
+    for (i, st) in starts.enumerated() {
+        let b = Double(st.tick) * c.sub
+        let last = i + 1 >= starts.count
+        let e = last ? max(displayEnd, b + c.sub) : Double(starts[i + 1].tick) * c.sub
+        let cut = !last && starts[i + 1].s != st.s + P   // the next pass did not follow on: a KIT (or ALL) restart ended this one early
+        if e > displayStart + eps, b < displayEnd - eps { out.append(.init(start: b, end: e, cut: cut)) }
+    }
+    return out
+}
+
+/// "N OF M" for the KIT row: the kit note the phrase played last (1-based within its pass) of the pass length. nil before the first target / no lit rank.
+func euclideousResetsKitNOfM(cfg c: EuclideousWalkLaneConfig, kit k: EuclideousDrumGhostKit, lane: Int, beat: Double) -> (n: Int, m: Int)? {
+    let P = Int64(euclideousKitPassLength(k, lane: lane))
+    guard c.sub > 0, c.n > 0, P > 0 else { return nil }
+    let cycleLen = euclidCycleLen(c.dir, n: c.n)
+    var cycleHits = 0
+    for s in 0..<cycleLen where c.buf[euclidReadIndex(s, n: c.n, dir: c.dir)] { cycleHits += 1 }
+    var t = Int64((beat / c.sub + 1e-9).rounded(.down)), back = 0
+    while back < 4096, t >= 0 {
+        if let s = euclideousKitTarget(c, k, tick: t, cycleLen: cycleLen, cycleHits: cycleHits) { return (Int(s % P) + 1, Int(P)) }
+        t -= 1; back += 1
+    }
+    return nil
+}

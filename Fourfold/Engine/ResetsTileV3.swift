@@ -217,12 +217,13 @@ func euclideousAllRowLayout(width: CGFloat, height: CGFloat, count: Int) -> Eucl
 }
 
 /// §5.3 — the tile's VoiceOver: "Rhythm, 8 of 16 steps; melody, 3 of 8 notes" (steps for ADV STEP melody), with ", free" after a free part.
-func euclideousResetsTileVoiceOver(rhythmNM: (n: Int, m: Int)?, rhythmSet: Bool, melodyNM: (n: Int, m: Int)?, melodySet: Bool, advStep: Bool) -> String {
+/// RESETS IN DRUM MODE §C: `kit` (a DRUM lane) names the second part "kit", counted in kit notes.
+func euclideousResetsTileVoiceOver(rhythmNM: (n: Int, m: Int)?, rhythmSet: Bool, melodyNM: (n: Int, m: Int)?, melodySet: Bool, advStep: Bool, kit: Bool = false) -> String {
     var r = "Rhythm"
     if let nm = rhythmNM { r += ", \(nm.n) of \(nm.m) steps" }
     if !rhythmSet { r += ", free" }
-    var m = "melody"
-    if let nm = melodyNM { m += ", \(nm.n) of \(nm.m) \(advStep ? "steps" : "notes")" }
+    var m = kit ? "kit" : "melody"
+    if let nm = melodyNM { m += ", \(nm.n) of \(nm.m) \((advStep && !kit) ? "steps" : "notes")" }
     if !melodySet { m += ", free" }
     return r + "; " + m
 }

@@ -4890,8 +4890,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 let beat = lanesMusicalBeat(real: walkTagBeat(at: tl.date))
                 let rRhythm = resetsRulerAndRatio(cfg, beat: beat, running: running, line: line, kind: .rhythm)
                 let rMelody = resetsRulerAndRatio(cfg, beat: beat, running: running, line: line, kind: .melody)
+                let kitRow = resetsKitRow(idx, line, cfg)   // RESETS IN DRUM MODE §C: a DRUM lane's second row is the KIT phrase
                 resetsTileV3(idx, cfg: cfg, accent: accent, tw: V.tile.width, beat: beat, running: running, line: line,
-                             rhythmLabel: rRhythm.2, melodyLabel: rMelody.2, rhythmNM: rRhythm.1, melodyNM: rMelody.1)
+                             rhythmLabel: rRhythm.2, melodyLabel: rMelody.2, rhythmNM: rRhythm.1,
+                             melodyNM: kitRow.map { r in r.kit.flatMap { euclideousResetsKitNOfM(cfg: r.cfg, kit: $0, lane: idx, beat: beat) } } ?? rMelody.1, kitRow: kitRow)
                     .offset(x: V.tile.minX, y: V.tile.minY)
             }
             .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
@@ -4903,7 +4905,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 EuclideousRestartSectionView(input: input, focus: $restartFocus, frames: p.section, rhythm: p.rhythm, settings: settings, showsTimeline: false, showsName: false,
                                              onEdit: edit,
                                              runningBar: resetsRunningBar(cfg, settings: settings, lane: idx, running: running, kind: p.rhythm ? .rhythm : .melody, beatAt: input.beatAt, barBeats: clock.beatsPerBar, scheduleSet: restartScheduleSet),
-                                             cardMode: true, cardLabel: resetsPartLabel(p.kind),
+                                             cardMode: true, cardLabel: resetsPartLabel(p.kind, drum: line.laneModeResolved == .drum),
                                              openSlot: (openForLane?.rhythm == p.rhythm) ? openForLane?.slot : nil,
                                              onOpenToggle: { slot in toggleResetsStrip(lane: idx, rhythm: p.rhythm, slot: slot) })
                     .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
@@ -4942,12 +4944,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// RESETS V3 §2: ONE tile — two block rows (RHYTHM passes above, MELODY riff cycles below) on a shared span, one playhead + "still to come" dim over both, a host-bar/beat grid, two "N OF M" values; no hatching. The Canvas paints the pure `ResetsTileV3*` data; labels + values are Text overlays. All looks device-owed (§8). When ALL is set the span follows ALL's current link (§2.4).
     @ViewBuilder
     private func resetsTileV3(_ idx: Int, cfg: EuclideousWalkLaneConfig?, accent: Color, tw: CGFloat, beat: Double, running: Bool, line: EuclidLine,
-                             rhythmLabel: String?, melodyLabel: String?, rhythmNM: (n: Int, m: Int)?, melodyNM: (n: Int, m: Int)?) -> some View {
+                             rhythmLabel: String?, melodyLabel: String?, rhythmNM: (n: Int, m: Int)?, melodyNM: (n: Int, m: Int)?,
+                             kitRow: (cfg: EuclideousWalkLaneConfig, kit: EuclideousDrumGhostKit?)? = nil) -> some View {
         let f = euclideousResetsTileFrames(tw: tw)
         let H = EuclideousResetsTileMetrics.height
         let span: (start: Double, len: Double) = cfg.map { euclideousResetsTileSpan(cfg: $0, allChain: euclideousAllChain, barBeats: clock.beatsPerBar, beat: beat) } ?? (beat, max(1e-6, clock.beatsPerBar))
         let rhythmBlocks = cfg.map { euclideousResetsRowBlocks(kind: .rhythm, cfg: $0, displayStart: span.start, displayLen: span.len) } ?? []
-        let melodyBlocks = cfg.map { euclideousResetsRowBlocks(kind: .melody, cfg: $0, displayStart: span.start, displayLen: span.len) } ?? []
+        let melodyBlocks = kitRow.map { r in r.kit.map { euclideousResetsKitBlocks(cfg: r.cfg, kit: $0, lane: idx, displayStart: span.start, displayLen: span.len) } ?? [] }   // §C: kit passes (none while the second drum is off)
+            ?? cfg.map { euclideousResetsRowBlocks(kind: .melody, cfg: $0, displayStart: span.start, displayLen: span.len) } ?? []
         let grid = euclideousResetsHostGridLines(spanStart: span.start, spanLen: span.len, barBeats: clock.beatsPerBar, rulerWidth: f.rulerWidth)
         let rhythmSet = cfg?.chains.hasRhythmRestarts ?? false
         let melodySet = cfg?.chains.hasMelodyRestarts ?? false
@@ -5001,14 +5005,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .frame(width: tw, height: H)
             // labels (§2.3)
             resetsTileLabel("RHYTHM", at: f.rhythmLabel)
-            resetsTileLabel("MELODY", at: f.melodyLabel)
+            resetsTileLabel(kitRow != nil ? "KIT" : "MELODY", at: f.melodyLabel)
             // values (§2.10)
             resetsTileValue(rhythmNM, at: f.rhythmValue, set: rhythmSet)
             resetsTileValue(melodyNM, at: f.melodyValue, set: melodySet)
         }
         .frame(width: tw, height: H, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(euclideousResetsTileVoiceOver(rhythmNM: rhythmNM, rhythmSet: rhythmSet, melodyNM: melodyNM, melodySet: melodySet, advStep: line.riffAdvanceStepResolved))
+        .accessibilityLabel(euclideousResetsTileVoiceOver(rhythmNM: rhythmNM, rhythmSet: rhythmSet, melodyNM: melodyNM, melodySet: melodySet, advStep: line.riffAdvanceStepResolved, kit: kitRow != nil))
     }
     private func resetsTileLabel(_ s: String, at r: CGRect) -> some View {
         Text(s).font(.system(size: 8, weight: .heavy, design: .monospaced)).tracking(0.08 * 8).foregroundColor(Color(hex: 0xAAB0BA))
@@ -5041,8 +5045,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .accessibilityElement(children: .ignore).accessibilityLabel(EuclideousRestartEditorAX.withRhythm(on: on)).accessibilityAddTraits(.isButton).ringToggleTrait()
     }
 
+    /// RESETS IN DRUM MODE §C: a DRUM lane's KIT row inputs — the lane config as the Router runs a DRUM lane (the RATE pad divides the step, as the MUTE roll does)
+    /// and the second drum's kit (nil while it is off or has no lit rank). nil on a MELODIC lane (the row stays the riff's).
+    private func resetsKitRow(_ idx: Int, _ line: EuclidLine, _ cfg: EuclideousWalkLaneConfig?) -> (cfg: EuclideousWalkLaneConfig, kit: EuclideousDrumGhostKit?)? {
+        guard line.laneModeResolved == .drum, var c = cfg else { return nil }
+        c.sub = c.sub / max(0.0001, euclideousDrumLanePadRateMult(line))
+        return (c, EuclideousDrumGhostKit(line: line, lane: idx, pool: laneKit(idx), lit: line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx))))
+    }
+
     // MARK: AMEND 2 — the three reset buttons (RESET LANE · RHYTHM · MELODY). `resetsLinkButton` above is kept compiled but unmounted (§3.3).
-    private func resetsPartLabel(_ k: EuclideousResetsButton) -> String { k == .lane ? "LANE" : (k == .rhythm ? "RHYTHM" : "MELODY") }
+    /// RESETS IN DRUM MODE §C: on a DRUM lane the second chain is the KIT's (it restarts the kit phrase), so it reads KIT.
+    private func resetsPartLabel(_ k: EuclideousResetsButton, drum: Bool = false) -> String { k == .lane ? "LANE" : (k == .rhythm ? "RHYTHM" : (drum ? "KIT" : "MELODY")) }
     /// §2: a reset-button tap — one undo step. Opens the new chip's value strip when §2.1–2.3 ask, else closes any open strip (§2.4/§2.6). The strip target reads the FROM state (before the edit).
     private func resetsButtonTap(_ idx: Int, _ button: EuclideousResetsButton, line: EuclidLine) {
         let strip = euclideousResetsButtonStripTarget(button, line: line, lane: idx)
@@ -5052,7 +5065,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §1.1: the row of three equal buttons; each lit state read from the lane's resolved settings (§1.3).
     private func resetsButtonsRow(_ idx: Int, line: EuclidLine, settings: EuclideousRestartSettings, buttons: [CGRect], accent: Color) -> some View {
         let state = euclideousResetsButtonsLit(settings)
-        let specs: [(EuclideousResetsButton, String, Bool)] = [(.lane, "RESET LANE", state.lane), (.rhythm, "RESET RHYTHM", state.rhythm), (.melody, "RESET MELODY", state.melody)]
+        let kitWord = line.laneModeResolved == .drum ? "RESET KIT" : "RESET MELODY"   // RESETS IN DRUM MODE §C
+        let specs: [(EuclideousResetsButton, String, Bool)] = [(.lane, "RESET LANE", state.lane), (.rhythm, "RESET RHYTHM", state.rhythm), (.melody, kitWord, state.melody)]
         return ZStack(alignment: .topLeading) {
             ForEach(0..<min(specs.count, buttons.count), id: \.self) { i in
                 resetsButton(text: specs[i].1, lit: specs[i].2, frame: buttons[i], accent: accent) { resetsButtonTap(idx, specs[i].0, line: line) }
@@ -5070,7 +5084,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .onTapGesture(perform: onTap)
             .offset(x: frame.minX, y: frame.minY)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(text == "RESET LANE" ? "Reset lane" : (text == "RESET RHYTHM" ? "Reset rhythm" : "Reset melody"))
+            .accessibilityLabel(text == "RESET LANE" ? "Reset lane" : (text == "RESET RHYTHM" ? "Reset rhythm" : (text == "RESET KIT" ? "Reset kit" : "Reset melody")))
             .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
     }
 

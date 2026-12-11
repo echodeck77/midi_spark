@@ -2626,4 +2626,4 @@ Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-fin
 
 ## RESETS IN DRUM MODE — plan drafted 2026-12-11 (`Docs/PLAN-resets-drum-mode.md`)
 REVISION 2: D1 = KIT independent of RHYTHM (WITH RHYTHM opt-in); D2 = DRUM lanes only (ratified); D3 superseded — DRUM and MELODIC resets stored separately (§2.0).
-Not built; awaiting go-ahead. Proposal E (hidden-riff HIT leak) already fixed by 25c1ac36.
+BUILDING (Paul "Yes please" 2026-12-11) on feature/resets-drum-mode. Proposal E (hidden-riff HIT leak) already fixed by 25c1ac36. Open after landing: kit-pass ruler vs KIT PASS unit (pattern passes) may read oddly — Paul to judge on device.

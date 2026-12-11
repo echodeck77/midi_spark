@@ -374,6 +374,8 @@ struct EuclideousRestartSectionView: View {
     private var chain: EuclideousRestartChain { rhythm ? settings.rhythm : settings.melody }
     private var active: Bool { rhythm ? settings.rhythmActive : settings.melodyActive }
     private var unitIndex: Int { rhythm ? [EuclideousRhythmRestartUnit.pass, .bar, .riff].firstIndex(of: settings.rhythmUnit) ?? 0 : [EuclideousMelodyRestartUnit.pass, .bar, .hit].firstIndex(of: settings.melodyUnit) ?? 0 }   // RESETS V2 §3.1: MELODY PASS·BAR·HIT
+    /// RESETS IN DRUM MODE §B: a DRUM lane's RHYTHM offers PASS · BAR only — RIFF counts the melodic riff a drum lane hides.
+    private var unitChipCount: Int { euclideousRestartUnitChipCount(rhythm: rhythm, drum: input.line.laneModeResolved == .drum) }
     private var unitWord: String { rhythm ? settings.rhythmUnit.word : settings.melodyUnit.word }
     private var isHitUnit: Bool { !rhythm && settings.melodyUnit == .hit }   // the link ladder is 1…8 for HIT, [1,2,3,4,6,8] otherwise
     private var readsSource: Bool { rhythm ? settings.rhythmUnit.readsSource : settings.melodyUnit.readsSource }
@@ -389,7 +391,7 @@ struct EuclideousRestartSectionView: View {
             if let cardLabel { cardLabelView(cardLabel) }   // §3.4: the split label ("RHYTHM"/"MELODY"), 8 pt, in the label column
             if !cardMode { freePill }    // §3.2: no FREE pill on the card
             if active || !cardMode {     // §3.5: the card shows the unit chips + sources ONLY while the chain is active
-                ForEach(0..<3, id: \.self) { i in chip(i) }
+                ForEach(0..<unitChipCount, id: \.self) { i in chip(i) }
                 if readsSource { ForEach(0..<4, id: \.self) { i in sourceSquare(i) } }
             }
             if let runningBar {   // §3.6/§3.9: the running link's bar animates at 60 fps while the transport runs

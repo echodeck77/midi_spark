@@ -13462,3 +13462,23 @@ EVERY step of the lane, rests included.
 - A rest-step preview counts on the RATCH / VEL emitter counters like any hit (so a RATCH pattern can strike it), the same as a hit-step preview.
 - Proof: `DrumHoldEngineTests.testHoldPlaysEveryStepIncludingRests` (3-of-8 lane: one strike per step on the grid for main and kit holds at
   gate NEXT and BAR, no hung notes, lift leaves the lane as without the hold).
+## RESETS IN DRUM MODE (Paul 2026-12-11, `Docs/PLAN-resets-drum-mode.md` rev 2) — branch `feature/resets-drum-mode`
+Paul: "Wouldn't rhythm make more sense to be separate from kit? D2 yes. … Shouldn't all the resets be completely independent between drum and melody?"
+- **Slice 2a — separate storage (§2.0).** The nine `restart…` fields are always the CURRENT mode's set; the other mode's waits in `EuclidLine.restartStash`
+  (`EuclideousRestartStash`, tagged drum/melodic). `setLaneModeSwappingResets` is the ONE lane-mode writer (header session switch, CONVERT TO DRUM, TO KIT):
+  crossing DRUM ↔ MELODIC swaps the sets; a lane never separated copies its set once (a session keeps its sound). A DRUM set never holds a RHYTHM RIFF unit
+  — it reads BAR with the same counts (at load, and on entering DRUM). Every reader (engine, schedule, editor, lock, presets) is untouched.
+- **Slice 2b — engine (§A with D1 → independent, D2).** The second drum's phrase position `s` = picks in [KIT origin, source) counted ACROSS rhythm restarts
+  (`Engine/DrumKitPhrase.swift`: `euclideousDrumKitStep` → `euclideousDrumPicksBefore`). HITS: the cumulative hit index ⇒ a closed form. MISSES / PASSES
+  restart with the pattern ⇒ Σ per rhythm segment of g(len): no restarts g(t); RHYTHM BAR the `euclideousChainHitsBefore`-shaped closed form; a schedule its
+  precomputed `rPicks`/`dPicks` (schedule input `pickShape`, DRUM lanes only). Router + MUTE-roll ghost call the one function. WITH RHYTHM welds phrase to pattern.
+  **Fix on the way:** `euclideousChainMissesBefore` subtracted the CUMULATIVE hits from steps since the rhythm origin — after a rhythm restart every rest read
+  MISSES ordinal 0 until it caught up; now it subtracts the hits since the origin (drum-only callers). D2: on DRUM lanes the DRUM row's velocity/gate walks
+  anchor on max(ALL, RHYTHM origin) with HIT counted from RHYTHM; the KIT row's on max(ALL, KIT origin). Melodic lanes unchanged. Displays read the same.
+- **Slice 3 — the tab (§B/§C).** RESET KIT / KIT labels + VoiceOver on DRUM lanes; RHYTHM's unit chips are PASS · BAR (no RIFF; the edit model refuses it);
+  the tile's KIT row draws kit passes (`euclideousResetsKitBlocks`, cut = the next pass didn't follow on) and "N OF M" kit notes (`euclideousResetsKitNOfM`).
+- **Proofs:** DrumResetsStorageTests (6), DrumResetsEngineTests (brute force vs the engine's own pick decision — no restarts, RHYTHM BAR, schedule),
+  MuteRollDrumGhostTests +5 (Router: RHYTHM runs the phrase on, KIT restarts it without moving the pattern, WITH RHYTHM welds, ghost == Router across
+  count modes × resets, walk rows follow their chains), ResetsDrumModeTests; golden / keep / Release alloc and the full suite before landing (below).
+- **Sound changes (flagged):** drum lanes with a RHYTHM reset and no KIT reset now run the kit phrase on (was: restarted with the pattern); drum lanes with a
+  stored RIFF unit read BAR; MISSES picks after a rhythm restart (bug fix); drum walks with lane resets (D2). No golden document has a DRUM lane.

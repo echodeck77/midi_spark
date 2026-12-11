@@ -1,6 +1,8 @@
 # PLAN — RESETS IN DRUM MODE (draft for Paul, 2026-12-11)
 
-Status: **REVISION 2 (Paul 2026-12-11): D2 = (b) ratified. D1 → (b), independent. D3 is replaced by §2.0: DRUM and MELODIC resets are stored separately.** Nothing is built yet.
+Status: **REVISION 2 (Paul 2026-12-11): D2 = (b) ratified. D1 → (b), independent. D3 is replaced by §2.0: DRUM and MELODIC resets are stored separately.** **BUILT 2026-12-11 (Paul: "Yes please")** — see the status log entry "RESETS IN DRUM MODE".
+
+**As built, differences from this plan:** §2.0 is stored as ACTIVE set + `restartStash` (the other mode's set) swapped by one mode writer, rather than a second set of fields read through the resolver — same behaviour, every existing reader unchanged. The schedule table is `rPicks` (MISSES/PASSES only; HITS has a closed form). A pre-existing MISSES-ordinal bug after a rhythm restart was fixed on the way (§A).
 Main at planning time: `69125da0`.
 
 ## 0. TL;DR
