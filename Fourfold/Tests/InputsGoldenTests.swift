@@ -16,7 +16,7 @@ private final class InputsGoldenEmitter: MIDIEmitter {
     }
 }
 
-final class InputsGoldenTests: XCTestCase {
+final class InputsGoldenTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: pins captured at the old 1/16 gate
     enum Hold: String, CaseIterable { case none = "nothing held", keep = "held, KEEP", ignore = "held, IGNORE", released = "held 8 bars then released" }
 
     private func box(for s0: PluginState, mode: MidiMode, octaves: MidiOctaves) -> SnapshotBox {

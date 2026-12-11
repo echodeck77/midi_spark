@@ -4,6 +4,14 @@
 
 import XCTest
 
+/// GATE FULL RANGE (Paul 2026-12-11): the base for test classes that test a MECHANISM written against the GATE TAB ferry's 1/16 SHORT/LONG (ratchet strikes,
+/// hocket clocks, TIE, ALT, the mutation oracle's pins …). Unset gates resolve to 1/16 inside these tests (`euclideousGateLegacyDefaultsForTests`); the real
+/// defaults (1/64T / NEXT — every untouched note legato) are proven by `GateTabModelTests.testDefaults`, `GateEngineTests` and the golden harness.
+class GateLegacyDefaultsTestCase: XCTestCase {
+    override func setUp() { super.setUp(); euclideousGateLegacyDefaultsForTests = true }
+    override func tearDown() { euclideousGateLegacyDefaultsForTests = false; super.tearDown() }
+}
+
 final class GateEngineTests: XCTestCase {
     private struct Ev { let sample: Int64; let cable: UInt8; let on: Bool; let note: UInt8; let vel: UInt8 }
     /// One sounded note: cable, pitch, on and off sample (off = nil while it still sounds).
@@ -34,12 +42,19 @@ final class GateEngineTests: XCTestCase {
         var l = EuclidLine(target: 0, pulses: pulses, steps: steps, velocityAbsolute: 127, rate: rate, useRiff: true, litNotes: 0b0000_0001, riffOn: true, sourceMode: .midi)
         l.gate = 0.4; l.notesOn = true; l.notesGate = 0.4; l.octave = 1; l.notesVelocity = 127
         l.riffOutMask = 0b0001; l.notesOutMask = 0b0010
+        Self.pinOldGateDefaults(&l)
         return l
+    }
+    /// GATE FULL RANGE (2026-12-11): these tests pin the mechanics against the GATE TAB ferry's 1/16 SHORT/LONG (the defaults are now 1/64T / NEXT).
+    static func pinOldGateDefaults(_ l: inout EuclidLine) {
+        l.riffGateShort = .s16; l.riffGateLong = .s16; l.stackGateShort = .s16; l.stackGateLong = .s16
+        l.drumGateShort = .s16; l.drumGateLong = .s16; l.kitGateShort = .s16; l.kitGateLong = .s16
     }
     private func drum(rate: ArpRate = .r1_8, pulses: Int = 8, steps: Int = 8) -> EuclidLine {
         var l = EuclidLine(target: 0, pulses: pulses, steps: steps, octave: 0, rate: rate, useRiff: true, riffOn: true, sourceMode: .midi)
         l.laneMode = .drum; l.drumNote = 36; l.swapNote = 38; l.drumPool = [UInt8](repeating: 38, count: 8); l.notesOn = true; l.gate = 0.5
         l.riffOutMask = 0b0001; l.notesOutMask = 0b0010
+        Self.pinOldGateDefaults(&l)
         return l
     }
     private func state(_ lanes: [EuclidLine], gateGrid: [Int]? = nil, minNoteMs: Int? = nil, ratch: EmitterRatchetSet? = nil) -> PluginState {
@@ -266,8 +281,8 @@ final class GateEngineTests: XCTestCase {
     /// A SHORT/LONG tap at the current stop leaves the line untouched (no undo step, a stored nil stays nil).
     func testATapAtTheCurrentStopChangesNothing() {
         var l = EuclidLine(); let before = l
-        euclideousGateApply(&l, part: .riff, long: true, stop: .s16)
-        euclideousGateApply(&l, part: .riff, long: false, stop: .s16)
+        euclideousGateApply(&l, part: .riff, long: true, stop: euclideousGateLongDefault)     // GATE FULL RANGE: NEXT
+        euclideousGateApply(&l, part: .riff, long: false, stop: euclideousGateShortDefault)   // 1/64T
         XCTAssertEqual(l, before)
         euclideousGateApply(&l, part: .riff, long: true, stop: .s4)
         XCTAssertEqual(l.riffGateLong, .s4); XCTAssertNil(l.riffGateShort)

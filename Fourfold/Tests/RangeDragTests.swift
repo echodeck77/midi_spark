@@ -32,7 +32,7 @@ final class RangeDragTests: XCTestCase {
         var g = EuclidLine()
         euclideousGateSetRange(&g, part: .riff, short: .s32, long: .s4)
         XCTAssertEqual(g.gateWalk(.riff).short, .s32); XCTAssertEqual(g.gateWalk(.riff).long, .s4)
-        var same = EuclidLine(); euclideousGateSetRange(&same, part: .riff, short: euclideousGateStopDefault, long: euclideousGateStopDefault)
+        var same = EuclidLine(); euclideousGateSetRange(&same, part: .riff, short: euclideousGateShortDefault, long: euclideousGateLongDefault)
         XCTAssertNil(same.riffGateShort); XCTAssertNil(same.riffGateLong)   // no change ⇒ nothing written (no undo step)
     }
 

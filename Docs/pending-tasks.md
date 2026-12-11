@@ -2611,3 +2611,10 @@ Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-fin
 - Follow-up: the main selector on OTHER cards (the old MODE drum row, FILL 3RD, ALT NOTE) still shares one scrub state across lanes and auditions at 100 — out of this ferry's scope.
 - Follow-up: the MUTE roll's predicted drum notes don't show a held drum (played notes do).
 - Follow-up (found 2026-12-10, pre-existing): every other ‹ › hold-repeat built on `drumChevron` (FILL 3RD, the ALT NOTE bands, the old MODE row) re-reads `lines` from inside its repeat Task — a copy of the page that never updates — so a held stepper stalls one step past where it started. Fixed on the KIT card only (running value in @State: `kitMainRepeat` / `kitNoteRepeat` / `kitTrimRepeat`); the same fix applies to the others.
+
+- [ ] REEL replay stuck note (found 2026-12-11 by GATE FULL RANGE, dev build only): golden document "REEL replay" — during replay a looping pass's
+  last note (G#3) gets no off and a G4 off arrives instead; `ReelDeck.closeOpenLoopNotes` appends the closing off AT `loopCycle`, which looks like it is
+  never reached before the wrap. Any note held across a pass boundary (now every untouched note — legato) can hang while replaying. Invariant 4.
+- [ ] (minor, hidden feature) the old PER-LANE mute (engine-live, hidden in the UI) cuts a NEXT hold at its mute boundary, but `euclideousLaneRollHits`
+  draws the bar to the next hit (`RouterTests.testGridRollFeedEqualsWhatTheRouterActuallyPlays` "muted" case, seen with the real defaults; the class now
+  runs at the old 1/16 gate). Output mutes (the MUTE tab) are not affected.

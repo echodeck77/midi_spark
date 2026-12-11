@@ -22,7 +22,7 @@ final class GateTabModelTests: XCTestCase {
             for l in lines {
                 let v = euclideousVelocityLaneWalks(l), g = l.gateLaneWalks
                 for (gw, vw) in [(g.first, v.first), (g.second, v.second)] {
-                    XCTAssertEqual(gw.short, .s16); XCTAssertEqual(gw.long, .s16)
+                    XCTAssertEqual(gw.short, .s64t); XCTAssertEqual(gw.long, .next)   // GATE FULL RANGE (2026-12-11): the slider's ends
                     var vNoVel = vw; vNoVel.level = gw.walk.level; vNoVel.accent = gw.walk.accent
                     XCTAssertEqual(gw.walk, vNoVel, "a new lane's gate walk equals its velocity walk (drum \(drum))")
                 }
@@ -78,7 +78,7 @@ final class GateTabModelTests: XCTestCase {
         for i in stride(from: 1, to: 14, by: 3) { XCTAssertEqual(EuclideousGateStop.at(i + 3).beats(beatsPerBar: 4), 2 * EuclideousGateStop.at(i).beats(beatsPerBar: 4), accuracy: 1e-12) }
         XCTAssertEqual(euclideousGateStopAt(fraction: 0), .s64t); XCTAssertEqual(euclideousGateStopAt(fraction: 1), .next)
         XCTAssertEqual(euclideousGateStopAt(fraction: 7.4 / 19), .s16); XCTAssertEqual(euclideousGateStopAt(fraction: 7.6 / 19), .s16d)
-        var l = EuclidLine()
+        var l = EuclidLine(); l.riffGateLong = .s16   // GATE FULL RANGE: LONG is NEXT unset — start from 1/16 so SHORT has something to push
         euclideousGateApply(&l, part: .riff, long: false, stop: .s4)
         XCTAssertEqual(l.gateWalk(.riff).short, .s4); XCTAssertEqual(l.gateWalk(.riff).long, .s4, "SHORT pushes LONG up")
         euclideousGateApply(&l, part: .riff, long: true, stop: .s8)

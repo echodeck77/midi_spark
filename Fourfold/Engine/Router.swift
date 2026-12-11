@@ -2029,7 +2029,7 @@ final class Router {
         if wasSilent { return }
         // CARD BACKS §5: a note cut before its planned end (a mute, a solo, a stop, a panic) — or a legato hold that finally closes — tells the roll where it really ended: once per strike, from the output's own cable.
         if cable != 0 && (plannedOff == .max || wasLegato || rollOpenEnded || timeIn < plannedOff) {   // a legato hold is closed by the reconcile, which has already rewritten its `offSample` — it always ends with a record
-            rollRing.push(NoteRollRecord(onBeat: startBeat, length: Float(max(0, Double(max(time, fWindowStart) - startedAt) * fBeatsPerSample)), pitch: note, velocity: 0, part: ofPart & 7, flags: NoteRollRecord.endFlag | (cable <= 4 ? UInt8(1) << (cable &- 1) : 0), rank: startRank))   // RATCH tab: …naming the OUTPUT whose voice closed, so the roll can tell apart several strikes of one pitch that share a start beat   // (a stop / panic / reset cuts at `renderSampleImmediate`, far before any window: clamp to the window's start so the roll shows where it ended)
+            pushRollEnd(NoteRollRecord(onBeat: startBeat, length: Float(max(0, Double(max(time, fWindowStart) - startedAt) * fBeatsPerSample)), pitch: note, velocity: 0, part: ofPart & 7, flags: NoteRollRecord.endFlag | (cable <= 4 ? UInt8(1) << (cable &- 1) : 0), rank: startRank))   // RATCH tab: …naming the OUTPUT whose voice closed, so the roll can tell apart several strikes of one pitch that share a start beat   // (a stop / panic / reset cuts at `renderSampleImmediate`, far before any window: clamp to the window's start so the roll shows where it ended)
         }
 
         let idx = rcIndex(cable, chan, note)
@@ -2183,6 +2183,21 @@ final class Router {
     /// GRID CHANCE amendment 2 §1: one event per real chance roll (value < 100), flashing the % toggle's cell. Single-producer / single-consumer, lock-free, pre-allocated — like `rollRing`. Drained on the main thread.
     let gridChanceEventRing = GridChanceEventRing()
     private var rollStruckOuts: UInt8 = 0       // the outputs whose own voice took the strike being emitted (set by `emitOneOutput`, read by `emitOneBus`)
+    // GATE FULL RANGE (2026-12-11): a strike's END records must follow its START. An output mute that cuts a NEXT hold inside the window it starts in closes the voice
+    // DURING `emitOneOutput` — before `emitOneBus` pushes the strike's START — so the roll met the END first and then a held note nothing ever closed. While a strike's
+    // outputs are being emitted, END records wait here (fixed, pre-allocated — no render-path allocation) and are pushed right after the START.
+    private static let rollEndDeferCap = 16
+    private var rollEndDeferring = false
+    private var rollEndDeferred = [NoteRollRecord](repeating: NoteRollRecord(onBeat: 0, length: 0, pitch: 0, velocity: 0, part: 0, flags: 0, rank: 0), count: Router.rollEndDeferCap)
+    private var rollEndDeferredN = 0
+    @inline(__always) private func pushRollEnd(_ r: NoteRollRecord) {
+        if rollEndDeferring && rollEndDeferredN < Router.rollEndDeferCap { rollEndDeferred[rollEndDeferredN] = r; rollEndDeferredN += 1 } else { rollRing.push(r) }
+    }
+    @inline(__always) private func flushRollEnds() {
+        rollEndDeferring = false
+        var i = 0; while i < rollEndDeferredN { rollRing.push(rollEndDeferred[i]); i += 1 }
+        rollEndDeferredN = 0
+    }
     @inline(__always) private func rollBeat(_ sample: Int64) -> Double { fBeatPos + Double(sample - fWindowStart) * fBeatsPerSample }
     @inline(__always) private func rollNoteStruck(part: Int, note: UInt8, velocity: UInt8, onSample: Int64, offSample: Int64, outs: UInt8, rank: UInt8) {
         let held = offSample == .max && outs & NoteRollRecord.outsMask != 0     // a silent note has no voice to close, so it is never left open (a legato strike of one is drawn as a tick)
@@ -2244,6 +2259,7 @@ final class Router {
         let routed = outs
         rollStruckOuts = 0
         var lastCh = -1
+        rollEndDeferring = true   // GATE FULL RANGE: an END made while this strike's outputs are emitted waits for its START (below)
         while outs != 0 {
             let o = Int(outs.trailingZeroBitCount); outs &= outs - 1
             let c = emitOneOutput(o, part: bus, note: note, velocity: velocity, onSample: onSample, offSample: offSample, windowEnd: windowEnd, out: out, onVoiceOpened: onVoiceOpened, euclideousLegato: euclideousLegato)
@@ -2251,6 +2267,7 @@ final class Router {
         }
         // the roll draws what the part struck: the outputs that took the note (a strike the flood governor or a full voice table refused is not drawn), or — a part routed nowhere — the note marked silent
         if routed == 0 || rollStruckOuts != 0 { rollNoteStruck(part: bus, note: note, velocity: velocity, onSample: onSample, offSample: offSample, outs: rollStruckOuts, rank: euclideousStrikeRank) }
+        flushRollEnds()
         return lastCh
     }
 

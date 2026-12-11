@@ -13315,5 +13315,24 @@ plays that drum on the lane's hits, live; each kit drum gets a velocity trim set
 
 ## DECISION — no milliseconds gate (Paul 2026-12-11)
 - Asked whether gates could be a fixed time in ms (a per-lane MUSICAL | MS switch was offered, MS by default on DRUM lanes): **no**. Gate stays
-  tempo-relative (`EuclideousGateStop`, 1/64T … BAR, NEXT = legato). Don't re-propose it. Still open: the GATE tab's LONG default (NEXT or 1/16;
-  SHORT/LONG are 1/16 today).
+  tempo-relative (`EuclideousGateStop`, 1/64T … BAR, NEXT = legato). Don't re-propose it. (The LONG default was then settled — GATE FULL RANGE below.)
+
+## GATE FULL RANGE (Paul 2026-12-11)
+- Paul agreed to finish "default min to the minimum setting and max to the maximum for all sliders on velocity and gate tabs" for GATE: an unset SHORT
+  is now 1/64T and an unset LONG NEXT (`euclideousGateShortDefault` / `euclideousGateLongDefault`; resolved through `euclideousGateUnsetStop`). With the
+  gate grid's default top row (level 4 = LONG), **every untouched note is legato** — it holds until its part's next note-on (DRUM lanes too). The
+  double-tap reset goes to the same ends. `euclideousGateStopDefault` (1/16) stays as a name for the old value.
+- Sound oracle: all 91 golden-events documents have IDENTICAL note-ons and identical non-note events; only note-off times moved (to the next note-on
+  of the part). golden.txt / golden-events / golden-keep.txt re-captured.
+- Tests: the real defaults in `GateTabModelTests.testDefaults`; `GateEngineTests` fixtures pin 1/16 explicitly; mechanics classes written against
+  1/16 (ratchet, hocket, ALT, TIE, mutation oracle …) inherit `GateLegacyDefaultsTestCase`, which sets the DEBUG-only seam
+  `euclideousGateLegacyDefaultsForTests` (main-thread read in `gateWalk`; compiled out of Release; the golden harness never sets it).
+- FIXED (found by PortsStress once legato became the default): an output mute that cuts a NEXT hold inside the window it starts in closed the voice
+  DURING `emitOneOutput`, so the roll feed got the strike's END record before its START and then showed a note nothing closed (the MUTE roll's bar
+  ran on forever; the wire was fine). `Router.emitOneBus` now holds END records made while a strike's outputs are emitted (`pushRollEnd`, a fixed
+  16-slot buffer) and pushes them right after the START. Reachable before with an explicit LONG = NEXT + an output mute.
+- Display test: `DirectionDisplayTests` roll check accepts a bar cut at the roll's 16-beat window edge (a legato note held past it) — the roll was right.
+- FOUND, NOT FIXED (dev build only — REEL is not in release): the REEL replay of a looping pass can leave a note on. In the golden document
+  "REEL replay" two G#3 note-ons (A + ALL) have no off after the change, and a note-off goes to G4 while G#3 sounds; before the change the same
+  document already had one stray C3 off. `ReelDeck.closeOpenLoopNotes` appends the closing off at `loopCycle`, which appears not to be emitted
+  before the loop wraps; legato makes every note cross the pass boundary, so it now shows. Logged in `Docs/pending-tasks.md`.

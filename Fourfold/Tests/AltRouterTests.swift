@@ -3,7 +3,7 @@
 
 import XCTest
 
-final class AltRouterTests: XCTestCase {
+final class AltRouterTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mechanics pinned at the old 1/16 gate
     private struct Ev: Equatable { let sample: Int64; let cable: UInt8; let status: UInt8; let note: UInt8; let vel: UInt8 }
     private final class Rec: MIDIEmitter {
         var ev: [Ev] = []

@@ -66,7 +66,7 @@ private func rankPitch(_ rank: Int, _ h: Hunt) -> UInt8? {
     return huntPool[r - 1]
 }
 
-final class RiffDirectionHuntTests: XCTestCase {
+final class RiffDirectionHuntTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: the TIE model is written at the old 1/16 gate
     private func lane(_ h: Hunt) -> EuclidLine {
         let n = h.hits.count
         var l = EuclidLine(target: 0, pulses: max(1, h.hits.filter { $0 }.count), steps: n)

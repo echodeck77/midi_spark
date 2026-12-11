@@ -11,7 +11,7 @@
 
 import XCTest
 
-final class MutationOracleTests: XCTestCase {
+final class MutationOracleTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mechanics pinned at the old 1/16 gate
 
     /// FNV-1a over every emitted (sample, cable, b0, b1, b2) of an 8-bar render under a held C-major chord.
     private func hash(_ name: String) -> (UInt64, Int) {

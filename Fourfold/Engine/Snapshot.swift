@@ -362,8 +362,8 @@ struct EuclideousGateSnap: Equatable {
     var shift:  [Int] = [Int](repeating: 0, count: 8)
     var stride: [Int] = [Int](repeating: 1, count: 8)
     var flip:   [Bool] = [Bool](repeating: false, count: 8)
-    var shortBeats: [Double] = [Double](repeating: 0.25, count: 8)
-    var longBeats:  [Double] = [Double](repeating: 0.25, count: 8)
+    var shortBeats: [Double] = [Double](repeating: EuclideousGateSnap.beats(euclideousGateShortDefault), count: 8)   // GATE FULL RANGE: the resolved defaults (1/64T, NEXT = +∞)
+    var longBeats:  [Double] = [Double](repeating: EuclideousGateSnap.beats(euclideousGateLongDefault), count: 8)
     var hitLanes: UInt8 = 0   // lanes with a HIT gate walk (only those pay for the hit ordinal)
     static func beats(_ s: EuclideousGateStop) -> Double { s == .bar ? -1 : s.beats(beatsPerBar: 4) }
     mutating func set(_ i: Int, _ g: EuclideousGateWalk) {

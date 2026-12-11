@@ -28,7 +28,7 @@ private final class RecordingEmitter: MIDIEmitter {
     var offs: [Ev] { events.filter { $0.status == 0x80 } }
 }
 
-final class RouterTests: XCTestCase {
+final class RouterTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mechanics + pins written at the old 1/16 gate
 
     // FIRST-HIT-AT-START (Paul 2026-12-02): a host (AUM observed) can report a slightly NEGATIVE beat position
     // on the first buffer after the transport starts — its beat clock is anchored a hair AHEAD of the buffer

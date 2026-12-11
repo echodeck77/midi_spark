@@ -172,6 +172,9 @@ final class DirectionDisplayTests: XCTestCase {
                 guard let off = offs.first(where: { $0.note == on.note && $0.sample > on.sample }) else { continue }
                 let held = toBeat(off.sample) - on.beat
                 XCTAssertEqual(bar.beat, on.beat, accuracy: 0.004, "trial \(trial) \(line.directionResolved): bar starts")
+                // GATE FULL RANGE (2026-12-11): an untouched gate is NEXT (legato), so a late note can be held past the roll's 16-beat window — the roll draws it to
+                // the window's edge. Such a bar must reach the edge and the note must last at least that long.
+                if bar.beat + bar.gateBeats >= 16 - 1e-6 { XCTAssertGreaterThanOrEqual(held, bar.gateBeats - 0.01, "trial \(trial): a bar cut at the window edge"); checked += 1; continue }
                 XCTAssertEqual(bar.gateBeats, held, accuracy: 0.01, "trial \(trial) \(line.directionResolved) n\(line.steps) k\(line.pulses) frac \(line.offsetFractionResolved) fine \(line.tiltIsFine) rate \(cfg.sub): the bar at \(String(format: "%.2f", bar.beat)) is \(bar.gateBeats) beats long, the note is held \(held)")
                 checked += 1
             }

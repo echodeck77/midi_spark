@@ -44,7 +44,7 @@ private final class PartRouter {
     }
 }
 
-final class HocketRouterTests: XCTestCase {
+final class HocketRouterTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mechanics pinned at the old 1/16 gate
     // cables
     private let redRiff: UInt8 = 1, redNotes: UInt8 = 2, blueRiff: UInt8 = 3, blueNotes: UInt8 = 4, amberRiff: UInt8 = 5, amberNotes: UInt8 = 6, greenRiff: UInt8 = 7, greenNotes: UInt8 = 8
     // the same outputs as a rule stores them (cables 1…8)

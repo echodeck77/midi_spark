@@ -17,7 +17,7 @@ private final class GoldenEmitter: MIDIEmitter {
     }
 }
 
-final class HocketGoldenTests: XCTestCase {
+final class HocketGoldenTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: pins captured at the old 1/16 gate
 
     /// The document as the app publishes it: the lines resolved, composed into the Euclideous cell's chain, built into a snapshot.
     private func box(for s0: PluginState) -> SnapshotBox {

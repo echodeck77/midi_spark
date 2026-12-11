@@ -102,7 +102,7 @@ private func mAssertNothingLeftSounding(_ e: MTap, file: StaticString = #filePat
     for (key, on) in last where on { XCTFail("stuck note: key \(key) last event was ON, not OFF", file: file, line: line) }
 }
 
-final class EmitterRatchetMutationTests: XCTestCase {
+final class EmitterRatchetMutationTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mechanics pinned at the old 1/16 gate
 
     // MARK: - the roll is a stored, replayable value
 

@@ -15470,8 +15470,27 @@ enum EuclideousGateStop: String, Codable, CaseIterable, Comparable {
         }
     }
 }
-/// §1.4 SHORT and LONG nil ⇒ 1/16.
+/// §1.4 SHORT and LONG nil ⇒ 1/16 — the GATE TAB ferry's value, kept as a name for the tests that pin the old mechanics.
 let euclideousGateStopDefault: EuclideousGateStop = .s16
+/// GATE FULL RANGE (Paul 2026-12-11, "default min to the minimum setting and max to the maximum for all sliders on velocity and gate tabs"): an unset
+/// SHORT is the slider's bottom (1/64T) and an unset LONG its top (NEXT — the note holds until the part's next note, legato). With the gate grid's
+/// default top row (level 4 = LONG) every untouched note is legato; set LONG lower (or lower the grid) for shorter notes.
+let euclideousGateShortDefault: EuclideousGateStop = .s64t
+let euclideousGateLongDefault: EuclideousGateStop = .next
+#if DEBUG
+/// TEST SEAM (GATE FULL RANGE 2026-12-11): the unit tests' MECHANICS fixtures (ratchet, hocket, TIE, ALT, the mutation oracle's pins …) were written against
+/// the GATE TAB ferry's 1/16 SHORT/LONG; a test class that tests a mechanism, not the default, sets this in `setUp` (and clears it in `tearDown`) so it keeps
+/// testing what it was written for. Read only by `euclideousGateUnsetStop` on the main thread (the snapshot builder) — never by the render thread. Never set by
+/// the app; compiled out of Release. The real defaults are proven by `GateTabModelTests.testDefaults` and the golden harness (which never sets it).
+var euclideousGateLegacyDefaultsForTests = false
+#endif
+/// The stop an UNSET SHORT (`long` false) or LONG resolves to.
+@inline(__always) func euclideousGateUnsetStop(long: Bool) -> EuclideousGateStop {
+    #if DEBUG
+    if euclideousGateLegacyDefaultsForTests { return euclideousGateStopDefault }
+    #endif
+    return long ? euclideousGateLongDefault : euclideousGateShortDefault
+}
 
 /// §2.2 a stop's length by its index (0…19) — allocation-free (the render thread's form). 18 = BAR, 19 = NEXT (∞).
 @inline(__always) func euclideousGateStopBeats(index i: Int, beatsPerBar: Double) -> Double {
@@ -15527,7 +15546,7 @@ enum EuclideousGatePart: Int, CaseIterable { case drum = 0, kit, riff, stack
 /// A resolved gate walk: the walk (direction, EVERY, LEN, SHIFT, STRIDE, FLIP — level/accent unused) plus SHORT and LONG.
 struct EuclideousGateWalk: Equatable {
     var walk = EuclideousDrumWalk()
-    var short: EuclideousGateStop = euclideousGateStopDefault, long: EuclideousGateStop = euclideousGateStopDefault
+    var short: EuclideousGateStop = euclideousGateUnsetStop(long: false), long: EuclideousGateStop = euclideousGateUnsetStop(long: true)
     /// §2.3 the length this walk gives a column of `grid` (levels 1…4).
     func lengthBeats(column c: Int, grid: [Int], beatsPerBar: Double) -> Double {
         euclideousGateLengthBeats(level: (c >= 0 && c < grid.count) ? grid[c] : 1, flip: walk.flip, short: short, long: long, beatsPerBar: beatsPerBar)
@@ -15537,8 +15556,8 @@ extension EuclidLine {
     /// §1.3 the part's gate walk, resolved (the velocity walks' resolvers; SHORT ≤ LONG — an inverted stored pair reads both as the lower).
     func gateWalk(_ p: EuclideousGatePart) -> EuclideousGateWalk {
         let k = EuclideousGateKeys.of(p)
-        let lo = self[keyPath: k.long] ?? euclideousGateStopDefault
-        let sh = min(self[keyPath: k.short] ?? euclideousGateStopDefault, lo)
+        let lo = self[keyPath: k.long] ?? euclideousGateUnsetStop(long: true)          // GATE FULL RANGE (2026-12-11): NEXT
+        let sh = min(self[keyPath: k.short] ?? euclideousGateUnsetStop(long: false), lo)   // 1/64T
         let w = EuclideousDrumWalk(direction: euclideousVelWalkDirResolved(self[keyPath: k.direction]), every: self[keyPath: k.every] ?? euclideousWalkEveryDefault,
                                    length: euclideousVelWalkLenResolved(self[keyPath: k.len]), shift: euclideousVelWalkShiftResolved(self[keyPath: k.shift]),
                                    stride: euclideousVelWalkStrideResolved(self[keyPath: k.stride]), flip: self[keyPath: k.flip] ?? false)
@@ -15583,11 +15602,12 @@ func euclideousGateApply(_ l: inout EuclidLine, part p: EuclideousGatePart, long
     if r.short != w.short { l[keyPath: k.short] = r.short }
     if r.long != w.long { l[keyPath: k.long] = r.long }
 }
-/// The double-tap reset: SHORT and LONG back to nil (1/16).
+/// The double-tap reset: the slider back to nil — SHORT 1/64T, LONG NEXT (GATE FULL RANGE 2026-12-11). The defaults are the range's ends, so a reset never
+/// crosses the other slider and the other is left as it is.
 func euclideousGateReset(_ l: inout EuclidLine, part p: EuclideousGatePart, long: Bool) {
     let k = EuclideousGateKeys.of(p), w = l.gateWalk(p)
-    if long { l[keyPath: k.long] = nil; if w.short > euclideousGateStopDefault { l[keyPath: k.short] = nil } }
-    else { l[keyPath: k.short] = nil; if w.long < euclideousGateStopDefault { l[keyPath: k.long] = nil } }
+    if long { l[keyPath: k.long] = nil; if w.short > euclideousGateUnsetStop(long: true) { l[keyPath: k.short] = nil } }
+    else { l[keyPath: k.short] = nil; if w.long < euclideousGateUnsetStop(long: false) { l[keyPath: k.long] = nil } }
 }
 /// §3.2 the tracks: the twenty stops evenly spaced, 1/64T at the bottom (fraction 0) and NEXT at the top (1); a drag snaps to the nearest.
 func euclideousGateStopAt(fraction f: Double) -> EuclideousGateStop { EuclideousGateStop.at(Int((max(0, min(1, f)) * 19).rounded())) }

@@ -121,7 +121,7 @@ private func assertNothingLeftSounding(_ e: Tap, file: StaticString = #filePath,
     for (key, on) in last where on { XCTFail("stuck note: key \(key) last event was ON, not OFF", file: file, line: line) }
 }
 
-final class EmitterRatchetRouterTests: XCTestCase {
+final class EmitterRatchetRouterTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mechanics pinned at the old 1/16 gate
 
     // MARK: - §10 test 2 — counting HITS
 
@@ -578,7 +578,7 @@ private func perVel(_ p: Played, cable: UInt8, beats: Int, perBeatSamples: Doubl
 
 // MARK: - RATCH EXPAND ferry §3: GAP spacing, CUT, gate per strike (through a real Router)
 
-final class RatchExpandEngineTests: XCTestCase {
+final class RatchExpandEngineTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mechanics pinned at the old 1/16 gate
     /// The note-on samples of the FIRST hit's strikes on cable 1 (output A) — a lane that hits every step at `laneRate`
     /// (sub = `subSamples`), one note per hit (rank 1). The emitter ratchets every hit (E(2,2) pattern). Strikes come
     /// back ±1 sample (the engine rounds beats → samples), so filter with a margin that excludes the NEXT hit (≈ sub).
