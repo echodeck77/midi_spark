@@ -13421,3 +13421,8 @@ pop-up removed 2026-12-09; its engine path, live displays and tests still cost ~
 - **Tests removed:** `HocketRouterTests`, `HocketTurnTests`, `HocketGlyphTests`, `HocketModelTests` (→ 3 decode tests), PortsStress's seven HOCKET tests +
   the lanes-3–4 isolation test and their session helpers (`denseRun` no longer draws rules), the HOCKET cases in EngineReview / PartSolo / PolyRiffRouter /
   RhythmDirectionHunt / RiffMap. Harness: the HOCKET alloc-audit documents (the combined runs keep their other halves).
+
+## RANKS BUTTON (Paul 2026-12-11)
+Paul couldn't find REPEAT ×2–×4: the RANKS pop-up opened only from a melodic TILE tap, or from the bare grey "RANKS" word on a DRUM lane's KIT card —
+neither looked tappable. Now one shared `ranksPopupButton` ("RANKS ›", outlined #4A4D55 on #202125, ink #C9CAD0) is the RANKS label on both the
+NOTES tab and the KIT tab and opens the pop-up; melodic tiles still open it too, DRUM tiles still toggle. Display-only; iOS build green.

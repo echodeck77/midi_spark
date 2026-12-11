@@ -7956,7 +7956,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
           let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(idx, part: 1) && line.laneModeResolved != .drum   // DRUM (Paul 2026-12-03): a drum lane's stack doesn't sound, so its rank tiles don't ring from the drum's riff-part feed (settings stay visible, movement stops)
           let riffPart = (stackPlays && 2 * idx < rollLive.model.parts.count) ? rollLive.model.parts[2 * idx] : []
           ZStack(alignment: .topLeading) {
-            notesRanksButton(idx, frame: lay.rankLabel)   // amend 3 §C1.1 + 2026-11-16 follow-up: a STATIC label on MELODIC lanes (a tile tap opens the pop-up)
+            notesRanksButton(idx, frame: lay.rankLabel)   // RANKS BUTTON (Paul 2026-12-11): a visible button on MELODIC lanes too (a tile tap still opens the pop-up)
             ForEach(0..<8, id: \.self) { r in
                 let frame = lay.rankTiles[r]
                 let lit = order.contains(r)
@@ -8008,12 +8008,27 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .frame(width: width, height: 3)
     }
-    /// amend 3 §C1.1 + follow-up (Paul 2026-11-16): the RANKS row label — a STATIC "RANKS" label (#8A909A, no tap). The pop-up now opens from a TILE tap, not the pill, so this no longer carries the button.
+    /// RANKS BUTTON (Paul 2026-12-11: "the ranks don't open this feature, I can't find it"): the RANKS row label is a visible BUTTON on
+    /// every lane — it opens the RANKS pop-up (roles · REPEAT ×2–×4). A melodic tile tap still opens it too (amend 3 follow-up, 2026-11-16).
     private func notesRanksButton(_ idx: Int, frame: CGRect) -> some View {
-        Text("RANKS").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
-            .frame(width: frame.width, height: frame.height, alignment: .leading)
+        ranksPopupButton(idx, width: frame.width, height: frame.height)
             .offset(x: frame.minX, y: frame.minY)
-            .accessibilityHidden(true)
+    }
+    /// The one RANKS button look (both modes): "RANKS ›" in an outlined neutral chip, left-aligned in its label column; the whole column is the hit area.
+    private func ranksPopupButton(_ idx: Int, width: CGFloat, height: CGFloat) -> some View {
+        HStack(spacing: 2) {
+            Text("RANKS").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xC9CAD0))
+            Text("\u{203A}").font(.system(size: 11, weight: .heavy)).foregroundColor(Color(hex: 0xC9CAD0))
+        }
+        .padding(.horizontal, 4)
+        .frame(height: min(height, 22))
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0x202125)))
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(hex: 0x4A4D55), lineWidth: 1))
+        .frame(width: width, height: height, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { closeAllOtherOverlays(); notesRepeatPopup = idx }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Ranks").accessibilityHint("Opens the ranks pop-up: roles and repeat counts")
+        .accessibilityAddTraits(.isButton)
     }
     // (PLAY AS ROWS amend 2 §B3: `notesCopyCell` — the 2ND / 3RD AGAIN/LATER cell — is retired with the count model.)
 
@@ -10899,10 +10914,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func kitRanksRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, _ L: EuclideousKitCardLayout) -> AnyView {
         let row = L.rows[4], pool = laneKit(idx), lit = line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx))
         return AnyView(ZStack(alignment: .topLeading) {
-            Text("RANKS").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
-                .frame(width: L.ranksLabel.width, height: row.height, alignment: .leading)
-                .contentShape(Rectangle()).onTapGesture { closeAllOtherOverlays(); notesRepeatPopup = idx }   // §8.1
-                .accessibilityElement(children: .ignore).accessibilityLabel("Ranks").accessibilityAddTraits(.isButton)
+            ranksPopupButton(idx, width: L.ranksLabel.width, height: row.height)   // §8.1 — the shared visible RANKS button (Paul 2026-12-11)
             TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
                 let beat = walkTagBeat(at: tl.date)
                 let notesPart = (2 * idx + 1) < rollLive.model.parts.count ? rollLive.model.parts[2 * idx + 1] : []
