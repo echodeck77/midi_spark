@@ -13452,3 +13452,13 @@ from the kit grid on the note steppers").** Branch `feature/kit-hold-every-hit`.
 - Supersedes DRUM HOLD AND KIT TRIM §2.2, §2.3 and §2.7 (hold = main-note substitution; muted / PLAY DRUM off / soloed-out lanes send nothing).
 - Proofs: `DrumHoldEngineTests` — `testMainHoldPlaysEveryHitAlone`, `testKitHoldPlaysEveryHitAlone`, `testHoldSilencesEveryOtherLane`,
   `testHoldPartMask`, `testStrikeFlashFeed`, slip / no-hung-notes / fuzz kept (replacing the old tests 5–6).
+
+## KIT HOLD EVERY STEP (Paul 2026-12-11, branch `feature/kit-hold-every-step`)
+Paul: "I meant every step, both times I asked for it." KIT HOLD EVERY HIT played the held note only on the lane's rhythm hits; it now plays on
+EVERY step of the lane, rests included.
+- `Router.runEuclidLine`: `laneHeld` (Euclideous row, DRUM lane, a selector held) opens the per-hit block on every tick alongside `isHit ||
+  secondActive`; the hold branch strikes unconditionally. Rest steps take the step-grid time (no OFFSET/TILT delay, which belongs to hits).
+- A held lane is never traded away nor pushes to an ANSWER TRADE partner while held (its preview stays on its own part).
+- A rest-step preview counts on the RATCH / VEL emitter counters like any hit (so a RATCH pattern can strike it), the same as a hit-step preview.
+- Proof: `DrumHoldEngineTests.testHoldPlaysEveryStepIncludingRests` (3-of-8 lane: one strike per step on the grid for main and kit holds at
+  gate NEXT and BAR, no hung notes, lift leaves the lane as without the hold).

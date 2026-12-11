@@ -1336,3 +1336,4 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - RANKS BUTTON (2026-12-11): the "RANKS ›" outlined chip on the NOTES tab (melodic) and the KIT tab (drum) opens the RANKS pop-up with one tap; chip legible and inside its label column at both references.
 - KIT GRID STARTS KIT (2026-12-11): on a DRUM lane with PLAY KIT off, tapping a kit-grid cell (and a RANKS tile / pop-up cell) lights PLAY KIT and the kit drum sounds on the next second-drum hit; one undo removes both.
 - 2026-12-11 KIT HOLD EVERY HIT: holding a KIT card selector (main or kit) while running plays that note on every hit of the lane and silences everything else; the kit selectors flash in the lane colour when their note sounds, and the flash is easy to follow at fast tempos.
+- 2026-12-11 KIT HOLD EVERY STEP: on a lane with rests, holding a KIT card selector while running strikes the held drum on every step (rests included), and the selectors flash on each.

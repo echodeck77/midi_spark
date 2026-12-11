@@ -4267,7 +4267,10 @@ final class Router {
                                                                  partMask: isEuclideousRow ? partSoloMaskNow(snapshot: p.partSoloMask) : 0)   // PER-PART SOLO: the lane is silent only when NEITHER part may sound
                     // DRUM COUNT (ferry 2026-12-02, §2.3): a second drum targeted at THIS tick sounds even when the tick is a REST (a MISSES source, or a delayed hit landing on a rest), so the per-hit block must run for it too. `secondActive` is drum-only (set in the DRUM COUNT block above) ⇒ a melodic lane's gate is `isHit` exactly ⇒ byte-identical. The MAIN drum inside stays `isHit`-only (the DRUM PRODUCE block); the riff/notes gathers are `!kitLane`-skipped, and the closed-form counters have no per-tick side effect.
                     let secondActive = hitSwapWholeNote != nil || layerSwapNote != nil
-                    if isHit || secondActive {
+                    // KIT HOLD EVERY STEP (Paul 2026-12-11: "I meant every step"): while a selector of this DRUM lane is held, EVERY step of the lane —
+                    // rests included — runs the hit block, where the hold branch plays the held note. Drum-only, and false with no hold ⇒ byte-identical.
+                    let laneHeld = isEuclideousRow && kitLane && euclideousDrumHoldOf(lineIndex).selector >= 0
+                    if isHit || secondActive || laneHeld {
                         // VELOCITY 0 = EFFECTIVELY OFF (Paul 2026-10-03: "investigate if the lane is effectively
                         // off with zero velocity") — confirmed by testing, not assumed: strikeChord's own
                         // clampVel floors EVERY note to MIDI 1...127 (the inherited-velocity-safety floor, not
@@ -4709,9 +4712,10 @@ final class Router {
                             func outsOf(_ j: Int) -> UInt8? { j < 9 && pitchOuts[j] != 0xFF ? pitchOuts[j] : nil }
                             // ANSWER 6.2 / 6.3 — TRADE. `tradeAwayNow`: this lane trades in this phase, so its OWN strikes (computed as usual, captured for its followers) are discarded. `tradePushNow`: the lanes that trade WITH this one and are in
                             // phase B at this hit — each emits this hit's strikes instead, through ITS own MIX stage. A silent hit of this lane (a rest, an AVOID hole) closes those lanes' held notes the way it closes its own.
-                            let tradeAwayNow = answerEngaged && lineIndex >= 0 && lineIndex < 4 && (answerTradeBits >> UInt8(lineIndex)) & 1 != 0 && answerPhaseIsB(lane: lineIndex, atBeat: mTickBeat)
+                            // KIT HOLD EVERY STEP: a held lane's preview is never traded away, nor handed to a partner (it sounds on its own part, every step).
+                            let tradeAwayNow = !laneHeld && answerEngaged && lineIndex >= 0 && lineIndex < 4 && (answerTradeBits >> UInt8(lineIndex)) & 1 != 0 && answerPhaseIsB(lane: lineIndex, atBeat: mTickBeat)
                             var tradePushNow: UInt8 = 0
-                            if answerEngaged, lineIndex >= 0, lineIndex < 4 {
+                            if !laneHeld, answerEngaged, lineIndex >= 0, lineIndex < 4 {
                                 var cands = answerTraderOf[lineIndex]
                                 while cands != 0 {
                                     let x = Int(cands.trailingZeroBitCount); cands &= cands &- 1
@@ -5293,7 +5297,7 @@ final class Router {
                             let drumRiffIn = kitLane
                             let drumRankOut: Int? = drumRiffIn ? 1 : euclideousDrumPlayedRank(intensityShift: euclideousKit.intensityShift(lineIndex))   // OUT: nil ⇒ the hit drops (as before); IN: never drops (the rung is always 1…8)
                             euclideousStrikeIsHoldPreview = false   // KIT HOLD EVERY HIT: set below only by a hold's preview hit
-                            if kitLane, (isHit || secondActive), drumRankOut != nil {
+                            if kitLane, (isHit || secondActive || laneHeld), drumRankOut != nil {
                                 // §2.2 the host-clock riff column (re-anchored at the latest ALL reset, §2.3); §2.4 the rung from the column's rank, scaled into each drum's range.
                                 let rkMain: UInt8, rkSecond: UInt8
                                 var dVel = 0, kVel = 0   // DRUM VELOCITY TAB §2.2: the DRUM walk's and the KIT walk's velocities at this hit (before MIX VEL)
@@ -5326,8 +5330,8 @@ final class Router {
                                     // outputs, gate, the DRUM walk's velocity × MIX VEL), a kit drum on the KIT part (its outputs, gate, the KIT walk's velocity +
                                     // the rank's trim × MIX VEL). Swaps, layers, FILL, ALT, REPEAT, PLAY DRUM / PLAY KIT, AVOID / MEET, CHANCE and output mutes don't
                                     // touch it; everything else is silenced through the solo masks (`euclideousDrumHoldParts`). Walks, counters, FILL and RESETS still
-                                    // advance underneath (§2.4). Rank 0 ⇒ no ladder.
-                                    if isHit {
+                                    // advance underneath (§2.4). Rank 0 ⇒ no ladder. KIT HOLD EVERY STEP: on every STEP, rests included (`laneHeld` opened the block).
+                                    do {
                                         if hold.selector == 0 {
                                             addPitch(hold.note, vel: UInt8(clamping: euclideousDrumMixScaled(dVel, mix: Int(altRiffVel))), gate: gate, rank: 0)
                                         } else {

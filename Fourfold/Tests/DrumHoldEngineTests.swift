@@ -154,6 +154,34 @@ final class DrumHoldEngineTests: XCTestCase {
         XCTAssertTrue(lifted.unbalanced().isEmpty, "\(lifted.unbalanced())")
     }
 
+    // 6a. KIT HOLD EVERY STEP (Paul 2026-12-11, "I meant every step"): on a 3-of-8 lane (13 of 16 steps are rests) the held note strikes once
+    // on EVERY step, on the step grid, for a main and a kit hold, at the default gates (LONG = NEXT) and at BAR; lift leaves the lane as it was.
+    func testHoldPlaysEveryStepIncludingRests() {
+        var l = engineLine(); l.pulses = 3
+        let base = run(state(l))
+        XCTAssertLessThan(base.ons(cable: 1).count, 8, "(the fixture really has rests)")
+        let steps = (0..<16).map { sampleOf(beat: Double($0) * 0.5) }
+        for (sel, note, cable) in [(0, 50, UInt8(1)), (4, 43, UInt8(2))] {
+            for stop in [EuclideousGateStop.next, .bar] {
+                var g = l; g.drumGateShort = stop; g.drumGateLong = stop; g.kitGateShort = stop; g.kitGateLong = stop
+                let e = run(state(g), hold: { _ in self.holdWord(selector: sel, note: note) })
+                let ons = e.ons(cable: cable).filter { $0.sample < self.sampleOf(beat: 7.75) }   // the run's last window also reaches the step at beat 8
+                XCTAssertEqual(ons.count, steps.count, "selector \(sel), \(stop): one strike on every step, rests included")
+                XCTAssertTrue(zip(ons, steps).allSatisfy { abs($0.sample - $1) <= 1 }, "selector \(sel), \(stop): on the step grid — \(ons.map { $0.sample })")
+                XCTAssertTrue(ons.allSatisfy { Int($0.note) == note }, "only the held note")
+                XCTAssertTrue(e.ons(cable: cable == 1 ? 2 : 1).isEmpty, "the other part is silent")
+                XCTAssertTrue(e.unbalanced().isEmpty, "\(e.unbalanced())")
+            }
+        }
+        // lift at beat 4: every note-on after it is exactly as without the hold
+        for sel in [0, 3] {
+            let lifted = run(state(l), hold: { b in b < 4 ? self.holdWord(selector: sel, note: 44) : 0 })
+            let after = sampleOf(beat: 4) + Int64(frames)
+            XCTAssertEqual(lifted.ons.filter { $0.sample >= after }, base.ons.filter { $0.sample >= after }, "selector \(sel)")
+            XCTAssertTrue(lifted.unbalanced().isEmpty, "\(lifted.unbalanced())")
+        }
+    }
+
     // 6b. A hold silences every other lane (and survives a latched solo of another lane); they come back at lift.
     func testHoldSilencesEveryOtherLane() {
         let l0 = engineLine()
