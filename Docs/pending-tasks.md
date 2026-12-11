@@ -2623,3 +2623,7 @@ Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-fin
 - **C1.1 (DECIDE, Paul).** On MELODIC lanes the RANKS label stays static and a tile tap opens the pop-up (amend 3 follow-up). On DRUM lanes the label is the button and tiles toggle (§8.1/§8.5). The two modes now differ; unify only if Paul asks.
 - **Dead drum rows.** `swapPills`, `countRow`, `swapBox`, `drumStackRanksRow`/`drumRankCell` (and the older `swapRow`, `ladderRow`, `drumPool*Row`) are compiled but unmounted. Delete with the other dead-source DECIDE.
 - **Sounding by pitch.** Duplicate kit notes light both RANKS tiles (the duplicate tile is dimmed 40 %, §8.3). Matching by rank would need the rank in the drum note feed.
+
+## RESETS IN DRUM MODE — plan drafted 2026-12-11 (`Docs/PLAN-resets-drum-mode.md`)
+DECIDE D1 (does RHYTHM also restart the kit phrase — rec. yes, later-of-two origins) · D2 (drum STEP/BAR walks follow their row's chain — rec. DRUM lanes only) ·
+D3 (stored RIFF unit on drum lanes — rec. keep, dimmed). Proposal E (hidden-riff HIT leak) already fixed by 25c1ac36.
