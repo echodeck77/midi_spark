@@ -236,7 +236,7 @@ enum EuclideousRiffPanelTab: Int, CaseIterable, Equatable {
     /// HEADER MODE (Paul 2026-12-06): in a DRUM session RIFF reads VELOCITY (the walk picks a velocity-ramp rung) and STACK reads KIT
     /// (it lights the drum kit); a MELODIC session keeps RIFF / STACK. Display only — the code names stay.
     /// VELOCITY GRID §4.1: VELOCITY is its own tab now (it showed the riff under RIFF's code name); RIFF reads RIFF (MELODIC only).
-    func label(drum: Bool) -> String { switch self { case .riff: return "RIFF"; case .velocity: return "VEL · GATE"; case .stack: return drum ? "KIT" : "STACK"; case .drum: return "DRUM" } }   // GATE TAB §4.1
+    func label(drum: Bool) -> String { switch self { case .riff: return "RIFF"; case .velocity: return "VEL/GATE"; case .stack: return drum ? "KIT" : "STACK"; case .drum: return "DRUM" } }   // GATE TAB §4.1
     func spoken(drum: Bool) -> String { switch self { case .riff: return "Riff"; case .velocity: return "Velocity and gate"; case .stack: return drum ? "Kit" : "Stack"; case .drum: return "Drum" } }
     /// VELOCITY GRID §4.1/§4.5: DRUM mode doesn't show the riff — a stray RIFF reads as VELOCITY there.
     func resolved(drum: Bool) -> EuclideousRiffPanelTab { drum && self == .riff ? .velocity : self }
@@ -248,10 +248,11 @@ let euclideousDrumGridVisible = true
 #else
 let euclideousDrumGridVisible = false
 #endif
-/// The grid panel's header tabs, left to right — VELOCITY GRID §4.1: MELODIC RIFF · VELOCITY · STACK, DRUM VELOCITY · KIT; plus DRUM in the dev
+/// The grid panel's header tabs, left to right — MELODIC RIFF · STACK · VEL/GATE, DRUM KIT · VEL/GATE (Paul 2026-12-11: VEL/GATE always last); DRUM sits before VEL/GATE in the dev
 /// build. `drumGridVisible` is a parameter only so the tests can check both builds.
 func euclideousRiffPanelTabs(drum: Bool = false, drumGridVisible: Bool = euclideousDrumGridVisible) -> [EuclideousRiffPanelTab] {
-    (drum ? [.velocity, .stack] : [.riff, .velocity, .stack]) + (drumGridVisible ? [.drum] : [])
+    // VEL/GATE LAST (Paul 2026-12-11): "always put vel/gate last" — after the dev-only DRUM tab too.
+    (drum ? [.stack] : [.riff, .stack]) + (drumGridVisible ? [.drum] : []) + [.velocity]
 }
 
 // MARK: - the axis

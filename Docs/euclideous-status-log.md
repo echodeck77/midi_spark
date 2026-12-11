@@ -13289,3 +13289,11 @@ plays that drum on the lane's hits, live; each kit drum gets a velocity trim set
   (it pinned a following kit to CUSTOM).
 - Proofs: `KitTrimTests`, `DrumHoldEngineTests` (incl. a 40-seed hold / trim fuzz on its own RNG), `KitTrimCardTests`; golden, golden-events and
   golden-keep SAME; Release `--alloc` PASS (0) — but no harness document has a DRUM lane, so the new path is allocation-free by construction (fixed arrays, tuples, a 256-slot scan), not by measurement.
+
+## VEL/GATE TAB LAST, VEL ABOVE GATE (Paul 2026-12-11)
+- Ask: "Always put vel/gate last on tabs for the grids, and label it "VEL/GATE". Put the vel grid above the gate grid on the tab with both grids."
+- Grid-panel header tabs (`euclideousRiffPanelTabs`, `Engine/StackGrid.swift`): MELODIC RIFF · STACK · VEL/GATE, DRUM KIT · VEL/GATE; in the DEBUG build
+  DRUM sits before VEL/GATE so it is still last. Label "VEL · GATE" → "VEL/GATE" (spoken stays "Velocity and gate"). Opening tab unchanged (STACK/KIT).
+- The VEL/GATE panel (`EuclideousVelGatePanelLayout.halfTop`): VEL half + footer on top, GATE half + footer below; `contentBottom` is the GATE footer's
+  bottom; the page's drag overlay spans VEL top → GATE bottom. Frames, sizes, gaps and the half-lock rule are otherwise unchanged.
+- Proofs: `GatePanelTests` (order, gap, half lock re-pointed), `VelocityGridTests`, `StackGridTests`, `DrumKitTabTests` updated; quick suite.

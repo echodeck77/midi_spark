@@ -17,19 +17,19 @@ final class GatePanelTests: XCTestCase {
         return out
     }
 
-    // 12. Panel: the VEL · GATE tab; GATE half above VEL, each with its four-bar footer; no column numbers; §4.2–4.4's looks; every frame inside the panel.
+    // 12. Panel: the VEL/GATE tab (last); VEL half above GATE (Paul 2026-12-11), each with its four-bar footer; no column numbers; §4.2–4.4's looks; every frame inside the panel.
     func testPanelFramesAndLooks() {
-        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: false).map { $0.label(drum: true) }, ["VEL · GATE", "KIT"])
-        XCTAssertEqual(euclideousRiffPanelTabs(drum: false, drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "VEL · GATE", "STACK"])
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: false).map { $0.label(drum: true) }, ["KIT", "VEL/GATE"])
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: false, drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "STACK", "VEL/GATE"])
         for (name, box) in Self.boxes() {
             let L = euclideousVelGatePanelLayout(box: box), r = euclideousRiffPanelLayout(box: box)
             let panel = CGRect(origin: .zero, size: box).insetBy(dx: EuclideousRiffPanelMetrics.padding - 0.01, dy: EuclideousRiffPanelMetrics.padding - 0.01)
             print(String(format: "GATE PANEL %@ (%.2f × %.2f): halfH %.2f cellW %.2f cellH %.2f ", name, box.width, box.height, L.halfH, L.cellW, L.cellH)
                   + "gate label \(L.labelFrame(.gate)) grid \(L.gridFrame(.gate)) footer \(L.footerTop(.gate)) · vel label \(L.labelFrame(.vel)) grid \(L.gridFrame(.vel)) footer \(L.footerTop(.vel)) bottom \(L.contentBottom)")
             // order and gaps (§4.2)
-            XCTAssertEqual(L.halfTop(.gate), r.gridTop, accuracy: 1e-9, name)
-            XCTAssertEqual(L.footerTop(.gate), L.halfTop(.gate) + L.halfH + 6, accuracy: 1e-9)
-            XCTAssertEqual(L.halfTop(.vel), L.footerTop(.gate) + 34 + 10, accuracy: 1e-9)
+            XCTAssertEqual(L.halfTop(.vel), r.gridTop, accuracy: 1e-9, name)   // VEL on top (Paul 2026-12-11)
+            XCTAssertEqual(L.footerTop(.vel), L.halfTop(.vel) + L.halfH + 6, accuracy: 1e-9)
+            XCTAssertEqual(L.halfTop(.gate), L.footerTop(.vel) + 34 + 10, accuracy: 1e-9)
             XCTAssertEqual(L.contentBottom, box.height - EuclideousRiffPanelMetrics.padding, accuracy: 0.01, "\(name): the halves share what is left")
             for h in EuclideousVelGateHalf.allCases {
                 var frames = [L.labelFrame(h), L.gridFrame(h)]
@@ -110,14 +110,14 @@ final class GatePanelTests: XCTestCase {
                 let hit = euclideousVelGatePanelHit(CGPoint(x: f.midX, y: f.midY), layout: L)
                 XCTAssertTrue(hit.map { $0.half == h && $0.column == c && $0.level == row } ?? false, "\(name) \(h) c\(c) r\(row)")
             } } }
-            // the gap between the halves (the GATE footer) hits nothing at touch-down
-            XCTAssertNil(euclideousVelGatePanelHit(CGPoint(x: L.gridFrame(.gate).midX, y: L.footerTop(.gate) + 17), layout: L))
-            // a GATE drag that runs down into the VEL half stays on GATE (clamped to its bottom row)
-            let deep = CGPoint(x: L.cellFrame(.vel, column: 4, row: 2).midX, y: L.cellFrame(.vel, column: 4, row: 2).midY)
-            let locked = euclideousVelGatePanelHit(deep, layout: L, lock: .gate)!
-            XCTAssertEqual(locked.half, .gate); XCTAssertEqual(locked.column, 4); XCTAssertEqual(locked.level, 1)
-            let up = CGPoint(x: L.cellFrame(.gate, column: 1, row: 4).midX, y: L.cellFrame(.gate, column: 1, row: 4).midY)
-            XCTAssertEqual(euclideousVelGatePanelHit(up, layout: L, lock: .vel)!.half, .vel)
+            // the gap between the halves (the VEL footer — VEL is on top) hits nothing at touch-down
+            XCTAssertNil(euclideousVelGatePanelHit(CGPoint(x: L.gridFrame(.vel).midX, y: L.footerTop(.vel) + 17), layout: L))
+            // a VEL drag that runs down into the GATE half stays on VEL (clamped to its bottom row)
+            let deep = CGPoint(x: L.cellFrame(.gate, column: 4, row: 2).midX, y: L.cellFrame(.gate, column: 4, row: 2).midY)
+            let locked = euclideousVelGatePanelHit(deep, layout: L, lock: .vel)!
+            XCTAssertEqual(locked.half, .vel); XCTAssertEqual(locked.column, 4); XCTAssertEqual(locked.level, 1)
+            let up = CGPoint(x: L.cellFrame(.vel, column: 1, row: 4).midX, y: L.cellFrame(.vel, column: 1, row: 4).midY)
+            XCTAssertEqual(euclideousVelGatePanelHit(up, layout: L, lock: .gate)!.half, .gate)
             XCTAssertEqual(euclideousVelGatePanelHit(up, layout: L, lock: .vel)!.level, 4)
         }
         // the view sets one half per gesture through the locked hit (source tripwire)

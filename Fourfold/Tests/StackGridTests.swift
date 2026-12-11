@@ -151,12 +151,12 @@ final class StackGridTests: XCTestCase {
     func testTheHeaderSwitchIsRiffThenStackThenDrumAndOpensOnStack() {
         // DRUM GRID (2026-12-01) added the DRUM tab; HEADER MODE (Paul 2026-12-06): it opens on STACK (KIT in a drum session) and DRUM is dev-only.
         // VELOCITY GRID (2026-12-08) §4.1: VELOCITY is its own tab (code .velocity); MELODIC RIFF · VELOCITY · STACK, DRUM VELOCITY · KIT.
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label }, ["RIFF", "STACK", "DRUM", "VEL · GATE"]); XCTAssertEqual(EuclideousRiffPanelTab.opening, .stack)
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label }, ["RIFF", "STACK", "DRUM", "VEL/GATE"]); XCTAssertEqual(EuclideousRiffPanelTab.opening, .stack)
         XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken }, ["Riff", "Stack", "Drum", "Velocity and gate"])
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label(drum: true) }, ["RIFF", "KIT", "DRUM", "VEL · GATE"], "a drum session renames STACK")
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label(drum: true) }, ["RIFF", "KIT", "DRUM", "VEL/GATE"], "a drum session renames STACK")
         XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken(drum: true) }, ["Riff", "Kit", "Drum", "Velocity and gate"])
-        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false), [.riff, .velocity, .stack], "release: no DRUM grid")
-        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: true), [.riff, .velocity, .stack, .drum], "dev build: the DRUM grid")
+        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false), [.riff, .stack, .velocity], "release: no DRUM grid; VEL/GATE last")
+        XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: true), [.riff, .stack, .drum, .velocity], "dev build: the DRUM grid, VEL/GATE still last")
     }
     func testTheNotesTabIsCalledStackInTheTabStrip() {
         XCTAssertEqual(EuclideousPageTab.notes.label, "STACK"); XCTAssertEqual(EuclideousPageTab.notes.spokenName, "Stack")

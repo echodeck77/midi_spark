@@ -15035,7 +15035,7 @@ let euclideousVelocityTilePlayheadFill = 0.18, euclideousVelocityTilePlayheadStr
 
 // MARK: - GATE TAB §4 — the right-hand panel's VEL · GATE view (pure; the view only paints what these return)
 
-/// §4.2 the two halves, top to bottom: GATE half, 6, its footer (34), 10, VEL half, 6, its footer (34) — in the riff grid's frames as built
+/// §4.2 the two halves, top to bottom: VEL half, 6, its footer (34), 10, GATE half, 6, its footer (34) — VEL ABOVE GATE (Paul 2026-12-11; was GATE on top) — in the riff grid's frames as built
 /// (`euclideousRiffPanelLayout`: the same tab row, the same column x positions and widths, so switching tabs moves nothing). Each half: the label box in the
 /// riff grid's label column (decision 2 in `Docs/gate-tab-findings.md`: the ferry's 64-wide box + 10 gap would move the columns; the as-built frames win), then
 /// eight columns by four rows, rows `rowGap` (6) apart, level 4 on top. The halves share the height left after the footers equally.
@@ -15059,7 +15059,7 @@ struct EuclideousVelGatePanelLayout: Equatable {
     var cellW: CGFloat { riff.cellW }
     var colGap: CGFloat { riff.colGap }
     var gridW: CGFloat { riff.cellW * 8 + riff.colGap * 7 }
-    func halfTop(_ h: EuclideousVelGateHalf) -> CGFloat { riff.gridTop + (h == .gate ? 0 : halfH + M.halfToFooter + M.footerH + M.footerToHalf) }
+    func halfTop(_ h: EuclideousVelGateHalf) -> CGFloat { riff.gridTop + (h == .vel ? 0 : halfH + M.halfToFooter + M.footerH + M.footerToHalf) }   // VEL on top (Paul 2026-12-11)
     func footerTop(_ h: EuclideousVelGateHalf) -> CGFloat { halfTop(h) + halfH + M.halfToFooter }
     func labelFrame(_ h: EuclideousVelGateHalf) -> CGRect { CGRect(x: EuclideousRiffPanelMetrics.padding, y: halfTop(h), width: riff.labelW, height: halfH) }
     /// The half's grid in panel space (column 0's left, row 4's top).
@@ -15074,8 +15074,8 @@ struct EuclideousVelGatePanelLayout: Equatable {
         let top = footerTop(h) + (M.footerH - group) / 2 + CGFloat(lane) * (M.footerBarH + M.footerBarGap)
         return CGRect(x: riff.columnLeft(c), y: top, width: cellW, height: M.footerBarH)
     }
-    /// The panel's bottom edge of content (the VEL footer's bottom) — never past `box.height − padding` at a box the riff panel accepts.
-    var contentBottom: CGFloat { footerTop(.vel) + M.footerH }
+    /// The panel's bottom edge of content (the GATE footer's bottom — GATE is the lower half) — never past `box.height − padding` at a box the riff panel accepts.
+    var contentBottom: CGFloat { footerTop(.gate) + M.footerH }
 }
 func euclideousVelGatePanelLayout(box: CGSize) -> EuclideousVelGatePanelLayout {
     typealias M = EuclideousVelGatePanelMetrics

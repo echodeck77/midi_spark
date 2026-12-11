@@ -12206,7 +12206,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // 8…1 with no box, cells radius 4. A touch sets its column's level to the touched row; a drag paints every column it crosses (§4.3) — ONE undo step
     // per gesture (taken by the first change). The footer (§4.4) has eight bars, two per lane, in the four lane bars' frame; the % box keeps its place, inert.
     private func velocityGridView(box: CGSize, showTabRow: Bool = true) -> AnyView {
-        // GATE TAB §4.2: the VEL · GATE view — GATE half, its footer, VEL half, its footer, in the riff grid's frames (`euclideousVelGatePanelLayout`).
+        // GATE TAB §4.2: the VEL/GATE view — VEL half, its footer, GATE half, its footer (VEL on top, Paul 2026-12-11), in the riff grid's frames (`euclideousVelGatePanelLayout`).
         let L = euclideousVelGatePanelLayout(box: box)
         typealias M = EuclideousVelGatePanelMetrics
         return AnyView(ZStack(alignment: .topLeading) {
@@ -12219,9 +12219,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             velGateFooters(layout: L)
             // §4.5 one drag overlay over both halves: the half a gesture starts in is the only one it sets (test 14); one undo step per gesture.
             Color.clear
-                .frame(width: L.gridW, height: L.halfTop(.vel) + L.halfH - L.halfTop(.gate))
+                .frame(width: L.gridW, height: L.halfTop(.gate) + L.halfH - L.halfTop(.vel))   // from the top (VEL) half's top to the bottom (GATE) half's bottom
                 .contentShape(Rectangle())
-                .offset(x: L.riff.firstColumnX, y: L.halfTop(.gate))
+                .offset(x: L.riff.firstColumnX, y: L.halfTop(.vel))
                 // Touch fix (Paul 2026-12-10): the drag reads PANEL space directly (a named space on the panel). Converting from the overlay's `.local` space by
                 // adding the grid origin counted the `.offset` twice — `.offset` moves the hit area but not the local origin — so a touch landed ~60 pt right / 34 pt down.
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.velGatePanelSpace)).onChanged { g in

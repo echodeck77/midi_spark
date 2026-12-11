@@ -1325,3 +1325,4 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-10 DRUM HOLD AND KIT TRIM: a crash at +20 and a rim at −20 in one kit sit right without touching the host mixer.
 - 2026-12-10 DRUM HOLD AND KIT TRIM: no hung notes on a sampler in gate mode while scrubbing held selectors (main and kit), including at lift.
 - 2026-12-10 DRUM HOLD AND KIT TRIM: NOTE | VEL reads at the 9 pt floor on the reference iPads; the trim scrub (12 pt per step) and double-tap feel right; the held kit cell's lane-colour border is visible while playing.
+- 2026-12-11 VEL/GATE LAST: the grid header reads RIFF · STACK · VEL/GATE (KIT · VEL/GATE in DRUM); "VEL/GATE" fits its segment at 9 pt; VEL grid on top, GATE below, and a touch on each half edits that half.

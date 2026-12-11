@@ -115,9 +115,9 @@ final class VelocityGridPanelTests: XCTestCase {
 
     // 8. Panel tabs: MELODIC RIFF · VELOCITY · STACK, DRUM VELOCITY · KIT; RIFF and STACK as before; DRUM mode never resolves to RIFF.
     func testPanelTabs() {
-        XCTAssertEqual(euclideousRiffPanelTabs(drum: false, drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "VEL · GATE", "STACK"])   // GATE TAB §4.1
-        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: false).map { $0.label(drum: true) }, ["VEL · GATE", "KIT"])
-        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: true), [.velocity, .stack, .drum])
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: false, drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "STACK", "VEL/GATE"])   // GATE TAB §4.1
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: false).map { $0.label(drum: true) }, ["KIT", "VEL/GATE"])
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: true), [.stack, .drum, .velocity])   // VEL/GATE always last (Paul 2026-12-11)
         XCTAssertEqual(EuclideousRiffPanelTab.riff.resolved(drum: true), .velocity)
         XCTAssertEqual(EuclideousRiffPanelTab.riff.resolved(drum: false), .riff)
         XCTAssertEqual(EuclideousRiffPanelTab.stack.label(drum: false), "STACK"); XCTAssertEqual(EuclideousRiffPanelTab.riff.label(drum: false), "RIFF")
