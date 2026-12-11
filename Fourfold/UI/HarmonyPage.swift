@@ -748,6 +748,7 @@ struct EuclideousHarmonyHeaderButton: View {
     let running: Bool
     let t: Int
     let fallbackStep: Int      // §5.2: 0 full · 1 name hidden · 2 icon hidden
+    var hideLamp: Bool = false      // HEADER FULL NAMES (Paul 2026-12-11): the landscape trim step before COMPRESSED — the MIDI lamp + ROOT readout go, the chord stays
     var compressed: Bool = false   // DRUM MASTERS (Paul 2026-12-04): drop the chord-grid tokens + the MIDI lamp/readout (keep the key + chevron) to reclaim header width for a mixed project's four masters. The reserved width (`headerButtonLayoutWidth(compressed:)`) matches.
     let open: Bool
     let onTap: () -> Void
@@ -756,14 +757,14 @@ struct EuclideousHarmonyHeaderButton: View {
     var body: some View {
         HStack(spacing: 0) {
             do {   // DRUM KIT ferry §5.2: no drum template segment, no all-drum value
-                Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)   // §4.3 key 11 pt heavy, 0.08 em, always in full
-                    .frame(width: EuclideousHeaderMetrics.textWidth(min(M.keyMaxChars, parts.keyLabel.count), size: M.keySize, tracking: M.keyTracking), alignment: .leading)   // §4.3 hug up to 13 chars
+                Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).fixedSize()   // §4.3 key 11 pt heavy, 0.08 em, always in full (HEADER FULL NAMES 2026-12-11: never truncated)
+                    .frame(width: M.keyWidth(parts.keyLabel), alignment: .leading)   // the measured-advance width (it was 0.6 em, which cut "F LYDIAN" to "F LYDI…")
                 if !compressed {   // DRUM MASTERS (Paul 2026-12-04): COMPRESSED shows only the key + chevron — the tokens and the MIDI lamp are dropped so the four masters fit on one row.
                     ForEach(Array(parts.tokens.enumerated()), id: \.offset) { i, tok in
                         if i == 0 { divider } else { Spacer().frame(width: M.tokenGap) }   // §2.2 divider before the first token, sp10 between tokens
                         tokenView(tok)
                     }
-                    if parts.lamp != .hidden {
+                    if parts.lamp != .hidden && !hideLamp {
                         divider
                         lampView(lit: parts.lamp == .lit)
                         if let r = parts.readout { Spacer().frame(width: M.readoutSp); readoutView(r) }

@@ -4833,7 +4833,18 @@ enum EuclideousHeaderStatusMetrics {
     static let chevronW: CGFloat = 10, sp6: CGFloat = 6           // §2.2
     static let dividerW: CGFloat = 1, dividerH: CGFloat = 14, dividerSp: CGFloat = 8   // §2.2
     // HEADER v2 §4.4: a token is number · sp6 · name · sp6 · next (no icon). §11 tunables: slots 10 / 40 / 34, inner gap 6, tokens 14 apart.
-    static let numberW: CGFloat = 10, nameW: CGFloat = 40, nextW: CGFloat = 34   // §4.4 fixed slots
+    // HEADER FULL NAMES (Paul 2026-12-11): the slots are sized from the MEASURED advance (`statusAdvance`), not the page's 0.6 estimate — at 0.6 the
+    // 40 / 34 slots cut "Fmaj7" to "Fma…". The name slot holds the longest chord name the namer makes (6: "C♯m9♭5", "C♯maj9"), the next slot "› " + 6.
+    static let numberW: CGFloat = 10
+    static var nameW: CGFloat { statusTextWidth(6, size: nameSize) }                 // ≈ 49.4 (was 40)
+    static var nextW: CGFloat { statusTextWidth(8, size: nextSize) }                 // ≈ 50.6 (was 34)
+    /// The system monospaced face's real advance (SF Mono: 0.618 em for letters, measured with AppKit at every weight) — the header status text is sized with it
+    /// so the key and the chord names are never cut short. (`EuclideousHeaderMetrics.monoAdvance` stays 0.6 for the rest of the page.)
+    static let statusAdvance: CGFloat = 0.62
+    /// A run of `chars` at `size` with `tracking` em, + 1 pt so rounding never truncates the last glyph.
+    static func statusTextWidth(_ chars: Int, size: CGFloat, tracking em: CGFloat = 0) -> CGFloat { CGFloat(chars) * size * (statusAdvance + em) + 1 }
+    /// The key label's width (always in full — the label is at most 12 characters, "C# CHROMATIC").
+    static func keyWidth(_ label: String) -> CGFloat { statusTextWidth(label.count, size: keySize, tracking: keyTracking) }
     static let tokInner: CGFloat = 6, tokenGap: CGFloat = 14                      // sp6 within a token · 14 between tokens
     static let lampW: CGFloat = 40, lampH: CGFloat = 20, readoutW: CGFloat = 22, readoutSp: CGFloat = 4   // §4.7 lamp 40×20 · §4.8 readout 22
     static let lampHold: Double = 0.15                            // §1.2b / §10
@@ -4913,7 +4924,7 @@ func euclideousHeaderStatus(keyRoot: Int, keyType: ScaleType,
 func euclideousHeaderWidth(parts: EuclideousHeaderParts, fallbackStep: Int) -> CGFloat {
     typealias M = EuclideousHeaderStatusMetrics
     var w = M.pad
-    w += EuclideousHeaderMetrics.textWidth(min(M.keyMaxChars, parts.keyLabel.count), size: M.keySize, tracking: M.keyTracking)
+    w += M.keyWidth(parts.keyLabel)
     if !parts.tokens.isEmpty {
         w += M.dividerSp + M.dividerW + M.dividerSp
         w += M.tokenWidth(showNext: fallbackStep == 0) * CGFloat(parts.tokens.count) + M.tokenGap * CGFloat(parts.tokens.count - 1)   // HEADER v2 §3.6(a): the next-chord slot drops at fit step ≥ 1
@@ -5061,9 +5072,9 @@ func euclideousHeaderLayout(containerW: CGFloat, isLandscape: Bool, riffLeadingX
 
 /// HEADER STATUS ferry (2026-11-15) §5: the width the ladder RESERVES for the status button — the widest the current in-use contents can be (the key
 /// at its widest 13-char label; the actual button hugs narrower). `step` is the §5.2 fallback (0 full · 1 names hidden · 2 icons hidden).
-func euclideousHeaderLayoutButtonWidth(tokenCount: Int, lampShown: Bool, readoutShown: Bool, step: Int) -> CGFloat {
+func euclideousHeaderLayoutButtonWidth(tokenCount: Int, lampShown: Bool, readoutShown: Bool, step: Int, keyChars: Int = EuclideousHeaderStatusMetrics.keyMaxChars) -> CGFloat {
     typealias M = EuclideousHeaderStatusMetrics
-    var w = M.pad + EuclideousHeaderMetrics.textWidth(M.keyMaxChars, size: M.keySize, tracking: M.keyTracking)
+    var w = M.pad + M.statusTextWidth(keyChars, size: M.keySize, tracking: M.keyTracking)   // HEADER FULL NAMES: the key's own length (an edit changes it, never playing)
     if tokenCount > 0 {
         w += M.dividerSp + M.dividerW + M.dividerSp
         w += M.tokenWidth(showNext: step == 0) * CGFloat(tokenCount) + M.tokenGap * CGFloat(max(0, tokenCount - 1))   // HEADER v2 §3.6(a)
@@ -5744,13 +5755,18 @@ func euclideousPageLayout(size: CGSize, bottomInset: CGFloat = 0, allRow: CGFloa
     return euclideousPageLayout(size: size, headerKind: kind, bottomInset: bottomInset, allRow: allRow)
 }
 
-/// DRUM MASTERS (Paul 2026-12-04): should the Harmony (NOTES) button be COMPRESSED to keep the header on one row? Only when the
-/// drum pair makes four masters (`masterCount >= 4`; since HEADER MODE 2026-12-06, whenever — the MELODIC | DRUM switch is always there) AND the full-width button would push the header to two rows (kind ≠ A) AND
-/// compressing it rescues one row. Portrait never uses A, so it never compresses. Keeps the full button whenever there is room.
-func euclideousHeaderNotesCompress(containerW: CGFloat, isLandscape: Bool, masterCount: Int, fullButtonWidth: CGFloat, compressedButtonWidth: CGFloat) -> Bool {
-    guard isLandscape else { return false }   // HEADER MODE (2026-12-06): the header's MELODIC | DRUM switch takes width in every session, so the compression is no longer a four-masters-only fallback
-    guard euclideousHeaderKind(containerW: containerW, isLandscape: isLandscape, buttonWidth: fullButtonWidth, masterCount: masterCount) != .a else { return false }
-    return euclideousHeaderKind(containerW: containerW, isLandscape: isLandscape, buttonWidth: compressedButtonWidth, masterCount: masterCount) == .a
+/// HEADER FULL NAMES (Paul 2026-12-11): how much the landscape header trims the Harmony button to stay on one row — the FIRST that fits, in this order:
+/// the full button · the next-chord slots dropped · …and the MIDI lamp / ROOT readout dropped · the key alone (the old all-or-nothing COMPRESSED). The
+/// playing chord used to vanish at the first step short of full (the MELODIC | DRUM switch took the width it needed); now it is the last thing to go.
+enum EuclideousHeaderNotesTrim: Int, CaseIterable, Equatable { case full = 0, noNext, noLamp, keyOnly }
+/// `widths[i]` = the button's reserved width at trim `i` (`EuclideousHeaderNotesTrim.allCases` order). Portrait (and a landscape too narrow for one row even
+/// with the key alone) keeps `.full` — the two-row header gives NOTES a row of its own, where `euclideousHeaderFallbackStep` decides the next-chord slot.
+func euclideousHeaderNotesTrim(containerW: CGFloat, isLandscape: Bool, masterCount: Int, widths: [CGFloat]) -> EuclideousHeaderNotesTrim {
+    guard isLandscape else { return .full }
+    for t in EuclideousHeaderNotesTrim.allCases where t.rawValue < widths.count {
+        if euclideousHeaderKind(containerW: containerW, isLandscape: true, buttonWidth: widths[t.rawValue], masterCount: masterCount) == .a { return t }
+    }
+    return .full
 }
 
 // MARK: - UNIFORM SCALE-TO-FIT (small-window)

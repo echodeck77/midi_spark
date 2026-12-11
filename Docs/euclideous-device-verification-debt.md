@@ -1326,3 +1326,4 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-10 DRUM HOLD AND KIT TRIM: no hung notes on a sampler in gate mode while scrubbing held selectors (main and kit), including at lift.
 - 2026-12-10 DRUM HOLD AND KIT TRIM: NOTE | VEL reads at the 9 pt floor on the reference iPads; the trim scrub (12 pt per step) and double-tap feel right; the held kit cell's lane-colour border is visible while playing.
 - 2026-12-11 VEL/GATE LAST: the grid header reads RIFF · STACK · VEL/GATE (KIT · VEL/GATE in DRUM); "VEL/GATE" fits its segment at 9 pt; VEL grid on top, GATE below, and a touch on each half edits that half.
+- 2026-12-11 HEADER FULL NAMES: in AUM landscape the header shows "F LYDIAN" in full, the playing chord (grid 1 / 2) and the MIDI lamp, on one row; portrait shows the key, chord and next chord uncut ("Fmaj7", "C♯m9♭5"); the header doesn't jump while playing.

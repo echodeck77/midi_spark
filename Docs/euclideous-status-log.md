@@ -13297,3 +13297,18 @@ plays that drum on the lane's hits, live; each kit drum gets a velocity trim set
 - The VEL/GATE panel (`EuclideousVelGatePanelLayout.halfTop`): VEL half + footer on top, GATE half + footer below; `contentBottom` is the GATE footer's
   bottom; the page's drag overlay spans VEL top → GATE bottom. Frames, sizes, gaps and the half-lock rule are otherwise unchanged.
 - Proofs: `GatePanelTests` (order, gap, half lock re-pointed), `VelocityGridTests`, `StackGridTests`, `DrumKitTabTests` updated; quick suite.
+
+## HEADER FULL NAMES (Paul 2026-12-11)
+- Ask (with AUM screenshots): the header doesn't show the full name of the selected key ("F LYDI…"), and the chord playing from grid 1 / 2 had
+  disappeared (landscape).
+- Cause 1 — width estimate: the header's text slots used the page's 0.6 em monospaced estimate; the system monospaced face is 0.618 em (measured with
+  AppKit at every weight), so a slot sized to the text exactly cut its last glyph ("F LYDIAN" → "F LYDI…", "Fmaj7" → "Fma…"). Now
+  `EuclideousHeaderStatusMetrics.statusAdvance` 0.62 + 1 pt (`statusTextWidth`); the key is reserved at its own length and drawn `fixedSize`; the
+  chord name slot fits the longest name the namer makes (6, "C♯m9♭5") — 49.4 (was 40); the next slot "› " + 6 — 50.6 (was 34).
+- Cause 2 — landscape: since the MELODIC | DRUM switch joined BRAND (2026-12-07) the full button no longer kept layout A on one row, and the DRUM
+  MASTERS all-or-nothing COMPRESS dropped every chord token + the MIDI lamp. Replaced by a ladder, `euclideousHeaderNotesTrim` (full · next-chord
+  slots dropped · MIDI lamp / ROOT readout dropped · key only), the first that keeps one row; `euclideousHeaderNotesCompress` deleted. Portrait
+  is unchanged (NOTES has its own row; `euclideousHeaderFallbackStep` still decides its next slot). At the landscape reference (1190) with one grid +
+  MIDI IN the header shows the key, the playing chord and the lamp (next chord dropped).
+- Proofs: `HeaderStatusTests.testKeyAndChordNamesFitAtTheRealFontWidth` (every key label and every root × suffix measured with AppKit),
+  `testLandscapeNotesTrimLadder`; quick suite.

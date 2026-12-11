@@ -1,6 +1,9 @@
 //  HeaderStatusTests.swift — HEADER STATUS BUTTON ferry (2026-11-15) §8: the §7 pure functions.
 
 import XCTest
+#if canImport(AppKit)
+import AppKit
+#endif
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif
@@ -95,8 +98,9 @@ final class HeaderStatusTests: XCTestCase {
 
     // HEADER v2 §4.4 / §3.6(a): the token is number(10) · sp6 · name(40) · sp6 · next(34); dropping the next-chord slot (step 1) leaves number · sp6 · name.
     func testFallbackTokenWidths() {
-        XCTAssertEqual(EuclideousHeaderStatusMetrics.tokenWidth(showNext: true), 10 + 6 + 40 + 6 + 34)   // 96 full
-        XCTAssertEqual(EuclideousHeaderStatusMetrics.tokenWidth(showNext: false), 10 + 6 + 40)            // 56 next hidden
+        typealias M = EuclideousHeaderStatusMetrics   // HEADER FULL NAMES (2026-12-11): the slots are measured-advance widths (name ≈ 49.4, next ≈ 50.6)
+        XCTAssertEqual(M.tokenWidth(showNext: true), 10 + 6 + M.nameW + 6 + M.nextW, accuracy: 1e-9)
+        XCTAssertEqual(M.tokenWidth(showNext: false), 10 + 6 + M.nameW, accuracy: 1e-9)
         XCTAssertGreaterThan(EuclideousHeaderStatusMetrics.tokenWidth(showNext: true), EuclideousHeaderStatusMetrics.tokenWidth(showNext: false))
 
         // the reserved button width narrows when the next-chord slot drops (two tokens, lamp + readout — the widest case)
@@ -185,6 +189,56 @@ final class HeaderStatusTests: XCTestCase {
                 XCTAssertLessThanOrEqual(label.count, EuclideousHeaderStatusMetrics.keyMaxChars, "key label '\(label)' exceeds the 13-char slot — would ellipsize")
             }
         }
+    }
+
+    // HEADER FULL NAMES (Paul 2026-12-11): the key and every chord name the namer can make fit their slots at the REAL font width (AppKit's
+    // monospaced system font — the face SwiftUI's `.monospaced` design uses), with the tracking SwiftUI adds after every character.
+    func testKeyAndChordNamesFitAtTheRealFontWidth() {
+        #if canImport(AppKit)
+        typealias M = EuclideousHeaderStatusMetrics
+        func w(_ s: String, _ size: CGFloat, _ weight: NSFont.Weight, trackingEm: CGFloat = 0) -> CGFloat {
+            (s as NSString).size(withAttributes: [.font: NSFont.monospacedSystemFont(ofSize: size, weight: weight)]).width + CGFloat(s.count) * trackingEm * size
+        }
+        for root in 0..<12 { for scale in ScaleType.allCases {
+            let label = euclideousKeyLabel(root: root, type: scale)
+            XCTAssertLessThanOrEqual(w(label, M.keySize, .heavy, trackingEm: M.keyTracking), M.keyWidth(label), "key '\(label)' would be cut short")
+        } }
+        let roots = ["C", "C\u{266F}", "D\u{266D}", "F\u{266F}", "B\u{266D}"]
+        let suffixes = ["", "m", "7", "9", "6", "add9", "m7", "m9", "m6", "maj7", "maj9", "sus2", "sus4", "\u{00B0}", "\u{00B0}7", "m7\u{266D}5", "m9\u{266D}5", "+"]
+        for r in roots { for s in suffixes {
+            let name = r + s
+            XCTAssertLessThanOrEqual(w(name, M.nameSize, .heavy), M.nameW, "chord '\(name)' would be cut short")
+            XCTAssertLessThanOrEqual(w("\u{203A} " + name, M.nextSize, .semibold), M.nextW, "next chord '\(name)' would be cut short")
+        } }
+        // the screenshot's cases
+        XCTAssertLessThanOrEqual(w("F LYDIAN", M.keySize, .heavy, trackingEm: M.keyTracking), M.keyWidth("F LYDIAN"))
+        XCTAssertLessThanOrEqual(w("Fmaj7", M.nameSize, .heavy), M.nameW)
+        #endif
+    }
+
+    // HEADER FULL NAMES (Paul 2026-12-11): the landscape trim ladder — full · no next-chord slots · no MIDI lamp · key only, the first that keeps
+    // one row; portrait never trims. The playing chord survives every step but the last.
+    func testLandscapeNotesTrimLadder() {
+        let key = euclideousKeyLabel(root: 5, type: .lydian).count
+        let widths = [euclideousHeaderLayoutButtonWidth(tokenCount: 1, lampShown: true, readoutShown: false, step: 0, keyChars: key),
+                      euclideousHeaderLayoutButtonWidth(tokenCount: 1, lampShown: true, readoutShown: false, step: 1, keyChars: key),
+                      euclideousHeaderLayoutButtonWidth(tokenCount: 1, lampShown: false, readoutShown: false, step: 1, keyChars: key),
+                      euclideousHeaderLayoutButtonWidth(tokenCount: 0, lampShown: false, readoutShown: false, step: 1, keyChars: key)]
+        XCTAssertEqual(widths, widths.sorted(by: >), "each trim is narrower than the one before")
+        func trim(_ w: CGFloat, landscape: Bool = true) -> EuclideousHeaderNotesTrim { euclideousHeaderNotesTrim(containerW: w, isLandscape: landscape, masterCount: 2, widths: widths) }
+        XCTAssertEqual(trim(4000), .full)
+        XCTAssertEqual(trim(4000, landscape: false), .full)
+        XCTAssertEqual(trim(300), .full, "too narrow for one row at all — the two-row header, untrimmed")
+        // monotone as the width shrinks, and every trim is reachable
+        var seen = Set<EuclideousHeaderNotesTrim>(), last = -1
+        for w in stride(from: 1400.0, through: 600, by: -1) {
+            let t = trim(CGFloat(w))
+            if euclideousHeaderKind(containerW: CGFloat(w), isLandscape: true, buttonWidth: widths[3], masterCount: 2) != .a { break }
+            XCTAssertGreaterThanOrEqual(t.rawValue, last, "trim went backwards at \(w)"); last = t.rawValue; seen.insert(t)
+        }
+        XCTAssertEqual(seen, Set(EuclideousHeaderNotesTrim.allCases))
+        // the landscape reference (container 1190 − 32) keeps the playing chord with one grid + MIDI IN (the screenshot's session) — release and dev builds
+        XCTAssertNotEqual(trim(1190 - 32), .keyOnly, "the reference landscape shows the chord")
     }
 
     // §9 test 12: euclideousHeaderFit — the step ladder from the widest contents. Wide → none; narrower → a (drop next),
