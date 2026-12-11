@@ -49,7 +49,9 @@ final class MuteRollDrumGhostTests: XCTestCase {
     /// What the MUTE roll PREDICTS for lane 0 over the same window.
     private func predicted(_ lines: [EuclidLine], drumOn: Bool = true, kitOn: Bool = true) -> [String] {
         let l = lines[0]
-        guard var cfg = euclideousWalkLaneConfig(lane: 0, lines: lines, cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8) else { XCTFail("no cfg"); return [] }
+        let full = lines + (lines.count < 4 ? (lines.count..<4).map { _ in EuclidLine(enabled: false) } : [])
+        let set = euclideousRestartScheduleSet(lines: full, barBeats: 4, defaultRateBeats: 0.5, riffColumns: 8)   // RESETS IN DRUM MODE: the schedule the Router reads
+        guard var cfg = euclideousWalkLaneConfig(lane: 0, lines: full, cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8, defaultRateBeats: 0.5, beatsPerBar: 4, scheduleSet: set) else { XCTFail("no cfg"); return [] }
         cfg.sub /= max(0.0001, euclideousDrumLanePadRateMult(l))
         let kit = kitOn ? EuclideousDrumGhostKit(line: l, lane: 0, pool: euclideousDrumEffectiveKit(lines, lane: 0),
                                                  lit: l.drumPoolLitResolved(lane: 0, template: euclideousDrumEffectiveKitTemplate(lines, lane: 0))) : nil
@@ -85,6 +87,70 @@ final class MuteRollDrumGhostTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(full.count, 12)
         XCTAssertEqual(Array(full.prefix(12)), [51, 51, 51, 54, 61, 54, 51, 51, 51, 54, 61, 54], "§2.4 one pass entry per second-drum note")
     }
+    // RESETS IN DRUM MODE (Paul 2026-12-11, plan rev 2): the kit phrase belongs to KIT, the pattern to RHYTHM. 3 of 7 at 1/8 (3.5 beats) against 4-beat bars,
+    // LAYER · HITS 1/1 (every hit sounds the second drum), lit 42 · 49 · 38 UP ⇒ the phrase is 42 49 38 repeating.
+    private func resetLane() -> EuclidLine { var l = drumLine(pulses: 3, steps: 7); withKit(&l, layer: true, count: .hits); return l }
+    private func kitNotes(_ l: EuclidLine) -> [(beat: Double, pitch: Int)] { sentAll(state([l])).filter { $0.part == 1 }.map { ($0.beat, Int($0.pitch)) } }
+
+    func testRhythmResetRestartsThePatternNotThePhrase() {
+        var l = resetLane(); l.restartRhythmBars = [1]; l.restartRhythmOn = true
+        check(l, "RHYTHM every bar")
+        let k = kitNotes(l).map { $0.pitch }
+        XCTAssertGreaterThanOrEqual(k.count, 9)
+        XCTAssertEqual(k, k.indices.map { [42, 49, 38][$0 % 3] }, "D1: the phrase runs on across every rhythm restart")
+    }
+    func testKitResetRestartsThePhraseNotThePattern() {
+        var l = resetLane(); l.restartMelodyPasses = [1]; l.restartMelodyUnit = .bar; l.restartMelodyOn = true
+        check(l, "KIT every bar")
+        let k = kitNotes(l)
+        for bar in 1..<3 { XCTAssertEqual(k.first { $0.beat >= Double(bar) * 4 - 1e-3 }?.pitch, 42, "the first kit note of bar \(bar + 1) restarts the phrase") }
+        // the pattern is untouched: the hit onsets are the free-running 3 of 7
+        let free = kitNotes(resetLane()).map { $0.beat }
+        XCTAssertEqual(k.map { $0.beat }, free, "KIT never moves the pattern")
+    }
+    func testWithRhythmWeldsThePhraseToThePattern() {
+        var l = resetLane(); l.restartRhythmBars = [1]; l.restartRhythmOn = true; l.restartMelodyWithRhythm = true
+        check(l, "RHYTHM every bar + WITH RHYTHM")
+        let k = kitNotes(l)
+        for bar in 1..<3 { XCTAssertEqual(k.first { $0.beat >= Double(bar) * 4 - 1e-3 }?.pitch, 42, "bar \(bar + 1): WITH RHYTHM restarts the phrase with the pattern") }
+    }
+    func testResetsAgreeAcrossCountModes() {
+        for count in [EuclideousSwapCount.hits, .misses, .passes] {
+            for (rh, kit) in [([UInt8(1)], [UInt8]()), ([2], [1]), ([1], [3])] {
+                var l = drumLine(pulses: 5, steps: 11); withKit(&l, layer: count != .misses, count: count, hits: 2, of: 3)
+                l.swapPassFirst = true; l.swapPassLast = true
+                l.restartRhythmBars = rh; l.restartRhythmOn = true
+                if !kit.isEmpty { l.restartMelodyPasses = kit; l.restartMelodyUnit = .bar; l.restartMelodyOn = true }
+                check(l, "\(count) RHYTHM \(rh) KIT \(kit)")
+            }
+        }
+    }
+
+    // D2 (Paul 2026-12-11): a DRUM lane's walk rows follow their own chain. RHYTHM every bar ⇒ the DRUM row's STEP-rate walk restarts each bar (its velocities
+    // repeat bar for bar, as the pattern does); KIT has no chain ⇒ the KIT row's walk (length 5 sixteenths, so it never lines up with the bar) runs on.
+    func testDrumWalkRowsFollowTheirOwnChains() {
+        var l = resetLane(); l.restartRhythmBars = [1]; l.restartRhythmOn = true
+        l.drumRiffEvery = .s16; l.drumVelLen = 7; l.drumVelLevel = 20; l.drumVelAccent = 120
+        l.kitRiffEvery = .s16; l.kitRiffLen = 5; l.kitVelLevel = 20; l.kitVelAccent = 120
+        var st = state([l]); st.velocityLevels = [1, 8, 2, 7, 3, 6, 4, 5]
+        let recs = velAll(st)
+        func perBar(_ part: Int, _ bar: Int) -> [UInt8] { recs.filter { $0.part == part && $0.beat >= Double(bar) * 4 - 1e-3 && $0.beat < Double(bar + 1) * 4 - 1e-3 }.map { $0.vel } }
+        XCTAssertFalse(perBar(0, 1).isEmpty)
+        XCTAssertEqual(perBar(0, 1), perBar(0, 2), "the DRUM row restarts with RHYTHM: bar 2 and bar 3 play the same velocities")
+        XCTAssertNotEqual(perBar(1, 1), perBar(1, 2), "the KIT row has no chain: its walk runs on across the rhythm restart")
+    }
+    private func velAll(_ st: PluginState) -> [(beat: Double, part: Int, vel: UInt8)] {
+        let box = SnapshotBuilder.build(from: st)
+        let router = Router(); var diag = KernelDiag(); let e = SilentEmitter(); let pool = NotePool()
+        let tempo = 120.0, sr = 48_000.0, frames: UInt32 = 480
+        var ts = 0.0, recs: [NoteRollRecord] = []
+        while ts * tempo / 60.0 / sr < 12 {
+            router.process(box: box, pool: pool, playing: true, beatPos: ts * tempo / 60.0 / sr, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: e, diag: &diag)
+            recs += router.rollRing.drain(); ts += Double(frames)
+        }
+        return recs.filter { $0.flags & NoteRollRecord.endFlag == 0 && $0.flags & NoteRollRecord.outsMask != 0 }.sorted { $0.onBeat < $1.onBeat }.map { (Double($0.onBeat), Int($0.part), $0.velocity) }
+    }
+
     private func sentAll(_ st: PluginState) -> [(beat: Double, part: Int, pitch: UInt8)] {
         let box = SnapshotBuilder.build(from: st)
         let router = Router(); var diag = KernelDiag(); let e = SilentEmitter(); let pool = NotePool()

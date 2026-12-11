@@ -7377,8 +7377,11 @@ func euclideousNextChainHitGapBeats(buf: [Bool], n: Int, dir: EuclidDir, cycleLe
 /// rhythm origin) − (hits before). Base pattern + custom only (FILL/ALT are per-window Router overrides the chain core never sees — the same limit amd-2's neighbour rule carries).
 func euclideousChainMissesBefore(_ tick: Int64, chains: EuclideousLaneRestartChains, sub: Double, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, cycleHits: Int) -> Int64 {
     let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: 0)
+    // RESETS IN DRUM MODE (2026-12-11) fix: localT counts from the RHYTHM origin but `hitsBefore` is cumulative across restarts, so after a rhythm restart
+    // their difference went negative (clamped to 0 — every rest read ordinal 0 until it caught up). The rests since the origin = localT − the hits since it.
     let hits = chains.hitsBefore(tick, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
-    return max(0, ph.localT - hits)   // localT = steps since the rhythm origin; minus the hits = the rests
+        - (ph.originTickO > 0 ? chains.hitsBefore(ph.originTickO, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits) : 0)
+    return max(0, ph.localT - hits)   // localT = steps since the rhythm origin; minus the hits since it = the rests
 }
 
 /// DRUM COUNT AMENDMENT 2, fixed Paul 2026-12-07 (device): the MISSES ordinal the OF pattern reads. Both regions on ⇒ every rest
@@ -8311,9 +8314,10 @@ func euclideousDrumLaneGhostHits(cfg c: EuclideousWalkLaneConfig, from: Double, 
             let srcTick = tick - Int64(k.delay)
             let src = picked(srcTick, k)
             if src.picked, srcTick >= ph.originTickO {
-                let s = euclideousDrumStackStep(srcTick: srcTick, originTick: ph.originTickO, count: k.count, first: k.first, mid: k.mid, last: k.last,
-                                                missInner: k.missInner, missOuter: k.missOuter, mask: k.mask, of: k.of, buf: c.buf, n: c.n, dir: c.dir,
-                                                cycleLen: cycleLen, cycleHits: cycleHits, sub: c.sub, chains: c.chains)
+                // RESETS IN DRUM MODE §A (rev 2): the phrase position counts from the KIT origin across rhythm restarts — the Router's one function
+                let shape = EuclideousDrumPickShape(count: k.count, first: k.first, mid: k.mid, last: k.last, missInner: k.missInner, missOuter: k.missOuter, mask: k.mask, of: k.of)
+                let s = euclideousDrumKitStep(srcTick: srcTick, kitOrigin: ph.originTickM, shape: shape, buf: c.buf, n: c.n, dir: c.dir,
+                                              cycleLen: cycleLen, cycleHits: cycleHits, sub: c.sub, chains: c.chains)
                 second = euclideousDrumStackNote(lit: k.lit, pool: k.pool, orderChain: k.orderChain, shiftStart: k.shiftStart, driftOn: k.driftOn,
                                                  driftStep: k.driftStep, roles: k.roles, repeats: k.repeats, lane: lane, step: s)
                 swapWhole = !k.layer
@@ -15085,8 +15089,9 @@ final class DrumLiveVelModel {
 extension EuclideousDrumWalk {
     /// §2.1 on the UI clock: the column this walk plays at the MUSICAL `beat`, anchored exactly as the engine anchors it (the latest
     /// ALL reset, else song position 0) — the ONE display reader of a drum walk's playing column (tile, open grid, strip chips).
-    func column(atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8], stepBeats: Double = 0.25, hitOrdinal: Int64 = 0) -> Int {
-        let anchor = euclideousAllRestartAtOrBefore(beat: beat, barBeats: beatsPerBar, chain: allChain)
+    /// RESETS IN DRUM MODE D2: `rowOrigin` = a DRUM lane's own row origin (`euclideousDrumWalkRowOrigin`); the anchor is the later of it and ALL. 0 ⇒ ALL only.
+    func column(atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8], stepBeats: Double = 0.25, hitOrdinal: Int64 = 0, rowOrigin: Double = 0) -> Int {
+        let anchor = max(euclideousAllRestartAtOrBefore(beat: beat, barBeats: beatsPerBar, chain: allChain), rowOrigin)
         return column(positionSixteenths: max(0, beat - anchor) * 4, beatsPerBar: beatsPerBar, stepSixteenths: stepBeats * 4, hitOrdinal: hitOrdinal)
     }
 }
@@ -15281,8 +15286,8 @@ extension EuclideousDrumWalk {
     /// DRUM VELOCITY TAB §4.2: the riff panel's arrow seat for a DRUM lane — the DRUM walk's column now (the engine's anchor), at that
     /// column's written rank (a rest ⇒ hollow, at row 1). Heading per §5.1 of the arrow ferry: FWD right, REV left, PING-PONG towards its
     /// next different column; still when LEN ≤ 1.
-    func arrowSeat(lane: Int, atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8], ranks: [Int]) -> EuclideousLaneArrowState {
-        let col = column(atMusicalBeat: beat, beatsPerBar: beatsPerBar, allChain: allChain)
+    func arrowSeat(lane: Int, atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8], ranks: [Int], rowOrigin: Double = 0) -> EuclideousLaneArrowState {
+        let col = column(atMusicalBeat: beat, beatsPerBar: beatsPerBar, allChain: allChain, rowOrigin: rowOrigin)   // RESETS IN DRUM MODE D2: the DRUM row's own anchor
         let r = (col >= 0 && col < ranks.count) ? ranks[col] : 0
         let heading: EuclideousArrowHeading
         if length <= 1 { heading = .still }
@@ -15293,7 +15298,7 @@ extension EuclideousDrumWalk {
                 let u = Double(every.unitSixteenths(beatsPerBar: beatsPerBar)) / 4
                 var h: EuclideousArrowHeading = .still
                 for k in 1...(2 * length) {
-                    let c = column(atMusicalBeat: beat + Double(k) * u, beatsPerBar: beatsPerBar, allChain: allChain)
+                    let c = column(atMusicalBeat: beat + Double(k) * u, beatsPerBar: beatsPerBar, allChain: allChain, rowOrigin: rowOrigin)
                     if c != col { h = c > col ? .right : .left; break }
                 }
                 heading = h

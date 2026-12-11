@@ -3210,9 +3210,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             var arr = [Int](repeating: 0, count: steps)
             for hs in hitSteps where hs.bufIdx >= 0 && hs.bufIdx < steps {
                 let beat = Double(lst + Int64(hs.tick)) * cfg.sub
-                let hitOrd: Int64 = w.every == .hit ? euclideousVelWalkHitOrdinal(cfg, tick: lst + Int64(hs.tick)) : 0   // VELOCITY TAB V2 §2.4: STEP / HIT, as the engine
+                let hitOrd: Int64 = w.every == .hit ? euclideousDrumRowHitOrdinal(cfg, tick: lst + Int64(hs.tick)) : 0   // VELOCITY TAB V2 §2.4: STEP / HIT, as the engine (D2: the DRUM row counts from RHYTHM)
                 arr[hs.bufIdx] = w.velocity(column: w.column(atMusicalBeat: max(0, beat), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
-                                                             stepBeats: euclideousVelWalkStepBeats(lane: idx, lines: lines), hitOrdinal: hitOrd), ranks: ranks)
+                                                             stepBeats: euclideousVelWalkStepBeats(lane: idx, lines: lines), hitOrdinal: hitOrd,
+                                                             rowOrigin: euclideousDrumWalkRowOrigin(chains: cfg.chains, beat: max(0, beat), kitRow: false)), ranks: ranks)
             }
             drumRiffRungs = arr
         }
@@ -7044,16 +7045,21 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// The live header / meter / tiles redraw at 30 Hz only while the transport runs (a TimelineView over the polled `drumLiveVel`).
     private var drumVelSchedule: PeriodicTimelineSchedule { .periodic(from: .now, by: (clock.playing && viewAppeared) ? 1.0 / 30 : 3600) }   // review 2026-12-08: paused while the plugin UI is off screen, like `pulseLive`
     /// §2.4 on the UI clock — the column `w` plays now, as the engine decides it (time rates and STEP from the anchor, HIT from the walk mirror); -1 while the lane isn't running.
-    private func drumWalkLiveColumn(_ idx: Int, _ line: EuclidLine, _ w: EuclideousDrumWalk, at date: Date) -> Int {
+    /// RESETS IN DRUM MODE D2: on a DRUM lane the row (`second` false = DRUM, true = KIT) anchors on its own chain too, and the DRUM row's HIT counts from RHYTHM.
+    private func drumWalkLiveColumn(_ idx: Int, _ line: EuclidLine, _ w: EuclideousDrumWalk, second: Bool, at date: Date) -> Int {
         guard euclideousLaneIsRunning(transportPlaying: clock.playing, line: line) else { return -1 }
         let real = walkTagBeat(at: date)
+        let drum = line.laneModeResolved == .drum
+        let cfg = (w.every == .hit || drum) ? riffWalkConfig(idx) : nil
         var hitOrd: Int64 = 0
         if w.every == .hit {
-            guard let cfg = riffWalkConfig(idx), let h = euclideousVelWalkHitOrdinal(cfg, beat: real) else { return -1 }
+            guard let cfg, let h = (drum && !second) ? euclideousDrumRowHitOrdinal(cfg, beat: real) : euclideousVelWalkHitOrdinal(cfg, beat: real) else { return -1 }
             hitOrd = h
         }
-        return w.column(atMusicalBeat: lanesMusicalBeat(real: real), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
-                        stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd)
+        let m = lanesMusicalBeat(real: real)
+        let origin = (drum ? cfg.map { euclideousDrumWalkRowOrigin(chains: $0.chains, beat: m, kitRow: second) } : nil) ?? 0
+        return w.column(atMusicalBeat: m, beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
+                        stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd, rowOrigin: origin)
     }
 
     /// GATE TAB §2.3 on the UI clock: the length (beats; ∞ = NEXT) lane `idx`'s DRUM/RIFF (second false) or KIT/STACK gate walk gives a note at the REAL beat
@@ -7061,10 +7067,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// `musical`: the beat is already the MUSICAL beat (the MUTE roll's window is — review 2026-12-09: un-swinging it again put the column off at swing ≠ 50 %).
     private func gateWalkLength(_ idx: Int, _ line: EuclidLine, second: Bool, musical m: Double) -> Double {
         let g = second ? line.gateLaneWalks.second : line.gateLaneWalks.first, w = g.walk
+        let drum = line.laneModeResolved == .drum   // RESETS IN DRUM MODE D2: a DRUM lane's row follows its own chain (the engine's `euclideousGateLenBeats`)
+        let cfg = (w.every == .hit || drum) ? riffWalkConfig(idx) : nil
         var hitOrd: Int64 = 0
-        if w.every == .hit, let cfg = riffWalkConfig(idx), let h = euclideousVelWalkHitOrdinal(cfg, beat: m) { hitOrd = h }
+        if w.every == .hit, let cfg, let h = (drum && !second) ? euclideousDrumRowHitOrdinal(cfg, beat: m) : euclideousVelWalkHitOrdinal(cfg, beat: m) { hitOrd = h }
+        let origin = (drum ? cfg.map { euclideousDrumWalkRowOrigin(chains: $0.chains, beat: m, kitRow: second) } : nil) ?? 0
         let col = w.column(atMusicalBeat: m, beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
-                           stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd)
+                           stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd, rowOrigin: origin)
         return g.lengthBeats(column: max(0, col), grid: gateGrid, beatsPerBar: clock.beatsPerBar)
     }
 
@@ -7277,7 +7286,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             RoundedRectangle(cornerRadius: L.buttonRadius).fill(Color(hex: 0x202125))
             if open { RoundedRectangle(cornerRadius: L.buttonRadius).strokeBorder(accent, lineWidth: L.openBorder) }
             TimelineView(drumVelSchedule) { tl in
-                drumWalkTile(line, w, accent, current: drumWalkLiveColumn(idx, line, w, at: tl.date), width: L.tile.width, height: L.tile.height, gate: gate)
+                drumWalkTile(line, w, accent, current: drumWalkLiveColumn(idx, line, w, second: kit, at: tl.date), width: L.tile.width, height: L.tile.height, gate: gate)
             }
             .frame(width: L.tile.width, height: L.tile.height).offset(x: L.tile.minX, y: L.tile.minY)
         }
@@ -12643,7 +12652,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func velGateFooterSpoken(_ i: Int, half h: EuclideousVelGateHalf) -> String {
         guard i < lines.count else { return "Lane \(i + 1)" }
         let line = lines[i], w = velGateWalks(line, h), now = Date()
-        let a = drumWalkLiveColumn(i, line, w.first, at: now), b = drumWalkLiveColumn(i, line, w.second, at: now)
+        let a = drumWalkLiveColumn(i, line, w.first, second: false, at: now), b = drumWalkLiveColumn(i, line, w.second, second: true, at: now)
         guard a >= 0, b >= 0 else { return "Lane \(i + 1), \(h == .gate ? "gate" : "velocity"), not running" }
         return euclideousVelGateFooterSpoken(lane: i, half: h, drum: line.laneModeResolved == .drum, first: a, second: b)
     }
@@ -12662,7 +12671,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     for h in EuclideousVelGateHalf.allCases {
                         for i in 0..<min(4, lines.count) {
                             let line = lines[i], w = velGateWalks(line, h)
-                            let a = drumWalkLiveColumn(i, line, w.first, at: tl.date), b = drumWalkLiveColumn(i, line, w.second, at: tl.date)
+                            let a = drumWalkLiveColumn(i, line, w.first, second: false, at: tl.date), b = drumWalkLiveColumn(i, line, w.second, second: true, at: tl.date)
                             let colour = colours[i % colours.count]
                             for c in 0..<8 {
                                 let r = L.footerSegment(h, lane: i, column: c), look = euclideousVelGateFooterLook(column: c, first: a, second: b)
@@ -12893,7 +12902,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 : nil
             // DRUM VELOCITY TAB §4.2 (2026-12-08): a running DRUM lane shows its DRUM walk's current column (the KIT walk has no marker here — out of scope)
             let drumSeat: EuclideousLaneArrowState? = (isDrum && riffOn && euclideousLaneIsRunning(transportPlaying: clock.playing, line: line))
-                ? line.drumWalk.arrowSeat(lane: i, atMusicalBeat: lanesMusicalBeat(real: beat), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain, ranks: velocityGrid)   // VELOCITY GRID §2.1
+                ? line.drumWalk.arrowSeat(lane: i, atMusicalBeat: lanesMusicalBeat(real: beat), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain, ranks: velocityGrid,   // VELOCITY GRID §2.1
+                                          rowOrigin: euclideousDrumWalkRowOrigin(chains: cfg.chains, beat: lanesMusicalBeat(real: beat), kitRow: false))   // RESETS IN DRUM MODE D2
                 : nil
             return RiffLaneFrame(lane: i, cfg: cfg, riffOn: riffOn, running: running, muted: muted, soloSilenced: soloSilenced(i), flare: flare, plan: plan, drumSeat: drumSeat)
         }

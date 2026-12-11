@@ -119,6 +119,9 @@ struct EuclideousScheduleLaneInput: Hashable {
     var melodyUnit: EuclideousMelodyRestartUnit = .pass
     var melodySource = 0
     var withRhythm = false
+    /// RESETS IN DRUM MODE (2026-12-11): a DRUM lane's second-drum pick rule when it counts MISSES / PASSES (a count that restarts with the pattern) —
+    /// the schedule then precomputes the picks per rhythm segment (`rPicks`), so the kit phrase can be counted across rhythm restarts. nil otherwise.
+    var pickShape: EuclideousDrumPickShape? = nil
     var cycleLen: Int { max(1, rawHit.count) }
     var lapBeats: Double { Double(cycleLen) * sub }
     var rhythmChain: EuclideousRestartChain { .from(rhythmLinks, hit: false) }
@@ -160,6 +163,7 @@ func euclideousScheduleLaneInput(lane: Int, lines: [EuclidLine], defaultRateBeat
     let length = riffColumns == 8 ? L.riffLengthResolved : L.riffLengthResolved(columns: riffColumns)
     let period = euclideousFXWalkPeriod(dir: L.euclideousRiffDirResolved, length: length, stride: L.riffStrideResolved)
     var inp = EuclideousScheduleLaneInput(sub: max(1e-6, eff.rateBeats), rawHit: raw, riffCycle: Int64(max(1, period)) * Int64(max(1, L.riffAdvanceEveryResolved)), advanceStep: L.riffAdvanceStepResolved)
+    if L.laneModeResolved == .drum, L.swapCountResolved != .hits { inp.pickShape = euclideousDrumPickShape(L) }   // RESETS IN DRUM MODE: the segment pick table
     // restart settings: the donor's under COPY / FILL
     let donorIdx = eff.followsPartner ? (euclideousRhythmBorrowPartner(lane: lane, lines: lines) ?? lane) : lane
     let donor = lines[donorIdx]
@@ -217,6 +221,10 @@ final class EuclideousLaneScheduleData {
     /// 1/8 against a 4-beat bar) it drifts from the restarts' true ticks; the engine has always played that count, so the schedule reproduces it. A lane counting another lane's passes or riffs has no closed form: it counts true hits.
     let hitsViaClosedForm: Bool
     let closedRhythm: EuclideousRestartChain
+    /// RESETS IN DRUM MODE (2026-12-11): rPicks[i] = the DRUM lane's second-drum picks (MISSES / PASSES, segment-local) before rhythm restart i; dPicks = one
+    /// period's. Empty when the lane has no pick shape (`EuclideousScheduleLaneInput.pickShape`).
+    let rPicks: [Int64]
+    let dPicks: Int64
     /// prefix[r] = pattern hits among raws 0 ..< r (r ≤ cycleLen).
     let prefix: [Int32]
     let riffCycle: Int64
@@ -243,7 +251,8 @@ final class EuclideousLaneScheduleData {
     init(sub: Double, cycleLen: Int, barBeats: Double, rawHit: [Bool], riffCycle: Int64, advanceStep: Bool,
          rBeat: [Double], rTick: [Int64], rPass: [Int64], rHits: [Int64], mBeat: [Double], mTick: [Int64], mHits: [Int64], fBeat: [Double],
          prefixEnd: Double, period: Double, dPass: Int64, dHits: Int64, dTick: Int64, dRiff: Int64, rPeriodStart: Int, mPeriodStart: Int, fPeriodStart: Int,
-         coveredUntil: Double, rhythmRestarts: Bool, melodyRestarts: Bool, melodyEveryPass: Bool, closedFormExpressible: Bool = true, hitsViaClosedForm: Bool = true, closedRhythm: EuclideousRestartChain = .free) {
+         coveredUntil: Double, rhythmRestarts: Bool, melodyRestarts: Bool, melodyEveryPass: Bool, closedFormExpressible: Bool = true, hitsViaClosedForm: Bool = true, closedRhythm: EuclideousRestartChain = .free,
+         pickShape: EuclideousDrumPickShape? = nil) {
         self.sub = sub; self.cycleLen = cycleLen; self.lapBeats = Double(cycleLen) * sub; self.barBeats = barBeats
         var pre = [Int32](repeating: 0, count: cycleLen + 1)
         for r in 0..<cycleLen { pre[r + 1] = pre[r] + (r < rawHit.count && rawHit[r] ? 1 : 0) }
@@ -257,6 +266,19 @@ final class EuclideousLaneScheduleData {
         self.rPeriodStart = rPeriodStart; self.mPeriodStart = mPeriodStart; self.fPeriodStart = fPeriodStart
         self.coveredUntil = coveredUntil
         self.rhythmRestarts = rhythmRestarts; self.melodyRestarts = melodyRestarts; self.melodyEveryPass = melodyEveryPass; self.closedFormExpressible = closedFormExpressible
+        // RESETS IN DRUM MODE: the per-segment pick table, from the pattern as the engine reads it (rawHit = already through the direction ⇒ n = cycleLen, .fwd)
+        if let k = pickShape, k.count != .hits, !rTick.isEmpty {
+            let cl = max(1, rawHit.count)
+            func g(_ len: Int64) -> Int64 { euclideousDrumSegmentPicks(len: len, shape: k, buf: rawHit, n: cl, dir: .fwd, cycleLen: cl) }
+            var cum = [Int64](repeating: 0, count: rTick.count)
+            for i in 1..<rTick.count { cum[i] = cum[i - 1] + g(rTick[i] - rTick[i - 1]) }
+            var d: Int64 = 0
+            if period > 0, dTick > 0, rPeriodStart < rTick.count {
+                let last = rTick.count - 1
+                d = cum[last] - cum[rPeriodStart] + g(rTick[rPeriodStart] + dTick - rTick[last])
+            }
+            self.rPicks = cum; self.dPicks = d
+        } else { self.rPicks = []; self.dPicks = 0 }
         EuclideousLaneScheduleData.idLock.lock(); EuclideousLaneScheduleData.nextId += 1; self.id = EuclideousLaneScheduleData.nextId; EuclideousLaneScheduleData.idLock.unlock()
     }
     /// Pattern hits in the first `m` ticks of the cyclic pattern (any integer `m`).
@@ -372,6 +394,32 @@ struct EuclideousLaneSchedule: Equatable {
         guard lo > 0 else { return data.pat(m) }
         let i = lo - 1
         return data.rHits[i] + k * data.dHits + data.pat(mr - data.rTick[i])
+    }
+    /// RESETS IN DRUM MODE (2026-12-11): Σ over the rhythm segments before tick `m` of g(segment length) + g(the segment in progress) — `hitsBefore`'s shape
+    /// (whole periods reduced, then a binary search). Reads the precomputed `rPicks` when the lane has them; else sums `g` over the table (same result).
+    func segmentSumBefore(tick m: Int64, g: (Int64) -> Int64) -> Int64 {
+        let n = data.rTick.count
+        guard n > 0, m > 0 else { return g(max(0, m)) }
+        let table = data.rPicks.count == n
+        var k: Int64 = 0, mr = m, dSum: Int64 = 0
+        if data.period > 0, data.dTick > 0, data.rPeriodStart < n {
+            let first = data.rTick[data.rPeriodStart]
+            if m >= first + data.dTick {
+                k = floorDiv(m - first, data.dTick); mr = m - k * data.dTick
+                if table { dSum = data.dPicks } else {
+                    var j = data.rPeriodStart
+                    while j < n - 1 { dSum += g(data.rTick[j + 1] - data.rTick[j]); j += 1 }
+                    dSum += g(first + data.dTick - data.rTick[n - 1])
+                }
+            }
+        }
+        var lo = 0, hi = n
+        while lo < hi { let mid = (lo + hi) / 2; if data.rTick[mid] <= mr { lo = mid + 1 } else { hi = mid } }
+        guard lo > 0 else { return g(max(0, mr)) + k * dSum }
+        let i = lo - 1
+        var before: Int64 = 0
+        if table { before = data.rPicks[i] } else { var j = 0; while j < i { before += g(data.rTick[j + 1] - data.rTick[j]); j += 1 } }
+        return before + k * dSum + g(mr - data.rTick[i])
     }
     /// How many riff completions (natural and restarted) happened strictly before `beat`.
     func riffCompletions(before beat: Double) -> Int64 {
@@ -844,7 +892,7 @@ final class EuclideousScheduleSim {
                                           rhythmRestarts: inp.rhythmActive || allActive, melodyRestarts: inp.melodyRestarts || allActive,
                                           melodyEveryPass: inp.melodyActive && inp.melodyUnit == .pass && inp.melodySource == globalLanes[local] && inp.melodyLinks == [1],
                                           closedFormExpressible: inp.closedFormExpressible(ownLane: globalLanes[local]) && !allActive,   // RESETS V3 §1.7: ALL forces every lane onto the schedule (so its restarts reach the Router + the readers consult the tables)
-                                          hitsViaClosedForm: s.viaClosedForm, closedRhythm: s.closedRhythm)
+                                          hitsViaClosedForm: s.viaClosedForm, closedRhythm: s.closedRhythm, pickShape: inp.pickShape)
     }
 }
 
