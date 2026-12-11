@@ -13400,3 +13400,24 @@ Ratified by Paul 2026-12-10. Findings (§0.1 a–g) are in `Docs/kit-card-rank-r
     - 20 targeted classes pass, including RouterTests, DrumHoldEngineTests, KitTrimTests, KitTrimCardTests and DrumKitTabTests.
     - Golden: IDENTICAL. `--golden --octaves-keep` against golden-keep: IDENTICAL. Release `--alloc`: PASS, 0 allocations in 65 documents.
   - **Full suite before the rebase.** It passed on the branch in two runs: classes A–O in a run stopped at 2 h 15 min, then PortsStress plus the 67 classes after it, 1,098 tests in 3 h 24 min, 0 failures.
+  tempo-relative (`EuclideousGateStop`, 1/64T … BAR, NEXT = legato). Don't re-propose it. Still open: the GATE tab's LONG default (NEXT or 1/16;
+  SHORT/LONG are 1/16 today).
+
+**2026-12-11 — HOCKET REMOVED (Paul: "Yes, remove hocket"; the 2026-12-09 TODO).** HOCKET was retired 2026-11-17 (rules stripped at load) and its
+pop-up removed 2026-12-09; its engine path, live displays and tests still cost ~55 min of every full suite. Gone now:
+- **Engine** (`Router.swift`): the per-hit rule remap (turns, PASS fan-out, the receiving pad's velocity, destination swallow), NOTE GROUPS (`Voice.group`,
+  `groupCount`/`groupMax`, `deferClose`, the end-of-window deferred closes, `hocketGroupSounding`), the lit-bus joins in `emitOneBus`, the live rule
+  counts (`hocketLive`), the write-only wire-onset feed (`emitterLastOnsetSample`, an 8x8 leftover). `openVoice`/`closeVoice`/`drainDue` are the plain
+  restrike + refcount path they always were with no rule lit. Snapshot: `HocketGroup` / `HocketRuleSnap` / `HocketRulesSnap` and the procs field.
+- **Kept, renamed:** the clock pre-pass (AVOID source, RIFF SOURCE chain, TUTTI use it) — `HocketLaneClock` → `EuclideousLaneClock`, `hocketClocks` →
+  `laneClocks`, `hocketClockPass` → `laneClockPass`; ANSWER TRADE's velocity rule `hocketPassedVelocity` → `euclideousTradeVelocity`; the colour types
+  `HocketColor` / `HocketPalette` → `FourfoldColor` / `FourfoldPalette`; `hocketFlashLane` → `euclideousStrikeFlashLane`. `HocketGoldenTests` (the 20
+  presets × 3 window sizes, no rule — general coverage) → `PresetGoldenTests`, pins untouched.
+- **UI:** `HocketLiveModel`, `HocketPartGlyph` / `hocketPartAX`, the lane-strip HOCKET glyph, the strip's resting looks (`hocketStripLooks`, the chip's
+  `.resting` shape) — every site now draws the plain glyph / label it drew with no rule lit. The undo snapshot loses `hocketRules`; the app's
+  `--hocket-test` self-test hook is gone.
+- **Kept for old documents:** `PluginState.hocketRules` + `HocketRule` / `HocketRuleSet` decode and `normalizeHocketAtLoad` (`HocketDecodeTests`). The
+  8x8 leftovers `ProcessorType.hocket` / `CellMode.hocket` / `HocketMode` are untouched (a different, never-reached feature).
+- **Tests removed:** `HocketRouterTests`, `HocketTurnTests`, `HocketGlyphTests`, `HocketModelTests` (→ 3 decode tests), PortsStress's seven HOCKET tests +
+  the lanes-3–4 isolation test and their session helpers (`denseRun` no longer draws rules), the HOCKET cases in EngineReview / PartSolo / PolyRiffRouter /
+  RhythmDirectionHunt / RiffMap. Harness: the HOCKET alloc-audit documents (the combined runs keep their other halves).

@@ -5,7 +5,7 @@
 import SwiftUI
 
 private extension Color {
-    init(_ c: HocketColor) { self = Color(hex: c.hex).opacity(c.alpha) }
+    init(_ c: FourfoldColor) { self = Color(hex: c.hex).opacity(c.alpha) }
 }
 private func heavyMono(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .monospaced) }
 
@@ -38,8 +38,6 @@ struct EuclideousMixPanelInput {
     var clock: EuclidLiveClock
     var live: Bool
     var stripMode: EuclideousMixStripMode
-    var hocketRules: [HocketRule]
-    var hocketLive: HocketLiveModel
 }
 struct EuclideousMixCallbacks {
     /// The card's own play / SOLO tiles at a frame (tile size, touch target) — same looks, same taps, same undo.
@@ -138,7 +136,7 @@ struct EuclideousMixBandView: View {
         let on = !euclideousMixLayerIsOff(line, notes: notes)
         let mask = notes ? line.notesOutMaskResolved(lane: lane) : line.riffOutMaskResolved(lane: lane)
         return ZStack(alignment: .topLeading) {
-            EuclideousMixPartToggle(lane: lane, part: part, on: on, accent: accent, size: f.toggle.size, rules: input.hocketRules, live: input.hocketLive) { callbacks.toggleOn(lane, part) }
+            EuclideousMixPartToggle(lane: lane, part: part, on: on, accent: accent, size: f.toggle.size) { callbacks.toggleOn(lane, part) }
                 .offset(x: local(f.toggle).minX, y: local(f.toggle).minY)
                 .accessibilitySortPriority(base)
             EuclideousMixRollAX(lane: lane, part: part, on: on && mask & 0x0F != 0 && hasHits, area: local(f.roll), input: input)
@@ -341,23 +339,14 @@ struct EuclideousMixPartToggle: View {
     let on: Bool
     let accent: Color
     let size: CGSize
-    let rules: [HocketRule]
-    @ObservedObject var live: HocketLiveModel
     let onTap: () -> Void
 
     var body: some View {
-        let lit = rules.contains(where: { $0.isLit })
         let shape: EuclideousGlyphShape = part == .notes ? .bar : .square
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x1F2127))
-            Group {
-                if lit {
-                    HocketPartGlyph(shape: shape, on: on, fill: accent, lane: lane, rules: rules, live: live, ground: Color(hex: 0x1F2127))
-                } else {
-                    EuclideousTabGlyphView(shape: shape, on: on, fill: accent)
-                }
-            }
-            .offset(x: 8, y: 9)
+            EuclideousTabGlyphView(shape: shape, on: on, fill: accent)
+                .offset(x: 8, y: 9)
             Text(part.label).font(heavyMono(8)).tracking(0.08 * 8).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 .foregroundColor(Color(hex: on ? 0xF2F4F7 : 0x8A909A))
                 .offset(x: 8, y: 9 + 12 + 5)
@@ -367,7 +356,7 @@ struct EuclideousMixPartToggle: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
         .accessibilityElement(children: .ignore)
-        .hocketPartAX(base: EuclideousMixAX.toggle(notes: part == .notes, on: on), lane: lane, notes: part == .notes, partOff: !on, rules: rules, live: live)
+        .accessibilityLabel(EuclideousMixAX.toggle(notes: part == .notes, on: on))
         .accessibilityAddTraits(.isButton)
     }
 }

@@ -59,7 +59,7 @@ final class VelocityGridTests: XCTestCase {
         for (name, make) in EuclideousPresets.all { XCTAssertEqual(make().velocityGridResolved, euclideousVelocityGridDefault, name) }
         let snap = euclideousVelocityGridSnap([1, 2, 3, 4, 4, 3, 2, 1])
         XCTAssertEqual((0..<8).map { Int(snap[$0]) }, [1, 2, 3, 4, 4, 3, 2, 1])
-        XCTAssertTrue(Mirror(reflecting: EuclideousUndoSnapshot(lines: [], riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0, lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(), hocketRules: [])).children.contains { $0.label == "velocityGrid" })
+        XCTAssertTrue(Mirror(reflecting: EuclideousUndoSnapshot(lines: [], riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0, lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq())).children.contains { $0.label == "velocityGrid" })
     }
 
     // 3. Column and velocity: DRUM VELOCITY TAB tests 2–4 with r from the velocity grid.

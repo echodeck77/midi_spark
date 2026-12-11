@@ -146,47 +146,40 @@ final class RiffMapTests: XCTestCase {
 
     /// test 6
     func testChipsInColumnsTwoThreeFourAtRanksTwoThreeFiveWearTheirCellsColours() {
-        XCTAssertEqual(fill(euclideousStripChipPaint(chip: chip(2, 2), isCurrent: false, riffRests: false)), "#BA7F4C")
-        XCTAssertEqual(fill(euclideousStripChipPaint(chip: chip(3, 3), isCurrent: false, riffRests: false)), "#A59F52")
-        XCTAssertEqual(fill(euclideousStripChipPaint(chip: chip(4, 5), isCurrent: false, riffRests: false)), "#89CB96")
-        for p in [euclideousStripChipPaint(chip: chip(2, 2), isCurrent: false, riffRests: false)] { XCTAssertEqual(p.shape, .filled); XCTAssertEqual(p.label, .ink) }
+        XCTAssertEqual(fill(euclideousStripChipPaint(chip: chip(2, 2), isCurrent: false)), "#BA7F4C")
+        XCTAssertEqual(fill(euclideousStripChipPaint(chip: chip(3, 3), isCurrent: false)), "#A59F52")
+        XCTAssertEqual(fill(euclideousStripChipPaint(chip: chip(4, 5), isCurrent: false)), "#89CB96")
+        for p in [euclideousStripChipPaint(chip: chip(2, 2), isCurrent: false)] { XCTAssertEqual(p.shape, .filled); XCTAssertEqual(p.label, .ink) }
     }
     /// A chip is exactly the grid cell it replays: the same colour as the grid fills that (column, rank) with.
     func testAChipIsTheColourOfItsGridCell() {
         for c in 1...8 { for r in 1...8 {
             var ranks = [Int](repeating: 0, count: 8); ranks[c - 1] = r
-            XCTAssertEqual(euclideousStripChipPaint(chip: chip(c, r), isCurrent: false, riffRests: false).colour, .map(riffMapGridCell(column: c, rank: r, ranks: ranks)))
+            XCTAssertEqual(euclideousStripChipPaint(chip: chip(c, r), isCurrent: false).colour, .map(riffMapGridCell(column: c, rank: r, ranks: ranks)))
         } }
     }
     /// test 7 — the current chip keeps the map fill and gains the ring; no chip is ever filled with the lane colour (the paint holds no lane at all)
     func testTheCurrentChipHasTheMapFillAndTheRingAndOnlyIt() {
-        let cur = euclideousStripChipPaint(chip: chip(6, 3), isCurrent: true, riffRests: false)
-        let plain = euclideousStripChipPaint(chip: chip(6, 3), isCurrent: false, riffRests: false)
+        let cur = euclideousStripChipPaint(chip: chip(6, 3), isCurrent: true)
+        let plain = euclideousStripChipPaint(chip: chip(6, 3), isCurrent: false)
         XCTAssertTrue(cur.currentRing); XCTAssertFalse(plain.currentRing)
         XCTAssertEqual(cur.colour, plain.colour); XCTAssertEqual(fill(cur), "#5EA4D4")
         XCTAssertEqual(RiffMapTuning.ringWidth, 1.5)
         // a grey or resting chip never wears the ring
-        XCTAssertFalse(euclideousStripChipPaint(chip: chip(6, 3, grey: true), isCurrent: true, riffRests: false).currentRing)
-        XCTAssertFalse(euclideousStripChipPaint(chip: chip(6, 3), isCurrent: true, riffRests: true).currentRing)
+        XCTAssertFalse(euclideousStripChipPaint(chip: chip(6, 3, grey: true), isCurrent: true).currentRing)
         // STACK GRID LIVE §3.2 (2026-11-10): a REPEAT's HOLLOW chip DOES wear the ring when current (the strip and the STACK grid stay one state)
-        XCTAssertTrue(euclideousStripChipPaint(chip: chip(6, 3, hollow: true), isCurrent: true, riffRests: false).currentRing)
+        XCTAssertTrue(euclideousStripChipPaint(chip: chip(6, 3, hollow: true), isCurrent: true).currentRing)
     }
     /// test 8 — REPEAT: hollow, dashed, labelled 6, drawn at rank 3 → stroke and label #5EA4D4
     func testARepeatChipIsHollowAndItsStrokeAndLabelTakeTheMapColour() {
-        let p = euclideousStripChipPaint(chip: chip(6, 3, hollow: true), isCurrent: false, riffRests: false)
+        let p = euclideousStripChipPaint(chip: chip(6, 3, hollow: true), isCurrent: false)
         XCTAssertEqual(p.shape, .dashed)
         XCTAssertEqual(p.colour, .map(rgb("#5EA4D4"))); XCTAssertEqual(p.label, .map(rgb("#5EA4D4")))
     }
     /// test 9 — riff off + WHEN one-sided: grey chips stay grey (ink label, filled), never the map
     func testGreyChipsStayGrey() {
-        let p = euclideousStripChipPaint(chip: chip(6, 3, grey: true), isCurrent: false, riffRests: false)
+        let p = euclideousStripChipPaint(chip: chip(6, 3, grey: true), isCurrent: false)
         XCTAssertEqual(p.shape, .filled); XCTAssertEqual(p.colour, .grey); XCTAssertEqual(p.label, .ink)
-    }
-    /// A HOCKET-resting layer's hollow outline and label wear the chip's colour (grey stays grey).
-    func testARestingLayersOutlineWearsTheChipsColour() {
-        let p = euclideousStripChipPaint(chip: chip(2, 6), isCurrent: true, riffRests: true)
-        XCTAssertEqual(p.shape, .resting); XCTAssertEqual(p.colour, .map(rgb("#F7B884"))); XCTAssertEqual(p.label, p.colour)
-        XCTAssertEqual(euclideousStripChipPaint(chip: chip(2, 6, grey: true), isCurrent: false, riffRests: true).colour, .grey)
     }
     /// The chip's height and label come from the same two numbers the colour does: the strip builds chips with the WRITTEN rank and the footer's column.
     func testTheStripBuildsChipsWithTheWrittenRankAndTheFootersColumn() {
@@ -196,7 +189,7 @@ final class RiffMapTests: XCTestCase {
         XCTAssertEqual(hits[0].chip, EuclideousStripChip(rank: 6, column: 3, hollow: false, grey: false))
         XCTAssertEqual(hits[1].chip, EuclideousStripChip(rank: 4, column: 1, hollow: false, grey: false))
         XCTAssertNil(hits[3].chip, "column 2 is a rest")
-        XCTAssertEqual(fill(euclideousStripChipPaint(chip: hits[0].chip!, isCurrent: false, riffRests: false)), hex(riffMapColour(column: 3, rank: 6)))
+        XCTAssertEqual(fill(euclideousStripChipPaint(chip: hits[0].chip!, isCurrent: false)), hex(riffMapColour(column: 3, rank: 6)))
     }
 
     // MARK: §4 test 11 — the 42 % dim is the strip's one group dim, and the chips add none

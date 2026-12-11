@@ -172,24 +172,6 @@ final class PolyRiffRouterTests: XCTestCase {
         let step = soundings(run(box([st], poly: poly), beats: 9), 48)
         near(step[0].on, 3 * beat); near(step[0].off, 3 * beat + Int64(1.5 * Double(beat)), "ADV STEP: one more step (1 beat), then 0.5 × the 1-beat gap to the next hit")
     }
-    /// A HOCKET PASS copies a POLY note to other outputs; each copy rings for the note's own length (the per-pitch ring travels with the copy).
-    func testAHocketCopyOfAPolyNoteRingsAsLongAsTheOriginal() {
-        var lanes = [lane(gate: 0.5)]
-        for _ in 0..<2 { var o = EuclidLine(target: 0, pulses: 0, steps: 4); o.rate = .r1_4; lanes.append(o) }
-        var rule = HocketRule(); rule.mode = .pass; rule.main = [1]; rule.alt = [3, 5]; rule.own = .merge; rule.offset = 1     // hit 0 is an ALT turn: lane 1's riff goes to lane 2's and lane 3's riff outputs
-        var st = boxState(lanes, poly: EuclideousPolyRiff(notes: [n(0, 1, 3)]))
-        st.hocketRules = HocketRuleSet([rule])
-        let e = run(SnapshotBuilder.build(from: st), beats: 6)
-        var cables: Set<UInt8> = []
-        for c in UInt8(1)...3 {
-            var open: Int64?
-            for ev in e.events where ev.cable == c && ev.note == 48 {
-                if ev.status == 0x90 { open = ev.sample; cables.insert(c) }
-                else if ev.status == 0x80, let o = open { near(ev.sample - o, Int64(2.5 * Double(beat)), "cable \(c): a length-3 note rings 2 + 0.5 beats on every output it reached"); open = nil }
-            }
-        }
-        XCTAssertGreaterThanOrEqual(cables.count, 2, "the note reached the passed outputs as well as its own: \(cables)")
-    }
     /// WHEN = RESTS plays the notes layer only on hits whose column has no note STARTING on it (a tail is a rest hit).
     func testTheNotesLayerSeesAColumnWithNoStartAsARest() {
         var l = lane(gate: 0.5); l.litNotes = 0b100; l.notesWhen = 0b10; l.notesOn = true      // rank 3 = pool[2] = 52, on rests only

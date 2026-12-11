@@ -24,7 +24,7 @@ private final class TaggedEmitter: MIDIEmitter {
     var events: [Ev] = []
     var win = 0
     private var pendingLane = -1
-    func markLane(_ lane: Int) { pendingLane = lane }                  // HOCKET: which lane struck the note-on that follows (lane isolation, §12 test 16)
+    func markLane(_ lane: Int) { pendingLane = lane }                  // which lane struck the note-on that follows (lane isolation)
     func emit(sampleTime: Int64, cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
         // Treat a 0x90 with vel 0 as an off (running-status off), as hosts do.
         var st = b0 & 0xF0
@@ -802,12 +802,6 @@ final class PortsStressTests: XCTestCase {
         // random sessions are mostly sparse (lanes off, soloed away, 24 short windows): about one in seven is dense enough for a ratchet to land
         XCTAssertGreaterThan(differing, total / 12, "only \(differing) of \(total) sessions sounded different with ratchets on — they are not reaching the wire")
     }
-    func testEmitterRatchetsWithHocketRulesAndRoutingMasksNeverStrandANote() {
-        var fails: [String] = []
-        for s in 1...300 { if let msg = runHocketMaskSession(seed: UInt64(s) &+ 530_000, windows: 100, rawGates: s % 2 == 0, sameChannels: s % 5 == 0, emitters: true) { fails.append(msg); if fails.count >= 6 { break } } }
-        XCTAssertTrue(fails.isEmpty, fails.joined(separator: "\n"))
-    }
-
     // Lane isolation: with every part on its lane's own output, only lane k emits on cable k+1; the other outputs stay silent.
     func testLaneIsolation() {
         for s in 1...800 {
@@ -902,58 +896,7 @@ final class PortsStressTests: XCTestCase {
         XCTAssertGreaterThan(sawExact, 100, "…and single parts whose every output was checked")
     }
 
-    // MARK: - HOCKET (ferry 2026-10-27) §12 test 16 — "a stress run cycling every setting of every rule during ties, ratchets, ROLL, RUN, GATE 100, LANES mutes and transport restarts leaves nothing sounding on any output"
-    // Seeds are SEPARATE from the two fingerprinted fuzz runs above (they draw no rules and must stay byte-identical).
-
-    private func rHocketRules(_ g: inout SM64) -> [HocketRule] {
-        var pool = Array(1...8); pool.shuffle(using: &g)
-        var rules: [HocketRule] = []
-        for _ in 0..<Int.random(in: 0...4, using: &g) {
-            var r = HocketRule()
-            r.on = Int.random(in: 0...5, using: &g) != 0
-            r.mode = Int.random(in: 0...2, using: &g) == 0 ? .swap : .pass
-            let nm = Int.random(in: 1...3, using: &g), na = Int.random(in: 1...3, using: &g)
-            r.main = Array(pool.prefix(nm)); pool.removeFirst(min(nm, pool.count))
-            r.alt = Array(pool.prefix(na)); pool.removeFirst(min(na, pool.count))
-            if let m = r.main.first, Int.random(in: 0...3, using: &g) == 0 { r.alt.append(m) }          // an output in both groups of its own rule
-            r.unit = HocketUnit.allCases.randomElement(using: &g)!
-            let small = Int.random(in: 0...2, using: &g) != 0                                  // mostly short cycles, so ALT turns come round often
-            r.mainLen = small ? Int.random(in: 1...3, using: &g) : Int.random(in: 1...8, using: &g); r.altLen = small ? Int.random(in: 1...3, using: &g) : Int.random(in: 1...8, using: &g); r.offset = Int.random(in: 0...15, using: &g)
-            r.several = Bool.random(using: &g) ? .together : .rotate
-            r.countOn = Int.random(in: 0...3, using: &g)
-            r.own = Bool.random(using: &g) ? .replace : .merge
-            rules.append(r)
-        }
-        return HocketRuleSet(rules).rules
-    }
-    /// One edit of one setting of one rule (or a whole new set, or a delete) — every setting the pop-up has.
-    private func editRules(_ rules: inout [HocketRule], _ g: inout SM64) {
-        let what = Int.random(in: 0...13, using: &g)
-        if what == 0 || rules.isEmpty { rules = rHocketRules(&g); return }
-        let i = Int.random(in: 0..<rules.count, using: &g)
-        var r = rules[i]
-        switch what {
-        case 1: r.on.toggle()
-        case 2: r.mode = r.mode == .swap ? .pass : .swap
-        case 3: if r.main.isEmpty { r.main = [Int.random(in: 1...8, using: &g)] } else { r.main.removeLast() }
-        case 4: if r.alt.isEmpty { r.alt = [Int.random(in: 1...8, using: &g)] } else { r.alt.removeFirst() }
-        case 5: r.unit = HocketUnit.allCases.randomElement(using: &g)!
-        case 6: r.mainLen = Int.random(in: 1...8, using: &g)
-        case 7: r.altLen = Int.random(in: 1...8, using: &g)
-        case 8: r.offset = Int.random(in: 0...15, using: &g)
-        case 9: r.several = r.several == .together ? .rotate : .together
-        case 10: r.own = r.own == .replace ? .merge : .replace
-        case 11: r.countOn = Int.random(in: 0...3, using: &g)
-        case 12: rules.remove(at: i); return                                   // delete the rule
-        default: r.main.shuffle(using: &g); r.alt.shuffle(using: &g)
-        }
-        rules[i] = r
-        rules = HocketRuleSet(rules).rules
-    }
-
-    /// Coverage: how many note-ons left on ANOTHER lane's output (a passed line) and how many windows ran with a rule lit — so a fuzz that stopped exercising the feature would fail instead of passing quietly.
-    private var hocketPassedNotes = 0, hocketLitWindows = 0, hocketSharedChannelRuns = 0
-    /// A random lane that mostly PLAYS (so there are notes to pass): on, a real rhythm, riff and/or notes lit, mostly its own rhythm and pitches (LISTEN borrowing is still exercised now and then).
+    // A lane that plays (drawn for the dense / isolation fuzzes).
     private func rPlayingLane(_ g: inout SM64) -> EuclidLine {
         var l = rLine(&g)
         l.enabled = Int.random(in: 0...9, using: &g) == 0 ? false : nil
@@ -964,276 +907,12 @@ final class PortsStressTests: XCTestCase {
         l.patternMiss = nil
         return l
     }
-    private func runHocketSession(seed: UInt64, windows: Int, rawGates: Bool) -> String? {
-        var g = SM64(seed)
-        let router = Router()
-        var diag = KernelDiag()
-        let e = TaggedEmitter()
-        var (st, pool) = rDoc(&g, lanes: (0..<4).map { _ in rPlayingLane(&g) }, rawGates: rawGates)
-        pool.reset(); for n in [48, 55, 60, 64, 67, 72] { pool.noteOn(UInt8(n), velocity: 100, channel: 0) }
-        st.euclideousNoteSource = .midi
-        let distinctChannels = Bool.random(using: &g)
-        if distinctChannels { st.busChannels = Array((1...16).shuffled(using: &g).prefix(4)) }
-        var rules = rHocketRules(&g)
-        st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules)
-        var box = SnapshotBuilder.build(from: st, chordDelay: true)
-        let sr = 48_000.0
-        var tempo = Double([120, 140, 160, 200].randomElement(using: &g)!)
-        var beat = 0.0, ts = 0.0
-        var playing = true
-        var winChans: [[UInt8]] = [], winLit: [UInt8] = [], winStart: [Int64] = []
-        func litMask(_ b: SnapshotBox) -> UInt8 { b.cells[Snap.euclideousRow].procs.first?.hocketRules.litBusMask ?? 0 }
-        for w in 0..<windows {
-            e.win = w
-            if Int.random(in: 0...2, using: &g) == 0 {            // a rule edit lands between two windows, with notes sounding
-                editRules(&rules, &g)
-                st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules)
-                box = SnapshotBuilder.build(from: st, chordDelay: true)
-            }
-            if Int.random(in: 0...9, using: &g) == 0 {            // a whole new set of LANES mutes / lanes, the rules kept
-                let keep = st.hocketRules; let ch = st.busChannels
-                (st, _) = rDoc(&g, lanes: (0..<4).map { _ in rPlayingLane(&g) }, rawGates: rawGates, randomRouting: false); st.euclideousNoteSource = .midi; st.hocketRules = keep; st.busChannels = ch
-                box = SnapshotBuilder.build(from: st, chordDelay: true)
-            }
-            if Int.random(in: 0...4, using: &g) == 0 { tempo = Double([60, 90, 120, 160, 200].randomElement(using: &g)!) }
-            if Int.random(in: 0...7, using: &g) == 0 {
-                pool.reset()
-                for _ in 0..<Int.random(in: 1...5, using: &g) { pool.noteOn(UInt8.random(in: 36...84, using: &g), velocity: UInt8.random(in: 20...127, using: &g), channel: 0) }
-            }
-            let frames = UInt32([512, 1024, 2048, 4096, 8192].randomElement(using: &g)!)
-            if Int.random(in: 0...11, using: &g) == 0 { playing.toggle() }                        // transport restarts
-            if Int.random(in: 0...12, using: &g) == 0 { beat += Double.random(in: -8...32, using: &g) }   // seek / loop jump
-            winChans.append(box.busChannels); winLit.append(litMask(box)); winStart.append(Int64(ts))
-            router.process(box: box, pool: pool, playing: playing, beatPos: beat, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames,
-                           euclideousSoloLive: UInt16(st.euclideousSoloMaskResolved), out: e, diag: &diag)
-            beat += Double(frames) * tempo / 60.0 / sr
-            ts += Double(frames)
-        }
-        e.win = windows
-        winChans.append(box.busChannels); winLit.append(litMask(box)); winStart.append(Int64(ts))
-        router.process(box: box, pool: pool, playing: false, beatPos: beat, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: 512, out: e, diag: &diag)
 
-        // ---- invariants ----
-        hocketLitWindows += winLit.filter { $0 != 0 }.count
-        if !distinctChannels { hocketSharedChannelRuns += 1 }
-        var bal: [Int: Int] = [:]
-        var portMS: [String: Int] = [:], allMS: [String: Int] = [:]
-        for ev in e.events where ev.status == 0x90 || ev.status == 0x80 {
-            let k = (Int(ev.cable) * 16 + Int(ev.chan)) * 128 + Int(ev.note)
-            if ev.status == 0x90 {
-                bal[k, default: 0] += 1
-                if ev.cable >= 1 && ev.cable <= 4 {
-                    let want = (winChans[ev.win][Int(ev.cable) - 1] &- 1) & 15
-                    if ev.chan != want { return "seed \(seed): cable \(ev.cable) note-ON ch \(ev.chan) != the output's channel \(want) (win \(ev.win))" }
-                    // lane isolation: a lane's note leaves only on its own output, unless a LIT rule says a part of the destination lane takes passed notes
-                    let portLane = Int(ev.cable) - 1
-                    if ev.lane >= 0 && ev.lane != portLane { hocketPassedNotes += 1 }
-                    // A deferred strike (a ratchet repeat, a ROLL / RUN note) of a hit struck BEFORE a rule edit keeps the routing it began with (§6.4, §7.4 — "only notes struck after the change follow the new routing"), so it
-                    // may land on an output the new rules no longer name: an output lit in any window of the previous 4 seconds is allowed. A strike by the new rules never reaches an output no rule has ever named.
-                    var litRecently = false
-                    for j in 0...ev.win where winLit[j] & (UInt8(3) << UInt8(2 * (ev.cable - 1))) != 0 && winStart[j] >= ev.sample - 4 * 48_000 { litRecently = true; break }
-                    if ev.lane >= 0 && ev.lane != portLane && !litRecently {
-                        return "seed \(seed): lane \(ev.lane) struck a note on lane \(portLane)'s output (cable \(ev.cable)) with no lit rule naming it (win \(ev.win))"
-                    }
-                }
-                let key = "\(ev.sample)/\(ev.note)/\(ev.vel)/\(ev.chan)"
-                if ev.cable == 0 { allMS[key, default: 0] += 1 } else if ev.cable <= 4 { portMS[key, default: 0] += 1 }
-            } else {
-                bal[k, default: 0] -= 1
-                if bal[k]! < 0 { return "seed \(seed): ORPHAN note-off cable \(ev.cable) ch \(ev.chan) note \(ev.note) (win \(ev.win))" }
-            }
-        }
-        for (k, v) in bal where v != 0 { return "seed \(seed): STUCK note — cable \((k / 128) / 16) ch \((k / 128) % 16) note \(k % 128) balance \(v) at the end" }
-        if distinctChannels && portMS != allMS {
-            let a = portMS.filter { allMS[$0.key] != $0.value }.keys.sorted().first, b = allMS.filter { portMS[$0.key] != $0.value }.keys.sorted().first
-            return "seed \(seed): ALL != the union of the outputs (distinct channels) — output-only \(a ?? "-") / all-only \(b ?? "-")"
-        }
-        return nil
-    }
-
-    // HOCKET RETIRED (2026-11-17): the rule-based hocket is gone from production (stripped at load, `normalizeHocketAtLoad`),
-    // but the engine remap is kept compiled and these stress tests still exercise it — they build a `PluginState` with rules
-    // directly and `SnapshotBuilder` (unchanged) feeds them, so the fuzz still passes lines between lanes as before.
-    func testHocketRulesChangingMidRunNeverStrandANoteOrLeakAcrossLanes() {
-        for s in 1...300 { if let msg = runHocketSession(seed: UInt64(s) &+ 500_000, windows: 120, rawGates: false) { XCTFail(msg); return } }
-        XCTAssertGreaterThan(hocketPassedNotes, 100, "the fuzz must actually pass lines between lanes (\(hocketPassedNotes) passed notes)")   // PLAY AS ROWS (2026-11-11): the notes layer plays an arpeggio (fewer notes) so fewer are passed between lanes; this coverage floor was already too high (pre-existing: 175 at base, see the MUTE-roll note). The no-stranded-note invariants above are the real check.
-        XCTAssertGreaterThan(hocketLitWindows, 1000, "…with rules lit (\(hocketLitWindows) windows)")
-        XCTAssertGreaterThan(hocketSharedChannelRuns, 50, "…and some sessions share channels across outputs")
-    }
-    func testHocketRulesChangingMidRunAtGate100() {
-        for s in 1...300 { if let msg = runHocketSession(seed: UInt64(s) &+ 700_000, windows: 120, rawGates: true) { XCTFail(msg); return } }
-        XCTAssertGreaterThan(hocketPassedNotes, 20, "the raw-gate fuzz passes lines between lanes too (\(hocketPassedNotes))")
-    }
-}
-
-// MARK: - lane isolation under a lit rule (adversarial review 2026-10-27)
-extension PortsStressTests {
-    /// A lit rule on lanes 1–2 must leave lanes 3–4's outputs byte-identical (the clock pre-pass runs the reference lanes twice a window; ALL joins only while a rule is lit, and these channels are distinct).
-    func testARuleOnLanes1And2LeavesLanes3And4OutputsByteIdentical() {
-        var diverged: [String] = [], litRuns = 0
-        for seed in 1...160 {
-            var g = SM64(UInt64(seed) &* 0x9E3779B97F4A7C15)
-            var (st, pool) = rDoc(&g, lanes: (0..<4).map { _ in rPlayingLane(&g) }, rawGates: seed % 2 == 0, randomRouting: false)
-            pool.reset(); for n in [48, 55, 60, 64, 67, 72] { pool.noteOn(UInt8(n), velocity: 100, channel: 0) }
-            st.euclideousNoteSource = .midi
-            st.busChannels = [1, 2, 3, 4]
-            var r = HocketRule()
-            switch seed % 4 {
-            case 0: r.main = [1]; r.alt = [3]; r.unit = .hits; r.mainLen = 3; r.altLen = 1
-            case 1: r.mode = .pass; r.main = [2]; r.alt = [4]; r.unit = .bars
-            case 2: r.mode = .pass; r.main = [1, 2]; r.alt = [3, 4]; r.several = .rotate; r.unit = .passes; r.mainLen = 2
-            default: r.main = [2, 4]; r.alt = [1]; r.unit = .hits; r.countOn = 1; r.several = .rotate
-            }
-            var baseState = st; baseState.hocketRules = nil
-            var ruleState = st; ruleState.hocketRules = HocketRuleSet([r]); ruleState.busChannels = st.busChannels
-            func run(_ s: PluginState) -> [TaggedEmitter.Ev] {
-                var gg = SM64(UInt64(seed) &* 77)
-                let box = SnapshotBuilder.build(from: s, chordDelay: true)
-                let router = Router(); var diag = KernelDiag(); let e = TaggedEmitter()
-                var beat = 0.0, ts = 0.0
-                for w in 0..<60 {
-                    e.win = w
-                    let frames = UInt32([512, 1024, 2048, 4096].randomElement(using: &gg)!)
-                    router.process(box: box, pool: pool, playing: true, beatPos: beat, tempo: 140, sampleRate: 48_000, timestampSample: ts, frameCount: frames,
-                                   euclideousSoloLive: UInt16(s.euclideousSoloMaskResolved), out: e, diag: &diag)
-                    beat += Double(frames) * 140.0 / 60.0 / 48_000; ts += Double(frames)
-                }
-                return e.events
-            }
-            let a = run(baseState), b = run(ruleState)
-            func slice(_ evs: [TaggedEmitter.Ev]) -> [String] {
-                // HIGHEST VELOCITY WINS (Paul 2026-11-27, e4b94d0): when a rule reroutes a line onto an output, a same-pitch
-                // duplicate there now resolves to the LOUDER velocity — so a rerouted note can carry a different velocity than
-                // the un-rerouted baseline did (intended). This test's invariant is ROUTING purity — WHICH note lands on 3/4,
-                // on which cable/channel, at which sample — so compare on (sample, cable, status, channel, note) and leave the
-                // velocity field out (velocity is covered by the golden harness + the per-emit fingerprint streams).
-                evs.filter { ($0.status == 0x90 || $0.status == 0x80) && (($0.cable == 3 || $0.cable == 4) || ($0.cable == 0 && ($0.chan == 2 || $0.chan == 3))) }.map { "\($0.sample)/\($0.cable)/\($0.status)/\($0.chan)/\($0.note)" }
-            }
-            let sa = slice(a).sorted(), sb = slice(b).sorted()          // as sets: which voice slot a note lands in (so the order a window's offs come out in) shifts when another lane's notes are routed
-            litRuns += 1
-            if sa != sb { diverged.append("seed \(seed) (rule kind \(seed % 4)): \(sa.count) vs \(sb.count) events on lanes 3–4's outputs") }
-        }
-        XCTAssertTrue(diverged.isEmpty, "a rule on lanes 1–2 changed lanes 3–4's outputs: \(diverged.prefix(5))")
-    }
-}
-
-// MARK: - ADVERSARIAL REVIEW of CARD BACKS (2026-10-28) — HOCKET × non-default routing masks
-// The shipped HOCKET fuzz draws `rDoc(lanes:)`, which never randomises masks, and HocketRouterTests render through a two-pass adapter (riff parts only, then notes parts) — so a lit rule on parts that share outputs,
-// reach several outputs or reach none is exercised nowhere. This runs the HOCKET session with random masks drawn at the start AND changed mid-run, and also checks the roll feed against the wire.
-extension PortsStressTests {
-    private func runHocketMaskSession(seed: UInt64, windows: Int, rawGates: Bool, sameChannels: Bool = false, emitters: Bool = false) -> String? {
-        var g = SM64(seed)
-        var x = SM64(seed ^ 0xE317_A7C4_0000)     // RATCH tab ferry: the emitter ratchets draw from their OWN stream
-        let router = Router()
-        var diag = KernelDiag()
-        let e = TaggedEmitter()
-        var lanes = (0..<4).map { _ in rRouting(&g, rPlayingLane(&g)) }
-        var (st, pool) = rDoc(&g, lanes: lanes, rawGates: rawGates)
-        pool.reset(); for n in [48, 55, 60, 64, 67, 72] { pool.noteOn(UInt8(n), velocity: 100, channel: 0) }
-        st.euclideousNoteSource = .midi
-        let distinctChannels = !sameChannels && Bool.random(using: &g)
-        if distinctChannels { st.busChannels = Array((1...16).shuffled(using: &g).prefix(4)) }
-        var rules = rHocketRules(&g)
-        st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules)
-        if emitters { st.euclideousEmitterRatchets = rEmitters(&x) }
-        var box = SnapshotBuilder.build(from: st, chordDelay: true)
-        let sr = 48_000.0
-        var tempo = Double([120, 140, 160, 200].randomElement(using: &g)!)
-        var beat = 0.0, ts = 0.0
-        var playing = true
-        var winChans: [[UInt8]] = [], winParams: [(beat: Double, ts: Double)] = [], winTempos: [Double] = []
-        var rolls: [NoteRollRecord] = []
-        var maxActive = 0
-        func rebuild() {
-            st.euclideousLines = lanes
-            let ls = rawGates ? lanes : st.euclideousLinesResolved
-            st.euclideousLines = ls
-            let input = FourfoldCompose.Input(lines: ls, riff: st.euclideousRiffResolved, riffs: st.riffsResolved, activeRiff: st.activeRiffResolved,
-                                              soloMask: st.euclideousSoloMaskResolved, locks: st.euclideousLocksResolved, lockRevs: 0)
-            st.scenes = [FourfoldCompose.scene(input)]
-            box = SnapshotBuilder.build(from: st, chordDelay: true)
-        }
-        rebuild()
-        for w in 0..<windows {
-            e.win = w
-            if Int.random(in: 0...2, using: &g) == 0 { editRules(&rules, &g); st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules); box = SnapshotBuilder.build(from: st, chordDelay: true) }
-            if emitters, x.next() % 3 == 0 { st.euclideousEmitterRatchets = rEmitters(&x); box = SnapshotBuilder.build(from: st, chordDelay: true) }
-            if Int.random(in: 0...2, using: &g) == 0 { lanes = lanes.map { rRouting(&g, $0) }; rebuild() }          // masks change with notes sounding
-            if Int.random(in: 0...12, using: &g) == 0 { lanes = (0..<4).map { _ in rRouting(&g, rPlayingLane(&g)) }; rebuild() }
-            if Int.random(in: 0...4, using: &g) == 0 { tempo = Double([60, 90, 120, 160, 200].randomElement(using: &g)!) }
-            if Int.random(in: 0...7, using: &g) == 0 {
-                pool.reset()
-                for _ in 0..<Int.random(in: 1...5, using: &g) { pool.noteOn(UInt8.random(in: 36...84, using: &g), velocity: UInt8.random(in: 20...127, using: &g), channel: 0) }
-            }
-            let frames = UInt32([256, 512, 1024, 2048, 4096, 8192].randomElement(using: &g)!)
-            if Int.random(in: 0...11, using: &g) == 0 { playing.toggle() }
-            if Int.random(in: 0...12, using: &g) == 0 { beat += Double.random(in: -8...32, using: &g) }
-            let allOff = Int.random(in: 0...14, using: &g) == 0, panic = Int.random(in: 0...40, using: &g) == 0
-            let live = Int.random(in: 0...5, using: &g) == 0 ? (0x100 | UInt16.random(in: 0...15, using: &g)) : UInt16(st.euclideousSoloMaskResolved)   // 0x100 = "the page has spoken": without it the router ignores the live word (the shipped fuzz never sets it)
-            winChans.append(box.busChannels); winParams.append((beat, ts)); winTempos.append(tempo)
-            router.process(box: box, pool: pool, playing: playing, beatPos: beat, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames,
-                           panic: panic, euclideousAllNotesOff: allOff, euclideousSoloLive: live, out: e, diag: &diag)
-            rolls += router.rollRing.drain()
-            maxActive = max(maxActive, diag.activeVoiceCount)
-            beat += Double(frames) * tempo / 60.0 / sr
-            ts += Double(frames)
-        }
-        e.win = windows
-        winChans.append(box.busChannels); winParams.append((beat, ts)); winTempos.append(tempo)
-        router.process(box: box, pool: pool, playing: false, beatPos: beat, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: 512, out: e, diag: &diag)
-        rolls += router.rollRing.drain()
-        var bal: [Int: Int] = [:]
-        var portMS: [String: Int] = [:], allMS: [String: Int] = [:]
-        for ev in e.events where ev.status == 0x90 || ev.status == 0x80 {
-            let k = (Int(ev.cable) * 16 + Int(ev.chan)) * 128 + Int(ev.note)
-            if ev.status == 0x90 {
-                bal[k, default: 0] += 1
-                if ev.cable >= 1 && ev.cable <= 4 {
-                    let want = (winChans[ev.win][Int(ev.cable) - 1] &- 1) & 15
-                    if ev.chan != want { return "seed \(seed): cable \(ev.cable) note-ON ch \(ev.chan) != the output's channel \(want) (win \(ev.win))" }
-                }
-                let key = "\(ev.sample)/\(ev.note)/\(ev.vel)/\(ev.chan)"
-                if ev.cable == 0 { allMS[key, default: 0] += 1 } else if ev.cable <= 4 { portMS[key, default: 0] += 1 }
-            } else {
-                bal[k, default: 0] -= 1
-                if bal[k]! < 0 { return "seed \(seed): ORPHAN note-off cable \(ev.cable) ch \(ev.chan) note \(ev.note) (win \(ev.win))" }
-            }
-        }
-        for (k, v) in bal where v != 0 { return "seed \(seed): STUCK note — cable \((k / 128) / 16) ch \((k / 128) % 16) note \(k % 128) balance \(v) at the end" }
-        if distinctChannels && portMS != allMS && maxActive < 120 {
-            let a = portMS.filter { allMS[$0.key] != $0.value }.keys.sorted().first, b = allMS.filter { portMS[$0.key] != $0.value }.keys.sorted().first
-            return "seed \(seed): ALL != the union of the outputs (distinct channels, maxActive \(maxActive)) — output-only \(a ?? "-") / all-only \(b ?? "-")"
-        }
-        var m = NoteRollModel(); m.ingest(rolls)
-        if m.openCount != 0 { return "seed \(seed): \(m.openCount) note(s) left open in the roll after the stop" }
-        return nil
-    }
-    func testReviewHocketWithRoutingMasksNeverStrandsANote() {
-        var fails: [String] = []
-        for s in 1...400 { if let msg = runHocketMaskSession(seed: UInt64(s) &+ 910_000, windows: 100, rawGates: false) { fails.append(msg); if fails.count >= 6 { break } } }
-        XCTAssertTrue(fails.isEmpty, fails.joined(separator: "\n"))
-    }
-    func testReviewHocketWithRoutingMasksAtGate100() {
-        var fails: [String] = []
-        for s in 1...400 { if let msg = runHocketMaskSession(seed: UInt64(s) &+ 920_000, windows: 100, rawGates: true) { fails.append(msg); if fails.count >= 6 { break } } }
-        XCTAssertTrue(fails.isEmpty, fails.joined(separator: "\n"))
-    }
-    /// The same session, 3,000 more seeds (mixed gates and channel plans) — the long run behind "nothing found".
-    func testReviewHocketWithRoutingMasksLongRun() {
-        var fails: [String] = []
-        for s in 1...3000 { if let msg = runHocketMaskSession(seed: UInt64(s) &+ 940_000, windows: 80, rawGates: s % 3 == 0, sameChannels: s % 5 == 0) { fails.append(msg); if fails.count >= 6 { break } } }
-        XCTAssertTrue(fails.isEmpty, fails.joined(separator: "\n"))
-    }
-    func testReviewHocketWithRoutingMasksOnSharedChannels() {
-        var fails: [String] = []
-        for s in 1...400 { if let msg = runHocketMaskSession(seed: UInt64(s) &+ 930_000, windows: 100, rawGates: s % 2 == 0, sameChannels: true) { fails.append(msg); if fails.count >= 6 { break } } }
-        XCTAssertTrue(fails.isEmpty, fails.joined(separator: "\n"))
-    }
 }
 
 // MARK: - DENSE emitter-ratchet fuzz + the isolation property (adversarial review, 2026-10-29 — adopted from the engine reviewer's scratch tests)
 // The sparse emitter fuzzes above run 24 windows over lanes that are often off. These make every lane busy (1/8, 1/16, 1/16T, 1/32; most steps hits), route every part somewhere, run all four emitters (mostly) ON with real patterns,
-// 300–400 windows with tempo/pool/routing/emitter edits, beat jumps, transport toggles and ALL NOTES OFF, hocket on a third of the seeds, shared channels on a quarter, gate 1.0 in the mix (legato). They found the two
+// 300–400 windows with tempo/pool/routing/emitter edits, beat jumps, transport toggles and ALL NOTES OFF, shared channels on a quarter, gate 1.0 in the mix (legato). They found the two
 // determinism holes and the frozen-routing tail that the review fixed — and nothing else in ≈820 sessions.
 extension PortsStressTests {
     private func rDenseLane(_ g: inout SM64, noLegato: Bool) -> EuclidLine {
@@ -1266,7 +945,7 @@ extension PortsStressTests {
     private struct DenseResult { var fail: String?; var events: [TaggedEmitter.Ev] = []; var dropped = 0; var noteOns = 0 }
     /// One dense session. `outputs` = which emitters may be ON (0 = none: the control); `routingEdits` = lane part routing / whole-lane replacement mid-run; every other random draw is independent of both, so the SAME seed with different
     /// `outputs` is the same session with only the emitters changed.
-    private func denseRun(seed: UInt64, windows: Int, hocket: Bool, sameChannels: Bool, outputs: UInt8 = 0b1111, routingEdits: Bool = true, jumps: Bool = true, noLegato: Bool = false) -> DenseResult {
+    private func denseRun(seed: UInt64, windows: Int, sameChannels: Bool, outputs: UInt8 = 0b1111, routingEdits: Bool = true, jumps: Bool = true, noLegato: Bool = false) -> DenseResult {
         var g = SM64(seed)
         var x = SM64(seed ^ 0xE317_A7C4_0000)
         let router = Router()
@@ -1278,8 +957,6 @@ extension PortsStressTests {
         st.euclideousNoteSource = .midi; st.euclideousSourcePlan = SourcePlan(midiOctaves: .keep)
         st.euclideousFX = Int.random(in: 0...2, using: &g) == 0 ? rFX(&g) : EuclideousFX()
         st.busChannels = sameChannels ? [1, 1, 1, 1] : [1, 2, 3, 4]
-        var rules = hocket ? rHocketRules(&g) : []
-        st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules)
         st.euclideousEmitterRatchets = rDenseEmitters(&x, outputs: outputs)
         var box = SnapshotBuilder.build(from: st, chordDelay: true)
         let sr = 48_000.0
@@ -1300,7 +977,6 @@ extension PortsStressTests {
         rebuild()
         for w in 0..<windows {
             e.win = w
-            if hocket, Int.random(in: 0...20, using: &g) == 0 { editRules(&rules, &g); st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules); box = SnapshotBuilder.build(from: st, chordDelay: true) }
             if x.next() % 24 == 0 { st.euclideousEmitterRatchets = rDenseEmitters(&x, outputs: outputs); box = SnapshotBuilder.build(from: st, chordDelay: true) }
             let editLaneRouting = Int.random(in: 0...30, using: &g) == 0, replaceLanes = Int.random(in: 0...60, using: &g) == 0
             if editLaneRouting && routingEdits { lanes = lanes.map { rRouting(&g, $0) }; rebuild() }
@@ -1356,10 +1032,10 @@ extension PortsStressTests {
         var fails: [String] = [], with = 0, without = 0
         for s in 1...60 {
             let seed = UInt64(s) &+ 700_000
-            let r = denseRun(seed: seed, windows: 400, hocket: s % 3 == 0, sameChannels: s % 4 == 0)
+            let r = denseRun(seed: seed, windows: 400, sameChannels: s % 4 == 0)
             if let f = r.fail { fails.append(f); if fails.count >= 6 { break } }
             with += r.noteOns
-            without += denseRun(seed: seed, windows: 400, hocket: s % 3 == 0, sameChannels: s % 4 == 0, outputs: 0).noteOns
+            without += denseRun(seed: seed, windows: 400, sameChannels: s % 4 == 0, outputs: 0).noteOns
         }
         XCTAssertGreaterThan(with, without * 11 / 10, "dense lanes with the emitters on must strike visibly more than the same sessions with them off")
         XCTAssertTrue(fails.isEmpty, fails.joined(separator: "\n"))
@@ -1369,7 +1045,7 @@ extension PortsStressTests {
         var bad: [String] = []
         for s in 1...20 {
             let seed = UInt64(s) &+ 900_000
-            func run() -> [String] { denseRun(seed: seed, windows: 300, hocket: false, sameChannels: false, jumps: s % 2 == 0, noLegato: true).events.map { "\($0.cable)/\($0.sample)/\($0.status)/\($0.chan)/\($0.note)/\($0.vel)" } }
+            func run() -> [String] { denseRun(seed: seed, windows: 300, sameChannels: false, jumps: s % 2 == 0, noLegato: true).events.map { "\($0.cable)/\($0.sample)/\($0.status)/\($0.chan)/\($0.note)/\($0.vel)" } }
             if run() != run() { bad.append("seed \(seed): the same session gave different events") }
         }
         XCTAssertTrue(bad.isEmpty, bad.joined(separator: "\n"))
@@ -1381,8 +1057,8 @@ extension PortsStressTests {
         var bad: [String] = [], compared = 0
         for s in 1...60 {
             let seed = UInt64(s) &+ 900_000
-            let a = denseRun(seed: seed, windows: 300, hocket: false, sameChannels: false, outputs: 0b0001, routingEdits: false, jumps: s % 2 == 0, noLegato: true)
-            let b = denseRun(seed: seed, windows: 300, hocket: false, sameChannels: false, outputs: 0, routingEdits: false, jumps: s % 2 == 0, noLegato: true)
+            let a = denseRun(seed: seed, windows: 300, sameChannels: false, outputs: 0b0001, routingEdits: false, jumps: s % 2 == 0, noLegato: true)
+            let b = denseRun(seed: seed, windows: 300, sameChannels: false, outputs: 0, routingEdits: false, jumps: s % 2 == 0, noLegato: true)
             if let f = a.fail ?? b.fail { bad.append(f); continue }
             if a.dropped > 0 || b.dropped > 0 { continue }   // the flood governor legitimately starves a late output, and A's strikes change who is starved
             func key(_ ev: TaggedEmitter.Ev) -> String { "\(ev.cable)/\(ev.status == 0x90 ? String(ev.sample) : "-")/\(ev.status)/\(ev.chan)/\(ev.note)/\(ev.vel)" }

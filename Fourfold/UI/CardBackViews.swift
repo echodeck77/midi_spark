@@ -8,7 +8,7 @@
 import SwiftUI
 
 private extension Color {
-    init(_ c: HocketColor) { self = Color(hex: c.hex).opacity(c.alpha) }
+    init(_ c: FourfoldColor) { self = Color(hex: c.hex).opacity(c.alpha) }
 }
 private func heavyMono(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .monospaced) }
 
@@ -93,8 +93,6 @@ struct EuclideousCardBackView: View {
     let beatsPerBar: Double
     let tempo: Double
     let live: Bool
-    let hocketRules: [HocketRule]
-    let hocketLive: HocketLiveModel
     let callbacks: EuclideousCardBackCallbacks
 
     var body: some View {
@@ -105,9 +103,9 @@ struct EuclideousCardBackView: View {
                 .offset(x: EuclideousCardBackMetrics.inset, y: EuclideousCardBackMetrics.inset)
             ZStack(alignment: .topLeading) {   // a solo-silenced lane dims everything but the top row, once (the page's 42 %)
                 EuclideousCardBackPartRow(lane: lane, part: .riff, frames: layout.riff, input: riff, accent: accent, laneHasHits: laneHasHits, laneAudibleAt: laneAudibleAt, rolls: rolls,
-                                          beatAt: beatAt, beatsPerBar: beatsPerBar, tempo: tempo, live: live, hocketRules: hocketRules, hocketLive: hocketLive, callbacks: callbacks)
+                                          beatAt: beatAt, beatsPerBar: beatsPerBar, tempo: tempo, live: live, callbacks: callbacks)
                 EuclideousCardBackPartRow(lane: lane, part: .notes, frames: layout.notes, input: notes, accent: accent, laneHasHits: laneHasHits, laneAudibleAt: laneAudibleAt, rolls: rolls,
-                                          beatAt: beatAt, beatsPerBar: beatsPerBar, tempo: tempo, live: live, hocketRules: hocketRules, hocketLive: hocketLive, callbacks: callbacks)
+                                          beatAt: beatAt, beatsPerBar: beatsPerBar, tempo: tempo, live: live, callbacks: callbacks)
             }
             .opacity(dimRows ? EuclideousLaneDimStyle.opacity : 1)
             .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: dimRows)
@@ -136,8 +134,6 @@ struct EuclideousCardBackPartRow: View {
     let beatsPerBar: Double
     let tempo: Double
     let live: Bool
-    let hocketRules: [HocketRule]
-    @ObservedObject var hocketLive: HocketLiveModel
     let callbacks: EuclideousCardBackCallbacks
 
     @State private var span = RollSpanTracker()
@@ -229,7 +225,7 @@ struct EuclideousCardBackPartRow: View {
             if let fill = look.fill {
                 if look.glowRadius > 0 {
                     layer.drawLayer { g in
-                        g.addFilter(.shadow(color: Color(HocketColor(HocketPalette.lane100(lane).hex, look.glowAlpha)), radius: look.glowRadius))
+                        g.addFilter(.shadow(color: Color(FourfoldColor(FourfoldPalette.lane100(lane).hex, look.glowAlpha)), radius: look.glowRadius))
                         g.fill(path, with: .color(Color(fill)))
                     }
                 } else { layer.fill(path, with: .color(Color(fill))) }
@@ -247,7 +243,7 @@ struct EuclideousCardBackPartRow: View {
     private func drawJacks(_ ctx: inout GraphicsContext, strip: CGRect, seam: CGRect, cells: [CGRect], sockets: [CGRect], lane: Int, mask: UInt8, on: Bool, audible: Bool,
                            model: NoteRollModel, part p: Int, now: Double, tempo: Double) {
         typealias J = EuclideousJackMetrics
-        let lane100 = HocketPalette.lane100(lane)
+        let lane100 = FourfoldPalette.lane100(lane)
         var layer = ctx
         layer.clip(to: Path(strip))
         let shape = bottomRounded(strip)
@@ -278,11 +274,11 @@ struct EuclideousCardBackPartRow: View {
             for pin in J.pins { ctx.fill(Path(ellipseIn: CGRect(x: s.minX + pin.x - J.pinSize / 2, y: s.minY + pin.y - J.pinSize / 2, width: J.pinSize, height: J.pinSize)), with: .color(Color(J.pinColor))) }
             if let plug = look.plug {
                 let flash = plugged && on && act.amount > 0
-                let plugColour = flash ? euclideousCardMix(plug, toward: HocketColor(0xFFFFFF, plug.alpha), act.plugWhiteMix) : plug
+                let plugColour = flash ? euclideousCardMix(plug, toward: FourfoldColor(0xFFFFFF, plug.alpha), act.plugWhiteMix) : plug
                 let pr = CGRect(x: s.midX - J.plugRadius, y: s.midY - J.plugRadius, width: 2 * J.plugRadius, height: 2 * J.plugRadius)
                 if flash && act.glowRadius > 0 {
                     ctx.drawLayer { g in
-                        g.addFilter(.shadow(color: Color(HocketColor(lane100.hex, act.glowAlpha)), radius: act.glowRadius))
+                        g.addFilter(.shadow(color: Color(FourfoldColor(lane100.hex, act.glowAlpha)), radius: act.glowRadius))
                         g.fill(Path(ellipseIn: pr), with: .color(Color(plugColour)))
                     }
                 } else { ctx.fill(Path(ellipseIn: pr), with: .color(Color(plugColour))) }
@@ -293,7 +289,7 @@ struct EuclideousCardBackPartRow: View {
         let seamLook = euclideousSeamLook(lane: lane, audible: audible, sinceNoteOn: seamSince.isFinite ? seamSince : -1)
         if seamLook.glowRadius > 0 {
             ctx.drawLayer { g in
-                g.addFilter(.shadow(color: Color(HocketColor(lane100.hex, seamLook.glowAlpha)), radius: seamLook.glowRadius))
+                g.addFilter(.shadow(color: Color(FourfoldColor(lane100.hex, seamLook.glowAlpha)), radius: seamLook.glowRadius))
                 g.fill(Path(seam), with: .color(Color(seamLook.colour)))
             }
         } else { ctx.fill(Path(seam), with: .color(Color(seamLook.colour))) }
@@ -304,16 +300,9 @@ struct EuclideousCardBackPartRow: View {
         typealias L = EuclideousCardLabelMetrics
         let roll = CGRect(x: 0, y: 0, width: frames.roll.width, height: frames.roll.height)
         let f = euclideousCardLabelFrames(roll: roll, part: part)
-        let lit = hocketRules.contains(where: { $0.isLit })
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: L.radius).fill(Color(L.fill)).frame(width: f.pill.width, height: f.pill.height).offset(x: f.pill.minX, y: f.pill.minY)
-            ZStack {
-                if lit {
-                    HocketPartGlyph(shape: part == .notes ? .bar : .square, on: input.on, fill: accent, lane: lane, rules: hocketRules, live: hocketLive, ground: Color(hex: 0x131519))
-                } else {
-                    EuclideousTabGlyphView(shape: part == .notes ? .bar : .square, on: input.on, fill: accent)
-                }
-            }
+            EuclideousTabGlyphView(shape: part == .notes ? .bar : .square, on: input.on, fill: accent)
             .frame(width: f.glyph.width, height: f.glyph.height).offset(x: f.glyph.minX, y: f.glyph.minY)
             Text(part.label).font(heavyMono(L.font)).tracking(L.tracking * L.font).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 .foregroundColor(Color(hex: input.on ? 0xF2F4F7 : 0xAAB0BA))
@@ -322,7 +311,7 @@ struct EuclideousCardBackPartRow: View {
             Color.clear.contentShape(Rectangle()).frame(width: f.target.width, height: f.target.height).offset(x: f.target.minX, y: f.target.minY)
                 .onTapGesture { callbacks.toggleOn(part) }
                 .accessibilityElement(children: .ignore)
-                .hocketPartAX(base: EuclideousCardBackAX.partToggle(part, on: input.on), lane: lane, notes: part == .notes, partOff: !input.on, rules: hocketRules, live: hocketLive)
+                .accessibilityLabel(EuclideousCardBackAX.partToggle(part, on: input.on))
                 .accessibilityAddTraits(.isButton)
                 .accessibilitySortPriority(5)
         }

@@ -8073,7 +8073,7 @@ extension RouterTests {
         // undo: a snapshot that differs only in a mask is a different snapshot, so a jack edit records a step
         func snap(_ lines: [EuclidLine]) -> EuclideousUndoSnapshot {
             EuclideousUndoSnapshot(lines: lines, riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0,
-                                   lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(), hocketRules: [])
+                                   lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq())
         }
         var m = l; m.notesOutMask = 0b1001
         XCTAssertNotEqual(snap([l]), snap([m]))

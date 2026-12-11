@@ -65,15 +65,15 @@ final class RiffSourceTests: XCTestCase {
     // Build a captured lane CLOCK for a lane with hits at the given 0-based step indices (the hit SCHEDULE); FREE chains; the riff
     // walk values drive the column it reads; `source` = this lane's riffSourceLane (−1 = own). sub = 1 beat/step so a hit's tick ==
     // its step and a hit's beat == its tick. (The clock is exactly what the Router's pre-pass captures.)
-    private func cfg(stepCount n: Int, hitsAt: [Int], riffDir: RiffDir = .forward, length: Int = 8, stride: Int = 1, shift: Int = 0, source: Int = -1) -> HocketLaneClock {
-        var c = HocketLaneClock()
+    private func cfg(stepCount n: Int, hitsAt: [Int], riffDir: RiffDir = .forward, length: Int = 8, stride: Int = 1, shift: Int = 0, source: Int = -1) -> EuclideousLaneClock {
+        var c = EuclideousLaneClock()
         for i in 0..<32 { c.buf[i] = false }
         for h in hitsAt where h >= 0 && h < n { if h < 32 { c.buf[h] = true } }
         c.valid = true; c.n = n; c.dir = .fwd; c.cycleLen = n; c.sub = 1.0; c.chains = .off
         c.captureRiff(dir: riffDir, length: length, stride: stride, rotate: shift, every: 1, columns: 8, seed: 0, source: source)
         return c
     }
-    private func emptyCfg() -> HocketLaneClock { cfg(stepCount: 8, hitsAt: []) }
+    private func emptyCfg() -> EuclideousLaneClock { cfg(stepCount: 8, hitsAt: []) }
 
     // §11.4 (the canvas case) + §11.5 (same beat): reader lane 3 reads lane 2. Source: 16 steps, hits 1,4,8,10,13 (0-based
     // 0,3,7,9,12), ping-pong, LEN 8. Reader: 12 steps, hits 5,6,8,10,12 (0-based 4,5,7,9,11). The reader's first 20 hits read

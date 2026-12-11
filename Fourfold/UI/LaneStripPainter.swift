@@ -53,13 +53,10 @@ struct EuclideousStripPlan {
     var shadowed: Bool
     /// The hits' VoiceOver sentence (6.1); the bar adds "on step N" and "silent at this step", which move with the clock.
     var hitsPhrase: String
-    /// HOCKET §9.3: the document's rules, the live counts and which lane this is — what the strip reads each frame (from the TimelineView, never observed) to draw a resting layer's marks hollow and to flash a layer in the colour of the lane it left on.
-    var hocketRules: [HocketRule] = []
-    var hocketLive: HocketLiveModel? = nil
     var lane = 0
     /// STACK WHEN ferry (§6.1): GAP is on, so a stack note may sound on a non-hit (gap) step — the footer places it under its OWN step, not snapped to the nearest hit.
     var notesGaps = false
-    /// The riff / notes TAB is on (an off part shows only the clarity pass's off look; hocket states don't apply, 9.1).
+    /// The riff / notes TAB is on (an off part shows only the clarity pass's off look).
     var riffPartOn = true
     var notesPartOn = true
     /// ALT §5.9: the buf-index steps of the current pass whose hit plays in the ALT state — drawn with a white inner outline. Empty unless the lane has an active override and is running (so every other lane / tab is byte-identical).
@@ -100,9 +97,6 @@ struct EuclideousStripFrameInput {
     var current: Int?
     var riffStrikes: [EuclideousStripTileStrike?]
     var noteStrikes: [EuclideousStripTileStrike?]
-    /// HOCKET §9.3: what each layer draws while a rule is lit — hollow marks and no flash while RESTING, the flash colour otherwise (nil = no hocket: exactly as before).
-    var riffLook: HocketStripLayerLook? = nil
-    var notesLook: HocketStripLayerLook? = nil
     var ownLane = 0
     var scale: Double
     var reduceMotion: Bool
@@ -111,18 +105,11 @@ struct EuclideousStripFrameInput {
     var notesShown = true
 }
 
-/// HOCKET §9.3: the two layers' looks for one frame — nil when nothing is lit, the transport is stopped, or the part is off.
-func hocketStripLooks(_ s: EuclideousStripPlan, playing: Bool) -> (riff: HocketStripLayerLook?, notes: HocketStripLayerLook?) {
-    guard playing, let live = s.hocketLive, s.hocketRules.contains(where: { $0.isLit }) else { return (nil, nil) }
-    let riff = s.riffPartOn ? hocketStripLayerLook(lane: s.lane, view: hocketLivePartView(lane: s.lane, notes: false, rules: s.hocketRules, live: live)) : nil
-    let notes = s.notesPartOn ? hocketStripLayerLook(lane: s.lane, view: hocketLivePartView(lane: s.lane, notes: true, rules: s.hocketRules, live: live)) : nil
-    return (riff, notes)
-}
-/// The colour a strike's flash and glow take: the lane's own `tint` unless the strike's notes left on ANOTHER lane's output — then that lane's lane100 (HOCKET §9.3).
+/// The colour a strike's flash and glow take: the lane's own `tint` unless the strike's notes left on ANOTHER lane's output — then that lane's lane100.
 private func flashTint(_ d: EuclideousStripFrameInput, _ strike: EuclideousStripTileStrike?) -> Color {
     guard let strike else { return d.tint }
-    let lane = hocketFlashLane(ownLane: d.ownLane, dest: strike.dest)
-    return lane == d.ownLane ? d.tint : Color(h: HocketPalette.lane100(lane).hex)
+    let lane = euclideousStrikeFlashLane(ownLane: d.ownLane, dest: strike.dest)
+    return lane == d.ownLane ? d.tint : Color(h: FourfoldPalette.lane100(lane).hex)
 }
 
 private func stripFont(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .monospaced) }
@@ -205,20 +192,17 @@ func drawEuclideousStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripFrame
     for i in 0..<n where d.riffShown && i < d.hits.count {
         if d.hits[i].swapChip != nil { continue }   // DRUM SWAP VISUAL §2.3: the second-drum chip takes the slot — the riff chip isn't drawn for this hit
         guard let chip = d.hits[i].chip else { continue }
-        let isCurrent = d.current == i && !chip.hollow && !chip.grey && d.riffLook?.hollow != true
-        let riffRests = d.riffLook?.hollow == true                                            // HOCKET §9.3: a resting layer's marks are hollow and don't flash
-        let strike = (i < d.riffStrikes.count && !riffRests) ? d.riffStrikes[i] : nil
+        let isCurrent = d.current == i && !chip.hollow && !chip.grey
+        let strike = i < d.riffStrikes.count ? d.riffStrikes[i] : nil
         let flash = flashTint(d, strike)
         let env = strike.map { euclideousPulseEnvelopes(velocity: $0.velocity, seconds: $0.seconds, scale: d.scale) } ?? .none
         let look = euclideousStripChipLook(env, scale: d.scale, reduceMotion: d.reduceMotion)
         let frame = euclideousStripChipFrame(column: d.frames[i].column, rank: chip.rank).offsetBy(dx: 0, dy: look.dip)
         let shape = RoundedRectangle(cornerRadius: M.chipRadius).path(in: frame)
         // RIFF MAP (2026-11-10): every chip wears the colour of the grid cell it plays — `riffMapColour(label column, drawn rank)`; the riff-off grey stays; the lane colour is the current chip's ring only
-        let paint = euclideousStripChipPaint(chip: chip, isCurrent: isCurrent, riffRests: riffRests)
+        let paint = euclideousStripChipPaint(chip: chip, isCurrent: isCurrent)
         let chipColour = P.colour(paint.colour), labelColour = P.colour(paint.label)
-        if riffRests {
-            ctx.stroke(RoundedRectangle(cornerRadius: M.chipRadius - 0.75).path(in: frame.insetBy(dx: 0.75, dy: 0.75)), with: .color(chipColour), lineWidth: HocketStripLayerLook.hollowWidth)
-        } else if chip.hollow {
+        if chip.hollow {
             let outline = RoundedRectangle(cornerRadius: M.chipRadius).path(in: frame.insetBy(dx: 0.5, dy: 0.5))
             if look.glowAlpha > 0.01 {
                 ctx.drawLayer { layer in
@@ -244,7 +228,7 @@ func drawEuclideousStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripFrame
         }
         // POLY RIFF: the other notes starting on this column — a plain chip at each one's height (no label, no flash: the main chip carries them)
         for extra in d.hits[i].extraRanks {
-            ctx.fill(RoundedRectangle(cornerRadius: M.chipRadius).path(in: euclideousStripChipFrame(column: d.frames[i].column, rank: extra).offsetBy(dx: 0, dy: look.dip)), with: .color(riffRests ? Color.clear : P.colour(.map(riffMapColour(column: chip.column, rank: extra)))))
+            ctx.fill(RoundedRectangle(cornerRadius: M.chipRadius).path(in: euclideousStripChipFrame(column: d.frames[i].column, rank: extra).offsetBy(dx: 0, dy: look.dip)), with: .color(P.colour(.map(riffMapColour(column: chip.column, rank: extra)))))
         }
         if euclideousStripShowsChipLabel(columnWidth: d.frames[i].column.width) {
             let text = Text("\(chip.column)").font(stripFont(M.chipLabelSize)).foregroundColor(labelColour)
@@ -281,8 +265,7 @@ func drawEuclideousStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripFrame
         let k = d.hits[i].key
         let plays = k?.plays ?? false
         let shape = RoundedRectangle(cornerRadius: M.keyRadius).path(in: key)
-        let notesRest = d.notesLook?.hollow == true                                           // HOCKET §9.3: a resting layer's keys are hollow and don't flash
-        let strike = (i < d.noteStrikes.count && !notesRest) ? d.noteStrikes[i] : nil
+        let strike = i < d.noteStrikes.count ? d.noteStrikes[i] : nil
         let flash = flashTint(d, strike)
         let env = strike.map { euclideousPulseEnvelopes(velocity: $0.velocity, seconds: $0.seconds, scale: d.scale) } ?? .none
         let look = euclideousStripKeyLook(env, scale: d.scale, reduceMotion: d.reduceMotion)
@@ -293,12 +276,8 @@ func drawEuclideousStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripFrame
                 layer.fill(RoundedRectangle(cornerRadius: M.keyRadius + 1).path(in: key.insetBy(dx: -1, dy: -1)), with: .color(plays ? P.keyPlays : P.keyDark))
             }
         }
-        if notesRest {   // §9.3: hollow — a 1.5 pt outline in the key's usual (border) colour instead of its fill
-            ctx.stroke(RoundedRectangle(cornerRadius: M.keyRadius - 0.75).path(in: key.insetBy(dx: 0.75, dy: 0.75)), with: .color(plays ? P.keyPlaysBorder : P.keyDarkBorder), lineWidth: HocketStripLayerLook.hollowWidth)
-        } else {
-            ctx.fill(shape, with: .color(plays ? P.keyPlays : P.keyDark))
-            ctx.stroke(RoundedRectangle(cornerRadius: M.keyRadius - 0.5).path(in: key.insetBy(dx: 0.5, dy: 0.5)), with: .color(plays ? P.keyPlaysBorder : P.keyDarkBorder), lineWidth: 1)
-        }
+        ctx.fill(shape, with: .color(plays ? P.keyPlays : P.keyDark))
+        ctx.stroke(RoundedRectangle(cornerRadius: M.keyRadius - 0.5).path(in: key.insetBy(dx: 0.5, dy: 0.5)), with: .color(plays ? P.keyPlaysBorder : P.keyDarkBorder), lineWidth: 1)
         if look.ringAlpha > 0.01 {
             ctx.stroke(RoundedRectangle(cornerRadius: M.keyRadius - 0.75).path(in: key.insetBy(dx: 0.75, dy: 0.75)), with: .color(flash.opacity(look.ringAlpha)), lineWidth: 1.5)
         }

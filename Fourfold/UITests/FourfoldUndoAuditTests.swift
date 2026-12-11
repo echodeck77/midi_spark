@@ -23,7 +23,7 @@ struct UndoProbeReading {
     var voices: Int { Int(kv["voices"] ?? "") ?? -1 }
     var lanes: String { kv["lanes"] ?? "?" }
     var play: String { kv["play"] ?? "?" }
-    static let partNames = ["lines", "riff", "resetSpanBars", "keyRoot", "keyType", "chordSets", "activeChordSet", "noteSource", "sourcePlan", "riffs", "activeRiff", "lanesSeq", "riffsSeq", "fx", "holdLatchMode", "hocketRules", "emitterRatchets", "riffPoly", "polyRiff", "canonUnit"]
+    static let partNames = ["lines", "riff", "resetSpanBars", "keyRoot", "keyType", "chordSets", "activeChordSet", "noteSource", "sourcePlan", "riffs", "activeRiff", "lanesSeq", "riffsSeq", "fx", "holdLatchMode", "emitterRatchets", "riffPoly", "polyRiff", "canonUnit"]
     var parts: [String] { (kv["parts"] ?? "").split(separator: ",").map(String.init) }
     /// Which snapshot fields differ from `other` — so a failing hash says WHAT is different.
     func differingParts(from other: UndoProbeReading) -> [String] { zip(parts, other.parts).enumerated().filter { $0.element.0 != $0.element.1 }.map { Self.partNames[$0.offset] } }
@@ -506,8 +506,7 @@ final class FourfoldUndoAuditTests: XCTestCase {
     }
 
     // HOCKET RETIRED (2026-11-17, Paul: "I now achieve the same thing with ALT"): the pop-up undo-audit is removed — there
-    // is no button to open it. `hocketRules` stays in the undo snapshot (it round-trips, always empty now), so the snapshot-
-    // shape tripwire in UndoAuditTests is unaffected.
+    // is no button to open it. HOCKET REMOVED (2026-12-11): `hocketRules` left the undo snapshot too.
 
     func testLock_UndoNeverCreatesAnInconsistencyWithALockedLanePresent() {
         launch()

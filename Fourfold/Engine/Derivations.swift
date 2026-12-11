@@ -2098,7 +2098,7 @@ func euclideousEffectiveLine(_ lines: [EuclidLine], _ lane: Int) -> EuclidLine {
 /// scan down (`cycleLen·4 + 16`, the same cap the walk's own `euclideousWalkScanHits` uses); nil = no hit yet (before the first, or a
 /// pattern with no hits). Musical-tick space (the caller maps real→musical once, as the Router does). Allocation-free (reads the clock's
 /// own fixed `buf`). `euclideousLaneChainTick(...).rawIsHit` is the SAME hit test the walk mirror and the Router run (`euclideousWalkTick`).
-@inline(__always) func euclideousClockLatestHitTick(_ c: HocketLaneClock, musicalBeat: Double) -> Int64? {
+@inline(__always) func euclideousClockLatestHitTick(_ c: EuclideousLaneClock, musicalBeat: Double) -> Int64? {
     guard c.valid, c.sub > 0, c.n > 0 else { return nil }
     let k0 = Int64((musicalBeat / c.sub + 1e-9).rounded(.down))
     let cap = Int64(c.cycleLen * 4 + 16)
@@ -2117,7 +2117,7 @@ func euclideousEffectiveLine(_ lines: [EuclidLine], _ lane: Int) -> EuclidLine {
 /// treatment). Depth ≤ 3 (§1.2/§7.2). Pure, allocation-free — reads the per-lane CLOCKS captured in the pre-pass (fixed storage; the
 /// clock's own `riffSource` carries the chain). Source FILL is NOT reflected (§7.4 fallback — statelessness, §15.2). `euclideousRiffColumn`
 /// on the clock's walk values is the SAME call the Router makes at 4186, so a reader can never drift from what an own lane would play.
-func euclideousRiffSourceColumn(clocks: [HocketLaneClock], lane: Int, beat b: Double, depth: Int = 0) -> Int? {
+func euclideousRiffSourceColumn(clocks: [EuclideousLaneClock], lane: Int, beat b: Double, depth: Int = 0) -> Int? {
     guard depth < 3, lane >= 0, lane < clocks.count else { return nil }
     let c = clocks[lane]
     guard let hitTick = euclideousClockLatestHitTick(c, musicalBeat: b) else { return nil }   // §7.3 none
@@ -2132,7 +2132,7 @@ func euclideousRiffSourceColumn(clocks: [HocketLaneClock], lane: Int, beat b: Do
 /// EARLIER reader hit whose BORROWED column has a note — not the reader's own walk (which is inert). Scans the reader's own hit schedule
 /// (its captured clock) backward from `thisBeat`, taking `position(source, that hit's beat)` for each, and reads the rank at `thisBeat`
 /// (the current grid, as the own-lane REPEAT does). Pure, allocation-free. nil ⇒ nothing to repeat ⇒ the caller rests (SKIP), §6.2.
-func euclideousReaderRepeatLookback(clocks: [HocketLaneClock], readerLane: Int, source: Int, thisBeat: Double,
+func euclideousReaderRepeatLookback(clocks: [EuclideousLaneClock], readerLane: Int, source: Int, thisBeat: Double,
                                     rankAt: (_ column: Int, _ beat: Double) -> Int) -> (column: Int, rank: Int)? {
     guard readerLane >= 0, readerLane < clocks.count else { return nil }
     let c = clocks[readerLane]
@@ -10809,7 +10809,7 @@ struct EuclideousPulseStrike: Equatable { var onsetBeat: Double; var onsetAt: Do
     var cellColumn: Int8 = -1
     /// The comet tile this strike belongs to, resolved ONCE (`EuclideousPulseFeed.resolveTiles`) for the lane geometry `tileKey` names — the chain-aware mapping is not free, so it is not redone every frame. -1 = not resolved yet.
     var tile: Int16 = -1; var tileKey: Int = 0
-    /// HOCKET §9.3: the output (bus 0…7) each layer's notes left on — the lane's own unless a lit rule moved them; −1 = the event doesn't say (the strip then flashes in the lane's own colour).
+    /// The output (bus 0…7) each layer's notes left on — the part's own; −1 = the event doesn't say (the strip then flashes in the lane's own colour).
     var riffDest: Int8 = -1, notesDest: Int8 = -1
     /// EMITTER RATCHET §3.10: the hit's RATCHED (low nibble) and MISSED (high nibble) outputs, bit 0…3 = A…D — what the RATCH tab's toggles and strips flare on. 0 for a hit no output ratcheted or missed.
     var emitMasks: UInt8 = 0 }   // `rank` / `column`: the riff-grid row and column the engine reports for this hit (REPEAT's rank is the repeated note's); -1 = none
@@ -11024,18 +11024,17 @@ func euclideousStripColumnLook(kind: EuclideousStripColumnKind, tone: Euclideous
 struct EuclideousStripChip: Equatable { var rank: Int; var column: Int; var hollow: Bool; var grey: Bool }
 /// RIFF MAP §2: what a colour slot of a chip holds — the map colour of the cell it names, the riff-off grey, or the strip's ink.
 enum EuclideousStripChipColour: Equatable { case map(EuclideousRGB), grey, ink }
-/// RIFF MAP §2: how a chip is drawn and in what colours. `filled` = a solid chip (label in ink); `dashed` = REPEAT's hollow chip (a 1 pt dashed stroke, 3 on 2 off); `resting` = a HOCKET-resting layer's outline. The colour is the cell the chip plays —
+/// RIFF MAP §2: how a chip is drawn and in what colours. `filled` = a solid chip (label in ink); `dashed` = REPEAT's hollow chip (a 1 pt dashed stroke, 3 on 2 off). The colour is the cell the chip plays —
 /// `riffMapColour(column: the column the label shows, rank: the rank the height is drawn at)`, one rule for all of them — except a riff-off chip, which stays grey. `currentRing` = the lane-colour ring round the lane's current chip.
 struct EuclideousStripChipPaint: Equatable {
-    enum Shape: Equatable { case filled, dashed, resting }
+    enum Shape: Equatable { case filled, dashed }
     var shape: Shape
-    var colour: EuclideousStripChipColour   // the fill (filled) or the stroke (dashed / resting)
+    var colour: EuclideousStripChipColour   // the fill (filled) or the stroke (dashed)
     var label: EuclideousStripChipColour
     var currentRing: Bool
 }
-func euclideousStripChipPaint(chip: EuclideousStripChip, isCurrent: Bool, riffRests: Bool) -> EuclideousStripChipPaint {
+func euclideousStripChipPaint(chip: EuclideousStripChip, isCurrent: Bool) -> EuclideousStripChipPaint {
     let base: EuclideousStripChipColour = chip.grey ? .grey : .map(riffMapColour(column: chip.column, rank: chip.rank))
-    if riffRests { return EuclideousStripChipPaint(shape: .resting, colour: base, label: base, currentRing: false) }
     // STACK GRID LIVE §3.2 (Paul 2026-11-10): a REPEAT's hollow chip CAN be the current chip and carries the ring — the strip and the STACK grid stay one state. (A SKIP rest has no chip; a grey riff-off chip never rings.)
     if chip.hollow { return EuclideousStripChipPaint(shape: .dashed, colour: base, label: base, currentRing: isCurrent && !chip.grey) }
     return EuclideousStripChipPaint(shape: .filled, colour: base, label: .ink, currentRing: isCurrent && !chip.grey)
@@ -12103,145 +12102,10 @@ func euclideousRestartTileCellWidth(count: Int, width: CGFloat) -> CGFloat {
 }
 
 
-// MARK: - HOCKET (ferry 2026-10-27) §6 — the turn function
-// PURE, allocation-free, safe on the render thread. The Router (per note-on) and every display (the pop-up's live chips, the cycle strip's ring, the lane cards' glyphs, the strip's flash) call THESE and nothing else: there is no second
-// derivation of "which turn is it" or "where does this note leave". Outputs are BUS indices 0…7 here (`FourfoldPorts`: 0 = Emit Riff A … 7 = Emit Notes D); −1 means "nowhere".
-
-/// The names an output carries in HOCKET's own text (RED, BLUE, AMBER, GREEN — Paul, 2026-10-27). The outputs themselves are letter-named in AUM ("Emit Riff A"); these name the LANES by their colour.
-enum HocketLaneNames {
-    static let lane = ["RED", "BLUE", "AMBER", "GREEN"]
-    static func name(lane l: Int) -> String { l >= 0 && l < lane.count ? lane[l] : "?" }
-    /// "RED RIFF", "BLUE NOTES" … for a bus 0…7.
-    static func output(bus: Int) -> String { bus >= 0 && bus < 8 ? "\(lane[bus / 2]) \(bus % 2 == 0 ? "RIFF" : "NOTES")" : "?" }
-}
-
-struct HocketTurn: Equatable {
-    var isAlt = false
-    var k: Int64 = 0            // §6.3's ALT turn index, floor((x + offset) ÷ L)
-}
-/// §6.3 — with L = mainLen + altLen the turn at count `x` is ALT when (x + offset) mod L ≥ mainLen.
-@inline(__always) func hocketTurn(x: Int64, offset: Int, mainLen: Int, altLen: Int) -> HocketTurn {
-    let L = Int64(max(1, mainLen + altLen))
-    let s = max(0, x) + Int64(max(0, offset))
-    let k = floorDiv(s, L)
-    return HocketTurn(isAlt: s - k * L >= Int64(mainLen), k: k)
-}
-/// The cycle strip's cell shape (§4.6): cell i (from 0) is an ALT cell when (i + offset) mod L ≥ mainLen.
-@inline(__always) func hocketCycleCellIsAlt(_ i: Int, offset: Int, mainLen: Int, altLen: Int) -> Bool {
-    let L = max(1, mainLen + altLen)
-    return (i + offset) % L >= mainLen
-}
-
-/// PASS THE LINE: the ALT output MAIN position `i` passes to this turn (−1 = nowhere: ALT empty). TOGETHER ⇒ ALT[i mod n]; ROTATE ⇒ ALT[(i + k) mod n].
-/// The ALT positions (indices into the ALT group) that MAIN position `i`'s line reaches, as a bit set (bit j = ALT[j]), for `m` MAIN and `n` ALT outputs. **TOGETHER** pairs by order (MAIN i → ALT[i mod n]) AND lets the extra ALT outputs share
-/// the MAIN lines when MAIN has fewer outputs than ALT (every ALT j also receives MAIN[j mod m]), so one line passed to two ALT outputs comes out of both, while a crossing (MAIN A, B → ALT B, A) still pairs one to one. **ROTATE** sends it to ONE
-/// ALT output a turn: ALT[(i + k) mod n]. (Paul, 2026-10-27: "TOGETHER = all at once, ROTATE = one at a time".) The ONE definition: the engine, the live chips, the glyph states and the ROUTES text all read it.
-@inline(__always) func hocketPassAltPositions(mainIndex i: Int, mainCount m: Int, altCount n: Int, rotate: Bool, k: Int64) -> UInt8 {
-    guard n > 0, m > 0 else { return 0 }
-    if rotate { return UInt8(1) << UInt8(Int((Int64(i) + k) % Int64(n))) }
-    var bits = UInt8(1) << UInt8(i % n)
-    for j in 0..<n where j % m == i { bits |= UInt8(1) << UInt8(j) }
-    return bits
-}
-/// The outputs (a bit set of buses) MAIN position `i`'s line leaves on this ALT turn.
-@inline(__always) func hocketPassTargets(mainIndex i: Int, rule: HocketRuleSnap, turn: HocketTurn) -> UInt8 {
-    let n = rule.alt.count
-    guard n > 0 else { return 0 }
-    let pos = hocketPassAltPositions(mainIndex: i, mainCount: rule.main.count, altCount: n, rotate: rule.rotate, k: turn.k)
-    var m: UInt8 = 0
-    for j in 0..<n where pos & (UInt8(1) << UInt8(j)) != 0 { m |= UInt8(1) << UInt8(rule.alt[j]) }
-    return m
-}
-/// The FIRST output MAIN position `i`'s line leaves on (the lowest bus), −1 when none.
-@inline(__always) func hocketPassTarget(mainIndex i: Int, rule: HocketRuleSnap, turn: HocketTurn) -> Int {
-    let m = hocketPassTargets(mainIndex: i, rule: rule, turn: turn)
-    return m == 0 ? -1 : m.trailingZeroBitCount
-}
-/// Which outputs receive a line this turn (bit b = bus b): PASS THE LINE on an ALT turn, every ALT output some MAIN output passes to.
-func hocketReceivers(rule: HocketRuleSnap, turn: HocketTurn) -> UInt8 {
-    guard rule.mode == .pass, turn.isAlt else { return 0 }
-    var m: UInt8 = 0
-    for i in 0..<rule.main.count { m |= hocketPassTargets(mainIndex: i, rule: rule, turn: turn) }
-    return m
-}
-/// The SOURCE of the line output `o` receives this turn — the first MAIN output, in group order, that passes to it; −1 when none does.
-func hocketCarriedSource(by o: Int, rule: HocketRuleSnap, turn: HocketTurn) -> Int {
-    guard rule.mode == .pass, turn.isAlt, o >= 0, o < 8 else { return -1 }
-    for i in 0..<rule.main.count where hocketPassTargets(mainIndex: i, rule: rule, turn: turn) & (UInt8(1) << UInt8(o)) != 0 { return rule.main[i] }
-    return -1
-}
-/// §6.5 — for one note of output `o` (a member of `rule`), the OUTPUTS it leaves on (a bit set of buses; 0 = none, silent here and on ALL). One output unless a PASS fans the line out to several ALT outputs.
-func hocketOutputs(for o: Int, rule: HocketRuleSnap, turn: HocketTurn) -> UInt8 {
-    let own = UInt8(1) << UInt8(o)
-    let mainIndex = rule.main.index(of: o), inAlt = rule.alt.contains(bus: o)
-    switch rule.mode {
-    case .swap:
-        if mainIndex != nil && inAlt { return own }                     // in both groups: it always plays
-        if !turn.isAlt { return mainIndex != nil ? own : 0 }
-        if !rule.rotate { return inAlt ? own : 0 }
-        let n = rule.alt.count
-        guard n > 0 else { return 0 }
-        return rule.alt[Int(turn.k % Int64(n))] == o ? own : 0
-    case .pass:
-        if !turn.isAlt { return own }
-        if let i = mainIndex { return hocketPassTargets(mainIndex: i, rule: rule, turn: turn) }
-        // an ALT-only output: silent while it carries a line under REPLACE, otherwise it plays its own part
-        if inAlt, rule.replace, hocketReceivers(rule: rule, turn: turn) & own != 0 { return 0 }
-        return own
-    }
-}
-/// The single output a note of `o` leaves on, for the displays that draw one: its own when it still sounds there, else the first destination; −1 for none.
-func hocketOutput(for o: Int, rule: HocketRuleSnap, turn: HocketTurn) -> Int {
-    let m = hocketOutputs(for: o, rule: rule, turn: turn)
-    if m == 0 { return -1 }
-    return m & (UInt8(1) << UInt8(o)) != 0 ? o : m.trailingZeroBitCount
-}
-/// §8.1 — which chips are heard NOW (bit b = bus b): MAIN's grid on a MAIN turn; on an ALT turn ALT's (SWAP: every ALT chip, or ALT[k mod n] under ROTATE; PASS: the ALT chips receiving a line). An output in both
-/// groups is live in each group whose turn it is.
-func hocketLiveChips(rule: HocketRuleSnap, turn: HocketTurn) -> (main: UInt8, alt: UInt8) {
-    guard !turn.isAlt else {
-        switch rule.mode {
-        case .pass: return (0, hocketReceivers(rule: rule, turn: turn))
-        case .swap:
-            if !rule.rotate { return (0, rule.alt.mask) }
-            let n = rule.alt.count
-            return (0, n > 0 ? UInt8(1) << UInt8(rule.alt[Int(turn.k % Int64(n))]) : 0)
-        }
-    }
-    return (rule.main.mask, 0)
-}
-
-/// The turn in force for each rule, plus whether any of it is live (the transport runs). Stopped ⇒ every part is playing.
-struct HocketTurns: Equatable {
-    var t0 = HocketTurn(), t1 = HocketTurn(), t2 = HocketTurn(), t3 = HocketTurn()
-    var running = false
-    subscript(i: Int) -> HocketTurn {
-        get { switch i { case 0: return t0; case 1: return t1; case 2: return t2; default: return t3 } }
-        set { switch i { case 0: t0 = newValue; case 1: t1 = newValue; case 2: t2 = newValue; default: t3 = newValue } }
-    }
-}
-/// §9.1 — the one hocket state of a lane's riff or notes part (its output `bus`) for the turn in force now. `away` names the destination BUS (its lane is the away lane); `carrying` names the SOURCE bus of the line the part's
-/// own output receives (−1 = none) — independent of `play`, so a crossing is `away` and carrying at once.
-struct HocketPartView: Equatable {
-    enum Play: Equatable { case playing, resting, away(bus: Int) }
-    var play: Play = .playing
-    var carrying = -1
-}
-func hocketPartView(bus o: Int, rules: HocketRulesSnap, turns: HocketTurns) -> HocketPartView {
-    var v = HocketPartView()
-    guard turns.running, o >= 0, o < 8 else { return v }
-    let ri = Int(rules.ruleOfBus[o])
-    guard ri >= 0 else { return v }
-    let rule = rules[ri], turn = turns[ri]
-    let dest = hocketOutput(for: o, rule: rule, turn: turn)
-    v.play = dest < 0 ? .resting : (dest == o ? .playing : .away(bus: dest))
-    v.carrying = hocketCarriedSource(by: o, rule: rule, turn: turn)
-    return v
-}
-
+// MARK: - ANSWER TRADE velocity (HOCKET §6.6's passed-note rule, kept for TRADE when HOCKET was removed 2026-12-11)
 /// §6.6 — a passed note's velocity: its per-hit velocity (`fxVel`: the FX VEL cell the hit carries, nil when none) under the DESTINATION part's MIX VEL in place of the source pad's. MIX VEL is the BASE a hit's own velocity
 /// replaces, so a hit with no FX VEL cell takes the destination pad's value and an FX-VEL accent travels as its absolute value (notes layer: the cell plus that pad's offset from the riff pad, as `euclideousFXLitVelocity` has it).
-func hocketPassedVelocity(fxVel: Int?, destNotes: Bool, destVelocityAbsolute: Int, destNotesVelocity: Int) -> UInt8 {
+func euclideousTradeVelocity(fxVel: Int?, destNotes: Bool, destVelocityAbsolute: Int, destNotesVelocity: Int) -> UInt8 {
     let riffPad = max(1, min(127, destVelocityAbsolute))
     if destNotes {
         let notesPad = max(1, min(127, destNotesVelocity))
@@ -12250,10 +12114,10 @@ func hocketPassedVelocity(fxVel: Int?, destNotes: Bool, destVelocityAbsolute: In
     return fxVel.map { UInt8(max(1, min(127, $0))) } ?? UInt8(riffPad)
 }
 
-// MARK: - HOCKET §6.2 — the count x
+// MARK: - LANE CLOCK — one lane's window rhythm, captured by the Router's clock pre-pass (AVOID source, RIFF SOURCE chain, TUTTI)
 /// One reference lane's rhythm as `runEuclidLine` just built it for the window — exactly the arguments its own per-tick core is called with, so the count is the lane's own `ord` / `cy`, never a second derivation.
 /// The Router keeps eight of these (lane × lock-split segment) in preallocated storage and fills them in place (`capture`); a display builds its own.
-struct HocketLaneClock {
+struct EuclideousLaneClock {
     var valid = false
     var buf = [Bool](repeating: false, count: 32)         // the lane's hit cells (tick space when the lane has timing, else the n-step buffer)
     var delay = [Double](repeating: 0, count: 32)         // a hit's delay (steps into its cell), when `hasTiming`
@@ -12265,7 +12129,7 @@ struct HocketLaneClock {
     var legacySpanBeats = 0.0
     // RIFF SOURCE ferry (2026-11-22): the lane's riff WALK values, captured so a reader can compute the column this lane's hit read
     // (`euclideousRiffColumn`) without rebuilding anything. Defaults = MONO forward, so a clock captured by a non-riff-source caller
-    // (HOCKET / AVOID / TUTTI) is unchanged. `riffSource` = this lane's resolved riffSourceLane (−1 = own) so the chain is self-contained.
+    // (AVOID / TUTTI) is unchanged. `riffSource` = this lane's resolved riffSourceLane (−1 = own) so the chain is self-contained.
     var riffDir: RiffDir = .forward
     var riffLength = 8, riffStride = 1, riffRotate = 0, riffEvery = 1, riffColumns = 8
     var riffSeed: UInt64 = 0
@@ -12284,18 +12148,6 @@ struct HocketLaneClock {
     mutating func captureRiff(dir: RiffDir, length: Int, stride: Int, rotate: Int, every: Int, columns: Int, seed: UInt64, source: Int) {
         riffDir = dir; riffLength = max(1, length); riffStride = stride; riffRotate = rotate; riffEvery = max(1, every); riffColumns = columns; riffSeed = seed; riffSource = source
     }
-}
-/// The reference lane's counts at the musical beat `m`. HITS: its pattern hits since its rhythm origin, up to and including this moment, minus one — counted before LANES, solo, the mask or FX act on them (a muted hit still moves
-/// it) — and 0 before its first hit. A hit delayed into its cell (OFFSET's fraction / fine TILT) counts only once its own time has come. PASSES: its pass index from the same origin (0 in the first pass). A rhythm restart zeroes both.
-func hocketLaneCounts(_ c: HocketLaneClock, atMusicalBeat m: Double) -> (hit: Int64, pass: Int64) {
-    guard c.valid, c.sub > 0 else { return (0, 0) }
-    let f = m / c.sub + 1e-9
-    let tick = Int64(f.rounded(.down))
-    let info = euclideousLaneChainTick(buf: c.buf, n: c.n, dir: c.dir, cycleLen: c.cycleLen, sub: c.sub, tick: tick, chains: c.chains,
-                                       legacySpanBeats: c.legacySpanBeats, advanceStep: false)
-    var ord = info.ord
-    if info.rawIsHit, c.hasTiming, info.raw >= 0, info.raw < c.delay.count, c.delay[info.raw] > f - Double(tick) + 1e-9 { ord -= 1 }
-    return (max(0, ord), max(0, info.cy))
 }
 /// CC SLOTS (2026-11-12; 4 slots 2026-11-13) §2.1: the lane (1…4) driving emitter `x`'s slot `s`. A set `driverLane` wins; otherwise AUTO —
 /// the only lane routed to the emitter if exactly one is, else slot+1 (a→1, b→2, c→3, d→4). `laneRoutes[lane]` bit x = that
@@ -12362,30 +12214,12 @@ func euclideousCCPageLayout(box: CGSize) -> EuclideousCCPageLayout {
 }
 extension EuclideousCCPageLayout { static let gridRowsFloor = "ccGridRows" }
 
-/// CC tab RAMP (2026-11-09): how many rhythm hits the clock's lane has in one pass (lap) — the same count `runEuclidLine` calls `cycleHits`, read from the captured window clock so another lane's pass length can be asked of it.
-func hocketLaneCycleHits(_ c: HocketLaneClock) -> Int {
-    guard c.valid, c.n > 0 else { return 1 }
-    var hits = 0, s = 0
-    while s < c.cycleLen { if c.buf[euclidReadIndex(s, n: c.n, dir: c.dir)] { hits += 1 }; s += 1 }
-    return max(1, hits)
-}
-/// §6.2 — a rule's count at the musical beat `m`. STEPS and BARS read the page clock from beat 0 (a sixteenth = 0.25 beat; a bar = the host's `beatsPerBar`); HITS and PASSES read the reference lane's clock (`nil` — a lane that
-/// isn't running this window — holds the count at 0).
-func hocketCount(unit: HocketUnit, clock: HocketLaneClock?, atMusicalBeat m: Double, beatsPerBar: Double) -> Int64 {
-    switch unit {
-    case .steps: return max(0, Int64((m / 0.25 + 1e-9).rounded(.down)))
-    case .bars: return beatsPerBar > 0 ? max(0, Int64((m / beatsPerBar + 1e-9).rounded(.down))) : 0
-    case .hits: return clock.map { hocketLaneCounts($0, atMusicalBeat: m).hit } ?? 0
-    case .passes: return clock.map { hocketLaneCounts($0, atMusicalBeat: m).pass } ?? 0
-    }
-}
-
 /// LISTEN AVOID (2026-11-06, Paul): is the SOURCE lane playing at musical beat `b` — is the STEP (cell) `b` lands in a rhythm hit? The AVOID hole-punch asks this of its SOURCE lane's captured clock with THIS lane's strike time, and silences the
 /// whole hit when the answer is yes: a lane that avoids a 16-of-16 lane is silent, whatever the two lanes' rates, TILT or offsets (the old rule — the source must strike at exactly `b` — let a hit that fell BETWEEN the source's steps, or
 /// beside a ratchet repeat, through). A hit's OFFSET-fraction / fine-TILT delay never leaves its own cell (§5.2), so the step is the unit: the source counts as playing for the whole of a step that holds a hit, wherever in the step the hit is struck.
-/// For two lanes at the same rate this is exactly the old same-instant rule. Reuses the SAME per-tick core (`euclideousLaneChainTick`) `runEuclidLine` and `hocketLaneCounts` call, so it cannot drift from the source's real schedule; it reads
+/// For two lanes at the same rate this is exactly the old same-instant rule. Reuses the SAME per-tick core (`euclideousLaneChainTick`) `runEuclidLine` calls, so it cannot drift from the source's real schedule; it reads
 /// the source's pattern, not a captured hit list, so a step that began in an earlier window still counts. `tol` (1e-6 of a step) only decides which side of a step boundary a float-noisy beat belongs to. Allocation-free.
-func euclideousLaneClockStepIsHit(_ c: HocketLaneClock, atBeat b: Double, tol: Double = 1e-6) -> Bool {
+func euclideousLaneClockStepIsHit(_ c: EuclideousLaneClock, atBeat b: Double, tol: Double = 1e-6) -> Bool {
     guard c.valid, c.sub > 0, b >= -tol else { return false }
     let tick = Int64((b / c.sub + tol).rounded(.down))
     return euclideousLaneChainTick(buf: c.buf, n: c.n, dir: c.dir, cycleLen: c.cycleLen, sub: c.sub, tick: tick,
@@ -12396,9 +12230,9 @@ func euclideousLaneClockStepIsHit(_ c: HocketLaneClock, atBeat b: Double, tol: D
 /// source strikes at the SAME INSTANT. A hit's OFFSET-fraction / fine-TILT delay never leaves its own cell (§5.2), so the only
 /// candidate is the cell `b` lands in; we read that tick's hit flag and confirm its delayed onset equals `b`. `tol` is 1e-6 beat
 /// (≈0.5 µs at 120 BPM) — strict "same instant", so two lanes merely in adjacent sub-steps or micro-offset never match.
-/// Reuses the SAME per-tick core (`euclideousLaneChainTick`) `runEuclidLine` and `hocketLaneCounts` call, so it cannot drift from
+/// Reuses the SAME per-tick core (`euclideousLaneChainTick`) `runEuclidLine` calls, so it cannot drift from
 /// the source's real schedule. Allocation-free.
-func euclideousLaneClockStrikesAt(_ c: HocketLaneClock, onsetBeat b: Double, tol: Double = 1e-6) -> Bool {
+func euclideousLaneClockStrikesAt(_ c: EuclideousLaneClock, onsetBeat b: Double, tol: Double = 1e-6) -> Bool {
     guard c.valid, c.sub > 0, b >= -tol else { return false }
     let f = b / c.sub
     let tick = Int64((f + tol).rounded(.down))
@@ -12410,11 +12244,11 @@ func euclideousLaneClockStrikesAt(_ c: HocketLaneClock, onsetBeat b: Double, tol
 }
 
 /// EMITTER CC (CC tab, slice D 2026-11-08): the lane's next AUDIBLE hit strictly after musical beat `t`, read from its captured window clock. The CC tab's gap (for GLIDE / FALL) is the time to the next hit ON THE EMITTER, merged across every lane
-/// routed to it — each lane answers for itself and the Router takes the earliest. Where a hit falls is the SAME arithmetic the engine strikes by (the tick's start plus the hit's OFFSET / fine-TILT delay, `HocketLaneClock.delay`), `advOrd` is the
+/// routed to it — each lane answers for itself and the Router takes the earliest. Where a hit falls is the SAME arithmetic the engine strikes by (the tick's start plus the hit's OFFSET / fine-TILT delay, `EuclideousLaneClock.delay`), `advOrd` is the
 /// riff walk's ordinal at that hit (`advanceStep` is the lane's ADV STEP flag, so the predicted riff column is the real one, ADV STEP included), and a hit the lane's own LANES-mute cells silence is skipped (a silent hit is not a hit on the emitter).
 /// `muteCells` 0xFFFF / any `muteUnitBeats` = never muted. Scans at most `capTicks` ticks (nil past them). `tol` (1e-6 beat) keeps a hit AT `t` — the one that is firing now, or another lane's simultaneous one — from counting as "next". Allocation-free.
 struct EuclideousClockNextHit: Equatable { var beat: Double; var advOrd: Int64 }
-func euclideousClockNextAudibleHit(_ c: HocketLaneClock, afterBeat t: Double, advanceStep: Bool, muteCells: UInt16, muteUnitBeats: Double, capTicks: Int, tol: Double = 1e-6) -> EuclideousClockNextHit? {
+func euclideousClockNextAudibleHit(_ c: EuclideousLaneClock, afterBeat t: Double, advanceStep: Bool, muteCells: UInt16, muteUnitBeats: Double, capTicks: Int, tol: Double = 1e-6) -> EuclideousClockNextHit? {
     guard c.valid, c.sub > 0, capTicks > 0, t >= -tol else { return nil }
     let t0 = Int64((t / c.sub + 1e-9).rounded(.down))
     var k: Int64 = 0
@@ -12434,87 +12268,27 @@ func euclideousClockNextAudibleHit(_ c: HocketLaneClock, afterBeat t: Double, ad
     return nil
 }
 
-// MARK: - HOCKET (ferry 2026-10-27) — the colours and VoiceOver words the lane glyphs still read (pure)
-// The HOCKET pop-up, its header button and their pure looks/frames/edits were removed 2026-12-09 (retired 2026-11-17: "I now achieve the same thing with ALT").
+// MARK: - FOURFOLD COLOURS (born as HOCKET's palette, 2026-10-27; HOCKET itself was removed 2026-12-11) — the lane colours and greys the cards, MIX and strips read (pure)
 
-struct HocketColor: Equatable {
+struct FourfoldColor: Equatable {
     var hex: UInt32
     var alpha: Double = 1
     init(_ hex: UInt32, _ alpha: Double = 1) { self.hex = hex; self.alpha = alpha }
 }
-enum HocketPalette {
-    static let ink = HocketColor(0x0D0F14), light = HocketColor(0xDFE3EA), text = HocketColor(0xF2F4F7), mid = HocketColor(0xAAB0BA), dim = HocketColor(0x8A909A)
-    static let plate = HocketColor(0x2A2D34), well = HocketColor(0x131519), group = HocketColor(0x22252C), sheet = HocketColor(0x1B1D23), sheetBorder = HocketColor(0x2E3138)
-    static let rule = HocketColor(0x262930), dashed = HocketColor(0x3A3E47), amber = HocketColor(0xFFB454)
-    static let takenFill = HocketColor(0x1F2127), takenText = HocketColor(0x6E727B), takenTag = HocketColor(0x4A4E57), altCell = HocketColor(0x454A55)
-    static let litFill = HocketColor(0xDFE3EA, 0.12)
+enum FourfoldPalette {
+    static let ink = FourfoldColor(0x0D0F14), light = FourfoldColor(0xDFE3EA), text = FourfoldColor(0xF2F4F7), mid = FourfoldColor(0xAAB0BA), dim = FourfoldColor(0x8A909A)
+    static let plate = FourfoldColor(0x2A2D34), well = FourfoldColor(0x131519), group = FourfoldColor(0x22252C), sheet = FourfoldColor(0x1B1D23), sheetBorder = FourfoldColor(0x2E3138)
+    static let rule = FourfoldColor(0x262930), dashed = FourfoldColor(0x3A3E47), amber = FourfoldColor(0xFFB454)
+    static let takenFill = FourfoldColor(0x1F2127), takenText = FourfoldColor(0x6E727B), takenTag = FourfoldColor(0x4A4E57), altCell = FourfoldColor(0x454A55)
+    static let litFill = FourfoldColor(0xDFE3EA, 0.12)
     /// The four lane colours — `EuclideousRingPalette.laneMark`'s hexes.
-    static let lane: [HocketColor] = [HocketColor(0xF25959), HocketColor(0x59BFF2), HocketColor(0xF2BF40), HocketColor(0x8CD973)]
-    static func lane100(_ l: Int) -> HocketColor { lane[max(0, min(3, l))] }
-    static func lane20(_ l: Int) -> HocketColor { HocketColor(lane100(l).hex, 0.2) }
+    static let lane: [FourfoldColor] = [FourfoldColor(0xF25959), FourfoldColor(0x59BFF2), FourfoldColor(0xF2BF40), FourfoldColor(0x8CD973)]
+    static func lane100(_ l: Int) -> FourfoldColor { lane[max(0, min(3, l))] }
+    static func lane20(_ l: Int) -> FourfoldColor { FourfoldColor(lane100(l).hex, 0.2) }
 }
 
-// ── §10 VoiceOver (U+2019 for apostrophes) ──────────────────────────────────────────────────────────────────────────────
-enum HocketAX {
-    /// §10.9 — the hocket state appended after "on" in a lane tab's / MIX pad's label: "resting" · "away on the blue lane" · "carrying the red lane’s line" · both for a crossing. nil when playing and not carrying.
-    static func partState(_ v: HocketPartView) -> String? {
-        var parts: [String] = []
-        switch v.play {
-        case .resting: parts.append("resting")
-        case .away(let bus): parts.append("away on the \(HocketLaneNames.name(lane: bus / 2).lowercased()) lane")
-        case .playing: break
-        }
-        if v.carrying >= 0 { parts.append("carrying the \(HocketLaneNames.name(lane: v.carrying / 2).lowercased()) lane\u{2019}s line") }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
-    }
-}
-
-// ── §9.2 the glyph, §9.3 the strip (pure: the painters read these and nothing else) ──────────────────────────────────────────
-/// What a lane's RIFF square / NOTES bar draws for its hocket state — on the tab row (clarity pass §2) and on the MIX pad label (§3.4), at the clarity pass's sizes. `partOff` is the tab's own on/off
-/// (`euclideousMixLayerIsOff`): an off part shows only the clarity pass's off look, hocket states don't apply (9.1). A muted or solo-silenced lane is NOT off here — it keeps drawing its hocket state under the 42 % dim (9.4).
-struct HocketGlyphSpec: Equatable {
-    enum Body: Equatable {
-        case offLook                  // the clarity pass's: a 1.5 pt #AAB0BA outline, the label and glyph at 40 %
-        case filled(HocketColor)      // playing: filled lane100, the clarity pass's on look
-        case outline(HocketColor)     // resting / away: hollow, a 1.5 pt lane100 inner outline at full strength — never the off look
-    }
-    var body: Body
-    var awayDisc: HocketColor?        // a 7 pt disc in the away lane's lane100, with a 1.5 pt ring of the card's (or pad's) fill
-    var carriedRing: HocketColor?     // outside the glyph: 2 pt of the card's fill, then 1.5 pt of the carried lane's lane100
-    static let outlineWidth: CGFloat = 1.5
-    static let disc: CGFloat = 7, discRing: CGFloat = 1.5, discBeyond: CGFloat = 3, discBelow: CGFloat = 1
-    static let ringGap: CGFloat = 2, ringWidth: CGFloat = 1.5
-    /// The look switch of recording fixes §3.4: 0.15 s.
-    static let easeSeconds = 0.15
-}
-func hocketGlyphSpec(lane: Int, partOff: Bool, view: HocketPartView) -> HocketGlyphSpec {
-    if partOff { return HocketGlyphSpec(body: .offLook, awayDisc: nil, carriedRing: view.carrying >= 0 ? HocketPalette.lane100(view.carrying / 2) : nil) }   // a part that is off still SOUNDS a line passed to it (Paul, 2026-10-27)
-    let own = HocketPalette.lane100(lane)
-    var body = HocketGlyphSpec.Body.filled(own)
-    var disc: HocketColor? = nil
-    switch view.play {
-    case .playing: break
-    case .resting: body = .outline(own)
-    case .away(let bus): body = .outline(own); disc = HocketPalette.lane100(bus / 2)
-    }
-    return HocketGlyphSpec(body: body, awayDisc: disc, carriedRing: view.carrying >= 0 ? HocketPalette.lane100(view.carrying / 2) : nil)
-}
-/// §9.3 — what one layer of a lane's comet strip draws while the transport runs: a RESTING layer's marks (the riff chips, the notes keys) are hollow, a 1.5 pt outline in their usual colour across the whole strip, and don't
-/// flash; a PLAYING or AWAY layer flashes as today, in the lane100 of the lane whose output its notes left on (`flashLane`; the strike's own output when the hit event names it, else this). Carrying adds nothing here.
-struct HocketStripLayerLook: Equatable {
-    var hollow: Bool
-    var flashLane: Int?
-    static let hollowWidth: CGFloat = 1.5
-}
-func hocketStripLayerLook(lane: Int, view: HocketPartView) -> HocketStripLayerLook {
-    switch view.play {
-    case .resting: return HocketStripLayerLook(hollow: true, flashLane: nil)
-    case .playing: return HocketStripLayerLook(hollow: false, flashLane: lane)
-    case .away(let bus): return HocketStripLayerLook(hollow: false, flashLane: bus / 2)
-    }
-}
 /// The lane a flash takes the colour of, given the output the strike's note actually left on (`dest`, a bus 0…7, −1 = the hit event does not say) — the event wins, so a flash is always the colour of where the note went.
-func hocketFlashLane(ownLane: Int, dest: Int) -> Int { dest >= 0 && dest < 8 ? dest / 2 : ownLane }
+func euclideousStrikeFlashLane(ownLane: Int, dest: Int) -> Int { dest >= 0 && dest < 8 ? dest / 2 : ownLane }
 
 // MARK: - EMITTER RATCHET (RATCH tab ferry, 2026-10-28) §1.7 / §2 — the pattern, the count and the decision (pure; the Router and every display call these, never a second derivation)
 // Four page-level ratchets, one per OUTPUT A–D. An "emitter hit" on output X is a processed lane hit that sends at least one note on X; X counts them, and its own Euclid pattern + CHANCE decide which ones it ratchets.

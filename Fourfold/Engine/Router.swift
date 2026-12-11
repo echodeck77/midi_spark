@@ -80,9 +80,7 @@ final class Router {
                                      // reconcileBypass). Excluded from the grid hold-reconcile (emitColumnHolds candidate loop)
                                      // so the grid boundary never closes it; allNotesOff closes it on every transport/scene edge.
         var euclideousLane: Int8 = -1 // LANE SOLO (2026-10-21): the Euclideous lane that struck this voice (−1 = none) — see `Router.euclideousStrikeLane`
-        var onSample: Int64 = 0      // HOCKET §7.3: when this voice's note-on sounds (a later strike joins only a holder that is sounding at ITS time)
-        var group: Int32 = 0         // HOCKET §7.3: the note group this voice belongs to (1-based id into `groupCount`; 0 = none — every strike to an output of no lit rule)
-        var deferClose = false       // HOCKET §7.3: a JOINABLE strike's in-window off waits for the end of the window (every lane has struck by then), so a second holder of the same key can still join it
+        var onSample: Int64 = 0      // when this voice's note-on sounds
         var rollOpenEnded = false    // GATE TAB: a NEXT hold whose roll record went out with no planned end (length ∞) but whose off an output-mute clamp made finite — it still owes the roll an END record when it closes on time
         var kitAudition = false      // DRUM HOLD AND KIT TRIM §2.5: a one-shot audition note — the lane's next audition ends it first
         var endsOnNext = false       // GATE TAB §2.4 (2026-12-09): a plain Euclideous note — its PART's next note-on ends it (`euclideousEndPartHolds`). POLY / TIE / RING / RUN notes are not.
@@ -403,17 +401,6 @@ final class Router {
     private var refcount = [UInt8](repeating: 0, count: FourfoldPorts.cableCount * 16 * 128)
     private var distinctSounding = 0   // number of (cable,ch,note) with refcount > 0 (diag; kept incrementally)
 
-    // HOCKET (ferry 2026-10-27). §7.3 — a strike whose destination output is in a LIT rule JOINS a note of the same (output, channel, pitch) that is sounding at its own time: no second note-on, and the note's off goes out when
-    // the LAST holder ends. Strikes reach the wire in LANE order, not time order, so "sounding at its time" is decided by intervals: the voices that overlap in time form a NOTE GROUP (`Voice.group`, an id into these two
-    // arrays — the live holder count and the latest end seen). A group is ONE note: one note-on at its first strike, one note-off at its latest end, whatever order its holders were struck or swept in. Holders that do not
-    // overlap are separate groups (separate notes), so a note that has already ended is never joined by a later hit. Strikes to every OTHER output keep today's restrike (off then on), so with no lit rule the output is
-    // byte-identical to the nine-output build (§7.6).
-    private var groupCount = [Int32](repeating: 0, count: 256)
-    private var groupMax = [Int64](repeating: .min, count: 256)
-    private var hocketLitBusMask: UInt8 = 0         // every output in either group of a LIT rule — read by `emitOneBus` (set from the snapshot at the top of each window)
-    private var hocketDeferredCloses = false        // a voice has `deferClose` set: sweep them when the window ends
-    private var groupMembers = 0                    // HOCKET §7.3: voices that belong to a note group right now (0 whenever no rule has ever been lit, or its notes have all ended — the byte-identical state)
-    private var hocketRules = HocketRulesSnap()     // this window's rules (the Euclideous row's); inert when none is lit
     // EMITTER RATCHET (RATCH tab ferry, 2026-10-28): the four output ratchets of this window (the Euclideous row's; all OFF ⇒ the engine below is exactly the old one), the per-output hit counters (fixed-size value storage — no
     // allocation), a serial for the window (two lanes hitting one output at the SAME sample in the SAME window share one decision), and the per-output pattern index the UI polls (one byte per output, 0xFF = none yet).
     // The counters are a new, sanctioned exception to "derived, never accumulated": c_X counts what the whole silence pipeline let through, so it has no closed form (CLAUDE.md invariant 2).
@@ -666,14 +653,14 @@ final class Router {
         }
     }
     /// The reference lanes' rhythms for this window, captured by the clock pre-pass — [lane × 2 + segment] (segment 1 = the part of a lock-split window after the snap line). Built at init so no render-time allocation.
-    private var hocketClocks: [HocketLaneClock] = (0..<8).map { _ in HocketLaneClock() }
-    private var hocketClockSplit = [Bool](repeating: false, count: 4)
-    private var hocketClockSplitBeat = [Double](repeating: 0, count: 4)   // where a lane's window was split (a lock line, or an ANSWER phase boundary): ticks from it read slot 1
-    private var hocketClockPass = false             // true while the pre-pass runs: `runEuclidLine` captures its clock and returns before playing anything
+    private var laneClocks: [EuclideousLaneClock] = (0..<8).map { _ in EuclideousLaneClock() }
+    private var laneClockSplit = [Bool](repeating: false, count: 4)
+    private var laneClockSplitBeat = [Double](repeating: 0, count: 4)   // where a lane's window was split (a lock line, or an ANSWER phase boundary): ticks from it read slot 1
+    private var laneClockPass = false             // true while the pre-pass runs: `runEuclidLine` captures its clock and returns before playing anything
     // RIFF SOURCE ferry (2026-11-22): each lane's captured riff clock (buf + chains + walk values + its resolved riffSourceLane) for a
-    // reader to borrow its source's column via `euclideousRiffSourceColumn`. Filled in the SAME pre-pass as `hocketClocks` (for lanes in
+    // reader to borrow its source's column via `euclideousRiffSourceColumn`. Filled in the SAME pre-pass as `laneClocks` (for lanes in
     // `riffSourceMask`), allocation-free. `euclideousRiffSrc[li]` = lane li's resolved riffSourceLane (−1 = own), built once per window.
-    private var euclideousRiffClocks: [HocketLaneClock] = (0..<4).map { _ in HocketLaneClock() }
+    private var euclideousRiffClocks: [EuclideousLaneClock] = (0..<4).map { _ in EuclideousLaneClock() }
     private var euclideousRiffSrc = [Int](repeating: -1, count: 4)
 
     private var busChannels: [UInt8] = [1, 2, 3, 4]   // per-OUTPUT stamp channels (A–D, `FourfoldPorts`), refreshed each process
@@ -684,10 +671,6 @@ final class Router {
     private var busEnabledMask: UInt8 = 0xFF   // delta §6a: enabled ports, refreshed each process
     private var prevBusEnabledMask: UInt8 = 0xFF   // edge: a bus going enabled→disabled closes its notes
     private var renderStart: Int64 = 0   // this render window's first sample — POCKET can't push a note before it
-    // HOCKET (wire-as-source v1): the sample of the most recent REAL note-on on each emitter (A–D) — the "when the wire
-    // struck" edge that TRADE reads. Updated in openVoice; reset to a far-past sentinel on transport/flush edges so a
-    // stale onset can't false-trigger. Read-only from HOCKET's tick (same live-query model as CONVERSATION's L1 caveat).
-    private var emitterLastOnsetSample = [Int64](repeating: .min, count: FourfoldPorts.busCount)
     // emitter role family: ALT / TURNS — turn-taking IN TIME. `altSequence` is the expanded turn order (each group
     // member, position order, repeated its COUNT/dwell). The turn advances once per ARTICULATION MOMENT (a new
     // onset SAMPLE), and ALL notes at the same moment route to the SAME holder. So a single fan-out cell whose notes
@@ -1047,13 +1030,6 @@ final class Router {
         // HEADER STATUS ferry (2026-11-15) §1.2b: a monotonic count of MIDI-IN note-ons (set by the Kernel, read-only). The UI stamps a time when it grows, so the header's MIDI lamp catches a generator's short notes. No effect on output.
         var midiNoteOnCount: UInt32 = 0
     }
-    /// HOCKET §8: the count x of each rule at the START of the last window the Euclideous row ran, and whether the transport ran — published to the UI by `hocketLive()` (read-and-copied on the main thread, like the source
-    /// status). The displays derive the turn from x with the SAME `hocketTurn` the engine plays by, so a chip lit on screen is a chip heard; nothing predicts.
-    private var hocketLiveCounts = SIMD4<Int64>(repeating: 0)
-    private var hocketLiveRunning = false
-    func hocketLive() -> (counts: [Int64], running: Bool) {
-        ([hocketLiveCounts[0], hocketLiveCounts[1], hocketLiveCounts[2], hocketLiveCounts[3]], hocketLiveRunning)
-    }
     func euclideousSourceStatus() -> EuclideousSourceStatus {
         EuclideousSourceStatus(midiNotes: Array(euclideousStatusMidiNotes.prefix(euclideousStatusMidiCount)),
                                midiPlaying: euclideousStatusMidiPlaying,
@@ -1136,7 +1112,7 @@ final class Router {
     /// PULSE ferry (§1.3): the velocity each `nvScratch` pitch played with — parallel storage, fixed-size, written beside `nvScratch` at the Euclideous push sites only.
     private var nvVelScratch = [UInt8](repeating: 0, count: Router.noteViewMaxNotes)
     private var nvVels = [UInt8](repeating: 0, count: 4 * Router.noteViewRing * Router.noteViewMaxNotes)
-    /// HOCKET §9.3: the OUTPUT (bus 0…7) each `nvScratch` pitch actually left on — after a lit rule's routing — parallel storage written beside `nvVelScratch` at the Euclideous push sites; −1 = not reported. It is how the strip's
+    /// the OUTPUT (bus 0…7) each `nvScratch` pitch left on (its part's bus; HOCKET §9.3, the rule routing that could move it, was removed 2026-12-11) — parallel storage written beside `nvVelScratch` at the Euclideous push sites; −1 = not reported. It is how the strip's
     /// flash learns which lane's colour a layer's notes went out in, in time to draw.
     private var nvDestScratch = [Int8](repeating: -1, count: Router.noteViewMaxNotes)
     private var nvDests = [Int8](repeating: -1, count: 4 * Router.noteViewRing * Router.noteViewMaxNotes)
@@ -1162,7 +1138,7 @@ final class Router {
         let nbase = slot * Router.noteViewMaxNotes
         for i in 0..<Router.noteViewMaxNotes { nvNotes[nbase + i] = i < nc ? nvScratch[i] : 0 }
         for i in 0..<Router.noteViewMaxNotes { nvVels[nbase + i] = (withVels && i < nc) ? nvVelScratch[i] : 0 }   // PULSE §1.3: 0 = this site reports no velocities
-        for i in 0..<Router.noteViewMaxNotes { nvDests[nbase + i] = (withVels && i < nc) ? nvDestScratch[i] : -1 }   // HOCKET §9.3: −1 = this site reports no outputs
+        for i in 0..<Router.noteViewMaxNotes { nvDests[nbase + i] = (withVels && i < nc) ? nvDestScratch[i] : -1 }   // −1 = this site reports no outputs
         nvHead[lane] = (nvHead[lane] + 1) % Router.noteViewRing
         if nvNew[lane] < Router.noteViewRing { nvNew[lane] &+= 1 }
     }
@@ -1671,9 +1647,6 @@ final class Router {
         for i in voices.indices { voices[i].active = false; voices[i].offSample = .max; voices[i].silent = false }
         for i in refcount.indices { refcount[i] = 0 }
         for i in euclideousHeldRiffPitch.indices { euclideousHeldRiffPitch[i] = -1 }
-        for i in groupCount.indices { groupCount[i] = 0; groupMax[i] = .min }
-        hocketDeferredCloses = false
-        groupMembers = 0
         distinctSounding = 0
         wasPlaying = false
         resetEmitterRatchetOrigin()   // EMITTER RATCHET §2.5: a reset is a count origin
@@ -1805,7 +1778,7 @@ final class Router {
                            onSample: Int64, offSample: Int64,
                            velocity: UInt8 = 96, out: MIDIEmitter?, silent: Bool = false,
                            bypassRecv: Int8 = -1, meter: Bool = false, rtcHold: Bool = false,
-                           euclideousLegato: Bool = false, join: Bool = false) -> Int {
+                           euclideousLegato: Bool = false) -> Int {
         guard let out else { return -1 }
         // Claim a slot BEFORE emitting: at capacity we DROP the note (return −1 without emitting) rather
         // than emit an on we can't schedule an off for — an untrackable note would hang. The drop is CLEAN
@@ -1818,7 +1791,6 @@ final class Router {
 
         // §6a CLAIM: a SILENT voice (a muted claimant's reservation) is tracked for exclusivity only —
         // no wire note-on and no refcount, so it can never emit an off or hold a shared channel alive.
-        var voiceGroup: Int32 = 0
         if !silent {
             let idx = rcIndex(cable, chan, note)
             // WIRE ARTICULATION = RESTRIKE (user 2026-08-09, spec `-wire-articulation`): a strike on an ALREADY-
@@ -1826,38 +1798,16 @@ final class Router {
             // proper re-attack that retriggers mono synths and pairs offs correctly. The refcount is UNCHANGED by
             // the re-articulation off (it governs the true release only), so the note still ends solely at
             // refcount→0 and nothing is left stuck. (MERGE — the old on-only overlap — is the deferred option chip.)
-            // HOCKET §7.3: a JOINABLE strike joins the note group of a voice of the same key that is SOUNDING at its own time (it started at or before, and ends after) — no second note-on, no re-articulation off. A holder that
-            // has not started yet, or has already ended, is a different note: this strike founds a group of its own (a note the strike order could not merge stays a stacked note with its own on and off, never a stuck one).
-            var joinedGroup: Int32 = 0, newGroup: Int32 = 0
-            if join {
-                for i in voices.indices where voices[i].active && !voices[i].silent && voices[i].group != 0 && voices[i].note == note && voices[i].chan == chan && voices[i].cable == cable
-                    && voices[i].onSample <= onSample && onSample < voices[i].offSample { joinedGroup = voices[i].group; break }
-                // a PLAIN holder of the key (a note struck before a rule was lit) is still counted by `refcount`: this strike re-articulates it exactly as it always was, and the note group begins with the next strike.
-                if joinedGroup == 0 && refcount[idx] == 0 { for g in groupCount.indices where groupCount[g] == 0 { newGroup = Int32(g + 1); break } }
+            if refcount[idx] > 0 { out.emit(sampleTime: onSample, cable: cable, 0x80 | chan, note, 0) }
+            // MACHINE TAG: hand the reel the sounding cell's DISPLAY hue just before the note-ON, so its piano roll
+            // paints each note its machine (no-op on every emitter but the ReelTap). (Paul 2026-08-19)
+            if let b = curBox, currentMachineIndex >= 0, Int(currentMachineIndex) < b.machines.count {
+                out.markHue(b.machines[Int(currentMachineIndex)].hue)
             }
-            let joining = joinedGroup != 0
-            if joining { groupCount[Int(joinedGroup) - 1] += 1; voiceGroup = joinedGroup; groupMembers += 1 }
-            else {
-                // the restrike rule: a PLAIN holder of the key (refcount > 0) is re-articulated (off, then on) — exactly as it always was. A note group is its own thing: it never restrikes, is never counted by `refcount` and
-                // always ends with its own off, so a group and a plain note on one key (two outputs sharing a channel, one in a lit rule) stack, each with exactly one on and one off.
-                if newGroup != 0 { groupCount[Int(newGroup) - 1] = 1; groupMax[Int(newGroup) - 1] = .min; voiceGroup = newGroup; groupMembers += 1 }
-                else if refcount[idx] > 0 { out.emit(sampleTime: onSample, cable: cable, 0x80 | chan, note, 0) }
-            }
-            if !joining {
-                // MACHINE TAG: hand the reel the sounding cell's DISPLAY hue just before the note-ON, so its piano roll
-                // paints each note its machine (no-op on every emitter but the ReelTap). (Paul 2026-08-19)
-                if let b = curBox, currentMachineIndex >= 0, Int(currentMachineIndex) < b.machines.count {
-                    out.markHue(b.machines[Int(currentMachineIndex)].hue)
-                }
-                out.markLane(Int(euclideousStrikeLane))   // LANE TAG (reel phase 1b): which Euclid lane is striking, for the session tape
-                out.markCell(currentCellIndex)   // CELL TAG: the PART roll filters to the selected rung per column (Paul 2026-09-03)
-                out.emit(sampleTime: onSample, cable: cable, 0x90 | chan, note, max(1, velocity))   // §7 clause 1: note-ons ALWAYS emit
-            }
-            if !joining {
-                if newGroup != 0 { distinctSounding += 1 }                       // a note group counts once, for the diagnostics (never in `refcount`)
-                else { if refcount[idx] == 0 { distinctSounding += 1 }; refcount[idx] += 1 }
-            }
-            if !joining, Int(bus) < FourfoldPorts.busCount && onSample > emitterLastOnsetSample[Int(bus)] { emitterLastOnsetSample[Int(bus)] = onSample }   // HOCKET: the wire's latest onset (TRADE reads it)
+            out.markLane(Int(euclideousStrikeLane))   // LANE TAG (reel phase 1b): which Euclid lane is striking, for the session tape
+            out.markCell(currentCellIndex)   // CELL TAG: the PART roll filters to the selected rung per column (Paul 2026-09-03)
+            out.emit(sampleTime: onSample, cable: cable, 0x90 | chan, note, max(1, velocity))   // §7 clause 1: note-ons ALWAYS emit
+            if refcount[idx] == 0 { distinctSounding += 1 }; refcount[idx] += 1
             // METER-TRUTH (Paul 2026-08-25): a direct-injection note-on (GLIDE) bypasses emitArtic/emitOneBus, so it
             // must light the emitter strip HERE or it sounds invisibly. Opt-in (`meter`) so the normal path — which
             // already meters in emitOneBus — never double-counts. Bus-keyed, same accumulators as §6a metering.
@@ -1878,7 +1828,6 @@ final class Router {
         voices[slot].bus = bus
         voices[slot].offSample = offSample
         voices[slot].onSample = onSample
-        voices[slot].group = voiceGroup
         voices[slot].kitAudition = euclideousStrikeIsKitAudition
         voices[slot].silent = silent
         voices[slot].machineIndex = currentMachineIndex   // §2 adoption identity (MACHINE-AND-FACE)
@@ -1975,7 +1924,7 @@ final class Router {
         var vels: [UInt8] = []
         /// RESTART TILES ferry (2026-10-22): the riff column whose note this hit struck — `column`, except on a REPEAT hit where it is the repeated note's column (`column` stays the hit's own rest seat). -1 = none.
         var cellColumn: Int8 = -1
-        /// HOCKET §9.3: the output (bus 0…7) each pitch in `notes` left on, parallel to `notes` — the lane's own output unless a lit rule moved it. −1 = this site does not report it (an empty array on the older sites).
+        /// the output (bus 0…7) each pitch in `notes` left on, parallel to `notes` — the pitch's own part bus. −1 = this site does not report it (an empty array on the older sites).
         var dests: [Int8] = []
         /// EMITTER RATCHET §3.10: low nibble = the outputs (bit 0…3 = A…D) whose own ratchet ratcheted this hit; high nibble = the outputs where P(index) was a hit but CHANCE failed. 0 = neither (and every site that is not an emitter hit).
         var emitMasks: UInt8 = 0
@@ -2013,18 +1962,13 @@ final class Router {
 
     private func closeVoice(_ i: Int, atSample timeIn: Int64, out: MIDIEmitter?) {
         guard voices[i].active else { return }
-        var time = timeIn
+        let time = timeIn
         let cable = voices[i].cable, chan = voices[i].chan, note = voices[i].note
         let wasSilent = voices[i].silent, rollOpenEnded = voices[i].rollOpenEnded
         let plannedOff = voices[i].offSample, startedAt = voices[i].onSample, ofPart = voices[i].bus, wasLegato = voices[i].euclideousLegato, startBeat = voices[i].rollOnBeat, startRank = voices[i].rollRank
-        let g = Int(voices[i].group) - 1
-        // HOCKET: a voice whose off was held back to the end of the window (`deferClose`) has ALREADY ended at its own `offSample`; an edge that closes it later than that (a transport edge, a mute) must not stretch it.
-        if voices[i].deferClose { time = min(time, voices[i].offSample) }
         voices[i].active = false
         voices[i].offSample = .max
         voices[i].silent = false
-        voices[i].deferClose = false
-        voices[i].group = 0
         // §6a CLAIM: a silent reservation never touched the wire or the refcount — just free the slot.
         if wasSilent { return }
         // CARD BACKS §5: a note cut before its planned end (a mute, a solo, a stop, a panic) — or a legato hold that finally closes — tells the roll where it really ended: once per strike, from the output's own cable.
@@ -2033,18 +1977,6 @@ final class Router {
         }
 
         let idx = rcIndex(cable, chan, note)
-        if g >= 0 {
-            // HOCKET §7.3: a holder of a NOTE GROUP. The note is one note however many strikes joined it: its off goes out when the LAST holder has ended, at the LATEST end among them (whatever order the voices are
-            // swept in), and it is the group's own off — a group that stacked on another note of the same key (an overlap the strike order could not merge) is released by its own off, never left sounding.
-            groupMax[g] = max(groupMax[g], time)
-            groupCount[g] -= 1
-            groupMembers = max(0, groupMembers - 1)
-            if groupCount[g] > 0 { return }
-            time = groupMax[g]; groupMax[g] = .min
-            distinctSounding = max(0, distinctSounding - 1)
-            out?.emit(sampleTime: time, cable: cable, 0x80 | chan, note, 0)
-            return
-        }
         if refcount[idx] > 0 { refcount[idx] -= 1 }
         if refcount[idx] == 0 {
             distinctSounding = max(0, distinctSounding - 1)
@@ -2059,14 +1991,7 @@ final class Router {
     private func drainDue(windowStart: Int64, windowEnd: Int64,
                           out: MIDIEmitter?) {
         for i in voices.indices where voices[i].active && voices[i].offSample <= windowEnd {
-            if voices[i].group != 0 {
-                // HOCKET §7.3: a note-group holder due this window is closed at the END of the window, with the rest of the held-back offs — a strike later in this window, struck at a time before this holder's off, still joins it
-                // (closing it here would make the same input a double note-on in a large window and a clean note in a small one).
-                voices[i].offSample = max(voices[i].offSample, windowStart)
-                voices[i].deferClose = true; hocketDeferredCloses = true
-            } else {
-                closeVoice(i, atSample: max(voices[i].offSample, windowStart), out: out)
-            }
+            closeVoice(i, atSample: max(voices[i].offSample, windowStart), out: out)
         }
     }
 
@@ -2077,7 +2002,6 @@ final class Router {
         for i in voices.indices where voices[i].active && (includeBypass || voices[i].bypassRecv < 0) {
             closeVoice(i, atSample: time, out: out)
         }
-        for i in 0..<FourfoldPorts.busCount { emitterLastOnsetSample[i] = .min }   // HOCKET: clear the wire-onset feed on any flush edge (no stale TRADE trigger)
     }
     /// EXTERNAL hard flush — for the Kernel's reel/free-run edges, which close voices OUTSIDE Router.process() and so get
     /// no transport edge. allNotesOff alone closes a glide's immortal ANCHOR voice but leaves its `glideVoices[]` slot
@@ -2240,13 +2164,6 @@ final class Router {
         diag.lastEmitChan = lastCh
     }
 
-    /// HOCKET §7.3: is a note group SOUNDING on this key (`cable`, `chan`, `note`) at sample `t` — started at or before it, ending after? Only asked while `groupMembers > 0`, so a document that never lit a rule never scans.
-    private func hocketGroupSounding(cable: UInt8, chan: UInt8, note: UInt8, at t: Int64) -> Bool {
-        for i in voices.indices where voices[i].active && voices[i].group != 0 && voices[i].note == note && voices[i].chan == chan && voices[i].cable == cable
-            && voices[i].onSample <= t && t < voices[i].offSample { return true }
-        return false
-    }
-
     /// Emit ONE part of an articulation on every output it is routed to (`outsOverride` — a note-collision slot's own set — else the part's mask in `partOut`; 0 = nowhere, nothing on the wire). Returns the wire channel of the last output
     /// stamped, or −1 if nothing audible was emitted. A regular method (not a captured closure) — no render-path allocation.
     @discardableResult
@@ -2314,13 +2231,6 @@ final class Router {
             drumLiveGate = (drumLiveGate & ~(UInt64(0xFF) << sh)) | (UInt64(gIdx + 1) << sh)
             if euclideousKit.kitOn(li), bus & 1 == 1 { let ns = UInt32(8 * li); drumLiveKitNotes = (drumLiveKitNotes & ~(UInt32(0xFF) << ns)) | (UInt32(note & 0x7F) << ns) }
         }
-        // HOCKET §7.3: a strike by a part of a LIT rule joins a sounding key instead of re-articulating it (never a legato hold — those are tracked per slot; unreachable in production, gate max 0.99).
-        // A strike joins a sounding key when its PART is in a lit rule, or when a note group is sounding on that very key at that time (an unlit part's note that lands on a lit part's — on ALL, and on any output the two share
-        // a channel on — must not become a second note-on of a note that is already sounding). Every other strike keeps the old re-articulation, so a lane no rule touches keeps its outputs exactly as they were.
-        let hocketStrike = euclideous && !euclideousLegato
-        let litBus = hocketLitBusMask & (UInt8(1) << UInt8(bus & 7)) != 0
-        let joinOwn = hocketStrike && (litBus || (groupMembers > 0 && hocketGroupSounding(cable: UInt8(o + 1), chan: ch, note: note, at: onSample)))
-        let joinAll = hocketStrike && (litBus || (groupMembers > 0 && hocketGroupSounding(cable: 0, chan: ch, note: note, at: onSample)))
         // MUTE TAB §2.3 (EMITTER ROLL ferry 2026-11-09): a struck note that starts in an AUDIBLE cell but sustains into a MUTED cell on THIS output ends exactly at that cell boundary. Clamp the off to the first SET→CLEAR boundary
         // after the strike's musical onset (`euclideousLaneMuteStart`, the same pure fn the per-lane mute uses), converted to a sample off the window anchor like the per-lane sweep (§2.2). The clamp lands whether the boundary is in
         // this window (closed below) or a later one (`drainDue` closes the voice at its clamped off). Immortal legato holds (offSample .max — none in production, gate ≤ 99 %) are left alone. No-op when no output is muted (byte-identical).
@@ -2334,20 +2244,20 @@ final class Router {
             }
         }
         let own = openVoice(note: note, chan: ch, cable: UInt8(o + 1), bus: UInt8(bus),
-                            onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato, join: joinOwn)
-        if own >= 0 { onVoiceOpened(own); rollStruckOuts |= UInt8(1) << UInt8(o); voices[own].rollOnBeat = rollBeat(onSample); voices[own].rollRank = euclideousStrikeRank; voices[own].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato && !litBus; voices[own].rollOpenEnded = offSample == .max && effOff != .max }
-        if own >= 0 && effOff <= windowEnd { if joinOwn { voices[own].deferClose = true; hocketDeferredCloses = true } else { closeVoice(own, atSample: effOff, out: out) } }
+                            onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato)
+        if own >= 0 { onVoiceOpened(own); rollStruckOuts |= UInt8(1) << UInt8(o); voices[own].rollOnBeat = rollBeat(onSample); voices[own].rollRank = euclideousStrikeRank; voices[own].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato; voices[own].rollOpenEnded = offSample == .max && effOff != .max }
+        if own >= 0 && effOff <= windowEnd { closeVoice(own, atSample: effOff, out: out) }
         let all = openVoice(note: note, chan: ch, cable: 0, bus: UInt8(bus),
-                            onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato, join: joinAll)
-        if all >= 0 { onVoiceOpened(all); voices[all].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato && !litBus }   // GATE TAB: a HOCKET-lit part's notes join note groups that end at their LONGEST holder — the ending rule stays out (HOCKET is retired: rules are stripped at load)
-        if all >= 0 && effOff <= windowEnd { if joinAll { voices[all].deferClose = true; hocketDeferredCloses = true } else { closeVoice(all, atSample: effOff, out: out) } }
+                            onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato)
+        if all >= 0 { onVoiceOpened(all); voices[all].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato }
+        if all >= 0 && effOff <= windowEnd { closeVoice(all, atSample: effOff, out: out) }
         return Int(ch)
     }
 
 
     // RIBBON SETTINGS §6.5-6.9 — build this window's TUTTI fire table from the captured clock pre-pass (allocation-free). Called ONCE, after the
-    // clock pre-pass (`hocketClockPass`) and before any lane plays, for the Euclideous row only. Each included lane's window hits are enumerated
-    // closed-form from its captured `HocketLaneClock` + its own resolved riff / PLAY AS params (the same functions the fuzzed walk mirror uses →
+    // clock pre-pass (`laneClockPass`) and before any lane plays, for the Euclideous row only. Each included lane's window hits are enumerated
+    // closed-form from its captured `EuclideousLaneClock` + its own resolved riff / PLAY AS params (the same functions the fuzzed walk mirror uses →
     // no new derivation to drift); hits are grouped by MUSICAL beat (`tick · sub`, exactly the play pass's `mTickBeat`) and the winning trigger's
     // rank is fired to the other included hits. Known limits (device-owed / follow-ups): random-mode roll overrides, POLY (read as 8 columns),
     // the per-lane LANES mute (only SOLO silences here), and a chord stack's lowest played rank as its representative.
@@ -2360,7 +2270,7 @@ final class Router {
         let gridRanks = p.euclideousRiff.ranks ?? []
         let soloM = soloMaskNow(snapshot: p.soloMask), partSoloM = partSoloMaskNow(snapshot: p.partSoloMask)
         for lane in 0..<min(4, p.euclidLines.count) {
-            let clk = hocketClocks[lane * 2]
+            let clk = laneClocks[lane * 2]
             guard clk.valid, clk.sub > 0 else { continue }
             if euclideousLaneSilencedBySolo(lane: lane, soloMask: soloM, partMask: partSoloM) { continue }   // §11.3 a solo-silenced lane is never a trigger (and plays nothing)
             let L = p.euclidLines[lane]
@@ -2828,19 +2738,15 @@ final class Router {
                  sceneFlush: Bool = false,
                  out: MIDIEmitter?,
                  diag: inout KernelDiag) {
-        // RESTART UNITS: the HOCKET clock keeps a lane's chains between windows, and with them a reference to its restart schedule — which the snapshot box owns. Drop it before this window ends (the box is still alive then), so the render thread can
+        // RESTART UNITS: the lane-clock pre-pass keeps a lane's chains between windows, and with them a reference to its restart schedule — which the snapshot box owns. Drop it before this window ends (the box is still alive then), so the render thread can
         // never be the one to release the last reference (and free the tables) when a republish retires the box.
-        defer { for i in 0..<8 where hocketClocks[i].chains.schedule != nil { hocketClocks[i].chains.schedule = nil } }
+        defer { for i in 0..<8 where laneClocks[i].chains.schedule != nil { laneClocks[i].chains.schedule = nil } }
         if pendingReset { pendingReset = false; performReset() }   // deferred reset — runs on the render thread (no race with the control-thread reset())
         tickRamps(atSample: Int64(timestampSample))   // §7: advance any in-flight .parameterRamp before this window's over() reads
         self.beatsPerBar = beatsPerBar              // FERRY §3: this render's real bar length, in this engine's own beat unit (quarter notes)
 
         busChannels = box.busChannels               // delta §7: per-bus stamp channels, this render
-        // HOCKET (2026-10-27) §7.3: the outputs of every LIT rule — their strikes JOIN a sounding key. Read before the echo ring drains and any lane strikes. A joinable strike's in-window off is held back (`deferClose`) so that a
-        // second holder (another lane's passed line, the output's own part) can still join; they are all closed here, at their own times, once every lane has struck. Nothing is flagged unless a rule is lit (§7.6).
-        hocketLitBusMask = box.cells[Snap.euclideousRow].procs.first?.hocketRules.litBusMask ?? 0
         emitterWindowSerial &+= 1                     // EMITTER RATCHET: a new window — a same-sample cache entry from the last one is never shared
-        hocketLiveRunning = playing
         // CARD BACKS: part → outputs, this window — read from the very lines the row renders (`euclideousLines` carries `riffOutMask` / `notesOutMask`; a lane without them routes both parts to its own output). Fixed-size, no allocation.
         do {
             var pm = SIMD8<UInt8>(1, 1, 2, 2, 4, 4, 8, 8)
@@ -2862,12 +2768,6 @@ final class Router {
                 }
             } else {
                 euclideousOutputMuteAny = false
-            }
-        }
-        defer {
-            if hocketDeferredCloses {
-                hocketDeferredCloses = false
-                for i in voices.indices where voices[i].active && voices[i].deferClose { closeVoice(i, atSample: voices[i].offSample, out: out) }
             }
         }
         curBox = box                                // for the reel's machine-by-cell note tag (openVoice reads the sounding machine's hue)
@@ -4139,11 +4039,11 @@ final class Router {
                 func isHitAt(_ s: Int) -> Bool { euclidBuf[euclidReadIndex(s, n: eN, dir: eDir)] }
                 var cycleHits = 0; for s in 0..<cycleLen where isHitAt(s) { cycleHits += 1 }
                 let effHits = Int64(max(1, cycleHits))
-                // HOCKET: the clock pre-pass stops here — it only wanted this lane's rhythm for the window (slot 0, or the before/after segments of a lock-split window), never to play it.
-                if hocketClockPass {
+                // the clock pre-pass stops here — it only wanted this lane's rhythm for the window (slot 0, or the before/after segments of a lock-split window), never to play it.
+                if laneClockPass {
                     let split = tickFrom != -Double.infinity || tickBefore != Double.infinity
-                    if split { hocketClockSplit[lineIndex] = true; hocketClockSplitBeat[lineIndex] = tickFrom != -Double.infinity ? tickFrom : tickBefore }
-                    hocketClocks[lineIndex * 2 + (tickFrom == -Double.infinity ? 0 : 1)].capture(cells: euclidBuf, delays: euclidTickDelay, timing: timingActive, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub,
+                    if split { laneClockSplit[lineIndex] = true; laneClockSplitBeat[lineIndex] = tickFrom != -Double.infinity ? tickFrom : tickBefore }
+                    laneClocks[lineIndex * 2 + (tickFrom == -Double.infinity ? 0 : 1)].capture(cells: euclidBuf, delays: euclidTickDelay, timing: timingActive, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub,
                                                                                                     chains: chains, legacySpanBeats: ladderSpanBeats)
                     // RIFF SOURCE ferry (2026-11-22): capture this lane's riff clock too (one per lane, no split) so a reader can borrow its column. The riff walk values are runEuclidLine's own params, in scope here.
                     if lineIndex >= 0, lineIndex < 4 {
@@ -4845,11 +4745,9 @@ final class Router {
                                 } else if notesLayer {   // §2.5: a notes pitch the riff strikes on this hit too (or is HOLDING through a tied rest) leaves only on the outputs the riff does not use; none left ⇒ the duplicate is dropped, as it always was
                                     // PER-PART SOLO: a riff part the solo silences strikes nothing, so a notes pitch is never deduped against its copy (the silenced copy leaves the set below)
                                     let riffSoloSilenced = soloPartBits & Int(addRiffBus) != 0
-                                    var riffHas = heldByRiff && !riffSoloSilenced, inSet = false, riffIdx = -1
-                                    if !riffHas && !riffSoloSilenced { for j in 0..<pitchCount where pitches[j] == v && pitchBus[j] == Int(addRiffBus) { riffHas = true; inSet = true; riffIdx = j; break } }
-                                    // ENGINE REVIEW (2026-10-28): with a HOCKET rule lit the in-set duplicate is kept through the remap and resolved AFTER it (against the parts the pitches actually end up on) — dropping it here took the notes layer's
-                                    // pitch away for good on a turn where the rule swapped the riff off the output. With no rule lit this is the old immediate rule, byte for byte.
-                                    if riffHas && !(inSet && hocketRules.litMask != 0) {
+                                    var riffHas = heldByRiff && !riffSoloSilenced, riffIdx = -1
+                                    if !riffHas && !riffSoloSilenced { for j in 0..<pitchCount where pitches[j] == v && pitchBus[j] == Int(addRiffBus) { riffHas = true; riffIdx = j; break } }
+                                    if riffHas {
                                         let notesOuts = partOut[addNotesBus.trailingZeroBitCount] & 0x0F, riffOuts = partOut[addRiffBus.trailingZeroBitCount] & 0x0F
                                         // HIGHEST VELOCITY WINS (Paul 2026-11-27): a notes pitch the riff already plays on the SAME outputs is absorbed into the riff note, which takes the louder of the two velocities (a riff HELD from an earlier hit — riffIdx < 0 — keeps its velocity).
                                         if notesOuts & riffOuts != 0 { if notesOuts & ~riffOuts == 0 { if riffIdx >= 0, vel > pitchVel[riffIdx] { pitchVel[riffIdx] = vel }; return }; outs = notesOuts & ~riffOuts }
@@ -5480,7 +5378,7 @@ final class Router {
                             // LISTEN AVOID (rebuilt 2026-11-01, STEP-based since 2026-11-06): a TIME-based hole punch, not a pitch filter. This lane's WHOLE hit is silenced whenever the SOURCE lane is PLAYING at this hit's strike time — the
                             // source's STEP that the time falls in holds a rhythm hit (Paul: "if blue plays 16 of 16, red should be silent"; the first rule, "the source strikes at the SAME INSTANT within 1e-6 beat", let a red hit that fell between
                             // blue's steps through, and one beside blue's ratchet repeat). Pitch and octave never matter. The source's pattern is asked directly (`euclideousLaneClockStepIsHit`, the same per-tick core the source lane runs), through its
-                            // window clock captured BEFORE any lane played (the clock pre-pass → `hocketClocks`, keyed `source*2 [+1 for the after-segment of a lock-split window]`), so this is immune to lane PROCESSING ORDER and to a source step that
+                            // window clock captured BEFORE any lane played (the clock pre-pass → `laneClocks`, keyed `source*2 [+1 for the after-segment of a lock-split window]`), so this is immune to lane PROCESSING ORDER and to a source step that
                             // began in an earlier window. A source step that is LANES-muted or solo-silenced here is not "sounding", so it punches NO hole (the same audibility check HOCKET's destination-swallow uses). For two lanes at the same rate
                             // this is exactly the first rule. Known v1 limit: "the source plays" = it has a RHYTHM hit in the step; a source hit that lands on a riff REST (SKIP → silent) still punches a hole, because the clock carries the rhythm
                             // schedule, not the source's riff resolution. The old pitch-class drop is gone.
@@ -5489,7 +5387,7 @@ final class Router {
                             let answerRhythmAvoid = (listenRhythm == .avoid) || (listenPitch == .avoid)
                             let answerRhythmMeet = (listenRhythm == .meet)
                             if (answerRhythmAvoid || answerRhythmMeet), listenSource >= 0, listenSource < 4, listenSource != lineIndex, listenSource < linesView.count {
-                                let srcClock = hocketClocks[listenSource * 2 + ((hocketClockSplit[listenSource] && mTickBeat >= hocketClockSplitBeat[listenSource]) ? 1 : 0)]
+                                let srcClock = laneClocks[listenSource * 2 + ((laneClockSplit[listenSource] && mTickBeat >= laneClockSplitBeat[listenSource]) ? 1 : 0)]
                                 var sourcePlaying = false   // the source has an AUDIBLE rhythm hit in this hit's step; a missing/invalid clock or a muted source counts as not playing (AVOID then plays, MEET then silences — "plays only where the source hits")
                                 if srcClock.valid, euclideousLaneClockStepIsHit(srcClock, atBeat: mTickBeat) {
                                     let sLine = linesView[listenSource]
@@ -5783,121 +5681,6 @@ final class Router {
                                     return false
                                 }
                                 if dropSoloSilencedPitches() { return }
-                                // HOCKET (2026-10-27) §6–§7: each pitch of this hit leaves on the output the lit rule its OUTPUT belongs to says it takes THIS turn — decided once, here, at the hit's first strike, so a ratcheted / rolled /
-                                // run hit keeps every strike on that turn — or on none (silent here and on ALL). Placed after the mute / tie / FX decisions (a hit that does not strike passes nothing) and before the legato reconcile, the
-                                // strikes, the deferred echo tails, the REPEAT cache and the NOTE VIEW event, which all read `busOf(j)` / the compacted arrays, so every one of them follows the new routing. A passed pitch keeps its own
-                                // note, gate, ties and per-hit velocity; only the receiving part's MIX VEL replaces the source pad's (`hocketPassedVelocity`), and it takes the destination output's channel (`emitOneBus` stamps by bus).
-                                if hocketRules.litMask != 0 {
-                                    var haveTurn: UInt8 = 0
-                                    var turns = HocketTurns()
-                                    func hocketTurnOf(_ ri: Int) -> HocketTurn {
-                                        if haveTurn & (UInt8(1) << UInt8(ri)) == 0 {
-                                            let s = hocketRules[ri]
-                                            let ref = s.referenceLane
-                                            let slot = ref >= 0 ? ref * 2 + ((hocketClockSplit[ref] && mTickBeat >= hocketClockSplitBeat[ref]) ? 1 : 0) : 0
-                                            let x = hocketCount(unit: s.unit, clock: ref >= 0 && hocketClocks[slot].valid ? hocketClocks[slot] : nil, atMusicalBeat: mTickBeat, beatsPerBar: beatsPerBar)
-                                            turns[ri] = hocketTurn(x: x, offset: s.offset, mainLen: s.mainLen, altLen: s.altLen)
-                                            haveTurn |= UInt8(1) << UInt8(ri)
-                                        }
-                                        return turns[ri]
-                                    }
-                                    // §7.2 (revised, Paul 2026-10-27): a line passed to an output sounds on it whether or not that lane's own RIFF / NOTES layer is switched on — an output is a port. What still swallows it is the DESTINATION LANE
-                                    // being PLAY-off, LANES-muted at this beat or solo-silenced. (A SOURCE part that is off strikes nothing, so it passes nothing.)
-                                    func hocketDestIsOff(_ dest: Int) -> Bool {
-                                        let dl = dest >> 1
-                                        guard dl < linesView.count else { return true }
-                                        let dline = linesView[dl]
-                                        if !dline.enabledResolved { return true }
-                                        let geo = euclideousLaneStepGeometry(lines: linesView, lane: dl, defaultRateBeats: p.euclidRateBeats)
-                                        let g = euclideousLaneGridResolved(line: dline, lane: dl, legacyOn: p.euclideousLanesSeqOn, legacyRate: p.euclideousLanesSeqRate, legacyLen: p.euclideousLanesSeqLen,
-                                                                           legacyCells: p.euclideousLanesSeqCells, stepBeats: geo.sub, passBeats: Double(geo.cycleLen) * geo.sub, beatsPerBar: beatsPerBar)
-                                        let unit = g.muteUnit.beats(stepBeats: geo.sub, passBeats: Double(geo.cycleLen) * geo.sub)
-                                        return !euclideousLaneMayStrike(lane: dl, soloMask: soloMaskNow(snapshot: p.soloMask), muteAudible: euclideousLaneAudible(beat: mTickBeat, cells16: g.muteCells, unitBeats: unit), enabled: true, partMask: partSoloMaskNow(snapshot: p.partSoloMask))
-                                    }
-                                    // Phase 1 — expand: each pitch leaves on every output its rule gives it (usually one). The first destination reuses the pitch's own slot; a further one (a PASS fanned out to several ALT outputs)
-                                    // appends a copy at the end — same pitch, gate, slot and layer flag, its own destination and the receiving pad's velocity — up to the engine's 9 notes a hit (the extras beyond that are dropped).
-                                    // A pitch sent nowhere is marked dead and removed in phase 2.
-                                    var deadBits: UInt16 = 0
-                                    var total = pitchCount
-                                    var changed = false
-                                    var riffNoteSurvives = hadRiffNote
-                                    for j in 0..<pitchCount {
-                                        let srcBus = pitchBus[j].trailingZeroBitCount
-                                        let ri = srcBus < 8 ? Int(hocketRules.ruleOfBus[srcBus]) : -1
-                                        if ri < 0 { continue }
-                                        var mask = hocketOutputs(for: srcBus, rule: hocketRules[ri], turn: hocketTurnOf(ri))
-                                        var others = mask & ~(UInt8(1) << UInt8(srcBus))
-                                        while others != 0 { let d = Int(others.trailingZeroBitCount); others &= others - 1; if hocketDestIsOff(d) { mask &= ~(UInt8(1) << UInt8(d)) } }
-                                        if mask == UInt8(1) << UInt8(srcBus) { continue }                  // still on its own output only: untouched
-                                        changed = true
-                                        if mask == 0 { deadBits |= UInt16(1) << UInt16(j); if j == 0 && hadRiffNote { riffNoteSurvives = false }; continue }
-                                        let baseVel = pitchVel[j], baseGate = pitchGate[j]
-                                        let srcOuts = pitchOuts[j]
-                                        let flagNotes = (notesPitchMask >> UInt16(j)) & 1, nib = (notesSlotBits >> UInt64(4 * j)) & 0xF
-                                        var first = true
-                                        while mask != 0 {
-                                            let d = Int(mask.trailingZeroBitCount); mask &= mask - 1
-                                            var slot = j
-                                            if first { first = false }
-                                            else if total < 9 {
-                                                slot = total; total += 1
-                                                pitches[slot] = pitches[j]; pitchGate[slot] = baseGate; polyBeats[slot] = polyBeats[j]; pitchRank[slot] = pitchRank[j]
-                                                if flagNotes != 0 { notesPitchMask |= UInt16(1) << UInt16(slot) } else { notesPitchMask &= ~(UInt16(1) << UInt16(slot)) }
-                                                notesSlotBits = (notesSlotBits & ~(UInt64(0xF) << UInt64(4 * slot))) | (nib << UInt64(4 * slot))
-                                            } else { break }
-                                            pitchBus[slot] = 1 << d
-                                            pitchOuts[slot] = d == srcBus ? srcOuts : 0xFF           // a passed note leaves on the RECEIVING part's mask (a note's own collision set stays with its own part)
-                                            pitchVel[slot] = baseVel
-                                            if d != srcBus {
-                                                let dl = d >> 1
-                                                if dl < linesView.count {   // §6.6: the receiving part's MIX VEL in place of the source pad's, under the hit's own accent / swell
-                                                    let passed = hocketPassedVelocity(fxVel: nil, destNotes: d & 1 == 1, destVelocityAbsolute: linesView[dl].velocityAbsoluteResolved,
-                                                                                      destNotesVelocity: linesView[dl].notesVelocityResolved)
-                                                    pitchVel[slot] = UInt8(max(1, min(127, Int(passed) + velDelta)))
-                                                }
-                                            }
-                                        }
-                                    }
-                                    // Phase 1b — the notes layer's copy of a pitch the riff ALSO strikes (kept through the remap, see `addPitch`) leaves only on the outputs no surviving riff copy of that pitch uses; none left ⇒ dropped. A riff pitch the
-                                    // rule sent nowhere (dead) or to a part with no outputs protects nothing, so the notes layer's pitch sounds.
-                                    do {
-                                        for j in 0..<total where deadBits & (UInt16(1) << UInt16(j)) == 0 && (notesPitchMask >> UInt16(j)) & 1 != 0 && pitchBus[j] > 0 {
-                                            var riffUnion: UInt8 = 0
-                                            for i in 0..<total where i != j && deadBits & (UInt16(1) << UInt16(i)) == 0 && (notesPitchMask >> UInt16(i)) & 1 == 0 && pitches[i] == pitches[j] && pitchBus[i] > 0 {
-                                                riffUnion |= (pitchOuts[i] != 0xFF ? pitchOuts[i] : partOut[pitchBus[i].trailingZeroBitCount]) & 0x0F
-                                            }
-                                            if riffUnion == 0 { continue }
-                                            let mine = (pitchOuts[j] != 0xFF ? pitchOuts[j] : partOut[pitchBus[j].trailingZeroBitCount]) & 0x0F
-                                            if mine & riffUnion == 0 { continue }
-                                            if mine & ~riffUnion == 0 { deadBits |= UInt16(1) << UInt16(j); changed = true } else { pitchOuts[j] = mine & ~riffUnion }
-                                        }
-                                    }
-                                    // Phase 2 — compact: drop the dead pitches, keeping the order and each survivor's layer flag and strike slot.
-                                    var w = 0
-                                    var newPitchMask: UInt16 = 0
-                                    var newSlotBits: UInt64 = ~0
-                                    if changed {
-                                        for j in 0..<total where deadBits & (UInt16(1) << UInt16(j)) == 0 {
-                                            let nib = (notesSlotBits >> UInt64(4 * j)) & 0xF
-                                            pitches[w] = pitches[j]; pitchGate[w] = pitchGate[j]; polyBeats[w] = polyBeats[j]; pitchRank[w] = pitchRank[j]; pitchVel[w] = pitchVel[j]; pitchBus[w] = pitchBus[j]; pitchOuts[w] = pitchOuts[j]
-                                            if (notesPitchMask >> UInt16(j)) & 1 != 0 { newPitchMask |= UInt16(1) << UInt16(w) }
-                                            newSlotBits = (newSlotBits & ~(UInt64(0xF) << UInt64(4 * w))) | (nib << UInt64(4 * w))
-                                            w += 1
-                                        }
-                                    }
-                                    if changed {
-                                        for j in w..<total { pitchBus[j] = -1; pitchOuts[j] = 0xFF }
-                                        pitchCount = w
-                                        notesPitchMask = newPitchMask; notesSlotBits = newSlotBits
-                                        hadRiffNote = riffNoteSurvives
-                                        if pitchCount == 0 {   // every pitch of the hit went nowhere: the hit is silent, ending what the lane held exactly as a muted hit does
-                                            reconcileEuclidLegato(lineIndex: lineIndex, pitches: [], pitchCount: 0, vels: [], gates: [],
-                                                                   tau: mTickBeat, isRatchetThisHit: false, overlapBeats: overlapBeats10ms, busOf: busOf, outsOf: outsOf, ranks: pitchRank)
-                                            return
-                                        }
-                                    }
-                                }
-                                if hocketRules.litMask != 0, dropSoloSilencedPitches() { return }   // PER-PART SOLO: a passed line that landed on a silenced DESTINATION part is swallowed
                                 // GATE FOLLOWS THE RHYTHM (2026-10-13 ferry): the below-100%/REPEAT-cache gate is
                                 // now `gate * nextHitGapBeats` (the gap to the lane's OWN next real pattern hit),
                                 // floored at 5ms, plus TIE's own forward extension — replaces the old fixed
@@ -6230,7 +6013,7 @@ final class Router {
                             if tradePushNow != 0 {
                                 for x in 0..<4 where tradePushNow & (UInt8(1) << UInt8(x)) != 0 {
                                     guard linesView[x].enabledResolved else { continue }   // a PLAY-off lane is silent, as a hocket destination is
-                                    // Re-voice the recorded set for lane x: its own octave on the raw pitch, its VEL pad under this hit's accent (`hocketPassedVelocity`), this hit's gate; filed under x's parts.
+                                    // Re-voice the recorded set for lane x: its own octave on the raw pitch, its VEL pad under this hit's accent (`euclideousTradeVelocity`), this hit's gate; filed under x's parts.
                                     let xl = linesView[x]
                                     let xDrum = euclideousKit.kitOn(x)
                                     let xVels = xDrum ? euclideousDrumWalkVels(lane: x, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousVelocityGrid) : (drum: 0, kit: 0)
@@ -6244,7 +6027,7 @@ final class Router {
                                         // the KIT walk on its STACK part — × the part's MIX VEL ÷ 127, at rank 0 (no ladder), exactly as the lane's own hit would. A melodic destination: as before.
                                         // VELOCITY GRID §2.3: a MELODIC destination plays its own RIFF/STACK walk × its MIX VEL ÷ 127 (flat 127 ⇒ the MIX VEL, as before).
                                         let vel = xDrum ? UInt8(clamping: euclideousDrumMixScaled(isNotes ? xVels.kit : xVels.drum, mix: isNotes ? xl.drumNotesVelResolved : xl.drumVelResolved))
-                                                        : UInt8(clamping: euclideousMelWalkScaled(lane: x, notes: isNotes, mix: Int(hocketPassedVelocity(fxVel: nil, destNotes: isNotes, destVelocityAbsolute: xl.velocityAbsoluteResolved, destNotesVelocity: xl.notesVelocityResolved)),
+                                                        : UInt8(clamping: euclideousMelWalkScaled(lane: x, notes: isNotes, mix: Int(euclideousTradeVelocity(fxVel: nil, destNotes: isNotes, destVelocityAbsolute: xl.velocityAbsoluteResolved, destNotesVelocity: xl.notesVelocityResolved)),
                                                                                                    beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousVelocityGrid))
                                         let at = pitchCount
                                         addPitch(v, vel: vel, gate: tradeRecGate[j], notesLayer: isNotes, rank: xDrum ? 0 : tradeRecRank[j], applyDodge: false)   // the traded set keeps the SENDER's pool rank and its already-resolved pitch (no re-DODGE)
@@ -6912,19 +6695,6 @@ final class Router {
             let euclideousListenCount: Int
             if isEuclideousRow { euclideousListenCount = euclideousListenProcessingOrderInto(&euclideousListenOrderScratch, lines: p.euclidLines) }
             else { euclideousListenCount = min(p.euclidLines.count, euclideousListenOrderScratch.count); for i in 0..<euclideousListenCount { euclideousListenOrderScratch[i] = i } }
-            // HOCKET (2026-10-27): this window's rules (the Euclideous row's only), and which lanes the lit HITS / PASSES rules count on (`referenceLane`). A reference lane's rhythm — exactly what its own `runEuclidLine` builds
-            // (rolls, COPY/FILL, TILT, restarts, a lock snap) — must be known BEFORE any lane plays, because another lane's note-on may need its count. So those lanes run once first in a CLOCK pre-pass: the same code up to
-            // the point it would start playing, capturing the arguments of its per-tick core into `hocketClocks`, then returning. Nothing is played or remembered by it; with no lit HITS/PASSES rule it does not exist.
-            var hocketRefMask: UInt8 = 0
-            if isEuclideousRow {
-                hocketRules = p.hocketRules
-                if !hocketRules.isInert {
-                    for ri in 0..<HocketRuleSet.maxRules where hocketRules.litMask & (UInt8(1) << UInt8(ri)) != 0 {
-                        let s = hocketRules[ri]
-                        if (s.unit == .hits || s.unit == .passes) && s.referenceLane >= 0 { hocketRefMask |= UInt8(1) << UInt8(s.referenceLane) }
-                    }
-                }
-            } else { hocketRules = HocketRulesSnap() }
             emitterRatchets = isEuclideousRow ? p.emitterRatchets : EmitterRatchetSnap()   // EMITTER RATCHET: the Euclideous row's four output ratchets (inert default for every other cell)
             emitterSpillAny = emitterRatchets.spillAny   // RATCH LENGTH: gate the per-output choke (false ⇒ never runs ⇒ byte-identical)
             emitterVelocities = isEuclideousRow ? p.emitterVelocities : EmitterVelocitySnap()   // EMITTER VELOCITY: the Euclideous row's four per-output velocity accents (inert default elsewhere)
@@ -6978,7 +6748,7 @@ final class Router {
                 }
             }
             // LISTEN AVOID (rebuilt 2026-11-01): a lane whose PITCH is AVOID punches a hole in its OWN hit whenever its SOURCE lane is PLAYING (the source's step holds a hit — step-based since 2026-11-06). That needs the source's window hit-schedule known BEFORE any lane plays
-            // (the old echo read saw a later-indexed source's PREVIOUS window), so AVOID source lanes JOIN the HOCKET clock pre-pass. `listenSource`/`listenPitch` are not lane-lock fields, so the snapshot doc is the true set.
+            // (the old echo read saw a later-indexed source's PREVIOUS window), so AVOID source lanes JOIN the lane-clock pre-pass. `listenSource`/`listenPitch` are not lane-lock fields, so the snapshot doc is the true set.
             // ANSWER v2 (2026-11-06): the RHYTHM modes MEET / AVOID filter the own hit against the source's step too, so they need the source clock in the pre-pass — exactly as the legacy PITCH AVOID does.
             var avoidSourceMask: UInt8 = 0
             if isEuclideousRow {
@@ -7008,10 +6778,10 @@ final class Router {
                     }
                 }
             }
-            let clockMask = hocketRefMask | avoidSourceMask | riffSourceMask | (tuttiPrePass ? 0x0F : 0)   // lanes needing a pre-pass clock: HOCKET reference ∪ AVOID source ∪ RIFF-SOURCE chain ∪ (TUTTI → all four)
+            let clockMask = avoidSourceMask | riffSourceMask | (tuttiPrePass ? 0x0F : 0)   // lanes needing a pre-pass clock: AVOID source ∪ RIFF-SOURCE chain ∪ (TUTTI → all four)
             if clockMask != 0 {
-                for i in 0..<8 { hocketClocks[i].valid = false }
-                for i in 0..<4 { hocketClockSplit[i] = false; euclideousRiffClocks[i].valid = false }
+                for i in 0..<8 { laneClocks[i].valid = false }
+                for i in 0..<4 { laneClockSplit[i] = false; euclideousRiffClocks[i].valid = false }
             }
             // ANSWER 5.7: a phase boundary ends what a lane was holding the way a mode change does — at the boundary instant (a legato note the old phase left open; finite gates end by themselves). Done for EVERY lane before any lane
             // plays: a lane processed earlier can push a TRADE hit onto a later lane's legato state, and that first phase-B note must not be closed with the old phase's.
@@ -7022,12 +6792,12 @@ final class Router {
                     if b.isFinite && ((answerBeforeBits ^ answerAfterBits) >> UInt8(lane)) & 1 != 0 { answerCloseLegato(lane, atBeat: b) }
                 }
             }
-            for hocketPass in 0..<(clockMask != 0 ? 2 : 1) {
-            hocketClockPass = clockMask != 0 && hocketPass == 0
+            for clockPassIndex in 0..<(clockMask != 0 ? 2 : 1) {
+            laneClockPass = clockMask != 0 && clockPassIndex == 0
             for listenSlot in 0..<euclideousListenCount {
                 let lineIndex = euclideousListenOrderScratch[listenSlot]
                 guard lineIndex < p.euclidLines.count else { continue }
-                if hocketClockPass && clockMask & (UInt8(1) << UInt8(lineIndex)) == 0 { continue }   // the pre-pass visits only the clock lanes (HOCKET reference + AVOID source)
+                if laneClockPass && clockMask & (UInt8(1) << UInt8(lineIndex)) == 0 { continue }   // the pre-pass visits only the clock lanes (AVOID source, RIFF SOURCE chain, TUTTI)
                 // RANDOM MODE ferry (§6.1): "one slot per card tab" — a lane may have THREE independent
                 // pending THROW/TWEAK/BACK/hold overrides in flight at once, each at its own `landingBeat`,
                 // compared against `beatPos` — the SAME absolute beat every other per-tick decision in this
@@ -7052,7 +6822,7 @@ final class Router {
                 func runSegment(tickFrom: Double, tickBefore: Double) {
                 let L = linesView[lineIndex]
                 // INPUTS TEST (2026-11-08): the testing lane produces NO normal output (the audition below walks its pool instead); keep its pool fresh for the audition + the NOW display.
-                if isEuclideousRow && lineIndex == euclideousTestLaneNow { if !hocketClockPass { idleLanePoolSample(lane: lineIndex, line: L) }; return }
+                if isEuclideousRow && lineIndex == euclideousTestLaneNow { if !laneClockPass { idleLanePoolSample(lane: lineIndex, line: L) }; return }
                 // EUCLID FROM (ferry 2026-11-22, §4.1): a FOLLOWING Euclideous lane inherits its ROOT's STEPS/HITS/OFFSET/customHits
                 // (the relative offsets summed in, `euclideousEffectiveEuclid`), read live; its own TILT/FLIP/direction/rate/gate/RESETS
                 // apply downstream in the existing order (base → TILT → OFFSET → FLIP; a hand-edited root leaves follower TILT inert by
@@ -7173,24 +6943,14 @@ final class Router {
                     runSegment(tickFrom: -Double.infinity, tickBefore: Double.infinity)
                 }
             }
-            if hocketClockPass { buildTuttiFireTable(p: p, mWinStart: mWinStart, windowBeats: windowBeats) }   // RIBBON SETTINGS §6.5-6.9: after the clock pre-pass captures every lane, before the play pass
-            }   // HOCKET: the clock pre-pass / play pass loop
-            hocketClockPass = false
+            if laneClockPass { buildTuttiFireTable(p: p, mWinStart: mWinStart, windowBeats: windowBeats) }   // RIBBON SETTINGS §6.5-6.9: after the clock pre-pass captures every lane, before the play pass
+            }   // the clock pre-pass / play pass loop
+            laneClockPass = false
             // INPUTS TEST (2026-11-08): the testing lane walks its pool across its emitters, once per window, on the free-running audition clock (its normal output was suppressed in runSegment).
             if isEuclideousRow, euclideousTestLaneNow >= 0 {
                 euclideousRunAudition(lane: euclideousTestLaneNow, lines: p.euclidLines, windowStart: windowStart, windowEnd: windowEnd, out: out)
             }
-            // HOCKET §8: the count of each lit rule at this window's start, from the SAME `hocketCount` the notes are routed by (the clocks above are this window's).
             if isEuclideousRow {
-                var live = SIMD4<Int64>(repeating: 0)
-                if hocketRules.litMask != 0 {
-                    for ri in 0..<HocketRuleSet.maxRules where hocketRules.litMask & (UInt8(1) << UInt8(ri)) != 0 {
-                        let s = hocketRules[ri]
-                        let ref = s.referenceLane
-                        live[ri] = hocketCount(unit: s.unit, clock: (ref >= 0 && hocketClocks[ref * 2].valid) ? hocketClocks[ref * 2] : nil, atMusicalBeat: mWinStart, beatsPerBar: beatsPerBar)
-                    }
-                }
-                hocketLiveCounts = live
                 // EMITTER CC (CC tab, Nov 2026): the per-output CC ramp pass — the ramp from the last emission to the window end, plus the mute gate (LOW once, amendment 1). Inert (no ON emitter) ⇒ byte-identical, no messages.
                 ccRampPass(windowStart: windowStart, windowEnd: windowEnd, endBeat: fBeatPos + windowBeats - 1e-9, beatsPerSample: beatsPerSample, out: out)
                 // DRUM GRID AMD 2 (ferry 2026-12-02): TONE (the drum grid's CC send) was removed — the CC tab is the only drum-grid CC path now.

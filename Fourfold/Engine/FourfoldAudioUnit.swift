@@ -194,7 +194,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func probeBoxAgreement() -> Bool {
         func lanesHash(_ box: SnapshotBox?) -> UInt64 {
             guard let d = box?.euclideousProbeDescription else { return 0 }
-            return FourfoldUndoProbe.fnv(d)   // the lanes AND the HOCKET rules of the box (see `euclideousProbeDescription`: the rules live in the cell's procs[0])
+            return FourfoldUndoProbe.fnv(d)   // the lanes and the output ratchets of the box (see `euclideousProbeDescription`)
         }
         return lanesHash(store.acquire()) == lanesHash(SnapshotBuilder.build(from: renderDoc(), generation: 0))
     }
@@ -291,7 +291,6 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // unrelated `MachineParams` field, not this one; only `EffectiveParamsTests.swift` still exercises
     // this resolver directly, to prove the migration itself still works).
     func uiEuclideousFX() -> EuclideousFX { document.euclideousFXResolved }   // FX TAB (2026-10-18)
-    func uiHocketRules() -> [HocketRule] { document.hocketRulesResolved }   // HOCKET (2026-10-27): sanitised, ≤ 4 rules; [] = none stored
     func uiEmitterRatchets() -> EmitterRatchetSet { document.euclideousEmitterRatchetsResolved }   // EMITTER RATCHET (2026-10-28): the four output ratchets; nil in the document = all defaults
     func uiEmitterVelocities() -> EmitterVelocitySet { document.euclideousEmitterVelocitiesResolved }   // EMITTER VELOCITY (2026-11-03): the four per-output velocity accents; nil = all defaults
     func uiEmitterCCs() -> EmitterCCSet { document.euclideousEmitterCCsResolved }   // EMITTER CC (CC tab, Nov 2026): the four per-output CC emitters; nil = all defaults
@@ -362,7 +361,6 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// The ascending notes currently feeding the riff's own pool — same fast cadence as the riff positions
     /// above, so the riff panel's resolved-note display can never lag its own cursor dots.
     func pollEuclideousRiffLivePool() -> [UInt8] { kernel.euclideousRiffLivePool() }
-    func pollHocketLive() -> (counts: [Int64], running: Bool) { kernel.hocketLive() }   // HOCKET §8: rides the existing 30 Hz fast poll
     func pollNoteRoll() -> [NoteRollRecord] { kernel.drainNoteRoll() }                   // CARD BACKS §5: each part's piano-roll feed, on the same 30 Hz poll
     func pollGridChanceEvents() -> [GridChanceEvent] { kernel.drainGridChanceEvents() }  // GRID CHANCE amd 2 §1: the % toggle's flash feed, on the same 30 Hz poll
     func pollEuclideousSourceStatus() -> Router.EuclideousSourceStatus { kernel.euclideousSourceStatus() }   // SOURCES STACK: rides the existing 30 Hz fastPoll

@@ -143,15 +143,6 @@ final class PartSoloTests: XCTestCase {
         let r = play(state(fourLanes(), partSnapshot: 1 << 4), beats: 6).records   // lane 3's riff, from the snapshot alone
         XCTAssertEqual(parts(r), [4])
     }
-    func testASilencedPartKeepsAHocketPassedLineFromSoundingOnIt() {
-        // lane 1's riff (output 1) passes onto lane 2's riff output (output 3) by a PASS rule; with lane 2's riff part silenced by a part solo (lane 1's riff soloed), nothing is left to hear except lane 1's own riff
-        var st = state(fourLanes())
-        let rule = HocketRule(mode: .pass, main: [1], alt: [3])
-        st.hocketRules = HocketRuleSet([rule])
-        let r = play(st, beats: 8, live: { _ in Live(lane: 0, part: 0b0000_0001) })
-        XCTAssertTrue(parts(r.records).isSubset(of: [0]), "no part but lane 1's riff emits: \(parts(r.records))")
-        XCTAssertEqual(r.emitter.stuck, 0)
-    }
 
     func testNoStuckNotesAcrossSoloChangesWithTiesRatchetsAndTheTopGate() {
         var fx = EuclideousFX(); fx.cells[0 * 8 + 1] = 3; fx.cells[0 * 8 + 4] = 2     // RATCH row: ×3 on riff column 2, ×2 on column 5

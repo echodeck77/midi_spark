@@ -22,7 +22,7 @@ var hardeningDeepEnabled: Bool {
 enum HardeningCorpus {
 
     /// Build the published SnapshotBox for a document exactly as the app does (FourfoldCompose chain),
-    /// with OCTAVES KEEP. Mirrors HocketGoldenTests.box(for:) and the harness's publishDocument().
+    /// with OCTAVES KEEP. Mirrors PresetGoldenTests.box(for:) and the harness's publishDocument().
     /// `sameNoteGuard: false` disables the window-length-dependent same-pitch off-shortening (its own
     /// SameNoteGuardTests cover it) — the block-size / sample-rate INVARIANCE checks pass false so they
     /// measure the engine's own event placement, not the guard's deliberate per-window behaviour.

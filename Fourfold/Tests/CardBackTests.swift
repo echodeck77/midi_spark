@@ -13,7 +13,7 @@ final class CardBackTests: XCTestCase {
         typealias S = EuclideousCardSwitchMetrics
         near(S.width, 116); near(S.patternWidth, 64); near(S.mixWidth, 43, "MIX takes the rest: 116 − 3 − 3 − 3 − 64"); near(S.containerHeight, 31); near(S.segmentHeight, 25)
         near(S.containerRadius, 8); near(S.segmentRadius, 6); near(S.fontSize, 9); near(S.tracking, 0.06)
-        XCTAssertEqual(S.container, HocketColor(0x1F2127)); XCTAssertEqual(S.selectedFill, HocketColor(0xDFE3EA)); XCTAssertEqual(S.selectedText, HocketColor(0x0D0F14)); XCTAssertEqual(S.unselectedText, HocketColor(0xAAB0BA))
+        XCTAssertEqual(S.container, FourfoldColor(0x1F2127)); XCTAssertEqual(S.selectedFill, FourfoldColor(0xDFE3EA)); XCTAssertEqual(S.selectedText, FourfoldColor(0x0D0F14)); XCTAssertEqual(S.unselectedText, FourfoldColor(0xAAB0BA))
         let f = euclideousCardSwitchFrames(x: 300, rowMidY: 31)
         XCTAssertEqual(f.container, CGRect(x: 300, y: 15.5, width: 116, height: 31))
         XCTAssertEqual(f.pattern, CGRect(x: 303, y: 18.5, width: 64, height: 25)); XCTAssertEqual(f.mix, CGRect(x: 370, y: 18.5, width: 43, height: 25))
@@ -169,7 +169,7 @@ final class CardBackTests: XCTestCase {
         near(riff.target.width, riff.pill.maxX - roll.minX, "(the pill is wider than 44 here, so the target covers it)")
         let notes = euclideousCardLabelFrames(roll: roll, part: .notes)
         XCTAssertEqual(notes.glyph.size, CGSize(width: 6, height: 12), "NOTES is the 6 × 12 bar"); near(notes.pill.width, 7 + 6 + 6 + 5 * 9 * 0.78 + 7)
-        near(EuclideousCardLabelMetrics.radius, 5); XCTAssertEqual(EuclideousCardLabelMetrics.fill, HocketColor(0x131519, 0.82)); near(EuclideousCardLabelMetrics.offAlpha, 0.55)
+        near(EuclideousCardLabelMetrics.radius, 5); XCTAssertEqual(EuclideousCardLabelMetrics.fill, FourfoldColor(0x131519, 0.82)); near(EuclideousCardLabelMetrics.offAlpha, 0.55)
     }
     /// §5.5: there is no turn-on button — the label is the switch — so the roll offers exactly one thing: ADD HITS, while the part is on and the lane's rhythm has no hits.
     func testTheRollOffersOnlyAddHits() {
@@ -218,7 +218,7 @@ final class CardBackTests: XCTestCase {
         XCTAssertGreaterThan(f.caption.minX, f.minusZone.maxX); XCTAssertLessThan(f.value.maxX, f.plusZone.minX, "'OCT' and the value sit between the zones")
         XCTAssertEqual([euclideousCardOctValueText(1), euclideousCardOctValueText(0), euclideousCardOctValueText(-1)], ["+1", "0", "\u{2212}1"])
         XCTAssertFalse(euclideousCardOctValueIsLaneColour(0)); XCTAssertTrue(euclideousCardOctValueIsLaneColour(2))
-        XCTAssertEqual(EuclideousCardOctMetrics.fill, HocketColor(0x22252C)); near(EuclideousCardOctMetrics.height, 28); near(EuclideousCardOctMetrics.radius, 7)
+        XCTAssertEqual(EuclideousCardOctMetrics.fill, FourfoldColor(0x22252C)); near(EuclideousCardOctMetrics.height, 28); near(EuclideousCardOctMetrics.radius, 7)
     }
 
     // MARK: CARD BACKS v2 §6.3–6.8 / test 14 the PITCH pad
@@ -264,8 +264,8 @@ final class CardBackTests: XCTestCase {
         XCTAssertEqual(euclideousCardPitchTexts(.home).oct, "OCT 0", "0 at zero"); XCTAssertEqual(euclideousCardPitchTexts(.home).trans, "TRANS 0")
         XCTAssertEqual(euclideousCardPitchTexts(V(octave: -2, transpose: -7)).oct, "OCT \u{2212}2", "U+2212 for minus"); XCTAssertEqual(euclideousCardPitchTexts(V(octave: -2, transpose: -7)).trans, "TRANS \u{2212}7")
         typealias P = EuclideousCardPitchMetrics
-        XCTAssertEqual(P.well, HocketColor(0x131519)); XCTAssertEqual(P.border, HocketColor(0x262930)); near(P.radius, 8); XCTAssertEqual(P.detentColor, HocketColor(0x2E3138)); XCTAssertEqual(P.detentEdgeColor, HocketColor(0x4A4E57))
-        XCTAssertEqual(P.homeLine, HocketColor(0x30333A)); XCTAssertEqual(P.homeCrosshair, HocketColor(138 << 16 | 144 << 8 | 154, 0.35)); XCTAssertEqual(P.homeDot, HocketColor(0x8A909A))
+        XCTAssertEqual(P.well, FourfoldColor(0x131519)); XCTAssertEqual(P.border, FourfoldColor(0x262930)); near(P.radius, 8); XCTAssertEqual(P.detentColor, FourfoldColor(0x2E3138)); XCTAssertEqual(P.detentEdgeColor, FourfoldColor(0x4A4E57))
+        XCTAssertEqual(P.homeLine, FourfoldColor(0x30333A)); XCTAssertEqual(P.homeCrosshair, FourfoldColor(138 << 16 | 144 << 8 | 154, 0.35)); XCTAssertEqual(P.homeDot, FourfoldColor(0x8A909A))
         near(P.dot, 11); near(P.dotRing, 2); near(P.fillAlpha, 0.22); near(P.crosshairAlpha, 0.60); near(P.detent, 2); near(P.textFont, 8); near(P.textInset, 5)
     }
     /// Review 2026-10-28: in a pad too narrow for the word and its value only the value is drawn (a 44 pt pad used to let "TRANS +7" run ~7 pt out over its neighbour); the full words appear as soon as they fit.
@@ -280,7 +280,7 @@ final class CardBackTests: XCTestCase {
         XCTAssertEqual(euclideousCardXYTexts(gate: 0.38, velocity: 127, padWidth: 44).vel, "127", "'VEL 127' needs 51 pt of pad"); XCTAssertEqual(euclideousCardXYTexts(gate: 0.38, velocity: 127, padWidth: 72).vel, "VEL 127")
         XCTAssertEqual(euclideousCardXYTexts(gate: 0.38, velocity: 24, padWidth: 44).gate, "38%", "the gate text is always short enough")
         XCTAssertEqual(euclideousCardXYTexts(gate: 0.38, velocity: 24).vel, "VEL 24", "(the existing form is the default)")
-        XCTAssertEqual(EuclideousCardXYMetrics.dotRingColor, HocketColor(0x131519), "§6.2: the VEL/GATE dot's 2 pt ring is #131519, the same as the PITCH pad's")
+        XCTAssertEqual(EuclideousCardXYMetrics.dotRingColor, FourfoldColor(0x131519), "§6.2: the VEL/GATE dot's 2 pt ring is #131519, the same as the PITCH pad's")
         XCTAssertEqual(EuclideousCardXYMetrics.dotRingColor, EuclideousCardPitchMetrics.well)
     }
     /// What the pad writes: the part's own OCT field (the notes layer's through `octave` directly — a pad on an OFF part must not switch it on) and its out-transpose, nil at 0; nothing else on the line moves.
@@ -311,23 +311,23 @@ final class CardBackTests: XCTestCase {
     // MARK: §7 / test 8 the jacks
 
     func testTheJackLooks() {
-        let lane = HocketPalette.lane100(0)
-        let ink = HocketColor(0x0D0F14)
+        let lane = FourfoldPalette.lane100(0)
+        let ink = FourfoldColor(0x0D0F14)
         let on = euclideousJackLook(lane: 0, plugged: true, partOn: true)
-        XCTAssertEqual(on.ring, lane, "ring lane100"); XCTAssertEqual(on.plug, HocketColor(lane.hex, 0.75), "a plug disc in lane100 at 75 %"); XCTAssertEqual(on.letter, ink, "…carrying the letter in ink #0D0F14")
-        XCTAssertEqual(on.cellFill, euclideousCardMix(HocketColor(0x101114), toward: lane, 0.12), "#101114 mixed 12 % toward lane100"); XCTAssertEqual(on.cellFill?.hex, 0x2B1A1C)
+        XCTAssertEqual(on.ring, lane, "ring lane100"); XCTAssertEqual(on.plug, FourfoldColor(lane.hex, 0.75), "a plug disc in lane100 at 75 %"); XCTAssertEqual(on.letter, ink, "…carrying the letter in ink #0D0F14")
+        XCTAssertEqual(on.cellFill, euclideousCardMix(FourfoldColor(0x101114), toward: lane, 0.12), "#101114 mixed 12 % toward lane100"); XCTAssertEqual(on.cellFill?.hex, 0x2B1A1C)
         let off = euclideousJackLook(lane: 0, plugged: true, partOn: false)
-        XCTAssertEqual(off.ring, lane); XCTAssertEqual(off.plug, HocketColor(lane.hex, 0.40), "the plug disc at 40 % with the part off"); XCTAssertEqual(off.letter, ink)
+        XCTAssertEqual(off.ring, lane); XCTAssertEqual(off.plug, FourfoldColor(lane.hex, 0.40), "the plug disc at 40 % with the part off"); XCTAssertEqual(off.letter, ink)
         XCTAssertNil(off.cellFill, "the cell unfilled")
         let un = euclideousJackLook(lane: 0, plugged: false, partOn: true)
-        XCTAssertEqual(un.ring, HocketColor(0x3A3E47)); XCTAssertNil(un.plug, "unplugged: the pins show, no plug and so no letter"); XCTAssertNil(un.cellFill)
+        XCTAssertEqual(un.ring, FourfoldColor(0x3A3E47)); XCTAssertNil(un.plug, "unplugged: the pins show, no plug and so no letter"); XCTAssertNil(un.cellFill)
         XCTAssertEqual(euclideousJackLook(lane: 0, plugged: false, partOn: false), un, "unplugged looks the same whether or not the part is on")
-        for l in 1..<4 { XCTAssertEqual(euclideousJackLook(lane: l, plugged: true, partOn: true).ring, HocketPalette.lane100(l), "every lane colour") }
+        for l in 1..<4 { XCTAssertEqual(euclideousJackLook(lane: l, plugged: true, partOn: true).ring, FourfoldPalette.lane100(l), "every lane colour") }
         // the socket artwork's numbers (§7.2)
         typealias J = EuclideousJackMetrics
-        near(J.ringWidth, 1.5); near(J.socketRadius, 10); near(J.plugRadius, 8); XCTAssertEqual(J.socketDisc, HocketColor(0x0B0C0E)); XCTAssertEqual(J.notchColor, HocketColor(0x3A3E47)); near(J.notch.width, 2.4); near(J.notch.height, 2.4); near(J.notchRadius, 0.5)
-        XCTAssertEqual(J.pins, [CGPoint(x: 5.8, y: 9.6), CGPoint(x: 16.2, y: 9.6), CGPoint(x: 7.3, y: 14), CGPoint(x: 14.7, y: 14), CGPoint(x: 11, y: 15.9)]); near(J.pinSize, 2.2); XCTAssertEqual(J.pinColor, HocketColor(0x4A4E57))
-        near(J.letterFont, 9); XCTAssertEqual(J.cellBase, HocketColor(0x101114)); XCTAssertEqual(J.stripBorder, HocketColor(0x262930)); near(J.stripRadius, 8)
+        near(J.ringWidth, 1.5); near(J.socketRadius, 10); near(J.plugRadius, 8); XCTAssertEqual(J.socketDisc, FourfoldColor(0x0B0C0E)); XCTAssertEqual(J.notchColor, FourfoldColor(0x3A3E47)); near(J.notch.width, 2.4); near(J.notch.height, 2.4); near(J.notchRadius, 0.5)
+        XCTAssertEqual(J.pins, [CGPoint(x: 5.8, y: 9.6), CGPoint(x: 16.2, y: 9.6), CGPoint(x: 7.3, y: 14), CGPoint(x: 14.7, y: 14), CGPoint(x: 11, y: 15.9)]); near(J.pinSize, 2.2); XCTAssertEqual(J.pinColor, FourfoldColor(0x4A4E57))
+        near(J.letterFont, 9); XCTAssertEqual(J.cellBase, FourfoldColor(0x101114)); XCTAssertEqual(J.stripBorder, FourfoldColor(0x262930)); near(J.stripRadius, 8)
     }
     func testTheJackActivityDecaysLinearlyOver220Milliseconds() {
         for (ms, amount) in [(0.0, 1.0), (55, 0.75), (110, 0.5), (165, 0.25), (220, 0.0), (300, 0.0)] {
@@ -338,14 +338,14 @@ final class CardBackTests: XCTestCase {
         near(euclideousJackActivity(sinceNoteOn: -1).amount, 0, "before any note: quiet")
     }
     func testTheSeamGlowsOnANoteAndFallsBack() {
-        let lane = HocketPalette.lane100(2)
+        let lane = FourfoldPalette.lane100(2)
         let quiet = euclideousSeamLook(lane: 2, audible: true, sinceNoteOn: 5)
-        XCTAssertEqual(quiet.colour, HocketColor(lane.hex, 0.35), "lane100 at 35 % while the part is audible"); near(quiet.glowRadius, 0); near(quiet.glowAlpha, 0)
-        XCTAssertEqual(euclideousSeamLook(lane: 2, audible: false, sinceNoteOn: 5).colour, HocketColor(0x262930), "else #262930")
+        XCTAssertEqual(quiet.colour, FourfoldColor(lane.hex, 0.35), "lane100 at 35 % while the part is audible"); near(quiet.glowRadius, 0); near(quiet.glowAlpha, 0)
+        XCTAssertEqual(euclideousSeamLook(lane: 2, audible: false, sinceNoteOn: 5).colour, FourfoldColor(0x262930), "else #262930")
         let hit = euclideousSeamLook(lane: 2, audible: true, sinceNoteOn: 0)
         XCTAssertEqual(hit.colour, lane, "on a note-on: lane100"); near(hit.glowRadius, 6); near(hit.glowAlpha, 0.8)
         let half = euclideousSeamLook(lane: 2, audible: true, sinceNoteOn: 0.110)
-        near(half.glowRadius, 3); near(half.glowAlpha, 0.4); XCTAssertEqual(half.colour, euclideousCardMix(HocketColor(lane.hex, 0.35), toward: lane, 0.5))
+        near(half.glowRadius, 3); near(half.glowAlpha, 0.4); XCTAssertEqual(half.colour, euclideousCardMix(FourfoldColor(lane.hex, 0.35), toward: lane, 0.5))
     }
     func testAJackTapTogglesOneBitOfTheFourBitMask() {
         XCTAssertEqual(euclideousJackToggle(mask: 0b0001, output: 1), 0b0011); XCTAssertEqual(euclideousJackToggle(mask: 0b0011, output: 0), 0b0010); XCTAssertEqual(euclideousJackToggle(mask: 0b0001, output: 0), 0, "no minimum: a part unplugged everywhere is silent")
@@ -386,7 +386,7 @@ final class CardBackTests: XCTestCase {
         near(rows.first!.y, 100); near(rows.last!.y + rows.last!.height, 157)
         XCTAssertEqual(rows.filter { $0.isBlackKey }.map { $0.pitch }, [68, 66, 63, 61, 58], "the black-key rows in 58…69, top to bottom: G♯ F♯ D♯ C♯ A♯")
         XCTAssertTrue(rows.first(where: { $0.pitch == 58 })!.isBlackKey); XCTAssertFalse(rows.first(where: { $0.pitch == 60 })!.isBlackKey)
-        XCTAssertEqual(EuclideousRollMetrics.blackKeyRow, HocketColor(0x000000, 0.28))
+        XCTAssertEqual(EuclideousRollMetrics.blackKeyRow, FourfoldColor(0x000000, 0.28))
     }
     func testTheRollScrollsLeftWithTheClockOverTwoBars() {
         let left: CGFloat = 110, width: CGFloat = 256
@@ -414,32 +414,32 @@ final class CardBackTests: XCTestCase {
         XCTAssertNil(euclideousRollNoteRect(pitch: 64, onBeat: -5, offBeat: -4, nowBeat: 5.0, beatsPerBar: 4, span: span, roll: roll), "wholly left of the window")
     }
     func testTheNotesLooksFollowVelocity() {
-        let lane = HocketPalette.lane100(1)
+        let lane = FourfoldPalette.lane100(1)
         let loud = euclideousRollNoteLook(lane: 1, velocity: 127, state: .sounding)
-        XCTAssertEqual(loud.fill, HocketColor(lane.hex, 1.0), "s = 0.4 + 0.6 × 1"); near(loud.glowRadius, 12, "4 + 8 × 1"); near(loud.glowAlpha, 0.7)
+        XCTAssertEqual(loud.fill, FourfoldColor(lane.hex, 1.0), "s = 0.4 + 0.6 × 1"); near(loud.glowRadius, 12, "4 + 8 × 1"); near(loud.glowAlpha, 0.7)
         let soft = euclideousRollNoteLook(lane: 1, velocity: 64, state: .sounding)
         let s = 0.4 + 0.6 * 64.0 / 127; near(soft.fill!.alpha, s); near(soft.glowRadius, CGFloat(4 + 8 * 64.0 / 127)); near(soft.glowAlpha, 0.7 * s)
         let ended = euclideousRollNoteLook(lane: 1, velocity: 64, state: .ended)
         near(ended.fill!.alpha, 0.6 * s, "an ended note is lane100 at 0.6 × s"); near(ended.glowRadius, 0)
         let silent = euclideousRollNoteLook(lane: 1, velocity: 64, state: .silent)
-        XCTAssertNil(silent.fill, "a silent note is hollow"); near(silent.borderWidth, 1.5); XCTAssertEqual(silent.border, HocketColor(lane.hex, 0.55))
+        XCTAssertNil(silent.fill, "a silent note is hollow"); near(silent.borderWidth, 1.5); XCTAssertEqual(silent.border, FourfoldColor(lane.hex, 0.55))
         XCTAssertGreaterThan(loud.fill!.alpha, soft.fill!.alpha, "VEL changes the brightness")
     }
     func testTheRollGroundAndPlayhead() {
         let g = euclideousRollGround(lane: 0, laneAudible: true, partOn: true, laneHasHits: true)
-        XCTAssertEqual(g, euclideousCardMix(HocketColor(0x131519), toward: HocketPalette.lane100(0), 0.07), "#131519 mixed 7 % toward lane100")
-        for (a, p, h) in [(false, true, true), (true, false, true), (true, true, false)] { XCTAssertEqual(euclideousRollGround(lane: 0, laneAudible: a, partOn: p, laneHasHits: h), HocketColor(0x131519)) }
+        XCTAssertEqual(g, euclideousCardMix(FourfoldColor(0x131519), toward: FourfoldPalette.lane100(0), 0.07), "#131519 mixed 7 % toward lane100")
+        for (a, p, h) in [(false, true, true), (true, false, true), (true, true, false)] { XCTAssertEqual(euclideousRollGround(lane: 0, laneAudible: a, partOn: p, laneHasHits: h), FourfoldColor(0x131519)) }
         let roll = CGRect(x: 110, y: 92, width: 256, height: 57)
         let on = euclideousRollPlayhead(lane: 0, audible: true, roll: roll)
-        XCTAssertEqual(on.rect, CGRect(x: 364, y: 92, width: 2, height: 57)); XCTAssertEqual(on.colour, HocketColor(HocketPalette.lane100(0).hex, 0.55))
-        XCTAssertEqual(euclideousRollPlayhead(lane: 0, audible: false, roll: roll).colour, HocketColor(0xDFE3EA, 0.25))
-        XCTAssertEqual(EuclideousRollMetrics.border, HocketColor(0x262930)); near(EuclideousRollMetrics.topRadius, 8); near(EuclideousRollMetrics.noteRadius, 2)
+        XCTAssertEqual(on.rect, CGRect(x: 364, y: 92, width: 2, height: 57)); XCTAssertEqual(on.colour, FourfoldColor(FourfoldPalette.lane100(0).hex, 0.55))
+        XCTAssertEqual(euclideousRollPlayhead(lane: 0, audible: false, roll: roll).colour, FourfoldColor(0xDFE3EA, 0.25))
+        XCTAssertEqual(EuclideousRollMetrics.border, FourfoldColor(0x262930)); near(EuclideousRollMetrics.topRadius, 8); near(EuclideousRollMetrics.noteRadius, 2)
     }
     func testMixingColours() {
-        XCTAssertEqual(euclideousCardMix(HocketColor(0x000000), toward: HocketColor(0xFFFFFF), 0.5).hex, 0x808080)
-        XCTAssertEqual(euclideousCardMix(HocketColor(0x102030), toward: HocketColor(0x102030), 0.9).hex, 0x102030)
-        XCTAssertEqual(euclideousCardMix(HocketColor(0x101114), toward: HocketColor(0xF25959), 0).hex, 0x101114); XCTAssertEqual(euclideousCardMix(HocketColor(0x101114), toward: HocketColor(0xF25959), 1).hex, 0xF25959)
-        near(euclideousCardMix(HocketColor(0x000000, 0.2), toward: HocketColor(0xFFFFFF, 1), 0.5).alpha, 0.6)
+        XCTAssertEqual(euclideousCardMix(FourfoldColor(0x000000), toward: FourfoldColor(0xFFFFFF), 0.5).hex, 0x808080)
+        XCTAssertEqual(euclideousCardMix(FourfoldColor(0x102030), toward: FourfoldColor(0x102030), 0.9).hex, 0x102030)
+        XCTAssertEqual(euclideousCardMix(FourfoldColor(0x101114), toward: FourfoldColor(0xF25959), 0).hex, 0x101114); XCTAssertEqual(euclideousCardMix(FourfoldColor(0x101114), toward: FourfoldColor(0xF25959), 1).hex, 0xF25959)
+        near(euclideousCardMix(FourfoldColor(0x000000, 0.2), toward: FourfoldColor(0xFFFFFF, 1), 0.5).alpha, 0.6)
     }
 
     // MARK: §11 VoiceOver

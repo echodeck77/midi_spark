@@ -6,10 +6,10 @@
 import SwiftUI
 
 private extension Color {
-    init(_ c: HocketColor) { self = Color(hex: c.hex).opacity(c.alpha) }
+    init(_ c: FourfoldColor) { self = Color(hex: c.hex).opacity(c.alpha) }
 }
 
-/// One cluster glyph, plain: a filled shape in a lane's colour, or a 1 pt inner outline with no fill. Used whenever no hocket rule is lit (the page keeps the plain drawing then — nothing observes the live model).
+/// One cluster glyph, plain: a filled shape in a lane's colour, or a 1 pt inner outline with no fill.
 struct EuclideousLaneStripGlyphView: View {
     let shape: EuclideousGlyphShape
     let look: EuclideousLaneStripGlyphLook
@@ -32,52 +32,6 @@ struct EuclideousLaneStripGlyphView: View {
     }
 }
 
-/// A RIFF square / NOTES bar with a hocket rule lit: the part's hocket state (playing · resting · away · carrying, `hocketGlyphSpec`) drawn at the strip's size — the tab-row glyph's looks at 2/3 scale (the 9 pt square became 6; the
-/// ring, the away disc and their widths scale with it). An OFF part shows the strip's off outline (a carried line still wears its ring). A leaf that OBSERVES the live model, like the tab-row glyph it replaces.
-struct EuclideousLaneStripHocketGlyph: View {
-    let shape: EuclideousGlyphShape          // .square (RIFF) or .bar (NOTES)
-    let glyph: EuclideousTabGlyph
-    let selected: Bool
-    let lane: Int
-    let laneColours: [Color]
-    let rules: [HocketRule]
-    @ObservedObject var live: HocketLiveModel
-    let ground: Color                         // the segment's fill: the rings are drawn in it
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private static let scale: CGFloat = 2.0 / 3.0
-
-    var body: some View {
-        typealias M = EuclideousLaneStripMetrics
-        let notes = shape == .bar
-        let view = hocketLivePartView(lane: lane, notes: notes, rules: rules, live: live)
-        let spec = hocketGlyphSpec(lane: lane, partOff: !glyph.on, view: view)
-        let size = M.glyphSize(shape)
-        let radius: CGFloat = notes ? M.barRadius : M.squareRadius
-        let k = Self.scale
-        let ringGap = HocketGlyphSpec.ringGap * k, ringWidth = HocketGlyphSpec.ringWidth * k
-        return ZStack(alignment: .topLeading) {
-            switch spec.body {
-            case .offLook: EuclideousLaneStripGlyphView(shape: shape, look: euclideousLaneStripGlyphLook(EuclideousTabGlyph(shape: shape, on: false, fill: glyph.fill), selected: selected), laneColours: laneColours)
-            case .filled(let c): RoundedRectangle(cornerRadius: radius).fill(Color(c)).frame(width: size.width, height: size.height)
-            case .outline(let c): RoundedRectangle(cornerRadius: radius).strokeBorder(Color(c), lineWidth: HocketGlyphSpec.outlineWidth * k).frame(width: size.width, height: size.height)
-            }
-            if let ring = spec.carriedRing {
-                RoundedRectangle(cornerRadius: radius + ringGap).strokeBorder(ground, lineWidth: ringGap).padding(-ringGap).frame(width: size.width, height: size.height)
-                RoundedRectangle(cornerRadius: radius + ringGap + ringWidth).strokeBorder(Color(ring), lineWidth: ringWidth).padding(-(ringGap + ringWidth)).frame(width: size.width, height: size.height)
-            }
-            if let disc = spec.awayDisc {
-                let d = HocketGlyphSpec.disc * k
-                Circle().fill(Color(disc)).frame(width: d, height: d)
-                    .overlay(Circle().strokeBorder(ground, lineWidth: HocketGlyphSpec.discRing * k).padding(-HocketGlyphSpec.discRing * k).frame(width: d, height: d))
-                    .offset(x: size.width + HocketGlyphSpec.discBeyond * k - d / 2, y: size.height + HocketGlyphSpec.discBelow * k - d / 2)
-            }
-        }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .animation(reduceMotion ? nil : .easeInOut(duration: HocketGlyphSpec.easeSeconds), value: spec)
-    }
-}
-
 /// The strip itself, 28 tall, in its own coordinates (0,0 = its top-left). `dice` and `padlock` are the page's tiles, already 36 × 44 touch targets (their drawing, taps, states and VoiceOver are the page's); they are placed on
 /// the layout's target frames. The page offsets this view to the lane area's top.
 struct EuclideousLaneViewStrip: View {
@@ -87,8 +41,6 @@ struct EuclideousLaneViewStrip: View {
     let lines: [EuclidLine]
     var planMode: MidiMode = .add   // INPUTS ferry 3.7: the document's resolved MIDI mode, the fallback of a lane with no mode of its own
     let laneColours: [Color]            // lane100 of lanes 1–4
-    let hocketRules: [HocketRule]
-    let hocketLive: HocketLiveModel
     let dice: AnyView
     let padlock: AnyView
     let onSelect: (EuclideousPageTab) -> Void
@@ -137,14 +89,9 @@ struct EuclideousLaneViewStrip: View {
     }
 
     private func cluster(_ t: EuclideousPageTab, shape: EuclideousGlyphShape, glyphs: [EuclideousTabGlyph], selected: Bool, ground: Color) -> some View {
-        let hocket = (shape == .square || shape == .bar) && hocketRules.contains(where: { $0.isLit })
-        return HStack(spacing: M.glyphGap) {
+        HStack(spacing: M.glyphGap) {
             ForEach(0..<4, id: \.self) { lane in
-                if hocket {
-                    EuclideousLaneStripHocketGlyph(shape: shape, glyph: glyphs[lane], selected: selected, lane: lane, laneColours: laneColours, rules: hocketRules, live: hocketLive, ground: ground)
-                } else {
-                    EuclideousLaneStripGlyphView(shape: shape, look: euclideousLaneStripGlyphLook(glyphs[lane], selected: selected), laneColours: laneColours)
-                }
+                EuclideousLaneStripGlyphView(shape: shape, look: euclideousLaneStripGlyphLook(glyphs[lane], selected: selected), laneColours: laneColours)
             }
         }
         .fixedSize()

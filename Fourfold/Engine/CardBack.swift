@@ -24,7 +24,7 @@ enum EuclideousCardSwitchMetrics {
     static let containerRadius: CGFloat = 8, segmentRadius: CGFloat = 6
     static let targetHeight: CGFloat = 44
     static let fontSize: CGFloat = 9, tracking: CGFloat = 0.06
-    static let container = HocketColor(0x1F2127), selectedFill = HocketColor(0xDFE3EA), selectedText = HocketColor(0x0D0F14), unselectedText = HocketColor(0xAAB0BA)
+    static let container = FourfoldColor(0x1F2127), selectedFill = FourfoldColor(0xDFE3EA), selectedText = FourfoldColor(0x0D0F14), unselectedText = FourfoldColor(0xAAB0BA)
 }
 struct EuclideousCardSwitchFrames: Equatable {
     var container: CGRect
@@ -129,7 +129,7 @@ enum EuclideousCardBackMetrics {
     /// The retired back's own body top (62: sp8 under the top row). The live card's is 58 since PLAY BUTTONS AMENDMENT 1 (g = 4 under the row); this hidden, unreachable layout keeps its old figure.
     static let bodyTop: CGFloat = 62
     /// §4.2: the BACK's own fill and a 1 pt lane100 border at 28 % — on the CARD (CARD BACKS v2 puts them there; the first build drew them round the roll panel instead and left the card in the front's #1B1D23).
-    static let fillColor = HocketColor(FourfoldStyle.card), borderAlpha = 0.28, borderWidth: CGFloat = 1, cardRadius: CGFloat = 12
+    static let fillColor = FourfoldColor(FourfoldStyle.card), borderAlpha = 0.28, borderWidth: CGFloat = 1, cardRadius: CGFloat = 12
     // inside a row (§4.4, CARD BACKS v2): [VEL/GATE pad][sp4][PITCH pad][sp8][roll panel]; the pads keep 72 pt each until the roll panel would drop under 176, then give way down to their 44 pt floor
     static let padWidth: CGFloat = 72, padGap: CGFloat = 4, columnGap: CGFloat = 8
     static let rollPanelPreferredMin: CGFloat = 176
@@ -220,7 +220,7 @@ func euclideousCardBackLayout(card: CGSize, bodyTop: CGFloat = EuclideousCardBac
 enum EuclideousCardLabelMetrics {
     static let inset: CGFloat = 5, height: CGFloat = 20, radius: CGFloat = 5, padX: CGFloat = 7, glyphGap: CGFloat = 6
     static let font: CGFloat = 9, tracking: CGFloat = 0.12, targetHeight: CGFloat = 32, targetMinWidth: CGFloat = 44
-    static let fill = HocketColor(0x131519, 0.82), offAlpha = 0.55
+    static let fill = FourfoldColor(0x131519, 0.82), offAlpha = 0.55
     static let monoAdvance: CGFloat = 0.66      // SF Mono Heavy measures ≈ 0.66 em an advance on device (0.6 clipped "TURN ON NOTES" to "TURN ON NOT…")
     static func textWidth(_ chars: Int, size: CGFloat, tracking em: CGFloat) -> CGFloat { CGFloat(chars) * size * (monoAdvance + em) }
 }
@@ -286,9 +286,9 @@ func euclideousCardInvitation(part: EuclideousCardPart, partOn: Bool, laneHasHit
 /// edge, gate % = round((x − 7) ÷ (w − 14) × 100) clamped 1…99, velocity = round((h − 7 − y) ÷ (h − 14) × 127) clamped 1…127.
 enum EuclideousCardXYMetrics {
     static let inset: CGFloat = 7, dot: CGFloat = 11, dotRing: CGFloat = 2, radius: CGFloat = 8, textInset: CGFloat = 5
-    static let well = HocketColor(0x131519), border = HocketColor(0x262930), text = HocketColor(0xDFE3EA)
+    static let well = FourfoldColor(0x131519), border = FourfoldColor(0x262930), text = FourfoldColor(0xDFE3EA)
     /// §6.2: "a 2 pt #131519 ring" — the well's own colour (the retired MIX pad's puck ring was #15161A; the first build of the back kept that one).
-    static let dotRingColor = HocketColor(0x131519)
+    static let dotRingColor = FourfoldColor(0x131519)
     static let fillAlpha = 0.22, crosshairAlpha = 0.60, crosshairWidth: CGFloat = 1, textFont: CGFloat = 8, textTracking: CGFloat = 0.06
 }
 /// Does `chars` characters of the pads' 8 pt heavy label face (0.06 em tracking) fit in a pad `padWidth` wide with the 5 pt text inset on both sides? (The pads shrink to 44 pt in small windows; a word that cannot fit is
@@ -325,7 +325,7 @@ func euclideousCardXYTexts(gate: Double, velocity: Int, padWidth: CGFloat = .inf
 
 enum EuclideousCardOctMetrics {
     static let height: CGFloat = 28, radius: CGFloat = 7, zone: CGFloat = 28, glyph: CGFloat = 10, glyphStroke: CGFloat = 1.6
-    static let fill = HocketColor(0x22252C), glyphColor = HocketColor(0xAAB0BA), captionColor = HocketColor(0x8A909A), zeroColor = HocketColor(0xF2F4F7)
+    static let fill = FourfoldColor(0x22252C), glyphColor = FourfoldColor(0xAAB0BA), captionColor = FourfoldColor(0x8A909A), zeroColor = FourfoldColor(0xF2F4F7)
     static let captionFont: CGFloat = 8, captionTracking: CGFloat = 0.08, valueFont: CGFloat = 10, captionGap: CGFloat = 4
 }
 struct EuclideousCardOctFrames: Equatable { var minusZone: CGRect, plusZone: CGRect, minusGlyph: CGRect, plusGlyph: CGRect, caption: CGRect, value: CGRect }
@@ -355,8 +355,8 @@ enum EuclideousCardPitchMetrics {
     static let inset: CGFloat = 6, travelLoss: CGFloat = 14          // x = 6 + (t + 7) ÷ 14 × (w − 14), y = 6 + (top − o) ÷ (top − bottom) × (h − 14)
     static let radius: CGFloat = 8, dot: CGFloat = 11, dotRing: CGFloat = 2, textInset: CGFloat = 5
     static let detent: CGFloat = 2
-    static let well = HocketColor(0x131519), border = HocketColor(0x262930), detentColor = HocketColor(0x2E3138), detentEdgeColor = HocketColor(0x4A4E57), homeLine = HocketColor(0x30333A)
-    static let homeCrosshair = HocketColor(0x8A909A, 0.35), homeDot = HocketColor(0x8A909A), text = HocketColor(0xDFE3EA)
+    static let well = FourfoldColor(0x131519), border = FourfoldColor(0x262930), detentColor = FourfoldColor(0x2E3138), detentEdgeColor = FourfoldColor(0x4A4E57), homeLine = FourfoldColor(0x30333A)
+    static let homeCrosshair = FourfoldColor(0x8A909A, 0.35), homeDot = FourfoldColor(0x8A909A), text = FourfoldColor(0xDFE3EA)
     static let fillAlpha = 0.22, crosshairAlpha = 0.60, lineWidth: CGFloat = 1
     static let textFont: CGFloat = 8, textTracking: CGFloat = 0.06
 }
@@ -434,13 +434,13 @@ func euclideousCardPitchWrite(_ line: inout EuclidLine, notes: Bool, _ v: Euclid
 // MARK: - §7 the jacks
 
 /// A colour mix in sRGB 8-bit space: `amount` of `b` into `a` (alpha mixed the same way).
-func euclideousCardMix(_ a: HocketColor, toward b: HocketColor, _ amount: Double) -> HocketColor {
+func euclideousCardMix(_ a: FourfoldColor, toward b: FourfoldColor, _ amount: Double) -> FourfoldColor {
     let t = max(0, min(1, amount))
     func ch(_ shift: UInt32) -> UInt32 {
         let x = Double((a.hex >> shift) & 0xFF), y = Double((b.hex >> shift) & 0xFF)
         return UInt32((x + (y - x) * t).rounded())
     }
-    return HocketColor((ch(16) << 16) | (ch(8) << 8) | ch(0), a.alpha + (b.alpha - a.alpha) * t)
+    return FourfoldColor((ch(16) << 16) | (ch(8) << 8) | ch(0), a.alpha + (b.alpha - a.alpha) * t)
 }
 
 enum EuclideousJackMetrics {
@@ -449,21 +449,21 @@ enum EuclideousJackMetrics {
     static let notch = CGSize(width: 2.4, height: 2.4), notchRadius: CGFloat = 0.5, pinSize: CGFloat = 2.2
     /// The five pins' centres in the 22 pt socket box.
     static let pins: [CGPoint] = [CGPoint(x: 5.8, y: 9.6), CGPoint(x: 16.2, y: 9.6), CGPoint(x: 7.3, y: 14), CGPoint(x: 14.7, y: 14), CGPoint(x: 11, y: 15.9)]
-    static let socketDisc = HocketColor(0x0B0C0E), notchColor = HocketColor(0x3A3E47), pinColor = HocketColor(0x4A4E57)
-    static let cellBase = HocketColor(0x101114), stripBorder = HocketColor(0x262930), stripRadius: CGFloat = 8, unplugRing = HocketColor(0x3A3E47)
-    static let letterInk = HocketColor(0x0D0F14), letterFont: CGFloat = 9
+    static let socketDisc = FourfoldColor(0x0B0C0E), notchColor = FourfoldColor(0x3A3E47), pinColor = FourfoldColor(0x4A4E57)
+    static let cellBase = FourfoldColor(0x101114), stripBorder = FourfoldColor(0x262930), stripRadius: CGFloat = 8, unplugRing = FourfoldColor(0x3A3E47)
+    static let letterInk = FourfoldColor(0x0D0F14), letterFont: CGFloat = 9
     static let plugAlphaPartOn = 0.75, plugAlphaPartOff = 0.40
     static let cellMixPlugged = 0.12, cellMixActive = 0.28
     static let decay: Double = 0.220
     static let plugFlashWhiteMix = 0.35, glowRadius: CGFloat = 5, glowAlpha = 0.95
     static let seamGlowRadius: CGFloat = 6, seamGlowAlpha = 0.80, seamAlphaAudible = 0.35
-    static let seamOff = HocketColor(0x262930)
+    static let seamOff = FourfoldColor(0x262930)
 }
 struct EuclideousJackLook: Equatable {
-    var ring: HocketColor
-    var plug: HocketColor?               // the disc of r 8 over the pins, carrying the letter (nil: unplugged — pins showing, no letter)
-    var letter: HocketColor              // ink on the plug
-    var cellFill: HocketColor?           // nil: unfilled
+    var ring: FourfoldColor
+    var plug: FourfoldColor?               // the disc of r 8 over the pins, carrying the letter (nil: unplugged — pins showing, no letter)
+    var letter: FourfoldColor              // ink on the plug
+    var cellFill: FourfoldColor?           // nil: unfilled
 }
 /// §7.3 (a pure function of the lane's colour index, plugged — this part's mask holds this output — and the part being on):
 ///  - plugged, part on: ring lane100; plug lane100 at 75 % carrying the output's letter in ink #0D0F14; the cell #101114 mixed 12 % toward lane100
@@ -471,12 +471,12 @@ struct EuclideousJackLook: Equatable {
 ///  - unplugged: ring #3A3E47, the pins showing, no plug, no letter; the cell unfilled
 func euclideousJackLook(lane: Int, plugged: Bool, partOn: Bool) -> EuclideousJackLook {
     typealias J = EuclideousJackMetrics
-    let lane100 = HocketPalette.lane100(lane)
+    let lane100 = FourfoldPalette.lane100(lane)
     guard plugged else { return EuclideousJackLook(ring: J.unplugRing, plug: nil, letter: J.letterInk, cellFill: nil) }
     if partOn {
-        return EuclideousJackLook(ring: lane100, plug: HocketColor(lane100.hex, J.plugAlphaPartOn), letter: J.letterInk, cellFill: euclideousCardMix(J.cellBase, toward: lane100, J.cellMixPlugged))
+        return EuclideousJackLook(ring: lane100, plug: FourfoldColor(lane100.hex, J.plugAlphaPartOn), letter: J.letterInk, cellFill: euclideousCardMix(J.cellBase, toward: lane100, J.cellMixPlugged))
     }
-    return EuclideousJackLook(ring: lane100, plug: HocketColor(lane100.hex, J.plugAlphaPartOff), letter: J.letterInk, cellFill: nil)
+    return EuclideousJackLook(ring: lane100, plug: FourfoldColor(lane100.hex, J.plugAlphaPartOff), letter: J.letterInk, cellFill: nil)
 }
 /// §7.5: a note-on through this output: the plug disc mixes 35 % toward white with a 5 pt lane100 glow at 95 %, and its cell's fill goes to 28 % toward lane100; both fall back to the plugged look linearly over 220 ms. `amount` is 1 at the note-on, 0 from 220 ms.
 struct EuclideousJackActivity: Equatable {
@@ -492,12 +492,12 @@ func euclideousJackActivity(sinceNoteOn t: Double) -> EuclideousJackActivity {
     return EuclideousJackActivity(amount: a, glowRadius: J.glowRadius * CGFloat(a), glowAlpha: J.glowAlpha * a, cellMix: J.cellMixPlugged + (J.cellMixActive - J.cellMixPlugged) * a, plugWhiteMix: J.plugFlashWhiteMix * a)
 }
 /// §7.6: the seam — lane100 at 35 % while the part is audible, else #262930; on a note-on lane100 at full with a 6 pt glow at 80 %, falling back over 220 ms.
-struct EuclideousSeamLook: Equatable { var colour: HocketColor; var glowRadius: CGFloat; var glowAlpha: Double }
+struct EuclideousSeamLook: Equatable { var colour: FourfoldColor; var glowRadius: CGFloat; var glowAlpha: Double }
 func euclideousSeamLook(lane: Int, audible: Bool, sinceNoteOn t: Double) -> EuclideousSeamLook {
     typealias J = EuclideousJackMetrics
-    let lane100 = HocketPalette.lane100(lane)
+    let lane100 = FourfoldPalette.lane100(lane)
     let a = t < 0 ? 0 : max(0, min(1, 1 - t / J.decay))
-    let base = audible ? HocketColor(lane100.hex, J.seamAlphaAudible) : J.seamOff
+    let base = audible ? FourfoldColor(lane100.hex, J.seamAlphaAudible) : J.seamOff
     return EuclideousSeamLook(colour: euclideousCardMix(base, toward: lane100, a), glowRadius: J.seamGlowRadius * CGFloat(a), glowAlpha: J.seamGlowAlpha * a)
 }
 /// §7.4: a tap toggles this output's bit in the part's mask (bit n = output A + n); the new mask.
@@ -512,11 +512,11 @@ enum EuclideousRollMetrics {
     static let minSpan = 12                                    // semitones
     static let shrinkSeconds: Double = 0.300
     static let borderWidth: CGFloat = 1, topRadius: CGFloat = 8
-    static let border = HocketColor(0x262930), ground = HocketColor(0x131519), groundMix = 0.07
-    static let blackKeyRow = HocketColor(0x000000, 0.28)
+    static let border = FourfoldColor(0x262930), ground = FourfoldColor(0x131519), groundMix = 0.07
+    static let blackKeyRow = FourfoldColor(0x000000, 0.28)
     static let beatLineAlpha = 0.04, barLineAlpha = 0.09
     static let noteMinHeight: CGFloat = 2.5, noteRadius: CGFloat = 2, silentBorder: CGFloat = 1.5, silentAlpha = 0.55
-    static let playheadWidth: CGFloat = 2, playheadAlphaAudible = 0.55, playheadIdle = HocketColor(0xDFE3EA, 0.25)
+    static let playheadWidth: CGFloat = 2, playheadAlphaAudible = 0.55, playheadIdle = FourfoldColor(0xDFE3EA, 0.25)
     static let blackKeys: Set<Int> = [1, 3, 6, 8, 10]
 }
 /// A pitch span in semitones, inclusive: `lo…hi`.
@@ -583,32 +583,32 @@ func euclideousRollNoteRect(pitch: Int, onBeat: Double, offBeat: Double?, nowBea
 }
 enum EuclideousRollNoteState: Equatable { case sounding, ended, silent }
 struct EuclideousRollNoteLook: Equatable {
-    var fill: HocketColor?            // lane100 at `alpha` (nil: hollow)
+    var fill: FourfoldColor?            // lane100 at `alpha` (nil: hollow)
     var glowRadius: CGFloat, glowAlpha: Double
-    var border: HocketColor?          // the silent note's 1.5 pt outline (lane100 at 55 %)
+    var border: FourfoldColor?          // the silent note's 1.5 pt outline (lane100 at 55 %)
     var borderWidth: CGFloat
 }
 /// §5.3, with s = 0.4 + 0.6 × velocity ÷ 127: a SOUNDING note is lane100 at s with a glow of 4 + 8 × velocity ÷ 127 pt at 0.7 × s; an ENDED note is lane100 at 0.6 × s; a SILENT note (routed nowhere) is hollow: a 1.5 pt lane100 border at 55 %.
 func euclideousRollNoteLook(lane: Int, velocity: Int, state: EuclideousRollNoteState) -> EuclideousRollNoteLook {
     typealias R = EuclideousRollMetrics
-    let lane100 = HocketPalette.lane100(lane)
+    let lane100 = FourfoldPalette.lane100(lane)
     let v = Double(max(1, min(127, velocity))) / 127
     let s = 0.4 + 0.6 * v
     switch state {
-    case .sounding: return EuclideousRollNoteLook(fill: HocketColor(lane100.hex, s), glowRadius: CGFloat(4 + 8 * v), glowAlpha: 0.7 * s, border: nil, borderWidth: 0)
-    case .ended: return EuclideousRollNoteLook(fill: HocketColor(lane100.hex, 0.6 * s), glowRadius: 0, glowAlpha: 0, border: nil, borderWidth: 0)
-    case .silent: return EuclideousRollNoteLook(fill: nil, glowRadius: 0, glowAlpha: 0, border: HocketColor(lane100.hex, R.silentAlpha), borderWidth: R.silentBorder)
+    case .sounding: return EuclideousRollNoteLook(fill: FourfoldColor(lane100.hex, s), glowRadius: CGFloat(4 + 8 * v), glowAlpha: 0.7 * s, border: nil, borderWidth: 0)
+    case .ended: return EuclideousRollNoteLook(fill: FourfoldColor(lane100.hex, 0.6 * s), glowRadius: 0, glowAlpha: 0, border: nil, borderWidth: 0)
+    case .silent: return EuclideousRollNoteLook(fill: nil, glowRadius: 0, glowAlpha: 0, border: FourfoldColor(lane100.hex, R.silentAlpha), borderWidth: R.silentBorder)
     }
 }
 /// The roll's ground: #131519 mixed 7 % toward lane100 while the lane is audible, the part is on and the lane has hits; plain otherwise.
-func euclideousRollGround(lane: Int, laneAudible: Bool, partOn: Bool, laneHasHits: Bool) -> HocketColor {
+func euclideousRollGround(lane: Int, laneAudible: Bool, partOn: Bool, laneHasHits: Bool) -> FourfoldColor {
     let live = laneAudible && partOn && laneHasHits
-    return live ? euclideousCardMix(EuclideousRollMetrics.ground, toward: HocketPalette.lane100(lane), EuclideousRollMetrics.groundMix) : EuclideousRollMetrics.ground
+    return live ? euclideousCardMix(EuclideousRollMetrics.ground, toward: FourfoldPalette.lane100(lane), EuclideousRollMetrics.groundMix) : EuclideousRollMetrics.ground
 }
 /// The playhead at the right edge: 2 pt, lane100 at 55 % while the part is audible, else rgba(223,227,234,0.25).
-func euclideousRollPlayhead(lane: Int, audible: Bool, roll: CGRect) -> (rect: CGRect, colour: HocketColor) {
+func euclideousRollPlayhead(lane: Int, audible: Bool, roll: CGRect) -> (rect: CGRect, colour: FourfoldColor) {
     (CGRect(x: roll.maxX - EuclideousRollMetrics.playheadWidth, y: roll.minY, width: EuclideousRollMetrics.playheadWidth, height: roll.height),
-     audible ? HocketColor(HocketPalette.lane100(lane).hex, EuclideousRollMetrics.playheadAlphaAudible) : EuclideousRollMetrics.playheadIdle)
+     audible ? FourfoldColor(FourfoldPalette.lane100(lane).hex, EuclideousRollMetrics.playheadAlphaAudible) : EuclideousRollMetrics.playheadIdle)
 }
 
 // MARK: - §11 VoiceOver (U+2019 for apostrophes — none is needed in these strings)

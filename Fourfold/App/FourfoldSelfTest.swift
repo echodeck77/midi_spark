@@ -53,23 +53,6 @@ final class FourfoldSelfTest {
         }
     }
 
-    /// `--hocket-test mode:main:alt` (e.g. `swap:1:3`, `pass:2:4`; the numbers are PARTS 1…8: red riff, red notes … green notes): a second after launch, store ONE rule the way the pop-up's funnel does (`editDocument`), so the
-    /// SELFTEST OUT line shows which of the five outputs the real engine, in the real app, then sounds on.
-    func hocketTest(engine: FourfoldEngine) {
-        let a = CommandLine.arguments
-        guard let i = a.firstIndex(of: "--hocket-test"), i + 1 < a.count else { return }
-        let parts = a[i + 1].split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 3 else { log("SELFTEST HOCKET: expected mode:main:alt"); return }
-        var rule = HocketRule()
-        rule.mode = parts[0] == "pass" ? .pass : .swap
-        rule.main = parts[1].split(separator: ",").compactMap { Int($0) }
-        rule.alt = parts[2].split(separator: ",").compactMap { Int($0) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            engine.au.editDocument { $0.hocketRules = HocketRuleSet([rule]) }
-            self.log("SELFTEST HOCKET: stored \(a[i + 1]) -> rules \(engine.au.uiHocketRules().map { "\($0.mode) main=\($0.main) alt=\($0.alt) lit=\($0.isLit)" })")
-        }
-    }
-
     /// CARD BACKS: `--route-test riffMask:notesMask` (bit n = output A + n, e.g. `5:2` = riff on A and C, notes on B; `0:0` = both parts routed nowhere): a second after launch, route lane 1's two parts the way a jack tap does
     /// (the lane's `riffOutMask` / `notesOutMask` through `editDocument`, with the notes part switched on and a note lit), so the SELFTEST OUT line shows which of the five outputs the real engine, in the real app, sounds on.
     func routeTest(engine: FourfoldEngine) {

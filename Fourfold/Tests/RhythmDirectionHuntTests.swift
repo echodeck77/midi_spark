@@ -421,38 +421,6 @@ final class RhythmDirectionHuntTests: XCTestCase {
         XCTAssertTrue(bad.isEmpty, "\(bad.count) RIFF-restart configurations differ:\n" + bad.prefix(4).joined(separator: "\n"))
     }
 
-    /// HOCKET's HITS / PASSES counts (`hocketLaneCounts`) for a reference lane in every direction, with and without a BAR restart chain, against a brute-force tick count: HITS = pattern hits at ticks up to and including the moment, minus one (a PING-PONG
-    /// endpoint counts at both its visits); PASSES = the lap index (2n steps for PING-PONG) since the rhythm origin.
-    func testHocketCountsAreTheBruteForceCountInEveryDirection() {
-        var rng = Rng(s: 99); var bad: [String] = []
-        for _ in 0..<80 {
-            let n = rng.int(2...12), dir = rng.pick([EuclidDir.fwd, .bkw, .pingpong]), rate = rng.pick([ArpRate.r1_8, .r1_16, .r1_4, .r1_8d])
-            var L = lane(hits: rng.int(1...n), steps: n, rate: rate, dir: dir, rotate: rng.int(0...(n - 1)))
-            let links = rng.pick([[Int](), [1], [2], [1, 3], [3, 2, 1]])
-            if !links.isEmpty { L.restartRhythmBars = links.map { UInt8($0) }; L.restartRhythmOn = true; L.restartMelodyPasses = [] }
-            let bar = 4.0, sub = rate.beats, cl = dir == .pingpong ? 2 * n : n
-            let (cells, _, _) = bufferCells(L)
-            func hit(_ raw: Int) -> Bool { cells[dir == .fwd ? raw : (dir == .bkw ? n - 1 - raw : (raw < n ? raw : 2 * n - 1 - raw))] }
-            let chains = euclideousLaneRestartChains(line: L, lane: 0, barBeats: bar, lapBeats: Double(cl) * sub)
-            var clock = HocketLaneClock()
-            var buf = [Bool](repeating: false, count: 32); for i in 0..<n { buf[i] = cells[i] }
-            clock.capture(cells: buf, delays: [Double](repeating: 0, count: 32), timing: false, n: n, dir: dir, cycleLen: cl, sub: sub, chains: chains, legacySpanBeats: 0)
-            let restarts = links.isEmpty ? [0.0] : barRestartBeats(links, upTo: 40, bar: bar)
-            for k in stride(from: 0, to: 36.0 / sub, by: 1) {
-                let m = Double(k) * sub + sub * 0.37
-                // brute force: the count restarts at the latest rhythm restart (origin floored to the lane's tick) and runs tick by tick to this one
-                let tickNow = Int(m / sub)
-                let latest = restarts.last(where: { $0 <= Double(tickNow) * sub + 1e-9 }) ?? 0   // a restart takes effect from the first tick that STARTS at or after it
-                let o = Int((latest / sub + 1e-9).rounded(.down))
-                var hits: Int64 = 0
-                if tickNow >= o { for t in o...tickNow where hit((t - o) % cl) { hits += 1 } }
-                let pass = Int64((tickNow - o) / cl)
-                let got = hocketLaneCounts(clock, atMusicalBeat: m)
-                if got.hit != max(0, hits - 1) || got.pass != pass { bad.append("\(L.pulses)/\(n) \(dir) \(rate.rawValue) restart bars \(links) @ beat \(m): engine hits \(got.hit) pass \(got.pass) vs brute force hits \(max(0, hits - 1)) pass \(pass)"); break }
-            }
-        }
-        XCTAssertTrue(bad.isEmpty, "\(bad.count) HOCKET count configurations differ:\n" + bad.prefix(4).joined(separator: "\n"))
-    }
 
     /// The same defect at its source: with no restart chain and no ladder span, a lane's local tick IS the host tick, for every step length — `tick × sub ÷ sub` is not `tick` in binary for a triplet step.
     func testTheLanePhaseIsTheHostTickAtEveryStepLength() {

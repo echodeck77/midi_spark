@@ -34,14 +34,13 @@ final class EngineReviewTests: XCTestCase {
         if notes, lit != 0 { l.notesVoicesChain = [EuclideousVoicesChip(value: .all)] }   // PLAY AS ROWS (2026-11-11): VOICES ALL plays every lit note a hit (the old CHORD default), so these flood / voice-table scenarios keep the note count they pin (the new default is a one-note arpeggio)
         return l
     }
-    private func state(_ lines: [EuclidLine], rules: [HocketRule] = [], channels: [Int]? = nil, ranks: [Int] = Array(repeating: 1, count: 8)) -> PluginState {
+    private func state(_ lines: [EuclidLine], channels: [Int]? = nil, ranks: [Int] = Array(repeating: 1, count: 8)) -> PluginState {
         var st = PluginState.makeInit()
         st.machines.append(Machine(machineID: FourfoldCompose.machineID, type: .euclid))
         var ls = lines; while ls.count < 4 { var o = EuclidLine(); o.enabled = false; ls.append(o) }
         st.euclideousLines = ls
         st.euclideousNoteSource = .midi; st.euclideousSourcePlan = SourcePlan(midiOctaves: .keep); st.euclideousSoloMask = 0
         st.euclideousRiff = EuclideousRiff(steps: 8, ranks: ranks)   // default: every riff column reads rank 1
-        st.hocketRules = rules.isEmpty ? nil : HocketRuleSet(rules)
         if let channels { st.busChannels = channels }
         let input = FourfoldCompose.Input(lines: ls, riff: st.euclideousRiffResolved, riffs: st.riffsResolved, activeRiff: 0, soloMask: 0, locks: st.euclideousLocksResolved, lockRevs: 0)
         st.scenes = [FourfoldCompose.scene(input)]
@@ -89,61 +88,6 @@ final class EngineReviewTests: XCTestCase {
             XCTAssertEqual(b, 1, "hit \(hit): one on B (the notes copy)")
             XCTAssertEqual(all, a + b, "hit \(hit): ALL = A + B")
         }
-    }
-
-    // MARK: F2 — a swapped-away riff takes its pitch off the output for good: the notes layer's identical pitch was already dropped
-
-    /// Lane 1: riff and notes both play 60, both leave on A, so the notes' 60 is dropped (the riff has it). A SWAP rule (MAIN = lane 1's riff part, ALT = lane 2's riff part, one hit each) silences the riff on its ALT turns —
-    /// but the notes part is not in the rule, and nothing plays 60 on A on those hits any more. In the nine-ports engine (independent streams) the notes layer sounded.
-    func testF2_ASwappedAwayRiffLeavesTheNotesLayersSamePitchSilentOnTheSharedOutput() {
-        var r = HocketRule(); r.mode = .swap; r.main = [1]; r.alt = [3]; r.unit = .hits; r.mainLen = 1; r.altLen = 1
-        var lane2 = line(); lane2.enabled = false
-        let withRule = render(state([line(), lane2], rules: [r]), pool: pool([60]), beats: 8.5)
-        let a = (0..<8).map { onsAt(withRule.e, cable: 1, hit: $0) }
-        // reference: the same lane with the riff OFF (notes alone) sounds 60 on A at every hit
-        let notesOnly = render(state([line(riff: false), lane2]), pool: pool([60]), beats: 8.5)
-        XCTAssertEqual((0..<8).map { onsAt(notesOnly.e, cable: 1, hit: $0) }, Array(repeating: 1, count: 8), "control: the notes layer alone sounds on every hit")
-        XCTAssertEqual(a.filter { $0 == 0 }.count, 0, "the lane's notes layer is not in the rule: on the riff's ALT turns it must still sound on A (per-hit note-ons on A: \(a))")
-    }
-
-    // MARK: HOCKET PASS into a part with a non-default mask (control: expected to pass)
-
-    /// Lane 1's riff (cable 1 in a rule) PASSes onto lane 2's riff part on its ALT turns. Lane 2's riff is routed to C and D (several outputs): the passed note sounds on BOTH, each on its own output's channel, and ALL carries both.
-    /// Routed to NO output: the passed line sounds nowhere at all, ALL included. Lane 1's own output only hears its MAIN turns.
-    func testHocketPassIntoAPartRoutedToSeveralOutputsOrToNone() {
-        var r = HocketRule(); r.mode = .pass; r.main = [1]; r.alt = [3]; r.unit = .hits; r.mainLen = 1; r.altLen = 1
-        let lane2 = line(notes: false, pulses: 0)     // PLAY on (a PLAY-off destination lane swallows a passed line), but no rhythm of its own
-        for (mask, label) in [(UInt8(0b1100), "C+D"), (UInt8(0), "none")] {
-            let l1 = line(notes: false)
-            let st = state([l1, lane2.routedForReview(riff: mask)], rules: [r], channels: [1, 2, 3, 4])
-            let run = render(st, pool: pool([60]), beats: 8.5)
-            XCTAssertEqual((0..<8).map { onsAt(run.e, cable: 1, hit: $0) }, [1, 0, 1, 0, 1, 0, 1, 0], "\(label): A hears lane 1's MAIN turns only")
-            let c = (0..<8).map { onsAt(run.e, cable: 3, hit: $0) }, d = (0..<8).map { onsAt(run.e, cable: 4, hit: $0) }
-            if mask == 0 {
-                XCTAssertEqual(c + d, Array(repeating: 0, count: 16), "none: the passed line sounds on no output")
-                XCTAssertEqual((0..<8).map { onsAt(run.e, cable: 0, hit: $0) }, [1, 0, 1, 0, 1, 0, 1, 0], "none: ALL carries MAIN turns only")
-            } else {
-                XCTAssertEqual(c, [0, 1, 0, 1, 0, 1, 0, 1], "C+D: the passed line on C"); XCTAssertEqual(d, c, "…and on D")
-                XCTAssertEqual((0..<8).map { onsAt(run.e, cable: 0, hit: $0) }, [1, 2, 1, 2, 1, 2, 1, 2], "C+D: ALL carries A's note and both copies")
-                XCTAssertTrue(run.e.ons(3).allSatisfy { $0.chan == 2 } && run.e.ons(4).allSatisfy { $0.chan == 3 }, "each output stamps its own channel")
-            }
-            XCTAssertEqual(run.e.stuckOrOrphan() ?? "", "", label)
-        }
-    }
-
-    // MARK: HOCKET PASS of a collision-reduced notes pitch (kills "a passed note keeps its source's collision output set")
-
-    /// Lane 1: riff -> A, notes -> A+B, both on 48, so the notes' 48 is collision-reduced to B. A PASS rule (MAIN = lane 1's NOTES part, ALT = lane 3's riff part, REPLACE) hands that notes line to lane 3's riff part, which is routed to C+D:
-    /// on the ALT turns the note must leave on C and D (the RECEIVING part's mask) — not on B, where the source's own collision set would put it. On MAIN turns it still leaves on B (and the riff on A).
-    func testHocketPassOfACollisionReducedNotesPitchTakesTheReceivingPartsMask() {
-        var r = HocketRule(); r.mode = .pass; r.main = [2]; r.alt = [5]; r.unit = .hits; r.mainLen = 1; r.altLen = 1; r.own = .replace
-        let l1 = line().routedForReview(riff: 0b0001, notes: 0b0011), l2 = line(pulses: 0), l3 = line(notes: false, pulses: 0).routedForReview(riff: 0b1100)
-        let run = render(state([l1, l2, l3], rules: [r]), pool: pool([48, 50, 52, 53, 55, 57, 59, 60]), beats: 8.5)
-        func per(_ c: UInt8) -> [Int] { (0..<8).map { onsAt(run.e, cable: c, note: 48, hit: $0) } }
-        XCTAssertEqual(per(1), Array(repeating: 1, count: 8), "A: the riff's 48 every hit")
-        XCTAssertEqual(per(2), [1, 0, 1, 0, 1, 0, 1, 0], "B: the notes' collision-reduced copy on MAIN turns only")
-        XCTAssertEqual(per(3), [0, 1, 0, 1, 0, 1, 0, 1], "C: the passed notes line on ALT turns"); XCTAssertEqual(per(4), per(3), "D: …and D")
-        XCTAssertEqual(run.e.stuckOrOrphan() ?? "", "")
     }
 
     // MARK: the held-riff-pitch memory is cleared by a transport edge (kills "held riff pitch survives a stop")

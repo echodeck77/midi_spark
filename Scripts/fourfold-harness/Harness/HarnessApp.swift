@@ -539,9 +539,8 @@ extension Host {
         timer?.invalidate()
         guard AllocWatch.install() else { fputs("ALLOC UNAVAILABLE: no malloc_logger symbol in this process\n", stderr); exit(2) }
         // the factory presets all read the KEY source, so the other note sources (CHORDS, MIDI IN with the held chord, MIDI IN + HOLD, + LATCH) are audited on the default document too
-        // HOCKET (2026-10-27): two worst cases with every output in a lit rule — SWAP ROTATE over the riff outputs on HITS + a PASS ROTATE over the notes outputs on PASSES, and the same shapes on STEPS + BARS (a crossing)
         let sourceRuns = ["(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY",
-                          "(default) HOCKET HITS+PASSES", "(default) HOCKET STEPS+BARS", "(default) HOCKET FANOUT", "(default) POLY", "(default) POLY + HOCKET FANOUT", "(default) CANON", "(default) CANON shapes + HOCKET FANOUT", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) ROUTED + EMITTER VELOCITY", "(default) HOCKET FANOUT + EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + HOCKET FANOUT + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET"]
+                          "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) ROUTED + EMITTER VELOCITY", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET"]
         var names = ["(default)"]; names += au.factoryPresetNames(); names += sourceRuns
         var totalAllocs = 0, totalFrees = 0, dirty = 0
         func step(_ i: Int) {
@@ -569,21 +568,6 @@ extension Host {
                 if name.contains("ROOT hand") {   // MIDI IN ROOT (2026-11-01): the hand's lowest note transposes a CHORDS + KEY pool; with delayed lanes in the second run (the canon merge folds / moves at read time)
                     let delays = name.contains("delayed") ? [0, 1, 2, 4] : [0, 0, 0, 0]
                     au.editDocument { canonDocument(&$0, unit: .bars, delays: delays, slips: [0, 0, 0, 0], plan: SourcePlan(midiOn: true, chordsOn: true, pickOn: false, keyOn: true, midiMode: .root, pickNotes: [])) }
-                }
-                if name.contains("HOCKET HITS+PASSES") {
-                    au.editDocument { $0.hocketRules = HocketRuleSet([
-                        { var r = HocketRule(); r.main = [1]; r.alt = [3, 5, 7]; r.several = .rotate; r.mainLen = 3; r.altLen = 2; return r }(),
-                        { var r = HocketRule(); r.mode = .pass; r.main = [2, 4]; r.alt = [6, 8]; r.several = .rotate; r.unit = .passes; r.own = .merge; return r }()]) }
-                }
-                if name.contains("HOCKET STEPS+BARS") {
-                    au.editDocument { $0.hocketRules = HocketRuleSet([
-                        { var r = HocketRule(); r.main = [1, 5]; r.alt = [3, 7]; r.unit = .steps; r.mainLen = 4; r.altLen = 3; r.offset = 2; return r }(),
-                        { var r = HocketRule(); r.mode = .pass; r.main = [2, 6]; r.alt = [6, 2]; r.unit = .bars; r.own = .replace; return r }()]) }
-                }
-                if name.contains("HOCKET FANOUT") {   // one line to six ALT outputs on TOGETHER (the copies are appended to the hit's pitch set), and a second rule that fans a notes-layer pair out
-                    au.editDocument { $0.hocketRules = HocketRuleSet([
-                        { var r = HocketRule(); r.mode = .pass; r.main = [1]; r.alt = [3, 4, 5, 6, 7, 8]; r.own = .merge; r.mainLen = 1; r.altLen = 1; return r }(),
-                        { var r = HocketRule(); r.mode = .pass; r.main = [2]; r.alt = [2]; r.unit = .steps; r.own = .merge; return r }()]) }
                 }
                 if name.contains("POLY") {   // POLY RIFF (2026-10-29): the 16-column walk with chords, overlaps and every direction / EVERY, on top of the HOCKET fan-out in the second run (the per-pitch ring lengths follow the remap's copies)
                     au.editDocument {
@@ -728,7 +712,7 @@ extension Host {
                 for _ in 0..<8 { render(480) }
                 baseSample = sampleTime
                 hold([60, 64, 67]); playing = true
-                if i == 0 || name.contains("HOCKET") || name.contains("ROUTED") || name.contains("CANON") || name.contains("ANSWER") || name.contains("INPUTS") { for _ in 0..<800 { render(480) }; playing = false; for _ in 0..<8 { render(480) }; baseSample = sampleTime; playing = true }   // an unwatched warm-up lap: Swift's one-time generic-metadata instantiation (the first use of each type) is not what this measures; HOCKET's types are first touched by its own scenarios   // the unwatched warm-up lap
+                if i == 0 || name.contains("ROUTED") || name.contains("CANON") || name.contains("ANSWER") || name.contains("INPUTS") { for _ in 0..<800 { render(480) }; playing = false; for _ in 0..<8 { render(480) }; baseSample = sampleTime; playing = true }   // an unwatched warm-up lap: Swift's one-time generic-metadata instantiation (the first use of each type) is not what this measures; HOCKET's types are first touched by its own scenarios   // the unwatched warm-up lap
                 eventCount = 0; AllocWatch.reset(); watching = true
                 var handIdx = 0
                 for w in 0..<6400 {

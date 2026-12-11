@@ -5,7 +5,7 @@
 import SwiftUI
 
 private extension Color {
-    init(_ c: HocketColor) { self = Color(hex: c.hex).opacity(c.alpha) }
+    init(_ c: FourfoldColor) { self = Color(hex: c.hex).opacity(c.alpha) }
 }
 private func heavyMono(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .monospaced) }
 private func now() -> Double { Date().timeIntervalSinceReferenceDate }
@@ -34,8 +34,6 @@ struct EuclideousMixV2Input {
     var live: Bool
     var stripMode: EuclideousMixStripMode
     var toggleMode: EuclideousMixToggleMode
-    var hocketRules: [HocketRule]
-    var hocketLive: HocketLiveModel
     /// EMITTER TOKEN ferry (2026-11-07): is output A–D muted (its MUTE-tab gate has any cell cleared, `hasMute`)? Drives the emitter's muted look (§3.4), the wires' dashed/clipped look (§4.2) and the routing circles' routed-muted look (§2.3).
     var outputMuted: [Bool] = [false, false, false, false]
     /// DRUM TEMPLATE ON HARMONY (2026-12-04): the session template's note set (nil ⇒ ALL NOTES). A drum pitch tile off this set draws dashed + dimmed (the "MIX glyph" off-template look).
@@ -203,7 +201,7 @@ struct EuclideousMixV2BandView: View {
                 .offset(x: f.soloTarget.minX, y: f.soloTarget.minY)
                 .accessibilitySortPriority(base)
             EuclideousMixV2Toggle(lane: lane, part: part, on: on, accent: accent, size: f.toggle.size, mode: input.toggleMode,
-                                  glyph: lane < input.riffGlyphs.count ? input.riffGlyphs[lane] : nil, litMask: line.litNotesResolved, rules: input.hocketRules, live: input.hocketLive) { callbacks.toggleOn(lane, part) }
+                                  glyph: lane < input.riffGlyphs.count ? input.riffGlyphs[lane] : nil, litMask: line.litNotesResolved) { callbacks.toggleOn(lane, part) }
                 .offset(x: f.toggle.minX, y: f.toggle.minY)
                 .accessibilitySortPriority(base - 1)
             EuclideousMixV2StackAX(lane: lane, notes: notes, area: f.stack, input: input).accessibilitySortPriority(base - 2)
@@ -558,16 +556,11 @@ struct EuclideousMixV2Toggle: View {
     let mode: EuclideousMixToggleMode
     let glyph: EuclideousRiffGlyph?
     let litMask: UInt8
-    let rules: [HocketRule]
-    @ObservedObject var live: HocketLiveModel
     let onTap: () -> Void
 
     var body: some View {
         let look = euclideousMixV2ToggleLook(on: on, mode: mode)
         let notes = part == .notes
-        let hocketLit = rules.contains(where: { $0.isLit })
-        let shape: EuclideousGlyphShape = notes ? .bar : .square
-        let ground = look.fillIsLane ? accent : Color(hex: look.fillHex ?? 0x1F2127)
         return ZStack(alignment: .topLeading) {
             Canvas { ctx, sz in
                 let plate = Path(roundedRect: CGRect(origin: .zero, size: sz), cornerRadius: 8)
@@ -598,16 +591,12 @@ struct EuclideousMixV2Toggle: View {
                     }
                 }
             }
-            if hocketLit {
-                HocketPartGlyph(shape: shape, on: on, fill: accent, lane: lane, rules: rules, live: live, ground: ground)
-                    .offset(x: size.width - EuclideousTabGlyphView.size(shape).width - 4, y: 4)
-            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
         .accessibilityElement(children: .ignore)
-        .hocketPartAX(base: EuclideousMixAX.toggle(notes: notes, on: on), lane: lane, notes: notes, partOff: !on, rules: rules, live: live)
+        .accessibilityLabel(EuclideousMixAX.toggle(notes: notes, on: on))
         .accessibilityAddTraits(.isButton)
     }
 }

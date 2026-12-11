@@ -2613,7 +2613,7 @@ extension EuclideousFX: Codable {
         if ratchShape != 0 { try c.encode(Int(ratchShape), forKey: .ratchShape) }   // only when set: a default document encodes exactly as before
     }
 }
-// MARK: - HOCKET (ferry 2026-10-27)
+// MARK: - HOCKET (ferry 2026-10-27) — DECODE ONLY since 2026-12-11: nothing reads these; `normalizeHocketAtLoad` strips them at load
 // A rule trades or passes lines between Fourfold's eight lane outputs (the nine-output build: ALL, then a riff and a notes output per lane). One additive-Optional, decode-tolerant document field
 // (`PluginState.hocketRules`) holds up to four rules; nil or empty ⇒ no rules ⇒ every output sounds exactly as the nine-output build sends it (spec §5.2, §7.6).
 // OUTPUTS ARE STORED BY THEIR STABLE HOST IDENTITY — the output's CABLE as `FourfoldPorts.cable` defines it (1 = Emit Riff A, 2 = Emit Notes A … 8 = Emit Notes D), never a display name. Cable 0 is ALL, which is never in a
@@ -4724,7 +4724,7 @@ struct PluginState: Codable, Equatable {
     /// FX RETIRED (Paul, 2026-11-07): the stored `euclideousFX` still decodes and writes back unchanged, but nothing reads it — the engine, the snapshot, the page and the undo probe all see the empty (inert) table.
     var euclideousFXResolved: EuclideousFX { EuclideousFX() }
     // HOCKET (ferry 2026-10-27): up to four rules trading or passing lines between the eight lane outputs — one additive-Optional field; nil or empty ⇒ no rules (the pop-up then shows one empty R1 that is stored only once
-    // something in it is edited). Sanitised by `HocketRuleSet` whenever it is built or decoded, so `hocketRulesResolved` is what the render path, the page and undo all read.
+    // something in it is edited). Sanitised by `HocketRuleSet` whenever it is built or decoded, DECODE ONLY since 2026-12-11 (HOCKET removed): stripped at load by `normalizeHocketAtLoad`, read by nothing.
     var hocketRules: HocketRuleSet? = nil
     var hocketRulesResolved: [HocketRule] { hocketRules?.rules ?? [] }
     // EMITTER RATCHET (RATCH tab ferry, 2026-10-28): one ratchet per output A–D, each with its own Euclid pattern. Additive-Optional and decode-tolerant: nil ⇒ four emitters at the defaults, all OFF (§1.4), so an old document plays
@@ -4999,9 +4999,8 @@ struct PluginState: Codable, Equatable {
     }
     /// HOCKET RETIRED (2026-11-17, Paul: "I now achieve the same thing with ALT"): the rule-based hocket is gone from the UI and
     /// no production document hockets. Strip an old session / preset's stored rules at load so it plays without them (a one-way
-    /// retirement migration, like the pre-rename reset). The engine path + its direct-injection tests are untouched — this is
-    /// the production-only point, so `SnapshotBuilder` keeps feeding `doc.hocketRulesResolved` (empty here) and the engine tests
-    /// that build a `PluginState` with rules directly still exercise the kept-compiled remap. Run beside `normalizeSoloAtLoad`.
+    /// retirement migration, like the pre-rename reset). HOCKET REMOVED (2026-12-11): the engine path, its live displays and tests are
+    /// gone; only this decode + strip remain, so an old document still opens (and never re-saves its rules). Run beside `normalizeSoloAtLoad`.
     mutating func normalizeHocketAtLoad() { hocketRules = nil }
     /// DRUM GRID AMD 2 §1.5: LATCH and LOCK are never both on. A loaded session with both KEEPS LATCH and turns LOCK off. Not an undo step; idempotent. Run beside `normalizeSoloAtLoad`.
     mutating func normalizeDrumLockAtLoad() { if drumPadLatchResolved && drumPadLockResolved { drumPadLock = nil } }
@@ -5525,7 +5524,6 @@ struct EuclideousUndoSnapshot: Equatable {
     var riffsSeq: EuclideousRiffsSeq
     var fx: EuclideousFX = EuclideousFX()   // FX TAB (2026-10-18): cells, lane sets, PASSES, CC number, BASE — undoable page-level state (selection/brush/bubble are not)
     var holdLatchMode: EuclideousHoldLatchMode? = nil   // HOLD/LATCH (2026-10-20): undoable like noteSource above, no §7.3-style exclusion
-    var hocketRules: [HocketRule] = []   // HOCKET (2026-10-27): the rules — undoable page-level state (which rule tab is showing, and whether the pop-up is open, are not); [] = none stored
     var emitterRatchets: EmitterRatchetSet = EmitterRatchetSet()   // EMITTER RATCHET (2026-10-28): the four output ratchets — undoable page-level state; all-default restores "nothing stored" (nil)
     var emitterVelocities: EmitterVelocitySet = EmitterVelocitySet()   // EMITTER VELOCITY (2026-11-03): the four per-output velocity accents — undoable page-level state; all-default restores "nothing stored" (nil)
     var emitterCCs: EmitterCCSet = EmitterCCSet()   // EMITTER CC (CC tab, Nov 2026): the four per-output CC emitters — undoable page-level state; all-default restores "nothing stored" (nil)

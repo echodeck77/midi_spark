@@ -860,8 +860,6 @@ struct EuclideousPage: View {
     // FX TAB (2026-10-18 ferry): the page-level FX rows (six rows × the riff's eight columns, per-row lane sets, PASSES / CC / BASE). Read-only here; every
     // edit goes through `onEditFX`, which the VC turns into one document write + one republish.
     let fx: EuclideousFX
-    // HOCKET (2026-10-27): the document's rules ([] = none stored). Read-only since the pop-up was removed (2026-12-09): the lane glyphs still draw a lit rule's state.
-    let hocketRules: [HocketRule]
     // EMITTER RATCHET (RATCH tab ferry, 2026-10-28): the document's four output ratchets (all defaults when nothing is stored). Every edit goes through `onEditEmitterRatchet`, which the VC turns into one document write + one republish.
     let emitterRatchets: EmitterRatchetSet
     // VELOCITY tab (2026-11-03): the document's four per-output velocity accents (edited via `onEditEmitterVelocity`). Declared beside the ratchets so the init's call order matches.
@@ -878,7 +876,6 @@ struct EuclideousPage: View {
     var onSetVelocityGrid: ([Int], Bool) -> Void = { _, _ in }
     var gateGrid: [Int] = euclideousGateGridDefault   // GATE TAB §1.1: the session gate grid every gate walk reads
     var onSetGateGrid: ([Int], Bool) -> Void = { _, _ in }   // GATE TAB §4.5/§1.6: (grid, gesture start), as `onSetVelocityGrid`   // §4.3/§1.6: (grid, gesture start) — the root records ONE undo step at a gesture's start
-    let hocketLive: HocketLiveModel      // HOCKET §8: the count of each lit rule as the Router last published it — read ONLY by leaf views that observe it
     let rollLive: NoteRollLive           // CARD BACKS §5: each part's recent notes and when each output last took one — read ONLY inside the card backs' own frame clocks
     let emitterLive: EmitterRatchetLive  // RATCH tab §3.10: each output's current pattern index — observed ONLY by the RATCH tab's own leaf views
     let emitterVelLive: EmitterRatchetLive  // VELOCITY tab (2026-11-03): each output's velocity-pattern index — observed ONLY by the VELOCITY tab's leaf views (declared here so the call order matches `emitterVelocities` beside it)
@@ -2717,7 +2714,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// The strip, in the lane area: the tab control, MIX, and the page's own dice and padlock tiles. The glyph clusters read the four lanes' lines (`euclideousLaneStripGlyphs`).
     private func laneViewStrip(width: CGFloat) -> AnyView {
-        AnyView(EuclideousLaneViewStrip(width: width, tab: pageTab, lines: lines, planMode: sourcePlan.midiModeR, laneColours: laneAccents.map { lane100($0) }, hocketRules: hocketRules, hocketLive: hocketLive,
+        AnyView(EuclideousLaneViewStrip(width: width, tab: pageTab, lines: lines, planMode: sourcePlan.midiModeR, laneColours: laneAccents.map { lane100($0) },
                                         dice: euclideousRandomDice(), padlock: euclideousLockPadlock(), onSelect: { stripTabTapped($0) }))
     }
     /// §6: while random or lock mode is on the strip's tabs take no input — a touch finishes the mode and is consumed. (Lock mode's full-page tap catcher sits above the strip and finishes it for a finger; this is the same rule for
@@ -3055,7 +3052,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                               onSetKeyRoot: onSetKeyRoot, onSetKeyType: onSetKeyType, onEditChordSet: onEditChordSet, onSetPlan: onSetSourcePlan,
                               onClose: { closeHarmony() })
     }
-    /// 4.2: opening always starts on CHORDS with no popover open; the page is one overlay at a time with presets, settings and the hocket pop-up.
+    /// 4.2: opening always starts on CHORDS with no popover open; the page is one overlay at a time with presets and settings.
     private func openHarmony() { closeAllOtherOverlays(); harmonyRows = .chords; harmonyPopover = .none; harmonyOpen = true }
     private func closeHarmony() { harmonyOpen = false; harmonyPopover = .none }
 
@@ -3245,7 +3242,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         // `riffPlays` gates the riff's active indicators (the current chip + the STACK-grid arrow `riffGhost`), so it must fold in the header PLAY RIFF master —
         // "stop riff" (riffMaster off) silences the riff on every lane, so its walk is not running. The band's `riffPartOn` carries the master separately (above).
-        return EuclideousStripPlan(legs: legs, sweepLength: steps, cfg: cfg, lapStartTick: lapStartTick, riffPlays: playsRiff && !(noteSource == .midi && pool.isEmpty) && riffMaster, shadowed: shadowed, hitsPhrase: phrase, hocketRules: hocketRules, hocketLive: hocketLive, lane: idx,
+        return EuclideousStripPlan(legs: legs, sweepLength: steps, cfg: cfg, lapStartTick: lapStartTick, riffPlays: playsRiff && !(noteSource == .midi && pool.isEmpty) && riffMaster, shadowed: shadowed, hitsPhrase: phrase, lane: idx,
                                    notesGaps: line.notesGapsResolved,   // STACK WHEN §6.1: the footer places a gap stack under its own step
                                    // The band ("the line along the bottom") is an ACTIVE indicator — it shows only when the part would SOUND, so it must fold in the header
                                    // PLAY RIFF / PLAY STACK master exactly as the engine does (`laneSounds(L.riffOnResolved, p.riffMaster)` / `…(notesOnResolved, p.stackMaster)`,
@@ -3632,7 +3629,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             pools: (0..<4).map { $0 < lanePools.count ? lanePools[$0].notes.map { Int($0) } : [] },
             poolName: { n, pool in euclideousDisplayNoteName(UInt8(max(0, min(127, n))), source: noteSource, pool: pool.map { UInt8(max(0, min(127, $0))) }, keyRoot: keyRoot, keyType: keyType) },
             riffGlyphs: (0..<4).map { riffGlyph($0, $0 < lines.count ? lines[$0] : EuclidLine(noteSel: .all)) },
-            rolls: rollLive, beatAt: { walkTagBeat(at: $0) }, clock: clock, live: pulseLive, stripMode: mixStripMode, toggleMode: mixToggleMode, hocketRules: hocketRules, hocketLive: hocketLive,
+            rolls: rollLive, beatAt: { walkTagBeat(at: $0) }, clock: clock, live: pulseLive, stripMode: mixStripMode, toggleMode: mixToggleMode,
             outputMuted: (0..<4).map { outputMutes[$0].hasMute },   // EMITTER TOKEN (2026-11-07): is output A–D muted (the MUTE tab has gated any of it)
             drumTemplateSets: (0..<4).map { laneTemplateSet($0) },   // DRUM KIT ferry: each lane's own template filter for the MIX pitch tiles' off-template look
             drumTemplates: (0..<4).map { laneKitTemplate($0) },   // DRUM KIT TAB: the second drum's pool readers follow the KIT's template
@@ -3734,7 +3731,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                    runs && !soloDim && (muteCells == 0xFFFF || euclideousLaneAudible(beat: lanesMusicalBeat(real: walkTagBeat(at: date)), cells16: muteCells, unitBeats: muteUnit))
                                },
                                dimRows: soloDim, rolls: rollLive, beatAt: { walkTagBeat(at: $0) }, beatsPerBar: clock.beatsPerBar, tempo: clock.tempo, live: pulseLive,
-                               hocketRules: hocketRules, hocketLive: hocketLive, callbacks: callbacks)
+                               callbacks: callbacks)
             .frame(width: width, height: height)
             .clipped()          // (the back paints its own fill and border — `EuclideousCardBackView`, §4.2)
     }
@@ -13314,9 +13311,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// main thread from each lane's display walk config (no `delay` array: `euclideousRiffSourceColumn` reads only the hit test + the
     /// walk, never the delay). Reused by the lane strip's chip re-derivation and the MUTE roll's ghost prediction so both show the
     /// column a READER actually borrows. Only built when a reader exists (the callers guard first).
-    private func euclideousDisplayRiffClocks() -> [HocketLaneClock] {
+    private func euclideousDisplayRiffClocks() -> [EuclideousLaneClock] {
         (0..<4).map { li in
-            var clk = HocketLaneClock()
+            var clk = EuclideousLaneClock()
             guard li < lines.count, let c = riffWalkConfig(li) else { return clk }   // invalid clock (valid == false) ⇒ `euclideousRiffSourceColumn` yields nil (a rest)
             clk.capture(cells: c.buf, delays: [], timing: false, n: c.n, dir: c.dir, cycleLen: euclidCycleLen(c.dir, n: c.n), sub: c.sub, chains: c.chains, legacySpanBeats: c.spanBeats)
             let src = lines[li].riffSourceLaneResolved(ownLane: li) ?? -1
@@ -13334,10 +13331,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return { beat in euclideousRiffSourceColumn(clocks: clocks, lane: src, beat: beat) }
     }
     /// RIFF SOURCE ferry (§3.11/§9): the DIRECT source lane's colour for a reader's strip chips (nil ⇒ own). The same four lane hexes the
-    /// walk strip's §3.11 marker uses (`laneAccents` == `HocketPalette.lane`), as the `EuclideousRGB` the band painter fills chips with.
+    /// walk strip's §3.11 marker uses (`laneAccents` == `FourfoldPalette.lane`), as the `EuclideousRGB` the band painter fills chips with.
     private func riffSourceColorRGB(_ idx: Int) -> EuclideousRGB? {
         guard !riffPoly, idx >= 0, idx < lines.count, let src = lines[idx].riffSourceLaneResolved(ownLane: idx) else { return nil }
-        let h = HocketPalette.lane100(src).hex
+        let h = FourfoldPalette.lane100(src).hex
         return EuclideousRGB(r: Int((h >> 16) & 0xFF), g: Int((h >> 8) & 0xFF), b: Int(h & 0xFF))
     }
     /// RIFF WALK ferry §3/§7: one lane's walk config, unconditionally (the WALK strip and the mini-grid's
@@ -14059,8 +14056,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         VStack(spacing: sp4) {
             EuclideousMixPad(cellW: grid.cellW, padH: grid.padH, gate: v.gate, velocity: v.velocity, accent: accent, off: off, notes: notes,
                              accessibilityLabelText: euclideousMixPadAccessibilityLabel(lane: lane, notes: notes, off: off),
-                             onEditStep: { newStep, mutate in editStep(lane, newStep, mutate) },
-                             hocketLane: lane, hocketRules: hocketRules, hocketLive: hocketLive)
+                             onEditStep: { newStep, mutate in editStep(lane, newStep, mutate) })
             EuclideousMixOctaveStepper(cellW: grid.cellW, height: grid.stepperH, octave: euclideousMixOctave(of: line, notes: notes), accent: accent,
                                        opacity: euclideousMixOffStepperOpacity(off: off, soloSilenced: soloSilenced(lane)),
                                        accessibilityLabelText: euclideousMixOctaveAccessibilityLabel(lane: lane, notes: notes),

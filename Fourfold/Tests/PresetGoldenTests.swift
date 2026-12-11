@@ -1,4 +1,4 @@
-//  HocketGoldenTests.swift — HOCKET ferry (2026-10-27) §12 test 1: golden renders captured BEFORE any engine change.
+//  PresetGoldenTests.swift (HocketGoldenTests until HOCKET was removed, 2026-12-11) — born as the HOCKET ferry's §12 test 1: golden renders captured BEFORE any engine change.
 //  With no hocket rule lit, every output (ALL included) must stay byte-identical. RE-BASELINED 2026-10-28 (CARD BACKS: five outputs — each lane's two parts leave on its own output — instead of nine ports; the pins before were the nine-output stream). `RouterTests.testEveryFactoryPreset…32Bar` already pins the 20 presets' note stream over 32 bars at one window size
 //  through the older cell-based scene; this suite renders the default document and every factory preset through the FOURFOLD chain (`FourfoldCompose`, the path the AU publishes) at three host window sizes
 //  (480 = the harness's, 137 = an odd size that splits every tick, 4096 = a big one), hashing every message in emission order (sample, cable, status+channel, note, velocity).
@@ -17,7 +17,7 @@ private final class GoldenEmitter: MIDIEmitter {
     }
 }
 
-final class HocketGoldenTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: pins captured at the old 1/16 gate
+final class PresetGoldenTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: pins captured at the old 1/16 gate
 
     /// The document as the app publishes it: the lines resolved, composed into the Euclideous cell's chain, built into a snapshot.
     private func box(for s0: PluginState) -> SnapshotBox {

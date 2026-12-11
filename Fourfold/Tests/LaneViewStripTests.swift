@@ -131,8 +131,8 @@ final class LaneViewStripTests: XCTestCase {
         XCTAssertEqual(listen[0], EuclideousTabGlyph(shape: .circle, on: true, fill: .lane(1)), "LISTEN's first circle takes lane 2's colour")
         XCTAssertFalse(listen[1].on); XCTAssertFalse(listen[2].on); XCTAssertFalse(listen[3].on)
         XCTAssertEqual(euclideousLaneStripGlyphLook(listen[0], selected: false), EuclideousLaneStripGlyphLook(filledLane: 1, outline: nil))
-        XCTAssertEqual(euclideousLaneStripGlyphLook(listen[1], selected: false), EuclideousLaneStripGlyphLook(filledLane: nil, outline: HocketColor(0x4A4E57)), "off: a 1 pt outline, #4A4E57 on an unselected segment")
-        XCTAssertEqual(euclideousLaneStripGlyphLook(listen[1], selected: true), EuclideousLaneStripGlyphLook(filledLane: nil, outline: HocketColor(0x8A909A)), "…and #8A909A on the selected one")
+        XCTAssertEqual(euclideousLaneStripGlyphLook(listen[1], selected: false), EuclideousLaneStripGlyphLook(filledLane: nil, outline: FourfoldColor(0x4A4E57)), "off: a 1 pt outline, #4A4E57 on an unselected segment")
+        XCTAssertEqual(euclideousLaneStripGlyphLook(listen[1], selected: true), EuclideousLaneStripGlyphLook(filledLane: nil, outline: FourfoldColor(0x8A909A)), "…and #8A909A on the selected one")
         XCTAssertEqual(EuclideousLaneStripMetrics.outlineWidth, 1)
     }
 

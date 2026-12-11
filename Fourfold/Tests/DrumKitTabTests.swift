@@ -336,7 +336,7 @@ final class DrumKitTabGlobalTemplateTests: XCTestCase {
         let header = try DrumKitTabCardTests.function("headerSourceButton") + DrumKitTabCardTests.function("fourfoldHeader")
         XCTAssertFalse(header.contains("Template"), "no drum template segment in the header")
         // the undo snapshot no longer carries it
-        XCTAssertFalse(Mirror(reflecting: EuclideousUndoSnapshot(lines: [], riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0, lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(), hocketRules: [])).children.contains { $0.label == "drumTemplate" })
+        XCTAssertFalse(Mirror(reflecting: EuclideousUndoSnapshot(lines: [], riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .midi, riffs: [], activeRiff: 0, lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq())).children.contains { $0.label == "drumTemplate" })
         // a session-wide value saved by an older build still decodes, and changes nothing a lane plays
         var doc = PluginState.makeInit(); doc.euclideousDrumTemplate = "tr909"
         var lines = (0..<4).map { _ -> EuclidLine in var l = EuclidLine(); l.laneMode = .drum; return l }

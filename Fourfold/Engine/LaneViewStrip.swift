@@ -124,8 +124,8 @@ enum EuclideousLaneStripMetrics {
     static let outlineWidth: CGFloat = 1
     // STYLE PASS 1: the selected pair reads the tokens (§1.5); the unselected label is the label tone (§3.1, was #AAB0BA);
     // the container is re-toned by §2.5 (the shared strip sits on the ground ⇒ card).
-    static let container = HocketColor(FourfoldStyle.card), selectedFill = HocketColor(FourfoldStyle.selectedFill), selectedText = HocketColor(FourfoldStyle.selectedInk), unselectedText = HocketColor(FourfoldStyle.label)
-    static let outlineOnSelected = HocketColor(0x8A909A), outlineOnUnselected = HocketColor(0x4A4E57)
+    static let container = FourfoldColor(FourfoldStyle.card), selectedFill = FourfoldColor(FourfoldStyle.selectedFill), selectedText = FourfoldColor(FourfoldStyle.selectedInk), unselectedText = FourfoldColor(FourfoldStyle.label)
+    static let outlineOnSelected = FourfoldColor(0x8A909A), outlineOnUnselected = FourfoldColor(0x4A4E57)
     static func labelWidth(_ chars: Int) -> CGFloat { CGFloat(chars) * labelFont * (monoAdvance + labelTracking) }
     static func glyphSize(_ shape: EuclideousGlyphShape) -> CGSize {
         switch shape { case .square: return squareSize; case .bar: return barSize; case .circle: return circleSize; case .none: return .zero }
@@ -224,7 +224,7 @@ func euclideousLaneStripGlyphs(tab: EuclideousPageTab, lines: [EuclidLine], plan
 /// How one strip glyph draws: filled in a lane's colour (`filledLane`: its own lane, or — LISTEN following a source — the source's), or a 1 pt inner outline with no fill (#8A909A on the selected segment, #4A4E57 on an unselected one).
 struct EuclideousLaneStripGlyphLook: Equatable {
     var filledLane: Int?
-    var outline: HocketColor?
+    var outline: FourfoldColor?
 }
 func euclideousLaneStripGlyphLook(_ glyph: EuclideousTabGlyph, selected: Bool) -> EuclideousLaneStripGlyphLook {
     typealias M = EuclideousLaneStripMetrics

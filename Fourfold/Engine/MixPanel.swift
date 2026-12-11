@@ -452,7 +452,7 @@ func euclideousMixV2LineAppearance(activity: Double, laneNoHits: Bool, outputMut
 // MARK: - §5.4 the A–D toggles
 
 /// The output colour of A…D: lane 1's colour for A, lane 2's for B … (the emitter circles' convention).
-func euclideousMixOutputColour(_ output: Int) -> HocketColor { HocketPalette.lane100(output) }
+func euclideousMixOutputColour(_ output: Int) -> FourfoldColor { FourfoldPalette.lane100(output) }
 
 // MARK: - §10 VoiceOver
 

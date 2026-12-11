@@ -281,7 +281,7 @@ Detail and history: the archive and the status log.
   output channels, host-stop behaviour; preserved across preset loads. **Presets:** 20 factory presets
   via the page's PRESETS button.
 - **Retired — fields still decode and round-trip, nothing reads them; code compiled but unmounted
-  unless noted:** HOCKET (rules stripped at load by `normalizeHocketAtLoad`; engine + tests kept) ·
+  unless noted:** HOCKET (engine, displays and tests REMOVED 2026-12-11; only the `hocketRules` decode + `normalizeHocketAtLoad` strip remain) ·
   FX tab and its engine path (`euclideousFXResolved` is always empty) · out-transpose
   (`riff/notesOutTranspose`) · CARD BACKS interface, MIX ROWS panel, the old LANES/MIX sequencer tabs ·
   the CHORDS page, SOURCES panel and global source switches · FREEZE (`poolHold`), SUSTAIN, SLIP
