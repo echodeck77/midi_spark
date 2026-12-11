@@ -13391,3 +13391,12 @@ Ratified by Paul 2026-12-10. Findings (§0.1 a–g) are in `Docs/kit-card-rank-r
     - The iOS build passes, and 237 targeted tests pass.
   - **Engine.** Slices 3–4 change no engine behaviour: the only edits to Derivations and PlayAsRowsUI are stale comments.
   - **Suite timing.** On 2026-12-11 the full suite ran 2 h 15 min with no failure (stopped while still in PortsStress). `testOutputMuteSessionsHoldEveryInvariant` alone takes 188.0 s on main and 188.5 s on slice 2, so the length is the suite's own, not this ferry's. The "≈20 min" in CLAUDE.md is stale.
+- **Landing (2026-12-11).**
+  - **Rebased onto main 988685e4.** The rebase brought in DRUM HOLD AND KIT TRIM, VEL/GATE TAB LAST, HEADER FULL NAMES and RANGE DRAG. Every conflict was the two sides adding code next to each other, and both sides were kept.
+    - DRUM HOLD's `euclideousDrumStackNoteRanked` (note + kit slot, for the trims) also takes `roles:`/`repeats:`, and both of its Router calls pass the drum role words: the second drum and FILL's 2ND.
+    - NOTE | VEL lives on the POOL tab's kit card (`drumKitCard`), which is a different card from this ferry's KIT tab card (`drumStackTabContent`), so neither replaces the other.
+  - **Proofs after the rebase.**
+    - The iOS build passes.
+    - 20 targeted classes pass, including RouterTests, DrumHoldEngineTests, KitTrimTests, KitTrimCardTests and DrumKitTabTests.
+    - Golden: IDENTICAL. `--golden --octaves-keep` against golden-keep: IDENTICAL. Release `--alloc`: PASS, 0 allocations in 65 documents.
+  - **Full suite before the rebase.** It passed on the branch in two runs: classes A–O in a run stopped at 2 h 15 min, then PortsStress plus the 67 classes after it, 1,098 tests in 3 h 24 min, 0 failures.
