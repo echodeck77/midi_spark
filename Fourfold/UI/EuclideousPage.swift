@@ -9589,7 +9589,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             selectedNote: picker ? drumNote : nil,
             onMakeDrum: picker ? nil : {   // §4.1/§4.5: send the selected rank's note to DRUM, set laneMode DRUM, close — one undo step; low/high/ramp kept
                 let n = notes[rank]
-                edit(lane) { $0.drumNote = n; $0.laneMode = .drum; $0.riffOn = true; $0.notesOn = true; $0.ensureKitWalk() }   // DRUM LANE STRIP (2026-12-01, §1.1): CONVERT TO DRUM turns both play flags on in the same undo step
+                edit(lane) { $0.drumNote = n; $0.setLaneModeSwappingResets(.drum); $0.riffOn = true; $0.notesOn = true; $0.ensureKitWalk() }   // DRUM LANE STRIP (2026-12-01, §1.1): CONVERT TO DRUM turns both play flags on in the same undo step
                 kitEditor = nil; kitEditorIsDrumPicker = false
             },
             onShift: { delta in   // §3.2/§3.3: move every note; keep names (materialise them so a nil-named kit doesn't re-derive GM names) + velocities; §3.5 the range follows the selected rank, the prev-note shifts with the kit
@@ -9777,7 +9777,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func kitConvertToDrum(_ lane: Int) {
         guard lane < lines.count else { return }
         let n = lines[lane].kitNotesResolved[lastSelectedKitRank[lane] ?? 0]
-        edit(lane) { $0.drumNote = n; $0.laneMode = .drum; $0.riffOn = true; $0.notesOn = true; $0.ensureKitWalk() }   // DRUM LANE STRIP (2026-12-01, §1.1): CONVERT TO DRUM turns both play flags on in the same undo step
+        edit(lane) { $0.drumNote = n; $0.setLaneModeSwappingResets(.drum); $0.riffOn = true; $0.notesOn = true; $0.ensureKitWalk() }   // DRUM LANE STRIP (2026-12-01, §1.1): CONVERT TO DRUM turns both play flags on in the same undo step
     }
     /// §3.4 NOTE row — the DRUM selector editing the SELECTED rank's note + CONVERT TO DRUM.
     private func kitNoteRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> AnyView {
@@ -11481,7 +11481,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func toKitFromDrum(lane: Int) {
         let l = lane < lines.count ? lines[lane] : EuclidLine(noteSel: .all)
         let k = euclideousKitFromDrum(l, lane: lane)
-        edit(lane) { $0.kitNotes = k.notes; $0.kitNames = k.names; $0.kitVel = k.vel; $0.laneMode = .kit; $0.kitTemplate = nil }   // KIT TEMPLATES §2.3: TO KIT resets the template to gm
+        edit(lane) { $0.kitNotes = k.notes; $0.kitNames = k.names; $0.kitVel = k.vel; $0.setLaneModeSwappingResets(.kit); $0.kitTemplate = nil }   // KIT TEMPLATES §2.3: TO KIT resets the template to gm
     }
     /// §3.4 the ramp UP | DOWN switch — two segments, each a four-bar icon; the selected one filled.
     private func drumRampSwitch(_ idx: Int, _ line: EuclidLine, w: CGFloat, height: CGFloat) -> some View {

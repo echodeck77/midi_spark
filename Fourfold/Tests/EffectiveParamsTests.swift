@@ -822,7 +822,7 @@ final class EffectiveParamsTests: XCTestCase {
         l.notesGate = 0.45; l.notesVelocity = 66; l.notesRing = true   // RING (2026-11-13)
         l.muteCells16 = 0x0F3C; l.muteUnit = 3; l.restartRhythmMask16 = 0x0121; l.restartMelodyMask16 = 0x8040; l.restartUnit = 4   // LANES GRID
         l.restartRhythmBars = [2, 1]; l.restartMelodyPasses = [1]; l.hitsRequested = 5; l.offsetRequested = 3   // RESTART CHAINS (2026-10-19)
-        l.restartRhythmUnit = .riff; l.restartRhythmSource = 2; l.restartRhythmOn = false; l.restartMelodyUnit = .hit; l.restartMelodySource = 3; l.restartMelodyOn = false; l.restartMelodyWithRhythm = true   // RESTART UNITS (2026-11-04); AMEND 1 §2.3: withRhythm on requires an INACTIVE melody chain (both-on can't round-trip — it migrates on load), so melodyOn is false here (the field still round-trips)
+        l.restartRhythmUnit = .pass; l.restartRhythmSource = 2; l.restartRhythmOn = false; l.restartMelodyUnit = .hit; l.restartMelodySource = 3; l.restartMelodyOn = false; l.restartMelodyWithRhythm = true   // RESTART UNITS (2026-11-04); AMEND 1 §2.3: withRhythm on requires an INACTIVE melody chain (both-on can't round-trip — it migrates on load), so melodyOn is false here (the field still round-trips) — RESETS IN DRUM MODE §2.0: PASS, not RIFF, because this fixture is a DRUM lane and a DRUM lane loads RIFF as BAR
         l.midiMode = .root   // INPUTS + HARMONY (2026-11-06): the lane's own MIDI IN mode
         l.riffAdvanceEvery = 3; l.riffShiftRequested = 4   // RIFF WALK (2026-10-19)
         // NOTES TAB (2026-10-19). riffOnRest is `.repeatLast` above, not `.fill`: FILL leaves ON REST and decodes as SKIP by design (§9).
@@ -866,6 +866,7 @@ final class EffectiveParamsTests: XCTestCase {
         l.drumRiffIn = false; l.drumRiffEvery = .bar; l.drumRungLo = 2; l.drumRungHi = 7; l.swapRungLo = 1; l.swapRungHi = 5   // DRUM RIFF (ferry 2026-12-05): the IN flag, EVERY and the two rung ranges. AMD 1 §1.2: lo≤hi always (the flip is now FLIP NOTES); a stored lo>hi decodes swapped (tested in DrumRiffTests.testDecodeFlippedRange), so this round-trip test keeps lo≤hi
         l.drumPool = [60, 61, 62, 63, 64, 65, 66, 67]; l.drumPoolLit = [true, false, true, false, false, false, false, false]   // DRUM POOL (ferry 2026-12-05): the 8-drum pool + lit flags
         l.notesRankRepeats = 0b10_01; l.drumRole = 0b11_01; l.drumRepeat = 0b10   // KIT CARD AND RANK ROLES (2026-12-10): REPEAT counts + the DRUM roles
+        l.restartStash = EuclideousRestartStash(drum: true, fields: EuclideousRestartFields(rhythmLinks: [2], rhythmUnit: .pass, rhythmSource: 1, rhythmOn: true, melodyLinks: [3], melodyUnit: .hit, melodySource: 2, melodyOn: true, melodyWithRhythm: false))   // RESETS IN DRUM MODE (2026-12-11) §2.0
         l.swapMissInner = true; l.swapMissOuter = false   // DRUM COUNT AMENDMENT 2: MISSES INNER / OUTER
         l.drumTemplate = "tr909"; l.drumTemplateLink = 2; l.drumKitID = "custom"; l.drumKitLink = 1; l.drumKitTouched = true; l.drumTemplateTouched = true   // DRUM KIT ferry (2026-12-06)
         l.drumKitTemplate = "volca-beats"   // DRUM KIT TAB ferry (2026-12-07)

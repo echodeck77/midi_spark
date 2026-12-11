@@ -1102,6 +1102,9 @@ struct EuclidLine: Codable, Equatable {
     var notesRankRepeats: UInt16? = nil
     var drumRole: UInt16? = nil
     var drumRepeat: UInt16? = nil
+    // RESETS IN DRUM MODE §2.0 (Paul 2026-12-11) — additive-Optional, saved, declared LAST (threaded in the SnapshotBuilder literal): the OTHER mode's
+    // restart set (the nine `restart…` fields above are always the CURRENT mode's). nil ⇒ never separated. Written only by `setLaneModeSwappingResets`.
+    var restartStash: EuclideousRestartStash? = nil
     var drumTemplateResolvedOwn: String { drumTemplate ?? euclideousDrumTemplateAllNotes }   // DRUM KIT TAB §1.2: nil ⇒ ALL NOTES (was GENERAL MIDI)
     var drumKitTemplateResolvedOwn: String { drumKitTemplate ?? euclideousDrumTemplateAllNotes }
     // A pool edited before this ferry (drumPool stored, flag absent) counts as set up, so it is never silently replaced by a leader's kit.
@@ -2005,6 +2008,10 @@ extension EuclidLine {
         notesRankRepeats = (try? c.decodeIfPresent(UInt16.self, forKey: .notesRankRepeats)).flatMap { $0 }   // KIT CARD AND RANK ROLES §1.1 / §2.1: the custom decoder must read them, or a saved count / drum role is lost on load
         drumRole = (try? c.decodeIfPresent(UInt16.self, forKey: .drumRole)).flatMap { $0 }
         drumRepeat = (try? c.decodeIfPresent(UInt16.self, forKey: .drumRepeat)).flatMap { $0 }
+        // RESETS IN DRUM MODE §2.0: the other mode's set (tolerant), and the drum rule on a DRUM lane's active set — a RHYTHM RIFF unit (it counts the
+        // hidden melodic riff) reads BAR with the same counts. laneMode (and its KIT→DRUM rewrite) is decoded above, so laneModeResolved is final here.
+        restartStash = (try? c.decodeIfPresent(EuclideousRestartStash.self, forKey: .restartStash)).flatMap { $0 }
+        if laneModeResolved == .drum, restartRhythmUnit == .riff { restartFields = restartFields.drumNormalized() }
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.
         notesLitOrder = nil

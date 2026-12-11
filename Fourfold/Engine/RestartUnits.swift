@@ -107,3 +107,83 @@ func euclideousLaneRestartChains(line: EuclidLine, lane: Int, barBeats: Double, 
     c.schedule = euclideousAttachedSchedule(scheduleSet, lane: lane, barBeats: barBeats)
     return c
 }
+
+// MARK: - RESETS IN DRUM MODE §2.0 (Paul 2026-12-11): DRUM and MELODIC resets are independent
+//
+// A lane's nine restart fields above are the ACTIVE set — the one every reader (engine, schedule, editor, lock, presets) already reads, and always the set
+// of the lane's CURRENT mode. The other mode's set waits in `EuclidLine.restartStash`, tagged with its mode. Changing a lane's mode goes through ONE writer,
+// `setLaneModeSwappingResets`, which swaps the two sets, so neither mode's resets ever leak into the other. A lane that has never changed mode since this
+// ferry has no stash: its first change COPIES the active set into the new mode (the plan's copy-once — a drum session keeps its sound) and stashes the
+// original. DRUM sets never hold a RHYTHM RIFF unit (it counts the melodic riff a drum lane hides): it becomes BAR with the same counts.
+
+/// One mode's restart fields, exactly as `EuclidLine` stores them.
+struct EuclideousRestartFields: Codable, Equatable {
+    var rhythmLinks: [UInt8]? = nil
+    var rhythmUnit: EuclideousRhythmRestartUnit? = nil
+    var rhythmSource: Int? = nil
+    var rhythmOn: Bool? = nil
+    var melodyLinks: [UInt8]? = nil
+    var melodyUnit: EuclideousMelodyRestartUnit? = nil
+    var melodySource: Int? = nil
+    var melodyOn: Bool? = nil
+    var melodyWithRhythm: Bool? = nil
+
+    init(rhythmLinks: [UInt8]? = nil, rhythmUnit: EuclideousRhythmRestartUnit? = nil, rhythmSource: Int? = nil, rhythmOn: Bool? = nil,
+         melodyLinks: [UInt8]? = nil, melodyUnit: EuclideousMelodyRestartUnit? = nil, melodySource: Int? = nil, melodyOn: Bool? = nil, melodyWithRhythm: Bool? = nil) {
+        self.rhythmLinks = rhythmLinks; self.rhythmUnit = rhythmUnit; self.rhythmSource = rhythmSource; self.rhythmOn = rhythmOn
+        self.melodyLinks = melodyLinks; self.melodyUnit = melodyUnit; self.melodySource = melodySource; self.melodyOn = melodyOn; self.melodyWithRhythm = melodyWithRhythm
+    }
+    /// Decode-tolerant: a garbled field reads nil, never failing the set; links validated for their unit, sources clamped (the lane decoder's own rules).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        rhythmUnit = (try? c.decodeIfPresent(EuclideousRhythmRestartUnit.self, forKey: .rhythmUnit)).flatMap { $0 }
+        rhythmSource = (try? c.decodeIfPresent(Int.self, forKey: .rhythmSource)).flatMap { $0 }.map { max(0, min(3, $0)) }
+        rhythmOn = (try? c.decodeIfPresent(Bool.self, forKey: .rhythmOn)).flatMap { $0 }
+        melodyUnit = (try? c.decodeIfPresent(EuclideousMelodyRestartUnit.self, forKey: .melodyUnit)).flatMap { $0 }
+        melodySource = (try? c.decodeIfPresent(Int.self, forKey: .melodySource)).flatMap { $0 }.map { max(0, min(3, $0)) }
+        melodyOn = (try? c.decodeIfPresent(Bool.self, forKey: .melodyOn)).flatMap { $0 }
+        melodyWithRhythm = (try? c.decodeIfPresent(Bool.self, forKey: .melodyWithRhythm)).flatMap { $0 }
+        rhythmLinks = (try? c.decodeIfPresent([UInt8].self, forKey: .rhythmLinks)).flatMap { $0 }.map { euclideousRestartValidLinks($0, hit: false) }
+        melodyLinks = (try? c.decodeIfPresent([UInt8].self, forKey: .melodyLinks)).flatMap { $0 }.map { euclideousRestartValidLinks($0, hit: melodyUnit == .hit) }
+    }
+    /// §2.0: the DRUM rule — no RHYTHM RIFF unit (BAR keeps the counts: both ladders are 1, 2, 3, 4, 6, 8).
+    func drumNormalized() -> EuclideousRestartFields {
+        var f = self
+        if f.rhythmUnit == .riff { f.rhythmUnit = .bar; f.rhythmSource = nil }
+        return f
+    }
+}
+
+/// The OTHER mode's restart set, tagged with the mode it belongs to.
+struct EuclideousRestartStash: Codable, Equatable {
+    var drum: Bool
+    var fields: EuclideousRestartFields
+}
+
+extension EuclidLine {
+    /// The ACTIVE restart set (the current mode's) as one value.
+    var restartFields: EuclideousRestartFields {
+        get {
+            EuclideousRestartFields(rhythmLinks: restartRhythmBars, rhythmUnit: restartRhythmUnit, rhythmSource: restartRhythmSource, rhythmOn: restartRhythmOn,
+                                    melodyLinks: restartMelodyPasses, melodyUnit: restartMelodyUnit, melodySource: restartMelodySource, melodyOn: restartMelodyOn,
+                                    melodyWithRhythm: restartMelodyWithRhythm)
+        }
+        set {
+            restartRhythmBars = newValue.rhythmLinks; restartRhythmUnit = newValue.rhythmUnit; restartRhythmSource = newValue.rhythmSource; restartRhythmOn = newValue.rhythmOn
+            restartMelodyPasses = newValue.melodyLinks; restartMelodyUnit = newValue.melodyUnit; restartMelodySource = newValue.melodySource; restartMelodyOn = newValue.melodyOn
+            restartMelodyWithRhythm = newValue.melodyWithRhythm
+        }
+    }
+    /// §2.0 THE one lane-mode writer: sets `laneMode` and, when the lane crosses between DRUM and MELODIC, swaps the active restart set with the stashed one
+    /// (or, never separated, keeps a copy — copy-once). Entering DRUM always applies the drum rule (no RIFF unit). DRUM ↔ DRUM (e.g. a stored KIT) swaps nothing.
+    mutating func setLaneModeSwappingResets(_ m: EuclideousLaneMode) {
+        let wasDrum = laneModeResolved == .drum
+        laneMode = m
+        let isDrum = laneModeResolved == .drum
+        guard wasDrum != isDrum else { return }
+        let leaving = restartFields
+        if let s = restartStash, s.drum == isDrum { restartFields = s.fields }
+        restartStash = EuclideousRestartStash(drum: wasDrum, fields: leaving)
+        if isDrum { restartFields = restartFields.drumNormalized() }
+    }
+}

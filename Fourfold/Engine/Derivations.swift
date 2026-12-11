@@ -14342,7 +14342,7 @@ func euclideousSetSessionMode(_ lines: [EuclidLine], drum: Bool) -> [EuclidLine]
     let m: EuclideousLaneMode = drum ? .drum : .melodic
     var out = lines
     for i in out.indices where out[i].laneModeResolved != m {
-        out[i].laneMode = m
+        out[i].setLaneModeSwappingResets(m)   // RESETS IN DRUM MODE §2.0: the one mode writer — DRUM and MELODIC keep separate resets
         if drum { out[i].riffOn = true; out[i].notesOn = true }
         if drum { out[i].ensureKitWalk() }   // DRUM VELOCITY TAB §1.2: the KIT walk is created as a copy of the DRUM walk
     }
