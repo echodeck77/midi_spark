@@ -13312,3 +13312,8 @@ plays that drum on the lane's hits, live; each kit drum gets a velocity trim set
   MIDI IN the header shows the key, the playing chord and the lamp (next chord dropped).
 - Proofs: `HeaderStatusTests.testKeyAndChordNamesFitAtTheRealFontWidth` (every key label and every root × suffix measured with AppKit),
   `testLandscapeNotesTrimLadder`; quick suite.
+
+## DECISION — no milliseconds gate (Paul 2026-12-11)
+- Asked whether gates could be a fixed time in ms (a per-lane MUSICAL | MS switch was offered, MS by default on DRUM lanes): **no**. Gate stays
+  tempo-relative (`EuclideousGateStop`, 1/64T … BAR, NEXT = legato). Don't re-propose it. Still open: the GATE tab's LONG default (NEXT or 1/16;
+  SHORT/LONG are 1/16 today).
