@@ -1,6 +1,6 @@
 # PLAN — RESETS IN DRUM MODE (draft for Paul, 2026-12-11)
 
-Status: **DRAFT — awaiting Paul's ratification.** Decisions D1–D3 below each have a recommended default. Nothing is built yet.
+Status: **REVISION 2 (Paul 2026-12-11): D2 = (b) ratified. D1 → (b), independent. D3 is replaced by §2.0: DRUM and MELODIC resets are stored separately.** Nothing is built yet.
 Main at planning time: `69125da0`.
 
 ## 0. TL;DR
@@ -45,6 +45,30 @@ regardless of the riff's advance-on-step setting. The hidden-riff leak is gone, 
 
 ## 2. Proposals
 
+### 2.0 Revision 2 (Paul 2026-12-11): separate DRUM and MELODIC resets
+Paul: "Shouldn't all the resets be completely independent between drum and melody?" Yes. This follows the precedent of
+KIT CARD AND RANK ROLES §2, where DRUM lanes got their own `drumRole`/`drumRepeat` instead of sharing the melodic roles.
+- **New stored fields.** Each lane gets its own DRUM restart fields beside the melodic ones (additive-Optional). They are
+  `drumRestartRhythm{Links,Unit,Source,On}`, `drumRestartKit{Links,Unit,Source,On}` and `drumRestartKitWithRhythm`.
+- **One resolver.** `euclideousRestartSettings(line:lane:)` reads the DRUM fields when `laneModeResolved == .drum`, and
+  the melodic fields otherwise.
+  - Everything downstream (the closed forms, `RestartSchedule`, the editor) is unchanged, because it already reads the
+    resolved settings.
+  - Switching session mode never carries one mode's resets into the other.
+- **Drum units only.**
+  - RHYTHM offers BAR · PASS; there's no RIFF, so the old D3 question can't arise.
+  - KIT offers PASS · BAR · HIT.
+- **ALL stays one document-level reset** shared by both modes, as it is today.
+- **Undo, lock, snapshot and presets:**
+  - the snapshot literal, decode and the EffectiveParams fixture get the new fields;
+  - `LaneLockFields` holds the DRUM chains alongside the melodic ones;
+  - the RESETS editor's `restartEdit` writes the mode's own fields.
+- **Existing sessions.** A lane already in DRUM mode with nil DRUM fields gets **one copy** of its current chains into
+  the DRUM fields at load, so it keeps its sound.
+  - A RIFF unit has no drum meaning, so it's copied as BAR with the same counts. That is the one sound change.
+  - From then on the two sets are independent.
+  - Fresh documents start with both sets empty.
+
 ### A. MELODY → KIT: the kit phrase restarts with the lane's second chain (engine)
 - **Rule (A1).** On a DRUM lane the second drum's ORDER/roles position `s` counts from the **later** of the RHYTHM
   origin and the MELODY origin: `kitOrigin = max(ph.originTickO, ph.originTickM)`. So:
@@ -62,7 +86,19 @@ regardless of the riff's advance-on-step setting. The hidden-riff leak is gone, 
   - any lane-strip or KIT-card display that predicts the second drum. These must match the engine; that's the recurring
     "widget re-derives the step" bug class.
 
-**DECIDE D1. Should RHYTHM also restart the kit phrase once a KIT reset is set?**
+**D1 → (b), ratified in revision 2.** KIT owns the kit phrase; RHYTHM doesn't restart it. This matches melodic lanes,
+where the riff walk keeps going across rhythm restarts. The existing WITH RHYTHM switch (on the KIT chain) is the opt-in
+to weld them together.
+
+That replaces A1's `max` rule. `s` = picked sources since the KIT origin, counted across rhythm segments. The schedule
+keeps a cumulative picked-source count at each rhythm restart, the way it keeps cumulative hits for the riff
+(`hitsBefore`). That's built on the main thread, with no render-thread state.
+
+Sound change: a DRUM lane with a RHYTHM reset and **no** KIT reset used to restart its kit phrase at every rhythm
+restart. Now the phrase runs on. The §2.0 copy can't preserve this unless WITH RHYTHM is set on those lanes at load.
+**Recommended: no such migration**, because DRUM mode is a week old and pre-release. Flagged for Paul.
+
+~~Original D1 text, kept for the record:~~
 - **Recommended (a): yes, the later of the two.** It's simple, closed-form and free.
 - **(b): no, KIT alone owns it.** The phrase would carry across pattern restarts. That needs picked-source counts across
   rhythm segments, i.e. a new per-lane table in `RestartSchedule` (main-thread sim). It's about a day more, plus a
@@ -77,7 +113,7 @@ regardless of the riff's advance-on-step setting. The hidden-riff leak is gone, 
   restarting it every N kit passes changes nothing apart from SHIFT/DRIFT. Say if you want it anyway, for the
   SHIFT/DRIFT reset.
 
-**DECIDE D3. What should a stored RIFF chain do on a drum lane?** The RIFF unit counts the hidden melodic riff.
+**~~DECIDE D3~~ — superseded by §2.0** (drum resets never offer RIFF). Original text: The RIFF unit counts the hidden melodic riff.
 - **Recommended (a):** keep it as stored, dimmed.
 - **(b):** convert it to PASS at load. That changes sound for those documents.
 
@@ -96,8 +132,8 @@ regardless of the riff's advance-on-step setting. The hidden-riff leak is gone, 
 Today STEP/BAR velocity/gate walks restart only at ALL, on both melodic and drum lanes. HIT walks follow MELODY, which
 becomes KIT after A.
 
-**DECIDE D2.**
-- **Recommended (b): on DRUM lanes only, each STEP/BAR walk row follows its own chain.**
+**D2 = (b), ratified by Paul 2026-12-11.**
+- **(b): on DRUM lanes only, each STEP/BAR walk row follows its own chain.**
   - The DRUM row's walk follows RHYTHM.
   - The KIT row's walk follows KIT.
   - ALL still restarts both.
@@ -114,11 +150,12 @@ becomes KIT after A.
 | # | Content | Proof | Estimate |
 |---|---|---|---|
 | 1 | Findings check on the then-current main (one page, appended here) | — | 20 min |
-| 2 | **A (+ D2 if (b)/(c))**: engine. One pure origin helper; Router, ghost-kit and display sites | New `DrumResetsTests`: RESET KIT restarts `s` but not the pattern; RHYTHM restarts both; no MELODY chain ⇒ `s` byte-identical to `originTickO`; Router-vs-display agreement over seeds. Golden + keep identical; Release `--alloc` 0; **full suite once (≈5.5 h, in the background)** | 2 h + suite |
+| 2a | **§2.0 storage**: DRUM restart fields, resolver switch by lane mode, load-time copy, lock/snapshot/undo | `EffectiveParamsTests`, `SnapshotBuilderTests`, new `DrumResetsStorageTests` (mode switch keeps each set; copy-once; RIFF→BAR), `UndoAuditTests`; golden identical | 2 h |
+| 2b | **A (D1 b) + D2 (b)**: engine. Schedule's cumulative picked-source table, `s` from the KIT origin across rhythm restarts; drum STEP/BAR walks anchored on their row's chain; Router, ghost-kit and display sites | `DrumResetsTests`: RESET KIT restarts `s` not the pattern; RHYTHM restarts the pattern not `s`; WITH RHYTHM welds them; Router-vs-display agreement over seeds; `RestartScheduleTests` fuzz. Golden + keep identical; Release `--alloc` 0; **full suite once (≈5.5 h, background)** | 1 day + suite |
 | 3 | **B + C**: RESETS tab in DRUM mode (labels, RIFF hidden or dimmed, kit-pass ruler, N OF M) | `ResetsDrumModeTests` on the pure block/label functions; iOS build; `RestartEditorUITests`; `FourfoldStackBudgetTests` | 2 h |
 | 4 | VoiceOver strings and device-debt lines; status log | Pure string tests | 30 min |
 
-If D1 = (b), slice 2 grows by the schedule table plus `RestartScheduleTests` fuzz, about a day more.
+Total ≈ 1.5–2 days of work plus one full-suite run.
 
 ## 4. Where this might not match what you expect
 - **The KIT chain's PASS unit counts pattern passes, not kit passes.** The new lower ruler draws kit passes, so a KIT

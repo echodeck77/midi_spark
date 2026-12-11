@@ -2625,5 +2625,5 @@ Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-fin
 - **Sounding by pitch.** Duplicate kit notes light both RANKS tiles (the duplicate tile is dimmed 40 %, §8.3). Matching by rank would need the rank in the drum note feed.
 
 ## RESETS IN DRUM MODE — plan drafted 2026-12-11 (`Docs/PLAN-resets-drum-mode.md`)
-DECIDE D1 (does RHYTHM also restart the kit phrase — rec. yes, later-of-two origins) · D2 (drum STEP/BAR walks follow their row's chain — rec. DRUM lanes only) ·
-D3 (stored RIFF unit on drum lanes — rec. keep, dimmed). Proposal E (hidden-riff HIT leak) already fixed by 25c1ac36.
+REVISION 2: D1 = KIT independent of RHYTHM (WITH RHYTHM opt-in); D2 = DRUM lanes only (ratified); D3 superseded — DRUM and MELODIC resets stored separately (§2.0).
+Not built; awaiting go-ahead. Proposal E (hidden-riff HIT leak) already fixed by 25c1ac36.
