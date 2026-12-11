@@ -1327,4 +1327,12 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-10 DRUM HOLD AND KIT TRIM: NOTE | VEL reads at the 9 pt floor on the reference iPads; the trim scrub (12 pt per step) and double-tap feel right; the held kit cell's lane-colour border is visible while playing.
 - 2026-12-11 VEL/GATE LAST: the grid header reads RIFF · STACK · VEL/GATE (KIT · VEL/GATE in DRUM); "VEL/GATE" fits its segment at 9 pt; VEL grid on top, GATE below, and a touch on each half edits that half.
 - 2026-12-11 HEADER FULL NAMES: in AUM landscape the header shows "F LYDIAN" in full, the playing chord (grid 1 / 2) and the MIDI lamp, on one row; portrait shows the key, chord and next chord uncut ("Fmaj7", "C♯m9♭5"); the header doesn't jump while playing.
+<<<<<<< HEAD
 - 2026-12-11 GATE FULL RANGE: a fresh session plays legato on every lane (melodic: notes join; drum lanes: a gate-mode sampler holds each hit to the next); the GATE tab opens SHORT at 1/64T and LONG at NEXT; double-tap returns them there; lowering LONG or the grid shortens notes as expected.
+=======
+- 2026-12-11 KIT CARD AND RANK ROLES (by ear): on a DRUM lane with a PASSES pattern, closed hat REPEAT ×3 then open hat ONCE sounds like a drummer, not a sequencer stepping.
+- 2026-12-11 KIT CARD AND RANK ROLES: PEDAL on a low tom under ORDER UP and under SHUFFLE (the pedal opens each pass under UP; SHUFFLE reseeds each pass).
+- 2026-12-11 KIT CARD AND RANK ROLES: the REPEAT ×2 / ×3 / ×4 bar shapes (18 % / 12 % / 9 % bars, 1.5 pt apart) are told apart at a glance on every grey, rank 1's included.
+- 2026-12-11 KIT CARD AND RANK ROLES: in the RANKS pop-up, tapping REPEAT ×2 → ×3 → ×4 then the tap that turns the rank off doesn't turn ranks off by accident (each tap is one undo step).
+- 2026-12-11 KIT CARD AND RANK ROLES: the PICK box's two numbers ("5 / 7") are easy to grab separately on glass (the touch split is at the slash).
+>>>>>>> 6da48bf3 (KIT CARD AND RANK ROLES slices 3–4 (§3–§11): the DRUM KIT card restyled (board J) and the RANKS pop-up in both modes (board K))

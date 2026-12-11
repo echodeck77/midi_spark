@@ -1,0 +1,261 @@
+//  KitCardRows.swift — KIT CARD AND RANK ROLES ferry (Paul 2026-12-10, board J "KIT tab · J · lane card revision"): the DRUM lane's KIT card
+//  below the (unchanged) strip, as PURE frames + looks so the layout and the colour rule are unit-tested (§12 tests 6–11, 14). The view
+//  (`EuclideousPage.drumKitCardRows`) only paints what these return. Top to bottom (§3.1): SWAP | LAYER (§4) · ON (§5) · PICK · OFFSET · DELAY (§6)
+//  · the pattern (§7) · RANKS (§8) · ORDER (§9) · spare height. Colour (§3.3): below the strip the lane colour appears ONLY on lit / sounding RANKS
+//  tiles — every other look here is a neutral hex, and `EuclideousKitInk.lane` is returned by the tile look alone.
+
+import CoreGraphics
+
+// MARK: - metrics (as built where the spec says "as built")
+
+enum EuclideousKitCardMetrics {
+    /// §3.1 the label column, as built (`EuclideousPoolTabMetrics.labelColumn`).
+    static let labelW: CGFloat = 50
+    /// §3.1 natural row heights: switch 34 (the built COUNT row) · ON 34 · PICK/OFFSET/DELAY 42 (the built boxes' height — the 50 slot was the
+    /// retired pill stack's) · pattern 42 (as built) · RANKS 48 (as built) · ORDER 30 (as built) = 230 ≤ 233 at both references. No gaps (as built).
+    static let rowH: [CGFloat] = [34, 34, 42, 42, 48, 30]
+    static var naturalHeight: CGFloat { rowH.reduce(0, +) }
+    /// §4.1 / §5.2 the segmented controls' height — the built COUNT segments' (24), centred in their row.
+    static let segH: CGFloat = 24
+    /// §5.3 units ↔ sub-options gap and share (3 : 2).
+    static let unitSubGap: CGFloat = 8
+    /// §5.4 the sub-option track: 83 % of the units' height (24 → 19.92, the built sub-toggles' 20), centred.
+    static let subTrackFrac: CGFloat = 0.83
+    /// §6.1 the three boxes: widths 1.6 : 1 : 1, 8 apart, the built boxes' height (42).
+    static let boxGap: CGFloat = 8, boxH: CGFloat = 42, boxWeights: [CGFloat] = [1.6, 1, 1]
+    /// §6.2 the PICK value line: numbers in the built value style (15 pt heavy monospaced ⇒ 0.6 em advance), the unit word 6 after the of count in a
+    /// small heavy type (7 pt).
+    static let valueFont: CGFloat = 15, unitFont: CGFloat = 7, unitGap: CGFloat = 6, monoAdvance: CGFloat = 0.6
+    /// §8 RANKS tiles: 6 apart (as built).
+    static let tileGap: CGFloat = 6
+    /// §9.1 the ORDER chip: 22 % of the card's inner width, the built chip's height (23) and radius (4); §9.2 the "+" chip 23 × 23, 6 after.
+    static let orderChipFrac: CGFloat = 0.22, chipH: CGFloat = 23, plusGap: CGFloat = 6
+}
+
+/// Every frame of the DRUM KIT card's rows in BODY coordinates (origin = the card body's top-left; the strip and PLAY buttons are above it, untouched).
+struct EuclideousKitCardLayout: Equatable {
+    var rows: [CGRect] = []                 // the six row slots
+    var switchFrame: CGRect = .zero         // §4.1 full card width (label column included)
+    var onLabel: CGRect = .zero
+    var units: CGRect = .zero               // §5.2 (HITS fills the row; with sub-options the 3 share)
+    var subs: CGRect = .zero                // §5.3 (zero width when HITS)
+    var pick: CGRect = .zero, offset: CGRect = .zero, delay: CGRect = .zero
+    var pattern: CGRect = .zero             // the pattern's cell area's row (cells from `euclideousSwapPatternCells`)
+    var ranksLabel: CGRect = .zero
+    var tiles: [CGRect] = []
+    var orderLabel: CGRect = .zero, orderChip: CGRect = .zero, plusChip: CGRect = .zero
+    var scale: CGFloat = 1                  // < 1 when the body is shorter than the natural 230 (one factor on every row)
+}
+
+/// §3.1 — the rows' frames for a body `width × height`. `subOptions` = the selected ON unit shows sub-options (MISSES / PASSES).
+func euclideousKitCardLayout(width W: CGFloat, height H: CGFloat, subOptions: Bool) -> EuclideousKitCardLayout {
+    typealias M = EuclideousKitCardMetrics
+    var L = EuclideousKitCardLayout()
+    let k = H < M.naturalHeight ? max(0, H) / M.naturalHeight : 1
+    L.scale = k
+    var y: CGFloat = 0
+    for h in M.rowH { L.rows.append(CGRect(x: 0, y: y, width: W, height: h * k)); y += h * k }
+    let labelW = M.labelW, contentX = labelW, contentW = max(1, W - labelW)
+    func centred(_ r: CGRect, _ h: CGFloat) -> CGRect { let hh = min(r.height, h); return CGRect(x: r.minX, y: r.midY - hh / 2, width: r.width, height: hh) }
+    // §4.1 the switch: full width, the COUNT segments' height
+    L.switchFrame = centred(L.rows[0], M.segH * k)
+    // §5 ON: label, then units (+ sub-options 3 : 2, 8 apart)
+    L.onLabel = CGRect(x: 0, y: L.rows[1].minY, width: labelW, height: L.rows[1].height)
+    let seg = centred(CGRect(x: contentX, y: L.rows[1].minY, width: contentW, height: L.rows[1].height), M.segH * k)
+    if subOptions {
+        let share = (contentW - M.unitSubGap) / 5
+        L.units = CGRect(x: contentX, y: seg.minY, width: share * 3, height: seg.height)
+        let subH = seg.height * M.subTrackFrac
+        L.subs = CGRect(x: contentX + share * 3 + M.unitSubGap, y: seg.midY - subH / 2, width: share * 2, height: subH)
+    } else {
+        L.units = seg
+        L.subs = CGRect(x: seg.maxX, y: seg.minY, width: 0, height: seg.height)
+    }
+    // §6 PICK · OFFSET · DELAY: after the (empty) label column, 1.6 : 1 : 1, 8 apart
+    let br = centred(CGRect(x: contentX, y: L.rows[2].minY, width: contentW, height: L.rows[2].height), M.boxH * k)
+    let unit = (contentW - 2 * M.boxGap) / M.boxWeights.reduce(0, +)
+    L.pick = CGRect(x: contentX, y: br.minY, width: unit * M.boxWeights[0], height: br.height)
+    L.offset = CGRect(x: L.pick.maxX + M.boxGap, y: br.minY, width: unit * M.boxWeights[1], height: br.height)
+    L.delay = CGRect(x: L.offset.maxX + M.boxGap, y: br.minY, width: unit * M.boxWeights[2], height: br.height)
+    // §7 the pattern: the row (cells inside it from `euclideousSwapPatternCells`, as built, past the label column)
+    L.pattern = L.rows[3]
+    // §8 RANKS: the label (the RANKS button) + eight tiles, 6 apart, full row height
+    L.ranksLabel = CGRect(x: 0, y: L.rows[4].minY, width: labelW, height: L.rows[4].height)
+    let tw = max(1, (contentW - 7 * M.tileGap) / 8)
+    L.tiles = (0..<8).map { CGRect(x: contentX + CGFloat($0) * (tw + M.tileGap), y: L.rows[4].minY, width: tw, height: L.rows[4].height) }
+    // §9 ORDER: label, the chip (22 % of the inner width), the "+" 6 after
+    L.orderLabel = CGRect(x: 0, y: L.rows[5].minY, width: labelW, height: L.rows[5].height)
+    let ch = min(L.rows[5].height, M.chipH * k)
+    L.orderChip = CGRect(x: contentX, y: L.rows[5].midY - ch / 2, width: W * M.orderChipFrac, height: ch)
+    L.plusChip = CGRect(x: L.orderChip.maxX + M.plusGap, y: L.orderChip.minY, width: ch, height: ch)
+    return L
+}
+
+/// §6.3 — where PICK's touch area splits between its two numbers: the x (in body coordinates) of the "/"'s centre, with the value line centred
+/// in the box as built. Left of it drags the pick count, right of it the of count.
+func euclideousKitPickSplitX(box: CGRect, pick: Int, of: Int, unitWord: String) -> CGFloat {
+    typealias M = EuclideousKitCardMetrics
+    let adv = M.valueFont * M.monoAdvance, uAdv = M.unitFont * M.monoAdvance
+    let nP = CGFloat(String(pick).count), nO = CGFloat(String(of).count)
+    let lineW = (nP + 1 + nO) * adv + M.unitGap + CGFloat(unitWord.count) * uAdv
+    let x0 = box.midX - lineW / 2
+    return x0 + nP * adv + adv / 2
+}
+
+// MARK: - looks (§3.3: only the tile look may return `.lane`)
+
+enum EuclideousKitInk: Equatable {
+    case hex(UInt32)
+    case lane(Double)   // the lane colour at this opacity
+    case clear
+}
+
+/// §3.4 the neutral selection (switch + ON units).
+enum EuclideousKitCardLook {
+    static let track: UInt32 = 0x202125
+    static let selFill: UInt32 = 0xECECEE, selLabel: UInt32 = 0x151518, unselLabel: UInt32 = 0xA3A4AA
+    // §5.4 sub-options
+    static let subTrack: UInt32 = 0x202125, subSelFill: UInt32 = 0x3A3C42, subSelLabel: UInt32 = 0xF2F4F7, subUnselLabel: UInt32 = 0xA3A4AA
+    // §6.2 PICK
+    static let slash: UInt32 = 0x6E7480, unitWord: UInt32 = 0xA3A4AA
+    // §7 pattern
+    static let picked: UInt32 = 0xC9CAD0, unpicked: UInt32 = 0x202125, missUnpickedBorder: UInt32 = 0x3A3C42
+    static let passNumPicked: UInt32 = 0x151518, passNumUnpicked: UInt32 = 0x55565C, playhead: UInt32 = 0xFFFFFF
+    static let playheadW: CGFloat = 2, playheadOut: CGFloat = 2
+    // §8 tiles
+    static let tileUnlit: UInt32 = 0x202125, tileUnlitNote: UInt32 = 0xD8DADE, tileUnlitName: UInt32 = 0x8A909A
+    static let tileLitNote: UInt32 = 0xF2F4F7, tileLitName: UInt32 = 0xC9CAD0, tileLitFill: Double = 0.18, tileLitBorder: CGFloat = 2
+    static let tileSoundNote: UInt32 = 0x151518, tileSoundName: UInt32 = 0x2A2B30
+    static let duplicateOpacity: Double = 0.40
+    // §9 ORDER
+    static let orderChipFill: UInt32 = 0x202125, orderInk: UInt32 = 0xECECEE, plusBorder: UInt32 = 0x3A3C42, plusBorderW: CGFloat = 1.5, plusInk: UInt32 = 0xA3A4AA
+    /// §4.2 / §7.3 / §9.4 the 42 % dim (the built `EuclideousLaneDimStyle.opacity`).
+    static let dim: Double = 0.42
+}
+
+/// §3.4 one segment of the switch / ON units.
+struct EuclideousKitSegLook: Equatable { var fill: EuclideousKitInk; var label: UInt32 }
+func euclideousKitSegLook(selected: Bool) -> EuclideousKitSegLook {
+    selected ? .init(fill: .hex(EuclideousKitCardLook.selFill), label: EuclideousKitCardLook.selLabel) : .init(fill: .clear, label: EuclideousKitCardLook.unselLabel)
+}
+/// §5.4 one sub-option.
+func euclideousKitSubLook(selected: Bool) -> EuclideousKitSegLook {
+    selected ? .init(fill: .hex(EuclideousKitCardLook.subSelFill), label: EuclideousKitCardLook.subSelLabel) : .init(fill: .clear, label: EuclideousKitCardLook.subUnselLabel)
+}
+
+/// §7.1 one pattern cell, by the ON unit.
+struct EuclideousKitPatternCellLook: Equatable {
+    var fill: EuclideousKitInk
+    var border: UInt32? = nil, borderW: CGFloat = 0     // an INNER border
+    var number: UInt32? = nil                           // PASSES: the pass number's ink
+}
+func euclideousKitPatternCellLook(count: EuclideousSwapCount, picked: Bool) -> EuclideousKitPatternCellLook {
+    typealias C = EuclideousKitCardLook
+    switch count {
+    case .hits:   return .init(fill: .hex(picked ? C.picked : C.unpicked))
+    case .misses: return picked ? .init(fill: .clear, border: C.picked, borderW: 2) : .init(fill: .clear, border: C.missUnpickedBorder, borderW: 1.5)
+    case .passes: return .init(fill: .hex(picked ? C.picked : C.unpicked), number: picked ? C.passNumPicked : C.passNumUnpicked)
+    }
+}
+/// §7.1 PASSES: the pass numbers hide when a cell is narrower than this (a 2-digit number at the small heavy type no longer fits — reported).
+let euclideousKitPassNumberMinCellW: CGFloat = 12
+
+/// §8.2 / §8.3 one RANKS tile.
+struct EuclideousDrumRankTileLook: Equatable {
+    var fill: EuclideousKitInk
+    var border: EuclideousKitInk? = nil, borderW: CGFloat = 0
+    var note: UInt32, name: UInt32
+    var opacity: Double = 1
+}
+func euclideousDrumRankTileLook(lit: Bool, sounding: Bool, duplicate: Bool) -> EuclideousDrumRankTileLook {
+    typealias C = EuclideousKitCardLook
+    if sounding { return .init(fill: .lane(1), note: C.tileSoundNote, name: C.tileSoundName) }   // §8.2 lane100 fill (replaces the ring)
+    if lit { return .init(fill: .lane(C.tileLitFill), border: .lane(1), borderW: C.tileLitBorder, note: C.tileLitNote, name: C.tileLitName) }
+    return .init(fill: .hex(C.tileUnlit), note: C.tileUnlitNote, name: C.tileUnlitName, opacity: duplicate ? C.duplicateOpacity : 1)   // §8.3 only an UNLIT duplicate dims
+}
+/// §8.3 — rank `rank` (1…8)'s note equals a lower-numbered rank's note.
+func euclideousDrumRankDuplicate(pool: [UInt8], rank: Int) -> Bool {
+    guard rank >= 2, rank - 1 < pool.count else { return false }
+    let n = pool[rank - 1]
+    return pool.prefix(rank - 1).contains(n)
+}
+
+/// §6.2 the ON unit's word (PICK's value line, VoiceOver).
+func euclideousKitUnitWord(_ c: EuclideousSwapCount) -> String { c == .hits ? "HITS" : (c == .misses ? "MISSES" : "PASSES") }
+/// §6.5 DELAY's value: "+n".
+func euclideousKitDelayText(_ n: Int) -> String { "+\(max(0, n))" }
+
+// MARK: - §11 VoiceOver (labels and values; pure so they're tested)
+
+/// §11.1 the SWAP | LAYER switch: "Second drum", value "swap" / "layer" / "off".
+func euclideousKitSwitchSpoken(on: Bool, layer: Bool) -> (label: String, value: String) { ("Second drum", on ? (layer ? "layer" : "swap") : "off") }
+/// §11.2 ON: "On", value the unit.
+func euclideousKitOnSpoken(_ c: EuclideousSwapCount) -> (label: String, value: String) { ("On", euclideousKitUnitWord(c).lowercased()) }
+/// §11.3 PICK: two adjustable elements, "Pick" and "Of", value "5 passes" / "7 passes".
+func euclideousKitPickSpoken(pick: Int, of: Int, count: EuclideousSwapCount) -> (pick: String, of: String) {
+    let w = euclideousKitUnitWord(count).lowercased()
+    return ("\(pick) \(w)", "\(of) \(w)")
+}
+/// §11.4 DELAY: "Delay", value "2 steps".
+func euclideousKitDelaySpoken(_ n: Int) -> String { n == 1 ? "1 step" : "\(max(0, n)) steps" }
+/// §11.5 a RANKS tile on a DRUM lane: "Note 54", value "on, repeat 3" (or once / return / pedal) or "off".
+func euclideousDrumRankTileSpoken(note: Int, lit: Bool, role: EuclideousRankRole, repeatCount: Int) -> (label: String, value: String) {
+    let r = role == .repeats ? "repeat \(max(2, min(4, repeatCount)))" : role.spoken
+    return ("Note \(note)", lit ? "on, \(r)" : "off")
+}
+/// §11.6 a pop-up cell: "Rank 3, repeat" (MELODIC) or "Note 54, repeat" (DRUM), value "times 3" when it is the selected REPEAT cell.
+func euclideousRanksPopupCellSpoken(drumNote: Int?, rank: Int, role: EuclideousRankRole, lit: Bool, selected: Bool, repeatCount: Int) -> (label: String, value: String) {
+    let head = drumNote.map { "Note \($0)" } ?? "Rank \(rank)"
+    let value: String = !lit ? "off" : ((selected && role == .repeats) ? "times \(max(2, min(4, repeatCount)))" : "")
+    return ("\(head), \(role.spoken)", value)
+}
+/// §11.7 the ORDER chip: "Order", value the order's name.
+func euclideousKitOrderSpoken(_ m: EuclideousOrderMode) -> (label: String, value: String) { ("Order", euclideousOrderModeName(m).lowercased()) }
+
+// MARK: - §10 the RANKS pop-up (both modes; board K)
+
+/// §10.1 one role cell: selected #C9CAD0 (on a lit rank's REPEAT cell, "×n" in #151518 heavy); unselected in a lit column #24262C; an unlit column
+/// #1E2025 (C2.2 stands). No lane colour.
+struct EuclideousRanksPopupCellLook: Equatable { var fill: UInt32; var label: String?; var labelInk: UInt32 }
+func euclideousRanksPopupCellLook(lit: Bool, selected: Bool, role: EuclideousRankRole, repeatCount: Int) -> EuclideousRanksPopupCellLook {
+    if !lit { return .init(fill: 0x1E2025, label: nil, labelInk: 0x151518) }
+    if selected { return .init(fill: 0xC9CAD0, label: role == .repeats ? "×\(max(2, min(4, repeatCount)))" : nil, labelInk: 0x151518) }
+    return .init(fill: 0x24262C, label: nil, labelInk: 0x151518)
+}
+/// §10.2 a DRUM column header: the kit note (big) over its name (small); lit: note lane100 (`nil` here = the lane colour), name #C9CAD0;
+/// unlit: note #5A5E66, name #4A4D55. MELODIC headers stay the rank numbers as built.
+struct EuclideousRanksPopupHeaderLook: Equatable { var noteInk: UInt32?; var nameInk: UInt32 }
+func euclideousRanksPopupDrumHeaderLook(lit: Bool) -> EuclideousRanksPopupHeaderLook {
+    lit ? .init(noteInk: nil, nameInk: 0xC9CAD0) : .init(noteInk: 0x5A5E66, nameInk: 0x4A4D55)
+}
+/// §10.4 a PASS chip: filled `stackRankColour(rank)`, ink #151518 on ranks 6–8 and #ECECEE on 1–5; a pedal entry #24262C / #AAB0BA (B3.2).
+struct EuclideousPassChipLook: Equatable { var rankFill: Int?; var fill: UInt32?; var ink: UInt32 }   // rankFill = draw stackRankColour(rankFill)
+func euclideousPassChipLook(rank: Int, pedal: Bool) -> EuclideousPassChipLook {
+    if pedal { return .init(rankFill: nil, fill: 0x24262C, ink: 0xAAB0BA) }
+    return .init(rankFill: max(1, min(8, rank)), fill: nil, ink: rank >= 6 ? 0x151518 : 0xECECEE)
+}
+/// §10.4 the chip's label: the rank number (MELODIC) or the kit note (DRUM).
+func euclideousPassChipLabel(rank: Int, drumPool: [UInt8]?) -> String {
+    guard let p = drumPool else { return "\(rank)" }
+    return rank >= 1 && rank - 1 < p.count ? "\(p[rank - 1])" : "\(rank)"
+}
+/// §10.4 / §2.3 the pass the PASS row shows — the builder's pass for ORDER entry `order`, before SHIFT. DRUM lanes: the lit kit ranks (rank order, no
+/// BASS) with drumRole / drumRepeat; MELODIC: the lit order (+ BASS) with the melodic roles — both through `euclideousRowsDisplayPass`.
+func euclideousRanksPopupPass(line: EuclidLine, lane: Int, drumLit: [Bool]?, order: EuclideousOrderMode) -> [Int] {
+    if let lit = drumLit {
+        var o = EuclideousLitOrder(); for k in 0..<min(8, lit.count) where lit[k] { o.append(k) }
+        return euclideousRowsDisplayPass(litOrder: o, bassOn: false, order: order, roles: line.drumRole ?? 0, repeats: line.drumRepeat ?? 0, lane: lane, passIndex: 0).array
+    }
+    return euclideousRowsDisplayPass(litOrder: line.litOrderResolved, bassOn: line.notesBassOnResolved, order: order,
+                                     roles: line.notesRankRolesResolved, repeats: line.notesRankRepeats ?? 0, lane: lane, passIndex: 0).array
+}
+/// The pedal rank in play (0 = none) for the PASS row's neutral chips — the builder's pick (the lowest PEDAL in play).
+func euclideousRanksPopupPedal(line: EuclidLine, drumLit: [Bool]?) -> Int {
+    if let lit = drumLit {
+        for r in 1...8 where r - 1 < lit.count && lit[r - 1] && line.drumRankRole(r) == .pedal { return r }
+        return 0
+    }
+    let rip = euclideousRowsRanksInPlay(litOrder: line.litOrderResolved, bassOn: line.notesBassOnResolved)
+    for r in 1...8 where line.notesRankRole(r) == .pedal && rip.asc.contains(r) { return r }
+    return 0
+}

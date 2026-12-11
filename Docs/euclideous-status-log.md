@@ -13366,3 +13366,28 @@ Ratified by Paul 2026-12-10. Findings (§0.1 a–g) are in `Docs/kit-card-rank-r
     - The renamed role tests still pass.
     - Golden is IDENTICAL; `--golden --octaves-keep` against golden-keep is IDENTICAL; Release `--alloc` passes with 0.
   - **Not as the spec asked.** §2.5 asks for edits to take effect from the next pass. Passes are replayed from the origin with no state kept, the same as melodic since PLAY AS ROWS, so an edit reshapes the current pass at once. Latching it would need a render-thread accumulator, which invariant 2 forbids.
+- **Slices 3–4: the KIT card (§3–§9) and the RANKS pop-up (§10), with VoiceOver (§11).**
+  - **Frames.** New pure `Engine/KitCardRows.swift`; the frames come from `euclideousKitCardLayout(width:height:subOptions:)`, and the views only paint them.
+    - Rows: switch 34 · ON 34 · PICK/OFFSET/DELAY 42 · pattern 42 · RANKS 48 · ORDER 30 = 230. That fits both bodies (233 / 233.67); below 230 everything scales by one factor.
+    - The label column is 50.
+  - **The views** (`drumStackTabContent`, EuclideousPage).
+    - **Switch.** SWAP | LAYER, full width. Tapping the lit segment turns it off; one undo step per tap.
+    - **ON.** Units, plus only the selected unit's sub-options (3 : 2, 8 apart); with HITS the units fill the row.
+    - **Boxes.** PICK "5 / 7 PASSES" · OFFSET · DELAY "+n STEPS", widths 1.6 : 1 : 1. PICK's drag splits at the slash.
+    - **Pattern.** Neutral looks per unit and a 2 pt white playhead. Pass numbers show only when a cell is at least 12 pt wide.
+    - **RANKS.** The label is a button that opens the pop-up; a tile tap toggles. Tiles show note, name and role bar, with lane colour on lit/sounding tiles only; a duplicate tile is dimmed 40 %.
+    - **ORDER.** A chip 22 % wide with a "+" 6 pt after it.
+    - With the second drum off, the rows below the switch draw at 42 % and stay live.
+  - **Old rows.** `swapPills`, `countRow`, `swapBox` and `drumStackRanksRow` are unmounted but kept.
+  - **The pop-up.** It is now mode-aware.
+    - On DRUM lanes the header shows the kit note over its name, the lit columns come from `drumPoolLit`, and the roles from `drumRole` / `drumRepeat`.
+    - Selected cells are #C9CAD0, with "×n" on REPEAT.
+    - PASS chips are filled with the rank grey, ink by rank, and use the pedal style for the pedal.
+    - Every tap is one undo step (`editStep(lane, true)`), in both modes.
+  - **VoiceOver.** The §11 strings are pure functions.
+  - **Proofs.**
+    - `KitCardRowsTests`: tests 6–11 and 14, at both references and eight device sizes, with the strip's frames pinned.
+    - `RanksPopupLookTests`: tests 12–13 and the §10.6 fit.
+    - The iOS build passes, and 237 targeted tests pass.
+  - **Engine.** Slices 3–4 change no engine behaviour: the only edits to Derivations and PlayAsRowsUI are stale comments.
+  - **Suite timing.** On 2026-12-11 the full suite ran 2 h 15 min with no failure (stopped while still in PortsStress). `testOutputMuteSessionsHoldEveryInvariant` alone takes 188.0 s on main and 188.5 s on slice 2, so the length is the suite's own, not this ferry's. The "≈20 min" in CLAUDE.md is stale.

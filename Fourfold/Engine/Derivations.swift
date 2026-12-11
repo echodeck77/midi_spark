@@ -7454,7 +7454,7 @@ func euclideousSwapSourcePicked(sourceTick s: Int64, count: EuclideousSwapCount,
         return .init(picked: euclideousSwapActive(index: i, on: true, mask: mask, of: of), isRest: false)
     case .misses:
         guard !ph.rawIsHit else { return .init() }
-        // DRUM COUNT AMENDMENT 2 (§2.2): gate the rest by its REGION of the cycle's phrase — INNER = strictly between the first and last lit step (an interior gap), OUTER = before the first / after the last (the lead-in + tail). An empty cycle (no lit step) has no phrase span ⇒ every rest is OUTER. The OF-mask counting (`i`, every rest before `s`) is UNCHANGED — the region only gates; both regions on ⇒ byte-identical to the old MISSES.
+        // DRUM COUNT AMENDMENT 2 (§2.2): gate the rest by its REGION of the cycle's phrase — INNER = strictly between the first and last lit step (an interior gap), OUTER = before the first / after the last (the lead-in + tail). An empty cycle (no lit step) has no phrase span ⇒ every rest is OUTER. The OF-mask counting (`i`) counts only the chosen region's rests before `s` (fix 755e13e7, `euclideousChainRegionMissesBefore`); both regions on ⇒ every rest ⇒ byte-identical to the old MISSES.
         let firstLit = euclideousFirstLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
         let lastLit = euclideousLastLitCycleIndex(buf: buf, n: n, dir: dir, cycleLen: cycleLen)
         let isInner = firstLit >= 0 && ph.raw > firstLit && ph.raw < lastLit

@@ -7946,7 +7946,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         switch look.fill { case .lane: return lane100(accent); case .hex(let h): return Color(hex: h) }
     }
 
-    /// §A2: a RANKS label, the eight 26 pt 1…8 tiles, and a right-aligned REPEAT button. A tap on a tile always toggles the rank (the × mode is gone — §A2.4); counts and AGAIN/LATER move into the REPEAT pop-up (§A3).
+    /// §A2 / amend 3 follow-up (2026-11-16): a static RANKS label and the eight 26 pt 1…8 tiles — a tile tap OPENS the RANKS pop-up (lighting and roles live there; it no longer toggles). (Was: a RANKS label, the eight 26 pt 1…8 tiles, and a right-aligned REPEAT button. A tap on a tile always toggles the rank (the × mode is gone — §A2.4); counts and AGAIN/LATER move into the REPEAT pop-up (§A3).)
     private func ranksTilesRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, lay: EuclideousPlayAsRowsLayout) -> some View {
         let order = line.litOrderResolved
         let part = 2 * idx + 1
@@ -8043,6 +8043,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let cw = max(1, bodyW - pad * 2), ch = max(1, bodyH - pad * 2)
         let lay = euclideousRepeatPopupLayout(bodyW: cw, bodyH: ch)
         let order = line.litOrderResolved
+        // KIT CARD AND RANK ROLES §10.5: on a DRUM lane the pop-up shows the KIT ranks (drumPoolLit) and edits drumRole / drumRepeat.
+        let drum = line.laneModeResolved == .drum
+        let drumLit: [Bool]? = drum ? line.drumPoolLitResolved(lane: lane, template: laneKitTemplate(lane)) : nil
+        let drumPool: [UInt8]? = drum ? laneKit(lane) : nil
         ZStack(alignment: .topLeading) {
             // title + close
             HStack(spacing: 0) {
@@ -8052,15 +8056,19 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     .onTapGesture { notesRepeatPopup = nil }.accessibilityLabel("Close").accessibilityAddTraits(.isButton)
             }
             .frame(width: cw, height: EuclideousRepeatPopupLayout.titleH, alignment: .leading)
-            // §B3.1: the header (rank numbers) + four role rows ONCE / DOUBLE / RETURN / PEDAL
+            // §B3.1: the header (rank numbers; DRUM: kit notes, §10.2) + four role rows ONCE / REPEAT / RETURN / PEDAL
             ForEach(0..<5, id: \.self) { row in
                 if row > 0, let role = EuclideousRankRole(rawValue: row - 1) {   // the role row's label
                     Text(role.label).font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xAAB0BA))
                         .frame(width: lay.gridLabel[row].width, height: lay.gridLabel[row].height, alignment: .leading).offset(x: lay.gridLabel[row].minX, y: lay.gridLabel[row].minY).accessibilityHidden(true)
                 }
                 ForEach(0..<8, id: \.self) { c in
-                    let rank = c + 1, lit = order.contains(c), cell = lay.cells[row][c]
-                    repeatGridCell(lane, rank: rank, row: row, lit: lit, role: line.notesRankRole(rank), accent: accent)
+                    let rank = c + 1, cell = lay.cells[row][c]
+                    let lit = drumLit.map { c < $0.count && $0[c] } ?? order.contains(c)
+                    let role = drum ? line.drumRankRole(rank) : line.notesRankRole(rank)
+                    let reps = drum ? line.drumRankRepeat(rank) : line.notesRankRepeat(rank)
+                    let note: Int? = drumPool.map { c < $0.count ? Int($0[c]) : 36 }
+                    repeatGridCell(lane, rank: rank, row: row, lit: lit, role: role, repeatCount: reps, drumNote: note, accent: accent)
                         .frame(width: cell.width, height: cell.height).offset(x: cell.minX, y: cell.minY)
                 }
             }
@@ -8068,7 +8076,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             Rectangle().fill(Color(hex: 0x24262C)).frame(width: lay.divider.width, height: 1).offset(x: lay.divider.minX, y: lay.divider.minY)
             Text("PASS").font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
                 .frame(width: lay.passLabel.width, height: lay.passLabel.height, alignment: .leading).offset(x: lay.passLabel.minX, y: lay.passLabel.minY).accessibilityHidden(true)
-            notesRepeatPassRow(lane, line, accent: accent).frame(width: lay.passArea.width, height: lay.passArea.height, alignment: .leading).offset(x: lay.passArea.minX, y: lay.passArea.minY)
+            notesRepeatPassRow(lane, line, drumLit: drumLit, drumPool: drumPool).frame(width: lay.passArea.width, height: lay.passArea.height, alignment: .leading).offset(x: lay.passArea.minX, y: lay.passArea.minY)
         }
         .padding(pad)
         .frame(width: bodyW, height: bodyH, alignment: .topLeading)
@@ -8078,27 +8086,48 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .accessibilityElement(children: .contain).accessibilityLabel("Ranks, lane \(lane + 1)").accessibilityAddTraits(.isModal)   // amend 3 §C2.1
     }
 
-    /// §B3.1: one REPEAT-grid cell. Row 0 = the rank number (lane100 lit / #5A5E66 unlit, no tap). Rows 1…4 = a role cell for ONCE / DOUBLE / RETURN / PEDAL: a lit rank's cell is SELECTED (A1.1) when it holds that role, else A1.2; a tap sets
-    /// the role (§B1.2 PEDAL exclusivity, one undo step). An unlit column's four cells are dead #131518 and take no tap.
-    @ViewBuilder private func repeatGridCell(_ lane: Int, rank: Int, row: Int, lit: Bool, role: EuclideousRankRole, accent: Color) -> some View {
+    /// §B3.1 / KIT CARD AND RANK ROLES §10: one RANKS-grid cell. Row 0 = the header — the rank number (MELODIC, lane100 lit / #5A5E66 unlit) or the
+    /// kit note over its name (DRUM, §10.2); no tap. Rows 1…4 = a role cell (ONCE / REPEAT / RETURN / PEDAL), looks from `euclideousRanksPopupCellLook`
+    /// (§10.1: selected #C9CAD0 with "×n" on REPEAT, #24262C in a lit column, #1E2025 unlit — live, C2.2). A tap = `euclideousRanksPopupTapAction`
+    /// (§1.4 / §C2.3–§C2.5), ONE undo step per tap (`editStep(lane, true)`: a new checkpoint burst each tap, so ×2 → ×3 → ×4 are separate steps).
+    @ViewBuilder private func repeatGridCell(_ lane: Int, rank: Int, row: Int, lit: Bool, role: EuclideousRankRole, repeatCount: Int, drumNote: Int?, accent: Color) -> some View {
         if row == 0 {
-            Text("\(rank)").font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(lit ? lane100(accent) : Color(hex: 0x5A5E66))
+            if let note = drumNote {
+                let h = euclideousRanksPopupDrumHeaderLook(lit: lit)
+                VStack(spacing: 0) {
+                    Text("\(note)").font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(h.noteInk.map { Color(hex: $0) } ?? lane100(accent)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(euclideousNoteViewName(UInt8(max(0, min(127, note))), flatKey: false)).font(.system(size: 7, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: h.nameInk)).lineLimit(1).minimumScaleFactor(0.7)
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+            } else {
+                Text("\(rank)").font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundColor(lit ? lane100(accent) : Color(hex: 0x5A5E66))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityHidden(true)
+            }
         } else if let cellRole = EuclideousRankRole(rawValue: row - 1) {
             let selected = lit && role == cellRole
-            let look = euclideousNotesSelLook(selected: selected, switchedOn: true, playing: false)   // §B3.1: A1.1 when selected, A1.2 otherwise
-            RoundedRectangle(cornerRadius: 4).fill(!lit ? Color(hex: 0x1E2025) : selFill(look, accent))   // amend 3 §C2.2: an UNLIT column is live now (#1E2025, no label)
+            let look = euclideousRanksPopupCellLook(lit: lit, selected: selected, role: cellRole, repeatCount: repeatCount)
+            let ax = euclideousRanksPopupCellSpoken(drumNote: drumNote, rank: rank, role: cellRole, lit: lit, selected: selected, repeatCount: repeatCount)
+            RoundedRectangle(cornerRadius: 4).fill(Color(hex: look.fill))
+                .overlay(look.label.map { Text($0).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: look.labelInk)) })
                 .contentShape(Rectangle())
-                .onTapGesture { edit(lane) { euclideousRanksPopupCellTap(&$0, rank: rank, role: cellRole) } }   // amend 3 §C2.3–§C2.6: unlit ⇒ light + role; lit selected ⇒ off (keep role); lit other ⇒ set role — one undo step
-                .accessibilityElement(children: .ignore)   // §C2.8: unlit cells are no longer hidden
-                .accessibilityLabel("Rank \(rank), \(cellRole.spoken)").accessibilityValue(selected ? "" : (lit ? "" : "off"))
+                .onTapGesture {
+                    if drumNote != nil {
+                        let tpl = laneKitTemplate(lane)
+                        editStep(lane, true) { euclideousDrumRanksPopupCellTap(&$0, lane: lane, template: tpl, rank: rank, role: cellRole) }   // §10.5 drumRole / drumRepeat / drumPoolLit
+                    } else {
+                        editStep(lane, true) { euclideousRanksPopupCellTap(&$0, rank: rank, role: cellRole) }
+                    }
+                }
+                .accessibilityElement(children: .ignore)   // §C2.8 / §11.6
+                .accessibilityLabel(ax.label).accessibilityValue(ax.value)
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         }
     }
 
-    /// §B3.2: the PASS band — one chip per entry of the current ORDER chip's pass BEFORE SHIFT, NO round separators; the pedal's entries draw #24262C / #AAB0BA (the others the lane colour). SHUFFLE shows nothing (its live per-pass permutation
-    /// has no feed yet — a deferred nicety). Scrolls when it overruns.
-    @ViewBuilder private func notesRepeatPassRow(_ lane: Int, _ line: EuclidLine, accent: Color) -> some View {
+    /// §B3.2 / KIT CARD AND RANK ROLES §10.4: the PASS band — one chip per entry of the builder's pass for the current ORDER entry, BEFORE SHIFT
+    /// (`euclideousRanksPopupPass`; DRUM lanes from §2.3), no round separators. Chips filled `stackRankColour(rank)`, ink #151518 on 6–8 / #ECECEE on 1–5,
+    /// the label the rank number (MELODIC) or the kit note (DRUM); pedal entries #24262C / #AAB0BA. SHUFFLE shows nothing. Scrolls when it overruns.
+    @ViewBuilder private func notesRepeatPassRow(_ lane: Int, _ line: EuclidLine, drumLit: [Bool]?, drumPool: [UInt8]?) -> some View {
         // the current ORDER chip: the one playing now (via the polled walk ordinal — the riff ordinal, an accepted approximation like the UI-clock offset) while running, else the first.
         let ord = (clock.playing && lane < riffWalkState.count) ? riffWalkState[lane] : Int64(0)
         let oIdx = clock.playing ? euclideousRowsActiveChip(line.notesOrderChainResolved, hits: { $0.hits }, hitOrdinal: ord) : 0
@@ -8106,20 +8135,20 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         if order == .shuffle {
             Color.clear.accessibilityLabel("Pass").accessibilityValue("shuffles each pass")
         } else {
-            let pass = euclideousRowsDisplayPass(litOrder: line.litOrderResolved, bassOn: line.notesBassOnResolved, order: order,
-                                                 roles: line.notesRankRolesResolved, repeats: line.notesRankRepeats ?? 0, lane: lane, passIndex: 0)
-            let pedal = notesPassPedalRank(line)   // §B3.2: the pedal rank (if in play) — its chips are neutral
-            let ranks = pass.array
+            let ranks = euclideousRanksPopupPass(line: line, lane: lane, drumLit: drumLit, order: order)
+            let pedal = euclideousRanksPopupPedal(line: line, drumLit: drumLit)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 3) {
                     ForEach(Array(ranks.enumerated()), id: \.offset) { _, r in
-                        let isPedal = r == pedal
-                        Text("\(r)").font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(isPedal ? Color(hex: 0xAAB0BA) : lane100(accent).opacity(0.85))
-                            .frame(width: 20, height: 20).background(RoundedRectangle(cornerRadius: 3).fill(isPedal ? Color(hex: 0x24262C) : lane100(accent).opacity(0.2)))
+                        let look = euclideousPassChipLook(rank: r, pedal: r == pedal)
+                        Text(euclideousPassChipLabel(rank: r, drumPool: drumPool)).font(.system(size: 10, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7)
+                            .foregroundColor(Color(hex: look.ink))
+                            .frame(width: 20, height: 20)
+                            .background(RoundedRectangle(cornerRadius: 3).fill(look.rankFill.map { StackRankPalette.colour(rank: $0) } ?? Color(hex: look.fill ?? 0x24262C)))
                     }
                 }
             }
-            .accessibilityElement(children: .ignore).accessibilityLabel("Pass").accessibilityValue(ranks.isEmpty ? "empty" : ranks.map { "\($0)" }.joined(separator: ", "))
+            .accessibilityElement(children: .ignore).accessibilityLabel("Pass").accessibilityValue(ranks.isEmpty ? "empty" : ranks.map { euclideousPassChipLabel(rank: $0, drumPool: drumPool) }.joined(separator: ", "))
         }
     }
 
@@ -10642,22 +10671,309 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }.frame(width: fullWidth, height: height))
     }
 
-    /// DRUM POOL ferry (2026-12-05 §3) — the STACK tab on a DRUM lane: RANKS (light the pool) · SWAP/LAYER block (no note selector) · pattern · COUNT · ORDER.
+    /// KIT CARD AND RANK ROLES (ferry 2026-12-10, board J) §3 — the KIT tab on a DRUM lane, below the unchanged strip and PLAY buttons:
+    /// SWAP | LAYER (§4) · ON (§5) · PICK · OFFSET · DELAY (§6) · the pattern (§7) · RANKS (§8) · ORDER (§9) · spare height. Every frame comes
+    /// from `euclideousKitCardLayout` and every colour from KitCardRows.swift's looks (pure, tested); the lane colour appears only on RANKS tiles
+    /// (§3.3). With the second drum off everything below the switch draws at 42 % and stays live (§4.2). Replaces DRUM POOL §3's rows —
+    /// `drumStackRanksRow`, `drumStackSwapRow`, `swapPills`, `swapBox`, `countRow` and `swapPatternRow` stay compiled but unmounted (hide, don't delete).
     private func drumStackTabContent(_ idx: Int, _ line: EuclidLine, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat) -> some View {
-        // §3.1 natural row heights [RANKS, SWAP, pattern, COUNT, ORDER]; shorter bodies scale proportionally (never clipped).
-        let natural: [CGFloat] = [48, 50, 42, 34, 30], total: CGFloat = natural.reduce(0, +)   // 204
-        let k = contentAreaH < total ? max(0, contentAreaH) / total : 1
-        let h = natural.map { $0 * k }, fits = k >= 1
-        let swapOn = line.swapOnResolved, litCount = line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx)).filter { $0 }.count
-        return VStack(spacing: 0) {
-            drumStackRanksRow(idx, line, accent, fullWidth: fullWidth, height: h[0]).opacity(swapOn ? 1 : EuclideousLaneDimStyle.opacity)   // §3.6 off ⇒ 42 % but live
-            drumStackSwapRow(idx, line, accent, fullWidth: fullWidth, height: h[1])
-            swapPatternRow(idx, line, accent, fullWidth: fullWidth, height: h[2])
-            countRow(idx, line, accent, fullWidth: fullWidth, height: h[3])
-            notesChainRow(idx, line, kind: .order, accent: accent, width: fullWidth)   // §3.4 writes the lane's ORDER chain (read by §2.3)
-                .frame(width: fullWidth, height: h[4]).opacity((swapOn && litCount > 1) ? 1 : EuclideousLaneDimStyle.opacity)   // §3.4 one lit rank / §3.6 off ⇒ 42 %, still live
-            if fits { Spacer(minLength: 0) }
-        }.frame(width: fullWidth, height: contentAreaH, alignment: .top)
+        let count = line.swapCountResolved
+        let L = euclideousKitCardLayout(width: fullWidth, height: contentAreaH, subOptions: count != .hits)
+        let swapOn = line.swapOnResolved, dim = swapOn ? 1 : EuclideousKitCardLook.dim
+        let litCount = line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx)).filter { $0 }.count
+        func pos(_ r: CGRect, _ v: AnyView) -> AnyView { AnyView(v.frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)) }
+        return ZStack(alignment: .topLeading) {
+            pos(L.switchFrame, kitSwitch(idx, line))
+            pos(L.rows[1], kitOnRow(idx, line, L)).opacity(dim)
+            pos(L.rows[2], kitBoxesRow(idx, line, L)).opacity(dim)
+            pos(L.rows[3], kitPatternRow(idx, line, fullWidth: fullWidth, height: L.rows[3].height))   // §7.3: the 42 % is baked into the Canvas colours
+            pos(L.rows[4], kitRanksRow(idx, line, accent, L)).opacity(dim)
+            pos(L.rows[5], kitOrderRow(idx, line, L)).opacity((swapOn && litCount > 1) ? 1 : EuclideousKitCardLook.dim)   // §9.4 one lit rank / §4.2 off ⇒ 42 %, live
+        }
+        .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
+    }
+
+    /// §3.4 a neutral segmented control: a #202125 track, the selected segment #ECECEE with #151518 ink (`euclideousKitSegLook`).
+    private func kitSegments(_ titles: [String], selected: Int?, height: CGFloat, font: CGFloat = 9.5, sub: Bool = false, selectedSet: [Bool]? = nil,
+                             spoken: [String], tap: @escaping (Int) -> Void) -> AnyView {
+        AnyView(HStack(spacing: 0) {
+            ForEach(Array(titles.enumerated()), id: \.offset) { i, t in
+                let sel = selectedSet.map { $0[i] } ?? (selected == i)
+                let look = sub ? euclideousKitSubLook(selected: sel) : euclideousKitSegLook(selected: sel)
+                Text(t).font(.system(size: font, weight: .heavy, design: .monospaced)).tracking(0.08 * font).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundColor(Color(hex: look.label))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RoundedRectangle(cornerRadius: sub ? 5 : 6).fill(kitInk(look.fill, accent: .clear)).padding(2))
+                    .contentShape(Rectangle())
+                    .onTapGesture { tap(i) }
+                    .accessibilityElement(children: .ignore).accessibilityLabel(spoken[i]).accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .frame(height: height)
+        .background(RoundedRectangle(cornerRadius: sub ? 6 : 7).fill(Color(hex: sub ? EuclideousKitCardLook.subTrack : EuclideousKitCardLook.track))))
+    }
+    private func kitInk(_ i: EuclideousKitInk, accent: Color) -> Color {
+        switch i { case .hex(let h): return Color(hex: h); case .lane(let o): return lane100(accent).opacity(o); case .clear: return .clear }
+    }
+    /// §4 SWAP | LAYER — tap the unlit segment ⇒ the second drum on in that mode; tap the lit one ⇒ off (neither lit, mode kept). One undo step per tap.
+    private func kitSwitch(_ idx: Int, _ line: EuclidLine) -> AnyView {
+        let on = line.swapOnResolved, mode = line.swapModeResolved
+        let sel: Int? = on ? (mode == .swap ? 0 : 1) : nil
+        let ax = euclideousKitSwitchSpoken(on: on, layer: mode == .layer)
+        return AnyView(kitSegments(["SWAP", "LAYER"], selected: sel, height: EuclideousKitCardMetrics.segH, spoken: ["Swap", "Layer"]) { i in
+            let m: EuclideousSwapMode = i == 0 ? .swap : .layer
+            let lit = on && mode == m
+            editStep(idx, true) { l in if lit { l.swapOn = false } else { l.swapOn = true; l.swapMode = m } }
+        }
+        .accessibilityElement(children: .contain).accessibilityLabel(ax.label).accessibilityValue(ax.value))
+    }
+    /// §5 ON (was COUNT): the units, then only the selected unit's sub-options (MISSES: INNER · OUTER; PASSES: FIRST · MID · LAST). Picks behave as built
+    /// (combinable, ≥ 1 lit); a hidden unit's picks are kept (§5.5 — nothing writes them while hidden). Live while the second drum is off (§4.2).
+    private func kitOnRow(_ idx: Int, _ line: EuclidLine, _ L: EuclideousKitCardLayout) -> AnyView {
+        let count = line.swapCountResolved, row = L.rows[1]
+        let unitIdx = count == .hits ? 0 : (count == .misses ? 1 : 2)
+        let ax = euclideousKitOnSpoken(count)
+        let units = kitSegments(["HITS", "MISSES", "PASSES"], selected: unitIdx, height: L.units.height, spoken: ["Hits", "Misses", "Passes"]) { i in
+            let c: EuclideousSwapCount = i == 0 ? .hits : (i == 1 ? .misses : .passes)
+            if c != count { editStep(idx, true) { $0.swapCount = c } }
+        }
+        var subs: AnyView? = nil
+        if count == .passes {
+            let f = [line.swapPassFirstResolved, line.swapPassMidResolved, line.swapPassLastResolved]
+            subs = kitSegments(["FIRST", "MID", "LAST"], selected: nil, height: L.subs.height, font: 8.5, sub: true, selectedSet: f, spoken: ["First", "Mid", "Last"]) { i in
+                if f[i], f.filter({ $0 }).count <= 1 { return }   // as built: the only lit pick can't be turned off
+                editStep(idx, true) { l in
+                    var p = [l.swapPassFirstResolved, l.swapPassMidResolved, l.swapPassLastResolved]; p[i].toggle(); if !p.contains(true) { p[0] = true }
+                    l.swapPassFirst = p[0]; l.swapPassMid = p[1]; l.swapPassLast = p[2]
+                }
+            }
+        } else if count == .misses {
+            let m = [line.swapMissInnerResolved, line.swapMissOuterResolved]
+            subs = kitSegments(["INNER", "OUTER"], selected: nil, height: L.subs.height, font: 8.5, sub: true, selectedSet: m, spoken: ["Inner", "Outer"]) { i in
+                if m[i], m.filter({ $0 }).count <= 1 { return }
+                editStep(idx, true) { l in
+                    var p = [l.swapMissInnerResolved, l.swapMissOuterResolved]; p[i].toggle(); if !p.contains(true) { p[0] = true }
+                    l.swapMissInner = p[0]; l.swapMissOuter = p[1]
+                }
+            }
+        }
+        return AnyView(ZStack(alignment: .topLeading) {
+            Text("ON").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(0.06 * 9).foregroundColor(Color(hex: 0x8A909A))
+                .frame(width: L.onLabel.width, height: row.height, alignment: .leading).accessibilityHidden(true)
+            units.frame(width: L.units.width, height: L.units.height).offset(x: L.units.minX, y: L.units.minY - row.minY)
+                .accessibilityElement(children: .contain).accessibilityLabel(ax.label).accessibilityValue(ax.value)
+            if let subs { subs.frame(width: L.subs.width, height: L.subs.height).offset(x: L.subs.minX, y: L.subs.minY - row.minY) }
+        }.frame(width: row.width, height: row.height, alignment: .topLeading))
+    }
+    /// §6 PICK · OFFSET · DELAY — each number keeps the built drag (1 step per 16 pt, up raises), range and undo (one step per drag). PICK's touch
+    /// area splits at the slash (`euclideousKitPickSplitX`): left drags the pick count, right the of count.
+    private func kitBoxesRow(_ idx: Int, _ line: EuclidLine, _ L: EuclideousKitCardLayout) -> AnyView {
+        let row = L.rows[2], count = line.swapCountResolved, word = euclideousKitUnitWord(count)
+        let of = line.swapOfResolved, pick = line.swapCustomResolved?.filter { $0 }.count ?? line.swapHitsResolved
+        let delay = line.swapDelayResolved, off = line.swapOffsetResolved
+        let split = euclideousKitPickSplitX(box: L.pick, pick: pick, of: of, unitWord: word) - L.pick.minX
+        let ax = euclideousKitPickSpoken(pick: pick, of: of, count: count)
+        func box<C: View>(_ label: String, _ r: CGRect, @ViewBuilder _ value: () -> C) -> some View {
+            VStack(spacing: 2) {
+                Text(label).font(.system(size: 6.5, weight: .semibold, design: .monospaced)).tracking(0.04 * 6.5).foregroundColor(Color(hex: 0x8A909A))
+                value()
+            }
+            .frame(width: r.width, height: r.height)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x1E2026)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0x33363E), lineWidth: 1))
+        }
+        func num(_ v: String, _ hex: UInt32 = 0xF2F4F7) -> Text { Text(v).font(.system(size: EuclideousKitCardMetrics.valueFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: hex)) }
+        func unit(_ w: String) -> Text { Text(w).font(.system(size: EuclideousKitCardMetrics.unitFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: EuclideousKitCardLook.unitWord)) }
+        func dragArea(_ field: Int, _ value: Int, _ w: CGFloat, _ label: String, _ spoken: String) -> some View {
+            Color.clear.frame(width: max(0, w), height: L.pick.height).contentShape(Rectangle())
+                .gesture(kitBoxDrag(idx, field: field, value: value))
+                .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityValue(spoken)
+                .accessibilityAdjustableAction { d in swapApplyBox(idx, field: field, to: value + (d == .increment ? 1 : -1), newStep: true) }
+        }
+        return AnyView(ZStack(alignment: .topLeading) {
+            box("PICK", L.pick) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    num("\(pick)"); num("/", EuclideousKitCardLook.slash); num("\(of)")
+                    unit(word).padding(.leading, EuclideousKitCardMetrics.unitGap)
+                }.lineLimit(1).minimumScaleFactor(0.6)
+            }
+            .overlay(HStack(spacing: 0) { dragArea(0, pick, split, "Pick", ax.pick); dragArea(1, of, L.pick.width - split, "Of", ax.of) })
+            .offset(x: L.pick.minX, y: L.pick.minY - row.minY)
+            box("OFFSET", L.offset) { num("\(off)") }
+                .contentShape(Rectangle()).gesture(kitBoxDrag(idx, field: 2, value: off))
+                .accessibilityElement(children: .ignore).accessibilityLabel("Offset").accessibilityValue("\(off)")
+                .accessibilityAdjustableAction { d in swapApplyBox(idx, field: 2, to: off + (d == .increment ? 1 : -1), newStep: true) }
+                .offset(x: L.offset.minX, y: L.offset.minY - row.minY)
+            box("DELAY", L.delay) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) { num(euclideousKitDelayText(delay)); unit("STEPS").padding(.leading, EuclideousKitCardMetrics.unitGap) }.lineLimit(1).minimumScaleFactor(0.6)
+            }
+                .contentShape(Rectangle()).gesture(kitBoxDrag(idx, field: 3, value: delay))
+                .accessibilityElement(children: .ignore).accessibilityLabel("Delay").accessibilityValue(euclideousKitDelaySpoken(delay))
+                .accessibilityAdjustableAction { d in swapApplyBox(idx, field: 3, to: delay + (d == .increment ? 1 : -1), newStep: true) }
+                .offset(x: L.delay.minX, y: L.delay.minY - row.minY)
+        }.frame(width: row.width, height: row.height, alignment: .topLeading))
+    }
+    /// The built box drag (`swapBox`): 1 step per 16 pt, up raises; one undo step per drag.
+    private func kitBoxDrag(_ idx: Int, field: Int, value: Int) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                let starting = swapBoxDragLane != idx || swapBoxDragField != field
+                if starting { swapBoxDragLane = idx; swapBoxDragField = field; swapBoxDragStart = value; swapBoxDragWrote = false }
+                let delta = Int((v.startLocation.y - v.location.y) / 16)
+                swapApplyBox(idx, field: field, to: swapBoxDragStart + delta, newStep: !swapBoxDragWrote)
+                if swapBoxDragStart + delta != value { swapBoxDragWrote = true }
+            }
+            .onEnded { _ in swapBoxDragLane = nil }
+    }
+    /// §7 the pattern: cells and positions as built (`euclideousSwapPatternCells`), no lane colour, no dashes — looks by the ON unit
+    /// (`euclideousKitPatternCellLook`); the playhead a 2 pt #FFFFFF outline 2 outside the cell. Gestures as built. 42 % off, baked into the colours.
+    private func kitPatternRow(_ idx: Int, _ line: EuclidLine, fullWidth: CGFloat, height: CGFloat) -> AnyView {
+        let labelW = EuclideousKitCardMetrics.labelW, on = line.swapOnResolved, of = line.swapOfResolved, count = line.swapCountResolved
+        let cells = euclideousSwapPatternCells(width: fullWidth, height: height, labelW: labelW, of: of)
+        let mask = euclideousSwapPattern(hits: line.swapHitsResolved, of: of, offset: line.swapOffsetResolved, custom: line.swapCustomResolved)
+        let dim = on ? 1 : EuclideousKitCardLook.dim
+        let cfg = on ? riffWalkConfig(idx) : nil
+        let showNums = count == .passes && (cells.first?.width ?? 0) >= euclideousKitPassNumberMinCellW
+        return AnyView(ZStack(alignment: .topLeading) {
+            Canvas { ctx, _ in
+                for (j, r) in cells.enumerated() {
+                    let picked = (mask >> UInt32(j)) & 1 == 1
+                    let look = euclideousKitPatternCellLook(count: count, picked: picked)
+                    let path = Path(roundedRect: r, cornerRadius: 3)
+                    if case .hex(let h) = look.fill { ctx.fill(path, with: .color(Color(hex: h).opacity(dim))) }
+                    if let b = look.border { let w = look.borderW; ctx.stroke(Path(roundedRect: r.insetBy(dx: w / 2, dy: w / 2), cornerRadius: max(0, 3 - w / 2)), with: .color(Color(hex: b).opacity(dim)), lineWidth: w) }
+                    if showNums, let n = look.number {
+                        ctx.draw(Text("\(j + 1)").font(.system(size: 8, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: n).opacity(dim)), at: CGPoint(x: r.midX, y: r.midY))
+                    }
+                }
+            }
+            .frame(width: fullWidth, height: height)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    let starting = swapPatLane != idx
+                    if starting { swapPatLane = idx; swapPatAxis = 0; swapPatStartHits = line.swapHitsResolved; swapPatStartOffset = line.swapOffsetResolved; swapPatWrote = false }
+                    let dx = v.location.x - v.startLocation.x, dy = v.location.y - v.startLocation.y
+                    if swapPatAxis == 0 { if abs(dx) > 8 || abs(dy) > 8 { swapPatAxis = abs(dx) > abs(dy) ? 2 : 1 } else { return } }
+                    if swapPatAxis == 1 {
+                        let nn = max(1, min(of, swapPatStartHits + Int((-dy / 16).rounded())))
+                        editStep(idx, !swapPatWrote) { $0.swapHits = UInt8(nn); $0.swapCustom = nil }; swapPatWrote = true
+                    } else {
+                        let cw = cells.first.map { $0.width + 2 } ?? 1
+                        let steps = Int((dx / max(1, cw)).rounded())
+                        let noff = ((swapPatStartOffset + steps) % of + of) % of
+                        editStep(idx, !swapPatWrote) { l in
+                            if let c = l.swapCustomResolved { l.swapCustom = euclideousSwapRotateCustom(c, by: noff - l.swapOffsetResolved) }
+                            l.swapOffset = UInt8(noff)
+                        }; swapPatWrote = true
+                    }
+                }
+                .onEnded { v in
+                    defer { swapPatLane = nil }
+                    guard swapPatAxis == 0 else { return }
+                    if let j = cells.firstIndex(where: { $0.contains(v.startLocation) }),
+                       let cells2 = euclideousSwapToggleCell(hits: line.swapHitsResolved, of: of, offset: line.swapOffsetResolved, custom: line.swapCustomResolved, cell: j) {
+                        edit(idx) { $0.swapCustom = cells2 }
+                    }
+                })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Second drum pattern")
+            .accessibilityValue({
+                var s = line.swapCustomResolved != nil ? "custom, \(line.swapCustomResolved!.filter { $0 }.count) of \(of)" : "\(line.swapHitsResolved) of \(of)"
+                s += ", " + euclideousKitUnitWord(count).lowercased()
+                return s + ", offset \(line.swapOffsetResolved)"
+            }())
+            if on, let cfg {
+                TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
+                    Canvas { ctx, _ in
+                        guard let cell = euclideousSwapLiveCell(beat: walkTagBeat(at: tl.date), playing: clock.playing, chains: cfg.chains, buf: cfg.buf, n: cfg.n, dir: cfg.dir, sub: cfg.sub, of: of, count: count, missInner: line.swapMissInnerResolved, missOuter: line.swapMissOuterResolved),
+                              cell >= 0, cell < cells.count else { return }
+                        let o = EuclideousKitCardLook.playheadOut + EuclideousKitCardLook.playheadW / 2   // §7.2 2 pt outline, 2 outside the cell
+                        ctx.stroke(Path(roundedRect: cells[cell].insetBy(dx: -o, dy: -o), cornerRadius: 3 + o), with: .color(Color(hex: EuclideousKitCardLook.playhead)), lineWidth: EuclideousKitCardLook.playheadW)
+                    }
+                    .frame(width: fullWidth, height: height)
+                    .allowsHitTesting(false)
+                }
+            }
+        }.frame(width: fullWidth, height: height, alignment: .topLeading))
+    }
+    /// §8 RANKS — the label column holds the RANKS button (opens the RANKS pop-up, §10); eight tiles (kit note big, name small, the rank bar of the rank's
+    /// drumRole — no rank number), lit = lane 18 % + a 2 pt lane border, sounding = lane fill; an unlit duplicate of a lower rank's note at 40 %. A tap toggles (§8.5).
+    private func kitRanksRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, _ L: EuclideousKitCardLayout) -> AnyView {
+        let row = L.rows[4], pool = laneKit(idx), lit = line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx))
+        return AnyView(ZStack(alignment: .topLeading) {
+            Text("RANKS").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
+                .frame(width: L.ranksLabel.width, height: row.height, alignment: .leading)
+                .contentShape(Rectangle()).onTapGesture { closeAllOtherOverlays(); notesRepeatPopup = idx }   // §8.1
+                .accessibilityElement(children: .ignore).accessibilityLabel("Ranks").accessibilityAddTraits(.isButton)
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
+                let beat = walkTagBeat(at: tl.date)
+                let notesPart = (2 * idx + 1) < rollLive.model.parts.count ? rollLive.model.parts[2 * idx + 1] : []
+                ZStack(alignment: .topLeading) {
+                    ForEach(0..<8, id: \.self) { k in
+                        let note = k < pool.count ? Int(pool[k]) : 36
+                        let isLit = k < lit.count && lit[k]
+                        let snd = clock.playing && euclideousStackSounding(notesPart: notesPart, rank: k + 1, nowBeat: beat, drumSecondPitch: note).sounding
+                        let f = L.tiles[k]
+                        kitRankTile(idx, line, rank: k + 1, note: note, lit: isLit, sounding: snd, duplicate: euclideousDrumRankDuplicate(pool: pool, rank: k + 1), width: f.width, accent: accent)
+                            .frame(width: f.width, height: f.height).position(x: f.midX, y: f.midY - row.minY)
+                    }
+                }.frame(width: row.width, height: row.height, alignment: .topLeading)
+            }
+        }.frame(width: row.width, height: row.height, alignment: .topLeading))
+    }
+    private func kitRankTile(_ idx: Int, _ line: EuclidLine, rank: Int, note: Int, lit: Bool, sounding: Bool, duplicate: Bool, width: CGFloat, accent: Color) -> some View {
+        let look = euclideousDrumRankTileLook(lit: lit, sounding: sounding, duplicate: duplicate)
+        let role = line.drumRankRole(rank), reps = line.drumRankRepeat(rank)
+        let ax = euclideousDrumRankTileSpoken(note: note, lit: lit, role: role, repeatCount: reps)
+        return VStack(spacing: 2) {
+            Spacer(minLength: 0)
+            Text("\(note)").font(.system(size: 15, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: look.note)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(euclideousNoteViewName(UInt8(max(0, min(127, note))), flatKey: false)).font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: look.name)).lineLimit(1).minimumScaleFactor(0.7)
+            notesRankBar(role: role, lit: lit, rank: rank, width: max(1, width - 10), repeatCount: reps).padding(.top, 1)   // §8.4 the role bar (unlit ⇒ ONCE)
+            Spacer(minLength: 0)
+        }
+        .frame(width: width).frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 10).fill(kitInk(look.fill, accent: accent)))
+        .overlay(look.border.map { RoundedRectangle(cornerRadius: 10).strokeBorder(kitInk($0, accent: accent), lineWidth: look.borderW) })
+        .opacity(look.opacity)
+        .contentShape(Rectangle()).onTapGesture { drumRankToggle(idx, rank - 1) }
+        .accessibilityElement(children: .ignore).accessibilityLabel(ax.label).accessibilityValue(ax.value).accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+    }
+    /// §9 ORDER — a compact chip (22 % of the inner width, #202125): the current order's shape diagram (its ORDER pop-up tile picture) + its name in
+    /// #ECECEE; the built "+" 6 after (a 1.5 pt #3A3C42 border, #A3A4AA "+"); the SHIFT badge as built. A tap opens the built ORDER pop-up.
+    private func kitOrderRow(_ idx: Int, _ line: EuclidLine, _ L: EuclideousKitCardLayout) -> AnyView {
+        let row = L.rows[5], chain = line.notesOrderChainResolved
+        let active = activeChainChip(idx, line, .order), cur = active >= 0 ? min(active, chain.count - 1) : 0
+        let mode = chain[cur].value, ax = euclideousKitOrderSpoken(mode)
+        let shiftShown = euclideousShiftBadgeShown(start: line.notesShiftStartResolved, driftOn: line.notesDriftOnResolved)
+        let ink = Color(hex: EuclideousKitCardLook.orderInk)
+        return AnyView(ZStack(alignment: .topLeading) {
+            Text("ORDER").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
+                .frame(width: L.orderLabel.width, height: row.height, alignment: .leading).accessibilityHidden(true)
+            HStack(spacing: 5) {
+                orderTilePicture(mode, ink: ink).frame(width: 16, height: 13)
+                Text(euclideousOrderModeName(mode)).font(.system(size: 11, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.55).foregroundColor(ink)
+            }
+            .padding(.horizontal, 6)
+            .frame(width: L.orderChip.width, height: L.orderChip.height)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: EuclideousKitCardLook.orderChipFill)))
+            .contentShape(Rectangle()).onTapGesture { closeAllOtherOverlays(); notesChainPopup = NotesChainPopupTarget(lane: idx, kind: .order, chip: cur) }
+            .accessibilityElement(children: .ignore).accessibilityLabel(ax.label).accessibilityValue(ax.value).accessibilityAddTraits(.isButton)
+            .offset(x: L.orderChip.minX, y: L.orderChip.minY - row.minY)
+            if chain.count < 4 {
+                Text("+").font(.system(size: 15, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: EuclideousKitCardLook.plusInk))
+                    .frame(width: L.plusChip.width, height: L.plusChip.height)
+                    .background(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(hex: EuclideousKitCardLook.plusBorder), lineWidth: EuclideousKitCardLook.plusBorderW))
+                    .contentShape(Rectangle()).onTapGesture { let n = notesChainAdd(idx, .order); closeAllOtherOverlays(); notesChainPopup = NotesChainPopupTarget(lane: idx, kind: .order, chip: n) }
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Add to order").accessibilityAddTraits(.isButton)
+                    .offset(x: L.plusChip.minX, y: L.plusChip.minY - row.minY)
+            }
+            if shiftShown {
+                notesShiftBadge(idx, line, active: active, accent: .clear).frame(width: 70)
+                    .offset(x: row.width - 70, y: L.orderChip.minY - row.minY)
+            }
+        }.frame(width: row.width, height: row.height, alignment: .topLeading))
     }
     /// §3.2 — RANKS: "RANKS" + eight cells (rank # · drumPool note · name), a tap lights/unlights the rank; every rank can be unlit (2026-12-06 — an empty pool silences the second drum, like the melodic stack).
     private func drumStackRanksRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, fullWidth: CGFloat, height: CGFloat) -> some View {

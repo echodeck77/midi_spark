@@ -89,7 +89,7 @@ func euclideousRepeatPopupLayout(bodyW: CGFloat, bodyH: CGFloat) -> EuclideousRe
     return out
 }
 
-// (PLAY AS ROWS amend 2 §B3: `euclideousRepeatCellLive` is retired — a role column is simply editable when its rank is lit; an unlit column's four cells are dead #131518.)
+// (PLAY AS ROWS amend 2 §B3: `euclideousRepeatCellLive` is retired — a role column is simply editable when its rank is lit; an unlit column's four cells were dead #131518 — since amend 3 §C2.2 they are live #1E2025; KIT CARD AND RANK ROLES §10.1 keeps that.)
 
 // MARK: - §7 the row pop-ups' tile pictures (no numbers on any picture)
 
