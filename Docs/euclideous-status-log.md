@@ -13433,3 +13433,22 @@ NOTES tab and the KIT tab and opens the pop-up; melodic tiles still open it too,
 (`swapOn` and `notesOn`, writing only the one that is off), in the same edit and so the same undo step, exactly as `euclideousToggleLitPosition` turns a
 melodic lane's PLAY STACK on. Any tap starts it (lighting or unlighting), as on melodic; the lane's own PLAY/STOP (`enabled`) and the KIT master are
 not touched (nor are they by the melodic tap). Proof: `RankRolesRepeatTests.testKitGridTapStartsPlayKit`. No render-path change.
+**2026-12-11 — KIT HOLD EVERY HIT (Paul: "On the pool page in kit mode, I gave instructions to play the held drum in the kit for every step. It doesn't
+seem to play every step. Also, I'd like all other output muted except for this preview sound. Also, I want a visual indication of what's playing
+from the kit grid on the note steppers").** Branch `feature/kit-hold-every-hit`.
+- **Why it missed steps:** the 2026-12-08 request was built as DRUM POOL HOLD (every hit plays only the held pitch), but that POOL row was later
+  unmounted (`drumPoolRow` / `drumPoolSelectorRow` have no caller), and the KIT card's selectors use DRUM HOLD AND KIT TRIM §2.3, where the held drum
+  only replaced main-drum notes that would have sounded — so SWAP targets, PLAY DRUM off, FILL picks other than MAIN, ALT NOTE and CHANCE fails skipped it.
+- **Engine** (`Router.swift`): a held selector (main or kit rank) now takes the whole hit, like DRUM POOL HOLD: every rhythm hit of the lane plays ONLY
+  the held note — main on the DRUM part (DRUM walk × MIX VEL, its gate and outputs), a kit drum on the KIT part (KIT walk + trim × MIX VEL, its gate and
+  outputs). Output mutes (MUTE tab), AVOID / MEET, per-drum CHANCE and swap tagging let it through; ratchets and VEL accents still apply. Walks and
+  counters advance underneath, so after lift everything is as without the hold (§2.4 kept).
+- **Everything else muted:** `euclideousDrumHoldPartMask` (Derivations) turns the hold word into part bits that stand in for both solo masks while any
+  hold is on (`soloMaskNow` / `partSoloMaskNow`), so the solo sweep cuts and silences every other part, the held lane's other part included. A lane
+  whose hold goes on or off is cut at the window start (no ringing under or past the preview). Two lanes holding at once both sound.
+- **Strike flash:** new `Router.liveStrikeSeq` (a wrapping count per part, never reset) rides the 30 Hz drum poll; `DrumLiveVelModel.updateStrikes` /
+  `strikeFlash` turn a moved count into a flash of that part's last note. On the KIT card every kit selector holding the KIT note that struck flashes in
+  the lane colour (42 %, fading over 0.3 s, `euclideousStrikeFlashLevel`); the main drum selector does the same for the DRUM part.
+- Supersedes DRUM HOLD AND KIT TRIM §2.2, §2.3 and §2.7 (hold = main-note substitution; muted / PLAY DRUM off / soloed-out lanes send nothing).
+- Proofs: `DrumHoldEngineTests` — `testMainHoldPlaysEveryHitAlone`, `testKitHoldPlaysEveryHitAlone`, `testHoldSilencesEveryOtherLane`,
+  `testHoldPartMask`, `testStrikeFlashFeed`, slip / no-hung-notes / fuzz kept (replacing the old tests 5–6).

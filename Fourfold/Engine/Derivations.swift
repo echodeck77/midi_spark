@@ -15009,8 +15009,52 @@ func euclideousDrumWalkSpoken(kit: Bool, _ w: EuclideousDrumWalk, drum: Bool = t
 }
 
 /// DRUM VELOCITY TAB §2.6 — the polled live velocities. A plain class (not published): the tab's 30 Hz TimelineView reads it, so a strike never re-runs a body.
+/// KIT HOLD EVERY HIT (Paul 2026-12-11): the part bits (2n = DRUM, 2n + 1 = KIT) of every lane whose drum hold word (`Kernel`'s
+/// 16 bits per lane, 0x8000 | selector << 8 | note; selector 0 = MAIN, 1–8 = kit rank) is set. Non-zero ⇒ the Router plays only these parts:
+/// it stands in for both solo masks (lane 0, part = this), so every other part is silenced and cut by the solo sweep.
+@inline(__always) func euclideousDrumHoldPartMask(_ word: UInt64) -> UInt8 {
+    var m: UInt8 = 0
+    for lane in 0..<4 {
+        let w = (word >> UInt64(lane * 16)) & 0xFFFF
+        guard w & 0x8000 != 0 else { continue }
+        m |= UInt8(1) << UInt8(2 * lane + ((w >> 8) & 0x0F == 0 ? 0 : 1))
+    }
+    return m
+}
+
+/// KIT HOLD EVERY HIT (Paul 2026-12-11): how lit a selector's strike flash is `age` seconds after its note struck — 1 at the strike, fading
+/// linearly to 0 over `euclideousStrikeFlashSeconds`; 0 before any strike or for a negative age.
+let euclideousStrikeFlashSeconds = 0.3
+@inline(__always) func euclideousStrikeFlashLevel(age: Double) -> Double {
+    guard age >= 0, age < euclideousStrikeFlashSeconds else { return 0 }
+    return 1 - age / euclideousStrikeFlashSeconds
+}
+
 final class DrumLiveVelModel {
     var packed: UInt64 = 0
+    /// KIT HOLD EVERY HIT (Paul 2026-12-11): per part (byte lane·2 + part) a strike counter from the Router (`liveStrikeSeq`), and on the UI side
+    /// when each part last struck and with which note — so the KIT card's selectors flash when their note sounds.
+    private(set) var strikeSeq: UInt64 = 0
+    private var strikeAt = [Double](repeating: -.infinity, count: 8)
+    private var strikeNote = [Int](repeating: -1, count: 8)
+    /// The 30 Hz poll: every part whose counter moved struck `partNotes`' note at `now` (seconds, any monotonic clock).
+    func updateStrikes(seq: UInt64, now: Double) {
+        guard seq != strikeSeq else { return }
+        for i in 0..<8 {
+            let sh = UInt64(8 * i)
+            if (seq >> sh) & 0xFF != (strikeSeq >> sh) & 0xFF {
+                let n = Int((partNotes >> sh) & 0xFF)
+                if n != 0xFF { strikeAt[i] = now; strikeNote[i] = n }
+            }
+        }
+        strikeSeq = seq
+    }
+    /// How lit the flash of `note` on `lane`'s DRUM (kit false) or KIT part is at `now` (0…1): its last strike's level if that strike was `note`.
+    func strikeFlash(lane: Int, kit: Bool, note: Int, now: Double) -> Double {
+        guard lane >= 0, lane < 4 else { return 0 }
+        let i = lane * 2 + (kit ? 1 : 0)
+        return strikeNote[i] == note ? euclideousStrikeFlashLevel(age: now - strikeAt[i]) : 0
+    }
     var kitNotes: UInt32 = 0xFFFF_FFFF
     var partNotes: UInt64 = ~0   // VELOCITY GRID §3.2: every part's last sent note (byte lane·2 + part), 0xFF = none
     var gatePacked: UInt64 = 0   // GATE TAB §2.6: every part's last sent length (byte lane·2 + part) = stop index + 1, 0 = none

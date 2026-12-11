@@ -10345,6 +10345,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             drumChevron(idx: idx, left: false, laneCol: laneCol, refs: refs, hold: hook, step: chevronStep).frame(width: max(28, 56 * L.k))
         }
         .background(RoundedRectangle(cornerRadius: r).fill(Color(hex: 0x202125)))
+        .overlay(strikeFlash(idx, kit: false, note: cur, laneCol: laneCol, radius: r))   // KIT HOLD EVERY HIT: flashes when the main drum strikes
         .overlay(RoundedRectangle(cornerRadius: r).strokeBorder(laneCol, lineWidth: 2))   // DRUM KIT TAB 3.2's border — it IS §3.5's held look already (reported)
     }
 
@@ -10434,7 +10435,19 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let laneCol = lane100(accent)
         let held = idx >= 0 && idx < 4 && drumHoldSel[idx] == slot + 1 && clock.playing
         let body: AnyView = (idx >= 0 && idx < 4 && kitTrimLit[idx]) ? kitTrimCellBody(idx, slot: slot, laneCol: laneCol, L: L) : kitNoteCellBody(idx, slot: slot, laneCol: laneCol, L: L)
-        return body.overlay(held ? RoundedRectangle(cornerRadius: 10).strokeBorder(laneCol, lineWidth: 2) : nil)
+        return body
+            .overlay(strikeFlash(idx, kit: true, note: Int(laneKit(idx)[slot]), laneCol: laneCol, radius: 10))
+            .overlay(held ? RoundedRectangle(cornerRadius: 10).strokeBorder(laneCol, lineWidth: 2) : nil)
+    }
+    /// KIT HOLD EVERY HIT (Paul 2026-12-11): "a visual indication of what's playing … easy to identify which note is sounding". A selector flashes in
+    /// the lane colour each time its note strikes on its part (KIT for the eight kit selectors, DRUM for the main), fading over
+    /// `euclideousStrikeFlashSeconds`; every selector holding that note flashes. Drawn over the selector, never touchable; redrawn at 30 Hz while running.
+    private func strikeFlash(_ idx: Int, kit: Bool, note: Int, laneCol: Color, radius: CGFloat) -> some View {
+        TimelineView(drumVelSchedule) { _ in
+            let a = drumLiveVel.strikeFlash(lane: idx, kit: kit, note: note, now: ProcessInfo.processInfo.systemUptime)
+            RoundedRectangle(cornerRadius: radius).fill(laneCol.opacity(0.42 * a))
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
     private func kitCellChevron(_ left: Bool, dimmed: Bool, L: EuclideousDrumKitCardLayout) -> some View {
         DrumSelectorChevron(left: left).stroke(Color(hex: 0x6E7480), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))   // §3.3 / §3.6 never the lane colour
