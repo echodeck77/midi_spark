@@ -137,4 +137,36 @@ final class RankRolesRepeatTests: XCTestCase {
         euclideousDrumToggleLit(&l, lane: 0, template: nil, rank: 3)
         XCTAssertEqual(l.drumPoolLit?[2], false); XCTAssertEqual(l.drumRankRole(3), .repeats, "§8.5 a rank that comes back on keeps its drumRole")
     }
+
+    // KIT GRID STARTS KIT (Paul 2026-12-11): a kit-grid tap on a lane whose PLAY KIT is stopped starts it — like a STACK tap on a melodic lane.
+    func testKitGridTapStartsPlayKit() {
+        func drumLane(swapOn: Bool?, notesOn: Bool?) -> EuclidLine {
+            var l = EuclidLine(); l.laneMode = .drum; l.drumPool = [51, 51, 54, 56, 58, 61, 66, 56]
+            l.drumPoolLit = [true, false, false, false, false, false, false, false]; l.swapOn = swapOn; l.notesOn = notesOn
+            return l
+        }
+        for (sw, no) in [(nil, nil), (false, true), (true, false), (false, false)] as [(Bool?, Bool?)] {
+            var l = drumLane(swapOn: sw, notesOn: no)
+            euclideousDrumToggleLit(&l, lane: 0, template: nil, rank: 3)
+            XCTAssertEqual(l.drumPoolLit?[2], true)
+            XCTAssertTrue(l.swapOnResolved && l.notesOnResolved, "lighting a kit drum starts PLAY KIT (swapOn \(String(describing: sw)), notesOn \(String(describing: no)))")
+            var u = drumLane(swapOn: sw, notesOn: no)
+            euclideousDrumToggleLit(&u, lane: 0, template: nil, rank: 1)
+            XCTAssertTrue(u.swapOnResolved && u.notesOnResolved, "any kit-grid tap starts it, as a melodic STACK tap does")
+        }
+        // already playing ⇒ only the lit changes (a stored nil notesOn stays nil)
+        var on = drumLane(swapOn: true, notesOn: nil); let before = on
+        euclideousDrumToggleLit(&on, lane: 0, template: nil, rank: 3)
+        var expect = before; expect.drumPoolLit = [true, false, true, false, false, false, false, false]
+        XCTAssertEqual(on, expect)
+        // the pop-up shares the writer
+        var p = drumLane(swapOn: false, notesOn: false); p.enabled = false
+        euclideousDrumRanksPopupCellTap(&p, lane: 0, template: nil, rank: 3, role: .once)
+        XCTAssertTrue(p.swapOnResolved && p.notesOnResolved)
+        XCTAssertEqual(p.enabled, false, "the lane's own PLAY/STOP is not touched (the melodic tap doesn't either)")
+        // the melodic rule it mirrors
+        var m = EuclidLine(); m.notesOn = false
+        euclideousToggleLitPosition(&m, position: 2)
+        XCTAssertTrue(m.notesOnResolved)
+    }
 }

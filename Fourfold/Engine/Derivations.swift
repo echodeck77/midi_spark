@@ -6300,6 +6300,12 @@ func euclideousDrumToggleLit(_ line: inout EuclidLine, lane: Int, template: Stri
     guard rank - 1 < lit.count else { return }
     lit[rank - 1].toggle()
     line.drumPoolLit = lit
+    // KIT GRID STARTS KIT (Paul 2026-12-11, "if PLAY KIT for that lane is stopped then it should start — same behaviour as stack on melody mode"): a tap
+    // here turns PLAY KIT on, as `euclideousToggleLitPosition` turns a melodic lane's PLAY STACK on. PLAY KIT reads on only while swapOn AND notesOn, so
+    // write whichever is off (only that one — a lane already playing its kit is left untouched). Same edit ⇒ same undo step. Like the melodic tap, the
+    // lane's `enabled` and the KIT master are not touched.
+    if !line.swapOnResolved { line.swapOn = true }
+    if !line.notesOnResolved { line.notesOn = true }
 }
 /// KIT CARD AND RANK ROLES §10.5: a RANKS pop-up cell tap on a DRUM lane — the same decision as melodic, writing drumRole / drumRepeat / drumPoolLit.
 func euclideousDrumRanksPopupCellTap(_ line: inout EuclidLine, lane: Int, template: String?, rank: Int, role: EuclideousRankRole) {

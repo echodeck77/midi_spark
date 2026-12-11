@@ -13426,3 +13426,10 @@ pop-up removed 2026-12-09; its engine path, live displays and tests still cost ~
 Paul couldn't find REPEAT ×2–×4: the RANKS pop-up opened only from a melodic TILE tap, or from the bare grey "RANKS" word on a DRUM lane's KIT card —
 neither looked tappable. Now one shared `ranksPopupButton` ("RANKS ›", outlined #4A4D55 on #202125, ink #C9CAD0) is the RANKS label on both the
 NOTES tab and the KIT tab and opens the pop-up; melodic tiles still open it too, DRUM tiles still toggle. Display-only; iOS build green.
+
+## KIT GRID STARTS KIT (Paul 2026-12-11)
+"When a button is selected on the kit grid, if PLAY KIT for that lane is stopped then it should start (same behaviour as stack on melody mode)."
+`euclideousDrumToggleLit` — the one kit-lit writer shared by the KIT grid, the DRUM RANKS tiles and the DRUM RANKS pop-up — now turns PLAY KIT on
+(`swapOn` and `notesOn`, writing only the one that is off), in the same edit and so the same undo step, exactly as `euclideousToggleLitPosition` turns a
+melodic lane's PLAY STACK on. Any tap starts it (lighting or unlighting), as on melodic; the lane's own PLAY/STOP (`enabled`) and the KIT master are
+not touched (nor are they by the melodic tap). Proof: `RankRolesRepeatTests.testKitGridTapStartsPlayKit`. No render-path change.

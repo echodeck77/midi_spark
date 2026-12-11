@@ -1334,3 +1334,4 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-11 KIT CARD AND RANK ROLES: in the RANKS pop-up, tapping REPEAT ×2 → ×3 → ×4 then the tap that turns the rank off doesn't turn ranks off by accident (each tap is one undo step).
 - 2026-12-11 KIT CARD AND RANK ROLES: the PICK box's two numbers ("5 / 7") are easy to grab separately on glass (the touch split is at the slash).
 - RANKS BUTTON (2026-12-11): the "RANKS ›" outlined chip on the NOTES tab (melodic) and the KIT tab (drum) opens the RANKS pop-up with one tap; chip legible and inside its label column at both references.
+- KIT GRID STARTS KIT (2026-12-11): on a DRUM lane with PLAY KIT off, tapping a kit-grid cell (and a RANKS tile / pop-up cell) lights PLAY KIT and the kit drum sounds on the next second-drum hit; one undo removes both.
