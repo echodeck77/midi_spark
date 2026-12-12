@@ -1240,6 +1240,7 @@ struct EuclideousPage: View {
     @State private var notesChainPopup: NotesChainPopupTarget? = nil    // §7: the open ORDER / VOICES / SPREAD pop-up
     @State private var notesShiftPopup: Int? = nil                      // §8: the open SHIFT pop-up's lane (retired by §A5.4 — folded into the ORDER pop-up; the mount stays for §0.2)
     @State private var scheduleHolder = EuclideousScheduleHolder()   // RESTART UNITS: the lanes' restart schedule, rebuilt only when the lines, the host bar or the walk's width change
+    @State private var walkConfigHolder = EuclideousWalkConfigHolder()   // BUG HUNT 2026-12-12 (item 11): the lanes' walk configs, rebuilt only when an input changes
     @State private var riffReadoutCache = EuclideousRiffReadoutCache()   // the riff readout / never-play set, memoised per lane on its inputs (RIFF WALK §7.2)
     // FX TAB (2026-10-18 §12.1/§12.5/§12.9): exactly one row selected (RATCH first; switching tabs never changes it), each row's brush (its default when the page
     // opens, changed only by value drags), the NOTE cell touched last (the strip's preview), the double-tap memory, and whether this touch has opened its undo step.
@@ -2667,7 +2668,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             // decorative, so a plain wall-clock TimelineView is fine (not the render/engine path
             // architecture invariants govern; this never reaches the document or the snapshot).
             if on {
-                TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion))) { tl in
+                TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !viewAppeared)) { tl in   // BUG HUNT 2026-12-12: frozen while the plugin UI is off screen
                     RoundedRectangle(cornerRadius: S.diceRingRadius)
                         .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [3, 3], dashPhase: euclideousMarchingAntsPhase(tl.date)))
                         .foregroundColor(Color(hex: 0xDFE3EA))
@@ -3685,7 +3686,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let fromView = pageTabCardView(flipFrom ?? pageTab, idx, width: width, height: height, flipping: true)
         let toView = pageTabCardView(pageTab, idx, width: width, height: height, flipping: true)
         let reduce = reduceMotion
-        return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion))) { tl in
+        return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !viewAppeared)) { tl in
             let f = euclideousCardTurn(sinceTap: tl.date.timeIntervalSince(start), lane: idx, reduceMotion: reduce)
             ZStack {
                 if let underTo = f.underShowsTo { (underTo ? toView : fromView).opacity(f.underOpacity) }
@@ -5749,19 +5750,31 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func fillBlockV2(_ idx: Int, _ line: EuclidLine, _ accent: Color, box: CGSize) -> AnyView {
         let loop = line.fillLoopResolved
         let L = euclideousFillTabV2Layout(box: box, loop: loop, drum: line.laneModeResolved == .drum)   // FILL POOL §3.2/§3.5: a DRUM lane's row 3 is POOL + LAND, and BREAK takes column 4
-        return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
-            self.fillV2Content(idx: idx, line: line, accent: accent, box: box, L: L, loop: loop, date: tl.date)
-        })
-    }
-    private func fillV2Content(idx: Int, line: EuclidLine, accent: Color, box: CGSize, L: EuclideousFillTabV2Layout, loop: Int, date: Date) -> AnyView {
+        // BUG HUNT 2026-12-12 (item 9): only the roll row's cells move with the beat, so only they sit in the 30 fps timeline; the FILL tile, LOOP and the
+        // four control rows are built once per body evaluation (they were rebuilt — about twenty tiles — on every frame). Item 2: the prediction's
+        // settings key is built here once, and the timeline only folds the cycle into it.
         let bpb = max(1e-6, clock.beatsPerBar)
+        let (staticKey, pool) = fillV2StaticKey(idx: idx, line: line, loop: loop, bpb: bpb)
+        let controls = fillV2Layers(idx: idx, line: line, accent: accent, L: L, loop: loop, cycleStart: 0, barNow: nil, beat: nil, prog: 0,
+                                    entry: EuclideousFillV2RollMemo.Entry(), bpb: bpb, part: .controls)
+        return AnyView(ZStack(alignment: .topLeading) {
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
+                self.fillV2Content(idx: idx, line: line, accent: accent, box: box, L: L, loop: loop, date: tl.date, bpb: bpb, staticKey: staticKey, pool: pool)
+            }
+            ForEach(0..<controls.count, id: \.self) { controls[$0] }
+        }
+        .frame(width: box.width, height: box.height, alignment: .topLeading))
+    }
+    private enum FillV2Part { case cells, controls }
+    private func fillV2Content(idx: Int, line: EuclidLine, accent: Color, box: CGSize, L: EuclideousFillTabV2Layout, loop: Int, date: Date,
+                               bpb: Double, staticKey: UInt64, pool: [Int]) -> AnyView {
         let beat: Double? = clock.playing ? lanesMusicalBeat(real: walkTagBeat(at: date)) : nil   // nothing current/sounding when stopped
         let barNow = beat.map { max(0, Int(($0 / bpb).rounded(.down))) }
         let cycleStart = (barNow ?? 0) / loop * loop                                              // §3.2: the loop cycle holding the polled host beat
         let prog = beat.map { euclideousRateBarProgress(hostBeat: $0, beatsPerBar: bpb) } ?? 0
-        let entry = fillV2Entry(idx: idx, line: line, loop: loop, cycleStart: cycleStart, bpb: bpb)
+        let entry = fillV2Entry(idx: idx, line: line, loop: loop, cycleStart: cycleStart, bpb: bpb, staticKey: staticKey, pool: pool)
         let layers = fillV2Layers(idx: idx, line: line, accent: accent, L: L, loop: loop, cycleStart: cycleStart,
-                                  barNow: barNow, beat: beat, prog: prog, entry: entry, bpb: bpb)
+                                  barNow: barNow, beat: beat, prog: prog, entry: entry, bpb: bpb, part: .cells)
         return AnyView(ZStack(alignment: .topLeading) {
             ForEach(0..<layers.count, id: \.self) { layers[$0] }
         }
@@ -5770,11 +5783,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §3.7 — the cached per-bar prediction for this lane's current cycle. The key folds every input the notes depend on,
     /// so the recompute happens exactly when a setting changes, a bar line passes (via cycleStart only — a bar WITHIN the
     /// cycle does not move the content), or the cycle moves; the 30 fps TimelineView only ever re-reads the cache.
-    private func fillV2Entry(idx: Int, line: EuclidLine, loop: Int, cycleStart: Int, bpb: Double) -> EuclideousFillV2RollMemo.Entry {
+    /// BUG HUNT 2026-12-12 (item 2): everything the prediction depends on EXCEPT the cycle, hashed once per body evaluation. It now also folds the walk
+    /// config's generation — which moves when ANY lane's line (rhythm, chains, rate, kit and templates included), the answer phases, the clock's shape or
+    /// the restart schedule changes — so an edit on the RHYTHM or KIT tab no longer leaves stale cells behind.
+    private func fillV2StaticKey(idx: Int, line: EuclidLine, loop: Int, bpb: Double) -> (UInt64, [Int]) {
         let pool: [Int] = idx < lanePools.count ? lanePools[idx].notes.sorted().map { Int($0) } : []
         var h: UInt64 = 0xcbf29ce484222325
         func mix(_ v: Int) { h = (h ^ UInt64(bitPattern: Int64(v))) &* 0x100000001b3 }
-        mix(cycleStart); mix(loop); mix(Int(bpb * 1000)); mix(line.fillOnResolved ? 1 : 0)
+        _ = riffWalkConfig(idx); mix(walkConfigHolder.generation)
+        mix(loop); mix(Int(bpb * 1000)); mix(line.fillOnResolved ? 1 : 0)
         let bars = line.fillBarsResolved; for (i, b) in bars.enumerated() where b { mix(i + 100) }
         mix(line.fillSpeedResolved); mix(line.fillLengthResolved); mix(line.fillRanksResolved); mix(line.fillSwellResolved)
         mix(line.fillRollResolved); mix(line.fillChanceResolved); mix(line.fillBreakResolved ? 1 : 0); mix(line.fillLandResolved ? 1 : 0)
@@ -5797,6 +5814,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             for v in velocityGrid { mix(v &+ 500) }
             for c in euclideousAllChain { mix(Int(c) &+ 700) }
         }
+        return (h, pool)
+    }
+    private func fillV2Entry(idx: Int, line: EuclidLine, loop: Int, cycleStart: Int, bpb: Double, staticKey: UInt64, pool: [Int]) -> EuclideousFillV2RollMemo.Entry {
+        let h = (staticKey ^ UInt64(bitPattern: Int64(cycleStart))) &* 0x100000001b3
         if let e = fillV2Memo.entries[idx], e.key == h { return e }
         var entry = EuclideousFillV2RollMemo.Entry(); entry.key = h; entry.cycleStart = cycleStart
         if let cfg = riffWalkConfig(idx), !pool.isEmpty {
@@ -5815,15 +5836,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return entry
     }
     private func fillV2Layers(idx: Int, line: EuclidLine, accent: Color, L: EuclideousFillTabV2Layout, loop: Int, cycleStart: Int,
-                              barNow: Int?, beat: Double?, prog: Double, entry: EuclideousFillV2RollMemo.Entry, bpb: Double) -> [AnyView] {
+                              barNow: Int?, beat: Double?, prog: Double, entry: EuclideousFillV2RollMemo.Entry, bpb: Double, part: FillV2Part) -> [AnyView] {
         func pos(_ r: CGRect, _ v: AnyView) -> AnyView { AnyView(v.frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)) }
         let fillOn = line.fillOnResolved
         let barsLit = line.fillBarsResolved
         var layers: [AnyView] = []
         // §3.8 FILL (PLAY RIFF's lamp + "FILL")
-        layers.append(pos(L.fillTile, fillV2FillTile(on: fillOn, accent: accent, size: L.fillTile.size, idx: idx)))
+        if part == .controls { layers.append(pos(L.fillTile, fillV2FillTile(on: fillOn, accent: accent, size: L.fillTile.size, idx: idx))) }
         // §3.2–§3.6 the cells
-        for i in 0..<min(loop, L.cells.count) {
+        for i in 0..<(part == .cells ? min(loop, L.cells.count) : 0) {
             let bar = cycleStart + i
             let rb = i < entry.bars.count ? entry.bars[i] : EuclideousFillRollBar()
             let lit = i < barsLit.count && barsLit[i]
@@ -5833,6 +5854,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                                      prog: prog, accent: accent, size: L.cells[i].size, lo: entry.lo, hi: entry.hi, barLo: Double(bar) * bpb, bpb: bpb,
                                                      drum: line.laneModeResolved == .drum)))
         }
+        if part == .cells { return layers }
         // §3.9 LOOP
         layers.append(pos(L.loopTile, AnyView(EuclideousFillV2LoopTile(loop: loop, size: L.loopTile.size, radius: 6) {
             self.edit(idx) { $0.fillLoop = UInt8(loop == 4 ? 8 : (loop == 8 ? 16 : 4)) }
@@ -5906,78 +5928,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §3.3–§3.6 one bar cell: the looks, the number chip, the progress line and the predicted notes (grey outside a fill, lane colour inside).
     private func fillV2Cell(idx: Int, i: Int, rb: EuclideousFillRollBar, lit: Bool, fillOn: Bool, current: Bool, sounding: Bool,
                             prog: Double, accent: Color, size: CGSize, lo: Int, hi: Int, barLo: Double, bpb: Double, drum: Bool = false) -> AnyView {
-        let fillColour: Color = sounding ? lane100(accent).opacity(0.24)
-            : (lit && fillOn ? Color(hex: 0x2C2427) : (current ? Color(hex: 0x30333A) : Color(hex: 0x26282D)))
-        let border: Color = lit ? lane100(accent) : .clear                            // §3.5: lit (FILL on or off) wears the border
-        let chipColour: Color = (lit && fillOn) ? lane100(accent).opacity(0.3) : (current ? Color(hex: 0x4A4D57) : Color(hex: 0x33363D))
-        let number: Color = (current || (lit && fillOn)) ? Color(hex: 0xF2F4F7) : Color(hex: 0x8A909A)
-        let chip = euclideousFillV2CellChip(cellSize: size)
-        let area = euclideousFillV2CellNotesArea(cellSize: size)
-        return AnyView(ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 4).fill(fillColour)
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(border, lineWidth: 1))
-            Canvas { ctx, _ in   // §3.6 the notes area
-                func xOf(_ b: Double) -> CGFloat { area.minX + CGFloat((b - barLo) / bpb) * area.width }
-                let span = max(1, hi - lo)
-                let rowH = min(4, area.height / CGFloat(span))
-                func yOf(_ p: Int) -> CGFloat { area.minY + (1 - CGFloat(p - lo) / CGFloat(span)) * (area.height - rowH) }
-                if fillOn, rb.regionHi > rb.regionLo {
-                    let r = CGRect(x: xOf(rb.regionLo), y: area.minY, width: max(1, xOf(rb.regionHi) - xOf(rb.regionLo)), height: area.height)
-                    if rb.skipped {   // a lit bar CHANCE skips: the region outlined dashed, its notes as no fill
-                        ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2),
-                                   with: .color(lane100(accent).opacity(0.6)), style: StrokeStyle(lineWidth: 0.75, dash: [2, 2]))
-                    } else {
-                        ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(lane100(accent).opacity(0.14)))
-                        if rb.breakHi > rb.breakLo {   // BREAK's quarter: diagonal hatching
-                            let b = CGRect(x: xOf(rb.breakLo), y: area.minY, width: max(1, xOf(rb.breakHi) - xOf(rb.breakLo)), height: area.height)
-                            var hatch = Path(); var x = b.minX - b.height
-                            while x < b.maxX { hatch.move(to: CGPoint(x: x, y: b.maxY)); hatch.addLine(to: CGPoint(x: x + b.height, y: b.minY)); x += 4 }
-                            var c = ctx; c.clip(to: Path(b))
-                            c.stroke(hatch, with: .color(Color(hex: 0xF2F4F7).opacity(0.1)), lineWidth: 1)
-                        }
-                    }
-                }
-                // FILL POOL §5.1 (replaces FILL · DRUMS' three rows): a DRUM lane draws six fixed rows of equal height — LAND · slot 1 · 2 · 3 · 4 · DRUM —
-                // with a 0.5 pt #F2F4F7 hairline at 5 % between them; a note sits centred in its row, 0.4 of the row's height (2 pt at least), radius 0.75.
-                let rows = CGFloat(EuclideousFillDrumRow.count)
-                let drumBand = area.height / rows
-                let drumNoteH = euclideousFillDrumCellNoteHeight(band: drumBand)
-                if drum {
-                    for r in 1..<EuclideousFillDrumRow.count {   // the five hairlines between the six rows
-                        let y = area.minY + CGFloat(r) * drumBand
-                        ctx.stroke(Path { $0.move(to: CGPoint(x: area.minX, y: y)); $0.addLine(to: CGPoint(x: area.maxX, y: y)) }, with: .color(Color(hex: 0xF2F4F7).opacity(0.05)), lineWidth: 0.5)
-                    }
-                }
-                func drumRowY(_ row: Int) -> CGFloat { area.minY + (CGFloat(max(0, min(EuclideousFillDrumRow.count - 1, row))) + 0.5) * drumBand - drumNoteH / 2 }
-                for n in rb.notes where !n.broken {
-                    let x0 = xOf(n.onset), x1 = xOf(n.onset + n.length)
-                    let y = drum ? drumRowY(n.drumRow ?? EuclideousFillDrumRow.drum) : yOf(n.pitch)
-                    let h = drum ? drumNoteH : max(0.5, rowH - 0.75)
-                    let rect = CGRect(x: x0, y: y, width: max(1, x1 - x0), height: h)
-                    let colour: Color = n.land ? lane100(accent)
-                        : ((n.fill && !rb.skipped) ? lane100(accent).opacity(0.35 + 0.65 * Double(n.vel) / 127) : Color(hex: 0x8A909A).opacity(0.38))
-                    ctx.fill(Path(roundedRect: rect, cornerRadius: 0.75), with: .color(colour))
-                }
-                if current {   // the playhead across the notes area
-                    ctx.fill(Path(CGRect(x: area.minX + CGFloat(prog) * area.width, y: area.minY, width: 1, height: area.height)),
-                             with: .color(Color(hex: 0xF2F4F7).opacity(0.9)))
-                }
-            }
-            RoundedRectangle(cornerRadius: 3).fill(chipColour)
-                .frame(width: chip.width, height: chip.height).position(x: chip.midX, y: chip.midY)
-            Text("\(i + 1)").font(.system(size: 6.5, weight: .heavy, design: .monospaced)).foregroundColor(number)
-                .frame(width: chip.width, height: chip.height).position(x: chip.midX, y: chip.midY)
-            if current {   // §3.4 the progress line
-                let p = euclideousFillV2CellProgress(cellSize: size, fraction: prog)
-                RoundedRectangle(cornerRadius: 0.75).fill(Color(hex: 0xF2F4F7))
-                    .frame(width: max(0, p.width), height: p.height).position(x: p.minX + max(0, p.width) / 2, y: p.midY)
-            }
-        }
-        .frame(width: size.width, height: size.height)
-        .contentShape(Rectangle()).onTapGesture { edit(idx) { $0.fillBars = fillBarsToggled($0, i) } }   // §3.3 one tap, one undo step
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(euclideousFillV2CellAX(bar: i, on: lit, current: current, plays: lit ? !rb.skipped : nil))
-        .accessibilityAddTraits(.isButton))
+        AnyView(EuclideousFillV2CellView(lane: idx, i: i, rb: rb, lit: lit, fillOn: fillOn, current: current, sounding: sounding, prog: prog, accent: lane100(accent),
+                                         size: size, lo: lo, hi: hi, barLo: barLo, bpb: bpb, drum: drum,
+                                         onTap: { self.edit(idx) { $0.fillBars = self.fillBarsToggled($0, i) } }).equatable())   // §3.3 one tap, one undo step
     }
     /// §4.3/§4.4 RANKS — the two shape glyphs, sp3, then the − value + stepper.
     private func fillV2RanksTile(idx: Int, line: EuclidLine, accent: Color, size: CGSize) -> AnyView {
@@ -13622,12 +13575,19 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let cyc = clock.stepBeats * Double(max(1, clock.cols))
         // EUCLID FROM §8.1: a following lane's riff-panel arrow must walk on its INHERITED hit schedule, so substitute its
         // effective euclid shape in the array (its own riff/direction stay — only steps/hits/offset/customHits change).
-        var srcLines = phaseLines
-        if idx < srcLines.count, euclideousEuclidRoot(lines, idx).root != idx { srcLines[idx] = euclideousEffectiveLine(lines, idx) }
-        return polyAdjusted(euclideousWalkLaneConfig(lane: idx, lines: srcLines, cyc: cyc, resetSpanBars: resetSpanBars,
-                                        lanesSeqRate: lanesSeq.rate, lanesSeqLen: lanesSeq.len, lanesSeqOn: lanesSeq.on, lanesSeqCells: lanesSeq.cells, fx: walkFX,
-                                        swingPercent: clock.swing, stepBeats: clock.stepBeats, beatsPerBar: clock.beatsPerBar, tempo: clock.tempo,
-                                        riffColumns: walkColumns, scheduleSet: restartScheduleSet))
+        // BUG HUNT 2026-12-12 (item 11): memoised on every input read below (`EuclideousWalkConfigHolder`) — this is asked for from two dozen places per body evaluation.
+        let set = restartScheduleSet
+        let key = EuclideousWalkConfigHolder.Key(lines: lines, phases: answerPhases, cyc: cyc, resetSpanBars: resetSpanBars, lanesSeq: lanesSeq, fx: walkFX,
+                                                 swing: clock.swing, stepBeats: clock.stepBeats, beatsPerBar: clock.beatsPerBar, tempo: clock.tempo,
+                                                 columns: walkColumns, poly: riffPoly, schedule: ObjectIdentifier(set))
+        return walkConfigHolder.config(lane: idx, key: key, schedule: set) {
+            var srcLines = phaseLines
+            if idx < srcLines.count, euclideousEuclidRoot(lines, idx).root != idx { srcLines[idx] = euclideousEffectiveLine(lines, idx) }
+            return polyAdjusted(euclideousWalkLaneConfig(lane: idx, lines: srcLines, cyc: cyc, resetSpanBars: resetSpanBars,
+                                            lanesSeqRate: lanesSeq.rate, lanesSeqLen: lanesSeq.len, lanesSeqOn: lanesSeq.on, lanesSeqCells: lanesSeq.cells, fx: walkFX,
+                                            swingPercent: clock.swing, stepBeats: clock.stepBeats, beatsPerBar: clock.beatsPerBar, tempo: clock.tempo,
+                                            riffColumns: walkColumns, scheduleSet: set))
+        }
     }
     /// RESTART UNITS (2026-11-04): the lanes' simulated restart schedule, from the document's lines and the host's bar — the SAME set the snapshot builder simulates (both go through the memoised `euclideousRestartScheduleSet`).
     private var restartScheduleSet: EuclideousRestartScheduleSet {
@@ -13843,7 +13803,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// re-evaluates the window the roll covers; the playheads animate in their own layer.
     private func lanesTab(width: CGFloat, height: CGFloat) -> some View {
         let layout = euclideousMuteRowsLayout(width: width, height: height)
-        return TimelineView(.periodic(from: .now, by: 0.25)) { tl in
+        return TimelineView(.periodic(from: .now, by: viewAppeared ? 0.25 : 3600)) { tl in   // BUG HUNT 2026-12-12: idle while the plugin UI is off screen
             let beat = lanesMusicalBeat(real: walkTagBeat(at: tl.date))
             EuclideousStackBreak { AnyView(
                 EuclideousMutePanel(layout: layout, rows: muteRows(beat: beat), accents: laneAccents,   // notes wear the SENDING lane's colour; the rows/tokens are neutral

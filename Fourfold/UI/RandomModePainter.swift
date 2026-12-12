@@ -11,6 +11,7 @@ import SwiftUI
 /// tab's pre-roll state while a roll is undecided, nil when decided); `holding` is true while this card's
 /// picture is actively held (§5.6 — the hold ferry step wires this; it always reads false until then).
 struct EuclideousRandomCardView: View {
+    @Environment(\.fourfoldViewAppeared) private var viewAppeared   // BUG HUNT 2026-12-12: the waiting border freezes while the plugin UI is off screen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion   // PERF (2026-11-20): caps the TimelineView frame rate
     let lane: Int
     let width: CGFloat
@@ -302,7 +303,7 @@ struct EuclideousRandomCardView: View {
 
     @ViewBuilder private func waitingBorder(_ dashed: Bool) -> some View {
         if dashed {
-            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion))) { tl in
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !viewAppeared)) { tl in
                 RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [4, 3], dashPhase: euclideousMarchingAntsPhase(tl.date, period: 7)))
                     .foregroundColor(accent)

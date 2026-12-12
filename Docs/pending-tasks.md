@@ -7,7 +7,8 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 
 ## ★ BUG HUNT 2026-12-12 (log in `euclideous-status-log.md`)
 - [x] Slices A + B landed: small fixes and the two engine checkpoints.
-- [ ] Slice C: interface redraw work (FILL tab timeline, fill memo key, riff walk config cache, per-hit live fields, lane strip per-frame work).
+- [x] Slice C landed: FILL tab timeline split + Equatable cells, fill memo key, riff walk config cache, off-screen timers.
+- [ ] OPEN (its own ferry, needs a device): move the per-hit live fields (`riffPositions`, `riffWalkState`, wipe / strike events) off the page-wide model into leaf views; profile the lane strip per frame.
 - [ ] OPEN (needs device profiling): per-buffer lane setup in `runEuclidLine`; render-thread release of stale lock lines / kit tables; FIRST + GAP full walk.
 - [ ] OPEN (device only): main-thread stack headroom on iPadOS 15 in the extension; session tape memory per instance (≈8 MiB) with many instances in AUM.
 

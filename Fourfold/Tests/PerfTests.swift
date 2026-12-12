@@ -16,4 +16,30 @@ final class PerfTests: XCTestCase {
         XCTAssertEqual(euclideousAnimInterval(1.0 / 15.0, reduceMotion: true), (1.0 / 15.0) * euclideousAnimFrameSlack, accuracy: 1e-12)
         XCTAssertEqual(euclideousReduceMotionFPS, 20)
     }
+
+    /// BUG HUNT 2026-12-12 (item 11): the walk config is built once per lane per set of inputs, and the generation moves exactly when an input does.
+    func testWalkConfigHolderBuildsOncePerInputs() {
+        let holder = EuclideousWalkConfigHolder()
+        var lines = (0..<4).map { _ in EuclidLine() }
+        func key(_ l: [EuclidLine], tempo: Double = 120) -> EuclideousWalkConfigHolder.Key {
+            .init(lines: l, phases: [false, false, false, false], cyc: 4, resetSpanBars: 0, lanesSeq: EuclideousLanesSeq(), fx: EuclideousFX(),
+                  swing: 50, stepBeats: 0.5, beatsPerBar: 4, tempo: tempo, columns: 8, poly: false, schedule: nil)
+        }
+        func ask(_ lane: Int, _ k: EuclideousWalkConfigHolder.Key, _ l: [EuclidLine]) -> EuclideousWalkLaneConfig? {
+            holder.config(lane: lane, key: k, schedule: nil) { euclideousWalkLaneConfig(lane: lane, lines: l, cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8) }
+        }
+        let a = ask(0, key(lines), lines)
+        for _ in 0..<50 { XCTAssertEqual(ask(0, key(lines), lines)?.buf, a?.buf) }
+        XCTAssertEqual(holder.buildCount, 1)
+        _ = ask(1, key(lines), lines); _ = ask(1, key(lines), lines)
+        XCTAssertEqual(holder.buildCount, 2)
+        let g = holder.generation
+        lines[0].pulses += 2
+        let b = ask(0, key(lines), lines)
+        XCTAssertEqual(holder.buildCount, 3)
+        XCTAssertEqual(holder.generation, g + 1)
+        XCTAssertEqual(b?.buf, euclideousWalkLaneConfig(lane: 0, lines: lines, cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8)?.buf)
+        _ = ask(0, key(lines, tempo: 90), lines)
+        XCTAssertEqual(holder.generation, g + 2)
+    }
 }

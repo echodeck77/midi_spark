@@ -13655,3 +13655,19 @@ Fixes from the inefficiency / older-iPad review. No sound change: golden and `--
   compared per buffer; `resolvedPickIndices` returns a `Range` (no array); `EuclideousRestartScheduleSet.resolve` is computed on first read.
 - **Not done, on purpose.** The per-buffer lane setup inside `runEuclidLine` (too entangled to restructure without device profiling); the render thread
   dropping the last reference to stale lock lines / kit tables; FIRST + GAP still walks in full. Small-screen layout stays off in release (Paul's decision).
+
+## BUG HUNT 2026-12-12 — slice C, interface (branch `fix/bug-hunt-c`)
+No engine change (one main-thread cache class added to Derivations). Full suite green; the DRUM FILL screenshot test looked at on the 11-inch iPad Pro simulator.
+- **Walk config cache (item 11).** `riffWalkConfig` is memoised in `EuclideousWalkConfigHolder` on every input `euclideousWalkLaneConfig` reads (all four lines, the
+  answer phases, the clock's shape, the lanes sequencer, FX, the walk's width, the schedule set's identity). It was rebuilt from two dozen call sites per body
+  evaluation. Proof: `PerfTests.testWalkConfigHolderBuildsOncePerInputs`.
+- **FILL tab (items 9 and 2).** Only the roll row's cells sit in the 30 fps timeline; the FILL tile, LOOP and the control rows are built once per body evaluation.
+  A bar cell is `EuclideousFillV2CellView`, Equatable, so SwiftUI skips every cell but the current bar's. The prediction's key now folds the walk-config holder's
+  `generation`, so a RHYTHM / KIT / chain / clock edit re-keys the cells (they could show stale notes); the settings half of the key is hashed once per body
+  evaluation and the timeline only folds the cycle in.
+- **Off-screen timers.** The dice ring, the card turn and random mode's waiting border pause while the plugin UI is off screen; the MUTE panel's 4 Hz window
+  timer idles then; MIX v2's stack label timer runs only while VoiceOver is on.
+- **Not done, on purpose.** Moving the per-hit live fields (`riffPositions`, `riffWalkState`, wipe / strike events) off the page-wide model: they are read in
+  about thirty places across the lane cards, riff grid, arrows and trails, and splitting those into leaf views is a restructure of the page that needs a device
+  to judge. The lane strip's glow layers were already drawn only while visible; the rest of its per-frame cost is the look itself. The 30 Hz poll keeps its
+  rate while stopped (MIDI IN pools and auditions are shown from it).

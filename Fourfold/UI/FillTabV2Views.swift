@@ -12,6 +12,94 @@ final class EuclideousFillV2RollMemo: ObservableObject {
     var entries: [Int: Entry] = [:]
 }
 
+/// BUG HUNT 2026-12-12 (item 9): one FILL bar cell as an EQUATABLE view. The roll row sits in a 30 fps timeline; a cell whose inputs did not change
+/// (every cell but the current bar's, whose playhead moves) is skipped by SwiftUI instead of being rebuilt and its Canvas redrawn. `prog` only counts
+/// for the current cell. §3.3–§3.6: the looks, the number chip, the progress line and the predicted notes (grey outside a fill, lane colour inside).
+struct EuclideousFillV2CellView: View, Equatable {
+    var lane: Int, i: Int, rb: EuclideousFillRollBar, lit: Bool, fillOn: Bool, current: Bool, sounding: Bool
+    var prog: Double, accent: Color, size: CGSize, lo: Int, hi: Int, barLo: Double, bpb: Double, drum: Bool
+    var onTap: () -> Void
+    static func == (a: Self, b: Self) -> Bool {
+        a.lane == b.lane && a.i == b.i && a.lit == b.lit && a.fillOn == b.fillOn && a.current == b.current && a.sounding == b.sounding
+            && (!a.current || a.prog == b.prog) && a.accent == b.accent && a.size == b.size && a.lo == b.lo && a.hi == b.hi
+            && a.barLo == b.barLo && a.bpb == b.bpb && a.drum == b.drum && a.rb == b.rb
+    }
+    var body: some View {
+        let fillColour: Color = sounding ? accent.opacity(0.24)
+            : (lit && fillOn ? Color(hex: 0x2C2427) : (current ? Color(hex: 0x30333A) : Color(hex: 0x26282D)))
+        let border: Color = lit ? accent : .clear                            // §3.5: lit (FILL on or off) wears the border
+        let chipColour: Color = (lit && fillOn) ? accent.opacity(0.3) : (current ? Color(hex: 0x4A4D57) : Color(hex: 0x33363D))
+        let number: Color = (current || (lit && fillOn)) ? Color(hex: 0xF2F4F7) : Color(hex: 0x8A909A)
+        let chip = euclideousFillV2CellChip(cellSize: size)
+        let area = euclideousFillV2CellNotesArea(cellSize: size)
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 4).fill(fillColour)
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(border, lineWidth: 1))
+            Canvas { ctx, _ in   // §3.6 the notes area
+                func xOf(_ b: Double) -> CGFloat { area.minX + CGFloat((b - barLo) / bpb) * area.width }
+                let span = max(1, hi - lo)
+                let rowH = min(4, area.height / CGFloat(span))
+                func yOf(_ p: Int) -> CGFloat { area.minY + (1 - CGFloat(p - lo) / CGFloat(span)) * (area.height - rowH) }
+                if fillOn, rb.regionHi > rb.regionLo {
+                    let r = CGRect(x: xOf(rb.regionLo), y: area.minY, width: max(1, xOf(rb.regionHi) - xOf(rb.regionLo)), height: area.height)
+                    if rb.skipped {   // a lit bar CHANCE skips: the region outlined dashed, its notes as no fill
+                        ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2),
+                                   with: .color(accent.opacity(0.6)), style: StrokeStyle(lineWidth: 0.75, dash: [2, 2]))
+                    } else {
+                        ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(accent.opacity(0.14)))
+                        if rb.breakHi > rb.breakLo {   // BREAK's quarter: diagonal hatching
+                            let b = CGRect(x: xOf(rb.breakLo), y: area.minY, width: max(1, xOf(rb.breakHi) - xOf(rb.breakLo)), height: area.height)
+                            var hatch = Path(); var x = b.minX - b.height
+                            while x < b.maxX { hatch.move(to: CGPoint(x: x, y: b.maxY)); hatch.addLine(to: CGPoint(x: x + b.height, y: b.minY)); x += 4 }
+                            var c = ctx; c.clip(to: Path(b))
+                            c.stroke(hatch, with: .color(Color(hex: 0xF2F4F7).opacity(0.1)), lineWidth: 1)
+                        }
+                    }
+                }
+                // FILL POOL §5.1 (replaces FILL · DRUMS' three rows): a DRUM lane draws six fixed rows of equal height — LAND · slot 1 · 2 · 3 · 4 · DRUM —
+                // with a 0.5 pt #F2F4F7 hairline at 5 % between them; a note sits centred in its row, 0.4 of the row's height (2 pt at least), radius 0.75.
+                let rows = CGFloat(EuclideousFillDrumRow.count)
+                let drumBand = area.height / rows
+                let drumNoteH = euclideousFillDrumCellNoteHeight(band: drumBand)
+                if drum {
+                    for r in 1..<EuclideousFillDrumRow.count {   // the five hairlines between the six rows
+                        let y = area.minY + CGFloat(r) * drumBand
+                        ctx.stroke(Path { $0.move(to: CGPoint(x: area.minX, y: y)); $0.addLine(to: CGPoint(x: area.maxX, y: y)) }, with: .color(Color(hex: 0xF2F4F7).opacity(0.05)), lineWidth: 0.5)
+                    }
+                }
+                func drumRowY(_ row: Int) -> CGFloat { area.minY + (CGFloat(max(0, min(EuclideousFillDrumRow.count - 1, row))) + 0.5) * drumBand - drumNoteH / 2 }
+                for n in rb.notes where !n.broken {
+                    let x0 = xOf(n.onset), x1 = xOf(n.onset + n.length)
+                    let y = drum ? drumRowY(n.drumRow ?? EuclideousFillDrumRow.drum) : yOf(n.pitch)
+                    let h = drum ? drumNoteH : max(0.5, rowH - 0.75)
+                    let rect = CGRect(x: x0, y: y, width: max(1, x1 - x0), height: h)
+                    let colour: Color = n.land ? accent
+                        : ((n.fill && !rb.skipped) ? accent.opacity(0.35 + 0.65 * Double(n.vel) / 127) : Color(hex: 0x8A909A).opacity(0.38))
+                    ctx.fill(Path(roundedRect: rect, cornerRadius: 0.75), with: .color(colour))
+                }
+                if current {   // the playhead across the notes area
+                    ctx.fill(Path(CGRect(x: area.minX + CGFloat(prog) * area.width, y: area.minY, width: 1, height: area.height)),
+                             with: .color(Color(hex: 0xF2F4F7).opacity(0.9)))
+                }
+            }
+            RoundedRectangle(cornerRadius: 3).fill(chipColour)
+                .frame(width: chip.width, height: chip.height).position(x: chip.midX, y: chip.midY)
+            Text("\(i + 1)").font(.system(size: 6.5, weight: .heavy, design: .monospaced)).foregroundColor(number)
+                .frame(width: chip.width, height: chip.height).position(x: chip.midX, y: chip.midY)
+            if current {   // §3.4 the progress line
+                let p = euclideousFillV2CellProgress(cellSize: size, fraction: prog)
+                RoundedRectangle(cornerRadius: 0.75).fill(Color(hex: 0xF2F4F7))
+                    .frame(width: max(0, p.width), height: p.height).position(x: p.minX + max(0, p.width) / 2, y: p.midY)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .contentShape(Rectangle()).onTapGesture { onTap() }   // §3.3 one tap, one undo step
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(euclideousFillV2CellAX(bar: i, on: lit, current: current, plays: lit ? !rb.skipped : nil))
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 // MARK: - §5 the shared looks
 
 enum EuclideousFillV2Look {

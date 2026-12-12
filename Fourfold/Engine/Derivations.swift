@@ -7780,6 +7780,29 @@ func euclideousRiffReadout(buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, s
 /// more by its WALK strip — and, since the RIFF PANEL ferry, once more per lane by the rails' played set). One slot per lane, keyed on EVERY input `euclideousRiffReadout` reads, so a hit
 /// returns the same answer the function would and any edit to a lane's pattern, rate, chains or riff settings recomputes it. A reference type the page keeps in `@State` (filling it never
 /// invalidates the view); main thread only — these are not render-thread functions. `computeCount` is for the tests.
+/// BUG HUNT 2026-12-12 (item 11): the page's per-lane walk config, memoised on every input `euclideousWalkLaneConfig` reads. The page asked for it from
+/// two dozen places on every body evaluation (and the FILL tab on a cache miss); it is now rebuilt only when a line, the answer phases, the clock's
+/// shape, the lanes sequencer, the FX table, the walk's width or the restart schedule changes. Main thread only. Holds the schedule set so its identity cannot be reused.
+final class EuclideousWalkConfigHolder {
+    struct Key: Equatable {
+        var lines: [EuclidLine], phases: [Bool], cyc: Double, resetSpanBars: Int, lanesSeq: EuclideousLanesSeq, fx: EuclideousFX
+        var swing: Double, stepBeats: Double, beatsPerBar: Double, tempo: Double, columns: Int, poly: Bool, schedule: ObjectIdentifier?
+    }
+    private var key: Key?
+    private var schedule: EuclideousRestartScheduleSet?
+    private var slots: [EuclideousWalkLaneConfig??] = [nil, nil, nil, nil]
+    private(set) var buildCount = 0
+    private(set) var generation = 0   // moves whenever any input changes — a cheap "the lanes changed" stamp for caches built on these configs
+    func config(lane: Int, key k: Key, schedule s: EuclideousRestartScheduleSet?, build: () -> EuclideousWalkLaneConfig?) -> EuclideousWalkLaneConfig? {
+        if key != k { key = k; schedule = s; slots = [nil, nil, nil, nil]; generation &+= 1 }
+        guard lane >= 0, lane < slots.count else { buildCount += 1; return build() }
+        if let hit = slots[lane] { return hit }
+        buildCount += 1
+        let v = build()
+        slots[lane] = .some(v)
+        return v
+    }
+}
 final class EuclideousRiffReadoutCache {
     struct Key: Equatable {
         var buf: [Bool], n: Int, dir: EuclidDir, sub: Double, chains: EuclideousLaneRestartChains, spanBeats: Double, advanceStep: Bool

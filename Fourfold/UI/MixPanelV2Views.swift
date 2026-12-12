@@ -488,8 +488,9 @@ struct EuclideousMixV2StackAX: View {
     let notes: Bool
     let area: CGRect
     let input: EuclideousMixV2Input
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver   // BUG HUNT 2026-12-12: this timer only feeds a spoken label — it idles unless VoiceOver is running
     var body: some View {
-        TimelineView(.periodic(from: Date(), by: 0.25)) { tl in
+        TimelineView(.periodic(from: Date(), by: voiceOver ? 0.25 : 3600)) { tl in
             let ranks = euclideousMixV2PlayingRanks(notes: input.rolls.model.parts[2 * lane + (notes ? 1 : 0)], nowBeat: input.beatAt(tl.date))
             Color.clear.frame(width: area.width, height: area.height)
                 .accessibilityElement(children: .ignore)
