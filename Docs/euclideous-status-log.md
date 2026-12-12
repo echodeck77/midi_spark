@@ -13601,3 +13601,7 @@ the SHIFT badge moves left of the MAX chip.
   (`RankRolesRepeatTests`, `MuteRollDrumGhostTests.testStoredDrumRolesAreIgnoredByTheRouter`), 38 related classes (384 tests) green, iOS build green.
 - **Oracles.** Golden before (main) and after: IDENTICAL (36 documents, hash c7516abf33a968c2 both times — no golden document has a DRUM lane);
   `--golden --octaves-keep` vs golden-keep: IDENTICAL; Release `--alloc`: PASS, 0 allocations in 61 documents. Full suite: run once before landing (below).
+- **Rebased onto FASTER TESTS + FILL POOL (1e82f196).** FILL POOL had replaced the FILL 2ND path, so §1.1's role removal there fell away; the
+  KIT-side fill note FILL POOL tags as second drum gets kit rank 0 (only the normal second drum's pass entry marks a rank). Full suite after the
+  rebase: 3,214 tests, 0 failures (parallel -O run, ≈7 min).
+  After the rebase: golden + keep IDENTICAL, Release `--alloc` PASS (62 documents, 0). New `KitGridPlayTests.testFillPoolKitNotesCarryNoKitRank` (16 tests).

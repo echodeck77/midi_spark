@@ -247,6 +247,33 @@ final class KitGridPlayTests: XCTestCase {
         XCTAssertFalse(held.isEmpty)
         XCTAssertTrue(held.allSatisfy { $0.kitRank == 0 }, "§5.2 held-selector audition notes never mark")
     }
+    // §5.2 after the rebase onto FILL POOL: a drum fill's KIT-side pool note is filed under the KIT part (second drum) but is not a kit rank's — it carries
+    // kit rank 0, while the kit's own second drum outside the region still names its rank.
+    func testFillPoolKitNotesCarryNoKitRank() {
+        var l = EuclidLine(target: 0, pulses: 5, steps: 8, octave: 0, rate: .r1_8, useRiff: true, riffOn: true, sourceMode: .midi)
+        l.laneMode = .drum; l.ensureKitWalk()
+        l.drumNote = 36; l.drumPool = [60, 61, 62, 63, 64, 65, 66, 67]; l.drumPoolLit = lit([1, 2, 4, 5])
+        l.notesOn = true; l.swapOn = true; l.swapMode = .layer; l.swapHits = 2; l.swapOf = 3
+        l.riffOutMask = 0b0001; l.notesOutMask = 0b0010
+        l.fillOn = true; l.fillBars = [false, true] + [Bool](repeating: false, count: 14); l.fillDrumOrder = .run; l.fillHits = .build
+        l.fillLoop = 4; l.fillSpeed = 4
+        l.fillPool = [80, 81, 82, 83]; l.fillPoolSource = [.drum, .kit, .drum, .kit]
+        let router = Router(), e = KitEmitter(); var diag = KernelDiag()
+        let box = SnapshotBuilder.build(from: state(l)); let sr = 48_000.0, tempo = 120.0, frames: UInt32 = 512
+        var ts = 0.0, recs: [NoteRollRecord] = []
+        while ts * tempo / 60.0 / sr < 24 {
+            router.process(box: box, pool: NotePool(), playing: true, beatPos: ts * tempo / 60.0 / sr, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: e, diag: &diag)
+            recs += router.rollRing.drain(); ts += Double(frames)
+        }
+        let ons = recs.filter { !$0.isEnd && $0.outs != 0 }
+        let fillKit = ons.filter { $0.pitch == 81 || $0.pitch == 83 }
+        XCTAssertFalse(fillKit.isEmpty, "the fill's KIT-side notes play")
+        XCTAssertTrue(fillKit.allSatisfy { $0.kitRank == 0 }, "§5.2 a fill note never marks a kit rank")
+        let kitOwn = ons.filter { (60...67).contains(Int($0.pitch)) && $0.isSecondDrum }
+        XCTAssertFalse(kitOwn.isEmpty)
+        XCTAssertTrue(kitOwn.allSatisfy { [1, 2, 4, 5].contains(Int($0.kitRank)) && Int(l.drumPool![Int($0.kitRank) - 1]) == Int($0.pitch) },
+                      "outside the region each kit note names the lit rank it came from")
+    }
     private func state(_ l: EuclidLine) -> PluginState {
         var c = Machine(machineID: "gold", type: .euclid)
         c.paramsA.euclideousRiff = EuclideousRiff(steps: 8, ranks: [1, 2, 3, 4, 1, 2, 3, 4])
