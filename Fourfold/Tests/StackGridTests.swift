@@ -160,6 +160,12 @@ final class StackGridTests: XCTestCase {
             XCTAssertEqual(l.swapOffsetResolved, 0); XCTAssertNil(l.swapCustomResolved); XCTAssertEqual(l.swapCountResolved, .hits)
         }
         let drum = euclideousSetSessionMode(fresh, drum: true)
+        // the KIT grid starts EMPTY on a new session switched to DRUM (Paul 2026-12-12); one tap lights one drum
+        for (i, l) in drum.enumerated() {
+            XCTAssertEqual(l.drumPoolLitResolved(lane: i), Array(repeating: false, count: 8), "lane \(i + 1): no kit rank lit")
+            XCTAssertTrue(l.kitLitOrderResolved(lit: l.drumPoolLitResolved(lane: i)).isEmpty)
+        }
+        XCTAssertEqual(EuclidLine(noteSel: .low).drumPoolLitResolved(lane: 0).filter { $0 }.count, 1, "a lane that never stored its kit still has its one default rank lit")
         for l in drum { XCTAssertTrue(l.swapOnResolved && l.notesOnResolved, "switched to DRUM, PLAY KIT reads on"); XCTAssertEqual(l.swapModeResolved, .layer); XCTAssertEqual(l.swapHitsResolved, 3) }
         // the nil defaults are untouched: a lane that never stored the kit's settings reads as it always did
         let bare = EuclidLine(noteSel: .low)
