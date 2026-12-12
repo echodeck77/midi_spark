@@ -13482,3 +13482,18 @@ Paul: "Wouldn't rhythm make more sense to be separate from kit? D2 yes. … Shou
   count modes × resets, walk rows follow their chains), ResetsDrumModeTests; golden / keep / Release alloc and the full suite before landing (below).
 - **Sound changes (flagged):** drum lanes with a RHYTHM reset and no KIT reset now run the kit phrase on (was: restarted with the pattern); drum lanes with a
   stored RIFF unit read BAR; MISSES picks after a rhythm restart (bug fix); drum walks with lane resets (D2). No golden document has a DRUM lane.
+
+## ONE MUTED RULE (Paul 2026-12-12, "yes please" to the audit's recommendation) — branch `fix/output-muted-one-rule`
+
+**Asked:** "what does green and dotted mean on an emitter?" → an audit of the routed-muted look found the tabs disagreed on what "muted" means.
+- **Before:** MIX (emitters, wires, A–D circles), RATCH discs and the RIFF / NOTES / INPUTS / KIT output rows drew an output as muted when ANY of its 16 MUTE cells
+  was cleared (`hasMute`, Paul's 2026-11-07 EMITTER TOKEN call); the MUTE tab's own emitter and the CC tab only when ALL 16 were (`cells16 == 0`). A partial pattern
+  therefore showed dashed / never-flaring on MIX and RATCH while the output was still sounding on its set cells, and live on MUTE.
+- **Now:** ONE display rule, `EuclideousOutputMute.isFullyMuted` (all 16 cleared), read by every tab. A partial pattern draws live; the emitter flare and the wires
+  light only when a note really leaves (they are fed by the note roll's `outs`, which the Router's gate already filters). `hasMute` stays the ENGINE's
+  "must the gate run?" question only — no engine line changed, sound byte-identical.
+- **MIX emitter tap re-ruled to match the look** (`euclideousOutputMuteFullToggle`): fully muted → fully sounding; anything else (fully sounding OR partial, both
+  read live) → fully muted. Was: partial → fully sounding (which would now be a tap that visibly does nothing but wipes the pattern). Still one undo step.
+- **Proofs:** `EmitterTokenTests` (toggle re-pinned + `testAnOutputShowsMutedOnlyWhenEveryCellIsCleared`), `MixPanelV2Tests`; iOS build. No engine change ⇒ no golden / full suite.
+- **Left as found (reported to Paul, not asked for):** TEST / audition with a partial pattern is judged at the parked beat; alt-only or hold-dimmed routed-muted
+  circles compound to ≈19 % lane colour; routed-muted is the one routing look still lane-coloured after STYLE PASS 1; KIT HOLD ignores MUTE; the hidden per-lane mute.

@@ -34,7 +34,7 @@ struct EuclideousMixV2Input {
     var live: Bool
     var stripMode: EuclideousMixStripMode
     var toggleMode: EuclideousMixToggleMode
-    /// EMITTER TOKEN ferry (2026-11-07): is output A–D muted (its MUTE-tab gate has any cell cleared, `hasMute`)? Drives the emitter's muted look (§3.4), the wires' dashed/clipped look (§4.2) and the routing circles' routed-muted look (§2.3).
+    /// EMITTER TOKEN ferry (2026-11-07), ONE MUTED RULE (2026-12-12): is output A–D muted (EVERY MUTE-tab cell cleared, `isFullyMuted` — a partial pattern is live)? Drives the emitter's muted look (§3.4), the wires' dashed/clipped look (§4.2) and the routing circles' routed-muted look (§2.3).
     var outputMuted: [Bool] = [false, false, false, false]
     /// DRUM TEMPLATE ON HARMONY (2026-12-04): the session template's note set (nil ⇒ ALL NOTES). A drum pitch tile off this set draws dashed + dimmed (the "MIX glyph" off-template look).
     var drumTemplateSets: [[UInt8]?] = [nil, nil, nil, nil]   // DRUM KIT ferry: per lane
@@ -959,7 +959,7 @@ struct EuclideousOctaveBoxes: View {
 
 // MARK: - A–D
 
-/// EMITTER TOKEN ferry (2026-11-07) §2.3 / §6.2–6.3: the MIX A–D (22) and RIFF / NOTES OUT (28) routing circle IS the token — a part's choice of output keeps its lane colour (routed = lane ring + lane@20 % disc; not routed = #3A3E47 ring;
+/// EMITTER TOKEN ferry (2026-11-07) §2.3 / §6.2–6.3: the MIX A–D (22) and RIFF / NOTES OUT (28) routing circle IS the token — routed = the selected pair (#DFE3EA disc/ring, STYLE PASS 1 §3.4); not routed = control disc + #3A3E47 ring;
 /// routed to a MUTED output = lane ring @ 45 % dashed). `outputMuted` is that output's MUTE-tab state; it only shows while the circle is routed (§2.3). The old by-hand drawing is replaced by the shared token.
 struct EuclideousPartOutDiscArt: View {
     let letter: String

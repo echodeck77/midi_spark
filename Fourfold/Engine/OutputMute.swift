@@ -52,14 +52,21 @@ struct EuclideousOutputMute: Equatable {
         m.passes = up ? min(Self.maxPasses, passes &+ 1) : max(Self.minPasses, passes &- 1)
         return m
     }
-    /// This output has at least one muted cell (the Router's gate is skipped when no output does — byte-identical).
+    /// This output has at least one muted cell (the Router's gate is skipped when no output does — byte-identical). ENGINE question only — "must the gate run?".
+    /// What a DISPLAY shows as muted is `isFullyMuted`, never this.
     var hasMute: Bool { cells16 != 0xFFFF }
-    /// EMITTER TOKEN ferry §5.1: a MIX-emitter tap full-toggles the output — fully sounding (0xFFFF) ↔ fully muted (0x0000), leaving PASSES as it is. A partial MUTE-tab pattern reads as muted (`hasMute`) and a tap clears it to fully sounding.
+    /// ONE MUTED RULE (Paul 2026-12-12): an output SHOWS as muted — the dashed emitter, the dashed lane ring on a routing circle, the dashed wires, the CC park — only when
+    /// EVERY cell is cleared, i.e. nothing can sound on it. A partial pattern still sounds on its set cells, so it draws live and flares when a note really leaves (the flare
+    /// is fed by the note roll's own `outs`). Every tab reads THIS (MIX, RATCH, MUTE, CC, the RIFF / NOTES / KIT output rows) — before, MIX / RATCH / the routing circles
+    /// used "any cell cleared" and disagreed with the MUTE and CC tabs.
+    var isFullyMuted: Bool { cells16 == 0 }
+    /// EMITTER TOKEN ferry §5.1, re-ruled by ONE MUTED RULE (2026-12-12): a MIX-emitter tap full-toggles the output by what it SHOWS — fully muted (0x0000, the only
+    /// look that reads muted) → fully sounding (0xFFFF); anything else, a partial MUTE-tab pattern included (it reads live), → fully muted. PASSES is left as it is.
     func toggledFull() -> EuclideousOutputMute { var m = self; m.cells16 = euclideousOutputMuteFullToggle(cells16); return m }
 }
 
-/// §5.1 (pure, testable): fully sounding ⇄ fully muted. Anything not already fully sounding (partial OR fully muted) unmutes to fully sounding.
-func euclideousOutputMuteFullToggle(_ cells16: UInt16) -> UInt16 { cells16 == 0xFFFF ? 0x0000 : 0xFFFF }
+/// §5.1 (pure, testable): fully muted → fully sounding; anything that is not fully muted (fully sounding OR partial — both read live) → fully muted.
+func euclideousOutputMuteFullToggle(_ cells16: UInt16) -> UInt16 { cells16 == 0x0000 ? 0xFFFF : 0x0000 }
 extension EuclideousOutputMute: Codable {
     enum CodingKeys: String, CodingKey { case cells16, passes, muteUnit }
     /// Never throws on content: an unreadable key keeps its default, PASSES and the UNIT clamp. A pre-feature document has no

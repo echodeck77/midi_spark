@@ -206,7 +206,7 @@ struct EuclideousMutePanel: View {
     private func tile(_ o: Int) -> some View {
         let data = rows[o]
         let r = layout.tileRect(o)
-        let state = euclideousEmitterTokenEmitterState(muted: data.cells16 == 0, activity: data.flareActivity, anyRouted: data.anyRouted)
+        let state = euclideousEmitterTokenEmitterState(muted: data.cells16 == 0, activity: data.flareActivity, anyRouted: data.anyRouted)   // ONE MUTED RULE: all 16 cleared, the same test as `EuclideousOutputMute.isFullyMuted`
         let flare = data.flareLane >= 0 && data.flareLane < accents.count ? accents[data.flareLane] : .clear
         return Button { onCycleUnit(o) } label: {
             VStack(spacing: 3) {

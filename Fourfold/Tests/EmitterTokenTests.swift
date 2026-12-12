@@ -117,11 +117,22 @@ final class EmitterTokenTests: XCTestCase {
     func testTheMixTapFullToggle() {
         XCTAssertEqual(euclideousOutputMuteFullToggle(0xFFFF), 0x0000, "fully sounding → fully muted")
         XCTAssertEqual(euclideousOutputMuteFullToggle(0x0000), 0xFFFF, "fully muted → fully sounding")
-        XCTAssertEqual(euclideousOutputMuteFullToggle(0b1010_1010_1010_1010), 0xFFFF, "a partial MUTE-tab pattern unmutes to fully sounding")
+        XCTAssertEqual(euclideousOutputMuteFullToggle(0b1010_1010_1010_1010), 0x0000, "ONE MUTED RULE: a partial MUTE-tab pattern reads live, so the tap mutes it fully")
         var m = EuclideousOutputMute(cells16: 0b0000_1111_0000_1111, passes: 3)
-        XCTAssertTrue(m.hasMute)
-        m = m.toggledFull(); XCTAssertEqual(m.cells16, 0xFFFF); XCTAssertEqual(m.passes, 3, "the pass ladder is untouched"); XCTAssertFalse(m.hasMute)
-        m = m.toggledFull(); XCTAssertEqual(m.cells16, 0x0000, "a second tap mutes it fully"); XCTAssertTrue(m.hasMute)
+        XCTAssertTrue(m.hasMute); XCTAssertFalse(m.isFullyMuted, "partial: the engine gate runs, the displays show live")
+        m = m.toggledFull(); XCTAssertEqual(m.cells16, 0x0000); XCTAssertEqual(m.passes, 3, "the pass ladder is untouched"); XCTAssertTrue(m.isFullyMuted)
+        m = m.toggledFull(); XCTAssertEqual(m.cells16, 0xFFFF, "a second tap unmutes it fully"); XCTAssertFalse(m.hasMute); XCTAssertFalse(m.isFullyMuted)
+    }
+    /// ONE MUTED RULE (Paul 2026-12-12): a display shows an output as muted only when ALL 16 cells are cleared; one cleared cell is still live (it sounds on the other 15).
+    func testAnOutputShowsMutedOnlyWhenEveryCellIsCleared() {
+        XCTAssertFalse(EuclideousOutputMute().isFullyMuted)
+        XCTAssertFalse(EuclideousOutputMute(cells16: 0xFFFE).isFullyMuted, "one cell off is not muted")
+        XCTAssertFalse(EuclideousOutputMute(cells16: 0x0001).isFullyMuted, "one cell on is not muted")
+        XCTAssertTrue(EuclideousOutputMute(cells16: 0x0000).isFullyMuted)
+        let partial = EuclideousOutputMute(cells16: 0xFFFE)
+        XCTAssertEqual(euclideousEmitterTokenRoutingState(routed: true, outputMuted: partial.isFullyMuted), .routed, "a part routed to a partially muted output keeps the routed look")
+        XCTAssertEqual(euclideousEmitterTokenEmitterState(muted: partial.isFullyMuted, activity: 0.6, anyRouted: true), .playing(0.6), "and its emitter flares when a note leaves")
+        XCTAssertEqual(euclideousEmitterTokenRoutingState(routed: true, outputMuted: EuclideousOutputMute(cells16: 0).isFullyMuted), .routedMuted)
     }
     func testTheHoldThresholdIsTheSharedValue() {
         XCTAssertEqual(EuclideousRingPress.holdSeconds, 0.3, "the MIX emitter hold reuses the project's 300 ms hold convention")

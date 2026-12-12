@@ -3631,7 +3631,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             poolName: { n, pool in euclideousDisplayNoteName(UInt8(max(0, min(127, n))), source: noteSource, pool: pool.map { UInt8(max(0, min(127, $0))) }, keyRoot: keyRoot, keyType: keyType) },
             riffGlyphs: (0..<4).map { riffGlyph($0, $0 < lines.count ? lines[$0] : EuclidLine(noteSel: .all)) },
             rolls: rollLive, beatAt: { walkTagBeat(at: $0) }, clock: clock, live: pulseLive, stripMode: mixStripMode, toggleMode: mixToggleMode,
-            outputMuted: (0..<4).map { outputMutes[$0].hasMute },   // EMITTER TOKEN (2026-11-07): is output A–D muted (the MUTE tab has gated any of it)
+            outputMuted: (0..<4).map { outputMutes[$0].isFullyMuted },   // ONE MUTED RULE (2026-12-12): output A–D shows muted only when ALL 16 MUTE cells are cleared (`isFullyMuted`)
             drumTemplateSets: (0..<4).map { laneTemplateSet($0) },   // DRUM KIT ferry: each lane's own template filter for the MIX pitch tiles' off-template look
             drumTemplates: (0..<4).map { laneKitTemplate($0) },   // DRUM KIT TAB: the second drum's pool readers follow the KIT's template
             kitTemplateSets: (0..<4).map { laneKitTemplateSet($0) },
@@ -7870,7 +7870,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func partOutputToggles(_ idx: Int, accent: Color, mask: UInt8, label: String, write: @escaping (inout EuclidLine, Int) -> Void) -> some View {
         HStack(spacing: 4) {
             ForEach(0..<4, id: \.self) { o in
-                partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: label, outputMuted: outputMutes[o].hasMute) {
+                partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: label, outputMuted: outputMutes[o].isFullyMuted) {
                     editStep(idx, true) { write(&$0, o) }
                 }
             }
@@ -9470,7 +9470,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .frame(width: L.label.width, height: L.label.height, alignment: .leading).accessibilityHidden(true)
             HStack(spacing: L.discGap) {
                 ForEach(0..<4, id: \.self) { o in
-                    partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: "Output", diameter: L.disc, outputMuted: outputMutes[o].hasMute) {
+                    partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: "Output", diameter: L.disc, outputMuted: outputMutes[o].isFullyMuted) {
                         editStep(idx, true) { euclideousPartOutToggle(&$0, lane: idx, notes: notes, output: o) }
                     }
                 }
@@ -10214,7 +10214,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 Spacer().frame(width: L.outLabelGap)
                 HStack(spacing: L.tokenGap) {
                     ForEach(0..<4, id: \.self) { o in
-                        partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: "Output", diameter: L.token, outputMuted: outputMutes[o].hasMute) {
+                        partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: "Output", diameter: L.token, outputMuted: outputMutes[o].isFullyMuted) {
                             editStep(idx, true) { write(&$0, o) }
                         }.frame(width: L.token, height: L.token)
                     }
@@ -10701,7 +10701,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 Spacer().frame(width: L.labelGap)
                 HStack(spacing: L.tokenGap) {
                     ForEach(0..<4, id: \.self) { o in
-                        partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: voLabel, diameter: L.disc, outputMuted: outputMutes[o].hasMute) {
+                        partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: voLabel, diameter: L.disc, outputMuted: outputMutes[o].isFullyMuted) {
                             editStep(idx, true) { write(&$0, o) }
                         }.frame(width: L.token)
                     }
@@ -13807,13 +13807,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     if let x = ratchExpanded {
                         // RATCH EXPAND §5: one emitter fills the panel — the A–D column switches which, the config button (and the strip's own) collapses back
                         EmitterRatchetExpandedView(output: x, bodySize: CGSize(width: width, height: height), portrait: portrait,
-                                                   ratchets: emitterRatchets, accents: laneAccents, outputMuted: (0..<4).map { outputMutes[$0].hasMute }, counts: counts, playing: pulseLive, pulseScale: euclideousPulseScale(level: pulseLevel),
+                                                   ratchets: emitterRatchets, accents: laneAccents, outputMuted: (0..<4).map { outputMutes[$0].isFullyMuted }, counts: counts, playing: pulseLive, pulseScale: euclideousPulseScale(level: pulseLevel),
                                                    strikes: strikesFeed, live: emitterLive, onEdit: onEditEmitterRatchet, onDragEnd: onEmitterRatchetDragEnd,
                                                    onSwitch: { ratchExpanded = $0 }, onCollapse: { withAnimation(.easeInOut(duration: 0.15)) { ratchExpanded = nil } })
                             .transition(.opacity)
                     } else {
                         let layout = emitterRatchetLayout(bodySize: CGSize(width: width, height: height), portrait: portrait, cellCount: emitterRatchetCollapsedFields.count, config: true, stripHeight: 26, chipGroupW: 126)   // RATCH v2 §5.3/§5.4
-                        EuclideousRatchetPanel(layout: layout, ratchets: emitterRatchets, accents: laneAccents, outputMuted: (0..<4).map { outputMutes[$0].hasMute }, counts: counts, playing: pulseLive, pulseScale: euclideousPulseScale(level: pulseLevel),
+                        EuclideousRatchetPanel(layout: layout, ratchets: emitterRatchets, accents: laneAccents, outputMuted: (0..<4).map { outputMutes[$0].isFullyMuted }, counts: counts, playing: pulseLive, pulseScale: euclideousPulseScale(level: pulseLevel),
                                                strikes: strikesFeed, live: emitterLive, onEdit: onEditEmitterRatchet, onDragEnd: onEmitterRatchetDragEnd,
                                                expandedOutput: nil, onConfig: { out in withAnimation(.easeInOut(duration: 0.15)) { ratchExpanded = out } })
                             .transition(.opacity)
@@ -13912,11 +13912,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     if let k = ccExpanded {
                         EuclideousCCExpandedView(slot: k, bodySize: CGSize(width: width, height: height), ccs: emitterCCs, trace: traces[k], driverLane: drivers[k], laneColours: laneCols,
                                                  laneLines: (0..<4).map { $0 < lines.count ? lines[$0] : EuclidLine() }, laneBeat: { lanesMusicalBeat(real: walkTagBeat(at: $0)) }, playhead: playhead, playing: pulseLive,
-                                                 outputMuted: outputMutes[(k / EmitterCCSet.slotsPerEmitter) % 4].cells16 == 0,
+                                                 outputMuted: outputMutes[(k / EmitterCCSet.slotsPerEmitter) % 4].isFullyMuted,
                                                  onEdit: onEditEmitterCC, onCollapse: { withAnimation(.easeInOut(duration: 0.15)) { ccExpanded = nil } })
                             .transition(.opacity)
                     } else {
-                        EuclideousCCRowsPanel(bodySize: CGSize(width: width, height: height), ccs: emitterCCs, traces: traces, drivers: drivers, laneColours: laneCols, outputFullyMuted: (0..<4).map { outputMutes[$0].cells16 == 0 }, playhead: playhead, playing: pulseLive,
+                        EuclideousCCRowsPanel(bodySize: CGSize(width: width, height: height), ccs: emitterCCs, traces: traces, drivers: drivers, laneColours: laneCols, outputFullyMuted: (0..<4).map { outputMutes[$0].isFullyMuted }, playhead: playhead, playing: pulseLive,
                                               onExpand: { k in withAnimation(.easeInOut(duration: 0.15)) { ccExpanded = k } },
                                               onToggle: { k in onEditEmitterCC(true) { $0[k].on.toggle() } })   // CC tab (Paul 2026-11-15): tap toggles on/off, long press opens the edit
                             .transition(.opacity)
