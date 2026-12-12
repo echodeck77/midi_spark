@@ -260,8 +260,9 @@ func euclideousStackGridLayout(box: CGSize) -> EuclideousStackGridLayout {
 enum EuclideousRiffPanelTab: Int, CaseIterable, Equatable {
     case riff = 0, stack = 1, drum = 2   // DRUM GRID (2026-12-01): the third grid-panel tab — four XY pads
     case velocity = 3                    // VELOCITY GRID ferry (2026-12-08) §4.1: the session velocity grid (both modes)
-    /// HEADER MODE (Paul 2026-12-06): the grid opens on the STACK view (KIT in a drum session) — was `.riff`.
-    static let opening: EuclideousRiffPanelTab = .stack
+    /// OPENING VIEW (Paul 2026-12-12): a MELODIC session's grid opens on RIFF, a DRUM session's on KIT (`.stack`'s drum name).
+    /// (HEADER MODE 2026-12-06 opened both on `.stack`; RIFF was the opening view before that.)
+    static func opening(drum: Bool) -> EuclideousRiffPanelTab { drum ? .stack : .riff }
     var label: String { label(drum: false) }
     var spoken: String { spoken(drum: false) }
     /// HEADER MODE (Paul 2026-12-06): in a DRUM session RIFF reads VELOCITY (the walk picks a velocity-ramp rung) and STACK reads KIT
@@ -271,6 +272,12 @@ enum EuclideousRiffPanelTab: Int, CaseIterable, Equatable {
     func spoken(drum: Bool) -> String { switch self { case .riff: return "Riff"; case .velocity: return "Velocity and gate"; case .stack: return drum ? "Kit" : "Stack"; case .drum: return "Drum" } }
     /// VELOCITY GRID §4.1/§4.5: DRUM mode doesn't show the riff — a stray RIFF reads as VELOCITY there.
     func resolved(drum: Bool) -> EuclideousRiffPanelTab { drum && self == .riff ? .velocity : self }
+}
+/// OPENING VIEW (Paul 2026-12-12): what the page shows when the session's mode CHANGES — the header's MELODIC | DRUM switch, an undo of it,
+/// a loaded session of the other mode — which is the view a new session of that mode opens on: the POOL tab and the mode's own grid
+/// (RIFF for MELODIC, KIT for DRUM). The ONE answer for the page's two `@State` defaults and its mode-change handler. View state only.
+func euclideousSessionModeOpeningView(drum: Bool) -> (tab: EuclideousPageTab, grid: EuclideousRiffPanelTab) {
+    (tab: .opening, grid: .opening(drum: drum))
 }
 /// HEADER MODE (Paul 2026-12-06): the DRUM grid (the four XY pads) is DEV-only — its tab shows in the DEBUG build, never in release
 /// (the same convention as the reel and the emitter VEL tab). Its engine and saved pad values are untouched.

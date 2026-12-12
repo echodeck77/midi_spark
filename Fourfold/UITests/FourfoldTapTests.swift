@@ -39,17 +39,43 @@ final class FourfoldTapTests: XCTestCase {
     //  testThePlayRiffAndPlayStackButtonsSwitchTheirPartsAndUndo below — a redundant tile test added during the
     //  toggle-regression fix was removed; that existing test is the regression guard.)
 
-    /// STACK GRID (2026-11-08): the riff panel's header switch shows RIFF and STACK, STACK selected on a fresh launch (HEADER MODE 2026-12-06; was RIFF) and no DRUM grid in release; there is no POLY option (the debug `--poly-control` flag brings the old segment back for the POLY tests below) and no riff boxes.
+    /// STACK GRID (2026-11-08): the riff panel's header switch shows RIFF and STACK, RIFF selected on a fresh launch (OPENING VIEW, Paul 2026-12-12; STACK from HEADER MODE 2026-12-06 until then) and no DRUM grid in release; there is no POLY option (the debug `--poly-control` flag brings the old segment back for the POLY tests below) and no riff boxes.
     func testTheRiffPanelHasARiffStackSwitchAndNoPoly() {
         let app = XCUIApplication.fresh(riffGrid: false)
         let riff = app.buttons["Riff"], stack = app.buttons["Stack"]
         need(riff, "the RIFF segment"); need(stack, "the STACK segment")
-        XCTAssertTrue(stack.isSelected, "STACK is the default (HEADER MODE 2026-12-06)"); XCTAssertFalse(riff.isSelected)
-        riff.tap(); XCTAssertTrue(app.buttons["Riff"].isSelected)
+        XCTAssertTrue(riff.isSelected, "RIFF is the opening grid of a MELODIC session (OPENING VIEW 2026-12-12)"); XCTAssertFalse(stack.isSelected)
         XCTAssertFalse(app.buttons["Poly"].exists, "there is no POLY option"); XCTAssertFalse(app.buttons["Mono"].exists, "MONO is RIFF now")
         XCTAssertEqual(app.els(prefix: "Riff 1").count, 0, "the four riff boxes are gone")
         stack.tap(); XCTAssertTrue(app.buttons["Stack"].isSelected); XCTAssertFalse(app.buttons["Riff"].isSelected)
         app.buttons["Riff"].tap(); XCTAssertTrue(app.buttons["Riff"].isSelected)
+    }
+    /// OPENING VIEW (Paul 2026-12-12): a new session opens on the POOL tab and the RIFF grid; switching the session to DRUM shows POOL and the
+    /// KIT grid whatever was open, and switching back to MELODIC shows POOL and the RIFF grid again.
+    func testAModeSwitchShowsPoolAndTheModesOwnGrid() {
+        let app = XCUIApplication.fresh(riffGrid: false)
+        func tab(_ name: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ", ")).firstMatch }
+        /// The strip's POOL tab: "Pool, nothing set" / "Pool, lanes 1 and 2 set" — the MELODIC cards carry their own "Pool, lane 1" labels.
+        func pool() -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Pool, ' AND label ENDSWITH ' set'")).firstMatch }
+        func mode(_ name: String) -> XCUIElement {
+            let sw = app.descendants(matching: .any).matching(identifier: "Instrument mode").firstMatch
+            return sw.waitForExistence(timeout: 3) ? sw.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch : app.buttons[name].firstMatch
+        }
+        need(app.buttons["Riff"], "the RIFF segment")
+        XCTAssertTrue(app.buttons["Riff"].isSelected, "a new session shows the RIFF grid"); XCTAssertTrue(need(pool(), "the POOL tab").isSelected, "a new session shows the POOL tab")
+        tab("Euclid").tap(); app.buttons["Stack"].tap()
+        XCTAssertTrue(tab("Euclid").isSelected); XCTAssertTrue(app.buttons["Stack"].isSelected)
+        need(mode("Drum"), "the DRUM segment").tap()
+        need(app.buttons["Kit"], "the KIT grid segment")
+        XCTAssertTrue(app.buttons["Kit"].isSelected, "DRUM shows the KIT grid"); XCTAssertTrue(pool().isSelected, "DRUM shows the POOL tab")
+        tab("Euclid").tap(); app.buttons["Velocity and gate"].tap()
+        XCTAssertTrue(tab("Euclid").isSelected); XCTAssertTrue(app.buttons["Velocity and gate"].isSelected)
+        mode("Melodic").tap()
+        need(app.buttons["Riff"], "the RIFF segment again")
+        XCTAssertTrue(app.buttons["Riff"].isSelected, "MELODIC shows the RIFF grid"); XCTAssertTrue(pool().isSelected, "MELODIC shows the POOL tab")
+        mode("Drum").tap()
+        need(app.buttons["Kit"], "the KIT grid segment again")
+        XCTAssertTrue(app.buttons["Kit"].isSelected, "DRUM opens on KIT again, not the VEL/GATE grid it was left on"); XCTAssertTrue(pool().isSelected)
     }
     /// STACK GRID (2026-11-08): the grid's cells are the NOTES selection — a tap on lane 1's rank 3 cell turns it on (and the NOTES keys show it lit), a tap on that NOTES key turns it off and the cell shows off; one tap each way is one undo step.
     func testAStackGridCellAndTheNotesKeyAreOneSelection() {

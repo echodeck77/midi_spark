@@ -9,8 +9,9 @@ extension XCUIApplication {
     /// Every element whose label starts with `prefix` (lane tabs: "Riff, ", "Notes, " …; four lanes → four matches, in lane order).
     func els(prefix: String) -> XCUIElementQuery { descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)) }
     /// A fresh launch on the factory document (the app restores its last session otherwise).
-    /// HEADER MODE (2026-12-06): the grid panel opens on STACK now; `riffGrid` (default true) taps RIFF after launch so the tests
-    /// written against the RIFF-first grid keep their starting state. Pass false to see the real opening view.
+    /// OPENING VIEW (2026-12-12): the grid panel opens on RIFF again (it opened on STACK from HEADER MODE 2026-12-06 until then);
+    /// `riffGrid` (default true) still taps RIFF after launch — a no-op now — so the tests keep their starting state whatever the
+    /// opening view becomes. Pass false to see the real opening view.
     static func fresh(_ extra: [String] = [], riffGrid: Bool = true) -> XCUIApplication {
         let app = XCUIApplication(); app.launchArguments = ["--fresh"] + extra; app.launch()
         if riffGrid { let r = app.buttons["Riff"].firstMatch; if r.waitForExistence(timeout: 5) { r.tap() } }

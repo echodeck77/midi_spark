@@ -1747,11 +1747,13 @@ struct EuclideousPage: View {
     // FOUR RIFFS (restored 2026-10-18): a long press on a riff tab opens COPY/PASTE/CLEAR for that tab;
     // `riffClipboard` is the one-slot clipboard it shares across all four tabs.
     @State private var riffTabMenuLane: Int? = nil
-    /// STACK GRID ferry (2026-11-08): which of the riff panel's two views shows — RIFF by default, never saved, never an undo step.
-    /// VELOCITY GRID §4.1 (2026-12-08): "the panel remembers its tab per mode" — one remembered tab for MELODIC, one for DRUM (it was ONE
-    /// shared tab); everything reads and writes `riffPanelTab`, which picks the session's. DRUM never shows RIFF (`resolved(drum:)`).
-    @State private var riffPanelTabMelodic: EuclideousRiffPanelTab = .opening
-    @State private var riffPanelTabDrum: EuclideousRiffPanelTab = .opening
+    /// STACK GRID ferry (2026-11-08): which of the riff panel's views shows — never saved, never an undo step.
+    /// VELOCITY GRID §4.1 (2026-12-08): one store for MELODIC, one for DRUM; everything reads and writes `riffPanelTab`, which picks the
+    /// session's. DRUM never shows RIFF (`resolved(drum:)`).
+    /// OPENING VIEW (Paul 2026-12-12): MELODIC opens on RIFF, DRUM on KIT, and a mode change puts the page back on that mode's opening
+    /// view (`euclideousSessionModeOpeningView`, in the `.onChange` of the session mode) — so a mode no longer keeps its last grid.
+    @State private var riffPanelTabMelodic: EuclideousRiffPanelTab = .opening(drum: false)
+    @State private var riffPanelTabDrum: EuclideousRiffPanelTab = .opening(drum: true)
     private var riffPanelTab: EuclideousRiffPanelTab {
         get { sessionDrum ? riffPanelTabDrum.resolved(drum: true) : riffPanelTabMelodic }
         nonmutating set { if sessionDrum { riffPanelTabDrum = newValue.resolved(drum: true) } else { riffPanelTabMelodic = newValue } }
@@ -1988,10 +1990,14 @@ struct EuclideousPage: View {
                     .onChange(of: historyEpoch) { _ in euclideousRandomHistoryMoved(); drumHoldResetAll() }   // DRUM HOLD AND KIT TRIM §1.4: a session load (or undo / redo) ends every hold
                     .onChange(of: pendingRolls) { _ in euclideousRandomReconcile() }
                     .onChange(of: lines) { _ in euclideousRandomReconcile() }
-                    .onChange(of: euclideousSessionIsDrum(lines)) { drum in   // RELEASE TABS: leave a tab the strip no longer shows (ALT when the session turns DRUM in release)
+                    .onChange(of: euclideousSessionIsDrum(lines)) { drum in
                         drumHoldResetAll()   // DRUM HOLD AND KIT TRIM §1.4 / §3.1: a mode change ends every hold and puts the KIT section back on NOTE
-                        let t = euclideousVisiblePageTab(pageTab, drum: drum, order: euclideousLaneStripOrder(drum: drum))
-                        if t != pageTab { closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = t }   // review 2026-12-10: close what a tab change closes
+                        // OPENING VIEW (Paul 2026-12-12): a mode change shows the mode's opening view — the POOL tab and its own grid (RIFF / KIT).
+                        // (This covers RELEASE TABS' fallback too: POOL is on every strip, so no hidden tab — ALT in a release DRUM session — stays open.)
+                        let open = euclideousSessionModeOpeningView(drum: drum)
+                        if open.tab != pageTab { closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = open.tab }   // review 2026-12-10: close what a tab change closes
+                        if drum { riffPanelTabDrum = open.grid } else { riffPanelTabMelodic = open.grid }
+                        riffDragLastCell = nil   // as a grid-tab tap does
                     }
                     // §1.4: the view closing (or the host tearing it down) ends random mode as if finished,
                     // keeping whatever's currently playing — the same path the dice-off tap uses.

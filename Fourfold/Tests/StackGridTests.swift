@@ -148,15 +148,37 @@ final class StackGridTests: XCTestCase {
         XCTAssertEqual(euclideousStackAxisSpec(.top).topKind, 2, "TOP is the NOTES key's TOP box"); XCTAssertEqual(euclideousStackAxisSpec(.topMinus1).topKind, 3); XCTAssertEqual(euclideousStackAxisSpec(.topMinus2).topKind, 4)
         for row in [EuclideousStackRow.top, .topMinus1, .topMinus2] { XCTAssertEqual(euclideousStackAxisSpec(row).name, "", "the label alone, no second line") }
     }
-    func testTheHeaderSwitchIsRiffThenStackThenDrumAndOpensOnStack() {
-        // DRUM GRID (2026-12-01) added the DRUM tab; HEADER MODE (Paul 2026-12-06): it opens on STACK (KIT in a drum session) and DRUM is dev-only.
+    func testTheHeaderSwitchIsRiffThenStackThenDrumAndOpensOnRiffOrKit() {
+        // DRUM GRID (2026-12-01) added the DRUM tab (dev-only since HEADER MODE 2026-12-06); OPENING VIEW (Paul 2026-12-12): MELODIC opens on RIFF, DRUM on KIT.
         // VELOCITY GRID (2026-12-08) §4.1: VELOCITY is its own tab (code .velocity); MELODIC RIFF · VELOCITY · STACK, DRUM VELOCITY · KIT.
-        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label }, ["RIFF", "STACK", "DRUM", "VEL/GATE"]); XCTAssertEqual(EuclideousRiffPanelTab.opening, .stack)
+        XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label }, ["RIFF", "STACK", "DRUM", "VEL/GATE"]); XCTAssertEqual(EuclideousRiffPanelTab.opening(drum: false), .riff); XCTAssertEqual(EuclideousRiffPanelTab.opening(drum: true), .stack)
         XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken }, ["Riff", "Stack", "Drum", "Velocity and gate"])
         XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.label(drum: true) }, ["RIFF", "KIT", "DRUM", "VEL/GATE"], "a drum session renames STACK")
         XCTAssertEqual(EuclideousRiffPanelTab.allCases.map { $0.spoken(drum: true) }, ["Riff", "Kit", "Drum", "Velocity and gate"])
         XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: false), [.riff, .stack, .velocity], "release: no DRUM grid; VEL/GATE last")
         XCTAssertEqual(euclideousRiffPanelTabs(drumGridVisible: true), [.riff, .stack, .drum, .velocity], "dev build: the DRUM grid, VEL/GATE still last")
+    }
+    /// OPENING VIEW (Paul 2026-12-12): a new session shows the RIFF grid (MELODIC) and the POOL tab; a mode change shows the new mode's
+    /// opening view — POOL and the mode's own grid, RIFF or KIT. The opening grid and tab are on the mode's own lists in both builds.
+    func testAModeOpensOnPoolAndItsOwnGrid() {
+        let m = euclideousSessionModeOpeningView(drum: false), d = euclideousSessionModeOpeningView(drum: true)
+        XCTAssertEqual(m.tab, .pool); XCTAssertEqual(d.tab, .pool)
+        XCTAssertEqual(m.grid, .riff); XCTAssertEqual(m.grid.label(drum: false), "RIFF")
+        XCTAssertEqual(d.grid, .stack); XCTAssertEqual(d.grid.label(drum: true), "KIT")
+        for drum in [false, true] {
+            let v = euclideousSessionModeOpeningView(drum: drum)
+            XCTAssertEqual(v.grid, EuclideousRiffPanelTab.opening(drum: drum)); XCTAssertEqual(v.tab, EuclideousPageTab.opening)
+            XCTAssertEqual(v.grid.resolved(drum: drum), v.grid, "the opening grid is one the mode shows as itself")
+            for dev in [false, true] {
+                XCTAssertTrue(euclideousRiffPanelTabs(drum: drum, drumGridVisible: dev).contains(v.grid))
+                XCTAssertEqual(euclideousRiffPanelTabs(drum: drum, drumGridVisible: dev).first, v.grid, "the opening grid is the header's first segment")
+                XCTAssertEqual(euclideousLaneStripOrder(answerVisible: false, drum: drum, mixVisible: dev, drumAltVisible: dev).first, v.tab, "POOL is the strip's first tab")
+            }
+        }
+        // the page's two stores start there and its mode-change handler asks the one function (source tripwire — the view has no unit-test reach)
+        let src = try! String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/StackGridTests.swift", with: "UI/EuclideousPage.swift"))
+        XCTAssertTrue(src.contains("riffPanelTabMelodic: EuclideousRiffPanelTab = .opening(drum: false)") && src.contains("riffPanelTabDrum: EuclideousRiffPanelTab = .opening(drum: true)"))
+        XCTAssertTrue(src.contains("let open = euclideousSessionModeOpeningView(drum: drum)"))
     }
     func testTheNotesTabIsCalledStackInTheTabStrip() {
         XCTAssertEqual(EuclideousPageTab.notes.label, "STACK"); XCTAssertEqual(EuclideousPageTab.notes.spokenName, "Stack")

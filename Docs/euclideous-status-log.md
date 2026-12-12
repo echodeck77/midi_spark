@@ -13683,3 +13683,17 @@ Paul delivered `fourfold-brand-tilt.zip` (the Tilt mark, ratified 2026-12-12, re
 - Review findings given to Paul, not acted on (his call): cyan and green are far dimmer than coral and amber (cyan's main face `#204557` is
   1.8:1 on the ground; green has no bright face); the fold gaps fall under 1 px below ~180 px; no Icon Composer `.icon` file exists (iOS 26
   treats the flat PNG itself); the mark and lockups are not used anywhere in the app or guide.
+
+## OPENING VIEW (Paul 2026-12-12, branch `feature/opening-view`)
+Paul: "ensure that on a new session riff grid is shown by default on melodic mode. When switching to drum mode ensure that the drum grid is
+default. The default tab in each of these modes should be pool."
+- **The grid opens per mode:** `EuclideousRiffPanelTab.opening(drum:)` — RIFF for MELODIC (it was STACK since HEADER MODE 2026-12-06), KIT for
+  DRUM (unchanged). The page tab's opening was already POOL.
+- **A mode change shows the mode's opening view:** `euclideousSessionModeOpeningView(drum:)` (StackGrid.swift) is the ONE answer — POOL and the
+  mode's own grid — read by the page's two `@State` defaults and by its `.onChange` of the session mode (EuclideousPage.swift), which now
+  sets the page tab to POOL and the new mode's grid on every change: the header switch, an undo / redo of it, a loaded session of the other mode.
+  This REPLACES VELOCITY GRID §4.1's "the panel remembers its tab per mode" (the two stores stay; each is reset when its mode is entered) and
+  covers RELEASE TABS' hidden-tab fallback (POOL is on every strip). "Drum grid" read as the KIT grid (the dev-only DRUM pads grid is not in release).
+- Tests: `StackGridTests.testAModeOpensOnPoolAndItsOwnGrid` (+ the renamed header-switch test); UI `FourfoldTapTests.testAModeSwitchShowsPoolAndTheModesOwnGrid`
+  and the updated `testTheRiffPanelHasARiffStackSwitchAndNoPoly`, run on the 11-inch iPad Air simulator. View state only — no engine, document or undo change.
+- Guide: two reference sentences (MELODIC | DRUM, Grid panel) say what a switch and a new session show.
