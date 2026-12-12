@@ -28,7 +28,7 @@ final class KitTrimCardTests: XCTestCase {
         let reset = Self.body(of: "drumHoldResetAll", in: src)
         XCTAssertTrue(reset.contains("kitTrimLit = [false, false, false, false]"), "back to NOTE")
         XCTAssertTrue(Self.body(of: "closeTabScopedPickers", in: src).contains("drumHoldResetAll()"), "tab change")
-        XCTAssertTrue(src.contains(".onChange(of: euclideousSessionIsDrum(lines)) { drum in   // RELEASE TABS: leave a tab the strip no longer shows (ALT when the session turns DRUM in release)\n                        drumHoldResetAll()"), "mode change")
+        XCTAssertTrue(src.contains(".onChange(of: euclideousSessionIsDrum(lines)) { drum in\n                        drumHoldResetAll()"), "mode change")   // OPENING VIEW (2026-12-12) moved the line's comment; the call is what matters
         XCTAssertTrue(src.contains("euclideousRandomHistoryMoved(); drumHoldResetAll()"), "session load")
         let sw = Self.body(of: "kitTrimSwitch", in: src)
         XCTAssertTrue(sw.contains("\"NOTE\"") && sw.contains("\"VEL\"") && sw.contains("0xECECEE") && sw.contains("0x151518") && sw.contains("0xC9CAD0") && sw.contains("0x202125"))
