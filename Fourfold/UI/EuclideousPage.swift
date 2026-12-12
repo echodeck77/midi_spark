@@ -1233,6 +1233,10 @@ struct EuclideousPage: View {
     enum EuclideousChainKind: Equatable { case order, voices, spread }
     struct NotesChainPopupTarget: Equatable { var lane: Int; var kind: EuclideousChainKind; var chip: Int }
     @State private var notesRepeatPopup: Int? = nil                     // §A3: the open REPEAT pop-up's lane (Amendment 1 — replaces the × mode's `notesXLane`)
+    @State private var fillPoolPopup: Int? = nil                        // FILL POOL §4 (2026-12-12): the open POOL pop-up's lane (card-body scoped, like the RANKS pop-up)
+    @State private var fillPoolScrub: (row: Int, start: Int, note: Int, wrote: Bool)? = nil   // §4.4 the value box being dragged (its touch-down note, the note shown, whether it has written)
+    @State private var fillPoolRepeat = 0                               // §4.4 a held chevron counts from its own running note
+    @State private var fillPoolTask: Task<Void, Never>? = nil           // §4.4 the chevron's hold-repeat
     @State private var notesChainPopup: NotesChainPopupTarget? = nil    // §7: the open ORDER / VOICES / SPREAD pop-up
     @State private var notesShiftPopup: Int? = nil                      // §8: the open SHIFT pop-up's lane (retired by §A5.4 — folded into the ORDER pop-up; the mount stays for §0.2)
     @State private var scheduleHolder = EuclideousScheduleHolder()   // RESTART UNITS: the lanes' restart schedule, rebuilt only when the lines, the host bar or the walk's width change
@@ -2082,6 +2086,11 @@ struct EuclideousPage: View {
                     Color.clear.contentShape(Rectangle()).ignoresSafeArea().onTapGesture { notesRepeatPopup = nil }.zIndex(4)
                     notesRepeatPopupCard(lane, page: pageGeometry(box).page).zIndex(5)
                 }
+                // FILL POOL §4.1 (2026-12-12): the POOL pop-up — over the lane card's body in the RANKS pop-up's frame, no dark scrim; the close button or a tap outside closes it.
+                if let lane = fillPoolPopup, lane >= 0, lane < lines.count, lines[lane].laneModeResolved == .drum {
+                    Color.clear.contentShape(Rectangle()).ignoresSafeArea().onTapGesture { fillPoolClose() }.zIndex(4)
+                    EuclideousStackBreak { AnyView(fillPoolPopupCard(lane, body: fillPoolPopupBody(box, lane: lane, compact: compact))) }.zIndex(5)
+                }
                 // PLAY AS ROWS (2026-11-11 / amend 1 §A5): the ORDER/VOICES/SPREAD pop-up, now card-body scoped (no dark scrim; a tap outside closes it).
                 if let t = notesChainPopup {
                     Color.clear.contentShape(Rectangle()).ignoresSafeArea().onTapGesture { notesChainPopup = nil }.zIndex(4)
@@ -2696,6 +2705,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         drumPoolPicked.removeAll()   // DRUM POOL §1.3: the picked POOL cell is view state — back to DRUM when the tab changes
         drumVelOpen = [0, 0, 0, 0]; drumGateOpen = [0, 0, 0, 0]   // ONE WALK OPEN (Paul 2026-12-10): VELOCITY / GATE always reopen on the levels, every walk closed
         drumHoldResetAll()   // DRUM HOLD AND KIT TRIM §1.4 / §3.1: a tab change ends every hold and puts the KIT section back on NOTE
+        fillPoolPopup = nil; fillPoolCancelRepeat()   // FILL POOL §4.1: the POOL pop-up belongs to the FILL tab
     }
     private func selectPageTab(_ tapped: EuclideousPageTab) {
         if harmonyOpen { closeHarmony() }   // HARMONY §4.2: a tab-strip tap closes the page, then does what it normally does
@@ -2967,6 +2977,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         harmonyOpen = false; harmonyPopover = .none   // HARMONY: one overlay at a time (§4.1)
         playAsPopup = nil         // PLAY AS SEQUENCE (2026-11-08): the same
         notesChainPopup = nil; notesShiftPopup = nil; notesRepeatPopup = nil   // PLAY AS ROWS (2026-11-11 / amend 1): the ORDER/VOICES/SPREAD, SHIFT and REPEAT pop-ups
+        fillPoolPopup = nil       // FILL POOL §4.1: the POOL pop-up is one overlay at a time too
         commitOpenKitName(); kitEditor = nil; kitEditorIsDrumPicker = false; kitTemplatePickerOpen = false           // KIT SOURCE (§4.1): the same; KIT EDITOR V2 §2.1 commits a typed name first
         kitPickerLane = nil   // KIT CARD V2 §4.2: the standalone picker is one overlay at a time too
         helpOpen = false      // HELP (2026-12-03): the web-view overlay is one overlay at a time too
@@ -5737,7 +5748,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // Frames/texts/looks are the pure FillTabV2.swift; the per-bar notes are euclideousFillRollBar (Router-equal, FillRouterTests).
     private func fillBlockV2(_ idx: Int, _ line: EuclidLine, _ accent: Color, box: CGSize) -> AnyView {
         let loop = line.fillLoopResolved
-        let L = euclideousFillTabV2Layout(box: box, loop: loop)
+        let L = euclideousFillTabV2Layout(box: box, loop: loop, drum: line.laneModeResolved == .drum)   // FILL POOL §3.2/§3.5: a DRUM lane's row 3 is POOL + LAND, and BREAK takes column 4
         return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
             self.fillV2Content(idx: idx, line: line, accent: accent, box: box, L: L, loop: loop, date: tl.date)
         })
@@ -5775,13 +5786,25 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // FILL · DRUMS §4: the drum fill's own inputs must re-key the roll prediction (the drum path reads these, the melodic one ignores them).
         mix(line.laneModeResolved == .drum ? 1 : 0); mix(Int(line.fillDrumsResolved.rawValue)); mix(euclideousFillDrumOrderIndex(line.fillDrumOrderResolved))
         mix(Int(line.fillThirdResolved)); mix(line.dynResolved); mix(Int(euclideousDrumNote(line, lane: idx))); mix(Int(line.swapNoteResolved(lane: idx)))
+        // FILL POOL §5.4: the pool, the sides, LAND, the two PLAY states and what gives each side its velocity re-key the prediction too.
+        if line.laneModeResolved == .drum {
+            for n in line.fillPoolResolved { mix(Int(n) &+ 300) }
+            mix(Int(line.fillPoolLitBits)); mix(Int(line.fillPoolKitBits) &+ 32); mix(Int(line.fillLandNoteResolved)); mix(line.fillLandSourceResolved == .kit ? 1 : 0)
+            mix(line.riffOnResolved ? 1 : 0); mix(line.swapOnResolved ? 1 : 0); mix(line.notesOnResolved ? 1 : 0); mix(line.drumVelResolved); mix(line.drumNotesVelResolved)
+            for w in [line.drumWalk, line.kitWalk] {
+                mix(w.level); mix(w.accent); mix(w.length); mix(w.shift); mix(w.stride); mix(w.flip ? 1 : 0); mix(w.direction.hashValue); mix(w.every.hashValue)
+            }
+            for v in velocityGrid { mix(v &+ 500) }
+            for c in euclideousAllChain { mix(Int(c) &+ 700) }
+        }
         if let e = fillV2Memo.entries[idx], e.key == h { return e }
         var entry = EuclideousFillV2RollMemo.Entry(); entry.key = h; entry.cycleStart = cycleStart
         if let cfg = riffWalkConfig(idx), !pool.isEmpty {
             for b in 0..<loop {
                 entry.bars.append(euclideousFillRollBar(cfg: cfg, line: laneKitLine(idx), lane: idx, pool: pool, riffOct: line.riffOctaveResolved,
                                                         baseVel: line.velocityAbsoluteResolved, ranks: effectiveGridRanks,
-                                                        bar: cycleStart + b, beatsPerBar: bpb, originBeat: 0, template: laneKitTemplate(idx)))
+                                                        bar: cycleStart + b, beatsPerBar: bpb, originBeat: 0, template: laneKitTemplate(idx),
+                                                        velocityGrid: velocityGrid, allChain: euclideousAllChain))   // FILL POOL §5.4: a DRUM lane's cells read each side's velocity walk
             }
         } else {
             entry.bars = (0..<loop).map { _ in EuclideousFillRollBar() }
@@ -5825,19 +5848,26 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                                                      axLabel: euclideousFillV2ToggleAX("rush", on: line.fillCurveResolved == .rush)) {
             self.edit(idx) { $0.fillCurve = $0.fillCurveResolved == .rush ? .steady : .rush }
         })))
-        // FILL · DRUMS §3.2/§3.3: on a DRUM lane ORDER becomes the drum-move control and row 3 (NOTES/RANKS) becomes the DRUMS
-        // toggles + the 3RD note field; HITS and the other controls are unchanged. MELODIC/KIT keep FILL TAB V2 exactly.
+        // FILL · DRUMS §3.2: on a DRUM lane ORDER is the drum-move control. FILL POOL (2026-12-12) §3: it is always live (never dimmed — GAPS is
+        // useful with one slot), and row 3 is the POOL tile (a POOL button + four slot tiles that toggle) and the LAND tile; the DRUMS toggles
+        // and the 3RD field are unmounted (kept compiled). HITS and the other controls are unchanged. MELODIC/KIT keep FILL TAB V2 exactly.
         let isDrumFill = line.laneModeResolved == .drum
         if isDrumFill {
-            layers.append(pos(L.order, AnyView(EuclideousFillDrumOrderTile(line: line, accent: accent, size: L.order.size, radius: 6,
-                                                                           inert: euclideousFillDrumOrderInert(line.fillDrumsResolved)) { i in
+            layers.append(pos(L.order, AnyView(EuclideousFillDrumOrderTile(line: line, accent: accent, size: L.order.size, radius: 6, inert: false) { i in
                 self.edit(idx) { $0.fillDrumOrder = euclideousFillDrumOrderAt(i) }
             })))
             layers.append(seg(.hits, L.hits))
-            layers.append(pos(L.notes, AnyView(EuclideousFillDrumsToggleTile(line: laneKitLine(idx), lane: idx, accent: accent, size: L.notes.size, radius: 6, flatKey: false, drumTemplate: laneKitTemplate(idx)) { t in
-                self.edit(idx) { euclideousFillDrumToggleSet(t, &$0) }
+            let kl = drumKitLines
+            layers.append(pos(L.pool, AnyView(EuclideousFillPoolTile(notes: line.fillPoolResolved.map { Int($0) }, lit: line.fillPoolLitResolved,
+                                                                     offTemplate: (0..<4).map { euclideousFillPoolRowOffTemplate(kl, lane: idx, row: $0) },
+                                                                     accent: lane100(accent), size: L.pool.size, radius: 6,
+                                                                     onPool: { let next = euclideousFillPoolPopupToggled(open: self.fillPoolPopup, lane: idx); self.closeAllOtherOverlays(); self.fillPoolPopup = next },
+                                                                     onToggle: { s in self.editStep(idx, true) { euclideousFillPoolToggle(&$0, row: s) } }))))   // §1.6 one undo step; the only lit slot changes nothing ⇒ no step
+            layers.append(pos(L.poolLand, AnyView(EuclideousFillPoolLandTile(note: Int(line.fillLandNoteResolved), on: line.fillLandResolved,
+                                                                             offTemplate: euclideousFillPoolRowOffTemplate(kl, lane: idx, row: euclideousFillPoolLandRow),
+                                                                             accent: lane100(accent), size: L.poolLand.size, radius: 6) {
+                self.editStep(idx, true) { euclideousFillPoolToggle(&$0, row: euclideousFillPoolLandRow) }
             })))
-            layers.append(pos(L.ranks, fillV2DrumThirdField(idx: idx, line: line, accent: accent, size: L.ranks.size)))
         } else {
             layers.append(seg(.order, L.order)); layers.append(seg(.hits, L.hits)); layers.append(seg(.notes, L.notes))
             layers.append(pos(L.ranks, fillV2RanksTile(idx: idx, line: line, accent: accent, size: L.ranks.size)))
@@ -5850,14 +5880,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                                                     axLabel: euclideousFillV2ToggleAX("break", on: line.fillBreakResolved)) {
             self.edit(idx) { $0.fillBreak = !line.fillBreakResolved }
         })))
-        // FILL · DRUMS §3.5: on a DRUM lane LAND shows "+<3rd note>" when on (it adds the third drum on the downbeat); off reads "LAND".
-        let landName = euclideousNoteViewName(UInt8(clamping: Int(line.fillThirdResolved)), flatKey: false)
-        let landLabel = (isDrumFill && line.fillLandResolved) ? "+\(landName)" : "LAND"
-        let landAX = isDrumFill ? "Fill land, \(line.fillLandResolved ? "on, adds \(landName)" : "off")" : euclideousFillV2ToggleAX("land", on: line.fillLandResolved)
-        layers.append(pos(L.land, AnyView(EuclideousFillV2ToggleTile(label: landLabel, on: line.fillLandResolved, accent: accent, size: L.land.size, radius: 6,
-                                                                     axLabel: landAX) {
-            self.edit(idx) { $0.fillLand = !line.fillLandResolved }
-        })))
+        // FILL POOL §3.4/§3.5: on a DRUM lane the LAND tile on row 3 replaces this toggle and BREAK has the whole of column 4 (`L.land` is zero).
+        if !isDrumFill {
+            layers.append(pos(L.land, AnyView(EuclideousFillV2ToggleTile(label: "LAND", on: line.fillLandResolved, accent: accent, size: L.land.size, radius: 6,
+                                                                         axLabel: euclideousFillV2ToggleAX("land", on: line.fillLandResolved)) {
+                self.edit(idx) { $0.fillLand = !line.fillLandResolved }
+            })))
+        }
         return layers
     }
     /// §3.8 FILL — the value tiles' tile holding PLAY RIFF's lamp, sp3.5, "FILL" 7.5 pt heavy 0.08 em, centred as a group.
@@ -5908,19 +5937,22 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         }
                     }
                 }
-                // FILL · DRUMS §4: a drum lane draws three fixed rows (0 THIRD · 1 SECOND · 2 MAIN) with hairlines; a note sits in its drum's row, not on a pitch axis.
-                let drumBand = area.height / 3
+                // FILL POOL §5.1 (replaces FILL · DRUMS' three rows): a DRUM lane draws six fixed rows of equal height — LAND · slot 1 · 2 · 3 · 4 · DRUM —
+                // with a 0.5 pt #F2F4F7 hairline at 5 % between them; a note sits centred in its row, 0.4 of the row's height (2 pt at least), radius 0.75.
+                let rows = CGFloat(EuclideousFillDrumRow.count)
+                let drumBand = area.height / rows
+                let drumNoteH = euclideousFillDrumCellNoteHeight(band: drumBand)
                 if drum {
-                    for r in 1..<3 {   // the two hairlines between the three rows
+                    for r in 1..<EuclideousFillDrumRow.count {   // the five hairlines between the six rows
                         let y = area.minY + CGFloat(r) * drumBand
-                        ctx.stroke(Path { $0.move(to: CGPoint(x: area.minX, y: y)); $0.addLine(to: CGPoint(x: area.maxX, y: y)) }, with: .color(Color(hex: 0x4A4D57).opacity(0.5)), lineWidth: 0.5)
+                        ctx.stroke(Path { $0.move(to: CGPoint(x: area.minX, y: y)); $0.addLine(to: CGPoint(x: area.maxX, y: y)) }, with: .color(Color(hex: 0xF2F4F7).opacity(0.05)), lineWidth: 0.5)
                     }
                 }
-                func drumRowY(_ row: Int) -> CGFloat { area.minY + CGFloat(row) * drumBand + 1 }
+                func drumRowY(_ row: Int) -> CGFloat { area.minY + (CGFloat(max(0, min(EuclideousFillDrumRow.count - 1, row))) + 0.5) * drumBand - drumNoteH / 2 }
                 for n in rb.notes where !n.broken {
                     let x0 = xOf(n.onset), x1 = xOf(n.onset + n.length)
-                    let y = drum ? drumRowY(n.drumRow ?? 2) : yOf(n.pitch)
-                    let h = drum ? max(0.5, drumBand - 2) : max(0.5, rowH - 0.75)
+                    let y = drum ? drumRowY(n.drumRow ?? EuclideousFillDrumRow.drum) : yOf(n.pitch)
+                    let h = drum ? drumNoteH : max(0.5, rowH - 0.75)
                     let rect = CGRect(x: x0, y: y, width: max(1, x1 - x0), height: h)
                     let colour: Color = n.land ? lane100(accent)
                         : ((n.fill && !rb.skipped) ? lane100(accent).opacity(0.35 + 0.65 * Double(n.vel) / 127) : Color(hex: 0x8A909A).opacity(0.38))
@@ -8119,6 +8151,153 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x33363D), lineWidth: 1))
         .offset(x: bodyX, y: bodyY)
         .accessibilityElement(children: .contain).accessibilityLabel("Ranks, lane \(lane + 1)").accessibilityAddTraits(.isModal)   // amend 3 §C2.1
+    }
+
+    // MARK: - FILL POOL (ferry, Paul 2026-12-12) §4 — the POOL pop-up (five rows: 1, 2, 3, 4, LAND — an on/off label, DRUM | KIT with the template's name, a note selector)
+
+    /// §4.1 the pop-up's frame: the lane card's BODY — the frame the RANKS pop-up uses (card + inset, below the 44 pt top row) on the full page;
+    /// in Compact the selected lane's card has no top row, so it is the card less its inset.
+    private func fillPoolPopupBody(_ box: CGSize, lane: Int, compact: Bool) -> CGRect {
+        if compact {
+            let kind = euclideousHeaderKind(containerW: box.width - sp16 * 2, isLandscape: true, masterCount: headerMasterCount)
+            let c = euclideousCompactLayout(size: box, headerKind: kind, bottomInset: pageBottomInset, allRow: resetsAllRow).card
+            return CGRect(x: c.minX + EuclideousLaneCardMetrics.inset, y: c.minY + EuclideousLaneCardMetrics.inset,
+                          width: EuclideousLaneCardMetrics.innerWidth(cardWidth: c.width), height: max(1, c.height - EuclideousLaneCardMetrics.inset * 2))
+        }
+        let page = pageGeometry(box).page
+        let card = page.lanes[max(0, min(page.lanes.count - 1, lane))], lb = page.laneBox
+        return CGRect(x: card.minX + EuclideousLaneCardMetrics.inset, y: card.minY + EuclideousLaneCardMetrics.bodyTop,
+                      width: EuclideousLaneCardMetrics.innerWidth(cardWidth: lb.width), height: EuclideousLaneCardMetrics.contentAreaH(cardHeight: lb.height))
+    }
+    private func fillPoolCancelRepeat() { fillPoolTask?.cancel(); fillPoolTask = nil; fillPoolScrub = nil }
+    private func fillPoolClose() { fillPoolCancelRepeat(); fillPoolPopup = nil }
+    /// §4.4 / §4.6 write a row's note — live, one undo step per gesture (`newStep`); stopped, the new note sounds once (the built audition, at
+    /// its side's MAX). A write that changes nothing writes nothing.
+    private func fillPoolWriteNote(_ lane: Int, row: Int, note: Int, newStep: Bool) {
+        guard lane >= 0, lane < lines.count, euclideousFillPoolRowNote(lines[lane], row: row) != note else { return }
+        let vel = euclideousFillSourceAccent(lines[lane], source: euclideousFillPoolRowSource(lines[lane], row: row))
+        editStep(lane, newStep) { euclideousFillPoolSetNote(&$0, row: row, note: note) }
+        if !clock.playing { onKitAudition(lane, note, vel) }
+    }
+    /// §4.4 one chevron / VoiceOver step: one note of the row's side's template (ALL NOTES: a semitone), clamped; a hold counts from its own running note.
+    private func fillPoolStep(_ lane: Int, row: Int, up: Bool, newStep: Bool) {
+        guard lane >= 0, lane < lines.count else { return }
+        if newStep { fillPoolRepeat = euclideousFillPoolRowNote(lines[lane], row: row) }
+        let from = fillPoolRepeat
+        let nn = euclideousFillPoolStepNote(drumKitLines, lane: lane, row: row, from: from, up: up)
+        guard nn != from else { return }
+        fillPoolRepeat = nn
+        fillPoolWriteNote(lane, row: row, note: nn, newStep: newStep)
+    }
+
+    /// §4.1–§4.3: the pop-up. Fill #2B2E35, radius 7, a 0.5 pt #3A3D44 border, the page's pop-up shadow. Frames from `euclideousFillPoolPopupLayout`.
+    private func fillPoolPopupCard(_ lane: Int, body: CGRect) -> some View {
+        typealias M = EuclideousFillPoolMetrics
+        typealias K = EuclideousFillPoolLook
+        let L = euclideousFillPoolPopupLayout(size: body.size)
+        let accent = lane100(laneAccents[lane % max(1, laneAccents.count)])
+        func at<V: View>(_ r: CGRect, _ v: V) -> some View { v.frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
+        return ZStack(alignment: .topLeading) {
+            // §4.2 the header: "POOL" leading, the close button trailing
+            at(L.title, Text("POOL").font(.system(size: M.popTitleFont, weight: .heavy, design: .monospaced)).tracking(M.popTitleFont * M.popTitleTracking)
+                .foregroundColor(Color(hex: K.popTitle)).lineLimit(1).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .accessibilityLabel(euclideousFillPoolPopupSpoken).accessibilityAddTraits(.isHeader).accessibilitySortPriority(10))   // §6.1: VoiceOver lands on the header
+            at(L.close, EuclideousFillPoolCross().stroke(Color(hex: K.popGlyph), style: StrokeStyle(lineWidth: M.popCloseStroke, lineCap: .round))
+                .frame(width: M.popCloseGlyph, height: M.popCloseGlyph)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.segRadius).fill(Color(hex: K.popControl)))
+                .contentShape(Rectangle()).onTapGesture { fillPoolClose() }
+                .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillPoolCloseSpoken).accessibilityAddTraits(.isButton))
+            ForEach(0..<5, id: \.self) { row in fillPoolPopupRow(lane, row: row, f: L.rows[row], accent: accent) }
+        }
+        .frame(width: body.width, height: body.height, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: M.popRadius).fill(Color(hex: K.popFill)))
+        .overlay(RoundedRectangle(cornerRadius: M.popRadius).strokeBorder(Color(hex: K.popBorder), lineWidth: M.popBorder))
+        .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
+        .contentShape(Rectangle()).onTapGesture { }   // a tap on the pop-up's own ground is not "outside"
+        .offset(x: body.minX, y: body.minY)
+        .accessibilityElement(children: .contain).accessibilityLabel("Fill pool, lane \(lane + 1)").accessibilityAddTraits(.isModal)
+    }
+
+    /// §4.3 one row: the label toggle (38) · DRUM | KIT over the side's template name (84) · ‹ value › (the rest).
+    private func fillPoolPopupRow(_ lane: Int, row: Int, f: EuclideousFillPoolPopupRow, accent: Color) -> AnyView {
+        typealias M = EuclideousFillPoolMetrics
+        typealias K = EuclideousFillPoolLook
+        guard lane >= 0, lane < lines.count else { return AnyView(EmptyView()) }
+        let line = lines[lane], kl = drumKitLines
+        let on = euclideousFillPoolRowOn(line, row: row)
+        let source = euclideousFillPoolRowSource(line, row: row)
+        let docNote = euclideousFillPoolRowNote(line, row: row)
+        let scrubbing = fillPoolScrub?.row == row
+        let shown = scrubbing ? (fillPoolScrub?.note ?? docNote) : docNote
+        let off = euclideousDrumNoteOffTemplate(shown, set: euclideousFillSourceTemplateSet(kl, lane: lane, source: source))
+        let labelLook = euclideousFillPoolLabelLook(on: on)
+        let toggleAX = euclideousFillPoolToggleSpoken(row: row, note: docNote, on: on, offTemplate: off)
+        let noteAX = euclideousFillPoolNoteSpoken(row: row, note: shown)
+        func at<V: View>(_ r: CGRect, _ v: V) -> some View { v.frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
+        func live() -> Int { lane < lines.count ? euclideousFillPoolRowNote(lines[lane], row: row) : docNote }
+        func chevron(_ up: Bool, _ r: CGRect) -> some View {
+            at(r, EuclideousFillPoolChevron(way: up ? .right : .left)
+                .stroke(Color(hex: K.popGlyph), style: StrokeStyle(lineWidth: M.popChevronStroke, lineCap: .round, lineJoin: .round))
+                .frame(width: M.popChevron / 2, height: M.popChevron)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.segRadius).fill(Color(hex: K.popControl)))
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { _ in   // §4.4 a tap steps once; holding repeats after 400 ms every 80 ms (the KIT tab's selector) — one undo step per hold
+                        guard fillPoolTask == nil else { return }
+                        fillPoolStep(lane, row: row, up: up, newStep: true)
+                        fillPoolTask = Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 400_000_000)
+                            while !Task.isCancelled { fillPoolStep(lane, row: row, up: up, newStep: false); try? await Task.sleep(nanoseconds: 80_000_000) }
+                        }
+                    }
+                    .onEnded { _ in fillPoolTask?.cancel(); fillPoolTask = nil; onEditStepEnded() })
+                .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillPoolChevronSpoken(row: row, up: up)).accessibilityAddTraits(.isButton))
+        }
+        return AnyView(ZStack(alignment: .topLeading) {
+            // the label: a toggle in the slot tiles' lit / unlit looks (a slot refuses to be the last one off; LAND toggles the built switch)
+            at(f.label, Text(euclideousFillPoolRowTitle(row: row)).font(.system(size: M.popLabelFont, weight: .heavy, design: .monospaced)).tracking(M.popLabelFont * M.popLabelTracking)
+                .foregroundColor(Color(hex: labelLook.number)).lineLimit(1).fixedSize()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(EuclideousFillPoolGround(look: labelLook, accent: accent))
+                .contentShape(Rectangle())
+                .onTapGesture { editStep(lane, true) { euclideousFillPoolToggle(&$0, row: row) } }
+                .accessibilityElement(children: .ignore).accessibilityLabel(toggleAX.label).accessibilityValue(toggleAX.value).accessibilityAddTraits(.isButton))
+            // the source: DRUM | KIT (the KIT card's neutral segmented control), the side's effective template name under it
+            at(f.source, kitSegments(["DRUM", "KIT"], selected: source == .drum ? 0 : 1, height: f.source.height, font: M.popSourceFont,
+                                     spoken: [euclideousFillPoolSourceSpoken(.drum), euclideousFillPoolSourceSpoken(.kit)]) { i in
+                let next: EuclideousFillSource = i == 0 ? .drum : .kit
+                if next != source { editStep(lane, true) { euclideousFillPoolSetSource(&$0, row: row, source: next) } }   // §4.5 the note is kept
+            }
+            .accessibilityElement(children: .contain).accessibilityLabel(euclideousFillPoolSourceGroupSpoken(row: row)))
+            at(f.sourceName, Text(euclideousFillSourceTemplateName(kl, lane: lane, source: source)).font(.system(size: M.popNameFont, weight: .bold, design: .monospaced))
+                .tracking(M.popNameFont * M.popNameTracking).foregroundColor(Color(hex: K.popTemplateName)).lineLimit(1).truncationMode(.tail)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center))
+            // the note selector: ‹ · the value box (drag to scrub, double-tap to reset) · ›
+            chevron(false, f.down)
+            at(f.value, EuclideousFillPoolValue(note: shown, offTemplate: off)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.segRadius).fill(scrubbing ? accent.opacity(0.18) : Color(hex: K.popControl)))
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { v in   // §4.4 one template note per 16 pt, up raises; one undo step per drag
+                        if fillPoolScrub?.row != row { fillPoolScrub = (row, live(), live(), false) }
+                        guard var sc = fillPoolScrub else { return }
+                        let nn = euclideousFillPoolScrubNote(drumKitLines, lane: lane, row: row, startNote: sc.start, startY: v.startLocation.y, y: v.location.y)
+                        guard nn != sc.note else { return }
+                        sc.note = nn
+                        if nn != live() { fillPoolWriteNote(lane, row: row, note: nn, newStep: !sc.wrote); sc.wrote = true }
+                        fillPoolScrub = sc
+                    }
+                    .onEnded { _ in if fillPoolScrub?.row == row { fillPoolScrub = nil }; onEditStepEnded() })
+                .simultaneousGesture(TapGesture(count: 2).onEnded { fillPoolWriteNote(lane, row: row, note: euclideousFillPoolRowDefault(row: row), newStep: true) })   // §4.4 double-tap ⇒ the row's default, one undo step
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(noteAX.label).accessibilityValue(noteAX.value)
+                .accessibilityAdjustableAction { d in fillPoolStep(lane, row: row, up: d == .increment, newStep: true) }
+                .accessibilityAction(named: "Reset") { fillPoolWriteNote(lane, row: row, note: euclideousFillPoolRowDefault(row: row), newStep: true) })
+            chevron(true, f.up)
+        })
     }
 
     /// §B3.1 / KIT CARD AND RANK ROLES §10: one RANKS-grid cell. Row 0 = the header — the rank number (MELODIC, lane100 lit / #5A5E66 unlit) or the

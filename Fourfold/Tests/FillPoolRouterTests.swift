@@ -377,6 +377,100 @@ final class FillPoolRouterTests: XCTestCase {
         XCTAssertEqual(kitOnly.pitches(2, 0, 4), [48, 41, 48, 41]); XCTAssertTrue(kitOnly.pitches(1, 0, 4).isEmpty, "KIT part soloed")
     }
 
+    // §7 test 15 — the bar cells: the predicted notes (`euclideousFillDrumRollBar`, what the six rows draw) equal the engine's for every ORDER,
+    // HITS, lit set, side, CURVE and CHANCE — time, pitch, part and velocity; each in its row; the kit's own notes never drawn.
+    private func cfg(_ l: EuclidLine) -> EuclideousWalkLaneConfig {
+        var buf = [Bool](repeating: false, count: 64); var micro = [Double](repeating: 0, count: 64)
+        let n = euclideousBuildHitPatternInto(l, cells: &buf, micro: &micro)
+        return EuclideousWalkLaneConfig(buf: Array(buf.prefix(n)), n: n, dir: .fwd, sub: 0.5)
+    }
+    /// The engine's note-ons of bar `bar` as (sample, cable, note, velocity), against the prediction's; returns the first difference (nil = equal).
+    private func cellsDiffer(_ l: EuclidLine, _ e: Rec, bar: Int, grid: [Int]) -> String? {
+        let rb = euclideousFillDrumRollBar(cfg: cfg(l), line: l, lane: 0, bar: bar, beatsPerBar: 4, originBeat: 0, velocityGrid: grid, allChain: [])
+        let want = rb.notes.filter { !$0.broken }.map { n in [Int64((n.onset * 24_000).rounded()), n.stack ? 2 : 1, Int64(n.pitch), Int64(n.vel)] }.sorted { $0.lexicographicallyPrecedes($1) }
+        let got = (e.ons(1, Double(bar) * 4, Double(bar + 1) * 4) + e.ons(2, Double(bar) * 4, Double(bar + 1) * 4)).map { [$0.sample, Int64($0.cable), Int64($0.note), Int64($0.vel)] }.sorted { $0.lexicographicallyPrecedes($1) }
+        guard want.count == got.count else { return "bar \(bar): \(got.count) engine notes, \(want.count) predicted — engine \(got.prefix(12)) predicted \(want.prefix(12))" }
+        for (w, g) in zip(want, got) where abs(w[0] - g[0]) > 2 || Array(w[1...]) != Array(g[1...]) { return "bar \(bar): engine \(g) predicted \(w)" }
+        // every note sits in its own row: LAND 0, slot s 1 + s, the lane's drum 5
+        for n in rb.notes {
+            let row = n.drumRow ?? -1
+            if n.pitch == 36 { guard row == EuclideousFillDrumRow.drum else { return "the drum in row \(row)" } }
+            else if n.land { guard row == EuclideousFillDrumRow.land else { return "LAND in row \(row)" } }
+            else { guard (1...4).contains(row), Int(l.fillPoolResolved[row - 1]) == n.pitch else { return "pool note \(n.pitch) in row \(row)" } }
+        }
+        return nil
+    }
+    func testTheBarCellsPredictTheEngine() {
+        let grid = euclideousVelocityGridDefault
+        var checked = 0
+        for order in EuclideousFillDrumOrder.allCases {
+            for hits in [EuclideousFillHits.keep, .all, .flip, .build] {
+                for lit: [Bool] in [[true, true, true, true], [false, true, false, true], [false, false, true, false]] {
+                    for sides: [EuclideousFillSource] in [[.kit, .kit, .kit, .kit], [.drum, .kit, .drum, .kit], [.drum, .drum, .drum, .drum]] {
+                        for (curve, chance) in [(EuclideousFillCurve.steady, UInt8(100)), (.rush, 100), (.steady, 50)] {
+                            var l = lane(order: order, hits: hits)
+                            l.fillPool = [50, 48, 45, 41]; l.fillPoolLit = lit; l.fillPoolSource = sides; l.fillCurve = curve; l.fillChance = chance
+                            l.fillSpeed = curve == .rush ? 3 : 1; l.fillLength = 1; l.fillLand = true; l.fillLandSource = sides[1]   // RUSH ×2 over the bar's last half, LAND after it
+                            l.fillSwell = order == .alt ? 2 : 0
+                            guard l.fillRuns(isDrum: true) else { continue }
+                            let e = run(l, beats: 16)
+                            for bar in 0..<4 {
+                                if let d = cellsDiffer(l, e, bar: bar, grid: grid) { XCTFail("\(order) \(hits) lit \(lit) sides \(sides) \(curve) chance \(chance) — \(d)"); return }
+                                checked += 1
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 1_500)
+    }
+
+    // §5 — the cells follow each side's velocity walk, PLAY DRUM / PLAY KIT, MIX VEL and ROLL; the kit's own notes are never drawn.
+    func testTheBarCellsFollowWalksPlayStatesAndRoll() {
+        // patterned walks on a patterned session grid: DRUM 40…100 every STEP, KIT 20…90 every 1/8 reversed, and a HIT-counted DRUM walk
+        let grid = [1, 2, 3, 4, 4, 3, 2, 1]
+        func walked(_ every: EuclideousDrumRiffEvery) -> EuclidLine {
+            var l = lane(order: .gaps, hits: .all); l.fillPoolSource = [.drum, .kit, .drum, .kit]; l.fillLength = 1; l.fillLand = true
+            l.drumVelLevel = 40; l.drumVelAccent = 100; l.drumRiffEvery = every; l.drumVelShift = 2
+            l.kitVelLevel = 20; l.kitVelAccent = 90; l.kitRiffEvery = .s8; l.kitRiffDirection = .reverse; l.kitRiffLen = 5
+            l.velocityAbsolute = 110; l.notesVelocity = 90
+            return l
+        }
+        for every in [EuclideousDrumRiffEvery.step, .s16, .bar, .hit] {
+            let l = walked(every)
+            let e = run([(l, 16)], edit: { $0.velocityLevels = grid.map { UInt8($0) } })
+            XCTAssertGreaterThan(Set((e.ons(1) + e.ons(2)).map { $0.vel }).count, 3, "\(every): the walks really move")
+            for bar in 0..<4 { if let d = cellsDiffer(l, e, bar: bar, grid: grid) { XCTFail("\(every) — \(d)"); return } }
+        }
+        // a switched-off side isn't drawn, as the engine doesn't send it
+        for change: (inout EuclidLine) -> Void in [{ $0.notesOn = false }, { $0.swapOn = false }, { $0.riffOn = false }] {
+            var l = walked(.step); change(&l)
+            let e = run([(l, 16)], edit: { $0.velocityLevels = grid.map { UInt8($0) } })
+            for bar in 0..<4 { if let d = cellsDiffer(l, e, bar: bar, grid: grid) { XCTFail(d); return } }
+        }
+        // ROLL: the slot's strikes are drawn (the same count as the engine's)
+        var r = lane(order: .run); r.fillRoll = 3
+        let er = run(r, beats: 4)
+        let rb = euclideousFillDrumRollBar(cfg: cfg(r), line: r, lane: 0, bar: 0, beatsPerBar: 4, originBeat: 0, velocityGrid: euclideousVelocityGridDefault)
+        XCTAssertEqual(rb.notes.count, er.ons(2, 0, 4).count, "ROLL's strikes"); XCTAssertGreaterThan(rb.notes.count, 8)
+        XCTAssertEqual(rb.notes.map { $0.pitch }.sorted(), er.pitches(2, 0, 4).sorted())
+        // the kit's own second drum is never drawn — outside a region only the lane's drum, in DRUM
+        var k = lane(armed: [false, true] + [Bool](repeating: false, count: 6)); k.drumPoolLit = [true, true, false, false, false, false, false, false]; k.swapMode = .layer; k.swapHits = 1; k.swapOf = 1
+        let plain = euclideousFillDrumRollBar(cfg: cfg(k), line: k, lane: 0, bar: 0, beatsPerBar: 4, originBeat: 0, velocityGrid: euclideousVelocityGridDefault)
+        XCTAssertEqual(plain.notes.map { $0.pitch }, [36, 36, 36]); XCTAssertTrue(plain.notes.allSatisfy { $0.drumRow == EuclideousFillDrumRow.drum && !$0.fill })
+        XCTAssertFalse(run(k, beats: 4).pitches(2, 0, 4).isEmpty, "(the kit really plays there)")
+        // a CHANCE-skipped bar: flagged, its would-be region framed, the notes as no fill
+        var c = lane(); c.fillChance = 50
+        let skippedBar = (0..<16).first { !euclideousFillChancePlays(lane: 0, bar: $0, chance: 50) }!
+        let sk = euclideousFillDrumRollBar(cfg: cfg(c), line: c, lane: 0, bar: skippedBar, beatsPerBar: 4, originBeat: 0)
+        XCTAssertTrue(sk.skipped); XCTAssertEqual(sk.regionHi - sk.regionLo, 4); XCTAssertEqual(sk.notes.map { $0.pitch }, [36, 36, 36])
+        // BREAK: the hatched quarter, and nothing drawn in it
+        var b = lane(); b.fillBreak = true
+        let br = euclideousFillDrumRollBar(cfg: cfg(b), line: b, lane: 0, bar: 0, beatsPerBar: 4, originBeat: 0)
+        XCTAssertEqual(br.breakLo, 3); XCTAssertEqual(br.breakHi, 4); XCTAssertEqual(br.notes.count, 6); XCTAssertTrue(br.notes.allSatisfy { $0.onset < 3 })
+    }
+
     // §2.8 — BREAK, CHANCE and ROLL are the fill's own, as built; with the transport stopped nothing sounds.
     func testBreakChanceRollAndStopped() {
         var b = lane(order: .run); b.fillBreak = true

@@ -28,13 +28,16 @@ struct EuclideousFillTabV2Layout: Equatable {
     var notes = CGRect.zero, ranks = CGRect.zero                                       // row 3
     var swell = CGRect.zero, roll = CGRect.zero, chance = CGRect.zero                  // row 4
     var brk = CGRect.zero, land = CGRect.zero                                          //   (col 4, split)
+    // FILL POOL (2026-12-12) §3.2/§3.5 — a DRUM lane's row 3: the POOL tile and the LAND tile (`drum: true`; then `notes` / `ranks` / `land`
+    // are zero — no DRUMS, no 3RD, no row-4 LAND — and `brk` is the whole of column 4).
+    var pool = CGRect.zero, poolLand = CGRect.zero
     var rollH: CGFloat = 0, rowH: CGFloat = 0, colW: CGFloat = 0, twoColW: CGFloat = 0
     var shrunkRows = false, shrunkRoll = false   // §4.1: report every layout that shrank
 }
 
 /// §3.1/§4.1 — the whole tab from the content area's size. If the area is shorter than the 231 reference, the control
 /// rows shrink first (to 30), then the roll row (to 52); everything is drawn at the formula's values either way.
-func euclideousFillTabV2Layout(box: CGSize, loop: Int) -> EuclideousFillTabV2Layout {
+func euclideousFillTabV2Layout(box: CGSize, loop: Int, drum: Bool = false) -> EuclideousFillTabV2Layout {
     typealias M = EuclideousFillV2Metrics
     var L = EuclideousFillTabV2Layout()
     let fixed = M.belowRoll + 3 * M.rowGap
@@ -73,6 +76,14 @@ func euclideousFillTabV2Layout(box: CGSize, loop: Int) -> EuclideousFillTabV2Lay
     let c4 = cell(3, 3)
     L.brk = CGRect(x: c4.minX, y: c4.minY, width: halfW, height: rowH)
     L.land = CGRect(x: c4.minX + halfW + M.breakLandGap, y: c4.minY, width: halfW, height: rowH)
+    if drum {
+        // FILL POOL §3.2: row 3 holds two tiles 4.5 apart — POOL (the row's width less LAND and the gap) and LAND (60.5). §3.5: BREAK takes column 4.
+        let landW = min(EuclideousFillPoolMetrics.landW, max(1, box.width / 4))
+        L.pool = CGRect(x: 0, y: rowY(2), width: max(1, box.width - landW - M.colGap), height: rowH)
+        L.poolLand = CGRect(x: box.width - landW, y: rowY(2), width: landW, height: rowH)
+        L.notes = .zero; L.ranks = .zero; L.land = .zero
+        L.brk = c4
+    }
     return L
 }
 
