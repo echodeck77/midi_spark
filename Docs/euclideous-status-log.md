@@ -13568,3 +13568,7 @@ On DRUM lanes the FILL tab's DRUMS (MAIN · 2ND · 3RD) and 3RD give way to a PO
 - **Looked at** on the iPad Pro 11-inch simulator, landscape and portrait: the tab's row 3 / row 4, a slot switched off, LAND on, the six-row
   cells, the pop-up with a row moved to DRUM and a note stepped. Seen: an unlit slot tile (#22242A) is all but invisible on the tile's own
   ground (#22252C) — the ferry's value, left as specified (device debt).
+- **Full suite before landing (2026-12-12).** `run-fourfold-quick.sh fast`: 2,845 tests, 3 skipped, 0 failures (1,093 s). The seven heavy
+  classes (RouterTests, PortsStressTests, PresetGoldenTests, InputsGoldenTests, RhythmDirectionHuntTests, RiffDirectionHuntTests,
+  DirectionDisplayTests): 355 tests, 0 failures (6,761 s). After rebasing onto ONE MUTED RULE (`c39799bc`): the iOS build and the fill pool,
+  emitter-token, MIX panel and undo-audit classes again: 112 tests, 0 failures.
