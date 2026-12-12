@@ -13628,3 +13628,13 @@ each with a kit playing with or against that lane. Keep the same style as the ex
   capture's rotation tag). Gotcha: the strip's RIFF / STACK / KIT segments share a spoken name with the grid panel's tabs — match the strip's
   longer label ("Riff, …").
 - No engine or app code changed (one UI-test file added, project regenerated). Nothing to run beyond the Release UI-test build.
+
+## USER GUIDE — MELODIC FIRST (Paul 2026-12-12, branch `docs/guide-melodic-first`)
+Paul: "Please revise the documentation. Keep the information but prioritise melodic mode over drum mode."
+- `Docs/manual/fourfold-guide/index.html` re-ordered, nothing dropped: the main flow (What it is · Around the screen · Getting started ·
+  Playing live) is a melodic session; **Drum mode is one self-contained chapter after Playing live** (the intent, what changes on screen,
+  setting up a lane, a drum session from scratch, playing drums live). Tips: melodic and shared cards first, the four drum cards as their
+  own group. Reference: the original glossary terms first, KIT tab after ALT, the KIT grid last in the grid panel, header and tab-strip
+  entries written melodic-first.
+- The ten drum pictures re-shot (`guide-screens.sh FourfoldGuideScreenshotTests/testDrumTour` + `guide-crop.py <names>`), so the POOL card
+  shows DRUM OUT / KIT OUT as DRUM CARD TWEAKS (37c85d84) built it. Docs only.
