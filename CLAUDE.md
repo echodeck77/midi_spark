@@ -270,7 +270,8 @@ Detail and history: the archive and the status log.
 - **FILL on DRUM lanes (FILL POOL, 2026-12-12).** A fill plays from the lane's pool — four slots and a LAND note, each a note and a side
   (DRUM | KIT) that decides its template, part and output (`fillPool…` / `fillLand…` on `EuclidLine`). ONE pick: `euclideousFillPoolPick`
   (Derivations, `// MARK: - FILL POOL`), called by the Router's DRUM PRODUCE fill branch and by the bar cells' prediction
-  (`euclideousFillDrumRollBar`). KIT-side notes sound only while PLAY KIT reads on (`swapOn && notesOn`). Tab/pop-up frames and looks:
+  (`euclideousFillDrumRollBar`). KIT-side notes leave KIT OUTPUT only while PLAY KIT reads on (`swapOn && notesOn`); while it
+  reads off a KIT-side slot plays the lane's own drum on the DRUM part (KIT OFF). Tab/pop-up frames and looks:
   `Engine/FillPoolUI.swift`. Proofs: `FillPoolTests`, `FillPoolRouterTests`, `FillPoolTabTests`. Ferry: `Docs/ferry-fill-pool.md`.
 - **Lane lock** (`EuclideousLock.swift`): `LaneLockFields` is the ONE list of what a lock holds;
   `PluginState.euclideousLocks`; snap-back lands tick-exact in `Router.planLocks`; edits to locked

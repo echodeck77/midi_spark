@@ -157,9 +157,9 @@ final class FillPoolRouterTests: XCTestCase {
         XCTAssertEqual(e.pitches(2, 0, 4), [48, 41, 48, 41], "KIT-side slots on KIT OUTPUT (B)")
         XCTAssertTrue(e.ev.allSatisfy { $0.cable <= 2 }, "nothing on C or D (cable 0 is ALL)")
         XCTAssertEqual(e.ons(0, 0, 4).count, 8, "ALL carries the union")
-        // PLAY KIT off (the button writes notesOn = false): the KIT side goes, the DRUM side stays
+        // PLAY KIT off (the button writes notesOn = false): nothing on KIT OUTPUT; the KIT-side slots play the lane's own drum on DRUM OUTPUT (KIT OFF)
         var k = mixed(); k.notesOn = false
-        XCTAssertEqual(run(k).pitches(1, 0, 4), [50, 45, 50, 45]); XCTAssertTrue(run(k).pitches(2, 0, 4).isEmpty, "muting PLAY KIT silences KIT-side slots")
+        XCTAssertEqual(run(k).pitches(1, 0, 4), [50, 36, 45, 36, 50, 36, 45, 36]); XCTAssertTrue(run(k).pitches(2, 0, 4).isEmpty, "muting PLAY KIT moves KIT-side slots to the lane's drum")
         // PLAY DRUM off: the DRUM side goes, the KIT side stays
         var d = mixed(); d.riffOn = false
         XCTAssertTrue(run(d).pitches(1, 0, 4).isEmpty, "muting PLAY DRUM silences DRUM-side slots"); XCTAssertEqual(run(d).pitches(2, 0, 4), [48, 41, 48, 41])
@@ -181,20 +181,26 @@ final class FillPoolRouterTests: XCTestCase {
         var lkD = mixed(land: .kit); lkD.riffOn = false
         XCTAssertEqual(run(lkD, beats: 8).pitches(2, 4, 4.4), [49], "…and leaves a KIT LAND alone")
         // the header's KIT / DRUM masters gate the same parts
-        XCTAssertTrue(run([(mixed(), 4)], edit: { $0.swapMaster = false }).pitches(2, 0, 4).isEmpty); XCTAssertEqual(run([(mixed(), 4)], edit: { $0.swapMaster = false }).pitches(1, 0, 4), [50, 45, 50, 45])
+        XCTAssertTrue(run([(mixed(), 4)], edit: { $0.swapMaster = false }).pitches(2, 0, 4).isEmpty); XCTAssertEqual(run([(mixed(), 4)], edit: { $0.swapMaster = false }).pitches(1, 0, 4), [50, 36, 45, 36, 50, 36, 45, 36], "the KIT master off falls back like PLAY KIT off")
         XCTAssertTrue(run([(mixed(), 4)], edit: { $0.drumMaster = false }).pitches(1, 0, 4).isEmpty)
         // moved outputs follow: DRUM OUTPUT C, KIT OUTPUT D
         var m = mixed(); m.riffOutMask = 0b0100; m.notesOutMask = 0b1000
         XCTAssertEqual(run(m).pitches(3, 0, 4), [50, 45, 50, 45]); XCTAssertEqual(run(m).pitches(4, 0, 4), [48, 41, 48, 41])
     }
 
-    // Paul 2026-12-12, "follow the lamp": a KIT-side fill drum sounds only while PLAY KIT READS on — the second drum switched on (`swapOn`) AND
-    // `notesOn`. A fresh DRUM lane (`swapOn` off) therefore fills silently on the KIT side; no kit rank need be lit.
+    // Paul 2026-12-12, "follow the lamp": a KIT-side fill drum goes out of KIT OUTPUT only while PLAY KIT READS on — the second drum switched on
+    // (`swapOn`) AND `notesOn`; no kit rank need be lit. KIT OFF (Paul 2026-12-12, later): while it reads off, a KIT-side slot plays the lane's
+    // own drum on the DRUM part at the DRUM walk's velocity, so a fresh DRUM lane (`swapOn` off) still fills — on its drum alone. A KIT LAND stays silent.
     func testKitSideFollowsThePlayKitLamp() {
-        XCTAssertTrue(run(lane(playKit: false)).ev.isEmpty, "PLAY KIT reads off ⇒ the default (all-KIT) pool is silent, and it replaces the lane's own drum")
+        let fresh = run(lane(playKit: false))
+        XCTAssertTrue(fresh.pitches(2).isEmpty, "PLAY KIT reads off ⇒ nothing on KIT OUTPUT")
+        XCTAssertEqual(fresh.pitches(1, 0, 4), [Int](repeating: 36, count: 8), "…the default (all-KIT) pool plays the lane's own drum on every slot")
+        XCTAssertEqual(fresh.at(1, 0, 4), (0..<8).map { Int64($0) * 12_000 }, "…on the fill's own slots")
+        var drumOff = lane(playKit: false); drumOff.riffOn = false
+        XCTAssertTrue(run(drumOff).ev.isEmpty, "PLAY DRUM off too ⇒ silent")
         var l = lane(armed: [true] + [Bool](repeating: false, count: 7), playKit: false); l.fillLand = true
         let e = run(l, beats: 8)
-        XCTAssertTrue(e.pitches(2).isEmpty, "…the KIT LAND too"); XCTAssertEqual(e.pitches(1, 4, 8), [36, 36, 36], "the bar after plays the lane as written")
+        XCTAssertTrue(e.pitches(2).isEmpty, "…the KIT LAND is silent"); XCTAssertEqual(e.pitches(1, 4, 8), [36, 36, 36], "the bar after plays the lane as written (no LAND note on the drum)")
         XCTAssertEqual(run(lane(playKit: true)).pitches(2, 0, 4).count, 8, "PLAY KIT on, no kit rank lit ⇒ the pool sounds")
         var d = lane(playKit: false); d.fillPoolSource = [.drum, .drum, .drum, .drum]
         XCTAssertEqual(run(d).pitches(1, 0, 4), [50, 50, 48, 48, 45, 45, 41, 41], "DRUM-side slots don't depend on PLAY KIT")
@@ -352,9 +358,9 @@ final class FillPoolRouterTests: XCTestCase {
         XCTAssertEqual(e.pitches(2, 0, 4), [50, 50, 48, 48, 45, 45, 41, 41]); XCTAssertTrue(e.pitches(1, 0, 4).isEmpty, "the lane's drum no longer rolls through the region")
         XCTAssertEqual(e.pitches(2, 4, 4.4), [49]); XCTAssertEqual(e.pitches(1, 4, 4.4), [36])
         XCTAssertTrue(e.ev.allSatisfy { $0.note != 51 }, "fillThird is no longer read")
-        // with PLAY KIT reading off (no second drum switched on): the region and the LAND note are silent
+        // with PLAY KIT reading off (no second drum switched on): the region plays the lane's drum on every slot (KIT OFF); the KIT LAND is silent
         let q = run(old(playKit: false), beats: 8)
-        XCTAssertTrue(q.ons(1, 0, 4).isEmpty); XCTAssertTrue(q.ons(2).isEmpty); XCTAssertEqual(q.pitches(1, 4, 8), [36, 36, 36])
+        XCTAssertEqual(q.pitches(1, 0, 4), [Int](repeating: 36, count: 8)); XCTAssertTrue(q.ons(2).isEmpty); XCTAssertEqual(q.pitches(1, 4, 8), [36, 36, 36])
     }
 
     // §2 — a DRUM lane's fill steps run forward whatever melodic ORDER it stored before it became a DRUM lane.
@@ -429,6 +435,30 @@ final class FillPoolRouterTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(checked, 1_500)
+    }
+
+    // KIT OFF — with PLAY KIT reading off the cells draw what the engine sends: KIT-side slots as the lane's drum, in DRUM, at the DRUM walk.
+    func testTheBarCellsPredictTheKitOffFallback() {
+        let grid = [1, 2, 3, 4, 4, 3, 2, 1]
+        var checked = 0
+        for order in EuclideousFillDrumOrder.allCases {
+            for hits in [EuclideousFillHits.all, .flip, .build] {
+                for sides: [EuclideousFillSource] in [[.kit, .kit, .kit, .kit], [.drum, .kit, .drum, .kit]] {
+                    for off: (inout EuclidLine) -> Void in [{ $0.swapOn = false }, { $0.notesOn = false }] {
+                        var l = lane(order: order, hits: hits); off(&l)
+                        l.fillPoolSource = sides; l.fillLength = 1; l.fillLand = true; l.fillLandSource = .kit; l.fillRoll = order == .alt ? 2 : 0
+                        l.drumVelLevel = 40; l.drumVelAccent = 100; l.drumRiffEvery = .step
+                        let e = run([(l, 16)], edit: { $0.velocityLevels = grid.map { UInt8($0) } })
+                        XCTAssertTrue(e.pitches(2).isEmpty)
+                        for bar in 0..<4 {
+                            if let d = cellsDiffer(l, e, bar: bar, grid: grid) { XCTFail("\(order) \(hits) \(sides) — \(d)"); return }
+                            checked += 1
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 200)
     }
 
     // §5 — the cells follow each side's velocity walk, PLAY DRUM / PLAY KIT, MIX VEL and ROLL; the kit's own notes are never drawn.

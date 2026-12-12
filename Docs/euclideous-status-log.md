@@ -13605,3 +13605,12 @@ the SHIFT badge moves left of the MAX chip.
   KIT-side fill note FILL POOL tags as second drum gets kit rank 0 (only the normal second drum's pass entry marks a rank). Full suite after the
   rebase: 3,214 tests, 0 failures (parallel -O run, ≈7 min).
   After the rebase: golden + keep IDENTICAL, Release `--alloc` PASS (62 documents, 0). New `KitGridPlayTests.testFillPoolKitNotesCarryNoKitRank` (16 tests).
+
+## FILL POOL — KIT OFF (Paul 2026-12-12; branch `feature/fill-kit-off`)
+- Paul: the fill should still sound complete using only the drum when the kit is disabled. Chosen (over rerouting the KIT note or snapping it
+  to the DRUM template): while PLAY KIT reads off — `swapOn && notesOn`, `notesOn` already folding the KIT master — a KIT-side pool slot plays
+  the lane's OWN drum on the DRUM part: the DRUM walk × the DRUM part's MIX VEL, the DRUM gate, gated by PLAY DRUM, ROLL / SWELL as any slot.
+  A KIT-side LAND stays silent (the drum lands only where its pattern has a hit). DRUM-side slots and PLAY KIT on are unchanged.
+- One line in the Router's pool branch; `euclideousFillDrumRollBar` mirrors it (the slot drawn as the drum, in the DRUM row).
+- Proofs: `FillPoolRouterTests` (routing with PLAY KIT / the KIT master off, the lamp test rewritten, the old MAIN-only session, and
+  `testTheBarCellsPredictTheKitOffFallback` — cells == engine over ORDER × HITS × sides × swapOn/notesOn off, ROLL, a patterned DRUM walk). Golden and --octaves-keep IDENTICAL; Release --alloc PASS (0 in 62 documents); full suite TEST SUCCEEDED, 0 failures.

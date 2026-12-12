@@ -1347,7 +1347,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - FILL POOL (2026-12-12): the slot tiles and LAND are easy to hit at real size, and their numbers read at a glance (9.5 pt / 8.5 pt numbers; the lit lane20 look beside ORDER's white selection).
 - FILL POOL (2026-12-12): the pop-up's selectors are comfortable to step and drag on glass (16 pt per note; double-tap resets; a held chevron repeats); the audition sounds on both outputs, as built.
 - FILL POOL (2026-12-12): six-row bar cells read clearly at 16 bars (notes about 3.3 pt tall in 8.2 pt rows at the reference).
-- FILL POOL (2026-12-12): a fresh DRUM lane's fill is silent on the KIT side until PLAY KIT is tapped on (Paul's "follow the lamp") — check that this reads as expected, and that LAND with a rest on the downbeat lands on the crash alone.
+- FILL POOL (2026-12-12, KIT OFF): with PLAY KIT off a fresh DRUM lane's fill plays its own drum on every fill slot (a one-drum fill with SWELL / ROLL / HITS) and turns into the pool's toms when PLAY KIT goes on — check it sounds like a fill, not a stuck drum, and that LAND with a rest on the downbeat lands on the crash alone.
 - FILL POOL (2026-12-12): on a tall card (13-inch, Compact) the pop-up's five rows sit in the top 226 pt of the body with the rest empty — check it looks right, or say how the rows should grow.
 - KIT GRID PLAY (2026-12-12): tapping drums in on the KIT grid at MAX 3 and MAX 1 on a running groove feels like playing, not editing (the oldest drops on the tap; tapping a lit cell only turns it off).
 - KIT GRID PLAY (2026-12-12): the faded next-to-drop cell (lit fill/border at 55 %) reads as "leaving next" on every lane colour, without looking unlit — KIT grid and RANKS tiles.

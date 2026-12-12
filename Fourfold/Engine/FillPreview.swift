@@ -232,7 +232,8 @@ func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane
 ///   · inside: each sounding slot's pick in its slot's row; GAPS's own-drum notes in DRUM (§5.3).
 ///   · LAND: the LAND note in LAND and the drum's hit (if the pattern has one) in DRUM, both flagged `land`.
 /// A note whose part is switched off isn't drawn, as the engine doesn't send it: PLAY DRUM (`riffOn`) for the DRUM side, PLAY KIT reading on
-/// (`swapOn` and `notesOn`) for the KIT side. The header's DRUM / KIT masters, solos and the MUTE tab are not mirrored (the melodic cells' limit).
+/// (`swapOn` and `notesOn`) for the KIT side — except that a KIT-side slot with PLAY KIT reading off plays (and is drawn as) the lane's own drum,
+/// in DRUM (KIT OFF, Paul 2026-12-12); a KIT-side LAND stays silent. The header's DRUM / KIT masters, solos and the MUTE tab are not mirrored (the melodic cells' limit).
 /// `velocityGrid` nil ⇒ every walk reads its MAX. `stack` marks a KIT-side note.
 enum EuclideousFillDrumRow { static let land = 0, drum = 5, count = 6; static func slot(_ s: Int) -> Int { 1 + max(0, min(3, s)) } }
 func euclideousFillDrumRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane: Int,
@@ -315,12 +316,14 @@ func euclideousFillDrumRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, 
         let shuffleR = order == .shuffle ? euclideousFillDrumShuffleDraw(lane: lane, bar: b, slot: s) : 0
         let pick = euclideousFillPoolPick(k: s, N: N, lit: lit, order: order, isRhythmHit: info.rawIsHit, nonHitIndex: gaps, shuffleR: shuffleR)
         if !info.rawIsHit { gaps += 1 }
-        let kit = pick != euclideousFillPoolLaneDrum && kitBits & (UInt8(1) << UInt8(pick)) != 0
-        guard kit ? kitOn : drumOn else { continue }
+        let kitSide = pick != euclideousFillPoolLaneDrum && kitBits & (UInt8(1) << UInt8(pick)) != 0
+        let kit = kitSide && kitOn
+        let ownDrum = pick == euclideousFillPoolLaneDrum || (kitSide && !kitOn)   // KIT OFF: a KIT-side slot plays the lane's own drum while PLAY KIT reads off
+        guard kit || drumOn else { continue }
         let swell = euclideousFillSwellFactor(swell: rg.swell, slot: s, count: N)
         let vel = sent(walkVel(kit: kit, tick: tick, beat: hostBeat), mix: kit ? kitMix : drumMix, factor: swell)
-        let note = pick == euclideousFillPoolLaneDrum ? mainNote : Int(poolNotes[pick])
-        let row = pick == euclideousFillPoolLaneDrum ? EuclideousFillDrumRow.drum : EuclideousFillDrumRow.slot(pick)
+        let note = ownDrum ? mainNote : Int(poolNotes[pick])
+        let row = ownDrum ? EuclideousFillDrumRow.drum : EuclideousFillDrumRow.slot(pick)
         let rollN = max(1, euclideousFillRollCount(roll: rg.roll, slot: s, count: N))   // ROLL: the slot's strikes, evenly through it (the fill's own, as built)
         let subLen = slotLen / Double(rollN)
         for r in 0..<rollN {

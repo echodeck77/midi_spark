@@ -5402,7 +5402,9 @@ final class Router {
                                         //   a DRUM-side slot, and GAPS's own-drum notes → the DRUM part (PLAY DRUM, DRUM OUTPUT): the DRUM walk × MIX VEL, the DRUM gate — as FILL MAIN / 3RD were built;
                                         //   a KIT-side slot → the KIT part (KIT OUTPUT): the KIT walk × MIX VEL, the KIT gate — as FILL 2ND was built, but with NO kit trim (a pool
                                         //   note is not a kit rank) and no need of a lit kit rank. It sounds only while PLAY KIT reads on — `notesOn` AND the second drum
-                                        //   switched on (`swapActiveLane`), Paul 2026-12-12 "follow the lamp" (FILL 2ND read `notesOn` alone).
+                                        //   switched on (`swapActiveLane`), Paul 2026-12-12 "follow the lamp" (FILL 2ND read `notesOn` alone). KIT OFF (Paul 2026-12-12, later):
+                                        //   while PLAY KIT reads off (or the KIT master is off) a KIT-side slot plays the lane's OWN drum instead — DRUM part, DRUM walk × MIX
+                                        //   VEL, DRUM gate, gated by PLAY DRUM — so the fill keeps its rhythm on the drum alone. A KIT-side LAND stays silent.
                                         // Rank 0 ⇒ no ladder; SWELL rides strikeChord's euclideousFillVelFactorNow; ROLL the shared ratchet path.
                                         if isHit {
                                             if euclideousFillGapsBar[lineIndex] != euclideousFillBarNow { euclideousFillGapsBar[lineIndex] = euclideousFillBarNow; euclideousFillGapsCount[lineIndex] = 0 }   // §2.2 GAPS: g restarts per region/bar
@@ -5418,7 +5420,7 @@ final class Router {
                                                     if notesOn, euclideousKit.swapActiveLane(lineIndex) {                                                               // a KIT-side slot → KIT part, while PLAY KIT reads on
                                                         let fKit = drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(kVel, mix: Int(altNotesVel))) : nrm   // §2.5: the KIT walk, no kit trim
                                                         addPitch(pn, vel: fKit, gate: notesGate, notesLayer: true, rank: rkSecond); fillKitNote = pn
-                                                    }
+                                                    } else if riffOn { addPitch(drumNote, vel: fMain, gate: gate, rank: rk) }                                           // KIT OFF (Paul 2026-12-12): PLAY KIT reads off ⇒ the slot plays the lane's own drum on the DRUM part, so the fill stays whole
                                                 } else if riffOn { addPitch(pn, vel: fMain, gate: gate, rank: rk) }                                                     // a DRUM-side slot → DRUM part
                                             }
                                             if !ph.rawIsHit { euclideousFillGapsCount[lineIndex] += 1 }   // §2.2 GAPS: g counts the region's sounding non-hit slots

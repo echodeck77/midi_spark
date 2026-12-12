@@ -7,8 +7,9 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 
 ## ★ FILL POOL (2026-12-12; branch `feature/fill-pool`; ferry `Docs/ferry-fill-pool.md`, findings `Docs/fill-pool-findings.md`; log in `euclideous-status-log.md`)
 - DECIDED (Paul 2026-12-12): LAND on a DRUM lane is "pattern only" — the LAND note always, the lane's drum only on a pattern hit, no ×1.3.
-- DECIDED (Paul 2026-12-12): KIT-side fill drums follow the PLAY KIT lamp (`swapOn && notesOn`), so a fresh DRUM lane's default fill is silent
-  until PLAY KIT is tapped on (which also starts the kit's own second drum if a rank is lit).
+- DECIDED (Paul 2026-12-12): KIT-side fill drums follow the PLAY KIT lamp (`swapOn && notesOn`) — they leave KIT OUTPUT only while it reads on.
+- DECIDED (Paul 2026-12-12, KIT OFF): while PLAY KIT reads off (or the KIT master is off) a KIT-side slot plays the lane's own drum on the DRUM part
+  (DRUM walk × MIX VEL, DRUM gate, PLAY DRUM), so a fresh DRUM lane's fill is whole on its drum alone; a KIT-side LAND stays silent.
 - DECIDE: the stopped audition from the pop-up sounds on BOTH outputs (the built audition path, `euclideousPlayKitAudition`), not only the row's
   side's. Routing it per side needs a part argument on the audition word.
 - DECIDE: the pop-up keeps the ferry's sizes on every card (226 pt of content); on a 13-inch or Compact card the rest of the body is empty.
@@ -17,8 +18,8 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - DECIDE: VoiceOver speaks note names as the page does everywhere ("C sharp 3"), not the ferry's glyph form ("C♯3"); ", off template" is added to the label.
 - DECIDE: the POOL pop-up's selectors don't start the DRUM HOLD preview the KIT card's selectors do (not asked for; the hold word has no pool selector).
 - Note: "POOL again closes it" is built as the POOL button's toggle, but the open pop-up covers the button (as the RANKS pop-up covers its own).
-- Note: the bar cells don't draw a side whose PLAY button is off (they mirror the engine), so a fresh lane's region is empty until PLAY KIT is on.
-  The header's DRUM / KIT masters, solos and the MUTE tab aren't mirrored (the melodic cells' own limit).
+- Note: the bar cells mirror the engine: with PLAY KIT off a KIT-side slot is drawn as the lane's drum in the DRUM row; with PLAY DRUM off
+  DRUM-side notes aren't drawn. The header's DRUM / KIT masters, solos and the MUTE tab aren't mirrored (the melodic cells' own limit).
 - Note: GAPS's count of non-hit slots is still the Router's per-lane running counter (reset per bar), as FILL · DRUMS built it: a transport
   located into the middle of a region starts the count there.
 - Follow-up: delete the hidden FILL · DRUMS pieces (`EuclideousFillDrumsToggleTile`, `fillV2DrumThirdField`, `euclideousFillDrumPick`, `fillThirdNote`) with the other dead source.
