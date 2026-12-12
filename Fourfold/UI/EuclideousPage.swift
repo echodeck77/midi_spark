@@ -10916,6 +10916,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             pos(L.rows[3], kitPatternRow(idx, line, fullWidth: fullWidth, height: L.rows[3].height))   // §7.3: the 42 % is baked into the Canvas colours
             pos(L.rows[4], kitRanksRow(idx, line, accent, L)).opacity(dim)
             pos(L.rows[5], kitOrderRow(idx, line, L)).opacity((swapOn && litCount > 1) ? 1 : EuclideousKitCardLook.dim)   // §9.4 one lit rank / §4.2 off ⇒ 42 %, live
+            pos(L.maxChip, kitMaxChip(idx, line)).opacity(dim)   // KIT GRID PLAY §4.3: MAX ignores the one-lit-rank dim; 42 % (live) only with the second drum off
         }
         .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
     }
@@ -11128,8 +11129,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// drumRole — no rank number), lit = lane 18 % + a 2 pt lane border, sounding = lane fill; an unlit duplicate of a lower rank's note at 40 %. A tap toggles (§8.5).
     private func kitRanksRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, _ L: EuclideousKitCardLayout) -> AnyView {
         let row = L.rows[4], pool = laneKit(idx), lit = line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx))
+        let nextDrop = euclideousKitNextToDrop(line, lane: idx, template: laneKitTemplate(idx))   // KIT GRID PLAY §3.4
         return AnyView(ZStack(alignment: .topLeading) {
-            ranksPopupButton(idx, width: L.ranksLabel.width, height: row.height)   // §8.1 — the shared visible RANKS button (Paul 2026-12-11)
+            // KIT GRID PLAY §2.1 / §6.2: on a DRUM lane the label column is the plain "RANKS" label (the built label style) — nothing here opens the pop-up
+            Text("RANKS").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).lineLimit(1)
+                .frame(width: L.ranksLabel.width, height: row.height, alignment: .leading)
+                .accessibilityElement(children: .ignore).accessibilityLabel("Ranks").accessibilityAddTraits(.isStaticText)
             TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
                 let beat = walkTagBeat(at: tl.date)
                 let notesPart = (2 * idx + 1) < rollLive.model.parts.count ? rollLive.model.parts[2 * idx + 1] : []
@@ -11137,32 +11142,55 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     ForEach(0..<8, id: \.self) { k in
                         let note = k < pool.count ? Int(pool[k]) : 36
                         let isLit = k < lit.count && lit[k]
-                        let snd = clock.playing && euclideousStackSounding(notesPart: notesPart, rank: k + 1, nowBeat: beat, drumSecondPitch: note).sounding
+                        let snd = clock.playing && euclideousKitRankSounding(notesPart: notesPart, kitRank: k + 1, nowBeat: beat).sounding   // KIT GRID PLAY §5.1 by rank
+                        let match = clock.playing && euclideousKitRankMatching(notesPart: notesPart, pool: pool, rank: k + 1, nowBeat: beat)   // §5.3
                         let f = L.tiles[k]
-                        kitRankTile(idx, line, rank: k + 1, note: note, lit: isLit, sounding: snd, duplicate: euclideousDrumRankDuplicate(pool: pool, rank: k + 1), width: f.width, accent: accent)
+                        kitRankTile(idx, line, rank: k + 1, note: note, lit: isLit, sounding: snd, nextToDrop: nextDrop == k + 1, matching: match, width: f.width, accent: accent)
                             .frame(width: f.width, height: f.height).position(x: f.midX, y: f.midY - row.minY)
                     }
                 }.frame(width: row.width, height: row.height, alignment: .topLeading)
             }
         }.frame(width: row.width, height: row.height, alignment: .topLeading))
     }
-    private func kitRankTile(_ idx: Int, _ line: EuclidLine, rank: Int, note: Int, lit: Bool, sounding: Bool, duplicate: Bool, width: CGFloat, accent: Color) -> some View {
-        let look = euclideousDrumRankTileLook(lit: lit, sounding: sounding, duplicate: duplicate)
-        let role = line.drumRankRole(rank), reps = line.drumRankRepeat(rank)
-        let ax = euclideousDrumRankTileSpoken(note: note, lit: lit, role: role, repeatCount: reps)
+    private func kitRankTile(_ idx: Int, _ line: EuclidLine, rank: Int, note: Int, lit: Bool, sounding: Bool, nextToDrop: Bool, matching: Bool, width: CGFloat, accent: Color) -> some View {
+        let look = euclideousDrumRankTileLook(lit: lit, sounding: sounding, nextToDrop: nextToDrop, matching: matching)   // KIT GRID PLAY §2.3 / §3.4 / §5.3
+        let ax = euclideousDrumRankTileSpoken(note: note, lit: lit, nextToDrop: nextToDrop)   // KIT GRID PLAY §6.3
+        typealias C = EuclideousKitCardLook
         return VStack(spacing: 2) {
             Spacer(minLength: 0)
             Text("\(note)").font(.system(size: 15, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: look.note)).lineLimit(1).minimumScaleFactor(0.7)
             Text(euclideousNoteViewName(UInt8(max(0, min(127, note))), flatKey: false)).font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: look.name)).lineLimit(1).minimumScaleFactor(0.7)
-            notesRankBar(role: role, lit: lit, rank: rank, width: max(1, width - 10), repeatCount: reps).padding(.top, 1)   // §8.4 the role bar (unlit ⇒ ONCE)
+            Color.clear.frame(height: 3).padding(.top, 1)   // KIT GRID PLAY §2.2: no rank bar on a DRUM tile — its space stays (the old 3 pt bar + 1 above)
             Spacer(minLength: 0)
         }
         .frame(width: width).frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 10).fill(kitInk(look.fill, accent: accent)))
         .overlay(look.border.map { RoundedRectangle(cornerRadius: 10).strokeBorder(kitInk($0, accent: accent), lineWidth: look.borderW) })
+        .overlay(look.match ? RoundedRectangle(cornerRadius: 10).strokeBorder(Color(hex: C.matchStroke).opacity(C.matchAlpha), lineWidth: C.matchW) : nil)   // §5.3 the matching outline
         .opacity(look.opacity)
-        .contentShape(Rectangle()).onTapGesture { drumRankToggle(idx, rank - 1) }
+        .contentShape(Rectangle()).onTapGesture { drumRankToggle(idx, rank - 1) }   // §2.5 / §3.2 the one capped toggle
         .accessibilityElement(children: .ignore).accessibilityLabel(ax.label).accessibilityValue(ax.value).accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+    }
+    /// KIT GRID PLAY §4 — the MAX chip (frame `L.maxChip`): #202125, "MAX" in the small box-label type #A3A4AA, 6 after it the value ("4" / "ALL") in the
+    /// ORDER chip's label type #ECECEE. DELAY's gesture: a vertical drag, 1 step per 16 pt, up raises, one undo step per drag, over 1…8 (8 = ALL); a double
+    /// tap sets ALL (one undo step). Every change goes through `euclideousKitSetMax` (§3.3 drops the oldest in the same step).
+    private func kitMaxChip(_ idx: Int, _ line: EuclidLine) -> AnyView {
+        typealias M = EuclideousKitCardMetrics
+        typealias C = EuclideousKitCardLook
+        let m = line.kitMaxResolved
+        return AnyView(HStack(alignment: .firstTextBaseline, spacing: M.maxGap) {
+            Text("MAX").font(.system(size: M.maxLabelFont, weight: .semibold, design: .monospaced)).tracking(M.maxLabelTracking * M.maxLabelFont).foregroundColor(Color(hex: C.maxLabel))
+            Text(m >= 8 ? "ALL" : "\(m)").font(.system(size: M.maxValueFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: C.maxValue))
+        }
+        .lineLimit(1).minimumScaleFactor(0.6)
+        .padding(.horizontal, M.maxPad)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: C.orderChipFill)))
+        .contentShape(Rectangle())
+        .gesture(kitBoxDrag(idx, field: 4, value: m))
+        .simultaneousGesture(TapGesture(count: 2).onEnded { swapApplyBox(idx, field: 4, to: 8, newStep: true) })
+        .accessibilityElement(children: .ignore).accessibilityLabel(euclideousKitMaxSpoken(m).label).accessibilityValue(euclideousKitMaxSpoken(m).value)   // §6.1
+        .accessibilityAdjustableAction { d in swapApplyBox(idx, field: 4, to: m + (d == .increment ? 1 : -1), newStep: true) })
     }
     /// §9 ORDER — a compact chip (22 % of the inner width, #202125): the current order's shape diagram (its ORDER pop-up tile picture) + its name in
     /// #ECECEE; the built "+" 6 after (a 1.5 pt #3A3C42 border, #A3A4AA "+"); the SHIFT badge as built. A tap opens the built ORDER pop-up.
@@ -11193,9 +11221,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     .accessibilityElement(children: .ignore).accessibilityLabel("Add to order").accessibilityAddTraits(.isButton)
                     .offset(x: L.plusChip.minX, y: L.plusChip.minY - row.minY)
             }
-            if shiftShown {
-                notesShiftBadge(idx, line, active: active, accent: .clear).frame(width: 70)
-                    .offset(x: row.width - 70, y: L.orderChip.minY - row.minY)
+            if shiftShown {   // Paul 2026-12-12 (KIT GRID PLAY plan): the badge sits left of the MAX chip (`L.shiftBadge`), not at the trailing edge
+                notesShiftBadge(idx, line, active: active, accent: .clear).frame(width: L.shiftBadge.width)
+                    .offset(x: L.shiftBadge.minX, y: L.shiftBadge.minY - row.minY)
             }
         }.frame(width: row.width, height: row.height, alignment: .topLeading))
     }
@@ -11409,11 +11437,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §1.3 / DRUM COUNT §3.3 write one of the four values, clamped; HITS/OF clear the custom pattern; DELAY is 0…15.
     private func swapApplyBox(_ idx: Int, field: Int, to raw: Int, newStep: Bool) {
         guard idx < lines.count else { return }
+        let tpl = laneKitTemplate(idx)
         editStep(idx, newStep) { l in
             switch field {
             case 0:  l.swapHits = UInt8(max(1, min(l.swapOfResolved, raw))); l.swapCustom = nil   // §3.4 dragging HITS clears custom
             case 1:  l.swapOf = UInt8(max(1, min(32, raw))); EuclidLine.swapClamp(&l, ofChanged: true)
             case 2:  l.swapOffset = UInt8(max(0, min(l.swapOfResolved - 1, raw)))
+            case 4:  euclideousKitSetMax(&l, lane: idx, template: tpl, max: raw)   // KIT GRID PLAY §4.2 MAX (1…8, clamped there; §3.3 in the same step)
             default: l.swapDelay = UInt8(max(0, min(15, raw)))   // §3.3 DELAY
             }
         }
@@ -13368,7 +13398,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let poolCount = lp.count
         // STACK GRID LIVE §2: the NOTES part lights the cell while its rank sounds; a note-on glows it. Only while playing (stopped = rest + names, §6.2).
         // RIFF SHARES THE RANK (Paul 2026-11-22): a lit (ON) cell ALSO flashes when the RIFF part plays the same rank — incl. the §2.5 dedup that merges a lit notes pitch into the riff strike (the NOTES feed then has nothing). Only for ON cells, so an unlit rank the riff reads never lights a stack cell.
-        var sounding = false, glowAge: Double? = nil
+        var sounding = false, glowAge: Double? = nil, drumMatching = false
         if playing, case .rank(let r) = row {
             let notesPart = (2 * lane + 1) < rollLive.model.parts.count ? rollLive.model.parts[2 * lane + 1] : []
             // RIFF SHARES THE RANK (Paul 2026-11-22) fires ONLY while the STACK actually plays this lane — the dedup that merges a lit
@@ -13380,9 +13410,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             // stays, so the lit cells still SHOW (the setting); only the movement stops. Non-drum ⇒ unchanged.
             let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(lane, part: 1) && line.laneModeResolved != .drum
             let riffPart = (on && stackPlays && 2 * lane < rollLive.model.parts.count) ? rollLive.model.parts[2 * lane] : []
-            // DRUM POOL AMD 1 §1.2: a drum cell lights only for a SECOND-DRUM note on its pool note (by pitch); main-drum rungs / no second drum ⇒ static.
-            let drumPitch: Int? = isDrum ? (r >= 1 && r <= 8 ? Int(laneKit(lane)[r - 1]) : nil) : nil
-            let s = euclideousStackSounding(notesPart: notesPart, riffPart: riffPart, rank: r, nowBeat: beat, drumSecondPitch: drumPitch)
+            // KIT GRID PLAY §5.1 (replaces DRUM POOL AMD 1 §1.2's match by pitch): a drum cell sounds only for a second-drum note from ITS kit rank; a same-note
+            // rank of this lane that sounds gives it the matching outline (§5.3). MELODIC columns: unchanged.
+            let s = isDrum ? euclideousKitRankSounding(notesPart: notesPart, kitRank: r, nowBeat: beat)
+                           : euclideousStackSounding(notesPart: notesPart, riffPart: riffPart, rank: r, nowBeat: beat)
+            if isDrum { drumMatching = euclideousKitRankMatching(notesPart: notesPart, pool: laneKit(lane), rank: r, nowBeat: beat) }
             sounding = s.sounding
             glowAge = s.glowOnset.map { (beat - $0) * 60 / max(1, clock.tempo) }
         }
@@ -13390,7 +13422,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let auditioning = stackAuditionLane == lane
         let heldCell = auditioning && position != nil && position == stackAuditionPos
         let greyed = auditioning && !heldCell && on
-        let look = euclideousStackCellLook(selected: on, sounding: sounding || heldCell, glowAgeSeconds: glowAge, reduceMotion: reduceMotion)
+        // KIT GRID PLAY §3.4: the lane's next-to-drop rank draws its lit fill faded
+        let drumNextDrop = drumRank != nil && drumRank == euclideousKitNextToDrop(line, lane: lane, template: laneKitTemplate(lane))
+        let look = euclideousKitCellLookNextToDrop(euclideousStackCellLook(selected: on, sounding: sounding || heldCell, glowAgeSeconds: glowAge, reduceMotion: reduceMotion), nextToDrop: drumNextDrop)
         // STACK GRID RIFF ARROW §2: lane `lane`'s riff reads this rank now → the arrow (its column + the REPEAT flag). Only a rank row whose rank is the ghost chip's gets one.
         var arrowChip: (column: Int, rank: Int, isRepeat: Bool)? = nil
         if !isDrum, case .rank(let r) = row, let g = ghost, g.rank == r { arrowChip = (g.column, r, g.hollow) }   // §4.4 no riff arrow on a drum column
@@ -13401,7 +13435,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let cellOpacity: Double = greyed ? 0.28 : (dimmed ? EuclideousLaneDimStyle.opacity : (heldRowFades ? EuclideousRibbonSettingsMetrics.unmarkedFade : 1))
         return AnyView(
             EuclideousStackCellView(name: name, look: look, arrowChip: arrowChip, live: position != nil, accent: lane100(accent), size: size, fontSize: fontSize,
-                                    drumNoteName: drumRank.map { euclideousNoteViewName(UInt8(max(0, min(127, Int(laneKit(lane)[$0 - 1])))), flatKey: false) })   // §4.1 the pool note's name
+                                    drumNoteName: drumRank.map { euclideousNoteViewName(UInt8(max(0, min(127, Int(laneKit(lane)[$0 - 1])))), flatKey: false) },   // §4.1 the pool note's name
+                                    matching: drumMatching)   // KIT GRID PLAY §5.3
                 .opacity(cellOpacity)
                 .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: cellOpacity)
                 .contentShape(Rectangle())
@@ -13415,7 +13450,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .modifier(lockOutlineMod(lane, .noteKey(position ?? 0), accent))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Lane \(lane + 1), \(row.spoken), \(spoken)")
-                .accessibilityValue(on ? "on" : "off")
+                .accessibilityValue(isDrum ? euclideousKitRankSpokenValue(lit: on, nextToDrop: drumNextDrop) : (on ? "on" : "off"))   // KIT GRID PLAY §6.3
                 .accessibilityAddTraits(.isButton)
                 .ringToggleTrait())
     }

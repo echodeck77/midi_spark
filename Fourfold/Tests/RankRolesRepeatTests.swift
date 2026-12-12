@@ -1,5 +1,5 @@
 //  RankRolesRepeatTests.swift — KIT CARD AND RANK ROLES (Paul 2026-12-10, boards J + K) §1 + §2: DOUBLE becomes REPEAT ×2–×4 on every lane
-//  (one pass builder), and DRUM lanes walk their own roles (drumRole / drumRepeat) over the lit kit ranks. §12 tests 1–5.
+//  (one pass builder). DRUM lanes have no roles since KIT GRID PLAY §1.1 (2026-12-12); drumRole / drumRepeat only round-trip. §12 tests 1–5.
 
 import XCTest
 
@@ -86,25 +86,22 @@ final class RankRolesRepeatTests: XCTestCase {
         XCTAssertEqual(euclideousRankBarSegments(role: .repeats, lit: false, width: 100, repeatCount: 4).count, 1, "unlit ⇒ the ONCE shape")
     }
 
-    // §12 test 4 — DRUM pass with Paul's kit: lit 1, 3, 6; rank 1 REPEAT ×3, rank 3 RETURN, UP ⇒ 51 51 51 54 61 54, one note per target;
-    // with rank 3 PEDAL instead ⇒ 54 51 51 51 54 61.
+    // §12 test 4, re-ruled by KIT GRID PLAY §1.1 (Paul 2026-12-12): a DRUM lane has no roles — lit 1, 3, 6 of Paul's kit play 51 54 61 once each
+    // per pass under UP, whatever drumRole / drumRepeat a session stored.
     func testDrumPassWithPaulsKit() {
         let kit: [UInt8] = [51, 51, 54, 56, 58, 61, 66, 56]
         var l = EuclidLine(); l.laneMode = .drum; l.drumPool = kit
         l.drumPoolLit = [true, false, true, false, false, true, false, false]
         l.setDrumRankRole(1, .repeats); l.setDrumRankRepeat(1, 3); l.setDrumRankRole(3, .returns)
         func notes(_ l: EuclidLine, _ n: Int) -> [Int] {
-            (0..<n).map { Int(euclideousDrumStackNote(lit: l.drumPoolLit!, pool: kit, orderChain: nil, shiftStart: 0, driftOn: false, driftStep: 1,
-                                                      roles: l.drumRole ?? 0, repeats: l.drumRepeat ?? 0, lane: 0, step: Int64($0))) }
+            (0..<n).map { Int(euclideousDrumStackNote(lit: l.drumPoolLit!, pool: kit, orderChain: nil, shiftStart: 0, driftOn: false, driftStep: 1, lane: 0, step: Int64($0))) }
         }
-        XCTAssertEqual(notes(l, 12), [51, 51, 51, 54, 61, 54, 51, 51, 51, 54, 61, 54])
+        XCTAssertEqual(notes(l, 9), [51, 54, 61, 51, 54, 61, 51, 54, 61])
         l.setDrumRankRole(3, .pedal)
-        XCTAssertEqual(notes(l, 6), [54, 51, 51, 51, 54, 61])
-        // §2.6 one lit rank ⇒ every entry is that rank, whatever its role
-        var one = l; one.drumPoolLit = [false, false, false, false, false, true, false, false]; one.setDrumRankRole(6, .repeats); one.setDrumRankRepeat(6, 4)
+        XCTAssertEqual(notes(l, 6), [51, 54, 61, 51, 54, 61], "a stored PEDAL is ignored too")
+        var one = l; one.drumPoolLit = [false, false, false, false, false, true, false, false]
         XCTAssertEqual(Set(notes(one, 9)), [61])
-        // the display note / FILL's 2ND read the same pass (step 0)
-        XCTAssertEqual(euclideousDrumStackDisplayNote(line: l, lane: 0), 54)
+        XCTAssertEqual(euclideousDrumStackDisplayNote(line: l, lane: 0), 51, "the display note / FILL's 2ND read the same pass (step 0)")
     }
 
     // §12 test 5 — separate storage: DRUM roles and melodic roles survive DRUM → MELODIC → DRUM unchanged.
@@ -126,16 +123,15 @@ final class RankRolesRepeatTests: XCTestCase {
         XCTAssertEqual(p.notesRankRole(5), .returns, "the melodic set is untouched")
     }
 
-    // §10.5 the DRUM pop-up tap writes drumRole / drumRepeat / drumPoolLit through the shared lit toggle.
-    func testDrumPopupTapWritesTheDrumFields() {
+    // §10.5, re-ruled by KIT GRID PLAY §1.1/§2.1: the DRUM pop-up (unreachable on DRUM lanes) only toggles the rank's lit flag — it writes no roles.
+    func testDrumPopupTapOnlyTogglesTheRank() {
         var l = EuclidLine(); l.laneMode = .drum; l.drumPool = [51, 51, 54, 56, 58, 61, 66, 56]
         l.drumPoolLit = [true, false, false, false, false, false, false, false]
         euclideousDrumRanksPopupCellTap(&l, lane: 0, template: nil, rank: 3, role: .repeats)
-        XCTAssertEqual(l.drumPoolLit?[2], true); XCTAssertEqual(l.drumRankRole(3), .repeats); XCTAssertEqual(l.drumRankRepeat(3), 2)
-        euclideousDrumRanksPopupCellTap(&l, lane: 0, template: nil, rank: 3, role: .repeats); XCTAssertEqual(l.drumRankRepeat(3), 3)
+        XCTAssertEqual(l.drumPoolLit?[2], true); XCTAssertNil(l.drumRole); XCTAssertNil(l.drumRepeat)
+        euclideousDrumRanksPopupCellTap(&l, lane: 0, template: nil, rank: 3, role: .repeats)
+        XCTAssertEqual(l.drumPoolLit?[2], false, "a second tap unlights it"); XCTAssertNil(l.drumRole); XCTAssertNil(l.drumRepeat)
         XCTAssertNil(l.notesRankRoles, "the melodic roles are not written"); XCTAssertNil(l.notesRankRepeats)
-        euclideousDrumToggleLit(&l, lane: 0, template: nil, rank: 3)
-        XCTAssertEqual(l.drumPoolLit?[2], false); XCTAssertEqual(l.drumRankRole(3), .repeats, "§8.5 a rank that comes back on keeps its drumRole")
     }
 
     // KIT GRID STARTS KIT (Paul 2026-12-11): a kit-grid tap on a lane whose PLAY KIT is stopped starts it — like a STACK tap on a melodic lane.
@@ -157,7 +153,7 @@ final class RankRolesRepeatTests: XCTestCase {
         // already playing ⇒ only the lit changes (a stored nil notesOn stays nil)
         var on = drumLane(swapOn: true, notesOn: nil); let before = on
         euclideousDrumToggleLit(&on, lane: 0, template: nil, rank: 3)
-        var expect = before; expect.drumPoolLit = [true, false, true, false, false, false, false, false]
+        var expect = before; expect.drumPoolLit = [true, false, true, false, false, false, false, false]; expect.kitLitOrder = [1, 3]   // KIT GRID PLAY §3.2: the order of lighting is kept with the lit flags
         XCTAssertEqual(on, expect)
         // the pop-up shares the writer
         var p = drumLane(swapOn: false, notesOn: false); p.enabled = false

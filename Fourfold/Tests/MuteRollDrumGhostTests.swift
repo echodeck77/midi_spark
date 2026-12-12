@@ -74,18 +74,20 @@ final class MuteRollDrumGhostTests: XCTestCase {
         XCTAssertEqual(roll, engine, "\(tag): the roll's upcoming notes are exactly what the engine sends", file: file, line: line)
     }
 
-    // KIT CARD AND RANK ROLES §2 / test 4 (Router side): with DRUM roles set, the second drum the REAL Router sends walks the roles' pass (one entry per
-    // second-drum note), and the roll predicts it exactly. Paul's kit; lit 1, 3, 6; rank 1 REPEAT ×3, rank 3 RETURN, UP ⇒ 51 51 51 54 61 54, repeating.
-    func testDrumRolesShapeTheSecondDrumInTheRouter() {
+    // KIT GRID PLAY §7 test 3 (Router side, Paul 2026-12-12): a stored drumRole / drumRepeat changes nothing a DRUM lane plays — the REAL Router sends
+    // each lit kit rank once per pass (Paul's kit; lit 1, 3, 6, UP ⇒ 51 54 61 repeating) and the roll predicts it exactly.
+    func testStoredDrumRolesAreIgnoredByTheRouter() {
         var l = drumLine(pulses: 4, steps: 8); withKit(&l, layer: true, count: .hits, hits: 1, of: 1)
         l.drumPool = [51, 51, 54, 56, 58, 61, 66, 56]
         l.drumPoolLit = [true, false, true, false, false, true, false, false]
+        let plain = sentAll(state([l]))
         l.setDrumRankRole(1, .repeats); l.setDrumRankRepeat(1, 3); l.setDrumRankRole(3, .returns)
-        check(l, "LAYER · HITS · drum roles")
-        // the KIT notes in play order from the rhythm origin: the pass, one entry per second-drum note
-        let full = sentAll(state([l])).filter { $0.part == 1 }.map { Int($0.pitch) }
-        XCTAssertGreaterThanOrEqual(full.count, 12)
-        XCTAssertEqual(Array(full.prefix(12)), [51, 51, 51, 54, 61, 54, 51, 51, 51, 54, 61, 54], "§2.4 one pass entry per second-drum note")
+        check(l, "LAYER · HITS · stored drum roles")
+        let withRoles = sentAll(state([l]))
+        XCTAssertEqual(withRoles.map { "\($0.beat) \($0.part) \($0.pitch)" }, plain.map { "\($0.beat) \($0.part) \($0.pitch)" }, "the roles change nothing the lane sends")
+        let kit = withRoles.filter { $0.part == 1 }.map { Int($0.pitch) }
+        XCTAssertGreaterThanOrEqual(kit.count, 9)
+        XCTAssertEqual(Array(kit.prefix(9)), [51, 54, 61, 51, 54, 61, 51, 54, 61], "§1.2 one entry per lit rank per pass")
     }
     // RESETS IN DRUM MODE (Paul 2026-12-11, plan rev 2): the kit phrase belongs to KIT, the pattern to RHYTHM. 3 of 7 at 1/8 (3.5 beats) against 4-beat bars,
     // LAYER · HITS 1/1 (every hit sounds the second drum), lit 42 · 49 · 38 UP ⇒ the phrase is 42 49 38 repeating.

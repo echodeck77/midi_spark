@@ -1113,6 +1113,11 @@ struct EuclidLine: Codable, Equatable {
     var fillPoolLit: [Bool]? = nil                     // §1.1 4 × Bool [all true]; never all false (an all-false array reads all true)
     var fillLandNote: UInt8? = nil                     // §1.1 [49]
     var fillLandSource: EuclideousFillSource? = nil    // §1.1 [KIT]
+    // KIT GRID PLAY §3.1 (Paul 2026-12-12) — additive-Optional, saved, declared LAST (threaded in the SnapshotBuilder literal); main-thread only (the engine
+    // reads `drumPoolLit`, never these). `kitMax`: the DRUM lane's cap on lit kit ranks, 1…8 where 8 reads ALL; nil ⇒ 8 (§3.6). `kitLitOrder`: the lane's lit
+    // kit ranks (1…8) in the order they were lit, oldest first; nil ⇒ the lit ranks low to high (§3.6). Read through `kitLitOrderResolved(lit:)`.
+    var kitMax: UInt8? = nil
+    var kitLitOrder: [UInt8]? = nil
     var drumTemplateResolvedOwn: String { drumTemplate ?? euclideousDrumTemplateAllNotes }   // DRUM KIT TAB §1.2: nil ⇒ ALL NOTES (was GENERAL MIDI)
     var drumKitTemplateResolvedOwn: String { drumKitTemplate ?? euclideousDrumTemplateAllNotes }
     // A pool edited before this ferry (drumPool stored, flag absent) counts as set up, so it is never silently replaced by a leader's kit.
@@ -1215,6 +1220,16 @@ struct EuclidLine: Codable, Equatable {
     func drumPoolResolved(lane: Int, template: String? = nil) -> [UInt8] {
         if let p = drumPool, p.count == 8 { return p }
         return euclideousDrumPoolDefault(lane: lane, template: template)
+    }
+    /// KIT GRID PLAY §3.1/§3.6: MAX, 1…8 (8 = ALL); nil or out of range ⇒ 8.
+    var kitMaxResolved: Int { kitMax.map { (1...8).contains(Int($0)) ? Int($0) : 8 } ?? 8 }
+    /// KIT GRID PLAY §3.1/§3.6: the lit kit ranks (1…8) oldest first — the stored order kept for the ranks lit NOW (each once), then any other lit rank
+    /// low to high. So a nil order reads low to high (§3.6), and the order always names exactly the lit ranks, whatever wrote `lit` (undo, decode, a template).
+    func kitLitOrderResolved(lit: [Bool]) -> [Int] {
+        var out: [Int] = []
+        for r in (kitLitOrder ?? []).map({ Int($0) }) where (1...8).contains(r) && r - 1 < lit.count && lit[r - 1] && !out.contains(r) { out.append(r) }
+        for r in 1...8 where r - 1 < lit.count && lit[r - 1] && !out.contains(r) { out.append(r) }
+        return out
     }
     func drumPoolLitResolved(lane: Int, template: String? = nil) -> [Bool] {
         if let l = drumPoolLit, l.count == 8 { return l }   // an explicit all-false is a legitimate EMPTY pool now (2026-12-06); only nil falls back to the default single lit rank
@@ -2047,6 +2062,8 @@ extension EuclidLine {
         // RESETS IN DRUM MODE §2.0: the other mode's set (tolerant), and the drum rule on a DRUM lane's active set — a RHYTHM RIFF unit (it counts the
         // hidden melodic riff) reads BAR with the same counts. laneMode (and its KIT→DRUM rewrite) is decoded above, so laneModeResolved is final here.
         restartStash = (try? c.decodeIfPresent(EuclideousRestartStash.self, forKey: .restartStash)).flatMap { $0 }
+        kitMax = (try? c.decodeIfPresent(UInt8.self, forKey: .kitMax)).flatMap { $0 }               // KIT GRID PLAY §3.6: nil reads 8
+        kitLitOrder = (try? c.decodeIfPresent([UInt8].self, forKey: .kitLitOrder)).flatMap { $0 }   // …nil reads the lit ranks low to high
         if laneModeResolved == .drum, restartRhythmUnit == .riff { restartFields = restartFields.drumNormalized() }
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.

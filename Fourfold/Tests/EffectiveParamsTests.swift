@@ -866,6 +866,7 @@ final class EffectiveParamsTests: XCTestCase {
         l.fillPool = [60, 55, 52, 47]; l.fillPoolSource = [.drum, .kit, .kit, .drum]; l.fillPoolLit = [true, false, true, true]; l.fillLandNote = 57; l.fillLandSource = .drum   // FILL POOL (ferry 2026-12-12): the pool's notes, sides and lit flags, and the LAND note + side
         l.drumRiffIn = false; l.drumRiffEvery = .bar; l.drumRungLo = 2; l.drumRungHi = 7; l.swapRungLo = 1; l.swapRungHi = 5   // DRUM RIFF (ferry 2026-12-05): the IN flag, EVERY and the two rung ranges. AMD 1 §1.2: lo≤hi always (the flip is now FLIP NOTES); a stored lo>hi decodes swapped (tested in DrumRiffTests.testDecodeFlippedRange), so this round-trip test keeps lo≤hi
         l.drumPool = [60, 61, 62, 63, 64, 65, 66, 67]; l.drumPoolLit = [true, false, true, false, false, false, false, false]   // DRUM POOL (ferry 2026-12-05): the 8-drum pool + lit flags
+        l.kitMax = 3; l.kitLitOrder = [3, 1]   // KIT GRID PLAY (2026-12-12): MAX + the lit order
         l.notesRankRepeats = 0b10_01; l.drumRole = 0b11_01; l.drumRepeat = 0b10   // KIT CARD AND RANK ROLES (2026-12-10): REPEAT counts + the DRUM roles
         l.restartStash = EuclideousRestartStash(drum: true, fields: EuclideousRestartFields(rhythmLinks: [2], rhythmUnit: .pass, rhythmSource: 1, rhythmOn: true, melodyLinks: [3], melodyUnit: .hit, melodySource: 2, melodyOn: true, melodyWithRhythm: false))   // RESETS IN DRUM MODE (2026-12-11) §2.0
         l.swapMissInner = true; l.swapMissOuter = false   // DRUM COUNT AMENDMENT 2: MISSES INNER / OUTER

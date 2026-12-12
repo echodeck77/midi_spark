@@ -6292,14 +6292,26 @@ func euclideousRanksPopupTapAction(lit: Bool, current: EuclideousRankRole, count
     if tapped == .repeats, count < 4 { return .stepRepeat(count + 1) }
     return .turnOff
 }
-/// KIT CARD AND RANK ROLES §8.5 / §10.5: toggle a DRUM lane's kit rank `rank` (1…8) lit — THE one lit writer the RANKS tiles, the STACK grid and the pop-up share
-/// (DRUM POOL amendment 1's lit source: `drumPoolLitResolved` with the lane's kit template). Every rank may be cleared (an empty pool silences the second drum).
+/// KIT CARD AND RANK ROLES §8.5 / §10.5, KIT GRID PLAY §3.2 (Paul 2026-12-12): toggle a DRUM lane's kit rank `rank` (1…8) — THE one lit writer the RANKS
+/// tiles, the KIT grid and the pop-up share (DRUM POOL amendment 1's lit source: `drumPoolLitResolved` with the lane's kit template). One edit ⇒ one undo step.
+///  · a lit rank turns off and leaves `kitLitOrder`; nothing else changes (every rank may be cleared — an empty pool silences the second drum);
+///  · an unlit rank with fewer than MAX lit lights and is appended;
+///  · an unlit rank with MAX lit: the FIRST (oldest) rank in `kitLitOrder` turns off, the tapped one lights and is appended — never a refused tap.
 func euclideousDrumToggleLit(_ line: inout EuclidLine, lane: Int, template: String?, rank: Int) {
     guard (1...8).contains(rank) else { return }
     var lit = line.drumPoolLitResolved(lane: lane, template: template)
     guard rank - 1 < lit.count else { return }
-    lit[rank - 1].toggle()
+    var order = line.kitLitOrderResolved(lit: lit)
+    if lit[rank - 1] {
+        lit[rank - 1] = false
+        order.removeAll { $0 == rank }
+    } else {
+        while order.count >= line.kitMaxResolved, let oldest = order.first { lit[oldest - 1] = false; order.removeFirst() }   // §3.2 the cap drops the oldest
+        lit[rank - 1] = true
+        order.append(rank)
+    }
     line.drumPoolLit = lit
+    line.kitLitOrder = order.map { UInt8($0) }
     // KIT GRID STARTS KIT (Paul 2026-12-11, "if PLAY KIT for that lane is stopped then it should start — same behaviour as stack on melody mode"): a tap
     // here turns PLAY KIT on, as `euclideousToggleLitPosition` turns a melodic lane's PLAY STACK on. PLAY KIT reads on only while swapOn AND notesOn, so
     // write whichever is off (only that one — a lane already playing its kit is left untouched). Same edit ⇒ same undo step. Like the melodic tap, the
@@ -6307,22 +6319,32 @@ func euclideousDrumToggleLit(_ line: inout EuclidLine, lane: Int, template: Stri
     if !line.swapOnResolved { line.swapOn = true }
     if !line.notesOnResolved { line.notesOn = true }
 }
-/// KIT CARD AND RANK ROLES §10.5: a RANKS pop-up cell tap on a DRUM lane — the same decision as melodic, writing drumRole / drumRepeat / drumPoolLit.
+/// KIT GRID PLAY §3.3 / §4.2: set a DRUM lane's MAX (1…8, 8 = ALL; stored nil at 8). Below the lit count, ranks turn off from the FRONT of `kitLitOrder` until
+/// the count equals MAX — in the same edit (one undo step). Raising it changes no lit state.
+func euclideousKitSetMax(_ line: inout EuclidLine, lane: Int, template: String?, max newMax: Int) {
+    let m = Swift.max(1, Swift.min(8, newMax))
+    line.kitMax = m == 8 ? nil : UInt8(m)
+    var lit = line.drumPoolLitResolved(lane: lane, template: template)
+    var order = line.kitLitOrderResolved(lit: lit)
+    guard order.count > m else { return }
+    while order.count > m, let oldest = order.first { lit[oldest - 1] = false; order.removeFirst() }
+    line.drumPoolLit = lit
+    line.kitLitOrder = order.map { UInt8($0) }
+}
+/// KIT GRID PLAY §3.4: the rank (1…8) that drops on the next tap of an unlit rank — while MAX is 1…7 and exactly MAX ranks are lit, the FIRST in
+/// `kitLitOrder` (with MAX 1, the one lit rank); nil otherwise (ALL never marks).
+func euclideousKitNextToDrop(_ line: EuclidLine, lane: Int, template: String?) -> Int? {
+    let m = line.kitMaxResolved
+    guard m < 8 else { return nil }
+    let order = line.kitLitOrderResolved(lit: line.drumPoolLitResolved(lane: lane, template: template))
+    return order.count == m ? order.first : nil
+}
+/// KIT CARD AND RANK ROLES §10.5, amended by KIT GRID PLAY §1.1/§2.1 (Paul 2026-12-12): the RANKS pop-up is unreachable on DRUM lanes and
+/// drumRole / drumRepeat are no longer written there — a cell tap only lights or unlights the rank through the one lit toggle (light on an unlit
+/// rank, unlight on a lit one; the tapped role is ignored). Kept for the pop-up's (unmounted) DRUM branch.
 func euclideousDrumRanksPopupCellTap(_ line: inout EuclidLine, lane: Int, template: String?, rank: Int, role: EuclideousRankRole) {
     guard (1...8).contains(rank) else { return }
-    let litNow = line.drumPoolLitResolved(lane: lane, template: template)
-    let lit = rank - 1 < litNow.count && litNow[rank - 1]
-    switch euclideousRanksPopupTapAction(lit: lit, current: line.drumRankRole(rank), count: line.drumRankRepeat(rank), tapped: role) {
-    case .lightWith(let r, let n):
-        euclideousDrumToggleLit(&line, lane: lane, template: template, rank: rank)
-        line.setDrumRankRole(rank, r); if let n = n { line.setDrumRankRepeat(rank, n) }
-    case .set(let r, let n):
-        line.setDrumRankRole(rank, r); if let n = n { line.setDrumRankRepeat(rank, n) }
-    case .stepRepeat(let n):
-        line.setDrumRankRepeat(rank, n)
-    case .turnOff:
-        euclideousDrumToggleLit(&line, lane: lane, template: template, rank: rank)
-    }
+    euclideousDrumToggleLit(&line, lane: lane, template: template, rank: rank)
 }
 
 // ── the VELOCITY strip label (Paul 2026-10-18: "VEL" → "velocity") ─────────────────────────────────────────────────────
@@ -8271,7 +8293,6 @@ struct EuclideousDrumGhostKit: Equatable {
     var mask: UInt32, of: Int, layer: Bool, delay: Int
     var lit: [Bool], pool: [UInt8]
     var orderChain: [EuclideousOrderChip]?, shiftStart: Int, driftOn: Bool, driftStep: Int
-    var roles: UInt16 = 0, repeats: UInt16 = 0   // KIT CARD AND RANK ROLES §2.1
     /// The lane's KIT settings, or nil when the engine would skip the second drum (`swapActiveLane` off, or no lit rank — Router DRUM POOL 2026-12-06).
     init?(line l: EuclidLine, lane: Int, pool: [UInt8], lit: [Bool]) {
         guard l.laneModeResolved == .drum, l.swapOnResolved, lit.contains(true) else { return nil }
@@ -8281,7 +8302,6 @@ struct EuclideousDrumGhostKit: Equatable {
         of = l.swapOfResolved; layer = l.swapModeResolved == .layer; delay = l.swapDelayResolved
         self.lit = lit; self.pool = pool
         orderChain = l.notesOrderChainResolved; shiftStart = l.notesShiftStartResolved; driftOn = l.notesDriftOnResolved; driftStep = l.notesDriftStepResolved
-        roles = l.drumRole ?? 0; repeats = l.drumRepeat ?? 0
     }
 }
 
@@ -8319,7 +8339,7 @@ func euclideousDrumLaneGhostHits(cfg c: EuclideousWalkLaneConfig, from: Double, 
                 let s = euclideousDrumKitStep(srcTick: srcTick, kitOrigin: ph.originTickM, shape: shape, buf: c.buf, n: c.n, dir: c.dir,
                                               cycleLen: cycleLen, cycleHits: cycleHits, sub: c.sub, chains: c.chains)
                 second = euclideousDrumStackNote(lit: k.lit, pool: k.pool, orderChain: k.orderChain, shiftStart: k.shiftStart, driftOn: k.driftOn,
-                                                 driftStep: k.driftStep, roles: k.roles, repeats: k.repeats, lane: lane, step: s)
+                                                 driftStep: k.driftStep, lane: lane, step: s)   // KIT GRID PLAY §1.1: no roles on a DRUM lane
                 swapWhole = !k.layer
             }
             if !k.layer, k.delay > 0, isHit { let me = picked(tick, k); suppressSrc = me.picked && !me.isRest }
@@ -13309,8 +13329,9 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
 }
 
 /// §2.3 — the second drum's NOTE at stack step `s`: run the lane's ORDER chain over the LIT ranks (rank order) at position `s`,
-/// VOICES forced to 1 (nil voicesChain ⇒ the resolver's default), the DRUM roles (KIT CARD AND RANK ROLES §2.3, replacing DRUM POOL
-/// 2.3's "no repeat roles": `roles`/`repeats` are the lane's drumRole/drumRepeat words, through the SAME pass builder as melodic) and no SPREAD/BASS (§3.5); the one
+/// VOICES forced to 1 (nil voicesChain ⇒ the resolver's default), the SAME pass builder as melodic with every rank's role ONCE (KIT GRID PLAY §1.1,
+/// Paul 2026-12-12 — replaces KIT CARD AND RANK ROLES §2's drumRole/drumRepeat: a drum is repeated by putting it in the kit twice and lighting both;
+/// `roles`/`repeats` stay parameters, 0 from every DRUM caller) and no SPREAD/BASS (§3.5); the one
 /// resolved rank's `drumPool` note. With one lit rank every note is that rank's note. `lit`/`pool` are the resolved arrays.
 // @inline(never): keeps euclideousRowsResolve's LARGE stack frame OUT of runEuclidLine's — inlining it there overflowed the
 // 544 K OOP render-thread stack (device crash 2026-12-05; macOS/sim tests can't catch it, their stacks are far larger).
@@ -13340,7 +13361,7 @@ func euclideousDrumStackDisplayNote(line: EuclidLine, lane: Int, template: Strin
     euclideousDrumStackNote(lit: line.drumPoolLitResolved(lane: lane, template: template), pool: line.drumPoolResolved(lane: lane, template: template),
                             orderChain: line.notesOrderChainResolved, shiftStart: line.notesShiftStartResolved,
                             driftOn: line.notesDriftOnResolved, driftStep: line.notesDriftStepResolved,
-                            roles: line.drumRole ?? 0, repeats: line.drumRepeat ?? 0, lane: lane, step: 0)
+                            lane: lane, step: 0)   // KIT GRID PLAY §1.1: no roles on a DRUM lane
 }
 /// §3.2 — VARIATION level from the index (0 … 6, neutral 0).
 func euclideousDrumVariationLevel(step: Int) -> Int { max(0, min(6, step)) }

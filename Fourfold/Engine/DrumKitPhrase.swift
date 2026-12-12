@@ -155,14 +155,14 @@ func euclideousDrumRowHitOrdinal(_ c: EuclideousWalkLaneConfig, beat: Double) ->
 
 // MARK: - §C (plan rev 2): the RESETS tile's KIT row on a DRUM lane — kit passes, "N OF M" kit notes
 
-/// The kit pass length: one run through the lit kit ranks with their DRUM roles (REPEAT ×n, RETURN, PEDAL), under the ORDER chain's first mode — the
-/// RANKS pop-up's PASS row. 0 when no rank is lit.
+/// The kit pass length: one run through the lit kit ranks, each ONCE (KIT GRID PLAY §1.1 — no DRUM roles), under the ORDER chain's first mode.
+/// 0 when no rank is lit.
 func euclideousKitPassLength(_ k: EuclideousDrumGhostKit, lane: Int) -> Int {
     var o = EuclideousLitOrder()
     for r in 0..<min(8, k.lit.count) where k.lit[r] { o.append(r) }
     guard o.count > 0 else { return 0 }
     let order = k.orderChain?.first?.value ?? .up
-    return euclideousRowsDisplayPass(litOrder: o, bassOn: false, order: order, roles: k.roles, repeats: k.repeats, lane: lane, passIndex: 0).array.count
+    return euclideousRowsDisplayPass(litOrder: o, bassOn: false, order: order, roles: 0, repeats: 0, lane: lane, passIndex: 0).array.count
 }
 
 /// One second-drum target on the lane's tick grid: the target tick (source + DELAY) and its phrase position `s`. nil when no source is picked there.

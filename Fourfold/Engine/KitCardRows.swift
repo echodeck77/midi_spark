@@ -30,6 +30,13 @@ enum EuclideousKitCardMetrics {
     static let tileGap: CGFloat = 6
     /// §9.1 the ORDER chip: 22 % of the card's inner width, the built chip's height (23) and radius (4); §9.2 the "+" chip 23 × 23, 6 after.
     static let orderChipFrac: CGFloat = 0.22, chipH: CGFloat = 23, plusGap: CGFloat = 6
+    /// KIT GRID PLAY §4.1: the MAX chip, trailing-aligned to the card's content edge — the ORDER chip's padding (6) each side, "MAX" in the built small
+    /// box-label type (6.5 pt, 0.04 em tracking — PICK / OFFSET / DELAY's label), 6, then the value in the built label type (the ORDER chip's 11 pt
+    /// heavy name); wide enough for "MAX ALL" at a 0.6 em monospaced advance.
+    static let maxPad: CGFloat = 6, maxLabelFont: CGFloat = 6.5, maxLabelTracking: CGFloat = 0.04, maxGap: CGFloat = 6, maxValueFont: CGFloat = 11
+    static var maxChipW: CGFloat { 2 * maxPad + 3 * (maxLabelFont * monoAdvance + maxLabelTracking * maxLabelFont) + maxGap + 3 * maxValueFont * monoAdvance }
+    /// Paul 2026-12-12 (plan mode): the SHIFT badge (70 wide, as built) moves from the trailing edge to just LEFT of the MAX chip, 6 apart.
+    static let shiftBadgeW: CGFloat = 70, shiftGap: CGFloat = 6
 }
 
 /// Every frame of the DRUM KIT card's rows in BODY coordinates (origin = the card body's top-left; the strip and PLAY buttons are above it, untouched).
@@ -44,6 +51,8 @@ struct EuclideousKitCardLayout: Equatable {
     var ranksLabel: CGRect = .zero
     var tiles: [CGRect] = []
     var orderLabel: CGRect = .zero, orderChip: CGRect = .zero, plusChip: CGRect = .zero
+    var maxChip: CGRect = .zero             // KIT GRID PLAY §4.1, trailing at the card's content edge
+    var shiftBadge: CGRect = .zero          // the SHIFT badge's slot, left of MAX (Paul 2026-12-12)
     var scale: CGFloat = 1                  // < 1 when the body is shorter than the natural 230 (one factor on every row)
 }
 
@@ -88,6 +97,8 @@ func euclideousKitCardLayout(width W: CGFloat, height H: CGFloat, subOptions: Bo
     let ch = min(L.rows[5].height, M.chipH * k)
     L.orderChip = CGRect(x: contentX, y: L.rows[5].midY - ch / 2, width: W * M.orderChipFrac, height: ch)
     L.plusChip = CGRect(x: L.orderChip.maxX + M.plusGap, y: L.orderChip.minY, width: ch, height: ch)
+    L.maxChip = CGRect(x: W - M.maxChipW, y: L.orderChip.minY, width: M.maxChipW, height: ch)
+    L.shiftBadge = CGRect(x: L.maxChip.minX - M.shiftGap - M.shiftBadgeW, y: L.orderChip.minY, width: M.shiftBadgeW, height: ch)
     return L
 }
 
@@ -126,7 +137,13 @@ enum EuclideousKitCardLook {
     static let tileUnlit: UInt32 = 0x202125, tileUnlitNote: UInt32 = 0xD8DADE, tileUnlitName: UInt32 = 0x8A909A
     static let tileLitNote: UInt32 = 0xF2F4F7, tileLitName: UInt32 = 0xC9CAD0, tileLitFill: Double = 0.18, tileLitBorder: CGFloat = 2
     static let tileSoundNote: UInt32 = 0x151518, tileSoundName: UInt32 = 0x2A2B30
-    static let duplicateOpacity: Double = 0.40
+    static let duplicateOpacity: Double = 0.40   // RETIRED by KIT GRID PLAY §2.3 (a duplicate tile draws like any other); kept, unread
+    /// KIT GRID PLAY §3.4: the next-to-drop rank's lit fill and border at this share of their opacity (grid and tiles). Tunable.
+    static let nextToDropOpacity: Double = 0.55
+    /// KIT GRID PLAY §5.3: the matching outline — a 1.5 pt inner stroke, #F2F4F7 at 45 % (grid and tiles). Tunable.
+    static let matchStroke: UInt32 = 0xF2F4F7, matchAlpha: Double = 0.45, matchW: CGFloat = 1.5
+    /// KIT GRID PLAY §4.1: the MAX chip's inks (fill = `orderChipFill`).
+    static let maxLabel: UInt32 = 0xA3A4AA, maxValue: UInt32 = 0xECECEE
     // §9 ORDER
     static let orderChipFill: UInt32 = 0x202125, orderInk: UInt32 = 0xECECEE, plusBorder: UInt32 = 0x3A3C42, plusBorderW: CGFloat = 1.5, plusInk: UInt32 = 0xA3A4AA
     /// §4.2 / §7.3 / §9.4 the 42 % dim (the built `EuclideousLaneDimStyle.opacity`).
@@ -160,18 +177,25 @@ func euclideousKitPatternCellLook(count: EuclideousSwapCount, picked: Bool) -> E
 /// §7.1 PASSES: the pass numbers hide when a cell is narrower than this (a 2-digit number at the small heavy type no longer fits — reported).
 let euclideousKitPassNumberMinCellW: CGFloat = 12
 
-/// §8.2 / §8.3 one RANKS tile.
+/// §8.2 one RANKS tile; KIT GRID PLAY §2.3/§3.4/§5.3 (Paul 2026-12-12): a duplicate draws like any other tile (8.3 withdrawn — `opacity` stays 1); the
+/// next-to-drop rank's lit fill and border at `nextToDropOpacity`; `match` = the 1.5 pt #F2F4F7 @45 % inner outline, drawn over any look (5.5: both show).
 struct EuclideousDrumRankTileLook: Equatable {
     var fill: EuclideousKitInk
     var border: EuclideousKitInk? = nil, borderW: CGFloat = 0
     var note: UInt32, name: UInt32
     var opacity: Double = 1
+    var match: Bool = false
 }
-func euclideousDrumRankTileLook(lit: Bool, sounding: Bool, duplicate: Bool) -> EuclideousDrumRankTileLook {
+func euclideousDrumRankTileLook(lit: Bool, sounding: Bool, nextToDrop: Bool = false, matching: Bool = false) -> EuclideousDrumRankTileLook {
     typealias C = EuclideousKitCardLook
-    if sounding { return .init(fill: .lane(1), note: C.tileSoundNote, name: C.tileSoundName) }   // §8.2 lane100 fill (replaces the ring)
-    if lit { return .init(fill: .lane(C.tileLitFill), border: .lane(1), borderW: C.tileLitBorder, note: C.tileLitNote, name: C.tileLitName) }
-    return .init(fill: .hex(C.tileUnlit), note: C.tileUnlitNote, name: C.tileUnlitName, opacity: duplicate ? C.duplicateOpacity : 1)   // §8.3 only an UNLIT duplicate dims
+    var look: EuclideousDrumRankTileLook
+    if sounding { look = .init(fill: .lane(1), note: C.tileSoundNote, name: C.tileSoundName) }   // §8.2 lane100 fill (replaces the ring); sounding wins over next-to-drop
+    else if lit {
+        let k = nextToDrop ? C.nextToDropOpacity : 1   // §3.4 the fill and border fade; the text is unchanged
+        look = .init(fill: .lane(C.tileLitFill * k), border: .lane(k), borderW: C.tileLitBorder, note: C.tileLitNote, name: C.tileLitName)
+    } else { look = .init(fill: .hex(C.tileUnlit), note: C.tileUnlitNote, name: C.tileUnlitName) }
+    look.match = matching
+    return look
 }
 /// §8.3 — rank `rank` (1…8)'s note equals a lower-numbered rank's note.
 func euclideousDrumRankDuplicate(pool: [UInt8], rank: Int) -> Bool {
@@ -198,11 +222,15 @@ func euclideousKitPickSpoken(pick: Int, of: Int, count: EuclideousSwapCount) -> 
 }
 /// §11.4 DELAY: "Delay", value "2 steps".
 func euclideousKitDelaySpoken(_ n: Int) -> String { n == 1 ? "1 step" : "\(max(0, n)) steps" }
-/// §11.5 a RANKS tile on a DRUM lane: "Note 54", value "on, repeat 3" (or once / return / pedal) or "off".
-func euclideousDrumRankTileSpoken(note: Int, lit: Bool, role: EuclideousRankRole, repeatCount: Int) -> (label: String, value: String) {
-    let r = role == .repeats ? "repeat \(max(2, min(4, repeatCount)))" : role.spoken
-    return ("Note \(note)", lit ? "on, \(r)" : "off")
+/// §11.5, re-ruled by KIT GRID PLAY §6.3 (Paul 2026-12-12): a RANKS tile on a DRUM lane — "Note 54", value "on" / "off" as built, no role any more,
+/// plus ", next to drop" while §3.4 marks it.
+func euclideousDrumRankTileSpoken(note: Int, lit: Bool, nextToDrop: Bool = false) -> (label: String, value: String) {
+    ("Note \(note)", euclideousKitRankSpokenValue(lit: lit, nextToDrop: nextToDrop))
 }
+/// KIT GRID PLAY §6.3: the value a DRUM lane's KIT grid cell and RANKS tile read — "on" / "off" (as built), ", next to drop" added while §3.4 applies.
+func euclideousKitRankSpokenValue(lit: Bool, nextToDrop: Bool) -> String { (lit ? "on" : "off") + (nextToDrop ? ", next to drop" : "") }
+/// KIT GRID PLAY §6.1: the MAX chip — "Maximum ranks", adjustable, value "4" or "all".
+func euclideousKitMaxSpoken(_ m: Int) -> (label: String, value: String) { ("Maximum ranks", m >= 8 ? "all" : "\(max(1, m))") }
 /// §11.6 a pop-up cell: "Rank 3, repeat" (MELODIC) or "Note 54, repeat" (DRUM), value "times 3" when it is the selected REPEAT cell.
 func euclideousRanksPopupCellSpoken(drumNote: Int?, rank: Int, role: EuclideousRankRole, lit: Bool, selected: Bool, repeatCount: Int) -> (label: String, value: String) {
     let head = drumNote.map { "Note \($0)" } ?? "Rank \(rank)"
@@ -240,21 +268,18 @@ func euclideousPassChipLabel(rank: Int, drumPool: [UInt8]?) -> String {
     return rank >= 1 && rank - 1 < p.count ? "\(p[rank - 1])" : "\(rank)"
 }
 /// §10.4 / §2.3 the pass the PASS row shows — the builder's pass for ORDER entry `order`, before SHIFT. DRUM lanes: the lit kit ranks (rank order, no
-/// BASS) with drumRole / drumRepeat; MELODIC: the lit order (+ BASS) with the melodic roles — both through `euclideousRowsDisplayPass`.
+/// BASS), every rank ONCE (KIT GRID PLAY §1.1); MELODIC: the lit order (+ BASS) with the melodic roles — both through `euclideousRowsDisplayPass`.
 func euclideousRanksPopupPass(line: EuclidLine, lane: Int, drumLit: [Bool]?, order: EuclideousOrderMode) -> [Int] {
     if let lit = drumLit {
         var o = EuclideousLitOrder(); for k in 0..<min(8, lit.count) where lit[k] { o.append(k) }
-        return euclideousRowsDisplayPass(litOrder: o, bassOn: false, order: order, roles: line.drumRole ?? 0, repeats: line.drumRepeat ?? 0, lane: lane, passIndex: 0).array
+        return euclideousRowsDisplayPass(litOrder: o, bassOn: false, order: order, roles: 0, repeats: 0, lane: lane, passIndex: 0).array   // KIT GRID PLAY §1.1: no roles on a DRUM lane
     }
     return euclideousRowsDisplayPass(litOrder: line.litOrderResolved, bassOn: line.notesBassOnResolved, order: order,
                                      roles: line.notesRankRolesResolved, repeats: line.notesRankRepeats ?? 0, lane: lane, passIndex: 0).array
 }
 /// The pedal rank in play (0 = none) for the PASS row's neutral chips — the builder's pick (the lowest PEDAL in play).
 func euclideousRanksPopupPedal(line: EuclidLine, drumLit: [Bool]?) -> Int {
-    if let lit = drumLit {
-        for r in 1...8 where r - 1 < lit.count && lit[r - 1] && line.drumRankRole(r) == .pedal { return r }
-        return 0
-    }
+    if drumLit != nil { return 0 }   // KIT GRID PLAY §1.1: no roles (so no PEDAL) on a DRUM lane
     let rip = euclideousRowsRanksInPlay(litOrder: line.litOrderResolved, bassOn: line.notesBassOnResolved)
     for r in 1...8 where line.notesRankRole(r) == .pedal && rip.asc.contains(r) { return r }
     return 0

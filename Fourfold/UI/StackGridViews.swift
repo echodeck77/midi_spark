@@ -19,6 +19,9 @@ struct EuclideousStackCellView: View {
     /// DRUM POOL AMD 1 §4.1: on a DRUM column the cell shows the note NUMBER (`name`) + this note NAME after it (0.55× the number,
     /// #D8DADE lit / #5C616B unlit), and the unlit border is the lane colour at 35% (not the faint 0.12). nil ⇒ a melodic cell (unchanged).
     var drumNoteName: String? = nil
+    /// KIT GRID PLAY §5.3: another rank of this DRUM lane with the same kit note is sounding — a 1.5 pt #F2F4F7 @45 % inner outline, which replaces the
+    /// unlit cell's lane-colour border while it shows (and draws over a lit / next-to-drop cell, §5.5).
+    var matching: Bool = false
     private typealias AT = EuclideousStackArrowTuning
     var body: some View {
         let lit = look.fillAlpha > 0
@@ -31,7 +34,10 @@ struct EuclideousStackCellView: View {
                     .frame(width: size.width + 6, height: size.height + 6).blur(radius: EuclideousStackTuning.glowBlur).opacity(look.glowAlpha)
             }
             RoundedRectangle(cornerRadius: 5).fill(lit ? accent.opacity(look.fillAlpha) : Color(hex: 0x1F2127))
-            if !lit { RoundedRectangle(cornerRadius: 5).strokeBorder(accent.opacity(drumBorder ? 0.35 : (live ? 0.3 : 0.12)), lineWidth: drumBorder ? 1.5 : 1) }   // §4.1 drum: lane @ 35%, 1.5 pt
+            if !lit && !matching { RoundedRectangle(cornerRadius: 5).strokeBorder(accent.opacity(drumBorder ? 0.35 : (live ? 0.3 : 0.12)), lineWidth: drumBorder ? 1.5 : 1) }   // §4.1 drum: lane @ 35%, 1.5 pt
+            if matching && !look.labelInk {   // KIT GRID PLAY §5.3 the matching outline (a sounding cell keeps its own 2 pt stroke)
+                RoundedRectangle(cornerRadius: 5).strokeBorder(Color(hex: EuclideousKitCardLook.matchStroke).opacity(EuclideousKitCardLook.matchAlpha), lineWidth: EuclideousKitCardLook.matchW)
+            }
             if look.labelInk {   // STACK GREY §5.1: a 2 pt #F2F4F7 inner stroke marks a SOUNDING cell (labelInk ⇔ sounding) — over the fill, under the name and the riff arrow
                 RoundedRectangle(cornerRadius: 5).strokeBorder(Color(hex: 0xF2F4F7), lineWidth: 2)
             }

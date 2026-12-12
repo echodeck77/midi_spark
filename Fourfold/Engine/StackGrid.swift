@@ -175,9 +175,40 @@ func euclideousStackSounding(notesPart: [NoteRollNote], riffPart: [NoteRollNote]
     return EuclideousStackSounding(sounding: sounding, glowOnset: newestOn.isFinite ? newestOn : nil)
 }
 
+/// KIT GRID PLAY §5.1 (Paul 2026-12-12): a DRUM lane's KIT cell / RANKS tile sounds ONLY for a second-drum note whose kit rank (the pass entry that
+/// produced it, `NoteRollNote.kitRank`) is `kitRank`, from note-on to note-off — never by matching note numbers. Main-drum, FILL and hold-preview notes
+/// carry kit rank 0 and never mark (§5.2). The glow onset is the newest such note-on (as `euclideousStackSounding`).
+func euclideousKitRankSounding(notesPart: [NoteRollNote], kitRank r: Int, nowBeat: Double) -> EuclideousStackSounding {
+    var sounding = false, newestOn = -Double.infinity
+    guard (1...8).contains(r) else { return EuclideousStackSounding(sounding: false, glowOnset: nil) }
+    for n in notesPart where n.secondDrum && Int(n.kitRank) == r && n.outs != 0 && n.onBeat <= nowBeat {
+        if euclideousMixNoteSounds(n, at: nowBeat) { sounding = true }
+        newestOn = max(newestOn, n.onBeat)
+    }
+    return EuclideousStackSounding(sounding: sounding, glowOnset: newestOn.isFinite ? newestOn : nil)
+}
+/// KIT GRID PLAY §5.3: while some OTHER rank r′ of the same lane sounds (5.1), rank `rank` "matches" when its kit note equals r′'s kit note — the faint
+/// outline, for that note's on-to-off. `pool` is the lane's effective kit (8 notes, rank k at index k−1). Only this lane's own feed is read.
+func euclideousKitRankMatching(notesPart: [NoteRollNote], pool: [UInt8], rank r: Int, nowBeat: Double) -> Bool {
+    guard (1...8).contains(r), r - 1 < pool.count else { return false }
+    let mine = pool[r - 1]
+    for n in notesPart where n.secondDrum && n.outs != 0 && n.onBeat <= nowBeat {
+        let o = Int(n.kitRank)
+        guard o != r, (1...8).contains(o), o - 1 < pool.count, pool[o - 1] == mine else { continue }
+        if euclideousMixNoteSounds(n, at: nowBeat) { return true }
+    }
+    return false
+}
+
 /// §2.1 / §5.2 — the cell's look from selection + sounding + the glow age (seconds since the newest routed note-on; nil = none). `fillAlpha` over lane100: sounding = 1 (today's on look, ink label); selected-at-rest = 50 % (#F2F4F7 label);
 /// else 0 (the view draws the OFF look). `glowAlpha` from the shared lamp envelope. No ease on the fill — only the glow fades (the view animates it).
 struct EuclideousStackCellLook: Equatable { var fillAlpha: Double; var labelInk: Bool; var glowAlpha: Double }
+/// KIT GRID PLAY §3.4: a lit (not sounding) KIT cell that is next to drop draws its lit fill at `nextToDropOpacity` (the grid's lit cell has no border);
+/// the label and glow are unchanged.
+func euclideousKitCellLookNextToDrop(_ look: EuclideousStackCellLook, nextToDrop: Bool) -> EuclideousStackCellLook {
+    guard nextToDrop, !look.labelInk, look.fillAlpha > 0 else { return look }
+    var l = look; l.fillAlpha *= EuclideousKitCardLook.nextToDropOpacity; return l
+}
 func euclideousStackCellLook(selected: Bool, sounding: Bool, glowAgeSeconds: Double?, reduceMotion: Bool) -> EuclideousStackCellLook {
     let glow = glowAgeSeconds.map { euclideousGlowEnvelope(ageSeconds: $0, reduceMotion: reduceMotion) } ?? 0
     if sounding { return EuclideousStackCellLook(fillAlpha: 1, labelInk: true, glowAlpha: glow) }

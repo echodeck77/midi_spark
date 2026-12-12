@@ -1566,6 +1566,7 @@ final class Router {
         var emitterHitBeat: Double = 0   // the beat of the HIT that pushed it — the choke cancels only tails from an EARLIER hit, so two lanes hitting one output at the same beat never cancel each other's strikes
         var endsOnNext = true            // GATE TAB §2.4: the strike in flight's `euclideousStrikeEndsOnNext` when the tail was pushed
         var hitBeat: Double = 0          // STRIP OUTPUT: the beat of the hit that pushed this tail — its strikes' roll records carry their lag from it
+        var kitRank: UInt8 = 0           // KIT GRID PLAY §5.1: the second drum's kit rank for this tail's strikes (0 = none)
         var secondDrum = false           // DRUM SWAP VISUAL §1: this tail's strikes are the second drum's (a swap/layer note's deferred flam-main / roll / ratchet strikes) — the drain marks the roll record
     }
     private static let echoTailCap = 256
@@ -1601,6 +1602,10 @@ final class Router {
     /// (a tail's onset already carries the shift). The lag includes it, so a shifted hit's every strike — immediate or deferred — points back to ONE hit beat.
     private var euclideousStrikeShiftBeats: Double = 0
     private var euclideousStrikeSecondDrum = false // a deferred strike (flam main / roll) that is the second drum's
+    // KIT GRID PLAY §5.1 (Paul 2026-12-12): the KIT rank (1…8) of the second-drum pass entry the current hit plays (0 = none — FILL, a hold preview, no second
+    // drum, an ALT NOTE override), and the same for a deferred strike (from `EchoTail.kitRank`). `rollNoteStruck` stamps it on a second-drum record. Plain scalars.
+    private var euclideousHitKitRank: UInt8 = 0
+    private var euclideousStrikeKitRank: UInt8 = 0
     private(set) var floodDropped = 0          // session total surfaced to HEALTH ("dropped N this session")
 
     private var echoTailsActive: Bool { echoTails.contains { $0.active } }
@@ -1623,6 +1628,7 @@ final class Router {
                                    lane: euclideousStrikeLane, velOffsets: euclideousStrikeVelOffset,
                                    emitterOut: emitterOut, emitterHitBeat: emitterHitBeat, hitBeat: euclideousStrikeHitBeat, secondDrum: secondDrum)   // RATCH LENGTH: tag an emitter-ratchet strike tail with its output + hit beat (for the per-output choke)
         echoTails[slot].endsOnNext = euclideousStrikeEndsOnNext   // GATE TAB §2.4
+        echoTails[slot].kitRank = secondDrum ? euclideousHitKitRank : 0   // KIT GRID PLAY §5.1: a deferred strike of the second drum keeps its pass entry's rank
         // GATE TAB (review 2026-12-09): a deferred NEXT strike keeps its ∞ — `drainEchoTails` opens it with `offSample .max`, so the part's next note, a lane mute / disable sweep
         // (`euclideousEndNextHolds`, which looks for `.max`) and the edges end it. (A finite stand-in once slipped past those sweeps and rang until the transport stopped.)
     }
@@ -2153,11 +2159,13 @@ final class Router {
         let length: Float = held ? .infinity : offSample == .max ? 0 : Float(max(0, Double(offSample - onSample) * fBeatsPerSample))
         // DRUM SWAP VISUAL §1: mark a second-drum note — a deferred flam/roll strike (euclideousStrikeSecondDrum), or (for an immediate strike) a SWAP hit's whole note / a LAYER hit's swapNote pitch.
         let secondDrum = euclideousStrikeSecondDrum || (euclideousHitSwapActive && (euclideousHitSwapWhole || Int(note) == euclideousHitSwapNote))
+        // KIT GRID PLAY §5.1: a second-drum record names the kit rank of its pass entry (a deferred strike's own, else the hit's); every other record 0.
+        let kitRank: UInt8 = !secondDrum ? 0 : (euclideousStrikeSecondDrum ? euclideousStrikeKitRank : euclideousHitKitRank)
         // STRIP OUTPUT: the lag from this strike's hit — the musical onset the mute gate uses minus the hit's beat; a stale scratch (a strike outside
         // any tick, e.g. an audition) can't produce a sane lag, so anything outside −1 … 64 beats is recorded as the hit itself.
         let rawLag = euclideousStrikeMuteBeat + euclideousStrikeShiftBeats - euclideousStrikeHitBeat
         let lag: Float = rawLag > -1 && rawLag < 64 ? Float(rawLag) : 0
-        rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0) | (secondDrum ? NoteRollRecord.secondDrumFlag : 0), rank: rank, hitLag: lag))
+        rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0) | (secondDrum ? NoteRollRecord.secondDrumFlag : 0), rank: rank, kitRank: kitRank, hitLag: lag))
     }
     /// One articulation (note, on/off samples) fanned across the PARTS in `busMask` (usually one: a lane's riff or its notes). Fourfold has no rack (claim / flatten / curve / fence / mono / pocket / conversation), no ALT / TURNS / DEAL
     /// routing and no receiver strip, so a part is just: enabled? → the outputs it is routed to (`outsOverride`, else `partOut`) → for each output the flood budget and the two cables (the output's own and ALL), stamped with the output's channel.
@@ -2483,6 +2491,7 @@ final class Router {
             euclideousStrikeHitBeat = e.hitBeat   // STRIP OUTPUT: a deferred repeat keeps its hit
             euclideousStrikeShiftBeats = 0        // …and its onset already carries any FEEL / NUDGE shift
             euclideousStrikeSecondDrum = e.secondDrum   // DRUM SWAP VISUAL §1: a deferred second-drum strike (flam main / roll / ratchet) marks its roll record
+            euclideousStrikeKitRank = e.kitRank         // KIT GRID PLAY §5.1
             if e.onset + (Double(e.repeats) + 1) * e.timeBeats < mStart { echoTails[i].active = false; continue }   // all past → retire
             for k in 1...e.repeats {
                 let tau = e.onset + (Double(k) + e.offset) * e.timeBeats     // OFFSET nudges each echo off the grid
@@ -2517,6 +2526,7 @@ final class Router {
         euclideousStrikeLane = -1
         euclideousStrikeRank = 0
         euclideousStrikeSecondDrum = false   // DRUM SWAP VISUAL §1
+        euclideousStrikeKitRank = 0          // KIT GRID PLAY §5.1
         euclideousStrikeEndsOnNext = true   // GATE TAB §2.4
     }
 
@@ -4128,6 +4138,7 @@ final class Router {
                     var swapSuppressMainSrc = false, secondDrumIsRest = false
                     var secondDrumPitchIdx = -1
                     var secondDrumSlot = -1   // DRUM HOLD AND KIT TRIM §2.1: the kit slot (0…7) the second drum's note was read from — its trim
+                    var secondDrumKitRank: UInt8 = 0   // KIT GRID PLAY §5.1: set only where the pass entry's note is struck (the normal second drum, no ALT NOTE)
                     var secondDrumSourceGap = 0.0
                     var pitchChanceSilent: UInt16 = 0   // DRUM GRID AMD 2 §7: bit j set ⇒ pitch j failed its drum/second CHANCE roll — its wire note-on/off is skipped (the counters + ECHO still saw it). Per-tick scratch; 0 ⇒ byte-identical.
                     if kitLane {
@@ -4199,8 +4210,7 @@ final class Router {
                                                           buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
                             let picked = euclideousDrumStackNoteRanked(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex),
                                                                  orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep,
-                                                                 roles: euclideousKit.drumRoleOf(lineIndex), repeats: euclideousKit.drumRepeatOf(lineIndex),   // KIT CARD AND RANK ROLES §2.3
-                                                                 lane: lineIndex, step: s)
+                                                                 lane: lineIndex, step: s)   // KIT GRID PLAY §1.1: no roles on a DRUM lane — every lit kit rank is ONE entry per pass (a drum lit twice plays twice)
                             let sn = Int(picked.note); secondDrumSlot = picked.slot
                             if layer { layerSwapNote = sn } else { hitSwapWholeNote = sn }   // the second drum sounds at THIS target tick
                             secondDrumIsRest = src.isRest
@@ -5424,6 +5434,7 @@ final class Router {
                                         if riffOn, isHit, !mainReplaced { addPitch(altRiffNote ?? drumNote, vel: heldVel, gate: altRiffGate ?? gate, rank: mainRank, altOuts: altRiffOut) }        // MAIN — PLAY DRUM (only on a real hit), on the RIFF part (riff VEL/GATE/emitters + NOTE)
                                         // MIX DRUMS §1.2/§1.3: the SECOND drum routes to the STACK part (`notesLayer` → notesBus/notesOutMask) and takes the STACK part's VEL (`notesVelocity`) + GATE (`notesGate`).
                                         // A fresh lane routes both parts to its own emitter with equal VEL/GATE ⇒ sounds as before; the solo/feed §1.4/§4.3 then separate the two drums by part for free. (No golden/stress doc is a drum lane ⇒ byte-identical.)
+                                        if let sn = secondNote, notesOn, sn >= 0, altNotesNote == nil, secondDrumSlot >= 0 { secondDrumKitRank = UInt8(secondDrumSlot + 1) }   // KIT GRID PLAY §5.1 (FILL / hold / ALT NOTE stay 0)
                                         if let sn = secondNote, notesOn, sn >= 0 { secondDrumPitchIdx = pitchCount; addPitch(altNotesNote ?? Int(sn), vel: drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(altNotesNote == nil && secondDrumSlot >= 0 ? euclideousKitTrimmedVelocity(kVel, trim: euclideousKit.kitTrimOf(lineIndex, slot: secondDrumSlot)) : kVel, mix: Int(altNotesVel))) : UInt8(clamping: altNotesVel), gate: altNotesGate ?? notesGate, notesLayer: true, rank: rkSecond, altOuts: altNotesOut) }   // SECOND — PLAY SWAP (DRUM RIFF §2.5/§2.7: the SWAP range's rung); same-pitch dedup/absorb collapses swapNote == drumNote on a fresh lane (§2.2); slot tracked for the flam/roll SOURCE gap + MISSES ghost
                                         // FILL POOL §2.6 LAND (replaces FILL · DRUMS' third drum): on the LAND rejoin step a DRUM lane strikes its LAND note once, through its
                                         // side's part — DRUM (PLAY DRUM, DRUM OUTPUT) or KIT (KIT OUTPUT, while PLAY KIT reads on) — at that side's ACCENT (the VELOCITY tab's
@@ -5551,6 +5562,8 @@ final class Router {
                             // …and on a LAND step the hit also carries the LAND note, which belongs to its own side: a SWAP target there marks its swap note by
                             // pitch, not the whole hit (else a DRUM-side LAND note would be filed under the KIT part).
                             if kitLane, euclideousFillLandNow { euclideousHitSwapWhole = false }
+                            // KIT GRID PLAY §5.1: only the normal second drum's pass entry names a kit rank — a drum-fill region's KIT note (tagged above) stays 0
+                            euclideousHitKitRank = (euclideousHitSwapActive && !(kitLane && euclideousFillPoolLitNow != 0)) ? secondDrumKitRank : 0
 
                             // DRUM LADDER (ferry 2026-11-29, §2.6/§2.7; AMENDMENT 2, 2026-11-30): FLAM + ROLL on the chosen rank's role, for every drum pitch (the main + any LAYER copy — §2.8). The engine schedules FORWARD only, so both
                             // use the same shape: the ONSET strike is the FIRST, quiet strike (60 % of the role velocity, §2.1 rise, a short gate) and the loud 100 % SECOND strike is deferred via the echo ring (feedDelay/decay 1 =
@@ -6103,6 +6116,7 @@ final class Router {
                             euclideousStrikeForceGhostVel = euclideousFillDrumHitNow ? 100 : (hitForcedGhost ? euclideousDrumRoleVelocity(.ghost, dyn: euclideousKit.dynOf(lineIndex)) : 0)   // DRUM GRID §3.2: ghost this hit's own emit (main + mask ratchet); reset below so a traded emit is unaffected
                             if !tradeAwayNow { emitHit(asLane: lineIndex) }
                             euclideousHitSwapActive = false   // DRUM SWAP VISUAL §1: cleared after the lane's own emit, so a traded emit below is never mis-marked
+                            euclideousHitKitRank = 0           // KIT GRID PLAY §5.1
                             euclideousStrikeForceGhostVel = 0
                             euclideousFillDrumHitNow = false   // FILL · DRUMS §2.5: reset with forceGhostVel so a traded emit / the next tick is unaffected
                             euclideousStrikeIsHoldPreview = false

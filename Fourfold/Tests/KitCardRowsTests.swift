@@ -76,11 +76,18 @@ final class KitCardRowsTests: XCTestCase {
 
     // §12 test 10 — RANKS tiles: lit / sounding / unlit looks, the duplicate rule (Paul's kit: 51 at rank 2, 56 at rank 8), role bars per drumRole.
     func testRankTiles() {
-        XCTAssertEqual(euclideousDrumRankTileLook(lit: false, sounding: false, duplicate: false), .init(fill: .hex(0x202125), note: 0xD8DADE, name: 0x8A909A))
-        XCTAssertEqual(euclideousDrumRankTileLook(lit: true, sounding: false, duplicate: false), .init(fill: .lane(0.18), border: .lane(1), borderW: 2, note: 0xF2F4F7, name: 0xC9CAD0))
-        XCTAssertEqual(euclideousDrumRankTileLook(lit: true, sounding: true, duplicate: false), .init(fill: .lane(1), note: 0x151518, name: 0x2A2B30))
-        XCTAssertEqual(euclideousDrumRankTileLook(lit: false, sounding: false, duplicate: true).opacity, 0.40, "§8.3 an unlit duplicate dims")
-        XCTAssertEqual(euclideousDrumRankTileLook(lit: true, sounding: false, duplicate: true).opacity, 1, "a lit duplicate does not")
+        XCTAssertEqual(euclideousDrumRankTileLook(lit: false, sounding: false), .init(fill: .hex(0x202125), note: 0xD8DADE, name: 0x8A909A))
+        XCTAssertEqual(euclideousDrumRankTileLook(lit: true, sounding: false), .init(fill: .lane(0.18), border: .lane(1), borderW: 2, note: 0xF2F4F7, name: 0xC9CAD0))
+        XCTAssertEqual(euclideousDrumRankTileLook(lit: true, sounding: true), .init(fill: .lane(1), note: 0x151518, name: 0x2A2B30))
+        // KIT GRID PLAY §2.3 (test 10): 8.3 is withdrawn — the look no longer knows about duplicates; every tile draws at full opacity
+        for (lit, snd) in [(false, false), (true, false), (true, true)] { XCTAssertEqual(euclideousDrumRankTileLook(lit: lit, sounding: snd).opacity, 1) }
+        // KIT GRID PLAY §3.4: next to drop = the lit fill and border at 55 %, text unchanged; sounding wins
+        XCTAssertEqual(euclideousDrumRankTileLook(lit: true, sounding: false, nextToDrop: true), .init(fill: .lane(0.18 * 0.55), border: .lane(0.55), borderW: 2, note: 0xF2F4F7, name: 0xC9CAD0))
+        XCTAssertEqual(euclideousDrumRankTileLook(lit: true, sounding: true, nextToDrop: true).fill, .lane(1))
+        // §5.3 / §5.5 the matching outline rides over any look, next to drop included
+        XCTAssertTrue(euclideousDrumRankTileLook(lit: false, sounding: false, matching: true).match)
+        XCTAssertTrue(euclideousDrumRankTileLook(lit: true, sounding: false, nextToDrop: true, matching: true).match)
+        XCTAssertFalse(euclideousDrumRankTileLook(lit: true, sounding: false).match)
         let kit: [UInt8] = [51, 51, 54, 56, 58, 61, 66, 56]
         XCTAssertEqual((1...8).filter { euclideousDrumRankDuplicate(pool: kit, rank: $0) }, [2, 8])
         // the role bar per drumRole (unlit ⇒ ONCE)
@@ -88,9 +95,11 @@ final class KitCardRowsTests: XCTestCase {
         XCTAssertEqual(euclideousRankBarSegments(role: l.drumRankRole(3), lit: true, width: 30, repeatCount: l.drumRankRepeat(3)).count, 3)
         XCTAssertEqual(euclideousRankBarSegments(role: l.drumRankRole(3), lit: false, width: 30, repeatCount: l.drumRankRepeat(3)).count, 1)
         // VoiceOver (§11.5): no rank numbers — the note
-        XCTAssertEqual(euclideousDrumRankTileSpoken(note: 54, lit: true, role: .repeats, repeatCount: 3).label, "Note 54")
-        XCTAssertEqual(euclideousDrumRankTileSpoken(note: 54, lit: true, role: .repeats, repeatCount: 3).value, "on, repeat 3")
-        XCTAssertEqual(euclideousDrumRankTileSpoken(note: 54, lit: false, role: .pedal, repeatCount: 2).value, "off")
+        XCTAssertEqual(euclideousDrumRankTileSpoken(note: 54, lit: true).label, "Note 54")
+        XCTAssertEqual(euclideousDrumRankTileSpoken(note: 54, lit: true).value, "on", "KIT GRID PLAY §6.3: no role on a DRUM tile")
+        XCTAssertEqual(euclideousDrumRankTileSpoken(note: 54, lit: false).value, "off")
+        XCTAssertEqual(euclideousDrumRankTileSpoken(note: 54, lit: true, nextToDrop: true).value, "on, next to drop")
+        XCTAssertEqual(euclideousKitMaxSpoken(8).value, "all"); XCTAssertEqual(euclideousKitMaxSpoken(4).value, "4"); XCTAssertEqual(euclideousKitMaxSpoken(4).label, "Maximum ranks")
     }
 
     // §12 test 11 — colour: below the strip only the RANKS tile look returns the lane colour.
@@ -101,21 +110,42 @@ final class KitCardRowsTests: XCTestCase {
             XCTAssertFalse(isLane(euclideousKitSubLook(selected: sel).fill), "sub-options")
             for c in [EuclideousSwapCount.hits, .misses, .passes] { XCTAssertFalse(isLane(euclideousKitPatternCellLook(count: c, picked: sel).fill), "pattern \(c)") }
         }
-        XCTAssertTrue(isLane(euclideousDrumRankTileLook(lit: true, sounding: false, duplicate: false).fill), "lit tiles DO use it")
-        XCTAssertTrue(isLane(euclideousDrumRankTileLook(lit: true, sounding: true, duplicate: false).fill), "sounding tiles DO use it")
-        XCTAssertFalse(isLane(euclideousDrumRankTileLook(lit: false, sounding: false, duplicate: false).fill), "unlit tiles don't")
+        XCTAssertTrue(isLane(euclideousDrumRankTileLook(lit: true, sounding: false).fill), "lit tiles DO use it")
+        XCTAssertTrue(isLane(euclideousDrumRankTileLook(lit: true, sounding: true).fill), "sounding tiles DO use it")
+        XCTAssertFalse(isLane(euclideousDrumRankTileLook(lit: false, sounding: false).fill), "unlit tiles don't")
         for h in [EuclideousKitCardLook.track, EuclideousKitCardLook.orderChipFill, EuclideousKitCardLook.orderInk, EuclideousKitCardLook.plusBorder, EuclideousKitCardLook.plusInk] {
             XCTAssertNotEqual(h, 0, "ORDER / switch tokens are fixed neutral hexes")
         }
     }
 
+    // KIT GRID PLAY §7 test 13 (Paul 2026-12-12) — the MAX chip trails at the card's content edge, the ORDER chip's height; the SHIFT badge sits 6 to its
+    // left; neither touches the ORDER chip or "+", at both references and every device layout. Reported frames at the references (W × body):
+    //   1190×726 → 360.67 × 233: MAX x 310.39 w 50.28 · SHIFT x 234.39 w 70 · "+" ends 158.35 · all y 203.5 h 23
+    //   814×1102 → 367 × 233.67: MAX x 316.72 w 50.28 · SHIFT x 240.72 w 70 · "+" ends 159.74
+    func testMaxChipAndShiftBadgeFrames() {
+        XCTAssertEqual(EuclideousKitCardMetrics.maxChipW, 50.28, accuracy: 1e-6)
+        for d in devices {
+            let b = body(d)
+            let L = euclideousKitCardLayout(width: b.width, height: b.height, subOptions: false)
+            XCTAssertEqual(L.maxChip.maxX, b.width, accuracy: 1e-9, "\(d): trailing at the content edge")
+            XCTAssertEqual(L.maxChip.height, L.orderChip.height); XCTAssertEqual(L.maxChip.minY, L.orderChip.minY)
+            XCTAssertEqual(L.shiftBadge.maxX, L.maxChip.minX - 6, accuracy: 1e-9)
+            XCTAssertGreaterThan(L.shiftBadge.minX, L.plusChip.maxX, "\(d): SHIFT clears the + chip")
+            XCTAssertFalse(L.maxChip.intersects(L.plusChip) || L.maxChip.intersects(L.orderChip), "\(d)")
+        }
+        let land = euclideousKitCardLayout(width: 360.67, height: 233, subOptions: false)
+        XCTAssertEqual(land.maxChip.minX, 310.39, accuracy: 0.01); XCTAssertEqual(land.shiftBadge.minX, 234.39, accuracy: 0.01); XCTAssertEqual(land.plusChip.maxX, 158.35, accuracy: 0.01)
+        XCTAssertEqual(land.maxChip.minY, 203.5, accuracy: 0.01); XCTAssertEqual(land.maxChip.height, 23, accuracy: 1e-9)
+        let port = euclideousKitCardLayout(width: 367, height: 233.67, subOptions: false)
+        XCTAssertEqual(port.maxChip.minX, 316.72, accuracy: 0.01); XCTAssertEqual(port.shiftBadge.minX, 240.72, accuracy: 0.01); XCTAssertEqual(port.plusChip.maxX, 159.74, accuracy: 0.01)
+    }
     // §12 test 14 — every frame inside the body at both references and every device layout; the strip's frames unchanged from before this ferry.
     func testEveryFrameFitsAndTheStripIsUnchanged() {
         for d in devices {
             let b = body(d)
             for subs in [false, true] {
                 let L = euclideousKitCardLayout(width: b.width, height: b.height, subOptions: subs)
-                let all = L.rows + [L.switchFrame, L.units, L.subs, L.pick, L.offset, L.delay, L.pattern, L.ranksLabel, L.orderLabel, L.orderChip, L.plusChip] + L.tiles
+                let all = L.rows + [L.switchFrame, L.units, L.subs, L.pick, L.offset, L.delay, L.pattern, L.ranksLabel, L.orderLabel, L.orderChip, L.plusChip, L.maxChip, L.shiftBadge] + L.tiles   // + KIT GRID PLAY §4.1
                 for f in all {
                     XCTAssertGreaterThanOrEqual(f.minX, -1e-9, "\(d): \(f)"); XCTAssertGreaterThanOrEqual(f.minY, -1e-9, "\(d): \(f)")
                     XCTAssertLessThanOrEqual(f.maxX, b.width + 1e-9, "\(d): \(f) inside \(b)"); XCTAssertLessThanOrEqual(f.maxY, b.height + 1e-9, "\(d): \(f) inside \(b)")
@@ -161,14 +191,14 @@ final class RanksPopupLookTests: XCTestCase {
         XCTAssertEqual(euclideousPassChipLook(rank: 3, pedal: true), .init(rankFill: nil, fill: 0x24262C, ink: 0xAAB0BA))
         XCTAssertEqual(euclideousPassChipLabel(rank: 3, drumPool: nil), "3")
         XCTAssertEqual(euclideousPassChipLabel(rank: 3, drumPool: [51, 51, 54, 56, 58, 61, 66, 56]), "54")
-        // DRUM: the builder's pass over the lit kit ranks with drumRole / drumRepeat
+        // DRUM (KIT GRID PLAY §1.1, Paul 2026-12-12): the builder's pass over the lit kit ranks, every rank ONCE — a stored drumRole / drumRepeat is ignored
         var d = EuclidLine(); d.laneMode = .drum; d.drumPool = [51, 51, 54, 56, 58, 61, 66, 56]
         let lit = [true, false, true, false, false, true, false, false]
         d.setDrumRankRole(1, .repeats); d.setDrumRankRepeat(1, 3); d.setDrumRankRole(3, .returns)
-        XCTAssertEqual(euclideousRanksPopupPass(line: d, lane: 0, drumLit: lit, order: .up), [1, 1, 1, 3, 6, 3])
+        XCTAssertEqual(euclideousRanksPopupPass(line: d, lane: 0, drumLit: lit, order: .up), [1, 3, 6])
         d.setDrumRankRole(3, .pedal)
-        XCTAssertEqual(euclideousRanksPopupPass(line: d, lane: 0, drumLit: lit, order: .up), [3, 1, 1, 1, 3, 6])
-        XCTAssertEqual(euclideousRanksPopupPedal(line: d, drumLit: lit), 3)
+        XCTAssertEqual(euclideousRanksPopupPass(line: d, lane: 0, drumLit: lit, order: .up), [1, 3, 6])
+        XCTAssertEqual(euclideousRanksPopupPedal(line: d, drumLit: lit), 0)
         // MELODIC: the same as the display pass the built PASS row drew
         var m = EuclidLine(noteSel: .all); m.setNotesRankRole(2, .repeats); m.setNotesRankRepeat(2, 4)
         let want = euclideousRowsDisplayPass(litOrder: m.litOrderResolved, bassOn: m.notesBassOnResolved, order: .up, roles: m.notesRankRolesResolved, repeats: m.notesRankRepeats ?? 0, lane: 0, passIndex: 0).array
