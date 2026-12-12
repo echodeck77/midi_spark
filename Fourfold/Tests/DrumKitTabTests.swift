@@ -196,8 +196,23 @@ final class DrumKitTabCardTests: XCTestCase {
             XCTAssertFalse(L.floors.contains { $0.hasPrefix("outputs clip") }, "\(name): outputs never clip")
             // the outputs row fits: two labels, gaps, eight tokens
             let used = 2 * (L.outLabelW + L.outLabelGap + 4 * L.token + 3 * L.tokenGap)
-            XCTAssertLessThanOrEqual(used, w + 0.01, "\(name): DRUM OUTPUT / KIT OUTPUT and their tokens fit")
+            XCTAssertLessThanOrEqual(used, w + 0.01, "\(name): DRUM OUT / KIT OUT and their tokens fit")
             XCTAssertGreaterThanOrEqual(L.token, EuclideousDrumKitCardMetrics.tokenMinW * L.k - 0.01)
+            XCTAssertLessThanOrEqual(L.token, L.out.height + 0.01, "\(name): a token fits its row")
+        }
+        // OUT LABELS (Paul 2026-12-12): the tokens are bigger than before wherever the card has the room, and nothing above the row moved
+        // (the frames match a layout whose card ends at the old row's foot, where the tokens cannot grow).
+        typealias M = EuclideousDrumKitCardMetrics
+        for (name, w, h) in Self.cardAreas() {
+            let L = euclideousDrumKitCardLayout(width: w, height: h)
+            // the pre-2026-12-12 token: "DRUM OUTPUT" / "KIT OUTPUT", capped at the row's natural height
+            let oldLabelW = max(M.outLabelWidth("DRUM OUTPUT", font: L.labelFont), M.outLabelWidth("KIT OUTPUT", font: L.labelFont))
+            let oldRoom = (w - 2 * (oldLabelW + L.outLabelGap + 3 * L.tokenGap) - M.halfGap * L.k) / 8
+            let old = min(M.tokenW * L.k, M.tokenW * L.k * min(1, h / L.naturalHeight), max(M.tokenMinW * L.k, oldRoom))
+            let tight = euclideousDrumKitCardLayout(width: w, height: min(h, L.naturalHeight))
+            XCTAssertEqual(L.well, tight.well); XCTAssertEqual(L.drum, tight.drum); XCTAssertEqual(L.cells, tight.cells); XCTAssertEqual(L.out.minY, tight.out.minY, accuracy: 0.001, "\(name): nothing above the outputs moves")
+            if L.naturalHeight < h - 4 { XCTAssertGreaterThan(L.token, old * 1.15, "\(name): spare height ⇒ bigger tokens (\(L.token) vs \(old))") }
+            XCTAssertLessThanOrEqual(L.token, M.tokenMaxW * L.k + 0.001, "\(name): only slightly bigger")
             XCTAssertGreaterThanOrEqual(L.cells[0].width, EuclideousDrumKitCardMetrics.cellMinW, "\(name): cell width floor")
         }
         // the references: the natural layout fits without scaling (spare height below the outputs)
@@ -207,12 +222,24 @@ final class DrumKitTabCardTests: XCTestCase {
         }
     }
 
-    // 6b. Labels: "DRUM OUTPUT", "KIT OUTPUT", "CUSTOM" and long template names fit or take an ellipsis (truncation, never shrinking).
+    // 6b. Labels: "DRUM OUT", "KIT OUT", "CUSTOM" and long template names fit or take an ellipsis (truncation, never shrinking).
     func testLabelsNeverClipOrShrink() throws {
         let src = try Self.cardSource()
         XCTAssertFalse(src.contains("minimumScaleFactor"), "truncate, never shrink")
         XCTAssertTrue(src.contains(".truncationMode(.tail)"), "a long template name takes an ellipsis")
-        XCTAssertTrue(src.contains("\"DRUM OUTPUT\"") && src.contains("\"KIT OUTPUT\""))
+        XCTAssertTrue(src.contains("\"DRUM OUT\"") && src.contains("\"KIT OUT\""))
+        XCTAssertFalse(src.contains("\"DRUM OUTPUT\"") || src.contains("\"KIT OUTPUT\""), "OUT LABELS (2026-12-12): the short labels")
+        XCTAssertTrue(src.contains("spoken: \"Drum output\"") && src.contains("spoken: \"Kit output\""), "VoiceOver keeps the full word")
+        // MAIN DRUM ONE LINE (2026-12-12): the main selector draws number and name on one line at the stacked sizes; the kit cells stay stacked.
+        XCTAssertTrue(try Self.function("drumMainSelector").contains("stacked: (L.noteFont, L.nameFont, 24 * L.k), inline: true"))
+        XCTAssertTrue(try Self.function("drumNoteStack").contains("HStack(alignment: .firstTextBaseline"))
+        XCTAssertFalse(try Self.function("drumKitCell").contains("inline: true"), "kit cells keep number over name")
+        // ALL NOTES PINNED (2026-12-12): the DRUM template list always starts with ALL NOTES, before RECENT and the LANE rows, and lists it once.
+        let list = try Self.function("drumDropDownList")
+        XCTAssertTrue(list.contains("pinned.append((all,"), "ALL NOTES is pinned")
+        XCTAssertTrue(list.contains("where id != all") && list.contains("where it.id != all"), "…and not repeated in RECENT or the full list")
+        let p = list.range(of: "ForEach(pinned.indices")!.lowerBound, r = list.range(of: "ForEach(recent.indices")!.lowerBound, l = list.range(of: "ForEach(links.indices")!.lowerBound
+        XCTAssertTrue(p < r && r < l, "ALL NOTES first, then RECENT, then the lanes")
         XCTAssertFalse(src.contains("\"GM\""), "GM is never written")
     }
 

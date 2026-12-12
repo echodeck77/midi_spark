@@ -14485,6 +14485,10 @@ enum EuclideousDrumKitCardMetrics {
     static let wellPad: CGFloat = 12, wellGap: CGFloat = 10, wellRadius: CGFloat = 14
     static let cellH: CGFloat = 66, cellGap: CGFloat = 8, chevronW: CGFloat = 24, chevronH: CGFloat = 50
     static let tokenW: CGFloat = 40, tokenMinW: CGFloat = 32, tokenGap: CGFloat = 6, outLabelGap: CGFloat = 10
+    /// OUT LABELS (Paul 2026-12-12, "slightly bigger" tokens, the card and everything above unchanged): a token may grow past `tokenW` up to this,
+    /// into the width the shorter labels free and the spare height under the row — the natural height still counts `tokenW`, so no other frame moves.
+    static let tokenMaxW: CGFloat = 52
+    static let drumOutLabel = "DRUM OUT", kitOutLabel = "KIT OUT"
     static let labelFont: CGFloat = 11, labelTracking: CGFloat = 0.18, valueFont: CGFloat = 18, valueTracking: CGFloat = 0.04, markFont: CGFloat = 12
     static let noteFont: CGFloat = 34, nameFont: CGFloat = 17, cellRankFont: CGFloat = 9, cellNoteFont: CGFloat = 20, cellNameFont: CGFloat = 10
     static let typeFloor: CGFloat = 9, rankFloor: CGFloat = 8, labelRowFloor: CGFloat = 11
@@ -14493,7 +14497,7 @@ enum EuclideousDrumKitCardMetrics {
     /// Monospaced width of `text` at `font` with `tracking` em (0.6 em advance), for the no-clip checks.
     static func textWidth(_ text: String, font: CGFloat, tracking: CGFloat = 0) -> CGFloat { CGFloat(text.count) * font * (0.6 + tracking) }
     static let cellMinW: CGFloat = 44, cellMinH: CGFloat = 32, rowMinH: CGFloat = 32, tokenMinPt: CGFloat = 16
-    /// "DRUM OUTPUT" / "KIT OUTPUT" width in the label face at `font` (monospaced advance 0.6 em + 0.18 em tracking).
+    /// "DRUM OUT" / "KIT OUT" width in the label face at `font` (monospaced advance 0.6 em + 0.18 em tracking).
     static func outLabelWidth(_ text: String, font: CGFloat) -> CGFloat { CGFloat(text.count) * font * (0.6 + labelTracking) }
 }
 func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> EuclideousDrumKitCardLayout {
@@ -14536,10 +14540,14 @@ func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> Euclide
     L.out = CGRect(x: 0, y: y, width: W, height: h[14])
     L.chevron = CGSize(width: M.chevronW * k, height: min(ch, M.chevronH * k * v))
     // §3.5 outputs: label · 10 · four tokens (6 apart) at each end; shrink the tokens (not below 32 on the canvas) so nothing clips.
+    // OUT LABELS (2026-12-12): grow them up to `tokenMaxW` into the freed width and the card's spare height below the row (never past H);
+    // the row's frame grows downward with them, so every frame above keeps its place and size.
     L.outLabelGap = M.outLabelGap * k; L.tokenGap = M.tokenGap * k
-    L.outLabelW = max(M.outLabelWidth("DRUM OUTPUT", font: L.labelFont), M.outLabelWidth("KIT OUTPUT", font: L.labelFont))
+    L.outLabelW = max(M.outLabelWidth(M.drumOutLabel, font: L.labelFont), M.outLabelWidth(M.kitOutLabel, font: L.labelFont))
     let room = (W - 2 * (L.outLabelW + L.outLabelGap + 3 * L.tokenGap) - M.halfGap * k) / 8   // the two groups and a 10 gap between them
-    L.token = min(M.tokenW * k, h[14], max(M.tokenMinW * k, room))
+    let tall = max(h[14], H - L.out.minY)
+    L.token = min(M.tokenMaxW * k, tall, max(M.tokenMinW * k, room))
+    L.out.size.height = max(h[14], L.token)
     if room < M.tokenW * k { L.floors.append("tokens shrunk to \(L.token) (room \(room))") }
     if room < M.tokenMinW * k { L.floors.append("outputs clip: room \(room) < \(M.tokenMinW * k)") }
     if cw < M.cellMinW { L.floors.append("cell width \(cw) < \(M.cellMinW)") }

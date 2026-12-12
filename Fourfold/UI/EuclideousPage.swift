@@ -10208,11 +10208,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §3.3 the field: `NUMBER NAME`, baseline-aligned, with the vertical scrub (12 pt/note) + the scrubbing fill. Generalised (ALT-DRUMS §6): `readOnly` dims it + kills touch (the ALT pill-off state); `live`/`onScrub`/`step` route to the drum note OR an ALT part's note. Fonts/sizes/colours/scrub/name unchanged ⇒ MODE is byte-identical.
     private func drumField(idx: Int, shown: Int, docNote: Int, laneCol: Color, scrubbing: Bool, readOnly: Bool = false, voLabel: String = "Drum note", key: String? = nil,
                            refs: DrumNoteRefs, live: @escaping () -> Int, onScrub: @escaping (Int, Bool) -> Void, step: @escaping (Int, Bool) -> Void,
-                           stacked: (note: CGFloat, name: CGFloat, line: CGFloat)? = nil, hold: DrumHoldHook? = nil) -> some View {
+                           stacked: (note: CGFloat, name: CGFloat, line: CGFloat)? = nil, inline: Bool = false, hold: DrumHoldHook? = nil) -> some View {
         let off = euclideousDrumNoteOffTemplate(shown, set: laneTemplateSet(idx)) && !readOnly
         return Group {
             if let st = stacked {   // DRUM KIT TAB §3.2: the KIT tab's card — number over name, centred, §3.4's off-template look (no border, no dim)
-                drumNoteStack(shown, off: off, noteFont: st.note, nameFont: st.name, line: st.line)
+                drumNoteStack(shown, off: off, noteFont: st.note, nameFont: st.name, line: st.line, inline: inline)
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 7) {
                     if let key = key { Text(key).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: 0x8A909A)) }   // DRUM KIT §3.3: "DRUM" inside the field
@@ -10383,7 +10383,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .accessibilityLabel(spoken).accessibilityAddTraits(.isHeader)
     }
-    /// §3.5 DRUM OUTPUT + four tokens (the riff mask) leading, KIT OUTPUT + four tokens (the stack mask) trailing; tokens in the built look.
+    /// §3.5 DRUM OUT + four tokens (the riff mask) leading, KIT OUT + four tokens (the stack mask) trailing; tokens in the built look.
+    /// OUT LABELS (Paul 2026-12-12): the labels were DRUM OUTPUT / KIT OUTPUT — shortened so the tokens can grow (`euclideousDrumKitCardLayout`); VoiceOver still says "output".
     private func drumKitOutputsRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, L: EuclideousDrumKitCardLayout) -> some View {
         let own = line.outMaskDefault(lane: idx)
         func group(_ label: String, spoken: String, mask: UInt8, write: @escaping (inout EuclidLine, Int) -> Void) -> some View {
@@ -10402,11 +10403,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .accessibilityElement(children: .contain).accessibilityLabel(spoken)
         }
         return HStack(spacing: 0) {
-            group("DRUM OUTPUT", spoken: "Drum output", mask: line.riffOutMaskResolved(lane: idx)) { l, o in
+            group("DRUM OUT", spoken: "Drum output", mask: line.riffOutMaskResolved(lane: idx)) { l, o in
                 let m = euclideousJackToggle(mask: l.riffOutMaskResolved(lane: idx), output: o); l.riffOutMask = (m == own ? nil : m)
             }
             Spacer(minLength: 0)
-            group("KIT OUTPUT", spoken: "Kit output", mask: line.notesOutMaskResolved(lane: idx)) { l, o in
+            group("KIT OUT", spoken: "Kit output", mask: line.notesOutMaskResolved(lane: idx)) { l, o in
                 let m = euclideousJackToggle(mask: l.notesOutMaskResolved(lane: idx), output: o); l.notesOutMask = (m == own ? nil : m)
             }
         }
@@ -10430,14 +10431,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             drumDropDownOpen = nil
         }
         var recent: [Row] = []
+        var pinned: [Row] = []   // ALL NOTES PINNED (Paul 2026-12-12, "always available"): the first row of the DRUM template list, above RECENT and the lanes — never only below the fold
         let tplRecent = drumTemplateRecent.split(separator: ",").map(String.init)
         if kind == 0 {
             let items = euclideousDrumTemplateDropDownItems(includeCommunity: community)
             func chooseTpl(_ id: String) { drumTemplateRecent = euclideousDrumRecentPushed(tplRecent, id).joined(separator: ","); apply { euclideousDrumChooseTemplate($0, lane: idx, id: id) } }
-            for id in tplRecent { if let it = items.first(where: { $0.id == id }) {
+            let all = euclideousDrumTemplateAllNotes
+            pinned.append((all, euclideousDrumTemplateName(all), tplSource == nil && effTpl == all, { chooseTpl(all) }))
+            for id in tplRecent where id != all { if let it = items.first(where: { $0.id == id }) {
                 recent.append(("R" + it.id, it.name, tplSource == nil && effTpl == it.id, { chooseTpl(it.id) }))
             } }
-            for it in items {
+            for it in items where it.id != all {
                 rows.append((it.id, it.name, tplSource == nil && effTpl == it.id, { chooseTpl(it.id) }))
             }
             for n in euclideousDrumTemplateLinkOffers(kl, lane: idx) {
@@ -10468,7 +10472,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         return ScrollView(.vertical, showsIndicators: true) {
             VStack(spacing: 2) {
-                // RECENT, then the lanes, then the full list — each block after a divider (labels and values only, no headings).
+                // ALL NOTES, then RECENT, then the lanes, then the full list — each block after a divider (labels and values only, no headings).
+                ForEach(pinned.indices, id: \.self) { i in row(pinned[i]) }
+                if !pinned.isEmpty { Rectangle().fill(Color(hex: 0x33363E)).frame(height: 1).padding(.vertical, 4) }
                 ForEach(recent.indices, id: \.self) { i in row(recent[i]) }
                 if !recent.isEmpty { Rectangle().fill(Color(hex: 0x33363E)).frame(height: 1).padding(.vertical, 4) }
                 if kind == 0 && !links.isEmpty {
@@ -10543,7 +10549,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                       live: { idx < lines.count ? Int(euclideousDrumNote(lines[idx], lane: idx)) : cur },
                       onScrub: { nn, ns in editStep(idx, ns) { $0.drumNote = UInt8(nn) }; drumHoldNote(idx, 0, nn); if !clock.playing { drumAudition(idx, nn, selector: 0) } },
                       step: { d, ns in drumStepNote(idx, by: d, newStep: ns) },
-                      stacked: (L.noteFont, L.nameFont, 24 * L.k), hold: hook).frame(maxWidth: .infinity)
+                      stacked: (L.noteFont, L.nameFont, 24 * L.k), inline: true, hold: hook).frame(maxWidth: .infinity)   // MAIN DRUM ONE LINE (Paul 2026-12-12): "38 D2" side by side, same sizes
             drumChevron(idx: idx, left: false, laneCol: laneCol, refs: refs, hold: hook, step: chevronStep).frame(width: max(28, 56 * L.k))
         }
         .background(RoundedRectangle(cornerRadius: r).fill(Color(hex: 0x202125)))
@@ -10785,15 +10791,23 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// DRUM KIT TAB §3.4 a note number over its name, centred. Off-template: no border — the number #6E7480 and the name #55565C, with a
     /// `line`-wide 1.5 dashed #6E7480 line between them under the number. Never remapped; the first drag / step snaps by direction.
-    private func drumNoteStack(_ note: Int, off: Bool, noteFont: CGFloat, nameFont: CGFloat, line: CGFloat) -> some View {
-        VStack(spacing: 1) {
-            Text("\(note)").font(.system(size: noteFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: off ? 0x6E7480 : 0xF2F4F7)).lineLimit(1)
-            if off {
-                Path { p in p.move(to: CGPoint(x: 0, y: 0.75)); p.addLine(to: CGPoint(x: line, y: 0.75)) }
-                    .stroke(Color(hex: 0x6E7480), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5])).frame(width: line, height: 1.5)
+    /// `inline` (MAIN DRUM ONE LINE, Paul 2026-12-12 — the main drum selector only): the same number and name at the same sizes side by side on
+    /// one baseline, the off-template dashed line still under the number.
+    private func drumNoteStack(_ note: Int, off: Bool, noteFont: CGFloat, nameFont: CGFloat, line: CGFloat, inline: Bool = false) -> some View {
+        let number = Text("\(note)").font(.system(size: noteFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: off ? 0x6E7480 : 0xF2F4F7)).lineLimit(1)
+        let dash = Path { p in p.move(to: CGPoint(x: 0, y: 0.75)); p.addLine(to: CGPoint(x: line, y: 0.75)) }
+            .stroke(Color(hex: 0x6E7480), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5])).frame(width: line, height: 1.5)
+        let name = Text(euclideousNoteViewName(UInt8(max(0, min(127, note))), flatKey: false)).font(.system(size: nameFont, weight: .bold, design: .monospaced))
+            .foregroundColor(Color(hex: off ? 0x55565C : 0xA3A4AA)).lineLimit(1)
+        return Group {
+            if inline {
+                HStack(alignment: .firstTextBaseline, spacing: 0.35 * noteFont) {
+                    number.overlay(off ? dash.offset(y: 2) : nil, alignment: .bottom)
+                    name
+                }
+            } else {
+                VStack(spacing: 1) { number; if off { dash }; name }
             }
-            Text(euclideousNoteViewName(UInt8(max(0, min(127, note))), flatKey: false)).font(.system(size: nameFont, weight: .bold, design: .monospaced))
-                .foregroundColor(Color(hex: off ? 0x55565C : 0xA3A4AA)).lineLimit(1)
         }
     }
 

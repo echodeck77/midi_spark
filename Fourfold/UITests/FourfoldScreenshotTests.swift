@@ -237,6 +237,28 @@ final class FourfoldScreenshotTests: XCTestCase {
         attach("20-drumvel-5-blocks-portrait")
     }
 
+    /// DRUM CARD TWEAKS (Paul 2026-12-12): the KIT tab's DRUM card — the main drum's number and name on one line, DRUM OUT / KIT OUT with the
+    /// bigger tokens — then lane 2's DRUM template list (ALL NOTES pinned first), landscape and portrait.
+    func testTheDrumKitCard() {
+        let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
+        func find(_ format: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: format)).firstMatch }
+        func step(_ el: XCUIElement) { if el.waitForExistence(timeout: 3) { el.tap() } }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
+        let mode = app.descendants(matching: .any).matching(identifier: "Instrument mode").firstMatch
+        let drum = mode.waitForExistence(timeout: 3) ? mode.descendants(matching: .any).matching(NSPredicate(format: "label == 'Drum'")).firstMatch : app.buttons["Drum"].firstMatch
+        step(drum); Thread.sleep(forTimeInterval: 1.5)
+        step(find("label == 'Kit' OR label BEGINSWITH 'Kit, all' OR label BEGINSWITH 'Kit, lane'")); Thread.sleep(forTimeInterval: 1.5)   // the strip's KIT tab
+        attach("22-drumkit-1-card-landscape")
+        let templates = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Drum template'"))
+        if templates.count > 1 { step(templates.element(boundBy: 1)) } else { step(templates.firstMatch) }
+        Thread.sleep(forTimeInterval: 1.0)
+        attach("22-drumkit-2-template-list-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        attach("22-drumkit-3-template-list-portrait")
+    }
+
     /// FILL POOL (2026-12-12): a DRUM lane's FILL tab — the POOL tile (button + four slot tiles) and LAND on row 3, BREAK across column 4, the
     /// six-row bar cells — then a slot switched off, then the POOL pop-up (a row moved to DRUM, a note stepped), landscape and portrait.
     func testTheDrumFillTabAndThePoolPopup() {
