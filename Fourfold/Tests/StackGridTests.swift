@@ -148,6 +148,25 @@ final class StackGridTests: XCTestCase {
         XCTAssertEqual(euclideousStackAxisSpec(.top).topKind, 2, "TOP is the NOTES key's TOP box"); XCTAssertEqual(euclideousStackAxisSpec(.topMinus1).topKind, 3); XCTAssertEqual(euclideousStackAxisSpec(.topMinus2).topKind, 4)
         for row in [EuclideousStackRow.top, .topMinus1, .topMinus2] { XCTAssertEqual(euclideousStackAxisSpec(row).name, "", "the label alone, no second line") }
     }
+    /// FRESH DEFAULTS (Paul 2026-12-12): a fresh session is MELODIC, and its KIT — heard once the session is switched to DRUM — starts ON, in LAYER,
+    /// picking 3 of 7 on every lane. A lane that never stored these (every saved session, every factory preset) keeps off / SWAP / 1 of 7.
+    func testAFreshSessionIsMelodicWithTheKitOnInLayerAtThreeOfSeven() {
+        let fresh = PluginState.makeInit().euclideousLinesResolved
+        XCTAssertEqual(fresh.count, 4); XCTAssertFalse(euclideousSessionIsDrum(fresh), "a fresh session is MELODIC")
+        for (i, l) in fresh.enumerated() {
+            XCTAssertEqual(l.laneModeResolved, .melodic, "lane \(i + 1)")
+            XCTAssertTrue(l.swapOnResolved, "lane \(i + 1): the kit is on"); XCTAssertEqual(l.swapModeResolved, .layer, "lane \(i + 1)")
+            XCTAssertEqual(l.swapHitsResolved, 3, "lane \(i + 1)"); XCTAssertEqual(l.swapOfResolved, 7, "lane \(i + 1)")
+            XCTAssertEqual(l.swapOffsetResolved, 0); XCTAssertNil(l.swapCustomResolved); XCTAssertEqual(l.swapCountResolved, .hits)
+        }
+        let drum = euclideousSetSessionMode(fresh, drum: true)
+        for l in drum { XCTAssertTrue(l.swapOnResolved && l.notesOnResolved, "switched to DRUM, PLAY KIT reads on"); XCTAssertEqual(l.swapModeResolved, .layer); XCTAssertEqual(l.swapHitsResolved, 3) }
+        // the nil defaults are untouched: a lane that never stored the kit's settings reads as it always did
+        let bare = EuclidLine(noteSel: .low)
+        XCTAssertFalse(bare.swapOnResolved); XCTAssertEqual(bare.swapModeResolved, .swap); XCTAssertEqual(bare.swapHitsResolved, 1); XCTAssertEqual(bare.swapOfResolved, 7)
+        var saved = PluginState.makeInit(); saved.euclideousLines = [bare, bare, bare, bare]
+        XCTAssertFalse(saved.euclideousLinesResolved.contains { $0.swapOnResolved }, "a session with stored lanes is not rewritten")
+    }
     func testTheHeaderSwitchIsRiffThenStackThenDrumAndOpensOnRiffOrKit() {
         // DRUM GRID (2026-12-01) added the DRUM tab (dev-only since HEADER MODE 2026-12-06); OPENING VIEW (Paul 2026-12-12): MELODIC opens on RIFF, DRUM on KIT.
         // VELOCITY GRID (2026-12-08) §4.1: VELOCITY is its own tab (code .velocity); MELODIC RIFF · VELOCITY · STACK, DRUM VELOCITY · KIT.

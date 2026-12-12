@@ -4666,6 +4666,10 @@ struct PluginState: Codable, Equatable {
         // without needing to trace through the legacy-migration chain to see what it produces.
         x.riffOn = true
         x.riffDir = .forward
+        // FRESH DEFAULTS (Paul 2026-12-12): a fresh session's KIT (the second drum, heard once the session is switched to DRUM) starts
+        // ON, in LAYER, picking 3 of 7 — it was off / SWAP / 1 of 7. Written here, on the fresh document's lanes only: the nil
+        // defaults (`swapOnResolved` & co.) are unchanged, so every saved session and factory preset loads exactly as before.
+        x.swapOn = true; x.swapMode = .layer; x.swapHits = 3; x.swapOf = 7
         switch i {
         case 0: x.pulses = 3; x.steps = 8; x.rate = .r1_8
         case 1: x.pulses = 5; x.steps = 16; x.rate = .r1_16; x.riffOctave = 1
