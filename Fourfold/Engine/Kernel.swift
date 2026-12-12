@@ -371,10 +371,12 @@ final class Kernel {
             var bpm = 0.0, beat = 0.0
             var tsNum = 0.0; var tsDen: Int = 0; var sampleOffset: Int = 0; var measureBeat = 0.0
             if mc(&bpm, &tsNum, &tsDen, &beat, &sampleOffset, &measureBeat) {
-                tempo = bpm > 0 ? bpm : 120
-                beatPos = beat
+                // BUG HUNT 2026-12-12: a host that hands back NaN / ∞ / an absurd value must never reach an `Int(…)` on this thread (a trap = the
+                // extension dies). Non-finite or out-of-range ⇒ the same benign defaults as "not reported"; every sane value passes through unchanged.
+                tempo = (bpm > 0 && bpm <= 4000) ? bpm : 120            // NaN and +∞ fail the comparisons
+                if beat.isFinite, abs(beat) < 1e12 { beatPos = beat }    // else keep this render's default position
                 beatRefOffsetToNextBeat = sampleOffset
-                if tsNum > 0, tsDen > 0 { beatsPerBar = tsNum * 4.0 / Double(tsDen) }
+                if tsNum > 0, tsNum <= 256, tsDen > 0, tsDen <= 256 { beatsPerBar = tsNum * 4.0 / Double(tsDen) }
             }
         }
         diag.playing = playing; diag.beat = beatPos; diag.tempo = tempo; diag.beatsPerBar = beatsPerBar

@@ -300,6 +300,8 @@ struct EuclideousRestartRecord: Equatable {
 struct EuclideousLaneSchedule: Equatable {
     let data: EuclideousLaneScheduleData
     static func == (a: EuclideousLaneSchedule, b: EuclideousLaneSchedule) -> Bool { a.data === b.data }
+    /// BUG HUNT 2026-12-12: which schedule object this is, as a plain value (a memo keys on it together with the owning box's serial — it holds no reference).
+    var identity: ObjectIdentifier { ObjectIdentifier(data) }
 
     var rhythmRestarts: Bool { data.rhythmRestarts }
     var melodyRestarts: Bool { data.melodyRestarts }
@@ -542,8 +544,19 @@ struct EuclideousResolveInfo: Equatable { var found: Bool; var prefixBars: Int; 
 final class EuclideousRestartScheduleSet {
     let lanes: [EuclideousLaneSchedule?]
     /// §3: per lane, its resolve period (directed-reachable joint period in host bars). Carried through `extended` unchanged (the 1024-bar search is independent of the table window).
-    let resolve: [EuclideousResolveInfo]
-    func resolveInfo(lane: Int) -> EuclideousResolveInfo { lane >= 0 && lane < resolve.count ? resolve[lane] : .none }
+    /// BUG HUNT 2026-12-12 — LAZY: the periods cost up to four more whole simulations per build, and every edit that changes a schedule input
+    /// (each step of a drag on steps / hits / rate) paid for them on the main thread although nothing on the page reads them now. They are
+    /// computed on first ask instead (same inputs ⇒ same answer), behind a lock; the render thread never asks.
+    var resolve: [EuclideousResolveInfo] {
+        resolveLock.lock(); defer { resolveLock.unlock() }
+        if let r = resolveCache { return r }
+        let r = euclideousBuildResolvePeriods(key, maxBars: resolveMaxBars); resolveCache = r; return r
+    }
+    private let resolveLock = NSLock()
+    private var resolveCache: [EuclideousResolveInfo]?
+    fileprivate var resolveMaxBars = 1024
+    fileprivate var resolveIfComputed: [EuclideousResolveInfo]? { resolveLock.lock(); defer { resolveLock.unlock() }; return resolveCache }
+    func resolveInfo(lane: Int) -> EuclideousResolveInfo { let r = resolve; return lane >= 0 && lane < r.count ? r[lane] : .none }
     let barBeats: Double
     /// Bit i: lane i is engaged in an ANSWER cycle / trade — the Router keeps the closed forms for it.
     let engagedMask: UInt8
@@ -560,9 +573,9 @@ final class EuclideousRestartScheduleSet {
     /// Per lane: the bits of every lane in its connected component (the lanes whose patterns its restarts can depend on).
     let componentMasks: [UInt8]
     func componentMask(lane: Int) -> UInt8 { lane >= 0 && lane < componentMasks.count ? componentMasks[lane] : UInt8(1) << UInt8(max(0, min(7, lane))) }
-    fileprivate init(lanes: [EuclideousLaneSchedule?], resolve: [EuclideousResolveInfo], barBeats: Double, engagedMask: UInt8, key: EuclideousScheduleInputs, simulatedMask: UInt8, windowed: Bool, coveredUntil: Double,
+    fileprivate init(lanes: [EuclideousLaneSchedule?], resolve: [EuclideousResolveInfo]?, barBeats: Double, engagedMask: UInt8, key: EuclideousScheduleInputs, simulatedMask: UInt8, windowed: Bool, coveredUntil: Double,
                      components: [(lanes: [Int], sim: EuclideousScheduleSim?)]) {
-        self.resolve = resolve
+        self.resolveCache = resolve
         var widened = engagedMask
         for c in components { let m = c.lanes.reduce(UInt8(0)) { $0 | (UInt8(1) << UInt8($1)) }; if m & engagedMask != 0 { widened |= m } }
         self.detachedMask = widened
@@ -574,7 +587,7 @@ final class EuclideousRestartScheduleSet {
     func extended(untilBars bars: Int) -> EuclideousRestartScheduleSet? {
         guard windowed, coveredUntil < Double(bars) * barBeats else { return nil }
         for c in components { c.sim?.run(untilBars: bars) }
-        return euclideousAssembleScheduleSet(key, engagedMask: engagedMask, resolve: resolve, components: components)   // §3: the resolve period is window-independent, carry it forward
+        let ext = euclideousAssembleScheduleSet(key, engagedMask: engagedMask, resolve: resolveIfComputed, components: components); ext.resolveMaxBars = resolveMaxBars; return ext   // §3: the resolve period is window-independent, carry it forward
     }
 }
 
@@ -924,7 +937,9 @@ func euclideousBuildRestartScheduleSet(_ inputs: EuclideousScheduleInputs, engag
             comps.append((comp, sim))
         } else { comps.append((comp, nil)) }   // nothing restarts: the trivial beat-0 tables; every reader falls back to the FREE arithmetic
     }
-    return euclideousAssembleScheduleSet(inputs, engagedMask: engagedMask, resolve: euclideousBuildResolvePeriods(inputs, maxBars: maxBars), components: comps)
+    let set = euclideousAssembleScheduleSet(inputs, engagedMask: engagedMask, resolve: nil, components: comps)   // the resolve periods are lazy (see `resolve`)
+    set.resolveMaxBars = maxBars
+    return set
 }
 
 // MARK: - RESETS V2 draft 3 §3 — the per-lane RESOLVE period (directed-reachable joint period)
@@ -977,7 +992,7 @@ func euclideousResolveCountVoiceOver(_ info: EuclideousResolveInfo, nowBeat: Dou
     let r = euclideousLaneResolve(info, nowBeat: nowBeat, barBeats: barBeats)
     return r.state == .periodic ? "Lane resolves every \(info.periodBars) bars, bar \(r.n)" : "Lane resolves every \(info.periodBars) bars"   // in the prefix: the period exists, but no current bar
 }
-fileprivate func euclideousAssembleScheduleSet(_ inputs: EuclideousScheduleInputs, engagedMask: UInt8, resolve: [EuclideousResolveInfo], components: [(lanes: [Int], sim: EuclideousScheduleSim?)]) -> EuclideousRestartScheduleSet {
+fileprivate func euclideousAssembleScheduleSet(_ inputs: EuclideousScheduleInputs, engagedMask: UInt8, resolve: [EuclideousResolveInfo]?, components: [(lanes: [Int], sim: EuclideousScheduleSim?)]) -> EuclideousRestartScheduleSet {
     var laneSchedules = [EuclideousLaneSchedule?](repeating: nil, count: inputs.lanes.count)
     var simulated: UInt8 = 0
     var windowed = false

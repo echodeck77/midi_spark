@@ -1194,6 +1194,9 @@ struct FourfoldRootView: View {
     @_optimize(speed)
     func fastPoll() {
         guard uiAppeared, let au else { return }
+    // BUG HUNT 2026-12-12: with the app / host in the background nothing is on screen — skip the display polls (they re-ran the page at up to
+    // 30 Hz for nobody). The lock's document duties below still run, as they did.
+    if !appActive { applyLandedLockSnaps(); applyLockStoppedRule(); return }
     let rp = au.pollEuclideousRiffPositions()
     if rp != euclideousRiffPositions { euclideousRiffPositions = rp }
     let rws = au.pollEuclideousRiffWalkState()

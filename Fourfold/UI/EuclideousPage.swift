@@ -2977,7 +2977,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         harmonyOpen = false; harmonyPopover = .none   // HARMONY: one overlay at a time (§4.1)
         playAsPopup = nil         // PLAY AS SEQUENCE (2026-11-08): the same
         notesChainPopup = nil; notesShiftPopup = nil; notesRepeatPopup = nil   // PLAY AS ROWS (2026-11-11 / amend 1): the ORDER/VOICES/SPREAD, SHIFT and REPEAT pop-ups
-        fillPoolPopup = nil       // FILL POOL §4.1: the POOL pop-up is one overlay at a time too
+        fillPoolPopup = nil; fillPoolCancelRepeat()   // FILL POOL §4.1: the POOL pop-up is one overlay at a time too (BUG HUNT 2026-12-12: and a held chevron's repeat ends with it)
         commitOpenKitName(); kitEditor = nil; kitEditorIsDrumPicker = false; kitTemplatePickerOpen = false           // KIT SOURCE (§4.1): the same; KIT EDITOR V2 §2.1 commits a typed name first
         kitPickerLane = nil   // KIT CARD V2 §4.2: the standalone picker is one overlay at a time too
         helpOpen = false      // HELP (2026-12-03): the web-view overlay is one overlay at a time too
@@ -8217,6 +8217,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .contentShape(Rectangle()).onTapGesture { }   // a tap on the pop-up's own ground is not "outside"
         .offset(x: body.minX, y: body.minY)
         .accessibilityElement(children: .contain).accessibilityLabel("Fill pool, lane \(lane + 1)").accessibilityAddTraits(.isModal)
+        .onDisappear { fillPoolCancelRepeat() }   // BUG HUNT 2026-12-12: however the card leaves (mode switch, lane switch, page gone), a held chevron's repeat task ends
     }
 
     /// §4.3 one row: the label toggle (38) · DRUM | KIT over the side's template name (84) · ‹ value › (the rest).

@@ -349,6 +349,10 @@ struct EuclideousLockSnap: Equatable {
     var on = false
     var grid: EuclideousLockGrid = .bar1
     var state: LaneLockFields? = nil
+    /// BUG HUNT 2026-12-12: "this snapshot's lane differs from L", decided once on the main thread when the snapshot is built. The render thread
+    /// reads this instead of calling `euclideousLockDeviated` at every lock line (which copies two whole lanes and can build arrays there).
+    /// nil (a hand-built snap) ⇒ the Router computes it as before.
+    var deviated: Bool? = nil
 }
 
 // MARK: - The live words (the render thread's fast channel, the `euclideousSoloLive` hand-off)

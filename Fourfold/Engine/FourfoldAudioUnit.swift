@@ -661,6 +661,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
         d.partAuto = pendingPartAuto ?? document.partAuto
         return d
     }
+    /// BUG HUNT 2026-12-12: exactly the document `fullState` would encode, as a value — so a saver can ask "did anything change?" with a struct
+    /// compare instead of JSON-encoding the whole document every few seconds.
+    var savedDocumentValue: PluginState { encodeDocument }
     /// Apply a preset's document — ONE undoable step (§3), voices closed via the transition machinery. No host
     /// notification (the caller owns that): used by both our LOAD and the host's `currentPreset` setter.
     private func applyPresetDocument(named name: String) {

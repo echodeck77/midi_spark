@@ -691,7 +691,11 @@ enum SnapshotBuilder {
         out.partSoloMask = p.partSoloMask ?? 0                // PER-PART SOLO (MIX v2, 2026-11-05): nil ⇒ none, byte-identical
         out.soloMask = (p.soloMask ?? 0) & 0x0F               // LANE SOLO (2026-10-21): nil ⇒ no solo, byte-identical for every other chain
         if let locks = p.euclideousLocks, locks.contains(where: { $0.isLocked }) {   // LANE LOCK (2026-10-21): nil / nothing locked ⇒ [] ⇒ the Router takes its untouched path
-            out.euclideousLocks = locks.prefix(4).map { EuclideousLockSnap(on: $0.isLocked, grid: $0.gridResolved, state: $0.state) }
+            let builtLines = out.euclidLines   // the SAME resolved lines the Router compares against (`p.euclidLines`)
+            out.euclideousLocks = locks.prefix(4).enumerated().map { i, k in
+                EuclideousLockSnap(on: k.isLocked, grid: k.gridResolved, state: k.state,
+                                   deviated: (k.isLocked && i < builtLines.count) ? k.state.map { euclideousLockDeviated(line: builtLines[i], from: $0) } : nil)   // BUG HUNT 2026-12-12: decided here, off the render thread
+            }
         }
         out.lockRevs = p.lockRevs ?? 0
         // THE MOD PROCESSOR (CC generator / CC-stage §1)

@@ -10273,6 +10273,20 @@ enum EuclideousNotesStepKind: Equatable { case note, rest, gap }
     }
 }
 
+/// BUG HUNT 2026-12-12: `euclideousNotesKeptCountBefore`'s checkpoint — the rests counted in [start, at), for exactly these inputs (compared
+/// field by field; the schedule by identity within its own snapshot box, so no reference is held). Fixed-size; one per lane; caller-owned.
+let euclideousKeptCheckpointEvery: Int64 = 32
+struct EuclideousKeptMemo {
+    struct Key: Equatable {
+        var boxSerial: UInt64 = 0, bufBits: UInt64 = 0, bufCount = 0, n = 0, dir = EuclidDir.fwd, cycleLen = 0, sub = 0.0
+        var rhythm = EuclideousRestartChain.free, melody = EuclideousRestartChain.free, barBeats = 0.0, lapBeats = 0.0
+        var schedule: ObjectIdentifier? = nil, legacySpanBeats = 0.0, advanceStep = false, start: Int64 = 0
+    }
+    var valid = false
+    var key = Key()
+    var at: Int64 = 0, gaps: Int64 = 0
+}
+
 /// §3 (Paul 2026-11-22 — "let gaps advance the sequence; keep existing lanes byte-identical") — `k` for the step at `tick`,
 /// the ordinal the STACK sequence (ORDER/VOICES/SPREAD/BASS/roles/SHIFT) advances on: the raw hit ordinal `advOrd` (every hit
 /// always advanced it, so a one-sided WHEN lane is unchanged — §9) PLUS the KEPT GAPS before this step (§3.3: a gap stack
@@ -10284,11 +10298,29 @@ enum EuclideousNotesStepKind: Equatable { case note, rest, gap }
 /// the pass for FIRST. Bounded, allocation-free.
 func euclideousNotesKeptCountBefore(buf: [Bool], w: EuclideousNotesWalk, tick: Int64, originTick: Int64,
                                     when: UInt8, gapOn: Bool, firstOn: Bool, advOrd: Int64,
-                                    thisBeat: Double, rankAt: (_ column: Int, _ beat: Double) -> Int, poly: PolyRiffSnap? = nil) -> Int64 {
+                                    thisBeat: Double, rankAt: (_ column: Int, _ beat: Double) -> Int, poly: PolyRiffSnap? = nil,
+                                    memo: UnsafeMutablePointer<EuclideousKeptMemo>? = nil, boxSerial: UInt64 = 0) -> Int64 {
     guard gapOn else { return advOrd }   // no gaps ⇒ the sequence advances on hits exactly as before (any WHEN / FIRST)
     let stepOrd = tick - originTick
     guard stepOrd > 0 else { return advOrd }
     let start = originTick + (stepOrd - (stepOrd % euclideousNotesBlock))   // the 1024-step block's first tick
+    // BUG HUNT 2026-12-12 — CHECKPOINT (FIRST off): the count is then just the rests in [start, tick), a function of the rhythm inputs alone, so
+    // the walk resumes from the last stored step instead of the block's start (it paid up to 1,023 chain ticks per hit). FIRST reads the
+    // caller's rank closure, so it keeps the full walk.
+    if !firstOn, let memo, boxSerial != 0, buf.count <= 64 {
+        var bits: UInt64 = 0; let nb = min(64, buf.count); for j in 0..<nb where buf[j] { bits |= UInt64(1) << UInt64(j) }
+        let key = EuclideousKeptMemo.Key(boxSerial: boxSerial, bufBits: bits, bufCount: buf.count, n: w.n, dir: w.dir, cycleLen: w.cycleLen, sub: w.sub,
+                                         rhythm: w.chains.rhythm, melody: w.chains.melody, barBeats: w.chains.barBeats, lapBeats: w.chains.lapBeats,
+                                         schedule: w.chains.schedule?.identity, legacySpanBeats: w.legacySpanBeats, advanceStep: w.advanceStep, start: start)
+        var t = start; var gaps: Int64 = 0
+        if memo.pointee.valid, memo.pointee.key == key, memo.pointee.at <= tick { t = memo.pointee.at; gaps = memo.pointee.gaps }
+        while t < tick {
+            if (t - start) % euclideousKeptCheckpointEvery == 0 { memo.pointee = EuclideousKeptMemo(valid: true, key: key, at: t, gaps: gaps) }
+            if !euclideousLaneChainTick(buf: buf, n: w.n, dir: w.dir, cycleLen: w.cycleLen, sub: w.sub, tick: t, chains: w.chains, legacySpanBeats: w.legacySpanBeats, advanceStep: w.advanceStep).rawIsHit { gaps += 1 }
+            t += 1
+        }
+        return advOrd + gaps
+    }
     func isRestHit(_ col: Int, ordinal: Int64) -> Bool {
         if let poly { return poly.topTriggerRank(col, euclideousPolyTrigger(riffDir: w.riffDir, length: w.length, stride: w.stride, every: w.every, ordinal: ordinal)) < 1 }
         return rankAt(col, thisBeat) < 1
@@ -10761,8 +10793,13 @@ func euclideousPulseScale(level: Int) -> Double { level == 0 ? 0 : (level == 1 ?
 /// (20 fps) — so a motion-sensitive user on an older iPad pays far less CPU, while everyone else keeps the smooth
 /// `base` rate. Already-slower animations keep their own (slower) interval. `base` is the normal interval (e.g. 1/60).
 let euclideousReduceMotionFPS: Double = 20
+/// BUG HUNT 2026-12-12 — FRAME SLACK: the interval handed to `TimelineView(.animation(minimumInterval:))` is a MINIMUM, and a 60 Hz panel's
+/// frames arrive every 16.67 ms give or take a little. Asking for exactly 1/60 (or 1/30) lets a frame that lands a hair early be skipped — an
+/// uneven 30–60 fps (or 20–30) on every non-ProMotion iPad. So the interval asked for is the wanted one × this slack: on 60 Hz and on 120 Hz
+/// panels alike the next real frame at or after the wanted rate still qualifies, so the rate itself is unchanged.
+let euclideousAnimFrameSlack: Double = 0.9
 @inline(__always) func euclideousAnimInterval(_ base: Double, reduceMotion: Bool) -> Double {
-    reduceMotion ? max(base, 1.0 / euclideousReduceMotionFPS) : base
+    (reduceMotion ? max(base, 1.0 / euclideousReduceMotionFPS) : base) * euclideousAnimFrameSlack
 }
 let euclideousPulseMaxAge: Double = 1.5
 
@@ -13342,13 +13379,14 @@ func euclideousDrumPoolLitDefault(lane: Int, template: String? = nil) -> [Bool] 
 /// DRUM HOLD AND KIT TRIM §2.1: the same pick, also naming the kit SLOT (0…7 = kit rank 1…8) the note was read from, so the engine can
 /// add that rank's trim. The ONE implementation — `euclideousDrumStackNote` is this with the slot dropped.
 @inline(never) func euclideousDrumStackNoteRanked(lit: [Bool], pool: [UInt8], orderChain: [EuclideousOrderChip]?,
-                             shiftStart: Int, driftOn: Bool, driftStep: Int, roles: UInt16 = 0, repeats: UInt16 = 0, lane: Int, step s: Int64) -> (note: UInt8, slot: Int) {
+                             shiftStart: Int, driftOn: Bool, driftStep: Int, roles: UInt16 = 0, repeats: UInt16 = 0, lane: Int, step s: Int64,
+                             memo: UnsafeMutablePointer<EuclideousRowsMemo>? = nil) -> (note: UInt8, slot: Int) {
     var litOrder = EuclideousLitOrder()
     for k in 0..<min(8, lit.count) where lit[k] { litOrder.append(k) }   // §2.3 lit ranks in rank order (position k = rank k+1)
     guard litOrder.count > 0 else { return (pool.first ?? 36, 0) }            // empty pool: the EMIT path now gates the second drum off before here (2026-12-06), so this is the display / safety fallback only
     let hit = euclideousRowsResolve(orderChain: orderChain, voicesChain: nil, spreadChain: nil,
                                     litOrder: litOrder, roles: roles, repeats: repeats, bassOn: false, bassMode: .hold,
-                                    shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep, lane: lane, hitOrdinal: max(0, s))
+                                    shiftStart: shiftStart, driftOn: driftOn, driftStep: driftStep, lane: lane, hitOrdinal: max(0, s), memo: memo)
     let rank = hit.count > 0 ? hit[0] : (litOrder[0] + 1)   // VOICES 1 ⇒ one rank; fall back to the lowest lit rank
     let idx = max(1, min(8, rank)) - 1
     return idx < pool.count ? (pool[idx], idx) : (pool.first ?? 36, 0)

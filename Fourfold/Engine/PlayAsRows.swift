@@ -181,12 +181,34 @@ let euclideousRowsRunBlock: Int64 = 2048
     return l > 0 ? l : euclideousRowsSimCap
 }
 
+/// BUG HUNT 2026-12-12 — the resolver's CHECKPOINTS. `euclideousRowsResolve` is one closed simulation from the origin, so a lane that does
+/// not restart paid up to 2,048 (or 4,096) loop turns on EVERY hit, several times a hit, on the render thread. A caller may hand it this memo:
+/// the walk's state as it stood just before a hit ordinal that is a multiple of `euclideousRowsCheckpointEvery`, for the exact inputs it was
+/// built from. A later call with the same inputs resumes there instead of at 0 — at most one checkpoint span of turns. It is a pure
+/// optimisation: the state is a function of (inputs, ordinal) alone, so a resumed walk is the same walk (`PlayAsRowsMemoTests`). Two slots, so
+/// a TIE look-ahead across a checkpoint does not evict the one the next real hit needs. Fixed-size, no allocation; one per lane, owned by the
+/// caller's thread (the Router's are render-thread only).
+let euclideousRowsCheckpointEvery: Int64 = 64
+struct EuclideousRowsMemo {
+    struct Slot {
+        var valid = false
+        var key = 0                      // every input the walk reads, hashed (the lit order is compared exactly)
+        var litOrder = EuclideousLitOrder()
+        var at: Int64 = 0                // the state below is the walk just BEFORE hit `at`
+        var pass = EuclideousRowsPass()
+        var cursor = 0, passIndex = 0, prevOrderIdx = -1, prevVoicesIdx = -1
+        var voicesStartHit: Int64 = 0
+    }
+    var a = Slot(), b = Slot()
+    mutating func reset() { a.valid = false; b.valid = false }
+}
+
 /// §4 — the notes the NOTES layer strikes on the hit that falls `h` hits after the lane's melody origin. ONE closed simulation from the origin: the three chains cycle independently (§3.2), a pass is built when it starts (an ORDER-chip change,
 /// a cursor wrap, GROW's wrap, or every hit under ALL — §3.3, §4.2, §4.3) and consumed across hits by VOICES (§4.1), SPREAD decides the strike spacing (§4.4), BASS the root (§4.5). Pure and allocation-free on the common path.
 func euclideousRowsResolve(orderChain: [EuclideousOrderChip]?, voicesChain: [EuclideousVoicesChip]?, spreadChain: [EuclideousSpreadChip]?,
                            litOrder: EuclideousLitOrder, roles: UInt16, repeats: UInt16 = 0,
                            bassOn: Bool, bassMode: EuclideousBassMode, shiftStart: Int, driftOn: Bool, driftStep: Int,
-                           lane: Int, hitOrdinal h: Int64) -> EuclideousRowsHit {
+                           lane: Int, hitOrdinal h: Int64, memo: UnsafeMutablePointer<EuclideousRowsMemo>? = nil) -> EuclideousRowsHit {
     var out = EuclideousRowsHit()
     let rip = euclideousRowsRanksInPlay(litOrder: litOrder, bassOn: bassOn)
     let m = rip.asc.count
@@ -221,7 +243,37 @@ func euclideousRowsResolve(orderChain: [EuclideousOrderChip]?, voicesChain: [Euc
     }
 
     var i: Int64 = 0
+    // CHECKPOINTS (see EuclideousRowsMemo): resume from the nearest stored state at or before this hit, built from these same inputs.
+    var memoKey = 0
+    if let memo {
+        var hs = Hasher()
+        hs.combine(lane); hs.combine(roles); hs.combine(repeats); hs.combine(bassOn); hs.combine(shiftStart); hs.combine(driftOn); hs.combine(driftStep)
+        if let c = orderChain { hs.combine(c.count); for x in c { hs.combine(unsafeBitCast(x.value, to: UInt8.self)); hs.combine(x.hits) } } else { hs.combine(-1) }
+        if let c = voicesChain { hs.combine(c.count); for x in c { hs.combine(unsafeBitCast(x.value, to: UInt8.self)); hs.combine(x.hits) } } else { hs.combine(-1) }
+        memoKey = hs.finalize()
+        let ua = memo.pointee.a.valid && memo.pointee.a.key == memoKey && memo.pointee.a.at <= hEff && memo.pointee.a.litOrder == litOrder
+        let ub = memo.pointee.b.valid && memo.pointee.b.key == memoKey && memo.pointee.b.at <= hEff && memo.pointee.b.litOrder == litOrder
+        let useB = ub && (!ua || memo.pointee.b.at > memo.pointee.a.at)
+        if ua || ub {
+            if useB { i = memo.pointee.b.at; pass = memo.pointee.b.pass; cursor = memo.pointee.b.cursor; passIndex = memo.pointee.b.passIndex
+                      prevOrderIdx = memo.pointee.b.prevOrderIdx; prevVoicesIdx = memo.pointee.b.prevVoicesIdx; voicesStartHit = memo.pointee.b.voicesStartHit }
+            else    { i = memo.pointee.a.at; pass = memo.pointee.a.pass; cursor = memo.pointee.a.cursor; passIndex = memo.pointee.a.passIndex
+                      prevOrderIdx = memo.pointee.a.prevOrderIdx; prevVoicesIdx = memo.pointee.a.prevVoicesIdx; voicesStartHit = memo.pointee.a.voicesStartHit }
+        }
+    }
+    let memoStart = i
     while i <= hEff {
+        if let memo, i > memoStart, i % euclideousRowsCheckpointEvery == 0 {
+            // store the state before hit `i`: over a slot that is stale (other inputs) first, else the OLDER of the two
+            let aOurs = memo.pointee.a.valid && memo.pointee.a.key == memoKey && memo.pointee.a.litOrder == litOrder
+            let bOurs = memo.pointee.b.valid && memo.pointee.b.key == memoKey && memo.pointee.b.litOrder == litOrder
+            if !((aOurs && memo.pointee.a.at == i) || (bOurs && memo.pointee.b.at == i)) {
+                let intoA = !aOurs ? true : (!bOurs ? false : memo.pointee.a.at < memo.pointee.b.at)
+                let slot = EuclideousRowsMemo.Slot(valid: true, key: memoKey, litOrder: litOrder, at: i, pass: pass, cursor: cursor, passIndex: passIndex,
+                                                   prevOrderIdx: prevOrderIdx, prevVoicesIdx: prevVoicesIdx, voicesStartHit: voicesStartHit)
+                if intoA { memo.pointee.a = slot } else { memo.pointee.b = slot }
+            }
+        }
         let oIdx = euclideousRowsActiveChip(orderChain, hits: { $0.hits }, hitOrdinal: i)
         let vIdx = euclideousRowsActiveChip(voicesChain, hits: { $0.hits }, hitOrdinal: i)
         if vIdx != prevVoicesIdx { voicesStartHit = i }     // GROW's n counts from the current VOICES-chip occurrence

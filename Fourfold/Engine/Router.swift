@@ -253,7 +253,7 @@ final class Router {
             guard let g = euclideousLockLineIn(grid: locks[lane].grid, barBeats: beatsPerBar, after: windowStartBeat, through: windowEndBeat, inclusiveStart: discontinuity) else { continue }
             let held = (heldBits >> UInt8(lane)) & 1 != 0
             let inFlight = flightNow && lockInFlightFor[lane] < 1.0
-            guard euclideousLockSnapsAtLine(deviated: euclideousLockDeviated(line: lines[lane], from: L), held: held, editInFlight: inFlight) else { continue }
+            guard euclideousLockSnapsAtLine(deviated: locks[lane].deviated ?? euclideousLockDeviated(line: lines[lane], from: L), held: held, editInFlight: inFlight) else { continue }   // BUG HUNT 2026-12-12: the snapshot's baked answer (no lane copies / array builds on this thread)
             lockOverrideActive[lane] = true; lockOverrideRev[lane] = snapRev
             lockAtSplit[lane] = true
             if !lockHasSplit || g < lockSplitBeat { lockSplitBeat = g }   // lines sit on whole beats, a window is under a beat: one line per window
@@ -882,6 +882,14 @@ final class Router {
     private var euclideousFillSlotNow = 0          // the region slot index s = k − j0 for the current tick
     private var euclideousFillNNow = 0             // the region slot count N
     private var euclideousFillShuffleRNow: Double = 0   // §2.3 SHUFFLE: the per-slot draw ∈ [0,1)
+    /// BUG HUNT 2026-12-12: the PLAY AS ROWS resolver's checkpoints, one per lane (see `EuclideousRowsMemo`) — render-thread only, fixed-size.
+    private let rowsMemos: UnsafeMutablePointer<EuclideousRowsMemo> = { let p = UnsafeMutablePointer<EuclideousRowsMemo>.allocate(capacity: 4); p.initialize(repeating: EuclideousRowsMemo(), count: 4); return p }()
+    /// …and the GAP walk-back's checkpoints (`EuclideousKeptMemo`), one per lane, keyed on the snapshot box's serial.
+    private let keptMemos: UnsafeMutablePointer<EuclideousKeptMemo> = { let p = UnsafeMutablePointer<EuclideousKeptMemo>.allocate(capacity: 4); p.initialize(repeating: EuclideousKeptMemo(), count: 4); return p }()
+    @inline(__always) private func keptMemoFor(_ lane: Int) -> UnsafeMutablePointer<EuclideousKeptMemo>? { lane >= 0 && lane < 4 ? keptMemos + lane : nil }
+    private var boxSerialNow: UInt64 = 0
+    deinit { rowsMemos.deinitialize(count: 4); rowsMemos.deallocate(); keptMemos.deinitialize(count: 4); keptMemos.deallocate() }
+    @inline(__always) private func rowsMemoFor(_ lane: Int) -> UnsafeMutablePointer<EuclideousRowsMemo>? { lane >= 0 && lane < 4 ? rowsMemos + lane : nil }
     private var euclideousFillLandNow = false      // FILL POOL §2.6 LAND: this ×1 rejoin step of a DRUM lane also strikes the lane's LAND note (was the fill-only third drum)
     private var euclideousFillDrumHitNow = false   // §2.5: this hit's emit bypasses the per-rank ladder role (forceGhostVel = 100), its vel already NORMAL(dyn); reset with forceGhostVel
     private var euclideousFillGapsCount = [Int](repeating: 0, count: 4)   // §2.3 GAPS: running count of sounding NON-hit slots, per lane, reset per region/bar
@@ -2332,7 +2340,7 @@ final class Router {
                             let rh = euclideousRowsResolve(orderChain: L.notesOrderChain, voicesChain: L.notesVoicesChain, spreadChain: L.notesSpreadChain,
                                                            litOrder: L.litOrderResolved, roles: L.notesRankRolesResolved, repeats: L.notesRankRepeats ?? 0,
                                                            bassOn: L.notesBassOnResolved, bassMode: L.notesBassModeResolved, shiftStart: L.notesShiftStartResolved,
-                                                           driftOn: L.notesDriftOnResolved, driftStep: L.notesDriftStepResolved, lane: lane, hitOrdinal: notesH)
+                                                           driftOn: L.notesDriftOnResolved, driftStep: L.notesDriftStepResolved, lane: lane, hitOrdinal: notesH, memo: rowsMemoFor(lane))
                             stackRank = rh.bassRank > 0 ? rh.bassRank : (rh.count > 0 ? rh[0] : 0)
                         }
                         tuttiHitLane[tuttiHitN] = lane; tuttiHitBeat[tuttiHitN] = beat; tuttiHitCol[tuttiHitN] = col0 + 1
@@ -2780,6 +2788,7 @@ final class Router {
         // RESTART UNITS: the lane-clock pre-pass keeps a lane's chains between windows, and with them a reference to its restart schedule — which the snapshot box owns. Drop it before this window ends (the box is still alive then), so the render thread can
         // never be the one to release the last reference (and free the tables) when a republish retires the box.
         defer { for i in 0..<8 where laneClocks[i].chains.schedule != nil { laneClocks[i].chains.schedule = nil } }
+        boxSerialNow = box.serial   // BUG HUNT 2026-12-12: which snapshot this window reads (the kept-count memo's key)
         if pendingReset { pendingReset = false; performReset() }   // deferred reset — runs on the render thread (no race with the control-thread reset())
         tickRamps(atSample: Int64(timestampSample))   // §7: advance any in-flight .parameterRamp before this window's over() reads
         self.beatsPerBar = beatsPerBar              // FERRY §3: this render's real bar length, in this engine's own beat unit (quarter notes)
@@ -3800,10 +3809,11 @@ final class Router {
             // index at all) to apply an absolute override "instead of." Normalizing to a concrete, always-
             // populated index list lets every pick shape strike via `explicitNote:` uniformly (one `strikeChord`
             // call per note, each carrying the SAME absolute velocity) instead of forking on which pick shape it is.
-            func resolvedPickIndices(_ pickIndex: Int?, _ pickRange: (lo: Int, hi: Int)?, count: Int) -> [Int] {
-                if let range = pickRange { return Array(range.lo...range.hi) }
-                if let idx = pickIndex { return [idx] }
-                return Array(0..<count)
+            // BUG HUNT 2026-12-12: a Range, not an Array — the same indices in the same order, with no allocation on the hit path (and no trap on hi < lo).
+            func resolvedPickIndices(_ pickIndex: Int?, _ pickRange: (lo: Int, hi: Int)?, count: Int) -> Range<Int> {
+                if let range = pickRange { return range.lo..<max(range.lo, range.hi + 1) }
+                if let idx = pickIndex { return idx..<(idx + 1) }
+                return 0..<max(0, count)
             }
             // LANE LOCK: every read of a lane's (or its partner's) line inside `runEuclidLine` goes through this — the snapshot's lines, or, for the window segment a lock snap has changed, the same lines with L applied.
             var linesView = p.euclidLines
@@ -4210,7 +4220,7 @@ final class Router {
                                                           buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
                             let picked = euclideousDrumStackNoteRanked(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex),
                                                                  orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep,
-                                                                 lane: lineIndex, step: s)   // KIT GRID PLAY §1.1: no roles on a DRUM lane — every lit kit rank is ONE entry per pass (a drum lit twice plays twice)
+                                                                 lane: lineIndex, step: s, memo: rowsMemoFor(lineIndex))   // KIT GRID PLAY §1.1: no roles on a DRUM lane — every lit kit rank is ONE entry per pass (a drum lit twice plays twice)
                             let sn = Int(picked.note); secondDrumSlot = picked.slot
                             if layer { layerSwapNote = sn } else { hitSwapWholeNote = sn }   // the second drum sounds at THIS target tick
                             secondDrumIsRest = src.isRest
@@ -5206,14 +5216,14 @@ final class Router {
                                                                  when: notesWhen, gapOn: notesGaps, thisBeat: mTickBeat, rankAt: stackRankAt))
                             if !shadowOrEchoValid, notesOn, !kitLane, thisLaneCount > 0, litOrder.count > 0, stackKept {   // DRUM LANE STRIP (2026-12-01, §1.3/§4.2): a drum lane's stack layer contributes NO pitches — notesOn is now PLAY SWAP (gated in the DRUM PRODUCE block), not the stack.
                                 let notesK = euclideousNotesKeptCountBefore(buf: euclidBuf, w: nw, tick: tick, originTick: chains.melodyOriginTick(mTickBeat, sub: sub),
-                                                                            when: notesWhen, gapOn: notesGaps, firstOn: notesFirst, advOrd: notesH, thisBeat: mTickBeat, rankAt: stackRankAt)
+                                                                            when: notesWhen, gapOn: notesGaps, firstOn: notesFirst, advOrd: notesH, thisBeat: mTickBeat, rankAt: stackRankAt, memo: keptMemoFor(lineIndex), boxSerial: boxSerialNow)
                                 do {
                                     // PLAY AS ROWS (2026-11-11): the chord for this hit — RANKS from the three chains + per-rank counts + BASS (`euclideousRowsResolve`), resolved to pitches at note-on (pool changes heard at once). The bass
                                     // strikes AT the hit (not spread); the chord notes spread per SPREAD (STRUM = ROLL's spacing, RUN = RUN's; §4.4) — the spread block below reads the slots exactly as it did for PLAY AS ROLL / RUN.
                                     let rowsHit = euclideousRowsResolve(orderChain: notesOrderChain, voicesChain: notesVoicesChain, spreadChain: notesSpreadChain,
                                                                         litOrder: litOrder, roles: notesRankRoles, repeats: notesRankRepeats,
                                                                         bassOn: notesBassOn, bassMode: notesBassMode, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep,
-                                                                        lane: lineIndex, hitOrdinal: notesK)
+                                                                        lane: lineIndex, hitOrdinal: notesK, memo: rowsMemoFor(lineIndex))
                                     notesSpreadActive = rowsHit.spread
                                     let doSpread = rowsHit.spread != .together
                                     var fillPedalStruck = false   // FILL TAB V2 §2.3 PEDAL: one note per slot whatever the voice count
@@ -5307,7 +5317,7 @@ final class Router {
                                                 let fut = euclideousRowsResolve(orderChain: notesOrderChain, voicesChain: notesVoicesChain, spreadChain: notesSpreadChain,
                                                                                 litOrder: litOrder, roles: notesRankRoles, repeats: notesRankRepeats,
                                                                                 bassOn: notesBassOn, bassMode: notesBassMode, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep,
-                                                                                lane: lineIndex, hitOrdinal: scanH)
+                                                                                lane: lineIndex, hitOrdinal: scanH, memo: rowsMemoFor(lineIndex))
                                                 func pitchOf(_ r: Int) -> Int? { riffResolve(rank: r + euclideousFillRankOffsetNow, oct: octave, n: thisLaneCount, wrap: .fold, asc: { notes[$0].note }) }   // FILL §2.5 (deferred stack notes of the same slot share its climb; 0 off a fill)
                                                 if fut.bassRank > 0, let p = pitchOf(fut.bassRank), p != heldForTie || notesOnlyOuts != 0 { strikes = true }
                                                 if !strikes { for i in 0..<fut.count { if let p = pitchOf(fut[i]), p != heldForTie || notesOnlyOuts != 0 { strikes = true; break } } }
@@ -6296,7 +6306,7 @@ final class Router {
                                     let (pickIndex, pickRange) = resolveEuclidPick(noteSel, ord: ord, count: thisLaneCount)
                                     let tieExt = riffTieExtensionBeats()
                                     let gb = min(sub * gate, S * 0.95) + tieExt
-                                    let fillVel = UInt8(velocityAbsolute)
+                                    let fillVel = UInt8(clamping: velocityAbsolute)   // BUG HUNT 2026-12-12: never trap on an out-of-range value
                                     let fillIdx = resolvedPickIndices(pickIndex, pickRange, count: notes.count)
                                     // TRANSPOSE (Paul 2026-10-10 ferry §3.7) applies here too — FILL strikes
                                     // "this lane's own NOTE/OCT pick as if riff were off," and PLACEMENT's
@@ -6571,10 +6581,10 @@ final class Router {
                             }
                             let advOrd = euclideousNotesHitOrdinal(buf: euclidBuf, w: nw, tick: tick)
                             let k = euclideousNotesKeptCountBefore(buf: euclidBuf, w: nw, tick: tick, originTick: chains.melodyOriginTick(mTickBeat, sub: sub),
-                                                                   when: notesWhen, gapOn: true, firstOn: notesFirst, advOrd: advOrd, thisBeat: mTickBeat, rankAt: gapRankAt)
+                                                                   when: notesWhen, gapOn: true, firstOn: notesFirst, advOrd: advOrd, thisBeat: mTickBeat, rankAt: gapRankAt, memo: keptMemoFor(lineIndex), boxSerial: boxSerialNow)
                             let rowsHit = euclideousRowsResolve(orderChain: notesOrderChain, voicesChain: notesVoicesChain, spreadChain: notesSpreadChain,
                                                                 litOrder: litOrder, roles: notesRankRoles, repeats: notesRankRepeats, bassOn: notesBassOn, bassMode: notesBassMode,
-                                                                shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, hitOrdinal: k)
+                                                                shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, hitOrdinal: k, memo: rowsMemoFor(lineIndex))
                             let gapNotes = laneNotes(lineIndex)
                             // GATE TAB §2.3: a gap stack plays the STACK gate walk's length at this step (ALT GATE on: the built share × gap, Paul 2026-12-09); plain ⇒ its part's next note ends it
                             let gapGate = altNotesGate != nil ? gateBeatsWithTie(altNotesGate!, 0)

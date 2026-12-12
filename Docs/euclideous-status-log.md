@@ -13638,3 +13638,20 @@ Paul: "Please revise the documentation. Keep the information but prioritise melo
   entries written melodic-first.
 - The ten drum pictures re-shot (`guide-screens.sh FourfoldGuideScreenshotTests/testDrumTour` + `guide-crop.py <names>`), so the POOL card
   shows DRUM OUT / KIT OUT as DRUM CARD TWEAKS (37c85d84) built it. Docs only.
+
+## BUG HUNT 2026-12-12 — slices A + B (Paul: "Everything else, I want fixed"; branch `fix/bug-hunt-a`)
+Fixes from the inefficiency / older-iPad review. No sound change: golden and `--octaves-keep` IDENTICAL, Release `--alloc` 0 in 62 documents, full suite green.
+- **Small fixes (A).** The POOL pop-up's hold-repeat is cancelled when any other overlay closes it and when the card disappears (`closeAllOtherOverlays`,
+  `fillPoolPopupCard.onDisappear`). `Kernel` rejects non-finite / absurd host values (tempo outside 0…4000 ⇒ 120, a non-finite or > 1e12 beat keeps the last
+  one, a time signature outside 1…256 is ignored). The fill's velocity is `UInt8(clamping:)`. `EuclideousLockRing` pauses its timeline 0.7 s after its start
+  (it ran at 60 fps for ever). `fastPoll` only lands lock snaps while the app is inactive. Autosave compares the document with the last one saved before
+  encoding (`FourfoldAppModel.lastSavedDoc`, `FourfoldAudioUnit.savedDocumentValue`). `euclideousAnimInterval` asks for 0.9 × the nominal frame interval
+  (`euclideousAnimFrameSlack`) so a 60 Hz display does not skip every other frame on a timeline asked for exactly 1/30.
+- **Engine hot paths (B).** `euclideousRowsResolve` (PLAY AS ROWS) walked from hit 0 on every call, up to 2,048 hits: it now resumes from a caller-owned
+  checkpoint (`EuclideousRowsMemo`, two slots, one every 64 hits, keyed by a hash of every input; the Router owns one per lane). `euclideousNotesKeptCountBefore`
+  (GAP) resumes the same way (`EuclideousKeptMemo`, keyed by exact inputs + the new `SnapshotBox.serial` + the schedule's identity; FIRST on keeps the full walk).
+  Both are pure optimisations — `PlayAsRowsMemoTests` and `NotesTabTests.testKeptCountCheckpointEqualsTheFullWalk` compare against the walk from the origin
+  over random inputs, look-aheads, jumps back and edits. A lane lock's "deviated" answer is baked once per snapshot (`EuclideousLockSnap.deviated`) instead of
+  compared per buffer; `resolvedPickIndices` returns a `Range` (no array); `EuclideousRestartScheduleSet.resolve` is computed on first read.
+- **Not done, on purpose.** The per-buffer lane setup inside `runEuclidLine` (too entangled to restructure without device profiling); the render thread
+  dropping the last reference to stale lock lines / kit tables; FIRST + GAP still walks in full. Small-screen layout stays off in release (Paul's decision).

@@ -88,9 +88,12 @@ struct EuclideousLockRing: View {
     let accent: Color
     let radius: CGFloat
     let reduceMotion: Bool
+    /// BUG HUNT 2026-12-12: the ring's start that has finished its 600 ms. The timeline used to run at 30 fps for ever after a lane's first
+    /// snap (drawing nothing); it now pauses once the ring is over and wakes again only for a new `start`.
+    @State private var finished: Date? = nil
     var body: some View {
         if let start {
-            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: false)) { tl in
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: finished == start)) { tl in
                 let t = tl.date.timeIntervalSince(start)
                 if t >= 0 && t < 0.6 {
                     RoundedRectangle(cornerRadius: radius).strokeBorder(accent, lineWidth: 2)
@@ -98,6 +101,11 @@ struct EuclideousLockRing: View {
                 } else { Color.clear }
             }
             .allowsHitTesting(false)
+            .task(id: start) {
+                let left = 0.7 - Date().timeIntervalSince(start)
+                if left > 0 { try? await Task.sleep(nanoseconds: UInt64(left * 1_000_000_000)) }
+                if !Task.isCancelled { finished = start }
+            }
         }
     }
 }

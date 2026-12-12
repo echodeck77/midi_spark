@@ -234,6 +234,38 @@ final class NotesTabTests: XCTestCase {
         }
     }
 
+    // BUG HUNT 2026-12-12: the GAP walk-back's checkpoint is a pure optimisation — the same count as the full walk, whatever order the ticks
+    // are asked in, across block seams, restarts, a changed pattern or chain, another snapshot box, and with FIRST on (which never uses it).
+    func testKeptCountCheckpointEqualsTheFullWalk() {
+        let memo = UnsafeMutablePointer<EuclideousKeptMemo>.allocate(capacity: 1); memo.initialize(to: EuclideousKeptMemo()); defer { memo.deallocate() }
+        var seed: UInt64 = 99
+        func rnd(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int((seed >> 33) % UInt64(n)) }
+        let bars4 = EuclideousLaneRestartChains(rhythm: EuclideousRestartChain.from([2]), melody: .free, barBeats: 4, lapBeats: 4)
+        var buf = exBuf, w = walk(advanceStep: false), origin: Int64 = 0, serial: UInt64 = 5, first = false, t: Int64 = 1
+        var checked = 0, resumed = 0
+        for _ in 0..<6000 {
+            switch rnd(60) {
+            case 0: buf = (0..<8).map { _ in rnd(3) > 0 }                       // an edit to the pattern (the same box in a fixture)
+            case 1: w = walk(advanceStep: rnd(2) == 0, chains: rnd(2) == 0 ? bars4 : .off)
+            case 2: origin = Int64(rnd(40)); t = origin + 1                    // a melody restart
+            case 3: serial += 1                                                 // a republish
+            case 4: first.toggle()
+            case 5: t += Int64(900 + rnd(400))                                  // across a 1024-step block seam
+            case 6: t = max(origin + 1, t - Int64(rnd(200)))                    // a loop back
+            default: t += Int64(1 + rnd(4))
+            }
+            let adv = euclideousNotesHitOrdinal(buf: buf, w: w, tick: t)
+            let before = memo.pointee.at
+            let a = euclideousNotesKeptCountBefore(buf: buf, w: w, tick: t, originTick: origin, when: 0b11, gapOn: true, firstOn: first, advOrd: adv,
+                                                   thisBeat: 0, rankAt: rankAt(exRanks), memo: memo, boxSerial: serial)
+            let b = euclideousNotesKeptCountBefore(buf: buf, w: w, tick: t, originTick: origin, when: 0b11, gapOn: true, firstOn: first, advOrd: adv,
+                                                   thisBeat: 0, rankAt: rankAt(exRanks))
+            XCTAssertEqual(a, b, "tick \(t) origin \(origin) first \(first)"); checked += 1
+            if memo.pointee.valid, memo.pointee.at != before { resumed += 1 }
+        }
+        XCTAssertEqual(checked, 6000); XCTAssertGreaterThan(resumed, 200, "the checkpoint really moves")
+    }
+
     func testGapOffIsByteIdenticalAndGapOnAddsGaps() {   // §3 byte-identity (any WHEN / FIRST) + GAP fills
         let w = walk()
         // GAP off ⇒ k == advOrd for ANY WHEN / FIRST — every existing lane is unchanged (Paul 2026-11-22)

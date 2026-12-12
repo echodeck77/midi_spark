@@ -119,6 +119,7 @@
 		2F8C6C7A0C917B6AEFA6C9E5 /* DrumCardV2Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FB91E069D79F245FC6A47A9 /* DrumCardV2Tests.swift */; };
 		2FA1981AB9D6B173DCD66F2D /* StackGreyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 012FB672AA4F1F120CD2D0AB /* StackGreyTests.swift */; };
 		3041296E5AF9690583BE56CD /* GridChanceRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 786C0177464ED3E15F26C8F7 /* GridChanceRouterTests.swift */; };
+		3044E818B31CC2648364E38E /* PlayAsRowsMemoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C181B37DA2039020EB4DA3E1 /* PlayAsRowsMemoTests.swift */; };
 		3064B7E1818CD8CA7714A3F9 /* CCRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC16C1FCF618F1F29BFE95E2 /* CCRows.swift */; };
 		307012B569FAF812C16FFA20 /* StylePassTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F99D3AD8D53A00781D79639 /* StylePassTests.swift */; };
 		30C738F88FFD922DF7B406A6 /* ReelKeep.swift in Sources */ = {isa = PBXBuildFile; fileRef = B082E4CB531BF1B8D9D2803C /* ReelKeep.swift */; };
@@ -1077,6 +1078,7 @@
 		C02F45BADC981E9AE9B0D940 /* StackGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StackGrid.swift; sourceTree = "<group>"; };
 		C08CEAAFF57F496AB60992D7 /* FourfoldTransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldTransportTests.swift; sourceTree = "<group>"; };
 		C0CC18F46C2EEF16A71C80F2 /* AppIconTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconTests.swift; sourceTree = "<group>"; };
+		C181B37DA2039020EB4DA3E1 /* PlayAsRowsMemoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayAsRowsMemoTests.swift; sourceTree = "<group>"; };
 		C1F4BE86660C760F3CD73866 /* Kernel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Kernel.swift; sourceTree = "<group>"; };
 		C2BFE0F83FD6BBB2D3A8654C /* FourfoldRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldRootView.swift; sourceTree = "<group>"; };
 		C2FE5510E78B7CE4EC173418 /* ReelKeepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelKeepTests.swift; sourceTree = "<group>"; };
@@ -1436,6 +1438,7 @@
 				535740BD32C42B47DD50A313 /* PlayAsRowsAmendment1Tests.swift */,
 				29CF77F773CA703BF84AE945 /* PlayAsRowsAmendment3Tests.swift */,
 				3B17997688D7B6EE20A6E059 /* PlayAsRowsEngineTests.swift */,
+				C181B37DA2039020EB4DA3E1 /* PlayAsRowsMemoTests.swift */,
 				9ABE000F33B083E91E686CD8 /* PlayAsRowsModelTests.swift */,
 				5B9A9F829EA82F5CBE235208 /* PlayAsRowsUITests.swift */,
 				2A5CDA9228755C13703AA880 /* PlayAsSequenceTests.swift */,
@@ -2455,6 +2458,7 @@
 				C7C5220E8C3318BB46827311 /* PlayAsRowsAmendment1Tests.swift in Sources */,
 				0B9332B1276DE45C0CBC3F0B /* PlayAsRowsAmendment3Tests.swift in Sources */,
 				039A470F69E85EC2D51B1A98 /* PlayAsRowsEngineTests.swift in Sources */,
+				3044E818B31CC2648364E38E /* PlayAsRowsMemoTests.swift in Sources */,
 				8EA5916921B008EDE1CA3DFA /* PlayAsRowsModelTests.swift in Sources */,
 				23E5D6E8705EE869DDE81029 /* PlayAsRowsUI.swift in Sources */,
 				A186D40F6309E8663F8F91D7 /* PlayAsRowsUITests.swift in Sources */,

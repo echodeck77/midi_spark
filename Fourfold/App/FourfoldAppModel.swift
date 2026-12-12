@@ -21,6 +21,7 @@ final class FourfoldAppModel: ObservableObject {
     #endif
 
     private var lastSaved: Data?
+    private var lastSavedDoc: PluginState?   // BUG HUNT 2026-12-12: the document value behind `lastSaved` (the autosave's cheap "changed?" check)
     private let selfTest = FourfoldSelfTest()
     private let soak = FourfoldSoak()
 
@@ -101,17 +102,23 @@ final class FourfoldAppModel: ObservableObject {
     /// Write the AU's full state if it changed since the last write.
     func saveState() {
         engine?.au.flushTape()                                   // REEL PHASE 1d: the tape's open chunk goes to disk with the document
-        guard let state = engine?.au.fullState,
-              let data = try? NSKeyedArchiver.archivedData(withRootObject: state, requiringSecureCoding: false), data != lastSaved else { return }
+        // BUG HUNT 2026-12-12: the 3 s autosave used to JSON-encode and archive the whole document every time, changed or not. Compare the
+        // document value first (a struct compare, no encoding); only a real change pays for the encode. `lastSaved` still guards the write.
+        guard let au = engine?.au else { return }
+        let doc = au.savedDocumentValue
+        if let last = lastSavedDoc, last == doc { return }
+        guard let state = au.fullState,
+              let data = try? NSKeyedArchiver.archivedData(withRootObject: state, requiringSecureCoding: false) else { return }
+        if data == lastSaved { lastSavedDoc = doc; return }
         let url = stateURL
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if (try? data.write(to: url, options: .atomic)) != nil { lastSaved = data }
+        if (try? data.write(to: url, options: .atomic)) != nil { lastSaved = data; lastSavedDoc = doc }
     }
 
     private func restoreState() {
         guard let au = engine?.au, let data = try? Data(contentsOf: stateURL),
               let state = try? NSKeyedUnarchiver.unarchivedObject(ofClasses: [NSDictionary.self, NSArray.self, NSString.self, NSNumber.self, NSData.self, NSDate.self, NSNull.self], from: data) as? [String: Any] else { return }
         au.fullState = state
-        lastSaved = data
+        lastSaved = data; lastSavedDoc = nil   // the restored document is compared afresh on the next save
     }
 }

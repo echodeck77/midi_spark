@@ -5,6 +5,12 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ BUG HUNT 2026-12-12 (log in `euclideous-status-log.md`)
+- [x] Slices A + B landed: small fixes and the two engine checkpoints.
+- [ ] Slice C: interface redraw work (FILL tab timeline, fill memo key, riff walk config cache, per-hit live fields, lane strip per-frame work).
+- [ ] OPEN (needs device profiling): per-buffer lane setup in `runEuclidLine`; render-thread release of stale lock lines / kit tables; FIRST + GAP full walk.
+- [ ] OPEN (device only): main-thread stack headroom on iPadOS 15 in the extension; session tape memory per instance (≈8 MiB) with many instances in AUM.
+
 ## ★ FILL POOL (2026-12-12; branch `feature/fill-pool`; ferry `Docs/ferry-fill-pool.md`, findings `Docs/fill-pool-findings.md`; log in `euclideous-status-log.md`)
 - DECIDED (Paul 2026-12-12): LAND on a DRUM lane is "pattern only" — the LAND note always, the lane's drum only on a pattern hit, no ×1.3.
 - DECIDED (Paul 2026-12-12): KIT-side fill drums follow the PLAY KIT lamp (`swapOn && notesOn`) — they leave KIT OUTPUT only while it reads on.
