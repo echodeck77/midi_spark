@@ -237,6 +237,35 @@ final class FourfoldScreenshotTests: XCTestCase {
         attach("20-drumvel-5-blocks-portrait")
     }
 
+    /// FILL POOL (2026-12-12): a DRUM lane's FILL tab — the POOL tile (button + four slot tiles) and LAND on row 3, BREAK across column 4, the
+    /// six-row bar cells — then a slot switched off, then the POOL pop-up (a row moved to DRUM, a note stepped), landscape and portrait.
+    func testTheDrumFillTabAndThePoolPopup() {
+        let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
+        func find(_ format: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: format)).firstMatch }
+        func step(_ el: XCUIElement) { if el.waitForExistence(timeout: 3) { el.tap() } }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
+        let mode = app.descendants(matching: .any).matching(identifier: "Instrument mode").firstMatch
+        let drum = mode.waitForExistence(timeout: 3) ? mode.descendants(matching: .any).matching(NSPredicate(format: "label == 'Drum'")).firstMatch : app.buttons["Drum"].firstMatch
+        step(drum); Thread.sleep(forTimeInterval: 1.5)
+        step(find("label == 'Fill' OR label BEGINSWITH 'Fill, all' OR label BEGINSWITH 'Fill, lane'")); Thread.sleep(forTimeInterval: 1.5)   // the strip's FILL tab
+        attach("21-fillpool-1-tab-landscape")
+        step(find("label == 'Fill, off'"))   // FILL on
+        step(find("label BEGINSWITH 'Fill bar 2'")); step(find("label BEGINSWITH 'Fill bar 4'")); step(find("label BEGINSWITH 'Fill land'"))
+        step(find("label BEGINSWITH 'Fill drum 3'")); Thread.sleep(forTimeInterval: 1.2)
+        attach("21-fillpool-2-bars-lit-slot-3-off-land-on-landscape")
+        step(find("label == 'Fill pool'")); Thread.sleep(forTimeInterval: 1.2)
+        attach("21-fillpool-3-popup-landscape")
+        step(find("label == 'Fill drum 2 source'").descendants(matching: .any).matching(NSPredicate(format: "label == 'Drum'")).firstMatch)
+        step(find("label == 'Fill drum 1 up'")); step(find("label == 'Fill drum 1 up'")); Thread.sleep(forTimeInterval: 1.0)
+        attach("21-fillpool-4-popup-edited-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        attach("21-fillpool-5-popup-portrait")
+        step(find("label == 'Close'")); Thread.sleep(forTimeInterval: 1.0)
+        attach("21-fillpool-6-tab-portrait")
+    }
+
     /// CHORD CANON (2026-10-31): the LISTEN tab's CANON row in landscape (the card is shorter there than in portrait) and the debug-only CANON ENTRY control on the settings sheet's CLOCK tab.
     func testTheCanonRowAndTheEntrySetting() {
         XCUIDevice.shared.orientation = .landscapeLeft

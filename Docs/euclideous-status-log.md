@@ -13497,3 +13497,67 @@ Paul: "Wouldn't rhythm make more sense to be separate from kit? D2 yes. … Shou
 - **Proofs:** `EmitterTokenTests` (toggle re-pinned + `testAnOutputShowsMutedOnlyWhenEveryCellIsCleared`), `MixPanelV2Tests`; iOS build. No engine change ⇒ no golden / full suite.
 - **Left as found (reported to Paul, not asked for):** TEST / audition with a partial pattern is judged at the parked beat; alt-only or hold-dimmed routed-muted
   circles compound to ≈19 % lane colour; routed-muted is the one routing look still lane-coloured after STYLE PASS 1; KIT HOLD ignores MUTE; the hidden per-lane mute.
+## FILL POOL (ferry, Paul 2026-12-12; branch `feature/fill-pool`)
+Ferry text (raw, with Paul's two answers): `Docs/ferry-fill-pool.md`. Findings (§0.1 a–g, with the cause of the 3RD field's "•••"): `Docs/fill-pool-findings.md`.
+On DRUM lanes the FILL tab's DRUMS (MAIN · 2ND · 3RD) and 3RD give way to a POOL of four fill drums and a LAND drum, each a note and a side
+(DRUM or KIT) that decides its template, its part and its output. MELODIC lanes are unchanged; every engine change is gated on DRUM lanes.
+- **Model (§1).** `EuclidLine.fillPool` / `fillPoolSource` / `fillPoolLit` / `fillLandNote` / `fillLandSource` (additive-Optional, no migration):
+  50 48 45 41, KIT × 4, all lit, LAND 49 KIT. An all-false lit set reads all true (`fillPoolLitBits`, read in place by the plan). The DRUM neutral
+  is now ORDER GAPS + HITS KEEP (`fillDrumNeutral`). `fillDrums` / `fillThird` stay stored and decodable; nothing reads or writes them.
+- **Pure functions (§2; Derivations `// MARK: - FILL POOL`).** `euclideousFillPoolPick` over the lit slots in slot order: RUN lit[⌊k·n/N⌋] · ALT
+  lit[k mod n] · GAPS the lane's own drum on its hits, else lit[g mod n] · SHUFFLE lit[⌊r·n⌋] (the DRUM fill's own draw,
+  `euclideousFillDrumShuffleDraw`) · STUTTER lit[0]. Row helpers (`euclideousFillPoolToggle` refuses the last lit slot; set note / set side),
+  per-side template helpers (`euclideousFillSourceTemplate…`), the 16 pt scrub (`euclideousDrumScrubNote(pointsPerNote:)`).
+- **Engine (Router, the DRUM PRODUCE fill branch).** A DRUM-side slot and GAPS's own drum go as the DRUM part (PLAY DRUM, DRUM OUTPUT; the DRUM
+  walk × MIX VEL, the DRUM gate) — as FILL MAIN / 3RD were built. A KIT-side slot goes as the KIT part (KIT OUTPUT; the KIT walk × MIX VEL, the
+  KIT gate) — as FILL 2ND was built, but with NO kit trim and no need of a lit kit rank. Rank 0, SWELL in `strikeChord`, ROLL on the ratchet path.
+  - **Paul's answer 1 — "follow the lamp".** A KIT-side slot and a KIT LAND sound only while PLAY KIT READS on (`notesOn` AND `swapOn`,
+    `euclideousKit.swapActiveLane`); FILL 2ND read `notesOn` alone. A fresh DRUM lane (no second drum switched on) fills silently on the KIT side.
+  - **Paul's answer 2 — LAND "pattern only".** On a DRUM lane the rejoin step strikes `fillLandNote` once on its side's part at that side's MAX
+    (× the part's MIX VEL ÷ 127), with that side's gate; the lane's own drum sounds only where its pattern has a hit, at its normal velocity —
+    no forced strike, no × 1.3, no gate × 2 (`EuclideousFillPlan.isDrum`). A MELODIC lane's LAND is as built.
+  - A DRUM lane's fill steps always run forward (a melodic ORDER stored before the lane became DRUM no longer remaps them).
+  - Inside a region the lane's own swap decision no longer tags the fill's notes (it mis-filed them for a held part solo and the roll's
+    second-drum mark): the KIT-side pool note is the hit's KIT note.
+  - §2.7: the kit is silent inside a region and lines up after it with no new state — its pass position is closed form over the lane's own
+    pattern (`euclideousDrumKitStep`), and the lane rejoins the host grid after the region. Proved over a 4-bar loop with a ×4 BUILD bar.
+- **Tab (§3; FillTabV2 `drum:`, FillPoolUI.swift, FillPoolViews.swift).** Row 3 = the POOL tile (W − 65: a POOL button 48 and four equal slot
+  tiles, inset 4, gap 3) and the LAND tile (60.5), 4.5 apart; BREAK takes column 4; ORDER never dims. Lit tiles and LAND on: lane20 fill with a
+  1 pt lane100 border (the ferry's values — V2's own selected look has been #DFE3EA since STYLE PASS 1, which ORDER / HITS keep). Off-template:
+  the KIT tab's inks and a dashed line under the number. One undo step per tap (`editStep(idx, true)`); the last lit slot's tap writes nothing.
+- **Pop-up (§4; `fillPoolPopupCard` in EuclideousPage).** Over the card body in the RANKS pop-up's frame (Compact: the card less its inset).
+  #2B2E35, radius 7, 0.5 pt #3A3D44, the page's pop-up shadow. Header 20 + five rows of 33, 5 apart, inset 8 (226; the rest of a taller body
+  is empty). Row: label toggle 38 · DRUM | KIT 84 (the KIT card's neutral segments) over the side's effective template name · ‹ value ›.
+  Selector: chevron step + hold-repeat (400 ms, then every 80 ms), a 16 pt drag, double-tap to the row's default, the stopped audition at the
+  side's MAX. Closes on ✕, a tap outside, a tab change, or any other overlay opening.
+- **Bar cells (§5).** Six rows LAND · slot 1–4 · DRUM with 5 % hairlines; `euclideousFillDrumRollBar` mirrors the pool branch (same pick and
+  seeds, each side's velocity walk, PLAY DRUM / PLAY KIT, ROLL); the memo key folds in the pool, the PLAY states, the walks and the grid.
+- **VoiceOver (§6).** Pure strings in FillPoolUI.swift ("Fill drum 1, 50, D 3" / "on", "Fill land, …", "Fill drum 1 source" + Drum / Kit,
+  "Fill drum 1 note", "… down" / "… up", "Close"). Note names are spoken as everywhere on the page ("C sharp 3"), not as glyphs.
+- **Frames** (from `FillPoolTabTests`, rows 36 tall, row 3 at y 154.5, row 4 at y 195 in every layout; nothing shrinks):
+
+| layout | content area | POOL tile | slot tile | LAND tile | BREAK | pop-up | value box |
+|---|---|---|---|---|---|---|---|
+| landscape ref 1190×726 | 360.67 × 233.00 | x 0, 295.67 × 36 | 56.92 × 28 | x 300.17, 60.5 × 36 | x 273.88, 86.79 × 36 | 360.67 × 233.00 | 144.67 × 33 |
+| portrait ref 814×1102 | 367.00 × 233.67 | x 0, 302.00 × 36 | 58.50 × 28 | x 306.50, 60.5 × 36 | x 278.62, 88.38 × 36 | 367.00 × 233.67 | 151.00 × 33 |
+| Pro 11 1210×834 | 367.33 × 287.00 | x 0, 302.33 × 36 | 58.58 × 28 | x 306.83, 60.5 × 36 | x 278.88, 88.46 × 36 | 367.33 × 287.00 | 151.33 × 33 |
+| Air 13 1366×1024 | 419.33 × 382.00 | x 0, 354.33 × 36 | 71.58 × 28 | x 358.83, 60.5 × 36 | x 317.88, 101.46 × 36 | 419.33 × 382.00 | 203.33 × 33 |
+| Pro 13 1376×1032 | 422.67 × 386.00 | x 0, 357.67 × 36 | 72.42 × 28 | x 362.17, 60.5 × 36 | x 320.38, 102.29 × 36 | 422.67 × 386.00 | 206.67 × 33 |
+| Pro 11 portrait 834×1210 | 377.00 × 269.67 | x 0, 312.00 × 36 | 61.00 × 28 | x 316.50, 60.5 × 36 | x 286.12, 90.88 × 36 | 377.00 × 269.67 | 161.00 × 33 |
+| Air 13 portrait 1024×1366 | 472.00 × 321.67 | x 0, 407.00 × 36 | 84.75 × 28 | x 411.50, 60.5 × 36 | x 357.38, 114.62 × 36 | 472.00 × 321.67 | 256.00 × 33 |
+| Pro 13 portrait 1032×1376 | 476.00 × 325.00 | x 0, 411.00 × 36 | 85.75 × 28 | x 415.50, 60.5 × 36 | x 360.38, 115.62 × 36 | 476.00 × 325.00 | 260.00 × 33 |
+| compact ref 730×594 | 456.00 × 239.00 | x 0, 391.00 × 36 | 80.75 × 28 | x 395.50, 60.5 × 36 | x 345.38, 110.62 × 36 | 456.00 × 239.00 | 240.00 × 33 |
+| compact 1366×1024 | 709.00 × 669.00 | x 0, 644.00 × 36 | 144.00 × 28 | x 648.50, 60.5 × 36 | x 535.12, 173.88 × 36 | 709.00 × 669.00 | 493.00 × 33 |
+
+- **Sound changes for existing DRUM sessions (flagged; no golden document has a DRUM lane).** A fill no longer plays its old MAIN / 2ND / 3RD
+  choice: it plays the pool's defaults — 50 48 45 41 high to low on the KIT part — and only while PLAY KIT reads on. LAND plays 49 on the KIT
+  part (not `fillThird` on the DRUM part) and no longer forces or boosts the lane's drum. A lane that was neutral with RUN + HITS KEEP now fills.
+- **Hidden, not deleted (§0.2):** `EuclideousFillDrumsToggleTile`, `fillV2DrumThirdField`, `fillThirdStepNote`, `euclideousFillDrumPick`,
+  `euclideousFillDrumOrderInert`, `euclideousFillDrumToggle…`, `EuclideousKitSnap.fillThirdNote`. **Deleted:** `FillDrumsRouterTests` (six tests of
+  the replaced MAIN/2ND/3RD branch) and, in `FillDrumsTests`, `testDrumNeutral` and the two three-row roll-bar tests. The fill cases in
+  `DrumHoldEngineTests`, `GateEngineTests`, `DrumVelocityTabTests` and `EffectiveParamsTests` moved to the pool rules.
+- **Proofs.** `FillPoolTests` (model, the pick's canvas check, GAPS with one slot, lit never empty, templates, the 16 pt scrub),
+  `FillPoolRouterTests` (the canvas check through the Router, SHUFFLE's seed, neutral == no fill for 32 bars, routing and both PLAY buttons,
+  the lamp, velocity / gate / SWELL / no trim, LAND, the kit lining up after a ×4 BUILD bar, a side switched mid-run, part solo, the bar
+  cells == the engine over ORDER × HITS × lit × side × CURVE × CHANCE), `FillPoolTabTests` (frames at ten layouts, looks, the pop-up, the
+  selector, the six rows, VoiceOver). UI: `FourfoldScreenshotTests.testTheDrumFillTabAndThePoolPopup`.

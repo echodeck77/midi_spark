@@ -52,6 +52,11 @@ final class FillPoolTabTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(t.slots[i].width, 50, "\(name): a slot fits its number and name")
             }
             XCTAssertEqual(euclideousFillPoolLandFrame(tileSize: L.poolLand.size), CGRect(x: 4, y: 4, width: 52.5, height: L.poolLand.height - 8), name)
+            // §10.2's table (the ferry's report asks for every frame at every layout): one line per layout in the test log
+            let pop = euclideousFillPoolPopupLayout(size: box)
+            print(String(format: "FILLPOOL-FRAMES | %@ | %.2f × %.2f | POOL x 0 y %.1f, %.2f × %.0f | slot %.2f × %.0f | LAND x %.2f, %.1f × %.0f | BREAK x %.2f y %.1f, %.2f × %.0f | pop-up %.2f × %.2f (content %.0f) | value box %.2f × %.0f |",
+                         name, w, h, L.pool.minY, L.pool.width, L.pool.height, t.slots[0].width, t.slots[0].height, L.poolLand.minX, L.poolLand.width, L.poolLand.height,
+                         L.brk.minX, L.brk.minY, L.brk.width, L.brk.height, w, h, pop.contentH, pop.rows[0].value.width, pop.rows[0].value.height))
         }
         // the canvas's numbers: POOL 294.5 and LAND 60.5 on a 359.5 row
         let C = euclideousFillTabV2Layout(box: CGSize(width: 359.5, height: 231), loop: 8, drum: true)

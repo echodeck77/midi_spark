@@ -5548,6 +5548,9 @@ final class Router {
                             if kitLane, euclideousFillPoolLitNow != 0, !euclideousStrikeIsHoldPreview {
                                 euclideousHitSwapActive = fillKitNote >= 0; euclideousHitSwapWhole = false; euclideousHitSwapNote = fillKitNote
                             }
+                            // …and on a LAND step the hit also carries the LAND note, which belongs to its own side: a SWAP target there marks its swap note by
+                            // pitch, not the whole hit (else a DRUM-side LAND note would be filed under the KIT part).
+                            if kitLane, euclideousFillLandNow { euclideousHitSwapWhole = false }
 
                             // DRUM LADDER (ferry 2026-11-29, §2.6/§2.7; AMENDMENT 2, 2026-11-30): FLAM + ROLL on the chosen rank's role, for every drum pitch (the main + any LAYER copy — §2.8). The engine schedules FORWARD only, so both
                             // use the same shape: the ONSET strike is the FIRST, quiet strike (60 % of the role velocity, §2.1 rise, a short gate) and the loud 100 % SECOND strike is deferred via the echo ring (feedDelay/decay 1 =

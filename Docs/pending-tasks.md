@@ -5,6 +5,24 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ FILL POOL (2026-12-12; branch `feature/fill-pool`; ferry `Docs/ferry-fill-pool.md`, findings `Docs/fill-pool-findings.md`; log in `euclideous-status-log.md`)
+- DECIDED (Paul 2026-12-12): LAND on a DRUM lane is "pattern only" — the LAND note always, the lane's drum only on a pattern hit, no ×1.3.
+- DECIDED (Paul 2026-12-12): KIT-side fill drums follow the PLAY KIT lamp (`swapOn && notesOn`), so a fresh DRUM lane's default fill is silent
+  until PLAY KIT is tapped on (which also starts the kit's own second drum if a rank is lit).
+- DECIDE: the stopped audition from the pop-up sounds on BOTH outputs (the built audition path, `euclideousPlayKitAudition`), not only the row's
+  side's. Routing it per side needs a part argument on the audition word.
+- DECIDE: the pop-up keeps the ferry's sizes on every card (226 pt of content); on a 13-inch or Compact card the rest of the body is empty.
+- DECIDE: the tab's lit tiles use the ferry's lane20 + lane100 border beside ORDER / HITS' white STYLE PASS 1 selection (ORDER's non-RUN
+  selections therefore carry no lane colour — source won there).
+- DECIDE: VoiceOver speaks note names as the page does everywhere ("C sharp 3"), not the ferry's glyph form ("C♯3"); ", off template" is added to the label.
+- DECIDE: the POOL pop-up's selectors don't start the DRUM HOLD preview the KIT card's selectors do (not asked for; the hold word has no pool selector).
+- Note: "POOL again closes it" is built as the POOL button's toggle, but the open pop-up covers the button (as the RANKS pop-up covers its own).
+- Note: the bar cells don't draw a side whose PLAY button is off (they mirror the engine), so a fresh lane's region is empty until PLAY KIT is on.
+  The header's DRUM / KIT masters, solos and the MUTE tab aren't mirrored (the melodic cells' own limit).
+- Note: GAPS's count of non-hit slots is still the Router's per-lane running counter (reset per bar), as FILL · DRUMS built it: a transport
+  located into the middle of a region starts the count there.
+- Follow-up: delete the hidden FILL · DRUMS pieces (`EuclideousFillDrumsToggleTile`, `fillV2DrumThirdField`, `euclideousFillDrumPick`, `fillThirdNote`) with the other dead source.
+
 ## ★ POOL OUTPUTS (2026-12-09; branch `feature/drum-riff` — NOT on main; ferry `Docs/ferry-pool-outputs.md`, findings `Docs/pool-outputs-findings.md`)
 - **DECIDE — DELAY CHORD's future.** Switched off (`chordDelayEnabled = false`, Derivations), row unmounted (`listenCanonRow` kept). A new home is out of scope. While off, the factory preset **CANON** plays lane 2 undelayed (it stores BY 2 bars), and so do the 13 delayed golden documents (re-pinned; each now plays exactly like its undelayed twin). Restoring = the constant + the row + re-pinning golden.
 - **DECIDE — the stored delay still round-trips invisibly.** A session saved with a delay keeps it, with no control to see or clear it (Paul: no migration, §0.2).
@@ -64,6 +82,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - Device: the four DRUM KIT lines in `euclideous-device-verification-debt.md`.
 
 ## FILL · DRUMS follow-ups (ferry landed 2026-12-04, `18ddaaaf`/`6f3e04e4`/`4ae8df00`; full writeup in `euclideous-status-log.md`)
+- **Superseded 2026-12-12 by FILL POOL** (above): MAIN / 2ND / 3RD, the 3RD field and the three-row roll are replaced on DRUM lanes; the items below that concern them are closed.
 - **LAND third velocity** — on the rejoin step the fill-only third shares the step's single `forceGhostVel` with the forced main, so it rides the main's role × the 1.3 land boost, not the spec's flat ACCENT(dyn). A clean fix needs a second emit pass (or a per-pitch velocity override at emit). DECIDE whether it matters by ear.
 - **ROLL on drums** — the drum-fill branch does not read `fillRollNow` (the ratchet), so the ROLL stepper is inert on a drum lane though still shown. DECIDE: wire ROLL into the drum pick (a picked drum ratcheted n×) or hide the ROLL stepper on drum lanes.
 - **GAPS vs HITS** — GAPS's non-hit cycle only advances on sounding slots, so it's designed for HITS ALL; with HITS KEEP it reads as all-MAIN. Fine as built; revisit if it confuses.

@@ -375,6 +375,11 @@ final class FillPoolRouterTests: XCTestCase {
         let drumOnly = run([(l, 4)], soloPart: 0b01), kitOnly = run([(l, 4)], soloPart: 0b10)
         XCTAssertEqual(drumOnly.pitches(1, 0, 4), [50, 45, 50, 45]); XCTAssertTrue(drumOnly.pitches(2, 0, 4).isEmpty, "DRUM part soloed")
         XCTAssertEqual(kitOnly.pitches(2, 0, 4), [48, 41, 48, 41]); XCTAssertTrue(kitOnly.pitches(1, 0, 4).isEmpty, "KIT part soloed")
+        // a DRUM-side LAND note on a step that is also a SWAP target of the kit stays the DRUM part's
+        var d = lane(armed: [true] + [Bool](repeating: false, count: 7)); d.fillLand = true; d.fillLandSource = .drum
+        d.drumPoolLit = [true] + [Bool](repeating: false, count: 7); d.swapMode = .swap; d.swapHits = 1; d.swapOf = 1
+        XCTAssertEqual(run([(d, 8)], soloPart: 0b01).pitches(1, 4, 4.4), [49], "DRUM soloed: the LAND note (the kick is swapped away)")
+        XCTAssertTrue(run([(d, 8)], soloPart: 0b10).pitches(1, 4, 4.4).isEmpty, "KIT soloed: no DRUM-side LAND"); XCTAssertEqual(run([(d, 8)], soloPart: 0b10).pitches(2, 4, 4.4), [60], "…the kit's swap note alone")
     }
 
     // §7 test 15 — the bar cells: the predicted notes (`euclideousFillDrumRollBar`, what the six rows draw) equal the engine's for every ORDER,
