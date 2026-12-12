@@ -121,7 +121,7 @@
 <div class="figs">
   <figure>
     <img src="img/card-pool-drum.jpg" alt="POOL tab on a drum lane">
-    <figcaption><b>POOL · the drums</b>The big selector is the lane's main drum. The eight below are its kit. Each has its own output, <span class="ctl">DRUM OUTPUT</span> and <span class="ctl">KIT OUTPUT</span>, and the drop-downs choose a note map for your drum machine or app.</figcaption>
+    <figcaption><b>POOL · the drums</b>The big selector is the lane's main drum. The eight below are its kit. Each has its own output, <span class="ctl">DRUM OUT</span> and <span class="ctl">KIT OUT</span>, and the drop-downs choose a note map for your drum machine or app.</figcaption>
   </figure>
   <figure>
     <img src="img/card-kit.jpg" alt="KIT tab with SWAP lit">
@@ -296,7 +296,7 @@
   <li><strong>Fill each kit.</strong> Still on <span class="ctl">POOL</span>, set the eight <span class="ctl">KIT</span> selectors to the drums that lane might want: other snares for the snare lane, open hats and rides for the hat lane. The KIT drop-down loads eight at once from a note map.</li>
   <li><strong>Choose with or against.</strong> On <span class="ctl">KIT</span>, tap <span class="ctl">SWAP</span> to play the kit against the main drum or <span class="ctl">LAYER</span> to play with it. Then set what it counts (<span class="ctl">HITS</span>, <span class="ctl">MISSES</span> or <span class="ctl">PASSES</span>) and how many it takes (<span class="ctl">PICK</span>).</li>
   <li><strong>Light some kit drums.</strong> Tap cells in the <span class="ctl">KIT</span> grid. Lighting a cell also switches that lane's kit on.</li>
-  <li><strong>Route.</strong> <span class="ctl">DRUM OUTPUT</span> and <span class="ctl">KIT OUTPUT</span> on <span class="ctl">POOL</span> send the two parts to outputs <span class="ctl">A–D</span>.</li>
+  <li><strong>Route.</strong> <span class="ctl">DRUM OUT</span> and <span class="ctl">KIT OUT</span> on <span class="ctl">POOL</span> send the two parts to outputs <span class="ctl">A–D</span>.</li>
   <li><strong>Add dynamics and fills.</strong> <span class="ctl">VELOCITY</span>, <span class="ctl">GATE</span> and <span class="ctl">FILL</span> work per lane.</li>
 </ol>
 <div class="note"><strong>No sound?</strong> Check that the lane's part is switched on, that the part has an output (A–D), and that the output reaches a synth. A melodic lane that listens only to MIDI IN stays silent until you hold some notes. Use <span class="ctl">HOLD</span> to keep them going after you let go. A drum lane's kit stays silent until <span class="ctl">PLAY KIT</span> is on, <span class="ctl">SWAP</span> or <span class="ctl">LAYER</span> is lit, and at least one kit drum is lit.</div>
@@ -347,7 +347,7 @@
   <li>Hold a selector while the music plays to choose a drum by ear. The lane plays it on every step with everything else muted, and the groove comes back when you let go.</li>
   <li>Pick your drum machine's or app's template so the selectors only stop on notes it uses.</li>
   <li>Switch the KIT section to VEL to trim each kit drum's velocity. Push a crash up, or pull a ghost snare down.</li>
-  <li>Send KIT OUTPUT somewhere other than DRUM OUTPUT to play the kit on a second instrument.</li>
+  <li>Send KIT OUT somewhere other than DRUM OUT to play the kit on a second instrument.</li>
 </ul>
 </section>
 <section>
@@ -421,7 +421,7 @@
   <li>The fill pool starts with four toms and a crash for LAND, on General MIDI notes. Change them in the POOL pop-up.</li>
   <li>ORDER set to GAPS keeps the lane's own drum on its hits and puts the fill drums in between.</li>
   <li>Light all four fill drums for a run down the toms, or just one for a single-drum roll.</li>
-  <li>Set a slot's side to KIT to send that fill drum to KIT OUTPUT.</li>
+  <li>Set a slot's side to KIT to send that fill drum to KIT OUT.</li>
 </ul>
 </section>
 <section>
@@ -553,7 +553,7 @@
   <dt>KIT drop-down</dt><dd>Loads the kit's eight drums from a note map. A device with more than eight drums is listed twice, as 1–8 and 9–16. A LANE row makes the kit follow another drum lane's kit instead.</dd>
   <dt>NOTE | VEL</dt><dd>NOTE shows the kit's notes. VEL turns the eight selectors into velocity trims, from −40 to +40, one for each kit drum.</dd>
   <dt>Kit selectors 1–8</dt><dd>The kit's eight drums, by rank. They work like the DRUM selector, including the hold. A note that isn't in the chosen map is dimmed, with a dashed underline.</dd>
-  <dt>DRUM OUTPUT · KIT OUTPUT</dt><dd>The outputs (A–D) each part plays to.</dd>
+  <dt>DRUM OUT · KIT OUT</dt><dd>The outputs (A–D) each part plays to.</dd>
 </dl>
 </details>
 
@@ -691,7 +691,7 @@
   <dt>ORDER</dt><dd>How the fill moves through its lit drums. RUN plays each for an equal share of the fill, in order. ALT steps to the next drum on every note. GAPS keeps the lane's own drum on its hits and puts the fill drums in between. SHUF shuffles them, the same way each time, and STUT repeats the first.</dd>
   <dt>Fill drums</dt><dd>The four tiles are the fill's drums. Tap one to light it or put it out.</dd>
   <dt>LAND</dt><dd>Plays the LAND note on the downbeat after the fill. Tap the tile to turn it on or off.</dd>
-  <dt>POOL</dt><dd>Opens the fill pool: the four drums and LAND, each with an on/off, a side and a note. A DRUM-side note plays on the DRUM part and DRUM OUTPUT, and a KIT-side note on KIT OUTPUT. While PLAY KIT is off, a KIT-side slot plays the lane's main drum instead.</dd>
+  <dt>POOL</dt><dd>Opens the fill pool: the four drums and LAND, each with an on/off, a side and a note. A DRUM-side note plays on the DRUM part and DRUM OUT, and a KIT-side note on KIT OUT. While PLAY KIT is off, a KIT-side slot plays the lane's main drum instead.</dd>
 </dl>
 <p class="sum">A drum lane's kit doesn't play while its fill does.</p>
 </details>
