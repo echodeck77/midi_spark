@@ -8128,7 +8128,30 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return CGRect(x: card.minX + EuclideousLaneCardMetrics.inset, y: card.minY + EuclideousLaneCardMetrics.bodyTop,
                       width: EuclideousLaneCardMetrics.innerWidth(cardWidth: lb.width), height: EuclideousLaneCardMetrics.contentAreaH(cardHeight: lb.height))
     }
-    private func fillPoolCancelRepeat() { fillPoolTask?.cancel(); fillPoolTask = nil; fillPoolScrub = nil }
+    private func fillPoolCancelRepeat() { fillPoolTask?.cancel(); fillPoolTask = nil; fillPoolScrub = nil; fillPoolHoldEndAll() }
+    // FILL POOL HOLD (Paul 2026-12-12: "identical behaviour to what we see on pool"): while a row's note selector (a chevron or the value box) is held, the
+    // lane plays that row's note on EVERY step and the rest of the instrument is muted — the KIT card's hold (`drumHoldSel`, one hold per lane), with the
+    // row's own selector code 20 + row here and the engine's side code (DRUM part / KIT part) on the wire.
+    private func fillPoolHoldCode(_ lane: Int, row: Int) -> Int {
+        lane < lines.count && euclideousFillPoolRowSource(lines[lane], row: row) == .kit ? euclideousDrumHoldFillKit : euclideousDrumHoldFillDrum
+    }
+    private func fillPoolHoldBegin(_ lane: Int, row: Int) {
+        guard lane >= 0, lane < 4, lane < lines.count, drumHoldSel[lane] == -1 else { return }
+        drumHoldSel[lane] = 20 + row
+        onDrumHold(lane, fillPoolHoldCode(lane, row: row), euclideousFillPoolRowNote(lines[lane], row: row, kit: laneKit(lane)))
+    }
+    private func fillPoolHoldNote(_ lane: Int, row: Int, _ note: Int) {
+        guard lane >= 0, lane < 4, drumHoldSel[lane] == 20 + row else { return }
+        onDrumHold(lane, fillPoolHoldCode(lane, row: row), note)
+    }
+    private func fillPoolHoldEnd(_ lane: Int, row: Int) {
+        guard lane >= 0, lane < 4, drumHoldSel[lane] == 20 + row else { return }
+        drumHoldSel[lane] = -1
+        onDrumHold(lane, nil, 0)
+    }
+    private func fillPoolHoldEndAll() {
+        for i in 0..<4 where drumHoldSel[i] >= 20 { drumHoldSel[i] = -1; onDrumHold(i, nil, 0) }
+    }
     private func fillPoolClose() { fillPoolCancelRepeat(); fillPoolPopup = nil }
     /// §4.4 / §4.6 write a row's note — live, one undo step per gesture (`newStep`); stopped, the new note sounds once (the built audition, at
     /// its side's MAX). A write that changes nothing writes nothing.
@@ -8137,6 +8160,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let vel = euclideousFillSourceAccent(lines[lane], source: euclideousFillPoolRowSource(lines[lane], row: row))
         let kit = laneKit(lane)   // FILL POOL FOLLOWS THE KIT: a hand-set note stores the pool (it stops following)
         editStep(lane, newStep) { euclideousFillPoolSetNote(&$0, row: row, note: note, kit: kit) }
+        fillPoolHoldNote(lane, row: row, note)   // FILL POOL HOLD: the hold follows every note change
         if !clock.playing { onKitAudition(lane, note, vel) }
     }
     /// §4.4 one chevron / VoiceOver step: one note of the row's side's template (ALL NOTES: a semitone), clamped; a hold counts from its own running note.
@@ -8207,13 +8231,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { _ in   // §4.4 a tap steps once; holding repeats after 400 ms every 80 ms (the KIT tab's selector) — one undo step per hold
                         guard fillPoolTask == nil else { return }
+                        fillPoolHoldBegin(lane, row: row)   // FILL POOL HOLD: held ⇒ this note on every step, the rest muted
                         fillPoolStep(lane, row: row, up: up, newStep: true)
                         fillPoolTask = Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 400_000_000)
                             while !Task.isCancelled { fillPoolStep(lane, row: row, up: up, newStep: false); try? await Task.sleep(nanoseconds: 80_000_000) }
                         }
                     }
-                    .onEnded { _ in fillPoolTask?.cancel(); fillPoolTask = nil; onEditStepEnded() })
+                    .onEnded { _ in fillPoolTask?.cancel(); fillPoolTask = nil; fillPoolHoldEnd(lane, row: row); onEditStepEnded() })
                 .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillPoolChevronSpoken(row: row, up: up)).accessibilityAddTraits(.isButton))
         }
         return AnyView(ZStack(alignment: .topLeading) {
@@ -8243,7 +8268,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in   // §4.4 one template note per 16 pt, up raises; one undo step per drag
-                        if fillPoolScrub?.row != row { fillPoolScrub = (row, live(), live(), false) }
+                        if fillPoolScrub?.row != row { fillPoolScrub = (row, live(), live(), false); fillPoolHoldBegin(lane, row: row) }   // FILL POOL HOLD
                         guard var sc = fillPoolScrub else { return }
                         let nn = euclideousFillPoolScrubNote(drumKitLines, lane: lane, row: row, startNote: sc.start, startY: v.startLocation.y, y: v.location.y)
                         guard nn != sc.note else { return }
@@ -8251,7 +8276,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         if nn != live() { fillPoolWriteNote(lane, row: row, note: nn, newStep: !sc.wrote); sc.wrote = true }
                         fillPoolScrub = sc
                     }
-                    .onEnded { _ in if fillPoolScrub?.row == row { fillPoolScrub = nil }; onEditStepEnded() })
+                    .onEnded { _ in if fillPoolScrub?.row == row { fillPoolScrub = nil }; fillPoolHoldEnd(lane, row: row); onEditStepEnded() })
                 .simultaneousGesture(TapGesture(count: 2).onEnded { fillPoolWriteNote(lane, row: row, note: euclideousFillPoolRowDefault(row: row, kit: laneKit(lane)), newStep: true) })   // §4.4 double-tap ⇒ the row's default, one undo step
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(noteAX.label).accessibilityValue(noteAX.value)

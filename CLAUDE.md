@@ -272,7 +272,8 @@ Detail and history: the archive and the status log.
   (Derivations, `// MARK: - FILL POOL`), called by the Router's DRUM PRODUCE fill branch and by the bar cells' prediction
   (`euclideousFillDrumRollBar`). KIT-side notes leave KIT OUTPUT only while PLAY KIT reads on (`swapOn && notesOn`); while it
   reads off a KIT-side slot plays the lane's own drum on the DRUM part (KIT OFF). Tab/pop-up frames and looks:
-  `Engine/FillPoolUI.swift`. Proofs: `FillPoolTests`, `FillPoolRouterTests`, `FillPoolTabTests`. Ferry: `Docs/ferry-fill-pool.md`.
+  `Engine/FillPoolUI.swift`. A held pop-up note selector previews its row on every step with the rest muted (the KIT card's hold, selector codes
+  9 / 10 — `euclideousDrumHoldSelectorIsKitPart`). Proofs: `FillPoolTests`, `FillPoolRouterTests`, `FillPoolTabTests`. Ferry: `Docs/ferry-fill-pool.md`.
 - **Lane lock** (`EuclideousLock.swift`): `LaneLockFields` is the ONE list of what a lock holds;
   `PluginState.euclideousLocks`; snap-back lands tick-exact in `Router.planLocks`; edits to locked
   fields record no undo step.

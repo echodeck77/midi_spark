@@ -102,7 +102,7 @@ final class Kernel {
     func setEuclideousDrumHold(lane: Int, selector: Int?, note: Int) {
         guard lane >= 0 && lane < 4 else { return }
         let sh = UInt64(lane * 16)
-        let v: UInt64 = selector.map { 0x8000 | (UInt64(max(0, min(8, $0))) << 8) | UInt64(max(0, min(127, note))) } ?? 0
+        let v: UInt64 = selector.map { 0x8000 | (UInt64(max(0, min(euclideousDrumHoldFillKit, $0))) << 8) | UInt64(max(0, min(127, note))) } ?? 0
         euclideousDrumHoldLive = (euclideousDrumHoldLive & ~(0xFFFF << sh)) | (v << sh)
     }
     func clearEuclideousDrumHolds() { euclideousDrumHoldLive = 0 }

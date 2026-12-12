@@ -15106,12 +15106,17 @@ func euclideousDrumWalkSpoken(kit: Bool, _ w: EuclideousDrumWalk, drum: Bool = t
 /// KIT HOLD EVERY HIT (Paul 2026-12-11): the part bits (2n = DRUM, 2n + 1 = KIT) of every lane whose drum hold word (`Kernel`'s
 /// 16 bits per lane, 0x8000 | selector << 8 | note; selector 0 = MAIN, 1–8 = kit rank) is set. Non-zero ⇒ the Router plays only these parts:
 /// it stands in for both solo masks (lane 0, part = this), so every other part is silenced and cut by the solo sweep.
+/// FILL POOL HOLD (Paul 2026-12-12): two more hold selectors, for a held note selector of the FILL POOL pop-up — the row's note on its SIDE's part.
+/// 9 = a DRUM-side row (the DRUM part: DRUM walk × MIX VEL, the DRUM gate), 10 = a KIT-side row (the KIT part: KIT walk × MIX VEL, the KIT gate, no trim).
+let euclideousDrumHoldFillDrum = 9, euclideousDrumHoldFillKit = 10
+/// Which part a hold selector plays on: MAIN (0) and a DRUM-side fill row (9) the DRUM part; a kit rank (1–8) and a KIT-side fill row (10) the KIT part.
+@inline(__always) func euclideousDrumHoldSelectorIsKitPart(_ selector: Int) -> Bool { selector != 0 && selector != euclideousDrumHoldFillDrum }
 @inline(__always) func euclideousDrumHoldPartMask(_ word: UInt64) -> UInt8 {
     var m: UInt8 = 0
     for lane in 0..<4 {
         let w = (word >> UInt64(lane * 16)) & 0xFFFF
         guard w & 0x8000 != 0 else { continue }
-        m |= UInt8(1) << UInt8(2 * lane + ((w >> 8) & 0x0F == 0 ? 0 : 1))
+        m |= UInt8(1) << UInt8(2 * lane + (euclideousDrumHoldSelectorIsKitPart(Int((w >> 8) & 0x0F)) ? 1 : 0))
     }
     return m
 }

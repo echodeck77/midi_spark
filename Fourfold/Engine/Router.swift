@@ -5382,8 +5382,10 @@ final class Router {
                                     // touch it; everything else is silenced through the solo masks (`euclideousDrumHoldParts`). Walks, counters, FILL and RESETS still
                                     // advance underneath (§2.4). Rank 0 ⇒ no ladder. KIT HOLD EVERY STEP: on every STEP, rests included (`laneHeld` opened the block).
                                     do {
-                                        if hold.selector == 0 {
+                                        if !euclideousDrumHoldSelectorIsKitPart(hold.selector) {   // MAIN, or a DRUM-side FILL POOL row (FILL POOL HOLD 2026-12-12)
                                             addPitch(hold.note, vel: UInt8(clamping: euclideousDrumMixScaled(dVel, mix: Int(altRiffVel))), gate: gate, rank: 0)
+                                        } else if hold.selector == euclideousDrumHoldFillKit {     // a KIT-side FILL POOL row: the KIT part, no kit trim (pool notes take none)
+                                            addPitch(hold.note, vel: UInt8(clamping: euclideousDrumMixScaled(kVel, mix: Int(altNotesVel))), gate: notesGate, notesLayer: true, rank: 0)
                                         } else {
                                             addPitch(hold.note, vel: UInt8(clamping: euclideousDrumMixScaled(euclideousKitTrimmedVelocity(kVel, trim: euclideousKit.kitTrimOf(lineIndex, slot: hold.selector - 1)), mix: Int(altNotesVel))), gate: notesGate, notesLayer: true, rank: 0)
                                         }

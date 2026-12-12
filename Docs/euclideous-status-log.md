@@ -13713,3 +13713,12 @@ instead showing all 8 options, and default it to 3."
   tap; one with 3 or fewer lit now reads MAX 3. No engine path reads MAX (it caps the one lit toggle) — golden untouched.
 - Tests: `KitCardRowsTests.testMaxSelectorAndShiftTagFrames` (replaces the chip's test), `KitGridPlayTests` (default, the old-session decode,
   storage). The guide tour taps the segment; guide reference + tip reworded; the three KIT-card pictures re-shot.
+## FILL POOL HOLD (Paul 2026-12-12: "when a rank selector is held, it should play on every step and mute the rest of the instrument. This is identical behaviour to what we see on pool"; branch `feature/fill-pool-hold`)
+- While a note selector of the FILL POOL pop-up is held (either chevron, or the value box while it is dragged), the lane plays that row's note on EVERY
+  step, rests included, and everything else is silent — the KIT card's hold (KIT HOLD EVERY STEP) with two new selector codes on the same live word:
+  `euclideousDrumHoldFillDrum` (9, a DRUM-side row: the DRUM part, DRUM walk × MIX VEL, DRUM gate) and `euclideousDrumHoldFillKit` (10, a KIT-side row: the
+  KIT part, KIT walk × MIX VEL, KIT gate, no kit trim). `euclideousDrumHoldSelectorIsKitPart` decides the part for the Router and the part mask.
+- The hold follows every note change (chevron repeat, scrub, double-tap reset) and ends at lift, when the pop-up closes, and on a tab / mode change or load.
+  One hold per lane, shared with the KIT card's selectors (`drumHoldSel`, the pop-up's rows are 20 + row there).
+- A KIT-side row previews on the KIT part whether or not PLAY KIT reads on (as every hold ignores PLAY DRUM / PLAY KIT).
+- Proof: `DrumHoldEngineTests.testFillPoolHoldPlaysEveryStepOnItsSide`. Golden / `--octaves-keep` / Release `--alloc` / full suite: see the commit.

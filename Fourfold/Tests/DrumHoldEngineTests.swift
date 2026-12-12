@@ -201,6 +201,41 @@ final class DrumHoldEngineTests: XCTestCase {
         XCTAssertTrue(both.ons(cable: 2).isEmpty && both.ons(cable: 3).isEmpty, "each lane's other part is silent")
     }
 
+    // 6b′. FILL POOL HOLD (Paul 2026-12-12): a held FILL POOL selector plays its row's note on EVERY step, rests included, on its SIDE's part — a
+    // DRUM-side row (selector 9) on the DRUM part at the DRUM walk's velocity, a KIT-side row (selector 10) on the KIT part at the KIT walk's
+    // velocity with NO kit trim — and silences everything else (the other part, the other lanes, the fill itself); the lift leaves the lane as it was.
+    func testFillPoolHoldPlaysEveryStepOnItsSide() {
+        var l = engineLine(); l.pulses = 3; l.kitTrim = [12, 12, 12, 12, 12, 12, 12, 12]
+        l.fillOn = true; l.fillBars = [true, true, true, true]   // a fill running underneath must not sound through the hold
+        var l1 = engineLine(); l1.riffOutMask = 0b0100; l1.notesOutMask = 0b1000; l1.drumNote = 38
+        var st = state(l); st.machines = st.machines.map { m in var m = m; if m.machineID == "gold" { m.paramsA.euclidLines?[1] = l1 }; return m }
+        let base = run(st)
+        let steps = (0..<16).map { sampleOf(beat: Double($0) * 0.5) }
+        for (sel, cable) in [(euclideousDrumHoldFillDrum, UInt8(1)), (euclideousDrumHoldFillKit, UInt8(2))] {
+            let e = run(st, hold: { _ in self.holdWord(selector: sel, note: 50) })
+            let ons = e.ons(cable: cable).filter { $0.sample < self.sampleOf(beat: 7.75) }
+            XCTAssertEqual(ons.count, steps.count, "selector \(sel): one strike on every step, rests included")
+            XCTAssertTrue(zip(ons, steps).allSatisfy { abs($0.sample - $1) <= 1 }, "selector \(sel): on the step grid")
+            XCTAssertTrue(e.ons(cable: cable).allSatisfy { $0.note == 50 }, "only the held note on its side's output")
+            XCTAssertTrue(e.ons(cable: cable == 1 ? 2 : 1).isEmpty, "the other part is silent")
+            XCTAssertTrue(e.ons(cable: 3).isEmpty && e.ons(cable: 4).isEmpty, "the other lane is silent")
+            XCTAssertTrue(e.unbalanced().isEmpty, "\(e.unbalanced())")
+            if sel == euclideousDrumHoldFillKit {
+                for (i, ev) in ons.enumerated() where i % 1 == 0 {
+                    let w = l.kitWalk
+                    let v = UInt8(euclideousDrumMixScaled(w.velocity(column: w.column(positionSixteenths: Double(2 * i), beatsPerBar: 4), ranks: ranks), mix: 127))
+                    XCTAssertEqual(ev.vel, v, "step \(i): the KIT walk's velocity, no trim")
+                }
+            }
+            let lifted = run(st, hold: { b in b < 4 ? self.holdWord(selector: sel, note: 50) : 0 })
+            let after = sampleOf(beat: 4) + Int64(frames)
+            XCTAssertEqual(lifted.ons.filter { $0.sample >= after }, base.ons.filter { $0.sample >= after }, "selector \(sel): the lift leaves everything as it was")
+            XCTAssertTrue(lifted.unbalanced().isEmpty, "\(lifted.unbalanced())")
+        }
+        XCTAssertEqual(euclideousDrumHoldPartMask(holdWord(lane: 1, selector: euclideousDrumHoldFillDrum, note: 50)), 0b0000_0100)
+        XCTAssertEqual(euclideousDrumHoldPartMask(holdWord(lane: 1, selector: euclideousDrumHoldFillKit, note: 50)), 0b0000_1000)
+    }
+
     // 6c. The pure part mask: lane n's DRUM bit 2n, KIT bit 2n + 1; no hold ⇒ 0.
     func testHoldPartMask() {
         XCTAssertEqual(euclideousDrumHoldPartMask(0), 0)
