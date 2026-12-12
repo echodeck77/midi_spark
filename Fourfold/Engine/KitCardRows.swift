@@ -30,13 +30,16 @@ enum EuclideousKitCardMetrics {
     static let tileGap: CGFloat = 6
     /// §9.1 the ORDER chip: 22 % of the card's inner width, the built chip's height (23) and radius (4); §9.2 the "+" chip 23 × 23, 6 after.
     static let orderChipFrac: CGFloat = 0.22, chipH: CGFloat = 23, plusGap: CGFloat = 6
-    /// KIT GRID PLAY §4.1: the MAX chip, trailing-aligned to the card's content edge — the ORDER chip's padding (6) each side, "MAX" in the built small
-    /// box-label type (6.5 pt, 0.04 em tracking — PICK / OFFSET / DELAY's label), 6, then the value in the built label type (the ORDER chip's 11 pt
-    /// heavy name); wide enough for "MAX ALL" at a 0.6 em monospaced advance.
-    static let maxPad: CGFloat = 6, maxLabelFont: CGFloat = 6.5, maxLabelTracking: CGFloat = 0.04, maxGap: CGFloat = 6, maxValueFont: CGFloat = 11
-    static var maxChipW: CGFloat { 2 * maxPad + 3 * (maxLabelFont * monoAdvance + maxLabelTracking * maxLabelFont) + maxGap + 3 * maxValueFont * monoAdvance }
-    /// Paul 2026-12-12 (plan mode): the SHIFT badge (70 wide, as built) moves from the trailing edge to just LEFT of the MAX chip, 6 apart.
-    static let shiftBadgeW: CGFloat = 70, shiftGap: CGFloat = 6
+    /// MAX SELECTOR (Paul 2026-12-12 — "the max button … is difficult to use … a horizontal select control instead showing all 8 options"; replaces
+    /// KIT GRID PLAY §4.1's drag chip): "MAX" in the built small box-label type (6.5 pt, 0.04 em tracking — PICK / OFFSET / DELAY's label), 6, then a
+    /// track of eight segments 1 · 2 · … · 7 · ALL, trailing-aligned to the card's content edge. A segment is as wide as the row allows after the "+"
+    /// (at least 8 clear of it), never more than 22; the track is the ORDER chip's height, and each segment's touch area is the row's full height.
+    static let maxLabelFont: CGFloat = 6.5, maxLabelTracking: CGFloat = 0.04, maxLabelGap: CGFloat = 6, maxLeadGap: CGFloat = 8
+    static let maxSegMaxW: CGFloat = 22, maxSegFont: CGFloat = 9
+    static var maxLabelW: CGFloat { 3 * (maxLabelFont * monoAdvance + maxLabelTracking * maxLabelFont) }
+    /// MAX SELECTOR: the selector takes the row's trailing space, so the SHIFT badge (70 wide left of the MAX chip until now) becomes a small tag
+    /// under the ORDER label, in the label column: 44 wide (6 clear of the ORDER chip), 12 tall, in the row's lower half.
+    static let shiftTagW: CGFloat = 44, shiftTagH: CGFloat = 12, shiftTagFont: CGFloat = 6.5
 }
 
 /// Every frame of the DRUM KIT card's rows in BODY coordinates (origin = the card body's top-left; the strip and PLAY buttons are above it, untouched).
@@ -51,8 +54,12 @@ struct EuclideousKitCardLayout: Equatable {
     var ranksLabel: CGRect = .zero
     var tiles: [CGRect] = []
     var orderLabel: CGRect = .zero, orderChip: CGRect = .zero, plusChip: CGRect = .zero
-    var maxChip: CGRect = .zero             // KIT GRID PLAY §4.1, trailing at the card's content edge
-    var shiftBadge: CGRect = .zero          // the SHIFT badge's slot, left of MAX (Paul 2026-12-12)
+    var maxLabel: CGRect = .zero            // MAX SELECTOR: the "MAX" label, 6 before the track
+    var maxTrack: CGRect = .zero            // …the eight segments' track, trailing at the card's content edge, the ORDER chip's height
+    var maxSegs: [CGRect] = []              // …the eight segments' TOUCH areas (1 … 7, ALL): the track's columns at the row's full height
+    var maxControl: CGRect { maxLabel.union(maxTrack) }
+    var orderLabelWithShift: CGRect = .zero // the ORDER label's slot while the SHIFT tag shows: the row's upper half
+    var shiftBadge: CGRect = .zero          // the SHIFT tag's slot: under the ORDER label, in the label column (MAX SELECTOR 2026-12-12)
     var scale: CGFloat = 1                  // < 1 when the body is shorter than the natural 230 (one factor on every row)
 }
 
@@ -97,8 +104,15 @@ func euclideousKitCardLayout(width W: CGFloat, height H: CGFloat, subOptions: Bo
     let ch = min(L.rows[5].height, M.chipH * k)
     L.orderChip = CGRect(x: contentX, y: L.rows[5].midY - ch / 2, width: W * M.orderChipFrac, height: ch)
     L.plusChip = CGRect(x: L.orderChip.maxX + M.plusGap, y: L.orderChip.minY, width: ch, height: ch)
-    L.maxChip = CGRect(x: W - M.maxChipW, y: L.orderChip.minY, width: M.maxChipW, height: ch)
-    L.shiftBadge = CGRect(x: L.maxChip.minX - M.shiftGap - M.shiftBadgeW, y: L.orderChip.minY, width: M.shiftBadgeW, height: ch)
+    // MAX SELECTOR: label + eight segments, trailing; as wide as the row allows after the "+" (8 clear of it), a segment ≤ 22
+    let segW = max(1, min(M.maxSegMaxW, (W - L.plusChip.maxX - M.maxLeadGap - M.maxLabelW - M.maxLabelGap) / 8))
+    L.maxTrack = CGRect(x: W - 8 * segW, y: L.orderChip.minY, width: 8 * segW, height: ch)
+    L.maxLabel = CGRect(x: L.maxTrack.minX - M.maxLabelGap - M.maxLabelW, y: L.orderChip.minY, width: M.maxLabelW, height: ch)
+    L.maxSegs = (0..<8).map { CGRect(x: L.maxTrack.minX + CGFloat($0) * segW, y: L.rows[5].minY, width: segW, height: L.rows[5].height) }
+    // the SHIFT tag: the label column's lower half, the ORDER label above it
+    let half = L.rows[5].height / 2, th = min(M.shiftTagH * k, half)
+    L.orderLabelWithShift = CGRect(x: 0, y: L.rows[5].minY, width: labelW, height: half)
+    L.shiftBadge = CGRect(x: 0, y: L.rows[5].midY + (half - th) / 2, width: M.shiftTagW, height: th)
     return L
 }
 
@@ -231,6 +245,9 @@ func euclideousDrumRankTileSpoken(note: Int, lit: Bool, nextToDrop: Bool = false
 func euclideousKitRankSpokenValue(lit: Bool, nextToDrop: Bool) -> String { (lit ? "on" : "off") + (nextToDrop ? ", next to drop" : "") }
 /// KIT GRID PLAY §6.1: the MAX chip — "Maximum ranks", adjustable, value "4" or "all".
 func euclideousKitMaxSpoken(_ m: Int) -> (label: String, value: String) { ("Maximum ranks", m >= 8 ? "all" : "\(max(1, m))") }
+/// MAX SELECTOR (Paul 2026-12-12): the eight segments, 1 … 7 then ALL (8) — the title each draws and what VoiceOver calls it ("Maximum ranks 3", "Maximum ranks all").
+func euclideousKitMaxSegTitle(_ m: Int) -> String { m >= 8 ? "ALL" : "\(max(1, m))" }
+func euclideousKitMaxSegSpoken(_ m: Int) -> String { "Maximum ranks " + (m >= 8 ? "all" : "\(max(1, m))") }
 /// §11.6 a pop-up cell: "Rank 3, repeat" (MELODIC) or "Note 54, repeat" (DRUM), value "times 3" when it is the selected REPEAT cell.
 func euclideousRanksPopupCellSpoken(drumNote: Int?, rank: Int, role: EuclideousRankRole, lit: Bool, selected: Bool, repeatCount: Int) -> (label: String, value: String) {
     let head = drumNote.map { "Note \($0)" } ?? "Rank \(rank)"

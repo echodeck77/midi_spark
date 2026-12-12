@@ -6319,11 +6319,11 @@ func euclideousDrumToggleLit(_ line: inout EuclidLine, lane: Int, template: Stri
     if !line.swapOnResolved { line.swapOn = true }
     if !line.notesOnResolved { line.notesOn = true }
 }
-/// KIT GRID PLAY §3.3 / §4.2: set a DRUM lane's MAX (1…8, 8 = ALL; stored nil at 8). Below the lit count, ranks turn off from the FRONT of `kitLitOrder` until
+/// KIT GRID PLAY §3.3 / §4.2: set a DRUM lane's MAX (1…8, 8 = ALL; stored nil at the default, 3 — MAX SELECTOR 2026-12-12). Below the lit count, ranks turn off from the FRONT of `kitLitOrder` until
 /// the count equals MAX — in the same edit (one undo step). Raising it changes no lit state.
 func euclideousKitSetMax(_ line: inout EuclidLine, lane: Int, template: String?, max newMax: Int) {
     let m = Swift.max(1, Swift.min(8, newMax))
-    line.kitMax = m == 8 ? nil : UInt8(m)
+    line.kitMax = m == EuclidLine.kitMaxDefault ? nil : UInt8(m)
     var lit = line.drumPoolLitResolved(lane: lane, template: template)
     var order = line.kitLitOrderResolved(lit: lit)
     guard order.count > m else { return }

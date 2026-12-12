@@ -103,11 +103,7 @@ final class FourfoldGuideScreenshotTests: XCTestCase {
         let second = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Second drum'"))
         if second.count > 1 { let layer = second.element(boundBy: 1).descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'layer'")).firstMatch; if layer.exists { layer.tap() } else { tapNth("label ==[c] 'layer'", 1) } }
         else { tapNth("label ==[c] 'layer'", 1) }
-        let maxChip = find("label == 'Maximum ranks'")   // lane 1: MAX ALL → 3 (the chip takes a vertical drag, 16 pt a step, down lowers), so its oldest lit rank is next to drop
-        if maxChip.waitForExistence(timeout: 2) {
-            let from = maxChip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            from.press(forDuration: 0.15, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 84)))
-        }
+        tap("label == 'Maximum ranks 3'", settle: 0.4)   // lane 1: MAX 3 (the default since MAX SELECTOR 2026-12-12 — the tap is a no-op kept so the picture holds if the default moves), so its oldest lit rank is next to drop
         Thread.sleep(forTimeInterval: 2.5); shot("d-tab-kit-layer", tree: true)
         shot("d-overview")
         pageTabs("d", ["Velocity", "Gate", "Resets", "Fill"], trees: ["Velocity", "Resets"])

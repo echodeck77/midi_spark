@@ -118,26 +118,44 @@ final class KitCardRowsTests: XCTestCase {
         }
     }
 
-    // KIT GRID PLAY §7 test 13 (Paul 2026-12-12) — the MAX chip trails at the card's content edge, the ORDER chip's height; the SHIFT badge sits 6 to its
-    // left; neither touches the ORDER chip or "+", at both references and every device layout. Reported frames at the references (W × body):
-    //   1190×726 → 360.67 × 233: MAX x 310.39 w 50.28 · SHIFT x 234.39 w 70 · "+" ends 158.35 · all y 203.5 h 23
-    //   814×1102 → 367 × 233.67: MAX x 316.72 w 50.28 · SHIFT x 240.72 w 70 · "+" ends 159.74
-    func testMaxChipAndShiftBadgeFrames() {
-        XCTAssertEqual(EuclideousKitCardMetrics.maxChipW, 50.28, accuracy: 1e-6)
+    // MAX SELECTOR (Paul 2026-12-12; replaces KIT GRID PLAY §7 test 13's chip) — "MAX" + eight segments (1 … 7, ALL) trail at the card's content edge on
+    // the ORDER chip's line; they clear the "+" by 8 or more; a segment is at most 22 wide and its touch area is the row's full height; the SHIFT tag
+    // sits under the ORDER label, inside the label column. At both references and every device layout. Reported frames at the references (W × body):
+    //   1190×726 → 360.67 × 233: segments 21.98 wide, track x 184.83 w 175.84 · MAX label x 166.35 w 12.48 · "+" ends 158.35 · track y 203.5 h 23
+    //   814×1102 → 367 × 233.67: segments 22 wide, track x 191 w 176 · MAX label x 172.52 · "+" ends 159.74
+    func testMaxSelectorAndShiftTagFrames() {
+        typealias M = EuclideousKitCardMetrics
+        XCTAssertEqual(M.maxLabelW, 12.48, accuracy: 1e-6)
         for d in devices {
             let b = body(d)
-            let L = euclideousKitCardLayout(width: b.width, height: b.height, subOptions: false)
-            XCTAssertEqual(L.maxChip.maxX, b.width, accuracy: 1e-9, "\(d): trailing at the content edge")
-            XCTAssertEqual(L.maxChip.height, L.orderChip.height); XCTAssertEqual(L.maxChip.minY, L.orderChip.minY)
-            XCTAssertEqual(L.shiftBadge.maxX, L.maxChip.minX - 6, accuracy: 1e-9)
-            XCTAssertGreaterThan(L.shiftBadge.minX, L.plusChip.maxX, "\(d): SHIFT clears the + chip")
-            XCTAssertFalse(L.maxChip.intersects(L.plusChip) || L.maxChip.intersects(L.orderChip), "\(d)")
+            for subs in [false, true] {
+                let L = euclideousKitCardLayout(width: b.width, height: b.height, subOptions: subs)
+                XCTAssertEqual(L.maxSegs.count, 8)
+                XCTAssertEqual(L.maxTrack.maxX, b.width, accuracy: 1e-9, "\(d): trailing at the content edge")
+                XCTAssertEqual(L.maxTrack.height, L.orderChip.height); XCTAssertEqual(L.maxTrack.minY, L.orderChip.minY)
+                XCTAssertEqual(L.maxLabel.maxX, L.maxTrack.minX - 6, accuracy: 1e-9)
+                XCTAssertGreaterThanOrEqual(L.maxLabel.minX, L.plusChip.maxX + 8 - 1e-9, "\(d): the selector clears the + chip by 8")
+                XCTAssertFalse(L.maxControl.intersects(L.plusChip) || L.maxControl.intersects(L.orderChip), "\(d)")
+                for (i, f) in L.maxSegs.enumerated() {
+                    XCTAssertLessThanOrEqual(f.width, 22 + 1e-9); XCTAssertGreaterThanOrEqual(f.width, 18, "\(d): a segment stays tappable (\(f.width))")
+                    XCTAssertEqual(f.minX, L.maxTrack.minX + CGFloat(i) * f.width, accuracy: 1e-9); XCTAssertEqual(f.minY, L.rows[5].minY); XCTAssertEqual(f.height, L.rows[5].height, "the row's full height")
+                }
+                XCTAssertEqual(L.maxSegs[7].maxX, b.width, accuracy: 1e-9)
+                // the SHIFT tag: in the label column's lower half, clear of the ORDER chip; the ORDER label's slot above it
+                XCTAssertLessThanOrEqual(L.shiftBadge.maxX, L.orderChip.minX - 6 + 1e-9); XCTAssertGreaterThanOrEqual(L.shiftBadge.minY, L.rows[5].midY - 1e-9)
+                XCTAssertLessThanOrEqual(L.shiftBadge.maxY, L.rows[5].maxY + 1e-9); XCTAssertEqual(L.orderLabelWithShift.maxY, L.rows[5].midY, accuracy: 1e-9)
+                XCTAssertFalse(L.shiftBadge.intersects(L.orderLabelWithShift.insetBy(dx: 0, dy: 0.001)), "\(d)")
+            }
         }
         let land = euclideousKitCardLayout(width: 360.67, height: 233, subOptions: false)
-        XCTAssertEqual(land.maxChip.minX, 310.39, accuracy: 0.01); XCTAssertEqual(land.shiftBadge.minX, 234.39, accuracy: 0.01); XCTAssertEqual(land.plusChip.maxX, 158.35, accuracy: 0.01)
-        XCTAssertEqual(land.maxChip.minY, 203.5, accuracy: 0.01); XCTAssertEqual(land.maxChip.height, 23, accuracy: 1e-9)
+        XCTAssertEqual(land.maxSegs[0].width, 21.98, accuracy: 0.01); XCTAssertEqual(land.maxTrack.minX, 184.83, accuracy: 0.01); XCTAssertEqual(land.maxLabel.minX, 166.35, accuracy: 0.01)
+        XCTAssertEqual(land.plusChip.maxX, 158.35, accuracy: 0.01); XCTAssertEqual(land.maxTrack.minY, 203.5, accuracy: 0.01); XCTAssertEqual(land.maxTrack.height, 23, accuracy: 1e-9)
+        XCTAssertEqual(land.shiftBadge, CGRect(x: 0, y: 216.5, width: 44, height: 12))
         let port = euclideousKitCardLayout(width: 367, height: 233.67, subOptions: false)
-        XCTAssertEqual(port.maxChip.minX, 316.72, accuracy: 0.01); XCTAssertEqual(port.shiftBadge.minX, 240.72, accuracy: 0.01); XCTAssertEqual(port.plusChip.maxX, 159.74, accuracy: 0.01)
+        XCTAssertEqual(port.maxSegs[0].width, 22, accuracy: 1e-9); XCTAssertEqual(port.maxTrack.minX, 191, accuracy: 0.01); XCTAssertEqual(port.maxLabel.minX, 172.52, accuracy: 0.01); XCTAssertEqual(port.plusChip.maxX, 159.74, accuracy: 0.01)
+        // titles and VoiceOver: 1 … 7 then ALL
+        XCTAssertEqual((1...8).map(euclideousKitMaxSegTitle), ["1", "2", "3", "4", "5", "6", "7", "ALL"])
+        XCTAssertEqual(euclideousKitMaxSegSpoken(3), "Maximum ranks 3"); XCTAssertEqual(euclideousKitMaxSegSpoken(8), "Maximum ranks all")
     }
     // §12 test 14 — every frame inside the body at both references and every device layout; the strip's frames unchanged from before this ferry.
     func testEveryFrameFitsAndTheStripIsUnchanged() {
@@ -145,7 +163,7 @@ final class KitCardRowsTests: XCTestCase {
             let b = body(d)
             for subs in [false, true] {
                 let L = euclideousKitCardLayout(width: b.width, height: b.height, subOptions: subs)
-                let all = L.rows + [L.switchFrame, L.units, L.subs, L.pick, L.offset, L.delay, L.pattern, L.ranksLabel, L.orderLabel, L.orderChip, L.plusChip, L.maxChip, L.shiftBadge] + L.tiles   // + KIT GRID PLAY §4.1
+                let all = L.rows + [L.switchFrame, L.units, L.subs, L.pick, L.offset, L.delay, L.pattern, L.ranksLabel, L.orderLabel, L.orderChip, L.plusChip, L.maxLabel, L.maxTrack, L.orderLabelWithShift, L.shiftBadge] + L.tiles + L.maxSegs   // + KIT GRID PLAY §4.1
                 for f in all {
                     XCTAssertGreaterThanOrEqual(f.minX, -1e-9, "\(d): \(f)"); XCTAssertGreaterThanOrEqual(f.minY, -1e-9, "\(d): \(f)")
                     XCTAssertLessThanOrEqual(f.maxX, b.width + 1e-9, "\(d): \(f) inside \(b)"); XCTAssertLessThanOrEqual(f.maxY, b.height + 1e-9, "\(d): \(f) inside \(b)")

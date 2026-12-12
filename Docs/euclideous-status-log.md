@@ -13697,3 +13697,19 @@ default. The default tab in each of these modes should be pool."
 - Tests: `StackGridTests.testAModeOpensOnPoolAndItsOwnGrid` (+ the renamed header-switch test); UI `FourfoldTapTests.testAModeSwitchShowsPoolAndTheModesOwnGrid`
   and the updated `testTheRiffPanelHasARiffStackSwitchAndNoPoly`, run on the 11-inch iPad Air simulator. View state only — no engine, document or undo change.
 - Guide: two reference sentences (MELODIC | DRUM, Grid panel) say what a switch and a new session show.
+
+## MAX SELECTOR (Paul 2026-12-12, branch `feature/kit-max-selector`)
+Paul (with an AUM screenshot of the KIT tab): "The max button on the kit page is difficult to use. Will it fit to have a horizontal select control
+instead showing all 8 options, and default it to 3."
+- **It fits.** KIT GRID PLAY §4's drag chip (50 × 23, a vertical drag) is replaced by "MAX" + eight segments 1 · 2 · … · 7 · ALL on the ORDER row,
+  trailing at the card's edge: 21.98 wide at 360.67 (22 at 367), the ORDER chip's height, each with the row's full height as its touch area;
+  8 or more clear of the "+". A tap sets MAX (one undo step, `euclideousKitSetMax` as before). Frames: `euclideousKitCardLayout`
+  (`maxLabel` / `maxTrack` / `maxSegs`); view `kitMaxControl` (EuclideousPage.swift).
+- **What gave way: the SHIFT badge.** The selector takes the row's trailing space, so the 70-wide badge (left of the chip since KIT GRID PLAY) is
+  now a small tag under the ORDER label in the label column (`kitShiftTag`, 44 × 12; same words, same tap → the ORDER pop-up). Only on the KIT
+  card; the melodic STACK tab's badge is untouched.
+- **Default 3.** `EuclidLine.kitMaxDefault = 3`: nil reads 3 (it read 8); ALL is stored as 8, 3 as nil. A session saved while nil meant ALL with
+  more than 3 ranks lit decodes as an explicit 8 (a lane under the new rule cannot hold nil with more than 3 lit), so nothing drops on its next
+  tap; one with 3 or fewer lit now reads MAX 3. No engine path reads MAX (it caps the one lit toggle) — golden untouched.
+- Tests: `KitCardRowsTests.testMaxSelectorAndShiftTagFrames` (replaces the chip's test), `KitGridPlayTests` (default, the old-session decode,
+  storage). The guide tour taps the segment; guide reference + tip reworded; the three KIT-card pictures re-shot.

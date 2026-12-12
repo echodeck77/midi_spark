@@ -116,17 +116,30 @@ final class KitGridPlayTests: XCTestCase {
         let lowered = l
         euclideousKitSetMax(&l, lane: 0, template: nil, max: 8)
         XCTAssertEqual(l.drumPoolLit, lowered.drumPoolLit); XCTAssertEqual(l.kitLitOrder, lowered.kitLitOrder)
-        XCTAssertNil(l.kitMax, "ALL stores nil (the default)"); XCTAssertNil(euclideousKitNextToDrop(l, lane: 0, template: nil), "§3.4 ALL never marks")
+        XCTAssertEqual(l.kitMax, 8, "ALL is stored (MAX SELECTOR 2026-12-12: the default — nil — is 3)"); XCTAssertNil(euclideousKitNextToDrop(l, lane: 0, template: nil), "§3.4 ALL never marks")
+        var d = l; euclideousKitSetMax(&d, lane: 0, template: nil, max: 3)
+        XCTAssertNil(d.kitMax, "3 stores nil (the default)"); XCTAssertEqual(d.kitMaxResolved, 3)
         euclideousKitSetMax(&l, lane: 0, template: nil, max: 5); XCTAssertEqual(litRanks(l), [4, 6], "raising changes no lit state")
         XCTAssertNil(euclideousKitNextToDrop(l, lane: 0, template: nil), "below the cap nothing is marked")
     }
     // §7 test 8 — decode (§3.6) and whole-state writers (§3.5: none exist — undo/decode set the lit state whole): a nil order reads the lit ranks low to
-    // high, a nil MAX reads 8; a stored order naming ranks that are no longer lit (an undo, a template) drops them and appends the rest low to high.
+    // high, a nil MAX reads the default, 3 (MAX SELECTOR 2026-12-12; it read 8); a stored order naming ranks that are no longer lit (an undo, a template) drops them and appends the rest low to high.
     func testDecodeAndWholeStateWriters() throws {
         var l = drumLane(lit: [6, 2, 4])
         let back = try JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(l))
         XCTAssertNil(back.kitMax); XCTAssertNil(back.kitLitOrder)
-        XCTAssertEqual(back.kitMaxResolved, 8)
+        XCTAssertEqual(back.kitMaxResolved, 3, "MAX SELECTOR (Paul 2026-12-12): a lane that never set MAX reads 3")
+        XCTAssertEqual(EuclidLine().kitMaxResolved, 3); XCTAssertEqual(EuclidLine.kitMaxDefault, 3)
+        // …and a session saved while nil meant ALL, with more than 3 ranks lit, keeps its ALL (an explicit 8) so nothing drops on the next tap
+        let old = try JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(drumLane(lit: [1, 2, 4, 6, 7])))
+        XCTAssertEqual(old.kitMax, 8); XCTAssertEqual(old.kitMaxResolved, 8); XCTAssertNil(euclideousKitNextToDrop(old, lane: 0, template: nil))
+        var grown = old; tap(&grown, 8); XCTAssertEqual(litRanks(grown), [1, 2, 4, 6, 7, 8], "nothing dropped")
+        // the default caps a fresh lane at 3: the fourth rank lit drops the oldest
+        var capped = drumLane(lit: [])
+        for r in [1, 2, 3, 4] { tap(&capped, r) }
+        XCTAssertEqual(litRanks(capped), [2, 3, 4]); XCTAssertNil(capped.kitMax)
+        let cappedBack = try JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(capped))
+        XCTAssertNil(cappedBack.kitMax, "3 lit under the default stays the default"); XCTAssertEqual(cappedBack.kitMaxResolved, 3)
         XCTAssertEqual(back.kitLitOrderResolved(lit: back.drumPoolLitResolved(lane: 0)), [2, 4, 6])
         l.kitMax = 3; l.kitLitOrder = [6, 2, 4]
         let saved = try JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(l))

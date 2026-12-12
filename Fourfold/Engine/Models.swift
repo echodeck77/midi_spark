@@ -1114,7 +1114,7 @@ struct EuclidLine: Codable, Equatable {
     var fillLandNote: UInt8? = nil                     // §1.1 [49]
     var fillLandSource: EuclideousFillSource? = nil    // §1.1 [KIT]
     // KIT GRID PLAY §3.1 (Paul 2026-12-12) — additive-Optional, saved, declared LAST (threaded in the SnapshotBuilder literal); main-thread only (the engine
-    // reads `drumPoolLit`, never these). `kitMax`: the DRUM lane's cap on lit kit ranks, 1…8 where 8 reads ALL; nil ⇒ 8 (§3.6). `kitLitOrder`: the lane's lit
+    // reads `drumPoolLit`, never these). `kitMax`: the DRUM lane's cap on lit kit ranks, 1…8 where 8 reads ALL; nil ⇒ 3 (MAX SELECTOR 2026-12-12; was 8, §3.6). `kitLitOrder`: the lane's lit
     // kit ranks (1…8) in the order they were lit, oldest first; nil ⇒ the lit ranks low to high (§3.6). Read through `kitLitOrderResolved(lit:)`.
     var kitMax: UInt8? = nil
     var kitLitOrder: [UInt8]? = nil
@@ -1221,8 +1221,11 @@ struct EuclidLine: Codable, Equatable {
         if let p = drumPool, p.count == 8 { return p }
         return euclideousDrumPoolDefault(lane: lane, template: template)
     }
-    /// KIT GRID PLAY §3.1/§3.6: MAX, 1…8 (8 = ALL); nil or out of range ⇒ 8.
-    var kitMaxResolved: Int { kitMax.map { (1...8).contains(Int($0)) ? Int($0) : 8 } ?? 8 }
+    /// MAX SELECTOR (Paul 2026-12-12): a DRUM lane's MAX defaults to 3 — the value a lane that never set it reads, stored as nil.
+    /// (KIT GRID PLAY §3.6 read nil as 8; a session saved under that rule with more than 3 ranks lit decodes as an explicit 8 — see `init(from:)`.)
+    static let kitMaxDefault = 3
+    /// KIT GRID PLAY §3.1: MAX, 1…8 (8 = ALL); nil ⇒ `kitMaxDefault` (3); a stored value out of range ⇒ 8.
+    var kitMaxResolved: Int { kitMax.map { (1...8).contains(Int($0)) ? Int($0) : 8 } ?? EuclidLine.kitMaxDefault }
     /// KIT GRID PLAY §3.1/§3.6: the lit kit ranks (1…8) oldest first — the stored order kept for the ranks lit NOW (each once), then any other lit rank
     /// low to high. So a nil order reads low to high (§3.6), and the order always names exactly the lit ranks, whatever wrote `lit` (undo, decode, a template).
     func kitLitOrderResolved(lit: [Bool]) -> [Int] {
@@ -2062,8 +2065,11 @@ extension EuclidLine {
         // RESETS IN DRUM MODE §2.0: the other mode's set (tolerant), and the drum rule on a DRUM lane's active set — a RHYTHM RIFF unit (it counts the
         // hidden melodic riff) reads BAR with the same counts. laneMode (and its KIT→DRUM rewrite) is decoded above, so laneModeResolved is final here.
         restartStash = (try? c.decodeIfPresent(EuclideousRestartStash.self, forKey: .restartStash)).flatMap { $0 }
-        kitMax = (try? c.decodeIfPresent(UInt8.self, forKey: .kitMax)).flatMap { $0 }               // KIT GRID PLAY §3.6: nil reads 8
+        kitMax = (try? c.decodeIfPresent(UInt8.self, forKey: .kitMax)).flatMap { $0 }               // MAX SELECTOR: nil reads the default (3)
         kitLitOrder = (try? c.decodeIfPresent([UInt8].self, forKey: .kitLitOrder)).flatMap { $0 }   // …nil reads the lit ranks low to high
+        // MAX SELECTOR (Paul 2026-12-12): nil meant ALL until the default became 3. A lane under the new rule can never hold nil with more than 3 ranks lit
+        // (the one lit toggle caps at MAX, and lowering MAX drops to it), so such a lane was saved under the old rule: keep its ALL, explicitly.
+        if kitMax == nil, let lit = drumPoolLit, lit.filter({ $0 }).count > EuclidLine.kitMaxDefault { kitMax = 8 }
         if laneModeResolved == .drum, restartRhythmUnit == .riff { restartFields = restartFields.drumNormalized() }
         notesReceivedOnly = (try? c.decodeIfPresent(Bool.self, forKey: .notesReceivedOnly)).flatMap { $0 }
         // 5.2: a valid order wins and the legacy trio is rewritten from it; otherwise (missing OR invalid) the order stays nil and `litOrderResolved` derives it.

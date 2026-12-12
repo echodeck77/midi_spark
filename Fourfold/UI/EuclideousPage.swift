@@ -10890,7 +10890,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             pos(L.rows[3], kitPatternRow(idx, line, fullWidth: fullWidth, height: L.rows[3].height))   // §7.3: the 42 % is baked into the Canvas colours
             pos(L.rows[4], kitRanksRow(idx, line, accent, L)).opacity(dim)
             pos(L.rows[5], kitOrderRow(idx, line, L)).opacity((swapOn && litCount > 1) ? 1 : EuclideousKitCardLook.dim)   // §9.4 one lit rank / §4.2 off ⇒ 42 %, live
-            pos(L.maxChip, kitMaxChip(idx, line)).opacity(dim)   // KIT GRID PLAY §4.3: MAX ignores the one-lit-rank dim; 42 % (live) only with the second drum off
+            pos(L.rows[5], kitMaxControl(idx, line, L)).opacity(dim)   // KIT GRID PLAY §4.3: MAX ignores the one-lit-rank dim; 42 % (live) only with the second drum off
         }
         .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
     }
@@ -11145,29 +11145,55 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .contentShape(Rectangle()).onTapGesture { drumRankToggle(idx, rank - 1) }   // §2.5 / §3.2 the one capped toggle
         .accessibilityElement(children: .ignore).accessibilityLabel(ax.label).accessibilityValue(ax.value).accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
     }
-    /// KIT GRID PLAY §4 — the MAX chip (frame `L.maxChip`): #202125, "MAX" in the small box-label type #A3A4AA, 6 after it the value ("4" / "ALL") in the
-    /// ORDER chip's label type #ECECEE. DELAY's gesture: a vertical drag, 1 step per 16 pt, up raises, one undo step per drag, over 1…8 (8 = ALL); a double
-    /// tap sets ALL (one undo step). Every change goes through `euclideousKitSetMax` (§3.3 drops the oldest in the same step).
-    private func kitMaxChip(_ idx: Int, _ line: EuclidLine) -> AnyView {
+    /// MAX SELECTOR (Paul 2026-12-12; replaces KIT GRID PLAY §4's drag chip) — "MAX" in the small box-label type #A3A4AA, then eight segments
+    /// 1 · 2 · … · 7 · ALL on the card's neutral track (#202125), the selected one #ECECEE with #151518 ink (`euclideousKitSegLook`). A tap on a
+    /// segment sets MAX (one undo step, through `euclideousKitSetMax` — §3.3 drops the oldest lit ranks in the same step); a tap on the lit one does
+    /// nothing. Frames from `euclideousKitCardLayout` (`maxLabel` / `maxTrack` / `maxSegs` — a segment's touch area is the row's full height).
+    private func kitMaxControl(_ idx: Int, _ line: EuclidLine, _ L: EuclideousKitCardLayout) -> AnyView {
         typealias M = EuclideousKitCardMetrics
         typealias C = EuclideousKitCardLook
-        let m = line.kitMaxResolved
-        return AnyView(HStack(alignment: .firstTextBaseline, spacing: M.maxGap) {
+        let m = line.kitMaxResolved, row = L.rows[5]
+        return AnyView(ZStack(alignment: .topLeading) {
             Text("MAX").font(.system(size: M.maxLabelFont, weight: .semibold, design: .monospaced)).tracking(M.maxLabelTracking * M.maxLabelFont).foregroundColor(Color(hex: C.maxLabel))
-            Text(m >= 8 ? "ALL" : "\(m)").font(.system(size: M.maxValueFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: C.maxValue))
+                .lineLimit(1).fixedSize()
+                .frame(width: L.maxLabel.width, height: L.maxLabel.height, alignment: .trailing)
+                .offset(x: L.maxLabel.minX, y: L.maxLabel.minY - row.minY).accessibilityHidden(true)
+            RoundedRectangle(cornerRadius: 7).fill(Color(hex: C.track))
+                .frame(width: L.maxTrack.width, height: L.maxTrack.height)
+                .offset(x: L.maxTrack.minX, y: L.maxTrack.minY - row.minY).accessibilityHidden(true)
+            ForEach(0..<8, id: \.self) { i in
+                let f = L.maxSegs[i], sel = m == i + 1, look = euclideousKitSegLook(selected: sel)
+                Text(euclideousKitMaxSegTitle(i + 1)).font(.system(size: M.maxSegFont, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundColor(Color(hex: look.label))
+                    .frame(width: f.width, height: L.maxTrack.height)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(kitInk(look.fill, accent: .clear)).padding(2))
+                    .frame(width: f.width, height: f.height)   // the touch area: the row's full height
+                    .contentShape(Rectangle())
+                    .onTapGesture { if !sel { swapApplyBox(idx, field: 4, to: i + 1, newStep: true) } }
+                    .accessibilityElement(children: .ignore).accessibilityLabel(euclideousKitMaxSegSpoken(i + 1)).accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
+                    .offset(x: f.minX, y: f.minY - row.minY)
+            }
         }
-        .lineLimit(1).minimumScaleFactor(0.6)
-        .padding(.horizontal, M.maxPad)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: C.orderChipFill)))
-        .contentShape(Rectangle())
-        .gesture(kitBoxDrag(idx, field: 4, value: m))
-        .simultaneousGesture(TapGesture(count: 2).onEnded { swapApplyBox(idx, field: 4, to: 8, newStep: true) })
-        .accessibilityElement(children: .ignore).accessibilityLabel(euclideousKitMaxSpoken(m).label).accessibilityValue(euclideousKitMaxSpoken(m).value)   // §6.1
-        .accessibilityAdjustableAction { d in swapApplyBox(idx, field: 4, to: m + (d == .increment ? 1 : -1), newStep: true) })
+        .frame(width: row.width, height: row.height, alignment: .topLeading)
+        .accessibilityElement(children: .contain).accessibilityLabel(euclideousKitMaxSpoken(m).label).accessibilityValue(euclideousKitMaxSpoken(m).value))
+    }
+    /// The SHIFT tag on the KIT card (MAX SELECTOR 2026-12-12): the built badge's words ("SHIFT n", + "· +d") as a small tag under the ORDER label —
+    /// the MAX selector has the row's trailing space. As the badge: shown only while start ≠ 0 or drift is on, 42 % while the current ORDER chip is
+    /// SHUFFLE, and a tap opens the ORDER pop-up for the playing chip.
+    private func kitShiftTag(_ idx: Int, _ line: EuclidLine, active: Int) -> AnyView {
+        let curChip = active >= 0 ? active : 0
+        let shuffle = euclideousRowsOrderValue(line.notesOrderChain, curChip) == .shuffle
+        let text = euclideousShiftValueText(start: line.notesShiftStartResolved, driftOn: line.notesDriftOnResolved, step: line.notesDriftStepResolved)
+        return AnyView(Text("SHIFT \(text)").font(.system(size: EuclideousKitCardMetrics.shiftTagFont, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6).foregroundColor(Color(hex: 0xAAB0BA))
+            .padding(.horizontal, 3)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 3).fill(Color(hex: 0x24262C)))
+            .opacity(shuffle ? 0.42 : 1)
+            .contentShape(Rectangle()).onTapGesture { closeAllOtherOverlays(); notesChainPopup = NotesChainPopupTarget(lane: idx, kind: .order, chip: curChip) }
+            .accessibilityElement(children: .ignore).accessibilityLabel("Shift").accessibilityValue(text).accessibilityAddTraits(.isButton))
     }
     /// §9 ORDER — a compact chip (22 % of the inner width, #202125): the current order's shape diagram (its ORDER pop-up tile picture) + its name in
-    /// #ECECEE; the built "+" 6 after (a 1.5 pt #3A3C42 border, #A3A4AA "+"); the SHIFT badge as built. A tap opens the built ORDER pop-up.
+    /// #ECECEE; the built "+" 6 after (a 1.5 pt #3A3C42 border, #A3A4AA "+"); SHIFT as a small tag under the label (`kitShiftTag`). A tap opens the built ORDER pop-up.
     private func kitOrderRow(_ idx: Int, _ line: EuclidLine, _ L: EuclideousKitCardLayout) -> AnyView {
         let row = L.rows[5], chain = line.notesOrderChainResolved
         let active = activeChainChip(idx, line, .order), cur = active >= 0 ? min(active, chain.count - 1) : 0
@@ -11176,7 +11202,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let ink = Color(hex: EuclideousKitCardLook.orderInk)
         return AnyView(ZStack(alignment: .topLeading) {
             Text("ORDER").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
-                .frame(width: L.orderLabel.width, height: row.height, alignment: .leading).accessibilityHidden(true)
+                .frame(width: L.orderLabel.width, height: shiftShown ? L.orderLabelWithShift.height : row.height, alignment: shiftShown ? .bottomLeading : .leading).accessibilityHidden(true)   // MAX SELECTOR: the label moves to the upper half while the SHIFT tag shows
             HStack(spacing: 5) {
                 orderTilePicture(mode, ink: ink).frame(width: 16, height: 13)
                 Text(euclideousOrderModeName(mode)).font(.system(size: 11, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.55).foregroundColor(ink)
@@ -11195,8 +11221,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     .accessibilityElement(children: .ignore).accessibilityLabel("Add to order").accessibilityAddTraits(.isButton)
                     .offset(x: L.plusChip.minX, y: L.plusChip.minY - row.minY)
             }
-            if shiftShown {   // Paul 2026-12-12 (KIT GRID PLAY plan): the badge sits left of the MAX chip (`L.shiftBadge`), not at the trailing edge
-                notesShiftBadge(idx, line, active: active, accent: .clear).frame(width: L.shiftBadge.width)
+            if shiftShown {   // MAX SELECTOR (Paul 2026-12-12): SHIFT is a small tag under the ORDER label (`L.shiftBadge`) — the selector has the trailing space
+                kitShiftTag(idx, line, active: active).frame(width: L.shiftBadge.width, height: L.shiftBadge.height)
                     .offset(x: L.shiftBadge.minX, y: L.shiftBadge.minY - row.minY)
             }
         }.frame(width: row.width, height: row.height, alignment: .topLeading))
