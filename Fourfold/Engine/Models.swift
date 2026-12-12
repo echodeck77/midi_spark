@@ -1105,6 +1105,14 @@ struct EuclidLine: Codable, Equatable {
     // RESETS IN DRUM MODE §2.0 (Paul 2026-12-11) — additive-Optional, saved, declared LAST (threaded in the SnapshotBuilder literal): the OTHER mode's
     // restart set (the nine `restart…` fields above are always the CURRENT mode's). nil ⇒ never separated. Written only by `setLaneModeSwappingResets`.
     var restartStash: EuclideousRestartStash? = nil
+    // FILL POOL ferry (Paul 2026-12-12, §1.1) — additive-Optional, saved, declared LAST (threaded in the SnapshotBuilder literal): a DRUM lane's
+    // fill pool (four slots: a note, a source and on/off) and its LAND note. nil ⇒ the §1.2 defaults; stored on MELODIC lanes too and inert there
+    // (§1.7). NOT lane-lock fields. `fillDrums` / `fillThird` above stay stored and decodable and are no longer read or written.
+    var fillPool: [UInt8]? = nil                       // §1.1 4 × MIDI note [50, 48, 45, 41]
+    var fillPoolSource: [EuclideousFillSource]? = nil  // §1.1 4 × DRUM | KIT [KIT × 4]
+    var fillPoolLit: [Bool]? = nil                     // §1.1 4 × Bool [all true]; never all false (an all-false array reads all true)
+    var fillLandNote: UInt8? = nil                     // §1.1 [49]
+    var fillLandSource: EuclideousFillSource? = nil    // §1.1 [KIT]
     var drumTemplateResolvedOwn: String { drumTemplate ?? euclideousDrumTemplateAllNotes }   // DRUM KIT TAB §1.2: nil ⇒ ALL NOTES (was GENERAL MIDI)
     var drumKitTemplateResolvedOwn: String { drumKitTemplate ?? euclideousDrumTemplateAllNotes }
     // A pool edited before this ferry (drumPool stored, flag absent) counts as set up, so it is never silently replaced by a leader's kit.
@@ -1116,6 +1124,27 @@ struct EuclidLine: Codable, Equatable {
     var fillDrumsResolved: EuclideousFillDrumSet { let d = fillDrums ?? [.main]; return d.isEmpty ? [.main] : d }   // §1.2 never empty
     var fillDrumOrderResolved: EuclideousFillDrumOrder { fillDrumOrder ?? .run }
     var fillThirdResolved: UInt8 { min(127, fillThird ?? 49) }
+    // FILL POOL resolvers (§1.1/§1.2). The array forms allocate (main thread: the tab, the pop-up, SnapshotBuilder, the prediction); the
+    // `…Bits` forms read the stored arrays in place (no allocation) — what `EuclideousFillPlan` reads on the render thread.
+    var fillPoolResolved: [UInt8] { (0..<4).map { i in fillPool.flatMap { i < $0.count ? min(127, $0[i]) : nil } ?? euclideousFillPoolDefault[i] } }
+    var fillPoolSourceResolved: [EuclideousFillSource] { (0..<4).map { i in fillPoolSource.flatMap { i < $0.count ? $0[i] : nil } ?? .kit } }
+    var fillPoolLitResolved: [Bool] { let b = fillPoolLitBits; return (0..<4).map { b & (UInt8(1) << UInt8($0)) != 0 } }
+    /// Bit s set ⇒ slot s (0…3) is lit. Never 0: nil, a short array's missing entries and an all-false array read lit (§1.2).
+    var fillPoolLitBits: UInt8 {
+        guard let l = fillPoolLit else { return 0x0F }
+        var m: UInt8 = 0
+        for i in 0..<4 where i >= l.count || l[i] { m |= UInt8(1) << UInt8(i) }
+        return m == 0 ? 0x0F : m
+    }
+    /// Bit s set ⇒ slot s plays through the KIT side (the default); clear ⇒ the DRUM side.
+    var fillPoolKitBits: UInt8 {
+        guard let src = fillPoolSource else { return 0x0F }
+        var m: UInt8 = 0
+        for i in 0..<4 where i >= src.count || src[i] == .kit { m |= UInt8(1) << UInt8(i) }
+        return m
+    }
+    var fillLandNoteResolved: UInt8 { min(127, fillLandNote ?? euclideousFillLandDefault) }
+    var fillLandSourceResolved: EuclideousFillSource { fillLandSource ?? .kit }
     // DRUM RIFF resolvers (§1.2 defaults; a malformed stored rung folds into 1…8).
     var drumRiffInResolved: Bool { drumRiffIn ?? true }
     var drumRiffEveryResolved: EuclideousDrumRiffEvery { drumRiffEvery ?? euclideousWalkEveryDefault }
@@ -1191,9 +1220,10 @@ struct EuclidLine: Codable, Equatable {
         if let l = drumPoolLit, l.count == 8 { return l }   // an explicit all-false is a legitimate EMPTY pool now (2026-12-06); only nil falls back to the default single lit rank
         return euclideousDrumPoolLitDefault(lane: lane, template: template)
     }
-    /// §1.4 — a DRUM lane's neutral fill (⇒ `fillRuns` false ⇒ no fill region): MAIN only, RUN, plus the shared fields at their
-    /// no-op (SWELL 0, HITS KEEP, ROLL 0, no BREAK, no LAND). The melodic ORDER/NOTES/RANKS are ignored on a DRUM lane.
-    var fillDrumNeutral: Bool { fillSpeedMultiplier == 1 && fillCurveResolved == .steady && fillDrumsResolved == [.main] && fillDrumOrderResolved == .run && fillSwellResolved == 0 && fillHitsResolved == .keep && fillRollResolved == 0 && !fillBreakResolved && !fillLandResolved }
+    /// FILL POOL §1.4 (replaces FILL · DRUMS §1.4) — a DRUM lane's neutral fill (⇒ `fillRuns` false ⇒ no fill region): ORDER GAPS and HITS KEEP
+    /// (the lane's own drum on its own hits — what it plays anyway), with V2's other neutral values (SPEED ×1, STEADY, SWELL 0, ROLL 0, no BREAK)
+    /// and LAND off. The pool's fields aren't part of it; the melodic ORDER/NOTES/RANKS are ignored on a DRUM lane.
+    var fillDrumNeutral: Bool { fillSpeedMultiplier == 1 && fillCurveResolved == .steady && fillDrumOrderResolved == .gaps && fillSwellResolved == 0 && fillHitsResolved == .keep && fillRollResolved == 0 && !fillBreakResolved && !fillLandResolved }
     /// §1.4/§1.5 — drum-aware `usesFill`: a DRUM lane uses the drum-neutral, a MELODIC/KIT lane the melodic `fillNeutral`. The engine
     /// passes `isDrum` (from the kit snap) because the snapshot's EuclidLine does not carry `laneMode`.
     func fillRuns(isDrum: Bool) -> Bool { fillOnResolved && fillAnyBarLit && !(isDrum ? fillDrumNeutral : fillNeutral) }
@@ -1910,6 +1940,12 @@ extension EuclidLine {
         fillDrums = (try? c.decodeIfPresent(EuclideousFillDrumSet.self, forKey: .fillDrums)).flatMap { $0 }
         fillDrumOrder = (try? c.decodeIfPresent(EuclideousFillDrumOrder.self, forKey: .fillDrumOrder)).flatMap { $0 }
         fillThird = (try? c.decodeIfPresent(UInt8.self, forKey: .fillThird)).flatMap { $0 }
+        // FILL POOL ferry (2026-12-12, §1.1/§1.2): tolerant decode, no migration (§0.2) — an old session decodes to the defaults; a garbled value reads as the default.
+        fillPool = (try? c.decodeIfPresent([UInt8].self, forKey: .fillPool)).flatMap { $0 }
+        fillPoolSource = (try? c.decodeIfPresent([EuclideousFillSource].self, forKey: .fillPoolSource)).flatMap { $0 }
+        fillPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .fillPoolLit)).flatMap { $0 }
+        fillLandNote = (try? c.decodeIfPresent(UInt8.self, forKey: .fillLandNote)).flatMap { $0 }
+        fillLandSource = (try? c.decodeIfPresent(EuclideousFillSource.self, forKey: .fillLandSource)).flatMap { $0 }
         // DRUM RIFF ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — an old session decodes to the §1.2 defaults.
         drumRiffIn = (try? c.decodeIfPresent(Bool.self, forKey: .drumRiffIn)).flatMap { $0 }
         drumRiffEvery = (try? c.decodeIfPresent(EuclideousDrumRiffEvery.self, forKey: .drumRiffEvery)).flatMap { $0 }
@@ -2234,6 +2270,12 @@ enum EuclideousFillNotes: String, Codable, CaseIterable { case riff, flat, pedal
 // says how the fill MOVES between the lane's drums (step order is always forward), DRUMS is which drums it may use, and a
 // fill-only THIRD drum note. MELODIC/KIT lanes never read these.
 enum EuclideousFillDrumOrder: String, Codable, CaseIterable { case run, alt, gaps, shuffle, stutter }   // §1.1 [run]; RUN maps onto V2's index-0 (FWD) neutral
+/// FILL POOL ferry (Paul 2026-12-12) §1.1: which of the lane's two sides a fill drum belongs to — the side's template filters its note, and
+/// the side's part (PLAY DRUM / PLAY KIT) and output carry it.
+enum EuclideousFillSource: String, Codable, CaseIterable { case drum, kit }
+/// §1.1 the pool's default notes (toms high to low) and the LAND default (a crash) — also each pop-up row's double-tap reset (§4.4).
+let euclideousFillPoolDefault: [UInt8] = [50, 48, 45, 41]
+let euclideousFillLandDefault: UInt8 = 49
 /// DRUM RIFF ferry (2026-12-05) §1.1/§2.1: a DRUM lane reads the shared riff on the HOST CLOCK, one column per EVERY.
 /// The divisions are fixed fractions of the bar so lanes stay locked to the bar and to each other. Unit in SIXTEENTHS:
 /// a BAR is `beatsPerBar × 4` sixteenths (16 in 4/4) — the engine only knows `beatsPerBar` in quarter-notes, so BAR is derived.

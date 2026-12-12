@@ -196,14 +196,15 @@ final class DrumVelocityTabTests: XCTestCase {
         let se = run(state(sw, ranks: ranks)).0.ons(note: 38)
         XCTAssertFalse(se.isEmpty)
         for (i, ev) in se.prefix(8).enumerated() { XCTAssertEqual(ev.vel, expect(sw.kitWalk, hit: i, ranks: ranks), "swapped hit \(i) by KIT") }
-        // FILL: MAIN / 3RD by DRUM (flat 90), 2ND by KIT (flat 30)
-        var f = engineLine(); f.drumVelLevel = 90; f.drumVelAccent = 90; f.kitVelLevel = 30; f.kitVelAccent = 30; f.fillThird = 49
-        f.fillOn = true; f.fillBars = [Bool](repeating: true, count: 8); f.fillDrums = [.main, .second, .third]; f.fillDrumOrder = .run; f.fillHits = .all
+        // FILL (FILL POOL 2026-12-12 §2.5, replacing MAIN / 3RD / 2ND): DRUM-side pool notes and GAPS's own drum by DRUM (flat 90), KIT-side pool notes by KIT (flat 30)
+        var f = engineLine(); f.drumVelLevel = 90; f.drumVelAccent = 90; f.kitVelLevel = 30; f.kitVelAccent = 30; f.swapOn = true
+        f.pulses = 4   // every other step a hit, so GAPS plays the lane's own drum (36) and the pool between
+        f.fillOn = true; f.fillBars = [Bool](repeating: true, count: 8); f.fillPool = [49, 38, 49, 38]; f.fillPoolSource = [.drum, .kit, .drum, .kit]; f.fillDrumOrder = .gaps; f.fillHits = .all
         let fe = run(state(f)).0
         XCTAssertFalse(fe.ons(note: 36).isEmpty); XCTAssertFalse(fe.ons(note: 38).isEmpty); XCTAssertFalse(fe.ons(note: 49).isEmpty)
-        XCTAssertTrue(fe.ons(note: 36).allSatisfy { $0.vel == 90 }, "FILL MAIN by DRUM")
-        XCTAssertTrue(fe.ons(note: 49).allSatisfy { $0.vel == 90 }, "FILL 3RD by DRUM")
-        XCTAssertTrue(fe.ons(note: 38).allSatisfy { $0.vel == 30 }, "FILL 2ND by KIT")
+        XCTAssertTrue(fe.ons(note: 36).allSatisfy { $0.vel == 90 }, "GAPS's own drum by DRUM")
+        XCTAssertTrue(fe.ons(note: 49).allSatisfy { $0.vel == 90 }, "a DRUM-side pool note by DRUM")
+        XCTAssertTrue(fe.ons(note: 38).allSatisfy { $0.vel == 30 }, "a KIT-side pool note by KIT")
         // RATCH: output A ratchets every hit 3×; every strike carries the main drum's velocity (flat 72)
         var r = engineLine(); r.drumVelLevel = 72; r.drumVelAccent = 72; r.notesOn = false
         var em = EmitterRatchetSet(); em[0] = EmitterRatchet(on: true, steps: 1, hits: 1, offset: 0, chance: 100, strikes: 3)

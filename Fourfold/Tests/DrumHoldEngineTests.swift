@@ -67,8 +67,8 @@ final class DrumHoldEngineTests: XCTestCase {
         return UInt8(euclideousDrumMixScaled(euclideousKitTrimmedVelocity(w.velocity(column: w.column(positionSixteenths: Double(2 * i), beatsPerBar: 4), ranks: ranks), trim: trim), mix: mix))
     }
 
-    // 4. Chain (engine half): the trim reaches swapped / layered / FILL 2ND notes, MIX VEL scales after it, and the main drum and FILL
-    // 3RD are untouched by trims.
+    // 4. Chain (engine half): the trim reaches swapped / layered notes, MIX VEL scales after it, and the main drum is untouched by trims.
+    // FILL POOL §2.5 (2026-12-12) replaces "FILL 2ND trimmed": a fill's pool notes take NO kit trim, even one that shares a kit rank's note.
     func testTrimInTheChain() {
         var l = engineLine(); l.swapOn = true; l.swapMode = .layer; l.swapOf = 1; l.swapHits = 1
         let base = run(state(l))
@@ -78,14 +78,15 @@ final class DrumHoldEngineTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(seconds.count, 15)
         for (i, ev) in seconds.prefix(15).enumerated() { XCTAssertEqual(ev.vel, kitVel(t, hit: i, trim: 15, mix: 64), "layered hit \(i): KIT walk + trim, then MIX VEL") }
         XCTAssertEqual(e.ons(cable: 1), base.ons(cable: 1), "the main drum takes no trim")
-        // FILL: 2ND trimmed, MAIN and 3RD not
-        var f = engineLine(); f.drumVelLevel = 90; f.drumVelAccent = 90; f.kitVelLevel = 30; f.kitVelAccent = 30; f.fillThird = 49
-        f.fillOn = true; f.fillBars = [Bool](repeating: true, count: 8); f.fillDrums = [.main, .second, .third]; f.fillDrumOrder = .run; f.fillHits = .all
+        // FILL: no pool note is trimmed — the KIT side (41 = kit rank 2's own note, trimmed −20 there) plays the KIT walk's 30, the DRUM side the DRUM walk's 90
+        var f = engineLine(); f.drumVelLevel = 90; f.drumVelAccent = 90; f.kitVelLevel = 30; f.kitVelAccent = 30; f.swapOn = true
+        f.fillOn = true; f.fillBars = [Bool](repeating: true, count: 8); f.fillDrumOrder = .alt; f.fillHits = .all
+        f.fillPool = [41, 48, 45, 50]; f.fillPoolSource = [.kit, .drum, .kit, .drum]
         f.kitTrim = [7, -20, 7, 7, 7, 7, 7, 7]
         let fe = run(state(f))
-        XCTAssertFalse(fe.ons.filter { $0.note == 41 }.isEmpty)
-        XCTAssertTrue(fe.ons.filter { $0.note == 41 }.allSatisfy { $0.vel == 10 }, "FILL 2ND: 30 − 20")
-        XCTAssertTrue(fe.ons.filter { $0.note == 36 || $0.note == 49 }.allSatisfy { $0.vel == 90 }, "FILL MAIN / 3RD untrimmed")
+        XCTAssertFalse(fe.ons.filter { $0.note == 41 }.isEmpty); XCTAssertFalse(fe.ons.filter { $0.note == 48 }.isEmpty)
+        XCTAssertTrue(fe.ons.filter { $0.note == 41 || $0.note == 45 }.allSatisfy { $0.vel == 30 }, "KIT-side pool notes: the KIT walk, no trim")
+        XCTAssertTrue(fe.ons.filter { $0.note == 48 || $0.note == 50 }.allSatisfy { $0.vel == 90 }, "DRUM-side pool notes: the DRUM walk")
         // trim 0 everywhere ⇒ byte-identical
         var z = l; z.kitTrim = [0, 0, 0, 0, 0, 0, 0, 0]
         XCTAssertEqual(run(state(z)).events, base.events)
@@ -117,7 +118,7 @@ final class DrumHoldEngineTests: XCTestCase {
         // PLAY DRUM off, FILL, an ALT NOTE: the held note still plays on every hit
         var off = engineLine(); off.riffOn = false
         XCTAssertGreaterThanOrEqual(hitCount(run(state(off), hold: { _ in self.holdWord(selector: 0, note: 60) }), cable: 1, note: 60), 15, "PLAY DRUM off")
-        var f = engineLine(); f.fillOn = true; f.fillBars = [Bool](repeating: true, count: 8); f.fillDrums = [.second]; f.fillDrumOrder = .run; f.fillHits = .all
+        var f = engineLine(); f.fillOn = true; f.fillBars = [Bool](repeating: true, count: 8); f.fillDrumOrder = .run; f.fillHits = .all; f.swapOn = true   // FILL POOL: the default pool (KIT side, PLAY KIT on)
         let fe = run(state(f), hold: { _ in self.holdWord(selector: 0, note: 61) })
         XCTAssertGreaterThanOrEqual(hitCount(fe, cable: 1, note: 61), 15, "FILL")
         XCTAssertTrue(fe.ons.allSatisfy { $0.note == 61 }, "only the held note")
@@ -238,7 +239,7 @@ final class DrumHoldEngineTests: XCTestCase {
         var l = engineLine(); l.swapOn = true; l.swapMode = .swap; l.swapOf = 3; l.swapHits = 1
         l.drumPoolLit = [true, true, true, false, false, false, false, false]   // s walks three ranks
         l.kitRiffDirection = .reverse; l.drumRiffEvery = .s8
-        l.fillOn = true; l.fillBars = [false, false, false, false, false, true, false, false]; l.fillDrums = [.main, .second]; l.fillDrumOrder = .run; l.fillHits = .all
+        l.fillOn = true; l.fillBars = [false, false, false, false, false, true, false, false]; l.fillPoolSource = [.drum, .kit, .drum, .kit]; l.fillDrumOrder = .run; l.fillHits = .all   // FILL POOL: a pool on both sides
         let beats = 28.0, lift = 16.0   // a 4-bar hold, then 3 bars to compare (with the fill bar among them)
         let base = run(state(l), beats: beats)
         for sel in [0, 3, 8] {

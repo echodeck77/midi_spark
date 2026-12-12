@@ -1,4 +1,6 @@
 //  FillDrumsTests.swift — FILL · DRUMS ferry (Paul 2026-12-04) §6 tests 1,3,4,5,6 (model + the pure drum-pick).
+//  FILL POOL (2026-12-12) replaced MAIN / 2ND / 3RD on DRUM lanes: `fillDrums` / `fillThird`, `euclideousFillDrumPick` and the DRUMS / 3RD tab
+//  helpers are HIDDEN, not deleted (no caller in the engine or the page) — these tests keep the kept code honest. The live rules: FillPoolTests.
 //  The engine/tab/roll tests live elsewhere (slices 3–5). Pure, Foundation-only (macOS test target).
 
 import XCTest
@@ -25,17 +27,7 @@ final class FillDrumsTests: XCTestCase {
         XCTAssertEqual(bare.fillDrumsResolved, [.main]); XCTAssertEqual(bare.fillDrumOrderResolved, .run); XCTAssertEqual(bare.fillThirdResolved, 49)
     }
 
-    // §1.4 — a drum lane is fill-neutral at MAIN/RUN + the shared no-ops (so `fillRuns(isDrum:true)` is false even with a bar lit).
-    func testDrumNeutral() {
-        var l = EuclidLine(noteSel: .all)
-        l.fillOn = true; l.fillBars = [Bool](repeating: true, count: 8); l.fillHits = .keep   // a bar lit, HITS KEEP (the no-op)
-        XCTAssertTrue(l.fillDrumNeutral)
-        XCTAssertFalse(l.fillRuns(isDrum: true), "§1.4 neutral ⇒ no fill region on a DRUM lane")
-        l.fillDrumOrder = .alt
-        XCTAssertFalse(l.fillDrumNeutral); XCTAssertTrue(l.fillRuns(isDrum: true), "a non-neutral order arms the fill")
-        l.fillDrumOrder = .run; l.fillDrums = [.main, .second]
-        XCTAssertFalse(l.fillDrumNeutral, "a second lit drum is not neutral")
-    }
+    // (§1.4's neutral — MAIN only + RUN — is replaced by FILL POOL §1.4: ORDER GAPS + HITS KEEP. `FillPoolTests.testDrumNeutral`.)
 
     // helpers for the pure pick
     private func note(_ k: EuclideousFillDrumKind) -> Int { switch k { case .third: return 49; case .second: return 38; case .main: return 36 } }

@@ -875,12 +875,14 @@ final class Router {
     // FILL · DRUMS ferry (Paul 2026-12-04) §2: on a DRUM lane a fill region drives WHICH drum(s) sound (the pure `euclideousFillDrumPick`),
     // replacing the lane's own MAIN/SECOND production (§2.7). Set per slot by the fill loop; `euclideousFillDrumSetNow` EMPTY ⇒ not a drum
     // fill region ⇒ the normal (ALT-DRUMS) production runs ⇒ byte-identical (no golden/stress doc is a drum lane). Read only in DRUM PRODUCE (kitLane-gated).
-    private var euclideousFillDrumSetNow: EuclideousFillDrumSet = []
+    // FILL POOL ferry (Paul 2026-12-12) §2: the region's lit POOL slots for the slot in flight (bit s = slot s) — 0 ⇒ not a drum-fill region ⇒ the
+    // normal production runs. Replaces `euclideousFillDrumSetNow` (FILL · DRUMS' MAIN/2ND/3RD set, no longer read). Plain values, set per slot.
+    private var euclideousFillPoolLitNow: UInt8 = 0
     private var euclideousFillDrumOrderNow: EuclideousFillDrumOrder = .run
     private var euclideousFillSlotNow = 0          // the region slot index s = k − j0 for the current tick
     private var euclideousFillNNow = 0             // the region slot count N
     private var euclideousFillShuffleRNow: Double = 0   // §2.3 SHUFFLE: the per-slot draw ∈ [0,1)
-    private var euclideousFillLandThirdNow = false // §2.6 LAND: this ×1 rejoin step also strikes the fill-only third drum
+    private var euclideousFillLandNow = false      // FILL POOL §2.6 LAND: this ×1 rejoin step of a DRUM lane also strikes the lane's LAND note (was the fill-only third drum)
     private var euclideousFillDrumHitNow = false   // §2.5: this hit's emit bypasses the per-rank ladder role (forceGhostVel = 100), its vel already NORMAL(dyn); reset with forceGhostVel
     private var euclideousFillGapsCount = [Int](repeating: 0, count: 4)   // §2.3 GAPS: running count of sounding NON-hit slots, per lane, reset per region/bar
     private var euclideousFillGapsBar = [Int](repeating: Int.min, count: 4)
@@ -2549,7 +2551,7 @@ final class Router {
                                        _ onTime: Int64, _ offTime: Int64) -> Void) {
         euclideousFillStepScaleNow = 1; euclideousFillRankOffsetNow = 0; euclideousFillVelFactorNow = 1; euclideousFillRollNow = 1; euclideousFillGateScaleNow = 1; euclideousFillHitsNow = 0; euclideousFillForceHitNow = false   // FILL: neutral for the ×1 / non-fill path; the fill loop sets them per slot (§2.3 hits, §2.4 step scale, §2.5 rank climb + roll, §2.6 swell + LAND gate/force)
         euclideousFillNotesNow = 0; euclideousFillSlotOddNow = false; euclideousFillBarNow = Int.min   // FILL TAB V2 §2.3 NOTES: neutral off a region
-        euclideousFillDrumSetNow = []; euclideousFillLandThirdNow = false   // FILL · DRUMS: neutral off a region (the DRUM PRODUCE branch keys on a non-empty set)
+        euclideousFillPoolLitNow = 0; euclideousFillLandNow = false   // FILL POOL: neutral off a region (the DRUM PRODUCE branch keys on a non-zero lit set)
         let dedupSlot = row * Router.tickDedupSlotsPerRow + min(max(0, lineIndex), Router.tickDedupSlotsPerRow - 1)
         let mStartReal = musicalOf(beatPos, stepBeats: S, a: a)
         let mEndReal = musicalOf(beatPos + windowBeats, stepBeats: S, a: a)
@@ -2669,22 +2671,25 @@ final class Router {
                     euclideousFillBarNow = region?.barIndex ?? Int.min
                     euclideousFillForceHitNow = false
                     // FILL · DRUMS §2.3: the lit drums + order + slot the DRUM PRODUCE branch picks from (inert on a MELODIC lane — DRUM PRODUCE is kitLane-gated). SHUFFLE's per-slot draw is seeded from (lane, bar, slot).
-                    euclideousFillDrumSetNow = region?.fillDrums ?? []
+                    euclideousFillPoolLitNow = euclideousFillPoolLitSet(region?.poolLit ?? 0x0F)   // FILL POOL §2.1: the lit slots (never 0 inside a region)
                     euclideousFillDrumOrderNow = region?.fillDrumOrder ?? .run
                     euclideousFillSlotNow = s; euclideousFillNNow = N
                     euclideousFillShuffleRNow = euclideousFillDrumOrderNow == .shuffle ? euclideousFillDrumShuffleDraw(lane: lineIndex, bar: region?.barIndex ?? barN, slot: s) : 0
-                    euclideousFillLandThirdNow = false
+                    euclideousFillLandNow = false
                 } else {
                     euclideousFillRankOffsetNow = 0; euclideousFillRollNow = 1; euclideousFillHitsNow = 0
                     euclideousFillNotesNow = 0; euclideousFillSlotOddNow = false; euclideousFillBarNow = Int.min   // FILL TAB V2: neutral on the ×1 rejoin segments
                     // §2.6 LAND: the first ×1 step at/after a LAND region's end E (= the bar start b·L of the bar after it) lands with vel ×1.3 + gate ×2, and (part b) STRIKES even on a rest — a definite landing note. A per-slot test (no carried state) so it fires on the right slot whatever window it lands in; off ⇒ byte-identical.
                     let b = Int((hostBeat / L + 1e-9).rounded(.down))
                     let landHere = (fill.region(bar: b - 1)?.land ?? false) && hostBeat - Double(b) * L >= -1e-9 && hostBeat - Double(b) * L < sub - 1e-9
-                    euclideousFillVelFactorNow = landHere ? 1.3 : 1
-                    euclideousFillGateScaleNow = landHere ? 2 : 1
-                    euclideousFillForceHitNow = landHere
-                    // FILL · DRUMS §2.6: on a LAND rejoin step a DRUM lane also strikes the fill-only third drum (DRUM PRODUCE's `else` branch, alongside the forced main). Empty set ⇒ the fill-region branch is off here.
-                    euclideousFillDrumSetNow = []; euclideousFillLandThirdNow = landHere
+                    // FILL POOL §2.6 (Paul 2026-12-12, "pattern only"): on a DRUM lane LAND adds the lane's LAND note on this step and leaves the lane's own
+                    // drum alone — no forced strike on a rest, no ×1.3, no gate ×2 (DRUM PRODUCE strikes the LAND note; the per-hit block opens for it
+                    // on a rest step). A MELODIC lane's LAND is as built (`fill.isDrum` false ⇒ byte-identical).
+                    let landMelodic = landHere && !fill.isDrum
+                    euclideousFillVelFactorNow = landMelodic ? 1.3 : 1
+                    euclideousFillGateScaleNow = landMelodic ? 2 : 1
+                    euclideousFillForceHitNow = landMelodic
+                    euclideousFillPoolLitNow = 0; euclideousFillLandNow = landHere && fill.isDrum
                 }
                 let onTime = sampleOf(musical: hostBeat + delayBeats, beatPos: beatPos, beatsPerSample: beatsPerSample,
                                       windowStart: windowStart, S: S, a: a)
@@ -4290,7 +4295,10 @@ final class Router {
                     // KIT HOLD EVERY STEP (Paul 2026-12-11: "I meant every step"): while a selector of this DRUM lane is held, EVERY step of the lane —
                     // rests included — runs the hit block, where the hold branch plays the held note. Drum-only, and false with no hold ⇒ byte-identical.
                     let laneHeld = isEuclideousRow && kitLane && euclideousDrumHoldOf(lineIndex).selector >= 0
-                    if isHit || secondActive || laneHeld {
+                    // FILL POOL §2.6: a DRUM lane's LAND note sounds on the rejoin step whether or not the lane's pattern has a hit there, so the block
+                    // runs for it too (drum-only; false off a LAND step ⇒ byte-identical).
+                    let fillLandStep = isEuclideousRow && kitLane && euclideousFillLandNow
+                    if isHit || secondActive || laneHeld || fillLandStep {
                         // VELOCITY 0 = EFFECTIVELY OFF (Paul 2026-10-03: "investigate if the lane is effectively
                         // off with zero velocity") — confirmed by testing, not assumed: strikeChord's own
                         // clampVel floors EVERY note to MIDI 1...127 (the inherited-velocity-safety floor, not
@@ -5318,7 +5326,8 @@ final class Router {
                             let drumRiffIn = kitLane
                             let drumRankOut: Int? = drumRiffIn ? 1 : euclideousDrumPlayedRank(intensityShift: euclideousKit.intensityShift(lineIndex))   // OUT: nil ⇒ the hit drops (as before); IN: never drops (the rung is always 1…8)
                             euclideousStrikeIsHoldPreview = false   // KIT HOLD EVERY HIT: set below only by a hold's preview hit
-                            if kitLane, (isHit || secondActive || laneHeld), drumRankOut != nil {
+                            var fillKitNote = -1   // FILL POOL: the KIT-side pool note this fill slot struck (−1 = none) — tags the hit's second-drum note below
+                            if kitLane, (isHit || secondActive || laneHeld || fillLandStep), drumRankOut != nil {
                                 // §2.2 the host-clock riff column (re-anchored at the latest ALL reset, §2.3); §2.4 the rung from the column's rank, scaled into each drum's range.
                                 let rkMain: UInt8, rkSecond: UInt8
                                 var dVel = 0, kVel = 0   // DRUM VELOCITY TAB §2.2: the DRUM walk's and the KIT walk's velocities at this hit (before MIX VEL)
@@ -5376,25 +5385,33 @@ final class Router {
                                         if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }
                                     }
                                 } else if !repeatOn {
-                                    if kitLane, !euclideousFillDrumSetNow.isEmpty {
-                                        // FILL · DRUMS ferry (Paul 2026-12-04) §2.3/§2.5/§2.7: inside a drum-fill region the FILL drives WHICH drum sounds (the pure `euclideousFillDrumPick`) — at NORMAL(dyn)×SWELL with NO ladder role (`euclideousFillDrumHitNow` ⇒ emit bypass),
-                                        // and the lane's own second drum / flam / roll / MISSES counters are NOT engaged. This REPLACES the normal MAIN/SECOND production below. `isHit` already carries the fill HITS override; a slot that doesn't sound strikes nothing.
+                                    if kitLane, euclideousFillPoolLitNow != 0 {
+                                        // FILL POOL ferry (Paul 2026-12-12) §2.2–§2.5, replacing FILL · DRUMS' MAIN/2ND/3RD branch: inside a drum-fill region the FILL plays from
+                                        // the lane's POOL (the pure `euclideousFillPoolPick`) and the lane's own second drum / MISSES are NOT engaged (§2.7) — this REPLACES the
+                                        // normal MAIN/SECOND production below. `isHit` already carries the fill HITS override; a slot that doesn't sound strikes nothing.
+                                        //   a DRUM-side slot, and GAPS's own-drum notes → the DRUM part (PLAY DRUM, DRUM OUTPUT): the DRUM walk × MIX VEL, the DRUM gate — as FILL MAIN / 3RD were built;
+                                        //   a KIT-side slot → the KIT part (KIT OUTPUT): the KIT walk × MIX VEL, the KIT gate — as FILL 2ND was built, but with NO kit trim (a pool
+                                        //   note is not a kit rank) and no need of a lit kit rank. It sounds only while PLAY KIT reads on — `notesOn` AND the second drum
+                                        //   switched on (`swapActiveLane`), Paul 2026-12-12 "follow the lamp" (FILL 2ND read `notesOn` alone).
+                                        // Rank 0 ⇒ no ladder; SWELL rides strikeChord's euclideousFillVelFactorNow; ROLL the shared ratchet path.
                                         if isHit {
-                                            if euclideousFillGapsBar[lineIndex] != euclideousFillBarNow { euclideousFillGapsBar[lineIndex] = euclideousFillBarNow; euclideousFillGapsCount[lineIndex] = 0 }   // §2.3 GAPS: the non-hit index resets per region/bar
-                                            let pick = euclideousFillDrumPick(k: euclideousFillSlotNow, N: euclideousFillNNow, drums: euclideousFillDrumSetNow, order: euclideousFillDrumOrderNow, isRhythmHit: ph.rawIsHit, nonHitIndex: euclideousFillGapsCount[lineIndex], shuffleR: euclideousFillShuffleRNow)
-                                            let nrm = UInt8(clamping: euclideousDrumRoleVelocity(.normal, dyn: euclideousKit.dynOf(lineIndex)))   // §2.5 NORMAL(dyn); SWELL rides strikeChord's euclideousFillVelFactorNow
-                                            euclideousFillDrumHitNow = true   // §2.5: bypass the per-rank ladder role at emit (set forceGhostVel = 100 below; reset with it)
-                                            // DRUM VELOCITY TAB §2.4: FILL MAIN / 3RD take the DRUM walk's velocity, FILL 2ND the KIT walk's, × the part's MIX VEL ÷ 127 (decision 2); rank 0 (no ladder). SWELL still rides strikeChord.
+                                            if euclideousFillGapsBar[lineIndex] != euclideousFillBarNow { euclideousFillGapsBar[lineIndex] = euclideousFillBarNow; euclideousFillGapsCount[lineIndex] = 0 }   // §2.2 GAPS: g restarts per region/bar
+                                            let pick = euclideousFillPoolPick(k: euclideousFillSlotNow, N: euclideousFillNNow, lit: euclideousFillPoolLitNow, order: euclideousFillDrumOrderNow, isRhythmHit: ph.rawIsHit, nonHitIndex: euclideousFillGapsCount[lineIndex], shuffleR: euclideousFillShuffleRNow)
+                                            let nrm = UInt8(clamping: euclideousDrumRoleVelocity(.normal, dyn: euclideousKit.dynOf(lineIndex)))
+                                            euclideousFillDrumHitNow = true   // FILL · DRUMS §2.5: bypass the per-rank ladder role at emit (forceGhostVel = 100 below; reset with it)
                                             let fMain = drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(dVel, mix: Int(altRiffVel))) : nrm
-                                            switch pick {
-                                            case .main:   if riffOn  { addPitch(drumNote, vel: fMain, gate: gate, rank: rk) }                                                            // MAIN → RIFF part
-                                            case .third:  if riffOn  { addPitch(Int(euclideousKit.fillThird(lineIndex)), vel: fMain, gate: gate, rank: rk) }                              // THIRD (fill-only) → RIFF part
-                                            case .second: if notesOn, euclideousKit.drumPoolLitOf(lineIndex).contains(true) {
-                                                let f2 = euclideousDrumStackNoteRanked(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex), orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, roles: euclideousKit.drumRoleOf(lineIndex), repeats: euclideousKit.drumRepeatOf(lineIndex), lane: lineIndex, step: 0)
-                                                let fSecond = drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(euclideousKitTrimmedVelocity(kVel, trim: euclideousKit.kitTrimOf(lineIndex, slot: f2.slot)), mix: Int(altNotesVel))) : nrm   // DRUM HOLD AND KIT TRIM §2.1: FILL 2ND is a kit rank ⇒ its trim
-                                                addPitch(Int(f2.note), vel: fSecond, gate: notesGate, notesLayer: true, rank: rkSecond) }  // DRUM POOL §6.2: the FILL 2ND plays the §2.3 note (step 0, no advance), not swapNote; SWAP range's rung; no flam/roll/MISSES. 2026-12-06: an EMPTY pool ⇒ the FILL 2ND is silent too.
+                                            if pick == euclideousFillPoolLaneDrum {
+                                                if riffOn { addPitch(drumNote, vel: fMain, gate: gate, rank: rk) }                                                    // GAPS on a rhythm hit: the lane's own drum → DRUM part
+                                            } else {
+                                                let pn = Int(euclideousKit.fillPoolNote(lineIndex, slot: pick))
+                                                if euclideousKit.fillPoolSlotIsKit(lineIndex, slot: pick) {
+                                                    if notesOn, euclideousKit.swapActiveLane(lineIndex) {                                                               // a KIT-side slot → KIT part, while PLAY KIT reads on
+                                                        let fKit = drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(kVel, mix: Int(altNotesVel))) : nrm   // §2.5: the KIT walk, no kit trim
+                                                        addPitch(pn, vel: fKit, gate: notesGate, notesLayer: true, rank: rkSecond); fillKitNote = pn
+                                                    }
+                                                } else if riffOn { addPitch(pn, vel: fMain, gate: gate, rank: rk) }                                                     // a DRUM-side slot → DRUM part
                                             }
-                                            if !ph.rawIsHit { euclideousFillGapsCount[lineIndex] += 1 }   // §2.3 GAPS: count sounding base-rest slots so the non-hit cycle advances
+                                            if !ph.rawIsHit { euclideousFillGapsCount[lineIndex] += 1 }   // §2.2 GAPS: g counts the region's sounding non-hit slots
                                         }
                                         if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }
                                     } else {
@@ -5408,8 +5425,16 @@ final class Router {
                                         // MIX DRUMS §1.2/§1.3: the SECOND drum routes to the STACK part (`notesLayer` → notesBus/notesOutMask) and takes the STACK part's VEL (`notesVelocity`) + GATE (`notesGate`).
                                         // A fresh lane routes both parts to its own emitter with equal VEL/GATE ⇒ sounds as before; the solo/feed §1.4/§4.3 then separate the two drums by part for free. (No golden/stress doc is a drum lane ⇒ byte-identical.)
                                         if let sn = secondNote, notesOn, sn >= 0 { secondDrumPitchIdx = pitchCount; addPitch(altNotesNote ?? Int(sn), vel: drumRiffIn ? UInt8(clamping: euclideousDrumMixScaled(altNotesNote == nil && secondDrumSlot >= 0 ? euclideousKitTrimmedVelocity(kVel, trim: euclideousKit.kitTrimOf(lineIndex, slot: secondDrumSlot)) : kVel, mix: Int(altNotesVel))) : UInt8(clamping: altNotesVel), gate: altNotesGate ?? notesGate, notesLayer: true, rank: rkSecond, altOuts: altNotesOut) }   // SECOND — PLAY SWAP (DRUM RIFF §2.5/§2.7: the SWAP range's rung); same-pitch dedup/absorb collapses swapNote == drumNote on a fresh lane (§2.2); slot tracked for the flam/roll SOURCE gap + MISSES ghost
-                                        // FILL · DRUMS §2.6 LAND: on the LAND rejoin step a DRUM lane also strikes the fill-only third drum alongside the forced main (both ride the main's velocity treatment — role × the 1.3 land boost; exact ACCENT(dyn) deferred, §9.5). §2.4 same-pitch dedup collapses a third == main.
-                                        if kitLane, euclideousFillLandThirdNow, riffOn { addPitch(Int(euclideousKit.fillThird(lineIndex)), vel: mainVel, gate: altRiffGate ?? gate, rank: mainRank, altOuts: altRiffOut) }
+                                        // FILL POOL §2.6 LAND (replaces FILL · DRUMS' third drum): on the LAND rejoin step a DRUM lane strikes its LAND note once, through its
+                                        // side's part — DRUM (PLAY DRUM, DRUM OUTPUT) or KIT (KIT OUTPUT, while PLAY KIT reads on) — at that side's ACCENT (the VELOCITY tab's
+                                        // MAX) × the part's MIX VEL ÷ 127, with that side's gate (§2.5). No kit trim, no ×1.3. The lane's own drum above is untouched: it
+                                        // sounds only where the pattern has a hit, as it would with LAND off (Paul 2026-12-12). The same-pitch rule merges an equal note per part.
+                                        if kitLane, euclideousFillLandNow {
+                                            let ln = Int(euclideousKit.fillLandNote(lineIndex))
+                                            if euclideousKit.fillLandIsKit(lineIndex) {
+                                                if notesOn, euclideousKit.swapActiveLane(lineIndex) { addPitch(ln, vel: UInt8(clamping: euclideousDrumMixScaled(max(1, min(127, euclideousKit.kitVelAccentOf(lineIndex))), mix: Int(altNotesVel))), gate: altNotesGate ?? notesGate, notesLayer: true, rank: 0, altOuts: altNotesOut) }
+                                            } else if riffOn { addPitch(ln, vel: UInt8(clamping: euclideousDrumMixScaled(max(1, min(127, euclideousKit.drumVelAccentOf(lineIndex))), mix: Int(altRiffVel))), gate: altRiffGate ?? gate, rank: 0, altOuts: altRiffOut) }
+                                        }
                                         if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }   // NOTE VIEW primary + the strip's role-glyph / strike feed
                                         if riffOn, isHit, !mainReplaced, lineIndex < 4 { euclideousDrumRepeatNote[lineIndex] = altRiffNote ?? drumNote; euclideousDrumRepeatVel[lineIndex] = heldVel; euclideousDrumRepeatRank[lineIndex] = mainRank }   // §3.4: remember this hit for REPEAT (the MAIN only; carries the ALT override if active, and the velocity-only rung when riff IN)
                                     }
@@ -5517,6 +5542,12 @@ final class Router {
                             euclideousHitSwapActive = !euclideousStrikeIsHoldPreview && (hitSwapWholeNote != nil || layerSwapNote != nil)   // KIT HOLD EVERY HIT: a preview hit is never a swap (its note stays on its own part)
                             euclideousHitSwapWhole = hitSwapWholeNote != nil
                             euclideousHitSwapNote = hitSwapWholeNote ?? layerSwapNote ?? -1
+                            // FILL POOL §2.4/§2.7: inside a drum-fill region the lane's own swap decision sounds nothing, so it must not tag the fill's notes either
+                            // (the tag picks the part for a held part solo and the roll's second-drum mark). The KIT-side pool note is the hit's KIT note; a
+                            // DRUM-side one and GAPS's own drum stay the DRUM part's.
+                            if kitLane, euclideousFillPoolLitNow != 0, !euclideousStrikeIsHoldPreview {
+                                euclideousHitSwapActive = fillKitNote >= 0; euclideousHitSwapWhole = false; euclideousHitSwapNote = fillKitNote
+                            }
 
                             // DRUM LADDER (ferry 2026-11-29, §2.6/§2.7; AMENDMENT 2, 2026-11-30): FLAM + ROLL on the chosen rank's role, for every drum pitch (the main + any LAYER copy — §2.8). The engine schedules FORWARD only, so both
                             // use the same shape: the ONSET strike is the FIRST, quiet strike (60 % of the role velocity, §2.1 rise, a short gate) and the loud 100 % SECOND strike is deferred via the echo ring (feedDelay/decay 1 =

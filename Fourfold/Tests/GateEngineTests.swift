@@ -136,12 +136,13 @@ final class GateEngineTests: XCTestCase {
             for n in riff where n.off != nil { XCTAssertEqual(Double(n.off! - n.on), samples(beats: 0.5), accuracy: 3, "1/8 on a \(rate) lane") }
         }
         // a FILL bar: each note is 1/8 unless its part's next note ends it first — never scaled by the fill's rate
-        var f = drum(pulses: 2, steps: 8); f.drumGateShort = .s8; f.drumGateLong = .s8; f.kitGateShort = .s8; f.kitGateLong = .s8; f.fillThird = 49
-        f.fillOn = true; f.fillBars = [Bool](repeating: true, count: 8); f.fillDrums = [.main, .second, .third]; f.fillDrumOrder = .run; f.fillHits = .all
+        var f = drum(pulses: 2, steps: 8); f.drumGateShort = .s8; f.drumGateLong = .s8; f.kitGateShort = .s8; f.kitGateLong = .s8; f.swapOn = true
+        f.fillOn = true; f.fillBars = [Bool](repeating: true, count: 8); f.fillPoolSource = [.drum, .kit, .drum, .kit]; f.fillDrumOrder = .alt; f.fillHits = .all   // FILL POOL (2026-12-12): the pool on both sides
         var fs = state([f]); fs.euclideousSameNoteGuard = false   // the SAME-NOTE GAP (on by default) shortens a drum's repeat by its guard gap — that has its own test
         let e = run([(fs, 8, 0)]).0
         for c: UInt8 in [1, 2] {
             let ns = e.notes(cable: c)
+            XCTAssertGreaterThan(ns.count, 4, "the fill plays on cable \(c)")
             for n in ns where n.off != nil {
                 let len = Double(n.off! - n.on)
                 let nextOn = ns.first { $0.on > n.on }.map { Double($0.on - n.on) } ?? .infinity

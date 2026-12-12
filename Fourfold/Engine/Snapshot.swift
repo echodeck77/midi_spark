@@ -366,6 +366,17 @@ struct EuclideousKitSnap: Equatable {
     // FILL · DRUMS (ferry 2026-12-04, §1.1): the per-lane fill-only THIRD drum note, baked in SnapshotBuilder's DRUM case. The fill reads it at emit when the third drum is picked, and on LAND's downbeat. Default 49 ⇒ unused unless 3RD is lit / LAND is on.
     var fillThirdNote: [UInt8] = [49, 49, 49, 49]
     @inline(__always) func fillThird(_ lane: Int) -> UInt8 { lane >= 0 && lane < 4 ? fillThirdNote[lane] : 49 }
+    // FILL POOL (ferry 2026-12-12, §1.1/§1.8): each DRUM lane's four fill-pool notes (lane·4 + slot), which of them play through the KIT side
+    // (bit s of the lane's byte; clear ⇒ the DRUM side), and its LAND note + side. Baked in SnapshotBuilder's DRUM case; fixed-size, read at emit.
+    // (Which slots are LIT rides the lane itself — `EuclideousFillPlan.poolLit`.) `fillThirdNote` above is no longer read.
+    var fillPoolNotes: [UInt8] = [50, 48, 45, 41, 50, 48, 45, 41, 50, 48, 45, 41, 50, 48, 45, 41]
+    var fillPoolKitBits: [UInt8] = [0x0F, 0x0F, 0x0F, 0x0F]
+    var fillLandNotes: [UInt8] = [49, 49, 49, 49]
+    var fillLandKit: [Bool] = [true, true, true, true]
+    @inline(__always) func fillPoolNote(_ lane: Int, slot: Int) -> UInt8 { let i = lane * 4 + slot; return lane >= 0 && lane < 4 && slot >= 0 && slot < 4 && i < fillPoolNotes.count ? fillPoolNotes[i] : 50 }
+    @inline(__always) func fillPoolSlotIsKit(_ lane: Int, slot: Int) -> Bool { lane >= 0 && lane < 4 && slot >= 0 && slot < 4 ? fillPoolKitBits[lane] & (UInt8(1) << UInt8(slot)) != 0 : true }
+    @inline(__always) func fillLandNote(_ lane: Int) -> UInt8 { lane >= 0 && lane < 4 ? fillLandNotes[lane] : 49 }
+    @inline(__always) func fillLandIsKit(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? fillLandKit[lane] : true }
     // DRUM POOL (ferry 2026-12-05 §1.1): each DRUM lane's 8-drum pool + which are lit; the second drum's note is ORDER's pick
     // over the lit ranks (replaces swapNote). Baked in SnapshotBuilder's DRUM case. Read at emit via `euclideousDrumStackNote`.
     var drumPool:    [[UInt8]] = [[], [], [], []]

@@ -537,7 +537,9 @@ enum SnapshotBuilder {
                                                                       fillDrums: $0.fillDrums, fillDrumOrder: $0.fillDrumOrder,
                                                                       // KIT CARD AND RANK ROLES (2026-12-10): REPEAT counts + the DRUM roles — declared last in Models.swift, threaded here or they reset each render.
                                                                       notesRankRepeats: $0.notesRankRepeats, drumRole: $0.drumRole, drumRepeat: $0.drumRepeat,
-                                                                      restartStash: $0.restartStash) }   // RESETS IN DRUM MODE §2.0   // EUCLIDEOUS (Paul 2026-10-05): this is a fresh literal, not copy-with-mutation — every EuclidLine field must be threaded through here or it silently resets each render (the exact gotcha a prior RATE-automation feature was bitten by). customHits (the usability-ferry hand-edited-pattern override) added 2026-10-12 — missing it here would have silently reverted every hand edit to pure Euclid on the very next snapshot rebuild. (KIT SOURCE: kit fields are deliberately NOT threaded — the engine reads `out.kitSnap`, built next from the SAME lanes, so no per-hit allocation.)
+                                                                      restartStash: $0.restartStash,   // RESETS IN DRUM MODE §2.0
+                                                                      // FILL POOL (2026-12-12): the DRUM-lane fill pool + LAND note — declared last in Models.swift, threaded here or they reset each render (the plan reads the lit bits off the lane; the notes and sides are baked into kitSnap below).
+                                                                      fillPool: $0.fillPool, fillPoolSource: $0.fillPoolSource, fillPoolLit: $0.fillPoolLit, fillLandNote: $0.fillLandNote, fillLandSource: $0.fillLandSource) }   // RESETS IN DRUM MODE §2.0   // EUCLIDEOUS (Paul 2026-10-05): this is a fresh literal, not copy-with-mutation — every EuclidLine field must be threaded through here or it silently resets each render (the exact gotcha a prior RATE-automation feature was bitten by). customHits (the usability-ferry hand-edited-pattern override) added 2026-10-12 — missing it here would have silently reverted every hand edit to pure Euclid on the very next snapshot rebuild. (KIT SOURCE: kit fields are deliberately NOT threaded — the engine reads `out.kitSnap`, built next from the SAME lanes, so no per-hit allocation.)
         // KIT SOURCE (2026-11-23, §1.6/§2.1): the render-ready drum kit, from the SAME lanes the engine reads (this cell's `euclidLinesForEditing()`). Empty while no lane has KIT on ⇒ the Router skips every KIT branch, byte-identical.
         do {
             let kitLanes = p.euclidLinesForEditing()
@@ -566,6 +568,12 @@ enum SnapshotBuilder {
                         kit.riffNudgeMs[li] = l.riffNudgeResolved
                         kit.stackNudgeMs[li] = l.stackNudgeResolved
                         kit.fillThirdNote[li] = l.fillThirdResolved   // FILL · DRUMS (ferry 2026-12-04, §1.1): the fill-only third drum note, read at emit when 3RD is picked / on LAND
+                        // FILL POOL (ferry 2026-12-12, §1.1): the four pool notes, each slot's side, and the LAND note + side — read at emit by the fill branch.
+                        let fp = l.fillPoolResolved
+                        for sl in 0..<4 { kit.fillPoolNotes[li * 4 + sl] = fp[sl] }
+                        kit.fillPoolKitBits[li] = l.fillPoolKitBits
+                        kit.fillLandNotes[li] = l.fillLandNoteResolved
+                        kit.fillLandKit[li] = l.fillLandSourceResolved == .kit
                         // DRUM RIFF (ferry 2026-12-05, §1.1/§2.5): per DRUM lane the riff is a host-clock dynamics track. IN ⇒ the hit's rung is the
                         // riff rank at the host-clock column scaled into the drum/swap range (Router); OUT ⇒ the INTENSITY/VARIATION path exactly as before.
                         kit.drumRiffIn[li]    = l.drumRiffInResolved

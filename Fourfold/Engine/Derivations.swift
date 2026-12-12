@@ -13615,8 +13615,8 @@ func euclideousSwapPatternCells(width: CGFloat, height: CGFloat, labelW: CGFloat
 
 /// DRUM CARD V2 §2.2 — the note a vertical scrub lands on: `start + round((startY − y) / 12)` (12 pt per note, up raises),
 /// clamped 0…127. `startNote` is the note at touch-down, `startY` the touch-down y, `y` the current y (screen coords).
-func euclideousDrumScrubNote(startNote: Int, startY: CGFloat, y: CGFloat) -> Int {
-    let steps = Int(((startY - y) / 12).rounded())
+func euclideousDrumScrubNote(startNote: Int, startY: CGFloat, y: CGFloat, pointsPerNote: CGFloat = 12) -> Int {
+    let steps = Int(((startY - y) / max(1, pointsPerNote)).rounded())
     return max(0, min(127, startNote + steps))
 }
 
@@ -13632,9 +13632,9 @@ func euclideousSnapInDirection(note: Int, set: [UInt8], up: Bool) -> UInt8 {
 /// Scrub a drum note by a vertical drag, stepping through `set` one member per 12 pt (ascending). An off-template startNote's
 /// first step snaps in the drag direction, then steps in-set. `set` nil/empty ⇒ the free ±1 math (byte-identical, every ALL-NOTES
 /// and non-drum caller). `steps == 0` keeps an off-template note put (so it stays shown, dashed, until the user actually drags).
-func euclideousDrumScrubNote(startNote: Int, startY: CGFloat, y: CGFloat, set: [UInt8]?) -> Int {
-    guard let set = set, !set.isEmpty else { return euclideousDrumScrubNote(startNote: startNote, startY: startY, y: y) }
-    let steps = Int(((startY - y) / 12).rounded())
+func euclideousDrumScrubNote(startNote: Int, startY: CGFloat, y: CGFloat, set: [UInt8]?, pointsPerNote: CGFloat = 12) -> Int {
+    guard let set = set, !set.isEmpty else { return euclideousDrumScrubNote(startNote: startNote, startY: startY, y: y, pointsPerNote: pointsPerNote) }
+    let steps = Int(((startY - y) / max(1, pointsPerNote)).rounded())
     if steps == 0 { return startNote }
     if let idx = set.firstIndex(of: UInt8(clamping: max(0, min(127, startNote)))) {
         return Int(set[max(0, min(set.count - 1, idx + steps))])
@@ -15575,4 +15575,118 @@ let euclideousVelGateTileAspect: CGFloat = euclideousVelGateTileRef.gridW / eucl
 func euclideousVelGateTileGeometry(width: CGFloat, height: CGFloat) -> EuclideousVelGateTileGeometry {
     let r = euclideousVelGateTileRef
     return EuclideousVelGateTileGeometry(sx: width / r.gridW, sy: height / r.halfH, ref: r)
+}
+
+// MARK: - FILL POOL (ferry, Paul 2026-12-12; `Docs/ferry-fill-pool.md`) — the pure functions the Router, the bar cells' prediction, the tab and the pop-up share
+//
+// On a DRUM lane a fill plays from its own POOL of four slots (a note, a side — DRUM or KIT — and on/off) plus a LAND note with its own side.
+// A slot's side decides which of the lane's two templates filters its note and which part (PLAY DRUM / PLAY KIT) and output carry it.
+// §2's pick is allocation-free (the render thread calls it); the template, row and edit helpers below it are main-thread only.
+
+/// §2.2: the pick's value for "the lane's own drum" (GAPS on a rhythm hit) — every other value is a pool slot 0…3.
+let euclideousFillPoolLaneDrum = -1
+
+/// §2.1: the lit slots as a non-zero 4-bit set (0 reads as all four — the model never stores it, §1.2).
+@inline(__always) func euclideousFillPoolLitSet(_ lit: UInt8) -> UInt8 { lit & 0x0F == 0 ? 0x0F : lit & 0x0F }
+/// §2.1: n, how many pool slots are lit (1…4).
+@inline(__always) func euclideousFillPoolLitCount(_ lit: UInt8) -> Int { euclideousFillPoolLitSet(lit).nonzeroBitCount }
+/// §2.1: lit[index] — the `index`-th lit slot (0…3) in slot order 1 → 4. An index past the end reads the last lit slot. No allocation.
+@inline(__always) func euclideousFillPoolLitSlot(_ lit: UInt8, _ index: Int) -> Int {
+    let m = euclideousFillPoolLitSet(lit)
+    var i = max(0, index), last = 0
+    var s = 0
+    while s < 4 {
+        if m & (UInt8(1) << UInt8(s)) != 0 { if i == 0 { return s }; i -= 1; last = s }
+        s += 1
+    }
+    return last
+}
+
+/// §2.2 POOL (pure, allocation-free): what time-slot `k` of a region of `N` slots plays — a pool slot 0…3, or `euclideousFillPoolLaneDrum`
+/// (GAPS on a step that is a hit of the lane's own rhythm). `k` runs over EVERY slot, sounding or not; `nonHitIndex` (GAPS's g) counts the
+/// region's sounding non-hit slots from 0 in time order; `shuffleR` ∈ [0, 1) is the slot's SHUFFLE draw (`euclideousFillDrumShuffleDraw`,
+/// the draw the DRUM fill has always used — same seed, same sequence position).
+/// Canvas check (E(3,8), HITS ALL, ×1, BAR ⇒ N 8; pool 50 48 45 41 all lit; lane drum 36): RUN 50 50 48 48 45 45 41 41 ·
+/// ALT 50 48 45 41 50 48 45 41 · GAPS 36 50 48 36 45 41 36 50 · STUTTER 50 × 8.
+func euclideousFillPoolPick(k: Int, N: Int, lit: UInt8, order: EuclideousFillDrumOrder, isRhythmHit: Bool, nonHitIndex: Int, shuffleR: Double) -> Int {
+    let n = euclideousFillPoolLitCount(lit)
+    switch order {
+    case .run:     return euclideousFillPoolLitSlot(lit, max(0, min(n - 1, N > 0 ? (max(0, k) * n) / N : 0)))   // n even blocks, slot 1 first
+    case .alt:     return euclideousFillPoolLitSlot(lit, ((k % n) + n) % n)
+    case .gaps:    return isRhythmHit ? euclideousFillPoolLaneDrum : euclideousFillPoolLitSlot(lit, ((nonHitIndex % n) + n) % n)
+    case .shuffle: return euclideousFillPoolLitSlot(lit, max(0, min(n - 1, Int(shuffleR * Double(n)))))
+    case .stutter: return euclideousFillPoolLitSlot(lit, 0)
+    }
+}
+
+// --- rows: 0…3 = pool slots 1…4, 4 = LAND (the pop-up's five rows, §4.2; the tab's tiles use the same indices) ---
+
+let euclideousFillPoolLandRow = 4
+/// §4.4 each row's default note — the double-tap reset's target (50, 48, 45, 41, 49).
+func euclideousFillPoolRowDefault(row: Int) -> Int { row >= 0 && row < 4 ? Int(euclideousFillPoolDefault[row]) : Int(euclideousFillLandDefault) }
+func euclideousFillPoolRowNote(_ line: EuclidLine, row: Int) -> Int { row >= 0 && row < 4 ? Int(line.fillPoolResolved[row]) : Int(line.fillLandNoteResolved) }
+func euclideousFillPoolRowSource(_ line: EuclidLine, row: Int) -> EuclideousFillSource { row >= 0 && row < 4 ? line.fillPoolSourceResolved[row] : line.fillLandSourceResolved }
+/// A row's on/off: a slot's lit flag, or LAND's own (built) switch.
+func euclideousFillPoolRowOn(_ line: EuclidLine, row: Int) -> Bool { row >= 0 && row < 4 ? line.fillPoolLitResolved[row] : line.fillLandResolved }
+
+/// §3.3 / §4.3 a tile or pop-up label tap. A slot toggles in `fillPoolLit`, except the ONLY lit slot, which stays lit (never all false);
+/// LAND toggles `fillLand`. Returns whether anything changed — false ⇒ nothing was written (so no undo step).
+@discardableResult func euclideousFillPoolToggle(_ line: inout EuclidLine, row: Int) -> Bool {
+    guard row >= 0 && row < 4 else { line.fillLand = !line.fillLandResolved; return true }
+    var lit = line.fillPoolLitResolved
+    if lit[row], lit.filter({ $0 }).count <= 1 { return false }
+    lit[row].toggle()
+    line.fillPoolLit = lit
+    return true
+}
+/// §1.3 / §4.5 write a row's note (0…127). Nothing else moves: not its side, not its on/off.
+func euclideousFillPoolSetNote(_ line: inout EuclidLine, row: Int, note: Int) {
+    let n = UInt8(max(0, min(127, note)))
+    if row >= 0 && row < 4 { var p = line.fillPoolResolved; p[row] = n; line.fillPool = p } else { line.fillLandNote = n }
+}
+/// §1.3 / §4.5 write a row's side. Its note is kept (and shows off-template if the new side's template lacks it).
+func euclideousFillPoolSetSource(_ line: inout EuclidLine, row: Int, source: EuclideousFillSource) {
+    if row >= 0 && row < 4 { var s = line.fillPoolSourceResolved; s[row] = source; line.fillPoolSource = s } else { line.fillLandSource = source }
+}
+
+// --- templates: a row's note is filtered by its SIDE's effective template (following and LANE n included) ---
+
+/// The effective template id of one side of a lane: DRUM = the lane's drum template, KIT = its kit's template (`euclideousDrumEffective…`).
+func euclideousFillSourceTemplate(_ lines: [EuclidLine], lane: Int, source: EuclideousFillSource) -> String {
+    source == .drum ? euclideousDrumEffectiveTemplate(lines, lane: lane) : euclideousDrumEffectiveKitTemplate(lines, lane: lane)
+}
+/// That template's note list, ascending (nil = ALL NOTES: every semitone).
+func euclideousFillSourceTemplateSet(_ lines: [EuclidLine], lane: Int, source: EuclideousFillSource) -> [UInt8]? {
+    euclideousDrumTemplateNotes(id: euclideousFillSourceTemplate(lines, lane: lane, source: source))
+}
+/// §4.3 the name under the DRUM | KIT switch: the effective template's own name ("ALL NOTES", "GENERAL MIDI", a device) — never "CUSTOM", never "GM".
+func euclideousFillSourceTemplateName(_ lines: [EuclidLine], lane: Int, source: EuclideousFillSource) -> String {
+    euclideousDrumTemplateName(euclideousFillSourceTemplate(lines, lane: lane, source: source))
+}
+/// §3.3: is the row's note missing from its side's effective template? (false under ALL NOTES.)
+func euclideousFillPoolRowOffTemplate(_ lines: [EuclidLine], lane: Int, row: Int) -> Bool {
+    guard lane >= 0 && lane < lines.count else { return false }
+    let l = lines[lane]
+    return euclideousDrumNoteOffTemplate(euclideousFillPoolRowNote(l, row: row),
+                                         set: euclideousFillSourceTemplateSet(lines, lane: lane, source: euclideousFillPoolRowSource(l, row: row)))
+}
+/// §4.4 one chevron / VoiceOver step of a row's note from `note`: one template note (ALL NOTES: one semitone), clamped, no wrap; an
+/// off-template note snaps to the nearest template note in that direction (the KIT tab's rule, `euclideousDrumStepInSet`).
+func euclideousFillPoolStepNote(_ lines: [EuclidLine], lane: Int, row: Int, from note: Int, up: Bool) -> Int {
+    guard lane >= 0 && lane < lines.count else { return note }
+    return euclideousDrumStepInSet(note: note, up: up, set: euclideousFillSourceTemplateSet(lines, lane: lane, source: euclideousFillPoolRowSource(lines[lane], row: row)))
+}
+/// §4.4 the pop-up's drag distance: one template note per 16 pt (the KIT tab's own selector scrubs at 12).
+let euclideousFillPoolScrubPoints: CGFloat = 16
+/// §4.4 a vertical drag on a row's value box: one template note per 16 pt, up raises; an off-template start snaps by direction first.
+func euclideousFillPoolScrubNote(_ lines: [EuclidLine], lane: Int, row: Int, startNote: Int, startY: CGFloat, y: CGFloat) -> Int {
+    guard lane >= 0 && lane < lines.count else { return startNote }
+    return euclideousDrumScrubNote(startNote: startNote, startY: startY, y: y,
+                                   set: euclideousFillSourceTemplateSet(lines, lane: lane, source: euclideousFillPoolRowSource(lines[lane], row: row)),
+                                   pointsPerNote: euclideousFillPoolScrubPoints)
+}
+/// §2.5 / §4.4 the velocity a row's note is auditioned at while stopped, and LAND's playing velocity before MIX VEL: its side's ACCENT (the
+/// VELOCITY tab's MAX slider for DRUM or KIT). No kit trim — a pool note is not a kit rank, even when it shares a kit rank's note.
+func euclideousFillSourceAccent(_ line: EuclidLine, source: EuclideousFillSource) -> Int {
+    max(1, min(127, source == .drum ? line.drumVelAccentResolved : line.kitVelAccentResolved))
 }

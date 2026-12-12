@@ -28,6 +28,7 @@ struct EuclideousFillRegion: Equatable {
     var land = false             // FILL TAB §2.6
     var fillDrums: EuclideousFillDrumSet = [.main]   // FILL · DRUMS §1.1: the lit drums (DRUM lanes only); MELODIC/KIT ⇒ unused
     var fillDrumOrder: EuclideousFillDrumOrder = .run   // §1.1: how the fill moves between the lit drums
+    var poolLit: UInt8 = 0x0F    // FILL POOL §2.1: bit s set ⇒ pool slot s is lit (DRUM lanes; never 0). `fillDrums` above is no longer read.
 
     /// Step-display gate (Paul 2026-11-15): does this region change WHICH steps fire, WHEN, or whether they sound — i.e. the RHYTHM — vs the lane's ordinary ×1 forward walk? Only then should a step indicator (the comet) follow the
     /// fill "as it sounds"; a fill that merely recolours (RANKS) or reshapes velocity (SWELL) leaves the steps exactly where the base walk puts them, so the comet should keep the base step lighting. SPEED ≠ ×1, a non-forward ORDER,
@@ -56,6 +57,8 @@ struct EuclideousFillPlan: Equatable {
     var ranks = 0, swell = 0, roll = 0, breakOn = false, land = false, chance = 100
     var fillDrums: EuclideousFillDrumSet = [.main]   // FILL · DRUMS §1.1 (DRUM lanes)
     var fillDrumOrder: EuclideousFillDrumOrder = .run
+    var poolLit: UInt8 = 0x0F     // FILL POOL §2.1 the lit pool slots (DRUM lanes)
+    var isDrum = false            // FILL POOL: a DRUM lane's plan — its step order is always forward (§2), and LAND neither forces nor boosts the lane's own drum (§2.6, Paul 2026-12-12)
     var originBeat = 0.0          // the lane's rhythm restart origin (host beats)
     var beatsPerBar = 4.0
     var sub = 0.25                // the lane step length (host beats)
@@ -70,6 +73,10 @@ struct EuclideousFillPlan: Equatable {
         curve = line.fillCurveResolved; order = line.fillOrderResolved; shape = line.fillShapeResolved; hits = line.fillHitsResolved; notes = line.fillNotesResolved
         ranks = line.fillRanksResolved; swell = line.fillSwellResolved; roll = line.fillRollResolved; breakOn = line.fillBreakResolved; land = line.fillLandResolved; chance = line.fillChanceResolved
         fillDrums = line.fillDrumsResolved; fillDrumOrder = line.fillDrumOrderResolved   // FILL · DRUMS §1.1 (read on a DRUM lane; inert on MELODIC/KIT)
+        // FILL POOL (2026-12-12) §2: a DRUM lane fills from its pool. The melodic ORDER is a control a DRUM lane can't see, so its steps always run
+        // forward ("i = k the forward step") — a REV / BOUNCE stored before the lane became DRUM no longer remaps them. The lit bits are read in place (no allocation).
+        self.isDrum = isDrum; poolLit = line.fillPoolLitBits
+        if isDrum { order = .fwd }
         self.originBeat = originBeat; self.beatsPerBar = beatsPerBar; self.sub = sub
     }
     /// §2.1/§2.7 — the fill region of (0-based) bar `n`, or nil if the lane does not fill it (unarmed, or the CHANCE draw skipped it — a skipped bar plays exactly as no fill, §2.7).
@@ -82,6 +89,7 @@ struct EuclideousFillPlan: Equatable {
         r.curve = curve; r.order = order; r.shape = shape; r.hits = hits; r.notes = notes
         r.ranks = ranks; r.swell = swell; r.roll = roll; r.breakOn = breakOn; r.land = land
         r.fillDrums = fillDrums; r.fillDrumOrder = fillDrumOrder   // FILL · DRUMS §1.1
+        r.poolLit = poolLit   // FILL POOL §2.1
         return r
     }
 }
