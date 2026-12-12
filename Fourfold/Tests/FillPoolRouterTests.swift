@@ -5,6 +5,10 @@
 import XCTest
 
 final class FillPoolRouterTests: XCTestCase {
+    /// FILL POOL FOLLOWS THE KIT (2026-12-12): the default kit (lane 1, no template) these tests read the pool against, and the
+    /// ferry\'s canvas pool, set BY HAND on the test lanes so the fill mechanics below keep their 50 48 45 41.
+    private let K = euclideousDrumPoolDefault(lane: 0)
+    private static let canvasPool: [UInt8] = [50, 48, 45, 41]
 
     private struct Ev: Equatable { let sample: Int64; let cable: UInt8; let on: Bool; let note: UInt8; let vel: UInt8 }
     private struct Note: Equatable { let cable: UInt8; let note: UInt8; let vel: UInt8; let on: Int64; var off: Int64? }
@@ -43,7 +47,7 @@ final class FillPoolRouterTests: XCTestCase {
     }
 
     /// A DRUM lane E(pulses, steps) at 1/8, drum 36 → A, kit (60…67, NO rank lit, so the kit's own second drum is silent) → B, PLAY KIT reading on
-    /// (`swapOn` and `notesOn`), every bar a whole-bar fill. The pool and LAND are the defaults unless a test writes them.
+    /// (`swapOn` and `notesOn`), every bar a whole-bar fill. The pool is the canvas's 50 48 45 41 (stored, as if set by hand) and LAND the default unless a test writes them.
     private func lane(pulses: Int = 3, steps: Int = 8, order: EuclideousFillDrumOrder = .run, hits: EuclideousFillHits = .all,
                       armed: [Bool] = [Bool](repeating: true, count: 8), playKit: Bool = true) -> EuclidLine {
         var l = EuclidLine(target: 0, pulses: pulses, steps: steps, octave: 0, rate: .r1_8, useRiff: true, riffOn: true, sourceMode: .midi)
@@ -53,6 +57,7 @@ final class FillPoolRouterTests: XCTestCase {
         l.riffOutMask = 0b0001; l.notesOutMask = 0b0010
         GateEngineTests.pinOldGateDefaults(&l)
         l.fillOn = true; l.fillBars = armed; l.fillDrumOrder = order; l.fillHits = hits
+        l.fillPool = Self.canvasPool   // set by hand: the pool no longer follows this lane's kit (60…63)
         return l
     }
     private func state(_ l: EuclidLine) -> PluginState {
@@ -143,6 +148,16 @@ final class FillPoolRouterTests: XCTestCase {
         XCTAssertTrue(a.ev.allSatisfy { !(70...73).contains($0.note) }, "no pool note anywhere")
     }
 
+    /// FILL POOL FOLLOWS THE KIT (Paul 2026-12-12): with no pool note set by hand the engine plays the kit's lowest ranks, repeats dropped —
+    /// and a kit edit moves the fill with it; a hand-set pool is what plays whatever the kit is.
+    func testAnUntouchedPoolPlaysTheKitsLowestRanks() {
+        var l = lane(order: .alt, armed: [true] + [Bool](repeating: false, count: 7)); l.fillPool = nil   // the kit is 60…67
+        XCTAssertEqual(run(l).pitches(2, 0, 4), [60, 61, 62, 63, 60, 61, 62, 63], "ranks 1–4 on KIT OUTPUT")
+        l.drumPool = [60, 60, 64, 60, 64, 65, 66, 67]
+        XCTAssertEqual(run(l).pitches(2, 0, 4), [60, 64, 65, 66, 60, 64, 65, 66], "the edited kit, each note once")
+        l.fillPool = [50, 48, 45, 41]
+        XCTAssertEqual(run(l).pitches(2, 0, 4), [50, 48, 45, 41, 50, 48, 45, 41], "a hand-set pool is kept")
+    }
     // §7 test 6 — routing: each note leaves on its side's output; muting PLAY KIT silences the KIT side only, PLAY DRUM the DRUM side only.
     func testRoutingBySide() {
         // slots 1 and 3 → DRUM side, 2 and 4 → KIT side; ALT walks 50 48 45 41
@@ -331,7 +346,7 @@ final class FillPoolRouterTests: XCTestCase {
     func testSwitchingTheSideMovesTheRouting() {
         var kit = lane(order: .stutter); kit.fillPoolLit = [true, false, false, false]
         var drum = kit; euclideousFillPoolSetSource(&drum, row: 0, source: .drum)
-        XCTAssertEqual(drum.fillPoolResolved, kit.fillPoolResolved, "the note is kept")
+        XCTAssertEqual(drum.fillPoolResolved(kit: K), kit.fillPoolResolved(kit: K), "the note is kept")
         let e = run([(kit, 1.75), (drum, 3.75), (kit, 6)])   // the edits land between two steps (beats 1.75 and 3.75)
         XCTAssertEqual(e.at(2, 0, 2), [0, 12_000, 24_000, 36_000], "KIT side: B"); XCTAssertTrue(e.ons(1, 0, 2).isEmpty)
         XCTAssertEqual(e.at(1, 2, 4), [48_000, 60_000, 72_000, 84_000], "DRUM side from the next note on: A"); XCTAssertTrue(e.ons(2, 2, 4).isEmpty)
@@ -407,7 +422,7 @@ final class FillPoolRouterTests: XCTestCase {
             let row = n.drumRow ?? -1
             if n.pitch == 36 { guard row == EuclideousFillDrumRow.drum else { return "the drum in row \(row)" } }
             else if n.land { guard row == EuclideousFillDrumRow.land else { return "LAND in row \(row)" } }
-            else { guard (1...4).contains(row), Int(l.fillPoolResolved[row - 1]) == n.pitch else { return "pool note \(n.pitch) in row \(row)" } }
+            else { guard (1...4).contains(row), Int(l.fillPoolResolved(kit: K)[row - 1]) == n.pitch else { return "pool note \(n.pitch) in row \(row)" } }
         }
         return nil
     }

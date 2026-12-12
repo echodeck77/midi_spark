@@ -15712,9 +15712,15 @@ func euclideousFillPoolPick(k: Int, N: Int, lit: UInt8, order: EuclideousFillDru
 // --- rows: 0…3 = pool slots 1…4, 4 = LAND (the pop-up's five rows, §4.2; the tab's tiles use the same indices) ---
 
 let euclideousFillPoolLandRow = 4
-/// §4.4 each row's default note — the double-tap reset's target (50, 48, 45, 41, 49).
-func euclideousFillPoolRowDefault(row: Int) -> Int { row >= 0 && row < 4 ? Int(euclideousFillPoolDefault[row]) : Int(euclideousFillLandDefault) }
-func euclideousFillPoolRowNote(_ line: EuclidLine, row: Int) -> Int { row >= 0 && row < 4 ? Int(line.fillPoolResolved[row]) : Int(line.fillLandNoteResolved) }
+/// §4.4 each row's default note — the double-tap reset's target. FILL POOL FOLLOWS THE KIT (Paul 2026-12-12): a slot's default is what the
+/// lane's kit gives it (`euclideousFillPoolFromKit`); LAND's stays 49. `kit` = the lane's effective eight kit notes, here and below.
+func euclideousFillPoolRowDefault(row: Int, kit: [UInt8]) -> Int { row >= 0 && row < 4 ? Int(euclideousFillPoolFromKit(kit)[row]) : Int(euclideousFillLandDefault) }
+func euclideousFillPoolRowNote(_ line: EuclidLine, row: Int, kit: [UInt8]) -> Int { row >= 0 && row < 4 ? Int(line.fillPoolResolved(kit: kit)[row]) : Int(line.fillLandNoteResolved) }
+/// The lane's four pool notes as they sound and show — the stored pool, or the one its effective kit gives while it follows.
+func euclideousFillPoolNotes(_ lines: [EuclidLine], lane: Int) -> [UInt8] {
+    guard lane >= 0 && lane < lines.count else { return euclideousFillPoolDefault }
+    return lines[lane].fillPoolResolved(kit: euclideousDrumEffectiveKit(lines, lane: lane))
+}
 func euclideousFillPoolRowSource(_ line: EuclidLine, row: Int) -> EuclideousFillSource { row >= 0 && row < 4 ? line.fillPoolSourceResolved[row] : line.fillLandSourceResolved }
 /// A row's on/off: a slot's lit flag, or LAND's own (built) switch.
 func euclideousFillPoolRowOn(_ line: EuclidLine, row: Int) -> Bool { row >= 0 && row < 4 ? line.fillPoolLitResolved[row] : line.fillLandResolved }
@@ -15730,9 +15736,13 @@ func euclideousFillPoolRowOn(_ line: EuclidLine, row: Int) -> Bool { row >= 0 &&
     return true
 }
 /// §1.3 / §4.5 write a row's note (0…127). Nothing else moves: not its side, not its on/off.
-func euclideousFillPoolSetNote(_ line: inout EuclidLine, row: Int, note: Int) {
+/// FILL POOL FOLLOWS THE KIT (Paul 2026-12-12): a hand-set slot note stores all four notes as they read now, so the pool stops following the kit.
+/// A write that leaves every slot at what the kit gives (the double-tap reset of the last hand-set slot) stores nothing: the pool follows again.
+func euclideousFillPoolSetNote(_ line: inout EuclidLine, row: Int, note: Int, kit: [UInt8]) {
     let n = UInt8(max(0, min(127, note)))
-    if row >= 0 && row < 4 { var p = line.fillPoolResolved; p[row] = n; line.fillPool = p } else { line.fillLandNote = n }
+    guard row >= 0 && row < 4 else { line.fillLandNote = n; return }
+    var p = line.fillPoolResolved(kit: kit); p[row] = n
+    line.fillPool = p == euclideousFillPoolFromKit(kit) ? nil : p
 }
 /// §1.3 / §4.5 write a row's side. Its note is kept (and shows off-template if the new side's template lacks it).
 func euclideousFillPoolSetSource(_ line: inout EuclidLine, row: Int, source: EuclideousFillSource) {
@@ -15757,7 +15767,7 @@ func euclideousFillSourceTemplateName(_ lines: [EuclidLine], lane: Int, source: 
 func euclideousFillPoolRowOffTemplate(_ lines: [EuclidLine], lane: Int, row: Int) -> Bool {
     guard lane >= 0 && lane < lines.count else { return false }
     let l = lines[lane]
-    return euclideousDrumNoteOffTemplate(euclideousFillPoolRowNote(l, row: row),
+    return euclideousDrumNoteOffTemplate(euclideousFillPoolRowNote(l, row: row, kit: euclideousDrumEffectiveKit(lines, lane: lane)),
                                          set: euclideousFillSourceTemplateSet(lines, lane: lane, source: euclideousFillPoolRowSource(l, row: row)))
 }
 /// §4.4 one chevron / VoiceOver step of a row's note from `note`: one template note (ALL NOTES: one semitone), clamped, no wrap; an

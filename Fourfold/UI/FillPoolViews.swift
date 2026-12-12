@@ -88,7 +88,7 @@ struct EuclideousFillPoolTile: View {
             .accessibilityLabel(euclideousFillPoolButtonSpoken)
             .accessibilityAddTraits(.isButton)
             ForEach(0..<4, id: \.self) { s in
-                let note = s < notes.count ? notes[s] : euclideousFillPoolRowDefault(row: s)
+                let note = s < notes.count ? notes[s] : Int(euclideousFillPoolDefault[s])
                 let on = s < lit.count ? lit[s] : true
                 let off = s < offTemplate.count && offTemplate[s]
                 let look = euclideousFillPoolSlotLook(lit: on, offTemplate: off)

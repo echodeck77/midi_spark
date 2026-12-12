@@ -1131,7 +1131,15 @@ struct EuclidLine: Codable, Equatable {
     var fillThirdResolved: UInt8 { min(127, fillThird ?? 49) }
     // FILL POOL resolvers (§1.1/§1.2). The array forms allocate (main thread: the tab, the pop-up, SnapshotBuilder, the prediction); the
     // `…Bits` forms read the stored arrays in place (no allocation) — what `EuclideousFillPlan` reads on the render thread.
-    var fillPoolResolved: [UInt8] { (0..<4).map { i in fillPool.flatMap { i < $0.count ? min(127, $0[i]) : nil } ?? euclideousFillPoolDefault[i] } }
+    /// FILL POOL FOLLOWS THE KIT (Paul 2026-12-12): the four pool notes. While `fillPool` is nil (never edited by hand) the pool FOLLOWS the lane's
+    /// kit — `euclideousFillPoolFromKit(kit)`, the kit's lowest ranks with repeats dropped — so editing the kit on the POOL tab moves the fill with it.
+    /// A hand-edited pool is stored and kept verbatim. `kit` = the lane's EFFECTIVE eight kit notes (`euclideousDrumEffectiveKit`). Derived at read: nothing is copied.
+    func fillPoolResolved(kit: [UInt8]) -> [UInt8] {
+        let follow = euclideousFillPoolFromKit(kit)
+        return (0..<4).map { i in fillPool.flatMap { i < $0.count ? min(127, $0[i]) : nil } ?? follow[i] }
+    }
+    /// True while the pool's notes follow the kit (no note was ever set by hand, or every slot was set back to what the kit gives).
+    var fillPoolFollowsKit: Bool { fillPool == nil }
     var fillPoolSourceResolved: [EuclideousFillSource] { (0..<4).map { i in fillPoolSource.flatMap { i < $0.count ? $0[i] : nil } ?? .kit } }
     var fillPoolLitResolved: [Bool] { let b = fillPoolLitBits; return (0..<4).map { b & (UInt8(1) << UInt8($0)) != 0 } }
     /// Bit s set ⇒ slot s (0…3) is lit. Never 0: nil, a short array's missing entries and an all-false array read lit (§1.2).
@@ -2297,7 +2305,15 @@ enum EuclideousFillDrumOrder: String, Codable, CaseIterable { case run, alt, gap
 /// the side's part (PLAY DRUM / PLAY KIT) and output carry it.
 enum EuclideousFillSource: String, Codable, CaseIterable { case drum, kit }
 /// §1.1 the pool's default notes (toms high to low) and the LAND default (a crash) — also each pop-up row's double-tap reset (§4.4).
-let euclideousFillPoolDefault: [UInt8] = [50, 48, 45, 41]
+let euclideousFillPoolDefault: [UInt8] = [50, 48, 45, 41]   // only the fallback for a lane with no kit notes at all (and the snapshot's placeholder)
+/// FILL POOL FOLLOWS THE KIT (Paul 2026-12-12): the pool a kit gives — its LOWEST ranks (rank 1 upward), each note once, the first four.
+/// A kit with fewer than four different notes repeats them in order (two notes a, b ⇒ a b a b), so every slot always has a kit note.
+func euclideousFillPoolFromKit(_ kit: [UInt8]) -> [UInt8] {
+    var distinct: [UInt8] = []
+    for n in kit.prefix(8).map({ min(127, $0) }) where !distinct.contains(n) { distinct.append(n); if distinct.count == 4 { break } }
+    guard !distinct.isEmpty else { return euclideousFillPoolDefault }
+    return (0..<4).map { distinct[$0 % distinct.count] }
+}
 let euclideousFillLandDefault: UInt8 = 49
 /// DRUM RIFF ferry (2026-12-05) §1.1/§2.1: a DRUM lane reads the shared riff on the HOST CLOCK, one column per EVERY.
 /// The divisions are fixed fractions of the bar so lanes stay locked to the bar and to each other. Unit in SIXTEENTHS:

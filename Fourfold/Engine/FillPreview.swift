@@ -254,7 +254,7 @@ func euclideousFillDrumRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, 
     let originTick = Int64((originBeat / cfg.sub).rounded(.down))
     let drumOn = line.riffOnResolved, kitOn = line.swapOnResolved && line.notesOnResolved   // PLAY DRUM · PLAY KIT reading on
     let mainNote = Int(euclideousDrumNote(line, lane: lane))
-    let poolNotes = line.fillPoolResolved, kitBits = line.fillPoolKitBits, lit = line.fillPoolLitBits
+    let poolNotes = line.fillPoolResolved(kit: line.drumPoolResolved(lane: lane, template: template)), kitBits = line.fillPoolKitBits, lit = line.fillPoolLitBits
     let drumWalk = line.drumWalk, kitWalk = line.kitWalk
     let drumMix = line.drumVelResolved, kitMix = line.drumNotesVelResolved
     /// The side's walk velocity at a step, as the engine reads it (`Router.euclideousDrumWalkVels`): the walk's column at the step's beat — anchored

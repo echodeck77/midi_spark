@@ -570,7 +570,7 @@ enum SnapshotBuilder {
                         kit.stackNudgeMs[li] = l.stackNudgeResolved
                         kit.fillThirdNote[li] = l.fillThirdResolved   // FILL · DRUMS (ferry 2026-12-04, §1.1): the fill-only third drum note, read at emit when 3RD is picked / on LAND
                         // FILL POOL (ferry 2026-12-12, §1.1): the four pool notes, each slot's side, and the LAND note + side — read at emit by the fill branch.
-                        let fp = l.fillPoolResolved
+                        let fp = euclideousFillPoolNotes(drumKitLanes, lane: li)   // FILL POOL FOLLOWS THE KIT (2026-12-12): the lane's effective kit gives the pool until a note is set by hand
                         for sl in 0..<4 { kit.fillPoolNotes[li * 4 + sl] = fp[sl] }
                         kit.fillPoolKitBits[li] = l.fillPoolKitBits
                         kit.fillLandNotes[li] = l.fillLandNoteResolved

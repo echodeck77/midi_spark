@@ -5,22 +5,28 @@
 import XCTest
 
 final class FillPoolTests: XCTestCase {
+    /// FILL POOL FOLLOWS THE KIT (2026-12-12): the default kit (lane 1, no template) these tests read the pool against, and the
+    /// ferry\'s canvas pool, set BY HAND on the test lanes so the fill mechanics below keep their 50 48 45 41.
+    private let K = euclideousDrumPoolDefault(lane: 0)
+    private static let canvasPool: [UInt8] = [50, 48, 45, 41]
 
     private func drumLines(_ n: Int = 4) -> [EuclidLine] {
-        (0..<n).map { _ in var l = EuclidLine(); l.laneMode = .drum; l.ensureKitWalk(); return l }
+        (0..<n).map { _ in var l = EuclidLine(); l.laneMode = .drum; l.ensureKitWalk(); l.fillPool = Self.canvasPool; return l }
     }
     private func decode(_ json: String) throws -> EuclidLine { try JSONDecoder().decode(EuclidLine.self, from: Data(json.utf8)) }
 
-    // §7 test 1 — defaults: a new DRUM lane, a new session and an old session all read 50 48 45 41, all lit, KIT × 4, LAND 49 KIT.
+    // §7 test 1 — defaults: a new DRUM lane, a new session and an old session all read the kit's lowest four notes (FILL POOL FOLLOWS THE KIT,
+    // Paul 2026-12-12: 36 37 38 39 on the default kit; it was a fixed 50 48 45 41), all lit, KIT × 4, LAND 49 KIT.
     func testDefaults() throws {
         func assertDefaults(_ l: EuclidLine, _ what: String) {
-            XCTAssertEqual(l.fillPoolResolved, [50, 48, 45, 41], what)
+            XCTAssertEqual(l.fillPoolResolved(kit: K), [36, 37, 38, 39], what); XCTAssertTrue(l.fillPoolFollowsKit, what)
             XCTAssertEqual(l.fillPoolSourceResolved, [.kit, .kit, .kit, .kit], what)
             XCTAssertEqual(l.fillPoolLitResolved, [true, true, true, true], what)
             XCTAssertEqual(l.fillPoolLitBits, 0x0F, what); XCTAssertEqual(l.fillPoolKitBits, 0x0F, what)
             XCTAssertEqual(l.fillLandNoteResolved, 49, what); XCTAssertEqual(l.fillLandSourceResolved, .kit, what)
         }
-        assertDefaults(drumLines()[0], "a new DRUM lane")
+        var fresh = drumLines()[0]; fresh.fillPool = nil
+        assertDefaults(fresh, "a new DRUM lane")
         for l in PluginState.makeInit().euclideousLinesResolved { assertDefaults(l, "a new session") }
         assertDefaults(try decode(#"{}"#), "a bare lane")
         // an old DRUM session: FILL · DRUMS' fields decode and are kept, and the pool reads its defaults (no migration, §0.2 / §1.2)
@@ -38,14 +44,14 @@ final class FillPoolTests: XCTestCase {
         l.fillLandNote = 57; l.fillLandSource = .drum
         let back = try JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(l))
         XCTAssertEqual(back, l)
-        XCTAssertEqual(back.fillPoolResolved, [60, 61, 62, 63]); XCTAssertEqual(back.fillPoolSourceResolved, [.drum, .kit, .drum, .kit])
+        XCTAssertEqual(back.fillPoolResolved(kit: K), [60, 61, 62, 63]); XCTAssertEqual(back.fillPoolSourceResolved, [.drum, .kit, .drum, .kit])
         XCTAssertEqual(back.fillPoolLitResolved, [true, false, false, true]); XCTAssertEqual(back.fillPoolLitBits, 0b1001); XCTAssertEqual(back.fillPoolKitBits, 0b1010)
         XCTAssertEqual(back.fillLandNoteResolved, 57); XCTAssertEqual(back.fillLandSourceResolved, .drum)
         let dark = try decode(#"{"fillPoolLit":[false,false,false,false]}"#)
         XCTAssertEqual(dark.fillPoolLitResolved, [true, true, true, true], "§1.2: all false decodes as all true")
         XCTAssertEqual(dark.fillPoolLitBits, 0x0F)
         let short = try decode(#"{"fillPool":[72,200],"fillPoolLit":[false],"fillPoolSource":["drum"]}"#)
-        XCTAssertEqual(short.fillPoolResolved, [72, 127, 45, 41], "a note clamps to 127; missing entries read their defaults")
+        XCTAssertEqual(short.fillPoolResolved(kit: K), [72, 127, 38, 39], "a note clamps to 127; missing entries read what the kit gives that slot")
         XCTAssertEqual(short.fillPoolLitResolved, [false, true, true, true]); XCTAssertEqual(short.fillPoolSourceResolved, [.drum, .kit, .kit, .kit])
         XCTAssertEqual(try decode(#"{"fillPoolSource":["bogus"],"fillLandSource":"bogus"}"#).fillPoolSourceResolved, [.kit, .kit, .kit, .kit], "garbled ⇒ the default")
     }
@@ -155,14 +161,14 @@ final class FillPoolTests: XCTestCase {
     // §1.3 / §4.5 — a row's note, side and on/off are independent writes; defaults per row.
     func testRowWrites() {
         var l = drumLines()[0]
-        XCTAssertEqual((0...4).map { euclideousFillPoolRowDefault(row: $0) }, [50, 48, 45, 41, 49])
-        XCTAssertEqual((0...4).map { euclideousFillPoolRowNote(l, row: $0) }, [50, 48, 45, 41, 49])
-        euclideousFillPoolSetNote(&l, row: 2, note: 62); euclideousFillPoolSetNote(&l, row: 4, note: 300)
-        XCTAssertEqual(l.fillPoolResolved, [50, 48, 62, 41]); XCTAssertEqual(l.fillLandNoteResolved, 127, "clamped 0…127")
+        XCTAssertEqual((0...4).map { euclideousFillPoolRowDefault(row: $0, kit: K) }, [36, 37, 38, 39, 49], "a slot's default is what the kit gives it")
+        XCTAssertEqual((0...4).map { euclideousFillPoolRowNote(l, row: $0, kit: K) }, [50, 48, 45, 41, 49])
+        euclideousFillPoolSetNote(&l, row: 2, note: 62, kit: K); euclideousFillPoolSetNote(&l, row: 4, note: 300, kit: K)
+        XCTAssertEqual(l.fillPoolResolved(kit: K), [50, 48, 62, 41]); XCTAssertEqual(l.fillLandNoteResolved, 127, "clamped 0…127")
         XCTAssertNil(l.fillPoolSource); XCTAssertNil(l.fillPoolLit)
         euclideousFillPoolSetSource(&l, row: 2, source: .drum); euclideousFillPoolSetSource(&l, row: 4, source: .drum)
         XCTAssertEqual(l.fillPoolSourceResolved, [.kit, .kit, .drum, .kit]); XCTAssertEqual(l.fillLandSourceResolved, .drum)
-        XCTAssertEqual(l.fillPoolResolved, [50, 48, 62, 41], "§1.3: changing a slot's side never changes its note")
+        XCTAssertEqual(l.fillPoolResolved(kit: K), [50, 48, 62, 41], "§1.3: changing a slot's side never changes its note")
         XCTAssertEqual(euclideousFillPoolRowSource(l, row: 2), .drum); XCTAssertEqual(euclideousFillPoolRowSource(l, row: 0), .kit)
         XCTAssertEqual(euclideousFillSourceAccent(l, source: .drum), l.drumVelAccentResolved); XCTAssertEqual(euclideousFillSourceAccent(l, source: .kit), l.kitVelAccentResolved)
     }
@@ -201,15 +207,16 @@ final class FillPoolTests: XCTestCase {
         XCTAssertFalse(euclideousFillPoolRowOffTemplate(L, lane: 0, row: 4), "49 is on it")
         XCTAssertEqual(euclideousFillPoolStepNote(L, lane: 0, row: 1, from: 48, up: true), 49); XCTAssertEqual(euclideousFillPoolStepNote(L, lane: 0, row: 1, from: 48, up: false), 46)
         // switching the template (or the side) never changes a stored note
-        var S = L; euclideousFillPoolSetNote(&S[0], row: 0, note: 67)
+        var S = L; euclideousFillPoolSetNote(&S[0], row: 0, note: 67, kit: K)
         S = euclideousDrumChooseKitTemplate(S, lane: 0, id: "tr909", half: 1); S = euclideousDrumChooseTemplate(S, lane: 0, id: "gm")
-        XCTAssertEqual(S[0].fillPoolResolved, [67, 48, 45, 41]); XCTAssertEqual(S[0].fillLandNoteResolved, 49)
+        XCTAssertEqual(S[0].fillPoolResolved(kit: K), [67, 48, 45, 41]); XCTAssertEqual(S[0].fillLandNoteResolved, 49)
         XCTAssertTrue(euclideousFillPoolRowOffTemplate(S, lane: 0, row: 0), "67 was set before the template changed ⇒ it shows as off-template")
         euclideousFillPoolSetSource(&S[0], row: 0, source: .drum)
-        XCTAssertEqual(S[0].fillPoolResolved[0], 67, "§4.5 changing a row's side keeps its note")
+        XCTAssertEqual(S[0].fillPoolResolved(kit: K)[0], 67, "§4.5 changing a row's side keeps its note")
         XCTAssertEqual(euclideousFillPoolRowOffTemplate(S, lane: 0, row: 0), !euclideousDrumTemplateNotes(id: "gm")!.contains(67))
         // no row's default is ever remapped onto the template: a default that the template lacks simply reads off-template
-        for row in 0...4 { XCTAssertEqual(euclideousFillPoolRowNote(L[0], row: row), euclideousFillPoolRowDefault(row: row)) }
+        var F = L[0]; F.fillPool = nil   // following: every row reads its default
+        for row in 0...4 { XCTAssertEqual(euclideousFillPoolRowNote(F, row: row, kit: K), euclideousFillPoolRowDefault(row: row, kit: K)) }
     }
 
     // §4.4 — the drag: one template note per 16 pt, up raises; an off-template start snaps by direction first; the KIT tab's selector keeps its 12.
@@ -230,5 +237,54 @@ final class FillPoolTests: XCTestCase {
         // a DRUM-side row reads the DRUM template instead
         euclideousFillPoolSetSource(&L[0], row: 0, source: .drum)
         XCTAssertEqual(euclideousFillPoolScrubNote(L, lane: 0, row: 0, startNote: 50, startY: 100, y: 100 - 16), 51, "DRUM side: ALL NOTES here")
+    }
+
+    // MARK: - FILL POOL FOLLOWS THE KIT (Paul 2026-12-12)
+
+    /// The pool a kit gives: its lowest ranks, each note once, the first four; fewer than four different notes repeat in order.
+    func testThePoolAKitGives() {
+        XCTAssertEqual(euclideousFillPoolFromKit([36, 37, 38, 39, 40, 41, 42, 43]), [36, 37, 38, 39])
+        XCTAssertEqual(euclideousFillPoolFromKit([36, 36, 38, 36, 38, 42, 46, 49]), [36, 38, 42, 46], "repeats dropped, rank order kept")
+        XCTAssertEqual(euclideousFillPoolFromKit([50, 41, 48, 45, 60, 61, 62, 63]), [50, 41, 48, 45], "rank order, not pitch order")
+        XCTAssertEqual(euclideousFillPoolFromKit([36, 38, 36, 38, 36, 38, 36, 38]), [36, 38, 36, 38], "two notes repeat in order")
+        XCTAssertEqual(euclideousFillPoolFromKit([42, 42, 42, 42, 42, 42, 42, 42]), [42, 42, 42, 42])
+        XCTAssertEqual(euclideousFillPoolFromKit([200, 1, 2, 3]), [127, 1, 2, 3], "clamped; a short kit is read as far as it goes")
+        XCTAssertEqual(euclideousFillPoolFromKit([]), [50, 48, 45, 41], "no kit at all ⇒ the old fixed pool")
+    }
+
+    /// An untouched pool follows the lane's kit through every way the kit changes; a hand-set note stops it; resetting every slot resumes it.
+    func testThePoolFollowsTheKitUntilANoteIsSetByHand() {
+        var L = drumLines(); for i in L.indices { L[i].fillPool = nil }
+        func pool(_ lines: [EuclidLine], _ lane: Int = 0) -> [Int] { euclideousFillPoolNotes(lines, lane: lane).map { Int($0) } }
+        func kit(_ lines: [EuclidLine], _ lane: Int = 0) -> [UInt8] { euclideousDrumEffectiveKit(lines, lane: lane) }
+        XCTAssertEqual(pool(L), [36, 37, 38, 39], "the default kit's lowest four")
+        // a kit note edited on the POOL tab: the fill follows at once (nothing is stored)
+        var E = L; E[0].drumPool = [60, 37, 38, 39, 40, 41, 42, 43]
+        XCTAssertEqual(pool(E), [60, 37, 38, 39]); XCTAssertNil(E[0].fillPool)
+        E[0].drumPool = [60, 60, 60, 39, 40, 41, 42, 43]
+        XCTAssertEqual(pool(E), [60, 39, 40, 41], "repeated ranks are skipped, so the next rank up joins")
+        // a kit template chosen for the lane: the fill reads the new kit
+        let T = euclideousDrumChooseKitTemplate(L, lane: 0, id: "tr909", half: 1)
+        XCTAssertEqual(pool(T).map { UInt8($0) }, euclideousFillPoolFromKit(kit(T))); XCTAssertNotEqual(kit(T), kit(L))
+        // every lane reads ITS OWN effective kit (a lane following or linked to another reads that kit)
+        for lane in 0..<4 { XCTAssertEqual(pool(T, lane).map { UInt8($0) }, euclideousFillPoolFromKit(kit(T, lane)), "lane \(lane + 1)") }
+        // a hand-set note stores the whole pool as it reads now ⇒ later kit edits leave all four alone
+        var H = E; euclideousFillPoolSetNote(&H[0], row: 1, note: 72, kit: kit(H))
+        XCTAssertEqual(H[0].fillPool, [60, 72, 40, 41]); XCTAssertFalse(H[0].fillPoolFollowsKit)
+        H[0].drumPool = [30, 31, 32, 33, 34, 35, 36, 37]
+        XCTAssertEqual(pool(H), [60, 72, 40, 41], "a hand-set pool is kept when the kit changes")
+        H = euclideousDrumChooseKitTemplate(H, lane: 0, id: "tr909", half: 1)
+        XCTAssertEqual(pool(H), [60, 72, 40, 41], "and when its template changes")
+        // the double-tap reset puts a slot on what the kit gives it; with every slot there, the pool follows again
+        var R = E; euclideousFillPoolSetNote(&R[0], row: 1, note: 72, kit: kit(R))
+        euclideousFillPoolSetNote(&R[0], row: 1, note: euclideousFillPoolRowDefault(row: 1, kit: kit(R)), kit: kit(R))
+        XCTAssertNil(R[0].fillPool, "back on the kit's notes ⇒ nothing stored"); XCTAssertTrue(R[0].fillPoolFollowsKit)
+        R[0].drumPool = [30, 31, 32, 33, 34, 35, 36, 37]; XCTAssertEqual(pool(R), [30, 31, 32, 33])
+        // a side or on/off change, and a LAND edit, never stop the pool following
+        var S = E; euclideousFillPoolSetSource(&S[0], row: 0, source: .drum); euclideousFillPoolToggle(&S[0], row: 2); euclideousFillPoolSetNote(&S[0], row: 4, note: 55, kit: kit(S))
+        XCTAssertNil(S[0].fillPool); XCTAssertEqual(S[0].fillLandNoteResolved, 55)
+        // save and reload: a following pool stays unstored, a hand-set one stays as set
+        let back = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(E[0])); XCTAssertNil(back.fillPool)
+        let backH = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(H[0])); XCTAssertEqual(backH.fillPool, [60, 72, 40, 41])
     }
 }

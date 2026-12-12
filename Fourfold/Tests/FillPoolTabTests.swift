@@ -5,11 +5,15 @@
 import XCTest
 
 final class FillPoolTabTests: XCTestCase {
+    /// FILL POOL FOLLOWS THE KIT (2026-12-12): the default kit (lane 1, no template) these tests read the pool against, and the
+    /// ferry\'s canvas pool, set BY HAND on the test lanes so the fill mechanics below keep their 50 48 45 41.
+    private let K = euclideousDrumPoolDefault(lane: 0)
+    private static let canvasPool: [UInt8] = [50, 48, 45, 41]
 
     private typealias M = EuclideousFillPoolMetrics
     /// Every layout a lane card is drawn in: both references, the larger iPads, and Compact (name, content width, content height).
     private var areas: [(String, CGFloat, CGFloat)] { DrumKitTabCardTests.cardAreas() }
-    private func drumLines(_ n: Int = 4) -> [EuclidLine] { (0..<n).map { _ in var l = EuclidLine(); l.laneMode = .drum; l.ensureKitWalk(); return l } }
+    private func drumLines(_ n: Int = 4) -> [EuclidLine] { (0..<n).map { _ in var l = EuclidLine(); l.laneMode = .drum; l.ensureKitWalk(); l.fillPool = Self.canvasPool; return l } }
     private func inside(_ r: CGRect, _ box: CGSize, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertGreaterThanOrEqual(r.minX, -1e-9, what, file: file, line: line); XCTAssertGreaterThanOrEqual(r.minY, -1e-9, what, file: file, line: line)
         XCTAssertLessThanOrEqual(r.maxX, box.width + 1e-9, what, file: file, line: line); XCTAssertLessThanOrEqual(r.maxY, box.height + 1e-9, what, file: file, line: line)
@@ -171,10 +175,11 @@ final class FillPoolTabTests: XCTestCase {
         XCTAssertEqual((0...4).map { euclideousFillPoolScrubNote(L, lane: 0, row: 0, startNote: 50, startY: 200, y: 200 + CGFloat($0) * 16) }, [50, 49, 46, 43, 42])
         // the write is the row's note alone (one field ⇒ one undo step); the double-tap's target is the row's default, shown off-template if the template lacks it
         for row in 0...4 {
-            var l = L[0]; euclideousFillPoolSetNote(&l, row: row, note: 75)
-            XCTAssertEqual(euclideousFillPoolRowNote(l, row: row), 75)
-            var back = l; euclideousFillPoolSetNote(&back, row: row, note: euclideousFillPoolRowDefault(row: row))
-            XCTAssertEqual((0...4).map { euclideousFillPoolRowNote(back, row: $0) }, [50, 48, 45, 41, 49], "row \(row): double-tap ⇒ its default")
+            var l = L[0]; euclideousFillPoolSetNote(&l, row: row, note: 75, kit: K)
+            XCTAssertEqual(euclideousFillPoolRowNote(l, row: row, kit: K), 75)
+            var back = l; euclideousFillPoolSetNote(&back, row: row, note: euclideousFillPoolRowDefault(row: row, kit: K), kit: K)
+            var want = [50, 48, 45, 41, 49]; want[row] = euclideousFillPoolRowDefault(row: row, kit: K)
+            XCTAssertEqual((0...4).map { euclideousFillPoolRowNote(back, row: $0, kit: K) }, want, "row \(row): double-tap ⇒ its default (a slot: what the kit gives it)")
             XCTAssertEqual(back.fillPoolSourceResolved, l.fillPoolSourceResolved); XCTAssertEqual(back.fillPoolLitResolved, l.fillPoolLitResolved)
         }
         XCTAssertEqual((0...4).map { euclideousFillPoolRowOffTemplate(L, lane: 0, row: $0) }, [false, true, true, true, false], "48, 45 and 41 aren't VOLCA BEATS notes: they show as off-template, never remapped")
