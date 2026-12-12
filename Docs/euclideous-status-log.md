@@ -13572,3 +13572,30 @@ On DRUM lanes the FILL tab's DRUMS (MAIN · 2ND · 3RD) and 3RD give way to a PO
   classes (RouterTests, PortsStressTests, PresetGoldenTests, InputsGoldenTests, RhythmDirectionHuntTests, RiffDirectionHuntTests,
   DirectionDisplayTests): 355 tests, 0 failures (6,761 s). After rebasing onto ONE MUTED RULE (`c39799bc`): the iOS build and the fill pool,
   emitter-token, MIX panel and undo-audit classes again: 112 tests, 0 failures.
+## KIT GRID PLAY (ferry ratified by Paul 2026-12-12, from his iPad screenshot) — branch `feature/kit-grid-play`
+Findings (0.1 a–g): `Docs/kit-grid-play-findings.md`. Paul's plan-mode answers: §3.7 stays as built (edits apply AT ONCE — no next-pass latch);
+the SHIFT badge moves left of the MAX chip.
+- **§1 the pass.** Every DRUM path calls the one builder with no roles: the Router's second drum and FILL 2ND, the mute-roll ghost kit, the display
+  note, the kit pass length (RESETS tile) and the pop-up's pass. A drum lit in two ranks plays twice per pass, placed by ORDER. Nothing de-duplicated
+  notes between the lit ranks and the pass (addPitch merges per bus within ONE hit only), so nothing was removed. `drumRole`/`drumRepeat` stay stored
+  and decodable; nothing reads or writes them on a DRUM lane. **Deleted:** `EuclideousKitSnap.drumRoleWord/drumRepeatWord` + their bake (dead).
+- **§3 MAX.** `EuclidLine.kitMax` (1…8, nil ⇒ 8 = ALL) and `kitLitOrder` (oldest first), additive Optionals, main-thread only (the engine reads
+  `drumPoolLit`). `kitLitOrderResolved(lit:)` keeps the stored order for the ranks lit now, then appends any other lit rank low to high (so §3.6's
+  decode rule and any whole-state write — undo, a template default — stay consistent). The ONE lit writer `euclideousDrumToggleLit` applies §3.2
+  (cap ⇒ drop the oldest in the same edit; KIT GRID STARTS KIT kept); `euclideousKitSetMax` applies §3.3; `euclideousKitNextToDrop` is §3.4.
+  §3.5: no bulk lit writer exists (APPLY TO ALL is gone, LANE n links / templates write the pool only, no preset stores lit) — reported.
+- **§2/§4 the KIT card.** Plain "RANKS" label on DRUM lanes (the pop-up never shows on a DRUM lane, even left open across a mode switch); no rank bar
+  (its 4 pt kept); 8.3's duplicate dim withdrawn; next to drop = lit fill + border at 55 % (`nextToDropOpacity`). MAX chip trailing the ORDER row:
+  50.28 wide (6 + "MAX" 6.5 pt + 6 + "ALL" 11 pt + 6), the ORDER chip's 23 height / 4 radius; DELAY's drag (16 pt/step, up raises, one undo step per
+  drag), 1–8 with 8 = ALL, double tap = ALL; 42 % only with the second drum off. Frames: 360.67×233 → MAX x 310.39, SHIFT x 234.39 ("+" ends 158.35),
+  y 203.5 h 23; 367×233.67 → MAX x 316.72, SHIFT x 240.72 ("+" ends 159.74). Every device layout in `KitCardRowsTests`.
+- **§5 sounding by rank.** Root cause of same-note cells lighting together: DRUM POOL amd 1 keyed the look on PITCH (the feed's `rank` is the ladder
+  rung). Now `NoteRollRecord.kitRank` (the record's padding byte, stride still 24) / `NoteRollNote.kitRank` carry the pass entry's kit rank — set only
+  where the normal second drum strikes (`secondDrumSlot + 1`, no ALT NOTE), carried on its deferred flam/roll/ratchet tails; 0 for main, FILL 2ND, hold
+  preview. `euclideousKitRankSounding` / `euclideousKitRankMatching` (StackGrid.swift) drive the KIT grid and RANKS tiles; the matching outline is
+  1.5 pt #F2F4F7 @45 % (`matchStroke/matchAlpha/matchW`), replacing the unlit cell's lane border while it shows.
+- **§6 VoiceOver.** MAX "Maximum ranks" adjustable, "4" / "all"; RANKS a static label; tiles and KIT cells "on"/"off" (as built — the ferry's
+  "lit/unlit/sounding" differs from source) + ", next to drop"; tiles read no role.
+- **Proofs.** `KitGridPlayTests` (15: §7 tests 1–9 and 14–17, the 0.1(d) reproduction, a real-Router feed test, a mid-run cap drop with no hung
+  note), `KitCardRowsTests` (tests 10–13 incl. the MAX / SHIFT frames at both references and 8 devices), the role tests re-pinned
+  (`RankRolesRepeatTests`, `MuteRollDrumGhostTests.testStoredDrumRolesAreIgnoredByTheRouter`), 38 related classes (384 tests) green, iOS build green.

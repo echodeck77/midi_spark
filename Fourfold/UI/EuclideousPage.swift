@@ -2082,7 +2082,7 @@ struct EuclideousPage: View {
                     playAsPopupCard(t, box: box).zIndex(5)
                 }
                 // PLAY AS ROWS amend 1 (2026-11-13) §A3: the REPEAT pop-up — card-body scoped over the tapped lane, no dark scrim (nothing under it moves); a tap outside closes it.
-                if let lane = notesRepeatPopup {
+                if let lane = notesRepeatPopup, !(lane < lines.count && lines[lane].laneModeResolved == .drum) {   // KIT GRID PLAY §2.1: never on a DRUM lane (e.g. left open across a mode switch)
                     Color.clear.contentShape(Rectangle()).ignoresSafeArea().onTapGesture { notesRepeatPopup = nil }.zIndex(4)
                     notesRepeatPopupCard(lane, page: pageGeometry(box).page).zIndex(5)
                 }

@@ -2641,7 +2641,16 @@ Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-fin
 - **§2.5 next-pass latch (DECIDE, Paul).** Role / REPEAT edits reshape the CURRENT pass at once on both lane modes, because passes are replayed from the origin with nothing stored (invariant 2). A true next-pass latch would need a sanctioned render-thread accumulator. Kept as built until Paul says otherwise.
 - **C1.1 (DECIDE, Paul).** On MELODIC lanes the RANKS label stays static and a tile tap opens the pop-up (amend 3 follow-up). On DRUM lanes the label is the button and tiles toggle (§8.1/§8.5). The two modes now differ; unify only if Paul asks.
 - **Dead drum rows.** `swapPills`, `countRow`, `swapBox`, `drumStackRanksRow`/`drumRankCell` (and the older `swapRow`, `ladderRow`, `drumPool*Row`) are compiled but unmounted. Delete with the other dead-source DECIDE.
-- **Sounding by pitch.** Duplicate kit notes light both RANKS tiles (the duplicate tile is dimmed 40 %, §8.3). Matching by rank would need the rank in the drum note feed.
+- [x] **Sounding by pitch** — FIXED by KIT GRID PLAY §5 (2026-12-12): the feed carries the kit rank; same-note ranks get the matching outline.
+- **(KIT GRID PLAY) §2.5 / §3.7 on DRUM lanes** — DECIDED by Paul 2026-12-12: lit edits and MAX drops apply AT ONCE (no next-pass latch).
+
+## KIT GRID PLAY (2026-12-12, branch `feature/kit-grid-play`; findings `Docs/kit-grid-play-findings.md`) — open follow-ups
+- [ ] DEVICE: the four §9 lines in `Docs/euclideous-device-verification-debt.md` (playing feel at MAX 3 / MAX 1, next-to-drop legibility, matching outline vs sounding, a hat spread through the kit).
+- [ ] DEVICE: the MAX chip's double tap (→ ALL) beside its drag (DELAY's gesture) — check a double tap doesn't also nudge the value.
+- **Dead after this ferry (kept, DECIDE with the other dead-source delete):** `euclideousDrumRankDuplicate`, `EuclideousKitCardLook.duplicateOpacity`, the
+  DRUM branch of the RANKS pop-up (`euclideousDrumRanksPopupCellTap`, unreachable), `euclideousStackSounding(drumSecondPitch:)` (read only by the unmounted
+  `drumStackRanksRow`), `EuclidLine.drumRole` / `drumRepeat` (decode + round-trip only).
+- **VoiceOver values** stay "on"/"off" as built (the ferry text said "lit"/"unlit"/"sounding"); ", next to drop" is added. Say if the words should change.
 
 ## RESETS IN DRUM MODE — plan drafted 2026-12-11 (`Docs/PLAN-resets-drum-mode.md`)
 REVISION 2: D1 = KIT independent of RHYTHM (WITH RHYTHM opt-in); D2 = DRUM lanes only (ratified); D3 superseded — DRUM and MELODIC resets stored separately (§2.0).
