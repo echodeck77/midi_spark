@@ -13497,6 +13497,7 @@ Paul: "Wouldn't rhythm make more sense to be separate from kit? D2 yes. … Shou
 - **Proofs:** `EmitterTokenTests` (toggle re-pinned + `testAnOutputShowsMutedOnlyWhenEveryCellIsCleared`), `MixPanelV2Tests`; iOS build. No engine change ⇒ no golden / full suite.
 - **Left as found (reported to Paul, not asked for):** TEST / audition with a partial pattern is judged at the parked beat; alt-only or hold-dimmed routed-muted
   circles compound to ≈19 % lane colour; routed-muted is the one routing look still lane-coloured after STYLE PASS 1; KIT HOLD ignores MUTE; the hidden per-lane mute.
+
 ## FILL POOL (ferry, Paul 2026-12-12; branch `feature/fill-pool`)
 Ferry text (raw, with Paul's two answers): `Docs/ferry-fill-pool.md`. Findings (§0.1 a–g, with the cause of the 3RD field's "•••"): `Docs/fill-pool-findings.md`.
 On DRUM lanes the FILL tab's DRUMS (MAIN · 2ND · 3RD) and 3RD give way to a POOL of four fill drums and a LAND drum, each a note and a side
@@ -13561,3 +13562,9 @@ On DRUM lanes the FILL tab's DRUMS (MAIN · 2ND · 3RD) and 3RD give way to a PO
   the lamp, velocity / gate / SWELL / no trim, LAND, the kit lining up after a ×4 BUILD bar, a side switched mid-run, part solo, the bar
   cells == the engine over ORDER × HITS × lit × side × CURVE × CHANCE), `FillPoolTabTests` (frames at ten layouts, looks, the pop-up, the
   selector, the six rows, VoiceOver). UI: `FourfoldScreenshotTests.testTheDrumFillTabAndThePoolPopup`.
+- **Engine proofs (2026-12-12).** Golden IDENTICAL (98 lines, 91 event lists); `--golden --octaves-keep` against golden-keep IDENTICAL; Release
+  `--alloc` PASS — 0 allocations in 62 documents, with a new audit document `(default) DRUM FILL POOL` (four DRUM lanes filling from their
+  pools, both sides, every ORDER, LAND, ROLL, RUSH: 11,648 events, 0 allocations — the audit had no DRUM lane before).
+- **Looked at** on the iPad Pro 11-inch simulator, landscape and portrait: the tab's row 3 / row 4, a slot switched off, LAND on, the six-row
+  cells, the pop-up with a row moved to DRUM and a note stepped. Seen: an unlit slot tile (#22242A) is all but invisible on the tile's own
+  ground (#22252C) — the ferry's value, left as specified (device debt).
