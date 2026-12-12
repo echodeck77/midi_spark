@@ -4791,6 +4791,25 @@ func reelDroppedPassesNotice(passNumbers: [Int]) -> String? {
 
 // ── layout ladder ───────────────────────────────────────────────────────────────────────────────────
 
+/// The FOURFOLD mark — TILT (ratified 2026-12-12, replaces Canon; the rules are Design/Brand/README.md): the closed paper fortune teller tipped
+/// towards the viewer, four pockets (one per lane: 1 back left, 2 back right, 3 front left, 4 front right), each a lit face and a shadow face.
+/// These are `Design/Brand/fourfold-mark.svg`'s eight triangles, in its order and its own 983.23 × 802.49 space — `AppIconTests` reads that file
+/// and compares, so the mark the app draws cannot drift from the brand folder's. The fold gaps are in the coordinates (each face is inset).
+enum FourfoldTiltMark {
+    struct Face: Equatable { let lane: Int; let hex: UInt32; let points: [CGPoint] }
+    static let size = CGSize(width: 983.23, height: 802.49)
+    static var aspect: CGFloat { size.width / size.height }
+    static let faces: [Face] = [
+        Face(lane: 1, hex: 0xB84444, points: [CGPoint(x: 32.97, y: 7.42), CGPoint(x: 487.89, y: 223.51), CGPoint(x: 487.89, y: 135.60)]),
+        Face(lane: 1, hex: 0xEA5656, points: [CGPoint(x: 0.00, y: 0.00), CGPoint(x: 193.24, y: 373.56), CGPoint(x: 483.10, y: 229.47)]),
+        Face(lane: 2, hex: 0x56B9EA, points: [CGPoint(x: 950.26, y: 7.42), CGPoint(x: 495.34, y: 135.60), CGPoint(x: 495.34, y: 223.51)]),
+        Face(lane: 2, hex: 0x204557, points: [CGPoint(x: 983.23, y: 0.00), CGPoint(x: 500.13, y: 229.47), CGPoint(x: 789.99, y: 373.56)]),
+        Face(lane: 3, hex: 0xF4CA61, points: [CGPoint(x: 6.21, y: 788.36), CGPoint(x: 476.80, y: 240.92), CGPoint(x: 194.45, y: 381.28)]),
+        Face(lane: 3, hex: 0x614D1A, points: [CGPoint(x: 3.88, y: 802.49), CGPoint(x: 487.89, y: 621.69), CGPoint(x: 487.89, y: 239.44)]),
+        Face(lane: 4, hex: 0x38572E, points: [CGPoint(x: 977.02, y: 788.36), CGPoint(x: 788.79, y: 381.28), CGPoint(x: 506.43, y: 240.92)]),
+        Face(lane: 4, hex: 0x568546, points: [CGPoint(x: 979.35, y: 802.49), CGPoint(x: 495.34, y: 239.44), CGPoint(x: 495.34, y: 621.69)]),
+    ]
+}
 enum EuclideousHeaderMetrics {
     static let sp4: CGFloat = 4, sp8: CGFloat = 8, sp16: CGFloat = 16
     static let rowH: CGFloat = 44
@@ -4799,6 +4818,10 @@ enum EuclideousHeaderMetrics {
     static var topMargin: CGFloat { centreLineY - rowH / 2 }
     static let target: CGFloat = 44, compactTarget: CGFloat = 36
     static let markSize: CGFloat = 13
+    /// TILT MARK (Paul 2026-12-12): the header draws the brand's Tilt mark at the slot's height (13 — about 1.6 × the wordmark's cap height; the
+    /// brand's horizontal lockup asks 1.5 ×), so it is 1.225 × as wide (15.93). The SLOT stays `markSize` wide — every header frame is as it was —
+    /// and the mark's extra 2.93 lies in the 8 gap before the wordmark (5.07 left, close to the lockup's 0.45 × the mark's height).
+    static var markDrawnWidth: CGFloat { markSize * FourfoldTiltMark.aspect }
     static let monoAdvance: CGFloat = 0.6          // em — the page's monospaced advance estimate
     static let wordmarkChars = 8, wordmarkSize: CGFloat = 11, wordmarkTracking: CGFloat = 0.16
     static let segmentWidths: [CGFloat] = [66, 70, 40]

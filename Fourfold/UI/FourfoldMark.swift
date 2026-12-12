@@ -1,5 +1,5 @@
 //  FourfoldMark.swift
-//  The FOURFOLD mark in the header, the lanes' on-screen colours, and the toggle-trait helper the page's buttons share.
+//  The FOURFOLD mark in the header (the brand's Tilt mark), the lanes' on-screen colours, and the toggle-trait helper the page's buttons share.
 //  (This file held the header's output rings until THE NINE PORTS, 2026-10-26 — a note's port is fixed by its lane and layer, so there is nothing to toggle there.)
 //
 //  SwiftUI-only on purpose (GridUI seam rule: no UIKit, no AU frameworks), like `WalkTagPainter.swift`.
@@ -7,22 +7,27 @@
 import SwiftUI
 
 enum EuclideousRingPalette {
-    /// The lanes' own on-screen colours (lane 1 top-left … lane 4 bottom-right) — the FOURFOLD mark's four squares.
+    /// The lanes' own on-screen colours (lane 1 top-left … lane 4 bottom-right) — the settings sheet's lane colours (they were the old four-square mark's too).
     static let laneMark: [Color] = [Color(hex: 0xF25959), Color(hex: 0x59BFF2), Color(hex: 0xF2BF40), Color(hex: 0x8CD973)]
 }
 
-/// The FOURFOLD mark: 13 × 13, four 5.5pt squares (radius 1.5) with 2pt gutters, in the lanes' own on-screen order
-/// (top-left red, top-right blue, bottom-left amber, bottom-right green).
+/// The FOURFOLD mark in the header — TILT (Paul 2026-12-12: "every fourfold logo … updated to the latest design"; it was four 5.5 pt lane-colour
+/// squares): the brand mark's eight faces (`FourfoldTiltMark`, = Design/Brand/fourfold-mark.svg) scaled to the header slot's height. The view keeps
+/// the slot's 13 × 13 layout frame, so the header's frames are unchanged; the mark is 1.225 × as wide and its extra width lies in the gap before the wordmark.
 struct FourfoldMark: View {
     var body: some View {
-        Canvas { ctx, _ in
-            let s: CGFloat = 5.5, g: CGFloat = 2
-            let origins = [CGPoint(x: 0, y: 0), CGPoint(x: s + g, y: 0), CGPoint(x: 0, y: s + g), CGPoint(x: s + g, y: s + g)]
-            for (i, o) in origins.enumerated() {
-                ctx.fill(Path(roundedRect: CGRect(x: o.x, y: o.y, width: s, height: s), cornerRadius: 1.5), with: .color(EuclideousRingPalette.laneMark[i]))
+        let h = EuclideousHeaderMetrics.markSize, w = EuclideousHeaderMetrics.markDrawnWidth
+        Canvas { ctx, size in
+            let k = size.height / FourfoldTiltMark.size.height
+            for face in FourfoldTiltMark.faces {
+                var p = Path()
+                p.addLines(face.points.map { CGPoint(x: $0.x * k, y: $0.y * k) })
+                p.closeSubpath()
+                ctx.fill(p, with: .color(Color(hex: face.hex)))
             }
         }
-        .frame(width: EuclideousHeaderMetrics.markSize, height: EuclideousHeaderMetrics.markSize)
+        .frame(width: w, height: h)
+        .frame(width: h, height: h, alignment: .leading)   // the slot: the header lays out 13 × 13, as before
         .accessibilityHidden(true)
     }
 }

@@ -13722,3 +13722,16 @@ instead showing all 8 options, and default it to 3."
   One hold per lane, shared with the KIT card's selectors (`drumHoldSel`, the pop-up's rows are 20 + row there).
 - A KIT-side row previews on the KIT part whether or not PLAY KIT reads on (as every hold ignores PLAY DRUM / PLAY KIT).
 - Proof: `DrumHoldEngineTests.testFillPoolHoldPlaysEveryStepOnItsSide`. Golden / `--octaves-keep` / Release `--alloc` / full suite: see the commit.
+
+
+## TILT MARK IN THE HEADER (Paul 2026-12-12, branch `feature/header-tilt-mark`)
+Paul: "Please ensure that every fourfold logo has been updated to the latest design."
+- **Audit — where a Fourfold logo is drawn:** the app icon and the AU extension's 13-size set (Tilt since BRAND — TILT MARK, checked again: byte-equal
+  to `Design/Brand`'s master), the brand folder itself, and **the header's mark**, which still drew the pre-brand four lane-colour squares.
+  Nothing else: no launch-screen image (`UILaunchScreen: {}`), no logo in the guide, the settings sheet or the preset browser.
+- **The header mark is Tilt:** `FourfoldTiltMark` (Derivations.swift) holds `fourfold-mark.svg`'s eight triangles in its viewBox;
+  `FourfoldMark` (UI/FourfoldMark.swift) paints them at the slot's height (13 → 15.93 wide). The slot's layout frame stays 13 × 13, so no header
+  frame moved; the extra 2.93 lies in the 8 gap before the wordmark. `AppIconTests.testTheHeaderMarkIsTheBrandFoldersTiltMark` parses the SVG and
+  compares (faces, colours, order, viewBox). The wordmark stays live text (system monospaced heavy, 0.16 em), as before.
+- Guide: the five pictures that show the header re-shot (overview, overview-drum, header, header-drum, harmony).
+- Left alone (not Fourfold's logo, or history): 8x8 State's icon (`App/Assets.xcassets`), the design mockups under `Docs/*.html`, old status-log text.

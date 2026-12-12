@@ -73,6 +73,34 @@ final class AppIconTests: XCTestCase {
         XCTAssertEqual(au, master, "the extension's 1024 is the brand master — run Scripts/make-fourfold-icons.sh")
     }
 
+    /// TILT MARK (Paul 2026-12-12): the mark the app's header draws IS the brand folder's — the same eight triangles, colours and order as
+    /// Design/Brand/fourfold-mark.svg, in its viewBox — and the header draws it (not the four squares it showed until then) in the unchanged 13 slot.
+    func testTheHeaderMarkIsTheBrandFoldersTiltMark() throws {
+        let svg = try String(contentsOf: repo.appendingPathComponent("Design/Brand/fourfold-mark.svg"), encoding: .utf8)
+        XCTAssertTrue(svg.contains("viewBox=\"0 0 983.23 802.49\""), "the brand file's viewBox")
+        XCTAssertEqual(FourfoldTiltMark.size.width, 983.23, accuracy: 1e-9); XCTAssertEqual(FourfoldTiltMark.size.height, 802.49, accuracy: 1e-9)
+        let re = try NSRegularExpression(pattern: ##"<path fill="#([0-9A-Fa-f]{6})" d="M([0-9.]+) ([0-9.]+) L([0-9.]+) ([0-9.]+) L([0-9.]+) ([0-9.]+) Z"/>"##)
+        let ns = svg as NSString
+        let found: [(hex: UInt32, pts: [CGPoint])] = re.matches(in: svg, range: NSRange(location: 0, length: ns.length)).map { m in
+            let n = (2...7).map { Double(ns.substring(with: m.range(at: $0)))! }
+            return (UInt32(ns.substring(with: m.range(at: 1)), radix: 16)!, [CGPoint(x: n[0], y: n[1]), CGPoint(x: n[2], y: n[3]), CGPoint(x: n[4], y: n[5])])
+        }
+        XCTAssertEqual(found.count, 8, "eight faces in the brand file"); XCTAssertEqual(FourfoldTiltMark.faces.count, 8)
+        for (i, f) in FourfoldTiltMark.faces.enumerated() where i < found.count {
+            XCTAssertEqual(f.hex, found[i].hex, "face \(i) colour")
+            for (a, b) in zip(f.points, found[i].pts) { XCTAssertEqual(a.x, b.x, accuracy: 1e-9, "face \(i)"); XCTAssertEqual(a.y, b.y, accuracy: 1e-9, "face \(i)") }
+            XCTAssertEqual(f.lane, i / 2 + 1, "two faces a lane, lanes 1 … 4 in order")
+        }
+        XCTAssertEqual(FourfoldTiltMark.aspect, 1.225, accuracy: 0.001)
+        XCTAssertEqual(EuclideousHeaderMetrics.markSize, 13); XCTAssertEqual(EuclideousHeaderMetrics.markDrawnWidth, 15.93, accuracy: 0.01)
+        XCTAssertLessThan(EuclideousHeaderMetrics.markDrawnWidth - EuclideousHeaderMetrics.markSize, EuclideousHeaderMetrics.sp8 - 4, "the mark's extra width stays well inside the gap before the wordmark")
+        let view = try String(contentsOf: repo.appendingPathComponent("Fourfold/UI/FourfoldMark.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains("for face in FourfoldTiltMark.faces"), "the header's mark draws the brand faces")
+        XCTAssertFalse(view.contains("roundedRect"), "the four squares are gone")
+        let page = try String(contentsOf: repo.appendingPathComponent("Fourfold/UI/EuclideousPage.swift"), encoding: .utf8)
+        XCTAssertTrue(page.contains("FourfoldMark()"), "the header shows the mark")
+    }
+
     func testTheExtensionsHandMaintainedPlistDoesNotOverrideTheIcon() throws {
         let plist = try String(contentsOf: repo.appendingPathComponent("Fourfold/AU/Info.plist"), encoding: .utf8)
         XCTAssertFalse(plist.contains("CFBundleIcons"), "the build merges CFBundleIcons from the asset catalog; a hand-written one would fight it")

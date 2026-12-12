@@ -53,4 +53,6 @@ Background fill `#15161A`, set in Icon Composer, not a layer. One group per lane
 
 `fourfold-icon-1024.png` here is the ONE master. After replacing it, run `sh Scripts/make-fourfold-icons.sh` from the repo root: it copies the master into the app's icon set (`Fourfold/App/Assets.xcassets`) and regenerates the AU extension's 13-size set (`Fourfold/AU/AUAssets.xcassets`), which a host such as AUM needs. `AppIconTests` checks the sizes, the missing alpha channel and that both copies match the master. No Icon Composer `.icon` file exists yet; the layer files are kept for when one is made.
 
+The small mark in the app's header is drawn in code from `fourfold-mark.svg`'s eight triangles (`FourfoldTiltMark` in `Fourfold/Engine/Derivations.swift`, painted by `Fourfold/UI/FourfoldMark.swift`). `AppIconTests` reads the SVG and compares, so after replacing the mark, copy its new coordinates and colours there. The header's wordmark is live text (the system monospaced font, heavy), not the outlined JetBrains Mono of the lockups.
+
 The Canon mark (ratified 2026-10-24) was replaced by Tilt on 2026-12-12; its files are in git history (`bed3d051`).
