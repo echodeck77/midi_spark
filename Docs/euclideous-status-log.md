@@ -13614,3 +13614,17 @@ the SHIFT badge moves left of the MAX chip.
 - One line in the Router's pool branch; `euclideousFillDrumRollBar` mirrors it (the slot drawn as the drum, in the DRUM row).
 - Proofs: `FillPoolRouterTests` (routing with PLAY KIT / the KIT master off, the lamp test rewritten, the old MAIN-only session, and
   `testTheBarCellsPredictTheKitOffFallback` — cells == engine over ORDER × HITS × sides × swapOn/notesOn off, ROLL, a patterned DRUM walk). Golden and --octaves-keep IDENTICAL; Release --alloc PASS (0 in 62 documents); full suite TEST SUCCEEDED, 0 failures.
+
+## USER GUIDE — DRUM MODE (Paul 2026-12-12, branch `docs/guide-drum-mode`)
+Paul: "prepare a new version of the documentation to update anything outdated, and to include drum mode … four main drums (one per lane),
+each with a kit playing with or against that lane. Keep the same style as the existing document."
+- `Docs/manual/fourfold-guide/index.html` rewritten in the same layout and voice, against the RELEASE interface: the session MELODIC | DRUM
+  switch (no mixed lanes), a new "Drum mode" section (main drum + kit, SWAP = against / LAYER = with, MISSES, PASSES, setting up a lane),
+  POOL replaces MODE, the VELOCITY and GATE tabs and the VEL/GATE grid, KIT tab / KIT grid / MAX, the FILL pool, RANKS REPEAT ×2–×4,
+  MIN NOTE, the ? button. Removed (not in the release build or gone): the MIX tab, the DRUM pads grid, DELAY CHORD, APPLY TO ALL.
+- All 31 pictures re-shot (4 retired: `card-mode-*.jpg`, `grid-drum.jpg`, `mix.jpg`). The pipeline is repeatable:
+  `sh Scripts/fourfold-harness/guide-screens.sh` (`FourfoldUITests/FourfoldGuideScreenshotTests`, RELEASE configuration, 11-inch iPad Air
+  simulator, ≈5 min) → `python3 Scripts/fourfold-harness/guide-crop.py` (frames hard-coded for that iPad; `guide-crop.swift` honours the
+  capture's rotation tag). Gotcha: the strip's RIFF / STACK / KIT segments share a spoken name with the grid panel's tabs — match the strip's
+  longer label ("Riff, …").
+- No engine or app code changed (one UI-test file added, project regenerated). Nothing to run beyond the Release UI-test build.

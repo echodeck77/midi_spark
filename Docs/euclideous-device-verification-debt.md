@@ -1353,3 +1353,4 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - KIT GRID PLAY (2026-12-12): the faded next-to-drop cell (lit fill/border at 55 %) reads as "leaving next" on every lane colour, without looking unlit — KIT grid and RANKS tiles.
 - KIT GRID PLAY (2026-12-12): the matching outline (1.5 pt white at 45 %) is visible but clearly quieter than the sounding look, on lit and unlit cells; only the rank that played lights.
 - KIT GRID PLAY (2026-12-12): a closed hat in three ranks with an open hat in one, spread through the kit, sounds like a drummer under UP and SHUFFLE (each lit copy = one note per pass).
+- USER GUIDE — DRUM MODE (2026-12-12): open the guide from the header's ? on an iPad (app and AUv3): the new pictures are simulator captures (11-inch iPad Air, Release) — check they match the device, read clearly at the sheet's width, and that the Drum mode section says what Paul means by "with or against".
