@@ -688,7 +688,10 @@ final class Kernel {
         if hardTrap && Self.hardTrapOnStuckNote {                        // DEBUG ONLY (never the crackle build): build the corpse + crash into it
             let dump = "Fourfold STUCK-NOTE (reason \(reasonCode)): voices=[\(router.stuckVoiceFingerprint())] "
                      + "echoes=[\(passthroughGate.heldFingerprint())]"
-            assertionFailure(dump)
+            // fatalError, NOT assertionFailure (2026-12-12): assertionFailure is a no-op at -O, and every DEBUG build that
+            // reaches here is -O now (device Debug since the 2026-12-07 render-stack fix, FourfoldTests since FASTER TESTS) —
+            // the trap was silently off and KernelHostTests' stuck oracle with it.
+            fatalError(dump)
         }
         #endif
     }

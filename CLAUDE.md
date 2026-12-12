@@ -43,12 +43,14 @@ no new feature work there unless Paul explicitly asks.
 
 ## Pace and test runs — BE STRATEGIC (Paul 2026-10-05/19/28; a 9-step ferry once took ~7 h)
 - **While iterating:** `sh Scripts/run-fourfold-quick.sh [fast|engine|stress|golden|layout|reel]`
-  (default `fast` ≈1 min with build; `layout` ≈5 s, `reel` ≈6 s), or only the reachable classes via
+  (default `fast` ≈1.5 min of tests plus the build; `layout` ≈5 s, `reel` ≈6 s), or only the reachable classes via
   `sh Scripts/run-fourfold-tests.sh -only-testing:FourfoldTests/<Class>`: engine/Router →
   `RouterTests`, `PortsStressTests`, `NoteRollTests`; layout → `PageLayoutTests`, `DerivationsTests`;
   a model field → `EffectiveParamsTests`, `SnapshotBuilderTests`.
-- **The FULL suite runs ONCE, right before landing, with nothing else running** (≈20 min, ≈1,450
-  tests; `PortsStressTests` alone ≈12 min). Never after a docs/comment/test-only edit, never "to checkpoint".
+- **The FULL suite runs ONCE, right before landing, with nothing else running** (≈5 min, ≈3,150
+  tests, at -O on 6 parallel workers; `PortsStressTests` alone ≈4.7 min and bounds the wall time —
+  measured 2026-12-12). Never after a docs/comment/test-only edit, never "to checkpoint".
+  `FourfoldTests` compiles at `-O` like the shipping configs (clean build ≈3 min); `#if DEBUG` code still runs.
 - **Engine change:** golden harness + `CONFIG=Release … --alloc` once at the end. **UI change:** build +
   the one relevant UI test on ONE iPad while iterating; other iPads and audits once, before landing.
 - **Never idle-wait:** slow checks with `run_in_background`; foreground calls < 10 min; shut down
@@ -239,7 +241,7 @@ Detail and history: the archive and the status log.
   `t` is one document value cleared only by a load. **CANON:** per-lane DELAY + page UNIT; CHORDS is a
   pure time-shift, live layers read `EuclideousCanonHistory` (`CanonHistory.swift`). Global source
   switches are folded into chips at load (`normalizeSourcesAtLoad`). Fresh document: MIDI IN + CHORDS 1
-  per lane; factory presets use KEY. Proofs: `InputsGoldenTests` (≈10 min), `InputsRouterTests`,
+  per lane; factory presets use KEY. Proofs: `InputsGoldenTests` (≈2 min), `InputsRouterTests`,
   `PoolEngineTests`, `ChordCanon*Tests`, `MidiInOctavesTests`, golden CANON/INPUTS groups.
 - **HARMONY page** (`UI/HarmonyPage.swift`, frames `Engine/HarmonyLayout.swift`): key, scale, the two
   chord grids (CHORDS/COLOUR), ADVANCE/RESTART popover, PICK and MIDI IN band. A grid's column is

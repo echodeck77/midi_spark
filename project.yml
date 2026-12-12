@@ -316,6 +316,13 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.paulbarrett.FourfoldTests
         CODE_SIGNING_ALLOWED: NO
+      configs:
+        Debug:
+          # FASTER TESTS (Paul 2026-12-12): test the engine OPTIMISED, as both shipping configs build it (FourfoldEngine
+          # template above). Measured on the iMac: the full suite 2 h 09 min at -Onone → 10.4 min at -O (≈4.8 min with the
+          # parallel workers in Scripts/run-fourfold-tests.sh), every test and pinned hash unchanged. Cost: clean build
+          # 57 s → 190 s, incremental +11–45 s, and a debugger steps through optimised code. `#if DEBUG` still holds.
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
 
 # Shared schemes (written to xcshareddata → tracked, always present). Without this, XcodeGen
 # generates no scheme and Xcode's auto-created ones live in xcuserdata — which is gitignored and
