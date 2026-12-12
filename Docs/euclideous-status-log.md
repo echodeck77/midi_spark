@@ -13671,3 +13671,15 @@ No engine change (one main-thread cache class added to Derivations). Full suite 
   about thirty places across the lane cards, riff grid, arrows and trails, and splitting those into leaf views is a restructure of the page that needs a device
   to judge. The lane strip's glow layers were already drawn only while visible; the rest of its per-frame cost is the look itself. The 30 Hz poll keeps its
   rate while stopped (MIDI IN pools and auditions are shown from it).
+
+## BRAND — TILT MARK (Paul 2026-12-12, branch `feature/brand-tilt`)
+Paul delivered `fourfold-brand-tilt.zip` (the Tilt mark, ratified 2026-12-12, replaces Canon), asked for a review first, then "Yes please" to swapping it in as delivered.
+- `Design/Brand/` now holds the Tilt package: icon SVG + 1024 master, colour mark, two one-colour marks, two lockups (SVG + PNG), the four
+  Icon Composer layers and the package README (with a short "In this repo" section). Canon's files are in history (`bed3d051`).
+- **ONE master, one script:** `Scripts/make-fourfold-icons.sh` copies `Design/Brand/fourfold-icon-1024.png` into the app's single-size set and
+  regenerates the AU extension's 13-size set (the ladder a host needs — AU ICON PROBE 2026-11-19). `AppIconTests` gains a byte-for-byte check
+  that both shipped 1024s equal the master; the test name and the project.yml comment no longer say Canon.
+- Checked: `AppIconTests` (5 pass); an iOS build of the Fourfold scheme succeeds and both bundles carry compiled icons. No engine or UI code.
+- Review findings given to Paul, not acted on (his call): cyan and green are far dimmer than coral and amber (cyan's main face `#204557` is
+  1.8:1 on the ground; green has no bright face); the fold gaps fall under 1 px below ~180 px; no Icon Composer `.icon` file exists (iOS 26
+  treats the flat PNG itself); the mark and lockups are not used anywhere in the app or guide.

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 983.23 802.49" width="623" height="509">
+  <title>Fourfold one-colour mark (Tilt), light, for dark grounds</title>
+  <g id="lane-1" data-lane="coral">
+    <path fill="#F2F4F7" fill-opacity="0.68" d="M32.97 7.42 L487.89 223.51 L487.89 135.60 Z"/>
+    <path fill="#F2F4F7" fill-opacity="0.88" d="M0.00 0.00 L193.24 373.56 L483.10 229.47 Z"/>
+  </g>
+  <g id="lane-2" data-lane="cyan">
+    <path fill="#F2F4F7" fill-opacity="0.87" d="M950.26 7.42 L495.34 135.60 L495.34 223.51 Z"/>
+    <path fill="#F2F4F7" fill-opacity="0.30" d="M983.23 0.00 L500.13 229.47 L789.99 373.56 Z"/>
+  </g>
+  <g id="lane-3" data-lane="amber">
+    <path fill="#F2F4F7" fill-opacity="0.98" d="M6.21 788.36 L476.80 240.92 L194.45 381.28 Z"/>
+    <path fill="#F2F4F7" fill-opacity="0.34" d="M3.88 802.49 L487.89 621.69 L487.89 239.44 Z"/>
+  </g>
+  <g id="lane-4" data-lane="green">
+    <path fill="#F2F4F7" fill-opacity="0.34" d="M977.02 788.36 L788.79 381.28 L506.43 240.92 Z"/>
+    <path fill="#F2F4F7" fill-opacity="0.54" d="M979.35 802.49 L495.34 239.44 L495.34 621.69 Z"/>
+  </g>
+</svg>

@@ -1,3 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <g fill="#F25959"><rect x="195" y="295" width="130" height="92" rx="46"/><rect x="411" y="295" width="202" height="92" rx="46"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Fourfold icon layer lane-1 (coral)</title>
+  <path fill="#B84444" d="M177.63 235.13 L509.29 392.66 L509.29 328.58 Z"/>
+  <path fill="#EA5656" d="M153.60 229.72 L294.48 502.06 L505.79 397.01 Z"/>
 </svg>

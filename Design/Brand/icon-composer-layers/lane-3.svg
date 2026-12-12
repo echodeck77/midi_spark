@@ -1,3 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <g fill="#F2BF40"><rect x="339" y="523" width="130" height="92" rx="46"/><rect x="555" y="523" width="202" height="92" rx="46"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Fourfold icon layer lane-3 (amber)</title>
+  <path fill="#F4CA61" d="M158.13 804.46 L501.20 405.36 L295.36 507.68 Z"/>
+  <path fill="#614D1A" d="M156.43 814.76 L509.29 682.95 L509.29 404.28 Z"/>
 </svg>

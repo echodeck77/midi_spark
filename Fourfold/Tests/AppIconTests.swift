@@ -1,4 +1,4 @@
-//  AppIconTests.swift — the Canon icon must reach a HOST, not only the home screen (2026-11-01).
+//  AppIconTests.swift — the app icon must reach a HOST, not only the home screen (2026-11-01; the icon is the Tilt mark since 2026-12-12, Canon before).
 //  The standalone app's icon worked while AUM showed the wrong one: the extension carried no icon of its own, and the container's old bundle id (`com.paulbarrett.Fourfold`, no icon) can still sit next to the new one. These are cheap tripwires over
 //  the project definition and the master image, so the icon cannot quietly vanish from either target again (project.yml says the same of the app's own line: "explicit so it cannot vanish").
 
@@ -21,7 +21,7 @@ final class AppIconTests: XCTestCase {
         return out.joined(separator: "\n")
     }
 
-    func testBothTheAppAndTheExtensionCarryTheCanonAppIcon() throws {
+    func testBothTheAppAndTheExtensionCarryTheAppIcon() throws {
         for name in ["Fourfold", "FourfoldAU"] {
             let t = try target(name)
             XCTAssertTrue(t.contains("ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon"), "\(name) must name the AppIcon set")
@@ -61,6 +61,16 @@ final class AppIconTests: XCTestCase {
         let img = try XCTUnwrap(CGImageSourceCreateImageAtIndex(src, 0, nil))
         XCTAssertEqual(img.width, 1024); XCTAssertEqual(img.height, 1024)
         XCTAssertTrue([CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(img.alphaInfo), "an icon with an alpha channel draws black corners in a host that masks it itself (and the App Store refuses it)")
+    }
+
+    /// ONE master (Design/Brand/fourfold-icon-1024.png, written everywhere by Scripts/make-fourfold-icons.sh): the app's set and the extension's
+    /// 1024 are byte-for-byte copies of it, so a brand swap cannot leave a host showing the old mark while the home screen shows the new one.
+    func testTheAppAndTheExtensionShipTheBrandFoldersMaster() throws {
+        let master = try Data(contentsOf: repo.appendingPathComponent("Design/Brand/fourfold-icon-1024.png"))
+        let app = try Data(contentsOf: repo.appendingPathComponent("Fourfold/App/Assets.xcassets/AppIcon.appiconset/fourfold-icon-1024.png"))
+        let au = try Data(contentsOf: repo.appendingPathComponent("Fourfold/AU/AUAssets.xcassets/AppIcon.appiconset/icon-1024.png"))
+        XCTAssertEqual(app, master, "the app's icon is the brand master — run Scripts/make-fourfold-icons.sh")
+        XCTAssertEqual(au, master, "the extension's 1024 is the brand master — run Scripts/make-fourfold-icons.sh")
     }
 
     func testTheExtensionsHandMaintainedPlistDoesNotOverrideTheIcon() throws {

@@ -1,7 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="195 295 634 434" width="634" height="434">
-  <!-- Fourfold mark, Canon, one colour. Tight crop, transparent, for lockups. No rest dots at logo sizes. -->
-  <g fill="#0D0F14"><rect x="195" y="295" width="130" height="92" rx="46"/><rect x="411" y="295" width="202" height="92" rx="46"/></g>
-  <g fill="#0D0F14"><rect x="267" y="409" width="130" height="92" rx="46"/><rect x="483" y="409" width="202" height="92" rx="46"/></g>
-  <g fill="#0D0F14"><rect x="339" y="523" width="130" height="92" rx="46"/><rect x="555" y="523" width="202" height="92" rx="46"/></g>
-  <g fill="#0D0F14"><rect x="411" y="637" width="130" height="92" rx="46"/><rect x="627" y="637" width="202" height="92" rx="46"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 983.23 802.49" width="623" height="509">
+  <title>Fourfold one-colour mark (Tilt), ink, for light grounds</title>
+  <g id="lane-1" data-lane="coral">
+    <path fill="#0D0F14" fill-opacity="0.61" d="M32.97 7.42 L487.89 223.51 L487.89 135.60 Z"/>
+    <path fill="#0D0F14" fill-opacity="0.41" d="M0.00 0.00 L193.24 373.56 L483.10 229.47 Z"/>
+  </g>
+  <g id="lane-2" data-lane="cyan">
+    <path fill="#0D0F14" fill-opacity="0.41" d="M950.26 7.42 L495.34 135.60 L495.34 223.51 Z"/>
+    <path fill="#0D0F14" fill-opacity="1.00" d="M983.23 0.00 L500.13 229.47 L789.99 373.56 Z"/>
+  </g>
+  <g id="lane-3" data-lane="amber">
+    <path fill="#0D0F14" fill-opacity="0.30" d="M6.21 788.36 L476.80 240.92 L194.45 381.28 Z"/>
+    <path fill="#0D0F14" fill-opacity="0.96" d="M3.88 802.49 L487.89 621.69 L487.89 239.44 Z"/>
+  </g>
+  <g id="lane-4" data-lane="green">
+    <path fill="#0D0F14" fill-opacity="0.96" d="M977.02 788.36 L788.79 381.28 L506.43 240.92 Z"/>
+    <path fill="#0D0F14" fill-opacity="0.76" d="M979.35 802.49 L495.34 239.44 L495.34 621.69 Z"/>
+  </g>
 </svg>
