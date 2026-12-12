@@ -13599,3 +13599,5 @@ the SHIFT badge moves left of the MAX chip.
 - **Proofs.** `KitGridPlayTests` (15: §7 tests 1–9 and 14–17, the 0.1(d) reproduction, a real-Router feed test, a mid-run cap drop with no hung
   note), `KitCardRowsTests` (tests 10–13 incl. the MAX / SHIFT frames at both references and 8 devices), the role tests re-pinned
   (`RankRolesRepeatTests`, `MuteRollDrumGhostTests.testStoredDrumRolesAreIgnoredByTheRouter`), 38 related classes (384 tests) green, iOS build green.
+- **Oracles.** Golden before (main) and after: IDENTICAL (36 documents, hash c7516abf33a968c2 both times — no golden document has a DRUM lane);
+  `--golden --octaves-keep` vs golden-keep: IDENTICAL; Release `--alloc`: PASS, 0 allocations in 61 documents. Full suite: run once before landing (below).
