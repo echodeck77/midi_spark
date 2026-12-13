@@ -116,9 +116,13 @@ final class FourfoldAppModel: ObservableObject {
     }
 
     private func restoreState() {
-        guard let au = engine?.au, let data = try? Data(contentsOf: stateURL),
-              let state = try? NSKeyedUnarchiver.unarchivedObject(ofClasses: [NSDictionary.self, NSArray.self, NSString.self, NSNumber.self, NSData.self, NSDate.self, NSNull.self], from: data) as? [String: Any] else { return }
-        au.fullState = state
+        guard let au = engine?.au, let data = try? Data(contentsOf: stateURL) else { return }
+        guard let state = try? NSKeyedUnarchiver.unarchivedObject(ofClasses: [NSDictionary.self, NSArray.self, NSString.self, NSNumber.self, NSData.self, NSDate.self, NSNull.self], from: data) as? [String: Any] else {
+            // KEEP UNREADABLE STATE (2026-12-13): a session file that will not unarchive is copied aside before the autosave writes over it, and the page says so.
+            au.keepUnreadableState(data, kind: .sessionFile, holdInPlace: false)
+            return
+        }
+        au.fullState = state   // a document inside it that will not decode is kept by the AU (held in place + copied) — the autosave then writes the same bytes back
         lastSaved = data; lastSavedDoc = nil   // the restored document is compared afresh on the next save
     }
 }

@@ -13753,3 +13753,18 @@ MICROTONIC and RUISMAKER GM were removed on purpose); Paul: "Yes to both".
   (16-pad placeholder), SP-404MKII (placeholder), AXON 2, BEATMAKER 3, VATANATOR. The four shown are still unconfirmed against a device.
 - Tests: `DrumKitTabTests` (list, loading, old stored kits), `KitTemplatesTests` (release line), `DrumKitTests`, `FillPool*Tests` call sites.
   Guide: the KIT drop-down line.
+### KEEP UNREADABLE STATE (Paul 2026-12-13) — a session that cannot be decoded is kept, not replaced by the empty one
+- The fault (App Store audit, 2026-12-12): `fullState`'s setter returned silently when the document blob failed to decode (a NEWER build's session, or damaged data). The empty
+  document stayed on screen and the next save — the host's session save, or the standalone app's 3 s autosave — wrote it over the user's work. The app's `restoreState` did the same
+  for a session file that would not unarchive.
+- Now (`Engine/UnreadableState.swift`, owner `FourfoldAudioUnit.keepUnreadableState`): the failed bytes are (1) HELD — while the document is still the one the failed load left,
+  `fullState`'s getter writes the original bytes back, so an untouched session round-trips byte for byte; (2) COPIED to disk (`Unreadable sessions`, beside the presets folder:
+  Documents in the app, Application Support in the extension; one file per distinct session, newest 12 kept; no file-timestamp API); (3) ANNOUNCED once by the page
+  (`FourfoldNoticePresenter`, taken by `slowPoll`).
+- "Untouched" is a value compare of the document, so the page's own restart-chain pin (which spells a fresh document's lanes out a quarter-second after the page opens) had to be
+  taught not to count: `pinUnpinnedRestartChains` now runs inside `au.stabiliseDocument { }`. The simulator script found this — the first version released the hold the moment the
+  page opened. Any NEW write the page makes without the user must go through `stabiliseDocument` too.
+- A load that fails over a document the user already had (a host preset pushed into a live instance) leaves that document on screen as before; the hold then stands against it.
+- Not changed: a user PRESET that fails to decode still loads nothing and says nothing (its file is never written over, so nothing is lost). There is no in-app way to re-open a
+  kept copy yet — the copies are the preset codec's bytes (`.8x8`) or the app's session file (`.state`).
+- Proofs: `UnreadableStateTests` (11), `sh Scripts/fourfold-harness/unreadable-test.sh` (the real app in the simulator: held across launches, released by an edit, damaged file copied).

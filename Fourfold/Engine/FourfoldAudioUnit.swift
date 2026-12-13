@@ -801,10 +801,40 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // so it's not render-relevant — a plain pending/consume transport like the play grid (no rebuild).
     private var pendingPartAuto: [String: PartAutoMachine]? = nil
 
+    // MARK: KEEP UNREADABLE STATE (2026-12-13) — a saved session that cannot be decoded is kept (UnreadableState.swift)
+    /// The bytes the last failed load left, and the document that was showing. Written on main; `fullState`'s getter reads it wherever the host calls from, as it reads `document`.
+    private var unreadableHold: UnreadableStateHold? = nil
+    private var unreadableNotice: UnreadableStateNotice? = nil
+    /// Keep `data` (a copy on disk; with `holdInPlace`, also the bytes a save writes back while the document is untouched) and queue the page's notice.
+    /// `fullState`'s setter calls this for a document blob; the standalone app calls it for a session file it could not unarchive (nothing to hold — the file is not ours to re-save).
+    func keepUnreadableState(_ data: Data, kind: UnreadableStateStore.Kind, holdInPlace: Bool) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let copied = UnreadableStateStore.keep(data, kind: kind) != nil
+        if holdInPlace { unreadableHold = UnreadableStateHold(data: data, against: encodeDocument) }
+        unreadableNotice = UnreadableStateNotice(heldInPlace: holdInPlace, copied: copied, copyIsInFiles: PresetStore.useDocumentsFolder)
+    }
+    /// A write the page makes ON ITS OWN to settle what it just read — the restart-chain pin (`pinUnpinnedRestartChains`), which fills a fresh document's lanes in within a
+    /// quarter-second of the page opening. That is not the user changing something, so it must not end a hold: a document that was untouched before `work` is untouched after it.
+    /// Any NEW write the page makes without the user must go through here too, or opening the page alone releases the hold (Scripts/fourfold-harness/unreadable-test.sh catches it).
+    func stabiliseDocument(_ work: () -> Void) {
+        guard let hold = unreadableHold else { work(); return }
+        let before = encodeDocument
+        work()
+        unreadableHold = hold.settled(from: before, to: encodeDocument)
+    }
+    /// The page's 4 Hz poll takes the notice once and shows it.
+    func takeUnreadableNotice() -> UnreadableStateNotice? {
+        defer { unreadableNotice = nil }
+        return unreadableNotice
+    }
+
     public override var fullState: [String: Any]? {
         get {
             var state = super.fullState ?? [:]
-            if let data = try? JSONEncoder().encode(encodeDocument) { state[Self.stateKey] = data }   // BUILD's piece + scenes + play grid fold in via encodeDocument (shared with the preset path)
+            let doc = encodeDocument   // BUILD's piece + scenes + play grid fold in via encodeDocument (shared with the preset path)
+            // KEEP UNREADABLE STATE: after a load that could not be read, an untouched document saves the ORIGINAL bytes back — the session is not replaced by the empty one.
+            if let kept = unreadableHold?.bytes(savingOver: doc) { state[Self.stateKey] = kept }
+            else if let data = try? JSONEncoder().encode(doc) { state[Self.stateKey] = data }
             return state
         }
         set {
@@ -823,8 +853,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
             // the AU "appeared" in the host but crashed on create (Logic's "won't instantiate"; the AUM crash report). Decode
             // off-main (cheap, no shared state), then apply on main. Async (not sync) — a value provider/ writer must never
             // block on main (the 2026-10-11 deadlock). On an in-process host already on main, run inline.
-            guard let data = newValue?[Self.stateKey] as? Data,
-                  var doc = try? JSONDecoder().decode(PluginState.self, from: data) else { return }
+            guard let data = newValue?[Self.stateKey] as? Data else { return }
+            guard var doc = try? JSONDecoder().decode(PluginState.self, from: data) else {
+                // KEEP UNREADABLE STATE (2026-12-13): a session this build cannot read (a newer build's, or damaged) is kept, not dropped — see UnreadableState.swift.
+                onMain { [weak self] in self?.keepUnreadableState(data, kind: .document, holdInPlace: true) }
+                return
+            }
             doc.migrateLegacyRoutingIfNeeded()   // old saved AUM sessions → v3 schema on load (mandatory)
             doc.normalizeLocksAtLoad()           // LANE LOCK 3.5: a session always opens at its locked states
             doc.normalizeRiffsAtLoad()           // POLY RIFF: the four riff boxes are gone — the riff that was active is the one riff
@@ -840,6 +874,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             let applyRestoredDocument = { [weak self] in
                 guard let self else { return }
                 self.document = doc
+                self.unreadableHold = nil  // KEEP UNREADABLE STATE: a session that did load ends any earlier hold
                 self.clearPendingBuild()   // CR-10/K2: the loaded doc carries its OWN BUILD state (via consume*) — drop the outgoing session's stale pending so the next save doesn't re-encode it over the restored doc
                 self.kernel.flushVoices()  // audit B3: flush like every other load path — a mid-play host session restore must not strand the outgoing document's voices
                 self.scheduleRebuild()

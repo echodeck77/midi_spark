@@ -286,6 +286,11 @@ Detail and history: the archive and the status log.
   `euclideousWalkTagPlan`), PULSE strike envelope (`euclideousPulse*`, level in settings), clarity
   look (`euclideousStripColumnLook`, `euclideousTabGlyph`). All decisions are pure functions; painters
   only paint.
+- **Unreadable sessions (KEEP UNREADABLE STATE, 2026-12-13).** A session `fullState`'s setter cannot decode is kept, never replaced by the empty
+  document: `FourfoldAudioUnit.keepUnreadableState` holds the bytes (the getter writes them back while the document is untouched —
+  `UnreadableStateHold.bytes(savingOver:)`), copies them to `Unreadable sessions` (`UnreadableStateStore`) and queues one message. **A write the page
+  makes without the user (today only the restart-chain pin) must run inside `au.stabiliseDocument { }`**, or opening the page alone releases the hold.
+  Proofs: `UnreadableStateTests`, `sh Scripts/fourfold-harness/unreadable-test.sh` (simulator, ≈2 min).
 - **Settings sheet** (`EuclideousSettingsSheet.swift`): MIDI IN channel mask, ALL-NOTES-OFF policy,
   output channels, host-stop behaviour; preserved across preset loads. **Presets:** 20 factory presets
   via the page's PRESETS button.

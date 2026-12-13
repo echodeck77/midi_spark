@@ -257,6 +257,7 @@ targets:
       - path: Fourfold/Engine/Diag.swift
       - path: Fourfold/Engine/Router.swift
       - path: Fourfold/Engine/PresetStore.swift
+      - path: Fourfold/Engine/UnreadableState.swift   # KEEP UNREADABLE STATE (2026-12-13): the hold, the disk copy and the notice words (Foundation-only)
       - path: Fourfold/Engine/BuildModel.swift
       - path: Fourfold/Engine/EuclideousRandom.swift
       - path: Fourfold/Engine/EuclideousLock.swift

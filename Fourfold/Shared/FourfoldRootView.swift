@@ -177,6 +177,7 @@ struct FourfoldRootView: View {
         // still stops the animations. On re-appearing, resync at once (as `.onAppear` does).
         .onChange(of: visibility.onScreen) { on in uiAppeared = on; if on { refreshFromDocument(); refreshTiming(); publish() } }
         .environment(\.fourfoldViewAppeared, uiAppeared && appActive)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
+        .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
         .overlay(alignment: .bottomLeading) { FourfoldUndoProbe(m: m, au: au) }   // UNDO AUDIT: draws nothing unless the app was launched with `--undo-probe`
         .overlay(alignment: .bottomTrailing) { FourfoldStackProbeView() }   // STACK BUDGET GUARD: draws nothing unless the app was launched with `--stack-probe` (Debug builds)
     }
@@ -839,6 +840,7 @@ struct FourfoldRootView: View {
     func pinUnpinnedRestartChains(beatsPerBar: Double) -> Bool {
         guard beatsPerBar > 0, let au else { return false }
         var migratedAny = false
+        au.stabiliseDocument {   // KEEP UNREADABLE STATE (2026-12-13): the pin is not the user changing something — it must not end the hold on a session that could not be opened
         var lines = euclideousLines
         for i in lines.indices where !lines[i].usesRestartChains {
             let line = lines[i]
@@ -860,6 +862,7 @@ struct FourfoldRootView: View {
             setEuclideousLines(lines)
             au.editDocument { $0.euclideousLines = lines }
             publish()
+        }
         }
         return migratedAny
     }
@@ -1259,6 +1262,7 @@ struct FourfoldRootView: View {
     @_optimize(speed)
     func slowPoll() {
         guard uiAppeared, let au else { return }
+        if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: UnreadableStateNotice.title, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once
         var euclideousResynced = false
         let elk = au.uiEuclideousLocks(); if elk != euclideousLocks { setEuclideousLocks(elk, persist: false); euclideousResynced = true }   // LANE LOCK: a preset load / session restore replaces the locks
         let elv = au.uiEuclideousLines(); if elv != euclideousLines { setEuclideousLines(elv); euclideousResynced = true }
@@ -1395,6 +1399,7 @@ final class FourfoldModel: ObservableObject {
     @Published var clashPolicy: ClashPolicy = .allow
     @Published var fxCounts: FxCountsMode = .hits   // RATCH tab ferry (2026-10-28): dev-only FX COUNTS (HITS · STEPS)
     @Published var canonEntry: CanonEntry = .wrap   // CHORD CANON ferry (2026-10-31): dev-only ENTRY (WRAP · CHORD 1 · WAIT)
+    @Published var notice: FourfoldNotice? = nil   // KEEP UNREADABLE STATE (2026-12-13): a message waiting to be shown (FourfoldNoticePresenter)
     @Published var showPresets: Bool = false
     @Published var presetList: [String] = []
     @Published var currentPreset: String = ""
