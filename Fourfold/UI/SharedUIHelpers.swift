@@ -91,3 +91,20 @@ struct EuclideousHeaderMasterTouch: View {
         }
     }
 }
+
+/// LIGHT MODE SPIKE (2026-12-13): applies the APPEARANCE setting to the WINDOW the page sits in (the app's, or the plug-in's
+/// own window inside a host), so the page, its pop-ups and the system sheets all change together and at once. SwiftUI's
+/// `preferredColorScheme` did not change a running page on the iPad (Paul 2026-12-13), so the window is set directly.
+struct FourfoldAppearanceAnchor: UIViewRepresentable {
+    let raw: Int
+    final class Anchor: UIView {
+        var raw = FourfoldAppearance.dark.rawValue { didSet { apply() } }
+        override func didMoveToWindow() { super.didMoveToWindow(); apply() }
+        func apply() {
+            let style: UIUserInterfaceStyle = raw == FourfoldAppearance.light.rawValue ? .light : (raw == FourfoldAppearance.system.rawValue ? .unspecified : .dark)
+            if let w = window, w.overrideUserInterfaceStyle != style { w.overrideUserInterfaceStyle = style }
+        }
+    }
+    func makeUIView(context: Context) -> Anchor { let v = Anchor(); v.isUserInteractionEnabled = false; v.raw = raw; return v }
+    func updateUIView(_ v: Anchor, context: Context) { if v.raw != raw { v.raw = raw } else { v.apply() } }
+}

@@ -178,7 +178,7 @@ struct FourfoldRootView: View {
         // still stops the animations. On re-appearing, resync at once (as `.onAppear` does).
         .onChange(of: visibility.onScreen) { on in uiAppeared = on; if on { refreshFromDocument(); refreshTiming(); publish() } }
         .environment(\.fourfoldViewAppeared, uiAppeared && appActive)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
-        .preferredColorScheme(fourfoldAppearanceRaw == FourfoldAppearance.light.rawValue ? .light : (fourfoldAppearanceRaw == FourfoldAppearance.system.rawValue ? nil : .dark))   // LIGHT MODE SPIKE: DARK (default) · LIGHT · SYSTEM
+        .background(FourfoldAppearanceAnchor(raw: fourfoldAppearanceRaw).frame(width: 0, height: 0))   // LIGHT MODE SPIKE: DARK (default) · LIGHT · SYSTEM, applied to the window the page is in
         .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
         .overlay(alignment: .bottomLeading) { FourfoldUndoProbe(m: m, au: au) }   // UNDO AUDIT: draws nothing unless the app was launched with `--undo-probe`
         .overlay(alignment: .bottomTrailing) { FourfoldStackProbeView() }   // STACK BUDGET GUARD: draws nothing unless the app was launched with `--stack-probe` (Debug builds)
