@@ -300,6 +300,13 @@ private let stackRankTable: [(colour: EuclideousRGB, ink: EuclideousRGB)] = {
     }
     return t
 }()
+/// LIGHT MODE PASS 1 (2026-12-13) §6.4, §12 tunable: the ramp on a light ground — L 0.36 → 0.82, dark to light by rank as in dark mode.
+enum StackRankLightTuning { static let lightnessFloor = 0.36, lightnessRange = 0.46 }
+private let stackRankLightTable: [EuclideousRGB] = (1...8).map {
+    euclideousRGBFromOKLab(L: StackRankLightTuning.lightnessFloor + Double($0 - 1) * StackRankLightTuning.lightnessRange / 7, a: 0, b: 0)
+}
+/// §6.4: the light appearance's grey for a rank (the partner of `stackRankColour`). `stackRankInk`'s rule is unchanged.
+func stackRankLightColour(rank: Int) -> EuclideousRGB { stackRankLightTable[max(1, min(8, rank)) - 1] }
 /// §1.1: the stack footer chip's / stack rank bar's colour for a rank (1…8) — a neutral grey, dark at 1 to light at 8, the
 /// SAME for every lane. A table read, never a conversion.
 func stackRankColour(rank: Int) -> EuclideousRGB { stackRankTable[max(1, min(8, rank)) - 1].colour }

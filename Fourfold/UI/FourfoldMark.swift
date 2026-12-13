@@ -23,7 +23,7 @@ struct FourfoldMark: View {
                 var p = Path()
                 p.addLines(face.points.map { CGPoint(x: $0.x * k, y: $0.y * k) })
                 p.closeSubpath()
-                ctx.fill(p, with: .color(Color(hex: face.hex)))
+                ctx.fill(p, with: .color(Color.fourfoldFixed(face.hex)))   // LIGHT MODE PASS 1 §8.2: the logo is as built in both appearances
             }
         }
         .frame(width: w, height: h)

@@ -8,29 +8,83 @@ import os
 
 extension Color {
     /// 0xRRGGBB → Color. Used for the 16 canonical Machine hexes (do not "harmonise" them, §ui-guide).
-    /// LIGHT MODE SPIKE (2026-12-13): the hex is the DARK-scheme value; the colour follows the appearance (see `fourfoldThemed`).
+    /// LIGHT MODE: the hex is the DARK-scheme value; the colour follows the appearance (see `fourfoldThemed`).
     init(hex: UInt32) { self = Color.fourfoldThemed(hex) }
+    /// LIGHT MODE PASS 1 §1.1: a token, with its own value for each appearance.
+    init(tone: FourfoldTone, alpha: Double = 1) { self = Color.fourfoldThemed(dark: tone.dark, light: tone.light, darkAlpha: alpha, lightAlpha: alpha) }
 
-    /// THE ONE SWITCH POINT (LIGHT MODE SPIKE 2026-12-13): every hex colour on the page comes through here. The result is
-    /// an appearance-following colour: the given hex in dark, `fourfoldLightHex` of it in light. Cached per (hex, alpha),
-    /// so a painter that asks 60 times a second gets the same object back and allocates nothing.
+    /// THE ONE SWITCH POINT: every hex colour on the page comes through here. The result follows the appearance: the given
+    /// hex in dark, and in light the value `fourfoldLightHex` names for it (a §1 token's light value, a lane role, a map
+    /// entry — or, for a colour no role names, its lightness mirror).
     static func fourfoldThemed(_ hex: UInt32, alpha: Double = 1) -> Color {
-        let key = (UInt64(hex & 0xFFFFFF) << 16) | UInt64(max(0, min(1, alpha)) * 65535)
+        fourfoldThemed(dark: hex, light: fourfoldLightHex(hex), darkAlpha: alpha, lightAlpha: alpha)
+    }
+    /// A colour written as 0…1 dark-scheme components (the app bar, the lane accents and a few older sites). In DARK it is
+    /// those exact components, as it was before light mode existed (rounding them to a hex first moved some pixels by one
+    /// level); in light it is the named or mirrored value of its nearest hex.
+    static func fourfoldThemed(red: Double, green: Double, blue: Double, alpha: Double = 1) -> Color {
+        func b(_ v: Double) -> UInt32 { UInt32(max(0, min(255, (v * 255).rounded()))) }
+        let hex = (b(red) << 16) | (b(green) << 8) | b(blue)
+        let key = FourfoldComponentKey(r: red.bitPattern, g: green.bitPattern, b: blue.bitPattern, a: alpha.bitPattern)
+        os_unfair_lock_lock(&fourfoldThemeLock); defer { os_unfair_lock_unlock(&fourfoldThemeLock) }
+        if let c = fourfoldComponentCache[key] { return c }
+        let d = UIColor(red: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(alpha)), l = UIColor(fourfoldRGB: fourfoldLightHex(hex), alpha: alpha)
+        let c = Color(UIColor { $0.userInterfaceStyle == .light ? l : d })
+        fourfoldComponentCache[key] = c
+        return c
+    }
+    /// The explicit pair: `dark` at `darkAlpha` in the dark appearance, `light` at `lightAlpha` in the light one. Cached per
+    /// combination, so a painter that asks 60 times a second gets the same object back and allocates nothing.
+    static func fourfoldThemed(dark: UInt32, light: UInt32, darkAlpha: Double = 1, lightAlpha: Double = 1) -> Color {
+        let key = FourfoldThemeKey(dark: dark & 0xFFFFFF, light: light & 0xFFFFFF, da: UInt16(max(0, min(1, darkAlpha)) * 65535), la: UInt16(max(0, min(1, lightAlpha)) * 65535))
         os_unfair_lock_lock(&fourfoldThemeLock); defer { os_unfair_lock_unlock(&fourfoldThemeLock) }
         if let c = fourfoldThemeCache[key] { return c }
-        let dark = UIColor(fourfoldRGB: hex, alpha: alpha), light = UIColor(fourfoldRGB: fourfoldLightHex(hex), alpha: alpha)
-        let c = Color(UIColor { $0.userInterfaceStyle == .light ? light : dark })
+        let d = UIColor(fourfoldRGB: dark, alpha: darkAlpha), l = UIColor(fourfoldRGB: light, alpha: lightAlpha)
+        let c = Color(UIColor { $0.userInterfaceStyle == .light ? l : d })
         fourfoldThemeCache[key] = c
         return c
     }
-    /// A colour written as 0…1 dark-scheme components (the app bar and a few older sites): the same switch, by way of its hex.
-    static func fourfoldThemed(red: Double, green: Double, blue: Double, alpha: Double = 1) -> Color {
-        func b(_ v: Double) -> UInt32 { UInt32(max(0, min(255, (v * 255).rounded()))) }
-        return fourfoldThemed((b(red) << 16) | (b(green) << 8) | b(blue), alpha: alpha)
+    /// A colour that is the SAME in both appearances (the logo's faces, §8.2).
+    static func fourfoldFixed(_ hex: UInt32, alpha: Double = 1) -> Color { fourfoldThemed(dark: hex, light: hex, darkAlpha: alpha, lightAlpha: alpha) }
+
+    /// LIGHT MODE PASS 1 §5: a lane colour read through a ROLE. `self` is one of the four lane colours (as the page passes
+    /// them down). In dark the result is the lane's hex at `dark` opacity — exactly what the site drew before; in light it is
+    /// the role's SOLID value (§5.2: no lane hex at opacity over a light ground). Any other colour falls back to
+    /// `opacity(dark)` unchanged.
+    func lane(_ role: FourfoldLaneRole, dark alpha: Double = 1) -> Color {
+        guard let lane = fourfoldLaneIndex[self] else { return alpha >= 1 ? self : opacity(alpha) }
+        return Color.fourfoldLaneThemed(lane, role, darkAlpha: alpha, lightAlpha: 1)
+    }
+    /// The same, with an opacity of its own in light too (a mark that fades: 100 % now, 38 % upcoming).
+    func lane(_ role: FourfoldLaneRole, dark alpha: Double, light lightAlpha: Double) -> Color {
+        guard let lane = fourfoldLaneIndex[self] else { return alpha >= 1 ? self : opacity(alpha) }
+        return Color.fourfoldLaneThemed(lane, role, darkAlpha: alpha, lightAlpha: lightAlpha)
+    }
+    /// A lane role by lane number (0…3). Dark is the lane accent's exact components, as the page has always drawn it.
+    static func fourfoldLaneThemed(_ lane: Int, _ role: FourfoldLaneRole, darkAlpha: Double = 1, lightAlpha: Double = 1) -> Color {
+        let l = max(0, min(3, lane)), comp = euclideousLaneAccentComponents[l]
+        let key = FourfoldThemeKey(dark: UInt32(l) | 0xFF000000, light: FourfoldLaneTone.lightHex(lane: l, role: role), da: UInt16(max(0, min(1, darkAlpha)) * 65535), la: UInt16(max(0, min(1, lightAlpha)) * 65535))
+        os_unfair_lock_lock(&fourfoldThemeLock); defer { os_unfair_lock_unlock(&fourfoldThemeLock) }
+        if let c = fourfoldThemeCache[key] { return c }
+        let d = UIColor(red: CGFloat(comp.r), green: CGFloat(comp.g), blue: CGFloat(comp.b), alpha: CGFloat(darkAlpha)), lt = UIColor(fourfoldRGB: key.light, alpha: lightAlpha)
+        let c = Color(UIColor { $0.userInterfaceStyle == .light ? lt : d })
+        fourfoldThemeCache[key] = c
+        return c
     }
 }
+/// The four lane colours as the switch hands them out (lane 1…4) — what `Color.lane(_:dark:)` recognises.
+let fourfoldLaneColours: [Color] = euclideousLaneAccentComponents.map { Color.fourfoldThemed(red: $0.r, green: $0.g, blue: $0.b) }
+/// Both spellings of a lane colour (the accent's components, and its hex) → the lane number.
+let fourfoldLaneIndex: [Color: Int] = {
+    var t: [Color: Int] = [:]
+    for l in 0..<4 { t[fourfoldLaneColours[l]] = l; t[Color.fourfoldThemed(FourfoldLaneTone.dark[l])] = l }
+    return t
+}()
+private struct FourfoldComponentKey: Hashable { let r: UInt64, g: UInt64, b: UInt64, a: UInt64 }
+private var fourfoldComponentCache: [FourfoldComponentKey: Color] = [:]
+private struct FourfoldThemeKey: Hashable { let dark: UInt32, light: UInt32, da: UInt16, la: UInt16 }
 private var fourfoldThemeLock = os_unfair_lock()
-private var fourfoldThemeCache: [UInt64: Color] = [:]
+private var fourfoldThemeCache: [FourfoldThemeKey: Color] = [:]
 private extension UIColor {
     convenience init(fourfoldRGB h: UInt32, alpha: Double) {
         self.init(red: CGFloat((h >> 16) & 0xFF) / 255, green: CGFloat((h >> 8) & 0xFF) / 255, blue: CGFloat(h & 0xFF) / 255, alpha: CGFloat(alpha))

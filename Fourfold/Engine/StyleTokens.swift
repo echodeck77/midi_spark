@@ -40,3 +40,76 @@ enum FourfoldSelect {
     static func switchFill(_ on: Bool) -> UInt32 { on ? FourfoldStyle.selectedFill : FourfoldStyle.control }
     static func switchInk(_ on: Bool) -> UInt32 { on ? FourfoldStyle.selectedInk : FourfoldStyle.label }
 }
+
+// MARK: - LIGHT MODE PASS 1 (2026-12-13) §1: every token has a dark value and a light value, from ONE definition
+// Views read the token (or a colour whose dark hex the table in FourfoldTheme.swift pairs with one) and never check the
+// mode themselves. The dark values are the tokens above, as built. §12: every light value here is a named on-device tunable.
+
+/// A colour with a value for each appearance.
+struct FourfoldTone: Equatable {
+    let dark: UInt32
+    let light: UInt32
+}
+
+extension FourfoldStyle {
+    /// §1.2–§1.6 — the tokens as dark/light pairs.
+    enum Tone {
+        // §1.2 surfaces: in light, lightness RISES with height — ground, then card, then control
+        static let ground = FourfoldTone(dark: 0x111318, light: 0xD9DCE1)          // the root's and the app bar's ground
+        static let pageGround = FourfoldTone(dark: 0x0D0E12, light: 0xD9DCE1)      // the page's own ground (EuclideousPage)
+        static let card = FourfoldTone(dark: FourfoldStyle.card, light: 0xEBEDF0)
+        static let control = FourfoldTone(dark: FourfoldStyle.control, light: 0xFFFFFF)
+        static let controlPressed = FourfoldTone(dark: FourfoldStyle.controlPressed, light: 0xDADDE3)
+        // §1.3 selected: one neutral slate; nothing is pure black
+        static let selectedFill = FourfoldTone(dark: FourfoldStyle.selectedFill, light: 0x474C56)
+        static let selectedInk = FourfoldTone(dark: FourfoldStyle.selectedInk, light: 0xF7F8FA)
+        // §1.4 text
+        static let value = FourfoldTone(dark: FourfoldStyle.value, light: 0x15171C)
+        static let label = FourfoldTone(dark: FourfoldStyle.label, light: 0x3F444D)
+        static let key = FourfoldTone(dark: FourfoldStyle.key, light: 0x626873)
+        static let disabled = FourfoldTone(dark: FourfoldStyle.disabled, light: 0xA7ACB5)
+        // §1.5 hairline (the same dark hex as control, so a hairline site reads THIS tone, never the bare hex)
+        static let hairline = FourfoldTone(dark: FourfoldStyle.hairline, light: 0xD3D7DD)
+        // §1.6 marks
+        static let staticMark = FourfoldTone(dark: 0x3A3E47, light: 0xA3A8B1)     // ticks, zero lines, rest dots
+        static let restA = FourfoldTone(dark: 0x41454F, light: 0xD3D6DC)
+        static let restB = FourfoldTone(dark: 0x30333A, light: 0xDFE2E7)
+        static let amber = FourfoldTone(dark: 0xFFB454, light: 0x9A5B00)          // warning
+        static let sounding = FourfoldTone(dark: 0xF2F4F7, light: 0x15171C)       // §7.1: a sounding / "now" mark
+        static let soundingInner = FourfoldTone(dark: 0x0D0F14, light: 0xFFFFFF)  // §7.2: the inner stroke of a double stroke
+        /// §4.4: text drawn ON a lane fill, a wash, a riff-map cell or a grey rank — dark ink in both modes.
+        static let onFill = FourfoldTone(dark: 0x0D0F14, light: 0x15171C)
+        /// §8.1: the tape dot is the same red in both modes.
+        static let tapeDot = FourfoldTone(dark: FourfoldStyle.tapeDot, light: FourfoldStyle.tapeDot)
+    }
+    /// §2.2: a control's lip in light mode — a hard 1 pt shadow under it, so white controls read as raised. Light only.
+    static let lipInk: UInt32 = 0x15171C
+    static let lipAlpha = 0.12
+    static let lipOffset: CGFloat = 1
+}
+
+/// §5.1: the four roles every read of a lane colour goes through.
+enum FourfoldLaneRole: Int, CaseIterable {
+    case ink     // text and numbers, PLAY triangles, value lines, rails, rings, edges, traces, roll notes
+    case fill    // a solid lane fill that a mark sits on (hit columns, sounding cells)
+    case fill2   // the lighter partner of fill (the top of the strip's hit gradient)
+    case wash    // slider fills, lane-tinted tiles
+}
+
+/// §1.7: the lane roles' LIGHT values — solid colours of equal lightness across the four lanes (OKLCH: ink L 0.52, fill
+/// L 0.83 C 0.09, fill 2 L 0.88 C 0.065, wash L 0.93 C 0.035, each lane's own hue). In dark every role is the lane's own hex
+/// at the opacity that use draws today, so dark is unchanged.
+enum FourfoldLaneTone {
+    /// The four lane hexes (dark): red, blue, yellow, green.
+    static let dark: [UInt32] = [0xF25959, 0x59BFF2, 0xF2BF40, 0x8CD973]
+    /// [lane][role]: ink, fill, fill 2, wash.
+    static let light: [[UInt32]] = [
+        [0xAB4140, 0xFDB1AB, 0xFFC7C3, 0xFFDFDD],
+        [0x0073A2, 0x8AD2F9, 0xADE0FC, 0xD2EDFC],
+        [0x8C6000, 0xE1C482, 0xEBD5A7, 0xF2E7CE],
+        [0x3A7B20, 0xAAD69D, 0xC3E2B9, 0xDDEED8],
+    ]
+    static func lightHex(lane: Int, role: FourfoldLaneRole) -> UInt32 { light[max(0, min(3, lane))][role.rawValue] }
+    /// The lane (0…3) a dark hex is the colour of, or nil.
+    static func lane(ofDark hex: UInt32) -> Int? { dark.firstIndex(of: hex & 0xFFFFFF) }
+}

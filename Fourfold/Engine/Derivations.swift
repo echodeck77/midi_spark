@@ -9591,6 +9591,40 @@ private let riffMapTables: (map: [EuclideousRGB], faint: [EuclideousRGB]) = {
     } }
     return (map, faint)
 }()
+// LIGHT MODE PASS 1 (2026-12-13) §6.1/§6.2: the riff map on a LIGHT ground — lighter = higher, as in dark, over a range that
+// keeps rank 8 visible against white controls. A second 64-entry table, built once; the dark table above is unchanged.
+/// §12 tunables (change none in the ferry): the light range and chroma, the light faint mix, the light empty cell (control).
+enum RiffMapLightTuning {
+    static let lightnessFloor = 0.60
+    static let lightnessRange = 0.24
+    static let chroma = 0.11
+    static let faintMix = 0.28
+    static let emptyFill = EuclideousRGB(r: 0xFF, g: 0xFF, b: 0xFF)
+}
+extension RiffMapTuning { static var lightEmptyFill: EuclideousRGB { RiffMapLightTuning.emptyFill } }
+private let riffMapLightTables: (map: [EuclideousRGB], faint: [EuclideousRGB]) = {
+    typealias T = RiffMapLightTuning
+    var map: [EuclideousRGB] = [], faint: [EuclideousRGB] = []
+    map.reserveCapacity(64); faint.reserveCapacity(64)
+    func mix(_ m: Int, _ e: Int) -> Int { Int((T.faintMix * Double(m) + (1 - T.faintMix) * Double(e)).rounded()) }
+    for column in 1...8 { for rank in 1...8 {
+        let L = T.lightnessFloor + Double(rank - 1) * T.lightnessRange / 7
+        let h = (RiffMapTuning.startHueDegrees + Double(column - 1) * RiffMapTuning.hueStepDegrees) * Double.pi / 180
+        let m = euclideousRGBFromOKLab(L: L, a: T.chroma * cos(h), b: T.chroma * sin(h))
+        map.append(m); faint.append(EuclideousRGB(r: mix(m.r, T.emptyFill.r), g: mix(m.g, T.emptyFill.g), b: mix(m.b, T.emptyFill.b)))
+    } }
+    return (map, faint)
+}()
+/// §6.1: the light appearance's colour of a written note (the partner of `riffMapColour`).
+func riffMapLightColour(column: Int, rank: Int) -> EuclideousRGB { riffMapLightTables.map[riffMapIndex(column: column, rank: rank)] }
+/// §6.2: the light appearance's empty cell — 28 % map over the white empty cell.
+func riffMapLightFaint(column: Int, rank: Int) -> EuclideousRGB { riffMapLightTables.faint[riffMapIndex(column: column, rank: rank)] }
+/// §6.3: the ink for a label on a light riff-map cell — whichever of value (#15171C) or #FFFFFF contrasts more.
+func riffMapLightInk(column: Int, rank: Int) -> EuclideousRGB {
+    let c = riffMapLightColour(column: column, rank: rank)
+    let ink = EuclideousRGB(r: 0x15, g: 0x17, b: 0x1C), white = EuclideousRGB(r: 0xFF, g: 0xFF, b: 0xFF)
+    return euclideousWCAGContrast(c, ink) >= euclideousWCAGContrast(c, white) ? ink : white
+}
 /// The table slot of a cell (column wraps at 8, rank clamps to 1…8) — the UI builds its own `Color` tables with it, once.
 @inline(__always) func riffMapIndex(column: Int, rank: Int) -> Int { ((max(1, column) - 1) % 8) * 8 + (max(1, min(8, rank)) - 1) }
 
