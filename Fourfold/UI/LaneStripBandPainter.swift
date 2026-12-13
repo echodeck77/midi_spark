@@ -10,7 +10,7 @@
 import SwiftUI
 
 private extension Color {
-    init(_ c: EuclideousRGB) { self.init(.sRGB, red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255, opacity: 1) }
+    init(_ c: EuclideousRGB) { self = Color.fourfoldThemed(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255) }
 }
 
 /// §5: the page-computed CC source for a lane's strip — the one-bar curve from the CC tab's own `emitterCCTrace`

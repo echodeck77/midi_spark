@@ -9,11 +9,11 @@ import SwiftUI
 
 private extension Color {
     init(_ c: EuclideousRGB, alpha: Double = 1) {
-        self.init(.sRGB, red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255, opacity: alpha)
+        self = Color.fourfoldThemed(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255, alpha: alpha)
     }
 }
-private let riffInk = Color(.sRGB, red: 13.0 / 255, green: 15.0 / 255, blue: 20.0 / 255, opacity: 1)       // #0D0F14
-private let riffSharedHollowLabel = Color(.sRGB, red: 242.0 / 255, green: 244.0 / 255, blue: 247.0 / 255, opacity: 1)   // #F2F4F7
+private let riffInk = Color.fourfoldThemed(red: 13.0 / 255, green: 15.0 / 255, blue: 20.0 / 255)       // #0D0F14
+private let riffSharedHollowLabel = Color.fourfoldThemed(red: 242.0 / 255, green: 244.0 / 255, blue: 247.0 / 255)   // #F2F4F7
 
 /// An arrow's outline as a SwiftUI shape: the pure path commands (or a capsule) drawn in the rect's own coordinates.
 struct EuclideousArrowShape: Shape {

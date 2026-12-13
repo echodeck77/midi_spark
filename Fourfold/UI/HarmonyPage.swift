@@ -9,7 +9,7 @@ import UIKit
 enum EuclideousHarmonyPopover: Equatable { case none, pill(Int), pick }
 
 private extension Color {
-    init(h: UInt32) { self.init(.sRGB, red: Double((h >> 16) & 0xFF) / 255, green: Double((h >> 8) & 0xFF) / 255, blue: Double(h & 0xFF) / 255, opacity: 1) }
+    init(h: UInt32) { self = Color.fourfoldThemed(h) }
 }
 private func mono(_ size: CGFloat, _ weight: Font.Weight = .heavy) -> Font { .system(size: size, weight: weight, design: .monospaced) }
 

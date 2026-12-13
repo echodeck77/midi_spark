@@ -9,7 +9,7 @@ import SwiftUI
 
 enum EuclideousWalkTagPainter {
     /// INK #0d0f14 — the outline / casing colour.
-    static let ink = Color(.sRGB, red: 13.0 / 255, green: 15.0 / 255, blue: 20.0 / 255, opacity: 1)
+    static let ink = Color.fourfoldThemed(red: 13.0 / 255, green: 15.0 / 255, blue: 20.0 / 255)
 
 
 }

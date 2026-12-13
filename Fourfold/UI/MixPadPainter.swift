@@ -10,7 +10,7 @@ import SwiftUI
 
 private extension Color {
     init(h: UInt32) {
-        self.init(.sRGB, red: Double((h >> 16) & 0xFF) / 255, green: Double((h >> 8) & 0xFF) / 255, blue: Double(h & 0xFF) / 255, opacity: 1)
+        self = Color.fourfoldThemed(h)
     }
 }
 

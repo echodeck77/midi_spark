@@ -8,7 +8,7 @@ import SwiftUI
 
 private typealias P = EmitterRatchetPalette
 private func heavyMonoCC(_ s: CGFloat) -> Font { .system(size: s, weight: .heavy, design: .monospaced) }
-private let ccNeutral = Color(.sRGB, red: 0xDF / 255, green: 0xE3 / 255, blue: 0xEA / 255, opacity: 1)   // the neutral emitter colour (never a lane colour)
+private let ccNeutral = Color.fourfoldThemed(red: 0xDF / 255, green: 0xE3 / 255, blue: 0xEA / 255)   // the neutral emitter colour (never a lane colour)
 
 /// CC page v2 §2.2: the power glyph — an open arc (gap at the top) with a vertical stem through the gap; stroke 2, round caps. Drawn in its rect; the caller strokes it. Device-owed look.
 struct EuclideousCCPowerIcon: Shape {
@@ -194,7 +194,7 @@ struct EuclideousCCRowsPanel: View {
     let onExpand: (Int) -> Void
     let onToggle: (Int) -> Void   // CC tab (Paul 2026-11-15): a TAP on a cell toggles that slot on/off; a LONG PRESS opens the edit page (`onExpand`).
 
-    private static let nearWhite = Color(.sRGB, red: 0xF2 / 255, green: 0xF4 / 255, blue: 0xF7 / 255, opacity: 1)
+    private static let nearWhite = Color.fourfoldThemed(red: 0xF2 / 255, green: 0xF4 / 255, blue: 0xF7 / 255)
     private func driverColour(_ k: Int) -> Color { let d = k < drivers.count ? drivers[k] : 0; return laneColours[max(0, min(laneColours.count - 1, d))] }
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -209,7 +209,7 @@ struct EuclideousCCRowsPanel: View {
         let anyOn = (0..<EuclideousCCRowsMetrics.slots).contains { ccs[output: o, slot: $0].on }
         let muted = o < outputFullyMuted.count && outputFullyMuted[o]
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: EuclideousCCRowsMetrics.tileRadius).fill(Color(.sRGB, red: 0x1D / 255, green: 0x1F / 255, blue: 0x24 / 255, opacity: 1))
+            RoundedRectangle(cornerRadius: EuclideousCCRowsMetrics.tileRadius).fill(Color.fourfoldThemed(red: 0x1D / 255, green: 0x1F / 255, blue: 0x24 / 255))
                 .frame(width: L.tile.width, height: L.tile.height)
                 .overlay(EuclideousEmitterTokenView(size: .d28, letter: euclideousOutputLetter(o), state: euclideousEmitterTokenEmitterState(muted: muted, activity: 0, anyRouted: anyOn), lane: Color.clear))
                 .position(x: L.tile.midX, y: L.tile.midY)

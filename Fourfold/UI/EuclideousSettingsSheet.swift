@@ -84,6 +84,7 @@ struct EuclideousSettingsSheet: View {
     // LANE STRIP BANDS (2026-11-12) §5.7: the dev-only STRIP CC toggle (the faint CC trace on each lane strip), a rig setting like MIX STRIP; release builds always draw it.
     @AppStorage("fourfold.stripCC") private var stripCCOn: Bool = true
     @AppStorage("fourfold.compactMode") private var compactModeRaw: String = "off"   // COMPACT (2026-11-26): dev-only OFF (default) · AUTO · ALWAYS; the page reads the same key
+    @AppStorage(FourfoldAppearance.key) private var appearanceRaw: Int = FourfoldAppearance.dark.rawValue   // LIGHT MODE SPIKE (2026-12-13): DARK (default) · LIGHT · SYSTEM; the root view reads the same key
     @State private var portsNaturalHeight: CGFloat = 0
     @State private var midiInNaturalHeight: CGFloat = 0   // §6.3: measured only in DEBUG (the CLASHES block makes MIDI IN the tallest tab)
     @State private var clockNaturalHeight: CGFloat = 0    // RATCH tab §7.4: measured only in DEBUG (the FX COUNTS block grows CLOCK)
@@ -547,6 +548,15 @@ struct EuclideousSettingsSheet: View {
                   description: "How strongly each strike shows, by how hard it played. OFF shows none; SUBTLE is softer. Reduce Motion also turns off dips, swells, tails and ripples.") {
                 segmented([("OFF", 48), ("SUBTLE", 64), ("FULL", 56)], selected: max(0, min(2, pulseLevel))) { i in onSetPulseLevel(i) }
             }
+            // LIGHT MODE SPIKE (2026-12-13): a device-wide display preference like STRIKE PULSE — not in a session or a preset, no undo.
+            block(name: "APPEARANCE") {
+                segmented([("DARK", 48), ("LIGHT", 56), ("SYSTEM", 64)], selected: max(0, min(2, appearanceRaw))) { i in appearanceRaw = i }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Appearance")
+            .accessibilityValue((FourfoldAppearance(rawValue: appearanceRaw) ?? .dark).name)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAdjustableAction { _ in appearanceRaw = (appearanceRaw + 1) % 3 }
         }
     }
 

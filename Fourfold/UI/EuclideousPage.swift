@@ -1900,8 +1900,8 @@ struct EuclideousPage: View {
     @Environment(\.fourfoldViewAppeared) private var viewAppeared   // UI-CPU fix (2026-11-20): false while the plugin UI is off screen → `pulseLive` false → every TimelineView(.animation) pauses (the render thread keeps playing)
 
     private let laneAccents: [Color] = [
-        Color(red: 0.95, green: 0.35, blue: 0.35), Color(red: 0.35, green: 0.75, blue: 0.95),
-        Color(red: 0.95, green: 0.75, blue: 0.25), Color(red: 0.55, green: 0.85, blue: 0.45),
+        Color.fourfoldThemed(red: 0.95, green: 0.35, blue: 0.35), Color.fourfoldThemed(red: 0.35, green: 0.75, blue: 0.95),
+        Color.fourfoldThemed(red: 0.95, green: 0.75, blue: 0.25), Color.fourfoldThemed(red: 0.55, green: 0.85, blue: 0.45),
     ]
     private let noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
     /// ANSWER 6.6: the lane whose own strikes lane `idx` EMITS right now — its WITH lane while it is in phase B with TRADE on, else itself. (The lane strip shows that lane's plan; the arrows in the riff panel keep showing each lane's own walk.)
@@ -1978,7 +1978,7 @@ struct EuclideousPage: View {
             // SwiftUI re-lays-out (host rotation, AUM windowed ↔ full-screen, split-view resize, …) — never a
             // cached/fixed assumption. Landscape = strictly wider than tall (`euclideousPageLayout` owns the chooser).
             ZStack(alignment: .topLeading) {
-                Color(red: 0.05, green: 0.055, blue: 0.07).ignoresSafeArea()
+                Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07).ignoresSafeArea()
                     // PULSE §9.1: when the page stops playing, bump a tick once the 1.5 s settle window is over so the strike views re-evaluate and pause (they idle from then on)
                     .onChange(of: clock.playing) { playing in
                         if !playing { DispatchQueue.main.asyncAfter(deadline: .now() + euclideousPulseMaxAge + 0.1) { pulseSettleTick &+= 1 } }
@@ -2535,7 +2535,7 @@ struct EuclideousPage: View {
     /// `euclideousRandomRiffGridOverlay` for its own, non-blocking indicator on the riff grid only.
     @ViewBuilder private func euclideousRandomPanelDim(cornerRadius: CGFloat) -> some View {
         if euclideousLockMode {
-            RoundedRectangle(cornerRadius: cornerRadius).fill(Color(red: 12.0/255, green: 14.0/255, blue: 18.0/255, opacity: 0.62))
+            RoundedRectangle(cornerRadius: cornerRadius).fill(Color.fourfoldThemed(red: 12.0/255, green: 14.0/255, blue: 18.0/255, alpha: 0.62))
                 .allowsHitTesting(false)
         }
     }
@@ -3846,7 +3846,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         Text("KEPT · UNDO TO GO BACK").font(.system(size: 9, weight: .heavy)).tracking(0.8)
                             .foregroundColor(Color(hex: 0xF2F4F7))
                             .padding(.horizontal, 10).frame(height: 20)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.106, green: 0.114, blue: 0.137, opacity: 0.95))
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.fourfoldThemed(red: 0.106, green: 0.114, blue: 0.137, alpha: 0.95))
                                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(accent, lineWidth: 1)))
                             .position(x: width / 2, y: height - 30)
                             .opacity(min(fadeIn, fadeOut))
@@ -4059,7 +4059,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         UIColor(laneAccents[idx % laneAccents.count]).getRed(&r, green: &g, blue: &b, alpha: &a)
         let c = euclideousHitsCaptionRGB((Double(r), Double(g), Double(b)))
-        return Color(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255)
+        return Color.fourfoldThemed(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255)
     }
     private func rhythmLeftHalf(_ idx: Int, _ line: EuclidLine, _ accent: Color, halfW: CGFloat, rowHeight: CGFloat) -> AnyView {
         let leftColW = max(1, (halfW - sp4) / 2)
@@ -9041,7 +9041,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .padding(16)
         .frame(width: 300)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.1, green: 0.11, blue: 0.13)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.fourfoldThemed(red: 0.1, green: 0.11, blue: 0.13)))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.18), lineWidth: 1.5))
         .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
     }
@@ -12074,7 +12074,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
         }
         .padding(16).frame(width: 180)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.1, green: 0.11, blue: 0.13)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.fourfoldThemed(red: 0.1, green: 0.11, blue: 0.13)))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.18), lineWidth: 1.5))
         .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
     }

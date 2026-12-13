@@ -9,7 +9,7 @@ import SwiftUI
 
 private extension Color {
     init(h: UInt32) {
-        self.init(.sRGB, red: Double((h >> 16) & 0xFF) / 255, green: Double((h >> 8) & 0xFF) / 255, blue: Double(h & 0xFF) / 255, opacity: 1)
+        self = Color.fourfoldThemed(h)
     }
 }
 private func heavyMono(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .monospaced) }
@@ -24,7 +24,7 @@ enum EuclideousNotesPalette {
     static let pickerFill = Color(h: 0x1B1D23)
     static let pickerOutline = Color(h: 0x2E3138)
     static let previewColumn = Color(h: 0x1F2228)
-    static let cellPreviewColumn = Color(red: 13.0 / 255, green: 15.0 / 255, blue: 20.0 / 255, opacity: 0.35)
+    static let cellPreviewColumn = Color.fourfoldThemed(red: 13.0 / 255, green: 15.0 / 255, blue: 20.0 / 255, alpha: 0.35)
 }
 
 // MARK: - the keys (§2)

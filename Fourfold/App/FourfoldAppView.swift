@@ -17,11 +17,11 @@ struct FourfoldAppView: View {
     @State private var showLinkSettings = false
     #endif
 
-    private let bg = Color(red: 0.066, green: 0.075, blue: 0.094)
-    private let panel = Color(red: 0.10, green: 0.11, blue: 0.14)
-    private let text = Color(red: 0.949, green: 0.957, blue: 0.969)
-    private let dim = Color(red: 0.541, green: 0.565, blue: 0.604)
-    private let accent = Color(red: 0.31, green: 0.82, blue: 0.91)
+    private let bg = Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094)
+    private let panel = Color.fourfoldThemed(red: 0.10, green: 0.11, blue: 0.14)
+    private let text = Color.fourfoldThemed(red: 0.949, green: 0.957, blue: 0.969)
+    private let dim = Color.fourfoldThemed(red: 0.541, green: 0.565, blue: 0.604)
+    private let accent = Color.fourfoldThemed(red: 0.31, green: 0.82, blue: 0.91)
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -37,7 +37,6 @@ struct FourfoldAppView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         // A best-effort ask that the window not shrink below the plugin's own preferred size. Apple's docs call `sizeRestrictions` "a preference, not a guarantee" (it can still let the
         // window go smaller, and on some iPadOS versions resets to 0), so the page itself stays live and interactive at whatever size it is given (the old "RESIZE TO CONTINUE" fallback was removed).
         .onAppear {
@@ -69,14 +68,14 @@ struct FourfoldAppView: View {
                     Image(systemName: "play.fill").font(.system(size: 18))
                         .foregroundColor(model.playing ? bg : accent)
                         .frame(width: 52, height: 40)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(model.playing ? accent : Color(red: 0.137, green: 0.149, blue: 0.176)))   // playing: cyan/bg triangle · stopped: #23262D/#AAB0BA
+                        .background(RoundedRectangle(cornerRadius: 8).fill(model.playing ? accent : Color.fourfoldThemed(red: 0.137, green: 0.149, blue: 0.176)))   // playing: cyan/bg triangle · stopped: #23262D/#AAB0BA
                 }
                 .accessibilityLabel("Play")
                 Button { if model.playing { model.togglePlaying() } else { model.returnToStart() } } label: {
                     Image(systemName: "stop.fill").font(.system(size: 18))
-                        .foregroundColor(model.playing ? Color(red: 0.874, green: 0.890, blue: 0.918) : dim)   // #DFE3EA playing · #8A909A stopped
+                        .foregroundColor(model.playing ? Color.fourfoldThemed(red: 0.874, green: 0.890, blue: 0.918) : dim)   // #DFE3EA playing · #8A909A stopped
                         .frame(width: 52, height: 40)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.137, green: 0.149, blue: 0.176)))   // always #23262D
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.fourfoldThemed(red: 0.137, green: 0.149, blue: 0.176)))   // always #23262D
                 }
                 .accessibilityLabel(model.playing ? "Stop" : "Return to start")
             }
@@ -122,9 +121,9 @@ struct FourfoldAppView: View {
         let beatsPerBar = 4
         let beat = model.engine?.au.kernelDiagnostics().beat ?? 0
         let pos = euclideousTransportPosition(beat: beat, beatsPerBar: beatsPerBar)
-        let numC = model.playing ? Color(red: 0.667, green: 0.690, blue: 0.729) : Color(red: 0.361, green: 0.384, blue: 0.424)
-        let sepC = Color(red: 0.361, green: 0.384, blue: 0.424)
-        let dot = Color(red: 0.227, green: 0.243, blue: 0.278), live = Color(red: 0.874, green: 0.890, blue: 0.918)
+        let numC = model.playing ? Color.fourfoldThemed(red: 0.667, green: 0.690, blue: 0.729) : Color.fourfoldThemed(red: 0.361, green: 0.384, blue: 0.424)
+        let sepC = Color.fourfoldThemed(red: 0.361, green: 0.384, blue: 0.424)
+        let dot = Color.fourfoldThemed(red: 0.227, green: 0.243, blue: 0.278), live = Color.fourfoldThemed(red: 0.874, green: 0.890, blue: 0.918)
         return VStack(alignment: .leading, spacing: 5) {
             (Text("\(pos.bar)").foregroundColor(numC) + Text(" · ").foregroundColor(sepC) + Text("\(pos.beatInBar)").foregroundColor(numC))
                 .font(.system(size: 13, weight: .heavy, design: .monospaced)).tracking(0.06 * 13)

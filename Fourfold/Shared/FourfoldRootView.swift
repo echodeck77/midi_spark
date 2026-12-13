@@ -32,6 +32,7 @@ struct FourfoldRootView: View {
 
     // ── host / display state ──
     static let hangLog = OSLog(subsystem: "com.paulbarrett.Fourfold", category: "hang")
+    @AppStorage(FourfoldAppearance.key) var fourfoldAppearanceRaw = FourfoldAppearance.dark.rawValue   // LIGHT MODE SPIKE (2026-12-13): a device preference, set in the settings sheet
     @AppStorage("fourfold.pulseLevel") var pulseLevel = 2   // a device preference, not the document (PULSE ferry §7.1)
     /// The host stopped after playing: free-run off until the host starts again (8x8's `buildHostHalted`, kept so Fourfold behaves as it does in 8x8 State).
 
@@ -140,7 +141,7 @@ struct FourfoldRootView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                Color(red: 0.066, green: 0.075, blue: 0.094).ignoresSafeArea()
+                Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).ignoresSafeArea()
                 pageView(geo)
                     .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.bottom, alignment: .topLeading)
                     .ignoresSafeArea(.container, edges: .bottom)
@@ -177,6 +178,7 @@ struct FourfoldRootView: View {
         // still stops the animations. On re-appearing, resync at once (as `.onAppear` does).
         .onChange(of: visibility.onScreen) { on in uiAppeared = on; if on { refreshFromDocument(); refreshTiming(); publish() } }
         .environment(\.fourfoldViewAppeared, uiAppeared && appActive)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
+        .preferredColorScheme(fourfoldAppearanceRaw == FourfoldAppearance.light.rawValue ? .light : (fourfoldAppearanceRaw == FourfoldAppearance.system.rawValue ? nil : .dark))   // LIGHT MODE SPIKE: DARK (default) · LIGHT · SYSTEM
         .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
         .overlay(alignment: .bottomLeading) { FourfoldUndoProbe(m: m, au: au) }   // UNDO AUDIT: draws nothing unless the app was launched with `--undo-probe`
         .overlay(alignment: .bottomTrailing) { FourfoldStackProbeView() }   // STACK BUDGET GUARD: draws nothing unless the app was launched with `--stack-probe` (Debug builds)

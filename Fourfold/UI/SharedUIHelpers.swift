@@ -3,15 +3,37 @@
 //  Moved here verbatim so the Fourfold targets need not compile GridUI.swift. No behaviour change.
 
 import SwiftUI
+import UIKit
+import os
 
 extension Color {
     /// 0xRRGGBB → Color. Used for the 16 canonical Machine hexes (do not "harmonise" them, §ui-guide).
-    init(hex: UInt32) {
-        self.init(.sRGB,
-                  red:   Double((hex >> 16) & 0xFF) / 255,
-                  green: Double((hex >> 8) & 0xFF) / 255,
-                  blue:  Double(hex & 0xFF) / 255,
-                  opacity: 1)
+    /// LIGHT MODE SPIKE (2026-12-13): the hex is the DARK-scheme value; the colour follows the appearance (see `fourfoldThemed`).
+    init(hex: UInt32) { self = Color.fourfoldThemed(hex) }
+
+    /// THE ONE SWITCH POINT (LIGHT MODE SPIKE 2026-12-13): every hex colour on the page comes through here. The result is
+    /// an appearance-following colour: the given hex in dark, `fourfoldLightHex` of it in light. Cached per (hex, alpha),
+    /// so a painter that asks 60 times a second gets the same object back and allocates nothing.
+    static func fourfoldThemed(_ hex: UInt32, alpha: Double = 1) -> Color {
+        let key = (UInt64(hex & 0xFFFFFF) << 16) | UInt64(max(0, min(1, alpha)) * 65535)
+        os_unfair_lock_lock(&fourfoldThemeLock); defer { os_unfair_lock_unlock(&fourfoldThemeLock) }
+        if let c = fourfoldThemeCache[key] { return c }
+        let dark = UIColor(fourfoldRGB: hex, alpha: alpha), light = UIColor(fourfoldRGB: fourfoldLightHex(hex), alpha: alpha)
+        let c = Color(UIColor { $0.userInterfaceStyle == .light ? light : dark })
+        fourfoldThemeCache[key] = c
+        return c
+    }
+    /// A colour written as 0…1 dark-scheme components (the app bar and a few older sites): the same switch, by way of its hex.
+    static func fourfoldThemed(red: Double, green: Double, blue: Double, alpha: Double = 1) -> Color {
+        func b(_ v: Double) -> UInt32 { UInt32(max(0, min(255, (v * 255).rounded()))) }
+        return fourfoldThemed((b(red) << 16) | (b(green) << 8) | b(blue), alpha: alpha)
+    }
+}
+private var fourfoldThemeLock = os_unfair_lock()
+private var fourfoldThemeCache: [UInt64: Color] = [:]
+private extension UIColor {
+    convenience init(fourfoldRGB h: UInt32, alpha: Double) {
+        self.init(red: CGFloat((h >> 16) & 0xFF) / 255, green: CGFloat((h >> 8) & 0xFF) / 255, blue: CGFloat(h & 0xFF) / 255, alpha: CGFloat(alpha))
     }
 }
 

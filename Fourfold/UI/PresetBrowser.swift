@@ -80,7 +80,7 @@ struct PresetBrowser: View {
             }
             .padding(20)
             .frame(maxWidth: 460, maxHeight: 520)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.10, green: 0.11, blue: 0.13)))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.fourfoldThemed(red: 0.10, green: 0.11, blue: 0.13)))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(ink.opacity(0.1)))
             .padding(20)
             .onTapGesture { confirmDelete = nil }   // tapping the sheet body cancels a pending delete

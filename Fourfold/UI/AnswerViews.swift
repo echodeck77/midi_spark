@@ -5,7 +5,7 @@
 import SwiftUI
 
 private extension Color {   // INPUTS v2 §2.4: a packed-hex helper (the painters keep their own fileprivate copies; AnswerViews had none)
-    init(h: UInt32) { self.init(.sRGB, red: Double((h >> 16) & 0xFF) / 255, green: Double((h >> 8) & 0xFF) / 255, blue: Double(h & 0xFF) / 255, opacity: 1) }
+    init(h: UInt32) { self = Color.fourfoldThemed(h) }
 }
 
 /// §4.2–§4.3: the phase bar — vertically centred in its column, inset 3 either side, 5 tall, radius 2.5, clipped; two equal halves 1.5 apart (phase A, then phase B) in the §4.3 colours; a 1.5-wide #F2F4F7 playhead at the cycle's progress, polled from
@@ -34,7 +34,7 @@ struct AnswerPhaseBarView: View {
             }
             .frame(width: barW, height: 5, alignment: .leading)
             .clipShape(RoundedRectangle(cornerRadius: 2.5))
-            Rectangle().fill(Color(red: 0xF2 / 255, green: 0xF4 / 255, blue: 0xF7 / 255)).frame(width: 1.5, height: 5).offset(x: max(0, min(barW - 1.5, p * barW)))
+            Rectangle().fill(Color.fourfoldThemed(red: 0xF2 / 255, green: 0xF4 / 255, blue: 0xF7 / 255)).frame(width: 1.5, height: 5).offset(x: max(0, min(barW - 1.5, p * barW)))
         }
         .frame(width: barW, height: 5)
         .frame(width: width, height: height)
@@ -89,9 +89,9 @@ struct MidiRootReadoutView: View {
     var body: some View {
         let r = euclideousInputsRootReadout(mode: mode, t: live.pool(lane: lane).rootT)
         ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(Color(red: 0x22 / 255, green: 0x25 / 255, blue: 0x2C / 255))
+            RoundedRectangle(cornerRadius: 6).fill(Color.fourfoldThemed(red: 0x22 / 255, green: 0x25 / 255, blue: 0x2C / 255))
             Text(r.text).font(.system(size: 12, weight: .heavy, design: .monospaced)).lineLimit(1)
-                .foregroundColor(r.bright ? Color(red: 0xF2 / 255, green: 0xF4 / 255, blue: 0xF7 / 255) : Color(red: 0x5C / 255, green: 0x62 / 255, blue: 0x6C / 255))
+                .foregroundColor(r.bright ? Color.fourfoldThemed(red: 0xF2 / 255, green: 0xF4 / 255, blue: 0xF7 / 255) : Color.fourfoldThemed(red: 0x5C / 255, green: 0x62 / 255, blue: 0x6C / 255))
         }
         .frame(width: size.width, height: size.height)
         .accessibilityElement(children: .ignore)
