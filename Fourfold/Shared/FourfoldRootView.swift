@@ -800,7 +800,7 @@ struct FourfoldRootView: View {
         }
         if showPresets {        // the preset browser (overlay; the engine keeps running)
             PresetBrowser(presets: presetList, factory: au?.factoryPresetNames() ?? [], current: currentPreset,
-                          onSave: savePreset, onLoad: loadPreset, onLoadFactory: loadFactoryPreset,
+                          onSave: savePreset, onLoad: loadPreset, onLoadFactory: loadFactoryPreset, onNew: loadNewSession,
                           onDelete: deletePreset, onClose: { showPresets = false })
         }
     }
@@ -943,6 +943,12 @@ struct FourfoldRootView: View {
     func loadFactoryPreset(_ name: String) {
         euclideousRecordPresetUndo()
         au?.loadFactoryPreset(named: name)
+        presetLoaded()
+    }
+    /// PRESET NEW (2026-12-13): the browser's NEW row — the empty starting session, as one undo step (the same flow as a factory load).
+    func loadNewSession() {
+        euclideousRecordPresetUndo()
+        au?.loadNewSession()
         presetLoaded()
     }
     private func presetLoaded() {

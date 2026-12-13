@@ -592,6 +592,11 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// Apply a factory preset's document — one undoable step + voice flush (from a builder, not a file). No KVO.
     private func applyFactoryDocument(named name: String) {
         guard let fp = Self.factoryPresetBuilders.first(where: { $0.name == name }) else { return }
+        replaceDocumentKeepingRig(with: fp.make())
+        currentPresetName = name
+    }
+    /// The wholesale replace a preset load makes (factory / NEW), keeping the user's RIG settings (§6.2 below) — one undoable step + voice flush.
+    private func replaceDocumentKeepingRig(with fresh: PluginState, kitFollows: Bool = false) {
         kernel.flushVoices()
         // FOURFOLD SETTINGS (2026-10-15 ferry §6.2): "loading a factory preset keeps the current LISTEN ON,
         // ALL-NOTES-OFF, CHANNELS and WHEN THE HOST STOPS: they describe the user's rig, not the music."
@@ -611,8 +616,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let keepSameNoteGuard = document.euclideousSameNoteGuard   // SAME-NOTE GAP GUARD (2026-10-31): rig setting, kept across a preset load
         let keepMinNote = document.minNoteMs   // GATE TAB §5.3 (decision 7): MIN NOTE is a settings-page value, kept across a preset load
         editDocument {
-            $0 = fp.make(); $0.migrateLegacyRoutingIfNeeded()   // migrate is a no-op for v4 builders
+            $0 = fresh; $0.migrateLegacyRoutingIfNeeded()   // migrate is a no-op for v4 builders
             $0.normalizeSourcesAtLoad()                           // INPUTS + HARMONY §1.3: a factory preset opens with its lanes' own sources, the switches true
+            if kitFollows { $0.normalizeKitFollowsAtLoad() }      // NEW: exactly the fresh instance's document (init runs this too)
             $0.normalizeHocketAtLoad()                           // HOCKET RETIRED (2026-11-17)
             $0.normalizeRiffSourcesAtLoad()                      // RIFF SOURCE ferry (2026-11-22, §8.2)
             $0.normalizeEuclidFromAtLoad()                       // EUCLID FROM ferry (2026-11-22, §3.2)
@@ -628,9 +634,17 @@ public class FourfoldAudioUnit: AUAudioUnit {
             $0.minNoteMs = keepMinNote
         }
         clearPendingBuild()   // K2: the new doc carries its own BUILD state — drop the outgoing session's stale pending
-        currentPresetName = name
         scheduleRebuild()
         syncParameterTreeToDocument()   // HOST PARAMETERS (slice 2): a wholesale load → the host sees the new values
+    }
+    /// PRESET NEW (Paul 2026-12-13): the browser's NEW row — the empty starting session a fresh instance opens with (`PluginState.makeInit()`,
+    /// normalised as `init` does), loaded like a factory preset: one undoable step, the rig settings kept. Not a host factory preset (the
+    /// host's numbered list is unchanged); the host's current-preset selection is cleared.
+    func loadNewSession() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        replaceDocumentKeepingRig(with: PluginState.makeInit(), kitFollows: true)
+        currentPresetName = ""
+        willChangeValue(forKey: "currentPreset"); _currentPreset = nil; didChangeValue(forKey: "currentPreset")
     }
     /// The fresh-instance default document (`PluginState.makeInit()`); the harness's "(default)" golden entry loads it.
     func resetToFreshInit() {

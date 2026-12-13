@@ -13819,3 +13819,22 @@ suite / iOS Debug + Release builds: see the commit.
 edits it (extension only; a data race, not a trap); `onMainSync` under a host preset save could hang if AudioToolbox ever calls it on the
 parameter value queue (unproven, never exercised on a device); the undo probe and one UI test name a preset that does not exist
 ("FIVE AGAINST EIGHT" — the factory list has "FIVE ON EIGHT").
+
+
+## PRESET NEW (Paul 2026-12-13, branch `feature/preset-new`)
+Paul: "When I reopen the standalone app the settings are not default. Is it just reopening my previous session here?" — yes: the app
+autosaves `fullState` to Application Support (`Fourfold/session.state`, every 3 s when changed and on leaving the foreground) and restores
+it at launch; the tempo is kept in UserDefaults. There was no way back to the fresh document in the app. Paul: "Yes, please" to a NEW row.
+- **NEW** is the first row of the preset browser's FACTORY list ("NEW · empty session", a + mark, VoiceOver "New, empty session").
+  It loads `PluginState.makeInit()` normalised exactly as `init` does (`FourfoldAudioUnit.loadNewSession`), through the same replace a
+  factory load makes (`replaceDocumentKeepingRig`, factored out of `applyFactoryDocument`): one undo step (loading NEW over an untouched
+  fresh session adds none — UNDO-6), voices flushed, the RIG settings kept (LISTEN ON, ALL-NOTES-OFF, channels, WHEN THE HOST STOPS,
+  clash policy, FX counts, canon entry, same-note guard, MIN NOTE — §6.2's rule for any preset load). The host's current preset is cleared.
+  NOT added to the host's numbered factory list (a saved host session's preset numbers stay as they were). The tempo is not touched.
+- Guide: the FACTORY line. Test: `FourfoldUndoAuditTests.testTheNewRowLoadsTheEmptySessionAsOneStep` (on the undo probe: NEW == the launch
+  document exactly, one step, undo brings the preset back) — passed on the iPad Pro 11 simulator, with the preset load/undo test beside it.
+- **UI tests found stale (not fixed, logged in pending-tasks):** `FourfoldTapTests.testThePresetBrowserLoadsAPreset` and the undo audit's
+  `dragHits` / `stepsUp` helpers look for "HITS" / "More steps" labels the page no longer has, so `testUNDO6_…` and
+  `testUserPresets_SaveLoadAndDeleteLeaveTheHistoryConsistent` fail at that step (before any NEW code is involved).
+- **Stale preset name fixed:** "FIVE AGAINST EIGHT" (renamed "FIVE ON EIGHT" long ago) in the undo probe, `FourfoldTapTests` and eight
+  `FourfoldUndoAuditTests` call sites — those preset-load UI tests could not find their row.

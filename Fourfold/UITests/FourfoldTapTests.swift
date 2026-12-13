@@ -775,10 +775,10 @@ final class FourfoldTapTests: XCTestCase {
         let before = lanes()
         app.buttons["Presets"].tap()
         need(app.staticTexts["PRESETS"], "the preset browser")
-        need(app.buttons["FIVE AGAINST EIGHT, factory preset"], "a factory preset row").tap()
+        need(app.buttons["FIVE ON EIGHT, factory preset"], "a factory preset row").tap()
         gone(app.staticTexts["PRESETS"], "the preset browser after choosing a preset")
         let after = lanes()
-        XCTAssertNotEqual(before, after, "loading FIVE AGAINST EIGHT should change the lanes")
+        XCTAssertNotEqual(before, after, "loading FIVE ON EIGHT should change the lanes")
     }
 
     /// THE NINE PORTS (2026-10-26): the lane cards carry no output toggles and the header no rings; routing is fixed, and the settings sheet's PORTS tab gives each of the eight ports its own channel.

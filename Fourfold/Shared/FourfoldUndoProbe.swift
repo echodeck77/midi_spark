@@ -76,7 +76,7 @@ enum FourfoldUndoProbeHost {
             CFNotificationCenterAddObserver(center, nil, { _, _, n, _, _ in
                 DispatchQueue.main.async {
                     switch n?.rawValue as String? {
-                    case FourfoldUndoProbeHost.loadPreset: FourfoldUndoProbeHost.au?.loadFactoryPreset(named: "FIVE AGAINST EIGHT")
+                    case FourfoldUndoProbeHost.loadPreset: FourfoldUndoProbeHost.au?.loadFactoryPreset(named: "FIVE ON EIGHT")
                     case FourfoldUndoProbeHost.restoreLaunch: if let s = FourfoldUndoProbeHost.launchState { FourfoldUndoProbeHost.au?.fullState = s }
                     default: break
                     }

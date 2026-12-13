@@ -261,7 +261,7 @@ final class FourfoldUndoAuditTests: XCTestCase {
     }
     func testUNDO3_AHostStateRestoreClearsTheHistory() {
         launch()
-        loadPreset("FIVE AGAINST EIGHT"); let loaded = settled()
+        loadPreset("FIVE ON EIGHT"); let loaded = settled()
         XCTAssertEqual(loaded.undo, 1)
         hostRestoresLaunchState(); let after = settled()
         XCTAssertNotEqual(after.lanes, loaded.lanes, "the restore changed the document: \(loaded.lanes) → \(after.lanes)")
@@ -276,17 +276,30 @@ final class FourfoldUndoAuditTests: XCTestCase {
 
     func testAPresetLoadIsOneStepAndUndoRedoRetraceItExactly() {
         let p0 = launch()
-        loadPreset("FIVE AGAINST EIGHT"); let loaded = settled()
+        loadPreset("FIVE ON EIGHT"); let loaded = settled()
         XCTAssertNotEqual(loaded.lanes, p0.lanes); XCTAssertEqual(loaded.undo, 1); XCTAssertTrue(loaded.consistent, loaded.raw)
         undo(); let u = settled()
         XCTAssertEqual(u.snap, p0.snap, "undo of a preset load returns to exactly the launch state; differs in \(u.differingParts(from: p0)); play flags launch \(p0.play) loaded \(loaded.play) after undo \(u.play)"); XCTAssertTrue(u.consistent, u.raw)
         redo(); let r = settled()
         XCTAssertEqual(r.snap, loaded.snap, "redo returns to exactly the loaded state (after the poll's own pin): \(r.lanes) vs \(loaded.lanes)"); XCTAssertTrue(r.consistent, r.raw)
     }
+    /// PRESET NEW (2026-12-13): the FACTORY list's first row loads the empty starting session — exactly the launch document — as one step.
+    func testTheNewRowLoadsTheEmptySessionAsOneStep() {
+        let p0 = launch()
+        loadPreset("FIVE ON EIGHT"); let loaded = settled()
+        XCTAssertNotEqual(loaded.snap, p0.snap); XCTAssertEqual(loaded.undo, 1)
+        app.buttons["Presets"].tap()
+        let new = app.buttons["New, empty session"]
+        XCTAssertTrue(new.waitForExistence(timeout: 5), "the NEW row")
+        new.tap(); let n = settled()
+        XCTAssertEqual(n.snap, p0.snap, "NEW is exactly the fresh launch document; differs in \(n.differingParts(from: p0))")
+        XCTAssertEqual(n.undo, 2, "NEW is one undo step: \(n.raw)"); XCTAssertTrue(n.consistent, n.raw)
+        undo(); XCTAssertEqual(settled().snap, loaded.snap, "undo brings the preset back")
+    }
     func testUNDO5_UndoingAPresetLoadPutsTheLanesPlayStopFlagsBackAndRedoRestoresThePresets() {
         let p0 = launch()
         XCTAssertEqual(p0.play, "1111")
-        loadPreset("FIVE AGAINST EIGHT"); let loaded = settled()
+        loadPreset("FIVE ON EIGHT"); let loaded = settled()
         XCTAssertNotEqual(loaded.play, p0.play, "the preset turns some lanes off: launch \(p0.play) → \(loaded.play)")
         undo(); let u = settled()
         XCTAssertEqual(u.play, p0.play, "↶ of a preset load puts the lanes back as they were, play/stop included")
@@ -297,7 +310,7 @@ final class FourfoldUndoAuditTests: XCTestCase {
     }
     func testUndoTappedInstantlyAfterAPresetLoadStillRetracesExactly() {
         let p0 = launch()
-        loadPreset("FIVE AGAINST EIGHT")
+        loadPreset("FIVE ON EIGHT")
         undo()                                  // inside the 250 ms before the poll pins the loaded lanes' restart chains
         let u = settled()
         XCTAssertEqual(u.snap, p0.snap, "an immediate undo lands exactly on the launch state; differs in \(u.differingParts(from: p0)); play launch \(p0.play) after undo \(u.play)"); XCTAssertTrue(u.consistent, u.raw)
@@ -545,7 +558,7 @@ final class FourfoldUndoAuditTests: XCTestCase {
         XCTAssertEqual(loaded.snap, edited.snap, "the preset holds exactly what was saved")
         XCTAssertEqual(loaded.undo, 1, "loading what is already there is not a step: \(loaded.raw)")
         XCTAssertTrue(loaded.consistent, loaded.raw)
-        loadPreset("FIVE AGAINST EIGHT"); let other = settled()
+        loadPreset("FIVE ON EIGHT"); let other = settled()
         XCTAssertEqual(other.undo, 2)
         app.buttons["Presets"].tap()
         need(app.buttons["Delete \(name)"], "its delete button").tap()
@@ -561,12 +574,12 @@ final class FourfoldUndoAuditTests: XCTestCase {
 
     func testUNDO6_LoadingThePresetThatIsAlreadyLoadedIsNotAStep() {
         launch()
-        loadPreset("FIVE AGAINST EIGHT"); let first = settled()
+        loadPreset("FIVE ON EIGHT"); let first = settled()
         XCTAssertEqual(first.undo, 1)
         stepsUp(); undo(); let beforeSecond = settled()                         // an undo leaves a redo branch behind
         XCTAssertEqual(beforeSecond.redo, 1)
         XCTAssertEqual(beforeSecond.snap, first.snap)
-        loadPreset("FIVE AGAINST EIGHT"); let second = settled()
+        loadPreset("FIVE ON EIGHT"); let second = settled()
         XCTAssertEqual(second.snap, first.snap)
         XCTAssertEqual(second.undo, 1, "the second load changed nothing, so it is no step: \(second.raw)")
         XCTAssertEqual(second.redo, 1, "…and the redo branch is still there: \(second.raw)")
@@ -620,7 +633,7 @@ final class FourfoldUndoAuditTests: XCTestCase {
             case 3: op = .offset
             case 4, 5: op = .source(["CHORDS while MIDI plays", "CHORDS with no MIDI", "KEY with no MIDI"][rng.int(0...2)])   // each toggle flips one SOURCES cell — always a change, always one step
             case 6: op = .riff(rng.int(2...4))   // 2, 4 → POLY · 3 → MONO (the control that replaced the four riff boxes)
-            case 7: op = .preset("FIVE AGAINST EIGHT")
+            case 7: op = .preset("FIVE ON EIGHT")
             case 8, 9, 11, 12: op = .riffCell(rng.int(1...8), rng.int(1...8))   // (11, 12 were FX cell taps before the FX tab was retired, 2026-11-07)
             case 10: op = .keyScale
             case 13, 14, 15: op = .undo

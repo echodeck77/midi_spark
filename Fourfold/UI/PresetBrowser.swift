@@ -10,6 +10,7 @@ struct PresetBrowser: View {
     let onSave: (String) -> Void
     let onLoad: (String) -> Void
     var onLoadFactory: (String) -> Void = { _ in }
+    var onNew: (() -> Void)? = nil              // PRESET NEW (2026-12-13): the top FACTORY row — load the empty starting session
     let onDelete: (String) -> Void
     let onClose: () -> Void
 
@@ -60,8 +61,9 @@ struct PresetBrowser: View {
 
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 4) {
-                        if !factory.isEmpty {
+                        if !factory.isEmpty || onNew != nil {
                             sectionHeader("FACTORY")
+                            if let onNew { newRow(onNew) }
                             ForEach(factory, id: \.self) { factoryRow($0) }
                         }
                         sectionHeader("YOUR PRESETS")
@@ -88,6 +90,20 @@ struct PresetBrowser: View {
     private func sectionHeader(_ t: String) -> some View {
         Text(t).font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(ink.opacity(0.45)).tracking(1.5)
             .padding(.top, 6).padding(.bottom, 2)
+    }
+    // PRESET NEW (2026-12-13): the empty starting session — tap to load it (one undo step). An action, never "current".
+    private func newRow(_ action: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            Text("NEW").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(ink.opacity(0.95))
+            Text("empty session").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(ink.opacity(0.4))
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundColor(ink.opacity(0.45))
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 6).fill(ink.opacity(0.03)))
+        .contentShape(Rectangle()).onTapGesture { action() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("New, empty session").accessibilityAddTraits(.isButton)
     }
     // §3 a read-only factory preset — tap to LOAD; no rename/overwrite/delete (a lock marks it).
     private func factoryRow(_ name: String) -> some View {
