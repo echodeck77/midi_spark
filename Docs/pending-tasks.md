@@ -2700,3 +2700,19 @@ Fixed the four faults from Paul's recording (findings `Docs/drum-pool-amend1-fin
 ## RESETS IN DRUM MODE — plan drafted 2026-12-11 (`Docs/PLAN-resets-drum-mode.md`)
 REVISION 2: D1 = KIT independent of RHYTHM (WITH RHYTHM opt-in); D2 = DRUM lanes only (ratified); D3 superseded — DRUM and MELODIC resets stored separately (§2.0).
 BUILDING (Paul "Yes please" 2026-12-11) on feature/resets-drum-mode. Proposal E (hidden-riff HIT leak) already fixed by 25c1ac36. Open after landing: kit-pass ruler vs KIT PASS unit (pattern passes) may read oddly — Paul to judge on device.
+
+## LIGHT MODE PASS 1 — what slice 1 left (2026-12-13)
+
+Slice 1 is built (status log, `Docs/light-mode-pass-1-findings.md`). Still owed against the ferry text:
+- **§5 lane roles at every site.** 39 `accent` / `tint` opacity sites and `lane20` take roles; lane colours passed under other
+  names (`accents[i]`, `c`, `colour`, `lane100(...)` with a computed opacity) still draw lane INK at their dark opacity in light.
+  The findings' §3 list is the checklist.
+- **§4.4 text on solid lane fills** (STACK header numbers, NOTES selected controls, source tabs): today a solid lane fill in
+  light is lane ink with light text; the spec wants lane FILL with value ink.
+- **§2.2 the lip on Canvas-drawn controls** (it is on the 56 SwiftUI control fills only), and a frame-rate check on device.
+- **§8.3 pages over the main page** — reported, unchanged: the preset browser is white ink on a black scrim in both modes;
+  HARMONY, the settings sheet, the kit and restart editors and the reel keep their literal selected looks and black shadows.
+- **§10 tests 5, 6, 9, 10 at the view level** — proven only on the pure tables plus pictures.
+- **DECIDE (Paul):** un-named dark greys (wells, slots, rules such as `#20232A`, `#262930`) still take the lightness mirror, so
+  they sit a little darker than the card; name them if they should be something else. The glows and flares fit no role and
+  were left alone.
