@@ -286,6 +286,13 @@ Detail and history: the archive and the status log.
   `euclideousWalkTagPlan`), PULSE strike envelope (`euclideousPulse*`, level in settings), clarity
   look (`euclideousStripColumnLook`, `euclideousTabGlyph`). All decisions are pure functions; painters
   only paint.
+- **Light mode (LIGHT MODE PASS 1, 2026-12-13).** Every colour is written as its DARK hex and goes through ONE switch,
+  `Color.fourfoldThemed` (`UI/SharedUIHelpers.swift`); its light value is named in `fourfoldLightTable` (`Engine/FourfoldTheme.swift`:
+  the `FourfoldStyle.Tone` tokens, lane ink, strip tones, riff map and stack ramp) or, failing that, its lightness mirror. A hex whose
+  role differs from the table's reads a tone explicitly (`Color(tone:)`); a lane colour reads a role (`accent.lane(.wash, dark: 0.2)`);
+  never `Color.white` / `Color.black` on the main page (`Color.fourfoldOverlay` / `fourfoldShade`). Never check the mode in a view, and
+  never change a dark value. Switched by the settings sheet's APPEARANCE row (`FourfoldAppearanceAnchor`). Proofs: `LightModeTests`,
+  `sh Scripts/fourfold-harness/appearance-captures.sh` + `appearance-compare.py` (dark before/after; the simulator is noisy — see the status log).
 - **Unreadable sessions (KEEP UNREADABLE STATE, 2026-12-13).** A session `fullState`'s setter cannot decode is kept, never replaced by the empty
   document: `FourfoldAudioUnit.keepUnreadableState` holds the bytes (the getter writes them back while the document is untouched —
   `UnreadableStateHold.bytes(savingOver:)`), copies them to `Unreadable sessions` (`UnreadableStateStore`) and queues one message. **A write the page

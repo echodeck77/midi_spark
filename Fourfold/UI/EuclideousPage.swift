@@ -120,10 +120,10 @@ struct EuclideousHelpBubble: ViewModifier {
                 if showing {
                     Text(text)
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundColor(.white).lineLimit(1).fixedSize()
+                        .foregroundColor(Color(tone: FourfoldStyle.Tone.value)).lineLimit(1).fixedSize()
                         .padding(.horizontal, 8).padding(.vertical, 5)
                         .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x22252C)))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.fourfoldOverlay(0.18), lineWidth: 1))
                         .offset(y: -28)
                         .transition(.opacity)
                         .zIndex(1000)
@@ -299,7 +299,7 @@ struct EuclideousSlider: View {
                 }
                 if edited {
                     // DISABLED (ferry, literal): "no fill, a grey centre edge."
-                    ctx.fill(Path(edgeLine(len / 2)), with: .color(.white.opacity(0.25)))
+                    ctx.fill(Path(edgeLine(len / 2)), with: .color(Color.fourfoldOverlay(0.25)))
                 } else if field == .tilt {
                     // BIPOLAR (ferry, literal): "the fill runs from the centre line to the value" — up
                     // for positive / down for negative when vertical, left/right when horizontal.
@@ -312,13 +312,13 @@ struct EuclideousSlider: View {
                     // other slider's static ticks, distinguishing "where centre is" (static) from "where
                     // the value sits" (the accent edgeLine(value) line, still live-coloured, drawn last).
                     ctx.fill(Path(edgeLine(center)), with: .color(Color(hex: 0x3A3E47)))
-                    ctx.fill(Path(bar(center, value)), with: .color(accent.opacity(0.2)))
+                    ctx.fill(Path(bar(center, value)), with: .color(accent.lane(.wash, dark: 0.2)))
                     ctx.fill(Path(edgeLine(value)), with: .color(accent))
                 } else {
                     // UNIPOLAR (ferry, literal): "rises from the bottom of the track to the value" —
                     // grows from the LEFT when horizontal.
                     let value = pos(curFrac)
-                    ctx.fill(Path(bar(horizontal ? 0 : len, value)), with: .color(accent.opacity(0.2)))
+                    ctx.fill(Path(bar(horizontal ? 0 : len, value)), with: .color(accent.lane(.wash, dark: 0.2)))
                     ctx.fill(Path(edgeLine(value)), with: .color(accent))
                 }
             }
@@ -339,9 +339,9 @@ struct EuclideousSlider: View {
                         // the value position." Its own hit area is the overlay below, not this label.
                         // Already opaque-backed by its own fill — no additional text backing needed.
                         Text("EDITED").font(.system(size: 10, weight: .heavy, design: .monospaced))
-                            .foregroundColor(.white)
+                            .foregroundColor(Color(tone: FourfoldStyle.Tone.value))
                             .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(accent.opacity(0.2)))
+                            .background(RoundedRectangle(cornerRadius: 4).fill(accent.lane(.wash, dark: 0.2)))
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(accent, lineWidth: 1))
                     } else {
                         backed(
@@ -386,9 +386,9 @@ struct EuclideousSlider: View {
                         // value position." Its own hit area is the overlay below, not this label. Already
                         // opaque-backed by its own fill — no additional text backing needed.
                         Text("EDITED").font(.system(size: 10, weight: .heavy, design: .monospaced))
-                            .foregroundColor(.white)
+                            .foregroundColor(Color(tone: FourfoldStyle.Tone.value))
                             .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(accent.opacity(0.2)))
+                            .background(RoundedRectangle(cornerRadius: 4).fill(accent.lane(.wash, dark: 0.2)))
                             .overlay(RoundedRectangle(cornerRadius: 4).stroke(accent, lineWidth: 1))
                             .padding(.top, 6)
                     } else if heroCaption == nil {
@@ -410,12 +410,12 @@ struct EuclideousSlider: View {
             }
             if helpActive {
                 Text(field.help).font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundColor(.white).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .foregroundColor(Color(tone: FourfoldStyle.Tone.value)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 6).padding(.vertical, 5)
                     .frame(width: 180)   // fixed, not width-derived — a wide horizontal slider would otherwise balloon the bubble
                     .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x22252C)))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.fourfoldOverlay(0.18), lineWidth: 1))
                     .offset(y: -height / 2 - 30)
                     .zIndex(1000).allowsHitTesting(false)
             }
@@ -653,7 +653,7 @@ struct EuclideousStepsStepper: View {
         let face = Image(systemName: glyph).font(.system(size: 14, weight: .heavy))
             .foregroundColor(enabled ? Color(hex: 0xAAB0BA) : Color(hex: 0x4A4E57))
             .frame(width: width, height: btnH)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         if lockActive {
             face.contentShape(Rectangle())
                 .modifier(EuclideousLaneTap(locked: true, momentary: lockMomentary, onTouch: { onLockTouch?($0) }, action: { if enabled { action() } }))
@@ -738,7 +738,7 @@ struct EuclideousHitsStepper: View {
         let face = Image(systemName: glyph).font(.system(size: 14, weight: .heavy))
             .foregroundColor(enabled ? Color(hex: 0xAAB0BA) : Color(hex: 0x4A4E57))
             .frame(width: width, height: btnH)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         if lockActive {
             face.contentShape(Rectangle())
                 .modifier(EuclideousLaneTap(locked: true, momentary: lockMomentary, onTouch: { onLockTouch?($0) }, action: { if enabled { action() } }))
@@ -2008,7 +2008,7 @@ struct EuclideousPage: View {
                 // MASK MODE POP-UP (Paul 2026-10-10 ferry §4) — same scrim+centred-card shape popups
                 // elsewhere on this page already use.
                 if let lane = maskModePopupLane {
-                    Color.black.opacity(0.55).ignoresSafeArea()
+                    Color.fourfoldShade(0.55).ignoresSafeArea()
                         .onTapGesture { maskModePopupLane = nil }
                         .zIndex(3)
                     maskModePopupCard(lane).position(x: box.width / 2, y: box.height / 2).zIndex(4)
@@ -2038,7 +2038,7 @@ struct EuclideousPage: View {
                 // FOUR RIFFS (restored 2026-10-18): long-press a riff tab opens COPY/PASTE/CLEAR, same
                 // dimming scrim+centred-card shape as the old riff-tab menu it's restoring.
                 if let lane = riffTabMenuLane {
-                    Color.black.opacity(0.55).ignoresSafeArea()
+                    Color.fourfoldShade(0.55).ignoresSafeArea()
                         .onTapGesture { riffTabMenuLane = nil }
                         .zIndex(3)
                     riffTabMenuCard(lane).position(x: box.width / 2, y: box.height / 2).zIndex(4)
@@ -2085,7 +2085,7 @@ struct EuclideousPage: View {
                 }
                 // PLAY AS SEQUENCE (2026-11-08) §3: the 13-mode pop-up, opened by a chip. The scrim closes it; choosing a tile sets the chip's mode and closes.
                 if let t = playAsPopup {
-                    Color.black.opacity(0.55).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { playAsPopup = nil }.zIndex(4)
+                    Color.fourfoldShade(0.55).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { playAsPopup = nil }.zIndex(4)
                     playAsPopupCard(t, box: box).zIndex(5)
                 }
                 // PLAY AS ROWS amend 1 (2026-11-13) §A3: the REPEAT pop-up — card-body scoped over the tapped lane, no dark scrim (nothing under it moves); a tap outside closes it.
@@ -2105,7 +2105,7 @@ struct EuclideousPage: View {
                 }
                 // §A5.4: the separate SHIFT pop-up is no longer opened from anywhere (folded into the ORDER pop-up). The mount stays compiled (§0.2 hide-don't-delete) — `notesShiftPopup` is never set.
                 if let lane = notesShiftPopup {
-                    Color.black.opacity(0.55).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { notesShiftPopup = nil }.zIndex(4)
+                    Color.fourfoldShade(0.55).ignoresSafeArea().contentShape(Rectangle()).onTapGesture { notesShiftPopup = nil }.zIndex(4)
                     notesShiftPopupCard(lane, box: box).zIndex(5)
                 }
             }
@@ -2362,7 +2362,7 @@ struct EuclideousPage: View {
                 RoundedRectangle(cornerRadius: radius).fill(LinearGradient(gradient: Gradient(stops: [
                     .init(color: lane100(accent).opacity(0.18), location: 0),
                     .init(color: Color(hex: 0x1D1E22), location: 0.55)]), startPoint: .leading, endPoint: .trailing))
-                RoundedRectangle(cornerRadius: radius).strokeBorder(lane100(accent).opacity(0.55), lineWidth: 1)
+                RoundedRectangle(cornerRadius: radius).strokeBorder(lane100(accent).lane(.ink, dark: 0.55), lineWidth: 1)
             } else {
                 RoundedRectangle(cornerRadius: radius).fill(Color(hex: 0x1D1E22))
             }
@@ -2447,7 +2447,7 @@ struct EuclideousPage: View {
             ForEach(Array(emitters.enumerated()), id: \.element.rawValue) { _, t in emitterSeg(t) }
         }
         .frame(width: L.rightTab.width, height: L.rightTab.height)
-        .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)))
+        .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         .accessibilityElement(children: .contain)
     }
     /// One pill segment of the Compact right tab row (equal share of the row width).
@@ -2908,7 +2908,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return AnyView(HStack(spacing: 0) { seg("MELODIC", false, width: HM.modeSwitchSegW[0]); seg("DRUM", true, width: HM.modeSwitchSegW[1]) }
             .padding(HM.modeSwitchInset)
             .frame(width: HM.modeSwitchW, height: 24)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldStyle.control)))
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
             .frame(height: HM.rowH)
             .accessibilityElement(children: .contain).accessibilityLabel("Instrument mode"))
     }
@@ -3006,7 +3006,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             Text(title).font(.system(size: 11, weight: .heavy, design: .monospaced))
                 .foregroundColor(Color(hex: FourfoldSelect.switchInk(selected)))
                 .frame(width: width, height: 30)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(selected))))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(selected))).fourfoldLip(!(selected)))
                 .contentShape(Rectangle())
                 .onTapGesture(perform: action)
         }
@@ -3048,7 +3048,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .padding(8).frame(width: 256)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x22252C)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0x3A3E47), lineWidth: 1))
-        .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
+        .shadow(color: Color.fourfoldShade(0.5), radius: 20, y: 8)
     }
 
     // MARK: - HARMONY (INPUTS + HARMONY ferry 2026-11-06): the page replaces the SOURCES panel, the old CHORDS pop-up and the CHORDS page
@@ -3995,7 +3995,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // SwiftUI — every one of these call sites already draws directly over that background, so the
     // composited result reads exactly as a blend with it, matching every other tint already in this file.
     private func lane100(_ c: Color) -> Color { c }
-    private func lane20(_ c: Color) -> Color { c.opacity(0.2) }
+    private func lane20(_ c: Color) -> Color { c.lane(.wash, dark: 0.2) }   // LIGHT MODE PASS 1 §5: a lane-tinted tile is the lane WASH (dark: the lane colour at 20 %, as built)
 
     // PATTERN CONTROL BLOCK's own button styling (ratified PATTERN-tab-layout ferry, 2026-10-12, §6,
     // literal hexes) — a SEPARATE palette from the LANE-20/40/100 hierarchy above: "selected" still uses
@@ -4259,7 +4259,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let srcLane = (line.euclidFromResolved(ownLane: idx) ?? 0) + 1
         return AnyView(ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x22252C))
-            Rectangle().fill(accent.opacity(0.2)).frame(width: max(0, trackW * frac), height: size.height).offset(x: inset)
+            Rectangle().fill(accent.lane(.wash, dark: 0.2)).frame(width: max(0, trackW * frac), height: size.height).offset(x: inset)
             Rectangle().fill(accent).frame(width: 2, height: size.height).offset(x: inset + max(0, trackW * frac) - 1)   // the value edge, lane colour
             Rectangle().fill(srcC.opacity(0.5)).frame(width: 2, height: size.height).offset(x: inset)                    // §6.3: the +0 leading edge, source colour @50%
             HStack {
@@ -4633,7 +4633,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §5.2 — a MAIN / ALT stepper (ADVANCE-style): a 7.5 pt label over a 14 pt value, ‹ / › at the edges, left half −1 / right half +1, clamped 1…16.
     private func altCountStepper(_ label: String, value: Int, accent: Color, frame: CGRect, _ onChange: @escaping (Int) -> Void) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control))
+            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
             HStack(spacing: 0) {
                 Text("‹").font(.system(size: 13, weight: .heavy)).foregroundColor(Color(hex: value > 1 ? 0x8A909A : 0x4A4E57)).frame(width: 18)
                 VStack(spacing: 2) {
@@ -4755,7 +4755,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // STYLE PASS 1 §2.3: the off selector relied on the (now-gone) band panel's fill — it takes the control tone at
         // the §5.8 dim (its #30333A@0.6 container outline is removed with every container stroke).
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).opacity(0.45)
+            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip().opacity(0.45)
             ForEach(0..<5, id: \.self) { i in
                 Text(euclideousOctLabels[i]).font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xAAB0BA).opacity(0.45))
                     .frame(width: boxW, height: frame.height)
@@ -4829,7 +4829,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     .stroke(on ? Color(hex: FourfoldStyle.selectedInk) : patternUnselectedText, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
                     .frame(width: 20, height: 14.67)
                     .frame(maxWidth: .infinity).frame(height: rowH)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))))
+                    .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
                     .contentShape(Rectangle())
                     .modifier(laneTapMod(idx) { edit(idx) { $0.chooseDirection(dir) } })
                     .accessibilityElement(children: .ignore)
@@ -4851,7 +4851,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .font(.system(size: 8, weight: .heavy, design: .monospaced))
         .foregroundColor(Color(hex: FourfoldSelect.switchInk(false)))
         .frame(width: width, height: height)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(false))))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(false))).fourfoldLip(!(false)))
         .contentShape(Rectangle())
         .modifier(laneTapMod(idx) { flipHits(idx) })
         .euclideousHelp("Flip the lane: every hit becomes a rest and every rest a hit (one step)")
@@ -4867,7 +4867,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return AnyView(Text("RING").font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(0.64)
             .foregroundColor(Color(hex: FourfoldSelect.switchInk(on)))
             .frame(width: width, height: height)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))))
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
             .contentShape(Rectangle())
             .modifier(laneTapMod(idx) { edit(idx) { $0.notesRing = on ? nil : true } })
             .euclideousHelp("Stack notes ring to the end of the pass, then clear — like a sustain pedal")
@@ -5048,7 +5048,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §3.6: the WITH RHYTHM link button (28 × 28, r6) on the rhythm/top controls row — on: lane100 @ 25 % fill + lane100 link glyph; off: #22252C fill, 1 pt #3A3E46 inner stroke, #8A909A broken-link glyph. One undo step; a 36 × 44 touch target. (The exact "broken link" glyph is device-owed — SF has no clean unlink mark.)
     private func resetsLinkButton(on: Bool, accent: Color, button: CGRect, hit: CGRect, onToggle: @escaping () -> Void) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(on ? lane100(accent).opacity(0.25) : Color(hex: 0x22252C)).frame(width: button.width, height: button.height)
+            RoundedRectangle(cornerRadius: 6).fill(on ? lane100(accent).lane(.wash, dark: 0.25) : Color(hex: 0x22252C)).frame(width: button.width, height: button.height)
             if !on { RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0x3A3E46), lineWidth: 1).frame(width: button.width, height: button.height) }
             Image(systemName: on ? "link" : "link.badge.plus").font(.system(size: 14, weight: .heavy)).foregroundColor(on ? lane100(accent) : Color(hex: 0x8A909A))
         }
@@ -5092,7 +5092,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         Text(text).font(.system(size: 10, weight: .heavy)).tracking(0.06 * 10).lineLimit(1)
             .foregroundColor(Color(hex: lit ? 0xF2F4F7 : 0x8A909A))
             .frame(width: frame.width, height: frame.height)
-            .background(RoundedRectangle(cornerRadius: 8).fill(lit ? lane100(accent).opacity(0.20) : Color(hex: 0x22252C)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(lit ? lane100(accent).lane(.wash, dark: 0.20) : Color(hex: 0x22252C)))
             .overlay { if lit { RoundedRectangle(cornerRadius: 8).strokeBorder(lane100(accent), lineWidth: 1.5) } }
             .contentShape(Rectangle())
             .onTapGesture(perform: onTap)
@@ -5300,7 +5300,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     Image(systemName: "xmark").font(.system(size: 9, weight: .heavy))
                         .foregroundColor(Color(hex: 0xAAB0BA))
                         .frame(width: 28, height: 20)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
                         // RHYTHM fixes §5.3 (2026-10-21): the drawn size stays 28×20; the hit area extends 2pt
                         // up/down ONLY (28×24, not 32×24 — `.inset(by:)` would widen it too), matching the
                         // picker's own close button below.
@@ -5321,7 +5321,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .clipped()
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x22252C)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0x3A3E47), lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.5), radius: 8, x: 0, y: 6)
+        .shadow(color: Color.fourfoldShade(0.5), radius: 8, x: 0, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Restarts for lane \(idx + 1)")
     }
@@ -5348,7 +5348,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         Text("FREE").font(.system(size: 10, weight: .heavy, design: .monospaced)).tracking(0.6)
                             .foregroundColor(Color(hex: FourfoldSelect.switchInk(isFree)))
                             .frame(width: btnW, height: M.rowH)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(isFree))))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(isFree))).fourfoldLip(!(isFree)))
                             .contentShape(Rectangle())
                             .onTapGesture { if !isFree { euclideousRestartEditorSetChain(idx, melody: isMelody, links: []) } }
                             .accessibilityLabel("\(name.capitalized) restarts free")
@@ -5419,7 +5419,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 Text("+").font(.system(size: 15, weight: .heavy, design: .monospaced))
                     .foregroundColor(Color(hex: 0xAAB0BA))
                     .frame(width: width, height: height)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
                     .contentShape(Rectangle())
                     .onTapGesture {
                         var links = chain.links
@@ -5428,7 +5428,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     }
                     .accessibilityLabel("Add a \(isMelody ? "melody" : "rhythm") link")
             } else {
-                RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control))
+                RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
                     .frame(width: width, height: height)
                     .allowsHitTesting(false)
             }
@@ -5455,7 +5455,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     Image(systemName: "xmark").font(.system(size: 9, weight: .heavy))
                         .foregroundColor(Color(hex: 0xAAB0BA))
                         .frame(width: 28, height: 20)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
                         // RHYTHM fixes §5.3 (2026-10-21): drawn size stays 28×20; hit area extends 2pt up/down
                         // only (28×24).
                         .contentShape(Rectangle().path(in: CGRect(x: 0, y: -2, width: 28, height: 24)))
@@ -5481,7 +5481,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .frame(width: width, height: height)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x22252C)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0x3A3E47), lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.5), radius: 8, x: 0, y: 6)
+        .shadow(color: Color.fourfoldShade(0.5), radius: 8, x: 0, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Choose how many steps")
     }
@@ -5492,7 +5492,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             : euclideousStepsPickerPreview(line, length: length)
         let hits = pattern.filter { $0 }.count
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(isCurrent)))   // STYLE PASS 1 §3.1: the ring is gone — the fill carries the selection
+            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(isCurrent))).fourfoldLip(!(isCurrent))   // STYLE PASS 1 §3.1: the ring is gone — the fill carries the selection
             Text("\(length)").font(.system(size: 15, weight: .heavy, design: .monospaced))
                 .foregroundColor(Color(hex: FourfoldSelect.switchInk(isCurrent)))
                 .frame(height: 18)
@@ -5681,7 +5681,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 if i > 0 { ctx.fill(Path(CGRect(x: x, y: 2, width: 0.5, height: sz.height - 4)), with: .color(Color(hex: FourfoldStyle.control))) }
                 if fillOn && i < barsLit.count && barsLit[i] {
                     let rw = barW * CGFloat(lenFrac)
-                    ctx.fill(Path(roundedRect: CGRect(x: x + barW - rw + 1, y: 3, width: max(1, rw - 2), height: sz.height - 6), cornerRadius: 2), with: .color(accent.opacity(0.14)))
+                    ctx.fill(Path(roundedRect: CGRect(x: x + barW - rw + 1, y: 3, width: max(1, rw - 2), height: sz.height - 6), cornerRadius: 2), with: .color(accent.lane(.wash, dark: 0.14)))
                 }
             }
             for note in notes {   // §5 the predicted notes — riff = lane colour, stack (NOTES layer) = neutral grey, LAND accent = white
@@ -5705,7 +5705,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// §4.1 one bar tile — the rate grid's selected/unselected look + the current number & progress line + the sounding fill.
     private func fillBarTile(n: Int, lit: Bool, fillOn: Bool, current: Bool, sounding: Bool, progress: Double, accent: Color, size: CGSize, idx: Int) -> AnyView {
-        let fillColour: Color = sounding ? lane100(accent).opacity(0.62)
+        let fillColour: Color = sounding ? lane100(accent).lane(.fill, dark: 0.62)
             : (lit && fillOn ? lane20(accent) : (current && !lit ? Color(hex: 0x363A42) : patternUnselectedFill))   // lit+FILL off = border only; unlit current lifts to #363A42
         let border: Color = (lit || sounding) ? lane100(accent) : .clear
         let number: Color = current ? Color(hex: 0xF2F4F7) : (lit ? Color(hex: 0xF2F4F7).opacity(0.8) : Color(hex: 0x8A909A))
@@ -5743,7 +5743,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         AnyView(Text(label).font(.system(size: 7, weight: .heavy, design: .monospaced)).tracking(7 * 0.1).lineLimit(1)
             .foregroundColor(Color(hex: FourfoldSelect.switchInk(on)))
             .frame(width: size.width, height: size.height)
-            .background(RoundedRectangle(cornerRadius: radius).fill(Color(hex: FourfoldSelect.switchFill(on))))
+            .background(RoundedRectangle(cornerRadius: radius).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
             .contentShape(Rectangle()).onTapGesture { edit(idx, mutate) }
             .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillBoolAX(which, on: on)).accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton]))
     }
@@ -5983,7 +5983,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: value.width, height: value.height)
                 .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.segRadius)
-                    .fill(neutral ? Color(hex: EuclideousFillV2Look.segIdle) : lane100(accent).opacity(0.3)))
+                    .fill(neutral ? Color(hex: EuclideousFillV2Look.segIdle) : lane100(accent).lane(.wash, dark: 0.3)))
                 // HIT REGION FIX (2026-11-20): `.contentShape` + the double-tap MUST precede `.position` — after it, `.position`
                 // expands the value box to FILL the whole tile and its hit area swallows the − button's taps (the "range buttons
                 // don't work" bug). Gesture-before-position, the same rule the segmented tile and the step buttons already follow.
@@ -6032,7 +6032,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 ForEach(0..<4, id: \.self) { i in
                     let code = UInt8(i + 1), sel = brush == code
                     pos(L.chips[i], AnyView(ZStack {
-                        RoundedRectangle(cornerRadius: 3).fill(sel ? lane100(accent).opacity(0.3) : Color(hex: 0x343841))
+                        RoundedRectangle(cornerRadius: 3).fill(sel ? lane100(accent).lane(.wash, dark: 0.3) : Color(hex: 0x343841))
                         Text(euclideousRateMultiplierLabel(code: code)).font(.system(size: 8, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6).foregroundColor(Color(hex: FourfoldSelect.switchInk(sel)))
                     }.opacity(dim).contentShape(Rectangle()).onTapGesture { rateChipTap(idx, code: code) }
                         .accessibilityElement(children: .ignore).accessibilityLabel(euclideousRateChipAXLabel(code: code)).accessibilityAddTraits(sel ? [.isButton, .isSelected] : [.isButton])))
@@ -6052,7 +6052,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func rateBoxView(code: UInt8, n: Int, accent: Color, isCurrent: Bool, active: Bool, progress: Double, dim: Double, size: CGSize) -> AnyView {
         let set = code != 0
         let currentSet = isCurrent && set && active
-        let fill: Color = currentSet ? lane100(accent) : (set ? lane100(accent).opacity(0.42) : Color(hex: 0x343841))
+        let fill: Color = currentSet ? lane100(accent) : (set ? lane100(accent).lane(.fill2, dark: 0.42) : Color(hex: 0x343841))
         let numColour: Color = isCurrent ? Color(hex: 0xF2F4F7) : (set ? Color(hex: 0xF2F4F7).opacity(0.7) : Color(hex: 0x8A909A))
         return AnyView(ZStack {
             RoundedRectangle(cornerRadius: 3).fill(fill)
@@ -6120,7 +6120,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                             Text(divisionLabels[d]).font(.system(size: 12, weight: .heavy, design: .monospaced))
                                 .foregroundColor(Color(hex: FourfoldSelect.switchInk(on)))
                                 .frame(width: cellW, height: cellH)
-                                .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))))
+                                .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
                                 .contentShape(Rectangle())
                                 .modifier(laneTapMod(idx) { setRate(division: d) })
                                 .accessibilityValue(lockSpoken(idx, .rate, ""))
@@ -6134,7 +6134,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     feelGlyph(f)
                         .foregroundColor(Color(hex: FourfoldSelect.switchInk(on)))
                         .frame(width: feelColW, height: feelBtnH)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(on))))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
                         .contentShape(Rectangle())
                         .modifier(laneTapMod(idx) { setRate(feel: f) })
                         .accessibilityLabel(feelLabels[f])
@@ -6180,7 +6180,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // `melodyPointer` (the pop-up's own anchoring geometry + its triangular notch) are retired along with
     // it — a lane card tab needs neither.
     /// §4.1/§4.2 colour hierarchy, followed literally even though it diverges slightly from this page's
-    /// own pre-existing `Color.white.opacity(0.06)` unselected-button fill elsewhere (`directionRow`/
+    /// own pre-existing `Color.fourfoldOverlay(0.06)` unselected-button fill elsewhere (`directionRow`/
     /// `ioSourceRow`) — this section explicitly cites "the colour-hierarchy ferry" as its authority, so
     /// its own exact hex is used as given: selected = LANE-20 fill + 1pt LANE-100 border + white text;
     /// unselected = literal #2A2D34 fill + grey text. 40pt tall (§4.4).
@@ -6188,7 +6188,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// size/radius (modes row 11pt/r7, direction row 12pt/r7) — both default to this button's original 10pt/
     /// r6, so every OTHER call site across this page (TOP/TOP2/INV/LOCK/HIT/STEP/SKIP/FILL/TIE elsewhere) is
     /// byte-identical. Text colours moved to the ferry's own exact hex ("ON: text #f2f4f7... OFF: text
-    /// #aab0ba") — visually near-identical to the prior `.white`/`.white.opacity(0.55)`, but now the same
+    /// #aab0ba") — visually near-identical to the prior `.white`/`Color.fourfoldOverlay(0.55)`, but now the same
     /// literal constant this page already uses everywhere else (e.g. the NOTES VEL bar), not a separate guess.
     /// Returns `AnyView` (LANE LOCK ferry 2026-10-22): its caller's frame then holds 8 bytes per button instead of the whole modifier chain (the page's debug stack — Docs/claude-playbook.md).
     private func melodyButton(_ label: String, on: Bool, accent: Color, height: CGFloat = 40, fontSize: CGFloat = 10, cornerRadius: CGFloat = 6, help: String? = nil, lane: Int? = nil, outline: Bool = false, action: @escaping () -> Void) -> AnyView {
@@ -6196,7 +6196,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .foregroundColor(Color(hex: FourfoldSelect.switchInk(on)))
             .lineLimit(1)   // §4.6: nothing under 10pt — truncate, never shrink (no .minimumScaleFactor call at all, SwiftUI's own default already never scales below 1.0)
             .frame(maxWidth: .infinity).frame(height: height)
-            .background(RoundedRectangle(cornerRadius: cornerRadius).fill(Color(hex: FourfoldSelect.switchFill(on))))
+            .background(RoundedRectangle(cornerRadius: cornerRadius).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
             .contentShape(Rectangle())
             .modifier(EuclideousLockOutline(on: outline, accent: accent))   // LANE LOCK 5.4
             .accessibilityValue(euclideousLockAppendSnapWords("", outlined: outline))   // 5.6
@@ -6221,7 +6221,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let rChev = Text("›").font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: highDisabled ? 0x4A4E57 : 0x8A909A))
         let keyLabel = Text(label).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))   // STYLE PASS 1 §4.1
         let base = ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control))
+            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
             if keyOverValue && showLabel {
                 // RIFF v3 §4.1 / RIFF v4 §5.1: the key on its OWN full-width line on top (so it never truncates); below it the
                 // value is CENTRED and the two chevrons sit at the value's centre ± `arrowZone` (18) — the SAME offset in every
@@ -6451,7 +6451,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .frame(width: layout.tileWidth, height: layout.rowAHeight)
         // RIFF v4 §2.2/§2.3/§2.7: the tile is NOT the selected look any more — its fill is the control tone (#23262D) on AND
         // off; the notes and the label carry the on/off state (§2), so the tile stops being the brightest shape on the card.
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         .contentShape(Rectangle())
         .modifier(laneTapMod(idx) { riffSourcePickerLane = (riffSourcePickerLane == idx) ? nil : idx; closeOtherRiffPickerOverlays(except: idx) })   // §2.5/§6.1: open the picker (not a riff toggle)
         .modifier(lockOutlineMod(idx, .riffOn, accent))
@@ -6802,7 +6802,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .padding(3)   // §4.1 the 3 pt inset
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
     }
     /// §4.2: one direction segment — the arrow icon on the selected look (ink on #DFE3EA, else #B4BAC4 on clear), with the lane-lock
     /// tap behaviour unchanged (tapping the lit one turns the riff off; another sets `riffDir`). Same actions/undo/accessibility as before.
@@ -6864,7 +6864,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .padding(4)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         .euclideousHelp("The riff moves once every this many hits (or steps)")
     }
     /// RIFF v2 §4.3: HIT | STEP as one segmented control — a #2A2D34 container (radius 10, 3 pt inset), two segments 3 apart (radius 8). Selected = lane20/lane100; writes `riffAdvanceStep`; labels HIT/STEP at EVERY 1, HITS/STEPS at 2–8.
@@ -6877,7 +6877,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .padding(3)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldStyle.control)))   // STYLE PASS 1 §2.3: the segment group container takes the control tone (was #1B1C21)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())   // STYLE PASS 1 §2.3: the segment group container takes the control tone (was #1B1C21)
     }
     private func riffHitStepSegment(_ idx: Int, label: String, selected: Bool, accent: Color, a11y: String, outline: Bool, action: @escaping () -> Void) -> some View {
         Text(label).font(.system(size: 11, weight: .heavy, design: .monospaced))
@@ -6938,7 +6938,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .foregroundColor(ink)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
         .modifier(EuclideousLockOutline(on: lockOn(idx, .riffInvert), accent: accent))
         .contentShape(Rectangle())
         .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) }, action: { edit(idx) { $0.riffInvert = !($0.riffInvertResolved) } }))
@@ -7085,7 +7085,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let w = drumVelWalk(line, kit: kit, gate: gate)
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: L.blockRadius).fill(Color(hex: 0x18191C))
-            if open { RoundedRectangle(cornerRadius: L.blockRadius).strokeBorder(accent.opacity(0.45), lineWidth: L.openBorder) }
+            if open { RoundedRectangle(cornerRadius: L.blockRadius).strokeBorder(accent.lane(.ink, dark: 0.45), lineWidth: L.openBorder) }
             velHeader(idx, line, accent, kit: kit, L: L, gate: gate)
                 .frame(width: L.header.width, height: L.header.height).offset(x: L.header.minX, y: L.header.minY)
             Group {
@@ -7131,7 +7131,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     RoundedRectangle(cornerRadius: L.meterRadius).fill(Color(hex: 0x26272C))
                     if fill > 0 {
                         if kit {
-                            RoundedRectangle(cornerRadius: L.meterRadius).fill(accent.opacity(0.4))
+                            RoundedRectangle(cornerRadius: L.meterRadius).fill(accent.lane(.fill2, dark: 0.4))
                                 .overlay(RoundedRectangle(cornerRadius: L.meterRadius).strokeBorder(accent, lineWidth: 1)).frame(height: fill)
                         } else {
                             RoundedRectangle(cornerRadius: L.meterRadius).fill(accent).frame(height: fill)
@@ -7246,14 +7246,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 Text("FLIP").font(.system(size: 11, weight: .heavy, design: .monospaced)).tracking(1.1).foregroundColor(flipInk)
             }
             .frame(width: c[3].width, height: c[3].height)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(w.flip))))
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(w.flip))).fourfoldLip(!(w.flip)))
             .contentShape(Rectangle())
             .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) }, action: { apply(.toggleFlip) }))
             .accessibilityElement(children: .ignore).accessibilityLabel("Flip").accessibilityAddTraits(w.flip ? [.isButton, .isSelected] : .isButton)
             .offset(x: c[3].minX, y: c[3].minY)
             // the rates: 1/16 · 1/8 · 1/4 · 1/2 · BAR, then STEP · HIT, in the HIT | STEP segments' looks as built
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: L.cellRadius).fill(Color(hex: FourfoldStyle.control))
+                RoundedRectangle(cornerRadius: L.cellRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
                 ForEach(Array(euclideousVelTabRates.enumerated()), id: \.offset) { i, e in
                     let r = L.rateSegments[i]
                     riffHitStepSegment(idx, label: euclideousDrumEveryLabel(e), selected: w.every == e, accent: accent, a11y: euclideousVelRateSpoken(e), outline: false) { apply(.every(e)) }
@@ -7263,7 +7263,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .frame(width: L.rates.width, height: L.rates.height).offset(x: L.rates.minX, y: L.rates.minY)
             // direction: ← ⇄ →, the chosen one in the selected look as built
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: L.cellRadius).fill(Color(hex: FourfoldStyle.control))
+                RoundedRectangle(cornerRadius: L.cellRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
                 ForEach(Array([(RiffDirectionKind.backward, RiffDir.reverse), (.pingpong, .pingpong), (.forward, .forward)].enumerated()), id: \.offset) { i, pair in
                     let r = L.directionButtons[i], lit = w.direction == pair.1
                     RiffDirectionIcon(kind: pair.0)
@@ -7344,7 +7344,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     RoundedRectangle(cornerRadius: L.meterRadius).fill(Color(hex: 0x26272C))
                     if f > 0 {
                         if kit {
-                            RoundedRectangle(cornerRadius: L.meterRadius).fill(accent.opacity(0.4))
+                            RoundedRectangle(cornerRadius: L.meterRadius).fill(accent.lane(.fill2, dark: 0.4))
                                 .overlay(RoundedRectangle(cornerRadius: L.meterRadius).strokeBorder(accent, lineWidth: 1)).frame(height: max(L.meter.width, f))
                         } else {
                             RoundedRectangle(cornerRadius: L.meterRadius).fill(accent).frame(height: max(L.meter.width, f))
@@ -7495,7 +7495,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             Text("FLIP").font(.system(size: 11, weight: .heavy, design: .monospaced)).tracking(1.1).foregroundColor(ink)   // §3.2: one line
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
         .modifier(EuclideousLockOutline(on: lockOn(idx, .riffInvert), accent: accent))
         .contentShape(Rectangle())
         .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) }, action: { edit(idx) { $0.riffInvert = !($0.riffInvertResolved) } }))
@@ -7547,7 +7547,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 Spacer(minLength: 0)
             }
             .frame(width: layout.tileWidth, height: layout.rowAHeight)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
             .contentShape(Rectangle())
             .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) },
                                         action: { edit(idx) { $0.drumRiffIn = !$0.drumRiffInResolved } }))
@@ -7599,7 +7599,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         let filled = rc <= rung
                         let inBand = rc >= bandLo && rc <= band
                         let y = CGFloat(r) * (cell + gap)
-                        let c: Color = filled ? (k == cur ? lane100(accent) : lane100(accent).opacity(0.7))
+                        let c: Color = filled ? (k == cur ? lane100(accent) : lane100(accent).lane(.fill, dark: 0.7))
                                                : (inBand ? Color(hex: 0x2A2D33) : Color(hex: euclideousRiffWalkUnlitHex))
                         ctx.fill(Path(roundedRect: CGRect(x: x, y: y, width: w, height: cell), cornerRadius: 1), with: .color(c))
                     }
@@ -7638,7 +7638,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         return HStack(spacing: 2) { seg(.backward, .reverse); seg(.pingpong, .pingpong); seg(.forward, .forward) }
             .padding(3).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
     }
     /// §3.3/§3.4 — EVERY: key line "EVERY" + the cycle readout, then five segments S16·S8·S4·S2·BAR.
     private func drumRiffEveryTile(_ idx: Int, _ line: EuclidLine, _ accent: Color) -> some View {
@@ -7666,7 +7666,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(4).frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         .accessibilityValue(readout)
     }
     private func drumRiffEveryWord(_ e: EuclideousDrumRiffEvery) -> String {
@@ -7895,7 +7895,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let thumbW = max(40, min(w, h))
             let thumbX = CGFloat(oct + 2) / 4 * max(0, w - thumbW)
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 3).fill(Color(hex: FourfoldStyle.control)).frame(height: 6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                RoundedRectangle(cornerRadius: 3).fill(Color(hex: FourfoldStyle.control)).fourfoldLip().frame(height: 6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 ZStack {
                     RoundedRectangle(cornerRadius: 6).fill(lane20(accent)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(lane100(accent), lineWidth: 1))
                     Text("OCT \(octStr)").font(.system(size: 8, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1).minimumScaleFactor(0.7)
@@ -7998,8 +7998,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .overlay {   // §4.2/§4.3: the white sounding mark, inside the button (no glow, no ease) — the 2 pt lane ring + glow are retired
             if sounding {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 4).strokeBorder(Color(hex: 0xF2F4F7), lineWidth: 1.5)
-                    RoundedRectangle(cornerRadius: 2.5).strokeBorder(Color(hex: 0x0D0F14), lineWidth: 1).padding(1.5)
+                    RoundedRectangle(cornerRadius: 4).strokeBorder(Color(tone: FourfoldStyle.Tone.sounding), lineWidth: 1.5)   // LIGHT MODE PASS 1 §7.2: outer sounding, inner the opposite
+                    RoundedRectangle(cornerRadius: 2.5).strokeBorder(Color(tone: FourfoldStyle.Tone.soundingInner), lineWidth: 1).padding(1.5)
                 }
             }
         }
@@ -8195,7 +8195,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .frame(width: body.width, height: body.height, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: M.popRadius).fill(Color(hex: K.popFill)))
         .overlay(RoundedRectangle(cornerRadius: M.popRadius).strokeBorder(Color(hex: K.popBorder), lineWidth: M.popBorder))
-        .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
+        .shadow(color: Color.fourfoldShade(0.5), radius: 20, y: 8)
         .contentShape(Rectangle()).onTapGesture { }   // a tap on the pop-up's own ground is not "outside"
         .offset(x: body.minX, y: body.minY)
         .accessibilityElement(children: .contain).accessibilityLabel("Fill pool, lane \(lane + 1)").accessibilityAddTraits(.isModal)
@@ -8262,7 +8262,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             chevron(false, f.down)
             at(f.value, EuclideousFillPoolValue(note: shown, offTemplate: off)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.segRadius).fill(scrubbing ? accent.opacity(0.18) : Color(hex: K.popControl)))
+                .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.segRadius).fill(scrubbing ? accent.lane(.wash, dark: 0.18) : Color(hex: K.popControl)))
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in   // §4.4 one template note per 16 pt, up raises; one undo step per drag
@@ -8603,7 +8603,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             Text("\u{203A}").font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundColor(chip == count - 1 ? Color(hex: 0x4A4E57) : Color(hex: 0x8A909A)).frame(width: 34, height: 32).contentShape(Rectangle())
                 .onTapGesture { guard chip < count - 1 else { return }; notesChainMove(idx, kind, chip: chip, by: 1); notesChainPopup = NotesChainPopupTarget(lane: idx, kind: kind, chip: chip + 1) }.accessibilityLabel("Move later").accessibilityAddTraits(.isButton)
             Text("REMOVE").font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(accent).padding(.horizontal, 10).frame(height: 30)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(accent.opacity(0.5), lineWidth: 1)).contentShape(Rectangle())
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(accent.lane(.ink, dark: 0.5), lineWidth: 1)).contentShape(Rectangle())
                 .onTapGesture { notesChainRemove(idx, kind, chip: chip); notesChainPopup = nil }.accessibilityLabel("Remove").accessibilityAddTraits(.isButton)
         }
     }
@@ -8661,7 +8661,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             Text(name).font(.system(size: 10, weight: .heavy, design: .monospaced)).minimumScaleFactor(0.6).lineLimit(1).foregroundColor(ink)
         }
         .frame(maxWidth: .infinity).frame(height: 42).padding(.horizontal, 4)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(selected))))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(selected))).fourfoldLip(!(selected)))
         .contentShape(Rectangle()).onTapGesture(perform: tap)
         .accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -8991,11 +8991,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         @State private var lastSteps: Int = 0
         var body: some View {
             VStack(spacing: 1) {
-                Text(label).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(.white.opacity(0.5)).lineLimit(1)
-                Text(value).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(.white.opacity(0.85)).lineLimit(1)
+                Text(label).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color.fourfoldOverlay(0.5)).lineLimit(1)
+                Text(value).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color.fourfoldOverlay(0.85)).lineLimit(1)
             }
             .frame(width: width, height: height)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.fourfoldOverlay(0.06)))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 1)
@@ -9021,7 +9021,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         ]
         let current = idx < lines.count ? lines[idx].maskResolved.modeResolved : .mute
         return VStack(alignment: .leading, spacing: 10) {
-            Text("LANE \(idx + 1) MASK MODE").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(.white.opacity(0.6))
+            Text("LANE \(idx + 1) MASK MODE").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(Color.fourfoldOverlay(0.6))
             ForEach(groups, id: \.0) { title, modes in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
@@ -9029,9 +9029,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         ForEach(modes, id: \.self) { mo in
                             let on = current == mo
                             Text(mo.rawValue).font(.system(size: 11, weight: .heavy, design: .monospaced))
-                                .foregroundColor(on ? Color(hex: FourfoldStyle.selectedInk) : .white.opacity(0.6)).lineLimit(1)
+                                .foregroundColor(on ? Color(hex: FourfoldStyle.selectedInk) : Color.fourfoldOverlay(0.6)).lineLimit(1)
                                 .frame(maxWidth: .infinity).frame(height: 32)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color(hex: FourfoldStyle.selectedFill) : Color.white.opacity(0.08)))   // STYLE PASS 1 §3.1 (the off row-fill is the menu's own, left — findings §13)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color(hex: FourfoldStyle.selectedFill) : Color.fourfoldOverlay(0.08)))   // STYLE PASS 1 §3.1 (the off row-fill is the menu's own, left — findings §13)
                                 .contentShape(Rectangle())
                                 .onTapGesture { editMask(idx) { $0.mode = mo }; maskModePopupLane = nil }
                         }
@@ -9042,8 +9042,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .padding(16)
         .frame(width: 300)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.fourfoldThemed(red: 0.1, green: 0.11, blue: 0.13)))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.18), lineWidth: 1.5))
-        .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.fourfoldOverlay(0.18), lineWidth: 1.5))
+        .shadow(color: Color.fourfoldShade(0.5), radius: 20, y: 8)
     }
 
     // MARK: - LISTEN TAB (ferry 2026-10-14, "the LISTEN tab (lane relationships)", RATIFIED) — §1-§4.
@@ -9065,7 +9065,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .foregroundColor(lit ? Color(hex: FourfoldStyle.selectedInk) : Color(hex: 0x8A909A)).lineLimit(1)   // STYLE PASS 1 §3.1: the hint reads as ink on the selected fill (was #DFE3EA on lane20)
         }
         .frame(width: width, height: height)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(lit))))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(lit))).fourfoldLip(!(lit)))
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         // §10: one of a row of exclusive choices — label + hint read together, SELECTED when lit (matches
@@ -9105,7 +9105,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .contentShape(Rectangle().path(in: tapRect)).onTapGesture { if enabled { onInc() } }
         }
         .frame(width: width, height: height)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldStyle.control)))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         .opacity(enabled ? 1 : 0.42)
     }
     /// §6's own INTERVAL naming table — KEY source names it diatonically; CHORD/MIDI IN show the bare
@@ -9319,7 +9319,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func answerStripStepper(_ label: String, value: String, spoken: String, name: String, width: CGFloat, height: CGFloat, onDec: @escaping () -> Void, onInc: @escaping () -> Void) -> AnyView {
         let zone: CGFloat = 20
         return AnyView(ZStack {
-            RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldStyle.control))
+            RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
             VStack(spacing: 1) {
                 Text(label).font(.system(size: 9, weight: .regular, design: .monospaced)).foregroundColor(Color(hex: 0x8A909A))
                 Text(value).font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1)
@@ -9352,7 +9352,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     Text("×\(glyph)").font(.system(size: 11, weight: .heavy, design: .monospaced))
                         .foregroundColor(Color(hex: FourfoldSelect.switchInk(on)))
                         .frame(width: segW, height: max(1, height - (caption ? 14 : 0)))
-                        .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.white.opacity(0.14) : patternUnselectedFill))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color.fourfoldOverlay(0.14) : patternUnselectedFill))
                         .contentShape(Rectangle())
                         .onTapGesture { edit(idx) { $0.listenSpeed = exp } }
                         .accessibilityElement(children: .ignore)
@@ -9379,7 +9379,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     Text(glyph).font(.system(size: 13, weight: .heavy, design: .monospaced))
                         .foregroundColor(Color(hex: FourfoldSelect.switchInk(on)))
                         .frame(width: segW, height: max(1, height - (caption ? 14 : 0)))
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))))
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
                         .contentShape(Rectangle())
                         .onTapGesture { edit(idx) { $0.listenDirection = dir } }
                         .accessibilityElement(children: .ignore)
@@ -9508,7 +9508,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func canonStepper(_ label: String, value: String, spoken: String, name: String, width: CGFloat, height: CGFloat, onDec: @escaping () -> Void, onInc: @escaping () -> Void) -> AnyView {
         let zone: CGFloat = 30
         return AnyView(ZStack {
-            RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldStyle.control))
+            RoundedRectangle(cornerRadius: 7).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
             VStack(spacing: 2) {
                 if !label.isEmpty { Text(label).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)) }   // AMENDMENT 1 §2.2: an empty label ⇒ the value alone, centred (the ANSWER EVERY steppers)
                 Text(value).font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1)
@@ -9684,7 +9684,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func kitPoolCell(lane: Int, rank: Int, note: UInt8, name: String, vel: Int, accent: Color, size: CGSize) -> some View {
         ZStack(alignment: .bottom) {
             RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.card))
-            RoundedRectangle(cornerRadius: 6).fill(lane100(accent).opacity(0.16))             // §4.3/§5.4 velocity fill
+            RoundedRectangle(cornerRadius: 6).fill(lane100(accent).lane(.wash, dark: 0.16))             // §4.3/§5.4 velocity fill
                 .frame(height: max(0, size.height * CGFloat(vel) / 100))
             VStack(spacing: 1) {
                 Text("\(rank + 1)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: 0x8A909A))
@@ -9840,7 +9840,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             Spacer(minLength: gap)
             Text("SAVE").font(.system(size: 10, weight: .heavy, design: .monospaced)).tracking(0.12 * 10).foregroundColor(Color(hex: 0xF2F4F7))
                 .frame(width: saveW, height: h)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x2A2D34)))
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x2A2D34)).fourfoldLip())
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(hex: 0x3A3E47), lineWidth: 1))
                 .contentShape(Rectangle()).onTapGesture { presentSaveKitAlert(lane: idx) }
                 .accessibilityElement(children: .ignore).accessibilityLabel("Save kit").accessibilityAddTraits(.isButton)
@@ -10351,7 +10351,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             pos(L.out, drumKitOutputsRow(idx, line, accent, L: L))
             if let open = drumDropDownOpen, open.lane == idx {
                 // §4 a tap anywhere else on the card closes the list; the list hangs under its drop-down, inside the card.
-                Color.black.opacity(0.001).frame(width: fullWidth, height: contentAreaH).onTapGesture { drumDropDownOpen = nil }.accessibilityHidden(true)
+                Color.fourfoldShade(0.001).frame(width: fullWidth, height: contentAreaH).onTapGesture { drumDropDownOpen = nil }.accessibilityHidden(true)
                 let anchor = open.kind == 0 ? L.template : L.kit
                 let top = anchor.maxY + 4
                 let w = min(fullWidth - anchor.minX, max(anchor.width, 210))
@@ -11849,7 +11849,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .padding(.horizontal, 8)
         .frame(width: w, height: min(EuclideousPoolTabMetrics.toggleH, height), alignment: .leading)
         // STYLE PASS 1 §3.2: on = the selected pair, off = the control tone, no border (was #30333B/#202227 + #454952/#2B2D33 borders); the lane LAMP is unchanged (the row's one lane signal).
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: FourfoldSelect.switchFill(on))))
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
         .frame(width: w, height: height)
         .contentShape(Rectangle())
         .onTapGesture(perform: tap)
@@ -12038,7 +12038,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                  style: .tab)
                 }
                 .frame(maxWidth: .infinity).frame(height: height)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(sel))))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(sel))).fourfoldLip(!(sel)))
                 .contentShape(Rectangle())
                 .onTapGesture { onSetActiveRiff(i) }
                 .onLongPressGesture(minimumDuration: 0.5) { riffTabMenuLane = i }
@@ -12058,15 +12058,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func riffTabMenuCard(_ idx: Int) -> some View {
         func row(_ label: String, action: @escaping () -> Void) -> some View {
             Text(label).font(.system(size: 13, weight: .heavy, design: .monospaced))
-                .foregroundColor(.white.opacity(0.85))
+                .foregroundColor(Color.fourfoldOverlay(0.85))
                 .frame(maxWidth: .infinity).frame(height: 36)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.08)))
+                .background(RoundedRectangle(cornerRadius: 7).fill(Color.fourfoldOverlay(0.08)))
                 .contentShape(Rectangle())
                 .onTapGesture { action() }
                 .accessibilityAddTraits(.isButton)
         }
         return VStack(spacing: 8) {
-            Text(riffPoly ? "POLY RIFF" : "RIFF").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(.white.opacity(0.6))
+            Text(riffPoly ? "POLY RIFF" : "RIFF").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(Color.fourfoldOverlay(0.6))
             row("CLEAR") {
                 if riffPoly { onEditPolyRiff { $0 = EuclideousPolyRiff() } }
                 else { let active = max(0, min(3, activeRiff)); onEditRiffs { r in guard active < r.count else { return }; r[active] = .empty } }
@@ -12075,8 +12075,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .padding(16).frame(width: 180)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color.fourfoldThemed(red: 0.1, green: 0.11, blue: 0.13)))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.18), lineWidth: 1.5))
-        .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.fourfoldOverlay(0.18), lineWidth: 1.5))
+        .shadow(color: Color.fourfoldShade(0.5), radius: 20, y: 8)
     }
     /// STACK GRID ferry (2026-11-08): the riff panel's header switch — RIFF · STACK (it was MONO · POLY, POLY debug-only). The segmented-control look of the lane strip at the row's 20 pt (14 compact): a #1F2127 container (r6, 2 inset), equal segments (r4),
     /// the selected one #DFE3EA with ink. A tap selects the view (UI state: never saved, no undo step). A long press on RIFF offers CLEAR for the riff showing. VoiceOver "Riff" / "Stack" — never starting "Riff, " or "Riff 1" (the UI tests match those prefixes).
@@ -12138,7 +12138,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .frame(height: height)
         // CONSISTENCY PASS 1 (2026-11-18): the container takes the control tone at the shared strip's radius 8 (was #1F2127 r6).
         // It sits INSIDE the riff panel card, so it fills CONTROL, not the shared strip's CARD (§2.5 — same segment look, context-right ground).
-        .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)))
+        .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
     }
     /// The riff panel: the RIFF grid exactly as it was (MONO, or — for a stored POLY document — the sixteen-column grid) or the
     /// STACK grid. RIBBON SETTINGS REMOVED (Paul 2026-11-17): the settings tab and its button are UNMOUNTED (the views below
@@ -12256,7 +12256,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let secondLabel = line.swapModeResolved == .layer ? "LAYER" : "SWAP"
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x14161A))
-            RoundedRectangle(cornerRadius: 8).strokeBorder(accent.opacity(0.35), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 8).strokeBorder(accent.lane(.ink, dark: 0.35, light: 0.6), lineWidth: 1)
             if isDrum {
                 HStack(spacing: 0) {
                     HStack(spacing: 4) { Circle().fill(accent).frame(width: 6, height: 6); Text("DRUM").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xC9CDD4)) }.frame(width: sw, alignment: .leading)
@@ -12287,7 +12287,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return AnyView(EuclideousStackBreak { AnyView(VStack(spacing: 0) {
             if showTabRow { riffModeRow(height: stripH).frame(width: contentW, height: stripH); Color.clear.frame(height: gap) }
             ZStack(alignment: .topLeading) {   // the body — the four pads (AMD 2: XY pads, or the % CHANCE sliders)
-                if drumPicker != nil || drumChanceOpen { Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { drumPicker = nil; drumChanceOpen = false } }   // §3.4/§6.8 a touch outside a pad closes the open picker / chance panel (the gaps + the body behind the pads)
+                if drumPicker != nil || drumChanceOpen { Color.fourfoldShade(0.001).contentShape(Rectangle()).onTapGesture { drumPicker = nil; drumChanceOpen = false } }   // §3.4/§6.8 a touch outside a pad closes the open picker / chance panel (the gaps + the body behind the pads)
                 if drumChanceOpen {
                     ForEach(0..<4, id: \.self) { lane in drumChancePad(lane: lane, frame: pads[lane]) }
                 } else {
@@ -13722,7 +13722,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .fill(on ? RiffMapPalette.colour(column: col + 1, rank: rank) : RiffMapPalette.faintColour(column: col + 1, rank: rank))
                 // rule 5: "keeps its light selection border" — an ambient 1pt light border on every cell,
                 // unconditionally.
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.fourfoldOverlay(0.12), lineWidth: 1))
         }
         .frame(width: cellW, height: cellH)
         // The per-cell gesture is GONE — `riffGridView`'s own drag overlay owns tap AND drag for the whole matrix.
@@ -14316,8 +14316,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let radius = EuclideousMixMetrics.panelRadius
         return AnyView(
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: radius).fill(lane100(accent).opacity(0.06))
-                RoundedRectangle(cornerRadius: radius).strokeBorder(lane100(accent).opacity(0.35), lineWidth: 1)
+                RoundedRectangle(cornerRadius: radius).fill(lane100(accent).lane(.wash, dark: 0.06))
+                RoundedRectangle(cornerRadius: radius).strokeBorder(lane100(accent).lane(.ink, dark: 0.35, light: 0.6), lineWidth: 1)
                 // cell by cell, riff before notes, each pad before its stepper (handled by `mixCell`'s own internal VStack order)
                 ForEach(0..<2, id: \.self) { n in
                     let notes = n == 1
@@ -14405,7 +14405,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let seqOn = riffsSeq.on
 
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.06))
+            RoundedRectangle(cornerRadius: 7).fill(Color.fourfoldOverlay(0.06))
                 .frame(width: cellW + sp4, height: height)
                 .offset(x: riffLabelColW + sp4 + CGFloat(curStep) * (cellW + sp4) - sp4 / 2)
                 .allowsHitTesting(false)
@@ -14482,7 +14482,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .font(.system(size: 12, weight: .heavy, design: .monospaced))
                 .foregroundColor(on ? Color(hex: 0x0D0F14) : Color(hex: 0xAAB0BA))
                 .frame(width: onW, height: height)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldSelect.switchFill(on))))
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))
                 .contentShape(Rectangle())
                 .onTapGesture {
                     if isLanes { onEditLanesSeq { $0.on.toggle() } } else { onEditRiffsSeq { $0.on.toggle() } }
@@ -14504,7 +14504,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let idx = all.firstIndex(of: rate) ?? 2
         let arrowZone: CGFloat = 18
         return ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control))
+            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
             HStack(spacing: 0) {
                 Text("‹").font(.system(size: 13, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x8A909A))
                     .frame(width: arrowZone, height: height)

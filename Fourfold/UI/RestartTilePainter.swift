@@ -40,7 +40,7 @@ struct EuclideousRestartTileCanvas: View {
         var c = ctx
         c.clip(to: Path(roundedRect: CGRect(x: 1, y: 1, width: size.width - 2, height: size.height - 2), cornerRadius: max(0, radius - 1)))
         let w = size.width * CGFloat(max(0, min(1, p)))
-        c.fill(Path(CGRect(x: 0, y: 0, width: w, height: size.height)), with: .color(accent.opacity(0.3)))
+        c.fill(Path(CGRect(x: 0, y: 0, width: w, height: size.height)), with: .color(accent.lane(.wash, dark: 0.3)))
         c.fill(Path(CGRect(x: max(0, w - 2), y: 0, width: 2, height: size.height)), with: .color(accent))
     }
 

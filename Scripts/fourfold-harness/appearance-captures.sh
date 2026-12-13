@@ -1,7 +1,7 @@
 #!/bin/bash
 # LIGHT MODE PASS 1 test 1 (Scripts/fourfold-harness/appearance-captures.sh): pictures of every tab with the transport stopped.
 #   sh Scripts/fourfold-harness/appearance-captures.sh <out-dir> [dark|light]        (default dark; iPad Pro 11-inch simulator)
-# Run it before a change and after it, then:  sh Scripts/fourfold-harness/appearance-compare.sh <before-dir> <after-dir>
+# Run it before a change and after it, then:  sh Scripts/fourfold-harness/appearance-compare.py <before-dir> <after-dir>
 set -e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer

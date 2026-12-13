@@ -430,11 +430,12 @@ func laneStripDrawFooterChip(_ ctx: inout GraphicsContext, slot: CGRect, steps: 
 /// of the frame; the 1 pt #0D0F14 stroke just inside it draws only on a chip 12 pt or taller (`laneStripSoundStrokeHasInk`)
 /// — in the 9 pt bands the ink stroke sat exactly on the 7 pt digit's cap/baseline and read as a strike-through.
 /// Header, footer, split chips and the PLAY tiles' note chips all use it; the label is drawn AFTER this, on top (§2.1).
+private let laneStripSoundInnerColour = Color.fourfoldThemed(dark: (UInt32(LaneStripBandMetrics.chipInk.r) << 16) | (UInt32(LaneStripBandMetrics.chipInk.g) << 8) | UInt32(LaneStripBandMetrics.chipInk.b), light: FourfoldStyle.Tone.soundingInner.light)
 func laneStripDrawSoundStroke(_ ctx: inout GraphicsContext, _ frame: CGRect) {
     typealias M = LaneStripBandMetrics
     ctx.stroke(RoundedRectangle(cornerRadius: M.chipRadius).path(in: frame.insetBy(dx: 0.5, dy: 0.5)), with: .color(Color(M.soundStroke)), lineWidth: 1)
     if laneStripSoundStrokeHasInk(chipHeight: frame.height) {
-        ctx.stroke(RoundedRectangle(cornerRadius: max(0.5, M.chipRadius - 1)).path(in: frame.insetBy(dx: 1.5, dy: 1.5)), with: .color(Color(M.chipInk)), lineWidth: 1)
+        ctx.stroke(RoundedRectangle(cornerRadius: max(0.5, M.chipRadius - 1)).path(in: frame.insetBy(dx: 1.5, dy: 1.5)), with: .color(laneStripSoundInnerColour), lineWidth: 1)   // LIGHT MODE PASS 1 §7.2: the inner stroke is the OPPOSITE of the outer — ink in dark (as built), white in light
     }
 }
 

@@ -1,7 +1,7 @@
 //  FourfoldAppearanceCaptureTests.swift — LIGHT MODE PASS 1 (2026-12-13) test 1: pictures of the page on every tab, in
 //  portrait and landscape, melodic and drum, plus HARMONY, the CC page, presets and settings — with the transport STOPPED
 //  so nothing moves. `Scripts/fourfold-harness/appearance-captures.sh` runs it and writes the PNGs; run it before and
-//  after a change and `appearance-compare.sh` says whether every dark picture is identical. It judges nothing itself.
+//  after a change and `appearance-compare.py` says whether every dark picture is identical. It judges nothing itself.
 //  Skipped unless FOURFOLD_CAPTURE_DIR is set (the script sets it), so the ordinary UI-test runs do not pay for it.
 
 import XCTest
@@ -24,7 +24,9 @@ final class FourfoldAppearanceCaptureTests: XCTestCase {
             try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
         }
         func tap(_ label: String) {
-            let e = app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@ OR label BEGINSWITH[c] %@", label, label + ", ")).firstMatch
+            // a strip tab's label is "Riff, …" (the bare "Riff" is the grid's own tab and the PLAY tile), so the prefixed form is tried first
+            let tab = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", label + ", ")).firstMatch
+            let e = tab.waitForExistence(timeout: 1) && tab.isHittable ? tab : app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
             if e.waitForExistence(timeout: 2) && e.isHittable { e.tap(); Thread.sleep(forTimeInterval: 0.4) }
         }
         let stripTabs = ["Pool", "Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill", "Alt", "Mix"]

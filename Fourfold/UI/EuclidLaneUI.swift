@@ -250,8 +250,8 @@ struct EuclidLaneBox: View {
         // CARD DRAWS ITS OWN BACKGROUND/BORDER NOW (compact only) — `selected` is always `false` at
         // Euclideous's call site, so suppressing this wash here changes nothing for that caller except
         // removing a redundant, barely-visible 4% white tint; the regular BUILD-page editor is unaffected.
-        .background(compact ? AnyView(Color.clear) : AnyView(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(selected ? 0.07 : 0.04))))
-        .overlay(compact ? AnyView(EmptyView()) : AnyView(RoundedRectangle(cornerRadius: 7).stroke(selected ? accent.opacity(0.5) : Color.clear, lineWidth: 1.5)))
+        .background(compact ? AnyView(Color.clear) : AnyView(RoundedRectangle(cornerRadius: 7).fill(Color.fourfoldOverlay(selected ? 0.07 : 0.04))))
+        .overlay(compact ? AnyView(EmptyView()) : AnyView(RoundedRectangle(cornerRadius: 7).stroke(selected ? accent.lane(.ink, dark: 0.5) : Color.clear, lineWidth: 1.5)))
         // "IN USE" SCALE-UP: `.scaleEffect` is a pure RENDER transform — it never changes what SwiftUI's layout
         // system thinks this view's size is, so neighbours in a grid of lanes never shift; the grown box simply
         // draws slightly over its own margin. `.zIndex` keeps a touched lane drawing OVER its neighbours so the
@@ -274,9 +274,9 @@ struct EuclidLaneBox: View {
         } else {
             Image(systemName: on ? "play.fill" : "stop.fill")
                 .font(.system(size: 15, weight: .black))
-                .foregroundColor(on ? accent : .white.opacity(0.4))
+                .foregroundColor(on ? accent : Color.fourfoldOverlay(0.4))
                 .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.08)))
+                .background(RoundedRectangle(cornerRadius: 7).fill(Color.fourfoldOverlay(0.08)))
                 .contentShape(Rectangle())
                 .onTapGesture { onToggleEnabled() }   // its own tap wins over the cell's outer select-tap below, at this exact spot — standard SwiftUI nested-gesture precedence
         }
@@ -301,11 +301,11 @@ struct EuclidCompactPlayButton: View {
             if on {
                 EuclidPlayTriangle().fill(accent).frame(width: 14 * s, height: 18 * s).offset(x: 4 * s)
             } else {
-                Rectangle().fill(accent.opacity(0.4)).frame(width: 13 * s, height: 13 * s).offset(x: 4 * s)
+                Rectangle().fill(accent.lane(.fill2, dark: 0.4)).frame(width: 13 * s, height: 13 * s).offset(x: 4 * s)
             }
         }
         .frame(width: tile.width, height: tile.height)
-        .background(RoundedRectangle(cornerRadius: 9 * s).fill(Color(hex: 0x2A2D34)))
+        .background(RoundedRectangle(cornerRadius: 9 * s).fill(Color(hex: 0x2A2D34)).fourfoldLip())
         .frame(width: target?.width ?? tile.width, height: target?.height ?? tile.height, alignment: .top)
         .contentShape(Rectangle())
         .onTapGesture { onToggle() }
@@ -638,12 +638,12 @@ struct EuclidCometBar: View {
                                     layer.fill(box, with: .linearGradient(Gradient(colors: [cellColour.opacity(min(1, 0.95 + 0.3 * burst) * cellFade), cellColour.opacity((0.55 + 0.25 * recede) * cellFade)]),
                                                                            startPoint: CGPoint(x: rect.midX, y: rect.minY), endPoint: CGPoint(x: rect.midX, y: rect.maxY)))
                                 }
-                                ctx.stroke(box, with: .color(.white.opacity(0.18 + 0.5 * burst)), lineWidth: 1)
+                                ctx.stroke(box, with: .color(Color.fourfoldOverlay(0.18 + 0.5 * burst)), lineWidth: 1)
                                 if burst > 0.04 {   // the hot flash core — a bright inset band, not a second shape
                                     let core = Path(roundedRect: rect.insetBy(dx: rect.width * 0.22, dy: rect.height * 0.3), cornerRadius: corner * 0.6)
                                     ctx.drawLayer { layer in
-                                        layer.addFilter(.shadow(color: .white.opacity(burst), radius: 6 * burst))
-                                        layer.fill(core, with: .color(.white.opacity(burst * 0.9)))
+                                        layer.addFilter(.shadow(color: Color.fourfoldOverlay(burst), radius: 6 * burst))
+                                        layer.fill(core, with: .color(Color.fourfoldOverlay(burst * 0.9)))
                                     }
                                 }
                                 if burst > 0.06 {   // the shockwave — an expanding box outline, reads as an impact not just a flash
@@ -659,7 +659,7 @@ struct EuclidCometBar: View {
                             ctx.fill(box, with: .color(cellColour.opacity(cellFade)))
                         } else {
                             ctx.fill(box, with: .color(cellColour.opacity(0.55 * cellFade)))
-                            ctx.stroke(box, with: .color(.white.opacity(0.2)), lineWidth: 1)
+                            ctx.stroke(box, with: .color(Color.fourfoldOverlay(0.2)), lineWidth: 1)
                         }
                     } else if missStyle {
                         // MISS STYLE (ferry §3.2): this box is one of the ORIGINAL Euclid hits, now silent — a
@@ -674,8 +674,8 @@ struct EuclidCometBar: View {
                         // the grid itself never relocates — only which boxes are lit does. A plainly visible
                         // FILLED + bordered box (same shape family as a hit, just dim), not a hollow ring, so the
                         // fixed slot grid stays legible regardless of which subset is currently lit.
-                        ctx.fill(box, with: .color(.white.opacity(0.09)))
-                        ctx.stroke(box, with: .color(.white.opacity(0.16)), lineWidth: 1)
+                        ctx.fill(box, with: .color(Color.fourfoldOverlay(0.09)))
+                        ctx.stroke(box, with: .color(Color.fourfoldOverlay(0.16)), lineWidth: 1)
                     }
                 }
                 // THE COMET — a soft blurred trail + a glowing head, riding OVER the box row. MOTION reverses for

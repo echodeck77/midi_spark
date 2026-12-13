@@ -115,7 +115,7 @@ struct EuclideousNotesPickerView: View {
             }
         }
         .frame(width: layout.picker.width, height: layout.picker.height, alignment: .topLeading)
-        .shadow(color: .black.opacity(0.6), radius: 11, x: 0, y: 8)
+        .shadow(color: Color.fourfoldShade(0.6), radius: 11, x: 0, y: 8)
     }
     private var closeButton: some View {
         ZStack {
@@ -149,7 +149,7 @@ struct EuclideousNotesPickerView: View {
         }
         .padding(.top, 5).padding(.bottom, 5).padding(.leading, 6).padding(.trailing, 5)
         .frame(width: frame.width, height: frame.height, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldSelect.switchFill(selected))))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldSelect.switchFill(selected))).fourfoldLip(!(selected)))
         .contentShape(Rectangle())
         .onTapGesture { onChoose(way) }
         .accessibilityElement(children: .ignore)

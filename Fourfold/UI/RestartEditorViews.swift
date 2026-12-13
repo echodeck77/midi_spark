@@ -17,7 +17,7 @@ struct EuclideousRowSwitchPill: View {
         // STYLE PASS 1 §3.2: on = the selected pair (knob in ink), off = the control tone (knob in the label grey), no
         // border (was lane@35 + lane border + lane knob / #2A2D34 + #3A3E47 + #7C828D).
         ZStack(alignment: on ? .trailing : .leading) {
-            RoundedRectangle(cornerRadius: height / 2).fill(Color(hex: FourfoldSelect.switchFill(on)))
+            RoundedRectangle(cornerRadius: height / 2).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on))
             Circle().fill(Color(hex: on ? FourfoldStyle.selectedInk : FourfoldStyle.label)).frame(width: height - 4, height: height - 4).padding(.horizontal, 2)
         }
         .frame(width: width, height: height)
@@ -32,7 +32,7 @@ struct EuclideousFreePill: View {
         // STYLE PASS 1 §3.2 (FREE pills named): lit = #DFE3EA/#0D0F14, off = control/#B4BAC4 (was lane@30/#F2F4F7 · #2A2D34/#8A909A).
         Text("FREE").font(heavyMono(8)).tracking(0.48).foregroundColor(Color(hex: FourfoldSelect.switchInk(free)))
             .frame(width: 40, height: 24)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldSelect.switchFill(free))))
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldSelect.switchFill(free))).fourfoldLip(!(free)))
     }
 }
 
@@ -66,7 +66,7 @@ struct EuclideousRestartLinkRow: View {
                 .font(.system(size: glyphSize, weight: .heavy))
                 .foregroundColor(on ? Color(hex: 0xF2F4F7) : Color(hex: 0x8A909A))
                 .frame(width: button.width, height: button.height)
-                .background(RoundedRectangle(cornerRadius: button.height <= 16 ? 8 : 6).fill(on ? accent.opacity(0.3) : Color(hex: 0x2A2D34)))
+                .background(RoundedRectangle(cornerRadius: button.height <= 16 ? 8 : 6).fill(on ? accent.lane(.wash, dark: 0.3) : Color(hex: 0x2A2D34)))
                 .frame(width: hit.width, height: hit.height, alignment: .leading)   // widen to the §1.5 hit area, pill leading + vertically centred
                 .contentShape(Rectangle())
                 .onTapGesture { onToggle() }
@@ -318,7 +318,7 @@ struct EuclideousRestartEditorView: View {
             Button(action: onClose) {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .heavy)).foregroundColor(Color(hex: 0xAAB0BA))
                     .frame(width: 28, height: 20)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x2A2D34)))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x2A2D34)).fourfoldLip())
                     .contentShape(Rectangle().path(in: CGRect(x: 0, y: -2, width: 28, height: 24)))   // the drawn 28 × 20, a 28 × 24 hit area
             }
             .offset(x: f.header.maxX - 28, y: f.header.minY)
@@ -335,7 +335,7 @@ struct EuclideousRestartEditorView: View {
             HStack(spacing: 1) { Image(systemName: "link"); Image(systemName: "arrow.down") }   // RESETS V2 §3.7: link then arrow.down
                 .font(.system(size: 11, weight: .heavy)).foregroundColor(on ? Color(hex: 0xF2F4F7) : Color(hex: 0x8A909A))
                 .frame(width: b.width, height: b.height)
-                .background(RoundedRectangle(cornerRadius: 6).fill(on ? accent.opacity(0.3) : Color(hex: 0x2A2D34)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(on ? accent.lane(.wash, dark: 0.3) : Color(hex: 0x2A2D34)))
                 .contentShape(Rectangle())
                 .onTapGesture { onEdit(.withRhythm, true) }
                 .offset(x: b.minX, y: b.minY)
@@ -452,7 +452,7 @@ struct EuclideousRestartSectionView: View {
         // STYLE PASS 1 §3.1 (was lane@30/#F2F4F7 · #2A2D34/#AAB0BA); the FREE-row selected outline below is a kept state stroke (§2.6).
         return Text(names[i]).font(heavyMono(8)).tracking(0.48).foregroundColor(Color(hex: FourfoldSelect.switchInk(setSelected)))
             .frame(width: r.width, height: r.height)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(setSelected))))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(setSelected))).fourfoldLip(!(setSelected)))
             .overlay { if selected && !active { RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0x6A707A), lineWidth: 1) } }   // §3.2: FREE selected = #2A2D34 fill, #AAB0BA text, 1 pt #6A707A inner stroke
             .contentShape(Rectangle())
             .onTapGesture { onEdit(.unit(rhythm: rhythm, index: i), true) }
@@ -491,7 +491,7 @@ struct EuclideousRestartSectionView: View {
         let r = frames.addBox(count: chain.count) ?? .zero
         return Text("+").font(heavyMono(15)).foregroundColor(Color(hex: 0xAAB0BA))
             .frame(width: r.width, height: r.height)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x2A2D34)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x2A2D34)).fourfoldLip())
             .contentShape(Rectangle())
             .onTapGesture { onEdit(.addLink(rhythm: rhythm), true) }
             .offset(x: r.minX, y: r.minY)
@@ -519,7 +519,7 @@ struct EuclideousRestartSectionView: View {
         if let r = cardMode ? cardMinusFrame() : frames.minusBox(count: chain.count) {
             Text("\u{2212}").font(heavyMono(15)).foregroundColor(Color(hex: 0xAAB0BA))
                 .frame(width: r.width, height: r.height)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x2A2D34)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x2A2D34)).fourfoldLip())
                 .contentShape(Rectangle())
                 .onTapGesture { onEdit(cardMode && chain.count <= 1 ? .toggleOn(rhythm: rhythm) : .removeLink(rhythm: rhythm, slot: chain.count - 1), true) }
                 .offset(x: r.minX, y: r.minY)

@@ -137,7 +137,7 @@ Brand files: `Design/Brand/` holds a light-ground version only as the one-colour
    key and EARLY/LATE take key and the value takes value underneath it.
 3. **The chance mini grid** draws no lane colour (3). Left as the selected look.
 4. **Tests on the macOS target cannot capture or read views** (it compiles no UI file). Test 1 runs as a simulator UI test
-   (`FourfoldAppearanceCaptureTests`, `Scripts/fourfold-harness/appearance-captures.sh` + `appearance-compare.sh`); tests 5,
+   (`FourfoldAppearanceCaptureTests`, `Scripts/fourfold-harness/appearance-captures.sh` + `appearance-compare.py`); tests 5,
    6, 9, 10 are proven on the pure look/token functions plus pictures.
 5. Stack ranks grey's double stroke uses `chipInk #141518`, not `#0D0F14`; `stackRankInk` is a fixed split, not a contrast
    pick; riff map faint mixes over `#28292C`.

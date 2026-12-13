@@ -137,7 +137,7 @@ struct CCTraceView: View {
         let inset: CGFloat = detailed ? 6 : (lineColour != nil ? 3 : 5)   // §4.4: 3 pt top/bottom for a band
         let w = sz.width - 2 * inset
         func x(_ beat: Double) -> CGFloat { inset + CGFloat(beat / max(1e-9, trace.barBeats)) * w }
-        let dividerC: Color = faintDividers ? Color.white.opacity(0.05) : P.rule
+        let dividerC: Color = faintDividers ? Color.fourfoldOverlay(0.05) : P.rule
         for b in trace.gridBeats { ctx.fill(Path(CGRect(x: x(b) - 0.25, y: 0, width: faintDividers ? 0.5 : 1, height: sz.height)), with: .color(dividerC)) }
         if detailed { for b in trace.ticks { ctx.fill(Path(CGRect(x: x(b) - 0.5, y: sz.height - 6, width: 1, height: 5)), with: .color(P.muted)) } }
         let points = trace.points

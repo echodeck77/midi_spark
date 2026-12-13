@@ -10,8 +10,8 @@ struct EuclideousPolyGridView: View {
 
     /// Cell and note looks: the MONO grid's own (an empty cell is white at 8 % with a 12 % border; a note is white at 85 %). A note's tail cells are dimmer, so the head — where it STRIKES — reads at a glance.
     private enum Look {
-        static let empty = Color.white.opacity(0.08), border = Color.white.opacity(0.12)
-        static let head = Color.white.opacity(0.88), tail = Color.white.opacity(0.5)
+        static let empty = Color.fourfoldOverlay(0.08), border = Color.fourfoldOverlay(0.12)
+        static let head = Color.fourfoldOverlay(0.88), tail = Color.fourfoldOverlay(0.5)
         static let radius: CGFloat = 2.5
     }
 

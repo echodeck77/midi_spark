@@ -387,8 +387,8 @@ struct EuclideousLockBadgeView: View {
         }
     }
     private func face(_ heldLook: Bool, _ c: EuclideousLockCountdown?) -> AnyView {
-        let fill: Color = heldLook ? P.heldFill : (deviated ? accent.opacity(0.2) : Color.clear)
-        let stroke: Color = deviated || heldLook ? accent : accent.opacity(0.6)
+        let fill: Color = heldLook ? P.heldFill : (deviated ? accent.lane(.wash, dark: 0.2) : Color.clear)
+        let stroke: Color = deviated || heldLook ? accent : accent.lane(.ink, dark: 0.6)
         return AnyView(
             ZStack {
                 RoundedRectangle(cornerRadius: 8).fill(fill)

@@ -36,7 +36,7 @@ struct EuclideousSoloButton: View {
 
     var body: some View {
         let look = euclideousSoloButtonLook(latched: latched, heldLook: heldLook, partial: partial)
-        let fill: Color = look == .off ? P.offFill : (look == .latched ? accent : (look == .partial ? accent.opacity(0.32) : P.heldFill))
+        let fill: Color = look == .off ? P.offFill : (look == .latched ? accent : (look == .partial ? accent.lane(.fill2, dark: 0.32) : P.heldFill))
         Text("SOLO")
             .font(.system(size: 10, weight: .heavy, design: .monospaced)).tracking(0.6)
             .foregroundColor(look == .off ? P.offLabel : (look == .partial ? P.partialLabel : P.ink))

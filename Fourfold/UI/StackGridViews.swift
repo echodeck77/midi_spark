@@ -71,7 +71,7 @@ struct EuclideousStackCellView: View {
         .position(x: spec.frame.midX, y: spec.frame.midY)
     }
     private func label(_ lit: Bool) -> Color {
-        guard lit else { return Color.white.opacity(live ? 0.42 : 0.2) }
+        guard lit else { return Color.fourfoldOverlay(live ? 0.42 : 0.2) }
         return look.labelInk ? Color(hex: 0x0D0F14) : Color(hex: 0xF2F4F7)   // sounding = ink; selected-at-rest = #F2F4F7
     }
 }

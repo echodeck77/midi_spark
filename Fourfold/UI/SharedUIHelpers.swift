@@ -44,6 +44,12 @@ extension Color {
         fourfoldThemeCache[key] = c
         return c
     }
+    /// LIGHT MODE PASS 1 §10 test 3: a faint OVERLAY mark (a grid line, a divider, a highlight) — white at `alpha` in dark, as
+    /// built; the value ink at the same alpha in light, where a white overlay would vanish.
+    static func fourfoldOverlay(_ alpha: Double) -> Color { fourfoldThemed(dark: 0xFFFFFF, light: FourfoldStyle.Tone.value.light, darkAlpha: alpha, lightAlpha: alpha) }
+    /// A SHADE (a scrim behind a pop-up, a drop shadow) — black at `alpha` in dark, as built; the value ink in light (§3.4:
+    /// nothing in light is pure black).
+    static func fourfoldShade(_ alpha: Double) -> Color { fourfoldThemed(dark: 0x000000, light: FourfoldStyle.Tone.value.light, darkAlpha: alpha, lightAlpha: alpha) }
     /// A colour that is the SAME in both appearances (the logo's faces, §8.2).
     static func fourfoldFixed(_ hex: UInt32, alpha: Double = 1) -> Color { fourfoldThemed(dark: hex, light: hex, darkAlpha: alpha, lightAlpha: alpha) }
 
@@ -161,4 +167,13 @@ struct FourfoldAppearanceAnchor: UIViewRepresentable {
     }
     func makeUIView(context: Context) -> Anchor { let v = Anchor(); v.isUserInteractionEnabled = false; v.raw = raw; return v }
     func updateUIView(_ v: Anchor, context: Context) { if v.raw != raw { v.raw = raw } else { v.apply() } }
+}
+
+/// LIGHT MODE PASS 1 §2.2: a control's LIP — in light mode only, a hard 1 pt shadow under a control so a white control reads
+/// as raised off its card. Dark draws nothing (the colour is clear there).
+extension View {
+    /// `raised` false = no lip (a SELECTED fill inside a container takes none, §2.2).
+    func fourfoldLip(_ raised: Bool = true) -> some View {
+        shadow(color: raised ? Color.fourfoldThemed(dark: 0x000000, light: FourfoldStyle.lipInk, darkAlpha: 0, lightAlpha: FourfoldStyle.lipAlpha) : .clear, radius: 0, x: 0, y: FourfoldStyle.lipOffset)
+    }
 }

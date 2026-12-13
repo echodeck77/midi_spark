@@ -115,4 +115,28 @@ final class LightModeTests: XCTestCase {
         XCTAssertEqual(T.sounding.light, 0x15171C); XCTAssertEqual(T.soundingInner.light, 0xFFFFFF)
         XCTAssertEqual(fourfoldLightHex(0xFFFFFF), 0x15171C, "a white playhead (the KIT card's) is a sounding mark")
     }
+
+    // MARK: §10 test 3 — stray colours: on the main page nothing is drawn in a colour that bypasses the tokens
+    /// The files below are the pages OVER the main page (§8.3: reported, not changed by hand), retired views nothing mounts,
+    /// and two 3 pt test probes. Every other UI file must hold no `Color.white` / `Color.black` / `.white.opacity` /
+    /// `.black.opacity` / `.primary` / `.secondary`: an overlay reads `Color.fourfoldOverlay`, a shade `Color.fourfoldShade`.
+    func testNoStrayColoursOnTheMainPage() throws {
+        let exempt: Set<String> = ["PresetBrowser.swift", "EuclideousSettingsSheet.swift", "KitEditorViews.swift", "HarmonyPage.swift", "RestartEditorViews.swift",
+                                   "FourfoldReel.swift", "FourfoldHelpView.swift",                                    // pages over the main page
+                                   "CardBackViews.swift", "FXPanelPainter.swift", "RestartFlashPainter.swift", "MixPanelViews.swift", "LaneStripPainter.swift", "MixPadPainter.swift",   // retired, unmounted
+                                   "FourfoldUndoProbe.swift", "FourfoldStackProbe.swift", "SharedUIHelpers.swift"]
+        let stray = ["Color.white", "Color.black", ".white.opacity(", ".black.opacity(", "Color.primary", "Color.secondary", "(.primary)", "(.secondary)", "foregroundColor(.white)", "foregroundColor(.black)"]
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        var found: [String] = []
+        for sub in ["UI", "Shared"] {
+            for name in try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(sub).path) where name.hasSuffix(".swift") && !exempt.contains(name) {
+                let text = try String(contentsOf: root.appendingPathComponent(sub).appendingPathComponent(name), encoding: .utf8)
+                for (n, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                    let code = line.components(separatedBy: "//").first ?? ""
+                    for v in stray where code.contains(v) { found.append("\(name):\(n + 1) \(v)") }
+                }
+            }
+        }
+        XCTAssertEqual(found, [], "stray colours on the main page")
+    }
 }

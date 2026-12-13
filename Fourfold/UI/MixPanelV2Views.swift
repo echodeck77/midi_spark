@@ -816,11 +816,11 @@ struct EuclideousMixV2DrumPitchTile: View {
             RoundedRectangle(cornerRadius: radius).fill(Color(hex: 0x1F2127))
                 .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color(hex: 0x33363E), lineWidth: 1))
         } else if second {
-            RoundedRectangle(cornerRadius: radius).fill(on ? accent.opacity(0.2) : Color(hex: 0x1F2127))
+            RoundedRectangle(cornerRadius: radius).fill(on ? accent.lane(.wash, dark: 0.2) : Color(hex: 0x1F2127))
                 .overlay(RoundedRectangle(cornerRadius: radius).inset(by: 0.75).strokeBorder(accent.opacity(on ? 1 : 0.45), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2.5])))
         } else {
             RoundedRectangle(cornerRadius: radius).fill(on ? accent : Color(hex: 0x1F2127))
-                .overlay(on ? nil : RoundedRectangle(cornerRadius: radius).inset(by: 0.75).strokeBorder(accent.opacity(0.45), lineWidth: 1.5))
+                .overlay(on ? nil : RoundedRectangle(cornerRadius: radius).inset(by: 0.75).strokeBorder(accent.lane(.ink, dark: 0.45), lineWidth: 1.5))
         }
     }
 }

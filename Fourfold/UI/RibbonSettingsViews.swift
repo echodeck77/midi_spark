@@ -102,7 +102,7 @@ struct EuclideousRibbonSettingsTab: View {
         let r = EuclideousRibbonSettingsMetrics.tileRadius
         return ZStack {
             if on { RoundedRectangle(cornerRadius: r).fill(accent) }
-            else  { RoundedRectangle(cornerRadius: r).strokeBorder(accent.opacity(0.40), lineWidth: 1) }
+            else  { RoundedRectangle(cornerRadius: r).strokeBorder(accent.lane(.ink, dark: 0.40, light: 0.6), lineWidth: 1) }
             Text("\(lane + 1)").font(.system(size: 8.5, weight: .heavy, design: .monospaced))
                 .foregroundColor(on ? Color(hex: 0x0D0F14) : accent)
         }

@@ -420,7 +420,7 @@ struct EuclideousRandomRhythmPicture: View {
                         .stroke(Color(hex: 0x4A4E57).opacity(0.7), lineWidth: 1.5)
                 }
                 ringPath(pattern, steps: steps, cx: cx, cy: cy, r: r)
-                    .stroke(accent.opacity(0.55), lineWidth: 2.5)
+                    .stroke(accent.lane(.ink, dark: 0.55), lineWidth: 2.5)
                 ForEach(0..<steps, id: \.self) { i in
                     let p = point(i, steps: steps, cx: cx, cy: cy, r: r)
                     Circle().fill(pattern[i] ? accent : Color(hex: 0x3A3E47))
@@ -642,7 +642,7 @@ struct EuclideousRandomNotesPicture: View {
                         default: return 0
                         }
                     }()
-                    Circle().fill(allowed ? accent : (dropped ? accent.opacity(0.35) : Color(hex: 0x2A2D34)))
+                    Circle().fill(allowed ? accent : (dropped ? accent.lane(.fill2, dark: 0.35) : Color(hex: 0x2A2D34)))
                         .frame(width: picked ? 14 : 4, height: picked ? 14 : 4)
                         .position(x: CGFloat(hitCol) * colW + colW / 2 + dx, y: CGFloat(row) * rowH + rowH / 2)
                 }

@@ -85,13 +85,13 @@ struct EuclideousDrumPad: View {
                     Canvas { ctx, size in
                         // §2.2 faint grid lines at the parameters' steps + a centre line on any centre-neutral axis
                         for f in gridX { let x = CGFloat(f) * size.width
-                            ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: size.height)) }, with: .color(.white.opacity(0.035)), lineWidth: 1) }
+                            ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: size.height)) }, with: .color(Color.fourfoldOverlay(0.035)), lineWidth: 1) }
                         for f in gridY { let y = (1 - CGFloat(f)) * size.height
-                            ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(.white.opacity(0.05)), lineWidth: 1) }
+                            ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(Color.fourfoldOverlay(0.05)), lineWidth: 1) }
                         if centreX { let x = size.width / 2
-                            ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: size.height)) }, with: .color(.white.opacity(0.12)), lineWidth: 1) }
+                            ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: size.height)) }, with: .color(Color.fourfoldOverlay(0.12)), lineWidth: 1) }
                         if centreY { let y = size.height / 2
-                            ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(.white.opacity(0.12)), lineWidth: 1) }
+                            ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(Color.fourfoldOverlay(0.12)), lineWidth: 1) }
                     }
                     // §2.1 Y label top-left, X label bottom-right
                     cornerLabel(name: yName, value: yValue, axis: 2, trailing: false)
@@ -110,7 +110,7 @@ struct EuclideousDrumPad: View {
                         Circle().fill(accent).overlay(Circle().strokeBorder(Color(hex: 0xF2F4F7), lineWidth: 2))
                             .frame(width: 22, height: 22)
                             .shadow(color: accent.opacity(0.7 * f), radius: 4 + 11 * f)              // the strike glow, in the lane's colour
-                            .shadow(color: .black.opacity(0.55), radius: 10, x: 0, y: 3)
+                            .shadow(color: Color.fourfoldShade(0.55), radius: 10, x: 0, y: 3)
                             .scaleEffect((touching && !reduceMotion ? 1.12 : 1.0) * (1 + 0.24 * f))   // a velocity-scaled swell on the hit
                             .position(x: min(max(11, px), w - 11), y: min(max(11, py), h - 11))
                     }

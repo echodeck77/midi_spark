@@ -25,10 +25,10 @@ struct EuclideousFillV2CellView: View, Equatable {
             && a.barLo == b.barLo && a.bpb == b.bpb && a.drum == b.drum && a.rb == b.rb
     }
     var body: some View {
-        let fillColour: Color = sounding ? accent.opacity(0.24)
+        let fillColour: Color = sounding ? accent.lane(.wash, dark: 0.24)
             : (lit && fillOn ? Color(hex: 0x2C2427) : (current ? Color(hex: 0x30333A) : Color(hex: 0x26282D)))
         let border: Color = lit ? accent : .clear                            // §3.5: lit (FILL on or off) wears the border
-        let chipColour: Color = (lit && fillOn) ? accent.opacity(0.3) : (current ? Color(hex: 0x4A4D57) : Color(hex: 0x33363D))
+        let chipColour: Color = (lit && fillOn) ? accent.lane(.wash, dark: 0.3) : (current ? Color(hex: 0x4A4D57) : Color(hex: 0x33363D))
         let number: Color = (current || (lit && fillOn)) ? Color(hex: 0xF2F4F7) : Color(hex: 0x8A909A)
         let chip = euclideousFillV2CellChip(cellSize: size)
         let area = euclideousFillV2CellNotesArea(cellSize: size)
@@ -46,7 +46,7 @@ struct EuclideousFillV2CellView: View, Equatable {
                         ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2),
                                    with: .color(accent.opacity(0.6)), style: StrokeStyle(lineWidth: 0.75, dash: [2, 2]))
                     } else {
-                        ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(accent.opacity(0.14)))
+                        ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(accent.lane(.wash, dark: 0.14)))
                         if rb.breakHi > rb.breakLo {   // BREAK's quarter: diagonal hatching
                             let b = CGRect(x: xOf(rb.breakLo), y: area.minY, width: max(1, xOf(rb.breakHi) - xOf(rb.breakLo)), height: area.height)
                             var hatch = Path(); var x = b.minX - b.height
@@ -340,7 +340,7 @@ struct EuclideousFillV2ToggleTile: View {
             .foregroundColor(Color(hex: FourfoldSelect.switchInk(on)))   // STYLE PASS 1 §3.2 (was segSelectedText/stepButtonText)
             .lineLimit(1).minimumScaleFactor(0.7)
             .frame(width: size.width, height: size.height)
-            .background(RoundedRectangle(cornerRadius: radius).fill(Color(hex: FourfoldSelect.switchFill(on))))   // §3.2: no border (was lane20 + lane border)
+            .background(RoundedRectangle(cornerRadius: radius).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip(!(on)))   // §3.2: no border (was lane20 + lane border)
             .contentShape(Rectangle())
             .onTapGesture(perform: onTap)
             .accessibilityElement(children: .ignore)

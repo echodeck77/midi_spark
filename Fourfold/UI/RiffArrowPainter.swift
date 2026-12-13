@@ -66,8 +66,8 @@ struct EuclideousArrowView: View {
     }
     private var shape: EuclideousArrowShape { EuclideousArrowShape(outline: spec.outline) }
     private var highlight: LinearGradient {
-        LinearGradient(stops: [.init(color: .white.opacity(S.highlightWhiteTop), location: 0), .init(color: .clear, location: S.highlightClearAt),
-                               .init(color: .black.opacity(S.highlightBlackBottom), location: 1)], startPoint: .top, endPoint: .bottom)
+        LinearGradient(stops: [.init(color: Color.fourfoldOverlay(S.highlightWhiteTop), location: 0), .init(color: .clear, location: S.highlightClearAt),
+                               .init(color: Color.fourfoldShade(S.highlightBlackBottom), location: 1)], startPoint: .top, endPoint: .bottom)
     }
     @ViewBuilder private var body_: some View {
         if spec.hollow {
@@ -82,7 +82,7 @@ struct EuclideousArrowView: View {
                 shape.fill(fillStyle)
                 if case .blend = spec.fill { shape.fill(highlight) }
             }
-            .shadow(color: .black.opacity(S.shadowAlpha), radius: S.shadowRadius, x: 0, y: S.shadowY)
+            .shadow(color: Color.fourfoldShade(S.shadowAlpha), radius: S.shadowRadius, x: 0, y: S.shadowY)
         }
     }
     var body: some View {
@@ -117,7 +117,7 @@ struct EuclideousRailsView: View {
         let r: CGFloat = EuclideousRiffPanelMetrics.railH / 2
         switch seg.look {
         case .notPlayed:
-            RoundedRectangle(cornerRadius: r).strokeBorder(Color.white.opacity(S.notPlayedRing), lineWidth: 1).opacity(seg.opacity)
+            RoundedRectangle(cornerRadius: r).strokeBorder(Color.fourfoldOverlay(S.notPlayedRing), lineWidth: 1).opacity(seg.opacity)
         case .played:
             RoundedRectangle(cornerRadius: r).fill(c.opacity(S.playedAlpha)).opacity(seg.opacity)
         case .trail(let k):

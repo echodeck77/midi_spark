@@ -13946,3 +13946,38 @@ after every step of its walk ("STACK STEP …"). `-DSTACKPROBE` (OTHER_SWIFT_FLA
 Release is NOT much shallower than Debug here (468 vs 533) — the earlier reassurance that the shipping build "probably has a bigger margin" was
 wrong. The deepest chain is now the lane strip (`laneCard` 79 KB → `laneCometRow` 134 KB → `lockBadgeView` 43 KB), normal page structure.
 With ≈ 320 KB under a gesture-triggered rebuild the shipping page now sits ≈ 400 KB from the 1,008 KB limit (was ≈ 220 KB).
+## LIGHT MODE (spike) + LIGHT MODE PASS 1, slice 1 (2026-12-13)
+
+**Spike (Paul: "investigate a light mode", then "do this").** Every hex colour helper routes through ONE switch,
+`Color.fourfoldThemed` (`UI/SharedUIHelpers.swift`), which returns an appearance-following colour. The settings sheet's CLOCK
+tab has APPEARANCE — DARK (default) · LIGHT · SYSTEM (`@AppStorage("fourfold.appearance")`); `FourfoldAppearanceAnchor` applies
+it to the window (SwiftUI's `preferredColorScheme` did not change a running page on the iPad). The first draft mirrored every
+hex's lightness; Paul's critique of it is the ferry below.
+
+**LIGHT MODE PASS 1 (ferry, Paul 2026-12-13) — slice 1.** Findings: `Docs/light-mode-pass-1-findings.md`.
+- **§1 tokens:** `FourfoldStyle.Tone` (`Engine/StyleTokens.swift`) pairs each token with its light value; `FourfoldLaneTone`
+  holds the four lane roles (ink · fill · fill 2 · wash). `fourfoldLightTable` (`Engine/FourfoldTheme.swift`) is the ONE table
+  of named light values, keyed by dark hex: the tokens, the pre-style-pass literals with the same role (`2A2D34`→control,
+  `AAB0BA`→label, `8A909A`→key …), a bare lane hex (→ lane ink), the strip's hit tones (→ fill 2 / fill) and rest tones, and
+  every riff-map and stack-ramp entry. The lightness mirror is only the fallback for a colour no role names.
+- **§2/§3/§4** follow from the table (ground `D9DCE1` < card `EBEDF0` < control `FFFFFF`; selected slate `474C56` + `F7F8FA`;
+  value/label/key). The lip (`View.fourfoldLip`, light only) is on 56 control fills.
+- **§5** `Color.lane(_ role:, dark:)` — dark is the lane colour at the opacity the site always drew, light the role's solid
+  value. `lane20` is the wash; 39 `accent.opacity(x)` sites take a role by what they draw (fill ≤ 30 % → wash, ≤ 60 % → fill 2,
+  else fill; a stroke or text → ink). The strip keeps its gradient, fill 2 → fill (Paul).
+- **§6** light riff map (L 0.60–0.84, C 0.11; faint 28 % over white) and light stack ramp (L 0.36–0.82) as second tables;
+  every caller follows through the table. Dark ink wins on all 64 light cells; ranks 1–4 of the stack take light ink.
+- **§7** sounding marks are ink (`F2F4F7` → `15171C`); the double strokes' inner stroke is white in light.
+- **§8** the logo is fixed in both appearances; the tape dot stays `F0475B`.
+- **Strays:** main-page `white@x` overlays read `Color.fourfoldOverlay`, shades `Color.fourfoldShade` (58 sites);
+  `LightModeTests.testNoStrayColoursOnTheMainPage` scans for the rest.
+- **Dark is unchanged — with one correction to the spike:** colours written as 0…1 fractions had been rounded to a hex, which
+  moved dark pixels by one level; they keep their exact components again.
+- **Proofs:** `LightModeTests` (§10 tests 2, 3, 4, 7, 8 and the pure halves of 6 and 9); `FourfoldAppearanceCaptureTests` +
+  `Scripts/fourfold-harness/appearance-captures.sh` / `appearance-compare.py` (test 1). The simulator is NOT bit-stable: main
+  captured twice differs from itself in 26 of 66 pictures (flickering pixels at the lane-strip corners, the GATE and MIX
+  tabs), so "identical" is judged within that noise — the new code's differences from main are of the same kind, at the same
+  places.
+- **Not done in slice 1:** lane-colour sites that name the colour something other than `accent` / `tint` (they draw lane INK,
+  at their dark opacity, in light); text on solid lane fills (§4.4); the lip on Canvas-drawn controls; the pages over the main
+  page (§8.3 — reported in the findings, unchanged); tests 5, 6, 9, 10 at the view level.

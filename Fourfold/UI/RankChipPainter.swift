@@ -25,7 +25,7 @@ struct EuclideousRankChipView: View {
     /// The small text after "TOP": "2" (the pair key), "−1" / "−2" (the stack grid's rows); none for TOP itself.
     private var topSuffix: String? { switch spec.topKind { case 1: return "2"; case 3: return "\u{2212}1"; case 4: return "\u{2212}2"; default: return nil } }
     private var labelOpacity: Double { spec.sounding > 0 ? 1 : (spec.received ? 0.75 : 0.35) }
-    private var labelColour: Color { spec.sounding > 0 ? Color(h: 0xF2F4F7) : Color.white.opacity(labelOpacity) }
+    private var labelColour: Color { spec.sounding > 0 ? Color(h: 0xF2F4F7) : Color.fourfoldOverlay(labelOpacity) }
     @ViewBuilder private var label: some View {
         if isTop {
             VStack(spacing: 2) {
@@ -58,7 +58,7 @@ struct EuclideousRankChipView: View {
         let split = style.parts(of: spec.empty ? "\u{2013}" : spec.name)
         VStack(spacing: 1) {
             Text("\(spec.rank)").font(rankLabelFont(EuclideousRankLabelStyle.rankWeight, 10)).lineLimit(1)
-                .foregroundColor(spec.sounding > 0 ? Color(h: 0xF2F4F7).opacity(EuclideousRankLabelStyle.rankAlphaFactor) : Color.white.opacity(labelOpacity * EuclideousRankLabelStyle.rankAlphaFactor))
+                .foregroundColor(spec.sounding > 0 ? Color(h: 0xF2F4F7).opacity(EuclideousRankLabelStyle.rankAlphaFactor) : Color.fourfoldOverlay(labelOpacity * EuclideousRankLabelStyle.rankAlphaFactor))
             HStack(alignment: .lastTextBaseline, spacing: 0) {
                 Text(split.note).font(rankLabelFont(EuclideousRankLabelStyle.noteWeight, 12))
                 Text(split.octave).font(rankLabelFont(EuclideousRankLabelStyle.octaveWeight, 8))
@@ -88,7 +88,7 @@ struct EuclideousRankChipView: View {
             }
             if corner {   // §5.3: the rank number — 8 pt bold at 70 % of the label's colour, inset 3 from the top and leading edges
                 Text("\(spec.rank)").font(rankLabelFont(EuclideousRankLabelStyle.rankWeight, EuclideousRankLabelStyle.grid.rankSize)).lineLimit(1)
-                    .foregroundColor(spec.sounding > 0 ? Color(h: 0xF2F4F7).opacity(EuclideousRankLabelStyle.rankAlphaFactor) : Color.white.opacity(labelOpacity * EuclideousRankLabelStyle.rankAlphaFactor))
+                    .foregroundColor(spec.sounding > 0 ? Color(h: 0xF2F4F7).opacity(EuclideousRankLabelStyle.rankAlphaFactor) : Color.fourfoldOverlay(labelOpacity * EuclideousRankLabelStyle.rankAlphaFactor))
                     .padding(.top, EuclideousRankLabelStyle.grid.inset).padding(.leading, EuclideousRankLabelStyle.grid.inset)
                     .frame(width: size.width, height: size.height, alignment: .topLeading)
             }

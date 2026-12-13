@@ -71,20 +71,20 @@ private struct EuclideousMuteStripView: View, Equatable {
                 l.clip(to: Path(cr))
                 var hatch = Path(); var x = cr.minX - cr.height
                 while x < cr.maxX { hatch.move(to: CGPoint(x: x, y: cr.maxY)); hatch.addLine(to: CGPoint(x: x + cr.height, y: cr.minY)); x += 5 }   // 135°
-                l.stroke(hatch, with: .color(.white.opacity(0.06)), lineWidth: 0.5)
+                l.stroke(hatch, with: .color(Color.fourfoldOverlay(0.06)), lineWidth: 0.5)
             }
         }
         // §4.4 — hairline cell dividers (every fourth brighter, so beats of four read).
         for i in 0...16 {
             let x = layout.cellLeft(i)
             var p = Path(); p.move(to: CGPoint(x: x, y: sr.minY)); p.addLine(to: CGPoint(x: x, y: sr.maxY))
-            ctx.stroke(p, with: .color(.white.opacity(i % 4 == 0 ? 0.13 : 0.05)), lineWidth: 0.5)
+            ctx.stroke(p, with: .color(Color.fourfoldOverlay(i % 4 == 0 ? 0.13 : 0.05)), lineWidth: 0.5)
         }
         // §4.5 — a faint line at every C inside the row's range.
         if data.hi > data.lo {
             var p = data.lo; while p <= data.hi { if p % 12 == 0, let y = layout.cGuideY(pitch: p, lo: data.lo, hi: data.hi, row: output) {
                 var g = Path(); g.move(to: CGPoint(x: sr.minX, y: y)); g.addLine(to: CGPoint(x: sr.maxX, y: y))
-                ctx.stroke(g, with: .color(.white.opacity(0.06)), lineWidth: 0.5)
+                ctx.stroke(g, with: .color(Color.fourfoldOverlay(0.06)), lineWidth: 0.5)
             }; p += 1 }
         }
         // §4.6 — the roll: each note a bar at its real pitch, in its source lane's colour. Played solid, upcoming dim (38 %), a
@@ -96,13 +96,13 @@ private struct EuclideousMuteStripView: View, Equatable {
             let shape = RoundedRectangle(cornerRadius: 2).path(in: r)
             let c = n.lane >= 0 && n.lane < accents.count ? accents[n.lane] : EuclideousMutePalette.neutral
             if !n.audible { ctx.stroke(shape, with: .color(EuclideousMutePalette.outline), lineWidth: 1) }   // a predicted hit that this cell silences
-            else if n.secondDrum { ctx.stroke(shape, with: .color(n.ghost ? c.opacity(0.38) : c), lineWidth: 1.5) }   // DRUM SWAP VISUAL §4: a second-drum note draws HOLLOW — a 1.5 pt border in the colour it would otherwise fill with
-            else if n.ghost { ctx.fill(shape, with: .color(c.opacity(0.38))) }                               // upcoming
+            else if n.secondDrum { ctx.stroke(shape, with: .color(n.ghost ? c.lane(.ink, dark: 0.38, light: 0.6) : c), lineWidth: 1.5) }   // DRUM SWAP VISUAL §4: a second-drum note draws HOLLOW — a 1.5 pt border in the colour it would otherwise fill with
+            else if n.ghost { ctx.fill(shape, with: .color(c.lane(.ink, dark: 0.38, light: 0.6))) }   // LIGHT MODE PASS 1: lane ink; an upcoming note is 60 % in light so the roll stays readable                               // upcoming
             else {                                                                                           // played
                 ctx.fill(shape, with: .color(c))
                 // the note-on cap: a bright 2.5 pt leading edge, only when the onset is inside the strip (a tail from the previous window has no cap)
                 if r.minX >= sr.minX - 0.5, r.width > 1 {
-                    ctx.fill(RoundedRectangle(cornerRadius: 1).path(in: CGRect(x: r.minX, y: r.minY, width: min(2.5, r.width), height: r.height)), with: .color(.white.opacity(0.5)))
+                    ctx.fill(RoundedRectangle(cornerRadius: 1).path(in: CGRect(x: r.minX, y: r.minY, width: min(2.5, r.width), height: r.height)), with: .color(Color.fourfoldOverlay(0.5)))
                 }
             }
         }
@@ -142,7 +142,7 @@ private struct EuclideousMuteLiveLayer: View {
                                 let shape = RoundedRectangle(cornerRadius: 2).path(in: r)
                                 clipped.drawLayer { g in g.addFilter(.shadow(color: c.opacity(0.7), radius: 8)); g.fill(shape, with: .color(c)) }   // §6 — the bloom
                                 let age = beat - n.onset
-                                if age < Self.flashBeats { clipped.fill(shape, with: .color(.white.opacity(0.9 * (1 - age / Self.flashBeats)))) }   // §6 — the note-on flash
+                                if age < Self.flashBeats { clipped.fill(shape, with: .color(Color.fourfoldOverlay(0.9 * (1 - age / Self.flashBeats)))) }   // §6 — the note-on flash
                             }
                         }
                     }
