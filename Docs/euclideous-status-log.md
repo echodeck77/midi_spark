@@ -13865,3 +13865,20 @@ Paul, from a screen recording: "a thinner vertical white line seems to jump arou
   simulator stall is not seen.
 - **Not changed:** a HELD note (no end yet — the fresh session's legato riff) gets no glow or flash, before or after (its drawn end is the
   playhead itself, so the "sounding now" test never passes). Logged in pending-tasks.
+
+## SUSPEND LOCK FIX — the TestFlight AUv3 crashes (2026-12-13, branch `fix/au-suspend-lock`)
+Paul sent two Xcode crash points (`*.xccrashpoint`, Organizer): five reports, ALL `FourfoldAU` 0.3.0 (7), ALL iPad15,3 (iPad Air 11-inch M3),
+iPadOS 26.6.1 and 27.3. Every one: `EXC_CRASH (SIGKILL)`, **`Termination Reason: RUNNINGBOARD 0xdead10cc`**, every thread idle (main in its run
+loop, the render thread waiting in `AUOOPRenderingServer`), 35 s to 28 min after launch. No Fourfold frame anywhere — it was not a fault in
+our code but a kill: 0xdead10cc ("dead lock") is iPadOS terminating a process that is SUSPENDED while holding a file lock.
+- **The lock.** `TapeStore.init` took `flock(LOCK_EX)` on the tape file and held it for the store's whole life (REEL PHASE 1d, 2026-10). In the
+  extension that is the spill tape in its temporary directory (`attachSpillTapeIfNeeded`), open from the first play until the unit goes. When the
+  host goes to the background with its audio stopped, the plug-in process is suspended holding that lock → killed. The only file lock in the
+  process (no SQLite, no file coordination; the kit-template store writes atomically). The standalone app held the same lock on its session
+  tape (no report of the app was sent; the same kill is possible when it is suspended).
+- **Fix.** No lock at all. It guarded nothing (each process opens only its own file). The stale-spill sweep told a killed extension's leftovers
+  by the lock; now the spill's name carries its owner's pid (`TapeStore.spillURL` → `fourfold-tape-<pid>-<uuid>.tape`) and `removeStale` deletes a
+  file only when that process is gone (`kill(pid, 0)` → ESRCH); old names without a pid go. A wrong delete would be harmless (an unlinked open file
+  keeps working). Tests: `TapeStoreTests.testAStoreHoldsNoFileLock`, `testOnlyFilesOfGoneProcessesAreSweptAway` (replacing the two lock tests).
+- **Not verifiable off-device:** the simulator does not enforce 0xdead10cc. The other TestFlight crash rows (iPad 9th gen on iPadOS 17.6.1, build 9)
+  had no reports; they may be this or something else.

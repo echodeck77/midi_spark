@@ -61,7 +61,7 @@ final class TapeStoreTests: XCTestCase {
         XCTAssertEqual(loadAll(s), [a, b])
         XCTAssertEqual(s.lengthBytes(), s.tailOffset, "the torn bytes are gone")
         XCTAssertEqual(put(s, c), 2, "and writing carries on from the good part")
-        let t = TapeStore(url: url(), chunkEvents: 16, exclusive: false)!
+        let t = TapeStore(url: url(), chunkEvents: 16)!
         XCTAssertEqual(loadAll(t), [a, b, c])
     }
     func testACorruptedBlockEndsTheList() {
@@ -79,8 +79,8 @@ final class TapeStoreTests: XCTestCase {
         let s = TapeStore(url: url(), chunkEvents: 16)!
         XCTAssertEqual(loadAll(s), [])
         XCTAssertNotNil(put(s, block(1, count: 16)))
-        XCTAssertEqual(loadAll(TapeStore(url: url(), chunkEvents: 16, exclusive: false)!).count, 1)
-        XCTAssertEqual(loadAll(TapeStore(url: url(), chunkEvents: 32, exclusive: false)!), [], "a different chunk size cannot be read, so it starts over")
+        XCTAssertEqual(loadAll(TapeStore(url: url(), chunkEvents: 16)!).count, 1)
+        XCTAssertEqual(loadAll(TapeStore(url: url(), chunkEvents: 32)!), [], "a different chunk size cannot be read, so it starts over")
     }
     func testTheTailIsRewrittenInPlaceAndReplacedByTheFullBlock() {
         let full = block(9, count: 16)
@@ -88,24 +88,33 @@ final class TapeStoreTests: XCTestCase {
         _ = put(s, block(1, count: 16))
         XCTAssertTrue(full.withUnsafeBufferPointer { s.writeTail(from: $0.baseAddress!, count: 3, minTick: 9000, maxTick: 9002) })
         XCTAssertTrue(full.withUnsafeBufferPointer { s.writeTail(from: $0.baseAddress!, count: 11, minTick: 9000, maxTick: 9010) })
-        XCTAssertEqual(loadAll(TapeStore(url: url(), chunkEvents: 16, exclusive: false)!).map { $0.count }, [16, 11], "a crash now keeps the tail as far as it was written")
+        XCTAssertEqual(loadAll(TapeStore(url: url(), chunkEvents: 16)!).map { $0.count }, [16, 11], "a crash now keeps the tail as far as it was written")
         XCTAssertNotNil(put(s, full))
-        XCTAssertEqual(loadAll(TapeStore(url: url(), chunkEvents: 16, exclusive: false)!).map { $0.count }, [16, 16], "and the full block takes its place exactly")
+        XCTAssertEqual(loadAll(TapeStore(url: url(), chunkEvents: 16)!).map { $0.count }, [16, 16], "and the full block takes its place exactly")
     }
-    func testTwoStoresCannotHoldTheSameFileAndALockGoesWithItsOwner() {
-        var first: TapeStore? = TapeStore(url: url(), chunkEvents: 16)
+    // SUSPEND LOCK FIX (2026-12-13): a store holds NO file lock — iPadOS kills a process suspended while holding one (0xdead10cc), which is what
+    // every AUv3 crash report from TestFlight build 7 showed. A second store on the same file opens, and nothing has the file locked.
+    func testAStoreHoldsNoFileLock() {
+        let first = TapeStore(url: url(), chunkEvents: 16)
         XCTAssertNotNil(first)
-        XCTAssertNil(TapeStore(url: url(), chunkEvents: 16), "a second writer is refused")
-        XCTAssertNotNil(TapeStore(url: url(), chunkEvents: 16, exclusive: false), "a reader that does not lock is not")
-        first = nil
-        XCTAssertNotNil(TapeStore(url: url(), chunkEvents: 16), "once the first is gone the file is free again")
+        let h = try! FileHandle(forUpdating: url())
+        XCTAssertEqual(flock(h.fileDescriptor, LOCK_EX | LOCK_NB), 0, "nobody holds a lock on the file while the store is open")
+        flock(h.fileDescriptor, LOCK_UN); try! h.close()
+        XCTAssertNotNil(TapeStore(url: url(), chunkEvents: 16), "a second store opens the same file")
+        withExtendedLifetime(first) {}
     }
-    func testOnlyFilesNoLiveStoreHoldsAreSweptAway() {
-        let live = TapeStore(url: url("spill-live.tape"), chunkEvents: 16)
-        try! Data("x".utf8).write(to: url("spill-dead1.tape")); try! Data("x".utf8).write(to: url("spill-dead2.tape")); try! Data("x".utf8).write(to: url("keep.me"))
+    // The sweep tells leftovers from live files by the owner's process id in the name: this process's and a live process's stay; a gone
+    // process's and a name with no id (written before the fix) go; other names are not touched.
+    func testOnlyFilesOfGoneProcessesAreSweptAway() {
+        let live = TapeStore(url: TapeStore.spillURL(in: dir, prefix: "spill-"), chunkEvents: 16)!
+        let mine = live.url.lastPathComponent
+        XCTAssertEqual(TapeStore.ownerPID(of: mine, prefix: "spill-"), getpid())
+        let other = "spill-1-\(UUID().uuidString).tape"                       // launchd: alive (EPERM)
+        let gone = "spill-99999999-\(UUID().uuidString).tape"                 // no such process (ESRCH)
+        for n in [other, gone, "spill-dead1.tape", "spill-dead2.tape", "keep.me"] { try! Data("x".utf8).write(to: url(n)) }
         TapeStore.removeStale(in: dir, prefix: "spill-")
         let left = Set(try! FileManager.default.contentsOfDirectory(atPath: dir.path))
-        XCTAssertEqual(left, ["spill-live.tape", "keep.me"])
+        XCTAssertEqual(left, [mine, other, "keep.me"])
         withExtendedLifetime(live) {}
     }
     func testADeleteOnCloseStoreLeavesNothingBehind() {
@@ -135,7 +144,7 @@ final class TapeStoreTests: XCTestCase {
     func testASpilledTapeAnswersExactlyLikeAMemoryTape() {
         let mem = SessionTape(chunkEvents: 32, poolSize: 8), spilled = SessionTape(chunkEvents: 32, poolSize: 8)
         spilled.residentChunks = 3
-        spilled.attach(store: TapeStore(url: url(), chunkEvents: 32, exclusive: false)!)
+        spilled.attach(store: TapeStore(url: url(), chunkEvents: 32)!)
         fill(mem, notes: 6000); fill(spilled, notes: 6000)
         XCTAssertEqual(spilled.eventCount, mem.eventCount)
         XCTAssertEqual(spilled.events(from: 0, to: Int.max, kinds: [.note, .control, .tempo, .pass, .segment]), mem.events(from: 0, to: Int.max, kinds: [.note, .control, .tempo, .pass, .segment]))
@@ -150,10 +159,10 @@ final class TapeStoreTests: XCTestCase {
     }
     func testFullChunksReachTheDiskWithoutAnyFlush() {
         let tape = SessionTape(chunkEvents: 32, poolSize: 8)
-        tape.attach(store: TapeStore(url: url(), chunkEvents: 32, exclusive: false)!)
+        tape.attach(store: TapeStore(url: url(), chunkEvents: 32)!)
         fill(tape, notes: 500)
         let retained = Unmanaged.passRetained(tape)                       // a crash: the tape is never torn down, so nothing gets a last flush
-        let onDisk = TapeStore(url: url(), chunkEvents: 32, exclusive: false)!
+        let onDisk = TapeStore(url: url(), chunkEvents: 32)!
         let n = loadAll(onDisk).reduce(0) { $0 + $1.count }
         XCTAssertEqual(n, (tape.eventCount / 32) * 32, "every finished chunk is already on disk; only the one still open is not")
         retained.release()
@@ -202,10 +211,10 @@ final class TapeStoreTests: XCTestCase {
         let tape = SessionTape(chunkEvents: 32, poolSize: 8)
         fill(tape, notes: 200)                                              // the live session wins: the old file is not merged in under it
         let live = tape.eventCount
-        XCTAssertEqual(tape.attach(store: TapeStore(url: url(), chunkEvents: 32, exclusive: false)!), 0)
+        XCTAssertEqual(tape.attach(store: TapeStore(url: url(), chunkEvents: 32)!), 0)
         XCTAssertEqual(tape.eventCount, live)
         tape.flushNow()
-        let onDisk = loadAll(TapeStore(url: url(), chunkEvents: 32, exclusive: false)!).reduce(0) { $0 + $1.count }
+        let onDisk = loadAll(TapeStore(url: url(), chunkEvents: 32)!).reduce(0) { $0 + $1.count }
         XCTAssertEqual(onDisk, live, "the file now holds this session, finished chunks and the open one")
     }
     func testATapeKeepsGoingInMemoryIfItsFileDies() {

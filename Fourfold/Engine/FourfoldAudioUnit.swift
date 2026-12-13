@@ -111,7 +111,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         guard !tape.hasStore else { return }
         let dir = FileManager.default.temporaryDirectory
         if !FourfoldAudioUnit.sweptSpills { FourfoldAudioUnit.sweptSpills = true; TapeStore.removeStale(in: dir, prefix: "fourfold-tape-") }
-        if let s = TapeStore(url: dir.appendingPathComponent("fourfold-tape-\(UUID().uuidString).tape"), chunkEvents: tape.chunkEvents, deleteOnClose: true) { tape.attach(store: s) }
+        if let s = TapeStore(url: TapeStore.spillURL(in: dir, prefix: "fourfold-tape-"), chunkEvents: tape.chunkEvents, deleteOnClose: true) { tape.attach(store: s) }   // the name carries this process's id (no file lock — SUSPEND LOCK FIX)
     }
     private static var sweptSpills = false
     func reelExportRangeFiles(fromPass lo: Int, toPass hi: Int, emitterMask: UInt8) -> [(name: String, data: Data)] { kernel.tape.reelExportFiles(from: lo, to: hi, emitterMask: emitterMask) }   // pass RANGE × emitter selection

@@ -5,6 +5,11 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ SUSPEND LOCK FIX 2026-12-13 (log in `euclideous-status-log.md`)
+- [ ] Device: confirm the 0xdead10cc kill is gone (repro steps in the device-debt file); then watch Organizer → Crashes for builds with the fix.
+- [ ] Get crash reports for the OTHER TestFlight rows (iPad 9th gen, iPadOS 17.6.1, build 9: 1 session, 2 crashes, 2 feedback) — not covered by the
+  two crash points read so far; may be a different cause (the extension's 1 MB main-thread stack on older iPadOS is the other suspect).
+
 ## ★ MUTE ROLL LIVE 2026-12-13 (log in `euclideous-status-log.md`)
 - [ ] **DECIDE — held notes never glow on the MUTE roll.** A note with no end yet (the fresh session's legato riff, a TIE) is drawn up to the
   playhead, so the live layer's "sounding now" test (`onset + length > beat`) never passes: no bloom, no note-on flash, no token flare. Was

@@ -26,27 +26,44 @@ final class TapeStore {
     private(set) var ioErrors = 0
     var isUsable: Bool { handle != nil }
 
-    /// Opens (creating if need be) the file at `url` and, when `exclusive`, takes an advisory lock on it that lives as long as this object (and goes with the process if it dies) — so two instances can never write the same file, and
-    /// `removeStale` can tell a dead process's leftovers from a live one's. Nil if it cannot be opened for writing or someone else holds the lock. Call `load` next to bring back what is in it.
-    init?(url: URL, chunkEvents: Int, deleteOnClose: Bool = false, exclusive: Bool = true) {
+    /// Opens (creating if need be) the file at `url`. Call `load` next to bring back what is in it. Nil if it cannot be opened for writing.
+    /// NO FILE LOCK (SUSPEND LOCK FIX, 2026-12-13): this used to hold an exclusive `flock` for the store's whole life. iPadOS kills a process that
+    /// is suspended while holding a file lock (RUNNINGBOARD 0xdead10cc) — every TestFlight crash report of the AUv3 (build 7, iPad Air M3) was
+    /// exactly that, the plug-in killed minutes after its host went to the background. Each process only ever opens its own file (the app its one
+    /// session file, the extension a uniquely named spill), so the lock guarded nothing; leftovers are told from live files by the owner's
+    /// process id in the name instead (`spillURL` / `removeStale`).
+    init?(url: URL, chunkEvents: Int, deleteOnClose: Bool = false) {
         self.url = url; self.chunkEvents = chunkEvents; self.deleteOnClose = deleteOnClose
         let fm = FileManager.default
         try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if !fm.fileExists(atPath: url.path), !fm.createFile(atPath: url.path, contents: nil) { return nil }
         guard let h = try? FileHandle(forUpdating: url) else { return nil }
-        if exclusive, flock(h.fileDescriptor, LOCK_EX | LOCK_NB) != 0 { try? h.close(); return nil }
         handle = h
     }
-    /// Delete every file in `directory` named `prefix…` that no live process holds (the leftovers of an extension that was killed).
+    /// A new spill file's URL in `directory`: `prefix` + this process's id + "-" + a UUID + ".tape", so `removeStale` can tell whose it is.
+    static func spillURL(in directory: URL, prefix: String) -> URL {
+        directory.appendingPathComponent("\(prefix)\(getpid())-\(UUID().uuidString).tape")
+    }
+    /// Delete every file in `directory` named `prefix…` whose owner process is gone (the leftovers of an extension that was killed). A file of
+    /// THIS process or of a live one stays; a name without a process id (written before the 2026-12-13 fix, by a build that can no longer be
+    /// running) goes. Even a wrong delete would be harmless: an open file stays readable and writable after it is unlinked.
     static func removeStale(in directory: URL, prefix: String) {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return }
         for n in names where n.hasPrefix(prefix) {
-            let u = directory.appendingPathComponent(n)
-            guard let h = try? FileHandle(forUpdating: u) else { continue }
-            let free = flock(h.fileDescriptor, LOCK_EX | LOCK_NB) == 0
-            try? h.close()
-            if free { try? FileManager.default.removeItem(at: u) }
+            if let pid = ownerPID(of: n, prefix: prefix), processIsAlive(pid) { continue }
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(n))
         }
+    }
+    /// The process id in a `spillURL` name, or nil if the name has none.
+    static func ownerPID(of name: String, prefix: String) -> pid_t? {
+        let rest = name.dropFirst(prefix.count)
+        guard let dash = rest.firstIndex(of: "-"), let v = Int32(rest[rest.startIndex..<dash]), v > 0 else { return nil }
+        return v
+    }
+    /// Signal 0 checks without sending anything: success or EPERM (it exists but belongs to someone else) means alive; ESRCH means gone.
+    static func processIsAlive(_ pid: pid_t) -> Bool {
+        if pid == getpid() { return true }
+        return kill(pid, 0) == 0 || errno == EPERM
     }
     deinit { close() }
 
