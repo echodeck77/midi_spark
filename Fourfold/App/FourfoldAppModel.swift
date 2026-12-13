@@ -25,6 +25,9 @@ final class FourfoldAppModel: ObservableObject {
     private let selfTest = FourfoldSelfTest()
     private let soak = FourfoldSoak()
 
+    /// Crash-trap trace (2026-12-13): stop the engine's audio thread BEFORE the engine can start to deallocate (see `FourfoldEngine.shutdown`).
+    deinit { engine?.shutdown() }
+
     init() {
         let d = UserDefaults.standard
         tempo = CommandLine.arguments.contains("--fresh") ? 120 : FourfoldTransportClock.clamped((d.object(forKey: "fourfold.tempo") as? Double) ?? 120)

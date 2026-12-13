@@ -72,6 +72,29 @@ final class FourfoldParamTests: XCTestCase {
         }
     }
 
+    // HOST VALUE GUARD (crash-trap trace, 2026-12-13): a host may hand a parameter ANY Float. Every setter converts with `Int(…)`, which
+    // traps in Release on NaN / ±∞ / a magnitude past Int — so this test used to CRASH, not fail. NaN and ±∞ are dropped (the document is
+    // untouched); every other value lands inside the parameter's range.
+    func testAnyFloatIsSafe() {
+        let s = fixture()
+        XCTAssertNil(fourfoldParamSanitized(.nan, min: 0, max: 1)); XCTAssertNil(fourfoldParamSanitized(.infinity, min: 0, max: 1)); XCTAssertNil(fourfoldParamSanitized(-.infinity, min: 0, max: 1))
+        XCTAssertEqual(fourfoldParamSanitized(0.4, min: 0, max: 1), 0.4, "in range: unchanged")
+        XCTAssertEqual(fourfoldParamSanitized(1e30, min: 2, max: 16), 16); XCTAssertEqual(fourfoldParamSanitized(-1e30, min: 2, max: 16), 2)
+        for d in fourfoldParams() {
+            for bad in [Float.nan, .infinity, -.infinity, .signalingNaN] {
+                var st = s
+                d.set(&st, bad)
+                XCTAssertEqual(st, s, "\(d.name): \(bad) is dropped, the document untouched")
+            }
+            for wild in [Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude, 1e30, -1e30, 9.3e18, -9.3e18, Float(Int32.max), 1e-30] {
+                var st = s
+                d.set(&st, wild)
+                XCTAssertLessThanOrEqual(d.get(st), d.max, "\(d.name): \(wild) lands at or under max")
+                XCTAssertGreaterThanOrEqual(d.get(st), d.min, "\(d.name): \(wild) lands at or over min")
+            }
+        }
+    }
+
     // The enum params index their cases both ways.
     func testEnumIndexing() {
         let p = fourfoldParams()

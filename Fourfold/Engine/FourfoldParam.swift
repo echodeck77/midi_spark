@@ -32,6 +32,15 @@ private func editLane(_ s: inout PluginState, _ i: Int, _ f: (inout EuclidLine) 
     f(&lines[i]); s.euclideousLines = lines
 }
 private func clampIndex(_ v: Float, _ count: Int) -> Int { max(0, min(count - 1, Int(v.rounded()))) }
+
+/// HOST VALUE GUARD (crash-trap trace, 2026-12-13): the value a host hands a parameter is untrusted, and every setter below converts
+/// it with `Int(v.rounded())` — which TRAPS in a Release build on NaN, ±∞ or a magnitude past Int.max. nil ⇒ not a number (the write
+/// is dropped); anything else is clamped to the parameter's own range first, so no conversion can leave Int's range. An in-range
+/// value passes through unchanged. `fourfoldParams()` wraps every `set` in this, so the table is safe for ANY Float.
+func fourfoldParamSanitized(_ v: Float, min lo: Float, max hi: Float) -> Float? {
+    guard v.isFinite else { return nil }
+    return Swift.max(lo, Swift.min(hi, v))
+}
 private let laneNames = ["1", "2", "3", "4"]
 private let outNames = ["a", "b", "c", "d"]
 private let scaleNames = ScaleType.allCases.map { $0.rawValue }
@@ -98,7 +107,12 @@ func fourfoldParams() -> [FourfoldParamDef] {
                                   get: { Float($0.euclideousEmitterCCsResolved[o * 4].low) },
                                   set: { s, v in var c = s.euclideousEmitterCCsResolved; c[o * 4].low = max(0, min(127, Int(v.rounded()))); s.euclideousEmitterCCs = c }))
     }
-    return p
+    // HOST VALUE GUARD: wrap every setter once, here, so no caller (the AU's observer, a test, a future route) can hand a setter a
+    // value its `Int(…)` would trap on.
+    return p.map { d in
+        FourfoldParamDef(address: d.address, name: d.name, min: d.min, max: d.max, def: d.def, kind: d.kind, get: d.get,
+                         set: { s, v in guard let c = fourfoldParamSanitized(v, min: d.min, max: d.max) else { return }; d.set(&s, c) })
+    }
 }
 
 /// The parameters sorted by NAME — the order the host shows them in its flat alphabetical list (used by a test to prove the naming blocks cleanly).

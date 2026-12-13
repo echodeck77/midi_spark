@@ -158,6 +158,12 @@ final class Kernel {
     private var fileMask: UInt8 = 0
     private var fileClipGen: UInt64 = .max          // the box generation whose FILE clips are loaded into the rings
     private var replayCatchToggle: UInt8 = 0        // UI request: toggle door i's catch this render (bit i)
+    /// HOST VALUE GUARD (crash-trap trace, 2026-12-13): where the last render window ended, in samples — what a window is dated with
+    /// when the host's own sample time is not a usable number (see `render`). Render thread only.
+    private var sampleTimeFallback: Float64 = 0
+    /// The largest sample time taken at face value: 2^53 (every integer below it is exact in a Float64; 48 kHz reaches it after ~5,900
+    /// years), far inside Int64, so `Int64(sampleTime) + frames` cannot overflow either.
+    static let maxSaneSampleTime: Float64 = 9_007_199_254_740_992
     private var renderWindowBeats = 0.0             // this render block's beat span — the REPLAY look-ahead (block-latency compensation)
     // FREE-RUN CLOCK (Paul 2026-08-25): when the HOST transport is STOPPED and an effective note is held, the plugin runs
     // its OWN beat so the published scene plays (note-triggered play). Enabled by the UI; a persistent accumulator like the
@@ -333,6 +339,13 @@ final class Kernel {
                 events: UnsafePointer<AURenderEvent>?) {
 
         guard let box = store?.acquire() else { return }
+        // HOST VALUE GUARD (crash-trap trace, 2026-12-13): the window's sample time is the host's Float64 and reaches three `Int64(…)`
+        // conversions on this thread (the reel window, the silence check and the Router's window start) — each a Release TRAP on NaN,
+        // ±∞ or a magnitude past Int64, and a trap here is the extension dying. A usable value passes through unchanged (so nothing a
+        // real host sends is altered); anything else is dated from where the last window ended, so time keeps moving forward.
+        let hostSampleTime = timestamp.pointee.mSampleTime
+        let sampleTimeNow: Float64 = (hostSampleTime.isFinite && abs(hostSampleTime) < Kernel.maxSaneSampleTime) ? hostSampleTime : sampleTimeFallback
+        sampleTimeFallback = sampleTimeNow + Float64(frameCount)
         if pendingReset { pendingReset = false; performReset() }   // deferred reset — runs on the render thread (no race with the control-thread reset())
         busChannels = box.busChannels                   // CONTROLLER ROUTING: per-emitter stamp channels
         ignoreAllNotesOff = box.ignoreAllNotesOff        // INPUT: don't let a source's CC120/123 flood wipe the live pool (Paul 2026-09-06)
@@ -430,9 +443,14 @@ final class Kernel {
                     }
                 }
             case .parameter, .parameterRamp:
-                let pe = raw.assumingMemoryBound(to: AUParameterEvent.self).pointee
-                router.applyParamEvent(pe.parameterAddress, Double(pe.value), atSample: pe.eventSampleTime,
-                                       rampDurationSampleFrames: pe.rampDurationSampleFrames, diag: &diag)
+                // NO RENDER-SIDE PARAMETER ROUTE (crash-trap trace, 2026-12-13). Fourfold's host parameters reach the document on the
+                // MAIN thread only (FourfoldParam.swift, ratified 2026-11-16: "NO render-side route"). This case still forwarded the
+                // event to the Router's legacy 8x8 override slots, whose addresses 0 and 1 (step rate, swing) are Fourfold's Key Root
+                // and Key Scale: a host that SCHEDULES automation for either one wrote the value into those slots, and an infinite or
+                // huge value then reached `Int(over(0, -1).rounded())` on this thread (a Release trap). (An ordinary value made no
+                // difference to the output of the default session when measured, 2026-12-13.) Dropped — a scheduled parameter event
+                // does nothing here, as the design says. (`Router.applyParamEvent` itself stays, for the Router tests.)
+                break
             default:
                 break
             }
@@ -446,7 +464,7 @@ final class Kernel {
         let reelCycleBeats = Double(Snap.cols) * box.stepBeats
         let reelBps = sampleRate > 0 ? tempo / 60.0 / sampleRate : 0
         renderWindowBeats = Double(frameCount) * reelBps   // this block's beat span — the FREE-RUN clock's per-window advance (Kernel.swift ~438). The Step-4 fork (2026-10-24) dropped this assignment with the reel-capture code it sat beside (8x8 keeps it at AUExtension/Kernel.swift:920), leaving `renderWindowBeats` stuck at 0, which FROZE free-run (KEEP PLAYING while the host is stopped) at beat 0. Restored 2026-10-31.
-        let reelWinStart = Int64(timestamp.pointee.mSampleTime)
+        let reelWinStart = Int64(sampleTimeNow)
         if reelToggle {                                            // a touch: off→armed · armed→off · replaying→off(+flush)
             reelToggle = false
             switch reel.state {
@@ -588,7 +606,7 @@ final class Kernel {
         router.process(box: box, pool: pool,
                         playing: rPlaying, beatPos: rBeat, tempo: tempo, beatsPerBar: beatsPerBar,
                         sampleRate: sampleRate,
-                        timestampSample: timestamp.pointee.mSampleTime,
+                        timestampSample: sampleTimeNow,
                         frameCount: frameCount, laneMask: laneMask,
                         panic: panicRequested,
                         euclideousAllNotesOff: euclideousAllNotesOffRequested,
@@ -621,7 +639,7 @@ final class Kernel {
         //      clock the engine drives voices while the host is STOPPED (from a latched/held chord, so the LIVE
         //      pool can be empty). Checking the host flag falsely fired this hard invariant on free-run (crash).
         diag.passthroughHeld = passthroughGate.activeCount
-        let now = Int64(timestamp.pointee.mSampleTime)
+        let now = Int64(sampleTimeNow)
         // `producing` = the engine is legitimately driving output: the host plays, the free-run clock runs, OR the reel
         // is replaying (which REPLACES the output and SKIPS router.process → activeVoiceCount goes stale; the soft net
         // already exempts it, so the hard net must too).

@@ -18,8 +18,14 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // HOST PARAMETERS (RATIFIED 2026-11-16, slice 2): the 70-param set, driven by the ONE pure table `fourfoldParams()`. The value PROVIDER reads a lock-protected cache (never waits on main — the 2026-10-11 deadlock); a host WRITE marshals
     // onto main before it touches the document (invariant 1); `pushingToTree` suppresses the observer while we push the document → tree so a load can't loop.
     private let paramCache = FourfoldParamCache()
-    private let paramDefs = fourfoldParams()
-    private lazy var paramByAddress: [UInt64: FourfoldParamDef] = Dictionary(uniqueKeysWithValues: paramDefs.map { ($0.address, $0) })
+    // Crash-trap trace (2026-12-13): the address index was a `lazy var`, first touched from the host's thread (the string callback) or
+    // from main (a parameter write) — an unsynchronised lazy init. Both are process-wide statics now (a `static let` is initialised
+    // once, thread-safely); the table is pure, so every instance can share it. `uniquingKeysWith` (not `uniqueKeysWithValues`) so a
+    // duplicate address could never trap here either — `FourfoldParamTests` pins the addresses unique.
+    private static let sharedParamDefs = fourfoldParams()
+    private static let sharedParamByAddress: [UInt64: FourfoldParamDef] = Dictionary(sharedParamDefs.map { ($0.address, $0) }, uniquingKeysWith: { a, _ in a })
+    private let paramDefs = FourfoldAudioUnit.sharedParamDefs
+    private let paramByAddress = FourfoldAudioUnit.sharedParamByAddress
     private var pushingToTree = false   // main thread only: set while syncParameterTreeToDocument writes param.value
     private var document: PluginState   // a fresh instance loads the EMPTY "INIT" (the ARC is a named preset); built ONCE in init (Paul 2026-09-11 startup perf — was makeInit'd twice)
     private let store: SnapshotStore
@@ -515,7 +521,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
 
     private func wireParameterTree() {
         _parameterTree.implementorValueObserver = { [weak self] param, value in
-            guard let self else { return }
+            guard let self, value.isFinite else { return }   // HOST VALUE GUARD (2026-12-13): a NaN / ∞ write is dropped whole — never cached, never applied
             self.paramCache.set(param.address, value)   // update the read cache first, from whatever thread the host called on — lock-protected, no document touch, never blocks
             if self.pushingToTree { return }             // this write came from OUR OWN document→tree push — don't re-apply it (loop guard)
             if Thread.isMainThread { self.applyParamValue(param.address, value) }
@@ -524,7 +530,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
         _parameterTree.implementorValueProvider = { [weak self] param in self?.paramCache.get(param.address) ?? 0 }
         _parameterTree.implementorStringFromValueCallback = { [weak self] param, valuePtr in
             guard let self, let def = self.paramByAddress[UInt64(param.address)], case .indexed(let s) = def.kind else { return "" }
-            let i = max(0, min(s.count - 1, Int((valuePtr?.pointee ?? param.value).rounded())))
+            let raw = valuePtr?.pointee ?? param.value
+            guard raw.isFinite else { return "" }   // HOST VALUE GUARD (2026-12-13): `Int(NaN)` / `Int(∞)` trap in Release
+            let i = Int(max(0, min(Float(s.count - 1), raw.rounded())))   // clamp BEFORE the conversion
             return s.indices.contains(i) ? s[i] : ""
         }
     }

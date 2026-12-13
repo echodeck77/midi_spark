@@ -13768,3 +13768,54 @@ MICROTONIC and RUISMAKER GM were removed on purpose); Paul: "Yes to both".
 - Not changed: a user PRESET that fails to decode still loads nothing and says nothing (its file is never written over, so nothing is lost). There is no in-app way to re-open a
   kept copy yet — the copies are the preset codec's bytes (`.8x8`) or the app's session file (`.state`).
 - Proofs: `UnreadableStateTests` (11), `sh Scripts/fourfold-harness/unreadable-test.sh` (the real app in the simulator: held across launches, released by an edit, damaged file copied).
+
+
+## CRASH-TRAP TRACE + HOST VALUE GUARD (Paul 2026-12-13, branch `fix/host-value-traps`)
+Paul: "Trace the ten crash traps. A claude code session counted the 8 dispatchPrecondition and 2 precondition calls but did not trace them.
+Any crash during review is a rejection, so each needs a check that it cannot fire in Release."
+**Method:** one tracer per group of traps (every caller followed up to an entry point whose thread or argument is provable), then one
+adversary per group that built its own caller list first and tried to write a firing path; a sixth pair re-counted the traps and read the
+Release build settings. Read at `0b4d1365`; nothing was built for the trace itself. Both kinds of trap are LIVE in Release (`-O`, no
+`-Ounchecked`), so the proof is in the callers.
+**The ten — all "cannot fire in Release", tracer and adversary agreeing on each:**
+| trap | why it cannot fire |
+|---|---|
+| `applyParamValue` (main-queue check) | private; two call sites, both in the tree's value observer — one under `Thread.isMainThread`, one inside `DispatchQueue.main.async` |
+| `syncParameterTreeToDocument` (main-queue check) | four call sites, all in the audio unit: the `fullState` setter and the `currentPreset` setter both hop through `onMain`; `loadPreset` / `loadFactoryPreset` / `resetToFreshInit` carry their own check first |
+| `resetToFreshInit` (main-queue check) | no caller in shipped code (the harness only) |
+| `loadFactoryPreset` (main-queue check) | the preset browser's tap; the `--soak` timer (main queue); the `--undo-probe` handler (hops to main first) |
+| `savePreset` (main-queue check) | the browser's SAVE tap; the host's `saveUserPreset` through `onMainSync` |
+| `loadPreset` (main-queue check) | one caller: the browser's row tap (the host's preset path goes through the `currentPreset` setter, not here) |
+| `deletePreset` (main-queue check) | the browser's DELETE tap; the host's `deleteUserPreset` through `onMainSync` |
+| `SnapshotStore.publish` (main-queue check) | ONE call site, inside `scheduleRebuild`'s `DispatchQueue.main.async` block; `init` builds the first box without publishing; the kernel only acquires |
+| `TapeChunkRing.init` (power of two) | one construction, in `SessionTape.init`, with a capacity that starts at 2 and doubles (16 or 64 in shipped code) |
+| `SessionTape.init` (chunk ≥ 2, pool ≥ 1) | one construction, `SessionTape()` in the Kernel, with the defaults 8192 / 8 (256 / 48 under `--soak`) |
+**An ELEVENTH, added while the trace ran** (`48b48ea3`, KEEP UNREADABLE STATE): `keepUnreadableState` (main-queue check). Two shipped
+callers: the `fullState` setter's decode-failure branch, inside `onMain`; and `FourfoldAppModel.restoreState`, called only from the model's
+`init`, which SwiftUI runs on the main thread as the root view's `@StateObject` (the one platform fact this verdict leans on). Cannot fire.
+Traced by hand after the run — not put through the adversary.
+**Build facts confirmed (at `0b4d1365`):** exactly these ten in the five shipped directories; the stuck-note `fatalError` (Kernel) is inside `#if DEBUG` and
+Release defines only `FOURFOLD`; Archive and `Scripts/testflight-upload.sh` use the Release configuration; no file of the legacy
+`AUExtension/` (14 more main-queue checks) is compiled into Fourfold or FourfoldAU.
+**Found on the way and FIXED (none is one of the ten; each is a Release trap or abort a host / a teardown could reach):**
+- **Host parameter value → `Int(…)`.** Every setter of the host-parameter table converts with `Int(v.rounded())`, which traps on NaN / ±∞ / a
+  magnitude past Int. `fourfoldParams()` now wraps every `set` in `fourfoldParamSanitized` (NaN / ±∞ dropped, the rest clamped to the
+  parameter's range before the conversion); the tree's observer drops a non-finite write before caching it; the string callback clamps
+  before converting. An in-range value is untouched.
+- **Host sample time → `Int64(…)` on the render thread** (three conversions per window; the 2026-12-12 guard covered tempo and beat only).
+  `Kernel.render` takes the host's sample time at face value only when it is finite and under 2^53; otherwise the window is dated from where
+  the last one ended.
+- **Scheduled parameter events.** The Kernel still forwarded a render-side parameter event to the Router's legacy 8x8 override slots, whose
+  addresses 0 / 1 are Fourfold's Key Root / Key Scale; an infinite or huge value reached `Int(over(0, -1).rounded())` on the render thread.
+  Dropped in the Kernel — Fourfold has no render-side parameter route (ratified 2026-11-16). Measured on the old code: an ordinary value at
+  either address wrote the slot but did NOT change the output of the default session.
+- **`paramByAddress`** was a `lazy var` first touched from a host thread or from main; it and the table are `static let` now.
+- **App only:** `FourfoldAppModel.deinit` stops the engine (`FourfoldEngine.shutdown`) before the engine can deallocate — its render closures
+  capture `[unowned self]`, and reading a dying unowned reference aborts in Release.
+Tests: `FourfoldParamTests.testAnyFloatIsSafe`, `KernelHostTests.testAnUnusableHostSampleTimeNeverTrapsAndTimeKeepsMovingForward`,
+`KernelHostTests.testAScheduledParameterEventDoesNothing` (fails on the old code). Golden / `--octaves-keep` / Release `--alloc` / full
+suite / iOS Debug + Release builds: see the commit.
+**Found and NOT fixed (Paul to decide — see pending-tasks):** the `fullState` getter copies the document on the host's thread while main
+edits it (extension only; a data race, not a trap); `onMainSync` under a host preset save could hang if AudioToolbox ever calls it on the
+parameter value queue (unproven, never exercised on a device); the undo probe and one UI test name a preset that does not exist
+("FIVE AGAINST EIGHT" — the factory list has "FIVE ON EIGHT").

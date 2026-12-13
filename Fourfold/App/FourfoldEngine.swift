@@ -313,6 +313,12 @@ final class FourfoldEngine {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopGrace, execute: w)
     }
 
+    /// MAIN THREAD: stop the audio thread while this object is still fully alive (crash-trap trace, 2026-12-13). The render closures
+    /// capture `[unowned self]`; if the last reference went away while the engine ran, `deinit`'s own `engine.stop()` would race a
+    /// render callback reading an object that is already being destroyed — and reading a dying unowned reference aborts in Release.
+    /// The owner (`FourfoldAppModel.deinit`) calls this first, so by the time `deinit` runs no audio thread is left to read it.
+    func shutdown() { releaseNow() }
+
     /// Release the hardware immediately (backgrounded-idle / termination).
     private func releaseNow() {
         releaseWork?.cancel(); releaseWork = nil

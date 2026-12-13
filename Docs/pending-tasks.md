@@ -5,6 +5,13 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ CRASH-TRAP TRACE 2026-12-13 — open items (the ten traps themselves are closed: status log "CRASH-TRAP TRACE + HOST VALUE GUARD")
+- [ ] DECIDE (Paul): the `fullState` GETTER copies `document` (and the pending BUILD fields) on the host's thread with no lock or hop, while the main thread edits it — extension only; a data race that can end in a bad access if a host saves state during an edit, low odds per save. Recommended: a lock-protected copy refreshed on main after every edit (the `FourfoldParamCache` pattern), encoded off-main by the getter — NOT a sync hop to main (a host that saves from its own main thread could deadlock against ours). Same shape, smaller: the `currentPreset` getter.
+- [ ] Device: the HOST's own preset menu (save / delete / select a user preset, select a factory preset) has never been exercised — no test drives it and no device entry records it. `saveUserPreset` / `deleteUserPreset` block the host's thread on our main thread (`onMainSync`); a hang there is unproven either way.
+- [ ] The undo probe (`FourfoldUndoProbe.swift`) and `FourfoldTapTests` name the preset "FIVE AGAINST EIGHT"; the factory list has "FIVE ON EIGHT", so that probe load changes nothing and the UI test's row lookup cannot match. Not run to confirm.
+- [ ] `pushingToTree` is read on the host's thread in the value observer while main writes it: a host write landing on a background thread during a preset / session load is cached but dropped from the document until the next edit (not a crash).
+- [ ] Stale comments: `project.yml` (new AUExtension files compile into both Fourfold products — they don't); the `fullState` setter's note that `editDocument` asserts the main queue (it has no check); `FourfoldUndoProbe.swift` (the host preset menu goes through `loadFactoryPreset` — it goes through `applyFactoryDocument`).
+
 ## ★ BUG HUNT 2026-12-12 (log in `euclideous-status-log.md`)
 - [x] Slices A + B landed: small fixes and the two engine checkpoints.
 - [x] Slice C landed: FILL tab timeline split + Equatable cells, fill memo key, riff walk config cache, off-screen timers.

@@ -51,16 +51,29 @@ final class KernelHostTests: XCTestCase {
 
         func publish(_ box: SnapshotBox) { store.publish(box) }
 
-        /// One render window. `midi` = (sampleOffsetInWindow, cable 0-based, bytes) scheduled this window.
-        func render(_ frames: Int, midi: [(Int, UInt8, [UInt8])] = []) {
-            var ts = AudioTimeStamp(); ts.mSampleTime = sampleTime; ts.mFlags = .sampleTimeValid
+        /// One render window. `midi` = (sampleOffsetInWindow, cable 0-based, bytes) scheduled this window. `params` = (address, value)
+        /// host parameter events scheduled at the window's first sample. `hostSampleTime` replaces the sample time the HOST reports
+        /// for this window (the harness's own clock still advances by `frames`), for the unusable-timestamp test.
+        func render(_ frames: Int, midi: [(Int, UInt8, [UInt8])] = [], params: [(UInt64, Float)] = [], hostSampleTime: Double? = nil) {
+            var ts = AudioTimeStamp(); ts.mSampleTime = hostSampleTime ?? sampleTime; ts.mFlags = .sampleTimeValid
             let beat0 = (sampleTime - baseSample) * tempo / 60.0 / sr
             windows.append(WireWindow(start: Int64(sampleTime), frames: Int64(frames), firstEvent: events.count,
                                       endEvent: events.count, beat0: beat0, beatsPerSample: tempo / 60.0 / sr))
             // Build the AURenderEvent MIDI linked list (stable addresses, freed after render).
-            var nodes: [UnsafeMutablePointer<AURenderEvent>] = midi.map { _ in .allocate(capacity: 1) }
+            var nodes: [UnsafeMutablePointer<AURenderEvent>] = (0..<(params.count + midi.count)).map { _ in .allocate(capacity: 1) }
             defer { nodes.forEach { $0.deallocate() } }
-            for (i, m) in midi.enumerated() {
+            for (i, p) in params.enumerated() {
+                var ev = AUParameterEvent()
+                ev.eventType = .parameter
+                ev.eventSampleTime = Int64(sampleTime)
+                ev.rampDurationSampleFrames = 0
+                ev.parameterAddress = p.0
+                ev.value = p.1
+                ev.next = (i + 1 < nodes.count) ? nodes[i + 1] : nil
+                nodes[i].withMemoryRebound(to: AUParameterEvent.self, capacity: 1) { $0.pointee = ev }
+            }
+            for (j, m) in midi.enumerated() {
+                let i = params.count + j
                 var ev = AUMIDIEvent()
                 ev.eventType = .MIDI
                 ev.eventSampleTime = Int64(sampleTime) + Int64(m.0)
@@ -366,5 +379,55 @@ final class KernelHostTests: XCTestCase {
         for n in held { h.render(512, midi: [(0, 0, off(n))]) }
         h.stopAndFlush()
         XCTAssertEqual(h.kernel.diag.stuckReason, 0, "headless soak left a stuck-note heal flagged")
+    }
+
+    // MARK: crash-trap trace (2026-12-13) — a host value that is not a usable number must never trap the render thread
+
+    /// The host's window sample time reaches `Int64(…)` three times a render. NaN, ±∞ and a magnitude past Int64 TRAPPED there (in a
+    /// Release build the extension dies — this test would crash, not fail). Such a window is now dated from where the last one ended.
+    func testAnUnusableHostSampleTimeNeverTrapsAndTimeKeepsMovingForward() {
+        let h = KernelHarness(box())
+        h.render(512, midi: [(0, 0, on(60)), (0, 0, on(64)), (0, 0, on(67))])
+        h.run(20)
+        let before = h.events.count
+        for bad in [Double.nan, .infinity, -.infinity, 1e300, -1e300, Double(Int64.max), Kernel.maxSaneSampleTime, -Kernel.maxSaneSampleTime] {
+            for _ in 0..<12 { h.render(512, hostSampleTime: bad) }
+        }
+        XCTAssertGreaterThan(h.events.count, before, "the engine keeps playing through unusable timestamps")
+        h.run(20)   // and carries on when the host's clock comes back
+        h.render(512, midi: [(0, 0, off(60)), (0, 0, off(64)), (0, 0, off(67))])
+        h.stopAndFlush()
+        assertClean(h, "unusable host sample times")   // every event inside its own window, every note-on closed
+        // the very FIRST window can be unusable too (nothing to date it from but zero)
+        let g = KernelHarness(box())
+        g.render(512, midi: [(0, 0, on(60))], hostSampleTime: .nan)
+        g.run(10)
+        g.render(512, midi: [(0, 0, off(60))])
+        g.stopAndFlush()
+        assertClean(g, "an unusable first window")
+    }
+
+    /// Fourfold has NO render-side parameter route (host parameters reach the document on the main thread). The Kernel still forwarded
+    /// a scheduled parameter event to the Router's legacy override slots, where addresses 0 and 1 — Fourfold's Key Root and Key Scale —
+    /// are step rate and swing, and where an infinite or huge value reached an `Int(…)` (a Release trap: on the old code this test
+    /// fails on the override count and then crashes). A scheduled event now does nothing.
+    func testAScheduledParameterEventDoesNothing() {
+        func wire(_ params: [(UInt64, Float)]) -> [WireEvent] {
+            let h = KernelHarness(box { var s = PluginState.makeInit(); if !s.scenes.isEmpty { s.scenes[0].swing = 66 }; return s })
+            h.render(512, midi: [(0, 0, on(60)), (0, 0, on(64)), (0, 0, on(67))])
+            h.run(10)
+            h.render(512, params: params)
+            h.run(120)
+            h.render(512, midi: [(0, 0, off(60)), (0, 0, off(64)), (0, 0, off(67))])
+            h.stopAndFlush()
+            assertClean(h, "scheduled parameter events \(params.map { $0.0 })")
+            XCTAssertEqual(h.kernel.diag.paramEventCount, 0, "no render-side override was written")
+            return h.events
+        }
+        let plain = wire([])
+        XCTAssertFalse(plain.isEmpty)
+        XCTAssertEqual(wire([(0, 3)]), plain, "Key Root (address 0) scheduled by the host: the output is unchanged")
+        XCTAssertEqual(wire([(1, 2)]), plain, "Key Scale (address 1) scheduled by the host: the output is unchanged")
+        XCTAssertEqual(wire([(0, .infinity), (1, -.infinity), (0, .nan), (0, 1e30), (1003, 5), (2002, .infinity)]), plain, "non-finite and unmapped values: nothing, and no trap")
     }
 }
