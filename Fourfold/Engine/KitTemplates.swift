@@ -126,8 +126,10 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
     row("va-drum2", "VA DRUM2", .apps, .secondary,
         ranks: rk([(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (40, "CH"), (42, "LT"), (41, "OH"), (45, "CYM")]),
         keys: [(36, "KICK"), (37, "RIM"), (38, "SNR"), (39, "CLAP"), (40, "CH"), (41, "OH"), (42, "LT"), (43, "MT"), (44, "HT"), (45, "CYM"), (46, "COWB"), (47, "L CNGA"), (48, "M CNGA"), (49, "H CNGA"), (50, "MARACA"), (51, "CLAVE"), (52, "KICK 2"), (53, "RIM 2"), (54, "SNR 2"), (55, "CLAP 2"), (56, "CH 2"), (57, "OH 2"), (58, "LT 2"), (59, "MT 2"), (60, "HT 2"), (61, "CRASH"), (62, "RIDE")]),
-    // APPS — community / unverified (DEBUG only): exact notes not confirmed against a source.
-    row("ar909", "AR-909", .apps, .community,
+    // APPS — community / unverified: exact notes not confirmed against a source. HIDDEN ROWS SHOWN (Paul 2026-12-12): the four with
+    // a plausible source — AR-909, GADGET GLADSTONE, GADGET TOKYO and (hardware) CIRCUIT — now show in release (`.secondary`), still
+    // owed a device check; the placeholders (GADGET, SP-404MKII) and the doubtful three (AXON 2, BEATMAKER 3, VATANATOR) stay DEBUG-only.
+    row("ar909", "AR-909", .apps, .secondary,
         ranks: rk([(36, "KICK"), (40, "RIM"), (37, "SNR"), (41, "CLAP"), (38, "CH"), (42, "LT"), (39, "OH"), (46, "CRASH")]),
         keys: [(36, "KICK"), (37, "SNR"), (38, "CH"), (39, "OH"), (40, "RIM"), (41, "CLAP"), (42, "LT"), (43, "MT"), (44, "HT"), (45, "RIDE"), (46, "CRASH")]),
     // templates v2 (2026-12-05, ROZETA): Axon 2 lists 36–43; Axon has seven nodes, so 43 may not sound — DEBUG-only, device-owed. No roles given ⇒ PAD n.
@@ -143,10 +145,10 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
     // NOTE NUMBERS exactly per the ferry; names abbreviated to the ≤6 cap + the codebase's drum conventions
     // (SNARE 2→SNR 2, HH CLOSE→CH, HH OPEN→OH, TOM HI/MID/LO→HT/MT/LT). Gladstone has 10 notes: the 8 lane ranks are
     // the lowest 8 (CRASH/RIDE stay in `keys` for naming). Tokyo has 4: the ranks repeat them to fill 8 (as RUISMAKER FM does).
-    row("gadget-gladstone", "GADGET GLADSTONE", .apps, .community,
+    row("gadget-gladstone", "GADGET GLADSTONE", .apps, .secondary,
         ranks: rk([(36, "KICK"), (37, "SNR"), (38, "SNR 2"), (39, "CH"), (40, "OH"), (41, "HT"), (42, "MT"), (43, "LT")]),
         keys: [(36, "KICK"), (37, "SNR"), (38, "SNR 2"), (39, "CH"), (40, "OH"), (41, "HT"), (42, "MT"), (43, "LT"), (44, "CRASH"), (45, "RIDE")]),
-    row("gadget-tokyo", "GADGET TOKYO", .apps, .community,
+    row("gadget-tokyo", "GADGET TOKYO", .apps, .secondary,
         ranks: rk([(36, "BD"), (37, "SD"), (38, "TOM"), (39, "PERC"), (36, "BD"), (37, "SD"), (38, "TOM"), (39, "PERC")]),
         keys: [(36, "BD"), (37, "SD"), (38, "TOM"), (39, "PERC")]),
     // templates v2 (2026-12-05, ROZETA): Vatanator — answers three notes per pad, so DEBUG-only pending a device check.
@@ -157,7 +159,7 @@ let euclideousKitTemplates: [EuclideousKitTemplate] = [
     // HARDWARE
     // templates v2 (2026-12-05, ROZETA): the original Novation Circuit (NOT Circuit Rhythm) — four drum parts 60/62/64/65;
     // Rozeta's extra 67/69/71/82 kept pending a device check (remove any that don't sound) ⇒ DEBUG-only.
-    row("circuit", "CIRCUIT", .hardware, .community,
+    row("circuit", "CIRCUIT", .hardware, .secondary,
         ranks: rk([(60, "KICK"), (62, "SNR"), (64, "CLAP"), (65, "LT"), (67, "MT"), (69, "HT"), (71, "CH"), (82, "OH")]),
         keys: [(60, "KICK"), (62, "SNR"), (64, "CLAP"), (65, "LT"), (67, "MT"), (69, "HT"), (71, "CH"), (82, "OH")]),
     row("circuit-rhythm", "CIRCUIT RHYTHM", .hardware, .verified,

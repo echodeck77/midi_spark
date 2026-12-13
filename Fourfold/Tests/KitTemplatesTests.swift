@@ -42,7 +42,9 @@ final class KitTemplatesTests: XCTestCase {
             XCTAssertTrue(release.contains(v), "\(v) should be release-visible after verification")
         }
         let dev = Set(euclideousKitTemplatesForPicker(includeCommunity: true).map { $0.id })
-        for c in ["ar909", "gadget", "gadget-gladstone", "gadget-tokyo", "sp404mk2"] {   // IELECTRIBE is release (official spec); the two GADGET maps are community/DEBUG-only
+        // HIDDEN ROWS SHOWN (Paul 2026-12-12): the four with a plausible source now show in release
+        for v in ["ar909", "gadget-gladstone", "gadget-tokyo", "circuit"] { XCTAssertTrue(release.contains(v), "\(v) shows in release") }
+        for c in ["gadget", "sp404mk2", "axon2", "beatmaker3", "vatanator"] {   // the placeholders and the doubtful three stay DEBUG-only
             XCTAssertFalse(release.contains(c), "\(c) stays community/hidden in release")
             XCTAssertTrue(dev.contains(c), "\(c) still shows in a DEBUG build")
         }
@@ -63,8 +65,9 @@ final class KitTemplatesTests: XCTestCase {
         let rel = euclideousDrumTemplatePickerItems(includeCommunity: false)
         XCTAssertEqual(rel.first?.id, "all"); XCTAssertEqual(rel.first?.name, "ALL NOTES")
         XCTAssertEqual(rel[1].id, "gm"); XCTAssertEqual(rel[1].name, "GENERAL MIDI", "GM is written GENERAL MIDI in full")
-        XCTAssertFalse(rel.contains { $0.id == "gadget-tokyo" }, "community hidden in release")
-        XCTAssertTrue(euclideousDrumTemplatePickerItems(includeCommunity: true).contains { $0.id == "gadget-tokyo" })
+        XCTAssertTrue(rel.contains { $0.id == "gadget-tokyo" }, "GADGET TOKYO shows in release (2026-12-12)")
+        XCTAssertFalse(rel.contains { $0.id == "gadget" }, "community hidden in release")
+        XCTAssertTrue(euclideousDrumTemplatePickerItems(includeCommunity: true).contains { $0.id == "gadget" })
     }
     // off-template snap/step through a template set (IELECTRIBE = {36,38,39,40,41,42,46,49}).
     func testDrumTemplateSnapAndStep() {
@@ -144,7 +147,8 @@ final class KitTemplatesTests: XCTestCase {
                   "patterning2", "ispark", "elastic-drums", "egdr909", "tr08", "drumbrute"] {
             XCTAssertTrue(all.contains(r), "\(r) added"); XCTAssertTrue(release.contains(r), "\(r) is release-visible")
         }
-        for d in ["axon2", "beatmaker3", "vatanator", "circuit"] {
+        XCTAssertTrue(release.contains("circuit"), "CIRCUIT shows in release (HIDDEN ROWS SHOWN, Paul 2026-12-12)")
+        for d in ["axon2", "beatmaker3", "vatanator"] {
             XCTAssertTrue(all.contains(d), "\(d) added")
             XCTAssertFalse(release.contains(d), "\(d) stays DEBUG-only")
             XCTAssertTrue(euclideousKitTemplatesForPicker(includeCommunity: true).contains { $0.id == d })

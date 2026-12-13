@@ -10435,10 +10435,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
             if let n = tplSource, !links.contains(where: { $0.key == "L\(n)" }) { links.append(("L\(n)", "LANE \(n + 1)", true, { drumDropDownOpen = nil })) }   // the leader shows as the current row
         } else {
-            // DRUM KIT TAB §2.1: the templates (picker order; a device with more than eight notes twice, 1–8 / 9–16), a divider, then LANE n.
-            let kitTpl = laneKitTemplate(idx), half = idx < kl.count ? euclideousDrumKitLoadedHalf(kl[idx]) : nil
+            // DRUM KIT TAB §2.1: the templates (picker order, one row each — KIT LIST ONE ROW 2026-12-12), a divider, then LANE n.
+            let kitTpl = laneKitTemplate(idx), loaded = idx < kl.count && euclideousDrumKitIsLoaded(kl[idx])
             for it in euclideousDrumKitListItems(includeCommunity: community) {
-                rows.append(("K\(it.half)" + it.id, it.name, kitSource == nil && half == it.half && kitTpl == it.id, { apply { euclideousDrumChooseKitTemplate($0, lane: idx, id: it.id, half: it.half) } }))
+                rows.append(("K1" + it.id, it.name, kitSource == nil && loaded && kitTpl == it.id, { apply { euclideousDrumChooseKitTemplate($0, lane: idx, id: it.id) } }))
             }
             for n in euclideousDrumKitLinkOffers(kl, lane: idx) {
                 links.append(("L\(n)", "LANE \(n + 1)", kitSource == n, { apply { euclideousDrumChooseKitLink($0, lane: idx, to: n) } }))

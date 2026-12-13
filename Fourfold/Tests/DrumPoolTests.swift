@@ -8,12 +8,12 @@ final class DrumPoolTests: XCTestCase {
     // lowest→highest (no empty / off-template higher voices), the SAME palette for every lane. nil ⇒ GM.
     func testDefaults() {
         let gm: [UInt8] = [36, 37, 38, 39, 42, 44, 46, 49]   // gmRanks sorted
-        let tr909: [UInt8] = [36, 37, 38, 39, 42, 43, 46, 47]   // DRUM KIT TAB §2.2 (2026-12-07): a device's FIRST EIGHT notes ascending (was its 8 ranks sorted, which had CRASH 49)
+        let tr909: [UInt8] = [36, 37, 38, 39, 42, 43, 46, 49]   // KIT LIST ONE ROW (2026-12-12): a device's own 8 ranks ascending, CRASH 49 included (2026-12-07 loaded its eight lowest notes, with 47)
         for lane in 0..<4 {
             XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: nil), gm, "nil ⇒ GM, ascending")
             XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "all"), gm, "ALL NOTES ⇒ GM kit")
             XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "gm"), gm)
-            XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "tr909"), tr909, "a device loads its first eight notes")
+            XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "tr909"), tr909, "a device loads its own eight ranks")
             XCTAssertEqual(euclideousDrumPoolDefault(lane: lane, template: "tr909").sorted(), tr909, "ascending")
             // every slot is a real template voice (nothing off-template / empty)
             let set = Set(euclideousKitTemplate(id: "tr909").keys.map { $0.note })

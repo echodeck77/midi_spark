@@ -225,7 +225,7 @@ final class DrumKitTests: XCTestCase {
         L[0].drumNote = 40; L[0].drumPoolLit = [true, false, true, false, false, false, false, false]; L[0].swapOn = true; L[0].drumRungLo = 2
         let before = L
         var M = euclideousDrumChooseTemplate(L, lane: 0, id: "beathawk")
-        M = euclideousDrumChooseKitTemplate(M, lane: 0, id: "beathawk", half: 2)
+        M = euclideousDrumChooseKitTemplate(M, lane: 0, id: "beathawk")
         M = euclideousDrumChooseKitLink(M, lane: 1, to: 0)
         M = euclideousDrumEditKitNote(M, lane: 2, slot: 4, note: 70)
         M = euclideousDrumChooseTemplateLink(M, lane: 2, to: 0)
@@ -245,7 +245,7 @@ final class DrumKitTests: XCTestCase {
         XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 0), "Drum template, ALL NOTES")
         XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit template, ALL NOTES")
         L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "volca-beats")
-        XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit template, " + euclideousDrumKitRowName(template: "volca-beats", half: 1))
+        XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 0), "Kit template, " + euclideousDrumTemplateName("volca-beats"))
         XCTAssertEqual(euclideousDrumKitSpoken(L, lane: 1), "Kit, lane 1")
         L = euclideousDrumChooseTemplate(L, lane: 0, id: "volca-beats")
         XCTAssertEqual(euclideousDrumTemplateSpoken(L, lane: 1), "Drum template, " + euclideousDrumTemplateName("volca-beats") + ", following lane 1")

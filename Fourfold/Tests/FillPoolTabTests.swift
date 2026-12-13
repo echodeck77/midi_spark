@@ -149,7 +149,7 @@ final class FillPoolTabTests: XCTestCase {
         // the template name under each switch follows the lane's EFFECTIVE template for the chosen side — own, following the leader, or LANE n
         var L = drumLines()
         XCTAssertEqual(euclideousFillSourceTemplateName(L, lane: 0, source: .kit), "ALL NOTES"); XCTAssertEqual(euclideousFillSourceTemplateName(L, lane: 0, source: .drum), "ALL NOTES")
-        L = euclideousDrumChooseTemplate(L, lane: 0, id: "tr909"); L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "gm", half: 1)
+        L = euclideousDrumChooseTemplate(L, lane: 0, id: "tr909"); L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "gm")
         XCTAssertEqual(euclideousFillSourceTemplateName(L, lane: 0, source: .drum), "TR-909"); XCTAssertEqual(euclideousFillSourceTemplateName(L, lane: 0, source: .kit), "GENERAL MIDI")
         XCTAssertEqual(euclideousFillSourceTemplateName(L, lane: 3, source: .drum), "TR-909", "an untouched lane follows the leader"); XCTAssertEqual(euclideousFillSourceTemplateName(L, lane: 3, source: .kit), "GENERAL MIDI")
         L = euclideousDrumChooseTemplate(L, lane: 1, id: "volca-beats"); L = euclideousDrumChooseTemplateLink(L, lane: 2, to: 1)
@@ -163,7 +163,7 @@ final class FillPoolTabTests: XCTestCase {
     // double-tap's default, each a single write (⇒ one undo step through `editStep`).
     func testSelectorRules() {
         var L = drumLines()
-        L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "volca-beats", half: 1)   // 36 38 39 42 43 46 49 50 67 75
+        L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "volca-beats")   // 36 38 39 42 43 46 49 50 67 75
         // a chevron tap: one template note, clamped, no wrap
         XCTAssertEqual(euclideousFillPoolStepNote(L, lane: 0, row: 0, from: 50, up: true), 67); XCTAssertEqual(euclideousFillPoolStepNote(L, lane: 0, row: 0, from: 50, up: false), 49)
         XCTAssertEqual(euclideousFillPoolStepNote(L, lane: 0, row: 0, from: 75, up: true), 75); XCTAssertEqual(euclideousFillPoolStepNote(L, lane: 0, row: 0, from: 36, up: false), 36)

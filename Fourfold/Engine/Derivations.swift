@@ -13367,7 +13367,7 @@ func euclideousDrumIntensityShift(step: Int) -> Int { max(0, min(6, step)) - 3 }
 // DRUM KIT TAB ferry (2026-12-07) §2.2: `template` is now the lane's KIT template. ALL NOTES / GENERAL MIDI / nil ⇒ the lane's own
 // default kit (GENERAL MIDI's ranks ascending, as above); a device ⇒ its first eight notes ascending (`euclideousDrumKitLoad`).
 func euclideousDrumPoolDefault(lane: Int, template: String? = nil) -> [UInt8] {
-    euclideousDrumKitLoad(template: template, half: 1, lane: lane)
+    euclideousDrumKitLoad(template: template, lane: lane)
 }
 // The single lit rank = the pool slot whose note is NEAREST the lane's historical default second drum
 // ([35, 37, 46, 38] = kick / rim / open-hat / snare), so the default second-drum ROLE carries across every template.
@@ -14404,16 +14404,17 @@ func euclideousDrumTemplateLabel(_ lines: [EuclidLine], lane: Int) -> String {
 func euclideousDrumKitLabel(_ lines: [EuclidLine], lane: Int) -> String {
     if let n = euclideousDrumKitSourceLane(lines, lane: lane) { return "LANE \(n + 1)" }
     guard lane >= 0 && lane < lines.count else { return "CUSTOM" }
-    guard let half = euclideousDrumKitLoadedHalf(lines[lane]) else { return "CUSTOM" }
-    return euclideousDrumKitRowName(template: lines[lane].drumKitTemplateResolvedOwn, half: half)
+    guard euclideousDrumKitIsLoaded(lines[lane]) else { return "CUSTOM" }
+    return euclideousDrumTemplateName(lines[lane].drumKitTemplateResolvedOwn)
 }
-/// Which half of its kit template a lane's OWN kit holds untouched: 1, 2 ("9–16"), or nil for CUSTOM.
-func euclideousDrumKitLoadedHalf(_ l: EuclidLine) -> Int? {
+/// Whether a lane's OWN kit is its kit template's eight, untouched (false ⇒ CUSTOM). KIT LIST ONE ROW (Paul 2026-12-12): a kit an
+/// older build loaded as "9–16" (`drumKitID` "k2"), or as a first-eight that isn't the template's eight any more, keeps its notes
+/// and reads CUSTOM.
+func euclideousDrumKitIsLoaded(_ l: EuclidLine) -> Bool {
     switch l.drumKitID {
-    case "k1": return 1
-    case "k2": return 2
-    case nil: return l.drumPool == nil ? 1 : nil
-    default: return nil
+    case "k1": return l.drumPool == nil || l.drumPool == euclideousDrumKitLoad(template: l.drumKitTemplateResolvedOwn, lane: 0)
+    case nil: return l.drumPool == nil
+    default: return false
     }
 }
 
@@ -14475,14 +14476,14 @@ func euclideousDrumChooseTemplateLink(_ lines: [EuclidLine], lane: Int, to n: In
     out[lane].drumTemplateLink = n; out[lane].drumTemplateTouched = true
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
-/// DRUM KIT TAB §2.2 choose a template in KIT: kitTemplate set, its kit (`half` 1 = first eight, 2 = "9–16") loaded into drumPool,
+/// DRUM KIT TAB §2.2 choose a template in KIT: kitTemplate set, its eight (`euclideousDrumKitLoad`) loaded into drumPool,
 /// BUILTIN, the kit set up (kitTouched). Never touches the main drum or drumTemplate (§2.6).
-func euclideousDrumChooseKitTemplate(_ lines: [EuclidLine], lane: Int, id: String, half: Int = 1) -> [EuclidLine] {
+func euclideousDrumChooseKitTemplate(_ lines: [EuclidLine], lane: Int, id: String) -> [EuclidLine] {
     guard lane >= 0 && lane < lines.count else { return lines }
     var out = lines
     out[lane].drumKitTemplate = id
-    out[lane].drumPool = euclideousDrumKitLoad(template: id, half: half, lane: lane)
-    out[lane].drumKitID = half == 2 ? "k2" : "k1"; out[lane].drumKitLink = nil; out[lane].drumKitTouched = true
+    out[lane].drumPool = euclideousDrumKitLoad(template: id, lane: lane)
+    out[lane].drumKitID = "k1"; out[lane].drumKitLink = nil; out[lane].drumKitTouched = true
     out[lane].kitTrim = nil   // DRUM HOLD AND KIT TRIM §1.3: a template load resets the eight trims to 0, in the load's own edit (one undo step)
     return euclideousDrumLinksSettled(old: lines, new: out)
 }
@@ -14492,11 +14493,11 @@ func euclideousDrumChooseKitLink(_ lines: [EuclidLine], lane: Int, to n: Int) ->
     var out = lines
     if !out[n].drumKitTouchedResolved {   // pin the target: the kit it plays now becomes its own, with its kit template (and its name where untouched)
         let src = euclideousDrumKitSourceLane(lines, lane: n)
-        let half = src.flatMap { s in euclideousDrumKitLoadedHalf(lines[s]) } ?? (src == nil ? euclideousDrumKitLoadedHalf(lines[n]) : nil)
+        let loaded = euclideousDrumKitIsLoaded(lines[src ?? n])
         out[n].drumPool = euclideousDrumEffectiveKit(lines, lane: n)
         out[n].drumKitTemplate = euclideousDrumEffectiveKitTemplate(lines, lane: n)
         out[n].kitTrim = euclideousKitTrimStored(euclideousDrumEffectiveKitTrim(lines, lane: n))   // §1.3 the trims are part of the kit it pins
-        out[n].drumKitID = half == 2 ? "k2" : (half == 1 ? "k1" : "custom")
+        out[n].drumKitID = loaded ? "k1" : "custom"
         out[n].drumKitLink = nil; out[n].drumKitTouched = true
         if !out[n].drumTemplateTouchedResolved { out[n].drumTemplate = euclideousDrumEffectiveTemplate(lines, lane: n); out[n].drumTemplateTouched = true }
     }
@@ -14528,10 +14529,10 @@ func euclideousDrumEditKitTrim(_ lines: [EuclidLine], lane: Int, slot: Int, trim
     if let src = euclideousDrumKitSourceLane(lines, lane: lane) {
         var root = src, d = 0
         while d < 4, let n = euclideousDrumKitSourceLane(lines, lane: root) { root = n; d += 1 }   // the lane whose OWN kit is being read
-        let half = euclideousDrumKitLoadedHalf(lines[root])
+        let loaded = euclideousDrumKitIsLoaded(lines[root])
         out[lane].drumPool = euclideousDrumEffectiveKit(lines, lane: lane)
         out[lane].drumKitTemplate = euclideousDrumEffectiveKitTemplate(lines, lane: lane)
-        out[lane].drumKitID = half == 2 ? "k2" : (half == 1 ? "k1" : "custom")
+        out[lane].drumKitID = loaded ? "k1" : "custom"
         out[lane].drumKitLink = nil
     }
     out[lane].drumKitTouched = true
@@ -14648,8 +14649,7 @@ func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> Euclide
 
 /// DRUM KIT §6.1 / §6.3 the drop-downs' VoiceOver labels: "Template, BEATHAWK" / "Template, lane 1"; "Kit, lane 1" / "Kit, hats and cymbals" / "Kit, custom".
 /// DRUM KIT TAB §6.1 (2026-12-07): "Drum template, HAMMERHEAD" (the effective template's name), adding ", following lane n" when it comes
-/// from another lane (the leader or a LANE n link). The KIT drop-down: "Kit template, HAMMERHEAD" (the loaded row, "… 9–16" for a second
-/// half), "Kit, custom" after a note edit, "Kit, lane n" when the kit comes from another lane. Names as displayed (the ferry's spelling).
+/// from another lane (the leader or a LANE n link). The KIT drop-down: "Kit template, HAMMERHEAD" (the loaded row), "Kit, custom" after a note edit, "Kit, lane n" when the kit comes from another lane. Names as displayed (the ferry's spelling).
 func euclideousDrumTemplateSpoken(_ lines: [EuclidLine], lane: Int) -> String {
     let name = "Drum template, " + euclideousDrumTemplateName(euclideousDrumEffectiveTemplate(lines, lane: lane))
     if let n = euclideousDrumTemplateSourceLane(lines, lane: lane) { return name + ", following lane \(n + 1)" }
@@ -14657,7 +14657,7 @@ func euclideousDrumTemplateSpoken(_ lines: [EuclidLine], lane: Int) -> String {
 }
 func euclideousDrumKitSpoken(_ lines: [EuclidLine], lane: Int) -> String {
     if let n = euclideousDrumKitSourceLane(lines, lane: lane) { return "Kit, lane \(n + 1)" }
-    guard lane >= 0, lane < lines.count, euclideousDrumKitLoadedHalf(lines[lane]) != nil else { return "Kit, custom" }
+    guard lane >= 0, lane < lines.count, euclideousDrumKitIsLoaded(lines[lane]) else { return "Kit, custom" }
     return "Kit template, " + euclideousDrumKitLabel(lines, lane: lane)
 }
 
@@ -14681,32 +14681,21 @@ func euclideousDrumKitIsDevice(_ id: String?) -> Bool {
     return euclideousKitTemplates.contains { $0.id == id }
 }
 /// §2.2 the eight notes choosing `template` in KIT loads: ALL NOTES / GENERAL MIDI ⇒ the lane's own default kit (GENERAL MIDI's ranks
-/// ascending — DRUM POOL 1.2 as built); a device ⇒ its first eight notes ascending (`half` 2 ⇒ its next eight), the last note repeated
-/// when there are fewer than eight.
-func euclideousDrumKitLoad(template: String?, half: Int = 1, lane: Int) -> [UInt8] {
+/// ascending — DRUM POOL 1.2 as built). KIT LIST ONE ROW (Paul 2026-12-12): a device ⇒ its template's own eight RANKS (the hand-picked
+/// kick / snare / hats … of `KitTemplates.swift`), distinct and ascending, the last note repeated when there are fewer than eight —
+/// not the eight lowest of its whole note set, and no "9–16" second half. Every other note of the device is one step away on a
+/// rank's own selector (which walks the device's whole note set).
+func euclideousDrumKitLoad(template: String?, lane: Int) -> [UInt8] {
     guard euclideousDrumKitIsDevice(template), let id = template else { return euclideousKitTemplate(id: "gm").notes.sorted() }
-    let all = euclideousDrumKitDeviceNotes(id)
-    let from = half == 2 ? min(8, all.count) : 0
-    var eight = Array(all[from..<min(all.count, from + 8)])
-    if eight.isEmpty { eight = [all.last ?? 36] }
+    var eight = Array(Set(euclideousKitTemplate(id: id).notes)).sorted()
+    if eight.isEmpty { eight = [36] }
     while eight.count < 8 { eight.append(eight.last!) }
-    return eight
-}
-/// §2.1 a KIT row's name: the template's name; a device with more than eight notes is "NAME 1–8" / "NAME 9–16".
-func euclideousDrumKitRowName(template: String, half: Int) -> String {
-    let name = euclideousDrumTemplateName(template)
-    guard euclideousDrumKitIsDevice(template), euclideousDrumKitDeviceNotes(template).count > 8 else { return name }
-    return name + (half == 2 ? " 9–16" : " 1–8")
+    return Array(eight.prefix(8))
 }
 /// §2.1 the KIT list's template rows, in the template picker's order (ALL NOTES, GENERAL MIDI, then the devices — DEBUG-only rows only
-/// when `includeCommunity`); a device with more than eight notes twice (1–8, 9–16). The LANE n rows follow, added by the view.
-func euclideousDrumKitListItems(includeCommunity: Bool) -> [(id: String, half: Int, name: String)] {
-    var out: [(id: String, half: Int, name: String)] = []
-    for it in euclideousDrumTemplateDropDownItems(includeCommunity: includeCommunity) {
-        out.append((it.id, 1, euclideousDrumKitRowName(template: it.id, half: 1)))
-        if euclideousDrumKitIsDevice(it.id), euclideousDrumKitDeviceNotes(it.id).count > 8 { out.append((it.id, 2, euclideousDrumKitRowName(template: it.id, half: 2))) }
-    }
-    return out
+/// when `includeCommunity`), ONE row per template under its plain name. The LANE n rows follow, added by the view.
+func euclideousDrumKitListItems(includeCommunity: Bool) -> [(id: String, name: String)] {
+    euclideousDrumTemplateDropDownItems(includeCommunity: includeCommunity)
 }
 /// The RECENT rows (most recent first, at most 4, no repeats) — app-wide, kept outside the document.
 func euclideousDrumRecentPushed(_ list: [String], _ id: String, cap: Int = 4) -> [String] {

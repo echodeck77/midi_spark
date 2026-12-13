@@ -13735,3 +13735,21 @@ Paul: "Please ensure that every fourfold logo has been updated to the latest des
   compares (faces, colours, order, viewBox). The wordmark stays live text (system monospaced heavy, 0.16 em), as before.
 - Guide: the five pictures that show the header re-shot (overview, overview-drum, header, header-drum, harmony).
 - Left alone (not Fourfold's logo, or history): 8x8 State's icon (`App/Assets.xcassets`), the design mockups under `Docs/*.html`, old status-log text.
+
+
+## KIT LIST ONE ROW + HIDDEN ROWS SHOWN (Paul 2026-12-12, branch `feature/kit-list-one-row`)
+Paul: "I'm not sure we should be dividing them into 1-8 then 9-16, rather, the user could select the 8 they want. Then, I think that some are
+missing, such as Korg gadget." Findings reported first (nothing had been deleted by accident: nine rows were `.community` = DEBUG-only; ABLETON,
+MICROTONIC and RUISMAKER GM were removed on purpose); Paul: "Yes to both".
+- **KIT list: one row per template.** `euclideousDrumKitListItems` is the template picker's list (no `half`); the "NAME 1–8" / "NAME 9–16"
+  rows and `euclideousDrumKitRowName` are gone. `euclideousDrumKitLoad(template:lane:)` loads a device's **own eight ranks** (the hand-picked
+  kick / snare / hats … of `KitTemplates.swift`), distinct and ascending, last repeated under eight — it used to load the eight LOWEST notes of
+  the device's whole note set (VA DRUM SM lost its open hat and cymbal; "9–16" was mostly padding on 10–11-note devices; VA DRUM2's notes past
+  16 could not be loaded). Every other note of a device is still on each rank's selector. Same notes as before for every device whose ranks are
+  its eight lowest (VOLCA BEATS, the ≤ 8-note devices); different for the TR family (49 CRASH in place of 47 MT) and the other > 8-note maps.
+- **Stored kits.** `euclideousDrumKitLoadedHalf` → `euclideousDrumKitIsLoaded`: a kit stored as "9–16" (`drumKitID` "k2"), or a "k1" pool that
+  is no longer its template's eight, keeps its notes and reads CUSTOM. No migration; nothing a saved session plays changes.
+- **Hidden rows shown in release** (`.community` → `.secondary`): AR-909, GADGET GLADSTONE, GADGET TOKYO, CIRCUIT. Still DEBUG-only: GADGET
+  (16-pad placeholder), SP-404MKII (placeholder), AXON 2, BEATMAKER 3, VATANATOR. The four shown are still unconfirmed against a device.
+- Tests: `DrumKitTabTests` (list, loading, old stored kits), `KitTemplatesTests` (release line), `DrumKitTests`, `FillPool*Tests` call sites.
+  Guide: the KIT drop-down line.

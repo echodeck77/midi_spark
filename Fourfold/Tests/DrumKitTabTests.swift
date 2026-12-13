@@ -38,22 +38,18 @@ final class DrumKitTabTests: XCTestCase {
         XCTAssertEqual(euclideousDrumEffectiveKitTemplate([back], lane: 0), "all", "the kit keeps ALL NOTES after a round trip")
     }
 
-    // 2. The KIT list: templates in picker order, a device with more than eight notes as 1–8 and 9–16; DEBUG-only rows only with community.
+    // 2. The KIT list: templates in picker order, ONE row each under its plain name (KIT LIST ONE ROW 2026-12-12 — no 1–8 / 9–16); DEBUG-only rows only with community.
     func testKitList() {
         let rel = euclideousDrumKitListItems(includeCommunity: false)
         let picker = euclideousDrumTemplateDropDownItems(includeCommunity: false)
-        var seen: [String] = []
-        for r in rel where seen.last != r.id { seen.append(r.id) }
-        XCTAssertEqual(seen, picker.map { $0.id }, "the template picker's order")
+        XCTAssertEqual(rel.map { $0.id }, picker.map { $0.id }, "the template picker's order, each template once")
         XCTAssertEqual(rel.prefix(2).map { $0.name }, ["ALL NOTES", "GENERAL MIDI"])
         // VOLCA BEATS has ten notes
         XCTAssertEqual(euclideousDrumKitDeviceNotes("volca-beats").count, 10)
         let vb = rel.filter { $0.id == "volca-beats" }
-        XCTAssertEqual(vb.map { $0.name }, ["VOLCA BEATS 1–8", "VOLCA BEATS 9–16"])
-        XCTAssertEqual(vb.map { $0.half }, [1, 2])
-        for r in rel where euclideousDrumKitIsDevice(r.id) && euclideousDrumKitDeviceNotes(r.id).count <= 8 {
-            XCTAssertEqual(r.name, euclideousDrumTemplateName(r.id), "eight or fewer notes: listed once, plain name")
-        }
+        XCTAssertEqual(vb.map { $0.name }, ["VOLCA BEATS"])
+        for r in rel { XCTAssertEqual(r.name, euclideousDrumTemplateName(r.id), "listed once, plain name") }
+        XCTAssertTrue(rel.allSatisfy { !$0.name.contains("1–8") && !$0.name.contains("9–16") })
         let community = Set(euclideousKitTemplates.filter { $0.confidence == .community }.map { $0.id })
         XCTAssertTrue(rel.allSatisfy { !community.contains($0.id) }, "no DEBUG-only rows in release")
         XCTAssertTrue(euclideousDrumKitListItems(includeCommunity: true).contains { community.contains($0.id) })
@@ -69,11 +65,25 @@ final class DrumKitTabTests: XCTestCase {
         XCTAssertEqual(euclideousDrumKitLabel(L, lane: 0), "GENERAL MIDI")
         L = euclideousDrumChooseKitTemplate(L, lane: 1, id: "volca-beats")
         let all = euclideousDrumKitDeviceNotes("volca-beats")
-        XCTAssertEqual(euclideousDrumEffectiveKit(L, lane: 1), Array(all.prefix(8)))
-        XCTAssertEqual(euclideousDrumKitLabel(L, lane: 1), "VOLCA BEATS 1–8")
-        L = euclideousDrumChooseKitTemplate(L, lane: 2, id: "volca-beats", half: 2)
-        XCTAssertEqual(euclideousDrumEffectiveKit(L, lane: 2), [all[8], all[9], all[9], all[9], all[9], all[9], all[9], all[9]], "the next eight, last repeated")
-        XCTAssertEqual(euclideousDrumKitLabel(L, lane: 2), "VOLCA BEATS 9–16")
+        XCTAssertEqual(euclideousDrumEffectiveKit(L, lane: 1), [36, 38, 39, 42, 43, 46, 49, 50], "the template's own eight ranks, ascending")
+        XCTAssertEqual(euclideousDrumKitLabel(L, lane: 1), "VOLCA BEATS")
+        XCTAssertEqual(all.count, 10)
+        // KIT LIST ONE ROW: a device's kit is its hand-picked eight, not its eight lowest notes — VA DRUM SM keeps its open hat and cymbal
+        XCTAssertEqual(euclideousDrumKitLoad(template: "va-drum-sm", lane: 0), [36, 37, 38, 39, 42, 45, 46, 49])
+        XCTAssertEqual(euclideousDrumKitLoad(template: "tr909", lane: 0), [36, 37, 38, 39, 42, 43, 46, 49])
+        XCTAssertEqual(euclideousDrumKitLoad(template: "gadget-tokyo", lane: 0), [36, 37, 38, 39, 39, 39, 39, 39], "four voices: the last repeated")
+        XCTAssertEqual(euclideousDrumKitLoad(template: "tr06", lane: 0), [36, 38, 42, 46, 47, 49, 50, 50], "a repeated rank counts once")
+        for t in euclideousKitTemplates where euclideousDrumKitIsDevice(t.id) {
+            let set = Set(euclideousDrumKitDeviceNotes(t.id))
+            XCTAssertTrue(euclideousDrumKitLoad(template: t.id, lane: 0).allSatisfy { set.contains($0) }, "\(t.id): every loaded note is on the template")
+        }
+        // a kit an older build stored: "9–16" (k2), or a first-eight that isn't the template's eight any more, keeps its notes and reads CUSTOM
+        var old = drumLines()
+        old[0].drumKitTemplate = "tr909"; old[0].drumPool = [47, 49, 50, 51, 51, 51, 51, 51]; old[0].drumKitID = "k2"; old[0].drumKitTouched = true
+        old[1].drumKitTemplate = "tr909"; old[1].drumPool = [36, 37, 38, 39, 42, 43, 46, 47]; old[1].drumKitID = "k1"; old[1].drumKitTouched = true
+        XCTAssertEqual(euclideousDrumKitLabel(old, lane: 0), "CUSTOM"); XCTAssertEqual(euclideousDrumEffectiveKit(old, lane: 0), [47, 49, 50, 51, 51, 51, 51, 51])
+        XCTAssertEqual(euclideousDrumKitLabel(old, lane: 1), "CUSTOM"); XCTAssertEqual(euclideousDrumEffectiveKit(old, lane: 1), [36, 37, 38, 39, 42, 43, 46, 47])
+        XCTAssertEqual(euclideousDrumKitSpoken(old, lane: 0), "Kit, custom")
         // a device with fewer than eight notes repeats its last
         if let short = euclideousKitTemplates.first(where: { euclideousDrumKitIsDevice($0.id) && euclideousDrumKitDeviceNotes($0.id).count < 8 }) {
             let n = euclideousDrumKitDeviceNotes(short.id)

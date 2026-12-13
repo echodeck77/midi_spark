@@ -178,7 +178,7 @@ final class FillPoolTests: XCTestCase {
     func testTemplatesFilterTheNote() {
         var L = drumLines()
         L = euclideousDrumChooseTemplate(L, lane: 0, id: "tr909")            // lane 1: DRUM side TR-909
-        L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "volca-beats", half: 1)   // …KIT side VOLCA BEATS
+        L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "volca-beats")   // …KIT side VOLCA BEATS
         XCTAssertEqual(euclideousFillSourceTemplate(L, lane: 0, source: .drum), "tr909")
         XCTAssertEqual(euclideousFillSourceTemplate(L, lane: 0, source: .kit), "volca-beats")
         XCTAssertEqual(euclideousFillSourceTemplateName(L, lane: 0, source: .drum), "TR-909"); XCTAssertEqual(euclideousFillSourceTemplateName(L, lane: 0, source: .kit), "VOLCA BEATS")
@@ -208,7 +208,7 @@ final class FillPoolTests: XCTestCase {
         XCTAssertEqual(euclideousFillPoolStepNote(L, lane: 0, row: 1, from: 48, up: true), 49); XCTAssertEqual(euclideousFillPoolStepNote(L, lane: 0, row: 1, from: 48, up: false), 46)
         // switching the template (or the side) never changes a stored note
         var S = L; euclideousFillPoolSetNote(&S[0], row: 0, note: 67, kit: K)
-        S = euclideousDrumChooseKitTemplate(S, lane: 0, id: "tr909", half: 1); S = euclideousDrumChooseTemplate(S, lane: 0, id: "gm")
+        S = euclideousDrumChooseKitTemplate(S, lane: 0, id: "tr909"); S = euclideousDrumChooseTemplate(S, lane: 0, id: "gm")
         XCTAssertEqual(S[0].fillPoolResolved(kit: K), [67, 48, 45, 41]); XCTAssertEqual(S[0].fillLandNoteResolved, 49)
         XCTAssertTrue(euclideousFillPoolRowOffTemplate(S, lane: 0, row: 0), "67 was set before the template changed ⇒ it shows as off-template")
         euclideousFillPoolSetSource(&S[0], row: 0, source: .drum)
@@ -227,7 +227,7 @@ final class FillPoolTests: XCTestCase {
         XCTAssertEqual(euclideousFillPoolScrubNote(L, lane: 0, row: 0, startNote: 50, startY: 100, y: 100 - 7), 50); XCTAssertEqual(euclideousFillPoolScrubNote(L, lane: 0, row: 0, startNote: 50, startY: 100, y: 100 + 48), 47)
         XCTAssertEqual(euclideousFillPoolScrubNote(L, lane: 0, row: 0, startNote: 126, startY: 100, y: -500), 127, "clamped")
         XCTAssertEqual(euclideousDrumScrubNote(startNote: 50, startY: 100, y: 100 - 12, set: nil), 51, "the KIT tab's own 12 pt is untouched")
-        L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "volca-beats", half: 1)   // 36 38 39 42 43 46 49 50 67 75
+        L = euclideousDrumChooseKitTemplate(L, lane: 0, id: "volca-beats")   // 36 38 39 42 43 46 49 50 67 75
         XCTAssertEqual(euclideousFillPoolScrubNote(L, lane: 0, row: 0, startNote: 50, startY: 100, y: 100 - 16), 67, "one TEMPLATE note per 16 pt")
         XCTAssertEqual(euclideousFillPoolScrubNote(L, lane: 0, row: 0, startNote: 50, startY: 100, y: 100 + 32), 46)
         XCTAssertEqual(euclideousFillPoolScrubNote(L, lane: 0, row: 1, startNote: 48, startY: 100, y: 100 - 16), 49, "an off-template start snaps up")
@@ -264,7 +264,7 @@ final class FillPoolTests: XCTestCase {
         E[0].drumPool = [60, 60, 60, 39, 40, 41, 42, 43]
         XCTAssertEqual(pool(E), [60, 39, 40, 41], "repeated ranks are skipped, so the next rank up joins")
         // a kit template chosen for the lane: the fill reads the new kit
-        let T = euclideousDrumChooseKitTemplate(L, lane: 0, id: "tr909", half: 1)
+        let T = euclideousDrumChooseKitTemplate(L, lane: 0, id: "tr909")
         XCTAssertEqual(pool(T).map { UInt8($0) }, euclideousFillPoolFromKit(kit(T))); XCTAssertNotEqual(kit(T), kit(L))
         // every lane reads ITS OWN effective kit (a lane following or linked to another reads that kit)
         for lane in 0..<4 { XCTAssertEqual(pool(T, lane).map { UInt8($0) }, euclideousFillPoolFromKit(kit(T, lane)), "lane \(lane + 1)") }
@@ -273,7 +273,7 @@ final class FillPoolTests: XCTestCase {
         XCTAssertEqual(H[0].fillPool, [60, 72, 40, 41]); XCTAssertFalse(H[0].fillPoolFollowsKit)
         H[0].drumPool = [30, 31, 32, 33, 34, 35, 36, 37]
         XCTAssertEqual(pool(H), [60, 72, 40, 41], "a hand-set pool is kept when the kit changes")
-        H = euclideousDrumChooseKitTemplate(H, lane: 0, id: "tr909", half: 1)
+        H = euclideousDrumChooseKitTemplate(H, lane: 0, id: "tr909")
         XCTAssertEqual(pool(H), [60, 72, 40, 41], "and when its template changes")
         // the double-tap reset puts a slot on what the kit gives it; with every slot there, the pool follows again
         var R = E; euclideousFillPoolSetNote(&R[0], row: 1, note: 72, kit: kit(R))
