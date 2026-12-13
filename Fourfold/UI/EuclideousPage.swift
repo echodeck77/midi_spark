@@ -13861,16 +13861,23 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// re-evaluates the window the roll covers; the playheads animate in their own layer.
     private func lanesTab(width: CGFloat, height: CGFloat) -> some View {
         let layout = euclideousMuteRowsLayout(width: width, height: height)
+        // MUTE ROLL LIVE (2026-12-13, Paul: "a thin white line jumps around"): TWO clocks. The outer 4 Hz one resolves the costly UPCOMING
+        // prediction (`muteGhostPlans`); the inner one re-reads the PLAYED notes from the send log at the 30 Hz poll's rate, so a strike joins
+        // the roll within one poll and every hit gets its whole note-on flash (at 4 Hz only the ~¼ of hits a refresh happened to land near
+        // flashed — the white line hopping from hit to hit). The inner clock idles while stopped or off screen.
         return TimelineView(.periodic(from: .now, by: viewAppeared ? 0.25 : 3600)) { tl in   // BUG HUNT 2026-12-12: idle while the plugin UI is off screen
-            let beat = lanesMusicalBeat(real: walkTagBeat(at: tl.date))
+            let ghostPlans = muteGhostPlans(beat: lanesMusicalBeat(real: walkTagBeat(at: tl.date)))
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !(viewAppeared && clock.playing))) { live in
+            let beat = lanesMusicalBeat(real: walkTagBeat(at: live.date))
             EuclideousStackBreak { AnyView(
-                EuclideousMutePanel(layout: layout, rows: muteRows(beat: beat), accents: laneAccents,   // notes wear the SENDING lane's colour; the rows/tokens are neutral
+                EuclideousMutePanel(layout: layout, rows: muteRows(beat: beat, ghostPlans: ghostPlans), accents: laneAccents,   // notes wear the SENDING lane's colour; the rows/tokens are neutral
                                     playing: clock.playing, beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) },
                                     onCycleUnit: { o in onEditOutputMute(true) { $0[o] = $0[o].cyclingUnit() } },
                                     cellValue: { o, cell in outputMutes[o].sounds(cell) },
                                     onApply: { o, cell, value, first in onEditOutputMute(first) { $0[o] = $0[o].settingCell(cell, sounds: value) } },
                                     onToggle: { o, cell in let now = outputMutes[o].sounds(cell); onEditOutputMute(true) { $0[o] = $0[o].settingCell(cell, sounds: !now) } })
             ) }
+            }
         }
         .frame(width: width, height: height, alignment: .topLeading)
     }
@@ -13911,26 +13918,44 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // ── MUTE TAB EMITTER ROLL ferry (2026-11-09): per-emitter rows + a clean roll ──────────────────────────────────
     /// §3 — one `EuclideousMuteRow` per output: PLAYED notes from the real send-log split per output (at their REAL pitch, in the
     /// sending lane's colour) + UPCOMING timing ghosts, the row's pitch axis, and the token flare (the lane sounding through it now).
-    private func muteRows(beat: Double) -> [EuclideousMuteRow] {
-        let mutes = outputMutes
-        let model = rollLive.model
+    /// The 4 Hz half of the roll (MUTE ROLL LIVE): per distinct cell UNIT, every lane's upcoming prediction for the window the playhead is in —
+    /// and, when the playhead is within `muteGhostLookaheadSeconds` of that window's end, for the NEXT window too, so the ghosts are already
+    /// there when the 30 Hz half flips the window (a 4 Hz flip lagged up to ¼ s). Keyed by unit; each entry is (window start, plans).
+    private static let muteGhostLookaheadSeconds = 0.3
+    private func muteGhostPlans(beat: Double) -> [UInt8: [(start: Double, plans: [EuclideousLaneGhostPlan])]] {
         let ranks = effectiveGridRanks
+        let ahead = Self.muteGhostLookaheadSeconds * max(1, clock.tempo) / 60.0
         // §3.2 — the per-lane upcoming prediction depends only on the window, which depends only on the cell UNIT; outputs that share a unit share the
         // prediction, so resolve it ONCE per distinct unit (≤ 4, usually 1) rather than once per output. `euclideousGhostsForOutput` then splits it + dedups.
-        var plansByUnit: [UInt8: [EuclideousLaneGhostPlan]] = [:]
-        for u in Set((0..<4).map { mutes[$0].muteUnit }) {
+        var plansByUnit: [UInt8: [(start: Double, plans: [EuclideousLaneGhostPlan])]] = [:]
+        for u in Set((0..<4).map { outputMutes[$0].muteUnit }) {
             let ub = euclideousMuteUnitBeats(u, beatsPerBar: clock.beatsPerBar)
             let win = euclideousLanesWindow(beat: beat, unitBeats: ub)
-            plansByUnit[u] = laneGhostPlans(windowStart: win.start, windowEnd: win.start + win.length, playhead: beat, ranks: ranks)
+            var entries = [(start: win.start, plans: laneGhostPlans(windowStart: win.start, windowEnd: win.start + win.length, playhead: beat, ranks: ranks))]
+            if clock.playing {
+                let next = euclideousLanesWindow(beat: beat + ahead, unitBeats: ub)
+                if next.start != win.start { entries.append((start: next.start, plans: laneGhostPlans(windowStart: next.start, windowEnd: next.start + next.length, playhead: beat, ranks: ranks))) }
+            }
+            plansByUnit[u] = entries
         }
+        return plansByUnit
+    }
+    /// How long an upcoming ghost stays drawn after the playhead passes its onset (MUTE ROLL LIVE): long enough for the struck note to arrive
+    /// from the 30 Hz poll and replace it (it draws over the ghost), so a hit never blinks out between the dim ghost and the solid note.
+    private static let muteGhostHandoverSeconds = 0.1
+    private func muteRows(beat: Double, ghostPlans: [UInt8: [(start: Double, plans: [EuclideousLaneGhostPlan])]]) -> [EuclideousMuteRow] {
+        let mutes = outputMutes
+        let model = rollLive.model
+        let handover = Self.muteGhostHandoverSeconds * max(1, clock.tempo) / 60.0
         return (0..<4).map { o in
             let unit = euclideousMuteUnitBeats(mutes[o].muteUnit, beatsPerBar: clock.beatsPerBar)
             let win = euclideousLanesWindow(beat: beat, unitBeats: unit)
             let windowEnd = win.start + win.length
             var ghosts: [EmitterGhostHit] = []
-            for p in plansByUnit[mutes[o].muteUnit] ?? [] { ghosts.append(contentsOf: euclideousGhostsForOutput(p, output: o)) }
+            // only a prediction made for THIS window (the same formula on the same unit ⇒ the same start, exactly); none ⇒ no ghosts until the next 4 Hz tick
+            for p in ghostPlans[mutes[o].muteUnit]?.first(where: { $0.start == win.start })?.plans ?? [] { ghosts.append(contentsOf: euclideousGhostsForOutput(p, output: o)) }
             let notes = euclideousEmitterRoll(output: o, windowStart: win.start, windowEnd: windowEnd, playhead: beat,
-                                              model: model, cells16: mutes[o].cells16, unitBeats: unit, ghosts: ghosts)
+                                              model: model, cells16: mutes[o].cells16, unitBeats: unit, ghosts: ghosts, ghostsAfter: beat - handover)
             let range = euclideousEmitterRollRange(notes)
             var anyRouted = false
             for lane in 0..<min(4, lines.count) where (lines[lane].riffOutMaskResolved(lane: lane) | lines[lane].notesOutMaskResolved(lane: lane)) & (1 << UInt8(o)) != 0 { anyRouted = true }

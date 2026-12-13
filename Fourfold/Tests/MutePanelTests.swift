@@ -90,6 +90,20 @@ final class MutePanelTests: XCTestCase {
         XCTAssertEqual(pitched.first { $0.ghost }?.pitch, 67, "a resolved ghost keeps its pitch")
     }
 
+    // MUTE ROLL LIVE (2026-12-13) — a ghost outlives its strike by the page's handover cutoff (`ghostsAfter`), so a hit never blinks out
+    // before its played note arrives from the poll; ghosts come FIRST in the list, so a played note draws over a lingering ghost.
+    func testGhostHandoverCutoffAndDrawOrder() {
+        let m = model([rec(1.0, len: 0.2, pitch: 60, part: 0, outs: 0b0001)])                 // the hit at beat 1 has arrived
+        let ghosts = [EmitterGhostHit(lane: 0, riff: true, onset: 1.0, length: 0.2, pitch: 60),  // its own ghost, just passed
+                      EmitterGhostHit(lane: 0, riff: true, onset: 1.5, length: 0.2, pitch: 62),  // just passed, its note not yet in
+                      EmitterGhostHit(lane: 0, riff: true, onset: 3.0, length: 0.2, pitch: 64)]  // upcoming
+        let byPlayhead = euclideousEmitterRoll(output: 0, windowStart: 0, windowEnd: 4, playhead: 1.55, model: m, cells16: 0xFFFF, unitBeats: u, ghosts: ghosts)
+        XCTAssertEqual(byPlayhead.filter { $0.ghost }.map { $0.onset }, [3.0], "with no cutoff, only ghosts after the playhead (unchanged)")
+        let handover = euclideousEmitterRoll(output: 0, windowStart: 0, windowEnd: 4, playhead: 1.55, model: m, cells16: 0xFFFF, unitBeats: u, ghosts: ghosts, ghostsAfter: 1.35)
+        XCTAssertEqual(handover.filter { $0.ghost }.map { $0.onset }, [1.5, 3.0], "a ghost struck within the handover stays; an older one goes")
+        XCTAssertEqual(handover.map { $0.ghost }, [true, true, false], "ghosts first, played last — the played note draws on top")
+    }
+
     // §3.6 — the per-row pitch axis: lo…hi of the PLAYED pitches, ≥ an octave, empty = 60 ± 6.
     func testPitchRangeWidensToAnOctaveAndEmptyIsAround60() {
         XCTAssertEqual(euclideousEmitterRollRange([]).lo, 54)

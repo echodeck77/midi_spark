@@ -5,6 +5,12 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ MUTE ROLL LIVE 2026-12-13 (log in `euclideous-status-log.md`)
+- [ ] **DECIDE — held notes never glow on the MUTE roll.** A note with no end yet (the fresh session's legato riff, a TIE) is drawn up to the
+  playhead, so the live layer's "sounding now" test (`onset + length > beat`) never passes: no bloom, no note-on flash, no token flare. Was
+  so at 4 Hz too. Fix if wanted: carry a `held` flag on `EmitterRollNote` and treat a held note as sounding.
+- [ ] Device: main-thread headroom with the roll re-read at 30 Hz while playing (oldest iPad, screen recorder on) — device-debt line.
+
 ## ★ CRASH-TRAP TRACE 2026-12-13 — open items (the ten traps themselves are closed: status log "CRASH-TRAP TRACE + HOST VALUE GUARD")
 - [ ] DECIDE (Paul): the `fullState` GETTER copies `document` (and the pending BUILD fields) on the host's thread with no lock or hop, while the main thread edits it — extension only; a data race that can end in a bad access if a host saves state during an edit, low odds per save. Recommended: a lock-protected copy refreshed on main after every edit (the `FourfoldParamCache` pattern), encoded off-main by the getter — NOT a sync hop to main (a host that saves from its own main thread could deadlock against ours). Same shape, smaller: the `currentPreset` getter.
 - [ ] Device: the HOST's own preset menu (save / delete / select a user preset, select a factory preset) has never been exercised — no test drives it and no device entry records it. `saveUserPreset` / `deleteUserPreset` block the host's thread on our main thread (`onMainSync`); a hang there is unproven either way.

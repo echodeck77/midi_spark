@@ -8405,11 +8405,21 @@ func euclideousDrumLaneGhostHits(cfg c: EuclideousWalkLaneConfig, from: Double, 
 /// from the pre-predicted `ghosts`. `cells16` / `unitBeats` give each note its mute-state at its own onset (§2.1). Fixed-work, pure.
 func euclideousEmitterRoll(output: Int, windowStart: Double, windowEnd: Double, playhead: Double,
                            model: NoteRollModel, cells16: UInt16, unitBeats: Double,
-                           ghosts: [EmitterGhostHit] = []) -> [EmitterRollNote] {
+                           ghosts: [EmitterGhostHit] = [], ghostsAfter: Double? = nil) -> [EmitterRollNote] {
     guard output >= 0, output < 4, windowEnd > windowStart else { return [] }
     let bit = UInt8(1) << UInt8(output)
     let headInWindow = min(playhead, windowEnd)
     var out: [EmitterRollNote] = []
+    // UPCOMING ghosts: onset strictly after `ghostsAfter` (default the playhead), inside the window. `pitch` when it is known (the riff walk's resolved note),
+    // else nil ⇒ the §3.3 middle line. MUTE ROLL LIVE (2026-12-13): the page passes a cutoff a little BEFORE the playhead so a ghost outlives the moment it
+    // is struck until the played note arrives from the poll; ghosts come FIRST so that played note draws over it.
+    let ghostCut = ghostsAfter ?? playhead
+    for g in ghosts where g.onset > ghostCut + 1e-9 && g.onset < windowEnd - 1e-9 {
+        let end = min(g.onset + max(0, g.length), windowEnd)
+        out.append(EmitterRollNote(onset: g.onset, length: max(0, end - g.onset), pitch: g.pitch,
+                                   lane: g.lane, riff: g.riff,
+                                   audible: euclideousLaneAudible(beat: g.onset, cells16: cells16, unitBeats: unitBeats), ghost: true, secondDrum: g.secondDrum))
+    }
     // PLAYED: every part's note that LEFT on this output and is still at or before the playhead. A note that STARTED in the
     // previous window but is still ringing into this one is kept (its onset x is left of the strip; the strip's clip hides that
     // head and shows the in-window tail) — so a sounding note never pops off at the window flip. One window ⇒ no onion-skin.
@@ -8421,13 +8431,6 @@ func euclideousEmitterRoll(output: Int, windowStart: Double, windowEnd: Double, 
                                        lane: part >> 1, riff: part & 1 == 0,
                                        audible: euclideousLaneAudible(beat: n.onBeat, cells16: cells16, unitBeats: unitBeats), ghost: false, secondDrum: n.secondDrum))   // DRUM SWAP VISUAL §4
         }
-    }
-    // UPCOMING ghosts: onset strictly after the playhead, inside the window. `pitch` when it is known (the riff walk's resolved note), else nil ⇒ the §3.3 middle line.
-    for g in ghosts where g.onset > playhead + 1e-9 && g.onset < windowEnd - 1e-9 {
-        let end = min(g.onset + max(0, g.length), windowEnd)
-        out.append(EmitterRollNote(onset: g.onset, length: max(0, end - g.onset), pitch: g.pitch,
-                                   lane: g.lane, riff: g.riff,
-                                   audible: euclideousLaneAudible(beat: g.onset, cells16: cells16, unitBeats: unitBeats), ghost: true, secondDrum: g.secondDrum))
     }
     return out
 }

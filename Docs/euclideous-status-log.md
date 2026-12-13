@@ -13838,3 +13838,30 @@ it at launch; the tempo is kept in UserDefaults. There was no way back to the fr
   `testUserPresets_SaveLoadAndDeleteLeaveTheHistoryConsistent` fail at that step (before any NEW code is involved).
 - **Stale preset name fixed:** "FIVE AGAINST EIGHT" (renamed "FIVE ON EIGHT" long ago) in the undo probe, `FourfoldTapTests` and eight
   `FourfoldUndoAuditTests` call sites — those preset-load UI tests could not find their row.
+
+## MUTE ROLL LIVE (2026-12-13, branch `fix/mute-roll-live`)
+Paul, from a screen recording: "a thinner vertical white line seems to jump around" on the MUTE tab's roll, while the playhead itself was smooth.
+- **Cause.** The roll's NOTES were rebuilt only by the tab's 4 Hz `TimelineView` (`lanesTab`); the playhead and the note-on FLASH run on the
+  60 fps live layer. A struck note joined the roll only at the next ¼ s tick, already 0–½ beat old (at 120 BPM), so its 0.12-beat white flash
+  (90 %, the whole note) showed only when a tick happened to land within ~60 ms of the strike — about one hit in four, often cut short.
+  On short drum notes stacked across pitches that reads as a thin white line hopping from hit to hit. The played notes' 2.5 pt white
+  leading-edge caps likewise popped in up to ¼ s behind the playhead.
+- **Fix (UI only, no engine change).** Two clocks in `lanesTab`: the outer 4 Hz one resolves the costly UPCOMING prediction
+  (`muteGhostPlans`, per distinct cell unit; within 0.3 s of a window's end it also resolves the NEXT window, so the ghosts are there at
+  the flip); an inner `TimelineView(.animation)` at 30 Hz (the roll feed's poll rate; reduce-motion capped; paused while stopped or off
+  screen) re-reads the PLAYED notes and the window from the send log (`muteRows(beat:ghostPlans:)`). A strike now joins within one poll,
+  every hit gets its flash, and the window flips with the playhead (it lagged up to ¼ s).
+- **Ghost handover.** `euclideousEmitterRoll` gained `ghostsAfter:` (default the playhead — every other caller unchanged). The page passes
+  playhead − 0.1 s, so a ghost stays drawn until its played note arrives from the poll, and ghosts now come FIRST in the list so the played
+  note draws over it — no blink between the dim ghost and the solid note. Test: `MutePanelTests.testGhostHandoverCutoffAndDrawOrder`.
+- **Cost.** `EuclideousMutePanel` is re-evaluated at 30 Hz while playing (each strip is an Equatable Canvas, so it redraws only when its row's
+  notes change — a held note with no end yet redraws its row every frame). The ghost prediction stays at 4 Hz. Device-owed: main-thread
+  headroom on the oldest supported iPad.
+- **Checked on a simulator recording** (iPad Air 11 simulator, fresh session switched to DRUM, MUTE tab, `simctl io recordVideo`, frames pulled
+  with AVFoundation; old build recorded the same way). Old: a note sat dim, then went solid with its white flash in one frame whenever a ¼ s
+  refresh landed, while the playhead was already part-way along it. New: the note stays dim until the playhead reaches its onset, flashes
+  white as the playhead crosses, then settles to its colour. The simulator draws this page at a low, uneven rate in BOTH builds (the
+  playhead moved on 33 % of 60 fps frames old vs 36 % new), so it says nothing about smoothness on a device; a flash that falls inside a
+  simulator stall is not seen.
+- **Not changed:** a HELD note (no end yet — the fresh session's legato riff) gets no glow or flash, before or after (its drawn end is the
+  playhead itself, so the "sounding now" test never passes). Logged in pending-tasks.
