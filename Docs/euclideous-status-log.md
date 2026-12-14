@@ -14004,3 +14004,9 @@ app's Info.plist `UIUserInterfaceStyle = Dark` made SYSTEM resolve to dark) — 
 app. The pins are removed: the window's style alone decides, DARK by default, and the alert / keyboard / share sheet / menus follow the window.
 Build 0.3.0 (10) was archived before LIGHT MODE PASS 1 (no APPEARANCE row) and keeps the pins — correct for it.
 Left: the app's launch screen follows the iPad's appearance (it shows before any setting is read).
+
+## RELEASE 0.3.0 (11) — dark only, built off main (2026-12-14; Paul: "Would it be without light mode altogether, but would contain the important fixes?" → "Yes please")
+Build 11 is cut from branch **`release/0.3.0-11`** (pushed), not from main: build 10's commit `a7dfb5d7` (suspend-lock fix, host-save fix, stack
+fix, dark default WITH its view-controller and Info.plist pins, mute roll live) plus the two RENDER→MAIN HAND-OFFS commits cherry-picked, and the
+bump to 11. None of LIGHT MODE is in it. Build 10 was never uploaded and is superseded. Main's build number is raised to 11 here so main's next
+`bump-build.sh` gives 12 and never collides with the release.
