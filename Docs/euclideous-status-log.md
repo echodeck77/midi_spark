@@ -13917,3 +13917,10 @@ waits for lane 1's card and taps a unit chip where one is offered). Installed th
 **Older iPadOS does not use more stack** — the suspect is ruled out as an OS-version effect. But the walk reads ≈ 530 KB, against ≈ 350 KB when the
 test was written (2026-10-25): the headroom under the budget is now ≈ 70 KB (part of the rise may be the walk itself now covering the inline RESETS
 editors). Debug build, standalone app (what UI tests run). Logged in pending-tasks: find what grew before adding to the page's deepest chains.
+
+## DARK DEFAULT (2026-12-14, Paul: "default the page to dark mode")
+The page paints its own dark palette, but in the AUv3 nothing pinned the appearance: on an iPad in LIGHT mode (or a light host) the system pieces —
+the rename alert and its keyboard, the reel share sheet, the preset-name / kit-name text fields, context menus — came up light. The extension's view
+controller and its hosting controller now set `overrideUserInterfaceStyle = .dark` (reaches children and everything presented from them). The app
+already had `.preferredColorScheme(.dark)`; it also gets `UIUserInterfaceStyle = Dark` in its Info.plist (launch screen and system sheets, whatever the
+iPad's setting). Not verifiable in the simulator without an AU host — device item logged.

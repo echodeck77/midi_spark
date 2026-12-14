@@ -142,6 +142,7 @@ targets:
       properties:
         UILaunchScreen: {}
         CFBundleDisplayName: "Fourfold"
+        UIUserInterfaceStyle: Dark   # DARK DEFAULT (2026-12-14): the whole app, launch screen and system sheets included, whatever the iPad's appearance setting
         # Version + build come from MARKETING_VERSION / CURRENT_PROJECT_VERSION above (the AU's hand-maintained plist reads the same two), so the app and the extension cannot disagree.
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
