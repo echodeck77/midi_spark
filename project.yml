@@ -270,6 +270,7 @@ targets:
       - path: Fourfold/Engine/EuclideousRandom.swift
       - path: Fourfold/Engine/EuclideousLock.swift
       - path: Fourfold/Engine/EuclideousPresets.swift
+      - path: Fourfold/Engine/EuclideousPresetsExtended.swift   # THE 41 CONTROL-FAMILY PRESETS (2026-12-14): appended after the 22 (Foundation-only)
       - path: Fourfold/Engine/FourfoldCompose.swift
       - path: Fourfold/Engine/SessionTape.swift
       - path: Fourfold/Engine/ReelTapeAdapter.swift

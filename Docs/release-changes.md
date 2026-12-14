@@ -24,7 +24,8 @@ tests, docs or refactors.
 
 ## Not yet in a build (on main after 0.3.0 (12))
 
-## 0.3.0 (12) — 2026-12-16, cut from `release/0.3.0-12` (main + the 13-inch layout + the preset rename); NOT uploaded, not on main yet
+## 0.3.0 (12) — 2026-12-16, cut from `release/0.3.0-12` (main + the 13-inch layout + the preset rename + the 41 presets); NOT uploaded, not on main yet
+- 41 new factory presets (28 melodic, 13 drum), each named for the control it shows off; the list is now 63. (device check owed: none has been heard)
 - Presets are saved as `.fourfold` files; presets saved by earlier builds (`.8x8`) are still listed and load. A build older than 12 does not
   see presets saved by this one. (device check owed)
 - Still always dark, with no APPEARANCE setting: the unfinished light mode is in Debug builds only

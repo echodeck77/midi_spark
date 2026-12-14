@@ -14073,3 +14073,32 @@ held under both extensions is one preset and the `.fourfold` file wins. Copies o
 `PresetStore.ext`); ones already kept are still found, by fingerprint. An OLDER build does not see `.fourfold` files.
 **Proofs:** `PresetStoreTests` (PRESET EXTENSION section), `UnreadableStateTests`, `PresetRoundTripTests`. Device check owed: update over a build with
 saved presets, in the app and in AUM — they are all still there.
+
+## 41 PRESETS (2026-12-14) — the control-family presets, appended after the 22
+
+Paul approved the 41-row table proposed on 2026-12-13 ("Please do the 41 preset table"). Built as written: 28 melodic + 13 drum, one
+per row, each named for the control family it demonstrates (EUCLID · RIFF · STACK · CHORD · MIDI · VEL · GATE · FILL · ALT · RESET ·
+RATCH · CC · DRUM).
+
+- **Where:** `Fourfold/Engine/EuclideousPresetsExtended.swift` — `EuclideousPresets.extendedMelodic` / `extendedDrum` / `extended`, and
+  `EuclideousPresets.roster` = the 22 then the 41. `FourfoldAudioUnit.factoryPresetBuilders` reads `roster`. APPEND ONLY: a host stores
+  a factory preset by its number, so the 22 keep theirs.
+- **How they are built:** from the document a NEW session holds (not the bare `makeInit()` the 22 use), edited with the page's own
+  writers wherever one exists (`PresetRoundTripTests` is the control → field map). So a builder's document is already in loaded
+  form — a factory load and a save + load change nothing.
+- **`EuclideousPresets.all` stays the 22**, so the many tests that assert "every factory preset has no ratchet / output velocity /
+  lock / FX" and the 22's golden pins are untouched. No existing test was edited.
+- **A drum session's routing:** the four main drums on output A, the four kits on output B (my reading of "share one drum output").
+- **One thing the probe caught:** the velocity and gate GRIDS are the session's, shared by every lane, and an untouched lane's MIN is
+  1 — so a grid drawn for the demonstration lane played the bass lane at velocity 1. Bed lanes get MIN = MAX and SHORT = LONG
+  (`steady`).
+- **Proofs:** `ExtendedPresetsTests` — the roster (28 / 13 / 41, the 22 first, unique names); all-melodic or all-drum; a factory
+  load and a save + load change nothing; every preset carries notes on the outputs its recipe names, more than 100 notes in 32
+  bars, every note-on has its note-off; CC presets send controllers and no other does; the VEL presets' quietest / loudest notes
+  are the walk's MIN / MAX; MIDI SOLO LANE's output D plays only the held chord; the tom fill, kit rotation and pass crash send the
+  named drums on the kit output; 123 pinned streams (41 presets × three window sizes).
+- **Not proven:** what any of them sounds like (device-owed, all 41). Controls whose effect the note stream cannot show by a count
+  (ALL reset, RESET KIT, chord ADVANCE by riff, ALT, FILL shape, gate lengths, stack roles) are set as the table says and pinned by
+  hash only. DRUM PASS CRASH: PICK 1 of 4 with RESET KIT every 2 bars is the table's recipe; it yields a crash every 4 bars — whether
+  the 2-bar kit reset is audible there is unchecked.
+- **Preset browser:** the factory list is now 63 rows above YOUR PRESETS in one scrolling list — unchanged code, longer scroll.

@@ -604,7 +604,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // SPARK/DELAYS + SceneFactory's 16 scenes) entirely, per Paul's explicit "remove any existing presets" —
     // confirmed via AskUserQuestion as the whole-plugin factory list, not just a Euclideous-scoped addition.
     // Code-defined builders, not files — so no save/overwrite/delete. Numbered non-negative for the host API.
-    static let factoryPresetBuilders: [(name: String, make: () -> PluginState)] = EuclideousPresets.all
+    static let factoryPresetBuilders: [(name: String, make: () -> PluginState)] = EuclideousPresets.roster   // the 22, then THE 41 CONTROL-FAMILY PRESETS (2026-12-14) — append only: the index is the host's preset number
     func factoryPresetNames() -> [String] { Self.factoryPresetBuilders.map { $0.name } }
     /// Apply a factory preset's document — one undoable step + voice flush (from a builder, not a file). No KVO.
     private func applyFactoryDocument(named name: String) {

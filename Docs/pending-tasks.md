@@ -2714,3 +2714,13 @@ Slice 1 is built (status log, `Docs/light-mode-pass-1-findings.md`). Still owed 
 - **DECIDE (Paul):** un-named dark greys (wells, slots, rules such as `#20232A`, `#262930`) still take the lightness mirror, so
   they sit a little darker than the card; name them if they should be something else. The glows and flares fit no role and
   were left alone.
+
+
+## 41 PRESETS (2026-12-14) — follow-ups (status log "41 PRESETS")
+
+- **DECIDE (Paul), after listening:** which of the 41 to keep, retune or drop. Dropping one later shifts the host preset numbers
+  of those after it — prune BEFORE a release ships them, not after.
+- **DECIDE (Paul):** the preset browser is one flat list, 63 factory rows above YOUR PRESETS. Sections by family, or the user's
+  presets first?
+- The 41 are not in `PresetGoldenTests` / `InputsGoldenTests` / `HardeningCorpus` (those read the 22); they have their own pins in
+  `ExtendedPresetsTests`. Add them to the hardening corpus if wanted.
