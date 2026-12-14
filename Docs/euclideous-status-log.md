@@ -13924,3 +13924,25 @@ the rename alert and its keyboard, the reel share sheet, the preset-name / kit-n
 controller and its hosting controller now set `overrideUserInterfaceStyle = .dark` (reaches children and everything presented from them). The app
 already had `.preferredColorScheme(.dark)`; it also gets `UIUserInterfaceStyle = Dark` in its Info.plist (launch screen and system sheets, whatever the
 iPad's setting). Not verifiable in the simulator without an AU host — device item logged.
+
+## STACK GROWTH FOUND AND FIXED (2026-12-14, branch `investigate/stack-growth`)
+Paul: "do the pending task of finding out" (why the stack walk read ≈ 530 KB against ≈ 350 KB in October).
+**Tool (new, kept):** `FourfoldStackProbe` now records, at each new deepest sample, the whole frame chain (arm64 frame-pointer walk, each frame's
+bytes, symbolised with `dladdr`) and writes it to the app's `tmp/fourfold-stack-chain.txt`; `FourfoldStackBudgetTests` prints the running deepest
+after every step of its walk ("STACK STEP …"). `-DSTACKPROBE` (OTHER_SWIFT_FLAGS, never in project.yml) compiles the probe into a Release build.
+**What it showed (Debug, iOS 26.5 iPad Air 11 M4):**
+- Not the RESETS editors (my guess) — the 527 KB was reached by the first page build, on the RIFF tab.
+- `EuclideousPage.tabContent` alone took **302 KB** (40 KB static + 122 runtime-sized temporaries): one `@ViewBuilder` switch over every tab, and
+  each tab added since October (VELOCITY, GATE, DRUM variants of RIFF/STACK, FILL, RESETS, ALT) grew its nested `_ConditionalContent` result; Debug
+  keeps every branch's temporaries in one frame. Above it the RIFF tab built its MOVE band → ADVANCE EVERY → HIT|STEP chain eagerly (≈ 190 KB).
+**Fix (UI only):** every case of `tabContent` is its own closure behind its own `EuclideousStackBreak` (the `.rhythm` case moved unchanged into
+`rhythmTabContent`); the RIFF tab's four rows each build behind a break.
+
+| build | before | after |
+|---|---|---|
+| Debug (what the guard measures) | 533 KB | 298 KB |
+| **Release (what TestFlight ships)** | **468 KB** | **286 KB** |
+
+Release is NOT much shallower than Debug here (468 vs 533) — the earlier reassurance that the shipping build "probably has a bigger margin" was
+wrong. The deepest chain is now the lane strip (`laneCard` 79 KB → `laneCometRow` 134 KB → `lockBadgeView` 43 KB), normal page structure.
+With ≈ 320 KB under a gesture-triggered rebuild the shipping page now sits ≈ 400 KB from the 1,008 KB limit (was ≈ 220 KB).

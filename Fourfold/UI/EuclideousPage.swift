@@ -4491,79 +4491,75 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// INV/emitters) and stretches the 6 sliders into whatever's left. MASK has no equivalent fixed-vs-
     /// stretchy split today (`maskLine2` is its one fixed row), so its step-bar (`maskCometRow`) simply
     /// grows to fill everything PATTERN's own fixed block would have otherwise sat above.
-    @ViewBuilder private func tabContent(_ idx: Int, _ line: EuclidLine, _ tab: EuclideousLaneTab, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat) -> some View {
+    /// STACK GROWTH fix (2026-12-14): every tab is its own `EuclideousStackBreak` (pool, resets and alt already were). As one `@ViewBuilder` switch, each
+    /// tab added since October (VELOCITY, GATE, the DRUM variants, FILL, RESETS, ALT) grew the switch's nested `_ConditionalContent` result, and Debug
+    /// builds keep every branch's temporaries in ONE frame: `tabContent` alone took 302 KB of main-thread stack (40 KB static + 122 runtime-sized
+    /// temporaries), more than half the page's deepest reading (533 KB). Now each branch returns a small type-erased view and builds in its own update.
+    private func tabContent(_ idx: Int, _ line: EuclidLine, _ tab: EuclideousLaneTab, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat) -> AnyView {
+        // Each case is its OWN closure behind its own break: one closure holding every case still kept them all in one 172 KB Debug frame.
+        func brk(_ f: @escaping () -> AnyView) -> AnyView { AnyView(EuclideousStackBreak(f)) }
+        let drum = line.laneModeResolved == .drum
         switch tab {
-        case .rhythm:
-            // EUCLID tab v2 (2026-11-15): the whole tab is now ONE `euclidTabV2Body` (Row A steppers + the taller OFFSET/TILT, Row B rates/feel, Row C directions/FLIP/LET RING on the nine-column grid) — the old
-            // `VStack { rhythmUpperZone; patternControlBlock }` (both kept compiled, unmounted) is replaced. The ANSWER strip, the borrowed-dim and the STEPS picker overlay are unchanged.
-            // ANSWER (§8.1–§8.3): while RHYTHM is on (cycling or not) a 38 pt strip — DELAY · FEEL · SPEED · DIRECTION — sits across the top and the body gives up its height. RHYTHM on WITHOUT cycle is
-            // BORROWED: the body draws at 18 %, takes no touches, and the card sits centred over it. The STEPS picker covers the whole body, strip included.
-            let stripShown = line.answerRhythmOnResolved
-            let stripH: CGFloat = stripShown ? 38 : 0
-            let belowStripH = contentAreaH - (stripShown ? stripH + sp4 : 0)
-            let pickerEditorH = contentAreaH
-            let borrowed = euclideousAnswerBorrowedTabs(line, notesReadsRiff: true).rhythm
-            ZStack(alignment: .topLeading) {
-                VStack(spacing: sp4) {
-                    if stripShown { rhythmFollowStrip(idx, line, accent, fullWidth: fullWidth, height: stripH) }
-                    euclidTabV2Body(idx, line, accent, W: fullWidth, H: max(1, belowStripH))
-                        .opacity(borrowed ? EuclideousListenPauseMetrics.dimOpacity : 1)
-                        .allowsHitTesting(!borrowed)
-                        .accessibilityHidden(borrowed)   // §10: VoiceOver skips the paused, non-interactive content entirely
-                }
-                // §1.5/§1.7: the STEPS picker covers the whole body from the top (its own 192pt floor). RESETS ferry (2026-11-11): the restart EDITOR moved to the RESETS tab with its tiles — it is no longer mounted here.
-                if stepsPickerLane == idx, pickerEditorH >= 192 {
-                    // EUCLID FROM amendment §1.2: while following, the picker previews and edits the ROOT (its cells commit via edit(idx)).
-                    let r = euclideousEuclidRoot(lines, idx).root
-                    stepsPicker(r, r == idx ? line : euclideousEffectiveLine(lines, idx), r == idx ? accent : laneAccents[r % laneAccents.count], width: fullWidth, height: pickerEditorH)
-                }
-                if borrowed {
-                    listenPausedOverlay(idx, line, label: "RHYTHM", width: fullWidth, height: belowStripH) { $0.answerRhythmOn = false }
-                        .frame(width: fullWidth, height: belowStripH)
-                        .offset(y: stripShown ? stripH + sp4 : 0)
-                }
-            }
-        case .velocity:
-            // VELOCITY GRID §3.2 (2026-12-08): the MELODIC VELOCITY tab — DRUM VELOCITY TAB's tab frame for frame with RIFF / STACK (the view reads the lane's mode).
-            drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
-        case .gate:
-            // GATE TAB §3.2 (2026-12-09): both modes — the VELOCITY tab frame for frame on the gate walks and SHORT / LONG.
-            drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth, gate: true)
+        case .rhythm: return brk { AnyView(rhythmTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
+        // VELOCITY GRID §3.2 (2026-12-08): the MELODIC VELOCITY tab — DRUM VELOCITY TAB's tab frame for frame with RIFF / STACK (the view reads the lane's mode).
+        case .velocity: return brk { AnyView(drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
+        // GATE TAB §3.2 (2026-12-09): both modes — the VELOCITY tab frame for frame on the gate walks and SHORT / LONG.
+        case .gate: return brk { AnyView(drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth, gate: true)) }
         case .riff:
-            // DRUM RIFF ferry (2026-12-05 §3): a DRUM lane's RIFF tab is the host-clock dynamics editor (live, not the inert dimmed
-            // melodic tab the DRUM LANE STRIP ferry left). A MELODIC lane keeps the melodic tab + its source-picker overlay.
-            if line.laneModeResolved == .drum {
-                drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)   // DRUM VELOCITY TAB (2026-12-08): replaces drumRiffTabContent (kept, unmounted)
-            } else {
-                // RIFF SOURCE ferry (§6.1): the picker draws OVER the tile/walk/MOVE area (filled with the card colour) when open. Height ≈ §6.1's 130 at the reference (Row A top → MOVE band bottom), clamped to the body.
-                riffTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
-                    .overlay(alignment: .top) {
-                        if riffSourcePickerLane == idx {
-                            riffSourcePicker(idx, width: fullWidth, height: min(contentAreaH, 130))
-                                .transition(.opacity)
-                        }
+            // DRUM RIFF ferry (2026-12-05 §3): a DRUM lane's RIFF tab is the host-clock dynamics editor (DRUM VELOCITY TAB 2026-12-08 replaced drumRiffTabContent,
+            // kept unmounted). A MELODIC lane keeps the melodic tab + its source-picker overlay.
+            if drum { return brk { AnyView(drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) } }
+            // RIFF SOURCE ferry (§6.1): the picker draws OVER the tile/walk/MOVE area (filled with the card colour) when open. Height ≈ §6.1's 130 at the reference (Row A top → MOVE band bottom), clamped to the body.
+            return brk { AnyView(riffTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
+                .overlay(alignment: .top) {
+                    if riffSourcePickerLane == idx {
+                        riffSourcePicker(idx, width: fullWidth, height: min(contentAreaH, 130))
+                            .transition(.opacity)
                     }
-            }
+                }) }
         case .notes:
-            // DRUM POOL ferry (2026-12-05 §3): a DRUM lane's STACK tab is now LIVE — RANKS (light the pool drums) + the moved
-            // SWAP/LAYER·COUNT block + ORDER. A MELODIC lane keeps the PLAY AS ROWS tab.
-            if line.laneModeResolved == .drum {
-                drumStackTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
-            } else {
-                notesTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
+            // DRUM POOL ferry (2026-12-05 §3): a DRUM lane's STACK tab is LIVE — RANKS + the SWAP/LAYER·COUNT block + ORDER. A MELODIC lane keeps the PLAY AS ROWS tab.
+            if drum { return brk { AnyView(drumStackTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) } }
+            return brk { AnyView(notesTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
+        case .pool: return brk { AnyView(poolTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
+        case .listen: return brk { AnyView(listenTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
+        // RESETS TAB ferry (2026-11-13): a RHYTHM half over a MELODY half, the WITH RHYTHM link row the divider.
+        case .resets: return brk { AnyView(resetsTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
+        case .fill: return brk { AnyView(fillTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
+        // ALT tab (2026-11-14): UNIT row, cycle strip, RIFF and STACK bands.
+        case .alt: return brk { AnyView(altTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
+        }
+    }
+    /// EUCLID tab (the `.rhythm` case of `tabContent`, moved out unchanged by the STACK GROWTH fix).
+    @ViewBuilder private func rhythmTabContent(_ idx: Int, _ line: EuclidLine, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat) -> some View {
+        // EUCLID tab v2 (2026-11-15): the whole tab is now ONE `euclidTabV2Body` (Row A steppers + the taller OFFSET/TILT, Row B rates/feel, Row C directions/FLIP/LET RING on the nine-column grid) — the old
+        // `VStack { rhythmUpperZone; patternControlBlock }` (both kept compiled, unmounted) is replaced. The ANSWER strip, the borrowed-dim and the STEPS picker overlay are unchanged.
+        // ANSWER (§8.1–§8.3): while RHYTHM is on (cycling or not) a 38 pt strip — DELAY · FEEL · SPEED · DIRECTION — sits across the top and the body gives up its height. RHYTHM on WITHOUT cycle is
+        // BORROWED: the body draws at 18 %, takes no touches, and the card sits centred over it. The STEPS picker covers the whole body, strip included.
+        let stripShown = line.answerRhythmOnResolved
+        let stripH: CGFloat = stripShown ? 38 : 0
+        let belowStripH = contentAreaH - (stripShown ? stripH + sp4 : 0)
+        let pickerEditorH = contentAreaH
+        let borrowed = euclideousAnswerBorrowedTabs(line, notesReadsRiff: true).rhythm
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: sp4) {
+                if stripShown { rhythmFollowStrip(idx, line, accent, fullWidth: fullWidth, height: stripH) }
+                euclidTabV2Body(idx, line, accent, W: fullWidth, H: max(1, belowStripH))
+                    .opacity(borrowed ? EuclideousListenPauseMetrics.dimOpacity : 1)
+                    .allowsHitTesting(!borrowed)
+                    .accessibilityHidden(borrowed)   // §10: VoiceOver skips the paused, non-interactive content entirely
             }
-        case .pool:
-            EuclideousStackBreak { AnyView(poolTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
-        case .listen:
-            listenTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
-        case .resets:
-            // RESETS TAB ferry (2026-11-13): the restart controls moved off the pop-up onto the card — a RHYTHM half (tile + controls) over a MELODY half, the WITH RHYTHM link row the divider. The pop-up is gone; the tiles open nothing.
-            EuclideousStackBreak { AnyView(resetsTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
-        case .fill:
-            fillTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
-        case .alt:
-            // ALT tab (2026-11-14): UNIT row, cycle strip, then a RIFF band and a STACK band, each with four override pills (OUT/OCT/VEL/GATE). Wrapped in EuclideousStackBreak (new views on the 1 MB extension stack).
-            EuclideousStackBreak { AnyView(altTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
+            // §1.5/§1.7: the STEPS picker covers the whole body from the top (its own 192pt floor). RESETS ferry (2026-11-11): the restart EDITOR moved to the RESETS tab with its tiles — it is no longer mounted here.
+            if stepsPickerLane == idx, pickerEditorH >= 192 {
+                // EUCLID FROM amendment §1.2: while following, the picker previews and edits the ROOT (its cells commit via edit(idx)).
+                let r = euclideousEuclidRoot(lines, idx).root
+                stepsPicker(r, r == idx ? line : euclideousEffectiveLine(lines, idx), r == idx ? accent : laneAccents[r % laneAccents.count], width: fullWidth, height: pickerEditorH)
+            }
+            if borrowed {
+                listenPausedOverlay(idx, line, label: "RHYTHM", width: fullWidth, height: belowStripH) { $0.answerRhythmOn = false }
+                    .frame(width: fullWidth, height: belowStripH)
+                    .offset(y: stripShown ? stripH + sp4 : 0)
+            }
         }
     }
     /// FILL tab (Paul 2026-11-13): the FILL block — moved off the EUCLID tab's cramped lower-right half — now gets the whole lane-card content area, much more spacious. `euclideousFillBlockLayout` is box-relative, so the tiles scale up to fill it.
@@ -6994,11 +6990,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             return root < lines.count ? lines[root] : nil
         }()
         return ZStack {
+            // STACK GROWTH fix (2026-12-14): each row builds in its own `EuclideousStackBreak` — eagerly, the MOVE band's ADVANCE EVERY → HIT|STEP chain sat
+            // on top of the whole tab (≈ 190 KB of Debug frames above `tabContent`, the page's deepest reading).
             VStack(spacing: layout.rowGap) {   // §1.1: the four rows, 6 apart
-                riffRowA(idx, line, accent, layout: layout)
-                riffMoveBand(idx, line, accent, layout: layout, borrowedRoot: readingRoot).frame(height: layout.bandHeight)
-                riffNotesBand(idx, line, accent, layout: layout, borrowedRoot: readingRoot).frame(height: layout.bandHeight)
-                riffOutputOctaveRow(idx, line, accent, fullWidth: fullWidth - 2 * layout.contentInset)   // §1.7: A–D + OCT as today, inset 4 like Row A
+                EuclideousStackBreak { AnyView(riffRowA(idx, line, accent, layout: layout)) }
+                EuclideousStackBreak { AnyView(riffMoveBand(idx, line, accent, layout: layout, borrowedRoot: readingRoot)) }.frame(height: layout.bandHeight)
+                EuclideousStackBreak { AnyView(riffNotesBand(idx, line, accent, layout: layout, borrowedRoot: readingRoot)) }.frame(height: layout.bandHeight)
+                EuclideousStackBreak { AnyView(riffOutputOctaveRow(idx, line, accent, fullWidth: fullWidth - 2 * layout.contentInset)) }   // §1.7: A–D + OCT as today, inset 4 like Row A
                     .padding(.horizontal, layout.contentInset)
                     .frame(height: layout.outputRowHeight)
                     .opacity(line.riffOnResolved ? 1.0 : 0.42)

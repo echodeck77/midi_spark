@@ -6,8 +6,8 @@ AND add its commit line to CLAUDE.md status. Terse by design — detail lives in
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
 ## ★ STACK BUDGET 2026-12-14 (log in `euclideous-status-log.md`)
-- [ ] The stack walk reads ≈ 530 KB (iOS 17.5 / 18.6 / 26.5 alike) against ≈ 350 KB in Oct; budget 600. Find what grew (`Scripts/debug-frame-sizes.py`
-  against the October baseline; `FourfoldStackProbe` readings per tab) before the next feature adds to the page's deepest build chains.
+- [x] Found and fixed (STACK GROWTH FOUND AND FIXED): `tabContent`'s one switch took 302 KB; now 298 KB Debug / 286 KB Release deepest (was 533 / 468).
+- [ ] Optional: `laneCometRow` keeps a 134 KB Debug frame (the deepest chain now) — wrap its heaviest builders if a new strip feature adds to it.
 
 ## ★ HOST SAVE RACE 2026-12-14 (log in `euclideous-status-log.md`)
 - [x] `fullState` getter reads a locked copy; `currentPreset` in a locked box; `pushingToTree` read only on main. TSan soak before/after.

@@ -7,7 +7,7 @@
 import XCTest
 
 final class FourfoldStackBudgetTests: XCTestCase {
-    /// 1,008 KB of stack − ≈ 320 KB beneath the page on the device when a gesture triggers a rebuild (the crash) − a margin of ≈ 90 KB. Today's walk reads ≈ 350 KB; the structure before `EuclideousStackBreak` read 888 KB.
+    /// 1,008 KB of stack − ≈ 320 KB beneath the page on the device when a gesture triggers a rebuild (the crash) − a margin of ≈ 90 KB. The walk read ≈ 350 KB in Oct, 533 KB by Dec (one `tabContent` switch over every tab took 302 KB — STACK GROWTH 2026-12-14); since that fix 298 KB (Release 286 KB). Before `EuclideousStackBreak` it read 888 KB. "STACK STEP" lines and the app's `tmp/fourfold-stack-chain.txt` say which step and which frames.
     static let budgetKB = 600
 
     override func setUp() { continueAfterFailure = false }
@@ -20,6 +20,13 @@ final class FourfoldStackBudgetTests: XCTestCase {
         return Int(v.replacingOccurrences(of: "deepest=", with: "").replacingOccurrences(of: " KB", with: "")) ?? -1
     }
 
+    /// STACK CHAIN (2026-12-14): the running deepest after each step of the walk, so a growth can be pinned to the step (the tab, the lane mode, the pop-up) that made it.
+    private func stepReading(_ app: XCUIApplication, _ step: String) {
+        Thread.sleep(forTimeInterval: 0.6)
+        let e = app.el("Stack probe")
+        if e.exists { print("STACK STEP \(step): \(value(e))") }
+    }
+
     func testEveryTabOnEveryLaneStaysUnderTheStackBudgetInBothOrientations() {
         let app = XCUIApplication.fresh(["--stack-probe"])
         for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
@@ -29,21 +36,25 @@ final class FourfoldStackBudgetTests: XCTestCase {
             for tab in ["Riff, ", "Stack, ", "Pool, ", "Euclid"] {   // POOL → INPUTS → LANE MODE (Paul 2026-11-25); ANSWER tab removed (2026-11-25)
                 let t = tab == "Euclid" ? app.buttons["Euclid"].firstMatch : app.els(prefix: tab).firstMatch   // (the EUCLID segment has no glyph cluster, so its exact label is "Euclid"; ANSWER's own switches are "Rhythm, lane n")
                 if t.waitForExistence(timeout: 3) { t.tap() }
+                stepReading(app, "\(orientation.rawValue) tab \(tab)")
             }
-            for panel in ["Lanes", "Ratchet", "Mix", "Euclid", "Mix", "Euclid"] where app.buttons[panel].waitForExistence(timeout: 3) { app.buttons[panel].tap() }
+            for panel in ["Lanes", "Ratchet", "Mix", "Euclid", "Mix", "Euclid"] where app.buttons[panel].waitForExistence(timeout: 3) { app.buttons[panel].tap(); stepReading(app, "\(orientation.rawValue) panel \(panel)") }
         }
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.0)
-        let resetsTab = app.buttons["Resets"]; if resetsTab.waitForExistence(timeout: 3) { resetsTab.tap(); Thread.sleep(forTimeInterval: 0.6) }   // RESETS (2026-11-11): the restart tiles moved off EUCLID onto the RESETS tab — show it so the editor builds + exists here
+        let resetsTab = app.buttons["Resets"]; if resetsTab.waitForExistence(timeout: 3) { resetsTab.tap(); Thread.sleep(forTimeInterval: 0.6) }
+        stepReading(app, "RESETS tab")   // RESETS (2026-11-11): the restart tiles moved off EUCLID onto the RESETS tab — show it so the editor builds + exists here
         // RESETS (2026-12-14 fix): the restart editor is no longer a modal opened from a tile — the RESETS tab builds each lane's editor inline ("Lane n restarts"
         // cards), so showing the tab IS the walk; a unit-chip tap where one is offered wakes a chain so its source squares and timeline build too.
         let restartCard = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Lane 1 restarts")).firstMatch
         XCTAssertTrue(restartCard.waitForExistence(timeout: 3), "lane 1's restart card on RESETS (the editor is part of the walk)")
         for label in ["Count riffs", "Count hits"] { let c = app.el(label); if c.waitForExistence(timeout: 2) { c.tap(); Thread.sleep(forTimeInterval: 0.4) } }
+        stepReading(app, "RESETS unit chips")
         let harmony = app.buttons["Harmony"]                                   // INPUTS + HARMONY (2026-11-06): the page with a pill popover and the PICK editor open is the deepest new build chain
         if harmony.waitForExistence(timeout: 3) {
             harmony.tap()
             for label in ["Grid 1 timing", "Edit pick notes", "Colour rows"] { let c = app.el(label); if c.waitForExistence(timeout: 3) { c.tap(); Thread.sleep(forTimeInterval: 0.4) } }
+            stepReading(app, "HARMONY page")
             let close = app.buttons["Close harmony"]; if close.waitForExistence(timeout: 3) { close.tap() }
         }
         // HOCKET RETIRED (2026-11-17): the pop-up probe is removed (no button to open it; the pop-up is no longer mounted).
