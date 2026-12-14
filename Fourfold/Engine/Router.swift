@@ -418,7 +418,7 @@ final class Router {
     private var emitterWindowSerial: Int64 = 0
     private(set) var emitterIndexLive: UInt32 = 0xFFFF_FFFF
     /// §3.10: low nibble = the outputs that RATCHETED this hit, high nibble = the outputs where P(index) was a hit but CHANCE failed; one byte per NOTE VIEW event, parallel to the other `nv…` arrays.
-    private var nvEmitMasks = [UInt8](repeating: 0, count: 4 * Router.noteViewRing)
+    private let nvEmitMasks = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 4 * Router.noteViewRing)
     // EMITTER VELOCITY (VELOCITY tab, 2026-11-03): the four per-output velocity accents of this window (all OFF ⇒ `emitterVelAny` false ⇒ `emitOneOutput` adds 0, byte-identical), their own per-output hit counter (independent of
     // the ratchet count), the per-output signed offset for the strike currently being emitted (set per hit before its strikes and from an echo tail when it drains — mirroring `euclideousStrikeMuteBeat`), and the polled index.
     private var emitterVelocities = EmitterVelocitySnap()
@@ -941,8 +941,8 @@ final class Router {
     // unrelated clock instead of the engine's real state. FIX: mirror `euclideousRiffStep`'s own precedent
     // exactly — a plain UI-pollable array, written once per genuine lane hit (never time-driven), -1 when
     // the mask has never advanced (mirrors the riff cursor's own sentinel).
-    private var euclideousMaskStep = [Int](repeating: -1, count: 4)
-    func euclideousMaskPositions() -> [Int] { euclideousMaskStep }
+    private let euclideousMaskStep = EuclideousLiveBuffer<Int>(repeating: -1, count: 4)
+    func euclideousMaskPositions() -> [Int] { euclideousMaskStep.copyAll() }   // RENDER→MAIN (2026-12-14): a fresh copy, never the render thread's own storage
 
     /// The EUCLID MASK's non-RATCHET per-note transforms (MUTE/OCT/ACCENT/SWELL/CHORD/REPEAT — MIRROR/
     /// CLIMB are riff-RANK concepts, already applied upstream to `rank` before this is ever called) — a
@@ -1034,9 +1034,9 @@ final class Router {
     // locking — a torn read of a value-type array is tolerable for a once-per-frame display readout). NOT
     // `riffSrcNoteBuf` itself — that's reused SCRATCH, overwritten by every `.euclid` cell this render window
     // touches, not safe to expose directly; this is a DEDICATED copy, written only for Euclideous's own row.
-    private var euclideousRiffLiveNotes = [UInt8](repeating: 0, count: 16)
+    private let euclideousRiffLiveNotes = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 16)
     private var euclideousRiffLiveCount = 0
-    func euclideousRiffLivePool() -> [UInt8] { Array(euclideousRiffLiveNotes.prefix(euclideousRiffLiveCount)) }
+    func euclideousRiffLivePool() -> [UInt8] { euclideousRiffLiveNotes.copy(euclideousRiffLiveCount) }
     // SOURCES STACK ferry (2026-10-26) §2.9/§3: lane-1's (the global pool's) source status, read-and-copied on the
     // MAIN thread (the only Array alloc here, never on the render path), published through the existing 30 Hz poll.
     // The UI derives the chord NAME and the REST/WAITING/OFF labels from the SourcePlan + the display clock; this
@@ -1064,26 +1064,26 @@ final class Router {
         var midiNoteOnCount: UInt32 = 0
     }
     func euclideousSourceStatus() -> EuclideousSourceStatus {
-        EuclideousSourceStatus(midiNotes: Array(euclideousStatusMidiNotes.prefix(euclideousStatusMidiCount)),
+        EuclideousSourceStatus(midiNotes: euclideousStatusMidiNotes.copy(euclideousStatusMidiCount),
                                midiPlaying: euclideousStatusMidiPlaying,
                                chordsLit: euclideousStatusChordsLit, chordsRest: euclideousStatusChordsRest,
                                pickLit: euclideousStatusPickLit, keyLit: euclideousStatusKeyLit,
                                midiAdded: euclideousStatusMidiAdded, chordsAdded: euclideousStatusChordsAdded,
                                pickAdded: euclideousStatusPickAdded, keyAdded: euclideousStatusKeyAdded, dropped: euclideousStatusDropped,
-                               poolNotes: Array(euclideousStatusPoolNotes.prefix(euclideousStatusPoolCount)),
-                               poolSources: Array(euclideousStatusPoolSources.prefix(euclideousStatusPoolCount)),
+                               poolNotes: euclideousStatusPoolNotes.copy(euclideousStatusPoolCount),
+                               poolSources: euclideousStatusPoolSources.copy(euclideousStatusPoolCount),
                                rootTranspose: euclideousRootT, rootNote: euclideousRootNote)
     }
     // Unified UI-poll surface: EVERY direction (not just DRUNK) writes its resolved step index here, so the poll
     // layer only ever reads one simple array regardless of which direction a lane is using.
-    private var euclideousRiffStep = [Int](repeating: -1, count: 4)
+    private let euclideousRiffStep = EuclideousLiveBuffer<Int>(repeating: -1, count: 4)
     // RIFF POSITION MARKERS + LANE FOOTERS (Paul 2026-10-12 ferry): the live hit-ordinal (`advOrd`) each
     // lane's walk last advanced on — the main-thread prediction (`euclideousRiffCyclePrediction`,
     // Derivations.swift) needs this as its own `startOrd` baseline (continuing an in-progress FREE walk
     // rather than restarting from 0 every poll). Written at the SAME site `euclideousRiffStep` already is,
     // reset alongside it on a fresh play — now UNCONDITIONALLY, in both note and riff mode (Paul 2026-10-13
     // ferry, "Behaviour" rule 3: the walk keeps advancing silently in note mode).
-    private var euclideousRiffLastOrd = [Int64](repeating: 0, count: 4)
+    private let euclideousRiffLastOrd = EuclideousLiveBuffer<Int64>(repeating: 0, count: 4)
     // NOTE VIEW (Paul 2026-10-10 ferry): a per-lane EVENT QUEUE — "the audio thread posts note and step
     // events... through a lock-free queue; the UI reads them." Mirrors `focusNotePitch`/`focusNoteHead`/
     // `focusNoteNew`'s exact ring-buffer shape (below, this file), just 4-wide (one ring PER LANE) instead
@@ -1111,30 +1111,30 @@ final class Router {
     // distinct simultaneous mask-chord extras, never a lit-note layer at the same time as riff before this
     // ferry).
     private static let noteViewMaxNotes = 9
-    private var nvOnsetBeat    = [Double](repeating: 0, count: 4 * Router.noteViewRing)
-    private var nvDurationBeat = [Double](repeating: 0, count: 4 * Router.noteViewRing)
-    private var nvKind         = [UInt8](repeating: 0, count: 4 * Router.noteViewRing)
-    private var nvNoteCount    = [UInt8](repeating: 0, count: 4 * Router.noteViewRing)
-    private var nvNotes        = [UInt8](repeating: 0, count: 4 * Router.noteViewRing * Router.noteViewMaxNotes)
+    private let nvOnsetBeat    = EuclideousLiveBuffer<Double>(repeating: 0, count: 4 * Router.noteViewRing)
+    private let nvDurationBeat = EuclideousLiveBuffer<Double>(repeating: 0, count: 4 * Router.noteViewRing)
+    private let nvKind         = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 4 * Router.noteViewRing)
+    private let nvNoteCount    = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 4 * Router.noteViewRing)
+    private let nvNotes        = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 4 * Router.noteViewRing * Router.noteViewMaxNotes)
     // WIPE TELEMETRY (Paul 2026-10-10 ferry "riff-cell wipes") — -1 default, parallel to nvKind/
     // nvOnsetBeat above; only the 2 genuinely wipe-eligible push sites inside runEuclidLine ever set
     // these to a real 0...7 column / 1...8 rank.
-    private var nvColumn = [Int8](repeating: -1, count: 4 * Router.noteViewRing)
-    private var nvRank   = [Int8](repeating: -1, count: 4 * Router.noteViewRing)
+    private let nvColumn = EuclideousLiveBuffer<Int8>(repeating: -1, count: 4 * Router.noteViewRing)
+    private let nvRank   = EuclideousLiveBuffer<Int8>(repeating: -1, count: 4 * Router.noteViewRing)
     /// RESTART TILES ferry (2026-10-22): the riff column whose NOTE this hit struck — `nvColumn` except on a REPEAT hit (which keeps posting its own rest column there, RIFF WALK §6.5) where it is the repeated note's column.
-    private var nvCellColumn = [Int8](repeating: -1, count: 4 * Router.noteViewRing)
+    private let nvCellColumn = EuclideousLiveBuffer<Int8>(repeating: -1, count: 4 * Router.noteViewRing)
     // LIT NOTES PLUS THE RIFF (Paul 2026-10-13, second ferry) — true exactly when `notes[0]` is genuinely
     // the riff's own resolved pitch for this hit (a real, non-rest riff rank; never FILL, which contributes
     // no distinct riff pitch per this ferry's own ruling) — lets the display layer (note box/summary label)
     // show "the riff note + n" vs. "the lowest sounding note + n" without re-deriving lane-level state.
-    private var nvHasRiffNote = [Bool](repeating: false, count: 4 * Router.noteViewRing)
-    private var nvRiffCount = [UInt8](repeating: 0, count: 4 * Router.noteViewRing)   // POLY RIFF (2026-10-29): how many of the event's LEADING pitches are the riff's (1 in MONO; up to 8 for a POLY chord)
-    private var nvHostSeconds = [Double](repeating: 0, count: 4 * Router.noteViewRing)   // DEBUG device log: the note-on's host-clock time (see the snapshot field)
+    private let nvHasRiffNote = EuclideousLiveBuffer<Bool>(repeating: false, count: 4 * Router.noteViewRing)
+    private let nvRiffCount = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 4 * Router.noteViewRing)   // POLY RIFF (2026-10-29): how many of the event's LEADING pitches are the riff's (1 in MONO; up to 8 for a POLY chord)
+    private let nvHostSeconds = EuclideousLiveBuffer<Double>(repeating: 0, count: 4 * Router.noteViewRing)   // DEBUG device log: the note-on's host-clock time (see the snapshot field)
     /// Set by the Kernel (DEBUG only) before each `process` — the host-clock seconds of this window's first sample; 0 = unknown.
     var debugWindowHostSeconds: Double = 0
     private var fSampleRate: Double = 48_000
-    private var nvHead = [Int](repeating: 0, count: 4)
-    private var nvNew  = [Int](repeating: 0, count: 4)
+    private let nvHead = EuclideousLiveBuffer<Int>(repeating: 0, count: 4)
+    private let nvNew  = EuclideousLiveBuffer<Int>(repeating: 0, count: 4)
     // §5.1, literal: "nothing in this view may block or allocate on the audio thread." A caller-built
     // `[UInt8]` (an array literal, or a `.compactMap` result) is itself a render-thread heap allocation,
     // even for one element — found + fixed on a self-re-audit: the ORIGINAL 5 call sites each built one
@@ -1144,11 +1144,11 @@ final class Router {
     private var nvScratch = [UInt8](repeating: 0, count: Router.noteViewMaxNotes)
     /// PULSE ferry (§1.3): the velocity each `nvScratch` pitch played with — parallel storage, fixed-size, written beside `nvScratch` at the Euclideous push sites only.
     private var nvVelScratch = [UInt8](repeating: 0, count: Router.noteViewMaxNotes)
-    private var nvVels = [UInt8](repeating: 0, count: 4 * Router.noteViewRing * Router.noteViewMaxNotes)
+    private let nvVels = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 4 * Router.noteViewRing * Router.noteViewMaxNotes)
     /// the OUTPUT (bus 0…7) each `nvScratch` pitch left on (its part's bus; HOCKET §9.3, the rule routing that could move it, was removed 2026-12-11) — parallel storage written beside `nvVelScratch` at the Euclideous push sites; −1 = not reported. It is how the strip's
     /// flash learns which lane's colour a layer's notes went out in, in time to draw.
     private var nvDestScratch = [Int8](repeating: -1, count: Router.noteViewMaxNotes)
-    private var nvDests = [Int8](repeating: -1, count: 4 * Router.noteViewRing * Router.noteViewMaxNotes)
+    private let nvDests = EuclideousLiveBuffer<Int8>(repeating: -1, count: 4 * Router.noteViewRing * Router.noteViewMaxNotes)
     /// Records ONE step's outcome for `lane` (0...3) — called from inside `runEuclidLine` at its 3 real
     /// decision points (hit, miss-playing, rest-flash). Reads `noteCount` entries from `nvScratch`
     /// (written by the caller just before this call) — the FINAL, already-transposed/octave-shifted,
@@ -1401,7 +1401,8 @@ final class Router {
     /// (Paul's reel "long notes", every 2 bars, 2026-10-31). Read-only by the Kernel right after `process` returns.
     private(set) var euclideousSourcePresent = false
     // §2.9 status, published to the UI by `euclideousSourceStatus()` (read-and-copied on the main thread).
-    private var euclideousStatusMidiNotes = [UInt8](repeating: 0, count: 8)
+    private let euclideousStatusMidiNotes = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 8)
+    private var liveMidiStatusScratch = [UInt8](repeating: 0, count: 8)   // RENDER→MAIN (2026-12-14): render-only — the source stack writes the held MIDI notes here (an `inout [UInt8]`), then they are copied into the buffer above
     private var canonMidiStatusScratch = [UInt8](repeating: 0, count: 8)   // CHORD CANON: a delayed lane's merge writes its MIDI-status bytes here, so it never clobbers the live merge's status
     // CHORD CANON, all sources (2026-10-31): the history of the pool's live layers (MIDI IN, PICK, KEY) a delayed lane reads `d` beats back, on the ELAPSED clock (beats since the transport started — it keeps counting through a host loop
     // or seek). The one piece of canon state; reset at a transport edge, a reset and a scene flush. See CanonHistory.swift.
@@ -1440,8 +1441,8 @@ final class Router {
     private var euclideousStatusChordsAdded = 0
     private var euclideousStatusPickAdded = 0
     private var euclideousStatusDropped = 0
-    private var euclideousStatusPoolNotes = [UInt8](repeating: 0, count: 8)
-    private var euclideousStatusPoolSources = [UInt8](repeating: 0, count: 8)
+    private let euclideousStatusPoolNotes = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 8)
+    private let euclideousStatusPoolSources = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 8)
     private var euclideousStatusPoolCount = 0
     private var euclideousListenOrderScratch = [Int](repeating: 0, count: 32)   // the LISTEN processing order for the row being emitted (see `euclideousListenProcessingOrderInto`)
     // Per-hit working arrays, allocated ONCE here. They used to be `[T](repeating:count:)` locals — a heap allocation each, per hit, on the render thread (invariant 3). `takeScratch` moves one out (so it is uniquely owned and
@@ -1899,7 +1900,7 @@ final class Router {
     /// UI-poll read: each of Euclideous's 4 lines' own current riff-advance step index (−1 = not started / useRiff
     /// off). Plain array read, same shape as `riffDrunkPosAt` above — unlike that one, this reports ALL 6
     /// directions through one surface (`euclideousRiffStep` is written on every useRiff hit, not just DRUNK).
-    func euclideousRiffPositions() -> [Int] { euclideousRiffStep }
+    func euclideousRiffPositions() -> [Int] { euclideousRiffStep.copyAll() }   // RENDER→MAIN (2026-12-14): a fresh copy, never the render thread's own storage
 
     // SEQUENCER PANEL (2026-10-14 ferry §4) — "the step clock always runs," independent of either sequencer's
     // own ON state (ON only gates whether it actually mutes/switches) — so unlike the hit-driven riff/mask
@@ -3550,7 +3551,8 @@ final class Router {
                     chords: chordPoolScratch[0..<chordLayerCount], chordsIsRest: chordLayerIsRest,
                     pick: pickLayerBuf[0..<pickLayerCount],
                     key: keyLayerBuf[0..<keyLayerCount],
-                    plan: euPlan, clash: p.euclideousClashPolicy, midiStatusOut: &euclideousStatusMidiNotes, rootTranspose: t)
+                    plan: euPlan, clash: p.euclideousClashPolicy, midiStatusOut: &liveMidiStatusScratch, rootTranspose: t)
+                for i in 0..<euclideousStatusMidiNotes.count { euclideousStatusMidiNotes[i] = liveMidiStatusScratch[i] }   // RENDER→MAIN: published element by element into the fixed buffer
                 globalSrcCount = st.count
                 euclideousStatusMidiCount = min(euclideousStatusMidiNotes.count, st.midiAdmitted)
                 euclideousStatusMidiPlaying = st.midiPlaying
