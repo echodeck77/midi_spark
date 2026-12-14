@@ -16,10 +16,8 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 
 ## ★ HOST SAVE RACE 2026-12-14 (log in `euclideous-status-log.md`)
 - [x] `fullState` getter reads a locked copy; `currentPreset` in a locked box; `pushingToTree` read only on main. TSan soak before/after.
-- [ ] **Recommended next (engine, not started): the render→main ARRAY hand-offs.** `Router.euclideousRiffLiveNotes` (`euclideousRiffLivePool`),
-  the source-status arrays behind `euclideousSourceStatus()` (`euclideousStatusPoolNotes` / `…PoolSources` / `midiNotes`), `euclideousRiffStep` and
-  any other plain `[T]` the render thread writes and main copies. Move each into fixed memory (`UnsafeMutablePointer` like `EuclideousLaneStatusStore`,
-  or a tuple) so main's copy never shares a buffer with the render thread. Golden + `--alloc` + `SANITIZE=thread HOSTSAVE=1 soak.sh` before/after.
+- [x] The render→main ARRAY hand-offs (RENDER→MAIN HAND-OFFS 2026-12-14): 23 arrays into `EuclideousLiveBuffer`; TSan 152 → 64, none on an array.
+  Left as sanctioned: word-sized scalars (counts, flags, Kernel live words) read across threads — a torn read is a one-frame display glitch.
 - [ ] Device: AUM — save the session (and let AUM autosave) WHILE dragging Fourfold controls and loading presets from AUM's own preset menu, repeatedly:
   no crash.
 

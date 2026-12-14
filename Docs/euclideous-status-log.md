@@ -13946,3 +13946,17 @@ after every step of its walk ("STACK STEP …"). `-DSTACKPROBE` (OTHER_SWIFT_FLA
 Release is NOT much shallower than Debug here (468 vs 533) — the earlier reassurance that the shipping build "probably has a bigger margin" was
 wrong. The deepest chain is now the lane strip (`laneCard` 79 KB → `laneCometRow` 134 KB → `lockBadgeView` 43 KB), normal page structure.
 With ≈ 320 KB under a gesture-triggered rebuild the shipping page now sits ≈ 400 KB from the 1,008 KB limit (was ≈ 220 KB).
+## RENDER→MAIN HAND-OFFS (2026-12-14, branch `fix/render-main-handoffs`; Paul: "Shared arrays between the audio thread and the screen")
+The HOST SAVE RACE soak's ThreadSanitizer run (152 reports) showed the Router publishing display feeds in plain Swift arrays the render thread
+writes and the main thread reads: NOTE VIEW's 16 per-lane ring arrays (`nv*`), the riff live pool, the walk positions (`euclideousRiffStep`,
+`euclideousMaskStep` — whose getters RETURNED the render thread's own array to main), the walk ordinals, and the source status's three note arrays.
+A Swift array is a refcounted buffer: a main-thread copy in flight made the render thread's next write copy the buffer (an allocation on the
+render thread) and swap the buffer pointer main could be reading (a freed-memory read — a crash). One report showed exactly that pointer race.
+**Fix:** `EuclideousLiveBuffer<T>` (`Engine/LiveBuffer.swift`) — fixed memory allocated once with the Router, held in a `let`, never resized or
+replaced; the render thread writes elements in place, the getters copy elements into fresh arrays on main (`copy(_:)`). 23 arrays converted;
+the source stack's `inout [UInt8]` MIDI status writes a render-only scratch first. Same contract as `EuclideousLaneStatusStore`: the worst a race
+can do is a torn or one-window-stale display value.
+**Proofs:** golden IDENTICAL, `--golden --octaves-keep` IDENTICAL, `CONFIG=Release --alloc` 0 allocations in 62 documents. TSan soak (90 s, seed 7,
+HOSTSAVE, iPad Air 11 M4): 152 → 64 reports, PASS, 9,085 off-main host reads; NOTE VIEW 46 → 0, walk state / positions / mask 13 → 0. Every
+remaining report is a word-sized scalar in the Router / Kernel object (counts, flags, the sanctioned live words) or an element of the fixed
+`EuclideousLaneStatusStore` — none touches an array buffer.
