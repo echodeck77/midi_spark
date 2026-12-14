@@ -27,7 +27,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private let paramDefs = FourfoldAudioUnit.sharedParamDefs
     private let paramByAddress = FourfoldAudioUnit.sharedParamByAddress
     private var pushingToTree = false   // main thread only: set while syncParameterTreeToDocument writes param.value
-    private var document: PluginState   // a fresh instance loads the EMPTY "INIT" (the ARC is a named preset); built ONCE in init (Paul 2026-09-11 startup perf — was makeInit'd twice)
+    private var document: PluginState { didSet { hostSaveChanged() } }   // HOST SAVE RACE: every change refreshes the host's locked copy. A fresh instance loads the EMPTY "INIT" (the ARC is a named preset); built ONCE in init (Paul 2026-09-11 startup perf — was makeInit'd twice)
     private let store: SnapshotStore
     private var rebuildPending = false
     /// RESTART UNITS (2026-11-04): the host's bar length the restart schedule is simulated with (the page's slow poll hands it over; a change republishes). 4 until the host's meter is known.
@@ -470,6 +470,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         initDoc.normalizeEuclidFromAtLoad()    // EUCLID FROM ferry (2026-11-22, §3.2): clean any self/loop FROM to none
         initDoc.normalizeGridChanceAtLoad()    // GRID CHANCE (2026-11-22, §1.2): keep one axis per grid
         document = initDoc
+        hostSave = FourfoldLocked((doc: initDoc, hold: nil))   // HOST SAVE RACE: the seed (no pending BUILD fields yet, so this IS `encodeDocument`)
         store = SnapshotStore(initial: SnapshotBuilder.build(from: initDoc, generation: 1))
         try super.init(componentDescription: componentDescription, options: options)
 
@@ -498,6 +499,14 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // MARK: - HOST PARAMETERS (slice 2): the tree build + the deadlock-safe observer/provider + the document↔tree sync (driven by the pure `fourfoldParams()` table)
 
     /// The lock-protected address→value cache the parameter PROVIDER reads — safe from ANY thread, never blocks (the fix for the 2026-10-11 off-main-provider-waiting-on-main deadlock). Kept current from main (`refreshParamCache` / `syncParameterTreeToDocument`).
+    /// HOST SAVE RACE (2026-12-13): one value behind a lock, readable and writable from any thread, never blocking for longer than a copy.
+    private final class FourfoldLocked<T> {
+        private let lock = NSLock()
+        private var value: T
+        init(_ v: T) { value = v }
+        func get() -> T { lock.lock(); defer { lock.unlock() }; return value }
+        func set(_ v: T) { lock.lock(); value = v; lock.unlock() }
+    }
     private final class FourfoldParamCache {
         private let lock = NSLock()
         private var values: [AUParameterAddress: AUValue] = [:]
@@ -523,7 +532,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
         _parameterTree.implementorValueObserver = { [weak self] param, value in
             guard let self, value.isFinite else { return }   // HOST VALUE GUARD (2026-12-13): a NaN / ∞ write is dropped whole — never cached, never applied
             self.paramCache.set(param.address, value)   // update the read cache first, from whatever thread the host called on — lock-protected, no document touch, never blocks
-            if self.pushingToTree { return }             // this write came from OUR OWN document→tree push — don't re-apply it (loop guard)
+            // this write came from OUR OWN document→tree push — don't re-apply it (loop guard). Our push sets `param.value` on main, so its callbacks run on main; an
+            // off-main write is always the host's, and the main-only flag is never read off main (HOST SAVE RACE, 2026-12-13: it used to be — a data race).
+            if Thread.isMainThread, self.pushingToTree { return }
             if Thread.isMainThread { self.applyParamValue(param.address, value) }
             else { DispatchQueue.main.async { self.applyParamValue(param.address, value) } }   // invariant 1: a host write marshals onto main before it touches the document
         }
@@ -578,7 +589,13 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // browser AND the standard AUv3 user-preset API (so AUM et al. list them in their own preset menu). One
     // store (PresetStore), two front doors. Distinct from `fullState` (that stays the host's session autosave).
     private var currentPresetName = ""
-    private var _currentPreset: AUAudioUnitPreset? = nil
+    /// The host's current preset. HOST SAVE RACE (2026-12-13): the host reads `currentPreset` on its own thread while main replaces it — a strong reference read
+    /// during another thread's swap-and-release can be a use-after-free — so it lives behind a lock.
+    private let currentPresetBox = FourfoldLocked<AUAudioUnitPreset?>(nil)
+    private var _currentPreset: AUAudioUnitPreset? {
+        get { currentPresetBox.get() }
+        set { currentPresetBox.set(newValue) }
+    }
     func uiCurrentPreset() -> String { currentPresetName }
     func listPresets() -> [String] { PresetStore.list() }
 
@@ -809,23 +826,23 @@ public class FourfoldAudioUnit: AUAudioUnit {
 
     // BUILD pushes its single UNASSIGNED workshop part here (via setBuildUnassigned) so `fullState` saves it with the
     // document. Session-only side-field — the stored `document` is never mutated by it (the encode copy carries it).
-    private var pendingBuildUnassigned: BuildUnassignedData? = nil
+    private var pendingBuildUnassigned: BuildUnassignedData? = nil { didSet { hostSaveChanged() } }
     // SCENES V2 (Paul 2026-08-24): the DEPLOYED play-grid arrangements travel with the save, like the unassigned part.
-    private var pendingBuildScenes: [BuildSceneSnapshot]? = nil
-    private var pendingBuildScenesActive: Int? = nil
+    private var pendingBuildScenes: [BuildSceneSnapshot]? = nil { didSet { hostSaveChanged() } }
+    private var pendingBuildScenesActive: Int? = nil { didSet { hostSaveChanged() } }
     // THE ROOMS PLAY GRID (Paul 2026-08-30): the play columns + their multi-step passes travel with the save.
-    private var pendingBuildPlayGrid: BuildPlayGridData? = nil
+    private var pendingBuildPlayGrid: BuildPlayGridData? = nil { didSet { hostSaveChanged() } }
     /// Drop the OUTGOING session's stale BUILD pending fields on every load — the loaded doc carries its OWN (restored
     /// via consume*), so the next save doesn't re-encode the previous session's part/scenes/play grid over the new one
     /// (K2/CR-10, 2026-08-30: was applied only in `fullState.set`; the factory/preset/test load paths leaked pending).
     private func clearPendingBuild() { pendingBuildUnassigned = nil; pendingBuildScenes = nil; pendingBuildScenesActive = nil; pendingBuildPlayGrid = nil; pendingPartAuto = nil }
     // PART AUTOMATION (Paul 2026-09-02): the per-machine AUTO lanes travel with the save. Baked at BUILD time (composeScene),
     // so it's not render-relevant — a plain pending/consume transport like the play grid (no rebuild).
-    private var pendingPartAuto: [String: PartAutoMachine]? = nil
+    private var pendingPartAuto: [String: PartAutoMachine]? = nil { didSet { hostSaveChanged() } }
 
     // MARK: KEEP UNREADABLE STATE (2026-12-13) — a saved session that cannot be decoded is kept (UnreadableState.swift)
     /// The bytes the last failed load left, and the document that was showing. Written on main; `fullState`'s getter reads it wherever the host calls from, as it reads `document`.
-    private var unreadableHold: UnreadableStateHold? = nil
+    private var unreadableHold: UnreadableStateHold? = nil { didSet { hostSaveChanged() } }
     private var unreadableNotice: UnreadableStateNotice? = nil
     /// Keep `data` (a copy on disk; with `holdInPlace`, also the bytes a save writes back while the document is untouched) and queue the page's notice.
     /// `fullState`'s setter calls this for a document blob; the standalone app calls it for a session file it could not unarchive (nothing to hold — the file is not ours to re-save).
@@ -850,12 +867,21 @@ public class FourfoldAudioUnit: AUAudioUnit {
         return unreadableNotice
     }
 
+    // MARK: HOST SAVE RACE (2026-12-13) — what `fullState`'s getter saves, as a locked copy
+    /// A host asks for `fullState` on ITS thread (AUM / Logic save from a background XPC queue) while the page edits `document` on main: reading the
+    /// document there was a data race on its arrays — a crash when a save lands mid-edit. The getter now reads only this copy: the main thread refreshes
+    /// it after every change of anything the getter encodes (`document`, the five pending BUILD fields, the unreadable hold — each one's `didSet`), and
+    /// the getter never waits on main (the 2026-10-11 deadlock rule). Seeded in `init` (property observers do not run there).
+    private let hostSave: FourfoldLocked<(doc: PluginState, hold: UnreadableStateHold?)>
+    private func hostSaveChanged() { hostSave.set((encodeDocument, unreadableHold)) }
+
     public override var fullState: [String: Any]? {
         get {
             var state = super.fullState ?? [:]
-            let doc = encodeDocument   // BUILD's piece + scenes + play grid fold in via encodeDocument (shared with the preset path)
+            let saved = hostSave.get()   // never `document` itself: this may be any thread (see HOST SAVE RACE above)
+            let doc = saved.doc          // BUILD's piece + scenes + play grid already folded in (encodeDocument, shared with the preset path)
             // KEEP UNREADABLE STATE: after a load that could not be read, an untouched document saves the ORIGINAL bytes back — the session is not replaced by the empty one.
-            if let kept = unreadableHold?.bytes(savingOver: doc) { state[Self.stateKey] = kept }
+            if let kept = saved.hold?.bytes(savingOver: doc) { state[Self.stateKey] = kept }
             else if let data = try? JSONEncoder().encode(doc) { state[Self.stateKey] = data }
             return state
         }

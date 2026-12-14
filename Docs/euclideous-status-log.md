@@ -13882,3 +13882,22 @@ our code but a kill: 0xdead10cc ("dead lock") is iPadOS terminating a process th
   keeps working). Tests: `TapeStoreTests.testAStoreHoldsNoFileLock`, `testOnlyFilesOfGoneProcessesAreSweptAway` (replacing the two lock tests).
 - **Not verifiable off-device:** the simulator does not enforce 0xdead10cc. The other TestFlight crash rows (iPad 9th gen on iPadOS 17.6.1, build 9)
   had no reports; they may be this or something else.
+
+## HOST SAVE RACE (2026-12-14, branch `fix/host-save-race`; Paul: "Host save race — I'll go with your suggestion")
+- **The race.** A host asks for `fullState` on its own thread (AUM / Logic save from a background XPC queue) while the page edits the document on
+  main. The getter read `document`, the five pending BUILD fields and the unreadable hold directly — a data race on the document's arrays, a crash
+  when a save lands mid-edit. `currentPreset`'s getter likewise read `_currentPreset` (a strong reference main replaces — a read during the swap and
+  release can be a use-after-free). And the parameter observer read the main-only `pushingToTree` flag from whatever thread the host wrote on.
+- **Fix (`FourfoldAudioUnit`).** `hostSave`: a lock-protected copy of exactly what the getter encodes (`encodeDocument` + the hold), refreshed by a
+  `didSet` on every input (`document`, the pending fields, `unreadableHold`; seeded in `init`). The getter reads only the copy and never waits on main
+  (the 2026-10-11 deadlock rule). `_currentPreset` lives in a locked box (`FourfoldLocked`). The observer checks `pushingToTree` only on main — our
+  own push always runs there; an off-main write is always the host's.
+- **Proof.** New soak flag `--soak-host-save` (`HOSTSAVE=1 sh Scripts/fourfold-harness/soak.sh`; `SIM=` picks the simulator) reads `fullState` and
+  `currentPreset` on a background thread every 3 ms while the soak edits lanes and loads presets. Under ThreadSanitizer (90 s, seed 7, iPad Air
+  11 M2 simulator on iOS 17.5): BEFORE one report on the reader — `loadFactoryPreset` writing `_currentPreset` vs the reader's `currentPreset`
+  (6,269 reads); AFTER none (6,469 reads). TSan did not flag the document read even before (Apple's `super.fullState` takes an internal lock the
+  main thread also takes, which orders the accesses for TSan without making the document read safe); the fix removes the read regardless.
+- **Found, not fixed (pending-tasks):** the same TSan run lists ~130 render↔main reports in the engine's display hand-offs. Most are fixed memory
+  read clamped (stale values at worst). A few are Swift ARRAYS the render thread writes and main copies (`Router.euclideousRiffLiveNotes`, the
+  source-status arrays, `euclideousRiffStep`): a copy that lands mid-write makes the render thread copy-on-write (an allocation) and, in a narrow
+  window, can be a use-after-free — what invariant 1 forbids ("never a class-backed Array").

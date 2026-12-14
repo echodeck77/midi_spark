@@ -52,6 +52,7 @@ final class FourfoldSoak {
         let destination = engine.midi.destination
         let presets = engine.au.factoryPresetNames()
         engine.setPlaying(true); playing = true
+        if CommandLine.arguments.contains("--soak-host-save") { startHostSaveReader(engine.au); log("SOAK HOST SAVE: reading fullState + currentPreset off the main thread every 3 ms") }
         let start = Date()
         startHost = mach_absolute_time()
 
@@ -133,9 +134,33 @@ final class FourfoldSoak {
     }
     private var soakTimer: DispatchSourceTimer?
 
+    // HOST SAVE RACE (2026-12-13): `--soak-host-save` also reads `fullState` and `currentPreset` from a background thread every few milliseconds for the
+    // whole run — what AUM / Logic do from their XPC queue when they save a session — while the soak edits the document and loads presets on main. Under
+    // ThreadSanitizer (`SANITIZE=thread HOSTSAVE=1 sh Scripts/fourfold-harness/soak.sh`) any unguarded read of the document shows as a data race.
+    private let hostSaveLock = NSLock()
+    private var hostSaveRunning = false, hostSaveReads = 0
+    private func startHostSaveReader(_ au: FourfoldAudioUnit) {
+        hostSaveLock.lock(); hostSaveRunning = true; hostSaveLock.unlock()
+        let t = Thread { [self] in
+            while true {
+                hostSaveLock.lock(); let go = hostSaveRunning; hostSaveLock.unlock()
+                guard go else { break }
+                let state = au.fullState; _ = au.currentPreset
+                if state != nil { hostSaveLock.lock(); hostSaveReads += 1; hostSaveLock.unlock() }
+                usleep(3_000)
+            }
+        }
+        t.name = "soak host save"; t.start()
+    }
+    private func stopHostSaveReader() -> Int {
+        hostSaveLock.lock(); defer { hostSaveLock.unlock() }
+        hostSaveRunning = false; return hostSaveReads
+    }
+
     private func finish(engine: FourfoldEngine, destination: MIDIEndpointRef) {
         for h in held { send([0x80 | h.chan, h.note, 0], to: destination) }; held.removeAll()
         playing = false; engine.setPlaying(false)
+        let hostReads = stopHostSaveReader(); if hostReads > 0 { log("SOAK HOST SAVE: \(hostReads) off-main reads") }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [self] in
             check("final stop")
             lock.lock(); let o = totalOns, f = totalOffs, u = unmatchedOffs, d = doubleOns, mh = maxHoldMs; lock.unlock()

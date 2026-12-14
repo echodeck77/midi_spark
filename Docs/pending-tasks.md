@@ -5,6 +5,15 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ HOST SAVE RACE 2026-12-14 (log in `euclideous-status-log.md`)
+- [x] `fullState` getter reads a locked copy; `currentPreset` in a locked box; `pushingToTree` read only on main. TSan soak before/after.
+- [ ] **Recommended next (engine, not started): the render→main ARRAY hand-offs.** `Router.euclideousRiffLiveNotes` (`euclideousRiffLivePool`),
+  the source-status arrays behind `euclideousSourceStatus()` (`euclideousStatusPoolNotes` / `…PoolSources` / `midiNotes`), `euclideousRiffStep` and
+  any other plain `[T]` the render thread writes and main copies. Move each into fixed memory (`UnsafeMutablePointer` like `EuclideousLaneStatusStore`,
+  or a tuple) so main's copy never shares a buffer with the render thread. Golden + `--alloc` + `SANITIZE=thread HOSTSAVE=1 soak.sh` before/after.
+- [ ] Device: AUM — save the session (and let AUM autosave) WHILE dragging Fourfold controls and loading presets from AUM's own preset menu, repeatedly:
+  no crash.
+
 ## ★ SUSPEND LOCK FIX 2026-12-13 (log in `euclideous-status-log.md`)
 - [ ] Device: confirm the 0xdead10cc kill is gone (repro steps in the device-debt file); then watch Organizer → Crashes for builds with the fix.
 - [ ] Get crash reports for the OTHER TestFlight rows (iPad 9th gen, iPadOS 17.6.1, build 9: 1 session, 2 crashes, 2 feedback) — not covered by the
