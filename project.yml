@@ -257,6 +257,7 @@ targets:
       - path: Fourfold/Engine/MidiFile.swift
       - path: Fourfold/Engine/Diag.swift
       - path: Fourfold/Engine/Router.swift
+      - path: Fourfold/Engine/LiveBuffer.swift   # RENDER→MAIN HAND-OFFS (2026-12-14): the Router's fixed display buffers
       - path: Fourfold/Engine/PresetStore.swift
       - path: Fourfold/Engine/UnreadableState.swift   # KEEP UNREADABLE STATE (2026-12-13): the hold, the disk copy and the notice words (Foundation-only)
       - path: Fourfold/Engine/BuildModel.swift
