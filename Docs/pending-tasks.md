@@ -9,6 +9,11 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [x] Found and fixed (STACK GROWTH FOUND AND FIXED): `tabContent`'s one switch took 302 KB; now 298 KB Debug / 286 KB Release deepest (was 533 / 468).
 - [ ] Optional: `laneCometRow` keeps a 134 KB Debug frame (the deepest chain now) — wrap its heaviest builders if a new strip feature adds to it.
 
+## ★ STALE TAP TESTS 2026-12-14
+- [ ] 24 of the 52 `FourfoldTapTests` fail on main (a4992f7e, iOS 26.5 iPad Air 11 M4) — the SAME 24 with and without the STACK GROWTH fix, so
+  stale, not regressions: their labels predate later redesigns ("More steps, now 8", "the NOTES tab's layer switch", "emitter A's token", the
+  HITS fader / OFFSET slider of EUCLID v1, …). Update or retire each (read it by name first): `testALaneSoloAndThePartSolosOnMixAreOneThing`, `testAnEditSurvivesAForceQuitAndRelaunch`, `testAStackGridCellAndTheNotesKeyAreOneSelection`, `testATapOnAStepOfTheCardStripTogglesItsHit`, `testATapOnAStepOfTheMixStripTogglesItsHit`, `testDraggingOffsetMovesThePattern`, `testDraggingTheHitsFaderChangesTheHitCount`, `testEveryCCSliderReachesItsWholeRange`, `testEveryLaneTabOpensItsOwnContent`, `testPlayAndStopFlipTheButtonAndTheBarReadout`, `testPolyGridTapsAddAndRemoveAndADragStretchesANote`, `testSoloLatchesAndReleases`, `testStepsUndoAndRedoGoThroughTheEngineAndBack`, `testTappingAFromChipMakesTheLaneFollowAndShowTheSourcesSteps`, `testTheCanonRowStepsDelayAndTheSharedUnit`, `testTheCCNumberSlidesAndTheTabReopensOnItsRows`, `testTheHarmonyButtonTogglesThePageAndHoldLatchSelect`, `testTheInputsTabSwitchesSourcesMidiModeAndTheGridPicker`, `testTheMixPanelsSlidersDragRelativeAndOctBoxesUndoAsOneStepAndDoubleTapToDefault`, `testThePresetBrowserLoadsAPreset`, `testTheRatchTabTogglesAnEmitterDragsAValueResetsItAndUndoes`, `testTheRestartEditorFreePillUnitChipsSourcesAndLinks`, `testTheRiffGridsLabelColumnFollowsThePickedLanesRiffOctave`, `testTheSwingPopoverMovesTheSwing`.
+
 ## ★ HOST SAVE RACE 2026-12-14 (log in `euclideous-status-log.md`)
 - [x] `fullState` getter reads a locked copy; `currentPreset` in a locked box; `pushingToTree` read only on main. TSan soak before/after.
 - [ ] **Recommended next (engine, not started): the render→main ARRAY hand-offs.** `Router.euclideousRiffLiveNotes` (`euclideousRiffLivePool`),
