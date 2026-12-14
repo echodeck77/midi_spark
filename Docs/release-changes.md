@@ -1,0 +1,48 @@
+# Fourfold — release changes (the deploy record)
+
+What has changed since the last build, in words a user of the app would recognise. Read it when
+cutting a build; it is also the source for TestFlight's "What to Test" text. Started 2026-12-14
+(Paul); earlier history is in `Docs/euclideous-status-log.md`.
+
+**Adding a line (with every landed change, same commit):** one plain line under "Not yet in a
+build" for anything a user could notice — a feature, a fix, a changed look, sound, preset, default
+or saved data. Add "(device check owed)" if nobody has seen or heard it on an iPad. Nothing for
+tests, docs or refactors.
+
+**Cutting a build:**
+1. Read "Check before upload" and settle each line.
+2. `sh Scripts/bump-build.sh`.
+3. Rename "Not yet in a build" to `## <version> (<build>) — <date>, cut from <branch>`, and start a
+   new empty "Not yet in a build" above it. If the build is cut from a release branch that leaves
+   some of main out, move only the lines that are in it.
+4. Once the upload is accepted, add "uploaded <date>" to that heading.
+
+## Check before upload
+- Ableton Link must be off (`sh Scripts/link-switch.sh` says which state it is in).
+- Preset files still use the `.8x8` extension, visible in Files — rename to `.fourfold` first? (open
+  note in `Docs/pending-tasks.md`, RELEASE SETTINGS)
+- Factory presets are stored by hosts as a number: add, drop or reorder them only BEFORE the build
+  that first ships them.
+
+## Not yet in a build (on main after 0.3.0 (11))
+- **Light mode (first pass, unfinished).** Settings has an APPEARANCE row: DARK (default), LIGHT,
+  SYSTEM. The light look is designed only for part of the main page. (device check owed)
+- Fix: with the % editor open on the KIT / STACK grid, the strip of four lane tiles now sits exactly on the grid (it was drawn
+  8 pt right and down, leaving the box and covering the top row). (device check owed)
+- The dark default now comes from the APPEARANCE setting alone; the app's launch screen follows the
+  iPad's appearance.
+
+## 0.3.0 (11) — cut 2026-12-14 from `release/0.3.0-11`, dark only (upload not recorded here)
+- Fix: iPadOS could kill the plug-in while its host was suspended (a file lock held by the session tape).
+- Fix: a host saving its session reads a safe copy of the plug-in's state, never the one being edited.
+- Fix: the plug-in's page could run out of stack on older iPadOS (each lane tab and the RIFF rows
+  now build separately).
+- Fix: the page's live displays no longer share memory with the audio thread (removes an audio-thread
+  allocation and a possible crash).
+- MUTE panel: every played hit now gets its flash.
+- Always dark; no APPEARANCE setting.
+
+## 0.3.0 (10) — never uploaded, superseded by 11
+
+## 0.3.0 (9) — uploaded 2026-12-13
+- Not itemised; see the status log.

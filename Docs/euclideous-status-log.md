@@ -14020,3 +14020,12 @@ with panel coordinates (`.position(band.midX …)`), so everything inside was of
 band's own space — and the view places the tiles band-locally. Proofs: `GridChanceTests.testStackChanceLaneBandSitsOnTheGrid` (segments on their
 columns, inside the band, band inside the padding and above the first row); iOS build; a simulator picture of the open editor (iPad Pro 11-inch,
 MELODIC STACK — the same code as DRUM's KIT). The fault dates from the band's first version (2026-11-25). No engine, saved data or gesture change.
+## CLAUDE.md TRIM + SESSION SUMMARY + RELEASE CHANGES (2026-12-14, branch `docs/claude-md-trim`; Paul: "At the end of every big job I want a summary of the session. I also want a file that records changes for when we deploy. See what you can cut out of Claude.md")
+Docs only. `CLAUDE.md` 28.5 KB → 12.6 KB: the "Current Fourfold architecture" section moved whole to the new **`Docs/fourfold-architecture.md`** (with the
+session-tape, undo, page-wiring and Link entries, the 8x8 State vocabulary and build line, and the fuller wording of the lines the brief now gives in
+short); the brief keeps a ten-line "Rules that bite" list and gains invariant 7 (one pure function for engine and display — the old "recurring bug class"
+entry). New rules in the brief: a **Session summary** section ends the final reply of every big job (Asked · Done · Proven · Not proven · My choices ·
+Still open), and **`Docs/release-changes.md`** (new, the deploy record) gets one plain line per user-noticeable change, with the steps for cutting a
+build; seeded with builds 9–11 and what main holds beyond 11. Also folded in: the test target lists engine files by name; run the full suite to a log.
+The stale `/Users/paulbarrett/src` worktree paths left the brief (`Scripts/land-on-main.sh` still names them as build dirs). Nothing was deleted outright
+except the partner-Claude inbox rules, which the 2026-12-06 archive already holds in full.
