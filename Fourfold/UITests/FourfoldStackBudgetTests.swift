@@ -35,14 +35,11 @@ final class FourfoldStackBudgetTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.0)
         let resetsTab = app.buttons["Resets"]; if resetsTab.waitForExistence(timeout: 3) { resetsTab.tap(); Thread.sleep(forTimeInterval: 0.6) }   // RESETS (2026-11-11): the restart tiles moved off EUCLID onto the RESETS tab — show it so the editor builds + exists here
-        let restartTile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm restarts")).element(boundBy: 0)   // RESTART UNITS (2026-11-04): the editor, with a source square and a timeline showing
-        XCTAssertTrue(restartTile.waitForExistence(timeout: 3), "the restart tile (the editor is part of the walk)")
-        if restartTile.exists {
-            restartTile.tap()
-            for label in ["Count riffs", "Count hits"] { let c = app.el(label); if c.waitForExistence(timeout: 3) { c.tap() } }
-            Thread.sleep(forTimeInterval: 0.6)
-            let close = app.buttons["Close restarts"]; if close.exists { close.tap() }
-        }
+        // RESETS (2026-12-14 fix): the restart editor is no longer a modal opened from a tile — the RESETS tab builds each lane's editor inline ("Lane n restarts"
+        // cards), so showing the tab IS the walk; a unit-chip tap where one is offered wakes a chain so its source squares and timeline build too.
+        let restartCard = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Lane 1 restarts")).firstMatch
+        XCTAssertTrue(restartCard.waitForExistence(timeout: 3), "lane 1's restart card on RESETS (the editor is part of the walk)")
+        for label in ["Count riffs", "Count hits"] { let c = app.el(label); if c.waitForExistence(timeout: 2) { c.tap(); Thread.sleep(forTimeInterval: 0.4) } }
         let harmony = app.buttons["Harmony"]                                   // INPUTS + HARMONY (2026-11-06): the page with a pill popover and the PICK editor open is the deepest new build chain
         if harmony.waitForExistence(timeout: 3) {
             harmony.tap()

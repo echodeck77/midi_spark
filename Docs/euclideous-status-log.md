@@ -13901,3 +13901,19 @@ our code but a kill: 0xdead10cc ("dead lock") is iPadOS terminating a process th
   read clamped (stale values at worst). A few are Swift ARRAYS the render thread writes and main copies (`Router.euclideousRiffLiveNotes`, the
   source-status arrays, `euclideousRiffStep`): a copy that lands mid-write makes the render thread copy-on-write (an allocation) and, in a narrow
   window, can be a use-after-free — what invariant 1 forbids ("never a class-backed Array").
+
+## STACK BUDGET ON OLDER iPadOS (2026-12-14)
+Suspect for the TestFlight crashes on older iPadOS: the extension's 1 MB main-thread stack (three past crashes). The guard
+(`FourfoldUITests/FourfoldStackBudgetTests`) had only run on iOS 26.5 — and was STALE: it looked for a "Rhythm restarts" BUTTON, but since the RESETS
+redesign the restart editor is built inline as "Lane n restarts" cards on the RESETS tab, so it failed on every iOS before measuring. Fixed (it now
+waits for lane 1's card and taps a unit chip where one is offered). Installed the iOS 17.5 and 18.6 simulator runtimes and ran it:
+
+| simulator | iOS | deepest | budget |
+|---|---|---|---|
+| iPad (9th generation) — the crashing tester's model | 17.5 | 527 KB | 600 |
+| iPad Air 11-inch (M3) | 18.6 | 534 KB | 600 |
+| iPad Air 11-inch (M4) | 26.5 | 533 KB | 600 |
+
+**Older iPadOS does not use more stack** — the suspect is ruled out as an OS-version effect. But the walk reads ≈ 530 KB, against ≈ 350 KB when the
+test was written (2026-10-25): the headroom under the budget is now ≈ 70 KB (part of the rise may be the walk itself now covering the inline RESETS
+editors). Debug build, standalone app (what UI tests run). Logged in pending-tasks: find what grew before adding to the page's deepest chains.

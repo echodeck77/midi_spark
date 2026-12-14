@@ -5,6 +5,10 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ STACK BUDGET 2026-12-14 (log in `euclideous-status-log.md`)
+- [ ] The stack walk reads ≈ 530 KB (iOS 17.5 / 18.6 / 26.5 alike) against ≈ 350 KB in Oct; budget 600. Find what grew (`Scripts/debug-frame-sizes.py`
+  against the October baseline; `FourfoldStackProbe` readings per tab) before the next feature adds to the page's deepest build chains.
+
 ## ★ HOST SAVE RACE 2026-12-14 (log in `euclideous-status-log.md`)
 - [x] `fullState` getter reads a locked copy; `currentPreset` in a locked box; `pushingToTree` read only on main. TSan soak before/after.
 - [ ] **Recommended next (engine, not started): the render→main ARRAY hand-offs.** `Router.euclideousRiffLiveNotes` (`euclideousRiffLivePool`),
