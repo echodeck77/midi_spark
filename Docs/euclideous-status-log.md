@@ -13996,3 +13996,11 @@ can do is a torn or one-window-stale display value.
 HOSTSAVE, iPad Air 11 M4): 152 → 64 reports, PASS, 9,085 off-main host reads; NOTE VIEW 46 → 0, walk state / positions / mask 13 → 0. Every
 remaining report is a word-sized scalar in the Router / Kernel object (counts, flags, the sanctioned live words) or an element of the fixed
 `EuclideousLaneStatusStore` — none touches an array buffer.
+
+## DARK DEFAULT, RECONCILED WITH LIGHT MODE (2026-12-14)
+LIGHT MODE PASS 1 (another session) landed after DARK DEFAULT. Its APPEARANCE setting (DARK default · LIGHT · SYSTEM) sets the WINDOW's style from
+`FourfoldAppearanceAnchor` on the root view; DARK DEFAULT's pins sat below it (the AU view controller and hosting controller forced `.dark`, and the
+app's Info.plist `UIUserInterfaceStyle = Dark` made SYSTEM resolve to dark) — LIGHT and SYSTEM could never show in the plug-in, nor SYSTEM in the
+app. The pins are removed: the window's style alone decides, DARK by default, and the alert / keyboard / share sheet / menus follow the window.
+Build 0.3.0 (10) was archived before LIGHT MODE PASS 1 (no APPEARANCE row) and keeps the pins — correct for it.
+Left: the app's launch screen follows the iPad's appearance (it shows before any setting is read).
