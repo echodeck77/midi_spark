@@ -15,7 +15,7 @@ final class GateTabTests: XCTestCase {
     /// exactly where LEVEL / ACCENT sit.
     func testGateTabUsesTheVelocityTabsFrames() throws {
         let page = try source("Fourfold/UI/EuclideousPage.swift")
-        XCTAssertTrue(page.contains("case .gate:\n            // GATE TAB §3.2 (2026-12-09): both modes — the VELOCITY tab frame for frame on the gate walks and SHORT / LONG.\n            drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth, gate: true)"),
+        XCTAssertTrue(page.contains("case .gate: return brk { AnyView(drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth, gate: true)) }"),
                       "the GATE tab is the VELOCITY tab's builder")
         for (name, w, h) in DrumKitTabCardTests.cardAreas() {
             let L = euclideousVelTabV2Layout(width: w, height: h)
