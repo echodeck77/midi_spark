@@ -192,6 +192,28 @@ final class GridChanceTests: XCTestCase {
         }
     }
 
+    /// Paul 2026-12-15: the LANE band sat one padding right and down of the grid. Its segments are the lane columns' own x and width, and
+    /// everything stays inside the band, which stays inside the panel's padding and ends where the first rank row's gap begins.
+    func testStackChanceLaneBandSitsOnTheGrid() {
+        for box in [CGSize(width: 380.67, height: 319), CGSize(width: 387, height: 319.67), CGSize(width: 300, height: 260)] {
+            let S = euclideousStackGridLayout(box: box), B = euclideousStackChanceLaneBand(box: box)
+            XCTAssertEqual(B.band.minX, 8, accuracy: 0.01); XCTAssertEqual(B.band.minY, 8, accuracy: 0.01)
+            XCTAssertEqual(B.band.maxX, box.width - 8, accuracy: 0.01)
+            XCTAssertEqual(B.band.maxY, S.headerTop + S.headerH, accuracy: 0.01)
+            XCTAssertLessThanOrEqual(B.band.maxY, S.rowsTop)                         // never over a rank row
+            XCTAssertEqual(B.band.minY, euclideousStackChanceToggleRect(box: box).minY, accuracy: 0.01)
+            XCTAssertEqual(B.band.maxY, euclideousStackChanceToggleRect(box: box).maxY, accuracy: 0.01)
+            XCTAssertEqual(B.segments.count, 4)
+            for lane in 0..<4 {
+                let seg = B.segments[lane], cell = S.cell(row: 0, lane: lane)
+                XCTAssertEqual(seg.minX, cell.minX, accuracy: 0.01); XCTAssertEqual(seg.width, cell.width, accuracy: 0.01)   // on its column
+                XCTAssertTrue(B.band.contains(seg))
+                let local = B.local(seg)
+                XCTAssertEqual(local.minX, seg.minX - 8, accuracy: 0.01); XCTAssertEqual(local.minY, 2, accuracy: 0.01)
+            }
+        }
+    }
+
     func testSliderValueSnapsAndClamps() {
         let h = CGRect(x: 10, y: 20, width: 100, height: 30)
         XCTAssertEqual(euclideousGridChanceSliderValue(at: CGPoint(x: 10, y: 35), in: h, vertical: false), 0)    // left edge

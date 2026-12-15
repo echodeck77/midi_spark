@@ -12532,23 +12532,20 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// LANE picker button (Paul 2026-11-25): the horizontal LANE option as a TALL, visible band spanning the RIFF/STACK tab row through the four lane-colour headers. An OPAQUE base hides the tab + header text beneath (no bleed-through); over the lane columns it draws four FAINT lane-coloured segments — "like the four coloured headers but faint" — each wearing the same picker ring the RANK axis uses, so the two axes read consistently. The whole band is one tap that picks the LANE axis.
     private func chanceLaneBand(box: CGSize, L: EuclideousStackGridLayout, onTap: @escaping () -> Void) -> some View {
-        let pad = EuclideousRiffPanelMetrics.padding
-        let top = pad                               // the tab row's top edge
-        let bottom = L.headerTop + L.headerH        // through the bottom of the lane-header band
-        let band = CGRect(x: pad, y: top, width: max(1, box.width - 2 * pad), height: max(1, bottom - top))
-        let segH = max(1, band.height - 4)
+        let B = euclideousStackChanceLaneBand(box: box)   // panel coordinates; the ZStack below is framed to the band, so its children are placed band-locally
+        let band = B.band
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x1B1D23))   // opaque — the tab / header text must not bleed through
-                .frame(width: band.width, height: band.height).position(x: band.midX, y: band.midY)
+                .frame(width: band.width, height: band.height)
             ForEach(0..<4, id: \.self) { lane in
-                let h = L.header(lane)
+                let seg = B.local(B.segments[lane])
                 RoundedRectangle(cornerRadius: 4).fill(lane100(laneAccents[lane % laneAccents.count]).opacity(0.18))   // the coloured header, faint
-                    .frame(width: h.width, height: segH)
+                    .frame(width: seg.width, height: seg.height)
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color(hex: 0xDFE3EA).opacity(GCUI.pickerRing), lineWidth: 1))   // the same ring as the RANK axis — consistent
-                    .position(x: h.midX, y: band.midY)
+                    .offset(x: seg.minX, y: seg.minY)
             }
         }
-        .frame(width: band.width, height: band.height)
+        .frame(width: band.width, height: band.height, alignment: .topLeading)
         .contentShape(Rectangle()).onTapGesture(perform: onTap)
         .accessibilityElement(children: .ignore).accessibilityLabel("Chance by lane").accessibilityAddTraits(.isButton)
         .position(x: band.midX, y: band.midY)

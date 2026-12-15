@@ -14010,3 +14010,13 @@ Build 11 is cut from branch **`release/0.3.0-11`** (pushed), not from main: buil
 fix, dark default WITH its view-controller and Info.plist pins, mute roll live) plus the two RENDER→MAIN HAND-OFFS commits cherry-picked, and the
 bump to 11. None of LIGHT MODE is in it. Build 10 was never uploaded and is superseded. Main's build number is raised to 11 here so main's next
 `bump-build.sh` gives 12 and never collides with the release.
+
+## CHANCE LANE BAND ALIGNED (2026-12-15, branch `fix/chance-overlay-align`; Paul, with an AUM screenshot of the KIT grid: "the chance overlay … must align with the box it's sat on")
+With the STACK / KIT chance editor open and no axis chosen, the LANE band (the opaque strip with four faint lane tiles over the tab row and lane
+headers) sat one panel padding (8 pt) right and down of the grid: its right end left the panel, its foot covered the top of the rank-8 row, and the tab
+row showed above it. Cause: `chanceLaneBand` framed its ZStack to the band and placed that correctly, but placed the base and the four tiles INSIDE it
+with panel coordinates (`.position(band.midX …)`), so everything inside was offset by the band's own origin. Fix: the frames come from one pure function,
+`euclideousStackChanceLaneBand(box:)` (Derivations, beside the toggle rects) — the band and its four segments in panel coordinates, `local(_:)` for the
+band's own space — and the view places the tiles band-locally. Proofs: `GridChanceTests.testStackChanceLaneBandSitsOnTheGrid` (segments on their
+columns, inside the band, band inside the padding and above the first row); iOS build; a simulator picture of the open editor (iPad Pro 11-inch,
+MELODIC STACK — the same code as DRUM's KIT). The fault dates from the band's first version (2026-11-25). No engine, saved data or gesture change.

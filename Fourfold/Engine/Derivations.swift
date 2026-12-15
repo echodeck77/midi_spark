@@ -10237,6 +10237,26 @@ func euclideousStackChanceToggleRect(box: CGSize) -> CGRect {
     return CGRect(x: EuclideousRiffPanelMetrics.padding, y: EuclideousRiffPanelMetrics.padding, width: l.labelW, height: l.headerTop + l.headerH - EuclideousRiffPanelMetrics.padding)
 }
 
+/// The stack / KIT chance editor's LANE band (Paul 2026-11-25): the band over the tab row and the lane-header row, and its four lane segments, each
+/// exactly as wide as the lane column under it. PANEL coordinates, like every other frame of the grid; `local` gives a segment in the band's OWN
+/// coordinates (the band's view is framed to the band, so its children are placed band-locally — drawing them at panel coordinates put the whole band
+/// one padding right and down of the grid, Paul 2026-12-15).
+struct EuclideousStackChanceLaneBand: Equatable {
+    var band: CGRect
+    var segments: [CGRect]
+    func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -band.minX, dy: -band.minY) }
+}
+func euclideousStackChanceLaneBand(box: CGSize) -> EuclideousStackChanceLaneBand {
+    let l = euclideousStackGridLayout(box: box), pad = EuclideousRiffPanelMetrics.padding
+    let band = CGRect(x: pad, y: pad, width: max(1, box.width - 2 * pad), height: max(1, l.headerTop + l.headerH - pad))
+    let segH = max(1, band.height - 4)
+    let segments = (0..<4).map { lane -> CGRect in
+        let h = l.header(lane)
+        return CGRect(x: h.minX, y: band.midY - segH / 2, width: h.width, height: segH)
+    }
+    return EuclideousStackChanceLaneBand(band: band, segments: segments)
+}
+
 /// §5.4: a horizontal slider's value from a touch x within its rect (fill from the left); a vertical slider's from a touch y (fill from the BOTTOM). Snapped to `snap`, clamped 0…100.
 func euclideousGridChanceSliderValue(at point: CGPoint, in rect: CGRect, vertical: Bool) -> Int {
     guard rect.width > 0, rect.height > 0 else { return 100 }
