@@ -27,6 +27,10 @@ tests, docs or refactors.
 ## Not yet in a build (on main after 0.3.0 (11))
 - **Light mode (first pass, unfinished).** Settings has an APPEARANCE row: DARK (default), LIGHT,
   SYSTEM. The light look is designed only for part of the main page. (device check owed)
+- A new session's KIT pattern: lane 1 starts at 7 of 7 counted in MISSES (the kit drum on every rest), lane 2 at 3 of 7 in HITS. Saved
+  sessions and presets are unchanged. (device check owed)
+- Touching a drum or kit note selector (the field or ‹ ›) now sounds its note at once, running or stopped; holding still previews it on
+  every step. (device check owed)
 - Fix: with the % editor open on the KIT / STACK grid, the strip of four lane tiles now sits exactly on the grid (it was drawn
   8 pt right and down, leaving the box and covering the top row). (device check owed)
 - The dark default now comes from the APPEARANCE setting alone; the app's launch screen follows the

@@ -4686,6 +4686,11 @@ struct PluginState: Codable, Equatable {
         // ON, in LAYER, picking 3 of 7 — it was off / SWAP / 1 of 7. Written here, on the fresh document's lanes only: the nil
         // defaults (`swapOnResolved` & co.) are unchanged, so every saved session and factory preset loads exactly as before.
         x.swapOn = true; x.swapMode = .layer; x.swapHits = 3; x.swapOf = 7
+        // KIT EUCLID DEFAULTS (Paul 2026-12-15): "7 of 7 on misses mode for lane 1, 3 of 7 on hits for lane 2" — lane 1's kit takes EVERY rest of
+        // its rhythm; lane 2 keeps 3 of 7 counted in hits (written out so the pair reads together); lanes 3–4 as 2026-12-12 left them. Fresh
+        // document only, like the lines above.
+        if i == 0 { x.swapHits = 7; x.swapOf = 7; x.swapCount = .misses }
+        if i == 1 { x.swapHits = 3; x.swapOf = 7; x.swapCount = .hits }
         // …and the KIT grid starts EMPTY (Paul 2026-12-12): no kit rank lit, so the kit is silent until a drum is tapped in on the grid
         // (an explicit all-false is the legitimate empty pool; nil would light the one default rank per lane).
         x.drumPoolLit = Array(repeating: false, count: 8)

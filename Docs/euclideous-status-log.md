@@ -14029,3 +14029,17 @@ Still open), and **`Docs/release-changes.md`** (new, the deploy record) gets one
 build; seeded with builds 9–11 and what main holds beyond 11. Also folded in: the test target lists engine files by name; run the full suite to a log.
 The stale `/Users/paulbarrett/src` worktree paths left the brief (`Scripts/land-on-main.sh` still names them as build dirs). Nothing was deleted outright
 except the partner-Claude inbox rules, which the 2026-12-06 archive already holds in full.
+
+## KIT EUCLID DEFAULTS + FIRST TOUCH SOUNDS (2026-12-15, branch `feature/kit-euclid-defaults-stepper-sound`; Paul: "the Euclid on the kit tab to default to 7 of 7 on misses mode for lane 1, 3 of 7 on hits for lane 2. I want the steppers on the kit selection to sound on first touch because it's not obvious to the user that it responds to hold for preview. It may need the first step after holding to not sound if the first touch detection is very close to it in time.")
+**Defaults.** `euclideousDefaultLine` (Models) writes lane 1's kit as 7 of 7 counted in MISSES (every rest of its rhythm) and lane 2's as 3 of 7 in
+HITS (as it was, now written beside lane 1's); lanes 3–4 keep 3 of 7 HITS. Fresh document only — the nil resolvers are unchanged, so every saved
+session and factory preset loads as before. Proof: `StackGridTests.testAFreshSessionIsMelodicWithTheKitOnInLayerAtThreeOfSeven` (updated).
+**First touch.** `drumHoldBegin` (the main drum selector and the eight kit selectors: field and ‹ ›) sends the one-shot audition of the selector's
+note at touch-down, transport running or stopped; a ‹ › tap's own step then auditions the NEW note while running too (stopped it already did), which
+replaces the touch-down's note. Engine: the audition stamps its start sample per lane (`euclideousKitAudTouch`, a fixed tuple); the hold's FIRST step
+after it is silent when it falls within `euclideousDrumHoldTouchGuardSeconds` (60 ms — my value) of the touch (`euclideousDrumHoldTouchGuards`,
+Derivations), and the stamp is used up by that step either way. The audition voice is no longer cut by `cutLaneVoices` / `cutPartVoices` (the hold
+beginning in the same window, its release, and the hold's solo sweep ended it at once) — it ends at its own 120 ms off or at the lane's next audition.
+Proofs: `DrumHoldEngineTests.testTouchGuardWindow`, `testFirstTouchSoundsAtOnceAndTheNextStepPlays`, `testAStepRightAfterTheTouchIsSilentOnce`;
+golden identical (octaves-keep not run); Release alloc audit 0; full suite; iOS build. Not changed: the FILL pop-up's note selectors (their hold begins without a touch note), a
+scrub's later note changes while running (silent until the next step, as before), the VEL (trim) selectors.

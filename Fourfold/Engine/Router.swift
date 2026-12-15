@@ -125,6 +125,15 @@ final class Router {
     private var euclideousDrumHoldParts: UInt8 = 0
     private var euclideousDrumHoldPrev: UInt64 = 0
     private var euclideousStrikeIsHoldPreview = false
+    // FIRST TOUCH SOUNDS (Paul 2026-12-15): the sample each lane's newest one-shot audition started at (Int64.min = none / already used) — the hold's
+    // first step reads it (`euclideousDrumHoldTouchGuards`). A fixed tuple: plain words, never an Array (render path).
+    private var euclideousKitAudTouch: (Int64, Int64, Int64, Int64) = (Int64.min, Int64.min, Int64.min, Int64.min)
+    @inline(__always) private func euclideousKitAudTouchOf(_ lane: Int) -> Int64 {
+        switch lane { case 0: return euclideousKitAudTouch.0; case 1: return euclideousKitAudTouch.1; case 2: return euclideousKitAudTouch.2; default: return euclideousKitAudTouch.3 }
+    }
+    @inline(__always) private func euclideousKitAudTouchSet(_ lane: Int, _ v: Int64) {
+        switch lane { case 0: euclideousKitAudTouch.0 = v; case 1: euclideousKitAudTouch.1 = v; case 2: euclideousKitAudTouch.2 = v; default: euclideousKitAudTouch.3 = v }
+    }
     private var euclideousStrikeIsKitAudition = false   // DRUM HOLD AND KIT TRIM §2.5: set while the audition strikes, stamped on its voices
     private var euclideousDrumAuditionWordPrev: UInt16 = 0
     /// MIX ROWS (2026-11-03): the POOL rank (1…8, 0 = none) of the strike being emitted — set by `strikeChord` / the echo-tail drain, read by `emitOneBus` for the roll record and stamped on the voice for its END record.
@@ -389,7 +398,7 @@ final class Router {
     /// Every sounding voice of Euclideous part bus `bus` (0–7) and its share of every pending deferred strike, ended at `t` (each voice's note-off still goes through `closeVoice`'s refcount).
     private func cutPartVoices(_ bus: Int, atSample t: Int64, out: MIDIEmitter?) {
         let bit = UInt8(1) << UInt8(bus)
-        for i in voices.indices where voices[i].active && voices[i].euclideousLane >= 0 && Int(voices[i].bus) == bus { closeVoice(i, atSample: t, out: out) }
+        for i in voices.indices where voices[i].active && voices[i].euclideousLane >= 0 && Int(voices[i].bus) == bus && !voices[i].kitAudition { closeVoice(i, atSample: t, out: out) }   // FIRST TOUCH SOUNDS: see cutLaneVoices
         for i in echoTails.indices where echoTails[i].active && echoTails[i].lane >= 0 && echoTails[i].busMask & bit != 0 {
             echoTails[i].busMask &= ~bit
             if echoTails[i].busMask == 0 { echoTails[i].active = false }
@@ -398,7 +407,9 @@ final class Router {
     /// Every sounding voice and pending deferred strike of Euclideous lane `lane`, ended at `t` (each voice's note-off still goes through `closeVoice`'s refcount, so nothing is left sounding).
     private func cutLaneVoices(_ lane: Int, atSample t: Int64, out: MIDIEmitter?) {
         let tag = Int8(lane)
-        for i in voices.indices where voices[i].active && voices[i].euclideousLane == tag { closeVoice(i, atSample: t, out: out) }
+        // FIRST TOUCH SOUNDS (Paul 2026-12-15): a one-shot audition note is never cut here — the touch that sounds it also begins a hold, whose
+        // on / off cut and solo sweep would end it the moment it started. It always ends at its own 120 ms off (or at the lane's next audition).
+        for i in voices.indices where voices[i].active && voices[i].euclideousLane == tag && !voices[i].kitAudition { closeVoice(i, atSample: t, out: out) }
         for i in echoTails.indices where echoTails[i].active && echoTails[i].lane == tag { echoTails[i].active = false }
     }
 
@@ -2433,6 +2444,7 @@ final class Router {
         euclideousStrikeRank = 0           // the UI passes the final velocity — do not re-scale by kitVel
         euclideousStrikeMuteBeat = fBeatPos
         let onS = windowStart, offS = onS &+ gate
+        euclideousKitAudTouchSet(lane, onS)   // FIRST TOUCH SOUNDS: a hold step right after this note stays silent (once)
         euclideousKitAuditionOffSample = offS   // KIT SOURCE §4.8: until this sample a preview voice is legitimately ringing — the Kernel's stopped silence-invariant net must NOT treat it as a stuck note
         var m = mask
         while m != 0 { let o = Int(m.trailingZeroBitCount); m &= m &- 1
@@ -5383,7 +5395,16 @@ final class Router {
                                     // the rank's trim × MIX VEL). Swaps, layers, FILL, ALT, REPEAT, PLAY DRUM / PLAY KIT, AVOID / MEET, CHANCE and output mutes don't
                                     // touch it; everything else is silenced through the solo masks (`euclideousDrumHoldParts`). Walks, counters, FILL and RESETS still
                                     // advance underneath (§2.4). Rank 0 ⇒ no ladder. KIT HOLD EVERY STEP: on every STEP, rests included (`laneHeld` opened the block).
-                                    do {
+                                    // FIRST TOUCH SOUNDS (Paul 2026-12-15): the touch that began this hold already sounded the note (the one-shot audition); a step this
+                                    // close after it would double it, so that ONE step sends nothing (the stamp is used up). No touch pending ⇒ exactly as before.
+                                    var touchGuarded = false
+                                    let touchAt = euclideousKitAudTouchOf(lineIndex)
+                                    if touchAt != Int64.min {
+                                        let stepSample = Int64(sampleOf(musical: mTickBeat, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a))
+                                        touchGuarded = euclideousDrumHoldTouchGuards(strikeSample: stepSample, touchSample: touchAt, sampleRate: fSampleRate)
+                                        if stepSample >= touchAt { euclideousKitAudTouchSet(lineIndex, Int64.min) }   // only the FIRST step after the touch is ever guarded
+                                    }
+                                    if !touchGuarded {
                                         if !euclideousDrumHoldSelectorIsKitPart(hold.selector) {   // MAIN, or a DRUM-side FILL POOL row (FILL POOL HOLD 2026-12-12)
                                             addPitch(hold.note, vel: UInt8(clamping: euclideousDrumMixScaled(dVel, mix: Int(altRiffVel))), gate: gate, rank: 0)
                                         } else if hold.selector == euclideousDrumHoldFillKit {     // a KIT-side FILL POOL row: the KIT part, no kit trim (pool notes take none)
@@ -5391,9 +5412,9 @@ final class Router {
                                         } else {
                                             addPitch(hold.note, vel: UInt8(clamping: euclideousDrumMixScaled(euclideousKitTrimmedVelocity(kVel, trim: euclideousKit.kitTrimOf(lineIndex, slot: hold.selector - 1)), mix: Int(altNotesVel))), gate: notesGate, notesLayer: true, rank: 0)
                                         }
-                                        euclideousStrikeIsHoldPreview = true
                                         if pitchCount > 0 { hadRiffNote = true; riffNote = pitches[0]; riffRank = drumRank }
                                     }
+                                    euclideousStrikeIsHoldPreview = true   // a guarded (silent) step is still the hold's step: nothing else of the lane may take it
                                 } else if lineIndex == euclideousDrumAuditionLaneNow {
                                     // DRUM POOL HOLD (Paul 2026-12-08): a held POOL cell replaces this lane's whole drum production — every rhythm hit plays ONLY the held pitch: DRUM (cell 0) on the
                                     // DRUM part (its outputs, the DRUM walk's velocity × MIX VEL), a kit rank on the KIT part (its outputs, the KIT walk's velocity × MIX VEL). PLAY DRUM / PLAY KIT,

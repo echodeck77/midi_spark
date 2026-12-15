@@ -156,9 +156,12 @@ final class StackGridTests: XCTestCase {
         for (i, l) in fresh.enumerated() {
             XCTAssertEqual(l.laneModeResolved, .melodic, "lane \(i + 1)")
             XCTAssertTrue(l.swapOnResolved, "lane \(i + 1): the kit is on"); XCTAssertEqual(l.swapModeResolved, .layer, "lane \(i + 1)")
-            XCTAssertEqual(l.swapHitsResolved, 3, "lane \(i + 1)"); XCTAssertEqual(l.swapOfResolved, 7, "lane \(i + 1)")
-            XCTAssertEqual(l.swapOffsetResolved, 0); XCTAssertNil(l.swapCustomResolved); XCTAssertEqual(l.swapCountResolved, .hits)
+            // KIT EUCLID DEFAULTS (Paul 2026-12-15): lane 1 is 7 of 7 counted in MISSES (every rest); lane 2 (and 3–4) 3 of 7 counted in HITS
+            XCTAssertEqual(l.swapHitsResolved, i == 0 ? 7 : 3, "lane \(i + 1)"); XCTAssertEqual(l.swapOfResolved, 7, "lane \(i + 1)")
+            XCTAssertEqual(l.swapOffsetResolved, 0); XCTAssertNil(l.swapCustomResolved); let wantCount: EuclideousSwapCount = i == 0 ? .misses : .hits
+            XCTAssertEqual(l.swapCountResolved, wantCount, "lane \(i + 1)")
         }
+        XCTAssertEqual(euclideousSwapPattern(hits: fresh[0].swapHitsResolved, of: fresh[0].swapOfResolved, offset: 0, custom: nil), UInt32(0x7F), "lane 1: every counted rest")
         let drum = euclideousSetSessionMode(fresh, drum: true)
         // the KIT grid starts EMPTY on a new session switched to DRUM (Paul 2026-12-12); one tap lights one drum
         for (i, l) in drum.enumerated() {
@@ -166,7 +169,9 @@ final class StackGridTests: XCTestCase {
             XCTAssertTrue(l.kitLitOrderResolved(lit: l.drumPoolLitResolved(lane: i)).isEmpty)
         }
         XCTAssertEqual(EuclidLine(noteSel: .low).drumPoolLitResolved(lane: 0).filter { $0 }.count, 1, "a lane that never stored its kit still has its one default rank lit")
-        for l in drum { XCTAssertTrue(l.swapOnResolved && l.notesOnResolved, "switched to DRUM, PLAY KIT reads on"); XCTAssertEqual(l.swapModeResolved, .layer); XCTAssertEqual(l.swapHitsResolved, 3) }
+        for l in drum { XCTAssertTrue(l.swapOnResolved && l.notesOnResolved, "switched to DRUM, PLAY KIT reads on"); XCTAssertEqual(l.swapModeResolved, .layer) }
+        XCTAssertEqual(drum.map { $0.swapHitsResolved }, [7, 3, 3, 3]); let wantCounts: [EuclideousSwapCount] = [.misses, .hits, .hits, .hits]
+        XCTAssertEqual(drum.map { $0.swapCountResolved }, wantCounts)
         // the nil defaults are untouched: a lane that never stored the kit's settings reads as it always did
         let bare = EuclidLine(noteSel: .low)
         XCTAssertFalse(bare.swapOnResolved); XCTAssertEqual(bare.swapModeResolved, .swap); XCTAssertEqual(bare.swapHitsResolved, 1); XCTAssertEqual(bare.swapOfResolved, 7)
