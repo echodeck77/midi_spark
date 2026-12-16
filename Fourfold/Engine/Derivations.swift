@@ -5812,10 +5812,14 @@ enum EuclideousScaleToFit {
     /// smallest size at which `euclideousCompactFloors` flags nothing (bar the inherent `.compactLaneChip`), found by the
     /// sweep in `CompactLayoutTests` (which pins it clean and pins the size just below it flagging a floor). ≤ 900×600 (§1.2).
     static let compactRef = CGSize(width: 730, height: 594)
+    /// 13-INCH LAYOUT (2026-12-16): the page is drawn for the 11-inch iPads, and several lane tabs (RIFF, STACK, KIT, FILL …) have fixed row
+    /// heights, so a 13-inch view left large gaps under them. From `growFrom` × the reference in BOTH dimensions the page is laid out
+    /// smaller and scaled UP, by at most `growMax`. Every 11-inch full-screen view is below `growFrom`, so nothing changes there.
+    static let growFrom: CGFloat = 1.1, growMax: CGFloat = 1.2
 }
 struct EuclideousScaleFit: Equatable {
-    var renderSize: CGSize   // the size the page lays out at (the real size, or — when smaller than the reference — the reference)
-    var scale: CGFloat       // 1 at/above the reference in both dimensions, else < 1
+    var renderSize: CGSize   // the size the page lays out at (the real size; the reference when smaller than it; the real size ÷ scale when scaled up)
+    var scale: CGFloat       // < 1 below the reference, 1 at/just above it, > 1 on a 13-inch view (13-INCH LAYOUT)
     var origin: CGPoint      // where to place the scaled page (centred when scaled; .zero otherwise)
     var scaled: Bool
 }
@@ -5826,6 +5830,11 @@ func euclideousScaleToFit(_ size: CGSize, ref overrideRef: CGSize? = nil) -> Euc
     let ref = overrideRef ?? (landscape ? EuclideousScaleToFit.landscapeRef : EuclideousScaleToFit.portraitRef)
     // No-op unless the view is strictly smaller than the reference in some dimension (and non-degenerate).
     guard size.width > 0, size.height > 0, size.width < ref.width || size.height < ref.height else {
+        let room = min(size.width / ref.width, size.height / ref.height)
+        if overrideRef == nil, size.width > 0, size.height > 0, room >= EuclideousScaleToFit.growFrom {   // 13-INCH LAYOUT: fills the view exactly (no letterbox): the render size keeps the view's own shape
+            let s = min(room, EuclideousScaleToFit.growMax)
+            return EuclideousScaleFit(renderSize: CGSize(width: size.width / s, height: size.height / s), scale: s, origin: .zero, scaled: true)
+        }
         return EuclideousScaleFit(renderSize: size, scale: 1, origin: .zero, scaled: false)
     }
     let scale = max(0.05, min(1, min(size.width / ref.width, size.height / ref.height)))   // fit the whole reference in; never up

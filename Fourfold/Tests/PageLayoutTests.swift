@@ -76,8 +76,8 @@ final class PageLayoutTests: XCTestCase {
     // GRACEFUL SCALE-TO-FIT (small-window, 2026-10-26): at/above the minimum it's a no-op (the real size, scale 1);
     // below, the page lays out at the reference size and scales down uniformly, centred.
     func testScaleToFitIsANoOpAtOrAboveTheReferenceAndScalesCentredBelow() {
-        // AT or ABOVE the reference in both dimensions (landscape + portrait, incl. a larger-than-ref view): no scaling, the real size, never scales UP.
-        for s in [CGSize(width: 1190, height: 726), CGSize(width: 814, height: 1102), CGSize(width: 1400, height: 900), CGSize(width: 1000, height: 1300)] {
+        // AT or JUST ABOVE the reference in both dimensions (landscape + portrait, incl. every 11-inch full-screen view): no scaling, the real size.
+        for s in [CGSize(width: 1190, height: 726), CGSize(width: 814, height: 1102), CGSize(width: 1210, height: 834), CGSize(width: 1194, height: 834), CGSize(width: 834, height: 1210), CGSize(width: 1300, height: 750)] {
             let f = euclideousScaleToFit(s)
             XCTAssertFalse(f.scaled, "\(s) is at/above the reference"); XCTAssertEqual(f.scale, 1); XCTAssertEqual(f.renderSize, s); XCTAssertEqual(f.origin, .zero)
         }
@@ -101,6 +101,18 @@ final class PageLayoutTests: XCTestCase {
         XCTAssertTrue(shortH.scaled); XCTAssertEqual(shortH.scale, 700.0 / 726.0, accuracy: 1e-9, "height binds; width letterboxes")
         // a zero/degenerate size never divides by zero.
         XCTAssertFalse(euclideousScaleToFit(.zero).scaled)
+    }
+    /// 13-INCH LAYOUT (2026-12-16): a 13-inch view lays out smaller and scales UP to fill the view exactly; an 11-inch one never does; Compact never does.
+    func testA13InchViewScalesUpToFillTheViewAndAnElevenInchOneDoesNot() {
+        for s in [CGSize(width: 1376, height: 1032), CGSize(width: 1376, height: 948), CGSize(width: 1366, height: 1024), CGSize(width: 1366, height: 940), CGSize(width: 1032, height: 1292), CGSize(width: 1024, height: 1282)] {
+            let f = euclideousScaleToFit(s), ref = s.width > s.height ? EuclideousScaleToFit.landscapeRef : EuclideousScaleToFit.portraitRef
+            XCTAssertTrue(f.scaled); XCTAssertGreaterThan(f.scale, 1.09, "\(s)"); XCTAssertLessThanOrEqual(f.scale, EuclideousScaleToFit.growMax); XCTAssertEqual(f.origin, .zero)
+            XCTAssertEqual(f.renderSize.width * f.scale, s.width, accuracy: 1e-6, "fills the width"); XCTAssertEqual(f.renderSize.height * f.scale, s.height, accuracy: 1e-6, "fills the height")
+            XCTAssertGreaterThanOrEqual(f.renderSize.width, ref.width - 1e-6, "never laid out below the reference"); XCTAssertGreaterThanOrEqual(f.renderSize.height, ref.height - 1e-6)
+            XCTAssertEqual(euclideousPageLayout(size: f.renderSize).floors, euclideousPageLayout(size: ref).floors, "\(s): the same floors as the reference, nothing new")
+        }
+        for s in [CGSize(width: 1210, height: 834), CGSize(width: 1194, height: 834), CGSize(width: 834, height: 1210), CGSize(width: 834, height: 1194)] { XCTAssertFalse(euclideousScaleToFit(s).scale > 1, "\(s)") }
+        XCTAssertEqual(euclideousScaleToFit(CGSize(width: 1366, height: 1024), ref: EuclideousScaleToFit.compactRef).scale, 1, "Compact keeps its own rule")
     }
     func testEveryFrameLiesInsideTheViewBoxesAreEightApartAndAllSixAreTheSameSize() {
         let kinds: [EuclideousHeaderLayout.Kind] = [.a, .b, .c]

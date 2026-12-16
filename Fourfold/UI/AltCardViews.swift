@@ -74,7 +74,7 @@ struct EuclideousAltSliderTile: View {
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip().opacity(on ? 1 : 0.45)
             label.opacity(on ? 1 : 0.45).padding(.trailing, inset).padding(.top, 3).frame(width: frame.width, alignment: .trailing)
-            track(trackW).frame(width: trackW, height: frame.height, alignment: .leading).offset(x: inset, y: 0)
+            track(trackW).frame(width: trackW, height: frame.height, alignment: .leading).offset(x: inset, y: max(0, frame.height / 2 - 9.5))   // below the value label, not through it (2026-12-16): 6 pt under the middle of the 31 pt tile, the 10 pt tick still inside
         }
         .frame(width: frame.width, height: frame.height)
         .contentShape(Rectangle())

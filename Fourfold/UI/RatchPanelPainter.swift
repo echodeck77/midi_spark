@@ -337,7 +337,7 @@ private struct EmitterRatchetCell: View {
                 value.lineLimit(1).fixedSize()
             }
                 .frame(width: size.width, alignment: .center)
-                .padding(.top, 2)
+                .padding(.top, 0)   // the number ends above the bar (2026-12-16: the bar was drawn through it)
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: M.progressHeight / 2).fill(pressed ? P.ink.opacity(0.18) : P.rule).frame(width: trackW, height: M.progressHeight)
                 RoundedRectangle(cornerRadius: M.progressHeight / 2).fill(pressed ? P.ink : P.muted).frame(width: fillW, height: M.progressHeight)

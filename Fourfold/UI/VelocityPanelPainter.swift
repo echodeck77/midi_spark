@@ -75,7 +75,7 @@ private struct EmitterVelocityCell: View {
                 value.lineLimit(1).fixedSize()
             }
                 .frame(width: size.width, alignment: .center)
-                .padding(.top, 2)
+                .padding(.top, 0)   // the number ends above the bar, as on the RATCH cell
             // the progress bar: a pattern field fills from the left (0…1); HIT VEL / MISS VEL fill from the centre (− to the left, + to the right)
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: M.progressHeight / 2).fill(pressed ? P.ink.opacity(0.18) : P.rule).frame(width: trackW, height: M.progressHeight)

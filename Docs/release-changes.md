@@ -33,6 +33,9 @@ tests, docs or refactors.
   every step. (device check owed)
 - Fix: with the % editor open on the KIT / STACK grid, the strip of four lane tiles now sits exactly on the grid (it was drawn
   8 pt right and down, leaving the box and covering the top row). (device check owed)
+- 13-inch iPads: the page is about 15% larger, so the controls fill the screen instead of leaving gaps under them. 11-inch is unchanged.
+  (device check owed)
+- Fix: on the RATCH panel and the ALT tab, the bars no longer cut through the numbers. (device check owed)
 
 ## 0.3.0 (11) — cut 2026-12-14 from `release/0.3.0-11`, dark only (upload not recorded here)
 - Fix: iPadOS could kill the plug-in while its host was suspended (a file lock held by the session tape).

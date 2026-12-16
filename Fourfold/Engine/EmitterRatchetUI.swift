@@ -100,7 +100,7 @@ enum EmitterRatchetMetrics {
     static let barHeights: [CGFloat] = [14, 12, 10, 8]
     static let restDot: CGFloat = 2
     static let cellLabelTop: CGFloat = 7, cellLabelGap: CGFloat = 4
-    static let progressHeight: CGFloat = 2, progressBottom: CGFloat = 3, progressInset: CGFloat = 8, progressMinShare = 0.06
+    static let progressHeight: CGFloat = 2, progressBottom: CGFloat = 1, progressInset: CGFloat = 8, progressMinShare = 0.06
     static let cellPressedRadius: CGFloat = 6
     static let discSize: CGFloat = 28
     /// RATCH EXPAND (§4): the collapsed row's config button — a 44-wide full-height target on the card's RIGHT edge, mirroring the toggle on the left.

@@ -14054,3 +14054,14 @@ are unchanged, so the light-mode work and its UI tests (`FourfoldAppearanceTests
 and tables stay compiled in both; nothing was deleted. To ship light mode later: drop the two `#if DEBUG` and the Release `FOURFOLD_UI_STYLE`.
 Proofs: Release device build (Info.plist reads Dark) and Debug iOS build (reads Automatic) both succeed. No engine file changed, so the macOS
 suite was not rerun (it compiles no view). My reading: "release version" = the Release configuration, which is what an archive / TestFlight uses.
+
+## 2026-12-16 — 13-INCH LAYOUT + the RATCH / ALT numbers (branch `fix/13-inch-layout`; Paul, on the App Store screenshots: "there's a lot of empty space")
+**13-inch.** RIFF, STACK, KIT, FILL and ALT have fixed row heights, so the taller 13-inch cards showed large gaps under them. `euclideousScaleToFit`
+(Derivations) — until now "never up" — scales the page UP when the view is at least `growFrom` (1.1) × the reference in BOTH dimensions, by at most
+`growMax` (1.2): the page lays out at view ÷ scale and fills the view exactly, no letterbox (13-inch landscape ≈ 1.16, portrait ≈ 1.17). 11-inch
+full-screen views are under 1.1 and unchanged; Compact (its own `ref:`) never grows. Left over on STACK / KIT / FILL / ALT: a margin at the foot of each card.
+**Numbers.** The RATCH cells' STEPS / HITS / OFFSET bar and the ALT tab's VEL / GATE slider were drawn through their own numbers (every iPad size).
+RATCH: the number moved up 2 pt, the bar down 2 (`progressBottom` 3 → 1; the retired VEL panel shares it and got the same). ALT: the track sits 6 pt lower.
+Proofs: `PageLayoutTests.testA13InchViewScalesUpToFillTheViewAndAnElevenInchOneDoesNot`; simulator pictures of 13-inch landscape + portrait and 11-inch;
+full suite 3,268 passed; Release simulator build; `FourfoldTapTests` on the 13-inch simulator 29 passed + the 24 already listed as stale, none new; by
+measured touches on the 13-inch: a riff-grid tap, a half-track ALT VEL drag (115 → 52, as computed), a one-step OFFSET drag and a HITS drag all land.
