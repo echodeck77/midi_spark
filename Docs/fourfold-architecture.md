@@ -107,7 +107,7 @@ Detail and history: the archive and the status log.
   makes without the user (today only the restart-chain pin) must run inside `au.stabiliseDocument { }`**, or opening the page alone releases the hold.
   Proofs: `UnreadableStateTests`, `sh Scripts/fourfold-harness/unreadable-test.sh` (simulator, ≈2 min).
 - **Settings sheet** (`EuclideousSettingsSheet.swift`): MIDI IN channel mask, ALL-NOTES-OFF policy,
-  output channels, host-stop behaviour; preserved across preset loads. **Presets:** 20 factory presets
+  output channels, host-stop behaviour; preserved across preset loads. **Presets:** 63 factory presets (the 22 in `EuclideousPresets.all`, then the 41 in `Engine/EuclideousPresetsExtended.swift`; `EuclideousPresets.roster` is the AU's list, APPEND ONLY)
   via the page's PRESETS button.
 - **Retired — fields still decode and round-trip, nothing reads them; code compiled but unmounted
   unless noted:** HOCKET (engine, displays and tests REMOVED 2026-12-11; only the `hocketRules` decode + `normalizeHocketAtLoad` strip remain) ·
