@@ -72,4 +72,87 @@ final class PresetStoreTests: XCTestCase {
         XCTAssertTrue(fm.fileExists(atPath: old.appendingPathComponent("notes.txt").path))
         XCTAssertEqual(PresetStore.moveAll(from: old, to: new), 0, "nothing left to move")
     }
+
+    // MARK: PRESET EXTENSION (2026-12-16) — presets are saved as `.fourfold`; the `.8x8` files of earlier builds keep working
+
+    private func inScratchFolder(_ body: (URL) throws -> Void) throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("PresetExt-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        PresetStore.directoryOverride = dir
+        defer { PresetStore.directoryOverride = nil; try? FileManager.default.removeItem(at: dir) }
+        try body(dir)
+    }
+    private func files(_ dir: URL) throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted() }
+    private func document(mark: Int) -> PluginState { var d = PluginState.factory(); d.activeScene = mark; return d }   // any stored number tells two documents apart
+
+    func testPresetsAreSavedAsFourfoldFiles() throws {
+        try inScratchFolder { dir in
+            XCTAssertTrue(PresetStore.save(document(mark: 5), as: "Mine"))
+            XCTAssertEqual(try files(dir), ["Mine.fourfold"])
+            XCTAssertEqual(PresetStore.load("Mine")?.activeScene, 5)
+        }
+    }
+
+    func testAnOldPresetIsListedAndLoadedAndTheFileIsLeftAlone() throws {
+        try inScratchFolder { dir in
+            let bytes = try XCTUnwrap(PresetStore.encode(document(mark: 7)))
+            try bytes.write(to: dir.appendingPathComponent("Old.8x8"))
+            try Data("x".utf8).write(to: dir.appendingPathComponent("notes.txt"))
+            XCTAssertEqual(PresetStore.list(), ["Old"])
+            XCTAssertTrue(PresetStore.exists("Old"), "SAVE over it must still ask first")
+            XCTAssertEqual(PresetStore.load("Old")?.activeScene, 7)
+            XCTAssertEqual(PresetStore.rawData(for: "Old"), bytes)
+            XCTAssertEqual(try files(dir), ["Old.8x8", "notes.txt"], "reading changes nothing on disk")
+        }
+    }
+
+    func testSavingOverAnOldPresetReplacesItsFile() throws {
+        try inScratchFolder { dir in
+            try XCTUnwrap(PresetStore.encode(document(mark: 7))).write(to: dir.appendingPathComponent("Old.8x8"))
+            XCTAssertTrue(PresetStore.save(document(mark: 2), as: "Old"))
+            XCTAssertEqual(try files(dir), ["Old.fourfold"])
+            XCTAssertEqual(PresetStore.load("Old")?.activeScene, 2)
+        }
+    }
+
+    func testAFailedSaveKeepsTheOldPreset() throws {
+        try inScratchFolder { dir in
+            try XCTUnwrap(PresetStore.encode(document(mark: 7))).write(to: dir.appendingPathComponent("Old.8x8"))
+            try FileManager.default.createDirectory(at: dir.appendingPathComponent("Old.fourfold/in the way"), withIntermediateDirectories: true)   // the write cannot replace a full folder
+            XCTAssertFalse(PresetStore.save(document(mark: 2), as: "Old"))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Old.8x8").path))
+        }
+    }
+
+    func testANameUnderBothExtensionsIsOnePreset() throws {
+        try inScratchFolder { dir in
+            try XCTUnwrap(PresetStore.encode(document(mark: 7))).write(to: dir.appendingPathComponent("Both.8x8"))
+            try XCTUnwrap(PresetStore.encode(document(mark: 2))).write(to: dir.appendingPathComponent("Both.fourfold"))
+            XCTAssertEqual(PresetStore.list(), ["Both"])
+            XCTAssertEqual(PresetStore.load("Both")?.activeScene, 2, "the current extension wins")
+            PresetStore.delete("Both")
+            XCTAssertEqual(try files(dir), [], "both go, or the old one would reappear")
+        }
+    }
+
+    func testNamesThatDifferOnlyInCaseKeepOneOrder() throws {
+        try inScratchFolder { dir in
+            for n in ["rig", "Rig", "bass"] { try Data().write(to: dir.appendingPathComponent(n + (n == "rig" ? ".8x8" : ".fourfold"))) }
+            let first = PresetStore.list()
+            XCTAssertEqual(first.first, "bass")
+            for _ in 0..<20 { XCTAssertEqual(PresetStore.list(), first) }
+        }
+    }
+
+    func testMoveAllTakesOldFilesAndSkipsANameTakenUnderEitherExtension() throws {
+        try inScratchFolder { dir in
+            let old = dir.appendingPathComponent("old"), new = dir.appendingPathComponent("new")
+            for d in [old, new] { try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
+            for n in ["a.8x8", "b.8x8", "c.fourfold"] { try Data(n.utf8).write(to: old.appendingPathComponent(n)) }
+            try Data("mine".utf8).write(to: new.appendingPathComponent("b.fourfold"))
+            XCTAssertEqual(PresetStore.moveAll(from: old, to: new), 2)
+            XCTAssertEqual(try files(new), ["a.8x8", "b.fourfold", "c.fourfold"])
+            XCTAssertEqual(try files(old), ["b.8x8"])
+        }
+    }
 }

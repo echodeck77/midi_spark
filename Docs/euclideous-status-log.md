@@ -14065,3 +14065,11 @@ RATCH: the number moved up 2 pt, the bar down 2 (`progressBottom` 3 → 1; the r
 Proofs: `PageLayoutTests.testA13InchViewScalesUpToFillTheViewAndAnElevenInchOneDoesNot`; simulator pictures of 13-inch landscape + portrait and 11-inch;
 full suite 3,268 passed; Release simulator build; `FourfoldTapTests` on the 13-inch simulator 29 passed + the 24 already listed as stale, none new; by
 measured touches on the 13-inch: a riff-grid tap, a half-track ALT VEL drag (115 → 52, as computed), a one-step OFFSET drag and a HITS drag all land.
+
+## PRESET EXTENSION (2026-12-16, branch `feature/preset-extension-fourfold`, cut from `release/0.3.0-11`)
+Presets are saved as `.fourfold` (was `.8x8`, 8x8 State's, visible in the Files app). `.8x8` files of earlier builds are still listed, loaded,
+overwritten and deleted by name; reading never renames or removes one. SAVE over an old preset writes the new file first, then removes the old. A name
+held under both extensions is one preset and the `.fourfold` file wins. Copies of unreadable sessions follow (`UnreadableStateStore` uses
+`PresetStore.ext`); ones already kept are still found, by fingerprint. An OLDER build does not see `.fourfold` files.
+**Proofs:** `PresetStoreTests` (PRESET EXTENSION section), `UnreadableStateTests`, `PresetRoundTripTests`. Device check owed: update over a build with
+saved presets, in the app and in AUM — they are all still there.

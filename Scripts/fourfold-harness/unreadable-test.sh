@@ -44,7 +44,7 @@ xcrun simctl io "$UDID" screenshot "$OUT/unreadable-A.png" >/dev/null 2>&1
 stop
 check "the session file still holds the unreadable document" "$("$OUT/unreadable-archive" read "$STATE")" "$PAYLOAD"
 check "one copy kept" "$(ls "$KEPT" 2>/dev/null | wc -l | tr -d ' ')" "1"
-check "the copy is the document, byte for byte" "$(cat "$KEPT"/*.8x8 2>/dev/null)" "$PAYLOAD"
+check "the copy is the document, byte for byte" "$(cat "$KEPT"/*.fourfold 2>/dev/null)" "$PAYLOAD"
 run; stop                                           # opened again, still untouched
 check "still held after a second launch" "$("$OUT/unreadable-archive" read "$STATE")" "$PAYLOAD"
 check "still one copy (the same session is kept once)" "$(ls "$KEPT" 2>/dev/null | wc -l | tr -d ' ')" "1"
@@ -53,7 +53,7 @@ echo "B  the user then changes something"
 run --state-test-write; stop                        # sets the key root a second after launch
 AFTER=$("$OUT/unreadable-archive" read "$STATE")
 check "the session file is now a readable document" "$(readable "$AFTER")" "yes"
-check "the copy of the old session is still there" "$(cat "$KEPT"/*.8x8 2>/dev/null)" "$PAYLOAD"
+check "the copy of the old session is still there" "$(cat "$KEPT"/*.fourfold 2>/dev/null)" "$PAYLOAD"
 (xcrun simctl launch --console "$UDID" $ID --state-test-read > "$OUT/unreadable-read.log" 2>&1 &); sleep 5; stop
 check "and it comes back on the next launch" "$(grep -ah "^SELFTEST STATE" "$OUT/unreadable-read.log" | head -1)" "SELFTEST STATE: key root after launch = 7"
 
