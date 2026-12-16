@@ -19,12 +19,14 @@ tests, docs or refactors.
 
 ## Check before upload
 - Ableton Link must be off (`sh Scripts/link-switch.sh` says which state it is in).
-- Preset files still use the `.8x8` extension, visible in Files — rename to `.fourfold` first? (open
-  note in `Docs/pending-tasks.md`, RELEASE SETTINGS)
 - Factory presets are stored by hosts as a number: add, drop or reorder them only BEFORE the build
   that first ships them.
 
-## Not yet in a build (on main after 0.3.0 (11))
+## Not yet in a build (on main after 0.3.0 (12))
+
+## 0.3.0 (12) — 2026-12-16, cut from `release/0.3.0-12` (main + the 13-inch layout + the preset rename); NOT uploaded, not on main yet
+- Presets are saved as `.fourfold` files; presets saved by earlier builds (`.8x8`) are still listed and load. A build older than 12 does not
+  see presets saved by this one. (device check owed)
 - Still always dark, with no APPEARANCE setting: the unfinished light mode is in Debug builds only
   (2026-12-16), so nothing about it reaches a release build. (device check owed)
 - A new session's KIT pattern: lane 1 starts at 7 of 7 counted in MISSES (the kit drum on every rest), lane 2 at 3 of 7 in HITS. Saved
