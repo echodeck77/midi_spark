@@ -14102,3 +14102,8 @@ RATCH · CC · DRUM).
   hash only. DRUM PASS CRASH: PICK 1 of 4 with RESET KIT every 2 bars is the table's recipe; it yields a crash every 4 bars — whether
   the 2-bar kit reset is audible there is unchecked.
 - **Preset browser:** the factory list is now 63 rows above YOUR PRESETS in one scrolling list — unchanged code, longer scroll.
+
+## RELEASE 0.3.0 (12) (2026-12-16, branch `release/0.3.0-12`, landed on main; Paul: "It's all good, please push to main then release to testflight")
+main (7ffd5d29) + three branches: `fix/13-inch-layout`, `feature/preset-extension-fourfold`, `feature/presets-41` (63 factory presets). Full suite
+3,281 passed, 0 failed. Release build installed over build 11 on Paul's iPad Pro 11 (M4): session, tape and the plug-in's saved preset still present;
+Paul tried it and reported it good, without itemising. Not seen: a real 13-inch iPad, the size jump when a large AUM window is resized.
