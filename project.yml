@@ -137,11 +137,17 @@ targets:
         # inter-app-audio into that file for Debug (or drop this line) at link-switch time, or Debug loses multicast.
         Debug:
           CODE_SIGN_ENTITLEMENTS: Fourfold/App/FourfoldDebug.entitlements
+          FOURFOLD_UI_STYLE: Automatic
+        # RELEASE IS DARK ONLY (Paul 2026-12-16): light mode is unfinished. Release pins the app dark in its Info.plist (launch screen and system
+        # sheets included) and, in code (`#if DEBUG`), drops the APPEARANCE row and pins the window dark. Debug keeps the setting.
+        Release:
+          FOURFOLD_UI_STYLE: Dark
     info:
       path: Fourfold/App/Info.plist
       properties:
         UILaunchScreen: {}
         CFBundleDisplayName: "Fourfold"
+        UIUserInterfaceStyle: "$(FOURFOLD_UI_STYLE)"   # Dark in Release, Automatic in Debug (see the configs above)
         # Version + build come from MARKETING_VERSION / CURRENT_PROJECT_VERSION above (the AU's hand-maintained plist reads the same two), so the app and the extension cannot disagree.
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"

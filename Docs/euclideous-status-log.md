@@ -14043,3 +14043,14 @@ beginning in the same window, its release, and the hold's solo sweep ended it at
 Proofs: `DrumHoldEngineTests.testTouchGuardWindow`, `testFirstTouchSoundsAtOnceAndTheNextStepPlays`, `testAStepRightAfterTheTouchIsSilentOnce`;
 golden identical (octaves-keep not run); Release alloc audit 0; full suite; iOS build. Not changed: the FILL pop-up's note selectors (their hold begins without a touch note), a
 scrub's later note changes while running (silent until the next step, as before), the VEL (trim) selectors.
+
+## 2026-12-16 — RELEASE IS DARK ONLY: light mode is in Debug builds only (Paul)
+Paul: "remove light mode from the release version and get it on main as soon as you can." Light mode pass 1 is unfinished and main had it
+switched on behind the APPEARANCE row, so the next build cut from main would have shipped it. Now, in the **Release** configuration: the
+settings sheet has no APPEARANCE row (`EuclideousSettingsSheet`, `#if DEBUG`); `FourfoldAppearanceAnchor.apply` (SharedUIHelpers — the ONE place
+that sets the window's style) pins the window dark whatever `fourfold.appearance` holds; the app's Info.plist carries
+`UIUserInterfaceStyle = $(FOURFOLD_UI_STYLE)` — `Dark` in Release, `Automatic` in Debug (project.yml, Fourfold target configs). **Debug** builds
+are unchanged, so the light-mode work and its UI tests (`FourfoldAppearanceTests`, `FourfoldAppearanceCaptureTests`) carry on. The light tokens
+and tables stay compiled in both; nothing was deleted. To ship light mode later: drop the two `#if DEBUG` and the Release `FOURFOLD_UI_STYLE`.
+Proofs: Release device build (Info.plist reads Dark) and Debug iOS build (reads Automatic) both succeed. No engine file changed, so the macOS
+suite was not rerun (it compiles no view). My reading: "release version" = the Release configuration, which is what an archive / TestFlight uses.

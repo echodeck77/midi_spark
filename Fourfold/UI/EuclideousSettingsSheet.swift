@@ -549,6 +549,8 @@ struct EuclideousSettingsSheet: View {
                 segmented([("OFF", 48), ("SUBTLE", 64), ("FULL", 56)], selected: max(0, min(2, pulseLevel))) { i in onSetPulseLevel(i) }
             }
             // LIGHT MODE SPIKE (2026-12-13): a device-wide display preference like STRIKE PULSE — not in a session or a preset, no undo.
+            // RELEASE IS DARK ONLY (Paul 2026-12-16): the row exists in Debug builds only (see `FourfoldAppearanceAnchor`).
+            #if DEBUG
             block(name: "APPEARANCE") {
                 segmented([("DARK", 48), ("LIGHT", 56), ("SYSTEM", 64)], selected: max(0, min(2, appearanceRaw))) { i in appearanceRaw = i }
             }
@@ -557,6 +559,7 @@ struct EuclideousSettingsSheet: View {
             .accessibilityValue((FourfoldAppearance(rawValue: appearanceRaw) ?? .dark).name)
             .accessibilityAddTraits(.isButton)
             .accessibilityAdjustableAction { _ in appearanceRaw = (appearanceRaw + 1) % 3 }
+            #endif
         }
     }
 

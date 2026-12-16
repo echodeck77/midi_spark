@@ -161,8 +161,15 @@ struct FourfoldAppearanceAnchor: UIViewRepresentable {
         var raw = FourfoldAppearance.dark.rawValue { didSet { apply() } }
         override func didMoveToWindow() { super.didMoveToWindow(); apply() }
         func apply() {
+            // RELEASE IS DARK ONLY (Paul 2026-12-16): light mode is unfinished, so a Release build pins the window dark whatever is stored;
+            // Debug builds keep the APPEARANCE setting for the work in progress. The settings row and the app's Info.plist follow the same split.
+            #if !DEBUG
+            if let w = window, w.overrideUserInterfaceStyle != .dark { w.overrideUserInterfaceStyle = .dark }
+            return
+            #else
             let style: UIUserInterfaceStyle = raw == FourfoldAppearance.light.rawValue ? .light : (raw == FourfoldAppearance.system.rawValue ? .unspecified : .dark)
             if let w = window, w.overrideUserInterfaceStyle != style { w.overrideUserInterfaceStyle = style }
+            #endif
         }
     }
     func makeUIView(context: Context) -> Anchor { let v = Anchor(); v.isUserInteractionEnabled = false; v.raw = raw; return v }

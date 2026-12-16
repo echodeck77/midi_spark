@@ -2965,6 +2965,7 @@
 				CODE_SIGN_ENTITLEMENTS = Fourfold/App/FourfoldDebug.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 11;
+				FOURFOLD_UI_STYLE = Automatic;
 				INFOPLIST_FILE = Fourfold/App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -3107,6 +3108,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 11;
+				FOURFOLD_UI_STYLE = Dark;
 				INFOPLIST_FILE = Fourfold/App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
