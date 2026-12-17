@@ -14119,3 +14119,5 @@ Spec `ferry-scenes-capture.md`; Paul's decisions and the differences from the sp
 - **When** is decided by `FourfoldSceneDirector` (pure, ~30 Hz); the render thread only has to be handed the box before the line. REVERT also needs no finger down and no edit on its way.
 - **Undo:** captures, loads and preset loads carry `sceneStep`; a revert rewrites the steps back to the nearest one (`fourfoldSceneRewriteHistory`).
 - **Found on the way:** the bottom-right panel never dimmed in random mode (only in lock mode); the ferry assumed it did. Paul: SCENES alone dims there.
+- **Proofs:** full suite 3,314 passed, 0 failed; the sound oracle run on main and on the branch is byte-identical (132 event lists, and OCTAVES KEEP); Release allocation audit 0 over 104 documents, one of them
+  landing 16 scenes; `FourfoldScenesUITests` 3 of 3 on the iPad Pro 11 simulator. Debug build installed on Paul's iPad Pro 11 (M4) 2026-12-17. Not proven: how it feels and sounds (device-debt file).
