@@ -14163,4 +14163,5 @@ Two independent reviewers, then each finding checked. Dev builds only, except th
 - **A NOW tap just before the host loops** hung; a landing prepared before a stop, loop or seek counted from the wrong place. Prepared landings carry the transport's run (`Router.sceneRun`) and are prepared again after a jump.
 - **Undo** of a scene that landed with the window closed now takes all of it back. A second tap right after a landing, and a NOW reached late, count the chords from what really played.
 - With no landing the position is again the pre-scenes arithmetic exactly, also before beat 0.
-- **Proofs so far:** every case has a test; the two real-app ones (`FourfoldScenesUITests`) were seen to fail with the old behaviour put back. PROOFS-HERE
+- **Proofs:** every case has a test; the two real-app ones (`FourfoldScenesUITests`) were seen to fail with the old behaviour put back.
+  Full suite 3,309 passed, 0 failed; golden and 132 event lists byte-identical to main (OCTAVES KEEP not compared); Release `--alloc` 0 over 103 documents, 16 landings; `FourfoldScenesUITests` 6 of 6 on the iPad Pro 11 simulator; Release build compiles. Not proven: how it sounds in AUM.
