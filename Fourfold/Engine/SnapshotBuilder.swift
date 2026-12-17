@@ -22,7 +22,8 @@ enum SnapshotBuilder {
     }
 
     /// `chordDelay`: POOL OUTPUTS §2.1 — false (the shipped `chordDelayEnabled`) bakes every lane's chord delay as nil, so the engine applies none; tests of the dormant DELAY CHORD path pass true.
-    static func build(from doc: PluginState, generation: UInt64 = 0, hues: [String: UInt32] = [:], restartBarBeats: Double = 4, chordDelay canonOn: Bool = chordDelayEnabled) -> SnapshotBox {
+    static func build(from doc: PluginState, generation: UInt64 = 0, hues: [String: UInt32] = [:], restartBarBeats: Double = 4, chordDelay canonOn: Bool = chordDelayEnabled,
+                      sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0) -> SnapshotBox {
         let scene = doc.activeSceneState   // MULTI-SCENE: bounds-safe active scene (never an out-of-range crash)
 
         // ---- machines: resolve each Machine's single (A) param bag + its ON assignments (the A/B morph layer was
@@ -149,9 +150,13 @@ enum SnapshotBuilder {
                     // RESTART UNITS (2026-11-04): the lanes' restart schedule — simulated here (memoised on its inputs), read by the Router and the page alike. Built from the lines the Router will read (`sc.procs[0].euclidLines`), the host's bar length and the default step.
                     sc.procs[0].restartSchedule = euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
                                                                               riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8,
-                                                                              allChain: doc.allChainResolved)   // RESETS V3 §1.7: ALL folds into the schedule (empty ⇒ byte-identical)
+                                                                              allChain: doc.allChainResolved, startBeat: sceneStartBeat)   // RESETS V3 §1.7: ALL folds into the schedule (empty ⇒ byte-identical)
                     // RESETS V3 §1.6: the chord grid reads a NO-ALL schedule so ALL never advances it. When ALL is empty it IS the schedule above (same memo entry — no second build); set ⇒ one extra main-thread build.
-                    sc.procs[0].restartScheduleNoAll = doc.allChainResolved.isEmpty ? sc.procs[0].restartSchedule
+                    // SCENES §2.6/§2.7: with a start point in force, the schedule without it rides along (the chord grids' full schedule, and the lanes' own once the start point dies). No start point ⇒ no second build.
+                    sc.procs[0].restartScheduleNoStart = sceneStartBeat <= 0 ? nil
+                        : euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
+                                                       riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: doc.allChainResolved)
+                    sc.procs[0].restartScheduleNoAll = doc.allChainResolved.isEmpty ? (sc.procs[0].restartScheduleNoStart ?? sc.procs[0].restartSchedule)
                         : euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
                                                        riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: [])
                     sc.procs[0].euclideousGateGrid = euclideousVelocityGridSnap(doc.gateGridResolved)   // GATE TAB §1.1
@@ -312,7 +317,7 @@ enum SnapshotBuilder {
                            busEnabledMask: 0xFF,   // every part is always on (the per-output enable was an emitter toggle, retired 2026-10-26)
                            ignoreAllNotesOff: doc.ignoreAllNotesOffResolved,
                            rowStepBeats: rowStepBeats, rowLen: rowLenResolved, rowLaneMask: rowLaneResolved,
-                           rowLaunchAnchor: rowLaunchAnchorResolved)
+                           rowLaunchAnchor: rowLaunchAnchorResolved, sceneToken: sceneToken, sceneStartBeat: sceneStartBeat, sceneStartToken: sceneStartToken)
     }
 
     // Map document params → flat indices. `fallback` = A-state for sparse-B inheritance.

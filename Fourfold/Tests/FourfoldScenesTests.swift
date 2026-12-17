@@ -1,0 +1,229 @@
+import XCTest
+
+/// SCENES capture tab (ferry 2026-12-17, `Docs/ferry-scenes-capture.md`) — the pure half: the field table, capture / load / edited, undo and the landing director. The render half is `FourfoldScenesRouterTests`. § and test numbers are the ferry's.
+final class FourfoldScenesTests: XCTestCase {
+    // MARK: fixtures
+    static func fresh() -> PluginState {
+        var d = PluginState.makeInit(); d.euclideousLines = d.euclideousLinesResolved
+        d.normalizeSourcesAtLoad(); d.normalizeKitFollowsAtLoad()
+        return d
+    }
+    /// Every session-level scene field away from its default, and four lanes that differ from a fresh session's.
+    static func busy() -> PluginState {
+        var d = fresh()
+        var lines = d.euclideousLinesResolved
+        for i in lines.indices {
+            lines[i].steps = 11 + i; lines[i].pulses = 4 + i; lines[i].rate = i % 2 == 0 ? .r1_16 : .r1_8
+            lines[i].riffOn = i != 1; lines[i].notesOn = i == 1; lines[i].riffOutMask = 0b1010; lines[i].notesOutMask = 0b0110
+            lines[i].drumNote = UInt8(50 + i); lines[i].drumPadXValue = 2; lines[i].drumPadYValue = 3; lines[i].fillOn = true; lines[i].altMainCount = 5
+            lines[i].riffGateLong = .s16; lines[i].riffVelLevel = 61; lines[i].restartRhythmBars = [2, 1]; lines[i].poolSrcMask = 0b01010; lines[i].midiMode = .replace
+        }
+        d.euclideousLines = lines
+        var riff = EuclideousRiff(); riff.ranks = [8, 7, 6, 5, 4, 3, 2, 1]
+        d.euclideousRiff = riff; d.riffs = [riff]; d.activeRiff = 0; d.riffPoly = true; d.polyRiff = EuclideousPolyRiff()
+        d.euclideousGridChance = { var g = EuclideousGridChance(); g.riffRank[2] = 40; return g }()
+        d.velocityGrid = [1, 2, 3, 4, 1, 2, 3, 4]; d.velocityLevels = [4, 3, 2, 1, 4, 3, 2, 1]; d.gateGrid = [1, 1, 2, 2, 3, 3, 4, 4]; d.minNoteMs = 37; d.euclideousAllChain = [4, 2]
+        d.euclideousKeyRoot = 7; d.euclideousKeyType = .dorian
+        d.euclideousOutputMutes = { var m = EuclideousOutputMutes(); m[1].cells16 = 0x0F0F; return m }()
+        d.euclideousEmitterRatchets = { var s = EmitterRatchetSet(); s[0].on = true; return s }()
+        d.euclideousEmitterVelocities = { var s = EmitterVelocitySet(); s[2].on = true; return s }()
+        d.euclideousEmitterCCs = { var s = EmitterCCSet(); s[3].on = true; return s }()
+        d.euclideousSourcePlan = { var p = d.sourcePlanResolved; p.pickNotes = [60, 64, 67]; return p }(); d.euclideousNoteSource = .chords
+        d.defaultKitNotes = [40, 41, 42, 43, 44, 45, 46, 47]; d.defaultKitVel = [Int](90...97).map { UInt8($0) }; d.defaultKitIsCustom = true
+        return d
+    }
+    static func stored(_ s: Any) -> [String: String] {
+        var o: [String: String] = [:]
+        for c in Mirror(reflecting: s).children { if let l = c.label { o[l] = String(describing: c.value) } }
+        return o
+    }
+    private func stored(_ s: Any) -> [String: String] { Self.stored(s) }
+
+    // MARK: 2 — round trip
+    func testSixteenScenesAndTheSettingsSurviveASave() throws {
+        var d = Self.busy()
+        for i in 0..<16 { d.euclideousKeyRoot = i % 12; d.minNoteMs = 5 + i; fourfoldCaptureScene(i, in: &d) }
+        d.fourfoldSceneSwitch = .now; d.fourfoldScenePlayheads = .carry; d.fourfoldSceneRevert = 8; d.fourfoldActiveScene = 5
+        d.scenes[0].swing = 63; d.activeScene = 0
+        let back = try XCTUnwrap(PresetStore.decode(try XCTUnwrap(PresetStore.encode(d))))
+        XCTAssertEqual(back.fourfoldScenes, d.fourfoldScenes); XCTAssertEqual(back.fourfoldSceneSwitch, .now); XCTAssertEqual(back.fourfoldScenePlayheads, .carry)
+        XCTAssertEqual(back.fourfoldSceneRevert, 8); XCTAssertEqual(back.fourfoldActiveScene, 5)
+        XCTAssertEqual(back.scenes[0].swing, 63, "the legacy scenes, which swing is written through, are untouched"); XCTAssertEqual(back.activeScene, 0)
+    }
+    func testAnOldDocumentAndAGarbledBankBothLoad() throws {
+        let plain = try XCTUnwrap(PresetStore.encode(Self.fresh()))
+        XCTAssertFalse(String(decoding: plain, as: UTF8.self).contains("fourfoldScene"), "a document that never used scenes stores nothing")
+        var o = try XCTUnwrap(JSONSerialization.jsonObject(with: plain) as? [String: Any])
+        o["fourfoldScenes"] = [["scene": "nonsense"], 4, [:]]; o["fourfoldSceneSwitch"] = "SOMETIME"
+        let d = try XCTUnwrap(PresetStore.decode(try JSONSerialization.data(withJSONObject: o)))
+        XCTAssertTrue(d.fourfoldScenesResolved.isEmpty); XCTAssertEqual(d.fourfoldSceneSwitchResolved, .bar)
+        XCTAssertEqual(d.fourfoldScenePlayheadsResolved, .restart); XCTAssertEqual(d.fourfoldSceneRevertResolved, 0); XCTAssertNil(d.fourfoldActiveSceneResolved)
+    }
+
+    // MARK: 3 — the field table
+    func testEveryStoredFieldIsInTheTableOnce() {
+        let doc = Set(stored(Self.fresh()).keys)
+        XCTAssertEqual(doc, Set(fourfoldSceneDocumentFields.keys), "a stored field was added or removed: place it in `fourfoldSceneDocumentFields` (missing: \(doc.subtracting(fourfoldSceneDocumentFields.keys)))")
+        XCTAssertTrue(fourfoldSceneLineFieldsKeptLive.isSubset(of: Set(stored(EuclidLine()).keys)))
+    }
+    func testCaptureThenLoadRestoresEverySceneFieldAndNothingElse() {
+        var source = Self.busy(); fourfoldCaptureScene(3, in: &source)
+        var target = Self.fresh()
+        target.fourfoldScenes = source.fourfoldScenes
+        target.riffMaster = false; target.euclideousPartSoloMask = 3; target.busChannels = [9, 9, 9, 9]; target.drumPadLatch = true
+        target.euclideousLines![0].enabled = false
+        let before = stored(target), want = stored(source), plain = stored(Self.fresh())
+        XCTAssertTrue(fourfoldLoadScene(3, in: &target))
+        let after = stored(target)
+        for (f, inScene) in fourfoldSceneDocumentFields where f != "euclideousLines" && f != "fourfoldActiveScene" {
+            if inScene { XCTAssertEqual(after[f], want[f], f); XCTAssertNotEqual(want[f], plain[f], "the fixture leaves \(f) at its default") }
+            else { XCTAssertEqual(after[f], before[f], "\(f) is not a scene field") }
+        }
+        XCTAssertEqual(target.fourfoldActiveScene, 3)
+        for i in 0..<4 {
+            let a = stored(target.euclideousLines![i]), w = stored(source.euclideousLines![i])
+            for f in a.keys where !fourfoldSceneLineFieldsKeptLive.contains(f) { XCTAssertEqual(a[f], w[f], "lane \(i + 1) \(f)") }
+        }
+        XCTAssertEqual(target.euclideousLines![0].enabled, false, "the live lane's own")
+    }
+
+    // MARK: 13 — edited
+    func testEditedFollowsTheSceneFields() {
+        var d = Self.fresh()
+        XCTAssertFalse(fourfoldSceneEdited(document: d), "no active scene")
+        fourfoldCaptureScene(0, in: &d); XCTAssertFalse(fourfoldSceneEdited(document: d), "after a capture")
+        let clean = d
+        let edits: [(String, (inout PluginState) -> Void)] = [
+            ("steps", { $0.euclideousLines![2].steps = 13 }), ("play stack", { $0.euclideousLines![1].notesOn = !$0.euclideousLines![1].notesOnResolved }), ("output", { $0.euclideousLines![0].riffOutMask = 0xF }),
+            ("key", { $0.euclideousKeyRoot = 5 }), ("velocity grid", { $0.velocityLevels = [1, 1, 1, 1, 1, 1, 1, 1] }), ("min note", { $0.minNoteMs = 99 }), ("ALL", { $0.euclideousAllChain = [3] }),
+            ("ratchet", { $0.euclideousEmitterRatchets = { var s = EmitterRatchetSet(); s[1].on = true; return s }() }), ("pick", { var p = $0.sourcePlanResolved; p.pickNotes = [61]; $0.euclideousSourcePlan = p }),
+            ("pad", { $0.euclideousLines![3].drumPadXValue = 1 }), ("default kit", { $0.defaultKitVel = [1, 2, 3, 4, 5, 6, 7, 8] })]
+        for (name, edit) in edits {
+            var e = clean; edit(&e)
+            XCTAssertTrue(fourfoldSceneEdited(document: e), name)
+            fourfoldLoadScene(0, in: &e); XCTAssertFalse(fourfoldSceneEdited(document: e), "\(name): after a load")
+        }
+        for (name, edit) in [("master", { $0.stackMaster = false }), ("solo", { $0.euclideousPartSoloMask = 1 }), ("channel", { $0.busChannels = [5, 5, 5, 5] })] as [(String, (inout PluginState) -> Void)] {
+            var e = clean; edit(&e); XCTAssertFalse(fourfoldSceneEdited(document: e), "\(name) is not a scene field")
+        }
+    }
+    func testALockedLaneKeepsItsHeldFieldsAndIsNotEdited() {
+        var d = Self.busy(); fourfoldCaptureScene(0, in: &d)
+        d.euclideousLines![1].steps = 5; d.euclideousLines![1].riffVelLevel = 12
+        d.euclideousLocks = (0..<4).map { $0 == 1 ? .locking(d.euclideousLines![1], grid: .bar1) : EuclideousLaneLock(on: nil, grid: nil, state: nil) }
+        XCTAssertTrue(fourfoldSceneEdited(document: d), "the velocity level is not one LOCK holds")
+        fourfoldLoadScene(0, in: &d)
+        XCTAssertEqual(d.euclideousLines![1].steps, 5, "§2.9: the lock wins"); XCTAssertEqual(d.euclideousLines![1].riffVelLevel, 61)
+        XCTAssertFalse(fourfoldSceneEdited(document: d))
+    }
+
+    // MARK: 12 — undo after a revert
+    private func snap(_ d: PluginState) -> EuclideousUndoSnapshot {
+        EuclideousUndoSnapshot(lines: d.euclideousLinesResolved, riff: d.euclideousRiffResolved, resetSpanBars: 0, keyRoot: d.euclideousKeyRootResolved, keyType: d.euclideousKeyTypeResolved,
+                               chordSets: d.euclideousChordSetsResolved, activeChordSet: d.activeChordSetResolved, noteSource: d.euclideousNoteSourceResolved, sourcePlan: d.euclideousSourcePlan,
+                               riffs: d.riffsResolved, activeRiff: d.activeRiffResolved, lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(),
+                               emitterRatchets: d.euclideousEmitterRatchetsResolved, emitterVelocities: d.euclideousEmitterVelocitiesResolved, emitterCCs: d.euclideousEmitterCCsResolved, outputMutes: d.euclideousOutputMutesResolved,
+                               riffPoly: d.riffPolyResolved, polyRiff: d.polyRiff, stackMaster: d.stackMasterResolved, gridChance: d.euclideousGridChanceResolved, gateGrid: d.gateGridResolved, minNoteMs: d.minNoteMsResolved,
+                               velocityGrid: d.velocityGridResolved, allChain: d.allChainResolved)
+    }
+    func testARevertDropsSceneOnlyStepsAndCleansTheRest() {
+        var d = Self.fresh(); fourfoldCaptureScene(0, in: &d)
+        let scene = d.fourfoldScenesResolved[0]!
+        var marked = snap(d); marked.sceneStep = FourfoldSceneStep(document: d, preset: false)
+        let older = { () -> EuclideousUndoSnapshot in var s = snap(d); s.keyRoot = 11; return s }()
+        var past = [older, marked]
+        past.append(snap(d)); d.euclideousKeyRoot = 3                     // a scene edit
+        past.append(snap(d)); d.stackMaster = false                       // not a scene edit
+        past.append(snap(d)); d.euclideousLines![0].steps = 9             // a scene edit
+        let (p, f) = fourfoldSceneRewriteHistory(past: past, future: [], current: snap(d), scene: scene)
+        XCTAssertEqual(f, [])
+        XCTAssertEqual(p.count, 3, "the two older steps and the master's")
+        XCTAssertEqual(p[0], older); XCTAssertEqual(p[1], marked, "the capture's step is left exactly as it was")
+        XCTAssertEqual(p[2].stackMaster, true); XCTAssertEqual(p[2].keyRoot, 0, "the reverted key does not come back"); XCTAssertEqual(p[2].lines, scene.lines)
+    }
+    func testARevertStopsAtALoadInTheRedoStack() {
+        var d = Self.fresh(); fourfoldCaptureScene(0, in: &d)
+        let scene = d.fourfoldScenesResolved[0]!
+        var loaded = snap(Self.busy()); loaded.sceneStep = FourfoldSceneStep(document: Self.busy(), preset: false)
+        var edit = snap(d); edit.keyRoot = 9
+        d.euclideousKeyRoot = 2
+        let (p, f) = fourfoldSceneRewriteHistory(past: [], future: [loaded, edit], current: snap(d), scene: scene)
+        XCTAssertEqual(p, []); XCTAssertEqual(f, [loaded], "the reverted redo edit goes; the load stays whole")
+    }
+    func testAPresetStepPutsTheSlotsAndSettingsBack() {
+        var d = Self.busy(); fourfoldCaptureScene(2, in: &d); d.fourfoldSceneRevert = 4; d.fourfoldSceneSwitch = .now
+        let step = FourfoldSceneStep(document: d, preset: true)
+        var other = Self.fresh(); step.apply(to: &other)
+        XCTAssertEqual(other.fourfoldScenes, d.fourfoldScenes); XCTAssertEqual(other.fourfoldActiveScene, 2); XCTAssertEqual(other.fourfoldSceneRevert, 4); XCTAssertEqual(other.fourfoldSceneSwitch, .now); XCTAssertEqual(other.defaultKitNotes, d.defaultKitNotes)
+        var kept = Self.fresh(); kept.fourfoldSceneRevert = 8
+        FourfoldSceneStep(document: d, preset: false).apply(to: &kept)
+        XCTAssertEqual(kept.fourfoldSceneRevert, 8, "§4.4: the settings are no part of a capture's or a load's step")
+    }
+
+    // MARK: 5, 9, 11, 14 — the director
+    private typealias Dir = FourfoldSceneDirector
+    private func clock(_ b: Double, bar: Double = 4, running: Bool = true) -> Dir.Clock { Dir.Clock(beat: b, barBeats: bar, tempo: 120, running: running) }
+    private func page(edited: Bool = false, held: Bool = false, settled: Bool = true, rev: UInt32 = 1, bars: Int = 0, paused: Bool = false, landed: UInt64 = 0) -> Dir.Page {
+        Dir.Page(active: 0, edited: edited, held: held, settled: settled, rev: rev, revertBars: bars, paused: paused, landedToken: landed)
+    }
+    private func line(_ a: Dir.Action) -> Double? { if case .stage(let s) = a { return s.landingBeat }; return nil }
+    func testTapsQueueReplaceCancelAndApply() {
+        var d = Dir()
+        XCTAssertEqual(line(d.tap(slot: 1, sw: .bar, clock: clock(5.2), rev: 1)), 8, "the next bar line"); XCTAssertEqual(d.queued, 1)
+        XCTAssertEqual(line(d.tap(slot: 2, sw: .bar, clock: clock(5.4), rev: 1)), 8); XCTAssertEqual(d.queued, 2, "another slot replaces it")
+        XCTAssertEqual(d.tap(slot: 2, sw: .bar, clock: clock(5.5), rev: 1), .clear); XCTAssertNil(d.queued, "the same slot cancels it")
+        XCTAssertEqual(line(d.tap(slot: 2, sw: .bar, clock: clock(7.95), rev: 1)), 12, "inside the margin: the line after")
+        XCTAssertEqual(d.tick(clock: clock(8, running: false), page: page()), .applyNow(slot: 2), "the transport stopped: BAR is NOW")
+        XCTAssertEqual(d.tap(slot: 3, sw: .bar, clock: clock(0, running: false), rev: 1), .applyNow(slot: 3)); XCTAssertNil(d.queued)
+        let now = d.tap(slot: 4, sw: .now, clock: clock(5), rev: 1)
+        XCTAssertEqual(line(now)!, 5 + EuclideousLockMargin.beats(tempo: 120), accuracy: 1e-9)
+    }
+    func testAQueuedLoadFollowsTheClockAndCommits() {
+        var d = Dir()
+        guard case .stage(let s) = d.tap(slot: 1, sw: .bar, clock: clock(13), rev: 1) else { return XCTFail() }
+        XCTAssertEqual(s.landingBeat, 16)
+        XCTAssertEqual(d.tick(clock: clock(14), page: page(paused: true)), .none, "§2.10: random or lock mode does not stop a queued scene")
+        XCTAssertEqual(line(d.tick(clock: clock(0.1), page: page())), 4, "the host looped: its next bar line")
+        XCTAssertEqual(line(d.tick(clock: clock(1), page: page(rev: 2))), 4, "an edit outside the scene is carried")
+        let st = d.staged!
+        XCTAssertEqual(d.tick(clock: clock(4.02), page: page(rev: 2, landed: st.token)), .commit(st)); XCTAssertNil(d.queued); XCTAssertNil(d.staged)
+    }
+    func testRevertLinesMatchLocks() {
+        for bars in [1, 2, 4, 8] { for bar in [3.0, 4.0, 7.0] {
+            let grid = EuclideousLockGrid(rawValue: bars)!
+            var b = 0.3
+            while b < bar * 20 {
+                var d = Dir()
+                let want = euclideousLockNextLine(grid: grid, beat: b, barBeats: bar, marginBeats: 0)
+                let got = line(d.tick(clock: clock(b, bar: bar), page: page(edited: true, bars: bars)))
+                if want - b > clock(b).marginBeats { XCTAssertEqual(got, want, "\(bars) bars of \(bar) at \(b)") } else { XCTAssertNil(got, "too close to the line to make it") }
+                b += bar * 0.77
+            }
+        } }
+    }
+    func testAHeldFingerDelaysARevertToTheNextBarLine() {
+        var d = Dir()
+        XCTAssertEqual(line(d.tick(clock: clock(14), page: page(edited: true, bars: 4))), 16)
+        XCTAssertEqual(d.tick(clock: clock(15), page: page(edited: true, held: true, bars: 4)), .clear, "a finger goes down")
+        XCTAssertEqual(d.tick(clock: clock(16.1), page: page(edited: true, held: true, bars: 4)), .none)
+        XCTAssertEqual(line(d.tick(clock: clock(17), page: page(edited: true, rev: 5, bars: 4))), 20, "the first bar line after the lift, not the next 4-bar line")
+        let st = d.staged!
+        XCTAssertEqual(d.tick(clock: clock(20.01), page: page(edited: true, rev: 5, bars: 4, landed: st.token)), .commit(st))
+        XCTAssertEqual(line(d.tick(clock: clock(21), page: page(edited: true, rev: 6, bars: 4))), 32, "…and the grid is LOCK's again")
+    }
+    func testRevertStaysOutOfTheWay() {
+        var d = Dir()
+        XCTAssertEqual(d.tick(clock: clock(1), page: page(edited: false, bars: 1)), .none, "nothing edited, nothing staged")
+        XCTAssertEqual(d.tick(clock: clock(1), page: page(edited: true, bars: 0)), .none, "OFF")
+        XCTAssertEqual(d.tick(clock: clock(1, running: false), page: page(edited: true, bars: 1)), .none, "stopped")
+        XCTAssertEqual(line(d.tick(clock: clock(1), page: page(edited: true, bars: 1))), 4)
+        XCTAssertEqual(d.tick(clock: clock(2), page: page(edited: true, bars: 1, paused: true)), .clear, "random mode, lock mode or Compact")
+        XCTAssertEqual(d.tick(clock: clock(4.5), page: page(edited: true, bars: 2, paused: true)), .none)
+        XCTAssertEqual(line(d.tick(clock: clock(9), page: page(edited: true, bars: 2))), 16, "resumes at the next revert line")
+        XCTAssertEqual(d.tick(clock: clock(9.5), page: page(edited: true, bars: 4)), .none, "the same line: still staged"); XCTAssertEqual(line(d.tick(clock: clock(9.6), page: page(edited: true, bars: 1))), 12, "§3.7: a new grid from its next line")
+    }
+    func testRevertValuesAndTheCountdown() {
+        XCTAssertEqual([0, 1, 2, 4, 8].map(fourfoldSceneRevertNext), [1, 2, 4, 8, 0])
+        XCTAssertEqual(fourfoldSceneRevertProgress(beat: 18, barBeats: 4, bars: 2)!, 0.25, accuracy: 1e-9); XCTAssertNil(fourfoldSceneRevertProgress(beat: 3, barBeats: 4, bars: 0))
+    }
+}

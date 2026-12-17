@@ -540,6 +540,8 @@ struct SnapParams {
     var euclideousVelocityGrid: SIMD8<UInt8> = euclideousVelocityGridSnap(euclideousVelocityGridDefault)
     // RESETS V3 §1.6 (2026-11-24): the restart schedule built WITHOUT the ALL reset — what the chord grid's LOOP/RIFF advance reads so ALL never advances it (insulated by default). Equal to `restartSchedule` when `allChain` is empty (no second build), so every ALL-empty document is unchanged. (The per-grid "Honour restarts" toggle, when it ships, will point the grid at `restartSchedule` instead.)
     var restartScheduleNoAll: EuclideousRestartScheduleSet? = nil
+    /// SCENES §2.6 / §2.7: the same schedule without the stored start point — what the chord grids read, and what every lane falls back to the moment the start point dies (stop, loop, seek). nil ⇒ there is no start point and `restartSchedule` is it.
+    var restartScheduleNoStart: EuclideousRestartScheduleSet? = nil
     // POLY RIFF (2026-10-29): the page-level POLY riff and its mode flag, gated to `Snap.euclideousRow` — fixed-size flat arrays, only ever READ on the render thread. `on` false (the default) ⇒ the Router takes its MONO path, bit for bit.
     var polyRiff: PolyRiffSnap = PolyRiffSnap()
     // EMITTER RATCHET (2026-10-28): the page-level output ratchets, gated to `Snap.euclideousRow`; all OFF (the default) ⇒ the Router's output is unchanged, bit for bit.
@@ -686,13 +688,19 @@ final class SnapshotBox {
     let rowStep: [Double]            // RESOLVED per-row step (always Snap.rows long; falls back to `stepBeats`) — what the render reads
     let rowLength: [Int]             // RESOLVED per-row loop length (always Snap.rows long; falls back to Snap.cols) — what the render reads
     let rowLaunchAnchor: [Double]    // PLAY-FERRY LAUNCH (Paul 2026-09-09): per-row launch phase anchor in beats. 0 ⇒ no anchor (transport-locked = today, byte-identical).
+    /// SCENES (2026-12-17) §2.3: the newest landing this box's document already contains. The render thread keeps playing a landed scene's own box until a box with its token (or a later one) arrives.
+    let sceneToken: UInt64
+    /// SCENES §2.6: the stored start point — every lane's rhythm and melody count from its first step at or after this musical beat — and the landing that set it (0 = none). Runtime only, never in the document.
+    let sceneStartBeat: Double
+    let sceneStartToken: UInt64
     let rowLaneMask: [UInt16]         // PER-ROW LAP (Paul 2026-08-19): per-row column-loop mask; empty ⇒ use the EPHEMERAL global lap (laneMask) for every row. Non-empty (count Snap.rows) ⇒ each row reads its own.
 
     init(generation: UInt64, stepBeats: Double, swing: Double,
          machines: [SnapMachine], cells: [SnapCell], busChannels: [UInt8], busEnabledMask: UInt8 = 0xFF,
          ignoreAllNotesOff: Bool = true,
          rowStepBeats: [Double] = [], rowLen: [Int] = [], rowLaneMask: [UInt16] = [],
-         rowLaunchAnchor: [Double] = []) {
+         rowLaunchAnchor: [Double] = [], sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0) {
+        self.sceneToken = sceneToken; self.sceneStartBeat = sceneStartBeat; self.sceneStartToken = sceneStartToken
         self.rowLaneMask = rowLaneMask
         self.generation = generation
         self.stepBeats = stepBeats
@@ -718,6 +726,32 @@ final class SnapshotBox {
         guard cell.machineIndex >= 0, Int(cell.machineIndex) < machines.count else { return nil }
         return String(describing: machines[Int(cell.machineIndex)].a.euclidLines) + "|" + String(describing: cell.procs.first?.emitterRatchets)   // EMITTER RATCHET (2026-10-28): the four output ratchets live in procs[0] too
     }
+}
+
+// MARK: - SCENES (2026-12-17) §2.3 — a scene prepared off the render thread
+
+/// One prepared landing: a whole snapshot with the scene in it, and the line it lands on. Immutable; handed over by `SnapshotStore.stage` (an atomic pointer swap, like the live box).
+final class FourfoldStagedScene {
+    let token: UInt64
+    let box: SnapshotBox
+    /// The MUSICAL beat it lands on (the space LOCK's lines and the restart schedule are in).
+    let landingBeat: Double
+    /// NOW: if the line is already past when the render thread looks, land at once. Otherwise a missed line is left for the page to prepare again.
+    let lateOK: Bool
+    /// REVERT: land only if nothing is held and no edit is on its way (`rev` is still the live revision).
+    let conditional: Bool
+    let rev: UInt32
+    /// Bit i: lane i counts its steps afresh from the line (RESTART, or its step length changes), so the old step numbers mean nothing.
+    let freshLanes: UInt8
+    init(token: UInt64, box: SnapshotBox, landingBeat: Double, lateOK: Bool, conditional: Bool, rev: UInt32, freshLanes: UInt8) {
+        self.token = token; self.box = box; self.landingBeat = landingBeat; self.lateOK = lateOK; self.conditional = conditional; self.rev = rev; self.freshLanes = freshLanes
+    }
+}
+/// The page's live word for REVERT (§3.4): bit 32 = a finger is holding it off, low 32 bits = the document revision. Plain main-writes / render-reads, like `EuclideousLockLive`.
+enum FourfoldSceneLive {
+    static func word(held: Bool, rev: UInt32) -> UInt64 { (held ? 1 << 32 : 0) | UInt64(rev) }
+    @inline(__always) static func held(_ w: UInt64) -> Bool { w & (1 << 32) != 0 }
+    @inline(__always) static func rev(_ w: UInt64) -> UInt32 { UInt32(truncatingIfNeeded: w) }
 }
 
 // MARK: - Macro modulation (the offset applier — base ⊕ Σ value×delta, clamped)

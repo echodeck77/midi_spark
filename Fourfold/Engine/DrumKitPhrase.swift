@@ -112,6 +112,7 @@ extension EuclideousLaneRestartChains {
             return s.segmentSumBefore(tick: m, g: g)
         }
         let rh = schedule.map { $0.data.hitsViaClosedForm ? $0.data.closedRhythm : rhythm } ?? rhythm
+        let m = m - startTick   // SCENES §2.6: the closed form counts from the stored start point (0 ⇒ unchanged)
         guard !rh.isFree, sub > 0, barBeats > 0 else { return g(max(0, m)) }
         let cycleBeats = Double(rh.total) * barBeats
         let cycleTicks = euclideousOriginTick(cycleBeats, sub: sub)

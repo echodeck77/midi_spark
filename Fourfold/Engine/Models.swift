@@ -5318,6 +5318,14 @@ struct PluginState: Codable, Equatable {
     var thruReceiverResolved: Int { min(3, max(0, thruReceiver ?? 0)) }
 
 
+    // SCENES capture tab (ferry 2026-12-17, dev builds only — `FourfoldScenes.swift`): sixteen captured scenes and the three settings beside them. Additive-Optional; a release build never reads them and writes them back as they came (§0.3).
+    // NOT `scenes` / `activeScene` above: those are 8x8 State's render scenes, which swing is written through.
+    var fourfoldScenes: FourfoldSceneBank? = nil
+    var fourfoldSceneSwitch: FourfoldSceneSwitch? = nil
+    var fourfoldScenePlayheads: FourfoldScenePlayheads? = nil
+    var fourfoldSceneRevert: Int? = nil
+    var fourfoldActiveScene: Int? = nil
+
     // MARK: - MULTI-SCENE (2026-07-27) — the scene strip switches activeScene within one document
 
     static let maxScenes = 16          // the strip's fixed slot count (16 — the scene row sits on its own line below the header)
@@ -5647,6 +5655,8 @@ struct EuclideousUndoSnapshot: Equatable {
     /// UNDO-5 (2026-10-25): lanes' PLAY/STOP are never undoable (§7.3) — EXCEPT across a preset load, which is itself a step and replaces them: only such a step carries the flags it must put back (`nil` = every other step, which
     /// keeps the live flags as always). Captured by `loadPreset` / `loadFactoryPreset`, and re-stamped on the opposite side when that step is undone or redone so ↶ and ↷ both land on the right flags.
     var presetPlay: [EuclideousLanePlay]? = nil
+    /// SCENES (2026-12-17): only a capture, scene load or preset load step carries it (nil = every other step) — the slots, the active scene and what else that step replaced. Re-stamped on the opposite side by ↶ ↷, like `presetPlay`.
+    var sceneStep: FourfoldSceneStep? = nil
 }
 
 /// A lane's two play/stop flags (the lane's own and its mask's) — what `EuclideousUndoSnapshot.presetPlay` carries.
@@ -5742,6 +5752,9 @@ struct UndoStack<T: Equatable>: Equatable {
         stashedFuture = nil
         return true
     }
+
+    /// SCENES §3.6: replace both sides at once (a landed revert). Any open run ends.
+    mutating func rewrite(past p: [T], future f: [T]) { past = p; future = f; lastKey = nil; stashedFuture = nil }
 
     /// Returns the value to restore (and stashes `current` for redo), or nil if there is nothing to undo.
     mutating func undo(current: T) -> T? {

@@ -136,6 +136,11 @@ final class Kernel {
     func drumLiveVelPacked() -> (vel: UInt64, kitNotes: UInt32, notes: UInt64, strikes: UInt64) { (router.drumLiveVel, router.drumLiveKitNotes, router.liveNotes, router.liveStrikeSeq) }   // VELOCITY GRID §3.2: + every part's last note   // DRUM VELOCITY TAB §2.6   // VELOCITY tab (2026-11-03): each output's velocity-pattern index for the strip's current slot
     func drumLiveGatePacked() -> UInt64 { router.drumLiveGate }   // GATE TAB §2.6: each part's last sent length (stop index + 1, 20 = NEXT)
     func emitterCCValuePacked() -> UInt32 { router.ccValueLive }   // CC tab (Nov 2026): each output's current CC value for the trace (0xFF = none)
+    /// SCENES §3.4: the page's live word for REVERT — a finger holding it off, and the document revision (`FourfoldSceneLive`).
+    private var sceneLive: UInt64 = 0
+    func setSceneLive(held: Bool, rev: UInt32) { sceneLive = FourfoldSceneLive.word(held: held, rev: rev) }
+    func sceneLandedToken() -> UInt64 { router.sceneLandedToken }
+    func sceneStartDeadToken() -> UInt64 { router.sceneStartDeadToken }
     func euclideousAllNotesOffRequest() { euclideousAllNotesOffRequested = true }
     // MULTI-SCENE: a clean one-shot voice flush on a scene SWITCH — closes the old scene's sounding notes so
     // the new scene starts clean (a generation change alone doesn't flush). Distinct from panic (not hang-logged).
@@ -603,7 +608,7 @@ final class Kernel {
         // the Router can date each note-on for the page's "HIT lane step t" line. Debug builds only; two scalar writes.
         router.debugWindowHostSeconds = timestamp.pointee.mFlags.contains(.hostTimeValid) ? debugHostSeconds(timestamp.pointee.mHostTime) : 0
         #endif
-        router.process(box: box, pool: pool,
+        router.processScenes(staged: store?.acquireStaged(), sceneLive: sceneLive, box: box, pool: pool,
                         playing: rPlaying, beatPos: rBeat, tempo: tempo, beatsPerBar: beatsPerBar,
                         sampleRate: sampleRate,
                         timestampSample: sampleTimeNow,

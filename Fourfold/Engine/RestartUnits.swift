@@ -105,6 +105,7 @@ func euclideousLaneRestartChains(line: EuclidLine, lane: Int, barBeats: Double, 
                                         barBeats: barBeats, lapBeats: lapBeats)
     }
     c.schedule = euclideousAttachedSchedule(scheduleSet, lane: lane, barBeats: barBeats)
+    if let o = scheduleSet?.sceneOrigin(lane: lane) { c.barBeats = barBeats; c.lapBeats = lapBeats; c.startBeat = o.beat; c.startTick = o.tick }   // SCENES §2.6
     return c
 }
 

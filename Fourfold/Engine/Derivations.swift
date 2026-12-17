@@ -7232,58 +7232,62 @@ struct EuclideousLaneRestartChains: Equatable {
     /// RESTART UNITS (2026-11-04): the lane's simulated schedule — when set (and its window covers the beat), EVERY restart reader below answers from it; `rhythm` / `melody` are then the closed-form reference chains (the units
     /// they can express), which the readers fall back to when there is no schedule (a test, an ANSWER-engaged lane, a window that has not reached the beat yet).
     var schedule: EuclideousLaneSchedule? = nil
+    /// SCENES (2026-12-17) §2.6: the lane's own origin under a stored start point (0 = none). The schedule carries it exactly; these are for the closed forms, which then count from it instead of beat 0.
+    var startBeat: Double = 0
+    var startTick: Int64 = 0
     static let off = EuclideousLaneRestartChains()
-    var isActive: Bool { schedule.map { $0.rhythmRestarts || $0.melodyRestarts } ?? (!rhythm.isFree || !melody.isFree) }
+    var isActive: Bool { schedule.map { $0.rhythmRestarts || $0.melodyRestarts } ?? (!rhythm.isFree || !melody.isFree || startBeat > 0) }
 }
 // ── §5.1 the readers: ONE formula for every consumer. A schedule answers when it covers the beat; otherwise the closed forms (the reference) do.
 extension EuclideousLaneRestartChains {
     @inline(__always) private func sched(_ beat: Double) -> EuclideousLaneSchedule? { if let s = schedule, s.covers(beat) { return s }; return nil }
-    var hasRhythmRestarts: Bool { schedule?.rhythmRestarts ?? !rhythm.isFree }
+    @inline(__always) private func loc(_ beat: Double) -> Double { startBeat > 0 ? max(0, beat - startBeat) : beat }   // closed forms: beats since the start point
+    var hasRhythmRestarts: Bool { schedule?.rhythmRestarts ?? (!rhythm.isFree || startBeat > 0) }
     /// Does the lane's melody ever restart (a chain, or WITH RHYTHM)? — what a TIE run ends on, and what the POLY scan looks for.
-    var hasMelodyRestarts: Bool { schedule?.melodyRestarts ?? !melody.isFree }
+    var hasMelodyRestarts: Bool { schedule?.melodyRestarts ?? (!melody.isFree || startBeat > 0) }
     /// A MELODY chain of exactly [1] on the lane's own passes — the old LOCK: every pass restarts the riff (FX NOTE counts laps there).
     var melodyEveryPass: Bool { schedule?.melodyEveryPass ?? melody.isSingleLink1 }
     func rhythmOriginBeat(_ beat: Double) -> Double {
         if let s = sched(beat) { return s.rhythmRestarts ? s.rhythmRecord(atOrBefore: beat).beat : 0 }
-        return euclideousRhythmChainOrigin(beat: beat, barBeats: barBeats, chain: rhythm)
+        return startBeat + euclideousRhythmChainOrigin(beat: loc(beat), barBeats: barBeats, chain: rhythm)
     }
     func nextRhythmRestart(after beat: Double) -> Double? {
         if let s = sched(beat) { return s.rhythmRestarts ? s.nextRhythmRestart(after: beat) : nil }
-        return euclideousNextRhythmRestart(after: beat, barBeats: barBeats, chain: rhythm)
+        return euclideousNextRhythmRestart(after: loc(beat), barBeats: barBeats, chain: rhythm).map { $0 + startBeat }
     }
     func melodyOriginBeat(_ beat: Double) -> Double {
         if let s = sched(beat) { return s.melodyRestarts ? s.melodyRecord(atOrBefore: beat).beat : 0 }
-        return euclideousMelodyChainOrigin(beat: beat, lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm, melodyChain: melody)
+        return startBeat + euclideousMelodyChainOrigin(beat: loc(beat), lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm, melodyChain: melody)
     }
     /// The tick the rhythm origin sits on: the schedule's own record (an exact integer, periodic shifts included — re-flooring a shifted beat can land a tick off for a triplet step), else the closed form's floor.
     func rhythmOriginTick(_ beat: Double, sub: Double) -> Int64 {
         if let s = sched(beat) { return s.rhythmRestarts ? s.rhythmRecord(atOrBefore: beat).tick : 0 }
-        return euclideousOriginTick(euclideousRhythmChainOrigin(beat: beat, barBeats: barBeats, chain: rhythm), sub: sub)
+        return startTick + euclideousOriginTick(euclideousRhythmChainOrigin(beat: loc(beat), barBeats: barBeats, chain: rhythm), sub: sub)
     }
     func melodyOriginTick(_ beat: Double, sub: Double) -> Int64 {
         if let s = sched(beat) { return s.melodyRestarts ? s.melodyRecord(atOrBefore: beat).tick : 0 }
-        return euclideousOriginTick(euclideousMelodyChainOrigin(beat: beat, lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm, melodyChain: melody), sub: sub)
+        return startTick + euclideousOriginTick(euclideousMelodyChainOrigin(beat: loc(beat), lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm, melodyChain: melody), sub: sub)
     }
     /// The tick a pass starts on (the schedule's beats are floored with ε, see `euclideousScheduleTick`; the closed forms keep their plain floor).
     func passStartTick(_ q: Int64, sub: Double) -> Int64 {
         if let s = schedule { let b = s.passStart(q); if s.covers(b) { return euclideousScheduleTick(b, sub: sub) } }
-        return euclideousOriginTick(euclideousPassStart(q, lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm), sub: sub)
+        return startTick + euclideousOriginTick(euclideousPassStart(q, lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm), sub: sub)
     }
     /// A beat the reader at `queriedAt` handed out, on the tick grid: ε-floored when the schedule answered it, else the closed form's floor.
     func tickOfBeat(_ b: Double, sub: Double, queriedAt: Double) -> Int64 {
-        sched(queriedAt) != nil ? euclideousScheduleTick(b, sub: sub) : euclideousOriginTick(b, sub: sub)
+        sched(queriedAt) != nil || startBeat > 0 ? euclideousScheduleTick(b, sub: sub) : euclideousOriginTick(b, sub: sub)
     }
     func nextMelodyRestart(after beat: Double) -> Double? {
         if let s = sched(beat) { return s.melodyRestarts ? s.nextMelodyRestart(after: beat) : nil }
-        return euclideousNextMelodyRestart(after: beat, lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm, melodyChain: melody)
+        return euclideousNextMelodyRestart(after: loc(beat), lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm, melodyChain: melody).map { $0 + startBeat }
     }
     func passIndex(beat: Double) -> Int64 {
         if let s = sched(beat) { return s.passIndex(beat: beat) }
-        return euclideousPassIndex(beat: beat, lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm)
+        return euclideousPassIndex(beat: loc(beat), lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm)
     }
     func passStart(_ q: Int64) -> Double {
         if let s = schedule { let b = s.passStart(q); if s.covers(b) { return b } }
-        return euclideousPassStart(q, lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm)
+        return startBeat + euclideousPassStart(q, lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm)
     }
     /// `euclideousIsMelodyChainRestartPass`: is the pass `beat` is in one the melody restarts AT (its start)?
     func isMelodyRestartPass(beat: Double) -> Bool {
@@ -7292,12 +7296,12 @@ extension EuclideousLaneRestartChains {
             let ps = s.passStart(s.passIndex(beat: beat))
             return abs(s.melodyRecord(atOrBefore: beat).beat - ps) <= 1e-9
         }
-        return euclideousIsMelodyChainRestartPass(beat: beat, lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm, melodyChain: melody)
+        return euclideousIsMelodyChainRestartPass(beat: loc(beat), lapBeats: lapBeats, barBeats: barBeats, rhythmChain: rhythm, melodyChain: melody)
     }
     /// `euclideousChainHitsBefore`'s count at absolute tick `m` (the closed form needs the pattern; the schedule carries its own copy).
     func hitsBefore(_ m: Int64, sub: Double, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, cycleHits: Int) -> Int64 {
         if let s = sched(Double(m) * sub) { return s.hitsBefore(tick: m) }
-        return euclideousChainHitsBefore(m, rhythm: rhythm, barBeats: barBeats, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
+        return euclideousChainHitsBefore(m - startTick, rhythm: rhythm, barBeats: barBeats, sub: sub, buf: buf, n: n, dir: dir, cycleLen: cycleLen, cycleHits: cycleHits)
     }
 }
 /// Where a tick sits in the lane's pattern, chain-era: the tick count since the RHYTHM origin (`localT`), its
@@ -15270,8 +15274,9 @@ extension EuclideousDrumWalk {
     /// §2.1 on the UI clock: the column this walk plays at the MUSICAL `beat`, anchored exactly as the engine anchors it (the latest
     /// ALL reset, else song position 0) — the ONE display reader of a drum walk's playing column (tile, open grid, strip chips).
     /// RESETS IN DRUM MODE D2: `rowOrigin` = a DRUM lane's own row origin (`euclideousDrumWalkRowOrigin`); the anchor is the later of it and ALL. 0 ⇒ ALL only.
-    func column(atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8], stepBeats: Double = 0.25, hitOrdinal: Int64 = 0, rowOrigin: Double = 0) -> Int {
-        let anchor = max(euclideousAllRestartAtOrBefore(beat: beat, barBeats: beatsPerBar, chain: allChain), rowOrigin)
+    /// SCENES §2.6: `start` = the stored start point (0 = none) — the engine's own anchor rule, `euclideousAllAnchor`.
+    func column(atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8], stepBeats: Double = 0.25, hitOrdinal: Int64 = 0, rowOrigin: Double = 0, start: Double = 0) -> Int {
+        let anchor = max(euclideousAllAnchor(beat: beat, barBeats: beatsPerBar, chain: allChain, start: start), rowOrigin)
         return column(positionSixteenths: max(0, beat - anchor) * 4, beatsPerBar: beatsPerBar, stepSixteenths: stepBeats * 4, hitOrdinal: hitOrdinal)
     }
 }

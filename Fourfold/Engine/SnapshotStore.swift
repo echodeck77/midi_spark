@@ -37,6 +37,21 @@ final class SnapshotStore {
         if live.count > Self.retainWindow { live.removeFirst(live.count - Self.retainWindow) }
     }
 
+    // SCENES (2026-12-17) §2.3: the one prepared landing, beside the live box. Same lifetime rule — the render thread holds it unretained, so recent ones are kept alive here. `keep` is the one still PLAYING (landed, not yet in the live box), which
+    // may be older than the window.
+    private let staged = ManagedAtomic<UnsafeMutableRawPointer?>(nil)
+    private var liveStaged: [FourfoldStagedScene] = []   // MAIN THREAD ONLY
+    func stage(_ s: FourfoldStagedScene?, keep landedToken: UInt64 = 0) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        if let s { liveStaged.append(s) }
+        staged.store(s.map { Unmanaged.passUnretained($0).toOpaque() }, ordering: .releasing)
+        while liveStaged.count > Self.retainWindow, let i = liveStaged.firstIndex(where: { $0.token != landedToken }) { liveStaged.remove(at: i) }
+    }
+    @inline(__always)
+    func acquireStaged() -> Unmanaged<FourfoldStagedScene>? {
+        staged.load(ordering: .acquiring).map { Unmanaged<FourfoldStagedScene>.fromOpaque($0) }
+    }
+
     @inline(__always)
     func acquire() -> SnapshotBox {
         Unmanaged<SnapshotBox>.fromOpaque(current.load(ordering: .acquiring)).takeUnretainedValue()

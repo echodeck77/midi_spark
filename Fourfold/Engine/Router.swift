@@ -201,6 +201,70 @@ final class Router {
     private var lockLinesBefore: [EuclidLine] = { var a = [EuclidLine](); a.reserveCapacity(8); for _ in 0..<4 { a.append(EuclidLine()) }; return a }()
     private var lockLinesAfter: [EuclidLine] = { var a = [EuclidLine](); a.reserveCapacity(8); for _ in 0..<4 { a.append(EuclidLine()) }; return a }()
 
+    // MARK: SCENES (ferry 2026-12-17) — a prepared scene lands on its line; the stored start point
+    // The page prepares a whole snapshot with the scene in it (`FourfoldStagedScene`) and the line it lands on. The window holding the line runs `process` TWICE: the old box for the steps before the line, the scene's box from it — nothing is built, copied
+    // or allocated here. Two facts make the split exact: the tick scaffold also fires a tick sitting ON a window's end (so the first half must leave it), and a lane whose steps are counted afresh must not fire the step that began before the line.
+    // Everything is held unretained: `SnapshotStore` keeps the prepared scenes alive, as it does the live boxes.
+    private var sceneLanded: Unmanaged<FourfoldStagedScene>? = nil
+    private(set) var sceneLandedToken: UInt64 = 0                  // the newest landing (the page polls it and writes the scene into the document)
+    private(set) var sceneStartDeadToken: UInt64 = 0               // start points up to this landing are cleared (stop, loop, seek)
+    private var sceneStartNow = 0.0                                // this window's start point in beats, 0 = none
+    private var scenePrevEnd = 0.0, scenePrevValid = false
+    private var sceneTickBefore = Double.infinity                  // this call leaves ticks from here on to the next one
+    private var sceneTickFrom = -Double.infinity                   // this call starts here for `sceneFreshLanes`
+    private var sceneFreshLanes: UInt8 = 0
+    private var sceneCarryFrom: Double? = nil                      // the line fell on the window's very end: the next window starts the scene there
+
+    /// The schedule this window's lanes read: the one with the start point while it lives, the plain one otherwise.
+    @inline(__always) private func sceneSchedule(_ p: SnapParams) -> EuclideousRestartScheduleSet? { sceneStartNow > 0 ? p.restartSchedule : (p.restartScheduleNoStart ?? p.restartSchedule) }
+
+    /// `process` with a prepared scene beside the live box. `staged` nil and nothing landed ⇒ exactly one plain `process` call (§0.2).
+    func processScenes(staged: Unmanaged<FourfoldStagedScene>?, sceneLive: UInt64, box liveBox: SnapshotBox, pool: NotePool, playing: Bool, beatPos: Double, tempo: Double, beatsPerBar: Double, sampleRate: Double,
+                       timestampSample: Double, frameCount: UInt32, laneMask: UInt16 = 0, panic: Bool = false, euclideousAllNotesOff: Bool = false, euclideousSoloLive: UInt16 = 0, euclideousPartSoloLive: UInt16 = 0,
+                       euclideousPendingRolls: EuclideousPendingRollSlots = EuclideousPendingRollSlots(), euclideousHoldOverrides: EuclideousPendingRollSlots = EuclideousPendingRollSlots(),
+                       euclideousLockLive: UInt64 = 0, euclideousTestLive: UInt16 = 0, euclideousKitAudWord: UInt32 = 0, euclideousNotesAuditionLive: UInt16 = 0, euclideousDrumHoldLive: UInt64 = 0,
+                       euclideousDrumAuditionLive: UInt16 = 0, euclideousRiffColumnHold: UInt8 = 0, euclideousRiffRankHold: UInt8 = 0, euclideousStackRankHold: UInt8 = 0, euclideousLoopLo: UInt8 = 0, euclideousLoopHi: UInt8 = 0,
+                       sceneFlush: Bool = false, out: MIDIEmitter?, diag: inout KernelDiag) {
+        func run(_ box: SnapshotBox, from frame: UInt32, frames: UInt32, first: Bool, _ diag: inout KernelDiag) {
+            process(box: box, pool: pool, playing: playing, beatPos: frame == 0 ? beatPos : beatPos + Double(frame) * (tempo / 60.0 / sampleRate), tempo: tempo, beatsPerBar: beatsPerBar, sampleRate: sampleRate,
+                    timestampSample: timestampSample + Double(frame), frameCount: frames, laneMask: laneMask, panic: first && panic, euclideousAllNotesOff: first && euclideousAllNotesOff,
+                    euclideousSoloLive: euclideousSoloLive, euclideousPartSoloLive: euclideousPartSoloLive, euclideousPendingRolls: euclideousPendingRolls, euclideousHoldOverrides: euclideousHoldOverrides,
+                    euclideousLockLive: euclideousLockLive, euclideousTestLive: euclideousTestLive, euclideousKitAudWord: euclideousKitAudWord, euclideousNotesAuditionLive: euclideousNotesAuditionLive,
+                    euclideousDrumHoldLive: euclideousDrumHoldLive, euclideousDrumAuditionLive: euclideousDrumAuditionLive, euclideousRiffColumnHold: euclideousRiffColumnHold, euclideousRiffRankHold: euclideousRiffRankHold,
+                    euclideousStackRankHold: euclideousStackRankHold, euclideousLoopLo: euclideousLoopLo, euclideousLoopHi: euclideousLoopHi, sceneFlush: first && sceneFlush, out: out, diag: &diag)
+        }
+        if let l = sceneLanded, liveBox.sceneToken >= l._withUnsafeGuaranteedRef({ $0.token }) { sceneLanded = nil }   // the page has written it down: the live box is the truth again
+        let box = sceneLanded?._withUnsafeGuaranteedRef { $0.box } ?? liveBox
+        let bps = sampleRate > 0 ? tempo / 60.0 / sampleRate : 0
+        if let g = sceneCarryFrom {                                  // last window ended exactly on the line
+            sceneCarryFrom = nil
+            if playing, scenePrevValid, abs(beatPos - scenePrevEnd) <= 1e-3 { sceneTickFrom = g } else { sceneFreshLanes = 0 }
+            run(box, from: 0, frames: frameCount, first: true, &diag)
+            sceneTickFrom = -.infinity; sceneFreshLanes = 0
+            return
+        }
+        guard playing, bps > 0, frameCount > 0, let staged else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
+        let (token, line, lateOK, wait, fresh) = staged._withUnsafeGuaranteedRef { s in
+            (s.token, s.landingBeat, s.lateOK, s.conditional && (FourfoldSceneLive.held(sceneLive) || FourfoldSceneLive.rev(sceneLive) != s.rev), s.freshLanes) }
+        guard token > sceneLandedToken, token > liveBox.sceneToken, !wait else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
+        let S = box.stepBeats, a = min(75, max(50, box.swing)) / 50.0
+        let real = realOf(line, stepBeats: S, a: a), end = beatPos + Double(frameCount) * bps
+        let late = real < beatPos - 1e-9
+        guard real <= end + 1e-9, !late || lateOK else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
+        let n = late ? 0 : UInt32(max(0, min(Double(frameCount), ((real - beatPos) / bps + 1e-6).rounded(.down))))
+        if n > 0 {
+            sceneTickBefore = line
+            run(box, from: 0, frames: n, first: true, &diag)
+            sceneTickBefore = .infinity
+        }
+        sceneLanded = staged; sceneLandedToken = token; sceneFreshLanes = fresh
+        for i in 0..<4 where fresh & (UInt8(1) << UInt8(i)) != 0 { lastTick[Snap.euclideousRow * Router.tickDedupSlotsPerRow + i] = Int64.min }
+        guard n < frameCount else { sceneCarryFrom = line; return }
+        sceneTickFrom = line
+        staged._withUnsafeGuaranteedRef { run($0.box, from: n, frames: frameCount - n, first: n == 0, &diag) }
+        sceneTickFrom = -.infinity; sceneFreshLanes = 0
+    }
+
     // ANSWER ferry (2026-11-02): per-lane CYCLE phase and TRADE. ENGINE state (spec 9.5) — never saved, never an undo step; the latches reset at a transport edge (a run starts at unit 0, phase A). `answerEngaged` false (no lane
     // has a cycle or a TRADE — the whole of today's documents) means nothing below is read and the lane loop is the old one, byte for byte.
     private var answerLatch = [EuclideousCycleLatch](repeating: EuclideousCycleLatch(), count: 4)   // per PHASE lane (the lower lane of a SWAP pair owns the pair's)
@@ -452,7 +516,7 @@ final class Router {
         guard x >= 0, x < 4 else { return 0.25 }
         let i = x * 2 + (second ? 1 : 0), g = euclideousGate
         let drum = euclideousKit.kitOn(x)   // D2: a DRUM lane's rows follow their own chain (DRUM → RHYTHM, KIT → KIT); a MELODIC lane anchors on ALL only
-        var anchor = euclideousAllRestartAtOrBeforeNoAlloc(beat: beat, barBeats: bpb, chain: allChain)
+        var anchor = euclideousAllAnchor(beat: beat, barBeats: bpb, chain: allChain, start: sceneStartNow)
         if drum { anchor = max(anchor, second ? walkOriginKitBeat[x] : walkOriginRhythmBeat[x]) }
         let pos16 = max(0, beat - anchor) * 4
         let k = euclideousVelWalkOrdinal(every: g.every[i], positionSixteenths: pos16, beatsPerBar: bpb, stepSixteenths: velWalkStepBeats * 4,
@@ -499,7 +563,7 @@ final class Router {
     @inline(__always) private func euclideousMelWalkScaled(lane x: Int, notes: Bool, mix: Int, beat: Double, beatsPerBar: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> Int {
         let i = x * 2 + (notes ? 1 : 0)
         guard x >= 0, x < 4, euclideousMelVel.active[i] else { return mix }
-        let anchor = euclideousAllRestartAtOrBeforeNoAlloc(beat: beat, barBeats: beatsPerBar, chain: allChain)
+        let anchor = euclideousAllAnchor(beat: beat, barBeats: beatsPerBar, chain: allChain, start: sceneStartNow)
         let pos16 = max(0, beat - anchor) * 4
         let k = euclideousVelWalkOrdinal(every: euclideousMelVel.every[i], positionSixteenths: pos16, beatsPerBar: beatsPerBar, stepSixteenths: velWalkStepBeats * 4, hitOrdinal: velWalkHitOrd)   // VELOCITY TAB V2 §2
         let c = euclideousVelWalkColumn(ordinal: k, direction: euclideousMelVel.dir[i], length: max(1, min(8, euclideousMelVel.len[i])),
@@ -528,7 +592,7 @@ final class Router {
     /// VELOCITY GRID §1.2/§2.1: both walks are their own baked fields, and the rank at a column is the session velocity `grid`'s level (1…8) —
     /// a DRUM lane no longer reads the riff at all.
     @inline(__always) private func euclideousDrumWalkVels(lane x: Int, beat: Double, beatsPerBar: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> (drum: Int, kit: Int) {
-        let all = euclideousAllRestartAtOrBeforeNoAlloc(beat: beat, barBeats: beatsPerBar, chain: allChain)
+        let all = euclideousAllAnchor(beat: beat, barBeats: beatsPerBar, chain: allChain, start: sceneStartNow)
         // RESETS IN DRUM MODE D2: each row anchors on the later of the ALL reset and its own chain's origin (DRUM → RHYTHM, KIT → KIT)
         let xi = max(0, min(3, x))
         let pos16 = max(0, beat - max(all, walkOriginRhythmBeat[xi])) * 4   // sixteenths since the DRUM row's anchor
@@ -2601,6 +2665,8 @@ final class Router {
             for tick in firstTick...lastT {
                 let mTickBeat = Double(tick) * sub   // LOCAL beat — feeds body() for note-selection only, never scheduling
                 let mTickBeatReal = mTickBeat
+                if mTickBeatReal + 1e-9 >= sceneTickBefore { continue }   // SCENES: the line's own tick belongs to the scene
+                if sceneFreshLanes != 0, mTickBeatReal + 1e-9 < sceneTickFrom, sceneFreshLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 { lastTick[dedupSlot] = tick; continue }   // …and a step that began before it is not the scene's
                 if mTickBeatReal + 1e-9 < tickFrom || mTickBeatReal + 1e-9 >= tickBefore { continue }   // LANE LOCK: before the dedup, so the other segment still gets this tick
                 let delayBeats = strikeDelaySteps(tick) * sub
                 if delayBeats > 0 && mTickBeatReal + delayBeats > mEnd + 1e-9 { continue }   // RHYTHM POLISH: its strike falls in a later window — leave `lastTick` alone so that window fires it
@@ -2670,6 +2736,7 @@ final class Router {
                 // §2.2 ORDER: the CONTENT step the time-slot plays — FWD k, else the REV/BOUNCE/SHUFFLE remap (euclideousFillSourceStep returns the absolute lane step j0+index; FWD / >cap ⇒ k, byte-identical).
                 let contentK = run.active ? euclideousFillSourceStep(region!, origin: o, sub: sub, count: N, slot: Int(k - j0), shuffle: region!.order == .shuffle ? euclideousFillShufBuf : nil) : k
                 let tick = contentK + originHostTick
+                if hostBeat + 1e-9 >= sceneTickBefore || (sceneFreshLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 && hostBeat + 1e-9 < sceneTickFrom) { continue }   // SCENES
                 if hostBeat + 1e-9 < tickFrom || hostBeat + 1e-9 >= tickBefore { continue }   // LANE LOCK split segment
                 let delayBeats = strikeDelaySteps(tick) * slotLen
                 if delayBeats > 0 && hostBeat + delayBeats > mEnd + 1e-9 { continue }
@@ -2801,6 +2868,11 @@ final class Router {
         // RESTART UNITS: the lane-clock pre-pass keeps a lane's chains between windows, and with them a reference to its restart schedule — which the snapshot box owns. Drop it before this window ends (the box is still alive then), so the render thread can
         // never be the one to release the last reference (and free the tables) when a republish retires the box.
         defer { for i in 0..<8 where laneClocks[i].chains.schedule != nil { laneClocks[i].chains.schedule = nil } }
+        // SCENES §2.6: the start point dies the moment the transport stops, loops or seeks (the box may still carry it until the page has heard).
+        let sceneWindowBeats = sampleRate > 0 ? Double(frameCount) * tempo / 60.0 / sampleRate : 0
+        if !playing || (scenePrevValid && abs(beatPos - scenePrevEnd) > 1e-3) { sceneStartDeadToken = max(sceneStartDeadToken, box.sceneStartToken) }
+        scenePrevValid = playing; scenePrevEnd = beatPos + sceneWindowBeats
+        sceneStartNow = box.sceneStartBeat > 0 && box.sceneStartToken > sceneStartDeadToken ? box.sceneStartBeat : 0
         boxSerialNow = box.serial   // BUG HUNT 2026-12-12: which snapshot this window reads (the kept-count memo's key)
         if pendingReset { pendingReset = false; performReset() }   // deferred reset — runs on the render thread (no race with the control-thread reset())
         tickRamps(atSample: Int64(timestampSample))   // §7: advance any in-flight .parameterRamp before this window's over() reads
@@ -3520,7 +3592,7 @@ final class Router {
             func chordAdvanceColumn(_ grid: Int, beat: Double) -> Int {
                 let cfg = grid == 1 ? p.chords2.advanceConfig : p.chordsAdvanceConfig
                 // RESETS V3 §1.6 / C-toggle: by default the grid reads the NO-ALL schedule so ALL never advances it (byte-identical when ALL is empty); a grid that HONOURS restarts reads the full schedule, so ALL's restarts count as LOOP / RIFF events.
-                let sched = (grid == 1 ? p.chords2.honourRestarts : p.chordsHonourRestarts) ? p.restartSchedule : (p.restartScheduleNoAll ?? p.restartSchedule)
+                let sched = (grid == 1 ? p.chords2.honourRestarts : p.chordsHonourRestarts) ? (p.restartScheduleNoStart ?? p.restartSchedule) : (p.restartScheduleNoAll ?? p.restartSchedule)   // SCENES §2.7: never the start point
                 return chordsAdvanceIsPlainTime(cfg) ? -1 : chordColumn(cfg, beat: beat, schedule: sched, barBeats: beatsPerBar)
             }
             func fillChordLayer(atBeat m: Double, grid: Int = 0) {
@@ -3646,7 +3718,7 @@ final class Router {
                 }
                 // CHORDS PAGE §3.7: an advance grid's delayed column is `chordColumn` at (m − delay); plain-TIME keeps read.step (SLIP, a TIME-step roll, applies to plain-TIME only — a documented limit for advance grids).
                 let cfg = grid == 1 ? p.chords2.advanceConfig : p.chordsAdvanceConfig
-                let schedDel = (grid == 1 ? p.chords2.honourRestarts : p.chordsHonourRestarts) ? p.restartSchedule : (p.restartScheduleNoAll ?? p.restartSchedule)   // RESETS V3 §1.6 / C-toggle: no-ALL unless the grid honours restarts
+                let schedDel = (grid == 1 ? p.chords2.honourRestarts : p.chordsHonourRestarts) ? (p.restartScheduleNoStart ?? p.restartSchedule) : (p.restartScheduleNoAll ?? p.restartSchedule)   // RESETS V3 §1.6 / C-toggle: no-ALL unless the grid honours restarts
                 let delayedCol = (!read.waiting && !chordsAdvanceIsPlainTime(cfg)) ? chordColumn(cfg, beat: m - delayBeats, schedule: schedDel, barBeats: beatsPerBar) : -1
                 let chordKey = read.waiting ? euclideousCanonWaitingKey : (delayedCol >= 0 ? delayedCol : read.step)
                 if chordPoolStep == euclideousCanonDirtyKey && canonBufChord == chordKey && canonBufEntry == entry && canonBufMask == mask { return }   // the buffer already holds exactly this pool
@@ -4068,7 +4140,11 @@ final class Router {
                     chains = euclideousLaneRestartChains(line: line, lane: copyOrFillValid ? listenSource : lineIndex, barBeats: beatsPerBar, lapBeats: Double(cycleLen) * sub)   // RESTART UNITS: the one resolver (`.off` until pinned)
                     // RESTART UNITS: the lane's simulated schedule — only for a lane the closed forms cannot express (see `euclideousAttachedSchedule`: also not an ANSWER-engaged lane, whose effective line flips at runtime, and only when the schedule was
                     // simulated with the host's bar), and not for a lane whose component holds a lane a lock snap has substituted the line of (`lockPerturbedMask`). Otherwise the closed forms (above) answer, as they always did.
-                    if isEuclideousRow { chains.schedule = euclideousAttachedSchedule(p.restartSchedule, lane: lineIndex, barBeats: beatsPerBar, perturbed: lockPerturbedMask) }
+                    if isEuclideousRow {
+                        let set = sceneSchedule(p)
+                        chains.schedule = euclideousAttachedSchedule(set, lane: lineIndex, barBeats: beatsPerBar, perturbed: lockPerturbedMask)
+                        if sceneStartNow > 0, let o = set?.sceneOrigin(lane: lineIndex) { chains.barBeats = beatsPerBar; chains.lapBeats = Double(cycleLen) * sub; chains.startBeat = o.beat; chains.startTick = o.tick }   // SCENES §2.6: the closed forms count from it too
+                    }
                 }
                 // FILL ferry (2026-11-13): the lane's fill plan — its fill fields + the rhythm origin at this window's musical start + the step length + the host bar length. Not a fill lane ⇒ nil ⇒ `iterateTicks` and the phase calls below are byte-identical.
                 var fillPlan: EuclideousFillPlan? = nil
