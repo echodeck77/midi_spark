@@ -474,9 +474,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
         scenePrepared[s.token] = PreparedScene(fields: fields, slot: s.slot, start: restart ? start : nil)
         store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh, countsFrom: restart ? bar : nil), keep: landed)
     }
-    /// Amendment 2: where the chord grids count from after a RESTART landing — its bar line, or on from where they are (`fourfoldSceneKeepsChords`). `doc` is the document with the scene in it.
+    /// Amendment 2: where the chord grids count from after a RESTART landing — a load: its bar line. A revert: on from where they are. `doc` is the document with the scene in it.
     private func sceneChordOrigins(for s: FourfoldSceneDirector.Stage, doc: PluginState, bar: Double) -> FourfoldChordOrigins {
-        guard bar > 0, fourfoldSceneKeepsChords(document: document, loading: s.slot, revert: s.kind == .revert) else { return FourfoldChordOrigins(start: bar) }
+        guard bar > 0, s.kind == .revert else { return FourfoldChordOrigins(start: bar) }
         _ = uiSceneStartBeat()                                                                        // a start point already dead is not carried on
         return fourfoldSceneChordsCarried(from: document, to: doc, landing: s.landingBeat, barBeats: restartBarBeats, startBeat: sceneStart.beat, chords: sceneStart.chords)
     }

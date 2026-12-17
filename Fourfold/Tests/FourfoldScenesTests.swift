@@ -148,29 +148,6 @@ final class FourfoldScenesTests: XCTestCase {
         var back = d, p = clean[0]; p.chordsDegrees = p.chordsDegreesResolved16(); back.setEuclideousChordSet(0, p)
         XCTAssertFalse(fourfoldSceneEdited(document: back), "a chord changed and changed back")
     }
-    /// Amendment 2: which landings leave the progression where it is, with RESTART.
-    func testWhichLandingsKeepTheProgression() {
-        var d = Self.fresh(); d.euclideousChordSets = [Self.chordGrid(0), Self.chordGrid(1)]
-        fourfoldCaptureScene(1, in: &d)
-        func other(_ slot: Int, _ edit: (inout MachineParams) -> Void, grid: Int = 1) { let keep = d.euclideousChordSets; var p = d.euclideousChordSetsResolved[grid]; edit(&p); d.setEuclideousChordSet(grid, p); fourfoldCaptureScene(slot, in: &d); d.euclideousChordSets = keep }
-        func keeps(_ slot: Int, from: Int? = 0, _ edit: (inout PluginState) -> Void = { _ in }) -> Bool { var e = d; e.fourfoldActiveScene = from; edit(&e); return fourfoldSceneKeepsChords(document: e, loading: slot, revert: false) }
-        fourfoldCaptureScene(0, in: &d)
-        XCTAssertTrue(keeps(1), "the same progression"); XCTAssertFalse(keeps(0), "the scene it is in, loaded again")
-        XCTAssertTrue(keeps(1, from: nil), "no scene yet: the chords that are playing")
-        XCTAssertTrue(keeps(1) { var p = $0.euclideousChordSetsResolved[0]; p.chordsDegrees = [6]; $0.setEuclideousChordSet(0, p) }, "an edit on the way out is no difference")
-        XCTAssertFalse(keeps(1, from: nil) { var p = $0.euclideousChordSetsResolved[0]; p.chordsDegrees = [6]; $0.setEuclideousChordSet(0, p) })
-        XCTAssertFalse(keeps(9), "an empty slot")
-        let alike: [(inout MachineParams) -> Void] = [{ $0.chordsVoicing = .add9 }, { $0.chordsSpread = .open }, { var a = $0.chordsDegreesResolved16(); a[15] = 3; $0.chordsDegrees = a }]   // beyond STEPS
-        for (k, e) in alike.enumerated() { other(2 + k, e); XCTAssertTrue(keeps(2 + k), "alike \(k)") }
-        let unlike: [(inout MachineParams) -> Void] = [{ var a = $0.chordsDegreesResolved16(); a[2] = (a[2] + 1) % 7; $0.chordsDegrees = a }, { var a = $0.chordsColoursResolved16(); a[1] = (a[1] + 1) % 7; $0.chordsColours = a },
-            { $0.chordsSteps = 4 }, { $0.chordsRotate = 0 }, { $0.advanceUnit = .time; $0.chordsRate = .r1_4 }, { $0.advanceEvery = 7 }, { $0.restartOn = !$0.restartOnResolved }]
-        for (k, e) in unlike.enumerated() { other(5 + k, e); XCTAssertFalse(keeps(5 + k), "unlike \(k)") }
-        other(12, { $0.chordsSteps = 3 }, grid: 0); XCTAssertFalse(keeps(12), "either grid")
-        var e = d; e.euclideousKeyRoot = 7; fourfoldCaptureScene(13, in: &e); XCTAssertTrue({ e.fourfoldActiveScene = 0; return fourfoldSceneKeepsChords(document: e, loading: 13, revert: false) }(), "another key")
-        var b = d.fourfoldScenesResolved; b[14] = b[1]; b[14]!.chords = nil; d.fourfoldScenes = b
-        XCTAssertTrue(keeps(14), "an old slot changes no chords"); XCTAssertTrue(keeps(1, from: 14))
-        XCTAssertTrue(fourfoldSceneKeepsChords(document: d, loading: 0, revert: true), "a revert, always")
-    }
     /// Test 7, and an old slot's revert: chord steps are no scene edits of it, so they stay.
     func testARevertedChordEditComesBackByNeitherUndoNorRedo() {
         var d = Self.fresh(); fourfoldCaptureScene(0, in: &d)

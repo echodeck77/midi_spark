@@ -742,7 +742,7 @@ extension Host {
                     if name.contains("SCENES"), w % 400 == 100 {   // prepared on this thread, outside the watch; landed inside it
                         if w == 3300 { au.editDocument { $0.fourfoldScenePlayheads = .carry } }
                         let n = w / 400, beat = (sampleTime - baseSample) * tempo / 60 / sr
-                        au.stageScene(FourfoldSceneDirector.Stage(token: UInt64(n + 1), kind: .load, slot: n % 4, landingBeat: (beat / 4).rounded(.down) * 4 + (n % 3 == 1 ? 5.5 : 4), lateOK: n % 3 == 1, rev: 0), enabled: true)
+                        au.stageScene(FourfoldSceneDirector.Stage(token: UInt64(n + 1), kind: n % 2 == 1 ? .revert : .load, slot: n % 4, landingBeat: (beat / 4).rounded(.down) * 4 + (n % 3 == 1 ? 5.5 : 4), lateOK: n % 3 == 1, rev: n % 2 == 1 ? au.sceneRev : 0), enabled: true)   // every other one as a revert: the chord grids play on through it (amendment 2)
                     }
                     render(480)
                 }

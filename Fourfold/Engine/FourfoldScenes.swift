@@ -208,33 +208,9 @@ func fourfoldSceneEdited(document d: PluginState) -> Bool {
     return fourfoldSceneDiffers(document: d, from: s)
 }
 
-// MARK: - amendment 2: what a RESTART landing does to the chord grids
+// MARK: - amendment 2: the progression plays on through a revert
 
-/// Do two grids hold the same PROGRESSION — the chords that play, their colours, and how the grid steps? Voicing, spread, the key, chords beyond STEPS and settings that do nothing are not part of it.
-func fourfoldSceneSameProgression(_ a: MachineParams, _ b: MachineParams) -> Bool {
-    func stepping(_ p: MachineParams) -> ChordsAdvanceConfig {
-        var c = p.chordsAdvanceConfig
-        c.rotate = ((c.rotate % max(1, c.steps)) + max(1, c.steps)) % max(1, c.steps)
-        if c.advanceUnit == .time { c.advanceLane = 0; c.advanceEvery = 1 } else { c.rateBeats = 1 }
-        if !c.restartOn { c.restartUnit = .bar; c.restartEvery = 1 }
-        if c.restartUnit == .bar { c.restartLane = 0 }
-        return c
-    }
-    let s = stepping(a)
-    return s == stepping(b) && a.chordsDegreesResolved(steps: s.steps) == b.chordsDegreesResolved(steps: s.steps) && a.chordsColoursResolved16().prefix(s.steps) == b.chordsColoursResolved16().prefix(s.steps)
-        && (!chordsCountsEvents(s) || a.honourRestartsResolved == b.honourRestartsResolved)
-}
-/// With RESTART: do both chord grids play on through this landing? Always through a revert. Through a load only when the scene being left and the one loaded hold the same progressions, as captured (an edit on the way out is no difference);
-/// one grid that differs restarts both, so they stay in step. Loading the scene that is already active starts them again.
-func fourfoldSceneKeepsChords(document d: PluginState, loading slot: Int, revert: Bool) -> Bool {
-    if revert { return true }
-    let bank = d.fourfoldScenesResolved, active = d.fourfoldActiveSceneResolved, live = d.euclideousChordSetsResolved
-    guard active != slot, let to = bank[slot] else { return false }
-    guard let next = to.chords else { return true }                     // an old slot changes no chords
-    let here = active.flatMap { bank[$0]?.chords }.map { FourfoldSceneFields.chordSets($0, onto: live) } ?? live
-    return zip(here, FourfoldSceneFields.chordSets(next, onto: live)).allSatisfy { fourfoldSceneSameProgression($0, $1) }
-}
-/// Both grids' origins when they play on through a landing that restarts the lanes. Each is asked where the progression it is about to play (`to`'s) has got to over the lanes as they have been playing (`from`'s).
+/// With RESTART a load starts both chord grids on the lanes' bar line; a REVERT leaves the progression playing. These are both grids' origins when they play on through a landing that restarts the lanes. Each is asked where the progression it is about to play (`to`'s) has got to over the lanes as they have been playing (`from`'s).
 func fourfoldSceneChordsCarried(from: PluginState, to: PluginState, landing: Double, barBeats: Double, startBeat: Double, chords: FourfoldChordOrigins) -> FourfoldChordOrigins {
     var out = chords
     let lines = from.euclideousLinesResolved, columns = from.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8
