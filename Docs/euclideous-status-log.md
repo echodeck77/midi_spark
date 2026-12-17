@@ -14165,3 +14165,12 @@ Two independent reviewers, then each finding checked. Dev builds only, except th
 - With no landing the position is again the pre-scenes arithmetic exactly, also before beat 0.
 - **Proofs:** every case has a test; the two real-app ones (`FourfoldScenesUITests`) were seen to fail with the old behaviour put back.
   Full suite 3,309 passed, 0 failed; golden and 132 event lists byte-identical to main (OCTAVES KEEP not compared); Release `--alloc` 0 over 103 documents, 16 landings; `FourfoldScenesUITests` 6 of 6 on the iPad Pro 11 simulator; Release build compiles. Not proven: how it sounds in AUM.
+
+## 2026-12-17 — NO NOTE AT THE TOUCH (branch `fix/no-first-touch-sound`; Paul: "I still want it to fire on every step, but please remove the code that sounds when the tap is first detected.")
+Removes the FIRST TOUCH SOUNDS half of 2026-12-15 (the KIT EUCLID DEFAULTS stay). Page: `drumHoldBegin` no longer sends the one-shot audition at
+touch-down, and a ‹ › tap's own step no longer auditions the new note while running (main drum and kit selectors) — running, the hold's steps are
+the only sound. Stopped, a ‹ › tap or a scrub still auditions the new note once, as before 2026-12-15. Engine: the touch stamp
+(`euclideousKitAudTouch`) and the first-step guard (`euclideousDrumHoldTouchGuards`, `euclideousDrumHoldTouchGuardSeconds`) are gone, so a step
+right after a touch plays again. Kept: audition voices are still exempt from lane / part cuts (they ring their own 120 ms). Proofs:
+`DrumHoldEngineTests.testATouchIsSilentAndEveryStepAfterItPlays` (replaces the three touch tests; a touch 25 ms before a step — that step plays)
+— an engine test, so it cannot see the page's touch handler; golden; Release alloc audit; full suite; iOS build.

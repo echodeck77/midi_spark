@@ -284,53 +284,33 @@ final class DrumHoldEngineTests: XCTestCase {
         }
     }
 
-    // MARK: FIRST TOUCH SOUNDS (Paul 2026-12-15)
+    // MARK: NO NOTE AT THE TOUCH (Paul 2026-12-17 — FIRST TOUCH SOUNDS, 2026-12-15, removed)
 
-    /// A touch at `touchBeat` on kit selector 3 (note 42): the audition word and the hold word arrive in the same window, as the page sends them.
+    /// A hold of kit selector 3 (note 42) beginning at `touchBeat`, running — only the hold word, as the page now sends it (no audition at the touch).
     private func runTouch(touchBeat: Double, beats: Double = 5) -> HoldEmitter {
         let box = SnapshotBuilder.build(from: state(engineLine()))
         let e = HoldEmitter(), router = Router(); var diag = KernelDiag()
         var ts = 0.0
         func beatNow() -> Double { ts * tempo / 60.0 / sr }
-        let aud: UInt32 = (1 << 16) | (99 << 7) | 42
         while beatNow() < beats {
             let on = beatNow() + Double(frames) * tempo / 60.0 / sr > touchBeat   // the window that contains the touch, and every one after
             router.process(box: box, pool: NotePool(), playing: true, beatPos: beatNow(), tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0,
-                           euclideousKitAudWord: on ? aud : 0, euclideousDrumHoldLive: on ? holdWord(selector: 3, note: 42) : 0, out: e, diag: &diag)
+                           euclideousDrumHoldLive: on ? holdWord(selector: 3, note: 42) : 0, out: e, diag: &diag)
             ts += Double(frames)
         }
         router.process(box: box, pool: NotePool(), playing: false, beatPos: beatNow(), tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, out: e, diag: &diag)
         return e
     }
     private func near(_ got: [Int64], _ beats: [Double]) -> Bool { got.count == beats.count && zip(got, beats).allSatisfy { abs($0 - sampleOf(beat: $1)) <= 1 } }
-    func testTouchGuardWindow() {
-        XCTAssertFalse(euclideousDrumHoldTouchGuards(strikeSample: 100, touchSample: .min, sampleRate: sr), "no touch pending")
-        XCTAssertTrue(euclideousDrumHoldTouchGuards(strikeSample: 1000, touchSample: 1000, sampleRate: sr))
-        XCTAssertTrue(euclideousDrumHoldTouchGuards(strikeSample: 1000 + 2879, touchSample: 1000, sampleRate: sr), "just inside 60 ms")
-        XCTAssertFalse(euclideousDrumHoldTouchGuards(strikeSample: 1000 + 2880, touchSample: 1000, sampleRate: sr), "60 ms: the step plays")
-        XCTAssertFalse(euclideousDrumHoldTouchGuards(strikeSample: 999, touchSample: 1000, sampleRate: sr), "a step before the touch is not its business")
-    }
-    /// The touch sounds at once and rings its own 120 ms (the hold's cut and solo sweep leave it alone); mid-way between steps nothing is dropped.
-    func testFirstTouchSoundsAtOnceAndTheNextStepPlays() {
-        let e = runTouch(touchBeat: 2.25)   // 125 ms after the step at 2.0, 125 ms before the one at 2.5
-        let all42 = e.ons(cable: 2).filter { $0.note == 42 }
-        let touch = all42.first!
-        XCTAssertEqual(touch.vel, 99, "the touch's own note, at the velocity the page sent")
-        XCTAssertLessThan(abs(touch.sample - sampleOf(beat: 2.25)), Int64(frames), "within one buffer of the touch")
-        let off = e.events.first { e.isOff($0) && $0.cable == 2 && $0.note == 42 && $0.sample > touch.sample }!
-        XCTAssertEqual(off.sample - touch.sample, Int64(sr * 0.12), "rings its 120 ms — not cut by the hold beginning in the same window")
-        let steps = all42.dropFirst().map { $0.sample }
-        XCTAssertTrue(near(Array(steps.prefix(3)), [2.5, 3.0, 3.5]), "every step after the touch plays the held note: \(steps.prefix(3))")
-        XCTAssertTrue(e.unbalanced().isEmpty, "\(e.unbalanced())")
-    }
-    /// A touch 25 ms before a step: that ONE step stays silent (it would double the touch's note), the following ones play.
-    func testAStepRightAfterTheTouchIsSilentOnce() {
-        let e = runTouch(touchBeat: 2.45)   // 0.05 beat = 25 ms before the step at 2.5
-        let all42 = e.ons(cable: 2).filter { $0.note == 42 }.map { $0.sample }
-        XCTAssertLessThan(abs(all42[0] - sampleOf(beat: 2.45)), Int64(frames))
-        XCTAssertTrue(near(Array(all42.dropFirst().prefix(2)), [3.0, 3.5]), "the step 25 ms after the touch does not sound; the next two do: \(all42.prefix(3))")
-        XCTAssertTrue(e.ons.filter { abs($0.sample - sampleOf(beat: 2.5)) <= 1 }.isEmpty, "…and nothing else of the lane takes that step")
-        XCTAssertTrue(e.unbalanced().isEmpty, "\(e.unbalanced())")
+    /// The touch sounds nothing; the held note plays on every step from the next one on — even a step only 25 ms after the touch (no guard now).
+    func testATouchIsSilentAndEveryStepAfterItPlays() {
+        for touch in [2.25, 2.45] {   // mid-way between steps; 25 ms before the step at 2.5
+            let e = runTouch(touchBeat: touch)
+            let at = e.ons(cable: 2).filter { $0.note == 42 }.map { $0.sample }
+            XCTAssertTrue(near(Array(at.prefix(3)), [2.5, 3.0, 3.5]), "touch at \(touch): the first held note is the next step's, then every step: \(at.prefix(3))")
+            XCTAssertTrue(e.ons.filter { $0.sample >= sampleOf(beat: touch) - Int64(frames) && $0.sample < sampleOf(beat: 2.5) - 1 }.isEmpty, "touch at \(touch): nothing sounds at the touch")
+            XCTAssertTrue(e.unbalanced().isEmpty, "\(e.unbalanced())")
+        }
     }
 
     // 8. Stopped: each note change sends one audition note at the velocity in 2.5 and ends the previous one.

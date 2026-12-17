@@ -72,10 +72,10 @@ Detail and history: the archive and the status log.
 - **RATCH tab** (`EmitterRatchetUI.swift`/`RatchPanelPainter.swift`): per-output Euclid patterns counting the hits
   that send on that output (`EmitterRatchetCounter`); ratchet strikes applied in `emitOneOutput`. All-off ⇒ byte-identical.
   (The emitter VEL tab beside it was REMOVED 2026-12-17 — per-lane VELOCITY replaces it; see Retired.)
-- **Drum selector hold + first touch (2026-12-15).** A touch on the main drum selector or a kit selector begins the lane's hold (`drumHoldBegin`,
-  `EuclideousPage`; the Kernel's `euclideousDrumHoldLive` word; the Router's hold branch in the DRUM block plays the held note on every step) and
-  sounds the note once through the one-shot audition (`euclideousPlayKitAudition`). ONE guard: `euclideousDrumHoldTouchGuards` (Derivations) silences
-  the hold's first step when it lands within 60 ms of the touch. Audition voices are exempt from lane / part cuts. Proofs: `DrumHoldEngineTests`.
+- **Drum selector hold (2026-12-15; the touch's own note removed 2026-12-17).** A touch on the main drum selector or a kit selector begins the
+  lane's hold (`drumHoldBegin`, `EuclideousPage`; the Kernel's `euclideousDrumHoldLive` word; the Router's hold branch in the DRUM block plays the
+  held note on every step). The touch itself sends no note; stopped, a note change sounds once through the one-shot audition
+  (`euclideousPlayKitAudition`). Audition voices are exempt from lane / part cuts. Proofs: `DrumHoldEngineTests`.
 - **FILL on DRUM lanes (FILL POOL, 2026-12-12).** A fill plays from the lane's pool — four slots and a LAND note, each a note and a side
   (DRUM | KIT) that decides its template, part and output (`fillPool…` / `fillLand…` on `EuclidLine`). ONE pick: `euclideousFillPoolPick`
   (Derivations, `// MARK: - FILL POOL`), called by the Router's DRUM PRODUCE fill branch and by the bar cells' prediction

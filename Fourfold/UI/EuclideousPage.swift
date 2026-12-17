@@ -10537,7 +10537,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             kitMainRepeat[li] = nn
             editStep(idx, ns) { $0.drumNote = UInt8(nn) }
             drumHoldNote(idx, 0, nn)
-            if !clock.playing || ns { drumAudition(idx, nn, selector: 0) }   // FIRST TOUCH SOUNDS: the tap's own step sounds the NEW note, running too (it replaces the touch-down's note)
+            if !clock.playing { drumAudition(idx, nn, selector: 0) }   // running, the hold's steps sound it (no note at the tap — Paul 2026-12-17)
         }
         return HStack(spacing: 0) {
             drumChevron(idx: idx, left: true, laneCol: laneCol, refs: refs, hold: hook, step: chevronStep).frame(width: max(28, 56 * L.k))
@@ -10558,12 +10558,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §1.4 a touch on selector `sel` (0 = MAIN, 1–8 = kit rank) of lane `idx`: it holds the lane unless another selector already does.
     private func drumHoldBegin(_ idx: Int, _ sel: Int, note: Int) -> Bool {
         guard idx >= 0, idx < 4 else { return false }
-        if drumHoldSel[idx] == -1 {
-            // FIRST TOUCH SOUNDS (Paul 2026-12-15): the touch itself sounds the selector's note once, running or stopped — the hold's every-step
-            // preview is not obvious until a step arrives. Sent before the hold word, so the engine's first-step guard sees the touch first.
-            if sel >= 0, sel <= 8 { drumAudition(idx, note, selector: sel) }
-            drumHoldSel[idx] = sel; onDrumHold(idx, sel, note)
-        }
+        // The touch itself sends no note (FIRST TOUCH SOUNDS, 2026-12-15, removed 2026-12-17 — Paul): the hold sounds the note on its steps.
+        if drumHoldSel[idx] == -1 { drumHoldSel[idx] = sel; onDrumHold(idx, sel, note) }
         return drumHoldSel[idx] == sel
     }
     /// §1.4 the hold follows every note change of its own selector.
@@ -10681,7 +10677,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             guard nn != from else { return }   // a step that changes nothing writes nothing (it used to pin a following kit to CUSTOM at a set's end)
             kitNoteRepeat[idx] = nn
             drumKitWrite(idx, slot: slot, note: nn, newStep: ns)
-            if ns && clock.playing { drumAudition(idx, nn, selector: sel) }   // FIRST TOUCH SOUNDS: the tap's own step sounds the NEW note, running too (stopped, drumKitWrite already did)
         }
         func chevron(_ left: Bool) -> some View {
             kitCellChevron(left, dimmed: false, L: L)

@@ -15146,13 +15146,6 @@ func euclideousDrumWalkSpoken(kit: Bool, _ w: EuclideousDrumWalk, drum: Bool = t
 /// 9 = a DRUM-side row (the DRUM part: DRUM walk × MIX VEL, the DRUM gate), 10 = a KIT-side row (the KIT part: KIT walk × MIX VEL, the KIT gate, no trim).
 let euclideousDrumHoldFillDrum = 9, euclideousDrumHoldFillKit = 10
 /// Which part a hold selector plays on: MAIN (0) and a DRUM-side fill row (9) the DRUM part; a kit rank (1–8) and a KIT-side fill row (10) the KIT part.
-/// FIRST TOUCH SOUNDS (Paul 2026-12-15): a touch on a drum / kit selector sounds its note at once (the one-shot audition), and the hold then plays it
-/// on every step. A hold step that lands this soon AFTER the touch's note would double it (a flam), so that ONE step stays silent.
-let euclideousDrumHoldTouchGuardSeconds: Double = 0.06
-/// True when the hold's step at `strikeSample` falls inside the guard after the touch's note at `touchSample` (`Int64.min` = no touch pending).
-@inline(__always) func euclideousDrumHoldTouchGuards(strikeSample: Int64, touchSample: Int64, sampleRate: Double) -> Bool {
-    touchSample != Int64.min && strikeSample >= touchSample && Double(strikeSample - touchSample) < euclideousDrumHoldTouchGuardSeconds * sampleRate
-}
 @inline(__always) func euclideousDrumHoldSelectorIsKitPart(_ selector: Int) -> Bool { selector != 0 && selector != euclideousDrumHoldFillDrum }
 @inline(__always) func euclideousDrumHoldPartMask(_ word: UInt64) -> UInt8 {
     var m: UInt8 = 0
