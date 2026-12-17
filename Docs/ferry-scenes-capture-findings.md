@@ -45,3 +45,5 @@ Spec: `ferry-scenes-capture-amend-1.md`. § numbers are its own.
 ## Found on the way
 - A LOOP grid would have frozen under a start point: a lane with no resets then reported restarts only. The page's own column already did.
 - A grid on ADVANCE / RESTART RIFF never moved when the lane it follows had no resets and there was no ALL reset: nothing simulated that lane.
+
+> **Amendment 2 replaces decisions 1 and 3 above for the chord grids** (`ferry-scenes-capture-amend-2.md`): no revert and no load, of an old slot or a new one, restarts the chords.

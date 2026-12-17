@@ -14153,3 +14153,14 @@ Spec `ferry-scenes-capture-amend-2.md`. Paul heard amendment 1 (every RESTART lo
 - Each grid has its own origin (`FourfoldChordOrigin`, in `SnapshotBox.sceneChords`), apart from the lanes' start point: TIME keeps its start; LOOP / RIFF counts are carried over the landing (`fourfoldSceneChordsCarried`), because the lanes' own begin again there.
 - **Proofs:** full suite 3,303 passed, 0 failed; golden and 132 event lists byte-identical to main (OCTAVES KEEP not compared this time); Release `--alloc` 0 over 103 documents, 16 landings, every other one a revert; `FourfoldScenesUITests` 4 of 4
   on the iPad Pro 11 simulator; Release build compiles. Debug build on Paul's iPad. Not proven: how it sounds (device-debt file).
+
+## SCENES REVIEW FIXES (2026-12-17, branch `feature/scenes-review-fixes`) — an adversarial review of amendments 1 and 2, all eight findings fixed
+Two independent reviewers, then each finding checked. Dev builds only, except the note on negative beats.
+- **Chords lost their place** between scenes whose grids count different things (TIME / LOOP / RIFF, other lanes), on CARRY when a followed lane's loop changed length, and after a NOW landing in bar 1 (where the page also showed another chord than the engine played). One rule now:
+  every landing keeps the chord number (`chordsOriginAtLanding` / `chordsPosition`).
+- **Edits went silent** after a host parameter write while a scene was queued: the page dropped its queue, the render thread landed it, and nobody wrote it down. A parameter write no longer drops the queue (only a replaced document does, `sceneEpoch`), and the page commits any
+  landing it finds (`sceneOwed`).
+- **A NOW tap just before the host loops** hung; a landing prepared before a stop, loop or seek counted from the wrong place. Prepared landings carry the transport's run (`Router.sceneRun`) and are prepared again after a jump.
+- **Undo** of a scene that landed with the window closed now takes all of it back. A second tap right after a landing, and a NOW reached late, count the chords from what really played.
+- With no landing the position is again the pre-scenes arithmetic exactly, also before beat 0.
+- **Proofs so far:** every case has a test; the two real-app ones (`FourfoldScenesUITests`) were seen to fail with the old behaviour put back. PROOFS-HERE

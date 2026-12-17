@@ -2,11 +2,11 @@
 Agreed with Paul in conversation, 2026-12-17. Replaces amendment 1's §2.3 for RESTART. Dev builds only, like the rest of SCENES.
 
 1. **A revert never moves the chords.** The lanes restart from the line and every edit, chord edits included, snaps back; both chord grids carry on from where they are. So the whole progression plays however short REVERT is. An abridged progression is made with STEPS or the grid's own RESTART, before the capture.
-2. **A load never restarts them either.** The new scene's grids drop in where the progression has got to, the same chords or not: from the landing they are where they would be had they been playing all along. Tapping the active scene again restarts the lanes, not the chords.
-   - Heard and rejected by Paul the same evening: every load restarting the chords ("not the behaviour I want"). Built and taken out unheard: restarting only when the two progressions differ.
+2. **A load never restarts them either.** The new scene's grid goes on from the chord number playing (its COLUMN), then moves at its own pace: on chord 5, the new grid's chord 5, wrapped round when it has fewer STEPS. The same rule for RESTART, CARRY and reverts, and whatever the two grids' ADVANCE, RESTART, rate or ROTATE. Tapping the active scene again restarts the lanes, not the chords.
+   - Heard and rejected by Paul, 2026-12-17: every load restarting the chords ("not the behaviour I want"). The first build after that placed a new grid "where it would be had it been playing all along"; the review the same evening showed that this loses the place whenever two scenes' grids count different things, and Paul agreed to the rule above.
 3. **PLAYHEADS** (RESTART / CARRY) is therefore about the lanes only. The chords start again on stop, loop or seek, or by the grid's own RESTART.
-4. **How a grid carries on.** TIME (and RESTART by BAR): it keeps its own start, so it is where it would be had nothing been touched. LOOP / RIFF: the lanes' own count begins again at the landing, so the grid adds it to the count it had reached. A loop cut short by the landing is not counted.
-5. Stop, loop and seek still clear everything: counting from beat 0.
+4. **How a grid carries on** (`FourfoldChordOrigin`, taken at every landing by `chordsOriginAtLanding`). TIME at the same rate keeps its own changes; at another rate it changes on the host's multiples of it. LOOP / RIFF: events are counted from the landing on, on top of how far through the chord it was; a loop cut short by the landing is not counted. The count towards a grid's own RESTART waits while a scene without such a restart plays. A grid's own RESTART by BAR that falls on the landing still happens.
+5. Stop, loop and seek still clear everything: counting from beat 0. A landing prepared before such a jump is not made; it is prepared again.
 
 Consequences to know:
 - A scene with another progression can open on any of its chords, not its first.

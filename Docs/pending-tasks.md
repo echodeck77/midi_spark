@@ -9,9 +9,10 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] DECIDE: a finger moving a drum pad puck delays a revert (pad settings are in a scene now); the ferry's test 11 said it would not. A held ribbon does not delay one.
 - [ ] DECIDE: ALT's BAR unit, the MUTE grids and FILL's bars still count host bars after a RESTART load (as they do after an ALL reset).
 - [ ] Compact has no SCENES tab (to be designed separately); REVERT pauses there.
-- [ ] Limit: a NOW landing the render thread reaches late (the app stalled for more than the 60 ms margin) that slips over a bar line counts from the bar it was aimed at.
+- [ ] Limit: a NOW landing the render thread reaches late (the app stalled for more than the 60 ms margin) that slips over a bar line: the LANES count from the bar it was aimed at. The chords are put right as soon as the page writes the landing down.
 - [ ] Limit: with RESTART, a chord grid on ADVANCE LOOP whose lane loops slower than REVERT does not advance while edits make every revert land (the lane never completes a loop).
-- [ ] A chord grid is never restarted by a scene, so a scene with another rate, step count or ADVANCE can be on any of its chords after the landing.
+- [ ] Suspected, not reproduced: a host that nudges its beat by more than 0.001 (a tempo change inside a buffer, Link) would clear the scene start point as if it had jumped. And a lane with no period costs tens of ms of main thread per RESTART landing. Watch for both on the device.
+- [ ] CLAUDE.md invariant 5 says Fourfold exposes no host parameters; it has since 2026-11-16 (`fourfoldParams()`).
 - [ ] Later ferry: the scene sequencer. Nothing here assumes it.
 - [ ] Limit: a lane in an ANSWER cycle / trade (no tab edits these any more) counts its bars from the start point itself, not from the bar line before it, after a NOW + RESTART load.
 

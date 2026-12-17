@@ -89,8 +89,8 @@ Detail and history: the archive and the status log.
 - **SCENES (dev builds only, 2026-12-17)** (`FourfoldScenes.swift`, `ScenesPanelLayout.swift`, `UI/ScenesPanelViews.swift`, `Shared/FourfoldTouchWatcher.swift`): `FourfoldSceneFields` is the ONE
   list of what a scene holds — **a new stored field must be placed in `fourfoldSceneDocumentFields`** (a test fails otherwise). A landing is a prepared `SnapshotBox` the Router swaps to inside one
   window (`processScenes`: two `process` calls split at the line; `sceneTickBefore` / `sceneFreshLanes`). The RESTART start point is the HOST BAR LINE at or before the landing (`fourfoldSceneStartBeat`); it lives in the
-  restart schedule (`startBeat`), in `euclideousAllAnchor`, the one anchor for everything that reads the ALL chain, and, for the chord grids, in their OWN origins (`SnapshotBox.sceneChords`, `FourfoldChordOrigin`): no
-  landing restarts them, load or revert (`fourfoldSceneChordsCarried`). A slot with no `chords` (captured before
+  restart schedule (`startBeat`), in `euclideousAllAnchor`, the one anchor for everything that reads the ALL chain, and, for the chord grids, in their OWN origins (`SnapshotBox.sceneChords`, `FourfoldChordOrigin`, read by `chordsPosition`): every
+  landing stores the column playing and the next grid goes on from it (`chordsOriginAtLanding`). A landing made is always written down by the page (`FourfoldAudioUnit.sceneOwed`), else later edits are not heard; one prepared before a stop, loop or seek is not made (`Router.sceneRun`). A slot with no `chords` (captured before
   amendment 1) leaves the grids alone. `FourfoldSceneDirector` decides when. Proofs: `FourfoldScenesTests`, `FourfoldScenesRouterTests`, `FourfoldScenesUITests`.
 - **Random mode** (`EuclideousRandom.swift`, `RandomModePainter.swift`): THROW/TWEAK queue an
   apply-at-a-beat roll (`EuclideousPendingRollSlots`, tuple-backed — never an Array, see invariant 1);
