@@ -14146,3 +14146,10 @@ Spec `ferry-scenes-capture-amend-1.md`; decisions, findings and the one differen
   engine and the page, so the shown chord is also right for a grid that HONOURS RESTARTS under ALL.
 - **Proofs:** full suite 3,301 passed, 0 failed; main and the branch side by side byte-identical (132 event lists, golden, OCTAVES KEEP); Release `--alloc` 0 over 103 documents, one landing 16 scenes with TIME, LOOP and RIFF grids, some mid-bar;
   `FourfoldScenesUITests` 4 of 4 on the iPad Pro 11 simulator; Release build compiles. Not proven: how it sounds and feels (device-debt file).
+
+## SCENES CAPTURE, AMENDMENT 2 (2026-12-17, branch `feature/scenes-chords-carry`) — no scene landing restarts the chords
+Spec `ferry-scenes-capture-amend-2.md`. Paul heard amendment 1 (every RESTART load and revert restarted both chord grids): "not the behaviour I want". Dev builds only.
+- A load drops the new scene's grids in where the progression has got to; a revert leaves it playing. PLAYHEADS is now about the lanes only.
+- Each grid has its own origin (`FourfoldChordOrigin`, in `SnapshotBox.sceneChords`), apart from the lanes' start point: TIME keeps its start; LOOP / RIFF counts are carried over the landing (`fourfoldSceneChordsCarried`), because the lanes' own begin again there.
+- **Proofs:** full suite 3,303 passed, 0 failed; golden and 132 event lists byte-identical to main (OCTAVES KEEP not compared this time); Release `--alloc` 0 over 103 documents, 16 landings, every other one a revert; `FourfoldScenesUITests` 4 of 4
+  on the iPad Pro 11 simulator; Release build compiles. Debug build on Paul's iPad. Not proven: how it sounds (device-debt file).
