@@ -69,7 +69,7 @@ final class FourfoldScenesTests: XCTestCase {
         "euclideousSameNoteGuard", "euclideousClashPolicy", "euclideousCanonUnit", "euclideousCanonEntry", "euclideousFxCounts", "ignoreAllNotesOff", "reelKeeps",
         // retired Fourfold fields (decode-only)
         "euclideousEnabled", "euclideousReceiver", "euclideousLiveGrid", "euclideousResetSpanBars", "euclideousLanesSeqOn", "euclideousLanesSeqRate", "euclideousLanesSeqLen", "euclideousLanesSeqCells",
-        "euclideousRiffsSeqOn", "euclideousRiffsSeqRate", "euclideousRiffsSeqLen", "euclideousRiffsSeqCells", "euclideousMainOutMask", "euclideousFX", "hocketRules", "euclideousDrumTemplate",
+        "euclideousRiffsSeqOn", "euclideousRiffsSeqRate", "euclideousRiffsSeqLen", "euclideousRiffsSeqCells", "euclideousMainOutMask", "euclideousFX", "hocketRules", "euclideousEmitterVelocities", "euclideousDrumTemplate",
         "euclideousRiffSourceMidi", "euclideousLanesSourceMidi",
         // 8x8 State's document — `scenes` / `activeScene` are ITS scenes (swing is written through them), never this ferry's
         "formatVersion", "machines", "scenes", "activeScene", "morphMaster", "row8", "claimEmitter", "claimMask", "claimLeak", "flattenMask", "flattenAmount", "altMask", "altCount", "turnsPerNote",
@@ -139,7 +139,7 @@ final class FourfoldScenesTests: XCTestCase {
         EuclideousUndoSnapshot(lines: d.euclideousLinesResolved, riff: d.euclideousRiffResolved, resetSpanBars: 0, keyRoot: d.euclideousKeyRootResolved, keyType: d.euclideousKeyTypeResolved,
                                chordSets: d.euclideousChordSetsResolved, activeChordSet: d.activeChordSetResolved, noteSource: d.euclideousNoteSourceResolved, sourcePlan: d.euclideousSourcePlan,
                                riffs: d.riffsResolved, activeRiff: d.activeRiffResolved, lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(),
-                               emitterRatchets: d.euclideousEmitterRatchetsResolved, emitterVelocities: d.euclideousEmitterVelocitiesResolved, emitterCCs: d.euclideousEmitterCCsResolved, outputMutes: d.euclideousOutputMutesResolved,
+                               emitterRatchets: d.euclideousEmitterRatchetsResolved, emitterCCs: d.euclideousEmitterCCsResolved, outputMutes: d.euclideousOutputMutesResolved,
                                riffPoly: d.riffPolyResolved, polyRiff: d.polyRiff, stackMaster: d.stackMasterResolved, gridChance: d.euclideousGridChanceResolved, gateGrid: d.gateGridResolved, minNoteMs: d.minNoteMsResolved,
                                velocityGrid: d.velocityGridResolved, allChain: d.allChainResolved)
     }
@@ -246,7 +246,7 @@ final class FourfoldScenesTests: XCTestCase {
 
     // MARK: 1 (pure part), 4, 15 — the tab
     func testTheTabIsDevOnlyLastAndNeverInCompact() {
-        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, velocityVisible: false, scenesVisible: false).map { $0.label }, ["MUTE", "RATCH", "CC"], "a release build")
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false).map { $0.label }, ["MUTE", "RATCH", "CC"], "a release build")
         XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).last, .scenes)
         XCTAssertEqual(fourfoldSceneFallbackTab(previous: .ratch), .ratch); XCTAssertEqual(fourfoldSceneFallbackTab(previous: .scenes), .default)
     }

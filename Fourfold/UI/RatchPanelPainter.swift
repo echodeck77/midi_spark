@@ -147,9 +147,9 @@ struct EmitterRatchetStripV2View: View {
 /// so one finger-drag is one undo step and the finger maps to an absolute value (the `euclideousApplyRhythm*` pattern).
 /// Paul's "Simpler" model (2026-11-18): a hits/offset/steps gesture just REGENERATES the Euclidean pattern — there are
 /// no modes, no inert sliders, no revert control; a single TAP toggles a step (`onTapStep`; nil installs no tap
-/// recognizer, so slice 1 has drag/pinch only). Type-agnostic — RATCH (`EmitterRatchet`) and VEL (`EmitterVelocity`)
-/// share it: the caller passes the field's current value and commits the clamped target through its own
-/// `onEdit(newStep:)` funnel (the same `EmitterRatchetField.setting` / `EmitterVelocityField.setting` the cells use).
+/// recognizer, so slice 1 has drag/pinch only). Type-agnostic (it was shared with the emitter VEL tab, removed 2026-12-17):
+/// the caller passes the field's current value and commits the clamped target through its own
+/// `onEdit(newStep:)` funnel (the same `EmitterRatchetField.setting` the cells use).
 struct EmitterStripGesturePad: View {
     let hits: Int                 // the output's current HITS / OFFSET — the snapshot taken at a gesture's first tick
     let offset: Int
@@ -167,7 +167,7 @@ struct EmitterStripGesturePad: View {
     @State private var firstOfGesture = true
     @State private var active = false
     // An EXPLICIT internal init: the `@State private var`s above would otherwise make the synthesized memberwise
-    // initializer PRIVATE (the SwiftUI gotcha), and this view is constructed from another file (VelocityPanelPainter).
+    // initializer PRIVATE (the SwiftUI gotcha), and this view may be constructed from another file.
     init(hits: Int, offset: Int, slotPitch: CGFloat, slotRects: [CGRect],
          onHitsTarget: @escaping (Bool, Int) -> Void, onOffsetTarget: @escaping (Bool, Int) -> Void,
          onSteps: @escaping (Bool, Int) -> Void, onDragEnd: @escaping () -> Void, onTapStep: ((Int) -> Void)? = nil) {

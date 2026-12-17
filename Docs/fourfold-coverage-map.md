@@ -171,7 +171,7 @@ Sources: 19 survey tables (~160 source rows), 148 test files / 2,731 tests (test
 - All lock-mode creation controls (lock tap, capture hold, SNAP BACK grid, tap-catcher finish) — reachable only inside lock mode (DEBUG padlock); release can only unlock/re-capture an already-locked doc via the badge.
 - ANSWER strip segment + the whole ANSWER tab + GO TO ANSWER buttons — `euclideousAnswerTabVisible` `#if DEBUG` (LaneViewStrip.swift:31–35); engine still plays stored ANSWER settings.
 - REEL: header tape icon + the entire V3 browser/export surface — `euclideousReelVisible` `#if DEBUG` (LaneViewStrip.swift:42–48); the SessionTape recorder still runs unconditionally in release.
-- VEL tab (whole; `EuclideousVelocityPanel`, all `EmitterVelocityField` cells) — `euclideousVelocityTabVisible` false in release (LaneViewStrip.swift:44–47); `euclideousEmitterVelocities` engine path stays live for old docs (and IS fuzzed: rVelocities).
+- (emitter VEL tab — REMOVED 2026-12-17: tab, panel, engine path and fuzz deleted; `euclideousEmitterVelocities` decodes and round-trips, nothing reads it.)
 - Sequencer-panel MIX / RIFFS / FX tabs — retired/hidden (`EuclideousSeqTab.visible`); old MUTE ZOOM + pass rail (`EuclideousLanesPanel`, `OutputMute.passes` writer) unmounted.
 - Settings DEBUG rows: CLASHES, FX COUNTS, CANON ENTRY, AU ICON PROBE, MIX STRIP FIT|ALIGNED, MIX TOGGLES FILLED|OUTLINE, STRIP CC — `#if DEBUG`; the three UserDefaults rows have UNGATED release readers (`fourfold.mixStripMode`/`mixToggleMode`/`stripCC`) — a DEBUG-set value leaks into a release build on the same device (display-only).
 - POLY segment of the riff-panel header — `#if DEBUG` + `--poly-control` launch arg (`onSetRiffPoly` unreachable).

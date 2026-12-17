@@ -125,7 +125,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 
 ## ★ HEADER MODE (2026-12-06; branch `feature/drum-header-mode` off `feature/drum-kit` — NOT on main)
 - DECIDE: rename RIFF/STACK to VELOCITY/KIT in the other places too (ALT tab, RIBBON SETTINGS rows, MIX row labels) in a drum session?
-- DECIDE: the emitter VEL tab sits beside a VELOCITY grid in a drum session — rename one of them?
+- ~~DECIDE: the emitter VEL tab sits beside a VELOCITY grid in a drum session — rename one of them?~~ CLOSED 2026-12-17: the emitter VEL tab is removed.
 - Tidy: the per-lane "is this a drum lane" branches (MIX, strip, masters' pips) can read `euclideousSessionIsDrum` once mixed sessions are gone for good.
 - Device: the four HEADER MODE lines in `euclideous-device-verification-debt.md`.
 
@@ -2365,7 +2365,7 @@ Built on `fix/restart-units-withrhythm`; story in `Docs/euclideous-status-log.md
 ## EMITTER TOKEN ferry (2026-11-07) — follow-ups
 - [ ] (DEVICE) Every look/gesture/legibility — the six lines in `Docs/euclideous-device-verification-debt.md` (the socket cue at 22/28/36, MIX vs RATCH matching, muted-vs-unused, the dashed/clipped wires, tap-vs-hold on a 52 pt card, the narrower bands' VEL/GATE drag). No iOS simulator this session, so none are checked.
 - [ ] (DECIDE, source-wins kept) The token's routing look follows the EXISTING `EuclideousPartOutDiscArt` values, not the ferry's §2.3 memory of them: routed disc fill is lane@20% (ferry said 18%) and the not-routed ring/key is #3A3E47 (ferry said #4A4E57, one grey shade lighter than the emitter-unused #3A3E47). Say if you want the ferry's exact values instead (a 2 % disc / one-shade ring tweak, no behaviour change).
-- [ ] (DECIDE) The VELOCITY tab's A–D toggles inherited the token's notch (they reuse `EmitterRatchetDisc`) but gained NO muted look — the ferry named only RATCH. Say if VEL's toggles should also show the output's mute.
+- [x] CLOSED 2026-12-17 (emitter VEL tab removed). (DECIDE) The VELOCITY tab's A–D toggles inherited the token's notch (they reuse `EmitterRatchetDisc`) but gained NO muted look — the ferry named only RATCH. Say if VEL's toggles should also show the output's mute.
 - [ ] (look) §1.3's "a dashed ring (1.5)" — read as a cross-reference, not a 1.5 pt width; the muted/routed-muted rings use the explicit §2.1/§2.3 widths (2 pt emitter, the geom width routing). Flag if "1.5" meant the dash width.
 
 ## PLAY RIFF / PLAY STACK ferry (2026-11-07) — follow-ups
@@ -2494,7 +2494,7 @@ The model + engine + strip + collapsed/expanded UI are landed, byte-identical wh
 ## ★ FOURFOLD — INPUTS v2 (2026-11-15, LANDED; `Docs/euclideous-status-log.md`)
 - [x] DONE: NOW→POOL reading the STACK grid's note names (shared rankNoteName, the lane-3/4 octave fix); SOURCES neutral chips + lane lamp; CHORDS+1|2 one container; TEST moved to POOL; MIDI full-width segmented (ROOT t inline, dim+outline off); APPLY TO ALL restyled above DELAY CHORD; CANON→DELAY CHORD (BY·UNIT). Display-only, golden identical, alloc 0; `InputsV2Tests`.
 - [ ] DEVICE: the four "INPUTS v2 §8" lines in `Docs/euclideous-device-verification-debt.md`.
-- [ ] DEFERRED (§3, Paul: "leave it"): the VEL tab's value rendering. The screenshot's "underline marks" aren't a distinct element in the code — only the signed value + the bottom bipolar bar. Revisit when Paul can say what the marks are (and whether 0 should read "±0").
+- [x] CLOSED 2026-12-17 (emitter VEL tab removed). DEFERRED (§3, Paul: "leave it"): the VEL tab's value rendering. The screenshot's "underline marks" aren't a distinct element in the code — only the signed value + the bottom bipolar bar. Revisit when Paul can say what the marks are (and whether 0 should read "±0").
 
 ## RESETS V2 ferry (2026-11-15, Fourfold) — LANDED
 Display-only; golden byte-identical. One ruler per RESETS tile (passes/riff cycles as blocks, host grid, hits, hatched-when-cut, playhead), the value as a part:bar ratio, MELODY units reordered to PASS·BAR·HIT, FREE units outlined (not tinted), a RESETS-local 60% dim, a linked-MELODY FREE-pill dim, numbered source squares (own-lane undrawn), the running-link progress bar, link+arrow.down, and §4 VoiceOver. Slices 1–6 on main (`f2b11aa`, `6818974`, `bd5c5fd`, + slice 6). Open:

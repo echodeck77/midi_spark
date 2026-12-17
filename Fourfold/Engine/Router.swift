@@ -494,11 +494,6 @@ final class Router {
     private(set) var emitterIndexLive: UInt32 = 0xFFFF_FFFF
     /// §3.10: low nibble = the outputs that RATCHETED this hit, high nibble = the outputs where P(index) was a hit but CHANCE failed; one byte per NOTE VIEW event, parallel to the other `nv…` arrays.
     private let nvEmitMasks = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 4 * Router.noteViewRing)
-    // EMITTER VELOCITY (VELOCITY tab, 2026-11-03): the four per-output velocity accents of this window (all OFF ⇒ `emitterVelAny` false ⇒ `emitOneOutput` adds 0, byte-identical), their own per-output hit counter (independent of
-    // the ratchet count), the per-output signed offset for the strike currently being emitted (set per hit before its strikes and from an echo tail when it drains — mirroring `euclideousStrikeMuteBeat`), and the polled index.
-    private var emitterVelocities = EmitterVelocitySnap()
-    private var emitterVelAny = false
-    private var emitterVelCounter = EmitterVelocityCounter()
     // KIT SOURCE (2026-11-23): the Euclideous row's render-ready drum kit — the one the render thread reads (the pool build in `runEuclidLine` and the per-rank velocity scale in `emitOneOutput`). Set per window from `p.kitSnap`; `anyOn` false (the default) ⇒ every KIT branch is skipped.
     private var euclideousKit = EuclideousKitSnap()
     private var euclideousMelVel = EuclideousMelVelSnap()   // VELOCITY GRID §2.3: the MELODIC lanes' RIFF/STACK walks (inactive ⇒ untouched)
@@ -571,10 +566,8 @@ final class Router {
         let v = euclideousDrumVelocity(rank: (c >= 0 && c < 8) ? Int(grid[c]) : 0, level: euclideousMelVel.level[i], accent: euclideousMelVel.accent[i], flip: euclideousMelVel.flip[i])
         return euclideousDrumMixScaled(v, mix: mix)
     }
-    private var euclideousStrikeVelOffset = SIMD4<Int8>(repeating: 0)   // [output] the signed velocity offset applied at `emitOneOutput` for the strike in flight; 0 everywhere = no change
-    private(set) var emitterVelIndexLive: UInt32 = 0xFFFF_FFFF
     /// DRUM VELOCITY TAB §2.6: each DRUM lane's last SENT note-on velocity, after the whole chain — byte (lane·2 + 0 DRUM / 1 KIT), 0 = none yet.
-    /// A plain fixed-size live word (invariant 1's sanctioned side channel, the `emitterVelIndexLive` pattern): written on the render thread
+    /// A plain fixed-size live word (invariant 1's sanctioned side channel, the `emitterIndexLive` pattern): written on the render thread
     /// in `emitOneOutput`, read by the 30 Hz poll. `drumLiveKitNotes` = each lane's last KIT note (byte per lane, 0xFF = none yet).
     private(set) var drumLiveVel: UInt64 = 0
     private(set) var drumLiveKitNotes: UInt32 = 0xFFFF_FFFF
@@ -651,7 +644,7 @@ final class Router {
         }
         ccArmedMask = 0; ccMuteSentMask = 0; ccValueLive = 0xFFFF_FFFF; ccRecValid = 0; ccPendingReset = 0
     }
-    private func resetEmitterRatchetOrigin() { emitterCounter.reset(); emitterIndexLive = emitterCounter.indexPacked; emitterVelCounter.reset(); emitterVelIndexLive = emitterVelCounter.indexPacked; resetEmitterCC() }
+    private func resetEmitterRatchetOrigin() { emitterCounter.reset(); emitterIndexLive = emitterCounter.indexPacked; resetEmitterCC() }
 
     // MARK: - EMITTER CC (CC SLOTS) — per-SLOT value, ramp and rate-limited emission. The state index is the SLOT k = output×ccSlotsPer + slot; the wire (cable / channel / `ccValueLive`) uses the output o = k / ccSlotsPer.
     /// One message per 1/96 note (a 96th note = 1/24 beat), in samples; ≥ 1. (An internal flood cap, not a user setting.)
@@ -1644,7 +1637,6 @@ final class Router {
         var pitch: Int = 0           // semitones per successive echo
         var gateBeats: Double = 0.25
         var lane: Int8 = -1          // LANE SOLO (2026-10-21): the Euclideous lane that pushed this tail (−1 = none) — so a solo can drop ITS pending repeats
-        var velOffsets = SIMD4<Int8>(repeating: 0)   // EMITTER VELOCITY (2026-11-03): the per-output velocity offset at the hit that pushed this tail, re-applied in the drain so a deferred strike carries the accent it was born with
         // RATCH LENGTH ferry (2026-11-15): an emitter-ratchet strike tail is tagged with its OUTPUT and its HIT beat, so a later emitter hit on that output can CHOKE this tail's still-pending strikes (the LENGTH 2/3/4 spill) — per output, without touching any other output's tails. −1 = not an emitter-ratchet tail (an ordinary ROLL/RUN deferred strike): never choked.
         var emitterOut: Int8 = -1
         var emitterHitBeat: Double = 0   // the beat of the HIT that pushed it — the choke cancels only tails from an EARLIER hit, so two lanes hitting one output at the same beat never cancel each other's strikes
@@ -1709,7 +1701,7 @@ final class Router {
         echoTails[slot] = EchoTail(active: true, onset: onset + euclideousStrikeFeelBeats + euclideousNudgeForBus(busMask), note: note, rank: rank, vel: vel, busMask: busMask, outsOverride: outsOverride ?? 0xFF, outsExclude: outsOverride == nil ? outsExclude : 0, outsOnly: outsOverride == nil ? outsOnly : 0x0F,   // DRUM GRID §3.5 + MIX DRUMS §2: a tail pushed during a FEEL/NUDGE-shifted drum hit carries the same per-bus shift (0 outside a drum hit ⇒ byte-identical)
                                    timeBeats: timeBeats, repeats: min(16, repeats), feedDelay: feedDelay,
                                    decay: decay, offset: offset, pitch: pitch, gateBeats: gateBeats,
-                                   lane: euclideousStrikeLane, velOffsets: euclideousStrikeVelOffset,
+                                   lane: euclideousStrikeLane,
                                    emitterOut: emitterOut, emitterHitBeat: emitterHitBeat, hitBeat: euclideousStrikeHitBeat, secondDrum: secondDrum)   // RATCH LENGTH: tag an emitter-ratchet strike tail with its output + hit beat (for the per-output choke)
         echoTails[slot].endsOnNext = euclideousStrikeEndsOnNext   // GATE TAB §2.4
         echoTails[slot].kitRank = secondDrum ? euclideousHitKitRank : 0   // KIT GRID PLAY §5.1: a deferred strike of the second drum keeps its pass entry's rank
@@ -2322,14 +2314,8 @@ final class Router {
         if euclideous ? euclideousOnsThisBeat[o] >= Router.euclideousFloodCapPerBeat : noteOnsThisBeat[o] >= Router.floodCapPerBeat { floodDropped &+= 1; return -1 }
         if euclideous { euclideousOnsThisBeat[o] &+= 1 } else { noteOnsThisBeat[o] &+= 1 }
         let ch = (busChannels[o] &- 1) & 15   // the OUTPUT's stamp (1–16 → 0–15 wire)
-        // EMITTER VELOCITY (VELOCITY tab, 2026-11-03): the per-output signed offset for the strike in flight (set per hit in the emitter loop, or per echo tail during the drain — same scratch discipline as `euclideousStrikeMuteBeat`).
-        // Applied to the NOTE-ON only (the off is untouched ⇒ no stuck note), clamped to 1…127 (never silences). `emitterVelAny` false ⇒ `velOn == velocity`, byte-identical.
         var velOn = velocity
-        if euclideous, emitterVelAny {
-            let off = Int(euclideousStrikeVelOffset[o])
-            if off != 0 { velOn = UInt8(max(1, min(127, Int(velocity) + off))) }
-        }
-        // KIT SOURCE (2026-11-23, §3): on a KIT lane, scale the now-FINAL velocity by the struck rank's kitVel ÷ 100 — the LAST stage (after EMITTER VELOCITY). kitVel 0 ⇒ send NO note (the flood counter above already counted it, and the
+        // KIT SOURCE (2026-11-23, §3): on a KIT lane, scale the now-FINAL velocity by the struck rank's kitVel ÷ 100 — the LAST stage. kitVel 0 ⇒ send NO note (the flood counter above already counted it, and the
         // roll/walk/hit counters are upstream, so it still "counts as played", §3.2). euclideousStrikeRank is 1…8 for a pool hit (0 for the free-run audition, which carries its own scaled velocity, §4.8/§5.5). anyOn false ⇒ untouched.
         if euclideous, euclideousKit.anyOn, euclideousStrikeRank >= 1, euclideousStrikeLane < 4, euclideousKit.kitOn(Int(euclideousStrikeLane)) {
             let kv = euclideousStrikeForceGhostVel > 0 ? euclideousStrikeForceGhostVel : Int(euclideousKit.vel(lane: Int(euclideousStrikeLane), rank: Int(euclideousStrikeRank) - 1))   // DRUM GRID §3.2: a VARIATION-ghosted hit scales by the GHOST velocity
@@ -2589,7 +2575,6 @@ final class Router {
                 let onT = sampleOf(musical: tau, beatPos: beatPos, beatsPerSample: beatsPerSample,
                                    windowStart: windowStart, S: S, a: a)
                 euclideousStrikeMuteBeat = tau   // MUTE TAB: a deferred strike is judged at ITS own musical onset (adversarial review 2026-11-02)
-                if emitterVelAny { euclideousStrikeVelOffset = e.velOffsets }   // EMITTER VELOCITY: re-apply the per-output offset this tail was born with (skipped once the accent is turned off — the strike then plays at its own velocity)
                 let offT = e.gateBeats.isInfinite ? Int64.max : sampleOf(musical: tau + e.gateBeats, beatPos: beatPos, beatsPerSample: beatsPerSample,
                                     windowStart: windowStart, S: S, a: a)
                 var tailBus = e.busMask
@@ -5974,8 +5959,6 @@ final class Router {
                                         let hitSample = Int64(sampleOf(musical: mTickBeat, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a))
                                         // RESTART (2026-11-03): the host bar the hit falls on (same `.rounded(.down)` as `barIndex` elsewhere), so each output can restart its count every N bars. FREE (0) passes Int64.min — the counter then never restarts, so the whole path is byte-identical.
                                         let hitBarBeats = max(1e-9, beatsPerBar)
-                                        // EMITTER VELOCITY (2026-11-03): this hit's per-output signed velocity offset. Zeroed up front so outputs the hit doesn't touch add nothing; filled per output below and read in `emitOneOutput` (immediate strikes) / carried on echo tails (deferred). `emitterVelAny` false ⇒ never touched ⇒ byte-identical.
-                                        if emitterVelAny { euclideousStrikeVelOffset = SIMD4<Int8>(repeating: 0) }
                                         for x in 0..<4 where (hitOuts >> UInt8(x)) & 1 != 0 {
                                             // RATCH LENGTH §3.3: this hit takes over output x — choke the LENGTH 2/3/4 spill an EARLIER hit left pending on x (that output only), before this hit lays its own strikes. Skipped entirely unless some emitter can spill (byte-identical for every ½/1 document).
                                             if emitterSpillAny { chokeEmitterTails(output: x, hitBeat: mTickBeat) }
@@ -5990,14 +5973,8 @@ final class Router {
                                                 let n = emitterStrikeCappedCount(n: d.strikes, length: effLen, bend: emitterRatchets[x].bend, stepBeats: subAtHit, tempo: tempo)
                                                 if n >= 2 { emitRatchetOuts |= UInt8(1) << UInt8(x); emitN[x] = UInt8(n) }
                                             }
-                                            if emitterVelAny {
-                                                let vcfg = emitterVelocities[x]
-                                                let vi = emitterVelCounter.hit(steps: vcfg.steps, output: x, window: emitterWindowSerial, sample: hitSample)   // counts the same emitter hit, its own index
-                                                euclideousStrikeVelOffset[x] = vcfg.on ? Int8(clamping: vcfg.offsetAt(vi)) : 0                                  // HIT VEL on a pattern hit, MISS VEL on a rest; an OFF output adds 0
-                                            }
                                         }
                                         emitterIndexLive = emitterCounter.indexPacked
-                                        if emitterVelAny { emitterVelIndexLive = emitterVelCounter.indexPacked }
                                     }
                                 }
                                 // The outputs a pitch still strikes on the ordinary way: its outputs less those the emitter ratchet takes over (§3.3: copies on every other output strike as they would without this feature). With no output ratcheting this is
@@ -6922,8 +6899,6 @@ final class Router {
             else { euclideousListenCount = min(p.euclidLines.count, euclideousListenOrderScratch.count); for i in 0..<euclideousListenCount { euclideousListenOrderScratch[i] = i } }
             emitterRatchets = isEuclideousRow ? p.emitterRatchets : EmitterRatchetSnap()   // EMITTER RATCHET: the Euclideous row's four output ratchets (inert default for every other cell)
             emitterSpillAny = emitterRatchets.spillAny   // RATCH LENGTH: gate the per-output choke (false ⇒ never runs ⇒ byte-identical)
-            emitterVelocities = isEuclideousRow ? p.emitterVelocities : EmitterVelocitySnap()   // EMITTER VELOCITY: the Euclideous row's four per-output velocity accents (inert default elsewhere)
-            emitterVelAny = emitterVelocities.anyOn
             euclideousKit = isEuclideousRow ? p.kitSnap : EuclideousKitSnap()   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
             euclideousMelVel = isEuclideousRow ? p.melVelSnap : EuclideousMelVelSnap()   // VELOCITY GRID §2.3 MELODIC
             euclideousGate = isEuclideousRow ? p.gateSnap : EuclideousGateSnap()   // GATE TAB §2.3

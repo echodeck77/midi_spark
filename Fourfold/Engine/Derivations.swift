@@ -6635,15 +6635,15 @@ struct EuclideousPadUndoBurst: Equatable {
 /// lived inside this tab strip at all, in any revision — it lives in the standalone `riffGridView` panel,
 /// shown directly in the page layout, restored there 2026-10-18.
 enum EuclideousSeqTab: Int, CaseIterable {
-    case mix = 0, lanes = 1, riffs = 2, fx = 3, ratch = 4, velocity = 5, cc = 6, scenes = 7   // RATCH tab ferry (2026-10-28): the fourth case; VELOCITY tab (2026-11-03): the fifth; CC tab (Nov 2026): the sixth — a per-output CC emitter (`EmitterCC`)
-    var label: String { switch self { case .mix: return "MIX"; case .lanes: return "MUTE"; case .riffs: return "RIFFS"; case .fx: return "FX"; case .ratch: return "RATCH"; case .velocity: return "VEL"; case .cc: return "CC"; case .scenes: return "SCENES" } }   // MUTE TAB ferry (2026-11-02): the old LANES tab is now MUTE (per-output mute); the case name `.lanes` stays (stable raw value, coupled across the page)
+    case mix = 0, lanes = 1, riffs = 2, fx = 3, ratch = 4, cc = 6, scenes = 7   // RATCH tab ferry (2026-10-28): the fourth case; emitter VELOCITY (5, 2026-11-03) REMOVED 2026-12-17 — 5 stays unused; CC tab (Nov 2026): the sixth — a per-output CC emitter (`EmitterCC`)
+    var label: String { switch self { case .mix: return "MIX"; case .lanes: return "MUTE"; case .riffs: return "RIFFS"; case .fx: return "FX"; case .ratch: return "RATCH"; case .cc: return "CC"; case .scenes: return "SCENES" } }   // MUTE TAB ferry (2026-11-02): the old LANES tab is now MUTE (per-output mute); the case name `.lanes` stays (stable raw value, coupled across the page)
     /// The tabs a layout without FX shows. PAGE LAYOUT ferry (2026-10-19): no layout is without FX any more — portrait's panel is the riff panel's own width,
     /// so the FX columns match the riff grid's, and it is 319 tall — but the list stays for a caller that wants it.
     /// CARD BACKS (2026-10-28) §8: the MIX tab is RETIRED — what it edited (VEL, GATE, OCT per part) now lives on the lane cards' backs. The case stays (hidden, not deleted), so the panel is LANES | FX and LANES is the default.
     static let visible: [EuclideousSeqTab] = [.lanes]
     /// FX is RETIRED (Paul, 2026-11-07): the case stays (hidden, not deleted — its panel code and the document's `euclideousFX` are still compiled), but no tab offers it; a stray `.fx` shows MUTE.
     /// SCENES (2026-12-17) is last and DEV-only; Compact never shows it (§4.2: `scenesVisible: false`).
-    static func visible(fxAvailable: Bool, velocityVisible: Bool = euclideousVelocityTabVisible, scenesVisible: Bool = fourfoldScenesEnabled) -> [EuclideousSeqTab] { fxAvailable ? ([.lanes, .ratch] + (velocityVisible ? [.velocity] : []) + [.cc] + (scenesVisible ? [.scenes] : [])) : visible }   // RATCH tab ferry: RATCH is the third VISIBLE tab (MIX is retired), after FX; VELOCITY tab (2026-11-03): the fourth — DEV-only since Paul 2026-11-19 (`euclideousVelocityTabVisible`), hidden in release; CC tab (Nov 2026): after VEL
+    static func visible(fxAvailable: Bool, scenesVisible: Bool = fourfoldScenesEnabled) -> [EuclideousSeqTab] { fxAvailable ? ([.lanes, .ratch, .cc] + (scenesVisible ? [.scenes] : [])) : visible }   // RATCH tab ferry: RATCH is the third VISIBLE tab (MIX is retired), after FX; the emitter VEL tab that sat after it is REMOVED (Paul 2026-12-17: per-lane VELOCITY replaces it); CC tab (Nov 2026): after RATCH
     static let `default`: EuclideousSeqTab = .lanes
 }
 /// Tabs only: equal widths across the full content width, sp4 apart (two tabs at the 401pt reference = 198.5 each).
@@ -12730,45 +12730,6 @@ enum EmitterRatchetField: Int, CaseIterable {
     func reset(in r: EmitterRatchet) -> EmitterRatchet { setting(defaultValue, in: r) }
 }
 
-// MARK: - EMITTER VELOCITY (VELOCITY tab, 2026-11-03) — the pattern index and the five value cells (pure; the Router and the painter call these, never a second derivation)
-// A per-output velocity accent: each output's own Euclid pattern (STEPS/HITS/OFFSET, built by the shared `emitterRatchetPatternMask`) marks each emitter hit a HIT or a rest, and the two signed offsets HIT VEL / MISS VEL adjust the
-// note's velocity. The pattern index advances once per emitter hit on the output — `EmitterVelocityCounter`, the trimmed sibling of `EmitterRatchetCounter` (no chance, strikes or restart).
-
-/// The five value cells of a velocity card (§ like the ratchet's): STEPS · HITS · OFFSET define the pattern; HIT VEL / MISS VEL are the signed offsets (−63…+63). HITS follows STEPS (0…STEPS), OFFSET follows it (0…STEPS − 1).
-enum EmitterVelocityField: Int, CaseIterable {
-    case steps, hits, offset, hitVel, missVel
-    var label: String { ["STEPS", "HITS", "OFFSET", "HIT VEL", "MISS VEL"][rawValue] }
-    var defaultValue: Int { [8, 3, 0, 0, 0][rawValue] }
-    /// One VoiceOver swipe: velocity moves in fives (a musical granularity over ±63), the pattern fields by one.
-    var step: Int { (self == .hitVel || self == .missVel) ? 5 : 1 }
-    var bipolar: Bool { self == .hitVel || self == .missVel }   // the painter draws these two as centre-anchored sliders
-    func range(in v: EmitterVelocity) -> ClosedRange<Int> {
-        switch self {
-        case .steps: return EmitterVelocity.minSteps...EmitterVelocity.maxSteps
-        case .hits: return 0...v.steps
-        case .offset: return 0...max(0, v.steps - 1)
-        case .hitVel, .missVel: return -EmitterVelocity.maxVel...EmitterVelocity.maxVel
-        }
-    }
-    func value(of v: EmitterVelocity) -> Int {
-        switch self { case .steps: return v.steps; case .hits: return v.hits; case .offset: return v.offset; case .hitVel: return v.hitVel; case .missVel: return v.missVel }
-    }
-    /// `v` with this field set to `x` (clamped to its range); STEPS drags HITS and OFFSET down with it.
-    func setting(_ x: Int, in v: EmitterVelocity) -> EmitterVelocity {
-        var out = v
-        let c = max(range(in: v).lowerBound, min(range(in: v).upperBound, x))
-        switch self { case .steps: out.steps = c; case .hits: out.hits = c; case .offset: out.offset = c; case .hitVel: out.hitVel = c; case .missVel: out.missVel = c }
-        // HIT COUNT KEEPS THE HAND-EDIT (2026-11-20, as the ratchet's): STEPS/OFFSET regenerate; a HITS edit rebuilds a hand-edited mask to the new count. HIT VEL / MISS VEL never touch the pattern.
-        switch self {
-        case .steps, .offset: out.customMask = nil
-        case .hits: if let mask = v.customMask { out.customMask = emitterRebuildCustomMask(mask, steps: out.steps, targetHits: c) }
-        default: break
-        }
-        return out.normalized()
-    }
-    func reset(in v: EmitterVelocity) -> EmitterVelocity { setting(defaultValue, in: v) }
-}
-
 // MARK: - EMITTER STRIP GESTURES (2026-11-18) — the hand-edited (custom-mask) pattern, shared by the engine and every display
 
 /// The 16-bit pattern an emitter ratchet ACTUALLY plays: the hand-edited `customMask` if a step has been tapped, else
@@ -12782,10 +12743,6 @@ func emitterRatchetEffectiveMask(_ r: EmitterRatchet) -> UInt16 {
 func emitterRatchetEffectiveMaskNoOffset(_ r: EmitterRatchet) -> UInt16 {
     r.customMask ?? emitterRatchetPatternMask(steps: r.steps, hits: r.hits, offset: 0)
 }
-/// The velocity accent's effective pattern — same rule.
-func emitterVelocityEffectiveMask(_ v: EmitterVelocity) -> UInt16 {
-    v.customMask ?? emitterRatchetPatternMask(steps: v.steps, hits: v.hits, offset: v.offset)
-}
 
 /// Toggle step `i`'s hit in an emitter ratchet — a hand-edit (`customMask`), initialised from the current effective
 /// pattern on the first tap; HITS follows the mask's popcount so the readout stays honest. `i` outside 0…STEPS−1 is a
@@ -12795,16 +12752,6 @@ func emitterRatchetToggleStep(_ r: EmitterRatchet, step i: Int) -> EmitterRatche
     guard i >= 0, i < n else { return r }
     let m = emitterRatchetEffectiveMask(r) ^ (UInt16(1) << UInt16(i))
     var out = r
-    out.customMask = m
-    out.hits = (0..<n).reduce(0) { $0 + (((m >> UInt16($1)) & 1) != 0 ? 1 : 0) }
-    return out.normalized()
-}
-/// The velocity sibling of `emitterRatchetToggleStep`.
-func emitterVelocityToggleStep(_ v: EmitterVelocity, step i: Int) -> EmitterVelocity {
-    let n = max(EmitterVelocity.minSteps, min(EmitterVelocity.maxSteps, v.steps))
-    guard i >= 0, i < n else { return v }
-    let m = emitterVelocityEffectiveMask(v) ^ (UInt16(1) << UInt16(i))
-    var out = v
     out.customMask = m
     out.hits = (0..<n).reduce(0) { $0 + (((m >> UInt16($1)) & 1) != 0 ? 1 : 0) }
     return out.normalized()
@@ -12823,43 +12770,6 @@ func emitterRebuildCustomMask(_ mask: UInt16, steps: Int, targetHits: Int) -> UI
     var m: UInt16 = 0
     for i in 0..<n where i < rebuilt.count && rebuilt[i] { m |= UInt16(1) << UInt16(i) }
     return m
-}
-
-/// The four per-output velocity counters — the trimmed sibling of `EmitterRatchetCounter`: a count per output, a per-output same-sample cache (two lanes on one output at one sample get the SAME pattern index and count once), and the
-/// published index per output (the strip's current slot). FIXED-SIZE value storage, so the Router owns one without allocating. No chance / strikes / restart — the velocity accent is deterministic.
-struct EmitterVelocityCounter: Equatable {
-    static let cacheCapacity = 32
-    private(set) var counts = SIMD4<Int64>(repeating: 0)
-    private var cacheWindow: Int64 = -1
-    private var cacheLen = SIMD4<Int32>(repeating: 0)
-    private var s0 = SIMD32<Int64>(repeating: -1), s1 = SIMD32<Int64>(repeating: -1), s2 = SIMD32<Int64>(repeating: -1), s3 = SIMD32<Int64>(repeating: -1)   // the samples decided, per output
-    private var i0 = SIMD32<Int32>(repeating: 0), i1 = SIMD32<Int32>(repeating: 0), i2 = SIMD32<Int32>(repeating: 0), i3 = SIMD32<Int32>(repeating: 0)   // …and the index decided
-    private(set) var indexPacked: UInt32 = 0xFFFF_FFFF
-
-    mutating func reset() { self = EmitterVelocityCounter() }
-
-    /// The pattern index for one emitter hit on output `x` (count mod STEPS). Hits on one output at the SAME sample in the SAME window share the first one's index and count once (as the ratchet does).
-    mutating func hit(steps: Int, output x: Int, window: Int64, sample: Int64) -> Int {
-        guard x >= 0 && x < 4 else { return 0 }
-        if window != cacheWindow { cacheWindow = window; cacheLen = SIMD4<Int32>(repeating: 0) }
-        let have = Int(min(cacheLen[x], Int32(Self.cacheCapacity)))
-        for i in 0..<have where samples(x)[i] == sample { return Int(indices(x)[i]) }
-        let n = Int64(max(1, steps))
-        let index = Int(((counts[x] % n) + n) % n)
-        counts[x] &+= 1
-        let slot = Int(cacheLen[x]) % Self.cacheCapacity
-        cacheLen[x] &+= 1
-        setEntry(x, slot, sample: sample, index: Int32(index))
-        let shift = UInt32(8 * x)
-        indexPacked = (indexPacked & ~(UInt32(0xFF) << shift)) | (UInt32(truncatingIfNeeded: index) << shift)
-        return index
-    }
-    private func samples(_ x: Int) -> SIMD32<Int64> { switch x { case 0: return s0; case 1: return s1; case 2: return s2; default: return s3 } }
-    private func indices(_ x: Int) -> SIMD32<Int32> { switch x { case 0: return i0; case 1: return i1; case 2: return i2; default: return i3 } }
-    private mutating func setEntry(_ x: Int, _ slot: Int, sample: Int64, index: Int32) {
-        switch x { case 0: s0[slot] = sample; i0[slot] = index; case 1: s1[slot] = sample; i1[slot] = index; case 2: s2[slot] = sample; i2[slot] = index; default: s3[slot] = sample; i3[slot] = index }
-    }
-    func currentIndex(_ x: Int) -> Int? { let b = (indexPacked >> UInt32(8 * x)) & 0xFF; return b == 0xFF ? nil : Int(b) }
 }
 
 // MARK: - CHORD CANON (ferry 2026-10-31) — a lane reads the pool behind the host beat

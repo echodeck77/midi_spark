@@ -92,7 +92,8 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
   `PluginState.busChannels`.
 - **Session mode:** DRUM | MELODIC, one header switch for all lanes.
 - **Page tabs (the lane strip):** INPUTS · RHYTHM · RIFF · NOTES · ANSWER · MIX (`EuclideousPageTab`,
-  code names `.pool`/`.listen` for INPUTS/ANSWER). **Lower-right panel:** MUTE · RATCH · VEL, all per OUTPUT.
+  code names `.pool`/`.listen` for INPUTS/ANSWER). **Lower-right panel:** MUTE · RATCH · CC, all per OUTPUT
+  (+ SCENES, dev only).
 
 ## Architecture invariants (violating these = bug, regardless of tests passing)
 1. **The render thread reads ONLY `SnapshotBox`** (immutable, atomically published). UI/document →
@@ -101,7 +102,7 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
    only, never a class-backed Array.
 2. **Derived, never accumulated:** playhead, arp phase, swing — pure functions of host beat position.
    Sanctioned exceptions: the note tracker, the param-override table, the per-output emitter
-   ratchet/velocity counters, and `EuclideousCanonHistory` (each reset at transport edge / load / reset).
+   ratchet counters, and `EuclideousCanonHistory` (each reset at transport edge / load / reset).
 3. **No allocation / locks / ObjC dispatch on the render path.** Measured by
    `CONFIG=Release sh Scripts/fourfold-harness/run.sh --alloc` — must stay at ZERO.
 4. **No stuck notes, ever:** every transition closes sounding notes; note-offs are reference-counted

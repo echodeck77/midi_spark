@@ -14121,3 +14121,16 @@ Spec `ferry-scenes-capture.md`; Paul's decisions and the differences from the sp
 - **Found on the way:** the bottom-right panel never dimmed in random mode (only in lock mode); the ferry assumed it did. Paul: SCENES alone dims there.
 - **Proofs:** full suite 3,314 passed, 0 failed; the sound oracle run on main and on the branch is byte-identical (132 event lists, and OCTAVES KEEP); Release allocation audit 0 over 104 documents, one of them
   landing 16 scenes; `FourfoldScenesUITests` 3 of 3 on the iPad Pro 11 simulator. Debug build installed on Paul's iPad Pro 11 (M4) 2026-12-17. Not proven: how it feels and sounds (device-debt file).
+
+## EMITTER VEL TAB REMOVED (2026-12-17, branch `feature/remove-emitter-velocity`) — Paul: "redundant as we have velocity per Euclid lane"
+The bottom-right panel's VEL tab (per-OUTPUT velocity accent; DEBUG-only since 2026-11-19, so never in a release build) is gone, with its engine path. The
+per-lane VELOCITY tab (VELOCITY GRID / DRUM VELOCITY, `EuclideousPageTab.velocity` and `.riff` in DRUM) is a different feature and is untouched.
+- **Removed:** the Router's accent (`emitterVelocities`/`emitterVelAny`/`EmitterVelocityCounter`, the per-strike offset and the echo tail's `velOffsets`), `EmitterVelocityCfg`/`Snap`,
+  `EmitterVelocityField`, the effective-mask/toggle helpers, `EmitterVelocityUI.swift`, `VelocityPanelPainter.swift`, the tab case (`EuclideousSeqTab.velocity`; raw value 5 left unused) and
+  `euclideousVelocityTabVisible`, the page/root-view/undo/telemetry wiring, the scene field, the harness alloc document, `EmitterVelocityTests` and the PortsStress velocity fuzzes.
+- **Kept (HOCKET's rule):** `PluginState.euclideousEmitterVelocities` and the `EmitterVelocity`/`EmitterVelocitySet` Codable types — a document saved with the tab still loads and
+  writes the field back unchanged; nothing reads it. A scene saved with it drops its copy (the key is ignored on decode). `EmitterRatchetRouterTests` proves a stored accent is byte-identical to none.
+- **Panel tabs now:** MUTE · RATCH · CC (+ SCENES in dev builds).
+- **Proofs:** full suite 3,292 passed, 0 failed; sound oracle: every one of the 91 checked-in event lists byte-identical, and the first 23 golden /
+  golden-keep hashes identical (the later hashes shift only because the 41 newer presets run first — `golden.txt` predates them; event counts all equal);
+  Release `--alloc` PASS, 0 allocations over 103 documents (the VEL alloc document is gone). Not proven on a device: nothing user-visible in release changed.

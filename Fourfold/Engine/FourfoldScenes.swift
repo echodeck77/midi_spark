@@ -38,7 +38,7 @@ func fourfoldSceneRevertNext(_ v: Int) -> Int {
 
 /// The stored `PluginState` fields a scene holds. Every other stored field is named, with its reason, in `FourfoldScenesTests.notSceneFields`: a field in neither list fails `testEveryStoredFieldIsInTheTableOnce`, so a new one has to be placed.
 let fourfoldSceneDocumentFields: Set<String> = ["euclideousLines", "euclideousRiff", "riffs", "activeRiff", "riffPoly", "polyRiff", "euclideousGridChance", "velocityGrid", "velocityLevels", "gateGrid", "minNoteMs", "euclideousAllChain",
-    "euclideousKeyRoot", "euclideousKeyType", "euclideousOutputMutes", "euclideousEmitterRatchets", "euclideousEmitterVelocities", "euclideousEmitterCCs",
+    "euclideousKeyRoot", "euclideousKeyType", "euclideousOutputMutes", "euclideousEmitterRatchets", "euclideousEmitterCCs",
     "euclideousSourcePlan", "euclideousNoteSource", "defaultKitNotes", "defaultKitVel", "defaultKitIsCustom"]
 /// A lane is a scene field whole, except these: the retired lane PLAY / STOP (undo leaves it alone too) and the inert MASK. Both stay the live lane's own when a scene lands.
 let fourfoldSceneLineFieldsKeptLive: Set<String> = ["enabled", "mask"]
@@ -62,7 +62,6 @@ struct FourfoldSceneFields: Codable, Equatable {
     var keyType: ScaleType? = nil
     var outputMutes: EuclideousOutputMutes? = nil
     var ratchets: EmitterRatchetSet? = nil
-    var velocities: EmitterVelocitySet? = nil
     var ccs: EmitterCCSet? = nil
     var sourcePlan: SourcePlan? = nil
     var noteSource: EuclideousLaneSource? = nil
@@ -77,7 +76,7 @@ struct FourfoldSceneFields: Codable, Equatable {
         gridChance = d.euclideousGridChance
         velocityGrid = d.velocityGrid; velocityLevels = d.velocityLevels; gateGrid = d.gateGrid; minNoteMs = d.minNoteMs; allChain = d.euclideousAllChain
         keyRoot = d.euclideousKeyRoot; keyType = d.euclideousKeyType
-        outputMutes = d.euclideousOutputMutes; ratchets = d.euclideousEmitterRatchets; velocities = d.euclideousEmitterVelocities; ccs = d.euclideousEmitterCCs
+        outputMutes = d.euclideousOutputMutes; ratchets = d.euclideousEmitterRatchets; ccs = d.euclideousEmitterCCs
         sourcePlan = d.euclideousSourcePlan; noteSource = d.euclideousNoteSource
         defaultKitNotes = d.defaultKitNotes; defaultKitVel = d.defaultKitVel; defaultKitIsCustom = d.defaultKitIsCustom
     }
@@ -89,7 +88,7 @@ struct FourfoldSceneFields: Codable, Equatable {
         d.euclideousGridChance = gridChance
         d.velocityGrid = velocityGrid; d.velocityLevels = velocityLevels; d.gateGrid = gateGrid; d.minNoteMs = minNoteMs; d.euclideousAllChain = allChain
         d.euclideousKeyRoot = keyRoot; d.euclideousKeyType = keyType
-        d.euclideousOutputMutes = outputMutes; d.euclideousEmitterRatchets = ratchets; d.euclideousEmitterVelocities = velocities; d.euclideousEmitterCCs = ccs
+        d.euclideousOutputMutes = outputMutes; d.euclideousEmitterRatchets = ratchets; d.euclideousEmitterCCs = ccs
         d.euclideousSourcePlan = sourcePlan; d.euclideousNoteSource = noteSource
         d.defaultKitNotes = defaultKitNotes; d.defaultKitVel = defaultKitVel; d.defaultKitIsCustom = defaultKitIsCustom
     }
@@ -160,7 +159,7 @@ func fourfoldSceneDiffers(document d: PluginState, from scene: FourfoldSceneFiel
         || d.euclideousGridChanceResolved != t.euclideousGridChanceResolved || d.velocityGridResolved != t.velocityGridResolved || d.gateGridResolved != t.gateGridResolved
         || d.minNoteMsResolved != t.minNoteMsResolved || d.allChainResolved != t.allChainResolved || d.euclideousKeyRootResolved != t.euclideousKeyRootResolved || d.euclideousKeyTypeResolved != t.euclideousKeyTypeResolved
         || d.euclideousOutputMutesResolved != t.euclideousOutputMutesResolved || d.euclideousEmitterRatchetsResolved != t.euclideousEmitterRatchetsResolved
-        || d.euclideousEmitterVelocitiesResolved != t.euclideousEmitterVelocitiesResolved || d.euclideousEmitterCCsResolved != t.euclideousEmitterCCsResolved
+        || d.euclideousEmitterCCsResolved != t.euclideousEmitterCCsResolved
         || d.sourcePlanResolved != t.sourcePlanResolved || d.euclideousNoteSourceResolved != t.euclideousNoteSourceResolved
         || d.defaultKitNotesResolved != t.defaultKitNotesResolved || d.defaultKitVelResolved != t.defaultKitVelResolved || d.defaultKitIsCustomResolved != t.defaultKitIsCustomResolved
 }
@@ -216,7 +215,7 @@ extension EuclideousUndoSnapshot {
         s.riff = d.euclideousRiffResolved; s.riffs = d.riffsResolved; s.activeRiff = d.activeRiffResolved; s.riffPoly = d.riffPolyResolved; s.polyRiff = d.polyRiff
         s.gridChance = d.euclideousGridChanceResolved; s.velocityGrid = d.velocityGridResolved; s.gateGrid = d.gateGridResolved; s.minNoteMs = d.minNoteMsResolved; s.allChain = d.allChainResolved
         s.keyRoot = d.euclideousKeyRootResolved; s.keyType = d.euclideousKeyTypeResolved
-        s.outputMutes = d.euclideousOutputMutesResolved; s.emitterRatchets = d.euclideousEmitterRatchetsResolved; s.emitterVelocities = d.euclideousEmitterVelocitiesResolved; s.emitterCCs = d.euclideousEmitterCCsResolved
+        s.outputMutes = d.euclideousOutputMutesResolved; s.emitterRatchets = d.euclideousEmitterRatchetsResolved; s.emitterCCs = d.euclideousEmitterCCsResolved
         s.sourcePlan = d.euclideousSourcePlan; s.noteSource = d.euclideousNoteSourceResolved
         return s
     }

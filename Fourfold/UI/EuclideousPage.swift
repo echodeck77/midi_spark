@@ -862,8 +862,6 @@ struct EuclideousPage: View {
     let fx: EuclideousFX
     // EMITTER RATCHET (RATCH tab ferry, 2026-10-28): the document's four output ratchets (all defaults when nothing is stored). Every edit goes through `onEditEmitterRatchet`, which the VC turns into one document write + one republish.
     let emitterRatchets: EmitterRatchetSet
-    // VELOCITY tab (2026-11-03): the document's four per-output velocity accents (edited via `onEditEmitterVelocity`). Declared beside the ratchets so the init's call order matches.
-    let emitterVelocities: EmitterVelocitySet
     let emitterCCs: EmitterCCSet   // CC tab (Nov 2026): the document's four per-output CC emitters (edited via `onEditEmitterCC`)
     // MUTE TAB (2026-11-02): the document's four per-output mutes (the MUTE tab edits these via `onEditOutputMute`). All defaults = nothing muted.
     let outputMutes: EuclideousOutputMutes
@@ -878,7 +876,6 @@ struct EuclideousPage: View {
     var onSetGateGrid: ([Int], Bool) -> Void = { _, _ in }   // GATE TAB §4.5/§1.6: (grid, gesture start), as `onSetVelocityGrid`   // §4.3/§1.6: (grid, gesture start) — the root records ONE undo step at a gesture's start
     let rollLive: NoteRollLive           // CARD BACKS §5: each part's recent notes and when each output last took one — read ONLY inside the card backs' own frame clocks
     let emitterLive: EmitterRatchetLive  // RATCH tab §3.10: each output's current pattern index — observed ONLY by the RATCH tab's own leaf views
-    let emitterVelLive: EmitterRatchetLive  // VELOCITY tab (2026-11-03): each output's velocity-pattern index — observed ONLY by the VELOCITY tab's leaf views (declared here so the call order matches `emitterVelocities` beside it)
     let ccLive: EmitterRatchetLive  // CC tab (Nov 2026): each output's current CC value — observed ONLY by the CC tab's leaf views
     let lanesSeqStep: Int
     let riffsSeqStep: Int
@@ -1037,10 +1034,7 @@ struct EuclideousPage: View {
     let onEditEmitterRatchet: (Bool, @escaping (inout EmitterRatchetSet) -> Void) -> Void
     /// A value drag on the RATCH tab ended (or was cancelled): the page drops its undo step if the drag ended exactly where it began (UNDO-6's rule for checkpoint funnels).
     let onEmitterRatchetDragEnd: () -> Void
-    // VELOCITY tab (2026-11-03): the edit / drag-end funnels (same shape as the RATCH tab's). The data (`emitterVelocities`) and live (`emitterVelLive`) props are declared beside their ratchet siblings above, so the init's call order matches.
-    let onEditEmitterVelocity: (Bool, @escaping (inout EmitterVelocitySet) -> Void) -> Void
     let onEditEmitterCC: (Bool, @escaping (inout EmitterCCSet) -> Void) -> Void   // CC tab (Nov 2026): one write + one republish, one undo step per burst
-    let onEmitterVelocityDragEnd: () -> Void
     /// MUTE TAB (2026-11-02): one write + one republish — `newStep: true` opens an undo step (a pass ◀/▶ tap, the touch-down cell of a stroke), `false` writes into the step already open (the rest of the stroke).
     let onEditOutputMute: (Bool, @escaping (inout EuclideousOutputMutes) -> Void) -> Void
     // GRID CHANCE (2026-11-22): mutate the grid chance. `newStep` true starts a new undo burst (one step per slider drag / per CLR / per toggle-less change), like `onEditOutputMute`.
@@ -13793,7 +13787,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // FX TAB: offered in both orientations since the PAGE LAYOUT ferry (2026-10-19) — in portrait this panel sits BESIDE the riff panel at the same width, so each FX
         // column takes the riff grid's column width and the same offset from its own panel's leading edge (§10.3, by construction); `fxAvailable` stays a parameter.
         let sequencerTab = !showTabRow || !fourfoldScenesEnabled ? fourfoldSceneFallbackTab(previous: self.sequencerTab == .scenes ? sceneReturnTab : self.sequencerTab) : self.sequencerTab   // SCENES §4.2: never in Compact
-        let tab: EuclideousSeqTab = ((sequencerTab == .ratch || sequencerTab == .velocity || sequencerTab == .cc) && !fxAvailable) || sequencerTab == .mix || sequencerTab == .fx ? .lanes : sequencerTab   // CARD BACKS §8: MIX is retired — a stray .mix shows LANES (RATCH / VELOCITY / CC, like FX, need the wide panel)
+        let tab: EuclideousSeqTab = ((sequencerTab == .ratch || sequencerTab == .cc) && !fxAvailable) || sequencerTab == .mix || sequencerTab == .fx ? .lanes : sequencerTab   // CARD BACKS §8: MIX is retired — a stray .mix shows LANES (RATCH / CC, like FX, need the wide panel)
         let innerW = max(1, maxWidth - sp8 * 2)
         let innerH = max(1, maxHeight - sp8 * 2)
         let tabBody = euclideousSeqTabBodySize(panelWidth: maxWidth, panelHeight: maxHeight)   // LANES' and FX's area: one function, shared with the page's floor list
@@ -13819,8 +13813,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 Color.clear.frame(width: tabBody.width, height: tabBody.height)
             case .ratch:   // RATCH tab ferry (2026-10-28): a per-output Euclid ratchet — four cards A–D
                 ratchTab(width: tabBody.width, height: tabBody.height, portrait: portrait)
-            case .velocity:   // VELOCITY tab (2026-11-03): a per-output velocity accent — four cards A–D
-                velocityTab(width: tabBody.width, height: tabBody.height, portrait: portrait)
             case .cc:   // CC tab (Nov 2026): a per-output CC emitter — four collapsed rows, tap to expand
                 ccTab(width: tabBody.width, height: tabBody.height, portrait: portrait)
             case .scenes:   // SCENES capture tab (2026-12-17): sixteen slots — dev builds only
@@ -13870,7 +13862,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     resetPopupLane = nil   // §6: "switching tabs closes it"
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(tab == .ratch ? emitterRatchetTabAccessibilityLabel() : (tab == .velocity ? emitterVelocityTabAccessibilityLabel() : (tab == .cc ? "C C emitters" : tab.label.capitalized)))   // §8.1 (RATCH): "Ratchet"; VELOCITY: "Velocity"; CC: spoken "C C"
+                .accessibilityLabel(tab == .ratch ? emitterRatchetTabAccessibilityLabel() : (tab == .cc ? "C C emitters" : tab.label.capitalized))   // §8.1 (RATCH): "Ratchet"; CC: spoken "C C"
                 .accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)   // SwiftUI has no tab trait; button + selected, like the lane tabs
                 .accessibilityIdentifier("emitterTab.\(tab)")   // VELOCITY GRID: "Velocity" is also the panel tab and the MELODIC strip tab (§5.1/§5.4) — UI tests reach this one by id
             }
@@ -14114,15 +14106,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                             .transition(.opacity)
                     }
                 }
-                .frame(width: width, height: height, alignment: .topLeading))
-        }
-    }
-    /// THE VELOCITY TAB (2026-11-03): four cards A–D, each a toggle, a 16-slot strip of that output's Euclid pattern and five stacked cells (STEPS · HITS · OFFSET · HIT VEL · MISS VEL). Shares the RATCH layout (cellCount 5);
-    /// the painter (VelocityPanelPainter.swift) paints the pure functions. Every edit is one document write + one republish through `onEditEmitterVelocity`.
-    private func velocityTab(width: CGFloat, height: CGFloat, portrait: Bool) -> some View {
-        let layout = emitterRatchetLayout(bodySize: CGSize(width: width, height: height), portrait: portrait, cellCount: EmitterVelocityField.allCases.count)
-        return EuclideousStackBreak {
-            AnyView(EuclideousVelocityPanel(layout: layout, velocities: emitterVelocities, accents: laneAccents, live: emitterVelLive, onEdit: onEditEmitterVelocity, onDragEnd: onEmitterVelocityDragEnd)
                 .frame(width: width, height: height, alignment: .topLeading))
         }
     }

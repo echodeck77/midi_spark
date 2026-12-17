@@ -67,10 +67,9 @@ Detail and history: the archive and the status log.
   (`EuclideousOutputMute`, `PluginState.euclideousOutputMutes`); the Router gates in `emitOneOutput` on
   the strike's musical beat and clamps offs at the first muted boundary. The old per-lane mute is
   still live in the engine but hidden.
-- **RATCH / VEL tabs** (`EmitterRatchetUI.swift`/`RatchPanelPainter.swift`,
-  `EmitterVelocityUI.swift`/`VelocityPanelPainter.swift`): per-output Euclid patterns counting the hits
-  that send on that output (`EmitterRatchetCounter`/`EmitterVelocityCounter`); ratchet strikes or a
-  signed velocity offset applied in `emitOneOutput`. All-off ⇒ byte-identical.
+- **RATCH tab** (`EmitterRatchetUI.swift`/`RatchPanelPainter.swift`): per-output Euclid patterns counting the hits
+  that send on that output (`EmitterRatchetCounter`); ratchet strikes applied in `emitOneOutput`. All-off ⇒ byte-identical.
+  (The emitter VEL tab beside it was REMOVED 2026-12-17 — per-lane VELOCITY replaces it; see Retired.)
 - **Drum selector hold + first touch (2026-12-15).** A touch on the main drum selector or a kit selector begins the lane's hold (`drumHoldBegin`,
   `EuclideousPage`; the Kernel's `euclideousDrumHoldLive` word; the Router's hold branch in the DRUM block plays the held note on every step) and
   sounds the note once through the one-shot audition (`euclideousPlayKitAudition`). ONE guard: `euclideousDrumHoldTouchGuards` (Derivations) silences
@@ -121,7 +120,8 @@ Detail and history: the archive and the status log.
   (`chordSlip`) · old LISTEN fields (migrated once by `migratedListen`/`migratedAnswer`) · riffs 2–4
   (`normalizeRiffsAtLoad`) · chord sets 3–4 (`normalizeChordSetsAtLoad`) · restart masks/`riffLock`
   (read only by migration) · `notesPlayAs`, `noteOctShifts`, `notesVelOffset` · the restart flash ·
-  PENDULUM/DRUNK/RANDOM walks. Deleting the dead source is a DECIDE in `Docs/pending-tasks.md`.
+  PENDULUM/DRUNK/RANDOM walks · emitter VEL (engine, tab, panel and tests REMOVED 2026-12-17; only the
+  `euclideousEmitterVelocities` decode remains — it round-trips, nothing reads it; `EmitterVelocity`/`EmitterVelocitySet` in Models). Deleting the dead source is a DECIDE in `Docs/pending-tasks.md`.
 - **Recurring bug class, worth knowing before touching playhead/indicator code:** a UI indicator
   reading a DIFFERENT clock/formula than the one the engine uses to decide what sounds. The fix is
   always the same: share ONE pure function between the draw code and the engine; never let a widget
@@ -154,7 +154,7 @@ Detail and history: the archive and the status log.
   Per output a part opens one own-cable voice + one ALL voice on the OUTPUT's channel
   (`PluginState.busChannels`, 4 entries).
 - **Lower-right panel tabs:** MUTE (per-OUTPUT mute strips + emitter roll) · RATCH (per-output
-  ratchet) · VEL (per-output velocity accent). FX and MIX tabs there are retired.
+  ratchet) · CC (per-output CC emitters) · SCENES (dev only). FX, MIX and the emitter VEL tab there are retired.
 - **While iterating:** `sh Scripts/run-fourfold-quick.sh [fast|engine|stress|golden|layout|reel]`
   (default `fast` ≈1.5 min of tests plus the build; `layout` ≈5 s, `reel` ≈6 s), or only the reachable classes via
   `sh Scripts/run-fourfold-tests.sh -only-testing:FourfoldTests/<Class>`: engine/Router →

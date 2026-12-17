@@ -36,18 +36,15 @@ let euclideousPageTabOrder: [EuclideousPageTab] = [.pool, .rhythm, .riff, .notes
 /// ANSWER tab REMOVED from the strip (Paul 2026-11-25): the ANSWER (`.listen`) tab no longer shows in ANY build (it was dev-only since 2026-11-16, hidden in release). The engine is untouched, so a saved document's ANSWER
 /// (CYCLE / TRADE / COPY / FILL) settings still PLAY; only the editing tab is gone. The `.listen` case stays in all three coupled enums (rawValue coupling + saved-document playback); `euclideousPageTabOrder` keeps it (the raw order) and `euclideousLaneStripOrder` filters it out. Flip to `true` to bring the editor back.
 let euclideousAnswerTabVisible = false
-/// REEL + emitter VELOCITY tab = DEV-only (Paul 2026-11-19): shown in the DEBUG dev build, hidden in release — the same
-/// convention as the ANSWER tab above. The reel's pass-browser / recorder icon (and its popup) and the emitter VEL
-/// sequencer tab leave the shipping UI; all their code — the browser, the `SessionTape` recorder, the velocity panel and
-/// its `EmitterVelocity` engine — stays compiled and runs. The macOS test target is DEBUG, so the header-width and
-/// seq-tab tests still see both (and the dedicated tests below check the hidden state via the explicit parameters).
-/// Flip either to a plain `true` / `false` to force it on / off in both builds.
+/// REEL = DEV-only (Paul 2026-11-19): shown in the DEBUG dev build, hidden in release — the same convention as the ANSWER
+/// tab above. The reel's pass-browser / recorder icon (and its popup) leave the shipping UI; all their code — the browser and
+/// the `SessionTape` recorder — stays compiled and runs. The macOS test target is DEBUG, so the header-width tests still see
+/// it (and the dedicated tests check the hidden state via the explicit parameters). Flip to a plain `true` / `false` to force
+/// it on / off in both builds. (The emitter VEL sequencer tab that shared this switch was REMOVED 2026-12-17.)
 #if DEBUG
 let euclideousReelVisible = true
-let euclideousVelocityTabVisible = true
 #else
 let euclideousReelVisible = false
-let euclideousVelocityTabVisible = false
 #endif
 /// The strip's left-to-right tabs with ANSWER dropped when it is hidden (release) — the ONE list the layout's segment count, the painter's per-segment tab and the tap mapping all read, so they can never disagree. `answerVisible` is a parameter only so the tests can check both builds.
 /// VELOCITY GRID §3.2: a DRUM session drops `.velocity` (its VELOCITY is `.riff`, the DRUM VELOCITY TAB) — MELODIC 9 tabs, DRUM 8.

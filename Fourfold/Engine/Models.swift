@@ -3018,7 +3018,8 @@ struct EmitterRatchetSet: Equatable, Codable {
     var isAllDefault: Bool { self == EmitterRatchetSet() }
 }
 
-// MARK: - EMITTER VELOCITY (VELOCITY tab, 2026-11-03)
+// MARK: - EMITTER VELOCITY (VELOCITY tab, 2026-11-03) — DECODE ONLY since 2026-12-17: the emitter VEL tab and its engine path are removed (Paul: per-lane VELOCITY replaces it); nothing reads these.
+// They stay so `PluginState.euclideousEmitterVelocities` still decodes and round-trips (a document saved with the tab open still loads). What follows is the removed feature's description.
 // Four page-level velocity accents, one per OUTPUT A–D, each with its OWN Euclid pattern (STEPS/HITS/OFFSET, exactly the ratchet's design). A note leaving on an output on a pattern HIT step has HIT VEL added to its velocity, a
 // note on a rest step has MISS VEL added — both SIGNED offsets relative to the note's own velocity, applied last at emission (`emitOneOutput`), clamped to 1…127 (never silenced). Additive-Optional, decode-tolerant: nil / short /
 // long / unreadable ⇒ four accents at the defaults, all off and both offsets 0, so an old session and every factory preset sound exactly as before.
@@ -4831,8 +4832,7 @@ struct PluginState: Codable, Equatable {
     // bit-identically. `…Resolved` is what the render path (via `SnapshotBuilder`), the page and undo all read.
     var euclideousEmitterRatchets: EmitterRatchetSet? = nil
     var euclideousEmitterRatchetsResolved: EmitterRatchetSet { euclideousEmitterRatchets ?? EmitterRatchetSet() }
-    var euclideousEmitterVelocities: EmitterVelocitySet? = nil   // VELOCITY tab (2026-11-03): four per-output velocity accents; nil ⇒ all defaults, all off (byte-identical)
-    var euclideousEmitterVelocitiesResolved: EmitterVelocitySet { euclideousEmitterVelocities ?? EmitterVelocitySet() }
+    var euclideousEmitterVelocities: EmitterVelocitySet? = nil   // VELOCITY tab (2026-11-03) — DECODE ONLY since 2026-12-17 (emitter VEL removed): still decodes and round-trips, read by nothing
     var euclideousEmitterCCs: EmitterCCSet? = nil   // CC tab (Nov 2026): four per-output CC emitters; nil ⇒ all defaults, all off (byte-identical)
     var euclideousEmitterCCsResolved: EmitterCCSet { euclideousEmitterCCs ?? EmitterCCSet() }
     // MUTE TAB (ferry "LANES → MUTE: each block is an emitter", 2026-11-02): one 16-cell × N-pass mute per OUTPUT A–D, gating EMISSION on that output (even notes routed in from another lane). Additive-Optional and
@@ -5633,7 +5633,6 @@ struct EuclideousUndoSnapshot: Equatable {
     var fx: EuclideousFX = EuclideousFX()   // FX TAB (2026-10-18): cells, lane sets, PASSES, CC number, BASE — undoable page-level state (selection/brush/bubble are not)
     var holdLatchMode: EuclideousHoldLatchMode? = nil   // HOLD/LATCH (2026-10-20): undoable like noteSource above, no §7.3-style exclusion
     var emitterRatchets: EmitterRatchetSet = EmitterRatchetSet()   // EMITTER RATCHET (2026-10-28): the four output ratchets — undoable page-level state; all-default restores "nothing stored" (nil)
-    var emitterVelocities: EmitterVelocitySet = EmitterVelocitySet()   // EMITTER VELOCITY (2026-11-03): the four per-output velocity accents — undoable page-level state; all-default restores "nothing stored" (nil)
     var emitterCCs: EmitterCCSet = EmitterCCSet()   // EMITTER CC (CC tab, Nov 2026): the four per-output CC emitters — undoable page-level state; all-default restores "nothing stored" (nil)
     var outputMutes: EuclideousOutputMutes = EuclideousOutputMutes()   // MUTE TAB (2026-11-02): the four per-output mutes — undoable page-level state; all-default restores "nothing stored" (nil)
     var riffPoly: Bool = false                   // POLY RIFF (2026-10-29): the MONO | POLY mode — undoable page-level state (a step of its own)

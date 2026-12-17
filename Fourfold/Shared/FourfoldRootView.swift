@@ -79,7 +79,6 @@ struct FourfoldRootView: View {
     var euclideousLanesSeq: EuclideousLanesSeq { get { m.euclideousLanesSeq } nonmutating set { m.euclideousLanesSeq = newValue } }
     var euclideousFX: EuclideousFX { get { m.euclideousFX } nonmutating set { m.euclideousFX = newValue } }
     var emitterRatchets: EmitterRatchetSet { get { m.emitterRatchets } nonmutating set { m.emitterRatchets = newValue } }   // EMITTER RATCHET (2026-10-28)
-    var emitterVelocities: EmitterVelocitySet { get { m.emitterVelocities } nonmutating set { m.emitterVelocities = newValue } }   // EMITTER VELOCITY (2026-11-03)
     var emitterCCs: EmitterCCSet { get { m.emitterCCs } nonmutating set { m.emitterCCs = newValue } }   // CC tab (Nov 2026)
     var euclideousOutputMutes: EuclideousOutputMutes { get { m.euclideousOutputMutes } nonmutating set { m.euclideousOutputMutes = newValue } }   // MUTE TAB (2026-11-02)
     var euclideousGridChance: EuclideousGridChance { get { m.euclideousGridChance } nonmutating set { m.euclideousGridChance = newValue } }   // GRID CHANCE (2026-11-22): the two grids' per-axis chance (undoable)
@@ -197,7 +196,7 @@ struct FourfoldRootView: View {
                                                drumPadLink: euclideousDrumPadLink, drumPadLatch: euclideousDrumPadLatch, drumPadLock: euclideousDrumPadLock,   // DRUM GRID (2026-12-01 · AMD 2)
                                                riffPositions: euclideousRiffPositions, riffWalkState: euclideousRiffWalkState, maskPositions: euclideousMaskPositions, riffLivePool: euclideousRiffLivePool,
                                                lanesSeq: euclideousLanesSeq, riffsSeq: euclideousRiffsSeq, fx: euclideousFX,
-                                               emitterRatchets: emitterRatchets, emitterVelocities: emitterVelocities, emitterCCs: emitterCCs, outputMutes: euclideousOutputMutes, gridChance: euclideousGridChance, gridChanceFlash: meters.gridChanceFlash,
+                                               emitterRatchets: emitterRatchets, emitterCCs: emitterCCs, outputMutes: euclideousOutputMutes, gridChance: euclideousGridChance, gridChanceFlash: meters.gridChanceFlash,
                                                euclideousAllChain: euclideousAllChain,
                                                onSetAllChain: { newChain in   // RESETS V3 §4/§1.5: one undo step; the document stores nil for an empty chain (every pre-feature document loads empty)
                                                    guard newChain != euclideousAllChain else { return }
@@ -224,7 +223,7 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.gateGrid = euclideousGateGridStored(ng) }
                                                    publish()
                                                },
-                                               rollLive: meters.rolls, emitterLive: meters.emitters, emitterVelLive: meters.emitterVel, ccLive: meters.cc,
+                                               rollLive: meters.rolls, emitterLive: meters.emitters, ccLive: meters.cc,
                                                lanesSeqStep: euclideousLanesSeqStep, riffsSeqStep: euclideousRiffsSeqStep,
                                                wipeEvents: euclideousWipeEvent, strikeEvents: euclideousStrikeEvent,
                                                pulseFeed: meters.pulse, pulseLevel: pulseLevel, drumLiveVel: meters.drumVel,
@@ -556,17 +555,7 @@ struct FourfoldRootView: View {
                                                    publish()
                                                },
                                                onEmitterRatchetDragEnd: { euclideousUndo.dropLastStepIfUnchanged(current: euclideousSnapshot()) },   // UNDO-6: a drag that wandered off and came back is not a step
-                                               onEditEmitterVelocity: { newStep, mutate in   // VELOCITY tab (2026-11-03): one write + one republish, exactly like the emitter ratchets
-                                                   var r = emitterVelocities
-                                                   mutate(&r)
-                                                   if newStep { m.checkpoint.newBurst() }
-                                                   guard r != emitterVelocities else { return }
-                                                   if m.checkpoint.take(changed: true) { euclideousRecordUndo(coalesceKey: nil) }
-                                                   emitterVelocities = r
-                                                   au?.editDocument { $0.euclideousEmitterVelocities = r }
-                                                   publish()
-                                               },
-                                               onEditEmitterCC: { newStep, mutate in   // CC tab (Nov 2026): one write + one republish, exactly like the emitter velocities
+                                               onEditEmitterCC: { newStep, mutate in   // CC tab (Nov 2026): one write + one republish, exactly like the emitter ratchets
                                                    var r = emitterCCs
                                                    mutate(&r)
                                                    if newStep { m.checkpoint.newBurst() }
@@ -576,7 +565,6 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.euclideousEmitterCCs = r }
                                                    publish()
                                                },
-                                               onEmitterVelocityDragEnd: { euclideousUndo.dropLastStepIfUnchanged(current: euclideousSnapshot()) },
                                                onEditOutputMute: { newStep, mutate in   // MUTE TAB (2026-11-02): one write + one republish, like the emitter ratchets; a cell stroke coalesces into one step via the checkpoint burst
                                                    var o = euclideousOutputMutes
                                                    mutate(&o)
@@ -924,7 +912,6 @@ struct FourfoldRootView: View {
         euclideousLanesSeq = au.uiEuclideousLanesSeq()
         euclideousFX = au.uiEuclideousFX()
         emitterRatchets = au.uiEmitterRatchets()
-        emitterVelocities = au.uiEmitterVelocities()   // EMITTER VELOCITY (2026-11-03)
         emitterCCs = au.uiEmitterCCs()   // CC tab (Nov 2026)
         euclideousOutputMutes = au.uiEuclideousOutputMutes()   // MUTE TAB (2026-11-02)
         euclideousGridChance = au.uiEuclideousGridChance()     // GRID CHANCE (2026-11-22)
@@ -987,7 +974,7 @@ struct FourfoldRootView: View {
                                 riffs: euclideousRiffs, activeRiff: euclideousActiveRiff,
                                 lanesSeq: euclideousLanesSeq, riffsSeq: euclideousRiffsSeq, fx: euclideousFX,
                                 holdLatchMode: euclideousHoldLatchMode, emitterRatchets: emitterRatchets,
-                                emitterVelocities: emitterVelocities, emitterCCs: emitterCCs,
+                                emitterCCs: emitterCCs,
                                 outputMutes: euclideousOutputMutes,
                                 riffPoly: euclideousRiffPoly, polyRiff: euclideousPolyRiff, canonUnit: euclideousCanonUnit,
                                 ribbonSettings: euclideousRibbonSettings, riffMaster: riffMaster, stackMaster: stackMaster, drumMaster: drumMaster, swapMaster: swapMaster,   // HEADER v2 §1.6: the masters are undoable · DRUM MASTERS (2026-12-03): the drum pair too
@@ -1063,7 +1050,7 @@ struct FourfoldRootView: View {
         euclideousRiffsSeq = s.riffsSeq
         euclideousFX = s.fx
         emitterRatchets = s.emitterRatchets
-        emitterVelocities = s.emitterVelocities; emitterCCs = s.emitterCCs
+        emitterCCs = s.emitterCCs
         euclideousOutputMutes = s.outputMutes
         euclideousGridChance = s.gridChance   // GRID CHANCE (2026-11-22): restore the two grids' chance
         euclideousAllChain = s.allChain   // RESETS V3 (2026-11-24): restore the document-level ALL reset chain
@@ -1089,7 +1076,6 @@ struct FourfoldRootView: View {
             $0.euclideousRiffsSeqLen = s.riffsSeq.len; $0.euclideousRiffsSeqCells = s.riffsSeq.cells
             $0.euclideousFX = s.fx
             $0.euclideousEmitterRatchets = s.emitterRatchets.isAllDefault ? nil : s.emitterRatchets   // all-default restores "nothing stored"
-            $0.euclideousEmitterVelocities = s.emitterVelocities.isAllDefault ? nil : s.emitterVelocities   // EMITTER VELOCITY: all-default restores "nothing stored"
             $0.euclideousEmitterCCs = s.emitterCCs.isAllDefault ? nil : s.emitterCCs   // CC tab: all-default restores "nothing stored"
             $0.euclideousOutputMutes = s.outputMutes.isAllDefault ? nil : s.outputMutes   // MUTE TAB: all-default restores "nothing stored"
             $0.euclideousGridChance = s.gridChance.isAllDefault ? nil : s.gridChance   // GRID CHANCE: all 100 restores "nothing stored"
@@ -1292,7 +1278,7 @@ struct FourfoldRootView: View {
         euclideousRiff = au.uiEuclideousRiff(); euclideousRiffs = au.uiEuclideousRiffs(); euclideousActiveRiff = au.uiEuclideousActiveRiff(); euclideousRiffPoly = au.uiRiffPoly(); euclideousPolyRiff = au.uiPolyRiff()
         euclideousGridChance = au.uiEuclideousGridChance(); velocityGrid = au.uiVelocityGrid(); gateGrid = au.uiGateGrid(); minNoteMs = au.uiMinNoteMs(); euclideousAllChain = au.uiAllChain()
         euclideousKeyRoot = au.uiEuclideousKeyRoot(); euclideousKeyType = au.uiEuclideousKeyType()
-        euclideousOutputMutes = au.uiEuclideousOutputMutes(); emitterRatchets = au.uiEmitterRatchets(); emitterVelocities = au.uiEmitterVelocities(); emitterCCs = au.uiEmitterCCs()
+        euclideousOutputMutes = au.uiEuclideousOutputMutes(); emitterRatchets = au.uiEmitterRatchets(); emitterCCs = au.uiEmitterCCs()
         euclideousSourcePlan = au.uiEuclideousSourcePlan(); euclideousNoteSource = au.uiEuclideousNoteSource()
         m.sceneStartBeat = au.uiSceneStartBeat()
         publish()
@@ -1343,7 +1329,6 @@ struct FourfoldRootView: View {
     meters.rolls.poll(records: au.pollNoteRoll(), beat: meters.beat, playing: d.effectivePlaying)   // CARD BACKS §5: the rolls and jack lights, from the same 30 Hz poll
     meters.gridChanceFlash.poll(events: au.pollGridChanceEvents(), anchorBeat: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, beat: meters.beat, playing: d.effectivePlaying)   // GRID CHANCE amd 2 §1/§3: the % toggle's cell flashes, onset-stamped on the display clock like PULSE, from the same 30 Hz poll
     meters.emitters.update(packed: au.pollEmitterIndexPacked(), running: d.effectivePlaying)   // RATCH tab §3.10: each output's current pattern index, from the same 30 Hz poll (cleared while the transport is not running)
-    meters.emitterVel.update(packed: au.pollEmitterVelIndexPacked(), running: d.effectivePlaying)   // VELOCITY tab (2026-11-03): each output's velocity-pattern index, same poll
     meters.cc.update(packed: au.pollEmitterCCValuePacked(), running: d.effectivePlaying)
     let dlv = au.pollDrumLiveVel(); meters.drumVel.packed = dlv.vel; meters.drumVel.kitNotes = dlv.kitNotes; meters.drumVel.partNotes = dlv.notes; meters.drumVel.updateStrikes(seq: dlv.strikes, now: ProcessInfo.processInfo.systemUptime); meters.drumVel.gatePacked = au.pollDrumLiveGate()   // DRUM VELOCITY TAB §2.6 · GATE TAB §2.6   // CC tab (Nov 2026): each output's current CC value, same poll
     let ss = au.pollEuclideousSourceStatus()   // SOURCES STACK: lane-1 source status on the existing 30 Hz poll (no new timer)
@@ -1434,7 +1419,6 @@ struct FourfoldRootView: View {
         let ers = au.uiEuclideousRiffsSeq(); if ers != euclideousRiffsSeq { euclideousRiffsSeq = ers; euclideousResynced = true }
         let efx = au.uiEuclideousFX(); if efx != euclideousFX { euclideousFX = efx; euclideousResynced = true }
         let eer = au.uiEmitterRatchets(); if eer != emitterRatchets { emitterRatchets = eer; euclideousResynced = true }   // EMITTER RATCHET (2026-10-28)
-        let eev = au.uiEmitterVelocities(); if eev != emitterVelocities { emitterVelocities = eev; euclideousResynced = true }   // EMITTER VELOCITY (2026-11-03)
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
@@ -1565,7 +1549,6 @@ final class FourfoldModel: ObservableObject {
     @Published var euclideousLanesSeq: EuclideousLanesSeq = EuclideousLanesSeq()
     @Published var euclideousFX: EuclideousFX = EuclideousFX()
     @Published var emitterRatchets = EmitterRatchetSet()   // EMITTER RATCHET (2026-10-28): the document's four output ratchets; all defaults when nothing is stored
-    @Published var emitterVelocities = EmitterVelocitySet()   // EMITTER VELOCITY (2026-11-03): the document's four per-output velocity accents; all defaults when nothing is stored
     @Published var emitterCCs = EmitterCCSet()   // CC tab (Nov 2026): the document's four per-output CC emitters; all defaults when nothing is stored
     @Published var euclideousOutputMutes = EuclideousOutputMutes()   // MUTE TAB (2026-11-02): the document's four per-output mutes; all defaults when nothing is stored
     @Published var euclideousGridChance = EuclideousGridChance()   // GRID CHANCE (2026-11-22): the two grids' per-axis chance; all 100 when nothing is stored (the open/axis editor flags are EuclideousPage @State, §1.3)

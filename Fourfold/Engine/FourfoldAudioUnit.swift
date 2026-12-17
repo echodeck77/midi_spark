@@ -300,7 +300,6 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // this resolver directly, to prove the migration itself still works).
     func uiEuclideousFX() -> EuclideousFX { document.euclideousFXResolved }   // FX TAB (2026-10-18)
     func uiEmitterRatchets() -> EmitterRatchetSet { document.euclideousEmitterRatchetsResolved }   // EMITTER RATCHET (2026-10-28): the four output ratchets; nil in the document = all defaults
-    func uiEmitterVelocities() -> EmitterVelocitySet { document.euclideousEmitterVelocitiesResolved }   // EMITTER VELOCITY (2026-11-03): the four per-output velocity accents; nil = all defaults
     func uiEmitterCCs() -> EmitterCCSet { document.euclideousEmitterCCsResolved }   // EMITTER CC (CC tab, Nov 2026): the four per-output CC emitters; nil = all defaults
     func uiEuclideousOutputMutes() -> EuclideousOutputMutes { document.euclideousOutputMutesResolved }   // MUTE TAB (2026-11-02): the four per-output mutes; nil in the document = all defaults
     func uiEuclideousGridChance() -> EuclideousGridChance { document.euclideousGridChanceResolved }   // GRID CHANCE (2026-11-22): the two grids' per-axis chance; nil in the document = all 100
@@ -345,8 +344,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// LANE LOCK: the Router's landed-snap counters (one byte per lane) and the beats they landed at — the page applies each landed snap to the document.
     func pollEuclideousLockSnapSeq() -> UInt32 { kernel.euclideousLockSnapSeq() }
     func pollEmitterIndexPacked() -> UInt32 { kernel.emitterIndexPacked() }   // EMITTER RATCHET §3.10: rides the existing 30 Hz fast poll (no array copy — nothing for the render thread to copy-on-write)
-    func pollEmitterVelIndexPacked() -> UInt32 { kernel.emitterVelIndexPacked() }
-    func pollDrumLiveVel() -> (vel: UInt64, kitNotes: UInt32, notes: UInt64, strikes: UInt64) { kernel.drumLiveVelPacked() }   // DRUM VELOCITY TAB §2.6: same 30 Hz poll   // VELOCITY tab (2026-11-03): same 30 Hz poll
+    func pollDrumLiveVel() -> (vel: UInt64, kitNotes: UInt32, notes: UInt64, strikes: UInt64) { kernel.drumLiveVelPacked() }   // DRUM VELOCITY TAB §2.6: same 30 Hz poll
     func pollDrumLiveGate() -> UInt64 { kernel.drumLiveGatePacked() }   // GATE TAB §2.6: same 30 Hz poll
     func pollEmitterCCValuePacked() -> UInt32 { kernel.emitterCCValuePacked() }   // CC tab (Nov 2026): same 30 Hz poll
     func uiEuclideousLocks() -> [EuclideousLaneLock] { document.euclideousLocksResolved }

@@ -17,7 +17,7 @@
 //  LEFT OUT (no release-reachable document field / no engine reader — not authorable here):
 //  - TUTTI marks + ribbon settings (`PluginState.ribbonSettings`): SnapshotBuilder forces `.defaults` onto the
 //    snapshot, so the stored field has no engine reader; the ribbons themselves are live words (documents P / COMBO 15).
-//  - `euclideousEmitterVelocities` (the VEL tab is not in release) — skipped per the brief.
+//  - `euclideousEmitterVelocities`: the emitter VEL tab and its engine path were removed 2026-12-17 (decode-only).
 //  - `chordSlip`, `poolHold`, `poolSustainOn/Mode`, `euclideousFX`, `hocketRules`: decode-only / normalized away at
 //    load — the engine no longer reads them for sound.
 //  - The legacy per-lane mute (`EuclidLine.muteCells16`/`muteUnit`): engine-live for old sessions but retired from the
@@ -376,7 +376,7 @@ func hardeningCorpus() -> [HardeningDoc] {
         s.euclideousPartSoloMask = 0b0000_0011   // lane 1 both parts
     })
 
-    // COMBO 04 — CC slots + RATCH on the same outputs + remapped channels (emitterVelocities deliberately skipped — no VEL tab in release).
+    // COMBO 04 — CC slots + RATCH on the same outputs + remapped channels (emitterVelocities skipped — the emitter VEL tab is removed).
     add("COMBO 04 cc ratchet channels", { s in
         hardeningWakeLanes34(&s)
         var ccs = EmitterCCSet()

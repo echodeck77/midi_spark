@@ -13,8 +13,6 @@ final class FourfoldTelemetry {
     let gridChanceFlash = GridChanceFlashLive()
     /// RATCH tab §3.10: each output's pattern index at its latest emitter hit (the RATCH tab's strikes' current slot — observed by that tab's leaf views only).
     let emitters = EmitterRatchetLive()
-    /// VELOCITY tab (2026-11-03): each output's velocity-pattern index (the VELOCITY tab strip's current slot) — reuses the ratchet's live class, a second instance, observed by that tab only.
-    let emitterVel = EmitterRatchetLive()
     let cc = EmitterRatchetLive()
     /// DRUM VELOCITY TAB §2.6: each DRUM lane's last sent DRUM / KIT velocity and last KIT note — plain values the tab's TimelineView reads (never the page body).
     let drumVel = DrumLiveVelModel()   // CC tab (Nov 2026): each output's current CC value (reuses the packed one-byte-per-output live model)

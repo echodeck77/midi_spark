@@ -477,7 +477,7 @@ final class MixPanelTests: XCTestCase {
         XCTAssertEqual(euclideousFXHintText, "TAP: ON/OFF · DRAG ALONG: PAINT · DRAG UP/DOWN: VALUE · DOUBLE-TAP: RESET")
         XCTAssertEqual([EuclideousFXRow.ratch, .gate, .tie, .vel].compactMap { $0.stripDescription }.count, 4)
         // RATCH and VEL never had a caption line: nothing of theirs moved
-        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).count, 5, "MUTE, RATCH, VEL, CC, SCENES")
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).count, 4, "MUTE, RATCH, CC, SCENES")
     }
 
     // MARK: the strings
