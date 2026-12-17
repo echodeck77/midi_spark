@@ -325,6 +325,7 @@ final class FourfoldScenesTests: XCTestCase {
             XCTAssertEqual(L.floors, [], name)
             for r in [L.switchRect, L.playheadsRect, L.revertRect] + L.slots { XCTAssertTrue(box.insetBy(dx: -0.01, dy: -0.01).contains(r), "\(name) \(r)") }
             XCTAssertEqual(L.slots[15].maxY + 8, page.seq.height - 8 - 20 - 4 - 8 + 8 - 2, accuracy: 0.01, "10 above the panel's bottom edge")
+            XCTAssertGreaterThanOrEqual(page.lanes[0].minY, page.strip.minY, "\(name): HARMONY covers the lane cards, below the header, so a finger on a chord cell is counted (§3.4)")
             XCTAssertEqual(L.slots[5].minX - L.slots[4].maxX, 5, accuracy: 1e-9); XCTAssertEqual(L.slots[4].minY - L.slots[0].maxY, 5, accuracy: 1e-9)
             let tab = euclideousSeqTabWidth(count: 5, contentWidth: body.width)
             XCTAssertGreaterThan(tab, FourfoldScenesLayout.textW("SCENES", 12), "\(name): the tab's own label fits")

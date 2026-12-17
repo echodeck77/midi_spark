@@ -23,6 +23,8 @@ tests, docs or refactors.
   that first ships them.
 
 ## Not yet in a build (on main after 0.3.0 (12))
+- Fixed: a chord grid set to ADVANCE or RESTART by RIFF now follows its lane even when nothing resets that lane; it used to stay on one chord. A session that had such a grid will start changing chords.
+- Fixed: with HONOUR RESTARTS on and an ALL reset set, the chord shown in the header and on HARMONY is the one playing.
 
 ## 0.3.0 (12) — 2026-12-16, cut from `release/0.3.0-12` (main + the 13-inch layout + the preset rename + the 41 presets); installed on Paul's iPad Pro 11 the same day: "It's all good"
 - 41 new factory presets (28 melodic, 13 drum), each named for the control it shows off; the list is now 63. (device check owed: none has been heard)

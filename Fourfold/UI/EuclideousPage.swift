@@ -1243,7 +1243,8 @@ struct EuclideousPage: View {
     @State private var notesChainPopup: NotesChainPopupTarget? = nil    // §7: the open ORDER / VOICES / SPREAD pop-up
     @State private var notesShiftPopup: Int? = nil                      // §8: the open SHIFT pop-up's lane (retired by §A5.4 — folded into the ORDER pop-up; the mount stays for §0.2)
     @State private var scheduleHolder = EuclideousScheduleHolder()   // RESTART UNITS: the lanes' restart schedule, rebuilt only when the lines, the host bar or the walk's width change
-    @State private var chordScheduleHolder1 = EuclideousScheduleHolder(), chordScheduleHolder2 = EuclideousScheduleHolder()   // …and the two chord grids' own
+    @State private var chordScheduleHolder1 = EuclideousScheduleHolder()   // …and chord grid 1's own
+    @State private var chordScheduleHolder2 = EuclideousScheduleHolder()   // …and chord grid 2's
     @State private var walkConfigHolder = EuclideousWalkConfigHolder()   // BUG HUNT 2026-12-12 (item 11): the lanes' walk configs, rebuilt only when an input changes
     @State private var riffReadoutCache = EuclideousRiffReadoutCache()   // the riff readout / never-play set, memoised per lane on its inputs (RIFF WALK §7.2)
     // FX TAB (2026-10-18 §12.1/§12.5/§12.9): exactly one row selected (RATCH first; switching tabs never changes it), each row's brush (its default when the page

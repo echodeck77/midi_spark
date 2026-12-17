@@ -3546,7 +3546,7 @@ struct MachineParams: Codable, Equatable {
     // RESETS V3 (2026-11-24) §1.6 / C-toggle: by default the grid is INSULATED from the document-level ALL reset (it
     // reads the no-ALL schedule). When ON, a LOOP / RIFF advance or restart counts ALL's restarts too (the grid
     // advances on them). Additive-Optional, decode-tolerant (synthesized Codable); nil ⇒ false ⇒ every existing
-    // document byte-identical. Engine-only — the page's chord-NAME display stays on the ALL schedule (a known limit).
+    // document byte-identical. The page shows the same column (`chordsScheduleAsk`, 2026-12-17).
     var honourRestarts: Bool? = nil
     var advanceUnitResolved: ChordsAdvanceUnit { advanceUnit ?? .time }
     var advanceLaneResolved: Int { let l = advanceLane ?? 0; return (0...3).contains(l) ? l : 0 }                     // §2.3: out of 0…3 ⇒ default

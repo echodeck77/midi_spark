@@ -556,7 +556,10 @@ extension Host {
                 if name.contains("SCENES") {   // SCENES capture tab (2026-12-17): four presets as scenes; one lands every two bars below, RESTART then CARRY — the split window, the swap and the start point
                     au.editDocument { d in
                         var bank = FourfoldSceneBank()
-                        for (k, p) in EuclideousPresets.all.prefix(4).enumerated() { bank[k] = FourfoldSceneFields(document: p.make()) }
+                        for (k, p) in EuclideousPresets.all.prefix(4).enumerated() { var v = p.make(), g = v.euclideousChordSetsResolved[0]          // amendment 1: the chord grids land and count from the start point too — one kind of grid per scene
+                            g.advanceUnit = [.time, .loop, .riff, .time][k]; g.restartOn = k == 3; g.honourRestarts = k == 2; v.setEuclideousChordSet(0, g); v.setEuclideousChordSet(1, g)
+                            for i in 0..<4 where v.euclideousLines?.indices.contains(i) == true { v.euclideousLines![i].poolSrcMask = i % 2 == 0 ? 0b00010 : 0b10000 }
+                            bank[k] = FourfoldSceneFields(document: v) }
                         d.fourfoldScenes = bank
                     }
                 }
@@ -739,7 +742,7 @@ extension Host {
                     if name.contains("SCENES"), w % 400 == 100 {   // prepared on this thread, outside the watch; landed inside it
                         if w == 3300 { au.editDocument { $0.fourfoldScenePlayheads = .carry } }
                         let n = w / 400, beat = (sampleTime - baseSample) * tempo / 60 / sr
-                        au.stageScene(FourfoldSceneDirector.Stage(token: UInt64(n + 1), kind: .load, slot: n % 4, landingBeat: (beat / 4).rounded(.down) * 4 + 4, lateOK: false, rev: 0), enabled: true)
+                        au.stageScene(FourfoldSceneDirector.Stage(token: UInt64(n + 1), kind: .load, slot: n % 4, landingBeat: (beat / 4).rounded(.down) * 4 + (n % 3 == 1 ? 5.5 : 4), lateOK: n % 3 == 1, rev: 0), enabled: true)
                     }
                     render(480)
                 }

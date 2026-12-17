@@ -50,6 +50,8 @@ Detail and history: the archive and the status log.
 - **HARMONY page** (`UI/HarmonyPage.swift`, frames `Engine/HarmonyLayout.swift`): key, scale, the two
   chord grids (CHORDS/COLOUR), ADVANCE/RESTART popover, PICK and MIDI IN band. A grid's column is
   `chordColumn(ChordsAdvanceConfig, …)`; a plain-TIME grid takes the pre-ferry path (byte-identical).
+  Which schedule it counts LOOP / RIFF events in is `chordsScheduleAsk` (engine and page): ALL only if the
+  grid honours restarts; a lane whose riffs are counted is named in `riffLanes` so it is simulated.
   Proofs: `HarmonyLayoutTests`, `ChordColumn*Tests`, `ChordsGridMigrationTests`.
 - **ANSWER** (`AnswerTab.swift`): per-lane RHYTHM (copy/fill), PITCH (shadow/avoid), TRADE
   (swap/borrow) rows with cycles; `planAnswer` latches phases at unit boundaries; TRADE is a push via
@@ -86,8 +88,9 @@ Detail and history: the archive and the status log.
   fields record no undo step.
 - **SCENES (dev builds only, 2026-12-17)** (`FourfoldScenes.swift`, `ScenesPanelLayout.swift`, `UI/ScenesPanelViews.swift`, `Shared/FourfoldTouchWatcher.swift`): `FourfoldSceneFields` is the ONE
   list of what a scene holds — **a new stored field must be placed in `fourfoldSceneDocumentFields`** (a test fails otherwise). A landing is a prepared `SnapshotBox` the Router swaps to inside one
-  window (`processScenes`: two `process` calls split at the line; `sceneTickBefore` / `sceneFreshLanes`). The RESTART start point lives in the restart schedule (`startBeat`) and `euclideousAllAnchor`,
-  the one anchor for everything that reads the ALL chain. `FourfoldSceneDirector` decides when. Proofs: `FourfoldScenesTests`, `FourfoldScenesRouterTests`, `FourfoldScenesUITests`.
+  window (`processScenes`: two `process` calls split at the line; `sceneTickBefore` / `sceneFreshLanes`). The RESTART start point is the HOST BAR LINE at or before the landing (`fourfoldSceneStartBeat`); it lives in the
+  restart schedule (`startBeat`), in `euclideousAllAnchor`, the one anchor for everything that reads the ALL chain, and in `chordColumn(start:)` for both chord grids. A slot with no `chords` (captured before
+  amendment 1) leaves the grids alone. `FourfoldSceneDirector` decides when. Proofs: `FourfoldScenesTests`, `FourfoldScenesRouterTests`, `FourfoldScenesUITests`.
 - **Random mode** (`EuclideousRandom.swift`, `RandomModePainter.swift`): THROW/TWEAK queue an
   apply-at-a-beat roll (`EuclideousPendingRollSlots`, tuple-backed — never an Array, see invariant 1);
   the AU's main-thread loop commits landed rolls. Only the dice (or a strip tab) ends the mode.

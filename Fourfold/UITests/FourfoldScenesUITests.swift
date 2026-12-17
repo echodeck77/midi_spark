@@ -54,5 +54,22 @@ final class FourfoldScenesUITests: XCTestCase {
         XCTAssertEqual(value(slot(app, 2)), "playing", "the reverted edit is not a step any more: undo goes to the load")
         for want in ["every 2 bars", "every 4 bars", "every 8 bars", "off"] { revert.tap(); XCTAssertEqual(value(revert), want) }
     }
+    /// Amendment 1: a chord is a scene field — it shows as an edit, comes back with a load and with REVERT, and undo does not bring the reverted one back.
+    func testAChordEditComesBackWithItsScene() {
+        let app = open()
+        slot(app, 1).press(forDuration: 0.9); wait(app, 1, "playing", "captured")
+        app.buttons["Harmony"].tap()
+        let cell = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Column 2, V")).element(boundBy: 0)
+        need(cell, "a chord cell"); let was = value(cell)
+        cell.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        wait(app, 1, "playing, edited", "a chord edit shows"); XCTAssertNotEqual(value(cell), was); shot(app, "scenes-chord-edited")
+        slot(app, 1).tap(); wait(app, 1, "playing", "the load takes it back"); XCTAssertEqual(value(cell), was, "…and the grid shows it")
+        app.descendants(matching: .any).matching(identifier: "scenes.revert").firstMatch.tap()
+        app.buttons["Play"].tap(); need(app.buttons["Stop"], "playing")
+        cell.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let end = Date().addingTimeInterval(6); Thread.sleep(forTimeInterval: 0.3)
+        while (value(cell) != was || value(slot(app, 1)) != "playing") && Date() < end { Thread.sleep(forTimeInterval: 0.05) }
+        XCTAssertEqual(value(cell), was, "REVERT takes the chord back"); XCTAssertEqual(value(slot(app, 1)), "playing")
+    }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }
