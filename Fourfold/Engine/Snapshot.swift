@@ -511,6 +511,8 @@ struct SnapParams {
     var euclideousVelocityGrid: SIMD8<UInt8> = euclideousVelocityGridSnap(euclideousVelocityGridDefault)
     /// The schedule each chord grid counts LOOP / RIFF events in (`chordsScheduleAsk`: without ALL unless the grid honours restarts); nil when it counts none.
     var chordSchedule1: EuclideousRestartScheduleSet? = nil, chordSchedule2: EuclideousRestartScheduleSet? = nil
+    /// …and without the stored start point (SCENES), for the moment it dies. nil ⇒ there is none and the two above are it.
+    var chordSchedule1NoStart: EuclideousRestartScheduleSet? = nil, chordSchedule2NoStart: EuclideousRestartScheduleSet? = nil
     /// SCENES §2.6 / §2.7: the lanes' schedule without the stored start point — what every lane falls back to the moment the start point dies (stop, loop, seek). nil ⇒ there is no start point and `restartSchedule` is it.
     var restartScheduleNoStart: EuclideousRestartScheduleSet? = nil
     // POLY RIFF (2026-10-29): the page-level POLY riff and its mode flag, gated to `Snap.euclideousRow` — fixed-size flat arrays, only ever READ on the render thread. `on` false (the default) ⇒ the Router takes its MONO path, bit for bit.

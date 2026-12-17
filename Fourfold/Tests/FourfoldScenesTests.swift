@@ -30,7 +30,16 @@ final class FourfoldScenesTests: XCTestCase {
         d.euclideousEmitterCCs = { var s = EmitterCCSet(); s[3].on = true; return s }()
         d.euclideousSourcePlan = { var p = d.sourcePlanResolved; p.pickNotes = [60, 64, 67]; return p }(); d.euclideousNoteSource = .chords
         d.defaultKitNotes = [40, 41, 42, 43, 44, 45, 46, 47]; d.defaultKitVel = [Int](90...97).map { UInt8($0) }; d.defaultKitIsCustom = true
+        d.euclideousChordSets = [chordGrid(0), chordGrid(1)]
         return d
+    }
+    /// A chord grid with every stored field away from its default, different for the two grids.
+    static func chordGrid(_ g: Int) -> MachineParams {
+        var p = MachineParams()
+        p.chordsDegrees = (0..<16).map { ($0 + g) % 7 }; p.chordsColours = (0..<16).map { ($0 + g) % 7 }; p.chordsSteps = 5 + g; p.chordsRotate = 1 + g; p.chordsRate = .r1_2; p.chordsVoicing = .seventh; p.chordsSpread = .open
+        p.advanceUnit = g == 0 ? .loop : .riff; p.advanceLane = 1 + g; p.advanceEvery = 2 + g
+        p.restartOn = true; p.restartUnit = g == 0 ? .riff : .loop; p.restartLane = 2 + g; p.restartEvery = 6 + 2 * g; p.honourRestarts = true
+        return p
     }
     static func stored(_ s: Any) -> [String: String] {
         var o: [String: String] = [:]
@@ -64,7 +73,7 @@ final class FourfoldScenesTests: XCTestCase {
     /// §1.3 / §1.4: the stored document fields a scene does NOT hold. Not scene fields on purpose: the masters, solo, the chord grids, locks, MIDI setup and channels, HOLD / LATCH, ribbons, the pads' LINK / LATCH / LOCK, transport and rig settings, the
     /// reel's keeps and this ferry's own fields; the canon DELAY unit (the engine ignores it); every retired or 8x8 field.
     static let notSceneFields: Set<String> = ["fourfoldScenes", "fourfoldSceneSwitch", "fourfoldScenePlayheads", "fourfoldSceneRevert", "fourfoldActiveScene",
-        "riffMaster", "stackMaster", "drumMaster", "swapMaster", "euclideousSoloMask", "euclideousPartSoloMask", "euclideousChords", "euclideousChordSets", "activeChordSet", "euclideousLocks",
+        "riffMaster", "stackMaster", "drumMaster", "swapMaster", "euclideousSoloMask", "euclideousPartSoloMask", "euclideousChords", "activeChordSet", "euclideousLocks",
         "busChannels", "euclideousMidiInChannelMask", "euclideousHoldLatchMode", "ribbonSettings", "drumPadLink", "drumPadLatch", "drumPadLock", "euclideousHostStopBehavior",
         "euclideousSameNoteGuard", "euclideousClashPolicy", "euclideousCanonUnit", "euclideousCanonEntry", "euclideousFxCounts", "ignoreAllNotesOff", "reelKeeps",
         // retired Fourfold fields (decode-only)
@@ -102,6 +111,55 @@ final class FourfoldScenesTests: XCTestCase {
             for f in a.keys where !fourfoldSceneLineFieldsKeptLive.contains(f) { XCTAssertEqual(a[f], w[f], "lane \(i + 1) \(f)") }
         }
         XCTAssertEqual(target.euclideousLines![0].enabled, false, "the live lane's own")
+    }
+
+    // MARK: amendment 1 — the chord grids
+    /// A `MachineParams` field that looks like a chord grid's has to be in `FourfoldSceneChordGrid` (or be named here).
+    func testASceneHoldsEveryStoredChordGridField() {
+        let grid = stored(MachineParams()).keys.filter { k in ["chords", "advance", "restart", "honour"].contains { k.hasPrefix($0) } && !["chordsMode", "chordsWalkSeed"].contains(k) }
+        XCTAssertEqual(Set(grid.map { $0.hasPrefix("chords") ? $0.dropFirst(6).prefix(1).lowercased() + $0.dropFirst(7) : $0 }), Set(stored(FourfoldSceneChordGrid(MachineParams())).keys))
+        for g in 0...1 {
+            let full = Self.chordGrid(g); var back = MachineParams(); FourfoldSceneChordGrid(full).apply(to: &back)
+            for k in grid { XCTAssertEqual(stored(back)[k], stored(full)[k], k); XCTAssertNotEqual(stored(full)[k], stored(MachineParams())[k], "the fixture leaves \(k) at its default") }
+        }
+    }
+    /// Tests 3, 5 and 6: a load puts both grids back; any one change to either is an edit; a slot from before the amendment leaves them alone until it is captured again.
+    func testChordGridsComeBackWithTheirSceneAndAnOldSlotLeavesThemAlone() throws {
+        let edits: [(String, (inout MachineParams) -> Void)] = [
+            ("chord", { var a = $0.chordsDegreesResolved16(); a[2] = 6; $0.chordsDegrees = a }), ("colour", { var a = $0.chordsColoursResolved16(); a[1] = 5; $0.chordsColours = a }), ("steps", { $0.chordsSteps = 3 }),
+            ("rate", { $0.chordsRate = .r1_4 }), ("voicing", { $0.chordsVoicing = .add9 }), ("spread", { $0.chordsSpread = .open }), ("rotation", { $0.chordsRotate = 3 }), ("advance", { $0.advanceUnit = .riff }),
+            ("advance lane", { $0.advanceLane = 3 }), ("advance every", { $0.advanceEvery = 8 }), ("restart", { $0.restartOn = true }), ("restart unit", { $0.restartUnit = .riff }), ("restart lane", { $0.restartLane = 1 }),
+            ("restart every", { $0.restartEvery = 16 }), ("honour", { $0.honourRestarts = true })]
+        var d = Self.fresh(); d.activeChordSet = 1; fourfoldCaptureScene(0, in: &d)
+        let clean = d.euclideousChordSetsResolved
+        var old = d.fourfoldScenesResolved; old[0]!.chords = nil
+        let json = try JSONEncoder().encode(old); XCTAssertNil(try JSONDecoder().decode(FourfoldSceneBank.self, from: json)[0]!.chords)
+        for g in 0...1 { for (name, edit) in edits {
+            var e = d, p = clean[g]; edit(&p); e.setEuclideousChordSet(g, p)
+            XCTAssertTrue(fourfoldSceneEdited(document: e), "grid \(g + 1) \(name)")
+            var o = e; o.fourfoldScenes = old
+            XCTAssertFalse(fourfoldSceneEdited(document: o), "\(name): an old slot has no chords to differ from")
+            let before = o.euclideousChordSetsResolved; fourfoldLoadScene(0, in: &o)
+            XCTAssertEqual(o.euclideousChordSetsResolved, before); XCTAssertFalse(fourfoldSceneEdited(document: o))
+            fourfoldCaptureScene(0, in: &o); o.setEuclideousChordSet(g, clean[g]); XCTAssertTrue(fourfoldSceneEdited(document: o), "captured again, it holds them")
+            fourfoldLoadScene(0, in: &o); XCTAssertEqual(o.euclideousChordSetsResolved, before)
+            fourfoldLoadScene(0, in: &e); XCTAssertEqual(e.euclideousChordSetsResolved, clean, name); XCTAssertFalse(fourfoldSceneEdited(document: e)); XCTAssertEqual(e.activeChordSet, 1, "which grid is being edited is the page's")
+        } }
+        var back = d, p = clean[0]; p.chordsDegrees = p.chordsDegreesResolved16(); back.setEuclideousChordSet(0, p)
+        XCTAssertFalse(fourfoldSceneEdited(document: back), "a chord changed and changed back")
+    }
+    /// Test 7, and an old slot's revert: chord steps are no scene edits of it, so they stay.
+    func testARevertedChordEditComesBackByNeitherUndoNorRedo() {
+        var d = Self.fresh(); fourfoldCaptureScene(0, in: &d)
+        let scene = d.fourfoldScenesResolved[0]!
+        func edit(_ deg: Int) { var p = d.euclideousChordSetsResolved[1]; p.chordsDegrees = [deg, deg]; d.setEuclideousChordSet(1, p) }
+        var past = [snap(d)]; edit(4); past.append(snap(d)); d.stackMaster = false; past.append(snap(d)); edit(5)
+        let current = snap(d); edit(6); let redo = [snap(d)]
+        let (p, f) = fourfoldSceneRewriteHistory(past: past, future: redo, current: current, scene: scene)
+        XCTAssertEqual(f, []); XCTAssertEqual(p.count, 1, "only the master's step"); XCTAssertEqual(p[0].stackMaster, true); XCTAssertEqual(p[0].chordSets, past[0].chordSets)
+        var old = scene; old.chords = nil
+        let (q, g) = fourfoldSceneRewriteHistory(past: past, future: redo, current: current, scene: old)
+        XCTAssertEqual(q, past); XCTAssertEqual(g, redo)
     }
 
     // MARK: 13 — edited

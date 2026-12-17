@@ -221,6 +221,11 @@ final class Router {
     /// The schedule this window's lanes read: the one with the start point while it lives, the plain one otherwise.
     @inline(__always) private func sceneSchedule(_ p: SnapParams) -> EuclideousRestartScheduleSet? { sceneStartNow > 0 ? p.restartSchedule : (p.restartScheduleNoStart ?? p.restartSchedule) }
 
+    /// The schedule chord grid `g` (0 / 1) counts LOOP / RIFF events in this window.
+    @inline(__always) private func sceneChordSchedule(_ p: SnapParams, _ g: Int) -> EuclideousRestartScheduleSet? {
+        let s = g == 1 ? p.chordSchedule2 : p.chordSchedule1
+        return sceneStartNow > 0 ? s : ((g == 1 ? p.chordSchedule2NoStart : p.chordSchedule1NoStart) ?? s)
+    }
     /// `process` with a prepared scene beside the live box. `staged` nil and nothing landed ⇒ exactly one plain `process` call (§0.2).
     func processScenes(staged: Unmanaged<FourfoldStagedScene>?, sceneLive: UInt64, box liveBox: SnapshotBox, pool: NotePool, playing: Bool, beatPos: Double, tempo: Double, beatsPerBar: Double, sampleRate: Double,
                        timestampSample: Double, frameCount: UInt32, laneMask: UInt16 = 0, panic: Bool = false, euclideousAllNotesOff: Bool = false, euclideousSoloLive: UInt16 = 0, euclideousPartSoloLive: UInt16 = 0,
@@ -3580,8 +3585,8 @@ final class Router {
             func chordAdvanceColumn(_ grid: Int, beat: Double) -> Int {
                 let cfg = grid == 1 ? p.chords2.advanceConfig : p.chordsAdvanceConfig
                 // RESETS V3 §1.6 / C-toggle: by default the grid reads the NO-ALL schedule so ALL never advances it (byte-identical when ALL is empty); a grid that HONOURS restarts reads the full schedule, so ALL's restarts count as LOOP / RIFF events.
-                let sched = grid == 1 ? p.chordSchedule2 : p.chordSchedule1
-                return chordsAdvanceIsPlainTime(cfg) ? -1 : chordColumn(cfg, beat: beat, schedule: sched, barBeats: beatsPerBar)
+                let sched = sceneChordSchedule(p, grid)
+                return chordsAdvanceIsPlainTime(cfg) && sceneStartNow <= 0 ? -1 : chordColumn(cfg, beat: beat, schedule: sched, barBeats: beatsPerBar, start: sceneStartNow)
             }
             func fillChordLayer(atBeat m: Double, grid: Int = 0) {
                 let col = chordAdvanceColumn(grid, beat: m)
@@ -3706,8 +3711,8 @@ final class Router {
                 }
                 // CHORDS PAGE §3.7: an advance grid's delayed column is `chordColumn` at (m − delay); plain-TIME keeps read.step (SLIP, a TIME-step roll, applies to plain-TIME only — a documented limit for advance grids).
                 let cfg = grid == 1 ? p.chords2.advanceConfig : p.chordsAdvanceConfig
-                let schedDel = grid == 1 ? p.chordSchedule2 : p.chordSchedule1
-                let delayedCol = (!read.waiting && !chordsAdvanceIsPlainTime(cfg)) ? chordColumn(cfg, beat: m - delayBeats, schedule: schedDel, barBeats: beatsPerBar) : -1
+                let schedDel = sceneChordSchedule(p, grid)
+                let delayedCol = (!read.waiting && (!chordsAdvanceIsPlainTime(cfg) || sceneStartNow > 0)) ? chordColumn(cfg, beat: m - delayBeats, schedule: schedDel, barBeats: beatsPerBar, start: sceneStartNow) : -1
                 let chordKey = read.waiting ? euclideousCanonWaitingKey : (delayedCol >= 0 ? delayedCol : read.step)
                 if chordPoolStep == euclideousCanonDirtyKey && canonBufChord == chordKey && canonBufEntry == entry && canonBufMask == mask { return }   // the buffer already holds exactly this pool
                 mergeCanonStack(read, entry: entry, plan: lp, grid: grid, column: delayedCol)

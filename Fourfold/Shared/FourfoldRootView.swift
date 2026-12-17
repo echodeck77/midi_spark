@@ -1280,6 +1280,7 @@ struct FourfoldRootView: View {
         euclideousKeyRoot = au.uiEuclideousKeyRoot(); euclideousKeyType = au.uiEuclideousKeyType()
         euclideousOutputMutes = au.uiEuclideousOutputMutes(); emitterRatchets = au.uiEmitterRatchets(); emitterCCs = au.uiEmitterCCs()
         euclideousSourcePlan = au.uiEuclideousSourcePlan(); euclideousNoteSource = au.uiEuclideousNoteSource()
+        euclideousChordSets = au.uiEuclideousChordSets()
         m.sceneStartBeat = au.uiSceneStartBeat()
         publish()
         m.sceneEdited = au.uiSceneEdited(); refreshSceneTab()

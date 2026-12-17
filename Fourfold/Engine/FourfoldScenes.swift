@@ -39,11 +39,41 @@ func fourfoldSceneRevertNext(_ v: Int) -> Int {
 /// The stored `PluginState` fields a scene holds. Every other stored field is named, with its reason, in `FourfoldScenesTests.notSceneFields`: a field in neither list fails `testEveryStoredFieldIsInTheTableOnce`, so a new one has to be placed.
 let fourfoldSceneDocumentFields: Set<String> = ["euclideousLines", "euclideousRiff", "riffs", "activeRiff", "riffPoly", "polyRiff", "euclideousGridChance", "velocityGrid", "velocityLevels", "gateGrid", "minNoteMs", "euclideousAllChain",
     "euclideousKeyRoot", "euclideousKeyType", "euclideousOutputMutes", "euclideousEmitterRatchets", "euclideousEmitterCCs",
-    "euclideousSourcePlan", "euclideousNoteSource", "defaultKitNotes", "defaultKitVel", "defaultKitIsCustom"]
+    "euclideousSourcePlan", "euclideousNoteSource", "defaultKitNotes", "defaultKitVel", "defaultKitIsCustom", "euclideousChordSets"]
 /// A lane is a scene field whole, except these: the retired lane PLAY / STOP (undo leaves it alone too) and the inert MASK. Both stay the live lane's own when a scene lands.
 let fourfoldSceneLineFieldsKeptLive: Set<String> = ["enabled", "mask"]
 
 // MARK: - §1.2 the scene fields as one value
+
+/// Amendment 1 §2.1 — everything stored for ONE chord grid: its chords and how it steps. A grid is kept in a `MachineParams`, so this names the fields that are a grid's (`testASceneHoldsEveryStoredChordGridField`). Raw, like every scene field.
+struct FourfoldSceneChordGrid: Codable, Equatable {
+    var degrees: [Int]? = nil, colours: [Int]? = nil
+    var steps: Int? = nil, rotate: Int? = nil
+    var rate: StepRate? = nil
+    var voicing: ChordVoicing? = nil
+    var spread: ChordSpread? = nil
+    var advanceUnit: ChordsAdvanceUnit? = nil
+    var advanceLane: Int? = nil, advanceEvery: Int? = nil
+    var restartOn: Bool? = nil
+    var restartUnit: ChordsRestartUnit? = nil
+    var restartLane: Int? = nil, restartEvery: Int? = nil
+    var honourRestarts: Bool? = nil
+    init(_ p: MachineParams) {
+        degrees = p.chordsDegrees; colours = p.chordsColours; steps = p.chordsSteps; rotate = p.chordsRotate; rate = p.chordsRate; voicing = p.chordsVoicing; spread = p.chordsSpread
+        advanceUnit = p.advanceUnit; advanceLane = p.advanceLane; advanceEvery = p.advanceEvery
+        restartOn = p.restartOn; restartUnit = p.restartUnit; restartLane = p.restartLane; restartEvery = p.restartEvery; honourRestarts = p.honourRestarts
+    }
+    func apply(to p: inout MachineParams) {
+        p.chordsDegrees = degrees; p.chordsColours = colours; p.chordsSteps = steps; p.chordsRotate = rotate; p.chordsRate = rate; p.chordsVoicing = voicing; p.chordsSpread = spread
+        p.advanceUnit = advanceUnit; p.advanceLane = advanceLane; p.advanceEvery = advanceEvery
+        p.restartOn = restartOn; p.restartUnit = restartUnit; p.restartLane = restartLane; p.restartEvery = restartEvery; p.honourRestarts = honourRestarts
+    }
+}
+/// Do two chord grids hold the same thing? By what they resolve to, so a chord changed and changed back is no edit.
+func fourfoldSceneChordGridsEqual(_ a: MachineParams, _ b: MachineParams) -> Bool {
+    a.chordsDegreesResolved16() == b.chordsDegreesResolved16() && a.chordsColoursResolved16() == b.chordsColoursResolved16() && a.chordsVoicingResolved == b.chordsVoicingResolved && a.chordsSpreadResolved == b.chordsSpreadResolved
+        && a.chordsAdvanceConfig == b.chordsAdvanceConfig && a.honourRestartsResolved == b.honourRestartsResolved
+}
 
 struct FourfoldSceneFields: Codable, Equatable {
     var lines: [EuclidLine] = []
@@ -68,6 +98,8 @@ struct FourfoldSceneFields: Codable, Equatable {
     var defaultKitNotes: [UInt8]? = nil
     var defaultKitVel: [UInt8]? = nil
     var defaultKitIsCustom: Bool? = nil
+    /// Amendment 1 §2.5: both chord grids. nil = a slot captured before it: loading it leaves the grids alone, and they are never an edit of it.
+    var chords: [FourfoldSceneChordGrid]? = nil
 
     /// The ONE read (§2.1).
     init(document d: PluginState) {
@@ -79,6 +111,7 @@ struct FourfoldSceneFields: Codable, Equatable {
         outputMutes = d.euclideousOutputMutes; ratchets = d.euclideousEmitterRatchets; ccs = d.euclideousEmitterCCs
         sourcePlan = d.euclideousSourcePlan; noteSource = d.euclideousNoteSource
         defaultKitNotes = d.defaultKitNotes; defaultKitVel = d.defaultKitVel; defaultKitIsCustom = d.defaultKitIsCustom
+        chords = d.euclideousChordSetsResolved.map(FourfoldSceneChordGrid.init)
     }
     /// The ONE write (§2.5): every scene field onto the document, raw. A locked lane keeps its held fields (§2.9).
     func apply(to d: inout PluginState) {
@@ -91,6 +124,12 @@ struct FourfoldSceneFields: Codable, Equatable {
         d.euclideousOutputMutes = outputMutes; d.euclideousEmitterRatchets = ratchets; d.euclideousEmitterCCs = ccs
         d.euclideousSourcePlan = sourcePlan; d.euclideousNoteSource = noteSource
         d.defaultKitNotes = defaultKitNotes; d.defaultKitVel = defaultKitVel; d.defaultKitIsCustom = defaultKitIsCustom
+        if let chords { d.euclideousChordSets = Self.chordSets(chords, onto: d.euclideousChordSetsResolved) }
+    }
+    static func chordSets(_ chords: [FourfoldSceneChordGrid], onto live: [MachineParams]) -> [MachineParams] {
+        var sets = live
+        for i in sets.indices where i < chords.count { chords[i].apply(to: &sets[i]) }
+        return sets
     }
 }
 
@@ -162,6 +201,7 @@ func fourfoldSceneDiffers(document d: PluginState, from scene: FourfoldSceneFiel
         || d.euclideousEmitterCCsResolved != t.euclideousEmitterCCsResolved
         || d.sourcePlanResolved != t.sourcePlanResolved || d.euclideousNoteSourceResolved != t.euclideousNoteSourceResolved
         || d.defaultKitNotesResolved != t.defaultKitNotesResolved || d.defaultKitVelResolved != t.defaultKitVelResolved || d.defaultKitIsCustomResolved != t.defaultKitIsCustomResolved
+        || !zip(d.euclideousChordSetsResolved, t.euclideousChordSetsResolved).allSatisfy { fourfoldSceneChordGridsEqual($0, $1) }
 }
 func fourfoldSceneEdited(document d: PluginState) -> Bool {
     guard let i = d.fourfoldActiveSceneResolved, let s = d.fourfoldScenesResolved[i] else { return false }
@@ -217,6 +257,7 @@ extension EuclideousUndoSnapshot {
         s.keyRoot = d.euclideousKeyRootResolved; s.keyType = d.euclideousKeyTypeResolved
         s.outputMutes = d.euclideousOutputMutesResolved; s.emitterRatchets = d.euclideousEmitterRatchetsResolved; s.emitterCCs = d.euclideousEmitterCCsResolved
         s.sourcePlan = d.euclideousSourcePlan; s.noteSource = d.euclideousNoteSourceResolved
+        if let c = scene.chords { s.chordSets = FourfoldSceneFields.chordSets(c, onto: chordSets) }
         return s
     }
 }

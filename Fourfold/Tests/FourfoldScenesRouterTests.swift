@@ -160,6 +160,54 @@ final class FourfoldScenesRouterTests: XCTestCase {
         }
     }
 
+    /// Test 4, RESTART: after a landing on or inside a bar both chord grids are where grids started on that bar line are — TIME, LOOP and RIFF, with and without RESTART, ALL and HONOUR RESTARTS.
+    func testRestartStartsTheChordGridsOnTheSameBarLine() {
+        typealias Edit = (inout MachineParams) -> Void
+        let kinds: [(String, Edit)] = [
+            ("time", { $0.chordsRate = .r1_2 }), ("a dotted rate and a rotation", { $0.chordsRate = .r1_2d; $0.chordsRotate = 2 }), ("time, restart every 3 bars", { $0.restartOn = true; $0.restartEvery = 3; $0.chordsRate = .r1_2 }),
+            ("loop", { $0.advanceUnit = .loop; $0.advanceLane = 1 }), ("riff", { $0.advanceUnit = .riff; $0.advanceLane = 1 }),
+            ("loop, restart by riff", { $0.advanceUnit = .loop; $0.restartOn = true; $0.restartUnit = .riff; $0.restartLane = 1; $0.restartEvery = 2 })]
+        for (name, edit) in kinds { for honour in [false, true] { for all in [[], [2]] as [[UInt8]] { for (land, frames) in [(8.0, 512), (9.5, 512), (2.25, 500)] {
+            var d = plain(out: 2, steps: 5, hits: 3)
+            for i in 0..<4 { d.euclideousLines![i].poolSrcMask = i % 2 == 0 ? 0b00010 : 0b10000; d.euclideousLines![i].riffLength = 3 + i }
+            d.euclideousAllChain = all
+            var g = MachineParams(); g.chordsDegrees = [0, 1, 2, 3, 4, 5, 6, 0]; g.honourRestarts = honour; edit(&g)
+            d.euclideousChordSets = [g, g]
+            let start = fourfoldSceneStartBeat(landing: land, barBeats: 4), o = Int64(start * samplesPerBeat), what = "\(name), honour \(honour), ALL \(all), landing at \(land)"
+            let ref = Harness(HardeningCorpus.box(for: d, sameNoteGuard: false)); play(ref, to: 24, frames: frames)
+            let h = Harness(HardeningCorpus.box(for: plain(out: 1), sameNoteGuard: false))
+            let box = HardeningCorpus.box(for: d, sameNoteGuard: false, sceneToken: 1, sceneStartBeat: start, sceneStartToken: 1)
+            h.store.stage(FourfoldStagedScene(token: 1, box: box, landingBeat: land, lateOK: true, conditional: false, rev: 0, freshLanes: 0x0F, countsFrom: start))
+            play(h, to: land + 0.5, frames: frames); h.publish(box); play(h, to: start + 24, frames: frames)
+            let at = Int64(land * samplesPerBeat), end = Int64(23 * samplesPerBeat)
+            let a = ons(ref, cable: 2).filter { $0.sample + o >= at - 1 && $0.sample < end }, b = ons(h, cable: 2).filter { $0.sample - o < end }
+            XCTAssertGreaterThan(Set(a.map { $0.b1 }).count, 3, what)
+            same(a, b, shift: o, what)
+        } } } }
+    }
+    /// Test 4, CARRY: a landing that keeps the start point leaves every chord where it was — with none, and with the one an earlier RESTART set.
+    func testCarryLeavesTheChordGridsWhereTheyAre() {
+        for unit in ChordsAdvanceUnit.allCases { for start in [0.0, 4] {
+            var d = plain(out: 2); for i in 0..<4 { d.euclideousLines![i].poolSrcMask = i % 2 == 0 ? 0b00010 : 0b10000 }
+            var g = MachineParams(); g.chordsDegrees = [0, 1, 2, 3, 4, 5, 6, 0]; g.chordsRate = .r1_2; g.advanceUnit = unit; d.euclideousChordSets = [g, g]
+            func run(carry: Bool) -> Harness {
+                let h = Harness(HardeningCorpus.box(for: d, sameNoteGuard: false))
+                let one = HardeningCorpus.box(for: d, sameNoteGuard: false, sceneToken: 1, sceneStartBeat: start, sceneStartToken: 1), two = HardeningCorpus.box(for: d, sameNoteGuard: false, sceneToken: 2, sceneStartBeat: start, sceneStartToken: 1)
+                h.store.stage(staged(one, token: 1, at: 4, fresh: start > 0 ? 0x0F : 0)); play(h, to: 5, frames: 512); h.publish(one)
+                if carry { h.store.stage(staged(two, token: 2, at: 9.6)); play(h, to: 10, frames: 512); XCTAssertEqual(h.kernel.sceneLandedToken(), 2); h.publish(two) }
+                play(h, to: 24, frames: 512); return h
+            }
+            same(run(carry: false).events, run(carry: true).events, "\(unit), start \(start)")
+        } }
+    }
+    /// The page's column is the engine's function; a delayed lane reading from before the start point holds the first chord.
+    func testTheChordColumnUnderAStartPoint() {
+        var c = ChordsAdvanceConfig(rateBeats: 2, steps: 8, rotate: 1, advanceUnit: .time, advanceLane: 0, advanceEvery: 1, restartOn: false, restartUnit: .bar, restartLane: 0, restartEvery: 2)
+        XCTAssertEqual([5, 8, 9.9, 10, 25].map { chordColumn(c, beat: $0, schedule: nil, barBeats: 4, start: 8) }, [1, 1, 1, 2, 1])
+        XCTAssertEqual(euclideousChordNextColumn(c, beat: 8, schedule: nil, barBeats: 4, start: 8), 2)
+        c.restartOn = true; XCTAssertEqual([8, 15.9, 16].map { chordColumn(c, beat: $0, schedule: nil, barBeats: 4, start: 8) }, [1, 4, 1], "every 2 bars from the start point")
+    }
+
     // MARK: 6 — playheads
     /// RESTART on a bar line: from the line the lanes play exactly what they play from beat 0.
     func testRestartPlaysTheSceneFromItsFirstStep() {

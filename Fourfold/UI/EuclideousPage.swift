@@ -3062,15 +3062,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// The schedule the grid counts LOOP / RIFF events in: the engine's own choice (`chordsScheduleAsk`), through the same memo.
     private func chordsPageSchedule(_ set: Int) -> EuclideousRestartScheduleSet? {
         chordsScheduleAsk(chordsPageConfig(set), honourRestarts: chordSets[min(set, chordSets.count - 1)].honourRestartsResolved, allChain: euclideousAllChain).map {
-            (set == 1 ? chordScheduleHolder2 : chordScheduleHolder1).set(lines: lines, barBeats: clock.beatsPerBar, defaultRateBeats: 0.25, riffColumns: walkColumns, allChain: $0.allChain, riffLanes: $0.riffLanes) }
+            (set == 1 ? chordScheduleHolder2 : chordScheduleHolder1).set(lines: lines, barBeats: clock.beatsPerBar, defaultRateBeats: 0.25, riffColumns: walkColumns, allChain: $0.allChain, startBeat: clock.sceneStart, riffLanes: $0.riffLanes) }
     }
     /// The grid's current playing column (chordColumn — the engine's own); while stopped the beat is the frozen anchor's, which is "the column the next play would start on".
     private func chordsPagePlayingColumn(set: Int, beat: Double) -> Int {
-        chordColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar)
+        chordColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar, start: clock.sceneStart)
     }
     /// HEADER v2 §4.4: the column the grid plays next (the dimmed token), from the same config.
     private func chordsPageNextColumn(set: Int, beat: Double) -> Int {
-        euclideousChordNextColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar)
+        euclideousChordNextColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar, start: clock.sceneStart)
     }
     private func harmonyPageView(size: CGSize) -> some View {
         EuclideousHarmonyPage(size: size, keyRoot: keyRoot, keyType: keyType, plan: sourcePlan, heldNotes: sourceStatus.midiNotes, midiPlaying: sourceStatus.midiPlaying,

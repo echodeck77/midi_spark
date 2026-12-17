@@ -215,12 +215,13 @@ enum SnapshotBuilder {
                     sc.procs[0].chordsRestartEvery = chordCfg.restartEveryResolved
                     sc.procs[0].chordsHonourRestarts = chordCfg.honourRestartsResolved   // RESETS V3 C-toggle: grid 1 honours ALL's restarts when on (default off ⇒ insulated)
                     // The schedule each grid counts LOOP / RIFF events in (memoised: most often the lanes' own entry); nil for a grid that counts none.
-                    func chordSchedule(_ g: MachineParams) -> EuclideousRestartScheduleSet? {
+                    func chordSchedule(_ g: MachineParams, start: Double) -> EuclideousRestartScheduleSet? {
                         chordsScheduleAsk(g.chordsAdvanceConfig, honourRestarts: g.honourRestartsResolved, allChain: doc.allChainResolved).map {
                             euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
-                                                         riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: $0.allChain, riffLanes: $0.riffLanes) }
+                                                         riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: $0.allChain, startBeat: start, riffLanes: $0.riffLanes) }
                     }
-                    sc.procs[0].chordSchedule1 = chordSchedule(chordCfg); sc.procs[0].chordSchedule2 = chordSchedule(chordSets[1])
+                    sc.procs[0].chordSchedule1 = chordSchedule(chordCfg, start: sceneStartBeat); sc.procs[0].chordSchedule2 = chordSchedule(chordSets[1], start: sceneStartBeat)   // SCENES amendment 1 §2.3: the grids count from the start point too
+                    if sceneStartBeat > 0 { sc.procs[0].chordSchedule1NoStart = chordSchedule(chordCfg, start: 0); sc.procs[0].chordSchedule2NoStart = chordSchedule(chordSets[1], start: 0) }
                     let chord2 = chordSets[1]
                     let steps2 = chord2.chordsStepsResolved
                     sc.procs[0].chords2 = ChordGridSnap(degrees: chord2.chordsDegreesResolved(steps: steps2), voicing: chord2.chordsVoicingResolved, spread: chord2.chordsSpreadResolved,
