@@ -11,7 +11,7 @@ Spec: `ferry-scenes-capture.md`. § numbers are its own.
 - (a) Dev flags: `#if DEBUG` constants in `Engine/LaneViewStrip.swift`, passed as default parameters so tests check both builds.
 - (b) Panel: 380.67 × 319 landscape, 387 × 319.67 portrait (reference in the ferry: 390 × 332). Tab row 20 tall, panel padding 8.
 - (c) LOCK's grid arithmetic (`euclideousLockLineIn`, `euclideousLockNextLine`) is pure and is called as it stands.
-- (d) Stored fields: the table is code — `fourfoldSceneDocumentFields` / `fourfoldSceneLineFields` in `Engine/FourfoldScenes.swift`. A test fails if a stored field is missing from it.
+- (d) Stored fields: the table is code — `fourfoldSceneDocumentFields` in `Engine/FourfoldScenes.swift` (in a scene) and `FourfoldScenesTests.notSceneFields` (not), with `fourfoldSceneLineFieldsKeptLive` for the two lane fields left out. A test fails if a stored field is in neither.
 - (e) Lanes count from host beat 0, moved by their own chains or the ALL chain. Readers: `EuclideousLaneRestartChains` over the simulated schedule (`RestartSchedule.swift`). The velocity / gate / drum walks also anchor on the ALL chain directly.
 - (f) Undo steps are whole-page snapshots. A step "changed only scene fields" when it equals its neighbour with the scene fields taken out.
 - (g) The panel dims in lock mode only (`euclideousRandomPanelDim`, despite its name).

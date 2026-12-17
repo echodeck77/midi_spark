@@ -5,6 +5,13 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ SCENES CAPTURE TAB 2026-12-17 (log in `euclideous-status-log.md`; dev builds only)
+- [ ] DECIDE: a finger moving a drum pad puck delays a revert (pad settings are in a scene now); the ferry's test 11 said it would not. A held ribbon does not delay one.
+- [ ] DECIDE: ALT's BAR unit, the MUTE grids and FILL's bars still count host bars after a RESTART load (as they do after an ALL reset).
+- [ ] Compact has no SCENES tab (to be designed separately); REVERT pauses there.
+- [ ] Later ferry: the scene sequencer. Nothing here assumes it.
+- [ ] Limit: a lane in an ANSWER cycle / trade (no tab edits these any more) counts its bars from the start point itself, not from the bar line before it, after a NOW + RESTART load.
+
 ## ★ STACK BUDGET 2026-12-14 (log in `euclideous-status-log.md`)
 - [x] Found and fixed (STACK GROWTH FOUND AND FIXED): `tabContent`'s one switch took 302 KB; now 298 KB Debug / 286 KB Release deepest (was 533 / 468).
 - [ ] Optional: `laneCometRow` keeps a 134 KB Debug frame (the deepest chain now) — wrap its heaviest builders if a new strip feature adds to it.

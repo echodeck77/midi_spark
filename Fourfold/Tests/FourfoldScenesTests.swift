@@ -61,9 +61,26 @@ final class FourfoldScenesTests: XCTestCase {
     }
 
     // MARK: 3 — the field table
+    /// §1.3 / §1.4: the stored document fields a scene does NOT hold. Not scene fields on purpose: the masters, solo, the chord grids, locks, MIDI setup and channels, HOLD / LATCH, ribbons, the pads' LINK / LATCH / LOCK, transport and rig settings, the
+    /// reel's keeps and this ferry's own fields; the canon DELAY unit (the engine ignores it); every retired or 8x8 field.
+    static let notSceneFields: Set<String> = ["fourfoldScenes", "fourfoldSceneSwitch", "fourfoldScenePlayheads", "fourfoldSceneRevert", "fourfoldActiveScene",
+        "riffMaster", "stackMaster", "drumMaster", "swapMaster", "euclideousSoloMask", "euclideousPartSoloMask", "euclideousChords", "euclideousChordSets", "activeChordSet", "euclideousLocks",
+        "busChannels", "euclideousMidiInChannelMask", "euclideousHoldLatchMode", "ribbonSettings", "drumPadLink", "drumPadLatch", "drumPadLock", "euclideousHostStopBehavior",
+        "euclideousSameNoteGuard", "euclideousClashPolicy", "euclideousCanonUnit", "euclideousCanonEntry", "euclideousFxCounts", "ignoreAllNotesOff", "reelKeeps",
+        // retired Fourfold fields (decode-only)
+        "euclideousEnabled", "euclideousReceiver", "euclideousLiveGrid", "euclideousResetSpanBars", "euclideousLanesSeqOn", "euclideousLanesSeqRate", "euclideousLanesSeqLen", "euclideousLanesSeqCells",
+        "euclideousRiffsSeqOn", "euclideousRiffsSeqRate", "euclideousRiffsSeqLen", "euclideousRiffsSeqCells", "euclideousMainOutMask", "euclideousFX", "hocketRules", "euclideousDrumTemplate",
+        "euclideousRiffSourceMidi", "euclideousLanesSourceMidi",
+        // 8x8 State's document — `scenes` / `activeScene` are ITS scenes (swing is written through them), never this ferry's
+        "formatVersion", "machines", "scenes", "activeScene", "morphMaster", "row8", "claimEmitter", "claimMask", "claimLeak", "flattenMask", "flattenAmount", "altMask", "altCount", "turnsPerNote",
+        "curveMask", "curveAmount", "fenceMask", "fencePolicy", "fenceLo", "fenceHi", "monoMask", "monoPriority", "pocketMask", "pocketMs", "convLead", "convStance", "rackEnabledMask", "rackConfigs",
+        "rackActiveConfig", "macros", "macroCellValues", "masterMute", "ladderMode", "latchArmMask", "buildUnassigned", "buildPlayGrid", "buildScenes", "buildScenesActive", "partAuto", "thruReceiver",
+        "receivers"]
     func testEveryStoredFieldIsInTheTableOnce() {
         let doc = Set(stored(Self.fresh()).keys)
-        XCTAssertEqual(doc, Set(fourfoldSceneDocumentFields.keys), "a stored field was added or removed: place it in `fourfoldSceneDocumentFields` (missing: \(doc.subtracting(fourfoldSceneDocumentFields.keys)))")
+        let placed = fourfoldSceneDocumentFields.union(Self.notSceneFields)
+        XCTAssertEqual(doc, placed, "a stored field was added or removed: place it in `fourfoldSceneDocumentFields` or `notSceneFields` (\(doc.symmetricDifference(placed)))")
+        XCTAssertTrue(fourfoldSceneDocumentFields.isDisjoint(with: Self.notSceneFields))
         XCTAssertTrue(fourfoldSceneLineFieldsKeptLive.isSubset(of: Set(stored(EuclidLine()).keys)))
     }
     func testCaptureThenLoadRestoresEverySceneFieldAndNothingElse() {
@@ -75,8 +92,8 @@ final class FourfoldScenesTests: XCTestCase {
         let before = stored(target), want = stored(source), plain = stored(Self.fresh())
         XCTAssertTrue(fourfoldLoadScene(3, in: &target))
         let after = stored(target)
-        for (f, inScene) in fourfoldSceneDocumentFields where f != "euclideousLines" && f != "fourfoldActiveScene" {
-            if inScene { XCTAssertEqual(after[f], want[f], f); XCTAssertNotEqual(want[f], plain[f], "the fixture leaves \(f) at its default") }
+        for f in fourfoldSceneDocumentFields.union(Self.notSceneFields) where f != "euclideousLines" && f != "fourfoldActiveScene" {
+            if fourfoldSceneDocumentFields.contains(f) { XCTAssertEqual(after[f], want[f], f); XCTAssertNotEqual(want[f], plain[f], "the fixture leaves \(f) at its default") }
             else { XCTAssertEqual(after[f], before[f], "\(f) is not a scene field") }
         }
         XCTAssertEqual(target.fourfoldActiveScene, 3)

@@ -14107,3 +14107,15 @@ RATCH · CC · DRUM).
 main (7ffd5d29) + three branches: `fix/13-inch-layout`, `feature/preset-extension-fourfold`, `feature/presets-41` (63 factory presets). Full suite
 3,281 passed, 0 failed. Release build installed over build 11 on Paul's iPad Pro 11 (M4): session, tape and the plug-in's saved preset still present;
 Paul tried it and reported it good, without itemising. Not seen: a real 13-inch iPad, the size jump when a large AUM window is resized.
+
+## SCENES CAPTURE TAB (ferry 2026-12-17, branch `feature/scenes`) — dev builds only (v2)
+Spec `ferry-scenes-capture.md`; Paul's decisions and the differences from the spec in `ferry-scenes-capture-findings.md`. A fifth tab in the bottom-right panel: sixteen slots
+(hold 0.6 s = capture, tap = play), NOW | BAR, RESTART | CARRY, REVERT OFF · 1 · 2 · 4 · 8 bars. A release build has no tab, lands nothing and writes scene fields back as they came.
+- **One list:** `FourfoldSceneFields` (read, write) + `fourfoldSceneDocumentFields`; a stored field in neither it nor the test's `notSceneFields` fails a test.
+- **A landing** is a whole `SnapshotBox` prepared on the main thread (`FourfoldStagedScene`, `SnapshotStore.stage`). `Router.processScenes` runs the window holding the line
+  twice: old box before it, scene after. The step ON the line is left to the scene even when the line is the window's very end. The landed box plays on until a snapshot that contains it arrives.
+- **The start point** (RESTART) is one extra ALL reset in the schedule (`EuclideousScheduleInputs.startBeat`, `euclideousAllAnchor`). Runtime only; the render thread drops it on stop, loop and
+  seek. Chord grids read the schedule without it.
+- **When** is decided by `FourfoldSceneDirector` (pure, ~30 Hz); the render thread only has to be handed the box before the line. REVERT also needs no finger down and no edit on its way.
+- **Undo:** captures, loads and preset loads carry `sceneStep`; a revert rewrites the steps back to the nearest one (`fourfoldSceneRewriteHistory`).
+- **Found on the way:** the bottom-right panel never dimmed in random mode (only in lock mode); the ferry assumed it did. Paul: SCENES alone dims there.

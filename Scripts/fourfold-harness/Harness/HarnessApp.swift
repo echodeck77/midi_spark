@@ -539,7 +539,7 @@ extension Host {
         timer?.invalidate()
         guard AllocWatch.install() else { fputs("ALLOC UNAVAILABLE: no malloc_logger symbol in this process\n", stderr); exit(2) }
         // the factory presets all read the KEY source, so the other note sources (CHORDS, MIDI IN with the held chord, MIDI IN + HOLD, + LATCH) are audited on the default document too
-        let sourceRuns = ["(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY",
+        let sourceRuns = ["(default) SCENES", "(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY",
                           "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) ROUTED + EMITTER VELOCITY", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL"]
         var names = ["(default)"]; names += au.factoryPresetNames(); names += sourceRuns
         var totalAllocs = 0, totalFrees = 0, dirty = 0
@@ -553,6 +553,13 @@ extension Host {
             playing = false; for _ in 0..<8 { render(480) }
             if name.hasPrefix("(default)") {
                 au.resetToFreshInit()
+                if name.contains("SCENES") {   // SCENES capture tab (2026-12-17): four presets as scenes; one lands every two bars below, RESTART then CARRY — the split window, the swap and the start point
+                    au.editDocument { d in
+                        var bank = FourfoldSceneBank()
+                        for (k, p) in EuclideousPresets.all.prefix(4).enumerated() { bank[k] = FourfoldSceneFields(document: p.make()) }
+                        d.fourfoldScenes = bank
+                    }
+                }
                 if name.contains("CHORDS") { au.editDocument { $0.euclideousNoteSource = .chords } }
                 if name.contains("colours") {   // the CHORDS GRID ferry's 16-step progression with every colour and the four borrowed chords
                     au.editDocument {
@@ -739,8 +746,14 @@ extension Host {
                         if w == 3200, let p = au.reelPassNumbers().last(where: { $0 >= 0 }) { au.reelSelectPass(p) }
                         if w == 4800 { au.reelStopReplay() }
                     }
+                    if name.contains("SCENES"), w % 400 == 100 {   // prepared on this thread, outside the watch; landed inside it
+                        if w == 3300 { au.editDocument { $0.fourfoldScenePlayheads = .carry } }
+                        let n = w / 400, beat = (sampleTime - baseSample) * tempo / 60 / sr
+                        au.stageScene(FourfoldSceneDirector.Stage(token: UInt64(n + 1), kind: .load, slot: n % 4, landingBeat: (beat / 4).rounded(.down) * 4 + 4, lateOK: false, rev: 0), enabled: true)
+                    }
                     render(480)
                 }
+                if name.contains("SCENES") { fputs("ALLOC \(name): landings=\(au.sceneLandedToken())\n", stderr) }
                 playing = false; for _ in 0..<8 { render(480) }
                 watching = false
                 let (a, f) = AllocWatch.counts

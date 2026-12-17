@@ -147,7 +147,7 @@ struct FourfoldRootView: View {
                     .ignoresSafeArea(.container, edges: .bottom)
                 overlays(geo)
             }
-            .background(fourfoldScenesEnabled ? AnyView(FourfoldTouchWatcher(topInset: sceneHeaderFoot(geo.size)) { m.sceneTouches = $0 }) : AnyView(EmptyView()))   // SCENES §3.4
+            .background(fourfoldScenesEnabled ? AnyView(FourfoldTouchWatcher(topInset: sceneHeaderFoot(geo.size)) { m.sceneTouches = $0; _ = sceneHoldNow() }) : AnyView(EmptyView()))   // SCENES §3.4
         }
         .onReceive(meterTimer) { _ in fastPoll() }
         .onReceive(timer) { _ in slowPoll() }
@@ -1222,6 +1222,13 @@ struct FourfoldRootView: View {
         return fit.origin.y + euclideousPageLayout(size: fit.renderSize).strip.minY * fit.scale
     }
     private func sceneClock(_ nd: KernelDiag) -> FourfoldSceneDirector.Clock { .init(beat: nd.beat, barBeats: nd.beatsPerBar > 0 ? nd.beatsPerBar : 4, tempo: nd.tempo, running: nd.effectivePlaying) }
+    /// §3.4: is a finger holding a revert off? Straight to the render thread — called at the touch itself too, so a finger that lands on a slot just before a line keeps what it is about to capture.
+    func sceneHoldNow() -> Bool {
+        let performing = m.sceneScrubs + m.sceneDrumHolds.count + m.sceneAuditions + (euclideousTestLane == nil ? 0 : 1) + (euclideousPartSoloHeld | euclideousSoloHeld == 0 ? 0 : 1)
+        let held = fourfoldSceneHeld(touches: m.sceneTouches, performance: performing)
+        au?.setSceneHeld(held)
+        return held
+    }
     /// ~30 Hz: the director's clock. Everything exact happens on the render thread; this only has to be early.
     func sceneTick() {
         guard fourfoldScenesEnabled, let au else { return }
@@ -1232,9 +1239,7 @@ struct FourfoldRootView: View {
             refreshSceneTab()
         }
         let start = au.uiSceneStartBeat(); if start != m.sceneStartBeat { m.sceneStartBeat = start }
-        let performing = m.sceneScrubs + m.sceneDrumHolds.count + m.sceneAuditions + (euclideousTestLane == nil ? 0 : 1) + (euclideousPartSoloHeld | euclideousSoloHeld == 0 ? 0 : 1)
-        let held = fourfoldSceneHeld(touches: m.sceneTouches, performance: performing)
-        au.setSceneHeld(held)
+        let held = sceneHoldNow()
         m.sceneDirector.tokensAfter(au.sceneLastToken)
         let page = FourfoldSceneDirector.Page(active: m.sceneTab.active, edited: m.sceneEdited, held: held, settled: now - m.sceneRevAt >= 0.05, rev: rev, revertBars: m.sceneTab.revert, paused: m.scenePaused, landedToken: au.sceneLandedToken())
         sceneDo(m.sceneDirector.tick(clock: sceneClock(nd), page: page))

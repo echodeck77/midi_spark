@@ -85,6 +85,10 @@ Detail and history: the archive and the status log.
 - **Lane lock** (`EuclideousLock.swift`): `LaneLockFields` is the ONE list of what a lock holds;
   `PluginState.euclideousLocks`; snap-back lands tick-exact in `Router.planLocks`; edits to locked
   fields record no undo step.
+- **SCENES (dev builds only, 2026-12-17)** (`FourfoldScenes.swift`, `ScenesPanelLayout.swift`, `UI/ScenesPanelViews.swift`, `Shared/FourfoldTouchWatcher.swift`): `FourfoldSceneFields` is the ONE
+  list of what a scene holds — **a new stored field must be placed in `fourfoldSceneDocumentFields`** (a test fails otherwise). A landing is a prepared `SnapshotBox` the Router swaps to inside one
+  window (`processScenes`: two `process` calls split at the line; `sceneTickBefore` / `sceneFreshLanes`). The RESTART start point lives in the restart schedule (`startBeat`) and `euclideousAllAnchor`,
+  the one anchor for everything that reads the ALL chain. `FourfoldSceneDirector` decides when. Proofs: `FourfoldScenesTests`, `FourfoldScenesRouterTests`, `FourfoldScenesUITests`.
 - **Random mode** (`EuclideousRandom.swift`, `RandomModePainter.swift`): THROW/TWEAK queue an
   apply-at-a-beat roll (`EuclideousPendingRollSlots`, tuple-backed — never an Array, see invariant 1);
   the AU's main-thread loop commits landed rolls. Only the dice (or a strip tab) ends the mode.

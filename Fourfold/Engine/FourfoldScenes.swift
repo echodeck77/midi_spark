@@ -36,29 +36,10 @@ func fourfoldSceneRevertNext(_ v: Int) -> Int {
 
 // MARK: - §1.2 / §1.4 the field table
 
-/// Every stored `PluginState` field → is it a scene field? A stored field missing here fails `FourfoldScenesTests.testEveryStoredFieldIsInTheTable`.
-/// Not scene fields on purpose: the four masters, solo, the chord grids, locks, MIDI setup and channels, HOLD / LATCH, ribbons, the pads' LINK / LATCH / LOCK, transport and rig settings, the reel's keeps, this ferry's own fields (§1.3); the
-/// canon DELAY unit (the engine ignores it); and every retired or 8x8 field.
-let fourfoldSceneDocumentFields: [String: Bool] = {
-    var t: [String: Bool] = [:]
-    for f in ["euclideousLines", "euclideousRiff", "riffs", "activeRiff", "riffPoly", "polyRiff", "euclideousGridChance", "velocityGrid", "velocityLevels", "gateGrid", "minNoteMs", "euclideousAllChain",
-              "euclideousKeyRoot", "euclideousKeyType", "euclideousOutputMutes", "euclideousEmitterRatchets", "euclideousEmitterVelocities", "euclideousEmitterCCs",
-              "euclideousSourcePlan", "euclideousNoteSource", "defaultKitNotes", "defaultKitVel", "defaultKitIsCustom"] { t[f] = true }
-    for f in ["fourfoldScenes", "fourfoldSceneSwitch", "fourfoldScenePlayheads", "fourfoldSceneRevert", "fourfoldActiveScene",
-              "riffMaster", "stackMaster", "drumMaster", "swapMaster", "euclideousSoloMask", "euclideousPartSoloMask", "euclideousChords", "euclideousChordSets", "activeChordSet", "euclideousLocks",
-              "busChannels", "euclideousMidiInChannelMask", "euclideousHoldLatchMode", "ribbonSettings", "drumPadLink", "drumPadLatch", "drumPadLock", "euclideousHostStopBehavior",
-              "euclideousSameNoteGuard", "euclideousClashPolicy", "euclideousCanonUnit", "euclideousCanonEntry", "euclideousFxCounts", "ignoreAllNotesOff", "reelKeeps",
-              // retired Fourfold fields (decode-only)
-              "euclideousEnabled", "euclideousReceiver", "euclideousLiveGrid", "euclideousResetSpanBars", "euclideousLanesSeqOn", "euclideousLanesSeqRate", "euclideousLanesSeqLen", "euclideousLanesSeqCells",
-              "euclideousRiffsSeqOn", "euclideousRiffsSeqRate", "euclideousRiffsSeqLen", "euclideousRiffsSeqCells", "euclideousMainOutMask", "euclideousFX", "hocketRules", "euclideousDrumTemplate",
-              "euclideousRiffSourceMidi", "euclideousLanesSourceMidi",
-              // 8x8 State's document — `scenes` / `activeScene` are ITS scenes (swing is written through them), never this ferry's
-              "formatVersion", "machines", "scenes", "activeScene", "morphMaster", "row8", "claimEmitter", "claimMask", "claimLeak", "flattenMask", "flattenAmount", "altMask", "altCount", "turnsPerNote",
-              "curveMask", "curveAmount", "fenceMask", "fencePolicy", "fenceLo", "fenceHi", "monoMask", "monoPriority", "pocketMask", "pocketMs", "convLead", "convStance", "rackEnabledMask", "rackConfigs",
-              "rackActiveConfig", "macros", "macroCellValues", "masterMute", "ladderMode", "latchArmMask", "buildUnassigned", "buildPlayGrid", "buildScenes", "buildScenesActive", "partAuto", "thruReceiver",
-              "receivers"] { t[f] = false }
-    return t
-}()
+/// The stored `PluginState` fields a scene holds. Every other stored field is named, with its reason, in `FourfoldScenesTests.notSceneFields`: a field in neither list fails `testEveryStoredFieldIsInTheTableOnce`, so a new one has to be placed.
+let fourfoldSceneDocumentFields: Set<String> = ["euclideousLines", "euclideousRiff", "riffs", "activeRiff", "riffPoly", "polyRiff", "euclideousGridChance", "velocityGrid", "velocityLevels", "gateGrid", "minNoteMs", "euclideousAllChain",
+    "euclideousKeyRoot", "euclideousKeyType", "euclideousOutputMutes", "euclideousEmitterRatchets", "euclideousEmitterVelocities", "euclideousEmitterCCs",
+    "euclideousSourcePlan", "euclideousNoteSource", "defaultKitNotes", "defaultKitVel", "defaultKitIsCustom"]
 /// A lane is a scene field whole, except these: the retired lane PLAY / STOP (undo leaves it alone too) and the inert MASK. Both stay the live lane's own when a scene lands.
 let fourfoldSceneLineFieldsKeptLive: Set<String> = ["enabled", "mask"]
 

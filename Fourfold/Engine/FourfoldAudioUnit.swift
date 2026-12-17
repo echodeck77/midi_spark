@@ -450,9 +450,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func sceneStep(preset: Bool) -> FourfoldSceneStep? { fourfoldScenesEnabled || document.fourfoldScenes != nil ? FourfoldSceneStep(document: document, preset: preset) : nil }
 
     /// Prepare a landing (nil = withdraw the one standing). Everything the render thread needs is built here, off its thread; it only swaps to it.
-    func stageScene(_ s: FourfoldSceneDirector.Stage?, soloMask: UInt8 = 0, partSoloMask: UInt8 = 0, lockRevs: UInt32 = 0) {
+    func stageScene(_ s: FourfoldSceneDirector.Stage?, soloMask: UInt8 = 0, partSoloMask: UInt8 = 0, lockRevs: UInt32 = 0, enabled: Bool = fourfoldScenesEnabled) {   // `enabled`: §0.1 — the allocation audit lands scenes in a Release build
         dispatchPrecondition(condition: .onQueue(.main))
-        guard fourfoldScenesEnabled, let s, let fields = document.fourfoldScenesResolved[s.slot] else { store.stage(nil, keep: sceneLandedToken()); return }
+        guard enabled, let s, let fields = document.fourfoldScenesResolved[s.slot] else { store.stage(nil, keep: sceneLandedToken()); return }
         let restart = document.fourfoldScenePlayheadsResolved == .restart
         var doc = document; fields.apply(to: &doc)
         let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: doc.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: soloMask,
