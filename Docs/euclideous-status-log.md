@@ -14134,3 +14134,15 @@ per-lane VELOCITY tab (VELOCITY GRID / DRUM VELOCITY, `EuclideousPageTab.velocit
 - **Proofs:** full suite 3,292 passed, 0 failed; sound oracle: every one of the 91 checked-in event lists byte-identical, and the first 23 golden /
   golden-keep hashes identical (the later hashes shift only because the 41 newer presets run first — `golden.txt` predates them; event counts all equal);
   Release `--alloc` PASS, 0 allocations over 103 documents (the VEL alloc document is gone). Not proven on a device: nothing user-visible in release changed.
+
+## SCENES CAPTURE, AMENDMENT 1 (2026-12-17, branch `feature/scenes-amend-1`) — RESTART on the host bar, chord grids in the scene
+Spec `ferry-scenes-capture-amend-1.md`; decisions, findings and the one difference at the end of `ferry-scenes-capture-findings.md`. Scenes are still dev builds only; the RIFF fix below is in release builds.
+- **RESTART** counts from the host bar line at or before the landing (`fourfoldSceneStartBeat`), so a NOW change mid-bar lands at once and stays in time. A step of the scene's own count plays if its hit falls at or after the
+  landing (`FourfoldStagedScene.countsFrom`, `Router.sceneStepIsOver`). Landings on a bar line are byte-identical to the first build (every preset and authored document, before §2).
+- **Chord grids** are scene fields (`FourfoldSceneChordGrid`: chords, colours, steps, rate, voicing, spread, rotation, ADVANCE, RESTART, HONOUR RESTARTS). A slot with none (captured earlier) leaves the grids alone. With a start
+  point both grids count from it (`chordColumn(start:)`), also on a revert; a delayed lane reading from before it holds the first chord.
+- **LOOP under a start point:** a lane with no resets still loops on its passes (`loopsAreRestarts`); before, the table said it only restarted.
+- **Fixed, release too:** a grid on ADVANCE / RESTART RIFF never moved when nothing reset the lane it follows: nobody simulated that lane. `chordsScheduleAsk` now names it (`riffLanes`), and is the one choice of schedule for the
+  engine and the page, so the shown chord is also right for a grid that HONOURS RESTARTS under ALL.
+- **Proofs:** full suite 3,301 passed, 0 failed; main and the branch side by side byte-identical (132 event lists, golden, OCTAVES KEEP); Release `--alloc` 0 over 103 documents, one landing 16 scenes with TIME, LOOP and RIFF grids, some mid-bar;
+  `FourfoldScenesUITests` 4 of 4 on the iPad Pro 11 simulator; Release build compiles. Not proven: how it sounds and feels (device-debt file).
