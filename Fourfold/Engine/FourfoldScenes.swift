@@ -295,6 +295,8 @@ struct FourfoldSceneDirector: Equatable {
     private var lastBeat = 0.0
     static func == (a: Self, b: Self) -> Bool { a.queued == b.queued && a.staged == b.staged && a.nextToken == b.nextToken && a.waiting == b.waiting }
 
+    /// Landing tokens are the audio unit's, so a page opened again never reuses one.
+    mutating func tokensAfter(_ t: UInt64) { nextToken = max(nextToken, t + 1) }
     /// §2.2 / §2.4 — a tap on a filled slot.
     mutating func tap(slot: Int, sw: FourfoldSceneSwitch, clock: Clock, rev: UInt32) -> Action {
         guard clock.running else { queued = nil; staged = nil; return .applyNow(slot: slot) }
@@ -357,4 +359,14 @@ func fourfoldSceneRevertProgress(beat: Double, barBeats: Double, bars: Int) -> D
     guard bars > 0, barBeats > 0, beat.isFinite else { return nil }
     let p = Double(bars) * barBeats, b = max(0, beat)
     return min(1, max(0, (b - (b / p).rounded(.down) * p) / p))
+}
+
+/// §2.6 CARRY — the lanes whose STEP LENGTH changes with the scene: their old step numbers mean nothing in the new one, so they count afresh from the line (they still carry on from the host's position).
+func fourfoldSceneFreshLanes(from a: [EuclidLine], to b: [EuclidLine]) -> UInt8 {
+    var m: UInt8 = 0
+    for i in 0..<min(4, a.count, b.count) {
+        let x = euclideousEffectiveHitPattern(lane: i, lines: a, defaultRateBeats: 0.25)?.rateBeats, y = euclideousEffectiveHitPattern(lane: i, lines: b, defaultRateBeats: 0.25)?.rateBeats
+        if x != y || a[i].laneModeResolved != b[i].laneModeResolved || a[i].drumPadXStepResolved != b[i].drumPadXStepResolved || a[i].drumPadYStepResolved != b[i].drumPadYStepResolved { m |= UInt8(1) << UInt8(i) }
+    }
+    return m
 }

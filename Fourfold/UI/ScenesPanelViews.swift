@@ -1,0 +1,183 @@
+//  ScenesPanelViews.swift
+//  SCENES capture tab (ferry 2026-12-17) §4, §5 — paints `FourfoldScenesLayout` and reports taps and captures. Every frame, word and decision is in `Engine/ScenesPanelLayout.swift`.
+//  DEV BUILDS ONLY: mounted by the bottom-right panel's SCENES tab, which a release build does not have.
+
+import SwiftUI
+
+private func mono(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .monospaced) }
+
+struct FourfoldScenesPanel: View {
+    let state: FourfoldSceneTabState
+    let size: CGSize
+    let laneColours: [Color]
+    let running: Bool
+    let barBeats: Double
+    let paused: Bool
+    let reduceMotion: Bool
+    let beatAt: (Date) -> Double
+    let onTap: (Int) -> Void
+    let onCapture: (Int) -> Void
+    let onSwitch: (FourfoldSceneSwitch) -> Void
+    let onPlayheads: (FourfoldScenePlayheads) -> Void
+    let onRevert: (Int) -> Void
+
+    var body: some View {
+        let L = FourfoldScenesLayout(body: size)
+        ZStack(alignment: .topLeading) {
+            FourfoldScenesSegments(options: FourfoldSceneSwitch.allCases.map { $0.rawValue }, spoken: FourfoldSceneSwitch.allCases.map { FourfoldScenesAX.sw($0) }, selected: state.sw == .now ? 0 : 1) { onSwitch($0 == 0 ? .now : .bar) }
+                .frame(width: L.switchRect.width, height: L.switchRect.height).offset(x: L.switchRect.minX, y: L.switchRect.minY)
+                .accessibilityIdentifier("scenes.switch")
+            FourfoldScenesSegments(options: FourfoldScenePlayheads.allCases.map { $0.rawValue }, spoken: FourfoldScenePlayheads.allCases.map { FourfoldScenesAX.playheads($0) }, selected: state.playheads == .restart ? 0 : 1) { onPlayheads($0 == 0 ? .restart : .carry) }
+                .frame(width: L.playheadsRect.width, height: L.playheadsRect.height).offset(x: L.playheadsRect.minX, y: L.playheadsRect.minY)
+                .accessibilityIdentifier("scenes.playheads")
+            revert.frame(width: L.revertRect.width, height: L.revertRect.height).offset(x: L.revertRect.minX, y: L.revertRect.minY)
+            ForEach(0..<fourfoldSceneCount, id: \.self) { i in
+                FourfoldSceneSlotView(index: i, state: state, size: L.slots[i].size, laneColours: laneColours, countdown: state.active == i && running && !paused && state.revert > 0, barBeats: barBeats, reduceMotion: reduceMotion, beatAt: beatAt,
+                                      onTap: { onTap(i) }, onCapture: { onCapture(i) })
+                    .frame(width: L.slots[i].width, height: L.slots[i].height)
+                    .offset(x: L.slots[i].minX, y: L.slots[i].minY)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+    /// §4.4: the glyph, then the value. A tap steps on and wraps.
+    private var revert: some View {
+        let on = state.revert > 0, ink = Color(hex: on ? FourfoldStyle.selectedInk : FourfoldStyle.key)
+        return HStack(spacing: FourfoldScenesLayout.glyphGap) {
+            FourfoldRevertGlyph().stroke(ink, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)).frame(width: FourfoldScenesLayout.glyph, height: FourfoldScenesLayout.glyph)
+            Text(fourfoldSceneRevertText(state.revert)).font(mono(FourfoldScenesLayout.settingText)).foregroundColor(ink).lineLimit(1).fixedSize()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip())
+        .contentShape(Rectangle())
+        .onTapGesture { onRevert(fourfoldSceneRevertNext(state.revert)) }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Revert").accessibilityValue(FourfoldScenesAX.revert(state.revert)).accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("scenes.revert")
+    }
+}
+
+/// An anticlockwise arrow: three quarters of a ring, open at the top left, with its head there.
+private struct FourfoldRevertGlyph: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let c = CGPoint(x: r.midX, y: r.midY), rad = min(r.width, r.height) / 2 - 1
+        p.addArc(center: c, radius: rad, startAngle: .degrees(215), endAngle: .degrees(150), clockwise: false)
+        let tip = CGPoint(x: c.x + rad * cos(215 * .pi / 180), y: c.y + rad * sin(215 * .pi / 180))
+        p.move(to: CGPoint(x: tip.x, y: tip.y - 4)); p.addLine(to: tip); p.addLine(to: CGPoint(x: tip.x + 4, y: tip.y))
+        return p
+    }
+}
+
+/// The app's segmented look (`FourfoldSelect`): a control-tone container, the selected segment in the light fill.
+private struct FourfoldScenesSegments: View {
+    let options: [String], spoken: [String]
+    let selected: Int
+    let onSelect: (Int) -> Void
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options.indices, id: \.self) { i in
+                Text(options[i]).font(mono(FourfoldScenesLayout.settingText)).foregroundColor(Color(hex: FourfoldSelect.segmentInk(i == selected))).lineLimit(1).fixedSize()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(i == selected ? AnyView(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.selectedFill))) : AnyView(EmptyView()))
+                    .contentShape(Rectangle())
+                    .onTapGesture { if i != selected { onSelect(i) } }
+                    .accessibilityElement(children: .ignore).accessibilityLabel(spoken[i]).accessibilityAddTraits(i == selected ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
+        .accessibilityElement(children: .contain)
+    }
+}
+
+private struct FourfoldSceneSlotView: View {
+    let index: Int
+    let state: FourfoldSceneTabState
+    let size: CGSize
+    let laneColours: [Color]
+    let countdown: Bool
+    let barBeats: Double
+    let reduceMotion: Bool
+    let beatAt: (Date) -> Double
+    let onTap: () -> Void
+    let onCapture: () -> Void
+    @State private var press = FourfoldScenePress()
+    @State private var pressSerial = 0
+    @GestureState private var fingerDown = false
+    @Environment(\.fourfoldViewAppeared) private var onScreen
+
+    private static func now() -> Double { Date().timeIntervalSinceReferenceDate }
+    private var active: Bool { state.active == index }
+    private var queued: Bool { state.queued == index }
+    /// Ink on the active slot, primary text on the others (§4.10, §4.11).
+    private var mark: Color { Color(hex: active ? FourfoldStyle.selectedInk : FourfoldStyle.value) }
+    private typealias M = FourfoldScenesLayout
+    var body: some View {
+        let look = state.slots[index], shape = RoundedRectangle(cornerRadius: 8)
+        let pressing = press.isDown
+        ZStack(alignment: .topLeading) {
+            if active { shape.fill(Color(hex: FourfoldStyle.selectedFill)) }
+            else if look.filled { shape.fill(Color(hex: FourfoldStyle.control)).fourfoldLip() }
+            else { shape.strokeBorder(Color(hex: 0x3A3E47), lineWidth: 1) }
+            if look.filled { thumbnail(look) }
+            if countdown || pressing || queued {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !onScreen)) { tl in
+                    ZStack(alignment: .topLeading) {
+                        if countdown, let f = fourfoldSceneRevertProgress(beat: beatAt(tl.date), barBeats: barBeats, bars: state.revert) {
+                            Rectangle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: size.width * CGFloat(f), height: 3).offset(y: size.height - 3)
+                        }
+                        if pressing { Rectangle().fill(mark.opacity(0.28)).frame(width: size.width * CGFloat(press.progress(at: tl.date.timeIntervalSinceReferenceDate)), height: size.height) }
+                        if queued, reduceMotion || tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.45) < 0.225 { shape.strokeBorder(mark, lineWidth: 1.5) }
+                    }
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+                }
+                .clipShape(shape).allowsHitTesting(false)
+            }
+            Text("\(index + 1)").font(.system(size: M.numberSize, weight: .heavy)).foregroundColor(Color(hex: active ? FourfoldStyle.selectedInk : (look.filled ? FourfoldStyle.value : FourfoldStyle.key)))
+                .fixedSize().offset(x: M.slotInset, y: M.slotInset - 2)          // the 12 pt line box starts about 2 above the digit
+            if active, state.edited { Circle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: 6, height: 6).offset(x: size.width - M.slotInset - 6, y: M.slotInset) }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .updating($fingerDown) { _, down, _ in down = true }
+            .onChanged { v in
+                if press.touch(at: Self.now(), movedBy: hypot(v.translation.width, v.translation.height)) {
+                    pressSerial &+= 1
+                    let mine = pressSerial
+                    DispatchQueue.main.asyncAfter(deadline: .now() + FourfoldScenePress.hold) { if mine == pressSerial, press.check(at: Self.now()) { onCapture() } }   // §2.1: at 0.6 s, not on lift
+                }
+            }
+            .onEnded { _ in pressSerial &+= 1; if press.lift(at: Self.now()) { onTap() } })
+        .onChange(of: fingerDown) { d in if !d, press.phase != .idle { DispatchQueue.main.async { if !fingerDown { pressSerial &+= 1; press.cancel() } } } }   // a touch the system took away is neither a tap nor a capture
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(FourfoldScenesAX.slot(index)).accessibilityValue(FourfoldScenesAX.value(index, state)).accessibilityAddTraits(.isButton)
+        .accessibilityAction { if look.filled { onTap() } }
+        .accessibilityAction(named: Text("Capture")) { onCapture() }
+        .modifier(FourfoldScenePlayAction(filled: look.filled, play: onTap))
+        .accessibilityIdentifier("scenes.slot.\(index + 1)")
+    }
+    private func thumbnail(_ look: FourfoldSceneSlotLook) -> some View {
+        let t = FourfoldScenesLayout.thumb(in: size)
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x111318)).frame(width: t.width, height: t.height).offset(x: t.minX, y: t.minY)
+            ForEach(0..<4, id: \.self) { l in
+                let b = FourfoldScenesLayout.bar(lane: l, share: look.share[l], in: t)
+                Rectangle().fill(Color(hex: FourfoldStyle.control)).frame(width: b.track.width, height: b.track.height).offset(x: b.track.minX, y: b.track.minY)
+                Rectangle().fill(laneColours[l % max(1, laneColours.count)]).frame(width: b.fill.width, height: b.fill.height).offset(x: b.fill.minX, y: b.fill.minY)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+/// §5.1: "Play" only on a filled slot.
+private struct FourfoldScenePlayAction: ViewModifier {
+    let filled: Bool, play: () -> Void
+    func body(content: Content) -> some View { if filled { content.accessibilityAction(named: Text("Play")) { play() } } else { content } }
+}
+
+/// §3.1: tells the root when REVERT has to pause. A view of nothing, so the page body carries no more state.
+struct FourfoldScenesPauseReporter: View {
+    let paused: Bool
+    let onChange: (Bool) -> Void
+    var body: some View { Color.clear.onAppear { onChange(paused) }.onChange(of: paused) { onChange($0) } }
+}

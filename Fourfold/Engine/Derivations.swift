@@ -6635,14 +6635,15 @@ struct EuclideousPadUndoBurst: Equatable {
 /// lived inside this tab strip at all, in any revision — it lives in the standalone `riffGridView` panel,
 /// shown directly in the page layout, restored there 2026-10-18.
 enum EuclideousSeqTab: Int, CaseIterable {
-    case mix = 0, lanes = 1, riffs = 2, fx = 3, ratch = 4, velocity = 5, cc = 6   // RATCH tab ferry (2026-10-28): the fourth case; VELOCITY tab (2026-11-03): the fifth; CC tab (Nov 2026): the sixth — a per-output CC emitter (`EmitterCC`)
-    var label: String { switch self { case .mix: return "MIX"; case .lanes: return "MUTE"; case .riffs: return "RIFFS"; case .fx: return "FX"; case .ratch: return "RATCH"; case .velocity: return "VEL"; case .cc: return "CC" } }   // MUTE TAB ferry (2026-11-02): the old LANES tab is now MUTE (per-output mute); the case name `.lanes` stays (stable raw value, coupled across the page)
+    case mix = 0, lanes = 1, riffs = 2, fx = 3, ratch = 4, velocity = 5, cc = 6, scenes = 7   // RATCH tab ferry (2026-10-28): the fourth case; VELOCITY tab (2026-11-03): the fifth; CC tab (Nov 2026): the sixth — a per-output CC emitter (`EmitterCC`)
+    var label: String { switch self { case .mix: return "MIX"; case .lanes: return "MUTE"; case .riffs: return "RIFFS"; case .fx: return "FX"; case .ratch: return "RATCH"; case .velocity: return "VEL"; case .cc: return "CC"; case .scenes: return "SCENES" } }   // MUTE TAB ferry (2026-11-02): the old LANES tab is now MUTE (per-output mute); the case name `.lanes` stays (stable raw value, coupled across the page)
     /// The tabs a layout without FX shows. PAGE LAYOUT ferry (2026-10-19): no layout is without FX any more — portrait's panel is the riff panel's own width,
     /// so the FX columns match the riff grid's, and it is 319 tall — but the list stays for a caller that wants it.
     /// CARD BACKS (2026-10-28) §8: the MIX tab is RETIRED — what it edited (VEL, GATE, OCT per part) now lives on the lane cards' backs. The case stays (hidden, not deleted), so the panel is LANES | FX and LANES is the default.
     static let visible: [EuclideousSeqTab] = [.lanes]
     /// FX is RETIRED (Paul, 2026-11-07): the case stays (hidden, not deleted — its panel code and the document's `euclideousFX` are still compiled), but no tab offers it; a stray `.fx` shows MUTE.
-    static func visible(fxAvailable: Bool, velocityVisible: Bool = euclideousVelocityTabVisible) -> [EuclideousSeqTab] { fxAvailable ? ([.lanes, .ratch] + (velocityVisible ? [.velocity] : []) + [.cc]) : visible }   // RATCH tab ferry: RATCH is the third VISIBLE tab (MIX is retired), after FX; VELOCITY tab (2026-11-03): the fourth — DEV-only since Paul 2026-11-19 (`euclideousVelocityTabVisible`), hidden in release; CC tab (Nov 2026): after VEL
+    /// SCENES (2026-12-17) is last and DEV-only; Compact never shows it (§4.2: `scenesVisible: false`).
+    static func visible(fxAvailable: Bool, velocityVisible: Bool = euclideousVelocityTabVisible, scenesVisible: Bool = fourfoldScenesEnabled) -> [EuclideousSeqTab] { fxAvailable ? ([.lanes, .ratch] + (velocityVisible ? [.velocity] : []) + [.cc] + (scenesVisible ? [.scenes] : [])) : visible }   // RATCH tab ferry: RATCH is the third VISIBLE tab (MIX is retired), after FX; VELOCITY tab (2026-11-03): the fourth — DEV-only since Paul 2026-11-19 (`euclideousVelocityTabVisible`), hidden in release; CC tab (Nov 2026): after VEL
     static let `default`: EuclideousSeqTab = .lanes
 }
 /// Tabs only: equal widths across the full content width, sp4 apart (two tabs at the 401pt reference = 198.5 each).
@@ -15471,8 +15472,8 @@ extension EuclideousDrumWalk {
     /// DRUM VELOCITY TAB §4.2: the riff panel's arrow seat for a DRUM lane — the DRUM walk's column now (the engine's anchor), at that
     /// column's written rank (a rest ⇒ hollow, at row 1). Heading per §5.1 of the arrow ferry: FWD right, REV left, PING-PONG towards its
     /// next different column; still when LEN ≤ 1.
-    func arrowSeat(lane: Int, atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8], ranks: [Int], rowOrigin: Double = 0) -> EuclideousLaneArrowState {
-        let col = column(atMusicalBeat: beat, beatsPerBar: beatsPerBar, allChain: allChain, rowOrigin: rowOrigin)   // RESETS IN DRUM MODE D2: the DRUM row's own anchor
+    func arrowSeat(lane: Int, atMusicalBeat beat: Double, beatsPerBar: Double, allChain: [UInt8], ranks: [Int], rowOrigin: Double = 0, start: Double = 0) -> EuclideousLaneArrowState {
+        let col = column(atMusicalBeat: beat, beatsPerBar: beatsPerBar, allChain: allChain, rowOrigin: rowOrigin, start: start)   // RESETS IN DRUM MODE D2: the DRUM row's own anchor
         let r = (col >= 0 && col < ranks.count) ? ranks[col] : 0
         let heading: EuclideousArrowHeading
         if length <= 1 { heading = .still }
@@ -15483,7 +15484,7 @@ extension EuclideousDrumWalk {
                 let u = Double(every.unitSixteenths(beatsPerBar: beatsPerBar)) / 4
                 var h: EuclideousArrowHeading = .still
                 for k in 1...(2 * length) {
-                    let c = column(atMusicalBeat: beat + Double(k) * u, beatsPerBar: beatsPerBar, allChain: allChain, rowOrigin: rowOrigin)
+                    let c = column(atMusicalBeat: beat + Double(k) * u, beatsPerBar: beatsPerBar, allChain: allChain, rowOrigin: rowOrigin, start: start)
                     if c != col { h = c > col ? .right : .left; break }
                 }
                 heading = h

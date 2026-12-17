@@ -226,4 +226,45 @@ final class FourfoldScenesTests: XCTestCase {
         XCTAssertEqual([0, 1, 2, 4, 8].map(fourfoldSceneRevertNext), [1, 2, 4, 8, 0])
         XCTAssertEqual(fourfoldSceneRevertProgress(beat: 18, barBeats: 4, bars: 2)!, 0.25, accuracy: 1e-9); XCTAssertNil(fourfoldSceneRevertProgress(beat: 3, barBeats: 4, bars: 0))
     }
+
+    // MARK: 1 (pure part), 4, 15 — the tab
+    func testTheTabIsDevOnlyLastAndNeverInCompact() {
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, velocityVisible: false, scenesVisible: false).map { $0.label }, ["MUTE", "RATCH", "CC"], "a release build")
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).last, .scenes)
+        XCTAssertEqual(fourfoldSceneFallbackTab(previous: .ratch), .ratch); XCTAssertEqual(fourfoldSceneFallbackTab(previous: .scenes), .default)
+    }
+    func testThePressCapturesAtSixTenthsAndNotBefore() {
+        var p = FourfoldScenePress()
+        XCTAssertTrue(p.touch(at: 10, movedBy: 0)); XCTAssertFalse(p.check(at: 10.5)); XCTAssertEqual(p.progress(at: 10.3), 0.5, accuracy: 1e-9)
+        XCTAssertTrue(p.check(at: 10.6), "at 0.6 s, finger still down"); XCTAssertFalse(p.check(at: 10.7), "once"); XCTAssertFalse(p.lift(at: 11), "the lift after a capture is not a tap")
+        _ = p.touch(at: 20, movedBy: 0); XCTAssertTrue(p.lift(at: 20.5), "0.5 s is a tap"); XCTAssertFalse(p.check(at: 20.6))
+        _ = p.touch(at: 30, movedBy: 0); _ = p.touch(at: 30.2, movedBy: 12); XCTAssertFalse(p.check(at: 30.6), "moved 12 pt"); XCTAssertFalse(p.lift(at: 30.7), "…and no tap either")
+        _ = p.touch(at: 40, movedBy: 0); _ = p.touch(at: 40.2, movedBy: 9); XCTAssertTrue(p.check(at: 40.6), "9 pt is still a hold")
+    }
+    func testFramesAtEveryFullSize() {
+        for (name, size) in [("landscape ref", EuclideousScaleToFit.landscapeRef), ("portrait ref", EuclideousScaleToFit.portraitRef), ("Pro 11", CGSize(width: 1210, height: 834)), ("Air 13", CGSize(width: 1366, height: 1024)),
+                             ("Pro 13", CGSize(width: 1376, height: 1032)), ("Pro 11 portrait", CGSize(width: 834, height: 1210)), ("Air 13 portrait", CGSize(width: 1024, height: 1366)), ("Pro 13 portrait", CGSize(width: 1032, height: 1376))] {
+            let page = euclideousPageLayout(size: euclideousScaleToFit(size).renderSize), body = euclideousSeqTabBodySize(panelWidth: page.seq.width, panelHeight: page.seq.height)
+            let L = FourfoldScenesLayout(body: body), box = CGRect(origin: .zero, size: body)
+            print("SCENES \(name): panel \(page.seq.size) settings \(L.switchRect.size) \(L.playheadsRect.size) \(L.revertRect.size) slot \(L.slots[0].size)")
+            XCTAssertEqual(L.floors, [], name)
+            for r in [L.switchRect, L.playheadsRect, L.revertRect] + L.slots { XCTAssertTrue(box.insetBy(dx: -0.01, dy: -0.01).contains(r), "\(name) \(r)") }
+            XCTAssertEqual(L.slots[15].maxY + 8, page.seq.height - 8 - 20 - 4 - 8 + 8 - 2, accuracy: 0.01, "10 above the panel's bottom edge")
+            XCTAssertEqual(L.slots[5].minX - L.slots[4].maxX, 5, accuracy: 1e-9); XCTAssertEqual(L.slots[4].minY - L.slots[0].maxY, 5, accuracy: 1e-9)
+            let tab = euclideousSeqTabWidth(count: 5, contentWidth: body.width)
+            XCTAssertGreaterThan(tab, FourfoldScenesLayout.textW("SCENES", 12), "\(name): the tab's own label fits")
+        }
+    }
+    func testWhatTheTabShowsAndSays() {
+        var d = Self.busy(); fourfoldCaptureScene(4, in: &d)
+        var s = FourfoldSceneTabState(document: d); s.queued = 4
+        XCTAssertEqual(s.slots[4].share[0], 4.0 / 11, accuracy: 1e-9); XCTAssertFalse(s.slots[3].filled); XCTAssertFalse(s.edited)
+        XCTAssertEqual(FourfoldScenesAX.value(4, s), "playing, queued"); XCTAssertEqual(FourfoldScenesAX.value(3, s), "empty")
+        d.euclideousKeyRoot = 1; s = FourfoldSceneTabState(document: d); XCTAssertEqual(FourfoldScenesAX.value(4, s), "playing, edited")
+        XCTAssertEqual([0, 1, 8].map(FourfoldScenesAX.revert), ["off", "every bar", "every 8 bars"]); XCTAssertEqual([0, 1, 2, 4, 8].map(fourfoldSceneRevertText), ["OFF", "1 BAR", "2 BAR", "4 BAR", "8 BAR"])
+    }
+    func testWhichFingersHoldARevertOff() {
+        XCTAssertFalse(fourfoldSceneHeld(touches: 0, performance: 0)); XCTAssertTrue(fourfoldSceneHeld(touches: 1, performance: 0), "a slot, a slider, a pad puck")
+        XCTAssertFalse(fourfoldSceneHeld(touches: 1, performance: 1), "a held ribbon"); XCTAssertTrue(fourfoldSceneHeld(touches: 2, performance: 1), "…and a slider beside it")
+    }
 }

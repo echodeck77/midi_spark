@@ -978,6 +978,14 @@ struct EuclideousPage: View {
     let onEditChordSet: (Int, @escaping (inout MachineParams) -> Void) -> Void
     let onSwitchChordSet: (Int) -> Void
     let clock: EuclidLiveClock
+    // SCENES capture tab (2026-12-17, dev builds only): what the tab shows, and its four gestures. `onScenesPaused` tells the root when random mode, lock mode or Compact is up (§3.1).
+    var sceneTab = FourfoldSceneTabState()
+    var onSceneTap: (Int) -> Void = { _ in }
+    var onSceneCapture: (Int) -> Void = { _ in }
+    var onSceneSwitch: (FourfoldSceneSwitch) -> Void = { _ in }
+    var onScenePlayheads: (FourfoldScenePlayheads) -> Void = { _ in }
+    var onSceneRevert: (Int) -> Void = { _ in }
+    var onScenesPaused: (Bool) -> Void = { _ in }
     let onEdit: (@escaping (inout [EuclidLine]) -> Void) -> Void
     // RANDOM MODE ferry (§6): the live pending-roll array (AudioUnitViewController's own @State, never the
     // document) — read-only here; `onSetPendingRolls` queues a new one or clears a landed one. The commit
@@ -1125,6 +1133,7 @@ struct EuclideousPage: View {
     // SEQUENCER PANEL (2026-10-14 ferry §1; MIX ferry 2026-10-18 §1.5): which tab is showing — MIX first and the DEFAULT, LANES second,
     // RIFFS hidden — purely ephemeral, never persisted (so a fresh page always opens on MIX).
     @State private var sequencerTab: EuclideousSeqTab = .default
+    @State private var sceneReturnTab: EuclideousSeqTab = .default   // SCENES §4.2: the tab selected before SCENES
     // RATCH EXPAND ferry (§1.9): which emitter's config is open (nil = the four collapsed cards). View-state only — a sibling of `sequencerTab`, so it survives a tab switch but never a relaunch, and it is never in the document, undo or presets.
     @State private var ratchExpanded: Int? = nil
     @State private var ccExpanded: Int? = nil   // CC tab (Nov 2026): which emitter's full page is open (nil = the four collapsed rows)
@@ -2110,6 +2119,7 @@ struct EuclideousPage: View {
                 }
             }
             .coordinateSpace(name: "euclideousXY")
+            .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode || compact, onChange: onScenesPaused))   // SCENES §3.1
             .frame(width: box.width, height: box.height, alignment: .topLeading)
             .scaleEffect(fit.scale, anchor: .topLeading)   // GRACEFUL SCALE-TO-FIT: interactive (scaleEffect carries hit testing), no overlay message
             .offset(x: fit.origin.x, y: fit.origin.y)
@@ -2255,7 +2265,7 @@ struct EuclideousPage: View {
             // RESETS V3 §4: the ALL row (the document-level reset chain) sits in the reserved rect above the four lane cards while the RESETS tab is selected.
             if pageTab == .resets, !mixPanelShows, page.allRowRect != .zero {
                 EuclideousStackBreak { AnyView(EuclideousAllRowView(chain: euclideousAllChain, rect: page.allRowRect, barBeats: clock.beatsPerBar,
-                                                                    beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) }, running: clock.playing, reduceMotion: reduceMotion,
+                                                                    beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) - fourfoldSceneStartBar(clock.sceneStart, barBeats: clock.beatsPerBar) * clock.beatsPerBar }, running: clock.playing, reduceMotion: reduceMotion,
                                                                     onSet: { onSetAllChain($0) },
                                                                     openSlot: resetsAllOpenSlot, onOpenToggle: { toggleResetsAllStrip(slot: $0) }, onCloseStrip: { resetsStripOpen = nil })) }
             }
@@ -2317,7 +2327,7 @@ struct EuclideousPage: View {
             EuclideousStackBreak { AnyView(laneViewStrip(width: L.strip.width)) }.offset(x: L.strip.minX, y: L.strip.minY)
             if pageTab == .resets, L.allRowRect != .zero {
                 EuclideousStackBreak { AnyView(EuclideousAllRowView(chain: euclideousAllChain, rect: L.allRowRect, barBeats: clock.beatsPerBar,
-                                                                    beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) }, running: clock.playing, reduceMotion: reduceMotion,
+                                                                    beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) - fourfoldSceneStartBar(clock.sceneStart, barBeats: clock.beatsPerBar) * clock.beatsPerBar }, running: clock.playing, reduceMotion: reduceMotion,
                                                                     onSet: { onSetAllChain($0) },
                                                                     openSlot: resetsAllOpenSlot, onOpenToggle: { toggleResetsAllStrip(slot: $0) }, onCloseStrip: { resetsStripOpen = nil })) }
             }
@@ -2432,13 +2442,13 @@ struct EuclideousPage: View {
     /// (`compactRightGrid` true + `riffPanelTab`); the emitters drive `sequencerTab` (`compactRightGrid` false). The look is the
     /// sequencer panel's pill. An extra sp10 sits before MUTE.
     private func compactRightTabRow(_ L: EuclideousCompactLayout) -> some View {
-        let emitters = EuclideousSeqTab.visible(fxAvailable: true)             // [.lanes, .ratch, (.velocity dev), .cc]
+        let emitters = EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false)             // [.lanes, .ratch, (.velocity dev), .cc]
         func gridSeg(_ t: EuclideousRiffPanelTab, _ label: String) -> some View {
             let sel = compactRightGrid && riffPanelTab == t
             return compactTabSegment(label: label, selected: sel) { compactRightGrid = true; if riffPanelTab != t { riffPanelTab = t } }
         }
         func emitterSeg(_ t: EuclideousSeqTab) -> some View {
-            let sel = !compactRightGrid && sequencerTab == t
+            let sel = !compactRightGrid && (sequencerTab == .scenes ? fourfoldSceneFallbackTab(previous: sceneReturnTab) : sequencerTab) == t   // SCENES §4.2
             return compactTabSegment(label: t.label, selected: sel) { compactRightGrid = false; if sequencerTab != t { sequencerTab = t }; if t != .cc { ccExpanded = nil } }
         }
         return HStack(spacing: 2) {
@@ -3231,7 +3241,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 let hitOrd: Int64 = w.every == .hit ? euclideousDrumRowHitOrdinal(cfg, tick: lst + Int64(hs.tick)) : 0   // VELOCITY TAB V2 §2.4: STEP / HIT, as the engine (D2: the DRUM row counts from RHYTHM)
                 arr[hs.bufIdx] = w.velocity(column: w.column(atMusicalBeat: max(0, beat), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
                                                              stepBeats: euclideousVelWalkStepBeats(lane: idx, lines: lines), hitOrdinal: hitOrd,
-                                                             rowOrigin: euclideousDrumWalkRowOrigin(chains: cfg.chains, beat: max(0, beat), kitRow: false)), ranks: ranks)
+                                                             rowOrigin: euclideousDrumWalkRowOrigin(chains: cfg.chains, beat: max(0, beat), kitRow: false), start: clock.sceneStart), ranks: ranks)
             }
             drumRiffRungs = arr
         }
@@ -4962,7 +4972,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                              kitRow: (cfg: EuclideousWalkLaneConfig, kit: EuclideousDrumGhostKit?)? = nil) -> some View {
         let f = euclideousResetsTileFrames(tw: tw)
         let H = EuclideousResetsTileMetrics.height
-        let span: (start: Double, len: Double) = cfg.map { euclideousResetsTileSpan(cfg: $0, allChain: euclideousAllChain, barBeats: clock.beatsPerBar, beat: beat) } ?? (beat, max(1e-6, clock.beatsPerBar))
+        let span: (start: Double, len: Double) = cfg.map { euclideousResetsTileSpan(cfg: $0, allChain: euclideousAllChain, barBeats: clock.beatsPerBar, beat: beat, start: clock.sceneStart) } ?? (beat, max(1e-6, clock.beatsPerBar))
         let rhythmBlocks = cfg.map { euclideousResetsRowBlocks(kind: .rhythm, cfg: $0, displayStart: span.start, displayLen: span.len) } ?? []
         let melodyBlocks = kitRow.map { r in r.kit.map { euclideousResetsKitBlocks(cfg: r.cfg, kit: $0, lane: idx, displayStart: span.start, displayLen: span.len) } ?? [] }   // §C: kit passes (none while the second drum is off)
             ?? cfg.map { euclideousResetsRowBlocks(kind: .melody, cfg: $0, displayStart: span.start, displayLen: span.len) } ?? []
@@ -5815,6 +5825,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
             for v in velocityGrid { mix(v &+ 500) }
             for c in euclideousAllChain { mix(Int(c) &+ 700) }
+            mix(Int(clock.sceneStart * 1000))   // SCENES: the start point moves the walks
         }
         return (h, pool)
     }
@@ -7062,7 +7073,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let m = lanesMusicalBeat(real: real)
         let origin = (drum ? cfg.map { euclideousDrumWalkRowOrigin(chains: $0.chains, beat: m, kitRow: second) } : nil) ?? 0
         return w.column(atMusicalBeat: m, beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
-                        stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd, rowOrigin: origin)
+                        stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd, rowOrigin: origin, start: clock.sceneStart)
     }
 
     /// GATE TAB §2.3 on the UI clock: the length (beats; ∞ = NEXT) lane `idx`'s DRUM/RIFF (second false) or KIT/STACK gate walk gives a note at the REAL beat
@@ -7076,7 +7087,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         if w.every == .hit, let cfg, let h = (drum && !second) ? euclideousDrumRowHitOrdinal(cfg, beat: m) : euclideousVelWalkHitOrdinal(cfg, beat: m) { hitOrd = h }
         let origin = (drum ? cfg.map { euclideousDrumWalkRowOrigin(chains: $0.chains, beat: m, kitRow: second) } : nil) ?? 0
         let col = w.column(atMusicalBeat: m, beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
-                           stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd, rowOrigin: origin)
+                           stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd, rowOrigin: origin, start: clock.sceneStart)
         return g.lengthBeats(column: max(0, col), grid: gateGrid, beatsPerBar: clock.beatsPerBar)
     }
 
@@ -13153,7 +13164,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             // DRUM VELOCITY TAB §4.2 (2026-12-08): a running DRUM lane shows its DRUM walk's current column (the KIT walk has no marker here — out of scope)
             let drumSeat: EuclideousLaneArrowState? = (isDrum && riffOn && euclideousLaneIsRunning(transportPlaying: clock.playing, line: line))
                 ? line.drumWalk.arrowSeat(lane: i, atMusicalBeat: lanesMusicalBeat(real: beat), beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain, ranks: velocityGrid,   // VELOCITY GRID §2.1
-                                          rowOrigin: euclideousDrumWalkRowOrigin(chains: cfg.chains, beat: lanesMusicalBeat(real: beat), kitRow: false))   // RESETS IN DRUM MODE D2
+                                          rowOrigin: euclideousDrumWalkRowOrigin(chains: cfg.chains, beat: lanesMusicalBeat(real: beat), kitRow: false), start: clock.sceneStart)   // RESETS IN DRUM MODE D2
                 : nil
             return RiffLaneFrame(lane: i, cfg: cfg, riffOn: riffOn, running: running, muted: muted, soloSilenced: soloSilenced(i), flare: flare, plan: plan, drumSeat: drumSeat)
         }
@@ -13650,7 +13661,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// RESTART UNITS (2026-11-04): the lanes' simulated restart schedule, from the document's lines and the host's bar — the SAME set the snapshot builder simulates (both go through the memoised `euclideousRestartScheduleSet`).
     private var restartScheduleSet: EuclideousRestartScheduleSet {
-        scheduleHolder.set(lines: lines, barBeats: clock.beatsPerBar, defaultRateBeats: 0.25, riffColumns: walkColumns)
+        scheduleHolder.set(lines: lines, barBeats: clock.beatsPerBar, defaultRateBeats: 0.25, riffColumns: walkColumns, startBeat: clock.sceneStart)
     }
     /// POLY RIFF: what a lane's walk config differs in while POLY is on — the grid is 16 wide, the FX rows are off (an empty table, so the mirrors' FX paths stay idle) and ON REST is SKIP.
     private var walkColumns: Int { riffPoly ? EuclideousPolyMetrics.columns : 8 }
@@ -13771,9 +13782,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // panel this feature retired was the only surface that ever called `euclideousSilenceReason`
     // (Derivations.swift) — that pure function and its own tests are UNTOUCHED, just orphaned (zero UI call
     // sites now), ready to be wired into wherever §10 lands once it's answered. Not reused here as a guess.
+    /// SCENES §4: the tab. Random mode and lock mode dim it and take its input (§2.10) — here only: the other tabs stay live in random mode (Paul 2026-12-17), and lock mode already dims the whole panel.
+    private func scenesPanel(width: CGFloat, height: CGFloat) -> AnyView {
+        AnyView(FourfoldScenesPanel(state: sceneTab, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) }, running: clock.playing, barBeats: clock.beatsPerBar,
+                                    paused: euclideousRandomMode || euclideousLockMode, reduceMotion: reduceMotion, beatAt: { walkTagBeat(at: $0) },
+                                    onTap: onSceneTap, onCapture: onSceneCapture, onSwitch: onSceneSwitch, onPlayheads: onScenePlayheads, onRevert: onSceneRevert)
+            .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
+    }
     private func sequencerPanel(maxWidth: CGFloat, maxHeight: CGFloat, fxAvailable: Bool = false, portrait: Bool = false, showTabRow: Bool = true) -> some View {
         // FX TAB: offered in both orientations since the PAGE LAYOUT ferry (2026-10-19) — in portrait this panel sits BESIDE the riff panel at the same width, so each FX
         // column takes the riff grid's column width and the same offset from its own panel's leading edge (§10.3, by construction); `fxAvailable` stays a parameter.
+        let sequencerTab = !showTabRow || !fourfoldScenesEnabled ? fourfoldSceneFallbackTab(previous: self.sequencerTab == .scenes ? sceneReturnTab : self.sequencerTab) : self.sequencerTab   // SCENES §4.2: never in Compact
         let tab: EuclideousSeqTab = ((sequencerTab == .ratch || sequencerTab == .velocity || sequencerTab == .cc) && !fxAvailable) || sequencerTab == .mix || sequencerTab == .fx ? .lanes : sequencerTab   // CARD BACKS §8: MIX is retired — a stray .mix shows LANES (RATCH / VELOCITY / CC, like FX, need the wide panel)
         let innerW = max(1, maxWidth - sp8 * 2)
         let innerH = max(1, maxHeight - sp8 * 2)
@@ -13804,6 +13823,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 velocityTab(width: tabBody.width, height: tabBody.height, portrait: portrait)
             case .cc:   // CC tab (Nov 2026): a per-output CC emitter — four collapsed rows, tap to expand
                 ccTab(width: tabBody.width, height: tabBody.height, portrait: portrait)
+            case .scenes:   // SCENES capture tab (2026-12-17): sixteen slots — dev builds only
+                scenesPanel(width: tabBody.width, height: tabBody.height)
             case .riffs:   // hidden (unreachable from the tab row) — kept so its code stays compiled
                 VStack(spacing: sp4) {
                     sequencerRiffsGrid(width: innerW, height: gridH).frame(width: innerW, height: gridH)
@@ -13844,6 +13865,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .frame(width: tabW, height: height)
                 .contentShape(Rectangle())
                 .onTapGesture {
+                    if tab == .scenes, sequencerTab != .scenes { sceneReturnTab = sequencerTab }   // §4.2: where Compact goes back to
                     sequencerTab = tab
                     resetPopupLane = nil   // §6: "switching tabs closes it"
                 }

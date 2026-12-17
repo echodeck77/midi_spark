@@ -1,0 +1,58 @@
+//  FourfoldScenesUITests.swift — SCENES capture tab (ferry 2026-12-17): the real app, from a finger on a slot to the document and back. The rules are in the macOS tests; this proves the wiring.
+
+import XCTest
+
+final class FourfoldScenesUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false; XCUIDevice.shared.orientation = .landscapeLeft }
+
+    private func slot(_ app: XCUIApplication, _ n: Int) -> XCUIElement { app.descendants(matching: .any).matching(identifier: "scenes.slot.\(n)").firstMatch }
+    private func wait(_ app: XCUIApplication, _ n: Int, _ want: String, _ what: String, timeout: TimeInterval = 4, file: StaticString = #filePath, line: UInt = #line) {
+        let end = Date().addingTimeInterval(timeout)
+        while value(slot(app, n)) != want && Date() < end { Thread.sleep(forTimeInterval: 0.05) }
+        XCTAssertEqual(value(slot(app, n)), want, what, file: file, line: line)
+    }
+    private func open() -> XCUIApplication {
+        let app = XCUIApplication.fresh()
+        need(app.descendants(matching: .any).matching(identifier: "emitterTab.scenes").firstMatch, "the SCENES tab").tap()
+        need(slot(app, 1), "slot 1")
+        return app
+    }
+    private func shot(_ app: XCUIApplication, _ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+    private func riff(_ app: XCUIApplication, _ lane: Int) -> XCUIElement { app.el("Play riff, lane \(lane)") }
+
+    func testCaptureEditReloadAndUndoWhileStopped() {
+        let app = open()
+        XCTAssertEqual(value(slot(app, 1)), "empty")
+        slot(app, 1).tap(); XCTAssertEqual(value(slot(app, 1)), "empty", "a tap on an empty slot does nothing")
+        slot(app, 1).press(forDuration: 0.9); wait(app, 1, "playing", "a hold captures")
+        riff(app, 1).tap(); wait(app, 1, "playing, edited", "an edit shows")
+        slot(app, 3).press(forDuration: 0.9); wait(app, 3, "playing", "the edited state into slot 3"); XCTAssertEqual(value(slot(app, 1)), "stored")
+        XCTAssertEqual(value(riff(app, 1)), "off")
+        shot(app, "scenes-stopped")
+        slot(app, 1).tap(); wait(app, 1, "playing", "stopped: the load is at once"); XCTAssertEqual(value(riff(app, 1)), "on", "…and the page shows it")
+        app.buttons["Undo"].tap(); wait(app, 3, "playing", "one undo step takes the load back"); XCTAssertEqual(value(riff(app, 1)), "off")
+        app.buttons["Undo"].tap(); wait(app, 3, "empty", "the next takes the capture back"); wait(app, 1, "playing, edited", "…and its active scene")
+        app.buttons["Redo"].tap(); wait(app, 3, "playing", "redo brings the capture back")
+        Thread.sleep(forTimeInterval: 0.7)
+        app.buttons["Undo"].tap(); app.buttons["Undo"].tap(); wait(app, 1, "playing", "the history survived the resync: the edit itself is undone")
+    }
+    func testAQueuedSceneLandsAndRevertTakesAnEditBack() {
+        let app = open()
+        slot(app, 1).press(forDuration: 0.9); wait(app, 1, "playing", "captured")
+        riff(app, 1).tap(); slot(app, 2).press(forDuration: 0.9); wait(app, 2, "playing", "captured")
+        app.buttons["Play"].tap(); need(app.buttons["Stop"], "playing")
+        slot(app, 1).tap()
+        wait(app, 1, "playing", "BAR: on the next bar line", timeout: 5); XCTAssertEqual(value(riff(app, 1)), "on")
+        let revert = app.descendants(matching: .any).matching(identifier: "scenes.revert").firstMatch
+        XCTAssertEqual(value(revert), "off"); revert.tap(); XCTAssertEqual(value(revert), "every bar")
+        riff(app, 1).tap()
+        wait(app, 1, "playing", "REVERT puts the edit back", timeout: 6)
+        let end = Date().addingTimeInterval(5); while value(riff(app, 1)) != "on" && Date() < end { Thread.sleep(forTimeInterval: 0.05) }
+        XCTAssertEqual(value(riff(app, 1)), "on")
+        shot(app, "scenes-playing")
+        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(value(slot(app, 2)), "playing", "the reverted edit is not a step any more: undo goes to the load")
+        for want in ["every 2 bars", "every 4 bars", "every 8 bars", "off"] { revert.tap(); XCTAssertEqual(value(revert), want) }
+    }
+    func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
+}

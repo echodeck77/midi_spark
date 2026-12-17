@@ -147,6 +147,7 @@ struct FourfoldRootView: View {
                     .ignoresSafeArea(.container, edges: .bottom)
                 overlays(geo)
             }
+            .background(fourfoldScenesEnabled ? AnyView(FourfoldTouchWatcher(topInset: sceneHeaderFoot(geo.size)) { m.sceneTouches = $0 }) : AnyView(EmptyView()))   // SCENES §3.4
         }
         .onReceive(meterTimer) { _ in fastPoll() }
         .onReceive(timer) { _ in slowPoll() }
@@ -166,6 +167,7 @@ struct FourfoldRootView: View {
             au?.setEuclideousPartSoloLive(euclideousPartSoloMask)
             euclideousLockTouches = [0, 0, 0, 0]   // LANE LOCK: a finger the page never saw lift must not hold a lane forever
             pushLockLive()
+            m.sceneTouches = 0; m.sceneScrubs = 0; m.sceneDrumHolds = [:]; m.sceneAuditions = 0   // SCENES: the same for a revert
             if euclideousTestLane != nil { euclideousTestLane = nil; au?.setEuclideousTestLive(nil) }   // INPUTS TEST: a page that goes away stops its audition — the kernel must not keep auditioning with no UI to stop it
             au?.setEuclideousNotesAuditionLive(nil)   // NOTES AUDITION: a page that goes away releases any held-cell audition
             au?.setEuclideousDrumAuditionLive(nil)    // DRUM POOL HOLD: the same for a held POOL cell
@@ -352,7 +354,7 @@ struct FourfoldRootView: View {
                                                    if euclideousTestLane == lane { euclideousTestLane = nil; au?.setEuclideousTestLive(nil) }
                                                },
                                                onStackAudition: { lane, pos in   // NOTES AUDITION (2026-11-11): a held STACK cell makes its rank the lane's only lit note while held. Ephemeral live word; nil on release.
-                                                   au?.setEuclideousNotesAuditionLive(pos.map { (lane, $0) })
+                                                   au?.setEuclideousNotesAuditionLive(pos.map { (lane, $0) }); m.sceneAuditions = pos == nil ? 0 : 1
                                                },
                                                onDrumPoolHold: { lane, cell in   // DRUM POOL HOLD (2026-12-08): a held DRUM-mode POOL cell plays its pitch on every hit of the lane. Ephemeral live word; nil on release.
                                                    au?.setEuclideousDrumAuditionLive(cell.map { (lane, $0) })
@@ -361,9 +363,9 @@ struct FourfoldRootView: View {
                                                    m.euclideousKitAudSeq &+= 1
                                                    au?.setEuclideousKitAudition(lane: lane, note: note, vel: vel, seq: m.euclideousKitAudSeq)
                                                },
-                                               onDrumHold: { lane, selector, note in au?.setEuclideousDrumHold(lane: lane, selector: selector, note: note) },   // DRUM HOLD AND KIT TRIM §1.4/§1.7: the held drum selector straight to the render thread (transient, never undone)
+                                               onDrumHold: { lane, selector, note in au?.setEuclideousDrumHold(lane: lane, selector: selector, note: note); m.sceneDrumHolds[lane] = selector == nil ? nil : true },   // DRUM HOLD AND KIT TRIM §1.4/§1.7: the held drum selector straight to the render thread (transient, never undone)
                                                onEditStepEnded: { euclideousUndo.dropLastStepIfUnchanged(current: euclideousSnapshot()) },   // §1.6 / UNDO-6: a selector gesture that ended where it began is not a step
-                                               onScrubHolds: { rc, rr, sr in au?.setEuclideousScrubHolds(riffColumn: rc, riffRank: rr, stackRank: sr) },   // Scrub ferry (2026-11-16): the three ribbon holds straight to the render thread (ephemeral)
+                                               onScrubHolds: { rc, rr, sr in au?.setEuclideousScrubHolds(riffColumn: rc, riffRank: rr, stackRank: sr); m.sceneScrubs = [rc, rr, sr].filter { $0 > 0 }.count },   // Scrub ferry (2026-11-16): the three ribbon holds straight to the render thread (ephemeral)
                                                onSetLoopSpan: { lo, hi in au?.setEuclideousLoopSpan(lo: lo, hi: hi) },   // RIBBON SETTINGS §9: the loop span straight to the render thread (ephemeral)
                                                chordSets: euclideousChordSets, activeChordSet: euclideousActiveChordSet,
                                                onEditChordSet: { idx, mutate in
@@ -383,7 +385,10 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.activeChordSet = idx }
                                                    publish()
                                                },
-                                               clock: EuclidLiveClock(stepBeats: stepBeats, cols: Snap.cols, anchor: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, playing: d.effectivePlaying, swing: Double(swing), beatsPerBar: meters.beatsPerBar),
+                                               clock: EuclidLiveClock(stepBeats: stepBeats, cols: Snap.cols, anchor: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, playing: d.effectivePlaying, swing: Double(swing), sceneStart: m.sceneStartBeat, beatsPerBar: meters.beatsPerBar),
+                                               sceneTab: m.sceneTab, onSceneTap: { sceneTap($0) }, onSceneCapture: { sceneCapture($0) }, onSceneSwitch: { sceneSetSwitch($0) },
+                                               onScenePlayheads: { sceneSetPlayheads($0) }, onSceneRevert: { sceneSetRevert($0) },
+                                               onScenesPaused: { m.scenePaused = $0 },
                                                onEdit: { mutate in
                                                    applyLandedLockSnaps()   // LANE LOCK: an edit after a snap lands on L
                                                    var lines = euclideousLines
@@ -954,6 +959,7 @@ struct FourfoldRootView: View {
         presetLoaded()
     }
     private func presetLoaded() {
+        _ = m.sceneDirector.reset()   // SCENES: a queued scene belongs to the document just replaced
         historyMoved(clearStack: false)   // the random session, a queued roll and any open run belong to the document just replaced
         refreshFromDocument()
         refreshTiming()
@@ -963,6 +969,7 @@ struct FourfoldRootView: View {
         publish()   // the AU swapped the document; the staging scene still holds the OLD chain until it is composed again
         // UNDO-6: loading what is already there changes nothing — no empty step, and the redo branch it cleared comes back
         var now = euclideousSnapshot(); now.presetPlay = euclideousUndo.past.last?.presetPlay
+        if euclideousUndo.past.last?.sceneStep != nil { now.sceneStep = au?.sceneStep(preset: true) }
         euclideousUndo.dropLastStepIfUnchanged(current: now)
     }
     func deletePreset(_ name: String) {
@@ -993,12 +1000,14 @@ struct FourfoldRootView: View {
     /// contract) — every undoable Euclideous edit funnel (onEdit/onEditRiff/onEditChords/onSetResetSpanBars/
     /// onSetKeyRoot/onSetKeyType, + loadFactoryPreset/loadPreset below) calls this first.
     func euclideousRecordUndo(coalesceKey: String?) {
+        applyLandedScene()   // SCENES: a funnel without the lane hook must not record the page as it was before a landing
         euclideousUndo.record(euclideousSnapshot(), coalesceKey: coalesceKey)
     }
     /// A preset load is undoable AND replaces the lanes' PLAY/STOP (UNDO-5): its step carries the flags it has to put back.
     func euclideousRecordPresetUndo() {
         var s = euclideousSnapshot()
         s.presetPlay = euclideousPlayFlags(of: euclideousLines)
+        s.sceneStep = au?.sceneStep(preset: true)   // SCENES §1.6: a preset replaces the sixteen slots and their settings
         euclideousUndo.record(s, coalesceKey: nil)
     }
     /// UNDO-2: a coalescing key that stays valid only while the edits keep arriving.
@@ -1092,18 +1101,23 @@ struct FourfoldRootView: View {
             $0.riffMaster = s.riffMaster ? nil : false; $0.stackMaster = s.stackMaster ? nil : false   // HEADER v2 §1.6: ON restores "nil" (default), OFF explicit
             $0.drumMaster = s.drumMaster ? nil : false; $0.swapMaster = s.swapMaster ? nil : false   // DRUM MASTERS (2026-12-03): same ON=nil / OFF=false
             // DRUM GRID AMD 2 §1.7: no drum-pad field is baked back by undo (LINK/LATCH/LOCK not undoable; per-lane axis/chance ride `euclideousLines`).
+            s.sceneStep?.apply(to: &$0)   // SCENES: the slots, the active scene and (a preset step) their settings
         }
         historyMoved(clearStack: false)
         publish()
     }
     func euclideousUndoAction() {
+        applyLandedScene()
         var current = euclideousSnapshot()
+        if let st = euclideousUndo.past.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil) }   // SCENES: ↷ puts the slots and the active scene back too
         if euclideousUndo.past.last?.presetPlay != nil { current.presetPlay = euclideousPlayFlags(of: euclideousLines) }   // ↷ must be able to put the preset's flags back
         guard let prev = euclideousUndo.undo(current: current) else { return }
         euclideousApply(prev)
     }
     func euclideousRedoAction() {
+        applyLandedScene()
         var current = euclideousSnapshot()
+        if let st = euclideousUndo.future.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil) }
         if euclideousUndo.future.last?.presetPlay != nil { current.presetPlay = euclideousPlayFlags(of: euclideousLines) }
         guard let next = euclideousUndo.redo(current: current) else { return }
         euclideousApply(next)
@@ -1134,6 +1148,7 @@ struct FourfoldRootView: View {
     /// 6.8 / D3: the render thread has switched lane(s) back to L at a grid line — write L into the document as ONE change (no undo), ring the card. Called by the 30 Hz poll, at the head of every edit funnel (so an edit
     /// after a snap lands on L, not on the stale deviated line) and when the page opens.
     func applyLandedLockSnaps(ring: Bool = true) {
+        applyLandedScene()   // SCENES: the same duty for a landed scene, at the same places (the head of every edit funnel, the poll, the page opening)
         guard let au else { return }
         let seq = au.pollEuclideousLockSnapSeq()
         guard seq != euclideousLockAppliedSeq else { return }
@@ -1200,10 +1215,114 @@ struct FourfoldRootView: View {
         if !down && euclideousLockTouches[lane] == 0 { applyLockStoppedRule() }
     }
 
+    // MARK: SCENES (ferry 2026-12-17) — the page's side: taps, captures, and writing a landed scene down
+    /// Where the header ends on screen: a finger up there writes no scene field (the masters, presets, transport).
+    func sceneHeaderFoot(_ size: CGSize) -> CGFloat {
+        let fit = euclideousScaleToFit(size)
+        return fit.origin.y + euclideousPageLayout(size: fit.renderSize).strip.minY * fit.scale
+    }
+    private func sceneClock(_ nd: KernelDiag) -> FourfoldSceneDirector.Clock { .init(beat: nd.beat, barBeats: nd.beatsPerBar > 0 ? nd.beatsPerBar : 4, tempo: nd.tempo, running: nd.effectivePlaying) }
+    /// ~30 Hz: the director's clock. Everything exact happens on the render thread; this only has to be early.
+    func sceneTick() {
+        guard fourfoldScenesEnabled, let au else { return }
+        let nd = au.kernelDiagnostics(), now = CACurrentMediaTime(), rev = au.sceneRev
+        if rev != m.sceneSeenRev {
+            m.sceneSeenRev = rev; m.sceneRevAt = now
+            m.sceneEdited = au.uiSceneEdited()
+            refreshSceneTab()
+        }
+        let start = au.uiSceneStartBeat(); if start != m.sceneStartBeat { m.sceneStartBeat = start }
+        let performing = m.sceneScrubs + m.sceneDrumHolds.count + m.sceneAuditions + (euclideousTestLane == nil ? 0 : 1) + (euclideousPartSoloHeld | euclideousSoloHeld == 0 ? 0 : 1)
+        let held = fourfoldSceneHeld(touches: m.sceneTouches, performance: performing)
+        au.setSceneHeld(held)
+        m.sceneDirector.tokensAfter(au.sceneLastToken)
+        let page = FourfoldSceneDirector.Page(active: m.sceneTab.active, edited: m.sceneEdited, held: held, settled: now - m.sceneRevAt >= 0.05, rev: rev, revertBars: m.sceneTab.revert, paused: m.scenePaused, landedToken: au.sceneLandedToken())
+        sceneDo(m.sceneDirector.tick(clock: sceneClock(nd), page: page))
+    }
+    private func sceneDo(_ a: FourfoldSceneDirector.Action) {
+        switch a {
+        case .none: break
+        case .clear: au?.stageScene(nil)
+        case .stage(let s):
+            au?.stageScene(s, soloMask: euclideousSoloEffective(latched: euclideousSoloMask, held: euclideousSoloHeld), partSoloMask: euclideousPartSoloEffective(latched: euclideousPartSoloMask, held: euclideousPartSoloHeld), lockRevs: euclideousLockRevs)
+        case .commit(let s): sceneCommit(s)
+        case .applyNow(let slot): sceneApplyNow(slot)
+        }
+        if m.sceneTab.queued != m.sceneDirector.queued { m.sceneTab.queued = m.sceneDirector.queued }
+    }
+    /// A landing the render thread has made and the page has not written yet: do it now, before anything reads the page.
+    func applyLandedScene() {
+        guard fourfoldScenesEnabled, !m.sceneCommitting, let au, let s = m.sceneDirector.staged, au.sceneLandedToken() >= s.token else { return }
+        sceneTick()
+    }
+    private func sceneCommit(_ s: FourfoldSceneDirector.Stage) {
+        guard let au else { return }
+        m.sceneCommitting = true; defer { m.sceneCommitting = false }
+        if s.kind == .load { sceneRecordStep() }
+        else if let scene = au.preparedScene(s.token) {                                              // §3.6: a revert is no step, and takes back the steps it undid
+            let h = fourfoldSceneRewriteHistory(past: euclideousUndo.past, future: euclideousUndo.future, current: euclideousSnapshot(), scene: scene)
+            euclideousUndo.rewrite(past: h.past, future: h.future)
+        }
+        au.commitScene(s.token)
+        sceneAdopt()
+    }
+    private func sceneApplyNow(_ slot: Int) {
+        guard let au, au.uiScene(slot) != nil else { return }
+        m.sceneCommitting = true; defer { m.sceneCommitting = false }
+        au.stageScene(nil)
+        sceneRecordStep()
+        au.editDocument { fourfoldLoadScene(slot, in: &$0) }
+        sceneAdopt()
+    }
+    /// §2.1 / §2.5: one undo step, marked so a revert never reaches past it.
+    private func sceneRecordStep() {
+        var s = euclideousSnapshot(); s.sceneStep = au?.sceneStep(preset: false)
+        euclideousUndo.record(s, coalesceKey: nil)
+    }
+    /// The document has a scene in it: the page's mirrors follow in the same turn (a difference at the 4 Hz resync would clear the history), then one publish.
+    private func sceneAdopt() {
+        guard let au else { return }
+        historyMoved(clearStack: false)
+        setEuclideousLines(au.uiEuclideousLines())
+        euclideousRiff = au.uiEuclideousRiff(); euclideousRiffs = au.uiEuclideousRiffs(); euclideousActiveRiff = au.uiEuclideousActiveRiff(); euclideousRiffPoly = au.uiRiffPoly(); euclideousPolyRiff = au.uiPolyRiff()
+        euclideousGridChance = au.uiEuclideousGridChance(); velocityGrid = au.uiVelocityGrid(); gateGrid = au.uiGateGrid(); minNoteMs = au.uiMinNoteMs(); euclideousAllChain = au.uiAllChain()
+        euclideousKeyRoot = au.uiEuclideousKeyRoot(); euclideousKeyType = au.uiEuclideousKeyType()
+        euclideousOutputMutes = au.uiEuclideousOutputMutes(); emitterRatchets = au.uiEmitterRatchets(); emitterVelocities = au.uiEmitterVelocities(); emitterCCs = au.uiEmitterCCs()
+        euclideousSourcePlan = au.uiEuclideousSourcePlan(); euclideousNoteSource = au.uiEuclideousNoteSource()
+        m.sceneStartBeat = au.uiSceneStartBeat()
+        publish()
+        m.sceneEdited = au.uiSceneEdited(); refreshSceneTab()
+    }
+    private func refreshSceneTab() {
+        guard let au else { return }
+        var t = au.uiSceneTab(); t.queued = m.sceneDirector.queued
+        if t != m.sceneTab { m.sceneTab = t }
+    }
+    func sceneTap(_ slot: Int) {
+        guard fourfoldScenesEnabled, let au, !m.scenePaused, au.uiScene(slot) != nil else { return }   // §2.2: an empty slot does nothing
+        applyLandedScene()
+        m.sceneDirector.tokensAfter(au.sceneLastToken)
+        sceneDo(m.sceneDirector.tap(slot: slot, sw: m.sceneTab.sw, clock: sceneClock(au.kernelDiagnostics()), rev: au.sceneRev))
+    }
+    func sceneCapture(_ slot: Int) {
+        guard fourfoldScenesEnabled, let au, !m.scenePaused else { return }
+        applyLandedLockSnaps()
+        sceneRecordStep()
+        au.editDocument { fourfoldCaptureScene(slot, in: &$0) }
+        m.gestures.historyMoved(); m.checkpoint.historyMoved()
+        m.sceneEdited = false; refreshSceneTab()
+    }
+    /// §4.4: none of the three settings is an undo step.
+    private func sceneSetting(_ change: (inout PluginState) -> Void) { au?.editDocument(change); refreshSceneTab() }
+    func sceneSetSwitch(_ v: FourfoldSceneSwitch) { sceneSetting { $0.fourfoldSceneSwitch = v == .bar ? nil : v } }
+    func sceneSetPlayheads(_ v: FourfoldScenePlayheads) { sceneSetting { $0.fourfoldScenePlayheads = v == .restart ? nil : v } }
+    func sceneSetRevert(_ v: Int) { sceneSetting { $0.fourfoldSceneRevert = v == 0 ? nil : v } }
+
     // ── polls ──
     /// ~30 Hz: the live per-lane indicators, the lock snaps, the strike feed.
     @_optimize(speed)
     func fastPoll() {
+        sceneTick()   // SCENES: before the on-screen guard — a queued scene or a revert lands whether or not anyone is looking
         guard uiAppeared, let au else { return }
     // BUG HUNT 2026-12-12: with the app / host in the background nothing is on screen — skip the display polls (they re-ran the page at up to
     // 30 Hz for nobody). The lock's document duties below still run, as they did.
@@ -1314,7 +1433,7 @@ struct FourfoldRootView: View {
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
-        if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
+        if euclideousResynced { _ = m.sceneDirector.reset(); m.probeResyncs &+= 1; historyMoved(clearStack: true); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics()
         if nd.panics != lastStuckPanics {   // a8 STUCK-NOTE: the render thread healed since the last poll — log it ONCE here, off the audio thread (was an os_log PER BLOCK on the render path = crackle; Paul 2026-09-12)
             lastStuckPanics = nd.panics
@@ -1392,6 +1511,12 @@ final class FourfoldModel: ObservableObject {
     // UNDO fixes (2026-10-25): what makes an edit an undo step — see `EuclideousEditGestures` / `EuclideousCheckpoint` in Models.swift. `historyEpoch` moves on every ↶ ↷, preset and replaced document, so the page can drop
     // anything that belonged to the document that was just left (the random session's baselines).
     var gestures = EuclideousEditGestures()
+    // SCENES (2026-12-17): only `sceneTab` and `sceneStartBeat` are drawn from, so only they publish.
+    var sceneDirector = FourfoldSceneDirector()
+    @Published var sceneTab = FourfoldSceneTabState()
+    @Published var sceneStartBeat = 0.0
+    var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, sceneCommitting = false
+    var sceneTouches = 0, sceneScrubs = 0, sceneAuditions = 0, sceneDrumHolds: [Int: Bool] = [:]
     var checkpoint = EuclideousCheckpoint()
     @Published var historyEpoch = 0
     var probeResyncs = 0   // UNDO AUDIT: counted by the 4 Hz poll, read by `FourfoldUndoProbe`; not published

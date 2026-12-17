@@ -47,6 +47,24 @@ final class FourfoldScenesRouterTests: XCTestCase {
         }
     }
 
+    // MARK: 1 — nothing staged
+    /// With the flag off nothing is ever staged, and then the new entry point is the old one call for call.
+    func testWithNothingStagedTheOutputIsThePlainRoutersOwn() {
+        for doc in HardeningCorpus.presets {
+            let box = HardeningCorpus.box(for: doc.make())
+            func play(_ scenes: Bool) -> [WireEvent] {
+                let r = Router(), pool = NotePool(), rec = WireRecorder(); var diag = KernelDiag()
+                for w in 0..<700 {
+                    let t = Double(w * 512), beat = t / samplesPerBeat
+                    if scenes { r.processScenes(staged: nil, sceneLive: 0, box: box, pool: pool, playing: w < 690, beatPos: beat, tempo: 120, beatsPerBar: 4, sampleRate: 48_000, timestampSample: t, frameCount: 512, out: rec, diag: &diag) }
+                    else { r.process(box: box, pool: pool, playing: w < 690, beatPos: beat, tempo: 120, beatsPerBar: 4, sampleRate: 48_000, timestampSample: t, frameCount: 512, out: rec, diag: &diag) }
+                }
+                return rec.events
+            }
+            XCTAssertEqual(play(true), play(false), doc.name)
+        }
+    }
+
     // MARK: 5 — load timing
     func testABarLoadLandsExactlyOnTheLine() {
         for frames in [64, 500, 512, 1024, 4096] {

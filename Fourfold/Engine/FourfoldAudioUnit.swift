@@ -227,9 +227,11 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private var buildEphemeralMachines: [(id: String, machine: [ProcessorSlot], transpose: Int)] = []
     func setBuildEphemeralMachines(_ cs: [(id: String, machine: [ProcessorSlot], transpose: Int)]) { buildEphemeralMachines = cs; scheduleRebuild() }
 
-    private func renderDoc() -> PluginState {
-        if stagingRenderScene == nil, buildEphemeralMachines.isEmpty, stagingAuto == nil { return document }
-        var temp = document
+    private func renderDoc() -> PluginState { composeRenderDoc(document, machines: buildEphemeralMachines, staging: stagingRenderScene) }
+    /// The document the snapshot builder reads: `base` with the ephemeral machines and the staging scene laid over it. A prepared SCENES landing goes through here too, with its own document, chain and scene.
+    private func composeRenderDoc(_ base: PluginState, machines buildEphemeralMachines: [(id: String, machine: [ProcessorSlot], transpose: Int)], staging stagingRenderScene: SceneState?) -> PluginState {
+        if stagingRenderScene == nil, buildEphemeralMachines.isEmpty, stagingAuto == nil { return base }
+        var temp = base
         if let sa = stagingAuto { temp.partAuto = sa }   // PHASE 2: the LIVE AUTO lanes reach the box for render-time (×N / SMOOTH)
         for e in buildEphemeralMachines where !temp.machines.contains(where: { $0.machineID == e.id }) {   // append BUILD ephemeral machines
             var col = Machine(machineID: e.id, type: .arp)
@@ -424,7 +426,78 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // main-thread spike, and repeated spikes can momentarily starve the audio thread on a loaded device. The snapshot
     // updates one runloop tick later (≈ a few audio blocks — imperceptible; only the render thread reads it). Was:
     // a synchronous build on every main-thread edit.
+    // MARK: SCENES (ferry 2026-12-17) — the audio unit's half: prepared landings, the start point, the revision
+    /// What each prepared landing was, until it is committed or superseded (main thread).
+    private struct PreparedScene { var fields: FourfoldSceneFields; var slot: Int; var start: Double? }
+    private var scenePrepared: [UInt64: PreparedScene] = [:]
+    private(set) var sceneLastToken: UInt64 = 0          // the newest token handed out
+    private var sceneCommitted: UInt64 = 0               // every snapshot from here on contains landings up to this one
+    private var sceneStart: (beat: Double, token: UInt64) = (0, 0)
+    private(set) var sceneRev: UInt32 = 0                // moves with every change that reaches the snapshot
+    private var sceneHeld = false
+    func setSceneHeld(_ h: Bool) { if h != sceneHeld { sceneHeld = h; kernel.setSceneLive(held: h, rev: sceneRev) } }
+    func sceneLandedToken() -> UInt64 { kernel.sceneLandedToken() }
+    /// The stored start point the lanes count from now (0 = none) — for the page's own schedule and playheads.
+    func uiSceneStartBeat() -> Double {
+        if sceneStart.token > 0, kernel.sceneStartDeadToken() >= sceneStart.token { sceneStart = (0, 0); scheduleRebuild() }   // stopped, looped or sought: the render thread has already dropped it
+        return sceneStart.beat
+    }
+    func uiSceneTab() -> FourfoldSceneTabState { FourfoldSceneTabState(document: document) }
+    func uiSceneDocument() -> PluginState { document }
+    func uiSceneEdited() -> Bool { fourfoldSceneEdited(document: document) }
+    func uiScene(_ i: Int) -> FourfoldSceneFields? { document.fourfoldScenesResolved[i] }
+    /// The undo marker of a capture, load or preset step. nil in a release build that holds no scenes, so nothing there changes.
+    func sceneStep(preset: Bool) -> FourfoldSceneStep? { fourfoldScenesEnabled || document.fourfoldScenes != nil ? FourfoldSceneStep(document: document, preset: preset) : nil }
+
+    /// Prepare a landing (nil = withdraw the one standing). Everything the render thread needs is built here, off its thread; it only swaps to it.
+    func stageScene(_ s: FourfoldSceneDirector.Stage?, soloMask: UInt8 = 0, partSoloMask: UInt8 = 0, lockRevs: UInt32 = 0) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard fourfoldScenesEnabled, let s, let fields = document.fourfoldScenesResolved[s.slot] else { store.stage(nil, keep: sceneLandedToken()); return }
+        let restart = document.fourfoldScenePlayheadsResolved == .restart
+        var doc = document; fields.apply(to: &doc)
+        let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: doc.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: soloMask,
+                                                                locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: partSoloMask))
+        let render = composeRenderDoc(doc, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
+        let start = restart ? (beat: s.landingBeat, token: s.token) : sceneStart
+        let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: start.beat, sceneStartToken: start.token)
+        let fresh: UInt8 = restart ? 0x0F : fourfoldSceneFreshLanes(from: document.euclideousLinesResolved, to: doc.euclideousLinesResolved)
+        sceneLastToken = max(sceneLastToken, s.token)
+        let landed = sceneLandedToken()
+        scenePrepared = scenePrepared.filter { $0.key >= landed }
+        scenePrepared[s.token] = PreparedScene(fields: fields, slot: s.slot, start: restart ? s.landingBeat : nil)
+        store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh), keep: landed)
+    }
+    func preparedScene(_ token: UInt64) -> FourfoldSceneFields? { scenePrepared[token]?.fields }
+    /// The render thread has landed `token`: write it into the document. From the next snapshot on, the live box holds it. (The page publishes right after.)
+    func commitScene(_ token: UInt64) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard token > sceneCommitted else { return }
+        if let p = scenePrepared[token] {
+            if let b = p.start { sceneStart = (b, token) }
+            editDocument { p.fields.apply(to: &$0); $0.fourfoldActiveScene = p.slot }
+        }
+        sceneCommitted = token
+        scenePrepared = scenePrepared.filter { $0.key > token }
+        scheduleRebuild()
+    }
+    /// The document was replaced whole (a preset, a host session): no prepared or playing landing belongs to it.
+    private func resetSceneRuntime() {
+        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = (0, 0); scenePrepared = [:]
+        store.stage(nil)
+    }
+    /// A landing nobody's page has written down (the plug-in window is closed): put it in the document, so a save has what is playing. The sound already follows it; the page republishes when it opens.
+    private var sceneOrphan: UInt64 = 0
+    private func adoptOrphanedLanding() {
+        let t = sceneLandedToken()
+        guard t > sceneCommitted, let p = scenePrepared[t] else { sceneOrphan = 0; return }
+        guard sceneOrphan == t else { sceneOrphan = t; return }               // one more turn of the timer: an open page gets there first
+        if let b = p.start { sceneStart = (b, t) }
+        scenePrepared[t] = nil
+        document.fourfoldActiveScene = p.slot; p.fields.apply(to: &document)      // no republish: the staging chain is still the old page's, so the landed box goes on playing
+    }
+
     private func scheduleRebuild() {
+        sceneRev &+= 1; kernel.setSceneLive(held: sceneHeld, rev: sceneRev)
         if rebuildPending { return }
         rebuildPending = true
         DispatchQueue.main.async { [weak self] in
@@ -432,7 +505,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
             self.rebuildPending = false
             self.snapshotGeneration &+= 1
             let doc = self.renderDoc()
-            self.store.publish(SnapshotBuilder.build(from: doc, generation: self.snapshotGeneration, hues: self.snapHues(doc), restartBarBeats: self.restartBarBeats))
+            self.store.publish(SnapshotBuilder.build(from: doc, generation: self.snapshotGeneration, hues: self.snapHues(doc), restartBarBeats: self.restartBarBeats,
+                                                     sceneToken: self.sceneCommitted, sceneStartBeat: self.sceneStart.beat, sceneStartToken: self.sceneStart.token))
         }
     }
     // The display hue (packed RGB) per machineID — so the render can tag emitted notes with their cell's machine (the
@@ -835,7 +909,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// Drop the OUTGOING session's stale BUILD pending fields on every load — the loaded doc carries its OWN (restored
     /// via consume*), so the next save doesn't re-encode the previous session's part/scenes/play grid over the new one
     /// (K2/CR-10, 2026-08-30: was applied only in `fullState.set`; the factory/preset/test load paths leaked pending).
-    private func clearPendingBuild() { pendingBuildUnassigned = nil; pendingBuildScenes = nil; pendingBuildScenesActive = nil; pendingBuildPlayGrid = nil; pendingPartAuto = nil }
+    private func clearPendingBuild() { pendingBuildUnassigned = nil; pendingBuildScenes = nil; pendingBuildScenesActive = nil; pendingBuildPlayGrid = nil; pendingPartAuto = nil; resetSceneRuntime() }   // SCENES: called wherever the whole document is replaced, so no landing outlives the document it was made from
     // PART AUTOMATION (Paul 2026-09-02): the per-machine AUTO lanes travel with the save. Baked at BUILD time (composeScene),
     // so it's not render-relevant — a plain pending/consume transport like the play grid (no rebuild).
     private var pendingPartAuto: [String: PartAutoMachine]? = nil { didSet { hostSaveChanged() } }
@@ -959,6 +1033,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             let nd = self.kernelDiagnostics()
             if nd.beatsPerBar > 0 { self.setRestartBarBeats(nd.beatsPerBar) }
             self.extendRestartScheduleIfNeeded(playheadBeat: nd.beat)
+            if fourfoldScenesEnabled { _ = self.uiSceneStartBeat(); self.adoptOrphanedLanding() }   // SCENES: the same two duties with the window closed
         }
         t.resume()
         tapeDrainTimer = t

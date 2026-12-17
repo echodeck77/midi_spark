@@ -265,7 +265,7 @@ func euclideousFillDrumRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, 
         var ord: Int64 = 0
         if w.every == .hit { ord = kit ? euclideousVelWalkHitOrdinal(cfg, tick: tick) : euclideousDrumRowHitOrdinal(cfg, tick: tick) }
         let col = w.column(atMusicalBeat: beat, beatsPerBar: beatsPerBar, allChain: allChain, stepBeats: cfg.sub, hitOrdinal: ord,
-                           rowOrigin: euclideousDrumWalkRowOrigin(chains: cfg.chains, beat: beat, kitRow: kit))
+                           rowOrigin: euclideousDrumWalkRowOrigin(chains: cfg.chains, beat: beat, kitRow: kit), start: cfg.chains.startBeat)
         return w.velocity(column: col, ranks: grid)
     }
     func sent(_ v: Int, mix: Int, factor: Double = 1) -> Int { max(1, min(127, Int((Double(max(1, euclideousDrumMixScaled(v, mix: mix))) * factor).rounded()))) }

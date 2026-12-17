@@ -42,11 +42,12 @@ func euclideousResetsTileFrames(tw: CGFloat) -> EuclideousResetsTileFrames {
 }
 
 /// §2.4 — the span both rows share, at the UI beat. ALL set ⇒ ALL's current link; else the rhythm set's span; else the melody set's; else the host bar holding `beat`. (A stopped transport passes the playhead's frozen beat.)
-func euclideousResetsTileSpan(cfg c: EuclideousWalkLaneConfig, allChain: [UInt8], barBeats: Double, beat: Double) -> (start: Double, len: Double) {
+func euclideousResetsTileSpan(cfg c: EuclideousWalkLaneConfig, allChain: [UInt8], barBeats: Double, beat: Double, start: Double = 0) -> (start: Double, len: Double) {
     let eps = 1e-9
     if !allChain.isEmpty, barBeats > 0 {
-        let prev = euclideousAllRestartAtOrBefore(beat: beat, barBeats: barBeats, chain: allChain)
-        let next = euclideousNextAllRestart(after: prev, barBeats: barBeats, chain: allChain) ?? (prev + barBeats)
+        let bar0 = fourfoldSceneStartBar(start, barBeats: barBeats) * barBeats   // SCENES §2.6: ALL counts from the start point's bar line
+        let prev = euclideousAllAnchor(beat: beat, barBeats: barBeats, chain: allChain, start: start)
+        let next = euclideousNextAllRestart(after: max(0, prev - bar0), barBeats: barBeats, chain: allChain).map { $0 + bar0 } ?? (prev + barBeats)
         if next > prev + eps { return (prev, next - prev) }
     }
     var chains = c.chains
