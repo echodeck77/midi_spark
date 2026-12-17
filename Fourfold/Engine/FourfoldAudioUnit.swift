@@ -465,7 +465,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
                                                                 locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: partSoloMask))
         let render = composeRenderDoc(doc, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
         let bar = fourfoldSceneStartBeat(landing: s.landingBeat, barBeats: restartBarBeats)          // amendment 1 §1.1: RESTART counts from the host bar line, wherever in the bar it lands
-        let start = restart ? FourfoldSceneStart(beat: bar, token: s.token, chords: sceneChordOrigins(for: s, doc: doc, bar: bar)) : sceneStart
+        let start = restart ? FourfoldSceneStart(beat: bar, token: s.token, chords: sceneChordOrigins(landing: s.landingBeat, doc: doc)) : sceneStart
         let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: start.beat, sceneStartToken: start.token, sceneChords: start.chords)
         let fresh: UInt8 = restart ? 0x0F : fourfoldSceneFreshLanes(from: document.euclideousLinesResolved, to: doc.euclideousLinesResolved)
         sceneLastToken = max(sceneLastToken, s.token)
@@ -474,11 +474,10 @@ public class FourfoldAudioUnit: AUAudioUnit {
         scenePrepared[s.token] = PreparedScene(fields: fields, slot: s.slot, start: restart ? start : nil)
         store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh, countsFrom: restart ? bar : nil), keep: landed)
     }
-    /// Amendment 2: where the chord grids count from after a RESTART landing — a load: its bar line. A revert: on from where they are. `doc` is the document with the scene in it.
-    private func sceneChordOrigins(for s: FourfoldSceneDirector.Stage, doc: PluginState, bar: Double) -> FourfoldChordOrigins {
-        guard bar > 0, s.kind == .revert else { return FourfoldChordOrigins(start: bar) }
+    /// Amendment 2: a landing that restarts the lanes never restarts the chords — both grids go on from where they are, through a load as through a revert. `doc` is the document with the scene in it.
+    private func sceneChordOrigins(landing: Double, doc: PluginState) -> FourfoldChordOrigins {
         _ = uiSceneStartBeat()                                                                        // a start point already dead is not carried on
-        return fourfoldSceneChordsCarried(from: document, to: doc, landing: s.landingBeat, barBeats: restartBarBeats, startBeat: sceneStart.beat, chords: sceneStart.chords)
+        return fourfoldSceneChordsCarried(from: document, to: doc, landing: landing, barBeats: restartBarBeats, startBeat: sceneStart.beat, chords: sceneStart.chords)
     }
     func preparedScene(_ token: UInt64) -> FourfoldSceneFields? { scenePrepared[token]?.fields }
     /// The render thread has landed `token`: write it into the document. From the next snapshot on, the live box holds it. (The page publishes right after.)

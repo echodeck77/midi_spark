@@ -208,9 +208,9 @@ func fourfoldSceneEdited(document d: PluginState) -> Bool {
     return fourfoldSceneDiffers(document: d, from: s)
 }
 
-// MARK: - amendment 2: the progression plays on through a revert
+// MARK: - amendment 2: the progression plays on through every landing
 
-/// With RESTART a load starts both chord grids on the lanes' bar line; a REVERT leaves the progression playing. These are both grids' origins when they play on through a landing that restarts the lanes. Each is asked where the progression it is about to play (`to`'s) has got to over the lanes as they have been playing (`from`'s).
+/// RESTART restarts the lanes, never the chords: a load drops the new scene's grids in where the progression has got to, and a revert leaves it playing. These are both grids' origins after such a landing. Each is asked where the progression it is about to play (`to`'s) has got to over the lanes as they have been playing (`from`'s).
 func fourfoldSceneChordsCarried(from: PluginState, to: PluginState, landing: Double, barBeats: Double, startBeat: Double, chords: FourfoldChordOrigins) -> FourfoldChordOrigins {
     var out = chords
     let lines = from.euclideousLinesResolved, columns = from.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8

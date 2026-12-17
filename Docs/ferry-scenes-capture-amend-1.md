@@ -1,6 +1,6 @@
 # Ferry — SCENES capture, amendment 1 (approved 2026-12-17)
 
-> §2.3's RESTART holds for loads; for reverts `ferry-scenes-capture-amend-2.md` replaces it: the chords play on.
+> §2.3's RESTART is replaced by `ferry-scenes-capture-amend-2.md`: no load or revert restarts the chords.
 
 Paul's decisions and the findings: the end of `ferry-scenes-capture-findings.md`.
 

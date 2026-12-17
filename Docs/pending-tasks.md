@@ -10,9 +10,8 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] DECIDE: ALT's BAR unit, the MUTE grids and FILL's bars still count host bars after a RESTART load (as they do after an ALL reset).
 - [ ] Compact has no SCENES tab (to be designed separately); REVERT pauses there.
 - [ ] Limit: a NOW landing the render thread reaches late (the app stalled for more than the 60 ms margin) that slips over a bar line counts from the bar it was aimed at.
-- [ ] DECIDE (after Paul has heard the straight switch): should a load carry the progression on when both scenes hold the same one? Built and tested in the first commit of `feature/scenes-chords-carry` (`fourfoldSceneKeepsChords`), then taken out.
 - [ ] Limit: with RESTART, a chord grid on ADVANCE LOOP whose lane loops slower than REVERT does not advance while edits make every revert land (the lane never completes a loop).
-- [ ] CARRY: a chord grid keeps its COUNT, as after a hand edit, so a scene with another rate, step count or ADVANCE can be on another chord after the landing.
+- [ ] A chord grid is never restarted by a scene, so a scene with another rate, step count or ADVANCE can be on any of its chords after the landing.
 - [ ] Later ferry: the scene sequencer. Nothing here assumes it.
 - [ ] Limit: a lane in an ANSWER cycle / trade (no tab edits these any more) counts its bars from the start point itself, not from the bar line before it, after a NOW + RESTART load.
 

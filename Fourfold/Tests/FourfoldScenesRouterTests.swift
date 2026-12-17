@@ -160,7 +160,7 @@ final class FourfoldScenesRouterTests: XCTestCase {
         }
     }
 
-    /// Test 4, RESTART: after a landing on or inside a bar both chord grids are where grids started on that bar line are — TIME, LOOP and RIFF, with and without RESTART, ALL and HONOUR RESTARTS.
+    /// Test 4, the engine with both grids started on the landing's bar line (no landing asks for it since amendment 2): after a landing on or inside a bar both chord grids are where grids started on that bar line are — TIME, LOOP and RIFF, with and without RESTART, ALL and HONOUR RESTARTS.
     func testRestartStartsTheChordGridsOnTheSameBarLine() {
         typealias Edit = (inout MachineParams) -> Void
         let kinds: [(String, Edit)] = [
@@ -238,6 +238,25 @@ final class FourfoldScenesRouterTests: XCTestCase {
             XCTAssertGreaterThan(Set(ons(ref, cable: 2).map { $0.b1 }).count, 4, name)
             same(ons(ref), ons(h), "\(name), reverts at \(lines)")
         } }
+    }
+    /// Switching between two scenes with different chords: from each landing on, the scene's grid sounds as it would had it been playing since beat 0 — no switch restarts it.
+    func testSwitchingScenesNeverRestartsTheChords() {
+        for (name, edit) in gridKinds {
+            let a = barLoops(edit), b = barLoops { edit(&$0); $0.chordsDegrees = [6, 4, 2, 0, 5, 3]; $0.chordsSteps = 6 }, docs = [a, b]
+            let refs = docs.map { d -> Harness in let h = Harness(HardeningCorpus.box(for: d, sameNoteGuard: false)); play(h, to: 33, frames: 512); return h }
+            let h = Harness(HardeningCorpus.box(for: a, sameNoteGuard: false)), lines = [4.0, 12, 16, 28, 32]
+            var start = 0.0, chords = FourfoldChordOrigins.zero, want =   // a note ON a line may sit one sample before it
+                 ons(refs[0]).filter { $0.sample < Int64(4 * samplesPerBeat) - 1 }
+            for (k, line) in lines.dropLast().enumerated() {
+                let t = UInt64(k + 1), to = docs[(k + 1) % 2]
+                chords = fourfoldSceneChordsCarried(from: docs[k % 2], to: to, landing: line, barBeats: 4, startBeat: start, chords: chords); start = line
+                let box = HardeningCorpus.box(for: to, sameNoteGuard: false, sceneToken: t, sceneStartBeat: line, sceneStartToken: t, sceneChords: chords)
+                h.store.stage(staged(box, token: t, at: line, fresh: 0x0F)); play(h, to: line + 1, frames: 512); XCTAssertEqual(h.kernel.sceneLandedToken(), t); h.publish(box)
+                want += ons(refs[(k + 1) % 2]).filter { $0.sample >= Int64(line * samplesPerBeat) - 1 && $0.sample < Int64(lines[k + 1] * samplesPerBeat) - 1 }
+            }
+            play(h, to: 33, frames: 512)
+            same(want, ons(h).filter { $0.sample < Int64(32 * samplesPerBeat) - 1 }, name)
+        }
     }
     /// A lane cut short by the landing: its loops are counted as they are heard, on top of the ones before. At the landing itself no chord moves, whatever the grid and wherever in the bar.
     func testLoopsAreCountedOnAcrossALanding() {
