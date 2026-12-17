@@ -664,13 +664,16 @@ final class SnapshotBox {
     /// SCENES §2.6: the stored start point — every lane's rhythm and melody count from its first step at or after this musical beat — and the landing that set it (0 = none). Runtime only, never in the document.
     let sceneStartBeat: Double
     let sceneStartToken: UInt64
+    /// SCENES amendment 2: where each chord grid counts from while the start point lives.
+    let sceneChords: FourfoldChordOrigins
     let rowLaneMask: [UInt16]         // PER-ROW LAP (Paul 2026-08-19): per-row column-loop mask; empty ⇒ use the EPHEMERAL global lap (laneMask) for every row. Non-empty (count Snap.rows) ⇒ each row reads its own.
 
     init(generation: UInt64, stepBeats: Double, swing: Double,
          machines: [SnapMachine], cells: [SnapCell], busChannels: [UInt8], busEnabledMask: UInt8 = 0xFF,
          ignoreAllNotesOff: Bool = true,
          rowStepBeats: [Double] = [], rowLen: [Int] = [], rowLaneMask: [UInt16] = [],
-         rowLaunchAnchor: [Double] = [], sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0) {
+         rowLaunchAnchor: [Double] = [], sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins? = nil) {
+        self.sceneChords = sceneChords ?? FourfoldChordOrigins(start: sceneStartBeat)
         self.sceneToken = sceneToken; self.sceneStartBeat = sceneStartBeat; self.sceneStartToken = sceneStartToken
         self.rowLaneMask = rowLaneMask
         self.generation = generation

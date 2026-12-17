@@ -23,7 +23,7 @@ enum SnapshotBuilder {
 
     /// `chordDelay`: POOL OUTPUTS §2.1 — false (the shipped `chordDelayEnabled`) bakes every lane's chord delay as nil, so the engine applies none; tests of the dormant DELAY CHORD path pass true.
     static func build(from doc: PluginState, generation: UInt64 = 0, hues: [String: UInt32] = [:], restartBarBeats: Double = 4, chordDelay canonOn: Bool = chordDelayEnabled,
-                      sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0) -> SnapshotBox {
+                      sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins? = nil) -> SnapshotBox {
         let scene = doc.activeSceneState   // MULTI-SCENE: bounds-safe active scene (never an out-of-range crash)
 
         // ---- machines: resolve each Machine's single (A) param bag + its ON assignments (the A/B morph layer was
@@ -220,7 +220,7 @@ enum SnapshotBuilder {
                             euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
                                                          riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: $0.allChain, startBeat: start, riffLanes: $0.riffLanes) }
                     }
-                    sc.procs[0].chordSchedule1 = chordSchedule(chordCfg, start: sceneStartBeat); sc.procs[0].chordSchedule2 = chordSchedule(chordSets[1], start: sceneStartBeat)   // SCENES amendment 1 §2.3: the grids count from the start point too
+                    sc.procs[0].chordSchedule1 = chordSchedule(chordCfg, start: sceneStartBeat); sc.procs[0].chordSchedule2 = chordSchedule(chordSets[1], start: sceneStartBeat)   // SCENES amendment 1 §2.3: the lanes' events are counted from the start point; where the grid itself counts from is `SnapshotBox.sceneChords`
                     if sceneStartBeat > 0 { sc.procs[0].chordSchedule1NoStart = chordSchedule(chordCfg, start: 0); sc.procs[0].chordSchedule2NoStart = chordSchedule(chordSets[1], start: 0) }
                     let chord2 = chordSets[1]
                     let steps2 = chord2.chordsStepsResolved
@@ -320,7 +320,7 @@ enum SnapshotBuilder {
                            busEnabledMask: 0xFF,   // every part is always on (the per-output enable was an emitter toggle, retired 2026-10-26)
                            ignoreAllNotesOff: doc.ignoreAllNotesOffResolved,
                            rowStepBeats: rowStepBeats, rowLen: rowLenResolved, rowLaneMask: rowLaneResolved,
-                           rowLaunchAnchor: rowLaunchAnchorResolved, sceneToken: sceneToken, sceneStartBeat: sceneStartBeat, sceneStartToken: sceneStartToken)
+                           rowLaunchAnchor: rowLaunchAnchorResolved, sceneToken: sceneToken, sceneStartBeat: sceneStartBeat, sceneStartToken: sceneStartToken, sceneChords: sceneChords)
     }
 
     // Map document params → flat indices. `fallback` = A-state for sparse-B inheritance.

@@ -384,7 +384,7 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.activeChordSet = idx }
                                                    publish()
                                                },
-                                               clock: EuclidLiveClock(stepBeats: stepBeats, cols: Snap.cols, anchor: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, playing: d.effectivePlaying, swing: Double(swing), sceneStart: m.sceneStartBeat, beatsPerBar: meters.beatsPerBar),
+                                               clock: EuclidLiveClock(stepBeats: stepBeats, cols: Snap.cols, anchor: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, playing: d.effectivePlaying, swing: Double(swing), sceneStart: m.sceneStartBeat, sceneChords: m.sceneChords, beatsPerBar: meters.beatsPerBar),
                                                sceneTab: m.sceneTab, onSceneTap: { sceneTap($0) }, onSceneCapture: { sceneCapture($0) }, onSceneSwitch: { sceneSetSwitch($0) },
                                                onScenePlayheads: { sceneSetPlayheads($0) }, onSceneRevert: { sceneSetRevert($0) },
                                                onScenesPaused: { m.scenePaused = $0 },
@@ -1225,6 +1225,7 @@ struct FourfoldRootView: View {
             refreshSceneTab()
         }
         let start = au.uiSceneStartBeat(); if start != m.sceneStartBeat { m.sceneStartBeat = start }
+        let chords = au.uiSceneChords(); if chords != m.sceneChords { m.sceneChords = chords }
         let held = sceneHoldNow()
         m.sceneDirector.tokensAfter(au.sceneLastToken)
         let page = FourfoldSceneDirector.Page(active: m.sceneTab.active, edited: m.sceneEdited, held: held, settled: now - m.sceneRevAt >= 0.05, rev: rev, revertBars: m.sceneTab.revert, paused: m.scenePaused, landedToken: au.sceneLandedToken())
@@ -1281,7 +1282,7 @@ struct FourfoldRootView: View {
         euclideousOutputMutes = au.uiEuclideousOutputMutes(); emitterRatchets = au.uiEmitterRatchets(); emitterCCs = au.uiEmitterCCs()
         euclideousSourcePlan = au.uiEuclideousSourcePlan(); euclideousNoteSource = au.uiEuclideousNoteSource()
         euclideousChordSets = au.uiEuclideousChordSets()
-        m.sceneStartBeat = au.uiSceneStartBeat()
+        m.sceneStartBeat = au.uiSceneStartBeat(); m.sceneChords = au.uiSceneChords()
         publish()
         m.sceneEdited = au.uiSceneEdited(); refreshSceneTab()
     }
@@ -1501,10 +1502,11 @@ final class FourfoldModel: ObservableObject {
     // UNDO fixes (2026-10-25): what makes an edit an undo step — see `EuclideousEditGestures` / `EuclideousCheckpoint` in Models.swift. `historyEpoch` moves on every ↶ ↷, preset and replaced document, so the page can drop
     // anything that belonged to the document that was just left (the random session's baselines).
     var gestures = EuclideousEditGestures()
-    // SCENES (2026-12-17): only `sceneTab` and `sceneStartBeat` are drawn from, so only they publish.
+    // SCENES (2026-12-17): only `sceneTab`, `sceneStartBeat` and `sceneChords` are drawn from, so only they publish.
     var sceneDirector = FourfoldSceneDirector()
     @Published var sceneTab = FourfoldSceneTabState()
     @Published var sceneStartBeat = 0.0
+    @Published var sceneChords = FourfoldChordOrigins.zero
     var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, sceneCommitting = false
     var sceneTouches = 0, sceneScrubs = 0, sceneAuditions = 0, sceneDrumHolds: [Int: Bool] = [:]
     var checkpoint = EuclideousCheckpoint()

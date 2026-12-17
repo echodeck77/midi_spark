@@ -430,20 +430,24 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // a synchronous build on every main-thread edit.
     // MARK: SCENES (ferry 2026-12-17) — the audio unit's half: prepared landings, the start point, the revision
     /// What each prepared landing was, until it is committed or superseded (main thread).
-    private struct PreparedScene { var fields: FourfoldSceneFields; var slot: Int; var start: Double? }
+    private struct PreparedScene { var fields: FourfoldSceneFields; var slot: Int; var start: FourfoldSceneStart? }
     private var scenePrepared: [UInt64: PreparedScene] = [:]
     private(set) var sceneLastToken: UInt64 = 0          // the newest token handed out
     private var sceneCommitted: UInt64 = 0               // every snapshot from here on contains landings up to this one
-    private var sceneStart: (beat: Double, token: UInt64) = (0, 0)
+    /// Where the lanes and each chord grid count from, and the landing that set it.
+    private struct FourfoldSceneStart { var beat = 0.0, token: UInt64 = 0, chords = FourfoldChordOrigins.zero }
+    private var sceneStart = FourfoldSceneStart()
     private(set) var sceneRev: UInt32 = 0                // moves with every change that reaches the snapshot
     private var sceneHeld = false
     func setSceneHeld(_ h: Bool) { if h != sceneHeld { sceneHeld = h; kernel.setSceneLive(held: h, rev: sceneRev) } }
     func sceneLandedToken() -> UInt64 { kernel.sceneLandedToken() }
     /// The stored start point the lanes count from now (0 = none) — for the page's own schedule and playheads.
     func uiSceneStartBeat() -> Double {
-        if sceneStart.token > 0, kernel.sceneStartDeadToken() >= sceneStart.token { sceneStart = (0, 0); scheduleRebuild() }   // stopped, looped or sought: the render thread has already dropped it
+        if sceneStart.token > 0, kernel.sceneStartDeadToken() >= sceneStart.token { sceneStart = FourfoldSceneStart(); scheduleRebuild() }   // stopped, looped or sought: the render thread has already dropped it
         return sceneStart.beat
     }
+    /// …and where each chord grid counts from (read after `uiSceneStartBeat`, which drops a dead one).
+    func uiSceneChords() -> FourfoldChordOrigins { sceneStart.chords }
     func uiSceneTab() -> FourfoldSceneTabState { FourfoldSceneTabState(document: document) }
     func uiSceneDocument() -> PluginState { document }
     func uiSceneEdited() -> Bool { fourfoldSceneEdited(document: document) }
@@ -461,14 +465,20 @@ public class FourfoldAudioUnit: AUAudioUnit {
                                                                 locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: partSoloMask))
         let render = composeRenderDoc(doc, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
         let bar = fourfoldSceneStartBeat(landing: s.landingBeat, barBeats: restartBarBeats)          // amendment 1 §1.1: RESTART counts from the host bar line, wherever in the bar it lands
-        let start = restart ? (beat: bar, token: s.token) : sceneStart
-        let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: start.beat, sceneStartToken: start.token)
+        let start = restart ? FourfoldSceneStart(beat: bar, token: s.token, chords: sceneChordOrigins(for: s, doc: doc, bar: bar)) : sceneStart
+        let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: start.beat, sceneStartToken: start.token, sceneChords: start.chords)
         let fresh: UInt8 = restart ? 0x0F : fourfoldSceneFreshLanes(from: document.euclideousLinesResolved, to: doc.euclideousLinesResolved)
         sceneLastToken = max(sceneLastToken, s.token)
         let landed = sceneLandedToken()
         scenePrepared = scenePrepared.filter { $0.key >= landed }
-        scenePrepared[s.token] = PreparedScene(fields: fields, slot: s.slot, start: restart ? bar : nil)
+        scenePrepared[s.token] = PreparedScene(fields: fields, slot: s.slot, start: restart ? start : nil)
         store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh, countsFrom: restart ? bar : nil), keep: landed)
+    }
+    /// Amendment 2: where the chord grids count from after a RESTART landing — its bar line, or on from where they are (`fourfoldSceneKeepsChords`). `doc` is the document with the scene in it.
+    private func sceneChordOrigins(for s: FourfoldSceneDirector.Stage, doc: PluginState, bar: Double) -> FourfoldChordOrigins {
+        guard bar > 0, fourfoldSceneKeepsChords(document: document, loading: s.slot, revert: s.kind == .revert) else { return FourfoldChordOrigins(start: bar) }
+        _ = uiSceneStartBeat()                                                                        // a start point already dead is not carried on
+        return fourfoldSceneChordsCarried(from: document, to: doc, landing: s.landingBeat, barBeats: restartBarBeats, startBeat: sceneStart.beat, chords: sceneStart.chords)
     }
     func preparedScene(_ token: UInt64) -> FourfoldSceneFields? { scenePrepared[token]?.fields }
     /// The render thread has landed `token`: write it into the document. From the next snapshot on, the live box holds it. (The page publishes right after.)
@@ -476,7 +486,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         dispatchPrecondition(condition: .onQueue(.main))
         guard token > sceneCommitted else { return }
         if let p = scenePrepared[token] {
-            if let b = p.start { sceneStart = (b, token) }
+            if let b = p.start { sceneStart = b }
             editDocument { p.fields.apply(to: &$0); $0.fourfoldActiveScene = p.slot }
         }
         sceneCommitted = token
@@ -485,7 +495,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     /// The document was replaced whole (a preset, a host session): no prepared or playing landing belongs to it.
     private func resetSceneRuntime() {
-        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = (0, 0); scenePrepared = [:]
+        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]
         store.stage(nil)
     }
     /// A landing nobody's page has written down (the plug-in window is closed): put it in the document, so a save has what is playing. The sound already follows it; the page republishes when it opens.
@@ -494,7 +504,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let t = sceneLandedToken()
         guard t > sceneCommitted, let p = scenePrepared[t] else { sceneOrphan = 0; return }
         guard sceneOrphan == t else { sceneOrphan = t; return }               // one more turn of the timer: an open page gets there first
-        if let b = p.start { sceneStart = (b, t) }
+        if let b = p.start { sceneStart = b }
         scenePrepared[t] = nil
         document.fourfoldActiveScene = p.slot; p.fields.apply(to: &document)      // no republish: the staging chain is still the old page's, so the landed box goes on playing
     }
@@ -509,7 +519,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             self.snapshotGeneration &+= 1
             let doc = self.renderDoc()
             self.store.publish(SnapshotBuilder.build(from: doc, generation: self.snapshotGeneration, hues: self.snapHues(doc), restartBarBeats: self.restartBarBeats,
-                                                     sceneToken: self.sceneCommitted, sceneStartBeat: self.sceneStart.beat, sceneStartToken: self.sceneStart.token))
+                                                     sceneToken: self.sceneCommitted, sceneStartBeat: self.sceneStart.beat, sceneStartToken: self.sceneStart.token, sceneChords: self.sceneStart.chords))
         }
     }
     // The display hue (packed RGB) per machineID — so the render can tag emitted notes with their cell's machine (the

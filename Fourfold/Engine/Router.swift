@@ -209,6 +209,7 @@ final class Router {
     private(set) var sceneLandedToken: UInt64 = 0                  // the newest landing (the page polls it and writes the scene into the document)
     private(set) var sceneStartDeadToken: UInt64 = 0               // start points up to this landing are cleared (stop, loop, seek)
     private var sceneStartNow = 0.0                                // this window's start point in beats, 0 = none
+    private var sceneChordsNow = FourfoldChordOrigins.zero         // …and where each chord grid counts from (amendment 2)
     private var scenePrevEnd = 0.0, scenePrevValid = false
     private var sceneTickBefore = Double.infinity                  // this call leaves ticks from here on to the next one
     private var sceneTickFrom = -Double.infinity                   // this call starts here for `sceneFreshLanes`
@@ -2866,6 +2867,7 @@ final class Router {
         if !playing || (scenePrevValid && abs(beatPos - scenePrevEnd) > 1e-3) { sceneStartDeadToken = max(sceneStartDeadToken, box.sceneStartToken) }
         scenePrevValid = playing; scenePrevEnd = beatPos + sceneWindowBeats
         sceneStartNow = box.sceneStartBeat > 0 && box.sceneStartToken > sceneStartDeadToken ? box.sceneStartBeat : 0
+        sceneChordsNow = sceneStartNow > 0 ? box.sceneChords : .zero
         boxSerialNow = box.serial   // BUG HUNT 2026-12-12: which snapshot this window reads (the kept-count memo's key)
         if pendingReset { pendingReset = false; performReset() }   // deferred reset — runs on the render thread (no race with the control-thread reset())
         tickRamps(atSample: Int64(timestampSample))   // §7: advance any in-flight .parameterRamp before this window's over() reads
@@ -3586,7 +3588,8 @@ final class Router {
                 let cfg = grid == 1 ? p.chords2.advanceConfig : p.chordsAdvanceConfig
                 // RESETS V3 §1.6 / C-toggle: by default the grid reads the NO-ALL schedule so ALL never advances it (byte-identical when ALL is empty); a grid that HONOURS restarts reads the full schedule, so ALL's restarts count as LOOP / RIFF events.
                 let sched = sceneChordSchedule(p, grid)
-                return chordsAdvanceIsPlainTime(cfg) && sceneStartNow <= 0 ? -1 : chordColumn(cfg, beat: beat, schedule: sched, barBeats: beatsPerBar, start: sceneStartNow)
+                let o = sceneChordsNow[grid]
+                return chordsAdvanceIsPlainTime(cfg) && o.start <= 0 ? -1 : chordColumn(cfg, beat: beat, schedule: sched, barBeats: beatsPerBar, start: o)
             }
             func fillChordLayer(atBeat m: Double, grid: Int = 0) {
                 let col = chordAdvanceColumn(grid, beat: m)
@@ -3712,7 +3715,7 @@ final class Router {
                 // CHORDS PAGE §3.7: an advance grid's delayed column is `chordColumn` at (m − delay); plain-TIME keeps read.step (SLIP, a TIME-step roll, applies to plain-TIME only — a documented limit for advance grids).
                 let cfg = grid == 1 ? p.chords2.advanceConfig : p.chordsAdvanceConfig
                 let schedDel = sceneChordSchedule(p, grid)
-                let delayedCol = (!read.waiting && (!chordsAdvanceIsPlainTime(cfg) || sceneStartNow > 0)) ? chordColumn(cfg, beat: m - delayBeats, schedule: schedDel, barBeats: beatsPerBar, start: sceneStartNow) : -1
+                let delayedCol = (!read.waiting && (!chordsAdvanceIsPlainTime(cfg) || sceneChordsNow[grid].start > 0)) ? chordColumn(cfg, beat: m - delayBeats, schedule: schedDel, barBeats: beatsPerBar, start: sceneChordsNow[grid]) : -1
                 let chordKey = read.waiting ? euclideousCanonWaitingKey : (delayedCol >= 0 ? delayedCol : read.step)
                 if chordPoolStep == euclideousCanonDirtyKey && canonBufChord == chordKey && canonBufEntry == entry && canonBufMask == mask { return }   // the buffer already holds exactly this pool
                 mergeCanonStack(read, entry: entry, plan: lp, grid: grid, column: delayedCol)
