@@ -456,14 +456,15 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: doc.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: soloMask,
                                                                 locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: partSoloMask))
         let render = composeRenderDoc(doc, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
-        let start = restart ? (beat: s.landingBeat, token: s.token) : sceneStart
+        let bar = fourfoldSceneStartBeat(landing: s.landingBeat, barBeats: restartBarBeats)          // amendment 1 §1.1: RESTART counts from the host bar line, wherever in the bar it lands
+        let start = restart ? (beat: bar, token: s.token) : sceneStart
         let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: start.beat, sceneStartToken: start.token)
         let fresh: UInt8 = restart ? 0x0F : fourfoldSceneFreshLanes(from: document.euclideousLinesResolved, to: doc.euclideousLinesResolved)
         sceneLastToken = max(sceneLastToken, s.token)
         let landed = sceneLandedToken()
         scenePrepared = scenePrepared.filter { $0.key >= landed }
-        scenePrepared[s.token] = PreparedScene(fields: fields, slot: s.slot, start: restart ? s.landingBeat : nil)
-        store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh), keep: landed)
+        scenePrepared[s.token] = PreparedScene(fields: fields, slot: s.slot, start: restart ? bar : nil)
+        store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh, countsFrom: restart ? bar : nil), keep: landed)
     }
     func preparedScene(_ token: UInt64) -> FourfoldSceneFields? { scenePrepared[token]?.fields }
     /// The render thread has landed `token`: write it into the document. From the next snapshot on, the live box holds it. (The page publishes right after.)

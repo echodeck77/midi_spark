@@ -213,8 +213,11 @@ final class Router {
     private var sceneTickBefore = Double.infinity                  // this call leaves ticks from here on to the next one
     private var sceneTickFrom = -Double.infinity                   // this call starts here for `sceneFreshLanes`
     private var sceneFreshLanes: UInt8 = 0
+    private var sceneStepFrom = -Double.infinity                   // …and those lanes' count starts here (the line itself, or with RESTART mid-bar the bar line before it)
     private var sceneCarryFrom: Double? = nil                      // the line fell on the window's very end: the next window starts the scene there
 
+    /// A step that began before the landing: it plays only when it belongs to the scene's own count (RESTART mid-bar) and its hit falls at or after the landing.
+    @inline(__always) private func sceneStepIsOver(_ beat: Double, delay: Double) -> Bool { beat + 1e-9 < sceneTickFrom && (beat + 1e-9 < sceneStepFrom || beat + delay + 1e-9 < sceneTickFrom) }
     /// The schedule this window's lanes read: the one with the start point while it lives, the plain one otherwise.
     @inline(__always) private func sceneSchedule(_ p: SnapParams) -> EuclideousRestartScheduleSet? { sceneStartNow > 0 ? p.restartSchedule : (p.restartScheduleNoStart ?? p.restartSchedule) }
 
@@ -244,8 +247,8 @@ final class Router {
             return
         }
         guard playing, bps > 0, frameCount > 0, let staged else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
-        let (token, line, lateOK, wait, fresh) = staged._withUnsafeGuaranteedRef { s in
-            (s.token, s.landingBeat, s.lateOK, s.conditional && (FourfoldSceneLive.held(sceneLive) || FourfoldSceneLive.rev(sceneLive) != s.rev), s.freshLanes) }
+        let (token, line, lateOK, wait, fresh, stepFrom) = staged._withUnsafeGuaranteedRef { s in
+            (s.token, s.landingBeat, s.lateOK, s.conditional && (FourfoldSceneLive.held(sceneLive) || FourfoldSceneLive.rev(sceneLive) != s.rev), s.freshLanes, min(s.countsFrom, s.landingBeat)) }
         guard token > sceneLandedToken, token > liveBox.sceneToken, !wait else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
         let S = box.stepBeats, a = min(75, max(50, box.swing)) / 50.0
         let real = realOf(line, stepBeats: S, a: a), end = beatPos + Double(frameCount) * bps
@@ -257,7 +260,7 @@ final class Router {
             run(box, from: 0, frames: n, first: true, &diag)
             sceneTickBefore = .infinity
         }
-        sceneLanded = staged; sceneLandedToken = token; sceneFreshLanes = fresh
+        sceneLanded = staged; sceneLandedToken = token; sceneFreshLanes = fresh; sceneStepFrom = stepFrom
         for i in 0..<4 where fresh & (UInt8(1) << UInt8(i)) != 0 { lastTick[Snap.euclideousRow * Router.tickDedupSlotsPerRow + i] = Int64.min }
         guard n < frameCount else { sceneCarryFrom = line; return }
         sceneTickFrom = line
@@ -2651,7 +2654,7 @@ final class Router {
                 let mTickBeat = Double(tick) * sub   // LOCAL beat — feeds body() for note-selection only, never scheduling
                 let mTickBeatReal = mTickBeat
                 if mTickBeatReal + 1e-9 >= sceneTickBefore { continue }   // SCENES: the line's own tick belongs to the scene
-                if sceneFreshLanes != 0, mTickBeatReal + 1e-9 < sceneTickFrom, sceneFreshLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 { lastTick[dedupSlot] = tick; continue }   // …and a step that began before it is not the scene's
+                if sceneFreshLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0, sceneStepIsOver(mTickBeatReal, delay: strikeDelaySteps(tick) * sub) { lastTick[dedupSlot] = tick; continue }   // …and a step that began before it is not the scene's
                 if mTickBeatReal + 1e-9 < tickFrom || mTickBeatReal + 1e-9 >= tickBefore { continue }   // LANE LOCK: before the dedup, so the other segment still gets this tick
                 let delayBeats = strikeDelaySteps(tick) * sub
                 if delayBeats > 0 && mTickBeatReal + delayBeats > mEnd + 1e-9 { continue }   // RHYTHM POLISH: its strike falls in a later window — leave `lastTick` alone so that window fires it
@@ -2721,7 +2724,7 @@ final class Router {
                 // §2.2 ORDER: the CONTENT step the time-slot plays — FWD k, else the REV/BOUNCE/SHUFFLE remap (euclideousFillSourceStep returns the absolute lane step j0+index; FWD / >cap ⇒ k, byte-identical).
                 let contentK = run.active ? euclideousFillSourceStep(region!, origin: o, sub: sub, count: N, slot: Int(k - j0), shuffle: region!.order == .shuffle ? euclideousFillShufBuf : nil) : k
                 let tick = contentK + originHostTick
-                if hostBeat + 1e-9 >= sceneTickBefore || (sceneFreshLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 && hostBeat + 1e-9 < sceneTickFrom) { continue }   // SCENES
+                if hostBeat + 1e-9 >= sceneTickBefore || (sceneFreshLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 && sceneStepIsOver(hostBeat, delay: strikeDelaySteps(tick) * slotLen)) { continue }   // SCENES
                 if hostBeat + 1e-9 < tickFrom || hostBeat + 1e-9 >= tickBefore { continue }   // LANE LOCK split segment
                 let delayBeats = strikeDelaySteps(tick) * slotLen
                 if delayBeats > 0 && hostBeat + delayBeats > mEnd + 1e-9 { continue }

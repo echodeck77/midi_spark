@@ -712,7 +712,10 @@ final class FourfoldStagedScene {
     let rev: UInt32
     /// Bit i: lane i counts its steps afresh from the line (RESTART, or its step length changes), so the old step numbers mean nothing.
     let freshLanes: UInt8
-    init(token: UInt64, box: SnapshotBox, landingBeat: Double, lateOK: Bool, conditional: Bool, rev: UInt32, freshLanes: UInt8) {
+    /// Amendment 1 §1.2: the beat those lanes count from, when it is before the line (NOW with RESTART, mid-bar: the host bar line). A step from here on is the scene's even if it began before the landing, and its hit plays if it falls at or after it.
+    let countsFrom: Double
+    init(token: UInt64, box: SnapshotBox, landingBeat: Double, lateOK: Bool, conditional: Bool, rev: UInt32, freshLanes: UInt8, countsFrom: Double? = nil) {
+        self.countsFrom = countsFrom ?? landingBeat
         self.token = token; self.box = box; self.landingBeat = landingBeat; self.lateOK = lateOK; self.conditional = conditional; self.rev = rev; self.freshLanes = freshLanes
     }
 }

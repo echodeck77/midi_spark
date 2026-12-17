@@ -110,6 +110,56 @@ final class FourfoldScenesRouterTests: XCTestCase {
         XCTAssertTrue(ons(h, cable: 2).allSatisfy { $0.sample >= Int64(12 * samplesPerBeat) })
     }
 
+    // MARK: amendment 1
+    /// Everything a run of BAR loads and reverts emits, as one number per document: RESTART from the line, with the steps counted afresh.
+    private func barLandings(_ d: PluginState, frames: Int) -> UInt64 {
+        let h = Harness(HardeningCorpus.box(for: d, sameNoteGuard: false))
+        for (k, line) in [4.0, 8, 12, 20].enumerated() {
+            let t = UInt64(k + 1), box = HardeningCorpus.box(for: d, sameNoteGuard: false, sceneToken: t, sceneStartBeat: line, sceneStartToken: t)
+            h.store.stage(staged(box, token: t, at: line, conditional: k % 2 == 1, fresh: 0x0F)); play(h, to: line + 1.5, frames: frames)
+            XCTAssertEqual(h.kernel.sceneLandedToken(), t); h.publish(box)
+        }
+        play(h, to: 26, frames: frames)
+        var f: UInt64 = 0xcbf2_9ce4_8422_2325
+        for e in h.events { for v in [UInt64(bitPattern: e.sample), UInt64(e.cable), UInt64(e.b0), UInt64(e.b1), UInt64(e.b2)] { f = (f ^ v) &* 0x100_0000_01b3 } }
+        return f
+    }
+    /// Test 2: a load or a revert on a bar line plays what the first build played (fingerprints taken from it). Lanes that play no chords: the chord grids restart since §2.3.
+    func testLandingsOnABarLineAreTheFirstBuilds() {
+        let docs = [plain(out: 2, steps: 7, hits: 4), plain(out: 15, steps: 3, hits: 2, rates: [.r1_8d, .r1_16t, .r1_4d, .r1_32])]
+        let got = docs.flatMap { d in [512, 500].map { String(barLandings(d, frames: $0), radix: 16) } }
+        XCTAssertEqual(got, ["b95fe055a67c3c9d", "2513f6aa05f61395", "251f37e1ab0ab7d9", "1facfa7b0de78f41"])
+    }
+    /// Test 1: NOW with RESTART, mid-bar. From the landing on, the scene plays what the same scene plays when it lands on the bar line before it; nothing of it is heard earlier.
+    func testNowWithRestartCountsFromTheHostBarLine() {
+        XCTAssertEqual(fourfoldSceneStartBeat(landing: 9.5, barBeats: 4), 8); XCTAssertEqual(fourfoldSceneStartBeat(landing: 12, barBeats: 4), 12); XCTAssertEqual(fourfoldSceneStartBeat(landing: 3.9, barBeats: 4), 0)
+        var chains = plain(out: 2, steps: 7, hits: 4)
+        chains.euclideousLines![0].restartRhythmBars = [2, 1]; chains.euclideousLines![1].restartMelodyPasses = [2]; chains.euclideousAllChain = [3]
+        var late = plain(out: 2, steps: 5, hits: 3)                          // hits that sound inside their step, not on it
+        for i in 0..<4 { late.euclideousLines![i].offsetFraction = 0.45 }
+        for (name, d) in [("plain", plain(out: 2, steps: 7, hits: 4)), ("chains", chains), ("late hits", late), ("dotted", plain(out: 2, steps: 5, hits: 3, rates: [.r1_8d, .r1_16t, .r1_4d, .r1_32]))] {
+            for bpb in [3.0, 4, 7] {
+                for into in [0.25, 1.5, min(3.9, bpb - 0.1)] {
+                    for (bar, frames) in [(0.0, 512), (2, 512), (3, 500)] {
+                        let line = bar * bpb, land = line + into, start = fourfoldSceneStartBeat(landing: land, barBeats: bpb)
+                        XCTAssertEqual(start, line)
+                        func run(landing: Double) -> Harness {
+                            let h = Harness(HardeningCorpus.box(for: plain(out: 1), sameNoteGuard: false, barBeats: bpb)); h.bpb = bpb
+                            let box = HardeningCorpus.box(for: d, sameNoteGuard: false, sceneToken: 1, sceneStartBeat: start, sceneStartToken: 1, barBeats: bpb)
+                            h.store.stage(FourfoldStagedScene(token: 1, box: box, landingBeat: landing, lateOK: true, conditional: false, rev: 0, freshLanes: 0x0F, countsFrom: start))
+                            play(h, to: landing + 0.1, frames: frames); XCTAssertEqual(h.kernel.sceneLandedToken(), 1); h.publish(box); play(h, to: line + 5 * bpb, frames: frames)
+                            return h
+                        }
+                        let now = run(landing: land), ref = run(landing: line), at = Int64(land * samplesPerBeat), what = "\(name), \(bpb)-beat bars, \(into) into bar \(Int(bar) + 1)"
+                        let a = ons(ref, cable: 2).filter { $0.sample >= at - 1 }, b = ons(now, cable: 2)
+                        XCTAssertFalse(a.isEmpty, what); XCTAssertFalse(b.contains { $0.sample < at - 1 }, "\(what): a hit from before the landing")
+                        same(a, b, what)
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: 6 — playheads
     /// RESTART on a bar line: from the line the lanes play exactly what they play from beat 0.
     func testRestartPlaysTheSceneFromItsFirstStep() {
