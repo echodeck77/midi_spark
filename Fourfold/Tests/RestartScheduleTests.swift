@@ -761,7 +761,7 @@ final class RestartScheduleTests: XCTestCase {
         XCTAssertEqual(16.0.truncatingRemainder(dividingBy: p), 0, accuracy: 1e-6, "the period \(p) divides the ALL total (16 beats)")
     }
 
-    /// §1.6: the chord grid is insulated from ALL — the Router hands it `restartScheduleNoAll`, so ALL's restarts never advance it. A grid on LOOP of a FREE lane advances on that lane's LAPS (no-ALL), not the ALL beats; the two schedules give different columns, so reading the no-ALL one is what insulates.
+    /// §1.6: the chord grid is insulated from ALL — `chordsScheduleAsk` hands it a schedule without ALL, so ALL's restarts never advance it. A grid on LOOP of a FREE lane advances on that lane's LAPS (no-ALL), not the ALL beats; the two schedules give different columns, so reading the no-ALL one is what insulates.
     func testChordGridReadsTheNoAllScheduleSoAllDoesNotAdvanceIt() {
         let lines = four(line(hits: 3, steps: 8))                                   // lane 1 free: a loop every bar (lap 4 beats)
         let allSched = setFor(lines, all: [4]), noAll = setFor(lines, all: [])

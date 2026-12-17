@@ -34,10 +34,14 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private(set) var restartBarBeats = 4.0
     /// §4.6: the main thread keeps a windowed (non-periodic) restart schedule at least 16 bars ahead of the playhead — it simulates the next block of 1024 bars and republishes. Called from the page's slow poll while the transport runs.
     func extendRestartScheduleIfNeeded(playheadBeat: Double) {
-        guard Snap.euclideousRow < store.acquire().cells.count, let set = store.acquire().cells[Snap.euclideousRow].procs.first?.restartSchedule, set.windowed else { return }
-        guard playheadBeat + 64 * set.barBeats > set.coveredUntil else { return }   // start well before the 16-bar floor: a block takes tens of milliseconds
-        let bars = Int((max(0, playheadBeat) / set.barBeats).rounded(.up)) + 1024
-        if EuclideousRestartScheduleMemo.shared.extend(set, untilBars: bars) { scheduleRebuild() }
+        guard Snap.euclideousRow < store.acquire().cells.count, let p = store.acquire().cells[Snap.euclideousRow].procs.first else { return }
+        var grew = false
+        for case let set? in [p.restartSchedule, p.chordSchedule1, p.chordSchedule2] where set.windowed {
+            guard playheadBeat + 64 * set.barBeats > set.coveredUntil else { continue }   // start well before the 16-bar floor: a block takes tens of milliseconds
+            let bars = Int((max(0, playheadBeat) / set.barBeats).rounded(.up)) + 1024
+            if EuclideousRestartScheduleMemo.shared.extend(set, untilBars: bars) { grew = true }
+        }
+        if grew { scheduleRebuild() }
     }
     func setRestartBarBeats(_ v: Double) {
         guard v > 0, abs(v - restartBarBeats) > 1e-9 else { return }

@@ -157,6 +157,8 @@ struct EuclideousScheduleInputs: Hashable {
     var allChain: [UInt8] = []
     /// SCENES §2.6: the stored start point in beats (0 = none). It is one extra ALL reset at that beat with nothing before it: every lane starts at its first step at or after it, with every count at zero; chains that count bars count from the host bar line at or before it.
     var startBeat: Double = 0
+    /// Bit i: a chord grid counts lane i's RIFF completions (ADVANCE / RESTART RIFF), so the lane is simulated even when nothing in it restarts. 0 for the lanes' own schedule.
+    var riffLanes: UInt8 = 0
 }
 
 /// A lane's input from the lines: the pattern the engine ACTUALLY plays (a COPY / FILL follower reads the source's, in tick space when it has timing), its riff cycle, and its restart settings (a borrowing lane reads the SOURCE's
@@ -196,13 +198,13 @@ func euclideousScheduleLaneInput(lane: Int, lines: [EuclidLine], defaultRateBeat
     inp.withRhythm = s.withRhythm   // RESTART UNITS FIX 1: WITH RHYTHM follows the lane's LOOP (its rhythm restarts when the chain is active, else its pass starts), so it no longer needs the rhythm chain
     return inp
 }
-func euclideousScheduleInputs(lines: [EuclidLine], barBeats: Double, defaultRateBeats: Double, riffColumns: Int, allChain: [UInt8] = [], startBeat: Double = 0) -> EuclideousScheduleInputs {
+func euclideousScheduleInputs(lines: [EuclidLine], barBeats: Double, defaultRateBeats: Double, riffColumns: Int, allChain: [UInt8] = [], startBeat: Double = 0, riffLanes: UInt8 = 0) -> EuclideousScheduleInputs {
     var out: [EuclideousScheduleLaneInput] = []
     for i in 0..<min(4, lines.count) {
         out.append(euclideousScheduleLaneInput(lane: i, lines: lines, defaultRateBeats: defaultRateBeats, riffColumns: riffColumns)
                    ?? EuclideousScheduleLaneInput(sub: max(1e-6, defaultRateBeats), rawHit: [false, false]))
     }
-    return EuclideousScheduleInputs(lanes: out, barBeats: max(1e-6, barBeats), allChain: allChain, startBeat: max(0, startBeat))
+    return EuclideousScheduleInputs(lanes: out, barBeats: max(1e-6, barBeats), allChain: allChain, startBeat: max(0, startBeat), riffLanes: riffLanes)
 }
 /// Lanes whose restarts the simulation cannot own: a lane engaged in an ANSWER cycle or trade plays a DIFFERENT effective line in phase B (a runtime latch no pure simulation has), so the Router keeps the closed forms for it.
 func euclideousScheduleEngagedLanes(lines: [EuclidLine]) -> UInt8 {
@@ -256,6 +258,8 @@ final class EuclideousLaneScheduleData {
     /// Non-periodic: the tables are complete for beats below this (the main thread extends it ahead of the playhead); periodic: +∞.
     let coveredUntil: Double
     let rhythmRestarts: Bool, melodyRestarts: Bool, melodyEveryPass: Bool
+    /// The lane's LOOPS are its rhythm restarts (its own chain, or ALL). Under a SCENES start point alone the lane only has an origin (`rhythmRestarts` is true, so the readers use the table): its loops are still its passes, counted from there.
+    let loopsAreRestarts: Bool
     /// Can the closed-form reference functions express this lane's restarts (RHYTHM BAR, MELODY own PASS, no WITH RHYTHM)? Anything else only the schedule knows.
     let closedFormExpressible: Bool
     let id: Int
@@ -266,7 +270,8 @@ final class EuclideousLaneScheduleData {
          rBeat: [Double], rTick: [Int64], rPass: [Int64], rHits: [Int64], mBeat: [Double], mTick: [Int64], mHits: [Int64], fBeat: [Double],
          prefixEnd: Double, period: Double, dPass: Int64, dHits: Int64, dTick: Int64, dRiff: Int64, rPeriodStart: Int, mPeriodStart: Int, fPeriodStart: Int,
          coveredUntil: Double, rhythmRestarts: Bool, melodyRestarts: Bool, melodyEveryPass: Bool, closedFormExpressible: Bool = true, hitsViaClosedForm: Bool = true, closedRhythm: EuclideousRestartChain = .free,
-         pickShape: EuclideousDrumPickShape? = nil) {
+         pickShape: EuclideousDrumPickShape? = nil, loopsAreRestarts: Bool? = nil) {
+        self.loopsAreRestarts = loopsAreRestarts ?? rhythmRestarts
         self.sub = sub; self.cycleLen = cycleLen; self.lapBeats = Double(cycleLen) * sub; self.barBeats = barBeats
         var pre = [Int32](repeating: 0, count: cycleLen + 1)
         for r in 0..<cycleLen { pre[r + 1] = pre[r] + (r < rawHit.count && rawHit[r] ? 1 : 0) }
@@ -528,24 +533,26 @@ struct EuclideousLaneSchedule: Equatable {
 extension EuclideousLaneSchedule {
     /// Is `beat` a loop of this lane (§1.1)? Beat 0 is the start, not a loop. Answers `false` beyond a non-periodic window (the caller falls back as it does for every reader).
     func isLoop(at beat: Double) -> Bool {
-        guard beat.isFinite, beat > schedEps, covers(beat) else { return false }
-        let restartAtB = data.rhythmRestarts && abs(rhythmRecord(atOrBefore: beat).beat - beat) <= schedEps
+        guard beat.isFinite, beat > loopOrigin + schedEps, covers(beat) else { return false }
+        let restartAtB = data.loopsAreRestarts && abs(rhythmRecord(atOrBefore: beat).beat - beat) <= schedEps
         var passStartAtB = false
-        if !data.rhythmRestarts, data.lapBeats > 0 {
+        if !data.loopsAreRestarts, data.lapBeats > 0 {
             let q = passIndex(beat: beat)
             passStartAtB = abs(passStart(q) - beat) <= schedEps || abs(passStart(q + 1) - beat) <= schedEps   // a start AT `beat` may floor to the pass before it by float noise
         }
-        return euclideousIsLoop(rhythmActive: data.rhythmRestarts, rhythmRestartAtB: restartAtB, passStartAtB: passStartAtB)
+        return euclideousIsLoop(rhythmActive: data.loopsAreRestarts, rhythmRestartAtB: restartAtB, passStartAtB: passStartAtB)
     }
     /// How many loops this lane has had in (0, beat] — a loop AT `beat` counts (ε 1e-9). Rhythm restarts (less beat 0's implicit one) while the chain is active, whole laps otherwise.
     func loopCount(atOrBefore beat: Double) -> Int64 {
         guard beat.isFinite else { return 0 }
-        if data.rhythmRestarts { return max(0, rhythmRestartCount(atOrBefore: beat) - 1) }
+        if data.loopsAreRestarts { return max(0, rhythmRestartCount(atOrBefore: beat) - 1) }
         guard data.lapBeats > 0 else { return 0 }
-        return max(0, Int64(((beat + schedEps) / data.lapBeats).rounded(.down)))
+        return max(0, Int64(((beat - loopOrigin + schedEps) / data.lapBeats).rounded(.down)))
     }
     /// The beat of the `k`-th loop (k ≥ 1): the k-th rhythm restart while the chain is active, pass `k`'s start otherwise.
-    func loopBeat(_ k: Int64) -> Double { data.rhythmRestarts ? rhythmRestartBeat(k) : passStart(k) }
+    func loopBeat(_ k: Int64) -> Double { data.loopsAreRestarts ? rhythmRestartBeat(k) : passStart(k) }
+    /// Where the lane's loops are counted from: beat 0, or its origin under a start point.
+    private var loopOrigin: Double { data.rBeat.first ?? 0 }
 }
 
 /// RESETS V2 draft 3 §3: a lane's RESOLVE period in host bars — `periodBars` = P, the bars after which the lane's own joint state AND the joint state of every lane it reads (transitively, DIRECTED) realign at a bar line and its timing
@@ -937,7 +944,7 @@ final class EuclideousScheduleSim {
                                           rhythmRestarts: inp.rhythmActive || allActive || started, melodyRestarts: inp.melodyRestarts || allActive || started,
                                           melodyEveryPass: inp.melodyActive && inp.melodyUnit == .pass && inp.melodySource == globalLanes[local] && inp.melodyLinks == [1],
                                           closedFormExpressible: inp.closedFormExpressible(ownLane: globalLanes[local]) && !allActive && !started,   // RESETS V3 §1.7: ALL forces every lane onto the schedule (so its restarts reach the Router + the readers consult the tables)
-                                          hitsViaClosedForm: s.viaClosedForm, closedRhythm: s.closedRhythm, pickShape: inp.pickShape)
+                                          hitsViaClosedForm: s.viaClosedForm, closedRhythm: s.closedRhythm, pickShape: inp.pickShape, loopsAreRestarts: inp.rhythmActive || allActive)
     }
 }
 
@@ -962,7 +969,7 @@ private func scheduleComponents(_ lanes: [EuclideousScheduleLaneInput]) -> [[Int
 func euclideousBuildRestartScheduleSet(_ inputs: EuclideousScheduleInputs, engagedMask: UInt8 = 0, maxBars: Int = 1024, detectPeriod: Bool = true) -> EuclideousRestartScheduleSet {
     var comps: [(lanes: [Int], sim: EuclideousScheduleSim?)] = []
     for comp in scheduleComponents(inputs.lanes) {
-        let any = !inputs.allChain.isEmpty || inputs.startBeat > 0 || comp.contains { inputs.lanes[$0].rhythmActive || inputs.lanes[$0].melodyRestarts }   // every lane with a restart is simulated; ALL (RESETS V3) restarts every lane, so every component is simulated when it is set
+        let any = !inputs.allChain.isEmpty || inputs.startBeat > 0 || comp.contains { inputs.lanes[$0].rhythmActive || inputs.lanes[$0].melodyRestarts || inputs.riffLanes & (UInt8(1) << UInt8($0)) != 0 }   // every lane with a restart is simulated; ALL (RESETS V3) restarts every lane, so every component is simulated when it is set
         if any {
             let sim = EuclideousScheduleSim(globalLanes: comp, inputs: comp.map { inputs.lanes[$0] }, barBeats: inputs.barBeats, detectPeriod: detectPeriod, allChain: inputs.allChain, startBeat: inputs.startBeat)
             sim.run(untilBars: maxBars + Int(fourfoldSceneStartBar(inputs.startBeat, barBeats: inputs.barBeats)))
@@ -1067,7 +1074,7 @@ final class EuclideousRestartScheduleMemo {
         lock.lock(); defer { lock.unlock() }
         if let e = entries.first(where: { $0.0 == inputs && $0.1 == engagedMask }) { return e.2 }
         entries.insert((inputs, engagedMask, s), at: 0)
-        if entries.count > 12 { entries.removeLast() }   // SCENES: a start point keeps up to three sets in play, and a prepared landing three more
+        if entries.count > 16 { entries.removeLast() }   // the lanes' set and a chord grid's, with and without a SCENES start point, and as many again for a prepared landing
         return s
     }
 }
@@ -1077,13 +1084,13 @@ final class EuclideousScheduleHolder {
     private var lines: [EuclidLine] = []
     private var bar = 0.0, rate = 0.0, cols = 0, memoVersion = -1
     private var allC: [UInt8] = []
-    private var start = 0.0
+    private var start = 0.0, riff: UInt8 = 0
     private var cached: EuclideousRestartScheduleSet?
-    func set(lines l: [EuclidLine], barBeats: Double, defaultRateBeats: Double, riffColumns: Int, allChain: [UInt8] = [], startBeat: Double = 0) -> EuclideousRestartScheduleSet {
+    func set(lines l: [EuclidLine], barBeats: Double, defaultRateBeats: Double, riffColumns: Int, allChain: [UInt8] = [], startBeat: Double = 0, riffLanes: UInt8 = 0) -> EuclideousRestartScheduleSet {
         let v = EuclideousRestartScheduleMemo.shared.version
-        if let c = cached, bar == barBeats, rate == defaultRateBeats, cols == riffColumns, memoVersion == v, allC == allChain, start == startBeat, lines == l { return c }
-        let s = euclideousRestartScheduleSet(lines: l, barBeats: barBeats, defaultRateBeats: defaultRateBeats, riffColumns: riffColumns, allChain: allChain, startBeat: startBeat)
-        start = startBeat; lines = l; bar = barBeats; rate = defaultRateBeats; cols = riffColumns; allC = allChain; memoVersion = EuclideousRestartScheduleMemo.shared.version; cached = s
+        if let c = cached, bar == barBeats, rate == defaultRateBeats, cols == riffColumns, memoVersion == v, allC == allChain, start == startBeat, riff == riffLanes, lines == l { return c }
+        let s = euclideousRestartScheduleSet(lines: l, barBeats: barBeats, defaultRateBeats: defaultRateBeats, riffColumns: riffColumns, allChain: allChain, startBeat: startBeat, riffLanes: riffLanes)
+        start = startBeat; riff = riffLanes; lines = l; bar = barBeats; rate = defaultRateBeats; cols = riffColumns; allC = allChain; memoVersion = EuclideousRestartScheduleMemo.shared.version; cached = s
         return s
     }
 }
@@ -1095,7 +1102,7 @@ extension EuclideousRestartScheduleMemo {
         return true
     }
 }
-func euclideousRestartScheduleSet(lines: [EuclidLine], barBeats: Double, defaultRateBeats: Double, riffColumns: Int, allChain: [UInt8] = [], startBeat: Double = 0) -> EuclideousRestartScheduleSet {
-    EuclideousRestartScheduleMemo.shared.set(euclideousScheduleInputs(lines: lines, barBeats: barBeats, defaultRateBeats: defaultRateBeats, riffColumns: riffColumns, allChain: allChain, startBeat: startBeat),
+func euclideousRestartScheduleSet(lines: [EuclidLine], barBeats: Double, defaultRateBeats: Double, riffColumns: Int, allChain: [UInt8] = [], startBeat: Double = 0, riffLanes: UInt8 = 0) -> EuclideousRestartScheduleSet {
+    EuclideousRestartScheduleMemo.shared.set(euclideousScheduleInputs(lines: lines, barBeats: barBeats, defaultRateBeats: defaultRateBeats, riffColumns: riffColumns, allChain: allChain, startBeat: startBeat, riffLanes: riffLanes),
                                              engagedMask: euclideousScheduleEngagedLanes(lines: lines))
 }

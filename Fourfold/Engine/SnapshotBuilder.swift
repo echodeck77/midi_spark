@@ -151,14 +151,10 @@ enum SnapshotBuilder {
                     sc.procs[0].restartSchedule = euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
                                                                               riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8,
                                                                               allChain: doc.allChainResolved, startBeat: sceneStartBeat)   // RESETS V3 §1.7: ALL folds into the schedule (empty ⇒ byte-identical)
-                    // RESETS V3 §1.6: the chord grid reads a NO-ALL schedule so ALL never advances it. When ALL is empty it IS the schedule above (same memo entry — no second build); set ⇒ one extra main-thread build.
-                    // SCENES §2.6/§2.7: with a start point in force, the schedule without it rides along (the chord grids' full schedule, and the lanes' own once the start point dies). No start point ⇒ no second build.
+                    // SCENES §2.6/§2.7: with a start point in force, the schedule without it rides along (the lanes' own once the start point dies). No start point ⇒ no second build.
                     sc.procs[0].restartScheduleNoStart = sceneStartBeat <= 0 ? nil
                         : euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
                                                        riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: doc.allChainResolved)
-                    sc.procs[0].restartScheduleNoAll = doc.allChainResolved.isEmpty ? (sc.procs[0].restartScheduleNoStart ?? sc.procs[0].restartSchedule)
-                        : euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
-                                                       riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: [])
                     sc.procs[0].euclideousGateGrid = euclideousVelocityGridSnap(doc.gateGridResolved)   // GATE TAB §1.1
                     sc.procs[0].euclideousMinNoteMs = doc.minNoteMsResolved   // GATE TAB §1.5
                     sc.procs[0].euclideousVelocityGrid = euclideousVelocityGridSnap(doc.velocityGridResolved)   // VELOCITY GRID §2.1: the session velocity grid, page-level like the ALL chain
@@ -218,6 +214,13 @@ enum SnapshotBuilder {
                     sc.procs[0].chordsRestartLane = chordCfg.restartLaneResolved
                     sc.procs[0].chordsRestartEvery = chordCfg.restartEveryResolved
                     sc.procs[0].chordsHonourRestarts = chordCfg.honourRestartsResolved   // RESETS V3 C-toggle: grid 1 honours ALL's restarts when on (default off ⇒ insulated)
+                    // The schedule each grid counts LOOP / RIFF events in (memoised: most often the lanes' own entry); nil for a grid that counts none.
+                    func chordSchedule(_ g: MachineParams) -> EuclideousRestartScheduleSet? {
+                        chordsScheduleAsk(g.chordsAdvanceConfig, honourRestarts: g.honourRestartsResolved, allChain: doc.allChainResolved).map {
+                            euclideousRestartScheduleSet(lines: sc.procs[0].euclidLines, barBeats: restartBarBeats, defaultRateBeats: sc.procs[0].euclidRateBeats,
+                                                         riffColumns: doc.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8, allChain: $0.allChain, riffLanes: $0.riffLanes) }
+                    }
+                    sc.procs[0].chordSchedule1 = chordSchedule(chordCfg); sc.procs[0].chordSchedule2 = chordSchedule(chordSets[1])
                     let chord2 = chordSets[1]
                     let steps2 = chord2.chordsStepsResolved
                     sc.procs[0].chords2 = ChordGridSnap(degrees: chord2.chordsDegreesResolved(steps: steps2), voicing: chord2.chordsVoicingResolved, spread: chord2.chordsSpreadResolved,

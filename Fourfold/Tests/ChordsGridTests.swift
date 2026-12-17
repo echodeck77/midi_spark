@@ -591,6 +591,27 @@ final class ChordColumnScheduleTests: XCTestCase {
         XCTAssertTrue(rest); XCTAssertEqual(nm, "\u{2013}", "a REST next column shows the en-dash (token prefixes '› ')")
     }
 
+    /// A grid on ADVANCE / RESTART RIFF of a lane with no resets and no ALL: the lane is simulated for the grid, so it moves (until 2026-12-17 it stayed on its first chord).
+    func testARiffGridFollowsALaneWithNoResets() {
+        var l = mkLine(hits: 3, steps: 8); l.riffLength = 6                    // 3 hits a bar, 6 notes: a riff every 2 bars (8 beats)
+        let lines = [l, mkLine(hits: 1, steps: 8), mkLine(hits: 1, steps: 8), mkLine(hits: 1, steps: 8)]
+        func set(_ c: ChordsAdvanceConfig, honour: Bool = false, all: [UInt8] = []) -> EuclideousRestartScheduleSet? {
+            chordsScheduleAsk(c, honourRestarts: honour, allChain: all).map { euclideousRestartScheduleSet(lines: lines, barBeats: 4, defaultRateBeats: 0.25, riffColumns: 8, allChain: $0.allChain, riffLanes: $0.riffLanes) }
+        }
+        let adv = cfg(adv: .riff), s = set(adv)!
+        var last = -1, changes: [Double] = []
+        for k in 0..<(64 * 8) { let b = Double(k) / 8, c = chordColumn(adv, beat: b, schedule: s, barBeats: 4); if c != last { changes.append(b); last = c } }
+        XCTAssertEqual(changes.count, 9, "the start, and eight riffs of 8 beats (each is over when its last hit's step is): \(changes)")
+        XCTAssertTrue(zip(changes.dropFirst(), changes.dropFirst(2)).allSatisfy { abs($1 - $0 - 8) < 1e-9 }, "\(changes)")
+        XCTAssertEqual(chordColumn(adv, beat: 8 * 4000 + 4, schedule: s, barBeats: 4), 4000 % 8, "and far into a song")
+        let rst = cfg(rate: 1, restartOn: true, rUnit: .riff, rEvery: 1)
+        XCTAssertEqual([0, 7, 15.9, 16, 17].map { chordColumn(rst, beat: $0, schedule: set(rst), barBeats: 4) }.last, 1, "RESTART RIFF goes back to the first chord")
+        XCTAssertNil(set(cfg()), "a TIME grid counts nothing"); XCTAssertNil(set(cfg(restartOn: true, rUnit: .bar)))
+        XCTAssertEqual(chordsScheduleAsk(adv, honourRestarts: false, allChain: [4]), ChordsScheduleAsk(allChain: [], riffLanes: 1)); XCTAssertEqual(chordsScheduleAsk(adv, honourRestarts: true, allChain: [4])?.allChain, [4])
+        // the lanes' own readers see no difference: a lane simulated only for a grid still restarts nothing
+        XCTAssertFalse(s.lane(0)!.rhythmRestarts); XCTAssertFalse(s.lane(0)!.melodyRestarts)
+    }
+
     // §3.6: the new rhythm-restart accessors match a brute-force walk of `nextRhythmRestart` (beat 0 included).
     func testRhythmRestartAccessorsMatchABruteForceWalk() {
         var l = mkLine(hits: 3, steps: 7); l.restartRhythmBars = [1]; l.restartRhythmUnit = .bar    // restart every bar (4 beats)

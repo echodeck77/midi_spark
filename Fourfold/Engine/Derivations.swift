@@ -754,6 +754,18 @@ struct ChordsAdvanceConfig: Equatable {
     var restartOn: Bool, restartUnit: ChordsRestartUnit, restartLane: Int, restartEvery: Int
 }
 
+/// Which schedule a chord grid counts LOOP / RIFF events in — ONE answer for the snapshot builder and the page. nil: the grid reads none (TIME, and RESTART off or BAR). ALL counts only when the grid HONOURS RESTARTS (RESETS V3 §1.6), and a lane whose riffs are
+/// counted is named in `riffLanes`, so it is simulated although nothing in it restarts (until 2026-12-17 such a grid never moved).
+struct ChordsScheduleAsk: Equatable { var allChain: [UInt8]; var riffLanes: UInt8 }
+func chordsScheduleAsk(_ p: ChordsAdvanceConfig, honourRestarts: Bool, allChain: [UInt8]) -> ChordsScheduleAsk? {
+    let restartReads = p.restartOn && p.restartUnit != .bar
+    guard p.advanceUnit != .time || restartReads else { return nil }
+    var riff: UInt8 = 0
+    if p.advanceUnit == .riff { riff |= UInt8(1) << UInt8(p.advanceLane & 3) }
+    if restartReads, p.restartUnit == .riff { riff |= UInt8(1) << UInt8(p.restartLane & 3) }
+    return ChordsScheduleAsk(allChain: honourRestarts ? allChain : [], riffLanes: riff)
+}
+
 /// §1.2: how many LOOP events of `lane` happened in (0, beat] — rhythm restarts if the lane's rhythm chain is active,
 /// else pass starts. Both from the schedule. No schedule (or the lane isn't covered) ⇒ 0.
 private func chordsLoopEventCount(lane: Int, atOrBefore beat: Double, schedule: EuclideousRestartScheduleSet?) -> Int64 {

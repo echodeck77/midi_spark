@@ -1243,6 +1243,7 @@ struct EuclideousPage: View {
     @State private var notesChainPopup: NotesChainPopupTarget? = nil    // §7: the open ORDER / VOICES / SPREAD pop-up
     @State private var notesShiftPopup: Int? = nil                      // §8: the open SHIFT pop-up's lane (retired by §A5.4 — folded into the ORDER pop-up; the mount stays for §0.2)
     @State private var scheduleHolder = EuclideousScheduleHolder()   // RESTART UNITS: the lanes' restart schedule, rebuilt only when the lines, the host bar or the walk's width change
+    @State private var chordScheduleHolder1 = EuclideousScheduleHolder(), chordScheduleHolder2 = EuclideousScheduleHolder()   // …and the two chord grids' own
     @State private var walkConfigHolder = EuclideousWalkConfigHolder()   // BUG HUNT 2026-12-12 (item 11): the lanes' walk configs, rebuilt only when an input changes
     @State private var riffReadoutCache = EuclideousRiffReadoutCache()   // the riff readout / never-play set, memoised per lane on its inputs (RIFF WALK §7.2)
     // FX TAB (2026-10-18 §12.1/§12.5/§12.9): exactly one row selected (RATCH first; switching tabs never changes it), each row's brush (its default when the page
@@ -3058,13 +3059,18 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // MARK: - HARMONY (INPUTS + HARMONY ferry 2026-11-06): the page replaces the SOURCES panel, the old CHORDS pop-up and the CHORDS page
     // The page itself is `EuclideousHarmonyPage` (HarmonyPage.swift, frames from `euclideousHarmonyLayout`); this is only what it needs from here: the grid's playing column and the open / close wiring.
     private func chordsPageConfig(_ set: Int) -> ChordsAdvanceConfig { (set == 1 ? chordSets[min(1, chordSets.count - 1)] : chordSets[0]).chordsAdvanceConfig }
+    /// The schedule the grid counts LOOP / RIFF events in: the engine's own choice (`chordsScheduleAsk`), through the same memo.
+    private func chordsPageSchedule(_ set: Int) -> EuclideousRestartScheduleSet? {
+        chordsScheduleAsk(chordsPageConfig(set), honourRestarts: chordSets[min(set, chordSets.count - 1)].honourRestartsResolved, allChain: euclideousAllChain).map {
+            (set == 1 ? chordScheduleHolder2 : chordScheduleHolder1).set(lines: lines, barBeats: clock.beatsPerBar, defaultRateBeats: 0.25, riffColumns: walkColumns, allChain: $0.allChain, riffLanes: $0.riffLanes) }
+    }
     /// The grid's current playing column (chordColumn — the engine's own); while stopped the beat is the frozen anchor's, which is "the column the next play would start on".
     private func chordsPagePlayingColumn(set: Int, beat: Double) -> Int {
-        chordColumn(chordsPageConfig(set), beat: beat, schedule: restartScheduleSet, barBeats: clock.beatsPerBar)
+        chordColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar)
     }
     /// HEADER v2 §4.4: the column the grid plays next (the dimmed token), from the same config.
     private func chordsPageNextColumn(set: Int, beat: Double) -> Int {
-        euclideousChordNextColumn(chordsPageConfig(set), beat: beat, schedule: restartScheduleSet, barBeats: clock.beatsPerBar)
+        euclideousChordNextColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar)
     }
     private func harmonyPageView(size: CGSize) -> some View {
         EuclideousHarmonyPage(size: size, keyRoot: keyRoot, keyType: keyType, plan: sourcePlan, heldNotes: sourceStatus.midiNotes, midiPlaying: sourceStatus.midiPlaying,
