@@ -1,7 +1,7 @@
 //  FourfoldUndoProbe.swift — UNDO AUDIT (2026-10-25, Docs/pending-tasks.md "UNDO AUDIT"): a TEST-ONLY seam.
 //  With the launch argument `--undo-probe` the page carries one 3 × 3 pt, all-but-invisible accessibility element ("Undo probe") whose VALUE says, in one line, whether the page's undo state, the document and the render input agree:
 //    snap=<hash of the page's undo snapshot> doc=<the same fields read back from the AU document> agree=<snap == doc> stage=<the chain the page last published == the document's lanes> parts=<one short hash per snapshot field> play=<lane PLAY flags>
-//    box=<the snapshot the render thread holds == one freshly built from what the AU was given> undo=<steps back> redo=<steps forward> resyncs=<times the 4 Hz poll found the page ≠ the document> pend=<queued random rolls> lanes=<steps/hits/offset per lane>
+//    box=<the snapshot the render thread holds == one freshly built from what the AU was given> undo=<steps back> redo=<steps forward> resyncs=<times the 4 Hz poll found the page ≠ the document> pend=<queued random rolls> owed=<a scene has landed that the document's snapshots do not contain: edits are not heard> lanes=<steps/hits/offset per lane>
 //  Without the argument it draws and publishes nothing. It reads only; it never writes the document, the stack or the engine.
 
 import SwiftUI
@@ -54,7 +54,7 @@ struct FourfoldUndoProbe: View {
                      h(snap.lanesSeq), h(snap.riffsSeq), h(snap.fx), h(snap.holdLatchMode), h(snap.emitterRatchets), h(snap.riffPoly), h(snap.polyRiff as Any), h(snap.canonUnit), h(snap.riffMaster), h(snap.stackMaster), h(snap.gridChance)].joined(separator: ",")
         let play = m.euclideousLines.map { $0.enabledResolved ? "1" : "0" }.joined()
         return "snap=\(short(Self.fnv(String(describing: snap)))) doc=\(short(Self.fnv(String(describing: doc)))) agree=\(snap == doc ? 1 : 0) stage=\(staged ? 1 : 0) box=\(box ? 1 : 0) parts=\(parts) play=\(play) "
-             + "undo=\(m.euclideousUndo.past.count) redo=\(m.euclideousUndo.future.count) resyncs=\(m.probeResyncs) pend=\(pend) voices=\(au.kernelDiagnostics().activeVoiceCount) lanes=\(lanes)"
+             + "undo=\(m.euclideousUndo.past.count) redo=\(m.euclideousUndo.future.count) resyncs=\(m.probeResyncs) pend=\(pend) owed=\(au.sceneOwed() == nil ? 0 : 1) voices=\(au.kernelDiagnostics().activeVoiceCount) lanes=\(lanes)"
     }
 }
 
@@ -66,18 +66,26 @@ enum FourfoldUndoProbeHost {
     private static var installed = false
     static let loadPreset = "com.paulbarrett.fourfold.undoprobe.hostLoadPreset"
     static let restoreLaunch = "com.paulbarrett.fourfold.undoprobe.hostRestoreLaunch"
+    /// A host automation write (Key Root), and a host that stops the page's timers while its window is closed.
+    static let writeParam = "com.paulbarrett.fourfold.undoprobe.hostWriteParam"
+    static let stopPage = "com.paulbarrett.fourfold.undoprobe.hostStopPage", runPage = "com.paulbarrett.fourfold.undoprobe.hostRunPage"
+    static var pageStopped = false
     static func install(au: FourfoldAudioUnit?) {
         guard !installed, let au else { return }
         installed = true
         self.au = au
         launchState = au.fullState
         let center = CFNotificationCenterGetDarwinNotifyCenter()
-        for name in [loadPreset, restoreLaunch] {
+        for name in [loadPreset, restoreLaunch, writeParam, stopPage, runPage] {
             CFNotificationCenterAddObserver(center, nil, { _, _, n, _, _ in
                 DispatchQueue.main.async {
                     switch n?.rawValue as String? {
                     case FourfoldUndoProbeHost.loadPreset: FourfoldUndoProbeHost.au?.loadFactoryPreset(named: "FIVE ON EIGHT")
                     case FourfoldUndoProbeHost.restoreLaunch: if let s = FourfoldUndoProbeHost.launchState { FourfoldUndoProbeHost.au?.fullState = s }
+                    case FourfoldUndoProbeHost.writeParam:
+                        if let p = FourfoldUndoProbeHost.au?.parameterTree?.allParameters.first(where: { $0.displayName == "Key Root" }) { p.value = p.value == 5 ? 7 : 5 }
+                    case FourfoldUndoProbeHost.stopPage: FourfoldUndoProbeHost.pageStopped = true
+                    case FourfoldUndoProbeHost.runPage: FourfoldUndoProbeHost.pageStopped = false
                     default: break
                     }
                 }

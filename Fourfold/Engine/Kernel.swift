@@ -139,6 +139,8 @@ final class Kernel {
     private var sceneLive: UInt64 = 0
     func setSceneLive(held: Bool, rev: UInt32) { sceneLive = FourfoldSceneLive.word(held: held, rev: rev) }
     func sceneLandedToken() -> UInt64 { router.sceneLandedToken }
+    func sceneLandedBeat() -> Double { router.sceneLandedBeat }
+    func sceneRun() -> UInt32 { router.sceneRun }
     func sceneStartDeadToken() -> UInt64 { router.sceneStartDeadToken }
     func euclideousAllNotesOffRequest() { euclideousAllNotesOffRequested = true }
     // MULTI-SCENE: a clean one-shot voice flush on a scene SWITCH — closes the old scene's sounding notes so

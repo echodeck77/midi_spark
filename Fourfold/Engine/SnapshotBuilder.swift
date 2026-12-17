@@ -23,7 +23,7 @@ enum SnapshotBuilder {
 
     /// `chordDelay`: POOL OUTPUTS §2.1 — false (the shipped `chordDelayEnabled`) bakes every lane's chord delay as nil, so the engine applies none; tests of the dormant DELAY CHORD path pass true.
     static func build(from doc: PluginState, generation: UInt64 = 0, hues: [String: UInt32] = [:], restartBarBeats: Double = 4, chordDelay canonOn: Bool = chordDelayEnabled,
-                      sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins? = nil) -> SnapshotBox {
+                      sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins = .zero) -> SnapshotBox {
         let scene = doc.activeSceneState   // MULTI-SCENE: bounds-safe active scene (never an out-of-range crash)
 
         // ---- machines: resolve each Machine's single (A) param bag + its ON assignments (the A/B morph layer was

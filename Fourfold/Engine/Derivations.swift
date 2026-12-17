@@ -789,84 +789,84 @@ private func chordsRiffEventBeat(lane: Int, ordinal k: Int64, schedule: Euclideo
     return s.riffCompletionBeat(k - 1)   // the completion list is 0-indexed; event 1 is completion 0
 }
 
-/// SCENES amendment 2 — where ONE chord grid counts from. `start` is its own beat 0 (TIME, and RESTART by BAR). A landing that restarts the lanes but keeps the progression also stores what the grid had counted by then: LOOP / RIFF events
-/// are the lanes', whose count begins again at the landing, so the grid goes on from `from` on top of them. Fixed-size and set only by a landing, like the lanes' start point; `.zero` = count from beat 0.
-struct FourfoldChordOrigin: Equatable, ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral {
-    var start = 0.0
-    var from = 0.0                       // the landing the counts below were taken at; 0 = nothing carried
-    var advanced: Int64 = 0              // ADVANCE events since the grid's last restart
-    var restarts: Int64 = 0              // RESTART events since the grid's last restart
-    var restartedAt = 0.0                // that restart's beat (the start, when there was none)
+/// SCENES amendment 2 — where ONE chord grid stood when the last scene landed. Every landing (load or revert, RESTART or CARRY) takes the column the progression has got to and the next grid goes on from THERE at its own pace: the lanes' loops and
+/// riffs may be counted afresh, or be other lanes' altogether, and no count in one grid's units means anything in another's. Fixed-size; `.zero` = no landing since the transport started: count from beat 0.
+struct FourfoldChordOrigin: Equatable {
+    var from = 0.0                       // the landing; 0 = none
+    var column = 0                       // the grid's advance count there (before ROTATE)
+    var part: Int64 = 0                  // ADVANCE events already counted towards the next chord
+    var restarts: Int64 = 0              // RESTART events already counted towards the grid's next own restart
+    var anchor = 0.0                     // TIME: the beat its steps are laid out from
     static let zero = FourfoldChordOrigin()
-    init(start: Double = 0) { self.start = start; restartedAt = start }
-    init(floatLiteral v: Double) { self.init(start: v) }
-    init(integerLiteral v: Int) { self.init(start: Double(v)) }
 }
 /// Both grids' origins.
 struct FourfoldChordOrigins: Equatable {
     var one = FourfoldChordOrigin.zero, two = FourfoldChordOrigin.zero
     static let zero = FourfoldChordOrigins()
-    init(start: Double = 0) { one = FourfoldChordOrigin(start: start); two = one }
     subscript(_ grid: Int) -> FourfoldChordOrigin { get { grid == 1 ? two : one } set { if grid == 1 { two = newValue } else { one = newValue } } }
 }
-private func chordsEventCount(loop: Bool, lane: Int, atOrBefore beat: Double, schedule: EuclideousRestartScheduleSet?) -> Int64 {
-    loop ? chordsLoopEventCount(lane: lane, atOrBefore: beat, schedule: schedule) : chordsRiffEventCount(lane: lane, atOrBefore: beat, schedule: schedule)
+@inline(__always) private func chordsEventCount(_ unit: Bool, lane: Int, atOrBefore beat: Double, schedule: EuclideousRestartScheduleSet?) -> Int64 {   // `unit`: true = LOOP, false = RIFF
+    unit ? chordsLoopEventCount(lane: lane, atOrBefore: beat, schedule: schedule) : chordsRiffEventCount(lane: lane, atOrBefore: beat, schedule: schedule)
 }
-/// §3.2: the latest grid restart at or before `beat`, and how many RESTART events came after it. RESTART off ⇒ the start; BAR ⇒ bar lines (schedule-free); LOOP / RIFF ⇒
-/// the `restartEvery`-th event of `restartLane`, read from the schedule. §3.5's "a restart on an event's beat wins"
-/// falls out: that event lands exactly at `beat`, and the advance range (restart, beat] excludes it.
-func chordsRestartState(_ p: ChordsAdvanceConfig, beat: Double, schedule: EuclideousRestartScheduleSet?, barBeats: Double, start o: FourfoldChordOrigin = .zero) -> (beat: Double, left: Int64) {
-    guard p.restartOn else { return (o.start, 0) }
-    switch p.restartUnit {
-    case .bar:
-        return (o.start + chordsBarRestartBeat(beat: beat - o.start, restartOn: true, restartEvery: p.restartEvery, barBeats: barBeats), 0)
-    case .loop, .riff:
-        let every = Int64(max(1, p.restartEvery)), loop = p.restartUnit == .loop
-        let before = o.from > 0 ? chordsEventCount(loop: loop, lane: p.restartLane, atOrBefore: o.from, schedule: schedule) : 0      // the schedule's own events up to the landing: `restarts` stands for them
-        let carried = o.from > 0 ? o.restarts % every : 0
-        let count = max(0, chordsEventCount(loop: loop, lane: p.restartLane, atOrBefore: beat, schedule: schedule) - before) + carried
-        let m = count / every                               // how many grid restarts have fired by `beat`
-        guard m >= 1 else { return (o.from > 0 ? o.restartedAt : o.start, count) }       // none yet
-        let eventOrdinal = before + m * every - carried     // the (m·restartEvery)-th event (1-indexed) is where the latest restart fired
-        return (loop ? chordsLoopEventBeat(lane: p.restartLane, ordinal: eventOrdinal, schedule: schedule) : chordsRiffEventBeat(lane: p.restartLane, ordinal: eventOrdinal, schedule: schedule), count % every)
+@inline(__always) private func chordsEventBeat(_ unit: Bool, lane: Int, ordinal: Int64, schedule: EuclideousRestartScheduleSet?) -> Double {
+    unit ? chordsLoopEventBeat(lane: lane, ordinal: ordinal, schedule: schedule) : chordsRiffEventBeat(lane: lane, ordinal: ordinal, schedule: schedule)
+}
+/// Does the grid count any lane's LOOP / RIFF events?
+@inline(__always) func chordsCountsEvents(_ p: ChordsAdvanceConfig) -> Bool { p.advanceUnit != .time || (p.restartOn && p.restartUnit != .bar) }
+
+/// Where a grid is: how many chords it has moved on, and what it has counted towards the next one and towards its next own restart.
+struct ChordsPosition { var count: Int; var part: Int64; var restarts: Int64; var anchor: Double }
+
+/// §3.1–§3.3: the ONE position function. §3.2 the latest grid restart at or before `beat`: BAR ⇒ bar lines (schedule-free); LOOP / RIFF ⇒ the `restartEvery`-th event of `restartLane`, read from the schedule; none ⇒ beat 0, or after a landing the
+/// place taken there. §3.5's "a restart on an event's beat wins" falls out: that event lands exactly at the restart, and the advance range (restart, beat] excludes it. §3.3 advance: TIME on the rate, LOOP / RIFF on `advanceLane`'s events ÷ `advanceEvery`.
+func chordsPosition(_ p: ChordsAdvanceConfig, beat b: Double, schedule: EuclideousRestartScheduleSet?, barBeats: Double, origin o: FourfoldChordOrigin = .zero) -> ChordsPosition {
+    let landed = o.from > 0, aLoop = p.advanceUnit == .loop, rLoop = p.restartUnit == .loop, every = Int64(max(1, p.advanceEvery))
+    let beat = landed && chordsCountsEvents(p) ? max(b, o.from) : b       // a DELAYED lane reading LOOP / RIFF events from before a landing holds the landing's chord: the lanes' old count is gone
+    var restart: Double? = landed ? nil : 0, left: Int64 = o.restarts     // nil: none since the landing
+    if p.restartOn {
+        if p.restartUnit == .bar {
+            let r = chordsBarRestartBeat(beat: beat, restartOn: true, restartEvery: p.restartEvery, barBeats: barBeats)
+            if !landed || r >= o.from - chordsColumnEps || r < chordsBarRestartBeat(beat: o.from, restartOn: true, restartEvery: p.restartEvery, barBeats: barBeats) - chordsColumnEps { restart = r }
+        } else {
+            let n = Int64(max(1, p.restartEvery)), before = landed ? chordsEventCount(rLoop, lane: p.restartLane, atOrBefore: o.from, schedule: schedule) : 0, carried = landed ? o.restarts % n : 0
+            let count = max(0, chordsEventCount(rLoop, lane: p.restartLane, atOrBefore: beat, schedule: schedule) - before) + carried
+            let m = count / n                                             // how many grid restarts have fired by `beat`
+            left = count % n
+            if m >= 1 { restart = chordsEventBeat(rLoop, lane: p.restartLane, ordinal: before + m * n - carried, schedule: schedule) }   // the (m·restartEvery)-th event (1-indexed) is where the latest fired
+        }
     }
+    if p.advanceUnit == .time {
+        if let r = restart { return ChordsPosition(count: chordsTimeAdvanceCount(beat: beat, rateBeats: p.rateBeats, restartBeat: r), part: 0, restarts: left, anchor: r) }
+        let moved = chordsTimeAdvanceCount(beat: beat, rateBeats: p.rateBeats, restartBeat: o.anchor) - chordsTimeAdvanceCount(beat: o.from, rateBeats: p.rateBeats, restartBeat: o.anchor)
+        return ChordsPosition(count: o.column + moved, part: 0, restarts: left, anchor: o.anchor)
+    }
+    let events = max(0, chordsEventCount(aLoop, lane: p.advanceLane, atOrBefore: beat, schedule: schedule) - chordsEventCount(aLoop, lane: p.advanceLane, atOrBefore: restart ?? o.from, schedule: schedule)) + (restart == nil ? o.part % every : 0)
+    return ChordsPosition(count: (restart == nil ? o.column : 0) + Int(events / every), part: events % every, restarts: left, anchor: 0)   // §3.3: events in (restart, beat] ÷ every, floored
+}
+/// The origin grid `q` goes on from when it takes over from `p` at `landing`. `schedule` and `origin` are the ones `p` has been counting with. The same grid (`q == p`) goes on exactly as it was; another one starts on the column `p` is on (wrapped into its
+/// own STEPS), as far through that chord as `p` is when it counts events; a TIME grid with another rate changes on the host's own multiples of it.
+func chordsOriginAtLanding(_ landing: Double, from p: ChordsAdvanceConfig, to q: ChordsAdvanceConfig, schedule: EuclideousRestartScheduleSet?, barBeats: Double, origin o: FourfoldChordOrigin) -> FourfoldChordOrigin {
+    guard landing > 0 else { return .zero }
+    let s = chordsPosition(p, beat: landing, schedule: schedule, barBeats: barBeats, origin: o), steps = max(1, q.steps)
+    var n = FourfoldChordOrigin(from: landing)
+    n.column = (((chordsColumnResolve(count: s.count, steps: p.steps, rotate: p.rotate) - q.rotate) % steps) + steps) % steps
+    let rate = p.rateBeats > 0 ? p.rateBeats : 4
+    if q.advanceUnit == .time { if p.advanceUnit == .time, p.rateBeats == q.rateBeats { n.anchor = s.anchor } }
+    else {
+        let done = p.advanceUnit == .time ? ((landing - s.anchor + chordsColumnEps) / rate).truncatingRemainder(dividingBy: 1) : Double(s.part) / Double(max(1, p.advanceEvery))
+        n.part = min(Int64(max(1, q.advanceEvery)) - 1, Int64(max(0, done) * Double(max(1, q.advanceEvery)) + 1e-6))
+    }
+    n.restarts = p.restartOn && p.restartUnit != .bar ? s.restarts : o.restarts        // a grid without such a restart keeps the count for the one that comes back to it
+    return n
 }
 
 /// §3.1: THE playing column — the ONE function every chord-grid consumer reads (engine resolve, playhead, chord name,
 /// lane strip, step strip), so the UI can never re-derive a different column than the engine plays (the recurring
-/// bug class). §3.3 advance: TIME on the rate, LOOP / RIFF on `advanceLane`'s events in (r, beat] ÷ `advanceEvery`.
-/// §3.2 restart, §3.4 the (count mod STEPS) + ROTATE wrap. With TIME + restart off this is today's `floor(beat/rate)`
+/// bug class): `chordsPosition`, then §3.4 the (count mod STEPS) + ROTATE wrap. With TIME + restart off this is today's `floor(beat/rate)`
 /// progression exactly (byte-identical; `ChordColumnArithmeticTests` test 1). `schedule` is needed only for LOOP /
 /// RIFF (the Router attaches it to the lanes those read); a nil schedule there yields no advance.
-/// The raw advance COUNT at `beat` (before `chordsColumnResolve`) — factored out so `chordColumn` and the HEADER v2
-/// `euclideousChordNextColumn` share the exact same arithmetic (no second derivation).
-func chordsAdvanceCount(_ p: ChordsAdvanceConfig, beat b: Double, schedule: EuclideousRestartScheduleSet?, barBeats: Double, start o: FourfoldChordOrigin = .zero) -> Int {
-    // A DELAYED lane reading from before the start point holds the first chord until its delay is over; one reading LOOP / RIFF events from before a landing holds the chord of the landing (the lanes' old count is gone).
-    let beat = chordsCountsEvents(p) ? max(b, o.start, o.from) : (o.start > 0 ? max(b, o.start) : b)
-    let r = chordsRestartState(p, beat: beat, schedule: schedule, barBeats: barBeats, start: o).beat
-    if p.advanceUnit == .time { return chordsTimeAdvanceCount(beat: beat, rateBeats: p.rateBeats, restartBeat: r) }
-    return Int(chordsAdvanceEvents(p, beat: beat, restart: r, schedule: schedule, start: o) / Int64(max(1, p.advanceEvery)))   // §3.3: events in (r, beat] ÷ every, floored
-}
-/// Does the grid count any lane's LOOP / RIFF events?
-@inline(__always) func chordsCountsEvents(_ p: ChordsAdvanceConfig) -> Bool { p.advanceUnit != .time || (p.restartOn && p.restartUnit != .bar) }
-/// ADVANCE events in (r, beat], with the ones carried over the landing when no restart has come since.
-private func chordsAdvanceEvents(_ p: ChordsAdvanceConfig, beat: Double, restart r: Double, schedule: EuclideousRestartScheduleSet?, start o: FourfoldChordOrigin) -> Int64 {
-    let loop = p.advanceUnit == .loop, carry = o.from > 0 && r <= o.from
-    let to = chordsEventCount(loop: loop, lane: p.advanceLane, atOrBefore: beat, schedule: schedule)
-    let from = chordsEventCount(loop: loop, lane: p.advanceLane, atOrBefore: carry ? o.from : r, schedule: schedule)
-    return max(0, to - from) + (carry ? o.advanced : 0)
-}
-/// The origin with which grid `p` goes on from `landing` although the lanes' counts begin again there. `schedule` and `start` are the ones it counts with up to the landing.
-func chordsOriginCarried(_ p: ChordsAdvanceConfig, landing: Double, schedule: EuclideousRestartScheduleSet?, barBeats: Double, start o: FourfoldChordOrigin) -> FourfoldChordOrigin {
-    var n = FourfoldChordOrigin(start: o.start)
-    guard landing > 0 else { return n }
-    let r = chordsRestartState(p, beat: landing, schedule: schedule, barBeats: barBeats, start: o)
-    n.from = landing; n.restartedAt = r.beat; n.restarts = r.left
-    if p.advanceUnit != .time { n.advanced = chordsAdvanceEvents(p, beat: landing, restart: r.beat, schedule: schedule, start: o) }
-    return n
-}
-func chordColumn(_ p: ChordsAdvanceConfig, beat: Double, schedule: EuclideousRestartScheduleSet?, barBeats: Double, start: FourfoldChordOrigin = .zero) -> Int {
-    chordsColumnResolve(count: chordsAdvanceCount(p, beat: beat, schedule: schedule, barBeats: barBeats, start: start), steps: p.steps, rotate: p.rotate)
+func chordColumn(_ p: ChordsAdvanceConfig, beat: Double, schedule: EuclideousRestartScheduleSet?, barBeats: Double, origin: FourfoldChordOrigin = .zero) -> Int {
+    chordsColumnResolve(count: chordsPosition(p, beat: beat, schedule: schedule, barBeats: barBeats, origin: origin).count, steps: p.steps, rotate: p.rotate)
 }
 
 /// HEADER v2 §8.3: the column the grid plays AFTER the current one — the next column in the progression order
@@ -874,8 +874,8 @@ func chordColumn(_ p: ChordsAdvanceConfig, beat: Double, schedule: EuclideousRes
 /// restart, it is the documented FALLBACK ("next in order, wrapping at STEPS") since the true next event's timing
 /// (or a restart jumping back to column 0) can't be known without predicting the engine. REST falls out of the
 /// column naming, exactly like the current column.
-func euclideousChordNextColumn(_ p: ChordsAdvanceConfig, beat: Double, schedule: EuclideousRestartScheduleSet?, barBeats: Double, start: FourfoldChordOrigin = .zero) -> Int {
-    chordsColumnResolve(count: chordsAdvanceCount(p, beat: beat, schedule: schedule, barBeats: barBeats, start: start) + 1, steps: p.steps, rotate: p.rotate)
+func euclideousChordNextColumn(_ p: ChordsAdvanceConfig, beat: Double, schedule: EuclideousRestartScheduleSet?, barBeats: Double, origin: FourfoldChordOrigin = .zero) -> Int {
+    chordsColumnResolve(count: chordsPosition(p, beat: beat, schedule: schedule, barBeats: barBeats, origin: origin).count + 1, steps: p.steps, rotate: p.rotate)
 }
 
 /// A grid with no advance and no restart is the pre-ferry `floor(beat/rate)` progression — the engine keeps its

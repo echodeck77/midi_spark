@@ -160,54 +160,6 @@ final class FourfoldScenesRouterTests: XCTestCase {
         }
     }
 
-    /// Test 4, the engine with both grids started on the landing's bar line (no landing asks for it since amendment 2): after a landing on or inside a bar both chord grids are where grids started on that bar line are — TIME, LOOP and RIFF, with and without RESTART, ALL and HONOUR RESTARTS.
-    func testRestartStartsTheChordGridsOnTheSameBarLine() {
-        typealias Edit = (inout MachineParams) -> Void
-        let kinds: [(String, Edit)] = [
-            ("time", { $0.chordsRate = .r1_2 }), ("a dotted rate and a rotation", { $0.chordsRate = .r1_2d; $0.chordsRotate = 2 }), ("time, restart every 3 bars", { $0.restartOn = true; $0.restartEvery = 3; $0.chordsRate = .r1_2 }),
-            ("loop", { $0.advanceUnit = .loop; $0.advanceLane = 1 }), ("riff", { $0.advanceUnit = .riff; $0.advanceLane = 1 }),
-            ("loop, restart by riff", { $0.advanceUnit = .loop; $0.restartOn = true; $0.restartUnit = .riff; $0.restartLane = 1; $0.restartEvery = 2 })]
-        for (name, edit) in kinds { for honour in [false, true] { for all in [[], [2]] as [[UInt8]] { for (land, frames) in [(8.0, 512), (9.5, 512), (2.25, 500)] {
-            var d = plain(out: 2, steps: 5, hits: 3)
-            for i in 0..<4 { d.euclideousLines![i].poolSrcMask = i % 2 == 0 ? 0b00010 : 0b10000; d.euclideousLines![i].riffLength = 3 + i }
-            d.euclideousAllChain = all
-            var g = MachineParams(); g.chordsDegrees = [0, 1, 2, 3, 4, 5, 6, 0]; g.honourRestarts = honour; edit(&g)
-            d.euclideousChordSets = [g, g]
-            let start = fourfoldSceneStartBeat(landing: land, barBeats: 4), o = Int64(start * samplesPerBeat), what = "\(name), honour \(honour), ALL \(all), landing at \(land)"
-            let ref = Harness(HardeningCorpus.box(for: d, sameNoteGuard: false)); play(ref, to: 24, frames: frames)
-            let h = Harness(HardeningCorpus.box(for: plain(out: 1), sameNoteGuard: false))
-            let box = HardeningCorpus.box(for: d, sameNoteGuard: false, sceneToken: 1, sceneStartBeat: start, sceneStartToken: 1)
-            h.store.stage(FourfoldStagedScene(token: 1, box: box, landingBeat: land, lateOK: true, conditional: false, rev: 0, freshLanes: 0x0F, countsFrom: start))
-            play(h, to: land + 0.5, frames: frames); h.publish(box); play(h, to: start + 24, frames: frames)
-            let at = Int64(land * samplesPerBeat), end = Int64(23 * samplesPerBeat)
-            let a = ons(ref, cable: 2).filter { $0.sample + o >= at - 1 && $0.sample < end }, b = ons(h, cable: 2).filter { $0.sample - o < end }
-            XCTAssertGreaterThan(Set(a.map { $0.b1 }).count, 3, what)
-            same(a, b, shift: o, what)
-        } } } }
-    }
-    /// Test 4, CARRY: a landing that keeps the start point leaves every chord where it was — with none, and with the one an earlier RESTART set.
-    func testCarryLeavesTheChordGridsWhereTheyAre() {
-        for unit in ChordsAdvanceUnit.allCases { for start in [0.0, 4] {
-            var d = plain(out: 2); for i in 0..<4 { d.euclideousLines![i].poolSrcMask = i % 2 == 0 ? 0b00010 : 0b10000 }
-            var g = MachineParams(); g.chordsDegrees = [0, 1, 2, 3, 4, 5, 6, 0]; g.chordsRate = .r1_2; g.advanceUnit = unit; d.euclideousChordSets = [g, g]
-            func run(carry: Bool) -> Harness {
-                let h = Harness(HardeningCorpus.box(for: d, sameNoteGuard: false))
-                let one = HardeningCorpus.box(for: d, sameNoteGuard: false, sceneToken: 1, sceneStartBeat: start, sceneStartToken: 1), two = HardeningCorpus.box(for: d, sameNoteGuard: false, sceneToken: 2, sceneStartBeat: start, sceneStartToken: 1)
-                h.store.stage(staged(one, token: 1, at: 4, fresh: start > 0 ? 0x0F : 0)); play(h, to: 5, frames: 512); h.publish(one)
-                if carry { h.store.stage(staged(two, token: 2, at: 9.6)); play(h, to: 10, frames: 512); XCTAssertEqual(h.kernel.sceneLandedToken(), 2); h.publish(two) }
-                play(h, to: 24, frames: 512); return h
-            }
-            same(run(carry: false).events, run(carry: true).events, "\(unit), start \(start)")
-        } }
-    }
-    /// The page's column is the engine's function; a delayed lane reading from before the start point holds the first chord.
-    func testTheChordColumnUnderAStartPoint() {
-        var c = ChordsAdvanceConfig(rateBeats: 2, steps: 8, rotate: 1, advanceUnit: .time, advanceLane: 0, advanceEvery: 1, restartOn: false, restartUnit: .bar, restartLane: 0, restartEvery: 2)
-        XCTAssertEqual([5, 8, 9.9, 10, 25].map { chordColumn(c, beat: $0, schedule: nil, barBeats: 4, start: 8) }, [1, 1, 1, 2, 1])
-        XCTAssertEqual(euclideousChordNextColumn(c, beat: 8, schedule: nil, barBeats: 4, start: 8), 2)
-        c.restartOn = true; XCTAssertEqual([8, 15.9, 16].map { chordColumn(c, beat: $0, schedule: nil, barBeats: 4, start: 8) }, [1, 4, 1], "every 2 bars from the start point")
-    }
-
     // MARK: amendment 2 — the progression plays on
     /// Lanes whose loop and riff both last exactly one bar, all playing chords, with grid settings `edit`.
     private func barLoops(_ edit: (inout MachineParams) -> Void) -> PluginState {
@@ -242,7 +194,7 @@ final class FourfoldScenesRouterTests: XCTestCase {
     /// Switching between two scenes with different chords: from each landing on, the scene's grid sounds as it would had it been playing since beat 0 — no switch restarts it.
     func testSwitchingScenesNeverRestartsTheChords() {
         for (name, edit) in gridKinds {
-            let a = barLoops(edit), b = barLoops { edit(&$0); $0.chordsDegrees = [6, 4, 2, 0, 5, 3]; $0.chordsSteps = 6 }, docs = [a, b]
+            let a = barLoops(edit), b = barLoops { edit(&$0); $0.chordsDegrees = [6, 4, 2, 0, 5, 3, 1, 2] }, docs = [a, b]
             let refs = docs.map { d -> Harness in let h = Harness(HardeningCorpus.box(for: d, sameNoteGuard: false)); play(h, to: 33, frames: 512); return h }
             let h = Harness(HardeningCorpus.box(for: a, sameNoteGuard: false)), lines = [4.0, 12, 16, 28, 32]
             var start = 0.0, chords = FourfoldChordOrigins.zero, want =   // a note ON a line may sit one sample before it
@@ -266,7 +218,7 @@ final class FourfoldScenesRouterTests: XCTestCase {
         func column(_ d: PluginState, _ b: Double, start: Double, _ o: FourfoldChordOrigins) -> Int {
             let g = d.euclideousChordSetsResolved[0]
             let s = chordsScheduleAsk(g.chordsAdvanceConfig, honourRestarts: false, allChain: []).map { euclideousRestartScheduleSet(lines: d.euclideousLinesResolved, barBeats: 4, defaultRateBeats: 0.25, riffColumns: 8, allChain: $0.allChain, startBeat: start, riffLanes: $0.riffLanes) }
-            return chordColumn(g.chordsAdvanceConfig, beat: b, schedule: s, barBeats: 4, start: o[0])
+            return chordColumn(g.chordsAdvanceConfig, beat: b, schedule: s, barBeats: 4, origin: o[0])
         }
         let a = fourfoldSceneChordsCarried(from: d, to: d, landing: 4, barBeats: 4, startBeat: 0, chords: .zero)
         XCTAssertEqual([4, 6.9, 7, 10].map { column(d, $0, start: 4, a) }, [1, 1, 2, 3])
@@ -283,6 +235,154 @@ final class FourfoldScenesRouterTests: XCTestCase {
                 start = s; o = n
             }
         } }
+    }
+
+    // ── scenes whose grids step differently (the adversarial review, 2026-12-17) ──
+    /// Lane 1 only drives the loops (its length is `loop` 1/16 steps); lanes 2-4 play the chords, the same rhythm every bar.
+    private func grids(loop: Int = 16, lane2: Int = 16, rate: ArpRate = .r1_16, _ edit: (inout MachineParams) -> Void = { _ in }) -> PluginState {
+        var d = plain(out: 2, steps: 16, hits: 4, rates: [rate, .r1_16, .r1_16, .r1_16])
+        for i in 0..<4 { d.euclideousLines![i].steps = i == 0 ? loop : (i == 1 ? lane2 : 16); d.euclideousLines![i].riffLength = 4; d.euclideousLines![i].riffOutMask = i < 2 ? 1 : 2; d.euclideousLines![i].poolSrcMask = 0b00010 }
+        var g = MachineParams(); g.chordsDegrees = [0, 1, 2, 3, 4, 5, 6]; g.chordsSteps = 7; g.chordsRate = .r1_1; edit(&g); d.euclideousChordSets = [g, g]
+        return d
+    }
+    /// Which chord (0…6) sounds in each bar; -1 for a mixture.
+    private func heard(_ h: Harness, bars: Int) -> [Int] {
+        func sets(_ h: Harness, _ n: Int) -> [Set<UInt8>] { (0..<n).map { b in Set(ons(h, cable: 2).filter { $0.sample >= Int64(Double(b) * 4 * samplesPerBeat) - 1 && $0.sample < Int64(Double(b + 1) * 4 * samplesPerBeat) - 1 }.map { $0.b1 }) } }
+        let r = Harness(HardeningCorpus.box(for: grids(), sameNoteGuard: false)); play(r, to: 28, frames: 512)
+        let ref = sets(r, 7); XCTAssertEqual(Set(ref).count, 7)
+        return sets(h, bars).map { ref.firstIndex(of: $0) ?? -1 }
+    }
+    private struct Landing { var at: Double, to: PluginState, carry = false }
+    /// What the audio unit does with each landing: `stageScene`, then `commitScene`.
+    private func land(_ first: PluginState, _ ls: [Landing], to end: Double) -> (Harness, [(start: Double, chords: FourfoldChordOrigins)]) {
+        let h = Harness(HardeningCorpus.box(for: first, sameNoteGuard: false))
+        var start = 0.0, chords = FourfoldChordOrigins.zero, live = first, log: [(start: Double, chords: FourfoldChordOrigins)] = []
+        for (k, l) in ls.enumerated() {
+            let t = UInt64(k + 1)
+            chords = fourfoldSceneChordsCarried(from: live, to: l.to, landing: l.at, barBeats: 4, startBeat: start, chords: chords)
+            if !l.carry { start = fourfoldSceneStartBeat(landing: l.at, barBeats: 4) }
+            let box = HardeningCorpus.box(for: l.to, sameNoteGuard: false, sceneToken: t, sceneStartBeat: start, sceneStartToken: t, sceneChords: chords)
+            h.store.stage(FourfoldStagedScene(token: t, box: box, landingBeat: l.at, lateOK: true, conditional: false, rev: 0, freshLanes: l.carry ? fourfoldSceneFreshLanes(from: live.euclideousLinesResolved, to: l.to.euclideousLinesResolved) : 0x0F, countsFrom: l.carry ? nil : start))
+            play(h, to: l.at + 0.25, frames: 512); XCTAssertEqual(h.kernel.sceneLandedToken(), t); h.publish(box); live = l.to; log.append((start, chords))
+        }
+        play(h, to: end, frames: 512); return (h, log)
+    }
+    /// The chord the page shows: the schedule and the column as `chordsPagePlayingColumn` asks for them.
+    private func shown(_ d: PluginState, _ beat: Double, _ s: (start: Double, chords: FourfoldChordOrigins)) -> Int {
+        let g = d.euclideousChordSetsResolved[0]
+        let sc = chordsScheduleAsk(g.chordsAdvanceConfig, honourRestarts: g.honourRestartsResolved, allChain: d.allChainResolved).map { euclideousRestartScheduleSet(lines: d.euclideousLinesResolved, barBeats: 4, defaultRateBeats: 0.25, riffColumns: 8, allChain: $0.allChain, startBeat: s.start, riffLanes: $0.riffLanes) }
+        return chordColumn(g.chordsAdvanceConfig, beat: beat, schedule: sc, barBeats: 4, origin: s.chords[0])
+    }
+    func testAGridOfAnotherKindGoesOnFromTheChordPlaying() {
+        let time = grids(), loop = grids { $0.advanceUnit = .loop }, riff = grids { $0.advanceUnit = .riff }, onward = (0..<16).map { $0 % 7 }
+        for (name, a, b) in [("loop, time", loop, time), ("riff, time", riff, time), ("time, loop", time, loop), ("riff, loop", riff, loop)] { for bars in [1, 2, 3, 4] { for carry in [false, true] {
+            let ls = (1..<(16 / bars)).map { Landing(at: Double($0 * bars * 4), to: $0 % 2 == 1 ? b : a, carry: carry) }
+            XCTAssertEqual(heard(land(a, ls, to: 64).0, bars: 16), onward, "\(name), a switch every \(bars) bars, carry \(carry)")
+        } } }
+        // B moves two chords a bar (lane 2 loops every half bar): A comes back on the one B has reached
+        let a = grids(lane2: 8) { $0.advanceUnit = .loop }, b = grids(lane2: 8) { $0.advanceUnit = .loop; $0.advanceLane = 1 }
+        XCTAssertEqual(Array(heard(land(a, [.init(at: 16, to: b), .init(at: 32, to: a)], to: 48).0, bars: 12)[8...]), [5, 6, 0, 1])
+        // every second loop, with the switch halfway: neither stalls, though neither ever completes two loops of its own
+        let two = grids { $0.advanceUnit = .loop; $0.advanceEvery = 2 }, too = grids { $0.advanceUnit = .loop; $0.advanceLane = 1; $0.advanceEvery = 2 }
+        XCTAssertEqual(heard(land(two, (1..<12).map { Landing(at: Double($0 * 4), to: $0 % 2 == 1 ? too : two) }, to: 48).0, bars: 12), (0..<12).map { $0 / 2 })
+    }
+    /// A grid's own RESTART: its count waits while a scene without one plays.
+    func testAGridsOwnRestartIsCountedOnWhenItsSceneComesBack() {
+        let a = grids { $0.restartOn = true; $0.restartUnit = .loop; $0.restartEvery = 4 }, b = grids()
+        XCTAssertEqual(heard(land(a, [.init(at: 12, to: b), .init(at: 24, to: a)], to: 48).0, bars: 12), [0, 1, 2, 3, 4, 5, 6, 0, 1, 2, 3, 0])
+    }
+    /// CARRY: the scene's followed lane loops half as often; the progression goes on from its chord, at the new pace.
+    func testCarryNeverMovesTheChordsAtTheLanding() {
+        let a = grids { $0.advanceUnit = .loop }, b = grids(rate: .r1_8) { $0.advanceUnit = .loop }
+        XCTAssertEqual(heard(land(a, [.init(at: 16, to: b, carry: true)], to: 32).0, bars: 8), [0, 1, 2, 3, 4, 4, 5, 5])
+        XCTAssertEqual(heard(land(a, [.init(at: 16, to: grids()), .init(at: 32, to: a, carry: true)], to: 48).0, bars: 12), (0..<12).map { $0 % 7 })
+    }
+    /// A NOW landing inside the first bar has no start point (the lanes count from beat 0 anyway), but the chords' place is kept — by the engine, the page and the landing after it alike.
+    func testALandingInTheFirstBarKeepsTheChords() {
+        let a = grids(loop: 4) { $0.advanceUnit = .loop }, b = grids { $0.advanceUnit = .loop }
+        let (h, log) = land(a, [.init(at: 3.5, to: b), .init(at: 16, to: b)], to: 32), got = heard(h, bars: 8)
+        XCTAssertEqual(Array(got[1...]), [4, 5, 6, 0, 1, 2, 3])
+        XCTAssertEqual((1..<8).map { shown(b, Double($0) * 4 + 1, log[$0 < 4 ? 0 : 1]) }, Array(got[1...]), "the page shows what plays")
+    }
+    /// STEPS and ROTATE of the next grid; an undo or a hand edit to another kind of grid counts on from the landing too.
+    func testTheColumnIsKeptAcrossStepsAndRotate() {
+        func c(_ steps: Int, _ rot: Int, rate: Double = 4, _ u: ChordsAdvanceUnit = .time) -> ChordsAdvanceConfig { ChordsAdvanceConfig(rateBeats: rate, steps: steps, rotate: rot, advanceUnit: u, advanceLane: 0, advanceEvery: 1, restartOn: false, restartUnit: .bar, restartLane: 0, restartEvery: 1) }
+        func go(_ p: ChordsAdvanceConfig, _ q: ChordsAdvanceConfig, at: Double) -> (Int, [Int]) {
+            let o = chordsOriginAtLanding(at, from: p, to: q, schedule: nil, barBeats: 4, origin: .zero)
+            return (chordColumn(p, beat: at, schedule: nil, barBeats: 4), [0.0, 3.9, 4, 8].map { chordColumn(q, beat: at + $0, schedule: nil, barBeats: 4, origin: o) })
+        }
+        XCTAssertEqual(go(c(8, 0), c(8, 3), at: 20).1, [5, 5, 6, 7]); XCTAssertEqual(go(c(8, 2), c(8, -1), at: 20).0, 7); XCTAssertEqual(go(c(8, 2), c(8, -1), at: 20).1, [7, 7, 0, 1])
+        XCTAssertEqual(go(c(8, 0), c(4, 1), at: 24).1, [2, 2, 3, 0], "wrapped into fewer steps")
+        XCTAssertEqual(go(c(8, 0), c(8, 0, rate: 8), at: 20).1, [5, 5, 6, 6], "another rate changes on the host's own multiples of it")
+        XCTAssertEqual(euclideousChordNextColumn(c(8, 0), beat: 21, schedule: nil, barBeats: 4, origin: chordsOriginAtLanding(20, from: c(8, 0), to: c(8, 0), schedule: nil, barBeats: 4, origin: .zero)), 6)
+    }
+    /// The transport jumped after the landing was prepared: it is not landed, at the jump or later, until the page has prepared it again. And a NOW reached late reports the beat it really landed on.
+    func testALandingPreparedBeforeAJumpIsNotLanded() {
+        let h = Harness(HardeningCorpus.box(for: plain(out: 1))); play(h, to: 15.9, frames: 512)
+        func stage(_ t: UInt64, at b: Double) { h.store.stage(FourfoldStagedScene(token: t, box: HardeningCorpus.box(for: plain(out: 2), sceneToken: t), landingBeat: b, lateOK: true, conditional: false, rev: 0, freshLanes: 0x0F, run: h.kernel.sceneRun())) }
+        let before = h.kernel.sceneRun(); stage(1, at: 16.05)
+        h.baseSample = h.sampleTime                                                                    // the host loops back to 0
+        play(h, to: 1, frames: 512); XCTAssertEqual(h.kernel.sceneLandedToken(), 0); XCTAssertNotEqual(h.kernel.sceneRun(), before)
+        stage(2, at: 0.9); play(h, to: 1.2, frames: 512); XCTAssertEqual(h.kernel.sceneLandedToken(), 2)
+        XCTAssertEqual(h.kernel.sceneLandedBeat(), 1, accuracy: 0.03)
+        h.publish(HardeningCorpus.box(for: plain(out: 2), sceneToken: 2)); stage(3, at: 4); play(h, to: 5, frames: 512); XCTAssertEqual(h.kernel.sceneLandedBeat(), 4)
+    }
+    private struct Dice { var s: UInt64; mutating func n(_ m: Int) -> Int { s = s &* 6364136223846793005 &+ 1442695040888963407; return Int((s >> 33) % UInt64(m)) } }
+    private func anyGrid(_ r: inout Dice, honour: Bool) -> MachineParams {
+        var g = MachineParams(); g.chordsSteps = 16; g.honourRestarts = honour; g.chordsRate = ([.r1_2, .r1_2d, .r1_4, .r1_1] as [StepRate])[r.n(4)]
+        g.advanceUnit = ChordsAdvanceUnit.allCases[r.n(3)]; g.advanceLane = r.n(4); g.advanceEvery = 1 + r.n(3)
+        g.restartOn = r.n(3) > 0; g.restartUnit = ([.bar, .loop, .riff] as [ChordsRestartUnit])[r.n(3)]; g.restartLane = r.n(4); g.restartEvery = 1 + r.n(6)
+        return g
+    }
+    private func anyLanes(_ r: inout Dice) -> PluginState {
+        var d = FourfoldScenesTests.fresh()
+        for i in 0..<4 {
+            let st = 3 + r.n(14)
+            d.euclideousLines![i].steps = st; d.euclideousLines![i].pulses = 1 + r.n(min(st, 7)); d.euclideousLines![i].rate = ([.r1_16, .r1_8, .r1_8t, .r1_4, .r1_8d, .r1_16t] as [ArpRate])[r.n(6)]; d.euclideousLines![i].riffLength = 1 + r.n(8)
+            d.euclideousLines![i].restartRhythmBars = r.n(3) == 0 ? [UInt8(1 + r.n(3)), UInt8(1 + r.n(3))] : []; d.euclideousLines![i].restartMelodyPasses = r.n(3) == 0 ? [UInt8(1 + r.n(3))] : []
+        }
+        d.euclideousAllChain = r.n(3) == 0 ? [UInt8(1 + r.n(4))] : []
+        return d
+    }
+    /// Six random landings in a row against a counter that only ever counts what it hears: the same grid in every scene, everything else different. And with a different grid in every scene, no landing moves the chord (unless the grid's own RESTART falls on it).
+    func testRandomLandingsAgainstACounter() {
+        for mixed in [false, true] {
+            var r = Dice(s: 7), bad = 0
+            for trial in 0..<300 where bad < 5 {
+                let bpb = [3.0, 3.5, 4, 5, 7][r.n(5)], honour = r.n(2) == 1
+                var g = anyGrid(&r, honour: honour), c = g.chordsAdvanceConfig
+                func sched(_ d: PluginState, _ start: Double) -> EuclideousRestartScheduleSet? { chordsScheduleAsk(c, honourRestarts: honour, allChain: d.allChainResolved).map { euclideousRestartScheduleSet(lines: d.euclideousLinesResolved, barBeats: bpb, defaultRateBeats: 0.25, riffColumns: 8, allChain: $0.allChain, startBeat: start, riffLanes: $0.riffLanes) } }
+                func cnt(_ loop: Bool, _ lane: Int, _ s: EuclideousRestartScheduleSet?, _ b: Double) -> Int64 { guard let l = s?.lane(lane) else { return 0 }; return loop ? l.loopCount(atOrBefore: b) : max(0, l.riffCompletionCount(atOrBefore: b)) }
+                var cur = anyLanes(&r); cur.euclideousChordSets = [g, g]
+                var start = 0.0, o = FourfoldChordOrigins.zero, s = sched(cur, 0), adv: Int64 = 0, rst: Int64 = 0, at = 0.0, tick = 0, t0 = 0, lands: [Int] = []
+                for _ in 0..<6 { t0 += 1 + r.n(48 * 14); if r.n(2) == 0 { t0 = Int((Double(t0) / 48 / bpb).rounded(.up) * bpb * 48) }; lands.append(t0) }
+                var pa = cnt(c.advanceUnit == .loop, c.advanceLane, s, 0), pr = cnt(c.restartUnit == .loop, c.restartLane, s, 0), fail = ""
+                while tick < lands.last! + 48 * 12, fail.isEmpty {
+                    tick += 1; let b = Double(tick) / 48
+                    if !mixed {
+                        let a = c.advanceUnit == .time ? 0 : cnt(c.advanceUnit == .loop, c.advanceLane, s, b), q = c.restartUnit == .bar ? 0 : cnt(c.restartUnit == .loop, c.restartLane, s, b)
+                        adv += a - pa; pa = a
+                        if c.restartOn {
+                            if c.restartUnit == .bar { let k = b / (bpb * Double(c.restartEvery)); if abs(k - k.rounded()) < 1e-9 { adv = 0; at = b } }
+                            else { rst += q - pr; if q > pr, rst >= Int64(c.restartEvery) { rst = 0; adv = 0; at = b } }
+                        }
+                        pr = q
+                        let n = c.advanceUnit == .time ? Int(((b - at + 1e-7) / c.rateBeats).rounded(.down)) : Int(adv) / c.advanceEvery, got = chordColumn(c, beat: b, schedule: s, barBeats: bpb, origin: o[0])
+                        if n % 16 != got { fail = "want \(n % 16) got \(got)" }
+                    }
+                    guard lands.contains(tick), fail.isEmpty else { continue }
+                    let was = chordColumn(c, beat: b, schedule: s, barBeats: bpb, origin: o[0]), c0 = c
+                    var nx = anyLanes(&r); if mixed { g = anyGrid(&r, honour: honour); c = g.chordsAdvanceConfig }
+                    nx.euclideousChordSets = [g, g]
+                    o = fourfoldSceneChordsCarried(from: cur, to: nx, landing: b, barBeats: bpb, startBeat: start, chords: o)
+                    cur = nx; start = fourfoldSceneStartBeat(landing: b, barBeats: bpb); s = sched(nx, start)
+                    pa = c.advanceUnit == .time ? 0 : cnt(c.advanceUnit == .loop, c.advanceLane, s, b); pr = c.restartUnit == .bar ? 0 : cnt(c.restartUnit == .loop, c.restartLane, s, b)
+                    let k = b / (bpb * Double(c.restartEvery)), own = c.restartOn && c.restartUnit == .bar && abs(k - k.rounded()) < 1e-9
+                    if chordColumn(c, beat: b, schedule: s, barBeats: bpb, origin: o[0]) != (own ? 0 : was) { fail = "the chord moved at the landing, from \(c0)" }
+                }
+                if !fail.isEmpty { bad += 1; XCTFail("trial \(trial), mixed \(mixed), beat \(Double(tick) / 48), \(bpb)-beat bars: \(fail); \(c); \(o[0]); landings \(lands.map { Double($0) / 48 })") }
+            }
+        }
     }
 
     // MARK: 6 — playheads

@@ -238,30 +238,43 @@ final class FourfoldScenesTests: XCTestCase {
     // MARK: 5, 9, 11, 14 — the director
     private typealias Dir = FourfoldSceneDirector
     private func clock(_ b: Double, bar: Double = 4, running: Bool = true) -> Dir.Clock { Dir.Clock(beat: b, barBeats: bar, tempo: 120, running: running) }
-    private func page(edited: Bool = false, held: Bool = false, settled: Bool = true, rev: UInt32 = 1, bars: Int = 0, paused: Bool = false, landed: UInt64 = 0) -> Dir.Page {
-        Dir.Page(active: 0, edited: edited, held: held, settled: settled, rev: rev, revertBars: bars, paused: paused, landedToken: landed)
+    private func page(edited: Bool = false, held: Bool = false, settled: Bool = true, rev: UInt32 = 1, bars: Int = 0, paused: Bool = false, landed: UInt64 = 0, run: UInt32 = 0) -> Dir.Page {
+        Dir.Page(active: 0, edited: edited, held: held, settled: settled, rev: rev, revertBars: bars, paused: paused, landedToken: landed, run: run)
     }
     private func line(_ a: Dir.Action) -> Double? { if case .stage(let s) = a { return s.landingBeat }; return nil }
     func testTapsQueueReplaceCancelAndApply() {
         var d = Dir()
-        XCTAssertEqual(line(d.tap(slot: 1, sw: .bar, clock: clock(5.2), rev: 1)), 8, "the next bar line"); XCTAssertEqual(d.queued, 1)
-        XCTAssertEqual(line(d.tap(slot: 2, sw: .bar, clock: clock(5.4), rev: 1)), 8); XCTAssertEqual(d.queued, 2, "another slot replaces it")
-        XCTAssertEqual(d.tap(slot: 2, sw: .bar, clock: clock(5.5), rev: 1), .clear); XCTAssertNil(d.queued, "the same slot cancels it")
-        XCTAssertEqual(line(d.tap(slot: 2, sw: .bar, clock: clock(7.95), rev: 1)), 12, "inside the margin: the line after")
+        XCTAssertEqual(line(d.tap(slot: 1, sw: .bar, clock: clock(5.2), rev: 1, run: 0)), 8, "the next bar line"); XCTAssertEqual(d.queued, 1)
+        XCTAssertEqual(line(d.tap(slot: 2, sw: .bar, clock: clock(5.4), rev: 1, run: 0)), 8); XCTAssertEqual(d.queued, 2, "another slot replaces it")
+        XCTAssertEqual(d.tap(slot: 2, sw: .bar, clock: clock(5.5), rev: 1, run: 0), .clear); XCTAssertNil(d.queued, "the same slot cancels it")
+        XCTAssertEqual(line(d.tap(slot: 2, sw: .bar, clock: clock(7.95), rev: 1, run: 0)), 12, "inside the margin: the line after")
         XCTAssertEqual(d.tick(clock: clock(8, running: false), page: page()), .applyNow(slot: 2), "the transport stopped: BAR is NOW")
-        XCTAssertEqual(d.tap(slot: 3, sw: .bar, clock: clock(0, running: false), rev: 1), .applyNow(slot: 3)); XCTAssertNil(d.queued)
-        let now = d.tap(slot: 4, sw: .now, clock: clock(5), rev: 1)
+        XCTAssertEqual(d.tap(slot: 3, sw: .bar, clock: clock(0, running: false), rev: 1, run: 0), .applyNow(slot: 3)); XCTAssertNil(d.queued)
+        let now = d.tap(slot: 4, sw: .now, clock: clock(5), rev: 1, run: 0)
         XCTAssertEqual(line(now)!, 5 + EuclideousLockMargin.beats(tempo: 120), accuracy: 1e-9)
     }
     func testAQueuedLoadFollowsTheClockAndCommits() {
         var d = Dir()
-        guard case .stage(let s) = d.tap(slot: 1, sw: .bar, clock: clock(13), rev: 1) else { return XCTFail() }
+        guard case .stage(let s) = d.tap(slot: 1, sw: .bar, clock: clock(13), rev: 1, run: 0) else { return XCTFail() }
         XCTAssertEqual(s.landingBeat, 16)
         XCTAssertEqual(d.tick(clock: clock(14), page: page(paused: true)), .none, "§2.10: random or lock mode does not stop a queued scene")
         XCTAssertEqual(line(d.tick(clock: clock(0.1), page: page())), 4, "the host looped: its next bar line")
         XCTAssertEqual(line(d.tick(clock: clock(1), page: page(rev: 2))), 4, "an edit outside the scene is carried")
         let st = d.staged!
         XCTAssertEqual(d.tick(clock: clock(4.02), page: page(rev: 2, landed: st.token)), .commit(st)); XCTAssertNil(d.queued); XCTAssertNil(d.staged)
+    }
+    /// The host loops or is moved before the landing: the render thread leaves it, and the page prepares it again — NOW too, whose line may never come.
+    func testAJumpPreparesTheLandingAgain() {
+        for sw in [FourfoldSceneSwitch.now, .bar] {
+            var d = Dir(); _ = d.tap(slot: 1, sw: sw, clock: clock(15.95), rev: 1, run: 3)
+            XCTAssertEqual(d.tick(clock: clock(15.97), page: page(run: 3)), .none)
+            let want = sw == .now ? 0.02 + clock(0).marginBeats : 4
+            guard case .stage(let s) = d.tick(clock: clock(0.02), page: page(run: 4)) else { return XCTFail() }
+            XCTAssertEqual(s.landingBeat, want, accuracy: 1e-9); XCTAssertEqual(s.run, 4)
+            XCTAssertEqual(d.tick(clock: clock(0.03), page: page(run: 4)), .none)
+        }
+        var r = Dir(); XCTAssertEqual(line(r.tick(clock: clock(13), page: page(edited: true, bars: 1, run: 1))), 16)
+        XCTAssertEqual(line(r.tick(clock: clock(13.5), page: page(edited: true, bars: 1, run: 2))), 16, "a seek inside the bar"); XCTAssertEqual(r.staged?.run, 2)
     }
     func testRevertLinesMatchLocks() {
         for bars in [1, 2, 4, 8] { for bar in [3.0, 4.0, 7.0] {

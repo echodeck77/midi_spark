@@ -661,10 +661,10 @@ final class SnapshotBox {
     let rowLaunchAnchor: [Double]    // PLAY-FERRY LAUNCH (Paul 2026-09-09): per-row launch phase anchor in beats. 0 ⇒ no anchor (transport-locked = today, byte-identical).
     /// SCENES (2026-12-17) §2.3: the newest landing this box's document already contains. The render thread keeps playing a landed scene's own box until a box with its token (or a later one) arrives.
     let sceneToken: UInt64
-    /// SCENES §2.6: the stored start point — every lane's rhythm and melody count from its first step at or after this musical beat — and the landing that set it (0 = none). Runtime only, never in the document.
+    /// SCENES §2.6: the stored start point — every lane's rhythm and melody count from its first step at or after this musical beat — (0 = none; CARRY keeps the last one) and the newest landing (0 = none). Runtime only, never in the document.
     let sceneStartBeat: Double
     let sceneStartToken: UInt64
-    /// SCENES amendment 2: where each chord grid counts from while the start point lives.
+    /// SCENES amendment 2: where each chord grid stood at the landing `sceneStartToken`; it dies with the start point.
     let sceneChords: FourfoldChordOrigins
     let rowLaneMask: [UInt16]         // PER-ROW LAP (Paul 2026-08-19): per-row column-loop mask; empty ⇒ use the EPHEMERAL global lap (laneMask) for every row. Non-empty (count Snap.rows) ⇒ each row reads its own.
 
@@ -672,8 +672,8 @@ final class SnapshotBox {
          machines: [SnapMachine], cells: [SnapCell], busChannels: [UInt8], busEnabledMask: UInt8 = 0xFF,
          ignoreAllNotesOff: Bool = true,
          rowStepBeats: [Double] = [], rowLen: [Int] = [], rowLaneMask: [UInt16] = [],
-         rowLaunchAnchor: [Double] = [], sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins? = nil) {
-        self.sceneChords = sceneChords ?? FourfoldChordOrigins(start: sceneStartBeat)
+         rowLaunchAnchor: [Double] = [], sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins = .zero) {
+        self.sceneChords = sceneChords
         self.sceneToken = sceneToken; self.sceneStartBeat = sceneStartBeat; self.sceneStartToken = sceneStartToken
         self.rowLaneMask = rowLaneMask
         self.generation = generation
@@ -719,7 +719,10 @@ final class FourfoldStagedScene {
     let freshLanes: UInt8
     /// Amendment 1 §1.2: the beat those lanes count from, when it is before the line (NOW with RESTART, mid-bar: the host bar line). A step from here on is the scene's even if it began before the landing, and its hit plays if it falls at or after it.
     let countsFrom: Double
-    init(token: UInt64, box: SnapshotBox, landingBeat: Double, lateOK: Bool, conditional: Bool, rev: UInt32, freshLanes: UInt8, countsFrom: Double? = nil) {
+    /// The transport's run it was prepared in (`Router.sceneRun`); nil = any. After a stop, loop or seek it is left for the page to prepare again.
+    let run: UInt32?
+    init(token: UInt64, box: SnapshotBox, landingBeat: Double, lateOK: Bool, conditional: Bool, rev: UInt32, freshLanes: UInt8, countsFrom: Double? = nil, run: UInt32? = nil) {
+        self.run = run
         self.countsFrom = countsFrom ?? landingBeat
         self.token = token; self.box = box; self.landingBeat = landingBeat; self.lateOK = lateOK; self.conditional = conditional; self.rev = rev; self.freshLanes = freshLanes
     }

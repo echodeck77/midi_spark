@@ -3067,11 +3067,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// The grid's current playing column (chordColumn — the engine's own); while stopped the beat is the frozen anchor's, which is "the column the next play would start on".
     private func chordsPagePlayingColumn(set: Int, beat: Double) -> Int {
-        chordColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar, start: clock.sceneChords[set])
+        chordColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar, origin: clock.sceneChords[set])
     }
     /// HEADER v2 §4.4: the column the grid plays next (the dimmed token), from the same config.
     private func chordsPageNextColumn(set: Int, beat: Double) -> Int {
-        euclideousChordNextColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar, start: clock.sceneChords[set])
+        euclideousChordNextColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar, origin: clock.sceneChords[set])
     }
     private func harmonyPageView(size: CGSize) -> some View {
         EuclideousHarmonyPage(size: size, keyRoot: keyRoot, keyType: keyType, plan: sourcePlan, heldNotes: sourceStatus.midiNotes, midiPlaying: sourceStatus.midiPlaying,

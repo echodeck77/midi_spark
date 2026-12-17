@@ -71,5 +71,44 @@ final class FourfoldScenesUITests: XCTestCase {
         while (value(cell) != was || value(slot(app, 1)) != "playing") && Date() < end { Thread.sleep(forTimeInterval: 0.05) }
         XCTAssertEqual(value(cell), was, "REVERT takes the chord back"); XCTAssertEqual(value(slot(app, 1)), "playing")
     }
+    private func post(_ what: String) { CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.paulbarrett.fourfold.undoprobe.\(what)" as CFString), nil, nil, true) }
+    private func probe(_ app: XCUIApplication, _ want: [String], _ what: String, timeout: TimeInterval = 4, file: StaticString = #filePath, line: UInt = #line) {
+        let e = app.descendants(matching: .any).matching(identifier: "undoProbe").firstMatch, end = Date().addingTimeInterval(timeout)
+        func missing() -> [String] { let v = " " + value(e) + " "; return want.filter { !v.contains(" \($0) ") } }
+        while !missing().isEmpty && Date() < end { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertEqual(missing(), [], "\(what): \(value(e))", file: file, line: line)
+    }
+    /// Two scenes: slot 1 with lane 1's riff on, slot 2 (active) with it off. Playing.
+    private func openWithTwoScenes() -> XCUIApplication {
+        let app = XCUIApplication.fresh(["--undo-probe"])
+        need(app.descendants(matching: .any).matching(identifier: "emitterTab.scenes").firstMatch, "the SCENES tab").tap()
+        slot(app, 1).press(forDuration: 0.9); wait(app, 1, "playing", "captured")
+        riff(app, 1).tap(); slot(app, 2).press(forDuration: 0.9); wait(app, 2, "playing", "captured")
+        app.buttons["Play"].tap(); need(app.buttons["Stop"], "playing")
+        return app
+    }
+    /// Host automation while a scene waits for its line: the scene still lands, the page knows it, and edits made after it reach the sound (the review's defect 1: they did not, until another landing).
+    func testHostAutomationWhileASceneIsQueuedLosesNothing() {
+        let app = openWithTwoScenes()
+        for (slotNo, want) in [(1, "on"), (2, "off"), (1, "on")] {
+            slot(app, slotNo).tap()
+            for _ in 0..<14 { post("hostWriteParam"); Thread.sleep(forTimeInterval: 0.2) }                 // past the next bar line
+            let end = Date().addingTimeInterval(4); while value(riff(app, 1)) != want && Date() < end { Thread.sleep(forTimeInterval: 0.1) }
+            XCTAssertEqual(value(riff(app, 1)), want, "scene \(slotNo) landed")
+            probe(app, ["owed=0", "agree=1", "box=1", "stage=1"], "the sound follows the page again after scene \(slotNo)")
+        }
+        riff(app, 2).tap(); probe(app, ["owed=0", "agree=1", "box=1", "stage=1"], "an edit after it is heard")
+    }
+    /// A scene lands while the window is closed and its timers are stopped: opened again, the page has it, and one undo takes all of it back.
+    func testASceneThatLandsWithTheWindowClosedIsOneWholeUndoStep() {
+        let app = openWithTwoScenes()
+        slot(app, 1).tap(); post("hostStopPage"); XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 5)
+        app.activate(); Thread.sleep(forTimeInterval: 1); post("hostRunPage")
+        wait(app, 1, "playing", "it landed meanwhile"); XCTAssertEqual(value(riff(app, 1)), "on")
+        probe(app, ["owed=0", "agree=1", "box=1"], "…and is written down")
+        app.buttons["Undo"].tap()
+        wait(app, 2, "playing", "undo: the scene before it"); XCTAssertEqual(value(riff(app, 1)), "off", "…with its lanes"); probe(app, ["owed=0", "agree=1", "box=1"], "after the undo")
+    }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }

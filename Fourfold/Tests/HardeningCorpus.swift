@@ -26,7 +26,7 @@ enum HardeningCorpus {
     /// `sameNoteGuard: false` disables the window-length-dependent same-pitch off-shortening (its own
     /// SameNoteGuardTests cover it) — the block-size / sample-rate INVARIANCE checks pass false so they
     /// measure the engine's own event placement, not the guard's deliberate per-window behaviour.
-    static func box(for s0: PluginState, sameNoteGuard: Bool = true, sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins? = nil, barBeats: Double = 4) -> SnapshotBox {
+    static func box(for s0: PluginState, sameNoteGuard: Bool = true, sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins = .zero, barBeats: Double = 4) -> SnapshotBox {
         var st = s0
         if !sameNoteGuard { st.euclideousSameNoteGuard = false }
         var plan = st.sourcePlanResolved; plan.midiOctaves = .keep; st.euclideousSourcePlan = plan

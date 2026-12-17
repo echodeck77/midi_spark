@@ -210,6 +210,8 @@ final class Router {
     private(set) var sceneStartDeadToken: UInt64 = 0               // start points up to this landing are cleared (stop, loop, seek)
     private var sceneStartNow = 0.0                                // this window's start point in beats, 0 = none
     private var sceneChordsNow = FourfoldChordOrigins.zero         // …and where each chord grid counts from (amendment 2)
+    private(set) var sceneRun: UInt32 = 0                          // moves with every stop, loop and seek
+    private(set) var sceneLandedBeat = 0.0                         // the musical beat the newest landing really happened on (NOW can be late)
     private var scenePrevEnd = 0.0, scenePrevValid = false
     private var sceneTickBefore = Double.infinity                  // this call leaves ticks from here on to the next one
     private var sceneTickFrom = -Double.infinity                   // this call starts here for `sceneFreshLanes`
@@ -253,8 +255,9 @@ final class Router {
             return
         }
         guard playing, bps > 0, frameCount > 0, let staged else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
+        let jumped = scenePrevValid && abs(beatPos - scenePrevEnd) > 1e-3
         let (token, line, lateOK, wait, fresh, stepFrom) = staged._withUnsafeGuaranteedRef { s in
-            (s.token, s.landingBeat, s.lateOK, s.conditional && (FourfoldSceneLive.held(sceneLive) || FourfoldSceneLive.rev(sceneLive) != s.rev), s.freshLanes, min(s.countsFrom, s.landingBeat)) }
+            (s.token, s.landingBeat, s.lateOK, s.run.map { $0 != sceneRun || jumped } ?? false || s.conditional && (FourfoldSceneLive.held(sceneLive) || FourfoldSceneLive.rev(sceneLive) != s.rev), s.freshLanes, min(s.countsFrom, s.landingBeat)) }
         guard token > sceneLandedToken, token > liveBox.sceneToken, !wait else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
         let S = box.stepBeats, a = min(75, max(50, box.swing)) / 50.0
         let real = realOf(line, stepBeats: S, a: a), end = beatPos + Double(frameCount) * bps
@@ -266,6 +269,7 @@ final class Router {
             run(box, from: 0, frames: n, first: true, &diag)
             sceneTickBefore = .infinity
         }
+        sceneLandedBeat = late ? musicalOf(beatPos, stepBeats: S, a: a) : line
         sceneLanded = staged; sceneLandedToken = token; sceneFreshLanes = fresh; sceneStepFrom = stepFrom
         for i in 0..<4 where fresh & (UInt8(1) << UInt8(i)) != 0 { lastTick[Snap.euclideousRow * Router.tickDedupSlotsPerRow + i] = Int64.min }
         guard n < frameCount else { sceneCarryFrom = line; return }
@@ -2864,10 +2868,14 @@ final class Router {
         defer { for i in 0..<8 where laneClocks[i].chains.schedule != nil { laneClocks[i].chains.schedule = nil } }
         // SCENES §2.6: the start point dies the moment the transport stops, loops or seeks (the box may still carry it until the page has heard).
         let sceneWindowBeats = sampleRate > 0 ? Double(frameCount) * tempo / 60.0 / sampleRate : 0
-        if !playing || (scenePrevValid && abs(beatPos - scenePrevEnd) > 1e-3) { sceneStartDeadToken = max(sceneStartDeadToken, box.sceneStartToken) }
+        if !playing || (scenePrevValid && abs(beatPos - scenePrevEnd) > 1e-3) {
+            sceneStartDeadToken = max(sceneStartDeadToken, box.sceneStartToken)
+            if scenePrevValid { sceneRun &+= 1 }
+        }
         scenePrevValid = playing; scenePrevEnd = beatPos + sceneWindowBeats
-        sceneStartNow = box.sceneStartBeat > 0 && box.sceneStartToken > sceneStartDeadToken ? box.sceneStartBeat : 0
-        sceneChordsNow = sceneStartNow > 0 ? box.sceneChords : .zero
+        let sceneAlive = box.sceneStartToken > sceneStartDeadToken
+        sceneStartNow = sceneAlive && box.sceneStartBeat > 0 ? box.sceneStartBeat : 0
+        sceneChordsNow = sceneAlive ? box.sceneChords : .zero         // a landing in the first bar has no start point, but the chords' place all the same
         boxSerialNow = box.serial   // BUG HUNT 2026-12-12: which snapshot this window reads (the kept-count memo's key)
         if pendingReset { pendingReset = false; performReset() }   // deferred reset — runs on the render thread (no race with the control-thread reset())
         tickRamps(atSample: Int64(timestampSample))   // §7: advance any in-flight .parameterRamp before this window's over() reads
@@ -3589,7 +3597,7 @@ final class Router {
                 // RESETS V3 §1.6 / C-toggle: by default the grid reads the NO-ALL schedule so ALL never advances it (byte-identical when ALL is empty); a grid that HONOURS restarts reads the full schedule, so ALL's restarts count as LOOP / RIFF events.
                 let sched = sceneChordSchedule(p, grid)
                 let o = sceneChordsNow[grid]
-                return chordsAdvanceIsPlainTime(cfg) && o.start <= 0 ? -1 : chordColumn(cfg, beat: beat, schedule: sched, barBeats: beatsPerBar, start: o)
+                return chordsAdvanceIsPlainTime(cfg) && o.from <= 0 ? -1 : chordColumn(cfg, beat: beat, schedule: sched, barBeats: beatsPerBar, origin: o)
             }
             func fillChordLayer(atBeat m: Double, grid: Int = 0) {
                 let col = chordAdvanceColumn(grid, beat: m)
@@ -3715,7 +3723,7 @@ final class Router {
                 // CHORDS PAGE §3.7: an advance grid's delayed column is `chordColumn` at (m − delay); plain-TIME keeps read.step (SLIP, a TIME-step roll, applies to plain-TIME only — a documented limit for advance grids).
                 let cfg = grid == 1 ? p.chords2.advanceConfig : p.chordsAdvanceConfig
                 let schedDel = sceneChordSchedule(p, grid)
-                let delayedCol = (!read.waiting && (!chordsAdvanceIsPlainTime(cfg) || sceneChordsNow[grid].start > 0)) ? chordColumn(cfg, beat: m - delayBeats, schedule: schedDel, barBeats: beatsPerBar, start: sceneChordsNow[grid]) : -1
+                let delayedCol = (!read.waiting && (!chordsAdvanceIsPlainTime(cfg) || sceneChordsNow[grid].from > 0)) ? chordColumn(cfg, beat: m - delayBeats, schedule: schedDel, barBeats: beatsPerBar, origin: sceneChordsNow[grid]) : -1
                 let chordKey = read.waiting ? euclideousCanonWaitingKey : (delayedCol >= 0 ? delayedCol : read.step)
                 if chordPoolStep == euclideousCanonDirtyKey && canonBufChord == chordKey && canonBufEntry == entry && canonBufMask == mask { return }   // the buffer already holds exactly this pool
                 mergeCanonStack(read, entry: entry, plan: lp, grid: grid, column: delayedCol)

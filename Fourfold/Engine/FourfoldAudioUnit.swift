@@ -430,7 +430,11 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // a synchronous build on every main-thread edit.
     // MARK: SCENES (ferry 2026-12-17) — the audio unit's half: prepared landings, the start point, the revision
     /// What each prepared landing was, until it is committed or superseded (main thread).
-    private struct PreparedScene { var fields: FourfoldSceneFields; var slot: Int; var start: FourfoldSceneStart? }
+    private struct PreparedScene {
+        var fields: FourfoldSceneFields, slot: Int, kind: FourfoldSceneDirector.Kind, landing: Double
+        var from: PluginState, to: PluginState, fromStart: FourfoldSceneStart      // what plays up to it, and after it
+        var startBeat: Double
+    }
     private var scenePrepared: [UInt64: PreparedScene] = [:]
     private(set) var sceneLastToken: UInt64 = 0          // the newest token handed out
     private var sceneCommitted: UInt64 = 0               // every snapshot from here on contains landings up to this one
@@ -441,6 +445,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private var sceneHeld = false
     func setSceneHeld(_ h: Bool) { if h != sceneHeld { sceneHeld = h; kernel.setSceneLive(held: h, rev: sceneRev) } }
     func sceneLandedToken() -> UInt64 { kernel.sceneLandedToken() }
+    var sceneRun: UInt32 { kernel.sceneRun() }
     /// The stored start point the lanes count from now (0 = none) — for the page's own schedule and playheads.
     func uiSceneStartBeat() -> Double {
         if sceneStart.token > 0, kernel.sceneStartDeadToken() >= sceneStart.token { sceneStart = FourfoldSceneStart(); scheduleRebuild() }   // stopped, looped or sought: the render thread has already dropped it
@@ -459,54 +464,72 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func stageScene(_ s: FourfoldSceneDirector.Stage?, soloMask: UInt8 = 0, partSoloMask: UInt8 = 0, lockRevs: UInt32 = 0, enabled: Bool = fourfoldScenesEnabled) {   // `enabled`: §0.1 — the allocation audit lands scenes in a Release build
         dispatchPrecondition(condition: .onQueue(.main))
         guard enabled, let s, let fields = document.fourfoldScenesResolved[s.slot] else { store.stage(nil, keep: sceneLandedToken()); return }
-        let restart = document.fourfoldScenePlayheadsResolved == .restart
-        var doc = document; fields.apply(to: &doc)
+        let restart = document.fourfoldScenePlayheadsResolved == .restart, landed = sceneLandedToken()
+        _ = uiSceneStartBeat()                                                                        // a start point already dead is not carried on
+        var was = document, start = sceneStart                                                        // what is playing now: the document, or a landing not written into it yet
+        if landed > sceneCommitted, let p = scenePrepared[landed] { p.fields.apply(to: &was); start = landedStart(p, landed) }
+        var doc = was; fields.apply(to: &doc)
         let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: doc.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: soloMask,
                                                                 locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: partSoloMask))
         let render = composeRenderDoc(doc, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
         let bar = fourfoldSceneStartBeat(landing: s.landingBeat, barBeats: restartBarBeats)          // amendment 1 §1.1: RESTART counts from the host bar line, wherever in the bar it lands
-        let start = restart ? FourfoldSceneStart(beat: bar, token: s.token, chords: sceneChordOrigins(landing: s.landingBeat, doc: doc)) : sceneStart
-        let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: start.beat, sceneStartToken: start.token, sceneChords: start.chords)
-        let fresh: UInt8 = restart ? 0x0F : fourfoldSceneFreshLanes(from: document.euclideousLinesResolved, to: doc.euclideousLinesResolved)
+        let prepared = PreparedScene(fields: fields, slot: s.slot, kind: s.kind, landing: s.landingBeat, from: was, to: doc, fromStart: start, startBeat: restart ? bar : start.beat)
+        let next = landingStart(prepared, token: s.token, at: s.landingBeat)
+        let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: next.beat, sceneStartToken: next.token, sceneChords: next.chords)
+        let fresh: UInt8 = restart ? 0x0F : fourfoldSceneFreshLanes(from: was.euclideousLinesResolved, to: doc.euclideousLinesResolved)
         sceneLastToken = max(sceneLastToken, s.token)
-        let landed = sceneLandedToken()
         scenePrepared = scenePrepared.filter { $0.key >= landed }
-        scenePrepared[s.token] = PreparedScene(fields: fields, slot: s.slot, start: restart ? start : nil)
-        store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh, countsFrom: restart ? bar : nil), keep: landed)
+        scenePrepared[s.token] = prepared
+        store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh, countsFrom: restart ? bar : nil, run: s.run), keep: landed)
     }
-    /// Amendment 2: a landing that restarts the lanes never restarts the chords — both grids go on from where they are, through a load as through a revert. `doc` is the document with the scene in it.
-    private func sceneChordOrigins(landing: Double, doc: PluginState) -> FourfoldChordOrigins {
-        _ = uiSceneStartBeat()                                                                        // a start point already dead is not carried on
-        return fourfoldSceneChordsCarried(from: document, to: doc, landing: landing, barBeats: restartBarBeats, startBeat: sceneStart.beat, chords: sceneStart.chords)
+    /// Amendment 2: the lanes count from `startBeat` (RESTART: the landing's bar line; CARRY: as before), and both chord grids go on from where they are — never from the top.
+    private func landingStart(_ p: PreparedScene, token: UInt64, at beat: Double) -> FourfoldSceneStart {
+        FourfoldSceneStart(beat: p.startBeat, token: token, chords: fourfoldSceneChordsCarried(from: p.from, to: p.to, landing: beat, barBeats: restartBarBeats, startBeat: p.fromStart.beat, chords: p.fromStart.chords))
     }
-    func preparedScene(_ token: UInt64) -> FourfoldSceneFields? { scenePrepared[token]?.fields }
+    /// The same for a landing that has happened: a NOW reached late counts the chords from the beat it really landed on.
+    private func landedStart(_ p: PreparedScene, _ token: UInt64) -> FourfoldSceneStart {
+        let at = kernel.sceneLandedToken() == token ? kernel.sceneLandedBeat() : p.landing
+        return landingStart(p, token: token, at: at > p.landing + 1e-3 ? at : p.landing)
+    }
+    func preparedScene(_ token: UInt64) -> FourfoldSceneFields? { (scenePrepared[token] ?? (sceneLandedToken() == token ? sceneAdopted : nil))?.fields }
+    /// A landing the document's snapshots do not contain yet, and what it was — the page owes it a `commitScene`, also when it no longer knows of it (a queue dropped just as it landed, a landing with the window closed).
+    func sceneOwed() -> (token: UInt64, kind: FourfoldSceneDirector.Kind)? {
+        let t = sceneLandedToken()
+        return t > sceneCommitted ? (t, scenePrepared[t]?.kind ?? sceneAdopted?.kind ?? .load) : nil
+    }
     /// The render thread has landed `token`: write it into the document. From the next snapshot on, the live box holds it. (The page publishes right after.)
     func commitScene(_ token: UInt64) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard token > sceneCommitted else { return }
         if let p = scenePrepared[token] {
-            if let b = p.start { sceneStart = b }
+            sceneStart = landedStart(p, token)
             editDocument { p.fields.apply(to: &$0); $0.fourfoldActiveScene = p.slot }
         }
-        sceneCommitted = token
+        sceneCommitted = token; sceneOrphanStep = nil; sceneAdopted = nil
         scenePrepared = scenePrepared.filter { $0.key > token }
         scheduleRebuild()
     }
-    /// The document was replaced whole (a preset, a host session): no prepared or playing landing belongs to it.
+    /// The document was replaced whole (a preset, a host session): no prepared or playing landing belongs to it. `sceneEpoch` tells the page to drop its queue; a host PARAMETER write is no such thing and leaves it.
+    private(set) var sceneEpoch: UInt32 = 0
     private func resetSceneRuntime() {
-        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]
+        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneOrphanStep = nil; sceneAdopted = nil; sceneEpoch &+= 1
         store.stage(nil)
     }
-    /// A landing nobody's page has written down (the plug-in window is closed): put it in the document, so a save has what is playing. The sound already follows it; the page republishes when it opens.
+    /// A landing nobody's page has written down (the plug-in window is closed): put it in the document, so a save has what is playing. The sound already follows it; the page commits it when it runs again (`sceneOwed`), with the undo marker kept here.
     private var sceneOrphan: UInt64 = 0
+    private var sceneAdopted: PreparedScene?             // the last one adopted: the page still needs to know what it was
+    private var sceneOrphanStep: FourfoldSceneStep?
     private func adoptOrphanedLanding() {
         let t = sceneLandedToken()
         guard t > sceneCommitted, let p = scenePrepared[t] else { sceneOrphan = 0; return }
         guard sceneOrphan == t else { sceneOrphan = t; return }               // one more turn of the timer: an open page gets there first
-        if let b = p.start { sceneStart = b }
-        scenePrepared[t] = nil
+        sceneStart = landedStart(p, t)
+        if sceneOrphanStep == nil { sceneOrphanStep = sceneStep(preset: false) }
+        sceneAdopted = p; scenePrepared[t] = nil
         document.fourfoldActiveScene = p.slot; p.fields.apply(to: &document)      // no republish: the staging chain is still the old page's, so the landed box goes on playing
     }
+    /// The undo marker for the landing being committed: the state before it.
+    func sceneStepBeforeLanding() -> FourfoldSceneStep? { sceneOrphanStep ?? sceneStep(preset: false) }
 
     private func scheduleRebuild() {
         sceneRev &+= 1; kernel.setSceneLive(held: sceneHeld, rev: sceneRev)

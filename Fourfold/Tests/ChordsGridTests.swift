@@ -569,7 +569,7 @@ final class ChordColumnScheduleTests: XCTestCase {
                 let time = cfg(steps: steps, rotate: rotate, rate: 1, adv: .time)
                 for beat in stride(from: 0.0, through: Double(steps) * 1.5, by: 0.5) {
                     let next = euclideousChordNextColumn(time, beat: beat, schedule: nil, barBeats: 4)
-                    XCTAssertEqual(next, chordsColumnResolve(count: chordsAdvanceCount(time, beat: beat, schedule: nil, barBeats: 4) + 1, steps: steps, rotate: rotate))
+                    XCTAssertEqual(next, chordsColumnResolve(count: chordsPosition(time, beat: beat, schedule: nil, barBeats: 4).count + 1, steps: steps, rotate: rotate))
                     XCTAssertEqual(next, chordColumn(time, beat: beat + 1, schedule: nil, barBeats: 4), "plain TIME: the next chord is the column the next step plays")
                 }
                 // LOOP / RIFF advance + a restart: the documented FALLBACK is still resolve(count+1) — no engine prediction.
@@ -577,7 +577,7 @@ final class ChordColumnScheduleTests: XCTestCase {
                     let c = cfg(steps: steps, rotate: rotate, rate: 1, adv: adv, restartOn: true, rUnit: .bar, rEvery: 2)
                     for beat in [0.0, 3.0, 7.5, 12.0] {
                         XCTAssertEqual(euclideousChordNextColumn(c, beat: beat, schedule: nil, barBeats: 4),
-                                       chordsColumnResolve(count: chordsAdvanceCount(c, beat: beat, schedule: nil, barBeats: 4) + 1, steps: steps, rotate: rotate))
+                                       chordsColumnResolve(count: chordsPosition(c, beat: beat, schedule: nil, barBeats: 4).count + 1, steps: steps, rotate: rotate))
                     }
                 }
             }

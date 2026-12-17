@@ -873,6 +873,8 @@ struct FourfoldRootView: View {
     /// Load every Fourfold mirror from the document (a preset load, an undo, a session restore, the first appearance).
     func refreshFromDocument() {
         guard let au else { return }
+        if m.scenePageLoaded { applyLandedScene() }   // SCENES: a landing made with the window closed is written down while the page still holds what was there before it (its undo step)
+        m.scenePageLoaded = true
         busChannels = au.uiBusChannels()
         euclideousLocks = au.uiEuclideousLocks()
         euclideousLines = au.uiEuclideousLines()
@@ -1218,6 +1220,8 @@ struct FourfoldRootView: View {
     /// ~30 Hz: the director's clock. Everything exact happens on the render thread; this only has to be early.
     func sceneTick() {
         guard fourfoldScenesEnabled, let au else { return }
+        if au.sceneEpoch != m.sceneEpoch { m.sceneEpoch = au.sceneEpoch; sceneDo(m.sceneDirector.reset()) }   // another document: nothing queued belongs to it. A host parameter write is not one — the queue stays, and the landing is prepared again with it
+        if let owed = au.sceneOwed(), m.scenePageLoaded, m.sceneDirector.staged.map({ $0.token > owed.token }) ?? true { sceneCommit(owed.token, owed.kind) }   // a landing the director no longer knows of
         let nd = au.kernelDiagnostics(), now = CACurrentMediaTime(), rev = au.sceneRev
         if rev != m.sceneSeenRev {
             m.sceneSeenRev = rev; m.sceneRevAt = now
@@ -1228,7 +1232,7 @@ struct FourfoldRootView: View {
         let chords = au.uiSceneChords(); if chords != m.sceneChords { m.sceneChords = chords }
         let held = sceneHoldNow()
         m.sceneDirector.tokensAfter(au.sceneLastToken)
-        let page = FourfoldSceneDirector.Page(active: m.sceneTab.active, edited: m.sceneEdited, held: held, settled: now - m.sceneRevAt >= 0.05, rev: rev, revertBars: m.sceneTab.revert, paused: m.scenePaused, landedToken: au.sceneLandedToken())
+        let page = FourfoldSceneDirector.Page(active: m.sceneTab.active, edited: m.sceneEdited, held: held, settled: now - m.sceneRevAt >= 0.05, rev: rev, revertBars: m.sceneTab.revert, paused: m.scenePaused, landedToken: au.sceneLandedToken(), run: au.sceneRun)
         sceneDo(m.sceneDirector.tick(clock: sceneClock(nd), page: page))
     }
     private func sceneDo(_ a: FourfoldSceneDirector.Action) {
@@ -1237,25 +1241,25 @@ struct FourfoldRootView: View {
         case .clear: au?.stageScene(nil)
         case .stage(let s):
             au?.stageScene(s, soloMask: euclideousSoloEffective(latched: euclideousSoloMask, held: euclideousSoloHeld), partSoloMask: euclideousPartSoloEffective(latched: euclideousPartSoloMask, held: euclideousPartSoloHeld), lockRevs: euclideousLockRevs)
-        case .commit(let s): sceneCommit(s)
+        case .commit(let s): sceneCommit(s.token, s.kind)
         case .applyNow(let slot): sceneApplyNow(slot)
         }
         if m.sceneTab.queued != m.sceneDirector.queued { m.sceneTab.queued = m.sceneDirector.queued }
     }
     /// A landing the render thread has made and the page has not written yet: do it now, before anything reads the page.
     func applyLandedScene() {
-        guard fourfoldScenesEnabled, !m.sceneCommitting, let au, let s = m.sceneDirector.staged, au.sceneLandedToken() >= s.token else { return }
+        guard fourfoldScenesEnabled, !m.sceneCommitting, let au, au.sceneOwed() != nil else { return }
         sceneTick()
     }
-    private func sceneCommit(_ s: FourfoldSceneDirector.Stage) {
+    private func sceneCommit(_ token: UInt64, _ kind: FourfoldSceneDirector.Kind) {
         guard let au else { return }
         m.sceneCommitting = true; defer { m.sceneCommitting = false }
-        if s.kind == .load { sceneRecordStep() }
-        else if let scene = au.preparedScene(s.token) {                                              // §3.6: a revert is no step, and takes back the steps it undid
+        if kind == .load { sceneRecordStep(au.sceneStepBeforeLanding()) }
+        else if let scene = au.preparedScene(token) {                                              // §3.6: a revert is no step, and takes back the steps it undid
             let h = fourfoldSceneRewriteHistory(past: euclideousUndo.past, future: euclideousUndo.future, current: euclideousSnapshot(), scene: scene)
             euclideousUndo.rewrite(past: h.past, future: h.future)
         }
-        au.commitScene(s.token)
+        au.commitScene(token)
         sceneAdopt()
     }
     private func sceneApplyNow(_ slot: Int) {
@@ -1267,8 +1271,8 @@ struct FourfoldRootView: View {
         sceneAdopt()
     }
     /// §2.1 / §2.5: one undo step, marked so a revert never reaches past it.
-    private func sceneRecordStep() {
-        var s = euclideousSnapshot(); s.sceneStep = au?.sceneStep(preset: false)
+    private func sceneRecordStep(_ before: FourfoldSceneStep? = nil) {
+        var s = euclideousSnapshot(); s.sceneStep = before ?? au?.sceneStep(preset: false)
         euclideousUndo.record(s, coalesceKey: nil)
     }
     /// The document has a scene in it: the page's mirrors follow in the same turn (a difference at the 4 Hz resync would clear the history), then one publish.
@@ -1295,7 +1299,7 @@ struct FourfoldRootView: View {
         guard fourfoldScenesEnabled, let au, !m.scenePaused, au.uiScene(slot) != nil else { return }   // §2.2: an empty slot does nothing
         applyLandedScene()
         m.sceneDirector.tokensAfter(au.sceneLastToken)
-        sceneDo(m.sceneDirector.tap(slot: slot, sw: m.sceneTab.sw, clock: sceneClock(au.kernelDiagnostics()), rev: au.sceneRev))
+        sceneDo(m.sceneDirector.tap(slot: slot, sw: m.sceneTab.sw, clock: sceneClock(au.kernelDiagnostics()), rev: au.sceneRev, run: au.sceneRun))
     }
     func sceneCapture(_ slot: Int) {
         guard fourfoldScenesEnabled, let au, !m.scenePaused else { return }
@@ -1315,6 +1319,7 @@ struct FourfoldRootView: View {
     /// ~30 Hz: the live per-lane indicators, the lock snaps, the strike feed.
     @_optimize(speed)
     func fastPoll() {
+        if FourfoldUndoProbe.enabled, FourfoldUndoProbeHost.pageStopped { return }   // UI tests: a host that stops a closed window's timers
         sceneTick()   // SCENES: before the on-screen guard — a queued scene or a revert lands whether or not anyone is looking
         guard uiAppeared, let au else { return }
     // BUG HUNT 2026-12-12: with the app / host in the background nothing is on screen — skip the display polls (they re-ran the page at up to
@@ -1380,6 +1385,7 @@ struct FourfoldRootView: View {
     /// 4 Hz: resync the mirrors from the document (a host session restore, a preset), the migrations, the transport / beat clock.
     @_optimize(speed)
     func slowPoll() {
+        if FourfoldUndoProbe.enabled, FourfoldUndoProbeHost.pageStopped { return }
         guard uiAppeared, let au else { return }
         if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: UnreadableStateNotice.title, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once
         var euclideousResynced = false
@@ -1424,7 +1430,7 @@ struct FourfoldRootView: View {
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
-        if euclideousResynced { _ = m.sceneDirector.reset(); m.probeResyncs &+= 1; historyMoved(clearStack: true); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
+        if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics()
         if nd.panics != lastStuckPanics {   // a8 STUCK-NOTE: the render thread healed since the last poll — log it ONCE here, off the audio thread (was an os_log PER BLOCK on the render path = crackle; Paul 2026-09-12)
             lastStuckPanics = nd.panics
@@ -1507,7 +1513,7 @@ final class FourfoldModel: ObservableObject {
     @Published var sceneTab = FourfoldSceneTabState()
     @Published var sceneStartBeat = 0.0
     @Published var sceneChords = FourfoldChordOrigins.zero
-    var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, sceneCommitting = false
+    var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, sceneCommitting = false, scenePageLoaded = false, sceneEpoch: UInt32 = 0
     var sceneTouches = 0, sceneScrubs = 0, sceneAuditions = 0, sceneDrumHolds: [Int: Bool] = [:]
     var checkpoint = EuclideousCheckpoint()
     @Published var historyEpoch = 0

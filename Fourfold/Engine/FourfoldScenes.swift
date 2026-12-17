@@ -210,19 +210,18 @@ func fourfoldSceneEdited(document d: PluginState) -> Bool {
 
 // MARK: - amendment 2: the progression plays on through every landing
 
-/// RESTART restarts the lanes, never the chords: a load drops the new scene's grids in where the progression has got to, and a revert leaves it playing. These are both grids' origins after such a landing. Each is asked where the progression it is about to play (`to`'s) has got to over the lanes as they have been playing (`from`'s).
+/// No landing restarts the chords: each grid of `to` goes on from the column the one in `from` has got to at `landing` (`chordsOriginAtLanding`). `startBeat` and `chords` are what `from` has been counting with.
 func fourfoldSceneChordsCarried(from: PluginState, to: PluginState, landing: Double, barBeats: Double, startBeat: Double, chords: FourfoldChordOrigins) -> FourfoldChordOrigins {
     var out = chords
     let lines = from.euclideousLinesResolved, columns = from.polyRiffSnapResolved.on ? EuclideousPolyMetrics.columns : 8
-    for (g, set) in to.euclideousChordSetsResolved.prefix(2).enumerated() {
-        let cfg = set.chordsAdvanceConfig
+    for (g, (old, new)) in zip(from.euclideousChordSetsResolved, to.euclideousChordSetsResolved).prefix(2).enumerated() {
         func schedule() -> EuclideousRestartScheduleSet? {
-            chordsScheduleAsk(cfg, honourRestarts: set.honourRestartsResolved, allChain: from.allChainResolved).map {
+            chordsScheduleAsk(old.chordsAdvanceConfig, honourRestarts: old.honourRestartsResolved, allChain: from.allChainResolved).map {
                 euclideousRestartScheduleSet(lines: lines, barBeats: barBeats, defaultRateBeats: 0.25, riffColumns: columns, allChain: $0.allChain, startBeat: startBeat, riffLanes: $0.riffLanes) }
         }
         var s = schedule()
         if let w = s, w.windowed, landing + barBeats > w.coveredUntil, EuclideousRestartScheduleMemo.shared.extend(w, untilBars: Int((landing / barBeats).rounded(.up)) + 1024) { s = schedule() }
-        out[g] = chordsOriginCarried(cfg, landing: landing, schedule: s, barBeats: barBeats, start: chords[g])
+        out[g] = chordsOriginAtLanding(landing, from: old.chordsAdvanceConfig, to: new.chordsAdvanceConfig, schedule: s, barBeats: barBeats, origin: chords[g])
     }
     return out
 }
@@ -310,6 +309,7 @@ struct FourfoldSceneDirector: Equatable {
         var landingBeat: Double
         var lateOK: Bool          // NOW: a landing the render thread reaches late still lands, at once
         var rev: UInt32           // the document revision it was built from
+        var run: UInt32           // the run of the transport it was built in (`Router.sceneRun`): after a stop, loop or seek its line and its counts mean nothing
     }
     enum Action: Equatable { case none, stage(Stage), clear, commit(Stage), applyNow(slot: Int) }
     struct Clock: Equatable {
@@ -325,6 +325,7 @@ struct FourfoldSceneDirector: Equatable {
         var revertBars: Int
         var paused: Bool          // §3.1: random mode, lock mode, Compact
         var landedToken: UInt64   // the last landing the render thread reported
+        var run: UInt32           // the transport's run now
     }
     private(set) var queued: Int? = nil
     private(set) var staged: Stage? = nil
@@ -333,12 +334,14 @@ struct FourfoldSceneDirector: Equatable {
     private var waiting = false                   // §3.4: a revert line passed and could not land
     private var watched: (line: Double, bars: Int)? = nil
     private var lastBeat = 0.0
+    private var run: UInt32 = 0
     static func == (a: Self, b: Self) -> Bool { a.queued == b.queued && a.staged == b.staged && a.nextToken == b.nextToken && a.waiting == b.waiting }
 
     /// Landing tokens are the audio unit's, so a page opened again never reuses one.
     mutating func tokensAfter(_ t: UInt64) { nextToken = max(nextToken, t + 1) }
     /// §2.2 / §2.4 — a tap on a filled slot.
-    mutating func tap(slot: Int, sw: FourfoldSceneSwitch, clock: Clock, rev: UInt32) -> Action {
+    mutating func tap(slot: Int, sw: FourfoldSceneSwitch, clock: Clock, rev: UInt32, run: UInt32) -> Action {
+        self.run = run
         guard clock.running else { queued = nil; staged = nil; return .applyNow(slot: slot) }
         if queued == slot { queued = nil; staged = nil; return .clear }
         queued = slot; immediate = sw == .now
@@ -352,12 +355,13 @@ struct FourfoldSceneDirector: Equatable {
     }
     private func loadLine(_ c: Clock) -> Double { immediate ? c.beat + c.marginBeats : euclideousLockNextLine(grid: .bar1, beat: c.beat, barBeats: c.barBeats, marginBeats: c.marginBeats) }
     private mutating func stage(_ k: Kind, slot: Int, at beat: Double, rev: UInt32) -> Action {
-        let s = Stage(token: nextToken, kind: k, slot: slot, landingBeat: beat, lateOK: k == .load && immediate, rev: rev)
+        let s = Stage(token: nextToken, kind: k, slot: slot, landingBeat: beat, lateOK: k == .load && immediate, rev: rev, run: run)
         nextToken += 1; staged = s
         return .stage(s)
     }
     mutating func tick(clock c: Clock, page p: Page) -> Action {
         defer { lastBeat = c.beat }
+        run = p.run
         if let s = staged, p.landedToken >= s.token {
             staged = nil; waiting = false; watched = nil
             if s.kind == .load { queued = nil }
@@ -367,6 +371,7 @@ struct FourfoldSceneDirector: Equatable {
         if let slot = queued {
             guard c.running else { queued = nil; staged = nil; return .applyNow(slot: slot) }            // §2.4: stopped, BAR is NOW
             guard let s = staged else { return stage(.load, slot: slot, at: loadLine(c), rev: p.rev) }
+            if s.run != p.run { return stage(.load, slot: slot, at: loadLine(c), rev: p.rev) }           // the transport jumped: the render thread will not land it
             if immediate { return .none }
             let missed = c.beat > s.landingBeat + c.marginBeats, far = s.landingBeat - c.beat > c.barBeats + c.marginBeats + 1e-6
             if missed || far { return stage(.load, slot: slot, at: loadLine(c), rev: p.rev) }
@@ -382,8 +387,8 @@ struct FourfoldSceneDirector: Equatable {
         guard p.edited else { waiting = false; return dropStage() }
         guard !p.held, p.settled else { return dropStage() }
         let target = euclideousLockNextLine(grid: waiting ? .bar1 : grid, beat: c.beat, barBeats: c.barBeats, marginBeats: 0)
-        if let s = staged, s.rev == p.rev, abs(s.landingBeat - target) < 1e-6 { return .none }
-        if let s = staged, s.rev == p.rev, c.beat >= s.landingBeat, c.beat - s.landingBeat < c.marginBeats { return .none }   // the line is being crossed now: the report is on its way
+        if let s = staged, s.rev == p.rev, s.run == p.run, abs(s.landingBeat - target) < 1e-6 { return .none }
+        if let s = staged, s.rev == p.rev, s.run == p.run, c.beat >= s.landingBeat, c.beat - s.landingBeat < c.marginBeats { return .none }   // the line is being crossed now: the report is on its way
         guard target - c.beat > c.marginBeats else { return .none }                                        // too close to make: the next bar line takes it
         return stage(.revert, slot: slot, at: target, rev: p.rev)
     }
