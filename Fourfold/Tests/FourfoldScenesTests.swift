@@ -344,10 +344,59 @@ final class FourfoldScenesTests: XCTestCase {
             XCTAssertGreaterThan(tab, FourfoldScenesLayout.textW("SCENES", 12), "\(name): the tab's own label fits")
         }
     }
+    /// SEQ ferry 1, test 1: the thumbnail's marks — a melodic and a drum lane, each with both parts on, one on and none on, at both sizes; the header masters change nothing.
+    func testThumbnailMarks() {
+        typealias K = FourfoldSceneThumbMark.Kind
+        func lane(drum: Bool, top: Bool, bottom: Bool) -> EuclidLine {
+            var l = EuclidLine(); l.steps = 16; l.pulses = 8; l.laneMode = drum ? .drum : .melodic; l.riffOn = top
+            if drum { l.swapOn = bottom; l.swapHits = 1; l.swapOf = 2; l.swapMode = .layer } else { l.notesOn = bottom; l.notesLitOrder = [0, 2] }
+            return l
+        }
+        for (m, name) in [(FourfoldSceneThumbMetrics.large, "large"), (.small, "small")] {
+            let box = CGRect(x: 10, y: 20, width: 94, height: m.height), qw = (94 - m.colGap) / 2
+            for drum in [false, true] {
+                for (top, bottom) in [(true, true), (true, false), (false, true), (false, false)] {
+                    let look = FourfoldSceneThumbLane(line: lane(drum: drum, top: top, bottom: bottom)), what = "\(name) \(drum ? "drum" : "melodic") \(top) \(bottom)"
+                    XCTAssertEqual(look.drum, drum, what); XCTAssertEqual(look.top.plays, top, what); XCTAssertEqual(look.bottom.plays, bottom, what)
+                    XCTAssertEqual(look.top.density, 0.5, accuracy: 1e-9, what); XCTAssertEqual(look.bottom.density, drum ? 0.25 : 0.5, accuracy: 1e-9, what)
+                    let all = fourfoldSceneThumbMarks([FourfoldSceneThumbLane(), look, FourfoldSceneThumbLane(), look], in: box, metrics: m)
+                    let mine = all.filter { $0.lane == 1 }, tracks = mine.filter { $0.kind == .track }, marks = mine.filter { $0.kind != .track }
+                    XCTAssertEqual(all.filter { $0.lane == 0 }.map(\.kind), [K.track, .track], "\(what): a part that does not play shows only its track")
+                    XCTAssertEqual(tracks.map(\.rect), [CGRect(x: 10 + qw + m.colGap, y: 20, width: qw, height: m.rowH), CGRect(x: 10 + qw + m.colGap, y: 20 + m.rowH + m.rowGap, width: qw, height: m.rowH)], what)
+                    XCTAssertEqual(all.first { $0.lane == 3 && $0.kind == .track }?.rect.minY, 20 + 2 * m.rowH + m.rowGap + m.quarterGap, "\(what): lane 4 is bottom-right")
+                    let up = marks.filter { !$0.bottomRow }, down = marks.filter { $0.bottomRow }
+                    XCTAssertEqual(up.isEmpty, !top, what); XCTAssertEqual(down.isEmpty, !bottom, what)
+                    let q = tracks[0].rect
+                    if top {
+                        XCTAssertEqual(up.map(\.rect.minX).min()!, drum ? q.minX + 0 : q.minX, accuracy: 1e-9, "\(what): the top row grows from the left edge")
+                        if drum { XCTAssertEqual(up.count, Int((0.5 * qw / m.pitch).rounded()), what); XCTAssertTrue(up.allSatisfy { $0.kind == .dot && $0.rect.width == m.dot }, what); XCTAssertEqual(up[1].rect.minX - up[0].rect.minX, m.pitch, accuracy: 1e-9) }
+                        else { XCTAssertEqual(up.map(\.kind), [K.bar], what); XCTAssertEqual(up[0].rect.width, 0.5 * qw, accuracy: 1e-9, what) }
+                    }
+                    if bottom {
+                        XCTAssertEqual(down.map(\.rect.maxX).max()!, q.maxX - (drum ? (m.block - m.kitDot) / 2 : 0), accuracy: 1e-9, "\(what): the bottom row grows from the right edge")
+                        XCTAssertEqual(down.count, Int(((drum ? 0.25 : 0.5) * qw / m.pitch).rounded()), what)
+                        XCTAssertTrue(down.allSatisfy { $0.kind == (drum ? K.dot : .block) && $0.rect.width == (drum ? m.kitDot : m.block) && $0.rect.minX >= q.minX - 1e-9 }, what)
+                    }
+                }
+            }
+            // §1.5: a part that plays with any hits shows at least one mark (riff: 2 pt), and never more than fit
+            var thin = FourfoldSceneThumbLane(drum: false, top: .init(plays: true, density: 0.001), bottom: .init(plays: true, density: 0.001))
+            var marks = fourfoldSceneThumbMarks([thin], in: box, metrics: m).filter { $0.kind != .track }
+            XCTAssertEqual(marks.map(\.kind), [K.bar, .block], name); XCTAssertEqual(marks[0].rect.width, 2, name)
+            thin = FourfoldSceneThumbLane(drum: true, top: .init(plays: true, density: 1), bottom: .init(plays: true, density: 0))
+            marks = fourfoldSceneThumbMarks([thin], in: box, metrics: m).filter { $0.kind != .track }
+            XCTAssertTrue(marks.allSatisfy { !$0.bottomRow && $0.rect.maxX <= box.minX + qw + 1e-9 }, "\(name): no hits, no mark; a full row stays inside its quarter"); XCTAssertGreaterThan(marks.count, 3)
+        }
+        // the header's PLAY masters are not in a scene
+        var d = Self.busy(); fourfoldCaptureScene(2, in: &d); let before = FourfoldSceneTabState(document: d).slots[2]
+        d.drumMaster = false; d.swapMaster = false
+        XCTAssertEqual(FourfoldSceneTabState(document: d).slots[2], before)
+        XCTAssertEqual(FourfoldScenesLayout.thumbH, 8 + 17)
+    }
     func testWhatTheTabShowsAndSays() {
         var d = Self.busy(); fourfoldCaptureScene(4, in: &d)
         var s = FourfoldSceneTabState(document: d); s.queued = 4
-        XCTAssertEqual(s.slots[4].share[0], 4.0 / 11, accuracy: 1e-9); XCTAssertFalse(s.slots[3].filled); XCTAssertFalse(s.edited)
+        XCTAssertEqual(s.slots[4].lanes[0].top.density, 4.0 / 11, accuracy: 1e-9); XCTAssertFalse(s.slots[3].filled); XCTAssertFalse(s.edited)
         XCTAssertEqual(FourfoldScenesAX.value(4, s), "playing, queued"); XCTAssertEqual(FourfoldScenesAX.value(3, s), "empty")
         d.euclideousKeyRoot = 1; s = FourfoldSceneTabState(document: d); XCTAssertEqual(FourfoldScenesAX.value(4, s), "playing, edited")
         XCTAssertEqual([0, 1, 8].map(FourfoldScenesAX.revert), ["off", "every bar", "every 8 bars"]); XCTAssertEqual([0, 1, 2, 4, 8].map(fourfoldSceneRevertText), ["OFF", "1 BAR", "2 BAR", "4 BAR", "8 BAR"])

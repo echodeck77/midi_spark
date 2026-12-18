@@ -160,11 +160,14 @@ private struct FourfoldSceneSlotView: View {
         let t = FourfoldScenesLayout.thumb(in: size)
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x111318)).frame(width: t.width, height: t.height).offset(x: t.minX, y: t.minY)
-            ForEach(0..<4, id: \.self) { l in
-                let b = FourfoldScenesLayout.bar(lane: l, share: look.share[l], in: t)
-                Rectangle().fill(Color(hex: FourfoldStyle.control)).frame(width: b.track.width, height: b.track.height).offset(x: b.track.minX, y: b.track.minY)
-                Rectangle().fill(laneColours[l % max(1, laneColours.count)]).frame(width: b.fill.width, height: b.fill.height).offset(x: b.fill.minX, y: b.fill.minY)
+            Canvas { ctx, _ in                                                                     // SEQ ferry 1 §1: the painter only fills what `fourfoldSceneThumbMarks` returns
+                let m = FourfoldSceneThumbMetrics.large
+                for k in fourfoldSceneThumbMarks(look.lanes, in: FourfoldScenesLayout.thumbBox(t), metrics: m) {
+                    let ink = k.kind == .track ? Color(hex: FourfoldScenesLayout.thumbTrack) : laneColours[k.lane % max(1, laneColours.count)]
+                    ctx.fill(k.kind == .dot ? Path(ellipseIn: k.rect) : Path(roundedRect: k.rect, cornerRadius: min(m.radius, k.rect.width / 2)), with: .color(ink))
+                }
             }
+            .frame(width: size.width, height: size.height)
         }
         .allowsHitTesting(false)
     }
