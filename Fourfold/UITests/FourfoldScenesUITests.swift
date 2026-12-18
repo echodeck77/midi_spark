@@ -121,7 +121,7 @@ final class FourfoldScenesUITests: XCTestCase {
         post("hostRunPage")
         wait(app, 2, "playing", "the revert landed without the page (it would say edited)"); probe(app, ["owed=0", "agree=1", "box=1"], "…and the page, the document and the sound agree")
         app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.4)
-        XCTAssertEqual(value(slot(app, 2)), "stored", "undo goes to the capture before it: the reverted edit is no step")
+        XCTAssertEqual(value(slot(app, 2)), "empty", "undo takes the capture before it back: the reverted edit is no step")
     }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }
