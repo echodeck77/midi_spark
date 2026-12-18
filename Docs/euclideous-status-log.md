@@ -14236,3 +14236,20 @@ expected covered); the share sheet is another process and is not covered.
 - **Proofs:** full suite 3,322 passed, 0 failed; Release `--alloc` PASS, 0 over 103 documents, 16 landings; `FourfoldScenesUITests` 6 of 6 after slice 3, plus `testRevertLandsWithThePageStopped`
   (the revert without the page passed; its undo line had a wrong expectation, corrected, not rerun yet). Golden not compared yet (no render-path change so far). Not proven: a page that was never created
   (the extension builds its page right after the audio unit, so "stopped" is what the test can reach); how the thumbnails look.
+
+## 2026-12-18 — SEQ FERRY 1, slices 5–6: SEQ loads and the dev controls (branch `feature/seq-loads`)
+- **A box start is a third kind of landing** (`FourfoldSceneDirector.Kind.seq`): unconditional like a load, no undo step like a revert (the page's `sceneDrain` rewrites the history for it). Always on its bar line
+  whatever NOW | BAR says; it wins its line over a waiting tap (dropped) and a REVERT (skipped); a NOW tap lands first and the box is prepared again after it.
+- **What is due** is one pure function, `fourfoldSeqNeed(walk:done:beat:barBeats:running:)`: stopped — the box at the host's position, prepared so it lands in the first window of play; running — after a stop, loop or
+  seek (and a missed line) that box at once (`late`), otherwise the box that starts on the next bar line, exactly on it. `FourfoldSeqDone` makes a box load once. The audio unit keeps the walk in step (`seqNeed`):
+  plain origin after every stop / loop / seek, `edited` when the boxes or slots change, `turnedOn` from `seqSetOn`.
+- **RESTART at a box start:** lanes AND both chord grids count from the box's first bar line (`Stage.startBeat`, `PreparedScene.chordsTop`, the one switch `fourfoldSeqChordsRestartAtBox` — Paul chose restart). CARRY: lanes as a
+  hand edit, chords run on. A hand tap or REVERT inside a box counts its lanes from the BOX's first bar, not amendment 3's 4-bar line (Paul); their chords run on (amendment 2).
+- **Stopped (Paul):** an EDITED scene is left alone; an unedited one follows the host position; the box loads the moment play starts either way.
+- **Paused** in random and lock mode (the box for the next bar line loads on leaving), NOT in Compact (`setScenePaused(_:seq:)`). Nothing loads in KEEP PLAYING's free run (no host bars).
+- **Dev controls (cog, MIDI IN tab, below RANDOM — scroll):** SEQ (OFF | ON, no undo step) and SEQ TEST → BUILD (one box per filled slot, 4 bars, turns SEQ on; one undo step — `FourfoldSceneStep.seqBoxes`).
+- **Seek latency:** the box lands about 60 ms after a seek or loop (6 windows in the harness); the old scene sounds until then (Paul accepted). Play from stopped is exact.
+- **Proofs:** `sh Scripts/fourfold-harness/run.sh --seq` — NEW, 34 checks on the real audio unit with no page (ferry tests 2, 10–17): PASS. `FourfoldSeqTests` 9 (tests 4–9, 14 and the pure halves of 8, 10–12).
+  `FourfoldScenesUITests` 8 of 8 on the iPad Pro 11 simulator (new: `testSeqTestPlaysTheScenesInTurn`, `testRevertLandsWithThePageStopped`). Full suite 3,325 passed, 0 failed. Release `--alloc` PASS (its SCENES run
+  lands scenes by hand, not through the sequence — the render path is the same swap). Golden hashes and 132 event lists identical to main before the ferry (3916c377); OCTAVES KEEP not compared.
+  Not proven: how any of it sounds; a page that was never created (the harness has none; in the real plug-in the page always exists).
