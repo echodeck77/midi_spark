@@ -110,4 +110,73 @@ final class FourfoldSeqTests: XCTestCase {
         var filled = all; filled[2] = false
         XCTAssertEqual(w.edited(boxes: boxes([(0, 4, nil), (1, 4, nil), (2, 8, nil)]), filled: filled, bar: 9).at(bar: 10)?.box, 0)
     }
+
+    // MARK: - §4 SEQ loads: what is due, and who wins a line
+
+    typealias D = FourfoldSceneDirector
+    /// Tests 8, 10–12 (the pure half): what the sequence needs — at once after a jump or from stopped, exactly on the line otherwise, once per box.
+    func testWhatTheSequenceNeeds() {
+        let w = FourfoldSeqWalk(boxes: boxes([(3, 4, nil), (5, 4, nil), (5, 2, nil)]), filled: all)
+        func need(_ done: FourfoldSeqDone, _ beat: Double, running: Bool = true) -> D.Seq? { fourfoldSeqNeed(walk: w, done: done, beat: beat, barBeats: 4, running: running) }
+        XCTAssertEqual(need(.none, 6), D.Seq(slot: 3, line: 6, late: true, start: 0, box: 0, startBar: 0), "after a jump: the box at the host's position, at once, counting from its first bar")
+        XCTAssertEqual(need(.none, 37 * 4 + 1), D.Seq(slot: 5, line: 149, late: true, start: 34 * 4, box: 1, startBar: 34), "bar 37 is box 2's last bar (a 10-bar cycle): it began on bar 34")
+        XCTAssertEqual(need(.none, 148, running: false), D.Seq(slot: 5, line: 148, late: true, start: 136, box: 1, startBar: 34), "stopped: prepared for the moment play starts")
+        XCTAssertNil(need(.box(0, startBar: 0), 9), "inside a box nothing is due")
+        XCTAssertEqual(need(.box(0, startBar: 0), 13), D.Seq(slot: 5, line: 16, late: false, start: 16, box: 1, startBar: 4), "in a box's last bar: the next box, exactly on its line")
+        XCTAssertEqual(need(.box(1, startBar: 4), 31), D.Seq(slot: 5, line: 32, late: false, start: 32, box: 2, startBar: 8), "two boxes in a row with the same scene: it loads again")
+        XCTAssertEqual(need(.box(0, startBar: 0), 17), D.Seq(slot: 5, line: 17, late: true, start: 16, box: 1, startBar: 4), "a line that was missed is caught up at once")
+        XCTAssertEqual(need(.stale, 9), D.Seq(slot: 3, line: 12, late: false, start: 0, box: 0, startBar: 0), "after a pause: the walk's box, on the next bar line, counting from its own first bar")
+        let on = FourfoldSeqWalk.turnedOn(boxes: boxes([(3, 4, nil)]), filled: all, beat: 86, barBeats: 4)
+        XCTAssertEqual(fourfoldSeqNeed(walk: on, done: .stale, beat: 86.5, barBeats: 4, running: true), D.Seq(slot: 3, line: 88, late: false, start: 88, box: 0, startBar: 22), "turned on at bar 21.5: box 1 on bar 22")
+        var hold = boxes([(3, 4, 0)]); let h = FourfoldSeqWalk(boxes: hold, filled: all); hold[0] = nil
+        XCTAssertNil(fourfoldSeqNeed(walk: h, done: .box(0, startBar: 0), beat: 400, barBeats: 4, running: true), "a HOLD box loads once")
+        XCTAssertNil(fourfoldSeqNeed(walk: FourfoldSeqWalk(boxes: hold, filled: all), done: .none, beat: 4, barBeats: 4, running: true), "nothing playable: nothing loads")
+        let test = fourfoldSeqTestBoxes(filled: [false, true, false, true] + [Bool](repeating: false, count: 12))
+        XCTAssertEqual(test[0], FourfoldSeqBox(scene: 1, bars: 4, next: nil)); XCTAssertEqual(test[1], FourfoldSeqBox(scene: 3, bars: 4, next: nil)); XCTAssertNil(test[2])
+    }
+    private func clock(_ beat: Double, running: Bool = true) -> D.Clock { .init(beat: beat, barBeats: 4, tempo: 120, running: running) }
+    private func page(active: Int? = 0, edited: Bool = false, revert: Int = 0, landed: UInt64 = 0, seq: D.Seq? = nil, rev: UInt32 = 1) -> D.Page {
+        .init(active: active, edited: edited, held: false, settled: true, rev: rev, revertBars: revert, paused: false, landedToken: landed, run: 0, seq: seq)
+    }
+    private func staged(_ a: D.Action) -> D.Stage? { if case .stage(let s) = a { return s }; return nil }
+    /// Test 14: a SEQ load, a waiting tap and a REVERT due on one line — only the SEQ load is prepared; a tap and a REVERT — only the tap.
+    func testABoxStartWinsItsLine() {
+        let seq = D.Seq(slot: 7, line: 16, late: false, start: 16, box: 1, startBar: 4)
+        var d = D()
+        XCTAssertEqual(staged(d.tap(slot: 2, sw: .bar, clock: clock(13), rev: 1, run: 0))?.kind, .load); XCTAssertEqual(d.queued, 2)
+        let s = staged(d.tick(clock: clock(13.1), page: page(edited: true, revert: 1, seq: seq)))
+        XCTAssertEqual(s?.kind, .seq); XCTAssertEqual(s?.slot, 7); XCTAssertEqual(s?.landingBeat, 16); XCTAssertEqual(s?.startBeat, 16); XCTAssertEqual(s?.lateOK, false); XCTAssertEqual(s?.seqBox, 1); XCTAssertEqual(s?.seqStartBar, 4)
+        XCTAssertNil(d.queued, "the waiting tap is dropped")
+        XCTAssertEqual(d.tick(clock: clock(14), page: page(edited: true, revert: 1, seq: seq)), .none, "…and no REVERT is prepared for that line")
+        XCTAssertEqual(d.tick(clock: clock(15.999), page: page(edited: true, revert: 1, seq: seq, rev: 2)), .none, "an edit too close to the line: the landing stands")
+        XCTAssertEqual(staged(d.tick(clock: clock(14.5), page: page(edited: true, revert: 1, seq: seq, rev: 3)))?.kind, .seq, "an edit with time to spare: prepared again with it")
+        guard case .commit(let c) = d.tick(clock: clock(16.1), page: page(landed: d.staged!.token, seq: nil)) else { return XCTFail("the landing is reported") }
+        XCTAssertEqual(c.kind, .seq)
+        // without a box start, the tap wins over the REVERT as before
+        var e = D()
+        _ = e.tap(slot: 2, sw: .bar, clock: clock(13), rev: 1, run: 0)
+        XCTAssertEqual(e.tick(clock: clock(13.1), page: page(edited: true, revert: 1)), .none); XCTAssertEqual(e.staged?.kind, .load); XCTAssertEqual(e.queued, 2)
+        // a NOW tap lands first; the box start is prepared again once it has
+        var n = D()
+        _ = n.tick(clock: clock(13), page: page(seq: seq))
+        let now = staged(n.tap(slot: 2, sw: .now, clock: clock(13.5), rev: 1, run: 0)); XCTAssertEqual(now?.kind, .load); XCTAssertEqual(now?.lateOK, true)
+        XCTAssertEqual(n.tick(clock: clock(13.6), page: page(seq: seq)), .none, "the NOW tap stands")
+        guard case .commit = n.tick(clock: clock(13.7), page: page(landed: now!.token, seq: seq)) else { return XCTFail() }
+        XCTAssertEqual(staged(n.tick(clock: clock(13.8), page: page(active: 2, landed: now!.token, seq: seq)))?.kind, .seq)
+        // SEQ off or paused: its landing is withdrawn
+        XCTAssertEqual(n.tick(clock: clock(14), page: page(active: 2, landed: now!.token, seq: nil)), .clear); XCTAssertNil(n.staged)
+    }
+    /// Tests 10–11 (the pure half): at once, and stopped — a late landing is prepared at the host's position and again when it moves; a jump prepares it again.
+    func testALateBoxLandingIsPreparedWhereTheHostIs() {
+        var d = D()
+        var q = D.Seq(slot: 4, line: 148, late: true, start: 144, box: 1, startBar: 36)
+        let a = staged(d.tick(clock: clock(148, running: false), page: page(seq: q)))
+        XCTAssertEqual(a?.landingBeat, 148); XCTAssertEqual(a?.lateOK, true); XCTAssertEqual(a?.startBeat, 144)
+        XCTAssertEqual(d.tick(clock: clock(148, running: false), page: page(seq: q)), .none)
+        q.line = 20; q.start = 16; q.startBar = 4
+        XCTAssertEqual(staged(d.tick(clock: clock(20, running: false), page: page(seq: q)))?.landingBeat, 20, "the host was moved while stopped")
+        XCTAssertEqual(d.tick(clock: clock(20.02), page: page(seq: q)), .none, "play: it is already prepared")
+        var jumped = page(seq: q); jumped.run = 1
+        XCTAssertEqual(staged(d.tick(clock: clock(21), page: jumped))?.run, 1, "a jump: the render thread will not land the old one")
+    }
 }

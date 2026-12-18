@@ -397,7 +397,8 @@ struct FourfoldRootView: View {
                                                clock: EuclidLiveClock(stepBeats: stepBeats, cols: Snap.cols, anchor: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, playing: d.effectivePlaying, swing: Double(swing), sceneStart: m.sceneStartBeat, sceneChords: m.sceneChords, beatsPerBar: meters.beatsPerBar),
                                                sceneTab: m.sceneTab, onSceneTap: { sceneTap($0) }, onSceneCapture: { sceneCapture($0) }, onSceneSwitch: { sceneSetSwitch($0) },
                                                onScenePlayheads: { sceneSetPlayheads($0) }, onSceneRevert: { sceneSetRevert($0) },
-                                               onScenesPaused: { m.scenePaused = $0; au?.setScenePaused($0) },
+                                               onScenesPaused: { m.scenePaused = $0; au?.setScenePaused($0, seq: m.seqPaused) },
+                                               onSeqPaused: { m.seqPaused = $0; au?.setScenePaused(m.scenePaused, seq: $0) }, onSeqOn: { seqSetOn($0) }, onSeqTest: { seqTest() },
                                                onEdit: { mutate in
                                                    applyLandedLockSnaps()   // LANE LOCK: an edit after a snap lands on L
                                                    var lines = euclideousLines
@@ -1307,6 +1308,22 @@ struct FourfoldRootView: View {
         m.gestures.historyMoved(); m.checkpoint.historyMoved()
         m.sceneEdited = false; refreshSceneTab()
     }
+    // SEQ ferry 1 §5 (dev): the switch is no undo step (§2.4); SEQ TEST is one, and turns the sequence on.
+    func seqSetOn(_ on: Bool) {
+        guard fourfoldScenesEnabled, let au else { return }
+        applyLandedScene()
+        au.seqSetOn(on)
+        refreshSceneTab()
+    }
+    func seqTest() {
+        guard fourfoldScenesEnabled, let au else { return }
+        applyLandedScene()
+        sceneRecordStep()
+        au.editDocument { $0.fourfoldSeqBoxes = fourfoldSeqTestBoxes(filled: $0.fourfoldSeqFilled) }
+        au.seqSetOn(true)
+        m.gestures.historyMoved(); m.checkpoint.historyMoved()
+        refreshSceneTab()
+    }
     /// §4.4: none of the three settings is an undo step.
     private func sceneSetting(_ change: (inout PluginState) -> Void) { au?.editDocument(change); refreshSceneTab() }
     func sceneSetSwitch(_ v: FourfoldSceneSwitch) { sceneSetting { $0.fourfoldSceneSwitch = v == .bar ? nil : v } }
@@ -1511,7 +1528,7 @@ final class FourfoldModel: ObservableObject {
     @Published var sceneTab = FourfoldSceneTabState()
     @Published var sceneStartBeat = 0.0
     @Published var sceneChords = FourfoldChordOrigins.zero
-    var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, sceneCommitting = false, scenePageLoaded = false, sceneEpoch: UInt32 = 0
+    var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, seqPaused = false, sceneCommitting = false, scenePageLoaded = false, sceneEpoch: UInt32 = 0
     var sceneTouches = 0, sceneScrubs = 0, sceneAuditions = 0, sceneDrumHolds: [Int: Bool] = [:]
     var checkpoint = EuclideousCheckpoint()
     @Published var historyEpoch = 0

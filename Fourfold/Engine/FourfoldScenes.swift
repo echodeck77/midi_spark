@@ -248,16 +248,18 @@ struct FourfoldSceneStep: Equatable {
     var active: Int?
     var defaultKitNotes: [UInt8]?, defaultKitVel: [UInt8]?, defaultKitIsCustom: Bool?
     /// Set on a preset load only: it replaces the three settings too (§1.6). A capture or a load leaves them as they are (§4.4).
+    /// SEQ ferry 1 §2.4: the boxes, so an edit to them is an undo step (`fourfoldSeqOn` is not one).
+    var seqBoxes: FourfoldSeqBoxes? = nil
     var settings: Settings? = nil
     struct Settings: Equatable { var sw: FourfoldSceneSwitch?; var playheads: FourfoldScenePlayheads?; var revert: Int? }
 
     init(document d: PluginState, preset: Bool) {
-        bank = d.fourfoldScenesResolved; active = d.fourfoldActiveScene
+        bank = d.fourfoldScenesResolved; active = d.fourfoldActiveScene; seqBoxes = d.fourfoldSeqBoxes
         defaultKitNotes = d.defaultKitNotes; defaultKitVel = d.defaultKitVel; defaultKitIsCustom = d.defaultKitIsCustom
         if preset { settings = Settings(sw: d.fourfoldSceneSwitch, playheads: d.fourfoldScenePlayheads, revert: d.fourfoldSceneRevert) }
     }
     func apply(to d: inout PluginState) {
-        d.fourfoldScenes = bank.isEmpty ? nil : bank; d.fourfoldActiveScene = active
+        d.fourfoldScenes = bank.isEmpty ? nil : bank; d.fourfoldActiveScene = active; d.fourfoldSeqBoxes = seqBoxes
         d.defaultKitNotes = defaultKitNotes; d.defaultKitVel = defaultKitVel; d.defaultKitIsCustom = defaultKitIsCustom
         if let s = settings { d.fourfoldSceneSwitch = s.sw; d.fourfoldScenePlayheads = s.playheads; d.fourfoldSceneRevert = s.revert }
     }
@@ -316,7 +318,7 @@ func fourfoldSceneLog(_ log: inout [FourfoldSceneLanding], add e: FourfoldSceneL
 
 /// Decides what to stage for the render thread, and when. Pure state: the page feeds it the clock ~30 times a second and does what it returns. The render thread lands exactly on `landingBeat`; nothing here is timing-critical beyond "before the line".
 struct FourfoldSceneDirector: Equatable {
-    enum Kind: Equatable { case load, revert }
+    enum Kind: Equatable { case load, revert, seq }      // seq (SEQ ferry 1 §4): a box start — unconditional like a load, no undo step like a revert
     struct Stage: Equatable {
         var token: UInt64
         var kind: Kind
@@ -325,6 +327,8 @@ struct FourfoldSceneDirector: Equatable {
         var lateOK: Bool          // NOW: a landing the render thread reaches late still lands, at once
         var rev: UInt32           // the document revision it was built from
         var run: UInt32           // the run of the transport it was built in (`Router.sceneRun`): after a stop, loop or seek its line and its counts mean nothing
+        var startBeat: Double? = nil   // SEQ §4.5 / §4.6: where RESTART counts from, when it is not the landing's own phrase line — the box's first bar line
+        var seqBox: Int? = nil, seqStartBar: Int? = nil   // a seq landing: the box it starts, and the host bar that box starts on
     }
     enum Action: Equatable { case none, stage(Stage), clear, commit(Stage), applyNow(slot: Int) }
     struct Clock: Equatable {
@@ -341,7 +345,10 @@ struct FourfoldSceneDirector: Equatable {
         var paused: Bool          // §3.1: random mode, lock mode, Compact
         var landedToken: UInt64   // the last landing the render thread reported
         var run: UInt32           // the transport's run now
+        var seq: Seq? = nil       // SEQ §4: the box landing that is due, if any
     }
+    /// SEQ ferry 1 §4 — the landing the sequence needs next: `late` = at once (play from stopped, a seek, a loop, a missed line: the box at the host's position), else exactly on `line`. `start` is the box's first bar line.
+    struct Seq: Equatable { var slot: Int, line: Double, late: Bool, start: Double, box: Int, startBar: Int }
     private(set) var queued: Int? = nil
     private(set) var staged: Stage? = nil
     private var nextToken: UInt64 = 1
@@ -374,6 +381,11 @@ struct FourfoldSceneDirector: Equatable {
         nextToken += 1; staged = s
         return .stage(s)
     }
+    private mutating func stage(_ q: Seq, at beat: Double, rev: UInt32) -> Action {
+        let s = Stage(token: nextToken, kind: .seq, slot: q.slot, landingBeat: beat, lateOK: q.late, rev: rev, run: run, startBeat: q.start, seqBox: q.box, seqStartBar: q.startBar)
+        nextToken += 1; staged = s
+        return .stage(s)
+    }
     mutating func tick(clock c: Clock, page p: Page) -> Action {
         defer { lastBeat = c.beat }
         run = p.run
@@ -383,6 +395,18 @@ struct FourfoldSceneDirector: Equatable {
             return .commit(s)
         }
         let jumpedBack = c.beat < lastBeat - 1e-6
+        if p.seq == nil, let s = staged, s.kind == .seq { staged = nil; return .clear }                    // SEQ went off, paused or has nothing due: its landing is withdrawn
+        if let q = p.seq, !(queued != nil && immediate) {                                                  // §4.8: a box start wins its line — over a waiting tap (dropped) and a REVERT (skipped). A NOW tap lands first; the box is prepared again after it
+            if let s = staged, s.kind == .seq, s.slot == q.slot, s.seqBox == q.box, s.seqStartBar == q.startBar, s.run == p.run, s.lateOK == q.late,
+               q.late ? (c.running || abs(s.landingBeat - c.beat) < 1e-6) : abs(s.landingBeat - q.line) < 1e-6 {
+                if s.rev != p.rev, p.settled, q.late || q.line - c.beat > c.marginBeats { return stage(q, at: q.late ? (c.running ? c.beat + c.marginBeats : c.beat) : q.line, rev: p.rev) }   // something was edited: carry it
+                return .none
+            }
+            if q.late { return stage(q, at: c.running ? c.beat + c.marginBeats : c.beat, rev: p.rev) }
+            guard q.line - c.beat > c.marginBeats else { return .none }                                    // too close to make: it is caught up, late, once the line has passed
+            queued = nil; waiting = false; watched = nil
+            return stage(q, at: q.line, rev: p.rev)
+        }
         if let slot = queued {
             guard c.running else { queued = nil; staged = nil; return .applyNow(slot: slot) }            // §2.4: stopped, BAR is NOW
             guard let s = staged else { return stage(.load, slot: slot, at: loadLine(c), rev: p.rev) }

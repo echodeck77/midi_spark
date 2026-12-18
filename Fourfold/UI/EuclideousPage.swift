@@ -983,6 +983,10 @@ struct EuclideousPage: View {
     var onScenePlayheads: (FourfoldScenePlayheads) -> Void = { _ in }
     var onSceneRevert: (Int) -> Void = { _ in }
     var onScenesPaused: (Bool) -> Void = { _ in }
+    // SEQ ferry 1 (2026-12-18, dev builds only) §4.12, §5: the sequence pauses in random and lock mode only; the cog's SEQ switch and SEQ TEST button.
+    var onSeqPaused: (Bool) -> Void = { _ in }
+    var onSeqOn: (Bool) -> Void = { _ in }
+    var onSeqTest: () -> Void = { }
     let onEdit: (@escaping (inout [EuclidLine]) -> Void) -> Void
     // RANDOM MODE ferry (§6): the live pending-roll array (AudioUnitViewController's own @State, never the
     // document) — read-only here; `onSetPendingRolls` queues a new one or clears a landed one. The commit
@@ -2071,6 +2075,7 @@ struct EuclideousPage: View {
                         hostStopBehavior: hostStopBehavior, onSetHostStopBehavior: onSetHostStopBehavior, showsHostStopBehavior: showsHostStopBehavior,
                         sameNoteGuard: sameNoteGuard, onSetSameNoteGuard: onSetSameNoteGuard,
                         minNoteMs: minNoteMs, onSetMinNoteMs: onSetMinNoteMs,
+                        seqOn: sceneTab.seqOn, onSetSeqOn: onSeqOn, onSeqTest: onSeqTest,
                         pulseLevel: pulseLevel, onSetPulseLevel: onSetPulseLevel,
                         clashPolicy: clashPolicy, onSetClashPolicy: onSetClashPolicy,
                         fxCounts: fxCounts, onSetFxCounts: onSetFxCounts,
@@ -2115,7 +2120,8 @@ struct EuclideousPage: View {
                 }
             }
             .coordinateSpace(name: "euclideousXY")
-            .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode || compact, onChange: onScenesPaused))   // SCENES §3.1
+            .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode || compact, onChange: onScenesPaused))
+            .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode, onChange: onSeqPaused))   // SEQ §4.12: not Compact   // SCENES §3.1
             .frame(width: box.width, height: box.height, alignment: .topLeading)
             .scaleEffect(fit.scale, anchor: .topLeading)   // GRACEFUL SCALE-TO-FIT: interactive (scaleEffect carries hit testing), no overlay message
             .offset(x: fit.origin.x, y: fit.origin.y)

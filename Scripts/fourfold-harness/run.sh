@@ -4,6 +4,7 @@
 #   sh Scripts/fourfold-harness/run.sh --reel     # the page for 15 s, then the REEL pass browser (screenshot at ~25 s)
 #   sh Scripts/fourfold-harness/run.sh --alloc    # the render-thread allocation audit: counts every malloc/free the AU's render block makes over the default doc + every factory preset (32 bars each); exits 1 and lists the call stacks if any
 #                                                 #   CONFIG=Release sh Scripts/fourfold-harness/run.sh --alloc     (Debug is the default; Release is what ships, and Debug allocates more — run both)
+#   sh Scripts/fourfold-harness/run.sh --seq      # SEQ ferry 1: the scene sequence on the real audio unit with no page (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --golden   # the sound oracle: default doc + every factory preset, 32 bars each, a hash of every MIDI byte (diff against golden.txt after an engine change)
 #   sh Scripts/fourfold-harness/run.sh --golden --octaves-keep   # the same with MIDI IN OCTAVES forced to KEEP (the pre-2026-11-01 sound): diff against golden-keep.txt — the proof that KEEP is byte-for-byte what the engine always did
 # The harness compiles Fourfold/Engine + Fourfold/UI + Fourfold/Shared — the same folders the real targets do. Output: build/fourfold-harness/ (gitignored).
@@ -88,6 +89,13 @@ if [ "$1" = "--golden" ]; then
     echo "(compare: diff Scripts/fourfold-harness/golden.txt $OUT/golden.txt — golden-keep.txt after --octaves-keep; diff -r Scripts/fourfold-harness/golden-events $OUT/golden-events for the event lists)"
   fi
   exit 0
+fi
+if [ "$1" = "--seq" ]; then
+  # SEQ ferry 1 (2026-12-18): the scene sequence against the REAL audio unit with NO page — play from stopped, seek, loop, box starts, priority, pauses (Harness/SeqChecks.swift)
+  for i in $(seq 1 600); do grep -aqE "^SEQ CHECKS|Fatal error" "$OUT/console.log" && break; sleep 1; done
+  grep -a "Fatal error" "$OUT/console.log" || true
+  grep -a "^SEQ" "$OUT/console.log" | tee "$OUT/seq.txt"
+  grep -aq "^SEQ CHECKS: PASS" "$OUT/seq.txt" && exit 0 || { echo "SEQ CHECKS: FAIL (or did not finish)"; exit 1; }
 fi
 if [ "$1" = "--alloc" ]; then
   for i in $(seq 1 900); do grep -aqE "ALLOC (ALL|UNAVAILABLE)" "$OUT/console.log" && break; sleep 1; done

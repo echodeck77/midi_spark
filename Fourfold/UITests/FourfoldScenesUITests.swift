@@ -123,5 +123,31 @@ final class FourfoldScenesUITests: XCTestCase {
         app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.4)
         XCTAssertEqual(value(slot(app, 2)), "empty", "undo takes the capture before it back: the reverted edit is no step")
     }
+    /// SEQ ferry 1 §5 (and test 17's undo half): SEQ TEST in the cog builds a sequence from the filled slots and turns it on; the boxes then load their scenes in turn, an edit is taken away by the next box, and undo does not bring it back.
+    func testSeqTestPlaysTheScenesInTurn() {
+        let app = openWithTwoScenes()
+        need(app.buttons["Settings"].firstMatch, "the settings button").tap()
+        func block(_ label: String) -> XCUIElement {
+            let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+            for i in 0..<all.count where all.element(boundBy: i).isHittable { return all.element(boundBy: i) }
+            return all.firstMatch
+        }
+        XCTAssertEqual(value(need(block("Scene sequence"), "the SEQ block")), "OFF")
+        block("Touch marks").swipeUp()                                                   // the dev blocks run past the foot of the sheet: it scrolls
+        let build = need(block("Build test sequence"), "the SEQ TEST block")
+        shot(app, "seq-settings")
+        XCTAssertTrue(build.isHittable, "the SEQ TEST block is on screen: \(build.frame)")
+        build.tap()
+        XCTAssertEqual(value(block("Scene sequence")), "ON", "SEQ TEST turns the sequence on")
+        app.buttons["Settings"].firstMatch.tap()
+        wait(app, 1, "playing", "box 1 on the next bar line", timeout: 4)
+        wait(app, 2, "playing", "box 2 four bars later", timeout: 10)
+        riff(app, 2).tap()
+        wait(app, 1, "playing", "box 1 again: the sequence goes round", timeout: 10)
+        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+        let lane2 = value(riff(app, 2))
+        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertEqual(value(riff(app, 2)), lane2, "the edit a box start took away is no undo step")
+    }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }

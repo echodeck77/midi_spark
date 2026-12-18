@@ -435,6 +435,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         var fields: FourfoldSceneFields, slot: Int, kind: FourfoldSceneDirector.Kind, landing: Double
         var from: PluginState, to: PluginState, fromStart: FourfoldSceneStart      // what plays up to it, and after it
         var startBeat: Double
+        var chordsTop = false                 // SEQ §4.6: a box start under RESTART — both chord grids count from `startBeat`
     }
     private var scenePrepared: [UInt64: PreparedScene] = [:]
     private(set) var sceneLastToken: UInt64 = 0          // the newest token handed out
@@ -473,8 +474,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: doc.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: soloMask,
                                                                 locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: partSoloMask))
         let render = composeRenderDoc(doc, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
-        let bar = fourfoldSceneStartBeat(landing: s.landingBeat, barBeats: restartBarBeats)          // amendments 1 §1.1 and 3: RESTART counts from the host's 4-bar phrase line, wherever it lands
-        let prepared = PreparedScene(fields: fields, slot: s.slot, kind: s.kind, landing: s.landingBeat, from: was, to: doc, fromStart: start, startBeat: restart ? bar : start.beat)
+        let bar = s.startBeat ?? fourfoldSceneStartBeat(landing: s.landingBeat, barBeats: restartBarBeats)          // amendments 1 §1.1 and 3: RESTART counts from the host's 4-bar phrase line, wherever it lands
+        let prepared = PreparedScene(fields: fields, slot: s.slot, kind: s.kind, landing: s.landingBeat, from: was, to: doc, fromStart: start, startBeat: restart ? bar : start.beat, chordsTop: s.kind == .seq && restart && fourfoldSeqChordsRestartAtBox)
         let next = landingStart(prepared, token: s.token, at: s.landingBeat)
         let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: next.beat, sceneStartToken: next.token, sceneChords: next.chords)
         let fresh: UInt8 = restart ? 0x0F : fourfoldSceneFreshLanes(from: was.euclideousLinesResolved, to: doc.euclideousLinesResolved)
@@ -485,7 +486,11 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     /// Amendment 2: the lanes count from `startBeat` (RESTART: the landing's bar line; CARRY: as before), and both chord grids go on from where they are — never from the top.
     private func landingStart(_ p: PreparedScene, token: UInt64, at beat: Double) -> FourfoldSceneStart {
-        FourfoldSceneStart(beat: p.startBeat, token: token, chords: fourfoldSceneChordsCarried(from: p.from, to: p.to, landing: beat, barBeats: restartBarBeats, startBeat: p.fromStart.beat, chords: p.fromStart.chords))
+        if p.chordsTop {                                                                             // SEQ §4.6: from the top, at the box's first bar line (bar 0: counting from the start is that already)
+            let o = FourfoldChordOrigin(from: p.startBeat, column: 0, part: 0, restarts: 0, anchor: p.startBeat)
+            return FourfoldSceneStart(beat: p.startBeat, token: token, chords: p.startBeat > 0 ? FourfoldChordOrigins(one: o, two: o) : .zero)
+        }
+        return FourfoldSceneStart(beat: p.startBeat, token: token, chords: fourfoldSceneChordsCarried(from: p.from, to: p.to, landing: beat, barBeats: restartBarBeats, startBeat: p.fromStart.beat, chords: p.fromStart.chords))
     }
     /// The same for a landing that has happened: a NOW reached late counts the chords from the beat it really landed on.
     private func landedStart(_ p: PreparedScene, _ token: UInt64) -> FourfoldSceneStart {
@@ -507,13 +512,52 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// The document was replaced whole (a preset, a host session): no prepared or playing landing belongs to it. `sceneEpoch` tells the page to drop its queue; a host PARAMETER write is no such thing and leaves it.
     private(set) var sceneEpoch: UInt32 = 0
     private func resetSceneRuntime() {
-        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); sceneEpoch &+= 1
+        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); seqWalk = nil; seqDone = .none; sceneEpoch &+= 1
         store.stage(nil)
     }
     // MARK: SEQ ferry 1 §4.1 — the audio unit schedules its own landings (loads, reverts): nothing here waits for the page
     private var sceneDirector = FourfoldSceneDirector()
     private var scenePaused = false                       // random mode, lock mode, Compact: the page says; a page that never opened has none of them
-    func setScenePaused(_ p: Bool) { scenePaused = p }
+    private var seqPaused = false                         // SEQ §4.12: random mode and lock mode only — the sequence keeps running in Compact
+    func setScenePaused(_ p: Bool, seq: Bool) { scenePaused = p; if seq != seqPaused { seqPaused = seq; if !seq { seqDone = .stale } } }
+    // SEQ ferry 1 §3, §4: the walk and what it has landed (runtime only, never saved)
+    private var seqWalk: FourfoldSeqWalk?
+    private var seqBoxesSeen = FourfoldSeqBoxes(), seqFilledSeen: [Bool] = [], seqRunSeen: UInt32 = 0, seqWasRunning = false
+    private var seqDone = FourfoldSeqDone.none
+    /// §4.7 — the switch. On while playing: box 1 on the next bar line. Off: nothing loads, and the scene playing stays.
+    func seqSetOn(_ on: Bool) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard on != document.fourfoldSeqOnResolved else { return }
+        let nd = kernelDiagnostics()
+        document.fourfoldSeqOn = on ? true : nil
+        seqWalk = on && nd.effectivePlaying ? FourfoldSeqWalk.turnedOn(boxes: document.fourfoldSeqBoxesResolved, filled: document.fourfoldSeqFilled, beat: nd.beat, barBeats: sceneClock(nd).barBeats) : nil
+        seqBoxesSeen = document.fourfoldSeqBoxesResolved; seqFilledSeen = document.fourfoldSeqFilled; seqRunSeen = sceneRun; seqWasRunning = nd.effectivePlaying
+        seqDone = nd.effectivePlaying ? .stale : .none
+    }
+    func uiSeqOn() -> Bool { document.fourfoldSeqOnResolved }
+    func uiSeqBoxes() -> FourfoldSeqBoxes { document.fourfoldSeqBoxesResolved }
+    /// The box playing now (nil: SEQ off, nothing playable, or before its first line).
+    func uiSeqPosition() -> FourfoldSeqWalk.Position? { let nd = kernelDiagnostics(); return document.fourfoldSeqOnResolved ? seqWalk?.at(bar: fourfoldSeqBar(beat: nd.beat, barBeats: sceneClock(nd).barBeats)) : nil }
+    /// The landing the sequence needs now, with the walk kept in step: the plain origin after every stop, loop and seek (§3.3); an edit to the boxes or the slots keeps the box that is playing (§3.4).
+    private func seqNeed(_ nd: KernelDiag, clock c: FourfoldSceneDirector.Clock, enabled: Bool) -> FourfoldSceneDirector.Seq? {
+        guard document.fourfoldSeqOnResolved, !(nd.effectivePlaying && !nd.playing) else { seqWalk = nil; return nil }      // off — or KEEP PLAYING's free run, which has no host bars
+        let boxes = document.fourfoldSeqBoxesResolved, filled = document.fourfoldSeqFilled, run = sceneRun, bar = fourfoldSeqBar(beat: c.beat, barBeats: c.barBeats)
+        if seqWalk == nil || run != seqRunSeen || !c.running {
+            if seqWalk == nil || run != seqRunSeen || seqWalk?.origin != FourfoldSeqOrigin() || boxes != seqBoxesSeen || filled != seqFilledSeen { seqWalk = FourfoldSeqWalk(boxes: boxes, filled: filled) }
+            if run != seqRunSeen || !c.running { seqDone = .none }
+        } else if boxes != seqBoxesSeen || filled != seqFilledSeen, let w = seqWalk { seqWalk = w.edited(boxes: boxes, filled: filled, bar: bar) }
+        seqBoxesSeen = boxes; seqFilledSeen = filled; seqRunSeen = run; seqWasRunning = c.running
+        guard !seqPaused, let walk = seqWalk else { return nil }
+        let need = fourfoldSeqNeed(walk: walk, done: seqDone, beat: c.beat, barBeats: c.barBeats, running: c.running)
+        if !c.running, let q = need, !sceneEditedNow, document.fourfoldActiveSceneResolved != q.slot, let fields = document.fourfoldScenesResolved[q.slot] {   // §4.4 (Paul: an EDITED scene is left alone while stopped)
+            stageScene(nil, enabled: enabled)
+            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .seq, before: nil, fields: fields))
+            editDocument { fourfoldLoadScene(q.slot, in: &$0) }
+            composeOwnChain()
+            return nil                                                                             // the document moved: prepared for play at the next tick
+        }
+        return need
+    }
     private var sceneChainLive: (solo: UInt8, partSolo: UInt8, lockRevs: UInt32) = (0, 0, 0)   // what the page last composed its chain with — a landing is prepared and written with the same
     func setSceneChainLive(soloMask: UInt8, partSoloMask: UInt8, lockRevs: UInt32) { sceneChainLive = (soloMask, partSoloMask, lockRevs) }
     private var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEditedNow = false
@@ -530,9 +574,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
         _ = uiSceneStartBeat()
         if sceneRev != sceneSeenRev { sceneSeenRev = sceneRev; sceneRevAt = now; sceneEditedNow = fourfoldSceneEdited(document: document) }
         sceneDirector.tokensAfter(sceneLastToken)
+        let nd = kernelDiagnostics(), clock = sceneClock(nd)
+        let seq = seqNeed(nd, clock: clock, enabled: enabled)
+        if sceneRev != sceneSeenRev { sceneSeenRev = sceneRev; sceneRevAt = now; sceneEditedNow = fourfoldSceneEdited(document: document) }   // a box loaded while stopped
         let page = FourfoldSceneDirector.Page(active: document.fourfoldActiveSceneResolved, edited: sceneEditedNow, held: sceneHeld, settled: now - sceneRevAt >= 0.05, rev: sceneRev, revertBars: document.fourfoldSceneRevertResolved,
-                                              paused: scenePaused, landedToken: sceneLandedToken(), run: sceneRun)
-        sceneDo(sceneDirector.tick(clock: sceneClock(kernelDiagnostics()), page: page), enabled: enabled)
+                                              paused: scenePaused, landedToken: sceneLandedToken(), run: sceneRun, seq: seq)
+        sceneDo(sceneDirector.tick(clock: clock, page: page), enabled: enabled)
     }
     /// §2.2 / §2.4 — a tap on a slot (the page's, or anyone's).
     func sceneTap(_ slot: Int, enabled: Bool = fourfoldScenesEnabled) {
@@ -545,12 +592,17 @@ public class FourfoldAudioUnit: AUAudioUnit {
         switch a {
         case .none: break
         case .clear: stageScene(nil, enabled: enabled)
-        case .stage(let st): stageScene(st, soloMask: sceneChainLive.solo, partSoloMask: sceneChainLive.partSolo, lockRevs: sceneChainLive.lockRevs, enabled: enabled)
+        case .stage(var st):
+            if st.startBeat == nil, document.fourfoldSeqOnResolved, !seqPaused, restartBarBeats > 0, let p = seqWalk?.at(bar: fourfoldSeqBar(beat: st.landingBeat, barBeats: restartBarBeats)) {
+                st.startBeat = Double(p.startBar) * restartBarBeats                                    // Paul 2026-12-18: inside a box, a hand tap and a REVERT count from the box's first bar, not the host's 4-bar line
+            }
+            stageScene(st, soloMask: sceneChainLive.solo, partSoloMask: sceneChainLive.partSolo, lockRevs: sceneChainLive.lockRevs, enabled: enabled)
         case .commit(let st):
             guard st.token > sceneCommitted, let p = scenePrepared[st.token] else { return }
             fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: st.kind, before: st.kind == .load ? sceneStep(preset: false) : nil, fields: p.fields))
             commitScene(st.token)
             composeOwnChain()
+            if st.kind == .seq, let b = st.seqBox, let bar = st.seqStartBar { seqDone = .box(b, startBar: bar) }
         case .applyNow(let slot):                                                              // stopped: a tap, or a queue the transport stopped under, loads at once
             guard let fields = document.fourfoldScenesResolved[slot] else { return }
             stageScene(nil, enabled: enabled)
@@ -568,8 +620,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
         scheduleRebuild()
     }
     private var sceneTimer: DispatchSourceTimer?
+    /// For a host that ticks `sceneClockTick` itself (the harness's `--seq` checks): the audio unit's own clock stops.
+    func stopSceneClock() { sceneTimer?.cancel(); sceneTimer = nil; sceneClockManual = true }
+    private var sceneClockManual = false
+    var sceneLandedBeatNow: Double { kernel.sceneLandedBeat() }
     private func startSceneClock() {
-        guard fourfoldScenesEnabled, sceneTimer == nil else { return }
+        guard fourfoldScenesEnabled, sceneTimer == nil, !sceneClockManual else { return }
         let t = DispatchSource.makeTimerSource(queue: .main)
         t.schedule(deadline: .now() + 0.1, repeating: 1.0 / 30, leeway: .milliseconds(4))
         t.setEventHandler { [weak self] in self?.sceneClockTick() }

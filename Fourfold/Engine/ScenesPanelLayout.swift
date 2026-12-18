@@ -90,6 +90,7 @@ struct FourfoldSceneTabState: Equatable {
     var sw: FourfoldSceneSwitch = .bar
     var playheads: FourfoldScenePlayheads = .restart
     var revert = 0
+    var seqOn = false                 // SEQ ferry 1 §5.2
 }
 extension FourfoldSceneTabState {
     init(document d: PluginState) {
@@ -98,7 +99,7 @@ extension FourfoldSceneTabState {
             guard let s = bank[i] else { return FourfoldSceneSlotLook() }
             return FourfoldSceneSlotLook(filled: true, lanes: (0..<4).map { $0 < s.lines.count ? FourfoldSceneThumbLane(line: s.lines[$0]) : FourfoldSceneThumbLane() })
         }
-        active = d.fourfoldActiveSceneResolved; edited = fourfoldSceneEdited(document: d)
+        active = d.fourfoldActiveSceneResolved; edited = fourfoldSceneEdited(document: d); seqOn = d.fourfoldSeqOnResolved
         sw = d.fourfoldSceneSwitchResolved; playheads = d.fourfoldScenePlayheadsResolved; revert = d.fourfoldSceneRevertResolved
     }
 }

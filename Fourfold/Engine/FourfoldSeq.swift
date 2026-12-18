@@ -8,6 +8,8 @@ import Foundation
 
 let fourfoldSeqBoxCount = 16
 let fourfoldSeqBarValues = [1, 2, 4, 8, 16]
+/// §4.6 — THE switch: at a box start with RESTART on, both chord grids count from the box's first bar line (Paul 2026-12-18: "Restart sounds right to me"). false = they run on, as at a hand tap and a REVERT (amendment 2).
+let fourfoldSeqChordsRestartAtBox = true
 
 /// §2.1 — one box. `next` nil = the following box (16 is followed by 1); `next` == its own index = HOLD (§2.2).
 struct FourfoldSeqBox: Equatable {
@@ -138,3 +140,29 @@ struct FourfoldSeqWalk: Equatable {
 
 /// §3.7 — the host bar a beat lies in (0-based), from the same bar length LOCK's grid and RESTART use.
 func fourfoldSeqBar(beat: Double, barBeats: Double) -> Int { barBeats > 0 && beat > 0 ? Int((beat / barBeats + 1e-9).rounded(.down)) : 0 }
+
+/// §5.1 — SEQ TEST: one box for each filled scene slot, in slot order, 4 bars each, nothing set for `next`; the rest empty.
+func fourfoldSeqTestBoxes(filled: [Bool]) -> FourfoldSeqBoxes {
+    var b = FourfoldSeqBoxes(), n = 0
+    for (slot, f) in filled.enumerated() where f && n < fourfoldSeqBoxCount { b[n] = FourfoldSeqBox(scene: slot); n += 1 }
+    return b
+}
+
+/// §4 — what the sequence has already landed, so a box loads once at its start and never again inside it.
+enum FourfoldSeqDone: Equatable {
+    case none                    // nothing since the transport last stopped, looped or sought: the box at the host's position is due at once
+    case stale                   // out of step without a jump (SEQ just turned on, a pause just left): the box for the next bar line is due on it
+    case box(Int, startBar: Int)
+}
+/// §4.2–§4.5, §4.12 — the landing the sequence needs now (nil = none). Pure: the audio unit calls it each tick and hands the answer to the director.
+/// Stopped: the box at the host's position, to land the moment play starts (`late`). Running: after a jump, or a line that was missed, that box at once; otherwise the box that starts on the next bar line, exactly on it.
+func fourfoldSeqNeed(walk: FourfoldSeqWalk, done: FourfoldSeqDone, beat: Double, barBeats: Double, running: Bool) -> FourfoldSceneDirector.Seq? {
+    guard barBeats > 0 else { return nil }
+    let bar = fourfoldSeqBar(beat: beat, barBeats: barBeats)
+    func need(_ p: FourfoldSeqWalk.Position, line: Double, late: Bool) -> FourfoldSceneDirector.Seq { .init(slot: p.scene, line: line, late: late, start: Double(p.startBar) * barBeats, box: p.box, startBar: p.startBar) }
+    func isDone(_ p: FourfoldSeqWalk.Position) -> Bool { done == .box(p.box, startBar: p.startBar) }
+    guard running else { return walk.at(bar: bar).map { need($0, line: beat, late: true) } }
+    if done != .stale, let p = walk.at(bar: bar), !isDone(p) { return need(p, line: beat, late: true) }
+    if let p = walk.at(bar: bar + 1), !isDone(p) { return need(p, line: Double(bar + 1) * barBeats, late: false) }
+    return nil
+}

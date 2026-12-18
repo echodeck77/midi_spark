@@ -61,6 +61,10 @@ struct EuclideousSettingsSheet: View {
     // GATE TAB §5.3 (2026-12-09): MIN NOTE — no note is shorter than this (1–50 ms, default 10). A session setting (undoable, kept across preset loads).
     var minNoteMs: Int = euclideousMinNoteMsDefault
     var onSetMinNoteMs: (Int) -> Void = { _ in }
+    // SEQ ferry 1 (2026-12-18) §5: dev-only — the sequence's switch and the button that builds a test sequence. The controls are `#if DEBUG`.
+    var seqOn: Bool = false
+    var onSetSeqOn: (Bool) -> Void = { _ in }
+    var onSeqTest: () -> Void = { }
 
     // PULSE (ferry 2026-10-20, §7.1): a device-wide display preference — 0 OFF · 1 SUBTLE · 2 FULL — shown beside CLOCK's own row. Not in the document, no undo.
     let pulseLevel: Int
@@ -312,6 +316,28 @@ struct EuclideousSettingsSheet: View {
             .accessibilityValue(demoRandomFixed ? "FIXED" : "FREE")
             .accessibilityAddTraits(.isButton)
             .accessibilityAdjustableAction { _ in setDemoRandomFixed(!demoRandomFixed) }
+            if fourfoldScenesEnabled {
+                // SEQ ferry 1 §5: SEQ runs the scene sequence; BUILD fills it from the filled scene slots (4 bars each) and turns it on — one undo step.
+                block(name: "SEQ") {
+                    segmented([("OFF", 40), ("ON", 40)], selected: seqOn ? 1 : 0) { i in onSetSeqOn(i == 1) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Scene sequence")
+                .accessibilityValue(seqOn ? "ON" : "OFF")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onSetSeqOn(!seqOn) }
+                .accessibilityIdentifier("settings.seq")
+                block(name: "SEQ TEST") {
+                    segmented([("BUILD", 56)], selected: -1) { _ in onSeqTest() }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { onSeqTest() }                     // a dev button: the whole block presses it
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Build test sequence")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onSeqTest() }
+                .accessibilityIdentifier("settings.seqTest")
+            }
             #endif
         }
     }
