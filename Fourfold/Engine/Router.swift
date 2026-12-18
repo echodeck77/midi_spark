@@ -226,7 +226,7 @@ final class Router {
                        euclideousPendingRolls: EuclideousPendingRollSlots = EuclideousPendingRollSlots(), euclideousHoldOverrides: EuclideousPendingRollSlots = EuclideousPendingRollSlots(),
                        euclideousLockLive: UInt64 = 0, euclideousTestLive: UInt16 = 0, euclideousKitAudWord: UInt32 = 0, euclideousNotesAuditionLive: UInt16 = 0, euclideousDrumHoldLive: UInt64 = 0,
                        euclideousDrumAuditionLive: UInt16 = 0, euclideousRiffColumnHold: UInt8 = 0, euclideousRiffRankHold: UInt8 = 0, euclideousStackRankHold: UInt8 = 0, euclideousLoopLo: UInt8 = 0, euclideousLoopHi: UInt8 = 0,
-                       sceneFlush: Bool = false, out: MIDIEmitter?, diag: inout KernelDiag) {
+                       sceneFlush: Bool = false, hostPlaying: Bool = true, out: MIDIEmitter?, diag: inout KernelDiag) {
         func run(_ box: SnapshotBox, from frame: UInt32, frames: UInt32, first: Bool, _ diag: inout KernelDiag) {
             process(box: box, pool: pool, playing: playing, beatPos: frame == 0 ? beatPos : beatPos + Double(frame) * (tempo / 60.0 / sampleRate), tempo: tempo, beatsPerBar: beatsPerBar, sampleRate: sampleRate,
                     timestampSample: timestampSample + Double(frame), frameCount: frames, laneMask: laneMask, panic: first && panic, euclideousAllNotesOff: first && euclideousAllNotesOff,
@@ -248,7 +248,7 @@ final class Router {
         guard playing, bps > 0, frameCount > 0, let staged else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
         let jumped = scenePrevValid && abs(beatPos - scenePrevEnd) > 1e-3
         let (token, line, lateOK, wait, fresh, stepFrom) = staged._withUnsafeGuaranteedRef { s in
-            (s.token, s.landingBeat, s.lateOK, s.run.map { $0 != sceneRun || jumped } ?? false || s.conditional && (FourfoldSceneLive.held(sceneLive) || FourfoldSceneLive.rev(sceneLive) != s.rev), s.freshLanes, min(s.countsFrom, s.landingBeat)) }
+            (s.token, s.landingBeat, s.lateOK, s.run.map { $0 != sceneRun || jumped } ?? false || s.hostOnly && !hostPlaying || s.conditional && (FourfoldSceneLive.held(sceneLive) || FourfoldSceneLive.rev(sceneLive) != s.rev), s.freshLanes, min(s.countsFrom, s.landingBeat)) }
         guard token > sceneLandedToken, token > liveBox.sceneToken, !wait else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
         let S = box.stepBeats, a = min(75, max(50, box.swing)) / 50.0
         let real = realOf(line, stepBeats: S, a: a), end = beatPos + Double(frameCount) * bps

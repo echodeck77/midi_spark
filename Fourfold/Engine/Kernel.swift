@@ -630,7 +630,7 @@ final class Kernel {
                         euclideousRiffRankHold: euclideousRiffRankHold,
                         euclideousStackRankHold: euclideousStackRankHold,
                         euclideousLoopLo: euclideousLoopLo, euclideousLoopHi: euclideousLoopHi,
-                        sceneFlush: flushRequested,
+                        sceneFlush: flushRequested, hostPlaying: playing,
                         out: replayingLoop ? reelSilentTap : reelTap, diag: &diag)   // → reelTap (reel + session tape) → liveEmitter; or, while a pass replays, the silent tap (session tape only)
         }
         diag.reelState = reelStateValue()

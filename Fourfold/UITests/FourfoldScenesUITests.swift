@@ -142,12 +142,13 @@ final class FourfoldScenesUITests: XCTestCase {
         app.buttons["Settings"].firstMatch.tap()
         wait(app, 1, "playing", "box 1 on the next bar line", timeout: 4)
         wait(app, 2, "playing", "box 2 four bars later", timeout: 10)
+        func undoSteps() -> String { value(app.descendants(matching: .any).matching(identifier: "undoProbe").firstMatch).split(separator: " ").first { $0.hasPrefix("undo=") }.map(String.init) ?? "?" }
+        let lane2 = value(riff(app, 2)), steps = undoSteps()
         riff(app, 2).tap()
+        XCTAssertNotEqual(value(riff(app, 2)), lane2, "the edit shows")
         wait(app, 1, "playing", "box 1 again: the sequence goes round", timeout: 10)
-        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
-        let lane2 = value(riff(app, 2))
-        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.4)
-        XCTAssertEqual(value(riff(app, 2)), lane2, "the edit a box start took away is no undo step")
+        probe(app, ["owed=0", "agree=1", "box=1", steps], "the page, the document and the sound agree, and the edit a box start took away is no undo step")
+        XCTAssertEqual(value(riff(app, 2)), lane2, "the box start took the edit away")
     }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }

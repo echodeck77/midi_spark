@@ -125,6 +125,7 @@ extension Host {
         fresh(playheads: .carry); playing = true; to(8.5); step(10)
         check(active() == 1 && au.sceneLandedBeatNow == 8, "CARRY: box 2 on its line")
         check(au.uiSceneStartBeat() == 0, "CARRY: the lanes keep their count — \(au.uiSceneStartBeat())")
+        check(au.uiSceneChords().one.anchor != 8 && au.uiSceneChords().two.anchor != 8, "CARRY: the chords run on, not from the top at the box's line — \(au.uiSceneChords().one)")
         // ── test 2: REVERT with no page
         fresh { b in b = FourfoldSeqBoxes() }; au.seqSetOn(false)
         au.editDocument { $0.fourfoldSceneRevert = 1 }
@@ -133,7 +134,33 @@ extension Host {
         to(4.5); step(10); check(!au.uiSceneEdited() && au.sceneLandedBeatNow == 4, "REVERT with no page: taken back on the bar line — at \(au.sceneLandedBeatNow)")
         au.sceneTap(1, enabled: true); to(8.5); step(10)
         check(active() == 1 && au.sceneLandedBeatNow == 8, "a waiting BAR tap with no page: lands on the line — active=\(String(describing: active()))")
-        playing = false; step(10)
+        // ── review 2026-12-18: a tap that comes late never takes a box's line; a stopped tap stands until play; 200 box changes
+        fresh(); playing = true
+        to(8 - 0.09 * tempo / 60); au.sceneTap(3, enabled: true)                    // 90 ms before box 2's line, after the box start is prepared
+        to(8.5); step(10)
+        check(active() == 1 && au.sceneLandedBeatNow == 8, "a BAR tap 90 ms before a box line: the box lands on its line — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
+        to(13); step(5)
+        check(active() == 1 && au.sceneLandedBeatNow == 8 && au.sceneQueued == nil, "…and the tap is dropped — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
+        to(16 - 0.03 * tempo / 60); au.sceneTap(3, enabled: true)                   // 30 ms before box 3's line: inside the margin, the tap's own line is the next bar
+        to(16.5); step(10)
+        check(active() == 2 && au.sceneLandedBeatNow == 16, "a BAR tap 30 ms before a box line: the box still lands on its line — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
+        to(20.5); step(10)
+        check(active() == 3 && au.sceneLandedBeatNow == 20 && au.uiSceneStartBeat() == 16, "…and the tap lands a bar on, inside the box — active=\(String(describing: active())) at \(au.sceneLandedBeatNow) start=\(au.uiSceneStartBeat())")
+        to(25); au.sceneTap(1, enabled: true); to(26); playing = false; step(10)     // box 4 began on bar 7's line; a tap waits for bar 8's, then the transport stops: it loads now and nothing is left over
+        check(active() == 1 && au.sceneQueued == nil, "stop under a waiting tap with SEQ on: it loads at the stop — active=\(String(describing: active()))")
+        au.sceneTap(2, enabled: true); step(15)
+        check(active() == 2, "a scene tapped while stopped stands — active=\(String(describing: active()))")
+        playing = true; step(6)
+        check(active() == 3 && au.sceneQueued == nil, "…until play, when the box at the host's position (box 4) takes over — active=\(String(describing: active()))")
+        to(32.5); step(10)
+        check(active() == 0 && au.sceneLandedBeatNow == 32, "…and the next box follows on its line — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
+        fresh(bars: 1); step(10); playing = true; step(6); lines = []; last = au.sceneLandedToken()
+        while beat < 800.5 { step(); if au.sceneLandedToken() != last { last = au.sceneLandedToken(); lines.append(au.sceneLandedBeatNow) } }
+        check(lines == (1...200).map { Double($0) * 4 }, "200 one-bar boxes: every one lands on its own line — \(lines.count) landings, first off the line: \(String(describing: zip(lines, (1...200).map { Double($0) * 4 }).first { $0 != $1 }))")
+        playing = false; step(20); capturing = false
+        open = [:]
+        for e in captured where e.cable >= 1 { let k = Int(e.cable) << 16 | Int(e.b0 & 0x0F) << 8 | Int(e.b1); if e.b0 & 0xF0 == 0x90 && e.b2 > 0 { open[k, default: 0] += 1 } else if e.b0 & 0xF0 == 0x80 || e.b0 & 0xF0 == 0x90 { open[k, default: 0] -= 1 } }
+        check(open.values.allSatisfy { $0 == 0 }, "…and no note is left on after 200 box changes")
         fputs("SEQ CHECKS: \(fails == 0 ? "PASS" : "FAIL (\(fails))")\n", stderr)
         exit(fails == 0 ? 0 : 1)
     }

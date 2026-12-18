@@ -125,16 +125,19 @@ struct FourfoldSeqWalk: Equatable {
     /// §3.4 — an edit to the boxes (or to the slots) while the sequence runs: the box now playing stays, from the bar it started on; only what comes next changes. If the edit leaves that box unplayable, or shorter
     /// than the bars already played, the walk moves on at the next bar line.
     func edited(boxes: FourfoldSeqBoxes, filled: [Bool], bar: Int) -> FourfoldSeqWalk {
-        guard let p = at(bar: bar) else { return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: origin) }
+        guard let p = at(bar: bar) else {                                                             // nothing was playing: before the origin it stands; with nothing playable (§3.6) box 1 starts on the next bar line, as when SEQ is turned on
+            return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: playsNothing ? FourfoldSeqOrigin(box: 0, bar: bar + 1) : origin)
+        }
         if let b = boxes[p.box], b.scene < filled.count, filled[b.scene], b.next == p.box || p.startBar + b.bars > bar {
             return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: p.box, bar: p.startBar))
         }
-        let on = boxes[p.box].flatMap { $0.next == p.box ? nil : $0.next } ?? p.box + 1          // a box that is gone or over hands on as it would have at its end
+        let playable = boxes[p.box].map { $0.scene < filled.count && filled[$0.scene] } ?? false
+        let on = playable ? boxes[p.box].flatMap { $0.next == p.box ? nil : $0.next } ?? p.box + 1 : p.box + 1   // a box that is over hands on as it would have at its end; one that is gone takes no time — the following box, whatever its `next` said (§3.1)
         return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: on % fourfoldSeqBoxCount, bar: bar + 1))
     }
     /// §3.4 — SEQ turned on while playing: box 1 on the next bar line.
     static func turnedOn(boxes: FourfoldSeqBoxes, filled: [Bool], beat: Double, barBeats: Double) -> FourfoldSeqWalk {
-        FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: 0, bar: fourfoldSeqBar(beat: beat, barBeats: barBeats) + 1))
+        FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: 0, bar: beat < 0 ? 0 : fourfoldSeqBar(beat: beat, barBeats: barBeats) + 1))   // a host's count-in (negative beats): bar 0 is the next line
     }
 }
 

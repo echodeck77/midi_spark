@@ -14253,3 +14253,23 @@ expected covered); the share sheet is another process and is not covered.
   `FourfoldScenesUITests` 8 of 8 on the iPad Pro 11 simulator (new: `testSeqTestPlaysTheScenesInTurn`, `testRevertLandsWithThePageStopped`). Full suite 3,325 passed, 0 failed. Release `--alloc` PASS (its SCENES run
   lands scenes by hand, not through the sequence — the render path is the same swap). Golden hashes and 132 event lists identical to main before the ferry (3916c377); OCTAVES KEEP not compared.
   Not proven: how any of it sounds; a page that was never created (the harness has none; in the real plug-in the page always exists).
+
+## 2026-12-18 — SEQ ferry 1: adversarial review (3 readers, after landing) and its fixes
+
+Three read-only reviewers over `22f125e8..abe3f153` (audio-unit scheduling; the walk and director; the page and saved data). Render path, threading, timer lifetime, saved data, Release gating and the walk arithmetic came out sound.
+Four important bugs, all where a hand tap, a stop or KEEP PLAYING meets the sequence — fixed, with tests:
+- **KEEP PLAYING took the box kept ready for play** (host parked at beat 0, free-run beat starts at 0, late allowed) and discarded edits with no undo. `FourfoldStagedScene.hostOnly` (a `.seq` stage) + `processScenes(hostPlaying:)`
+  (the kernel passes the HOST's playing): a box start waits in the free run. One Bool read on the render path. `testABoxStartNeverLandsInTheFreeRun`.
+- **A BAR tap in the last ~95 ms before a box line took the line or made the box late.** `FourfoldSceneDirector.tap`: with a box start standing ready, a tap for that line is dropped at once and a tap inside the margin (its line
+  is the next bar) only queues — the box keeps its stage. `tick`: a waiting tap whose line is BEFORE the box's goes first (`tapFirst`); the tap for the box's own line is dropped. `testATapAfterTheBoxIsPreparedNeverTakesItsLine`.
+- **A waiting BAR tap survived a stop with SEQ on** and fired a bar after the next play. `tick` now applies it at the stop before the seq block. `testAWaitingTapLoadsWhenTheTransportStopsWithSeqOn`.
+- **A landing could be left unwritten** (a tap inside the tick after a line replaced the stage; the old `sceneOwed` net had gone). `FourfoldSceneDirector.settle(landedToken:)` — the commit check `tick` runs first — is now also run by
+  `FourfoldAudioUnit.sceneSettle()` before every tap and by the page's `applyLandedScene()` before every write. `testALandingIsWrittenDownBeforeATapReplacesIt`.
+Minor fixes: a box start met inside the margin is staged for its line with late allowed (never skipped or a bar late — SEQ turned on / pause left just before a line); a playing box whose slot is emptied hands on to the
+FOLLOWING box, not its `next` (§3.1); boxes going from nothing playable to playable start box 1 on the next bar line; SEQ on during a count-in starts at bar 0; undoing a preset load restores the SEQ switch
+(`FourfoldSceneStep.Settings.seqOn`); a page made anew discards an old landing log; `onDisappear` tells the audio unit nothing is held and no solo is under a finger; the SEQ TEST app test now asserts the undo count.
+**Paul's decision (2026-12-18): a scene tapped while stopped with SEQ on STANDS until play** (`seqStoppedTap`), when the box at the host's position takes over.
+Left as they are (recorded in pending tasks): a seek or play start in the last instant of a box sounds the old box for a moment; a host that moves position at the moment of play; changing the PLAYING box's scene loads only when
+the box comes round (ferry 2's display must show what sounds).
+Proofs: `run.sh --seq` 45 of 45 (new: late taps at 90 ms and 30 ms before a line, stop under a waiting tap, a stopped tap standing until play, CARRY chords, 200 one-bar box changes each on its line with no note left on).
+Full suite 3,332 passed, 0 failed. `FourfoldScenesUITests` 8 of 8 (iPad Pro 11-inch M5 simulator). Golden identical to the checked-in file. Release `--alloc` PASS (103 documents, 0 allocations). Signed Debug build installed on EchoPad.

@@ -328,6 +328,22 @@ final class FourfoldScenesRouterTests: XCTestCase {
         XCTAssertEqual(h.kernel.sceneLandedBeat(), 1, accuracy: 0.03)
         h.publish(HardeningCorpus.box(for: plain(out: 2), sceneToken: 2)); stage(3, at: 4); play(h, to: 5, frames: 512); XCTAssertEqual(h.kernel.sceneLandedBeat(), 4)
     }
+    /// Review 2026-12-18: a box start kept ready for play (`hostOnly`, late allowed, at the host's parked beat) does not land when KEEP PLAYING's free run starts its own beat at 0 — and does the moment the host plays.
+    func testABoxStartNeverLandsInTheFreeRun() {
+        let live = HardeningCorpus.box(for: plain(out: 1)), other = HardeningCorpus.box(for: plain(out: 2), sceneToken: 1)
+        func landed(hostOnly: Bool, hostPlaying: Bool) -> UInt64 {
+            let r = Router(), pool = NotePool(), rec = WireRecorder(); var diag = KernelDiag()
+            let s = FourfoldStagedScene(token: 1, box: other, landingBeat: 0, lateOK: true, conditional: false, rev: 0, freshLanes: 0x0F, run: r.sceneRun, hostOnly: hostOnly)
+            for w in 0..<40 {
+                let t = Double(w * 512)
+                r.processScenes(staged: Unmanaged.passUnretained(s), sceneLive: 0, box: live, pool: pool, playing: true, beatPos: t / samplesPerBeat + 0.01, tempo: 120, beatsPerBar: 4, sampleRate: 48_000, timestampSample: t, frameCount: 512, hostPlaying: hostPlaying, out: rec, diag: &diag)
+            }
+            return withExtendedLifetime(s) { r.sceneLandedToken }
+        }
+        XCTAssertEqual(landed(hostOnly: true, hostPlaying: false), 0, "the free run: the box start waits")
+        XCTAssertEqual(landed(hostOnly: true, hostPlaying: true), 1, "the host plays: it lands at once")
+        XCTAssertEqual(landed(hostOnly: false, hostPlaying: false), 1, "a hand tap still lands in the free run, as before")
+    }
     private struct Dice { var s: UInt64; mutating func n(_ m: Int) -> Int { s = s &* 6364136223846793005 &+ 1442695040888963407; return Int((s >> 33) % UInt64(m)) } }
     private func anyGrid(_ r: inout Dice, honour: Bool) -> MachineParams {
         var g = MachineParams(); g.chordsSteps = 16; g.honourRestarts = honour; g.chordsRate = ([.r1_2, .r1_2d, .r1_4, .r1_1] as [StepRate])[r.n(4)]

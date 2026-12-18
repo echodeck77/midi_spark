@@ -721,8 +721,10 @@ final class FourfoldStagedScene {
     let countsFrom: Double
     /// The transport's run it was prepared in (`Router.sceneRun`); nil = any. After a stop, loop or seek it is left for the page to prepare again.
     let run: UInt32?
-    init(token: UInt64, box: SnapshotBox, landingBeat: Double, lateOK: Bool, conditional: Bool, rev: UInt32, freshLanes: UInt8, countsFrom: Double? = nil, run: UInt32? = nil) {
-        self.run = run
+    /// SEQ review 2026-12-18: a box start follows the HOST's bars, so it never lands in KEEP PLAYING's free run (whose beat starts at 0 and would take a box kept ready for play at once).
+    let hostOnly: Bool
+    init(token: UInt64, box: SnapshotBox, landingBeat: Double, lateOK: Bool, conditional: Bool, rev: UInt32, freshLanes: UInt8, countsFrom: Double? = nil, run: UInt32? = nil, hostOnly: Bool = false) {
+        self.run = run; self.hostOnly = hostOnly
         self.countsFrom = countsFrom ?? landingBeat
         self.token = token; self.box = box; self.landingBeat = landingBeat; self.lateOK = lateOK; self.conditional = conditional; self.rev = rev; self.freshLanes = freshLanes
     }

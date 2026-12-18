@@ -179,4 +179,89 @@ final class FourfoldSeqTests: XCTestCase {
         var jumped = page(seq: q); jumped.run = 1
         XCTAssertEqual(staged(d.tick(clock: clock(21), page: jumped))?.run, 1, "a jump: the render thread will not land the old one")
     }
+
+    // ── Review 2026-12-18 ──
+    /// A tap that comes AFTER the box start is prepared: for the box's own line it is dropped; inside the margin (its line is the next bar) it waits its turn and the box keeps its line.
+    func testATapAfterTheBoxIsPreparedNeverTakesItsLine() {
+        let seq = D.Seq(slot: 7, line: 16, late: false, start: 16, box: 1, startBar: 4)
+        var d = D()
+        let box = staged(d.tick(clock: clock(13), page: page(seq: seq))); XCTAssertEqual(box?.kind, .seq)
+        XCTAssertEqual(d.tap(slot: 2, sw: .bar, clock: clock(15.5), rev: 1, run: 0), .none); XCTAssertNil(d.queued, "its line is the box's: dropped"); XCTAssertEqual(d.staged, box)
+        XCTAssertEqual(d.tap(slot: 2, sw: .bar, clock: clock(15.95), rev: 1, run: 0), .none); XCTAssertEqual(d.queued, 2, "inside the margin its line is bar 5: it waits"); XCTAssertEqual(d.staged, box, "the box keeps its line")
+        XCTAssertEqual(d.tick(clock: clock(15.97), page: page(seq: seq)), .none)
+        var same = d
+        XCTAssertEqual(same.tap(slot: 2, sw: .bar, clock: clock(15.98), rev: 1, run: 0), .none); XCTAssertNil(same.queued, "the same slot again calls the wait off"); XCTAssertEqual(same.staged, box, "…and leaves the box start alone")
+        guard case .commit(let c) = d.tick(clock: clock(16.05), page: page(landed: box!.token)) else { return XCTFail("the box landed on its line") }
+        XCTAssertEqual(c.kind, .seq); XCTAssertEqual(d.queued, 2)
+        var oneBar = d                                                                   // the next box starts on the tap's line: it wins that one too
+        let next = D.Seq(slot: 8, line: 20, late: false, start: 20, box: 2, startBar: 5)
+        XCTAssertEqual(staged(oneBar.tick(clock: clock(16.1), page: page(active: 7, landed: box!.token, seq: next)))?.kind, .seq); XCTAssertNil(oneBar.queued)
+        let load = staged(d.tick(clock: clock(16.1), page: page(active: 7, landed: box!.token)))
+        XCTAssertEqual(load?.kind, .load); XCTAssertEqual(load?.slot, 2); XCTAssertEqual(load?.landingBeat, 20, "the tap lands on its own line, a bar on")
+        // a tap whose line comes BEFORE the box's is not the box's to drop
+        var early = D()
+        let far = D.Seq(slot: 7, line: 20, late: false, start: 20, box: 1, startBar: 5)
+        let t = staged(early.tap(slot: 2, sw: .bar, clock: clock(13), rev: 1, run: 0)); XCTAssertEqual(t?.landingBeat, 16)
+        XCTAssertEqual(early.tick(clock: clock(13.1), page: page(seq: far)), .none); XCTAssertEqual(early.staged, t); XCTAssertEqual(early.queued, 2)
+    }
+    /// A box start the clock meets inside the margin is still prepared for its line — and lands at once if the render thread is already past it, never a bar late.
+    func testABoxStartTooCloseToItsLineIsStillForThatLine() {
+        let seq = D.Seq(slot: 7, line: 16, late: false, start: 16, box: 0, startBar: 4)
+        var d = D()
+        let s = staged(d.tick(clock: clock(15.95), page: page(seq: seq)))
+        XCTAssertEqual(s?.kind, .seq); XCTAssertEqual(s?.landingBeat, 16); XCTAssertEqual(s?.lateOK, true); XCTAssertEqual(s?.startBeat, 16)
+        XCTAssertEqual(d.tick(clock: clock(15.98), page: page(seq: seq)), .none, "prepared once")
+        var late = seq; late.late = true; late.line = 16.02
+        XCTAssertEqual(d.tick(clock: clock(16.02), page: page(seq: late)), .none, "past the line and not yet reported: the same landing stands")
+    }
+    /// The transport stops under a waiting BAR tap with SEQ on: the tap loads now, as it does without SEQ, and nothing is left to fire after the next play.
+    func testAWaitingTapLoadsWhenTheTransportStopsWithSeqOn() {
+        var d = D()
+        XCTAssertEqual(staged(d.tap(slot: 2, sw: .bar, clock: clock(5), rev: 1, run: 0))?.landingBeat, 8)
+        let stopped = D.Seq(slot: 7, line: 6, late: true, start: 4, box: 0, startBar: 1)
+        XCTAssertEqual(d.tick(clock: clock(6, running: false), page: page(seq: stopped)), .applyNow(slot: 2)); XCTAssertNil(d.queued); XCTAssertNil(d.staged)
+        XCTAssertEqual(staged(d.tick(clock: clock(6, running: false), page: page(active: 2, seq: stopped)))?.kind, .seq, "then the box is kept ready for play")
+        XCTAssertNil(d.queued)
+    }
+    /// A landing the render thread has made is written down before a tap replaces the stage — a tap in the tick after a line never leaves it unwritten.
+    func testALandingIsWrittenDownBeforeATapReplacesIt() {
+        var d = D()
+        XCTAssertEqual(d.settle(landedToken: 9), .none)
+        let t = staged(d.tap(slot: 2, sw: .bar, clock: clock(13), rev: 1, run: 0))!
+        XCTAssertEqual(d.settle(landedToken: t.token - 1), .none, "not landed yet")
+        XCTAssertEqual(d.settle(landedToken: t.token), .commit(t)); XCTAssertNil(d.queued); XCTAssertNil(d.staged)
+        XCTAssertEqual(staged(d.tap(slot: 2, sw: .bar, clock: clock(16.01), rev: 1, run: 0))?.landingBeat, 20, "the second tap is a new load, not a cancel of one that already landed")
+        var q = D()
+        let box = staged(q.tick(clock: clock(13), page: page(seq: D.Seq(slot: 7, line: 16, late: false, start: 16, box: 1, startBar: 4))))!
+        guard case .commit(let c) = q.settle(landedToken: box.token) else { return XCTFail() }
+        XCTAssertEqual(c.seqBox, 1, "a box start is written down with its box, so it is never landed twice")
+    }
+    /// The walk: a playing box that is emptied hands on to the FOLLOWING box (§3.1), not its `next`; boxes that become playable start box 1 on the next bar line; a count-in starts at bar 0.
+    func testEditsThatEmptyOrFillTheSequence() {
+        let b = boxes([(0, 4, 5), (1, 4, nil), nil, nil, nil, (2, 4, nil)])
+        let w = FourfoldSeqWalk(boxes: b, filled: all)
+        XCTAssertEqual(w.at(bar: 4)?.box, 5, "box 1's next is box 6")
+        var f = all; f[0] = false
+        let e = w.edited(boxes: b, filled: f, bar: 1)
+        XCTAssertEqual(e.at(bar: 2), .init(box: 1, scene: 1, startBar: 2, endBar: 6), "its slot emptied: the following box, on the next bar line")
+        XCTAssertEqual(e.at(bar: 2)?.box, FourfoldSeqWalk(boxes: b, filled: f).at(bar: 0)?.box, "as a fresh walk skips it")
+        var shorter = b; shorter[0] = FourfoldSeqBox(scene: 0, bars: 1, next: 5)
+        XCTAssertEqual(w.edited(boxes: shorter, filled: all, bar: 2).at(bar: 3)?.box, 5, "merely over: it hands on as it would have")
+        let none = FourfoldSeqWalk(boxes: b, filled: [Bool](repeating: false, count: 16)); XCTAssertTrue(none.playsNothing)
+        let filled = none.edited(boxes: b, filled: all, bar: 9)
+        XCTAssertNil(filled.at(bar: 9), "nothing mid-bar"); XCTAssertEqual(filled.at(bar: 10), .init(box: 0, scene: 0, startBar: 10, endBar: 14))
+        XCTAssertEqual(fourfoldSeqNeed(walk: filled, done: .none, beat: 38, barBeats: 4, running: true), D.Seq(slot: 0, line: 40, late: false, start: 40, box: 0, startBar: 10), "…so it loads ON the line")
+        XCTAssertEqual(FourfoldSeqWalk.turnedOn(boxes: b, filled: all, beat: -2, barBeats: 4).origin, FourfoldSeqOrigin(box: 0, bar: 0))
+        XCTAssertEqual(FourfoldSeqWalk.turnedOn(boxes: b, filled: all, beat: 0.5, barBeats: 4).origin.bar, 1)
+    }
+    /// Undoing a preset load puts the SEQ switch back with the other settings; a capture or load step leaves it alone.
+    func testAPresetStepCarriesTheSeqSwitch() {
+        var d = PluginState.makeInit(); d.fourfoldSeqOn = true
+        let preset = FourfoldSceneStep(document: d, preset: true), plain = FourfoldSceneStep(document: d, preset: false)
+        var other = PluginState.makeInit()
+        plain.apply(to: &other); XCTAssertNil(other.fourfoldSeqOn)
+        preset.apply(to: &other); XCTAssertEqual(other.fourfoldSeqOn, true)
+        var off = PluginState.makeInit(); off.fourfoldSeqOn = true
+        FourfoldSceneStep(document: PluginState.makeInit(), preset: true).apply(to: &off); XCTAssertNil(off.fourfoldSeqOn)
+    }
 }
