@@ -1339,7 +1339,8 @@ struct FourfoldRootView: View {
         case .bars(let b): seqEdit(.bars(box: b))
         case .next(let b, let t): seqEdit(.next(box: b, tapped: t))
         case .clear(let b): seqEdit(.clear(box: b))
-        case .jump, .pickerOpen, .pickerLeave, .pickerTap: break
+        case .jump(let b): au?.seqJumpTap(b); if let au { let s = au.uiSeqTab(); if s != m.seqTab { m.seqTab = s } }   // §2.2: not an undo step
+        case .pickerOpen, .pickerLeave, .pickerTap: break
         }
     }
     /// §2.6: one edit to the boxes is one undo step (none when it changes nothing).

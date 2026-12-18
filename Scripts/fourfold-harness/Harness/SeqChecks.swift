@@ -157,6 +157,23 @@ extension Host {
         fresh(bars: 1); step(10); playing = true; step(6); lines = []; last = au.sceneLandedToken()
         while beat < 800.5 { step(); if au.sceneLandedToken() != last { last = au.sceneLandedToken(); lines.append(au.sceneLandedBeatNow) } }
         check(lines == (1...200).map { Double($0) * 4 }, "200 one-bar boxes: every one lands on its own line — \(lines.count) landings, first off the line: \(String(describing: zip(lines, (1...200).map { Double($0) * 4 }).first { $0 != $1 }))")
+        // ── SEQ ferry 2 §2.2: the waiting jump; test 5: an edit while running
+        fresh(); step(10); playing = true; step(6)
+        to(1); au.seqJumpTap(2); step(2)
+        check(au.uiSeqTab().jump == 2, "a jump waits — \(String(describing: au.uiSeqTab().jump))")
+        to(4.5); step(10)
+        check(active() == 2 && au.sceneLandedBeatNow == 4 && au.uiSeqTab().jump == nil && au.uiSeqTab().playing?.box == 2, "…and box 3 lands on the next bar line; the walk is in it — active=\(String(describing: active())) at \(au.sceneLandedBeatNow) playing=\(String(describing: au.uiSeqTab().playing))")
+        check(au.uiSceneStartBeat() == 4, "…counting from that line — \(au.uiSceneStartBeat())")
+        to(12.5); step(10)
+        check(active() == 3 && au.sceneLandedBeatNow == 12, "the walk goes on from the jump: box 4 two bars later — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
+        to(13); au.seqJumpTap(0); step(2); au.seqJumpTap(0); to(16.5); step(10)
+        check(active() == 3 && au.sceneLandedBeatNow == 12, "a second tap cancels: nothing lands on bar 5's line — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
+        to(21); au.seqJumpTap(2); step(2); playing = false; step(10); playing = true; step(6)
+        check(au.uiSeqTab().jump == nil, "a stop cancels a waiting jump")
+        to(25); au.editDocument { var b = $0.fourfoldSeqBoxesResolved; b[0] = FourfoldSeqBox(scene: 0, bars: 8); $0.fourfoldSeqBoxes = b }; step(3)   // test 5: an earlier box's bars change while a later one plays
+        let nowBox = au.uiSeqTab().playing
+        to(Double(nowBox?.endBar ?? 0) * 4 - 0.5); step(2)
+        check(au.uiSeqTab().playing?.box == nowBox?.box && au.uiSeqTab().playing?.startBar == nowBox?.startBar, "an earlier box's bars changed: the playing box plays to its own end — \(String(describing: nowBox)) → \(String(describing: au.uiSeqTab().playing))")
         playing = false; step(20); capturing = false
         open = [:]
         for e in captured where e.cable >= 1 { let k = Int(e.cable) << 16 | Int(e.b0 & 0x0F) << 8 | Int(e.b1); if e.b0 & 0xF0 == 0x90 && e.b2 > 0 { open[k, default: 0] += 1 } else if e.b0 & 0xF0 == 0x80 || e.b0 & 0xF0 == 0x90 { open[k, default: 0] -= 1 } }

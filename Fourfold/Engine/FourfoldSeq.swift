@@ -141,6 +141,15 @@ struct FourfoldSeqWalk: Equatable {
     }
 }
 
+/// SEQ ferry 2 §2.2 — a second tap on the selected box: the walk as it will be from the next bar line (nil = no jump waiting). A tap on the box already waiting cancels it; another box replaces it.
+/// Inside the margin of a bar line the jump takes the line after, as a BAR tap does. A box the walk cannot start from (empty, or its slot is) sets nothing.
+func fourfoldSeqJumpTap(waiting: FourfoldSeqWalk?, box: Int, boxes: FourfoldSeqBoxes, filled: [Bool], beat: Double, barBeats: Double, marginBeats: Double) -> FourfoldSeqWalk? {
+    if let w = waiting, w.origin.box == box { return nil }
+    guard barBeats > 0, let b = boxes[box], b.scene < filled.count, filled[b.scene] else { return waiting }
+    let line = euclideousLockNextLine(grid: .bar1, beat: beat, barBeats: barBeats, marginBeats: marginBeats)
+    return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: box, bar: Int((line / barBeats).rounded())))
+}
+
 /// §3.7 — the host bar a beat lies in (0-based), from the same bar length LOCK's grid and RESTART use.
 func fourfoldSeqBar(beat: Double, barBeats: Double) -> Int { barBeats > 0 && beat > 0 ? Int((beat / barBeats + 1e-9).rounded(.down)) : 0 }
 
@@ -180,13 +189,14 @@ enum FourfoldSeqDone: Equatable {
 }
 /// §4.2–§4.5, §4.12 — the landing the sequence needs now (nil = none). Pure: the audio unit calls it each tick and hands the answer to the director.
 /// Stopped: the box at the host's position, to land the moment play starts (`late`). Running: after a jump, or a line that was missed, that box at once; otherwise the box that starts on the next bar line, exactly on it.
-func fourfoldSeqNeed(walk: FourfoldSeqWalk, done: FourfoldSeqDone, beat: Double, barBeats: Double, running: Bool) -> FourfoldSceneDirector.Seq? {
+func fourfoldSeqNeed(walk: FourfoldSeqWalk, done: FourfoldSeqDone, beat: Double, barBeats: Double, running: Bool, jump: FourfoldSeqWalk? = nil) -> FourfoldSceneDirector.Seq? {
     guard barBeats > 0 else { return nil }
     let bar = fourfoldSeqBar(beat: beat, barBeats: barBeats)
     func need(_ p: FourfoldSeqWalk.Position, line: Double, late: Bool) -> FourfoldSceneDirector.Seq { .init(slot: p.scene, line: line, late: late, start: Double(p.startBar) * barBeats, box: p.box, startBar: p.startBar) }
     func isDone(_ p: FourfoldSeqWalk.Position) -> Bool { done == .box(p.box, startBar: p.startBar) }
     guard running else { return walk.at(bar: bar).map { need($0, line: beat, late: true) } }
     if done != .stale, let p = walk.at(bar: bar), !isDone(p) { return need(p, line: beat, late: true) }
+    if let j = jump, j.origin.bar == bar + 1, let p = j.at(bar: bar + 1) { return need(p, line: Double(bar + 1) * barBeats, late: false) }   // ferry 2 §2.2: a waiting jump takes the next bar line, whatever the walk had for it
     if let p = walk.at(bar: bar + 1), !isDone(p) { return need(p, line: Double(bar + 1) * barBeats, late: false) }
     return nil
 }

@@ -181,5 +181,24 @@ final class FourfoldScenesUITests: XCTestCase {
         app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3); XCTAssertTrue(value(box1).hasPrefix("scene 1, 8 bars"), value(box1))
         probe(app, ["agree=1", "box=1"], "the page and the document agree")
     }
+    /// SEQ ferry 2 §2.2: a second tap on the selected box while SEQ runs waits for the next bar line, then that box plays.
+    func testAJumpWaitsForTheBarLine() {
+        let app = openWithTwoScenes()
+        buildTestSequence(app)
+        need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
+        let box1 = need(el(app, "seq.box.1"), "box 1"), box2 = need(el(app, "seq.box.2"), "box 2")
+        func until(_ e: XCUIElement, _ want: String, _ timeout: TimeInterval, _ what: String, not: String? = nil) {
+            let end = Date().addingTimeInterval(timeout)
+            while Date() < end, !(value(e).contains(want) && (not.map { !value(e).contains($0) } ?? true)) { Thread.sleep(forTimeInterval: 0.05) }
+            XCTAssertTrue(value(e).contains(want) && (not.map { !value(e).contains($0) } ?? true), "\(what): \(value(e))")
+        }
+        until(box1, "playing", 20, "box 1 plays")
+        box2.tap(); box2.tap()
+        until(box2, "jump waiting", 1.5, "the jump waits")
+        XCTAssertTrue(value(box1).contains("playing"), "box 1 plays on until the line: \(value(box1))")
+        until(box2, "playing", 3.5, "box 2 plays from the next bar line", not: "jump waiting")
+        XCTAssertFalse(value(box1).contains("playing"), value(box1))
+        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+    }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }

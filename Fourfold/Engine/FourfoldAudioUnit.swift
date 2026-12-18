@@ -512,18 +512,26 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// The document was replaced whole (a preset, a host session): no prepared or playing landing belongs to it. `sceneEpoch` tells the page to drop its queue; a host PARAMETER write is no such thing and leaves it.
     private(set) var sceneEpoch: UInt32 = 0
     private func resetSceneRuntime() {
-        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); seqWalk = nil; seqDone = .none; sceneEpoch &+= 1
+        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); seqWalk = nil; seqDone = .none; seqJump = nil; sceneEpoch &+= 1
         store.stage(nil)
     }
     // MARK: SEQ ferry 1 §4.1 — the audio unit schedules its own landings (loads, reverts): nothing here waits for the page
     private var sceneDirector = FourfoldSceneDirector()
     private var scenePaused = false                       // random mode, lock mode, Compact: the page says; a page that never opened has none of them
     private var seqPaused = false                         // SEQ §4.12: random mode and lock mode only — the sequence keeps running in Compact
-    func setScenePaused(_ p: Bool, seq: Bool) { scenePaused = p; if seq != seqPaused { seqPaused = seq; if !seq { seqDone = .stale } } }
+    func setScenePaused(_ p: Bool, seq: Bool) { scenePaused = p; if seq != seqPaused { seqPaused = seq; seqJump = nil; if !seq { seqDone = .stale } } }
     // SEQ ferry 1 §3, §4: the walk and what it has landed (runtime only, never saved)
     private var seqWalk: FourfoldSeqWalk?
     private var seqBoxesSeen = FourfoldSeqBoxes(), seqFilledSeen: [Bool] = [], seqRunSeen: UInt32 = 0, seqWasRunning = false
     private var seqDone = FourfoldSeqDone.none
+    /// SEQ ferry 2 §2.2: the walk a waiting jump will start on its bar line (nil = none). Runtime only; a stop, loop or seek drops it.
+    private var seqJump: FourfoldSeqWalk?
+    func seqJumpTap(_ box: Int) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let nd = kernelDiagnostics(), c = sceneClock(nd)
+        guard document.fourfoldSeqOnResolved, nd.playing, !seqPaused else { return }
+        seqJump = fourfoldSeqJumpTap(waiting: seqJump, box: box, boxes: document.fourfoldSeqBoxesResolved, filled: document.fourfoldSeqFilled, beat: c.beat, barBeats: c.barBeats, marginBeats: c.marginBeats)
+    }
     private var seqStoppedTap = false          // Paul 2026-12-18: a scene tapped while stopped stands until play, when the sequence takes over at the right box
     /// §4.7 — the switch. On while playing: box 1 on the next bar line. Off: nothing loads, and the scene playing stays.
     func seqSetOn(_ on: Bool) {
@@ -533,7 +541,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         document.fourfoldSeqOn = on ? true : nil
         seqWalk = on && nd.effectivePlaying ? FourfoldSeqWalk.turnedOn(boxes: document.fourfoldSeqBoxesResolved, filled: document.fourfoldSeqFilled, beat: nd.beat, barBeats: sceneClock(nd).barBeats) : nil
         seqBoxesSeen = document.fourfoldSeqBoxesResolved; seqFilledSeen = document.fourfoldSeqFilled; seqRunSeen = sceneRun; seqWasRunning = nd.effectivePlaying
-        seqDone = nd.effectivePlaying ? .stale : .none; seqStoppedTap = false
+        seqDone = nd.effectivePlaying ? .stale : .none; seqStoppedTap = false; seqJump = nil
     }
     func uiSeqOn() -> Bool { document.fourfoldSeqOnResolved }
     func uiSeqBoxes() -> FourfoldSeqBoxes { document.fourfoldSeqBoxesResolved }
@@ -543,21 +551,26 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let nd = kernelDiagnostics(), live = t.on && nd.playing && !seqPaused
         t.playing = live ? uiSeqPosition() : nil
         t.canJump = live
+        t.jump = live ? seqJump?.origin.box : nil
         return t
     }
     /// The box playing now (nil: SEQ off, nothing playable, or before its first line).
     func uiSeqPosition() -> FourfoldSeqWalk.Position? { let nd = kernelDiagnostics(); return document.fourfoldSeqOnResolved ? seqWalk?.at(bar: fourfoldSeqBar(beat: nd.beat, barBeats: sceneClock(nd).barBeats)) : nil }
     /// The landing the sequence needs now, with the walk kept in step: the plain origin after every stop, loop and seek (§3.3); an edit to the boxes or the slots keeps the box that is playing (§3.4).
     private func seqNeed(_ nd: KernelDiag, clock c: FourfoldSceneDirector.Clock, enabled: Bool) -> FourfoldSceneDirector.Seq? {
-        guard document.fourfoldSeqOnResolved, !(nd.effectivePlaying && !nd.playing) else { seqWalk = nil; return nil }      // off — or KEEP PLAYING's free run, which has no host bars
+        guard document.fourfoldSeqOnResolved, !(nd.effectivePlaying && !nd.playing) else { seqWalk = nil; seqJump = nil; return nil }      // off — or KEEP PLAYING's free run, which has no host bars
         let boxes = document.fourfoldSeqBoxesResolved, filled = document.fourfoldSeqFilled, run = sceneRun, bar = fourfoldSeqBar(beat: c.beat, barBeats: c.barBeats)
         if seqWalk == nil || run != seqRunSeen || !c.running {
             if seqWalk == nil || run != seqRunSeen || seqWalk?.origin != FourfoldSeqOrigin() || boxes != seqBoxesSeen || filled != seqFilledSeen { seqWalk = FourfoldSeqWalk(boxes: boxes, filled: filled) }
-            if run != seqRunSeen || !c.running { seqDone = .none }
-        } else if boxes != seqBoxesSeen || filled != seqFilledSeen, let w = seqWalk { seqWalk = w.edited(boxes: boxes, filled: filled, bar: bar) }
+            if run != seqRunSeen || !c.running { seqDone = .none; seqJump = nil }                 // ferry 2 §2.2: stop, loop and seek cancel a waiting jump
+        } else if boxes != seqBoxesSeen || filled != seqFilledSeen, let w = seqWalk {
+            seqWalk = w.edited(boxes: boxes, filled: filled, bar: bar)
+            if let j = seqJump { seqJump = FourfoldSeqWalk(boxes: boxes, filled: filled, origin: j.origin) }
+        }
+        if let j = seqJump, bar >= j.origin.bar { seqWalk = j; seqJump = nil }                     // its line has come: the walk goes on from that box
         seqBoxesSeen = boxes; seqFilledSeen = filled; seqRunSeen = run; seqWasRunning = c.running
         guard !seqPaused, let walk = seqWalk else { return nil }
-        let need = fourfoldSeqNeed(walk: walk, done: seqDone, beat: c.beat, barBeats: c.barBeats, running: c.running)
+        let need = fourfoldSeqNeed(walk: walk, done: seqDone, beat: c.beat, barBeats: c.barBeats, running: c.running, jump: seqJump)
         if c.running { seqStoppedTap = false }
         if !c.running, let q = need, !sceneEditedNow, !seqStoppedTap, document.fourfoldActiveSceneResolved != q.slot, let fields = document.fourfoldScenesResolved[q.slot] {   // §4.4 (Paul: an EDITED scene is left alone while stopped)
             stageScene(nil, enabled: enabled)

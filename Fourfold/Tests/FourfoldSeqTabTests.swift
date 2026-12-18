@@ -99,4 +99,29 @@ final class FourfoldSeqTabTests: XCTestCase {
         XCTAssertFalse(fourfoldSeqApply(.scene(box: 9, slot: 2), to: &b)); XCTAssertFalse(fourfoldSeqApply(.scene(box: 9, slot: 99), to: &b))
         XCTAssertTrue(fourfoldSeqApply(.clear(box: 0), to: &b)); XCTAssertNil(b[0]); XCTAssertFalse(fourfoldSeqApply(.clear(box: 0), to: &b))
     }
+    /// Test 2 (the walk's half): a jump waits for the next bar line and the walk goes on from that box; the same box again cancels; another box replaces; inside the margin it takes the line after.
+    func testTheWaitingJump() {
+        typealias D = FourfoldSceneDirector
+        let b = boxes([(0, 4, nil), (1, 4, nil), (2, 4, nil), (9, 4, nil), nil]), filled = (0..<16).map { $0 < 4 }
+        let walk = FourfoldSeqWalk(boxes: b, filled: filled)
+        func tap(_ w: FourfoldSeqWalk?, _ box: Int, at beat: Double) -> FourfoldSeqWalk? { fourfoldSeqJumpTap(waiting: w, box: box, boxes: b, filled: filled, beat: beat, barBeats: 4, marginBeats: 0.12) }
+        let j = tap(nil, 2, at: 5)
+        XCTAssertEqual(j?.origin, FourfoldSeqOrigin(box: 2, bar: 2), "box 3 on bar 3's line")
+        XCTAssertEqual(j?.at(bar: 2), .init(box: 2, scene: 2, startBar: 2, endBar: 6)); XCTAssertEqual(j?.at(bar: 6)?.box, 0, "…and on from there (box 4's slot is empty: round to box 1)")
+        XCTAssertNil(tap(j, 2, at: 6), "the same box again: cancelled")
+        XCTAssertEqual(tap(j, 1, at: 6)?.origin, FourfoldSeqOrigin(box: 1, bar: 2), "another box: replaced")
+        XCTAssertEqual(tap(j, 3, at: 6), j, "a box whose slot is empty, and an empty box: nothing changes"); XCTAssertEqual(tap(j, 4, at: 6), j); XCTAssertNil(tap(nil, 4, at: 6))
+        XCTAssertEqual(tap(nil, 2, at: 7.95)?.origin.bar, 3, "inside the margin of bar 3's line: the line after")
+        // what the sequence needs: nothing new until the jump's bar is the next one; then the jump's box, exactly on the line; with no jump, nothing mid-box
+        let done = FourfoldSeqDone.box(0, startBar: 0)
+        XCTAssertNil(fourfoldSeqNeed(walk: walk, done: done, beat: 5, barBeats: 4, running: true))
+        XCTAssertEqual(fourfoldSeqNeed(walk: walk, done: done, beat: 5, barBeats: 4, running: true, jump: j), D.Seq(slot: 2, line: 8, late: false, start: 8, box: 2, startBar: 2))
+        let far = tap(nil, 2, at: 7.95)
+        XCTAssertNil(fourfoldSeqNeed(walk: walk, done: done, beat: 7.95, barBeats: 4, running: true, jump: far), "its line is two bars off: not yet")
+        XCTAssertEqual(fourfoldSeqNeed(walk: walk, done: done, beat: 8.5, barBeats: 4, running: true, jump: far)?.line, 12)
+        // a jump onto the line where the walk's own next box starts takes that line
+        XCTAssertEqual(fourfoldSeqNeed(walk: walk, done: done, beat: 13, barBeats: 4, running: true)?.box, 1)
+        XCTAssertEqual(fourfoldSeqNeed(walk: walk, done: done, beat: 13, barBeats: 4, running: true, jump: tap(nil, 2, at: 13))?.box, 2)
+        XCTAssertNil(fourfoldSeqNeed(walk: walk, done: .none, beat: 13, barBeats: 4, running: false, jump: j)?.box == 2 ? 1 : nil, "stopped: the box at the host's position, never the jump")
+    }
 }

@@ -14285,3 +14285,11 @@ Ferry `Docs/ferry-seq-tab.md`, findings and plan `Docs/ferry-seq-tab-findings.md
 - **Reported (§1.3):** at the landscape panel's real width (380.7 pt, not 390) a box is 85.4 pt wide and "16" starts 1.3 pt after the small thumbnail; "BAR" fits everywhere. No floor flags at any FULL size.
 - Proofs: `FourfoldSeqTabTests` 5 (ferry test 1 and the pure halves of 3, 4, 8); app test `testTheSeqTabShowsAndEditsTheBoxes` (bars, next → HOLD, clear, undo of each, run) on the iPad Pro 11 simulator; full suite 3,332 passed before the
   new class was added to the project, then the class alone 5 of 5. No render-path change. Signed Debug build on EchoPad.
+
+## 2026-12-18 — SEQ ferry 2, slice 3: the waiting jump (DEV builds)
+
+§2.2: a second tap on the selected box while SEQ runs and the host plays sets a jump for the next bar line. `fourfoldSeqJumpTap` (pure, `FourfoldSeq.swift`) gives the walk as it will be from that line (same box again = cancel;
+another box = replace; inside the 60 ms margin = the line after; an empty or unplayable box = nothing). `FourfoldAudioUnit.seqJump` holds it; `fourfoldSeqNeed(jump:)` makes its box the landing due on that line; when the bar
+arrives `seqNeed` makes it the walk. A stop, loop, seek, pause, SEQ off or a document replace drops it. Not an undo step. The tab shows it (`FourfoldSeqTabState.jump`, the blinking ring).
+Proofs: `FourfoldSeqTabTests.testTheWaitingJump`; `run.sh --seq` 52 of 52 (new: a jump lands on the next bar line and the walk goes on from it, a second tap cancels, a stop cancels; ferry test 5 — an earlier box's bars
+changed while a later one plays); app test `testAJumpWaitsForTheBarLine`; full suite 3,338 passed, 0 failed. No render-path change (golden and the allocation audit run with slice 4). Signed Debug build on EchoPad.
