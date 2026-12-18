@@ -14221,3 +14221,18 @@ build: no TouchMarks symbol in the app or the AUv3 binary (only the two key stri
 "Touch marks" was found twice); in `Docs/pending-tasks.md`.
 **Not proven (device):** AUM; five fingers; frame rate and Instruments allocations; HARMONY / CC / pop-ups (same window, same layer —
 expected covered); the share sheet is another process and is not covered.
+
+## 2026-12-18 — SEQ FERRY 1, slices 1–4 (branch `feature/seq-engine`; `Docs/ferry-seq-engine.md`, findings and Paul's four decisions in `ferry-seq-engine-findings.md`)
+- **Thumbnails v2 (§1).** A SCENES slot shows a 2 × 2 of lane quarters, two rows each: RIFF / STACK, or DRUM / SWAP on a drum lane ("kit" in the ferry is SWAP in code).
+  `FourfoldSceneThumbLane(line:)` is the one read of a captured lane, `fourfoldSceneThumbMarks` the one drawing function (large and small); the view only fills its rects.
+  Densities: RIFF / DRUM hits ÷ steps (a DRUM that SWAP replaces loses those hits); STACK the rhythm's hits, every step with GAP, one a pass with FIRST; SWAP its share of the hits
+  (MISSES: of the rests) — an estimate for PASSES and a hand-drawn pattern. Track colour `FourfoldScenesLayout.thumbTrack` #1A1D22 (my pick).
+- **Scheduling in the audio unit (§4.1).** `FourfoldSceneDirector` now lives in `FourfoldAudioUnit` on its own 30 Hz main-thread timer (`sceneClockTick`, `sceneTap`): loads, waiting BAR loads and
+  REVERT no longer need the page's timers. The audio unit writes each landing into the document and composes the chain itself (`composeOwnChain`), so the sound is right page or no page; it keeps
+  `sceneLog` (`FourfoldSceneLanding`, `fourfoldSceneLog`: reverts in a row are one, at most 32), which the page drains (`sceneDrain`, from `sceneTick` / `applyLandedScene`) to record a load's undo
+  step or rewrite the history for a revert, then follows. Gone: the page's director, `sceneOwed`, the orphan adoption. The page tells the audio unit its pause state and the solo / lock revisions it composes with.
+- **Model and walk (§2, §3).** `FourfoldSeq.swift`: `FourfoldSeqBoxes` (16 × scene, bars, next; decode-tolerant), `fourfoldSeqOn`, `FourfoldSeqWalk` (origin, stored lead-in and cycle, `at(bar:)`, `next(after:)`,
+  `edited`, `turnedOn`). Nothing plays from it yet.
+- **Proofs:** full suite 3,322 passed, 0 failed; Release `--alloc` PASS, 0 over 103 documents, 16 landings; `FourfoldScenesUITests` 6 of 6 after slice 3, plus `testRevertLandsWithThePageStopped`
+  (the revert without the page passed; its undo line had a wrong expectation, corrected, not rerun yet). Golden not compared yet (no render-path change so far). Not proven: a page that was never created
+  (the extension builds its page right after the audio unit, so "stopped" is what the test can reach); how the thumbnails look.
