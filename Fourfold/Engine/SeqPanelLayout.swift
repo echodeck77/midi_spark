@@ -25,6 +25,8 @@ struct FourfoldSeqTabState: Equatable {
     /// §3: the picker is open; the slot it is previewing.
     var picker = false
     var preview: Int? = nil
+    /// A preview is showing, or its copy is still on its way back: undo and redo wait (Paul 2026-12-18).
+    var previewBusy = false
     /// SEQ on and the transport playing: a second tap on the selected box is a jump (§2.2).
     var canJump = false
 }

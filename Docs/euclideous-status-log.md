@@ -14293,3 +14293,20 @@ another box = replace; inside the 60 ms margin = the line after; an empty or unp
 arrives `seqNeed` makes it the walk. A stop, loop, seek, pause, SEQ off or a document replace drops it. Not an undo step. The tab shows it (`FourfoldSeqTabState.jump`, the blinking ring).
 Proofs: `FourfoldSeqTabTests.testTheWaitingJump`; `run.sh --seq` 52 of 52 (new: a jump lands on the next bar line and the walk goes on from it, a second tap cancels, a stop cancels; ferry test 5 — an earlier box's bars
 changed while a later one plays); app test `testAJumpWaitsForTheBarLine`; full suite 3,338 passed, 0 failed. No render-path change (golden and the allocation audit run with slice 4). Signed Debug build on EchoPad.
+
+## 2026-12-18 — SEQ ferry 2, slice 4: the scene picker and previews (DEV builds)
+
+§3. The scene button shows the SCENES slots in the grid (the SAME `FourfoldSceneSlotView`, taps only, a ring on the box's current slot). First tap previews — the scene loads as a tap on SCENES does; second tap sets the box and leaves.
+- **The kept copy** (`FourfoldScenePreview`, pure, `FourfoldScenes.swift`): every scene field and the active scene, taken at the FIRST preview (not at opening — a box could load in between). The edited state follows from the two.
+- **Audio unit** (`previewTap`, `previewLeave`, `pickerSetOpen`, `pickerKeepAlive`): while the copy exists SEQ loads are held (`seqNeed`); a load made in the picker is logged `.preview`; leaving with SEQ on and the host playing
+  discards the copy and marks the walk out of step, so its box loads on the next bar line; otherwise the copy lands back — a new director kind `.restore`, staged from the copy (`FourfoldSceneDirector.restore`, `restoreSlot`),
+  on the next bar line while playing and at once when stopped. `commitScene` sets the active scene to the copy's. `encodeDocument` — the ONE place a host save and a preset save go through — holds the copy while it exists (§3.8).
+  A whole-document load discards it and closes the picker (`resetSceneRuntime`). A page that says nothing for a second leaves the picker (`sceneClockTick`).
+- **Page:** `.preview` and `.restore` landings are followed with no undo step and no history rewrite. The history is put back to what it was at the first preview once the preview is over (Paul: an edit made during a preview
+  goes with it). Setting a scene records ONE step whose snapshot is the document a save holds, so undoing it never brings the preview back. Undo and redo are dimmed while the picker is open or the copy is on its way back (Paul).
+  Exits: the scene button, the second tap, a tab change / Compact / the page closing (the panel's `onDisappear`, the root's `onDisappear`), random and lock mode (`sceneTick`).
+- `fourfoldSceneLog` now folds only like with like (revert/box start; preview/restore), so a preview never swallows a box start's rewrite.
+- Not a whole-document equality: putting the copy back spells out a chord grid that was unset (it reads the same). The checks compare every scene field, the active scene, the bank and the edited state.
+- Proofs: `FourfoldSeqTabTests` 9 (new: the copy comes back exactly; the director's restore; the log); `run.sh --seq` 67 of 67 (ferry tests 6, 7, 9, 10 on the real audio unit: stopped and playing previews, an edit during one, the
+  save and the host state during one and while the copy is on its way back, SEQ running, a silent page, a whole-document load); app test `testThePickerPreviewsAndSets`; all 11 `FourfoldScenesUITests` on the iPad Pro 11 simulator;
+  full suite 3,341 passed, 0 failed; golden identical; Release `--alloc` PASS (103 documents, 0 allocations). Signed Debug build on EchoPad.

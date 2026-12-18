@@ -200,5 +200,35 @@ final class FourfoldScenesUITests: XCTestCase {
         XCTAssertFalse(value(box1).contains("playing"), value(box1))
         probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
     }
+    /// SEQ ferry 2 §3 (tests 6 and 8, with the page): a preview loads the scene and leaving puts everything back with no undo step; a second tap sets the box's scene in one undo step.
+    func testThePickerPreviewsAndSets() {
+        let app = openWithTwoScenes()
+        buildTestSequence(app)
+        need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
+        let run = need(el(app, "seq.run"), "the run button"); run.tap(); XCTAssertEqual(value(run), "off")
+        Thread.sleep(forTimeInterval: 0.5)
+        func undoSteps() -> String { value(el(app, "undoProbe")).split(separator: " ").first { $0.hasPrefix("undo=") }.map(String.init) ?? "?" }
+        func until(_ what: String, _ timeout: TimeInterval = 4, _ ok: () -> Bool) { let end = Date().addingTimeInterval(timeout); while Date() < end, !ok() { Thread.sleep(forTimeInterval: 0.05) }; XCTAssertTrue(ok(), what) }
+        let lane1 = value(riff(app, 1)), steps = undoSteps(), box3 = need(el(app, "seq.box.3"), "box 3"), scene = need(el(app, "seq.scene"), "the scene button")
+        XCTAssertEqual(value(box3), "empty")
+        box3.tap(); scene.tap()
+        let playing = value(need(slot(app, 1), "the picker shows the scene slots")).contains("playing") ? 1 : 2, other = 3 - playing
+        slot(app, other).tap()
+        until("the preview loads: \(value(slot(app, other)))") { value(slot(app, other)).contains("playing") && value(slot(app, other)).contains("previewing") }
+        XCTAssertNotEqual(value(riff(app, 1)), lane1, "the lanes show the previewed scene")
+        shot(app, "seq-picker")
+        scene.tap()                                                                        // §3.4: leave without changing the box
+        until("leaving puts the scene back: \(value(riff(app, 1)))") { value(riff(app, 1)) == lane1 && el(app, "seq.box.3").exists }
+        XCTAssertEqual(value(box3).hasPrefix("empty"), true, value(box3))
+        probe(app, ["owed=0", "agree=1", "box=1", steps], "nothing of the preview is left, and no undo step")
+        scene.tap(); slot(app, other).tap(); slot(app, other).tap()                         // §3.3: the second tap sets
+        until("the box has its scene: \(value(box3))") { value(box3).hasPrefix("scene \(other), 4 bars") }
+        until("…and the old scene is back: \(value(riff(app, 1)))") { value(riff(app, 1)) == lane1 }
+        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+        XCTAssertNotEqual(undoSteps(), steps, "setting a scene is an undo step")
+        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertTrue(value(box3).hasPrefix("empty"), "undo takes the box back: \(value(box3))"); XCTAssertEqual(value(riff(app, 1)), lane1, "…and never brings the preview back")
+        XCTAssertEqual(undoSteps(), steps)
+    }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }

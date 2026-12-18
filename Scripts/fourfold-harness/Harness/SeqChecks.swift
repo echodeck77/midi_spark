@@ -174,6 +174,49 @@ extension Host {
         let nowBox = au.uiSeqTab().playing
         to(Double(nowBox?.endBar ?? 0) * 4 - 0.5); step(2)
         check(au.uiSeqTab().playing?.box == nowBox?.box && au.uiSeqTab().playing?.startBar == nowBox?.startBar, "an earlier box's bars changed: the playing box plays to its own end — \(String(describing: nowBox)) → \(String(describing: au.uiSeqTab().playing))")
+        // ── SEQ ferry 2 §3: the picker's previews on the real audio unit (tests 6, 7, 9, 10)
+        let fieldsNow: () -> FourfoldSceneFields = { [unowned self] in FourfoldSceneFields(document: self.au.uiSceneDocument()) }
+        fresh { b in b = FourfoldSeqBoxes() }; au.seqSetOn(false)                    // SEQ off; scene 4 is active (the last captured)
+        au.editDocument { $0.euclideousKeyRoot = ($0.euclideousKeyRootResolved + 1) % 12 }; pump()   // …and edited
+        _ = au.takeSceneLog()
+        let keptFields = fieldsNow()
+        let savedIsKept: () -> Bool = { [unowned self] in let d = self.au.savedDocumentValue; return FourfoldSceneFields(document: d) == keptFields && d.fourfoldActiveScene == 3 && fourfoldSceneEdited(document: d) }
+        check(active() == 3 && au.uiSceneEdited(), "before the picker: scene 4, edited")
+        au.pickerSetOpen(now: now); au.previewTap(0, enabled: true); step(2)
+        check(active() == 0 && au.uiSeqTab().preview == 0 && au.uiSeqTab().picker, "stopped: a preview loads at once — active=\(String(describing: active()))")
+        check(savedIsKept(), "test 9: a save during the preview holds what was there before it")
+        if let data = au.fullState?["com.paulbarrett.fourfold.document"] as? Data, let doc = try? JSONDecoder().decode(PluginState.self, from: data) {
+            check(FourfoldSceneFields(document: doc) == keptFields && doc.fourfoldActiveScene == 3, "…and so does the host's own state")
+        } else { check(false, "the host state could be read") }
+        au.pickerKeepAlive(now: now); au.previewTap(1, enabled: true); step(2)
+        au.editDocument { var ls = $0.euclideousLinesResolved; ls[2].pulses = 3; $0.euclideousLines = ls }; pump()   // an edit made during the preview
+        au.pickerKeepAlive(now: now); au.previewLeave(enabled: true); step(2)
+        check(active() == 3 && fieldsNow() == keptFields && au.uiSceneEdited() && !au.previewActive, "test 6 (stopped): leaving restores every scene field, the active scene and the edited state")
+        check(au.takeSceneLog().allSatisfy { $0.kind == .preview || $0.kind == .restore }, "…with no undo step and no rewrite logged")
+        playing = true; step(6); to(1); au.pickerSetOpen(now: now); au.previewTap(0, enabled: true)
+        while beat < 4.5 { au.pickerKeepAlive(now: now); step() }
+        check(active() == 0 && au.sceneLandedBeatNow == 4, "playing, BAR: the preview lands on the next bar line — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
+        to(5); au.previewLeave(enabled: true); step(3)
+        check(au.previewActive && savedIsKept(), "the copy is on its way back: a save still holds it")
+        to(8.5); step(10)
+        check(active() == 3 && au.sceneLandedBeatNow == 8 && fieldsNow() == keptFields && au.uiSceneEdited() && !au.previewActive, "test 6 (playing): the copy lands back on the next bar line — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
+        to(9); au.pickerSetOpen(now: now); au.previewTap(1, enabled: true); to(12.5); step(40); step(80)   // the page says nothing for over a second
+        to(16.5); step(10)
+        check(active() == 3 && fieldsNow() == keptFields && !au.uiSeqTab().picker && !au.previewActive, "test 10: a page that goes without a word leaves the picker — active=\(String(describing: active()))")
+        check(au.takeSceneLog().allSatisfy { $0.kind == .preview || $0.kind == .restore }, "…and none of it is an undo step")
+        // test 7: SEQ running
+        fresh(); step(10); playing = true; step(6)
+        to(5); au.pickerSetOpen(now: now); au.previewTap(3, enabled: true)
+        while beat < 12.5 { au.pickerKeepAlive(now: now); step() }
+        check(active() == 3 && au.sceneLandedBeatNow == 8, "test 7: with a preview showing no box start lands (bar 3's and bar 4's lines pass) — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
+        to(13); au.previewLeave(enabled: true); step(3)
+        check(!au.previewActive, "SEQ running: the copy is discarded on leaving")
+        to(16.5); step(10)
+        check(active() == 2 && au.sceneLandedBeatNow == 16 && au.uiSceneStartBeat() == 16, "…and the walk's box loads on the next bar line — active=\(String(describing: active())) at \(au.sceneLandedBeatNow) start=\(au.uiSceneStartBeat())")
+        // test 10: a preset or session load during a preview
+        to(17); au.pickerSetOpen(now: now); au.previewTap(0, enabled: true); step(3)
+        au.resetToFreshInit(); pump(); step(3)
+        check(!au.previewActive && !au.uiSeqTab().picker && au.savedDocumentValue == au.uiSceneDocument(), "a whole-document load during a preview: the picker closes and nothing of the copy is left")
         playing = false; step(20); capturing = false
         open = [:]
         for e in captured where e.cable >= 1 { let k = Int(e.cable) << 16 | Int(e.b0 & 0x0F) << 8 | Int(e.b1); if e.b0 & 0xF0 == 0x90 && e.b2 > 0 { open[k, default: 0] += 1 } else if e.b0 & 0xF0 == 0x80 || e.b0 & 0xF0 == 0x90 { open[k, default: 0] -= 1 } }

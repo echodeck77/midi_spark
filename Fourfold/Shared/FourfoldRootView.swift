@@ -167,6 +167,7 @@ struct FourfoldRootView: View {
             euclideousLockTouches = [0, 0, 0, 0]   // LANE LOCK: a finger the page never saw lift must not hold a lane forever
             pushLockLive()
             m.sceneTouches = 0; m.sceneScrubs = 0; m.sceneDrumHolds = [:]; m.sceneAuditions = 0   // SCENES: the same for a revert
+            if fourfoldScenesEnabled, m.seqTab.picker || m.seqTab.previewBusy { pickerLeave() }   // SEQ ferry 2 §3.6: the page closing leaves the picker
             if fourfoldScenesEnabled {                                                             // …and the audio unit, which lands scenes with the window closed, is told: nothing is held, no solo is under a finger
                 au?.setSceneHeld(false)
                 au?.setSceneChainLive(soloMask: euclideousSoloEffective(latched: euclideousSoloMask, held: 0), partSoloMask: euclideousPartSoloEffective(latched: euclideousPartSoloMask, held: 0), lockRevs: euclideousLockRevs)
@@ -795,7 +796,8 @@ struct FourfoldRootView: View {
                                                onOpenPresets: openPresets,
                                                reelRecording: d.playing && reelState != 2,   // the 8×8 header's own rule for the tape's red
                                                onOpenReel: { reelShowPopup = true },
-                                               canUndo: euclideousUndo.canUndo, canRedo: euclideousUndo.canRedo,
+                                               canUndo: euclideousUndo.canUndo && !m.seqTab.picker && !m.seqTab.previewBusy, canRedo: euclideousUndo.canRedo && !m.seqTab.picker && !m.seqTab.previewBusy,   // Paul 2026-12-18: undo and redo wait while the scene picker is open
+                                              
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
                                                pageBottomInset: geo.safeAreaInsets.bottom,
                                    showsHostStopBehavior: !internalTransport)
@@ -1248,6 +1250,8 @@ struct FourfoldRootView: View {
         _ = sceneHoldNow()
         let q = au.sceneQueued; if m.sceneTab.queued != q { m.sceneTab.queued = q }
         let s = au.uiSeqTab(); if s != m.seqTab { m.seqTab = s }                    // SEQ ferry 2: the playing box and a waiting jump move with the host, not with the document
+        if s.picker { if m.scenePaused { pickerLeave() } else { au.pickerKeepAlive() } }   // §3.6 (d): random and lock mode leave the picker; otherwise the page says it is still here
+        previewHistoryBack()
     }
     /// A landing the audio unit has made and the page has not followed yet: do it now, before anything reads or records the page.
     func applyLandedScene() {
@@ -1266,6 +1270,7 @@ struct FourfoldRootView: View {
         var cur = euclideousSnapshot()
         for e in log {
             if e.kind == .load { var st = cur; st.sceneStep = e.before; euclideousUndo.record(st, coalesceKey: nil) }
+            else if e.kind == .preview || e.kind == .restore { }       // SEQ ferry 2 §3.9: no undo step, and the history is left alone
             else {
                 let h = fourfoldSceneRewriteHistory(past: euclideousUndo.past, future: euclideousUndo.future, current: cur, scene: e.fields)
                 euclideousUndo.rewrite(past: h.past, future: h.future)
@@ -1340,8 +1345,50 @@ struct FourfoldRootView: View {
         case .next(let b, let t): seqEdit(.next(box: b, tapped: t))
         case .clear(let b): seqEdit(.clear(box: b))
         case .jump(let b): au?.seqJumpTap(b); if let au { let s = au.uiSeqTab(); if s != m.seqTab { m.seqTab = s } }   // §2.2: not an undo step
-        case .pickerOpen, .pickerLeave, .pickerTap: break
+        case .pickerOpen: au?.pickerSetOpen(); refreshSceneTab()
+        case .pickerLeave: pickerLeave()
+        case .pickerTap(let slot, let box): if m.seqTab.preview == slot { pickerSet(box: box, slot: slot) } else { pickerPreview(slot) }
         }
+    }
+    // ── SEQ ferry 2 §3: the scene picker. The audio unit keeps the copy and brings it back; the page keeps its history as it was (§3.9, and Paul: an edit made during a preview goes with it).
+    private func pickerPreview(_ slot: Int) {
+        guard fourfoldScenesEnabled, let au, !m.scenePaused, au.uiScene(slot) != nil else { return }
+        applyLandedScene()
+        if m.previewHistory == nil { m.previewHistory = (euclideousUndo.past, euclideousUndo.future) }
+        au.previewTap(slot)
+        applyLandedScene()                                         // stopped, it has loaded already
+        refreshSceneTab()
+    }
+    private func pickerLeave() {
+        guard fourfoldScenesEnabled, let au else { return }
+        applyLandedScene()
+        au.previewLeave()
+        applyLandedScene()                                         // stopped, the copy is back already
+        previewHistoryBack()
+        refreshSceneTab()
+    }
+    /// §3.3: the second tap. One undo step — recorded as the page WAS before the preview (the document a save holds), so undoing it never brings the previewed scene back.
+    private func pickerSet(box: Int, slot: Int) {
+        guard fourfoldScenesEnabled, let au else { return }
+        applyLandedScene()
+        var boxes = au.uiSeqBoxes()
+        if fourfoldSeqApply(.scene(box: box, slot: slot), to: &boxes) {
+            if let h = m.previewHistory { euclideousUndo.rewrite(past: h.past, future: h.future) }
+            let saved = au.savedDocumentValue
+            var st = euclideousSnapshot().withSceneFields(FourfoldSceneFields(document: saved)); st.sceneStep = FourfoldSceneStep(document: saved, preset: false)
+            euclideousUndo.record(st, coalesceKey: nil)
+            au.editDocument { $0.fourfoldSeqBoxes = boxes }
+            if m.previewHistory != nil { m.previewHistory = (euclideousUndo.past, euclideousUndo.future) }
+            m.gestures.historyMoved(); m.checkpoint.historyMoved()
+        }
+        pickerLeave()
+    }
+    /// Once the preview is over (its copy back, or discarded for the sequence), the history is what it was when the first preview began — plus the box's own step, if one was set.
+    private func previewHistoryBack() {
+        guard let au, let h = m.previewHistory, !au.previewActive else { return }
+        m.previewHistory = nil
+        euclideousUndo.rewrite(past: h.past, future: h.future)
+        m.gestures.historyMoved(); m.checkpoint.historyMoved()
     }
     /// §2.6: one edit to the boxes is one undo step (none when it changes nothing).
     func seqEdit(_ e: FourfoldSeqEdit) {
@@ -1560,6 +1607,7 @@ final class FourfoldModel: ObservableObject {
     @Published var sceneStartBeat = 0.0
     @Published var sceneChords = FourfoldChordOrigins.zero
     var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, seqPaused = false, sceneCommitting = false, scenePageLoaded = false, sceneEpoch: UInt32 = 0
+    var previewHistory: (past: [EuclideousUndoSnapshot], future: [EuclideousUndoSnapshot])? = nil   // SEQ ferry 2 §3.9: the history when the first preview began
     var sceneTouches = 0, sceneScrubs = 0, sceneAuditions = 0, sceneDrumHolds: [Int: Bool] = [:]
     var checkpoint = EuclideousCheckpoint()
     @Published var historyEpoch = 0

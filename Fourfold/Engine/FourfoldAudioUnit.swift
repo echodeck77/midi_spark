@@ -433,6 +433,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// What each prepared landing was, until it is committed or superseded (main thread).
     private struct PreparedScene {
         var fields: FourfoldSceneFields, slot: Int, kind: FourfoldSceneDirector.Kind, landing: Double
+        var active: Int? = nil                // what the active scene becomes: the slot — or, for the picker's copy landing back (ferry 2 §3.6), what it was
         var from: PluginState, to: PluginState, fromStart: FourfoldSceneStart      // what plays up to it, and after it
         var startBeat: Double
         var chordsTop = false                 // SEQ §4.6: a box start under RESTART — both chord grids count from `startBeat`
@@ -465,7 +466,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// Prepare a landing (nil = withdraw the one standing). Everything the render thread needs is built here, off its thread; it only swaps to it.
     func stageScene(_ s: FourfoldSceneDirector.Stage?, soloMask: UInt8 = 0, partSoloMask: UInt8 = 0, lockRevs: UInt32 = 0, enabled: Bool = fourfoldScenesEnabled) {   // `enabled`: §0.1 — the allocation audit lands scenes in a Release build
         dispatchPrecondition(condition: .onQueue(.main))
-        guard enabled, let s, let fields = document.fourfoldScenesResolved[s.slot] else { store.stage(nil, keep: sceneLandedToken()); return }
+        guard enabled, let s, let fields = s.slot == FourfoldSceneDirector.restoreSlot ? scenePreview?.fields : document.fourfoldScenesResolved[s.slot] else { store.stage(nil, keep: sceneLandedToken()); return }   // ferry 2 (c): a landing from the kept copy, not from a slot
         let restart = document.fourfoldScenePlayheadsResolved == .restart, landed = sceneLandedToken()
         _ = uiSceneStartBeat()                                                                        // a start point already dead is not carried on
         var was = document, start = sceneStart                                                        // what is playing now: the document, or a landing not written into it yet
@@ -475,7 +476,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
                                                                 locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: partSoloMask))
         let render = composeRenderDoc(doc, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
         let bar = s.startBeat ?? fourfoldSceneStartBeat(landing: s.landingBeat, barBeats: restartBarBeats)          // amendments 1 §1.1 and 3: RESTART counts from the host's 4-bar phrase line, wherever it lands
-        let prepared = PreparedScene(fields: fields, slot: s.slot, kind: s.kind, landing: s.landingBeat, from: was, to: doc, fromStart: start, startBeat: restart ? bar : start.beat, chordsTop: s.kind == .seq && restart && fourfoldSeqChordsRestartAtBox)
+        let prepared = PreparedScene(fields: fields, slot: s.slot, kind: s.kind, landing: s.landingBeat, active: s.slot == FourfoldSceneDirector.restoreSlot ? scenePreview?.active : s.slot, from: was, to: doc, fromStart: start, startBeat: restart ? bar : start.beat, chordsTop: s.kind == .seq && restart && fourfoldSeqChordsRestartAtBox)
         let next = landingStart(prepared, token: s.token, at: s.landingBeat)
         let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: next.beat, sceneStartToken: next.token, sceneChords: next.chords)
         let fresh: UInt8 = restart ? 0x0F : fourfoldSceneFreshLanes(from: was.euclideousLinesResolved, to: doc.euclideousLinesResolved)
@@ -503,7 +504,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         guard token > sceneCommitted else { return }
         if let p = scenePrepared[token] {
             sceneStart = landedStart(p, token)
-            editDocument { p.fields.apply(to: &$0); $0.fourfoldActiveScene = p.slot }
+            editDocument { p.fields.apply(to: &$0); $0.fourfoldActiveScene = p.active }
         }
         sceneCommitted = token
         scenePrepared = scenePrepared.filter { $0.key > token }
@@ -512,7 +513,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// The document was replaced whole (a preset, a host session): no prepared or playing landing belongs to it. `sceneEpoch` tells the page to drop its queue; a host PARAMETER write is no such thing and leaves it.
     private(set) var sceneEpoch: UInt32 = 0
     private func resetSceneRuntime() {
-        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); seqWalk = nil; seqDone = .none; seqJump = nil; sceneEpoch &+= 1
+        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); seqWalk = nil; seqDone = .none; seqJump = nil; scenePreview = nil; scenePicker = false; sceneEpoch &+= 1   // ferry 2 §3.7: the copy is discarded and the picker closes
         store.stage(nil)
     }
     // MARK: SEQ ferry 1 §4.1 — the audio unit schedules its own landings (loads, reverts): nothing here waits for the page
@@ -552,6 +553,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         t.playing = live ? uiSeqPosition() : nil
         t.canJump = live
         t.jump = live ? seqJump?.origin.box : nil
+        t.picker = scenePicker; t.preview = scenePreview?.slot; t.previewBusy = scenePreview != nil
         return t
     }
     /// The box playing now (nil: SEQ off, nothing playable, or before its first line).
@@ -569,7 +571,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         }
         if let j = seqJump, bar >= j.origin.bar { seqWalk = j; seqJump = nil }                     // its line has come: the walk goes on from that box
         seqBoxesSeen = boxes; seqFilledSeen = filled; seqRunSeen = run; seqWasRunning = c.running
-        guard !seqPaused, let walk = seqWalk else { return nil }
+        guard !seqPaused, scenePreview == nil, let walk = seqWalk else { return nil }                // ferry 2 §3.5: while a preview shows (and until its copy is back), SEQ loads are held
         let need = fourfoldSeqNeed(walk: walk, done: seqDone, beat: c.beat, barBeats: c.barBeats, running: c.running, jump: seqJump)
         if c.running { seqStoppedTap = false }
         if !c.running, let q = need, !sceneEditedNow, !seqStoppedTap, document.fourfoldActiveSceneResolved != q.slot, let fields = document.fourfoldScenesResolved[q.slot] {   // §4.4 (Paul: an EDITED scene is left alone while stopped)
@@ -603,6 +605,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let page = FourfoldSceneDirector.Page(active: document.fourfoldActiveSceneResolved, edited: sceneEditedNow, held: sceneHeld, settled: now - sceneRevAt >= 0.05, rev: sceneRev, revertBars: document.fourfoldSceneRevertResolved,
                                               paused: scenePaused, landedToken: sceneLandedToken(), run: sceneRun, seq: seq)
         sceneDo(sceneDirector.tick(clock: clock, page: page), enabled: enabled)
+        if scenePicker, now - scenePickerSeen > 1 { previewLeave(enabled: enabled) }                 // ferry 2 §3.6: the page went without a word
+        if let pv = scenePreview, pv.slot == nil, sceneDirector.queued != FourfoldSceneDirector.restoreSlot, sceneLandedToken() <= sceneCommitted { previewEnded() }   // the copy's way back was called off (a new tap, a box start): nothing is kept
     }
     /// Write down a landing the render thread has made and the clock has not seen yet (it is at most one tick behind). Before anything that would replace the director's stage or change the document:
     /// a landing left unwritten would go on sounding while the document — and every later edit — showed something else.
@@ -611,6 +615,45 @@ public class FourfoldAudioUnit: AUAudioUnit {
         guard enabled else { return }
         sceneDo(sceneDirector.settle(landedToken: sceneLandedToken()), enabled: enabled)
     }
+    // MARK: SEQ ferry 2 §3 — the scene picker: previews, and the copy that comes back
+    private var scenePicker = false, scenePickerSeen = 0.0
+    private var scenePreview: FourfoldScenePreview? { didSet { hostSaveChanged() } }                 // §3.8: a save during a preview holds the copy
+    var previewActive: Bool { scenePreview != nil }
+    func pickerSetOpen(now: Double = CACurrentMediaTime()) { dispatchPrecondition(condition: .onQueue(.main)); scenePicker = true; scenePickerSeen = now }
+    /// The page says it is still there (each tick while the picker is open). A page that goes without a word leaves the picker a second later (`sceneClockTick`).
+    func pickerKeepAlive(now: Double = CACurrentMediaTime()) { scenePickerSeen = now }
+    /// §3.2: a tap on a filled slot in the picker loads it as a tap on SCENES does. The first one keeps the copy.
+    func previewTap(_ slot: Int, enabled: Bool = fourfoldScenesEnabled) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard enabled, scenePicker, !scenePaused, (0..<fourfoldSceneCount).contains(slot), document.fourfoldScenesResolved[slot] != nil else { return }
+        sceneSettle(enabled: enabled)
+        if scenePreview == nil { scenePreview = FourfoldScenePreview(document: document, slot: slot) } else { scenePreview?.slot = slot }
+        sceneDirector.tokensAfter(sceneLastToken)
+        let c = sceneClock(kernelDiagnostics())
+        sceneDo(sceneDirector.dropSeqStage(), enabled: enabled)
+        if sceneDirector.queued == slot { return }                                                   // already waiting for its line (the page reads a second tap as "set")
+        sceneDo(sceneDirector.tap(slot: slot, sw: document.fourfoldSceneSwitchResolved, clock: c, rev: sceneRev, run: sceneRun), enabled: enabled)
+    }
+    /// §3.6: leaving the picker, by any route. SEQ on and the host playing: the copy is discarded and the walk's box loads on the next bar line. Otherwise the copy lands back (next bar line; at once when stopped).
+    func previewLeave(enabled: Bool = fourfoldScenesEnabled) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        scenePicker = false
+        guard enabled, let pv = scenePreview, pv.slot != nil else { return }                         // nothing was previewed, or the copy is already on its way back
+        sceneSettle(enabled: enabled)
+        let nd = kernelDiagnostics()
+        if document.fourfoldSeqOnResolved, nd.playing, !seqPaused {
+            sceneDo(sceneDirector.dropQueue(), enabled: enabled)
+            scenePreview = nil; seqDone = .stale
+        } else if pv.isRestored(document) {
+            sceneDo(sceneDirector.dropQueue(), enabled: enabled)
+            previewEnded()
+        } else {
+            scenePreview?.slot = nil
+            sceneDirector.tokensAfter(sceneLastToken)
+            sceneDo(sceneDirector.restore(clock: sceneClock(nd), rev: sceneRev, run: sceneRun), enabled: enabled)
+        }
+    }
+    private func previewEnded() { scenePreview = nil; seqDone = seqDone == .none ? .none : .stale }
     /// §2.2 / §2.4 — a tap on a slot (the page's, or anyone's).
     func sceneTap(_ slot: Int, enabled: Bool = fourfoldScenesEnabled) {
         dispatchPrecondition(condition: .onQueue(.main))
@@ -630,15 +673,27 @@ public class FourfoldAudioUnit: AUAudioUnit {
             stageScene(st, soloMask: sceneChainLive.solo, partSoloMask: sceneChainLive.partSolo, lockRevs: sceneChainLive.lockRevs, enabled: enabled)
         case .commit(let st):
             guard st.token > sceneCommitted, let p = scenePrepared[st.token] else { return }
-            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: st.kind, before: st.kind == .load ? sceneStep(preset: false) : nil, fields: p.fields))
+            let preview = st.kind == .load && scenePreview != nil                                // ferry 2 §3.9: a load made in the picker is no undo step
+            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: preview ? .preview : st.kind, before: st.kind == .load && !preview ? sceneStep(preset: false) : nil, fields: p.fields))
             commitScene(st.token)
             composeOwnChain()
+            if st.kind == .restore { previewEnded() }
             if st.kind == .seq, let b = st.seqBox, let bar = st.seqStartBar { seqDone = .box(b, startBar: bar) }
         case .applyNow(let slot):                                                              // stopped: a tap, or a queue the transport stopped under, loads at once
+            if slot == FourfoldSceneDirector.restoreSlot {                                        // ferry 2 §3.6: the kept copy, back at once
+                guard let pv = scenePreview else { return }
+                stageScene(nil, enabled: enabled)
+                fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .restore, before: nil, fields: pv.fields))
+                editDocument { $0 = pv.restored($0) }
+                composeOwnChain()
+                previewEnded()
+                return
+            }
             guard let fields = document.fourfoldScenesResolved[slot] else { return }
-            seqStoppedTap = true
+            let preview = scenePreview != nil
+            if !preview { seqStoppedTap = true }
             stageScene(nil, enabled: enabled)
-            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .load, before: sceneStep(preset: false), fields: fields))
+            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: preview ? .preview : .load, before: preview ? nil : sceneStep(preset: false), fields: fields))
             editDocument { fourfoldLoadScene(slot, in: &$0) }
             composeOwnChain()
         }
@@ -935,7 +990,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// never opened leaves pending nil; consume* nils document.* once BUILD is visited, so the fallback engages only
     /// in the correct pre-consume window).
     private var encodeDocument: PluginState {
-        var d = document
+        var d = scenePreview?.restored(document) ?? document                                         // SEQ ferry 2 §3.8: during a preview a save holds the kept copy, never the previewed scene
         d.buildUnassigned = pendingBuildUnassigned ?? document.buildUnassigned
         d.buildScenes = pendingBuildScenes ?? document.buildScenes
         d.buildScenesActive = pendingBuildScenesActive ?? document.buildScenesActive

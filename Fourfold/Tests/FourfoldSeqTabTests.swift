@@ -124,4 +124,63 @@ final class FourfoldSeqTabTests: XCTestCase {
         XCTAssertEqual(fourfoldSeqNeed(walk: walk, done: done, beat: 13, barBeats: 4, running: true, jump: tap(nil, 2, at: 13))?.box, 2)
         XCTAssertNil(fourfoldSeqNeed(walk: walk, done: .none, beat: 13, barBeats: 4, running: false, jump: j)?.box == 2 ? 1 : nil, "stopped: the box at the host's position, never the jump")
     }
+    // MARK: §3 the picker's copy (tests 6, 9, 10 — the pure halves; the audio unit's are in `run.sh --seq`)
+    private func twoScenes() -> PluginState {
+        var d = PluginState.makeInit(); d.euclideousLines = d.euclideousLinesResolved
+        var ls = d.euclideousLinesResolved; ls[0].riffOn = true; ls[1].riffOn = false; d.euclideousLines = ls; fourfoldCaptureScene(0, in: &d)
+        ls[0].riffOn = false; ls[1].riffOn = true; d.euclideousLines = ls; fourfoldCaptureScene(1, in: &d)
+        return d
+    }
+    /// Tests 6 and 9: the copy holds every scene field, the active scene and (through them) the edited state; putting it back restores them exactly, whatever was previewed or edited since. A save holds the copy.
+    func testTheKeptCopyComesBackExactly() {
+        var d = twoScenes()
+        d.euclideousKeyRoot = (d.euclideousKeyRootResolved + 5) % 12                      // an uncaptured edit: scene 2 is active and EDITED
+        XCTAssertTrue(fourfoldSceneEdited(document: d)); XCTAssertEqual(d.fourfoldActiveSceneResolved, 1)
+        let before = d, pv = FourfoldScenePreview(document: d, slot: 0)
+        XCTAssertTrue(pv.isRestored(d))
+        fourfoldLoadScene(0, in: &d)                                                      // the preview
+        XCTAssertFalse(fourfoldSceneEdited(document: d)); XCTAssertEqual(d.fourfoldActiveSceneResolved, 0); XCTAssertFalse(pv.isRestored(d))
+        var ls = d.euclideousLinesResolved; ls[2].pulses = (ls[2].pulses + 3) % 8; d.euclideousLines = ls   // an edit made during the preview goes with it (Paul)
+        let back = pv.restored(d)
+        XCTAssertEqual(FourfoldSceneFields(document: back), FourfoldSceneFields(document: before), "every scene field: what a save holds during the preview, and what leaving lands")
+        XCTAssertEqual(back.fourfoldActiveScene, before.fourfoldActiveScene); XCTAssertEqual(back.fourfoldScenes, before.fourfoldScenes)
+        XCTAssertEqual(back, pv.restored(before), "…and nothing else moves (an unset chord grid comes back spelled out, which reads the same)")
+        XCTAssertTrue(fourfoldSceneEdited(document: pv.restored(d)), "the edited state comes back with it")
+        var none = PluginState.makeInit(); none.euclideousLines = none.euclideousLinesResolved; fourfoldCaptureScene(3, in: &none); none.fourfoldActiveScene = nil
+        let pn = FourfoldScenePreview(document: none, slot: 3); var x = none; fourfoldLoadScene(3, in: &x)
+        XCTAssertNil(pn.restored(x).fourfoldActiveScene, "no scene was active: none is, again")
+        // a box edit made while the preview shows is NOT a scene field: it stays
+        var b = FourfoldSeqBoxes(); b[0] = FourfoldSeqBox(scene: 0); d.fourfoldSeqBoxes = b
+        XCTAssertEqual(pv.restored(d).fourfoldSeqBoxes, b)
+    }
+    /// §3.6 the director's half: the copy lands back on the next bar line while playing — NOW or BAR — and at once when stopped; it waits as a tap does and survives a jump of the transport; a stop applies it.
+    func testTheCopyLandsBackOnTheNextBarLine() {
+        typealias D = FourfoldSceneDirector
+        func clock(_ beat: Double, running: Bool = true) -> D.Clock { .init(beat: beat, barBeats: 4, tempo: 120, running: running) }
+        func page(landed: UInt64 = 0, run: UInt32 = 0, seq: D.Seq? = nil) -> D.Page { .init(active: 0, edited: false, held: false, settled: true, rev: 1, revertBars: 0, paused: false, landedToken: landed, run: run, seq: seq) }
+        var d = D()
+        XCTAssertEqual(d.restore(clock: clock(5, running: false), rev: 1, run: 0), .applyNow(slot: D.restoreSlot), "stopped: at once")
+        guard case .stage(let s) = d.restore(clock: clock(5), rev: 1, run: 0) else { return XCTFail() }
+        XCTAssertEqual(s.kind, .restore); XCTAssertEqual(s.slot, D.restoreSlot); XCTAssertEqual(s.landingBeat, 8); XCTAssertFalse(s.lateOK); XCTAssertEqual(d.queued, D.restoreSlot)
+        XCTAssertEqual(d.tick(clock: clock(6), page: page()), .none)
+        guard case .stage(let again) = d.tick(clock: clock(1), page: page(run: 1)) else { return XCTFail("a jump: prepared again") }
+        XCTAssertEqual(again.kind, .restore); XCTAssertEqual(again.landingBeat, 4)
+        var stop = d; XCTAssertEqual(stop.tick(clock: clock(2, running: false), page: page(run: 1)), .applyNow(slot: D.restoreSlot)); XCTAssertNil(stop.queued)
+        guard case .commit(let c) = d.tick(clock: clock(4.1), page: page(landed: again.token, run: 1)) else { return XCTFail() }
+        XCTAssertEqual(c.kind, .restore); XCTAssertNil(d.queued, "landed: nothing waits")
+        // a preview still waiting when the picker is left is called off; a box start standing ready is withdrawn when a preview begins
+        var w = D(); _ = w.tap(slot: 2, sw: .bar, clock: clock(5), rev: 1, run: 0)
+        XCTAssertEqual(w.dropQueue(), .clear); XCTAssertNil(w.queued); XCTAssertNil(w.staged); XCTAssertEqual(w.dropQueue(), .none)
+        var q = D(); _ = q.tick(clock: clock(13), page: page(seq: D.Seq(slot: 7, line: 16, late: false, start: 16, box: 1, startBar: 4)))
+        XCTAssertEqual(q.dropSeqStage(), .clear); XCTAssertEqual(q.dropSeqStage(), .none)
+        XCTAssertEqual({ if case .stage(let t) = q.tap(slot: 2, sw: .bar, clock: clock(13.5), rev: 1, run: 0) { return t.landingBeat }; return -1 }(), 16, "…so the preview keeps its own line")
+    }
+    /// §3.9: previews and the copy landing back are logged apart from loads (undo steps) and from reverts and box starts (which rewrite the history); two in a row fold into one.
+    func testPreviewsAreLoggedApart() {
+        let f = FourfoldSceneFields(document: twoScenes())
+        var log: [FourfoldSceneLanding] = []
+        func add(_ k: FourfoldSceneDirector.Kind) { fourfoldSceneLog(&log, add: FourfoldSceneLanding(kind: k, before: nil, fields: f)) }
+        add(.seq); add(.preview); add(.preview); add(.restore); add(.seq); add(.revert); add(.load); add(.preview)
+        XCTAssertEqual(log.map { $0.kind }, [.seq, .restore, .revert, .load, .preview], "a preview never swallows a box start's rewrite, nor the other way round")
+    }
 }

@@ -299,6 +299,21 @@ func fourfoldSceneRewriteHistory(past: [EuclideousUndoSnapshot], future: [Euclid
     return (walk(past), walk(future))
 }
 
+// MARK: - SEQ ferry 2 §3.5: the picker's kept copy
+
+/// What was there when the first preview began: every scene field and the active scene (the edited state follows from the two — `fourfoldSceneEdited`). `slot` = the slot previewing; nil once the picker
+/// has been left and the copy is on its way back. While this exists, a save holds `restored`, never the preview (§3.8).
+struct FourfoldScenePreview: Equatable {
+    var fields: FourfoldSceneFields
+    var active: Int?
+    var slot: Int?
+    init(document d: PluginState, slot: Int) { fields = FourfoldSceneFields(document: d); active = d.fourfoldActiveScene; self.slot = slot }
+    /// The document with the copy put back: what is saved during a preview, and what leaving the picker lands.
+    func restored(_ d: PluginState) -> PluginState { var o = d; fields.apply(to: &o); o.fourfoldActiveScene = active; return o }
+    /// Nothing to put back: the document already is the copy (a preview that never landed).
+    func isRestored(_ d: PluginState) -> Bool { d.fourfoldActiveScene == active && FourfoldSceneFields(document: d) == fields }
+}
+
 // MARK: - SEQ ferry 1 §4.1: what landed while the page was not looking
 
 /// A landing the audio unit has written into the document. The page puts each in its history when it next runs: a load is one undo step (`before` is its marker), a revert rewrites the history (§3.6).
@@ -310,7 +325,9 @@ struct FourfoldSceneLanding: Equatable {
 /// Add a landing to the list the page will read. A revert straight after a revert replaces it (rewriting the history for the first and then the second leaves exactly what the second alone leaves), and a page
 /// that never comes back cannot make the list grow: past `cap` loads the oldest go, and with them only undo steps nobody could reach.
 func fourfoldSceneLog(_ log: inout [FourfoldSceneLanding], add e: FourfoldSceneLanding, cap: Int = 32) {
-    if e.kind != .load, let last = log.last, last.kind != .load { log[log.count - 1] = e } else { log.append(e) }
+    func rewrites(_ k: FourfoldSceneDirector.Kind) -> Bool { k == .revert || k == .seq }
+    func silent(_ k: FourfoldSceneDirector.Kind) -> Bool { k == .preview || k == .restore }                  // ferry 2 §3.9: no undo step and no rewrite — the page only follows
+    if let last = log.last, (rewrites(e.kind) && rewrites(last.kind)) || (silent(e.kind) && silent(last.kind)) { log[log.count - 1] = e } else { log.append(e) }
     if log.count > max(1, cap) { log.removeFirst(log.count - max(1, cap)) }
 }
 
@@ -318,7 +335,7 @@ func fourfoldSceneLog(_ log: inout [FourfoldSceneLanding], add e: FourfoldSceneL
 
 /// Decides what to stage for the render thread, and when. Pure state: the page feeds it the clock ~30 times a second and does what it returns. The render thread lands exactly on `landingBeat`; nothing here is timing-critical beyond "before the line".
 struct FourfoldSceneDirector: Equatable {
-    enum Kind: Equatable { case load, revert, seq }      // seq (SEQ ferry 1 §4): a box start — unconditional like a load, no undo step like a revert
+    enum Kind: Equatable { case load, revert, seq, preview, restore }   // preview (ferry 2 §3.2): how the audio unit LOGS a load made in the picker; restore (§3.6): the kept copy landing back, staged with `restoreSlot`      // seq (SEQ ferry 1 §4): a box start — unconditional like a load, no undo step like a revert
     struct Stage: Equatable {
         var token: UInt64
         var kind: Kind
@@ -377,11 +394,29 @@ struct FourfoldSceneDirector: Equatable {
         }
         return stage(.load, slot: slot, at: loadLine(clock), rev: rev)
     }
+    /// SEQ ferry 2 §3.6 — the kept copy lands back: on the next bar line while playing (whatever NOW | BAR says), at once when stopped. It waits as a tap does, under `restoreSlot`.
+    static let restoreSlot = -1
+    mutating func restore(clock: Clock, rev: UInt32, run: UInt32) -> Action {
+        self.run = run
+        guard clock.running else { queued = nil; staged = nil; return .applyNow(slot: Self.restoreSlot) }
+        queued = Self.restoreSlot; immediate = false
+        return stage(.restore, slot: Self.restoreSlot, at: loadLine(clock), rev: rev)
+    }
+    /// A waiting tap is called off (the picker left with a preview still waiting for its line).
+    mutating func dropQueue() -> Action {
+        guard queued != nil else { return .none }
+        queued = nil
+        guard let s = staged, s.kind == .load || s.kind == .restore else { return .none }
+        staged = nil; return .clear
+    }
+    /// A box start standing ready is withdrawn (a preview begins: SEQ loads are held from now, and the tap must not lose its line to it).
+    mutating func dropSeqStage() -> Action { guard staged?.kind == .seq else { return .none }; staged = nil; return .clear }
+    private func queuedKind(_ slot: Int) -> Kind { slot == Self.restoreSlot ? .restore : .load }
     /// A landing the render thread has made is written down before anything replaces the stage (`tick` does the same first).
     mutating func settle(landedToken: UInt64) -> Action {
         guard let s = staged, landedToken >= s.token else { return .none }
         staged = nil; waiting = false; watched = nil
-        if s.kind == .load { queued = nil }
+        if s.kind == .load || s.kind == .restore { queued = nil }
         return .commit(s)
     }
     /// A different document, or the feature going away: nothing queued belongs to it.
@@ -408,7 +443,7 @@ struct FourfoldSceneDirector: Equatable {
         if !c.running, let slot = queued { queued = nil; staged = nil; return .applyNow(slot: slot) }   // §2.4: the transport stopped under a waiting tap — it loads now, SEQ or no SEQ
         let jumpedBack = c.beat < lastBeat - 1e-6
         if p.seq == nil, let s = staged, s.kind == .seq { staged = nil; return .clear }                    // SEQ went off, paused or has nothing due: its landing is withdrawn
-        let tapLine = queued == nil || immediate ? nil : (staged.flatMap { $0.kind == .load ? $0.landingBeat : nil } ?? loadLine(c))
+        let tapLine = queued == nil || immediate ? nil : (staged.flatMap { $0.kind == .load || $0.kind == .restore ? $0.landingBeat : nil } ?? loadLine(c))
         let tapFirst = tapLine.map { t in p.seq.map { q in !q.late && t < q.line - 1e-6 } ?? false } ?? false   // a waiting tap whose bar line comes before the box's goes first; the box is prepared after it
         if let q = p.seq, !(queued != nil && immediate), !tapFirst {                                       // §4.8: a box start wins its line — over a waiting tap (dropped) and a REVERT (skipped). A NOW tap lands first; the box is prepared again after it
             if let s = staged, s.kind == .seq, s.slot == q.slot, s.seqBox == q.box, s.seqStartBar == q.startBar, s.run == p.run,
@@ -423,12 +458,12 @@ struct FourfoldSceneDirector: Equatable {
         }
         if let slot = queued {
             guard c.running else { queued = nil; staged = nil; return .applyNow(slot: slot) }            // §2.4: stopped, BAR is NOW
-            guard let s = staged else { return stage(.load, slot: slot, at: loadLine(c), rev: p.rev) }
-            if s.run != p.run { return stage(.load, slot: slot, at: loadLine(c), rev: p.rev) }           // the transport jumped: the render thread will not land it
+            guard let s = staged else { return stage(queuedKind(slot), slot: slot, at: loadLine(c), rev: p.rev) }
+            if s.run != p.run { return stage(queuedKind(slot), slot: slot, at: loadLine(c), rev: p.rev) }           // the transport jumped: the render thread will not land it
             if immediate { return .none }
             let missed = c.beat > s.landingBeat + c.marginBeats, far = s.landingBeat - c.beat > c.barBeats + c.marginBeats + 1e-6
-            if missed || far { return stage(.load, slot: slot, at: loadLine(c), rev: p.rev) }
-            if s.rev != p.rev, p.settled, s.landingBeat - c.beat > c.marginBeats { return stage(.load, slot: slot, at: s.landingBeat, rev: p.rev) }   // something outside the scene was edited: carry it
+            if missed || far { return stage(queuedKind(slot), slot: slot, at: loadLine(c), rev: p.rev) }
+            if s.rev != p.rev, p.settled, s.landingBeat - c.beat > c.marginBeats { return stage(queuedKind(slot), slot: slot, at: s.landingBeat, rev: p.rev) }   // something outside the scene was edited: carry it
             return .none
         }
         // ── REVERT
