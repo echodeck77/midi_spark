@@ -5325,6 +5325,9 @@ struct PluginState: Codable, Equatable {
     var fourfoldScenePlayheads: FourfoldScenePlayheads? = nil
     var fourfoldSceneRevert: Int? = nil
     var fourfoldActiveScene: Int? = nil
+    // SEQ ferry 1 (2026-12-18, dev builds only — `FourfoldSeq.swift`) §2.1: the scene sequence. Additive-Optional; a release build never reads them and writes them back as they came.
+    var fourfoldSeqBoxes: FourfoldSeqBoxes? = nil
+    var fourfoldSeqOn: Bool? = nil
 
     // MARK: - MULTI-SCENE (2026-07-27) — the scene strip switches activeScene within one document
 

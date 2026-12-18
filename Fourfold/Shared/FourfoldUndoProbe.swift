@@ -54,7 +54,7 @@ struct FourfoldUndoProbe: View {
                      h(snap.lanesSeq), h(snap.riffsSeq), h(snap.fx), h(snap.holdLatchMode), h(snap.emitterRatchets), h(snap.riffPoly), h(snap.polyRiff as Any), h(snap.canonUnit), h(snap.riffMaster), h(snap.stackMaster), h(snap.gridChance)].joined(separator: ",")
         let play = m.euclideousLines.map { $0.enabledResolved ? "1" : "0" }.joined()
         return "snap=\(short(Self.fnv(String(describing: snap)))) doc=\(short(Self.fnv(String(describing: doc)))) agree=\(snap == doc ? 1 : 0) stage=\(staged ? 1 : 0) box=\(box ? 1 : 0) parts=\(parts) play=\(play) "
-             + "undo=\(m.euclideousUndo.past.count) redo=\(m.euclideousUndo.future.count) resyncs=\(m.probeResyncs) pend=\(pend) owed=\(au.sceneOwed() == nil ? 0 : 1) voices=\(au.kernelDiagnostics().activeVoiceCount) lanes=\(lanes)"
+             + "undo=\(m.euclideousUndo.past.count) redo=\(m.euclideousUndo.future.count) resyncs=\(m.probeResyncs) pend=\(pend) owed=\(au.scenePending ? 1 : 0) voices=\(au.kernelDiagnostics().activeVoiceCount) lanes=\(lanes)"
     }
 }
 

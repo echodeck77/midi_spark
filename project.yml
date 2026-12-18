@@ -315,6 +315,7 @@ targets:
       - path: Fourfold/Engine/KitTemplates.swift   # KIT TEMPLATES ferry (2026-11-25): the static drum-machine template table + its lookups (Foundation only)
       - path: Fourfold/Engine/ScenesPanelLayout.swift   # SCENES capture tab (2026-12-17): the tab's frames, press, looks and VoiceOver words (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/FourfoldScenes.swift   # SCENES capture tab (2026-12-17): the scene fields, slots, edited, undo rewrite and the landing director (Foundation only)
+      - path: Fourfold/Engine/FourfoldSeq.swift   # SEQ ferry 1 (2026-12-18): the scene sequence's boxes and the walk (Foundation only)
       - path: Fourfold/Engine/KitTemplateStore.swift   # KIT CARD V2 ferry (2026-11-26): the app-level user-kit store + pure name helpers (Foundation only)
       - path: Fourfold/Shared/FourfoldTransportClock.swift
       - path: Fourfold/Engine/HardeningInvariants.swift   # ENGINE HARDENING 1 (2026-11-21): the §3 pure event-list checker + WireRecorder, shared by goldens/fuzz/Kernel host (Foundation + Emission's MIDIEmitter)

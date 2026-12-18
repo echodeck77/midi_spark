@@ -8,6 +8,7 @@ import Foundation
 import AudioToolbox
 import AVFoundation
 import CoreAudioKit
+import QuartzCore
 
 public class FourfoldAudioUnit: AUAudioUnit {
 
@@ -491,12 +492,6 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let at = kernel.sceneLandedToken() == token ? kernel.sceneLandedBeat() : p.landing
         return landingStart(p, token: token, at: at > p.landing + 1e-3 ? at : p.landing)
     }
-    func preparedScene(_ token: UInt64) -> FourfoldSceneFields? { (scenePrepared[token] ?? (sceneLandedToken() == token ? sceneAdopted : nil))?.fields }
-    /// A landing the document's snapshots do not contain yet, and what it was — the page owes it a `commitScene`, also when it no longer knows of it (a queue dropped just as it landed, a landing with the window closed).
-    func sceneOwed() -> (token: UInt64, kind: FourfoldSceneDirector.Kind)? {
-        let t = sceneLandedToken()
-        return t > sceneCommitted ? (t, scenePrepared[t]?.kind ?? sceneAdopted?.kind ?? .load) : nil
-    }
     /// The render thread has landed `token`: write it into the document. From the next snapshot on, the live box holds it. (The page publishes right after.)
     func commitScene(_ token: UInt64) {
         dispatchPrecondition(condition: .onQueue(.main))
@@ -505,31 +500,82 @@ public class FourfoldAudioUnit: AUAudioUnit {
             sceneStart = landedStart(p, token)
             editDocument { p.fields.apply(to: &$0); $0.fourfoldActiveScene = p.slot }
         }
-        sceneCommitted = token; sceneOrphanStep = nil; sceneAdopted = nil
+        sceneCommitted = token
         scenePrepared = scenePrepared.filter { $0.key > token }
         scheduleRebuild()
     }
     /// The document was replaced whole (a preset, a host session): no prepared or playing landing belongs to it. `sceneEpoch` tells the page to drop its queue; a host PARAMETER write is no such thing and leaves it.
     private(set) var sceneEpoch: UInt32 = 0
     private func resetSceneRuntime() {
-        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneOrphanStep = nil; sceneAdopted = nil; sceneEpoch &+= 1
+        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); sceneEpoch &+= 1
         store.stage(nil)
     }
-    /// A landing nobody's page has written down (the plug-in window is closed): put it in the document, so a save has what is playing. The sound already follows it; the page commits it when it runs again (`sceneOwed`), with the undo marker kept here.
-    private var sceneOrphan: UInt64 = 0
-    private var sceneAdopted: PreparedScene?             // the last one adopted: the page still needs to know what it was
-    private var sceneOrphanStep: FourfoldSceneStep?
-    private func adoptOrphanedLanding() {
-        let t = sceneLandedToken()
-        guard t > sceneCommitted, let p = scenePrepared[t] else { sceneOrphan = 0; return }
-        guard sceneOrphan == t else { sceneOrphan = t; return }               // one more turn of the timer: an open page gets there first
-        sceneStart = landedStart(p, t)
-        if sceneOrphanStep == nil { sceneOrphanStep = sceneStep(preset: false) }
-        sceneAdopted = p; scenePrepared[t] = nil
-        document.fourfoldActiveScene = p.slot; p.fields.apply(to: &document)      // no republish: the staging chain is still the old page's, so the landed box goes on playing
+    // MARK: SEQ ferry 1 §4.1 — the audio unit schedules its own landings (loads, reverts): nothing here waits for the page
+    private var sceneDirector = FourfoldSceneDirector()
+    private var scenePaused = false                       // random mode, lock mode, Compact: the page says; a page that never opened has none of them
+    func setScenePaused(_ p: Bool) { scenePaused = p }
+    private var sceneChainLive: (solo: UInt8, partSolo: UInt8, lockRevs: UInt32) = (0, 0, 0)   // what the page last composed its chain with — a landing is prepared and written with the same
+    func setSceneChainLive(soloMask: UInt8, partSoloMask: UInt8, lockRevs: UInt32) { sceneChainLive = (soloMask, partSoloMask, lockRevs) }
+    private var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEditedNow = false
+    var sceneQueued: Int? { sceneDirector.queued }
+    /// The landings written into the document that the page has not put in its history yet (§4.1: it catches up when it runs again).
+    private var sceneLog: [FourfoldSceneLanding] = []
+    var scenePending: Bool { !sceneLog.isEmpty || sceneLandedToken() > sceneCommitted }
+    func takeSceneLog() -> [FourfoldSceneLanding] { defer { sceneLog = [] }; return sceneLog }
+    private func sceneClock(_ nd: KernelDiag) -> FourfoldSceneDirector.Clock { .init(beat: nd.beat, barBeats: nd.beatsPerBar > 0 ? nd.beatsPerBar : 4, tempo: nd.tempo, running: nd.effectivePlaying) }
+    /// ~30 Hz, from the audio unit's own timer: the director's clock. Everything exact happens on the render thread; this only has to be early.
+    func sceneClockTick(now: Double = CACurrentMediaTime(), enabled: Bool = fourfoldScenesEnabled) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard enabled else { return }
+        _ = uiSceneStartBeat()
+        if sceneRev != sceneSeenRev { sceneSeenRev = sceneRev; sceneRevAt = now; sceneEditedNow = fourfoldSceneEdited(document: document) }
+        sceneDirector.tokensAfter(sceneLastToken)
+        let page = FourfoldSceneDirector.Page(active: document.fourfoldActiveSceneResolved, edited: sceneEditedNow, held: sceneHeld, settled: now - sceneRevAt >= 0.05, rev: sceneRev, revertBars: document.fourfoldSceneRevertResolved,
+                                              paused: scenePaused, landedToken: sceneLandedToken(), run: sceneRun)
+        sceneDo(sceneDirector.tick(clock: sceneClock(kernelDiagnostics()), page: page), enabled: enabled)
     }
-    /// The undo marker for the landing being committed: the state before it.
-    func sceneStepBeforeLanding() -> FourfoldSceneStep? { sceneOrphanStep ?? sceneStep(preset: false) }
+    /// §2.2 / §2.4 — a tap on a slot (the page's, or anyone's).
+    func sceneTap(_ slot: Int, enabled: Bool = fourfoldScenesEnabled) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard enabled, !scenePaused, (0..<fourfoldSceneCount).contains(slot), document.fourfoldScenesResolved[slot] != nil else { return }   // §2.2: an empty slot does nothing
+        sceneDirector.tokensAfter(sceneLastToken)
+        sceneDo(sceneDirector.tap(slot: slot, sw: document.fourfoldSceneSwitchResolved, clock: sceneClock(kernelDiagnostics()), rev: sceneRev, run: sceneRun), enabled: enabled)
+    }
+    private func sceneDo(_ a: FourfoldSceneDirector.Action, enabled: Bool) {
+        switch a {
+        case .none: break
+        case .clear: stageScene(nil, enabled: enabled)
+        case .stage(let st): stageScene(st, soloMask: sceneChainLive.solo, partSoloMask: sceneChainLive.partSolo, lockRevs: sceneChainLive.lockRevs, enabled: enabled)
+        case .commit(let st):
+            guard st.token > sceneCommitted, let p = scenePrepared[st.token] else { return }
+            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: st.kind, before: st.kind == .load ? sceneStep(preset: false) : nil, fields: p.fields))
+            commitScene(st.token)
+            composeOwnChain()
+        case .applyNow(let slot):                                                              // stopped: a tap, or a queue the transport stopped under, loads at once
+            guard let fields = document.fourfoldScenesResolved[slot] else { return }
+            stageScene(nil, enabled: enabled)
+            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .load, before: sceneStep(preset: false), fields: fields))
+            editDocument { fourfoldLoadScene(slot, in: &$0) }
+            composeOwnChain()
+        }
+    }
+    /// The chain the page composes in `publish()`, from the document as it now is — so a landing sounds right from the next snapshot on, page or no page (it publishes the same one when it catches up).
+    private func composeOwnChain() {
+        let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: document.euclideousLinesResolved, riff: document.euclideousRiffResolved, riffs: document.riffsResolved, activeRiff: document.activeRiffResolved,
+                                                                soloMask: sceneChainLive.solo, locks: document.euclideousLocksResolved, lockRevs: sceneChainLive.lockRevs, partSoloMask: sceneChainLive.partSolo))
+        buildEphemeralMachines = [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)]
+        stagingRenderScene = FourfoldCompose.scene(chain: chain)
+        scheduleRebuild()
+    }
+    private var sceneTimer: DispatchSourceTimer?
+    private func startSceneClock() {
+        guard fourfoldScenesEnabled, sceneTimer == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        t.schedule(deadline: .now() + 0.1, repeating: 1.0 / 30, leeway: .milliseconds(4))
+        t.setEventHandler { [weak self] in self?.sceneClockTick() }
+        t.resume()
+        sceneTimer = t
+    }
 
     private func scheduleRebuild() {
         sceneRev &+= 1; kernel.setSceneLive(held: sceneHeld, rev: sceneRev)
@@ -1068,14 +1114,15 @@ public class FourfoldAudioUnit: AUAudioUnit {
             let nd = self.kernelDiagnostics()
             if nd.beatsPerBar > 0 { self.setRestartBarBeats(nd.beatsPerBar) }
             self.extendRestartScheduleIfNeeded(playheadBeat: nd.beat)
-            if fourfoldScenesEnabled { _ = self.uiSceneStartBeat(); self.adoptOrphanedLanding() }   // SCENES: the same two duties with the window closed
         }
         t.resume()
         tapeDrainTimer = t
+        startSceneClock()   // SEQ ferry 1 §4.1: scene landings are scheduled here, window open or not
     }
 
     public override func deallocateRenderResources() {
         tapeDrainTimer?.cancel(); tapeDrainTimer = nil
+        sceneTimer?.cancel(); sceneTimer = nil
         kernel.midiOut = nil
         kernel.musicalContext = nil
         kernel.transportState = nil

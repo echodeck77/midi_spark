@@ -72,7 +72,7 @@ final class FourfoldScenesTests: XCTestCase {
     // MARK: 3 — the field table
     /// §1.3 / §1.4: the stored document fields a scene does NOT hold. Not scene fields on purpose: the masters, solo, the chord grids, locks, MIDI setup and channels, HOLD / LATCH, ribbons, the pads' LINK / LATCH / LOCK, transport and rig settings, the
     /// reel's keeps and this ferry's own fields; the canon DELAY unit (the engine ignores it); every retired or 8x8 field.
-    static let notSceneFields: Set<String> = ["fourfoldScenes", "fourfoldSceneSwitch", "fourfoldScenePlayheads", "fourfoldSceneRevert", "fourfoldActiveScene",
+    static let notSceneFields: Set<String> = ["fourfoldScenes", "fourfoldSceneSwitch", "fourfoldScenePlayheads", "fourfoldSceneRevert", "fourfoldActiveScene", "fourfoldSeqBoxes", "fourfoldSeqOn",
         "riffMaster", "stackMaster", "drumMaster", "swapMaster", "euclideousSoloMask", "euclideousPartSoloMask", "euclideousChords", "activeChordSet", "euclideousLocks",
         "busChannels", "euclideousMidiInChannelMask", "euclideousHoldLatchMode", "ribbonSettings", "drumPadLink", "drumPadLatch", "drumPadLock", "euclideousHostStopBehavior",
         "euclideousSameNoteGuard", "euclideousClashPolicy", "euclideousCanonUnit", "euclideousCanonEntry", "euclideousFxCounts", "ignoreAllNotesOff", "reelKeeps",
@@ -392,6 +392,25 @@ final class FourfoldScenesTests: XCTestCase {
         d.drumMaster = false; d.swapMaster = false
         XCTAssertEqual(FourfoldSceneTabState(document: d).slots[2], before)
         XCTAssertEqual(FourfoldScenesLayout.thumbH, 8 + 17)
+    }
+    /// SEQ ferry 1 §4.1: the list of landings the page reads when it runs again — reverts in a row are one, loads are each a step, and it cannot grow without end.
+    func testTheLandingLogCoalescesRevertsAndIsBounded() {
+        var d = Self.busy(); fourfoldCaptureScene(0, in: &d); let a = d.fourfoldScenesResolved[0]!
+        d.euclideousKeyRoot = 5; fourfoldCaptureScene(1, in: &d); let b = d.fourfoldScenesResolved[1]!
+        let step = FourfoldSceneStep(document: d, preset: false)
+        var log: [FourfoldSceneLanding] = []
+        fourfoldSceneLog(&log, add: .init(kind: .revert, before: nil, fields: a)); fourfoldSceneLog(&log, add: .init(kind: .revert, before: nil, fields: b))
+        XCTAssertEqual(log, [.init(kind: .revert, before: nil, fields: b)], "the later revert alone")
+        fourfoldSceneLog(&log, add: .init(kind: .load, before: step, fields: a)); fourfoldSceneLog(&log, add: .init(kind: .load, before: step, fields: b)); fourfoldSceneLog(&log, add: .init(kind: .revert, before: nil, fields: b))
+        XCTAssertEqual(log.map(\.kind), [.revert, .load, .load, .revert], "a load is never folded away")
+        for _ in 0..<100 { fourfoldSceneLog(&log, add: .init(kind: .load, before: step, fields: a)) }
+        XCTAssertEqual(log.count, 32); XCTAssertEqual(log.last?.fields, a)
+        // rewriting the history for two reverts in a row leaves what the second alone leaves
+        var s0 = snap(d); s0.resetSpanBars = 1; s0.keyRoot = 1; var s1 = s0; s1.keyRoot = 2; var s2 = s1; s2.resetSpanBars = 2; var cur = s2; cur.keyRoot = 3   // a step outside the scene fields between edits inside them
+        let one = fourfoldSceneRewriteHistory(past: [s0, s1, s2], future: [], current: cur, scene: a)
+        let two = fourfoldSceneRewriteHistory(past: one.past, future: one.future, current: cur.withSceneFields(a), scene: b)
+        let only = fourfoldSceneRewriteHistory(past: [s0, s1, s2], future: [], current: cur, scene: b)
+        XCTAssertEqual(two.past, only.past); XCTAssertEqual(two.future, only.future); XCTAssertEqual(only.past.count, 1, "the step outside the scene fields is kept")
     }
     func testWhatTheTabShowsAndSays() {
         var d = Self.busy(); fourfoldCaptureScene(4, in: &d)

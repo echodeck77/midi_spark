@@ -297,6 +297,21 @@ func fourfoldSceneRewriteHistory(past: [EuclideousUndoSnapshot], future: [Euclid
     return (walk(past), walk(future))
 }
 
+// MARK: - SEQ ferry 1 §4.1: what landed while the page was not looking
+
+/// A landing the audio unit has written into the document. The page puts each in its history when it next runs: a load is one undo step (`before` is its marker), a revert rewrites the history (§3.6).
+struct FourfoldSceneLanding: Equatable {
+    var kind: FourfoldSceneDirector.Kind
+    var before: FourfoldSceneStep?
+    var fields: FourfoldSceneFields
+}
+/// Add a landing to the list the page will read. A revert straight after a revert replaces it (rewriting the history for the first and then the second leaves exactly what the second alone leaves), and a page
+/// that never comes back cannot make the list grow: past `cap` loads the oldest go, and with them only undo steps nobody could reach.
+func fourfoldSceneLog(_ log: inout [FourfoldSceneLanding], add e: FourfoldSceneLanding, cap: Int = 32) {
+    if e.kind != .load, let last = log.last, last.kind != .load { log[log.count - 1] = e } else { log.append(e) }
+    if log.count > max(1, cap) { log.removeFirst(log.count - max(1, cap)) }
+}
+
 // MARK: - §2.4, §3 when a scene lands: the main-thread director
 
 /// Decides what to stage for the render thread, and when. Pure state: the page feeds it the clock ~30 times a second and does what it returns. The render thread lands exactly on `landingBeat`; nothing here is timing-critical beyond "before the line".

@@ -110,5 +110,18 @@ final class FourfoldScenesUITests: XCTestCase {
         app.buttons["Undo"].tap()
         wait(app, 2, "playing", "undo: the scene before it"); XCTAssertEqual(value(riff(app, 1)), "off", "…with its lanes"); probe(app, ["owed=0", "agree=1", "box=1"], "after the undo")
     }
+    /// SEQ ferry 1 §4.1 (tests 2–3): REVERT is the audio unit's. With the page's timers stopped, an edit the host makes is taken back on the line; the page has it when it runs again, and undo finds nothing of it.
+    func testRevertLandsWithThePageStopped() {
+        let app = openWithTwoScenes()
+        let revert = app.descendants(matching: .any).matching(identifier: "scenes.revert").firstMatch
+        revert.tap(); XCTAssertEqual(value(revert), "every bar")
+        post("hostStopPage"); Thread.sleep(forTimeInterval: 0.4)
+        post("hostWriteParam")                                                       // the key root: a scene field, edited behind the stopped page
+        Thread.sleep(forTimeInterval: 4.5)                                           // two bar lines pass
+        post("hostRunPage")
+        wait(app, 2, "playing", "the revert landed without the page (it would say edited)"); probe(app, ["owed=0", "agree=1", "box=1"], "…and the page, the document and the sound agree")
+        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertEqual(value(slot(app, 2)), "stored", "undo goes to the capture before it: the reverted edit is no step")
+    }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }
