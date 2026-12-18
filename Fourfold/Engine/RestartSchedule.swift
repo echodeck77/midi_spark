@@ -112,8 +112,14 @@ func euclideousNextAllRestart(after beat: Double, barBeats: Double, chain: [UInt
 }
 /// The host bar the start point lies in (0-based): a start ON a line is that line's bar.
 @inline(__always) func fourfoldSceneStartBar(_ start: Double, barBeats: Double) -> Double { start > 0 && barBeats > 0 ? (start / barBeats + schedEps).rounded(.down) : 0 }
-/// Amendment 1 §1.1 — RESTART's start point: the host bar line at or before the beat the scene lands on (0 in the first bar, where counting from the start is what every lane does anyway).
-func fourfoldSceneStartBeat(landing: Double, barBeats: Double) -> Double { fourfoldSceneStartBar(landing, barBeats: barBeats) * max(0, barBeats) }
+/// Amendment 3 — the phrase RESTART counts in: host bars, from where the host started. Fixed (no setting yet).
+let fourfoldScenePhraseBars = 4.0
+/// Amendment 1 §1.1, amendment 3 — RESTART's start point: the host PHRASE line (every `fourfoldScenePhraseBars` bars from the host's start) at or before the beat the scene lands on, so a pattern longer than a bar sits where the
+/// phrase is and not where the tap fell (0 in the first phrase, where counting from the start is what every lane does anyway).
+func fourfoldSceneStartBeat(landing: Double, barBeats: Double) -> Double {
+    let phrase = max(0, barBeats) * fourfoldScenePhraseBars
+    return landing > 0 && phrase > 0 ? (landing / phrase + schedEps).rounded(.down) * phrase : 0
+}
 
 // MARK: - the inputs (Hashable: the memo key)
 

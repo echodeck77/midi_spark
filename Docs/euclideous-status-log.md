@@ -14174,3 +14174,9 @@ the only sound. Stopped, a ‹ › tap or a scrub still auditions the new note o
 right after a touch plays again. Kept: audition voices are still exempt from lane / part cuts (they ring their own 120 ms). Proofs:
 `DrumHoldEngineTests.testATouchIsSilentAndEveryStepAfterItPlays` (replaces the three touch tests; a touch 25 ms before a step — that step plays)
 — an engine test, so it cannot see the page's touch handler; golden; Release alloc audit; full suite; iOS build.
+
+## 2026-12-18 — SCENES AMENDMENT 3: RESTART counts from the host's 4-bar phrase (branch `feature/scenes-phrase-start`; Paul: "it often seems to [be] mid where I expect it to be on the count")
+`fourfoldSceneStartBeat` returned the host bar line at or before the landing, so the bar of the tap became bar 1 of every pattern. It now
+returns the 4-bar phrase line (`fourfoldScenePhraseBars`, counted from the host's start); 0 in the first phrase. Nothing else moves: the
+landing beat, CARRY, reverts, the chord grids. No setting, no indicator yet. `Docs/ferry-scenes-capture-amend-3.md`. Dev builds only.
+Proof: `testNowWithRestartCountsFromTheHostPhraseLine` (landings in bars 1-10, three bar lengths, four kinds of lane).

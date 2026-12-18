@@ -2740,3 +2740,4 @@ Slice 1 is built (status log, `Docs/light-mode-pass-1-findings.md`). Still owed 
   presets first?
 - The 41 are not in `PresetGoldenTests` / `InputsGoldenTests` / `HardeningCorpus` (those read the 22); they have their own pins in
   `ExtendedPresetsTests`. Add them to the hardening corpus if wanted.
+- **DECIDE (SCENES amendment 3, 2026-12-18):** RESTART's phrase is fixed at 4 host bars. After listening: keep, add a setting (1/2/4/8), or follow a TIME chord grid's progression? And a phrase indicator on the SCENES tab (ideas only so far: a 4-pip bar counter; the waiting slot's ring filling to the landing).
