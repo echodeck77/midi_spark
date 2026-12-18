@@ -21,78 +21,119 @@ GOLDEN STACK ARP: events=2204 hash=ecc5391da41d9f7d
 GOLDEN FILL RUN: events=792 hash=e5579f08822d7827
 GOLDEN REHARMONIZE: events=2204 hash=5834c8b64d79babd
 GOLDEN ROOT FOLLOW: events=924 hash=cbf15fa232c91091
-GOLDEN ALL: documents=23 events=38276 hash=20b5e9817091514a
-GOLDEN POLY POLY seeded: events=1032 hash=312730ee12a95d19
-GOLDEN POLY POLY chords and long notes: events=1800 hash=385881f75dc189ed
-GOLDEN POLY POLY walks: events=640 hash=6ab0ac29dd679c17
-GOLDEN POLY POLY reverse: events=1564 hash=a307a3d505da4cf3
-GOLDEN POLY POLY pendulum and ping-pong: events=2052 hash=47cea5b3445ee78d
-GOLDEN POLY ALL: documents=5 events=7088 hash=1632cf21fd28cca8
-GOLDEN CANON CANON control, no delays: events=3748 hash=7b3ac8269f8a3f3f
-GOLDEN CANON CANON passes: events=3748 hash=aa12b5d89e64193f
-GOLDEN CANON CANON bars and slip: events=3748 hash=6ac772a6dcfdcf3f
-GOLDEN CANON CANON steps: events=3748 hash=70df1b041732ad3f
-GOLDEN CANON CANON lanes of 5 7 11 16: events=4064 hash=8249d8604f16578d
-GOLDEN CANON CANON MIDI IN, a hand changing chords: events=3748 hash=1b25cbdf33079083
-GOLDEN CANON CANON MIDI IN with slip, lanes of 5 7 11 16: events=4064 hash=94770ae129c7ba05
-GOLDEN CANON CANON every source: events=3748 hash=7ff222fb8b802dd3
-GOLDEN CANON CANON MIDI replaces chords: events=3748 hash=5a244d573b0b8e83
-GOLDEN CANON ALL: documents=9 events=34364 hash=c576d4ff690f114e
-GOLDEN OCTAVES MIDI alone, high inversions: events=1032 hash=b0fe9b60ca74aee5
-GOLDEN OCTAVES MIDI alone KEEP, high inversions: events=1032 hash=eedeb03d720dcef5
-GOLDEN OCTAVES MIDI + KEY, high inversions: events=1032 hash=960e010c7d7fc2ad
-GOLDEN OCTAVES MIDI + CHORDS, high inversions: events=3748 hash=57f112a04785476b
-GOLDEN OCTAVES REPLACE over CHORDS + KEY, high inversions: events=3748 hash=ab1082176f009b63
-GOLDEN OCTAVES ROOT over CHORDS + KEY, a low note: events=3500 hash=fa9282b1d0df14e3
-GOLDEN OCTAVES ROOT over CHORDS + KEY + PICK KEEP, a low note: events=3748 hash=fb250df50017f3c7
-GOLDEN OCTAVES ROOT with delayed lanes: events=3500 hash=171e7cb59d518e3
-GOLDEN OCTAVES ALL: documents=8 events=21340 hash=a5e718e768357967
-GOLDEN ANSWER ANSWER every row off, fields stored: events=1032 hash=dbc46d1adeed4349
-GOLDEN ANSWER ANSWER PITCH + RHYTHM cycles in bars: events=1032 hash=712845bcd7ad6b59
-GOLDEN ANSWER ANSWER cycles in passes: events=1028 hash=a5e61ee1b0b1d5cb
-GOLDEN ANSWER ANSWER BORROW: events=1352 hash=4a0e13d766e334e1
-GOLDEN ANSWER ANSWER SWAP + BORROW: events=1352 hash=d430ad69b2bc25ab
-GOLDEN ANSWER ANSWER cycling rows + a trade on one lane: events=712 hash=b88f0d6ba24626a1
-GOLDEN ANSWER ALL: documents=6 events=6508 hash=bfbc0d8b43f13507
-GOLDEN INPUTS INPUTS ADD, REPLACE, ROOT and a lane without MIDI IN: events=3568 hash=47202b5cb87294c1
-GOLDEN INPUTS INPUTS every lane ROOT, delayed lanes: events=3748 hash=f35c2f30d6e717c7
-GOLDEN INPUTS INPUTS the document's REPLACE with one lane in ADD: events=3484 hash=a7f95b606352d25f
-GOLDEN INPUTS INPUTS REPLACE and ROOT on the second chord grid: events=3540 hash=3d8214add0344a83
-GOLDEN INPUTS ALL: documents=4 events=14340 hash=3fcee501632dd5cb
-GOLDEN HARDENING EUCLID directions and timing: events=2556 hash=a31c76587aa4fc7d
-GOLDEN HARDENING EUCLID let ring: events=2012 hash=3adc424c8d5fa243
-GOLDEN HARDENING RIFF walks: events=2280 hash=1f667b0a1972d41d
-GOLDEN HARDENING STACK chains: events=4192 hash=e6700e5d779d2bd9
-GOLDEN HARDENING STACK ring and shift drift: events=5940 hash=32a8981049c4cb93
-GOLDEN HARDENING INPUTS lanes apart: events=3256 hash=511c13bd4bae4791
-GOLDEN HARDENING CANON delays: events=3748 hash=271bac913321d93f
-GOLDEN HARDENING RESETS units: events=3296 hash=d81a41e62c4bb0a5
-GOLDEN HARDENING FILL: events=11124 hash=845ea66836ba57c1
-GOLDEN HARDENING ALT: events=1424 hash=277192d8f62b75cb
-GOLDEN HARDENING RATCH emitters: events=6044 hash=9942ae2c5535a053
-GOLDEN HARDENING CC slots: events=6292 hash=f023a6171d7232d1
+GOLDEN EUCLID OFFSETS: events=2568 hash=b55314d0b092b4f1
+GOLDEN EUCLID POLYMETER: events=3824 hash=cfbbc4d3f7c4e699
+GOLDEN EUCLID FOLLOW: events=2576 hash=d11a89284e9b01c9
+GOLDEN EUCLID RATES: events=1936 hash=f02e7ef91cf1a1fd
+GOLDEN EUCLID INTERLOCK: events=4104 hash=af536921de3d9529
+GOLDEN RIFF BLOCK CHORDS: events=2576 hash=558a04d1959c579b
+GOLDEN RIFF STEP DRIFT: events=1932 hash=5d4d43fd535b0483
+GOLDEN RIFF WINDOWS: events=2480 hash=e894b3cbb37b71f9
+GOLDEN RIFF CHANCE: events=3384 hash=e3ad506c5dbcd919
+GOLDEN STACK ROLES: events=3920 hash=514860d5b0522cfd
+GOLDEN STACK ANSWERS: events=904 hash=ecd9adce70dbb4f7
+GOLDEN STACK STRUM: events=1356 hash=77abfda84df2ed71
+GOLDEN CHORD 4 AGAINST 3: events=2760 hash=420622d6a6abbf29
+GOLDEN CHORD BORROWED: events=1292 hash=4d29dede4c8c0df3
+GOLDEN CHORD BY RIFF: events=972 hash=a4ddda4164086a0b
+GOLDEN MIDI ADD COLOUR: events=1196 hash=a682418d35802ec1
+GOLDEN MIDI SOLO LANE: events=1872 hash=10a373bf62404ddb
+GOLDEN VEL ACCENT CYCLE: events=2572 hash=dc288c729e0aa137
+GOLDEN GATE SHORT LONG: events=1032 hash=7ee4ba83a49ffad1
+GOLDEN FILL CLIMB: events=872 hash=1e3c45bcaa7dd7a3
+GOLDEN FILL BREAK STUTTER: events=1560 hash=472995f58fcad46b
+GOLDEN ALT OCTAVE BARS: events=928 hash=8df943bc40427d01
+GOLDEN ALT ECHO OUTPUT: events=936 hash=cac885a001f09f6b
+GOLDEN RESET MELODY 5: events=928 hash=50538e1c1bfacb51
+GOLDEN RESET CHAIN 2 1 1: events=2864 hash=71e5fa597093c649
+GOLDEN RATCH ROLLS: events=1204 hash=ccd93f4f378dea9f
+GOLDEN CC RIFF FILTER: events=3122 hash=25bff6842e2f55ca
+GOLDEN CC HIT RAMP: events=6350 hash=348c8cf323fd8a24
+GOLDEN DRUM LIMBS: events=3120 hash=7c5510d404a8a899
+GOLDEN DRUM OFFBEAT HATS: events=1668 hash=bbd943082fe8d03f
+GOLDEN DRUM SNARE SWAP: events=2312 hash=86df9da6d9830f17
+GOLDEN DRUM GHOST GAPS: events=2956 hash=c27200fc45bf24c3
+GOLDEN DRUM PASS CRASH: events=2216 hash=2eb4306cde2e41c7
+GOLDEN DRUM KIT ROTATION: events=2184 hash=4bd3809e8e0c08d1
+GOLDEN DRUM SHARED KIT: events=2620 hash=bd13df4826629555
+GOLDEN DRUM ACCENT WALK: events=2700 hash=9bd2f325a151280b
+GOLDEN DRUM GATE CHOKE: events=2184 hash=c49ad87ba0245107
+GOLDEN DRUM TOM FILL: events=2696 hash=a82b933852d8e8a1
+GOLDEN DRUM FILL GAPS: events=2396 hash=edbf0da0038d4b5b
+GOLDEN DRUM POLYMETER: events=5104 hash=53ef621d25f8041d
+GOLDEN DRUM RATCH HATS: events=2300 hash=5cb51ef9fb7cafed
+GOLDEN ALL: documents=64 events=134752 hash=89f6bced08314779
+GOLDEN POLY POLY seeded: events=1032 hash=9c1984d161d83919
+GOLDEN POLY POLY chords and long notes: events=1800 hash=4b3a7214c0dc2bed
+GOLDEN POLY POLY walks: events=640 hash=f1d49723bf2d8417
+GOLDEN POLY POLY reverse: events=1564 hash=805e9011703c64f3
+GOLDEN POLY POLY pendulum and ping-pong: events=2052 hash=bc9c850ed24d7d8d
+GOLDEN POLY ALL: documents=5 events=7088 hash=b03d9f00919c1ca8
+GOLDEN CANON CANON control, no delays: events=3748 hash=113648e43991f93f
+GOLDEN CANON CANON passes: events=3748 hash=cbc913e110577f3f
+GOLDEN CANON CANON bars and slip: events=3748 hash=5d4f34e086c55d3f
+GOLDEN CANON CANON steps: events=3748 hash=a9ec66a7bae7e73f
+GOLDEN CANON CANON lanes of 5 7 11 16: events=4064 hash=b7b6c486df6aed8d
+GOLDEN CANON CANON MIDI IN, a hand changing chords: events=3748 hash=16a625779d093283
+GOLDEN CANON CANON MIDI IN with slip, lanes of 5 7 11 16: events=4064 hash=16e2fe4eb70df805
+GOLDEN CANON CANON every source: events=3748 hash=28ddf3980c2de3d3
+GOLDEN CANON CANON MIDI replaces chords: events=3748 hash=707e0ac9761da083
+GOLDEN CANON ALL: documents=9 events=34364 hash=8b19a989c3395b4e
+GOLDEN OCTAVES MIDI alone, high inversions: events=1032 hash=31928e29e1bebce5
+GOLDEN OCTAVES MIDI alone KEEP, high inversions: events=1032 hash=39065d502c13e0f5
+GOLDEN OCTAVES MIDI + KEY, high inversions: events=1032 hash=7e9d1db95423dcad
+GOLDEN OCTAVES MIDI + CHORDS, high inversions: events=3748 hash=fb413aa1b0cb236b
+GOLDEN OCTAVES REPLACE over CHORDS + KEY, high inversions: events=3748 hash=aa439a048f539963
+GOLDEN OCTAVES ROOT over CHORDS + KEY, a low note: events=3500 hash=9cd5c69b9ca04ee3
+GOLDEN OCTAVES ROOT over CHORDS + KEY + PICK KEEP, a low note: events=3748 hash=d4670c26136c97c7
+GOLDEN OCTAVES ROOT with delayed lanes: events=3500 hash=fcade381b74696e3
+GOLDEN OCTAVES ALL: documents=8 events=21340 hash=6d963cd2dbd5a167
+GOLDEN ANSWER ANSWER every row off, fields stored: events=1032 hash=e0052d0ab9e69b49
+GOLDEN ANSWER ANSWER PITCH + RHYTHM cycles in bars: events=1032 hash=ce54dcc32eea759
+GOLDEN ANSWER ANSWER cycles in passes: events=1028 hash=4d4eaae06f3f5fcb
+GOLDEN ANSWER ANSWER BORROW: events=1352 hash=70959e6b1ae94ce1
+GOLDEN ANSWER ANSWER SWAP + BORROW: events=1352 hash=5042d46c48fa63ab
+GOLDEN ANSWER ANSWER cycling rows + a trade on one lane: events=712 hash=b612da8087e1c8a1
+GOLDEN ANSWER ALL: documents=6 events=6508 hash=d0a12dbe1133bf07
+GOLDEN INPUTS INPUTS ADD, REPLACE, ROOT and a lane without MIDI IN: events=3568 hash=85a1b4ed67c6f2c1
+GOLDEN INPUTS INPUTS every lane ROOT, delayed lanes: events=3748 hash=8d609d40dd6193c7
+GOLDEN INPUTS INPUTS the document's REPLACE with one lane in ADD: events=3484 hash=ed794a3e072b105f
+GOLDEN INPUTS INPUTS REPLACE and ROOT on the second chord grid: events=3540 hash=cfb3af815b6e1c83
+GOLDEN INPUTS ALL: documents=4 events=14340 hash=ed09e8349a4c1fcb
+GOLDEN HARDENING EUCLID directions and timing: events=2556 hash=d5a4167e6a889c7d
+GOLDEN HARDENING EUCLID let ring: events=2012 hash=22c9721589f9e443
+GOLDEN HARDENING RIFF walks: events=2280 hash=e251950af57e6a1d
+GOLDEN HARDENING STACK chains: events=4192 hash=53ea601d110febd9
+GOLDEN HARDENING STACK ring and shift drift: events=5940 hash=824f73433b4a3b93
+GOLDEN HARDENING INPUTS lanes apart: events=3256 hash=62fa391557e3a191
+GOLDEN HARDENING CANON delays: events=3748 hash=5d26b40f01507f3f
+GOLDEN HARDENING RESETS units: events=3296 hash=b5c5482023ed5aa5
+GOLDEN HARDENING FILL: events=11124 hash=feedc20916d4f3c1
+GOLDEN HARDENING ALT: events=1424 hash=dec2fffa3ccd7dcb
+GOLDEN HARDENING RATCH emitters: events=6044 hash=7cdc8d26f049b253
+GOLDEN HARDENING CC slots: events=6292 hash=570a0b31855042d1
 GOLDEN HARDENING MUTE rows: events=1496 hash=3abe6455db5a599f
-GOLDEN HARDENING MIX routing: events=3644 hash=7f5fc1c631ff7f4d
-GOLDEN HARDENING HARMONY grids: events=3256 hash=1651560f9ee0f835
-GOLDEN HARDENING SCRUB ribbons: events=1032 hash=e841d3082ed0c569
-GOLDEN HARDENING PART SOLO live: events=620 hash=dda22dba965f7fc3
-GOLDEN HARDENING REEL replay: events=550 hash=6c1826de3ff2e862
-GOLDEN HARDENING HOLD sustains: events=388 hash=d53f696c386eb30b
+GOLDEN HARDENING MIX routing: events=3644 hash=8246558856e2394d
+GOLDEN HARDENING HARMONY grids: events=3256 hash=4b81546323296a35
+GOLDEN HARDENING SCRUB ribbons: events=1032 hash=4f7ed54b2d47fd69
+GOLDEN HARDENING PART SOLO live: events=620 hash=e45551cc1fe68bc3
+GOLDEN HARDENING REEL replay: events=550 hash=3588c0689618e62
+GOLDEN HARDENING HOLD sustains: events=388 hash=2dd11a6fec91df0b
 GOLDEN HARDENING COMBO 01 fill ratchet mute shared output: events=504 hash=a682c77a001235a5
-GOLDEN HARDENING COMBO 02 resets canon root: events=588 hash=db05c86bce8363eb
-GOLDEN HARDENING COMBO 03 alt part solo routed nowhere: events=388 hash=18730c4b18a02567
-GOLDEN HARDENING COMBO 04 cc ratchet channels: events=6296 hash=dfebeca3fbe8659
-GOLDEN HARDENING COMBO 05 stack chains ring tie: events=244 hash=54aef04a6032e069
-GOLDEN HARDENING COMBO 06 grids pick key replace: events=388 hash=e920492330c3667f
-GOLDEN HARDENING COMBO 07 poly stored document: events=224 hash=a53911369264b1c1
-GOLDEN HARDENING COMBO 08 one step zero hits full hits: events=516 hash=57feb02583a8e023
+GOLDEN HARDENING COMBO 02 resets canon root: events=588 hash=e0861905d30447eb
+GOLDEN HARDENING COMBO 03 alt part solo routed nowhere: events=388 hash=2563eba88e1b967
+GOLDEN HARDENING COMBO 04 cc ratchet channels: events=6296 hash=31a8cea85e1f0059
+GOLDEN HARDENING COMBO 05 stack chains ring tie: events=244 hash=9e50885e9335b269
+GOLDEN HARDENING COMBO 06 grids pick key replace: events=388 hash=d994526d20cb007f
+GOLDEN HARDENING COMBO 07 poly stored document: events=224 hash=64ea37e9b7a78dc1
+GOLDEN HARDENING COMBO 08 one step zero hits full hits: events=516 hash=7401adcdbce8cc23
 GOLDEN HARDENING COMBO 09 maximum lengths: events=12288 hash=ee0d65a3302986ab
-GOLDEN HARDENING COMBO 10 all lanes one output: events=388 hash=69177a72fdf3d76b
+GOLDEN HARDENING COMBO 10 all lanes one output: events=388 hash=61bb2c705b42056b
 GOLDEN HARDENING COMBO 11 no outputs: events=0 hash=cbf29ce484222325
 GOLDEN HARDENING COMBO 12 every source off: events=0 hash=cbf29ce484222325
 GOLDEN HARDENING COMBO 13 empty riff nothing lit: events=0 hash=cbf29ce484222325
 GOLDEN HARDENING COMBO 14 masters off part solo: events=0 hash=cbf29ce484222325
-GOLDEN HARDENING COMBO 15 locked lanes scrubbed: events=388 hash=5015757cf8b1460b
-GOLDEN HARDENING COMBO 16 ratchet cc fill alt: events=4154 hash=4ac6308d63a482dd
-GOLDEN HARDENING COMBO 17 tempo dense flood: events=65552 hash=e34c1d503f28548d
-GOLDEN HARDENING ALL: documents=36 events=155068 hash=c7516abf33a968c2
+GOLDEN HARDENING COMBO 15 locked lanes scrubbed: events=388 hash=b058ab5c8cdc8e0b
+GOLDEN HARDENING COMBO 16 ratchet cc fill alt: events=4154 hash=96c44f5085894cdd
+GOLDEN HARDENING COMBO 17 tempo dense flood: events=65552 hash=a9590bf47118aa8d
+GOLDEN HARDENING ALL: documents=36 events=155068 hash=9c6f7217b6a932c2

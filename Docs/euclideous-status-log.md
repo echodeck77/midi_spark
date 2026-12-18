@@ -14180,3 +14180,9 @@ right after a touch plays again. Kept: audition voices are still exempt from lan
 returns the 4-bar phrase line (`fourfoldScenePhraseBars`, counted from the host's start); 0 in the first phrase. Nothing else moves: the
 landing beat, CARRY, reverts, the chord grids. No setting, no indicator yet. `Docs/ferry-scenes-capture-amend-3.md`. Dev builds only.
 Proof: `testNowWithRestartCountsFromTheHostPhraseLine` (landings in bars 1-10, three bar lengths, four kinds of lane).
+
+## 2026-12-18 — GOLDEN RE-RECORDED with the 41 presets (branch `chore/rerecord-golden`; Paul: "Re-record the golden")
+The checked-in baseline predated the 41 factory presets of build 12, so every `--golden` diff showed changed hashes after line 23 (the new presets
+play first, which moves the absolute sample time of every later document; no note changed). Re-captured from main at `3adf77a8` with
+`run.sh --golden --capture` and `--golden --octaves-keep --capture`: `golden.txt` and `golden-keep.txt` grow 98 → 139 lines (their first 23 lines
+unchanged), `golden-events/` 91 → 132 files — the 41 added, none of the 91 existing event lists changed. From now on a plain `--golden` diff is empty.
