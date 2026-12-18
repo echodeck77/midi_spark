@@ -15637,6 +15637,41 @@ func euclideousRangeDragStarts(y: CGFloat, height h: CGFloat, band: ClosedRange<
     let up = h - y
     return up > band.lowerBound && up < band.upperBound && abs(y - thumbY) > grab
 }
+// RANGE DRAG AT THE ENDS (Paul 2026-12-18): "the sliders often don't respond on first touch … only when they're set to min or max". A band touch
+// used to become a range drag at once, so at full range (MIN 1 · MAX 127) nothing moved, and against one end a drag toward it did nothing.
+// Three rules, decided here for both tabs:
+//   1. the band spans the whole track ⇒ no range drag: the touch jumps the thumb at once, as before RANGE DRAG;
+//   2. a band touch waits; once the finger has moved `euclideousRangeTouchSlop` it moves the range — only if the range can move that way;
+//      against that end it moves this slider's thumb instead;
+//   3. a band touch that lifts before moving that far is a tap: the thumb jumps to it on lift.
+/// How a touch on a VELOCITY / GATE slider acts.
+enum EuclideousRangeTouch: Equatable { case thumb, pending, range }
+/// Rule 2's distance (pt) before a band touch counts as a drag — the page's usual drag start.
+let euclideousRangeTouchSlop: CGFloat = 6
+/// Touch-down at track-local `y`: `.thumb` (jumps now), or `.pending` (a band touch; `euclideousRangeTouchResolve` decides). `lo` / `hi` are the two values,
+/// `lower` / `upper` the slider's ends (values grow upward).
+func euclideousRangeTouchBegin(y: CGFloat, height h: CGFloat, band: ClosedRange<CGFloat>, thumbY: CGFloat, lo: Int, hi: Int, lower: Int, upper: Int,
+                               grab: CGFloat = euclideousRangeDragThumbGrab) -> EuclideousRangeTouch {
+    if min(lo, hi) <= lower && max(lo, hi) >= upper { return .thumb }   // rule 1: nothing to move
+    return euclideousRangeDragStarts(y: y, height: h, band: band, thumbY: thumbY, grab: grab) ? .pending : .thumb
+}
+/// A pending band touch now at `y` (started at `startY`): nil while it is still within the slop; then `.range` if the range can move the finger's way
+/// (up = toward `upper`), else `.thumb` (rule 2).
+func euclideousRangeTouchResolve(startY: CGFloat, y: CGFloat, lo: Int, hi: Int, lower: Int, upper: Int,
+                                 slop: CGFloat = euclideousRangeTouchSlop) -> EuclideousRangeTouch? {
+    let d = y - startY
+    guard abs(d) >= slop else { return nil }
+    return (d < 0 ? max(lo, hi) < upper : min(lo, hi) > lower) ? .range : .thumb
+}
+/// One slider touch's state on the page (per slider key): how it acts, the range it started from, where, and its undo step.
+struct EuclideousRangeTouchDrag {
+    var mode: EuclideousRangeTouch
+    let lo: Int, hi: Int, startY: CGFloat
+    let continuing: Bool   // §3.4: a quick second touch on the same slider continues the last undo step
+    var edited = false
+    /// The undo step: a new one for this touch's first edit, unless it continues the last.
+    var newStep: Bool { !edited && !continuing }
+}
 /// `lo…hi` moved by `delta`, its size kept: the move stops where either end meets `lower` / `upper`.
 func euclideousRangeShifted(lo: Int, hi: Int, by delta: Int, lower: Int, upper: Int) -> (lo: Int, hi: Int) {
     let d = max(lower - lo, min(upper - hi, delta))

@@ -1816,7 +1816,7 @@ struct EuclideousPage: View {
     @State private var drumGateOpen: [UInt8] = [0, 0, 0, 0]   // GATE TAB §1.6: the GATE tab's own open columns (VELOCITY TAB V2 §1.2's rule) — unsaved UI state
     @State private var drumVelOpen: [UInt8] = [0, 0, 0, 0]   // VELOCITY TAB V2 §1.2: per lane, bit 0 the first column (DRUM/RIFF) and bit 1 the second (KIT/STACK) show their controls. Ephemeral, never saved, not undoable.
     @State private var drumVelDragStart: [Int: CGPoint] = [:]   // §3.4: per slider (lane·4 + kit·2 + accent) the start point of the drag that owns its undo step — a NEW start point is a new drag, so a cancelled drag (no onEnded) or a second finger on another slider can't merge or split steps
-    @State private var drumVelRangeDrag: [Int: (lo: Int, hi: Int, startY: CGFloat)] = [:]   // RANGE DRAG (2026-12-10): per slider key, the range a band drag started from
+    @State private var drumVelRangeDrag: [Int: EuclideousRangeTouchDrag] = [:]   // RANGE DRAG (2026-12-10; the ends 2026-12-18): per slider key, how the touch acts and the range it started from
     @State private var drumVelLastEnd: (key: Int, at: Date) = (-1, .distantPast)   // §3.4: a quick second touch on the same slider (double-tap) continues the step
     @State private var riffSourcePickerLane: Int? = nil   // RIFF SOURCE ferry (§6): the lane whose riff-source picker is open (one at a time, §6.10). Ephemeral, never saved.
     @AppStorage("fourfold.drumTemplateRecent") private var drumTemplateRecent: String = ""   // RECENT rows (app-wide, not the document)
@@ -7203,21 +7203,30 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .onChanged { g in
                 let first = drumVelDragStart[key] != g.startLocation
                 if first { drumVelDragStart[key] = g.startLocation }
-                let continuing = first && drumVelLastEnd.key == key && Date().timeIntervalSince(drumVelLastEnd.at) < 0.4
                 let dy = track.minY - touch.minY, y = g.location.y - dy
-                if first {   // RANGE DRAG: a touch inside the band, away from this thumb, carries the whole MIN…MAX range
+                if first {   // RANGE DRAG: a touch inside the band, away from this thumb, may carry the whole MIN…MAX range (the ends: `euclideousRangeTouchBegin`)
                     let sy = g.startLocation.y - dy
-                    drumVelRangeDrag[key] = euclideousRangeDragStarts(y: sy, height: th, band: band, thumbY: thumbY + L.thumbH / 2) ? (w.level, w.accent, sy) : nil
+                    let continuing = drumVelLastEnd.key == key && Date().timeIntervalSince(drumVelLastEnd.at) < 0.4
+                    drumVelRangeDrag[key] = EuclideousRangeTouchDrag(mode: euclideousRangeTouchBegin(y: sy, height: th, band: band, thumbY: thumbY + L.thumbH / 2,
+                                                                                                     lo: w.level, hi: w.accent, lower: 1, upper: 127),
+                                                                     lo: w.level, hi: w.accent, startY: sy, continuing: continuing)
                 }
-                if let r = drumVelRangeDrag[key] {
+                guard var r = drumVelRangeDrag[key] else { return }
+                if r.mode == .pending, let m = euclideousRangeTouchResolve(startY: r.startY, y: y, lo: r.lo, hi: r.hi, lower: 1, upper: 127) { r.mode = m }
+                switch r.mode {
+                case .pending: break   // rule 3: a tap, unless it moves
+                case .range:
                     let d = euclideousVelSliderValue(y: y, height: th) - euclideousVelSliderValue(y: r.startY, height: th)
                     let s = euclideousRangeShifted(lo: r.lo, hi: r.hi, by: d, lower: 1, upper: 127)
-                    editStep(idx, first && !continuing) { l in euclideousDrumVelSetRange(&l, kit: kit, level: s.lo, accent: s.hi) }
-                } else {
-                    set(euclideousVelSliderValue(y: y, height: th), first && !continuing)
+                    editStep(idx, r.newStep) { l in euclideousDrumVelSetRange(&l, kit: kit, level: s.lo, accent: s.hi) }; r.edited = true
+                case .thumb: set(euclideousVelSliderValue(y: y, height: th), r.newStep); r.edited = true
                 }
+                drumVelRangeDrag[key] = r
             }
-            .onEnded { _ in drumVelDragStart[key] = nil; drumVelRangeDrag[key] = nil; drumVelLastEnd = (key, Date()) })
+            .onEnded { _ in
+                if let r = drumVelRangeDrag[key], r.mode == .pending { set(euclideousVelSliderValue(y: r.startY, height: th), r.newStep) }   // rule 3: the tap jumps the thumb
+                drumVelDragStart[key] = nil; drumVelRangeDrag[key] = nil; drumVelLastEnd = (key, Date())
+            })
         .simultaneousGesture(TapGesture(count: 2).onEnded { reset() })
         .offset(x: touch.minX, y: touch.minY)
         .accessibilityElement(children: .ignore)
@@ -7418,21 +7427,31 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .onChanged { g in
                 let first = drumVelDragStart[key] != g.startLocation
                 if first { drumVelDragStart[key] = g.startLocation }
-                let continuing = first && drumVelLastEnd.key == key && Date().timeIntervalSince(drumVelLastEnd.at) < 0.4
                 let dy = track.minY - touch.minY, y = g.location.y - dy
-                if first {   // RANGE DRAG: a touch inside the band, away from this thumb, carries the whole SHORT…LONG range (stop by stop)
+                let top = EuclideousGateStop.allCases.count - 1
+                if first {   // RANGE DRAG: a touch inside the band, away from this thumb, may carry the whole SHORT…LONG range, stop by stop (the ends: `euclideousRangeTouchBegin`)
                     let sy = g.startLocation.y - dy
-                    drumVelRangeDrag[key] = euclideousRangeDragStarts(y: sy, height: th, band: band, thumbY: thumbY + L.thumbH / 2) ? (gw.short.index, gw.long.index, sy) : nil
+                    let continuing = drumVelLastEnd.key == key && Date().timeIntervalSince(drumVelLastEnd.at) < 0.4
+                    drumVelRangeDrag[key] = EuclideousRangeTouchDrag(mode: euclideousRangeTouchBegin(y: sy, height: th, band: band, thumbY: thumbY + L.thumbH / 2,
+                                                                                                     lo: gw.short.index, hi: gw.long.index, lower: 0, upper: top),
+                                                                     lo: gw.short.index, hi: gw.long.index, startY: sy, continuing: continuing)
                 }
-                if let r = drumVelRangeDrag[key] {
+                guard var r = drumVelRangeDrag[key] else { return }
+                if r.mode == .pending, let m = euclideousRangeTouchResolve(startY: r.startY, y: y, lo: r.lo, hi: r.hi, lower: 0, upper: top) { r.mode = m }
+                switch r.mode {
+                case .pending: break   // rule 3: a tap, unless it moves
+                case .range:
                     let d = euclideousGateSliderStop(y: y, height: th).index - euclideousGateSliderStop(y: r.startY, height: th).index
-                    let s = euclideousRangeShifted(lo: r.lo, hi: r.hi, by: d, lower: 0, upper: EuclideousGateStop.allCases.count - 1)
-                    editStep(idx, first && !continuing) { l in euclideousGateSetRange(&l, part: part, short: .at(s.lo), long: .at(s.hi)) }
-                } else {
-                    set(euclideousGateSliderStop(y: y, height: th), first && !continuing)
+                    let s = euclideousRangeShifted(lo: r.lo, hi: r.hi, by: d, lower: 0, upper: top)
+                    editStep(idx, r.newStep) { l in euclideousGateSetRange(&l, part: part, short: .at(s.lo), long: .at(s.hi)) }; r.edited = true
+                case .thumb: set(euclideousGateSliderStop(y: y, height: th), r.newStep); r.edited = true
                 }
+                drumVelRangeDrag[key] = r
             }
-            .onEnded { _ in drumVelDragStart[key] = nil; drumVelRangeDrag[key] = nil; drumVelLastEnd = (key, Date()) })
+            .onEnded { _ in
+                if let r = drumVelRangeDrag[key], r.mode == .pending { set(euclideousGateSliderStop(y: r.startY, height: th), r.newStep) }   // rule 3: the tap jumps the thumb
+                drumVelDragStart[key] = nil; drumVelRangeDrag[key] = nil; drumVelLastEnd = (key, Date())
+            })
         .simultaneousGesture(TapGesture(count: 2).onEnded { reset() })
         .offset(x: touch.minX, y: touch.minY)
         .accessibilityElement(children: .ignore)

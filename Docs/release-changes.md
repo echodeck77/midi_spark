@@ -27,6 +27,9 @@ tests, docs or refactors.
 - Fixed: with HONOUR RESTARTS on and an ALL reset set, the chord shown in the header and on HARMONY is the one playing.
 - Touching a drum or kit note selector (the field or ‹ ›) no longer sounds its note at the touch (build 12 added that); holding still plays it on
   every step, and stopped, a ‹ › tap or a scrub still sounds the new note once. (device check owed)
+- Fixed: the VELOCITY and GATE sliders at their ends. With MIN at 1 and MAX at 127 (or GATE's shortest to longest) a touch did nothing; it now
+  moves the slider. With one end at its limit, a drag toward that end moves the slider (dragging the other way still moves the whole range), and a
+  tap inside the shaded range moves the slider when you lift. (device check owed)
 
 ## 0.3.0 (12) — 2026-12-16, cut from `release/0.3.0-12` (main + the 13-inch layout + the preset rename + the 41 presets); installed on Paul's iPad Pro 11 the same day: "It's all good"
 - 41 new factory presets (28 melodic, 13 drum), each named for the control it shows off; the list is now 63. (device check owed: none has been heard)

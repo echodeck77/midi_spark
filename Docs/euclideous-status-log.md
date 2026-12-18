@@ -14317,3 +14317,17 @@ changed while a later one plays); app test `testAJumpWaitsForTheBarLine`; full s
 slots read as on SCENES plus ", previewing") — the app tests drive the tab through them. Ferry 1's SEQ switch is removed from the cog's dev section (the tab's run button is the switch); SEQ TEST → BUILD stays.
 Proofs: all 11 `FourfoldScenesUITests` on the iPad Pro 11 simulator (the ferry-1 test now reads the run button); Debug and Release builds compile (a release build has no SCENES or SEQ tab — `EuclideousSeqTab.visible`).
 The full suite was not rerun for this slice: it changes one settings-sheet block and one app test (3,341 passed on slice 4, an hour earlier). VoiceOver itself has not been listened to. Signed Debug build on EchoPad.
+
+## 2026-12-18 — RANGE DRAG AT THE ENDS: VELOCITY / GATE sliders answer a touch at min and max (branch `fix/range-drag-ends`)
+Paul: "the slider control on the velocity and gate tabs often don't respond on first touch … it feels like it only happens when the sliders are set to
+min or max". **Cause:** RANGE DRAG (2026-12-10) made any touch inside the band, more than 11 pt from that slider's own thumb, a range drag at touch-down.
+At full range (MIN 1 · MAX 127; GATE's first to last stop) the band is the whole track and the range can't move, so nothing moved; against one end a
+drag toward it was blocked; a tap in the band never moved. **Rules now** (Paul: "Yes"), decided in `euclideousRangeTouchBegin` /
+`euclideousRangeTouchResolve` (Derivations), used by both sliders (`velSlider`, `gateSlider`; per-touch state `EuclideousRangeTouchDrag`):
+(1) full range ⇒ no range drag, the touch jumps the thumb at once; (2) a band touch waits, and after 6 pt (`euclideousRangeTouchSlop`) moves the
+range only if it can move that way — else this slider's thumb; (3) a band touch that lifts before 6 pt jumps the thumb on lift. Outside the band and
+on the thumb: unchanged. One undo step per touch, a quick second touch continues it, double-tap reset unchanged.
+**Proofs:** `RangeDragTests` (+4: the three rules and a played touch sequence on the real VELOCITY geometry — tap, drag down, drag up, undo steps);
+`FourfoldRangeDragEndsUITests` (2, iPad Pro 11 simulator: full range then a tap moves MAX / LONG; MIN on the floor, a drag down moves MAX alone; a
+drag up still carries the range) — both FAIL on the old code (MAX stayed 127, LONG stayed NEXT) and pass now. Full suite 3345 passed, 0 failed.
+**Not proven (device):** the feel — the 6 pt wait before a band drag decides, and a band tap landing on lift.
