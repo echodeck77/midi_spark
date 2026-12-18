@@ -14310,3 +14310,10 @@ changed while a later one plays); app test `testAJumpWaitsForTheBarLine`; full s
 - Proofs: `FourfoldSeqTabTests` 9 (new: the copy comes back exactly; the director's restore; the log); `run.sh --seq` 67 of 67 (ferry tests 6, 7, 9, 10 on the real audio unit: stopped and playing previews, an edit during one, the
   save and the host state during one and while the copy is on its way back, SEQ running, a silent page, a whole-document load); app test `testThePickerPreviewsAndSets`; all 11 `FourfoldScenesUITests` on the iPad Pro 11 simulator;
   full suite 3,341 passed, 0 failed; golden identical; Release `--alloc` PASS (103 documents, 0 allocations). Signed Debug build on EchoPad.
+
+## 2026-12-18 — SEQ ferry 2, slice 5: VoiceOver, and the SEQ switch leaves the cog (DEV builds)
+
+§4's words were built with the tab (`FourfoldSeqAX`: "Step n", "scene s, b bars, then step t / then hold", ", playing", ", selected", ", jump waiting"; "Jump here" while SEQ runs; "Sequence" on/off; "Clear step"; the picker's
+slots read as on SCENES plus ", previewing") — the app tests drive the tab through them. Ferry 1's SEQ switch is removed from the cog's dev section (the tab's run button is the switch); SEQ TEST → BUILD stays.
+Proofs: all 11 `FourfoldScenesUITests` on the iPad Pro 11 simulator (the ferry-1 test now reads the run button); Debug and Release builds compile (a release build has no SCENES or SEQ tab — `EuclideousSeqTab.visible`).
+The full suite was not rerun for this slice: it changes one settings-sheet block and one app test (3,341 passed on slice 4, an hour earlier). VoiceOver itself has not been listened to. Signed Debug build on EchoPad.

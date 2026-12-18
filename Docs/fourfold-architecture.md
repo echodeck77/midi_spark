@@ -201,3 +201,13 @@ Full rules in the archive.
 **8x8 State (frozen)** — compile with `-scheme MidiSpark`; tests `-scheme MidiSparkTests -destination
 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData` (the pinned DerivedData path is
 required — the default one serves stale bundles). Extension bundle ID must be prefixed by the app's.
+
+### The SEQ tab and the scene picker (SEQ ferry 2, 2026-12-18; DEV builds)
+- **Owning files:** `Engine/SeqPanelLayout.swift` (the tab's ONE value `FourfoldSeqTabState`, frames, taps, words) · `UI/SeqPanelViews.swift` (paints; the picker reuses `FourfoldSceneSlotView`) · `Engine/FourfoldSeq.swift`
+  (`fourfoldSeqApply` — the edits; `fourfoldSeqJumpTap` — the waiting jump) · `Engine/FourfoldScenes.swift` (`FourfoldScenePreview` — the picker's kept copy; director kinds `.preview` / `.restore`) · `FourfoldAudioUnit`
+  (`uiSeqTab`, `seqJumpTap`, `previewTap`, `previewLeave`) · `FourfoldRootView.seqAction` (the page's one entry).
+- **The deciding functions:** which box plays — still `FourfoldSeqWalk.at(bar:)` (the tab is handed the walk's own position; `fourfoldSeqProgress` only scales it). What is due — still `fourfoldSeqNeed` (now with the jump).
+  What a save holds during a preview, and what leaving lands — `FourfoldScenePreview.restored`, read by `encodeDocument` and by the `.restore` landing.
+- **Rules:** a preview is a real load into the document (the lanes show it) that is no undo step; the copy is taken at the first preview; SEQ loads are held while the copy exists; the page's history is put back when the preview
+  is over. A box edit is one undo step; the run button and a jump are none.
+- **Proofs:** `FourfoldSeqTabTests`, `run.sh --seq` (67 checks), `FourfoldScenesUITests` (`testTheSeqTabShowsAndEditsTheBoxes`, `testAJumpWaitsForTheBarLine`, `testThePickerPreviewsAndSets`).

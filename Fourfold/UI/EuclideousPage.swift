@@ -2077,7 +2077,7 @@ struct EuclideousPage: View {
                         hostStopBehavior: hostStopBehavior, onSetHostStopBehavior: onSetHostStopBehavior, showsHostStopBehavior: showsHostStopBehavior,
                         sameNoteGuard: sameNoteGuard, onSetSameNoteGuard: onSetSameNoteGuard,
                         minNoteMs: minNoteMs, onSetMinNoteMs: onSetMinNoteMs,
-                        seqOn: sceneTab.seqOn, onSetSeqOn: onSeqOn, onSeqTest: onSeqTest,
+                        onSeqTest: onSeqTest,
                         pulseLevel: pulseLevel, onSetPulseLevel: onSetPulseLevel,
                         clashPolicy: clashPolicy, onSetClashPolicy: onSetClashPolicy,
                         fxCounts: fxCounts, onSetFxCounts: onSetFxCounts,

@@ -132,14 +132,15 @@ final class FourfoldScenesUITests: XCTestCase {
             for i in 0..<all.count where all.element(boundBy: i).isHittable { return all.element(boundBy: i) }
             return all.firstMatch
         }
-        XCTAssertEqual(value(need(block("Scene sequence"), "the SEQ block")), "OFF")
         block("Touch marks").swipeUp()                                                   // the dev blocks run past the foot of the sheet: it scrolls
         let build = need(block("Build test sequence"), "the SEQ TEST block")
         shot(app, "seq-settings")
         XCTAssertTrue(build.isHittable, "the SEQ TEST block is on screen: \(build.frame)")
         build.tap()
-        XCTAssertEqual(value(block("Scene sequence")), "ON", "SEQ TEST turns the sequence on")
         app.buttons["Settings"].firstMatch.tap()
+        need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
+        XCTAssertEqual(value(need(el(app, "seq.run"), "the run button")), "on", "SEQ TEST turns the sequence on")
+        need(app.descendants(matching: .any).matching(identifier: "emitterTab.scenes").firstMatch, "the SCENES tab").tap()
         wait(app, 1, "playing", "box 1 on the next bar line", timeout: 4)
         wait(app, 2, "playing", "box 2 four bars later", timeout: 10)
         func undoSteps() -> String { value(app.descendants(matching: .any).matching(identifier: "undoProbe").firstMatch).split(separator: " ").first { $0.hasPrefix("undo=") }.map(String.init) ?? "?" }
