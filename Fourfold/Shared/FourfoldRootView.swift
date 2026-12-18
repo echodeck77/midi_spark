@@ -181,8 +181,18 @@ struct FourfoldRootView: View {
         .environment(\.fourfoldViewAppeared, uiAppeared && appActive)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
         .background(FourfoldAppearanceAnchor(raw: fourfoldAppearanceRaw).frame(width: 0, height: 0))   // LIGHT MODE SPIKE: DARK (default) · LIGHT · SYSTEM, applied to the window the page is in
         .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
+        .background(fourfoldTouchMarksLayer)   // DEMO MODE §1: TOUCH MARKS (dev builds only; OFF ⇒ nothing is mounted)
         .overlay(alignment: .bottomLeading) { FourfoldUndoProbe(m: m, au: au) }   // UNDO AUDIT: draws nothing unless the app was launched with `--undo-probe`
         .overlay(alignment: .bottomTrailing) { FourfoldStackProbeView() }   // STACK BUDGET GUARD: draws nothing unless the app was launched with `--stack-probe` (Debug builds)
+    }
+
+    /// DEMO MODE ferry (2026-12-18) §1: the touch marks' mount, a leaf of its own (the 1 MB stack). A release build has none (§0.1).
+    private var fourfoldTouchMarksLayer: AnyView {
+        #if DEBUG
+        return AnyView(FourfoldTouchMarksLayer())
+        #else
+        return AnyView(EmptyView())
+        #endif
     }
 
     /// The page. `body` frames it to the root `geo` on the view's FULL height (PAGE LAYOUT ferry 2026-10-19: the page ignores the bottom safe area and keeps a bottom margin of max(16, inset) itself); the modifiers sit OUTSIDE this function so the
@@ -948,6 +958,7 @@ struct FourfoldRootView: View {
         presetLoaded()
     }
     private func presetLoaded() {
+        FourfoldDemoRandom.shared.reseed()   // DEMO MODE §3.4: RANDOM FIXED starts over on every load (FREE never reads it)
         _ = m.sceneDirector.reset()   // SCENES: a queued scene belongs to the document just replaced
         historyMoved(clearStack: false)   // the random session, a queued roll and any open run belong to the document just replaced
         refreshFromDocument()
@@ -1430,7 +1441,7 @@ struct FourfoldRootView: View {
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
-        if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
+        if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics()
         if nd.panics != lastStuckPanics {   // a8 STUCK-NOTE: the render thread healed since the last poll — log it ONCE here, off the audio thread (was an os_log PER BLOCK on the render path = crackle; Paul 2026-09-12)
             lastStuckPanics = nd.panics

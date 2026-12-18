@@ -85,6 +85,10 @@ struct EuclideousSettingsSheet: View {
     @AppStorage("fourfold.stripCC") private var stripCCOn: Bool = true
     @AppStorage("fourfold.compactMode") private var compactModeRaw: String = "off"   // COMPACT (2026-11-26): dev-only OFF (default) · AUTO · ALWAYS; the page reads the same key
     @AppStorage(FourfoldAppearance.key) private var appearanceRaw: Int = FourfoldAppearance.dark.rawValue   // LIGHT MODE SPIKE (2026-12-13): DARK (default) · LIGHT · SYSTEM; the root view reads the same key
+    // DEMO MODE ferry (2026-12-18) §4: dev-only TOUCH MARKS (OFF · ON) and RANDOM (FREE · FIXED) — device settings in UserDefaults, read
+    // through `fourfoldDemoTouchMarksOn` / `fourfoldDemoRandomFixed`, which a release build always reads as OFF / FREE.
+    @AppStorage(fourfoldDemoTouchMarksKey) private var demoTouchMarks: Bool = false
+    @AppStorage(fourfoldDemoRandomFixedKey) private var demoRandomFixed: Bool = false
     @State private var portsNaturalHeight: CGFloat = 0
     @State private var midiInNaturalHeight: CGFloat = 0   // §6.3: measured only in DEBUG (the CLASHES block makes MIDI IN the tallest tab)
     @State private var clockNaturalHeight: CGFloat = 0    // RATCH tab §7.4: measured only in DEBUG (the FX COUNTS block grows CLOCK)
@@ -291,9 +295,33 @@ struct EuclideousSettingsSheet: View {
                     onSetClashPolicy(i == 0 ? .allow : .drop)
                 }
             }
+            // DEMO MODE ferry (2026-12-18) §4.1/§4.2: beside CLASHES, no description lines. Each takes effect at once (§4.3).
+            block(name: "TOUCH MARKS") {
+                segmented([("OFF", 40), ("ON", 40)], selected: demoTouchMarks ? 1 : 0) { i in demoTouchMarks = (i == 1) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Touch marks")
+            .accessibilityValue(demoTouchMarks ? "ON" : "OFF")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAdjustableAction { _ in demoTouchMarks.toggle() }
+            block(name: "RANDOM") {
+                segmented([("FREE", 48), ("FIXED", 56)], selected: demoRandomFixed ? 1 : 0) { i in setDemoRandomFixed(i == 1) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Random")
+            .accessibilityValue(demoRandomFixed ? "FIXED" : "FREE")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAdjustableAction { _ in setDemoRandomFixed(!demoRandomFixed) }
             #endif
         }
     }
+    #if DEBUG
+    /// §3.4: switching FIXED on starts the fixed generator over, so the next dice press after it is always the same one.
+    private func setDemoRandomFixed(_ on: Bool) {
+        if on && !demoRandomFixed { FourfoldDemoRandom.shared.reseed() }
+        demoRandomFixed = on
+    }
+    #endif
     private var channelGrid: some View {
         VStack(spacing: 4) {
             ForEach(0..<2, id: \.self) { row in

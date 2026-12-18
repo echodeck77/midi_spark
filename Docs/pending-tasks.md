@@ -5,6 +5,12 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+## ★ DEMO MODE 2026-12-18 (log in `euclideous-status-log.md`; dev builds only; `Docs/ferry-demo-mode.md`)
+- [ ] Device check owed (the device-debt line): AUM and the app, marks over every presentation, controls unchanged, light theme, a 10-minute five-finger run.
+- [ ] Found, not fixed (out of scope): the settings sheet's hidden MEASURING copies (MIDI IN in dev builds; PORTS and CLOCK in every build) are still
+  in the accessibility tree — invisible, not hittable duplicates of every labelled block ("Touch marks" was found twice by the UI test). VoiceOver may land on them.
+- [ ] Maybe: the outer hairline (§2.7) is faint at 35% of the ground colour on dark; Paul to judge on the device (`FourfoldTouchMarkMetrics.hairlineOpacity`).
+
 ## ★ SCENES CAPTURE TAB 2026-12-17 (log in `euclideous-status-log.md`; dev builds only)
 - [ ] DECIDE: a finger moving a drum pad puck delays a revert (pad settings are in a scene now); the ferry's test 11 said it would not. A held ribbon does not delay one.
 - [ ] DECIDE: ALT's BAR unit, the MUTE grids and FILL's bars still count host bars after a RESTART load (as they do after an ALL reset).

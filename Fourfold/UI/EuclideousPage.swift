@@ -1335,9 +1335,9 @@ struct EuclideousPage: View {
     }
 
     private func euclideousRandomNextSeed() -> UInt64 {
-        var rng = EuclideousRandomRNG(seed: euclideousRandomSeed)
-        euclideousRandomSeed = rng.next()
-        return euclideousRandomSeed
+        // DEMO MODE §3.4: RANDOM FIXED (dev builds) draws from the fixed generator, reseeded on every load; FREE is as it always was.
+        if fourfoldDemoRandomFixed() { return FourfoldDemoRandom.shared.nextSeed() }
+        return fourfoldRandomStep(&euclideousRandomSeed)
     }
 
     /// §9.1: TWEAK (and a repeated press of either button) starts from what's PLAYING — this tab's own

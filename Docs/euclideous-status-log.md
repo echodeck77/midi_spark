@@ -14186,3 +14186,38 @@ The checked-in baseline predated the 41 factory presets of build 12, so every `-
 play first, which moves the absolute sample time of every later document; no note changed). Re-captured from main at `3adf77a8` with
 `run.sh --golden --capture` and `--golden --octaves-keep --capture`: `golden.txt` and `golden-keep.txt` grow 98 → 139 lines (their first 23 lines
 unchanged), `golden-events/` 91 → 132 files — the 41 added, none of the 91 existing event lists changed. From now on a plain `--golden` diff is empty.
+
+## 2026-12-18 — DEMO MODE: touch marks over the whole app; RANDOM FIXED for the dice (branch `feature/demo-mode`; Paul's ferry, `Docs/ferry-demo-mode.md`; dev builds only)
+**Asked first (two contradictions):** CLASHES is stored IN the document, so §0.2's "where CLASHES is" clashed with "not in the document" —
+Paul: device settings in UserDefaults (`fourfold.demo.touchMarks`, `fourfold.demo.randomFixed`), like APPEARANCE. And the engine has no
+generator to seed (every chance is a position hash) — Paul: FIXED covers the UI only, with tests proving the engine repeats.
+**Settings:** two blocks after CLASHES on MIDI IN (`EuclideousSettingsSheet`, `#if DEBUG`), no description lines: TOUCH MARKS OFF · ON,
+RANDOM FREE · FIXED; one VoiceOver element each ("Touch marks" / "Random", value = the selection, adjustable). Readers
+`fourfoldDemoTouchMarksOn` / `fourfoldDemoRandomFixed` (Engine/DemoMode.swift) return OFF / FREE in a release build. Sheet height: the
+sheet already sizes to the tallest MEASURED tab (MIDI IN is measured in DEBUG); with the two blocks MIDI IN still ends with room to
+spare above the version line (UI-test screenshot), so it is not the tallest and the sheet's height does not change; release sheet unchanged.
+**Marks:** `Fourfold/Shared/FourfoldTouchMarks.swift`, wholly `#if DEBUG`, mounted on `FourfoldRootView` only while ON (OFF ⇒ no view,
+no recogniser, no layer). ROUTE: the SCENES touch watcher's — one passive `UIGestureRecognizer` on the WINDOW (never recognises;
+`cancelsTouchesInView` and both delays off; `canPrevent` / `canBePrevented` false); the same in the AUv3 and the app (whose window also
+holds the transport bar). LAYER: one CALayer added to the window's own layer at zPosition 1e6 — above every view and presentation in that
+window, whenever added; no touches, no VoiceOver. One controller per window (counted). Ten slots made at switch-on: a ring + an outer
+hairline (CAShapeLayers, scaled by transform with the stroke compensated) and 64 trail pieces each, a 128-sample buffer fed by coalesced
+touches; a CADisplayLink (60–120 Hz) runs only while a mark is showing; every layer has its implicit animations switched off, so a frame
+only sets properties (no CATransaction). Look: §2's numbers in `FourfoldTouchMarkMetrics`; the shape in `fourfoldTouchArriveLook` /
+`fourfoldTouchLiftLook` (size ease-out, stroke and fade linear) / `fourfoldTouchTrailStyle`; trail clipped at the ring's edge. §2.7: an
+outer HAIRLINE (0.5 pt, ground colour at 35%), not a shadow (no offscreen pass). Ink `Tone.value`, ground `Tone.ground`, by the window's
+appearance. A reset with fingers still down ends them as lifts.
+**RANDOM FIXED:** the dice's one seam `euclideousRandomNextSeed` (EuclideousPage) draws from `FourfoldDemoRandom` (seed
+0x464F5552464F4C44, `fourfoldDemoFixedSeed`), reseeded on switch-on and on every load (`presetLoaded`, the host resync). FREE runs
+`fourfoldRandomStep` on the page's own clock seed — the same arithmetic as before. Engine untouched.
+**Proofs:** `DemoModeTests` (7: trail, lift + arrival, 16 bars twice with grid / FILL / RATCH chance identical and different from 100%,
+a stop + restart at bar 7 = a fresh start there, three throws after a load repeat, FREE's step unchanged, defaults OFF / FREE and nothing in
+the document); `FourfoldDemoModeUITests` (2, iPad Pro 11 simulator, screen-recorded: ring on a hold, ring + tapered trail on a drag and a
+lane drag, a ring over the settings sheet, none after OFF, both settings flip; light appearance: dark ink); `FourfoldTapTests` +
+`FourfoldScenesUITests` with marks OFF and ON: the same 33 pass / 25 fail (the known stale tap tests), two tests swapped on XCTest losing
+the app and pass both ways on a rerun; SCENES' hold timers 6/6 both ways. Golden: 0 lines differ, 132 event lists identical. Release
+build: no TouchMarks symbol in the app or the AUv3 binary (only the two key strings). Full suite 3313 passed, 0 failed; iOS build.
+**Found, not fixed:** the settings sheet's hidden measuring copies are still in the accessibility tree (invisible, not hittable duplicates —
+"Touch marks" was found twice); in `Docs/pending-tasks.md`.
+**Not proven (device):** AUM; five fingers; frame rate and Instruments allocations; HARMONY / CC / pop-ups (same window, same layer —
+expected covered); the share sheet is another process and is not covered.

@@ -76,6 +76,14 @@ Detail and history: the archive and the status log.
   lane's hold (`drumHoldBegin`, `EuclideousPage`; the Kernel's `euclideousDrumHoldLive` word; the Router's hold branch in the DRUM block plays the
   held note on every step). The touch itself sends no note; stopped, a note change sounds once through the one-shot audition
   (`euclideousPlayKitAudition`). Audition voices are exempt from lane / part cuts. Proofs: `DrumHoldEngineTests`.
+- **DEMO MODE (2026-12-18, dev builds only; `Docs/ferry-demo-mode.md`).** Two device settings in UserDefaults (not the document):
+  TOUCH MARKS and RANDOM FIXED, read through `fourfoldDemoTouchMarksOn` / `fourfoldDemoRandomFixed` (Engine/DemoMode.swift), which a
+  release build reads as OFF / FREE. Marks: `FourfoldTouchMarks.swift` (Shared, wholly `#if DEBUG`) — one passive recogniser on the
+  WINDOW (the SCENES touch watcher's pattern) and one CALayer on the window's layer at zPosition 1e6, one controller per window;
+  every number in `FourfoldTouchMarkMetrics`, the shape in `fourfoldTouchArriveLook` / `fourfoldTouchLiftLook` / `fourfoldTouchTrailStyle`.
+  FIXED: the dice's ONE seam `euclideousRandomNextSeed` (EuclideousPage) draws from `FourfoldDemoRandom` (reseeded on switch-on and
+  on every load: `presetLoaded`, the host resync). The engine is untouched — its chance is already position-derived. Proofs: `DemoModeTests`,
+  `FourfoldDemoModeUITests`.
 - **FILL on DRUM lanes (FILL POOL, 2026-12-12).** A fill plays from the lane's pool — four slots and a LAND note, each a note and a side
   (DRUM | KIT) that decides its template, part and output (`fillPool…` / `fillLand…` on `EuclidLine`). ONE pick: `euclideousFillPoolPick`
   (Derivations, `// MARK: - FILL POOL`), called by the Router's DRUM PRODUCE fill branch and by the bar cells' prediction
