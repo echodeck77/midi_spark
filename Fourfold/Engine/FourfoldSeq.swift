@@ -144,6 +144,27 @@ struct FourfoldSeqWalk: Equatable {
 /// §3.7 — the host bar a beat lies in (0-based), from the same bar length LOCK's grid and RESTART use.
 func fourfoldSeqBar(beat: Double, barBeats: Double) -> Int { barBeats > 0 && beat > 0 ? Int((beat / barBeats + 1e-9).rounded(.down)) : 0 }
 
+// MARK: - SEQ ferry 2 §2.3–§2.5: the edits (each is one undo step, recorded by the page)
+
+/// §2.3: 1, 2, 4, 8, 16 and round again.
+func fourfoldSeqBarsNext(_ bars: Int) -> Int { let i = fourfoldSeqBarValues.firstIndex(of: bars) ?? 2; return fourfoldSeqBarValues[(i + 1) % fourfoldSeqBarValues.count] }
+/// §2.4: tapping the following box sets none; the box itself sets HOLD; any other box is a jump to it.
+func fourfoldSeqNextFor(box: Int, tapped: Int) -> Int? { tapped == (box + 1) % fourfoldSeqBoxCount ? nil : tapped }
+/// §2.3–§2.5, §3.3 — one edit to the boxes. → false: nothing changed (no undo step).
+enum FourfoldSeqEdit: Equatable { case bars(box: Int), next(box: Int, tapped: Int), clear(box: Int), scene(box: Int, slot: Int) }
+@discardableResult func fourfoldSeqApply(_ e: FourfoldSeqEdit, to boxes: inout FourfoldSeqBoxes) -> Bool {
+    let before = boxes
+    switch e {
+    case .bars(let i): if var b = boxes[i] { b.bars = fourfoldSeqBarsNext(b.bars); boxes[i] = b }
+    case .next(let i, let t): if var b = boxes[i], (0..<fourfoldSeqBoxCount).contains(t) { b.next = fourfoldSeqNextFor(box: i, tapped: t); boxes[i] = b }
+    case .clear(let i): boxes[i] = nil
+    case .scene(let i, let slot):
+        guard (0..<fourfoldSeqBoxCount).contains(i), (0..<fourfoldSceneCount).contains(slot) else { break }
+        if var b = boxes[i] { b.scene = slot; boxes[i] = b } else { boxes[i] = FourfoldSeqBox(scene: slot) }                 // §3.3: an empty box is created with 4 bars and next none
+    }
+    return boxes != before
+}
+
 /// §5.1 — SEQ TEST: one box for each filled scene slot, in slot order, 4 bars each, nothing set for `next`; the rest empty.
 func fourfoldSeqTestBoxes(filled: [Bool]) -> FourfoldSeqBoxes {
     var b = FourfoldSeqBoxes(), n = 0

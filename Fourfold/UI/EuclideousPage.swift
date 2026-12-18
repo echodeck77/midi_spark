@@ -987,6 +987,8 @@ struct EuclideousPage: View {
     var onSeqPaused: (Bool) -> Void = { _ in }
     var onSeqOn: (Bool) -> Void = { _ in }
     var onSeqTest: () -> Void = { }
+    var seqTab = FourfoldSeqTabState()                      // SEQ ferry 2: the SEQ tab's one value, and its one callback
+    var onSeq: (FourfoldSeqAction) -> Void = { _ in }
     let onEdit: (@escaping (inout [EuclidLine]) -> Void) -> Void
     // RANDOM MODE ferry (§6): the live pending-roll array (AudioUnitViewController's own @State, never the
     // document) — read-only here; `onSetPendingRolls` queues a new one or clears a landed one. The commit
@@ -2450,7 +2452,7 @@ struct EuclideousPage: View {
             return compactTabSegment(label: label, selected: sel) { compactRightGrid = true; if riffPanelTab != t { riffPanelTab = t } }
         }
         func emitterSeg(_ t: EuclideousSeqTab) -> some View {
-            let sel = !compactRightGrid && (sequencerTab == .scenes ? fourfoldSceneFallbackTab(previous: sceneReturnTab) : sequencerTab) == t   // SCENES §4.2
+            let sel = !compactRightGrid && (sequencerTab.isSceneTab ? fourfoldSceneFallbackTab(previous: sceneReturnTab) : sequencerTab) == t   // SCENES §4.2
             return compactTabSegment(label: t.label, selected: sel) { compactRightGrid = false; if sequencerTab != t { sequencerTab = t }; if t != .cc { ccExpanded = nil } }
         }
         return HStack(spacing: 2) {
@@ -13791,10 +13793,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                     onTap: onSceneTap, onCapture: onSceneCapture, onSwitch: onSceneSwitch, onPlayheads: onScenePlayheads, onRevert: onSceneRevert)
             .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
     }
+    /// SEQ ferry 2 §1: the tab. Dimmed and untouchable in random and lock mode, as SCENES is (the sequence is paused there, ferry 1 §4.12).
+    private func seqPanel(width: CGFloat, height: CGFloat) -> AnyView {
+        AnyView(FourfoldSeqPanel(state: seqTab, scenes: sceneTab, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) }, barBeats: clock.beatsPerBar,
+                                 reduceMotion: reduceMotion, beatAt: { walkTagBeat(at: $0) }, onAction: onSeq)
+            .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
+    }
     private func sequencerPanel(maxWidth: CGFloat, maxHeight: CGFloat, fxAvailable: Bool = false, portrait: Bool = false, showTabRow: Bool = true) -> some View {
         // FX TAB: offered in both orientations since the PAGE LAYOUT ferry (2026-10-19) — in portrait this panel sits BESIDE the riff panel at the same width, so each FX
         // column takes the riff grid's column width and the same offset from its own panel's leading edge (§10.3, by construction); `fxAvailable` stays a parameter.
-        let sequencerTab = !showTabRow || !fourfoldScenesEnabled ? fourfoldSceneFallbackTab(previous: self.sequencerTab == .scenes ? sceneReturnTab : self.sequencerTab) : self.sequencerTab   // SCENES §4.2: never in Compact
+        let sequencerTab = !showTabRow || !fourfoldScenesEnabled ? fourfoldSceneFallbackTab(previous: self.sequencerTab.isSceneTab ? sceneReturnTab : self.sequencerTab) : self.sequencerTab   // SCENES §4.2: never in Compact
         let tab: EuclideousSeqTab = ((sequencerTab == .ratch || sequencerTab == .cc) && !fxAvailable) || sequencerTab == .mix || sequencerTab == .fx ? .lanes : sequencerTab   // CARD BACKS §8: MIX is retired — a stray .mix shows LANES (RATCH / CC, like FX, need the wide panel)
         let innerW = max(1, maxWidth - sp8 * 2)
         let innerH = max(1, maxHeight - sp8 * 2)
@@ -13825,6 +13833,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 ccTab(width: tabBody.width, height: tabBody.height, portrait: portrait)
             case .scenes:   // SCENES capture tab (2026-12-17): sixteen slots — dev builds only
                 scenesPanel(width: tabBody.width, height: tabBody.height)
+            case .seq:      // SEQ ferry 2 (2026-12-18): the sixteen boxes — dev builds only
+                seqPanel(width: tabBody.width, height: tabBody.height)
             case .riffs:   // hidden (unreachable from the tab row) — kept so its code stays compiled
                 VStack(spacing: sp4) {
                     sequencerRiffsGrid(width: innerW, height: gridH).frame(width: innerW, height: gridH)
@@ -13865,7 +13875,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .frame(width: tabW, height: height)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    if tab == .scenes, sequencerTab != .scenes { sceneReturnTab = sequencerTab }   // §4.2: where Compact goes back to
+                    if tab.isSceneTab, !sequencerTab.isSceneTab { sceneReturnTab = sequencerTab }   // §4.2: where Compact goes back to
                     sequencerTab = tab
                     resetPopupLane = nil   // §6: "switching tabs closes it"
                 }

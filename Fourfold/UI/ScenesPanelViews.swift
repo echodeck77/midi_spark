@@ -89,7 +89,8 @@ private struct FourfoldScenesSegments: View {
     }
 }
 
-private struct FourfoldSceneSlotView: View {
+/// One scene slot. SEQ ferry 2 §3.1 draws its picker with this same view: `onCapture` nil = taps only; `ring` = the selected box's current slot; `spokenExtra` = ", previewing".
+struct FourfoldSceneSlotView: View {
     let index: Int
     let state: FourfoldSceneTabState
     let size: CGSize
@@ -99,7 +100,9 @@ private struct FourfoldSceneSlotView: View {
     let reduceMotion: Bool
     let beatAt: (Date) -> Double
     let onTap: () -> Void
-    let onCapture: () -> Void
+    let onCapture: (() -> Void)?
+    var ring = false
+    var spokenExtra = ""
     @State private var press = FourfoldScenePress()
     @State private var pressSerial = 0
     @GestureState private var fingerDown = false
@@ -125,7 +128,7 @@ private struct FourfoldSceneSlotView: View {
                         if countdown, let f = fourfoldSceneRevertProgress(beat: beatAt(tl.date), barBeats: barBeats, bars: state.revert) {
                             Rectangle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: size.width * CGFloat(f), height: 3).offset(y: size.height - 3)
                         }
-                        if pressing { Rectangle().fill(mark.opacity(0.28)).frame(width: size.width * CGFloat(press.progress(at: tl.date.timeIntervalSinceReferenceDate)), height: size.height) }
+                        if pressing, onCapture != nil { Rectangle().fill(mark.opacity(0.28)).frame(width: size.width * CGFloat(press.progress(at: tl.date.timeIntervalSinceReferenceDate)), height: size.height) }
                         if queued, reduceMotion || tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.45) < 0.225 { shape.strokeBorder(mark, lineWidth: 1.5) }
                     }
                     .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -134,6 +137,7 @@ private struct FourfoldSceneSlotView: View {
             }
             Text("\(index + 1)").font(.system(size: M.numberSize, weight: .heavy)).foregroundColor(Color(hex: active ? FourfoldStyle.selectedInk : (look.filled ? FourfoldStyle.value : FourfoldStyle.key)))
                 .fixedSize().offset(x: M.slotInset, y: M.slotInset - 2)          // the 12 pt line box starts about 2 above the digit
+            if ring { shape.strokeBorder(mark, lineWidth: 1.5) }
             if active, state.edited { Circle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: 6, height: 6).offset(x: size.width - M.slotInset - 6, y: M.slotInset) }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -144,15 +148,15 @@ private struct FourfoldSceneSlotView: View {
                 if press.touch(at: Self.now(), movedBy: hypot(v.translation.width, v.translation.height)) {
                     pressSerial &+= 1
                     let mine = pressSerial
-                    DispatchQueue.main.asyncAfter(deadline: .now() + FourfoldScenePress.hold) { if mine == pressSerial, press.check(at: Self.now()) { onCapture() } }   // §2.1: at 0.6 s, not on lift
+                    if let onCapture { DispatchQueue.main.asyncAfter(deadline: .now() + FourfoldScenePress.hold) { if mine == pressSerial, press.check(at: Self.now()) { onCapture() } } }   // §2.1: at 0.6 s, not on lift
                 }
             }
-            .onEnded { _ in pressSerial &+= 1; if press.lift(at: Self.now()) { onTap() } })
+            .onEnded { _ in pressSerial &+= 1; let moved = press.phase == .moved, tap = press.lift(at: Self.now()); if tap || (onCapture == nil && !moved) { onTap() } })   // taps only (the picker): however long the finger stays
         .onChange(of: fingerDown) { d in if !d, press.phase != .idle { DispatchQueue.main.async { if !fingerDown { pressSerial &+= 1; press.cancel() } } } }   // a touch the system took away is neither a tap nor a capture
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(FourfoldScenesAX.slot(index)).accessibilityValue(FourfoldScenesAX.value(index, state)).accessibilityAddTraits(.isButton)
+        .accessibilityLabel(FourfoldScenesAX.slot(index)).accessibilityValue(FourfoldScenesAX.value(index, state) + spokenExtra).accessibilityAddTraits(.isButton)
         .accessibilityAction { if look.filled { onTap() } }
-        .accessibilityAction(named: Text("Capture")) { onCapture() }
+        .modifier(FourfoldSceneCaptureAction(capture: onCapture))
         .modifier(FourfoldScenePlayAction(filled: look.filled, play: onTap))
         .accessibilityIdentifier("scenes.slot.\(index + 1)")
     }
@@ -171,6 +175,10 @@ private struct FourfoldSceneSlotView: View {
         }
         .allowsHitTesting(false)
     }
+}
+private struct FourfoldSceneCaptureAction: ViewModifier {
+    let capture: (() -> Void)?
+    func body(content: Content) -> some View { if let capture { content.accessibilityAction(named: Text("Capture")) { capture() } } else { content } }
 }
 /// §5.1: "Play" only on a filled slot.
 private struct FourfoldScenePlayAction: ViewModifier {

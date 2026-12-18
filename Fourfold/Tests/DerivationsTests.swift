@@ -2510,10 +2510,10 @@ final class DerivationsTests: XCTestCase {
     // §1 → CARD BACKS §8: the MIX tab is retired (hidden, not deleted); FX is retired too (Paul, 2026-11-07) — the panel's tabs are MUTE, RATCH, CC, MUTE the default (the emitter VEL tab was removed 2026-12-17).
     func testSequencerTabsAreMuteThenRatchThenCCAndFXIsRetired() {
         XCTAssertEqual(EuclideousSeqTab.visible, [.lanes]); XCTAssertEqual(EuclideousSeqTab.default, .lanes)
-        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true), [.lanes, .ratch, .cc, .scenes])   // SCENES (2026-12-17): dev builds only, last
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true), [.lanes, .ratch, .cc, .scenes, .seq])   // SCENES (2026-12-17): dev builds only, last
         XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false), [.lanes, .ratch, .cc], "Compact")
         XCTAssertFalse(EuclideousSeqTab.visible(fxAvailable: true).contains(.mix), "no MIX tab any more"); XCTAssertFalse(EuclideousSeqTab.visible(fxAvailable: true).contains(.fx), "no FX tab any more")
-        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).map { $0.label }, ["MUTE", "RATCH", "CC", "SCENES"])   // MUTE TAB ferry (2026-11-02): LANES → MUTE
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).map { $0.label }, ["MUTE", "RATCH", "CC", "SCENES", "SEQ"])   // MUTE TAB ferry (2026-11-02): LANES → MUTE
         XCTAssertFalse(EuclideousSeqTab.allCases.map { $0.label }.contains("VEL"), "the emitter VEL tab is gone (Paul 2026-12-17) — per-lane VELOCITY replaces it")
         XCTAssertEqual(euclideousSeqTabWidth(count: 2, contentWidth: 401), 198.5, accuracy: 1e-9, "two tabs at the reference panel")
         XCTAssertEqual(euclideousSeqTabWidth(count: 1, contentWidth: 401), 401)

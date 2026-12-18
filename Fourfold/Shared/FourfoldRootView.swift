@@ -402,7 +402,7 @@ struct FourfoldRootView: View {
                                                sceneTab: m.sceneTab, onSceneTap: { sceneTap($0) }, onSceneCapture: { sceneCapture($0) }, onSceneSwitch: { sceneSetSwitch($0) },
                                                onScenePlayheads: { sceneSetPlayheads($0) }, onSceneRevert: { sceneSetRevert($0) },
                                                onScenesPaused: { m.scenePaused = $0; au?.setScenePaused($0, seq: m.seqPaused) },
-                                               onSeqPaused: { m.seqPaused = $0; au?.setScenePaused(m.scenePaused, seq: $0) }, onSeqOn: { seqSetOn($0) }, onSeqTest: { seqTest() },
+                                               onSeqPaused: { m.seqPaused = $0; au?.setScenePaused(m.scenePaused, seq: $0) }, onSeqOn: { seqSetOn($0) }, onSeqTest: { seqTest() }, seqTab: m.seqTab, onSeq: { seqAction($0) },
                                                onEdit: { mutate in
                                                    applyLandedLockSnaps()   // LANE LOCK: an edit after a snap lands on L
                                                    var lines = euclideousLines
@@ -1247,6 +1247,7 @@ struct FourfoldRootView: View {
         let chords = au.uiSceneChords(); if chords != m.sceneChords { m.sceneChords = chords }
         _ = sceneHoldNow()
         let q = au.sceneQueued; if m.sceneTab.queued != q { m.sceneTab.queued = q }
+        let s = au.uiSeqTab(); if s != m.seqTab { m.seqTab = s }                    // SEQ ferry 2: the playing box and a waiting jump move with the host, not with the document
     }
     /// A landing the audio unit has made and the page has not followed yet: do it now, before anything reads or records the page.
     func applyLandedScene() {
@@ -1297,6 +1298,7 @@ struct FourfoldRootView: View {
         guard let au else { return }
         var t = au.uiSceneTab(); t.queued = au.sceneQueued
         if t != m.sceneTab { m.sceneTab = t }
+        let s = au.uiSeqTab(); if s != m.seqTab { m.seqTab = s }
     }
     func sceneTap(_ slot: Int) {
         guard fourfoldScenesEnabled, let au, !m.scenePaused, au.uiScene(slot) != nil else { return }   // §2.2: an empty slot does nothing
@@ -1327,6 +1329,27 @@ struct FourfoldRootView: View {
         sceneRecordStep()
         au.editDocument { $0.fourfoldSeqBoxes = fourfoldSeqTestBoxes(filled: $0.fourfoldSeqFilled) }
         au.seqSetOn(true)
+        m.gestures.historyMoved(); m.checkpoint.historyMoved()
+        refreshSceneTab()
+    }
+    /// SEQ ferry 2: everything the SEQ tab asks for.
+    func seqAction(_ a: FourfoldSeqAction) {
+        switch a {
+        case .run(let on): seqSetOn(on)                                               // §1.7: not an undo step
+        case .bars(let b): seqEdit(.bars(box: b))
+        case .next(let b, let t): seqEdit(.next(box: b, tapped: t))
+        case .clear(let b): seqEdit(.clear(box: b))
+        case .jump, .pickerOpen, .pickerLeave, .pickerTap: break
+        }
+    }
+    /// §2.6: one edit to the boxes is one undo step (none when it changes nothing).
+    func seqEdit(_ e: FourfoldSeqEdit) {
+        guard fourfoldScenesEnabled, let au else { return }
+        applyLandedScene()
+        var boxes = au.uiSeqBoxes()
+        guard fourfoldSeqApply(e, to: &boxes) else { return }
+        sceneRecordStep()
+        au.editDocument { $0.fourfoldSeqBoxes = boxes.isEmpty ? nil : boxes }
         m.gestures.historyMoved(); m.checkpoint.historyMoved()
         refreshSceneTab()
     }
@@ -1532,6 +1555,7 @@ final class FourfoldModel: ObservableObject {
     var gestures = EuclideousEditGestures()
     // SCENES (2026-12-17): only `sceneTab`, `sceneStartBeat` and `sceneChords` are drawn from, so only they publish.
     @Published var sceneTab = FourfoldSceneTabState()
+    @Published var seqTab = FourfoldSeqTabState()
     @Published var sceneStartBeat = 0.0
     @Published var sceneChords = FourfoldChordOrigins.zero
     var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, seqPaused = false, sceneCommitting = false, scenePageLoaded = false, sceneEpoch: UInt32 = 0

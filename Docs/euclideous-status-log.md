@@ -14273,3 +14273,15 @@ Left as they are (recorded in pending tasks): a seek or play start in the last i
 the box comes round (ferry 2's display must show what sounds).
 Proofs: `run.sh --seq` 45 of 45 (new: late taps at 90 ms and 30 ms before a line, stop under a waiting tap, a stopped tap standing until play, CARRY chords, 200 one-bar box changes each on its line with no note left on).
 Full suite 3,332 passed, 0 failed. `FourfoldScenesUITests` 8 of 8 (iPad Pro 11-inch M5 simulator). Golden identical to the checked-in file. Release `--alloc` PASS (103 documents, 0 allocations). Signed Debug build installed on EchoPad.
+
+## 2026-12-18 — SEQ ferry 2, slice 2: the SEQ tab and its boxes (DEV builds)
+
+Ferry `Docs/ferry-seq-tab.md`, findings and plan `Docs/ferry-seq-tab-findings.md`. A fifth panel tab, SEQ (`EuclideousSeqTab.seq`, after SCENES; never in Compact — `isSceneTab`).
+- `Engine/SeqPanelLayout.swift` (new, pure): `FourfoldSeqTabState` (the one value the tab draws), `FourfoldSeqLayout` (the boxes ARE the SCENES slots; top row run 42 · scene · bars · next · clear 30; the in-box map, small
+  thumbnail and bars; floors as flags), `FourfoldSeqSelection.tap` (select / jump / next target), `fourfoldSeqProgress` (the playing box's bar, from the walk's own position), `FourfoldSeqAX`.
+- `UI/SeqPanelViews.swift` (new): paints it. `FourfoldSceneSlotView` is now shared (capture optional, a ring) for slice 4's picker.
+- Edits (`FourfoldSeq.swift`): `fourfoldSeqApply(.bars / .next / .clear / .scene)`; the page's `seqEdit` makes each ONE undo step. The run button is `seqSetOn` (no undo step). The page gets one value and one callback (`seqTab`, `onSeq`).
+- Built in this slice beyond the ferry's slice 2: bars, next and clear (the ferry's slice 3 keeps the waiting jump).
+- **Reported (§1.3):** at the landscape panel's real width (380.7 pt, not 390) a box is 85.4 pt wide and "16" starts 1.3 pt after the small thumbnail; "BAR" fits everywhere. No floor flags at any FULL size.
+- Proofs: `FourfoldSeqTabTests` 5 (ferry test 1 and the pure halves of 3, 4, 8); app test `testTheSeqTabShowsAndEditsTheBoxes` (bars, next → HOLD, clear, undo of each, run) on the iPad Pro 11 simulator; full suite 3,332 passed before the
+  new class was added to the project, then the class alone 5 of 5. No render-path change. Signed Debug build on EchoPad.

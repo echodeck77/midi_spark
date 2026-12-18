@@ -150,5 +150,36 @@ final class FourfoldScenesUITests: XCTestCase {
         probe(app, ["owed=0", "agree=1", "box=1", steps], "the page, the document and the sound agree, and the edit a box start took away is no undo step")
         XCTAssertEqual(value(riff(app, 2)), lane2, "the box start took the edit away")
     }
+    private func el(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    /// Cog → scroll → SEQ TEST → BUILD → close: one box per filled slot, SEQ on.
+    private func buildTestSequence(_ app: XCUIApplication) {
+        need(app.buttons["Settings"].firstMatch, "the settings button").tap()
+        func block(_ label: String) -> XCUIElement {
+            let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+            for i in 0..<all.count where all.element(boundBy: i).isHittable { return all.element(boundBy: i) }
+            return all.firstMatch
+        }
+        block("Touch marks").swipeUp()
+        need(block("Build test sequence"), "the SEQ TEST block").tap()
+        app.buttons["Settings"].firstMatch.tap()
+    }
+    /// SEQ ferry 2 §1, §2.3–§2.6: the SEQ tab shows the boxes; bars, next and clear each change the selected box in one undo step; the run button is the switch.
+    func testTheSeqTabShowsAndEditsTheBoxes() {
+        let app = openWithTwoScenes()
+        buildTestSequence(app)
+        need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
+        let box1 = need(el(app, "seq.box.1"), "box 1"), run = need(el(app, "seq.run"), "the run button")
+        XCTAssertEqual(value(run), "on")
+        XCTAssertTrue(value(box1).hasPrefix("scene 1, 4 bars, then step 2"), value(box1)); XCTAssertEqual(value(el(app, "seq.box.3")), "empty")
+        run.tap(); XCTAssertEqual(value(run), "off")
+        box1.tap(); XCTAssertTrue(value(box1).contains("selected"), value(box1))
+        shot(app, "seq-tab")
+        el(app, "seq.bars").tap(); XCTAssertTrue(value(box1).hasPrefix("scene 1, 8 bars"), value(box1))
+        el(app, "seq.next").tap(); box1.tap(); XCTAssertTrue(value(box1).contains("then hold"), value(box1))
+        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3); XCTAssertTrue(value(box1).contains("8 bars, then step 2"), "undo takes back one edit: \(value(box1))")
+        el(app, "seq.clear").tap(); XCTAssertTrue(value(box1).hasPrefix("empty"), value(box1))
+        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3); XCTAssertTrue(value(box1).hasPrefix("scene 1, 8 bars"), value(box1))
+        probe(app, ["agree=1", "box=1"], "the page and the document agree")
+    }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }

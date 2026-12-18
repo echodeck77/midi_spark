@@ -185,7 +185,11 @@ func fourfoldSceneHeld(touches: Int, performance: Int) -> Bool { touches > max(0
 // MARK: - §4.2 the tab list, and the tab Compact falls back to
 
 /// The tab a layout without SCENES shows when SCENES was selected.
-func fourfoldSceneFallbackTab(previous: EuclideousSeqTab) -> EuclideousSeqTab { previous == .scenes ? .default : previous }
+func fourfoldSceneFallbackTab(previous: EuclideousSeqTab) -> EuclideousSeqTab { previous.isSceneTab ? .default : previous }
+extension EuclideousSeqTab {
+    /// SCENES and SEQ (ferry 2 §1.1): the dev tabs Compact never shows.
+    var isSceneTab: Bool { self == .scenes || self == .seq }
+}
 
 // MARK: - §5 VoiceOver
 

@@ -537,6 +537,14 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     func uiSeqOn() -> Bool { document.fourfoldSeqOnResolved }
     func uiSeqBoxes() -> FourfoldSeqBoxes { document.fourfoldSeqBoxesResolved }
+    /// SEQ ferry 2: everything the SEQ tab draws, in one value.
+    func uiSeqTab() -> FourfoldSeqTabState {
+        var t = FourfoldSeqTabState(document: document)
+        let nd = kernelDiagnostics(), live = t.on && nd.playing && !seqPaused
+        t.playing = live ? uiSeqPosition() : nil
+        t.canJump = live
+        return t
+    }
     /// The box playing now (nil: SEQ off, nothing playable, or before its first line).
     func uiSeqPosition() -> FourfoldSeqWalk.Position? { let nd = kernelDiagnostics(); return document.fourfoldSeqOnResolved ? seqWalk?.at(bar: fourfoldSeqBar(beat: nd.beat, barBeats: sceneClock(nd).barBeats)) : nil }
     /// The landing the sequence needs now, with the walk kept in step: the plain origin after every stop, loop and seek (§3.3); an edit to the boxes or the slots keeps the box that is playing (§3.4).
