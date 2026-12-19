@@ -1013,6 +1013,7 @@ struct FourfoldRootView: View {
     }
     /// A preset load is undoable AND replaces the lanes' PLAY/STOP (UNDO-5): its step carries the flags it has to put back.
     func euclideousRecordPresetUndo() {
+        previewEndForLoad()            // review 2026-12-19: a preset loaded during a preview
         var s = euclideousSnapshot()
         s.presetPlay = euclideousPlayFlags(of: euclideousLines)
         s.sceneStep = au?.sceneStep(preset: true)   // SCENES §1.6: a preset replaces the sixteen slots and their settings
@@ -1116,7 +1117,7 @@ struct FourfoldRootView: View {
     func euclideousUndoAction() {
         applyLandedScene()
         var current = euclideousSnapshot()
-        if let st = euclideousUndo.past.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil) }   // SCENES: ↷ puts the slots and the active scene back too
+        if let st = euclideousUndo.past.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil); current.sceneStep?.boxesOnly = st.boxesOnly }   // SCENES: ↷ puts the slots and the active scene back too (a box edit: the boxes only)
         if euclideousUndo.past.last?.presetPlay != nil { current.presetPlay = euclideousPlayFlags(of: euclideousLines) }   // ↷ must be able to put the preset's flags back
         guard let prev = euclideousUndo.undo(current: current) else { return }
         euclideousApply(prev)
@@ -1124,7 +1125,7 @@ struct FourfoldRootView: View {
     func euclideousRedoAction() {
         applyLandedScene()
         var current = euclideousSnapshot()
-        if let st = euclideousUndo.future.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil) }
+        if let st = euclideousUndo.future.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil); current.sceneStep?.boxesOnly = st.boxesOnly }
         if euclideousUndo.future.last?.presetPlay != nil { current.presetPlay = euclideousPlayFlags(of: euclideousLines) }
         guard let next = euclideousUndo.redo(current: current) else { return }
         euclideousApply(next)
@@ -1250,7 +1251,7 @@ struct FourfoldRootView: View {
         _ = sceneHoldNow()
         let q = au.sceneQueued; if m.sceneTab.queued != q { m.sceneTab.queued = q }
         let s = au.uiSeqTab(); if s != m.seqTab { m.seqTab = s }                    // SEQ ferry 2: the playing box and a waiting jump move with the host, not with the document
-        if s.picker { if m.scenePaused { pickerLeave() } else { au.pickerKeepAlive() } }   // §3.6 (d): random and lock mode leave the picker; otherwise the page says it is still here
+        if s.picker { if m.scenePaused || !uiAppeared || !appActive { pickerLeave() } else { au.pickerKeepAlive() } }   // §3.6 (d): random and lock mode leave the picker; otherwise the page says it is still here
         previewHistoryBack()
     }
     /// A landing the audio unit has made and the page has not followed yet: do it now, before anything reads or records the page.
@@ -1270,7 +1271,14 @@ struct FourfoldRootView: View {
         var cur = euclideousSnapshot()
         for e in log {
             if e.kind == .load { var st = cur; st.sceneStep = e.before; euclideousUndo.record(st, coalesceKey: nil) }
-            else if e.kind == .preview || e.kind == .restore { }       // SEQ ferry 2 §3.9: no undo step, and the history is left alone
+            else if e.kind == .preview { }                             // SEQ ferry 2 §3.9: no undo step, and the history is left alone
+            else if e.kind == .restore {                               // the copy is back: the steps recorded while the preview showed stay, with the copy's scene inside them (review 2026-12-19)
+                if let b = m.previewBefore {
+                    euclideousUndo.rewrite(past: fourfoldPreviewHistory(before: b.past, now: euclideousUndo.past, current: cur, scene: e.fields, active: b.active), future: euclideousUndo.future)
+                    m.previewBefore = nil
+                }
+            }
+            else if e.kind == .revert, m.previewBefore != nil { }      // a revert of the PREVIEWED scene: the copy's return settles those steps
             else {
                 let h = fourfoldSceneRewriteHistory(past: euclideousUndo.past, future: euclideousUndo.future, current: cur, scene: e.fields)
                 euclideousUndo.rewrite(past: h.past, future: h.future)
@@ -1280,8 +1288,9 @@ struct FourfoldRootView: View {
         sceneAdopt()
     }
     /// §2.1 / §2.5: one undo step, marked so a revert never reaches past it.
-    private func sceneRecordStep(_ before: FourfoldSceneStep? = nil) {
+    private func sceneRecordStep(_ before: FourfoldSceneStep? = nil, boxesOnly: Bool = false) {
         var s = euclideousSnapshot(); s.sceneStep = before ?? au?.sceneStep(preset: false)
+        if boxesOnly { s.sceneStep?.boxesOnly = true }                 // review 2026-12-19: a box edit is no scene boundary — undoing it must never put an old scene back
         euclideousUndo.record(s, coalesceKey: nil)
     }
     /// The document has a scene in it: the page's mirrors follow in the same turn (a difference at the 4 Hz resync would clear the history), then one publish.
@@ -1331,7 +1340,7 @@ struct FourfoldRootView: View {
     func seqTest() {
         guard fourfoldScenesEnabled, let au else { return }
         applyLandedScene()
-        sceneRecordStep()
+        sceneRecordStep(boxesOnly: true)
         au.editDocument { $0.fourfoldSeqBoxes = fourfoldSeqTestBoxes(filled: $0.fourfoldSeqFilled) }
         au.seqSetOn(true)
         m.gestures.historyMoved(); m.checkpoint.historyMoved()
@@ -1354,7 +1363,7 @@ struct FourfoldRootView: View {
     private func pickerPreview(_ slot: Int) {
         guard fourfoldScenesEnabled, let au, !m.scenePaused, au.uiScene(slot) != nil else { return }
         applyLandedScene()
-        if m.previewHistory == nil { m.previewHistory = (euclideousUndo.past, euclideousUndo.future) }
+        if m.previewBefore == nil { m.previewBefore = (euclideousUndo.past, au.uiSceneTab().active) }
         au.previewTap(slot)
         applyLandedScene()                                         // stopped, it has loaded already
         refreshSceneTab()
@@ -1367,28 +1376,25 @@ struct FourfoldRootView: View {
         previewHistoryBack()
         refreshSceneTab()
     }
-    /// §3.3: the second tap. One undo step — recorded as the page WAS before the preview (the document a save holds), so undoing it never brings the previewed scene back.
+    /// §3.3: the second tap. One undo step — a box edit's, which carries the boxes and no scene (review 2026-12-19), so undoing it never brings the preview back.
     private func pickerSet(box: Int, slot: Int) {
-        guard fourfoldScenesEnabled, let au else { return }
-        applyLandedScene()
-        var boxes = au.uiSeqBoxes()
-        if fourfoldSeqApply(.scene(box: box, slot: slot), to: &boxes) {
-            if let h = m.previewHistory { euclideousUndo.rewrite(past: h.past, future: h.future) }
-            let saved = au.savedDocumentValue
-            var st = euclideousSnapshot().withSceneFields(FourfoldSceneFields(document: saved)); st.sceneStep = FourfoldSceneStep(document: saved, preset: false)
-            euclideousUndo.record(st, coalesceKey: nil)
-            au.editDocument { $0.fourfoldSeqBoxes = boxes }
-            if m.previewHistory != nil { m.previewHistory = (euclideousUndo.past, euclideousUndo.future) }
-            m.gestures.historyMoved(); m.checkpoint.historyMoved()
-        }
+        guard fourfoldScenesEnabled else { return }
+        seqEdit(.scene(box: box, slot: slot))
         pickerLeave()
     }
-    /// Once the preview is over (its copy back, or discarded for the sequence), the history is what it was when the first preview began — plus the box's own step, if one was set.
+    /// The preview is over with no copy landing back (the sequence took over, or the document was replaced): there is nothing to settle.
     private func previewHistoryBack() {
-        guard let au, let h = m.previewHistory, !au.previewActive else { return }
-        m.previewHistory = nil
-        euclideousUndo.rewrite(past: h.past, future: h.future)
-        m.gestures.historyMoved(); m.checkpoint.historyMoved()
+        guard let au, m.previewBefore != nil, !au.previewActive else { return }
+        m.previewBefore = nil
+    }
+    /// The page is about to replace the document (a preset load): a preview ends first, at once, so the load's undo step is what was there before it.
+    func previewEndForLoad() {
+        guard fourfoldScenesEnabled, let au, au.previewActive || m.seqTab.picker else { return }
+        applyLandedScene()
+        au.previewAbort()
+        applyLandedScene()
+        previewHistoryBack()
+        refreshSceneTab()
     }
     /// §2.6: one edit to the boxes is one undo step (none when it changes nothing).
     func seqEdit(_ e: FourfoldSeqEdit) {
@@ -1396,7 +1402,7 @@ struct FourfoldRootView: View {
         applyLandedScene()
         var boxes = au.uiSeqBoxes()
         guard fourfoldSeqApply(e, to: &boxes) else { return }
-        sceneRecordStep()
+        sceneRecordStep(boxesOnly: true)
         au.editDocument { $0.fourfoldSeqBoxes = boxes.isEmpty ? nil : boxes }
         m.gestures.historyMoved(); m.checkpoint.historyMoved()
         refreshSceneTab()
@@ -1607,7 +1613,7 @@ final class FourfoldModel: ObservableObject {
     @Published var sceneStartBeat = 0.0
     @Published var sceneChords = FourfoldChordOrigins.zero
     var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, seqPaused = false, sceneCommitting = false, scenePageLoaded = false, sceneEpoch: UInt32 = 0
-    var previewHistory: (past: [EuclideousUndoSnapshot], future: [EuclideousUndoSnapshot])? = nil   // SEQ ferry 2 §3.9: the history when the first preview began
+    var previewBefore: (past: [EuclideousUndoSnapshot], active: Int?)? = nil   // SEQ ferry 2 §3.9 / review 2026-12-19: the history and the active scene when the first preview began
     var sceneTouches = 0, sceneScrubs = 0, sceneAuditions = 0, sceneDrumHolds: [Int: Bool] = [:]
     var checkpoint = EuclideousCheckpoint()
     @Published var historyEpoch = 0

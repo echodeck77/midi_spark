@@ -250,6 +250,8 @@ struct FourfoldSceneStep: Equatable {
     /// Set on a preset load only: it replaces the three settings too (§1.6). A capture or a load leaves them as they are (§4.4).
     /// SEQ ferry 1 §2.4: the boxes, so an edit to them is an undo step (`fourfoldSeqOn` is not one).
     var seqBoxes: FourfoldSeqBoxes? = nil
+    /// Review 2026-12-19 — a BOX edit's step: undo puts the boxes back and nothing else, and a box start or a revert rewrites the history straight through it (it is not a scene boundary).
+    var boxesOnly = false
     var settings: Settings? = nil
     struct Settings: Equatable { var sw: FourfoldSceneSwitch?; var playheads: FourfoldScenePlayheads?; var revert: Int?; var seqOn: Bool? = nil }
 
@@ -259,6 +261,7 @@ struct FourfoldSceneStep: Equatable {
         if preset { settings = Settings(sw: d.fourfoldSceneSwitch, playheads: d.fourfoldScenePlayheads, revert: d.fourfoldSceneRevert, seqOn: d.fourfoldSeqOn) }
     }
     func apply(to d: inout PluginState) {
+        if boxesOnly { d.fourfoldSeqBoxes = seqBoxes; return }
         d.fourfoldScenes = bank.isEmpty ? nil : bank; d.fourfoldActiveScene = active; d.fourfoldSeqBoxes = seqBoxes
         d.defaultKitNotes = defaultKitNotes; d.defaultKitVel = defaultKitVel; d.defaultKitIsCustom = defaultKitIsCustom
         if let s = settings { d.fourfoldSceneSwitch = s.sw; d.fourfoldScenePlayheads = s.playheads; d.fourfoldSceneRevert = s.revert; d.fourfoldSeqOn = s.seqOn }
@@ -288,9 +291,10 @@ func fourfoldSceneRewriteHistory(past: [EuclideousUndoSnapshot], future: [Euclid
         var kept: [EuclideousUndoSnapshot] = []                      // nearest first
         var neighbour = current.withSceneFields(scene); neighbour.sceneStep = nil; neighbour.presetPlay = nil
         var i = side.count - 1
-        while i >= 0, side[i].sceneStep == nil, side[i].presetPlay == nil {
-            let bare = side[i].withSceneFields(scene)
-            if bare != neighbour { kept.append(bare) }
+        while i >= 0, side[i].sceneStep?.boxesOnly ?? true, side[i].presetPlay == nil {              // a box edit's step is no boundary: the scene inside it follows too
+            let step = side[i].withSceneFields(scene)
+            var bare = step; bare.sceneStep = nil
+            if step.sceneStep != nil || bare != neighbour { kept.append(step) }
             neighbour = bare
             i -= 1
         }
@@ -312,6 +316,27 @@ struct FourfoldScenePreview: Equatable {
     func restored(_ d: PluginState) -> PluginState { var o = d; fields.apply(to: &o); o.fourfoldActiveScene = active; return o }
     /// Nothing to put back: the document already is the copy (a preview that never landed).
     func isRestored(_ d: PluginState) -> Bool { d.fourfoldActiveScene == active && FourfoldSceneFields(document: d) == fields }
+}
+
+/// Review 2026-12-19 — when the picker's copy lands back. The steps recorded while the preview showed (`now` beyond what `before` held) STAY: each has the scene inside it put back to the copy's, and a
+/// marked step its active scene, so undoing one never brings the preview back; an unmarked one that then changes nothing is dropped (the edit it recorded went with the preview — Paul 2026-12-18).
+/// A capture, a box edit, a switch that is no scene field: each keeps its undo step. (`before` may have lost steps from its front to the history's cap.)
+func fourfoldPreviewHistory(before: [EuclideousUndoSnapshot], now: [EuclideousUndoSnapshot], current: EuclideousUndoSnapshot, scene: FourfoldSceneFields, active: Int?) -> [EuclideousUndoSnapshot] {
+    var dropped = 0
+    while dropped < before.count { let n = before.count - dropped; if n <= now.count, Array(before[dropped...]) == Array(now[..<n]) { break }; dropped += 1 }
+    let keep = before.count - dropped
+    var kept: [EuclideousUndoSnapshot] = []                          // nearest first
+    var neighbour = current.withSceneFields(scene); neighbour.sceneStep = nil; neighbour.presetPlay = nil
+    var i = now.count - 1
+    while i >= keep {
+        var step = now[i].withSceneFields(scene)
+        if step.sceneStep != nil, step.sceneStep?.boxesOnly != true { step.sceneStep?.active = active }
+        var bare = step; bare.sceneStep = nil; bare.presetPlay = nil
+        if step.sceneStep != nil || step.presetPlay != nil || bare != neighbour { kept.append(step) }
+        neighbour = bare
+        i -= 1
+    }
+    return Array(now[..<keep]) + kept.reversed()
 }
 
 // MARK: - SEQ ferry 1 §4.1: what landed while the page was not looking

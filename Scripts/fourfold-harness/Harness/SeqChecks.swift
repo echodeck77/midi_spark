@@ -210,13 +210,71 @@ extension Host {
         while beat < 12.5 { au.pickerKeepAlive(now: now); step() }
         check(active() == 3 && au.sceneLandedBeatNow == 8, "test 7: with a preview showing no box start lands (bar 3's and bar 4's lines pass) — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
         to(13); au.previewLeave(enabled: true); step(3)
-        check(!au.previewActive, "SEQ running: the copy is discarded on leaving")
+        check(au.previewActive, "SEQ running: the copy is kept until the sequence's box is in")
         to(16.5); step(10)
+        check(!au.previewActive, "…and discarded once it is")
         check(active() == 2 && au.sceneLandedBeatNow == 16 && au.uiSceneStartBeat() == 16, "…and the walk's box loads on the next bar line — active=\(String(describing: active())) at \(au.sceneLandedBeatNow) start=\(au.uiSceneStartBeat())")
         // test 10: a preset or session load during a preview
         to(17); au.pickerSetOpen(now: now); au.previewTap(0, enabled: true); step(3)
         au.resetToFreshInit(); pump(); step(3)
         check(!au.previewActive && !au.uiSeqTab().picker && au.savedDocumentValue == au.uiSceneDocument(), "a whole-document load during a preview: the picker closes and nothing of the copy is left")
+        // ── review 2026-12-19: a landing written down before the clock has crossed its line (the page settles early; a 2048-frame buffer) must not bring the old box back
+        fresh(); step(10); playing = true; step(6)
+        lines = []; last = au.sceneLandedToken()
+        var landedScenes: [Int] = []
+        while beat < 40.5 {
+            now += 0.0427; au.sceneSettle(enabled: true); au.sceneClockTick(now: now, enabled: true); pump(); render(2048)
+            if au.sceneLandedToken() != last { last = au.sceneLandedToken(); lines.append((au.sceneLandedBeatNow * 100).rounded() / 100) }
+        }
+        step(6)
+        check(lines == [8, 16, 24, 32, 40], "2048-frame buffers, landings written down early: each box start lands once, on its line — \(lines)")
+        to(41); au.seqJumpTap(0)
+        lines = []; last = au.sceneLandedToken()
+        while beat < 47.5 {
+            now += 0.0427; au.sceneSettle(enabled: true); au.sceneClockTick(now: now, enabled: true); pump(); render(2048)
+            if au.sceneLandedToken() != last { last = au.sceneLandedToken(); lines.append((au.sceneLandedBeatNow * 100).rounded() / 100); landedScenes.append(active() ?? -1) }
+        }
+        step(6)
+        check(lines == [44] && active() == 0, "…and a jump lands once, on its line, and stays — \(lines) active=\(String(describing: active()))")
+        func preview(_ slot: Int, until b: Double) { au.pickerSetOpen(now: now); au.previewTap(slot, enabled: true); while beat < b { au.pickerKeepAlive(now: now); step() } }
+        // a cancel inside the margin is too late; a cleared box drops its jump
+        fresh(); step(10); playing = true; step(6)
+        to(1); au.seqJumpTap(2); to(4 - 0.03 * tempo / 60); au.seqJumpTap(2)
+        to(4.5); step(10)
+        check(active() == 2 && au.sceneLandedBeatNow == 4 && au.uiSeqTab().playing?.box == 2, "a cancel 30 ms before a jump's line is too late: it lands once and the walk follows — active=\(String(describing: active())) at \(au.sceneLandedBeatNow)")
+        to(9); au.seqJumpTap(0); step(2); au.editDocument { var b = $0.fourfoldSeqBoxesResolved; b[0] = nil; $0.fourfoldSeqBoxes = b }; step(3)
+        check(au.uiSeqTab().jump == nil, "the waiting jump's box is cleared: the jump is dropped")
+        // SEQ on with nothing playable: leaving a preview brings the copy back (it was discarded, and the preview stayed for good)
+        fresh { b in b = FourfoldSeqBoxes() }; step(10); playing = true; step(6)
+        var kept = fieldsNow(), keptActive = active()
+        to(1); preview(0, until: 4.5)
+        check(active() == 0, "SEQ on, no playable box: the preview lands")
+        to(5); au.previewLeave(enabled: true); to(8.5); step(10)
+        check(active() == keptActive && fieldsNow() == kept && !au.previewActive, "…and leaving brings the copy back — active=\(String(describing: active()))")
+        // SEQ on and playable: the copy is kept until the box is in, so a save — or a stop — before then still has it
+        fresh(); step(10); playing = true; step(6)
+        kept = fieldsNow(); keptActive = active()
+        to(1); preview(3, until: 4.5)
+        to(5); au.previewLeave(enabled: true); step(2)
+        check(au.previewActive && FourfoldSceneFields(document: au.savedDocumentValue) == kept && au.savedDocumentValue.fourfoldActiveScene == keptActive, "SEQ on: in the bar before the sequence's box lands, a save still holds the copy")
+        playing = false; step(6)
+        check(active() == keptActive && fieldsNow() == kept && !au.previewActive, "…and a stop before then brings the copy back — active=\(String(describing: active()))")
+        // a real tap while the copy is on its way back: the copy comes back first, so the load's undo step is what was there before the preview
+        fresh { b in b = FourfoldSeqBoxes() }; au.seqSetOn(false); step(10); playing = true; step(6)
+        keptActive = active()
+        to(1); preview(0, until: 4.5)
+        _ = au.takeSceneLog()
+        to(5); au.previewLeave(enabled: true); step(2); au.sceneTap(1, enabled: true)
+        to(8.5); step(10)
+        let tapLog = au.takeSceneLog()
+        check(active() == 1 && !au.previewActive && tapLog.map { $0.kind } == [.restore, .load] && tapLog.last?.before?.active == keptActive, "a tap while the copy is on its way back: logged as the copy's return, then a load from it — \(tapLog.map { $0.kind }) before=\(String(describing: tapLog.last?.before?.active))")
+        to(9); preview(0, until: 12.5)
+        to(13); au.previewLeave(enabled: true); step(2); au.sceneTap(2, enabled: true); step(2); au.sceneTap(2, enabled: true)
+        to(20.5); step(10)
+        check(active() == 1 && !au.previewActive, "…and a tap that is called off: the copy still comes back — active=\(String(describing: active()))")
+        to(21); preview(0, until: 24.5)
+        au.previewAbort(enabled: true); step(1)
+        check(active() == 1 && !au.previewActive && !au.uiSeqTab().picker, "a preset load coming during a preview: the copy is back at once — active=\(String(describing: active()))")
         playing = false; step(20); capturing = false
         open = [:]
         for e in captured where e.cable >= 1 { let k = Int(e.cable) << 16 | Int(e.b0 & 0x0F) << 8 | Int(e.b1); if e.b0 & 0xF0 == 0x90 && e.b2 > 0 { open[k, default: 0] += 1 } else if e.b0 & 0xF0 == 0x80 || e.b0 & 0xF0 == 0x90 { open[k, default: 0] -= 1 } }

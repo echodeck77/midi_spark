@@ -122,7 +122,7 @@ final class FourfoldSeqTabTests: XCTestCase {
         // a jump onto the line where the walk's own next box starts takes that line
         XCTAssertEqual(fourfoldSeqNeed(walk: walk, done: done, beat: 13, barBeats: 4, running: true)?.box, 1)
         XCTAssertEqual(fourfoldSeqNeed(walk: walk, done: done, beat: 13, barBeats: 4, running: true, jump: tap(nil, 2, at: 13))?.box, 2)
-        XCTAssertNil(fourfoldSeqNeed(walk: walk, done: .none, beat: 13, barBeats: 4, running: false, jump: j)?.box == 2 ? 1 : nil, "stopped: the box at the host's position, never the jump")
+        XCTAssertEqual(fourfoldSeqNeed(walk: walk, done: .none, beat: 13, barBeats: 4, running: false, jump: j)?.box, 0, "stopped: the box at the host's position, never the jump")
     }
     // MARK: §3 the picker's copy (tests 6, 9, 10 — the pure halves; the audio unit's are in `run.sh --seq`)
     private func twoScenes() -> PluginState {
@@ -182,5 +182,73 @@ final class FourfoldSeqTabTests: XCTestCase {
         func add(_ k: FourfoldSceneDirector.Kind) { fourfoldSceneLog(&log, add: FourfoldSceneLanding(kind: k, before: nil, fields: f)) }
         add(.seq); add(.preview); add(.preview); add(.restore); add(.seq); add(.revert); add(.load); add(.preview)
         XCTAssertEqual(log.map { $0.kind }, [.seq, .restore, .revert, .load, .preview], "a preview never swallows a box start's rewrite, nor the other way round")
+    }
+    // MARK: review 2026-12-19
+    /// A landing written down before the clock has crossed its line (the clock reads the start of the last render window) is not a missed line: nothing is due, with or without a jump still held.
+    func testALandingAheadOfTheClockIsNotAMissedLine() {
+        let b = boxes([(0, 4, nil), (1, 4, nil), (2, 2, nil)]), filled = (0..<16).map { $0 < 4 }, walk = FourfoldSeqWalk(boxes: b, filled: filled)
+        XCTAssertNil(fourfoldSeqNeed(walk: walk, done: .box(1, startBar: 4), beat: 15.97, barBeats: 4, running: true), "box 2 is written down for bar 5; the clock still reads bar 4: box 1 is NOT due again")
+        XCTAssertNil(fourfoldSeqNeed(walk: walk, done: .box(1, startBar: 4), beat: 16.01, barBeats: 4, running: true), "…and once the clock is there, nothing is due either")
+        let j = fourfoldSeqJumpTap(waiting: nil, box: 2, boxes: b, filled: filled, beat: 5, barBeats: 4, marginBeats: 0.12)
+        XCTAssertNil(fourfoldSeqNeed(walk: walk, done: .box(2, startBar: 2), beat: 7.97, barBeats: 4, running: true, jump: j), "the same with a jump's landing")
+        XCTAssertEqual(fourfoldSeqNeed(walk: walk, done: .box(0, startBar: 0), beat: 17, barBeats: 4, running: true)?.late, true, "a line really missed is still caught up")
+        // a jump cannot be cancelled or replaced once its landing is on its way (inside the margin of its line, or past it)
+        XCTAssertEqual(fourfoldSeqJumpTap(waiting: j, box: 2, boxes: b, filled: filled, beat: 7.95, barBeats: 4, marginBeats: 0.12), j)
+        XCTAssertEqual(fourfoldSeqJumpTap(waiting: j, box: 1, boxes: b, filled: filled, beat: 7.95, barBeats: 4, marginBeats: 0.12), j)
+        XCTAssertEqual(fourfoldSeqJumpTap(waiting: j, box: 2, boxes: b, filled: filled, beat: 8.01, barBeats: 4, marginBeats: 0.12), j, "just past the line, before the clock has handed the walk over: not a cancel")
+        XCTAssertNil(fourfoldSeqJumpTap(waiting: j, box: 2, boxes: b, filled: filled, beat: 7.5, barBeats: 4, marginBeats: 0.12), "with time to spare it is")
+        // a jump whose box has been cleared is no jump
+        XCTAssertEqual(j?.startsOnItsOrigin, true)
+        var cleared = b; cleared[2] = nil
+        XCTAssertEqual(FourfoldSeqWalk(boxes: cleared, filled: filled, origin: j!.origin).startsOnItsOrigin, false)
+        XCTAssertEqual(FourfoldSeqWalk(boxes: FourfoldSeqBoxes(), filled: filled, origin: j!.origin).startsOnItsOrigin, false)
+    }
+    private func snap(_ d: PluginState, change: (inout EuclideousUndoSnapshot) -> Void = { _ in }) -> EuclideousUndoSnapshot {
+        var s = EuclideousUndoSnapshot(lines: d.euclideousLinesResolved, riff: d.euclideousRiffResolved, resetSpanBars: 0, keyRoot: d.euclideousKeyRootResolved, keyType: d.euclideousKeyTypeResolved,
+                               chordSets: d.euclideousChordSetsResolved, activeChordSet: d.activeChordSetResolved, noteSource: d.euclideousNoteSourceResolved, sourcePlan: d.euclideousSourcePlan,
+                               riffs: d.riffsResolved, activeRiff: d.activeRiffResolved, lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(),
+                               emitterRatchets: d.euclideousEmitterRatchetsResolved, emitterCCs: d.euclideousEmitterCCsResolved, outputMutes: d.euclideousOutputMutesResolved,
+                               riffPoly: d.riffPolyResolved, polyRiff: d.polyRiff, stackMaster: d.stackMasterResolved, gridChance: d.euclideousGridChanceResolved, gateGrid: d.gateGridResolved, minNoteMs: d.minNoteMsResolved,
+                               velocityGrid: d.velocityGridResolved, allChain: d.allChainResolved)
+        change(&s); return s
+    }
+    /// A box edit's undo step is no scene boundary: a box start rewrites the scene inside it, and undoing it puts back the boxes and nothing else.
+    func testABoxEditStepCarriesTheBoxesOnly() {
+        var d = twoScenes()                                                              // scene 2 active
+        var b = FourfoldSeqBoxes(); b[0] = FourfoldSeqBox(scene: 0); d.fourfoldSeqBoxes = b
+        var step = FourfoldSceneStep(document: d, preset: false); step.boxesOnly = true
+        var later = d; fourfoldLoadScene(0, in: &later); later.fourfoldSeqBoxes = nil     // the sequence has moved on to scene 1, and the boxes were edited
+        var back = later; step.apply(to: &back)
+        XCTAssertEqual(back.fourfoldSeqBoxes, b, "the boxes come back"); XCTAssertEqual(back.fourfoldActiveScene, later.fourfoldActiveScene, "…and the active scene is left alone"); XCTAssertEqual(back.fourfoldScenes, later.fourfoldScenes)
+        var whole = later; FourfoldSceneStep(document: d, preset: false).apply(to: &whole); XCTAssertEqual(whole.fourfoldActiveScene, d.fourfoldActiveScene, "a capture or load step still puts everything back")
+        // the history: [an edit] [a box edit] — then scene 1 lands as a box start
+        let scene1 = FourfoldSceneFields(document: later)
+        let edit = snap(d) { $0.keyRoot = ($0.keyRoot + 1) % 12 }, boxEdit = snap(d) { $0.sceneStep = step }
+        let h = fourfoldSceneRewriteHistory(past: [edit, boxEdit], future: [], current: snap(d), scene: scene1)
+        XCTAssertEqual(h.past.count, 1, "the edit the box start took away is gone; the box edit's step stays")
+        XCTAssertEqual(h.past.last?.sceneStep, step); XCTAssertEqual(h.past.last?.withSceneFields(scene1), h.past.last, "…holding the scene that sounds now, so undoing it changes no scene")
+        var capture = boxEdit; capture.sceneStep?.boxesOnly = false
+        XCTAssertEqual(fourfoldSceneRewriteHistory(past: [edit, capture], future: [], current: snap(d), scene: scene1).past, [edit, capture], "a capture's step is still a boundary: nothing behind it is touched")
+    }
+    /// When the picker's copy lands back, the steps recorded during the preview stay — with the copy's scene inside them — and only an edit to the previewed scene itself is dropped.
+    func testStepsRecordedDuringAPreviewSurviveIt() {
+        let d = twoScenes()                                                              // scene 2 active: the copy
+        let copy = FourfoldSceneFields(document: d)
+        var p = d; fourfoldLoadScene(0, in: &p)                                           // previewing scene 1
+        let old = snap(d) { $0.keyRoot = ($0.keyRoot + 2) % 12 }                           // a step from before the preview
+        let master = snap(p) { $0.riffMaster.toggle() }                                   // a header master, switched during the preview (no scene field): its step holds the page before the switch
+        let laneEdit = master                                                            // before that, an edit to the previewed scene's lanes: its step differs from the next only in the scene
+        var captureStep = snap(p); captureStep.sceneStep = FourfoldSceneStep(document: p, preset: false)   // a capture made during the preview
+        var boxStep = snap(p); boxStep.sceneStep = FourfoldSceneStep(document: p, preset: false); boxStep.sceneStep?.boxesOnly = true
+        var current = snap(p); current.riffMaster = master.riffMaster; current.riffMaster.toggle()
+        let out = fourfoldPreviewHistory(before: [old], now: [old, laneEdit, master, captureStep, boxStep], current: current, scene: copy, active: 1)
+        XCTAssertEqual(out.first, old, "what was there before is untouched")
+        XCTAssertEqual(out.count, 4, "the lane edit went with the preview; the master, the capture and the box edit keep their steps — \(out.count)")
+        XCTAssertTrue(out.dropFirst().allSatisfy { $0.withSceneFields(copy) == $0 }, "every step recorded during the preview holds the copy's scene: undoing one never brings the preview back")
+        XCTAssertEqual(out[1].riffMaster, master.riffMaster)
+        XCTAssertEqual(out[2].sceneStep?.active, 1, "the capture's step puts the COPY's active scene back, not the previewed one"); XCTAssertEqual(out[2].sceneStep?.bank, captureStep.sceneStep?.bank)
+        XCTAssertEqual(out[3].sceneStep?.boxesOnly, true)
+        XCTAssertEqual(fourfoldPreviewHistory(before: [old], now: [old], current: snap(p), scene: copy, active: 1), [old], "nothing recorded: nothing changes")
+        XCTAssertEqual(fourfoldPreviewHistory(before: [old, old], now: [old, master], current: current, scene: copy, active: 1).count, 2, "the history's cap dropped a step from the front: the tail is still found")
     }
 }

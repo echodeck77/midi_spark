@@ -211,3 +211,6 @@ required — the default one serves stale bundles). Extension bundle ID must be 
 - **Rules:** a preview is a real load into the document (the lanes show it) that is no undo step; the copy is taken at the first preview; SEQ loads are held while the copy exists; the page's history is put back when the preview
   is over. A box edit is one undo step; the run button and a jump are none.
 - **Proofs:** `FourfoldSeqTabTests`, `run.sh --seq` (67 checks), `FourfoldScenesUITests` (`testTheSeqTabShowsAndEditsTheBoxes`, `testAJumpWaitsForTheBarLine`, `testThePickerPreviewsAndSets`).
+- **After the review of 2026-12-19:** a landing written down ahead of the clock is "nothing due" (`fourfoldSeqNeed`); the picker's copy gives way to the sequence only when the walk has a box for the next bar
+  line, and is kept until that box is in (`seqCanTakeOver`, `previewForSeq`); the page's undo history is never replaced after a preview — `fourfoldPreviewHistory` settles the steps recorded during it; a box
+  edit's undo step is `FourfoldSceneStep.boxesOnly` (no scene boundary); a landing nobody holds is written down by `settleWithdrawn`.

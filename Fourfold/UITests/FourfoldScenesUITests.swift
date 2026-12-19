@@ -176,6 +176,8 @@ final class FourfoldScenesUITests: XCTestCase {
         box1.tap(); XCTAssertTrue(value(box1).contains("selected"), value(box1))
         shot(app, "seq-tab")
         el(app, "seq.bars").tap(); XCTAssertTrue(value(box1).hasPrefix("scene 1, 8 bars"), value(box1))
+        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3); XCTAssertTrue(value(box1).hasPrefix("scene 1, 4 bars"), "BARS is one undo step: \(value(box1))")
+        el(app, "seq.bars").tap(); XCTAssertTrue(value(box1).hasPrefix("scene 1, 8 bars"), value(box1))
         el(app, "seq.next").tap(); box1.tap(); XCTAssertTrue(value(box1).contains("then hold"), value(box1))
         app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3); XCTAssertTrue(value(box1).contains("8 bars, then step 2"), "undo takes back one edit: \(value(box1))")
         el(app, "seq.clear").tap(); XCTAssertTrue(value(box1).hasPrefix("empty"), value(box1))
@@ -193,7 +195,8 @@ final class FourfoldScenesUITests: XCTestCase {
             while Date() < end, !(value(e).contains(want) && (not.map { !value(e).contains($0) } ?? true)) { Thread.sleep(forTimeInterval: 0.05) }
             XCTAssertTrue(value(e).contains(want) && (not.map { !value(e).contains($0) } ?? true), "\(what): \(value(e))")
         }
-        until(box1, "playing", 20, "box 1 plays")
+        until(box2, "playing", 20, "box 2 plays")
+        until(box1, "playing", 12, "box 1 has just begun: its own change to box 2 is four bars (8 s) off")
         box2.tap(); box2.tap()
         until(box2, "jump waiting", 1.5, "the jump waits")
         XCTAssertTrue(value(box1).contains("playing"), "box 1 plays on until the line: \(value(box1))")
@@ -201,7 +204,7 @@ final class FourfoldScenesUITests: XCTestCase {
         XCTAssertFalse(value(box1).contains("playing"), value(box1))
         probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
     }
-    /// SEQ ferry 2 §3 (tests 6 and 8, with the page): a preview loads the scene and leaving puts everything back with no undo step; a second tap sets the box's scene in one undo step.
+    /// SEQ ferry 2 §3 (tests 6 and 8, with the page; playing, BAR, SEQ off, ONE preview — the other cases are in `run.sh --seq`): a preview loads the scene and leaving puts everything back with no undo step; a second tap sets the box's scene in one undo step.
     func testThePickerPreviewsAndSets() {
         let app = openWithTwoScenes()
         buildTestSequence(app)

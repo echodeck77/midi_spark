@@ -14331,3 +14331,30 @@ on the thumb: unchanged. One undo step per touch, a quick second touch continues
 `FourfoldRangeDragEndsUITests` (2, iPad Pro 11 simulator: full range then a tap moves MAX / LONG; MIN on the floor, a drag down moves MAX alone; a
 drag up still carries the range) — both FAIL on the old code (MAX stayed 127, LONG stayed NEXT) and pass now. Full suite 3345 passed, 0 failed.
 **Not proven (device):** the feel — the 6 pt wait before a band drag decides, and a band tap landing on lift.
+
+## 2026-12-19 — SEQ ferry 2: adversarial review before reuse (3 readers) and its fixes
+
+Paul 2026-12-19: review any code a later ferry reuses. SEQ v2 reuses the preview copy, its landing and the waiting jump, so three read-only reviewers went over `f52c05f7..bfec7538`. Sound: the walk for any
+1–64 bars (12.8 million checks in a scratch copy), stop / loop / seek while a preview or its return waits, REVERT against a preview, the one save path, Release gating. Six important bugs, all fixed:
+- **A box start could land three times** (new, old, new) when a landing was written down before the clock had crossed its line — the clock reads the START of the last render window. The page's early `sceneSettle`
+  (added by the ferry-1 review) made it reachable; REPRODUCED on the real audio unit at 2048-frame buffers (`run.sh --seq`: landings at 16, 16.06, 16.14). Fix: `fourfoldSeqNeed` — a `done` ahead of the clock means
+  nothing is due; and a jump's walk is handed over when its landing is written down (`sceneDo .commit`), not when the clock gets there.
+- **Leaving a preview with SEQ on, playing and nothing playable kept the preview for good.** `seqCanTakeOver`: the copy gives way to the sequence only if the walk has a box for the next bar line. And the copy is now
+  KEPT until that box is in (`previewForSeq`) — a save or a stop before then still has it.
+- **A preset or session load during a preview corrupted undo; any step recorded during a preview (a capture, a box edit, a header switch) was erased while its change stayed.** The page no longer replaces its
+  history when a preview ends. `fourfoldPreviewHistory` (pure): when the copy lands back, the steps recorded meanwhile STAY with the copy's scene inside them (and a marked step's active scene); only an edit to
+  the previewed scene itself is dropped. A preset load ends the preview first (`previewEndForLoad` → `FourfoldAudioUnit.previewAbort`); a whole-document load discards the copy BEFORE the document changes
+  (`previewDiscardForLoad` — a host save between the two held a hybrid).
+- **Undoing a box edit while the sequence played put a stale scene back.** `FourfoldSceneStep.boxesOnly`: a box edit's step (and SEQ TEST's) restores the boxes and nothing else, and
+  `fourfoldSceneRewriteHistory` passes straight through it.
+- **A hidden window kept a preview going.** The page's keep-alive stops when it is not on screen or the app is not active; the picker is left.
+Minor, fixed: a jump cannot be cancelled or replaced once its landing is on its way (the 60 ms margin, `fourfoldSeqJumpTap`); a jump whose box is cleared is dropped (`startsOnItsOrigin`); a real tap while the
+copy is on its way back is logged as the copy's return and then a load from it (undo goes to what was there before the preview), and a tap that is called off no longer strands the preview (the copy is sent
+again); a stage withdrawn in the instant the render thread lands it is written down (`settleWithdrawn` — the net ferry 1 removed); three app tests tightened (the jump test now proves the jump).
+**Changed rule (Paul agreed 2026-12-19):** "an edit made during a preview is thrown away" holds for scene fields; a capture, a box edit or a non-scene switch made during a preview keeps its undo step.
+Left open (pending tasks): locking a lane in the bar after leaving the picker takes the previewed lane; a time-signature change with a jump waiting fires it at once; the keep-alive after a main-thread stall of
+over a second.
+Proofs: `FourfoldSeqTabTests` 12 (new: a landing ahead of the clock; a box edit's step; steps recorded during a preview); `run.sh --seq` 79 of 79 (new: 2048-frame buffers with early settles for box starts and a
+jump; a late cancel; a cleared jump box; SEQ on with nothing playable; the copy kept until the box is in, through a save and a stop; a tap, and a called-off tap, while the copy is on its way back; `previewAbort`);
+all 11 `FourfoldScenesUITests`.
+Full suite 3,348 passed, 0 failed. Golden identical. Release `--alloc` PASS (103 documents, 0 allocations). Signed Debug build installed on EchoPad.
