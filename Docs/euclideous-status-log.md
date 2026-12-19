@@ -14358,3 +14358,34 @@ Proofs: `FourfoldSeqTabTests` 12 (new: a landing ahead of the clock; a box edit'
 jump; a late cancel; a cleared jump box; SEQ on with nothing playable; the copy kept until the box is in, through a save and a stop; a tap, and a called-off tap, while the copy is on its way back; `previewAbort`);
 all 11 `FourfoldScenesUITests`.
 Full suite 3,348 passed, 0 failed. Golden identical. Release `--alloc` PASS (103 documents, 0 allocations). Signed Debug build installed on EchoPad.
+## 2026-12-19 — SOUND FOLLOWS THE DOCUMENT: a restored session plays its own lanes with the window closed (branch `fix/restore-composes-chain`)
+Paul, in AUM: "I restored a session and it played. I listened for a few loops and when I opened the fourfold gui … the bass line kicked in from one
+of the lanes. Why didn't it load with the session?" **Cause:** the lanes, riff, locks and solo reach the render thread in the Euclideous cell's CHAIN,
+not from the document, and only the page composed that chain (`publish()`, from its mirrors). The host's `fullState` setter replaced the document and
+rebuilt the snapshot around whatever chain was last registered — none on a new instance (silence), or the one a page had composed for the new
+instance's default document (lanes A and B at their defaults, C and D silent). The page catches up only in its 4 Hz poll, which is frozen off screen,
+or when it appears. Key, chords, FX, mutes and channels are read from the document and were right throughout. The same gap, read from the code: a
+preset chosen in the host's own menu and a host-automated lane parameter (Play, Hits, Steps, Offset, Rate …) with the window closed; a saved latched
+solo (the live solo words are the page's); and a new instance whose window is never opened.
+**Fix (engine only, `FourfoldAudioUnit.swift`):** `composeOffPage(replaced:)` — the audio unit composes the chain from the document
+(`composeOwnChain`, SEQ ferry 1's) at the end of every road that writes the document without the page: the `fullState` setter,
+`replaceDocumentKeepingRig` (factory / NEW), `applyPresetDocument`, `resetToFreshInit`, `applyParamValue`, and once on main after `init` if nothing
+has composed by then. `replaced: true` also takes the latched solo from the new document, into the chain and the two live words (PART first). The
+page composes the same chain when it next runs. Nothing on the render thread changed.
+**Proofs:** `sh Scripts/fourfold-harness/run.sh --restore` (new, `Harness/RestoreChecks.swift`: the real audio unit, no page — a new instance, a
+restore into an instance with no chain, a restore behind a chain composed for the default document, a restored solo and its removal, a host
+parameter write off and on, a factory preset through `currentPreset`; each expectation counted in the same run from a page-style publish): 9 ok;
+on the old engine 8 of 9 FAIL (restored lanes `[0,0,0,0,0]` and `[66,25,41,0,0]` against `[156,33,41,25,57]`). `--seq` 79 ok. Release `--alloc`:
+103 documents, 0 allocations. iOS build green. Full suite: 3348 passed, 0 failed (all re-run after rebasing onto the SEQ ferry 2 review, `61e16ab2`;
+the golden is identical to the re-captured baseline there too).
+**The golden baselines changed for 15 of the 36 HARDENING documents (REEL replay, HOLD sustains, COMBO 01–10, 15–17) — a harness artefact, now
+gone, not a change of sound.** The "PART SOLO live" document's drive leaves the live solo words at "lane A's riff only", and nothing cleared them, so
+every document recorded after it played under that leftover solo (388 events again and again). `resetToFreshInit` now sets the live solo from the
+new document, so those documents play in full — what the corpus header already claimed ("every document starts from … fresh init
+(position-independent)"). Proof that nothing else moved: the OLD engine with one harness line added (`setEuclideousPartSoloLive(0);
+setEuclideousSoloLive(0)` after `resetToFreshInit`) gives hashes and event lists identical to the fixed engine's for all 139 golden lines and 132
+event files. The first 119 lines (default, every factory preset, POLY, the hardening documents up to PART SOLO live) and COMBO 11–14 are byte-identical to
+the old baseline. `golden.txt`, `golden-events/` and `golden-keep.txt` re-captured (`golden-keep` changes in the same 15 lines; its old-engine
+proof was not run separately).
+**Not proven (device):** AUM itself — the five checks in the device list. **Choices:** a new, never-opened instance now plays its starting session;
+a finger-held solo is dropped by a host restore or host preset; 8x8 State's frozen copy has the same gap, untouched.

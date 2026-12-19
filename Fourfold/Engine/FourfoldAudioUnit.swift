@@ -767,6 +767,18 @@ public class FourfoldAudioUnit: AUAudioUnit {
         stagingRenderScene = FourfoldCompose.scene(chain: chain)
         scheduleRebuild()
     }
+    /// SOUND FOLLOWS THE DOCUMENT (2026-12-19, Paul: a restored AUM session played the new instance's default lanes until the window was opened). The lanes reach the render thread in the chain, and only the page
+    /// composed it — so a document that arrived by any other road (a host session, a preset from the host's menu, a host parameter) was not heard until the page next ran: with the window closed, never.
+    /// Every such road now ends here. `replaced`: the whole document is new, so the latched solo is the new document's (nothing is under a finger in a document the page has not shown yet) — in the chain
+    /// and in the two live words, the PART word first as in `publishSoloLive`. The page composes the same chain when it catches up.
+    private func composeOffPage(replaced: Bool) {
+        if replaced {
+            let solo = euclideousSoloEffective(latched: document.euclideousSoloMaskResolved, held: 0), part = euclideousPartSoloEffective(latched: document.euclideousPartSoloMaskResolved, held: 0)
+            sceneChainLive.solo = solo; sceneChainLive.partSolo = part
+            kernel.setEuclideousPartSoloLive(part); kernel.setEuclideousSoloLive(solo)
+        }
+        composeOwnChain()
+    }
     private var sceneTimer: DispatchSourceTimer?
     /// For a host that ticks `sceneClockTick` itself (the harness's `--seq` checks): the audio unit's own clock stops.
     func stopSceneClock() { sceneTimer?.cancel(); sceneTimer = nil; sceneClockManual = true }
@@ -843,6 +855,11 @@ public class FourfoldAudioUnit: AUAudioUnit {
         _parameterTree = Self.buildParameterTree(paramDefs)   // HOST PARAMETERS (slice 2): the 70-param tree from the pure table
         wireParameterTree()
         refreshParamCache()                                   // seed the off-main-safe read cache from the fresh document
+        // SOUND FOLLOWS THE DOCUMENT (2026-12-19): a new instance whose window is never opened sounds its document too. On main (this initialiser may run on any thread); skipped when a restore or the page has composed by then.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.buildEphemeralMachines.isEmpty else { return }
+            self.composeOffPage(replaced: true)
+        }
     }
 
     public override var inputBusses: AUAudioUnitBusArray { _inputBusses }
@@ -924,6 +941,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let def = paramByAddress[UInt64(address)] else { return }
         editDocument { def.set(&$0, Float(value)) }
+        composeOffPage(replaced: false)   // SOUND FOLLOWS THE DOCUMENT: a lane parameter the host automates (Play, Hits, Steps …) is heard with the window closed
     }
     /// MAIN THREAD: refresh the off-main-safe read cache from the current document (cache ONLY — no `param.value` write, so the observer never fires). Called from `editDocument`, so a page edit, a param edit and the init all keep the host's reads current.
     private func refreshParamCache() {
@@ -1011,7 +1029,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             $0.minNoteMs = keepMinNote
         }
         clearPendingBuild()   // K2: the new doc carries its own BUILD state — drop the outgoing session's stale pending
-        scheduleRebuild()
+        composeOffPage(replaced: true)   // SOUND FOLLOWS THE DOCUMENT: a preset from the host's own menu sounds with the window closed (this republishes)
         syncParameterTreeToDocument()   // HOST PARAMETERS (slice 2): a wholesale load → the host sees the new values
     }
     /// PRESET NEW (Paul 2026-12-13): the browser's NEW row — the empty starting session a fresh instance opens with (`PluginState.makeInit()`,
@@ -1031,7 +1049,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         editDocument { $0 = PluginState.makeInit() }
         clearPendingBuild()
         currentPresetName = ""
-        scheduleRebuild()
+        composeOffPage(replaced: true)   // SOUND FOLLOWS THE DOCUMENT (this republishes)
         syncParameterTreeToDocument()   // HOST PARAMETERS (slice 2)
     }
     /// LOAD a factory preset (our browser). Applies it AND updates the host's current-preset selection.
@@ -1095,7 +1113,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         }
         clearPendingBuild()                  // K2: drop the outgoing session's stale BUILD pending (the preset carries its own)
         currentPresetName = PresetStore.sanitize(name)
-        scheduleRebuild()
+        composeOffPage(replaced: true)       // SOUND FOLLOWS THE DOCUMENT (this republishes)
         syncParameterTreeToDocument()        // HOST PARAMETERS (slice 2): a wholesale load → push the new values into the tree so the host sees them
     }
     private func presetNumber(for name: String) -> Int {
@@ -1288,7 +1306,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
                 self.unreadableHold = nil  // KEEP UNREADABLE STATE: a session that did load ends any earlier hold
                 self.clearPendingBuild()   // CR-10/K2: the loaded doc carries its OWN BUILD state (via consume*) — drop the outgoing session's stale pending so the next save doesn't re-encode it over the restored doc
                 self.kernel.flushVoices()  // audit B3: flush like every other load path — a mid-play host session restore must not strand the outgoing document's voices
-                self.scheduleRebuild()
+                self.composeOffPage(replaced: true)   // SOUND FOLLOWS THE DOCUMENT: the restored lanes sound with the window closed (this republishes)
                 self.syncParameterTreeToDocument()   // HOST PARAMETERS (slice 2): push the restored document's values into the tree (the base's own param restore is skipped above)
             }
             onMain(applyRestoredDocument)

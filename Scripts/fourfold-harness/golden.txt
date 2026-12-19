@@ -117,23 +117,23 @@ GOLDEN HARDENING MIX routing: events=3644 hash=8246558856e2394d
 GOLDEN HARDENING HARMONY grids: events=3256 hash=4b81546323296a35
 GOLDEN HARDENING SCRUB ribbons: events=1032 hash=4f7ed54b2d47fd69
 GOLDEN HARDENING PART SOLO live: events=620 hash=e45551cc1fe68bc3
-GOLDEN HARDENING REEL replay: events=550 hash=3588c0689618e62
-GOLDEN HARDENING HOLD sustains: events=388 hash=2dd11a6fec91df0b
-GOLDEN HARDENING COMBO 01 fill ratchet mute shared output: events=504 hash=a682c77a001235a5
-GOLDEN HARDENING COMBO 02 resets canon root: events=588 hash=e0861905d30447eb
-GOLDEN HARDENING COMBO 03 alt part solo routed nowhere: events=388 hash=2563eba88e1b967
-GOLDEN HARDENING COMBO 04 cc ratchet channels: events=6296 hash=31a8cea85e1f0059
-GOLDEN HARDENING COMBO 05 stack chains ring tie: events=244 hash=9e50885e9335b269
-GOLDEN HARDENING COMBO 06 grids pick key replace: events=388 hash=d994526d20cb007f
-GOLDEN HARDENING COMBO 07 poly stored document: events=224 hash=64ea37e9b7a78dc1
-GOLDEN HARDENING COMBO 08 one step zero hits full hits: events=516 hash=7401adcdbce8cc23
-GOLDEN HARDENING COMBO 09 maximum lengths: events=12288 hash=ee0d65a3302986ab
-GOLDEN HARDENING COMBO 10 all lanes one output: events=388 hash=61bb2c705b42056b
+GOLDEN HARDENING REEL replay: events=1196 hash=374fba971e2efd94
+GOLDEN HARDENING HOLD sustains: events=1032 hash=6230b8303a9eb959
+GOLDEN HARDENING COMBO 01 fill ratchet mute shared output: events=1472 hash=78d9c4e12bf1692b
+GOLDEN HARDENING COMBO 02 resets canon root: events=3700 hash=a7e754da50fb43df
+GOLDEN HARDENING COMBO 03 alt part solo routed nowhere: events=2228 hash=27af11b86febf1fd
+GOLDEN HARDENING COMBO 04 cc ratchet channels: events=10112 hash=9e29fc98ac6d39ef
+GOLDEN HARDENING COMBO 05 stack chains ring tie: events=5864 hash=a7e4973d5cdeaef
+GOLDEN HARDENING COMBO 06 grids pick key replace: events=3256 hash=3934b4ce45bbfeb5
+GOLDEN HARDENING COMBO 07 poly stored document: events=1864 hash=f06b4bc0598eca37
+GOLDEN HARDENING COMBO 08 one step zero hits full hits: events=4620 hash=aa3ca34a4c1d56e7
+GOLDEN HARDENING COMBO 09 maximum lengths: events=163328 hash=5be1607a94354b7f
+GOLDEN HARDENING COMBO 10 all lanes one output: events=3256 hash=7db6393010dffba7
 GOLDEN HARDENING COMBO 11 no outputs: events=0 hash=cbf29ce484222325
 GOLDEN HARDENING COMBO 12 every source off: events=0 hash=cbf29ce484222325
 GOLDEN HARDENING COMBO 13 empty riff nothing lit: events=0 hash=cbf29ce484222325
 GOLDEN HARDENING COMBO 14 masters off part solo: events=0 hash=cbf29ce484222325
-GOLDEN HARDENING COMBO 15 locked lanes scrubbed: events=388 hash=b058ab5c8cdc8e0b
-GOLDEN HARDENING COMBO 16 ratchet cc fill alt: events=4154 hash=96c44f5085894cdd
-GOLDEN HARDENING COMBO 17 tempo dense flood: events=65552 hash=a9590bf47118aa8d
-GOLDEN HARDENING ALL: documents=36 events=155068 hash=9c6f7217b6a932c2
+GOLDEN HARDENING COMBO 15 locked lanes scrubbed: events=3256 hash=c5119b40c89ee52d
+GOLDEN HARDENING COMBO 16 ratchet cc fill alt: events=7694 hash=213b4ba63fe5521f
+GOLDEN HARDENING COMBO 17 tempo dense flood: events=262208 hash=c747cb82aa4c107d
+GOLDEN HARDENING ALL: documents=36 events=537298 hash=9c8d973478310cf6

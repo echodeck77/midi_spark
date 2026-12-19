@@ -30,6 +30,10 @@ tests, docs or refactors.
 - Fixed: the VELOCITY and GATE sliders at their ends. With MIN at 1 and MAX at 127 (or GATE's shortest to longest) a touch did nothing; it now
   moves the slider. With one end at its limit, a drag toward that end moves the slider (dragging the other way still moves the whole range), and a
   tap inside the shaded range moves the slider when you lift. (device check owed)
+- Fixed: a session restored by the host (AUM, Logic) plays its own lanes straight away. It used to play the lanes of an empty new session — or
+  nothing — until the plug-in window was opened. The same for a preset chosen in the host's own preset menu and for a lane parameter the host
+  automates (Play, Hits, Steps, Offset, Rate …) while the window is closed, and a saved solo now comes back with the session. A new instance
+  whose window has never been opened now plays its starting session too. (device check owed)
 
 ## 0.3.0 (12) — 2026-12-16, cut from `release/0.3.0-12` (main + the 13-inch layout + the preset rename + the 41 presets); installed on Paul's iPad Pro 11 the same day: "It's all good"
 - 41 new factory presets (28 melodic, 13 drum), each named for the control it shows off; the list is now 63. (device check owed: none has been heard)

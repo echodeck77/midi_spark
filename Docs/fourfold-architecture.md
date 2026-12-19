@@ -10,6 +10,11 @@ Detail and history: the archive and the status log.
 - **Pipeline.** The Euclideous row is composed by `FourfoldCompose` (one `.euclid` cell) and runs
   through the ordinary Router/Kernel/SnapshotBox path. `Router.runEuclidLine` is the per-lane engine;
   `Derivations.swift` holds the Foundation-only pure functions both the Router and every display call.
+  **The lanes, riff, locks and solo reach the render thread in that cell's chain, not from the document** — so whoever changes the
+  document must compose the chain. The page does it in `publish()`; a document that arrives by any other road (a new instance, the host's
+  `fullState`, a preset, `resetToFreshInit`, a host parameter write, a scene landing) is composed by the audio unit in
+  `FourfoldAudioUnit.composeOffPage` / `composeOwnChain` (SOUND FOLLOWS THE DOCUMENT, 2026-12-19). **A new road that writes the document
+  without the page must end in `composeOffPage`,** or it is silent until the window opens. Proof: `sh Scripts/fourfold-harness/run.sh --restore`.
 - **Session mode (DRUM | MELODIC, branch `feature/drum-header-mode`).** One header switch writes every lane
   (`euclideousSetSessionMode`); `euclideousSessionIsDrum` (lane 1) decides the VELOCITY/KIT names and the masters. The
   engine still reads each lane's `laneMode`. Proof: `DrumKitTests.testSessionModeSwitch`.

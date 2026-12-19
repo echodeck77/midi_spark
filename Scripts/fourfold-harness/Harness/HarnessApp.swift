@@ -768,7 +768,7 @@ struct Switcher: View {
     @State var showReel = false
     var body: some View {
         Group {
-            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") {
+            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") {
                 Color.black         // golden mode: NO page — its 4 Hz poll edits the document (restart-chain pinning) and would race the steps below
             } else if showReel {
                 GeometryReader { geo in FourfoldReelBrowser(au: host.au, size: geo.size, playing: true, tempo: 120, onClose: { showReel = false }) }
@@ -786,6 +786,7 @@ struct Switcher: View {
         if CommandLine.arguments.contains("--golden") { DispatchQueue.main.async { host.golden() }; return }
         if CommandLine.arguments.contains("--alloc") { DispatchQueue.main.async { host.allocAudit() }; return }
         if CommandLine.arguments.contains("--seq") { DispatchQueue.main.async { host.seqChecks() }; return }
+        if CommandLine.arguments.contains("--restore") { DispatchQueue.main.async { host.restoreChecks() }; return }
         host.start(); fputs("HOST started\n", stderr)
     }
     var body: some Scene { WindowGroup { Switcher() } }
