@@ -45,14 +45,14 @@ final class FourfoldSeqTests: XCTestCase {
         for trial in 0..<500 {
             var b = FourfoldSeqBoxes(), filled = [Bool](repeating: false, count: 16)
             for i in 0..<16 { filled[i] = r(4) > 0 }
-            for i in 0..<16 where r(5) > 0 { b[i] = FourfoldSeqBox(scene: r(16), bars: fourfoldSeqBarValues[r(5)], next: r(3) == 0 ? r(16) : nil) }
+            for i in 0..<16 where r(5) > 0 { b[i] = FourfoldSeqBox(scene: r(16), bars: 1 + r(fourfoldSeqBarsMax), next: r(3) == 0 ? r(16) : nil) }                // v2 §1.1: any whole number 1–64
             let origin = FourfoldSeqOrigin(box: r(16), bar: r(40))
             let w = FourfoldSeqWalk(boxes: b, filled: filled, origin: origin)
             // the slow way: step one bar at a time
             func playable(_ i: Int) -> FourfoldSeqBox? { b[i].flatMap { filled[$0.scene] ? $0 : nil } }
             func resolve(_ i: Int) -> Int? { (0..<16).map { (i + $0) % 16 }.first { playable($0) != nil } }
             var cur = resolve(origin.box), left = cur.flatMap { playable($0)?.bars } ?? 0, started = origin.bar
-            for bar in 0..<2000 {
+            for bar in 0..<3000 {                                                   // the longest cycle is 16 × 64 = 1,024 bars
                 guard bar >= origin.bar, let c = cur, let box = playable(c) else { XCTAssertNil(w.at(bar: bar), "trial \(trial) bar \(bar)"); continue }
                 let got = w.at(bar: bar)
                 XCTAssertEqual(got?.box, c, "trial \(trial) bar \(bar)"); XCTAssertEqual(got?.startBar, started, "trial \(trial) bar \(bar)"); XCTAssertEqual(got?.scene, box.scene)
@@ -75,7 +75,8 @@ final class FourfoldSeqTests: XCTestCase {
         XCTAssertEqual(try enc.encode(back), data, "written back unchanged")
         let plain = try JSONDecoder().decode(PluginState.self, from: try JSONEncoder().encode(PluginState.makeInit()))
         XCTAssertNil(plain.fourfoldSeqBoxes); XCTAssertNil(plain.fourfoldSeqOn); XCTAssertFalse(plain.fourfoldSeqOnResolved); XCTAssertTrue(plain.fourfoldSeqBoxesResolved.isEmpty)
-        let odd = try JSONDecoder().decode(FourfoldSeqBoxes.self, from: Data(#"[{"scene":2,"bars":3,"next":99},{"scene":40},"x",{},{"scene":1,"bars":16,"next":0}]"#.utf8))
+        let odd = try JSONDecoder().decode(FourfoldSeqBoxes.self, from: Data(#"[{"scene":2,"bars":99,"next":99},{"scene":40},"x",{},{"scene":1,"bars":16,"next":0},{"scene":3,"bars":3}]"#.utf8))
+        XCTAssertEqual(odd[5], FourfoldSeqBox(scene: 3, bars: 3, next: nil), "v2 §1.1: any whole number 1–64")
         XCTAssertEqual(odd[0], FourfoldSeqBox(scene: 2, bars: 4, next: nil)); XCTAssertNil(odd[1]); XCTAssertNil(odd[2]); XCTAssertNil(odd[3]); XCTAssertEqual(odd[4], FourfoldSeqBox(scene: 1, bars: 16, next: 0)); XCTAssertNil(odd[15])
     }
     /// Test 8: SEQ turned on at bar 21.5 gives box 1 from bar 22; the plain walk is box 1 on bar 0.

@@ -513,34 +513,96 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// The document was replaced whole (a preset, a host session): no prepared or playing landing belongs to it. `sceneEpoch` tells the page to drop its queue; a host PARAMETER write is no such thing and leaves it.
     private(set) var sceneEpoch: UInt32 = 0
     private func resetSceneRuntime() {
-        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); seqWalk = nil; seqDone = .none; seqJump = nil; scenePreview = nil; previewForSeq = false; scenePicker = false; sceneEpoch &+= 1   // ferry 2 §3.7: the copy is discarded and the picker closes
+        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); seqWalk = nil; seqDone = .none; seqJump = nil; seqJumpEnd = false; seqHold = false; seqHoldJump = nil; seqHandStart = false; seqOffSeen = false; scenePreview = nil; previewForSeq = false; scenePicker = false; sceneEpoch &+= 1   // ferry 2 §3.7: the copy is discarded and the picker closes
         store.stage(nil)
     }
     // MARK: SEQ ferry 1 §4.1 — the audio unit schedules its own landings (loads, reverts): nothing here waits for the page
     private var sceneDirector = FourfoldSceneDirector()
     private var scenePaused = false                       // random mode, lock mode, Compact: the page says; a page that never opened has none of them
     private var seqPaused = false                         // SEQ §4.12: random mode and lock mode only — the sequence keeps running in Compact
-    func setScenePaused(_ p: Bool, seq: Bool) { scenePaused = p; if seq != seqPaused { seqPaused = seq; seqJump = nil; if !seq { seqDone = .stale } } }
+    func setScenePaused(_ p: Bool, seq: Bool) {
+        if p, !scenePaused { seqHold = false; seqHoldJump = nil }                                  // v2 D10: random mode, lock mode and Compact release HOLD
+        scenePaused = p
+        if seq != seqPaused { seqPaused = seq; seqJump = nil; seqJumpEnd = false; seqHoldJump = nil; if !seq { seqDone = .stale } }
+    }
     // SEQ ferry 1 §3, §4: the walk and what it has landed (runtime only, never saved)
     private var seqWalk: FourfoldSeqWalk?
     private var seqBoxesSeen = FourfoldSeqBoxes(), seqFilledSeen: [Bool] = [], seqRunSeen: UInt32 = 0, seqWasRunning = false
     private var seqDone = FourfoldSeqDone.none
     /// SEQ ferry 2 §2.2: the walk a waiting jump will start on its bar line (nil = none). Runtime only; a stop, loop or seek drops it.
     private var seqJump: FourfoldSeqWalk?
-    func seqJumpTap(_ box: Int) {
+    /// SEQ v2 §1.4: the waiting jump is for the END of the playing row — its line follows that row — not for the next bar line.
+    private var seqJumpEnd = false
+    /// SEQ v2 §1.3: HOLD, and the standing jump back to the playing row that it keeps for the end of each pass. Runtime only.
+    private var seqHold = false, seqHoldJump: FourfoldSeqWalk?
+    /// SEQ v2 §1.6 (D15): the sequence was started by hand — its first load is one undo step.
+    private var seqHandStart = false
+    /// The switch was seen off: when it comes on without `seqSetOn` (an undo, a redo), row 1 starts on the next bar line as it does from the switch — never mid-bar.
+    private var seqOffSeen = false
+    /// v2 §1.4 — a pad: a waiting jump to that row, on the next bar line or at the end of the playing row (BAR | END). With SEQ off the sequence starts from that row on the next bar line. Host playing only (D9).
+    /// `toggle` false (skip, play from here): always set, never cancel. `when`: play from here is always BAR.
+    func seqJumpTap(_ box: Int, toggle: Bool = true, when: FourfoldSeqJumpWhen? = nil) {
         dispatchPrecondition(condition: .onQueue(.main))
         let nd = kernelDiagnostics(), c = sceneClock(nd)
-        guard document.fourfoldSeqOnResolved, nd.playing, !seqPaused else { return }
-        seqJump = fourfoldSeqJumpTap(waiting: seqJump, box: box, boxes: document.fourfoldSeqBoxesResolved, filled: document.fourfoldSeqFilled, beat: c.beat, barBeats: c.barBeats, marginBeats: c.marginBeats)
+        guard nd.playing, !seqPaused else { return }
+        let boxes = document.fourfoldSeqBoxesResolved, filled = document.fourfoldSeqFilled
+        guard document.fourfoldSeqOnResolved else {
+            if fourfoldSeqPlayable(boxes: boxes, filled: filled, from: box) == box { seqSetOn(true, from: box) }
+            return
+        }
+        let end = (when ?? document.fourfoldSeqJumpWhenResolved) == .end ? seqWalk.flatMap { fourfoldSeqEndLine(walk: $0, hold: seqHold, beat: c.beat, barBeats: c.barBeats, marginBeats: c.marginBeats) }?.line : nil
+        let was = seqJump
+        seqJump = fourfoldSeqJumpTap(waiting: seqJump, box: box, boxes: boxes, filled: filled, beat: c.beat, barBeats: c.barBeats, marginBeats: c.marginBeats, endLine: end, toggle: toggle)
+        if seqJump != was { seqJumpEnd = seqJump != nil && end != nil }
+    }
+    /// v2 §1.3 — HOLD: the standing jump follows at the next tick.
+    func seqSetHold(_ on: Bool) { dispatchPrecondition(condition: .onQueue(.main)); seqHold = on }
+    func uiSeqHold() -> Bool { seqHold }
+    /// v2 §1.4 — skip: a jump to the row that follows the playing one, by BAR | END; HOLD goes off.
+    func seqSkip() {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let nd = kernelDiagnostics(), c = sceneClock(nd)
+        guard document.fourfoldSeqOnResolved, nd.playing, !seqPaused, let p = seqWalk?.at(bar: fourfoldSeqBar(beat: c.beat, barBeats: c.barBeats)),
+              let to = fourfoldSeqSkipTarget(boxes: document.fourfoldSeqBoxesResolved, filled: document.fourfoldSeqFilled, playing: p.box) else { return }
+        seqHold = false
+        if let h = seqHoldJump, Double(h.origin.bar) * c.barBeats - c.beat > c.marginBeats { seqHoldJump = nil }      // inside the margin it lands anyway: the row plays once more
+        seqJumpTap(to, toggle: false)
+    }
+    /// v2 §1.4 — play from here (the editor): that row on the next bar line, turning SEQ on if it is off. A preview ends without being set.
+    func seqPlayFrom(_ box: Int, enabled: Bool = fourfoldScenesEnabled) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard enabled, kernelDiagnostics().playing, !seqPaused, fourfoldSeqPlayable(boxes: document.fourfoldSeqBoxesResolved, filled: document.fourfoldSeqFilled, from: box) == box else { return }
+        if document.fourfoldSeqOnResolved { seqJumpTap(box, toggle: false, when: .bar) } else { seqSetOn(true, from: box) }
+        if scenePreview?.slot != nil { previewLeave(enabled: enabled, keepPicker: true) }
+    }
+    /// v2 §1.4 — BAR | END. Saved; not an undo step.
+    func seqSetJumpWhen(_ w: FourfoldSeqJumpWhen) { dispatchPrecondition(condition: .onQueue(.main)); editDocument { $0.fourfoldSeqJumpWhen = w == .bar ? nil : w } }
+    /// v2 §1.7 — an insert or a remove (and the undo of either): the rows are written and the playing row, a waiting jump and HOLD move with them in the same turn. Never through the plain edit rule,
+    /// which keeps the playing row by its NUMBER — after a move that number holds another row.
+    func seqMove(_ m: FourfoldSeqMove, to boxes: FourfoldSeqBoxes, enabled: Bool = fourfoldScenesEnabled) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard enabled else { return }
+        sceneSettle(enabled: enabled)                                                              // a row start that has landed is written down under its old number first
+        let c = sceneClock(kernelDiagnostics()), bar = fourfoldSeqBar(beat: c.beat, barBeats: c.barBeats)
+        editDocument { $0.fourfoldSeqBoxes = boxes.isEmpty ? nil : boxes }
+        guard document.fourfoldSeqOnResolved, c.running, sceneRun == seqRunSeen, let w = seqWalk else { return }       // not running: the walk is made afresh from the rows at the next tick
+        let filled = document.fourfoldSeqFilled
+        seqWalk = w.moved(by: m, boxes: boxes, filled: filled, bar: bar)
+        if case .box(let b, let started) = seqDone { seqDone = m.map(b).map { .box($0, startBar: started) } ?? .stale }
+        seqJump = seqJump.flatMap { j in m.map(j.origin.box).map { FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: $0, bar: j.origin.bar)) } }.flatMap { $0.startsOnItsOrigin ? $0 : nil }
+        if seqJump == nil { seqJumpEnd = false }
+        seqHoldJump = seqHoldJump.flatMap { h in m.map(h.origin.box).map { FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: $0, bar: h.origin.bar)) } }.flatMap { $0.startsOnItsOrigin ? $0 : nil }   // HOLD's goes with its row too
+        seqBoxesSeen = boxes; seqFilledSeen = filled
     }
     private var seqStoppedTap = false          // Paul 2026-12-18: a scene tapped while stopped stands until play, when the sequence takes over at the right box
     /// §4.7 — the switch. On while playing: box 1 on the next bar line. Off: nothing loads, and the scene playing stays.
-    func seqSetOn(_ on: Bool) {
+    func seqSetOn(_ on: Bool, from box: Int = 0) {                                               // v2 §1.4: a pad or play from here with SEQ off starts from its own row
         dispatchPrecondition(condition: .onQueue(.main))
         guard on != document.fourfoldSeqOnResolved else { return }
         let nd = kernelDiagnostics()
         document.fourfoldSeqOn = on ? true : nil
-        seqWalk = on && nd.effectivePlaying ? FourfoldSeqWalk.turnedOn(boxes: document.fourfoldSeqBoxesResolved, filled: document.fourfoldSeqFilled, beat: nd.beat, barBeats: sceneClock(nd).barBeats) : nil
+        seqHandStart = on; seqOffSeen = false; seqJumpEnd = false; seqHoldJump = nil               // v2 §1.6: started by hand — the first load is one undo step
+        seqWalk = on && nd.effectivePlaying ? FourfoldSeqWalk.turnedOn(boxes: document.fourfoldSeqBoxesResolved, filled: document.fourfoldSeqFilled, beat: nd.beat, barBeats: sceneClock(nd).barBeats, box: box) : nil
         seqBoxesSeen = document.fourfoldSeqBoxesResolved; seqFilledSeen = document.fourfoldSeqFilled; seqRunSeen = sceneRun; seqWasRunning = nd.effectivePlaying
         seqDone = nd.effectivePlaying ? .stale : .none; seqStoppedTap = false; seqJump = nil
     }
@@ -553,6 +615,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         t.playing = live ? uiSeqPosition() : nil
         t.canJump = live
         t.jump = live ? seqJump?.origin.box : nil
+        t.hold = seqHold; t.jumpWhen = document.fourfoldSeqJumpWhenResolved
         t.picker = scenePicker; t.preview = scenePreview?.slot; t.previewBusy = scenePreview != nil
         return t
     }
@@ -560,29 +623,58 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func uiSeqPosition() -> FourfoldSeqWalk.Position? { let nd = kernelDiagnostics(); return document.fourfoldSeqOnResolved ? seqWalk?.at(bar: fourfoldSeqBar(beat: nd.beat, barBeats: sceneClock(nd).barBeats)) : nil }
     /// The landing the sequence needs now, with the walk kept in step: the plain origin after every stop, loop and seek (§3.3); an edit to the boxes or the slots keeps the box that is playing (§3.4).
     private func seqNeed(_ nd: KernelDiag, clock c: FourfoldSceneDirector.Clock, enabled: Bool) -> FourfoldSceneDirector.Seq? {
-        guard document.fourfoldSeqOnResolved, !(nd.effectivePlaying && !nd.playing) else { seqWalk = nil; seqJump = nil; return nil }      // off — or KEEP PLAYING's free run, which has no host bars
+        guard document.fourfoldSeqOnResolved, !(nd.effectivePlaying && !nd.playing) else {                                              // off — or KEEP PLAYING's free run, which has no host bars
+            seqWalk = nil; seqJump = nil; seqJumpEnd = false; seqHoldJump = nil
+            if !document.fourfoldSeqOnResolved { seqOffSeen = true; seqHandStart = false }
+            return nil
+        }
         let boxes = document.fourfoldSeqBoxesResolved, filled = document.fourfoldSeqFilled, run = sceneRun, bar = fourfoldSeqBar(beat: c.beat, barBeats: c.barBeats)
+        if seqOffSeen {                                                                            // the switch came on by an undo or a redo, not by `seqSetOn`: row 1 on the next bar line, as from the switch
+            seqOffSeen = false
+            if c.running, seqWalk == nil {
+                seqWalk = FourfoldSeqWalk.turnedOn(boxes: boxes, filled: filled, beat: c.beat, barBeats: c.barBeats)
+                seqDone = .stale; seqBoxesSeen = boxes; seqFilledSeen = filled; seqRunSeen = run
+            }
+        }
         if seqWalk == nil || run != seqRunSeen || !c.running {
             if seqWalk == nil || run != seqRunSeen || seqWalk?.origin != FourfoldSeqOrigin() || boxes != seqBoxesSeen || filled != seqFilledSeen { seqWalk = FourfoldSeqWalk(boxes: boxes, filled: filled) }
-            if run != seqRunSeen || !c.running { seqDone = .none; seqJump = nil }                 // ferry 2 §2.2: stop, loop and seek cancel a waiting jump
+            if run != seqRunSeen || !c.running { seqDone = .none; seqJump = nil; seqJumpEnd = false; seqHoldJump = nil }                 // ferry 2 §2.2: stop, loop and seek cancel a waiting jump
         } else if boxes != seqBoxesSeen || filled != seqFilledSeen, let w = seqWalk {
             seqWalk = w.edited(boxes: boxes, filled: filled, bar: bar)
             if let j = seqJump { let w = FourfoldSeqWalk(boxes: boxes, filled: filled, origin: j.origin); seqJump = w.startsOnItsOrigin ? w : nil }   // review 2026-12-19: its box was cleared (or its slot emptied) — no jump
+            if seqJump == nil { seqJumpEnd = false }
+            if let h = seqHoldJump { let w = FourfoldSeqWalk(boxes: boxes, filled: filled, origin: h.origin); seqHoldJump = w.startsOnItsOrigin ? w : nil }   // HOLD's too: one already on its way keeps its line (it is made again below otherwise)
         }
-        if let j = seqJump, bar >= j.origin.bar { seqWalk = j; seqJump = nil }                     // its line has come: the walk goes on from that box
+        if let j = seqJump, bar >= j.origin.bar { seqWalk = j; seqJump = nil; seqJumpEnd = false; seqHoldJump = nil }      // its line has come: the walk goes on from that box
+        else if let h = seqHoldJump, bar >= h.origin.bar { seqWalk = h; seqHoldJump = nil }        // v2 §1.3: HOLD's — the same row, from the line it started again on
+        if c.running, let w = seqWalk {                                                            // v2 §1.3 / §1.4: an END jump follows its row's end, and HOLD keeps a jump back to the playing row. One inside the margin of its line is on its way: it is left alone
+            func locked(_ j: FourfoldSeqWalk?) -> Bool { j.map { Double($0.origin.bar) * c.barBeats - c.beat <= c.marginBeats } ?? false }
+            if let j = seqJump, seqJumpEnd, !locked(j), let e = fourfoldSeqEndLine(walk: w, hold: seqHold, beat: c.beat, barBeats: c.barBeats, marginBeats: c.marginBeats), e.line != j.origin.bar {
+                seqJump = FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: j.origin.box, bar: e.line))
+            }
+            if !locked(seqHoldJump) {
+                let e = seqHold ? fourfoldSeqEndLine(walk: w, hold: false, beat: c.beat, barBeats: c.barBeats, marginBeats: c.marginBeats) : nil
+                let h = e.map { FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: $0.box, bar: $0.line)) }
+                if h != seqHoldJump { seqHoldJump = h }
+            }
+        } else { seqHoldJump = nil }
         seqBoxesSeen = boxes; seqFilledSeen = filled; seqRunSeen = run; seqWasRunning = c.running
         guard !seqPaused, scenePreview == nil || previewForSeq, let walk = seqWalk else { return nil }                // ferry 2 §3.5: while a preview shows (and until its copy is back), SEQ loads are held
-        let need = fourfoldSeqNeed(walk: walk, done: seqDone, beat: c.beat, barBeats: c.barBeats, running: c.running, jump: seqJump)
+        let due = [seqJump, seqHoldJump].compactMap { $0 }.first { $0.origin.bar == bar + 1 }      // the hand's jump wins a line it shares with HOLD's
+        let need = fourfoldSeqNeed(walk: walk, done: seqDone, beat: c.beat, barBeats: c.barBeats, running: c.running, jump: due)
         if c.running { seqStoppedTap = false }
         if !c.running, let q = need, !sceneEditedNow, !seqStoppedTap, document.fourfoldActiveSceneResolved != q.slot, let fields = document.fourfoldScenesResolved[q.slot] {   // §4.4 (Paul: an EDITED scene is left alone while stopped)
             stageScene(nil, enabled: enabled)
-            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .seq, before: nil, fields: fields))
+            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: seqHandStart ? .load : .seq, before: seqHandStart ? seqHandStep() : nil, fields: fields))   // v2 §1.6
+            seqHandStart = false
             editDocument { fourfoldLoadScene(q.slot, in: &$0) }
             composeOwnChain()
             return nil                                                                             // the document moved: prepared for play at the next tick
         }
         return need
     }
+    /// v2 §1.6 (D15): the marker of the first load after the sequence is started by hand — undo puts the scene back as it was, with the switch off (or the next row change would replace it again).
+    private func seqHandStep() -> FourfoldSceneStep? { var s = sceneStep(preset: false); s?.seqSwitch = false; return s }
     private var sceneChainLive: (solo: UInt8, partSolo: UInt8, lockRevs: UInt32) = (0, 0, 0)   // what the page last composed its chain with — a landing is prepared and written with the same
     func setSceneChainLive(soloMask: UInt8, partSoloMask: UInt8, lockRevs: UInt32) { sceneChainLive = (soloMask, partSoloMask, lockRevs) }
     private var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEditedNow = false
@@ -659,9 +751,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
         sceneDo(sceneDirector.tap(slot: slot, sw: document.fourfoldSceneSwitchResolved, clock: c, rev: sceneRev, run: sceneRun), enabled: enabled)
     }
     /// §3.6: leaving the picker, by any route. SEQ on and the host playing: the copy is discarded and the walk's box loads on the next bar line. Otherwise the copy lands back (next bar line; at once when stopped).
-    func previewLeave(enabled: Bool = fourfoldScenesEnabled) {
+    func previewLeave(enabled: Bool = fourfoldScenesEnabled, keepPicker: Bool = false) {         // v2 §3.2: the picker stays open on the row (a set moves on to the next; play from here ends the preview only)
         dispatchPrecondition(condition: .onQueue(.main))
-        scenePicker = false
+        if !keepPicker { scenePicker = false }
         guard enabled, let pv = scenePreview, pv.slot != nil else { return }                         // nothing was previewed, or the copy is already on its way back
         sceneSettle(enabled: enabled)
         let nd = kernelDiagnostics()
@@ -728,16 +820,20 @@ public class FourfoldAudioUnit: AUAudioUnit {
                 fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .restore, before: nil, fields: pv.fields))
                 fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .load, before: FourfoldSceneStep(document: pv.restored(document), preset: false), fields: p.fields))
                 scenePreview = nil; previewForSeq = false
+            } else if st.kind == .seq, seqHandStart, sceneEditedNow || document.fourfoldActiveSceneResolved != p.slot {   // v2 §1.6 (D15): the first load after the sequence is started by hand is one undo step, as a hand tap is
+                fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .load, before: seqHandStep(), fields: p.fields))
             } else {
                 let preview = st.kind == .load && scenePreview?.slot != nil                      // ferry 2 §3.9: a load made in the picker is no undo step
                 fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: preview ? .preview : st.kind, before: st.kind == .load && !preview ? sceneStep(preset: false) : nil, fields: p.fields))
             }
+            if st.kind == .seq { seqHandStart = false }
             commitScene(st.token)
             composeOwnChain()
             if st.kind == .restore { previewEnded() }
             if st.kind == .seq, let b = st.seqBox, let bar = st.seqStartBar {
                 seqDone = .box(b, startBar: bar)
-                if let j = seqJump, j.origin.box == b, j.origin.bar == bar { seqWalk = j; seqJump = nil }   // review 2026-12-19: the jump has landed — the walk is its from now, whatever the clock still reads
+                if let j = seqJump, j.origin.box == b, j.origin.bar == bar { seqWalk = j; seqJump = nil; seqJumpEnd = false; seqHoldJump = nil }   // review 2026-12-19: the jump has landed — the walk is its from now, whatever the clock still reads
+                else if let h = seqHoldJump, h.origin.box == b, h.origin.bar == bar { seqWalk = h; seqHoldJump = nil }   // v2 §1.3: HOLD's
                 if previewForSeq { scenePreview = nil; previewForSeq = false }                   // the sequence's box is in: the picker's copy is not needed any more
             }
         case .applyNow(let slot):                                                              // stopped: a tap, or a queue the transport stopped under, loads at once

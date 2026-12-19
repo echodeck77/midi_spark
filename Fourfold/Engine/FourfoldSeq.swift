@@ -8,6 +8,10 @@ import Foundation
 
 let fourfoldSeqBoxCount = 16
 let fourfoldSeqBarValues = [1, 2, 4, 8, 16]
+/// SEQ v2 (Docs/ferry-seq-v2-consolidated.md) §1.1: a row's bars is any whole number 1…64.
+let fourfoldSeqBarsMax = 64
+/// SEQ v2 §1.4 — when a waiting jump from a pad or from skip lands: the next bar line, or the bar line where the playing row ends. Saved; not an undo step.
+enum FourfoldSeqJumpWhen: String, Codable, Equatable { case bar, end }
 /// §4.6 — THE switch: at a box start with RESTART on, both chord grids count from the box's first bar line (Paul 2026-12-18: "Restart sounds right to me"). false = they run on, as at a hand tap and a REVERT (amendment 2).
 let fourfoldSeqChordsRestartAtBox = true
 
@@ -18,7 +22,7 @@ struct FourfoldSeqBox: Equatable {
     var next: Int? = nil
 }
 
-/// §2.1 — the sixteen boxes (nil = empty). Decode-tolerant: anything unreadable is an empty box, a length outside the list is 4, a `next` outside 0–15 is none.
+/// §2.1 — the sixteen boxes (nil = empty). Decode-tolerant: anything unreadable is an empty box, a length outside 1…64 is 4 (v2 §1.1), a `next` outside 0–15 is none.
 struct FourfoldSeqBoxes: Codable, Equatable {
     private var boxes: [FourfoldSeqBox?]
     init() { boxes = Array(repeating: nil, count: fourfoldSeqBoxCount) }
@@ -33,7 +37,7 @@ struct FourfoldSeqBoxes: Codable, Equatable {
         func encode(to e: Encoder) throws { var c = e.container(keyedBy: K.self); try c.encodeIfPresent(scene, forKey: .scene); try c.encodeIfPresent(bars, forKey: .bars); try c.encodeIfPresent(next, forKey: .next) }
         var box: FourfoldSeqBox? {
             guard let s = scene, (0..<fourfoldSceneCount).contains(s) else { return nil }
-            return FourfoldSeqBox(scene: s, bars: bars.flatMap { fourfoldSeqBarValues.contains($0) ? $0 : nil } ?? 4, next: next.flatMap { (0..<fourfoldSeqBoxCount).contains($0) ? $0 : nil })
+            return FourfoldSeqBox(scene: s, bars: bars.flatMap { (1...fourfoldSeqBarsMax).contains($0) ? $0 : nil } ?? 4, next: next.flatMap { (0..<fourfoldSeqBoxCount).contains($0) ? $0 : nil })
         }
     }
     init(from decoder: Decoder) throws {
@@ -51,6 +55,7 @@ struct FourfoldSeqBoxes: Codable, Equatable {
 extension PluginState {
     var fourfoldSeqBoxesResolved: FourfoldSeqBoxes { fourfoldSeqBoxes ?? FourfoldSeqBoxes() }
     var fourfoldSeqOnResolved: Bool { fourfoldSeqOn ?? false }
+    var fourfoldSeqJumpWhenResolved: FourfoldSeqJumpWhen { fourfoldSeqJumpWhen ?? .bar }
     /// §3.1: the slots that hold a scene, as the walk reads them.
     var fourfoldSeqFilled: [Bool] { let bank = fourfoldScenesResolved; return (0..<fourfoldSceneCount).map { bank[$0] != nil } }
 }
@@ -138,19 +143,94 @@ struct FourfoldSeqWalk: Equatable {
         return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: on % fourfoldSeqBoxCount, bar: bar + 1))
     }
     /// §3.4 — SEQ turned on while playing: box 1 on the next bar line.
-    static func turnedOn(boxes: FourfoldSeqBoxes, filled: [Bool], beat: Double, barBeats: Double) -> FourfoldSeqWalk {
-        FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: 0, bar: beat < 0 ? 0 : fourfoldSeqBar(beat: beat, barBeats: barBeats) + 1))   // a host's count-in (negative beats): bar 0 is the next line
+    static func turnedOn(boxes: FourfoldSeqBoxes, filled: [Bool], beat: Double, barBeats: Double, box: Int = 0) -> FourfoldSeqWalk {      // v2 §1.4: a pad, or play from here, with SEQ off — that row instead of row 1
+        FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: box, bar: beat < 0 ? 0 : fourfoldSeqBar(beat: beat, barBeats: barBeats) + 1))   // a host's count-in (negative beats): bar 0 is the next line
     }
 }
 
+// MARK: - SEQ v2 §1.3, §1.4, §1.7: pass ends, skip, and rows that move
+
+extension FourfoldSeqWalk {
+    /// The bars of a row in this walk (nil: it is not in it).
+    func bars(ofBox b: Int) -> Int? { spans.first { $0.box == b }?.bars }
+    /// The row playing at `bar` and the bar line where its current pass ends. A LOOP row never ends: its passes are counted from the bar it started on.
+    func passEnd(bar: Int) -> (box: Int, line: Int)? {
+        guard let p = at(bar: bar) else { return nil }
+        if let e = p.endBar { return (p.box, e) }
+        guard let b = bars(ofBox: p.box), b > 0 else { return nil }
+        return (p.box, p.startBar + ((bar - p.startBar) / b + 1) * b)
+    }
+    /// §1.7 — the rows moved (an insert or a remove): the playing row goes with them, from the bar it started on. If it was the row removed, the row that takes its place starts on the next bar line.
+    func moved(by m: FourfoldSeqMove, boxes: FourfoldSeqBoxes, filled: [Bool], bar: Int) -> FourfoldSeqWalk {
+        guard let p = at(bar: bar) else {
+            if playsNothing { return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: 0, bar: bar + 1)) }
+            return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: m.map(origin.box) ?? origin.box, bar: origin.bar))      // before its first line: it still starts there, on the row that moved (or the one in its place)
+        }
+        if let nb = m.map(p.box) { return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: nb, bar: p.startBar)) }
+        return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: p.box % fourfoldSeqBoxCount, bar: bar + 1))
+    }
+}
+/// §1.3 / §1.4 — the END line for a jump set now: the row playing and the bar line where its pass ends. Inside the margin of that line it is too late: the end of the row that then begins
+/// (`hold`: the same row again). nil: nothing is playing (the caller takes the next bar line).
+func fourfoldSeqEndLine(walk: FourfoldSeqWalk, hold: Bool, beat: Double, barBeats: Double, marginBeats: Double) -> (box: Int, line: Int)? {
+    guard barBeats > 0, let p = walk.passEnd(bar: fourfoldSeqBar(beat: beat, barBeats: barBeats)) else { return nil }
+    if Double(p.line) * barBeats - beat > marginBeats { return p }
+    if hold, let b = walk.bars(ofBox: p.box) { return (p.box, p.line + b) }
+    return walk.passEnd(bar: p.line)
+}
+/// The first row from `i` on that can play (it is filled and so is its scene slot); nil: none can.
+func fourfoldSeqPlayable(boxes: FourfoldSeqBoxes, filled: [Bool], from i: Int) -> Int? {
+    for k in 0..<fourfoldSeqBoxCount {
+        let j = ((i % fourfoldSeqBoxCount) + fourfoldSeqBoxCount + k) % fourfoldSeqBoxCount
+        if let b = boxes[j], b.scene < filled.count, filled[b.scene] { return j }
+    }
+    return nil
+}
+/// §1.4 — where skip goes from the playing row: its next when that is another row; otherwise the following playable row, so skip always moves on.
+func fourfoldSeqSkipTarget(boxes: FourfoldSeqBoxes, filled: [Bool], playing: Int) -> Int? {
+    let next = boxes[playing]?.next
+    return fourfoldSeqPlayable(boxes: boxes, filled: filled, from: next.flatMap { $0 == playing ? nil : $0 } ?? playing + 1)
+}
+
+/// §1.7 — an insert or a remove at a row (0-based). `map` is where each old row goes (nil: it is gone).
+enum FourfoldSeqMove: Equatable {
+    case insert(Int), remove(Int)
+    var inverse: FourfoldSeqMove { switch self { case .insert(let n): return .remove(n); case .remove(let n): return .insert(n) } }
+    func map(_ i: Int) -> Int? {
+        switch self {
+        case .insert(let n): return i < n ? i : (i + 1 < fourfoldSeqBoxCount ? i + 1 : nil)
+        case .remove(let n): return i < n ? i : (i == n ? nil : i - 1)
+        }
+    }
+}
+/// §1.7 — the rows after the move; nil = refused (an insert with row 16 filled, or a row that is not there). Every next follows the row it pointed at; one that pointed at a row now gone becomes none.
+func fourfoldSeqMoved(_ boxes: FourfoldSeqBoxes, by m: FourfoldSeqMove) -> FourfoldSeqBoxes? {
+    switch m {
+    case .insert(let n): guard (0..<fourfoldSeqBoxCount).contains(n), boxes[fourfoldSeqBoxCount - 1] == nil else { return nil }
+    case .remove(let n): guard (0..<fourfoldSeqBoxCount).contains(n) else { return nil }
+    }
+    var out = FourfoldSeqBoxes()
+    for i in 0..<fourfoldSeqBoxCount {
+        guard var b = boxes[i], let to = m.map(i) else { continue }
+        b.next = b.next.flatMap { $0 == i ? to : m.map($0) }.flatMap { $0 == (to + 1) % fourfoldSeqBoxCount ? nil : $0 }       // a jump that now points at the following row is no jump
+        out[to] = b
+    }
+    return out
+}
+/// §2.6 — the bars group: ÷2 rounds half up and never goes under 1; ×2 never goes over 64; minus and plus step by one.
+func fourfoldSeqBarsHalved(_ b: Int) -> Int { max(1, (b + 1) / 2) }
+func fourfoldSeqBarsDoubled(_ b: Int) -> Int { min(fourfoldSeqBarsMax, max(1, b) * 2) }
+func fourfoldSeqBarsStepped(_ b: Int, by d: Int) -> Int { min(fourfoldSeqBarsMax, max(1, b + d)) }
+
 /// SEQ ferry 2 §2.2 — a second tap on the selected box: the walk as it will be from the next bar line (nil = no jump waiting). A tap on the box already waiting cancels it; another box replaces it.
 /// Inside the margin of a bar line the jump takes the line after, as a BAR tap does. A box the walk cannot start from (empty, or its slot is) sets nothing.
-func fourfoldSeqJumpTap(waiting: FourfoldSeqWalk?, box: Int, boxes: FourfoldSeqBoxes, filled: [Bool], beat: Double, barBeats: Double, marginBeats: Double) -> FourfoldSeqWalk? {
+/// v2 §1.4 — `endLine`: the bar the jump lands on when it is not the next bar line (END). `toggle` false: skip and play from here always set, never cancel.
+func fourfoldSeqJumpTap(waiting: FourfoldSeqWalk?, box: Int, boxes: FourfoldSeqBoxes, filled: [Bool], beat: Double, barBeats: Double, marginBeats: Double, endLine: Int? = nil, toggle: Bool = true) -> FourfoldSeqWalk? {
     if let w = waiting, Double(w.origin.bar) * barBeats - beat <= marginBeats { return w }             // review 2026-12-19: its landing is already on its way — too late to cancel or replace (it would land anyway and the walk would not follow)
-    if let w = waiting, w.origin.box == box { return nil }
+    if toggle, let w = waiting, w.origin.box == box { return nil }
     guard barBeats > 0, let b = boxes[box], b.scene < filled.count, filled[b.scene] else { return waiting }
     let line = euclideousLockNextLine(grid: .bar1, beat: beat, barBeats: barBeats, marginBeats: marginBeats)
-    return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: box, bar: Int((line / barBeats).rounded())))
+    return FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: box, bar: endLine ?? Int((line / barBeats).rounded())))
 }
 
 /// §3.7 — the host bar a beat lies in (0-based), from the same bar length LOCK's grid and RESTART use.
@@ -163,13 +243,17 @@ func fourfoldSeqBarsNext(_ bars: Int) -> Int { let i = fourfoldSeqBarValues.firs
 /// §2.4: tapping the following box sets none; the box itself sets HOLD; any other box is a jump to it.
 func fourfoldSeqNextFor(box: Int, tapped: Int) -> Int? { tapped == (box + 1) % fourfoldSeqBoxCount ? nil : tapped }
 /// §2.3–§2.5, §3.3 — one edit to the boxes. → false: nothing changed (no undo step).
-enum FourfoldSeqEdit: Equatable { case bars(box: Int), next(box: Int, tapped: Int), clear(box: Int), scene(box: Int, slot: Int) }
+enum FourfoldSeqEdit: Equatable { case bars(box: Int), setBars(box: Int, bars: Int), next(box: Int, tapped: Int), clear(box: Int), scene(box: Int, slot: Int) }
 @discardableResult func fourfoldSeqApply(_ e: FourfoldSeqEdit, to boxes: inout FourfoldSeqBoxes) -> Bool {
     let before = boxes
     switch e {
     case .bars(let i): if var b = boxes[i] { b.bars = fourfoldSeqBarsNext(b.bars); boxes[i] = b }
+    case .setBars(let i, let n): if var b = boxes[i] { b.bars = min(fourfoldSeqBarsMax, max(1, n)); boxes[i] = b }                         // v2 §2.6
     case .next(let i, let t): if var b = boxes[i], (0..<fourfoldSeqBoxCount).contains(t) { b.next = fourfoldSeqNextFor(box: i, tapped: t); boxes[i] = b }
-    case .clear(let i): boxes[i] = nil
+    case .clear(let i):
+        guard boxes[i] != nil else { break }
+        boxes[i] = nil
+        for j in 0..<fourfoldSeqBoxCount where j != i { if var b = boxes[j], b.next == i { b.next = nil; boxes[j] = b } }                  // v2 §2.10: a next that pointed at it becomes none
     case .scene(let i, let slot):
         guard (0..<fourfoldSeqBoxCount).contains(i), (0..<fourfoldSceneCount).contains(slot) else { break }
         if var b = boxes[i] { b.scene = slot; boxes[i] = b } else { boxes[i] = FourfoldSeqBox(scene: slot) }                 // §3.3: an empty box is created with 4 bars and next none

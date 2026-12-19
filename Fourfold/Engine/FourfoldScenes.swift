@@ -252,19 +252,24 @@ struct FourfoldSceneStep: Equatable {
     var seqBoxes: FourfoldSeqBoxes? = nil
     /// Review 2026-12-19 — a BOX edit's step: undo puts the boxes back and nothing else, and a box start or a revert rewrites the history straight through it (it is not a scene boundary).
     var boxesOnly = false
+    /// SEQ v2 §1.6, §1.8, §4.7 — set on a step that also puts the SEQ switch back (BUILD, a take, the first load after the sequence is started by hand): the switch as it was. nil: the step leaves the switch alone.
+    var seqSwitch: Bool? = nil
+    /// SEQ v2 §1.7 — the row move that applying this step performs (the inverse of the insert or remove it undoes), so the playing row, a waiting jump and HOLD go back with their rows.
+    var seqMove: FourfoldSeqMove? = nil
     var settings: Settings? = nil
-    struct Settings: Equatable { var sw: FourfoldSceneSwitch?; var playheads: FourfoldScenePlayheads?; var revert: Int?; var seqOn: Bool? = nil }
+    struct Settings: Equatable { var sw: FourfoldSceneSwitch?; var playheads: FourfoldScenePlayheads?; var revert: Int?; var seqOn: Bool? = nil; var jumpWhen: FourfoldSeqJumpWhen? = nil }
 
     init(document d: PluginState, preset: Bool) {
         bank = d.fourfoldScenesResolved; active = d.fourfoldActiveScene; seqBoxes = d.fourfoldSeqBoxes
         defaultKitNotes = d.defaultKitNotes; defaultKitVel = d.defaultKitVel; defaultKitIsCustom = d.defaultKitIsCustom
-        if preset { settings = Settings(sw: d.fourfoldSceneSwitch, playheads: d.fourfoldScenePlayheads, revert: d.fourfoldSceneRevert, seqOn: d.fourfoldSeqOn) }
+        if preset { settings = Settings(sw: d.fourfoldSceneSwitch, playheads: d.fourfoldScenePlayheads, revert: d.fourfoldSceneRevert, seqOn: d.fourfoldSeqOn, jumpWhen: d.fourfoldSeqJumpWhen) }
     }
     func apply(to d: inout PluginState) {
+        if let on = seqSwitch { d.fourfoldSeqOn = on ? true : nil }
         if boxesOnly { d.fourfoldSeqBoxes = seqBoxes; return }
         d.fourfoldScenes = bank.isEmpty ? nil : bank; d.fourfoldActiveScene = active; d.fourfoldSeqBoxes = seqBoxes
         d.defaultKitNotes = defaultKitNotes; d.defaultKitVel = defaultKitVel; d.defaultKitIsCustom = defaultKitIsCustom
-        if let s = settings { d.fourfoldSceneSwitch = s.sw; d.fourfoldScenePlayheads = s.playheads; d.fourfoldSceneRevert = s.revert; d.fourfoldSeqOn = s.seqOn }
+        if let s = settings { d.fourfoldSceneSwitch = s.sw; d.fourfoldScenePlayheads = s.playheads; d.fourfoldSceneRevert = s.revert; d.fourfoldSeqOn = s.seqOn; d.fourfoldSeqJumpWhen = s.jumpWhen }
     }
 }
 extension EuclideousUndoSnapshot {

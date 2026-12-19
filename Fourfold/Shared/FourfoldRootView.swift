@@ -1082,6 +1082,7 @@ struct FourfoldRootView: View {
         riffMaster = s.riffMaster; stackMaster = s.stackMaster   // HEADER v2 §1.6: restore the masters (undo/redo)
         drumMaster = s.drumMaster; swapMaster = s.swapMaster     // DRUM MASTERS (2026-12-03): restore the drum pair too
         // DRUM GRID AMD 2 §1.7: LINK / LATCH / LOCK are not undoable (left as they are); the per-lane axis/chance ride the `lines` restore above.
+        if let st = s.sceneStep, let mv = st.seqMove { au?.seqMove(mv, to: st.seqBoxes ?? FourfoldSeqBoxes()) }   // SEQ v2 §1.7: undoing an insert or a remove moves the playing row back with its rows
         au?.editDocument {
             $0.euclideousLines = lines; $0.euclideousRiff = s.riff; $0.euclideousResetSpanBars = s.resetSpanBars
             $0.euclideousKeyRoot = s.keyRoot; $0.euclideousKeyType = s.keyType;
@@ -1114,10 +1115,15 @@ struct FourfoldRootView: View {
         historyMoved(clearStack: false)
         publish()
     }
+    /// SEQ v2: the marker that takes a step back the other way carries what the step carries — the SEQ switch as it is now (§1.6, §1.8, §4.7), and the row move turned round (§1.7).
+    private func sceneMirrorStep(_ st: FourfoldSceneStep, onto current: inout EuclideousUndoSnapshot) {
+        if st.seqSwitch != nil { current.sceneStep?.seqSwitch = au?.uiSeqOn() ?? false }
+        current.sceneStep?.seqMove = st.seqMove?.inverse
+    }
     func euclideousUndoAction() {
         applyLandedScene()
         var current = euclideousSnapshot()
-        if let st = euclideousUndo.past.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil); current.sceneStep?.boxesOnly = st.boxesOnly }   // SCENES: ↷ puts the slots and the active scene back too (a box edit: the boxes only)
+        if let st = euclideousUndo.past.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil); current.sceneStep?.boxesOnly = st.boxesOnly; sceneMirrorStep(st, onto: &current) }   // SCENES: ↷ puts the slots and the active scene back too (a box edit: the boxes only)
         if euclideousUndo.past.last?.presetPlay != nil { current.presetPlay = euclideousPlayFlags(of: euclideousLines) }   // ↷ must be able to put the preset's flags back
         guard let prev = euclideousUndo.undo(current: current) else { return }
         euclideousApply(prev)
@@ -1125,7 +1131,7 @@ struct FourfoldRootView: View {
     func euclideousRedoAction() {
         applyLandedScene()
         var current = euclideousSnapshot()
-        if let st = euclideousUndo.future.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil); current.sceneStep?.boxesOnly = st.boxesOnly }
+        if let st = euclideousUndo.future.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil); current.sceneStep?.boxesOnly = st.boxesOnly; sceneMirrorStep(st, onto: &current) }
         if euclideousUndo.future.last?.presetPlay != nil { current.presetPlay = euclideousPlayFlags(of: euclideousLines) }
         guard let next = euclideousUndo.redo(current: current) else { return }
         euclideousApply(next)
@@ -1288,9 +1294,10 @@ struct FourfoldRootView: View {
         sceneAdopt()
     }
     /// §2.1 / §2.5: one undo step, marked so a revert never reaches past it.
-    private func sceneRecordStep(_ before: FourfoldSceneStep? = nil, boxesOnly: Bool = false) {
+    private func sceneRecordStep(_ before: FourfoldSceneStep? = nil, boxesOnly: Bool = false, seqSwitch: Bool? = nil, undoes move: FourfoldSeqMove? = nil) {
         var s = euclideousSnapshot(); s.sceneStep = before ?? au?.sceneStep(preset: false)
         if boxesOnly { s.sceneStep?.boxesOnly = true }                 // review 2026-12-19: a box edit is no scene boundary — undoing it must never put an old scene back
+        s.sceneStep?.seqSwitch = seqSwitch; s.sceneStep?.seqMove = move?.inverse
         euclideousUndo.record(s, coalesceKey: nil)
     }
     /// The document has a scene in it: the page's mirrors follow in the same turn (a difference at the 4 Hz resync would clear the history), then one publish.
@@ -1340,7 +1347,7 @@ struct FourfoldRootView: View {
     func seqTest() {
         guard fourfoldScenesEnabled, let au else { return }
         applyLandedScene()
-        sceneRecordStep(boxesOnly: true)
+        sceneRecordStep(boxesOnly: true, seqSwitch: au.uiSeqOn())                 // v2 §4.7: undoing BUILD puts the switch back too
         au.editDocument { $0.fourfoldSeqBoxes = fourfoldSeqTestBoxes(filled: $0.fourfoldSeqFilled) }
         au.seqSetOn(true)
         m.gestures.historyMoved(); m.checkpoint.historyMoved()
@@ -1394,6 +1401,16 @@ struct FourfoldRootView: View {
         au.previewAbort()
         applyLandedScene()
         previewHistoryBack()
+        refreshSceneTab()
+    }
+    /// SEQ v2 §1.7: an insert or a remove — one undo step; the audio unit moves the playing row with the rows.
+    func seqMoveRows(_ mv: FourfoldSeqMove) {
+        guard fourfoldScenesEnabled, let au else { return }
+        applyLandedScene()
+        guard let boxes = fourfoldSeqMoved(au.uiSeqBoxes(), by: mv), boxes != au.uiSeqBoxes() else { return }
+        sceneRecordStep(boxesOnly: true, undoes: mv)
+        au.seqMove(mv, to: boxes)
+        m.gestures.historyMoved(); m.checkpoint.historyMoved()
         refreshSceneTab()
     }
     /// §2.6: one edit to the boxes is one undo step (none when it changes nothing).

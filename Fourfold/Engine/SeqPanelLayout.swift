@@ -29,6 +29,9 @@ struct FourfoldSeqTabState: Equatable {
     var previewBusy = false
     /// SEQ on and the transport playing: a second tap on the selected box is a jump (§2.2).
     var canJump = false
+    /// SEQ v2 §1.3, §1.4: the HOLD latch, and when a pad's jump lands.
+    var hold = false
+    var jumpWhen = FourfoldSeqJumpWhen.bar
 }
 extension FourfoldSeqTabState {
     init(document d: PluginState) {

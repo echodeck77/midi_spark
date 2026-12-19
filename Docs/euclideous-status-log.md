@@ -14389,3 +14389,16 @@ the old baseline. `golden.txt`, `golden-events/` and `golden-keep.txt` re-captur
 proof was not run separately).
 **Not proven (device):** AUM itself — the five checks in the device list. **Choices:** a new, never-opened instance now plays its starting session;
 a finger-held solo is dropped by a host restore or host preset; 8x8 State's frozen copy has the same gap, untouched.
+## 2026-12-19 — SEQ v2, slice 1 of 5: the engine for the playing tab and the editor (branch `feature/seq-v2`; DEV builds only)
+Contract: `Docs/ferry-seq-v2-consolidated.md` (the ferry, amendment 1, Paul's decisions D1–D17). Nothing a user can see yet: this slice adds the commands the new surfaces will call.
+**Built:** a row's bars is any whole number 1–64 (a stored value outside that reads as 4; older sessions load unchanged). HOLD, a runtime latch: the playing row loads again at the end of each pass; released,
+it finishes its pass and the walk carries on. BAR | END (`fourfoldSeqJumpWhen`, saved, not an undo step): a pad's or skip's jump lands on the next bar line or at the end of the playing row; an END jump follows
+its row if the row's bars change. Skip (the row's next, or from a LOOP row the following playable row; HOLD goes off). Play from here (always the next bar line; turns SEQ on; ends a preview without setting it).
+A pad with SEQ off starts the sequence from that row. Insert and remove rows, with every next following its row, and the playing row, a waiting jump and HOLD moving with their rows — also when the step is undone.
+Clear now sets to none any next that pointed at the cleared row. The first load after the sequence is started by hand is one undo step, and undoing it turns SEQ off again (D15).
+**Changed behaviour of what was built before:** when an undo or redo turns the SEQ switch on (a preset step's), row 1 now starts on the next bar line; before, the row at the host's position loaded at once, mid-bar.
+**My choices:** an END jump tapped inside the last 60 ms of a row lands at the end of the row that then begins; skip from a row with no next, or a LOOP row, goes to the following playable row; a jump that an
+insert or remove leaves pointing at the following row becomes none; HOLD released inside the last 60 ms of a pass plays one more pass.
+**Proofs:** `FourfoldSeqV2Tests` 9 (new); the stored-walk test now draws bars from 1–64 over 3,000 bars; `run.sh --seq` 106 of 106 (27 new, on the real audio unit: HOLD and its release, skip, END with an
+edit and with HOLD, a tap on the playing pad, a stopped host, play from here, a pad with SEQ off, the first-load undo step, insert and remove while playing with a waiting jump).
+**Not proven:** the page's undo of an insert or remove while playing (no surface to drive it until slice 4); anything by ear.

@@ -219,3 +219,14 @@ required — the default one serves stale bundles). Extension bundle ID must be 
 - **After the review of 2026-12-19:** a landing written down ahead of the clock is "nothing due" (`fourfoldSeqNeed`); the picker's copy gives way to the sequence only when the walk has a box for the next bar
   line, and is kept until that box is in (`seqCanTakeOver`, `previewForSeq`); the page's undo history is never replaced after a preview — `fourfoldPreviewHistory` settles the steps recorded during it; a box
   edit's undo step is `FourfoldSceneStep.boxesOnly` (no scene boundary); a landing nobody holds is written down by `settleWithdrawn`.
+
+### SEQ v2: the editor, the playing tab and takes (2026-12-19; DEV builds) — contract `Docs/ferry-seq-v2-consolidated.md`
+- **Slice 1, the engine (no surface yet).** Owning files: `Engine/FourfoldSeq.swift` (bars 1–64; `FourfoldSeqJumpWhen`; `FourfoldSeqWalk.passEnd` / `.moved`; `fourfoldSeqEndLine`; `fourfoldSeqSkipTarget`;
+  `FourfoldSeqMove` and `fourfoldSeqMoved`; the bars helpers) · `FourfoldAudioUnit` (the one command set: `seqSetOn(_:from:)`, `seqSetHold`, `seqJumpTap`, `seqSkip`, `seqPlayFrom`, `seqSetJumpWhen`, `seqMove`).
+- **The deciding functions:** where an END jump or HOLD lands — `fourfoldSeqEndLine` (the playing row's pass end; too late for it, the end of the row that then begins). What is due — still `fourfoldSeqNeed`;
+  it is handed whichever of the hand's jump and HOLD's standing jump is due on the next bar line (the hand's wins a shared line). Where rows go in an insert or remove — `FourfoldSeqMove.map`.
+- **Rules:** HOLD is a standing jump back to the playing row, made again each tick and left alone once inside the margin of its line. An END jump's line is made again each tick from the walk, so it follows an
+  edit to its row. An insert or remove (and the undo of either, `FourfoldSceneStep.seqMove`) goes through `seqMove`, which renumbers the walk, the landed row, the jump and HOLD in the same turn — never through
+  `FourfoldSeqWalk.edited`, which keeps the playing row by its number. The first load after `seqSetOn(true)` is logged as a load with `seqSwitch = false` in its marker (D15). A step with `seqSwitch` puts the
+  switch back; when the switch comes on through the document (undo, redo) the audio unit starts row 1 on the next bar line (`seqOffSeen`), never mid-bar.
+- **Proofs:** `FourfoldSeqV2Tests` (9), `FourfoldSeqTests` (the stored walk against stepping, bars 1–64), `run.sh --seq` (106 checks; the 27 new ones are headed "SEQ v2").
