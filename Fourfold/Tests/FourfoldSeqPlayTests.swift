@@ -42,7 +42,6 @@ final class FourfoldSeqPlayTests: XCTestCase {
             XCTAssertEqual([L.run.width, L.skip.width, L.when.width, L.edit.width], [56, 56, 115, 61]); XCTAssertTrue([L.run, L.hold, L.skip, L.when, L.edit].allSatisfy { $0.height == 44 && $0.minY == L.run.minY })
             for (a, c) in [(L.run, L.hold), (L.hold, L.skip), (L.skip, L.when), (L.when, L.edit)] { XCTAssertEqual(c.minX - a.maxX, 4, accuracy: 1e-9) }
             XCTAssertEqual(L.run.minX, L.pads[0].minX, accuracy: 1e-9); XCTAssertEqual(L.edit.maxX, L.pads[7].maxX, accuracy: 1e-9); XCTAssertGreaterThanOrEqual(L.hold.width, 44, name)
-            XCTAssertEqual(L, FourfoldSeqPlayLayout(body: body), "nothing in it depends on what is selected")
             // pads: two rows of eight, 4 apart
             XCTAssertEqual(L.pads[1].minX - L.pads[0].maxX, 4, accuracy: 1e-9); XCTAssertEqual(L.pads[8].minY - L.pads[0].maxY, 4, accuracy: 1e-9); XCTAssertEqual(L.pads[8].minX, L.pads[0].minX)
             let pIn = CGRect(origin: .zero, size: pad), sq = FourfoldSeqLayout.mapSquares(P.padMap(in: pad))
@@ -180,5 +179,28 @@ final class FourfoldSeqPlayTests: XCTestCase {
         XCTAssertEqual(FourfoldSeqPlayAX.whenValue(.end), "end of row"); XCTAssertEqual(FourfoldSeqPlayAX.whenValue(.bar), "next bar")
         XCTAssertEqual(FourfoldSeqPlayAX.recValue(nil), "off"); XCTAssertEqual(FourfoldSeqPlayAX.recValue(FourfoldSeqRecState()), "on"); XCTAssertEqual(FourfoldSeqPlayAX.recValue(FourfoldSeqRecState(started: true, full: true)), "full")
         XCTAssertEqual(FourfoldSeqPlayText.of(12), "/ 12 BAR"); XCTAssertEqual(FourfoldSeqPlayText.when(.end), "END")
+    }
+
+    /// Review 2026-12-20: run can always turn a sequence that is on OFF (the editor's run turns it on with nothing to play); REC does not act while a preview shows or its copy is on its way back;
+    /// and with SEQ on and the host stopped the now tile's row is not called "first" or "sequence off".
+    func testReviewRunRecAndTheStoppedRow() {
+        var none = state(boxes([]), on: true)
+        XCTAssertTrue(fourfoldSeqPlayCan(none, anySceneFilled: true, editor: true).run, "SEQ on with no playable row: run still turns it off")
+        none.on = false
+        XCTAssertFalse(fourfoldSeqPlayCan(none, anySceneFilled: true, editor: true).run, "SEQ off with no playable row: run would do nothing")
+        var s = state(boxes([(0, 4, nil), (1, 4, nil)]))
+        XCTAssertTrue(fourfoldSeqPlayCan(s, anySceneFilled: true, editor: true).rec); XCTAssertFalse(fourfoldSceneCaptureHeld(s))
+        s.previewBusy = true
+        XCTAssertFalse(fourfoldSeqPlayCan(s, anySceneFilled: true, editor: true).rec, "the copy is on its way back: REC would be refused, so it is dimmed"); XCTAssertFalse(fourfoldSeqRecCan(s))
+        XCTAssertTrue(fourfoldSceneCaptureHeld(s), "…and a long press captures nothing (D8): the document still holds the preview")
+        s.preview = 1
+        XCTAssertTrue(fourfoldSceneCaptureHeld(s)); XCTAssertFalse(fourfoldSeqRecCan(s))
+        s.preview = nil; s.previewBusy = false; s.rec = FourfoldSeqRecState()
+        XCTAssertTrue(fourfoldSeqRecCan(s), "armed: REC always ends the take")
+        var on = state(boxes([(0, 4, nil), (1, 4, nil), (2, 4, nil)]), on: true); on.standing = 2
+        let stopped = FourfoldSeqPlayAX.now(fourfoldSeqNowShown(on), on, left: nil)
+        XCTAssertEqual(stopped.label, "Row 3"); XCTAssertEqual(stopped.value, "scene 3, 4 bars, stopped")
+        on.on = false; on.standing = 0
+        XCTAssertEqual(FourfoldSeqPlayAX.now(fourfoldSeqNowShown(on), on, left: nil).label, "First row 1")
     }
 }

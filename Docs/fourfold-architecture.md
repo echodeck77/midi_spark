@@ -263,6 +263,9 @@ required — the default one serves stale bundles). Extension bundle ID must be 
 - **Rules:** the editor's state lives in the page model, not in the overlay, so a second surface can show the same selection. The audio unit's picker flag is open exactly while a row is selected: the page
   opens it on select, says so each tick, re-opens it if the audio unit closed it, and leaves it otherwise (`sceneTick`). A set keeps the picker open and moves the selection on
   (`previewLeave(keepPicker:)`). Undo waits only while a preview shows or REC is armed — no longer whenever the picker is open. A held run of minus or plus is one undo run (`seqBarsRun` keys it).
+  Review 2026-12-20: `seqHandStart` (D15) is cleared by `seqHistoryApplied()` when the page undoes or redoes a step that carries the switch, and set by `seqHandStarted()` for BUILD; `seqHistoryStart`
+  marks a switch that came on by undo or redo (a step only when edits would be lost). A hand start over a waiting picker copy logs `.restore` then `.load` from the COPY. What REC and a long press may do
+  while a preview is about: `fourfoldSeqRecCan`, `fourfoldSceneCaptureHeld`. The row line's dim: `FourfoldSeqEditorDim`. `FourfoldScenePulse` must keep ONE structure (an `if` there drops touches).
   Arming REC opens the editor (`seqRecToggle`, only on the step from not armed to armed). Opening the editor closes the other overlays and shows SCENES; closing it shows SEQ unless REC is armed; random mode, lock mode, Compact, a lane-tab tap and any other overlay close it.
 - **Proofs:** `FourfoldSeqEditorTests` (6: frames at every FULL size, the ribbon for 300 random sequences, taps, what acts, when SCENES is a picker, the words); `FourfoldScenesUITests` (16:
   `testTheEditorEditsTheRows`, `testThePickerPreviewsAndSets`, `testPlayFromHereAndATakeWithTheEditorOpen`, `testInsertingAboveThePlayingRowAndUndoingIt` are new).

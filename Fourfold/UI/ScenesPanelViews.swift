@@ -27,6 +27,10 @@ struct FourfoldScenesPanel: View {
     var picker: FourfoldScenePickerLook? = nil
     var onPick: (Int) -> Void = { _ in }
     var onPickerClose: () -> Void = { }
+    /// Review 2026-12-20: a preview shows, or its copy is still on its way back (`fourfoldSceneCaptureHeld`) — a long press captures nothing (D8), with the picker open or just closed.
+    var captureHeld = false
+    /// REC acts (`fourfoldSeqRecCan`): not while the audio unit would refuse to arm.
+    var recCan = true
 
     var body: some View {
         let L = FourfoldScenesLayout(body: size), armed = rec != nil
@@ -56,19 +60,19 @@ struct FourfoldScenesPanel: View {
             .frame(width: L.playheadsRect.width, height: L.playheadsRect.height).offset(x: L.playheadsRect.minX, y: L.playheadsRect.minY)
             .accessibilityIdentifier("scenes.playheads")
         revert.frame(width: L.revertRect.width, height: L.revertRect.height).offset(x: L.revertRect.minX, y: L.revertRect.minY)
-        FourfoldRecButton(rec: rec, big: false, enabled: !paused, id: "scenes.rec", onTap: onRec)
+        FourfoldRecButton(rec: rec, big: false, enabled: !paused && recCan, id: "scenes.rec", onTap: onRec)
             .frame(width: L.recRect.width, height: L.recRect.height).offset(x: L.recRect.minX, y: L.recRect.minY)
     }
     /// One slot. As a picker (§3.2): a tap is the picker's; the row's current slot carries the ring; the previewed slot pulses once it has landed (waiting for its bar line it blinks, as a queued
     /// scene does); a long press does nothing while a preview shows (D8) and captures as normal otherwise.
     private func slot(_ i: Int, _ L: FourfoldScenesLayout, armed: Bool) -> some View {
         let previewing = picker?.preview == i, landed = previewing && state.active == i && state.queued != i
-        let capture: (() -> Void)? = picker?.preview != nil ? { } : { onCapture(i) }
+        let capture: (() -> Void)? = captureHeld ? { } : { onCapture(i) }
         return FourfoldSceneSlotView(index: i, state: state, size: L.slots[i].size, laneColours: laneColours, countdown: state.active == i && running && !paused && state.revert > 0, barBeats: barBeats, reduceMotion: reduceMotion, beatAt: beatAt,
                                      onTap: { if picker != nil { if state.slots[i].filled { onPick(i) } } else { onTap(i) } }, onCapture: capture,
                                      ring: picker?.current == i, spokenExtra: previewing ? ", previewing" : "",
                                      recRing: armed && rec?.full != true && state.slots[i].filled && state.active != i,   // §3.1: armed, the filled slots except the one playing — until the take is full
-                                     washes: picker?.preview == nil, strongRing: landed && reduceMotion)
+                                     washes: !captureHeld, strongRing: landed && reduceMotion)
             .modifier(FourfoldScenePulse(on: landed, reduceMotion: reduceMotion))
     }
     /// §4.4: the glyph, then the value. A tap steps on and wraps.
@@ -174,7 +178,7 @@ struct FourfoldSceneSlotView: View {
             }
             Text("\(index + 1)").font(.system(size: M.numberSize, weight: .heavy)).foregroundColor(Color(hex: active ? FourfoldStyle.selectedInk : (look.filled ? FourfoldStyle.value : FourfoldStyle.key)))
                 .fixedSize().offset(x: M.slotInset, y: M.slotInset - 2)          // the 12 pt line box starts about 2 above the digit
-            if ring { shape.strokeBorder(mark, lineWidth: 1.5) }
+            if ring { shape.strokeBorder(mark, lineWidth: 2) }                                     // §3.2: the row's current slot — a 2 pt inner ring
             if recRing { shape.strokeBorder(Color(hex: FourfoldStyle.tapeDot), lineWidth: 1.5) }
             if strongRing { shape.strokeBorder(mark, lineWidth: 2) }
             if active, state.edited { Circle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: 6, height: 6).offset(x: size.width - M.slotInset - 6, y: M.slotInset) }

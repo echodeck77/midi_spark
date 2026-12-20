@@ -330,6 +330,7 @@ func fourfoldPreviewHistory(before: [EuclideousUndoSnapshot], now: [EuclideousUn
     var dropped = 0
     while dropped < before.count { let n = before.count - dropped; if n <= now.count, Array(before[dropped...]) == Array(now[..<n]) { break }; dropped += 1 }
     let keep = before.count - dropped
+    if keep == 0, !before.isEmpty { return now }                     // review 2026-12-20: nothing of `before` is in the history any more (a stale marker) — it is left alone, never rewritten whole
     var kept: [EuclideousUndoSnapshot] = []                          // nearest first
     var neighbour = current.withSceneFields(scene); neighbour.sceneStep = nil; neighbour.presetPlay = nil
     var i = now.count - 1
@@ -455,6 +456,13 @@ struct FourfoldSceneDirector: Equatable {
     }
     /// A box start standing ready is withdrawn (a preview begins: SEQ loads are held from now, and the tap must not lose its line to it).
     mutating func dropSeqStage() -> Action { guard staged?.kind == .seq else { return .none }; staged = nil; return .clear }
+    /// Review 2026-12-20 (SEQ v2 §1.7): the rows moved under a row start that is standing ready — it lands under its row's NEW number (or is withdrawn, if its row was the one removed), so the audio unit
+    /// never writes down the old number and then lands the row a second time.
+    mutating func seqStageMoved(_ map: (Int) -> Int?) -> Action {
+        guard staged?.kind == .seq, let b = staged?.seqBox else { return .none }
+        guard let nb = map(b) else { staged = nil; return .clear }
+        staged?.seqBox = nb; return .none
+    }
     private func queuedKind(_ slot: Int) -> Kind { slot == Self.restoreSlot ? .restore : (queuedRec ? .rec : .load) }
     /// A landing the render thread has made is written down before anything replaces the stage (`tick` does the same first).
     mutating func settle(landedToken: UInt64) -> Action {

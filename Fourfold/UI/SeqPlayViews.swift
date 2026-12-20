@@ -62,6 +62,7 @@ struct FourfoldSeqPlayPanel: View {
             .onTapGesture { if enabled { tap() } }
             .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityValue(value).accessibilityAddTraits(.isButton)
             .accessibilityIdentifier(id)
+            .disabled(!enabled)
     }
 }
 
@@ -88,6 +89,7 @@ struct FourfoldRecButton: View {
         .onTapGesture { if enabled { onTap() } }
         .accessibilityElement(children: .ignore).accessibilityLabel(FourfoldSeqPlayAX.rec).accessibilityValue(FourfoldSeqPlayAX.recValue(rec)).accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(id)
+        .disabled(!enabled)                                                                    // VoiceOver reads a control that will do nothing as dimmed
     }
 }
 
@@ -255,5 +257,6 @@ private struct FourfoldSeqPad: View {
         .onTapGesture { if acts { onTap() } }
         .accessibilityElement(children: .ignore).accessibilityLabel(FourfoldSeqPlayAX.pad(index)).accessibilityValue(FourfoldSeqPlayAX.padValue(index, state)).accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("seq.pad.\(index + 1)")
+        .disabled(!acts)
     }
 }

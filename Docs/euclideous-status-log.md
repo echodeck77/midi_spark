@@ -14510,3 +14510,44 @@ take never opens it.
 `testATakeFromTheScenesTab` among them; `testThePickerPreviewsAndSets` failed in that run (its second tap did not set the row) while the disk was at 361 MB free and the result bundle could not be written, and
 passed twice when run alone with room. The double-tap path is handed to the adversarial review as a lead. Signed Debug build installed on EchoPad before the tests. The full unit suite was not run: the one
 changed source file (`Shared/FourfoldRootView.swift`) is not compiled into `FourfoldTests`.
+
+## 2026-12-20 — SEQ v2: adversarial review and its fixes (branch `fix/seq-v2-review`; DEV builds only)
+Paul asked for an adversarial review of SEQ v2 after it landed. Four read-only reviewers (engine timing; the page and undo; views and layout; saved data and test quality) read `d6ed1445..HEAD`. Every
+finding below was checked against the code before it was fixed.
+**Fixed — saved data.** `FourfoldSeqJumpWhen` decoded strictly: an unknown BAR | END value (a later build's, or a damaged one) failed the WHOLE document decode. It now reads BAR, as its sibling enums do.
+**Fixed — undo.**
+- The sequence started by hand (run, play from here, a pad) while a preview showed: the first-load undo step (D15) was taken from the document, which held the PREVIEW, and the kept copy was thrown away —
+  undo brought the preview back and uncaptured edits were gone; with the previewed slot equal to the row's scene there was no step at all. The commit now logs the copy coming back, then the step from the
+  copy (`.restore`, `.load`), as a hand load already did.
+- `seqHandStart` outlived the step that set it: a take undone before its first row loaded made the old sequence's next row start an undo step (switch off inside it) and wiped the redo. The page now tells
+  the audio unit when an undo or redo carries the sequence's switch (`seqHistoryApplied`). A switch that comes back on by undo or redo makes the first load a step only when uncaptured edits would go with it
+  (`seqHistoryStart`).
+- BUILD with the switch already on (no rows) was not a hand start: `seqHandStarted()`.
+- A stale preview history marker could rewrite the whole undo history: `pickerPreview` settles it first, and `fourfoldPreviewHistory` leaves the history alone when nothing of the marker is in it.
+**Fixed — timing.**
+- The playing row cut SHORTER than the bars it has played (÷2 mid-row): an END jump kept its old line (it landed a row late) and HOLD let go of the row. Both now move to the next bar line with the walk.
+- Rows inserted or removed inside a row start's 60 ms margin: the standing stage kept the old row number, was written down under it, and the row could land twice. `FourfoldSceneDirector.seqStageMoved`.
+- Arming REC releases HOLD (it could not be released while armed, and pinned the take's playback to row 1).
+- A take ended by a stop: the plain walk's row at the host's position loaded at once under a stopped host (and as a second undo step). The scene sounding now stands until play.
+**Fixed — views.**
+- The editor's row line was dimmed twice with no row selected or REC armed (0.38 × 0.38 = 14%) — the state the editor opens in, and now the state of every take. One dim: `FourfoldSeqEditorDim`.
+- `FourfoldScenePulse` had an `if` round its content, so a slot got a new identity when a preview landed or ended: a touch in flight was lost (a second tap that straddled the bar line never set the row —
+  the likely cause of the one flaky run of `testThePickerPreviewsAndSets`) and so was VoiceOver's focus. One structure now.
+- REC looked live but was refused while a preview showed or its copy was on its way back: it is dimmed then (`fourfoldSeqRecCan`, both buttons).
+- D8 hole: a long press captured the PREVIEW into a slot while the copy was on its way back (after a set, or after the cross). `fourfoldSceneCaptureHeld`, and `sceneCapture` refuses while `previewActive`.
+- Held minus/plus: a touch the system takes away left the repeat running and the button dead; a row change under a held finger stepped the new row. `@GestureState`, and the hold ends when its row changes.
+- EDIT on the SEQ tab did nothing with the editor already open: it shows SCENES again. Run on the SEQ tab could not turn a sequence OFF that had nothing to play.
+- VoiceOver: "First row n … sequence off" was said with SEQ on and the host stopped (now "Row n … stopped"); a row's "then row n" named empty rows the walk skips; dimmed tiles, pads and REC now read as
+  dimmed. The picker's current-slot ring is 2 pt (§3.2), the ribbon's jump arrow is the text form, and the picker is opened in the audio unit before a tap, not a tick after it.
+**Tests.** Harness `--seq`: 148 checks (14 new, one for each engine fix; test 5's "host stopped" check could not fail and is replaced; "the sequence takes over" now disarms two bars before the row's
+end; every section's notes are counted before `captured` is emptied — 27 sections, none left on). Unit: 5 new tests; the two assertions that compared a layout with itself are gone. UI:
+`testThePickerPreviewsAndSets` waits for the preview to LAND before the second tap; `testRecShowsTheEditorAtOnce` covers EDIT with the editor open.
+**Not fixed, recorded in `pending-tasks.md`:** a REVERT landing during a take counts the lanes from the wrong line (not traced into the kernel); undo of a take or BUILD while SEQ stays on goes through the
+plain edit rule by row number; a pad that STARTED the sequence cannot be cancelled by a second tap; a tap staged in the 60 ms before arming is not a row start; a landing in the last tick before a stop is
+missing from the take; a held minus/plus that spans a row start is two undo steps; the lane cards stay in the accessibility tree under the editor; `seqMove(.remove)` of the playing row leaves an END jump on
+its old line until the replacing row starts; the §8 tests with no counterpart.
+**Proofs:** full suite 3,380 passed, 0 failed (one clean run, nothing else running); `run.sh --seq` 148 of 148; golden identical; Release `--alloc` PASS (103 documents, 0 allocations);
+`FourfoldScenesUITests` on the iPad Pro 11-inch (M5) simulator — 15 of 17 passed in the class run, and the two that failed were the tests' own (`testTheEditorEditsTheRows` expected the old spoken "then
+row 3" for a row whose next row is empty; `testThePlayingTab` depended on its own speed and now holds the row with HOLD first), both passing when rerun after the change; signed Debug build installed on
+EchoPad before the long checks. Seen by eye in one portrait simulator screenshot (dark): REC opens the editor, and its row line reads dimmed, not gone. The 14 new harness checks were not run against
+the old code to watch them fail.

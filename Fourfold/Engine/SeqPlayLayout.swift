@@ -144,12 +144,16 @@ func fourfoldSeqPadLook(_ i: Int, _ s: FourfoldSeqTabState) -> FourfoldSeqPadLoo
     if s.playing?.box == i { return .playing }                                                                      // §4.6: with SEQ off nothing is playing, so no pad is in the selected look
     return b.slotFilled ? .filled : .noScene
 }
+/// REC acts (both REC buttons): always, except while a preview shows or the picker's copy is still on its way back (up to a bar) — the take would have no scene of its own to start from.
+func fourfoldSeqRecCan(_ s: FourfoldSeqTabState) -> Bool { s.rec != nil || !s.previewBusy }
 /// What acts now (§4.5–§4.8): a control that would do nothing is dimmed, and does nothing. `pad`: a filled pad with a scene.
 struct FourfoldSeqPlayCan: Equatable { var run = false, hold = false, skip = false, when = false, pad = false, build = false, rec = false, edit = false }
 func fourfoldSeqPlayCan(_ s: FourfoldSeqTabState, anySceneFilled: Bool, editor: Bool) -> FourfoldSeqPlayCan {
     let armed = s.rec != nil, any = s.first != nil
-    return FourfoldSeqPlayCan(run: any && !armed, hold: any && !armed, skip: any && !armed && s.on && s.hostPlaying, when: any && !armed,
-                              pad: any && !armed && s.hostPlaying, build: !armed && anySceneFilled, rec: true, edit: editor)
+    // Review 2026-12-20: run can always turn a sequence that is ON off (the editor's run turns it on with nothing to play); REC waits while a preview shows or its copy is on its way back
+    // (the audio unit refuses to arm then — the button must not look as if it would).
+    return FourfoldSeqPlayCan(run: (any || s.on) && !armed, hold: any && !armed, skip: any && !armed && s.on && s.hostPlaying, when: any && !armed,
+                              pad: any && !armed && s.hostPlaying, build: !armed && anySceneFilled, rec: fourfoldSeqRecCan(s), edit: editor)
 }
 
 // MARK: - §4.2 the bar count and the progress bar (ONE read of the walk's own position; nothing here decides which row plays)
@@ -185,6 +189,7 @@ enum FourfoldSeqPlayAX {
         let b = s.boxes[n.row], scene = "scene \(b.scene + 1)"
         if n.recording { return ("Recording row \(n.row + 1)", "\(scene), \(bars(left ?? b.bars)) so far") }
         if n.live { return ("Playing row \(n.row + 1)", "\(scene), \(bars(left ?? b.bars)) left") }
+        if s.on { return ("Row \(n.row + 1)", "\(scene), \(bars(b.bars)), stopped") }             // review 2026-12-20: SEQ on with the host stopped — the row at the host's position, not "first", and the sequence is not off
         return ("First row \(n.row + 1)", "\(scene), \(bars(b.bars)), sequence off")
     }
     static func next(_ n: FourfoldSeqNextShown?) -> (label: String, value: String) {

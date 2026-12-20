@@ -10,6 +10,8 @@ It is made from, in rising order of authority:
 
 A rule marked **(reading)** is Claude Code's, not yet confirmed by Paul.
 
+**Review, 20 Dec 2026 (after landing):** an adversarial review found and fixed faults in undo around previews and takes, END and HOLD when the playing row is cut short, and several looks; see the status log. Four readings came out of it: arming REC releases HOLD; a take ended by a stop leaves the scene sounding in place; REC is dimmed while a preview shows or its copy is on its way back; and a take, or BUILD, plus its first load can be two undo steps (D15).
+
 **As built, one rule here changed:** §3.2 and ferry 2 had undo and redo dimmed whenever the picker is open. A row is selected most of the time in the editor, so they are dimmed only while a preview shows or REC is armed.
 
 ## Summary

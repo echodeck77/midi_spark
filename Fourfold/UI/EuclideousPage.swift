@@ -13829,7 +13829,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                     onTap: onSceneTap, onCapture: onSceneCapture, onSwitch: onSceneSwitch, onPlayheads: onScenePlayheads, onRevert: onSceneRevert,
                                     rec: seqTab.rec, onRec: { onSeq(.rec) },                    // SEQ v2 §3.1: REC is on this tab, so a take is played with the lanes in view
                                     picker: fourfoldScenePickerLook(seqEditor, seqTab),          // §3.2: a picker only while the editor is open and a row is selected
-                                    onPick: { slot in if let r = seqEditor.row { onSeq(.pickerTap(slot: slot, box: r)) } }, onPickerClose: { onSeq(.deselect) })
+                                    onPick: { slot in if let r = seqEditor.row { onSeq(.pickerTap(slot: slot, box: r)) } }, onPickerClose: { onSeq(.deselect) },
+                                    captureHeld: fourfoldSceneCaptureHeld(seqTab), recCan: fourfoldSeqRecCan(seqTab))
             .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
     }
     /// SEQ v2 §4: the tab for PLAYING (ferry 2's box grid, `FourfoldSeqPanel`, stays compiled and is no longer mounted). Dimmed and untouchable in random and lock mode, as SCENES is (the sequence
@@ -13837,7 +13838,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func seqPanel(width: CGFloat, height: CGFloat) -> AnyView {
         AnyView(FourfoldSeqPlayPanel(state: seqTab, anySceneFilled: sceneTab.slots.contains { $0.filled }, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) },
                                      laneOn: lines.prefix(4).map { $0.enabledResolved }, barBeats: clock.beatsPerBar, reduceMotion: reduceMotion, editor: true, beatAt: { walkTagBeat(at: $0) },
-                                     onAction: { a in if a == .rec, seqTab.rec == nil { sequencerTab = .scenes }; onSeq(a) })
+                                     onAction: { a in
+                                         if a == .rec, seqTab.rec == nil { sequencerTab = .scenes }
+                                         if a == .edit, seqEditor.open { sequencerTab = .scenes }   // review 2026-12-20: EDIT with the editor already open (a take opens it) shows SCENES beside it, as opening does
+                                         onSeq(a) })
             .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
     }
     private func sequencerPanel(maxWidth: CGFloat, maxHeight: CGFloat, fxAvailable: Bool = false, portrait: Bool = false, showTabRow: Bool = true) -> some View {

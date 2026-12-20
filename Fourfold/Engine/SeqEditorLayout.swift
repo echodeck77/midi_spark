@@ -33,6 +33,17 @@ func fourfoldSeqEditorAfterSet(_ row: Int) -> Int { min(fourfoldSeqBoxCount - 1,
 /// §3.2 — the SCENES tab as a picker: the row being given a scene, the slot it has now (which carries the ring) and the slot previewing. nil: the tab is itself — the editor is closed, no row is
 /// selected, or REC is armed.
 struct FourfoldScenePickerLook: Equatable { var row: Int, current: Int?, preview: Int? }
+/// D8 — a long press on a scene slot captures nothing (and shows no wash) while a preview shows OR its copy is still on its way back: until then the document holds the preview, and a capture would
+/// write the preview into a slot (review 2026-12-20). True with the picker closed too (the cross was tapped a moment ago).
+func fourfoldSceneCaptureHeld(_ s: FourfoldSeqTabState) -> Bool { s.preview != nil || s.previewBusy }
+/// The editor's row line (§2.5) is dimmed ONCE: with no row selected, or REC armed, the whole line is at 38% and its controls are not dimmed again inside it (review 2026-12-20: they were, to 14%).
+enum FourfoldSeqEditorDim {
+    static let off = 0.38
+    static func line(_ can: FourfoldSeqEditorCan) -> Double { can.line ? 1 : off }
+    static func control(_ can: FourfoldSeqEditorCan, enabled: Bool) -> Double { !can.line || enabled ? 1 : off }
+    /// What the eye gets: the line's dim times the control's.
+    static func seen(_ can: FourfoldSeqEditorCan, enabled: Bool) -> Double { line(can) * control(can, enabled: enabled) }
+}
 func fourfoldScenePickerLook(_ e: FourfoldSeqEditorState, _ s: FourfoldSeqTabState) -> FourfoldScenePickerLook? {
     guard e.picking, s.rec == nil, let r = e.row else { return nil }
     return FourfoldScenePickerLook(row: r, current: s.boxes[r].filled ? s.boxes[r].scene : nil, preview: s.preview)
@@ -167,7 +178,7 @@ enum FourfoldSeqRibbon {
     }
     /// What a block shows beside its number, where it fits: a jump, or the loop mark.
     static func mark(row i: Int, next: Int?) -> String {
-        switch FourfoldSeqText.next(box: i, next) { case .following: return ""; case .hold: return "∞"; case .jump(let n): return "↩\(n)" }
+        switch FourfoldSeqText.next(box: i, next) { case .following: return ""; case .hold: return "∞"; case .jump(let n): return "↩\u{FE0E}\(n)" }   // U+FE0E: the text form, never the colour emoji
     }
     /// The mark is left out of a block too narrow for it; the number always shows.
     static func markFits(_ mark: String, row i: Int, width: CGFloat) -> Bool {
@@ -194,7 +205,9 @@ enum FourfoldSeqEditorAX {
         let b = s.boxes[i]
         var v = "empty"
         if b.filled {
-            let then: String = { switch FourfoldSeqText.next(box: i, b.next) { case .hold: return "then loop"; case .jump(let n): return "then row \(n)"; case .following: return "then row \(i == fourfoldSeqBoxCount - 1 ? 1 : i + 2)" } }()
+            // Review 2026-12-20: the row the walk really plays next — an empty row, or one whose scene slot is empty, takes no time (it is skipped), as in `FourfoldSeqWalk`.
+            func plays(from k: Int) -> Int { (0..<fourfoldSeqBoxCount).map { (k + $0) % fourfoldSeqBoxCount }.first { s.boxes[$0].filled && s.boxes[$0].slotFilled } ?? k % fourfoldSeqBoxCount }
+            let then: String = { switch FourfoldSeqText.next(box: i, b.next) { case .hold: return "then loop"; case .jump(let n): return "then row \(plays(from: n - 1) + 1)"; case .following: return "then row \(plays(from: i + 1) + 1)" } }()
             v = "scene \(b.scene + 1), \(FourfoldSeqPlayAX.bars(b.bars)), \(then)"
         }
         if s.rec?.writing == i { v += ", recording" } else if s.playing?.box == i { v += ", playing" }

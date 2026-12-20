@@ -8,6 +8,7 @@ private func mono(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy,
 private typealias E = FourfoldSeqEditorLayout
 private typealias G = FourfoldSeqLayout
 private typealias AX = FourfoldSeqEditorAX
+private typealias D = FourfoldSeqEditorDim
 
 struct FourfoldSeqEditor: View {
     let state: FourfoldSeqTabState
@@ -38,23 +39,23 @@ struct FourfoldSeqEditor: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(editor.row != nil))).fourfoldLip())
                     .accessibilityElement(children: .ignore).accessibilityLabel(AX.chip).accessibilityValue(AX.chipValue(editor.row)).accessibilityIdentifier("seq.editor.chip"), L.chip)
-                place(tile(id: "seq.editor.play", label: AX.play(editor.row), value: "", on: false, enabled: can.play) { Image(systemName: "play.fill").font(.system(size: 13, weight: .heavy)) } tap: { onAction(.playFrom) }, L.play)
+                place(tile(id: "seq.editor.play", label: AX.play(editor.row), value: "", on: false, enabled: can.play, opacity: D.control(can, enabled: can.play)) { Image(systemName: "play.fill").font(.system(size: 13, weight: .heavy)) } tap: { onAction(.playFrom) }, L.play)
                 place(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip().accessibilityHidden(true), L.bars)
-                place(part(id: "seq.editor.half", label: AX.half, enabled: can.edit) { Text(FourfoldSeqEditorText.half).font(mono(E.buttonText)) } tap: { onAction(.barsHalve) }, L.half)
-                place(FourfoldSeqRepeatTap(enabled: can.edit, id: "seq.editor.minus", label: AX.fewer, fire: { onAction(.barsStep(-1, held: $0)) }) { Image(systemName: "minus").font(.system(size: 13, weight: .heavy)) }, L.minus)
+                place(part(id: "seq.editor.half", label: AX.half, enabled: can.edit, opacity: D.control(can, enabled: can.edit)) { Text(FourfoldSeqEditorText.half).font(mono(E.buttonText)) } tap: { onAction(.barsHalve) }, L.half)
+                place(FourfoldSeqRepeatTap(enabled: can.edit, opacity: D.control(can, enabled: can.edit), key: editor.row, id: "seq.editor.minus", label: AX.fewer, fire: { onAction(.barsStep(-1, held: $0)) }) { Image(systemName: "minus").font(.system(size: 13, weight: .heavy)) }, L.minus)
                 place(Text(FourfoldSeqEditorText.value(sel?.bars)).font(mono(E.valueText)).foregroundColor(Color(hex: FourfoldStyle.value)).lineLimit(1).fixedSize().frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityElement(children: .ignore).accessibilityLabel(AX.bars).accessibilityValue(sel.map { FourfoldSeqPlayAX.bars($0.bars) } ?? "none").accessibilityIdentifier("seq.editor.bars"), L.value)
-                place(FourfoldSeqRepeatTap(enabled: can.edit, id: "seq.editor.plus", label: AX.more, fire: { onAction(.barsStep(1, held: $0)) }) { Image(systemName: "plus").font(.system(size: 13, weight: .heavy)) }, L.plus)
-                place(part(id: "seq.editor.double", label: AX.double, enabled: can.edit) { Text(FourfoldSeqEditorText.double).font(mono(E.buttonText)) } tap: { onAction(.barsDouble) }, L.double)
+                place(FourfoldSeqRepeatTap(enabled: can.edit, opacity: D.control(can, enabled: can.edit), key: editor.row, id: "seq.editor.plus", label: AX.more, fire: { onAction(.barsStep(1, held: $0)) }) { Image(systemName: "plus").font(.system(size: 13, weight: .heavy)) }, L.plus)
+                place(part(id: "seq.editor.double", label: AX.double, enabled: can.edit, opacity: D.control(can, enabled: can.edit)) { Text(FourfoldSeqEditorText.double).font(mono(E.buttonText)) } tap: { onAction(.barsDouble) }, L.double)
             }
-            .opacity(can.line ? 1 : 0.38)
+            .opacity(D.line(can))
             Group {
-                place(tile(id: "seq.editor.next", label: AX.next, value: AX.nextValue(editor.row, state, choosing: editor.choosingNext), on: editor.choosingNext, enabled: can.edit) { nextFace(sel) } tap: { onAction(.nextMode) }, L.next)
-                place(tile(id: "seq.editor.insert", label: AX.insert, value: "", on: false, enabled: can.insert) { Image(systemName: "plus.rectangle").font(.system(size: 15, weight: .bold)) } tap: { onAction(.insertRow) }, L.insert)
-                place(tile(id: "seq.editor.remove", label: AX.remove(editor.row), value: "", on: false, enabled: can.remove) { Image(systemName: "minus.rectangle").font(.system(size: 15, weight: .bold)) } tap: { onAction(.removeRow) }, L.remove)
-                place(tile(id: "seq.editor.clear", label: AX.clear(editor.row), value: "", on: false, enabled: can.edit) { Image(systemName: "xmark").font(.system(size: 13, weight: .heavy)) } tap: { onAction(.clearRow) }, L.clear)
+                place(tile(id: "seq.editor.next", label: AX.next, value: AX.nextValue(editor.row, state, choosing: editor.choosingNext), on: editor.choosingNext, enabled: can.edit, opacity: D.control(can, enabled: can.edit)) { nextFace(sel) } tap: { onAction(.nextMode) }, L.next)
+                place(tile(id: "seq.editor.insert", label: AX.insert, value: "", on: false, enabled: can.insert, opacity: D.control(can, enabled: can.insert)) { Image(systemName: "plus.rectangle").font(.system(size: 15, weight: .bold)) } tap: { onAction(.insertRow) }, L.insert)
+                place(tile(id: "seq.editor.remove", label: AX.remove(editor.row), value: "", on: false, enabled: can.remove, opacity: D.control(can, enabled: can.remove)) { Image(systemName: "minus.rectangle").font(.system(size: 15, weight: .bold)) } tap: { onAction(.removeRow) }, L.remove)
+                place(tile(id: "seq.editor.clear", label: AX.clear(editor.row), value: "", on: false, enabled: can.edit, opacity: D.control(can, enabled: can.edit)) { Image(systemName: "xmark").font(.system(size: 13, weight: .heavy)) } tap: { onAction(.clearRow) }, L.clear)
             }
-            .opacity(can.line ? 1 : 0.38)
+            .opacity(D.line(can))
             // ── the sixteen rows
             ForEach(0..<fourfoldSeqBoxCount, id: \.self) { i in
                 place(FourfoldSeqEditorRow(index: i, state: state, size: L.rows[i].size, selected: editor.row == i, dashed: editor.choosingNext && editor.row != i, enabled: can.rows,
@@ -67,25 +68,27 @@ struct FourfoldSeqEditor: View {
     }
     private func place<V: View>(_ v: V, _ r: CGRect) -> some View { v.frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
     /// A switch-look tile: the control tone, or the selected look when on. Dimmed, it does nothing.
-    private func tile<Face: View>(id: String, label: String, value: String, on: Bool, enabled: Bool, @ViewBuilder face: () -> Face, tap: @escaping () -> Void) -> some View {
+    private func tile<Face: View>(id: String, label: String, value: String, on: Bool, enabled: Bool, opacity: Double? = nil, @ViewBuilder face: () -> Face, tap: @escaping () -> Void) -> some View {
         face().foregroundColor(Color(hex: FourfoldSelect.switchInk(on))).lineLimit(1).fixedSize()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip())
-            .opacity(enabled ? 1 : 0.38)
+            .opacity(opacity ?? (enabled ? 1 : D.off))                                         // a row-line control is given its dim: the line is dimmed once (`FourfoldSeqEditorDim`)
             .contentShape(Rectangle())
             .onTapGesture { if enabled { tap() } }
             .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityValue(value).accessibilityAddTraits(.isButton)
             .accessibilityIdentifier(id)
+            .disabled(!enabled)                                                                // VoiceOver reads a control that will do nothing as dimmed
     }
     /// One part of the bars tile (the tile itself is drawn once, behind its five parts).
-    private func part<Face: View>(id: String, label: String, enabled: Bool, @ViewBuilder face: () -> Face, tap: @escaping () -> Void) -> some View {
+    private func part<Face: View>(id: String, label: String, enabled: Bool, opacity: Double, @ViewBuilder face: () -> Face, tap: @escaping () -> Void) -> some View {
         face().foregroundColor(Color(hex: FourfoldStyle.label)).lineLimit(1).fixedSize()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .opacity(enabled ? 1 : 0.38)
+            .opacity(opacity)
             .contentShape(Rectangle())
             .onTapGesture { if enabled { tap() } }
             .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityAddTraits(.isButton)
             .accessibilityIdentifier(id)
+            .disabled(!enabled)
     }
     /// §2.7's words: nothing for the following row (a chevron on the button), "→ 3" for a jump, "LOOP" for itself.
     @ViewBuilder private func nextFace(_ sel: FourfoldSeqBoxLook?) -> some View {
@@ -99,29 +102,40 @@ struct FourfoldSeqEditor: View {
 /// §2.6: minus and plus — a press steps once; held, it repeats after 400 ms every 80 ms (the KIT tab's selector and the FILL POOL chevrons do the same). `fire(true)` = a repeat of the same hold.
 private struct FourfoldSeqRepeatTap<Face: View>: View {
     let enabled: Bool
+    let opacity: Double
+    /// What the hold is stepping (the selected row): when it changes under a held finger the hold is over — it never steps another row.
+    let key: Int?
     let id: String, label: String
     let fire: (Bool) -> Void
     @ViewBuilder let face: () -> Face
     @State private var task: Task<Void, Never>? = nil
+    @State private var spent = false                                    // this touch was stopped (its row went, or the control dimmed): it steps nothing more
+    @GestureState private var down = false                              // review 2026-12-20: a touch the system takes away ends the hold too (it never reaches `onEnded`)
+    private func stop() { task?.cancel(); task = nil }
     var body: some View {
         face().foregroundColor(Color(hex: FourfoldStyle.label)).fixedSize()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .opacity(enabled ? 1 : 0.38)
+            .opacity(opacity)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
+                .updating($down) { _, d, _ in d = true }
                 .onChanged { _ in
-                    guard enabled, task == nil else { return }
+                    guard enabled, task == nil, !spent else { return }
                     fire(false)
                     task = Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 400_000_000)
                         while !Task.isCancelled { fire(true); try? await Task.sleep(nanoseconds: 80_000_000) }
                     }
                 }
-                .onEnded { _ in task?.cancel(); task = nil })
-            .onDisappear { task?.cancel(); task = nil }
+                .onEnded { _ in stop(); spent = false })
+            .onChange(of: down) { d in if !d { stop(); spent = false } }
+            .onChange(of: enabled) { e in if !e { stop(); spent = down } }
+            .onChange(of: key) { _ in stop(); spent = down }
+            .onDisappear { stop() }
             .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityAddTraits(.isButton)
             .accessibilityAction { if enabled { fire(false) } }
             .accessibilityIdentifier(id)
+            .disabled(!enabled)
     }
 }
 
@@ -274,10 +288,11 @@ struct FourfoldScenePulse: ViewModifier {
     let reduceMotion: Bool
     @Environment(\.fourfoldViewAppeared) private var onScreen
     func body(content: Content) -> some View {
-        if on, !reduceMotion {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !onScreen)) { tl in
-                content.opacity(0.65 + 0.35 * cos(tl.date.timeIntervalSinceReferenceDate * 2 * .pi / 0.7))
-            }
-        } else { content }
+        // Review 2026-12-20: ONE structure whether it pulses or not. An `if` here gave the slot a new identity when a preview landed or ended, which threw away a touch in flight (a second tap that
+        // straddled the bar line never set the row) and VoiceOver's focus.
+        let pulsing = on && !reduceMotion
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !pulsing || !onScreen)) { tl in
+            content.opacity(pulsing ? 0.65 + 0.35 * cos(tl.date.timeIntervalSinceReferenceDate * 2 * .pi / 0.7) : 1)
+        }
     }
 }

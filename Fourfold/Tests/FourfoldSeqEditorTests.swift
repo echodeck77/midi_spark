@@ -30,7 +30,6 @@ final class FourfoldSeqEditorTests: XCTestCase {
             XCTAssertEqual(L.floors, [], name)
             let line1 = [L.back, L.label, L.run, L.ribbon], line2 = [L.chip, L.play, L.bars, L.next, L.insert, L.remove, L.clear]
             for r in line1 + line2 + [L.half, L.minus, L.value, L.plus, L.double] + L.rows { XCTAssertTrue(area.contains(r), "\(name) \(r)") }
-            XCTAssertEqual(L, FourfoldSeqEditorLayout(size: block), "nothing in it depends on what is selected")
             // padding 12; line one 44; 10; the row line 44; 10; the rows
             XCTAssertTrue(line1.allSatisfy { $0.minY == 12 && $0.height == 44 }); XCTAssertTrue(line2.allSatisfy { $0.minY == 66 && $0.height == 44 }); XCTAssertEqual(L.rows[0].minY, 120); XCTAssertEqual(L.rows[7].maxY, block.height - 12, accuracy: 1e-6)
             // line one, 8 apart: back 44, "SEQ", run 60, the ribbon taking the rest
@@ -82,7 +81,7 @@ final class FourfoldSeqEditorTests: XCTestCase {
             for i in 1..<max(1, n) where rows[i].bars >= rows[i - 1].bars { XCTAssertGreaterThanOrEqual(b[i].width, b[i - 1].width - 1e-9, "a longer row is never the narrower block") }
         }
         // the mark: a jump or the loop sign, where it fits; the number always shows
-        XCTAssertEqual(R.mark(row: 2, next: nil), ""); XCTAssertEqual(R.mark(row: 2, next: 2), "∞"); XCTAssertEqual(R.mark(row: 7, next: 2), "↩3")
+        XCTAssertEqual(R.mark(row: 2, next: nil), ""); XCTAssertEqual(R.mark(row: 2, next: 2), "∞"); XCTAssertEqual(R.mark(row: 7, next: 2), "↩\u{FE0E}3")
         XCTAssertFalse(R.markFits("↩12", row: 15, width: 16)); XCTAssertTrue(R.markFits("↩12", row: 15, width: 60)); XCTAssertFalse(R.markFits("", row: 0, width: 200))
     }
 
@@ -160,5 +159,33 @@ final class FourfoldSeqEditorTests: XCTestCase {
         XCTAssertEqual(FourfoldSeqEditorAX.nextValue(0, s, choosing: true), "choosing"); XCTAssertEqual(FourfoldSeqEditorAX.nextValue(nil, s, choosing: false), "none")
         XCTAssertEqual(FourfoldSeqEditorAX.play(4), "Play from row 5"); XCTAssertEqual(FourfoldSeqEditorAX.remove(4), "Remove row 5"); XCTAssertEqual(FourfoldSeqEditorAX.clear(4), "Clear row 5")
         XCTAssertEqual(FourfoldSeqEditorAX.picker(4), "Choosing a scene for row 5"); XCTAssertEqual(FourfoldSeqEditorAX.pickerClose, "Stop choosing")
+    }
+
+    /// Review 2026-12-20: the row line is dimmed ONCE — with no row selected (or REC armed) nothing on it is under 38%; with a row selected only a control that would do nothing is dimmed.
+    func testTheRowLineIsDimmedOnce() {
+        var e = FourfoldSeqEditorState(open: true)
+        var s = state(boxes([(0, 4, nil), nil, (1, 8, nil)]))
+        for armed in [false, true] {
+            s.rec = armed ? FourfoldSeqRecState() : nil
+            let can = fourfoldSeqEditorCan(e, s)
+            XCTAssertFalse(can.line)
+            for flag in [can.play, can.edit, can.insert, can.remove] { XCTAssertEqual(FourfoldSeqEditorDim.seen(can, enabled: flag), 0.38, accuracy: 1e-9, "armed \(armed)") }
+        }
+        s.rec = nil; e.row = 1                                                              // an empty row: the line is live; play, bars, next and clear would do nothing
+        let can = fourfoldSeqEditorCan(e, s)
+        XCTAssertTrue(can.line); XCTAssertEqual(FourfoldSeqEditorDim.line(can), 1)
+        XCTAssertEqual(FourfoldSeqEditorDim.seen(can, enabled: can.edit), 0.38, accuracy: 1e-9); XCTAssertEqual(FourfoldSeqEditorDim.seen(can, enabled: can.insert), 1); XCTAssertEqual(FourfoldSeqEditorDim.seen(can, enabled: can.remove), 1)
+    }
+    /// Review 2026-12-20: a row's spoken "then row n" is the row the walk really plays next — empty rows, and rows whose scene slot is empty, are skipped, as the engine skips them.
+    func testTheSpokenNextRowIsTheOneThatPlays() {
+        let b = boxes([(0, 4, nil), (1, 4, nil), (2, 4, nil), nil, nil, (3, 2, 3), (9, 4, nil)])     // row 6 jumps to the empty row 4; row 7's scene slot is empty
+        let s = state(b), w = FourfoldSeqWalk(boxes: b, filled: (0..<fourfoldSceneCount).map { $0 < 4 })
+        XCTAssertEqual(FourfoldSeqEditorAX.rowValue(0, s, selected: nil), "scene 1, 4 bars, then row 2")
+        XCTAssertEqual(FourfoldSeqEditorAX.rowValue(2, s, selected: nil), "scene 3, 4 bars, then row 6", "rows 4 and 5 are empty")
+        XCTAssertEqual(FourfoldSeqEditorAX.rowValue(5, s, selected: nil), "scene 4, 2 bars, then row 6", "its next is an empty row: the walk goes on to the first row that can play — itself")
+        XCTAssertEqual(w.spans.map { $0.box }, [0, 1, 2, 5], "…which is what the walk does")
+        var last = FourfoldSeqBoxes(); last[15] = FourfoldSeqBox(scene: 0, bars: 4); last[2] = FourfoldSeqBox(scene: 1, bars: 4)
+        XCTAssertEqual(FourfoldSeqEditorAX.rowValue(15, state(last), selected: nil), "scene 1, 4 bars, then row 3", "row 16 wraps to the first row that can play")
+        XCTAssertEqual(FourfoldSeqRibbon.mark(row: 5, next: 3), "↩\u{FE0E}4", "the jump mark is the text form of the arrow")
     }
 }

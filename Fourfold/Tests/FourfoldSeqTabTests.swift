@@ -203,6 +203,15 @@ final class FourfoldSeqTabTests: XCTestCase {
         XCTAssertEqual(FourfoldSeqWalk(boxes: cleared, filled: filled, origin: j!.origin).startsOnItsOrigin, false)
         XCTAssertEqual(FourfoldSeqWalk(boxes: FourfoldSeqBoxes(), filled: filled, origin: j!.origin).startsOnItsOrigin, false)
     }
+    /// Review 2026-12-20: a preview's history marker that no longer matches the history (it was left standing by a preview that ended with no copy landing) rewrites nothing.
+    func testAStalePreviewMarkerLeavesTheHistoryAlone() {
+        var d = PluginState.makeInit(); d.euclideousLines = d.euclideousLinesResolved
+        fourfoldCaptureScene(0, in: &d); fourfoldCaptureScene(1, in: &d)
+        let copy = FourfoldSceneFields(document: d)
+        let a = snap(d) { $0.keyRoot = 1 }, b = snap(d) { $0.keyRoot = 2 }, b2 = snap(d) { $0.keyRoot = 5 }, c = snap(d) { $0.keyRoot = 3 }, cur = snap(d) { $0.keyRoot = 4 }
+        XCTAssertEqual(fourfoldPreviewHistory(before: [a, b], now: [a, b2, c], current: cur, scene: copy, active: 1), [a, b2, c], "nothing of the marker is in the history: no step is rewritten or dropped")
+        XCTAssertEqual(fourfoldPreviewHistory(before: [a], now: [a, c], current: cur, scene: copy, active: 1).first, a, "a marker that matches still works")
+    }
     private func snap(_ d: PluginState, change: (inout EuclideousUndoSnapshot) -> Void = { _ in }) -> EuclideousUndoSnapshot {
         var s = EuclideousUndoSnapshot(lines: d.euclideousLinesResolved, riff: d.euclideousRiffResolved, resetSpanBars: 0, keyRoot: d.euclideousKeyRootResolved, keyType: d.euclideousKeyTypeResolved,
                                chordSets: d.euclideousChordSetsResolved, activeChordSet: d.activeChordSetResolved, noteSource: d.euclideousNoteSourceResolved, sourcePlan: d.euclideousSourcePlan,

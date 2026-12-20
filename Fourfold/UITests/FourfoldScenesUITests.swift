@@ -161,14 +161,15 @@ final class FourfoldScenesUITests: XCTestCase {
         buildSequence(app)
         let run = need(el(app, "seq.run"), "the run button"), now = need(el(app, "seq.now"), "the now tile"), next = need(el(app, "seq.next"), "the next tile")
         until("row 1 plays: \(now.label)", 6) { now.label == "Playing row 1" }
-        XCTAssertEqual(next.label, "Next row 2"); XCTAssertTrue(value(now).hasPrefix("scene 1, "), value(now)); XCTAssertTrue(value(now).hasSuffix(" left"), value(now))
+        // HOLD goes on first: row 1 then stays the playing row however long this test's own queries take (each is about a second; the row is four bars)
+        let hold = need(el(app, "seq.hold"), "HOLD"); hold.tap(); XCTAssertEqual(value(hold), "on")
+        until("under HOLD the next tile is the playing row: \(next.label)") { next.label == "Next row 1" }
+        XCTAssertEqual(now.label, "Playing row 1"); XCTAssertTrue(value(now).hasPrefix("scene 1, "), value(now)); XCTAssertTrue(value(now).hasSuffix(" left"), value(now))
         XCTAssertEqual(value(el(app, "seq.pad.1")), "playing"); XCTAssertEqual(value(el(app, "seq.pad.2")), ""); XCTAssertEqual(value(el(app, "seq.pad.3")), "empty")
         XCTAssertEqual(need(el(app, "seq.lane.2"), "the now tile's lane quarters read on their own").label, "Lane 2"); XCTAssertEqual(value(el(app, "seq.lane.2")), "sounding")
         shot(app, "seq-playing")
-        let hold = need(el(app, "seq.hold"), "HOLD"); hold.tap(); XCTAssertEqual(value(hold), "on")
-        until("under HOLD the next tile is the playing row: \(next.label)") { next.label == "Next row 1" }
         hold.tap(); XCTAssertEqual(value(hold), "off")
-        until("…and the walk's next again: \(next.label)") { next.label == "Next row 2" }
+        until("…released: the walk's next again, or the row has already gone on to it: \(next.label) / \(now.label)", 10) { next.label == "Next row 2" || now.label == "Playing row 2" }
         let end = need(app.el("Jump on end of row"), "BAR | END's END"), steps = undoSteps(app)
         end.tap(); until("END is selected") { app.el("Jump on end of row").isSelected }
         XCTAssertEqual(undoSteps(app), steps, "BAR | END is not an undo step")
@@ -250,6 +251,9 @@ final class FourfoldScenesUITests: XCTestCase {
         until("no tapped scene: nothing was written (D14): \(value(el(app, "seq.row.1")))") { self.value(self.el(app, "seq.row.1")) == "empty" }
         XCTAssertEqual(undoSteps(app), before, "…and no undo step")
         rec.tap(); XCTAssertEqual(value(rec), "on"); XCTAssertTrue(el(app, "seq.editor.back").exists, "armed again with the editor open: it stays")
+        need(el(app, "emitterTab.seq"), "the SEQ tab").tap(); XCTAssertFalse(el(app, "scenes.rec").exists)
+        need(el(app, "seq.edit"), "EDIT, with the editor already open").tap()
+        until("…shows SCENES beside it again (review 2026-12-20)") { self.el(app, "scenes.rec").exists }
         el(app, "seq.editor.back").tap()
         until("the back arrow closes the editor and the take goes on") { !self.el(app, "seq.editor.back").exists && self.value(rec) == "on" }
         rec.tap(); XCTAssertEqual(value(rec), "off")
@@ -270,7 +274,7 @@ final class FourfoldScenesUITests: XCTestCase {
         openEditor(app)
         let row1 = need(el(app, "seq.row.1"), "row 1"), row2 = need(el(app, "seq.row.2"), "row 2"), row3 = need(el(app, "seq.row.3"), "row 3"), chip = need(el(app, "seq.editor.chip"), "the ROW chip")
         need(slot(app, 1), "opening the editor shows the SCENES tab"); need(el(app, "scenes.rec"), "…as it is with no row selected")
-        XCTAssertEqual(value(row1), "scene 1, 4 bars, then row 2"); XCTAssertEqual(value(row2), "scene 2, 4 bars, then row 3"); XCTAssertEqual(value(row3), "empty"); XCTAssertEqual(value(chip), "none")
+        XCTAssertEqual(value(row1), "scene 1, 4 bars, then row 2"); XCTAssertEqual(value(row2), "scene 2, 4 bars, then row 1", "row 3 is empty: the walk goes round to row 1, and the row says so"); XCTAssertEqual(value(row3), "empty"); XCTAssertEqual(value(chip), "none")
         let steps = undoSteps(app)
         el(app, "seq.editor.plus").tap(); XCTAssertEqual(value(row1), "scene 1, 4 bars, then row 2", "with no row selected the row line does nothing"); XCTAssertEqual(undoSteps(app), steps)
         row1.tap()
@@ -328,7 +332,9 @@ final class FourfoldScenesUITests: XCTestCase {
         XCTAssertEqual(value(row3), "empty"); XCTAssertEqual(value(chip), "none")
         probe(app, ["owed=0", "agree=1", "box=1", steps], "nothing of the preview is left, and no undo step")
         row3.tap(); until("row 3 again") { self.value(chip) == "row 3" }
-        slot(app, other).tap(); slot(app, other).tap()                                      // the second tap sets
+        slot(app, other).tap()
+        until("the preview has landed before it is set: \(value(slot(app, other)))", 5) { self.value(self.slot(app, other)).contains("previewing") && self.value(self.slot(app, other)).contains("playing") && self.value(self.riff(app, 1)) != lane1 }
+        slot(app, other).tap()                                                             // the second tap sets (review 2026-12-20: a preview that LANDED — the kept copy has to come back, and undo must not bring the preview back)
         until("the row has its scene, and the selection has moved on: \(value(row3)) chip \(value(chip))") { self.value(row3).hasPrefix("scene \(other), 4 bars") && self.value(chip) == "row 4" }
         until("…and the old scene is back: \(value(riff(app, 1)))") { self.value(self.riff(app, 1)) == lane1 }
         probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")

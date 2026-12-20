@@ -129,7 +129,7 @@ Proposed: REC's square is replaced by the word "FULL", and the red rings drop aw
 - Closing the editor while armed leaves SCENES showing. The ferry's 2.1 would switch to SEQ and take the scenes away mid-take.
 - REC is not on screen while a row is selected, because the picker bar replaces the settings row. The cross brings it back.
 - Undo and redo are dimmed while armed, as they are in the picker. Undoing a scene load mid-take would change the scene with no landing to record.
-- A take that is written turns SEQ on however it ended, so after a stop the next play starts on row 1. The ferry says this only for a disarm while playing.
+- A take that is written turns SEQ on however it ended. The ferry says this only for a disarm while playing. (Corrected 20 Dec 2026: I first wrote "so after a stop the next play starts on row 1". That is true only if the host rewinds. Where the host keeps its position, play resumes at the row the rows give for that bar, as any sequence does after a stop; the scene sounding stays in place until then.)
 
 **SEQ tab**
 - Skip goes to the row's next when that is another row. From a row with no next, or one whose next is itself, it goes to the following playable row, so skip always moves on.

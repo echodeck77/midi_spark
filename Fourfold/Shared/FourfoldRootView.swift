@@ -1132,6 +1132,7 @@ struct FourfoldRootView: View {
         if let st = euclideousUndo.past.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil); current.sceneStep?.boxesOnly = st.boxesOnly; sceneMirrorStep(st, onto: &current) }   // SCENES: ↷ puts the slots and the active scene back too (a box edit: the boxes only)
         if euclideousUndo.past.last?.presetPlay != nil { current.presetPlay = euclideousPlayFlags(of: euclideousLines) }   // ↷ must be able to put the preset's flags back
         guard let prev = euclideousUndo.undo(current: current) else { return }
+        if prev.sceneStep?.seqSwitch != nil { au?.seqHistoryApplied() }   // review 2026-12-20: the "started by hand" latch belonged to what is being undone
         euclideousApply(prev)
     }
     func euclideousRedoAction() {
@@ -1141,6 +1142,7 @@ struct FourfoldRootView: View {
         if let st = euclideousUndo.future.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil); current.sceneStep?.boxesOnly = st.boxesOnly; sceneMirrorStep(st, onto: &current) }
         if euclideousUndo.future.last?.presetPlay != nil { current.presetPlay = euclideousPlayFlags(of: euclideousLines) }
         guard let next = euclideousUndo.redo(current: current) else { return }
+        if next.sceneStep?.seqSwitch != nil { au?.seqHistoryApplied() }
         euclideousApply(next)
     }
 
@@ -1343,7 +1345,7 @@ struct FourfoldRootView: View {
         let q = au.sceneQueued; if m.sceneTab.queued != q { m.sceneTab.queued = q }
     }
     func sceneCapture(_ slot: Int) {
-        guard fourfoldScenesEnabled, let au, !m.scenePaused else { return }
+        guard fourfoldScenesEnabled, let au, !m.scenePaused, !au.previewActive else { return }     // D8 (review 2026-12-20): nothing is captured while the document holds a preview — showing, or its copy still on its way back
         applyLandedScene()
         applyLandedLockSnaps()
         sceneRecordStep()
@@ -1376,6 +1378,7 @@ struct FourfoldRootView: View {
         sceneRecordStep(boxesOnly: true, seqSwitch: au.uiSeqOn())                 // v2 §4.7: undoing BUILD puts the switch back too
         au.editDocument { $0.fourfoldSeqBoxes = fourfoldSeqTestBoxes(filled: $0.fourfoldSeqFilled) }
         au.seqSetOn(true)
+        au.seqHandStarted()                                                       // review 2026-12-20: a hand start even when the switch was already on (§1.6 — the first load is one undo step)
         m.gestures.historyMoved(); m.checkpoint.historyMoved()
         refreshSceneTab()
     }
@@ -1416,7 +1419,9 @@ struct FourfoldRootView: View {
     private func pickerPreview(_ slot: Int) {
         guard fourfoldScenesEnabled, let au, !m.scenePaused, au.uiScene(slot) != nil else { return }
         applyLandedScene()
+        previewHistoryBack()                                       // review 2026-12-20: an earlier preview that ended with no copy landing (the sequence took over) left its history marker — this is a new preview
         if m.previewBefore == nil { m.previewBefore = (euclideousUndo.past, au.uiSceneTab().active) }
+        if m.seqEditor.picking { au.pickerSetOpen() }              // …and a picker the audio unit closed after a stalled second is open again before the tap, not a tick after it
         au.previewTap(slot)
         applyLandedScene()                                         // stopped, it has loaded already
         refreshSceneTab()

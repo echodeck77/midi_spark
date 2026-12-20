@@ -11,7 +11,11 @@ let fourfoldSeqBarValues = [1, 2, 4, 8, 16]
 /// SEQ v2 (Docs/ferry-seq-v2-consolidated.md) §1.1: a row's bars is any whole number 1…64.
 let fourfoldSeqBarsMax = 64
 /// SEQ v2 §1.4 — when a waiting jump from a pad or from skip lands: the next bar line, or the bar line where the playing row ends. Saved; not an undo step.
-enum FourfoldSeqJumpWhen: String, Codable, Equatable { case bar, end }
+enum FourfoldSeqJumpWhen: String, Codable, Equatable {
+    case bar, end
+    /// Review 2026-12-20: an unknown stored value reads BAR (the default) — it must never fail the whole document's decode.
+    init(from decoder: Decoder) throws { self = FourfoldSeqJumpWhen(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .bar }
+}
 /// §4.6 — THE switch: at a box start with RESTART on, both chord grids count from the box's first bar line (Paul 2026-12-18: "Restart sounds right to me"). false = they run on, as at a hand tap and a REVERT (amendment 2).
 let fourfoldSeqChordsRestartAtBox = true
 

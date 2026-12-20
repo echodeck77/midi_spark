@@ -208,4 +208,16 @@ final class FourfoldSeqV2Tests: XCTestCase {
         for k in [FourfoldSceneDirector.Kind.rec, .load, .seq, .take, .rec, .rec, .take] { fourfoldSceneLog(&log, add: FourfoldSceneLanding(kind: k, before: nil, fields: f)) }
         XCTAssertEqual(log.map { $0.kind }, [.rec, .load, .seq, .take, .rec, .rec, .take])
     }
+
+    /// Review 2026-12-20: an unknown BAR | END value (a later build's, or a damaged one) reads BAR — it never fails the whole document's decode.
+    func testAnUnknownJumpWhenReadsBar() throws {
+        var d = PluginState.makeInit(); d.fourfoldSeqJumpWhen = .end; d.fourfoldSeqBoxes = boxes([(0, 4, nil), (1, 7, nil)])
+        var obj = try XCTUnwrap(JSONSerialization.jsonObject(with: try JSONEncoder().encode(d)) as? [String: Any])
+        XCTAssertEqual(obj["fourfoldSeqJumpWhen"] as? String, "end")
+        for bad in ["beat" as Any, 3, ["end"], true] {
+            obj["fourfoldSeqJumpWhen"] = bad
+            let back = try JSONDecoder().decode(PluginState.self, from: try JSONSerialization.data(withJSONObject: obj))
+            XCTAssertEqual(back.fourfoldSeqJumpWhenResolved, .bar, "\(bad)"); XCTAssertEqual(back.fourfoldSeqBoxes, d.fourfoldSeqBoxes, "the rest of the document is read — \(bad)")
+        }
+    }
 }
