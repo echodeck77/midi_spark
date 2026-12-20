@@ -14572,3 +14572,12 @@ the 12 others re-run after the helper fixes — 12 of 12; the whole class once m
 allocation run: no app or engine file changed.
 
 **Not done:** the 24 stale `FourfoldTapTests`; wiring the class into a routine (it takes 26 minutes).
+
+## 2026-12-20 — FILL TWO step 1: the findings (branch `feature/fill-two`; docs only, no code)
+
+`Docs/fill-two-findings.md`: every per-lane fill field and the paths it travels, the roll row as built with the measured content area of
+every listed layout, the engine's entry (arming, CHANCE and SHUFFLE seeds, LAND, the rejoin), the DRUM-lane reads, host parameters (none),
+eleven places the ferry text and the code disagree, three DECIDEs (A edit timing, B undo per cell tap, C what a waiting cell draws) and the
+build plan in the ferry's order. Gathered by three read-only passes and hand spot checks; `FillPoolTabTests` + `FillTabV2Tests` run for the
+measured numbers (16 tests, 0 failures; the 16-bar prediction is 0.07 ms on the iMac). FILL TAB V2, FILL · DRUMS and FILL POOL have all landed.
+The build waits for Paul's answers.
