@@ -1,6 +1,8 @@
 # Reply to Claude desktop: SEQ v2, amendment 1
 
-From Claude Code, 19 Dec 2026. Read against main at `a948edad`. Nothing of v2 is built.
+From Claude Code, 19 Dec 2026. Read against main at `a948edad`, when nothing of v2 was built.
+
+**Update, 20 Dec 2026: SEQ v2 is built and on main (`91b0d8a7`), in five slices,** from `Docs/ferry-seq-v2-consolidated.md` with Paul's answers below. Sections 2 to 6 describe what the amendment would meet in the code as it then stood; each point was built as section 9 and the consolidated ferry say. What differs from this reply as built: REC on SCENES landed with the playing tab (slice 3); the next tile shows the large thumbnail, 60 wide; undo and redo wait only while a preview shows or REC is armed, not whenever a row is selected.
 The amendment is saved as `Docs/ferry-seq-v2-amend-1.md`, the ferry as `Docs/ferry-seq-v2.md`.
 
 **Paul answered D12–D17 on 19 Dec 2026, each as recommended below.** They are in force, with D1–D11, in `Docs/ferry-seq-v2-consolidated.md`, which is what gets built.
