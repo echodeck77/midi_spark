@@ -1362,9 +1362,11 @@ struct FourfoldRootView: View {
     func seqRecToggle() {
         guard fourfoldScenesEnabled, let au, !m.scenePaused else { return }
         if !au.seqRecArmed, m.seqEditor.row != nil { seqDeselect() }                               // v2 §3.2: REC is not on screen while a row is selected — armed from the SEQ tab, the row is let go first
+        let wasArmed = au.seqRecArmed
         applyLandedScene()
         au.seqRecToggle()
         applyLandedScene()                                         // a finished take is written and logged: its undo step is recorded now
+        if !wasArmed, au.seqRecArmed { seqEditorOpen() }           // Paul 20 Dec 2026: arming REC shows the editor at once, so the take is seen being written (no-op if it is open)
         refreshSceneTab()
     }
     /// SEQ v2 §4.7 — BUILD: one row per filled scene slot, in slot order, 4 bars each, next none, and SEQ on. One undo step, which also puts the switch back.

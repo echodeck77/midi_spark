@@ -61,7 +61,7 @@ A rule marked **(reading)** is Claude Code's, not yet confirmed by Paul.
 
 **1.8 Recording a take.** Runtime state in the audio unit (D2). Only scene changes are recorded.
 
-*Arming.* REC on the SCENES tab or on the empty SEQ tab arms it.
+*Arming.* REC on the SCENES tab or on the empty SEQ tab arms it. **Arming opens the editor at once** (Paul, 20 Dec 2026), so the take is seen being written; it stays open when the take ends.
 - While armed the sequence does not run, and run reads off. The saved SEQ switch is not written until the take ends.
 - Scene taps land on bar lines whatever NOW | BAR says, and each starts as a row does (D3): the lanes count from the landing bar and, under RESTART, the chords restart. Each is still one undo step, as today.
 - Undo and redo are dimmed **(reading)**.
@@ -226,7 +226,7 @@ Pure functions go in the macOS target. Tests that need the real audio unit (mark
 14. A repeat tap of the playing scene starts a new row. A seventeenth change is played and not recorded, and the take reads full.
 15. With NOW selected, every recorded change lands on a bar line.
 16. A stop, a loop and a seek each end the take and disarm. A session load discards it.
-17. REC arms and disarms from the SCENES tab with the editor closed, and closing the editor during a take does not end it (app).
+17. REC arms and disarms from the SCENES tab; arming opens the editor at once (Paul, 20 Dec 2026), and closing the editor during a take does not end it (app).
 
 **SEQ tab**
 18. The next tile shows the waiting row, then the playing row under HOLD, then the walk's next, in that order.

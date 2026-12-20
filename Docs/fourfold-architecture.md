@@ -263,7 +263,7 @@ required — the default one serves stale bundles). Extension bundle ID must be 
 - **Rules:** the editor's state lives in the page model, not in the overlay, so a second surface can show the same selection. The audio unit's picker flag is open exactly while a row is selected: the page
   opens it on select, says so each tick, re-opens it if the audio unit closed it, and leaves it otherwise (`sceneTick`). A set keeps the picker open and moves the selection on
   (`previewLeave(keepPicker:)`). Undo waits only while a preview shows or REC is armed — no longer whenever the picker is open. A held run of minus or plus is one undo run (`seqBarsRun` keys it).
-  Opening the editor closes the other overlays and shows SCENES; closing it shows SEQ unless REC is armed; random mode, lock mode, Compact, a lane-tab tap and any other overlay close it.
+  Arming REC opens the editor (`seqRecToggle`, only on the step from not armed to armed). Opening the editor closes the other overlays and shows SCENES; closing it shows SEQ unless REC is armed; random mode, lock mode, Compact, a lane-tab tap and any other overlay close it.
 - **Proofs:** `FourfoldSeqEditorTests` (6: frames at every FULL size, the ribbon for 300 random sequences, taps, what acts, when SCENES is a picker, the words); `FourfoldScenesUITests` (16:
   `testTheEditorEditsTheRows`, `testThePickerPreviewsAndSets`, `testPlayFromHereAndATakeWithTheEditorOpen`, `testInsertingAboveThePlayingRowAndUndoingIt` are new).
 - **Slice 5, VoiceOver.** Every word is in the layout files (`FourfoldSeqPlayAX`, `FourfoldSeqEditorAX`); the views only attach them. The now tile's four lane quarters are their own elements over the tile

@@ -207,6 +207,8 @@ final class FourfoldScenesUITests: XCTestCase {
         let rec = need(el(app, "scenes.rec"), "REC on the SCENES tab")
         XCTAssertEqual(value(rec), "off")
         rec.tap(); XCTAssertEqual(value(rec), "on")
+        need(el(app, "seq.editor.back"), "arming REC shows the editor at once (Paul 20 Dec 2026)"); XCTAssertEqual(value(el(app, "seq.editor.chip")), "none", "…with no row selected")
+        XCTAssertTrue(rec.exists && slot(app, 1).exists, "…and SCENES stays beside it, REC still on it")
         let armedSteps = undoSteps(app)
         app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3)
         XCTAssertEqual(undoSteps(app), armedSteps, "undo waits while REC is armed"); XCTAssertEqual(value(slot(app, 2)), "playing", "…and nothing was undone")
@@ -215,9 +217,12 @@ final class FourfoldScenesUITests: XCTestCase {
         slot(app, 1).tap(); wait(app, 1, "playing", "a tapped scene lands on the next bar line", timeout: 4)
         Thread.sleep(forTimeInterval: 2.2)
         slot(app, 2).tap(); wait(app, 2, "playing", "…and the next", timeout: 4)
+        until("the editor shows the take being written: \(value(el(app, "seq.row.3")))", 4) { self.value(self.el(app, "seq.row.3")).hasSuffix(", recording") }
         let steps = undoSteps(app)
         rec.tap(); XCTAssertEqual(value(rec), "off")
         until("the take is one undo step") { undoSteps(app) != steps }
+        XCTAssertTrue(el(app, "seq.editor.back").exists, "the editor stays open on the written take")
+        XCTAssertFalse(value(el(app, "seq.row.3")).contains("recording"), value(el(app, "seq.row.3")))
         need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
         XCTAssertEqual(value(need(el(app, "seq.run"), "the run button")), "on", "the take turns the sequence on")
         XCTAssertNotEqual(value(el(app, "seq.pad.3")), "empty", "three rows: the scene that was playing, and two tapped"); XCTAssertEqual(value(el(app, "seq.pad.4")), "empty")
@@ -227,6 +232,29 @@ final class FourfoldScenesUITests: XCTestCase {
         app.buttons["Undo"].tap()
         until("one undo: the sequence as it was — none") { el(app, "seq.build").exists }
         XCTAssertEqual(value(el(app, "seq.run")), "off", "…and the switch as it was")
+    }
+    /// Paul 20 Dec 2026: REC on the empty SEQ tab arms the take, shows SCENES and opens the editor in the same tap; a take with no tapped scene changes nothing (D14) and leaves the editor open; a
+    /// second arming with the editor already open keeps it open; the back arrow closes it without ending the take.
+    func testRecShowsTheEditorAtOnce() {
+        let app = openWithTwoScenes()
+        need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
+        let before = undoSteps(app)
+        XCTAssertFalse(el(app, "seq.editor.back").exists, "no editor before REC")
+        need(el(app, "seq.rec"), "REC on the empty SEQ tab").tap()
+        need(el(app, "seq.editor.back"), "the editor, from one tap on REC")
+        let rec = need(el(app, "scenes.rec"), "…and the SCENES tab beside it"); XCTAssertEqual(value(rec), "on")
+        XCTAssertEqual(value(el(app, "seq.editor.chip")), "none"); XCTAssertFalse(el(app, "scenes.picker").exists, "armed: SCENES is not a picker")
+        until("the take's first row shows in the editor on its first line: \(value(el(app, "seq.row.1")))", 5) { self.value(self.el(app, "seq.row.1")).hasSuffix(", recording") }
+        rec.tap(); XCTAssertEqual(value(rec), "off")
+        XCTAssertTrue(el(app, "seq.editor.back").exists, "ending the take leaves the editor open")
+        until("no tapped scene: nothing was written (D14): \(value(el(app, "seq.row.1")))") { self.value(self.el(app, "seq.row.1")) == "empty" }
+        XCTAssertEqual(undoSteps(app), before, "…and no undo step")
+        rec.tap(); XCTAssertEqual(value(rec), "on"); XCTAssertTrue(el(app, "seq.editor.back").exists, "armed again with the editor open: it stays")
+        el(app, "seq.editor.back").tap()
+        until("the back arrow closes the editor and the take goes on") { !self.el(app, "seq.editor.back").exists && self.value(rec) == "on" }
+        rec.tap(); XCTAssertEqual(value(rec), "off")
+        XCTAssertFalse(el(app, "seq.editor.back").exists, "ending a take does not open the editor")
+        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
     }
     /// BUILD, the run button off, then EDIT: the editor is open with rows 1 and 2 (scenes 1 and 2, 4 bars each) and nothing running under it.
     private func openEditor(_ app: XCUIApplication) {

@@ -14500,3 +14500,13 @@ stay compiled and unmounted; their unit tests still run. `fourfoldSeqBarsNext` a
 The full suite was not run again (views and docs only; it has no reach into the views). Last full run, on slice 4: 3,375 passed, 0 failed.
 **SEQ v2 as a whole, not proven:** anything by ear; the look in light mode; VoiceOver by ear; the 13-inch iPads and landscape, by eye (the layout tests cover their frames); KEEP PLAYING's free run with a take
 or a jump; AUM itself (a take with the window closed, a session saved mid-take); a time-signature change mid-take; the tap, accessibility and monkey UI suites, which were not run on these surfaces.
+
+## 2026-12-20 — SEQ v2: REC shows the editor at once (branch `fix/rec-opens-editor`; DEV builds only)
+**Paul:** "When you hit record it should show the edit page immediately."
+`FourfoldRootView.seqRecToggle` opens the editor on the step from not armed to armed (it reads the audio unit's `seqRecArmed` before and after, so an arming the unit refuses opens nothing). The page's
+existing reporter then closes the other overlays and shows the SCENES tab. Nothing else changed: the editor stays open when the take ends, the back arrow closes it without ending the take, and ending a
+take never opens it.
+**Proofs:** `FourfoldScenesUITests` on the iPad Pro 11-inch (M5) simulator: 16 of 17 passed in the class run, with the new `testRecShowsTheEditorAtOnce` and the extended
+`testATakeFromTheScenesTab` among them; `testThePickerPreviewsAndSets` failed in that run (its second tap did not set the row) while the disk was at 361 MB free and the result bundle could not be written, and
+passed twice when run alone with room. The double-tap path is handed to the adversarial review as a lead. Signed Debug build installed on EchoPad before the tests. The full unit suite was not run: the one
+changed source file (`Shared/FourfoldRootView.swift`) is not compiled into `FourfoldTests`.
