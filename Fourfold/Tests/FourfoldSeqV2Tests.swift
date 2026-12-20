@@ -135,4 +135,77 @@ final class FourfoldSeqV2Tests: XCTestCase {
         var on = d; on.fourfoldSeqOn = true; plain.apply(to: &on)
         XCTAssertEqual(on.fourfoldSeqOn, true, "a step without the switch leaves it alone")
     }
+
+    // MARK: - §1.8 takes
+
+    private func rows(_ b: FourfoldSeqBoxes) -> [[Int]] { (0..<16).compactMap { i in b[i].map { [$0.scene, $0.bars] } } }
+    /// Test 11: scenes 1, 2, 1, 3 landing at bars 4, 12, 18 and 21, ended at bar 27.5, give rows of 8, 6, 3 and 7 bars and rows 5–16 empty. A stretch of 80 bars gives 64.
+    func testATakeIsItsSceneChanges() {
+        var t = FourfoldSeqTake()
+        XCTAssertFalse(t.started); XCTAssertNil(t.written(bar: 3))
+        t.landed(scene: 0, bar: 4); t.landed(scene: 1, bar: 12); t.landed(scene: 0, bar: 18); t.landed(scene: 2, bar: 21)
+        let b = t.written(bar: 27)!                                                              // bar 27.5 lies in bar 27: the last row runs to the end of it
+        XCTAssertEqual(rows(b), [[0, 8], [1, 6], [0, 3], [2, 7]]); XCTAssertTrue((4..<16).allSatisfy { b[$0] == nil }); XCTAssertTrue((0..<4).allSatisfy { b[$0]?.next == nil }, "every next is none")
+        XCTAssertEqual(t.writing, 3); XCTAssertEqual(rows(t.shown(bar: 21)).last, [2, 1], "the row being written counts up: its first bar"); XCTAssertEqual(rows(t.shown(bar: 23)).last, [2, 3])
+        XCTAssertEqual(rows(t.written(bar: 28)!).last, [2, 8], "ended on a bar line: that bar is still the row's, as it sounds until the next line")
+        var long = FourfoldSeqTake(); long.landed(scene: 3, bar: 0); long.landed(scene: 4, bar: 80)
+        XCTAssertEqual(rows(long.written(bar: 200)!), [[3, 64], [4, 64]], "a longer stretch stays at 64")
+        var same = FourfoldSeqTake(); same.landed(scene: 1, bar: 2); same.landed(scene: 5, bar: 2)
+        XCTAssertEqual(rows(same.written(bar: 2)!), [[5, 1]], "two landings on one line: the later scene is the row's")
+    }
+    /// D12, D14, D16: the take's own first line is row 1 and no tap; with no tapped scene in it nothing is written; a repeat tap of the playing scene starts a new row.
+    func testATakesFirstLineRepeatsAndNothingTapped() {
+        var t = FourfoldSeqTake()
+        t.begin(scene: 1, bar: 6)
+        XCTAssertTrue(t.started); XCTAssertFalse(t.tapped); XCTAssertEqual(rows(t.shown(bar: 9)), [[1, 4]]); XCTAssertNil(t.written(bar: 9), "D14: no tapped scene landed in it")
+        t.begin(scene: 3, bar: 8); XCTAssertEqual(t.rows.count, 1, "a take begins once")
+        t.landed(scene: 1, bar: 10)
+        XCTAssertEqual(rows(t.written(bar: 11)!), [[1, 4], [1, 2]], "D16: the scene already playing, tapped again, is a new row")
+        var tapFirst = FourfoldSeqTake(); tapFirst.landed(scene: 2, bar: 3)
+        XCTAssertEqual(rows(tapFirst.written(bar: 4)!), [[2, 2]], "a take that begins with a tap is kept, one row or more")
+    }
+    /// Test 14: a seventeenth scene change closes row 16 and the take is full — it is played, and nothing more is recorded.
+    func testATakeIsFullAfterSixteenRows() {
+        var t = FourfoldSeqTake()
+        for i in 0..<16 { t.landed(scene: i, bar: i * 2) }
+        XCTAssertFalse(t.full); XCTAssertEqual(t.writing, 15)
+        t.landed(scene: 3, bar: 35)
+        XCTAssertTrue(t.full); XCTAssertNil(t.writing); XCTAssertEqual(t.rows.count, 16); XCTAssertEqual(t.rows[15].bars, 5, "row 16 runs to the change that filled the take")
+        t.landed(scene: 9, bar: 50)
+        XCTAssertEqual(rows(t.written(bar: 90)!), (0..<15).map { [$0, 2] } + [[15, 5]], "nothing after it is recorded, however long the take goes on")
+    }
+    /// D12 at the director: a take's first line waits as a tap does, lands as its own kind, gives way to a tap, and loads nothing when the transport stops.
+    func testATakesFirstLineAtTheDirector() {
+        typealias Dir = FourfoldSceneDirector
+        func clock(_ b: Double, running: Bool = true) -> Dir.Clock { Dir.Clock(beat: b, barBeats: 4, tempo: 120, running: running) }
+        func page(landed: UInt64 = 0) -> Dir.Page { Dir.Page(active: 2, edited: false, held: false, settled: true, rev: 1, revertBars: 0, paused: false, landedToken: landed, run: 0) }
+        var d = Dir()
+        guard case .stage(let s) = d.recStart(slot: 2, clock: clock(5.2), rev: 1, run: 0) else { return XCTFail() }
+        XCTAssertEqual(s.kind, .rec); XCTAssertEqual(s.landingBeat, 8); XCTAssertFalse(s.lateOK); XCTAssertTrue(d.queuedIsRec)
+        XCTAssertEqual(d.recStart(slot: 2, clock: clock(5.3), rev: 1, run: 0), .none, "it is already waiting")
+        XCTAssertEqual(d.tick(clock: clock(6), page: page()), .none)
+        XCTAssertEqual(d.tick(clock: clock(8.02), page: page(landed: s.token)), .commit(s)); XCTAssertNil(d.queued); XCTAssertFalse(d.queuedIsRec)
+        // a tap takes its place — also a tap on the same slot, which would otherwise call a waiting tap off
+        _ = d.recStart(slot: 2, clock: clock(9), rev: 1, run: 0)
+        guard case .stage(let tap) = d.tap(slot: 2, sw: .bar, clock: clock(9.5), rev: 1, run: 0) else { return XCTFail("the tap is staged") }
+        XCTAssertEqual(tap.kind, .load); XCTAssertEqual(tap.landingBeat, 12); XCTAssertFalse(d.queuedIsRec)
+        XCTAssertEqual(d.dropQueue(), .clear)
+        // the transport stops under it: nothing loads
+        _ = d.recStart(slot: 2, clock: clock(13), rev: 1, run: 0)
+        XCTAssertEqual(d.tick(clock: clock(13.5, running: false), page: page()), .clear); XCTAssertNil(d.queued); XCTAssertNil(d.staged)
+        XCTAssertEqual(d.recStart(slot: 2, clock: clock(0, running: false), rev: 1, run: 0), .none, "stopped: nothing is staged")
+        // disarmed before its line
+        _ = d.recStart(slot: 2, clock: clock(1), rev: 1, run: 0)
+        XCTAssertEqual(d.dropQueue(), .clear); XCTAssertNil(d.staged); XCTAssertFalse(d.queuedIsRec)
+        // inside the margin of a bar line: the line after
+        guard case .stage(let late) = d.recStart(slot: 2, clock: clock(7.97), rev: 1, run: 0) else { return XCTFail() }
+        XCTAssertEqual(late.landingBeat, 12)
+    }
+    /// §1.8: a finished take is logged as its own kind, and a take's first line beside it — neither folds into a neighbour.
+    func testTakesAreLoggedApart() {
+        var log: [FourfoldSceneLanding] = []
+        let f = FourfoldSceneFields(document: PluginState.makeInit())
+        for k in [FourfoldSceneDirector.Kind.rec, .load, .seq, .take, .rec, .rec, .take] { fourfoldSceneLog(&log, add: FourfoldSceneLanding(kind: k, before: nil, fields: f)) }
+        XCTAssertEqual(log.map { $0.kind }, [.rec, .load, .seq, .take, .rec, .rec, .take])
+    }
 }

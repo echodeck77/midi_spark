@@ -365,7 +365,8 @@ func fourfoldSceneLog(_ log: inout [FourfoldSceneLanding], add e: FourfoldSceneL
 
 /// Decides what to stage for the render thread, and when. Pure state: the page feeds it the clock ~30 times a second and does what it returns. The render thread lands exactly on `landingBeat`; nothing here is timing-critical beyond "before the line".
 struct FourfoldSceneDirector: Equatable {
-    enum Kind: Equatable { case load, revert, seq, preview, restore }   // preview (ferry 2 §3.2): how the audio unit LOGS a load made in the picker; restore (§3.6): the kept copy landing back, staged with `restoreSlot`      // seq (SEQ ferry 1 §4): a box start — unconditional like a load, no undo step like a revert
+    enum Kind: Equatable { case load, revert, seq, preview, restore, rec, take }   // rec (SEQ v2 §1.8, D12): a take's first line — the scene that was playing starts again as a row does; no undo step. take: how the audio unit LOGS a finished take (one undo step; no landing)
+    // preview (ferry 2 §3.2): how the audio unit LOGS a load made in the picker; restore (§3.6): the kept copy landing back, staged with `restoreSlot`      // seq (SEQ ferry 1 §4): a box start — unconditional like a load, no undo step like a revert
     struct Stage: Equatable {
         var token: UInt64
         var kind: Kind
@@ -376,6 +377,7 @@ struct FourfoldSceneDirector: Equatable {
         var run: UInt32           // the run of the transport it was built in (`Router.sceneRun`): after a stop, loop or seek its line and its counts mean nothing
         var startBeat: Double? = nil   // SEQ §4.5 / §4.6: where RESTART counts from, when it is not the landing's own phrase line — the box's first bar line
         var seqBox: Int? = nil, seqStartBar: Int? = nil   // a seq landing: the box it starts, and the host bar that box starts on
+        var rowStart = false           // SEQ v2 D3: set by the audio unit on a landing made while REC is armed — it starts as a row does (the lanes count from its own line, the chords restart under RESTART)
     }
     enum Action: Equatable { case none, stage(Stage), clear, commit(Stage), applyNow(slot: Int) }
     struct Clock: Equatable {
@@ -400,6 +402,7 @@ struct FourfoldSceneDirector: Equatable {
     private(set) var staged: Stage? = nil
     private var nextToken: UInt64 = 1
     private var immediate = false                 // the queue is a NOW load
+    private var queuedRec = false                 // the queue is a take's first line (`recStart`), not a tap
     private var waiting = false                   // §3.4: a revert line passed and could not land
     private var watched: (line: Double, bars: Int)? = nil
     private var lastBeat = 0.0
@@ -411,6 +414,7 @@ struct FourfoldSceneDirector: Equatable {
     /// §2.2 / §2.4 — a tap on a filled slot.
     mutating func tap(slot: Int, sw: FourfoldSceneSwitch, clock: Clock, rev: UInt32, run: UInt32) -> Action {
         self.run = run
+        if queuedRec { queuedRec = false; queued = nil }                                               // a take's first line was waiting: the hand's tap takes its place (it starts the take itself)
         guard clock.running else { queued = nil; staged = nil; return .applyNow(slot: slot) }
         if queued == slot {                                                                             // the same slot again: the wait is called off (a box start standing ready is not the tap's to withdraw)
             queued = nil
@@ -428,31 +432,41 @@ struct FourfoldSceneDirector: Equatable {
     static let restoreSlot = -1
     mutating func restore(clock: Clock, rev: UInt32, run: UInt32) -> Action {
         self.run = run
-        guard clock.running else { queued = nil; staged = nil; return .applyNow(slot: Self.restoreSlot) }
-        queued = Self.restoreSlot; immediate = false
+        guard clock.running else { queued = nil; staged = nil; queuedRec = false; return .applyNow(slot: Self.restoreSlot) }
+        queued = Self.restoreSlot; immediate = false; queuedRec = false
         return stage(.restore, slot: Self.restoreSlot, at: loadLine(clock), rev: rev)
     }
-    /// A waiting tap is called off (the picker left with a preview still waiting for its line).
+    /// SEQ v2 §1.8 (D12) — a take's first line: the scene that is playing starts again on the next bar line, as a row does. It waits as a tap does; nothing is staged while the transport is stopped
+    /// (the audio unit asks again once it runs).
+    mutating func recStart(slot: Int, clock: Clock, rev: UInt32, run: UInt32) -> Action {
+        self.run = run
+        guard clock.running, queued == nil else { return .none }
+        queued = slot; immediate = false; queuedRec = true
+        return stage(.rec, slot: slot, at: loadLine(clock), rev: rev)
+    }
+    /// A take's first line is what is waiting.
+    var queuedIsRec: Bool { queued != nil && queuedRec }
+    /// A waiting tap is called off (the picker left with a preview still waiting for its line; REC disarmed before a take's first line).
     mutating func dropQueue() -> Action {
         guard queued != nil else { return .none }
-        queued = nil
-        guard let s = staged, s.kind == .load || s.kind == .restore else { return .none }
+        queued = nil; queuedRec = false
+        guard let s = staged, s.kind == .load || s.kind == .restore || s.kind == .rec else { return .none }
         staged = nil; return .clear
     }
     /// A box start standing ready is withdrawn (a preview begins: SEQ loads are held from now, and the tap must not lose its line to it).
     mutating func dropSeqStage() -> Action { guard staged?.kind == .seq else { return .none }; staged = nil; return .clear }
-    private func queuedKind(_ slot: Int) -> Kind { slot == Self.restoreSlot ? .restore : .load }
+    private func queuedKind(_ slot: Int) -> Kind { slot == Self.restoreSlot ? .restore : (queuedRec ? .rec : .load) }
     /// A landing the render thread has made is written down before anything replaces the stage (`tick` does the same first).
     mutating func settle(landedToken: UInt64) -> Action {
         guard let s = staged, landedToken >= s.token else { return .none }
         staged = nil; waiting = false; watched = nil
-        if s.kind == .load || s.kind == .restore { queued = nil }
+        if s.kind == .load || s.kind == .restore || s.kind == .rec { queued = nil; queuedRec = false }
         return .commit(s)
     }
     /// A different document, or the feature going away: nothing queued belongs to it.
     mutating func reset() -> Action {
         let had = staged != nil
-        queued = nil; staged = nil; waiting = false; watched = nil
+        queued = nil; queuedRec = false; staged = nil; waiting = false; watched = nil
         return had ? .clear : .none
     }
     private func loadLine(_ c: Clock) -> Double { immediate ? c.beat + c.marginBeats : euclideousLockNextLine(grid: .bar1, beat: c.beat, barBeats: c.barBeats, marginBeats: c.marginBeats) }
@@ -470,10 +484,11 @@ struct FourfoldSceneDirector: Equatable {
         defer { lastBeat = c.beat }
         run = p.run
         if case .commit(let s) = settle(landedToken: p.landedToken) { return .commit(s) }
+        if !c.running, queuedRec { queued = nil; queuedRec = false; let had = staged != nil; staged = nil; return had ? .clear : .none }   // v2: the transport stopped under a take's first line — nothing loads
         if !c.running, let slot = queued { queued = nil; staged = nil; return .applyNow(slot: slot) }   // §2.4: the transport stopped under a waiting tap — it loads now, SEQ or no SEQ
         let jumpedBack = c.beat < lastBeat - 1e-6
         if p.seq == nil, let s = staged, s.kind == .seq { staged = nil; return .clear }                    // SEQ went off, paused or has nothing due: its landing is withdrawn
-        let tapLine = queued == nil || immediate ? nil : (staged.flatMap { $0.kind == .load || $0.kind == .restore ? $0.landingBeat : nil } ?? loadLine(c))
+        let tapLine = queued == nil || immediate ? nil : (staged.flatMap { $0.kind == .load || $0.kind == .restore || $0.kind == .rec ? $0.landingBeat : nil } ?? loadLine(c))
         let tapFirst = tapLine.map { t in p.seq.map { q in !q.late && t < q.line - 1e-6 } ?? false } ?? false   // a waiting tap whose bar line comes before the box's goes first; the box is prepared after it
         if let q = p.seq, !(queued != nil && immediate), !tapFirst {                                       // §4.8: a box start wins its line — over a waiting tap (dropped) and a REVERT (skipped). A NOW tap lands first; the box is prepared again after it
             if let s = staged, s.kind == .seq, s.slot == q.slot, s.seqBox == q.box, s.seqStartBar == q.startBar, s.run == p.run,

@@ -382,6 +382,7 @@
 		86DBDA072FBE5381278BC901 /* Diag.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88BB5FA9C3D609A0CDE3DC8A /* Diag.swift */; };
 		8703372EFF10D601FAC87F45 /* KitTrimCardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D84FE82A0B2E34C60BBB35 /* KitTrimCardTests.swift */; };
 		871F814F76B149C81DC985A0 /* AltRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D55A85A75D05FE74FC00D73B /* AltRouterTests.swift */; };
+		873D86441072834F52ADCD9B /* FourfoldSeqTake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B144ED8C1430BE00893F03C /* FourfoldSeqTake.swift */; };
 		87752A6A7A157E26863E3776 /* CardBackViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F426003B0AC179AD87C598 /* CardBackViews.swift */; };
 		878E978643E602455F6FE1DC /* RiffMapPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5FFD3DBE69F844BA383682 /* RiffMapPalette.swift */; };
 		88605E8D0B96DCDABFDD706E /* AnswerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA624E3B8BFEE80AECD9F1D /* AnswerViews.swift */; };
@@ -581,6 +582,7 @@
 		CCBD68F0771A7AEB5EB9AB28 /* PoolTabPureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95422B6B62343806F5933B8D /* PoolTabPureTests.swift */; };
 		CD2AB28A5AA7DE10FD844692 /* FourfoldGuideScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EB50F541A80557ADA17E9E5 /* FourfoldGuideScreenshotTests.swift */; };
 		CD4434757A2B48F725E628F4 /* EuclideousLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59DF6CD888C95040E34660D5 /* EuclideousLock.swift */; };
+		CD7DB2CA9E6164892FDBF198 /* FourfoldSeqTake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B144ED8C1430BE00893F03C /* FourfoldSeqTake.swift */; };
 		CD888CC73ABF80F56B20C95F /* DesignKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD093523154373C2AAE660A /* DesignKit.swift */; };
 		CE23C2F9BB42137FF4AE0EE5 /* FXPanelPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDC544116E21F42832ADE7D7 /* FXPanelPainter.swift */; };
 		CE7A58D6EDC60C74AD08C3BC /* Derivations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21FBCA687DA3D7C57F31B353 /* Derivations.swift */; };
@@ -679,6 +681,7 @@
 		EFFAB6F8BDA22CE08C0D6698 /* DrumGridViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2C43D1A9F715E1D4E9EC0F /* DrumGridViews.swift */; };
 		F00A3C3B78F764B6D950A2DA /* FourfoldAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FECA3302B50E7D4800DF132 /* FourfoldAccessibilityTests.swift */; };
 		F05E9AE1A7913956B2AE8C67 /* LaneLockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7DA6ABCB082900BEE40BD4E /* LaneLockTests.swift */; };
+		F0634B3B979021AA79153912 /* FourfoldSeqTake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B144ED8C1430BE00893F03C /* FourfoldSeqTake.swift */; };
 		F07697603C75FE4AA225AF36 /* DirectionDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11AE3A0BF3AC4B072700339 /* DirectionDisplayTests.swift */; };
 		F0B13B4DB2556D694F05A5F3 /* BuildSceneLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88A51673FFDFE583B72F5DAE /* BuildSceneLogic.swift */; };
 		F0DB09962D2E9CFAD4A01925 /* KitCardRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD8497F9B470E8936E740140 /* KitCardRows.swift */; };
@@ -1055,6 +1058,7 @@
 		9AB19F22BB8954057C891B07 /* SharedUIHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedUIHelpers.swift; sourceTree = "<group>"; };
 		9ABE000F33B083E91E686CD8 /* PlayAsRowsModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayAsRowsModelTests.swift; sourceTree = "<group>"; };
 		9AE6D8F7DB5682AAE6EFA15E /* EffectiveParamsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectiveParamsTests.swift; sourceTree = "<group>"; };
+		9B144ED8C1430BE00893F03C /* FourfoldSeqTake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldSeqTake.swift; sourceTree = "<group>"; };
 		9B3CAF3019E80BEC2E6F23DD /* HardeningFuzzTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardeningFuzzTests.swift; sourceTree = "<group>"; };
 		9B90A0E5E3C7A378FB0B7952 /* NoteRollRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteRollRing.swift; sourceTree = "<group>"; };
 		9BD3D562FB62A7DDBC0632B9 /* InputsV2Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputsV2Tests.swift; sourceTree = "<group>"; };
@@ -1814,6 +1818,7 @@
 				C86A6F16D4CFCB75CB7DA2D9 /* FourfoldParam.swift */,
 				E12712233F1DCB4E2F40949A /* FourfoldScenes.swift */,
 				6D61078DB846E65586DEE5FF /* FourfoldSeq.swift */,
+				9B144ED8C1430BE00893F03C /* FourfoldSeqTake.swift */,
 				0B414679390DD72B1E5171A2 /* FourfoldTheme.swift */,
 				C9E0B58DBB24B3A580EF61F5 /* GridChanceEventRing.swift */,
 				BA50DA32261577FC40AF655C /* HardeningInvariants.swift */,
@@ -2223,6 +2228,7 @@
 				0FFC5CB7CF3CF72605191BF6 /* FourfoldScenes.swift in Sources */,
 				CB94FD3868B139E13FADBBE0 /* FourfoldSelfTest.swift in Sources */,
 				7754D1390BA31B358EF6E20E /* FourfoldSeq.swift in Sources */,
+				873D86441072834F52ADCD9B /* FourfoldSeqTake.swift in Sources */,
 				E701FC442C61A2A5B667E2CE /* FourfoldSoak.swift in Sources */,
 				061D4BB40DA0FAF758D21370 /* FourfoldStackProbe.swift in Sources */,
 				76D1A6880AAD5A2FAB978C4C /* FourfoldTelemetry.swift in Sources */,
@@ -2504,6 +2510,7 @@
 				C89E8DC191E626DF20883CE2 /* FourfoldScenesTests.swift in Sources */,
 				6DAB2B7643A1B3D457A28F43 /* FourfoldSeq.swift in Sources */,
 				B3F638FA24B325B4205F3C75 /* FourfoldSeqTabTests.swift in Sources */,
+				CD7DB2CA9E6164892FDBF198 /* FourfoldSeqTake.swift in Sources */,
 				BB7F5791F19B293F7C34C67D /* FourfoldSeqTests.swift in Sources */,
 				CFEDBEA0E7091ACC8EB4F649 /* FourfoldSeqV2Tests.swift in Sources */,
 				E38697B70FE5AFCC31719944 /* FourfoldTheme.swift in Sources */,
@@ -2743,6 +2750,7 @@
 				2DB0FD1A6F363FF7810DD7C8 /* FourfoldRootView.swift in Sources */,
 				B0C3AB5F2B29A5E6EE977B40 /* FourfoldScenes.swift in Sources */,
 				72025ED461A0525873A4C762 /* FourfoldSeq.swift in Sources */,
+				F0634B3B979021AA79153912 /* FourfoldSeqTake.swift in Sources */,
 				B64A1ED4BC582D4B5BE08990 /* FourfoldStackProbe.swift in Sources */,
 				B0A256872F4F815905ADFEEF /* FourfoldTelemetry.swift in Sources */,
 				7C62B88311AA585FCB7F5775 /* FourfoldTheme.swift in Sources */,

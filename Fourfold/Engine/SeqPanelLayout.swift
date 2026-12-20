@@ -32,17 +32,23 @@ struct FourfoldSeqTabState: Equatable {
     /// SEQ v2 §1.3, §1.4: the HOLD latch, and when a pad's jump lands.
     var hold = false
     var jumpWhen = FourfoldSeqJumpWhen.bar
+    /// SEQ v2 §1.8: REC is armed (nil: it is not). While a take runs, `boxes` and `playing` are the take's.
+    var rec: FourfoldSeqRecState? = nil
 }
 extension FourfoldSeqTabState {
     init(document d: PluginState) {
-        let b = d.fourfoldSeqBoxesResolved, bank = d.fourfoldScenesResolved
-        boxes = (0..<fourfoldSeqBoxCount).map { i in
+        boxes = Self.looks(d.fourfoldSeqBoxesResolved, document: d)
+        on = d.fourfoldSeqOnResolved
+    }
+    /// The sixteen rows as drawn, for the document's own rows or for a take's.
+    static func looks(_ b: FourfoldSeqBoxes, document d: PluginState) -> [FourfoldSeqBoxLook] {
+        let bank = d.fourfoldScenesResolved
+        return (0..<fourfoldSeqBoxCount).map { i in
             guard let x = b[i] else { return FourfoldSeqBoxLook() }
             let s = bank[x.scene]
             return FourfoldSeqBoxLook(filled: true, scene: x.scene, bars: x.bars, next: x.next, slotFilled: s != nil,
                                       lanes: (0..<4).map { l in s.flatMap { l < $0.lines.count ? FourfoldSceneThumbLane(line: $0.lines[l]) : nil } ?? FourfoldSceneThumbLane() })
         }
-        on = d.fourfoldSeqOnResolved
     }
 }
 

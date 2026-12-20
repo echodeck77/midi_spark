@@ -230,3 +230,12 @@ required — the default one serves stale bundles). Extension bundle ID must be 
   `FourfoldSeqWalk.edited`, which keeps the playing row by its number. The first load after `seqSetOn(true)` is logged as a load with `seqSwitch = false` in its marker (D15). A step with `seqSwitch` puts the
   switch back; when the switch comes on through the document (undo, redo) the audio unit starts row 1 on the next bar line (`seqOffSeen`), never mid-bar.
 - **Proofs:** `FourfoldSeqV2Tests` (9), `FourfoldSeqTests` (the stored walk against stepping, bars 1–64), `run.sh --seq` (106 checks; the 27 new ones are headed "SEQ v2").
+- **Slice 2, takes.** Owning files: `Engine/FourfoldSeqTake.swift` (`FourfoldSeqTake` — the take's rows; `FourfoldSeqRecState` — what the page reads back) · `Engine/FourfoldScenes.swift` (director kind `.rec` and
+  `recStart`: a take's first line waits as a tap does; `.take`: how a finished take is logged) · `FourfoldAudioUnit` (`seqRecArm`, `seqRecEnd`, `recTick`, `recLanded`).
+- **The deciding functions:** what a take holds — `FourfoldSeqTake.landed` / `.begin`; what is shown while it runs and what is written when it ends — `FourfoldSeqTake.shown(bar:)` and `.written(bar:)`, the same rows
+  (the row being written runs to the end of the bar the take ends in, which is the bar line where playback starts).
+- **Rules:** the take lives in the audio unit and is written once (D2); the saved switch is not written while armed (the sequence is held as in a pause). A landing made while armed is staged with `rowStart`
+  (counts from its own line; chords restart under RESTART). The take's first line is its own landing kind, no undo step; with uncaptured edits or no active scene none is staged (D13). `recLanded` is called from
+  both places a landing is written down (`.commit` and `settleWithdrawn`). A stop, loop, seek or mode ends the take from `recTick` / `setScenePaused`; a whole-document load discards it (`resetSceneRuntime`).
+  The finished take is logged as `.take` with a boxes-only marker carrying the switch, so the page records its one undo step whenever it next looks.
+- **Proofs:** `FourfoldSeqV2Tests` (14: the take's rows, its first line, full, the director's `recStart`, the log), `run.sh --seq` (134 checks; the 28 take checks follow "SEQ v2 §1.8").

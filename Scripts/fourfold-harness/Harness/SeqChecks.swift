@@ -359,6 +359,83 @@ extension Host {
         check(au.uiSeqTab().jump == 3, "a waiting jump moves with its row — \(String(describing: au.uiSeqTab().jump))")
         got = landings(until: 32.5)
         check(got == [32] && active() == 2 && row()?.box == 3, "…and lands on it — \(got)")
+        // ── SEQ v2 §1.8: takes (tests 12–16), with no page ────────────────────────────────────────────────────────────────────────────────────
+        let rec: () -> FourfoldSeqRecState? = { [unowned self] in self.au.uiSeqTab().rec }
+        func rowsOf(_ b: FourfoldSeqBoxes) -> [[Int]] { (0..<16).compactMap { i in b[i].map { [$0.scene, $0.bars] } } }
+        fresh { b in b = FourfoldSeqBoxes() }; au.seqSetOn(false); au.editDocument { $0.fourfoldSceneSwitch = .now }; step(4)
+        au.sceneTap(1, enabled: true); step(4); _ = au.takeSceneLog()                 // stopped: scene 2 is active, unedited
+        playing = true; step(6); to(22)
+        au.seqRecArm(enabled: true); step(2)
+        check(rec() != nil && rec()?.started == false && au.sceneQueued == 1 && !au.uiSeqTab().on, "test 12: armed at bar 5.5 — the scene playing waits to start again; nothing has changed yet")
+        got = landings(until: 24.5)
+        check(got == [24] && active() == 1 && rec()?.started == true && rec()?.writing == 0 && rec()?.startBar == 6, "…on bar 6's line it lands again and is row 1 — \(got) \(String(describing: rec()))")
+        check(au.uiSceneStartBeat() == 24 && au.uiSceneChords().one.from == 24 && au.uiSceneChords().one.column == 0, "…starting as a row does: the lanes and the chords count from that line — start=\(au.uiSceneStartBeat()) chords=\(au.uiSceneChords().one)")
+        v2log = au.takeSceneLog()
+        check(v2log.map { $0.kind } == [.rec], "…and it is no undo step — \(v2log.map { $0.kind })")
+        to(29); au.sceneTap(2, enabled: true); got = landings(until: 32.5)
+        check(got == [32] && active() == 2 && au.uiSceneStartBeat() == 32 && au.uiSceneChords().one.from == 32 && au.uiSceneChords().one.column == 0, "test 15: NOW selected, armed — a tap lands on the bar line and starts as a row does — \(got) start=\(au.uiSceneStartBeat())")
+        to(41); au.sceneTap(2, enabled: true); got = landings(until: 44.5)
+        check(got == [44] && rowsOf(rec()?.rows ?? FourfoldSeqBoxes()) == [[1, 2], [2, 3], [2, 1]] && rec()?.writing == 2, "test 14: a repeat tap of the playing scene starts a new row — \(rowsOf(rec()?.rows ?? FourfoldSeqBoxes()))")
+        v2log = au.takeSceneLog()
+        check(v2log.map { $0.kind } == [.load, .load] && (au.uiSeqBoxes().isEmpty), "each tapped scene is still one undo step, and the saved sequence is untouched while the take runs — \(v2log.map { $0.kind })")
+        to(51); au.seqRecToggle(enabled: true); step(1)
+        v2log = au.takeSceneLog()
+        check(rec() == nil && au.uiSeqOn() && rowsOf(au.uiSeqBoxes()) == [[1, 2], [2, 3], [2, 2]], "REC again at bar 12.75: the take is written, the last row to the end of its bar, and SEQ is on — \(rowsOf(au.uiSeqBoxes()))")
+        check(v2log.map { $0.kind } == [.take] && v2log.first?.before?.boxesOnly == true && v2log.first?.before?.seqSwitch == false && (v2log.first?.before?.seqBoxes ?? FourfoldSeqBoxes()).isEmpty,
+              "test 13: …as ONE undo step that restores the sequence and the switch as they were — \(v2log.map { $0.kind })")
+        got = landings(until: 52.5)
+        check(got == [52] && active() == 1 && row()?.box == 0 && row()?.startBar == 13, "…and it is heard back from row 1 on the next bar line — \(got) row=\(String(describing: row()))")
+        got = landings(until: 80.5)
+        check(got == [60, 72, 80] && active() == 1, "…with every row the length it was played — \(got)")
+        v2log = au.takeSceneLog()
+        check(v2log.first?.kind == .load && v2log.first?.before?.seqSwitch == false && v2log.dropFirst().allSatisfy { $0.kind == .seq }, "§1.6 applies: the first load of the playback is one undo step — \(v2log.map { $0.kind })")
+        // test 13: arm and disarm inside one bar — nothing changes, and nothing is loaded
+        let takeRows = au.uiSeqBoxes()
+        to(81); au.seqRecArm(enabled: true); step(2); au.seqRecToggle(enabled: true); step(2)
+        check(au.uiSeqBoxes() == takeRows && au.uiSeqOn() && au.takeSceneLog().isEmpty && au.sceneQueued == nil && rec() == nil, "armed and disarmed inside one bar: the sequence, the switch and the history are as they were")
+        got = landings(until: 88.5)
+        check(got == [88], "…and the sequence carries on: its next row on its own line — \(got)")
+        to(89); au.seqRecArm(enabled: true); got = landings(until: 92.5)
+        check(got == [92] && rec()?.started == true, "armed over a line: the take starts — \(got)")
+        to(97); au.seqRecToggle(enabled: true); step(2)
+        check(au.uiSeqBoxes() == takeRows && au.uiSeqOn() && !au.takeSceneLog().contains { $0.kind == .take } && rec() == nil, "D14: disarmed with no tapped scene — nothing changes")
+        got = landings(until: 100.5)
+        check(got == [100], "…and the sequence takes over again on the next bar line it has a row for — \(got)")
+        // test 16: a stop, a seek and modes end the take; a session load discards it
+        to(101); au.seqRecArm(enabled: true); got = landings(until: 104.5)
+        to(105); au.sceneTap(3, enabled: true); got += landings(until: 108.5)
+        to(110); playing = false; step(4)
+        check(got == [104, 108] && rec() == nil && au.uiSeqOn() && rowsOf(au.uiSeqBoxes()).count == 2 && rowsOf(au.uiSeqBoxes()).last == [3, 1], "a stop ends the take, writes it and disarms — \(got) \(rowsOf(au.uiSeqBoxes()))")
+        seek(0); step(10); au.seqRecArm(enabled: true); step(10)
+        check(rec() != nil && rec()?.started == false, "armed while stopped: it waits")
+        _ = au.takeSceneLog(); playing = true; got = landings(until: 4.5)
+        check(got == [4] && rec()?.started == true && rec()?.startBar == 1, "…and the take starts on the first bar line after play — \(got)")
+        to(5); au.sceneTap(0, enabled: true); got = landings(until: 8.5)
+        to(9); seek(40); step(4)
+        check(rec() == nil && rowsOf(au.uiSeqBoxes()).last == [0, 1] && au.takeSceneLog().contains { $0.kind == .take }, "D11: a seek ends the take and writes it — \(rowsOf(au.uiSeqBoxes()))")
+        step(20); let seekRows = au.uiSeqBoxes()
+        au.seqRecArm(enabled: true); from = beat; line = ((from / 4).rounded(.down) + 1) * 4
+        got = landings(until: line + 0.5); au.sceneTap(2, enabled: true); got = landings(until: line + 4.5)
+        au.setScenePaused(true, seq: true); step(2)
+        check(rec() == nil && au.uiSeqBoxes() != seekRows && rowsOf(au.uiSeqBoxes()).last?.first == 2, "D10: random or lock mode ends the take and writes it — \(rowsOf(au.uiSeqBoxes()))")
+        au.setScenePaused(false, seq: false); step(2)
+        au.seqRecArm(enabled: true); from = beat; line = ((from / 4).rounded(.down) + 1) * 4
+        got = landings(until: line + 0.5); au.sceneTap(1, enabled: true); got = landings(until: line + 4.5)
+        check(rec()?.started == true, "armed again, with a tapped scene in the take")
+        playing = false; for _ in 0..<8 { render(480) }; au.resetToFreshInit(); publishDocument(); pump(); step(2)
+        check(rec() == nil && au.uiSeqBoxes().isEmpty && !au.uiSeqOn(), "a session load discards the take: nothing of it is written into what loads")
+        // D13: an edited scene — the take waits for the first tapped scene, and the edits stay
+        fresh { b in b = FourfoldSeqBoxes() }; au.seqSetOn(false); step(4); playing = true; step(6)
+        au.editDocument { $0.euclideousKeyRoot = ($0.euclideousKeyRootResolved + 1) % 12 }; step(10)
+        to(5); au.seqRecArm(enabled: true); got = landings(until: 12.5)
+        check(got.isEmpty && rec()?.started == false && au.uiSceneEdited() && au.sceneQueued == nil, "D13: armed over an edited scene — nothing lands, the take waits and the edits stay — \(got)")
+        to(13); au.sceneTap(0, enabled: true); got = landings(until: 16.5)
+        check(got == [16] && rec()?.started == true && rec()?.startBar == 4 && rowsOf(rec()?.rows ?? FourfoldSeqBoxes()) == [[0, 1]], "…until the first tapped scene, which is row 1 — \(got)")
+        // test 14: sixteen rows, then a seventeenth change — played, not recorded, and the take reads full
+        for i in 0..<17 { let at = ((beat / 4).rounded(.down) + 1) * 4; au.sceneTap((i + 1) % 4, enabled: true); to(at + 0.5) }
+        check(rec()?.full == true && rec()?.writing == nil && rowsOf(rec()?.rows ?? FourfoldSeqBoxes()).count == 16 && active() == 1, "a seventeenth change is played and not recorded: the take is full — rows=\(rowsOf(rec()?.rows ?? FourfoldSeqBoxes()).count) active=\(String(describing: active()))")
+        au.seqRecToggle(enabled: true); step(2)
+        check(rec() == nil && rowsOf(au.uiSeqBoxes()).count == 16 && rowsOf(au.uiSeqBoxes()).allSatisfy { $0[1] == 1 }, "…and sixteen one-bar rows are written — \(rowsOf(au.uiSeqBoxes()).map { $0[1] })")
         playing = false; step(20); capturing = false
         open = [:]
         for e in captured where e.cable >= 1 { let k = Int(e.cable) << 16 | Int(e.b0 & 0x0F) << 8 | Int(e.b1); if e.b0 & 0xF0 == 0x90 && e.b2 > 0 { open[k, default: 0] += 1 } else if e.b0 & 0xF0 == 0x80 || e.b0 & 0xF0 == 0x90 { open[k, default: 0] -= 1 } }

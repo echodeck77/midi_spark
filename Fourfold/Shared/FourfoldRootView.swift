@@ -796,7 +796,7 @@ struct FourfoldRootView: View {
                                                onOpenPresets: openPresets,
                                                reelRecording: d.playing && reelState != 2,   // the 8×8 header's own rule for the tape's red
                                                onOpenReel: { reelShowPopup = true },
-                                               canUndo: euclideousUndo.canUndo && !m.seqTab.picker && !m.seqTab.previewBusy, canRedo: euclideousUndo.canRedo && !m.seqTab.picker && !m.seqTab.previewBusy,   // Paul 2026-12-18: undo and redo wait while the scene picker is open
+                                               canUndo: euclideousUndo.canUndo && !m.seqTab.picker && !m.seqTab.previewBusy && m.seqTab.rec == nil, canRedo: euclideousUndo.canRedo && !m.seqTab.picker && !m.seqTab.previewBusy && m.seqTab.rec == nil,   // Paul 2026-12-18: undo and redo wait while the scene picker is open
                                               
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
                                                pageBottomInset: geo.safeAreaInsets.bottom,
@@ -1121,6 +1121,7 @@ struct FourfoldRootView: View {
         current.sceneStep?.seqMove = st.seqMove?.inverse
     }
     func euclideousUndoAction() {
+        guard !(au?.seqRecArmed ?? false) else { return }               // SEQ v2 §1.8: undo and redo wait for the take (undoing a scene load would change the scene with no landing to record)
         applyLandedScene()
         var current = euclideousSnapshot()
         if let st = euclideousUndo.past.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil); current.sceneStep?.boxesOnly = st.boxesOnly; sceneMirrorStep(st, onto: &current) }   // SCENES: ↷ puts the slots and the active scene back too (a box edit: the boxes only)
@@ -1129,6 +1130,7 @@ struct FourfoldRootView: View {
         euclideousApply(prev)
     }
     func euclideousRedoAction() {
+        guard !(au?.seqRecArmed ?? false) else { return }
         applyLandedScene()
         var current = euclideousSnapshot()
         if let st = euclideousUndo.future.last?.sceneStep { current.sceneStep = au?.sceneStep(preset: st.settings != nil); current.sceneStep?.boxesOnly = st.boxesOnly; sceneMirrorStep(st, onto: &current) }
@@ -1276,8 +1278,8 @@ struct FourfoldRootView: View {
         m.sceneCommitting = true; defer { m.sceneCommitting = false }
         var cur = euclideousSnapshot()
         for e in log {
-            if e.kind == .load { var st = cur; st.sceneStep = e.before; euclideousUndo.record(st, coalesceKey: nil) }
-            else if e.kind == .preview { }                             // SEQ ferry 2 §3.9: no undo step, and the history is left alone
+            if e.kind == .load || e.kind == .take { var st = cur; st.sceneStep = e.before; euclideousUndo.record(st, coalesceKey: nil) }   // SEQ v2 §1.8: a finished take is one step too — the sequence and the switch as they were
+            else if e.kind == .preview || e.kind == .rec { }           // SEQ ferry 2 §3.9: no undo step, and the history is left alone (v2 D12: a take's first line is the same scene starting again)
             else if e.kind == .restore {                               // the copy is back: the steps recorded while the preview showed stay, with the copy's scene inside them (review 2026-12-19)
                 if let b = m.previewBefore {
                     euclideousUndo.rewrite(past: fourfoldPreviewHistory(before: b.past, now: euclideousUndo.past, current: cur, scene: e.fields, active: b.active), future: euclideousUndo.future)
@@ -1344,8 +1346,16 @@ struct FourfoldRootView: View {
         au.seqSetOn(on)
         refreshSceneTab()
     }
+    /// SEQ v2 §1.8: REC — arm, or end the take. The audio unit owns the take; the page follows what it reads back.
+    func seqRecToggle() {
+        guard fourfoldScenesEnabled, let au, !m.scenePaused else { return }
+        applyLandedScene()
+        au.seqRecToggle()
+        applyLandedScene()                                         // a finished take is written and logged: its undo step is recorded now
+        refreshSceneTab()
+    }
     func seqTest() {
-        guard fourfoldScenesEnabled, let au else { return }
+        guard fourfoldScenesEnabled, let au, !au.seqRecArmed else { return }
         applyLandedScene()
         sceneRecordStep(boxesOnly: true, seqSwitch: au.uiSeqOn())                 // v2 §4.7: undoing BUILD puts the switch back too
         au.editDocument { $0.fourfoldSeqBoxes = fourfoldSeqTestBoxes(filled: $0.fourfoldSeqFilled) }
@@ -1405,7 +1415,7 @@ struct FourfoldRootView: View {
     }
     /// SEQ v2 §1.7: an insert or a remove — one undo step; the audio unit moves the playing row with the rows.
     func seqMoveRows(_ mv: FourfoldSeqMove) {
-        guard fourfoldScenesEnabled, let au else { return }
+        guard fourfoldScenesEnabled, let au, !au.seqRecArmed else { return }
         applyLandedScene()
         guard let boxes = fourfoldSeqMoved(au.uiSeqBoxes(), by: mv), boxes != au.uiSeqBoxes() else { return }
         sceneRecordStep(boxesOnly: true, undoes: mv)
@@ -1415,7 +1425,7 @@ struct FourfoldRootView: View {
     }
     /// §2.6: one edit to the boxes is one undo step (none when it changes nothing).
     func seqEdit(_ e: FourfoldSeqEdit) {
-        guard fourfoldScenesEnabled, let au else { return }
+        guard fourfoldScenesEnabled, let au, !au.seqRecArmed else { return }   // v2 §2.11: the rows are the take's while REC is armed
         applyLandedScene()
         var boxes = au.uiSeqBoxes()
         guard fourfoldSeqApply(e, to: &boxes) else { return }

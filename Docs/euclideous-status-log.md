@@ -14402,3 +14402,16 @@ insert or remove leaves pointing at the following row becomes none; HOLD release
 **Proofs:** `FourfoldSeqV2Tests` 9 (new); the stored-walk test now draws bars from 1–64 over 3,000 bars; `run.sh --seq` 106 of 106 (27 new, on the real audio unit: HOLD and its release, skip, END with an
 edit and with HOLD, a tap on the playing pad, a stopped host, play from here, a pad with SEQ off, the first-load undo step, insert and remove while playing with a waiting jump).
 **Not proven:** the page's undo of an insert or remove while playing (no surface to drive it until slice 4); anything by ear.
+## 2026-12-19 — SEQ v2, slice 2 of 5: recording a take (branch `feature/seq-v2`; DEV builds only)
+Still no surface: REC arrives with slices 3 and 4. This slice is the take itself, in the audio unit, working with no page.
+**Built:** arming holds the sequence (its saved switch is not written) and changes nothing else. With a captured, unedited scene playing, that scene starts again on the next bar line as a row does and is
+row 1 (D12); with uncaptured edits, or no active scene, the take waits for the first tapped scene and the edits stay (D13). While armed a tapped scene lands on a bar line whatever NOW | BAR says and starts as
+a row does: the lanes count from its line and, under RESTART, the chords restart (D3). Each landing closes the row being written and begins the next, also a repeat tap of the playing scene (D16). A
+seventeenth change closes row 16 and the take is full. The take ends on REC, a stop, a loop or seek (D11), or random mode, lock mode or Compact (D10); with no tapped scene in it nothing changes (D14).
+Otherwise the sixteen rows are replaced in one write and one undo step (the sequence and the switch as they were), SEQ comes on and the take plays back from row 1 on the next bar line. A session or preset
+load discards a take. Undo and redo wait while REC is armed.
+**My choices:** the last row runs to the end of the bar the take ends in (so a REC tap exactly on a bar line gives that bar to the last row, because the scene sounds until the next line); a take that began
+with a tapped scene is kept even with one row; a written take turns SEQ on also when a stop ended it; if an edit is made in the last 60 ms before a take's first line, that line is one undo step.
+**Proofs:** `FourfoldSeqV2Tests` 14; `run.sh --seq` 134 of 134 (28 new: the first line, row starts under NOW, a repeat tap, the write and its undo marker, playback at the played lengths, arm and disarm
+inside a bar and over a line, a stop, armed while stopped, a seek, a mode, a session load, an edited scene, a full take).
+**Not proven:** the page recording the take's undo step (the app test comes with REC's button); KEEP PLAYING's free run during a take; a time-signature change mid-take; anything by ear.
