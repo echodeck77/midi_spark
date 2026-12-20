@@ -53,14 +53,28 @@ struct EuclideousFillRollBar: Equatable {
     var breakLo = 0.0, breakHi = 0.0
 }
 
+/// FILL TWO §3.6 — how a roll cell draws its bar. `.engine`: as the engine plays it (the bar's owner this cycle, its CHANCE draw — a skip is dashed).
+/// `.plain`: as no fill (an UNLIT cell: both rows draw it alike, whatever the other row does there). `.fill(f)`: as fill `f` would play it with its
+/// CHANCE taken as passed (a WAITING cell: lit in both rows on the other fill's cycle). The LAND accent on the bar's first step is always the engine's own.
+enum EuclideousFillRollAs: Equatable { case engine, plain, fill(Int) }
+extension EuclideousFillPlan {
+    func region(bar b: Int, as mode: EuclideousFillRollAs) -> EuclideousFillRegion? {
+        switch mode {
+        case .engine: return region(bar: b)
+        case .plain: return nil
+        case .fill(let f): return region(bar: b, fill: f, chancePasses: true)
+        }
+    }
+}
+
 /// The §3.6 prediction for (0-based) bar `b` — the bar's PLAIN notes outside any region, the fill's notes inside it,
 /// the previous bar's LAND accent on this bar's first step, and the skipped-bar state.
 func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane: Int,
                            pool: [Int], riffOct: Int, baseVel: Int, ranks: [Int],
                            bar b: Int, beatsPerBar: Double, originBeat: Double, template: String? = nil,
-                           velocityGrid: [Int]? = nil, allChain: [UInt8] = []) -> EuclideousFillRollBar {
+                           velocityGrid: [Int]? = nil, allChain: [UInt8] = [], as mode: EuclideousFillRollAs = .engine) -> EuclideousFillRollBar {
     // FILL POOL §5: a DRUM lane's roll is six fixed rows, not a pitch axis — its own predictor (mirrors the Router's pool branch).
-    if line.laneModeResolved == .drum { return euclideousFillDrumRollBar(cfg: cfg, line: line, lane: lane, bar: b, beatsPerBar: beatsPerBar, originBeat: originBeat, template: template, velocityGrid: velocityGrid, allChain: allChain) }
+    if line.laneModeResolved == .drum { return euclideousFillDrumRollBar(cfg: cfg, line: line, lane: lane, bar: b, beatsPerBar: beatsPerBar, originBeat: originBeat, template: template, velocityGrid: velocityGrid, allChain: allChain, as: mode) }
     var out = EuclideousFillRollBar()
     guard cfg.sub > 0, beatsPerBar > 0, !pool.isEmpty, !ranks.isEmpty else { return out }
     let borrowing = line.listenPitchResolved == .shadow || line.listenPitchResolved == .echo
@@ -71,9 +85,9 @@ func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane
     let notesVel = line.notesVelocityResolved
     let cycleLen = euclidCycleLen(cfg.dir, n: cfg.n)
     let plan = EuclideousFillPlan(line: line, lane: lane, originBeat: originBeat, beatsPerBar: beatsPerBar, sub: cfg.sub)
-    let region = plan.active ? plan.region(bar: b) : nil
+    let region = plan.active ? plan.region(bar: b, as: mode) : nil
     // lit-but-skipped: armed and FILL active, but the CHANCE draw said no — frame the would-be region, dashed (§3.6).
-    if plan.active, region == nil, plan.chanceSkips(bar: b) {   // FILL TWO: the bar's OWNER this cycle drew a skip (§2.4)
+    if mode == .engine, plan.active, region == nil, plan.chanceSkips(bar: b) {   // FILL TWO: the bar's OWNER this cycle drew a skip (§2.4)
         out.skipped = true
         let E = Double(b + 1) * beatsPerBar
         out.regionHi = E; out.regionLo = E - (plan.owner(bar: b) == 2 ? plan.two : plan.one).lengthFraction * beatsPerBar
@@ -237,14 +251,14 @@ func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane
 enum EuclideousFillDrumRow { static let land = 0, drum = 5, count = 6; static func slot(_ s: Int) -> Int { 1 + max(0, min(3, s)) } }
 func euclideousFillDrumRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane: Int,
                                bar b: Int, beatsPerBar: Double, originBeat: Double, template: String? = nil,
-                               velocityGrid: [Int]? = nil, allChain: [UInt8] = []) -> EuclideousFillRollBar {
+                               velocityGrid: [Int]? = nil, allChain: [UInt8] = [], as mode: EuclideousFillRollAs = .engine) -> EuclideousFillRollBar {
     var out = EuclideousFillRollBar()
     guard cfg.sub > 0, beatsPerBar > 0 else { return out }
     let cycleLen = euclidCycleLen(cfg.dir, n: cfg.n)
     let plan = EuclideousFillPlan(line: line, lane: lane, originBeat: originBeat, beatsPerBar: beatsPerBar, sub: cfg.sub, isDrum: true)
-    let region = plan.active ? plan.region(bar: b) : nil
+    let region = plan.active ? plan.region(bar: b, as: mode) : nil
     // lit-but-skipped (CHANCE said no): frame the would-be region, dashed (§3.6).
-    if plan.active, region == nil, plan.chanceSkips(bar: b) {   // FILL TWO: the bar's OWNER this cycle drew a skip (§2.4)
+    if mode == .engine, plan.active, region == nil, plan.chanceSkips(bar: b) {   // FILL TWO: the bar's OWNER this cycle drew a skip (§2.4)
         out.skipped = true
         let E = Double(b + 1) * beatsPerBar; out.regionHi = E; out.regionLo = E - (plan.owner(bar: b) == 2 ? plan.two : plan.one).lengthFraction * beatsPerBar
     }

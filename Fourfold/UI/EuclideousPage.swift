@@ -1003,6 +1003,7 @@ struct EuclideousPage: View {
     // `EuclideousUndoSnapshot` sequence and pushes it.
     /// Moves on every ↶ ↷, preset load and replaced document (FourfoldModel.historyMoved): the random session's baselines and keeps describe a document that is gone.
     var historyEpoch = 0
+    var loadEpoch = 0   // FILL TWO §1.8: moves only when the DOCUMENT is replaced (a preset, a session, a host restore) — never on undo / redo; which fill a lane's FILL tab edits goes back to 1
     var onRandomFinish: ([EuclideousRandomUndoEntry]) -> Void = { _ in }
     // LANE LOCK ferry (2026-10-21): the four lanes' locks (the document's, mirrored by the VC), when each card last rang (a snap landed / a capture), which lanes a finger is on, and the two ways back to the VC —
     // a lock command (lock / capture / unlock / grid: document writes, no undo) and a finger down / up on a lock-field control (the HELD word the render thread reads). Defaults leave the page exactly as before.
@@ -1017,6 +1018,8 @@ struct EuclideousPage: View {
     // across different touches into one step; a pad instead passes `newStep: true` on the first value-changing write of a touch (the VC
     // takes a `coalesceKey: nil` checkpoint) and `false` for the rest, so dragging is one step and two pads never flood the stack.
     let onEditStep: (Bool, @escaping (inout [EuclidLine]) -> Void) -> Void
+    // FILL TWO §1.5: a lane write that is NOT an undo step — creating a lane's second fill on the first tap that needs it (the tap's own edit is recorded after it, so undoing the tap leaves the block).
+    var onEditUnrecorded: (@escaping (inout [EuclidLine]) -> Void) -> Void = { _ in }
     // FOUR RIFFS (2026-10-18 ferry) — `onEditRiffs` is the ONE write path for every grid edit (a tap,
     // each cell a drag-paint crosses) AND for the tab row's COPY/PASTE/CLEAR menu: a closure over the
     // whole `[EuclideousRiff]` array, one undo step per edit. `onSetActiveRiff` switches which of the
@@ -1828,6 +1831,8 @@ struct EuclideousPage: View {
     // DRUM HOLD AND KIT TRIM (2026-12-10): §3.1 VEL lit per lane (view state: not saved, not undoable, NOTE on tab / mode change); §1.4 the held
     // selector per lane (−1 none, 0 MAIN, 1–8 kit rank); §3.3 the trim scrub / hold-repeat per lane; the KIT card's main selector's own scrub state per lane.
     @State private var kitTrimLit: [Bool] = [false, false, false, false]
+    // FILL TWO §1.8: which fill each lane's FILL tab controls show and write — 1 or 2. View state only: not saved, not in presets, not copied, not an undo step; 1 after a load.
+    @State private var fillEdit: [UInt8] = [1, 1, 1, 1]
     @State private var drumHoldSel: [Int] = [-1, -1, -1, -1]
     @State private var kitTrimScrub: [Int: (slot: Int, start: Int, value: Int, wrote: Bool)] = [:]
     @State private var kitTrimTask: [Int: Task<Void, Never>] = [:]
@@ -1998,6 +2003,7 @@ struct EuclideousPage: View {
                     // `waiting` and, for a landed BACK, decide the tab (§6.6/§5.2); and §6.8, an external
                     // write deciding an undecided tab. Both triggers share ONE idempotent reconciliation
                     // function — see its own doc comment for why.
+                    .onChange(of: loadEpoch) { _ in fillEdit = [1, 1, 1, 1] }   // FILL TWO §1.8: a load shows fill 1 again (an undo does not)
                     .onChange(of: historyEpoch) { _ in euclideousRandomHistoryMoved(); drumHoldResetAll() }   // DRUM HOLD AND KIT TRIM §1.4: a session load (or undo / redo) ends every hold
                     .onChange(of: pendingRolls) { _ in euclideousRandomReconcile() }
                     .onChange(of: lines) { _ in euclideousRandomReconcile() }
@@ -5793,7 +5799,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // settings key is built here once, and the timeline only folds the cycle into it.
         let bpb = max(1e-6, clock.beatsPerBar)
         let (staticKey, pool) = fillV2StaticKey(idx: idx, line: line, loop: loop, bpb: bpb)
-        let controls = fillV2Layers(idx: idx, line: line, accent: accent, L: L, loop: loop, cycleStart: 0, barNow: nil, beat: nil, prog: 0,
+        // FILL TWO §4.1: every control row shows the fill named by `fillEdit` — the lane projected onto it — and writes through `fillEditLane`. The roll row reads the lane itself.
+        let controls = fillV2Layers(idx: idx, line: line.fillProjected(fillEditOf(idx)), accent: accent, L: L, loop: loop, cycleStart: 0, barNow: nil, beat: nil, prog: 0,
                                     entry: EuclideousFillV2RollMemo.Entry(), bpb: bpb, part: .controls)
         return AnyView(ZStack(alignment: .topLeading) {
             TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
@@ -5835,6 +5842,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         mix(line.fillRollResolved); mix(line.fillChanceResolved); mix(line.fillBreakResolved ? 1 : 0); mix(line.fillLandResolved ? 1 : 0)
         mix(euclideousFillV2SegIndex(.order, line)); mix(euclideousFillV2SegIndex(.hits, line)); mix(euclideousFillV2SegIndex(.notes, line))
         mix(line.fillCurveResolved == .rush ? 1 : 0); mix(line.fillShapeResolved == .arch ? 1 : 0)
+        if let f = line.fill2 {   // FILL TWO §3.10: the second fill's bars and settings re-key the prediction too
+            mix(2); for (i, b) in f.fillBarsResolved.enumerated() where b { mix(i + 200) }
+            mix(f.fillSpeedResolved); mix(f.fillLengthResolved); mix(f.fillRanksResolved); mix(f.fillSwellResolved); mix(f.fillRollResolved); mix(f.fillChanceResolved)
+            mix(f.fillBreakResolved ? 1 : 0); mix(f.fillLandResolved ? 1 : 0); mix(f.fillOrderResolved.hashValue); mix(f.fillHitsResolved.hashValue); mix(f.fillNotesResolved.hashValue)
+            mix(f.fillCurveResolved == .rush ? 1 : 0); mix(f.fillShapeResolved == .arch ? 1 : 0); mix(euclideousFillDrumOrderIndex(f.fillDrumOrderResolved)); mix(Int(f.fillPoolLitBits))
+        } else { mix(0) }
         for r in effectiveGridRanks { mix(r &+ 7) }
         for p in pool { mix(p &+ 1000) }
         mix(line.riffOctaveResolved); mix(line.velocityAbsoluteResolved); mix(euclideousNotesLayerIsOn(line) ? 1 : 0); mix(line.octaveResolved)
@@ -5860,16 +5873,33 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         if let e = fillV2Memo.entries[idx], e.key == h { return e }
         var entry = EuclideousFillV2RollMemo.Entry(); entry.key = h; entry.cycleStart = cycleStart
         if let cfg = riffWalkConfig(idx), !pool.isEmpty {
+            let kitLine = laneKitLine(idx), template = laneKitTemplate(idx), fillOn = line.fillOnResolved
+            let (a1, a2) = fillTwoArmed(line)
+            func predict(_ bar: Int, _ mode: EuclideousFillRollAs) -> EuclideousFillRollBar {
+                euclideousFillRollBar(cfg: cfg, line: kitLine, lane: idx, pool: pool, riffOct: line.riffOctaveResolved,
+                                      baseVel: line.velocityAbsoluteResolved, ranks: effectiveGridRanks,
+                                      bar: bar, beatsPerBar: bpb, originBeat: 0, template: template,
+                                      velocityGrid: velocityGrid, allChain: euclideousAllChain, as: mode)   // FILL POOL §5.4: a DRUM lane's cells read each side's velocity walk
+            }
+            // FILL TWO §3.6: per bar, per row — an unlit cell (or FILL off) draws the bar as no fill (one prediction, both rows alike); a lit cell whose fill
+            // owns the bar this cycle draws it as the engine plays it; a waiting cell draws what its fill plays there on the NEXT cycle, CHANCE taken as passed.
             for b in 0..<loop {
-                entry.bars.append(euclideousFillRollBar(cfg: cfg, line: laneKitLine(idx), lane: idx, pool: pool, riffOct: line.riffOctaveResolved,
-                                                        baseVel: line.velocityAbsoluteResolved, ranks: effectiveGridRanks,
-                                                        bar: cycleStart + b, beatsPerBar: bpb, originBeat: 0, template: laneKitTemplate(idx),
-                                                        velocityGrid: velocityGrid, allChain: euclideousAllChain))   // FILL POOL §5.4: a DRUM lane's cells read each side's velocity walk
+                let bar = cycleStart + b
+                let owner = euclideousFillOwner(bar: bar, loop: loop, armed1: a1, armed2: a2)
+                var plain: EuclideousFillRollBar? = nil, engine: EuclideousFillRollBar? = nil
+                for f in 1...2 {
+                    let state = euclideousFillCellState(lit: ((f == 1 ? a1 : a2) >> UInt16(b)) & 1 != 0, owner: owner, fill: f)
+                    if !fillOn || state == .unlit { if plain == nil { plain = predict(bar, .plain) }; entry.rows[f - 1].append(plain!); entry.shift[f - 1].append(0) }
+                    else if state == .mine { if engine == nil { engine = predict(bar, .engine) }; entry.rows[f - 1].append(engine!); entry.shift[f - 1].append(0) }
+                    else { entry.rows[f - 1].append(predict(bar + loop, .fill(f))); entry.shift[f - 1].append(loop) }
+                }
+                entry.bars.append(engine ?? plain ?? EuclideousFillRollBar())
             }
         } else {
             entry.bars = (0..<loop).map { _ in EuclideousFillRollBar() }
+            entry.rows = [entry.bars, entry.bars]; entry.shift = [[Int](repeating: 0, count: loop), [Int](repeating: 0, count: loop)]
         }
-        let pitches = entry.bars.flatMap { $0.notes.map { $0.pitch } }
+        let pitches = (entry.rows[0] + entry.rows[1]).flatMap { $0.notes.map { $0.pitch } }   // §3.6: one pitch scale shared by both rows and every cell
         entry.lo = (pitches.min() ?? 55) - 1; entry.hi = max(entry.lo + 12, (pitches.max() ?? 67) + 1)
         fillV2Memo.entries[idx] = entry   // a plain (non-published) field: safe to fill during a draw, never re-renders
         return entry
@@ -5878,56 +5908,78 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                               barNow: Int?, beat: Double?, prog: Double, entry: EuclideousFillV2RollMemo.Entry, bpb: Double, part: FillV2Part) -> [AnyView] {
         func pos(_ r: CGRect, _ v: AnyView) -> AnyView { AnyView(v.frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)) }
         let fillOn = line.fillOnResolved
-        let barsLit = line.fillBarsResolved
+        let shownFill = fillEditOf(idx)   // FILL TWO §5.4: every control's spoken label is prefixed by the fill it shows
         var layers: [AnyView] = []
         // §3.8 FILL (PLAY RIFF's lamp + "FILL")
         if part == .controls { layers.append(pos(L.fillTile, fillV2FillTile(on: fillOn, accent: accent, size: L.fillTile.size, idx: idx))) }
-        // §3.2–§3.6 the cells
-        for i in 0..<(part == .cells ? min(loop, L.cells.count) : 0) {
-            let bar = cycleStart + i
-            let rb = i < entry.bars.count ? entry.bars[i] : EuclideousFillRollBar()
-            let lit = i < barsLit.count && barsLit[i]
-            let current = barNow == bar
-            let sounding = current && lit && fillOn && !rb.skipped && (beat.map { $0 >= rb.regionLo - 1e-9 && $0 < rb.regionHi && rb.regionHi > rb.regionLo } ?? false)
-            layers.append(pos(L.cells[i], fillV2Cell(idx: idx, i: i, rb: rb, lit: lit, fillOn: fillOn, current: current, sounding: sounding,
-                                                     prog: prog, accent: accent, size: L.cells[i].size, lo: entry.lo, hi: entry.hi, barLo: Double(bar) * bpb, bpb: bpb,
-                                                     drum: line.laneModeResolved == .drum)))
+        // FILL TWO §3.4–§3.8: two rows of cells (row 1 = fill 1, row 2 = fill 2), the number strip between them, and the row labels
+        if part == .cells {
+            let (a1, a2) = fillTwoArmed(line)
+            let drum = line.laneModeResolved == .drum, laneColour = lane100(accent)
+            var soundingFill = 0
+            for i in 0..<min(loop, L.cells.count, L.cells2.count, L.chips.count) {
+                let bar = cycleStart + i
+                let owner = euclideousFillOwner(bar: bar, loop: loop, armed1: a1, armed2: a2)
+                let current = barNow == bar
+                for f in 1...2 {
+                    let lit = ((f == 1 ? a1 : a2) >> UInt16(i)) & 1 != 0
+                    let state = euclideousFillCellState(lit: lit, owner: owner, fill: f)
+                    let rb = i < entry.rows[f - 1].count ? entry.rows[f - 1][i] : EuclideousFillRollBar()
+                    let shift = i < entry.shift[f - 1].count ? entry.shift[f - 1][i] : 0
+                    let sounding = state == .mine && current && fillOn && !rb.skipped && (beat.map { $0 >= rb.regionLo - 1e-9 && $0 < rb.regionHi && rb.regionHi > rb.regionLo } ?? false)
+                    if sounding { soundingFill = f }
+                    let cell = f == 1 ? L.cells[i] : L.cells2[i], hit = f == 1 ? L.cellHits[i] : L.cellHits2[i]
+                    layers.append(pos(hit, AnyView(EuclideousFillTwoCellView(lane: idx, fill: f, i: i, rb: rb, state: state, fillOn: fillOn, current: current, sounding: sounding,
+                                                                           prog: prog, accent: laneColour, size: cell.size, hit: hit.size, cellY: cell.minY - hit.minY,
+                                                                           lo: entry.lo, hi: entry.hi, barLo: Double(bar + shift) * bpb, bpb: bpb, drum: drum,
+                                                                           onTap: { self.fillTwoCellTap(idx, fill: f, bar: i) }).equatable())))
+                }
+                layers.append(pos(L.chips[i], AnyView(EuclideousFillTwoChipView(i: i, litEither: ((a1 | a2) >> UInt16(i)) & 1 != 0, fillOn: fillOn, current: current,
+                                                                              prog: prog, accent: laneColour, size: L.chips[i].size).equatable())))
+            }
+            let editing = fillEditOf(idx)
+            for f in 1...2 where f - 1 < L.labels.count {
+                let has = (f == 1 ? a1 : a2) & (loop >= 16 ? 0xFFFF : (UInt16(1) << UInt16(loop)) - 1) != 0   // §3.4: a bar lit INSIDE the loop
+                let look = euclideousFillLabelLook(editing: editing == f, hasBars: has, sounding: soundingFill == f)
+                layers.append(pos(L.labels[f - 1], AnyView(EuclideousFillTwoLabelView(fill: f, look: look, hasBars: has, accent: laneColour, size: L.labels[f - 1].size,
+                                                                                      onTap: { self.fillTwoLabelTap(idx, fill: f) }).equatable())))
+            }
+            return layers
         }
-        if part == .cells { return layers }
         // §3.9 LOOP
         layers.append(pos(L.loopTile, AnyView(EuclideousFillV2LoopTile(loop: loop, size: L.loopTile.size, radius: 6) {
             self.edit(idx) { $0.fillLoop = UInt8(loop == 4 ? 8 : (loop == 8 ? 16 : 4)) }
         })))
         // rows 1–3: the segmented controls
         func seg(_ s: EuclideousFillV2Seg, _ r: CGRect) -> AnyView {
-            pos(r, AnyView(EuclideousFillV2SegmentedTile(seg: s, line: line, accent: accent, size: r.size, radius: 6) { i in
-                self.edit(idx) { euclideousFillV2SegSet(s, i, &$0) }
+            pos(r, AnyView(EuclideousFillV2SegmentedTile(seg: s, line: line, accent: accent, size: r.size, radius: 6, axFill: shownFill) { i in
+                self.fillEditLane(idx) { euclideousFillV2SegSet(s, i, &$0) }
             }))
         }
         layers.append(seg(.speed, L.speed)); layers.append(seg(.length, L.length))
         layers.append(pos(L.rush, AnyView(EuclideousFillV2ToggleTile(label: "RUSH", on: line.fillCurveResolved == .rush, accent: accent, size: L.rush.size, radius: 6,
-                                                                     axLabel: euclideousFillV2ToggleAX("rush", on: line.fillCurveResolved == .rush)) {
-            self.edit(idx) { $0.fillCurve = $0.fillCurveResolved == .rush ? .steady : .rush }
+                                                                     axLabel: euclideousFillTwoControlAX(euclideousFillV2ToggleAX("rush", on: line.fillCurveResolved == .rush), fill: shownFill)) {
+            self.fillEditLane(idx) { $0.fillCurve = $0.fillCurveResolved == .rush ? .steady : .rush }
         })))
         // FILL · DRUMS §3.2: on a DRUM lane ORDER is the drum-move control. FILL POOL (2026-12-12) §3: it is always live (never dimmed — GAPS is
         // useful with one slot), and row 3 is the POOL tile (a POOL button + four slot tiles that toggle) and the LAND tile; the DRUMS toggles
         // and the 3RD field are unmounted (kept compiled). HITS and the other controls are unchanged. MELODIC/KIT keep FILL TAB V2 exactly.
         let isDrumFill = line.laneModeResolved == .drum
         if isDrumFill {
-            layers.append(pos(L.order, AnyView(EuclideousFillDrumOrderTile(line: line, accent: accent, size: L.order.size, radius: 6, inert: false) { i in
-                self.edit(idx) { $0.fillDrumOrder = euclideousFillDrumOrderAt(i) }
+            layers.append(pos(L.order, AnyView(EuclideousFillDrumOrderTile(line: line, accent: accent, size: L.order.size, radius: 6, inert: false, axFill: shownFill) { i in
+                self.fillEditLane(idx) { $0.fillDrumOrder = euclideousFillDrumOrderAt(i) }
             })))
             layers.append(seg(.hits, L.hits))
             let kl = drumKitLines
             layers.append(pos(L.pool, AnyView(EuclideousFillPoolTile(notes: euclideousFillPoolNotes(kl, lane: idx).map { Int($0) }, lit: line.fillPoolLitResolved,
                                                                      offTemplate: (0..<4).map { euclideousFillPoolRowOffTemplate(kl, lane: idx, row: $0) },
-                                                                     accent: lane100(accent), size: L.pool.size, radius: 6,
+                                                                     accent: lane100(accent), size: L.pool.size, radius: 6, axFill: shownFill,
                                                                      onPool: { let next = euclideousFillPoolPopupToggled(open: self.fillPoolPopup, lane: idx); self.closeAllOtherOverlays(); self.fillPoolPopup = next },
-                                                                     onToggle: { s in self.editStep(idx, true) { euclideousFillPoolToggle(&$0, row: s) } }))))   // §1.6 one undo step; the only lit slot changes nothing ⇒ no step
+                                                                     onToggle: { s in self.fillEditStepLane(idx, true) { euclideousFillPoolToggle(&$0, row: s) } }))))   // §1.6 one undo step; the only lit slot changes nothing ⇒ no step
             layers.append(pos(L.poolLand, AnyView(EuclideousFillPoolLandTile(note: Int(line.fillLandNoteResolved), on: line.fillLandResolved,
                                                                              offTemplate: euclideousFillPoolRowOffTemplate(kl, lane: idx, row: euclideousFillPoolLandRow),
-                                                                             accent: lane100(accent), size: L.poolLand.size, radius: 6) {
-                self.editStep(idx, true) { euclideousFillPoolToggle(&$0, row: euclideousFillPoolLandRow) }
+                                                                             accent: lane100(accent), size: L.poolLand.size, radius: 6, axFill: shownFill) {
+                self.fillEditStepLane(idx, true) { euclideousFillPoolToggle(&$0, row: euclideousFillPoolLandRow) }
             })))
         } else {
             layers.append(seg(.order, L.order)); layers.append(seg(.hits, L.hits)); layers.append(seg(.notes, L.notes))
@@ -5938,14 +5990,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         layers.append(pos(L.roll, fillV2StepperTile(.roll, idx: idx, line: line, accent: accent, size: L.roll.size)))
         layers.append(pos(L.chance, fillV2StepperTile(.chance, idx: idx, line: line, accent: accent, size: L.chance.size)))
         layers.append(pos(L.brk, AnyView(EuclideousFillV2ToggleTile(label: "BREAK", on: line.fillBreakResolved, accent: accent, size: L.brk.size, radius: 6,
-                                                                    axLabel: euclideousFillV2ToggleAX("break", on: line.fillBreakResolved)) {
-            self.edit(idx) { $0.fillBreak = !line.fillBreakResolved }
+                                                                    axLabel: euclideousFillTwoControlAX(euclideousFillV2ToggleAX("break", on: line.fillBreakResolved), fill: shownFill)) {
+            self.fillEditLane(idx) { $0.fillBreak = !line.fillBreakResolved }
         })))
         // FILL POOL §3.4/§3.5: on a DRUM lane the LAND tile on row 3 replaces this toggle and BREAK has the whole of column 4 (`L.land` is zero).
         if !isDrumFill {
             layers.append(pos(L.land, AnyView(EuclideousFillV2ToggleTile(label: "LAND", on: line.fillLandResolved, accent: accent, size: L.land.size, radius: 6,
-                                                                         axLabel: euclideousFillV2ToggleAX("land", on: line.fillLandResolved)) {
-                self.edit(idx) { $0.fillLand = !line.fillLandResolved }
+                                                                         axLabel: euclideousFillTwoControlAX(euclideousFillV2ToggleAX("land", on: line.fillLandResolved), fill: shownFill)) {
+                self.fillEditLane(idx) { $0.fillLand = !line.fillLandResolved }
             })))
         }
         return layers
@@ -5953,18 +6005,46 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §3.8 FILL — the value tiles' tile holding PLAY RIFF's lamp, sp3.5, "FILL" 7.5 pt heavy 0.08 em, centred as a group.
     private func fillV2FillTile(on: Bool, accent: Color, size: CGSize, idx: Int) -> AnyView {
         let look = euclideousPartPlayLook(on: on)
-        return AnyView(HStack(spacing: 3.5) {
+        return AnyView(VStack(spacing: 4) {   // FILL TWO §3.3: 28 wide — the built lamp over "FILL" 6.5 pt heavy 0.08 em, 4 apart, centred as a group
             EuclideousPartPlayLampShape().fill(on ? lane100(accent) : Color.clear)
                 .overlay(on ? nil : EuclideousPartPlayLampShape().stroke(Color(hex: look.lampStrokeHex), lineWidth: 1.2))
                 .frame(width: 11, height: 11)
-            Text("FILL").font(.system(size: 7.5, weight: .heavy, design: .monospaced)).tracking(7.5 * 0.08).foregroundColor(Color(hex: look.nameHex))
+            Text("FILL").font(.system(size: 6.5, weight: .heavy, design: .monospaced)).tracking(6.5 * 0.08).foregroundColor(Color(hex: look.nameHex)).lineLimit(1).fixedSize()
         }
         .frame(width: size.width, height: size.height)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: EuclideousMixV2FieldLook.groundHex)))
         .contentShape(Rectangle()).onTapGesture { edit(idx) { $0.fillOn = !on } }
         .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillToggleAX(on)).accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton]))
     }
-    /// §3.3–§3.6 one bar cell: the looks, the number chip, the progress line and the predicted notes (grey outside a fill, lane colour inside).
+    // MARK: FILL TWO (2026-12-20) — which fill the tab edits, and the taps
+    /// §1.8 the fill (1 or 2) lane `idx`'s FILL tab controls show and write.
+    private func fillEditOf(_ idx: Int) -> Int { idx >= 0 && idx < fillEdit.count && fillEdit[idx] == 2 ? 2 : 1 }
+    /// The lane's two rows as bit masks (bit i = bar i of the loop lit) — fill 1's built bars, and fill 2's (none while it does not exist).
+    private func fillTwoArmed(_ line: EuclidLine) -> (UInt16, UInt16) {
+        var a1: UInt16 = 0, a2: UInt16 = 0
+        let b1 = line.fillBarsResolved, b2 = line.fill2?.fillBarsResolved
+        for i in 0..<16 { if b1[i] { a1 |= 1 << UInt16(i) }; if let b = b2, b[i] { a2 |= 1 << UInt16(i) } }
+        return (a1, a2)
+    }
+    /// §4.1 a control's write, run against the shown fill (`EuclidLine.fillEditing`). Fill 1 ⇒ exactly `edit`.
+    private func fillEditLane(_ idx: Int, _ mutate: @escaping (inout EuclidLine) -> Void) { let f = fillEditOf(idx); edit(idx) { $0.fillEditing(f, mutate) } }
+    private func fillEditStepLane(_ idx: Int, _ newStep: Bool, _ mutate: @escaping (inout EuclidLine) -> Void) { let f = fillEditOf(idx); editStep(idx, newStep) { $0.fillEditing(f, mutate) } }
+    /// §1.5 the first tap that needs fill 2 creates it — a copy of fill 1's settings with no bars — as its own write, NOT an undo step.
+    private func fillTwoCreateIfNeeded(_ idx: Int) {
+        guard idx >= 0, idx < lines.count, lines[idx].fill2 == nil else { return }
+        onEditUnrecorded { ls in if idx < ls.count { ls[idx].fillCreate2() } }
+    }
+    /// §3.5 a cell tap lights or unlights that bar for ITS ROW's fill — one undo step (decision B: every tap its own), and never changes which fill the controls edit.
+    private func fillTwoCellTap(_ idx: Int, fill f: Int, bar i: Int) {
+        if f == 2 { fillTwoCreateIfNeeded(idx) }
+        editStep(idx, true) { $0.fillEditing(f) { $0.fillBars = self.fillBarsToggled($0, i) } }
+    }
+    /// §3.4 a label tap chooses the fill the control rows show and write — at once, no animation, no undo step.
+    private func fillTwoLabelTap(_ idx: Int, fill f: Int) {
+        if f == 2 { fillTwoCreateIfNeeded(idx) }
+        if idx >= 0, idx < fillEdit.count { fillEdit[idx] = UInt8(f) }
+    }
+    /// §3.3–§3.6 one bar cell: the looks, the number chip, the progress line and the predicted notes (grey outside a fill, lane colour inside). (RETIRED by FILL TWO — the single-row cell; kept compiled.)
     private func fillV2Cell(idx: Int, i: Int, rb: EuclideousFillRollBar, lit: Bool, fillOn: Bool, current: Bool, sounding: Bool,
                             prog: Double, accent: Color, size: CGSize, lo: Int, hi: Int, barLo: Double, bpb: Double, drum: Bool = false) -> AnyView {
         AnyView(EuclideousFillV2CellView(lane: idx, i: i, rb: rb, lit: lit, fillOn: fillOn, current: current, sounding: sounding, prog: prog, accent: lane100(accent),
@@ -5988,8 +6068,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             // HIT REGION FIX (2026-11-20): gesture-before-position — `.position` last, else the segment fills the whole RANKS tile and swallows the other segment's / the stepper's taps.
             .frame(width: r.width, height: r.height)
             .contentShape(Rectangle())
-            .onTapGesture { if !selected { self.edit(idx) { $0.fillShape = set } } }
-            .accessibilityElement(children: .ignore).accessibilityLabel(ax)
+            .onTapGesture { if !selected { self.fillEditLane(idx) { $0.fillShape = set } } }
+            .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillTwoControlAX(ax, fill: self.fillEditOf(idx)))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             .position(x: r.midX, y: r.midY))
         }
@@ -6011,7 +6091,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func fillV2StepperCore(_ f: EuclideousFillV2Step, idx: Int, line: EuclidLine, accent: Color, minus: CGRect, value: CGRect, plus: CGRect) -> AnyView {
         let neutral = euclideousFillV2StepIsNeutral(f, line)
         func step(_ delta: Int, first: Bool) {
-            editStep(idx, first) { euclideousFillV2StepSet(f, euclideousFillV2StepValue(f, $0) + delta, &$0) }
+            fillEditStepLane(idx, first) { euclideousFillV2StepSet(f, euclideousFillV2StepValue(f, $0) + delta, &$0) }
         }
         return AnyView(ZStack {
             EuclideousFillV2StepButton(text: "\u{2212}", frame: minus, axLabel: "minus") { first in step(-1, first: first) }
@@ -6025,11 +6105,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 // expands the value box to FILL the whole tile and its hit area swallows the − button's taps (the "range buttons
                 // don't work" bug). Gesture-before-position, the same rule the segmented tile and the step buttons already follow.
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { self.edit(idx) { euclideousFillV2StepSet(f, f.defaultValue, &$0) } }   // §4.4 double-tap resets
+                .onTapGesture(count: 2) { self.fillEditLane(idx) { euclideousFillV2StepSet(f, f.defaultValue, &$0) } }   // §4.4 double-tap resets
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(euclideousFillV2StepAX(f, line))
+                .accessibilityLabel(euclideousFillTwoControlAX(euclideousFillV2StepAX(f, line), fill: self.fillEditOf(idx)))
                 .accessibilityAdjustableAction { dir in
-                    self.edit(idx) { euclideousFillV2StepSet(f, euclideousFillV2StepValue(f, $0) + (dir == .increment ? 1 : -1), &$0) }
+                    self.fillEditLane(idx) { euclideousFillV2StepSet(f, euclideousFillV2StepValue(f, $0) + (dir == .increment ? 1 : -1), &$0) }
                 }
                 .position(x: value.midX, y: value.midY)
             EuclideousFillV2StepButton(text: "+", frame: plus, axLabel: "plus") { first in step(1, first: first) }
@@ -8263,7 +8343,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         typealias M = EuclideousFillPoolMetrics
         typealias K = EuclideousFillPoolLook
         guard lane >= 0, lane < lines.count else { return AnyView(EmptyView()) }
-        let line = lines[lane], kl = drumKitLines
+        let line = lines[lane].fillProjected(fillEditOf(lane)), kl = drumKitLines   // FILL TWO §4.4: the row labels show the SHOWN fill's lit state and LAND; the notes and sides are shared
         let on = euclideousFillPoolRowOn(line, row: row)
         let source = euclideousFillPoolRowSource(line, row: row)
         let docNote = euclideousFillPoolRowNote(line, row: row, kit: laneKit(lane))
@@ -8302,8 +8382,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(EuclideousFillPoolGround(look: labelLook, accent: accent))
                 .contentShape(Rectangle())
-                .onTapGesture { editStep(lane, true) { euclideousFillPoolToggle(&$0, row: row) } }
-                .accessibilityElement(children: .ignore).accessibilityLabel(toggleAX.label).accessibilityValue(toggleAX.value).accessibilityAddTraits(.isButton))
+                .onTapGesture { fillEditStepLane(lane, true) { euclideousFillPoolToggle(&$0, row: row) } }
+                .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillTwoControlAX(toggleAX.label, fill: fillEditOf(lane))).accessibilityValue(toggleAX.value).accessibilityAddTraits(.isButton))
             // the source: DRUM | KIT (the KIT card's neutral segmented control), the side's effective template name under it
             at(f.source, kitSegments(["DRUM", "KIT"], selected: source == .drum ? 0 : 1, height: f.source.height, font: M.popSourceFont,
                                      spoken: [euclideousFillPoolSourceSpoken(.drum), euclideousFillPoolSourceSpoken(.kit)]) { i in

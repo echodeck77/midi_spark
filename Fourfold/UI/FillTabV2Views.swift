@@ -8,8 +8,142 @@ import SwiftUI
 /// §3.7 — the roll row's per-lane prediction cache. Plain (non-published) storage: the page fills it during a draw when
 /// the key changes (a setting, a bar line via the cycle, a cycle move) and the 30 fps TimelineView only re-reads it.
 final class EuclideousFillV2RollMemo: ObservableObject {
-    struct Entry { var key: UInt64 = 0; var bars: [EuclideousFillRollBar] = []; var lo = 55; var hi = 67; var cycleStart = 0 }
+    /// FILL TWO §3.10: both rows. `rows[f − 1][i]` is what row f's cell of bar i draws; `shift[f − 1][i]` is how many bars ahead of the cycle that picture
+    /// was predicted for (0, or the loop length for a WAITING cell — it shows the next cycle's bar, decision C). `bars` (the engine's own view per bar) is kept
+    /// for the retired single-row readers.
+    struct Entry { var key: UInt64 = 0; var bars: [EuclideousFillRollBar] = []; var rows: [[EuclideousFillRollBar]] = [[], []]; var shift: [[Int]] = [[], []]; var lo = 55; var hi = 67; var cycleStart = 0 }
     var entries: [Int: Entry] = [:]
+}
+
+/// FILL TWO (2026-12-20) §3.5–§3.7 — one bar cell of one row, EQUATABLE (only the current bar's cells redraw per frame). The view's frame is the cell's HIT
+/// area (§3.5: from the cell's outer edge to the number strip's centre); the cell itself is drawn `cellY` down inside it. No chip, no progress line (§3.8).
+struct EuclideousFillTwoCellView: View, Equatable {
+    var lane: Int, fill: Int, i: Int, rb: EuclideousFillRollBar, state: EuclideousFillCellState, fillOn: Bool, current: Bool, sounding: Bool
+    var prog: Double, accent: Color, size: CGSize, hit: CGSize, cellY: CGFloat, lo: Int, hi: Int, barLo: Double, bpb: Double, drum: Bool
+    var onTap: () -> Void
+    static func == (a: Self, b: Self) -> Bool {
+        a.lane == b.lane && a.fill == b.fill && a.i == b.i && a.state == b.state && a.fillOn == b.fillOn && a.current == b.current && a.sounding == b.sounding
+            && (!a.current || a.prog == b.prog) && a.accent == b.accent && a.size == b.size && a.hit == b.hit && a.cellY == b.cellY && a.lo == b.lo && a.hi == b.hi
+            && a.barLo == b.barLo && a.bpb == b.bpb && a.drum == b.drum && a.rb == b.rb
+    }
+    var body: some View {
+        typealias M = EuclideousFillV2Metrics
+        let look = euclideousFillCellLook(state, fillOn: fillOn, current: current, sounding: sounding)
+        let ground: Color = look.groundHex.map { Color(hex: $0) } ?? accent.lane(.wash, dark: look.groundLane)
+        let tint = euclideousFillCellTint(state, fillOn: fillOn)
+        let skipped = state == .mine && rb.skipped
+        let area = euclideousFillTwoCellNotesArea(cellSize: size)
+        return ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: M.cellRadius).fill(ground)
+                    .overlay(look.border > 0 ? RoundedRectangle(cornerRadius: M.cellRadius).strokeBorder(accent.opacity(look.border), lineWidth: 1) : nil)
+                Canvas { ctx, _ in
+                    func xOf(_ b: Double) -> CGFloat { CGFloat((b - barLo) / bpb) * size.width }
+                    // §3.6: the region tint, BREAK's hatch and the playhead take the cell's FULL height; the notes sit in the area inset 2.5 top and bottom
+                    if fillOn, state != .unlit, rb.regionHi > rb.regionLo {
+                        let r = CGRect(x: xOf(rb.regionLo), y: 0, width: max(1, xOf(rb.regionHi) - xOf(rb.regionLo)), height: size.height)
+                        if skipped {   // a lit bar its fill's CHANCE skips: the region outlined dashed, its notes as no fill
+                            ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 2), with: .color(accent.opacity(0.6)), style: StrokeStyle(lineWidth: 0.75, dash: [2, 2]))
+                        } else {
+                            ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(accent.lane(.wash, dark: tint.tint)))
+                            if rb.breakHi > rb.breakLo {
+                                let b = CGRect(x: xOf(rb.breakLo), y: 0, width: max(1, xOf(rb.breakHi) - xOf(rb.breakLo)), height: size.height)
+                                var hatch = Path(); var x = b.minX - b.height
+                                while x < b.maxX { hatch.move(to: CGPoint(x: x, y: b.maxY)); hatch.addLine(to: CGPoint(x: x + b.height, y: b.minY)); x += 4 }
+                                var c = ctx; c.clip(to: Path(b))
+                                c.stroke(hatch, with: .color(Color(hex: 0xF2F4F7).opacity(0.1)), lineWidth: 1)
+                            }
+                        }
+                    }
+                    let span = max(1, hi - lo)
+                    let rows = euclideousFillTwoNoteRow(areaHeight: area.height, pitchSpan: span)
+                    func yOf(_ p: Int) -> CGFloat { area.minY + (1 - CGFloat(p - lo) / CGFloat(span)) * (area.height - rows.row) }
+                    // §3.9 a DRUM lane: FILL POOL's six rows (LAND · slots 1–4 · DRUM) with their hairlines, each a sixth of the notes area (4 pt at the reference)
+                    let drumBand = area.height / CGFloat(EuclideousFillDrumRow.count)
+                    let drumNoteH = euclideousFillDrumCellNoteHeight(band: drumBand)
+                    if drum {
+                        for r in 1..<EuclideousFillDrumRow.count {
+                            let y = area.minY + CGFloat(r) * drumBand
+                            ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(Color(hex: 0xF2F4F7).opacity(0.05)), lineWidth: 0.5)
+                        }
+                    }
+                    for n in rb.notes where !n.broken {
+                        let x0 = xOf(n.onset), x1 = xOf(n.onset + n.length)
+                        let y = drum ? euclideousFillDrumCellNoteY(area: area, row: n.drumRow ?? EuclideousFillDrumRow.drum) : yOf(n.pitch)
+                        let rect = CGRect(x: x0, y: y, width: max(1, x1 - x0), height: drum ? drumNoteH : rows.note)
+                        let colour: Color = n.land ? accent
+                            : ((n.fill && !skipped && state != .unlit) ? accent.opacity((0.35 + 0.65 * Double(n.vel) / 127) * tint.notes) : Color(hex: 0x8A909A).opacity(0.38))
+                        ctx.fill(Path(roundedRect: rect, cornerRadius: 0.75), with: .color(colour))
+                    }
+                    if current {   // the playhead, in both rows' cells of the current bar
+                        ctx.fill(Path(CGRect(x: CGFloat(prog) * size.width, y: 0, width: 1, height: size.height)), with: .color(Color(hex: 0xF2F4F7).opacity(0.9)))
+                    }
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .offset(y: cellY)
+        }
+        .frame(width: hit.width, height: hit.height, alignment: .topLeading)
+        .contentShape(Rectangle()).onTapGesture { onTap() }   // §3.5 one tap, one undo step; never changes which fill the controls edit
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(euclideousFillTwoCellAX(fill: fill, bar: i, on: state != .unlit, current: current))
+        .accessibilityValue(euclideousFillTwoCellAXValue(state, skipped: rb.skipped) ?? "")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// FILL TWO §3.8 — one chip of the number strip between the two rows. No control of its own (the cells' hit areas cover it) and hidden from VoiceOver (§5.3).
+struct EuclideousFillTwoChipView: View, Equatable {
+    var i: Int, litEither: Bool, fillOn: Bool, current: Bool, prog: Double, accent: Color, size: CGSize
+    static func == (a: Self, b: Self) -> Bool {
+        a.i == b.i && a.litEither == b.litEither && a.fillOn == b.fillOn && a.current == b.current && (!a.current || a.prog == b.prog) && a.accent == b.accent && a.size == b.size
+    }
+    var body: some View {
+        let look = euclideousFillChipLook(litEither: litEither, fillOn: fillOn, current: current)
+        let chip: Color = look.chipHex.map { Color(hex: $0) } ?? accent.lane(.wash, dark: 0.3)
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.chipRadius).fill(chip)
+            Text("\(i + 1)").font(.system(size: 6, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: look.numberHex))
+                .frame(width: size.width, height: size.height)
+            if current {   // the progress line: the fraction of the bar elapsed
+                let p = euclideousFillTwoChipProgress(chipSize: size, fraction: prog)
+                RoundedRectangle(cornerRadius: 0.6).fill(Color(hex: 0xF2F4F7))
+                    .frame(width: max(0, p.width), height: p.height).position(x: p.minX + max(0, p.width) / 2, y: p.midY)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// FILL TWO §3.4 — a row label: "1" or "2" over its mark. A tap makes its fill the one the control rows show and write. The tile never takes lane colour.
+struct EuclideousFillTwoLabelView: View, Equatable {
+    var fill: Int, look: EuclideousFillLabelLook, hasBars: Bool, accent: Color, size: CGSize
+    var onTap: () -> Void
+    static func == (a: Self, b: Self) -> Bool { a.fill == b.fill && a.look == b.look && a.hasBars == b.hasBars && a.accent == b.accent && a.size == b.size }
+    var body: some View {
+        typealias K = EuclideousFillTwoLabelMetrics
+        let editing = look.tileHex == 0x4A4D57
+        return VStack(spacing: K.markGap) {
+            Text("\(fill)").font(.system(size: K.digitSize, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: look.digitHex)).frame(height: 12)
+            Group {
+                switch look.mark {
+                case .lane: RoundedRectangle(cornerRadius: K.markRadius).fill(accent)
+                case .sounding: RoundedRectangle(cornerRadius: K.markRadius).fill(Color(hex: 0xF2F4F7))
+                case .hollow: RoundedRectangle(cornerRadius: K.markRadius).strokeBorder(Color(hex: 0x4A4D57), lineWidth: 0.5)
+                }
+            }
+            .frame(width: K.markW, height: K.markH)
+        }
+        .frame(width: size.width, height: size.height)
+        .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.labelRadius).fill(Color(hex: look.tileHex)))
+        .contentShape(Rectangle()).onTapGesture { onTap() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(euclideousFillTwoLabelAX(fill: fill))
+        .accessibilityValue(euclideousFillTwoLabelAXValue(hasBars: hasBars) ?? "")
+        .accessibilityAddTraits(editing ? [.isButton, .isSelected] : [.isButton])
+    }
 }
 
 /// BUG HUNT 2026-12-12 (item 9): one FILL bar cell as an EQUATABLE view. The roll row sits in a 30 fps timeline; a cell whose inputs did not change
@@ -167,6 +301,7 @@ struct EuclideousFillV2SegmentedTile: View {
     let accent: Color
     let size: CGSize
     let radius: CGFloat
+    var axFill: Int = 0   // FILL TWO §5.4: the fill these controls show — its number prefixes every spoken label (0 ⇒ as built)
     let onSelect: (Int) -> Void
     var body: some View {
         let row = euclideousFillV2SegRow(tileSize: size)
@@ -203,7 +338,7 @@ struct EuclideousFillV2SegmentedTile: View {
                 .onTapGesture { if i != selected { onSelect(i) } }
                 .position(x: frames[i].midX, y: frames[i].midY)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(euclideousFillV2SegAX(seg, index: i))
+                .accessibilityLabel(axFill > 0 ? euclideousFillTwoControlAX(euclideousFillV2SegAX(seg, index: i), fill: axFill) : euclideousFillV2SegAX(seg, index: i))
                 .accessibilityAddTraits(isSel ? [.isButton, .isSelected] : .isButton)
             }
         }
@@ -221,6 +356,7 @@ struct EuclideousFillDrumOrderTile: View {
     let size: CGSize
     let radius: CGFloat
     let inert: Bool
+    var axFill: Int = 0   // FILL TWO §5.4: the fill these controls show — its number prefixes every spoken label (0 ⇒ as built)
     let onSelect: (Int) -> Void
     var body: some View {
         let row = euclideousFillV2SegRow(tileSize: size)
@@ -241,7 +377,7 @@ struct EuclideousFillDrumOrderTile: View {
                 .onTapGesture { if !inert, i != selected { onSelect(i) } }
                 .position(x: frames[i].midX, y: frames[i].midY)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(euclideousFillDrumOrderAX(index: i))
+                .accessibilityLabel(axFill > 0 ? euclideousFillTwoControlAX(euclideousFillDrumOrderAX(index: i), fill: axFill) : euclideousFillDrumOrderAX(index: i))
                 .accessibilityAddTraits(isSel ? [.isButton, .isSelected] : .isButton)
             }
         }

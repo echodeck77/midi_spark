@@ -273,8 +273,10 @@ final class FourfoldScreenshotTests: XCTestCase {
         step(find("label == 'Fill' OR label BEGINSWITH 'Fill, all' OR label BEGINSWITH 'Fill, lane'")); Thread.sleep(forTimeInterval: 1.5)   // the strip's FILL tab
         attach("21-fillpool-1-tab-landscape")
         step(find("label == 'Fill, off'"))   // FILL on
-        step(find("label BEGINSWITH 'Fill bar 2'")); step(find("label BEGINSWITH 'Fill bar 4'")); step(find("label BEGINSWITH 'Fill land'"))
-        step(find("label BEGINSWITH 'Fill drum 3'")); Thread.sleep(forTimeInterval: 1.2)
+        // FILL TWO (2026-12-20): the cells speak their fill and bar ("Fill 1, bar 2, off"); the per-fill controls speak the fill they show ("Fill 1 land…")
+        step(find("label BEGINSWITH 'Fill 1, bar 2,'")); step(find("label BEGINSWITH 'Fill 1, bar 4,'")); step(find("label BEGINSWITH 'Fill 2, bar 4,'")); step(find("label BEGINSWITH 'Fill 2, bar 7,'"))
+        step(find("label BEGINSWITH 'Fill 1 land'"))
+        step(find("label BEGINSWITH 'Fill 1 drum 3'")); Thread.sleep(forTimeInterval: 1.2)
         attach("21-fillpool-2-bars-lit-slot-3-off-land-on-landscape")
         step(find("label == 'Fill pool'")); Thread.sleep(forTimeInterval: 1.2)
         attach("21-fillpool-3-popup-landscape")

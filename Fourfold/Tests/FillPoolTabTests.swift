@@ -194,9 +194,10 @@ final class FillPoolTabTests: XCTestCase {
         for (name, w, h) in areas {
             for loop in [4, 8, 16] {
                 let L = euclideousFillTabV2Layout(box: CGSize(width: w, height: h), loop: loop, drum: true)
-                let area = euclideousFillV2CellNotesArea(cellSize: L.cells[0].size)
+                let area = euclideousFillTwoCellNotesArea(cellSize: L.cells[0].size)   // FILL TWO §3.9: the half-height cell's notes area
                 let band = area.height / 6, nh = euclideousFillDrumCellNoteHeight(band: band)
-                XCTAssertEqual(nh, max(2, band * 0.4), accuracy: 1e-9); XCTAssertGreaterThanOrEqual(nh, 2)
+                XCTAssertEqual(nh, max(1.25, band * 0.4), accuracy: 1e-9); XCTAssertGreaterThanOrEqual(nh, 1.25)
+                for other in [L.cells2[0]] { XCTAssertEqual(other.size, L.cells[0].size, "\(name): both rows' cells are one size") }
                 for row in 0..<6 {
                     let y = euclideousFillDrumCellNoteY(area: area, row: row)
                     XCTAssertEqual(y + nh / 2, area.minY + (CGFloat(row) + 0.5) * band, accuracy: 1e-9, "\(name) loop \(loop): centred in row \(row)")
@@ -204,10 +205,10 @@ final class FillPoolTabTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(euclideousFillDrumCellNoteHeight(band: 3), 2, "the 2 pt floor"); XCTAssertEqual(euclideousFillDrumCellNoteHeight(band: 10), 4)
-        // at the reference: a 69.5-tall cell has a 49-tall notes area, so rows of 8.17 and notes 3.27 tall
-        let ref = euclideousFillV2CellNotesArea(cellSize: CGSize(width: 30, height: 69.5))
-        XCTAssertEqual(ref.height, 49, accuracy: 1e-9); XCTAssertEqual(euclideousFillDrumCellNoteHeight(band: ref.height / 6), 49.0 / 6 * 0.4, accuracy: 1e-9)
+        XCTAssertEqual(euclideousFillDrumCellNoteHeight(band: 3), 1.25, "the 1.25 pt floor (FILL TWO §3.9; was 2)"); XCTAssertEqual(euclideousFillDrumCellNoteHeight(band: 10), 4)
+        // at the reference (FILL TWO): a 29-tall cell has a 24-tall notes area, so six rows of 4 and notes 1.6 tall
+        let ref = euclideousFillTwoCellNotesArea(cellSize: CGSize(width: 30, height: 29))
+        XCTAssertEqual(ref.height, 24, accuracy: 1e-9); XCTAssertEqual(ref.height / 6, 4, accuracy: 1e-9); XCTAssertEqual(euclideousFillDrumCellNoteHeight(band: ref.height / 6), 1.6, accuracy: 1e-9)
     }
 
     // §6 — VoiceOver's strings.

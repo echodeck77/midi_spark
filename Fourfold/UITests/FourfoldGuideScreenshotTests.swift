@@ -107,7 +107,7 @@ final class FourfoldGuideScreenshotTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.5); shot("d-tab-kit-layer", tree: true)
         shot("d-overview")
         pageTabs("d", ["Velocity", "Gate", "Resets", "Fill"], trees: ["Velocity", "Resets"])
-        tap("label BEGINSWITH 'Fill bar 4'", settle: 0.4); tap("label BEGINSWITH 'Fill bar 8'", settle: 0.4); tap("label BEGINSWITH 'Fill land'", settle: 1.5)
+        tap("label BEGINSWITH 'Fill 1, bar 4,'", settle: 0.4); tap("label BEGINSWITH 'Fill 1, bar 8,'", settle: 0.4); tap("label BEGINSWITH 'Fill 1 land'", settle: 1.5)   // FILL TWO: the cells and the per-fill controls speak their fill
         shot("d-tab-fill-set")
         if tap("label == 'Fill pool'", settle: 1.4) { shot("d-fill-pool", tree: true); tap("label == 'Close'") }
         pageTab("Velocity"); tap("label BEGINSWITH 'Drum walk' OR label BEGINSWITH 'Drum riff'", settle: 1.2); shot("d-tab-velocity-walk", tree: true)

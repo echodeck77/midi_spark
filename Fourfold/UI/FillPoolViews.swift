@@ -64,6 +64,7 @@ struct EuclideousFillPoolTile: View {
     let accent: Color
     let size: CGSize
     let radius: CGFloat
+    var axFill: Int = 0   // FILL TWO §5.4: the fill these controls show — its number prefixes every spoken label (0 ⇒ as built)
     let onPool: () -> Void
     let onToggle: (Int) -> Void
     var body: some View {
@@ -105,7 +106,7 @@ struct EuclideousFillPoolTile: View {
                 .onTapGesture { onToggle(s) }
                 .position(x: f.slots[s].midX, y: f.slots[s].midY)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(ax.label).accessibilityValue(ax.value)
+                .accessibilityLabel(axFill > 0 ? euclideousFillTwoControlAX(ax.label, fill: axFill) : ax.label).accessibilityValue(ax.value)
                 .accessibilityAddTraits(.isButton)
             }
         }
@@ -122,6 +123,7 @@ struct EuclideousFillPoolLandTile: View {
     let accent: Color
     let size: CGSize
     let radius: CGFloat
+    var axFill: Int = 0   // FILL TWO §5.4: the fill these controls show — its number prefixes every spoken label (0 ⇒ as built)
     let onTap: () -> Void
     var body: some View {
         typealias M = EuclideousFillPoolMetrics
@@ -144,7 +146,7 @@ struct EuclideousFillPoolLandTile: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ax.label).accessibilityValue(ax.value)
+        .accessibilityLabel(axFill > 0 ? euclideousFillTwoControlAX(ax.label, fill: axFill) : ax.label).accessibilityValue(ax.value)
         .accessibilityAddTraits(.isButton)
     }
 }

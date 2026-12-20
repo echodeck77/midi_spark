@@ -155,8 +155,9 @@ func euclideousFillPoolPopupToggled(open: Int?, lane: Int) -> Int? { open == lan
 
 // MARK: - §5.1 the bar cells' six rows
 
-/// §5.1 a note's height in a DRUM lane's bar cell: 0.4 of its row's height, 2 pt at least (the row = a sixth of the notes area).
-func euclideousFillDrumCellNoteHeight(band: CGFloat) -> CGFloat { max(2, band * 0.4) }
+/// §5.1 a note's height in a DRUM lane's bar cell: 0.4 of its row's height (the row = a sixth of the notes area). FILL TWO §3.9: 1.25 pt at least
+/// (was 2 — the half-height cells' rows are 4 pt, so 0.4 of a row is 1.6).
+func euclideousFillDrumCellNoteHeight(band: CGFloat) -> CGFloat { max(1.25, band * 0.4) }
 /// §5.1 a row's note frame in the cell's notes area: centred in row `row` of six (0 LAND · 1–4 the slots · 5 DRUM).
 func euclideousFillDrumCellNoteY(area: CGRect, row: Int) -> CGFloat {
     let band = area.height / CGFloat(EuclideousFillDrumRow.count)

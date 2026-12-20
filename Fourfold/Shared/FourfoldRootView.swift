@@ -436,7 +436,7 @@ struct FourfoldRootView: View {
                                                // RANDOM MODE ferry §7.2: one undo step per kept card-tab, in the order given —
                                                // `euclideousRandomUndoSequence` builds S0...S_{N-1} from the CURRENT (already
                                                // settled) snapshot; each push uses `coalesceKey: nil` so none coalesce away.
-                                               historyEpoch: m.historyEpoch,
+                                               historyEpoch: m.historyEpoch, loadEpoch: m.loadEpoch,
                                                onRandomFinish: { entries in
                                                    guard !entries.isEmpty else { return }
                                                    let settled = euclideousSnapshot()
@@ -458,6 +458,15 @@ struct FourfoldRootView: View {
                                                    if newStep { m.checkpoint.newBurst() }
                                                    guard lines != euclideousLines else { return }
                                                    if m.checkpoint.take(changed: true) && !euclideousLockChangeIsLockOnly(old: euclideousLines, new: lines, locks: euclideousLocks) { euclideousRecordUndo(coalesceKey: nil) }
+                                                   setEuclideousLines(lines)
+                                                   au?.editDocument { $0.euclideousLines = lines }
+                                                   publish()
+                                                   },
+                                                   onEditUnrecorded: { mutate in   // FILL TWO §1.5: the same document + publish path as `onEdit`, with no undo step
+                                                   applyLandedLockSnaps()
+                                                   var lines = euclideousLines
+                                                   mutate(&lines)
+                                                   guard lines != euclideousLines else { return }
                                                    setEuclideousLines(lines)
                                                    au?.editDocument { $0.euclideousLines = lines }
                                                    publish()
@@ -974,6 +983,7 @@ struct FourfoldRootView: View {
     private func presetLoaded() {
         FourfoldDemoRandom.shared.reseed()   // DEMO MODE §3.4: RANDOM FIXED starts over on every load (FREE never reads it)
         historyMoved(clearStack: false)   // the random session, a queued roll and any open run belong to the document just replaced
+        m.loadEpoch &+= 1
         refreshFromDocument()
         refreshTiming()
         currentPreset = au?.uiCurrentPreset() ?? ""
@@ -1640,7 +1650,7 @@ struct FourfoldRootView: View {
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
-        if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
+        if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics()
         if nd.panics != lastStuckPanics {   // a8 STUCK-NOTE: the render thread healed since the last poll — log it ONCE here, off the audio thread (was an os_log PER BLOCK on the render path = crackle; Paul 2026-09-12)
             lastStuckPanics = nd.panics
@@ -1730,6 +1740,7 @@ final class FourfoldModel: ObservableObject {
     var sceneTouches = 0, sceneScrubs = 0, sceneAuditions = 0, sceneDrumHolds: [Int: Bool] = [:]
     var checkpoint = EuclideousCheckpoint()
     @Published var historyEpoch = 0
+    @Published var loadEpoch = 0   // FILL TWO §1.8: moves only when the document is REPLACED (a preset, a session, a host restore) — the page's per-lane view state that reads "1 after a load" keys on it
     var probeResyncs = 0   // UNDO AUDIT: counted by the 4 Hz poll, read by `FourfoldUndoProbe`; not published
     @Published var d: KernelDiag = KernelDiag()      // polled for playing / tempo / pass
     @Published var lastStuckPanics: UInt64 = 0   // a8 STUCK-NOTE: last-seen heal count — the poll logs a heal ONCE (off the render thread) when this rises

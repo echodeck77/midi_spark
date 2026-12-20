@@ -10,7 +10,10 @@ import CoreGraphics
 enum EuclideousFillV2Metrics {
     static let rollH: CGFloat = 69.5, rollMinH: CGFloat = 52      // §3.1 / §4.1 shrink floor
     static let fillW: CGFloat = 52, loopW: CGFloat = 43, rollGap: CGFloat = 3
-    static let cellGap: CGFloat = 2, cellRadius: CGFloat = 4
+    static let cellGap: CGFloat = 2, cellRadius: CGFloat = 3.5   // FILL TWO §3.5 (was 4)
+    // FILL TWO (2026-12-20) §3.1/§3.2: the built FILL tile's 52 is now FILL 28 · sp2 · the row labels 22; the row is two rows of cells with one number strip between (1 apart).
+    static let fillTileW: CGFloat = 28, labelGap: CGFloat = 2, labelW: CGFloat = 22
+    static let numberH: CGFloat = 9.5, numberGap: CGFloat = 1, chipRadius: CGFloat = 2.5, labelRadius: CGFloat = 4
     static let rowH: CGFloat = 36, rowMinH: CGFloat = 30          // §4.1
     static let rowGap: CGFloat = 4.5, colGap: CGFloat = 4.5, belowRoll: CGFloat = 4
     static let segRowInset: CGFloat = 4, segRowH: CGFloat = 19, segGap: CGFloat = 2, segRadius: CGFloat = 3   // §4.3
@@ -21,7 +24,12 @@ enum EuclideousFillV2Metrics {
 struct EuclideousFillTabV2Layout: Equatable {
     var fillTile = CGRect.zero        // §3.8 (PLAY RIFF's lamp + "FILL")
     var cellsStrip = CGRect.zero
-    var cells: [CGRect] = []          // §3.2 one per bar of the loop
+    var cells: [CGRect] = []          // FILL TWO §3.5: row 1 (fill 1), one per bar of the loop
+    var cells2: [CGRect] = []         // …row 2 (fill 2), on the same columns
+    var chips: [CGRect] = []          // §3.8 the number strip between the rows, on the cells' columns
+    var cellHits: [CGRect] = [], cellHits2: [CGRect] = []   // §3.5 the hit areas: each row's reaches the strip's vertical centre
+    var labels: [CGRect] = []         // §3.4 the two row labels ("1", "2"), beside their rows
+    var cellH: CGFloat = 0            // one row's height (29 at the reference; the two rows shrink equally, the strip keeps 9.5 — §3.11)
     var loopTile = CGRect.zero        // §3.9
     var speed = CGRect.zero, length = CGRect.zero, rush = CGRect.zero                  // row 1
     var order = CGRect.zero, hits = CGRect.zero                                        // row 2
@@ -54,14 +62,25 @@ func euclideousFillTabV2Layout(box: CGSize, loop: Int, drum: Bool = false) -> Eu
     }
     L.rollH = rollH; L.rowH = rowH
     // §3.1 the roll row
-    L.fillTile = CGRect(x: 0, y: 0, width: M.fillW, height: rollH)
+    // FILL TWO §3.1–§3.2: FILL 28 · sp2 · labels 22 · sp3 · cells · sp3 · LOOP; rows y 0…cellH, the strip cellH+1…+9.5, row 2 below it.
+    let cellH = max(1, (rollH - M.numberH - 2 * M.numberGap) / 2)
+    let stripY = cellH + M.numberGap, row2Y = stripY + M.numberH + M.numberGap, hitMid = stripY + M.numberH / 2
+    L.cellH = cellH
+    L.fillTile = CGRect(x: 0, y: 0, width: M.fillTileW, height: rollH)
+    let labelX = M.fillTileW + M.labelGap
+    L.labels = [CGRect(x: labelX, y: 0, width: M.labelW, height: cellH), CGRect(x: labelX, y: row2Y, width: M.labelW, height: cellH)]
     L.loopTile = CGRect(x: box.width - M.loopW, y: 0, width: M.loopW, height: rollH)
     let stripX = M.fillW + M.rollGap
     let stripW = max(1, box.width - M.fillW - M.loopW - 2 * M.rollGap)
     L.cellsStrip = CGRect(x: stripX, y: 0, width: stripW, height: rollH)
     let n = max(1, loop)
     let cellW = max(1, (stripW - M.cellGap * CGFloat(n - 1)) / CGFloat(n))
-    L.cells = (0..<n).map { CGRect(x: stripX + CGFloat($0) * (cellW + M.cellGap), y: 0, width: cellW, height: rollH) }
+    func colX(_ i: Int) -> CGFloat { stripX + CGFloat(i) * (cellW + M.cellGap) }
+    L.cells = (0..<n).map { CGRect(x: colX($0), y: 0, width: cellW, height: cellH) }
+    L.cells2 = (0..<n).map { CGRect(x: colX($0), y: row2Y, width: cellW, height: cellH) }
+    L.chips = (0..<n).map { CGRect(x: colX($0), y: stripY, width: cellW, height: M.numberH) }
+    L.cellHits = (0..<n).map { CGRect(x: colX($0), y: 0, width: cellW, height: hitMid) }
+    L.cellHits2 = (0..<n).map { CGRect(x: colX($0), y: hitMid, width: cellW, height: rollH - hitMid) }
     // §4.1 the four control rows
     let colW = max(1, (box.width - 3 * M.colGap) / 4)
     let twoColW = colW * 2 + M.colGap
@@ -99,6 +118,77 @@ func euclideousFillV2CellNotesArea(cellSize: CGSize) -> CGRect {
 /// The progress line (current bar): 1.5 tall, 0.5 above the bottom, from 3 in, width (cellW − 6) × the bar's elapsed fraction.
 func euclideousFillV2CellProgress(cellSize: CGSize, fraction: Double) -> CGRect {
     CGRect(x: 3, y: cellSize.height - 0.5 - 1.5, width: max(0, (cellSize.width - 6) * CGFloat(max(0, min(1, fraction)))), height: 1.5)
+}
+
+// MARK: - FILL TWO (2026-12-20) §3.4–§3.8: the two-row roll's internals and looks (pure, so the tests pin them)
+
+/// §3.6 the notes area of a half-height cell: the cell inset 2.5 at top and bottom (24 tall at the reference). The chip and the progress line left the cell (§3.8).
+func euclideousFillTwoCellNotesArea(cellSize: CGSize) -> CGRect { CGRect(x: 0, y: 2.5, width: cellSize.width, height: max(0, cellSize.height - 5)) }
+/// §3.6 a melodic note's row: at most 3 tall, the note 0.5 shorter than its row, 1.25 at least.
+func euclideousFillTwoNoteRow(areaHeight: CGFloat, pitchSpan: Int) -> (row: CGFloat, note: CGFloat) {
+    let row = min(3, areaHeight / CGFloat(max(1, pitchSpan)))
+    return (row, max(1.25, row - 0.5))
+}
+/// §3.8 the progress line in a number chip (current bar): 1.25 tall, 0.5 above the chip's bottom, from 1.5 in, (chip width − 3) × the bar's elapsed fraction.
+func euclideousFillTwoChipProgress(chipSize: CGSize, fraction: Double) -> CGRect {
+    CGRect(x: 1.5, y: chipSize.height - 0.5 - 1.25, width: max(0, (chipSize.width - 3) * CGFloat(max(0, min(1, fraction)))), height: 1.25)
+}
+/// §3.4 the label's digit and mark, as one centred group: the digit (10 pt heavy — a 12 pt line), 2.5 below it the mark 7 × 2.5.
+enum EuclideousFillTwoLabelMetrics { static let digitSize: CGFloat = 10, markGap: CGFloat = 2.5, markW: CGFloat = 7, markH: CGFloat = 2.5, markRadius: CGFloat = 1.25 }
+
+/// §3.6/§3.7 what a cell is, for its row's fill: unlit · lit and this fill's bar this cycle · lit and waiting (lit in both rows, the other fill's cycle).
+enum EuclideousFillCellState: Equatable { case unlit, mine, waiting }
+func euclideousFillCellState(lit: Bool, owner: Int, fill: Int) -> EuclideousFillCellState { !lit ? .unlit : (owner == fill ? .mine : .waiting) }
+
+/// §3.7 a cell's look. `groundHex` nil ⇒ the ground is lane100 at `groundLane`; `border` = the 1 pt inner border's lane100 opacity (0 = none).
+struct EuclideousFillCellLook: Equatable { var groundHex: UInt32? = 0x26282D; var groundLane = 0.0; var border = 0.0 }
+func euclideousFillCellLook(_ state: EuclideousFillCellState, fillOn: Bool, current: Bool, sounding: Bool) -> EuclideousFillCellLook {
+    let unlit: UInt32 = current ? 0x30333A : 0x26282D
+    switch state {
+    case .unlit: return EuclideousFillCellLook(groundHex: unlit)
+    case .mine where !fillOn, .waiting where !fillOn: return EuclideousFillCellLook(groundHex: unlit, border: 1)   // lit, FILL off: the unlit fill with the border
+    case .mine: return sounding ? EuclideousFillCellLook(groundHex: nil, groundLane: 0.24, border: 1) : EuclideousFillCellLook(groundHex: 0x2C2427, border: 1)
+    case .waiting: return EuclideousFillCellLook(groundHex: unlit, border: 0.42)
+    }
+}
+/// §3.6 inside a cell: the region tint's lane100 opacity (0 = none) and what a fill note's opacity is multiplied by.
+func euclideousFillCellTint(_ state: EuclideousFillCellState, fillOn: Bool) -> (tint: Double, notes: Double) {
+    guard fillOn else { return (0, 1) }
+    switch state { case .unlit: return (0, 1); case .mine: return (0.14, 1); case .waiting: return (0.07, 0.5) }
+}
+/// §3.8 a number chip: `chipHex` nil ⇒ lane100 at 30 %.
+struct EuclideousFillChipLook: Equatable { var chipHex: UInt32? = 0x33363D; var numberHex: UInt32 = 0x8A909A }
+func euclideousFillChipLook(litEither: Bool, fillOn: Bool, current: Bool) -> EuclideousFillChipLook {
+    let plain: UInt32 = current ? 0x4A4D57 : 0x33363D
+    if !litEither { return EuclideousFillChipLook(chipHex: plain, numberHex: current ? 0xF2F4F7 : 0x8A909A) }
+    return EuclideousFillChipLook(chipHex: fillOn ? nil : plain, numberHex: 0xF2F4F7)
+}
+/// §3.4 a row label. The tile never takes lane colour; the mark does: lane100 when the fill has a bar lit inside the loop, #F2F4F7 while its region
+/// sounds, else hollow with a 0.5 pt #4A4D57 inner stroke.
+enum EuclideousFillLabelMark: Equatable { case hollow, lane, sounding }
+struct EuclideousFillLabelLook: Equatable { var tileHex: UInt32; var digitHex: UInt32; var mark: EuclideousFillLabelMark }
+func euclideousFillLabelLook(editing: Bool, hasBars: Bool, sounding: Bool) -> EuclideousFillLabelLook {
+    EuclideousFillLabelLook(tileHex: editing ? 0x4A4D57 : 0x2B2E35, digitHex: editing ? 0xF2F4F7 : 0x8A909A, mark: sounding ? .sounding : (hasBars ? .lane : .hollow))
+}
+/// Does fill `f`'s row have a bar lit INSIDE the loop (§3.4 — a bar lit beyond a shortened loop does not count)?
+func euclideousFillHasBars(_ bars: [Bool], loop: Int) -> Bool { bars.prefix(max(0, loop)).contains(true) }
+
+// MARK: FILL TWO §5 VoiceOver
+
+/// §5.1 a cell: "Fill 1, bar 4, on" (+ ", current"); its value when lit: "fill plays" · "waiting" · "skipped".
+func euclideousFillTwoCellAX(fill: Int, bar: Int, on: Bool, current: Bool) -> String { "Fill \(fill), bar \(bar + 1), \(on ? "on" : "off")" + (current ? ", current" : "") }
+func euclideousFillTwoCellAXValue(_ state: EuclideousFillCellState, skipped: Bool) -> String? {
+    switch state { case .unlit: return nil; case .waiting: return "waiting"; case .mine: return skipped ? "skipped" : "fill plays" }
+}
+/// §5.2 a row label: "Edit fill 1" (selected while it is the fill the controls edit); value "in use" when the fill has a bar lit.
+func euclideousFillTwoLabelAX(fill: Int) -> String { "Edit fill \(fill)" }
+func euclideousFillTwoLabelAXValue(hasBars: Bool) -> String? { hasBars ? "in use" : nil }
+/// §5.4 a control's label, prefixed by the shown fill: "Speed, times four" → "Fill 2 speed, times four"; "Fill break, on" → "Fill 2 break, on".
+func euclideousFillTwoControlAX(_ built: String, fill: Int) -> String {
+    var rest = built
+    if rest.hasPrefix("Fill ") { rest.removeFirst(5) }
+    guard let first = rest.first else { return "Fill \(fill)" }
+    return "Fill \(fill) " + first.lowercased() + rest.dropFirst()
 }
 
 // MARK: - §4.3/§4.4 the controls' inner frames
