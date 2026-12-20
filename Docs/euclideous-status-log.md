@@ -14433,3 +14433,43 @@ about to start (run, or a pad with SEQ off) shows its first row as a waiting jum
 **Proofs:** `FourfoldSeqPlayTests` 7 (new); all 12 `FourfoldScenesUITests` on the iPad Pro 11-inch (M5) simulator.
 `run.sh --seq` 134 of 134 on this slice. Full suite 3,369 passed, 0 failed (two runs overlapped by mistake and shared a log; both ended TEST SUCCEEDED, and the second, which finished alone, counted 3,369). Signed
 Debug build installed on EchoPad. Not run: golden and `--alloc` (nothing on the render path changed in this slice); the tap, accessibility and monkey UI suites.
+
+
+
+## 2026-12-19 — SOUND FOLLOWS THE DOCUMENT: adversarial review and its fixes (branch `fix/restore-review`)
+
+Paul asked for an adversarial review of `d3f198bc`. Three independent readers (threading and order; the chain against the page's; the evidence), read-only,
+each finding checked against the code before anything was changed.
+**Confirmed and fixed (engine `FourfoldAudioUnit.swift`, page `FourfoldRootView.swift`):**
+- **Host automation of a LOCKED lane, window closed (two readers, independently).** `composeOwnChain` reused the lock revisions the page last told, so a
+  host write changed the line under an old revision: the first write was heard until the lane's next lock line, the Router snapped to L and kept its
+  override (it is released only by a revision that differs), and every later write was not heard until a transport edge or the window opened.
+  `applyParamValue` now moves the revision of a locked lane whose line changed, as the page's `setEuclideousLines` does. Proven: `--restore`'s new
+  locked-lane steps give 7 note-ons in the half bar after the second write with the fix and 2 (L's own count) with the bump removed.
+- **A landed snap carried into a replaced document.** `composeOffPage(replaced: true)` now moves all four lock revisions, and drops the pending rolls
+  and hold overrides (they name lanes of the old document; the page's `historyMoved` did this only when it next ran).
+- **Two writers of one counter.** The page takes the audio unit's revisions up (`takeOffPageLockRevs` → `adoptOffPageLockRevs`, at the 4 Hz resync,
+  when it opens and when it closes) before its own bump, so the two cannot count to the same number from different starts. With the window open the
+  lock word still holds the page's old revision until that resync, which is the Router's "edit in flight" — no snap lands in between.
+- **A page closing behind a restored session** wrote its mirrors' latched solo over the words the restore had set: `onDisappear` now reads both
+  latched masks from the document.
+- `applyParamValue` composes only when a chain field changed (Key, mutes and CC writes no longer recompose).
+**Refuted:** "bar length and schedule extension are page-only" (the audio unit's tape-drain timer has done both since 2026-11-04); "the page's
+`registeredChain` cache leaves the audio unit's chain in place" (the staging scene's own cell chain decides, and the page sets it on every publish).
+**Left open, in `Docs/pending-tasks.md`:** free-run and its halt at a host stop are still the page's (a DECIDE); the hidden-page scene landing that
+republishes stale locks (scenes builds, SEQ ferry); the few-millisecond lead of the solo words on a mid-play load (as on the page's own preset road);
+the evidence gaps.
+**Evidence, after the fixes:** `run.sh --restore` 20 checks ok (was 9; new: a factory preset over a live solo, a reset, a user preset by its host
+number, the lane solo word, a parameter write that leaves a solo alone, a restore and a parameter write from a background thread, a locked lane across
+two lock lines; it now exits when done); a mutant with the lock bump removed and the user-preset road's `replaced:` flipped fails exactly the two
+checks that name them. Golden and `golden-events` identical to the baseline (139 lines, 132 files); `--octaves-keep` identical to `golden-keep.txt`
+(a first run of it stalled after 102 identical lines with no crash report while another session used the simulators; the re-run completed). `--seq`
+79 ok. Release `--alloc`: 103 documents, 0 allocations. iOS build green. Full suite: 3348 passed, 0 failed.
+**After the rebases** (SEQ v2 slices 1–2, then slice 3): onto slice 2 — golden and `golden-events` identical, `--seq` 134 ok, Release `--alloc` 0;
+onto slice 3 (no render-path file in it; golden, `--octaves-keep` and `--alloc` not run again) — iOS build green, `--restore` 20 ok, `--seq` 134 ok,
+full suite 3369 passed, 0 failed.
+**Found on the way, not from this change:** the three UI tests the review asked for (`FourfoldUndoAuditTests` `testUNDO3_AHostPresetChange…`,
+`testUNDO3_AHostStateRestore…`, `testUserPresets_SaveLoadAndDelete…`) fail at their first step — no button whose label begins "More steps" — and
+fail the same way on `main` without this change. So the changed roads behind an OPEN page have no automated proof; device checks (7) and (8) stand in.
+**The golden story was checked independently** from the checked-in event lists: the changed set is exactly the 15 documents after "PART SOLO live"
+that make sound (COMBO 11–14 are silent by design, 0 events before and after).

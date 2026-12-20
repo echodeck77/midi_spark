@@ -699,7 +699,14 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// v2 §1.6 (D15): the marker of the first load after the sequence is started by hand — undo puts the scene back as it was, with the switch off (or the next row change would replace it again).
     private func seqHandStep() -> FourfoldSceneStep? { var s = sceneStep(preset: false); s?.seqSwitch = false; return s }
     private var sceneChainLive: (solo: UInt8, partSolo: UInt8, lockRevs: UInt32) = (0, 0, 0)   // what the page last composed its chain with — a landing is prepared and written with the same
-    func setSceneChainLive(soloMask: UInt8, partSoloMask: UInt8, lockRevs: UInt32) { sceneChainLive = (soloMask, partSoloMask, lockRevs) }
+    func setSceneChainLive(soloMask: UInt8, partSoloMask: UInt8, lockRevs: UInt32) { sceneChainLive = (soloMask, partSoloMask, lockRevs); lockRevsMovedOffPage = false }
+    /// LANE LOCK 6.4 off the page (review 2026-12-19): the audio unit moved a lane's revision since the page last composed (`composeOffPage`, a host parameter on a locked lane). The page takes it up before its own
+    /// resync bumps, so the two never count to the same number from different starts — a landed snap is released by a revision that DIFFERS, and two equal ones would leave L playing under a page that shows the edit.
+    private var lockRevsMovedOffPage = false
+    func takeOffPageLockRevs() -> UInt32? {
+        guard lockRevsMovedOffPage else { return nil }
+        lockRevsMovedOffPage = false; return sceneChainLive.lockRevs
+    }
     private var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEditedNow = false
     var sceneQueued: Int? { sceneDirector.queued }
     /// The landings written into the document that the page has not put in its history yet (§4.1: it catches up when it runs again).
@@ -958,9 +965,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
         }
     }
     /// The chain the page composes in `publish()`, from the document as it now is — so a landing sounds right from the next snapshot on, page or no page (it publishes the same one when it catches up).
+    private func chainInput() -> FourfoldCompose.Input {
+        FourfoldCompose.Input(lines: document.euclideousLinesResolved, riff: document.euclideousRiffResolved, riffs: document.riffsResolved, activeRiff: document.activeRiffResolved,
+                              soloMask: sceneChainLive.solo, locks: document.euclideousLocksResolved, lockRevs: sceneChainLive.lockRevs, partSoloMask: sceneChainLive.partSolo)
+    }
     private func composeOwnChain() {
-        let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: document.euclideousLinesResolved, riff: document.euclideousRiffResolved, riffs: document.riffsResolved, activeRiff: document.activeRiffResolved,
-                                                                soloMask: sceneChainLive.solo, locks: document.euclideousLocksResolved, lockRevs: sceneChainLive.lockRevs, partSoloMask: sceneChainLive.partSolo))
+        let chain = FourfoldCompose.chain(chainInput())
         buildEphemeralMachines = [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)]
         stagingRenderScene = FourfoldCompose.scene(chain: chain)
         scheduleRebuild()
@@ -969,11 +979,17 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// composed it — so a document that arrived by any other road (a host session, a preset from the host's menu, a host parameter) was not heard until the page next ran: with the window closed, never.
     /// Every such road now ends here. `replaced`: the whole document is new, so the latched solo is the new document's (nothing is under a finger in a document the page has not shown yet) — in the chain
     /// and in the two live words, the PART word first as in `publishSoloLive`. The page composes the same chain when it catches up.
+    /// Review 2026-12-19: a replaced document also (a) moves all four lock revisions, so a snap the render thread landed in the OLD document is not kept over the new one (`Router.planLocks` releases it on a
+    /// revision that differs), and (b) drops the pending rolls and hold overrides, which name lanes of the old document. NOT carried here, still the page's alone: free-run (WHEN THE HOST STOPS) and its halt
+    /// at a host stop — see `Docs/pending-tasks.md`.
     private func composeOffPage(replaced: Bool) {
         if replaced {
             let solo = euclideousSoloEffective(latched: document.euclideousSoloMaskResolved, held: 0), part = euclideousPartSoloEffective(latched: document.euclideousPartSoloMaskResolved, held: 0)
             sceneChainLive.solo = solo; sceneChainLive.partSolo = part
             kernel.setEuclideousPartSoloLive(part); kernel.setEuclideousSoloLive(solo)
+            for lane in 0..<4 { sceneChainLive.lockRevs = EuclideousLockLive.bumped(sceneChainLive.lockRevs, lane: lane) }
+            lockRevsMovedOffPage = true
+            kernel.setEuclideousPendingRolls(EuclideousPendingRollSlots()); kernel.setEuclideousHoldOverrides(EuclideousPendingRollSlots())
         }
         composeOwnChain()
     }
@@ -1138,7 +1154,15 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private func applyParamValue(_ address: AUParameterAddress, _ value: AUValue) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let def = paramByAddress[UInt64(address)] else { return }
+        let was = chainInput()
         editDocument { def.set(&$0, Float(value)) }
+        let now = chainInput()
+        guard now != was else { return }   // not a chain field (Key, a mute, a CC …) or no change: the snapshot `editDocument` scheduled carries it — nothing to compose (review 2026-12-19)
+        // LANE LOCK 6.4 (review 2026-12-19): a LOCKED lane whose line the host changed gets its revision moved, as the page's `setEuclideousLines` does — without it the first write was heard until the next
+        // lock line and every later one was not (the landed snap is released only by a revision that differs).
+        for lane in 0..<min(4, was.lines.count, now.lines.count, now.locks.count) where was.lines[lane] != now.lines[lane] && now.locks[lane].isLocked {
+            sceneChainLive.lockRevs = EuclideousLockLive.bumped(sceneChainLive.lockRevs, lane: lane); lockRevsMovedOffPage = true
+        }
         composeOffPage(replaced: false)   // SOUND FOLLOWS THE DOCUMENT: a lane parameter the host automates (Play, Hits, Steps …) is heard with the window closed
     }
     /// MAIN THREAD: refresh the off-main-safe read cache from the current document (cache ONLY — no `param.value` write, so the observer never fires). Called from `editDocument`, so a page edit, a param edit and the init all keep the host's reads current.

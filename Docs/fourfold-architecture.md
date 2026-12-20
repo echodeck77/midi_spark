@@ -14,7 +14,13 @@ Detail and history: the archive and the status log.
   document must compose the chain. The page does it in `publish()`; a document that arrives by any other road (a new instance, the host's
   `fullState`, a preset, `resetToFreshInit`, a host parameter write, a scene landing) is composed by the audio unit in
   `FourfoldAudioUnit.composeOffPage` / `composeOwnChain` (SOUND FOLLOWS THE DOCUMENT, 2026-12-19). **A new road that writes the document
-  without the page must end in `composeOffPage`,** or it is silent until the window opens. Proof: `sh Scripts/fourfold-harness/run.sh --restore`.
+  without the page must end in `composeOffPage`,** or the old chain (or none) sounds until the window opens. A road that changes a LOCKED lane's
+  line must also move that lane's lock revision, as `applyParamValue` does (a landed snap is released only by a revision that differs); the page
+  takes the audio unit's revisions up through `takeOffPageLockRevs` before its own resync bumps. **Still the page's alone (not carried by
+  `composeOffPage`): free-run (WHEN THE HOST STOPS) and its halt at a host stop** — `Docs/pending-tasks.md`. Proof:
+  `sh Scripts/fourfold-harness/run.sh --restore` (20 checks: a new instance, `fullState`, factory and user presets, a reset, host parameters,
+  both solo words, a locked lane; writes from a background thread). It is run by hand — the unit suite does not compile `FourfoldAudioUnit.swift` —
+  and it has no page and counts note-ons per output, so riff content and everything a visible or hidden page does are the device's.
 - **Session mode (DRUM | MELODIC, branch `feature/drum-header-mode`).** One header switch writes every lane
   (`euclideousSetSessionMode`); `euclideousSessionIsDrum` (lane 1) decides the VELOCITY/KIT names and the masters. The
   engine still reads each lane's `laneMode`. Proof: `DrumKitTests.testSessionModeSwitch`.

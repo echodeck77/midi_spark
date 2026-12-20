@@ -160,17 +160,20 @@ struct FourfoldRootView: View {
         .onDisappear {
             uiAppeared = false
             // LANE SOLO: a page that goes away takes any finger-held solo with it — the render thread keeps only the LATCHED mask.
+            // Review 2026-12-19: the latched masks are read from the DOCUMENT here — a page hidden while the host restored a session still mirrors the session before it, and must not put that one's solo back.
             euclideousSoloHeld = 0
-            au?.setEuclideousSoloLive(euclideousSoloMask)
+            let latchedSolo = au?.uiEuclideousSoloMask() ?? euclideousSoloMask, latchedPartSolo = au?.uiEuclideousPartSoloMask() ?? euclideousPartSoloMask
+            au?.setEuclideousSoloLive(latchedSolo)
             euclideousPartSoloHeld = 0   // PER-PART SOLO: the same — a page that goes away takes a finger-held part solo with it
-            au?.setEuclideousPartSoloLive(euclideousPartSoloMask)
+            au?.setEuclideousPartSoloLive(latchedPartSolo)
             euclideousLockTouches = [0, 0, 0, 0]   // LANE LOCK: a finger the page never saw lift must not hold a lane forever
+            adoptOffPageLockRevs()
             pushLockLive()
             m.sceneTouches = 0; m.sceneScrubs = 0; m.sceneDrumHolds = [:]; m.sceneAuditions = 0   // SCENES: the same for a revert
             if fourfoldScenesEnabled, m.seqTab.picker || m.seqTab.previewBusy { pickerLeave() }   // SEQ ferry 2 §3.6: the page closing leaves the picker
             if fourfoldScenesEnabled {                                                             // …and the audio unit, which lands scenes with the window closed, is told: nothing is held, no solo is under a finger
                 au?.setSceneHeld(false)
-                au?.setSceneChainLive(soloMask: euclideousSoloEffective(latched: euclideousSoloMask, held: 0), partSoloMask: euclideousPartSoloEffective(latched: euclideousPartSoloMask, held: 0), lockRevs: euclideousLockRevs)
+                au?.setSceneChainLive(soloMask: euclideousSoloEffective(latched: latchedSolo, held: 0), partSoloMask: euclideousPartSoloEffective(latched: latchedPartSolo, held: 0), lockRevs: euclideousLockRevs)
             }
             if euclideousTestLane != nil { euclideousTestLane = nil; au?.setEuclideousTestLive(nil) }   // INPUTS TEST: a page that goes away stops its audition — the kernel must not keep auditioning with no UI to stop it
             au?.setEuclideousNotesAuditionLive(nil)   // NOTES AUDITION: a page that goes away releases any held-cell audition
@@ -895,6 +898,7 @@ struct FourfoldRootView: View {
         if m.scenePageLoaded { applyLandedScene() } else { _ = au.takeSceneLog() }   // (a page made anew has no history for an old landing to belong to)   // SCENES: a landing made with the window closed is written down while the page still holds what was there before it (its undo step)
         m.scenePageLoaded = true
         busChannels = au.uiBusChannels()
+        adoptOffPageLockRevs()
         euclideousLocks = au.uiEuclideousLocks()
         euclideousLines = au.uiEuclideousLines()
         applyLandedLockSnaps(ring: false)   // LANE LOCK: a snap landed while the window was closed (the sound followed L at once) is written into the document now
@@ -1147,6 +1151,9 @@ struct FourfoldRootView: View {
         au?.setEuclideousLockLive(held: held, revs: euclideousLockRevs)
     }
     func bumpLockRev(_ lane: Int) { euclideousLockRevs = EuclideousLockLive.bumped(euclideousLockRevs, lane: lane) }
+    /// Review 2026-12-19: the audio unit moved a revision while the page was not looking (a host parameter on a locked lane, a document replaced with the window closed). Start from ITS number, so the bump the
+    /// resync is about to make differs from the one a landed snap is held under. Called only where the page has no bump of its own waiting to be published (the 4 Hz resync, the page opening or closing).
+    func adoptOffPageLockRevs() { if let r = au?.takeOffPageLockRevs() { euclideousLockRevs = r; pushLockLive() } }
     /// THE one way the mirror of `euclideousLines` changes: a locked lane whose line changes gets its revision bumped, so the render thread never mistakes a stale snapshot for a settled one (6.4).
     func setEuclideousLines(_ new: [EuclidLine]) {
         let old = euclideousLines
@@ -1523,6 +1530,7 @@ struct FourfoldRootView: View {
         applyLandedScene()   // before the resync below reads a document a landing has changed
         if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: UnreadableStateNotice.title, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once
         var euclideousResynced = false
+        adoptOffPageLockRevs()
         let elk = au.uiEuclideousLocks(); if elk != euclideousLocks { setEuclideousLocks(elk, persist: false); euclideousResynced = true }   // LANE LOCK: a preset load / session restore replaces the locks
         let elv = au.uiEuclideousLines(); if elv != euclideousLines { setEuclideousLines(elv); euclideousResynced = true }
         let erf = au.uiEuclideousRiff(); if erf != euclideousRiff { euclideousRiff = erf; euclideousResynced = true }
