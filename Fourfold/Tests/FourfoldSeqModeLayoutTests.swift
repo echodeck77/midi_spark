@@ -148,6 +148,13 @@ final class FourfoldSeqModeLayoutTests: XCTestCase {
         XCTAssertEqual(fourfoldSeqGridLook(e, s), FourfoldSeqGridLook(bar: .rec, take: true)); XCTAssertFalse(fourfoldSeqGridLook(e, s).picking, "never during a take")
         s.rec?.full = true; XCTAssertFalse(fourfoldSeqGridLook(e, s).take, "a full take rings nothing")
         XCTAssertEqual(fourfoldSeqGridLook(FourfoldSeqEditorState(), state([(2, 4, nil)])), FourfoldSeqGridLook())
+        // §6.2: choosing a FROM — the bar names the lane, the ringed tile is the lane's current source, and a tap is the FROM's
+        var fs = state([(2, 4, nil), (3, 4, nil)]), fe = FourfoldSeqEditorState(open: true); fe.row = 0; fe.choosingFrom = 1
+        XCTAssertEqual(fourfoldSeqGridTap(5, fe, fs), .from(slot: 5, row: 0, lane: 1)); XCTAssertEqual(fourfoldSeqGridLook(fe, fs), FourfoldSeqGridLook(bar: .row(0), current: 2, preview: nil, take: false, from: 1, picking: true))
+        fs.boxes[0].from = FourfoldSeqFrom(lane: 1, slot: 7); XCTAssertEqual(fourfoldSeqGridLook(fe, fs).current, 7, "the lane's current source")
+        fe.choosingFrom = 2; XCTAssertEqual(fourfoldSeqGridLook(fe, fs).current, 2, "another lane takes nothing: the row's own scene")
+        fe.row = 5; XCTAssertEqual(fourfoldSeqGridTap(5, fe, fs), .pick(slot: 5, row: 5), "an empty row has no lane to give a source"); XCTAssertNil(fourfoldSeqGridLook(fe, fs).from)
+        XCTAssertEqual(FourfoldSeqModeAX.pickerFrom(6, lane: 1), "Choosing a scene for lane 2 of row 7")
         // §8.4
         XCTAssertEqual(FourfoldSeqModeAX.scene(4), "Scene 5"); XCTAssertEqual(FourfoldSeqModeAX.sceneValue(7, filled: false, active: false, look: FourfoldSeqGridLook()), "empty")
         XCTAssertEqual(FourfoldSeqModeAX.sceneValue(2, filled: true, active: true, look: FourfoldSeqGridLook(bar: .row(6), current: 2, preview: 2, picking: true)), "active, row 7's scene, previewing")

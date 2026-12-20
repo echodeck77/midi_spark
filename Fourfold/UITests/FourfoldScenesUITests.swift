@@ -403,6 +403,41 @@ final class FourfoldScenesUITests: XCTestCase {
         el(app, "seq.editor.back").tap(); until("closed") { !self.el(app, "seq.editor.back").exists }
         XCTAssertEqual(value(riff(app, 1)), "on", "the lane card's own PLAY RIFF is as the playing row has it")
     }
+    /// SEQ MODE §6.2 (with the page): a lane's FROM button starts choosing its source — the grid's bar says so, a first tap on a scene previews, a second sets, in one undo step; the cross ends the
+    /// choosing and keeps the row selected; the row's own scene clears it.
+    func testFromTakesALaneFromAnotherScene() {
+        let app = openWithTwoScenes()                                                      // scene 1: lane 1's riff on; scene 2: off
+        openEditor(app)
+        let row1 = need(el(app, "seq.row.1"), "row 1"), sel = need(el(app, "seq.editor.row"), "the inspector's ROW"), from1 = need(el(app, "seq.from.1"), "lane 1's FROM button")
+        func tile(_ n: Int) -> XCUIElement { el(app, "seq.grid.\(n)") }
+        row1.tap(); until("row 1 is selected") { self.value(sel) == "row 1" }
+        XCTAssertEqual(from1.label, "Lane 1 from"); XCTAssertEqual(value(from1), "this scene"); XCTAssertEqual(value(el(app, "seq.play.1")), "on")
+        let steps = undoSteps(app)
+        from1.tap()
+        until("choosing: \(value(from1)) / \(el(app, "seq.grid.bar").label)") { self.value(from1) == "this scene, choosing" && self.el(app, "seq.grid.bar").label == "Choosing a scene for lane 1 of row 1" }
+        el(app, "seq.grid.close").tap()
+        until("the cross ends the choosing and keeps the row selected") { self.value(from1) == "this scene" && self.value(sel) == "row 1" && self.el(app, "seq.grid.bar").label == "Choosing a scene for row 1" }
+        from1.tap(); until("choosing again") { self.value(from1).hasSuffix("choosing") }
+        tile(2).tap()
+        until("the first tap previews: \(value(tile(2)))", 5) { self.value(tile(2)).contains("previewing") }
+        shot(app, "seq-mode-from")
+        XCTAssertEqual(value(from1), "this scene, choosing", "nothing is set yet")
+        until("the preview is in before it is set", 5) { self.value(self.el(app, "undoProbe")).contains("owed=0") }
+        tile(2).tap()
+        until("the second tap sets lane 1's source: \(value(from1))", 5) { self.value(from1) == "scene 2" && self.value(sel) == "row 1" }
+        XCTAssertEqual(value(el(app, "seq.play.1")), "off", "the row shows the borrowed lane: scene 2 has lane 1's riff off")
+        XCTAssertEqual(value(row1), "scene 1, 4 bars, then row 2", "the row's scene is still scene 1")
+        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+        XCTAssertNotEqual(undoSteps(app), steps, "setting a FROM is an undo step")
+        app.buttons["Undo"].tap()
+        until("undo: \(value(from1))") { self.value(from1) == "this scene" && self.value(self.el(app, "seq.play.1")) == "on" && self.undoSteps(app) == steps }
+        app.buttons["Redo"].tap(); until("redo: \(value(from1))") { self.value(from1) == "scene 2" }
+        // the row's own scene clears it
+        from1.tap(); until("choosing") { self.value(from1) == "scene 2, choosing" }
+        tile(1).tap(); until("previewing the row's own scene: \(value(tile(1)))", 5) { self.value(tile(1)).contains("previewing") }
+        tile(1).tap(); until("the row's own scene clears the FROM: \(value(from1))", 5) { self.value(from1) == "this scene" }
+        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+    }
     /// SEQ v2 §1.4, §1.8 (with the page): play from here starts the sequence from the selected row; armed, no row can be selected; a tap on the grid during a take loads the scene and the take
     /// records it; closing the editor does not end the take.
     func testPlayFromHereAndATakeWithTheEditorOpen() {

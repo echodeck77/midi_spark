@@ -1,7 +1,7 @@
 # SEQ MODE: findings, and what was built
 
 From Claude Code, 20 Dec 2026. The ferry is `Docs/ferry-seq-mode.md`, its amendment `Docs/ferry-seq-mode-amend-1.md`, the reply `Docs/ferry-seq-mode-reply.md`.
-Line numbers are as of the commit this file lands in. FROM (§6, amendment A6) is not built yet: Paul asked for it last.
+Line numbers are as of the commit that landed §1 to §5, §7 and §8 (`b9006d25`). FROM (§6, amendment A6, the smaller version) was built last, as Paul asked; it is in its own section below.
 
 ## (a) The editor, the SEQ tab and the SCENES tab as they were
 
@@ -70,6 +70,34 @@ The SEQ v2 editor stays compiled and is no longer mounted. Nothing was deleted.
 **A new scene on a row (A4).** `fourfoldSeqApply(.scene)` clears the row's overrides in the same edit.
 
 **The last 60 ms (the reply's 6.3).** An override changed after its row's start was prepared, too late to rebuild it: the old value lands on the line and `seqRowCaughtUp` (`FourfoldAudioUnit.swift:752`) writes the new one just after.
+
+## What was built for FROM (§6 as amended: the smaller version)
+
+**The fields (amendment A6: "report the fields you add").**
+- Each row gains `fromLane` (0 to 3) and `fromSlot` (0 to 15). Absent means no FROM. A row saved before this has none.
+- The document gains `fourfoldSeqBaseFrom`: the lane the last row start took from another scene. Absent when none is in force.
+
+**What the lane brings.** The whole lane as the source scene holds it: every scene field that belongs to the lane, and nothing else. It plays the row's riff, key and chords.
+- The MIX panel's lane PLAY and the unused MASK stay the live lane's, as at any scene load.
+- Lane fields that name other lanes name the row's lanes.
+
+**How a row start loads it.** One composition, `FourfoldSceneFields.baseline(play, from:, bank:)`: the row's scene, the source slot's lane laid over it, then the row's overrides laid over that. A row start loads exactly this (`fourfoldSeqRowFields`), "edited" compares with it and REVERT returns to it.
+
+**The rules (§6.1, §6.6, amendment A4).**
+- One FROM a row: setting another lane replaces the first.
+- Choosing the row's own scene, for the lane that has the FROM, clears it.
+- If the source slot is empty when the row starts, the row plays its own lane.
+- Setting a new scene on the row keeps the FROM, unless the new scene is the FROM's source.
+
+**Choosing (§6.2).** A tap on a lane's FROM button starts choosing. The grid's bar adds the lane's mark and "FROM", and its cross ends the choosing with the row still selected. A first tap on a scene previews: the row's scene with that lane laid over, with the picker's kept copy and its rules. A second tap sets it, in one undo step.
+
+**Capture during such a row.** It saves what sounds, the borrowed lane included; the row's own switches are still left out (A3). The captured slot then holds the lane itself, so nothing is "from" anywhere any more.
+
+**My readings.**
+- **When a new FROM is heard.** Setting one always goes through a preview. With the sequence running, the playing row then loads again on the next bar line, with the new lane. With it stopped or off, the row loads it at its next start.
+- **The preview keeps the row's own scene as the active scene,** so "edited" and REVERT go on reading the row's baseline while it shows.
+- **A FROM changed in the last 60 ms before its row's line:** the row loads again on the next bar line. A lane cannot be half taken.
+- **A source slot captured again while its row plays** lights the "edited" dot until the row next starts, because the baseline follows the slot.
 
 ## What was built for §1, §3, §4, §7
 

@@ -253,6 +253,9 @@ required — the default one serves stale bundles). Extension bundle ID must be 
   changed parts to the lanes when `seqRowLive(row)` (the row's own load is still the baseline and it is playing).
 - **SEQ mode on the page:** `seqModeOpen` (`EuclideousPage`) — the editor's one page-level `open` flag. While true the riff panel's leaf is `seqSceneGrid`, its chance overlay and second indicator layer are unmounted, and
   the bottom-right panel stays on SEQ; a change of that tab closes the editor. What a grid tap does: `fourfoldSeqGridTap`. What acts: `fourfoldSeqModeCan`.
+- **FROM (the smaller version):** `FourfoldSeqFrom` on the row. THE one composition of a row's load, the baseline and REVERT is `FourfoldSceneFields.baseline(play, from:, bank:)` (the scene, the source slot's lane
+  over it, the overrides over that); `fourfoldSeqRowScene` is the same without the overrides ("the scene's own value" for a row). `PluginState.fourfoldSeqBaseFrom` rides beside `fourfoldSeqBase`. Choosing: the page's
+  `choosingFrom` (a lane) → `fourfoldSeqGridTap` → `previewTap(slot, from:)`, whose landing is composed by `previewComposed` and keeps the row's own scene active.
 - **Test host:** its checks run inside one main-queue block, so `scheduleRebuild`'s publish never gets its turn there — a check that must HEAR a document edit calls `publishNowForTests()`.
 - **Proofs:** `FourfoldSeqModeTests` (12), `FourfoldSeqModeLayoutTests` (6), `run.sh --seq` (159 checks; the SEQ MODE ones follow "SEQ MODE §5"), `FourfoldScenesUITests` (19).
 

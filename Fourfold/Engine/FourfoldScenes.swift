@@ -103,6 +103,8 @@ struct FourfoldSceneFields: Codable, Equatable {
     /// SEQ MODE §5.4 — not a scene's own: the row overrides the last row start wrote over this scene's lanes (nil = none in force). It rides here so every landing, the picker's kept copy and the
     /// history carry it with the fields; a SLOT never holds it (`fourfoldCaptureScene`), and a hand load therefore clears it (§5.8).
     var seqBase: FourfoldSeqPlay? = nil
+    /// SEQ MODE §6: …and the lane that load took from another scene (nil = none). Never in a slot either.
+    var seqBaseFrom: FourfoldSeqFrom? = nil
 
     /// The ONE read (§2.1).
     init(document d: PluginState) {
@@ -115,7 +117,7 @@ struct FourfoldSceneFields: Codable, Equatable {
         sourcePlan = d.euclideousSourcePlan; noteSource = d.euclideousNoteSource
         defaultKitNotes = d.defaultKitNotes; defaultKitVel = d.defaultKitVel; defaultKitIsCustom = d.defaultKitIsCustom
         chords = d.euclideousChordSetsResolved.map(FourfoldSceneChordGrid.init)
-        seqBase = d.fourfoldSeqBaseResolved
+        seqBase = d.fourfoldSeqBaseResolved; seqBaseFrom = d.fourfoldSeqBaseFromResolved
     }
     /// The ONE write (§2.5): every scene field onto the document, raw. A locked lane keeps its held fields (§2.9).
     func apply(to d: inout PluginState) {
@@ -130,11 +132,15 @@ struct FourfoldSceneFields: Codable, Equatable {
         d.defaultKitNotes = defaultKitNotes; d.defaultKitVel = defaultKitVel; d.defaultKitIsCustom = defaultKitIsCustom
         if let chords { d.euclideousChordSets = Self.chordSets(chords, onto: d.euclideousChordSetsResolved) }
         d.fourfoldSeqBase = seqBase.flatMap { $0.isNone ? nil : $0 }
+        d.fourfoldSeqBaseFrom = seqBaseFrom.flatMap { $0.valid ? $0 : nil }
     }
-    /// SEQ MODE §5.4 — this scene as the baseline: with the row overrides in force laid over its lanes.
-    func baseline(_ base: FourfoldSeqPlay?) -> FourfoldSceneFields {
-        guard let base, !base.isNone else { return self }
-        var f = self; f.lines = base.applied(to: lines); f.seqBase = base
+    /// SEQ MODE §5.4, §6 — this scene as the baseline: the lane a row took from another scene laid over it (while that scene's slot still holds one), then the row overrides in force laid over
+    /// its lanes. The ONE composition: a row start loads exactly this (`fourfoldSeqRowFields`), "edited" compares with it and REVERT returns to it.
+    func baseline(_ base: FourfoldSeqPlay?, from: FourfoldSeqFrom? = nil, bank: FourfoldSceneBank? = nil) -> FourfoldSceneFields {
+        var f = self
+        f.seqBase = nil; f.seqBaseFrom = nil
+        if let from, from.valid, from.lane < f.lines.count, let src = bank?[from.slot], from.lane < src.lines.count { f.lines[from.lane] = src.lines[from.lane]; f.seqBaseFrom = from }
+        if let base, !base.isNone { f.lines = base.applied(to: f.lines); f.seqBase = base }
         return f
     }
     static func chordSets(_ chords: [FourfoldSceneChordGrid], onto live: [MachineParams]) -> [MachineParams] {
@@ -187,8 +193,12 @@ extension PluginState {
     var fourfoldActiveSceneResolved: Int? { fourfoldActiveScene.flatMap { fourfoldScenesResolved[$0] != nil ? $0 : nil } }
     /// SEQ MODE §5.4: the row overrides in force (nil = none).
     var fourfoldSeqBaseResolved: FourfoldSeqPlay? { fourfoldSeqBase.flatMap { $0.isNone ? nil : $0 } }
-    /// SEQ MODE §5.4 — what "edited" compares with and REVERT returns to: the active scene with the row overrides the last row start wrote.
-    var fourfoldSceneBaseline: FourfoldSceneFields? { fourfoldActiveSceneResolved.flatMap { fourfoldScenesResolved[$0] }?.baseline(fourfoldSeqBaseResolved) }
+    var fourfoldSeqBaseFromResolved: FourfoldSeqFrom? { fourfoldSeqBaseFrom.flatMap { $0.valid ? $0 : nil } }
+    /// SEQ MODE §5.4 — what "edited" compares with and REVERT returns to: the active scene with what the last row start laid over it (a lane from another scene, the row's overrides).
+    var fourfoldSceneBaseline: FourfoldSceneFields? {
+        let bank = fourfoldScenesResolved
+        return fourfoldActiveSceneResolved.flatMap { bank[$0] }?.baseline(fourfoldSeqBaseResolved, from: fourfoldSeqBaseFromResolved, bank: bank)
+    }
 }
 
 // MARK: - §1.5 edited
@@ -203,7 +213,7 @@ func fourfoldSceneLineEdited(live: EuclidLine, scene: EuclidLine, locked: Bool) 
 }
 /// §1.5 for a whole document against one scene. Session fields compare by what they resolve to, so "never stored" equals the default.
 func fourfoldSceneDiffers(document d: PluginState, from slot: FourfoldSceneFields) -> Bool {
-    let scene = slot.baseline(d.fourfoldSeqBaseResolved)             // SEQ MODE §5.4: what a row start loaded, overrides included, is the baseline
+    let scene = slot.baseline(d.fourfoldSeqBaseResolved, from: d.fourfoldSeqBaseFromResolved, bank: d.fourfoldScenesResolved)   // SEQ MODE §5.4, §6: what a row start loaded — a borrowed lane and the overrides included — is the baseline
     let live = d.euclideousLinesResolved, locks = d.euclideousLocks ?? []
     for i in live.indices where i < scene.lines.count {
         if fourfoldSceneLineEdited(live: live[i], scene: scene.lines[i], locked: i < locks.count && locks[i].isLocked) { return true }
@@ -250,7 +260,8 @@ func fourfoldCaptureScene(_ i: Int, in d: inout PluginState) {
     var f = FourfoldSceneFields(document: d), base = FourfoldSeqPlay()
     // SEQ MODE amendment 1 A3 (D20): for each switch the row's start wrote and nobody has changed since, the captured scene takes the value the row's own scene holds, and the row's override stays in
     // force over it. A switch changed by hand since is captured as it sounds. Whichever slot is captured into.
-    if let was = d.fourfoldSeqBaseResolved, let scene = d.fourfoldActiveSceneResolved.flatMap({ b[$0] }) {
+    // §6 (A6): a capture during a row that takes a lane FROM another scene saves what sounds, that lane included — "the row's own scene" for the rule above is then the scene with that lane laid over it.
+    if let was = d.fourfoldSeqBaseResolved, let scene = d.fourfoldActiveSceneResolved.flatMap({ b[$0] })?.baseline(nil, from: d.fourfoldSeqBaseFromResolved, bank: b) {
         for part in 0..<FourfoldSeqPlay.parts where part / 2 < f.lines.count && part / 2 < scene.lines.count {
             let lane = part / 2, second = part % 2 == 1, own = scene.lines[lane]
             if let on = was.plays(part), (second ? f.lines[lane].notesOnResolved : f.lines[lane].riffOnResolved) == on {
@@ -263,9 +274,9 @@ func fourfoldCaptureScene(_ i: Int, in d: inout PluginState) {
             }
         }
     }
-    f.seqBase = nil                                                  // a slot never holds it
+    f.seqBase = nil; f.seqBaseFrom = nil                             // a slot never holds them
     b[i] = f
-    d.fourfoldScenes = b; d.fourfoldActiveScene = i; d.fourfoldSeqBase = base.isNone ? nil : base
+    d.fourfoldScenes = b; d.fourfoldActiveScene = i; d.fourfoldSeqBase = base.isNone ? nil : base; d.fourfoldSeqBaseFrom = nil   // the borrowed lane is the captured scene's own now
 }
 @discardableResult func fourfoldLoadScene(_ i: Int, in d: inout PluginState) -> Bool {
     guard let s = d.fourfoldScenesResolved[i] else { return false }
@@ -291,17 +302,18 @@ struct FourfoldSceneStep: Equatable {
     var seqMove: FourfoldSeqMove? = nil
     /// SEQ MODE §5.4 — the row overrides in force when the step was recorded, so undoing a load, a capture or a row edit puts the baseline back with the lanes.
     var base: FourfoldSeqPlay? = nil
+    var baseFrom: FourfoldSeqFrom? = nil
     var settings: Settings? = nil
     struct Settings: Equatable { var sw: FourfoldSceneSwitch?; var playheads: FourfoldScenePlayheads?; var revert: Int?; var seqOn: Bool? = nil; var jumpWhen: FourfoldSeqJumpWhen? = nil }
 
     init(document d: PluginState, preset: Bool) {
-        bank = d.fourfoldScenesResolved; active = d.fourfoldActiveScene; seqBoxes = d.fourfoldSeqBoxes; base = d.fourfoldSeqBaseResolved
+        bank = d.fourfoldScenesResolved; active = d.fourfoldActiveScene; seqBoxes = d.fourfoldSeqBoxes; base = d.fourfoldSeqBaseResolved; baseFrom = d.fourfoldSeqBaseFromResolved
         defaultKitNotes = d.defaultKitNotes; defaultKitVel = d.defaultKitVel; defaultKitIsCustom = d.defaultKitIsCustom
         if preset { settings = Settings(sw: d.fourfoldSceneSwitch, playheads: d.fourfoldScenePlayheads, revert: d.fourfoldSceneRevert, seqOn: d.fourfoldSeqOn, jumpWhen: d.fourfoldSeqJumpWhen) }
     }
     func apply(to d: inout PluginState) {
         if let on = seqSwitch { d.fourfoldSeqOn = on ? true : nil }
-        d.fourfoldSeqBase = base
+        d.fourfoldSeqBase = base; d.fourfoldSeqBaseFrom = baseFrom
         if boxesOnly { d.fourfoldSeqBoxes = seqBoxes; return }
         d.fourfoldScenes = bank.isEmpty ? nil : bank; d.fourfoldActiveScene = active; d.fourfoldSeqBoxes = seqBoxes
         d.defaultKitNotes = defaultKitNotes; d.defaultKitVel = defaultKitVel; d.defaultKitIsCustom = defaultKitIsCustom
@@ -322,7 +334,7 @@ extension EuclideousUndoSnapshot {
         s.outputMutes = d.euclideousOutputMutesResolved; s.emitterRatchets = d.euclideousEmitterRatchetsResolved; s.emitterCCs = d.euclideousEmitterCCsResolved
         s.sourcePlan = d.euclideousSourcePlan; s.noteSource = d.euclideousNoteSourceResolved
         if let c = scene.chords { s.chordSets = FourfoldSceneFields.chordSets(c, onto: chordSets) }
-        if s.sceneStep?.boxesOnly == true { s.sceneStep?.base = scene.seqBase }   // SEQ MODE §5.4: a row edit's step that a landing rewrites holds that landing's baseline too — undoing it later leaves the lanes and the baseline alone
+        if s.sceneStep?.boxesOnly == true { s.sceneStep?.base = scene.seqBase; s.sceneStep?.baseFrom = scene.seqBaseFrom }   // SEQ MODE §5.4: a row edit's step that a landing rewrites holds that landing's baseline too — undoing it later leaves the lanes and the baseline alone
         return s
     }
 }
@@ -373,7 +385,7 @@ func fourfoldPreviewHistory(before: [EuclideousUndoSnapshot], now: [EuclideousUn
     var i = now.count - 1
     while i >= keep {
         var step = now[i].withSceneFields(scene)
-        if step.sceneStep != nil, step.sceneStep?.boxesOnly != true { step.sceneStep?.active = active; step.sceneStep?.base = scene.seqBase }
+        if step.sceneStep != nil, step.sceneStep?.boxesOnly != true { step.sceneStep?.active = active; step.sceneStep?.base = scene.seqBase; step.sceneStep?.baseFrom = scene.seqBaseFrom }
         var bare = step; bare.sceneStep = nil; bare.presetPlay = nil
         if step.sceneStep != nil || step.presetPlay != nil || bare != neighbour { kept.append(step) }
         neighbour = bare

@@ -16,6 +16,8 @@ struct FourfoldSeqBoxLook: Equatable {
     var lanes = [FourfoldSceneThumbLane](repeating: FourfoldSceneThumbLane(), count: 4)
     /// SEQ MODE §5: the row's overrides, its eight parts as the inspector shows them, and its own scene's muted outputs. `lanes` is the row as it will play (§3.4).
     var play = FourfoldSeqPlay()
+    /// SEQ MODE §6: the lane the row takes from another scene, as it stands now (nil: none, or its source slot is empty).
+    var from: FourfoldSeqFrom? = nil
     var parts = [FourfoldSeqPartLook](repeating: FourfoldSeqPartLook(), count: FourfoldSeqPlay.parts)
     var muted = [false, false, false, false]
 }
@@ -31,6 +33,8 @@ struct FourfoldSeqTabState: Equatable {
     var preview: Int? = nil
     /// A preview is showing, or its copy is still on its way back: undo and redo wait (Paul 2026-12-18).
     var previewBusy = false
+    /// The preview has landed (it is not waiting for its bar line): the previewed tile pulses. (A FROM's preview keeps the row's own scene active, so "active" cannot say this.)
+    var previewLanded = false
     /// SEQ on and the transport playing: a second tap on the selected box is a jump (§2.2).
     var canJump = false
     /// SEQ v2 §1.3, §1.4: the HOLD latch, and when a pad's jump lands.
@@ -54,11 +58,11 @@ extension FourfoldSeqTabState {
         let bank = d.fourfoldScenesResolved
         return (0..<fourfoldSeqBoxCount).map { i in
             guard let x = b[i] else { return FourfoldSeqBoxLook() }
-            let s = bank[x.scene], row = s.map { fourfoldSeqRowFields(x, scene: $0) }      // SEQ MODE §3.4: the thumbnail shows the row as it will play — a part the row switches off draws empty
+            let s = bank[x.scene], row = fourfoldSeqRowFields(x, bank: bank)               // SEQ MODE §3.4: the thumbnail shows the row as it will play — a part the row switches off draws empty, a lane taken FROM another scene draws that scene's lane
             var look = FourfoldSeqBoxLook(filled: true, scene: x.scene, bars: x.bars, next: x.next, slotFilled: s != nil,
                                           lanes: (0..<4).map { l in row.flatMap { l < $0.lines.count ? FourfoldSceneThumbLane(line: $0.lines[l]) : nil } ?? FourfoldSceneThumbLane() })
-            look.play = x.play
-            if let s { let p = FourfoldSeqTabState.parts(x, scene: s); look.parts = p.parts; look.muted = p.muted }
+            look.play = x.play; look.from = fourfoldSeqFromNow(x, bank: bank)
+            if let p = FourfoldSeqTabState.parts(x, bank: bank) { look.parts = p.parts; look.muted = p.muted }
             return look
         }
     }
@@ -76,6 +80,8 @@ enum FourfoldSeqAction: Equatable {
     case editorClose, rowTap(Int), ribbonTap(Int), deselect, nextMode, playFrom, barsStep(Int, held: Bool), barsHalve, barsDouble, insertRow, removeRow, clearRow
     // SEQ MODE: EDIT opens and closes the editor (§1.1); a tap on a scene in the grid that stands in the riff panel's place (§4.4); a part's PLAY and one of its output tokens in the inspector (§5.6)
     case editToggle, gridTap(Int), partPlay(Int), partOut(part: Int, output: Int)
+    /// SEQ MODE §6.2: a tap on a lane's FROM button starts (or ends) choosing that lane's source
+    case fromTap(Int)
 }
 
 // MARK: - §1.2, §1.7 frames

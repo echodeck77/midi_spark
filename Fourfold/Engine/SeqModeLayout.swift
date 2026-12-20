@@ -12,6 +12,8 @@ enum FourfoldSeqModeText {
     /// §2.1: a row is two digits, 01 to 16.
     static func digits(_ row: Int) -> String { row + 1 < 10 ? "0\(row + 1)" : "\(row + 1)" }
     static let noRow = "--", title = "SEQ", row = "ROW", bar = "BAR", length = "LENGTH", next = "NEXT", from = "FROM", play = "PLAY", scenes = "SCENES", rec = "REC", loop = "LOOP"
+    /// §6.2: the slot a lane's FROM button shows — its source, or the row's own scene when it has none.
+    static func fromSlot(_ look: FourfoldSeqBoxLook, lane: Int) -> Int { look.from.flatMap { $0.lane == lane ? $0.slot : nil } ?? look.scene }
     static let half = "÷2", double = "×2"
     static func arrow(_ row: Int) -> String { "→ \(digits(row))" }
     /// §3.7: a part is named as its lane card's play button names it today.
@@ -44,8 +46,9 @@ struct FourfoldSeqPartLook: Equatable {
 }
 extension FourfoldSeqTabState {
     /// The eight parts of a row as it will play, and the output mutes of its own scene (the reply's 3.2).
-    static func parts(_ box: FourfoldSeqBox, scene: FourfoldSceneFields) -> (parts: [FourfoldSeqPartLook], muted: [Bool]) {
-        let row = fourfoldSeqRowFields(box, scene: scene)
+    /// "The scene" is the row's scene with its FROM lane laid over (§6.5: a token's dot then marks the source scene's outputs, and the lane's parts are named as the borrowed lane's are).
+    static func parts(_ box: FourfoldSeqBox, bank: FourfoldSceneBank) -> (parts: [FourfoldSeqPartLook], muted: [Bool])? {
+        guard let scene = fourfoldSeqRowScene(box, bank: bank), let row = fourfoldSeqRowFields(box, bank: bank) else { return nil }
         let parts: [FourfoldSeqPartLook] = (0..<FourfoldSeqPlay.parts).map { part in
             let lane = part / 2, second = part % 2 == 1
             guard lane < scene.lines.count else { return FourfoldSeqPartLook() }
@@ -234,17 +237,21 @@ struct FourfoldSeqGridLook: Equatable {
     /// The selected row's scene (the 2 pt inner ring), the previewed slot (the pulse), and whether a take is running (red rings on every filled slot but the active one, until it is full).
     var current: Int? = nil, preview: Int? = nil
     var take = false
+    /// §6.2: a FROM is being chosen for this lane of the row — the bar adds the lane's mark and "FROM", its cross ends the choosing (the row stays selected), and `current` is the lane's source.
+    var from: Int? = nil
     /// Amendment 1 §C: the panel's picking ring — exactly while a row is selected (or a FROM is being chosen).
     var picking = false
 }
 func fourfoldSeqGridLook(_ e: FourfoldSeqEditorState, _ s: FourfoldSeqTabState) -> FourfoldSeqGridLook {
     if let r = s.rec { return FourfoldSeqGridLook(bar: .rec, take: !r.full) }
     guard e.open, let r = e.row else { return FourfoldSeqGridLook() }
-    return FourfoldSeqGridLook(bar: .row(r), current: s.boxes[r].filled ? s.boxes[r].scene : nil, preview: s.preview, picking: true)
+    let b = s.boxes[r], lane = b.filled ? e.choosingFrom : nil
+    return FourfoldSeqGridLook(bar: .row(r), current: b.filled ? lane.map { FourfoldSeqModeText.fromSlot(b, lane: $0) } ?? b.scene : nil, preview: s.preview, from: lane, picking: true)
 }
 /// §4.4 — what a tap on a filled slot does.
-enum FourfoldSeqGridTap: Equatable { case load(Int), pick(slot: Int, row: Int) }
+enum FourfoldSeqGridTap: Equatable { case load(Int), pick(slot: Int, row: Int), from(slot: Int, row: Int, lane: Int) }
 func fourfoldSeqGridTap(_ slot: Int, _ e: FourfoldSeqEditorState, _ s: FourfoldSeqTabState) -> FourfoldSeqGridTap {
+    if s.rec == nil, e.open, let r = e.row, let lane = e.choosingFrom, s.boxes[r].filled { return .from(slot: slot, row: r, lane: lane) }   // §6.2: the first tap previews, the second sets the lane's source
     if s.rec == nil, e.open, let r = e.row { return .pick(slot: slot, row: r) }
     return .load(slot)                                                               // nothing selected, or a take: the scene loads as a tap on the SCENES tab would (a take records it)
 }
@@ -312,5 +319,9 @@ enum FourfoldSeqModeAX {
         return v.joined(separator: ", ")
     }
     static func picker(_ row: Int) -> String { "Choosing a scene for row \(row + 1)" }
+    // §8.5: FROM
+    static func from(lane: Int) -> String { "Lane \(lane + 1) from" }
+    static func fromValue(_ look: FourfoldSeqBoxLook?, lane: Int) -> String { look?.from.flatMap { $0.lane == lane ? "scene \($0.slot + 1)" : nil } ?? "this scene" }
+    static func pickerFrom(_ row: Int, lane: Int) -> String { "Choosing a scene for lane \(lane + 1) of row \(row + 1)" }
     static let pickerClose = "Stop choosing", scenes = "Scenes", recording = "Recording scene changes"
 }

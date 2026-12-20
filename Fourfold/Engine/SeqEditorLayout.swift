@@ -14,6 +14,8 @@ struct FourfoldSeqEditorState: Equatable {
     var row: Int? = nil
     /// §2.9: NEXT is waiting for the row it points at.
     var choosingNext = false
+    /// SEQ MODE §6.2: FROM is waiting for the scene a lane (0–3) of the selected row is taken from.
+    var choosingFrom: Int? = nil
     /// SEQ MODE §3.4: a row the list must bring fully into view (a ribbon tap, the move after a scene is set, a take's new row). `revealTick` moves with each request, so the same row can be asked for twice.
     var reveal: Int? = nil, revealTick = 0
     mutating func show(_ row: Int) { reveal = row; revealTick &+= 1 }

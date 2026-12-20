@@ -1416,8 +1416,16 @@ struct FourfoldRootView: View {
         case .gridTap(let slot):
             switch fourfoldSeqGridTap(slot, m.seqEditor, m.seqTab) {
             case .pick(let s, let r): if m.seqTab.preview == s { pickerSet(box: r, slot: s) } else { pickerPreview(s) }
+            case .from(let s, let r, let lane): if m.seqTab.preview == s { fromSet(box: r, lane: lane, slot: s) } else { pickerPreview(s, from: (r, lane)) }   // §6.2: the first tap previews, the second sets the lane's source
             case .load(let s): sceneTap(s)
             }
+        // §6.2: a lane's FROM button starts choosing its source (a second tap, or the cross, ends it and keeps the row selected)
+        case .fromTap(let lane):
+            guard let r = m.seqEditor.row, m.seqTab.boxes[r].filled, m.seqTab.boxes[r].slotFilled, m.seqTab.rec == nil else { break }
+            if m.seqTab.previewBusy || m.seqTab.preview != nil { fromLeave() }                       // a preview (a scene's, or another lane's source) ends first, without being set
+            m.seqEditor.choosingNext = false
+            m.seqEditor.choosingFrom = m.seqEditor.choosingFrom == lane ? nil : lane
+            au?.pickerSetOpen(); refreshSceneTab()
         // §5.6: the inspector's PLAY buttons and output tokens — the row's own value; one undo step a tap
         case .partPlay(let part): seqRowPlay { play, scene in play.playTapped(part, scene: scene.lines[part / 2]) }
         case .partOut(let part, let output): seqRowPlay { play, scene in play.outTapped(part, output: output, scene: scene.lines[part / 2]) }
@@ -1425,8 +1433,8 @@ struct FourfoldRootView: View {
         case .editorClose: seqEditorClose()
         case .rowTap(let i): seqRowTap(i, toggles: true)
         case .ribbonTap(let i): seqRowTap(i, toggles: false); if m.seqEditor.row == i { m.seqEditor.show(i) }   // SEQ MODE §3.2: …and brings it into view in the list
-        case .deselect: seqDeselect()
-        case .nextMode: if let r = m.seqEditor.row, m.seqTab.boxes[r].filled, m.seqTab.rec == nil { m.seqEditor.choosingNext.toggle() }
+        case .deselect: if m.seqEditor.choosingFrom != nil { m.seqEditor.choosingFrom = nil; fromLeave() } else { seqDeselect() }   // §6.2: while a FROM is being chosen the cross ends the choosing and keeps the row selected
+        case .nextMode: if let r = m.seqEditor.row, m.seqTab.boxes[r].filled, m.seqTab.rec == nil { if m.seqEditor.choosingFrom != nil { m.seqEditor.choosingFrom = nil; fromLeave() }; m.seqEditor.choosingNext.toggle() }
         case .playFrom: if let r = m.seqEditor.row { applyLandedScene(); au?.seqPlayFrom(r); applyLandedScene(); previewHistoryBack(); refreshSceneTab() }   // §1.4: not an undo step; a preview ends without being set
         case .barsStep(let d, let held): seqBars(held: held) { fourfoldSeqBarsStepped($0, by: d) }
         case .barsHalve: seqBars { fourfoldSeqBarsHalved($0) }
@@ -1437,15 +1445,31 @@ struct FourfoldRootView: View {
         }
     }
     // ── SEQ ferry 2 §3: the scene picker. The audio unit keeps the copy and brings it back; the page keeps its history as it was (§3.9, and Paul: an edit made during a preview goes with it).
-    private func pickerPreview(_ slot: Int) {
+    private func pickerPreview(_ slot: Int, from: (box: Int, lane: Int)? = nil) {
         guard fourfoldScenesEnabled, let au, !m.scenePaused, au.uiScene(slot) != nil else { return }
         applyLandedScene()
         previewHistoryBack()                                       // review 2026-12-20: an earlier preview that ended with no copy landing (the sequence took over) left its history marker — this is a new preview
         if m.previewBefore == nil { m.previewBefore = (euclideousUndo.past, au.uiSceneTab().active) }
         if m.seqEditor.picking { au.pickerSetOpen() }              // …and a picker the audio unit closed after a stalled second is open again before the tap, not a tick after it
-        au.previewTap(slot)
+        au.previewTap(slot, from: from)
         applyLandedScene()                                         // stopped, it has loaded already
         refreshSceneTab()
+    }
+    /// SEQ MODE §6.2: a preview ends without being set, and the row stays selected (the picker stays open on it).
+    private func fromLeave() {
+        guard fourfoldScenesEnabled, let au else { return }
+        applyLandedScene()
+        au.previewLeave(keepPicker: m.seqEditor.picking)
+        applyLandedScene()
+        previewHistoryBack()
+        refreshSceneTab()
+    }
+    /// §6.1, §6.2: the second tap sets the lane's source (the row's own scene clears it). One undo step — a row edit's. The preview ends and the choosing with it; the row stays selected.
+    private func fromSet(box: Int, lane: Int, slot: Int) {
+        guard fourfoldScenesEnabled else { return }
+        seqEdit(.from(box: box, lane: lane, slot: slot))
+        m.seqEditor.choosingFrom = nil
+        fromLeave()
     }
     private func pickerLeave() {
         guard fourfoldScenesEnabled, let au else { return }
@@ -1479,11 +1503,12 @@ struct FourfoldRootView: View {
     }
     private func seqDeselect() {
         guard m.seqEditor.row != nil else { return }
-        m.seqEditor.row = nil; m.seqEditor.choosingNext = false
+        m.seqEditor.row = nil; m.seqEditor.choosingNext = false; m.seqEditor.choosingFrom = nil
         pickerLeave()
     }
     private func seqRowTap(_ i: Int, toggles: Bool) {
         guard fourfoldScenesEnabled, let au else { return }
+        if m.seqEditor.choosingFrom != nil { m.seqEditor.choosingFrom = nil; fromLeave() }          // §6.2: a tap on a row ends a FROM's choosing first
         var e = m.seqEditor
         let what = fourfoldSeqEditorRowTap(&e, row: i, state: m.seqTab, toggles: toggles)
         switch what {

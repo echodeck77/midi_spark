@@ -536,6 +536,22 @@ extension Host {
         // …and a hand load clears what was in force (§5.8)
         to(66); au.sceneTap(1, enabled: true); got = landings(until: 68.5)
         check(got == [68] && au.uiSeqBase() == nil && !au.seqRowLive(0) && !au.uiSceneEdited(), "a scene loaded by hand carries no overrides — \(got)")
+        // ── SEQ MODE §6, the smaller version (tests 24, 26): row 1 is scene 1 with lane 2 taken FROM scene 2 and lane 1's RIFF switched off — so it sounds lane 2 alone, as scene 2's lane 2
+        // plays it (on B), while the key and riff stay scene 1's. Row 2 is scene 3, plain.
+        fresh { b in b = FourfoldSeqBoxes(); var r = FourfoldSeqBox(scene: 0, bars: 2); r.from = FourfoldSeqFrom(lane: 1, slot: 1); r.play.setPlays(0, false); b[0] = r; b[1] = FourfoldSeqBox(scene: 2, bars: 2) }
+        let fromRow = au.uiSeqBoxes()[0]!
+        step(30)
+        check(active() == 0 && docNow().fourfoldSeqBaseFromResolved == fromRow.from && docNow().euclideousLinesResolved[1].riffOnResolved && !docNow().euclideousLinesResolved[0].riffOnResolved && !au.uiSceneEdited(),
+              "§6 stopped: the row is loaded with the lane it takes from another scene, and reads unedited")
+        playing = true; step(6); got = landings(until: 20)
+        check(got == [8, 16] && lanes(0, 8) == [1] && lanes(8, 16) == [2], "test 24: the borrowed lane plays from the row's first tick, in the row's own load, and the next row plays its own — \(got) \(lanes(0, 8)) \(lanes(8, 16))")
+        check(lanes(16, 16.3) == [1] && au.uiSeqBase() == fromRow.play && docNow().fourfoldSeqBaseFromResolved == fromRow.from && !au.uiSceneEdited(), "…and again on its bar line, with the edited dot off — \(lanes(16, 16.3))")
+        to(26); check(docNow().fourfoldSeqBaseFromResolved == nil && au.uiSeqBase() == nil && active() == 2 && !au.uiSceneEdited() && lanes(24.05, 26) == [2], "the next row takes nothing — \(lanes(24.05, 26))")
+        // the source slot emptied while the sequence runs: from its next start the row plays its own lane (§6.6) — here silence, since the row switches lane 1's riff off and scene 1's lane 2 has none
+        to(34); au.editDocument { var bank = $0.fourfoldScenesResolved; bank[1] = nil; $0.fourfoldScenes = bank }
+        got = landings(until: 52.5)
+        check(got == [40, 48] && docNow().fourfoldSeqBaseFromResolved == nil && !docNow().euclideousLinesResolved[1].riffOnResolved && lanes(48.05, 52).isEmpty && !au.uiSceneEdited(),
+              "§6.6: with its source slot empty the row plays its own lane — \(got) \(lanes(48.05, 52))")
         // D13: an edited scene — the take waits for the first tapped scene, and the edits stay
         fresh { b in b = FourfoldSeqBoxes() }; au.seqSetOn(false); step(4); playing = true; step(6)
         au.editDocument { $0.euclideousKeyRoot = ($0.euclideousKeyRootResolved + 1) % 12 }; step(10)

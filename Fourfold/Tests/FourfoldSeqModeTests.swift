@@ -22,7 +22,7 @@ final class FourfoldSeqModeTests: XCTestCase {
     private func row(_ scene: Int, _ edit: (inout FourfoldSeqPlay) -> Void = { _ in }) -> FourfoldSeqBox { var b = FourfoldSeqBox(scene: scene); edit(&b.play); return b }
     /// Lane 1's RIFF off, lane 2's STACK routed to B and C (the ferry's test 7).
     private func test7(_ p: inout FourfoldSeqPlay) { p.setPlays(0, false); p.setMask(3, 0b0110) }
-    private func start(_ box: FourfoldSeqBox, in d: inout PluginState) { let f = fourfoldSeqRowFields(box, scene: d.fourfoldScenesResolved[box.scene]!); f.apply(to: &d); d.fourfoldActiveScene = box.scene }
+    private func start(_ box: FourfoldSeqBox, in d: inout PluginState) { let f = fourfoldSeqRowFields(box, bank: d.fourfoldScenesResolved)!; f.apply(to: &d); d.fourfoldActiveScene = box.scene }
 
     private static func snap(_ d: PluginState) -> EuclideousUndoSnapshot {
         EuclideousUndoSnapshot(lines: d.euclideousLinesResolved, riff: d.euclideousRiffResolved, resetSpanBars: 0, keyRoot: d.euclideousKeyRootResolved, keyType: d.euclideousKeyTypeResolved,
@@ -67,7 +67,7 @@ final class FourfoldSeqModeTests: XCTestCase {
     /// Test 7 (pure half): the row's values are in the one set of fields the load writes; the "edited" dot is off.
     func testARowStartWritesItsSwitchesInTheSameLoad() {
         var d = session()
-        let f = fourfoldSeqRowFields(row(0, test7), scene: d.fourfoldScenesResolved[0]!)
+        let f = fourfoldSeqRowFields(row(0, test7), bank: d.fourfoldScenesResolved)!
         XCTAssertEqual(f.lines[0].riffOn, false); XCTAssertEqual(f.lines[1].notesOutMaskResolved(lane: 1), 0b0110)
         XCTAssertEqual(f.lines[1].riffOnResolved, true); XCTAssertEqual(f.lines[0].riffOutMaskResolved(lane: 0), 0b0001, "a part with no override keeps the scene's value")
         start(row(0, test7), in: &d)
@@ -105,7 +105,7 @@ final class FourfoldSeqModeTests: XCTestCase {
         // the scene is captured again with lane 3's riff off: a row with none follows it
         fourfoldLoadScene(0, in: &d)
         var lines = d.euclideousLinesResolved; lines[2].riffOn = false; d.euclideousLines = lines; fourfoldCaptureScene(0, in: &d)
-        XCTAssertEqual(fourfoldSeqRowFields(row(0), scene: d.fourfoldScenesResolved[0]!).lines[2].riffOnResolved, false)
+        XCTAssertEqual(fourfoldSeqRowFields(row(0), bank: d.fourfoldScenesResolved)!.lines[2].riffOnResolved, false)
         XCTAssertEqual(FourfoldSeqPlay().rowPlays(4, scene: d.fourfoldScenesResolved[0]!.lines[2]), false)
     }
 
@@ -199,6 +199,94 @@ final class FourfoldSeqModeTests: XCTestCase {
         XCTAssertTrue(fourfoldSeqTestBoxes(filled: [true, true]).isEmpty == false); XCTAssertTrue(fourfoldSeqTestBoxes(filled: [true, true])[0]!.play.isNone, "BUILD writes rows with none")
     }
 
+    // MARK: §6, the smaller version (amendment 1 A6): a lane taken FROM another scene — tests 24 to 26
+
+    /// Scene 3 (slot 2): as scene 1 but a different key, and lane 2 with its own rhythm, its riff routed to D and its stack off.
+    private func sessionWithThree() -> PluginState {
+        var d = session()
+        fourfoldLoadScene(0, in: &d)
+        var lines = d.euclideousLinesResolved; lines[1].steps = 13; lines[1].pulses = 5; lines[1].riffOutMask = 0b1000; lines[1].notesOn = false; lines[1].enabled = false; d.euclideousLines = lines
+        d.euclideousKeyRoot = 3
+        fourfoldCaptureScene(2, in: &d)
+        fourfoldLoadScene(0, in: &d)
+        var live = d.euclideousLinesResolved; live[1].enabled = true; d.euclideousLines = live       // the MIX lane PLAY is not a scene field: it stays the live lane's
+        return d
+    }
+    /// Test 24: a row on scene 1 with lane 2 from scene 3 starts — lane 2's lane fields are scene 3's, the other lanes and the riff, key and chord grids are scene 1's, in the one load; the
+    /// "edited" dot is off, and the baseline REVERT returns to is this state.
+    func testARowTakesALaneFromAnotherScene() {
+        var d = sessionWithThree(); let bank = d.fourfoldScenesResolved
+        var box = FourfoldSeqBox(scene: 0); box.from = FourfoldSeqFrom(lane: 1, slot: 2)
+        let f = fourfoldSeqRowFields(box, bank: bank)!
+        XCTAssertEqual(f.lines[1], bank[2]!.lines[1]); for l in [0, 2, 3] { XCTAssertEqual(f.lines[l], bank[0]!.lines[l], "lane \(l + 1) is the row's own") }
+        XCTAssertEqual(f.keyRoot, bank[0]!.keyRoot); XCTAssertEqual(f.riff, bank[0]!.riff); XCTAssertEqual(f.chords, bank[0]!.chords); XCTAssertEqual(f.gridChance, bank[0]!.gridChance)
+        XCTAssertEqual(f.seqBaseFrom, box.from); XCTAssertNil(f.seqBase)
+        f.apply(to: &d); d.fourfoldActiveScene = 0
+        XCTAssertEqual(d.euclideousLinesResolved[1].steps, 13); XCTAssertEqual(d.euclideousLinesResolved[1].riffOutMaskResolved(lane: 1), 0b1000)
+        XCTAssertEqual(d.euclideousLinesResolved[1].enabledResolved, true, "every scene field that belongs to the lane, and nothing else: the MIX lane PLAY stays the live lane's")
+        XCTAssertEqual(d.euclideousKeyRootResolved, bank[0]!.keyRoot ?? 0); XCTAssertFalse(fourfoldSceneEdited(document: d), "what the row start loaded is the baseline")
+        var lines = d.euclideousLinesResolved; lines[1].steps = 7; d.euclideousLines = lines
+        XCTAssertTrue(fourfoldSceneEdited(document: d)); d.fourfoldSceneBaseline!.apply(to: &d)
+        XCTAssertEqual(d.euclideousLinesResolved[1].steps, 13, "REVERT returns to the borrowed lane"); XCTAssertFalse(fourfoldSceneEdited(document: d))
+        // the next row, and a hand load, take nothing
+        fourfoldSeqRowFields(FourfoldSeqBox(scene: 0), bank: bank)!.apply(to: &d); XCTAssertNil(d.fourfoldSeqBaseFrom); XCTAssertEqual(d.euclideousLinesResolved[1], bank[0]!.lines[1]); XCTAssertFalse(fourfoldSceneEdited(document: d))
+        // a save keeps the row's FROM and the baseline
+        var boxes = FourfoldSeqBoxes(); boxes[4] = box; d.fourfoldSeqBoxes = boxes; f.apply(to: &d)
+        let back = PresetStore.decode(PresetStore.encode(d)!)!
+        XCTAssertEqual(back.fourfoldSeqBoxesResolved[4]?.from, box.from); XCTAssertEqual(back.fourfoldSeqBaseFromResolved, box.from); XCTAssertFalse(fourfoldSceneEdited(document: back))
+        let bad = try! JSONDecoder().decode(FourfoldSeqBoxes.self, from: #"[{"scene":1,"fromLane":9,"fromSlot":2},{"scene":1,"fromLane":1,"fromSlot":1},{"scene":1,"fromLane":"x"}]"#.data(using: .utf8)!)
+        XCTAssertNil(bad[0]?.from); XCTAssertNil(bad[1]?.from, "the row's own scene is no FROM"); XCTAssertNil(bad[2]?.from)
+    }
+    /// Test 25: a second lane replaces the first; the row's own scene clears it; an empty source slot at the row's start plays the row's own lane. Amendment A4: a new scene keeps the FROM,
+    /// unless it is the FROM's source.
+    func testTheRulesOfFrom() {
+        let d = sessionWithThree(); let bank = d.fourfoldScenesResolved
+        var b = FourfoldSeqBoxes(); b[0] = FourfoldSeqBox(scene: 0)
+        XCTAssertTrue(fourfoldSeqApply(.from(box: 0, lane: 1, slot: 2), to: &b)); XCTAssertEqual(b[0]?.from, FourfoldSeqFrom(lane: 1, slot: 2))
+        XCTAssertTrue(fourfoldSeqApply(.from(box: 0, lane: 2, slot: 1), to: &b)); XCTAssertEqual(b[0]?.from, FourfoldSeqFrom(lane: 2, slot: 1), "one FROM a row: lane 3 replaces lane 2's")
+        XCTAssertFalse(fourfoldSeqApply(.from(box: 0, lane: 1, slot: 0), to: &b), "the row's own scene, for a lane that takes nothing, changes nothing")
+        XCTAssertTrue(fourfoldSeqApply(.from(box: 0, lane: 2, slot: 0), to: &b)); XCTAssertNil(b[0]?.from, "the row's own scene clears it")
+        XCTAssertFalse(fourfoldSeqApply(.from(box: 3, lane: 0, slot: 1), to: &b), "an empty row takes nothing")
+        // an empty source slot: the row plays its own lane, and nothing is in force
+        var gone = FourfoldSeqBox(scene: 0); gone.from = FourfoldSeqFrom(lane: 1, slot: 9)
+        XCTAssertNil(fourfoldSeqFromNow(gone, bank: bank)); let f = fourfoldSeqRowFields(gone, bank: bank)!
+        XCTAssertEqual(f.lines, bank[0]!.lines); XCTAssertNil(f.seqBaseFrom)
+        // A4
+        _ = fourfoldSeqApply(.from(box: 0, lane: 1, slot: 2), to: &b); var p = FourfoldSeqPlay(); p.setPlays(2, false); _ = fourfoldSeqApply(.play(box: 0, p), to: &b)
+        XCTAssertTrue(fourfoldSeqApply(.scene(box: 0, slot: 1), to: &b)); XCTAssertEqual(b[0]?.from, FourfoldSeqFrom(lane: 1, slot: 2), "a new scene keeps the FROM"); XCTAssertTrue(b[0]!.play.isNone, "…and clears the overrides")
+        XCTAssertTrue(fourfoldSeqApply(.scene(box: 0, slot: 2), to: &b)); XCTAssertNil(b[0]?.from, "…unless the new scene is the FROM's source")
+        // rows that move take their FROM with them
+        var m = FourfoldSeqBoxes(); m[0] = FourfoldSeqBox(scene: 1); m[1] = gone
+        XCTAssertEqual(fourfoldSeqMoved(m, by: .insert(0))![2]?.from, gone.from)
+    }
+    /// Test 26 and §6.5: the row's overrides apply on top of the borrowed lane's values, and a token's dot then marks the SOURCE scene's outputs. A capture during such a row saves what
+    /// sounds, the borrowed lane included, with the row's switches left out as before.
+    func testFromWithOverridesAndCapture() {
+        var d = sessionWithThree(); let bank = d.fourfoldScenesResolved
+        var box = FourfoldSeqBox(scene: 0); box.from = FourfoldSeqFrom(lane: 1, slot: 2); box.play.setPlays(2, false); box.play.setMask(2, 0b0001)
+        let f = fourfoldSeqRowFields(box, bank: bank)!
+        XCTAssertEqual(f.lines[1].riffOnResolved, false, "PLAY off for lane 2's first part leaves it off at the row's start"); XCTAssertEqual(f.lines[1].riffOutMaskResolved(lane: 1), 0b0001); XCTAssertEqual(f.lines[1].steps, 13)
+        let look = FourfoldSeqTabState.parts(box, bank: bank)!
+        XCTAssertEqual(look.parts[2].sceneMask, 0b1000, "the dot marks the source scene's output"); XCTAssertEqual(look.parts[2].mask, 0b0001); XCTAssertFalse(look.parts[2].plays)
+        XCTAssertFalse(look.parts[3].plays, "the borrowed lane's STACK is off, as in its own scene"); XCTAssertTrue(FourfoldSeqTabState.parts(FourfoldSeqBox(scene: 0), bank: bank)!.parts[3].plays)
+        var boxes = FourfoldSeqBoxes(); boxes[0] = box; d.fourfoldSeqBoxes = boxes
+        let state = FourfoldSeqTabState(document: d)
+        XCTAssertEqual(state.boxes[0].from, box.from); XCTAssertEqual(FourfoldSeqModeText.fromSlot(state.boxes[0], lane: 1), 2); XCTAssertEqual(FourfoldSeqModeText.fromSlot(state.boxes[0], lane: 0), 0, "a lane with no FROM shows the row's own scene")
+        XCTAssertEqual(FourfoldSeqModeAX.from(lane: 1), "Lane 2 from"); XCTAssertEqual(FourfoldSeqModeAX.fromValue(state.boxes[0], lane: 1), "scene 3"); XCTAssertEqual(FourfoldSeqModeAX.fromValue(state.boxes[0], lane: 0), "this scene")
+        // capture into an empty slot while the row plays
+        f.apply(to: &d); d.fourfoldActiveScene = 0
+        XCTAssertFalse(fourfoldSceneEdited(document: d))
+        fourfoldCaptureScene(9, in: &d)
+        let s = d.fourfoldScenesResolved[9]!
+        XCTAssertEqual(s.lines[1].steps, 13, "the borrowed lane is saved: it is what sounds"); XCTAssertEqual(s.lines[1].riffOnResolved, true, "…with the row's switch left out: the SOURCE lane's own value")
+        XCTAssertEqual(s.lines[1].riffOutMaskResolved(lane: 1), 0b1000); XCTAssertNil(s.seqBaseFrom); XCTAssertNil(d.fourfoldSeqBaseFrom, "the lane is the captured scene's own now")
+        XCTAssertEqual(d.fourfoldSeqBaseResolved, box.play, "the row's switches stay in force"); XCTAssertFalse(fourfoldSceneEdited(document: d)); XCTAssertEqual(d.euclideousLinesResolved[1].riffOnResolved, false)
+        // an undo step carries the borrowed lane's baseline too
+        var e = sessionWithThree(); fourfoldSeqRowFields(box, bank: bank)!.apply(to: &e); e.fourfoldActiveScene = 0
+        let step = FourfoldSceneStep(document: e, preset: false); XCTAssertEqual(step.baseFrom, box.from)
+        fourfoldLoadScene(1, in: &e); XCTAssertNil(e.fourfoldSeqBaseFrom); step.apply(to: &e); XCTAssertEqual(e.fourfoldSeqBaseFrom, box.from)
+    }
+
     // MARK: undo (test 10's pure half, amendment D4)
 
     /// A step recorded before a row start carries that baseline; a row edit's step that a later row start rewrites takes the later baseline — undoing it then leaves the lanes and the baseline alone.
@@ -213,7 +301,7 @@ final class FourfoldSeqModeTests: XCTestCase {
         // a row edit's step, rewritten by row 2's start
         var edit = FourfoldSceneStep(document: d, preset: false); edit.boxesOnly = true
         var snap = Self.snap(d); snap.sceneStep = edit
-        let landed = fourfoldSeqRowFields(boxes[1]!, scene: d.fourfoldScenesResolved[1]!)
+        let landed = fourfoldSeqRowFields(boxes[1]!, bank: d.fourfoldScenesResolved)!
         let re = snap.withSceneFields(landed)
         XCTAssertNil(re.sceneStep?.base); XCTAssertEqual(re.lines[0].riffOnResolved, true, "the lanes inside the step are the later row's")
         var marked = snap; marked.sceneStep?.boxesOnly = false

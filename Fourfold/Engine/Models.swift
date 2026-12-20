@@ -5466,6 +5466,7 @@ struct PluginState: Codable, Equatable {
     var fourfoldSeqBoxes: FourfoldSeqBoxes? = nil
     var fourfoldSeqOn: Bool? = nil
     var fourfoldSeqJumpWhen: FourfoldSeqJumpWhen? = nil   // SEQ v2 §1.4: BAR | END for pad and skip jumps (nil = BAR)
+    var fourfoldSeqBaseFrom: FourfoldSeqFrom? = nil   // SEQ MODE §6: …and the lane that row start took from another scene (nil = none)
     var fourfoldSeqBase: FourfoldSeqPlay? = nil   // SEQ MODE §5.4: the row overrides the last row start wrote (nil = none in force) — the baseline "edited" and REVERT read; saved, so a session saved mid-row does not reopen "edited"
 
     // MARK: - MULTI-SCENE (2026-07-27) — the scene strip switches activeScene within one document

@@ -14704,3 +14704,19 @@ App tests (`FourfoldScenesUITests`, iPad Pro 11-inch (M5)): 19 of 19, with five 
 **Flagged.** On a 13-inch iPad in portrait the list shows 9.96 (Air) or 10.06 (Pro) rows, so almost no part row shows at its foot (amendment B1 wants one). The lane cards are still in VoiceOver's tree under the editor, and the inspector's PLAY buttons have the same spoken names as the cards'.
 
 **My readings (Paul has not confirmed).** A take's first line drops a playing row's overrides (a take's rows carry none). REC's circle shows "FULL" at 8 pt when the take is full. The FROM button's place is kept empty from the start so nothing moves when it is built. On iOS 15–17 the list is brought to a row at once, even if it is being scrolled.
+
+## 2026-12-20 — SEQ MODE: FROM, the smaller version (a row takes one lane from another scene; dev builds only)
+
+Amendment 1 A6 (D23 a), built last as Paul asked. The full version (the lane's own riff, key and chords) is undecided: nothing was built toward it.
+
+**What changed, as a user sees it (dev builds):** each lane in the row inspector has a FROM button. Tap it, then tap a scene twice (the first tap previews, the second sets): the row then plays that scene's lane in that position, with its own rhythm, stack notes, inputs choice, octaves and outputs, over the row's riff, key and chords. One FROM a row. The row's own scene clears it.
+
+**Engine.** `FourfoldSeqFrom` (lane, slot) on the row, saved as `fromLane` / `fromSlot`. ONE composition for a row's load, the baseline and REVERT: `FourfoldSceneFields.baseline(play, from:, bank:)` — the scene, the source slot's lane over it, the row's overrides over that. The document's `fourfoldSeqBaseFrom` says which lane the last row start took.
+A FROM's preview (`previewTap(slot, from:)`) is the row as it would play, loaded as a scene preview is, with the row's own scene kept as the active one. Nothing new runs on the render thread; with no FROM in use the path is the one already there.
+
+**Also in this landing:** VoiceOver's LENGTH is adjustable, with the actions Halve and Double (§8.2).
+
+**Proven.** Unit: three new FROM tests in `FourfoldSeqModeTests` (15 in all); full suite 3,445 passed, 0 failed. `run.sh --seq`: 164 of 164 (five new: the borrowed lane on the row's first tick, the next row, an emptied source slot). Golden: identical (the ferry's test 27). Release `--alloc`: 105 documents, 0 allocations.
+App tests (`FourfoldScenesUITests`, iPad Pro 11-inch (M5)): 20 of 20, one new (choosing, previewing, setting, undoing and clearing a FROM). The LENGTH VoiceOver edit was made after that run; it is compiled by the builds that followed, not exercised by a test.
+
+**My readings:** in `Docs/ferry-seq-mode-findings.md` ("What was built for FROM").

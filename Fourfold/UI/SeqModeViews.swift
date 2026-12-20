@@ -279,7 +279,13 @@ private struct FourfoldSeqModeInspector: View {
                 Text(sel.map { "\($0.bars)" } ?? "–").font(heavy(M.lengthSize)).foregroundColor(seqText).fixedSize()
                 Text(T.bar).font(medium(M.keySize)).foregroundColor(seqKey).fixedSize()
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityElement(children: .ignore).accessibilityLabel(AX.length).accessibilityValue(sel.map { FourfoldSeqPlayAX.bars($0.bars) } ?? "none").accessibilityIdentifier("seq.editor.bars"), L.value)
+                .accessibilityElement(children: .ignore).accessibilityLabel(AX.length).accessibilityValue(sel.map { FourfoldSeqPlayAX.bars($0.bars) } ?? "none").accessibilityIdentifier("seq.editor.bars")
+                .accessibilityAdjustableAction { d in                                          // §8.2: "Length", adjustable, with the actions "Halve" and "Double"
+                    guard can.edit else { return }
+                    switch d { case .increment: onAction(.barsStep(1, held: false)); case .decrement: onAction(.barsStep(-1, held: false)); @unknown default: break }
+                }
+                .accessibilityAction(named: AX.halve) { if can.edit { onAction(.barsHalve) } }
+                .accessibilityAction(named: AX.double) { if can.edit { onAction(.barsDouble) } }, L.value)
             place(FourfoldSeqRepeatTap(enabled: can.edit, opacity: 1, key: editor.row, id: "seq.editor.plus", label: FourfoldSeqEditorAX.more, fire: { onAction(.barsStep(1, held: $0)) }) { Image(systemName: "plus").font(.system(size: 13, weight: .heavy)) }, L.plus)
             place(word(T.double, id: "seq.editor.double", label: AX.double, enabled: can.edit) { onAction(.barsDouble) }, L.double)
         }
@@ -310,6 +316,7 @@ private struct FourfoldSeqModeInspector: View {
         let colour = laneColours[lane % max(1, laneColours.count)], s = L.strips[lane]
         place(Rectangle().fill(seqControl).accessibilityHidden(true), CGRect(x: s.minX, y: s.minY, width: s.width, height: M.hairline))
         place(RoundedRectangle(cornerRadius: M.railW / 2).fill(colour).accessibilityHidden(true), L.rails[lane])
+        place(FourfoldSeqModeFrom(lane: lane, look: sel, choosing: editor.choosingFrom == lane, enabled: can.lanes) { onAction(.fromTap(lane)) }, L.froms[lane])
         ForEach(0..<2, id: \.self) { second in
             let part = 2 * lane + second, p = sel?.parts[part] ?? FourfoldSeqPartLook()
             let master = masters.indices.contains((p.drum ? 2 : 0) + second) ? masters[(p.drum ? 2 : 0) + second] : true
@@ -365,6 +372,41 @@ private struct FourfoldSeqModePlay: View {
         .accessibilityLabel(AX.play(part: part, drum: look.drum)).accessibilityValue(AX.onOff(on, held: held)).accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("seq.play.\(part + 1)")
         .disabled(!(shown && look.can))
+    }
+}
+/// §6.2: a lane's FROM button — the source's slot map (the row's own scene when the lane has none) over the key FROM. With a FROM set it takes the selected look; while its source is being
+/// chosen it carries a 2 pt ring in text colour, and pulses.
+private struct FourfoldSeqModeFrom: View {
+    let lane: Int
+    let look: FourfoldSeqBoxLook?
+    let choosing: Bool, enabled: Bool
+    let onTap: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        let set = look?.from?.lane == lane, slot = look.map { T.fromSlot($0, lane: lane) }
+        let ink = Color(hex: set ? FourfoldStyle.selectedInk : FourfoldStyle.value), dim = set ? Color(hex: FourfoldStyle.selectedInk).opacity(0.28) : seqMark
+        let shape = RoundedRectangle(cornerRadius: 12)
+        VStack(spacing: 6) {
+            Canvas { ctx, sz in
+                let q: CGFloat = 6, g: CGFloat = 2, side = 4 * q + 3 * g, x0 = (sz.width - side) / 2, y0 = (sz.height - side) / 2
+                for i in 0..<fourfoldSceneCount {
+                    let r = CGRect(x: x0 + CGFloat(i % 4) * (q + g), y: y0 + CGFloat(i / 4) * (q + g), width: q, height: q)
+                    ctx.fill(Path(roundedRect: r, cornerRadius: 1), with: .color(i == slot ? ink : dim))
+                }
+            }
+            .frame(width: 30, height: 30)
+            Text(T.from).font(medium(M.keySize)).foregroundColor(set ? ink.opacity(0.75) : seqKey).fixedSize()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(shape.fill(Color(hex: set ? FourfoldStyle.selectedFill : FourfoldStyle.control)))
+        .overlay(Group { if choosing { shape.strokeBorder(seqText, lineWidth: 2) } })
+        .modifier(FourfoldScenePulse(on: choosing, reduceMotion: reduceMotion))
+        .contentShape(Rectangle())
+        .onTapGesture { if enabled { onTap() } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AX.from(lane: lane)).accessibilityValue(AX.fromValue(look, lane: lane) + (choosing ? ", choosing" : "")).accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("seq.from.\(lane + 1)")
+        .disabled(!enabled)
     }
 }
 /// §3.9: one output token — the emitter token at 36 in its routing looks, a toggle; under it the dot that marks an output the scene routes this part to while the row's mask differs.
@@ -428,12 +470,16 @@ struct FourfoldSeqSceneGrid: View {
             place(HStack(spacing: 6) {
                 Text(T.row).font(medium(GL.keySize)).foregroundColor(ink.opacity(0.7)).fixedSize()
                 Text(T.digits(r)).font(heavy(GL.keySize + 2)).foregroundColor(ink).fixedSize()
+                if let lane = look.from {                                                      // §6.2: choosing a FROM — a 4 × 14 mark in the lane's colour, and "FROM"
+                    RoundedRectangle(cornerRadius: 2).fill(laneColours[lane % max(1, laneColours.count)]).frame(width: 4, height: 14).padding(.leading, 4)
+                    Text(T.from).font(heavy(GL.keySize)).foregroundColor(ink).fixedSize()
+                }
                 Spacer(minLength: 0)
             }
             .padding(.leading, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: GL.pillRadius).fill(Color(hex: FourfoldStyle.selectedFill)))
-            .accessibilityElement(children: .ignore).accessibilityLabel(AX.picker(r)).accessibilityAddTraits(.isHeader).accessibilityIdentifier("seq.grid.bar"), L.bar)
+            .accessibilityElement(children: .ignore).accessibilityLabel(look.from.map { AX.pickerFrom(r, lane: $0) } ?? AX.picker(r)).accessibilityAddTraits(.isHeader).accessibilityIdentifier("seq.grid.bar"), L.bar)
             place(Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundColor(ink)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
                 .onTapGesture { onAction(.deselect) }
@@ -451,7 +497,7 @@ struct FourfoldSeqSceneGrid: View {
     /// §4.2, §4.3: one slot — a tile holding the scene's thumbnail and no number; an empty slot is a dot, and inert.
     @ViewBuilder private func tile(_ i: Int, _ L: FourfoldSeqGridLayout, _ look: FourfoldSeqGridLook) -> some View {
         let slot = scenes.slots[i], active = scenes.active == i, shape = RoundedRectangle(cornerRadius: GL.radius), t = L.tiles[i].size
-        let previewing = look.preview == i, landed = previewing && active && scenes.queued != i
+        let previewing = look.preview == i, landed = previewing && state.previewLanded
         if slot.filled {
             ZStack(alignment: .topLeading) {
                 shape.fill(seqGround)

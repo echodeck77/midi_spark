@@ -1418,3 +1418,5 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - (SEQ MODE) A take played from the SCENES tab with the editor closed: the SEQ label's red dot and the slots' red rings show throughout, and REC on the SEQ tab ends it.
 - (SEQ MODE) 13-inch iPad in portrait: the list shows almost exactly ten rows, so it may not read as scrolling.
 - (SEQ MODE) VoiceOver by ear: rows ("Row 7", "scene 5, 8 bars, then row 8"), the inspector, the PLAY buttons and tokens, the grid; and whether the lane cards under the editor are a nuisance.
+- (SEQ MODE, FROM, 2026-12-20) By ear: a row that takes a lane FROM another scene plays that lane's rhythm, stack and octaves over the row's own riff, key and chords, from the row's first beat; a DRUM lane taken into a MELODIC scene (and the other way round) sounds right; the full version is to be judged against this.
+- (SEQ MODE, FROM) On the iPad: the FROM button reads (the slot map, the selected look when set, the ring and pulse while choosing); the grid's bar with the lane's mark and "FROM"; the first tap previews and the second sets; the cross ends the choosing and keeps the row.
