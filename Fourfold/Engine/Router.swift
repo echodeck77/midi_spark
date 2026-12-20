@@ -966,6 +966,10 @@ final class Router {
     private var euclideousFillDrumHitNow = false   // §2.5: this hit's emit bypasses the per-rank ladder role (forceGhostVel = 100), its vel already NORMAL(dyn); reset with forceGhostVel
     private var euclideousFillGapsCount = [Int](repeating: 0, count: 4)   // §2.3 GAPS: running count of sounding NON-hit slots, per lane, reset per region/bar
     private var euclideousFillGapsBar = [Int](repeating: Int.min, count: 4)
+    // FILL TWO §2.7 (Paul 2026-12-20, decision A): which of a lane's two fills owns the bar now sounding, per lane — so a cell tapped in the OTHER row mid-region
+    // never swaps the fill in flight, and unlighting the sounding fill's own cell rejoins instead of handing the bar over. Fixed 4-entry storage, allocated once,
+    // mutated in place; reset at a transport edge. A lane with one fill decides exactly as the pure `region(bar:)` does (golden-identical).
+    private var euclideousFillOwnerLatches = [EuclideousFillOwnerLatch](repeating: EuclideousFillOwnerLatch(), count: 4)
     // Edge-detect for "this lane just stopped" (ferry §2.5: "lane stopped... end everything
     // immediately") — checked in its OWN unconditional loop (NOT nested inside the per-line dispatch
     // loop's own `enabledResolved`-gated `where` clause, which structurally never executes once a lane is
@@ -2690,7 +2694,8 @@ final class Router {
             segGuard += 1
             let barN = Int((segStart / L + 1e-9).rounded(.down))
             let barLineNext = Double(barN + 1) * L
-            let region = fill.region(bar: barN)
+            let latchLane = min(max(0, lineIndex), 3)
+            let region = fill.region(bar: barN, at: segStart, latch: &euclideousFillOwnerLatches[latchLane])   // FILL TWO §2.2 whose bar it is, §2.7 held for the bar once its region begins
             let inFill = region.map { segStart >= $0.F - 1e-9 && segStart < $0.E - 1e-9 } ?? false
             var run = EuclideousRateRun()
             var j0: Int64 = 0, N = 0
@@ -2767,7 +2772,7 @@ final class Router {
                     euclideousFillNotesNow = 0; euclideousFillSlotOddNow = false; euclideousFillBarNow = Int.min   // FILL TAB V2: neutral on the ×1 rejoin segments
                     // §2.6 LAND: the first ×1 step at/after a LAND region's end E (= the bar start b·L of the bar after it) lands with vel ×1.3 + gate ×2, and (part b) STRIKES even on a rest — a definite landing note. A per-slot test (no carried state) so it fires on the right slot whatever window it lands in; off ⇒ byte-identical.
                     let b = Int((hostBeat / L + 1e-9).rounded(.down))
-                    let landHere = (fill.region(bar: b - 1)?.land ?? false) && hostBeat - Double(b) * L >= -1e-9 && hostBeat - Double(b) * L < sub - 1e-9
+                    let landHere = (fill.regionPlayed(bar: b - 1, latch: euclideousFillOwnerLatches[latchLane])?.land ?? false) && hostBeat - Double(b) * L >= -1e-9 && hostBeat - Double(b) * L < sub - 1e-9
                     // FILL POOL §2.6 (Paul 2026-12-12, "pattern only"): on a DRUM lane LAND adds the lane's LAND note on this step and leaves the lane's own
                     // drum alone — no forced strike on a rest, no ×1.3, no gate ×2 (DRUM PRODUCE strikes the LAND note; the per-hit block opens for it
                     // on a rest step). A MELODIC lane's LAND is as built (`fill.isDrum` false ⇒ byte-identical).
@@ -3020,6 +3025,7 @@ final class Router {
             for i in euclideousHoldLatchPrevHeld.indices { euclideousHoldLatchPrevHeld[i] = false }   // no re-allocation on the render thread — mutate in place, matching every sibling reset above
             lockPrevValid = false; for i in 0..<4 { lockOverrideActive[i] = false }   // LANE LOCK: a fresh play starts at L (the page has applied it) — no override, and the first window may sit on a line
             answerResetRun()   // ANSWER: a run starts at unit 0, phase A, with no lane trading yet
+            for i in 0..<4 { euclideousFillOwnerLatches[i].reset() }   // FILL TWO §2.7: a fresh play decides every bar's fill from the host position alone (§2.2)
             wasPlaying = playing
             // LISTEN REBUILT (ECHO, §4.2): a fresh play/stop drops every lane's captured strikes — no
             // stale cycle from a previous run bleeds into the next one. Mirrors every sibling reset above

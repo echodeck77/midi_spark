@@ -540,7 +540,7 @@ extension Host {
         guard AllocWatch.install() else { fputs("ALLOC UNAVAILABLE: no malloc_logger symbol in this process\n", stderr); exit(2) }
         // the factory presets all read the KEY source, so the other note sources (CHORDS, MIDI IN with the held chord, MIDI IN + HOLD, + LATCH) are audited on the default document too
         let sourceRuns = ["(default) SCENES", "(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY",
-                          "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL"]
+                          "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL", "(default) FILL TWO", "(default) DRUM FILL TWO"]
         var names = ["(default)"]; names += au.factoryPresetNames(); names += sourceRuns
         var totalAllocs = 0, totalFrees = 0, dirty = 0
         func step(_ i: Int) {
@@ -638,6 +638,28 @@ extension Host {
                             ls[i].fillPoolSource = [.kit, .drum, .kit, .drum]; ls[i].fillPoolLit = [true, i != 1, true, i != 2]
                             ls[i].fillLand = true; ls[i].fillLandSource = i % 2 == 0 ? .kit : .drum
                             ls[i].fillSwell = Int8(i - 1); ls[i].fillRoll = UInt8(i); ls[i].fillSpeed = [1, 3, 4, 1][i]; ls[i].fillCurve = i == 3 ? .rush : .steady; ls[i].fillBreak = i == 2
+                        }
+                        $0.euclideousLines = ls
+                    }
+                }
+                if name.contains("FILL TWO") {   // FILL TWO (2026-12-20, §1.11 / test 16): every lane with BOTH fills — bars lit in row 1 only, row 2 only and both (so the cycle alternates them), each fill with its own speed, length, ORDER, HITS, NOTES, RANKS, SWELL, ROLL, CHANCE, BREAK and LAND; the DRUM document adds per-fill lit slots and drum ORDER over the shared pool
+                    let drum = name.contains("DRUM FILL TWO")
+                    au.editDocument {
+                        var ls = drum ? euclideousSetSessionMode($0.euclideousLinesResolved, drum: true) : $0.euclideousLinesResolved
+                        for i in 0..<4 {
+                            ls[i].pulses = [3, 5, 4, 7][i]; ls[i].steps = [8, 8, 7, 12][i]; ls[i].riffOn = true
+                            if drum { ls[i].notesOn = true; ls[i].swapOn = true; ls[i].fillPoolSource = [.kit, .drum, .kit, .drum]; ls[i].fillLandSource = i % 2 == 0 ? .kit : .drum }
+                            ls[i].fillOn = true; ls[i].fillLoop = [4, 8, 4, 16][i]
+                            ls[i].fillBars = (0..<16).map { $0 % 4 == 1 || $0 % 4 == 3 }
+                            ls[i].fillSpeed = [3, 4, 1, 0][i]; ls[i].fillLength = UInt8(i % 3); ls[i].fillOrder = [.rev, .bounce, .shuffle, .stutter][i]; ls[i].fillHits = [.all, .build, .keep, .flip][i]
+                            ls[i].fillNotes = [.riff, .flat, .pedal, .chord][i]; ls[i].fillRanks = Int8(i * 2 - 3); ls[i].fillSwell = Int8(i - 1); ls[i].fillRoll = UInt8(i); ls[i].fillChance = [100, 75, 50, 25][i]
+                            ls[i].fillBreak = i == 2; ls[i].fillLand = i % 2 == 0; ls[i].fillDrumOrder = [.run, .alt, .gaps, .shuffle][i]; ls[i].fillPoolLit = [true, i != 1, true, i != 2]
+                            ls[i].fillCreate2()
+                            ls[i].fill2!.fillBars = (0..<16).map { $0 % 4 == 2 || $0 % 4 == 3 }
+                            ls[i].fill2!.fillSpeed = [4, 1, 3, 4][i]; ls[i].fill2!.fillLength = UInt8((i + 1) % 3); ls[i].fill2!.fillOrder = [.shuffle, .fwd, .rev, .bounce][i]; ls[i].fill2!.fillHits = [.flip, .all, .build, .all][i]
+                            ls[i].fill2!.fillNotes = [.oct, .chord, .riff, .flat][i]; ls[i].fill2!.fillRanks = Int8(3 - i * 2); ls[i].fill2!.fillSwell = Int8(1 - i); ls[i].fill2!.fillRoll = UInt8(3 - i); ls[i].fill2!.fillChance = [50, 100, 25, 75][i]
+                            ls[i].fill2!.fillCurve = i == 1 ? .rush : .steady; ls[i].fill2!.fillBreak = i == 0; ls[i].fill2!.fillLand = i % 2 == 1
+                            ls[i].fill2!.fillDrumOrder = [.shuffle, .stutter, .run, .alt][i]; ls[i].fill2!.fillPoolLit = [i != 0, true, i != 3, true]
                         }
                         $0.euclideousLines = ls
                     }

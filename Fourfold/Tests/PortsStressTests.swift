@@ -289,6 +289,32 @@ final class PortsStressTests: XCTestCase {
         st.gateGrid = (0..<8).map { _ in UInt8.random(in: 1...4, using: &g) }
         st.minNoteMs = Int.random(in: 1...50, using: &g)
     }
+    /// FILL TWO ferry (2026-12-20): one fill's bars and settings at random — most bars lit, so a session's short windows (and its seeks, negative beats included) usually land inside a region.
+    private func rFill(_ g: inout SM64) -> EuclideousFill2 {
+        var f = EuclideousFill2()
+        f.fillBars = (0..<16).map { _ in Int.random(in: 0...3, using: &g) != 0 }
+        f.fillSpeed = UInt8(Int.random(in: 0...4, using: &g)); f.fillLength = UInt8(Int.random(in: 0...2, using: &g))
+        f.fillCurve = Bool.random(using: &g) ? .rush : .steady; f.fillOrder = EuclideousFillOrder.allCases.randomElement(using: &g)!
+        f.fillHits = EuclideousFillHits.allCases.randomElement(using: &g)!; f.fillNotes = EuclideousFillNotes.allCases.randomElement(using: &g)!
+        f.fillRanks = Int8(Int.random(in: -7...7, using: &g)); f.fillShape = Bool.random(using: &g) ? .arch : .climb; f.fillSwell = Int8(Int.random(in: -3...3, using: &g))
+        f.fillRoll = UInt8(Int.random(in: 0...4, using: &g)); f.fillChance = [25, 50, 75, 100, 100].randomElement(using: &g)!
+        f.fillBreak = Int.random(in: 0...3, using: &g) == 0; f.fillLand = Bool.random(using: &g)
+        f.fillDrumOrder = EuclideousFillDrumOrder.allCases.randomElement(using: &g)!; f.fillPoolLit = (0..<4).map { _ in Bool.random(using: &g) }
+        return f
+    }
+    /// Both fills of every lane, the shared loop and the FILL switch. `off` makes the same draws and stores nothing (the "really changes the wire" comparison).
+    private func refill(_ st: inout PluginState, _ g: inout SM64, off: Bool) {
+        var ls = st.euclideousLines ?? []
+        for i in ls.indices {
+            let one = rFill(&g), two = rFill(&g)
+            let loop = UInt8([4, 8, 16].randomElement(using: &g)!), on = Int.random(in: 0...7, using: &g) != 0, second = Int.random(in: 0...4, using: &g) != 0
+            if off { continue }
+            ls[i].fill2 = one; ls[i] = ls[i].fillProjected(2)   // fill 1's built fields take the first draw…
+            ls[i].fill2 = second ? two : nil                    // …and the block the second (sometimes none at all)
+            ls[i].fillOn = on; ls[i].fillLoop = loop
+        }
+        st.euclideousLines = ls
+    }
     private func rMutes(_ g: inout SM64, off: Bool = false) -> EuclideousOutputMutes? {
         if off { return nil }
         var m = EuclideousOutputMutes()
@@ -409,7 +435,7 @@ final class PortsStressTests: XCTestCase {
     private func rollAnalysis(_ e: TaggedEmitter, _ rolls: [NoteRollRecord], _ params: [(beat: Double, ts: Double)], _ tempos: [Double], sr: Double, seed: UInt64) -> String? {
         var fed: [String: Int] = [:]
         for r in rolls {
-            if r.part > 7 || r.pitch > 127 || r.flags & 0xC0 != 0 || r.rank > 8 { return "seed \(seed): a malformed roll record \(r)" }
+            if r.part > 7 || r.pitch > 127 || r.flags & 0xC0 != 0 || r.rank > rollRankCap { return "seed \(seed): a malformed roll record \(r)" }
             rollRecordsSeen += 1
             if r.isEnd { continue }
             if r.rank == 0 { rollUnranked += 1; rollUnrankedSeeds.append("seed \(seed) part \(r.part) pitch \(r.pitch) beat \(r.onBeat) flags \(r.flags)") }   // MIX ROWS: a strike that names no pool rank (reported by the rank test; the pool is never empty while a lane strikes)
@@ -444,9 +470,12 @@ final class PortsStressTests: XCTestCase {
     /// Drive one seeded session: many windows with mid-stream mutation, return a failure message or nil.
     /// Coverage for the roll-feed check (CARD BACKS §13 test 9): records seen, of them routed nowhere, and the notes the wire carried that the feed named.
     private var rollRecordsSeen = 0, rollSilentSeen = 0, rollWireChecked = 0, rollUnranked = 0
+    /// A roll record names the pool rank 1…8 — except inside a FILL, whose RANKS climb (±7) and CHORD voices (+2, +4) have always been fed as the climbed rank (found by the FILL TWO fuzz, 2026-12-20; older than it).
+    private var rollRankCap: UInt8 = 8
     private var rollUnrankedSeeds: [String] = []
-    private func runSession(seed: UInt64, windows: Int, rawGates: Bool = false, emitters: Bool = false, poly: Bool = false, polyModeOff: Bool = false, canon: Bool = false, canonOff: Bool = false, octaves: Bool = false, octavesOff: Bool = false, answer: Bool = false, answerOff: Bool = false, pool poolFeature: Bool = false, poolOff: Bool = false, mutes: Bool = false, mutesOff: Bool = false, gates: Bool = false) -> String? {
+    private func runSession(seed: UInt64, windows: Int, rawGates: Bool = false, emitters: Bool = false, poly: Bool = false, polyModeOff: Bool = false, canon: Bool = false, canonOff: Bool = false, octaves: Bool = false, octavesOff: Bool = false, answer: Bool = false, answerOff: Bool = false, pool poolFeature: Bool = false, poolOff: Bool = false, mutes: Bool = false, mutesOff: Bool = false, gates: Bool = false, fills: Bool = false, fillsOff: Bool = false) -> String? {
         var g = SM64(seed)
+        rollRankCap = fills ? 8 + 7 + 4 : 8
         var an = SM64(seed ^ 0xA25E_3E40_0000)     // ANSWER ferry: the rows, CYCLE flags, TRADE and EACH / UNIT draw from their OWN stream, so every pinned fingerprint (no ANSWER fields) stays exactly what it was
         var q = SM64(seed ^ 0x0F01_7A11_0000)      // POLY RIFF ferry: the POLY riff draws from its OWN stream too, so the pinned fingerprints (MONO) stay exactly what they were
         var x = SM64(seed ^ 0xE317_A7C4_0000)     // RATCH tab ferry: the emitter ratchets draw from their OWN stream too
@@ -454,6 +483,7 @@ final class PortsStressTests: XCTestCase {
         var oc = SM64(seed ^ 0x0C7A_5E00_0000)     // MIDI IN OCTAVES / ROOT ferry: the OCTAVES choice and the MODE (ADD / REPLACE / ROOT) draw from their OWN stream, so every pinned fingerprint (KEEP, the document's own mode) stays exactly what it was
         var pl = SM64(seed ^ 0x0900_1500_7A11)     // POOL ferry: the per-lane sources and MIDI modes draw from their OWN stream, so every pinned fingerprint (no POOL fields) stays exactly what it was
         var mu = SM64(seed ^ 0x4D17_E000_0003)     // MUTE TAB ferry: the per-output mutes draw from their OWN stream, so every pinned fingerprint (no output mutes) stays exactly what it was
+        var fl = SM64(seed ^ 0xF177_2000_0002)     // FILL TWO ferry: both fills of every lane draw from their OWN stream, so every pinned fingerprint (no fill) stays exactly what it was
         var gw = SM64(seed ^ 0x6A7E_7AB0_0001)     // GATE TAB ferry: the gate walks, SHORT / LONG (NEXT included), grid and MIN NOTE draw from their OWN stream, so every pinned fingerprint stays exactly what it was
         let router = Router()
         var rolls: [NoteRollRecord] = [], winParams: [(beat: Double, ts: Double)] = []
@@ -468,6 +498,7 @@ final class PortsStressTests: XCTestCase {
         if poolFeature { repool(&st, &pl, off: poolOff) }
         if mutes { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff) }
         if gates { regate(&st, &gw) }
+        if fills { refill(&st, &fl, off: fillsOff) }
         var box = SnapshotBuilder.build(from: st, chordDelay: true)
         let sr = 48_000.0
         var tempo = Double([90, 120, 140].randomElement(using: &g)!)
@@ -482,7 +513,8 @@ final class PortsStressTests: XCTestCase {
         for w in 0..<windows {
             e.win = w
             // mutate the document / transport between windows
-            if Int.random(in: 0...3, using: &g) == 0 { (st, _) = rDoc(&g, rawGates: rawGates); if emitters { st.euclideousEmitterRatchets = rEmitters(&x) }; if poly { repoly(&st, &q, modeOff: polyModeOff) }; if canon { recanon(&st, &kc, off: canonOff) }; if octaves { reoctaves(&st, &oc, off: octavesOff) }; if answer { reanswer(&st, &an, off: answerOff) }; if mutes { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff) }; box = SnapshotBuilder.build(from: st, chordDelay: true) }   // whole new doc
+            if Int.random(in: 0...3, using: &g) == 0 { (st, _) = rDoc(&g, rawGates: rawGates); if emitters { st.euclideousEmitterRatchets = rEmitters(&x) }; if poly { repoly(&st, &q, modeOff: polyModeOff) }; if canon { recanon(&st, &kc, off: canonOff) }; if octaves { reoctaves(&st, &oc, off: octavesOff) }; if answer { reanswer(&st, &an, off: answerOff) }; if mutes { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff) }; if fills { refill(&st, &fl, off: fillsOff) }; box = SnapshotBuilder.build(from: st, chordDelay: true) }   // whole new doc
+            if fills, fl.next() % 3 == 0 { refill(&st, &fl, off: fillsOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // FILL TWO: bars lit and unlit in either row, and any setting of either fill, edited while a region sounds
             if emitters, x.next() % 3 == 0 { st.euclideousEmitterRatchets = rEmitters(&x); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // RATCH tab ferry: a toggle / value dragged while notes (and deferred strikes) sound
             if canon, kc.next() % 3 == 0 { recanon(&st, &kc, off: canonOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // CHORD CANON: a DELAY / SLIP / UNIT edited while notes sound
             if octaves, oc.next() % 3 == 0 { reoctaves(&st, &oc, off: octavesOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }
@@ -714,6 +746,27 @@ final class PortsStressTests: XCTestCase {
     }
     func testGateWalkSessionsWithOutputMutesAndRatchets() {
         for s in 1...150 { if let msg = runSession(seed: UInt64(s) &+ 1_310_000, windows: 24, emitters: true, mutes: true, gates: true) { XCTFail(msg); return } }
+    }
+    // FILL TWO ferry (2026-12-20): both fills of every lane drawn at random AND edited mid-region (cells in either row, any setting, FILL off), with seeks,
+    // negative beats, transport edges, solos and mode flips on top of the full random document: nothing strands, no orphan off, right channel, ALL = union.
+    func testFillTwoSessionsHoldEveryInvariant() {
+        for s in 1...300 { if let msg = runSession(seed: UInt64(s) &+ 1_400_000, windows: 24, fills: true) { XCTFail(msg); return } }
+    }
+    func testFillTwoSessionsAtGate100() {
+        for s in 1...200 { if let msg = runSession(seed: UInt64(s) &+ 1_410_000, windows: 24, rawGates: true, fills: true) { XCTFail(msg); return } }
+    }
+    func testFillTwoSessionsWithRatchetsMutesAndGateWalks() {
+        for s in 1...150 { if let msg = runSession(seed: UInt64(s) &+ 1_420_000, windows: 24, emitters: true, mutes: true, gates: true, fills: true) { XCTFail(msg); return } }
+    }
+    func testFillTwoSessionsReallyChangeTheNotesOnTheWire() {
+        var differing = 0, total = 0
+        for s in 1...120 {
+            let seed = UInt64(s) &+ 1_430_000
+            XCTAssertNil(runSession(seed: seed, windows: 24, fills: true)); let on = lastSessionHash
+            XCTAssertNil(runSession(seed: seed, windows: 24, fills: true, fillsOff: true)); let off = lastSessionHash
+            total += 1; if on != off { differing += 1 }
+        }
+        XCTAssertGreaterThan(differing, total / 6, "only \(differing) of \(total) sessions sounded different with the fills on — the fills are not reaching the wire")   // 31 of 120 when written: a session is 24 short windows, and many land outside any region
     }
     func testOutputMuteSessionsHoldEveryInvariant() {
         for s in 1...300 { if let msg = runSession(seed: UInt64(s) &+ 1_200_000, windows: 24, mutes: true) { XCTFail(msg); return } }

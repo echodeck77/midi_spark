@@ -236,6 +236,10 @@ func euclideousFillCount(_ r: EuclideousFillRegion, origin o: Double, sub: Doubl
 @inline(__always) func euclideousFillRushX(_ r: EuclideousFillRegion, yLaneBeats y: Double) -> Double {
     guard r.D > 0 else { return 0 }
     if abs(r.m - 1) < 1e-12 { return y / r.D }
+    // A SLOWING rush (m < 1, SPEED ×½): past the region's own span D·(1+m)/2 the curve's root stops existing (the square root goes negative ⇒ NaN — a slot
+    // one past the last then had no host beat, the fill loop never saw it reach the region's end, and the NaN crashed the render thread; found by the FILL
+    // fuzz 2026-12-20). Beyond the span the position runs on at the end rate m: ≥ 1, rising, finite. Inside the span — and for every m ≥ 1 — nothing changes.
+    if r.m < 1, r.m > 0 { let span = r.D * (1 + r.m) / 2; if y > span { return 1 + (y - span) / (r.D * r.m) } }
     return (-1 + (1 + 2 * (r.m - 1) * (y / r.D)).squareRoot()) / (r.m - 1)
 }
 
@@ -268,7 +272,7 @@ func euclideousFillSourceStep(_ r: EuclideousFillRegion, origin o: Double, sub: 
     case .fwd:     i = k
     case .rev:     i = N - 1 - k
     case .bounce:  let h = (N + 1) / 2; i = k < h ? k : (N - 1 - k)   // out then back: 0…h−1, then N−1−k
-    case .shuffle: i = (shuffle != nil && k < shuffle!.count) ? shuffle![k] : k
+    case .shuffle: i = (shuffle != nil && k >= 0 && k < shuffle!.count) ? shuffle![k] : k   // k < 0: a region at a NEGATIVE host beat (a host count-in) seeds slots before its first — reading the scratch at −1 crashed the render thread (found by the FILL fuzz 2026-12-20)
     case .stutter: i = 0                                              // FILL TAB V2 §2.1: every slot plays the region's first forward step
     }
     return j0 + Int64(max(0, min(N - 1, i)))

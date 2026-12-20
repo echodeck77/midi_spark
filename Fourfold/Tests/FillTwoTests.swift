@@ -292,3 +292,65 @@ final class FillTwoTests: XCTestCase {
         XCTAssertNil(PluginState.makeInit().euclideousLinesResolved[2].fill2)
     }
 }
+
+/// Two crashes of the FILL engine as it stood before FILL TWO, found on 2026-12-20 by the first fuzz to draw fills at all (`PortsStressTests.testFillTwo…`). Both took the render thread down.
+final class FillCrashRegressionTests: XCTestCase {
+    private func region(_ l: EuclidLine, bar: Int) -> EuclideousFillRegion? { EuclideousFillPlan(line: l, originBeat: 0, beatsPerBar: 4, sub: 0.5).region(bar: bar) }
+    private func lane(speed: UInt8, order: EuclideousFillOrder, rush: Bool, length: UInt8 = 0) -> EuclidLine {
+        var l = EuclidLine(target: 0, pulses: 8, steps: 8, useRiff: true, riffOn: true, sourceMode: .midi)
+        l.fillOn = true; l.fillBars = [Bool](repeating: true, count: 16); l.fillSpeed = speed; l.fillLength = length; l.fillOrder = order; l.fillCurve = rush ? .rush : .steady; l.fillHits = .all
+        return l
+    }
+    /// ORDER SHUFFLE read its scratch at a negative index when a region sat at a negative host beat (a host count-in), where the loop seeds slots before the region's first.
+    func testAShuffledSlotBeforeTheRegionsFirstDoesNotReadOutsideTheScratch() throws {
+        let rg = try XCTUnwrap(region(lane(speed: 3, order: .shuffle, rush: false), bar: -4))
+        var scratch = [Int](repeating: 0, count: euclideousFillReverseCap)
+        let N = euclideousFillCount(rg, origin: 0, sub: 0.5)
+        euclideousFillShuffle(lane: 0, bar: -4, count: N, into: &scratch)
+        let j0 = euclideousFillFirstStep(rg, origin: 0, sub: 0.5)
+        for k in [-9, -1, 0, N - 1, N, N + 40, 500] {
+            let step = euclideousFillSourceStep(rg, origin: 0, sub: 0.5, count: N, slot: k, shuffle: scratch)
+            XCTAssertTrue(step >= j0 && step < j0 + Int64(N), "slot \(k) plays a step of the region")
+        }
+    }
+    /// RUSH with SPEED ×½ slows down: past the region's own span the curve has no root, and the slot one past the last came back NaN — the loop never saw the region end.
+    func testASlowingRushHasAFiniteRisingHostBeatPastItsLastSlot() throws {
+        for length in [UInt8(0), 1, 2] {
+            for sub in [0.125, 0.25, 0.5, 1.0, 2.0, 3.0] {
+                var l = lane(speed: 0, order: .fwd, rush: true, length: length)
+                l.fillSpeed = 0
+                let rg = try XCTUnwrap(EuclideousFillPlan(line: l, originBeat: 0, beatsPerBar: 4, sub: sub).region(bar: 1))
+                let N = euclideousFillCount(rg, origin: 0, sub: sub)
+                var last = -Double.infinity
+                for k in 0...(N + 6) {
+                    let t = euclideousFillSlotHostBeat(rg, origin: 0, sub: sub, slot: k)
+                    XCTAssertTrue(t.isFinite, "length \(length) sub \(sub) slot \(k) of \(N)"); XCTAssertGreaterThan(t, last); last = t
+                    if k >= N { XCTAssertGreaterThanOrEqual(t, rg.E - 1e-9, "a slot past the last is at or past the region's end") }
+                    XCTAssertTrue(euclideousFillStepHostLength(rg, origin: 0, sub: sub, slot: k).isFinite)
+                }
+            }
+        }
+    }
+    /// …and through the Router: neither document may crash, at a negative host position or a positive one.
+    func testNeitherCrashesTheRouter() {
+        for l in [lane(speed: 3, order: .shuffle, rush: false), lane(speed: 0, order: .fwd, rush: true, length: 2), lane(speed: 0, order: .shuffle, rush: true)] {
+            var line = l; line.rate = .r1_8; line.gate = 0.5; line.velocityAbsolute = 90; line.litNotes = 0; line.notesOn = false
+            var c = Machine(machineID: "gold", type: .euclid)
+            c.paramsA.euclideousRiff = EuclideousRiff(steps: 8, ranks: [1, 2, 3, 4, 5, 6, 7, 8])
+            c.paramsA.euclidLines = [line] + (1..<4).map { _ in EuclidLine(enabled: false) }
+            var sc = SceneState.empty(); sc.stepRate = .r1_8; sc.cells[0][Snap.euclideousRow] = Cell(machineID: "gold", buses: [.a])
+            var st = PluginState(machines: machineIDs.map { $0 == "gold" ? c : Machine(machineID: $0, type: .arp) }, scenes: [sc])
+            st.euclideousNoteSource = .midi
+            let box = SnapshotBuilder.build(from: st)
+            final class Sink: MIDIEmitter { var n = 0; func emit(sampleTime: Int64, cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) { n += 1 } }
+            let e = Sink(); let router = Router(); var diag = KernelDiag(); let np = NotePool(); np.noteOn(60, velocity: 100, channel: 0)
+            var ts = -16.0 * 24_000
+            while ts < 16.0 * 24_000 {
+                router.process(box: box, pool: np, playing: true, beatPos: ts / 24_000, tempo: 120, sampleRate: 48_000, timestampSample: ts, frameCount: 512, forceColumn: 0, out: e, diag: &diag)
+                ts += 512
+            }
+            router.process(box: box, pool: np, playing: false, beatPos: ts / 24_000, tempo: 120, sampleRate: 48_000, timestampSample: ts, frameCount: 512, out: e, diag: &diag)
+            XCTAssertGreaterThan(e.n, 0)
+        }
+    }
+}
