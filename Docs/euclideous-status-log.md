@@ -14622,3 +14622,7 @@ different with the fills stored). `run.sh --golden`: 139 lines and the 132 event
 
 **Not yet:** the roll row's second row, the 1 / 2 labels, the controls on the shown fill, VoiceOver (steps 4–6). Until then nothing in the page
 can create or light fill 2, so this landing is inaudible except for the two crash fixes.
+
+## 2026-12-20 — SEQ MODE ferry: reviewed, reply written (docs only)
+
+Paul pasted the SEQ MODE ferry (a scrolling row list and a row inspector over the lanes, SCENES in the riff panel's place, per-row PLAY and output overrides, FROM). Saved verbatim as `Docs/ferry-seq-mode.md`; the reply for Claude desktop is `Docs/ferry-seq-mode-reply.md`. Nothing built. Found while reading the code: the switch D1 calls "the lane's PLAY" is the MIX panel's lane PLAY (`enabled`), not the lane cards' PLAY RIFF / PLAY STACK, which are scene fields; the consolidated ferry and the amendment 1 reply carry a correction. Six DECISIONs (D18–D23) are in `Docs/pending-tasks.md`.

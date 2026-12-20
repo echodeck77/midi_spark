@@ -12,6 +12,8 @@ A rule marked **(reading)** is Claude Code's, not yet confirmed by Paul.
 
 **Review, 20 Dec 2026 (after landing):** an adversarial review found and fixed faults in undo around previews and takes, END and HOLD when the playing row is cut short, and several looks; see the status log. Four readings came out of it: arming REC releases HOLD; a take ended by a stop leaves the scene sounding in place; REC is dimmed while a preview shows or its copy is on its way back; and a take, or BUILD, plus its first load can be two undo steps (D15).
 
+**Correction, 20 Dec 2026:** the summary and 1.5 say lanes are muted "from their own lane cards". The switch 1.5 means is the lane PLAY on the MIX panel (`enabled`), the only one kept through a load. The lane cards carry PLAY RIFF and PLAY STACK, which are scene fields: every row start rewrites them. The SEQ MODE ferry (`Docs/ferry-seq-mode.md`, §5) replaces 1.5; see `Docs/ferry-seq-mode-reply.md`.
+
 **As built, one rule here changed:** §3.2 and ferry 2 had undo and redo dimmed whenever the picker is open. A row is selected most of the time in the editor, so they are dimmed only while a preview shows or REC is armed.
 
 ## Summary

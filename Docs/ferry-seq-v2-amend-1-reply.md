@@ -23,6 +23,8 @@ Yes. A lane muted from its lane card stays muted when the next row loads.
 - Unlike the ferry's 1.4 it is saved with the session, is an undo step, and is already a host parameter ("Lane n Play").
 - The now tile's lane quarter will be dimmed while its lane's PLAY is off.
 
+**Correction, 20 Dec 2026:** this holds for the lane PLAY on the MIX panel only. The lane cards' own buttons are PLAY RIFF and PLAY STACK, which are scene fields and are rewritten by every row start. See `Docs/ferry-seq-mode-reply.md`.
+
 ## 2. Where the amendment disagrees with a decision (the decision wins)
 
 | Amendment | Decision | What gets built |
