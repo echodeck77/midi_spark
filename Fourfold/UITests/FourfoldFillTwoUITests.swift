@@ -169,6 +169,16 @@ final class FourfoldFillTwoUITests: XCTestCase {
         XCTAssertTrue(el("Edit fill 2").isSelected); XCTAssertFalse(el("Edit fill 1").isSelected)
         shot("fill-two-light-2-editing-fill-2")
         el("Edit fill 1").tap(); XCTAssertTrue(el("Edit fill 1").isSelected)
+        // AMENDMENT 1 §5.3: the order the accessibility tree lists lane 1's roll row in (recorded; VoiceOver by ear is owed to the device)
+        let all = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Fill' OR label BEGINSWITH 'Edit fill'")).allElementsBoundByIndex.map { $0.label }
+        let order = all.prefix(40).joined(separator: " | ")
+        print("FILLTWO-AXORDER \(order)")
+        let note = XCTAttachment(string: order); note.name = "fill-two-ax-order"; note.lifetime = .keepAlways; add(note)
+        func at(_ prefix: String) -> Int { all.firstIndex { $0.hasPrefix(prefix) } ?? -1 }
+        let want = ["Edit fill 1", "Fill 1, bar 1,", "Fill 1, bar 8,", "Edit fill 2", "Fill 2, bar 1,", "Fill 2, bar 8,", "Fill, o", "Fill loop,", "Fill 1 speed,"]
+        let places = want.map(at)
+        XCTAssertFalse(places.contains(-1), "every roll-row element is in the tree: \(places)")
+        XCTAssertEqual(places, places.sorted(), "tab 1, row 1's cells, tab 2, row 2's cells, FILL, LOOP, then the control rows — \(zip(want, places).map { "\($0) @\($1)" })")
     }
 
     /// Playing (the demo's held chord and transport), in portrait: both rows with their predicted notes, a bar that alternates, the playhead and the progress line.

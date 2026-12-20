@@ -5811,7 +5811,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
             ForEach(0..<controls.count, id: \.self) { controls[$0] }
         }
-        .frame(width: box.width, height: box.height, alignment: .topLeading))
+        .frame(width: box.width, height: box.height, alignment: .topLeading)
+        .accessibilityElement(children: .contain))   // AMENDMENT 1 §5.3: one container, so the roll row's sort priorities order it against this tab's controls only
     }
     private enum FillV2Part { case cells, controls }
     private func fillV2Content(idx: Int, line: EuclidLine, accent: Color, box: CGSize, L: EuclideousFillTabV2Layout, loop: Int, date: Date,
@@ -5910,11 +5911,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func fillV2Layers(idx: Int, line: EuclidLine, accent: Color, L: EuclideousFillTabV2Layout, loop: Int, cycleStart: Int,
                               barNow: Int?, beat: Double?, prog: Double, entry: EuclideousFillV2RollMemo.Entry, bpb: Double, part: FillV2Part) -> [AnyView] {
         func pos(_ r: CGRect, _ v: AnyView) -> AnyView { AnyView(v.frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)) }
+        func ax(_ e: EuclideousFillTwoAXElement, _ v: AnyView) -> AnyView { AnyView(v.accessibilitySortPriority(euclideousFillTwoAXPriority(e))) }   // AMENDMENT 1 §5.3: VoiceOver's order
         let fillOn = line.fillOnResolved
         let shownFill = fillEditOf(idx)   // FILL TWO §5.4: every control's spoken label is prefixed by the fill it shows
         var layers: [AnyView] = []
         // AMENDMENT 1 §3.1: FILL — the top of the right column (PLAY RIFF's lamp + "FILL", in one line)
-        if part == .controls { layers.append(pos(L.fillTile, fillV2FillTile(on: fillOn, accent: accent, size: L.fillTile.size, idx: idx))) }
+        if part == .controls { layers.append(pos(L.fillTile, ax(.fill, fillV2FillTile(on: fillOn, accent: accent, size: L.fillTile.size, idx: idx)))) }
         // FILL TWO §3.4–§3.8: two rows of cells (row 1 = fill 1, row 2 = fill 2), the number strip between them; AMENDMENT 1 §2: the row tabs and the edited row's frame
         if part == .cells {
             let (a1, a2) = fillTwoArmed(line)
@@ -5922,7 +5924,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             var soundingFill = 0
             // §2.5 the frame behind the edited row — first, so the tab, the cells and the number strip draw over it; it moves with `fillEdit` at once
             if shownFill - 1 < L.rowFrames.count { let r = L.rowFrames[shownFill - 1]; layers.append(pos(r, AnyView(EuclideousFillTwoRowFrameView(size: r.size).equatable()))) }
-            for i in 0..<min(loop, L.cells.count, L.cells2.count, L.chips.count) {
+            // AMENDMENT 1 §5.3: the layers are appended in VoiceOver's order — tab 1, row 1's cells, tab 2, row 2's cells — so the view tree and the sort
+            // priorities agree; the number chips (hidden from VoiceOver) come last. Nothing here overlaps but the frame, which is first.
+            let n = min(loop, L.cells.count, L.cells2.count, L.chips.count)
+            var rowLayers: [[AnyView]] = [[], []], chipLayers: [AnyView] = []
+            for i in 0..<n {
                 let bar = cycleStart + i
                 let owner = euclideousFillOwner(bar: bar, loop: loop, armed1: a1, armed2: a2)
                 let current = barNow == bar
@@ -5934,27 +5940,29 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     let sounding = state == .mine && current && fillOn && !rb.skipped && (beat.map { $0 >= rb.regionLo - 1e-9 && $0 < rb.regionHi && rb.regionHi > rb.regionLo } ?? false)
                     if sounding { soundingFill = f }
                     let cell = f == 1 ? L.cells[i] : L.cells2[i], hit = f == 1 ? L.cellHits[i] : L.cellHits2[i]
-                    layers.append(pos(hit, AnyView(EuclideousFillTwoCellView(lane: idx, fill: f, i: i, rb: rb, state: state, fillOn: fillOn, current: current, sounding: sounding,
+                    rowLayers[f - 1].append(pos(hit, ax(.cell(fill: f, bar: i), AnyView(EuclideousFillTwoCellView(lane: idx, fill: f, i: i, rb: rb, state: state, fillOn: fillOn, current: current, sounding: sounding,
                                                                            prog: prog, accent: laneColour, size: cell.size, hit: hit.size, cellY: cell.minY - hit.minY,
                                                                            lo: entry.lo, hi: entry.hi, barLo: Double(bar + shift) * bpb, bpb: bpb, drum: drum,
-                                                                           onTap: { self.fillTwoCellTap(idx, fill: f, bar: i) }).equatable())))
+                                                                           onTap: { self.fillTwoCellTap(idx, fill: f, bar: i) }).equatable()))))
                 }
-                layers.append(pos(L.chips[i], AnyView(EuclideousFillTwoChipView(i: i, litEither: ((a1 | a2) >> UInt16(i)) & 1 != 0, fillOn: fillOn, current: current,
+                chipLayers.append(pos(L.chips[i], AnyView(EuclideousFillTwoChipView(i: i, litEither: ((a1 | a2) >> UInt16(i)) & 1 != 0, fillOn: fillOn, current: current,
                                                                               prog: prog, accent: laneColour, size: L.chips[i].size).equatable())))
             }
             let editing = fillEditOf(idx)
             for f in 1...2 where f - 1 < L.labels.count {
                 let has = (f == 1 ? a1 : a2) & (loop >= 16 ? 0xFFFF : (UInt16(1) << UInt16(loop)) - 1) != 0   // §3.4: a bar lit INSIDE the loop
                 let look = euclideousFillTabLook(editing: editing == f, hasBars: has, sounding: soundingFill == f)   // AMENDMENT 1 §2.2/§2.3
-                layers.append(pos(L.labels[f - 1], AnyView(EuclideousFillTwoTabView(fill: f, look: look, hasBars: has, accent: laneColour, size: L.labels[f - 1].size,
-                                                                                    onTap: { self.fillTwoLabelTap(idx, fill: f) }).equatable())))
+                layers.append(pos(L.labels[f - 1], ax(.tab(f), AnyView(EuclideousFillTwoTabView(fill: f, look: look, hasBars: has, accent: laneColour, size: L.labels[f - 1].size,
+                                                                                    onTap: { self.fillTwoLabelTap(idx, fill: f) }).equatable()))))
+                layers.append(contentsOf: rowLayers[f - 1])
             }
+            layers.append(contentsOf: chipLayers)
             return layers
         }
-        // §3.9 LOOP
-        layers.append(pos(L.loopTile, AnyView(EuclideousFillV2LoopTile(loop: loop, size: L.loopTile.size, radius: 6) {
+        // §3.9 LOOP (AMENDMENT 1 §3.2: the bottom of the right column)
+        layers.append(pos(L.loopTile, ax(.loop, AnyView(EuclideousFillV2LoopTile(loop: loop, size: L.loopTile.size, radius: 6) {
             self.edit(idx) { $0.fillLoop = UInt8(loop == 4 ? 8 : (loop == 8 ? 16 : 4)) }
-        })))
+        }))))
         // rows 1–3: the segmented controls
         func seg(_ s: EuclideousFillV2Seg, _ r: CGRect) -> AnyView {
             pos(r, AnyView(EuclideousFillV2SegmentedTile(seg: s, line: line, accent: accent, size: r.size, radius: 6, axFill: shownFill) { i in

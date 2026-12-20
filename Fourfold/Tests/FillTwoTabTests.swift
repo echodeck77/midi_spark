@@ -252,6 +252,12 @@ final class FillTwoTabTests: XCTestCase {
         XCTAssertEqual(euclideousFillTwoCellAXValue(.waiting, skipped: false), "waiting"); XCTAssertNil(euclideousFillTwoCellAXValue(.unlit, skipped: false))
         XCTAssertEqual(euclideousFillTwoLabelAX(fill: 1), "Edit fill 1"); XCTAssertEqual(euclideousFillTwoLabelAX(fill: 2), "Edit fill 2")
         XCTAssertEqual(euclideousFillTwoLabelAXValue(hasBars: true), "in use"); XCTAssertNil(euclideousFillTwoLabelAXValue(hasBars: false))
+        // AMENDMENT 1 §5.3: the order — tab 1, row 1's cells, tab 2, row 2's cells, FILL, LOOP, then the control rows (priority 0, the default)
+        typealias E = EuclideousFillTwoAXElement
+        let order: [E] = [.tab(1)] + (0..<16).map { E.cell(fill: 1, bar: $0) } + [.tab(2)] + (0..<16).map { E.cell(fill: 2, bar: $0) } + [.fill, .loop]
+        let priorities = order.map(euclideousFillTwoAXPriority)
+        XCTAssertEqual(priorities, priorities.sorted(by: >), "each element is read after the one before it"); XCTAssertEqual(Set(priorities).count, priorities.count, "no two share a place")
+        XCTAssertGreaterThan(priorities.last!, 0, "LOOP is still ahead of the control rows")
         XCTAssertEqual(euclideousFillTwoControlAX("Speed, times four", fill: 2), "Fill 2 speed, times four")
         XCTAssertEqual(euclideousFillTwoControlAX("Fill break, on", fill: 2), "Fill 2 break, on")
         XCTAssertEqual(euclideousFillTwoControlAX("Fill ranks, plus three", fill: 1), "Fill 1 ranks, plus three")

@@ -208,6 +208,18 @@ func euclideousFillTwoCellAXValue(_ state: EuclideousFillCellState, skipped: Boo
 /// §5.2 a row label: "Edit fill 1" (selected while it is the fill the controls edit); value "in use" when the fill has a bar lit.
 func euclideousFillTwoLabelAX(fill: Int) -> String { "Edit fill \(fill)" }
 func euclideousFillTwoLabelAXValue(hasBars: Bool) -> String? { hasBars ? "in use" : nil }
+/// AMENDMENT 1 §5.3 — VoiceOver's order through the roll row: tab 1, row 1's cells, tab 2, row 2's cells, FILL, LOOP, then the control rows. Position alone
+/// would read FILL (top right) before tab 2, so each element carries this sort priority (higher is read first) inside the FILL block's own container; the
+/// control rows keep the default 0 and so follow, in their own reading order.
+enum EuclideousFillTwoAXElement: Equatable { case tab(Int), cell(fill: Int, bar: Int), fill, loop }
+func euclideousFillTwoAXPriority(_ e: EuclideousFillTwoAXElement) -> Double {
+    switch e {
+    case .tab(let f): return f == 1 ? 400 : 200
+    case .cell(let f, let bar): return (f == 1 ? 399 : 199) - Double(min(max(0, bar), 15))
+    case .fill: return 100
+    case .loop: return 99
+    }
+}
 /// §5.4 a control's label, prefixed by the shown fill: "Speed, times four" → "Fill 2 speed, times four"; "Fill break, on" → "Fill 2 break, on".
 func euclideousFillTwoControlAX(_ built: String, fill: Int) -> String {
     var rest = built
