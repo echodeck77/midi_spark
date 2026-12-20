@@ -161,7 +161,7 @@ Real frame: the bottom-right panel, 380.7 × 319 at its smallest. Nothing on thi
 - Below: four lane quarters in a 2 × 2, in lane-card positions, 4 apart. Each is a ground-colour tile, radius 5, showing that lane's two rows from the large thumbnail. A quarter is dimmed while its lane's PLAY is off. Quarters take no taps.
 - A 3 pt ink bar along the bottom edge, growing over the row's bars.
 
-**4.3 Next tile,** 143 wide, control fill: the row's number, its bars, its slot map and the small thumbnail. It shows, in this order: a waiting jump's row, with the queued ring blinking; the playing row itself, while HOLD is on or it is a LOOP row; otherwise the row the walk plays next. A chevron sits between the two tiles.
+**4.3 Next tile,** 143 wide, control fill: the row's number, its bars, its slot map and the scene's thumbnail (the large marks, drawn 60 wide). It shows, in this order: a waiting jump's row, with the queued ring blinking; the playing row itself, while HOLD is on or it is a LOOP row; otherwise the row the walk plays next. A chevron sits between the two tiles.
 
 **4.4 Transport,** 4 apart: run (56); "HOLD", taking the spare width; skip (56); BAR | END (115); "EDIT" (61).
 
@@ -243,11 +243,11 @@ Pure functions go in the macOS target. Tests that need the real audio unit (mark
 ## §9 Build order
 
 One landing on main per slice, each after the full suite; golden and Release `--alloc` after the engine slices.
-1. Engine A: bars 1–64, HOLD, BAR | END jumps, skip, play from here, starting by hand, insert and remove (tests 1–10).
-2. Engine B: takes (tests 11–16).
-3. The SEQ tab for playing, with BUILD and REC (tests 18–21).
-4. SCENES: REC and the picker bar; the editor (tests 17, 22–27).
-5. VoiceOver; the old grid hidden; SEQ TEST out of the dev section.
+1. Engine A: bars 1–64, HOLD, BAR | END jumps, skip, play from here, starting by hand, insert and remove (tests 1–10). **Landed.**
+2. Engine B: takes (tests 11–16). **Landed.**
+3. The SEQ tab for playing, with BUILD and REC; REC on the SCENES tab (tests 17–21). The old grid is no longer mounted and SEQ TEST is out of the dev section. (As built: REC on SCENES moved here from slice 4, so that a take can be made and ended as soon as the tab exists.)
+4. The editor, and the picker bar on the SCENES tab (tests 22–27).
+5. VoiceOver pass; clean-up.
 
 ## §10 Built for a second surface
 

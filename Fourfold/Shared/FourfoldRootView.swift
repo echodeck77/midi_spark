@@ -403,7 +403,7 @@ struct FourfoldRootView: View {
                                                sceneTab: m.sceneTab, onSceneTap: { sceneTap($0) }, onSceneCapture: { sceneCapture($0) }, onSceneSwitch: { sceneSetSwitch($0) },
                                                onScenePlayheads: { sceneSetPlayheads($0) }, onSceneRevert: { sceneSetRevert($0) },
                                                onScenesPaused: { m.scenePaused = $0; au?.setScenePaused($0, seq: m.seqPaused) },
-                                               onSeqPaused: { m.seqPaused = $0; au?.setScenePaused(m.scenePaused, seq: $0) }, onSeqOn: { seqSetOn($0) }, onSeqTest: { seqTest() }, seqTab: m.seqTab, onSeq: { seqAction($0) },
+                                               onSeqPaused: { m.seqPaused = $0; au?.setScenePaused(m.scenePaused, seq: $0) }, onSeqOn: { seqSetOn($0) }, seqTab: m.seqTab, onSeq: { seqAction($0) },
                                                onEdit: { mutate in
                                                    applyLandedLockSnaps()   // LANE LOCK: an edit after a snap lands on L
                                                    var lines = euclideousLines
@@ -1354,7 +1354,8 @@ struct FourfoldRootView: View {
         applyLandedScene()                                         // a finished take is written and logged: its undo step is recorded now
         refreshSceneTab()
     }
-    func seqTest() {
+    /// SEQ v2 §4.7 — BUILD: one row per filled scene slot, in slot order, 4 bars each, next none, and SEQ on. One undo step, which also puts the switch back.
+    func seqBuild() {
         guard fourfoldScenesEnabled, let au, !au.seqRecArmed else { return }
         applyLandedScene()
         sceneRecordStep(boxesOnly: true, seqSwitch: au.uiSeqOn())                 // v2 §4.7: undoing BUILD puts the switch back too
@@ -1370,10 +1371,17 @@ struct FourfoldRootView: View {
         case .bars(let b): seqEdit(.bars(box: b))
         case .next(let b, let t): seqEdit(.next(box: b, tapped: t))
         case .clear(let b): seqEdit(.clear(box: b))
-        case .jump(let b): au?.seqJumpTap(b); if let au { let s = au.uiSeqTab(); if s != m.seqTab { m.seqTab = s } }   // §2.2: not an undo step
+        case .jump(let b): applyLandedScene(); au?.seqJumpTap(b); refreshSceneTab()   // §2.2: not an undo step (v2 §1.4: a pad with SEQ off turns the sequence on)
         case .pickerOpen: au?.pickerSetOpen(); refreshSceneTab()
         case .pickerLeave: pickerLeave()
         case .pickerTap(let slot, let box): if m.seqTab.preview == slot { pickerSet(box: box, slot: slot) } else { pickerPreview(slot) }
+        // SEQ v2 §4: the playing tab. None of these is an undo step but BUILD and a finished take.
+        case .hold(let on): au?.seqSetHold(on); refreshSceneTab()
+        case .skip: au?.seqSkip(); refreshSceneTab()
+        case .jumpWhen(let w): au?.seqSetJumpWhen(w); refreshSceneTab()
+        case .build: seqBuild()
+        case .rec: seqRecToggle()
+        case .edit: break                                                              // the editor arrives with slice 4
         }
     }
     // ── SEQ ferry 2 §3: the scene picker. The audio unit keeps the copy and brings it back; the page keeps its history as it was (§3.9, and Paul: an edit made during a preview goes with it).

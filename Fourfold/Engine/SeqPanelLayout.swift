@@ -34,6 +34,11 @@ struct FourfoldSeqTabState: Equatable {
     var jumpWhen = FourfoldSeqJumpWhen.bar
     /// SEQ v2 §1.8: REC is armed (nil: it is not). While a take runs, `boxes` and `playing` are the take's.
     var rec: FourfoldSeqRecState? = nil
+    /// SEQ v2 §4 — for the playing tab. `hostPlaying`: pads and skip act. `first`: the first playable row of the saved sequence (nil: none — the tab offers BUILD and REC).
+    /// `standing`: with nothing playing, the row the now tile shows (SEQ on and the host stopped: the row at the host's position; SEQ off: `first`). `nextRow`: the row the walk plays next
+    /// (nil: a LOOP row, or nothing).
+    var hostPlaying = false
+    var first: Int? = nil, standing: Int? = nil, nextRow: Int? = nil
 }
 extension FourfoldSeqTabState {
     init(document d: PluginState) {
@@ -58,6 +63,8 @@ enum FourfoldSeqAction: Equatable {
     case bars(box: Int), next(box: Int, tapped: Int), clear(box: Int)
     case jump(box: Int)
     case pickerOpen, pickerLeave, pickerTap(slot: Int, box: Int)
+    // SEQ v2 §4: the playing tab, and REC (also on the SCENES tab)
+    case hold(Bool), skip, jumpWhen(FourfoldSeqJumpWhen), build, rec, edit
 }
 
 // MARK: - §1.2, §1.7 frames
@@ -75,7 +82,7 @@ struct FourfoldSeqLayout: Equatable {
     init(body: CGSize) {
         let s = FourfoldScenesLayout(body: body)
         boxes = s.slots
-        let x0 = s.switchRect.minX, y = s.switchRect.minY, h = s.switchRect.height, w = s.revertRect.maxX - x0
+        let x0 = s.switchRect.minX, y = s.switchRect.minY, h = s.switchRect.height, w = s.recRect.maxX - x0      // the whole settings row (SEQ v2 put REC at its end)
         let each = max(1, (w - Self.runW - Self.clearW - 4 * Self.gap) / 3)
         run = CGRect(x: x0, y: y, width: Self.runW, height: h)
         scene = CGRect(x: run.maxX + Self.gap, y: y, width: each, height: h)

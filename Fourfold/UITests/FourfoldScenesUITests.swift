@@ -123,116 +123,121 @@ final class FourfoldScenesUITests: XCTestCase {
         app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.4)
         XCTAssertEqual(value(slot(app, 2)), "empty", "undo takes the capture before it back: the reverted edit is no step")
     }
-    /// SEQ ferry 1 §5 (and test 17's undo half): SEQ TEST in the cog builds a sequence from the filled slots and turns it on; the boxes then load their scenes in turn, an edit is taken away by the next box, and undo does not bring it back.
-    func testSeqTestPlaysTheScenesInTurn() {
-        let app = openWithTwoScenes()
-        need(app.buttons["Settings"].firstMatch, "the settings button").tap()
-        func block(_ label: String) -> XCUIElement {
-            let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
-            for i in 0..<all.count where all.element(boundBy: i).isHittable { return all.element(boundBy: i) }
-            return all.firstMatch
-        }
-        block("Touch marks").swipeUp()                                                   // the dev blocks run past the foot of the sheet: it scrolls
-        let build = need(block("Build test sequence"), "the SEQ TEST block")
-        shot(app, "seq-settings")
-        XCTAssertTrue(build.isHittable, "the SEQ TEST block is on screen: \(build.frame)")
-        build.tap()
-        app.buttons["Settings"].firstMatch.tap()
+    private func el(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    private func until(_ what: String, _ timeout: TimeInterval = 4, file: StaticString = #filePath, line: UInt = #line, _ ok: () -> Bool) {
+        let end = Date().addingTimeInterval(timeout); while Date() < end, !ok() { Thread.sleep(forTimeInterval: 0.05) }; XCTAssertTrue(ok(), what, file: file, line: line)
+    }
+    private func undoSteps(_ app: XCUIApplication) -> String { value(el(app, "undoProbe")).split(separator: " ").first { $0.hasPrefix("undo=") }.map(String.init) ?? "?" }
+    /// The SEQ tab → BUILD: one row per filled slot, SEQ on (SEQ v2 §4.7; the cog's SEQ TEST is gone).
+    private func buildSequence(_ app: XCUIApplication) {
         need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
-        XCTAssertEqual(value(need(el(app, "seq.run"), "the run button")), "on", "SEQ TEST turns the sequence on")
+        need(el(app, "seq.build"), "BUILD").tap()
+    }
+    /// SEQ v2 §4.7 (test 20; ferry 1's test 17 undo half): with no sequence the SEQ tab offers BUILD and REC. BUILD makes one row per filled slot and turns the sequence on; the rows then load their
+    /// scenes in turn, an edit is taken away by the next row, and undo does not bring it back.
+    func testBuildPlaysTheScenesInTurn() {
+        let app = openWithTwoScenes()
+        need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
+        let build = need(el(app, "seq.build"), "BUILD"); need(el(app, "seq.rec"), "REC on the empty tab")
+        XCTAssertEqual(value(need(el(app, "seq.run"), "the run button")), "off"); XCTAssertEqual(value(el(app, "seq.pad.1")), "empty")
+        shot(app, "seq-empty")
+        build.tap()
+        XCTAssertEqual(value(el(app, "seq.run")), "on", "BUILD turns the sequence on")
+        until("the tab shows what plays") { !el(app, "seq.build").exists && el(app, "seq.now").exists }
         need(app.descendants(matching: .any).matching(identifier: "emitterTab.scenes").firstMatch, "the SCENES tab").tap()
-        wait(app, 1, "playing", "box 1 on the next bar line", timeout: 4)
-        wait(app, 2, "playing", "box 2 four bars later", timeout: 10)
-        func undoSteps() -> String { value(app.descendants(matching: .any).matching(identifier: "undoProbe").firstMatch).split(separator: " ").first { $0.hasPrefix("undo=") }.map(String.init) ?? "?" }
-        let lane2 = value(riff(app, 2)), steps = undoSteps()
+        wait(app, 1, "playing", "row 1 on the next bar line", timeout: 4)
+        wait(app, 2, "playing", "row 2 four bars later", timeout: 10)
+        let lane2 = value(riff(app, 2)), steps = undoSteps(app)
         riff(app, 2).tap()
         XCTAssertNotEqual(value(riff(app, 2)), lane2, "the edit shows")
-        wait(app, 1, "playing", "box 1 again: the sequence goes round", timeout: 10)
-        probe(app, ["owed=0", "agree=1", "box=1", steps], "the page, the document and the sound agree, and the edit a box start took away is no undo step")
-        XCTAssertEqual(value(riff(app, 2)), lane2, "the box start took the edit away")
+        wait(app, 1, "playing", "row 1 again: the sequence goes round", timeout: 10)
+        probe(app, ["owed=0", "agree=1", "box=1", steps], "the page, the document and the sound agree, and the edit a row start took away is no undo step")
+        XCTAssertEqual(value(riff(app, 2)), lane2, "the row start took the edit away")
     }
-    private func el(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
-    /// Cog → scroll → SEQ TEST → BUILD → close: one box per filled slot, SEQ on.
-    private func buildTestSequence(_ app: XCUIApplication) {
-        need(app.buttons["Settings"].firstMatch, "the settings button").tap()
-        func block(_ label: String) -> XCUIElement {
-            let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
-            for i in 0..<all.count where all.element(boundBy: i).isHittable { return all.element(boundBy: i) }
-            return all.firstMatch
-        }
-        block("Touch marks").swipeUp()
-        need(block("Build test sequence"), "the SEQ TEST block").tap()
-        app.buttons["Settings"].firstMatch.tap()
-    }
-    /// SEQ ferry 2 §1, §2.3–§2.6: the SEQ tab shows the boxes; bars, next and clear each change the selected box in one undo step; the run button is the switch.
-    func testTheSeqTabShowsAndEditsTheBoxes() {
+    /// SEQ v2 §4 (tests 18–20 with the page): the now and next tiles, the pads, HOLD, BAR | END, the run button — and undoing BUILD, which also puts the switch back.
+    func testThePlayingTab() {
         let app = openWithTwoScenes()
-        buildTestSequence(app)
-        need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
-        let box1 = need(el(app, "seq.box.1"), "box 1"), run = need(el(app, "seq.run"), "the run button")
-        XCTAssertEqual(value(run), "on")
-        XCTAssertTrue(value(box1).hasPrefix("scene 1, 4 bars, then step 2"), value(box1)); XCTAssertEqual(value(el(app, "seq.box.3")), "empty")
+        let before = undoSteps(app)
+        buildSequence(app)
+        let run = need(el(app, "seq.run"), "the run button"), now = need(el(app, "seq.now"), "the now tile"), next = need(el(app, "seq.next"), "the next tile")
+        until("row 1 plays: \(now.label)", 6) { now.label == "Playing row 1" }
+        XCTAssertEqual(next.label, "Next row 2"); XCTAssertTrue(value(now).hasPrefix("scene 1, "), value(now)); XCTAssertTrue(value(now).hasSuffix(" left"), value(now))
+        XCTAssertEqual(value(el(app, "seq.pad.1")), "playing"); XCTAssertEqual(value(el(app, "seq.pad.2")), ""); XCTAssertEqual(value(el(app, "seq.pad.3")), "empty")
+        shot(app, "seq-playing")
+        let hold = need(el(app, "seq.hold"), "HOLD"); hold.tap(); XCTAssertEqual(value(hold), "on")
+        until("under HOLD the next tile is the playing row: \(next.label)") { next.label == "Next row 1" }
+        hold.tap(); XCTAssertEqual(value(hold), "off")
+        until("…and the walk's next again: \(next.label)") { next.label == "Next row 2" }
+        let end = need(app.el("Jump on end of row"), "BAR | END's END"), steps = undoSteps(app)
+        end.tap(); until("END is selected") { app.el("Jump on end of row").isSelected }
+        XCTAssertEqual(undoSteps(app), steps, "BAR | END is not an undo step")
+        app.el("Jump on next bar").tap(); until("BAR again") { app.el("Jump on next bar").isSelected }
         run.tap(); XCTAssertEqual(value(run), "off")
-        box1.tap(); XCTAssertTrue(value(box1).contains("selected"), value(box1))
-        shot(app, "seq-tab")
-        el(app, "seq.bars").tap(); XCTAssertTrue(value(box1).hasPrefix("scene 1, 8 bars"), value(box1))
-        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3); XCTAssertTrue(value(box1).hasPrefix("scene 1, 4 bars"), "BARS is one undo step: \(value(box1))")
-        el(app, "seq.bars").tap(); XCTAssertTrue(value(box1).hasPrefix("scene 1, 8 bars"), value(box1))
-        el(app, "seq.next").tap(); box1.tap(); XCTAssertTrue(value(box1).contains("then hold"), value(box1))
-        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3); XCTAssertTrue(value(box1).contains("8 bars, then step 2"), "undo takes back one edit: \(value(box1))")
-        el(app, "seq.clear").tap(); XCTAssertTrue(value(box1).hasPrefix("empty"), value(box1))
-        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3); XCTAssertTrue(value(box1).hasPrefix("scene 1, 8 bars"), value(box1))
+        until("SEQ off: the first row, with no count running: \(now.label)") { now.label == "First row 1" }
+        XCTAssertEqual(value(el(app, "seq.pad.1")), "", "no pad is in the selected look")
+        XCTAssertEqual(undoSteps(app), steps, "the run button is not an undo step")
+        // BUILD was one undo step, and the first load after it another (v2 §1.6): two undos give the empty tab back, the switch off
+        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3); app.buttons["Undo"].tap()
+        until("undo: no sequence — BUILD and REC again") { el(app, "seq.build").exists && el(app, "seq.rec").exists }
+        XCTAssertEqual(value(run), "off"); XCTAssertEqual(undoSteps(app), before)
         probe(app, ["agree=1", "box=1"], "the page and the document agree")
     }
-    /// SEQ ferry 2 §2.2: a second tap on the selected box while SEQ runs waits for the next bar line, then that box plays.
-    func testAJumpWaitsForTheBarLine() {
+    /// SEQ v2 §1.4, §4.5 (test 19 with the page): a pad's jump waits for the next bar line, then that row plays; a second tap cancels.
+    func testAPadJumpWaitsForTheBarLine() {
         let app = openWithTwoScenes()
-        buildTestSequence(app)
-        need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
-        let box1 = need(el(app, "seq.box.1"), "box 1"), box2 = need(el(app, "seq.box.2"), "box 2")
-        func until(_ e: XCUIElement, _ want: String, _ timeout: TimeInterval, _ what: String, not: String? = nil) {
-            let end = Date().addingTimeInterval(timeout)
-            while Date() < end, !(value(e).contains(want) && (not.map { !value(e).contains($0) } ?? true)) { Thread.sleep(forTimeInterval: 0.05) }
-            XCTAssertTrue(value(e).contains(want) && (not.map { !value(e).contains($0) } ?? true), "\(what): \(value(e))")
-        }
-        until(box2, "playing", 20, "box 2 plays")
-        until(box1, "playing", 12, "box 1 has just begun: its own change to box 2 is four bars (8 s) off")
-        box2.tap(); box2.tap()
-        until(box2, "jump waiting", 1.5, "the jump waits")
-        XCTAssertTrue(value(box1).contains("playing"), "box 1 plays on until the line: \(value(box1))")
-        until(box2, "playing", 3.5, "box 2 plays from the next bar line", not: "jump waiting")
-        XCTAssertFalse(value(box1).contains("playing"), value(box1))
+        buildSequence(app)
+        let pad1 = need(el(app, "seq.pad.1"), "pad 1"), pad2 = need(el(app, "seq.pad.2"), "pad 2")
+        until("row 2 plays", 20) { value(pad2) == "playing" }
+        until("row 1 has just begun: its own change to row 2 is four bars (8 s) off", 12) { value(pad1) == "playing" }
+        pad2.tap()
+        until("the jump waits: \(value(pad2))", 1.5) { value(pad2) == "waiting" }
+        XCTAssertEqual(el(app, "seq.next").label, "Next row 2"); XCTAssertEqual(value(el(app, "seq.next")), "waiting")
+        XCTAssertTrue(value(pad1).hasPrefix("playing"), "row 1 plays on until the line: \(value(pad1))")
+        until("row 2 plays from the next bar line: \(value(pad2))", 3.5) { value(pad2) == "playing" }
+        XCTAssertEqual(value(pad1), "")
+        pad1.tap(); until("another jump waits") { value(pad1) == "waiting" }
+        pad1.tap(); until("a second tap cancels it: \(value(pad1))", 1.5) { value(pad1) == "" }
         probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
     }
-    /// SEQ ferry 2 §3 (tests 6 and 8, with the page; playing, BAR, SEQ off, ONE preview — the other cases are in `run.sh --seq`): a preview loads the scene and leaving puts everything back with no undo step; a second tap sets the box's scene in one undo step.
-    func testThePickerPreviewsAndSets() {
-        let app = openWithTwoScenes()
-        buildTestSequence(app)
+    /// SEQ v2 §1.8, §3.1 (tests 13 and 17 with the page): REC on the SCENES tab arms a take with no editor open; the scene playing is row 1 and each tapped scene a row; REC again writes the take, turns the
+    /// sequence on and plays it back; one undo restores the empty sequence.
+    func testATakeFromTheScenesTab() {
+        let app = openWithTwoScenes()                                                      // playing; scene 2 is active, as captured
+        let rec = need(el(app, "scenes.rec"), "REC on the SCENES tab")
+        XCTAssertEqual(value(rec), "off")
+        rec.tap(); XCTAssertEqual(value(rec), "on")
+        let armedSteps = undoSteps(app)
+        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(undoSteps(app), armedSteps, "undo waits while REC is armed"); XCTAssertEqual(value(slot(app, 2)), "playing", "…and nothing was undone")
+        Thread.sleep(forTimeInterval: 2.4)                                                 // a bar line passes: the take starts with scene 2
+        shot(app, "scenes-rec")
+        slot(app, 1).tap(); wait(app, 1, "playing", "a tapped scene lands on the next bar line", timeout: 4)
+        Thread.sleep(forTimeInterval: 2.2)
+        slot(app, 2).tap(); wait(app, 2, "playing", "…and the next", timeout: 4)
+        let steps = undoSteps(app)
+        rec.tap(); XCTAssertEqual(value(rec), "off")
+        until("the take is one undo step") { undoSteps(app) != steps }
         need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
-        let run = need(el(app, "seq.run"), "the run button"); run.tap(); XCTAssertEqual(value(run), "off")
-        Thread.sleep(forTimeInterval: 0.5)
-        func undoSteps() -> String { value(el(app, "undoProbe")).split(separator: " ").first { $0.hasPrefix("undo=") }.map(String.init) ?? "?" }
-        func until(_ what: String, _ timeout: TimeInterval = 4, _ ok: () -> Bool) { let end = Date().addingTimeInterval(timeout); while Date() < end, !ok() { Thread.sleep(forTimeInterval: 0.05) }; XCTAssertTrue(ok(), what) }
-        let lane1 = value(riff(app, 1)), steps = undoSteps(), box3 = need(el(app, "seq.box.3"), "box 3"), scene = need(el(app, "seq.scene"), "the scene button")
-        XCTAssertEqual(value(box3), "empty")
-        box3.tap(); scene.tap()
-        let playing = value(need(slot(app, 1), "the picker shows the scene slots")).contains("playing") ? 1 : 2, other = 3 - playing
-        slot(app, other).tap()
-        until("the preview loads: \(value(slot(app, other)))") { value(slot(app, other)).contains("playing") && value(slot(app, other)).contains("previewing") }
-        XCTAssertNotEqual(value(riff(app, 1)), lane1, "the lanes show the previewed scene")
-        shot(app, "seq-picker")
-        scene.tap()                                                                        // §3.4: leave without changing the box
-        until("leaving puts the scene back: \(value(riff(app, 1)))") { value(riff(app, 1)) == lane1 && el(app, "seq.box.3").exists }
-        XCTAssertEqual(value(box3).hasPrefix("empty"), true, value(box3))
-        probe(app, ["owed=0", "agree=1", "box=1", steps], "nothing of the preview is left, and no undo step")
-        scene.tap(); slot(app, other).tap(); slot(app, other).tap()                         // §3.3: the second tap sets
-        until("the box has its scene: \(value(box3))") { value(box3).hasPrefix("scene \(other), 4 bars") }
-        until("…and the old scene is back: \(value(riff(app, 1)))") { value(riff(app, 1)) == lane1 }
+        XCTAssertEqual(value(need(el(app, "seq.run"), "the run button")), "on", "the take turns the sequence on")
+        XCTAssertNotEqual(value(el(app, "seq.pad.3")), "empty", "three rows: the scene that was playing, and two tapped"); XCTAssertEqual(value(el(app, "seq.pad.4")), "empty")
+        until("…and it plays back from row 1: \(el(app, "seq.now").label)", 4) { el(app, "seq.now").label == "Playing row 1" }
+        shot(app, "seq-take")
         probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
-        XCTAssertNotEqual(undoSteps(), steps, "setting a scene is an undo step")
-        app.buttons["Undo"].tap(); Thread.sleep(forTimeInterval: 0.4)
-        XCTAssertTrue(value(box3).hasPrefix("empty"), "undo takes the box back: \(value(box3))"); XCTAssertEqual(value(riff(app, 1)), lane1, "…and never brings the preview back")
-        XCTAssertEqual(undoSteps(), steps)
+        app.buttons["Undo"].tap()
+        until("one undo: the sequence as it was — none") { el(app, "seq.build").exists }
+        XCTAssertEqual(value(el(app, "seq.run")), "off", "…and the switch as it was")
+    }
+    /// Portrait shots of the SEQ tab and of REC on the SCENES tab (the simulator's landscape screenshot is cut off at the right, where the panel is): with no sequence, playing with a jump waiting, and armed.
+    func testPortraitSeqShots() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = openWithTwoScenes()
+        need(el(app, "emitterTab.seq"), "the SEQ tab").tap(); need(el(app, "seq.build"), "BUILD"); shot(app, "portrait-seq-empty")
+        el(app, "seq.build").tap()
+        until("row 1 plays", 6) { self.el(app, "seq.now").label == "Playing row 1" }
+        el(app, "seq.pad.2").tap(); shot(app, "portrait-seq-playing")
+        need(app.descendants(matching: .any).matching(identifier: "emitterTab.scenes").firstMatch, "the SCENES tab").tap()
+        need(el(app, "scenes.rec"), "REC").tap(); Thread.sleep(forTimeInterval: 2.4); shot(app, "portrait-scenes-rec")
+        el(app, "scenes.rec").tap()
     }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }

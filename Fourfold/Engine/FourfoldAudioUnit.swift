@@ -616,6 +616,18 @@ public class FourfoldAudioUnit: AUAudioUnit {
         t.canJump = live
         t.jump = live ? seqJump?.origin.box : nil
         t.hold = seqHold; t.jumpWhen = document.fourfoldSeqJumpWhenResolved
+        // v2 §4: what the playing tab's tiles show when the walk has nothing to say
+        let hostBar = fourfoldSeqBar(beat: nd.beat, barBeats: sceneClock(nd).barBeats)
+        let plain = FourfoldSeqWalk(boxes: document.fourfoldSeqBoxesResolved, filled: document.fourfoldSeqFilled)
+        t.hostPlaying = nd.playing; t.first = plain.spans.first?.box
+        if live, let w = seqWalk {
+            t.nextRow = w.next(after: hostBar)?.box
+            if t.jump == nil, w.origin.bar > hostBar { t.jump = w.spans.first?.box }               // the sequence is about to start (run, a pad or play from here with SEQ off): its first row waits as a jump does
+        } else if t.on, let p = plain.at(bar: hostBar) {                                           // SEQ on, the host stopped: the row at the host's position (§4.4 loads its scene)
+            t.standing = p.box; t.nextRow = plain.next(after: hostBar)?.box
+        } else {
+            t.standing = t.first; t.nextRow = plain.next(after: 0)?.box
+        }
         if let r = seqRec {                                                                        // v2 §2.11, §4.8: while armed the tab and the editor show the take, and the sequence reads off
             let c = sceneClock(nd), bar = fourfoldSeqBar(beat: c.beat, barBeats: c.barBeats)
             var rec = FourfoldSeqRecState(started: r.take.started, full: r.take.full)

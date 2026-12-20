@@ -986,7 +986,6 @@ struct EuclideousPage: View {
     // SEQ ferry 1 (2026-12-18, dev builds only) §4.12, §5: the sequence pauses in random and lock mode only; the cog's SEQ switch and SEQ TEST button.
     var onSeqPaused: (Bool) -> Void = { _ in }
     var onSeqOn: (Bool) -> Void = { _ in }
-    var onSeqTest: () -> Void = { }
     var seqTab = FourfoldSeqTabState()                      // SEQ ferry 2: the SEQ tab's one value, and its one callback
     var onSeq: (FourfoldSeqAction) -> Void = { _ in }
     let onEdit: (@escaping (inout [EuclidLine]) -> Void) -> Void
@@ -2077,7 +2076,6 @@ struct EuclideousPage: View {
                         hostStopBehavior: hostStopBehavior, onSetHostStopBehavior: onSetHostStopBehavior, showsHostStopBehavior: showsHostStopBehavior,
                         sameNoteGuard: sameNoteGuard, onSetSameNoteGuard: onSetSameNoteGuard,
                         minNoteMs: minNoteMs, onSetMinNoteMs: onSetMinNoteMs,
-                        onSeqTest: onSeqTest,
                         pulseLevel: pulseLevel, onSetPulseLevel: onSetPulseLevel,
                         clashPolicy: clashPolicy, onSetClashPolicy: onSetClashPolicy,
                         fxCounts: fxCounts, onSetFxCounts: onSetFxCounts,
@@ -13809,13 +13807,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func scenesPanel(width: CGFloat, height: CGFloat) -> AnyView {
         AnyView(FourfoldScenesPanel(state: sceneTab, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) }, running: clock.playing, barBeats: clock.beatsPerBar,
                                     paused: euclideousRandomMode || euclideousLockMode, reduceMotion: reduceMotion, beatAt: { walkTagBeat(at: $0) },
-                                    onTap: onSceneTap, onCapture: onSceneCapture, onSwitch: onSceneSwitch, onPlayheads: onScenePlayheads, onRevert: onSceneRevert)
+                                    onTap: onSceneTap, onCapture: onSceneCapture, onSwitch: onSceneSwitch, onPlayheads: onScenePlayheads, onRevert: onSceneRevert,
+                                    rec: seqTab.rec, onRec: { onSeq(.rec) })                    // SEQ v2 §3.1: REC is on this tab, so a take is played with the lanes in view
             .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
     }
-    /// SEQ ferry 2 §1: the tab. Dimmed and untouchable in random and lock mode, as SCENES is (the sequence is paused there, ferry 1 §4.12).
+    /// SEQ v2 §4: the tab for PLAYING (ferry 2's box grid, `FourfoldSeqPanel`, stays compiled and is no longer mounted). Dimmed and untouchable in random and lock mode, as SCENES is (the sequence
+    /// is paused there, ferry 1 §4.12). REC tapped here shows the SCENES tab, where the take is played.
     private func seqPanel(width: CGFloat, height: CGFloat) -> AnyView {
-        AnyView(FourfoldSeqPanel(state: seqTab, scenes: sceneTab, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) }, barBeats: clock.beatsPerBar,
-                                 reduceMotion: reduceMotion, beatAt: { walkTagBeat(at: $0) }, onAction: onSeq)
+        AnyView(FourfoldSeqPlayPanel(state: seqTab, anySceneFilled: sceneTab.slots.contains { $0.filled }, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) },
+                                     laneOn: lines.prefix(4).map { $0.enabledResolved }, barBeats: clock.beatsPerBar, reduceMotion: reduceMotion, editor: false, beatAt: { walkTagBeat(at: $0) },
+                                     onAction: { a in if a == .rec, seqTab.rec == nil { sequencerTab = .scenes }; onSeq(a) })
             .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
     }
     private func sequencerPanel(maxWidth: CGFloat, maxHeight: CGFloat, fxAvailable: Bool = false, portrait: Bool = false, showTabRow: Bool = true) -> some View {
@@ -13888,8 +13889,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 // and that there is no surrounding control-tone CONTAINER as the shared strip has (the panel card is the ground).
                 ZStack {
                     if sel { RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.segmentRadius).fill(Color(hex: FourfoldStyle.selectedFill)).frame(width: tabW, height: max(1, height - 6)) }
-                    Text(tab.label).font(.system(size: 12, weight: .heavy, design: .monospaced))
-                        .foregroundColor(Color(hex: FourfoldSelect.switchInk(sel))).lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(tab.label).font(.system(size: 12, weight: .heavy, design: .monospaced))
+                            .foregroundColor(Color(hex: FourfoldSelect.switchInk(sel))).lineLimit(1)
+                        if tab == .seq, seqTab.rec != nil { Circle().fill(Color(hex: FourfoldStyle.tapeDot)).frame(width: 5, height: 5) }   // SEQ v2 §3.1: REC is armed
+                    }
                 }
                 .frame(width: tabW, height: height)
                 .contentShape(Rectangle())

@@ -239,3 +239,12 @@ required — the default one serves stale bundles). Extension bundle ID must be 
   both places a landing is written down (`.commit` and `settleWithdrawn`). A stop, loop, seek or mode ends the take from `recTick` / `setScenePaused`; a whole-document load discards it (`resetSceneRuntime`).
   The finished take is logged as `.take` with a boxes-only marker carrying the switch, so the page records its one undo step whenever it next looks.
 - **Proofs:** `FourfoldSeqV2Tests` (14: the take's rows, its first line, full, the director's `recStart`, the log), `run.sh --seq` (134 checks; the 28 take checks follow "SEQ v2 §1.8").
+- **Slice 3, the SEQ tab for playing, and REC on SCENES.** Owning files: `Engine/SeqPlayLayout.swift` (`FourfoldSeqPlayLayout` — every frame from the tab body's size; what the tiles and pads show; what acts;
+  the words) · `UI/SeqPlayViews.swift` (`FourfoldSeqPlayPanel`, `FourfoldRecButton` — paint only) · `Engine/ScenesPanelLayout.swift` (the settings row with REC; `fourfoldSceneThumbLaneMarks`, one lane's
+  rows at any width) · `FourfoldAudioUnit.uiSeqTab` (`hostPlaying`, `first`, `standing`, `nextRow`; a sequence about to start shows its first row as a waiting jump) · `FourfoldRootView.seqAction` (still the
+  page's one entry). Ferry 2's box grid (`FourfoldSeqPanel`, `FourfoldSeqLayout`) stays compiled and is not mounted; the new views reuse its slot-map and bars frames.
+- **The deciding functions:** `fourfoldSeqNowShown`, `fourfoldSeqNextShown` (a waiting jump, then the playing row under HOLD or LOOP, then the walk's next), `fourfoldSeqPadLook`, `fourfoldSeqPlayCan` (what acts:
+  a control that would do nothing is dimmed), `fourfoldSeqShowsBuild`. The bar count and the progress bar read the walk's own position through `fourfoldSeqBarsLeft` / `fourfoldSeqPassProgress`; a take's row
+  shows `FourfoldSeqTake.shown`, the same rows it will write.
+- **Proofs:** `FourfoldSeqPlayTests` (7: frames at every FULL size, the settings row with REC, the next tile's order, what shows and acts, the bar count, one lane's rows, the words); `FourfoldScenesUITests`
+  (12: `testBuildPlaysTheScenesInTurn`, `testThePlayingTab`, `testAPadJumpWaitsForTheBarLine`, `testATakeFromTheScenesTab`, `testPortraitSeqShots` are new).

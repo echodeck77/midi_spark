@@ -14415,3 +14415,21 @@ with a tapped scene is kept even with one row; a written take turns SEQ on also 
 **Proofs:** `FourfoldSeqV2Tests` 14; `run.sh --seq` 134 of 134 (28 new: the first line, row starts under NOW, a repeat tap, the write and its undo marker, playback at the played lengths, arm and disarm
 inside a bar and over a line, a stop, armed while stopped, a seek, a mode, a session load, an edited scene, a full take).
 **Not proven:** the page recording the take's undo step (the app test comes with REC's button); KEEP PLAYING's free run during a take; a time-signature change mid-take; anything by ear.
+Slice 2's long checks (run after the entry above was written): full suite 3,362 passed, 0 failed; golden identical; Release `--alloc` PASS (103 documents, 0 allocations). Landed `2dac1e5c..8ed1a971`.
+## 2026-12-20 — SEQ v2, slice 3 of 5: the SEQ tab for playing, BUILD, and REC on the SCENES tab (branch `feature/seq-v2`; DEV builds only)
+The first slice of v2 with a surface. **The SEQ tab** is now for playing: a now tile (the row, its slot map, the bars left in big figures, four lane quarters that dim while their lane's PLAY is off, a
+progress bar), a next tile (a waiting jump's row, else the playing row under HOLD or LOOP, else the walk's next), a transport row 44 tall (run, HOLD, skip, BAR | END, EDIT) and sixteen jump pads, each with
+its number and a 4 × 4 slot map. With no playable row the top row is two buttons, **BUILD** (one row per filled scene slot, 4 bars each, SEQ on; one undo step that also puts the switch back) and **REC**.
+**The SCENES tab** has REC at the end of its settings row (44 × 30; the other three share the rest 2 : 3 : 1.5). Armed: a red fill with a square; the filled slots except the one playing carry a red ring
+until the take is full; NOW | BAR shows BAR, dimmed; the SEQ tab's label carries a red dot; undo and redo wait. REC tapped on the SEQ tab shows the SCENES tab.
+What will not act is dimmed and does nothing: pads and skip while the host is stopped; run, HOLD, skip, BAR | END, the pads and BUILD while REC is armed; EDIT until slice 4.
+**Gone from view:** ferry 2's box grid, its top-row edit buttons and its in-tab picker (compiled, not mounted), and SEQ TEST in the cog (BUILD replaces it). Until slice 4 lands, rows can be made by
+BUILD and by a take but not edited one by one. Nothing was deleted from the engine. Three app tests that drove the grid are replaced; the picker's app test returns with the editor.
+**Reshuffle:** REC on SCENES was planned for slice 4; it is here so a take can be played and ended from the surface it belongs to.
+**Correction to the reply to Claude desktop:** it said no stepper in the app repeats while held. Two do (the KIT tab's selector, the FILL POOL chevrons). The reply is corrected.
+**My choices:** the next tile shows the scene's thumbnail at the large marks, 60 wide (the contract said the small one); a pad's number and map are centred in a pad taller than they need; a sequence
+about to start (run, or a pad with SEQ off) shows its first row as a waiting jump; EDIT is drawn dimmed until the editor exists.
+**Seen:** portrait screenshots from the iPad Pro 11 simulator (the playing tab, the empty tab, SCENES armed) — dark mode only.
+**Proofs:** `FourfoldSeqPlayTests` 7 (new); all 12 `FourfoldScenesUITests` on the iPad Pro 11-inch (M5) simulator.
+`run.sh --seq` 134 of 134 on this slice. Full suite 3,369 passed, 0 failed (two runs overlapped by mistake and shared a log; both ended TEST SUCCEEDED, and the second, which finished alone, counted 3,369). Signed
+Debug build installed on EchoPad. Not run: golden and `--alloc` (nothing on the render path changed in this slice); the tap, accessibility and monkey UI suites.

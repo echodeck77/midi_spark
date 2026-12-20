@@ -47,7 +47,7 @@ E3, E4 and E5 agree with D4, D1 and D9.
 6. **Starting the sequence is not an undo step, and its first load is not one either** (`Shared/FourfoldRootView.swift:1283`: a sequence load is handled as a REVERT is, and takes back the edit steps it replaced). So BUILD, run, play from here and a pad with SEQ off all replace uncaptured edits with no way back. See D15.
 7. **Undoing SEQ TEST leaves SEQ on** today. BUILD's undo will turn SEQ off again as well.
 8. **Setting a scene leaves the picker today** (`pickerSet`, `FourfoldRootView.swift:1380`). With C6 the picker stays open on the following row while the kept copy lands back.
-9. **No stepper in the app repeats while held.** C3's hold is new.
+9. **C3's hold has a pattern to follow.** (Corrected 20 Dec: this point first said no stepper in the app repeats while held. Two do: the KIT tab's selector and the FILL POOL pop-up's chevrons, which repeat after 400 ms, then every 80 ms, as one undo step per hold. Minus and plus will do the same.)
 10. **§F "same target".** As in the three earlier ferries, tests that need the real audio unit (1–4, 8, 9, 12, 13) go in the no-page test host and the app tests. The macOS target cannot see the audio unit.
 11. **The next tile (ferry 3.4, not amended) still does not fit.** A row's block with the 104 pt thumbnail is about 145 wide and the tile is 143. It will carry the slot map and the small thumbnail.
 12. **Ribbon (ferry 2.4).** A 16 pt block cannot hold "↩12". The jump mark is left out of a block too narrow for it; the number always shows.

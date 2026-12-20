@@ -20,20 +20,28 @@ struct FourfoldScenesPanel: View {
     let onSwitch: (FourfoldSceneSwitch) -> Void
     let onPlayheads: (FourfoldScenePlayheads) -> Void
     let onRevert: (Int) -> Void
+    /// SEQ v2 §3.1: REC is armed (nil: it is not), and its tap.
+    var rec: FourfoldSeqRecState? = nil
+    var onRec: () -> Void = { }
 
     var body: some View {
-        let L = FourfoldScenesLayout(body: size)
+        let L = FourfoldScenesLayout(body: size), armed = rec != nil
         ZStack(alignment: .topLeading) {
-            FourfoldScenesSegments(options: FourfoldSceneSwitch.allCases.map { $0.rawValue }, spoken: FourfoldSceneSwitch.allCases.map { FourfoldScenesAX.sw($0) }, selected: state.sw == .now ? 0 : 1) { onSwitch($0 == 0 ? .now : .bar) }
+            // §3.1: while armed a tap lands on a bar line whatever this says — it shows BAR, dimmed, and keeps its saved value
+            FourfoldScenesSegments(options: FourfoldSceneSwitch.allCases.map { $0.rawValue }, spoken: FourfoldSceneSwitch.allCases.map { FourfoldScenesAX.sw($0) }, selected: armed ? 1 : (state.sw == .now ? 0 : 1)) { onSwitch($0 == 0 ? .now : .bar) }
+                .opacity(armed ? 0.38 : 1).allowsHitTesting(!armed)
                 .frame(width: L.switchRect.width, height: L.switchRect.height).offset(x: L.switchRect.minX, y: L.switchRect.minY)
                 .accessibilityIdentifier("scenes.switch")
             FourfoldScenesSegments(options: FourfoldScenePlayheads.allCases.map { $0.rawValue }, spoken: FourfoldScenePlayheads.allCases.map { FourfoldScenesAX.playheads($0) }, selected: state.playheads == .restart ? 0 : 1) { onPlayheads($0 == 0 ? .restart : .carry) }
                 .frame(width: L.playheadsRect.width, height: L.playheadsRect.height).offset(x: L.playheadsRect.minX, y: L.playheadsRect.minY)
                 .accessibilityIdentifier("scenes.playheads")
             revert.frame(width: L.revertRect.width, height: L.revertRect.height).offset(x: L.revertRect.minX, y: L.revertRect.minY)
+            FourfoldRecButton(rec: rec, big: false, enabled: !paused, id: "scenes.rec", onTap: onRec)
+                .frame(width: L.recRect.width, height: L.recRect.height).offset(x: L.recRect.minX, y: L.recRect.minY)
             ForEach(0..<fourfoldSceneCount, id: \.self) { i in
                 FourfoldSceneSlotView(index: i, state: state, size: L.slots[i].size, laneColours: laneColours, countdown: state.active == i && running && !paused && state.revert > 0, barBeats: barBeats, reduceMotion: reduceMotion, beatAt: beatAt,
-                                      onTap: { onTap(i) }, onCapture: { onCapture(i) })
+                                      onTap: { onTap(i) }, onCapture: { onCapture(i) },
+                                      recRing: armed && rec?.full != true && state.slots[i].filled && state.active != i)   // §3.1: armed, the filled slots except the one playing — until the take is full
                     .frame(width: L.slots[i].width, height: L.slots[i].height)
                     .offset(x: L.slots[i].minX, y: L.slots[i].minY)
             }
@@ -68,8 +76,8 @@ private struct FourfoldRevertGlyph: Shape {
     }
 }
 
-/// The app's segmented look (`FourfoldSelect`): a control-tone container, the selected segment in the light fill.
-private struct FourfoldScenesSegments: View {
+/// The app's segmented look (`FourfoldSelect`): a control-tone container, the selected segment in the light fill. (SEQ v2 §4.4: the SEQ tab's BAR | END is one too.)
+struct FourfoldScenesSegments: View {
     let options: [String], spoken: [String]
     let selected: Int
     let onSelect: (Int) -> Void
@@ -103,6 +111,8 @@ struct FourfoldSceneSlotView: View {
     let onCapture: (() -> Void)?
     var ring = false
     var spokenExtra = ""
+    /// SEQ v2 §3.1: a 1.5 pt red inner ring — REC is armed and a tap on this slot goes into the take.
+    var recRing = false
     @State private var press = FourfoldScenePress()
     @State private var pressSerial = 0
     @GestureState private var fingerDown = false
@@ -138,6 +148,7 @@ struct FourfoldSceneSlotView: View {
             Text("\(index + 1)").font(.system(size: M.numberSize, weight: .heavy)).foregroundColor(Color(hex: active ? FourfoldStyle.selectedInk : (look.filled ? FourfoldStyle.value : FourfoldStyle.key)))
                 .fixedSize().offset(x: M.slotInset, y: M.slotInset - 2)          // the 12 pt line box starts about 2 above the digit
             if ring { shape.strokeBorder(mark, lineWidth: 1.5) }
+            if recRing { shape.strokeBorder(Color(hex: FourfoldStyle.tapeDot), lineWidth: 1.5) }
             if active, state.edited { Circle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: 6, height: 6).offset(x: size.width - M.slotInset - 6, y: M.slotInset) }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)

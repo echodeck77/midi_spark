@@ -59,25 +59,30 @@ func fourfoldSceneThumbMarks(_ lanes: [FourfoldSceneThumbLane], in box: CGRect, 
     let qw = max(0, (box.width - m.colGap) / 2), qh = 2 * m.rowH + m.rowGap
     var out: [FourfoldSceneThumbMark] = []
     for l in 0..<min(4, lanes.count) {
-        let x0 = box.minX + CGFloat(l % 2) * (qw + m.colGap), y0 = box.minY + CGFloat(l / 2) * (qh + m.quarterGap), lane = lanes[l]
-        for (row, part) in [lane.top, lane.bottom].enumerated() {
-            let y = y0 + CGFloat(row) * (m.rowH + m.rowGap), bottom = row == 1
-            out.append(FourfoldSceneThumbMark(lane: l, kind: .track, rect: CGRect(x: x0, y: y, width: qw, height: m.rowH), bottomRow: bottom))
-            guard part.plays, part.density > 0, qw > 0 else { continue }
-            let want = CGFloat(min(1, part.density)) * qw
-            if !bottom && !lane.drum {                                                    // RIFF: a solid bar from the left
-                out.append(FourfoldSceneThumbMark(lane: l, kind: .bar, rect: CGRect(x: x0, y: y, width: min(qw, max(m.riffMin, want)), height: m.rowH)))
-                continue
-            }
-            // blocks and dots sit on whole pitches: the top row from the left edge, the bottom row from the right
-            let fits = max(1, Int(((qw + (m.pitch - m.block)) / m.pitch + 1e-6).rounded(.down)))
-            let n = max(1, min(fits, Int((want / m.pitch).rounded())))
-            let size = lane.drum ? (bottom ? m.kitDot : m.dot) : m.block, kind: FourfoldSceneThumbMark.Kind = lane.drum ? .dot : .block
-            for i in 0..<n {
-                let cell = bottom ? x0 + qw - m.block - CGFloat(i) * m.pitch : x0 + CGFloat(i) * m.pitch          // the 3-wide (small: 2) cell the mark is centred in
-                let h = lane.drum ? size : m.rowH
-                out.append(FourfoldSceneThumbMark(lane: l, kind: kind, rect: CGRect(x: cell + (m.block - size) / 2, y: y + (m.rowH - h) / 2, width: size, height: h), bottomRow: bottom))
-            }
+        out += fourfoldSceneThumbLaneMarks(lanes[l], lane: l, x0: box.minX + CGFloat(l % 2) * (qw + m.colGap), y0: box.minY + CGFloat(l / 2) * (qh + m.quarterGap), width: qw, metrics: m)
+    }
+    return out
+}
+/// One lane's two rows across `width`, from (x0, y0) — a quarter of the thumbnail, and (SEQ v2 §4.2) a lane quarter of the SEQ tab's now tile at its own width.
+func fourfoldSceneThumbLaneMarks(_ lane: FourfoldSceneThumbLane, lane l: Int, x0: CGFloat, y0: CGFloat, width qw: CGFloat, metrics m: FourfoldSceneThumbMetrics = .large) -> [FourfoldSceneThumbMark] {
+    var out: [FourfoldSceneThumbMark] = []
+    for (row, part) in [lane.top, lane.bottom].enumerated() {
+        let y = y0 + CGFloat(row) * (m.rowH + m.rowGap), bottom = row == 1
+        out.append(FourfoldSceneThumbMark(lane: l, kind: .track, rect: CGRect(x: x0, y: y, width: qw, height: m.rowH), bottomRow: bottom))
+        guard part.plays, part.density > 0, qw > 0 else { continue }
+        let want = CGFloat(min(1, part.density)) * qw
+        if !bottom && !lane.drum {                                                    // RIFF: a solid bar from the left
+            out.append(FourfoldSceneThumbMark(lane: l, kind: .bar, rect: CGRect(x: x0, y: y, width: min(qw, max(m.riffMin, want)), height: m.rowH)))
+            continue
+        }
+        // blocks and dots sit on whole pitches: the top row from the left edge, the bottom row from the right
+        let fits = max(1, Int(((qw + (m.pitch - m.block)) / m.pitch + 1e-6).rounded(.down)))
+        let n = max(1, min(fits, Int((want / m.pitch).rounded())))
+        let size = lane.drum ? (bottom ? m.kitDot : m.dot) : m.block, kind: FourfoldSceneThumbMark.Kind = lane.drum ? .dot : .block
+        for i in 0..<n {
+            let cell = bottom ? x0 + qw - m.block - CGFloat(i) * m.pitch : x0 + CGFloat(i) * m.pitch          // the 3-wide (small: 2) cell the mark is centred in
+            let h = lane.drum ? size : m.rowH
+            out.append(FourfoldSceneThumbMark(lane: l, kind: kind, rect: CGRect(x: cell + (m.block - size) / 2, y: y + (m.rowH - h) / 2, width: size, height: h), bottomRow: bottom))
         }
     }
     return out
@@ -110,7 +115,8 @@ extension FourfoldSceneTabState {
 struct FourfoldScenesLayout: Equatable {
     static let panelPad: CGFloat = 8, stripGap: CGFloat = 4
     static let side: CGFloat = 12, top: CGFloat = 10, settingsH: CGFloat = 30, settingsGap: CGFloat = 8, bottom: CGFloat = 10, gap: CGFloat = 5
-    static let ratio: [CGFloat] = [2, 3, 1.7]
+    static let ratio: [CGFloat] = [2, 3, 1.5]                  // SEQ v2 §3.1: REC is the row's fourth item, 44 wide; the other three share the rest 2 : 3 : 1.5 (they were 2 : 3 : 1.7 across the whole row)
+    static let recW: CGFloat = 44
     static let slotInset: CGFloat = 6, numberSize: CGFloat = 12, settingText: CGFloat = 11, glyph: CGFloat = 14, glyphGap: CGFloat = 5
     static let thumbPad: CGFloat = 4
     static var thumbH: CGFloat { thumbPad * 2 + FourfoldSceneThumbMetrics.large.height }
@@ -119,14 +125,15 @@ struct FourfoldScenesLayout: Equatable {
     /// SF Mono heavy advances 0.6 em and a little; 0.62 is the page's own estimate elsewhere.
     static func textW(_ s: String, _ size: CGFloat) -> CGFloat { CGFloat(s.count) * size * 0.62 }
 
-    var switchRect: CGRect, playheadsRect: CGRect, revertRect: CGRect
+    var switchRect: CGRect, playheadsRect: CGRect, revertRect: CGRect, recRect: CGRect
     var slots: [CGRect]
     init(body: CGSize) {
         let x0 = Self.side - Self.panelPad, w = max(1, body.width - 2 * x0), y0 = Self.top - Self.stripGap
-        let unit = max(0, w - 2 * Self.gap) / Self.ratio.reduce(0, +)
+        let unit = max(0, w - 3 * Self.gap - Self.recW) / Self.ratio.reduce(0, +)
         switchRect = CGRect(x: x0, y: y0, width: unit * Self.ratio[0], height: Self.settingsH)
         playheadsRect = CGRect(x: switchRect.maxX + Self.gap, y: y0, width: unit * Self.ratio[1], height: Self.settingsH)
         revertRect = CGRect(x: playheadsRect.maxX + Self.gap, y: y0, width: unit * Self.ratio[2], height: Self.settingsH)
+        recRect = CGRect(x: revertRect.maxX + Self.gap, y: y0, width: Self.recW, height: Self.settingsH)
         let top = switchRect.maxY + Self.settingsGap, foot = body.height - (Self.bottom - Self.panelPad)
         let sw = max(1, (w - 3 * Self.gap) / 4), sh = max(1, (foot - top - 3 * Self.gap) / 4)
         slots = (0..<fourfoldSceneCount).map { CGRect(x: x0 + CGFloat($0 % 4) * (sw + Self.gap), y: top + CGFloat($0 / 4) * (sh + Self.gap), width: sw, height: sh) }

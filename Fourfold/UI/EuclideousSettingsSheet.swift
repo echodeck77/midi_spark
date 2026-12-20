@@ -62,7 +62,6 @@ struct EuclideousSettingsSheet: View {
     var minNoteMs: Int = euclideousMinNoteMsDefault
     var onSetMinNoteMs: (Int) -> Void = { _ in }
     // SEQ ferry 1 (2026-12-18) §5: dev-only — the sequence's switch and the button that builds a test sequence. The controls are `#if DEBUG`.
-    var onSeqTest: () -> Void = { }
 
     // PULSE (ferry 2026-10-20, §7.1): a device-wide display preference — 0 OFF · 1 SUBTLE · 2 FULL — shown beside CLOCK's own row. Not in the document, no undo.
     let pulseLevel: Int
@@ -314,19 +313,7 @@ struct EuclideousSettingsSheet: View {
             .accessibilityValue(demoRandomFixed ? "FIXED" : "FREE")
             .accessibilityAddTraits(.isButton)
             .accessibilityAdjustableAction { _ in setDemoRandomFixed(!demoRandomFixed) }
-            if fourfoldScenesEnabled {
-                // SEQ ferry 1 §5: BUILD fills the sequence from the filled scene slots (4 bars each) and turns it on — one undo step. (The SEQ switch that sat here is the SEQ tab's run button since ferry 2.)
-                block(name: "SEQ TEST") {
-                    segmented([("BUILD", 56)], selected: -1) { _ in onSeqTest() }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { onSeqTest() }                     // a dev button: the whole block presses it
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Build test sequence")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { onSeqTest() }
-                .accessibilityIdentifier("settings.seqTest")
-            }
+            // SEQ v2 §4.7: SEQ TEST sat here. BUILD on the empty SEQ tab replaces it.
             #endif
         }
     }
