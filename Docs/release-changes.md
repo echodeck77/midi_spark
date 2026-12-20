@@ -34,6 +34,8 @@ tests, docs or refactors.
   nothing — until the plug-in window was opened. The same for a preset chosen in the host's own preset menu and for a lane parameter the host
   automates (Play, Hits, Steps, Offset, Rate …) while the window is closed, and a saved solo now comes back with the session. A new instance
   whose window has never been opened now plays its starting session too. (device check owed)
+- Fixed: a crash (the plug-in went silent or closed) when a lane with a FILL set to ORDER SHUFFLE played a fill bar during a host count-in
+  (a negative bar position), and another when a FILL had RUSH on with SPEED ×½. (device check owed)
 
 ## 0.3.0 (12) — 2026-12-16, cut from `release/0.3.0-12` (main + the 13-inch layout + the preset rename + the 41 presets); installed on Paul's iPad Pro 11 the same day: "It's all good"
 - 41 new factory presets (28 melodic, 13 drum), each named for the control it shows off; the list is now 63. (device check owed: none has been heard)

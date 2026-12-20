@@ -95,6 +95,17 @@ Detail and history: the archive and the status log.
   FIXED: the dice's ONE seam `euclideousRandomNextSeed` (EuclideousPage) draws from `FourfoldDemoRandom` (reseeded on switch-on and
   on every load: `presetLoaded`, the host resync). The engine is untouched — its chance is already position-derived. Proofs: `DemoModeTests`,
   `FourfoldDemoModeUITests`.
+- **Two fills per lane (FILL TWO, 2026-12-20; engine landed, the tab's second row not yet).** Fill 1 is the lane's built `fill…` fields; fill 2 is one
+  Optional block, `EuclidLine.fill2` (`EuclideousFill2`), nil until first used. `fillOn`, `fillLoop`, the pool's notes and sides and the LAND note are
+  shared. Both fills resolve through ONE set of resolvers (`EuclideousFillOwnFields`, Models.swift) into `EuclideousFillSet`; `EuclideousFillPlan`
+  carries both. ONE deciding function: `euclideousFillOwner(bar:loop:armed1:armed2:)` (Derivations, `// MARK: - FILL TWO`) — lit in one row ⇒ that
+  fill; lit in both ⇒ fill 1 on even loop cycles (`euclideousFillCycle`, floored), fill 2 on odd. `plan.region(bar:)` is the owner's region (its own
+  neutral test and CHANCE draw); the roll, the comet and the step flash build the same plan. The Router alone adds a memory of which fill owns the
+  bar now sounding (`EuclideousFillOwnerLatch`, per lane, reset at a transport edge — a named exception to "derived, never accumulated"): a cell
+  tapped in the other row waits for the next region, unlighting the sounding fill's cell rejoins at once, and LAND follows the fill that played
+  (`regionPlayed`). The controls edit a fill through `EuclidLine.fillProjected(_:)` / `fillEditing(_:_:)`; `fillCreate2()` makes fill 2 as a copy of
+  fill 1 with no bars. Proofs: `FillTwoTests`, `FillTwoRouterTests`, `PortsStressTests.testFillTwo…`, alloc documents "FILL TWO" / "DRUM FILL TWO".
+  Findings and plan: `Docs/fill-two-findings.md`.
 - **FILL on DRUM lanes (FILL POOL, 2026-12-12).** A fill plays from the lane's pool — four slots and a LAND note, each a note and a side
   (DRUM | KIT) that decides its template, part and output (`fillPool…` / `fillLand…` on `EuclidLine`). ONE pick: `euclideousFillPoolPick`
   (Derivations, `// MARK: - FILL POOL`), called by the Router's DRUM PRODUCE fill branch and by the bar cells' prediction

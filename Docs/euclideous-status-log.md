@@ -14581,3 +14581,44 @@ eleven places the ferry text and the code disagree, three DECIDEs (A edit timing
 build plan in the ferry's order. Gathered by three read-only passes and hand spot checks; `FillPoolTabTests` + `FillTabV2Tests` run for the
 measured numbers (16 tests, 0 failures; the 16-bar prediction is 0.07 ms on the iMac). FILL TAB V2, FILL · DRUMS and FILL POOL have all landed.
 The build waits for Paul's answers.
+
+## 2026-12-20 — FILL TWO steps 2–3: the model and the engine (branch `feature/fill-two`); two old FILL crashes fixed on the way
+
+**Decided (Paul, 2026-12-20, in chat):** all three recommendations of `Docs/fill-two-findings.md` — A the engine remembers which fill owns the bar
+now sounding (a setting edit is still heard at once); B every bar-cell tap is its own undo step; C a waiting cell draws the next cycle.
+
+**Model (§1).** `EuclidLine.fill2: EuclideousFill2?`, declared last, decoded by hand, threaded through the SnapshotBuilder literal; nil ⇒ no second
+fill, nothing saved, nothing played. The resolvers both fills use moved VERBATIM from `EuclidLine` into `extension EuclideousFillOwnFields` (22
+blocks), so fill 2 defaults and clamps by fill 1's own code. `fillCreate2()` (§1.5, ORDER copied resolved so a retired REVERSE switch carries over),
+`fillProjected(_:)` and `fillEditing(_:_:)` (§4.1: an edit written for fill 1 run against fill 2; shared fields land on the lane).
+`fillRuns(isDrum:)` / `usesFill` count either fill.
+
+**Pure functions (§2).** Derivations `// MARK: - FILL TWO`: `euclideousFillCycle` (floored) and `euclideousFillOwner`. `EuclideousFillPlan` now holds
+`one` and `two` (`EuclideousFillSet`, fixed-size; the old flat names still read and write fill 1); `owner(bar:)`, `region(bar:fill:chancePasses:)`,
+`chanceSkips(bar:)`; neutral is judged per fill inside `region`. CHANCE and SHUFFLE keep their seeds (lane and absolute bar) — neither depends on
+which fill plays.
+
+**Engine.** The Router's fill loop asks `plan.region(bar:at:latch:)` and LAND asks `regionPlayed(bar:latch:)`; the per-lane
+`EuclideousFillOwnerLatch` (two remembered bars, so a window walked twice at a lock line or across a bar line answers the same) is reset at a
+transport edge. It is named in CLAUDE.md's list of sanctioned exceptions. Known limit, as for the FLAT latch: a seek while playing INTO a bar the
+memory still holds keeps that bar's remembered owner.
+
+**Found by the fuzz, older than this ferry.** `PortsStressTests` had never drawn a fill. Its new two-fill sessions (own RNG stream; the pinned
+fingerprints are unchanged) crashed the Router at once, with one fill and none of the new logic too:
+(1) ORDER SHUFFLE read its scratch at a negative index when a region sat at a negative host beat — a host count-in — because the loop seeds
+slots before the region's first there; (2) RUSH with SPEED ×½ returned NaN for the slot past the region's span, the loop never saw the region end,
+and the NaN reached an integer conversion. Both fixed narrowly in `FillRegion.swift` (`euclideousFillSourceStep`, `euclideousFillRushX`); inside a
+region, and for every SPEED ≥ ×1, nothing changes. `FillCrashRegressionTests` (3) crash or fail on the old code (checked by reverting the two
+lines) and pass on the new. Left open and written up in pending-tasks: fill timing before a lane's rhythm origin is wrong (not a crash now); a
+roll record's rank exceeds 8 inside a fill with RANKS / CHORD; the FLAT / GAPS latches are not reset at a transport edge.
+
+**Proofs.** Full suite 3,414 passed, 0 failed (one run, nothing else running; was 3,369 + this work's 45). New: `FillTwoTests` 20,
+`FillTwoRouterTests` 8 (the fills told apart by note count through the real Router: alternation at loops 4 / 8 / 16, starting anywhere, CHANCE,
+LAND, a cell lit mid-region, the sounding cell unlit mid-region, a DRUM lane's per-fill lit slots / ORDER / LAND), `FillCrashRegressionTests` 3,
+`PortsStressTests` +4 (650 random two-fill sessions with mid-region edits, seeks and negative beats hold every invariant; 31 of 120 sound
+different with the fills stored). `run.sh --golden`: 139 lines and the 132 event lists identical; `--golden --octaves-keep` identical;
+`CONFIG=Release run.sh --alloc` PASS, 105 documents, 0 allocations (two new: FILL TWO, DRUM FILL TWO). The harness builds compiled
+`Fourfold/Engine`, `UI` and `Shared` for the simulator (no separate app build was made).
+
+**Not yet:** the roll row's second row, the 1 / 2 labels, the controls on the shown fill, VoiceOver (steps 4–6). Until then nothing in the page
+can create or light fill 2, so this landing is inaudible except for the two crash fixes.

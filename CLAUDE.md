@@ -102,7 +102,8 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
    only, never a class-backed Array.
 2. **Derived, never accumulated:** playhead, arp phase, swing — pure functions of host beat position.
    Sanctioned exceptions: the note tracker, the param-override table, the per-output emitter
-   ratchet counters, and `EuclideousCanonHistory` (each reset at transport edge / load / reset).
+   ratchet counters, `EuclideousCanonHistory`, and the FILL owner memory
+   (`EuclideousFillOwnerLatch`, Paul 2026-12-20) (each reset at transport edge / load / reset).
 3. **No allocation / locks / ObjC dispatch on the render path.** Measured by
    `CONFIG=Release sh Scripts/fourfold-harness/run.sh --alloc` — must stay at ZERO.
 4. **No stuck notes, ever:** every transition closes sounding notes; note-offs are reference-counted

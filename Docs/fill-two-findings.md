@@ -209,7 +209,7 @@ No fill field is a host (AU) parameter (`FourfoldParam.swift:53–117`). None is
 11. **Values §3 replaces** (the spec wins, as §3 replaces V2 3.1–3.5): cell radius 4 → 3.5; number 6.5 pt in a 12-tall chip → 6 pt in a
     9.5-tall chip; "FILL" 7.5 pt beside the lamp → 6.5 pt under it; melodic note rows 4 → 3; DRUM note minimum 2 → 1.25.
 
-## DECIDEs for Paul
+## DECIDEs for Paul — all three decided 2026-12-20: the recommendation in each case
 
 - **A — what "takes effect from the next region" should mean.** Recommended: a small per-lane memory of *which fill owns the bar now
   sounding*, set when its region starts and cleared when the bar ends or the transport jumps. It stops a swap mid-region and makes
