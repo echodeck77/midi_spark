@@ -66,6 +66,9 @@ final class FourfoldUndoAuditTests: XCTestCase {
     @discardableResult func launch(fresh: Bool = true) -> UndoProbeReading {
         app = XCUIApplication(); app.launchArguments = (fresh ? ["--fresh"] : []) + ["--undo-probe", "--poly-control"]; app.launch()   // STACK GRID ferry (2026-11-08): the POLY segment is gone from the header; this debug flag brings it back for the scenarios that switch a lane into POLY
         XCUIDevice.shared.orientation = .landscapeLeft
+        // OPENING VIEW (2026-12-12): the page opens on POOL; every scenario here starts from the EUCLID tab's controls (switching the tab is not an undo step).
+        let euclid = app.buttons["Euclid"].firstMatch
+        if euclid.waitForExistence(timeout: 10) { euclid.tap() }
         return settled()
     }
 
@@ -92,10 +95,8 @@ final class FourfoldUndoAuditTests: XCTestCase {
 
     func stepsUp() { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More steps'")).firstMatch.tap() }
     func stepsDown() { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fewer steps'")).firstMatch.tap() }
-    func dragHits(up: Bool) {
-        let hits = app.otherElements.matching(NSPredicate(format: "label == 'HITS'")).firstMatch
-        hits.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.9 : 0.1)).press(forDuration: 0.05, thenDragTo: hits.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.35 : 0.65)))
-    }
+    /// EUCLID v2: the HITS fader is gone — lane 1's HITS is a value box between a + and a − button, and one tap is one undo step (a tap on a disabled button changes nothing and records nothing).
+    func dragHits(up: Bool) { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", up ? "More hits" : "Fewer hits")).firstMatch.tap() }
     func dragOffset() {
         let o = app.otherElements.matching(NSPredicate(format: "label == 'OFFSET'")).firstMatch
         o.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).press(forDuration: 0.05, thenDragTo: o.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)))
@@ -104,7 +105,7 @@ final class FourfoldUndoAuditTests: XCTestCase {
     // INPUTS ferry (2026-11-06): the note sources are a lane's own SOURCES chips on the INPUTS tab (the global switches and the SOURCES panel are gone). Tapping a chip is ONE undoable step (switching the page tab is not); the cell names the fuzz and
     // the cap test use map onto lane chips: each is a toggle — always a change, always one step. The page goes back to RHYTHM afterwards, where the other operations expect to be.
     func noteSource(_ cell: String) {
-        let chip = ["CHORDS while MIDI plays": "Chords 1, lane 1", "KEY while MIDI plays": "Key, lane 1", "KEY with no MIDI": "Key, lane 2", "CHORDS with no MIDI": "Chords 1, lane 2"][cell] ?? cell
+        let chip = ["CHORDS while MIDI plays": "Chords, lane 1", "KEY while MIDI plays": "Key, lane 1", "KEY with no MIDI": "Key, lane 2", "CHORDS with no MIDI": "Chords, lane 2"][cell] ?? cell
         app.els(prefix: "Pool, ").firstMatch.tap(); Thread.sleep(forTimeInterval: 0.3)
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", chip)).firstMatch.tap(); Thread.sleep(forTimeInterval: 0.2)
         app.buttons["Euclid"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.2)
@@ -122,7 +123,7 @@ final class FourfoldUndoAuditTests: XCTestCase {
     func openChordsPopup() {
         app.buttons["Harmony"].tap(); Thread.sleep(forTimeInterval: 0.6)
     }
-    func chordColumn(_ col: Int, _ degree: String) { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Column \(col), \(degree),")).firstMatch.tap() }
+    func chordColumn(_ col: Int, _ degree: String) { app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Column \(col), \(degree)")).firstMatch.tap() }
     func undo() { app.buttons["Undo"].tap() }
     func redo() { app.buttons["Redo"].tap() }
     private func post(_ name: String) { CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(name as CFString), nil, nil, true) }
@@ -181,7 +182,7 @@ final class FourfoldUndoAuditTests: XCTestCase {
         for i in 0..<length {
             let kind = rng.int(0...6)
             let part = rng.int(0...1) == 0 ? "Riff" : "Notes", out = ["A", "B", "C", "D"][rng.int(0...3)], lane = rng.int(0...3)
-            let slider = ["velocity", "gate", "octave"][rng.int(0...2)]
+            let slider = ["velocity", "velocity", "octave"][rng.int(0...2)]   // GATE left the MIX panel for its own tab; the three-way draw is kept so a seed's other ops are unchanged
             let desc: String
             switch kind {
             case 0, 1, 2:
@@ -497,15 +498,15 @@ final class FourfoldUndoAuditTests: XCTestCase {
         app.el("Ratchet on emitter A").tap(); let a = settled()
         XCTAssertEqual(a.differingParts(from: base), ["emitterRatchets"], "a toggle changes only the ratchets: \(a.raw)"); XCTAssertEqual(a.undo, base.undo + 1, a.raw); XCTAssertTrue(a.consistent, a.raw)
 
-        let chance = app.el("Emitter A chance 100 percent")
-        XCTAssertTrue(chance.waitForExistence(timeout: 3), "A's CHANCE cell")
+        let chance = app.el("Emitter A hits 3")   // RATCH EXPAND: CHANCE is behind the config button; the HITS cell on the collapsed row is the same cell view (drag = one step, double tap = reset)
+        XCTAssertTrue(chance.waitForExistence(timeout: 3), "A's HITS cell")
         let from = chance.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 30))); let b = settled()
         XCTAssertEqual(b.differingParts(from: a), ["emitterRatchets"], "ONE drag across the cell: \(b.raw)"); XCTAssertEqual(b.undo, a.undo + 1, "one drag is ONE undo step: \(b.raw)"); XCTAssertTrue(b.consistent, b.raw)
 
-        app.els(prefix: "Emitter A chance ").element(boundBy: 0).doubleTap(); let c = settled()
+        app.els(prefix: "Emitter A hits ").element(boundBy: 0).doubleTap(); let c = settled()
         XCTAssertEqual(c.differingParts(from: b), ["emitterRatchets"], c.raw); XCTAssertEqual(c.undo, b.undo + 1, "a double-tap reset is one step: \(c.raw)"); XCTAssertTrue(c.consistent, c.raw)
-        app.els(prefix: "Emitter A chance ").element(boundBy: 0).doubleTap(); let d = settled()
+        app.els(prefix: "Emitter A hits ").element(boundBy: 0).doubleTap(); let d = settled()
         XCTAssertEqual(d.undo, c.undo, "a reset that changes nothing records nothing: \(d.raw)"); XCTAssertEqual(d.snap, c.snap)
 
         undo(); let u1 = settled()

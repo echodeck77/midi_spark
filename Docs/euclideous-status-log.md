@@ -14551,3 +14551,24 @@ its old line until the replacing row starts; the §8 tests with no counterpart.
 row 3" for a row whose next row is empty; `testThePlayingTab` depended on its own speed and now holds the row with HOLD first), both passing when rerun after the change; signed Debug build installed on
 EchoPad before the long checks. Seen by eye in one portrait simulator screenshot (dark): REC opens the editor, and its row line reads dimmed, not gone. The 14 new harness checks were not run against
 the old code to watch them fail.
+
+## 2026-12-20 — The undo-audit UI tests brought up to date (branch `fix/undo-audit-ui-tests`; test file only)
+
+**Asked:** "Fix the broken tests" — the three `FourfoldUndoAuditTests` reported broken on `main` by the SOUND FOLLOWS THE DOCUMENT review
+(`testUNDO3_AHostPresetChangeClearsTheHistory`, `testUNDO3_AHostStateRestoreClearsTheHistory`, `testUserPresets_SaveLoadAndDeleteLeaveTheHistoryConsistent`).
+They were part of the known set in `Docs/pending-tasks.md` (★ STALE UNDO UI TESTS: 25 of 32 failing), so the whole class was repaired.
+
+**Cause:** the tests, not the app. Since OPENING VIEW (2026-12-12) the page opens on the POOL tab and every scenario assumed EUCLID; five helpers
+looked for labels later redesigns changed.
+
+**Changed (`Fourfold/UITests/FourfoldUndoAuditTests.swift` only):** `launch()` taps the EUCLID tab (not an undo step); `dragHits` taps the
+HITS + / − button (EUCLID v2 has no fader; one tap is one step); the source chips are "Chords, lane N" / "Key, lane N"; a HARMONY cell is
+matched by its whole label ("Column 3, V" — the selected state moved to the value); the MIX fuzz no longer drags a GATE slider (GATE has its
+own tab; the three-way draw is kept so a seed's other operations are what they were); the RATCH scenario drags and resets the HITS cell on
+the collapsed row (CHANCE is behind the config button; it is the same cell view).
+
+**Proofs (iPad Pro 11-inch (M5) simulator, iOS 26.5):** first run with only the tab fix — 20 of 32 passed, the three named tests among them;
+the 12 others re-run after the helper fixes — 12 of 12; the whole class once more — 32 tests, 0 failures, 1,551 s. No unit suite, golden or
+allocation run: no app or engine file changed.
+
+**Not done:** the 24 stale `FourfoldTapTests`; wiring the class into a routine (it takes 26 minutes).
