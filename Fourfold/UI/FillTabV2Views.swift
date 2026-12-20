@@ -117,6 +117,7 @@ struct EuclideousFillTwoChipView: View, Equatable {
     }
 }
 
+/// (RETIRED by AMENDMENT 1 — the small 22-wide label; `EuclideousFillTwoTabView` below replaces it. Kept compiled, unmounted.)
 /// FILL TWO §3.4 — a row label: "1" or "2" over its mark. A tap makes its fill the one the control rows show and write. The tile never takes lane colour.
 struct EuclideousFillTwoLabelView: View, Equatable {
     var fill: Int, look: EuclideousFillLabelLook, hasBars: Bool, accent: Color, size: CGSize
@@ -143,6 +144,50 @@ struct EuclideousFillTwoLabelView: View, Equatable {
         .accessibilityLabel(euclideousFillTwoLabelAX(fill: fill))
         .accessibilityValue(euclideousFillTwoLabelAXValue(hasBars: hasBars) ?? "")
         .accessibilityAddTraits(editing ? [.isButton, .isSelected] : [.isButton])
+    }
+}
+
+/// FILL TWO · AMENDMENT 1 (2026-12-20) §2 — a row TAB: "1" or "2" over its mark, the whole leading column beside its row. The edited fill's tab wears the
+/// tab strip's selected pill (the tokens — light mode follows); the other is a value tile. A tap makes its fill the one the control rows show and write.
+struct EuclideousFillTwoTabView: View, Equatable {
+    var fill: Int, look: EuclideousFillTabLook, hasBars: Bool, accent: Color, size: CGSize
+    var onTap: () -> Void
+    static func == (a: Self, b: Self) -> Bool { a.fill == b.fill && a.look == b.look && a.hasBars == b.hasBars && a.accent == b.accent && a.size == b.size }
+    var body: some View {
+        typealias K = EuclideousFillTwoTabMetrics
+        return VStack(spacing: K.markGap) {
+            Text("\(fill)").font(.system(size: K.digitSize, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: look.digitHex))
+                .lineLimit(1).fixedSize().frame(height: K.digitSize)   // §2.1: line height 1
+            Group {
+                switch look.mark {
+                case .lane: RoundedRectangle(cornerRadius: K.markRadius).fill(accent)
+                case .sounding: RoundedRectangle(cornerRadius: K.markRadius).fill(Color(hex: look.markHex ?? look.digitHex))
+                case .hollow: RoundedRectangle(cornerRadius: K.markRadius).strokeBorder(Color(hex: look.markHex ?? look.digitHex), lineWidth: K.hollowStroke)
+                }
+            }
+            .frame(width: K.markW, height: K.markH)
+        }
+        .frame(width: size.width, height: size.height)
+        .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.tabRadius).fill(Color(hex: look.tileHex)))
+        .contentShape(Rectangle()).onTapGesture { onTap() }   // §2.4: no undo step, no animation
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(euclideousFillTwoLabelAX(fill: fill))
+        .accessibilityValue(euclideousFillTwoLabelAXValue(hasBars: hasBars) ?? "")
+        .accessibilityAddTraits(look.editing ? [.isButton, .isSelected] : [.isButton])
+    }
+}
+
+/// AMENDMENT 1 §2.5 — the frame behind the edited row: the selected pill's fill at 13 % with a 0.75 pt inner stroke of the same colour at 34 %. Drawn
+/// under the tab, the cells and the number strip; it takes no touches and VoiceOver does not see it.
+struct EuclideousFillTwoRowFrameView: View, Equatable {
+    var size: CGSize
+    var body: some View {
+        typealias M = EuclideousFillV2Metrics
+        return RoundedRectangle(cornerRadius: M.rowFrameRadius).fill(Color.fourfoldThemed(FourfoldStyle.selectedFill, alpha: M.rowFrameFillAlpha))
+            .overlay(RoundedRectangle(cornerRadius: M.rowFrameRadius).strokeBorder(Color.fourfoldThemed(FourfoldStyle.selectedFill, alpha: M.rowFrameStrokeAlpha), lineWidth: M.rowFrameStroke))
+            .frame(width: size.width, height: size.height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -493,8 +538,9 @@ struct EuclideousFillV2LoopTile: View {
     let onTap: () -> Void
     var body: some View {
         VStack(spacing: 1) {
-            Text("LOOP").font(.system(size: 5.5, weight: .heavy, design: .monospaced)).tracking(5.5 * 0.14).foregroundColor(Color(hex: 0x8A909A))
-            Text("\(loop)").font(.system(size: 8.5, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
+            // AMENDMENT 1 §3.2: "LOOP" 5 pt heavy 0.14 em in the value tiles' label tone over the value 8.5 pt heavy, 1 apart (was 5.5 pt #8A909A in the 69.5-tall tile)
+            Text("LOOP").font(.system(size: 5, weight: .heavy, design: .monospaced)).tracking(5 * 0.14).foregroundColor(Color(hex: EuclideousMixV2FieldLook.labelHex)).lineLimit(1).fixedSize()
+            Text("\(loop)").font(.system(size: 8.5, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: EuclideousMixV2FieldLook.valueHex))
         }
         .frame(width: size.width, height: size.height)
         .background(RoundedRectangle(cornerRadius: radius).fill(Color(hex: EuclideousMixV2FieldLook.groundHex)))

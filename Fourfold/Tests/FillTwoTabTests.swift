@@ -14,9 +14,19 @@ final class FillTwoTabTests: XCTestCase {
                 for drum in [false, true] {
                     let L = euclideousFillTabV2Layout(box: CGSize(width: w, height: h), loop: loop, drum: drum)
                     XCTAssertFalse(L.shrunkRoll, name)
-                    XCTAssertEqual(L.fillTile, CGRect(x: 0, y: 0, width: 28, height: 69.5), name)
-                    XCTAssertEqual(L.labels, [CGRect(x: 30, y: 0, width: 22, height: 29), CGRect(x: 30, y: 40.5, width: 22, height: 29)], name)
-                    XCTAssertEqual(L.loopTile, CGRect(x: w - 43, y: 0, width: 43, height: 69.5), name)
+                    // AMENDMENT 1 test 1: the tabs 52 × 29 at rows 1 and 2; FILL 43 × 33.5 at y 0 and LOOP 43 × 33.5 at y 36; the cells strip where FILL TWO put it
+                    XCTAssertEqual(L.labels, [CGRect(x: 0, y: 0, width: 52, height: 29), CGRect(x: 0, y: 40.5, width: 52, height: 29)], name)
+                    XCTAssertEqual(L.fillTile, CGRect(x: w - 43, y: 0, width: 43, height: 33.5), name)
+                    XCTAssertEqual(L.loopTile, CGRect(x: w - 43, y: 36, width: 43, height: 33.5), name)
+                    XCTAssertEqual(L.cellsStrip.minX, 55, name); XCTAssertEqual(L.cellsStrip.width, w - 101, accuracy: 1e-9, name)
+                    // AMENDMENT 1 test 3 (§2.5): each row's frame runs from its tab's centre (26) to 1.5 past the strip, 1.5 above the row to 1.5 below (32 tall)
+                    XCTAssertEqual(L.rowFrames.count, 2, name)
+                    for (f, y) in [(0, CGFloat(0)), (1, CGFloat(40.5))] {
+                        XCTAssertEqual(L.rowFrames[f].minX, 26, name); XCTAssertEqual(L.rowFrames[f].maxX, L.cellsStrip.maxX + 1.5, accuracy: 1e-9, name)
+                        XCTAssertEqual(L.rowFrames[f].minY, y - 1.5, accuracy: 1e-9, name); XCTAssertEqual(L.rowFrames[f].height, 32, accuracy: 1e-9, name)
+                        XCTAssertEqual(L.rowFrames[f].minX, L.labels[f].midX, "the frame starts at the tab's horizontal centre, so it reads as joined to it")
+                        XCTAssertLessThan(L.rowFrames[f].maxX, L.fillTile.minX, "\(name): the frame stops short of the right column")
+                    }
                     XCTAssertEqual(L.cells.count, loop); XCTAssertEqual(L.cells2.count, loop); XCTAssertEqual(L.chips.count, loop)
                     let cw = (w - 55 - 3 - 43 - 2 * CGFloat(loop - 1)) / CGFloat(loop)
                     for i in 0..<loop {
@@ -46,11 +56,19 @@ final class FillTwoTabTests: XCTestCase {
                 for f in [L.fillTile, L.loopTile] + L.labels + L.cells + L.cells2 + L.chips + L.cellHits + L.cellHits2 {
                     XCTAssertTrue(box.insetBy(dx: -1e-6, dy: -1e-6).contains(f), "\(name) loop \(loop): \(f) inside the content area")
                 }
-                XCTAssertLessThanOrEqual(L.fillTile.maxX, L.labels[0].minX); XCTAssertLessThanOrEqual(L.labels[0].maxX, L.cells[0].minX); XCTAssertLessThanOrEqual(L.cells[loop - 1].maxX, L.loopTile.minX)
+                // AMENDMENT 1 §2.5: a row frame overhangs its row by 1.5 — row 1's reaches 1.5 above the content area, into the 8 pt gap under the lane header
+                // (the card's own inset is 10), so it is inside the CARD; nowhere does it leave the content area by more than that 1.5.
+                XCTAssertGreaterThanOrEqual(EuclideousLaneCardMetrics.inset, 1.5)
+                for f in L.rowFrames { XCTAssertTrue(box.insetBy(dx: 0, dy: -1.5 - 1e-6).contains(f), "\(name) loop \(loop): row frame \(f) inside the card") }
+                XCTAssertEqual(L.fillTile.size, CGSize(width: 43, height: 33.5), name); XCTAssertEqual(L.loopTile.size, CGSize(width: 43, height: 33.5), name)
+                XCTAssertEqual(L.loopTile.minY - L.fillTile.maxY, 2.5, accuracy: 1e-9, name)
+                XCTAssertEqual(L.labels[0].minX, 0); XCTAssertLessThanOrEqual(L.labels[0].maxX, L.cells[0].minX); XCTAssertLessThanOrEqual(L.cells[loop - 1].maxX, L.loopTile.minX)
+                XCTAssertEqual(L.cells[0].minX - L.labels[0].maxX, 3, accuracy: 1e-9, "\(name): sp3 after the tabs"); XCTAssertEqual(L.fillTile.minX - L.cells[loop - 1].maxX, 3, accuracy: 1e-9, "\(name): sp3 before the right column")
                 XCTAssertGreaterThanOrEqual(L.cells[0].width, 14, "\(name) loop \(loop): a cell is at least 14 wide")
                 XCTAssertLessThanOrEqual(L.cells2[0].maxY, L.speed.minY, "\(name): the roll row ends above the control rows")
-                print(String(format: "FILLTWO-FRAMES | %@ | %.2f × %.2f | loop %d | FILL 28 × %.1f | labels 22 × %.1f | cell %.2f × %.1f | strip y %.1f–%.1f | row 2 y %.1f–%.1f | LOOP x %.2f |",
-                             name, w, h, loop, L.fillTile.height, L.labels[0].height, L.cells[0].width, L.cells[0].height, L.chips[0].minY, L.chips[0].maxY, L.cells2[0].minY, L.cells2[0].maxY, L.loopTile.minX))
+                print(String(format: "FILLTWO-FRAMES | %@ | %.2f × %.2f | loop %d | tabs 52 × %.1f at y 0 and %.1f | strip x 55 w %.2f | cell %.2f × %.1f | numbers y %.1f–%.1f | row 2 y %.1f–%.1f | row frame x 26–%.2f, 32 tall | FILL x %.2f y 0 43 × %.1f | LOOP y %.1f 43 × %.1f |",
+                             name, w, h, loop, L.labels[0].height, L.labels[1].minY, L.cellsStrip.width, L.cells[0].width, L.cells[0].height, L.chips[0].minY, L.chips[0].maxY, L.cells2[0].minY, L.cells2[0].maxY,
+                             L.rowFrames[0].maxX, L.fillTile.minX, L.fillTile.height, L.loopTile.minY, L.loopTile.height))
             }
         }
     }
@@ -63,6 +81,20 @@ final class FillTwoTabTests: XCTestCase {
             XCTAssertEqual(L.cells2[0].maxY, L.rollH, accuracy: 1e-9); XCTAssertEqual(L.labels[1].maxY, L.rollH, accuracy: 1e-9); XCTAssertEqual(L.labels[0].height, L.cells[0].height, accuracy: 1e-9)
         }
         XCTAssertEqual(euclideousFillTabV2Layout(box: CGSize(width: 360, height: 215), loop: 8).cells[0].height, 29, "the control rows shrink first")
+        // AMENDMENT 1 §3.4: when the roll row shrinks, the tabs follow their rows' heights and FILL and LOOP share the right column equally, 2.5 apart
+        for h in [CGFloat(215), 196, 190, 160] {
+            let L = euclideousFillTabV2Layout(box: CGSize(width: 360, height: h), loop: 8)
+            for f in 0..<2 {
+                let row = f == 0 ? L.cells[0] : L.cells2[0]
+                XCTAssertEqual(L.labels[f].minY, row.minY, accuracy: 1e-9, "h \(h)"); XCTAssertEqual(L.labels[f].height, row.height, accuracy: 1e-9, "h \(h): a tab is its row's height")
+                XCTAssertEqual(L.labels[f].width, 52); XCTAssertEqual(L.rowFrames[f].height, row.height + 3, accuracy: 1e-9); XCTAssertEqual(L.rowFrames[f].minY, row.minY - 1.5, accuracy: 1e-9)
+            }
+            XCTAssertEqual(L.fillTile.height, L.loopTile.height, accuracy: 1e-9, "h \(h)"); XCTAssertEqual(L.fillTile.height, (L.rollH - 2.5) / 2, accuracy: 1e-9, "h \(h)")
+            XCTAssertEqual(L.fillTile.minY, 0); XCTAssertEqual(L.loopTile.minY - L.fillTile.maxY, 2.5, accuracy: 1e-9); XCTAssertEqual(L.loopTile.maxY, L.rollH, accuracy: 1e-9, "h \(h): the right column fills the roll row")
+            print(String(format: "FILLTWO-SHRINK | 360 × %.0f | roll %.2f | tabs 52 × %.2f | FILL 43 × %.2f | LOOP y %.2f 43 × %.2f |", h, L.rollH, L.labels[0].height, L.fillTile.height, L.loopTile.minY, L.loopTile.height))
+        }
+        let short = euclideousFillTabV2Layout(box: CGSize(width: 360, height: 160), loop: 8)
+        XCTAssertGreaterThanOrEqual(short.labels[0].height, EuclideousFillTwoTabMetrics.digitSize + EuclideousFillTwoTabMetrics.markGap + EuclideousFillTwoTabMetrics.markH, "at the 52 minimum a tab (20.25) still holds its digit and mark (19.5)")
         XCTAssertEqual(euclideousFillTabV2Layout(box: CGSize(width: 360, height: 160), loop: 8).cells[0].height, (52 - 9.5 - 2) / 2, accuracy: 1e-9, "at the 52 minimum each row is 20.25")
     }
     // test 10 — the hit areas: a row 1 cell's runs from its top to the strip's vertical centre, a row 2 cell's from there to its bottom, each the cell's full width
@@ -121,6 +153,25 @@ final class FillTwoTabTests: XCTestCase {
         XCTAssertEqual(euclideousFillLabelLook(editing: true, hasBars: false, sounding: false), Label(tileHex: 0x4A4D57, digitHex: 0xF2F4F7, mark: .hollow))
         XCTAssertEqual(euclideousFillLabelLook(editing: false, hasBars: false, sounding: false), Label(tileHex: 0x2B2E35, digitHex: 0x8A909A, mark: .hollow))
         XCTAssertEqual(euclideousFillLabelLook(editing: false, hasBars: true, sounding: false).mark, .lane); XCTAssertEqual(euclideousFillLabelLook(editing: true, hasBars: true, sounding: true).mark, .sounding)
+        // AMENDMENT 1 test 2 (§2.2/§2.3): the editing tab draws the tab strip's selected fill and text TOKENS; the other the value tiles' tile; the mark's three states on each
+        typealias Tab = EuclideousFillTabLook
+        let pill = EuclideousLaneStripMetrics.selectedFill.hex, pillText = EuclideousLaneStripMetrics.selectedText.hex
+        XCTAssertEqual(pill, FourfoldStyle.selectedFill); XCTAssertEqual(pillText, FourfoldStyle.selectedInk, "the tab strip's selected pill reads the same tokens")
+        let tile = EuclideousMixV2FieldLook.groundHex
+        XCTAssertEqual(euclideousFillTabLook(editing: true, hasBars: false, sounding: false), Tab(editing: true, tileHex: pill, digitHex: pillText, mark: .hollow, markHex: 0x8A909A))
+        XCTAssertEqual(euclideousFillTabLook(editing: false, hasBars: false, sounding: false), Tab(editing: false, tileHex: tile, digitHex: 0xAAB0BA, mark: .hollow, markHex: 0x4A4D57))
+        XCTAssertEqual(euclideousFillTabLook(editing: true, hasBars: true, sounding: false), Tab(editing: true, tileHex: pill, digitHex: pillText, mark: .lane, markHex: nil), "a bar lit inside the loop: lane100")
+        XCTAssertEqual(euclideousFillTabLook(editing: false, hasBars: true, sounding: false), Tab(editing: false, tileHex: tile, digitHex: 0xAAB0BA, mark: .lane, markHex: nil))
+        XCTAssertEqual(euclideousFillTabLook(editing: true, hasBars: true, sounding: true), Tab(editing: true, tileHex: pill, digitHex: pillText, mark: .sounding, markHex: pillText), "sounding, editing: the digit's colour")
+        XCTAssertEqual(euclideousFillTabLook(editing: false, hasBars: true, sounding: true), Tab(editing: false, tileHex: tile, digitHex: 0xAAB0BA, mark: .sounding, markHex: 0xF2F4F7), "sounding, not editing: #F2F4F7")
+        // AMENDMENT 1 test 4 (light mode): every colour of the tabs and the frame resolves through the one theme table — the pill, its text and the tile have NAMED light values
+        XCTAssertEqual(fourfoldLightHex(pill), FourfoldStyle.Tone.selectedFill.light); XCTAssertEqual(fourfoldLightHex(pillText), FourfoldStyle.Tone.selectedInk.light)
+        XCTAssertEqual(fourfoldLightHex(tile), FourfoldStyle.Tone.control.light); XCTAssertEqual(fourfoldLightHex(0xAAB0BA), FourfoldStyle.Tone.label.light)
+        XCTAssertEqual(fourfoldLightHex(0xF2F4F7), FourfoldStyle.Tone.value.light); XCTAssertEqual(fourfoldLightHex(0x8A909A), FourfoldStyle.Tone.key.light)
+        XCTAssertEqual(EuclideousFillV2Metrics.rowFrameFillAlpha, 0.13); XCTAssertEqual(EuclideousFillV2Metrics.rowFrameStrokeAlpha, 0.34); XCTAssertEqual(EuclideousFillV2Metrics.rowFrameStroke, 0.75)
+        XCTAssertEqual(EuclideousFillV2Metrics.rowFrameRadius, 6); XCTAssertEqual(EuclideousFillV2Metrics.tabRadius, 5)
+        print(String(format: "FILLTWO-LIGHT | pill #%06X → #%06X | pill text #%06X → #%06X | tile #%06X → #%06X | digit #AAB0BA → #%06X | sounding mark #F2F4F7 → #%06X | hollow #8A909A → #%06X, #4A4D57 → #%06X |",
+                     pill, fourfoldLightHex(pill), pillText, fourfoldLightHex(pillText), tile, fourfoldLightHex(tile), fourfoldLightHex(0xAAB0BA), fourfoldLightHex(0xF2F4F7), fourfoldLightHex(0x8A909A), fourfoldLightHex(0x4A4D57)))
         XCTAssertTrue(euclideousFillHasBars((0..<16).map { $0 == 3 }, loop: 4)); XCTAssertFalse(euclideousFillHasBars((0..<16).map { $0 == 9 }, loop: 8), "a bar lit beyond the loop does not count")
     }
 

@@ -5913,13 +5913,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let fillOn = line.fillOnResolved
         let shownFill = fillEditOf(idx)   // FILL TWO §5.4: every control's spoken label is prefixed by the fill it shows
         var layers: [AnyView] = []
-        // §3.8 FILL (PLAY RIFF's lamp + "FILL")
+        // AMENDMENT 1 §3.1: FILL — the top of the right column (PLAY RIFF's lamp + "FILL", in one line)
         if part == .controls { layers.append(pos(L.fillTile, fillV2FillTile(on: fillOn, accent: accent, size: L.fillTile.size, idx: idx))) }
-        // FILL TWO §3.4–§3.8: two rows of cells (row 1 = fill 1, row 2 = fill 2), the number strip between them, and the row labels
+        // FILL TWO §3.4–§3.8: two rows of cells (row 1 = fill 1, row 2 = fill 2), the number strip between them; AMENDMENT 1 §2: the row tabs and the edited row's frame
         if part == .cells {
             let (a1, a2) = fillTwoArmed(line)
             let drum = line.laneModeResolved == .drum, laneColour = lane100(accent)
             var soundingFill = 0
+            // §2.5 the frame behind the edited row — first, so the tab, the cells and the number strip draw over it; it moves with `fillEdit` at once
+            if shownFill - 1 < L.rowFrames.count { let r = L.rowFrames[shownFill - 1]; layers.append(pos(r, AnyView(EuclideousFillTwoRowFrameView(size: r.size).equatable()))) }
             for i in 0..<min(loop, L.cells.count, L.cells2.count, L.chips.count) {
                 let bar = cycleStart + i
                 let owner = euclideousFillOwner(bar: bar, loop: loop, armed1: a1, armed2: a2)
@@ -5943,9 +5945,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let editing = fillEditOf(idx)
             for f in 1...2 where f - 1 < L.labels.count {
                 let has = (f == 1 ? a1 : a2) & (loop >= 16 ? 0xFFFF : (UInt16(1) << UInt16(loop)) - 1) != 0   // §3.4: a bar lit INSIDE the loop
-                let look = euclideousFillLabelLook(editing: editing == f, hasBars: has, sounding: soundingFill == f)
-                layers.append(pos(L.labels[f - 1], AnyView(EuclideousFillTwoLabelView(fill: f, look: look, hasBars: has, accent: laneColour, size: L.labels[f - 1].size,
-                                                                                      onTap: { self.fillTwoLabelTap(idx, fill: f) }).equatable())))
+                let look = euclideousFillTabLook(editing: editing == f, hasBars: has, sounding: soundingFill == f)   // AMENDMENT 1 §2.2/§2.3
+                layers.append(pos(L.labels[f - 1], AnyView(EuclideousFillTwoTabView(fill: f, look: look, hasBars: has, accent: laneColour, size: L.labels[f - 1].size,
+                                                                                    onTap: { self.fillTwoLabelTap(idx, fill: f) }).equatable())))
             }
             return layers
         }
@@ -6005,8 +6007,22 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         return layers
     }
-    /// §3.8 FILL — the value tiles' tile holding PLAY RIFF's lamp, sp3.5, "FILL" 7.5 pt heavy 0.08 em, centred as a group.
+    /// AMENDMENT 1 §3.1 FILL — the value tiles' tile (43 × 33.5, the top of the right column) holding PLAY RIFF's lamp, sp3.5, "FILL" 7 pt heavy 0.08 em, in ONE line, centred as a group.
     private func fillV2FillTile(on: Bool, accent: Color, size: CGSize, idx: Int) -> AnyView {
+        let look = euclideousPartPlayLook(on: on)
+        return AnyView(HStack(spacing: 3.5) {
+            EuclideousPartPlayLampShape().fill(on ? lane100(accent) : Color.clear)
+                .overlay(on ? nil : EuclideousPartPlayLampShape().stroke(Color(hex: look.lampStrokeHex), lineWidth: 1.2))
+                .frame(width: 11, height: 11)
+            Text("FILL").font(.system(size: 7, weight: .heavy, design: .monospaced)).tracking(7 * 0.08).foregroundColor(Color(hex: look.nameHex)).lineLimit(1).fixedSize()
+        }
+        .frame(width: size.width, height: size.height)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: EuclideousMixV2FieldLook.groundHex)))
+        .contentShape(Rectangle()).onTapGesture { edit(idx) { $0.fillOn = !on } }
+        .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillToggleAX(on)).accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton]))
+    }
+    /// (RETIRED by AMENDMENT 1 §3.3 — FILL TWO §3.3's narrow FILL tile in the leading column: the lamp over the word. Kept compiled, unmounted.)
+    private func fillV2FillTileStacked(on: Bool, accent: Color, size: CGSize, idx: Int) -> AnyView {
         let look = euclideousPartPlayLook(on: on)
         return AnyView(VStack(spacing: 4) {   // FILL TWO §3.3: 28 wide — the built lamp over "FILL" 6.5 pt heavy 0.08 em, 4 apart, centred as a group
             EuclideousPartPlayLampShape().fill(on ? lane100(accent) : Color.clear)

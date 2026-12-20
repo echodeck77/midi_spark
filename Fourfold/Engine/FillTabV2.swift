@@ -14,6 +14,12 @@ enum EuclideousFillV2Metrics {
     // FILL TWO (2026-12-20) §3.1/§3.2: the built FILL tile's 52 is now FILL 28 · sp2 · the row labels 22; the row is two rows of cells with one number strip between (1 apart).
     static let fillTileW: CGFloat = 28, labelGap: CGFloat = 2, labelW: CGFloat = 22
     static let numberH: CGFloat = 9.5, numberGap: CGFloat = 1, chipRadius: CGFloat = 2.5, labelRadius: CGFloat = 4
+    // FILL TWO · AMENDMENT 1 (2026-12-20) §1–§3: the leading column is the two row TABS (52 wide — the 52 the FILL tile first had), the trailing column is
+    // FILL over LOOP (43 wide, 2.5 apart), and the edited row's frame runs from its tab's centre to 1.5 past the cells. `fillTileW` / `labelGap` / `labelW` /
+    // `labelRadius` above are the retired narrow FILL tile and the small labels (kept, unread by the layout).
+    static let tabW: CGFloat = 52, tabRadius: CGFloat = 5, rightGap: CGFloat = 2.5
+    static let rowFramePad: CGFloat = 1.5, rowFrameRadius: CGFloat = 6, rowFrameStroke: CGFloat = 0.75   // §2.5
+    static let rowFrameFillAlpha = 0.13, rowFrameStrokeAlpha = 0.34                                      // §2.5: the selected pill's fill at 13 %, its inner stroke at 34 %
     static let rowH: CGFloat = 36, rowMinH: CGFloat = 30          // §4.1
     static let rowGap: CGFloat = 4.5, colGap: CGFloat = 4.5, belowRoll: CGFloat = 4
     static let segRowInset: CGFloat = 4, segRowH: CGFloat = 19, segGap: CGFloat = 2, segRadius: CGFloat = 3   // §4.3
@@ -22,15 +28,16 @@ enum EuclideousFillV2Metrics {
 }
 
 struct EuclideousFillTabV2Layout: Equatable {
-    var fillTile = CGRect.zero        // §3.8 (PLAY RIFF's lamp + "FILL")
+    var fillTile = CGRect.zero        // AMENDMENT 1 §3.1: FILL, the top of the right column (was the leading tile)
     var cellsStrip = CGRect.zero
     var cells: [CGRect] = []          // FILL TWO §3.5: row 1 (fill 1), one per bar of the loop
     var cells2: [CGRect] = []         // …row 2 (fill 2), on the same columns
     var chips: [CGRect] = []          // §3.8 the number strip between the rows, on the cells' columns
     var cellHits: [CGRect] = [], cellHits2: [CGRect] = []   // §3.5 the hit areas: each row's reaches the strip's vertical centre
-    var labels: [CGRect] = []         // §3.4 the two row labels ("1", "2"), beside their rows
+    var labels: [CGRect] = []         // AMENDMENT 1 §2.1: the two row TABS ("1", "2") — the whole leading column, one beside each row
+    var rowFrames: [CGRect] = []      // AMENDMENT 1 §2.5: the frame behind row 1 / row 2 — only the edited fill's is drawn
     var cellH: CGFloat = 0            // one row's height (29 at the reference; the two rows shrink equally, the strip keeps 9.5 — §3.11)
-    var loopTile = CGRect.zero        // §3.9
+    var loopTile = CGRect.zero        // AMENDMENT 1 §3.2: LOOP, the bottom of the right column
     var speed = CGRect.zero, length = CGRect.zero, rush = CGRect.zero                  // row 1
     var order = CGRect.zero, hits = CGRect.zero                                        // row 2
     var notes = CGRect.zero, ranks = CGRect.zero                                       // row 3
@@ -62,16 +69,20 @@ func euclideousFillTabV2Layout(box: CGSize, loop: Int, drum: Bool = false) -> Eu
     }
     L.rollH = rollH; L.rowH = rowH
     // §3.1 the roll row
-    // FILL TWO §3.1–§3.2: FILL 28 · sp2 · labels 22 · sp3 · cells · sp3 · LOOP; rows y 0…cellH, the strip cellH+1…+9.5, row 2 below it.
+    // FILL TWO §3.2: rows y 0…cellH, the strip cellH+1…+9.5, row 2 below it. (§3.1's FILL 28 · sp2 · labels 22 was replaced by AMENDMENT 1, below.)
     let cellH = max(1, (rollH - M.numberH - 2 * M.numberGap) / 2)
     let stripY = cellH + M.numberGap, row2Y = stripY + M.numberH + M.numberGap, hitMid = stripY + M.numberH / 2
     L.cellH = cellH
-    L.fillTile = CGRect(x: 0, y: 0, width: M.fillTileW, height: rollH)
-    let labelX = M.fillTileW + M.labelGap
-    L.labels = [CGRect(x: labelX, y: 0, width: M.labelW, height: cellH), CGRect(x: labelX, y: row2Y, width: M.labelW, height: cellH)]
-    L.loopTile = CGRect(x: box.width - M.loopW, y: 0, width: M.loopW, height: rollH)
+    // AMENDMENT 1 §1.1: tabs 52 · sp3 · cells · sp3 · the right column 43. §2.1: a tab is its row's height. §3: FILL over LOOP share the right column
+    // equally, 2.5 apart (33.5 each at the reference, LOOP at y 36); §3.4: a shrunk roll row shrinks both alike and the tabs follow their rows.
+    L.labels = [CGRect(x: 0, y: 0, width: M.tabW, height: cellH), CGRect(x: 0, y: row2Y, width: M.tabW, height: cellH)]
+    let rightH = max(1, (rollH - M.rightGap) / 2)
+    L.fillTile = CGRect(x: box.width - M.loopW, y: 0, width: M.loopW, height: rightH)
+    L.loopTile = CGRect(x: box.width - M.loopW, y: rightH + M.rightGap, width: M.loopW, height: rightH)
     let stripX = M.fillW + M.rollGap
     let stripW = max(1, box.width - M.fillW - M.loopW - 2 * M.rollGap)
+    // §2.5 the row frame: from the tab's horizontal centre to 1.5 past the cells strip, 1.5 above the row to 1.5 below it (32 tall at the reference)
+    L.rowFrames = [CGFloat(0), row2Y].map { CGRect(x: M.tabW / 2, y: $0 - M.rowFramePad, width: stripX + stripW + M.rowFramePad - M.tabW / 2, height: cellH + 2 * M.rowFramePad) }
     L.cellsStrip = CGRect(x: stripX, y: 0, width: stripW, height: rollH)
     let n = max(1, loop)
     let cellW = max(1, (stripW - M.cellGap * CGFloat(n - 1)) / CGFloat(n))
@@ -169,6 +180,20 @@ enum EuclideousFillLabelMark: Equatable { case hollow, lane, sounding }
 struct EuclideousFillLabelLook: Equatable { var tileHex: UInt32; var digitHex: UInt32; var mark: EuclideousFillLabelMark }
 func euclideousFillLabelLook(editing: Bool, hasBars: Bool, sounding: Bool) -> EuclideousFillLabelLook {
     EuclideousFillLabelLook(tileHex: editing ? 0x4A4D57 : 0x2B2E35, digitHex: editing ? 0xF2F4F7 : 0x8A909A, mark: sounding ? .sounding : (hasBars ? .lane : .hollow))
+}
+// FILL TWO · AMENDMENT 1 (2026-12-20) §2: the row TABS. The digit (14 pt heavy, line height 1), 3 below it the mark 11 × 2.5, the pair centred.
+enum EuclideousFillTwoTabMetrics { static let digitSize: CGFloat = 14, markGap: CGFloat = 3, markW: CGFloat = 11, markH: CGFloat = 2.5, markRadius: CGFloat = 1.25, hollowStroke: CGFloat = 0.5 }
+/// §2.2/§2.3 a tab's look. EDITING: the tab strip's selected pill — `FourfoldStyle.selectedFill` with `selectedInk` (the tokens, so light mode follows).
+/// NOT editing: the value tiles' tile and label tone. Neither takes lane colour on the tile. The mark: lane100 (`markHex` nil) when the fill has a bar lit
+/// inside the loop; while its region sounds, the digit's colour on the editing tab and the value tone on the other; with no bars, hollow — a 0.5 pt
+/// inner stroke of `markHex`.
+struct EuclideousFillTabLook: Equatable { var editing: Bool; var tileHex: UInt32; var digitHex: UInt32; var mark: EuclideousFillLabelMark; var markHex: UInt32? }
+func euclideousFillTabLook(editing: Bool, hasBars: Bool, sounding: Bool) -> EuclideousFillTabLook {
+    let tile = editing ? FourfoldStyle.selectedFill : EuclideousMixV2FieldLook.groundHex
+    let digit = editing ? FourfoldStyle.selectedInk : EuclideousMixV2FieldLook.labelHex
+    if sounding { return EuclideousFillTabLook(editing: editing, tileHex: tile, digitHex: digit, mark: .sounding, markHex: editing ? digit : EuclideousMixV2FieldLook.valueHex) }
+    if hasBars { return EuclideousFillTabLook(editing: editing, tileHex: tile, digitHex: digit, mark: .lane, markHex: nil) }
+    return EuclideousFillTabLook(editing: editing, tileHex: tile, digitHex: digit, mark: .hollow, markHex: editing ? 0x8A909A : 0x4A4D57)
 }
 /// Does fill `f`'s row have a bar lit INSIDE the loop (§3.4 — a bar lit beyond a shortened loop does not count)?
 func euclideousFillHasBars(_ bars: [Bool], loop: Int) -> Bool { bars.prefix(max(0, loop)).contains(true) }

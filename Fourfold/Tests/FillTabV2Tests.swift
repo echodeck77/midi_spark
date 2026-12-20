@@ -11,8 +11,9 @@ final class FillTabV2Tests: XCTestCase {
     func testReferenceLayoutFrames() {
         let L = euclideousFillTabV2Layout(box: CGSize(width: 360, height: 231), loop: 8)
         XCTAssertFalse(L.shrunkRows); XCTAssertFalse(L.shrunkRoll)
-        XCTAssertEqual(L.fillTile, CGRect(x: 0, y: 0, width: 28, height: 69.5))   // FILL TWO §3.1: FILL 28 · sp2 · the labels 22 = the 52 the tile had, so the strip and LOOP stay put
-        XCTAssertEqual(L.loopTile, CGRect(x: 317, y: 0, width: 43, height: 69.5))
+        // FILL TWO · AMENDMENT 1 §3: FILL sits over LOOP in the right column (43 × 33.5 each, 2.5 apart); the leading 52 is the two row tabs, so the strip stays put
+        XCTAssertEqual(L.fillTile, CGRect(x: 317, y: 0, width: 43, height: 33.5))
+        XCTAssertEqual(L.loopTile, CGRect(x: 317, y: 36, width: 43, height: 33.5))
         XCTAssertEqual(L.cellsStrip.minX, 55); XCTAssertEqual(L.cellsStrip.width, 259, accuracy: 1e-9)
         XCTAssertEqual(L.cells.count, 8)
         XCTAssertEqual(L.cells[0].width, (259 - 14) / 8, accuracy: 1e-9)          // ≈ 30.6
