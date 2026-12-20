@@ -14,6 +14,9 @@ struct FourfoldSeqEditorState: Equatable {
     var row: Int? = nil
     /// §2.9: NEXT is waiting for the row it points at.
     var choosingNext = false
+    /// SEQ MODE §3.4: a row the list must bring fully into view (a ribbon tap, the move after a scene is set, a take's new row). `revealTick` moves with each request, so the same row can be asked for twice.
+    var reveal: Int? = nil, revealTick = 0
+    mutating func show(_ row: Int) { reveal = row; revealTick &+= 1 }
     /// The SCENES tab is a picker: §3.2.
     var picking: Bool { open && row != nil }
 }
@@ -159,7 +162,7 @@ enum FourfoldSeqRibbon {
     struct Block: Equatable { var row: Int, x: CGFloat, width: CGFloat }
     /// One block per filled row, in row order, 3 apart, widths in proportion to bars, none under 16 — and together exactly the ribbon's width (where sixteen fit at all).
     /// Blocks that the proportion would leave under 16 take 16; the rest share what remains in proportion, and so on until none is under.
-    static func blocks(_ rows: [(row: Int, bars: Int)], width: CGFloat) -> [Block] {
+    static func blocks(_ rows: [(row: Int, bars: Int)], width: CGFloat, minW: CGFloat = FourfoldSeqRibbon.minW) -> [Block] {
         guard !rows.isEmpty else { return [] }
         let avail = max(0, width - CGFloat(rows.count - 1) * gap)
         var w = [CGFloat](repeating: 0, count: rows.count), pinned = [Bool](repeating: false, count: rows.count)

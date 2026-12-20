@@ -500,6 +500,42 @@ extension Host {
         to(7.95); if let moved = fourfoldSeqMoved(au.uiSeqBoxes(), by: .insert(0)) { au.seqMove(.insert(0), to: moved, enabled: true) }
         got = landings(until: 16.5)
         check(got == [8, 16] && active() == 2 && row()?.box == 3, "an insert inside a row start's margin: the row lands once, and the walk goes on from its new number — \(got) row=\(String(describing: row()))")
+        // ── SEQ MODE §5 (Docs/ferry-seq-mode.md, tests 7–11): a row's PLAY states and outputs, written in the row's own load. Scene k plays lane k only; row 1 is scene 1 with lane 1's RIFF off and
+        // lane 2's RIFF on and routed to output C — so row 1 sounds on C alone, and row 2 (scene 2, no overrides) on B alone.
+        var rowPlay = FourfoldSeqPlay(); rowPlay.setPlays(0, false); rowPlay.setPlays(2, true); rowPlay.setMask(2, 0b0100)
+        let docNow: () -> PluginState = { [unowned self] in self.au.uiSceneDocument() }
+        fresh { b in b = FourfoldSeqBoxes(); b[0] = FourfoldSeqBox(scene: 0, bars: 2, play: rowPlay); b[1] = FourfoldSeqBox(scene: 1, bars: 2) }
+        step(30)
+        check(active() == 0 && docNow().euclideousLinesResolved[0].riffOnResolved == false && docNow().euclideousLinesResolved[1].riffOutMaskResolved(lane: 1) == 0b0100 && au.uiSeqBase() == rowPlay && !au.uiSceneEdited(),
+              "§5 stopped: the row at the host's position is loaded with its own switches, and reads unedited")
+        playing = true; step(6); got = landings(until: 16.5)
+        check(got == [8, 16] && lanes(0, 8) == [2] && lanes(8, 16) == [1], "test 7: row 1 sounds as the row says (lane 2 on C, lane 1 silent) from its first tick; test 8: row 2 plays its scene's own — \(got) \(lanes(0, 8)) \(lanes(8, 16))")
+        check(au.uiSeqBase() == rowPlay && !au.uiSceneEdited() && lanes(16, 16.3) == [2], "test 7: the row's values land with its scene on the bar line, and the edited dot is off — \(lanes(16, 16.3))")
+        to(24.5); check(au.uiSeqBase() == nil && docNow().euclideousLinesResolved[0].riffOnResolved == false && docNow().euclideousLinesResolved[1].riffOutMask == nil && !au.uiSceneEdited(), "test 8: the next row leaves none in force")
+        // test 9: a live press during the row — an edit, not written into the row; REVERT returns to what the row start loaded
+        to(33); au.editDocument { $0.fourfoldSceneRevert = 1; var l = $0.euclideousLinesResolved; l[0].riffOn = true; $0.euclideousLines = l }; step(8)
+        check(au.uiSceneEdited() && au.uiSeqBoxes()[0]?.play == rowPlay, "test 9: a press on the lane's own switch during the row is an edit, and the row's stored value stays")
+        to(37); step(4)
+        check(!au.uiSceneEdited() && docNow().euclideousLinesResolved[0].riffOnResolved == false && au.uiSeqBase() == rowPlay && au.sceneLandedBeatNow == 36 && lanes(36.05, 40) == [2],
+              "test 9: REVERT returns to the row's own load — at \(au.sceneLandedBeatNow) \(lanes(36.05, 40))")
+        au.editDocument { $0.fourfoldSceneRevert = nil }
+        // test 10: the inspector on the PLAYING row — the live field is written at once, and stays the baseline
+        to(49); var tapped = rowPlay; tapped.setPlays(0, nil); tapped.setPlays(2, nil)       // both PLAY switches back to the scene's own: lane 1 on, lane 2 off (two lanes on the same notes would clash, and one is dropped)
+        let liveBefore = au.seqRowLive(0)
+        au.seqSetPlay(0, tapped, enabled: true); au.publishNowForTests(); step(2)             // (this host's checks run inside one main-queue block: a document edit is published by hand to be heard)
+        check(liveBefore && docNow().euclideousLinesResolved[0].riffOnResolved && !docNow().euclideousLinesResolved[1].riffOnResolved && au.uiSeqBase() == tapped && au.uiSeqBoxes()[0]?.play == tapped && !au.uiSceneEdited(), "test 10: a tap on the playing row writes the lane's own flag at once and stores the override")
+        to(56); check(lanes(50, 56) == [0], "…and it sounds from then on — \(lanes(50, 56))")
+        // test 11: the same on another row — stored, and no live field moves
+        to(57); let linesWas = docNow().euclideousLinesResolved
+        au.seqSetPlay(0, rowPlay, enabled: true); step(2)
+        check(!au.seqRowLive(0) && au.seqRowLive(1) && docNow().euclideousLinesResolved == linesWas && au.uiSeqBase() == nil && au.uiSeqBoxes()[0]?.play == rowPlay, "test 11: a tap on a row that is not playing stores the override and changes no live field")
+        // the reply's 6.3: an override changed inside the last margin before its row's line — the old value lands on the line, the new one is written just after it
+        var late = rowPlay; late.setPlays(6, true)
+        to(63.95); au.seqSetPlay(0, late, enabled: true); got = landings(until: 64.6)
+        check(got == [64] && au.uiSeqBase() == late && docNow().euclideousLinesResolved[3].riffOnResolved && !au.uiSceneEdited(), "an override set inside its row's margin: one landing, and the row's value is in force just after the line — \(got)")
+        // …and a hand load clears what was in force (§5.8)
+        to(66); au.sceneTap(1, enabled: true); got = landings(until: 68.5)
+        check(got == [68] && au.uiSeqBase() == nil && !au.seqRowLive(0) && !au.uiSceneEdited(), "a scene loaded by hand carries no overrides — \(got)")
         // D13: an edited scene — the take waits for the first tapped scene, and the edits stay
         fresh { b in b = FourfoldSeqBoxes() }; au.seqSetOn(false); step(4); playing = true; step(6)
         au.editDocument { $0.euclideousKeyRoot = ($0.euclideousKeyRootResolved + 1) % 12 }; step(10)

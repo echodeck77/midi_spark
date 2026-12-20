@@ -100,7 +100,7 @@ struct FourfoldSeqEditor: View {
 }
 
 /// §2.6: minus and plus — a press steps once; held, it repeats after 400 ms every 80 ms (the KIT tab's selector and the FILL POOL chevrons do the same). `fire(true)` = a repeat of the same hold.
-private struct FourfoldSeqRepeatTap<Face: View>: View {
+struct FourfoldSeqRepeatTap<Face: View>: View {
     let enabled: Bool
     let opacity: Double
     /// What the hold is stepping (the selected row): when it changes under a held finger the hold is over — it never steps another row.

@@ -466,11 +466,15 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// Prepare a landing (nil = withdraw the one standing). Everything the render thread needs is built here, off its thread; it only swaps to it.
     func stageScene(_ s: FourfoldSceneDirector.Stage?, soloMask: UInt8 = 0, partSoloMask: UInt8 = 0, lockRevs: UInt32 = 0, enabled: Bool = fourfoldScenesEnabled) {   // `enabled`: §0.1 — the allocation audit lands scenes in a Release build
         dispatchPrecondition(condition: .onQueue(.main))
-        guard enabled, let s, let fields = s.slot == FourfoldSceneDirector.restoreSlot ? scenePreview?.fields : document.fourfoldScenesResolved[s.slot] else { store.stage(nil, keep: sceneLandedToken()); return }   // ferry 2 (c): a landing from the kept copy, not from a slot
+        guard enabled, let s, let slotFields = s.slot == FourfoldSceneDirector.restoreSlot ? scenePreview?.fields : document.fourfoldScenesResolved[s.slot] else { store.stage(nil, keep: sceneLandedToken()); return }   // ferry 2 (c): a landing from the kept copy, not from a slot
         let restart = document.fourfoldScenePlayheadsResolved == .restart, landed = sceneLandedToken()
         _ = uiSceneStartBeat()                                                                        // a start point already dead is not carried on
         var was = document, start = sceneStart                                                        // what is playing now: the document, or a landing not written into it yet
         if landed > sceneCommitted, let p = scenePrepared[landed] { p.fields.apply(to: &was); start = landedStart(p, landed) }
+        // SEQ MODE §5.3 / §5.4: a row start loads its scene with the row's own PLAY states and outputs laid over it, in this one load; a REVERT returns to what the last row start loaded.
+        var fields = slotFields
+        if s.kind == .seq, let b = s.seqBox.flatMap({ document.fourfoldSeqBoxesResolved[$0] }), b.scene == s.slot { fields = fourfoldSeqRowFields(b, scene: slotFields) }
+        else if s.kind == .revert { fields = slotFields.baseline(was.fourfoldSeqBaseResolved) }
         var doc = was; fields.apply(to: &doc)
         let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: doc.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: soloMask,
                                                                 locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: partSoloMask))
@@ -513,7 +517,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// The document was replaced whole (a preset, a host session): no prepared or playing landing belongs to it. `sceneEpoch` tells the page to drop its queue; a host PARAMETER write is no such thing and leaves it.
     private(set) var sceneEpoch: UInt32 = 0
     private func resetSceneRuntime() {
-        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); seqRec = nil; seqWalk = nil; seqDone = .none; seqJump = nil; seqJumpEnd = false; seqHold = false; seqHoldJump = nil; seqHandStart = false; seqHistoryStart = false; seqOffSeen = false; scenePreview = nil; previewForSeq = false; scenePicker = false; sceneEpoch &+= 1   // ferry 2 §3.7: the copy is discarded and the picker closes
+        sceneCommitted = max(sceneCommitted, sceneLastToken); sceneStart = FourfoldSceneStart(); scenePrepared = [:]; sceneLog = []; _ = sceneDirector.reset(); seqRec = nil; seqWalk = nil; seqLiveBox = nil; seqDone = .none; seqJump = nil; seqJumpEnd = false; seqHold = false; seqHoldJump = nil; seqHandStart = false; seqHistoryStart = false; seqOffSeen = false; scenePreview = nil; previewForSeq = false; scenePicker = false; sceneEpoch &+= 1   // ferry 2 §3.7: the copy is discarded and the picker closes
         store.stage(nil)
     }
     // MARK: SEQ ferry 1 §4.1 — the audio unit schedules its own landings (loads, reverts): nothing here waits for the page
@@ -596,6 +600,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         seqWalk = w.moved(by: m, boxes: boxes, filled: filled, bar: bar)
         sceneDo(sceneDirector.seqStageMoved { m.map($0) }, enabled: enabled)                        // review 2026-12-20: a row start standing ready lands under its new number
         if case .box(let b, let started) = seqDone { seqDone = m.map(b).map { .box($0, startBar: started) } ?? .stale }
+        seqLiveBox = seqLiveBox.flatMap { m.map($0) }
         seqJump = seqJump.flatMap { j in m.map(j.origin.box).map { FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: $0, bar: j.origin.bar)) } }.flatMap { $0.startsOnItsOrigin ? $0 : nil }
         if seqJump == nil { seqJumpEnd = false }
         seqHoldJump = seqHoldJump.flatMap { h in m.map(h.origin.box).map { FourfoldSeqWalk(boxes: boxes, filled: filled, origin: FourfoldSeqOrigin(box: $0, bar: h.origin.bar)) } }.flatMap { $0.startsOnItsOrigin ? $0 : nil }   // HOLD's goes with its row too
@@ -701,11 +706,14 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let due = [seqJump, seqHoldJump].compactMap { $0 }.first { $0.origin.bar == bar + 1 }      // the hand's jump wins a line it shares with HOLD's
         let need = fourfoldSeqNeed(walk: walk, done: seqDone, beat: c.beat, barBeats: c.barBeats, running: c.running, jump: due)
         if c.running { seqStoppedTap = false }
-        if !c.running, let q = need, !sceneEditedNow, !seqStoppedTap, document.fourfoldActiveSceneResolved != q.slot, let fields = document.fourfoldScenesResolved[q.slot] {   // §4.4 (Paul: an EDITED scene is left alone while stopped)
+        if !c.running, let q = need, !sceneEditedNow, !seqStoppedTap, let scene = document.fourfoldScenesResolved[q.slot],
+           case let fields = boxes[q.box].map({ $0.scene == q.slot ? fourfoldSeqRowFields($0, scene: scene) : scene }) ?? scene,                                  // SEQ MODE §5.3: the row's own switches come with it
+           document.fourfoldActiveSceneResolved != q.slot || document.fourfoldSeqBaseResolved != fields.seqBase {   // §4.4 (Paul: an EDITED scene is left alone while stopped)
             stageScene(nil, enabled: enabled)
             fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: seqHandStart ? .load : .seq, before: seqHandStart ? seqHandStep() : nil, fields: fields))   // v2 §1.6
             seqHandStart = false; seqHistoryStart = false
-            editDocument { fourfoldLoadScene(q.slot, in: &$0) }
+            editDocument { fields.apply(to: &$0); $0.fourfoldActiveScene = q.slot }
+            seqLiveBox = nil                                                                       // stopped: no row is playing
             composeOwnChain()
             return nil                                                                             // the document moved: prepared for play at the next tick
         }
@@ -713,6 +721,44 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     /// v2 §1.6 (D15): the marker of the first load after the sequence is started by hand — undo puts the scene back as it was, with the switch off (or the next row change would replace it again).
     private func seqHandStep() -> FourfoldSceneStep? { var s = sceneStep(preset: false); s?.seqSwitch = false; return s }
+    // MARK: SEQ MODE §5 — a row's PLAY states and outputs
+    /// The row whose start wrote the document's lanes last (nil: a hand load, a preview or nothing since). Runtime only.
+    private var seqLiveBox: Int?
+    /// §5.6: is this row the one playing, with its own load still the baseline? Only then does an inspector tap also write the lane's live field.
+    func seqRowLive(_ box: Int) -> Bool {
+        guard seqLiveBox == box, document.fourfoldSeqOnResolved, seqRec == nil, scenePreview == nil, case .box(let b, _) = seqDone, b == box else { return false }
+        return kernelDiagnostics().effectivePlaying
+    }
+    func uiSeqBase() -> FourfoldSeqPlay? { document.fourfoldSeqBaseResolved }
+    /// §5.6 — the row's overrides are set (one undo step, recorded by the page). If the row is the one playing, the parts that changed are written to the lanes' own fields at once, and the baseline
+    /// follows: the same act as pressing the lane's own button. A part turned ON also starts its lane, as the card's button does (amendment 1 A2); nothing else of the lane is touched.
+    func seqSetPlay(_ box: Int, _ play: FourfoldSeqPlay, enabled: Bool = fourfoldScenesEnabled) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard enabled, seqRec == nil else { return }
+        sceneSettle(enabled: enabled)
+        var boxes = document.fourfoldSeqBoxesResolved
+        guard var b = boxes[box], b.play != play else { return }
+        let was = b.play, live = seqRowLive(box)
+        b.play = play; boxes[box] = b
+        editDocument { d in
+            d.fourfoldSeqBoxes = boxes
+            guard live, let scene = d.fourfoldScenesResolved[b.scene] else { return }
+            d.euclideousLines = fourfoldSeqPlayWritten(play, was: was, scene: scene.lines, onto: d.euclideousLinesResolved)
+            d.fourfoldSeqBase = play.isNone ? nil : play
+        }
+        if live { composeOwnChain() }
+    }
+    /// A row's overrides were changed inside the last margin before its line: the start that landed still held the old ones. The parts that differ are written now, just after the line (the reply, 6.3).
+    private func seqRowCaughtUp(_ box: Int?, landed: FourfoldSceneFields) {
+        guard let b = box.flatMap({ document.fourfoldSeqBoxesResolved[$0] }), let scene = document.fourfoldScenesResolved[b.scene] else { return }
+        let now = b.play, was = landed.seqBase ?? FourfoldSeqPlay()
+        guard now != was, document.fourfoldActiveSceneResolved == b.scene else { return }
+        editDocument { d in
+            d.euclideousLines = fourfoldSeqPlayWritten(now, was: was, scene: scene.lines, onto: d.euclideousLinesResolved, starts: false)
+            d.fourfoldSeqBase = now.isNone ? nil : now
+        }
+        fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .seq, before: nil, fields: FourfoldSceneFields(document: document)))
+    }
     private var sceneChainLive: (solo: UInt8, partSolo: UInt8, lockRevs: UInt32) = (0, 0, 0)   // what the page last composed its chain with — a landing is prepared and written with the same
     func setSceneChainLive(soloMask: UInt8, partSoloMask: UInt8, lockRevs: UInt32) { sceneChainLive = (soloMask, partSoloMask, lockRevs); lockRevsMovedOffPage = false }
     /// LANE LOCK 6.4 off the page (review 2026-12-19): the audio unit moved a lane's revision since the page last composed (`composeOffPage`, a host parameter on a locked lane). The page takes it up before its own
@@ -960,6 +1006,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             if st.kind == .seq { seqHandStart = false; seqHistoryStart = false }
             recLanded(kind: st.kind, slot: st.slot, landing: st.landingBeat)
             commitScene(st.token)
+            if st.kind == .seq { seqLiveBox = st.seqBox; seqRowCaughtUp(st.seqBox, landed: p.fields) } else if st.kind != .revert { seqLiveBox = nil }   // SEQ MODE §5.6: a REVERT returns to the row's own load; anything else is no row
             composeOwnChain()
             if st.kind == .restore { previewEnded() }
             if st.kind == .seq, let b = st.seqBox, let bar = st.seqStartBar {
@@ -981,6 +1028,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             guard let fields = document.fourfoldScenesResolved[slot] else { return }
             let preview = scenePreview?.slot != nil
             if !preview { seqStoppedTap = true }
+            seqLiveBox = nil
             stageScene(nil, enabled: enabled)
             fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: preview ? .preview : .load, before: preview ? nil : sceneStep(preset: false), fields: fields))
             editDocument { fourfoldLoadScene(slot, in: &$0) }
@@ -1037,12 +1085,18 @@ public class FourfoldAudioUnit: AUAudioUnit {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.rebuildPending = false
-            self.snapshotGeneration &+= 1
-            let doc = self.renderDoc()
-            self.store.publish(SnapshotBuilder.build(from: doc, generation: self.snapshotGeneration, hues: self.snapHues(doc), restartBarBeats: self.restartBarBeats,
-                                                     sceneToken: self.sceneCommitted, sceneStartBeat: self.sceneStart.beat, sceneStartToken: self.sceneStart.token, sceneChords: self.sceneStart.chords))
+            self.publishNow()
         }
     }
+    private func publishNow() {
+        snapshotGeneration &+= 1
+        let doc = renderDoc()
+        store.publish(SnapshotBuilder.build(from: doc, generation: snapshotGeneration, hues: snapHues(doc), restartBarBeats: restartBarBeats,
+                                            sceneToken: sceneCommitted, sceneStartBeat: sceneStart.beat, sceneStartToken: sceneStart.token, sceneChords: sceneStart.chords))
+    }
+    /// FOR THE NO-PAGE TEST HOST ONLY: its checks run inside ONE main-queue block, where the rebuild queued above never gets its turn — so an edit made there is never heard (only a scene
+    /// landing is, which reaches the render thread as a prepared stage). A check that must HEAR a document edit publishes it itself.
+    func publishNowForTests() { dispatchPrecondition(condition: .onQueue(.main)); publishNow() }
     // The display hue (packed RGB) per machineID — so the render can tag emitted notes with their cell's machine (the
     // reel piano roll paints each note its machine). Same resolution the UI uses: an ephemeral override, else the
     // canonical palette hex, else a neutral grey. (Paul 2026-08-19)

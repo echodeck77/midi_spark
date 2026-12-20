@@ -31,9 +31,11 @@ struct FourfoldScenesPanel: View {
     var captureHeld = false
     /// REC acts (`fourfoldSeqRecCan`): not while the audio unit would refuse to arm.
     var recCan = true
+    /// SEQ MODE §1.4: REC is on the SEQ tab only — the settings row is its three items again.
+    var showsRec = true
 
     var body: some View {
-        let L = FourfoldScenesLayout(body: size), armed = rec != nil
+        let L = FourfoldScenesLayout(body: size, rec: showsRec), armed = rec != nil
         ZStack(alignment: .topLeading) {
             if let pk = picker {
                 // §3.2: the settings row is replaced by the picker bar; the settings keep their values
@@ -60,8 +62,10 @@ struct FourfoldScenesPanel: View {
             .frame(width: L.playheadsRect.width, height: L.playheadsRect.height).offset(x: L.playheadsRect.minX, y: L.playheadsRect.minY)
             .accessibilityIdentifier("scenes.playheads")
         revert.frame(width: L.revertRect.width, height: L.revertRect.height).offset(x: L.revertRect.minX, y: L.revertRect.minY)
-        FourfoldRecButton(rec: rec, big: false, enabled: !paused && recCan, id: "scenes.rec", onTap: onRec)
-            .frame(width: L.recRect.width, height: L.recRect.height).offset(x: L.recRect.minX, y: L.recRect.minY)
+        if showsRec {
+            FourfoldRecButton(rec: rec, big: false, enabled: !paused && recCan, id: "scenes.rec", onTap: onRec)
+                .frame(width: L.recRect.width, height: L.recRect.height).offset(x: L.recRect.minX, y: L.recRect.minY)
+        }
     }
     /// One slot. As a picker (§3.2): a tap is the picker's; the row's current slot carries the ring; the previewed slot pulses once it has landed (waiting for its bar line it blinks, as a queued
     /// scene does); a long press does nothing while a preview shows (D8) and captures as normal otherwise.
@@ -107,19 +111,22 @@ private struct FourfoldRevertGlyph: Shape {
 struct FourfoldScenesSegments: View {
     let options: [String], spoken: [String]
     let selected: Int
+    /// SEQ MODE §7.1: the SEQ tab's BAR | END is a radius-22 container with radius-19 segments.
+    var radius: CGFloat = 6, innerRadius: CGFloat = 6, inset: CGFloat = 0
     let onSelect: (Int) -> Void
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options.indices, id: \.self) { i in
                 Text(options[i]).font(mono(FourfoldScenesLayout.settingText)).foregroundColor(Color(hex: FourfoldSelect.segmentInk(i == selected))).lineLimit(1).fixedSize()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(i == selected ? AnyView(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.selectedFill))) : AnyView(EmptyView()))
+                    .background(i == selected ? AnyView(RoundedRectangle(cornerRadius: innerRadius).fill(Color(hex: FourfoldStyle.selectedFill))) : AnyView(EmptyView()))
                     .contentShape(Rectangle())
                     .onTapGesture { if i != selected { onSelect(i) } }
                     .accessibilityElement(children: .ignore).accessibilityLabel(spoken[i]).accessibilityAddTraits(i == selected ? [.isButton, .isSelected] : .isButton)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
+        .padding(inset)
+        .background(RoundedRectangle(cornerRadius: radius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         .accessibilityElement(children: .contain)
     }
 }

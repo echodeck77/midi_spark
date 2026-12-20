@@ -2129,11 +2129,9 @@ struct EuclideousPage: View {
             .coordinateSpace(name: "euclideousXY")
             .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode || compact, onChange: onScenesPaused))
             .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode, onChange: onSeqPaused))   // SEQ §4.12: not Compact   // SCENES §3.1
-            // SEQ v2 §2.1: opening the editor closes the other overlays and shows the SCENES tab beside it (scenes are chosen there); closing it shows SEQ — unless REC is armed, when the take is being played on SCENES
-            .background(FourfoldChangeReporter(value: seqEditor.open) { open in
-                if open { closeAllOtherOverlays(keepSeqEditor: true); sequencerTab = .scenes } else if seqTab.rec == nil, sequencerTab == .scenes { sequencerTab = .seq }
-            })
-            .background(FourfoldChangeReporter(value: sequencerTab) { t in if t != .scenes, seqEditor.picking { onSeq(.pickerLeave) } })   // §3.2: the picker's tab went away — a preview ends (the row stays selected)
+            // SEQ MODE §1.2, §1.3: opening the editor closes the other overlays and keeps the SEQ tab in view (the scenes stand in the riff panel's place); a tap on another tab of the strip closes it and shows that tab
+            .background(FourfoldChangeReporter(value: seqEditor.open) { open in if open { closeAllOtherOverlays(keepSeqEditor: true); closeGridChanceAll(); sequencerTab = .seq } })
+            .background(FourfoldChangeReporter(value: sequencerTab) { t in if t != .seq, seqEditor.open { onSeq(.editorClose) } })
             .frame(width: box.width, height: box.height, alignment: .topLeading)
             .scaleEffect(fit.scale, anchor: .topLeading)   // GRACEFUL SCALE-TO-FIT: interactive (scaleEffect carries hit testing), no overlay message
             .offset(x: fit.origin.x, y: fit.origin.y)
@@ -2240,12 +2238,12 @@ struct EuclideousPage: View {
                 .offset(x: page.strip.minX, y: page.strip.minY)
             // The overlays go on BEFORE the `.offset` (a SwiftUI `.offset` moves only the drawing: an overlay added after it is laid out at the UN-offset position — the "RANDOM" badge and its border
             // appeared at the page's top-left, over the header, instead of on the riff grid; the lock dim had the same fault).
-            EuclideousStackBreak { AnyView(riffGridView(box: box)) }
+            EuclideousStackBreak { seqModeOpen ? seqSceneGrid(box: box) : AnyView(riffGridView(box: box)) }   // SEQ MODE §1.2: the SCENES grid replaces the riff / STACK grid panel, in its frame, while the editor is open
                 .frame(width: box.width, height: box.height)
                 .overlay(euclideousRandomPanelDim(cornerRadius: 12))
                 .overlay(euclideousRandomRiffGridOverlay(cornerRadius: 12))
                 // GRID CHANCE (Paul 2026-11-27): the % toggle + editor ride the GRID's OWN frame as an overlay — exactly like the scrub ribbon and the riff arrows — so they share its padded geometry and can never drift from the cells (the earlier page-level mount sat a few points down+right of the grid). Added BEFORE `.offset` (see the offset-moves-only-drawing note above). Raised above the page-level close-catcher (z7) while open so its controls stay tappable; the catcher still closes a tap OUTSIDE the panel.
-                .overlay(alignment: .topLeading) { gridChanceOverlay(box: box) }
+                .overlay(alignment: .topLeading) { if !seqModeOpen { gridChanceOverlay(box: box) } }
                 .allowsHitTesting(!euclideousLockMode)
                 .offset(x: page.riff.minX, y: page.riff.minY)
                 .zIndex((riffChanceOpen || stackChanceOpen) ? 8 : 0)
@@ -2291,7 +2289,7 @@ struct EuclideousPage: View {
             }
             // SEQ v2 §2.1 (D6): the sequence editor, over the four lane cards' block as HARMONY is — the header, the lane tab strip, the riff panel and the lower-right panel stay visible and live. Dev builds only; never in Compact.
             if seqEditor.open, fourfoldScenesEnabled {
-                EuclideousStackBreak { AnyView(seqEditorView(size: page.lanes[0].union(page.lanes[3]).size)) }
+                EuclideousStackBreak { seqEditorView(size: page.lanes[0].union(page.lanes[3]).size) }
                     .offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
                     .zIndex(6)
             }
@@ -2314,7 +2312,7 @@ struct EuclideousPage: View {
             }
             // GRID CHANCE (2026-11-27): the % toggle + editor moved onto the grid's own frame (an `.overlay`, above) so they line up with the cells; they no longer mount here at page level.
             // GRID CHANCE amendment 1 (A5): the riff arrows + stack dots paint ABOVE the chance sliders — the grid's own copy is beneath the chance overlay, so a second hit-test-free copy sits on top.
-            EuclideousStackBreak { AnyView(chanceLiveIndicatorsAbove(box: box)) }
+            EuclideousStackBreak { seqModeOpen ? AnyView(EmptyView()) : AnyView(chanceLiveIndicatorsAbove(box: box)) }
                 .frame(width: box.width, height: box.height)
                 .offset(x: page.riff.minX, y: page.riff.minY)
                 .allowsHitTesting(false)
@@ -3108,11 +3106,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                               onClose: { closeHarmony() })
     }
     /// SEQ v2 §2: the editor, at the size of the lane cards' block.
-    private func seqEditorView(size: CGSize) -> some View {
-        FourfoldSeqEditor(state: seqTab, editor: seqEditor, size: size, laneColours: laneAccents.map { lane100($0) }, barBeats: clock.beatsPerBar, reduceMotion: reduceMotion,
-                          beatAt: { walkTagBeat(at: $0) }, onAction: onSeq)
+    private var seqModeOpen: Bool { seqEditor.open && fourfoldScenesEnabled }
+    /// SEQ MODE §3: the editor — a scrolling row list beside a row inspector (SEQ v2's two columns of rows, `FourfoldSeqEditor`, stays compiled and is no longer mounted).
+    private func seqEditorView(size: CGSize) -> AnyView {
+        AnyView(FourfoldSeqModeEditor(state: seqTab, editor: seqEditor, size: size, laneColours: laneAccents.map { lane100($0) }, masters: [riffMaster, stackMaster, drumMaster, swapMaster],
+                                      barBeats: clock.beatsPerBar, reduceMotion: reduceMotion, beatAt: { walkTagBeat(at: $0) }, onAction: onSeq))
     }
-    /// 4.2: opening always starts on CHORDS with no popover open; the page is one overlay at a time with presets and settings.
+    /// SEQ MODE §4: while the editor is open the SCENES grid stands in the riff / STACK grid panel's frame; the panel comes back as it was when the editor closes (its state is the page's).
+    private func seqSceneGrid(box: CGSize) -> AnyView {
+        AnyView(FourfoldSeqSceneGrid(scenes: sceneTab, state: seqTab, editor: seqEditor, size: box, laneColours: laneAccents.map { lane100($0) }, reduceMotion: reduceMotion, onAction: onSeq))
+    }
     private func openHarmony() { closeAllOtherOverlays(); harmonyRows = .chords; harmonyPopover = .none; harmonyOpen = true }
     private func closeHarmony() { harmonyOpen = false; harmonyPopover = .none }
 
@@ -13907,21 +13910,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         AnyView(FourfoldScenesPanel(state: sceneTab, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) }, running: clock.playing, barBeats: clock.beatsPerBar,
                                     paused: euclideousRandomMode || euclideousLockMode, reduceMotion: reduceMotion, beatAt: { walkTagBeat(at: $0) },
                                     onTap: onSceneTap, onCapture: onSceneCapture, onSwitch: onSceneSwitch, onPlayheads: onScenePlayheads, onRevert: onSceneRevert,
-                                    rec: seqTab.rec, onRec: { onSeq(.rec) },                    // SEQ v2 §3.1: REC is on this tab, so a take is played with the lanes in view
-                                    picker: fourfoldScenePickerLook(seqEditor, seqTab),          // §3.2: a picker only while the editor is open and a row is selected
-                                    onPick: { slot in if let r = seqEditor.row { onSeq(.pickerTap(slot: slot, box: r)) } }, onPickerClose: { onSeq(.deselect) },
-                                    captureHeld: fourfoldSceneCaptureHeld(seqTab), recCan: fourfoldSeqRecCan(seqTab))
+                                    rec: seqTab.rec,                                            // SEQ MODE §1.4: REC has left this tab (it is on the SEQ tab); a take's red rings stay, so it can be played from here with the lanes in view
+                                    captureHeld: fourfoldSceneCaptureHeld(seqTab), showsRec: false)   // …and the tab is never a picker (§4 replaces it)
             .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
     }
     /// SEQ v2 §4: the tab for PLAYING (ferry 2's box grid, `FourfoldSeqPanel`, stays compiled and is no longer mounted). Dimmed and untouchable in random and lock mode, as SCENES is (the sequence
     /// is paused there, ferry 1 §4.12). REC tapped here shows the SCENES tab, where the take is played.
     private func seqPanel(width: CGFloat, height: CGFloat) -> AnyView {
         AnyView(FourfoldSeqPlayPanel(state: seqTab, anySceneFilled: sceneTab.slots.contains { $0.filled }, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) },
-                                     laneOn: lines.prefix(4).map { $0.enabledResolved }, barBeats: clock.beatsPerBar, reduceMotion: reduceMotion, editor: true, beatAt: { walkTagBeat(at: $0) },
-                                     onAction: { a in
-                                         if a == .rec, seqTab.rec == nil { sequencerTab = .scenes }
-                                         if a == .edit, seqEditor.open { sequencerTab = .scenes }   // review 2026-12-20: EDIT with the editor already open (a take opens it) shows SCENES beside it, as opening does
-                                         onSeq(a) })
+                                     laneOn: lines.prefix(4).map { $0.enabledResolved }, barBeats: clock.beatsPerBar, reduceMotion: reduceMotion, editor: true, editorOpen: seqEditor.open, beatAt: { walkTagBeat(at: $0) },
+                                     onAction: onSeq)                                               // SEQ MODE §1.2: the tab stays in view — REC and EDIT open the editor over the lanes
             .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
     }
     private func sequencerPanel(maxWidth: CGFloat, maxHeight: CGFloat, fxAvailable: Bool = false, portrait: Bool = false, showTabRow: Bool = true) -> some View {

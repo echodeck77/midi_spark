@@ -1410,10 +1410,21 @@ struct FourfoldRootView: View {
         case .build: seqBuild()
         case .rec: seqRecToggle()
         case .edit: seqEditorOpen()
+        // SEQ MODE §1.1: EDIT opens and closes the editor
+        case .editToggle: if m.seqEditor.open { seqEditorClose() } else { seqEditorOpen() }
+        // §4.4: a tap on a scene in the grid — a row selected: the picker's first tap previews, the second sets; nothing selected, or a take: it loads as a tap on the SCENES tab does
+        case .gridTap(let slot):
+            switch fourfoldSeqGridTap(slot, m.seqEditor, m.seqTab) {
+            case .pick(let s, let r): if m.seqTab.preview == s { pickerSet(box: r, slot: s) } else { pickerPreview(s) }
+            case .load(let s): sceneTap(s)
+            }
+        // §5.6: the inspector's PLAY buttons and output tokens — the row's own value; one undo step a tap
+        case .partPlay(let part): seqRowPlay { play, scene in play.playTapped(part, scene: scene.lines[part / 2]) }
+        case .partOut(let part, let output): seqRowPlay { play, scene in play.outTapped(part, output: output, scene: scene.lines[part / 2]) }
         // SEQ v2 §2: the editor
         case .editorClose: seqEditorClose()
         case .rowTap(let i): seqRowTap(i, toggles: true)
-        case .ribbonTap(let i): seqRowTap(i, toggles: false)
+        case .ribbonTap(let i): seqRowTap(i, toggles: false); if m.seqEditor.row == i { m.seqEditor.show(i) }   // SEQ MODE §3.2: …and brings it into view in the list
         case .deselect: seqDeselect()
         case .nextMode: if let r = m.seqEditor.row, m.seqTab.boxes[r].filled, m.seqTab.rec == nil { m.seqEditor.choosingNext.toggle() }
         case .playFrom: if let r = m.seqEditor.row { applyLandedScene(); au?.seqPlayFrom(r); applyLandedScene(); previewHistoryBack(); refreshSceneTab() }   // §1.4: not an undo step; a preview ends without being set
@@ -1453,7 +1464,7 @@ struct FourfoldRootView: View {
         au.previewLeave(keepPicker: m.seqEditor.picking)
         applyLandedScene()                                         // stopped, the copy is back already
         previewHistoryBack()
-        if m.seqEditor.picking { m.seqEditor.row = fourfoldSeqEditorAfterSet(box); m.seqEditor.choosingNext = false }
+        if m.seqEditor.picking { let to = fourfoldSeqEditorAfterSet(box); m.seqEditor.row = to; m.seqEditor.choosingNext = false; m.seqEditor.show(to) }   // SEQ MODE §3.4: the row it moves on to is brought fully into view
         refreshSceneTab()
     }
     // ── SEQ v2 §2: the editor. Its state is the page's (view state: never saved, never an undo step); every edit goes through `seqEdit` / `seqMoveRows`, every command through the audio unit's one set.
@@ -1485,6 +1496,18 @@ struct FourfoldRootView: View {
         }
         if e != m.seqEditor { m.seqEditor = e }
         refreshSceneTab()
+    }
+    /// SEQ MODE §5.6 — a tap on a part's PLAY or on one of its output tokens, for the selected row. One undo step (a row edit's: its rows, and the lanes and the baseline as they were, so that while
+    /// the row still plays one undo restores both — amendment 1 D4). If the row is the one playing the audio unit writes the lane's own field at once; the page's mirrors then follow in the same turn.
+    private func seqRowPlay(_ change: (FourfoldSeqPlay, FourfoldSceneFields) -> FourfoldSeqPlay?) {
+        guard fourfoldScenesEnabled, let au, !au.seqRecArmed, let r = m.seqEditor.row else { return }
+        applyLandedScene()
+        guard let b = au.uiSeqBoxes()[r], let scene = au.uiScene(b.scene), let to = change(b.play, scene), to != b.play else { return }
+        sceneRecordStep(boxesOnly: true)
+        let live = au.seqRowLive(r)
+        au.seqSetPlay(r, to)
+        m.gestures.historyMoved(); m.checkpoint.historyMoved()
+        if live { sceneAdopt() } else { refreshSceneTab() }
     }
     /// §2.6: one press on the bars group is one undo step; a held run of minus or plus is one step (`held`: a repeat of the same hold).
     private func seqBars(held: Bool = false, _ change: (Int) -> Int) {

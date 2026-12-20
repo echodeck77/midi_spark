@@ -14,6 +14,10 @@ struct FourfoldSeqBoxLook: Equatable {
     var next: Int? = nil
     var slotFilled = false
     var lanes = [FourfoldSceneThumbLane](repeating: FourfoldSceneThumbLane(), count: 4)
+    /// SEQ MODE §5: the row's overrides, its eight parts as the inspector shows them, and its own scene's muted outputs. `lanes` is the row as it will play (§3.4).
+    var play = FourfoldSeqPlay()
+    var parts = [FourfoldSeqPartLook](repeating: FourfoldSeqPartLook(), count: FourfoldSeqPlay.parts)
+    var muted = [false, false, false, false]
 }
 struct FourfoldSeqTabState: Equatable {
     var boxes = [FourfoldSeqBoxLook](repeating: FourfoldSeqBoxLook(), count: fourfoldSeqBoxCount)
@@ -50,9 +54,12 @@ extension FourfoldSeqTabState {
         let bank = d.fourfoldScenesResolved
         return (0..<fourfoldSeqBoxCount).map { i in
             guard let x = b[i] else { return FourfoldSeqBoxLook() }
-            let s = bank[x.scene]
-            return FourfoldSeqBoxLook(filled: true, scene: x.scene, bars: x.bars, next: x.next, slotFilled: s != nil,
-                                      lanes: (0..<4).map { l in s.flatMap { l < $0.lines.count ? FourfoldSceneThumbLane(line: $0.lines[l]) : nil } ?? FourfoldSceneThumbLane() })
+            let s = bank[x.scene], row = s.map { fourfoldSeqRowFields(x, scene: $0) }      // SEQ MODE §3.4: the thumbnail shows the row as it will play — a part the row switches off draws empty
+            var look = FourfoldSeqBoxLook(filled: true, scene: x.scene, bars: x.bars, next: x.next, slotFilled: s != nil,
+                                          lanes: (0..<4).map { l in row.flatMap { l < $0.lines.count ? FourfoldSceneThumbLane(line: $0.lines[l]) : nil } ?? FourfoldSceneThumbLane() })
+            look.play = x.play
+            if let s { let p = FourfoldSeqTabState.parts(x, scene: s); look.parts = p.parts; look.muted = p.muted }
+            return look
         }
     }
 }
@@ -67,6 +74,8 @@ enum FourfoldSeqAction: Equatable {
     case hold(Bool), skip, jumpWhen(FourfoldSeqJumpWhen), build, rec, edit
     // SEQ v2 §2: the editor. These act on the page-level selection (`FourfoldSeqEditorState`); `barsStep`'s `held` is a repeat of the same hold (one undo step for the run)
     case editorClose, rowTap(Int), ribbonTap(Int), deselect, nextMode, playFrom, barsStep(Int, held: Bool), barsHalve, barsDouble, insertRow, removeRow, clearRow
+    // SEQ MODE: EDIT opens and closes the editor (§1.1); a tap on a scene in the grid that stands in the riff panel's place (§4.4); a part's PLAY and one of its output tokens in the inspector (§5.6)
+    case editToggle, gridTap(Int), partPlay(Int), partOut(part: Int, output: Int)
 }
 
 // MARK: - §1.2, §1.7 frames

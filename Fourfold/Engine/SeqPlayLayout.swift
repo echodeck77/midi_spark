@@ -13,7 +13,9 @@ struct FourfoldSeqPlayLayout: Equatable {
     static let side: CGFloat = 12, top: CGFloat = 10, bottom: CGFloat = 10
     static let nowH: CGFloat = 100, rowGap: CGFloat = 8, transportH: CGFloat = 44                       // D17: the transport row is 44 tall
     static let nextW: CGFloat = 143, chevronW: CGFloat = 10, chevronGap: CGFloat = 4
-    static let gap: CGFloat = 4, runW: CGFloat = 56, skipW: CGFloat = 56, whenW: CGFloat = 115, editW: CGFloat = 61
+    // SEQ MODE §7.1 (amendment 1 A5): run a 44 circle, HOLD the spare width, skip 44, BAR | END 96, REC a 44 circle, EDIT 58; 5 apart
+    static let gap: CGFloat = 5, runW: CGFloat = 44, skipW: CGFloat = 44, whenW: CGFloat = 96, recW: CGFloat = 44, editW: CGFloat = 58
+    static let tileRadius: CGFloat = 12, padRadius: CGFloat = 10, countSize: CGFloat = 22, recMark: CGFloat = 14
     static let padGap: CGFloat = 4
     // inside the tiles and pads
     static let tilePad: CGFloat = 8, numberSize: CGFloat = 12, leftSize: CGFloat = 25, small: CGFloat = 9, topLineH: CGFloat = 30, afterNumber: CGFloat = 6, afterLeft: CGFloat = 4, afterTop: CGFloat = 6
@@ -27,6 +29,8 @@ struct FourfoldSeqPlayLayout: Equatable {
     /// §4.7: with no playable row the now-and-next row is two equal buttons.
     var build: CGRect, rec: CGRect
     var run: CGRect, hold: CGRect, skip: CGRect, when: CGRect, edit: CGRect
+    /// SEQ MODE §7.1: REC in the transport row (`rec` is the empty sequence's big button).
+    var recSmall: CGRect
     var pads: [CGRect]
 
     init(body: CGSize) {
@@ -39,12 +43,13 @@ struct FourfoldSeqPlayLayout: Equatable {
         let half = max(1, (w - Self.rowGap) / 2)
         build = CGRect(x: x0, y: y0, width: half, height: Self.nowH)
         rec = CGRect(x: build.maxX + Self.rowGap, y: y0, width: half, height: Self.nowH)
-        let ty = y0 + Self.nowH + Self.rowGap, holdW = max(1, w - Self.runW - Self.skipW - Self.whenW - Self.editW - 4 * Self.gap)
+        let ty = y0 + Self.nowH + Self.rowGap, holdW = max(1, w - Self.runW - Self.skipW - Self.whenW - Self.recW - Self.editW - 5 * Self.gap)
         run = CGRect(x: x0, y: ty, width: Self.runW, height: Self.transportH)
         hold = CGRect(x: run.maxX + Self.gap, y: ty, width: holdW, height: Self.transportH)
         skip = CGRect(x: hold.maxX + Self.gap, y: ty, width: Self.skipW, height: Self.transportH)
         when = CGRect(x: skip.maxX + Self.gap, y: ty, width: Self.whenW, height: Self.transportH)
-        edit = CGRect(x: when.maxX + Self.gap, y: ty, width: Self.editW, height: Self.transportH)
+        recSmall = CGRect(x: when.maxX + Self.gap, y: ty, width: Self.recW, height: Self.transportH)
+        edit = CGRect(x: recSmall.maxX + Self.gap, y: ty, width: Self.editW, height: Self.transportH)
         let py = ty + Self.transportH + Self.rowGap
         let pw = max(1, (w - 7 * Self.padGap) / 8), ph = max(1, (foot - py - Self.padGap) / 2)
         pads = (0..<fourfoldSeqBoxCount).map { CGRect(x: x0 + CGFloat($0 % 8) * (pw + Self.padGap), y: py + CGFloat($0 / 8) * (ph + Self.padGap), width: pw, height: ph) }
@@ -67,6 +72,18 @@ struct FourfoldSeqPlayLayout: Equatable {
     static func nowLeft(_ left: String, of text: String, in t: CGSize) -> CGRect {
         let w = textW(left, leftSize), o = nowOf(text, in: t)
         return CGRect(x: o.minX - afterLeft - w, y: tilePad, width: w, height: topLineH)
+    }
+    /// SEQ MODE §7.4 — the count at the right of the top line, read as one item: the key BAR, the bar the row is on (22 pt), then "/ 12". With no count running it is a length: the number, then BAR.
+    static func nowCount(_ number: String, of: String?, in t: CGSize) -> (key: CGRect, number: CGRect, of: CGRect) {
+        let kw = textW(FourfoldSeqPlayText.bar, small), nw = textW(number, countSize), kh = lineH(small), foot = tilePad + topLineH - 4
+        guard let of else {                                                                      // a length: "12 BAR"
+            let key = CGRect(x: t.width - tilePad - kw, y: foot - kh, width: kw, height: kh)
+            return (key, CGRect(x: key.minX - afterLeft - nw, y: tilePad, width: nw, height: topLineH), .zero)
+        }
+        let ow = of.isEmpty ? 0 : textW(of, small)
+        let o = CGRect(x: t.width - tilePad - ow, y: foot - kh, width: ow, height: kh)
+        let n = CGRect(x: o.minX - (of.isEmpty ? 0 : afterLeft) - nw, y: tilePad, width: nw, height: topLineH)
+        return (CGRect(x: n.minX - afterLeft - kw, y: foot - kh, width: kw, height: kh), n, o)
     }
     /// The four lane quarters, in lane-card positions (1 2 over 3 4), between the top line and the progress bar.
     static func quarters(in t: CGSize) -> [CGRect] {
@@ -103,10 +120,10 @@ struct FourfoldSeqPlayLayout: Equatable {
     var floors: [Floor] {
         var f: [Floor] = []
         if let p = pads.first?.size, p.width < 44 || p.height < 44 { f.append(.padUnder44(p)) }
-        if let t = [run, hold, skip, edit].first(where: { $0.width < 44 || $0.height < 44 }) { f.append(.transportUnder44(t.size)) }
+        if let t = [run, hold, skip, recSmall, edit].first(where: { $0.width < 44 || $0.height < 44 }) { f.append(.transportUnder44(t.size)) }
         if Self.textW("HOLD", Self.buttonText) > hold.width - 8 || Self.textW("EDIT", Self.buttonText) > edit.width - 8 || Self.textW("END", FourfoldScenesLayout.settingText) > (when.width - 2) / 2 - 4 { f.append(.transportText) }
         let t = now.size
-        if Self.nowLeft("64", of: "/ 64 BAR", in: t).minX < Self.nowMap(in: t).maxX + 4 { f.append(.nowTopLine) }
+        if Self.nowCount("64", of: FourfoldSeqPlayText.outOf(64), in: t).key.minX < Self.nowMap(in: t).maxX + 4 { f.append(.nowTopLine) }
         if let q = Self.quarters(in: t).first, Self.quarterRows(q).height > q.height - 4 || Self.quarterRows(q).width < 24 { f.append(.quarterRows) }
         let n = next.size
         if FourfoldSeqLayout.barsNumber(64, in: n).minX < Self.nextThumb(in: n).maxX + 2 || FourfoldSeqLayout.barsWord(in: n).minX < Self.nextThumb(in: n).maxX + 2
@@ -164,6 +181,8 @@ func fourfoldSeqBarsLeft(start: Int, bars: Int, beat: Double, barBeats: Double) 
     let k = max(0, fourfoldSeqBar(beat: beat, barBeats: barBeats) - start)
     return bars - k % bars
 }
+/// SEQ MODE §7.4 — the bar the row is ON in its pass, counted from 1 (a LOOP or HOLD row counts each pass).
+func fourfoldSeqBarOn(start: Int, bars: Int, beat: Double, barBeats: Double) -> Int { bars > 0 ? bars - fourfoldSeqBarsLeft(start: start, bars: bars, beat: beat, barBeats: barBeats) + 1 : 0 }
 /// How much of the pass has gone, 0…1.
 func fourfoldSeqPassProgress(start: Int, bars: Int, beat: Double, barBeats: Double) -> Double {
     guard bars > 0, barBeats > 0 else { return 0 }
@@ -177,6 +196,8 @@ func fourfoldSeqBarsSoFar(start: Int, beat: Double, barBeats: Double) -> Int { F
 
 enum FourfoldSeqPlayText {
     static func of(_ bars: Int) -> String { "/ \(bars) BAR" }
+    /// SEQ MODE §7.4: "/ 12", after the bar the row is on.
+    static func outOf(_ bars: Int) -> String { "/ \(bars)" }
     static let bar = "BAR", hold = "HOLD", edit = "EDIT", build = "BUILD", rec = "REC", full = "FULL"
     static func when(_ w: FourfoldSeqJumpWhen) -> String { w == .bar ? "BAR" : "END" }
 }
@@ -188,7 +209,7 @@ enum FourfoldSeqPlayAX {
         guard let n else { return ("Playing", s.rec != nil ? "waiting to record" : "nothing") }
         let b = s.boxes[n.row], scene = "scene \(b.scene + 1)"
         if n.recording { return ("Recording row \(n.row + 1)", "\(scene), \(bars(left ?? b.bars)) so far") }
-        if n.live { return ("Playing row \(n.row + 1)", "\(scene), \(bars(left ?? b.bars)) left") }
+        if n.live { return ("Playing row \(n.row + 1)", "\(scene), bar \(left ?? 1) of \(b.bars)") }        // SEQ MODE §7.4: `left` is here the bar the row is on (it counts up)
         if s.on { return ("Row \(n.row + 1)", "\(scene), \(bars(b.bars)), stopped") }             // review 2026-12-20: SEQ on with the host stopped — the row at the host's position, not "first", and the sequence is not off
         return ("First row \(n.row + 1)", "\(scene), \(bars(b.bars)), sequence off")
     }

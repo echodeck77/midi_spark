@@ -20,7 +20,7 @@ final class FourfoldSeqPlayTests: XCTestCase {
         t.first = w.spans.first?.box; t.standing = t.first; t.nextRow = w.next(after: 0)?.box
         return t
     }
-    private static let sizes: [(String, CGSize)] = [("landscape ref", EuclideousScaleToFit.landscapeRef), ("portrait ref", EuclideousScaleToFit.portraitRef), ("Pro 11", CGSize(width: 1210, height: 834)),
+    static let sizes: [(String, CGSize)] = [("landscape ref", EuclideousScaleToFit.landscapeRef), ("portrait ref", EuclideousScaleToFit.portraitRef), ("Pro 11", CGSize(width: 1210, height: 834)),
                                                     ("Air 13", CGSize(width: 1366, height: 1024)), ("Pro 13", CGSize(width: 1376, height: 1032)), ("Pro 11 portrait", CGSize(width: 834, height: 1210)),
                                                     ("Air 13 portrait", CGSize(width: 1024, height: 1366)), ("Pro 13 portrait", CGSize(width: 1032, height: 1376))]
 
@@ -30,7 +30,7 @@ final class FourfoldSeqPlayTests: XCTestCase {
             let page = euclideousPageLayout(size: euclideousScaleToFit(size).renderSize), body = euclideousSeqTabBodySize(panelWidth: page.seq.width, panelHeight: page.seq.height)
             let L = FourfoldSeqPlayLayout(body: body), area = CGRect(origin: .zero, size: body).insetBy(dx: -0.01, dy: -0.01), pad = L.pads[0].size
             print("SEQ PLAY \(name): panel \(page.seq.size) now \(L.now.size) next \(L.next.size) hold \(L.hold.size) pad \(pad) quarter \(P.quarters(in: L.now.size)[0].size) floors \(L.floors)")
-            for r in [L.now, L.chevron, L.next, L.build, L.rec, L.run, L.hold, L.skip, L.when, L.edit] + L.pads { XCTAssertTrue(area.contains(r), "\(name) \(r)") }
+            for r in [L.now, L.chevron, L.next, L.build, L.rec, L.run, L.hold, L.skip, L.when, L.recSmall, L.edit] + L.pads { XCTAssertTrue(area.contains(r), "\(name) \(r)") }
             XCTAssertEqual(L.floors, pad.width < 44 ? [.padUnder44(pad)] : [], "\(name): only the pads' width is under 44 pt (accepted, D4)")
             XCTAssertGreaterThanOrEqual(pad.height, 44, name)
             // the three rows: 100, 8, 44, 8, the pads to 10 above the panel's bottom edge
@@ -38,9 +38,9 @@ final class FourfoldSeqPlayTests: XCTestCase {
             XCTAssertEqual(L.pads[15].maxY + 8, page.seq.height - 8 - 20 - 4 - 8 + 8 - 2, accuracy: 0.01, "10 above the panel's bottom edge")
             XCTAssertEqual(L.now.minX, L.pads[0].minX, accuracy: 1e-9); XCTAssertEqual(L.next.maxX, L.pads[7].maxX, accuracy: 1e-9); XCTAssertEqual(L.rec.maxX, L.pads[7].maxX, accuracy: 1e-9)
             XCTAssertEqual(L.build.width, L.rec.width, accuracy: 1e-9); XCTAssertEqual(L.build.minX, L.now.minX, accuracy: 1e-9)
-            // the transport row: run 56, HOLD the spare width, skip 56, BAR | END 115, EDIT 61; 4 apart; 44 tall (D17)
-            XCTAssertEqual([L.run.width, L.skip.width, L.when.width, L.edit.width], [56, 56, 115, 61]); XCTAssertTrue([L.run, L.hold, L.skip, L.when, L.edit].allSatisfy { $0.height == 44 && $0.minY == L.run.minY })
-            for (a, c) in [(L.run, L.hold), (L.hold, L.skip), (L.skip, L.when), (L.when, L.edit)] { XCTAssertEqual(c.minX - a.maxX, 4, accuracy: 1e-9) }
+            // SEQ MODE §7.1, amendment 1 A5 (test 23): run 44, HOLD the spare width (at least 44), skip 44, BAR | END 96, REC 44, EDIT 58; 5 apart; 44 tall (D17)
+            XCTAssertEqual([L.run.width, L.skip.width, L.when.width, L.recSmall.width, L.edit.width], [44, 44, 96, 44, 58]); XCTAssertTrue([L.run, L.hold, L.skip, L.when, L.recSmall, L.edit].allSatisfy { $0.height == 44 && $0.minY == L.run.minY })
+            for (a, c) in [(L.run, L.hold), (L.hold, L.skip), (L.skip, L.when), (L.when, L.recSmall), (L.recSmall, L.edit)] { XCTAssertEqual(c.minX - a.maxX, 5, accuracy: 1e-9) }
             XCTAssertEqual(L.run.minX, L.pads[0].minX, accuracy: 1e-9); XCTAssertEqual(L.edit.maxX, L.pads[7].maxX, accuracy: 1e-9); XCTAssertGreaterThanOrEqual(L.hold.width, 44, name)
             // pads: two rows of eight, 4 apart
             XCTAssertEqual(L.pads[1].minX - L.pads[0].maxX, 4, accuracy: 1e-9); XCTAssertEqual(L.pads[8].minY - L.pads[0].maxY, 4, accuracy: 1e-9); XCTAssertEqual(L.pads[8].minX, L.pads[0].minX)
@@ -49,9 +49,12 @@ final class FourfoldSeqPlayTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(sq[0].minY - P.padNumberRect(in: pad).maxY, 4 - 1e-9, "\(name): the map is under the number")
             // inside the now tile: number, map, the counts at their widest, four quarters — inside the padding, none over another
             let t = L.now.size, inner = CGRect(origin: .zero, size: t).insetBy(dx: P.tilePad - 0.01, dy: P.tilePad - 0.01)
-            let num = P.nowNumber(in: t), map = P.nowMap(in: t), of = P.nowOf("/ 64 BAR", in: t), left = P.nowLeft("64", of: "/ 64 BAR", in: t), q = P.quarters(in: t)
-            for r in [num, map, of, left] + q { XCTAssertTrue(inner.contains(r), "\(name) \(r) in \(t)") }
-            XCTAssertGreaterThanOrEqual(map.minX, num.maxX); XCTAssertGreaterThanOrEqual(left.minX, map.maxX + 4); XCTAssertEqual(of.maxX, t.width - P.tilePad, accuracy: 1e-9); XCTAssertEqual(left.maxX, of.minX - 4, accuracy: 1e-9)
+            // SEQ MODE §7.4: the count reads as one item — BAR, the bar the row is on, "/ 64"; with none running it is the length, "64 BAR"
+            let num = P.nowNumber(in: t), map = P.nowMap(in: t), c = P.nowCount("64", of: FourfoldSeqPlayText.outOf(64), in: t), len = P.nowCount("64", of: nil, in: t), q = P.quarters(in: t)
+            let of = c.of, left = c.number
+            for r in [num, map, of, left, c.key, len.key, len.number] + q { XCTAssertTrue(inner.contains(r), "\(name) \(r) in \(t)") }
+            XCTAssertGreaterThanOrEqual(map.minX, num.maxX); XCTAssertGreaterThanOrEqual(c.key.minX, map.maxX + 4); XCTAssertEqual(of.maxX, t.width - P.tilePad, accuracy: 1e-9); XCTAssertEqual(left.maxX, of.minX - 4, accuracy: 1e-9)
+            XCTAssertEqual(c.key.maxX, left.minX - 4, accuracy: 1e-9); XCTAssertEqual(len.key.maxX, t.width - P.tilePad, accuracy: 1e-9); XCTAssertEqual(len.number.maxX, len.key.minX - 4, accuracy: 1e-9)
             XCTAssertTrue(q.allSatisfy { $0.minY >= max(num.maxY, map.maxY, left.maxY) }, "\(name): the quarters are under the top line")
             XCTAssertEqual(q[1].minX - q[0].maxX, 4, accuracy: 1e-9); XCTAssertEqual(q[2].minY - q[0].maxY, 4, accuracy: 1e-9); XCTAssertEqual(q[3].maxX, t.width - P.tilePad, accuracy: 1e-9)
             XCTAssertEqual(q[3].maxY, t.height - P.tilePad, accuracy: 1e-9)
@@ -167,8 +170,9 @@ final class FourfoldSeqPlayTests: XCTestCase {
         var s = state(boxes([(0, 4, nil), (1, 12, nil)]), on: true)
         s.playing = .init(box: 1, scene: 1, startBar: 4, endBar: 16); s.hostPlaying = true
         let now = FourfoldSeqPlayAX.now(fourfoldSeqNowShown(s), s, left: 7)
-        XCTAssertEqual(now.label, "Playing row 2"); XCTAssertEqual(now.value, "scene 2, 7 bars left")
-        XCTAssertEqual(FourfoldSeqPlayAX.now(FourfoldSeqNowShown(row: 0, live: true, recording: false), s, left: 1).value, "scene 1, 1 bar left")
+        XCTAssertEqual(now.label, "Playing row 2"); XCTAssertEqual(now.value, "scene 2, bar 7 of 12")           // SEQ MODE §7.4: the tile counts up
+        XCTAssertEqual(FourfoldSeqPlayAX.now(FourfoldSeqNowShown(row: 0, live: true, recording: false), s, left: 1).value, "scene 1, bar 1 of 4")
+        XCTAssertEqual((0..<12).map { fourfoldSeqBarOn(start: 4, bars: 12, beat: Double(4 + $0) * 4 + 1, barBeats: 4) }, Array(1...12)); XCTAssertEqual(fourfoldSeqBarOn(start: 4, bars: 12, beat: 16 * 4, barBeats: 4), 1, "a LOOP or HOLD row counts each pass")
         XCTAssertEqual(FourfoldSeqPlayAX.now(nil, s, left: nil).value, "nothing")
         let off = state(boxes([(0, 4, nil)])); XCTAssertEqual(FourfoldSeqPlayAX.now(fourfoldSeqNowShown(off), off, left: nil).value, "scene 1, 4 bars, sequence off")
         XCTAssertEqual(FourfoldSeqPlayAX.next(FourfoldSeqNextShown(row: 2, waiting: true)).label, "Next row 3"); XCTAssertEqual(FourfoldSeqPlayAX.next(FourfoldSeqNextShown(row: 2, waiting: true)).value, "waiting")

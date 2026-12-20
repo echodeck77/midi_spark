@@ -242,6 +242,20 @@ required — the default one serves stale bundles). Extension bundle ID must be 
   line, and is kept until that box is in (`seqCanTakeOver`, `previewForSeq`); the page's undo history is never replaced after a preview — `fourfoldPreviewHistory` settles the steps recorded during it; a box
   edit's undo step is `FourfoldSceneStep.boxesOnly` (no scene boundary); a landing nobody holds is written down by `settleWithdrawn`.
 
+### SEQ MODE: the row list, the inspector, per-row PLAY and outputs (2026-12-20; DEV builds) — ferry `Docs/ferry-seq-mode.md`, findings `Docs/ferry-seq-mode-findings.md`
+- **Owning files:** `Engine/FourfoldSeq.swift` (`FourfoldSeqPlay`, the part helpers), `Engine/SeqModeLayout.swift` (every frame, word and decision of the editor and of the SCENES grid in the riff panel's place),
+  `UI/SeqModeViews.swift` (they only paint), `Engine/SeqPlayLayout.swift` + `UI/SeqPlayViews.swift` (the SEQ tab). SEQ v2's editor views and the SCENES tab's picker stay compiled and are not mounted.
+- **The ONE write a row start makes:** `fourfoldSeqRowFields(box, scene:)` — the row's scene with its overrides laid over the lanes (the part's own flag and mask only). `stageScene` uses it for a `.seq` stage, so the values
+  are in the same prepared snapshot as the scene; `commitScene` writes the same fields. Nothing new runs on the render thread.
+- **The baseline:** `PluginState.fourfoldSeqBase` = the overrides the last row start wrote. It rides in `FourfoldSceneFields.seqBase` (never in a slot — `fourfoldCaptureScene` strips it, and applies D20's rule), so every load,
+  the picker's kept copy and `withSceneFields` carry it. "Edited" (`fourfoldSceneDiffers`) and REVERT (`stageScene`, kind `.revert`) read `slot.baseline(base)`. A `FourfoldSceneStep` carries it for undo.
+- **The inspector's tap:** `FourfoldSeqPlay.playTapped` / `outTapped` (a value equal to the scene's is stored as none) → the page's `seqRowPlay` (one row-edit undo step) → `FourfoldAudioUnit.seqSetPlay`, which also writes the
+  changed parts to the lanes when `seqRowLive(row)` (the row's own load is still the baseline and it is playing).
+- **SEQ mode on the page:** `seqModeOpen` (`EuclideousPage`) — the editor's one page-level `open` flag. While true the riff panel's leaf is `seqSceneGrid`, its chance overlay and second indicator layer are unmounted, and
+  the bottom-right panel stays on SEQ; a change of that tab closes the editor. What a grid tap does: `fourfoldSeqGridTap`. What acts: `fourfoldSeqModeCan`.
+- **Test host:** its checks run inside one main-queue block, so `scheduleRebuild`'s publish never gets its turn there — a check that must HEAR a document edit calls `publishNowForTests()`.
+- **Proofs:** `FourfoldSeqModeTests` (12), `FourfoldSeqModeLayoutTests` (6), `run.sh --seq` (159 checks; the SEQ MODE ones follow "SEQ MODE §5"), `FourfoldScenesUITests` (19).
+
 ### SEQ v2: the editor, the playing tab and takes (2026-12-19; DEV builds) — contract `Docs/ferry-seq-v2-consolidated.md`
 - **Slice 1, the engine (no surface yet).** Owning files: `Engine/FourfoldSeq.swift` (bars 1–64; `FourfoldSeqJumpWhen`; `FourfoldSeqWalk.passEnd` / `.moved`; `fourfoldSeqEndLine`; `fourfoldSeqSkipTarget`;
   `FourfoldSeqMove` and `fourfoldSeqMoved`; the bars helpers) · `FourfoldAudioUnit` (the one command set: `seqSetOn(_:from:)`, `seqSetHold`, `seqJumpTap`, `seqSkip`, `seqPlayFrom`, `seqSetJumpWhen`, `seqMove`).

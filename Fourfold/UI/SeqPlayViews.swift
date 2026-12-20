@@ -5,6 +5,8 @@
 import SwiftUI
 
 private func mono(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .monospaced) }
+private func medium(_ size: CGFloat) -> Font { .system(size: size, weight: .medium, design: .monospaced) }
+private typealias T = FourfoldSeqModeText
 private typealias P = FourfoldSeqPlayLayout
 private typealias G = FourfoldSeqLayout
 private func blinkOn(_ d: Date) -> Bool { d.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.45) < 0.225 }
@@ -18,6 +20,8 @@ struct FourfoldSeqPlayPanel: View {
     let barBeats: Double
     let reduceMotion: Bool
     let editor: Bool
+    /// SEQ MODE §7.3: EDIT takes the selected look while the editor is open.
+    var editorOpen = false
     let beatAt: (Date) -> Double
     let onAction: (FourfoldSeqAction) -> Void
 
@@ -26,7 +30,7 @@ struct FourfoldSeqPlayPanel: View {
         ZStack(alignment: .topLeading) {
             if fourfoldSeqShowsBuild(state) {
                 place(tile(id: "seq.build", label: FourfoldSeqPlayAX.build, value: "", on: false, enabled: can.build) { Text(FourfoldSeqPlayText.build).font(mono(P.buttonText)) } tap: { onAction(.build) }, L.build)
-                place(FourfoldRecButton(rec: state.rec, big: true, enabled: can.rec, id: "seq.rec") { onAction(.rec) }, L.rec)
+                place(FourfoldRecButton(rec: state.rec, big: true, enabled: can.rec, id: "seq.rec.big") { onAction(.rec) }, L.rec)
             } else {
                 place(FourfoldSeqNowTile(state: state, shown: fourfoldSeqNowShown(state), size: L.now.size, laneColours: laneColours, laneOn: laneOn, barBeats: barBeats, beatAt: beatAt), L.now)
                 place(Image(systemName: "chevron.right").font(.system(size: 10, weight: .heavy)).foregroundColor(Color(hex: FourfoldStyle.key)).accessibilityHidden(true), L.chevron)
@@ -38,13 +42,15 @@ struct FourfoldSeqPlayPanel: View {
                     }
                 }
             }
-            place(tile(id: "seq.run", label: FourfoldSeqPlayAX.run, value: FourfoldSeqPlayAX.onOff(state.on), on: state.on, enabled: can.run) { Image(systemName: state.on ? "stop.fill" : "play.fill").font(.system(size: 13, weight: .heavy)) } tap: { onAction(.run(!state.on)) }, L.run)
-            place(tile(id: "seq.hold", label: FourfoldSeqPlayAX.hold, value: FourfoldSeqPlayAX.onOff(state.hold), on: state.hold, enabled: can.hold) { Text(FourfoldSeqPlayText.hold).font(mono(P.buttonText)) } tap: { onAction(.hold(!state.hold)) }, L.hold)
-            place(tile(id: "seq.skip", label: FourfoldSeqPlayAX.skip, value: "", on: false, enabled: can.skip, dim: 0.4) { Image(systemName: "forward.end.fill").font(.system(size: 13, weight: .heavy)) } tap: { onAction(.skip) }, L.skip)
+            // SEQ MODE §7.1: run (a circle; the selected look while running), HOLD (a pill), skip (no fill), BAR | END, REC (a circle), EDIT (a pill; the selected look while the editor is open)
+            place(tile(id: "seq.run", label: FourfoldSeqPlayAX.run, value: FourfoldSeqPlayAX.onOff(state.on), on: state.on, enabled: can.run, radius: P.transportH / 2) { Image(systemName: state.on ? "stop.fill" : "play.fill").font(.system(size: 13, weight: .heavy)) } tap: { onAction(.run(!state.on)) }, L.run)
+            place(tile(id: "seq.hold", label: FourfoldSeqPlayAX.hold, value: FourfoldSeqPlayAX.onOff(state.hold), on: state.hold, enabled: can.hold, radius: P.transportH / 2) { Text(FourfoldSeqPlayText.hold).font(mono(P.buttonText)) } tap: { onAction(.hold(!state.hold)) }, L.hold)
+            place(tile(id: "seq.skip", label: FourfoldSeqPlayAX.skip, value: "", on: false, enabled: can.skip, dim: 0.4, radius: 0, bare: true) { Image(systemName: "forward.end.fill").font(.system(size: 14, weight: .heavy)) } tap: { onAction(.skip) }, L.skip)
             place(FourfoldScenesSegments(options: [FourfoldSeqPlayText.when(.bar), FourfoldSeqPlayText.when(.end)], spoken: ["\(FourfoldSeqPlayAX.when) \(FourfoldSeqPlayAX.whenValue(.bar))", "\(FourfoldSeqPlayAX.when) \(FourfoldSeqPlayAX.whenValue(.end))"],
-                                         selected: state.jumpWhen == .bar ? 0 : 1) { onAction(.jumpWhen($0 == 0 ? .bar : .end)) }
+                                         selected: state.jumpWhen == .bar ? 0 : 1, radius: P.transportH / 2, innerRadius: P.transportH / 2 - 3, inset: 3) { onAction(.jumpWhen($0 == 0 ? .bar : .end)) }
                 .opacity(can.when ? 1 : 0.38).allowsHitTesting(can.when).accessibilityIdentifier("seq.when"), L.when)
-            place(tile(id: "seq.edit", label: FourfoldSeqPlayAX.edit, value: "", on: false, enabled: can.edit) { Text(FourfoldSeqPlayText.edit).font(mono(P.buttonText)) } tap: { onAction(.edit) }, L.edit)
+            place(FourfoldRecButton(rec: state.rec, big: false, enabled: can.rec, id: "seq.rec", round: true) { onAction(.rec) }, L.recSmall)
+            place(tile(id: "seq.edit", label: FourfoldSeqPlayAX.edit, value: FourfoldSeqPlayAX.onOff(editorOpen), on: editorOpen, enabled: can.edit, radius: P.transportH / 2) { Text(FourfoldSeqPlayText.edit).font(mono(P.buttonText)) } tap: { onAction(.editToggle) }, L.edit)
             ForEach(0..<fourfoldSeqBoxCount, id: \.self) { i in
                 place(FourfoldSeqPad(index: i, state: state, size: L.pads[i].size, can: can.pad, dimAll: state.first == nil && state.rec == nil, reduceMotion: reduceMotion) { onAction(.jump(box: i)) }, L.pads[i])
             }
@@ -53,10 +59,10 @@ struct FourfoldSeqPlayPanel: View {
     }
     private func place<V: View>(_ v: V, _ r: CGRect) -> some View { v.frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
     /// A switch-look tile: the control tone, or the selected look when on. Dimmed, it does nothing.
-    private func tile<Face: View>(id: String, label: String, value: String, on: Bool, enabled: Bool, dim: Double = 0.38, @ViewBuilder face: () -> Face, tap: @escaping () -> Void) -> some View {
-        face().foregroundColor(Color(hex: FourfoldSelect.switchInk(on))).lineLimit(1).fixedSize()
+    private func tile<Face: View>(id: String, label: String, value: String, on: Bool, enabled: Bool, dim: Double = 0.38, radius: CGFloat = 6, bare: Bool = false, @ViewBuilder face: () -> Face, tap: @escaping () -> Void) -> some View {
+        face().foregroundColor(Color(hex: bare ? FourfoldStyle.value : FourfoldSelect.switchInk(on))).lineLimit(1).fixedSize()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip())
+            .background(Group { if !bare { RoundedRectangle(cornerRadius: radius).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip() } })
             .opacity(enabled ? 1 : dim)
             .contentShape(Rectangle())
             .onTapGesture { if enabled { tap() } }
@@ -72,15 +78,17 @@ struct FourfoldRecButton: View {
     let big: Bool
     let enabled: Bool
     let id: String
+    /// SEQ MODE §7.2: the transport row's REC — a 44 circle: the control fill with a 14 pt red dot; armed, a red fill with a 14 pt ink square (radius 3).
+    var round = false
     let onTap: () -> Void
     var body: some View {
-        let armed = rec != nil, red = Color(hex: FourfoldStyle.tapeDot), ink = Color(hex: FourfoldStyle.selectedInk)
+        let armed = rec != nil, red = Color(hex: FourfoldStyle.tapeDot), ink = Color(hex: FourfoldStyle.selectedInk), mark: CGFloat = round ? P.recMark : 10
         ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(armed ? red : Color(hex: FourfoldStyle.control)).fourfoldLip()
+            RoundedRectangle(cornerRadius: round ? P.transportH / 2 : 6).fill(armed ? red : Color(hex: FourfoldStyle.control)).fourfoldLip()
             HStack(spacing: 6) {
-                if rec?.full == true { Text(FourfoldSeqPlayText.full).font(mono(9)).foregroundColor(ink).fixedSize() }
-                else if armed { RoundedRectangle(cornerRadius: 2).fill(ink).frame(width: 10, height: 10) }
-                else { Circle().fill(red).frame(width: 10, height: 10) }
+                if rec?.full == true { Text(FourfoldSeqPlayText.full).font(mono(round ? 8 : 9)).foregroundColor(ink).fixedSize() }
+                else if armed { RoundedRectangle(cornerRadius: round ? 3 : 2).fill(ink).frame(width: mark, height: mark) }
+                else { Circle().fill(red).frame(width: mark, height: mark) }
                 if big { Text(FourfoldSeqPlayText.rec).font(mono(P.buttonText)).foregroundColor(armed ? ink : Color(hex: FourfoldStyle.label)).fixedSize() }
             }
         }
@@ -105,7 +113,7 @@ private struct FourfoldSeqNowTile: View {
     @Environment(\.fourfoldViewAppeared) private var onScreen
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8), red = Color(hex: FourfoldStyle.tapeDot)
+        let shape = RoundedRectangle(cornerRadius: P.tileRadius), red = Color(hex: FourfoldStyle.tapeDot)
         let words = FourfoldSeqPlayAX.now(shown, state, left: shown.flatMap { count($0, at: beatAt(Date())) })
         ZStack(alignment: .topLeading) {
             if let n = shown {
@@ -113,7 +121,7 @@ private struct FourfoldSeqNowTile: View {
                 let ink = Color(hex: live ? FourfoldStyle.selectedInk : FourfoldStyle.value), muted = live ? Color(hex: FourfoldStyle.selectedInk).opacity(0.62) : Color(hex: FourfoldStyle.key)
                 if live { shape.fill(Color(hex: FourfoldStyle.selectedFill)) } else { shape.fill(Color(hex: FourfoldStyle.control)).fourfoldLip() }
                 let num = P.nowNumber(in: size), map = P.nowMap(in: size)
-                Text("\(n.row + 1)").font(.system(size: P.numberSize, weight: .heavy)).foregroundColor(muted).fixedSize().frame(width: num.width, height: num.height, alignment: .leading).offset(x: num.minX, y: num.minY)
+                Text(T.digits(n.row)).font(live ? mono(P.numberSize) : medium(P.numberSize)).foregroundColor(live ? ink : muted).fixedSize().frame(width: num.width, height: num.height, alignment: .leading).offset(x: num.minX, y: num.minY)   // SEQ MODE §2.1: two digits; heavy while the row plays
                 RoundedRectangle(cornerRadius: 4).fill(Color(hex: G.ground)).frame(width: map.width, height: map.height).offset(x: map.minX, y: map.minY)
                 Canvas { ctx, _ in                                                                 // the painter only fills what the layout returns
                     for (i, r) in G.mapSquares(map).enumerated() { ctx.fill(Path(roundedRect: r, cornerRadius: 0.75), with: .color(Color(hex: look.slotFilled && i == look.scene ? FourfoldStyle.value : G.staticMark))) }
@@ -134,7 +142,7 @@ private struct FourfoldSeqNowTile: View {
                     TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !onScreen)) { tl in
                         let beat = beatAt(tl.date)
                         ZStack(alignment: .topLeading) {
-                            counts(left: "\(count(n, at: beat) ?? look.bars)", of: n.recording ? FourfoldSeqPlayText.bar : FourfoldSeqPlayText.of(look.bars), ink: ink, muted: muted)
+                            counts("\(count(n, at: beat) ?? 1)", of: n.recording ? "" : FourfoldSeqPlayText.outOf(look.bars), ink: ink, muted: muted)   // SEQ MODE §7.4: BAR, the bar the row is on, "/ 12" (a take's row: its bars so far)
                             if let p = state.playing, !n.recording {
                                 Rectangle().fill(ink).frame(width: size.width * CGFloat(fourfoldSeqPassProgress(start: p.startBar, bars: look.bars, beat: beat, barBeats: barBeats)), height: P.progressH).offset(y: size.height - P.progressH)
                             }
@@ -143,7 +151,7 @@ private struct FourfoldSeqNowTile: View {
                     }
                     .clipShape(shape).allowsHitTesting(false)
                 } else {
-                    counts(left: "\(look.bars)", of: FourfoldSeqPlayText.bar, ink: ink, muted: muted)        // §4.6: no bar count running
+                    counts("\(look.bars)", of: nil, ink: ink, muted: muted)                                   // §4.6: no bar count running — the row's length, "12 BAR"
                 }
                 if n.recording { shape.strokeBorder(red, lineWidth: 2) }
             } else {
@@ -154,15 +162,17 @@ private struct FourfoldSeqNowTile: View {
         .accessibilityElement(children: .ignore).accessibilityLabel(words.label).accessibilityValue(words.value)
         .accessibilityIdentifier("seq.now")
     }
-    /// The number the tile shows: bars left in the pass, or for a take's row the bars so far.
+    /// The number the tile shows: the bar the row is on in its pass (counted from 1), or for a take's row the bars so far.
     private func count(_ n: FourfoldSeqNowShown, at beat: Double) -> Int? {
         guard n.live, let p = state.playing else { return nil }
-        return n.recording ? fourfoldSeqBarsSoFar(start: p.startBar, beat: beat, barBeats: barBeats) : fourfoldSeqBarsLeft(start: p.startBar, bars: state.boxes[n.row].bars, beat: beat, barBeats: barBeats)
+        return n.recording ? fourfoldSeqBarsSoFar(start: p.startBar, beat: beat, barBeats: barBeats) : fourfoldSeqBarOn(start: p.startBar, bars: state.boxes[n.row].bars, beat: beat, barBeats: barBeats)
     }
-    @ViewBuilder private func counts(left: String, of: String, ink: Color, muted: Color) -> some View {
-        let o = P.nowOf(of, in: size), l = P.nowLeft(left, of: of, in: size)
-        Text(left).font(mono(P.leftSize)).foregroundColor(ink).fixedSize().frame(width: l.width, height: l.height, alignment: .trailing).offset(x: l.minX, y: l.minY)
-        Text(of).font(mono(P.small)).foregroundColor(muted).fixedSize().frame(width: o.width, height: o.height, alignment: .trailing).offset(x: o.minX, y: o.minY)
+    /// `of` nil: a length ("12 BAR"). Otherwise the count, read as one item: BAR, the number, then `of` ("/ 12"; empty for a take's row).
+    @ViewBuilder private func counts(_ number: String, of: String?, ink: Color, muted: Color) -> some View {
+        let c = P.nowCount(number, of: of, in: size)
+        Text(FourfoldSeqPlayText.bar).font(medium(P.small)).foregroundColor(muted).fixedSize().frame(width: c.key.width, height: c.key.height, alignment: .trailing).offset(x: c.key.minX, y: c.key.minY)
+        Text(number).font(mono(P.countSize)).foregroundColor(ink).fixedSize().frame(width: c.number.width, height: c.number.height, alignment: .trailing).offset(x: c.number.minX, y: c.number.minY)
+        if let of, !of.isEmpty { Text(of).font(medium(P.small)).foregroundColor(muted).fixedSize().frame(width: c.of.width, height: c.of.height, alignment: .trailing).offset(x: c.of.minX, y: c.of.minY) }
     }
 }
 
@@ -176,27 +186,29 @@ private struct FourfoldSeqNextTile: View {
     @Environment(\.fourfoldViewAppeared) private var onScreen
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8), words = FourfoldSeqPlayAX.next(shown)
+        let shape = RoundedRectangle(cornerRadius: P.tileRadius), words = FourfoldSeqPlayAX.next(shown)
         ZStack(alignment: .topLeading) {
             if let n = shown {
                 let look = state.boxes[n.row], ink = Color(hex: FourfoldStyle.value), muted = Color(hex: FourfoldStyle.key)
                 shape.fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
-                Text("\(n.row + 1)").font(.system(size: P.numberSize, weight: .heavy)).foregroundColor(muted).fixedSize().offset(x: G.inset, y: G.inset - 2)
+                HStack(spacing: 5) {                                                                // SEQ MODE §7.5: the key NEXT and the row's digits
+                    Text(T.next).font(medium(P.small)).foregroundColor(muted).fixedSize()
+                    Text(T.digits(n.row)).font(medium(P.numberSize)).foregroundColor(muted).fixedSize()
+                }
+                .offset(x: G.inset + 2, y: G.inset)
                 let map = P.nextMap(in: size), thumb = P.nextThumb(in: size), word = G.barsWord(in: size), num = G.barsNumber(look.bars, in: size)
-                RoundedRectangle(cornerRadius: 4).fill(Color(hex: G.ground)).frame(width: map.width, height: map.height).offset(x: map.minX, y: map.minY)
-                if look.slotFilled { RoundedRectangle(cornerRadius: 4).fill(Color(hex: G.ground)).frame(width: thumb.width, height: thumb.height).offset(x: thumb.minX, y: thumb.minY) }
-                Canvas { ctx, _ in
+                Canvas { ctx, _ in                                                                  // the slot map and the thumbnail are drawn on the tile, with no chip
                     for (i, r) in G.mapSquares(map).enumerated() { ctx.fill(Path(roundedRect: r, cornerRadius: 0.75), with: .color(Color(hex: look.slotFilled && i == look.scene ? FourfoldStyle.value : G.staticMark))) }
                     guard look.slotFilled else { return }
                     let m = FourfoldSceneThumbMetrics.large
                     for k in fourfoldSceneThumbMarks(look.lanes, in: FourfoldScenesLayout.thumbBox(thumb), metrics: m) {
-                        let c = k.kind == .track ? Color(hex: FourfoldScenesLayout.thumbTrack) : laneColours[k.lane % max(1, laneColours.count)]
+                        let c = k.kind == .track ? Color(hex: G.ground) : laneColours[k.lane % max(1, laneColours.count)]
                         ctx.fill(k.kind == .dot ? Path(ellipseIn: k.rect) : Path(roundedRect: k.rect, cornerRadius: min(m.radius, k.rect.width / 2)), with: .color(c))
                     }
                 }
                 .frame(width: size.width, height: size.height).allowsHitTesting(false)
                 Text("\(look.bars)").font(mono(G.barsSize)).foregroundColor(ink).fixedSize().frame(width: num.width, height: num.height, alignment: .trailing).offset(x: num.minX, y: num.minY)
-                Text(FourfoldSeqPlayText.bar).font(mono(G.small)).foregroundColor(muted).fixedSize().frame(width: word.width, height: word.height, alignment: .trailing).offset(x: word.minX, y: word.minY)
+                Text(FourfoldSeqPlayText.bar).font(medium(G.small)).foregroundColor(muted).fixedSize().frame(width: word.width, height: word.height, alignment: .trailing).offset(x: word.minX, y: word.minY)
                 if n.waiting {                                                                     // the queued ring, blinking (steady under Reduce Motion)
                     TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !onScreen)) { tl in
                         if reduceMotion || blinkOn(tl.date) { shape.strokeBorder(ink, lineWidth: 1.5) }
@@ -226,15 +238,14 @@ private struct FourfoldSeqPad: View {
     @Environment(\.fourfoldViewAppeared) private var onScreen
 
     var body: some View {
-        let look = fourfoldSeqPadLook(index, state), box = state.boxes[index], shape = RoundedRectangle(cornerRadius: 6)
+        let look = fourfoldSeqPadLook(index, state), box = state.boxes[index], shape = RoundedRectangle(cornerRadius: P.padRadius)
         let playing = look == .playing, acts = can && (look == .filled || look == .playing)
         let ink = Color(hex: playing ? FourfoldStyle.selectedInk : (look == .empty ? FourfoldStyle.key : FourfoldStyle.value))
         ZStack(alignment: .topLeading) {
             if playing { shape.fill(Color(hex: FourfoldStyle.selectedFill)) }
-            else if look == .empty { shape.strokeBorder(Color(hex: G.staticMark), lineWidth: 1) }
-            else { shape.fill(Color(hex: FourfoldStyle.control)).fourfoldLip() }
-            let num = P.padNumberRect(in: size)
-            Text("\(index + 1)").font(.system(size: P.padNumber, weight: .heavy)).foregroundColor(ink).fixedSize().frame(width: num.width, height: num.height).offset(x: num.minX, y: num.minY)
+            else if look != .empty { shape.fill(Color(hex: FourfoldStyle.control)).fourfoldLip() }       // SEQ MODE §7.6: an empty pad is its digits alone, dim, with no outline
+            let num = look == .empty ? CGRect(origin: .zero, size: size) : P.padNumberRect(in: size)
+            Text(T.digits(index)).font(playing ? mono(P.padNumber) : medium(P.padNumber)).foregroundColor(ink).opacity(look == .empty ? 0.5 : 1).fixedSize().frame(width: num.width, height: num.height).offset(x: num.minX, y: num.minY)
             if look != .empty {
                 Canvas { ctx, _ in
                     for (i, r) in G.mapSquares(P.padMap(in: size)).enumerated() {

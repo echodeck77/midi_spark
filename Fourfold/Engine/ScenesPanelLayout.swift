@@ -129,13 +129,16 @@ struct FourfoldScenesLayout: Equatable {
     /// SEQ v2 §3.2: while a row is selected in the editor the settings row is one bar — "ROW 5" at the left, a cross at the right (its target `recW` wide).
     var pickerBar: CGRect { switchRect.union(recRect) }
     var slots: [CGRect]
-    init(body: CGSize) {
+    /// The three settings without REC (SEQ MODE §1.4: the row is its three items again), 2 : 3 : 1.7 across the whole row as before SEQ v2.
+    static let ratioNoRec: [CGFloat] = [2, 3, 1.7]
+    init(body: CGSize, rec: Bool = true) {
         let x0 = Self.side - Self.panelPad, w = max(1, body.width - 2 * x0), y0 = Self.top - Self.stripGap
-        let unit = max(0, w - 3 * Self.gap - Self.recW) / Self.ratio.reduce(0, +)
-        switchRect = CGRect(x: x0, y: y0, width: unit * Self.ratio[0], height: Self.settingsH)
-        playheadsRect = CGRect(x: switchRect.maxX + Self.gap, y: y0, width: unit * Self.ratio[1], height: Self.settingsH)
-        revertRect = CGRect(x: playheadsRect.maxX + Self.gap, y: y0, width: unit * Self.ratio[2], height: Self.settingsH)
-        recRect = CGRect(x: revertRect.maxX + Self.gap, y: y0, width: Self.recW, height: Self.settingsH)
+        let ratio = rec ? Self.ratio : Self.ratioNoRec
+        let unit = max(0, w - (rec ? 3 * Self.gap + Self.recW : 2 * Self.gap)) / ratio.reduce(0, +)
+        switchRect = CGRect(x: x0, y: y0, width: unit * ratio[0], height: Self.settingsH)
+        playheadsRect = CGRect(x: switchRect.maxX + Self.gap, y: y0, width: unit * ratio[1], height: Self.settingsH)
+        revertRect = CGRect(x: playheadsRect.maxX + Self.gap, y: y0, width: unit * ratio[2], height: Self.settingsH)
+        recRect = rec ? CGRect(x: revertRect.maxX + Self.gap, y: y0, width: Self.recW, height: Self.settingsH) : CGRect(x: revertRect.maxX, y: y0, width: 0, height: Self.settingsH)
         let top = switchRect.maxY + Self.settingsGap, foot = body.height - (Self.bottom - Self.panelPad)
         let sw = max(1, (w - 3 * Self.gap) / 4), sh = max(1, (foot - top - 3 * Self.gap) / 4)
         slots = (0..<fourfoldSceneCount).map { CGRect(x: x0 + CGFloat($0 % 4) * (sw + Self.gap), y: top + CGFloat($0 / 4) * (sh + Self.gap), width: sw, height: sh) }

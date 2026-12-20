@@ -24,6 +24,119 @@ struct FourfoldSeqBox: Equatable {
     var scene: Int
     var bars = 4
     var next: Int? = nil
+    /// SEQ MODE §5: the row's PLAY states and outputs (all none = the scene's own).
+    var play = FourfoldSeqPlay()
+}
+
+/// SEQ MODE (Docs/ferry-seq-mode.md) §5.1 — a row's overrides of the lanes' own switches: for each of the eight parts (part = 2 × lane + (second ? 1 : 0)) a PLAY state (none, on or off)
+/// and an output mask (none, or A–D). They are written to the lane's own fields when the row starts (§5.3). Decode-tolerant: anything unreadable is none.
+struct FourfoldSeqPlay: Codable, Equatable {
+    static let parts = 8
+    private var play: [UInt8]                                // 0 none · 1 on · 2 off
+    private var outs: [UInt8]                                // `noOuts` none · else a mask 0…15
+    private static let noOuts: UInt8 = 0xFF
+    init() { play = [UInt8](repeating: 0, count: Self.parts); outs = [UInt8](repeating: Self.noOuts, count: Self.parts) }
+    init(play p: [UInt8]?, outs o: [UInt8]?) {
+        self.init()
+        for (i, v) in (p ?? []).prefix(Self.parts).enumerated() where v == 1 || v == 2 { play[i] = v }
+        for (i, v) in (o ?? []).prefix(Self.parts).enumerated() where v <= 0x0F { outs[i] = v }
+    }
+    private enum K: String, CodingKey { case play, outs }
+    init(from d: Decoder) throws {
+        let c = try? d.container(keyedBy: K.self)
+        self.init(play: c.flatMap { try? $0.decodeIfPresent([UInt8].self, forKey: .play) }, outs: c.flatMap { try? $0.decodeIfPresent([UInt8].self, forKey: .outs) })
+    }
+    func encode(to e: Encoder) throws { var c = e.container(keyedBy: K.self); try c.encodeIfPresent(storedPlay, forKey: .play); try c.encodeIfPresent(storedOuts, forKey: .outs) }
+    /// What is saved: nil when every part is none (so a row with no overrides saves exactly as it did before).
+    var storedPlay: [UInt8]? { play.contains { $0 != 0 } ? play : nil }
+    var storedOuts: [UInt8]? { outs.contains { $0 != Self.noOuts } ? outs : nil }
+    var isNone: Bool { storedPlay == nil && storedOuts == nil }
+    /// The part's PLAY override: nil = none.
+    func plays(_ part: Int) -> Bool? { play.indices.contains(part) && play[part] != 0 ? play[part] == 1 : nil }
+    /// The part's output override: nil = none.
+    func mask(_ part: Int) -> UInt8? { outs.indices.contains(part) && outs[part] != Self.noOuts ? outs[part] : nil }
+    mutating func setPlays(_ part: Int, _ v: Bool?) { if play.indices.contains(part) { play[part] = v.map { $0 ? 1 : 2 } ?? 0 } }
+    mutating func setMask(_ part: Int, _ m: UInt8?) { if outs.indices.contains(part) { outs[part] = m.map { $0 & 0x0F } ?? Self.noOuts } }
+}
+
+// MARK: - SEQ MODE §5: a part's switches as the lane's own controls read and write them
+
+/// A part's PLAY as its lane card's button shows it (the reply, section 5): RIFF and DRUM are `riffOn`; STACK is on only with a stack note lit; KIT only with a second drum.
+func fourfoldSeqPartPlays(_ l: EuclidLine, second: Bool) -> Bool {
+    guard second else { return l.riffOnResolved }
+    return l.laneModeResolved == .drum ? l.swapOnResolved && l.notesOnResolved : euclideousNotesLayerIsOn(l)
+}
+/// Amendment 1 A2: has the part anything to turn on? A STACK with no note lit, or a KIT with no second drum, has not — a row never lights a note or creates a drum.
+func fourfoldSeqPartCanPlay(_ l: EuclidLine, second: Bool) -> Bool {
+    guard second else { return true }
+    return l.laneModeResolved == .drum ? l.swapOnResolved : euclideousNotesHaveSelection(l)
+}
+/// A part's A–D output mask as resolved (no stored mask = the lane's own output).
+func fourfoldSeqPartMask(_ l: EuclidLine, lane: Int, second: Bool) -> UInt8 { second ? l.notesOutMaskResolved(lane: lane) : l.riffOutMaskResolved(lane: lane) }
+
+extension FourfoldSeqPlay {
+    /// §5.3 — the overrides written onto the lanes: the part's own flag only (A2), and its mask (one equal to the lane's own output is stored as none, as every output toggle stores it).
+    func applied(to lines: [EuclidLine]) -> [EuclidLine] {
+        guard !isNone else { return lines }
+        var out = lines
+        for part in 0..<Self.parts where part / 2 < out.count {
+            let lane = part / 2, second = part % 2 == 1
+            if let on = plays(part) { if second { out[lane].notesOn = on } else { out[lane].riffOn = on } }
+            if let m = mask(part) {
+                let own = out[lane].outMaskDefault(lane: lane)
+                if second { out[lane].notesOutMask = m == own ? nil : m } else { out[lane].riffOutMask = m == own ? nil : m }
+            }
+        }
+        return out
+    }
+    /// §5.6 — the row's value of a part's PLAY: the override, or the scene's own. (An override "on" over a part with nothing to play still reads off.)
+    func rowPlays(_ part: Int, scene l: EuclidLine) -> Bool {
+        let second = part % 2 == 1
+        guard let on = plays(part) else { return fourfoldSeqPartPlays(l, second: second) }
+        return on && fourfoldSeqPartCanPlay(l, second: second)
+    }
+    func rowMask(_ part: Int, scene l: EuclidLine) -> UInt8 { mask(part) ?? fourfoldSeqPartMask(l, lane: part / 2, second: part % 2 == 1) }
+    /// §5.6 — a tap on a part's PLAY in the inspector: the overrides after it. A value that matches the scene's is stored as none. nil: the part has nothing to turn on (A2) — the tap does nothing.
+    func playTapped(_ part: Int, scene l: EuclidLine) -> FourfoldSeqPlay? {
+        let second = part % 2 == 1
+        guard fourfoldSeqPartCanPlay(l, second: second) else { return nil }
+        let to = !rowPlays(part, scene: l)
+        var p = self; p.setPlays(part, to == fourfoldSeqPartPlays(l, second: second) ? nil : to)
+        return p
+    }
+    /// §5.6 — a tap on one of a part's four output tokens. All off is allowed, as it is on the lane (§5.7).
+    func outTapped(_ part: Int, output: Int, scene l: EuclidLine) -> FourfoldSeqPlay {
+        let to = euclideousJackToggle(mask: rowMask(part, scene: l), output: output)
+        var p = self; p.setMask(part, to == fourfoldSeqPartMask(l, lane: part / 2, second: part % 2 == 1) ? nil : to)
+        return p
+    }
+}
+/// §5.6 — the parts whose override changed (`was` → `play`), written onto the live lanes: each takes the row's value (its override, or the scene's own stored value when it is none now).
+/// `starts`: a part turned ON also starts its lane, as the lane card's button does (amendment 1 A2 — an inspector tap on the playing row only; a row start never does).
+func fourfoldSeqPlayWritten(_ play: FourfoldSeqPlay, was: FourfoldSeqPlay, scene: [EuclidLine], onto live: [EuclidLine], starts: Bool = true) -> [EuclidLine] {
+    var out = live
+    for part in 0..<FourfoldSeqPlay.parts where part / 2 < out.count && part / 2 < scene.count {
+        let lane = part / 2, second = part % 2 == 1, own = scene[lane]
+        if play.plays(part) != was.plays(part) {
+            let on = play.plays(part)
+            if second { out[lane].notesOn = on ?? own.notesOn } else { out[lane].riffOn = on ?? own.riffOn }
+            if starts, play.rowPlays(part, scene: own), !was.rowPlays(part, scene: own) { out[lane].enabled = true }
+        }
+        if play.mask(part) != was.mask(part) {
+            let dflt = out[lane].outMaskDefault(lane: lane)
+            let m: UInt8?
+            if let o = play.mask(part) { m = o == dflt ? nil : o } else { m = second ? own.notesOutMask : own.riffOutMask }
+            if second { out[lane].notesOutMask = m } else { out[lane].riffOutMask = m }
+        }
+    }
+    return out
+}
+/// §5.3 — the row as it will play: its scene with the row's overrides laid over the lanes. `seqBase` says which overrides the load wrote, so "edited" and REVERT take them as the baseline (§5.4).
+func fourfoldSeqRowFields(_ box: FourfoldSeqBox, scene: FourfoldSceneFields) -> FourfoldSceneFields {
+    var f = scene
+    f.lines = box.play.applied(to: scene.lines)
+    f.seqBase = box.play.isNone ? nil : box.play
+    return f
 }
 
 /// §2.1 — the sixteen boxes (nil = empty). Decode-tolerant: anything unreadable is an empty box, a length outside 1…64 is 4 (v2 §1.1), a `next` outside 0–15 is none.
@@ -32,16 +145,18 @@ struct FourfoldSeqBoxes: Codable, Equatable {
     init() { boxes = Array(repeating: nil, count: fourfoldSeqBoxCount) }
     private struct Slot: Codable {
         var scene: Int?, bars: Int?, next: Int?
-        private enum K: String, CodingKey { case scene, bars, next }
-        init(_ b: FourfoldSeqBox?) { scene = b?.scene; bars = b?.bars; next = b?.next }
+        var play: [UInt8]?, outs: [UInt8]?                   // SEQ MODE §5.9: absent = none (a row saved before this decodes with no overrides, §0.2)
+        private enum K: String, CodingKey { case scene, bars, next, play, outs }
+        init(_ b: FourfoldSeqBox?) { scene = b?.scene; bars = b?.bars; next = b?.next; play = b?.play.storedPlay; outs = b?.play.storedOuts }
         init(from d: Decoder) throws {
             let c = try? d.container(keyedBy: K.self)
             scene = c.flatMap { try? $0.decodeIfPresent(Int.self, forKey: .scene) }; bars = c.flatMap { try? $0.decodeIfPresent(Int.self, forKey: .bars) }; next = c.flatMap { try? $0.decodeIfPresent(Int.self, forKey: .next) }
+            play = c.flatMap { try? $0.decodeIfPresent([UInt8].self, forKey: .play) }; outs = c.flatMap { try? $0.decodeIfPresent([UInt8].self, forKey: .outs) }
         }
-        func encode(to e: Encoder) throws { var c = e.container(keyedBy: K.self); try c.encodeIfPresent(scene, forKey: .scene); try c.encodeIfPresent(bars, forKey: .bars); try c.encodeIfPresent(next, forKey: .next) }
+        func encode(to e: Encoder) throws { var c = e.container(keyedBy: K.self); try c.encodeIfPresent(scene, forKey: .scene); try c.encodeIfPresent(bars, forKey: .bars); try c.encodeIfPresent(next, forKey: .next); try c.encodeIfPresent(play, forKey: .play); try c.encodeIfPresent(outs, forKey: .outs) }
         var box: FourfoldSeqBox? {
             guard let s = scene, (0..<fourfoldSceneCount).contains(s) else { return nil }
-            return FourfoldSeqBox(scene: s, bars: bars.flatMap { (1...fourfoldSeqBarsMax).contains($0) ? $0 : nil } ?? 4, next: next.flatMap { (0..<fourfoldSeqBoxCount).contains($0) ? $0 : nil })
+            return FourfoldSeqBox(scene: s, bars: bars.flatMap { (1...fourfoldSeqBarsMax).contains($0) ? $0 : nil } ?? 4, next: next.flatMap { (0..<fourfoldSeqBoxCount).contains($0) ? $0 : nil }, play: FourfoldSeqPlay(play: play, outs: outs))
         }
     }
     init(from decoder: Decoder) throws {
@@ -247,7 +362,7 @@ func fourfoldSeqBarsNext(_ bars: Int) -> Int { let i = fourfoldSeqBarValues.firs
 /// §2.4: tapping the following box sets none; the box itself sets HOLD; any other box is a jump to it.
 func fourfoldSeqNextFor(box: Int, tapped: Int) -> Int? { tapped == (box + 1) % fourfoldSeqBoxCount ? nil : tapped }
 /// §2.3–§2.5, §3.3 — one edit to the boxes. → false: nothing changed (no undo step).
-enum FourfoldSeqEdit: Equatable { case bars(box: Int), setBars(box: Int, bars: Int), next(box: Int, tapped: Int), clear(box: Int), scene(box: Int, slot: Int) }
+enum FourfoldSeqEdit: Equatable { case bars(box: Int), setBars(box: Int, bars: Int), next(box: Int, tapped: Int), clear(box: Int), scene(box: Int, slot: Int), play(box: Int, FourfoldSeqPlay) }
 @discardableResult func fourfoldSeqApply(_ e: FourfoldSeqEdit, to boxes: inout FourfoldSeqBoxes) -> Bool {
     let before = boxes
     switch e {
@@ -260,7 +375,9 @@ enum FourfoldSeqEdit: Equatable { case bars(box: Int), setBars(box: Int, bars: I
         for j in 0..<fourfoldSeqBoxCount where j != i { if var b = boxes[j], b.next == i { b.next = nil; boxes[j] = b } }                  // v2 §2.10: a next that pointed at it becomes none
     case .scene(let i, let slot):
         guard (0..<fourfoldSeqBoxCount).contains(i), (0..<fourfoldSceneCount).contains(slot) else { break }
-        if var b = boxes[i] { b.scene = slot; boxes[i] = b } else { boxes[i] = FourfoldSeqBox(scene: slot) }                 // §3.3: an empty box is created with 4 bars and next none
+        if var b = boxes[i] { if b.scene != slot { b.play = FourfoldSeqPlay() }; b.scene = slot; boxes[i] = b }              // SEQ MODE amendment 1 A4: a new scene clears the row's overrides (same undo step)
+        else { boxes[i] = FourfoldSeqBox(scene: slot) }                                                                      // §3.3: an empty box is created with 4 bars and next none
+    case .play(let i, let p): if var b = boxes[i] { b.play = p; boxes[i] = b }                                                // SEQ MODE §5.6
     }
     return boxes != before
 }

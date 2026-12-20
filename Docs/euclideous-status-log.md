@@ -14679,3 +14679,28 @@ test-automation thread inside the system logger ("client quarantined due to high
 it passed, and the app's own log for that run holds no runtime issue (it is XCTest's element-query logging and CoreAnimation simulator noise).
 **Not re-run for this slice:** golden and the allocation audit — no file on the render path changed since they passed for steps 2–3
 (`FillPreview.swift`, `FillTabV2.swift` and `FillPoolUI.swift` are display-side). Light mode and VoiceOver by ear were not checked.
+
+## 2026-12-20 — SEQ MODE: the row list, the inspector, per-row PLAY and outputs, SCENES in the riff panel's place (dev builds only)
+
+Ferry `Docs/ferry-seq-mode.md` with amendment 1 (`Docs/ferry-seq-mode-amend-1.md`: Paul took all six recommendations D18–D23). Findings and what was built: `Docs/ferry-seq-mode-findings.md`.
+FROM (a lane taken from another scene) is NOT in this landing: Paul asked for it last.
+
+**What changed, as a user sees it (dev builds):**
+- **REC and EDIT are on the SEQ tab.** Either opens the editor over the lanes; REC also arms a take. The SCENES tab has no REC and is never a picker.
+- **While the editor is open** the scenes stand where the riff grid is, as a 4 × 4 of thumbnails with no numbers, and the SEQ tab stays in view. A tap on MUTE, RATCH, CC or SCENES closes the editor and shows that tab.
+- **The editor** is a scrolling list of sixteen rows beside an inspector for the selected row: its length, where it goes next, and for each lane two PLAY buttons and their four output tokens.
+- **A row can switch a lane's parts on or off and route them,** and those values are written with the row's scene when the row starts. They are the lane's own switches: the lane cards show them.
+- **Rows read as two digits** (01 to 16), lengths carry BAR, a looping row reads LOOP, and the now tile counts up ("BAR 3 / 12").
+
+**Engine.** `FourfoldSeqPlay` (a row's `play` and `outs`, eight parts each) in `FourfoldSeq.swift`; `fourfoldSeqRowFields` lays them over the row's scene, and `stageScene` uses that for a row start, so they are in the one prepared load.
+The baseline "edited" and REVERT read is the active slot plus `fourfoldSeqBase` (the overrides the last row start wrote), which rides with the scene fields through landings, the picker's copy and the undo history.
+Capture keeps the slot's own value for a switch the row set and nobody touched (D20). Setting a new scene on a row clears its overrides (D21). An inspector tap on the playing row writes the lane's field at once (`seqSetPlay`).
+
+**Found on the way.** The no-page test host runs its checks inside one main-queue block, so a document edit made there was never republished to the render thread: only scene landings were heard. Every earlier check listened to landings, so nothing was wrong with them; a check that must hear an edit now calls `publishNowForTests()`.
+
+**Proven.** Unit: `FourfoldSeqModeTests` (12) and `FourfoldSeqModeLayoutTests` (6) new; `FourfoldSeqPlayTests` updated for the transport row and the count. `run.sh --seq`: 159 of 159 (11 new: a row's values on its first tick, the next row, a live press and REVERT, the inspector on the playing row and on another, the 60 ms case, a hand load).
+App tests (`FourfoldScenesUITests`, iPad Pro 11-inch (M5)): 19 of 19, with five rewritten for the new flows and three new (the ways out of SEQ mode, the grid, the inspector's PLAY and outputs). Full suite: 3,442 passed, 0 failed. Golden: identical. Release `--alloc`: 105 documents, 0 allocations.
+
+**Flagged.** On a 13-inch iPad in portrait the list shows 9.96 (Air) or 10.06 (Pro) rows, so almost no part row shows at its foot (amendment B1 wants one). The lane cards are still in VoiceOver's tree under the editor, and the inspector's PLAY buttons have the same spoken names as the cards'.
+
+**My readings (Paul has not confirmed).** A take's first line drops a playing row's overrides (a take's rows carry none). REC's circle shows "FULL" at 8 pt when the take is full. The FROM button's place is kept empty from the start so nothing moves when it is built. On iOS 15–17 the list is brought to a row at once, even if it is being scrolled.
