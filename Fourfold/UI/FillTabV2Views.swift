@@ -84,7 +84,7 @@ struct EuclideousFillTwoCellView: View, Equatable {
             .offset(y: cellY)
         }
         .frame(width: hit.width, height: hit.height, alignment: .topLeading)
-        .contentShape(Rectangle()).onTapGesture { onTap() }   // §3.5 one tap, one undo step; never changes which fill the controls edit
+        .contentShape(Rectangle()).onTapGesture { onTap() }   // §3.5 one tap, one undo step; AMENDMENT 1 §4.1: it also makes this row's fill the one the controls edit
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(euclideousFillTwoCellAX(fill: fill, bar: i, on: state != .unlit, current: current))
         .accessibilityValue(euclideousFillTwoCellAXValue(state, skipped: rb.skipped) ?? "")

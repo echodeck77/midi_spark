@@ -6053,12 +6053,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         guard idx >= 0, idx < lines.count, lines[idx].fill2 == nil else { return }
         onEditUnrecorded { ls in if idx < ls.count { ls[idx].fillCreate2() } }
     }
-    /// §3.5 a cell tap lights or unlights that bar for ITS ROW's fill — one undo step (decision B: every tap its own), and never changes which fill the controls edit.
+    /// §3.5 a cell tap lights or unlights that bar for ITS ROW's fill — one undo step (decision B: every tap its own). AMENDMENT 1 §4.1/§4.2: it also makes its
+    /// row the fill the controls edit; that is view state, outside the undo step — undoing the tap restores the bar and leaves `fillEdit` where it is.
     private func fillTwoCellTap(_ idx: Int, fill f: Int, bar i: Int) {
         if f == 2 { fillTwoCreateIfNeeded(idx) }
+        if idx >= 0, idx < fillEdit.count, fillEdit[idx] != UInt8(f) { fillEdit[idx] = UInt8(f) }
         editStep(idx, true) { $0.fillEditing(f) { $0.fillBars = self.fillBarsToggled($0, i) } }
     }
-    /// §3.4 a label tap chooses the fill the control rows show and write — at once, no animation, no undo step.
+    /// §3.4 / AMENDMENT 1 §2.4 a tab tap chooses the fill the control rows show and write — at once, no animation, no undo step, no bar changed.
     private func fillTwoLabelTap(_ idx: Int, fill f: Int) {
         if f == 2 { fillTwoCreateIfNeeded(idx) }
         if idx >= 0, idx < fillEdit.count { fillEdit[idx] = UInt8(f) }
