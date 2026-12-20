@@ -126,6 +126,8 @@ struct FourfoldScenesLayout: Equatable {
     static func textW(_ s: String, _ size: CGFloat) -> CGFloat { CGFloat(s.count) * size * 0.62 }
 
     var switchRect: CGRect, playheadsRect: CGRect, revertRect: CGRect, recRect: CGRect
+    /// SEQ v2 §3.2: while a row is selected in the editor the settings row is one bar — "ROW 5" at the left, a cross at the right (its target `recW` wide).
+    var pickerBar: CGRect { switchRect.union(recRect) }
     var slots: [CGRect]
     init(body: CGSize) {
         let x0 = Self.side - Self.panelPad, w = max(1, body.width - 2 * x0), y0 = Self.top - Self.stripGap

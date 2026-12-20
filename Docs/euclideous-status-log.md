@@ -14473,3 +14473,20 @@ full suite 3369 passed, 0 failed.
 fail the same way on `main` without this change. So the changed roads behind an OPEN page have no automated proof; device checks (7) and (8) stand in.
 **The golden story was checked independently** from the checked-in event lists: the changed set is exactly the 15 documents after "PART SOLO live"
 that make sound (COMBO 11–14 are silent by design, 0 events before and after).
+## 2026-12-20 — SEQ v2, slice 4 of 5: the editor over the lanes, and SCENES as a picker (branch `feature/seq-v2`; DEV builds only)
+**The editor.** EDIT on the SEQ tab opens it over the four lane cards, as HARMONY opens (the lane tab strip stays visible; a tap on it closes the editor), and shows the SCENES tab beside it. Line one: back,
+"SEQ", run, and the ribbon (one block per filled row, widths by bars, never under 16; the playing block grows a bar along its foot). The row line: the ROW chip, play from here, the bars group (÷2, minus,
+the value, plus, ×2), next, insert, remove, clear — every control in its place, dimmed with no row selected. Sixteen rows in two columns, never scrolling: the number, the slot map and the large thumbnail on
+a ground block, the bars, and the next ("→ 3", "LOOP"). Tap a row to select it, again to deselect. NEXT puts the other rows in a dashed outline and the next tap sets it. Minus and plus repeat while held
+(400 ms, then every 80 ms), as one undo step for the run. Each edit is one undo step. While REC is armed the editor shows the take and its rows, run and row line do nothing.
+**SCENES as a picker.** Only while the editor is open and a row is selected: the settings row becomes a bar reading "ROW 5" with a cross; the row's slot carries a ring; one tap previews, a second sets and
+the selection moves to the following row; the previewed slot pulses once it has landed (a 2 pt ring under Reduce Motion); a long press does nothing while a preview shows. The cross, another row,
+deselecting, closing the editor and play from here all end a preview without setting it.
+**Changed rule:** undo and redo were dimmed whenever the picker was open (Paul, ferry 2). A row is now selected most of the time in the editor, so they are dimmed only while a preview shows or REC is armed.
+**Fixed on the way:** the audio unit closing the picker after a second of silence from the page (a pending item from the ferry 2 review) is now healed by the page re-opening it on its next tick.
+**My choices:** play from here is a play triangle beside the ROW chip; insert and remove are a plus and a minus in a rectangle, clear a cross; REC armed from the SEQ tab with a row selected lets the row go
+first; a preset loaded with the editor open leaves it open on the new rows.
+**Seen:** portrait screenshots from the simulator (the editor with a row selected, NEXT's dashed rows, the picker bar) — dark mode only.
+**Proofs:** `FourfoldSeqEditorTests` 6 (new); all 16 `FourfoldScenesUITests` on the iPad Pro 11-inch (M5) simulator (new: the editor edits the rows with one undo step each; the picker previews and sets and the
+selection moves on; play from here, and a take with the editor open that goes on after it closes; a row inserted above the playing row under HOLD, and its undo). Full suite 3,375 passed, 0 failed.
+Signed Debug build installed on EchoPad. Not run: `--seq`, golden and `--alloc` (the audio unit and the render path are untouched in this slice); the tap, accessibility and monkey UI suites.

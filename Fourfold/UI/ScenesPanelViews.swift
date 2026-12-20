@@ -23,30 +23,53 @@ struct FourfoldScenesPanel: View {
     /// SEQ v2 §3.1: REC is armed (nil: it is not), and its tap.
     var rec: FourfoldSeqRecState? = nil
     var onRec: () -> Void = { }
+    /// SEQ v2 §3.2: the tab is a PICKER for a row of the sequence (nil: it is itself) — a tap on a filled slot previews it, a second tap sets it; the cross stops choosing.
+    var picker: FourfoldScenePickerLook? = nil
+    var onPick: (Int) -> Void = { _ in }
+    var onPickerClose: () -> Void = { }
 
     var body: some View {
         let L = FourfoldScenesLayout(body: size), armed = rec != nil
         ZStack(alignment: .topLeading) {
-            // §3.1: while armed a tap lands on a bar line whatever this says — it shows BAR, dimmed, and keeps its saved value
-            FourfoldScenesSegments(options: FourfoldSceneSwitch.allCases.map { $0.rawValue }, spoken: FourfoldSceneSwitch.allCases.map { FourfoldScenesAX.sw($0) }, selected: armed ? 1 : (state.sw == .now ? 0 : 1)) { onSwitch($0 == 0 ? .now : .bar) }
-                .opacity(armed ? 0.38 : 1).allowsHitTesting(!armed)
-                .frame(width: L.switchRect.width, height: L.switchRect.height).offset(x: L.switchRect.minX, y: L.switchRect.minY)
-                .accessibilityIdentifier("scenes.switch")
-            FourfoldScenesSegments(options: FourfoldScenePlayheads.allCases.map { $0.rawValue }, spoken: FourfoldScenePlayheads.allCases.map { FourfoldScenesAX.playheads($0) }, selected: state.playheads == .restart ? 0 : 1) { onPlayheads($0 == 0 ? .restart : .carry) }
-                .frame(width: L.playheadsRect.width, height: L.playheadsRect.height).offset(x: L.playheadsRect.minX, y: L.playheadsRect.minY)
-                .accessibilityIdentifier("scenes.playheads")
-            revert.frame(width: L.revertRect.width, height: L.revertRect.height).offset(x: L.revertRect.minX, y: L.revertRect.minY)
-            FourfoldRecButton(rec: rec, big: false, enabled: !paused, id: "scenes.rec", onTap: onRec)
-                .frame(width: L.recRect.width, height: L.recRect.height).offset(x: L.recRect.minX, y: L.recRect.minY)
+            if let pk = picker {
+                // §3.2: the settings row is replaced by the picker bar; the settings keep their values
+                FourfoldScenePickerBar(row: pk.row, onClose: onPickerClose)
+                    .frame(width: L.pickerBar.width, height: L.pickerBar.height).offset(x: L.pickerBar.minX, y: L.pickerBar.minY)
+            } else {
+                settings(L, armed: armed)
+            }
             ForEach(0..<fourfoldSceneCount, id: \.self) { i in
-                FourfoldSceneSlotView(index: i, state: state, size: L.slots[i].size, laneColours: laneColours, countdown: state.active == i && running && !paused && state.revert > 0, barBeats: barBeats, reduceMotion: reduceMotion, beatAt: beatAt,
-                                      onTap: { onTap(i) }, onCapture: { onCapture(i) },
-                                      recRing: armed && rec?.full != true && state.slots[i].filled && state.active != i)   // §3.1: armed, the filled slots except the one playing — until the take is full
+                slot(i, L, armed: armed)
                     .frame(width: L.slots[i].width, height: L.slots[i].height)
                     .offset(x: L.slots[i].minX, y: L.slots[i].minY)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+    @ViewBuilder private func settings(_ L: FourfoldScenesLayout, armed: Bool) -> some View {
+        // §3.1: while armed a tap lands on a bar line whatever this says — it shows BAR, dimmed, and keeps its saved value
+        FourfoldScenesSegments(options: FourfoldSceneSwitch.allCases.map { $0.rawValue }, spoken: FourfoldSceneSwitch.allCases.map { FourfoldScenesAX.sw($0) }, selected: armed ? 1 : (state.sw == .now ? 0 : 1)) { onSwitch($0 == 0 ? .now : .bar) }
+            .opacity(armed ? 0.38 : 1).allowsHitTesting(!armed)
+            .frame(width: L.switchRect.width, height: L.switchRect.height).offset(x: L.switchRect.minX, y: L.switchRect.minY)
+            .accessibilityIdentifier("scenes.switch")
+        FourfoldScenesSegments(options: FourfoldScenePlayheads.allCases.map { $0.rawValue }, spoken: FourfoldScenePlayheads.allCases.map { FourfoldScenesAX.playheads($0) }, selected: state.playheads == .restart ? 0 : 1) { onPlayheads($0 == 0 ? .restart : .carry) }
+            .frame(width: L.playheadsRect.width, height: L.playheadsRect.height).offset(x: L.playheadsRect.minX, y: L.playheadsRect.minY)
+            .accessibilityIdentifier("scenes.playheads")
+        revert.frame(width: L.revertRect.width, height: L.revertRect.height).offset(x: L.revertRect.minX, y: L.revertRect.minY)
+        FourfoldRecButton(rec: rec, big: false, enabled: !paused, id: "scenes.rec", onTap: onRec)
+            .frame(width: L.recRect.width, height: L.recRect.height).offset(x: L.recRect.minX, y: L.recRect.minY)
+    }
+    /// One slot. As a picker (§3.2): a tap is the picker's; the row's current slot carries the ring; the previewed slot pulses once it has landed (waiting for its bar line it blinks, as a queued
+    /// scene does); a long press does nothing while a preview shows (D8) and captures as normal otherwise.
+    private func slot(_ i: Int, _ L: FourfoldScenesLayout, armed: Bool) -> some View {
+        let previewing = picker?.preview == i, landed = previewing && state.active == i && state.queued != i
+        let capture: (() -> Void)? = picker?.preview != nil ? { } : { onCapture(i) }
+        return FourfoldSceneSlotView(index: i, state: state, size: L.slots[i].size, laneColours: laneColours, countdown: state.active == i && running && !paused && state.revert > 0, barBeats: barBeats, reduceMotion: reduceMotion, beatAt: beatAt,
+                                     onTap: { if picker != nil { if state.slots[i].filled { onPick(i) } } else { onTap(i) } }, onCapture: capture,
+                                     ring: picker?.current == i, spokenExtra: previewing ? ", previewing" : "",
+                                     recRing: armed && rec?.full != true && state.slots[i].filled && state.active != i,   // §3.1: armed, the filled slots except the one playing — until the take is full
+                                     washes: picker?.preview == nil, strongRing: landed && reduceMotion)
+            .modifier(FourfoldScenePulse(on: landed, reduceMotion: reduceMotion))
     }
     /// §4.4: the glyph, then the value. A tap steps on and wraps.
     private var revert: some View {
@@ -113,6 +136,10 @@ struct FourfoldSceneSlotView: View {
     var spokenExtra = ""
     /// SEQ v2 §3.1: a 1.5 pt red inner ring — REC is armed and a tap on this slot goes into the take.
     var recRing = false
+    /// SEQ v2 §3.2 (D8): false = a long press shows no wash (it will capture nothing: a preview is showing).
+    var washes = true
+    /// SEQ v2 §3.2: under Reduce Motion the previewed slot carries a 2 pt ring instead of pulsing.
+    var strongRing = false
     @State private var press = FourfoldScenePress()
     @State private var pressSerial = 0
     @GestureState private var fingerDown = false
@@ -138,7 +165,7 @@ struct FourfoldSceneSlotView: View {
                         if countdown, let f = fourfoldSceneRevertProgress(beat: beatAt(tl.date), barBeats: barBeats, bars: state.revert) {
                             Rectangle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: size.width * CGFloat(f), height: 3).offset(y: size.height - 3)
                         }
-                        if pressing, onCapture != nil { Rectangle().fill(mark.opacity(0.28)).frame(width: size.width * CGFloat(press.progress(at: tl.date.timeIntervalSinceReferenceDate)), height: size.height) }
+                        if pressing, onCapture != nil, washes { Rectangle().fill(mark.opacity(0.28)).frame(width: size.width * CGFloat(press.progress(at: tl.date.timeIntervalSinceReferenceDate)), height: size.height) }
                         if queued, reduceMotion || tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.45) < 0.225 { shape.strokeBorder(mark, lineWidth: 1.5) }
                     }
                     .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -149,6 +176,7 @@ struct FourfoldSceneSlotView: View {
                 .fixedSize().offset(x: M.slotInset, y: M.slotInset - 2)          // the 12 pt line box starts about 2 above the digit
             if ring { shape.strokeBorder(mark, lineWidth: 1.5) }
             if recRing { shape.strokeBorder(Color(hex: FourfoldStyle.tapeDot), lineWidth: 1.5) }
+            if strongRing { shape.strokeBorder(mark, lineWidth: 2) }
             if active, state.edited { Circle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: 6, height: 6).offset(x: size.width - M.slotInset - 6, y: M.slotInset) }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -167,7 +195,7 @@ struct FourfoldSceneSlotView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(FourfoldScenesAX.slot(index)).accessibilityValue(FourfoldScenesAX.value(index, state) + spokenExtra).accessibilityAddTraits(.isButton)
         .accessibilityAction { if look.filled { onTap() } }
-        .modifier(FourfoldSceneCaptureAction(capture: onCapture))
+        .modifier(FourfoldSceneCaptureAction(capture: washes ? onCapture : nil))
         .modifier(FourfoldScenePlayAction(filled: look.filled, play: onTap))
         .accessibilityIdentifier("scenes.slot.\(index + 1)")
     }

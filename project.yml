@@ -319,6 +319,7 @@ targets:
       - path: Fourfold/Engine/FourfoldSeq.swift   # SEQ ferry 1 (2026-12-18): the scene sequence's boxes and the walk (Foundation only)
       - path: Fourfold/Engine/FourfoldSeqTake.swift   # SEQ v2 (2026-12-19): a recorded take — scene changes as rows (Foundation only)
       - path: Fourfold/Engine/SeqPlayLayout.swift   # SEQ v2 (2026-12-19): the SEQ tab for playing — frames, what shows, what acts, VoiceOver words (Foundation + CoreGraphics only)
+      - path: Fourfold/Engine/SeqEditorLayout.swift   # SEQ v2 (2026-12-20): the editor over the lanes — state, frames, ribbon, taps, VoiceOver words (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/KitTemplateStore.swift   # KIT CARD V2 ferry (2026-11-26): the app-level user-kit store + pure name helpers (Foundation only)
       - path: Fourfold/Shared/FourfoldTransportClock.swift
       - path: Fourfold/Engine/HardeningInvariants.swift   # ENGINE HARDENING 1 (2026-11-21): the §3 pure event-list checker + WireRecorder, shared by goldens/fuzz/Kernel host (Foundation + Emission's MIDIEmitter)

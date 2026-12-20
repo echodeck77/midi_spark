@@ -254,3 +254,15 @@ required — the default one serves stale bundles). Extension bundle ID must be 
   shows `FourfoldSeqTake.shown`, the same rows it will write.
 - **Proofs:** `FourfoldSeqPlayTests` (7: frames at every FULL size, the settings row with REC, the next tile's order, what shows and acts, the bar count, one lane's rows, the words); `FourfoldScenesUITests`
   (12: `testBuildPlaysTheScenesInTurn`, `testThePlayingTab`, `testAPadJumpWaitsForTheBarLine`, `testATakeFromTheScenesTab`, `testPortraitSeqShots` are new).
+- **Slice 4, the editor and the picker bar.** Owning files: `Engine/SeqEditorLayout.swift` (`FourfoldSeqEditorState` — open, the selected row, NEXT's pick mode; `FourfoldSeqEditorLayout` — every frame from
+  the size it is given; `FourfoldSeqRibbon`; the tap reducer; what acts; the picker's look; the words) · `UI/SeqEditorViews.swift` (`FourfoldSeqEditor`, `FourfoldScenePickerBar`, `FourfoldScenePulse` —
+  paint only) · `UI/ScenesPanelViews.swift` (the tab as a picker) · `EuclideousPage` (mounted over the lane cards' block beside HARMONY, FULL layout only) · `FourfoldRootView` (`m.seqEditor`; `seqAction`
+  is still the one entry).
+- **The deciding functions:** a tap on a row — `fourfoldSeqEditorRowTap`; what acts — `fourfoldSeqEditorCan`; when SCENES is a picker — `fourfoldScenePickerLook` (the editor open, a row selected, REC not
+  armed); the ribbon's widths — `FourfoldSeqRibbon.blocks`.
+- **Rules:** the editor's state lives in the page model, not in the overlay, so a second surface can show the same selection. The audio unit's picker flag is open exactly while a row is selected: the page
+  opens it on select, says so each tick, re-opens it if the audio unit closed it, and leaves it otherwise (`sceneTick`). A set keeps the picker open and moves the selection on
+  (`previewLeave(keepPicker:)`). Undo waits only while a preview shows or REC is armed — no longer whenever the picker is open. A held run of minus or plus is one undo run (`seqBarsRun` keys it).
+  Opening the editor closes the other overlays and shows SCENES; closing it shows SEQ unless REC is armed; random mode, lock mode, Compact, a lane-tab tap and any other overlay close it.
+- **Proofs:** `FourfoldSeqEditorTests` (6: frames at every FULL size, the ribbon for 300 random sequences, taps, what acts, when SCENES is a picker, the words); `FourfoldScenesUITests` (16:
+  `testTheEditorEditsTheRows`, `testThePickerPreviewsAndSets`, `testPlayFromHereAndATakeWithTheEditorOpen`, `testInsertingAboveThePlayingRowAndUndoingIt` are new).

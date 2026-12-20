@@ -988,6 +988,7 @@ struct EuclideousPage: View {
     var onSeqOn: (Bool) -> Void = { _ in }
     var seqTab = FourfoldSeqTabState()                      // SEQ ferry 2: the SEQ tab's one value, and its one callback
     var onSeq: (FourfoldSeqAction) -> Void = { _ in }
+    var seqEditor = FourfoldSeqEditorState()                // SEQ v2 §2: the editor's page-level state — open, the selected row, NEXT's pick mode (the root owns it; a second surface can read the same value)
     let onEdit: (@escaping (inout [EuclidLine]) -> Void) -> Void
     // RANDOM MODE ferry (§6): the live pending-roll array (AudioUnitViewController's own @State, never the
     // document) — read-only here; `onSetPendingRolls` queues a new one or clears a landed one. The commit
@@ -2122,6 +2123,11 @@ struct EuclideousPage: View {
             .coordinateSpace(name: "euclideousXY")
             .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode || compact, onChange: onScenesPaused))
             .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode, onChange: onSeqPaused))   // SEQ §4.12: not Compact   // SCENES §3.1
+            // SEQ v2 §2.1: opening the editor closes the other overlays and shows the SCENES tab beside it (scenes are chosen there); closing it shows SEQ — unless REC is armed, when the take is being played on SCENES
+            .background(FourfoldChangeReporter(value: seqEditor.open) { open in
+                if open { closeAllOtherOverlays(keepSeqEditor: true); sequencerTab = .scenes } else if seqTab.rec == nil, sequencerTab == .scenes { sequencerTab = .seq }
+            })
+            .background(FourfoldChangeReporter(value: sequencerTab) { t in if t != .scenes, seqEditor.picking { onSeq(.pickerLeave) } })   // §3.2: the picker's tab went away — a preview ends (the row stays selected)
             .frame(width: box.width, height: box.height, alignment: .topLeading)
             .scaleEffect(fit.scale, anchor: .topLeading)   // GRACEFUL SCALE-TO-FIT: interactive (scaleEffect carries hit testing), no overlay message
             .offset(x: fit.origin.x, y: fit.origin.y)
@@ -2274,6 +2280,12 @@ struct EuclideousPage: View {
             // HARMONY (INPUTS + HARMONY ferry 2026-11-06) §4.1: a full-size page over the four lane cards' block (it replaced the CHORDS page and the SOURCES panel) — the header, tab strip, riff panel and lower-right panel stay visible and live.
             if harmonyOpen {
                 EuclideousStackBreak { AnyView(harmonyPageView(size: page.lanes[0].union(page.lanes[3]).size)) }
+                    .offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
+                    .zIndex(6)
+            }
+            // SEQ v2 §2.1 (D6): the sequence editor, over the four lane cards' block as HARMONY is — the header, the lane tab strip, the riff panel and the lower-right panel stay visible and live. Dev builds only; never in Compact.
+            if seqEditor.open, fourfoldScenesEnabled {
+                EuclideousStackBreak { AnyView(seqEditorView(size: page.lanes[0].union(page.lanes[3]).size)) }
                     .offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
                     .zIndex(6)
             }
@@ -2728,6 +2740,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     private func selectPageTab(_ tapped: EuclideousPageTab) {
         if harmonyOpen { closeHarmony() }   // HARMONY §4.2: a tab-strip tap closes the page, then does what it normally does
+        if seqEditor.open { onSeq(.editorClose) }   // SEQ v2 D6: the same for the sequence editor
         guard let change = euclideousPageTabTap(current: pageTab, tapped: tapped) else { return }
         if change.flips, let start = cardFlipStart, euclideousCardFlipIsLive(since: Date().timeIntervalSince(start), reduceMotion: reduceMotion) { return }
         // the STEPS picker, the restart editor and the NOTES picker belong to a card's tab: they close when the tab changes (the tab row used to close its own lane's; every card shows the one tab now)
@@ -2991,7 +3004,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// opens); the sibling trigger points (key pill, chords segment, the folder/presets icon) each call this
     /// too before opening their own overlay. No existing "one overlay at a time" coordination to extend —
     /// every pop-up on this page toggles fully independently today, confirmed by reading each one first.
-    private func closeAllOtherOverlays() {
+    private func closeAllOtherOverlays(keepSeqEditor: Bool = false) {
+        if seqEditor.open, !keepSeqEditor { onSeq(.editorClose) }   // SEQ v2 §2.1: one overlay at a time
         keyPopupOpen = false; chordsPopupOpen = false; resetPopupLane = nil; riffTabMenuLane = nil
         harmonyOpen = false; harmonyPopover = .none   // HARMONY: one overlay at a time (§4.1)
         playAsPopup = nil         // PLAY AS SEQUENCE (2026-11-08): the same
@@ -3086,6 +3100,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                               rows: $harmonyRows, popover: $harmonyPopover, pickOctave: $pickEditorOctave,
                               onSetKeyRoot: onSetKeyRoot, onSetKeyType: onSetKeyType, onEditChordSet: onEditChordSet, onSetPlan: onSetSourcePlan,
                               onClose: { closeHarmony() })
+    }
+    /// SEQ v2 §2: the editor, at the size of the lane cards' block.
+    private func seqEditorView(size: CGSize) -> some View {
+        FourfoldSeqEditor(state: seqTab, editor: seqEditor, size: size, laneColours: laneAccents.map { lane100($0) }, barBeats: clock.beatsPerBar, reduceMotion: reduceMotion,
+                          beatAt: { walkTagBeat(at: $0) }, onAction: onSeq)
     }
     /// 4.2: opening always starts on CHORDS with no popover open; the page is one overlay at a time with presets and settings.
     private func openHarmony() { closeAllOtherOverlays(); harmonyRows = .chords; harmonyPopover = .none; harmonyOpen = true }
@@ -13808,14 +13827,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         AnyView(FourfoldScenesPanel(state: sceneTab, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) }, running: clock.playing, barBeats: clock.beatsPerBar,
                                     paused: euclideousRandomMode || euclideousLockMode, reduceMotion: reduceMotion, beatAt: { walkTagBeat(at: $0) },
                                     onTap: onSceneTap, onCapture: onSceneCapture, onSwitch: onSceneSwitch, onPlayheads: onScenePlayheads, onRevert: onSceneRevert,
-                                    rec: seqTab.rec, onRec: { onSeq(.rec) })                    // SEQ v2 §3.1: REC is on this tab, so a take is played with the lanes in view
+                                    rec: seqTab.rec, onRec: { onSeq(.rec) },                    // SEQ v2 §3.1: REC is on this tab, so a take is played with the lanes in view
+                                    picker: fourfoldScenePickerLook(seqEditor, seqTab),          // §3.2: a picker only while the editor is open and a row is selected
+                                    onPick: { slot in if let r = seqEditor.row { onSeq(.pickerTap(slot: slot, box: r)) } }, onPickerClose: { onSeq(.deselect) })
             .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
     }
     /// SEQ v2 §4: the tab for PLAYING (ferry 2's box grid, `FourfoldSeqPanel`, stays compiled and is no longer mounted). Dimmed and untouchable in random and lock mode, as SCENES is (the sequence
     /// is paused there, ferry 1 §4.12). REC tapped here shows the SCENES tab, where the take is played.
     private func seqPanel(width: CGFloat, height: CGFloat) -> AnyView {
         AnyView(FourfoldSeqPlayPanel(state: seqTab, anySceneFilled: sceneTab.slots.contains { $0.filled }, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) },
-                                     laneOn: lines.prefix(4).map { $0.enabledResolved }, barBeats: clock.beatsPerBar, reduceMotion: reduceMotion, editor: false, beatAt: { walkTagBeat(at: $0) },
+                                     laneOn: lines.prefix(4).map { $0.enabledResolved }, barBeats: clock.beatsPerBar, reduceMotion: reduceMotion, editor: true, beatAt: { walkTagBeat(at: $0) },
                                      onAction: { a in if a == .rec, seqTab.rec == nil { sequencerTab = .scenes }; onSeq(a) })
             .opacity(euclideousRandomMode ? 0.38 : 1).allowsHitTesting(!euclideousRandomMode && !euclideousLockMode))
     }

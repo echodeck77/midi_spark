@@ -65,6 +65,8 @@ enum FourfoldSeqAction: Equatable {
     case pickerOpen, pickerLeave, pickerTap(slot: Int, box: Int)
     // SEQ v2 §4: the playing tab, and REC (also on the SCENES tab)
     case hold(Bool), skip, jumpWhen(FourfoldSeqJumpWhen), build, rec, edit
+    // SEQ v2 §2: the editor. These act on the page-level selection (`FourfoldSeqEditorState`); `barsStep`'s `held` is a repeat of the same hold (one undo step for the run)
+    case editorClose, rowTap(Int), ribbonTap(Int), deselect, nextMode, playFrom, barsStep(Int, held: Bool), barsHalve, barsDouble, insertRow, removeRow, clearRow
 }
 
 // MARK: - §1.2, §1.7 frames

@@ -227,6 +227,133 @@ final class FourfoldScenesUITests: XCTestCase {
         until("one undo: the sequence as it was — none") { el(app, "seq.build").exists }
         XCTAssertEqual(value(el(app, "seq.run")), "off", "…and the switch as it was")
     }
+    /// BUILD, the run button off, then EDIT: the editor is open with rows 1 and 2 (scenes 1 and 2, 4 bars each) and nothing running under it.
+    private func openEditor(_ app: XCUIApplication) {
+        buildSequence(app)
+        let run = need(el(app, "seq.run"), "the run button"); run.tap(); XCTAssertEqual(value(run), "off")
+        need(el(app, "seq.edit"), "EDIT").tap()
+        need(el(app, "seq.editor.back"), "the editor")
+    }
+    /// SEQ v2 §2 (tests 22, 25, 27 with the page): EDIT opens the editor over the lanes and shows SCENES beside it; a row's bars, next, clear, insert and remove are each one undo step; the cross and the
+    /// back arrow let go; closing shows SEQ again.
+    func testTheEditorEditsTheRows() {
+        let app = openWithTwoScenes()
+        openEditor(app)
+        let row1 = need(el(app, "seq.row.1"), "row 1"), row2 = need(el(app, "seq.row.2"), "row 2"), row3 = need(el(app, "seq.row.3"), "row 3"), chip = need(el(app, "seq.editor.chip"), "the ROW chip")
+        need(slot(app, 1), "opening the editor shows the SCENES tab"); need(el(app, "scenes.rec"), "…as it is with no row selected")
+        XCTAssertEqual(value(row1), "scene 1, 4 bars, then row 2"); XCTAssertEqual(value(row2), "scene 2, 4 bars, then row 3"); XCTAssertEqual(value(row3), "empty"); XCTAssertEqual(value(chip), "none")
+        let steps = undoSteps(app)
+        el(app, "seq.editor.plus").tap(); XCTAssertEqual(value(row1), "scene 1, 4 bars, then row 2", "with no row selected the row line does nothing"); XCTAssertEqual(undoSteps(app), steps)
+        row1.tap()
+        until("row 1 is selected: \(value(row1))") { self.value(row1).hasSuffix(", selected") && self.value(chip) == "row 1" }
+        need(el(app, "scenes.picker"), "with a row selected the SCENES tab is a picker"); XCTAssertFalse(el(app, "scenes.rec").exists, "…and its settings row is hidden")
+        shot(app, "seq-editor")
+        // bars: plus, ×2, ÷2, minus — each one undo step
+        el(app, "seq.editor.plus").tap(); until("plus: \(value(row1))") { self.value(row1).hasPrefix("scene 1, 5 bars") }
+        el(app, "seq.editor.double").tap(); until("×2: \(value(row1))") { self.value(row1).hasPrefix("scene 1, 10 bars") }
+        el(app, "seq.editor.half").tap(); until("÷2: \(value(row1))") { self.value(row1).hasPrefix("scene 1, 5 bars") }
+        el(app, "seq.editor.minus").tap(); until("minus: \(value(row1))") { self.value(row1).hasPrefix("scene 1, 4 bars") }
+        XCTAssertEqual(value(el(app, "seq.editor.bars")), "4 bars")
+        app.buttons["Undo"].tap(); until("undo takes back one press: \(value(row1))") { self.value(row1).hasPrefix("scene 1, 5 bars") }
+        app.buttons["Undo"].tap(); app.buttons["Undo"].tap(); app.buttons["Undo"].tap()
+        until("four presses, four steps: \(value(row1))") { self.value(row1).hasPrefix("scene 1, 4 bars") && self.undoSteps(app) == steps }
+        // next: the selected row itself is LOOP
+        el(app, "seq.editor.next").tap(); row1.tap()
+        until("next = itself: \(value(row1))") { self.value(row1).contains("then loop") }
+        XCTAssertTrue(value(row1).hasSuffix(", selected"), "the row stays selected: \(value(row1))")
+        app.buttons["Undo"].tap(); until("undo: \(value(row1))") { self.value(row1).contains("then row 2") }
+        // insert, remove, clear
+        el(app, "seq.editor.insert").tap()
+        until("insert at row 1: \(value(row1)) | \(value(row2)) | \(value(row3))") { self.value(row1).hasPrefix("empty") && self.value(row2).hasPrefix("scene 1, 4 bars") && self.value(row3).hasPrefix("scene 2, 4 bars") }
+        XCTAssertEqual(value(chip), "row 1", "the same row number stays selected")
+        el(app, "seq.editor.remove").tap()
+        until("remove puts it back: \(value(row1)) | \(value(row2))") { self.value(row1).hasPrefix("scene 1, 4 bars") && self.value(row2).hasPrefix("scene 2, 4 bars") && self.value(row3) == "empty" }
+        app.buttons["Undo"].tap(); app.buttons["Undo"].tap()
+        until("two undos: as it was: \(value(row1))") { self.value(row1).hasPrefix("scene 1, 4 bars") && self.undoSteps(app) == steps }
+        el(app, "seq.editor.clear").tap(); until("clear: \(value(row1))") { self.value(row1).hasPrefix("empty") }
+        app.buttons["Undo"].tap(); until("undo: \(value(row1))") { self.value(row1).hasPrefix("scene 1, 4 bars") }
+        // the ribbon selects; the cross lets go; the back arrow closes and shows SEQ
+        need(el(app, "seq.ribbon.2"), "row 2's block in the ribbon").tap(); until("the ribbon selects row 2") { self.value(chip) == "row 2" }
+        need(el(app, "scenes.picker.close"), "the picker's cross").tap()
+        until("the cross deselects") { self.value(chip) == "none" && self.el(app, "scenes.rec").exists && !self.el(app, "scenes.picker").exists }
+        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+        el(app, "seq.editor.back").tap()
+        until("closing shows the SEQ tab") { !self.el(app, "seq.editor.back").exists && self.el(app, "seq.now").exists }
+    }
+    /// SEQ v2 §3.2 (test 24, with the page; playing, BAR, SEQ off — the other cases are in `run.sh --seq`): with a row selected a tap on a scene previews it and a second tap sets it, in one undo step, and
+    /// the selection moves on; the cross puts everything back with no undo step.
+    func testThePickerPreviewsAndSets() {
+        let app = openWithTwoScenes()
+        openEditor(app)
+        Thread.sleep(forTimeInterval: 0.5)
+        let row3 = need(el(app, "seq.row.3"), "row 3"), chip = need(el(app, "seq.editor.chip"), "the ROW chip")
+        let lane1 = value(riff(app, 1)), steps = undoSteps(app)
+        row3.tap(); until("row 3 is selected") { self.value(chip) == "row 3" }
+        let playing = value(need(slot(app, 1), "the scene slots")).contains("playing") ? 1 : 2, other = 3 - playing
+        slot(app, other).tap()
+        until("the preview loads: \(value(slot(app, other)))") { self.value(self.slot(app, other)).contains("playing") && self.value(self.slot(app, other)).contains("previewing") }
+        XCTAssertNotEqual(value(riff(app, 1)), lane1, "the lanes show the previewed scene")
+        shot(app, "seq-picker")
+        el(app, "scenes.picker.close").tap()                                               // the cross: leave without changing the row
+        until("leaving puts the scene back: \(value(riff(app, 1)))") { self.value(self.riff(app, 1)) == lane1 }
+        XCTAssertEqual(value(row3), "empty"); XCTAssertEqual(value(chip), "none")
+        probe(app, ["owed=0", "agree=1", "box=1", steps], "nothing of the preview is left, and no undo step")
+        row3.tap(); until("row 3 again") { self.value(chip) == "row 3" }
+        slot(app, other).tap(); slot(app, other).tap()                                      // the second tap sets
+        until("the row has its scene, and the selection has moved on: \(value(row3)) chip \(value(chip))") { self.value(row3).hasPrefix("scene \(other), 4 bars") && self.value(chip) == "row 4" }
+        until("…and the old scene is back: \(value(riff(app, 1)))") { self.value(self.riff(app, 1)) == lane1 }
+        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+        XCTAssertNotEqual(undoSteps(app), steps, "setting a scene is an undo step")
+        app.buttons["Undo"].tap()
+        until("undo takes the row back, and never brings the preview back: \(value(row3))") { self.value(row3).hasPrefix("empty") && self.value(self.riff(app, 1)) == lane1 && self.undoSteps(app) == steps }
+    }
+    /// SEQ v2 §1.4, §1.8, §2.11 (tests 9, 17 and 26 with the page): play from here starts the sequence from the selected row; REC armed with the editor open dims its rows; closing the editor does not end the
+    /// take, and SCENES stays beside it.
+    func testPlayFromHereAndATakeWithTheEditorOpen() {
+        let app = openWithTwoScenes()
+        openEditor(app)
+        let row1 = need(el(app, "seq.row.1"), "row 1"), row2 = need(el(app, "seq.row.2"), "row 2"), chip = need(el(app, "seq.editor.chip"), "the ROW chip")
+        row2.tap(); until("row 2 is selected") { self.value(chip) == "row 2" }
+        need(el(app, "seq.editor.play"), "play from here").tap()
+        until("SEQ is on and row 2 plays from the next bar line: \(value(row2))", 4) { self.value(self.el(app, "seq.editor.run")) == "on" && self.value(row2).contains(", playing") }
+        XCTAssertFalse(value(row1).contains("playing"), value(row1))
+        el(app, "scenes.picker.close").tap(); until("deselected") { self.value(chip) == "none" }
+        let rec = need(el(app, "scenes.rec"), "REC, with the editor open and no row selected")
+        rec.tap(); XCTAssertEqual(value(rec), "on")
+        row1.tap(); Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(value(chip), "none", "armed: no row is selected")
+        Thread.sleep(forTimeInterval: 2.4)                                                 // the take's first line
+        slot(app, 1).tap()
+        until("the take's rows show in the editor: \(value(row1)) | \(value(row2))", 5) { self.value(row2).hasSuffix(", recording") && !self.value(row1).contains("recording") && self.value(row1) != "empty" }
+        shot(app, "seq-editor-rec")
+        el(app, "seq.editor.back").tap()
+        until("closing the editor does not end the take; SCENES stays beside it") { !self.el(app, "seq.editor.back").exists && self.value(rec) == "on" && self.slot(app, 1).exists }
+        rec.tap(); XCTAssertEqual(value(rec), "off")
+        need(el(app, "emitterTab.seq"), "the SEQ tab").tap()
+        XCTAssertEqual(value(need(el(app, "seq.run"), "the run button")), "on"); XCTAssertNotEqual(value(el(app, "seq.pad.2")), "empty", "the take was written")
+        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+    }
+    /// SEQ v2 §1.3, §1.7 (tests 2 and 8 with the page): a row inserted above the playing row moves it down one — it is still the row playing, and HOLD still holds it — and undo moves it back.
+    /// (HOLD keeps the row playing however long the test's own queries take.)
+    func testInsertingAboveThePlayingRowAndUndoingIt() {
+        let app = openWithTwoScenes()
+        buildSequence(app)
+        let hold = need(el(app, "seq.hold"), "HOLD"); hold.tap(); XCTAssertEqual(value(hold), "on")
+        until("row 1 plays, and HOLD holds it", 6) { self.value(self.el(app, "seq.pad.1")) == "playing" }
+        need(el(app, "seq.edit"), "EDIT").tap()
+        let row1 = need(el(app, "seq.row.1"), "row 1"), row2 = need(el(app, "seq.row.2"), "row 2"), row3 = need(el(app, "seq.row.3"), "row 3")
+        XCTAssertTrue(value(row1).contains(", playing"), value(row1))
+        row1.tap(); need(el(app, "seq.editor.insert"), "insert").tap()
+        until("the playing row moved down with its rows", 8) { self.value(row1).hasPrefix("empty") && self.value(row2).hasPrefix("scene 1, 4 bars") && self.value(row2).contains(", playing") }
+        XCTAssertTrue(value(row3).hasPrefix("scene 2, 4 bars") && !value(row3).contains("playing"), value(row3))
+        Thread.sleep(forTimeInterval: 9)                                                   // more than one pass of four bars
+        XCTAssertTrue(value(row2).contains(", playing") && !value(row3).contains("playing"), "HOLD went with its row: \(value(row2)) | \(value(row3))")
+        app.buttons["Undo"].tap()
+        until("undo moves it back", 8) { self.value(row1).hasPrefix("scene 1, 4 bars") && self.value(row1).contains(", playing") && self.value(row2).hasPrefix("scene 2, 4 bars") }
+        Thread.sleep(forTimeInterval: 9)
+        XCTAssertTrue(value(row1).contains(", playing") && !value(row2).contains("playing"), "…and HOLD with it: \(value(row1)) | \(value(row2))")
+        probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+    }
     /// Portrait shots of the SEQ tab and of REC on the SCENES tab (the simulator's landscape screenshot is cut off at the right, where the panel is): with no sequence, playing with a jump waiting, and armed.
     func testPortraitSeqShots() {
         XCUIDevice.shared.orientation = .portrait
@@ -238,6 +365,9 @@ final class FourfoldScenesUITests: XCTestCase {
         need(app.descendants(matching: .any).matching(identifier: "emitterTab.scenes").firstMatch, "the SCENES tab").tap()
         need(el(app, "scenes.rec"), "REC").tap(); Thread.sleep(forTimeInterval: 2.4); shot(app, "portrait-scenes-rec")
         el(app, "scenes.rec").tap()
+        need(el(app, "emitterTab.seq"), "the SEQ tab").tap(); need(el(app, "seq.edit"), "EDIT").tap()
+        need(el(app, "seq.row.1"), "row 1").tap(); Thread.sleep(forTimeInterval: 0.5); shot(app, "portrait-seq-editor")
+        need(el(app, "seq.editor.next"), "NEXT").tap(); Thread.sleep(forTimeInterval: 0.3); shot(app, "portrait-seq-editor-next")
     }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }

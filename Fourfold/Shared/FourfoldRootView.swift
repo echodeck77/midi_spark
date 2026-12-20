@@ -405,8 +405,8 @@ struct FourfoldRootView: View {
                                                clock: EuclidLiveClock(stepBeats: stepBeats, cols: Snap.cols, anchor: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, playing: d.effectivePlaying, swing: Double(swing), sceneStart: m.sceneStartBeat, sceneChords: m.sceneChords, beatsPerBar: meters.beatsPerBar),
                                                sceneTab: m.sceneTab, onSceneTap: { sceneTap($0) }, onSceneCapture: { sceneCapture($0) }, onSceneSwitch: { sceneSetSwitch($0) },
                                                onScenePlayheads: { sceneSetPlayheads($0) }, onSceneRevert: { sceneSetRevert($0) },
-                                               onScenesPaused: { m.scenePaused = $0; au?.setScenePaused($0, seq: m.seqPaused) },
-                                               onSeqPaused: { m.seqPaused = $0; au?.setScenePaused(m.scenePaused, seq: $0) }, onSeqOn: { seqSetOn($0) }, seqTab: m.seqTab, onSeq: { seqAction($0) },
+                                               onScenesPaused: { m.scenePaused = $0; au?.setScenePaused($0, seq: m.seqPaused); if $0 { seqEditorClose() } },   // v2 D10: random mode, lock mode and Compact close the editor
+                                               onSeqPaused: { m.seqPaused = $0; au?.setScenePaused(m.scenePaused, seq: $0) }, onSeqOn: { seqSetOn($0) }, seqTab: m.seqTab, onSeq: { seqAction($0) }, seqEditor: m.seqEditor,
                                                onEdit: { mutate in
                                                    applyLandedLockSnaps()   // LANE LOCK: an edit after a snap lands on L
                                                    var lines = euclideousLines
@@ -799,7 +799,8 @@ struct FourfoldRootView: View {
                                                onOpenPresets: openPresets,
                                                reelRecording: d.playing && reelState != 2,   // the 8×8 header's own rule for the tape's red
                                                onOpenReel: { reelShowPopup = true },
-                                               canUndo: euclideousUndo.canUndo && !m.seqTab.picker && !m.seqTab.previewBusy && m.seqTab.rec == nil, canRedo: euclideousUndo.canRedo && !m.seqTab.picker && !m.seqTab.previewBusy && m.seqTab.rec == nil,   // Paul 2026-12-18: undo and redo wait while the scene picker is open
+                                               canUndo: euclideousUndo.canUndo && !m.seqTab.previewBusy && m.seqTab.rec == nil, canRedo: euclideousUndo.canRedo && !m.seqTab.previewBusy && m.seqTab.rec == nil,   // v2: a row is selected most of the time in the editor, so undo waits only while a PREVIEW shows (or REC is armed)
+                                                 // Paul 2026-12-18: undo and redo wait while the scene picker is open
                                               
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
                                                pageBottomInset: geo.safeAreaInsets.bottom,
@@ -1266,7 +1267,11 @@ struct FourfoldRootView: View {
         _ = sceneHoldNow()
         let q = au.sceneQueued; if m.sceneTab.queued != q { m.sceneTab.queued = q }
         let s = au.uiSeqTab(); if s != m.seqTab { m.seqTab = s }                    // SEQ ferry 2: the playing box and a waiting jump move with the host, not with the document
-        if s.picker { if m.scenePaused || !uiAppeared || !appActive { pickerLeave() } else { au.pickerKeepAlive() } }   // §3.6 (d): random and lock mode leave the picker; otherwise the page says it is still here
+        // v2 §3.2: the picker is open exactly while a row is selected in the editor (and the page is on screen). The page says it is still here each tick; a picker the audio unit closed on its own
+        // (the page was silent for a second) is opened again, and one nobody wants any more is left (§3.6 (d): random and lock mode, the window going away).
+        let wantPicker = m.seqEditor.picking && !m.scenePaused && uiAppeared && appActive && s.rec == nil
+        if s.picker { if wantPicker { au.pickerKeepAlive() } else { pickerLeave() } }
+        else if wantPicker { au.pickerSetOpen(); refreshSceneTab() }
         previewHistoryBack()
     }
     /// A landing the audio unit has made and the page has not followed yet: do it now, before anything reads or records the page.
@@ -1303,11 +1308,11 @@ struct FourfoldRootView: View {
         sceneAdopt()
     }
     /// §2.1 / §2.5: one undo step, marked so a revert never reaches past it.
-    private func sceneRecordStep(_ before: FourfoldSceneStep? = nil, boxesOnly: Bool = false, seqSwitch: Bool? = nil, undoes move: FourfoldSeqMove? = nil) {
+    private func sceneRecordStep(_ before: FourfoldSceneStep? = nil, boxesOnly: Bool = false, seqSwitch: Bool? = nil, undoes move: FourfoldSeqMove? = nil, coalesceKey: String? = nil) {
         var s = euclideousSnapshot(); s.sceneStep = before ?? au?.sceneStep(preset: false)
         if boxesOnly { s.sceneStep?.boxesOnly = true }                 // review 2026-12-19: a box edit is no scene boundary — undoing it must never put an old scene back
         s.sceneStep?.seqSwitch = seqSwitch; s.sceneStep?.seqMove = move?.inverse
-        euclideousUndo.record(s, coalesceKey: nil)
+        euclideousUndo.record(s, coalesceKey: coalesceKey)
     }
     /// The document has a scene in it: the page's mirrors follow in the same turn (a difference at the 4 Hz resync would clear the history), then one publish.
     private func sceneAdopt() {
@@ -1356,6 +1361,7 @@ struct FourfoldRootView: View {
     /// SEQ v2 §1.8: REC — arm, or end the take. The audio unit owns the take; the page follows what it reads back.
     func seqRecToggle() {
         guard fourfoldScenesEnabled, let au, !m.scenePaused else { return }
+        if !au.seqRecArmed, m.seqEditor.row != nil { seqDeselect() }                               // v2 §3.2: REC is not on screen while a row is selected — armed from the SEQ tab, the row is let go first
         applyLandedScene()
         au.seqRecToggle()
         applyLandedScene()                                         // a finished take is written and logged: its undo step is recorded now
@@ -1388,7 +1394,20 @@ struct FourfoldRootView: View {
         case .jumpWhen(let w): au?.seqSetJumpWhen(w); refreshSceneTab()
         case .build: seqBuild()
         case .rec: seqRecToggle()
-        case .edit: break                                                              // the editor arrives with slice 4
+        case .edit: seqEditorOpen()
+        // SEQ v2 §2: the editor
+        case .editorClose: seqEditorClose()
+        case .rowTap(let i): seqRowTap(i, toggles: true)
+        case .ribbonTap(let i): seqRowTap(i, toggles: false)
+        case .deselect: seqDeselect()
+        case .nextMode: if let r = m.seqEditor.row, m.seqTab.boxes[r].filled, m.seqTab.rec == nil { m.seqEditor.choosingNext.toggle() }
+        case .playFrom: if let r = m.seqEditor.row { applyLandedScene(); au?.seqPlayFrom(r); applyLandedScene(); previewHistoryBack(); refreshSceneTab() }   // §1.4: not an undo step; a preview ends without being set
+        case .barsStep(let d, let held): seqBars(held: held) { fourfoldSeqBarsStepped($0, by: d) }
+        case .barsHalve: seqBars { fourfoldSeqBarsHalved($0) }
+        case .barsDouble: seqBars { fourfoldSeqBarsDoubled($0) }
+        case .insertRow: if let r = m.seqEditor.row { m.seqEditor.choosingNext = false; seqMoveRows(.insert(r)) }
+        case .removeRow: if let r = m.seqEditor.row { m.seqEditor.choosingNext = false; seqMoveRows(.remove(r)) }
+        case .clearRow: if let r = m.seqEditor.row { m.seqEditor.choosingNext = false; seqEdit(.clear(box: r)) }
         }
     }
     // ── SEQ ferry 2 §3: the scene picker. The audio unit keeps the copy and brings it back; the page keeps its history as it was (§3.9, and Paul: an edit made during a preview goes with it).
@@ -1409,10 +1428,52 @@ struct FourfoldRootView: View {
         refreshSceneTab()
     }
     /// §3.3: the second tap. One undo step — a box edit's, which carries the boxes and no scene (review 2026-12-19), so undoing it never brings the preview back.
+    /// v2 §3.2: the preview ends, the picker stays open, and the selection moves to the following row (at row 16 it stays) — so a run of rows is built by double-tapping scenes in order.
     private func pickerSet(box: Int, slot: Int) {
-        guard fourfoldScenesEnabled else { return }
+        guard fourfoldScenesEnabled, let au else { return }
         seqEdit(.scene(box: box, slot: slot))
+        applyLandedScene()
+        au.previewLeave(keepPicker: m.seqEditor.picking)
+        applyLandedScene()                                         // stopped, the copy is back already
+        previewHistoryBack()
+        if m.seqEditor.picking { m.seqEditor.row = fourfoldSeqEditorAfterSet(box); m.seqEditor.choosingNext = false }
+        refreshSceneTab()
+    }
+    // ── SEQ v2 §2: the editor. Its state is the page's (view state: never saved, never an undo step); every edit goes through `seqEdit` / `seqMoveRows`, every command through the audio unit's one set.
+    func seqEditorOpen() {
+        guard fourfoldScenesEnabled, !m.scenePaused, !m.seqEditor.open else { return }             // D10: not in random mode, lock mode or Compact
+        m.seqEditor = FourfoldSeqEditorState(open: true)
+    }
+    func seqEditorClose() {
+        guard m.seqEditor.open else { return }
+        if m.seqTab.picker || m.seqTab.previewBusy { pickerLeave() }                               // §3.2: closing ends a preview as leaving the picker did
+        m.seqEditor = FourfoldSeqEditorState()
+    }
+    private func seqDeselect() {
+        guard m.seqEditor.row != nil else { return }
+        m.seqEditor.row = nil; m.seqEditor.choosingNext = false
         pickerLeave()
+    }
+    private func seqRowTap(_ i: Int, toggles: Bool) {
+        guard fourfoldScenesEnabled, let au else { return }
+        var e = m.seqEditor
+        let what = fourfoldSeqEditorRowTap(&e, row: i, state: m.seqTab, toggles: toggles)
+        switch what {
+        case .none: break
+        case .select:                                                                              // another row: a preview ends first, then the picker is this row's
+            if m.seqTab.previewBusy || m.seqTab.preview != nil { pickerLeave() }
+            au.pickerSetOpen()
+        case .deselect: pickerLeave()
+        case .setNext(let b, let t): seqEdit(.next(box: b, tapped: t))
+        }
+        if e != m.seqEditor { m.seqEditor = e }
+        refreshSceneTab()
+    }
+    /// §2.6: one press on the bars group is one undo step; a held run of minus or plus is one step (`held`: a repeat of the same hold).
+    private func seqBars(held: Bool = false, _ change: (Int) -> Int) {
+        guard let au, let r = m.seqEditor.row, let b = au.uiSeqBoxes()[r] else { return }
+        if !held { m.seqBarsRun &+= 1 }
+        seqEdit(.setBars(box: r, bars: change(b.bars)), coalesce: "seq.bars.\(m.seqBarsRun)")
     }
     /// The preview is over with no copy landing back (the sequence took over, or the document was replaced): there is nothing to settle.
     private func previewHistoryBack() {
@@ -1439,12 +1500,12 @@ struct FourfoldRootView: View {
         refreshSceneTab()
     }
     /// §2.6: one edit to the boxes is one undo step (none when it changes nothing).
-    func seqEdit(_ e: FourfoldSeqEdit) {
+    func seqEdit(_ e: FourfoldSeqEdit, coalesce: String? = nil) {
         guard fourfoldScenesEnabled, let au, !au.seqRecArmed else { return }   // v2 §2.11: the rows are the take's while REC is armed
         applyLandedScene()
         var boxes = au.uiSeqBoxes()
         guard fourfoldSeqApply(e, to: &boxes) else { return }
-        sceneRecordStep(boxesOnly: true)
+        sceneRecordStep(boxesOnly: true, coalesceKey: coalesce)
         au.editDocument { $0.fourfoldSeqBoxes = boxes.isEmpty ? nil : boxes }
         m.gestures.historyMoved(); m.checkpoint.historyMoved()
         refreshSceneTab()
@@ -1653,6 +1714,8 @@ final class FourfoldModel: ObservableObject {
     // SCENES (2026-12-17): only `sceneTab`, `sceneStartBeat` and `sceneChords` are drawn from, so only they publish.
     @Published var sceneTab = FourfoldSceneTabState()
     @Published var seqTab = FourfoldSeqTabState()
+    @Published var seqEditor = FourfoldSeqEditorState()      // SEQ v2 §2: the editor's state — page level, so a second surface can share it
+    var seqBarsRun = 0                                       // §2.6: each press on the bars group is its own undo run
     @Published var sceneStartBeat = 0.0
     @Published var sceneChords = FourfoldChordOrigins.zero
     var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, seqPaused = false, sceneCommitting = false, scenePageLoaded = false, sceneEpoch: UInt32 = 0
