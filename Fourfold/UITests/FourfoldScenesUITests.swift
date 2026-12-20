@@ -163,6 +163,7 @@ final class FourfoldScenesUITests: XCTestCase {
         until("row 1 plays: \(now.label)", 6) { now.label == "Playing row 1" }
         XCTAssertEqual(next.label, "Next row 2"); XCTAssertTrue(value(now).hasPrefix("scene 1, "), value(now)); XCTAssertTrue(value(now).hasSuffix(" left"), value(now))
         XCTAssertEqual(value(el(app, "seq.pad.1")), "playing"); XCTAssertEqual(value(el(app, "seq.pad.2")), ""); XCTAssertEqual(value(el(app, "seq.pad.3")), "empty")
+        XCTAssertEqual(need(el(app, "seq.lane.2"), "the now tile's lane quarters read on their own").label, "Lane 2"); XCTAssertEqual(value(el(app, "seq.lane.2")), "sounding")
         shot(app, "seq-playing")
         let hold = need(el(app, "seq.hold"), "HOLD"); hold.tap(); XCTAssertEqual(value(hold), "on")
         until("under HOLD the next tile is the playing row: \(next.label)") { next.label == "Next row 1" }

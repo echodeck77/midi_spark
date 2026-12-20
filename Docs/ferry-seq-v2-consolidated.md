@@ -10,6 +10,8 @@ It is made from, in rising order of authority:
 
 A rule marked **(reading)** is Claude Code's, not yet confirmed by Paul.
 
+**As built, one rule here changed:** §3.2 and ferry 2 had undo and redo dimmed whenever the picker is open. A row is selected most of the time in the editor, so they are dimmed only while a preview shows or REC is armed.
+
 ## Summary
 - Two surfaces. The **editor**, a page over the four lane cards, is where a sequence is built. The **SEQ tab** is where it is played.
 - A sequence is sixteen rows in fixed places. A row is a scene, a length of 1–64 bars, and where to go next.
@@ -245,9 +247,11 @@ Pure functions go in the macOS target. Tests that need the real audio unit (mark
 One landing on main per slice, each after the full suite; golden and Release `--alloc` after the engine slices.
 1. Engine A: bars 1–64, HOLD, BAR | END jumps, skip, play from here, starting by hand, insert and remove (tests 1–10). **Landed.**
 2. Engine B: takes (tests 11–16). **Landed.**
-3. The SEQ tab for playing, with BUILD and REC; REC on the SCENES tab (tests 17–21). The old grid is no longer mounted and SEQ TEST is out of the dev section. (As built: REC on SCENES moved here from slice 4, so that a take can be made and ended as soon as the tab exists.)
-4. The editor, and the picker bar on the SCENES tab (tests 22–27).
-5. VoiceOver pass; clean-up.
+3. The SEQ tab for playing, with BUILD and REC; REC on the SCENES tab (tests 17–21). The old grid is no longer mounted and SEQ TEST is out of the dev section. (As built: REC on SCENES moved here from slice 4, so that a take can be made and ended as soon as the tab exists.) **Landed.**
+4. The editor, and the picker bar on the SCENES tab (tests 22–27). **Landed.**
+5. VoiceOver pass; clean-up. **Landed.**
+
+**All five slices are on main (20 Dec 2026).** What was built where this text and the build differ, and every choice not yet confirmed by Paul, is in `Docs/euclideous-status-log.md` (the five "SEQ v2, slice n of 5" entries) and `Docs/pending-tasks.md`.
 
 ## §10 Built for a second surface
 

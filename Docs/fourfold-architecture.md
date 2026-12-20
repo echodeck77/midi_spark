@@ -266,3 +266,5 @@ required — the default one serves stale bundles). Extension bundle ID must be 
   Opening the editor closes the other overlays and shows SCENES; closing it shows SEQ unless REC is armed; random mode, lock mode, Compact, a lane-tab tap and any other overlay close it.
 - **Proofs:** `FourfoldSeqEditorTests` (6: frames at every FULL size, the ribbon for 300 random sequences, taps, what acts, when SCENES is a picker, the words); `FourfoldScenesUITests` (16:
   `testTheEditorEditsTheRows`, `testThePickerPreviewsAndSets`, `testPlayFromHereAndATakeWithTheEditorOpen`, `testInsertingAboveThePlayingRowAndUndoingIt` are new).
+- **Slice 5, VoiceOver.** Every word is in the layout files (`FourfoldSeqPlayAX`, `FourfoldSeqEditorAX`); the views only attach them. The now tile's four lane quarters are their own elements over the tile
+  (`seq.lane.n`: "Lane n", "sounding" or "muted"). The app tests read these labels and values, so they are the proof of the wiring.

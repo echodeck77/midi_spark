@@ -31,6 +31,12 @@ struct FourfoldSeqPlayPanel: View {
                 place(FourfoldSeqNowTile(state: state, shown: fourfoldSeqNowShown(state), size: L.now.size, laneColours: laneColours, laneOn: laneOn, barBeats: barBeats, beatAt: beatAt), L.now)
                 place(Image(systemName: "chevron.right").font(.system(size: 10, weight: .heavy)).foregroundColor(Color(hex: FourfoldStyle.key)).accessibilityHidden(true), L.chevron)
                 place(FourfoldSeqNextTile(state: state, shown: fourfoldSeqNextShown(state), size: L.next.size, laneColours: laneColours, reduceMotion: reduceMotion), L.next)
+                if fourfoldSeqNowShown(state) != nil {                                              // §5: each lane quarter reads on its own — "Lane 2, muted". They take no taps: lanes are muted from their lane cards (D1)
+                    ForEach(0..<4, id: \.self) { l in
+                        place(Color.clear.accessibilityElement().accessibilityLabel(FourfoldSeqPlayAX.lane(l)).accessibilityValue(FourfoldSeqPlayAX.laneValue(l < laneOn.count ? laneOn[l] : true))
+                            .accessibilityIdentifier("seq.lane.\(l + 1)"), P.quarters(in: L.now.size)[l].offsetBy(dx: L.now.minX, dy: L.now.minY))
+                    }
+                }
             }
             place(tile(id: "seq.run", label: FourfoldSeqPlayAX.run, value: FourfoldSeqPlayAX.onOff(state.on), on: state.on, enabled: can.run) { Image(systemName: state.on ? "stop.fill" : "play.fill").font(.system(size: 13, weight: .heavy)) } tap: { onAction(.run(!state.on)) }, L.run)
             place(tile(id: "seq.hold", label: FourfoldSeqPlayAX.hold, value: FourfoldSeqPlayAX.onOff(state.hold), on: state.hold, enabled: can.hold) { Text(FourfoldSeqPlayText.hold).font(mono(P.buttonText)) } tap: { onAction(.hold(!state.hold)) }, L.hold)

@@ -14490,3 +14490,13 @@ first; a preset loaded with the editor open leaves it open on the new rows.
 **Proofs:** `FourfoldSeqEditorTests` 6 (new); all 16 `FourfoldScenesUITests` on the iPad Pro 11-inch (M5) simulator (new: the editor edits the rows with one undo step each; the picker previews and sets and the
 selection moves on; play from here, and a take with the editor open that goes on after it closes; a row inserted above the playing row under HOLD, and its undo). Full suite 3,375 passed, 0 failed.
 Signed Debug build installed on EchoPad. Not run: `--seq`, golden and `--alloc` (the audio unit and the render path are untouched in this slice); the tap, accessibility and monkey UI suites.
+Slice 4 was rebased onto `62d5eb38` (another session's review fix in the audio unit and the root view); on the rebased tree `run.sh --seq` 134 of 134 and the iPad build was made and installed again. Landed `62d5eb38..c9243a56`.
+## 2026-12-20 — SEQ v2, slice 5 of 5: VoiceOver, and the end of the ferry (branch `feature/seq-v2`; DEV builds only)
+The now tile's four lane quarters are VoiceOver elements of their own ("Lane 2", "sounding" or "muted"); they still take no taps. Everything else VoiceOver reads on the two tabs, the editor and the picker
+bar was built with its surface in slices 3 and 4 (the words live in `FourfoldSeqPlayAX` and `FourfoldSeqEditorAX`).
+**Kept, not deleted:** ferry 2's box grid and in-tab picker (`UI/SeqPanelViews.swift`, `FourfoldSeqLayout`, `FourfoldSeqSelection`, the `.pickerOpen` / `.bars(box:)` / `.next(box:tapped:)` / `.clear(box:)` actions)
+stay compiled and unmounted; their unit tests still run. `fourfoldSeqBarsNext` and the page's `onSeqOn` have no caller left on screen.
+**Proofs for this slice:** `testThePlayingTab` and `testATakeFromTheScenesTab` on the iPad Pro 11-inch (M5) simulator; the Release build of the app compiles; signed Debug build installed on EchoPad.
+The full suite was not run again (views and docs only; it has no reach into the views). Last full run, on slice 4: 3,375 passed, 0 failed.
+**SEQ v2 as a whole, not proven:** anything by ear; the look in light mode; VoiceOver by ear; the 13-inch iPads and landscape, by eye (the layout tests cover their frames); KEEP PLAYING's free run with a take
+or a jump; AUM itself (a take with the window closed, a session saved mid-take); a time-signature change mid-take; the tap, accessibility and monkey UI suites, which were not run on these surfaces.
