@@ -14720,3 +14720,8 @@ A FROM's preview (`previewTap(slot, from:)`) is the row as it would play, loaded
 App tests (`FourfoldScenesUITests`, iPad Pro 11-inch (M5)): 20 of 20, one new (choosing, previewing, setting, undoing and clearing a FROM). The LENGTH VoiceOver edit was made after that run; it is compiled by the builds that followed, not exercised by a test.
 
 **My readings:** in `Docs/ferry-seq-mode-findings.md` ("What was built for FROM").
+
+## SEQ MODE: the full FROM is paused; its approach is written down (2026-12-20, docs only)
+
+Paul: "We won't continue work on borrow yet, but ensure it's documented how we will approach it." Nothing is built.
+`Docs/ferry-seq-mode-full-from-approach.md` records: what the full FROM is against the smaller one on main; Paul's words so far and how they were read; the 31 engine places with file and line at `ea3ded38`; the recommended design (the borrowed riff, key and chords as one row-start document field, the one composition kept, the snapshot fields renamed so the compiler finds every read); the display rule for a first build; six slices, each heard before the next; the test that hears a missed read (two scenes with no note in common); and six questions for Paul (B1–B6). The design is a proposal and has not been tried in code.

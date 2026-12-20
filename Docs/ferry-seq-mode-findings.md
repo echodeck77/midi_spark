@@ -99,6 +99,8 @@ The SEQ v2 editor stays compiled and is no longer mounted. Nothing was deleted.
 - **A FROM changed in the last 60 ms before its row's line:** the row loads again on the next bar line. A lane cannot be half taken.
 - **A source slot captured again while its row plays** lights the "edited" dot until the row next starts, because the baseline follows the slot.
 
+**The full FROM (the lane's own riff, key and chords) is not built and is paused.** How it would be approached is in `Docs/ferry-seq-mode-full-from-approach.md`.
+
 ## What was built for §1, §3, §4, §7
 
 - **SEQ mode (§1).** The editor is open or closed in one page-level value, as before. While it is open the page mounts the SCENES grid in the riff panel's frame and keeps the SEQ tab showing (`seqModeOpen`, `UI/EuclideousPage.swift:3109`). A tap on another tab of the strip closes it.
