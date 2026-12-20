@@ -95,7 +95,7 @@ Detail and history: the archive and the status log.
   FIXED: the dice's ONE seam `euclideousRandomNextSeed` (EuclideousPage) draws from `FourfoldDemoRandom` (reseeded on switch-on and
   on every load: `presetLoaded`, the host resync). The engine is untouched — its chance is already position-derived. Proofs: `DemoModeTests`,
   `FourfoldDemoModeUITests`.
-- **Two fills per lane (FILL TWO, 2026-12-20; engine landed, the tab's second row not yet).** Fill 1 is the lane's built `fill…` fields; fill 2 is one
+- **Two fills per lane (FILL TWO, 2026-12-20).** Fill 1 is the lane's built `fill…` fields; fill 2 is one
   Optional block, `EuclidLine.fill2` (`EuclideousFill2`), nil until first used. `fillOn`, `fillLoop`, the pool's notes and sides and the LAND note are
   shared. Both fills resolve through ONE set of resolvers (`EuclideousFillOwnFields`, Models.swift) into `EuclideousFillSet`; `EuclideousFillPlan`
   carries both. ONE deciding function: `euclideousFillOwner(bar:loop:armed1:armed2:)` (Derivations, `// MARK: - FILL TWO`) — lit in one row ⇒ that
@@ -105,6 +105,11 @@ Detail and history: the archive and the status log.
   tapped in the other row waits for the next region, unlighting the sounding fill's cell rejoins at once, and LAND follows the fill that played
   (`regionPlayed`). The controls edit a fill through `EuclidLine.fillProjected(_:)` / `fillEditing(_:_:)`; `fillCreate2()` makes fill 2 as a copy of
   fill 1 with no bars. Proofs: `FillTwoTests`, `FillTwoRouterTests`, `PortsStressTests.testFillTwo…`, alloc documents "FILL TWO" / "DRUM FILL TWO".
+  **The tab:** the roll row is FILL · the labels 1 and 2 · two rows of cells with one number strip between · LOOP — frames, hit areas, looks and spoken
+  strings are pure (`euclideousFillTabV2Layout`, `euclideousFillCellLook` / `ChipLook` / `LabelLook`, `FillTabV2.swift`), drawn by
+  `EuclideousFillTwoCellView` / `ChipView` / `LabelView`. A cell's picture is `euclideousFillRollBar(… as:)`: `.engine` for the bar's owner, `.plain` for an
+  unlit cell, `.fill(f)` at the NEXT cycle's bar for a waiting cell. Which fill a lane's tab edits is page view state (`fillEdit`, reset by
+  `FourfoldModel.loadEpoch`, which moves on a load and never on undo). Proofs: `FillTwoTabTests`, `FourfoldFillTwoUITests`.
   Findings and plan: `Docs/fill-two-findings.md`.
 - **FILL on DRUM lanes (FILL POOL, 2026-12-12).** A fill plays from the lane's pool — four slots and a LAND note, each a note and a side
   (DRUM | KIT) that decides its template, part and output (`fillPool…` / `fillLand…` on `EuclidLine`). ONE pick: `euclideousFillPoolPick`

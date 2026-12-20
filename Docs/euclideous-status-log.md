@@ -14626,3 +14626,56 @@ can create or light fill 2, so this landing is inaudible except for the two cras
 ## 2026-12-20 — SEQ MODE ferry: reviewed, reply written (docs only)
 
 Paul pasted the SEQ MODE ferry (a scrolling row list and a row inspector over the lanes, SCENES in the riff panel's place, per-row PLAY and output overrides, FROM). Saved verbatim as `Docs/ferry-seq-mode.md`; the reply for Claude desktop is `Docs/ferry-seq-mode-reply.md`. Nothing built. Found while reading the code: the switch D1 calls "the lane's PLAY" is the MIX panel's lane PLAY (`enabled`), not the lane cards' PLAY RIFF / PLAY STACK, which are scene fields; the consolidated ferry and the amendment 1 reply carry a correction. Six DECISIONs (D18–D23) are in `Docs/pending-tasks.md`.
+
+## 2026-12-20 — FILL TWO steps 4–6: the two-row roll, the 1 / 2 labels, the controls on the shown fill, VoiceOver (branch `feature/fill-two`)
+
+The ferry text is `Docs/ferry-fill-two.md`; findings `Docs/fill-two-findings.md`. This entry is also the ferry's §9 report.
+
+**Built (§3).** `euclideousFillTabV2Layout` now returns the narrow FILL tile (28), the two labels (22 × 29, at y 0 and y 40.5), row 1 and row 2 of
+cells (29 tall), the number strip's chips (y 30–39.5) and each cell's hit rect (row 1's from its top to the strip's centre, row 2's from there to its
+bottom). FILL + sp2 + labels = the 52 the FILL tile had, so the cells strip and LOOP did not move. Views: `EuclideousFillTwoCellView`,
+`EuclideousFillTwoChipView` (no hit testing, hidden from VoiceOver), `EuclideousFillTwoLabelView`. Looks are pure and pinned:
+`euclideousFillCellLook` / `CellTint` / `ChipLook` / `LabelLook`. A cell's picture: `euclideousFillRollBar(… as:)` — `.engine` when its fill owns the
+bar this cycle, `.plain` when unlit or FILL is off, `.fill(f)` for the NEXT cycle's bar when waiting (decision C). One pitch scale for both rows.
+
+**Built (§4, §1.5, §1.8).** `fillEdit` is page view state (four lanes), reset to 1 by a new `FourfoldModel.loadEpoch` that moves on a preset load and
+a replaced document — not on undo or redo. Every control row and the POOL pop-up's row labels read `lines[lane].fillProjected(fillEdit)` and write
+through `fillEditLane` / `fillEditStepLane` (`EuclidLine.fillEditing`); FILL, LOOP, the pop-up's note selectors and DRUM | KIT switches write the
+lane (shared). Creation is a new unrecorded funnel (`onEditUnrecorded`), called before the tap's own edit. Every cell tap is `editStep(…, true)`:
+its own undo step (decision B — this changes fill 1's row too: two quick taps used to undo together).
+
+**Built (§5).** Cells "Fill 1, bar 4, on[, current]" with the value "fill plays" / "waiting" / "skipped"; labels "Edit fill 1 / 2" (selected trait,
+value "in use"); the strip hidden; every per-fill control prefixed with the shown fill ("Fill 2 speed, times four", "Fill 1 drum 3, 38, D2").
+FILL, LOOP, the POOL button and the pop-up's shared note and source controls speak as before.
+
+**§9 report.** (1) Findings: `Docs/fill-two-findings.md`. (2) Frames: at every listed layout the roll row is 69.5 and nothing shrinks —
+`FillTwoTabTests` prints one FILLTWO-FRAMES line per layout and loop; cell widths at 4 / 8 / 16 bars: landscape reference 63.42 / 30.71 / 14.35,
+portrait reference 65 / 31.5 / 14.75, Pro 11 65.08 / 31.54 / 14.77 (portrait 67.5 / 32.75 / 15.38), Air 13 78.08 / 38.04 / 18.02 (portrait 91.25 /
+44.63 / 21.31), Pro 13 78.92 / 38.46 / 18.23 (portrait 92.25 / 45.13 / 21.56), Compact 87.25 / 42.63 / 20.31 and 150.5 / 74.25 / 36.13. §3.11's
+shrink: at the 52 minimum each row is 20.25 and the strip keeps 9.5 (pinned at heights 215, 196, 190, 160). (3) The loop cycle is
+`floor(bar / fillLoop)` from host beat 0 (`euclideousFillCycle`; the page's `cycleStart` is the same number × loop). CHANCE and SHUFFLE are seeded
+by lane and absolute bar only, unchanged; neither depends on which fill plays. (4) Prediction cost: 32 bar predictions (16 bars, two rows, the
+worst case) = 0.08 ms on the iMac; recomputed on a setting change and when the cycle moves, never per frame, on the main thread. (5) `fill2`
+travels: session and user presets (the lane's codec), factory presets (none sets it), scenes, the snapshot, undo, a new session (nil). No fill
+field is a host parameter. Lane copy / paste / compare do not exist. (6) Hidden, kept compiled: the single-row cell view
+(`EuclideousFillV2CellView`, `fillV2Cell`), the in-cell chip and progress helpers. Deleted: nothing. (7) Contradictions: the eleven in the
+findings. (8) Main's last commit before this landing: `6f23d311`.
+
+**Changed values a user can see beyond the second row:** the FILL button is 28 wide with its lamp above the word (6.5 pt); cells are half height
+with radius 3.5; the bar numbers moved out of the cells into the strip (6 pt); a melodic note row is at most 3 pt; a DRUM cell's note is at least
+1.25 pt (was 2).
+
+**Proofs.** Full suite 3,423 passed, 0 failed (one run, nothing else running). New: `FillTwoTabTests` 9 (frames at the references and at every
+listed layout, the shrink, the hit areas, the looks, each cell's picture against the engine, the cost, the spoken strings);
+`FillTabV2Tests` / `FillPoolTabTests` updated for the narrow FILL tile and the half-height notes area. UI, the real app in the simulator:
+`FourfoldFillTwoUITests` 3 — bar taps in either row, one undo step each (two quick taps = two steps), the first row 2 tap = one step, undo and
+redo, "fill plays" against "waiting" on a shared bar, the labels switching every control and back, fill 2 keeping what it was created with, the
+tab back on fill 1 after a preset load; a DRUM lane's lit drums and LAND per fill with the pop-up; the tab playing in portrait — on the iPad Pro
+11-inch (M5), the iPad Pro 13-inch (M5) and the iPad mini (6th generation). `FourfoldStackBudgetTests`, both `FourfoldMonkeyTests` and
+`FourfoldGuideScreenshotTests.testDrumTour` passed on the mini and the 13-inch; `FourfoldScreenshotTests.testTheDrumFillTabAndThePoolPopup` on the
+11-inch. Seen by eye in three simulator screenshots (dark): stopped, a DRUM lane playing, a MELODIC lane playing.
+**One failure, not the app's:** on the mini the first run of `testTheTabPlayingInPortrait` lost the app; the crash report is in the simulator's
+test-automation thread inside the system logger ("client quarantined due to high logging volume"), no Fourfold frame in it. Re-run on the mini
+it passed, and the app's own log for that run holds no runtime issue (it is XCTest's element-query logging and CoreAnimation simulator noise).
+**Not re-run for this slice:** golden and the allocation audit — no file on the render path changed since they passed for steps 2–3
+(`FillPreview.swift`, `FillTabV2.swift` and `FillPoolUI.swift` are display-side). Light mode and VoiceOver by ear were not checked.
