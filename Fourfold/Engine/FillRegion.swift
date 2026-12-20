@@ -26,6 +26,7 @@ struct EuclideousFillRegion: Equatable {
     var roll = 0                 // FILL TAB §2.5 0…4
     var breakOn = false
     var land = false             // FILL TAB §2.6
+    var fill = 1                 // FILL TWO §2.2: which of the lane's two fills plays this region (1 or 2)
     var fillDrums: EuclideousFillDrumSet = [.main]   // FILL · DRUMS §1.1: the lit drums (DRUM lanes only); MELODIC/KIT ⇒ unused
     var fillDrumOrder: EuclideousFillDrumOrder = .run   // §1.1: how the fill moves between the lit drums
     var poolLit: UInt8 = 0x0F    // FILL POOL §2.1: bit s set ⇒ pool slot s is lit (DRUM lanes; never 0). `fillDrums` above is no longer read.
@@ -40,13 +41,11 @@ struct EuclideousFillRegion: Equatable {
 /// (LENGTH BAR, ×4, a 1/32 lane) is 32 steps × 4 = 128, so 128 is the bound.
 let euclideousFillReverseCap = 128
 
-/// §2 — a lane's fill settings resolved into a self-contained, allocation-free value the Router (via `iterateTicks`)
-/// and the display mirrors carry, so the pictures and the sound agree. `region(bar:)` gives the §2.1 region of any bar.
-struct EuclideousFillPlan: Equatable {
-    var active = false            // = line.usesFill (FILL on, a bar lit, non-neutral)
+/// FILL TWO §1.2 — ONE fill's settings, resolved to a fixed-size value (no arrays: its bars are a bit mask, its lit pool slots four bits). Built in place from
+/// the lane (fill 1) or from `EuclideousFill2` (fill 2) by the same resolvers, on the render thread without allocating.
+struct EuclideousFillSet: Equatable {
     var armed: UInt16 = 0         // FILL TAB §1.1: bit n = bar (n mod loop) lit (16 bars)
-    var loop = 8                  // FILL TAB §1.1 the loop length (4/8/16)
-    var lane = 0
+    var neutral = false           // FILL TWO §2.8: this fill's settings do nothing (for the plan's lane kind) ⇒ its bars play as no fill
     var m = 1.0                   // SPEED
     var lengthFraction = 0.5      // LENGTH L
     var curve: EuclideousFillCurve = .steady
@@ -55,43 +54,141 @@ struct EuclideousFillPlan: Equatable {
     var hits: EuclideousFillHits = .keep
     var notes: EuclideousFillNotes = .riff     // FILL TAB V2 §2.3
     var ranks = 0, swell = 0, roll = 0, breakOn = false, land = false, chance = 100
-    var fillDrums: EuclideousFillDrumSet = [.main]   // FILL · DRUMS §1.1 (DRUM lanes)
-    var fillDrumOrder: EuclideousFillDrumOrder = .run
+    var fillDrumOrder: EuclideousFillDrumOrder = .run   // FILL · DRUMS §1.1 (DRUM lanes)
     var poolLit: UInt8 = 0x0F     // FILL POOL §2.1 the lit pool slots (DRUM lanes)
+    init() {}
+    /// Reads the stored arrays in place — no allocation on the render thread. A DRUM lane's steps always run forward (FILL POOL §2).
+    init<F: EuclideousFillOwnFields>(_ f: F, isDrum: Bool) {
+        if let bars = f.fillBars { for i in 0..<min(16, bars.count) where bars[i] { armed |= (1 << UInt16(i)) } }
+        neutral = isDrum ? f.fillDrumNeutral : f.fillNeutral
+        m = f.fillSpeedMultiplier; lengthFraction = f.fillLengthFraction
+        curve = f.fillCurveResolved; order = isDrum ? .fwd : f.fillOrderResolved; shape = f.fillShapeResolved; hits = f.fillHitsResolved; notes = f.fillNotesResolved
+        ranks = f.fillRanksResolved; swell = f.fillSwellResolved; roll = f.fillRollResolved; breakOn = f.fillBreakResolved; land = f.fillLandResolved; chance = f.fillChanceResolved
+        fillDrumOrder = f.fillDrumOrderResolved; poolLit = f.fillPoolLitBits
+    }
+    /// Does this fill do anything at all — a bar lit and settings that are not neutral?
+    var runs: Bool { armed != 0 && !neutral }
+}
+
+/// §2 — a lane's fill settings resolved into a self-contained, allocation-free value the Router (via `iterateTicks`)
+/// and the display mirrors carry, so the pictures and the sound agree. `region(bar:)` gives the §2.1 region of any bar.
+/// FILL TWO (2026-12-20): the plan carries BOTH fills (`one`, `two`); `owner(bar:)` says whose bar it is (§2.2) and `region(bar:)` is that fill's region.
+/// A lane with no second fill has `two.armed == 0`, so every bar is fill 1's or nobody's — exactly the plan as it was.
+struct EuclideousFillPlan: Equatable {
+    var active = false            // FILL on, and at least one of the two fills has a bar lit and non-neutral settings
+    var one = EuclideousFillSet() // fill 1 — the lane's built fields
+    var two = EuclideousFillSet() // fill 2 — `EuclidLine.fill2` (FILL TWO §1.3); never armed while that is nil
+    var loop = 8                  // FILL TAB §1.1 the loop length (4/8/16), shared
+    var lane = 0
+    var fillDrums: EuclideousFillDrumSet = [.main]   // FILL · DRUMS §1.1 (DRUM lanes) — no longer read
     var isDrum = false            // FILL POOL: a DRUM lane's plan — its step order is always forward (§2), and LAND neither forces nor boosts the lane's own drum (§2.6, Paul 2026-12-12)
     var originBeat = 0.0          // the lane's rhythm restart origin (host beats)
     var beatsPerBar = 4.0
     var sub = 0.25                // the lane step length (host beats)
+    // Fill 1's settings under the names the plan always had (the step flash, the roll's skip test and the tests read and write these).
+    var armed: UInt16 { get { one.armed } set { one.armed = newValue } }
+    var m: Double { get { one.m } set { one.m = newValue } }
+    var lengthFraction: Double { get { one.lengthFraction } set { one.lengthFraction = newValue } }
+    var curve: EuclideousFillCurve { get { one.curve } set { one.curve = newValue } }
+    var order: EuclideousFillOrder { get { one.order } set { one.order = newValue } }
+    var shape: EuclideousFillShape { get { one.shape } set { one.shape = newValue } }
+    var hits: EuclideousFillHits { get { one.hits } set { one.hits = newValue } }
+    var notes: EuclideousFillNotes { get { one.notes } set { one.notes = newValue } }
+    var ranks: Int { get { one.ranks } set { one.ranks = newValue } }
+    var swell: Int { get { one.swell } set { one.swell = newValue } }
+    var roll: Int { get { one.roll } set { one.roll = newValue } }
+    var breakOn: Bool { get { one.breakOn } set { one.breakOn = newValue } }
+    var land: Bool { get { one.land } set { one.land = newValue } }
+    var chance: Int { get { one.chance } set { one.chance = newValue } }
+    var fillDrumOrder: EuclideousFillDrumOrder { get { one.fillDrumOrder } set { one.fillDrumOrder = newValue } }
+    var poolLit: UInt8 { get { one.poolLit } set { one.poolLit = newValue } }
     init() {}
     /// FILL · DRUMS §1.4: `isDrum` selects the drum-neutral gate (`fillRuns`) — a drum lane with HITS KEEP + ≥2 drums is melodically
     /// neutral but still fills, so `usesFill` alone would never arm it. MELODIC callers omit it ⇒ `fillRuns(false) == usesFill`, byte-identical.
     init(line: EuclidLine, lane: Int = 0, originBeat: Double, beatsPerBar: Double, sub: Double, isDrum: Bool = false) {
         guard line.fillRuns(isDrum: isDrum) else { return }
         active = true; self.lane = lane; loop = line.fillLoopResolved
-        if let bars = line.fillBars { for i in 0..<min(16, bars.count) where bars[i] { armed |= (1 << UInt16(i)) } }   // read in place — no allocation on the render thread
-        m = line.fillSpeedMultiplier; lengthFraction = line.fillLengthFraction
-        curve = line.fillCurveResolved; order = line.fillOrderResolved; shape = line.fillShapeResolved; hits = line.fillHitsResolved; notes = line.fillNotesResolved
-        ranks = line.fillRanksResolved; swell = line.fillSwellResolved; roll = line.fillRollResolved; breakOn = line.fillBreakResolved; land = line.fillLandResolved; chance = line.fillChanceResolved
-        fillDrums = line.fillDrumsResolved; fillDrumOrder = line.fillDrumOrderResolved   // FILL · DRUMS §1.1 (read on a DRUM lane; inert on MELODIC/KIT)
+        one = EuclideousFillSet(line, isDrum: isDrum)   // the bars and the lit bits are read in place — no allocation on the render thread
+        if let f2 = line.fill2 { two = EuclideousFillSet(f2, isDrum: isDrum) }
+        fillDrums = line.fillDrumsResolved   // FILL · DRUMS §1.1 (carried, no longer read)
         // FILL POOL (2026-12-12) §2: a DRUM lane fills from its pool. The melodic ORDER is a control a DRUM lane can't see, so its steps always run
-        // forward ("i = k the forward step") — a REV / BOUNCE stored before the lane became DRUM no longer remaps them. The lit bits are read in place (no allocation).
-        self.isDrum = isDrum; poolLit = line.fillPoolLitBits
-        if isDrum { order = .fwd }
+        // forward ("i = k the forward step") — a REV / BOUNCE stored before the lane became DRUM no longer remaps them (`EuclideousFillSet.init`).
+        self.isDrum = isDrum
         self.originBeat = originBeat; self.beatsPerBar = beatsPerBar; self.sub = sub
     }
-    /// §2.1/§2.7 — the fill region of (0-based) bar `n`, or nil if the lane does not fill it (unarmed, or the CHANCE draw skipped it — a skipped bar plays exactly as no fill, §2.7).
-    func region(bar n: Int) -> EuclideousFillRegion? {
-        guard active, beatsPerBar > 0, (armed >> UInt16(((n % loop) + loop) % loop)) & 1 != 0 else { return nil }
-        guard euclideousFillChancePlays(lane: lane, bar: n, chance: chance) else { return nil }
+    /// FILL TWO §2.2 — whose bar (0-based) `n` is: 0 nobody's · 1 · 2. Lit bits and the loop cycle only — no counter, no history, no dice. (Whether that fill then
+    /// PLAYS is `region`'s business: its CHANCE draw and its neutral test.)
+    func owner(bar n: Int) -> Int { euclideousFillOwner(bar: n, loop: loop, armed1: one.armed, armed2: two.armed) }
+    /// Is bar `n` lit in fill `f`'s row?
+    func lit(_ f: Int, bar n: Int) -> Bool { ((f == 2 ? two.armed : (f == 1 ? one.armed : 0)) >> UInt16(((n % loop) + loop) % loop)) & 1 != 0 }
+    /// §2.1/§2.7 — the fill region of (0-based) bar `n`, or nil if the lane does not fill it (unarmed, neutral, or the CHANCE draw skipped it — a skipped bar plays exactly as no fill, §2.7).
+    func region(bar n: Int) -> EuclideousFillRegion? { region(bar: n, fill: owner(bar: n)) }
+    /// The region of bar `n` played by fill `f` — nil unless `f`'s own cell is lit there, its settings are not neutral (FILL TWO §2.8) and its CHANCE draw plays
+    /// (§2.4: drawn once, for this fill, at its value, with the seed as built; `chancePasses` takes the draw as passed — the roll's waiting cell, §3.6).
+    func region(bar n: Int, fill f: Int, chancePasses: Bool = false) -> EuclideousFillRegion? {
+        guard active, beatsPerBar > 0, f == 1 || f == 2, lit(f, bar: n) else { return nil }
+        let s = f == 2 ? two : one
+        guard !s.neutral else { return nil }
+        guard chancePasses || euclideousFillChancePlays(lane: lane, bar: n, chance: s.chance) else { return nil }
         var r = EuclideousFillRegion()
-        r.barIndex = n; r.lane = lane; r.m = m
-        r.D = lengthFraction * beatsPerBar; r.E = Double(n + 1) * beatsPerBar; r.F = r.E - r.D
-        r.curve = curve; r.order = order; r.shape = shape; r.hits = hits; r.notes = notes
-        r.ranks = ranks; r.swell = swell; r.roll = roll; r.breakOn = breakOn; r.land = land
-        r.fillDrums = fillDrums; r.fillDrumOrder = fillDrumOrder   // FILL · DRUMS §1.1
-        r.poolLit = poolLit   // FILL POOL §2.1
+        r.barIndex = n; r.lane = lane; r.m = s.m; r.fill = f
+        r.D = s.lengthFraction * beatsPerBar; r.E = Double(n + 1) * beatsPerBar; r.F = r.E - r.D
+        r.curve = s.curve; r.order = s.order; r.shape = s.shape; r.hits = s.hits; r.notes = s.notes
+        r.ranks = s.ranks; r.swell = s.swell; r.roll = s.roll; r.breakOn = s.breakOn; r.land = s.land
+        r.fillDrums = fillDrums; r.fillDrumOrder = s.fillDrumOrder   // FILL · DRUMS §1.1
+        r.poolLit = s.poolLit   // FILL POOL §2.1
         return r
     }
+    /// Is bar `n` lit for its owner but skipped by that fill's CHANCE draw (the roll's dashed cell)?
+    func chanceSkips(bar n: Int) -> Bool {
+        let f = owner(bar: n)
+        guard active, f != 0 else { return false }
+        let s = f == 2 ? two : one
+        return !s.neutral && !euclideousFillChancePlays(lane: lane, bar: n, chance: s.chance)
+    }
+
+    /// FILL TWO §2.7 (Paul 2026-12-20, decision A) — the region of bar `n` AS THE ENGINE PLAYS IT at host beat `beat`, with the engine's memory of which fill
+    /// owns the bar now sounding. Until a bar's region begins the answer is the pure one. From the moment the owner's region begins, that fill keeps the bar:
+    /// lighting or unlighting the OTHER row's cell changes nothing until the next region, and unlighting the owner's own cell (or its going neutral) rejoins
+    /// at once — the other fill never takes over mid-region. An edit to the owner's SETTINGS is heard at once, as it always was.
+    func region(bar n: Int, at beat: Double, latch: inout EuclideousFillOwnerLatch) -> EuclideousFillRegion? {
+        var e = latch.entry(for: n)
+        defer { latch.store(e) }
+        if e.owner == 0 { return nil }
+        if e.owner > 0 {
+            let o = Int(e.owner)
+            if active, lit(o, bar: n) { return region(bar: n, fill: o) }
+            e.owner = 0; return nil
+        }
+        let p = owner(bar: n)
+        guard active, p != 0 else { return nil }
+        let F = (Double(n + 1) - (p == 2 ? two : one).lengthFraction) * beatsPerBar
+        if beat >= F - 1e-9 { e.owner = Int8(p) }   // the region has begun (played, skipped by CHANCE or neutral alike): the bar's fill is settled
+        return region(bar: n, fill: p)
+    }
+    /// §2.6 — the region bar `n` was played with, for LAND on the bar after it: the remembered owner's when the engine remembers that bar, else the pure one.
+    func regionPlayed(bar n: Int, latch: EuclideousFillOwnerLatch) -> EuclideousFillRegion? {
+        guard let o = latch.owner(of: n), o >= 0 else { return region(bar: n) }
+        return o == 0 ? nil : region(bar: n, fill: Int(o))
+    }
+}
+
+/// FILL TWO §2.7 — the engine's memory of which fill owns a bar, per lane: the bar in flight and the one before it (a window that crosses a bar line, or a
+/// lock-split window walked twice, asks about both). Fixed-size, render-thread state; reset at a transport edge. `owner`: −1 not settled yet · 0 no fill for
+/// the rest of the bar (its owner's cell was unlit) · 1 / 2 that fill. A sanctioned exception to "derived, never accumulated" (Paul 2026-12-20), like the FLAT latch.
+struct EuclideousFillOwnerLatch: Equatable {
+    struct Entry: Equatable { var bar = Int.min; var owner: Int8 = -1 }
+    var a = Entry(), b = Entry()   // `b` is the newer
+    mutating func reset() { a = Entry(); b = Entry() }
+    /// The entry for `bar`, made (unsettled) if the bar is new — the older of the two remembered bars makes room.
+    mutating func entry(for bar: Int) -> Entry {
+        if b.bar == bar { return b }
+        if a.bar == bar { return a }
+        a = b; b = Entry(bar: bar, owner: -1)
+        return b
+    }
+    mutating func store(_ e: Entry) { if b.bar == e.bar { b = e } else if a.bar == e.bar { a = e } }
+    func owner(of bar: Int) -> Int8? { b.bar == bar ? b.owner : (a.bar == bar ? a.owner : nil) }
 }
 
 /// FILL TAB §2.7 — does the (lane, bar) CHANCE draw play the region? 100 % always plays; else a deterministic splitmix draw of (lane, bar) < chance. A pure function of (lane, bar), so a located bar decides the same as playing through.

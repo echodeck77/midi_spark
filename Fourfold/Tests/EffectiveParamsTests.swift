@@ -864,6 +864,13 @@ final class EffectiveParamsTests: XCTestCase {
         l.riffNudge = 6; l.stackNudge = -4   // MIX DRUMS (ferry 2026-12-03): the per-part NUDGE
         l.fillDrums = [.main, .second, .third]; l.fillDrumOrder = .gaps; l.fillThird = 51   // FILL · DRUMS (ferry 2026-12-04): the lit drums, the drum-move order and the fill-only third note
         l.fillPool = [60, 55, 52, 47]; l.fillPoolSource = [.drum, .kit, .kit, .drum]; l.fillPoolLit = [true, false, true, true]; l.fillLandNote = 57; l.fillLandSource = .drum   // FILL POOL (ferry 2026-12-12): the pool's notes, sides and lit flags, and the LAND note + side
+        // FILL TWO (ferry 2026-12-19): the second fill — every field of the block set, so its own decoder is exercised
+        var two = EuclideousFill2()
+        two.fillBars = (0..<16).map { $0 % 5 == 0 }; two.fillSpeed = 0; two.fillLength = 1; two.fillCurve = .rush; two.fillOrder = .stutter; two.fillHits = .keep; two.fillNotes = .oct
+        two.fillRanks = 6; two.fillShape = .arch; two.fillSwell = -3; two.fillRoll = 1; two.fillChance = 25; two.fillBreak = true; two.fillLand = false
+        two.fillDrumOrder = .shuffle; two.fillPoolLit = [false, true, true, false]
+        for c in Mirror(reflecting: two).children { if "\(c.value)" == "nil" { XCTFail("fill2.\(c.label ?? "?") is not populated in this round-trip test — add it") } }
+        l.fill2 = two
         l.drumRiffIn = false; l.drumRiffEvery = .bar; l.drumRungLo = 2; l.drumRungHi = 7; l.swapRungLo = 1; l.swapRungHi = 5   // DRUM RIFF (ferry 2026-12-05): the IN flag, EVERY and the two rung ranges. AMD 1 §1.2: lo≤hi always (the flip is now FLIP NOTES); a stored lo>hi decodes swapped (tested in DrumRiffTests.testDecodeFlippedRange), so this round-trip test keeps lo≤hi
         l.drumPool = [60, 61, 62, 63, 64, 65, 66, 67]; l.drumPoolLit = [true, false, true, false, false, false, false, false]   // DRUM POOL (ferry 2026-12-05): the 8-drum pool + lit flags
         l.kitMax = 3; l.kitLitOrder = [3, 1]   // KIT GRID PLAY (2026-12-12): MAX + the lit order

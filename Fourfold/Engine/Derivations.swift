@@ -15744,6 +15744,24 @@ func euclideousVelGateTileGeometry(width: CGFloat, height: CGFloat) -> Euclideou
     return EuclideousVelGateTileGeometry(sx: width / r.gridW, sy: height / r.halfH, ref: r)
 }
 
+// MARK: - FILL TWO (ferry, Paul 2026-12-19) §2 — the loop cycle, and whose bar it is
+
+/// FILL TWO §2.1 — the index of the loop cycle that holds (0-based) host bar `n`, counted from the host's first bar in steps of `loop` bars. Floored, so a
+/// pre-roll bar (n < 0) is cycle −1, not 0. The roll's `cycleStart` is `cycle × loop`.
+func euclideousFillCycle(bar n: Int, loop: Int) -> Int {
+    let l = max(1, loop)
+    return n >= 0 ? n / l : -((-n + l - 1) / l)
+}
+/// FILL TWO §2.2 — whose bar it is: 0 lit in neither row · the one fill it is lit for, every cycle · lit in both: fill 1 when the cycle is even, fill 2 when it is
+/// odd. Nothing else decides it — a pure function of the host bar, so a located bar answers as a played-through one. `armed1` / `armed2`: bit i = bar i of the loop lit.
+func euclideousFillOwner(bar n: Int, loop: Int, armed1: UInt16, armed2: UInt16) -> Int {
+    let l = max(1, loop)
+    let i = UInt16(((n % l) + l) % l)
+    let first = (armed1 >> i) & 1 != 0, second = (armed2 >> i) & 1 != 0
+    if first && second { return euclideousFillCycle(bar: n, loop: l) & 1 == 0 ? 1 : 2 }
+    return first ? 1 : (second ? 2 : 0)
+}
+
 // MARK: - FILL POOL (ferry, Paul 2026-12-12; `Docs/ferry-fill-pool.md`) — the pure functions the Router, the bar cells' prediction, the tab and the pop-up share
 //
 // On a DRUM lane a fill plays from its own POOL of four slots (a note, a side — DRUM or KIT — and on/off) plus a LAND note with its own side.

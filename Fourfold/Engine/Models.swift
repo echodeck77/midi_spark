@@ -263,7 +263,7 @@ enum EuclideousHoldLatchMode: String, Codable, CaseIterable { case hold = "HOLD"
 /// identical: `useRiff == true` ⇒ `.riff`, else `.note`) — see `EuclidLine.melodyModeResolved` below.
 enum EuclideousMelodyMode: String, Codable, CaseIterable { case note, riff }
 
-struct EuclidLine: Codable, Equatable {
+struct EuclidLine: Codable, Equatable, EuclideousFillOwnFields {
     var target: Int = 0      // 0 = ALL (honours PICK) · 1–8 = strike that pool rank (silent if the chord lacks it)
     var pulses: Int = 1      // K hits (Paul 2026-10-02: a fresh lane defaults to 1 of 8)
     var steps: Int = 8       // N steps (per-line ⇒ polyrhythm)
@@ -1118,6 +1118,12 @@ struct EuclidLine: Codable, Equatable {
     // kit ranks (1…8) in the order they were lit, oldest first; nil ⇒ the lit ranks low to high (§3.6). Read through `kitLitOrderResolved(lit:)`.
     var kitMax: UInt8? = nil
     var kitLitOrder: [UInt8]? = nil
+    // FILL TWO §1.3 (ferry, Paul 2026-12-19) — additive-Optional, saved, declared LAST (decoded by hand below; threaded in the SnapshotBuilder literal). The lane's SECOND fill: one block holding
+    // a second copy of every per-fill field (§1.2). nil ⇒ fill 2 does not exist yet: it has no bars and plays nothing, so every older session, preset and new lane sounds as before (§1.4).
+    // Fill 1 IS the built fields above, untouched. Created by `fillCreate2()` (§1.5). NOT a lane-lock field, not a host parameter.
+    var fill2: EuclideousFill2? = nil
+    /// The retired `fillReverse`, as the shared ORDER resolver reads it (fill 2 never has one).
+    var fillReverseLegacy: Bool? { fillReverse }
     var drumTemplateResolvedOwn: String { drumTemplate ?? euclideousDrumTemplateAllNotes }   // DRUM KIT TAB §1.2: nil ⇒ ALL NOTES (was GENERAL MIDI)
     var drumKitTemplateResolvedOwn: String { drumKitTemplate ?? euclideousDrumTemplateAllNotes }
     // A pool edited before this ferry (drumPool stored, flag absent) counts as set up, so it is never silently replaced by a leader's kit.
@@ -1127,7 +1133,6 @@ struct EuclidLine: Codable, Equatable {
     var stackNudgeResolved: Int { max(-20, min(20, stackNudge ?? 0)) }
     // FILL · DRUMS resolvers (§1.1/§1.2).
     var fillDrumsResolved: EuclideousFillDrumSet { let d = fillDrums ?? [.main]; return d.isEmpty ? [.main] : d }   // §1.2 never empty
-    var fillDrumOrderResolved: EuclideousFillDrumOrder { fillDrumOrder ?? .run }
     var fillThirdResolved: UInt8 { min(127, fillThird ?? 49) }
     // FILL POOL resolvers (§1.1/§1.2). The array forms allocate (main thread: the tab, the pop-up, SnapshotBuilder, the prediction); the
     // `…Bits` forms read the stored arrays in place (no allocation) — what `EuclideousFillPlan` reads on the render thread.
@@ -1141,14 +1146,6 @@ struct EuclidLine: Codable, Equatable {
     /// True while the pool's notes follow the kit (no note was ever set by hand, or every slot was set back to what the kit gives).
     var fillPoolFollowsKit: Bool { fillPool == nil }
     var fillPoolSourceResolved: [EuclideousFillSource] { (0..<4).map { i in fillPoolSource.flatMap { i < $0.count ? $0[i] : nil } ?? .kit } }
-    var fillPoolLitResolved: [Bool] { let b = fillPoolLitBits; return (0..<4).map { b & (UInt8(1) << UInt8($0)) != 0 } }
-    /// Bit s set ⇒ slot s (0…3) is lit. Never 0: nil, a short array's missing entries and an all-false array read lit (§1.2).
-    var fillPoolLitBits: UInt8 {
-        guard let l = fillPoolLit else { return 0x0F }
-        var m: UInt8 = 0
-        for i in 0..<4 where i >= l.count || l[i] { m |= UInt8(1) << UInt8(i) }
-        return m == 0 ? 0x0F : m
-    }
     /// Bit s set ⇒ slot s plays through the KIT side (the default); clear ⇒ the DRUM side.
     var fillPoolKitBits: UInt8 {
         guard let src = fillPoolSource else { return 0x0F }
@@ -1249,10 +1246,15 @@ struct EuclidLine: Codable, Equatable {
     /// FILL POOL §1.4 (replaces FILL · DRUMS §1.4) — a DRUM lane's neutral fill (⇒ `fillRuns` false ⇒ no fill region): ORDER GAPS and HITS KEEP
     /// (the lane's own drum on its own hits — what it plays anyway), with V2's other neutral values (SPEED ×1, STEADY, SWELL 0, ROLL 0, no BREAK)
     /// and LAND off. The pool's fields aren't part of it; the melodic ORDER/NOTES/RANKS are ignored on a DRUM lane.
-    var fillDrumNeutral: Bool { fillSpeedMultiplier == 1 && fillCurveResolved == .steady && fillDrumOrderResolved == .gaps && fillSwellResolved == 0 && fillHitsResolved == .keep && fillRollResolved == 0 && !fillBreakResolved && !fillLandResolved }
     /// §1.4/§1.5 — drum-aware `usesFill`: a DRUM lane uses the drum-neutral, a MELODIC/KIT lane the melodic `fillNeutral`. The engine
     /// passes `isDrum` (from the kit snap) because the snapshot's EuclidLine does not carry `laneMode`.
-    func fillRuns(isDrum: Bool) -> Bool { fillOnResolved && fillAnyBarLit && !(isDrum ? fillDrumNeutral : fillNeutral) }
+    /// FILL TWO §2.2/§2.8: either fill counts — fill 2 (when it exists) by the same test on its own bars and settings. No second fill ⇒ exactly the test as it was.
+    func fillRuns(isDrum: Bool) -> Bool {
+        guard fillOnResolved else { return false }
+        if fillAnyBarLit && !(isDrum ? fillDrumNeutral : fillNeutral) { return true }
+        if let f2 = fill2 { return f2.fillAnyBarLit && !(isDrum ? f2.fillDrumNeutral : f2.fillNeutral) }
+        return false
+    }
     var drumPadXParamResolved: DrumPadX { drumPadXParam ?? .rate }
     var drumPadYParamResolved: DrumPadY { drumPadYParam ?? .intensity }
     var drumChanceResolved: Int { max(0, min(100, drumChance ?? 100)) }
@@ -1270,15 +1272,6 @@ struct EuclidLine: Codable, Equatable {
     var euclidFromOffsetResolved: Int { max(0, euclidFromOffset ?? 0) }
     // FILL TAB resolvers (§1.1 defaults; a malformed stored value folds to the default).
     var fillLoopResolved: Int { let v = Int(fillLoop ?? 8); return (v == 4 || v == 8 || v == 16) ? v : 8 }
-    var fillCurveResolved: EuclideousFillCurve { fillCurve ?? .steady }
-    /// §1.1: ORDER replaces REVERSE — a stored fillReverse == true decodes as REV, false / missing as FWD (fillReverse is no longer written).
-    var fillOrderResolved: EuclideousFillOrder { if let o = fillOrder { return o }; return (fillReverse == true) ? .rev : .fwd }
-    var fillShapeResolved: EuclideousFillShape { let s = fillShape ?? .climb; return s == .shift ? .climb : s }   // FILL TAB V2 §1.4: a stored SHIFT decodes (and plays) as CLIMB
-    var fillHitsResolved: EuclideousFillHits { fillHits ?? .all }   // FILL TAB V2 / AMEND 1 default: ALL (was KEEP)
-    var fillRollResolved: Int { max(0, min(4, Int(fillRoll ?? 0))) }
-    var fillChanceResolved: Int { let v = Int(fillChance ?? 100); return (v == 25 || v == 50 || v == 75 || v == 100) ? v : 100 }
-    var fillLandResolved: Bool { fillLand ?? false }
-    var fillNotesResolved: EuclideousFillNotes { fillNotes ?? .riff }   // FILL TAB V2 §1.3
     // ALT resolvers (§1.1/§1.3 defaults; a malformed stored value folds to the default).
     var altUnitResolved: EuclideousAltUnit { altUnit ?? .hit }
     var altMainCountResolved: Int { max(1, min(16, Int(altMainCount ?? 3))) }
@@ -1295,26 +1288,9 @@ struct EuclidLine: Codable, Equatable {
     var usesRateOverride: Bool { !rateFreeResolved && (rateBars?.contains { $0 >= 1 && $0 <= 4 } ?? false) }
     // FILL resolvers (§1.1/§1.2 defaults; a malformed stored value folds to the default).
     var fillOnResolved: Bool { fillOn ?? true }
-    /// The UI's 16-entry view (§1.1: widened from 8 — an 8-entry stored array decodes into the first 8, the rest off). The render path never calls this (it would allocate; see `usesFill` / `fillArmed` / `EuclideousFillPlan`).
-    var fillBarsResolved: [Bool] { guard let b = fillBars, !b.isEmpty else { return [Bool](repeating: false, count: 16) }; if b.count >= 16 { return Array(b.prefix(16)) }; return b + [Bool](repeating: false, count: 16 - b.count) }
-    /// Is ANY bar lit? Reads the stored array in place — no allocation (the render path's test).
-    var fillAnyBarLit: Bool { fillBars?.contains(true) ?? false }
-    var fillSpeedResolved: Int { let v = Int(fillSpeed ?? 1); return (0...4).contains(v) ? v : 1 }   // FILL TAB V2 / AMEND 1 default: ×1 (was ×2)
-    var fillSpeedMultiplier: Double {   // §1.1 m — a switch, NOT an array literal (which would heap-allocate on the render thread)
-        switch fillSpeedResolved { case 0: return 0.5; case 2: return 1.5; case 3: return 2; case 4: return 4; default: return 1 }
-    }
-    var fillLengthResolved: Int { let v = Int(fillLength ?? 0); return (0...2).contains(v) ? v : 0 }   // default BAR (whole bar) — Paul 2026-11-21 (was ½)
-    var fillLengthFraction: Double {    // §1.1 L (BAR · ½ · ¼)
-        switch fillLengthResolved { case 0: return 1; case 2: return 0.25; default: return 0.5 }
-    }
     var fillReverseResolved: Bool { fillReverse ?? false }
-    var fillRanksResolved: Int { max(-7, min(7, Int(fillRanks ?? 0))) }
-    var fillSwellResolved: Int { max(-3, min(3, Int(fillSwell ?? 0))) }
-    var fillBreakResolved: Bool { fillBreak ?? false }
-    /// §1.4: a neutral fill does nothing — ×1 STEADY, FWD, RANKS 0, SWELL 0, KEEP, ROLL 0, no BREAK, no LAND — whatever LENGTH, SHAPE and CHANCE are (SHAPE of a 0 climb is 0; a CHANCE play-or-skip of a neutral fill is no fill either way).
-    var fillNeutral: Bool { fillSpeedMultiplier == 1 && fillCurveResolved == .steady && fillOrderResolved == .fwd && fillRanksResolved == 0 && fillSwellResolved == 0 && fillHitsResolved == .keep && fillNotesResolved == .riff && fillRollResolved == 0 && !fillBreakResolved && !fillLandResolved }   // FILL TAB V2 §1.6 adds NOTES RIFF
     /// §1.4/§1.5: the lane uses the fill path only when FILL is on, at least one bar is lit, and the settings are not neutral — so a default / neutral / unlit lane is byte-identical to today. Allocation-free (render-thread safe).
-    var usesFill: Bool { fillOnResolved && fillAnyBarLit && !fillNeutral }
+    var usesFill: Bool { fillRuns(isDrum: false) }   // FILL TWO: either fill (see `fillRuns`)
     /// §1.1/§1.4: is the fill armed on (0-based, host-bar-1 = bar 0) bar n? `bar n uses fillBars[n mod fillLoop]`. Reads the stored array in place — no allocation (an 8-entry stored array answers false for bars 8…15).
     func fillArmed(bar n: Int) -> Bool { guard fillOnResolved, let b = fillBars, !b.isEmpty else { return false }; let loop = fillLoopResolved; let i = ((n % loop) + loop) % loop; return i < b.count ? b[i] : false }
     var answerRhythmOnResolved: Bool { answerRhythmOn ?? false }
@@ -1712,6 +1688,166 @@ struct EuclidLine: Codable, Equatable {
 // most actively-developed struct in this codebase (gained 9+ fields in the last few days alone); this closes
 // the gap the same way Cell/Machine/OnConfig/etc. already are, so the NEXT field added here — even a careless
 // non-Optional one — can never regress to a whole-session factory reset.
+
+// MARK: - FILL TWO (ferry, Paul 2026-12-19) — the model (§1)
+
+/// FILL TWO §1.2 — the fields ONE fill owns: its bars and its settings (and, on a DRUM lane, its ORDER and which pool slots are lit). The lane itself is fill 1
+/// (its built `fill…` fields, untouched); `EuclideousFill2` is fill 2. The resolvers live in the extension below, so both fills default and clamp by the SAME
+/// code — they were `EuclidLine`'s own, moved here verbatim. Shared by both fills and NOT here: `fillOn`, `fillLoop`, the pool's notes and sides, the LAND note and side (§1.1).
+protocol EuclideousFillOwnFields {
+    var fillBars: [Bool]? { get }
+    var fillSpeed: UInt8? { get }
+    var fillLength: UInt8? { get }
+    var fillCurve: EuclideousFillCurve? { get }
+    var fillOrder: EuclideousFillOrder? { get }
+    var fillHits: EuclideousFillHits? { get }
+    var fillNotes: EuclideousFillNotes? { get }
+    var fillRanks: Int8? { get }
+    var fillShape: EuclideousFillShape? { get }
+    var fillSwell: Int8? { get }
+    var fillRoll: UInt8? { get }
+    var fillChance: UInt8? { get }
+    var fillBreak: Bool? { get }
+    var fillLand: Bool? { get }
+    var fillDrumOrder: EuclideousFillDrumOrder? { get }
+    var fillPoolLit: [Bool]? { get }
+    /// The retired REVERSE switch (a lane saved before ORDER existed); fill 2 has none.
+    var fillReverseLegacy: Bool? { get }
+}
+extension EuclideousFillOwnFields {
+    var fillDrumOrderResolved: EuclideousFillDrumOrder { fillDrumOrder ?? .run }
+    var fillPoolLitResolved: [Bool] { let b = fillPoolLitBits; return (0..<4).map { b & (UInt8(1) << UInt8($0)) != 0 } }
+    /// Bit s set ⇒ slot s (0…3) is lit. Never 0: nil, a short array's missing entries and an all-false array read lit (§1.2).
+    var fillPoolLitBits: UInt8 {
+        guard let l = fillPoolLit else { return 0x0F }
+        var m: UInt8 = 0
+        for i in 0..<4 where i >= l.count || l[i] { m |= UInt8(1) << UInt8(i) }
+        return m == 0 ? 0x0F : m
+    }
+    var fillDrumNeutral: Bool { fillSpeedMultiplier == 1 && fillCurveResolved == .steady && fillDrumOrderResolved == .gaps && fillSwellResolved == 0 && fillHitsResolved == .keep && fillRollResolved == 0 && !fillBreakResolved && !fillLandResolved }
+    var fillCurveResolved: EuclideousFillCurve { fillCurve ?? .steady }
+    /// §1.1: ORDER replaces REVERSE — a stored fillReverse == true decodes as REV, false / missing as FWD (fillReverse is no longer written).
+    var fillOrderResolved: EuclideousFillOrder { if let o = fillOrder { return o }; return (fillReverseLegacy == true) ? .rev : .fwd }
+    var fillShapeResolved: EuclideousFillShape { let s = fillShape ?? .climb; return s == .shift ? .climb : s }   // FILL TAB V2 §1.4: a stored SHIFT decodes (and plays) as CLIMB
+    var fillHitsResolved: EuclideousFillHits { fillHits ?? .all }   // FILL TAB V2 / AMEND 1 default: ALL (was KEEP)
+    var fillRollResolved: Int { max(0, min(4, Int(fillRoll ?? 0))) }
+    var fillChanceResolved: Int { let v = Int(fillChance ?? 100); return (v == 25 || v == 50 || v == 75 || v == 100) ? v : 100 }
+    var fillLandResolved: Bool { fillLand ?? false }
+    var fillNotesResolved: EuclideousFillNotes { fillNotes ?? .riff }   // FILL TAB V2 §1.3
+    /// The UI's 16-entry view (§1.1: widened from 8 — an 8-entry stored array decodes into the first 8, the rest off). The render path never calls this (it would allocate; see `usesFill` / `fillArmed` / `EuclideousFillPlan`).
+    var fillBarsResolved: [Bool] { guard let b = fillBars, !b.isEmpty else { return [Bool](repeating: false, count: 16) }; if b.count >= 16 { return Array(b.prefix(16)) }; return b + [Bool](repeating: false, count: 16 - b.count) }
+    /// Is ANY bar lit? Reads the stored array in place — no allocation (the render path's test).
+    var fillAnyBarLit: Bool { fillBars?.contains(true) ?? false }
+    var fillSpeedResolved: Int { let v = Int(fillSpeed ?? 1); return (0...4).contains(v) ? v : 1 }   // FILL TAB V2 / AMEND 1 default: ×1 (was ×2)
+    var fillSpeedMultiplier: Double {   // §1.1 m — a switch, NOT an array literal (which would heap-allocate on the render thread)
+        switch fillSpeedResolved { case 0: return 0.5; case 2: return 1.5; case 3: return 2; case 4: return 4; default: return 1 }
+    }
+    var fillLengthResolved: Int { let v = Int(fillLength ?? 0); return (0...2).contains(v) ? v : 0 }   // default BAR (whole bar) — Paul 2026-11-21 (was ½)
+    var fillLengthFraction: Double {    // §1.1 L (BAR · ½ · ¼)
+        switch fillLengthResolved { case 0: return 1; case 2: return 0.25; default: return 0.5 }
+    }
+    var fillRanksResolved: Int { max(-7, min(7, Int(fillRanks ?? 0))) }
+    var fillSwellResolved: Int { max(-3, min(3, Int(fillSwell ?? 0))) }
+    var fillBreakResolved: Bool { fillBreak ?? false }
+    /// §1.4: a neutral fill does nothing — ×1 STEADY, FWD, RANKS 0, SWELL 0, KEEP, ROLL 0, no BREAK, no LAND — whatever LENGTH, SHAPE and CHANCE are (SHAPE of a 0 climb is 0; a CHANCE play-or-skip of a neutral fill is no fill either way).
+    var fillNeutral: Bool { fillSpeedMultiplier == 1 && fillCurveResolved == .steady && fillOrderResolved == .fwd && fillRanksResolved == 0 && fillSwellResolved == 0 && fillHitsResolved == .keep && fillNotesResolved == .riff && fillRollResolved == 0 && !fillBreakResolved && !fillLandResolved }   // FILL TAB V2 §1.6 adds NOTES RIFF
+}
+
+/// FILL TWO §1.3 — the lane's second fill: a second copy of every per-fill field, under the SAME names fill 1 uses on the lane (so `EuclideousFillOwnFields`
+/// resolves both). Additive-Optional throughout; a value it cannot read folds to that field's default, never to a lost block.
+struct EuclideousFill2: Codable, Equatable, EuclideousFillOwnFields {
+    var fillBars: [Bool]? = nil
+    var fillSpeed: UInt8? = nil
+    var fillLength: UInt8? = nil
+    var fillCurve: EuclideousFillCurve? = nil
+    var fillOrder: EuclideousFillOrder? = nil
+    var fillHits: EuclideousFillHits? = nil
+    var fillNotes: EuclideousFillNotes? = nil
+    var fillRanks: Int8? = nil
+    var fillShape: EuclideousFillShape? = nil
+    var fillSwell: Int8? = nil
+    var fillRoll: UInt8? = nil
+    var fillChance: UInt8? = nil
+    var fillBreak: Bool? = nil
+    var fillLand: Bool? = nil
+    var fillDrumOrder: EuclideousFillDrumOrder? = nil
+    var fillPoolLit: [Bool]? = nil
+    var fillReverseLegacy: Bool? { nil }
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        fillBars = (try? c.decodeIfPresent([Bool].self, forKey: .fillBars)).flatMap { $0 }
+        fillSpeed = (try? c.decodeIfPresent(UInt8.self, forKey: .fillSpeed)).flatMap { $0 }
+        fillLength = (try? c.decodeIfPresent(UInt8.self, forKey: .fillLength)).flatMap { $0 }
+        fillCurve = (try? c.decodeIfPresent(EuclideousFillCurve.self, forKey: .fillCurve)).flatMap { $0 }
+        fillOrder = (try? c.decodeIfPresent(EuclideousFillOrder.self, forKey: .fillOrder)).flatMap { $0 }
+        fillHits = (try? c.decodeIfPresent(EuclideousFillHits.self, forKey: .fillHits)).flatMap { $0 }
+        fillNotes = (try? c.decodeIfPresent(EuclideousFillNotes.self, forKey: .fillNotes)).flatMap { $0 }
+        fillRanks = (try? c.decodeIfPresent(Int8.self, forKey: .fillRanks)).flatMap { $0 }
+        fillShape = (try? c.decodeIfPresent(EuclideousFillShape.self, forKey: .fillShape)).flatMap { $0 }
+        fillSwell = (try? c.decodeIfPresent(Int8.self, forKey: .fillSwell)).flatMap { $0 }
+        fillRoll = (try? c.decodeIfPresent(UInt8.self, forKey: .fillRoll)).flatMap { $0 }
+        fillChance = (try? c.decodeIfPresent(UInt8.self, forKey: .fillChance)).flatMap { $0 }
+        fillBreak = (try? c.decodeIfPresent(Bool.self, forKey: .fillBreak)).flatMap { $0 }
+        fillLand = (try? c.decodeIfPresent(Bool.self, forKey: .fillLand)).flatMap { $0 }
+        fillDrumOrder = (try? c.decodeIfPresent(EuclideousFillDrumOrder.self, forKey: .fillDrumOrder)).flatMap { $0 }
+        fillPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .fillPoolLit)).flatMap { $0 }
+    }
+}
+
+extension EuclidLine {
+    /// FILL TWO §1.5 — fill 1's settings as fill 2 starts with them: every per-fill field copied as it stands, NO bars lit. ORDER is copied resolved, so a lane
+    /// that still carries the retired REVERSE switch gives fill 2 the order fill 1 actually plays.
+    var fillCopyForFill2: EuclideousFill2 {
+        var f = EuclideousFill2()
+        f.fillSpeed = fillSpeed; f.fillLength = fillLength; f.fillCurve = fillCurve
+        f.fillOrder = fillOrder ?? (fillReverse == true ? .rev : nil)
+        f.fillHits = fillHits; f.fillNotes = fillNotes; f.fillRanks = fillRanks; f.fillShape = fillShape; f.fillSwell = fillSwell
+        f.fillRoll = fillRoll; f.fillChance = fillChance; f.fillBreak = fillBreak; f.fillLand = fillLand
+        f.fillDrumOrder = fillDrumOrder; f.fillPoolLit = fillPoolLit
+        return f
+    }
+    /// §1.5 — create fill 2 if it does not exist yet (the first tap on a row 2 cell, or on the 2 label). True if it wrote. The page makes this write on its own, before
+    /// the tap's own edit and outside its undo step, so undoing the tap leaves the block in place.
+    @discardableResult mutating func fillCreate2() -> Bool {
+        guard fill2 == nil else { return false }
+        fill2 = fillCopyForFill2
+        return true
+    }
+    /// §4.1 — the lane as the controls of fill `f` (1 or 2) see it: for fill 2, its settings stand in the built per-fill fields, so every control, resolver and
+    /// VoiceOver string written for fill 1 reads fill 2 unchanged. Before fill 2 exists it reads as it would be created (§1.5). Shared fields are the lane's own.
+    func fillProjected(_ f: Int) -> EuclidLine {
+        guard f == 2 else { return self }
+        let s = fill2 ?? fillCopyForFill2
+        var l = self
+        l.fillBars = s.fillBars; l.fillSpeed = s.fillSpeed; l.fillLength = s.fillLength; l.fillCurve = s.fillCurve; l.fillOrder = s.fillOrder; l.fillReverse = nil
+        l.fillHits = s.fillHits; l.fillNotes = s.fillNotes; l.fillRanks = s.fillRanks; l.fillShape = s.fillShape; l.fillSwell = s.fillSwell
+        l.fillRoll = s.fillRoll; l.fillChance = s.fillChance; l.fillBreak = s.fillBreak; l.fillLand = s.fillLand
+        l.fillDrumOrder = s.fillDrumOrder; l.fillPoolLit = s.fillPoolLit
+        return l
+    }
+    /// §4.1 — run an edit written for fill 1 against fill `f`. For fill 2 the edit sees the projected lane; what it wrote to a per-fill field goes into `fill2`
+    /// (created first if need be), fill 1's own fields are put back exactly, and anything else it wrote (a shared fill field, any other lane field) lands on the lane.
+    mutating func fillEditing(_ f: Int, _ mutate: (inout EuclidLine) -> Void) {
+        guard f == 2 else { mutate(&self); return }
+        let own = self
+        var p = fillProjected(2)
+        mutate(&p)
+        var two = EuclideousFill2()
+        two.fillBars = p.fillBars; two.fillSpeed = p.fillSpeed; two.fillLength = p.fillLength; two.fillCurve = p.fillCurve
+        two.fillOrder = p.fillOrder ?? (p.fillReverse == true ? .rev : nil)
+        two.fillHits = p.fillHits; two.fillNotes = p.fillNotes; two.fillRanks = p.fillRanks; two.fillShape = p.fillShape; two.fillSwell = p.fillSwell
+        two.fillRoll = p.fillRoll; two.fillChance = p.fillChance; two.fillBreak = p.fillBreak; two.fillLand = p.fillLand
+        two.fillDrumOrder = p.fillDrumOrder; two.fillPoolLit = p.fillPoolLit
+        p.fill2 = two
+        p.fillBars = own.fillBars; p.fillSpeed = own.fillSpeed; p.fillLength = own.fillLength; p.fillCurve = own.fillCurve; p.fillOrder = own.fillOrder; p.fillReverse = own.fillReverse
+        p.fillHits = own.fillHits; p.fillNotes = own.fillNotes; p.fillRanks = own.fillRanks; p.fillShape = own.fillShape; p.fillSwell = own.fillSwell
+        p.fillRoll = own.fillRoll; p.fillChance = own.fillChance; p.fillBreak = own.fillBreak; p.fillLand = own.fillLand
+        p.fillDrumOrder = own.fillDrumOrder; p.fillPoolLit = own.fillPoolLit
+        self = p
+    }
+}
+
 extension EuclidLine {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -2075,6 +2211,7 @@ extension EuclidLine {
         restartStash = (try? c.decodeIfPresent(EuclideousRestartStash.self, forKey: .restartStash)).flatMap { $0 }
         kitMax = (try? c.decodeIfPresent(UInt8.self, forKey: .kitMax)).flatMap { $0 }               // MAX SELECTOR: nil reads the default (3)
         kitLitOrder = (try? c.decodeIfPresent([UInt8].self, forKey: .kitLitOrder)).flatMap { $0 }   // …nil reads the lit ranks low to high
+        fill2 = (try? c.decodeIfPresent(EuclideousFill2.self, forKey: .fill2)).flatMap { $0 }       // FILL TWO §1.3: nil ⇒ no second fill (every session saved before it)
         // MAX SELECTOR (Paul 2026-12-12): nil meant ALL until the default became 3. A lane under the new rule can never hold nil with more than 3 ranks lit
         // (the one lit toggle caps at MAX, and lowering MAX drops to it), so such a lane was saved under the old rule: keep its ALL, explicitly.
         if kitMax == nil, let lit = drumPoolLit, lit.filter({ $0 }).count > EuclidLine.kitMaxDefault { kitMax = 8 }

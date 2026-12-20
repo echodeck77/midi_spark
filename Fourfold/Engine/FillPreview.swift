@@ -73,11 +73,10 @@ func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane
     let plan = EuclideousFillPlan(line: line, lane: lane, originBeat: originBeat, beatsPerBar: beatsPerBar, sub: cfg.sub)
     let region = plan.active ? plan.region(bar: b) : nil
     // lit-but-skipped: armed and FILL active, but the CHANCE draw said no — frame the would-be region, dashed (§3.6).
-    if plan.active, region == nil, (plan.armed >> UInt16(((b % plan.loop) + plan.loop) % plan.loop)) & 1 != 0,
-       !euclideousFillChancePlays(lane: lane, bar: b, chance: plan.chance) {
+    if plan.active, region == nil, plan.chanceSkips(bar: b) {   // FILL TWO: the bar's OWNER this cycle drew a skip (§2.4)
         out.skipped = true
         let E = Double(b + 1) * beatsPerBar
-        out.regionHi = E; out.regionLo = E - plan.lengthFraction * beatsPerBar
+        out.regionHi = E; out.regionLo = E - (plan.owner(bar: b) == 2 ? plan.two : plan.one).lengthFraction * beatsPerBar
     }
     func rawRankAt(_ advOrd: Int64) -> Int {
         let col = euclideousRiffColumn(ordinal: advOrd, every: cfg.every, direction: cfg.riffDir, length: cfg.length, stride: cfg.stride, shift: cfg.rotate, seed: cfg.seed, columns: cfg.columns)
@@ -245,10 +244,9 @@ func euclideousFillDrumRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, 
     let plan = EuclideousFillPlan(line: line, lane: lane, originBeat: originBeat, beatsPerBar: beatsPerBar, sub: cfg.sub, isDrum: true)
     let region = plan.active ? plan.region(bar: b) : nil
     // lit-but-skipped (CHANCE said no): frame the would-be region, dashed (§3.6).
-    if plan.active, region == nil, (plan.armed >> UInt16(((b % plan.loop) + plan.loop) % plan.loop)) & 1 != 0,
-       !euclideousFillChancePlays(lane: lane, bar: b, chance: plan.chance) {
+    if plan.active, region == nil, plan.chanceSkips(bar: b) {   // FILL TWO: the bar's OWNER this cycle drew a skip (§2.4)
         out.skipped = true
-        let E = Double(b + 1) * beatsPerBar; out.regionHi = E; out.regionLo = E - plan.lengthFraction * beatsPerBar
+        let E = Double(b + 1) * beatsPerBar; out.regionHi = E; out.regionLo = E - (plan.owner(bar: b) == 2 ? plan.two : plan.one).lengthFraction * beatsPerBar
     }
     let barLo = Double(b) * beatsPerBar, barHi = Double(b + 1) * beatsPerBar
     let originTick = Int64((originBeat / cfg.sub).rounded(.down))
