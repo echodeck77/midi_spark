@@ -124,7 +124,7 @@ Detail and history: the archive and the status log.
 - **Lane lock** (`EuclideousLock.swift`): `LaneLockFields` is the ONE list of what a lock holds;
   `PluginState.euclideousLocks`; snap-back lands tick-exact in `Router.planLocks`; edits to locked
   fields record no undo step.
-- **SCENES (2026-12-17; dev builds only until 2026-12-21 — `fourfoldScenesEnabled` is now on in every build, from 0.3.0 (13))** (`FourfoldScenes.swift`, `ScenesPanelLayout.swift`, `UI/ScenesPanelViews.swift`, `Shared/FourfoldTouchWatcher.swift`): `FourfoldSceneFields` is the ONE
+- **SCENES (2026-12-17; dev builds only until 2026-12-21 — `fourfoldScenesEnabled` is now on in every build; SEQ is behind `fourfoldSeqEnabled`, dev builds only, and every reader of the SEQ switch goes through `fourfoldSeqSwitchRead`)** (`FourfoldScenes.swift`, `ScenesPanelLayout.swift`, `UI/ScenesPanelViews.swift`, `Shared/FourfoldTouchWatcher.swift`): `FourfoldSceneFields` is the ONE
   list of what a scene holds — **a new stored field must be placed in `fourfoldSceneDocumentFields`** (a test fails otherwise). A landing is a prepared `SnapshotBox` the Router swaps to inside one
   window (`processScenes`: two `process` calls split at the line; `sceneTickBefore` / `sceneFreshLanes`). The RESTART start point is the HOST 4-BAR PHRASE LINE at or before the landing (`fourfoldSceneStartBeat`, amendment 3; it was the bar line); it lives in the
   restart schedule (`startBeat`), in `euclideousAllAnchor`, the one anchor for everything that reads the ALL chain, and, for the chord grids, in their OWN origins (`SnapshotBox.sceneChords`, `FourfoldChordOrigin`, read by `chordsPosition`): every

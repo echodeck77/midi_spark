@@ -240,7 +240,7 @@ struct FourfoldSeqBoxes: Codable, Equatable {
 
 extension PluginState {
     var fourfoldSeqBoxesResolved: FourfoldSeqBoxes { fourfoldSeqBoxes ?? FourfoldSeqBoxes() }
-    var fourfoldSeqOnResolved: Bool { fourfoldSeqOn ?? false }
+    var fourfoldSeqOnResolved: Bool { fourfoldSeqSwitchRead(stored: fourfoldSeqOn) }   // off in a build without SEQ (`fourfoldSeqEnabled`, 2026-12-21) — the stored value is not touched
     var fourfoldSeqJumpWhenResolved: FourfoldSeqJumpWhen { fourfoldSeqJumpWhen ?? .bar }
     /// §3.1: the slots that hold a scene, as the walk reads them.
     var fourfoldSeqFilled: [Bool] { let bank = fourfoldScenesResolved; return (0..<fourfoldSceneCount).map { bank[$0] != nil } }

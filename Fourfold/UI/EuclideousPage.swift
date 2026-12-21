@@ -2130,7 +2130,7 @@ struct EuclideousPage: View {
             .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode || compact, onChange: onScenesPaused))
             .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode, onChange: onSeqPaused))   // SEQ §4.12: not Compact   // SCENES §3.1
             // SEQ MODE §1.2, §1.3: opening the editor closes the other overlays and keeps the SEQ tab in view (the scenes stand in the riff panel's place); a tap on another tab of the strip closes it and shows that tab
-            .background(FourfoldChangeReporter(value: seqEditor.open) { open in if open { closeAllOtherOverlays(keepSeqEditor: true); closeGridChanceAll(); sequencerTab = .seq } })
+            .background(FourfoldChangeReporter(value: seqEditor.open) { open in if open, fourfoldSeqEnabled { closeAllOtherOverlays(keepSeqEditor: true); closeGridChanceAll(); sequencerTab = .seq } })
             .background(FourfoldChangeReporter(value: sequencerTab) { t in if t != .seq, seqEditor.open { onSeq(.editorClose) } })
             .frame(width: box.width, height: box.height, alignment: .topLeading)
             .scaleEffect(fit.scale, anchor: .topLeading)   // GRACEFUL SCALE-TO-FIT: interactive (scaleEffect carries hit testing), no overlay message
@@ -2288,7 +2288,7 @@ struct EuclideousPage: View {
                     .zIndex(6)
             }
             // SEQ v2 §2.1 (D6): the sequence editor, over the four lane cards' block as HARMONY is — the header, the lane tab strip, the riff panel and the lower-right panel stay visible and live. Dev builds only; never in Compact.
-            if seqEditor.open, fourfoldScenesEnabled {
+            if seqEditor.open, fourfoldScenesEnabled, fourfoldSeqEnabled {
                 EuclideousStackBreak { seqEditorView(size: page.lanes[0].union(page.lanes[3]).size) }
                     .offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
                     .zIndex(6)
@@ -3106,7 +3106,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                               onClose: { closeHarmony() })
     }
     /// SEQ v2 §2: the editor, at the size of the lane cards' block.
-    private var seqModeOpen: Bool { seqEditor.open && fourfoldScenesEnabled }
+    private var seqModeOpen: Bool { seqEditor.open && fourfoldScenesEnabled && fourfoldSeqEnabled }
     /// SEQ MODE §3: the editor — a scrolling row list beside a row inspector (SEQ v2's two columns of rows, `FourfoldSeqEditor`, stays compiled and is no longer mounted).
     private func seqEditorView(size: CGSize) -> AnyView {
         AnyView(FourfoldSeqModeEditor(state: seqTab, editor: seqEditor, size: size, laneColours: laneAccents.map { lane100($0) }, masters: [riffMaster, stackMaster, drumMaster, swapMaster],
@@ -13953,7 +13953,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func sequencerPanel(maxWidth: CGFloat, maxHeight: CGFloat, fxAvailable: Bool = false, portrait: Bool = false, showTabRow: Bool = true) -> some View {
         // FX TAB: offered in both orientations since the PAGE LAYOUT ferry (2026-10-19) — in portrait this panel sits BESIDE the riff panel at the same width, so each FX
         // column takes the riff grid's column width and the same offset from its own panel's leading edge (§10.3, by construction); `fxAvailable` stays a parameter.
-        let sequencerTab = !showTabRow || !fourfoldScenesEnabled ? fourfoldSceneFallbackTab(previous: self.sequencerTab.isSceneTab ? sceneReturnTab : self.sequencerTab) : self.sequencerTab   // SCENES §4.2: never in Compact
+        let sequencerTab = fourfoldSeqFallbackTab(!showTabRow || !fourfoldScenesEnabled ? fourfoldSceneFallbackTab(previous: self.sequencerTab.isSceneTab ? sceneReturnTab : self.sequencerTab) : self.sequencerTab)   // SCENES §4.2: never in Compact; a build without SEQ shows SCENES for a SEQ selection
         let tab: EuclideousSeqTab = ((sequencerTab == .ratch || sequencerTab == .cc) && !fxAvailable) || sequencerTab == .mix || sequencerTab == .fx ? .lanes : sequencerTab   // CARD BACKS §8: MIX is retired — a stray .mix shows LANES (RATCH / CC, like FX, need the wide panel)
         let innerW = max(1, maxWidth - sp8 * 2)
         let innerH = max(1, maxHeight - sp8 * 2)

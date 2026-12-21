@@ -616,9 +616,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     private var seqStoppedTap = false          // Paul 2026-12-18: a scene tapped while stopped stands until play, when the sequence takes over at the right box
     /// §4.7 — the switch. On while playing: box 1 on the next bar line. Off: nothing loads, and the scene playing stays.
-    func seqSetOn(_ on: Bool, from box: Int = 0) {                                               // v2 §1.4: a pad or play from here with SEQ off starts from its own row
+    func seqSetOn(_ on: Bool, from box: Int = 0, seqEnabled: Bool = fourfoldSeqEnabled) {        // v2 §1.4: a pad or play from here with SEQ off starts from its own row
         dispatchPrecondition(condition: .onQueue(.main))
-        guard on != document.fourfoldSeqOnResolved, seqRec == nil else { return }                  // §1.8: the switch waits for the take
+        guard seqEnabled, on != document.fourfoldSeqOnResolved, seqRec == nil else { return }       // a build without SEQ never writes the switch                  // §1.8: the switch waits for the take
         let nd = kernelDiagnostics()
         document.fourfoldSeqOn = on ? true : nil
         seqHandStart = on; seqHistoryStart = false; seqOffSeen = false; seqJumpEnd = false; seqHoldJump = nil               // v2 §1.6: started by hand — the first load is one undo step
@@ -953,9 +953,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// REC: arm, or end the take.
     func seqRecToggle(enabled: Bool = fourfoldScenesEnabled) { if seqRec == nil { seqRecArm(enabled: enabled) } else { seqRecEnd(enabled: enabled) } }
     /// Arming alone changes nothing: the sequence stops running (its switch is not written), and the take starts on its first line (`recTick`) or with the first tapped scene.
-    func seqRecArm(enabled: Bool = fourfoldScenesEnabled) {
+    func seqRecArm(enabled: Bool = fourfoldScenesEnabled, seqEnabled: Bool = fourfoldSeqEnabled) {
         dispatchPrecondition(condition: .onQueue(.main))
-        guard enabled, seqRec == nil, !scenePaused, !scenePicker, scenePreview == nil else { return }   // D10: not in random mode, lock mode or Compact; never while a row is being given a scene
+        guard enabled, seqEnabled, seqRec == nil, !scenePaused, !scenePicker, scenePreview == nil else { return }   // D10: not in random mode, lock mode or Compact; never while a row is being given a scene
         sceneSettle(enabled: enabled)
         sceneDo(sceneDirector.dropSeqStage(), enabled: enabled)                                    // a row start standing ready is withdrawn: the sequence does not run while armed
         seqJump = nil; seqJumpEnd = false; seqHoldJump = nil

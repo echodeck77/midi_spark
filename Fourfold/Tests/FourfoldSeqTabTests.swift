@@ -41,7 +41,16 @@ final class FourfoldSeqTabTests: XCTestCase {
             XCTAssertGreaterThan(euclideousSeqTabWidth(count: 5, contentWidth: body.width), FourfoldScenesLayout.textW("SCENES", 12) + 8, "\(name): five tabs, the widest label fits")
         }
         XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).map { $0.label }, ["MUTE", "RATCH", "CC", "SCENES", "SEQ"])
-        XCTAssertFalse(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false).contains(.seq), "Compact, and a release build")
+        XCTAssertFalse(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false).contains(.seq), "Compact")
+        // Paul 2026-12-21: SCENES is in the release build, SEQ is not (`fourfoldSeqEnabled`)
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, seqVisible: false).map { $0.label }, ["MUTE", "RATCH", "CC", "SCENES"], "a release build")
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false, seqVisible: true), [.lanes, .ratch, .cc], "no SEQ tab without SCENES")
+        XCTAssertEqual(fourfoldSeqFallbackTab(.seq, seqEnabled: false), .scenes, "a SEQ selection shows SCENES"); XCTAssertEqual(fourfoldSeqFallbackTab(.seq, seqEnabled: true), .seq)
+        XCTAssertEqual(fourfoldSeqFallbackTab(.cc, seqEnabled: false), .cc)
+        XCTAssertFalse(fourfoldSeqSwitchRead(stored: true, enabled: false), "a stored SEQ switch reads off in a build without SEQ: a saved sequence never plays unseen")
+        XCTAssertTrue(fourfoldSeqSwitchRead(stored: true, enabled: true)); XCTAssertFalse(fourfoldSeqSwitchRead(stored: nil, enabled: true)); XCTAssertFalse(fourfoldSeqSwitchRead(stored: false, enabled: true))
+        var doc = PluginState.makeInit(); doc.fourfoldSeqOn = true
+        XCTAssertEqual(doc.fourfoldSeqOnResolved, fourfoldSeqEnabled, "the document reads its switch through the flag"); XCTAssertEqual(doc.fourfoldSeqOn, true, "…and the stored value is not touched")
         XCTAssertEqual(fourfoldSceneFallbackTab(previous: .seq), .default); XCTAssertTrue(EuclideousSeqTab.seq.isSceneTab); XCTAssertFalse(EuclideousSeqTab.cc.isSceneTab)
         // a size too small is flagged, never clamped
         XCTAssertTrue(FourfoldSeqLayout(body: CGSize(width: 240, height: 200)).floors.contains(.barsOverThumb))

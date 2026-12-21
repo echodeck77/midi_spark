@@ -10,6 +10,18 @@ import Foundation
 /// §0.1 — the flag. It was `#if DEBUG` (on in dev builds, off in release builds) until 2026-12-21, when Paul asked for scenes in the release build: it is
 /// now ON in every build — the SCENES and SEQ tabs, SEQ MODE and the scene clock. Still read through default parameters, so a test can run a call with it off.
 let fourfoldScenesEnabled = true
+/// Paul 2026-12-21, the same day: "turn off seq as an option in the release build". SEQ — its tab, SEQ MODE (the editor), takes, and the sequence itself —
+/// is in DEV builds only; SCENES ships. With this off the SEQ tab is not offered, the editor cannot open, and a session's stored SEQ switch READS off
+/// (`fourfoldSeqOnResolved`), so a sequence saved by a dev build (or by build 13) never plays unseen; its fields are kept and written back as they came.
+#if DEBUG
+let fourfoldSeqEnabled = true
+#else
+let fourfoldSeqEnabled = false
+#endif
+/// The SEQ switch as every reader sees it: the stored value, and off in a build without SEQ.
+func fourfoldSeqSwitchRead(stored: Bool?, enabled: Bool = fourfoldSeqEnabled) -> Bool { enabled && (stored ?? false) }
+/// The lower-right panel's tab when SEQ is not in the build: a SEQ selection shows SCENES.
+func fourfoldSeqFallbackTab(_ t: EuclideousSeqTab, seqEnabled: Bool = fourfoldSeqEnabled) -> EuclideousSeqTab { t == .seq && !seqEnabled ? .scenes : t }
 
 // MARK: - §1.1 the settings
 

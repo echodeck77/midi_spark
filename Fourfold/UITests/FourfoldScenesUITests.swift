@@ -20,6 +20,19 @@ final class FourfoldScenesUITests: XCTestCase {
     private func shot(_ app: XCUIApplication, _ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
     private func riff(_ app: XCUIApplication, _ lane: Int) -> XCUIElement { app.el("Play riff, lane \(lane)") }
 
+    /// Paul 2026-12-21: SCENES is in every build; SEQ is in dev builds only. This file is compiled in the app's own configuration, so the test says which it expects.
+    func testTheSeqTabIsInDevBuildsOnly() {
+        let app = open()
+        let seq = app.descendants(matching: .any).matching(identifier: "emitterTab.seq").firstMatch
+        #if DEBUG
+        XCTAssertTrue(seq.waitForExistence(timeout: 2), "a dev build offers SEQ")
+        #else
+        XCTAssertFalse(seq.waitForExistence(timeout: 2), "a release build offers SCENES and no SEQ")
+        slot(app, 1).press(forDuration: 0.9); wait(app, 1, "playing", "…and SCENES still captures")
+        shot(app, "scenes-release-no-seq")
+        #endif
+    }
+
     func testCaptureEditReloadAndUndoWhileStopped() {
         let app = open()
         XCTAssertEqual(value(slot(app, 1)), "empty")

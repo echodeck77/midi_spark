@@ -14860,3 +14860,31 @@ mounted in a release build (the stack-budget test runs Debug builds, which are d
 ## SCENES punch, lane loads and EDIT: the plan saved for later (2026-12-21, docs only)
 
 Paul agreed the reply's points (D1–D3 as the ferry proposed; D4 (a) a punch lands 0.25 s after the press; D5 (a) a lane load never restarts positions; D6 the smaller thumbnail on slots under 51 tall), asked for a plan, then asked for it to be kept for a future time. It is `Docs/ferry-scenes-punch-plan.md`. Nothing is built.
+
+## 2026-12-21 — SEQ out of the release build (SCENES stays in); build 0.3.0 (14)
+
+**Asked.** Paul, after build 13 put SCENES and SEQ on his iPad: "Please turn off seq as an option in the release build."
+
+**Built.** A second flag, `fourfoldSeqEnabled` (`FourfoldScenes.swift`, `#if DEBUG`): on in dev builds, off in release builds. With it off:
+- the lower-right panel offers MUTE · RATCH · CC · SCENES (`EuclideousSeqTab.visible(… seqVisible:)`); a SEQ selection shows SCENES
+  (`fourfoldSeqFallbackTab`); SEQ MODE cannot open (`seqModeOpen`);
+- **a stored SEQ switch reads off.** `PluginState.fourfoldSeqOnResolved` goes through `fourfoldSeqSwitchRead(stored:enabled:)`, the one reader, so
+  a session saved with SEQ on (by a dev build, or by build 13) does not step through its sequence unseen, a scene tap is a plain load and not a jump,
+  and the stored fields (the switch, the rows, BAR | END) are kept and written back as they came — a dev build opens the session with SEQ on again;
+- the audio unit's `seqSetOn` and `seqRecArm` refuse (belt and braces: nothing in a release build calls them).
+The SCENES tab had no SEQ control of its own (REC left it in SEQ MODE §1.4), so nothing on it changed.
+
+**The build.** 13 → 14 (`bump-build.sh`). Build 13 was on the iPad only for a few hours, never uploaded; `Docs/release-changes.md` records 14 and
+notes 13 as superseded.
+
+**Proven.** Full unit suite 3,449 passed, 0 failed (the first run did not compile — my new test built its document with `PluginState()`; it is
+`PluginState.makeInit()`). `FourfoldSeqTabTests` pins the release tab list, the fallback and the switch's read. On the iPad Pro 11-inch (M5)
+simulator, against a RELEASE-configuration app: the new `testTheSeqTabIsInDevBuildsOnly` (no SEQ tab; SCENES captures) and the seven SCENES-only
+tests pass, 8 of 8. Against a DEBUG app: all 22 `FourfoldScenesUITests` pass, so SEQ is unchanged in dev builds.
+
+**Not run.** The Release allocation audit (it passed three hours earlier with both flags on; this change is main-thread gates only, no Router or
+render-path file), the golden harness, `run.sh --seq`. **Not proven:** a session saved with SEQ ON opened in a release build on a device — the read
+is unit-tested, the whole path (open, play, tap a scene) is not.
+
+**My reading.** What a sequence row had laid over the lanes at the moment a session was saved (PLAY overrides, a lane FROM another scene) stays as
+saved; a release build undoes nothing on opening.
