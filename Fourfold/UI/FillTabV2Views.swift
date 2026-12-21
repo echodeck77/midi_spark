@@ -19,10 +19,11 @@ final class EuclideousFillV2RollMemo: ObservableObject {
 /// area (§3.5: from the cell's outer edge to the number strip's centre); the cell itself is drawn `cellY` down inside it. No chip, no progress line (§3.8).
 struct EuclideousFillTwoCellView: View, Equatable {
     var lane: Int, fill: Int, i: Int, rb: EuclideousFillRollBar, state: EuclideousFillCellState, fillOn: Bool, current: Bool, sounding: Bool
+    var dim = false   // Paul 2026-12-21: a cell of the row that is not edited (and not sounding now) — ground and notes at `rowDimAlpha`; a lit bar's border stays full
     var prog: Double, accent: Color, size: CGSize, hit: CGSize, cellY: CGFloat, lo: Int, hi: Int, barLo: Double, bpb: Double, drum: Bool
     var onTap: () -> Void
     static func == (a: Self, b: Self) -> Bool {
-        a.lane == b.lane && a.fill == b.fill && a.i == b.i && a.state == b.state && a.fillOn == b.fillOn && a.current == b.current && a.sounding == b.sounding
+        a.lane == b.lane && a.fill == b.fill && a.i == b.i && a.state == b.state && a.fillOn == b.fillOn && a.current == b.current && a.sounding == b.sounding && a.dim == b.dim
             && (!a.current || a.prog == b.prog) && a.accent == b.accent && a.size == b.size && a.hit == b.hit && a.cellY == b.cellY && a.lo == b.lo && a.hi == b.hi
             && a.barLo == b.barLo && a.bpb == b.bpb && a.drum == b.drum && a.rb == b.rb
     }
@@ -33,9 +34,10 @@ struct EuclideousFillTwoCellView: View, Equatable {
         let tint = euclideousFillCellTint(state, fillOn: fillOn)
         let skipped = state == .mine && rb.skipped
         let area = euclideousFillTwoCellNotesArea(cellSize: size)
+        let strength = dim ? M.rowDimAlpha : 1
         return ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: M.cellRadius).fill(ground)
+                RoundedRectangle(cornerRadius: M.cellRadius).fill(ground).opacity(strength)
                     .overlay(look.border > 0 ? RoundedRectangle(cornerRadius: M.cellRadius).strokeBorder(accent.opacity(look.border), lineWidth: 1) : nil)
                 Canvas { ctx, _ in
                     func xOf(_ b: Double) -> CGFloat { CGFloat((b - barLo) / bpb) * size.width }
@@ -79,6 +81,7 @@ struct EuclideousFillTwoCellView: View, Equatable {
                         ctx.fill(Path(CGRect(x: CGFloat(prog) * size.width, y: 0, width: 1, height: size.height)), with: .color(Color(hex: 0xF2F4F7).opacity(0.9)))
                     }
                 }
+                .opacity(strength)
             }
             .frame(width: size.width, height: size.height)
             .offset(y: cellY)
@@ -181,10 +184,13 @@ struct EuclideousFillTwoTabView: View, Equatable {
 /// under the tab, the cells and the number strip; it takes no touches and VoiceOver does not see it.
 struct EuclideousFillTwoRowFrameView: View, Equatable {
     var size: CGSize
+    var outline = false   // Paul 2026-12-21: false = the faint fill, under the row; true = the outline alone, drawn over the cells and the number strip
     var body: some View {
         typealias M = EuclideousFillV2Metrics
-        return RoundedRectangle(cornerRadius: M.rowFrameRadius).fill(Color.fourfoldThemed(FourfoldStyle.selectedFill, alpha: M.rowFrameFillAlpha))
-            .overlay(RoundedRectangle(cornerRadius: M.rowFrameRadius).strokeBorder(Color.fourfoldThemed(FourfoldStyle.selectedFill, alpha: M.rowFrameStrokeAlpha), lineWidth: M.rowFrameStroke))
+        return Group {
+            if outline { RoundedRectangle(cornerRadius: M.rowFrameRadius).strokeBorder(Color.fourfoldThemed(FourfoldStyle.selectedFill, alpha: M.rowFrameStrokeAlpha), lineWidth: M.rowFrameStroke) }
+            else { RoundedRectangle(cornerRadius: M.rowFrameRadius).fill(Color.fourfoldThemed(FourfoldStyle.selectedFill, alpha: M.rowFrameFillAlpha)) }
+        }
             .frame(width: size.width, height: size.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

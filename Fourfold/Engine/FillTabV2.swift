@@ -18,8 +18,9 @@ enum EuclideousFillV2Metrics {
     // FILL over LOOP (43 wide, 2.5 apart), and the edited row's frame runs from its tab's centre to 1.5 past the cells. `fillTileW` / `labelGap` / `labelW` /
     // `labelRadius` above are the retired narrow FILL tile and the small labels (kept, unread by the layout).
     static let tabW: CGFloat = 52, tabRadius: CGFloat = 5, rightGap: CGFloat = 2.5
-    static let rowFramePad: CGFloat = 1.5, rowFrameRadius: CGFloat = 6, rowFrameStroke: CGFloat = 0.75   // §2.5
-    static let rowFrameFillAlpha = 0.13, rowFrameStrokeAlpha = 0.34                                      // §2.5: the selected pill's fill at 13 %, its inner stroke at 34 %
+    static let rowFramePad: CGFloat = 1.5, rowFrameRadius: CGFloat = 6, rowFrameStroke: CGFloat = 1.5    // §2.5; the stroke 0.75 → 1.5 (Paul 2026-12-21: a clear outline, drawn OVER the cells and the number strip)
+    static let rowFrameFillAlpha = 0.0, rowFrameStrokeAlpha = 0.9                                        // §2.5: the selected pill's fill, 13 % → none (the wash lifted the gaps to the cells' own tone, so the edited row's cells merged into one band; at 0 the fill layer is not mounted); its stroke 34 % → 90 % (Paul 2026-12-21)
+    static let rowDimAlpha = 0.5                                                                         // Paul 2026-12-21: the row that is NOT edited — its cells' ground and notes at half strength (a lit bar's border, a sounding cell and the row's tab stay full)
     static let rowH: CGFloat = 36, rowMinH: CGFloat = 30          // §4.1
     static let rowGap: CGFloat = 4.5, colGap: CGFloat = 4.5, belowRoll: CGFloat = 4
     static let segRowInset: CGFloat = 4, segRowH: CGFloat = 19, segGap: CGFloat = 2, segRadius: CGFloat = 3   // §4.3
@@ -36,6 +37,7 @@ struct EuclideousFillTabV2Layout: Equatable {
     var cellHits: [CGRect] = [], cellHits2: [CGRect] = []   // §3.5 the hit areas: each row's reaches the strip's vertical centre
     var labels: [CGRect] = []         // AMENDMENT 1 §2.1: the two row TABS ("1", "2") — the whole leading column, one beside each row
     var rowFrames: [CGRect] = []      // AMENDMENT 1 §2.5: the frame behind row 1 / row 2 — only the edited fill's is drawn
+    var rowOutlines: [CGRect] = []    // Paul 2026-12-21: the frame's OUTLINE, drawn over the row — it starts one corner radius inside the tab's trailing edge, clear of the digit and the mark
     var cellH: CGFloat = 0            // one row's height (29 at the reference; the two rows shrink equally, the strip keeps 9.5 — §3.11)
     var loopTile = CGRect.zero        // AMENDMENT 1 §3.2: LOOP, the bottom of the right column
     var speed = CGRect.zero, length = CGRect.zero, rush = CGRect.zero                  // row 1
@@ -83,6 +85,7 @@ func euclideousFillTabV2Layout(box: CGSize, loop: Int, drum: Bool = false) -> Eu
     let stripW = max(1, box.width - M.fillW - M.loopW - 2 * M.rollGap)
     // §2.5 the row frame: from the tab's horizontal centre to 1.5 past the cells strip, 1.5 above the row to 1.5 below it (32 tall at the reference)
     L.rowFrames = [CGFloat(0), row2Y].map { CGRect(x: M.tabW / 2, y: $0 - M.rowFramePad, width: stripX + stripW + M.rowFramePad - M.tabW / 2, height: cellH + 2 * M.rowFramePad) }
+    L.rowOutlines = L.rowFrames.map { CGRect(x: M.tabW - M.rowFrameRadius, y: $0.minY, width: $0.maxX - (M.tabW - M.rowFrameRadius), height: $0.height) }
     L.cellsStrip = CGRect(x: stripX, y: 0, width: stripW, height: rollH)
     let n = max(1, loop)
     let cellW = max(1, (stripW - M.cellGap * CGFloat(n - 1)) / CGFloat(n))

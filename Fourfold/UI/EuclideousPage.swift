@@ -5923,7 +5923,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let drum = line.laneModeResolved == .drum, laneColour = lane100(accent)
             var soundingFill = 0
             // §2.5 the frame behind the edited row — first, so the tab, the cells and the number strip draw over it; it moves with `fillEdit` at once
-            if shownFill - 1 < L.rowFrames.count { let r = L.rowFrames[shownFill - 1]; layers.append(pos(r, AnyView(EuclideousFillTwoRowFrameView(size: r.size).equatable()))) }
+            if EuclideousFillV2Metrics.rowFrameFillAlpha > 0, shownFill - 1 < L.rowFrames.count { let r = L.rowFrames[shownFill - 1]; layers.append(pos(r, AnyView(EuclideousFillTwoRowFrameView(size: r.size).equatable()))) }
             // AMENDMENT 1 §5.3: the layers are appended in VoiceOver's order — tab 1, row 1's cells, tab 2, row 2's cells — so the view tree and the sort
             // priorities agree; the number chips (hidden from VoiceOver) come last. Nothing here overlaps but the frame, which is first.
             let n = min(loop, L.cells.count, L.cells2.count, L.chips.count)
@@ -5941,7 +5941,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     if sounding { soundingFill = f }
                     let cell = f == 1 ? L.cells[i] : L.cells2[i], hit = f == 1 ? L.cellHits[i] : L.cellHits2[i]
                     rowLayers[f - 1].append(pos(hit, ax(.cell(fill: f, bar: i), AnyView(EuclideousFillTwoCellView(lane: idx, fill: f, i: i, rb: rb, state: state, fillOn: fillOn, current: current, sounding: sounding,
-                                                                           prog: prog, accent: laneColour, size: cell.size, hit: hit.size, cellY: cell.minY - hit.minY,
+                                                                           dim: shownFill != f && !sounding, prog: prog, accent: laneColour, size: cell.size, hit: hit.size, cellY: cell.minY - hit.minY,
                                                                            lo: entry.lo, hi: entry.hi, barLo: Double(bar + shift) * bpb, bpb: bpb, drum: drum,
                                                                            onTap: { self.fillTwoCellTap(idx, fill: f, bar: i) }).equatable()))))
                 }
@@ -5957,6 +5957,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 layers.append(contentsOf: rowLayers[f - 1])
             }
             layers.append(contentsOf: chipLayers)
+            // Paul 2026-12-21: the edited row's OUTLINE, last — over the cells and the number strip, so it is one unbroken line (no touches, not in VoiceOver's tree)
+            if shownFill - 1 < L.rowOutlines.count { let r = L.rowOutlines[shownFill - 1]; layers.append(pos(r, AnyView(EuclideousFillTwoRowFrameView(size: r.size, outline: true).equatable()))) }
             return layers
         }
         // §3.9 LOOP (AMENDMENT 1 §3.2: the bottom of the right column)
