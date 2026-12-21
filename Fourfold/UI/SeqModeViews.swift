@@ -130,24 +130,29 @@ private struct FourfoldSeqModeList: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: M.fadeH).allowsHitTesting(false).accessibilityHidden(true) }   // review 2026-12-21: the fade's 28 pt are an inset of the list — rows still show under it, a row brought into view rests above it, and row 16 can come clear of it
             .modifier(FourfoldSeqScrollBusy(busy: $busy))
-            .onChange(of: editor.revealTick) { _ in if let r = editor.reveal { show(r, proxy) } }
+            // Review 2026-12-21: the request is read from the closure's value. `onChange`'s one-value form runs the closure of the body BEFORE the change, so `editor.reveal` read there was the previous request.
+            .onChange(of: [editor.revealTick, editor.reveal ?? -1]) { v in if v[1] >= 0 { show(v[1], proxy) } }
             .onChange(of: state.rec?.writing) { w in if let w { show(w, proxy) } }               // §3.10: during a take the list follows the row being written
-            .onChange(of: busy) { b in if !b, let r = waiting { waiting = nil; withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(r) } } }
+            .onChange(of: busy) { b in if !b, let r = waiting { waiting = nil; move(r, proxy) } }
+            .onAppear { if let w = state.rec?.writing { DispatchQueue.main.async { proxy.scrollTo(w) } } }   // review 2026-12-21: opened in the middle of a take, the list starts at the row being written
         }
         .frame(width: size.width, height: size.height)
         .overlay(LinearGradient(colors: [seqCard.opacity(0), seqCard], startPoint: .top, endPoint: .bottom).frame(height: M.fadeH).allowsHitTesting(false).accessibilityHidden(true), alignment: .bottom)   // the bottom 28 fade to the card
         .accessibilityIdentifier("seq.list")
     }
-    private func show(_ row: Int, _ proxy: ScrollViewProxy) {
-        if busy { waiting = row } else { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(row) } }   // no anchor: the least movement that brings the row fully into view
-    }
+    private func show(_ row: Int, _ proxy: ScrollViewProxy) { if busy { waiting = row } else { move(row, proxy) } }
+    /// No anchor: the least movement that brings the row fully into view — and clear of the bottom fade (review 2026-12-21: a row brought up from below stopped half under it).
+    private func move(_ row: Int, _ proxy: ScrollViewProxy) { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(row) } }
 }
 /// Is the list being touched or still moving? (iOS 18 says; before it nothing does, and a row is shown at once.)
 private struct FourfoldSeqScrollBusy: ViewModifier {
     @Binding var busy: Bool
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) { content.onScrollPhaseChange { _, phase in busy = phase != .idle } } else { content }
+        // Review 2026-12-21: only the FINGER's phases are "busy". The list's own move reports `.animating`, and one that had nowhere to go (its row already in view) never reports `.idle` after it —
+        // read as busy, that held every later request for good.
+        if #available(iOS 18.0, *) { content.onScrollPhaseChange { _, phase in busy = phase == .tracking || phase == .interacting || phase == .decelerating } } else { content }
     }
 }
 
@@ -321,9 +326,13 @@ private struct FourfoldSeqModeInspector: View {
             let part = 2 * lane + second, p = sel?.parts[part] ?? FourfoldSeqPartLook()
             let master = masters.indices.contains((p.drum ? 2 : 0) + second) ? masters[(p.drum ? 2 : 0) + second] : true
             place(FourfoldSeqModePlay(part: part, look: p, shown: sel != nil, colour: colour, held: p.plays && !master) { onAction(.partPlay(part)) }, L.plays[part])
-            ForEach(0..<4, id: \.self) { o in
-                place(FourfoldSeqModeToken(part: part, output: o, look: p, muted: sel?.muted[o] ?? false, colour: colour) { onAction(.partOut(part: part, output: o)) }, L.tokens[part][o])
+            ZStack(alignment: .topLeading) {                                                       // §8.3: the part's four tokens are one group, "Lane 1 riff outputs"
+                ForEach(0..<4, id: \.self) { o in
+                    place(FourfoldSeqModeToken(part: part, output: o, look: p, muted: sel?.muted[o] ?? false, colour: colour, enabled: can.lanes) { onAction(.partOut(part: part, output: o)) }, L.tokens[part][o])
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .accessibilityElement(children: .contain).accessibilityLabel(AX.outputs(part: part, drum: p.drum))
         }
     }
 }
@@ -415,6 +424,7 @@ private struct FourfoldSeqModeToken: View {
     let look: FourfoldSeqPartLook
     let muted: Bool
     let colour: Color
+    let enabled: Bool
     let onTap: () -> Void
     var body: some View {
         let routed = euclideousJackIsPlugged(mask: look.mask, output: output), d = euclideousEmitterTokenGeom(.d36).diameter
@@ -425,10 +435,11 @@ private struct FourfoldSeqModeToken: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
+        .onTapGesture { if enabled { onTap() } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(AX.outputs(part: part, drum: look.drum)), \(AX.output(output))").accessibilityValue(AX.onOff(routed)).accessibilityAddTraits(.isButton)
+        .accessibilityLabel(AX.output(output)).accessibilityValue(AX.onOff(routed)).accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("seq.out.\(part + 1).\(output + 1)")
+        .disabled(!enabled)                                                                        // review 2026-12-21: with no row, an empty row or a take, VoiceOver read the tokens as live
     }
 }
 

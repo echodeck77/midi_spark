@@ -252,15 +252,20 @@ required — the default one serves stale bundles). Extension bundle ID must be 
   are in the same prepared snapshot as the scene; `commitScene` writes the same fields. Nothing new runs on the render thread.
 - **The baseline:** `PluginState.fourfoldSeqBase` = the overrides the last row start wrote. It rides in `FourfoldSceneFields.seqBase` (never in a slot — `fourfoldCaptureScene` strips it, and applies D20's rule), so every load,
   the picker's kept copy and `withSceneFields` carry it. "Edited" (`fourfoldSceneDiffers`) and REVERT (`stageScene`, kind `.revert`) read `slot.baseline(base)`. A `FourfoldSceneStep` carries it for undo.
-- **The inspector's tap:** `FourfoldSeqPlay.playTapped` / `outTapped` (a value equal to the scene's is stored as none) → the page's `seqRowPlay` (one row-edit undo step) → `FourfoldAudioUnit.seqSetPlay`, which also writes the
-  changed parts to the lanes when `seqRowLive(row)` (the row's own load is still the baseline and it is playing).
+- **The inspector's tap:** `fourfoldSeqPartTapped(box, bank:, part:, output:)` — worked out against the row as it will play (`fourfoldSeqRowScene`, the FROM lane laid over), the value the inspector draws; a value
+  equal to that scene's is stored as none → the page's `seqRowPlay` (one row-edit undo step) → `FourfoldAudioUnit.seqSetPlay`.
+- **THE ONE WRITE of a loaded row's changes onto the lanes (review 2026-12-21):** `fourfoldSeqRowFollowed(&document, box:, wasPlay:, wasFrom:, starts:)` — the parts whose override changed, a lane whose FROM changed
+  (loaded again whole), and the baseline part by part (`FourfoldSeqPlay.following`; never the whole row's overrides: a capture may have dropped some). Its four callers: `seqSetPlay` on the playing row (`seqRowLive`)
+  and on the row standing at the host's place while stopped (`seqStoppedBox`), in the same document edit as the rows; `seqRowCaughtUp` just after a row's line; `seqRowFollow` in the tick, when an undo or a redo
+  changed the loaded row (its own record of the rows, `seqFollowSeen`; a changed SCENE marks the row to load again). Do not write a row's switches to the lanes anywhere else.
 - **SEQ mode on the page:** `seqModeOpen` (`EuclideousPage`) — the editor's one page-level `open` flag. While true the riff panel's leaf is `seqSceneGrid`, its chance overlay and second indicator layer are unmounted, and
   the bottom-right panel stays on SEQ; a change of that tab closes the editor. What a grid tap does: `fourfoldSeqGridTap`. What acts: `fourfoldSeqModeCan`.
 - **FROM (the smaller version):** `FourfoldSeqFrom` on the row. THE one composition of a row's load, the baseline and REVERT is `FourfoldSceneFields.baseline(play, from:, bank:)` (the scene, the source slot's lane
   over it, the overrides over that); `fourfoldSeqRowScene` is the same without the overrides ("the scene's own value" for a row). `PluginState.fourfoldSeqBaseFrom` rides beside `fourfoldSeqBase`. Choosing: the page's
   `choosingFrom` (a lane) → `fourfoldSeqGridTap` → `previewTap(slot, from:)`, whose landing is composed by `previewComposed` and keeps the row's own scene active.
 - **Test host:** its checks run inside one main-queue block, so `scheduleRebuild`'s publish never gets its turn there — a check that must HEAR a document edit calls `publishNowForTests()`.
-- **Proofs:** `FourfoldSeqModeTests` (12), `FourfoldSeqModeLayoutTests` (6), `run.sh --seq` (159 checks; the SEQ MODE ones follow "SEQ MODE §5"), `FourfoldScenesUITests` (19).
+- **Test host, the lanes:** a lane edit reaches the render thread in the composed chain, so `publishNowForTests()` composes it first.
+- **Proofs:** `FourfoldSeqModeTests` (20), `FourfoldSeqModeLayoutTests` (6), `run.sh --seq` (173 checks; the SEQ MODE ones follow "SEQ MODE §5", the review's follow "Review 2026-12-21"), `FourfoldScenesUITests` (21).
 
 ### SEQ v2: the editor, the playing tab and takes (2026-12-19; DEV builds) — contract `Docs/ferry-seq-v2-consolidated.md`
 - **Slice 1, the engine (no surface yet).** Owning files: `Engine/FourfoldSeq.swift` (bars 1–64; `FourfoldSeqJumpWhen`; `FourfoldSeqWalk.passEnd` / `.moved`; `fourfoldSeqEndLine`; `fourfoldSeqSkipTarget`;

@@ -368,6 +368,15 @@ final class FourfoldScenesUITests: XCTestCase {
         until("with nothing selected a tap loads the scene: \(value(tile(other)))", 5) { self.value(tile(other)) == "active" }
         XCTAssertNotEqual(undoSteps(app), steps, "a load is an undo step"); XCTAssertEqual(value(row3), "empty")
         probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+        // The ferry's test 14 (review 2026-12-21: it had no test): an empty slot does nothing, and a long press captures nothing here — capture is the SCENES tab's
+        let loaded = undoSteps(app)
+        XCTAssertEqual(value(need(tile(9), "an empty slot")), "empty")
+        tile(9).tap(); Thread.sleep(forTimeInterval: 0.3)
+        tile(9).press(forDuration: 0.9); Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(value(tile(9)), "empty", "a long press on the grid captures nothing"); XCTAssertEqual(undoSteps(app), loaded); XCTAssertEqual(value(tile(other)), "active")
+        row3.tap(); until("row 3 once more") { self.value(sel) == "row 3" }
+        tile(9).tap(); Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(value(row3), "empty", "an empty slot is no scene for a row"); XCTAssertFalse(value(tile(9)).contains("previewing")); XCTAssertEqual(undoSteps(app), loaded)
     }
     /// SEQ MODE §5 (the ferry's tests 10 and 11, with the page): the inspector's PLAY buttons and output tokens show the row's values. On the playing row a tap also changes the lane's own button
     /// at once, and one undo restores both; on another row it changes the row only.
@@ -432,11 +441,52 @@ final class FourfoldScenesUITests: XCTestCase {
         app.buttons["Undo"].tap()
         until("undo: \(value(from1))") { self.value(from1) == "this scene" && self.value(self.el(app, "seq.play.1")) == "on" && self.undoSteps(app) == steps }
         app.buttons["Redo"].tap(); until("redo: \(value(from1))") { self.value(from1) == "scene 2" }
+        // Review 2026-12-21: a tap on the borrowed lane's PLAY is worked out against the lane as it plays (off here; it is on in the row's own scene) — so it turns ON, and a second tap off
+        let play1 = need(el(app, "seq.play.1"), "lane 1's PLAY RIFF")
+        play1.tap(); until("the borrowed lane's RIFF turns on: \(value(play1))") { self.value(play1) == "on" }
+        play1.tap(); until("…and off again: \(value(play1))") { self.value(play1) == "off" }
+        XCTAssertEqual(el(app, "seq.out.1.1").label, "Output A", "§8.3: a token is spoken by its output; its group names the lane and the part")
         // the row's own scene clears it
         from1.tap(); until("choosing") { self.value(from1) == "scene 2, choosing" }
         tile(1).tap(); until("previewing the row's own scene: \(value(tile(1)))", 5) { self.value(tile(1)).contains("previewing") }
         tile(1).tap(); until("the row's own scene clears the FROM: \(value(from1))", 5) { self.value(from1) == "this scene" }
         probe(app, ["owed=0", "agree=1", "box=1"], "the page, the document and the sound agree")
+    }
+    /// Review 2026-12-21: clearing the row ends a FROM's choosing (it stayed on, and the next scene taps set a lane's source on whichever row the selection had moved to); and a tap on a
+    /// ribbon segment brings that row into view, clear of the list's bottom fade (the ferry's test 6).
+    func testClearingARowEndsAFromsChoosingAndTheRibbonShowsItsRow() {
+        let app = openWithTwoScenes()
+        openEditor(app)
+        let row1 = need(el(app, "seq.row.1"), "row 1"), sel = need(el(app, "seq.editor.row"), "the inspector's ROW"), from1 = need(el(app, "seq.from.1"), "lane 1's FROM button")
+        func tile(_ n: Int) -> XCUIElement { el(app, "seq.grid.\(n)") }
+        func bar() -> String { el(app, "seq.grid.bar").label }
+        row1.tap(); until("row 1 is selected") { self.value(sel) == "row 1" }
+        from1.tap(); until("choosing: \(bar())") { bar() == "Choosing a scene for lane 1 of row 1" }
+        need(el(app, "seq.editor.clear"), "clear").tap()
+        until("clearing the row ends the choosing: \(bar()) / \(value(from1))") { bar() == "Choosing a scene for row 1" && !self.value(from1).contains("choosing") }
+        tile(2).tap(); until("the first tap previews: \(value(tile(2)))", 5) { self.value(tile(2)).contains("previewing") }
+        tile(2).tap()
+        until("the second tap sets the ROW's scene and the selection moves on, with no FROM being chosen: \(bar()) / \(value(row1))", 5) { bar() == "Choosing a scene for row 2" && self.value(row1).hasPrefix("scene 2") }
+        XCTAssertEqual(value(from1), "this scene")
+        // The list (the ferry's test 6). Rows 10 and on start below the list's foot. Setting row 9's scene moves the selection to row 10, which must come into view clear of the 28 pt fade.
+        let list = need(el(app, "seq.list"), "the list")
+        func row(_ n: Int) -> XCUIElement { el(app, "seq.row.\(n)") }
+        func clear(_ n: Int) -> Bool { row(n).exists && row(n).frame.minY >= list.frame.minY - 1 && row(n).frame.maxY <= list.frame.maxY - 27 }
+        func set(_ n: Int) {                                                                // the selected row takes scene 1 (two taps), and the selection moves on
+            tile(1).tap(); until("row \(n): the first tap previews: \(value(tile(1)))", 5) { self.value(tile(1)).contains("previewing") }
+            tile(1).tap(); until("row \(n) has its scene and the selection has moved on: \(value(row(n))) / \(value(sel))", 5) { self.value(row(n)).hasPrefix("scene 1") && self.value(sel) == "row \(n + 1)" }
+        }
+        XCTAssertFalse(clear(10), "row 10 starts below the list's foot: \(row(10).frame) in \(list.frame)")
+        need(row(9), "row 9").tap(); until("row 9 is selected") { self.value(sel) == "row 9" }
+        func shown(_ n: Int, _ what: String) { let end = Date().addingTimeInterval(3); while !clear(n), Date() < end { Thread.sleep(forTimeInterval: 0.1) }; XCTAssertTrue(clear(n), "\(what): row \(row(n).frame) in list \(list.frame)") }   // the frames as they are AFTER the wait
+        set(9); shown(10, "row 10 is brought into view, clear of the fade")
+        set(10); shown(11, "…and row 11 after it")
+        // the ribbon: a tap on a segment brings ITS row into view (it brought the row of the request before)
+        need(el(app, "seq.ribbon.1"), "row 1's ribbon segment").tap()
+        until("row 1 is selected") { self.value(sel) == "row 1" }; shown(1, "row 1 is back in view")
+        XCTAssertFalse(clear(10), "…so row 10 is off the foot again: \(row(10).frame)")
+        need(el(app, "seq.ribbon.10"), "row 10's ribbon segment").tap()
+        until("row 10 is selected") { self.value(sel) == "row 10" }; shown(10, "row 10's segment brings row 10 into view, clear of the fade")
     }
     /// SEQ v2 §1.4, §1.8 (with the page): play from here starts the sequence from the selected row; armed, no row can be selected; a tap on the grid during a take loads the scene and the take
     /// records it; closing the editor does not end the take.

@@ -96,7 +96,7 @@ The SEQ v2 editor stays compiled and is no longer mounted. Nothing was deleted.
 **My readings.**
 - **When a new FROM is heard.** Setting one always goes through a preview. With the sequence running, the playing row then loads again on the next bar line, with the new lane. With it stopped or off, the row loads it at its next start.
 - **The preview keeps the row's own scene as the active scene,** so "edited" and REVERT go on reading the row's baseline while it shows.
-- **A FROM changed in the last 60 ms before its row's line:** the row loads again on the next bar line. A lane cannot be half taken.
+- **A FROM changed in the last 60 ms before its row's line:** the start that lands still holds the old lane; the lane is written whole just after the line, with the row's overrides. (Corrected 21 Dec 2026. This line first said the row loads again on the next bar line. The code never did that: the review found the marker was overwritten.)
 - **A source slot captured again while its row plays** lights the "edited" dot until the row next starts, because the baseline follows the slot.
 
 **The full FROM (the lane's own riff, key and chords) is not built and is paused.** How it would be approached is in `Docs/ferry-seq-mode-full-from-approach.md`.
@@ -141,3 +141,32 @@ At the portrait reference, 814 × 1102: editor 782 × 611.3; the list shows 9.52
 5. **The list while it is being scrolled.** A row is brought into view only when the list is at rest. iOS 18 and later can say so; on iOS 15 to 17 the list moves at once.
 6. **The lane cards stay in VoiceOver's tree under the editor,** as before. The inspector's PLAY buttons carry the same spoken names as the cards' ("Play riff, lane 1"), so VoiceOver reads each twice. Open.
 7. **Tests that need the audio unit** are in the no-page test host; pure functions are in the SEQ engine files (amendment B3).
+
+## Adversarial review, 21 Dec 2026: what was wrong and what changed
+
+Five reviewers read both landings. The row-start path, saved data, REVERT, capture and the take rules held. These did not:
+
+| # | What was wrong | What it does now |
+|---|---|---|
+| 1 | An inspector tap on a lane taken FROM another scene was worked out against the row's plain scene, so the button could not be turned on (or off), and tokens toggled from the wrong mask. | One function, `fourfoldSeqPartTapped`, works the tap out against the row as it will play, which is what the inspector draws. |
+| 2 | Insert, remove and clear left a FROM's choosing on. The next scene taps set a lane's source on whichever row the selection had moved to. | Each of the three ends the choosing and its preview first. The page also ends a choosing whose row is no longer a filled row. |
+| 3 | The list stopped bringing rows into view. Two faults. (a) On iOS 18 and later, the list's own first move left it marked "busy" for good, so every later request waited: a move that had nowhere to go reports "animating" and never "idle". The reviewers did not find this one; the new app test did. (b) The change handler read the request from the view as it was before the change. | (a) Only the finger's phases count as busy. (b) The request is read from the handler's own value. |
+| 4 | A FROM changed inside its row's margin never reloaded (see the corrected line above). | Written just after the line. |
+| 5 | A live inspector tap replaced the whole baseline with the row's overrides. After a capture had dropped a hand-changed switch from the baseline, any tap brought it back: the "edited" dot lit and REVERT undid the capture. | The baseline follows part by part: only the parts the tap changed. |
+| 6 | Stopped, with the sequence just started by hand, an inspector tap or a FROM set made two undo steps, the second one switching SEQ off. | The row standing at the host's place while stopped is written in the same edit as the tap, so no second load follows. |
+
+**One write for all of it.** `fourfoldSeqRowFollowed` writes a loaded row's changes onto the lanes: the parts whose override changed, a lane whose FROM changed (loaded again whole), and the baseline. It serves the inspector tap on the playing row, the tap on the standing row while stopped, the catch-up just after a row's line, and an undo or redo that changes the loaded row.
+
+**Smaller changes in the same landing.**
+- **Undo and redo on the playing row are heard at once.** The lanes follow the rows within a tick. Before, once the row had loaded again, an undone PLAY or FROM kept sounding until the row's next start. An undo that changes the playing row's SCENE loads the row again on the next bar line.
+- **A FROM's preview of the row's own scene** now shows what the second tap sets: it clears only a FROM held by the lane being chosen.
+- **Starting the sequence by hand onto a row of the already-active scene** is an undo step when that row has overrides or a FROM, because its start changes the lanes.
+- **Rows moved while the host is stopped and notes ring on** keep the right row as the live one.
+- **A row brought into view comes clear of the bottom fade,** and row 16 can too: the fade's 28 pt are now a bottom inset of the list, so rows still show under it but come to rest above it. Opened in the middle of a take, the list starts at the row being written.
+- **VoiceOver:** a part's four tokens are a group named "Lane 1 riff outputs", each token "Output A" to "Output D" (§8.3). Tokens read as dimmed when they cannot be used. While a FROM is being chosen the ringed tile is spoken as "lane 2's source", not as the row's scene.
+- **A damaged slot with fewer than four lanes** is no FROM, for the row and for the baseline alike.
+
+**Left as they are, by my choice.**
+- **Capture with the sequence switched off.** The last row's overrides stay the baseline until a scene is loaded by hand, so a capture still leaves out the switches that row set (A3). Flagged for Paul.
+- **Stopped, a capture that changes the baseline** lets the standing row load again a tick later. This is the same as capturing into another slot while stopped.
+- **A long press on the grid.** The ferry's test 14 says "a long press does nothing". What is tested is that a long press captures nothing (on an empty slot). Whether a long press on a FILLED tile counts as a tap when the finger lifts is not tested and not checked on a device.

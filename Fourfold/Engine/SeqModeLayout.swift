@@ -314,7 +314,7 @@ enum FourfoldSeqModeAX {
         guard filled else { return "empty" }
         var v: [String] = []
         if active { v.append("active") }
-        if case .row(let r) = look.bar, look.current == slot { v.append("row \(r + 1)'s scene") }
+        if case .row(let r) = look.bar, look.current == slot { v.append(look.from.map { "lane \($0 + 1)'s source" } ?? "row \(r + 1)'s scene") }   // review 2026-12-21: while a FROM is chosen the ring is the lane's source, and is spoken as that
         if look.preview == slot { v.append("previewing") }
         return v.joined(separator: ", ")
     }

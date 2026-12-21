@@ -1346,6 +1346,8 @@ struct FourfoldRootView: View {
         var t = au.uiSceneTab(); t.queued = au.sceneQueued
         if t != m.sceneTab { m.sceneTab = t }
         let s = au.uiSeqTab(); if s != m.seqTab { m.seqTab = s }
+        // Review 2026-12-21: a FROM is chosen for a FILLED row whose scene's slot is filled, outside a take. Anything that ends that (an undo, a redo, a session, a take) ends the choosing with it.
+        if m.seqEditor.choosingFrom != nil, !(m.seqEditor.row.map { s.boxes[$0].filled && s.boxes[$0].slotFilled } ?? false) || s.rec != nil { m.seqEditor.choosingFrom = nil }
     }
     func sceneTap(_ slot: Int) {
         guard fourfoldScenesEnabled, let au, !m.scenePaused, au.uiScene(slot) != nil else { return }   // §2.2: an empty slot does nothing
@@ -1427,8 +1429,8 @@ struct FourfoldRootView: View {
             m.seqEditor.choosingFrom = m.seqEditor.choosingFrom == lane ? nil : lane
             au?.pickerSetOpen(); refreshSceneTab()
         // §5.6: the inspector's PLAY buttons and output tokens — the row's own value; one undo step a tap
-        case .partPlay(let part): seqRowPlay { play, scene in play.playTapped(part, scene: scene.lines[part / 2]) }
-        case .partOut(let part, let output): seqRowPlay { play, scene in play.outTapped(part, output: output, scene: scene.lines[part / 2]) }
+        case .partPlay(let part): seqRowPlay(part: part)
+        case .partOut(let part, let output): seqRowPlay(part: part, output: output)
         // SEQ v2 §2: the editor
         case .editorClose: seqEditorClose()
         case .rowTap(let i): seqRowTap(i, toggles: true)
@@ -1439,9 +1441,10 @@ struct FourfoldRootView: View {
         case .barsStep(let d, let held): seqBars(held: held) { fourfoldSeqBarsStepped($0, by: d) }
         case .barsHalve: seqBars { fourfoldSeqBarsHalved($0) }
         case .barsDouble: seqBars { fourfoldSeqBarsDoubled($0) }
-        case .insertRow: if let r = m.seqEditor.row { m.seqEditor.choosingNext = false; seqMoveRows(.insert(r)) }
-        case .removeRow: if let r = m.seqEditor.row { m.seqEditor.choosingNext = false; seqMoveRows(.remove(r)) }
-        case .clearRow: if let r = m.seqEditor.row { m.seqEditor.choosingNext = false; seqEdit(.clear(box: r)) }
+        // Review 2026-12-21: each of the three ends a FROM's choosing and its preview first — the row under the selection is another one afterwards, and the second tap would set its source.
+        case .insertRow: if let r = m.seqEditor.row { fromEnd(); m.seqEditor.choosingNext = false; seqMoveRows(.insert(r)) }
+        case .removeRow: if let r = m.seqEditor.row { fromEnd(); m.seqEditor.choosingNext = false; seqMoveRows(.remove(r)) }
+        case .clearRow: if let r = m.seqEditor.row { fromEnd(); m.seqEditor.choosingNext = false; seqEdit(.clear(box: r)) }
         }
     }
     // ── SEQ ferry 2 §3: the scene picker. The audio unit keeps the copy and brings it back; the page keeps its history as it was (§3.9, and Paul: an edit made during a preview goes with it).
@@ -1463,6 +1466,11 @@ struct FourfoldRootView: View {
         applyLandedScene()
         previewHistoryBack()
         refreshSceneTab()
+    }
+    /// A FROM's choosing ends, and its preview with it (nothing is set). Nothing to do when none is being chosen.
+    private func fromEnd() {
+        guard m.seqEditor.choosingFrom != nil else { return }
+        m.seqEditor.choosingFrom = nil; fromLeave()
     }
     /// §6.1, §6.2: the second tap sets the lane's source (the row's own scene clears it). One undo step — a row edit's. The preview ends and the choosing with it; the row stays selected.
     private func fromSet(box: Int, lane: Int, slot: Int) {
@@ -1488,7 +1496,7 @@ struct FourfoldRootView: View {
         au.previewLeave(keepPicker: m.seqEditor.picking)
         applyLandedScene()                                         // stopped, the copy is back already
         previewHistoryBack()
-        if m.seqEditor.picking { let to = fourfoldSeqEditorAfterSet(box); m.seqEditor.row = to; m.seqEditor.choosingNext = false; m.seqEditor.show(to) }   // SEQ MODE §3.4: the row it moves on to is brought fully into view
+        if m.seqEditor.picking { let to = fourfoldSeqEditorAfterSet(box); m.seqEditor.row = to; m.seqEditor.choosingNext = false; m.seqEditor.choosingFrom = nil; m.seqEditor.show(to) }   // SEQ MODE §3.4: the row it moves on to is brought fully into view
         refreshSceneTab()
     }
     // ── SEQ v2 §2: the editor. Its state is the page's (view state: never saved, never an undo step); every edit goes through `seqEdit` / `seqMoveRows`, every command through the audio unit's one set.
@@ -1524,15 +1532,14 @@ struct FourfoldRootView: View {
     }
     /// SEQ MODE §5.6 — a tap on a part's PLAY or on one of its output tokens, for the selected row. One undo step (a row edit's: its rows, and the lanes and the baseline as they were, so that while
     /// the row still plays one undo restores both — amendment 1 D4). If the row is the one playing the audio unit writes the lane's own field at once; the page's mirrors then follow in the same turn.
-    private func seqRowPlay(_ change: (FourfoldSeqPlay, FourfoldSceneFields) -> FourfoldSeqPlay?) {
+    private func seqRowPlay(part: Int, output: Int? = nil) {
         guard fourfoldScenesEnabled, let au, !au.seqRecArmed, let r = m.seqEditor.row else { return }
         applyLandedScene()
-        guard let b = au.uiSeqBoxes()[r], let scene = au.uiScene(b.scene), let to = change(b.play, scene), to != b.play else { return }
+        guard let to = au.uiSeqPartTapped(r, part: part, output: output) else { return }           // review 2026-12-21: worked out against the row as it will play (its FROM lane laid over), as the inspector draws it
         sceneRecordStep(boxesOnly: true)
-        let live = au.seqRowLive(r)
-        au.seqSetPlay(r, to)
+        let wrote = au.seqSetPlay(r, to)                                                           // the playing row, or the row standing while stopped: its lanes follow in the same edit
         m.gestures.historyMoved(); m.checkpoint.historyMoved()
-        if live { sceneAdopt() } else { refreshSceneTab() }
+        if wrote { sceneAdopt() } else { refreshSceneTab() }
     }
     /// §2.6: one press on the bars group is one undo step; a held run of minus or plus is one step (`held`: a repeat of the same hold).
     private func seqBars(held: Bool = false, _ change: (Int) -> Int) {

@@ -14810,3 +14810,23 @@ its rule). On the iPad mini (6th generation), iPad Pro 11-inch (M5) and iPad Pro
 stack-budget test and both monkey tests pass (21 of 21). The first 11-inch run was cut short when another session started its own tests on the same
 simulator; repeated alone, all seven pass. Dark, light and playing pictures looked at by eye on the 11-inch. Not run: the golden harness and the
 allocation audit (no Router, snapshot or render-path change), VoiceOver (the outline and the dimming are not in its tree; labels unchanged).
+## SEQ MODE: the adversarial review's fixes (2026-12-21; DEV builds)
+
+Paul asked for an adversarial review of the SEQ MODE landings (`48448a80..ea3ded38`), then for the fixes. Five reviewers read the change; none built or ran anything. The list, with what each fix does, is in `Docs/ferry-seq-mode-findings.md` ("Adversarial review, 21 Dec 2026").
+
+**Fixed.**
+1. An inspector tap on a lane taken FROM another scene was worked out against the row's plain scene (the button could not be turned on, tokens toggled from the wrong mask). Now `fourfoldSeqPartTapped`, against the row as it will play.
+2. Insert, remove and clear left a FROM's choosing on, so the next scene taps set a lane's source on another row.
+3. The list stopped bringing rows into view: on iOS 18+ its own first move left it "busy" for good (found by the new app test, not by the reviewers), and the change handler read the previous request.
+4. A FROM changed inside its row's margin never loaded (the mark was overwritten four lines on). The findings document had said it did; that line is corrected.
+5. A live inspector tap replaced the whole baseline, bringing back a switch a capture had dropped ("edited" lit, REVERT undid the capture).
+6. Stopped, with the sequence just started by hand, one inspector tap or FROM set made two undo steps.
+
+**Engine.** One write for a loaded row's changes: `fourfoldSeqRowFollowed` (the changed parts, a lane whose FROM changed loaded again whole, the baseline part by part). Callers: `seqSetPlay` (the playing row, and the row standing while stopped, `seqStoppedBox`), `seqRowCaughtUp`, and the new `seqRowFollow` in the tick, so an undo or a redo that changes the loaded row is heard at once. `seqMove` maps the row numbers before its guard. Nothing new runs on the render thread.
+
+**Also:** a FROM's preview follows the edit's own rule; a hand start onto a row with overrides or a FROM is an undo step; the list's fade is a bottom inset, and the list opens at a take's written row; VoiceOver's token group, dimmed tokens and "lane 2's source"; `fourfoldSeqFromNow` tests the lane count as `baseline` does; the test host's `publishNowForTests` composes the lanes first.
+
+**Proven.** Unit: `FourfoldSeqModeTests` 20 (five new); full suite 3,450 passed, 0 failed. `run.sh --seq`: 173 of 173 (nine new, and the ferry's test 9 rewritten so it can fail). Golden: identical. Release `--alloc`: 105 documents, 0 allocations. App tests (`FourfoldScenesUITests`, iPad Air 11-inch (M4)): 21 of 21 (one new: clearing ends a choosing, and the list brings rows 10 and 11, then 1, then 10 into view clear of the fade; the FROM test now taps the borrowed lane's PLAY; the grid test taps and long-presses an empty slot).
+An earlier run of the app tests on the iPad Pro 11-inch (M5) simulator lost eight tests to runner restarts while another session was using the simulators (no crash report); the class was run again on another simulator.
+
+**Not proven:** anything by ear or on the iPad (the device list has three new lines). The ferry's required tests 3 and 4 still have no app test.

@@ -513,11 +513,13 @@ extension Host {
         check(au.uiSeqBase() == rowPlay && !au.uiSceneEdited() && lanes(16, 16.3) == [2], "test 7: the row's values land with its scene on the bar line, and the edited dot is off — \(lanes(16, 16.3))")
         to(24.5); check(au.uiSeqBase() == nil && docNow().euclideousLinesResolved[0].riffOnResolved == false && docNow().euclideousLinesResolved[1].riffOutMask == nil && !au.uiSceneEdited(), "test 8: the next row leaves none in force")
         // test 9: a live press during the row — an edit, not written into the row; REVERT returns to what the row start loaded
-        to(33); au.editDocument { $0.fourfoldSceneRevert = 1; var l = $0.euclideousLinesResolved; l[0].riffOn = true; $0.euclideousLines = l }; step(8)
+        // (review 2026-12-21: the press is lane 2's RIFF, which the row switched ON, turned off — and published, so it is HEARD: the bar goes silent, and the check of what REVERT brings back can fail)
+        to(33); au.editDocument { $0.fourfoldSceneRevert = 1; var l = $0.euclideousLinesResolved; l[1].riffOn = false; $0.euclideousLines = l }; au.publishNowForTests(); step(8)
         check(au.uiSceneEdited() && au.uiSeqBoxes()[0]?.play == rowPlay, "test 9: a press on the lane's own switch during the row is an edit, and the row's stored value stays")
         to(37); step(4)
-        check(!au.uiSceneEdited() && docNow().euclideousLinesResolved[0].riffOnResolved == false && au.uiSeqBase() == rowPlay && au.sceneLandedBeatNow == 36 && lanes(36.05, 40) == [2],
-              "test 9: REVERT returns to the row's own load — at \(au.sceneLandedBeatNow) \(lanes(36.05, 40))")
+        check(!au.uiSceneEdited() && docNow().euclideousLinesResolved[0].riffOnResolved == false && docNow().euclideousLinesResolved[1].riffOnResolved && au.uiSeqBase() == rowPlay && au.sceneLandedBeatNow == 36
+              && lanes(34, 35.9).isEmpty && lanes(36.05, 40) == [2],
+              "test 9: REVERT returns to the row's own load — at \(au.sceneLandedBeatNow) pressed=\(lanes(34, 35.9)) after=\(lanes(36.05, 40))")
         au.editDocument { $0.fourfoldSceneRevert = nil }
         // test 10: the inspector on the PLAYING row — the live field is written at once, and stays the baseline
         to(49); var tapped = rowPlay; tapped.setPlays(0, nil); tapped.setPlays(2, nil)       // both PLAY switches back to the scene's own: lane 1 on, lane 2 off (two lanes on the same notes would clash, and one is dropped)
@@ -552,6 +554,41 @@ extension Host {
         got = landings(until: 52.5)
         check(got == [40, 48] && docNow().fourfoldSeqBaseFromResolved == nil && !docNow().euclideousLinesResolved[1].riffOnResolved && lanes(48.05, 52).isEmpty && !au.uiSceneEdited(),
               "§6.6: with its source slot empty the row plays its own lane — \(got) \(lanes(48.05, 52))")
+        // ── Review 2026-12-21. Scene 2's lane 2 goes to output D here, so a lane taken FROM scene 2 is told from a one-switch PLAY override by where it sounds (D, not B).
+        fresh { b in b = FourfoldSeqBoxes(); var r = FourfoldSeqBox(scene: 0, bars: 2); r.from = FourfoldSeqFrom(lane: 1, slot: 1); r.play.setPlays(0, false); b[0] = r; b[1] = FourfoldSeqBox(scene: 2, bars: 2) }
+        au.editDocument { var bank = $0.fourfoldScenesResolved; if var sc = bank[1] { sc.lines[1].riffOutMask = 0b1000; bank[1] = sc }; $0.fourfoldScenes = bank }
+        let fromD = au.uiSeqBoxes()[0]!
+        step(30); playing = true; step(6); got = landings(until: 16.5)
+        check(got == [8, 16] && lanes(0, 8) == [3] && lanes(8, 16) == [2] && !au.uiSceneEdited(), "FROM brings the lane itself: it sounds where its own scene routes it (D) — \(got) \(lanes(0, 8)) \(lanes(8, 16))")
+        // an inspector tap on the borrowed lane is worked out against the lane as it plays: its RIFF is on (it is off in the row's own scene), so the tap turns it off — and it is heard
+        to(17); let tapOff = au.uiSeqPartTapped(0, part: 2)
+        check(tapOff?.plays(2) == false && au.uiSeqPartTapped(0, part: 2, output: 0)?.mask(2) == 0b1001, "a tap on the borrowed lane's PLAY and tokens reads the lane as it plays — \(String(describing: tapOff?.plays(2)))")
+        if let t = tapOff { au.seqSetPlay(0, t, enabled: true); au.publishNowForTests() }
+        to(23); check(lanes(18, 23).isEmpty && au.uiSeqBase() == tapOff && !au.uiSceneEdited(), "…and on the playing row it is heard at once — \(lanes(18, 23))")
+        to(25); au.seqSetPlay(0, fromD.play, enabled: true); step(2)                               // (row 2 plays: stored only)
+        // the row's FROM taken away inside the last margin before its line (as an undo would): the start that lands still holds the lane — it is written back just after the line
+        to(31.95); au.editDocument { var b = $0.fourfoldSeqBoxesResolved; b[0]?.from = nil; $0.fourfoldSeqBoxes = b }; got = landings(until: 32.6)
+        check(got == [32] && docNow().fourfoldSeqBaseFromResolved == nil && docNow().euclideousLinesResolved[1].riffOutMask == nil && !docNow().euclideousLinesResolved[1].riffOnResolved && au.uiSeqBase() == fromD.play && !au.uiSceneEdited(),
+              "a FROM removed inside its row's margin: one landing, and the row's own lane is back just after the line — \(got) from=\(String(describing: docNow().fourfoldSeqBaseFromResolved))")
+        // …and put back while the row plays (as a redo would): the lane is loaded at once, with nothing reading as edited
+        to(34); au.editDocument { var b = $0.fourfoldSeqBoxesResolved; b[0]?.from = fromD.from; $0.fourfoldSeqBoxes = b }; step(4); au.publishNowForTests()
+        check(docNow().fourfoldSeqBaseFromResolved == fromD.from && docNow().euclideousLinesResolved[1].riffOutMask == 0b1000 && !au.uiSceneEdited(), "a FROM that changes under the playing row is written at once — from=\(String(describing: docNow().fourfoldSeqBaseFromResolved))")
+        to(39.5); check(lanes(35, 39.5) == [3], "…and heard — \(lanes(35, 39.5))")
+        // a capture drops a hand-changed switch from the baseline (A3); a tap on ANOTHER part of the playing row then leaves it dropped
+        to(49); au.editDocument { var l = $0.euclideousLinesResolved; l[0].riffOn = true; $0.euclideousLines = l; fourfoldCaptureScene(0, in: &$0) }; step(2)
+        var more = fromD.play; more.setPlays(6, true)
+        let baseCaptured = au.uiSeqBase(); au.seqSetPlay(0, more, enabled: true); step(2)
+        check(baseCaptured?.plays(0) == nil && au.uiSeqBase()?.plays(0) == nil && au.uiSeqBase()?.plays(6) == true && docNow().euclideousLinesResolved[0].riffOnResolved && docNow().euclideousLinesResolved[3].riffOnResolved && !au.uiSceneEdited(),
+              "a tap after a capture does not bring back the switch the capture dropped — base=\(String(describing: au.uiSeqBase()?.plays(0))) edited=\(au.uiSceneEdited())")
+        // stopped, the sequence just started by hand over its own scene (nothing loaded, so the start's undo latch stands): an inspector tap is written at once — no second load, no second undo step
+        fresh { b in b = FourfoldSeqBoxes(); b[0] = FourfoldSeqBox(scene: 3, bars: 2) }; au.seqHandStarted(); step(30); _ = au.takeSceneLog()
+        var one = FourfoldSeqPlay(); one.setPlays(6, false)
+        let wroteStopped = au.seqSetPlay(0, one, enabled: true); step(10); v2log = au.takeSceneLog()
+        check(wroteStopped && !docNow().euclideousLinesResolved[3].riffOnResolved && au.uiSeqBase() == one && !au.uiSceneEdited() && !v2log.contains { $0.kind == .load },
+              "stopped: a tap on the standing row is written with the row, and no load follows it — wrote=\(wroteStopped) log=\(v2log.map { $0.kind })")
+        // …and its undo (the rows put back, as the page's step does): the lane follows
+        au.editDocument { var b = $0.fourfoldSeqBoxesResolved; b[0]?.play = FourfoldSeqPlay(); $0.fourfoldSeqBoxes = b }; step(10); v2log = au.takeSceneLog()
+        check(docNow().euclideousLinesResolved[3].riffOnResolved && au.uiSeqBase() == nil && !au.uiSceneEdited() && !v2log.contains { $0.kind == .load }, "…and when the rows go back the lane follows — log=\(v2log.map { $0.kind })")
         // D13: an edited scene — the take waits for the first tapped scene, and the edits stay
         fresh { b in b = FourfoldSeqBoxes() }; au.seqSetOn(false); step(4); playing = true; step(6)
         au.editDocument { $0.euclideousKeyRoot = ($0.euclideousKeyRootResolved + 1) % 12 }; step(10)

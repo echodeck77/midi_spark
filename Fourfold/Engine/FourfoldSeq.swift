@@ -148,8 +148,51 @@ func fourfoldSeqPlayWritten(_ play: FourfoldSeqPlay, was: FourfoldSeqPlay, scene
 }
 /// §6 (amendment 1 A6) — the FROM a row really has now: none when its source slot is empty (§6.6: the row then plays its own lane) or is the row's own scene.
 func fourfoldSeqFromNow(_ box: FourfoldSeqBox, bank: FourfoldSceneBank) -> FourfoldSeqFrom? {
-    guard let f = box.from, f.valid, f.slot != box.scene, bank[f.slot] != nil else { return nil }
+    guard let f = box.from, f.valid, f.slot != box.scene, let src = bank[f.slot], f.lane < src.lines.count, f.lane < (bank[box.scene]?.lines.count ?? 0) else { return nil }   // review 2026-12-21: the same test `baseline` makes, so the two never disagree on a damaged file
     return f
+}
+extension FourfoldSeqPlay {
+    /// Review 2026-12-21 — the baseline after a row's overrides changed (`was` → `now`): only the parts that changed follow, and every part of `lanes` (lanes loaded again whole). The others stay as they
+    /// are: a capture may have dropped some from the baseline (amendment 1 A3), and an unrelated tap must not bring them back.
+    func following(_ now: FourfoldSeqPlay, was: FourfoldSeqPlay, lanes: Set<Int> = []) -> FourfoldSeqPlay {
+        var b = self
+        for part in 0..<Self.parts {
+            let whole = lanes.contains(part / 2)
+            if whole || now.plays(part) != was.plays(part) { b.setPlays(part, now.plays(part)) }
+            if whole || now.mask(part) != was.mask(part) { b.setMask(part, now.mask(part)) }
+        }
+        return b
+    }
+}
+/// Review 2026-12-21 — THE ONE WRITE of a row's changes onto the lanes while that row is the one loaded (`wasPlay`, `wasFrom`: what the lanes hold; `box`: the row now). Used by an inspector tap on
+/// the playing row (§5.6), by the catch-up after a row start that landed with older values (the reply, 6.3), and when an undo or a redo changes the loaded row. The parts whose override changed take
+/// the row's value; a lane whose FROM changed is loaded again whole (the kept-live fields and a locked lane's held fields stay, as at any scene load); the baseline follows part by part.
+/// False: nothing to write — the row's scene is not the active one, or the document already holds it.
+func fourfoldSeqRowFollowed(_ d: inout PluginState, box b: FourfoldSeqBox, wasPlay: FourfoldSeqPlay, wasFrom: FourfoldSeqFrom?, starts: Bool) -> Bool {
+    let bank = d.fourfoldScenesResolved
+    guard d.fourfoldActiveSceneResolved == b.scene, let scene = fourfoldSeqRowScene(b, bank: bank) else { return false }
+    let from = fourfoldSeqFromNow(b, bank: bank), live = d.euclideousLinesResolved, baseWas = d.fourfoldSeqBaseResolved ?? FourfoldSeqPlay()
+    var lines = live, moved = Set<Int>()
+    if from != wasFrom {
+        moved = Set([wasFrom?.lane, from?.lane].compactMap { $0 }.filter { $0 < lines.count && $0 < scene.lines.count })
+        let laid = fourfoldSceneLines(b.play.applied(to: scene.lines), onto: live, locks: d.euclideousLocks ?? [])
+        for lane in moved { lines[lane] = laid[lane] }
+    }
+    lines = fourfoldSeqPlayWritten(b.play, was: wasPlay, scene: scene.lines, onto: lines, starts: starts)
+    let base = baseWas.following(b.play, was: wasPlay, lanes: moved)
+    let fromMoved = from != wasFrom && from != d.fourfoldSeqBaseFromResolved                       // a FROM that did not change leaves the document's record alone: a capture clears it (the lane is the captured scene's then)
+    guard lines != live || base != baseWas || fromMoved else { return false }
+    d.euclideousLines = lines; d.fourfoldSeqBase = base.isNone ? nil : base
+    if fromMoved { d.fourfoldSeqBaseFrom = from }
+    return true
+}
+/// §5.6, §6.5 — an inspector tap for a row (`output` nil: the part's PLAY; else one of its four tokens): the row's overrides after it, worked out against the row's SCENE as it will play, the FROM
+/// lane laid over — the value the inspector draws (review 2026-12-21: the page used the row's plain scene). nil: the tap does nothing.
+func fourfoldSeqPartTapped(_ box: FourfoldSeqBox, bank: FourfoldSceneBank, part: Int, output: Int? = nil) -> FourfoldSeqPlay? {
+    guard (0..<FourfoldSeqPlay.parts).contains(part), let scene = fourfoldSeqRowScene(box, bank: bank), part / 2 < scene.lines.count else { return nil }
+    let l = scene.lines[part / 2]
+    let to = output.map { box.play.outTapped(part, output: $0, scene: l) } ?? box.play.playTapped(part, scene: l)
+    return to == box.play ? nil : to
 }
 /// §6.3 as amended — the row's SCENE: its scene slot with the FROM lane laid over it (every scene field that belongs to the lane, and nothing else), before any override. This is what "the scene's
 /// own value" means for the row: a part with no override plays it, and a token's dot marks its outputs (§6.5). Lane fields that name other lanes name the row's lanes. nil: the slot is empty.
