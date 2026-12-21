@@ -14856,3 +14856,7 @@ compiles to the same code; it last ran green (3,445) at `18015ca7` earlier the s
 
 **Not proven.** Scenes in a Release build on a real iPad, standalone or in AUM — including the extension's 1 MB main-thread stack with the scenes views
 mounted in a release build (the stack-budget test runs Debug builds, which are deeper).
+
+## SCENES punch, lane loads and EDIT: the plan saved for later (2026-12-21, docs only)
+
+Paul agreed the reply's points (D1–D3 as the ferry proposed; D4 (a) a punch lands 0.25 s after the press; D5 (a) a lane load never restarts positions; D6 the smaller thumbnail on slots under 51 tall), asked for a plan, then asked for it to be kept for a future time. It is `Docs/ferry-scenes-punch-plan.md`. Nothing is built.
