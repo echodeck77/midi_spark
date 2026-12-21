@@ -275,6 +275,7 @@ final class FourfoldScreenshotTests: XCTestCase {
         step(find("label == 'Fill, off'"))   // FILL on
         // FILL TWO (2026-12-20): the cells speak their fill and bar ("Fill 1, bar 2, off"); the per-fill controls speak the fill they show ("Fill 1 land…")
         step(find("label BEGINSWITH 'Fill 1, bar 2,'")); step(find("label BEGINSWITH 'Fill 1, bar 4,'")); step(find("label BEGINSWITH 'Fill 2, bar 4,'")); step(find("label BEGINSWITH 'Fill 2, bar 7,'"))
+        step(find("label == 'Edit fill 1'"))   // FILL TWO · AMENDMENT 1 §4: the row 2 taps made fill 2 the edited fill; the picture shows fill 1's LAND and slot 3
         step(find("label BEGINSWITH 'Fill 1 land'"))
         step(find("label BEGINSWITH 'Fill 1 drum 3'")); Thread.sleep(forTimeInterval: 1.2)
         attach("21-fillpool-2-bars-lit-slot-3-off-land-on-landscape")

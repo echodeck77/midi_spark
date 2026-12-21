@@ -170,7 +170,13 @@ final class FourfoldFillTwoUITests: XCTestCase {
         shot("fill-two-light-2-editing-fill-2")
         el("Edit fill 1").tap(); XCTAssertTrue(el("Edit fill 1").isSelected)
         // AMENDMENT 1 §5.3: the order the accessibility tree lists lane 1's roll row in (recorded; VoiceOver by ear is owed to the device)
-        let all = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Fill' OR label BEGINSWITH 'Edit fill'")).allElementsBoundByIndex.map { $0.label }
+        // ONE snapshot of the tree, walked here: asking element by element (a hundred-odd queries) floods the simulator's logger, which then takes the app down.
+        func collect(_ node: XCUIElementSnapshot, into out: inout [String]) {
+            if node.label.hasPrefix("Fill") || node.label.hasPrefix("Edit fill") { out.append(node.label) }
+            for child in node.children { collect(child, into: &out) }
+        }
+        var all: [String] = []
+        if let tree = try? app.snapshot() { collect(tree, into: &all) }
         let order = all.prefix(40).joined(separator: " | ")
         print("FILLTWO-AXORDER \(order)")
         let note = XCTAttachment(string: order); note.name = "fill-two-ax-order"; note.lifetime = .keepAlways; add(note)
