@@ -93,7 +93,7 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
 - **Session mode:** DRUM | MELODIC, one header switch for all lanes.
 - **Page tabs (the lane strip):** INPUTS · RHYTHM · RIFF · NOTES · ANSWER · MIX (`EuclideousPageTab`,
   code names `.pool`/`.listen` for INPUTS/ANSWER). **Lower-right panel:** MUTE · RATCH · CC, all per OUTPUT
-  (+ SCENES, dev only).
+  · SCENES · SEQ (in release builds since 0.3.0 (13), 2026-12-21; flag `fourfoldScenesEnabled`).
 
 ## Architecture invariants (violating these = bug, regardless of tests passing)
 1. **The render thread reads ONLY `SnapshotBox`** (immutable, atomically published). UI/document →

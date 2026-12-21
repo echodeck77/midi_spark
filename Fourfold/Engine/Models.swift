@@ -5455,7 +5455,7 @@ struct PluginState: Codable, Equatable {
     var thruReceiverResolved: Int { min(3, max(0, thruReceiver ?? 0)) }
 
 
-    // SCENES capture tab (ferry 2026-12-17, dev builds only — `FourfoldScenes.swift`): sixteen captured scenes and the three settings beside them. Additive-Optional; a release build never reads them and writes them back as they came (§0.3).
+    // SCENES capture tab (ferry 2026-12-17 — `FourfoldScenes.swift`; in release builds since 2026-12-21, build 13): sixteen captured scenes and the three settings beside them. Additive-Optional; a build with `fourfoldScenesEnabled` off (every release build up to 12) never reads them and writes them back as they came (§0.3).
     // NOT `scenes` / `activeScene` above: those are 8x8 State's render scenes, which swing is written through.
     var fourfoldScenes: FourfoldSceneBank? = nil
     var fourfoldSceneSwitch: FourfoldSceneSwitch? = nil

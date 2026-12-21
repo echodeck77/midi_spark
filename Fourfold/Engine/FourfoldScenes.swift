@@ -7,12 +7,9 @@ import Foundation
 
 // MARK: - §0 the flag
 
-/// §0.1 — the same `#if DEBUG` convention as the reel and the emitter VEL tab. Read through default parameters, because the macOS test target is a DEBUG build.
-#if DEBUG
+/// §0.1 — the flag. It was `#if DEBUG` (on in dev builds, off in release builds) until 2026-12-21, when Paul asked for scenes in the release build: it is
+/// now ON in every build — the SCENES and SEQ tabs, SEQ MODE and the scene clock. Still read through default parameters, so a test can run a call with it off.
 let fourfoldScenesEnabled = true
-#else
-let fourfoldScenesEnabled = false
-#endif
 
 // MARK: - §1.1 the settings
 

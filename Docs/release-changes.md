@@ -22,7 +22,14 @@ tests, docs or refactors.
 - Factory presets are stored by hosts as a number: add, drop or reorder them only BEFORE the build
   that first ships them.
 
-## Not yet in a build (on main after 0.3.0 (12))
+## Not yet in a build (on main after 0.3.0 (13))
+
+## 0.3.0 (13) — 2026-12-21, cut from `main`; a Release build installed on Paul's iPad Pro 11 the same day (not uploaded)
+- SCENES and SEQ are now in release builds (until build 12 they were in development builds only). Beside MUTE · RATCH · CC there are two new tabs.
+  SCENES: sixteen slots — capture what is playing into a slot, tap a slot to load it (at once, on the bar or on the phrase), REVERT to take edits
+  back. SEQ: a sequence of scenes that plays in turn — BUILD makes one from the captured scenes, REC records the scene changes you play as a take,
+  and the editor (SEQ MODE) sets each row's scene, length, what follows it, which parts play, and a lane taken FROM another scene. A session saved
+  by an older release build opens the same; one that holds scenes now shows and plays them. (device check owed: never run in a Release build on an iPad)
 - Fixed: a chord grid set to ADVANCE or RESTART by RIFF now follows its lane even when nothing resets that lane; it used to stay on one chord. A session that had such a grid will start changing chords.
 - Fixed: with HONOUR RESTARTS on and an ALL reset set, the chord shown in the header and on HARMONY is the one playing.
 - Touching a drum or kit note selector (the field or ‹ ›) no longer sounds its note at the touch (build 12 added that); holding still plays it on

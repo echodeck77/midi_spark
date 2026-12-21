@@ -14834,3 +14834,25 @@ An earlier run of the app tests on the iPad Pro 11-inch (M5) simulator lost eigh
 ## SCENES punch, lane loads and EDIT: the ferry reviewed, a reply written (2026-12-21, docs only)
 
 Paul pasted the ferry and asked for a review. It is saved verbatim as `Docs/ferry-scenes-punch.md`; the reply for Claude desktop is `Docs/ferry-scenes-punch-reply.md`. Nothing is built. The reply's four points for Paul: a punch sounds 0.25 s plus the landing time after the press (D4); "only the loaded lanes restart" needs per-lane start points, costed at 4 to 6 hours (D5); with the lane row the slots are 45.0 tall at the two reference sizes and thumbnails v2 runs into the slot number there, which is the ferry's own stop condition (D6); capture amendment 3 is not named by the ferry. The slot heights were measured from `FourfoldScenesLayout` at the eight FULL sizes.
+
+## 2026-12-21 — SCENES in the release build; build 0.3.0 (13) cut from main
+
+**Asked.** Paul: "Please put scenes into the release build. Create a new release build and push to the iPad."
+
+**Built.** `fourfoldScenesEnabled` (`FourfoldScenes.swift`) was `#if DEBUG`; it is now `true` in every build. That one flag carries everything the
+scenes ferries built: the SCENES and SEQ tabs beside MUTE · RATCH · CC, SEQ MODE (the editor in the riff panel's place), takes (REC), FROM, the touch
+watcher and the audio unit's scene clock. Nothing else that is Debug-only moved: the reel, the MIX and DRUM ALT tabs, the strip tiles, the drum grid,
+Compact, the APPEARANCE (light mode) setting and the dev settings blocks are still out of a release build. The `enabled:` parameters stay, so a test
+can still run a call with the flag off. The scenes ferry's §0 ("keep it out of release builds") is superseded by Paul's words above.
+
+**The build.** `sh Scripts/bump-build.sh`: 0.3.0 build 12 → 13 (`project.yml`, the project file's four version lines; the regenerated scheme files
+were put back as committed — this Mac's XcodeGen writes a newer scheme header). Ableton Link is OFF. `Docs/release-changes.md`: everything that was
+"Not yet in a build" is now under 0.3.0 (13), cut from `main`, with a line for scenes. Not uploaded to TestFlight: Paul asked for the iPad.
+
+**Proven.** `FourfoldScenesUITests`, all 21, pass against a RELEASE-configuration app on the iPad Pro 11-inch (M5) simulator
+(`xcodebuild build-for-testing -configuration Release`; they cannot pass without the tabs). `CONFIG=Release run.sh --alloc`: 105 documents, 0
+allocations, PASS. The full unit suite was NOT rerun for this change: the test target is a Debug build, where the flag was already on, so it
+compiles to the same code; it last ran green (3,445) at `18015ca7` earlier the same day. `FourfoldScenesTests` and `FourfoldScenesRouterTests` were run on the change: 51 passed, 0 failed.
+
+**Not proven.** Scenes in a Release build on a real iPad, standalone or in AUM — including the extension's 1 MB main-thread stack with the scenes views
+mounted in a release build (the stack-budget test runs Debug builds, which are deeper).
