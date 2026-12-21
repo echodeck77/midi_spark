@@ -196,7 +196,7 @@ struct FourfoldRootView: View {
 
     /// DEMO MODE ferry (2026-12-18) §1: the touch marks' mount, a leaf of its own (the 1 MB stack). A release build has none (§0.1).
     private var fourfoldTouchMarksLayer: AnyView {
-        #if DEBUG
+        #if DEBUG || FOURFOLD_TOUCHMARKS
         return AnyView(FourfoldTouchMarksLayer())
         #else
         return AnyView(EmptyView())

@@ -14908,3 +14908,7 @@ slot 1's bar are at the same fraction, and the Release picture shows MUTE · RAT
 
 **Not run.** The other iPad sizes (the bar is drawn from the layout's own `revertRect`, which `FourfoldScenesLayout` already checks at every size),
 the golden harness and the allocation audit (no engine or render-path change). **Not proven:** on the iPad, and by eye against the host's bar line.
+
+## Version 1.1.0 (16); a Release build with touch marks for filming (2026-12-21)
+
+Paul: App Store Connect said the 0.3.0 release train is closed; he counts the release of Friday as 1.0.0, so the next is 1.1.0. `MARKETING_VERSION` 1.1.0, build 16. Also a new compilation condition, `FOURFOLD_TOUCHMARKS`: the demo-mode touch marks compiled into a Release build and always on (`Shared/FourfoldTouchMarks.swift`, `Shared/FourfoldRootView.swift`); off unless passed on the build line, so an ordinary Release build is unchanged. Build line: the signed Release build with `'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) FOURFOLD FOURFOLD_TOUCHMARKS'`. Installed on EchoPad as 0.3.0 (15) with the marks; not seen on the device by me.

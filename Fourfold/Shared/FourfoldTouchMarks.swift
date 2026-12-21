@@ -15,7 +15,7 @@
 //  animations are switched off, so it allocates nothing. The one per-event allocation is UIKit's own coalesced-touch array (§1.4).
 //  The numbers are all in `FourfoldTouchMarkMetrics` (Engine/DemoMode.swift).
 
-#if DEBUG
+#if DEBUG || FOURFOLD_TOUCHMARKS   // FOURFOLD_TOUCHMARKS (Paul 2026-12-21): a RELEASE build for filming, with the marks always on — never set for an upload
 import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
@@ -24,8 +24,13 @@ import UIKit.UIGestureRecognizerSubclass
 /// marks on screen at once (§4.3) — the mount goes, and with it the window's observer and layer.
 struct FourfoldTouchMarksLayer: View {
     @AppStorage(fourfoldDemoTouchMarksKey) private var on = false
+    #if FOURFOLD_TOUCHMARKS
+    private static let forced = true
+    #else
+    private static let forced = false
+    #endif
     var body: some View {
-        if on { FourfoldTouchMarksMount().frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true) }
+        if on || Self.forced { FourfoldTouchMarksMount().frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true) }
     }
 }
 
