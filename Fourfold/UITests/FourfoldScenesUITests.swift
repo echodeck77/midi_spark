@@ -564,5 +564,18 @@ final class FourfoldScenesUITests: XCTestCase {
         need(el(app, "seq.rec"), "REC").tap(); Thread.sleep(forTimeInterval: 2.6); shot(app, "portrait-seq-mode-take")
         el(app, "seq.rec").tap()
     }
+    /// Paul 2026-12-21: with REVERT on and the host running, the REVERT button carries the playing slot's countdown bar. The picture is the proof (the bar is not in VoiceOver's tree).
+    func testRevertCountsDownOnItsButton() {
+        XCUIDevice.shared.orientation = .portrait
+        let app = open()
+        slot(app, 1).press(forDuration: 0.9); wait(app, 1, "playing", "captured")
+        let revert = app.descendants(matching: .any).matching(identifier: "scenes.revert").firstMatch
+        for want in ["every bar", "every 2 bars", "every 4 bars"] { revert.tap(); XCTAssertEqual(value(revert), want) }
+        shot(app, "scenes-revert-stopped")
+        app.buttons["Play"].tap(); need(app.buttons["Stop"], "playing")
+        Thread.sleep(forTimeInterval: 3.2); shot(app, "scenes-revert-counting-1")
+        Thread.sleep(forTimeInterval: 2.0); shot(app, "scenes-revert-counting-2")
+        XCTAssertEqual(value(revert), "every 4 bars", "the bar changes nothing REVERT says")
+    }
     func testPortraitShot() { XCUIDevice.shared.orientation = .portrait; let app = open(); slot(app, 1).press(forDuration: 0.9); slot(app, 6).press(forDuration: 0.9); riff(app, 1).tap(); wait(app, 6, "playing, edited", "edited"); shot(app, "scenes-portrait") }
 }

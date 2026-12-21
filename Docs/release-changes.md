@@ -22,14 +22,16 @@ tests, docs or refactors.
 - Factory presets are stored by hosts as a number: add, drop or reorder them only BEFORE the build
   that first ships them.
 
-## Not yet in a build (on main after 0.3.0 (14))
+## Not yet in a build (on main after 0.3.0 (15))
 
-## 0.3.0 (14) — 2026-12-21, cut from `main`; a Release build installed on Paul's iPad Pro 11 the same day (not uploaded). Build 13, cut earlier the same day with SEQ in it, went to the iPad only and is superseded.
+## 0.3.0 (15) — 2026-12-21, cut from `main`; a Release build installed on Paul's iPad Pro 11 the same day (not uploaded). Builds 13 (with SEQ in it) and 14 (without the REVERT bar), cut earlier the same day, went to the iPad only and are superseded.
 - SCENES is now in release builds (until build 12 it was in development builds only): a new tab beside MUTE · RATCH · CC with sixteen slots —
   capture what is playing into a slot, tap a slot to load it (at once, on the bar or on the phrase), REVERT to take edits back. A session saved
   by an older release build opens the same; one that holds scenes now shows and plays them. The scene sequencer (SEQ) stays in development builds:
   a release build has no SEQ tab, and a sequence saved in a session by a development build (or by build 13) is kept in the session but does not
   play. (device check owed: never run in a Release build on an iPad)
+- SCENES: while a revert is counting (REVERT on, a scene playing, the host running), the REVERT button shows the same thin bar as the playing
+  slot, filling toward the next revert line. (device check owed)
 - Fixed: a chord grid set to ADVANCE or RESTART by RIFF now follows its lane even when nothing resets that lane; it used to stay on one chord. A session that had such a grid will start changing chords.
 - Fixed: with HONOUR RESTARTS on and an ALL reset set, the chord shown in the header and on HARMONY is the one playing.
 - Touching a drum or kit note selector (the field or ‹ ›) no longer sounds its note at the touch (build 12 added that); holding still plays it on

@@ -14888,3 +14888,23 @@ is unit-tested, the whole path (open, play, tap a scene) is not.
 
 **My reading.** What a sequence row had laid over the lanes at the moment a session was saved (PLAY overrides, a lane FROM another scene) stays as
 saved; a release build undoes nothing on opening.
+
+## 2026-12-21 — SCENES: REVERT carries the playing slot's countdown bar; build 0.3.0 (15)
+
+**Asked.** Paul: "I want the reset button on the scenes page to have the same progress bar as the looping scene." Read as: the REVERT button (the
+anticlockwise-arrow button in the SCENES settings row), and the 3 pt bar along the bottom of the playing slot that fills toward the next revert line.
+
+**Built** (view only). `fourfoldSceneCountdownShows(active:running:paused:revert:)` (`ScenesPanelLayout.swift`) is now the ONE rule for when a
+countdown bar shows; the slot's own condition goes through it, and the REVERT button draws the same bar from it: the same fraction
+(`fourfoldSceneRevertProgress`), the same height (`fourfoldSceneCountdownHeight`, 3), the same ink on the same selected fill, clipped to the button's
+corners, no touches, not in VoiceOver's tree. The slot's bar is unchanged.
+
+**The build.** 14 → 15; 14 was on the iPad for under an hour, never uploaded.
+
+**Proven.** Full unit suite 3,449 passed, 0 failed (`FourfoldScenesTests` pins the rule's five cases and the height). On the iPad Pro 11-inch (M5)
+simulator: a Debug app — the new `testRevertCountsDownOnItsButton` and two older SCENES tests pass, 3 of 3; a RELEASE-configuration app — the new
+test, the no-SEQ-tab test and the REVERT test pass, 3 of 3. Pictures looked at from both builds, playing with REVERT at 4 bars: the button's bar and
+slot 1's bar are at the same fraction, and the Release picture shows MUTE · RATCH · CC · SCENES with no SEQ.
+
+**Not run.** The other iPad sizes (the bar is drawn from the layout's own `revertRect`, which `FourfoldScenesLayout` already checks at every size),
+the golden harness and the allocation audit (no engine or render-path change). **Not proven:** on the iPad, and by eye against the host's bar line.

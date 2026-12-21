@@ -312,6 +312,13 @@ final class FourfoldScenesTests: XCTestCase {
     }
     func testRevertValuesAndTheCountdown() {
         XCTAssertEqual([0, 1, 2, 4, 8].map(fourfoldSceneRevertNext), [1, 2, 4, 8, 0])
+        // Paul 2026-12-21: REVERT carries the active slot's countdown bar — one rule for both, one height
+        XCTAssertTrue(fourfoldSceneCountdownShows(active: 3, running: true, paused: false, revert: 2))
+        XCTAssertFalse(fourfoldSceneCountdownShows(active: nil, running: true, paused: false, revert: 2), "no active scene: nothing reverts")
+        XCTAssertFalse(fourfoldSceneCountdownShows(active: 3, running: false, paused: false, revert: 2), "stopped")
+        XCTAssertFalse(fourfoldSceneCountdownShows(active: 3, running: true, paused: true, revert: 2), "random or lock mode")
+        XCTAssertFalse(fourfoldSceneCountdownShows(active: 3, running: true, paused: false, revert: 0), "REVERT off")
+        XCTAssertEqual(fourfoldSceneCountdownHeight, 3)
         XCTAssertEqual(fourfoldSceneRevertProgress(beat: 18, barBeats: 4, bars: 2)!, 0.25, accuracy: 1e-9); XCTAssertNil(fourfoldSceneRevertProgress(beat: 3, barBeats: 4, bars: 0))
     }
 

@@ -161,6 +161,11 @@ struct FourfoldScenesLayout: Equatable {
 
 /// §4.13's five control values.
 func fourfoldSceneRevertText(_ bars: Int) -> String { bars == 0 ? "OFF" : "\(bars) BAR" }
+/// §4.12 — the countdown bar's height: along the bottom of the active slot and (Paul 2026-12-21) of the REVERT button, filling toward the next revert line.
+let fourfoldSceneCountdownHeight: CGFloat = 3
+/// The ONE rule for when a countdown bar shows — the active slot's and REVERT's own, so the two never disagree: a scene is active, the host is running,
+/// nothing pauses the scenes (random mode, lock mode), and REVERT is on. Its fraction is `fourfoldSceneRevertProgress`.
+func fourfoldSceneCountdownShows(active: Int?, running: Bool, paused: Bool, revert: Int) -> Bool { active != nil && running && !paused && revert > 0 }
 
 // MARK: - §2.1 / §2.2 the press
 

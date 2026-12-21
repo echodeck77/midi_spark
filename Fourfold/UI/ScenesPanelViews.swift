@@ -33,6 +33,7 @@ struct FourfoldScenesPanel: View {
     var recCan = true
     /// SEQ MODE §1.4: REC is on the SEQ tab only — the settings row is its three items again.
     var showsRec = true
+    @Environment(\.fourfoldViewAppeared) private var onScreen
 
     var body: some View {
         let L = FourfoldScenesLayout(body: size, rec: showsRec), armed = rec != nil
@@ -61,7 +62,7 @@ struct FourfoldScenesPanel: View {
         FourfoldScenesSegments(options: FourfoldScenePlayheads.allCases.map { $0.rawValue }, spoken: FourfoldScenePlayheads.allCases.map { FourfoldScenesAX.playheads($0) }, selected: state.playheads == .restart ? 0 : 1) { onPlayheads($0 == 0 ? .restart : .carry) }
             .frame(width: L.playheadsRect.width, height: L.playheadsRect.height).offset(x: L.playheadsRect.minX, y: L.playheadsRect.minY)
             .accessibilityIdentifier("scenes.playheads")
-        revert.frame(width: L.revertRect.width, height: L.revertRect.height).offset(x: L.revertRect.minX, y: L.revertRect.minY)
+        revert(L.revertRect.size).frame(width: L.revertRect.width, height: L.revertRect.height).offset(x: L.revertRect.minX, y: L.revertRect.minY)
         if showsRec {
             FourfoldRecButton(rec: rec, big: false, enabled: !paused && recCan, id: "scenes.rec", onTap: onRec)
                 .frame(width: L.recRect.width, height: L.recRect.height).offset(x: L.recRect.minX, y: L.recRect.minY)
@@ -72,7 +73,7 @@ struct FourfoldScenesPanel: View {
     private func slot(_ i: Int, _ L: FourfoldScenesLayout, armed: Bool) -> some View {
         let previewing = picker?.preview == i, landed = previewing && state.active == i && state.queued != i
         let capture: (() -> Void)? = captureHeld ? { } : { onCapture(i) }
-        return FourfoldSceneSlotView(index: i, state: state, size: L.slots[i].size, laneColours: laneColours, countdown: state.active == i && running && !paused && state.revert > 0, barBeats: barBeats, reduceMotion: reduceMotion, beatAt: beatAt,
+        return FourfoldSceneSlotView(index: i, state: state, size: L.slots[i].size, laneColours: laneColours, countdown: state.active == i && fourfoldSceneCountdownShows(active: state.active, running: running, paused: paused, revert: state.revert), barBeats: barBeats, reduceMotion: reduceMotion, beatAt: beatAt,
                                      onTap: { if picker != nil { if state.slots[i].filled { onPick(i) } } else { onTap(i) } }, onCapture: capture,
                                      ring: picker?.current == i, spokenExtra: previewing ? ", previewing" : "",
                                      recRing: armed && rec?.full != true && state.slots[i].filled && state.active != i,   // §3.1: armed, the filled slots except the one playing — until the take is full
@@ -80,14 +81,25 @@ struct FourfoldScenesPanel: View {
             .modifier(FourfoldScenePulse(on: landed, reduceMotion: reduceMotion))
     }
     /// §4.4: the glyph, then the value. A tap steps on and wraps.
-    private var revert: some View {
+    /// Paul 2026-12-21: while a revert is counting, the button carries the active slot's own countdown bar — the same rule, the same fraction, the same 3 pt in the same ink.
+    private func revert(_ box: CGSize) -> some View {
         let on = state.revert > 0, ink = Color(hex: on ? FourfoldStyle.selectedInk : FourfoldStyle.key)
+        let counting = fourfoldSceneCountdownShows(active: state.active, running: running, paused: paused, revert: state.revert)
+        let shape = RoundedRectangle(cornerRadius: 6)
         return HStack(spacing: FourfoldScenesLayout.glyphGap) {
             FourfoldRevertGlyph().stroke(ink, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)).frame(width: FourfoldScenesLayout.glyph, height: FourfoldScenesLayout.glyph)
             Text(fourfoldSceneRevertText(state.revert)).font(mono(FourfoldScenesLayout.settingText)).foregroundColor(ink).lineLimit(1).fixedSize()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip())
+        .background(shape.fill(Color(hex: FourfoldSelect.switchFill(on))).fourfoldLip())
+        .overlay(counting ? AnyView(TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !onScreen)) { tl in
+            ZStack(alignment: .topLeading) {
+                if let f = fourfoldSceneRevertProgress(beat: beatAt(tl.date), barBeats: barBeats, bars: state.revert) {
+                    Rectangle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: box.width * CGFloat(f), height: fourfoldSceneCountdownHeight).offset(y: box.height - fourfoldSceneCountdownHeight)
+                }
+            }
+            .frame(width: box.width, height: box.height, alignment: .topLeading)
+        }.clipShape(shape).allowsHitTesting(false).accessibilityHidden(true)) : AnyView(EmptyView()))
         .contentShape(Rectangle())
         .onTapGesture { onRevert(fourfoldSceneRevertNext(state.revert)) }
         .accessibilityElement(children: .ignore).accessibilityLabel("Revert").accessibilityValue(FourfoldScenesAX.revert(state.revert)).accessibilityAddTraits(.isButton)
@@ -174,7 +186,7 @@ struct FourfoldSceneSlotView: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !onScreen)) { tl in
                     ZStack(alignment: .topLeading) {
                         if countdown, let f = fourfoldSceneRevertProgress(beat: beatAt(tl.date), barBeats: barBeats, bars: state.revert) {
-                            Rectangle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: size.width * CGFloat(f), height: 3).offset(y: size.height - 3)
+                            Rectangle().fill(Color(hex: FourfoldStyle.selectedInk)).frame(width: size.width * CGFloat(f), height: fourfoldSceneCountdownHeight).offset(y: size.height - fourfoldSceneCountdownHeight)
                         }
                         if pressing, onCapture != nil, washes { Rectangle().fill(mark.opacity(0.28)).frame(width: size.width * CGFloat(press.progress(at: tl.date.timeIntervalSinceReferenceDate)), height: size.height) }
                         if queued, reduceMotion || tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.45) < 0.225 { shape.strokeBorder(mark, lineWidth: 1.5) }
