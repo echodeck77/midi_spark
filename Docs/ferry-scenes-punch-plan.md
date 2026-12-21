@@ -4,6 +4,14 @@ Written by Claude Code on 21 Dec 2026 and approved by Paul as a plan to keep. **
 
 **TL;DR.** Seven slices, each landed and put on the iPad before the next. The punch reuses the scene picker's preview code, the lane load reuses the FROM overlay, and the lane sources double as the baseline. No per-lane restart yet, by your decision.
 
+## Read this first: SCENES is in release builds now
+
+The ferry and this plan say "dev builds only, same flag". That stopped being true on 21 Dec 2026: commit `a4db22ea` put SCENES and SEQ in the release build (0.3.0, build 13), and `fourfoldScenesEnabled` is on everywhere. So, when this is picked up:
+- **Punch, lane loads and EDIT need their own switch,** or every slice would reach release users as it lands. DECIDE (Paul): a new dev-only flag for this ferry (my recommendation), or let it ship slice by slice.
+- **The 0.6 s capture on a filled slot is in a release build.** Slice 3 takes it away outside EDIT, which release users would notice.
+- **Each user-visible slice needs a line in `Docs/release-changes.md`** once it is not behind a dev-only switch.
+- The "Release build shows nothing" check in slice 6 applies to the new switch.
+
 ## Context
 
 Paul plays SCENES like pads. The ferry (`Docs/ferry-scenes-punch.md`) adds: hold a slot to punch it in until the finger lifts; lane chips so a tap or a hold moves only the lit lanes; an EDIT mode to move, swap, delete and capture over slots; capture on empty slots only while playing. Dev builds only, same flag, not in Compact, not on the SCENES grid in SEQ mode. My reply is `Docs/ferry-scenes-punch-reply.md`.
