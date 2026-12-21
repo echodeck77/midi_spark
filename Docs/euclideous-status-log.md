@@ -14781,3 +14781,32 @@ It now reads one snapshot; all twelve runs pass. The first golden run was cut sh
 re-run after the rebase it is complete and identical.
 
 **Not checked.** VoiceOver by ear; light mode on a device; the allocation audit (no render-path file changed).
+
+## 2026-12-21 — FILL TWO: the edited row gets a clear outline, the other row draws at half strength
+
+**Asked.** Paul, after Amendment 1: "I could do with something to better visually differentiate between riff 1 and riff 2 being selected" — read as
+FILL 1 and FILL 2 (there is one riff per mode). Five options were offered; he chose 1 (dim the other row) and 2 (a stronger frame), saw simulator
+pictures in dark and light, and said to land them.
+
+**Built** (view only — nothing saved, no engine or model change).
+- The frame is now an OUTLINE: 1.5 pt (was 0.75) at 90 % (was 34 %) of the selected pill's colour, drawn LAST — over the cells and the number strip, so
+  it is one unbroken line. Its rectangle is `rowOutlines` in `euclideousFillTabV2Layout`: the frame from one corner radius (6) inside the tab's
+  trailing edge (x 46), so it leaves the tab without crossing the digit or the mark. A first try from the tab's centre (x 26) cut through both.
+- The frame's 13 % wash is gone (`rowFrameFillAlpha` 0; the fill layer is not mounted, the view's fill branch is kept). Measured on the simulator, the
+  wash lifted the gaps between cells to within three levels of the cells' own tone (#23252A against #26282D), so the edited row read as one band; in
+  light mode it was the "one band" already noted under Amendment 1.
+- The row that is NOT edited draws its cells' ground and notes at 50 % (`rowDimAlpha`, rule `euclideousFillTwoCellDim`). Kept at full strength: a lit
+  bar's lane-colour border, a cell whose fill sounds now, and the row's tab (at half strength its tile nearly vanished and it stopped looking like a
+  button — a departure from "cells and tab" as first offered, told to Paul with the pictures).
+
+**Measured (11-inch simulator, dark).** Unlit cell, edited row #26282D on the card's #17191E; unlit cell, other row #1F2126. Light: #D2D4D9 edited,
+#DFE0E4 other, card #EBEDF0. The step on unlit cells is small in dark mode; the outline carries most of the difference.
+
+**Still true, and visible in the pictures.** Where both fills light the same bar, the fill that loses the bar is drawn fainter (as before), and a lit
+bar's border is not dimmed — so the row that is not edited can hold the brightest bars.
+
+**Proven.** Full unit suite 3,445 passed, 0 failed (`FillTwoTabTests` now pins the outline's rectangle, 1.5 pt / 90 % / no wash, the 50 % dimming and
+its rule). On the iPad mini (6th generation), iPad Pro 11-inch (M5) and iPad Pro 13-inch (M5) simulators: the four `FourfoldFillTwoUITests`, the
+stack-budget test and both monkey tests pass (21 of 21). The first 11-inch run was cut short when another session started its own tests on the same
+simulator; repeated alone, all seven pass. Dark, light and playing pictures looked at by eye on the 11-inch. Not run: the golden harness and the
+allocation audit (no Router, snapshot or render-path change), VoiceOver (the outline and the dimming are not in its tree; labels unchanged).

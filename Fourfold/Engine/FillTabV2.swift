@@ -204,6 +204,8 @@ func euclideousFillHasBars(_ bars: [Bool], loop: Int) -> Bool { bars.prefix(max(
 // MARK: FILL TWO §5 VoiceOver
 
 /// §5.1 a cell: "Fill 1, bar 4, on" (+ ", current"); its value when lit: "fill plays" · "waiting" · "skipped".
+/// Paul 2026-12-21 — a cell is drawn at `rowDimAlpha` when its row is NOT the edited fill's, unless its fill sounds in it now (playing always shows at full strength).
+func euclideousFillTwoCellDim(editedFill: Int, fill: Int, sounding: Bool) -> Bool { editedFill != fill && !sounding }
 func euclideousFillTwoCellAX(fill: Int, bar: Int, on: Bool, current: Bool) -> String { "Fill \(fill), bar \(bar + 1), \(on ? "on" : "off")" + (current ? ", current" : "") }
 func euclideousFillTwoCellAXValue(_ state: EuclideousFillCellState, skipped: Bool) -> String? {
     switch state { case .unlit: return nil; case .waiting: return "waiting"; case .mine: return skipped ? "skipped" : "fill plays" }

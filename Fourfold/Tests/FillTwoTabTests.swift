@@ -26,6 +26,12 @@ final class FillTwoTabTests: XCTestCase {
                         XCTAssertEqual(L.rowFrames[f].minY, y - 1.5, accuracy: 1e-9, name); XCTAssertEqual(L.rowFrames[f].height, 32, accuracy: 1e-9, name)
                         XCTAssertEqual(L.rowFrames[f].minX, L.labels[f].midX, "the frame starts at the tab's horizontal centre, so it reads as joined to it")
                         XCTAssertLessThan(L.rowFrames[f].maxX, L.fillTile.minX, "\(name): the frame stops short of the right column")
+                        // Paul 2026-12-21: the OUTLINE (drawn over the row) is the frame from one corner radius inside the tab's trailing edge — clear of the digit and the mark
+                        XCTAssertEqual(L.rowOutlines.count, 2, name)
+                        XCTAssertEqual(L.rowOutlines[f].minX, 46, name); XCTAssertEqual(L.rowOutlines[f].minX, L.labels[f].maxX - EuclideousFillV2Metrics.rowFrameRadius, name)
+                        XCTAssertEqual(L.rowOutlines[f].maxX, L.rowFrames[f].maxX, accuracy: 1e-9, name); XCTAssertEqual(L.rowOutlines[f].minY, L.rowFrames[f].minY, accuracy: 1e-9, name)
+                        XCTAssertEqual(L.rowOutlines[f].height, 32, accuracy: 1e-9, name)
+                        XCTAssertGreaterThan(L.rowOutlines[f].minX, L.labels[f].midX + EuclideousFillTwoTabMetrics.markW / 2, "\(name): the outline does not cross the tab's digit or mark")
                     }
                     XCTAssertEqual(L.cells.count, loop); XCTAssertEqual(L.cells2.count, loop); XCTAssertEqual(L.chips.count, loop)
                     let cw = (w - 55 - 3 - 43 - 2 * CGFloat(loop - 1)) / CGFloat(loop)
@@ -168,7 +174,12 @@ final class FillTwoTabTests: XCTestCase {
         XCTAssertEqual(fourfoldLightHex(pill), FourfoldStyle.Tone.selectedFill.light); XCTAssertEqual(fourfoldLightHex(pillText), FourfoldStyle.Tone.selectedInk.light)
         XCTAssertEqual(fourfoldLightHex(tile), FourfoldStyle.Tone.control.light); XCTAssertEqual(fourfoldLightHex(0xAAB0BA), FourfoldStyle.Tone.label.light)
         XCTAssertEqual(fourfoldLightHex(0xF2F4F7), FourfoldStyle.Tone.value.light); XCTAssertEqual(fourfoldLightHex(0x8A909A), FourfoldStyle.Tone.key.light)
-        XCTAssertEqual(EuclideousFillV2Metrics.rowFrameFillAlpha, 0.13); XCTAssertEqual(EuclideousFillV2Metrics.rowFrameStrokeAlpha, 0.34); XCTAssertEqual(EuclideousFillV2Metrics.rowFrameStroke, 0.75)
+        // Paul 2026-12-21: the frame is a clear outline (1.5 pt at 90 % of the selected pill's colour) with no wash; the row that is not edited draws at half strength
+        XCTAssertEqual(EuclideousFillV2Metrics.rowFrameFillAlpha, 0); XCTAssertEqual(EuclideousFillV2Metrics.rowFrameStrokeAlpha, 0.9); XCTAssertEqual(EuclideousFillV2Metrics.rowFrameStroke, 1.5)
+        XCTAssertEqual(EuclideousFillV2Metrics.rowDimAlpha, 0.5)
+        XCTAssertFalse(euclideousFillTwoCellDim(editedFill: 1, fill: 1, sounding: false)); XCTAssertTrue(euclideousFillTwoCellDim(editedFill: 1, fill: 2, sounding: false))
+        XCTAssertTrue(euclideousFillTwoCellDim(editedFill: 2, fill: 1, sounding: false)); XCTAssertFalse(euclideousFillTwoCellDim(editedFill: 2, fill: 2, sounding: false))
+        XCTAssertFalse(euclideousFillTwoCellDim(editedFill: 1, fill: 2, sounding: true), "a cell whose fill sounds now is never dimmed")
         XCTAssertEqual(EuclideousFillV2Metrics.rowFrameRadius, 6); XCTAssertEqual(EuclideousFillV2Metrics.tabRadius, 5)
         print(String(format: "FILLTWO-LIGHT | pill #%06X → #%06X | pill text #%06X → #%06X | tile #%06X → #%06X | digit #AAB0BA → #%06X | sounding mark #F2F4F7 → #%06X | hollow #8A909A → #%06X, #4A4D57 → #%06X |",
                      pill, fourfoldLightHex(pill), pillText, fourfoldLightHex(pillText), tile, fourfoldLightHex(tile), fourfoldLightHex(0xAAB0BA), fourfoldLightHex(0xF2F4F7), fourfoldLightHex(0x8A909A), fourfoldLightHex(0x4A4D57)))

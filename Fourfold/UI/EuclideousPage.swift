@@ -5941,7 +5941,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     if sounding { soundingFill = f }
                     let cell = f == 1 ? L.cells[i] : L.cells2[i], hit = f == 1 ? L.cellHits[i] : L.cellHits2[i]
                     rowLayers[f - 1].append(pos(hit, ax(.cell(fill: f, bar: i), AnyView(EuclideousFillTwoCellView(lane: idx, fill: f, i: i, rb: rb, state: state, fillOn: fillOn, current: current, sounding: sounding,
-                                                                           dim: shownFill != f && !sounding, prog: prog, accent: laneColour, size: cell.size, hit: hit.size, cellY: cell.minY - hit.minY,
+                                                                           dim: euclideousFillTwoCellDim(editedFill: shownFill, fill: f, sounding: sounding), prog: prog, accent: laneColour, size: cell.size, hit: hit.size, cellY: cell.minY - hit.minY,
                                                                            lo: entry.lo, hi: entry.hi, barLo: Double(bar + shift) * bpb, bpb: bpb, drum: drum,
                                                                            onTap: { self.fillTwoCellTap(idx, fill: f, bar: i) }).equatable()))))
                 }

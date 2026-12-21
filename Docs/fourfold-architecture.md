@@ -106,7 +106,8 @@ Detail and history: the archive and the status log.
   (`regionPlayed`). The controls edit a fill through `EuclidLine.fillProjected(_:)` / `fillEditing(_:_:)`; `fillCreate2()` makes fill 2 as a copy of
   fill 1 with no bars. Proofs: `FillTwoTests`, `FillTwoRouterTests`, `PortsStressTests.testFillTwo…`, alloc documents "FILL TWO" / "DRUM FILL TWO".
   **The tab** (as amended 2026-12-20, `Docs/ferry-fill-two-amend-1.md`): the roll row is the row tabs 1 and 2 (the whole leading column; the edited one
-  wears the tab strip's selected-pill tokens, and a frame runs from it along its row) · two rows of cells with one number strip between · FILL over
+  wears the tab strip's selected-pill tokens, and an outline runs from it around its row — `rowOutlines`, drawn last; the other row's cells draw at
+  `rowDimAlpha` by `euclideousFillTwoCellDim`, 2026-12-21) · two rows of cells with one number strip between · FILL over
   LOOP — frames, hit areas, looks, spoken strings and VoiceOver's order are pure (`euclideousFillTabV2Layout`, `euclideousFillCellLook` / `ChipLook` /
   `euclideousFillTabLook`, `euclideousFillTwoAXPriority`, `FillTabV2.swift`), drawn by `EuclideousFillTwoCellView` / `ChipView` / `TabView` /
   `RowFrameView`. A bar tap also makes its row the edited fill (`fillTwoCellTap`). A cell's picture is `euclideousFillRollBar(… as:)`: `.engine` for the bar's owner, `.plain` for an
