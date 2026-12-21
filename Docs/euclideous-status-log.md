@@ -14725,3 +14725,59 @@ App tests (`FourfoldScenesUITests`, iPad Pro 11-inch (M5)): 20 of 20, one new (c
 
 Paul: "We won't continue work on borrow yet, but ensure it's documented how we will approach it." Nothing is built.
 `Docs/ferry-seq-mode-full-from-approach.md` records: what the full FROM is against the smaller one on main; Paul's words so far and how they were read; the 31 engine places with file and line at `ea3ded38`; the recommended design (the borrowed riff, key and chords as one row-start document field, the one composition kept, the snapshot fields renamed so the compiler finds every read); the display rule for a first build; six slices, each heard before the next; the test that hears a missed read (two scenes with no note in common); and six questions for Paul (B1–B6). The design is a proposal and has not been tried in code.
+
+## 2026-12-20 — FILL TWO · AMENDMENT 1: row tabs, the edited row's frame, FILL above LOOP, a bar tap picks its row
+
+Ferry `Docs/ferry-fill-two-amend-1.md` (Paul, from board C of the "two fills" canvas). Findings before any code: `Docs/fill-two-amend-1-findings.md`.
+View only — no model, engine or session change.
+
+**What changed, as a user sees it (FILL tab, every lane mode):**
+- **The 1 and 2 are full-width tabs** at the left of their rows (52 × 29, where FILL · 1 / 2 shared that column). The edited fill's tab is the selected
+  pill — the same look as the selected tab in the strip — and the other is a plain tile.
+- **A light frame** runs from the edited tab along its whole row, under the cells and the number strip.
+- **FILL sits above LOOP** at the right of the rows (43 × 33.5 each). No narrow FILL tile remains at the left.
+- **Tapping a bar also switches the controls to that bar's fill.** The bar is still one undo step; the switch is not part of it, so undo and redo leave
+  the edited fill where it is.
+- **VoiceOver** reads tab 1, row 1's bars, tab 2, row 2's bars, FILL, LOOP, then the controls. Labels and values are unchanged.
+
+**§9 report.**
+1. *Findings (a)–(c):* in `Docs/fill-two-amend-1-findings.md`, with file:line.
+2. *Frames* (pt, x from the content area's leading edge; identical at both references and all ten device layouts, because none is shorter than 231 — only
+   the strip's width, the area's width − 101, differs): tabs x 0, 52 × 29 at y 0 and y 40.5 · cells strip x 55, rows y 0–29 and 40.5–69.5, numbers
+   y 30–39.5 · row frame x 26 to the strip's trailing edge + 1.5, y −1.5 to 30.5 (row 1) or 39 to 71 (row 2), 32 tall · FILL x = width − 43, y 0,
+   43 × 33.5 · LOOP the same x, y 36, 43 × 33.5. Strip widths: landscape reference 259.67, portrait reference 266, Pro 11 266.33 / 276 (portrait),
+   Air 13 318.33 / 371, Pro 13 321.67 / 375, compact reference 355, compact 1366 × 1024 608. Shrink (§3.4; no listed layout reaches it): at a 196-tall
+   area the roll row is 58.5 — tabs 52 × 23.5, FILL and LOOP 43 × 28, LOOP at y 30.5; at the 52 minimum — tabs 52 × 20.25, FILL and LOOP 43 × 24.75.
+3. *Tokens.* Editing tab: `FourfoldStyle.selectedFill` (dark `#DFE3EA`, light `#474C56`) with the digit in `selectedInk` (`#0D0F14` / `#F7F8FA`) — the
+   tab strip's own pair. Other tab: the value tiles' `EuclideousMixV2FieldLook.groundHex` (`#22252C` / white) with the digit `#AAB0BA` (light `#3F444D`).
+   Marks: lane colour; sounding = the digit's colour on the editing tab, `#F2F4F7` (light `#15171C`) on the other; hollow = a 0.5 pt stroke, `#8A909A`
+   (light `#626873`) editing, `#4A4D57` (light `#A8ABB5`) other. Frame: `selectedFill` at 13 % with a 0.75 pt inner stroke at 34 %.
+   *Light mode, from a simulator screenshot:* the edited tab is the dark slate pill and the frame's outline shows clearly; its 13 % fill is close to an
+   unlit cell's tone, so the edited row's cells read as one band inside the outline. The lane-colour mark on the slate pill is low in contrast. Nothing
+   was invented; if it needs more, the theme's `control` tone (frame fill) and `selectedInk` (marks) are the candidates.
+4. *Hidden:* the narrow stacked FILL tile (`fillV2FillTileStacked`), the small label view (`EuclideousFillTwoLabelView`) with its look and metrics, and
+   the metrics `fillTileW` / `labelGap` / `labelW` / `labelRadius`. *Deleted:* nothing.
+5. *Spec against code:* (i) the selected pill is `#DFE3EA` / `#0D0F14` in the build, not `#F2F4F7` / `#16181C` — the tokens are used; (ii) the value
+   tiles' fill is `#22252C`, not `#2B2E35` — source; (iii) LOOP's label was 5.5 pt `#8A909A` and FILL's word 6.5 pt — built as the amendment writes them
+   (5 pt `#AAB0BA`, 7 pt), Paul shown this in the plan; (iv) row 1's frame reaches 1.5 above the content area, into the 8 pt gap under the lane header;
+   (v) nothing set VoiceOver's order before — it now has explicit priorities inside one container, and the views are appended in the same order;
+   (vi) there is no drag-to-paint, so §4.4 is taps only; (vii) `claude/ferry-fill-two.md` is `Docs/ferry-fill-two.md`.
+6. *Main's last commit:* in the reply (the land script's output).
+
+**Proven.** Unit: `FillTwoTabTests` (frames at the references and all ten layouts, the shrink, the tab look's six states against the tab strip's tokens,
+the light values, the row frame, VoiceOver's order) and `FillTabV2Tests`; full suite 3,445 passed, 0 failed (on the rebased branch). Nothing saved
+changes: no model, Router or snapshot file is touched (`FillTabV2.swift`, the pure display layer, is the only `Fourfold/Engine` file in the diff), and
+`run.sh --golden` is identical — 139 lines and 132 event lists. App tests (`FourfoldFillTwoUITests`, four tests) pass on the iPad mini (6th generation),
+iPad Pro 11-inch (M5) and iPad Pro 13-inch (M5): a bar tap in either direction switches the edited fill and the controls; undo and redo leave it; a tab
+tap is no undo step and changes no bar; FILL toggles and LOOP cycles from their new frames; the tab, FILL and LOOP frames are in the amendment's
+proportions on screen; the accessibility tree lists the roll row in §5.3's order; the light appearance. Stack budget, both monkey tests, the DRUM tour
+and the FILL POOL screenshot test pass on the mini and the 13-inch. Dark and light screenshots looked at.
+
+**Two things met on the way.** (1) A tap in the 3 pt gap between a tab and its row's first cell lands on that cell — iOS's touch slop, and the same
+with and without the frame, which is what the test now proves (it compares the same tap both ways). (2) On the mini the first run of the new
+light-appearance test lost the app: my order check asked for 112 elements one at a time, which flooded the simulator's logger (the crash report is in
+XCTAutomationSupport's log callback, "client quarantined due to high logging volume", no Fourfold frame — the same report as FILL TWO's one failure).
+It now reads one snapshot; all twelve runs pass. The first golden run was cut short at 49 lines when another session shut the shared simulator down;
+re-run after the rebase it is complete and identical.
+
+**Not checked.** VoiceOver by ear; light mode on a device; the allocation audit (no render-path file changed).

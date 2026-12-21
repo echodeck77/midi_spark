@@ -35,9 +35,10 @@ tests, docs or refactors.
   automates (Play, Hits, Steps, Offset, Rate …) while the window is closed, and a saved solo now comes back with the session. A new instance
   whose window has never been opened now plays its starting session too. (device check owed)
 - FILL: each lane has a second fill. The bar picker is two rows — row 1 lights bars for fill 1, row 2 for fill 2 — with the bar numbers between them;
-  the labels 1 and 2 choose which fill the controls below edit. A bar lit in both rows plays fill 1 on one pass of the loop and fill 2 on the next.
+  the tabs 1 and 2 at the left of the rows choose which fill the controls below edit — the edited one is the selected pill, with a light frame along
+  its row — and tapping a bar also switches the controls to that bar's fill. A bar lit in both rows plays fill 1 on one pass of the loop and fill 2 on the next.
   Fill 2 starts as a copy of fill 1. On a DRUM lane each fill has its own lit drums, ORDER and LAND over the one shared pool. Older sessions and
-  presets open with row 2 empty and sound the same. The FILL button is narrower and its lamp sits above the word. (device check owed)
+  presets open with row 2 empty and sound the same. FILL now sits above LOOP at the right of the rows. (device check owed)
 - Fixed: a crash (the plug-in went silent or closed) when a lane with a FILL set to ORDER SHUFFLE played a fill bar during a host count-in
   (a negative bar position), and another when a FILL had RUSH on with SPEED ×½. (device check owed)
 
