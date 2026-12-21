@@ -14830,3 +14830,7 @@ Paul asked for an adversarial review of the SEQ MODE landings (`48448a80..ea3ded
 An earlier run of the app tests on the iPad Pro 11-inch (M5) simulator lost eight tests to runner restarts while another session was using the simulators (no crash report); the class was run again on another simulator.
 
 **Not proven:** anything by ear or on the iPad (the device list has three new lines). The ferry's required tests 3 and 4 still have no app test.
+
+## SCENES punch, lane loads and EDIT: the ferry reviewed, a reply written (2026-12-21, docs only)
+
+Paul pasted the ferry and asked for a review. It is saved verbatim as `Docs/ferry-scenes-punch.md`; the reply for Claude desktop is `Docs/ferry-scenes-punch-reply.md`. Nothing is built. The reply's four points for Paul: a punch sounds 0.25 s plus the landing time after the press (D4); "only the loaded lanes restart" needs per-lane start points, costed at 4 to 6 hours (D5); with the lane row the slots are 45.0 tall at the two reference sizes and thumbnails v2 runs into the slot number there, which is the ferry's own stop condition (D6); capture amendment 3 is not named by the ferry. The slot heights were measured from `FourfoldScenesLayout` at the eight FULL sizes.
