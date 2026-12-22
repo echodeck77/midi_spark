@@ -61,6 +61,7 @@ final class FourfoldEngine {
     let mailbox = FourfoldTransportMailbox()
 
     private static let maxFrames: AVAudioFrameCount = 4096
+    private var inputGate = FourfoldInputGate()   // CoreMIDI's receive thread only
     private let engine = AVAudioEngine()
     private var sourceNode: AVAudioSourceNode?
     private var renderBlock: AURenderBlock?
@@ -116,8 +117,12 @@ final class FourfoldEngine {
         }
         for i in 0..<2 { scratch[i] = AudioBuffer(mNumberChannels: 1, mDataByteSize: Self.maxFrames * 4, mData: scratchData[i]) }
         installHostBlocks()
-        // Incoming MIDI is processed only while PLAYING (the engine renders only then — idle release). Dropping it when stopped also stops stale events queueing up and firing as stuck notes on the next play.
-        midi.onInput = { [weak self] bytes, length in guard let self, self.mailbox.playing else { return }; self.au.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, length, bytes) }
+        // Incoming MIDI is processed only while PLAYING (the engine renders only then — idle release). Dropping it when stopped also stops stale events queueing up and firing as stuck notes on the next play. The exception, the release
+        // of a key the engine holds, is `FourfoldInputGate`'s.
+        midi.onInput = { [weak self] bytes, length in
+            guard let self, self.inputGate.admits(bytes, length, playing: self.mailbox.playing) else { return }
+            self.au.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, length, bytes)
+        }
         try buildGraph()   // allocate the AU's render resources + the source node, but DON'T start the engine — the hardware is claimed lazily on the first play
         observe()
     }

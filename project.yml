@@ -328,6 +328,7 @@ targets:
       - path: Fourfold/Engine/SeqModeLayout.swift   # SEQ MODE (2026-12-20): the row list, the inspector and the SCENES grid in the riff panel's place
       - path: Fourfold/Engine/KitTemplateStore.swift   # KIT CARD V2 ferry (2026-11-26): the app-level user-kit store + pure name helpers (Foundation only)
       - path: Fourfold/Shared/FourfoldTransportClock.swift
+      - path: Fourfold/App/FourfoldInputGate.swift   # the app's MIDI input while stopped (2026-12-22; Foundation-free)
       - path: Fourfold/Engine/HardeningInvariants.swift   # ENGINE HARDENING 1 (2026-11-21): the §3 pure event-list checker + WireRecorder, shared by goldens/fuzz/Kernel host (Foundation + Emission's MIDIEmitter)
       - path: Fourfold/Engine/SnapshotStore.swift   # ENGINE HARDENING 1 (2026-11-21): the atomic snapshot seam, needed by the headless Kernel host (Foundation + Atomics only)
       - path: Fourfold/Engine/Kernel.swift   # ENGINE HARDENING 1 (2026-11-21): the render entry point itself — AudioToolbox/CoreMIDI/AVFoundation all exist on macOS; the headless host (KernelHostTests) drives render() through a synthetic transport
