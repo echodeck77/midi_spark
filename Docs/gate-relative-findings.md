@@ -266,3 +266,93 @@ drum roll cap `0.8 × rollSpace` :5683.
 - 3.7: a gate double-tap resets one slider today. ABS and REL reset the pair, as 3.7 says; AS SAVED is as built.
 - Test 15 "cleared, gives back the MIN it had": no control clears OFF without setting a value; only undo does.
 - (f): POLY riff is gated by grid CHANCE today; pending-tasks says otherwise.
+
+---
+
+# Step 2 — adversarial review of the code this ferry reuses (2026-12-22)
+
+Two independent read-only reviewers: one on note lengths, endings and the voice table, one on the gap and tie
+functions and on whether each part's next due step can be computed ahead. Nothing was built or run. "Confirmed"
+means I re-read the cited lines myself; "read by the reviewer" means I did not.
+
+**Baseline (step 3, first half).** The golden oracle on unmodified `feature/gate-modes` (= main 275a7765):
+`diff Scripts/fourfold-harness/golden.txt build/fourfold-harness/golden.txt` is empty; 64 documents, 134,752
+events, hash 89f6bced08314779.
+
+## Bugs in released behaviour (AS SAVED keeps every one of them; each is a DECIDE for Paul)
+
+R1. **An off inside the current buffer is put on the wire before that buffer's strikes are decided.** Confirmed:
+`drainDue` runs first in `process()` (`Router.swift:2942`) and closes every voice whose off falls in the window,
+sending the off with its future time and lowering the count (:2106–2111, :2094–2101); `emitOneOutput` does the
+same for a note that starts and ends in one window (:2361, :2365). A later strike of the same key at an EARLIER
+sample in that window then finds the count at 0 and sends a bare note-on (:1916). On the wire: on, then the old
+note's off — the new note is cut short. Needs two notes on one key (cable, channel, pitch) with the old off and
+the new on inside one buffer: two lanes or parts sharing an output, or ratchets when MIN NOTE exceeds the slot.
+**This is the hardest case for 2.5 and cannot be fixed by "drop the old note's end": the end is already sent.**
+
+R2. **A tied note's length counts the first gap twice** (`Router.swift:4980`, `Derivations.swift:7667–7670`;
+the ALT GATE form `Derivations.swift:6051`). Confirmed by arithmetic: length = gap to the next hit + min(gate,
+distance to the last tied hit). Right only on even spacing. Hits at 0 (note), 3 (tied rest), 4 (note) with a
+long gate: 6 steps, 2 over the next note, and nothing ends it. Hits at 0, 1 (tied), 4: 2 steps, 2 short.
+
+R3. **The SAME-NOTE GAP guard's one-hit lookahead reads `advOrd + 1`** (`Router.swift:4790`). Confirmed. Wrong
+when the riff advances per STEP with rests between hits, across a melody restart, and when the next hit is a
+REPEAT rest (rank 0 "never matches", :4785, but REPEAT re-strikes the same note). The CC lookahead (:4807) shares
+it (read by the reviewer). It also ignores ALT OCT and the FILL rank climb.
+
+R4. **The guard's horizon is the lane's next pattern hit for the stack and for DRUM lanes** (:4967–4973).
+Confirmed for the cut itself (finding (d)); read by the reviewer: gap stacks (`strikeGap`, :6676–6694) and
+rest-tick kit notes get no gap at all, and a stack note is cut at a lane hit on which the stack does not play.
+
+R5. **MIN NOTE is applied after the caps** (:4982, :6021, :6047, :6111). Confirmed: `max(min, capped)`. A 50 ms
+MIN NOTE on a 45 ms gap puts the off 5 ms after the next on; with R1 the next note can last 5 ms.
+
+R6. **A NEXT hold on a lane whose own pool empties while another lane keeps the row alive is not ended**
+(:5576, :6268; read by the reviewer). The whole-session case is healed by the kernel's leak net after ≥ 1 s
+(`Kernel.swift:673–683`, confirmed); the reviewer's "until stop" holds only for the per-lane case.
+
+R7. Read by the reviewer, not re-read by me: LET RING counts rhythm hits where it should count walk positions
+when the riff advances per STEP (:4951–4954); on a FILL lane the gap, tie lookahead and stack ordinal use a
+synthetic tick where the strike uses the host beat (:4375, :5003, :5301); the tie lookahead omits the FILL-HITS
+advance, RIFF SOURCE and the stack's FIRST rule (:5005, :5399–5418); its bound assumes HIT advance (:5007); hit
+stacks and gap stacks read FIRST from different rank sources (:5302 vs :6644); a ratchet strike 2…n deferred by
+FEEL/NUDGE regains "ends the part's holds" (:6026, :3407, :2568); kit CHANCE on rest targets repeats one roll
+(:5565, :5642).
+
+## What the reviewers found correct
+
+Refcount decrement is guarded and cannot underflow; a refused strike sends nothing; own and ALL voices carry the
+same tags so every sweep closes both; the output-mute clamp cannot give a zero or negative length; channel and
+mask changes close on the stored cable and channel; transport edge, panic and session flushes close everything;
+`euclideousNextChainHitGapBeats` is right across restarts, the wrap, BKW and PING-PONG, with OFFSET and tilt, and
+for `hitsAhead`; swing is applied to on and off alike.
+
+## Consequences for the build (none threatens the rule)
+
+C1. **ABS/REL voices are not pre-closed.** A voice from an ABS or REL part gets a flag; `drainDue` at the top of
+the window skips it, and a second drain after the window's strikes (and on every early return of `process()`)
+closes it. So while the window's strikes are decided, an ABS/REL voice is still open and 2.5 can end it at the
+new note-on and drop its end. AS SAVED voices keep the built drain, byte for byte. **Limit, reported:** when the
+OLD note is AS SAVED and its own off falls later in the same buffer than a new ABS/REL note-on of that key, R1
+still applies (the off was sent before the new note existed). Fixing that means changing AS SAVED's emission.
+
+C2. **Nothing from R2 or R3 is reused.** ABS/REL ties use 2.3's T and G2, computed by a fresh forward scan;
+Addendum A.1's pitch prediction uses the real next ordinal and the pure CHANCE functions
+(`euclideousRiffGridChancePasses`, `Derivations.swift:10185`; stack :10199, :10206; drum :10172).
+
+C3. **Per-part due steps: computable on a plain lane** by a tick scan over `euclideousLaneChainTick`
+(`Derivations.swift:7431`) with a per-part test — riff: a lane hit (SKIP counts, TIE does not strike, REPEAT
+strikes); stack: `euclideousNotesStepChosen`, FIRST, gap stacks on rest ticks (:10425–10519); main drum: a hit
+that is not a swap source or target (`euclideousSwapSourcePicked`, :7555); kit: `euclideousDrumKitStep`
+(`DrumKitPhrase.swift:91`). **Not computable ahead:** FILL regions (the owner latch and its counters), ANSWER
+(AVOID, MEET, TRADE, SHADOW, ECHO), ribbon LOOP/CONTINUE and live holds, RIFF SOURCE readers. There the part
+uses the lane gap, as 2.3 allows for fills; each case goes in the report.
+
+C4. **ABS/REL notes never use `Int64.max`**, so R6 cannot strand one: every new-mode note has its own finite end.
+
+C5. **The voice table: 512, with the count widened to UInt16** (a `UInt8` count would trap at 256 voices on one
+key). An AS SAVED strike is still refused at 256 voices in use, so a session with no ABS/REL part behaves as
+built at the limit.
+
+C6. MIN NOTE for ABS/REL is applied before the pitch-repeat gap of Addendum A.1 is taken, and the gap is never
+allowed to push a length under MIN NOTE (the repeat then ends at the same sample, 2.5), so R5 is not inherited.
