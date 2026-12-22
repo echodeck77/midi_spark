@@ -105,4 +105,24 @@ final class GateModesTabTests: XCTestCase {
         let hits: [Double] = (0..<8).filter { c.buf[$0] }.map { Double($0) } + [8.0]
         for (a, b) in zip(hits, hits.dropFirst()) { let g = euclideousDisplayPartGap(cfg: c, line: l, lane: 0, second: false, onset: a * 0.25, ranks: [1, 2, 3, 4, 5, 6, 7, 8], poly: nil, kitLit: false); XCTAssertEqual(g.tied, 0); XCTAssertEqual(g.gap, (b - a) * 0.25, accuracy: 1e-9) }
     }
+
+    /// Paul 2026-12-22: SHORT / MIN at the very bottom (OFF), LONG / MAX half way, the range dragged up: both move. (The ferry's §3.6 moved the high one alone.)
+    func testARangeDraggedUpFromOffLiftsBothEnds() {
+        for m in EuclideousGateMode.allCases {
+            let a = euclideousGateModeSteps(m), mid = a.count / 2
+            func shifted(_ d: Int) -> (short: Int, long: Int) { euclideousGateModeShifted(m, short: 0, long: a[mid], bySteps: d) }
+            XCTAssertTrue(shifted(1) == (a[0], a[mid + 1]), "the first step leaves OFF"); XCTAssertTrue(shifted(4) == (a[3], a[mid + 4]))
+            XCTAssertTrue(shifted(0) == (0, a[mid]), "back where it began: OFF again"); XCTAssertTrue(shifted(-3) == (0, a[mid - 3]), "down: the high one alone")
+            let top = shifted(999), room = a.count - 1 - mid; XCTAssertTrue(top == (a[room - 1], a[a.count - 1]), "stops at the top, its size kept")
+        }
+        for drum in [false, true] { for kit in [false, true] {
+            var l = EuclidLine(); l.laneMode = drum ? .drum : .melodic
+            let p = EuclideousGatePart.of(drum: drum, second: kit)
+            func now() -> [Int] { let w = drum ? (kit ? (l.kitVelLevelResolved, l.kitVelAccentResolved) : (l.drumVelLevelResolved, l.drumVelAccentResolved)) : (kit ? (l.stackVelLevelResolved, l.stackVelAccentResolved) : (l.riffVelLevelResolved, l.riffVelAccentResolved))
+                return [l.velOff(p) ? 0 : w.0, w.1] }
+            euclideousDrumVelSetRange(&l, kit: kit, level: 30, accent: 64); euclideousVelSliderApply(&l, kit: kit, accentRow: false, value: 0); XCTAssertEqual(now(), [0, 64])
+            // one drag: up, past the top, back to the start, below it
+            for (d, want) in [(1, [1, 65]), (20, [20, 84]), (500, [63, 127]), (0, [0, 64]), (-10, [0, 54]), (5, [5, 69])] { euclideousDrumVelShift(&l, kit: kit, lo: 0, hi: 64, by: d); XCTAssertEqual(now(), want, "drum \(drum) kit \(kit) by \(d)") }
+        } }
+    }
 }

@@ -15010,3 +15010,7 @@ Found by the GATE ABS | REL AND OFF review and stress runs (that branch's findin
 **Found, not fixed (DECIDE):** the ANSWER golden documents (BORROW, SWAP + BORROW) hold offs stamped 480 samples before their own on (e.g. on at 191999, off at 191520), so those notes ring to the pitch's next off. A fix changes how such sessions sound.
 
 **Correction.** The first test for R6 (on `feature/gate-modes`, `testR6ANextHoldOutlivesItsLanesEmptyPool`) did not show it: there lane 1 fell back to KEY and was simply playing. `HangingNoteTests` gives lane 1 MIDI IN alone and fails without the fix.
+
+## 2026-12-22 — GATE and VELOCITY: a range dragged up from OFF moves both sliders (branch `feature/gate-modes`)
+
+Paul, on the iPad: SHORT at the bottom, LONG half way, the range dragged up moved LONG alone. That was the ferry's 3.6 as written (SHORT was OFF); Addendum E replaces it. `euclideousRangeShiftedFromOff` decides for both tabs; the gesture code is unchanged. The built AS SAVED gate sliders have no OFF and already moved both.

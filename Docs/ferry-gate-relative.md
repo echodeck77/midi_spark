@@ -192,3 +192,11 @@ ADDENDUM D (Paul, 2026-12-22, in the Claude Code session): two existing tests ma
 
 1. EffectiveParamsTests.testEveryStoredEuclidLineFieldSurvivesAnEncodeDecodeRoundTrip: the 24 new fields added to its list.
 2. FourfoldRangeDragEndsUITests.testVelocityAtFullRangeTakesATapAndADragTowardTheFloor: its drag of MIN stops at the lowest value, above the OFF zone, and two later drags end or start 6 to 10 % of the track higher, for the same reason (every check is unchanged). A drag that ends at or below the bottom of the track is OFF, as 3.5 says. (An answer choosing the opposite behaviour was a misclick and was withdrawn.)
+
+ADDENDUM E (Paul, 2026-12-22, after trying the build on the iPad; replaces the second sentence of 3.6)
+
+"I touch the range and slide it up, expecting both sliders to move together, but the min slider range being moved upwards doesn't move the range, it moves the max up while the min is still fixed at the bottom."
+
+Built as: with SHORT or MIN at OFF, dragging the band UP lifts both, OFF counting as the step just below the lowest value, so the bottom row plays again. Dragging it down still moves LONG or MAX only, and returning to where the finger began, in the same drag, is OFF again (Claude's reading). A band that doesn't start at OFF still never enters it.
+
+Paul, the same day: "Dragging the handle from off should shorten the range, dragging range itself should move both min and max together. This was previously working well." So: the handle (a touch on the thumb) moves SHORT or MIN alone, as built; the band moves both.

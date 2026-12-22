@@ -7388,7 +7388,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                           set: { l, v, kept in
                               if v <= 0, kept > 0, !l.velOff(.of(drum: l.laneModeResolved == .drum, second: kit)) { euclideousVelSliderApply(&l, kit: kit, accentRow: false, value: min(kept, w.accent)) }   // a drag into OFF keeps the MIN it started from, not the 1 it passed
                               euclideousVelSliderApply(&l, kit: kit, accentRow: high, value: v) },
-                          shift: { l, lo, hi, d in let r = euclideousRangeShifted(lo: lo > 0 ? lo : hi, hi: hi, by: d, lower: 1, upper: 127); euclideousDrumVelSetRange(&l, kit: kit, level: r.lo, accent: r.hi) },
+                          shift: { l, lo, hi, d in euclideousDrumVelShift(&l, kit: kit, lo: lo, hi: hi, by: d) },
                           reset: { l in euclideousDrumVelReset(&l, kit: kit) })
     }
     /// GATE ABS | REL AND OFF §3.3–3.6 one vertical slider of a pair with an OFF zone — velocity's MIN | MAX and an ABS or REL part's SHORT | LONG. The track AND the value column take the touch (§3 floor): a touch jumps the
@@ -7399,7 +7399,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                             set: @escaping (inout EuclidLine, Int, Int) -> Void, shift: @escaping (inout EuclidLine, Int, Int, Int) -> Void, reset: @escaping (inout EuclidLine) -> Void) -> AnyView {
         let value = isHigh ? high : low, th = track.height, off = value <= 0
         let band = scale.band(low: low, high: high, height: th, minWidth: L.bandMin), thumb = scale.thumbY(value, height: th)
-        let touch = track.union(valueCol), hiStep = scale.step(high), loStep = low <= 0 ? hiStep : scale.step(low)   // OFF: the band drag moves the high value alone (§3.6), so its room is the high value's
+        let touch = track.union(valueCol), hiStep = scale.step(high), loStep = low <= 0 ? hiStep : scale.step(low)   // OFF: the band can always follow the finger down (the high value alone) and up while the high value has room (`euclideousRangeShiftedFromOff`)
         func put(_ y: CGFloat, _ r: EuclideousRangeTouchDrag) { editStep(idx, r.newStep) { l in set(&l, scale.step(y: y, height: th, high: isHigh).map(scale.value) ?? 0, r.lo) } }
         return AnyView(ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {

@@ -65,6 +65,9 @@ Nothing in Fourfold has run on a device yet: everything so far is simulator + un
 
 If something fails: which step, what you saw, and for a crash the line Xcode prints. Don't try to fix it on the device.
 
+### GATE / VELOCITY: a range dragged up from OFF (2026-12-22, `feature/gate-modes`)
+- SHORT (then MIN) at the very bottom, LONG (MAX) half way: touch the band on either slider and drag up; both rise together, and leaving OFF feels right. Down moves LONG / MAX only.
+
 ### ABLETON LINK (2026-10-24 ferry — standalone Fourfold app only) — ON HOLD: switched OFF until after release; nothing here applies to the current build
 - BLOCKED on Paul's own step first: real-device peer discovery needs Apple's `com.apple.developer.networking.multicast` entitlement, a RESTRICTED entitlement Apple must approve per App ID (developer.apple.com) — not something landable from a build. Builds and Simulator runs work without it; nothing below is checkable until it's granted.
 - (2026-12-22: rewritten for the new behaviour. The same cases pass in the simulator against a second LinkKit instance in one process; these are what only two real apps can show. Use Ableton's LinkHut, which its test plan names, or Live / AUM.)

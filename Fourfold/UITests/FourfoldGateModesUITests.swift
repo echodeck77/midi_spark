@@ -37,6 +37,29 @@ final class FourfoldGateModesUITests: XCTestCase {
         // the switch answers a touch over the header (its 44 pt)
         mode(app, "Absolute").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap(); Thread.sleep(forTimeInterval: 0.4); XCTAssertTrue(mode(app, "Absolute").isSelected)
     }
+    /// Paul 2026-12-22: SHORT at the bottom (OFF), LONG half way; the range touched on EITHER slider and dragged up moves both.
+    func testTheRangeDraggedUpFromOffMovesBothSliders() {
+        for (name, low, high) in [("Gate", "Riff short", "Riff long"), ("Velocity", "Riff minimum", "Riff maximum")] {
+            for onLow in [true, false] {
+                let app = XCUIApplication.fresh(); tab(app, name); let lo = hittable(app, low), hi = hittable(app, high)
+                at(hi, 0.45).tap(); Thread.sleep(forTimeInterval: 0.6); at(lo, 0.98).tap(); Thread.sleep(forTimeInterval: 0.6)
+                XCTAssertEqual(value(lo), "off"); let before = value(hi)
+                drag(onLow ? lo : hi, 0.7, 0.45); shot("range-from-off-\(name)-\(onLow ? "low" : "high")")
+                XCTAssertNotEqual(value(lo), "off", "\(low) came up with the range"); XCTAssertNotEqual(value(hi), before, "\(high) moved too")
+                app.buttons["Undo"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.5); XCTAssertEqual(value(hittable(app, low)), "off", "one undo step"); XCTAssertEqual(value(hittable(app, high)), before)
+            }
+        }
+    }
+    /// …and the HANDLE dragged up from OFF moves SHORT / MIN alone: the range gets shorter (Paul 2026-12-22).
+    func testTheHandleDraggedUpFromOffShortensTheRange() {
+        for (name, low, high) in [("Gate", "Riff short", "Riff long"), ("Velocity", "Riff minimum", "Riff maximum")] {
+            let app = XCUIApplication.fresh(); tab(app, name); let lo = hittable(app, low), hi = hittable(app, high)
+            at(hi, 0.45).tap(); Thread.sleep(forTimeInterval: 0.6); at(lo, 0.98).tap(); Thread.sleep(forTimeInterval: 0.6)
+            XCTAssertEqual(value(lo), "off"); let before = value(hi)
+            drag(lo, 0.95, 0.7); shot("handle-from-off-\(name)")
+            XCTAssertNotEqual(value(lo), "off", "\(low) came up"); XCTAssertEqual(value(hi), before, "\(high) stayed")
+        }
+    }
     func testVelocityOff() {
         let app = XCUIApplication.fresh(); tab(app, "Velocity"); let lo = hittable(app, "Riff minimum"); shot("velocity")
         at(lo, 0.5).tap(); Thread.sleep(forTimeInterval: 0.6); let v = value(lo); XCTAssertNotNil(Int(v))

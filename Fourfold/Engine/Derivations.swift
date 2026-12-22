@@ -15693,6 +15693,19 @@ func euclideousRangeShifted(lo: Int, hi: Int, by delta: Int, lower: Int, upper: 
     let d = max(lower - lo, min(upper - hi, delta))
     return (lo + d, hi + d)
 }
+/// The same for a range whose low value is OFF at the touch's start (Paul 2026-12-22, replacing §3.6's "moves LONG or MAX only"): OFF counts as the step just below step 0, so a drag UP lifts both ends together; a drag down moves the
+/// high end alone, and coming back to where the finger began is OFF again. Steps from 0; `lo` nil = OFF.
+func euclideousRangeShiftedFromOff(hi: Int, by delta: Int, upper: Int) -> (lo: Int?, hi: Int) {
+    let d = min(upper - hi, delta)
+    return d > 0 ? (d - 1, hi + d) : (nil, max(0, hi + d))
+}
+/// The VELOCITY tab's range drag as the page plays it: `lo` (0 = OFF) and `hi` are the values the touch began at, `delta` the finger's travel in steps.
+func euclideousDrumVelShift(_ l: inout EuclidLine, kit: Bool, lo: Int, hi: Int, by delta: Int) {
+    if lo > 0 { let r = euclideousRangeShifted(lo: lo, hi: hi, by: delta, lower: 1, upper: 127); euclideousDrumVelSetRange(&l, kit: kit, level: r.lo, accent: r.hi); return }
+    let r = euclideousRangeShiftedFromOff(hi: hi - 1, by: delta, upper: 126)
+    l[keyPath: EuclideousGateModeKeys.of(.of(drum: l.laneModeResolved == .drum, second: kit)).velOff] = r.lo == nil ? true : nil
+    euclideousDrumVelSetRange(&l, kit: kit, level: (r.lo ?? 0) + 1, accent: r.hi + 1)
+}
 /// The VELOCITY tab's range drag: MIN and MAX of the walk (`kit` = the second column) set together.
 func euclideousDrumVelSetRange(_ l: inout EuclidLine, kit: Bool, level: Int, accent: Int) {
     let lo = max(1, min(127, min(level, accent))), hi = max(1, min(127, max(level, accent)))
@@ -15795,7 +15808,7 @@ func euclideousGateModeSetLong(_ m: EuclideousGateMode, _ v: Int, short: Int, lo
 func euclideousGateModeShifted(_ m: EuclideousGateMode, short: Int, long: Int, bySteps delta: Int) -> (short: Int, long: Int) {
     let a = euclideousGateModeSteps(m)
     func at(_ v: Int) -> Int { a.firstIndex(of: euclideousGateModeNearestStep(m, Double(v))) ?? 0 }
-    if short <= 0 { return (0, a[max(0, min(a.count - 1, at(long) + delta))]) }
+    if short <= 0 { let r = euclideousRangeShiftedFromOff(hi: at(long), by: delta, upper: a.count - 1); return (r.lo.map { a[$0] } ?? 0, a[r.hi]) }
     let r = euclideousRangeShifted(lo: at(short), hi: at(long), by: delta, lower: 0, upper: a.count - 1)
     return (a[r.lo], a[r.hi])
 }
