@@ -11,9 +11,7 @@ struct FourfoldAppView: View {
     @State private var showBluetooth = false
     private let autosave = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
     #if FOURFOLD_LINK   // ABLETON LINK is OFF until after release — see `Docs/standalone-plan.md` "Ableton Link" for the switch
-    // ABLETON LINK (2026-10-24 ferry): tap the LINK button toggles it like PLAY; a long-press opens
-    // Ableton's own settings screen (the only place "Start Stop Sync" can be turned on) — tap-vs-
-    // long-press for toggle-vs-menu is this codebase's established convention (e.g. the riff tabs).
+    // One tap opens Ableton's own pane, which holds the only on/off switch (Ableton's UI guidelines).
     @State private var showLinkSettings = false
     #endif
 
@@ -51,9 +49,10 @@ struct FourfoldAppView: View {
             if let link = model.engine?.link {
                 NavigationView {
                     FourfoldLinkSettingsView(link: link)
-                        .navigationTitle("Link Settings").navigationBarTitleDisplayMode(.inline)
+                        .navigationTitle("Ableton Link").navigationBarTitleDisplayMode(.inline)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showLinkSettings = false } } }
                 }
+                .navigationViewStyle(.stack)
             }
         }
         #endif
@@ -81,17 +80,17 @@ struct FourfoldAppView: View {
             }
 
             HStack(spacing: 4) {
-                stepButton("minus") { model.setTempo(model.tempo - 1) }
+                stepButton("minus") { model.stepTempo(up: false) }
                 VStack(spacing: 0) {
-                    Text("\(Int(model.tempo))").font(.system(size: 18, weight: .heavy, design: .monospaced)).foregroundColor(text)
+                    Text(fourfoldTempoText(model.tempo)).lineLimit(1).minimumScaleFactor(0.7).font(.system(size: 18, weight: .heavy, design: .monospaced)).foregroundColor(text)
                     Text("BPM").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.2).foregroundColor(dim)
                 }
                 .frame(width: 56)
-                stepButton("plus") { model.setTempo(model.tempo + 1) }
+                stepButton("plus") { model.stepTempo(up: true) }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Tempo, \(Int(model.tempo)) beats per minute")
-            .accessibilityAdjustableAction { dir in model.setTempo(model.tempo + (dir == .increment ? 1 : -1)) }
+            .accessibilityLabel("Tempo, \(fourfoldTempoText(model.tempo)) beats per minute")
+            .accessibilityAdjustableAction { dir in model.stepTempo(up: dir == .increment) }
 
             Slider(value: Binding(get: { model.tempo }, set: { model.setTempo($0) }), in: FourfoldTransportClock.tempoRange)
                 .tint(accent).frame(maxWidth: 260)
@@ -139,27 +138,23 @@ struct FourfoldAppView: View {
     }
 
     #if FOURFOLD_LINK
-    /// ABLETON LINK: tap toggles `linkEnabled` (same gesture as PLAY); long-press opens the real
-    /// settings screen. OFF = dim outline; ON but no peer yet = lit outline, no count; connected =
-    /// filled, showing the peer count — three states, one glance, same visual language as PLAY's own
-    /// filled-vs-outline.
+    /// ABLETON LINK: Ableton's UI guidelines, the text form — the words "Ableton Link" exactly so, with Enabled / Disabled under them; a tap opens Ableton's own pane. (Their drawn button is not used: the artwork is
+    /// part of the SDK and this repository is public.)
     private var linkButton: some View {
         let on = model.linkEnabled
-        let connected = on && model.linkConnected
-        return Button { model.setLinkEnabled(!on) } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "link").font(.system(size: 13, weight: .bold))
-                if connected { Text("\(model.linkPeerCount)").font(.system(size: 12, weight: .heavy, design: .monospaced)) }
+        return Button { showLinkSettings = true } label: {
+            VStack(spacing: 2) {
+                Text("Ableton Link").font(.system(size: 11, weight: .bold)).foregroundColor(on ? text : dim)
+                Text(on ? "Enabled" : "Disabled").font(.system(size: 9, weight: .semibold)).foregroundColor(on ? accent : dim)
             }
-            .foregroundColor(connected ? bg : (on ? accent : dim))
+            .fixedSize()
+            .padding(.horizontal, 10)
             .frame(height: 36)
-            .padding(.horizontal, connected ? 10 : 12)
-            .background(RoundedRectangle(cornerRadius: 8).fill(connected ? accent : panel))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? accent : .clear, lineWidth: 1.5))
+            .background(RoundedRectangle(cornerRadius: 8).fill(panel))
         }
-        .onLongPressGesture(minimumDuration: 0.5) { showLinkSettings = true }
-        .accessibilityLabel(on ? (connected ? "Link, connected to \(model.linkPeerCount) peers" : "Link, on, no peers") : "Link, off")
-        .accessibilityHint("Double-tap to turn Link on or off. Long-press for Link settings.")
+        .accessibilityLabel("Ableton Link")
+        .accessibilityValue(on ? "Enabled, \(model.linkPeerCount) other \(model.linkPeerCount == 1 ? "app" : "apps") connected" : "Disabled")
+        .accessibilityHint("Opens the Ableton Link settings.")
     }
     #endif
 

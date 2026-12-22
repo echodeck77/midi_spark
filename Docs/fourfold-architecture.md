@@ -185,7 +185,11 @@ Detail and history: the archive and the status log.
   purpose (a big @State struct copied into 60 closures blew the extension's 1 MB main-thread stack).
   Keep new page leaves `AnyView`-returning functions; `Scripts/debug-frame-sizes.py` measures frames.
 - **Ableton Link is compiled OUT until after release** (`#if FOURFOLD_LINK`). `sh Scripts/link-switch.sh
-  on|off` toggles it; never commit the `on` state before release. Details in the archive.
+  on|off` toggles it; never commit the `on` state before release. Details in the archive. With Link enabled the ONE deciding
+  function for the beat is `FourfoldTransportClock.follow` (+ `beginLink`), called from `FourfoldEngine.pumpLink`; session tempo
+  mapping `FourfoldLinkTempo`, who holds audio/network `FourfoldLinkPresence`. Proofs: `FourfoldLinkClockTests`; with Link on
+  locally, `--link-selftest` (`FourfoldLinkSelfTest.swift`) against a real second peer. Invariant: user actions write to the
+  session, differences never do.
 
 ## Detail trimmed from the brief (2026-12-14) — the fuller wording of lines CLAUDE.md now gives in short
 

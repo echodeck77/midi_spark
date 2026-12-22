@@ -67,13 +67,16 @@ If something fails: which step, what you saw, and for a crash the line Xcode pri
 
 ### ABLETON LINK (2026-10-24 ferry — standalone Fourfold app only) — ON HOLD: switched OFF until after release; nothing here applies to the current build
 - BLOCKED on Paul's own step first: real-device peer discovery needs Apple's `com.apple.developer.networking.multicast` entitlement, a RESTRICTED entitlement Apple must approve per App ID (developer.apple.com) — not something landable from a build. Builds and Simulator runs work without it; nothing below is checkable until it's granted.
-- Discover a real peer (AUM's own Link toggle, Ableton Live, or another Link app on the same Wi-Fi) with LINK on in Fourfold: the peer count updates, and Fourfold adopts the peer's tempo within a beat or two.
-- Change Fourfold's own BPM (stepper or slider) while connected: the peer's tempo follows.
-- PLAY/STOP: starting the OTHER app's transport starts Fourfold (if the user has turned on "Start Stop Sync" in Fourfold's own Link settings screen — reachable by long-pressing the LINK button — since LinkKit has no programmatic setter for that, only its own settings view can turn it on); the reverse direction too.
-- Backgrounding: with LINK on and connected, background the app (or lock the screen) — confirm the peer connection survives, the same way audio already does (UIBackgroundModes).
-- A route change (headphones in/out, AirPlay) while connected: confirm Link doesn't drop the peer or glitch the tempo.
-- The LINK button's three states (dim outline off / lit outline on-no-peer / filled with a peer count) read clearly at a glance against the rest of the transport bar.
-- Toggling LINK off mid-session: Fourfold's own tempo/transport stop changing with the (former) peer immediately, with nothing stuck.
+- (2026-12-22: rewritten for the new behaviour. The same cases pass in the simulator against a second LinkKit instance in one process; these are what only two real apps can show. Use Ableton's LinkHut, which its test plan names, or Live / AUM.)
+- Tap "Ableton Link" in the transport bar, switch Link on in Ableton's pane, allow the local network: the other app's "1 Link" notice appears in both, and the bar says Enabled.
+- Opening Fourfold with Link already on, or switching it on, takes the other app's tempo and never changes it. A 120.5 shows as 120.5.
+- PLAY while the other app plays: Fourfold waits for its next bar line and starts exactly on it. By ear, then recorded together: under 3 ms apart (the sound module Fourfold drives adds its own delay; if notes are late by a constant amount, that is the reading that decides whether an offset is needed).
+- Change the tempo from either side while both play; then 20 and 999 from the other app: they stay in time.
+- Start Stop Sync on in both: start and stop from either side, each lands on the bar; also with Fourfold in the background and stopped.
+- Background: playing, or stopped with Start Stop Sync on, the other app still counts 1 app; stopped without it, 0, and 1 again on returning.
+- With Link and Start Stop Sync both on, Fourfold holds its silent audio while stopped: check that YouTube and the like still sound clean beside it (the reason idle release exists).
+- Headphones in and out while connected: still in time, no lost peer.
+- Switch Link off while playing: Fourfold plays on without a jump, nothing stuck.
 
 ### GESTURE PREDICTABILITY (2026-10-24)
 - LAUNCH the DEBUG build from Xcode into AUM first (`EuclideousSlider`'s tilt branch gained a new ephemeral `@State`; the EDITED chip overlay was removed — a changed leaf on the 1 MB main stack).

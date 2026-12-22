@@ -66,7 +66,7 @@ Fourfold deploys to iOS 15.0 (app, AU extension, UI tests; 8x8 State is unchange
 
 ### Ableton Link — built, switched OFF until after release (Paul, 2026-10-24)
 The standalone app's Link sync (tempo + transport start/stop; `FourfoldEngine` owns the `ABLLinkRef`, `FourfoldAppModel` registers the callbacks, a LINK button
-in the transport bar, long-press → Ableton's own settings screen) was built and tested, then parked: it is compiled out of the default build behind
+in the transport bar, a tap → Ableton's own settings screen; it also follows the shared beat and bar since 2026-12-22) was built and tested, then parked: it is compiled out of the default build behind
 `#if FOURFOLD_LINK`, and the default build carries none of its footprint — no LinkKit SDK (a ~105 MB, licence-restricted download, never committed), no bridging
 header, no `-lc++`, no `NSLocalNetworkUsageDescription` / `ABLLink*` plist keys (so no local-network permission prompt), no LINK button, and — the release
 blocker — no RESTRICTED `com.apple.developer.networking.multicast` entitlement (Apple must approve it per App ID, so a device / TestFlight build would otherwise
