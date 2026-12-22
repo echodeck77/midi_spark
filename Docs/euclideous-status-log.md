@@ -14965,3 +14965,11 @@ SPEED, RUSH, ORDER, BREAK and HITS); `predictRepeat` applies SAME-NOTE GAP by pi
 
 **Proven.** Full suite 3,497 passed, 0 failed. Golden, all event lists and golden-keep identical. `--alloc` Release: 108 documents, 0 allocations (three new GATE MODES documents). The as-saved pins match.
 **Found, not fixed:** R8, a second hanging note in released behaviour (a DRUM lane's deferred RATCH strike as the lane turns MELODIC). **Not proven:** anything by ear or on a device.
+
+## 2026-12-22 — GATE ABS | REL AND OFF, steps 6 to 9: OFF, the tabs, the lane strip, VoiceOver (branch `feature/gate-modes`, NOT on main)
+
+**OFF** (engine): SHORT or velocity MIN at OFF withholds the part's bottom row as a failed CHANCE does; the melody, the stack's sequence, both walks, RESETS and CC move on. On an AS SAVED part the step ends the part's held notes; on ABS and REL
+nothing. Row 1 plays as row 2 in a fill region and for LAND. **Tabs**: the ABS | REL switch (`euclideousGateModeLayout`), one scale for every slider with an OFF zone (`EuclideousPairScale`), live values from two new live words
+(`liveModeLength`, `liveOffParts`). AS SAVED gate sliders keep the built code. **Strip**: a withheld note's mark at 42 %, the hit only when no part plays (`EuclideousStripOff`). **VoiceOver** as §5.
+
+**Paul, same day:** the remaining 2.5 limit accepted (Addendum C); two existing tests may be edited beyond new-lane defaults (Addendum D). Findings, frames, readings: `Docs/gate-relative-findings.md`.

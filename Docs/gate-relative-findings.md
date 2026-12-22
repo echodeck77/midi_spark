@@ -419,3 +419,43 @@ end before they begin, so they cannot.
 - **At a one-sample boundary**: an earlier strike of another lane decided after a later one on the same key ends one sample before it.
 - **What strikes is unchanged**: 40 random documents struck exactly the same notes with every part in ABS or REL as AS SAVED, at 64, 256 and 1024 frames. In the BUILT engine half of those documents already strike
   differently at different buffer sizes; where strikes agree, note ends agree to one sample (20,880 compared).
+
+---
+
+# Steps 6 to 9 — OFF, the tabs, the strip, VoiceOver (2026-12-22)
+
+## Readings and limits (mine, for Paul to check)
+
+- **An OFF step on an AS SAVED part ends that PART's own held notes**, at the moment the note would have started (with its FEEL / NUDGE). Read literally, "exactly the held notes that the note itself would have ended" could also take
+  in another part's ABS or REL note on the same pitch (2.5); a silent step doesn't end another part's note here. It ends nothing where the note wouldn't have gone out anyway: a muted lane, a hit AVOID / MEET silences, a traded hit,
+  a failed CHANCE.
+- **RATCH hit counts**: a melodic OFF hit that sends nothing doesn't count, as a failed grid CHANCE doesn't; a DRUM lane's does, as its drum CHANCE does.
+- **A held STACK cell, a held drum pad and the pool audition** are the user's own notes: never muted, and they play as row 2. A ribbon hold is performance, so OFF applies.
+- **LAND on a DRUM lane**: only LAND's own note is exempt; the lane's own drum on that step follows its mute.
+- **HIT walks** already count pattern hits, so nothing changed there (2.9 confirmed by test).
+- **MIN after a drag into OFF** keeps the value the drag began at, not the 1 it passed on the way.
+- **Dragging the band while SHORT or MIN is OFF** moves LONG or MAX alone, from either track.
+- **The velocity meter** now uses the sliders' own scale, so it still lines up with the thumbs above the OFF zone.
+- **The rolls' coming notes** (MUTE tab) draw ABS and REL lengths from the engine's own gap function and leave out withheld notes. Not predicted there: fills (as before), and a POLY note above 100 % (drawn no longer than its last gap).
+- **The strip** marks HIT walks too, so nothing was left undimmed (4.2). Steps inside a fill region are never dimmed.
+- **3.5's "flat bar"** doesn't exist on these tabs; nothing to remove.
+
+## Frames
+
+Only the GATE tab's sliders view changed: the switch (the view's width × 23, touch 44 up over the header), 5, then the sliders. Blocks, headers, controls, grid buttons and the whole VELOCITY tab keep their frames; every velocity track
+gains the 16 pt OFF zone inside its built frame. Zone share: 12.5 % at the references, 18.4 % at worst (Compact with its real header): under a fifth everywhere.
+
+| Layout | GATE slider height, before → after (pt) |
+|---|---|
+| Landscape and portrait references | 156 → 128 |
+| Pro 11 landscape / portrait | 210 → 182 / 192 → 164 |
+| Air 13 landscape / portrait | 305 → 277 / 244 → 216 |
+| Pro 13 landscape / portrait | 309 → 281 / 248 → 220 |
+| Compact reference / with its real header / 1366×1024 | 162 → 134 / 115 → 87 / 592 → 564 |
+
+(13-inch sizes are the raw layout's, before the page's own scaling.)
+
+## What 1.1.0 does with a session saved by this build (§9.5, from the decoder; not tried on a device)
+
+It opens. 1.1.0 ignores the new fields, so an ABS or REL part plays its built stops: a new session's are unset, so its notes run to the next one (NEXT). A part at velocity OFF plays its stored MIN; a gate OFF row plays. If 1.1.0 then
+saves the session, the new fields are gone and this build opens those parts AS SAVED.

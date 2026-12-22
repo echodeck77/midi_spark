@@ -25,6 +25,10 @@ tests, docs or refactors.
 ## Not yet in a build (on main after 0.3.0 (15))
 - The version is now 1.1.0, build 16 (Paul 2026-12-21). App Store Connect refused build 15 because the 0.3.0 version is closed to new uploads: 0.3.0 was the first public release, which Paul counts as 1.0.0, so the release that adds SCENES is 1.1.0. Build 15's changes below ship under 1.1.0; a new Release build must be made for the upload.
 - A Release build for filming can show the touch marks: build with the compilation condition `FOURFOLD_TOUCHMARKS` (they are then always on). NEVER set it for an upload. One such build (0.3.0 (15) with the marks) was installed on Paul's iPad on 2026-12-21.
+- (ON BRANCH `feature/gate-modes` ONLY, NOT ON MAIN — move or drop these lines with the merge) GATE tab: each part has an ABS | REL switch. ABS sets note lengths in real time (1 ms to 5 s), REL as 5% to 400% of the gap to the part's next note, and those notes ring over the different notes that follow. Parts saved before show neither side lit and play exactly as they did until one is tapped.
+- (same branch) OFF at the bottom of SHORT and of velocity MIN: notes on the bottom row don't play. Fills play through it.
+- (same branch) New sessions start on REL 50% and 100% (riff, stack) and ABS 125 ms (drum, kit).
+- (same branch) Every velocity slider has a small OFF zone at its foot, so the values sit slightly higher on the track.
 
 ## 0.3.0 (15) — 2026-12-21, cut from `main`; a Release build installed on Paul's iPad Pro 11 the same day (not uploaded). Builds 13 (with SEQ in it) and 14 (without the REVERT bar), cut earlier the same day, went to the iPad only and are superseded.
 - SCENES is now in release builds (until build 12 it was in development builds only): a new tab beside MUTE · RATCH · CC with sixteen slots —

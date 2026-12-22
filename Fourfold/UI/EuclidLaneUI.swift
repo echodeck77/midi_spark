@@ -582,7 +582,7 @@ struct EuclidCometBar: View {
                         return euclideousFillPlayheadFlash(plan: plan, beat: liveBeat, sub: sub, playheadBox: ph, standardHits: std)
                     }()
                     drawLaneStripBands(&ctx, EuclideousStripBandInput(frames: bandFrames, hits: strip.legs[stripLeg].hits, steps: n, laneIndex: strip.lane, tint: tint, stripWidth: size.width, playheadStep: playheadStep,
-                                                                       sounding: sounding, cc: ccTrace, riffShown: strip.riffPartOn, notesShown: strip.notesPartOn, cellDim: cellDim, altHitSteps: strip.altHitSteps,
+                                                                       sounding: sounding, cc: ccTrace, riffShown: strip.riffPartOn, notesShown: strip.notesPartOn, cellDim: cellDim, altHitSteps: strip.altHitSteps, offDim: (cellsOnlyDim || mutedNow || suppressMuteDim) ? 1 : EuclideousLaneDimStyle.opacity,   // GATE ABS | REL AND OFF: 42 % never stacks
                                                                        fillPlayheadFlash: fillPlayheadFlash,
                                                                        hitColourLane: hitColourLane ?? pulseLane,   // CLARITY §5.1: the CARD's lane picks the hit colour; EUCLID FROM: a follower's hits adopt the source lane's colour (nil ⇒ the card's own)
                                                                        riffSourceColor: strip.riffSourceColor,   // RIFF SOURCE §9: a reader's chips take its source lane's colour

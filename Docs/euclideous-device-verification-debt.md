@@ -1431,3 +1431,12 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - (SEQ MODE review fixes, 2026-12-21) On the iPad: a tap on a ribbon segment brings that row into the list, clear of the bottom fade (try rows 12 and 16, then 1), and goes on doing so after the list has been dragged by hand and after many requests (it stopped for good after the first one on iOS 18+ before the fix); during a take past row 9 each new row is fully readable; the editor opened in the middle of a take shows the row being written; the list scrolled to its end rests with row 16 above the fade, and that does not look wrong.
 - (SEQ MODE review fixes) By ear: on a row with a lane FROM another scene, the inspector's PLAY and tokens for that lane do what they show; undo and redo of a PLAY, token or FROM on the PLAYING row are heard at once (within a beat, with no click or hung note); undoing a scene change on the playing row loads the row again on the next bar line.
 - (SEQ MODE review fixes) VoiceOver by ear: a part's tokens are read as a group ("Lane 1 riff outputs") of "Output A" to "Output D"; tokens read as dimmed with no row selected; while choosing a FROM the ringed tile is "lane 2's source".
+
+## GATE ABS | REL AND OFF (2026-12-22; branch `feature/gate-modes`, not on main)
+- A session saved in 1.1.0 sounds the same in this build, by ear, in a host.
+- REL at 200% rings on a poly synth, and plays as legato or glide on a mono one.
+- The ABS slider is accurate enough below 100 ms.
+- OFF is easy to reach on purpose and hard to reach by accident.
+- OFF notes at a third of MAX inside a drum fill sound like ghost notes, not weak ones.
+- The ABS | REL switch is easy to hit, reads clearly with neither side lit, and the shorter sliders still work well.
+- New drum lanes at ABS 125 ms suit a GM drum app and a gated sampler (no gap at all is left between ratchet strikes at REL 100%).

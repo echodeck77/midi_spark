@@ -100,7 +100,10 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [x] Step 3: `GateModesAsSavedTests` — 62 old documents, a locked-lane one included (as built in memory AND as main opens their saved JSON) and one scene landing pinned at buffers 64 / 256 / 1024 on unmodified code (`Scripts/fourfold-harness/as-saved/`; never edit a pin).
 - [x] Step 4: the model, conversion and pure functions (`GateModesModelTests`); a fresh plug-in instance and the NEW row stamp the new defaults. The engine does not read a mode or OFF yet.
 - [x] Step 5: lengths and endings (`GateModesRouterTests`). The 2.5 limit measured and ACCEPTED (Addendum C); the ANSWER / ribbon examples and the fill tests are in the findings doc and the tests.
-- [ ] Steps 6–9 (OFF; tabs; strip; VoiceOver). Pushed, never merged or shipped until Paul says.
+- [x] Steps 6–9: OFF; the tabs; the lane strip; VoiceOver (`GateModesRouterTests`, `GateModesTabTests`, `FourfoldGateModesUITests`).
+- [ ] **Paul: merge or not.** The branch is pushed, not merged, not shipped. On merge, move the four branch-only lines in `release-changes.md` into place. The local branch `fix/let-ring` (worktree `midi_spark-scenes`) may touch the same Router lines.
+- [ ] Device-owed: the GATE ABS | REL AND OFF list in `euclideous-device-verification-debt.md`.
+- DECIDE (Paul): the readings in `gate-relative-findings.md` (steps 5 and 6 to 9), POLY's length rule first: the ferry gives none.
 - DECIDE (Paul; found by the review in RELEASED behaviour — fix NONE on this branch; each fix changes how saved sessions sound except R6):
   - R1 an off inside the current buffer is sent before that buffer's strikes are decided, so an earlier-timed strike of the same key in that buffer is cut by it (`Router.swift:2942, 2106, 1916`).
   - R2 a tied note's length counts the first gap twice — wrong on uneven patterns (`Router.swift:4980`, `Derivations.swift:7667`).

@@ -312,3 +312,9 @@ required — the default one serves stale bundles). Extension bundle ID must be 
   `testTheEditorEditsTheRows`, `testThePickerPreviewsAndSets`, `testPlayFromHereAndATakeWithTheEditorOpen`, `testInsertingAboveThePlayingRowAndUndoingIt` are new).
 - **Slice 5, VoiceOver.** Every word is in the layout files (`FourfoldSeqPlayAX`, `FourfoldSeqEditorAX`); the views only attach them. The now tile's four lane quarters are their own elements over the tile
   (`seq.lane.n`: "Lane n", "sounding" or "muted"). The app tests read these labels and values, so they are the proof of the wiring.
+
+## GATE MODES — ABS | REL and OFF (2026-12-22, branch `feature/gate-modes`)
+- **Model:** per part `…GateMode` (nil = AS SAVED: the stops and the built engine path, kept for good), two pairs, `…VelOff`; one table, `EuclideousGateModeKeys` (Derivations). A mode is written only by `stampNewSessionGates()` (fresh instance, NEW row) and by the switch.
+- **Engine:** ABS and REL notes live in voice slots 256…511 and end after the window's strikes (`drainModeVoices`); `takePitch` hands a repeated pitch over. The ONE gap is `euclideousPartGap` over `EuclideousDueScan` (the rolls use it through `euclideousDisplayPartGap`); the ONE OFF decision is `Router.partOff` (the page mirrors it as `partIsOff` on the same walk columns). `predictRepeat` places SAME-NOTE GAP by pitch.
+- **Tabs:** `EuclideousPairScale` maps every slider that has an OFF zone; `euclideousGateModeLayout` places the switch.
+- **Proofs:** `GateModesAsSavedTests` (pins from unmodified main in `Scripts/fourfold-harness/as-saved/` — never edit one), `GateModesModelTests`, `GateModesRouterTests`, `GateModesTabTests`, golden unchanged, `--alloc` GATE MODES documents.

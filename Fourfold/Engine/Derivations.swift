@@ -11220,6 +11220,18 @@ enum EuclideousStripColumnKind: Equatable {
 
 // ── CLARITY PASS (2026-10-23) §1.3: what a column is filled with ──────────────────────────────────────────────────────────
 
+/// GATE ABS | REL AND OFF §4.1: what OFF keeps back at a strip step in the pass on show. `riff` / `stack` = the part (DRUM / KIT on a DRUM lane) has a note there and it is withheld; `drumPitch` / `kitPitch` = that note, so
+/// a DRUM lane can draw its mark though nothing was sent; `silent` = no part plays on the step at all, so the hit itself dims.
+struct EuclideousStripOff: Equatable {
+    var riff = false, stack = false, drumPitch: Int? = nil, kitPitch: Int? = nil, silent = false
+    /// `riffDue` / `stackDue`: the part has a note on this step (its switch on, a rest is not a note).
+    init(riffDue: Bool = false, riffOff: Bool = false, stackDue: Bool = false, stackOff: Bool = false, drumPitch: Int? = nil, kitPitch: Int? = nil) {
+        riff = riffDue && riffOff; stack = stackDue && stackOff
+        self.drumPitch = riff ? drumPitch : nil; self.kitPitch = stack ? kitPitch : nil
+        silent = (riff || stack) && !(riffDue && !riffOff) && !(stackDue && !stackOff)
+    }
+}
+
 /// Beat groups alternate A, B, A, B from step 1 (§1.2). Display only: a group's size never changes timing.
 enum EuclideousStepGroupTone: Equatable { case a, b }
 /// §5.2: a step's group (A or B) from its 0-based index and the group size (`euclidStepGroupSize(forRate:)` — 3 under a triplet, else 4). A last group shorter than its size is simply short.
@@ -11269,6 +11281,7 @@ func euclideousStripChipPaint(chip: EuclideousStripChip, isCurrent: Bool) -> Euc
 /// `plays` = the notes will play on this hit; `chanceRing` = CHANCE below 100 (it may skip the hit); `label` = what the way plays here, nil when there is nothing to name; `picked` = the pitches the way picks.
 struct EuclideousStripKey: Equatable { var plays: Bool; var chanceRing: Bool; var label: String?; var picked: [Int] }
 struct EuclideousStripHit: Equatable {
+    var off = EuclideousStripOff()   // GATE ABS | REL AND OFF §4
     var kind: EuclideousStripColumnKind = .rhythmRest
     var chip: EuclideousStripChip? = nil
     var key: EuclideousStripKey? = nil
@@ -15192,6 +15205,8 @@ final class DrumLiveVelModel {
     }
     var kitNotes: UInt32 = 0xFFFF_FFFF
     var partNotes: UInt64 = ~0   // VELOCITY GRID §3.2: every part's last sent note (byte lane·2 + part), 0xFF = none
+    var modeLength = SIMD8<UInt32>(repeating: 0), offParts: UInt8 = 0   // GATE ABS | REL AND OFF §2.11
+    func live(lane: Int, second: Bool) -> EuclideousLivePart { EuclideousLivePart(length: modeLength, offParts: offParts, lane: lane, second: second) }
     var gatePacked: UInt64 = 0   // GATE TAB §2.6: every part's last sent length (byte lane·2 + part) = stop index + 1, 0 = none
     /// GATE TAB §2.6: the stop nearest the last note `lane`'s DRUM/RIFF (second false) or KIT/STACK part sent (NEXT for an endless hold); nil before any.
     func gateStop(lane: Int, second: Bool) -> EuclideousGateStop? {
@@ -15839,6 +15854,116 @@ func euclideousGateSetMode(_ lines: inout [EuclidLine], lane: Int, part p: Eucli
     }
     lines[lane][keyPath: k.mode] = m
     return true
+}
+
+// MARK: GATE ABS | REL AND OFF §3 — the two tabs: the switch, the OFF zone, one scale for every slider that has it
+
+/// §3.5 the OFF zone at the foot of a track: 14 canvas units are 7.4 pt at 0.53, so the 16 pt floor holds.
+let euclideousOffZone: CGFloat = 16
+/// A slider pair that has an OFF zone: velocity MIN | MAX, or a part's ABS or REL pair. Its values are steps 0…`top`, lowest first; OFF is below step 0.
+enum EuclideousPairScale: Equatable {
+    case velocity, mode(EuclideousGateMode)
+    var top: Int { switch self { case .velocity: return 126; case .mode(let m): return euclideousGateModeSteps(m).count - 1 } }
+    func value(_ step: Int) -> Int { let i = max(0, min(top, step)); switch self { case .velocity: return i + 1; case .mode(let m): return euclideousGateModeSteps(m)[i] } }
+    func step(_ value: Int) -> Int {
+        switch self { case .velocity: return max(0, min(126, value - 1))
+        case .mode(let m): return euclideousGateModeSteps(m).firstIndex(of: euclideousGateModeNearestStep(m, Double(value))) ?? 0 }
+    }
+    /// How far up the scale (0…1, above the OFF zone) a value sits: velocity and each half of REL evenly, ABS by the logarithm of the time; REL's 100 % is the middle (§3.3, §3.4).
+    func fraction(_ v: Double) -> Double {
+        switch self {
+        case .velocity: return max(0, min(1, (v - 1) / 126))
+        case .mode(.abs): return max(0, min(1, log(max(1, v)) / log(5000)))
+        case .mode(.rel): return v <= 100 ? max(0, (v - 5) / 95 * 0.5) : min(1, 0.5 + (v - 100) / 300 * 0.5)
+        }
+    }
+    /// The step nearest a place on the scale.
+    func step(fraction f: Double) -> Int {
+        let g = max(0, min(1, f))
+        switch self {
+        case .velocity: return Int((g * 126).rounded())
+        case .mode(.abs): return step(Int(exp(g * log(5000)).rounded()))
+        case .mode(.rel): return step(Int((g <= 0.5 ? 5 + g / 0.5 * 95 : 100 + (g - 0.5) / 0.5 * 300).rounded()))
+        }
+    }
+    // §3.5 on a track `h` tall, y from the top. Both tracks of a pair use this, so the band lines up.
+    func y(_ value: Double, height h: CGFloat) -> CGFloat { (1 - CGFloat(fraction(value))) * max(1, h - euclideousOffZone) }
+    /// The thumb's centre: OFF sits in the middle of its zone.
+    func thumbY(_ value: Int, height h: CGFloat) -> CGFloat { value <= 0 ? h - euclideousOffZone / 2 : y(Double(value), height: h) }
+    /// What a touch at `y` means: nil = the OFF zone — which only SHORT and MIN have; LONG and MAX stop above it.
+    func step(y: CGFloat, height h: CGFloat, high: Bool) -> Int? {
+        let usable = max(1, h - euclideousOffZone)
+        if y > usable + 1 { return high ? 0 : nil }          // (1 pt of grace keeps the lowest value easy to hold)
+        return step(fraction: Double(1 - y / usable))
+    }
+    /// The band from the track's bottom: low…high, at least `minWidth`; from the very bottom while the low value is OFF.
+    func band(low: Int, high: Int, height h: CGFloat, minWidth: CGFloat = 2) -> ClosedRange<CGFloat> {
+        let b = h - y(Double(high), height: h)
+        if low <= 0 { return 0...max(b, minWidth) }
+        let a = h - y(Double(low), height: h)
+        if b - a >= minWidth { return a...b }
+        let lo = max(euclideousOffZone, min(h - minWidth, (a + b) / 2 - minWidth / 2)); return lo...(lo + minWidth)
+    }
+    /// §3.9 the meter: filled to the value's own place on the track (0 = empty).
+    func meterHeight(_ value: Double, height h: CGFloat) -> CGFloat { value <= 0 ? 0 : h - y(value, height: h) }
+}
+/// §3.3 / §3.4 the value text: "30ms", "125ms", "1.5s", "5s" · "50%" · "OFF" (a live length off the slider's steps rounds the same way).
+func euclideousGateModeText(_ m: EuclideousGateMode, _ v: Int) -> String {
+    if v <= 0 { return "OFF" }
+    if m == .rel { return "\(v)%" }
+    if v < 1000 { return "\(v)ms" }
+    let tenths = Int((Double(v) / 100).rounded()); return tenths % 10 == 0 ? "\(tenths / 10)s" : "\(tenths / 10).\(tenths % 10)s"
+}
+/// §5.2 "125 milliseconds", "1.5 seconds", "50 percent", "off".
+func euclideousGateModeSpoken(_ m: EuclideousGateMode, _ v: Int) -> String {
+    if v <= 0 { return "off" }
+    if m == .rel { return "\(v) percent" }
+    if v < 1000 { return v == 1 ? "1 millisecond" : "\(v) milliseconds" }
+    let t = String(euclideousGateModeText(m, v).dropLast()); return t == "1" ? "1 second" : "\(t) seconds"
+}
+/// §3.1 the GATE tab's sliders view with the ABS | REL switch over it (block-local switch frames; the sliders' frames are view-local, as in `euclideousVelTabV2Layout`). 44 canvas → 23, 10 → 5. The controls view, the
+/// grid button and the block keep `base`'s frames. `touch` runs up over the header to 44 pt and stops at the switch's own bottom, above the sliders.
+struct EuclideousGateModeLayout: Equatable { var sliders: EuclideousVelTabV2Layout; var modeSwitch: CGRect, touch: CGRect, segments: [CGRect] }   // segments: switch-local
+func euclideousGateModeLayout(_ base: EuclideousVelTabV2Layout) -> EuclideousGateModeLayout {
+    let h: CGFloat = 23, gap: CGFloat = 5, pad: CGFloat = 2, touchH: CGFloat = 44
+    var s = base
+    func lower(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: r.minY + h + gap, width: r.width, height: max(1, r.height - h - gap)) }
+    s.levelTrack = lower(s.levelTrack); s.levelValue = lower(s.levelValue); s.accentTrack = lower(s.accentTrack); s.accentValue = lower(s.accentValue); s.meter = lower(s.meter)
+    let sw = CGRect(x: base.view.minX, y: base.view.minY, width: base.view.width, height: h), top = max(0, sw.maxY - touchH)
+    let w = (sw.width - 2 * pad - 1) / 2
+    return EuclideousGateModeLayout(sliders: s, modeSwitch: sw, touch: CGRect(x: sw.minX, y: top, width: sw.width, height: sw.maxY - top),
+                                    segments: (0..<2).map { CGRect(x: pad + CGFloat($0) * (w + 1), y: pad, width: w, height: h - 2 * pad) })
+}
+/// §3.11 a grid button's tile: the level a column draws. With OFF set every column that plays row 1 for this walk (after FLIP) draws unlit.
+func euclideousTileLevel(_ level: Int, flip: Bool, off: Bool) -> Int { off && (flip ? 5 - level : level) == 1 ? 0 : level }
+
+/// §2.11 what a GATE or VELOCITY header shows for a part, from the engine's live words.
+struct EuclideousLivePart: Equatable {
+    var off = false, ring = false, mode: EuclideousGateMode? = nil, value = 0
+    init(length: SIMD8<UInt32>, offParts: UInt8, lane: Int, second: Bool) {
+        let i = lane * 2 + (second ? 1 : 0); guard i >= 0, i < 8 else { return }
+        off = (offParts >> UInt8(i)) & 1 != 0; value = Int(length[i] & 0xFF_FFFF)
+        switch length[i] >> 24 { case 1: mode = .abs; case 2: mode = .rel; case 3: ring = true; default: break }
+    }
+}
+/// §5.3 "Riff gate 83 percent", "Riff gate off", "Riff gate let ring", "Riff velocity off".
+func euclideousLiveSpoken(part: String, gate: Bool, live: EuclideousLivePart, ring: Bool) -> String? {
+    if live.off { return "\(part) \(gate ? "gate" : "velocity") off" }
+    guard gate else { return nil }
+    if ring { return "\(part) gate let ring" }
+    return live.mode.map { "\(part) gate \(euclideousGateModeSpoken($0, live.value))" }
+}
+/// The gap the ENGINE gives an ABS or REL part's note, for the displays (the rolls' coming notes): `euclideousPartGap` on the walk mirror's lane. FILL regions are not predicted there, as before.
+func euclideousDisplayPartGap(cfg c: EuclideousWalkLaneConfig, line: EuclidLine, lane: Int, second: Bool, onset: Double, ranks: [Int], poly: PolyRiffSnap?, kitLit: Bool) -> (tied: Double, gap: Double) {
+    let cycleLen = euclidCycleLen(c.dir, n: c.n), tick = Int64((onset / c.sub + 1e-6).rounded(.down))
+    var r = EuclideousDueRule()
+    if line.laneModeResolved == .drum { r.part = second ? .kit : .drum; r.swapOn = line.swapOnResolved && kitLit; r.swapLayer = line.swapModeResolved == .layer; r.swapDelay = line.swapDelayResolved; r.swap = euclideousDrumPickShape(line) }
+    else { r.part = second ? .stack : .riff; r.tie = line.riffOnResolved && poly == nil && line.riffOnRestResolved == .tie; r.when = line.notesWhenResolved; r.gapOn = line.notesGaps ?? false; r.firstOn = line.notesFirst ?? false }
+    let w = EuclideousNotesWalk(n: c.n, dir: c.dir, cycleLen: cycleLen, sub: c.sub, chains: c.chains, legacySpanBeats: c.spanBeats, advanceStep: c.advanceStep, riffDir: c.riffDir, stride: c.stride, length: c.length, rotate: c.rotate,
+                                seed: c.seed, every: c.every, columns: poly == nil ? 8 : EuclideousPolyMetrics.columns)
+    let g = euclideousPartGap(EuclideousDueScan(buf: c.buf, n: c.n, dir: c.dir, cycleLen: cycleLen, sub: c.sub, chains: c.chains, legacySpanBeats: c.spanBeats, timing: c.timing, tick: tick), walk: w, rule: r, onset: onset, tick: tick, hitBeat: nil, hits: 0,
+                              rankAt: { col, ord, _ in poly?.topTriggerRank(col, euclideousPolyTrigger(cfg: c, ordinal: ord)) ?? (col >= 0 && col < ranks.count ? ranks[col] : 0) })
+    return (g.tied, g.gap)
 }
 
 // MARK: GATE ABS | REL AND OFF §2.3 — the gap to a PART's next due step (ABS and REL parts only; AS SAVED keeps `euclideousNextChainHitGapBeats`)

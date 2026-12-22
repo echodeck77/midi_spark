@@ -3304,6 +3304,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 }
             }
         }
+        if !lightweight, clock.playing, partMayBeOff(line) { stripOffMarks(&legs, idx: idx, line: line, drum: isDrumLane, cfg: walkCfg, lapStartTick: lapStartTick, beat: stripBeat, rate: stripRate, ranks: ranks) }   // GATE ABS | REL AND OFF §4
         // `riffPlays` gates the riff's active indicators (the current chip + the STACK-grid arrow `riffGhost`), so it must fold in the header PLAY RIFF master —
         // "stop riff" (riffMaster off) silences the riff on every lane, so its walk is not running. The band's `riffPartOn` carries the master separately (above).
         return EuclideousStripPlan(legs: legs, sweepLength: steps, cfg: cfg, lapStartTick: lapStartTick, riffPlays: playsRiff && !(noteSource == .midi && pool.isEmpty) && riffMaster, shadowed: shadowed, hitsPhrase: phrase, lane: idx,
@@ -3316,6 +3317,37 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                    displayScale: pageFitScale,   // LANE STRIP CLARITY §1.1: the strip's slim decision is on-screen width
                                    riffSourceColor: riffSourceColorRGB(idx),   // RIFF SOURCE §9: a reader's chips wear its source lane's colour
                                    drum: isDrumLane, drumRole: drumRole, drumRiffRungs: drumRiffRungs, playDrumOn: line.riffOnResolved, playSwapOn: line.notesOnResolved)   // DRUM LANE STRIP §3 / DRUM RIFF §4.1
+    }
+    /// GATE ABS | REL AND OFF: could either part of the lane be at OFF anywhere?
+    private func partMayBeOff(_ line: EuclidLine) -> Bool {
+        for second in [false, true] { let p = gatePart(line, kit: second); if line.velOff(p) || line.gateMode(p).map({ line.gatePair(p, $0).short <= 0 }) ?? false { return true } }
+        return false
+    }
+    /// §4.1 marks each step of the pass on show whose note OFF keeps back — the walks read at the step's own beat (a HIT walk's coming columns come from the walk mirror, so nothing is left unmarked, §4.2). A step inside a FILL
+    /// region plays as row 2 (§2.10): never marked.
+    private func stripOffMarks(_ legs: inout [EuclideousStripLeg], idx: Int, line: EuclidLine, drum: Bool, cfg: EuclideousWalkLaneConfig?, lapStartTick: Int64?, beat: Double, rate: EuclideousRateMap?, ranks: [Int]) {
+        guard var c = cfg else { return }
+        if drum { c.sub = c.sub / max(0.0001, euclideousDrumLanePadRateMult(line)) }
+        guard let start = lapStartTick ?? euclideousLapStart(cfg: c, beat: beat, rate: rate)?.lapStartTick, c.sub > 0 else { return }
+        let fill: EuclideousFillPlan? = line.fillRuns(isDrum: drum) ? EuclideousFillPlan(line: line, lane: idx, originBeat: c.chains.hasRhythmRestarts ? c.chains.rhythmOriginBeat(beat) : 0, beatsPerBar: clock.beatsPerBar, sub: c.sub, isDrum: drum) : nil
+        func inFill(_ b: Double) -> Bool { fill?.region(bar: Int((b / max(1e-6, clock.beatsPerBar) + 1e-9).rounded(.down))).map { b >= $0.F - 1e-9 && b < $0.E - 1e-9 } ?? false }
+        func off(_ second: Bool, _ b: Double) -> Bool { !inFill(b) && partIsOff(idx, line, second: second, musical: b) }
+        if drum {
+            let cl = euclidCycleLen(c.dir, n: c.n), from = Double(start) * c.sub
+            let kit = laneSounds(line.notesOnResolved, swapMaster) ? EuclideousDrumGhostKit(line: line, lane: idx, pool: laneKit(idx), lit: line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx))) : nil
+            let main: UInt8? = laneSounds(line.riffOnResolved, drumMaster) ? euclideousDrumNote(line, lane: idx) : nil
+            for h in euclideousDrumLaneGhostHits(cfg: c, from: from, to: from + Double(cl) * c.sub, drumNote: main, kit: kit, lane: idx, mainLen: { _ in 0 }, kitLen: { _ in 0 }) {
+                let raw = Int((h.onset / c.sub + 1e-6).rounded(.down)) - Int(start), leg = legs.count > 1 && raw >= legs[0].hits.count ? 1 : 0
+                let i = laneStripHitCell(raw: Double(raw), n: legs[leg].hits.count, dir: c.dir); guard i >= 0 else { continue }
+                legs[leg].hits[i].off = EuclideousStripOff(riffDue: !h.riffPitches.isEmpty, riffOff: off(false, h.onset), stackDue: !h.notesPitches.isEmpty, stackOff: off(true, h.onset), drumPitch: h.riffPitches.first.map(Int.init), kitPitch: h.notesPitches.first.map(Int.init))
+            }
+            return
+        }
+        let riffOn = laneSounds(!euclideousMixLayerIsOff(line, notes: false), riffMaster), stackOn = laneSounds(!euclideousMixLayerIsOff(line, notes: true), stackMaster)
+        for l in legs.indices { for i in legs[l].hits.indices where legs[l].hits[i].kind != .rhythmRest {
+            let h = legs[l].hits[i], t = start + Int64(h.tick), b = (Double(t) + (c.timing.isNone ? 0 : c.timing.delaySteps(raw: h.tick))) * c.sub
+            legs[l].hits[i].off = EuclideousStripOff(riffDue: riffOn && h.chip != nil, riffOff: off(false, b), stackDue: stackOn && !h.predictedStackRanks.isEmpty, stackOff: off(true, b))
+        } }
     }
     /// A pitch named the way the riff grid names its rows (`riffNoteLabelColumn`): C4, A♭3 — spelled relative to what is held for MIDI IN / CHORDS, from the key for KEY.
     private func stripNoteName(_ p: Int) -> String {
@@ -7217,15 +7249,34 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// `real` — the column as `drumWalkLiveColumn` decides it, the session gate grid, SHORT → LONG. The emitter roll's prediction reads it.
     /// `musical`: the beat is already the MUSICAL beat (the MUTE roll's window is — review 2026-12-09: un-swinging it again put the column off at swing ≠ 50 %).
     private func gateWalkLength(_ idx: Int, _ line: EuclidLine, second: Bool, musical m: Double) -> Double {
-        let g = second ? line.gateLaneWalks.second : line.gateLaneWalks.first, w = g.walk
+        let g = second ? line.gateLaneWalks.second : line.gateLaneWalks.first
+        return g.lengthBeats(column: max(0, walkColumn(idx, line, g.walk, second: second, musical: m)), grid: gateGrid, beatsPerBar: clock.beatsPerBar)
+    }
+    /// The column a walk (velocity or gate) reads at a MUSICAL beat, as the engine decides it.
+    private func walkColumn(_ idx: Int, _ line: EuclidLine, _ w: EuclideousDrumWalk, second: Bool, musical m: Double) -> Int {
         let drum = line.laneModeResolved == .drum   // RESETS IN DRUM MODE D2: a DRUM lane's row follows its own chain (the engine's `euclideousGateLenBeats`)
         let cfg = (w.every == .hit || drum) ? riffWalkConfig(idx) : nil
         var hitOrd: Int64 = 0
         if w.every == .hit, let cfg, let h = (drum && !second) ? euclideousDrumRowHitOrdinal(cfg, beat: m) : euclideousVelWalkHitOrdinal(cfg, beat: m) { hitOrd = h }
         let origin = (drum ? cfg.map { euclideousDrumWalkRowOrigin(chains: $0.chains, beat: m, kitRow: second) } : nil) ?? 0
-        let col = w.column(atMusicalBeat: m, beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
-                           stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd, rowOrigin: origin, start: clock.sceneStart)
-        return g.lengthBeats(column: max(0, col), grid: gateGrid, beatsPerBar: clock.beatsPerBar)
+        return w.column(atMusicalBeat: m, beatsPerBar: clock.beatsPerBar, allChain: euclideousAllChain,
+                        stepBeats: w.every == .step ? euclideousVelWalkStepBeats(lane: idx, lines: lines) : 0.25, hitOrdinal: hitOrd, rowOrigin: origin, start: clock.sceneStart)
+    }
+    /// GATE ABS | REL AND OFF §2.8 on the page: is the part at OFF at a musical beat (fills not asked)?
+    private func partIsOff(_ idx: Int, _ line: EuclidLine, second: Bool, musical m: Double) -> Bool {
+        let p = gatePart(line, kit: second)
+        func rowOne(_ w: EuclideousDrumWalk, _ grid: [Int]) -> Bool { let c = max(0, walkColumn(idx, line, w, second: second, musical: m)); return euclideousTileLevel(c < grid.count ? grid[c] : 1, flip: w.flip, off: true) == 0 }
+        if let gm = line.gateMode(p), line.gatePair(p, gm).short <= 0, rowOne(line.gateWalk(p).walk, gateGrid) { return true }
+        return line.velOff(p) && rowOne(drumVelWalk(line, kit: second), velocityGrid)
+    }
+    /// The coming notes' length for an ABS or REL part (nil: AS SAVED) — the engine's row value and gap.
+    private func gateModeGhostLength(_ idx: Int, _ line: EuclidLine, second: Bool, musical m: Double, cfg: EuclideousWalkLaneConfig, ranks: [Int], poly: PolyRiffSnap?) -> Double? {
+        let p = gatePart(line, kit: second)
+        guard let gm = line.gateMode(p) else { return nil }
+        let w = line.gatePair(p, gm), walk = line.gateWalk(p).walk, c = max(0, walkColumn(idx, line, walk, second: second, musical: m))
+        let v = euclideousGateModeLength(gm, level: c < gateGrid.count ? gateGrid[c] : 1, flip: walk.flip, short: Double(w.short), long: Double(w.long))
+        let g = euclideousDisplayPartGap(cfg: cfg, line: line, lane: idx, second: second, onset: m, ranks: ranks, poly: poly, kitLit: line.laneModeResolved == .drum && line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx)).contains(true))
+        return max(0.01, euclideousGateModeBeats(abs: gm == .abs, value: v > 0 ? v : Double(w.long) / 3, tempo: clock.tempo, tied: g.tied, gap: g.gap))
     }
 
     /// §3.2 one block: fill #18191C, radius 14 → 7; a 2 → 1 inner border of the lane colour at 45% while its controls show; the header, 5, the view.
@@ -7238,27 +7289,60 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .frame(width: L.header.width, height: L.header.height).offset(x: L.header.minX, y: L.header.minY)
             Group {
                 if open { velControls(idx, w, accent, kit: kit, L: L, gatePart: gate ? gatePart(line, kit: kit) : nil) }
-                else if gate { gateSliders(idx, line, accent, kit: kit, L: L) }
+                else if gate { gateSliders(idx, line, accent, kit: kit, L: euclideousGateModeLayout(L).sliders) }   // GATE ABS | REL AND OFF §3.1: under the switch
                 else { velSliders(idx, line, w, accent, kit: kit, L: L) }
             }
             .frame(width: L.view.width, height: L.view.height, alignment: .topLeading).offset(x: L.view.minX, y: L.view.minY)
+            if gate, !open { gateModeSwitch(idx, line, kit: kit, euclideousGateModeLayout(L)) }
         }
     }
+
+    /// GATE ABS | REL AND OFF §3.1: ABS | REL in the HIT | STEP segments' looks; an AS SAVED part lights neither. Each segment's touch runs up over the header to 44 pt.
+    private func gateModeSwitch(_ idx: Int, _ line: EuclidLine, kit: Bool, _ G: EuclideousGateModeLayout) -> AnyView {
+        let part = gatePart(line, kit: kit), now = line.gateMode(part), tempo = clock.tempo, bpb = clock.beatsPerBar
+        return AnyView(ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
+                .frame(width: G.modeSwitch.width, height: G.modeSwitch.height).offset(y: G.modeSwitch.minY - G.touch.minY).accessibilityHidden(true)
+            ForEach(Array(EuclideousGateMode.allCases.enumerated()), id: \.offset) { i, m in
+                let r = G.segments[i], lit = now == m
+                Text(m.rawValue).font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: FourfoldSelect.switchInk(lit))).lineLimit(1)
+                    .frame(width: r.width, height: r.height)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(lit ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
+                    .frame(width: G.touch.width / 2, height: G.touch.height, alignment: Alignment(horizontal: .center, vertical: .bottom)).offset(y: -r.minY)
+                    .contentShape(Rectangle())
+                    .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) }, action: {
+                        onEditStep(true) { lines in euclideousGateSetMode(&lines, lane: idx, part: part, m, tempo: tempo, beatsPerBar: bpb) }   // one undo step (§1.9); the first tap fills both pairs from what plays today (§1.5)
+                    }))
+                    .accessibilityElement(children: .ignore).accessibilityLabel(m == .abs ? "Absolute" : "Relative").accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+                    .offset(x: CGFloat(i) * G.touch.width / 2)
+            }
+        }
+        .frame(width: G.touch.width, height: G.touch.height, alignment: .topLeading)
+        .opacity(gateRings(line, kit: kit) ? EuclideousLaneDimStyle.opacity : 1)
+        .accessibilityElement(children: .contain).accessibilityLabel("\(velPartSpoken(line, kit: kit)) gate length")
+        .offset(x: G.touch.minX, y: G.touch.minY))
+    }
+    /// §3.10: LET RING holds this part — it sets the length of the second part (STACK) in place of SHORT and LONG. AS SAVED parts draw as built.
+    private func gateRings(_ line: EuclidLine, kit: Bool) -> Bool { kit && line.notesRingResolved && line.gateMode(gatePart(line, kit: kit)) != nil }
 
     /// §3.3 header: the name (the only place it appears in the column), 5, the note, and trailing the live velocity in the lane colour.
     private func velHeader(_ idx: Int, _ line: EuclidLine, _ accent: Color, kit: Bool, L: EuclideousVelTabV2Layout, gate: Bool = false) -> some View {
         TimelineView(drumVelSchedule) { _ in
             let v = drumLiveVel.velocity(lane: idx, kit: kit)
             let gs = drumLiveVel.gateStop(lane: idx, second: kit)   // GATE TAB §2.6: the last note's length as its nearest stop
+            // GATE ABS | REL AND OFF §3.9–3.10: "OFF" after a withheld note, "RING" under LET RING, else an ABS / REL part's length in its own unit
+            let live = drumLiveVel.live(lane: idx, second: kit), rings = gateRings(line, kit: kit), hasMode = line.gateMode(gatePart(line, kit: kit)) != nil
+            let gateText = live.off ? "OFF" : rings ? "RING" : hasMode ? (live.mode.map { euclideousGateModeText($0, live.value) } ?? "–") : (gs?.label ?? "–")
             HStack(alignment: .center, spacing: L.nameNoteGap) {
                 Text(velPartName(line, kit: kit)).font(.system(size: L.nameFont, weight: .heavy, design: .monospaced)).tracking(L.nameFont * 0.16)
                     .foregroundColor(Color(hex: 0xF2F4F7)).accessibilityHidden(true)
                 Text(drumVelNoteText(drumVelNote(idx, line, kit: kit))).font(.system(size: L.noteFont, weight: .bold, design: .monospaced))
                     .foregroundColor(Color(hex: 0xA3A4AA)).accessibilityHidden(true)
                 Spacer(minLength: 0)
-                Text(gate ? (gs?.label ?? "–") : (v.map { "\($0)" } ?? "–")).font(.system(size: L.liveFont, weight: .heavy, design: .monospaced)).foregroundColor(accent)
+                Text(gate ? gateText : live.off ? "OFF" : (v.map { "\($0)" } ?? "–")).font(.system(size: L.liveFont, weight: .heavy, design: .monospaced)).foregroundColor(accent)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(gate ? euclideousGateLiveSpoken(drum: line.laneModeResolved == .drum, second: kit, stop: gs)   // GATE TAB §6.1
+                    .accessibilityLabel(live.off || gate && hasMode ? (euclideousLiveSpoken(part: velPartSpoken(line, kit: kit), gate: gate, live: live, ring: rings) ?? "\(velPartSpoken(line, kit: kit)) gate")
+                                        : gate ? euclideousGateLiveSpoken(drum: line.laneModeResolved == .drum, second: kit, stop: gs)   // GATE TAB §6.1
                                         : (v.map { "\(velPartSpoken(line, kit: kit)) velocity \($0)" } ?? "\(velPartSpoken(line, kit: kit)) velocity"))   // §4.2 static, not announced as it changes
                     .accessibilityAddTraits(.isStaticText)
             }
@@ -7270,11 +7354,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §3.4 the sliders view: LEVEL, 8, ACCENT, 8, the live meter.
     private func velSliders(_ idx: Int, _ line: EuclidLine, _ w: EuclideousDrumWalk, _ accent: Color, kit: Bool, L: EuclideousVelTabV2Layout) -> some View {
         ZStack(alignment: .topLeading) {
-            velSlider(idx, line, accent, kit: kit, accentRow: false, walk: w, track: L.levelTrack, valueCol: L.levelValue, L: L)
-            velSlider(idx, line, accent, kit: kit, accentRow: true, walk: w, track: L.accentTrack, valueCol: L.accentValue, L: L)
+            velSlider(idx, line, accent, kit: kit, high: false, walk: w, L: L)
+            velSlider(idx, line, accent, kit: kit, high: true, walk: w, L: L)
             TimelineView(drumVelSchedule) { _ in
                 let v = drumLiveVel.velocity(lane: idx, kit: kit)
-                let h = L.meter.height, fill = v.map { max(L.meter.width, euclideousDrumVelSliderX($0, width: h)) } ?? 0
+                let h = L.meter.height, off = drumLiveVel.live(lane: idx, second: kit).off   // §3.9: empty after an OFF note
+                let fill = off ? 0 : v.map { max(L.meter.width, EuclideousPairScale.velocity.meterHeight(Double($0), height: h)) } ?? 0
                 ZStack(alignment: .bottom) {
                     RoundedRectangle(cornerRadius: L.meterRadius).fill(Color(hex: 0x26272C))
                     if fill > 0 {
@@ -7293,33 +7378,46 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
     }
 
-    /// §3.4 one vertical slider: the track (1 at the bottom, 127 at the top) with the LEVEL–ACCENT band and the thumb, 5, the value column (key over value).
-    /// The track AND the value column take the touch (§3 floor): a touch jumps the thumb, a drag moves it in steps of 1, pushing the other value; one undo
-    /// step per drag (a quick second touch — the second tap of a double-tap — continues it); double-tap resets this walk's pair.
-    private func velSlider(_ idx: Int, _ line: EuclidLine, _ accent: Color, kit: Bool, accentRow: Bool, walk w: EuclideousDrumWalk, track: CGRect, valueCol: CGRect, L: EuclideousVelTabV2Layout) -> some View {
-        let value = accentRow ? w.accent : w.level
-        let th = track.height
-        let band = euclideousDrumVelBand(level: w.level, accent: w.accent, width: th, minWidth: L.bandMin)   // from the bottom
-        let key = idx * 4 + (kit ? 2 : 0) + (accentRow ? 1 : 0)
-        let thumbY = euclideousVelSliderY(value, height: th) - L.thumbH / 2
-        func set(_ v: Int, _ newStep: Bool) { editStep(idx, newStep) { l in euclideousDrumVelApply(&l, kit: kit, accentRow: accentRow, value: v) } }
-        func reset() { editStep(idx, false) { l in euclideousDrumVelReset(&l, kit: kit) } }
-        let touch = track.union(valueCol)
-        return ZStack(alignment: .topLeading) {
+    /// §3.4 one velocity slider (MIN or MAX) on the OFF-zone scale (GATE ABS | REL AND OFF §3.5).
+    private func velSlider(_ idx: Int, _ line: EuclidLine, _ accent: Color, kit: Bool, high: Bool, walk w: EuclideousDrumWalk, L: EuclideousVelTabV2Layout) -> AnyView {
+        let off = line.velOff(gatePart(line, kit: kit)), low = off ? 0 : w.level
+        return pairSlider(idx, scale: .velocity, low: low, high: w.accent, isHigh: high, key: idx * 4 + (kit ? 2 : 0) + (high ? 1 : 0), tint: accent.opacity(kit ? 0.16 : 0.26),
+                          track: high ? L.accentTrack : L.levelTrack, valueCol: high ? L.accentValue : L.levelValue, L: L, keyText: high ? "MAX" : "MIN",
+                          text: { $0 <= 0 ? "OFF" : "\($0)" }, valueFont: L.valueFont,
+                          label: "\(velPartSpoken(line, kit: kit)) \(high ? "maximum" : "minimum")", spoken: { $0 <= 0 ? "off" : "\($0)" },   // VEL/GATE DEFAULTS: MIN / MAX (were LEVEL / ACCENT)   // §4.1
+                          set: { l, v, kept in
+                              if v <= 0, kept > 0, !l.velOff(.of(drum: l.laneModeResolved == .drum, second: kit)) { euclideousVelSliderApply(&l, kit: kit, accentRow: false, value: min(kept, w.accent)) }   // a drag into OFF keeps the MIN it started from, not the 1 it passed
+                              euclideousVelSliderApply(&l, kit: kit, accentRow: high, value: v) },
+                          shift: { l, lo, hi, d in let r = euclideousRangeShifted(lo: lo > 0 ? lo : hi, hi: hi, by: d, lower: 1, upper: 127); euclideousDrumVelSetRange(&l, kit: kit, level: r.lo, accent: r.hi) },
+                          reset: { l in euclideousDrumVelReset(&l, kit: kit) })
+    }
+    /// GATE ABS | REL AND OFF §3.3–3.6 one vertical slider of a pair with an OFF zone — velocity's MIN | MAX and an ABS or REL part's SHORT | LONG. The track AND the value column take the touch (§3 floor): a touch jumps the
+    /// thumb, a drag moves it step by step, pushing the other value; a drag inside the band moves both (RANGE DRAG); released in the zone SHORT / MIN is OFF; one undo step per drag (a quick second touch — a double-tap's —
+    /// continues it); double-tap resets the pair. `low` 0 = OFF. `set(line, value, the low value the touch began at)`, `shift(line, low, high at the touch's start, steps)`.
+    private func pairSlider(_ idx: Int, scale: EuclideousPairScale, low: Int, high: Int, isHigh: Bool, key: Int, tint: Color, track: CGRect, valueCol: CGRect, L: EuclideousVelTabV2Layout, keyText: String,
+                            text: (Int) -> String, valueFont: CGFloat, label: String, spoken: (Int) -> String,
+                            set: @escaping (inout EuclidLine, Int, Int) -> Void, shift: @escaping (inout EuclidLine, Int, Int, Int) -> Void, reset: @escaping (inout EuclidLine) -> Void) -> AnyView {
+        let value = isHigh ? high : low, th = track.height, off = value <= 0
+        let band = scale.band(low: low, high: high, height: th, minWidth: L.bandMin), thumb = scale.thumbY(value, height: th)
+        let touch = track.union(valueCol), hiStep = scale.step(high), loStep = low <= 0 ? hiStep : scale.step(low)   // OFF: the band drag moves the high value alone (§3.6), so its room is the high value's
+        func put(_ y: CGFloat, _ r: EuclideousRangeTouchDrag) { editStep(idx, r.newStep) { l in set(&l, scale.step(y: y, height: th, high: isHigh).map(scale.value) ?? 0, r.lo) } }
+        return AnyView(ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: L.trackRadius).fill(Color(hex: 0x26272C))
-                Rectangle().fill(accent.opacity(kit ? 0.16 : 0.26))
-                    .frame(width: track.width, height: band.upperBound - band.lowerBound).offset(y: th - band.upperBound)
-                RoundedRectangle(cornerRadius: L.thumbRadius).fill(Color(hex: 0xF2F4F7))
-                    .background(RoundedRectangle(cornerRadius: L.thumbRadius + L.halo).fill(Color(hex: 0x1C1D21)).padding(-L.halo))   // the halo (3 → 1.5) in the colour as built
-                    .frame(width: track.width + 2 * L.thumbOverhang, height: L.thumbH).offset(x: -L.thumbOverhang, y: thumbY)
+                if scale == .mode(.rel) { Rectangle().fill(Color(hex: 0x8A909A).opacity(0.5)).frame(width: track.width, height: 1).offset(y: scale.y(100, height: th) - 0.5) }   // §3.4: 100 %
+                Rectangle().fill(tint).frame(width: track.width, height: band.upperBound - band.lowerBound).offset(y: th - band.upperBound)
+                Group {
+                    if off { RoundedRectangle(cornerRadius: L.thumbRadius).strokeBorder(Color(hex: 0xF2F4F7), lineWidth: 2) }   // §3.5: OFF draws hollow
+                    else { RoundedRectangle(cornerRadius: L.thumbRadius).fill(Color(hex: 0xF2F4F7)) }
+                }
+                .background(RoundedRectangle(cornerRadius: L.thumbRadius + L.halo).fill(Color(hex: 0x1C1D21)).padding(-L.halo))
+                .frame(width: track.width + 2 * L.thumbOverhang, height: L.thumbH).offset(x: -L.thumbOverhang, y: thumb - L.thumbH / 2)
             }
             .frame(width: track.width, height: th)
             .offset(x: track.minX - touch.minX, y: track.minY - touch.minY)
             VStack(alignment: .leading, spacing: L.keyValueGap) {
-                Text(accentRow ? "MAX" : "MIN").font(.system(size: L.keyFont, weight: .heavy, design: .monospaced)).tracking(L.keyFont * 0.12)
-                    .foregroundColor(Color(hex: 0x8A909A))
-                Text("\(value)").font(.system(size: L.valueFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
+                Text(keyText).font(.system(size: L.keyFont, weight: .heavy, design: .monospaced)).tracking(L.keyFont * 0.12).foregroundColor(Color(hex: 0x8A909A))
+                Text(text(value)).font(.system(size: valueFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xF2F4F7))
             }
             .lineLimit(1)
             .frame(width: valueCol.width, height: valueCol.height, alignment: .topLeading)
@@ -7332,42 +7430,41 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 let first = drumVelDragStart[key] != g.startLocation
                 if first { drumVelDragStart[key] = g.startLocation }
                 let dy = track.minY - touch.minY, y = g.location.y - dy
-                if first {   // RANGE DRAG: a touch inside the band, away from this thumb, may carry the whole MIN…MAX range (the ends: `euclideousRangeTouchBegin`)
-                    let sy = g.startLocation.y - dy
-                    let continuing = drumVelLastEnd.key == key && Date().timeIntervalSince(drumVelLastEnd.at) < 0.4
-                    drumVelRangeDrag[key] = EuclideousRangeTouchDrag(mode: euclideousRangeTouchBegin(y: sy, height: th, band: band, thumbY: thumbY + L.thumbH / 2,
-                                                                                                     lo: w.level, hi: w.accent, lower: 1, upper: 127),
-                                                                     lo: w.level, hi: w.accent, startY: sy, continuing: continuing)
+                if first {   // RANGE DRAG: a touch inside the band, away from this thumb, may carry the whole range (the ends: `euclideousRangeTouchBegin`)
+                    let sy = g.startLocation.y - dy, continuing = drumVelLastEnd.key == key && Date().timeIntervalSince(drumVelLastEnd.at) < 0.4
+                    drumVelRangeDrag[key] = EuclideousRangeTouchDrag(mode: euclideousRangeTouchBegin(y: sy, height: th, band: band, thumbY: thumb, lo: loStep, hi: hiStep, lower: 0, upper: scale.top),
+                                                                     lo: low, hi: high, startY: sy, continuing: continuing)
                 }
                 guard var r = drumVelRangeDrag[key] else { return }
-                if r.mode == .pending, let m = euclideousRangeTouchResolve(startY: r.startY, y: y, lo: r.lo, hi: r.hi, lower: 1, upper: 127) { r.mode = m }
+                let rHi = scale.step(r.hi), rLo = r.lo <= 0 ? rHi : scale.step(r.lo)
+                if r.mode == .pending, let m = euclideousRangeTouchResolve(startY: r.startY, y: y, lo: rLo, hi: rHi, lower: 0, upper: scale.top) { r.mode = m }
                 switch r.mode {
                 case .pending: break   // rule 3: a tap, unless it moves
                 case .range:
-                    let d = euclideousVelSliderValue(y: y, height: th) - euclideousVelSliderValue(y: r.startY, height: th)
-                    let s = euclideousRangeShifted(lo: r.lo, hi: r.hi, by: d, lower: 1, upper: 127)
-                    editStep(idx, r.newStep) { l in euclideousDrumVelSetRange(&l, kit: kit, level: s.lo, accent: s.hi) }; r.edited = true
-                case .thumb: set(euclideousVelSliderValue(y: y, height: th), r.newStep); r.edited = true
+                    let d = (scale.step(y: y, height: th, high: true) ?? 0) - (scale.step(y: r.startY, height: th, high: true) ?? 0), lo = r.lo, hi = r.hi
+                    editStep(idx, r.newStep) { l in shift(&l, lo, hi, d) }; r.edited = true
+                case .thumb: put(y, r); r.edited = true
                 }
                 drumVelRangeDrag[key] = r
             }
             .onEnded { _ in
-                if let r = drumVelRangeDrag[key], r.mode == .pending { set(euclideousVelSliderValue(y: r.startY, height: th), r.newStep) }   // rule 3: the tap jumps the thumb
+                if let r = drumVelRangeDrag[key], r.mode == .pending { put(r.startY, r) }   // rule 3: the tap jumps the thumb
                 drumVelDragStart[key] = nil; drumVelRangeDrag[key] = nil; drumVelLastEnd = (key, Date())
             })
-        .simultaneousGesture(TapGesture(count: 2).onEnded { reset() })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { editStep(idx, false) { l in reset(&l) } })
         .offset(x: touch.minX, y: touch.minY)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(velPartSpoken(line, kit: kit)) \(accentRow ? "maximum" : "minimum")")   // VEL/GATE DEFAULTS: MIN / MAX (were LEVEL / ACCENT)   // §4.1
-        .accessibilityValue("\(value)")
-        .accessibilityAdjustableAction { dir in
+        .accessibilityLabel(label)
+        .accessibilityValue(spoken(value))
+        .accessibilityAdjustableAction { dir in   // one step at a time; OFF is one step below the lowest value (§5.2)
+            let st = off ? -1 : scale.step(value)
             switch dir {
-            case .increment: editStep(idx, true) { l in euclideousDrumVelApply(&l, kit: kit, accentRow: accentRow, value: min(127, value + 1)) }
-            case .decrement: editStep(idx, true) { l in euclideousDrumVelApply(&l, kit: kit, accentRow: accentRow, value: max(1, value - 1)) }
+            case .increment: editStep(idx, true) { l in set(&l, scale.value(st + 1), low) }
+            case .decrement: if st > 0 { editStep(idx, true) { l in set(&l, scale.value(st - 1), low) } } else if !isHigh, !off { editStep(idx, true) { l in set(&l, 0, low) } }
             @unknown default: break
             }
         }
-        .accessibilityAction(named: "Reset") { editStep(idx, true) { l in euclideousDrumVelReset(&l, kit: kit) } }
+        .accessibilityAction(named: "Reset") { editStep(idx, true) { l in reset(&l) } })
     }
 
     /// §3.5 the controls view, top to bottom: LEN · STRIDE / SHIFT · FLIP, the rates, direction (nearest the grid button) — this walk's fields only.
@@ -7446,7 +7543,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             RoundedRectangle(cornerRadius: L.buttonRadius).fill(Color(hex: 0x202125))
             if open { RoundedRectangle(cornerRadius: L.buttonRadius).strokeBorder(accent, lineWidth: L.openBorder) }
             TimelineView(drumVelSchedule) { tl in
-                drumWalkTile(line, w, accent, current: drumWalkLiveColumn(idx, line, w, second: kit, at: tl.date), width: L.tile.width, height: L.tile.height, gate: gate)
+                drumWalkTile(line, w, accent, current: drumWalkLiveColumn(idx, line, w, second: kit, at: tl.date), width: L.tile.width, height: L.tile.height, gate: gate,
+                             off: gate ? line.gateMode(gatePart(line, kit: kit)).map { line.gatePair(gatePart(line, kit: kit), $0).short <= 0 } ?? false : line.velOff(gatePart(line, kit: kit)))
             }
             .frame(width: L.tile.width, height: L.tile.height).offset(x: L.tile.minX, y: L.tile.minY)
         }
@@ -7465,9 +7563,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// (`euclideousVelocityTileGeometry`), no labels or footer; `current` = this walk's playing column, carrying the §3.3 playhead.
     /// GATE TAB §3.2/§3.3: the grid button's tile — one half of the panel's VEL · GATE view (8 × 4) in §4.2/§4.3's looks, cell for cell, scaled
     /// (`euclideousVelGateTileGeometry`); the GATE tab's tile is the GATE half (with its length lines), the VELOCITY tab's the VEL half; `current` = this walk's playing column.
-    private func drumWalkTile(_ line: EuclidLine, _ w: EuclideousDrumWalk, _ accent: Color, current: Int, width: CGFloat, height: CGFloat, gate: Bool = false) -> some View {
+    private func drumWalkTile(_ line: EuclidLine, _ w: EuclideousDrumWalk, _ accent: Color, current: Int, width: CGFloat, height: CGFloat, gate: Bool = false, off: Bool = false) -> some View {
         let geo = euclideousVelGateTileGeometry(width: width, height: height)
-        let grid = gate ? gateGrid : velocityGrid
+        let grid = (gate ? gateGrid : velocityGrid).map { euclideousTileLevel($0, flip: w.flip, off: off) }   // GATE ABS | REL AND OFF §3.11: OFF draws this walk's row-1 columns unlit
         let ink = Color(hex: 0xF2F4F7)
         return ZStack(alignment: .topLeading) {
             Canvas { ctx, _ in
@@ -7493,10 +7591,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// GATE TAB §3.2 the sliders view: SHORT, 8, LONG, 8, the live meter — VELOCITY TAB V2's frames (`levelTrack` / `accentTrack` / `meter`).
     private func gateSliders(_ idx: Int, _ line: EuclidLine, _ accent: Color, kit: Bool, L: EuclideousVelTabV2Layout) -> some View {
         ZStack(alignment: .topLeading) {
-            gateSlider(idx, line, accent, kit: kit, long: false, track: L.levelTrack, valueCol: L.levelValue, L: L)
-            gateSlider(idx, line, accent, kit: kit, long: true, track: L.accentTrack, valueCol: L.accentValue, L: L)
+            if let m = line.gateMode(gatePart(line, kit: kit)) {   // GATE ABS | REL AND OFF: the mode's own pair; an AS SAVED part keeps the built stops (§3.2)
+                gateModeSlider(idx, line, kit: kit, mode: m, long: false, L: L)
+                gateModeSlider(idx, line, kit: kit, mode: m, long: true, L: L)
+            } else {
+                gateSlider(idx, line, accent, kit: kit, long: false, track: L.levelTrack, valueCol: L.levelValue, L: L)
+                gateSlider(idx, line, accent, kit: kit, long: true, track: L.accentTrack, valueCol: L.accentValue, L: L)
+            }
             TimelineView(drumVelSchedule) { _ in
-                let h = L.meter.height, f = CGFloat(euclideousGateMeterFraction(drumLiveVel.gateStop(lane: idx, second: kit))) * h
+                let live = drumLiveVel.live(lane: idx, second: kit), hasMode = line.gateMode(gatePart(line, kit: kit)) != nil
+                let h = L.meter.height, f = live.off ? 0 : gateRings(line, kit: kit) ? h : hasMode ? live.mode.map { EuclideousPairScale.mode($0).meterHeight(Double(live.value), height: h) } ?? 0
+                    : CGFloat(euclideousGateMeterFraction(drumLiveVel.gateStop(lane: idx, second: kit))) * h
                 ZStack(alignment: .bottom) {
                     RoundedRectangle(cornerRadius: L.meterRadius).fill(Color(hex: 0x26272C))
                     if f > 0 {
@@ -7513,6 +7618,19 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
             .frame(width: L.meter.width, height: L.meter.height).offset(x: L.meter.minX, y: L.meter.minY)
         }
+    }
+
+    /// GATE ABS | REL AND OFF §3.3–3.7: SHORT or LONG of an ABS or REL part.
+    private func gateModeSlider(_ idx: Int, _ line: EuclidLine, kit: Bool, mode m: EuclideousGateMode, long: Bool, L: EuclideousVelTabV2Layout) -> AnyView {
+        let part = gatePart(line, kit: kit), w = line.gatePair(part, m), col = long ? L.accentValue : L.levelValue
+        return AnyView(pairSlider(idx, scale: .mode(m), low: w.short, high: w.long, isHigh: long, key: 16 + idx * 4 + (kit ? 2 : 0) + (long ? 1 : 0), tint: Color(hex: euclideousGateTint).opacity(kit ? 0.16 : 0.26),
+                                  track: long ? L.accentTrack : L.levelTrack, valueCol: col, L: L, keyText: long ? "LONG" : "SHORT",
+                                  text: { euclideousGateModeText(m, $0) }, valueFont: euclideousGateValueFont(columnWidth: col.width, base: L.valueFont),
+                                  label: euclideousGateSliderSpoken(drum: line.laneModeResolved == .drum, second: kit, long: long), spoken: { euclideousGateModeSpoken(m, $0) },
+                                  set: { l, v, _ in euclideousGateModeApply(&l, part: part, long: long, value: v) },
+                                  shift: { l, lo, hi, d in euclideousGateModeSetPair(&l, part: part, euclideousGateModeShifted(m, short: lo, long: hi, bySteps: d)) },
+                                  reset: { l in euclideousGateModeReset(&l, part: part) })
+            .opacity(gateRings(line, kit: kit) ? EuclideousLaneDimStyle.opacity : 1))   // §3.10: dimmed, and still live
     }
 
     /// GATE TAB §3.2 one vertical slider: the twenty stops evenly spaced (1/64T at the bottom, NEXT at the top), the SHORT–LONG band in the gate tint, the thumb;
@@ -14183,8 +14301,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     ? EuclideousDrumGhostKit(line: l, lane: lane, pool: laneKit(lane), lit: l.drumPoolLitResolved(lane: lane, template: laneKitTemplate(lane))) : nil
                 let drum: UInt8? = laneSounds(l.riffOnResolved, drumMaster) ? euclideousDrumNote(l, lane: lane) : nil
                 let hits = euclideousDrumLaneGhostHits(cfg: dcfg, from: from, to: windowEnd, drumNote: drum, kit: kit, lane: lane,
-                                                       mainLen: { gateWalkLength(lane, l, second: false, musical: $0) },
-                                                       kitLen: { gateWalkLength(lane, l, second: true, musical: $0) })
+                                                       mainLen: { gateModeGhostLength(lane, l, second: false, musical: $0, cfg: dcfg, ranks: ranks, poly: nil) ?? gateWalkLength(lane, l, second: false, musical: $0) },
+                                                       kitLen: { gateModeGhostLength(lane, l, second: true, musical: $0, cfg: dcfg, ranks: ranks, poly: nil) ?? gateWalkLength(lane, l, second: true, musical: $0) })
+                    .map { h in EuclideousGhostHit(onset: h.onset, riffPitches: h.riffPitches.isEmpty || partIsOff(lane, l, second: false, musical: h.onset) ? [] : h.riffPitches, riffLens: h.riffPitches.isEmpty || partIsOff(lane, l, second: false, musical: h.onset) ? [] : h.riffLens,
+                                                   riffBlind: h.riffBlind, riffBlindLen: h.riffBlindLen, heldRiffPitch: h.heldRiffPitch,
+                                                   notesPitches: h.notesPitches.isEmpty || partIsOff(lane, l, second: true, musical: h.onset) ? [] : h.notesPitches, notesLen: h.notesLen) }   // GATE ABS | REL AND OFF: a withheld note is not coming
                 plans.append(EuclideousLaneGhostPlan(lane: lane, riffOuts: riffOuts, notesOuts: notesOuts, hits: hits, drum: true))
                 continue
             }
@@ -14234,8 +14355,21 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 if tie && !isRest { held = riffPitches.first } else if !tie { held = nil }   // a struck note is the new held pitch; a tied rest keeps it; SKIP/REPEAT/POLY hold nothing
                 i = j
             }
+            // GATE ABS | REL AND OFF: ABS and REL notes draw their own length, over the notes that follow; a withheld note isn't drawn
+            let riffMode = l.gateMode(.riff) != nil, stackMode = l.gateMode(.stack) != nil
+            for k in ghostHits.indices {
+                let b = ghostHits[k].onset
+                if !ghostHits[k].riffPitches.isEmpty || ghostHits[k].riffBlind {
+                    if partIsOff(lane, l, second: false, musical: b) { ghostHits[k].riffPitches = []; ghostHits[k].riffLens = []; ghostHits[k].riffBlind = false }
+                    else if riffMode, poly == nil, let n = gateModeGhostLength(lane, l, second: false, musical: b, cfg: cfg, ranks: ranks, poly: poly) { ghostHits[k].riffLens = ghostHits[k].riffLens.map { _ in n }; ghostHits[k].riffBlindLen = n }
+                }
+                if !ghostHits[k].notesPitches.isEmpty {
+                    if partIsOff(lane, l, second: true, musical: b) { ghostHits[k].notesPitches = [] }
+                    else if stackMode, let n = gateModeGhostLength(lane, l, second: true, musical: b, cfg: cfg, ranks: ranks, poly: poly) { ghostHits[k].notesLen = n }
+                }
+            }
             // GATE TAB §2.4: a stack note ends at the stack's next onset; a NEXT one with none in view runs to the window's end
-            for k in ghostHits.indices where !ghostHits[k].notesPitches.isEmpty {
+            for k in ghostHits.indices where !stackMode && !ghostHits[k].notesPitches.isEmpty {
                 let b = ghostHits[k].onset
                 let next = ghostHits[(k + 1)...].first { !$0.notesPitches.isEmpty && $0.onset > b + 1e-9 }?.onset ?? windowEnd
                 ghostHits[k].notesLen = max(0.01, min(ghostHits[k].notesLen, next - b))

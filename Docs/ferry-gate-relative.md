@@ -187,3 +187,8 @@ Yes, carry on with step 3 on feature/gate-modes. The 2.5 limit is accepted: don'
 ADDENDUM C (Paul, 2026-12-22, in the Claude Code session, after the step 5 measurements)
 
 The remaining 2.5 limit is accepted as measured: none in the ordinary set-ups at any buffer size; 4 to 7 % of the new notes at a 1024 buffer when an old lane on the same output and pitch ends a few milliseconds late. AS SAVED sending is not changed and new notes are not delayed to avoid it.
+
+ADDENDUM D (Paul, 2026-12-22, in the Claude Code session): two existing tests may be edited, beyond §6.26's new-lane defaults
+
+1. EffectiveParamsTests.testEveryStoredEuclidLineFieldSurvivesAnEncodeDecodeRoundTrip: the 24 new fields added to its list.
+2. FourfoldRangeDragEndsUITests.testVelocityAtFullRangeTakesATapAndADragTowardTheFloor: its drag of MIN stops at the lowest value, above the OFF zone, and two later drags end or start 6 to 10 % of the track higher, for the same reason (every check is unchanged). A drag that ends at or below the bottom of the track is OFF, as 3.5 says. (An answer choosing the opposite behaviour was a misclick and was withdrawn.)

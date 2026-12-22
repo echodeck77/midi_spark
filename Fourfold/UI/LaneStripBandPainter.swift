@@ -41,6 +41,9 @@ struct EuclideousStripBandInput {
     var cellDim: Double = 1
     /// ALT §5.9: the buf-index steps whose hit plays in the alt state — a white inner outline on the body cell (empty for every non-ALT lane / stopped ⇒ identical).
     var altHitSteps: Set<Int> = []
+    /// GATE ABS | REL AND OFF §4.1: a withheld note's mark draws at this (0.42); 1 when the lane, the strip or its cells are already dimmed — 42 % never stacks.
+    var offDim: Double = EuclideousLaneDimStyle.opacity
+    func offs(_ i: Int) -> EuclideousStripOff { i >= 0 && i < hits.count ? hits[i].off : EuclideousStripOff() }
     /// STEP DISPLAY part 2 (FILL step flash, 2026-11-25; gated to the playhead 2026-11-26): what a hit-changing fill does to the
     /// box the playhead is sounding NOW — `.sounds` draws it as a hit (incl. a standard rest the fill plays), `.silencedMiss` draws a
     /// dropped standard hit as a rest (at the playhead = the normal sounding-miss look). Applied ONLY on `playheadStep`, so the
@@ -142,16 +145,17 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
             ctx.fill(RoundedRectangle(cornerRadius: M.restHighlightH / 2).path(in: hl), with: .color(Color(M.restHighlight).opacity(M.restHighlightAlpha)))
         case .playheadStep:  ctx.fill(shape, with: .color(Color(M.playheadStepFill)))          // §4.7: the rest at the playhead (the cap is drawn last)
         case .hit(let ph):   // §4.5/§4.7: the vertical gradient — mid→dark normally, lane100→mid at the playhead; §5.4 dims it
-            let dark = Color(stripHitColour(lane: d.hitColourLane, atPlayhead: false)).opacity(d.cellDim)
-            let mid = Color(stripHitMidColour(lane: d.hitColourLane)).opacity(d.cellDim)
-            let top = ph ? d.tint.opacity(d.cellDim) : mid
+            let dim = d.cellDim * (d.offs(i).silent ? d.offDim : 1)   // GATE ABS | REL AND OFF: the hit dims only when no part plays on it
+            let dark = Color(stripHitColour(lane: d.hitColourLane, atPlayhead: false)).opacity(dim)
+            let mid = Color(stripHitMidColour(lane: d.hitColourLane)).opacity(dim)
+            let top = ph ? d.tint.opacity(dim) : mid
             let bottom = ph ? mid : dark
             ctx.fill(shape, with: .linearGradient(Gradient(colors: [top, bottom]),
                                                   startPoint: CGPoint(x: cell.midX, y: cell.minY), endPoint: CGPoint(x: cell.midX, y: cell.maxY)))
         }
         if look.bar {
             let bar = CGRect(x: cell.minX, y: cell.maxY - M.bottomBarH, width: cell.width, height: M.bottomBarH)
-            ctx.fill(RoundedRectangle(cornerRadius: M.bottomBarH / 2).path(in: bar), with: .color(d.tint.opacity(d.cellDim)))
+            ctx.fill(RoundedRectangle(cornerRadius: M.bottomBarH / 2).path(in: bar), with: .color(d.tint.opacity(d.cellDim * (d.offs(i).silent ? d.offDim : 1))))
         }
     }
 
@@ -186,10 +190,10 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
             // RIFF SOURCE §9: a reader's rank marks are the SOURCE lane's colour, not the borrowed cell's map colour.
             let riffRestColour: (Int) -> Color = { rank in d.riffSourceColor.map { Color($0) } ?? Color(riffMapColour(column: chip.column, rank: rank)) }
             laneStripDrawRankMark(&ctx, cell: cell, hC: d.frames.bands.hC, rank: chip.rank, part: .riff,
-                                  restColour: riffRestColour(chip.rank), sounding: riffSounds)
+                                  restColour: riffRestColour(chip.rank).opacity(d.offs(i).riff ? d.offDim : 1), sounding: riffSounds)
             for extra in d.hits[i].extraRanks {   // POLY: the other riff notes started on this column
                 laneStripDrawRankMark(&ctx, cell: cell, hC: d.frames.bands.hC, rank: extra, part: .riff,
-                                      restColour: riffRestColour(extra), sounding: riffSounds)
+                                      restColour: riffRestColour(extra).opacity(d.offs(i).riff ? d.offDim : 1), sounding: riffSounds)
             }
         }
         if stackFrac > 0 {
@@ -199,7 +203,7 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
                 let sounds = i < s.stackOutline.count && s.stackOutline[i].contains(rank)
                 if sounds, laneStripStackBarFoldsIntoRiff(rank: rank, riffRank: riffChip?.rank, riffSounding: riffSounds) { continue }   // §4.4: one white bar at the riff's width
                 laneStripDrawRankMark(&ctx, cell: cell, hC: d.frames.bands.hC, rank: rank, part: .stack,
-                                      restColour: Color(stackRankColour(rank: rank)), sounding: sounds)
+                                      restColour: Color(stackRankColour(rank: rank)).opacity(d.offs(i).stack ? d.offDim : 1), sounding: sounds)
             }
         }
     }
@@ -215,7 +219,7 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
             let fill: LaneStripChipFill = d.riffSourceColor.map { .rgb($0) } ?? .map(riffMapColour(column: chip.column, rank: chip.rank))
             laneStripDrawChip(&ctx, slot: d.frames.header[i], steps: d.steps,
                               fill: fill,
-                              label: "\(chip.column)", hollow: chip.hollow, sounding: riffRing(i), opacity: riffFrac, slim: d.frames.slim)
+                              label: "\(chip.column)", hollow: chip.hollow, sounding: riffRing(i), opacity: riffFrac * (d.offs(i).riff ? d.offDim : 1), slim: d.frames.slim)
         }
     }
 
@@ -232,14 +236,14 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
         }
         let labelled = laneStripFooterLabelled(hitRankSets: drawnSets)
         for i in 0..<n where i < d.hits.count {
-            if i < s.stackChipRanks.count, !s.stackChipRanks[i].isEmpty {
+            if i < s.stackChipRanks.count, !s.stackChipRanks[i].isEmpty, !d.offs(i).stack {
                 laneStripDrawFooterChip(&ctx, slot: d.frames.footer[i], steps: d.steps, ranks: s.stackChipRanks[i], sounding: stackRing(i), opacity: stackFrac, slim: d.frames.slim, labelled: labelled[i])   // a played hit — its chip, ringed while sounding
             } else if d.hits[i].kind != .rhythmRest {
                 // PLAY BUTTONS RAIL+NOTE §5 (Paul 2026-11-16): every upcoming hit gets a chip too, like the riff — the REAL
                 // predicted ranks (resting look, 78 %), or a flat #2B2D33 placeholder when the hit is predicted silent.
                 let pred = d.hits[i].predictedStackRanks
                 if !pred.isEmpty {
-                    laneStripDrawFooterChip(&ctx, slot: d.frames.footer[i], steps: d.steps, ranks: pred, sounding: false, opacity: stackFrac, slim: d.frames.slim, labelled: labelled[i])
+                    laneStripDrawFooterChip(&ctx, slot: d.frames.footer[i], steps: d.steps, ranks: pred, sounding: false, opacity: stackFrac * (d.offs(i).stack ? d.offDim : 1), slim: d.frames.slim, labelled: labelled[i])
                 } else {
                     ctx.fill(RoundedRectangle(cornerRadius: d.frames.slim ? M.slimChipRadius : M.chipRadius).path(in: d.frames.footer[i]), with: .color(Color(M.emptySlotFill).opacity(stackFrac)))   // §1.8: on a slim lane the unpredicted slot is the 4 pt #2B2D33 bar
                 }
@@ -288,16 +292,22 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
     //     KIT ⇒ a dotted outline + the bottom pitch chip (on a hit or a rest alike — a kit on a miss is a dotted ring on a dark cell);
     //     extra strikes of the hit (ratchet / ROLL / flam) ⇒ small dots along the top;
     //  3. SOUNDING NOW (transitory): that part's marks turn white — the bar and top chip for DRUM, a solid outline and the bottom chip for KIT.
-    let out = d.drumOut ?? .empty(n)
+    var out = d.drumOut ?? .empty(n)
+    // GATE ABS | REL AND OFF §4.1: a withheld note sent nothing — its mark is drawn from the walk, at 42 % (over whatever an older pass sent there)
+    for i in 0..<n { if let p = d.offs(i).drumPitch, i < out.drumPitch.count { out.drumPitch[i] = p; out.drumRepeats[i] = 0; out.drumSounding[i] = false }
+        if let p = d.offs(i).kitPitch, i < out.kitPitch.count { out.kitPitch[i] = p; out.kitRepeats[i] = 0; out.kitSounding[i] = false } }
+    func drumDimAt(_ i: Int) -> Double { min(drumDim, d.offs(i).drumPitch != nil ? d.offDim : 1) }
+    func swapDimAt(_ i: Int) -> Double { min(swapDim, d.offs(i).kitPitch != nil ? d.offDim : 1) }
     func at<T>(_ a: [T], _ i: Int, _ dflt: T) -> T { i < a.count ? a[i] : dflt }
     for i in 0..<n {
         let cell = d.frames.cells[i]
         let shape = RoundedRectangle(cornerRadius: M.cellRadius).path(in: cell)
         let atPlayhead = d.playheadStep == i
         if isHitCell(i) {   // 1. selected
-            let dark = Color(stripHitColour(lane: d.hitColourLane, atPlayhead: false)).opacity(d.cellDim)
-            let mid = Color(stripHitMidColour(lane: d.hitColourLane)).opacity(d.cellDim)
-            let top = atPlayhead ? d.tint.opacity(d.cellDim) : mid
+            let dim = d.cellDim * (d.offs(i).silent ? d.offDim : 1)   // GATE ABS | REL AND OFF: the hit dims only when no part plays on it
+            let dark = Color(stripHitColour(lane: d.hitColourLane, atPlayhead: false)).opacity(dim)
+            let mid = Color(stripHitMidColour(lane: d.hitColourLane)).opacity(dim)
+            let top = atPlayhead ? d.tint.opacity(dim) : mid
             let bottom = atPlayhead ? mid : dark
             ctx.fill(shape, with: .linearGradient(Gradient(colors: [top, bottom]), startPoint: CGPoint(x: cell.midX, y: cell.minY), endPoint: CGPoint(x: cell.midX, y: cell.maxY)))
         } else if atPlayhead {
@@ -310,7 +320,7 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
         // 2/3. DRUM sent here ⇒ the bottom bar (white while it sounds)
         if at(out.drumPitch, i, nil) != nil {
             let bar = CGRect(x: cell.minX, y: cell.maxY - M.bottomBarH, width: cell.width, height: M.bottomBarH)
-            ctx.fill(RoundedRectangle(cornerRadius: M.bottomBarH / 2).path(in: bar), with: .color(at(out.drumSounding, i, false) ? white : d.tint.opacity(drumDim)))
+            ctx.fill(RoundedRectangle(cornerRadius: M.bottomBarH / 2).path(in: bar), with: .color(at(out.drumSounding, i, false) ? white : d.tint.opacity(drumDimAt(i))))
         }
         // 2/3. KIT sent here ⇒ a dotted outline; solid white while it sounds
         if at(out.kitPitch, i, nil) != nil {
@@ -318,7 +328,7 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
             if at(out.kitSounding, i, false) {
                 ctx.stroke(ring, with: .color(white), lineWidth: 1.5)
             } else {
-                ctx.stroke(ring, with: .color(white.opacity(0.8 * swapDim)), style: StrokeStyle(lineWidth: d.frames.slim ? 1.25 : 1.5, lineCap: .round, dash: [0.01, d.frames.slim ? 2.5 : 3.25]))
+                ctx.stroke(ring, with: .color(white.opacity(0.8 * swapDimAt(i))), style: StrokeStyle(lineWidth: d.frames.slim ? 1.25 : 1.5, lineCap: .round, dash: [0.01, d.frames.slim ? 2.5 : 3.25]))
             }
         }
         // 2. the hit's extra strikes ⇒ small dots along the top (under the playhead tick's 2 pt band): DRUM's filled, KIT's hollow (review 2026-12-10:
@@ -348,8 +358,8 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
             let chipW = max(16, CGFloat(text.count) * 7)
             let frame = CGRect(x: d.frames.cells[i].midX - chipW / 2, y: d.frames.headerY + max(0, (hH - chipH) / 2), width: chipW, height: chipH)
             let sounding = at(out.drumSounding, i, false)
-            ctx.fill(RoundedRectangle(cornerRadius: 4).path(in: frame), with: .color(sounding ? white : d.tint.opacity(0.25 * drumDim)))
-            ctx.draw(ctx.resolve(Text(text).font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(sounding ? Color(hex: 0x0D0F14) : white.opacity(drumDim))),
+            ctx.fill(RoundedRectangle(cornerRadius: 4).path(in: frame), with: .color(sounding ? white : d.tint.opacity(0.25 * drumDimAt(i))))
+            ctx.draw(ctx.resolve(Text(text).font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(sounding ? Color(hex: 0x0D0F14) : white.opacity(drumDimAt(i)))),
                      at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
         }
     }
@@ -367,10 +377,10 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
             let shape = RoundedRectangle(cornerRadius: 2).path(in: frame)
             if sounding { ctx.fill(shape, with: .color(white)) }
             else {
-                ctx.fill(shape, with: .color(Color(hex: 0x2A2D34).opacity(swapDim)))
-                ctx.stroke(RoundedRectangle(cornerRadius: 2).path(in: frame.insetBy(dx: 0.5, dy: 0.5)), with: .color(d.tint.opacity(0.6 * swapDim)), lineWidth: 1)
+                ctx.fill(shape, with: .color(Color(hex: 0x2A2D34).opacity(swapDimAt(c.i))))
+                ctx.stroke(RoundedRectangle(cornerRadius: 2).path(in: frame.insetBy(dx: 0.5, dy: 0.5)), with: .color(d.tint.opacity(0.6 * swapDimAt(c.i))), lineWidth: 1)
             }
-            let ink = sounding ? Color(hex: 0x0D0F14) : white.opacity(swapDim)
+            let ink = sounding ? Color(hex: 0x0D0F14) : white.opacity(swapDimAt(c.i))
             ctx.draw(ctx.resolve(Text(c.text).font(.system(size: 7, weight: .heavy, design: .monospaced)).foregroundColor(ink)), at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
         }
     }
