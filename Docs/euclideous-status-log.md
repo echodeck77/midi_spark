@@ -14973,3 +14973,8 @@ nothing. Row 1 plays as row 2 in a fill region and for LAND. **Tabs**: the ABS |
 (`liveModeLength`, `liveOffParts`). AS SAVED gate sliders keep the built code. **Strip**: a withheld note's mark at 42 %, the hit only when no part plays (`EuclideousStripOff`). **VoiceOver** as §5.
 
 **Paul, same day:** the remaining 2.5 limit accepted (Addendum C); two existing tests may be edited beyond new-lane defaults (Addendum D). Findings, frames, readings: `Docs/gate-relative-findings.md`.
+
+**Proven (steps 6 to 9, on exactly the committed tree).** Full suite 3,513 passed, 0 failed. Golden, all event lists and golden-keep identical to main's files, none edited. `--alloc` Release: 108 documents, 0 allocations, OFF in play. As-saved pins match.
+iPad Pro 11 (M5) simulator: `FourfoldGateModesUITests`, `FourfoldRangeDragEndsUITests`, `FourfoldUndoAuditTests` and the stack budget pass; pictures looked at in portrait, landscape, dark, light, MELODIC and DRUM.
+`FourfoldTapTests`: 24 of 52 fail, the SAME 24 as on main at 275a7765 (run side by side): stale tests, not this branch.
+**Not run.** The other iPad sizes and Compact on screen (frames are unit-tested at 11 layouts), the accessibility audits, a device, a host, a synth. `PortsStressTests` was not extended; the new fuzz is `GateModesRouterTests`' own.

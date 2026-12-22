@@ -102,6 +102,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [x] Step 5: lengths and endings (`GateModesRouterTests`). The 2.5 limit measured and ACCEPTED (Addendum C); the ANSWER / ribbon examples and the fill tests are in the findings doc and the tests.
 - [x] Steps 6–9: OFF; the tabs; the lane strip; VoiceOver (`GateModesRouterTests`, `GateModesTabTests`, `FourfoldGateModesUITests`).
 - [ ] **Paul: merge or not.** The branch is pushed, not merged, not shipped. On merge, move the four branch-only lines in `release-changes.md` into place. The local branch `fix/let-ring` (worktree `midi_spark-scenes`) may touch the same Router lines.
+- [ ] (noted, NOT from this branch) 24 of 52 `FourfoldTapTests` fail on main at 275a7765 on the iPad Pro 11 (M5) simulator, the same 24 as here: they look for controls the opening page no longer shows (HITS, SOLO, OFFSET).
 - [ ] Device-owed: the GATE ABS | REL AND OFF list in `euclideous-device-verification-debt.md`.
 - DECIDE (Paul): the readings in `gate-relative-findings.md` (steps 5 and 6 to 9), POLY's length rule first: the ferry gives none.
 - DECIDE (Paul; found by the review in RELEASED behaviour — fix NONE on this branch; each fix changes how saved sessions sound except R6):
