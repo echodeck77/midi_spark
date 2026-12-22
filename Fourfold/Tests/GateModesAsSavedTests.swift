@@ -137,6 +137,12 @@ final class GateModesAsSavedTests: XCTestCase {
             let a = lane(), b = lane(), ranks = (0..<8).map { _ in Int(g.next() % 9) }, grid = (0..<8).map { _ in UInt8(1 + g.next() % 4) }, r = g.next() % 3 == 0
             out.append(("seeded-\(i < 10 ? "0" : "")\(i)", doc([a, b], ranks: ranks) { $0.gateGrid = grid; if r { $0.euclideousEmitterRatchets = ratch() } }))
         }
+        // LOCK: both lanes play away from their locked state and snap to it on the bar (a LOCK snapshot holds no gate or velocity field)
+        var locked = doc([melodic { $0.pulses = 3; setStops(&$0, .s16, .next) }, drum { $0.pulses = 2 }]) { $0.gateGrid = mixed }
+        if let m = locked.machines.firstIndex(where: { $0.machineID == "gold" }) {
+            locked.machines[m].paramsA.euclideousLocks = [melodic { $0.pulses = 7 }, drum { $0.pulses = 6 }].map { EuclideousLaneLock(on: true, grid: .bar1, state: LaneLockFields(line: $0)) }
+        }
+        out.append(("locked", locked))
         return out
     }()
     struct SplitMix { var s: UInt64; init(_ s: UInt64) { self.s = s }
@@ -228,6 +234,7 @@ final class GateModesAsSavedTests: XCTestCase {
             XCTAssertNotEqual(h("set-\(k)"), h("next-\(k)")); XCTAssertNotEqual(h("resets-\(k)"), h("next-\(k)"))
         }
         XCTAssertNotEqual(h("ring"), h("unset-melodic")); XCTAssertNotEqual(h("poly"), h("unset-melodic")); XCTAssertNotEqual(h("ring"), h("ring-advstep"))
+        XCTAssertNotEqual(h("locked"), h("next-melodic"))
         XCTAssertEqual(Set(["rest-skip-next", "rest-tie-next", "rest-repeat-next"].map(h)).count, 3)
     }
 
