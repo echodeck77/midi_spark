@@ -42,7 +42,7 @@ targetTemplates:
         # ONE version for the app AND its embedded AU extension (App Store validation wants them to agree): MARKETING_VERSION is the user-visible version, CURRENT_PROJECT_VERSION the build
         # number that must go up on every upload. Both plists read these two (`$(MARKETING_VERSION)`); `sh Scripts/bump-build.sh` raises the build number.
         MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "16"
+        CURRENT_PROJECT_VERSION: "17"
       configs:
         Debug:
           # RENDER-THREAD STACK (2026-12-07 crash on EchoPad, AUM): the render thread iOS hands the AU (and the app's source node) has ~544 KB of stack.

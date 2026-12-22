@@ -60,6 +60,39 @@ final class FourfoldGateModesUITests: XCTestCase {
             XCTAssertNotEqual(value(lo), "off", "\(low) came up"); XCTAssertEqual(value(hi), before, "\(high) stayed")
         }
     }
+    /// Paul 2026-12-22: playing, with notes that ring for seconds, a lit STACK cell tapped off goes dark at once and stays dark (its picture beside a cell that was never lit). A busy lane and a finger-long press, many times over: a hit
+    /// can land while the finger is down, or between the lift and the edit reaching the engine. MELODIC, then DRUM (the kit's column, whose press cuts nothing).
+    func testAStackCellTurnedOffWhilePlayingGoesDark() { cellsGoDark(drum: false) }
+    func testAKitCellTurnedOffWhilePlayingGoesDark() { cellsGoDark(drum: true) }
+    private func cellsGoDark(drum: Bool) {
+        let app = XCUIApplication.fresh(); let part = drum ? "Kit" : "Stack"
+        if drum {
+            let sw = app.descendants(matching: .any).matching(identifier: "Instrument mode").firstMatch
+            need(sw.waitForExistence(timeout: 3) ? sw.descendants(matching: .any).matching(NSPredicate(format: "label == 'Drum'")).firstMatch : app.buttons["Drum"].firstMatch, "the DRUM mode switch").tap(); Thread.sleep(forTimeInterval: 1.2)
+        }
+        tab(app, "Euclid"); let more = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'More hits'")).firstMatch; for _ in 0..<8 where more.isEnabled { more.tap() }
+        tab(app, "Gate")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == '\(part) gate length'")).firstMatch.buttons["Absolute"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.4)
+        drag(hittable(app, "\(part) long"), 0.3, -0.5); drag(hittable(app, "\(part) short"), 0.5, 0.02)
+        app.buttons[drum ? "Kit" : "Stack"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6)
+        func cell(_ r: Int) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Lane 1, rank \(r),'")).firstMatch }
+        for r in [1, 3, 5] where !value(cell(r)).hasPrefix("on") && !value(cell(r)).hasPrefix("lit") { cell(r).tap() }
+        app.buttons["Play"].firstMatch.tap(); Thread.sleep(forTimeInterval: 2); shot("cell-playing-\(part)")
+        let never = brightness(cell(7)); var lit: [Double] = [], off: [Double] = [], words: [String] = []
+        for _ in 0..<8 {
+            lit.append(brightness(cell(3))); cell(3).press(forDuration: 0.12); off.append(brightness(cell(3))); words.append(value(cell(3))); if off.last! > never + 0.06 { shot("cell-stuck-\(part)") }
+            cell(3).tap(); Thread.sleep(forTimeInterval: 1)
+        }
+        app.buttons["Stop"].firstMatch.tap()
+        XCTAssertGreaterThan(lit.max()! - never, 0.1, "lit \(lit), never lit \(never)")
+        XCTAssertTrue(off.allSatisfy { abs($0 - never) < 0.06 }, "\(part): dark at once. off \(off), lit \(lit), never lit \(never), read \(words)")
+    }
+    /// The mean brightness (0…1) of an element's picture.
+    private func brightness(_ e: XCUIElement) -> Double {
+        guard let c = e.screenshot().image.cgImage, let x = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return -1 }
+        x.interpolationQuality = .medium; x.draw(c, in: CGRect(x: 0, y: 0, width: 1, height: 1)); let p = x.data!.assumingMemoryBound(to: UInt8.self)
+        return (Double(p[0]) + Double(p[1]) + Double(p[2])) / 765
+    }
     func testVelocityOff() {
         let app = XCUIApplication.fresh(); tab(app, "Velocity"); let lo = hittable(app, "Riff minimum"); shot("velocity")
         at(lo, 0.5).tap(); Thread.sleep(forTimeInterval: 0.6); let v = value(lo); XCTAssertNotNil(Int(v))

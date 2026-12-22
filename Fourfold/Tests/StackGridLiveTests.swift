@@ -219,4 +219,22 @@ final class StackGridLiveTests: XCTestCase {
             XCTAssertEqual(Set(notesStarts.map { Int($0.rank) }), Set(1...8), "every lit rank struck (octave copies included)")
         }
     }
+
+    /// Paul 2026-12-22: "it doesn't switch off … my preference would be for it to disappear as soon as it's pressed" — while its note still rings.
+    func testACellTurnedOffGoesDarkWhileItsNoteStillRings() {
+        func n(_ on: Double, end: Double?) -> NoteRollNote { NoteRollNote(onBeat: on, endBeat: end, pitch: 60, velocity: 100, outs: 1, rank: 3) }
+        let w = EuclideousStackOffWatch(), feed = [n(4, end: 12)]
+        /// 120 BPM: beat = 2 × seconds.
+        func lit(_ on: Bool, at t: Double, beat: Double? = nil, _ f: [NoteRollNote]) -> Bool {
+            let b = beat ?? t * 2, s = euclideousStackSounding(notesPart: euclideousNotesStruck(after: w.struckAfter(cell: 3, isOn: on, now: t, beat: b, tempo: 120), f), rank: 3, nowBeat: b)
+            return euclideousStackCellLook(selected: on, sounding: s.sounding, glowAgeSeconds: nil, reduceMotion: false).fillAlpha > 0
+        }
+        XCTAssertTrue(lit(false, at: 2.4, feed), "never on: a strike lights it, as before (the held ribbon)")
+        XCTAssertTrue(lit(true, at: 2.5, feed))
+        XCTAssertFalse(lit(false, at: 2.516, feed), "off on the very next frame, seven beats before the note ends"); XCTAssertFalse(lit(false, at: 5.5, feed))
+        XCTAssertFalse(lit(false, at: 2.7, [n(5.2, end: 12)]), "a strike already on its way")
+        XCTAssertTrue(lit(false, at: 4, [n(7, end: 12)]), "a later strike (the held ribbon) still lights it")
+        XCTAssertTrue(lit(false, at: 6, beat: 1, [n(0.5, end: 3)]), "…after the host looped back, too")
+        XCTAssertTrue(lit(true, at: 6.1, feed)); XCTAssertFalse(lit(false, at: 6.2, beat: 11.9, feed), "on and off again")
+    }
 }

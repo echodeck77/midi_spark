@@ -19,11 +19,11 @@ final class GateModesRouterTests: XCTestCase {
         var ts = 0.0, base = 0.0, from = 0.0
         /// The host beat, from the sample clock (never added up window by window — that drifts a hair under the beat and the lanes then read the cell before it).
         var beat: Double { get { playing ? base + (ts - from) * tempo / 60 / GateModesRouterTests.sr : base } set { base = newValue; from = ts } }
-        var playing = true, doc: PluginState, box: SnapshotBox, solo: UInt16 = 0, column: UInt8 = 0, hold: UInt64 = 0; let pool = NotePool(), router = Router(), e = F.Rec(); var diag = KernelDiag()
+        var playing = true, doc: PluginState, box: SnapshotBox, solo: UInt16 = 0, column: UInt8 = 0, hold: UInt64 = 0, audition: UInt16 = 0; let pool = NotePool(), router = Router(), e = F.Rec(); var diag = KernelDiag()
         init(_ d: PluginState, keys: [UInt8] = [48, 50, 52, 53, 55, 57, 59, 60]) { doc = d; box = SnapshotBuilder.build(from: d); for k in keys { pool.noteOn(k, velocity: 100, channel: 0) } }
         func set(_ d: PluginState) { doc = d; box = SnapshotBuilder.build(from: d) }
         func window(_ frames: UInt32) {
-            router.process(box: box, pool: pool, playing: playing, beatPos: beat, tempo: tempo, sampleRate: GateModesRouterTests.sr, timestampSample: ts, frameCount: frames, forceColumn: 0, euclideousSoloLive: solo, euclideousDrumHoldLive: hold, euclideousRiffColumnHold: column, out: e, diag: &diag)
+            router.process(box: box, pool: pool, playing: playing, beatPos: beat, tempo: tempo, sampleRate: GateModesRouterTests.sr, timestampSample: ts, frameCount: frames, forceColumn: 0, euclideousSoloLive: solo, euclideousNotesAuditionLive: audition, euclideousDrumHoldLive: hold, euclideousRiffColumnHold: column, out: e, diag: &diag)
             ts += Double(frames)
         }
         func run(to b: Double, frames: UInt32 = 256) { while beat < b { window(frames) } }
@@ -531,5 +531,25 @@ final class GateModesRouterTests: XCTestCase {
                 XCTAssertGreaterThan(r.notes, 300)
             } }
         }
+    }
+
+    // MARK: a STACK cell pressed and turned off while playing (Paul 2026-12-22)
+
+    /// A busy lane whose notes ring for seconds: a cell is held for 120 ms and turned off. The edit reaches the engine BEFORE the press is let go (`FourfoldAudioUnit.setEuclideousNotesAuditionLive`): from then on nothing of its rank sounds,
+    /// wherever in the step the finger lifts. The other order, 60 ms apart, is the bug: a hit in between strikes it again.
+    func testACellTurnedOffStopsSoundingWhenThePressEnds() {
+        func stray(editFirst: Bool, _ abs: Bool) -> Int {
+            var n = 0
+            for phase in 0..<24 {
+                func d(_ lit: UInt8) -> PluginState { doc([lane(8, 8, abs: abs ? (5000, 5000) : nil, rel: abs ? nil : (400, 400), stack: true) { $0.riffOutMask = 1; $0.notesOutMask = 1; $0.litNotes = lit }]) }
+                let h = Host(d(0b10101)); var m = NoteRollModel(); func go(_ b: Double) { h.run(to: b, frames: 256); m.ingest(h.router.rollRing.drain()) }
+                let t = 4 + Double(phase) * 0.021
+                go(t); h.audition = 0x100 | 2; go(t + 0.24)
+                if editFirst { h.set(d(0b10001)); go(t + 0.36); h.audition = 0 } else { h.audition = 0; go(t + 0.36); h.set(d(0b10001)) }
+                let lift = h.beat; go(lift + 0.5); if m.parts[1].contains(where: { $0.rank == 3 && euclideousMixNoteSounds($0, at: h.beat) }) { n += 1 }
+            }
+            return n
+        }
+        for abs in [true, false] { XCTAssertEqual(stray(editFirst: true, abs), 0); XCTAssertGreaterThan(stray(editFirst: false, abs), 0, "the rig shows the bug") }
     }
 }

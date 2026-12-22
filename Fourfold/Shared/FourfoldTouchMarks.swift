@@ -1,7 +1,7 @@
 //  FourfoldTouchMarks.swift
 //  DEMO MODE ferry (Paul 2026-12-18) §1–§2: TOUCH MARKS — a ring under every finger and a short trail behind a drag, drawn over
-//  everything Fourfold shows, so a screen recording alone shows what the fingers do. DEV BUILDS ONLY: the whole file is
-//  `#if DEBUG`, so a release build has no observer and no layer to attach (§0.1, §5 test 7).
+//  everything Fourfold shows, so a screen recording alone shows what the fingers do. In every build since 2026-12-22 (Paul), OFF until
+//  switched on in the settings (CLOCK tab); OFF attaches no observer and no layer.
 //
 //  ROUTE (§1.2): the SCENES touch watcher's (`FourfoldTouchWatcher`): ONE passive recogniser on the WINDOW that never
 //  recognises, with `cancelsTouchesInView` and both delays off and `canPrevent` / `canBePrevented` false — so every control
@@ -15,7 +15,6 @@
 //  animations are switched off, so it allocates nothing. The one per-event allocation is UIKit's own coalesced-touch array (§1.4).
 //  The numbers are all in `FourfoldTouchMarkMetrics` (Engine/DemoMode.swift).
 
-#if DEBUG || FOURFOLD_TOUCHMARKS   // FOURFOLD_TOUCHMARKS (Paul 2026-12-21): a RELEASE build for filming, with the marks always on — never set for an upload
 import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
@@ -24,13 +23,8 @@ import UIKit.UIGestureRecognizerSubclass
 /// marks on screen at once (§4.3) — the mount goes, and with it the window's observer and layer.
 struct FourfoldTouchMarksLayer: View {
     @AppStorage(fourfoldDemoTouchMarksKey) private var on = false
-    #if FOURFOLD_TOUCHMARKS
-    private static let forced = true
-    #else
-    private static let forced = false
-    #endif
     var body: some View {
-        if on || Self.forced { FourfoldTouchMarksMount().frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true) }
+        if on { FourfoldTouchMarksMount().frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true) }
     }
 }
 
@@ -310,4 +304,3 @@ private final class FourfoldTouchMarksObserver: UIGestureRecognizer {
     override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
 }
-#endif

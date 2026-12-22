@@ -18,17 +18,11 @@ import Foundation
 
 // MARK: - The two settings (§4)
 
-let fourfoldDemoTouchMarksKey = "fourfold.demo.touchMarks"   // Bool, default false (OFF)
+let fourfoldDemoTouchMarksKey = "fourfold.touchMarks"        // Bool, default false (OFF). A new name since it is in release builds (2026-12-22), so an ON left by a development build doesn't carry over
 let fourfoldDemoRandomFixedKey = "fourfold.demo.randomFixed" // Bool, default false (FREE)
 
-/// TOUCH MARKS as the app should obey it: the stored value in a dev build, always OFF in a release build (§0.1).
-func fourfoldDemoTouchMarksOn(_ d: UserDefaults = .standard) -> Bool {
-    #if DEBUG
-    return d.bool(forKey: fourfoldDemoTouchMarksKey)
-    #else
-    return false
-    #endif
-}
+/// TOUCH MARKS as the app should obey it: the stored value, OFF until switched on — in every build (Paul 2026-12-22, replacing §0.1 for this one setting).
+func fourfoldDemoTouchMarksOn(_ d: UserDefaults = .standard) -> Bool { d.bool(forKey: fourfoldDemoTouchMarksKey) }
 /// RANDOM as the app should obey it: FIXED only when stored so in a dev build; a release build is always FREE (§0.1).
 func fourfoldDemoRandomFixed(_ d: UserDefaults = .standard) -> Bool {
     #if DEBUG

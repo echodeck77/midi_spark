@@ -334,7 +334,15 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func setEuclideousPartSoloLive(_ mask: UInt8) { kernel.setEuclideousPartSoloLive(mask) }   // PER-PART SOLO (MIX v2): the LATCHED | held part mask   // LANE SOLO (2026-10-21): the LATCHED mask
     func setEuclideousTestLive(_ lane: Int?) { kernel.setEuclideousTestLive(lane) }   // INPUTS TEST (2026-11-08): the lane auditioning its pool (nil = off)
     func setEuclideousKitAudition(lane: Int, note: Int, vel: Int, seq: Int) { kernel.setEuclideousKitAudition(lane: lane, note: note, vel: vel, seq: seq) }   // KIT SOURCE §4.8: one-shot editor audition
-    func setEuclideousNotesAuditionLive(_ v: (lane: Int, position: Int)?) { kernel.setEuclideousNotesAuditionLive(v) }   // NOTES AUDITION (2026-11-11): the held STACK cell (nil = off)
+    /// NOTES AUDITION (2026-11-11): the held STACK cell (nil = off). A release made while an edit waits to be published (a tap that turned the cell off) follows that publish: let go first, a hit landing in between still struck the cell
+    /// just turned off, and an ABS or REL length let it ring for seconds (Paul 2026-12-22). `publishNow` runs from the main queue, so a block queued after it is enough; a newer press or release wins.
+    func setEuclideousNotesAuditionLive(_ v: (lane: Int, position: Int)?) {
+        notesAuditionSeq &+= 1
+        guard v == nil, rebuildPending else { kernel.setEuclideousNotesAuditionLive(v); return }
+        let seq = notesAuditionSeq
+        DispatchQueue.main.async { [weak self] in guard let self, self.notesAuditionSeq == seq else { return }; self.kernel.setEuclideousNotesAuditionLive(nil) }
+    }
+    private var notesAuditionSeq: UInt32 = 0
     func setEuclideousDrumHold(lane: Int, selector: Int?, note: Int) { kernel.setEuclideousDrumHold(lane: lane, selector: selector, note: note) }   // DRUM HOLD AND KIT TRIM §1.4: the held drum selector (nil = none)
     func clearEuclideousDrumHolds() { kernel.clearEuclideousDrumHolds() }
     func setEuclideousDrumAuditionLive(_ v: (lane: Int, cell: Int)?) { kernel.setEuclideousDrumAuditionLive(v) }   // DRUM POOL HOLD (2026-12-08): the held DRUM-mode POOL cell (0 = DRUM, 1-8 = kit rank; nil = off)

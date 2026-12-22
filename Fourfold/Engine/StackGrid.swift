@@ -175,6 +175,21 @@ func euclideousStackSounding(notesPart: [NoteRollNote], riffPart: [NoteRollNote]
     return EuclideousStackSounding(sounding: sounding, glowOnset: newestOn.isFinite ? newestOn : nil)
 }
 
+/// A STACK CELL TURNED OFF GOES DARK AT ONCE (Paul 2026-12-22: "my preference would be for it to disappear as soon as it's pressed"): the note it was playing rings to its own end — long, with an ABS or REL gate — and used to keep the
+/// cell lit. The grid tells this which cells are on, every time it draws; an OFF cell then leaves out the notes struck before it went off, and `grace` after (a strike already on its way). Later strikes still light an OFF cell
+/// (the held STACK ribbon plays ranks that aren't lit). However it went off: a tap, the NOTES tab, undo, a scene. Kept in seconds, so a host loop jumping back doesn't matter. Main thread only; not saved.
+final class EuclideousStackOffWatch {
+    static let grace = 0.15
+    private var on = Set<Int>(), offAt: [Int: Double] = [:]
+    /// The beat a strike must be later than to light the cell (−∞ = any). `now` in seconds, `beat` the playhead there.
+    func struckAfter(cell: Int, isOn: Bool, now: Double, beat: Double, tempo: Double) -> Double {
+        if isOn { on.insert(cell); offAt[cell] = nil; return -.infinity }
+        if on.remove(cell) != nil { offAt[cell] = now }
+        guard let t = offAt[cell] else { return -.infinity }
+        return beat - (now - t - Self.grace) * max(1, tempo) / 60
+    }
+}
+func euclideousNotesStruck(after b: Double, _ notes: [NoteRollNote]) -> [NoteRollNote] { b == -.infinity ? notes : notes.filter { $0.onBeat > b } }
 /// KIT GRID PLAY §5.1 (Paul 2026-12-12): a DRUM lane's KIT cell / RANKS tile sounds ONLY for a second-drum note whose kit rank (the pass entry that
 /// produced it, `NoteRollNote.kitRank`) is `kitRank`, from note-on to note-off — never by matching note numbers. Main-drum, FILL and hold-preview notes
 /// carry kit rank 0 and never mark (§5.2). The glow onset is the newest such note-on (as `euclideousStackSounding`).

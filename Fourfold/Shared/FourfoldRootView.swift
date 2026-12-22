@@ -189,18 +189,14 @@ struct FourfoldRootView: View {
         .environment(\.fourfoldViewAppeared, uiAppeared && appActive)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
         .background(FourfoldAppearanceAnchor(raw: fourfoldAppearanceRaw).frame(width: 0, height: 0))   // LIGHT MODE SPIKE: DARK (default) · LIGHT · SYSTEM, applied to the window the page is in
         .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
-        .background(fourfoldTouchMarksLayer)   // DEMO MODE §1: TOUCH MARKS (dev builds only; OFF ⇒ nothing is mounted)
+        .background(fourfoldTouchMarksLayer)   // DEMO MODE §1: TOUCH MARKS (OFF ⇒ nothing is mounted)
         .overlay(alignment: .bottomLeading) { FourfoldUndoProbe(m: m, au: au) }   // UNDO AUDIT: draws nothing unless the app was launched with `--undo-probe`
         .overlay(alignment: .bottomTrailing) { FourfoldStackProbeView() }   // STACK BUDGET GUARD: draws nothing unless the app was launched with `--stack-probe` (Debug builds)
     }
 
-    /// DEMO MODE ferry (2026-12-18) §1: the touch marks' mount, a leaf of its own (the 1 MB stack). A release build has none (§0.1).
+    /// DEMO MODE ferry (2026-12-18) §1: the touch marks' mount, a leaf of its own (the 1 MB stack). In every build; OFF (the default) mounts nothing.
     private var fourfoldTouchMarksLayer: AnyView {
-        #if DEBUG || FOURFOLD_TOUCHMARKS
-        return AnyView(FourfoldTouchMarksLayer())
-        #else
-        return AnyView(EmptyView())
-        #endif
+        AnyView(FourfoldTouchMarksLayer())
     }
 
     /// The page. `body` frames it to the root `geo` on the view's FULL height (PAGE LAYOUT ferry 2026-10-19: the page ignores the bottom safe area and keeps a bottom margin of max(16, inset) itself); the modifiers sit OUTSIDE this function so the

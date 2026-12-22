@@ -15014,3 +15014,22 @@ Found by the GATE ABS | REL AND OFF review and stress runs (that branch's findin
 ## 2026-12-22 — GATE and VELOCITY: a range dragged up from OFF moves both sliders (branch `feature/gate-modes`)
 
 Paul, on the iPad: SHORT at the bottom, LONG half way, the range dragged up moved LONG alone. That was the ferry's 3.6 as written (SHORT was OFF); Addendum E replaces it. `euclideousRangeShiftedFromOff` decides for both tabs; the gesture code is unchanged. The built AS SAVED gate sliders have no OFF and already moved both.
+
+## 2026-12-22 — STACK grid: a cell turned off goes dark at once (branch `feature/gate-modes`)
+
+Paul, on the iPad while playing: "It doesn't switch off … my preference would be for it to disappear as soon as it's pressed." A cell lights while its rank SOUNDS, on or off; the note it was playing rings to its own end, which an ABS or REL gate makes long
+(LONG = NEXT ended it at the next stack note). `EuclideousStackOffWatch` leaves out of an OFF cell every note struck before it went off. 
+
+Two causes, both fixed. (1) SOUND: a press auditions the cell and cuts the lane; the lift released the audition at once, but the edit reached the engine a moment later, so a hit in between struck the cell just turned off. AS SAVED ended that note at the
+next stack note; ABS and REL let it ring (REL 400 %, ABS 5 s). The edit now goes first and the release follows its publish. (2) DRAWING: the cell went on lighting for any note of its rank still sounding; the watch covers the ways of turning it off that cut
+nothing (the NOTES tab, undo). Drawing speed was measured and is not a cause: 43 to 45 % of a core playing, on main and here.
+
+## 2026-12-22 — GATE ABS | REL AND OFF goes to main; release 1.1.0 (17); TOUCH MARKS in the settings
+
+Paul: "Land this, into main. I want to upload to TestFlight again as v1.1. I want the gesture visualisation off but available in settings. I want seq hidden." That lifts the ferry's "merge nothing and ship nothing until Paul says".
+- **TOUCH MARKS** is in every build now, on the settings' CLOCK tab beside STRIKE PULSE (it was on MIDI IN, dev builds only), OFF until switched on. Its stored name changed (`fourfold.touchMarks`), so an ON from a dev build doesn't carry over. The
+  `FOURFOLD_TOUCHMARKS` filming condition is gone. RANDOM FIXED stays dev-only.
+- **SEQ** stays hidden: `fourfoldSeqEnabled` is false in Release, unchanged.
+- **Faded new notes** (Paul, same day): OFF was left on, and the added hits fell on bottom-row columns. Paul agreed that was it; nothing changed. Open question: the other tabs give no reason why a hit is faded.
+- **Proofs:** full suite 3,536 passed, 0 failed; golden and golden-events identical; Release allocation audit 0 over 108 documents; `FourfoldGateModesUITests`, range-drag, stack-budget and undo-audit UI tests
+  passed on the iPad Pro 11 (M5) simulator; `testReleaseHasTouchMarksOffAndNoSeq` passed on a RELEASE simulator build (TOUCH MARKS OFF, in reach, switches; no SEQ, no RANDOM FREE | FIXED).

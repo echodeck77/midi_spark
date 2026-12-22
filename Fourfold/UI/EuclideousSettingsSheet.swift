@@ -86,8 +86,8 @@ struct EuclideousSettingsSheet: View {
     @AppStorage("fourfold.stripCC") private var stripCCOn: Bool = true
     @AppStorage("fourfold.compactMode") private var compactModeRaw: String = "off"   // COMPACT (2026-11-26): dev-only OFF (default) · AUTO · ALWAYS; the page reads the same key
     @AppStorage(FourfoldAppearance.key) private var appearanceRaw: Int = FourfoldAppearance.dark.rawValue   // LIGHT MODE SPIKE (2026-12-13): DARK (default) · LIGHT · SYSTEM; the root view reads the same key
-    // DEMO MODE ferry (2026-12-18) §4: dev-only TOUCH MARKS (OFF · ON) and RANDOM (FREE · FIXED) — device settings in UserDefaults, read
-    // through `fourfoldDemoTouchMarksOn` / `fourfoldDemoRandomFixed`, which a release build always reads as OFF / FREE.
+    // DEMO MODE ferry (2026-12-18) §4: TOUCH MARKS (OFF · ON; every build since 2026-12-22) and dev-only RANDOM (FREE · FIXED) — device settings in UserDefaults;
+    // RANDOM is read through `fourfoldDemoRandomFixed`, which a release build always reads as FREE.
     @AppStorage(fourfoldDemoTouchMarksKey) private var demoTouchMarks: Bool = false
     @AppStorage(fourfoldDemoRandomFixedKey) private var demoRandomFixed: Bool = false
     @State private var portsNaturalHeight: CGFloat = 0
@@ -296,15 +296,7 @@ struct EuclideousSettingsSheet: View {
                     onSetClashPolicy(i == 0 ? .allow : .drop)
                 }
             }
-            // DEMO MODE ferry (2026-12-18) §4.1/§4.2: beside CLASHES, no description lines. Each takes effect at once (§4.3).
-            block(name: "TOUCH MARKS") {
-                segmented([("OFF", 40), ("ON", 40)], selected: demoTouchMarks ? 1 : 0) { i in demoTouchMarks = (i == 1) }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Touch marks")
-            .accessibilityValue(demoTouchMarks ? "ON" : "OFF")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAdjustableAction { _ in demoTouchMarks.toggle() }
+            // DEMO MODE ferry (2026-12-18) §4.2: beside CLASHES, no description line. Takes effect at once (§4.3). (TOUCH MARKS moved to CLOCK, in every build, 2026-12-22.)
             block(name: "RANDOM") {
                 segmented([("FREE", 48), ("FIXED", 56)], selected: demoRandomFixed ? 1 : 0) { i in setDemoRandomFixed(i == 1) }
             }
@@ -578,6 +570,16 @@ struct EuclideousSettingsSheet: View {
                   description: "How strongly each strike shows, by how hard it played. OFF shows none; SUBTLE is softer. Reduce Motion also turns off dips, swells, tails and ripples.") {
                 segmented([("OFF", 48), ("SUBTLE", 64), ("FULL", 56)], selected: max(0, min(2, pulseLevel))) { i in onSetPulseLevel(i) }
             }
+            // TOUCH MARKS (Paul 2026-12-22: "off but available in settings"): in every build, OFF until switched on; takes effect at once. A device setting like STRIKE PULSE: not in a session or a preset, no undo.
+            block(name: "TOUCH MARKS",
+                  description: "Shows a ring under each finger and a trail behind a drag, for screen recordings.") {
+                segmented([("OFF", 40), ("ON", 40)], selected: demoTouchMarks ? 1 : 0) { i in demoTouchMarks = (i == 1) }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Touch marks")
+            .accessibilityValue(demoTouchMarks ? "ON" : "OFF")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAdjustableAction { _ in demoTouchMarks.toggle() }
             // LIGHT MODE SPIKE (2026-12-13): a device-wide display preference like STRIKE PULSE — not in a session or a preset, no undo.
             // RELEASE IS DARK ONLY (Paul 2026-12-16): the row exists in Debug builds only (see `FourfoldAppearanceAnchor`).
             #if DEBUG

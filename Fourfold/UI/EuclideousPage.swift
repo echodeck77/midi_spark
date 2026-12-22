@@ -1254,6 +1254,7 @@ struct EuclideousPage: View {
     @State private var scheduleHolder = EuclideousScheduleHolder()   // RESTART UNITS: the lanes' restart schedule, rebuilt only when the lines, the host bar or the walk's width change
     @State private var chordScheduleHolder1 = EuclideousScheduleHolder()   // …and chord grid 1's own
     @State private var chordScheduleHolder2 = EuclideousScheduleHolder()   // …and chord grid 2's
+    @State private var stackOffWatch = EuclideousStackOffWatch()   // STACK grid: a cell turned off goes dark while its note still rings
     @State private var walkConfigHolder = EuclideousWalkConfigHolder()   // BUG HUNT 2026-12-12 (item 11): the lanes' walk configs, rebuilt only when an input changes
     @State private var riffReadoutCache = EuclideousRiffReadoutCache()   // the riff readout / never-play set, memoised per lane on its inputs (RIFF WALK §7.2)
     // FX TAB (2026-10-18 §12.1/§12.5/§12.9): exactly one row selected (RATCH first; switching tabs never changes it), each row's brush (its default when the page
@@ -13707,7 +13708,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // RIFF SHARES THE RANK (Paul 2026-11-22): a lit (ON) cell ALSO flashes when the RIFF part plays the same rank — incl. the §2.5 dedup that merges a lit notes pitch into the riff strike (the NOTES feed then has nothing). Only for ON cells, so an unlit rank the riff reads never lights a stack cell.
         var sounding = false, glowAge: Double? = nil, drumMatching = false
         if playing, case .rank(let r) = row {
-            let notesPart = (2 * lane + 1) < rollLive.model.parts.count ? rollLive.model.parts[2 * lane + 1] : []
+            let after = stackOffWatch.struckAfter(cell: lane * 16 + r, isOn: on, now: Date().timeIntervalSinceReferenceDate, beat: beat, tempo: clock.tempo)
+            let notesPart = (2 * lane + 1) < rollLive.model.parts.count ? euclideousNotesStruck(after: after, rollLive.model.parts[2 * lane + 1]) : []
             // RIFF SHARES THE RANK (Paul 2026-11-22) fires ONLY while the STACK actually plays this lane — the dedup that merges a lit
             // stack note into the riff strike (§2.5) exists only then. With the stack STOPPED (PLAY STACK off per-lane, the header PLAY
             // STACK master off, the lane disabled or its stack solo-silenced) the riff plays alone: its ARROW shows the rank (below), and

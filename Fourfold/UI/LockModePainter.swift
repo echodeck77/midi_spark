@@ -337,8 +337,9 @@ struct EuclideousLaneTap: ViewModifier {
                     .onEnded { v in
                         guard down else { return }
                         down = false; onTouch(false)
-                        onHold?(false)
+                        // the edit BEFORE the audition's release (2026-12-22): the release waits for the edit to reach the engine (`FourfoldAudioUnit.setEuclideousNotesAuditionLive`)
                         if Date().timeIntervalSince(downAt) < maxS, abs(v.translation.width) < 12, abs(v.translation.height) < 12 { action() }
+                        onHold?(false)
                     })
                 .onDisappear { if down { down = false; onHold?(false); onTouch(false) } }
         } else if locked {
