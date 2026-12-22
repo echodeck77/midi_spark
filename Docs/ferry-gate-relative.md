@@ -171,3 +171,15 @@ ADDENDUM A (Paul, 2026-12-22, answered in the Claude Code session after the find
 A.1 SAME-NOTE GAP on ABS and REL parts. Keep the gap for true repeats, but judge it by pitch, not by "next note". On ABS and REL parts, with SAME-NOTE GAP on, whenever a coming note from the same part will strike a pitch that part is still holding, end only that held pitch early by the guard's usual gap. This applies even if other notes came in between, and to each shared pitch in a stack chord; the chord's other notes keep ringing. Never cut a note because a different pitch is coming. If a repeat can't be known in time, or comes from another lane or part, end it at the same sample as 2.5 says. A repeat withheld by OFF, CHANCE or a mute doesn't end the held note. AS SAVED parts stay exactly as built.
 
 A.2 ALT GATE on ABS and REL parts: as built. On an ALT hit with ALT GATE on, the note takes ALT's percentage of the gap to the lane's next hit, exactly as today, in place of SHORT and LONG (the same kind of override as LET RING). OFF still mutes the note first.
+
+ADDENDUM B (Paul, 2026-12-22, pasted into the Claude Code session after the step 2 review; verbatim)
+
+Yes, carry on with step 3 on feature/gate-modes. The 2.5 limit is accepted: don't change how AS SAVED parts send, in any session.
+
+1. Fills: inside a FILL region, the fallback gap for ABS and REL must be the spacing of the fill's own steps (after SPEED, RUSH and HITS), not the lane's normal gap. At REL 100% a note in a ×2 fill must not run past the fill's next note. If that spacing can't be worked out, stop and tell me what the fallback gives before building it. Add a test at ×2 and with RUSH.
+2. In step 5, measure how often the 2.5 limit happens: one AS SAVED lane and one REL lane sharing an output and a pool, over 64 bars, at buffers of 64, 256 and 1024. Report the count. If it isn't rare, stop and ask.
+3. Report what the lane-gap fallback does under ANSWER and with ribbon or live holds, with one worked example each.
+4. Findings 1 to 6: log them as DECIDEs and fix none of them on this branch. Re-read finding 6 yourself and say whether it's real and how to reproduce it; I may want that one fixed separately.
+5. Record these decisions, and my answers on SAME-NOTE GAP and ALT GATE, in Docs/ferry-gate-relative.md on the branch.
+
+(The 2.5 limit, from Docs/gate-relative-findings.md C1: when the OLD note is from an AS SAVED part and its own note-off falls later in the same render buffer than a new ABS or REL note-on of the same pitch, channel and output, the old note's off was already sent and cuts the new note. Paul's answers on SAME-NOTE GAP and ALT GATE are Addendum A above.)

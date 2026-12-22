@@ -95,6 +95,20 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - Follow-up (not done, out of scope): the DRUM card's outputs row (`drumKitOutputsRow`) and the card-back MIX callbacks keep their own copies of the output toggle; both behave identically to `euclideousPartOutToggle`. Fold them in when DRUM mode is next touched.
 - Sizing: per Paul's chat answer, the rows copy the RIFF tab's bottom row as built (28 pt tokens 4 apart, 10 pt OCT key, 30 pt boxes), not the ferry's 40/6/7 pt values.
 
+## ★ GATE ABS | REL AND OFF (2026-12-22; branch `feature/gate-modes` — NOT on main; ferry `Docs/ferry-gate-relative.md`, findings + review `Docs/gate-relative-findings.md`)
+- [x] Step 1 findings; step 2 adversarial review of the reused code; golden baseline on unmodified main (empty diff, 64 documents, 134,752 events).
+- [ ] Steps 3–9 (fixtures pinned on unmodified code; model; lengths and endings; OFF; tabs; strip; VoiceOver). Pushed, never merged or shipped until Paul says.
+- [ ] Step 5 owes Paul: the count of the 2.5 limit (one AS SAVED lane + one REL lane, shared output and pool, 64 bars, buffers 64 / 256 / 1024 — stop and ask if not rare); a worked example each of the lane-gap fallback under ANSWER and under ribbon / live holds; fill tests at ×2 and with RUSH (the gap inside a FILL region is the fill's own next due slot).
+- DECIDE (Paul; found by the review in RELEASED behaviour — fix NONE on this branch; each fix changes how saved sessions sound except R6):
+  - R1 an off inside the current buffer is sent before that buffer's strikes are decided, so an earlier-timed strike of the same key in that buffer is cut by it (`Router.swift:2942, 2106, 1916`).
+  - R2 a tied note's length counts the first gap twice — wrong on uneven patterns (`Router.swift:4980`, `Derivations.swift:7667`).
+  - R3 the SAME-NOTE GAP guard reads `advOrd + 1` — wrong under ADV STEP with rests, across a melody restart, before a REPEAT rest (`Router.swift:4790`).
+  - R4 the guard cuts stack and DRUM-lane notes at the lane's next hit whatever plays there; gap stacks and rest-tick kit notes get no gap (`Router.swift:4967–4973, 6676`).
+  - R5 MIN NOTE is applied after the caps, so it can push an off past the next on (`Router.swift:4982, 6021`).
+  - R6 **(Paul may want this one fixed separately)** a NEXT hold on a lane whose OWN pool empties while another lane keeps the row running is never ended: the strike is skipped (`Router.swift:6268`, `5576` closes only the retired legato tracker) and no NEXT sweep covers an empty lane pool (`euclideousEndPartNextHolds` :6875 covers part-off and all-rests only). Real by reading; to be confirmed by a test in step 3. Reproduce: lane 1 on MIDI IN only (no SUSTAIN / HOLD), LONG unset (NEXT), lane 2 on KEY; play, hold a key so lane 1 strikes, release it — lane 1's last note sounds until a key is pressed again, the lane is muted, or the transport stops. (With every lane on MIDI IN the kernel's leak net ends it after ≥ 1 s.)
+  - R7 the reviewer-only list (LET RING counting hits under ADV STEP, FILL-lane clocks, the tie lookahead's omissions and bound, FIRST's two rank sources, a deferred ratchet strike regaining "ends the part's holds", kit CHANCE on rest targets) — not re-read; see the findings doc.
+- (noted, stale docs) CLAUDE.md invariant 5 says Fourfold exposes no host parameters — 70 exist (`FourfoldParam.swift:53–116`); pending-tasks' GRID CHANCE "POLY riff is NOT gated" is stale (it is, `Router.swift:5101`).
+
 ## ★ VELOCITY GRID (2026-12-08; branch `feature/drum-riff` — NOT on main; ferry `Docs/ferry-velocity-grid.md`, findings `Docs/velocity-grid-findings.md`)
 ## ★ VELOCITY TAB V2 (2026-12-09; branch `feature/drum-riff` only; ferry `Docs/ferry-velocity-tab-v2.md`, findings `Docs/velocity-tab-v2-findings.md`)
 - DECIDED (Paul 2026-12-09): HIT counts "like the riff" — pattern hits since the walk's origin (closed form, locate-consistent), once per hit (a chord = 1).
