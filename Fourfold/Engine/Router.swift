@@ -477,7 +477,9 @@ final class Router {
         let tag = Int8(lane)
         // (2026-12-15) A one-shot audition note is never cut here — a selector touch also begins a hold, whose on / off cut and solo sweep would
         // end it the moment it started. It always ends at its own 120 ms off (or at the lane's next audition).
-        for i in voices.indices where voices[i].active && voices[i].euclideousLane == tag && !voices[i].kitAudition { closeVoice(i, atSample: t, out: out) }
+        // HANGING NOTES (2026-12-22): this cut is stamped at the window's START, and a deferred strike (RATCH, a FEEL / NUDGE push) may sound LATER in the same window: its off went out before its on, and the note hung.
+        // Such a note ends where it begins.
+        for i in voices.indices where voices[i].active && voices[i].euclideousLane == tag && !voices[i].kitAudition { closeVoice(i, atSample: t >= 0 ? max(t, voices[i].onSample) : t, out: out) }
         for i in echoTails.indices where echoTails[i].active && echoTails[i].lane == tag { echoTails[i].active = false }
     }
 
@@ -5574,6 +5576,11 @@ final class Router {
                             // SILENCE: "if none are lit, the hit is silent" (riff off) / the riff genuinely
                             // produced nothing AND nothing is lit (riff on, SKIP-degraded or empty pool).
                             guard pitchCount > 0 else {
+                                // HANGING NOTES (2026-12-22): a lane that reads MIDI IN alone, its keys up, while another lane keeps the row running — nothing can bring the next note that would end a NEXT hold, so it ends here, where that
+                                // note would have been. A pool that is only empty for now (CHORDS, KEY, PICK or a delay may fill it; a key is still down) keeps its holds, as built.
+                                if !kitLane, thisLaneCount == 0, pool.count == 0, !canonLane, !lanePlan.chordsOnR, !lanePlan.keyOnR, !lanePlan.pickOnR {
+                                    euclideousEndNextHolds(lane: lineIndex, at: Int64(sampleOf(musical: mTickBeat, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)), out: out)
+                                }
                                 // GATE/legato §2.4: a genuinely silent hit still closes any held legato note here.
                                 reconcileEuclidLegato(lineIndex: lineIndex, pitches: [], pitchCount: 0, vels: [], gates: [],
                                                        tau: mTickBeat, isRatchetThisHit: false, overlapBeats: overlapBeats10ms, busOf: busOf, outsOf: outsOf)

@@ -1437,3 +1437,4 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 
 ### Held key across STOP, standalone app (2026-12-22)
 - A lane on MIDI IN: hold a chord, press STOP, wait a few seconds, let go, press PLAY: that lane is silent. Again, but keep the chord down through STOP and PLAY: it plays.
+- (HANGING NOTES, 2026-12-22) On the iPad in AUM: lane 1 with only its MIDI chip lit, lane 2 with only KEY; play keys, let go — lane 1's last note stops at its next hit and lane 2 plays on.

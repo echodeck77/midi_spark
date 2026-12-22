@@ -26,6 +26,8 @@ tests, docs or refactors.
 - The version is now 1.1.0, build 16 (Paul 2026-12-21). App Store Connect refused build 15 because the 0.3.0 version is closed to new uploads: 0.3.0 was the first public release, which Paul counts as 1.0.0, so the release that adds SCENES is 1.1.0. Build 15's changes below ship under 1.1.0; a new Release build must be made for the upload.
 - A Release build for filming can show the touch marks: build with the compilation condition `FOURFOLD_TOUCHMARKS` (they are then always on). NEVER set it for an upload. One such build (0.3.0 (15) with the marks) was installed on Paul's iPad on 2026-12-21.
 - Fixed, app only: a key held when you press STOP and let go while stopped no longer counts as held at the next PLAY. (device check owed)
+- Fixed: a note could hang on a lane playing only MIDI IN after you let go of the keys, while another lane kept playing. It now ends at that lane's next hit.
+- Fixed: a drum could hang when a drum lane with RATCH on was switched to MELODIC (or a scene did it) at the moment a ratchet repeat sounded.
 
 ## 0.3.0 (15) — 2026-12-21, cut from `main`; a Release build installed on Paul's iPad Pro 11 the same day (not uploaded). Builds 13 (with SEQ in it) and 14 (without the REVERT bar), cut earlier the same day, went to the iPad only and are superseded.
 - SCENES is now in release builds (until build 12 it was in development builds only): a new tab beside MUTE · RATCH · CC with sixteen slots —

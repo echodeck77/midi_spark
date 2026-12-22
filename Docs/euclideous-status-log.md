@@ -14931,3 +14931,16 @@ Paul asked for the Ableton requirements to be checked, then for the gaps to be f
 Paul: "Fix it please" (found during the Link work). The standalone app dropped ALL incoming MIDI while stopped, releases included, so the engine's held-note pool kept the key. `App/FourfoldInputGate.swift` now decides: while stopped only the release of a key the engine was told is down passes (note-off, or note-on at velocity 0), once per key, so at most 128 messages can wait for the next render. They wait in the AU's own event queue, so a press right after PLAY stays behind the release. Presses, pedals and controllers while stopped are dropped as before. The plug-in in a host is not affected: the gate is the app's.
 
 **Proven.** `--held-key-test` (new, `App/FourfoldSelfTest.swift`; with `--autoplay --midi-selftest`) in the iPad Pro 11-inch (M5) simulator through real CoreMIDI, with the audio released for over a second before the key is let go: 2 of 5 checks FAILED on the old code, 5 of 5 pass now; stop / play again still closes every note and resumes. `FourfoldInputGateTests` (4), one with a real Kernel. Full unit suite: 3468 passed, 0 failed. **Not run:** the golden harness (no engine change). **Not proven:** with a real keyboard on the iPad.
+
+## 2026-12-22 — Two hanging notes fixed (branch `fix/hanging-notes`)
+
+Found by the GATE ABS | REL AND OFF review and stress runs (that branch's findings R6 and R8), both in released behaviour; Paul asked for them separately.
+
+- **R6: a NEXT note on a lane reading MIDI IN alone.** Its SOURCES chips on MIDI only, LONG at NEXT (the default), another lane keeping the row running: the keys go up and its last note sounded until the lane played again, was muted, or the
+  transport stopped. Now the lane's next hit ends its NEXT holds, only when no key is down and none of CHORDS, KEY, PICK or a delay feeds the lane. A pool that is empty for a moment keeps its holds, as built.
+- **R8: an off stamped before its on.** A deferred strike (RATCH) in the same buffer in which the lane turns MELODIC: the mode change ended it at the buffer's start, before it began, and the drum hung. `cutLaneVoices` now ends such a note where it begins.
+
+**A first, wider version was thrown away.** It ended holds on any empty pool and clamped every off: six golden documents changed. The golden files are untouched and match again.
+**Found, not fixed (DECIDE):** the ANSWER golden documents (BORROW, SWAP + BORROW) hold offs stamped 480 samples before their own on (e.g. on at 191999, off at 191520), so those notes ring to the pitch's next off. A fix changes how such sessions sound.
+
+**Correction.** The first test for R6 (on `feature/gate-modes`, `testR6ANextHoldOutlivesItsLanesEmptyPool`) did not show it: there lane 1 fell back to KEY and was simply playing. `HangingNoteTests` gives lane 1 MIDI IN alone and fails without the fix.

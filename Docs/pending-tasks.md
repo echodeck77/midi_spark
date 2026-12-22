@@ -5,6 +5,11 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+
+## ★ HANGING NOTES (2026-12-22; branch `fix/hanging-notes`)
+- [x] R6 (a MIDI IN lane's NEXT note after the keys go up) and R8 (a deferred strike as a DRUM lane turns MELODIC) fixed; `HangingNoteTests`.
+- DECIDE (Paul): ANSWER with BORROW stamps some offs 480 samples before their own on, so those notes ring on (golden `answer-answer-borrow`, `answer-answer-swap-borrow`: on 191999, off 191520). Released behaviour; a fix changes the sound.
+
 ## ★ DEMO MODE 2026-12-18 (log in `euclideous-status-log.md`; dev builds only; `Docs/ferry-demo-mode.md`)
 - [ ] Device check owed (the device-debt line): AUM and the app, marks over every presentation, controls unchanged, light theme, a 10-minute five-finger run.
 - [ ] Found, not fixed (out of scope): the settings sheet's hidden MEASURING copies (MIDI IN in dev builds; PORTS and CLOCK in every build) are still
