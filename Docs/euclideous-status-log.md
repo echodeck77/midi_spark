@@ -14934,3 +14934,14 @@ through the same default lane); the gap is per lane, not per part; a shared pitc
 new note; note-offs are absolute samples; lane copy, APPLY TO ALL and a lane-clear action do not exist and LOCK does not hold these fields.
 
 **Not run.** Nothing: this entry is the ferry text, the findings and this log only.
+
+## 2026-12-22 — GATE ABS | REL AND OFF, step 3: old sessions pinned on unmodified code (tests only; branch `feature/gate-modes`, NOT on main)
+
+`GateModesAsSavedTests` renders 61 documents with no gate mode (unset and set stops, NEXT, FLIP, LET RING, SKIP / TIE / REPEAT rests, RATCH, FILL ×2 and RUSH, ALT,
+MONO and POLY, HIT walks, RESETS, MIN NOTE, SAME-NOTE GAP off, a stored MIN of 0, shared pitches, 16 seeded) for 32 beats at buffers of 64, 256 and 1024, and one old
+scene landing mid-play. Pins, the documents as main's encoder wrote them and the 256-frame event lists are in `Scripts/fourfold-harness/as-saved/`, captured with
+`Fourfold/Engine`, `UI` and `Shared` identical to origin/main. Each document is pinned twice: built in memory, and as opened from its JSON (main's load normalisers convert
+the old INPUTS switches, so the two differ on main). **Never edit a pin.** The capture test refuses to replace one.
+
+**R6 confirmed, not fixed:** `testR6ANextHoldOutlivesItsLanesEmptyPool` — lane 1 on MIDI IN at NEXT, lane 2 on KEY; keys lifted at beat 4, lane 1's note is still down at
+beat 32 while lane 2 plays on.

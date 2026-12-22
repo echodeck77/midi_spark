@@ -529,6 +529,7 @@
 		B64A1ED4BC582D4B5BE08990 /* FourfoldStackProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 586ABD7101A0017667893A62 /* FourfoldStackProbe.swift */; };
 		B6B3B6E7692901EFE8DAB56F /* DrumKitPhrase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79018A5291CC5B105FD25810 /* DrumKitPhrase.swift */; };
 		B6CE33CA239BE671207C2E10 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7CF2D5A9C7DD040BAE1C80F /* Models.swift */; };
+		B730AA69C70BC4899872B92F /* GateModesAsSavedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D282663D087DA771887F51F5 /* GateModesAsSavedTests.swift */; };
 		B7F34C89707AA6CCCAC8C954 /* KitEditorViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D8952E392D134175FB3538 /* KitEditorViews.swift */; };
 		B9D7398979DE0145F6530229 /* GateEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D87D11666ECF9450162BD9 /* GateEngineTests.swift */; };
 		BAAEAA2A082378363DDDE24B /* FourfoldTapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F27CCA1D229CE4863430480 /* FourfoldTapTests.swift */; };
@@ -1214,6 +1215,7 @@
 		D1D35E2CDA3C4B1C40CE7AD6 /* CogPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CogPage.swift; sourceTree = "<group>"; };
 		D1FDFAC49DE1FD6F45236A30 /* EmitterRatchetUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmitterRatchetUI.swift; sourceTree = "<group>"; };
 		D276BBCDD2EF6CDEC29EDA27 /* AcceptanceGatesSpecialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcceptanceGatesSpecialTests.swift; sourceTree = "<group>"; };
+		D282663D087DA771887F51F5 /* GateModesAsSavedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GateModesAsSavedTests.swift; sourceTree = "<group>"; };
 		D2BF7591C6F8CC6FF5F06CF6 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D2EEEDB7EA84061D398367F9 /* LockModePainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockModePainter.swift; sourceTree = "<group>"; };
 		D3AA1D870CC8B7B4DE046D43 /* LightModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightModeTests.swift; sourceTree = "<group>"; };
@@ -1507,6 +1509,7 @@
 				C08CEAAFF57F496AB60992D7 /* FourfoldTransportTests.swift */,
 				61A29EBC243C8C44F0013668 /* FXTabTests.swift */,
 				66D87D11666ECF9450162BD9 /* GateEngineTests.swift */,
+				D282663D087DA771887F51F5 /* GateModesAsSavedTests.swift */,
 				80370E91693CA3F7A0F24FF4 /* GatePanelTests.swift */,
 				314C1E54B84179C55C171910 /* GateTabModelTests.swift */,
 				A74CFE134BECC2248C322DC6 /* GateTabTests.swift */,
@@ -2582,6 +2585,7 @@
 				D2F912D985A2AE74BF23B5A9 /* FourfoldTransportClock.swift in Sources */,
 				BE8C5FC00FE0F49C2EB7F07F /* FourfoldTransportTests.swift in Sources */,
 				B9D7398979DE0145F6530229 /* GateEngineTests.swift in Sources */,
+				B730AA69C70BC4899872B92F /* GateModesAsSavedTests.swift in Sources */,
 				0BE3AFDE9F872A8B71DD3848 /* GatePanelTests.swift in Sources */,
 				C789FE2971D1A33666AA0628 /* GateTabModelTests.swift in Sources */,
 				14376B6213C8A01F5B5A35D6 /* GateTabTests.swift in Sources */,
