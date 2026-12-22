@@ -5,6 +5,11 @@ refs); THIS file is forward-looking (what's open). Keep them from overlapping: w
 AND add its commit line to CLAUDE.md status. Terse by design — detail lives in the spec (`midispark-spec-v3.0-
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
+
+## ★ HANGING NOTES (2026-12-22; branch `fix/hanging-notes`)
+- [x] R6 (a MIDI IN lane's NEXT note after the keys go up) and R8 (a deferred strike as a DRUM lane turns MELODIC) fixed; `HangingNoteTests`.
+- DECIDE (Paul): ANSWER with BORROW stamps some offs 480 samples before their own on, so those notes ring on (golden `answer-answer-borrow`, `answer-answer-swap-borrow`: on 191999, off 191520). Released behaviour; a fix changes the sound.
+
 ## ★ DEMO MODE 2026-12-18 (log in `euclideous-status-log.md`; dev builds only; `Docs/ferry-demo-mode.md`)
 - [ ] Device check owed (the device-debt line): AUM and the app, marks over every presentation, controls unchanged, light theme, a 10-minute five-finger run.
 - [ ] Found, not fixed (out of scope): the settings sheet's hidden MEASURING copies (MIDI IN in dev builds; PORTS and CLOCK in every build) are still
@@ -111,8 +116,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
   - R3 the SAME-NOTE GAP guard reads `advOrd + 1` — wrong under ADV STEP with rests, across a melody restart, before a REPEAT rest (`Router.swift:4790`).
   - R4 the guard cuts stack and DRUM-lane notes at the lane's next hit whatever plays there; gap stacks and rest-tick kit notes get no gap (`Router.swift:4967–4973, 6676`).
   - R5 MIN NOTE is applied after the caps, so it can push an off past the next on (`Router.swift:4982, 6021`).
-  - R6 **(Paul may want this one fixed separately)** a NEXT hold on a lane whose OWN pool empties while another lane keeps the row running is never ended: the strike is skipped (`Router.swift:6268`, `5576` closes only the retired legato tracker) and no NEXT sweep covers an empty lane pool (`euclideousEndPartNextHolds` :6875 covers part-off and all-rests only). **Confirmed 2026-12-22** by `testR6ANextHoldOutlivesItsLanesEmptyPool` (still down 28 beats after the keys are lifted, lane 2 playing throughout; the Router alone, no Kernel). Reproduce: lane 1 on MIDI IN only (no SUSTAIN / HOLD), LONG unset (NEXT), lane 2 on KEY; play, hold a key so lane 1 strikes, release it — lane 1's last note sounds until a key is pressed again, the lane is muted, or the transport stops. (With every lane on MIDI IN the kernel's leak net ends it after ≥ 1 s.)
-  - R8 **(a second hanging note; like R6, safe to fix separately)** a DRUM lane's deferred RATCH strike in the buffer in which the lane turns MELODIC is ended at the buffer's start, its off stamped before its on: the drum hangs. `testR8AnOffStampedBeforeItsOn` reproduces it.
+  - R6 and R8 (two hanging notes): FIXED on main 2026-12-22 (6e44436c, `HangingNoteTests`); merged into this branch.
   - R7 the reviewer-only list (LET RING counting hits under ADV STEP, FILL-lane clocks, the tie lookahead's omissions and bound, FIRST's two rank sources, a deferred ratchet strike regaining "ends the part's holds", kit CHANCE on rest targets) — not re-read; see the findings doc.
 - (noted, stale docs) CLAUDE.md invariant 5 says Fourfold exposes no host parameters — 70 exist (`FourfoldParam.swift:53–116`); pending-tasks' GRID CHANCE "POLY riff is NOT gated" is stale (it is, `Router.swift:5101`).
 
@@ -515,6 +519,8 @@ Method: read `FourfoldReel.swift` / `ReelDeck` / the Kernel's reel code, then dr
 - [ ] FIRST DEVICE CHECK for the iOS 15 minimum is line 1.6 in `Docs/euclideous-device-verification-debt.md`.
 
 ## ★ POST-RELEASE: turn Ableton Link back on (parked 2026-10-24 at Paul's request)
+- [x] 2026-12-22: brought into line with Ableton's rules (shared bar, tempo etiquette, their pane, background), still compiled out; see the status log. Next steps, in order: (1) Paul submits Apple's multicast entitlement form; (2) once granted, switch on locally and run the device list; (3) then DECIDE the release that turns it on. Also at that point: merge `inter-app-audio` into the Debug entitlements (note in `project.yml`), and tell users that a stopped Fourfold holds the audio while Link and Start Stop Sync are both on.
+- [x] DONE 2026-12-22 (Paul: "Fix it please"): in the app, a key held at STOP and let go while stopped no longer counts as held at the next PLAY (`FourfoldInputGate`). Unchanged: anything PRESSED while stopped is still ignored, so a key pressed while stopped and kept down makes no sound at PLAY until it is pressed again.
 - [ ] AFTER RELEASE: `sh Scripts/link-switch.sh on` (fetches LinkKit, un-comments the `#LINK ` lines in `project.yml`, regenerates the project; `off` reverses it), then: get Apple's restricted `com.apple.developer.networking.multicast` entitlement approved for the Fourfold App ID (developer.apple.com — Paul's own step), run the whole "ABLETON LINK" list in `Docs/euclideous-device-verification-debt.md` on a real iPad with a real peer, and commit with the project in the ON state. The Swift side is already there, behind `#if FOURFOLD_LINK` (`FourfoldEngine`, `FourfoldAppModel`, `FourfoldAppView`, `FourfoldLinkSettingsView`). Built and compiled in both states 2026-10-24; never run on a device.
 
 ## ★ FOURFOLD — SIMULATOR PASS (2026-10-24): what the standalone app made testable (`Scripts/fourfold-harness/soak.sh`, `screenshots.sh`)

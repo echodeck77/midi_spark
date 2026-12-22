@@ -29,6 +29,9 @@ tests, docs or refactors.
 - (same branch) OFF at the bottom of SHORT and of velocity MIN: notes on the bottom row don't play. Fills play through it.
 - (same branch) New sessions start on REL 50% and 100% (riff, stack) and ABS 125 ms (drum, kit).
 - (same branch) Every velocity slider has a small OFF zone at its foot, so the values sit slightly higher on the track.
+- Fixed, app only: a key held when you press STOP and let go while stopped no longer counts as held at the next PLAY. (device check owed)
+- Fixed: a note could hang on a lane playing only MIDI IN after you let go of the keys, while another lane kept playing. It now ends at that lane's next hit.
+- Fixed: a drum could hang when a drum lane with RATCH on was switched to MELODIC (or a scene did it) at the moment a ratchet repeat sounded.
 
 ## 0.3.0 (15) — 2026-12-21, cut from `main`; a Release build installed on Paul's iPad Pro 11 the same day (not uploaded). Builds 13 (with SEQ in it) and 14 (without the REVERT bar), cut earlier the same day, went to the iPad only and are superseded.
 - SCENES is now in release builds (until build 12 it was in development builds only): a new tab beside MUTE · RATCH · CC with sixteen slots —

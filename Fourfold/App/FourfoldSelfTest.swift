@@ -53,6 +53,30 @@ final class FourfoldSelfTest {
         }
     }
 
+    /// `--held-key-test` (with `--autoplay --midi-selftest`): keys held across STOP. STOP, wait out the 2 s grace so the audio really is released, let a key go, PLAY: it must no longer count as held, a key still down must, and
+    /// a key pressed while stopped must stay ignored. Then the same inside the grace, with the key pressed again right after PLAY (the release must not land on top of the new press).
+    func heldKeyTest(engine: FourfoldEngine) {
+        guard CommandLine.arguments.contains("--held-key-test") else { return }
+        let to = engine.midi.destination
+        var t = 11.0
+        func step(_ wait: TimeInterval, _ body: @escaping () -> Void) { t += wait; DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: body) }
+        func check(_ what: String, _ want: Int) {
+            let got = engine.au.kernelDiagnostics().poolCount
+            log("SELFTEST HELD KEY: \(what): held=\(got), expected \(want) \(got == want ? "ok" : "FAIL")")
+        }
+        step(0) { [self] in send([0x90, 60, 100], to: to); send([0x90, 64, 100], to: to) }
+        step(0.5) { check("two keys down, playing", 2); engine.setPlaying(false) }
+        step(3.5) { [self] in send([0x80, 60, 0], to: to); send([0x90, 72, 100], to: to); send([0x80, 72, 0], to: to); send([0x90, 74, 100], to: to) }
+        step(0.5) { engine.setPlaying(true) }
+        step(1) { [self] in check("one let go while stopped, one still down, one pressed while stopped", 1); send([0x80, 64, 0], to: to); send([0x80, 74, 0], to: to) }
+        step(0.5) { [self] in check("all let go, playing", 0); send([0x90, 60, 100], to: to) }
+        step(0.5) { engine.setPlaying(false) }
+        step(3) { [self] in send([0x90, 60, 0], to: to) }
+        step(0.3) { [self] in engine.setPlaying(true); send([0x90, 60, 100], to: to) }
+        step(1) { [self] in check("let go while stopped (velocity 0), pressed again at PLAY", 1); send([0x80, 60, 0], to: to) }
+        step(0.5) { [self] in check("let go again", 0); log("SELFTEST HELD KEY: done") }
+    }
+
     /// CARD BACKS: `--route-test riffMask:notesMask` (bit n = output A + n, e.g. `5:2` = riff on A and C, notes on B; `0:0` = both parts routed nowhere): a second after launch, route lane 1's two parts the way a jack tap does
     /// (the lane's `riffOutMask` / `notesOutMask` through `editDocument`, with the notes part switched on and a note lit), so the SELFTEST OUT line shows which of the five outputs the real engine, in the real app, sounds on.
     func routeTest(engine: FourfoldEngine) {

@@ -18,11 +18,12 @@ final class FourfoldTransportMailbox {
     private let playingFlag = ManagedAtomic<Bool>(false)
     private let tempoBits = ManagedAtomic<UInt64>(Double(120).bitPattern)
     #if FOURFOLD_LINK   // ABLETON LINK is OFF until after release — see `Docs/standalone-plan.md` "Ableton Link" for the switch
-    // ABLETON LINK (2026-10-24 ferry): whether `pump` should push `clock`'s tempo/isPlaying out to the
-    // Link session each buffer — a THIRD atomic flag on this same mailbox, not a plain stored Bool,
-    // for the identical reason `playing`/`tempo` already are: it's written from the main thread (the
-    // LINK toggle) and read every render callback.
-    private let linkActiveFlag = ManagedAtomic<Bool>(false)
+    // ABLETON LINK: the main thread's side. `linkFollows` = the user has Link enabled (Ableton's own switch); the clock then takes its beat from the session. The other three are ONE-SHOT requests the pump
+    // consumes: Fourfold only ever writes to the session when the user did something, never because its own state differs (that would push its tempo onto everyone the moment it joined).
+    private let linkFollowsFlag = ManagedAtomic<Bool>(false)
+    private let linkPlayWord = ManagedAtomic<Int>(0)          // 0 nothing · 1 stop · 2 play
+    private let linkTempoBits = ManagedAtomic<UInt64>(0)      // 0 nothing · else the tempo the user picked
+    private let linkAdoptFlag = ManagedAtomic<Bool>(false)    // Link was just enabled while the audio runs: hand the running transport to it
     #endif
     // HEADER v2 §6.2: a one-shot "■ while stopped → return to bar 1" request. Set from the main thread (the ■ button),
     // consumed once by `pump` on the render thread (same atomic-flag pattern as `playing`).
@@ -40,10 +41,17 @@ final class FourfoldTransportMailbox {
         set { tempoBits.store(newValue.bitPattern, ordering: .relaxed) }
     }
     #if FOURFOLD_LINK
-    var linkActive: Bool {
-        get { linkActiveFlag.load(ordering: .relaxed) }
-        set { linkActiveFlag.store(newValue, ordering: .relaxed) }
+    var linkFollows: Bool {
+        get { linkFollowsFlag.load(ordering: .relaxed) }
+        set { linkFollowsFlag.store(newValue, ordering: .relaxed) }
     }
+    func requestLinkPlaying(_ on: Bool) { linkPlayWord.store(on ? 2 : 1, ordering: .relaxed) }
+    func takeLinkPlaying() -> Bool? { let w = linkPlayWord.exchange(0, ordering: .relaxed); return w == 0 ? nil : w == 2 }
+    func requestLinkTempo(_ bpm: Double) { linkTempoBits.store(bpm.bitPattern, ordering: .relaxed) }
+    func takeLinkTempo() -> Double? { let b = linkTempoBits.exchange(0, ordering: .relaxed); return b == 0 ? nil : Double(bitPattern: b) }
+    var linkTempoPending: Bool { linkTempoBits.load(ordering: .relaxed) != 0 }
+    func requestLinkAdopt() { linkAdoptFlag.store(true, ordering: .relaxed) }
+    func takeLinkAdopt() -> Bool { linkAdoptFlag.exchange(false, ordering: .relaxed) }
     #endif
 }
 
@@ -53,6 +61,7 @@ final class FourfoldEngine {
     let mailbox = FourfoldTransportMailbox()
 
     private static let maxFrames: AVAudioFrameCount = 4096
+    private var inputGate = FourfoldInputGate()   // CoreMIDI's receive thread only
     private let engine = AVAudioEngine()
     private var sourceNode: AVAudioSourceNode?
     private var renderBlock: AURenderBlock?
@@ -80,19 +89,23 @@ final class FourfoldEngine {
     // the SEPARATE app-thread API (ABLLinkCapture/CommitAppSessionState) — never the audio-thread one.
     private var linkRef: ABLLinkRef?
     var link: ABLLinkRef? { linkRef }
+    private var linkWasPlaying = false          // audio thread: the session's transport as of the last buffer (its rising edge asks for the next shared bar line)
+    private var linkWasFollowing = false        // audio thread
+    private var presence = FourfoldLinkPresence()   // main thread: who needs the audio / the network while stopped or in the background
     #endif
 
     private(set) var startError: String?
 
-    init() throws {
+    init(tempo: Double = 120) throws {
         var tb = mach_timebase_info_data_t(); mach_timebase_info(&tb)
         timebase = (tb.numer, tb.denom)
         // IDLE RELEASE: launch builds the graph (so the kernel is live for the UI) but does NOT activate the session or start the engine — an open-but-stopped Fourfold must not anchor/degrade other apps' audio (the system-wide crackle). `ensureRunning()` claims the hardware on the first play; `scheduleRelease()` hands it back when stopped.
         let rate = Self.sessionSampleRate()
         sampleRate = rate
-        clock = FourfoldTransportClock(sampleRate: rate)
+        clock = FourfoldTransportClock(sampleRate: rate, tempo: tempo)
+        mailbox.tempo = clock.tempo
         #if FOURFOLD_LINK
-        linkRef = ABLLinkNew(clock.tempo)
+        linkRef = ABLLinkNew(clock.tempo)   // the SAVED tempo from the start: Link may already be enabled, and setting it afterwards would change a running session (Ableton's TEMPO-2)
         #endif
         au = try FourfoldAudioUnit(componentDescription: FourfoldAudioUnit.componentDescription, options: [])
         let tapeURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Fourfold/Session/session.tape")
@@ -104,8 +117,12 @@ final class FourfoldEngine {
         }
         for i in 0..<2 { scratch[i] = AudioBuffer(mNumberChannels: 1, mDataByteSize: Self.maxFrames * 4, mData: scratchData[i]) }
         installHostBlocks()
-        // Incoming MIDI is processed only while PLAYING (the engine renders only then — idle release). Dropping it when stopped also stops stale events queueing up and firing as stuck notes on the next play.
-        midi.onInput = { [weak self] bytes, length in guard let self, self.mailbox.playing else { return }; self.au.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, length, bytes) }
+        // Incoming MIDI is processed only while PLAYING (the engine renders only then — idle release). Dropping it when stopped also stops stale events queueing up and firing as stuck notes on the next play. The exception, the release
+        // of a key the engine holds, is `FourfoldInputGate`'s.
+        midi.onInput = { [weak self] bytes, length in
+            guard let self, self.inputGate.admits(bytes, length, playing: self.mailbox.playing) else { return }
+            self.au.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, length, bytes)
+        }
         try buildGraph()   // allocate the AU's render resources + the source node, but DON'T start the engine — the hardware is claimed lazily on the first play
         observe()
     }
@@ -124,9 +141,22 @@ final class FourfoldEngine {
 
     func setPlaying(_ on: Bool) {
         mailbox.playing = on
+        #if FOURFOLD_LINK
+        if mailbox.linkFollows { mailbox.requestLinkPlaying(on) }
+        presence.playing = on; applyPresence()
+        flushLinkRequests()
+        #else
         if on { ensureRunning() } else { scheduleRelease() }   // IDLE RELEASE: hold the hardware only while playing
+        #endif
     }
-    func setTempo(_ bpm: Double) { mailbox.tempo = FourfoldTransportClock.clamped(bpm) }
+    /// The USER picked a tempo (with Link compiled in it is also proposed to the session).
+    func setTempo(_ bpm: Double) {
+        mailbox.tempo = FourfoldTransportClock.clamped(bpm)
+        #if FOURFOLD_LINK
+        mailbox.requestLinkTempo(mailbox.tempo)
+        flushLinkRequests()
+        #endif
+    }
     /// HEADER v2 §6.2: ■ while stopped — return the transport to bar 1 beat 1 and silence every output (note-off for each
     /// sounding note + CC123 on every output channel, via the existing `euclideousAllNotesOff` path). Only meaningful stopped.
     func returnToStart() {
@@ -134,14 +164,46 @@ final class FourfoldEngine {
         mailbox.returnRequested = true    // the pump resets the beat to 0 next buffer (only while stopped)
     }
     #if FOURFOLD_LINK
-    /// ABLETON LINK: `ABLLinkSetActive` is a configuration call (advertise/connect), not a realtime
-    /// one — called here on the caller's thread (the UI), same as `ABLLinkNew`'s own "active by
-    /// default after init" is implicitly a main-thread-time call in every LinkKit sample. Also flips
-    /// the mailbox flag `pump` reads, so the audio thread stops/starts pushing Fourfold's own tempo/
-    /// isPlaying into the session the moment the user toggles LINK off/on.
-    func setLinkActive(_ on: Bool) {
-        mailbox.linkActive = on
-        if let linkRef { ABLLinkSetActive(linkRef, on) }
+    /// Ableton's own switch changed (or was read at launch). MAIN THREAD, like everything in this block.
+    func setLinkEnabled(_ on: Bool, startStopSync: Bool) {
+        let was = mailbox.linkFollows
+        if on, !was, let linkRef {
+            if engine.isRunning { mailbox.requestLinkAdopt() } else {
+                // Stopped: a "playing" left in the session state from before must not start us, or be sent to the others.
+                let state = ABLLinkCaptureAppSessionState(linkRef)
+                if ABLLinkIsPlaying(state) != mailbox.playing { ABLLinkSetIsPlaying(state, mailbox.playing, mach_absolute_time()); ABLLinkCommitAppSessionState(linkRef, state) }
+            }
+        }
+        mailbox.linkFollows = on
+        presence.linkEnabled = on; presence.startStopSync = startStopSync
+        applyPresence(release: engine.isRunning)   // (at launch there is nothing to release)
+    }
+    /// Another app started or stopped the shared transport. The session already says so (the pump reads it there); this keeps the hardware and the MIDI-input gate in step, and asks Link for nothing.
+    func linkTransportChanged(_ on: Bool) {
+        guard mailbox.linkFollows else { return }
+        mailbox.playing = on; presence.playing = on; applyPresence()
+    }
+    /// The session's tempo in Fourfold's range, or nil while a tempo the user has just picked is still on its way there (the older value would make the readout step back).
+    func linkSessionTempo() -> Double? {
+        guard let linkRef, !mailbox.linkTempoPending else { return nil }
+        return FourfoldLinkTempo.shown(session: ABLLinkGetTempo(ABLLinkCaptureAppSessionState(linkRef)))
+    }
+    /// The internal clock's tempo for when Link is switched off: the session's last one, NOT proposed back.
+    func adoptLinkTempo(_ bpm: Double) { mailbox.tempo = FourfoldTransportClock.clamped(bpm) }
+
+    private func applyPresence(release: Bool = true) {
+        if let linkRef { ABLLinkSetActive(linkRef, presence.linkActive) }
+        if presence.holdsAudio { ensureRunning() } else if release { scheduleRelease() }   // IDLE RELEASE: hold the hardware only while playing, or while another Link app may start us
+    }
+    /// With no audio thread running the requests go in from here instead (LinkKit: never from both threads at once).
+    private func flushLinkRequests() {
+        guard let linkRef, !engine.isRunning else { return }
+        let tempo = mailbox.takeLinkTempo(), play = mailbox.takeLinkPlaying()
+        guard tempo != nil || play != nil else { return }
+        let state = ABLLinkCaptureAppSessionState(linkRef), now = mach_absolute_time()
+        if let tempo { ABLLinkSetTempo(state, FourfoldLinkTempo.proposal(local: tempo, session: ABLLinkGetTempo(state)), now) }
+        if let play { ABLLinkSetIsPlaying(state, play, now) }
+        ABLLinkCommitAppSessionState(linkRef, state)
     }
     #endif
 
@@ -219,30 +281,76 @@ final class FourfoldEngine {
         var ts = timestamp.pointee
         let t = ts.mSampleTime
         lastSampleTime = t
-        clock.sync(desiredPlaying: mailbox.playing, desiredTempo: mailbox.tempo, at: t)
-        if mailbox.returnRequested { mailbox.returnRequested = false; if !clock.playing { clock.returnToStart() } }   // HEADER v2 §6.2: ■ while stopped → bar 1 beat 1 (the note-off/CC123 silence rode the main-thread euclideousAllNotesOff)
-        bufferSample = t
-        bufferHost = ts.mFlags.contains(.hostTimeValid) ? ts.mHostTime : mach_absolute_time()
+        let host = ts.mFlags.contains(.hostTimeValid) ? ts.mHostTime : mach_absolute_time()
         #if FOURFOLD_LINK
-        // ABLETON LINK (2026-10-24 ferry): push Fourfold's OWN tempo/isPlaying out to the session —
-        // the audio-thread-safe capture/set-if-changed/commit dance ABLLink.h itself recommends
-        // ("modifying Link session state should be done in the audio thread for the most accurate
-        // timing"), gated on the mailbox flag so it's a complete no-op when LINK is off. The INCOMING
-        // direction (a peer's tempo/isPlaying pulling Fourfold along) is main-thread callbacks
-        // registered on `linkRef` by FourfoldAppModel, calling the SAME setTempo/setPlaying the UI
-        // uses — not read here, so this stays one-directional and allocation-free.
-        if let linkRef, mailbox.linkActive {
-            let state = ABLLinkCaptureAudioSessionState(linkRef)
-            if abs(ABLLinkGetTempo(state) - clock.tempo) > 0.0001 { ABLLinkSetTempo(state, clock.tempo, bufferHost) }
-            if ABLLinkIsPlaying(state) != clock.playing { ABLLinkSetIsPlaying(state, clock.playing, bufferHost) }
-            ABLLinkCommitAudioSessionState(linkRef, state)
-        }
+        if let linkRef { return pumpLink(linkRef, render, &ts, frameCount, host) }
         #endif
-        for i in 0..<2 { scratch[i].mDataByteSize = frameCount * 4 }
+        clock.sync(desiredPlaying: mailbox.playing, desiredTempo: mailbox.tempo, at: t)
+        returnIfAsked()
+        return renderPart(render, &ts, frames: frameCount, sample: t, host: host)
+    }
+
+    /// HEADER v2 §6.2: ■ while stopped → bar 1 beat 1 (the note-off/CC123 silence rode the main-thread euclideousAllNotesOff)
+    private func returnIfAsked() {
+        if mailbox.returnRequested { mailbox.returnRequested = false; if !clock.playing { clock.returnToStart() } }
+    }
+
+    /// AUDIO THREAD: one call of the AU's render block, for `frames` samples from `sample` (whole buffers, except the one a Link start falls inside).
+    private func renderPart(_ render: AURenderBlock, _ ts: inout AudioTimeStamp, frames: AVAudioFrameCount, sample: Double, host: UInt64) -> OSStatus {
+        ts.mSampleTime = sample; ts.mHostTime = host
+        bufferSample = sample; bufferHost = host
+        for i in 0..<2 { scratch[i].mDataByteSize = frames * 4 }
         var flags = AudioUnitRenderActionFlags()
-        _ = render(&flags, &ts, frameCount, 0, scratch.unsafeMutablePointer, nil)
+        _ = render(&flags, &ts, frames, 0, scratch.unsafeMutablePointer, nil)
         return noErr
     }
+
+    #if FOURFOLD_LINK
+    /// AUDIO THREAD: the same, with Link compiled in. Capture → apply what the user asked for since the last buffer → commit only if something was asked → take this buffer's beat from the session. The capture/commit pair is lock-free (ABLLink.h).
+    /// With Link not enabled the internal clock runs exactly as without it; the user's tempo is still written to our own (unshared) session state, so enabling Link later starts from it (TEMPO-5).
+    /// No output latency is added: Ableton asks for it so that SOUND leaves in time, and Fourfold sends MIDI stamped with the host time each note is due.
+    private func pumpLink(_ linkRef: ABLLinkRef, _ render: AURenderBlock, _ ts: inout AudioTimeStamp, _ frameCount: AVAudioFrameCount, _ host: UInt64) -> OSStatus {
+        let t = ts.mSampleTime, frames = Int(frameCount), follows = mailbox.linkFollows
+        let state = ABLLinkCaptureAudioSessionState(linkRef)
+        var changed = false
+        if let bpm = mailbox.takeLinkTempo() {
+            ABLLinkSetTempo(state, FourfoldLinkTempo.proposal(local: bpm, session: ABLLinkGetTempo(state)), host); changed = true
+        }
+        guard follows else {
+            if changed { ABLLinkCommitAudioSessionState(linkRef, state) }
+            if linkWasFollowing { linkWasFollowing = false; linkWasPlaying = false; clock.leaveLink(at: t) }
+            _ = mailbox.takeLinkPlaying()
+            clock.sync(desiredPlaying: mailbox.playing, desiredTempo: mailbox.tempo, at: t)
+            returnIfAsked()
+            return renderPart(render, &ts, frames: frameCount, sample: t, host: host)
+        }
+        linkWasFollowing = true
+        let session = ABLLinkGetTempo(state), ratio = FourfoldLinkTempo.ratio(session: session), quantum = FourfoldLinkTempo.quantum(session: session)
+        if mailbox.takeLinkAdopt() {      // just enabled: our transport carries on at its own beat (BEATTIME-1); nothing we were not doing starts
+            if ABLLinkIsPlaying(state) != clock.playing { ABLLinkSetIsPlaying(state, clock.playing, host) }
+            if clock.playing { ABLLinkRequestBeatAtTime(state, clock.beat(at: t) / ratio, host, quantum) }
+            linkWasPlaying = clock.playing; changed = true
+        }
+        if let play = mailbox.takeLinkPlaying(), ABLLinkIsPlaying(state) != play { ABLLinkSetIsPlaying(state, play, host); changed = true }
+        let playing = ABLLinkIsPlaying(state)
+        if playing, !linkWasPlaying { ABLLinkRequestBeatAtStartPlayingTime(state, 0, quantum); changed = true }   // alone: at once · with others: on their next bar line
+        linkWasPlaying = playing
+        if changed { ABLLinkCommitAudioSessionState(linkRef, state) }
+
+        let end = hostTime(host, plus: frames), tempo = session * ratio
+        let b0 = ABLLinkBeatAtTime(state, host, quantum) * ratio, b1 = ABLLinkBeatAtTime(state, end, quantum) * ratio
+        let window = clock.follow(linkPlaying: playing, startBeat: b0, endBeat: b1, tempo: tempo, frames: frames, at: t)
+        returnIfAsked()
+        guard let start = window.start else { return renderPart(render, &ts, frames: frameCount, sample: t, host: host) }
+        if start > 0 { _ = renderPart(render, &ts, frames: AVAudioFrameCount(start), sample: t, host: host) }
+        let sample = t + Double(start)
+        clock.beginLink(startBeat: b0 + (b1 - b0) * Double(start) / Double(frames), endBeat: b1, tempo: tempo, frames: frames - start, at: sample)
+        return renderPart(render, &ts, frames: AVAudioFrameCount(frames - start), sample: sample, host: hostTime(host, plus: start))
+    }
+    private func hostTime(_ host: UInt64, plus frames: Int) -> UInt64 {
+        host &+ UInt64(Double(frames) / sampleRate * 1_000_000_000 * Double(timebase.denom) / Double(timebase.numer))
+    }
+    #endif
 
     // MARK: - route changes, interruptions
 
@@ -255,14 +363,22 @@ final class FourfoldEngine {
         })
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
-            if let self, self.mailbox.playing { self.ensureRunning() }   // reclaim the session only if we're still meant to be playing
+            if let self, self.wantsHardware { self.ensureRunning() }   // reclaim the session only if we're still meant to be playing
         })
         observers.append(nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            if let self, self.mailbox.playing, !self.engine.isRunning { self.ensureRunning() }   // playing-in-background then returning: make sure the engine is up; a stopped Fourfold stays released
+            #if FOURFOLD_LINK
+            if let self, let link = self.linkRef { self.presence.foreground = true; ABLLinkSetActive(link, self.presence.linkActive) }
+            #endif
+            if let self, self.wantsHardware, !self.engine.isRunning { self.ensureRunning() }   // playing-in-background then returning: make sure the engine is up; a stopped Fourfold stays released
         })
         // IDLE RELEASE: backgrounded while stopped → hand the shared route back AT ONCE (no grace), so another foreground app (YouTube etc.) gets the hardware cleanly. While playing we keep it (background MIDI keeps sequencing out).
         observers.append(nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, !self.mailbox.playing else { return }
+            guard let self else { return }
+            #if FOURFOLD_LINK
+            self.presence.foreground = false
+            if let link = self.linkRef { ABLLinkSetActive(link, self.presence.linkActive) }   // stopped and out of sight: leave the session, unless another app may start us
+            #endif
+            guard !self.wantsHardware else { return }
             self.releaseNow()
         })
         // On termination, release the shared session so a dying instance doesn't hold the route (deinit isn't guaranteed on an OS kill; this covers the graceful-exit path).
@@ -305,9 +421,8 @@ final class FourfoldEngine {
     private func scheduleRelease() {
         releaseWork?.cancel()
         let w = DispatchWorkItem { [weak self] in
-            guard let self, !self.mailbox.playing else { return }
-            self.engine.stop()
-            Self.deactivateSession()
+            guard let self, !self.wantsHardware else { return }
+            self.releaseNow()
         }
         releaseWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopGrace, execute: w)
@@ -324,5 +439,17 @@ final class FourfoldEngine {
         releaseWork?.cancel(); releaseWork = nil
         engine.stop()
         Self.deactivateSession()
+        #if FOURFOLD_LINK
+        flushLinkRequests()   // anything the pump had not picked up yet
+        #endif
+    }
+
+    /// Is there a reason to hold the shared audio hardware? Playing; or, with Link and its Start Stop Sync both on, waiting for another app to start us.
+    private var wantsHardware: Bool {
+        #if FOURFOLD_LINK
+        return presence.holdsAudio
+        #else
+        return mailbox.playing
+        #endif
     }
 }

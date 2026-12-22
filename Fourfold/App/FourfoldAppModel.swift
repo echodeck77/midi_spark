@@ -12,12 +12,12 @@ final class FourfoldAppModel: ObservableObject {
     let launchError: String?
 
     #if FOURFOLD_LINK   // ABLETON LINK is OFF until after release — see `Docs/standalone-plan.md` "Ableton Link" for the switch
-    // ABLETON LINK (2026-10-24 ferry): `linkEnabled` is Fourfold's OWN on/off (ABLLinkSetActive) —
-    // persisted like `tempo` above. `linkConnected`/`linkPeerCount` mirror the session's live state,
-    // updated only from the main-thread callbacks registered in `init` below; nothing here is polled.
+    // Both mirror LinkKit's own state, through the main-thread callbacks registered in `startLink`. The on/off switch is Ableton's (in its settings pane) and LinkKit stores it; Fourfold has none of its own.
     @Published var linkEnabled = false
-    @Published var linkConnected = false
     @Published var linkPeerCount = 0
+    #if DEBUG
+    private let linkSelfTest: FourfoldLinkSelfTest?
+    #endif
     #endif
 
     private var lastSaved: Data?
@@ -30,41 +30,27 @@ final class FourfoldAppModel: ObservableObject {
 
     init() {
         let d = UserDefaults.standard
-        tempo = CommandLine.arguments.contains("--fresh") ? 120 : FourfoldTransportClock.clamped((d.object(forKey: "fourfold.tempo") as? Double) ?? 120)
+        let saved = CommandLine.arguments.contains("--fresh") ? 120 : FourfoldTransportClock.clamped((d.object(forKey: "fourfold.tempo") as? Double) ?? 120)
+        tempo = saved
+        #if FOURFOLD_LINK && DEBUG
+        linkSelfTest = CommandLine.arguments.contains("--link-selftest") ? FourfoldLinkSelfTest() : nil   // before the engine: its peer must already be the running session
+        #endif
         var built: FourfoldEngine?; var err: String?
-        do { built = try FourfoldEngine() } catch { err = "AUDIO ENGINE: \(error.localizedDescription)" }
+        do { built = try FourfoldEngine(tempo: saved) } catch { err = "AUDIO ENGINE: \(error.localizedDescription)" }
         engine = built; launchError = err
         if !CommandLine.arguments.contains("--fresh") { restoreState() }   // `--fresh`: UI tests start from the factory document, never from the last session
-        engine?.setTempo(tempo)
         #if FOURFOLD_LINK
-        linkEnabled = d.bool(forKey: "fourfold.linkEnabled")
-        if let link = engine?.link {
-            engine?.setLinkActive(linkEnabled)
-            // Context-free closure literals (per ABLLink.h's own convention, mirrored from Ableton's
-            // LinkHut sample) — Swift converts these to C function pointers; `self` travels via the
-            // opaque context pointer instead of a capture. All four fire on the main thread.
-            ABLLinkSetSessionTempoCallback(link, { tempo, context in
-                Unmanaged<FourfoldAppModel>.fromOpaque(context!).takeUnretainedValue().setTempo(tempo)
-            }, Unmanaged.passUnretained(self).toOpaque())
-            ABLLinkSetStartStopCallback(link, { isPlaying, context in
-                Unmanaged<FourfoldAppModel>.fromOpaque(context!).takeUnretainedValue().setPlaying(isPlaying)
-            }, Unmanaged.passUnretained(self).toOpaque())
-            ABLLinkSetIsConnectedCallback(link, { isConnected, context in
-                Unmanaged<FourfoldAppModel>.fromOpaque(context!).takeUnretainedValue().linkConnected = isConnected
-            }, Unmanaged.passUnretained(self).toOpaque())
-            ABLLinkSetNumPeersCallback(link, { numPeers, context in
-                Unmanaged<FourfoldAppModel>.fromOpaque(context!).takeUnretainedValue().linkPeerCount = Int(numPeers)
-            }, Unmanaged.passUnretained(self).toOpaque())
-            linkConnected = ABLLinkIsConnected(link)
-            linkPeerCount = Int(ABLLinkNumPeers(link))
-        }
+        startLink()
+        #if DEBUG
+        linkSelfTest?.run(model: self)
+        #endif
         #endif
         // `--autoplay`: start the transport at launch (the simulator harness and UI tests have no way to tap PLAY).
         if CommandLine.arguments.contains("--autoplay") { setPlaying(true) }
         // `--midi-selftest`: check the CoreMIDI shell in-process and print the result to stderr (FourfoldSelfTest).
         if CommandLine.arguments.contains("--midi-selftest"), let engine { selfTest.run(engine: engine) }
         if let engine { selfTest.stateTest(engine: engine) }
-        if let engine { selfTest.routeTest(engine: engine) }
+        if let engine { selfTest.routeTest(engine: engine); selfTest.heldKeyTest(engine: engine) }
         // `--soak <seconds> [--soak-seed N]`: a long randomised stress run of the live app that checks for stuck notes (FourfoldSoak; Scripts/fourfold-harness/soak.sh).
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--soak"), let engine {
@@ -76,19 +62,42 @@ final class FourfoldAppModel: ObservableObject {
     }
 
     #if FOURFOLD_LINK
-    /// ABLETON LINK: toggles Fourfold's own participation. Does NOT touch "Start Stop Sync enabled" —
-    /// per ABLLink.h there is no setter for that; only `FourfoldLinkSettingsView`'s real Link settings
-    /// screen can turn it on, which is why that screen is reachable from the LINK button, not optional.
-    func setLinkEnabled(_ on: Bool) {
-        linkEnabled = on
-        engine?.setLinkActive(on)
-        UserDefaults.standard.set(on, forKey: "fourfold.linkEnabled")
+    /// Register LinkKit's callbacks (all on the main thread) and read where it stands. Context-free closures, as in Ableton's LinkHut sample: `self` travels as the context pointer.
+    private func startLink() {
+        guard let link = engine?.link else { return }
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        ABLLinkSetSessionTempoCallback(link, { _, c in Unmanaged<FourfoldAppModel>.fromOpaque(c!).takeUnretainedValue().linkTempoChanged() }, me)
+        ABLLinkSetStartStopCallback(link, { on, c in Unmanaged<FourfoldAppModel>.fromOpaque(c!).takeUnretainedValue().linkTransportChanged(on) }, me)
+        ABLLinkSetIsEnabledCallback(link, { _, c in Unmanaged<FourfoldAppModel>.fromOpaque(c!).takeUnretainedValue().linkSettingsChanged() }, me)
+        ABLLinkSetIsStartStopSyncEnabledCallback(link, { _, c in Unmanaged<FourfoldAppModel>.fromOpaque(c!).takeUnretainedValue().linkSettingsChanged() }, me)
+        ABLLinkSetNumPeersCallback(link, { n, c in Unmanaged<FourfoldAppModel>.fromOpaque(c!).takeUnretainedValue().linkPeerCount = Int(n) }, me)
+        linkPeerCount = Int(ABLLinkNumPeers(link))
+        linkSettingsChanged()
+    }
+    private func linkSettingsChanged() {
+        guard let link = engine?.link else { return }
+        linkEnabled = ABLLinkIsEnabled(link)
+        engine?.setLinkEnabled(linkEnabled, startStopSync: ABLLinkIsStartStopSyncEnabled(link))
+        linkTempoChanged()
+    }
+    /// The session's tempo is shown and kept exactly as it is (120.5 stays 120.5) and never sent back.
+    private func linkTempoChanged() {
+        guard linkEnabled, let t = engine?.linkSessionTempo(), t != tempo else { return }
+        tempo = t; engine?.adoptLinkTempo(t)
+        UserDefaults.standard.set(t, forKey: "fourfold.tempo")
+    }
+    private func linkTransportChanged(_ on: Bool) {
+        guard linkEnabled else { return }
+        playing = on; engine?.linkTransportChanged(on)
     }
     #endif
     func setPlaying(_ on: Bool) { playing = on; engine?.setPlaying(on) }
     func togglePlaying() { setPlaying(!playing) }
     /// HEADER v2 §6.2: ■ while STOPPED — return the transport to bar 1 beat 1 and silence every output. Playing is unchanged (stays stopped).
     func returnToStart() { engine?.returnToStart() }
+    /// − and + (a Link tempo with a fraction steps to the next whole one).
+    func stepTempo(up: Bool) { setTempo(fourfoldTempoStep(tempo, up: up)) }
+    /// The user picked a tempo: whole numbers only.
     func setTempo(_ bpm: Double) {
         let t = FourfoldTransportClock.clamped(bpm.rounded())
         tempo = t; engine?.setTempo(t)

@@ -14978,3 +14978,35 @@ nothing. Row 1 plays as row 2 in a fill region and for LAND. **Tabs**: the ABS |
 iPad Pro 11 (M5) simulator: `FourfoldGateModesUITests`, `FourfoldRangeDragEndsUITests`, `FourfoldUndoAuditTests` and the stack budget pass; pictures looked at in portrait, landscape, dark, light, MELODIC and DRUM.
 `FourfoldTapTests`: 24 of 52 fail, the SAME 24 as on main at 275a7765 (run side by side): stale tests, not this branch.
 **Not run.** The other iPad sizes and Compact on screen (frames are unit-tested at 11 layouts), the accessibility audits, a device, a host, a synth. `PortsStressTests` was not extended; the new fuzz is `GateModesRouterTests`' own.
+
+## Ableton Link made to follow Ableton's rules, still compiled out (2026-12-22)
+
+Paul asked for the Ableton requirements to be checked, then for the gaps to be fixed. Until now Fourfold only exchanged tempo and start/stop; it never used Link's shared beat. Changed, all behind `#if FOURFOLD_LINK` unless noted:
+- **Beat and bar.** With Link enabled the transport clock takes its beat from the session (`FourfoldTransportClock.follow` / `beginLink`, `Shared/FourfoldTransportClock.swift`; the caller is `FourfoldEngine.pumpLink`). PLAY asks Link for beat 0: alone it starts at once, with others on their next bar. The count-in is rendered STOPPED and the buffer holding the bar line is split there, so the engine never sees a negative beat. Buffers are chained end to end and the error against Link is taken out through the buffer's tempo (deadband 0.0005 beat, slew up to 0.25 beat, a jump beyond), because the engine reads a gap of 0.001 beat as a seek.
+- **Tempo.** Written to the session only when the user picks one, never because ours differs; not rounded on the way in; sessions outside 30-300 run halved or doubled (`FourfoldLinkTempo`). The saved tempo goes into `ABLLinkNew`, so opening the app does not change a session. In every build: the BPM readout can show one decimal and the step buttons go to the next whole number (`fourfoldTempoText`, `fourfoldTempoStep`); a tempo without Link is always whole, so nothing looks different.
+- **Start/stop** are one-shot requests from the user's tap, not a comparison every buffer.
+- **The control** is "Ableton Link" with Enabled / Disabled under it; a tap opens Ableton's own pane, which holds the only switch. Fourfold's own `fourfold.linkEnabled` flag is gone.
+- **Background** (`FourfoldLinkPresence`): stopped and out of sight, Fourfold leaves the session and releases the audio; with Start Stop Sync on it stays, and keeps its silent audio running so another app's start is met on the bar.
+- **Found on the way:** `LinkKitResources.bundle` (the texts of Ableton's pane and notices) was never fetched or bundled. `fetch-linkkit.sh` and the `#LINK` lines now include it.
+- **Not a fault after all:** output latency. Ableton asks for it so SOUND leaves in time; Fourfold sends MIDI stamped with the time each note is due.
+
+**Proven.** Full unit suite 3,464/0, 14 of them new (`FourfoldLinkClockTests`); the Link-off Release build carries no LinkKit file, symbol or plist key. With Link switched on locally, `--link-selftest` (`App/FourfoldLinkSelfTest.swift`) in the iPad Pro 11 (M5) simulator, against a real second LinkKit instance in the same process: 0 failures; every note Fourfold sent within 0.1 ms of the peer's sixteenths (Ableton allows 3), at 130.5, 90, 141, 999 (played at 249.75) and 20 (played at 40) BPM; first notes on the bar line; TEMPO-1, 2, 4, STARTSTOPSTATE-1, 2, BEATTIME-1, 2; `--link-background-watch`: BACKGROUND-1, 2, 3. `FourfoldLinkUITests` on the iPad mini. Debug simulator and Release device builds with Link on both compile. **Not proven:** anything between two devices (needs Apple's multicast entitlement), a real iPad's audio timing, LinkHut or Live as the peer.
+
+## A key let go while stopped is no longer held at the next PLAY (2026-12-22)
+
+Paul: "Fix it please" (found during the Link work). The standalone app dropped ALL incoming MIDI while stopped, releases included, so the engine's held-note pool kept the key. `App/FourfoldInputGate.swift` now decides: while stopped only the release of a key the engine was told is down passes (note-off, or note-on at velocity 0), once per key, so at most 128 messages can wait for the next render. They wait in the AU's own event queue, so a press right after PLAY stays behind the release. Presses, pedals and controllers while stopped are dropped as before. The plug-in in a host is not affected: the gate is the app's.
+
+**Proven.** `--held-key-test` (new, `App/FourfoldSelfTest.swift`; with `--autoplay --midi-selftest`) in the iPad Pro 11-inch (M5) simulator through real CoreMIDI, with the audio released for over a second before the key is let go: 2 of 5 checks FAILED on the old code, 5 of 5 pass now; stop / play again still closes every note and resumes. `FourfoldInputGateTests` (4), one with a real Kernel. Full unit suite: 3468 passed, 0 failed. **Not run:** the golden harness (no engine change). **Not proven:** with a real keyboard on the iPad.
+
+## 2026-12-22 — Two hanging notes fixed (branch `fix/hanging-notes`)
+
+Found by the GATE ABS | REL AND OFF review and stress runs (that branch's findings R6 and R8), both in released behaviour; Paul asked for them separately.
+
+- **R6: a NEXT note on a lane reading MIDI IN alone.** Its SOURCES chips on MIDI only, LONG at NEXT (the default), another lane keeping the row running: the keys go up and its last note sounded until the lane played again, was muted, or the
+  transport stopped. Now the lane's next hit ends its NEXT holds, only when no key is down and none of CHORDS, KEY, PICK or a delay feeds the lane. A pool that is empty for a moment keeps its holds, as built.
+- **R8: an off stamped before its on.** A deferred strike (RATCH) in the same buffer in which the lane turns MELODIC: the mode change ended it at the buffer's start, before it began, and the drum hung. `cutLaneVoices` now ends such a note where it begins.
+
+**A first, wider version was thrown away.** It ended holds on any empty pool and clamped every off: six golden documents changed. The golden files are untouched and match again.
+**Found, not fixed (DECIDE):** the ANSWER golden documents (BORROW, SWAP + BORROW) hold offs stamped 480 samples before their own on (e.g. on at 191999, off at 191520), so those notes ring to the pitch's next off. A fix changes how such sessions sound.
+
+**Correction.** The first test for R6 (on `feature/gate-modes`, `testR6ANextHoldOutlivesItsLanesEmptyPool`) did not show it: there lane 1 fell back to KEY and was simply playing. `HangingNoteTests` gives lane 1 MIDI IN alone and fails without the fix.

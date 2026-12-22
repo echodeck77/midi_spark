@@ -19,8 +19,10 @@ LINKKIT_URL="https://github.com/Ableton/LinkKit/releases/download/${LINKKIT_VERS
 VENDOR_DIR="Fourfold/Vendor"
 FRAMEWORK_DIR="${VENDOR_DIR}/LinkKit.xcframework"
 
-if [ -d "$FRAMEWORK_DIR" ]; then
-    echo "fetch-linkkit: ${FRAMEWORK_DIR} already present — delete it first to re-fetch."
+RESOURCES_DIR="${VENDOR_DIR}/LinkKitResources.bundle"   # the texts of Ableton's settings pane and of its "1 Link" notices (2026-12-22: was missing)
+
+if [ -d "$FRAMEWORK_DIR" ] && [ -d "$RESOURCES_DIR" ]; then
+    echo "fetch-linkkit: ${FRAMEWORK_DIR} and its resources already present — delete them first to re-fetch."
     exit 0
 fi
 
@@ -38,7 +40,7 @@ if [ "$ACTUAL_SHA256" != "$LINKKIT_SHA256" ]; then
 fi
 
 echo "fetch-linkkit: checksum verified, extracting LinkKit.xcframework..."
-unzip -q "$TMP_ZIP" "LinkKit.xcframework/*" -d "$VENDOR_DIR"
+unzip -q -o "$TMP_ZIP" "LinkKit.xcframework/*" "LinkKitResources.bundle/*" -d "$VENDOR_DIR"
 
 echo "fetch-linkkit: done — ${FRAMEWORK_DIR}"
 echo "fetch-linkkit: run 'xcodegen generate' next if this is the first fetch on this machine."

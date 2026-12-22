@@ -447,10 +447,10 @@ final class GateModesRouterTests: XCTestCase {
     /// ABS and REL parts only: nothing is ever left down. (A mix can meet R8, a RELEASED bug of AS SAVED parts: a deferred ratchet strike ended at the start of its own buffer, its off stamped before its on. `testStressOnAMix` lets exactly that through.)
     func testStressOnAbsAndRelOnly() { parts = [.abs, .rel]; stress() }
     func testStressOnAMix() { stress(allowR8: true) }
-    /// R8 as RELEASED (logged, not fixed on this branch): a DRUM lane's deferred ratchet strike lands in the buffer in which the lane turns MELODIC (a scene, the DRUM | MELODIC switch). The mode change ends the lane's notes at the
-    /// buffer's START, so the strike's off is stamped before its on and the drum hangs. An ABS part's note ends where it began instead.
+    /// R8 (fixed on main 2026-12-22, `HangingNoteTests`): a DRUM lane's deferred ratchet strike in the buffer in which the lane turns MELODIC was ended at the buffer's START, its off stamped before its on. Neither an AS SAVED
+    /// nor an ABS part's note does that now.
     func testR8AnOffStampedBeforeItsOn() {
-        for (mode, hangs) in [(nil, true), (.abs, false)] as [(EuclideousGateMode?, Bool)] {
+        for (mode, hangs) in [(nil, false), (.abs, false)] as [(EuclideousGateMode?, Bool)] {
             var em = EmitterRatchetSet(); em[0] = EmitterRatchet(on: true, steps: 1, hits: 1, offset: 0, chance: 100, strikes: 4)
             let k = F.drum { $0.pulses = 4; $0.steps = 4; $0.rate = .r1_4; $0.notesOn = false; $0.drumGateMode = mode }
             let h = Host(doc([k]) { $0.euclideousEmitterRatchets = em }); for _ in 0..<5 { h.window(1024) }        // the second strike is at 6000, inside 5120 ..< 6144

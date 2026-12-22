@@ -459,3 +459,10 @@ gains the 16 pt OFF zone inside its built frame. Zone share: 12.5 % at the refer
 
 It opens. 1.1.0 ignores the new fields, so an ABS or REL part plays its built stops: a new session's are unset, so its notes run to the next one (NEXT). A part at velocity OFF plays its stored MIN; a gate OFF row plays. If 1.1.0 then
 saves the session, the new fields are gone and this build opens those parts AS SAVED.
+
+---
+
+# R6 and R8 fixed on main (2026-12-22, 6e44436c), merged here
+
+R6 needs a lane that reads MIDI IN ALONE (its SOURCES chips): with KEY also feeding it, as in this branch's first test, the lane simply plays on. That test did not show the bug and is gone; `HangingNoteTests` does. The rest of step 2's list is unchanged
+(R1 to R5, R7: logged, not fixed), and one more is logged on main: ANSWER with BORROW stamps some offs 480 samples before their own on.

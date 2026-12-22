@@ -237,29 +237,4 @@ final class GateModesAsSavedTests: XCTestCase {
         XCTAssertNotEqual(h("locked"), h("next-melodic"))
         XCTAssertEqual(Set(["rest-skip-next", "rest-tie-next", "rest-repeat-next"].map(h)).count, 3)
     }
-
-    // MARK: review finding 6 (R6) — logged, NOT fixed on this branch
-
-    /// Lane 1 on MIDI IN, lane 2 on KEY, LONG unset (NEXT). The keys are lifted at beat 4: does lane 1's last note end while the transport runs?
-    /// Returns lane 1's notes still down at beat 32, and lane 2's note-ons after the lift (the row must still be alive).
-    private func liftKeys(laneTwoKey: Bool) -> (held: Int, others: Int) {
-        let router = Router(), np = NotePool(), e = Rec(); var diag = KernelDiag(); let sr = 48_000.0, tempo = 120.0
-        let l1 = Self.melodic { $0.notesOn = false }, l2 = Self.melodic { $0.notesOn = false; $0.sourceMode = laneTwoKey ? .key : .midi; $0.riffOutMask = 0b0100 }
-        let box = SnapshotBuilder.build(from: Self.doc([l1, l2]) { if laneTwoKey { $0.euclideousNoteSource = nil; $0.euclideousKeyRoot = 0; $0.euclideousKeyType = .naturalMinor } })
-        for n: UInt8 in [60, 64, 67] { np.noteOn(n, velocity: 100, channel: 0) }
-        var ts = 0.0, lifted = false, at = 0
-        while ts * tempo / 60 / sr < 32 {
-            if !lifted, ts * tempo / 60 / sr >= 4 { for n: UInt8 in [60, 64, 67] { np.noteOff(n) }; lifted = true; at = e.ev.count }
-            router.process(box: box, pool: np, playing: true, beatPos: ts * tempo / 60 / sr, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: 256, forceColumn: 0, out: e, diag: &diag)
-            ts += 256
-        }
-        var down = Set<UInt8>()
-        for m in e.ev where m.cable == 1 { if m.a & 0xF0 == 0x90 && m.c > 0 { down.insert(m.b) } else if m.a & 0xF0 == 0x80 { down.remove(m.b) } }
-        return (down.count, e.ev[at...].filter { $0.cable == 3 && $0.a & 0xF0 == 0x90 && $0.c > 0 }.count)
-    }
-    func testR6ANextHoldOutlivesItsLanesEmptyPool() {
-        let r = liftKeys(laneTwoKey: true)
-        XCTAssertGreaterThan(r.others, 20, "lane 2 keeps the row running")
-        XCTAssertEqual(r.held, 1, "R6 AS BUILT: lane 1's last note hangs. If a fix lands, this becomes 0 — and only this test changes")
-    }
 }
