@@ -14912,3 +14912,25 @@ the golden harness and the allocation audit (no engine or render-path change). *
 ## Version 1.1.0 (16); a Release build with touch marks for filming (2026-12-21)
 
 Paul: App Store Connect said the 0.3.0 release train is closed; he counts the release of Friday as 1.0.0, so the next is 1.1.0. `MARKETING_VERSION` 1.1.0, build 16. Also a new compilation condition, `FOURFOLD_TOUCHMARKS`: the demo-mode touch marks compiled into a Release build and always on (`Shared/FourfoldTouchMarks.swift`, `Shared/FourfoldRootView.swift`); off unless passed on the build line, so an ordinary Release build is unchanged. Build line: the signed Release build with `'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) FOURFOLD FOURFOLD_TOUCHMARKS'`. Installed on EchoPad as 0.3.0 (15) with the marks; not seen on the device by me.
+
+## 2026-12-22 — GATE ABS | REL AND OFF: the ferry and the findings (docs only; branch `feature/gate-modes`, NOT on main)
+
+**Asked.** Paul ferried GATE ABS | REL AND OFF (revision 4, `Docs/ferry-gate-relative.md`) after three review rounds in the same session: per
+part, a gate mode of ABS (1 ms to 5 s) or REL (5 to 400 % of the gap) in which notes ring over later different notes; an OFF position on SHORT
+and on velocity MIN; new defaults for new lanes. The rule above all others: everything saved before it plays note for note as now (a part with
+no mode is AS SAVED and keeps the built engine path). The branch is pushed and neither merged nor shipped until Paul says.
+
+**Two logged decisions reversed by Paul (2026-12-22).**
+- "DECISION — no milliseconds gate (Paul 2026-12-11) … Don't re-propose it": reversed; Paul asked for the ms gate himself.
+- "default min to the minimum and max to the maximum" (2026-12-11, GATE FULL RANGE): no longer applies to the gate of NEW lanes (REL 50 and 100,
+  ABS 125 and 125). It stands for velocity, and for every part saved before this ferry.
+
+**Paul's two rulings on the findings** (Addendum A of the ferry file): SAME-NOTE GAP on ABS and REL parts is judged by pitch, per held pitch,
+only for a repeat from the same part that is known in time; ALT GATE on ABS and REL parts stays as built.
+
+**Findings** (`Docs/gate-relative-findings.md`, file:line for (a) to (j)). The ones that shape the build: new-lane defaults are stamped only at a
+fresh plug-in instance and the NEW row, never in `makeInit()` (an untouched saved session, the extended presets and every golden document resolve
+through the same default lane); the gap is per lane, not per part; a shared pitch's wire note lasts to the last off; a full voice table drops the
+new note; note-offs are absolute samples; lane copy, APPLY TO ALL and a lane-clear action do not exist and LOCK does not hold these fields.
+
+**Not run.** Nothing: this entry is the ferry text, the findings and this log only.
