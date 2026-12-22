@@ -249,8 +249,9 @@ struct EuclideousMelVelSnap: Equatable {
     var level:  [Int] = [Int](repeating: 127, count: 8)
     var accent: [Int] = [Int](repeating: 127, count: 8)
     var anyActive: Bool = false
-    mutating func set(_ i: Int, _ w: EuclideousDrumWalk) {
-        let on = !(w.level == 127 && w.accent == 127)
+    /// `off`: MIN at OFF (GATE ABS | REL AND OFF §1.3) — the walk is read even at a flat 127.
+    mutating func set(_ i: Int, _ w: EuclideousDrumWalk, off: Bool = false) {
+        let on = off || !(w.level == 127 && w.accent == 127)
         active[i] = on; dir[i] = w.direction; every[i] = w.every; len[i] = w.length; shift[i] = w.shift; stride[i] = w.stride; flip[i] = w.flip
         level[i] = w.level; accent[i] = w.accent; if on { anyActive = true }
     }

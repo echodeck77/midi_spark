@@ -350,6 +350,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func pollEuclideousLockSnapSeq() -> UInt32 { kernel.euclideousLockSnapSeq() }
     func pollEmitterIndexPacked() -> UInt32 { kernel.emitterIndexPacked() }   // EMITTER RATCHET §3.10: rides the existing 30 Hz fast poll (no array copy — nothing for the render thread to copy-on-write)
     func pollDrumLiveVel() -> (vel: UInt64, kitNotes: UInt32, notes: UInt64, strikes: UInt64) { kernel.drumLiveVelPacked() }   // DRUM VELOCITY TAB §2.6: same 30 Hz poll
+    func pollLiveGateModes() -> (length: SIMD8<UInt32>, off: UInt8) { kernel.liveGateModes() }   // GATE ABS | REL AND OFF §2.11: same 30 Hz poll
     func pollDrumLiveGate() -> UInt64 { kernel.drumLiveGatePacked() }   // GATE TAB §2.6: same 30 Hz poll
     func pollEmitterCCValuePacked() -> UInt32 { kernel.emitterCCValuePacked() }   // CC tab (Nov 2026): same 30 Hz poll
     func uiEuclideousLocks() -> [EuclideousLaneLock] { document.euclideousLocksResolved }

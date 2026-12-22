@@ -10,7 +10,7 @@ final class GateModesRouterTests: XCTestCase {
     private let beat = 24_000.0   // samples at 120 BPM
 
     // MARK: rig
-    private var r8Allowed = false, r8Seen = 0
+    private var r8Allowed = false, r8Seen = 0, drawOff = false
     static let dbgURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("build/gm-dbg.txt")
     private func dbg(_ a: Any...) { let t = a.map { "\($0)" }.joined(separator: " ") + "\n"; if let h = try? FileHandle(forWritingTo: Self.dbgURL) { h.seekToEndOfFile(); h.write(Data(t.utf8)); try? h.close() } else { try? t.write(to: Self.dbgURL, atomically: true, encoding: .utf8) } }
 
@@ -300,6 +300,122 @@ final class GateModesRouterTests: XCTestCase {
         let m = Self.notes(q.e.ev, cable: 1).filter { $0.off != nil }; XCTAssertGreaterThan(m.count, 25); for x in m { XCTAssertEqual(len(x), 3000, accuracy: 1) }
     }
 
+    // MARK: 15–19 — OFF
+
+    private let offGrid: [UInt8] = [4, 1, 3, 1, 2, 4, 1, 3]
+    /// The strikes of `cable` as (sample, pitch).
+    private func hits(_ d: PluginState, _ cable: UInt8, beats: Double = 16, frames: UInt32 = 256) -> [[Int64]] { Self.wire(play(d, beats: beats, frames: frames).e.ev).filter { $0.cable == cable && $0.a & 0xF0 == 0x90 }.map { [$0.t, Int64($0.b)] } }
+    /// The STEP column (LEN 8) a strike falls on, on a lane of `step` samples.
+    private func column(_ t: Int64, step: Double = 6000) -> Int { Int((Double(t) / step).rounded()) % 8 }
+    private func cc() -> EmitterCCSet { var e = EmitterCCSet(); e[0] = EmitterCC.legacy(on: true, ccNumber: 74, mode: .riff, high: 127, low: 0, travel: .step); return e }
+
+    func testOffWithholdsAndEverythingElseMovesOn() {
+        let ranks = [1, 3, 5, 2, 0, 6, 4, 8]
+        // (what turns the bottom row off, on RIFF and STACK)
+        let ways: [(String, (inout EuclidLine) -> Void)] = [
+            ("gate REL", { $0.riffGateMode = .rel; $0.riffGateShortPct = 0; $0.stackGateMode = .rel; $0.stackGateShortPct = 0 }), ("gate ABS", { $0.riffGateMode = .abs; $0.riffGateShortMs = 0; $0.stackGateMode = .abs; $0.stackGateShortMs = 0 }),
+            ("velocity, AS SAVED", { $0.riffVelOff = true; $0.stackVelOff = true }), ("both", { $0.riffGateMode = .rel; $0.riffGateShortPct = 0; $0.stackGateMode = .abs; $0.stackGateShortMs = 0; $0.riffVelOff = true; $0.stackVelOff = true })]
+        for (name, on) in ways { for f: UInt32 in [64, 1024] { for poly in [false, true] {
+            func d(_ off: Bool) -> PluginState { doc([lane(7, 8, rel: (50, 100), stack: true) { $0.riffGateMode = nil; $0.stackGateMode = nil; $0.litNotes = 0b1011; $0.octave = 1; $0.restartRhythmBars = [3]; if off { on(&$0) } }], ranks: ranks) {
+                $0.gateGrid = offGrid; $0.velocityLevels = offGrid; $0.euclideousEmitterCCs = cc()
+                if poly { $0.riffPoly = true; $0.polyRiff = EuclideousPolyRiff(notes: [.init(col: 0, rank: 1, len: 2), .init(col: 0, rank: 5), .init(col: 1, rank: 3), .init(col: 3, rank: 8), .init(col: 5, rank: 2, len: 3)]) } } }
+            for c: UInt8 in [1, 2] {
+                let all = hits(d(false), c, frames: f), got = hits(d(true), c, frames: f), want = all.filter { offGrid[column($0[0])] != 1 }
+                XCTAssertGreaterThan(all.count - want.count, 4, "\(name): the fixture does put notes on the bottom row")
+                XCTAssertEqual(got.map { [($0[0] + 2) / 100, $0[1]] }, want.map { [($0[0] + 2) / 100, $0[1]] }, "\(name) poly \(poly) cable \(c) at \(f): exactly the bottom row is missing; every other note keeps its time and pitch")
+            }
+            func ccs(_ x: PluginState) -> [[Int64]] { play(x, frames: f).e.ev.filter { $0.a & 0xF0 == 0xB0 }.map { [$0.t, Int64($0.cable), Int64($0.b), Int64($0.c)] } }
+            XCTAssertEqual(ccs(d(true)), ccs(d(false)), "\(name): CC moves as if the note had played"); XCTAssertGreaterThan(ccs(d(true)).count, 10)
+        } } }
+    }
+    func testVelocityOffRowsAndMinKept() {
+        // rows 2, 3 and 4 are a third, two thirds and all of MAX, at a flat 127 too
+        for (mx, want) in [(120, [40, 80, 120]), (127, [42, 85, 127]), (1, [1, 1, 1])] {
+            let l = lane(8, 8, rel: (100, 100)) { $0.velocityAbsolute = 127; $0.riffVelLevel = mx; $0.riffVelAccent = mx; $0.riffVelOff = true }
+            for m in Self.wire(play(doc([l]) { $0.velocityLevels = offGrid }).e.ev) where m.cable == 1 && m.a & 0xF0 == 0x90 { let row = Int(offGrid[column(m.t)]); XCTAssertGreaterThan(row, 1); if row > 1 { XCTAssertEqual(Int(m.c), want[row - 2]) } }
+        }
+        var l = lane(8, 8, rel: (100, 100)); euclideousVelSliderApply(&l, kit: false, accentRow: false, value: 33); let before = l
+        euclideousVelSliderApply(&l, kit: false, accentRow: false, value: 0)
+        let back = try! JSONDecoder().decode(EuclidLine.self, from: JSONEncoder().encode(l)); XCTAssertTrue(back.velOff(.riff)); XCTAssertEqual(back.riffVelLevel, 33, "MIN keeps its value while OFF is set, saved and loaded")
+        l = before; XCTAssertFalse(l.velOff(.riff)); XCTAssertEqual(l.riffVelLevelResolved, 33, "undo gives it back")
+    }
+    func testWhatAnOffStepDoesToRingingNotes() {
+        // AS SAVED at NEXT: the note before an OFF step ends where the OFF note would have started, and only this part's notes
+        let old = lane(8, 8, rel: (1, 1), stack: true) { $0.riffGateMode = nil; $0.stackGateMode = nil; $0.riffVelOff = true; $0.octave = 1; $0.notesFirst = true; $0.notesOutMask = 0b0010 }
+        let h = play(doc([old]) { $0.velocityLevels = offGrid }).e.ev
+        for x in Self.notes(h, cable: 1) where x.off != nil { XCTAssertEqual(len(x), 6000, accuracy: 1, "ends at the next step, played or OFF") }
+        let st = Self.notes(h, cable: 2).filter { $0.off != nil }; XCTAssertGreaterThan(st.count, 4); for x in st { XCTAssertEqual(len(x), 48_000, accuracy: 1, "the stack's NEXT is not touched by the riff's OFF") }
+        // grid CHANCE is unchanged: there the note before holds through
+        var g = EuclideousGridChance(); g.riffColumn = [100, 0, 100, 100, 100, 100, 100, 100]
+        let ch = Self.notes(play(doc([lane(8, 8, rel: (1, 1)) { $0.riffGateMode = nil }]) { $0.euclideousGridChance = g }).e.ev, cable: 1); XCTAssertTrue(ch.contains { $0.off != nil && abs(len($0) - 12_000) < 2 })
+        // ABS and REL: it keeps its own length
+        for x in Self.notes(play(doc([lane(8, 8, rel: (0, 300))]) { $0.gateGrid = [4, 1, 1, 1, 1, 1, 1, 1] }).e.ev, cable: 1) where x.off != nil { XCTAssertEqual(len(x), 18_000, accuracy: 1) }
+        // a drum pushed late by NUDGE ends the held drum late too
+        let k = F.drum { $0.pulses = 8; $0.notesOn = false; $0.drumVelOff = true; $0.riffNudge = 15 }
+        for f: UInt32 in [64, 1024] { let n = Self.notes(play(doc([k]) { $0.velocityLevels = offGrid }, frames: f).e.ev, cable: 1).filter { $0.off != nil }; XCTAssertGreaterThan(n.count, 20)
+            for x in n { XCTAssertEqual(len(x), 6000, accuracy: 2); XCTAssertEqual(Double(x.on).truncatingRemainder(dividingBy: 6000), 720, accuracy: 2) } }
+    }
+    func testAnOffRepeatDoesNotEndTheHeldNote() {
+        // one pitch throughout, SAME-NOTE GAP on: the held note stops a gap before a repeat that sounds, never before an OFF one
+        let n = Self.notes(play(doc([lane(8, 8, rel: (0, 400))], ranks: [1, 1, 1, 1, 1, 1, 1, 1], guardOn: true) { $0.gateGrid = [4, 1, 1, 1, 1, 1, 1, 1] }).e.ev, cable: 1)
+        XCTAssertGreaterThan(n.count, 6); for x in n where x.off != nil { XCTAssertEqual(len(x), 24_000, accuracy: 1) }
+        let m = Self.notes(play(doc([lane(8, 8, rel: (0, 400))], ranks: [1, 1, 1, 1, 1, 1, 1, 1], guardOn: true) { $0.gateGrid = [4, 1, 4, 1, 4, 1, 4, 1] }).e.ev, cable: 1)
+        for x in m where x.off != nil { XCTAssertEqual(len(x), 12_000 - 384, accuracy: 1) }
+    }
+    func testHitWalksCrossAnOffColumn() {
+        for vel in [false, true] {
+            let l = lane(5, 8, rel: (vel ? 50 : 0, 100)) { $0.riffGateEvery = .hit; $0.riffVelEvery = .hit; $0.riffVelOff = vel; $0.riffVelLevel = 100; $0.riffVelAccent = 100 }
+            func d(_ on: Bool) -> PluginState { var x = l; if !on { x.riffGateShortPct = 50; x.riffVelOff = nil }; return doc([x]) { if vel { $0.velocityLevels = [4, 1, 4, 4, 4, 4, 4, 4] } else { $0.gateGrid = [4, 1, 4, 4, 4, 4, 4, 4] } } }
+            let all = hits(d(false), 1), got = hits(d(true), 1), want = all.enumerated().filter { $0.offset % 8 != 1 }.map(\.element)
+            XCTAssertEqual(got.map { $0[0] / 100 }, want.map { $0[0] / 100 }, "vel \(vel): every 8th hit is silent, and the walk goes on")
+        }
+    }
+    func testGateOffMutesBeatFourAndLeavesTheKit() {
+        let k = F.drum { $0.pulses = 16; $0.steps = 16; $0.drumGateMode = .abs; $0.drumGateShortMs = 0; $0.drumGateLongMs = 125; $0.drumGateEvery = .s4; $0.drumGateLen = 4 }
+        func d(_ off: Bool) -> PluginState { doc([off ? k : { var x = k; x.drumGateShortMs = 60; return x }()]) { $0.gateGrid = [4, 4, 4, 1, 4, 4, 4, 4] } }
+        let dr = hits(d(true), 1), all = hits(d(false), 1); XCTAssertEqual(dr, all.filter { Int($0[0] + 2) % 96_000 < 72_000 }); XCTAssertEqual(all.count - dr.count, 16)
+        XCTAssertEqual(hits(d(true), 2), hits(d(false), 2), "the kit is left alone")
+        // …and the reverse
+        let r = F.drum { $0.pulses = 16; $0.steps = 16; $0.kitVelOff = true }; let g: [UInt8] = [1, 1, 1, 1, 1, 1, 1, 1]
+        XCTAssertEqual(hits(doc([r]) { $0.velocityLevels = g }, 2), []); XCTAssertGreaterThan(hits(doc([r]) { $0.velocityLevels = g }, 1).count, 50)
+    }
+    func testFillsPlayThroughTheMutes() {
+        for drum in [false, true] { for vel in [false, true] {
+            func l(_ off: Bool, _ fill: Bool) -> EuclidLine {
+                func f(_ x: inout EuclidLine) { x.pulses = 8; x.steps = 8; x.riffOutMask = 0b0001
+                    if fill { x.fillOn = true; x.fillBars = [false, true, false, true, false, true, false, true]; x.fillSpeed = 3; x.fillLength = 1; x.fillLand = true; x.fillPoolSource = [.drum, .drum, .drum, .drum] }
+                    if off { if vel { x.riffVelOff = true; x.drumVelOff = true } else { x.riffGateShortPct = 0; x.drumGateShortMs = 0 } } }
+                if drum { return F.drum { $0.notesOn = false; $0.drumGateMode = .abs; $0.drumGateShortMs = 50; $0.drumGateLongMs = 90; f(&$0) } }
+                return lane(8, 8, rel: (50, 90)) { $0.velocityAbsolute = 127; f(&$0) }
+            }
+            func d(_ off: Bool, _ fill: Bool) -> PluginState { doc([l(off, fill)]) { $0.gateGrid = offGrid; $0.velocityLevels = offGrid } }
+            let name = "drum \(drum) velocity \(vel)", bar = 96_000.0
+            func inFill(_ t: Int64) -> Bool { let b = Double(t + 2) / bar; return Int(b) % 2 == 1 && b - b.rounded(.down) >= 0.5 }
+            func landing(_ t: Int64) -> Bool { let b = Double(t + 2) / bar; return Int(b) % 2 == 0 && Int(b) > 0 && b - b.rounded(.down) < 0.01 }
+            let on = hits(d(true, true), 1), off = hits(d(false, true), 1)
+            XCTAssertEqual(on.filter { inFill($0[0]) || landing($0[0]) }, off.filter { inFill($0[0]) || landing($0[0]) }, "\(name): the region and LAND play whole"); XCTAssertGreaterThan(on.filter { inFill($0[0]) }.count, 20)
+            // outside, the mutes fall where they do without the fill
+            let muted = hits(d(true, false), 1), rest = { (a: [[Int64]]) in a.filter { !inFill($0[0]) && !landing($0[0]) }.map { [($0[0] + 2) / 100] } }
+            XCTAssertEqual(rest(on), rest(muted), "\(name): after the region the mutes line up")
+            // row 1 plays as row 2 in the region
+            if vel { let v = Self.wire(play(d(true, true)).e.ev).filter { $0.cable == 1 && $0.a & 0xF0 == 0x90 && inFill($0.t) }.map(\.c); XCTAssertEqual(v.min(), 42, name) }
+        } }
+    }
+    func testLetRingMinNoteAndPreviewsAgainstOff() {
+        let ring = lane(8, 8, rel: (0, 100), stack: true) { $0.notesRing = true; $0.octave = 1; $0.litNotes = 0b1 }
+        for t in hits(doc([ring]) { $0.gateGrid = offGrid; $0.minNoteMs = 50 }, 2) { XCTAssertNotEqual(offGrid[column(t[0])], 1, "LET RING and MIN NOTE never bring an OFF note back") }
+        // a held drum pad is the user's own note: it plays every step
+        let q = Host(doc([F.drum { $0.pulses = 8; $0.drumVelOff = true; $0.drumGateMode = .abs; $0.drumGateShortMs = 0; $0.drumGateLongMs = 60 }]) { $0.velocityLevels = [1, 1, 1, 1, 1, 1, 1, 1]; $0.gateGrid = [1, 1, 1, 1, 1, 1, 1, 1] })
+        q.hold = 0x8000 | 36; q.run(to: 4); XCTAssertGreaterThanOrEqual(q.e.ev.filter { $0.cable == 1 && $0.a & 0xF0 == 0x90 }.count, 16); q.hold = 0; let n = q.e.ev.count; q.run(to: 8); XCTAssertEqual(q.e.ev[n...].filter { $0.a & 0xF0 == 0x90 && $0.cable == 1 }.count, 0, "let go: the lane itself is all OFF")
+    }
+    func testLiveValues() {
+        let h = Host(doc([lane(8, 8, rel: (0, 300), stack: true) { $0.notesRing = true }, lane(8, 8, abs: (30, 2000)), F.melodic { $0.riffVelOff = true }]) { $0.gateGrid = offGrid; $0.velocityLevels = offGrid })
+        func part(_ i: Int) -> (kind: Int, value: Int, off: Bool) { (Int(h.router.liveModeLength[i] >> 24), Int(h.router.liveModeLength[i] & 0xFFFFFF), (h.router.liveOffParts >> UInt8(i)) & 1 != 0) }
+        h.run(to: 0.1); XCTAssertTrue(part(0) == (2, 300, false)); XCTAssertTrue(part(1) == (3, 300, false), "LET RING"); XCTAssertTrue(part(2) == (1, 2000, false)); XCTAssertTrue(part(4) == (0, 0, false), "AS SAVED publishes as built")
+        h.run(to: 0.35); XCTAssertTrue(part(0).off); XCTAssertTrue(part(1).off); XCTAssertTrue(part(2) == (1, 30, false)); h.run(to: 0.6); XCTAssertTrue(part(0) == (2, 200, false))
+        h.stop(); XCTAssertEqual(h.router.liveOffParts, 0)
+    }
+
     // MARK: 25 — stress, and the same output at every buffer size
 
     private struct Rng { var s: F.SplitMix; init(_ x: UInt64) { s = F.SplitMix(x) }
@@ -309,7 +425,8 @@ final class GateModesRouterTests: XCTestCase {
         l.steps = 3 + g.n(14); l.pulses = 1 + g.n(l.steps); l.rate = g.pick([.r1_16, .r1_8, .r1_32, .r1_16t]); l.litNotes = UInt8(g.n(256)); l.octave = g.n(2)
         for p in EuclideousGatePart.allCases { let k = EuclideousGateModeKeys.of(p)
             l[keyPath: k.mode] = g.pick(parts); let a = euclideousGateAt(.abs, g.n(128)), b = euclideousGateAt(.abs, g.n(128)), c = euclideousGateAt(.rel, g.n(32)), d = euclideousGateAt(.rel, g.n(32))
-            l[keyPath: k.shortMs] = min(a, b); l[keyPath: k.longMs] = max(a, b); l[keyPath: k.shortPct] = min(c, d); l[keyPath: k.longPct] = max(c, d) }
+            l[keyPath: k.shortMs] = min(a, b); l[keyPath: k.longMs] = max(a, b); l[keyPath: k.shortPct] = min(c, d); l[keyPath: k.longPct] = max(c, d)
+            if drawOff { if g.odds(3) { l[keyPath: k.shortMs] = 0; l[keyPath: k.shortPct] = 0 }; if g.odds(3) { l[keyPath: k.velOff] = true } } }
         if g.odds(3) { l.riffGateShort = .s16; l.riffGateLong = .next; l.stackGateShort = .s32; l.stackGateLong = .s2 }
         l.riffOnRest = g.pick([.skip, .tie, .repeatLast]); l.notesRing = g.odds(4) ? true : nil; l.riffAdvanceStep = g.odds(4) ? true : nil; l.notesGaps = g.odds(4) ? true : nil; l.notesFirst = g.odds(5) ? true : nil
         l.notesWhen = UInt8(1 + g.n(3)); l.riffOutMask = g.pick([1, 1, 2, 3]); l.notesOutMask = g.pick([1, 2, 1]); l.swapDelay = UInt8(g.n(3))
@@ -343,7 +460,7 @@ final class GateModesRouterTests: XCTestCase {
         }
     }
     private func stress(allowR8: Bool = false) {
-        r8Allowed = allowR8
+        r8Allowed = allowR8; drawOff = true; defer { drawOff = false }
         for seed in 0..<60 {
             var g = Rng(0x57E5_5000 + UInt64(seed)); let h = Host(randomDoc(&g, guardOn: g.odds(2)))
             for _ in 0..<40 {

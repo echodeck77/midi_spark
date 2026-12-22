@@ -647,7 +647,7 @@ enum SnapshotBuilder {
             // VELOCITY GRID §2.3 MELODIC: the RIFF / STACK velocity walks of every MELODIC lane (DRUM lanes play DRUM/KIT through kitSnap).
             var mel = EuclideousMelVelSnap()
             for (li, l) in kitLanes.prefix(4).enumerated() where l.laneModeResolved == .melodic {
-                mel.set(li * 2, l.riffVelWalk); mel.set(li * 2 + 1, l.stackVelWalk)
+                mel.set(li * 2, l.riffVelWalk, off: l.velOff(.riff)); mel.set(li * 2 + 1, l.stackVelWalk, off: l.velOff(.stack))
             }
             out.melVelSnap = mel
             // GATE TAB §2.3: every lane's two gate walks (DRUM/KIT on a DRUM lane, RIFF/STACK on a MELODIC one).

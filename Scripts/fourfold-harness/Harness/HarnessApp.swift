@@ -570,6 +570,7 @@ extension Host {
                             ls[i].riffGateShortPct = 50; ls[i].riffGateLongPct = 400; ls[i].stackGateMode = i % 2 == 0 ? .abs : .rel; ls[i].stackGateLongMs = 3000; ls[i].drumGateLongMs = 2000; ls[i].kitGateLongMs = 2000
                             ls[i].restartRhythmBars = i == 0 ? [1, 2] : nil; ls[i].fillOn = true; ls[i].fillBars = [Bool](repeating: true, count: 8); ls[i].fillLength = 1; ls[i].fillCurve = i == 1 ? .rush : nil; ls[i].fillOrder = i == 2 ? .shuffle : nil }
                         ls[3].laneMode = .drum; ls[3].swapOn = true; ls[3].swapDelay = 1
+                        if name.contains("MUTE") || name.contains("POLY") { for i in 0..<4 { ls[i].riffGateShortPct = i % 2 == 0 ? 0 : 50; ls[i].stackVelOff = i < 2; ls[i].drumVelOff = true; ls[i].kitGateShortMs = 0 }; d.velocityLevels = [4, 1, 3, 1, 2, 4, 1, 3] }   // …with OFF: the withheld notes, the predicted repeats that skip them
                         d.euclideousLines = ls; d.gateGrid = [1, 4, 2, 3, 4, 1, 4, 2]
                     }
                 }
