@@ -14956,3 +14956,12 @@ The velocity band drag and double-tap now know OFF (§3.6, §3.7); with no OFF s
 **Proven.** Full suite: 3,470 passed and one failed — `EffectiveParamsTests.testEveryStoredEuclidLineFieldSurvivesAnEncodeDecodeRoundTrip`, a tripwire that demands each new
 field be added to its list. **Paul approved that one additive edit (2026-12-22)**, an exception to ferry §6.26 beyond new-lane defaults; the class and the new model tests then
 pass (74). Golden: empty diff, 64 documents, hash 89f6bced08314779; all event lists identical. The as-saved pins match.
+
+## 2026-12-22 — GATE ABS | REL AND OFF, step 5: lengths and endings (branch `feature/gate-modes`, NOT on main)
+
+Parts in ABS or REL play their own lengths and ring over later notes; AS SAVED parts run the built path. In the engine: ABS and REL notes live in slots 256…511 of the voice table and end AFTER a buffer's strikes are decided
+(`drainModeVoices`), so a repeat can take the pitch over (`takePitch`); one pure forward scan gives each part its own gap (`euclideousPartGap` over `EuclideousDueScan`: resets, ties, WHEN / FIRST, SWAP, a fill's own slots with
+SPEED, RUSH, ORDER, BREAK and HITS); `predictRepeat` applies SAME-NOTE GAP by pitch (Addendum A.1). Findings, measurements, limits and readings: `Docs/gate-relative-findings.md`, "Step 5".
+
+**Proven.** Full suite 3,497 passed, 0 failed. Golden, all event lists and golden-keep identical. `--alloc` Release: 108 documents, 0 allocations (three new GATE MODES documents). The as-saved pins match.
+**Found, not fixed:** R8, a second hanging note in released behaviour (a DRUM lane's deferred RATCH strike as the lane turns MELODIC). **Not proven:** anything by ear or on a device.

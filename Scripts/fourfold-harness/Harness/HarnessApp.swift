@@ -539,7 +539,7 @@ extension Host {
         timer?.invalidate()
         guard AllocWatch.install() else { fputs("ALLOC UNAVAILABLE: no malloc_logger symbol in this process\n", stderr); exit(2) }
         // the factory presets all read the KEY source, so the other note sources (CHORDS, MIDI IN with the held chord, MIDI IN + HOLD, + LATCH) are audited on the default document too
-        let sourceRuns = ["(default) SCENES", "(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY",
+        let sourceRuns = ["(default) GATE MODES MIDI IN", "(default) GATE MODES EMITTER RATCHETS OUTPUT MUTE", "(default) GATE MODES POLY", "(default) SCENES", "(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY",
                           "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL", "(default) FILL TWO", "(default) DRUM FILL TWO"]
         var names = ["(default)"]; names += au.factoryPresetNames(); names += sourceRuns
         var totalAllocs = 0, totalFrees = 0, dirty = 0
@@ -561,6 +561,16 @@ extension Host {
                             for i in 0..<4 where v.euclideousLines?.indices.contains(i) == true { v.euclideousLines![i].poolSrcMask = i % 2 == 0 ? 0b00010 : 0b10000 }
                             bank[k] = FourfoldSceneFields(document: v) }
                         d.fourfoldScenes = bank
+                    }
+                }
+                if name.contains("GATE MODES") {   // GATE ABS | REL AND OFF (2026-12-22): every part in ABS or REL, long enough to ring — the due scan with ties, resets, FILL ×2 / RUSH / SHUFFLE, the repeat prediction, the upper voice table and its deferred drain; lane 4 a DRUM lane
+                    au.editDocument { d in
+                        d.stampNewSessionGates(); var ls = d.euclideousLinesResolved
+                        for i in 0..<4 { ls[i].riffOn = true; ls[i].riffOnRest = [.tie, .repeatLast, .skip, .skip][i]; ls[i].notesOn = true; ls[i].litNotes = 0b0001_0101; ls[i].notesGaps = i == 1; ls[i].notesFirst = i == 2
+                            ls[i].riffGateShortPct = 50; ls[i].riffGateLongPct = 400; ls[i].stackGateMode = i % 2 == 0 ? .abs : .rel; ls[i].stackGateLongMs = 3000; ls[i].drumGateLongMs = 2000; ls[i].kitGateLongMs = 2000
+                            ls[i].restartRhythmBars = i == 0 ? [1, 2] : nil; ls[i].fillOn = true; ls[i].fillBars = [Bool](repeating: true, count: 8); ls[i].fillLength = 1; ls[i].fillCurve = i == 1 ? .rush : nil; ls[i].fillOrder = i == 2 ? .shuffle : nil }
+                        ls[3].laneMode = .drum; ls[3].swapOn = true; ls[3].swapDelay = 1
+                        d.euclideousLines = ls; d.gateGrid = [1, 4, 2, 3, 4, 1, 4, 2]
                     }
                 }
                 if name.contains("CHORDS") { au.editDocument { $0.euclideousNoteSource = .chords } }

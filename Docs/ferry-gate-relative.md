@@ -183,3 +183,7 @@ Yes, carry on with step 3 on feature/gate-modes. The 2.5 limit is accepted: don'
 5. Record these decisions, and my answers on SAME-NOTE GAP and ALT GATE, in Docs/ferry-gate-relative.md on the branch.
 
 (The 2.5 limit, from Docs/gate-relative-findings.md C1: when the OLD note is from an AS SAVED part and its own note-off falls later in the same render buffer than a new ABS or REL note-on of the same pitch, channel and output, the old note's off was already sent and cuts the new note. Paul's answers on SAME-NOTE GAP and ALT GATE are Addendum A above.)
+
+ADDENDUM C (Paul, 2026-12-22, in the Claude Code session, after the step 5 measurements)
+
+The remaining 2.5 limit is accepted as measured: none in the ordinary set-ups at any buffer size; 4 to 7 % of the new notes at a 1024 buffer when an old lane on the same output and pitch ends a few milliseconds late. AS SAVED sending is not changed and new notes are not delayed to avoid it.

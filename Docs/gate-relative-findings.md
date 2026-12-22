@@ -373,3 +373,49 @@ the note starts on the ×1 lane before it) — G there runs to the lane's next �
 - **The average gap** uses the pattern the lane plays: COPY / FILL and EUCLID FROM, a custom pattern and a DRUM lane's RATE pad are included.
 - **A new session stamps all four parts of all four lanes**, so its DRUM and KIT parts are ABS when the session is switched to DRUM.
 - **A tie between two slider steps goes up.**
+
+---
+
+# Step 5 — lengths and endings (2026-12-22)
+
+## How often the 2.5 limit happens (Addendum B.2)
+
+One AS SAVED lane (E(5,8)) and one REL lane (E(7,16), 50 and 100) on one output, channel and pool, 64 bars, SAME-NOTE GAP on, at 93, 120, 123 and 141 BPM. A new note counts as cut when its key goes silent more than
+2 samples before both its own length and its key's next strike (`testHowOftenThe25LimitHappens`).
+
+| Old lane | 64 frames | 256 | 1024 |
+|---|---|---|---|
+| NEXT (the default) | 0 of 488 | 0 | 0 |
+| 1/16 stops, on the grid | 0 of 488 | 0 | 0 |
+| 1/16. stops, 27 % of a step late | 0 of 448 | 0 | 0 |
+| **Aimed at the limit:** 1/16 stops, 5 % of a step late (4 to 8 ms) | 0 of 448 | 0 | **19 to 32 of 448 (4 to 7 %)** |
+
+The worst cut took 475 ms off a note. On the grid it first measured 10 of 488 (120 BPM, 64 frames): an old off meant for the very instant a new note starts rounded one sample after it. The ABS / REL note now starts
+at that off (at most 2 samples later); what the AS SAVED part sends is unchanged.
+
+## The lane-gap fallback, worked through (Addendum B.3)
+
+- **ANSWER.** Lane 2 hits every 1/16 (125 ms at 120 BPM) and AVOIDs lane 1, which hits every other 1/16. Lane 2 sounds every 250 ms. Its gap is 125 ms, to its own next PATTERN hit, though AVOID silences that hit: at
+  REL 100 % a note lasts 125 ms and leaves 125 ms of silence. It does not stretch over the avoided hit (as for CHANCE and mutes, §2.3).
+- **Ribbon hold.** E(5,8) at 1/16, a finger on riff column 5: every hit plays that column, at gaps of 2, 1, 2, 1, 2 steps. At REL 100 % each note ends at the next hit. TIE rests are not looked for under the finger.
+- **A held drum pad** plays every step whatever the pattern: its gap is one step, so REL 50 % is half a step.
+
+## R8 — a second hanging note in RELEASED behaviour (found by the stress run; logged, NOT fixed)
+
+A DRUM lane with the RATCH tab on: a deferred ratchet strike sounds in the same buffer in which the lane turns MELODIC (the DRUM | MELODIC switch, or a scene). The mode change ends the lane's notes stamped at the buffer's
+START (`cutLaneVoices(li, atSample: windowStart)`), so the strike's off is stamped before its on and the drum hangs until that note plays again or the transport stops. `testR8AnOffStampedBeforeItsOn`. ABS and REL notes never
+end before they begin, so they cannot.
+
+## Readings and limits (mine, for Paul to check)
+
+- **POLY riff**: the text gives no rule. A note keeps its drawn LENGTH, then the row's share of the gap after it (a tie's rule).
+- **RUN** keeps its slot (the shorter of the row's length and the slot). **Pad REPEAT**: each strike is one of a run, min(P, 100) % of the division or the row's time.
+- **Two lanes on one key at one instant**: onsets can round a sample apart; within 2 samples they are one instant and the later lane's length holds, so the result does not depend on the buffer.
+- **A repeat known only across a chord change** (CHORDS on), in a fill that moves ranks, under a mask, ANSWER, STRUM or RUN, or on a held pad has no early gap; it ends at the same sample (Addendum A.1's "can't be known").
+- **Ratchet strikes** follow §2.7 exactly: at REL 100 % one strike ends at the next one's sample, with no guard gap.
+- **MONO**: there is no mono output in Fourfold; "MONO ends the last note" was the GATE TAB rule itself, which ABS and REL replace. Overlap stands.
+- **The held-note limit**: 256 slots for ABS and REL notes beside the built 256 for AS SAVED ones. A note takes two slots per output (its own and ALL), so all eight parts hold 16 notes each on one output; a part sent to
+  all four outputs uses eight per note. Full: the oldest ABS or REL note ends.
+- **At a one-sample boundary**: an earlier strike of another lane decided after a later one on the same key ends one sample before it.
+- **What strikes is unchanged**: 40 random documents struck exactly the same notes with every part in ABS or REL as AS SAVED, at 64, 256 and 1024 frames. In the BUILT engine half of those documents already strike
+  differently at different buffer sizes; where strikes agree, note ends agree to one sample (20,880 compared).

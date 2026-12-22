@@ -94,7 +94,9 @@ final class Router {
                                      // Euclideous's own row never registers as a hold-adopting cell for that mechanism.
                                      // allNotesOff still closes it on every transport/scene edge (unconditional, as always).
     }
-    private var voices = [Voice](repeating: Voice(), count: 256)   // (128 until the card backs: one strike on a part routed to all four outputs is 8 voices, and four busy lanes filled the table — ENGINE REVIEW 2026-10-28)
+    /// GATE ABS | REL AND OFF §2.7: slots 0…255 are the built table (AS SAVED strikes, every other row); 256…511 hold only the notes of ABS and REL parts, so an old session meets the built limit and slot order.
+    private static let voiceModeBase = 256
+    private var voices = [Voice](repeating: Voice(), count: 512)   // (128 until the card backs: one strike on a part routed to all four outputs is 8 voices, and four busy lanes filled the table — ENGINE REVIEW 2026-10-28)
 
     // LANE SOLO (2026-10-21): which Euclideous lane struck a voice / an echo tail (−1 = none, every other row). `euclideousStrikeLane` is set for the duration of one lane's `runEuclidLine` and, per tail, while the
     // echo ring drains, and stamped by `openVoice` / `pushEchoTail` — so a solo that silences a lane can end exactly ITS sounding notes and pending repeats at once (`cutSoloSilencedLanes`).
@@ -514,6 +516,14 @@ final class Router {
     @inline(__always) private func euclideousGateLenBeats(lane x: Int, second: Bool, beat: Double, beatsPerBar bpb: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> Double {
         guard x >= 0, x < 4 else { return 0.25 }
         let i = x * 2 + (second ? 1 : 0), g = euclideousGate
+        let level = euclideousGateLevel(lane: x, second: second, beat: beat, beatsPerBar: bpb, allChain: allChain, grid: grid)
+        let S = g.shortBeats[i] < 0 ? bpb : g.shortBeats[i], L = g.longBeats[i] < 0 ? bpb : g.longBeats[i]
+        return euclideousGateLengthBeatsRaw(level: level, flip: g.flip[i], shortBeats: S, longBeats: L, barBeats: bpb)
+    }
+    /// The session gate grid's level (1…4) under the part's gate walk at `beat` — AS SAVED, ABS and REL alike.
+    @inline(__always) private func euclideousGateLevel(lane x: Int, second: Bool, beat: Double, beatsPerBar bpb: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> Int {
+        guard x >= 0, x < 4 else { return 1 }
+        let i = x * 2 + (second ? 1 : 0), g = euclideousGate
         let drum = euclideousKit.kitOn(x)   // D2: a DRUM lane's rows follow their own chain (DRUM → RHYTHM, KIT → KIT); a MELODIC lane anchors on ALL only
         var anchor = euclideousAllAnchor(beat: beat, barBeats: bpb, chain: allChain, start: sceneStartNow)
         if drum { anchor = max(anchor, second ? walkOriginKitBeat[x] : walkOriginRhythmBeat[x]) }
@@ -521,9 +531,68 @@ final class Router {
         let k = euclideousVelWalkOrdinal(every: g.every[i], positionSixteenths: pos16, beatsPerBar: bpb, stepSixteenths: velWalkStepBeats * 4,
                                          hitOrdinal: (drum && !second) ? velWalkHitOrdRhythm : velWalkHitOrd)
         let c = euclideousVelWalkColumn(ordinal: k, direction: g.dir[i], length: max(1, min(8, g.len[i])), shift: g.shift[i], stride: max(1, g.stride[i]))
-        let level = (c >= 0 && c < 8) ? Int(grid[c]) : 1
-        let S = g.shortBeats[i] < 0 ? bpb : g.shortBeats[i], L = g.longBeats[i] < 0 ? bpb : g.longBeats[i]
-        return euclideousGateLengthBeatsRaw(level: level, flip: g.flip[i], shortBeats: S, longBeats: L, barBeats: bpb)
+        return (c >= 0 && c < 8) ? Int(grid[c]) : 1
+    }
+    // GATE ABS | REL AND OFF (2026-12-22). A strike whose part is in ABS or REL sets `euclideousStrikeMode` for the voices it opens; nothing below runs while no such note sounds.
+    private var euclideousStrikeMode = false
+    private var modeVoicesActive = 0
+    private var openVoiceKeepOff: Int64 = -1
+    /// Per key: when its last AS SAVED off goes out. Such an off is sent before the buffer's strikes are decided (R1), so one meant for the very instant an ABS or REL note starts can round a sample or two AFTER it and
+    /// silence it. Then the new note starts at that off instead. What the AS SAVED part sends is untouched. (An off further inside the new note still cuts it: the accepted 2.5 limit.)
+    private var savedOffAt = [Int64](repeating: .min, count: FourfoldPorts.cableCount * 16 * 128)
+    private var openVoiceLater: Int64 = .max     // §2.5: the note just opened starts BEFORE one of the same key that is already on the wire (another lane, struck earlier in this buffer): it must end by then
+    /// Addendum A.1: each part's (lane·2 + part) next SOUNDING note as last predicted: its pitches (128 bits), when it strikes, where a held copy must end (the guard's gap before it), its outputs. A value; cleared at every flush.
+    private struct ModeRepeat { var lo: UInt64 = 0, hi: UInt64 = 0, at: Int64 = 0, end: Int64 = 0, outs: UInt8 = 0
+        @inline(__always) func has(_ n: UInt8) -> Bool { n < 64 ? (lo >> UInt64(n)) & 1 != 0 : (hi >> UInt64(n - 64)) & 1 != 0 }
+        mutating func add(_ n: UInt8) { if n < 64 { lo |= UInt64(1) << UInt64(n) } else { hi |= UInt64(1) << UInt64(n & 63) } } }
+    private var modeRepeats = [ModeRepeat](repeating: ModeRepeat(), count: 8)
+    private var modeMinSamples: Int64 = 0        // MIN NOTE at this window's tempo
+    private var euclideousFillRegionNow: EuclideousFillRegion? = nil   // the region of the slot in flight (nil on a ×1 step) — the due scan starts from it
+    @inline(__always) private func partHasMode(_ i: Int) -> Bool { i >= 0 && i < 8 && (euclideousGate.modeParts >> UInt8(i)) & 1 != 0 }
+    /// The off a note of part `bus` may have: its own, or the guard's gap before the same pitch strikes again from this part (never under MIN NOTE — then it ends at that strike, §2.5).
+    @inline(__always) private func modeRepeatEnd(bus: Int, cable: UInt8, note: UInt8, on: Int64, off: Int64) -> Int64 {
+        let r = modeRepeats[bus & 7]
+        guard r.at > on, off > r.end, r.has(note), cable == 0 ? r.outs != 0 : (r.outs >> (cable - 1)) & 1 != 0, r.end - on >= modeMinSamples else { return off }
+        return r.end
+    }
+    private func setModeRepeat(bus: Int, _ r: ModeRepeat) {
+        modeRepeats[bus & 7] = r
+        guard modeVoicesActive > 0, r.at > 0 else { return }
+        for i in Router.voiceModeBase..<voices.count where voices[i].active && Int(voices[i].bus) == bus { voices[i].offSample = modeRepeatEnd(bus: bus, cable: voices[i].cable, note: voices[i].note, on: voices[i].onSample, off: voices[i].offSample) }
+    }
+    private func clearModeRepeats() { for i in modeRepeats.indices { modeRepeats[i] = ModeRepeat() } }
+    /// §2.5 the pitch changes hands: every held note on this key ends at `t` and its own end is dropped, when it or the new note is an ABS or REL part's. Two AS SAVED notes never come here.
+    /// Two parts striking one key at the same instant can round a sample apart, and which way depends on the buffer; within 2 samples they are ONE instant: the new note starts with the other, and the
+    /// later part's length (lane, then stack / kit) holds, whichever came first. Returns the onset to use; `openVoiceKeepOff` ≥ 0 is the length to keep.
+    private func takePitch(cable: UInt8, chan: UInt8, note: UInt8, bus: UInt8, at t0: Int64, out: MIDIEmitter?) -> Int64 {
+        let from = euclideousStrikeMode ? 0 : Router.voiceModeBase
+        var t = t0
+        for i in from..<voices.count where voices[i].active && voices[i].note == note && voices[i].cable == cable && voices[i].chan == chan && !voices[i].silent && voices[i].onSample > t0 && voices[i].onSample <= t0 + 2 { t = max(t, voices[i].onSample) }
+        for i in from..<voices.count where voices[i].active && voices[i].note == note && voices[i].cable == cable && voices[i].chan == chan && !voices[i].silent {
+            guard voices[i].onSample <= t else { openVoiceLater = min(openVoiceLater, voices[i].onSample); continue }
+            if t - voices[i].onSample <= 2, voices[i].bus > bus, voices[i].offSample != .max { openVoiceKeepOff = max(openVoiceKeepOff, voices[i].offSample) }
+            closeVoice(i, atSample: min(voices[i].offSample, t), out: out)
+        }
+        return t
+    }
+    /// The ABS and REL notes due in this window end here, once every strike of the window is decided (`drainDue` leaves them), so a repeat struck in the same window still finds them open.
+    private func drainModeVoices(windowStart: Int64, windowEnd: Int64, out: MIDIEmitter?) {
+        guard modeVoicesActive > 0 else { return }
+        for i in Router.voiceModeBase..<voices.count where voices[i].active && voices[i].offSample <= windowEnd { closeVoice(i, atSample: max(voices[i].offSample, windowStart), out: out) }
+    }
+    /// A slot for an ABS or REL note; when all are taken the oldest of them ends now (§2.7).
+    private func modeVoiceSlot(at t: Int64, out: MIDIEmitter?) -> Int {
+        var oldest = Router.voiceModeBase
+        for i in Router.voiceModeBase..<voices.count { if !voices[i].active { return i }; if voices[i].onSample < voices[oldest].onSample { oldest = i } }
+        closeVoice(oldest, atSample: min(voices[oldest].offSample, max(t, voices[oldest].onSample)), out: out)
+        return oldest
+    }
+    /// §2.1 the part's row value this hit, in the mode's unit (ms or %).
+    @inline(__always) private func euclideousGateModeValue(lane x: Int, second: Bool, beat: Double, beatsPerBar bpb: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> Double {
+        let i = x * 2 + (second ? 1 : 0)
+        guard partHasMode(i) else { return 0 }
+        return euclideousGateModeLength(euclideousGate.modeRaw[i] == 1 ? .abs : .rel, level: euclideousGateLevel(lane: x, second: second, beat: beat, beatsPerBar: bpb, allChain: allChain, grid: grid),
+                                        flip: euclideousGate.flip[i], short: euclideousGate.modeShort[i], long: euclideousGate.modeLong[i])
     }
     /// GATE TAB §2.4: before part `bus` of lane `lane` sends a note-on at `t`, every PLAIN note it still holds ends at `t` (a chord sibling struck at `t` itself is not touched).
     private func euclideousEndPartHolds(bus: Int, lane: Int, at t: Int64, out: MIDIEmitter?) {
@@ -1760,6 +1829,7 @@ final class Router {
 
     private func performReset() {
         for i in voices.indices { voices[i].active = false; voices[i].offSample = .max; voices[i].silent = false }
+        modeVoicesActive = 0; clearModeRepeats()
         for i in refcount.indices { refcount[i] = 0 }
         for i in euclideousHeldRiffPitch.indices { euclideousHeldRiffPitch[i] = -1 }
         distinctSounding = 0
@@ -1901,7 +1971,12 @@ final class Router {
         // ghosts), but ROW-8 BROADCAST-ALL-16 CAN exceed it (a chord × up to 20 voices/note) → some notes
         // drop silently — the note-hungry all-16 fan is the one path that trips this cap. (corrected 2026-08-27)
         var slot = -1
-        for i in voices.indices where !voices[i].active { slot = i; break }
+        openVoiceLater = .max; openVoiceKeepOff = -1
+        var onSample = onSample, offSample = offSample
+        if !silent, euclideousStrikeMode { let o = savedOffAt[rcIndex(cable, chan, note)]; if o > onSample, o <= onSample + 2 { onSample = o; offSample = max(offSample, o) } }
+        if !silent, euclideousStrikeMode || modeVoicesActive > 0 { onSample = takePitch(cable: cable, chan: chan, note: note, bus: bus, at: onSample, out: out); if openVoiceKeepOff >= 0 { offSample = max(onSample, openVoiceKeepOff) } }   // GATE ABS | REL AND OFF §2.5
+        if euclideousStrikeMode { slot = modeVoiceSlot(at: onSample, out: out) }
+        else { for i in 0..<Router.voiceModeBase where !voices[i].active { slot = i; break } }
         guard slot >= 0 else { floodDropped &+= 1; return -1 }   // a refused strike is COUNTED (HEALTH shows it) — it used to vanish silently
 
         // §6a CLAIM: a SILENT voice (a muted claimant's reservation) is tracked for exclusivity only —
@@ -1937,6 +2012,7 @@ final class Router {
         }
 
         voices[slot].active = true
+        if slot >= Router.voiceModeBase { modeVoicesActive += 1 }
         voices[slot].note = note
         voices[slot].chan = chan
         voices[slot].cable = cable
@@ -2075,9 +2151,12 @@ final class Router {
         for i in voices.indices where voices[i].active && voices[i].bus == bus { closeVoice(i, atSample: time, out: out) }
     }
 
-    private func closeVoice(_ i: Int, atSample timeIn: Int64, out: MIDIEmitter?) {
+    /// `cut` (GATE ABS | REL AND OFF §2.5): the note ends before a later one of the same key that is already on the wire — its off goes out though that one still counts.
+    private func closeVoice(_ i: Int, atSample timeIn: Int64, out: MIDIEmitter?, cut: Bool = false) {
         guard voices[i].active else { return }
-        let time = timeIn
+        if i >= Router.voiceModeBase { modeVoicesActive -= 1 }
+        // An ABS or REL note never ends before it began: a sweep that ends the lane's notes at the window's start can meet one struck later in the window (R8 — AS SAVED notes keep the built stamp). An immediate flush stays immediate.
+        let time = i >= Router.voiceModeBase && timeIn >= 0 ? max(timeIn, voices[i].onSample) : timeIn
         let cable = voices[i].cable, chan = voices[i].chan, note = voices[i].note
         let wasSilent = voices[i].silent, rollOpenEnded = voices[i].rollOpenEnded
         let plannedOff = voices[i].offSample, startedAt = voices[i].onSample, ofPart = voices[i].bus, wasLegato = voices[i].euclideousLegato, startBeat = voices[i].rollOnBeat, startRank = voices[i].rollRank
@@ -2098,14 +2177,15 @@ final class Router {
             // §7 clause 2: the wire note-off fires ONLY when the last instance releases. Clause 3:
             // no restoration strike — a surviving instance is simply never re-struck.
             out?.emit(sampleTime: time, cable: cable, 0x80 | chan, note, 0)
-        }
+            if i < Router.voiceModeBase, euclideousGate.modeParts != 0 { savedOffAt[idx] = time }
+        } else if cut { out?.emit(sampleTime: time, cable: cable, 0x80 | chan, note, 0) }
     }
 
     /// Emit any scheduled gate-off that has come due this window (drained every render → no stuck
     /// note when a voice's off falls beyond the window it was opened in).
     private func drainDue(windowStart: Int64, windowEnd: Int64,
                           out: MIDIEmitter?) {
-        for i in voices.indices where voices[i].active && voices[i].offSample <= windowEnd {
+        for i in 0..<Router.voiceModeBase where voices[i].active && voices[i].offSample <= windowEnd {   // ABS and REL notes wait for `drainModeVoices`
             closeVoice(i, atSample: max(voices[i].offSample, windowStart), out: out)
         }
     }
@@ -2114,6 +2194,7 @@ final class Router {
     /// PERSIST by default (a live monitor survives transport/latch/scene edges — reconcileBypass owns their
     /// lifecycle); only a hard PANIC passes `includeBypass: true` to flush them too.
     func allNotesOff(atSample time: Int64, out: MIDIEmitter?, includeBypass: Bool = false) {
+        clearModeRepeats()
         for i in voices.indices where voices[i].active && (includeBypass || voices[i].bypassRecv < 0) {
             closeVoice(i, atSample: time, out: out)
         }
@@ -2355,14 +2436,19 @@ final class Router {
                 if bSample > onSample, bSample < effOff { effOff = bSample }
             }
         }
+        let mode = euclideous && partHasMode(bus)   // GATE ABS | REL AND OFF: this part's notes live in the upper half of the table and end after the window's strikes
+        if mode { effOff = modeRepeatEnd(bus: bus, cable: UInt8(o + 1), note: note, on: onSample, off: effOff) }
+        euclideousStrikeMode = mode; defer { euclideousStrikeMode = false }
         let own = openVoice(note: note, chan: ch, cable: UInt8(o + 1), bus: UInt8(bus),
                             onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato)
         if own >= 0 { onVoiceOpened(own); rollStruckOuts |= UInt8(1) << UInt8(o); voices[own].rollOnBeat = rollBeat(onSample); voices[own].rollRank = euclideousStrikeRank; voices[own].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato; voices[own].rollOpenEnded = offSample == .max && effOff != .max }
-        if own >= 0 && effOff <= windowEnd { closeVoice(own, atSample: effOff, out: out) }
+        if own >= 0, openVoiceLater != .max { closeVoice(own, atSample: max(voices[own].onSample, min(voices[own].offSample, openVoiceLater - 1)), out: out, cut: true) }
+        else if own >= 0 && voices[own].offSample <= windowEnd && !mode { closeVoice(own, atSample: voices[own].offSample, out: out) }
         let all = openVoice(note: note, chan: ch, cable: 0, bus: UInt8(bus),
                             onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato)
         if all >= 0 { onVoiceOpened(all); voices[all].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato }
-        if all >= 0 && effOff <= windowEnd { closeVoice(all, atSample: effOff, out: out) }
+        if all >= 0, openVoiceLater != .max { closeVoice(all, atSample: max(voices[all].onSample, min(voices[all].offSample, openVoiceLater - 1)), out: out, cut: true) }
+        else if all >= 0 && voices[all].offSample <= windowEnd && !mode { closeVoice(all, atSample: voices[all].offSample, out: out) }
         return Int(ch)
     }
 
@@ -2551,7 +2637,7 @@ final class Router {
                                out: MIDIEmitter?, diag: inout KernelDiag) {
         defer { euclideousStrikeEndsPart = true }
         if !echoPrevMEnd.isNaN && abs(mStart - echoPrevMEnd) > S {   // seek/loop/tempo jump → drop tails
-            clearEchoTails()
+            clearEchoTails(); clearModeRepeats()
             resetEmitterRatchetOrigin()   // EMITTER RATCHET §2.5: a jump while the transport runs (a host loop, free-run handing the clock back) puts every lane back on a new beat with no transport edge — the count restarts with them, so a loop repeats
         }
         // WINDOW CONTIGUITY (FX TAB ferry, 2026-10-18): the previous window's `mEnd` and this window's `mStart` are the same instant, but a host's `beatPos` for the
@@ -2740,6 +2826,7 @@ final class Router {
                 if key == lastTick[dedupSlot] { continue }
                 lastTick[dedupSlot] = key
                 euclideousFillStepScaleNow = slotLen / sub   // §2.4: 1/m in a STEADY region, RUSH's per-slot ratio, 1 on a ×1 segment — the body's gate + ratchet spacing read it
+                euclideousFillRegionNow = run.active ? region : nil   // GATE ABS | REL AND OFF: the due scan starts from this slot
                 if run.active {   // §2.4/§2.5/§2.6: the RANKS climb + ROLL count + SWELL factor for this time-slot (s = k − j0); the body reads them at rank→pitch, at the ratchet nRep and in strikeChord
                     let s = Int(k - j0)
                     euclideousFillRankOffsetNow = euclideousFillRankOffset(ranks: region?.ranks ?? 0, slot: s, count: N, shape: region?.shape ?? .climb)   // §2.4 SHAPE (CLIMB = the old formula ⇒ byte-identical)
@@ -2941,6 +3028,7 @@ final class Router {
         // ---- drain scheduled gate-offs that have come due (survive across renders → no stuck note
         //      when a voice's off falls beyond its opening window). Runs regardless of transport. ----
         drainDue(windowStart: windowStart, windowEnd: windowEnd, out: out)
+        defer { drainModeVoices(windowStart: windowStart, windowEnd: windowEnd, out: out) }   // GATE ABS | REL AND OFF §2.5: on every way out of this window
         // LANE SOLO (2026-10-21): the UI's live solo word, and — BEFORE the echo ring drains and any lane strikes — the solo-silenced lanes' sounding notes end now (the live word if the page has spoken, else the snapshot's mask
         // as the last Euclideous sweep saw it). The sweep inside the Euclideous row repeats this with the authoritative mask, so the snapshot-only path (no UI) is covered too.
         soloLiveWord = euclideousSoloLive
@@ -4213,8 +4301,11 @@ final class Router {
                     while d < mWinEnd - 1e-9, guardN < 4096 {
                         guardN += 1
                         // GATE TAB §2.5 (decision 6): a REPEAT strike lasts the shorter of the DRUM gate length and the time to the next strike, never under MIN NOTE (built: 90 % of the division)
-                        let repLen = max(euclideousMinNoteBeats(ms: p.euclideousMinNoteMs, tempo: tempo), min(div, euclideousGateLenBeats(lane: lineIndex, second: false, beat: d, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid)))
-                        euclideousStrikeEndsOnNext = true
+                        let mode = partHasMode(lineIndex * 2)
+                        let repLen = mode ? max(euclideousMinNoteBeats(ms: p.euclideousMinNoteMs, tempo: tempo), euclideousGateModeStrikeBeats(abs: euclideousGate.modeRaw[lineIndex * 2] == 1,   // GATE ABS | REL AND OFF: one strike of a run
+                                                                                    value: euclideousGateModeValue(lane: lineIndex, second: false, beat: d, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid), tempo: tempo, whole: 0, start: 0, slot: div, last: false))
+                            : max(euclideousMinNoteBeats(ms: p.euclideousMinNoteMs, tempo: tempo), min(div, euclideousGateLenBeats(lane: lineIndex, second: false, beat: d, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid)))
+                        euclideousStrikeEndsOnNext = !mode
                         euclideousStrikeHitBeat = d   // STRIP OUTPUT: each pad-repeat strike is its own hit
                         strikeChord(tau: d, velScale: 1.0, gateBeats: repLen, octave: 0, explicitNote: euclideousDrumRepeatNote[lineIndex],
                                     rank: euclideousDrumRepeatRank[lineIndex], explicitVel: euclideousDrumRepeatVel[lineIndex], busOverride: rbus)
@@ -4401,6 +4492,177 @@ final class Router {
                                                                  muteAudible: euclideousLaneAudible(beat: mTickBeat, cells16: muteCells, unitBeats: muteUnitBeats), enabled: true,
                                                                  partMask: isEuclideousRow ? partSoloMaskNow(snapshot: p.partSoloMask) : 0)   // PER-PART SOLO: the lane is silent only when NEITHER part may sound
                     // DRUM COUNT (ferry 2026-12-02, §2.3): a second drum targeted at THIS tick sounds even when the tick is a REST (a MISSES source, or a delayed hit landing on a rest), so the per-hit block must run for it too. `secondActive` is drum-only (set in the DRUM COUNT block above) ⇒ a melodic lane's gate is `isHit` exactly ⇒ byte-identical. The MAIN drum inside stays `isHit`-only (the DRUM PRODUCE block); the riff/notes gathers are `!kitLane`-skipped, and the closed-form counters have no per-tick side effect.
+                    // ---- GATE ABS | REL AND OFF §2.3 and Addendum A.1 — an ABS or REL part's own gap, and the pitches its next sounding note will strike. Never called for an AS SAVED part.
+                    let riffMode = isEuclideousRow && lineIndex < 4 && partHasMode(lineIndex * 2), stackMode = isEuclideousRow && lineIndex < 4 && partHasMode(lineIndex * 2 + 1)
+                    let modeRanks = riffMode || stackMode ? p.euclideousLiveGrid.ranksResolved : []
+                    let modePoly = isEuclideousRow && p.polyRiff.on
+                    // Where a part's steps can't be known ahead — the riff is another lane's (RIFF SOURCE, SHADOW, ECHO, MIRROR), or a ribbon hold / LOOP / CONTINUE moves it — its gap is the lane's next hit.
+                    func modeSteered() -> Bool {
+                        if kitLane { return false }
+                        if euclideousRiffSrc[lineIndex] >= 0 || euclideousRiffWalkOffset[lineIndex] != 0 { return true }
+                        if listenPitch == .shadow || listenPitch == .echo || listenPitch == .mirror, listenSource >= 0, listenSource < 4, listenSource != lineIndex { return true }
+                        return loopLoNow != 0 || scrubRiffColNow != 0 || scrubRiffRankNow != 0 || scrubStackRankNow != 0
+                    }
+                    func modeWalk() -> EuclideousNotesWalk {
+                        EuclideousNotesWalk(n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats, advanceStep: riffAdvanceStep, riffDir: riffDir, stride: riffStride, length: riffLength, rotate: riffRotate,
+                                            seed: UInt64(bitPattern: Int64(riffDirSeed)), every: riffAdvanceEvery, columns: modePoly ? EuclideousPolyMetrics.columns : 8)
+                    }
+                    func modeScan() -> EuclideousDueScan {
+                        EuclideousDueScan(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats, timing: hitTiming, tick: tick,
+                                          fill: fillPlan, region: euclideousFillRegionNow, slot: euclideousFillSlotNow, shuffle: euclideousFillRegionNow?.order == .shuffle ? euclideousFillShufBuf : nil)
+                    }
+                    func modeTrigger(_ ord: Int64) -> EuclideousPolyTrigger { euclideousPolyTrigger(riffDir: riffDir, length: riffLength, stride: riffStride, every: riffAdvanceEvery, ordinal: ord) }
+                    func modeRankAt(_ column: Int, _ ord: Int64, _ beat: Double) -> Int {
+                        if modePoly { return p.polyRiff.topTriggerRank(column, modeTrigger(ord)) }
+                        return euclideousLooperEffectiveRank(column: column, beat: beat, liveGrid: modeRanks, active: p.euclideousLooperActive, startBeat: p.euclideousLooperStartBeat,
+                                                             passes: p.euclideousLooperPasses, startRanks: p.euclideousLooperStartRanks, events: p.euclideousLooperEvents, beatsPerBar: beatsPerBar)
+                    }
+                    func modeRule(second: Bool) -> EuclideousDueRule {
+                        var r = EuclideousDueRule()
+                        if kitLane {
+                            r.part = second ? .kit : .drum
+                            r.landIsKit = euclideousKit.fillLandIsKit(lineIndex)
+                            if euclideousKit.swapActiveLane(lineIndex), euclideousKit.drumPoolLitOf(lineIndex).contains(true) {
+                                let pk = euclideousKit.swapPasses(lineIndex), mr = euclideousKit.swapMisses(lineIndex)
+                                r.swapOn = true; r.swapLayer = euclideousKit.swapLayer[lineIndex]; r.swapDelay = euclideousKit.swapDelay(lineIndex)
+                                r.swap = EuclideousDrumPickShape(count: euclideousKit.swapCountOf(lineIndex), first: pk.first, mid: pk.mid, last: pk.last, missInner: mr.inner, missOuter: mr.outer, mask: euclideousKit.swapMask[lineIndex], of: euclideousKit.swapOf[lineIndex])
+                            }
+                        } else if !modeSteered() {
+                            r.part = second ? .stack : .riff
+                            r.tie = riffOn && !modePoly && riffOnRest == .tie
+                            r.when = notesWhen; r.gapOn = notesGaps; r.firstOn = notesFirst
+                        }
+                        return r
+                    }
+                    func modeGap(second: Bool, holdHits: Int = 0, holdSteps: Int = 0) -> (tied: Double, gap: Double) {
+                        if kitLane, euclideousDrumHoldOf(lineIndex).selector >= 0 { return (0, sub * euclideousFillStepScaleNow) }   // a held pad plays every step
+                        var r = modeRule(second: second); r.holdHits = holdHits; r.holdSteps = holdSteps
+                        let g = euclideousPartGap(modeScan(), walk: modeWalk(), rule: r, onset: mTickBeat, tick: tick, hitBeat: fillPlan != nil ? mTickBeat : nil, hits: Int(euclideousFillHitsNow), rankAt: modeRankAt)
+                        return (g.tied, g.gap)
+                    }
+                    /// Addendum A.1: finds the part's next note that will SOUND (rests, WHEN / FIRST, CHANCE, the lane's mute and solo passed over) and ends every held copy of its pitches the guard's gap before it. Whatever can't be
+                    /// known here (a chord change on the way, a fill that moves ranks, a mask, ANSWER, a spread, live holds) leaves no prediction: such a repeat ends at the same sample (§2.5).
+                    func predictRepeat(second: Bool, stackK: Int64 = 0) {
+                        let part = lineIndex * 2 + (second ? 1 : 0)
+                        var out = ModeRepeat()
+                        defer { setModeRepeat(bus: part, out) }
+                        guard p.euclideousSameNoteGuard, !modeSteered(), !canonLane, !mask.enabledResolved, listenPitch == .own, listenRhythm != .avoid, listenRhythm != .meet, !answerEngaged else { return }
+                        if kitLane, euclideousKit.padRepeat(lineIndex) > 0 || euclideousDrumHoldOf(lineIndex).selector >= 0 || lineIndex == euclideousDrumAuditionLaneNow { return }
+                        let w = modeWalk(), n = laneCount(lineIndex)
+                        guard kitLane || n > 0 else { return }
+                        func chordStep(_ m: Double) -> Int {
+                            let g = euclideousLaneChordGrid(laneKey & euclideousPoolSrcAll5), c = chordAdvanceColumn(g, beat: m + 1e-9)
+                            return c >= 0 ? c : Int(((m + 1e-9) / chordRateBeats(g)).rounded(.down))
+                        }
+                        let watchChords = euChordsActive && !kitLane, chordNow = watchChords ? chordStep(mTickBeat) : 0
+                        func info(_ t: Int64, _ hb: Double?, step: Bool) -> EuclideousLaneTickInfo {
+                            euclideousLaneChainTick(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: t, chains: chains, legacySpanBeats: ladderSpanBeats, advanceStep: step, hostBeat: hb)
+                        }
+                        let origin0 = chains.melodyOriginTick(mTickBeat, sub: sub), rule = modeRule(second: second)
+                        var k = stackK + 1                                       // GAP on: the stack's next position (this note took `stackK`)
+                        var pass = info(tick, fillPlan != nil ? mTickBeat : nil, step: riffAdvanceStep).cy, passUsed = true
+                        var scan = modeScan(), i = 0
+                        func pick(_ t: Int64) -> EuclideousSwapSource {
+                            let q = rule.swap
+                            return euclideousSwapSourcePicked(sourceTick: t, count: q.count, first: q.first, mid: q.mid, last: q.last, missInner: q.missInner, missOuter: q.missOuter, mask: q.mask, of: q.of, buf: euclidBuf, n: eN, dir: eDir,
+                                                              cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains)
+                        }
+                        while i < cycleLen * 4 {
+                            i += 1
+                            let st = scan.next()
+                            if st.landStep || st.inFill && (kitLane || !st.exact) { return }
+                            if st.inFill, let r = scan.region, r.ranks != 0 || r.notes != .riff { return }
+                            if watchChords, chordStep(st.onset) != chordNow { return }
+                            let tk = info(st.tick, st.hitBeat, step: riffAdvanceStep || st.hits != 0)
+                            let col = euclideousRiffColumn(ordinal: tk.advOrd, every: riffAdvanceEvery, direction: riffDir, length: riffLength, stride: riffStride, shift: riffRotate, seed: w.seed, columns: w.columns)
+                            let rank0 = kitLane || !st.isHit ? 0 : modeRankAt(col, tk.advOrd, st.onset)
+                            // is the part due here?
+                            var due = false, stepK = tk.ord, kitStep: Int64 = -1
+                            if kitLane {
+                                var target = false
+                                if rule.swapOn {
+                                    let src = st.tick - Int64(rule.swapDelay)
+                                    let phY = euclideousLaneChainPhase(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: st.tick, chains: chains, legacySpanBeats: ladderSpanBeats, hostBeat: st.hitBeat)
+                                    target = src >= phY.originTickO && pick(src).picked
+                                    if second, target { kitStep = euclideousDrumKitStep(srcTick: src, kitOrigin: phY.originTickM, shape: rule.swap, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains) }
+                                    if !second, st.isHit, !rule.swapLayer { let own = pick(st.tick); if target || rule.swapDelay > 0 && own.picked && !own.isRest { continue } }
+                                }
+                                due = second ? target : st.isHit
+                            } else if second {
+                                let kind = euclideousNotesStepKind(rawIsHitPostFill: st.isHit, isRestColumn: rank0 < 1)
+                                let chosen = euclideousNotesStepChosen(kind: kind, when: notesWhen, gapOn: notesGaps)
+                                if tk.cy != pass { pass = tk.cy; passUsed = false }
+                                due = chosen && !(notesFirst && passUsed)
+                                if chosen { passUsed = true }
+                                if notesGaps {
+                                    if chains.melodyOriginTick(st.onset, sub: sub) != origin0 || (st.tick - origin0) / euclideousNotesBlock != (tick - origin0) / euclideousNotesBlock { return }   // the sequence starts over on the way
+                                    stepK = k
+                                    if st.isHit || due { k += 1 }
+                                } else { stepK = info(st.tick, st.hitBeat, step: false).advOrd }
+                            } else { due = st.isHit }
+                            guard due, euclideousLaneMayStrike(lane: lineIndex, soloMask: soloMaskNow(snapshot: p.soloMask), muteAudible: euclideousLaneAudible(beat: st.onset, cells16: muteCells, unitBeats: muteUnitBeats), enabled: true,
+                                                               partMask: partSoloMaskNow(snapshot: p.partSoloMask)) else { continue }
+                            // ALT at that hit
+                            var octR = riffOctave, octS = octave, outs = partOut[part] & 0x0F, noteR = -1, noteS = -1
+                            if altUses {
+                                let bar = Int(((st.onset / max(1e-6, beatsPerBar)) + 1e-9).rounded(.down))
+                                if euclideousAltState(main: altMainRes, alt: altAltRes, x: euclideousAltX(unit: altUnitRes, hit: Int(tk.ord), step: Int(tk.localT), pass: Int(tk.cy), bar: bar)).isAlt {
+                                    if !kitLane, altRiffPart.octActive, let v = altRiffPart.octValue { octR = v }
+                                    if !kitLane, altNotesPart.octActive, let v = altNotesPart.octValue { octS = v }
+                                    if kitLane, altRiffPart.noteActive, let v = altRiffPart.noteValue { noteR = v }
+                                    if kitLane, altNotesPart.noteActive, let v = altNotesPart.noteValue { noteS = v }
+                                    let own = second ? altNotesPart : altRiffPart
+                                    if own.outActive, let v = own.outValue { outs = v }
+                                }
+                            }
+                            for o in 0..<4 where (outs >> UInt8(o)) & 1 != 0 && euclideousOutputMuteAny && euclideousOutputMuteCells[o] != 0xFFFF
+                                && !euclideousLaneAudible(beat: st.onset, cells16: euclideousOutputMuteCells[o], unitBeats: euclideousOutputMuteUnitBeats[o]) { outs &= ~(UInt8(1) << UInt8(o)) }
+                            guard outs != 0 else { continue }
+                            func add(_ pitch: Int?) { if let pitch, let f = finalPitch(pitch, oct: 0) { out.add(f) } }
+                            func addRank(_ r: Int, _ oct: Int) { add(riffResolve(rank: r, oct: oct, n: n, wrap: .fold, asc: { laneNotes(lineIndex)[$0].note })) }
+                            func addRiff() {
+                                func voice(_ written: Int, _ column: Int) {
+                                    let r = (riffInvert ? 9 - written : written) + melodyTranspose
+                                    if r >= 1, euclideousRiffGridChancePasses(lane: lineIndex, step: tk.advOrd, rank: written, column: column, model: p.gridChance) { addRank(r, octR) }
+                                }
+                                if modePoly {
+                                    let m = p.polyRiff.triggerMask(col, modeTrigger(tk.advOrd))
+                                    for r in 1...EuclideousPolyMetrics.ranks where m & (UInt8(1) << UInt8(r - 1)) != 0 { voice(r, col) }
+                                } else if rank0 >= 1 { voice(rank0, col) }
+                                else if riffOnRest == .repeatLast,
+                                        let f = euclideousRiffRepeatLookback(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: st.tick, chains: chains, legacySpanBeats: ladderSpanBeats, advanceStep: riffAdvanceStep, riffDir: riffDir,
+                                                                             stride: riffStride, length: riffLength, rotate: riffRotate, seed: w.seed, every: riffAdvanceEvery, thisBeat: st.onset, rankAt: { c, b in modeRankAt(c, 0, b) }) { voice(f.rank, f.column) }
+                            }
+                            if kitLane {
+                                let stepNo = Int64(chains.hitsBefore(st.tick, sub: sub, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits))
+                                guard euclideousDrumNotePasses(lane: lineIndex, step: stepNo, role: second ? 1 : 0, chance: second ? euclideousKit.secondChanceOf(lineIndex) : euclideousKit.drumChanceOf(lineIndex)) else { continue }
+                                if !second { add(noteR >= 0 ? noteR : Int(euclideousKit.note(lane: lineIndex, rank: 0))) }
+                                else if noteS >= 0 { add(noteS) }
+                                else { add(Int(euclideousDrumStackNoteRanked(lit: euclideousKit.drumPoolLitOf(lineIndex), pool: euclideousKit.drumPoolOf(lineIndex), orderChain: notesOrderChain, shiftStart: notesShiftStart, driftOn: notesDriftOn,
+                                                                             driftStep: notesDriftStep, lane: lineIndex, step: kitStep, memo: rowsMemoFor(lineIndex)).note)) }
+                            } else if !second { addRiff() }
+                            else {
+                                let rows = euclideousRowsResolve(orderChain: notesOrderChain, voicesChain: notesVoicesChain, spreadChain: notesSpreadChain, litOrder: litOrder, roles: notesRankRoles, repeats: notesRankRepeats, bassOn: notesBassOn,
+                                                                 bassMode: notesBassMode, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, hitOrdinal: stepK, memo: rowsMemoFor(lineIndex))
+                                if rows.spread != .together, st.isHit { return }        // STRUM / RUN: each note has its own time
+                                guard euclideousStackLaneChancePasses(lane: lineIndex, step: stepK, model: p.gridChance) else { continue }
+                                func voice(_ r: Int) { if r >= 1, euclideousStackRankChancePasses(lane: lineIndex, step: stepK, rank: r, model: p.gridChance) { addRank(r, octS) } }
+                                voice(rows.bassRank); for j in 0..<rows.count { voice(rows[j]) }
+                                if st.isHit, riffOn, partOut[lineIndex * 2] & outs != 0 {   // a pitch the riff takes on that hit is the riff's note, not this part's (it ends at the same sample)
+                                    let mine = out; out = ModeRepeat(); addRiff()
+                                    let lo = out.lo, hi = out.hi; out = mine; out.lo &= ~lo; out.hi &= ~hi
+                                }
+                            }
+                            if out.lo | out.hi == 0 { continue }                        // nothing of the part sounds there: look on
+                            let shift = kitLane ? euclideousKit.padFeel(lineIndex) + euclideousNudgeBeats(ms: second ? euclideousKit.stackNudge(lineIndex) : euclideousKit.riffNudge(lineIndex), tempo: tempo) : 0
+                            let g = euclideousSameNoteGuardGapBeats(windowBeats: windowBeats, nextHitGapBeats: st.onset - mTickBeat, tempo: tempo)
+                            guard g > 0 else { out = ModeRepeat(); return }
+                            out.at = sampleOf(musical: st.onset + shift, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
+                            out.end = sampleOf(musical: st.onset + shift - g, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
+                            out.outs = outs
+                            return
+                        }
+                    }
                     let secondActive = hitSwapWholeNote != nil || layerSwapNote != nil
                     // KIT HOLD EVERY STEP (Paul 2026-12-11: "I meant every step"): while a selector of this DRUM lane is held, EVERY step of the lane —
                     // rests included — runs the hit block, where the hold branch plays the held note. Drum-only, and false with no hold ⇒ byte-identical.
@@ -4538,6 +4800,10 @@ final class Router {
                         // (∞ = NEXT). Fixed musical lengths: the lane's rate, spacing and FILL don't touch them.
                         let gateLenRiff = isEuclideousRow ? euclideousGateLenBeats(lane: lineIndex, second: false, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid) : 0.25
                         let gateLenNotes = isEuclideousRow ? euclideousGateLenBeats(lane: lineIndex, second: true, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid) : 0.25
+                        // GATE ABS | REL AND OFF §2.1: the ABS / REL parts' row values this hit (ms or %); 0 on an AS SAVED part.
+                        let modeRiffV = riffMode ? euclideousGateModeValue(lane: lineIndex, second: false, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid) : 0
+                        let modeStackV = stackMode ? euclideousGateModeValue(lane: lineIndex, second: true, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid) : 0
+                        let modeRiffAbs = riffMode && euclideousGate.modeRaw[lineIndex * 2] == 1, modeStackAbs = stackMode && euclideousGate.modeRaw[lineIndex * 2 + 1] == 1
                         // EUCLID MASK (Paul 2026-10-10 ferry) — §2.1: "advances one step per SOUNDING step of
                         // its lane, i.e. after the lane's HIT/MISS invert is applied." `isHit` above is already
                         // POST-invert (ferry C's own `patternMiss` toggle happens before `cycleHits`/`isHitAt`
@@ -4947,6 +5213,7 @@ final class Router {
                             func nvRiffLead() -> Int { var n = 0; while hadRiffNote && n < pitchCount && (notesPitchMask >> UInt16(n)) & 1 == 0 { n += 1 }; return n }   // the leading riff pitches of the hit (NOTE VIEW's convention: the riff's first)
                             // RING (2026-11-13): the stack layer's note length = the beat gap to the first hit of the NEXT walk cycle, so every stack note struck in this pass clears together there (a sustain pedal held for the pass). A FULL override of the notes GATE / TIE (Paul). Computed once per hit; 0 ⇒ off ⇒ byte-identical. The walk cycle is `walkPeriod × EVERY` riff hits; `advOrd` advances every hit, so the boundary always exists.
                             var ringLenBeats: Double = 0
+                            var modeStackK: Int64 = 0   // GATE ABS | REL AND OFF: the stack sequence's position on this hit
                             if notesRing && isEuclideousRow {
                                 let cyclePeriod = max(1, euclideousFXWalkPeriod(dir: riffDir, length: riffLength, stride: riffStride) * max(1, riffAdvanceEvery))
                                 let hitsToGo = cyclePeriod - Int(advOrd % Int64(cyclePeriod))   // 1…cyclePeriod riff hits to the next cycle start
@@ -4954,7 +5221,15 @@ final class Router {
                                                                               cap: min(4096, cycleLen * (cyclePeriod + 2)), chains: chains, legacySpanBeats: ladderSpanBeats, timing: hitTiming, hitsAhead: hitsToGo)
                             }
                             /// GATE TAB §2.3: pitch j's part's gate length this hit (beats; ∞ = NEXT); `gateAltOf` — its part's ALT GATE is on this hit (Paul 2026-12-09: kept, as built).
-                            func gateLenOf(_ j: Int) -> Double { (notesPitchMask >> UInt16(j)) & 1 != 0 ? gateLenNotes : gateLenRiff }
+                            var modeRiffLen = 0.0, modeStackLen = 0.0   // GATE ABS | REL AND OFF: each such part's whole length this hit (beats), set once the hit's notes are known
+                            func modeOf(_ j: Int) -> Bool { ((notesPitchMask >> UInt16(j)) & 1 != 0 ? stackMode : riffMode) && !gateAltOf(j) }   // ALT GATE keeps its own length (Addendum A.2)
+                            func modeLenOf(_ j: Int) -> Double { polyBeats[j] > 0 ? polyBeats[j] : ((notesPitchMask >> UInt16(j)) & 1 != 0 ? modeStackLen : modeRiffLen) }
+                            /// §2.7 RATCH: strike `start` beats into the hit, `slot` to the next.
+                            func modeStrike(_ j: Int, start: Double, slot: Double, last: Bool) -> Double {
+                                let st = (notesPitchMask >> UInt16(j)) & 1 != 0
+                                return max(minGateBeats5ms, euclideousGateModeStrikeBeats(abs: st ? modeStackAbs : modeRiffAbs, value: st ? modeStackV : modeRiffV, tempo: tempo, whole: modeLenOf(j), start: start, slot: slot, last: last))
+                            }
+                            func gateLenOf(_ j: Int) -> Double { modeOf(j) ? modeLenOf(j) : ((notesPitchMask >> UInt16(j)) & 1 != 0 ? gateLenNotes : gateLenRiff) }
                             func gateAltOf(_ j: Int) -> Bool { ((notesPitchMask >> UInt16(j)) & 1 != 0 ? altNotesGate : altRiffGate) != nil }
                             func altGateOf(_ j: Int) -> Double { ((notesPitchMask >> UInt16(j)) & 1 != 0 ? altNotesGate : altRiffGate) ?? 0 }   // GATE TAB (review): the ALT GATE share itself (the hidden MIX GATE is never read)
                             /// A pitch's length. GATE TAB (Paul 2026-12-09): RING, POLY and TIE keep their built lengths (a gate share × a segment becomes min(gate length, segment))
@@ -4974,6 +5249,7 @@ final class Router {
                             func gateBeatsOf(_ j: Int) -> Double {
                                 if ringLenBeats > 0, (notesPitchMask >> UInt16(j)) & 1 != 0 { euclideousStrikeEndsOnNext = false; return ringLenBeats }   // RING: the stack note rings to the next walk-cycle boundary
                                 if polyBeats[j] > 0 { euclideousStrikeEndsOnNext = false; return polyBeats[j] }   // a poly note's own length
+                                if modeOf(j) { euclideousStrikeEndsOnNext = false; return max(minGateBeats5ms, modeLenOf(j)) }   // GATE ABS | REL AND OFF §2.4: its own length; the part's later notes don't end it
                                 let t = tieOf(j)
                                 if gateAltOf(j) { euclideousStrikeEndsOnNext = t <= 0; return gateBeatsWithTie(pitchGate[j], t) }   // ALT GATE: as built
                                 let len = gateLenOf(j)
@@ -5109,6 +5385,11 @@ final class Router {
                                                                                   ? EuclideousPolyStepRestartScan(buf: euclidBuf, eN: eN, dir: eDir, cycleLen: cycleLen, tick: tick, chains: chains, legacySpanBeats: ladderSpanBeats) : nil)
                                                 : euclideousPolyRingFromTimes(hitsAhead: euclideousPolyHitsAhead(len: len, every: riffAdvanceEvery), gate: altRiffGate ?? gate, nextHitGapBeats: nextHitGapBeats, minGateBeats: minGateBeats5ms, lenBeats: altRiffGate == nil ? gateLenRiff : .nan,
                                                                               times: polyHitTimes, found: scanFound, restartIndex: scanRestart)
+                                                if riffMode, altRiffGate == nil {   // GATE ABS | REL AND OFF: the note's own LENGTH, then the row's share of its last gap (a tie's rule, §2.3)
+                                                    let ahead = euclideousPolyHitsAhead(len: len, every: riffAdvanceEvery)
+                                                    let g = modeGap(second: false, holdHits: riffAdvanceStep ? 0 : ahead, holdSteps: riffAdvanceStep ? ahead : 0)
+                                                    ringBeats = max(minGateBeats5ms, euclideousGateModeBeats(abs: modeRiffAbs, value: modeRiffV, tempo: tempo, tied: g.tied, gap: g.gap))
+                                                }
                                             // SAME-NOTE GAP GUARD is MONO-only (v1): POLY's own length model (`polyBeats` / the roll's prediction) is a separate derivation, so shortening a poly ring here would diverge from the LANES roll. POLY same-pitch repeats are left to the host-buffer fix; the seeded-POLY ≡ MONO invariant is tested with the guard OFF.
                                             let at = pitchCount
                                             addPitch(note0, vel: UInt8(altRiffVel), gate: altRiffGate ?? gate, raw: note0Raw - 12 * altRiffOct, rank: kitLane ? UInt8(clamping: max(1, min(8, rk))) : nil, altOuts: altRiffOut)   // ALT §3.1: alt VEL/GATE/OCT/OUT (defaults = main); `raw` subtracts the SAME octave the pitch was resolved with. KIT/DRUM: name the pool rank `rk` (a DRUM lane's identical pool notes would otherwise collapse to rank 1 — see the MONO call)
@@ -5307,6 +5588,7 @@ final class Router {
                             if !shadowOrEchoValid, notesOn, !kitLane, thisLaneCount > 0, litOrder.count > 0, stackKept {   // DRUM LANE STRIP (2026-12-01, §1.3/§4.2): a drum lane's stack layer contributes NO pitches — notesOn is now PLAY SWAP (gated in the DRUM PRODUCE block), not the stack.
                                 let notesK = euclideousNotesKeptCountBefore(buf: euclidBuf, w: nw, tick: tick, originTick: chains.melodyOriginTick(mTickBeat, sub: sub),
                                                                             when: notesWhen, gapOn: notesGaps, firstOn: notesFirst, advOrd: notesH, thisBeat: mTickBeat, rankAt: stackRankAt, memo: keptMemoFor(lineIndex), boxSerial: boxSerialNow)
+                                modeStackK = notesK
                                 do {
                                     // PLAY AS ROWS (2026-11-11): the chord for this hit — RANKS from the three chains + per-rank counts + BASS (`euclideousRowsResolve`), resolved to pitches at note-on (pool changes heard at once). The bass
                                     // strikes AT the hit (not spread); the chord notes spread per SPREAD (STRUM = ROLL's spacing, RUN = RUN's; §4.4) — the spread block below reads the slots exactly as it did for PLAY AS ROLL / RUN.
@@ -5643,6 +5925,22 @@ final class Router {
                                     let r = euclideousDrumChanceRoll(lane: lineIndex, step: viStep, role: role, onBeat: mTickBeat, chance: chance)
                                     if !r.pass { pitchChanceSilent |= UInt16(1) << UInt16(j) }
                                     if let ev = r.event { gridChanceEventRing.push(ev) }
+                                }
+                            }
+
+                            // GATE ABS | REL AND OFF §2.3: each ABS / REL part that plays on this hit measures its own gap, and names the pitches it strikes next (Addendum A.1).
+                            if riffMode || stackMode {
+                                var hasFirst = false, hasSecond = false
+                                for j in 0..<pitchCount { if (notesPitchMask >> UInt16(j)) & 1 != 0 { hasSecond = true } else { hasFirst = true } }
+                                if riffMode, hasFirst {
+                                    let g = modeGap(second: false)
+                                    modeRiffLen = euclideousGateModeBeats(abs: modeRiffAbs, value: modeRiffV, tempo: tempo, tied: g.tied, gap: g.gap)
+                                    predictRepeat(second: false)
+                                }
+                                if stackMode, hasSecond {
+                                    let g = modeGap(second: true)
+                                    modeStackLen = euclideousGateModeBeats(abs: modeStackAbs, value: modeStackV, tempo: tempo, tied: g.tied, gap: g.gap)
+                                    predictRepeat(second: true, stackK: modeStackK)
                                 }
                             }
 
@@ -6013,14 +6311,15 @@ final class Router {
                                         let span = emitterStrikeSpanBeats(length: effLen, stepBeats: subAtHit)
                                         for j in 0..<pitchCount where emitOutsOf(j) & xBit != 0 && !pitchSilenced(j) {   // §7: a CHANCE-silenced pitch sends nothing on any output (the emitter counters already ticked above)
                                             guard let fp = finalPitch(pitches[j], oct: 0) else { continue }
-                                            let tieLast = tieOf(j) > 0
+                                            let mode = modeOf(j)
+                                            let tieLast = tieOf(j) > 0 || mode   // an ABS / REL hit's last strike has its own length too (§2.7)
                                             let repBusMask = chopMask(cell, m: mTickBeat, S: S, base: busOf(j) ?? bm)
                                             if evenFlat {
                                                 let spacing = span / Double(max(1, n))   // = subAtHit/n for LENGTH 1 (today's FIT spacing)
                                                 // GATE TAB §2.5: each strike lasts the shorter of the gate length and the time to the next strike, never under MIN NOTE (built: spacing × the part's gate share)
-                                                let gate = gateAltOf(j) ? max(minGateBeats5ms, spacing * pitchGate[j]) : max(minGateBeats5ms, min(gateLenOf(j), spacing))
-                                                let lastGate = tieLast ? max(gate, (nextHitGapBeats - Double(n - 1) * spacing) + (gateAltOf(j) ? pitchGate[j] * tieOf(j) : min(gateLenOf(j), tieOf(j)))) : gate
-                                                euclideousStrikeEndsOnNext = true
+                                                let gate = mode ? modeStrike(j, start: 0, slot: spacing, last: false) : gateAltOf(j) ? max(minGateBeats5ms, spacing * pitchGate[j]) : max(minGateBeats5ms, min(gateLenOf(j), spacing))
+                                                let lastGate = mode ? modeStrike(j, start: Double(n - 1) * spacing, slot: spacing, last: true) : tieLast ? max(gate, (nextHitGapBeats - Double(n - 1) * spacing) + (gateAltOf(j) ? pitchGate[j] * tieOf(j) : min(gateLenOf(j), tieOf(j)))) : gate
+                                                euclideousStrikeEndsOnNext = !mode
                                                 strikeChord(tau: mTickBeat, velScale: 1.0, gateBeats: gate, octave: 0, explicitNote: pitches[j], rank: pitchRank[j], explicitVel: pitchVel[j], busOverride: busOf(j), outsOverride: xBit)
                                                 var k = 1
                                                 euclideousStrikeEndsPart = false   // review: the 2nd…nth strikes end nothing on the outputs that do not ratchet
@@ -6045,8 +6344,9 @@ final class Router {
                                                     let start = emitterStrikeStartOffset(k: k, n: n, length: effLen, bend: rc.bend, stepBeats: subAtHit)
                                                     let slot = emitterStrikeSlotBeats(k: k, n: n, length: effLen, bend: rc.bend, stepBeats: subAtHit)
                                                     var gate = gateAltOf(j) ? max(minGateBeats5ms, slot * pitchGate[j]) : max(minGateBeats5ms, min(gateLenOf(j), slot))   // GATE TAB §2.5
-                                                    if tieLast && k == n - 1 { gate = max(gate, (nextHitGapBeats - start) + (gateAltOf(j) ? pitchGate[j] * tieOf(j) : min(gateLenOf(j), tieOf(j)))) }   // §3.7
-                                                    euclideousStrikeEndsOnNext = true
+                                                    if mode { gate = modeStrike(j, start: start, slot: slot, last: k == n - 1) }
+                                                    else if tieLast && k == n - 1 { gate = max(gate, (nextHitGapBeats - start) + (gateAltOf(j) ? pitchGate[j] * tieOf(j) : min(gateLenOf(j), tieOf(j)))) }   // §3.7
+                                                    euclideousStrikeEndsOnNext = !mode
                                                     let vel = UInt8(max(1, min(127, Int((Double(pitchVel[j]) * emitterStrikeVelShare(vel: rc.vel, depth: rc.depth, k: k, n: n)).rounded()))))   // §2.5 ramp, ≥1
                                                     let tau = mTickBeat + start
                                                     if k == 0 || tau < mWinEnd {
@@ -6108,8 +6408,9 @@ final class Router {
                                         // ferry §4.1: a ratchet's repeats follow the note they repeat — pitch j's own layer mask (the already-resolved busMask the deferred echo tail carries).
                                         let repBusMask = chopMask(cell, m: mTickBeat, S: S, base: busOf(j) ?? bm)
                                         // each repeat lasts its pitch's gate × its slot, never under the 5 ms floor (the slot itself is ≥ 10 ms: `euclideousRatchetCap`)
-                                        let repGate = gateAltOf(j) ? max(minGateBeats5ms, repSpacing * pitchGate[j]) : max(minGateBeats5ms, min(gateLenOf(j), repSpacing))   // GATE TAB §2.5
-                                        euclideousStrikeEndsOnNext = true
+                                        let mode = modeOf(j), repLast = mode ? modeStrike(j, start: Double(nRep - 1) * repSpacing, slot: repSpacing, last: true) : 0   // GATE ABS | REL AND OFF §2.7
+                                        let repGate = mode ? modeStrike(j, start: 0, slot: repSpacing, last: nRep == 1) : gateAltOf(j) ? max(minGateBeats5ms, repSpacing * pitchGate[j]) : max(minGateBeats5ms, min(gateLenOf(j), repSpacing))   // GATE TAB §2.5
+                                        euclideousStrikeEndsOnNext = !mode
                                         strikeChord(tau: mTickBeat, velScale: 1.0, gateBeats: repGate, octave: 0, explicitNote: pitches[j], rank: pitchRank[j],
                                                     explicitVel: pitchVel[j], busOverride: busOf(j), outsOverride: outsStrike(j))
                                         // A pitch outside MIDI 0…127 is dropped by `strikeChord` (strike 0); its deferred strikes must be dropped too — `UInt8(clamping:)` would turn a
@@ -6120,13 +6421,18 @@ final class Router {
                                         // lost 28 %). ROLL / RUN already strike in-window repeats directly, for the same reason.
                                         var k = 1
                                         while k < nRep && mTickBeat + Double(k) * repSpacing < mWinEnd {
-                                            strikeChord(tau: mTickBeat + Double(k) * repSpacing, velScale: 1.0, gateBeats: repGate, octave: 0, explicitNote: pitches[j], rank: pitchRank[j], explicitVel: pitchVel[j], busOverride: busOf(j), outsOverride: outsStrike(j))
+                                            strikeChord(tau: mTickBeat + Double(k) * repSpacing, velScale: 1.0, gateBeats: mode && k == nRep - 1 ? repLast : repGate, octave: 0, explicitNote: pitches[j], rank: pitchRank[j], explicitVel: pitchVel[j], busOverride: busOf(j), outsOverride: outsStrike(j))
                                             k += 1
                                         }
                                         guard k < nRep else { continue }
+                                        if mode {   // the last strike has its own length, so it is a tail of its own
+                                            pushEchoTail(onset: mTickBeat + Double(nRep - 2) * repSpacing, note: UInt8(clamping: pitches[j]), vel: pitchVel[j], rank: pitchRank[j], busMask: repBusMask, outsOverride: tailOuts(j), outsExclude: tailExclude(j),
+                                                         timeBeats: repSpacing, repeats: 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: repLast)
+                                            guard k < nRep - 1 else { continue }
+                                        }
                                         // …the rest are DEFERRED strikes on the echo ring (the first one due is strike `k`: a tail's first repeat sits one `timeBeats` after its onset)
                                         pushEchoTail(onset: mTickBeat + Double(k - 1) * repSpacing, note: UInt8(clamping: pitches[j]), vel: pitchVel[j], rank: pitchRank[j], busMask: repBusMask, outsOverride: tailOuts(j), outsExclude: tailExclude(j),
-                                                     timeBeats: repSpacing, repeats: nRep - k, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0,
+                                                     timeBeats: repSpacing, repeats: nRep - k - (mode ? 1 : 0), feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0,
                                                      gateBeats: repGate)
                                     }
                                     emitterRatchetStrikes()   // EMITTER RATCHET §3.4: where an output's own ratchet replaced this hit's n, the output's pitches strike here, n × its own count; every other output kept the hit's
@@ -6673,10 +6979,17 @@ final class Router {
                                                                 shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, hitOrdinal: k, memo: rowsMemoFor(lineIndex))
                             let gapNotes = laneNotes(lineIndex)
                             // GATE TAB §2.3: a gap stack plays the STACK gate walk's length at this step (ALT GATE on: the built share × gap, Paul 2026-12-09); plain ⇒ its part's next note ends it
-                            let gapGate = altNotesGate != nil ? gateBeatsWithTie(altNotesGate!, 0)
+                            var gapGate = altNotesGate != nil ? gateBeatsWithTie(altNotesGate!, 0)
                                 : max(minGateBeats5ms, euclideousGateLenBeats(lane: lineIndex, second: true, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid))
                             euclideousStrikeEndsOnNext = true
-                            let gapOuts: UInt8? = altNotesOut.map { $0 & 0x0F }            // nil ⇒ the notes part's own routing (strikeChord's default), as a hit notes pitch uses
+                            if stackMode, altNotesGate == nil {   // GATE ABS | REL AND OFF
+                                    let g = modeGap(second: true)
+                                    gapGate = max(minGateBeats5ms, euclideousGateModeBeats(abs: euclideousGate.modeRaw[lineIndex * 2 + 1] == 1, value: euclideousGateModeValue(lane: lineIndex, second: true, beat: mTickBeat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, grid: p.euclideousGateGrid),
+                                                                                          tempo: tempo, tied: g.tied, gap: g.gap))
+                                    euclideousStrikeEndsOnNext = false
+                                }
+                                if stackMode { predictRepeat(second: true, stackK: k) }
+                                let gapOuts: UInt8? = altNotesOut.map { $0 & 0x0F }            // nil ⇒ the notes part's own routing (strikeChord's default), as a hit notes pitch uses
                             var gapNvCount = 0   // STACK WHEN follow-up (2026-11-22): a gap stack also posts a NOTE VIEW event, so it flashes (PULSE) and feeds the lane-strip live strike feed like a hit stack
                             func strikeGap(_ r: Int) {
                                 // GRID CHANCE (2026-11-22, §2.2/§2.3): a gap stack is thinned exactly like a hit stack — by RANK per voice, by LANE the whole gap (k = the kept-step ordinal, shared with hit stacks). All 100 ⇒ byte-identical.
@@ -6910,6 +7223,7 @@ final class Router {
             euclideousKit = isEuclideousRow ? p.kitSnap : EuclideousKitSnap()   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
             euclideousMelVel = isEuclideousRow ? p.melVelSnap : EuclideousMelVelSnap()   // VELOCITY GRID §2.3 MELODIC
             euclideousGate = isEuclideousRow ? p.gateSnap : EuclideousGateSnap()   // GATE TAB §2.3
+            if isEuclideousRow, fBeatsPerSample > 0 { modeMinSamples = Int64(euclideousMinNoteBeats(ms: p.euclideousMinNoteMs, tempo: tempo) / fBeatsPerSample) }   // GATE ABS | REL AND OFF: MIN NOTE for a repeat's gap
             var hitLanes: UInt8 = 0   // VELOCITY TAB V2 §2.2: which lanes have a HIT walk (only those pay for the hit ordinal)
             for li in 0..<4 {
                 let drumHit = euclideousKit.kitOn(li) && (euclideousKit.drumRiffEveryOf(li) == .hit || euclideousKit.kitEveryOf(li) == .hit)

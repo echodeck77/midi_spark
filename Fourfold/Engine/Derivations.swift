@@ -15841,6 +15841,179 @@ func euclideousGateSetMode(_ lines: inout [EuclidLine], lane: Int, part p: Eucli
     return true
 }
 
+// MARK: GATE ABS | REL AND OFF §2.3 — the gap to a PART's next due step (ABS and REL parts only; AS SAVED keeps `euclideousNextChainHitGapBeats`)
+
+/// One step ahead of a note, as the lane will reach it. `onset` = its musical beat (OFFSET / TILT delay in); `hitBeat` = the host beat its restarts are looked up at (nil off a fill lane: tick × step).
+struct EuclideousDueStep {
+    var onset = 0.0, tick: Int64 = 0, hitBeat: Double? = nil
+    var isHit = false       // the lane's hit test there, HITS and LAND in
+    var hits = 0            // the region's HITS code (`euclideousFillHitsNow`): ≠ 0 ⇒ the riff walk advances per step
+    var inFill = false, landStep = false
+    var exact = true        // false: a coming SHUFFLE region, whose order isn't drawn yet — its spacing is right, its content a guess
+}
+/// The lane's steps after a note, in the order they sound: plain ticks, and on a FILL lane each region's own slots with SPEED, RUSH, ORDER, BREAK and HITS applied (Addendum B.1), then the ×1
+/// steps from its end. Everything comes from the functions `iterateTicks` itself uses. A value; nothing is allocated.
+struct EuclideousDueScan {
+    let buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, sub: Double, chains: EuclideousLaneRestartChains, legacySpanBeats: Double, timing: EuclideousHitTiming
+    let fill: EuclideousFillPlan?
+    let shuffle: [Int]?                         // the region in force's drawn order
+    var tick: Int64                             // plain lane: the current tick · fill lane: the ×1 step index k + originTick
+    var region: EuclideousFillRegion? = nil, slot = 0, count = 0
+    var originTick: Int64 = 0
+    var drawn = false                           // `shuffle` belongs to `region`
+
+    init(buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, sub: Double, chains: EuclideousLaneRestartChains, legacySpanBeats: Double, timing: EuclideousHitTiming, tick: Int64,
+         fill: EuclideousFillPlan? = nil, region: EuclideousFillRegion? = nil, slot: Int = 0, shuffle: [Int]? = nil) {
+        self.buf = buf; self.n = n; self.dir = dir; self.cycleLen = cycleLen; self.sub = sub; self.chains = chains; self.legacySpanBeats = legacySpanBeats; self.timing = timing
+        self.fill = fill; self.tick = tick; self.shuffle = shuffle; self.region = fill == nil ? nil : region; self.slot = slot
+        if let fill, sub > 0 {
+            originTick = Int64((fill.originBeat / sub).rounded(.down))
+            if let region = self.region { count = euclideousFillCount(region, origin: fill.originBeat, sub: sub); drawn = true }
+        }
+    }
+    private func delay(_ raw: Int, _ hit: Bool) -> Double { timing.isNone || !hit ? 0 : timing.delaySteps(raw: raw) }
+
+    mutating func next() -> EuclideousDueStep {
+        guard let fill, sub > 0 else {
+            tick += 1
+            let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: legacySpanBeats)
+            return EuclideousDueStep(onset: (Double(tick) + delay(ph.raw, ph.rawIsHit)) * sub, tick: tick, isHit: ph.rawIsHit)
+        }
+        let o = fill.originBeat, L = max(1e-6, fill.beatsPerBar)
+        var land = false
+        if let r = region {
+            while slot + 1 < count {                                                                     // the region's next slot that BREAK doesn't drop
+                slot += 1
+                let b = euclideousFillSlotHostBeat(r, origin: o, sub: sub, slot: slot)
+                if b >= r.E - 1e-9 { break }
+                if euclideousFillBreakDrops(r, hostBeat: b) { continue }
+                return slotStep(r, slot, at: b)
+            }
+            tick = Int64(((r.E - o) / sub - 1e-9).rounded(.up)) - 1 + originTick; region = nil; land = r.land   // …then the first ×1 step at or after its end
+        }
+        tick += 1
+        let k = tick - originTick, b = o + Double(k) * sub
+        if let r = fill.region(bar: Int((b / L + 1e-9).rounded(.down))), b >= r.F - 1e-9, b < r.E - 1e-9, r.F > 0 || b >= 0 {   // a region begins on or before this step: its slots play from here
+            let c = euclideousFillCount(r, origin: o, sub: sub)
+            if c > 0 {
+                region = r; count = c; slot = 0; drawn = false
+                let b0 = euclideousFillSlotHostBeat(r, origin: o, sub: sub, slot: 0)
+                if !euclideousFillBreakDrops(r, hostBeat: b0) { return slotStep(r, 0, at: b0) }
+                return next()
+            }
+        }
+        let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: legacySpanBeats, hostBeat: b)
+        return EuclideousDueStep(onset: b + delay(ph.raw, ph.rawIsHit) * sub, tick: tick, hitBeat: b, isHit: ph.rawIsHit || (land && !fill.isDrum), landStep: land)
+    }
+    private func slotStep(_ r: EuclideousFillRegion, _ s: Int, at b: Double) -> EuclideousDueStep {
+        let o = fill!.originBeat
+        let t = euclideousFillSourceStep(r, origin: o, sub: sub, count: count, slot: s, shuffle: drawn ? shuffle : nil) + originTick
+        let ph = euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: t, chains: chains, legacySpanBeats: legacySpanBeats, hostBeat: b)
+        let code: Int
+        switch r.hits { case .keep: code = 0; case .all: code = 1; case .flip: code = 2; case .build: code = s >= (count + 1) / 2 ? 1 : 3 }
+        return EuclideousDueStep(onset: b + delay(ph.raw, ph.rawIsHit) * euclideousFillStepHostLength(r, origin: o, sub: sub, slot: s), tick: t, hitBeat: b,
+                                 isHit: code == 1 ? true : (code == 2 ? !ph.rawIsHit : ph.rawIsHit), hits: code, inFill: true, exact: drawn || r.order != .shuffle)
+    }
+}
+
+/// What makes a step one on which the part is due. CHANCE, mutes, solo and OFF are never asked (§2.3).
+struct EuclideousDueRule {
+    enum Part: Equatable { case laneHits, riff, stack, drum, kit }
+    var part = Part.laneHits
+    var tie = false                             // ON REST is TIE and the riff is on
+    var when: UInt8 = 0b11, gapOn = false, firstOn = false
+    var swapOn = false, swapLayer = false, swapDelay = 0, swap = EuclideousDrumPickShape(), landIsKit = false
+    /// POLY: the hits (ADV HIT) or steps (ADV STEP) the note's own LENGTH covers before its last gap.
+    var holdHits = 0, holdSteps = 0
+}
+/// §2.3 the time a note is tied for (`tied`, 0 = none) and the gap from there to the part's next due step. `bounded` = nothing was due within four laps, so the gap is that bound.
+/// `rankAt(column, walk ordinal, beat)` = the written rank (a rest is < 1).
+func euclideousPartGap(_ start: EuclideousDueScan, walk w: EuclideousNotesWalk, rule: EuclideousDueRule, onset: Double, tick tick0: Int64, hitBeat: Double?, hits hits0: Int,
+                       rankAt: (Int, Int64, Double) -> Int) -> (tied: Double, gap: Double, bounded: Bool) {
+    var scan = start
+    let limit = max(1, w.cycleLen) * 4 + rule.holdSteps
+    func info(_ t: Int64, _ hb: Double?, _ hits: Int) -> EuclideousLaneTickInfo {
+        euclideousLaneChainTick(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, tick: t, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats, advanceStep: w.advanceStep || hits != 0, hostBeat: hb)
+    }
+    func melodyOrigin(_ t: Int64, _ hb: Double?) -> Int64 {
+        guard scan.chains.hasMelodyRestarts else { return 0 }
+        return euclideousLaneChainPhase(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, tick: t, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats, hostBeat: hb).originTickM
+    }
+    var cycleHits = 0
+    if rule.part == .drum || rule.part == .kit { for s in 0..<max(1, scan.cycleLen) where scan.buf[euclidReadIndex(s, n: scan.n, dir: scan.dir)] { cycleHits += 1 } }
+    func picked(_ t: Int64) -> (picked: Bool, isRest: Bool) {
+        let k = rule.swap
+        let p = euclideousSwapSourcePicked(sourceTick: t, count: k.count, first: k.first, mid: k.mid, last: k.last, missInner: k.missInner, missOuter: k.missOuter, mask: k.mask, of: k.of,
+                                           buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, cycleHits: cycleHits, sub: scan.sub, chains: scan.chains)
+        return (p.picked, p.isRest)
+    }
+    let needsWalk = rule.tie || rule.part == .stack && (rule.when != 0b11 || rule.firstOn)
+    let origin0 = rule.tie || rule.holdHits > 0 || rule.holdSteps > 0 ? melodyOrigin(tick0, hitBeat) : 0
+    var pass = rule.firstOn ? info(tick0, hitBeat, hits0).cy : 0, passUsed = true      // FIRST: this note used up its own pass
+    var from = onset, tying = rule.tie, hold = rule.holdHits, holdSteps = rule.holdSteps, i = 0
+    while i < limit {
+        i += 1
+        let st = scan.next()
+        let restarted = (tying || hold > 0 || holdSteps > 0) && melodyOrigin(st.tick, st.hitBeat) != origin0
+        if holdSteps > 0 {                      // POLY, ADV STEP: the note's length is plain steps; a melody restart ends it there
+            holdSteps -= 1; from = st.onset
+            if restarted { return (from - onset, 0, false) }
+            continue
+        }
+        if hold > 0 {                           // POLY, ADV HIT
+            guard st.isHit else { continue }
+            hold -= 1; from = st.onset
+            if restarted { return (from - onset, 0, false) }
+            continue
+        }
+        var due = false, rest = false
+        let tk = needsWalk ? info(st.tick, st.hitBeat, st.hits) : nil
+        if let tk, st.isHit {
+            let col = euclideousRiffColumn(ordinal: tk.advOrd, every: w.every, direction: w.riffDir, length: w.length, stride: w.stride, shift: w.rotate, seed: w.seed, columns: w.columns)
+            rest = rankAt(col, tk.advOrd, st.onset) < 1
+        }
+        switch rule.part {
+        case .laneHits: due = st.isHit
+        case .riff: due = st.isHit && !(tying && rest && !restarted)
+        case .stack:
+            let chosen = euclideousNotesStepChosen(kind: euclideousNotesStepKind(rawIsHitPostFill: st.isHit, isRestColumn: rest), when: rule.when, gapOn: rule.gapOn)
+            if rule.firstOn, let tk, tk.cy != pass { pass = tk.cy; passUsed = false }
+            due = chosen && !(rule.firstOn && passUsed)
+            if chosen { passUsed = true }
+        case .drum, .kit:
+            if st.inFill { due = st.isHit; break }        // a drum fill's pool decides DRUM or KIT per slot: the fill's own hits
+            let src = st.tick - Int64(rule.swapDelay)
+            var target = false
+            if rule.swapOn {
+                let ph = euclideousLaneChainPhase(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, tick: st.tick, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats, hostBeat: st.hitBeat)
+                target = src >= ph.originTickO && picked(src).picked
+            }
+            if rule.part == .kit { due = target || !rule.swapOn && st.isHit }
+            else {
+                due = st.isHit && !(rule.swapOn && !rule.swapLayer && target)
+                if due, rule.swapOn, !rule.swapLayer, rule.swapDelay > 0 { let own = picked(st.tick); if own.picked && !own.isRest { due = false } }
+            }
+            if st.landStep, rule.landIsKit == (rule.part == .kit) { due = true }
+        }
+        if due { return (from - onset, max(0, st.onset - from), false) }
+        if tying, st.isHit { if rest && !restarted { from = st.onset } else { tying = false } }
+    }
+    return (from - onset, Double(max(1, w.cycleLen) * 4) * scan.sub, true)
+}
+
+/// §2.1 / §2.3 a note's length in beats from its row's value (ms or %) and its gap. A tie: REL T + P × G2 · ABS max(length, T + min(length, G2)).
+@inline(__always) func euclideousGateModeBeats(abs isAbs: Bool, value v: Double, tempo: Double, tied T: Double, gap G: Double) -> Double {
+    if !isAbs { return T + v / 100 * G }
+    let l = v / 1000 * max(1, tempo) / 60
+    return T > 0 ? max(l, T + min(l, G)) : l
+}
+/// §2.7 RATCH: how long a strike lasts. `start` = its time after the hit, `slot` = the time to the next strike (the last: one strike's spacing), `whole` = the hit's whole length from `euclideousGateModeBeats`.
+@inline(__always) func euclideousGateModeStrikeBeats(abs isAbs: Bool, value v: Double, tempo: Double, whole: Double, start: Double, slot: Double, last: Bool) -> Double {
+    let share = isAbs ? v / 1000 * max(1, tempo) / 60 : min(v, 100) / 100 * slot
+    if !last { return isAbs ? min(share, slot) : share }
+    return max(share, whole - start)
+}
+
 extension PluginState {
     /// §1.4 a NEW session only — the fresh plug-in instance and the NEW row call this, nothing else: every part of every lane gets its mode and both pairs, written out.
     /// NOT in `makeInit()` or the default lane: an untouched saved session, the extended presets and every golden document resolve through those and must stay AS SAVED.
