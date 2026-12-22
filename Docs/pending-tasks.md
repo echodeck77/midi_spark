@@ -98,7 +98,8 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 ## ★ GATE ABS | REL AND OFF (2026-12-22; branch `feature/gate-modes` — NOT on main; ferry `Docs/ferry-gate-relative.md`, findings + review `Docs/gate-relative-findings.md`)
 - [x] Step 1 findings; step 2 adversarial review of the reused code; golden baseline on unmodified main (empty diff, 64 documents, 134,752 events).
 - [x] Step 3: `GateModesAsSavedTests` — 61 old documents (as built in memory AND as main opens their saved JSON) and one scene landing pinned at buffers 64 / 256 / 1024 on unmodified code (`Scripts/fourfold-harness/as-saved/`; never edit a pin).
-- [ ] Steps 4–9 (model; lengths and endings; OFF; tabs; strip; VoiceOver). Pushed, never merged or shipped until Paul says.
+- [x] Step 4: the model, conversion and pure functions (`GateModesModelTests`); a fresh plug-in instance and the NEW row stamp the new defaults. The engine does not read a mode or OFF yet.
+- [ ] Steps 5–9 ( lengths and endings; OFF; tabs; strip; VoiceOver). Pushed, never merged or shipped until Paul says.
 - [ ] Step 5 owes Paul: the count of the 2.5 limit (one AS SAVED lane + one REL lane, shared output and pool, 64 bars, buffers 64 / 256 / 1024 — stop and ask if not rare); a worked example each of the lane-gap fallback under ANSWER and under ribbon / live holds; fill tests at ×2 and with RUSH (the gap inside a FILL region is the fill's own next due slot).
 - DECIDE (Paul; found by the review in RELEASED behaviour — fix NONE on this branch; each fix changes how saved sessions sound except R6):
   - R1 an off inside the current buffer is sent before that buffer's strikes are decided, so an earlier-timed strike of the same key in that buffer is cut by it (`Router.swift:2942, 2106, 1916`).

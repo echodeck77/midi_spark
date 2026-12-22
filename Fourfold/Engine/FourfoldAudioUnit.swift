@@ -1181,6 +1181,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         initDoc.normalizeRiffSourcesAtLoad()   // RIFF SOURCE ferry (2026-11-22, §8.2): clean any self/loop riff-source to OWN
         initDoc.normalizeEuclidFromAtLoad()    // EUCLID FROM ferry (2026-11-22, §3.2): clean any self/loop FROM to none
         initDoc.normalizeGridChanceAtLoad()    // GRID CHANCE (2026-11-22, §1.2): keep one axis per grid
+        initDoc.stampNewSessionGates()         // GATE ABS | REL AND OFF §1.4: a fresh instance is a NEW session (a restored one replaces this document whole)
         document = initDoc
         hostSave = FourfoldLocked((doc: initDoc, hold: nil))   // HOST SAVE RACE: the seed (no pending BUILD fields yet, so this IS `encodeDocument`)
         store = SnapshotStore(initial: SnapshotBuilder.build(from: initDoc, generation: 1))
@@ -1367,6 +1368,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             $0.normalizeRiffSourcesAtLoad()                      // RIFF SOURCE ferry (2026-11-22, §8.2)
             $0.normalizeEuclidFromAtLoad()                       // EUCLID FROM ferry (2026-11-22, §3.2)
             $0.normalizeGridChanceAtLoad()                       // GRID CHANCE (2026-11-22, §1.2)
+            if kitFollows { $0.stampNewSessionGates() }           // GATE ABS | REL AND OFF §1.4: NEW only — a factory preset stays AS SAVED
             $0.euclideousMidiInChannelMask = keepMidiInMask
             $0.ignoreAllNotesOff = keepIgnoreAllNotesOff
             $0.busChannels = keepBusChannels

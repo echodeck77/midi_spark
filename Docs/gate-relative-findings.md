@@ -356,3 +356,20 @@ built at the limit.
 
 C6. MIN NOTE for ABS/REL is applied before the pitch-repeat gap of Addendum A.1 is taken, and the gap is never
 allowed to push a length under MIN NOTE (the repeat then ends at the same sample, 2.5), so R5 is not inherited.
+
+## Addendum B.1 — the gap inside a FILL region CAN be worked out (read 2026-12-22, before step 5; not built yet)
+
+`iterateTicks` holds everything the fill's own spacing needs at the moment a slot strikes, all from pure functions of the region in force (`FillRegion.swift`): slot k's host
+beat with SPEED and RUSH applied (`euclideousFillSlotHostBeat`), how many slots there are (`euclideousFillCount`), which step each plays under ORDER (`euclideousFillSourceStep`,
+SHUFFLE's permutation already in scratch), which BREAK drops (`euclideousFillBreakDrops`), and HITS per slot (ALL, FLIP, KEEP, BUILD: `Router.swift:2749–2756`). So G inside a
+region = the host beat of the next slot after k that is a hit under HITS and isn't dropped, less this slot's; after the last such slot, the first due hit of the lane at or after
+the region's end E. There is therefore no fall back to the lane's normal gap in a fill, and no smear at ×2. Still not seen: a NEXT region (one that begins after this note, when
+the note starts on the ×1 lane before it) — G there runs to the lane's next ×1 hit or the region's start slot, whichever is first; its owner is only latched when it begins.
+
+## Step 4 notes — readings of the text (each is mine, for Paul to check)
+
+- **A finite SHORT over a NEXT LONG.** Stored SHORT 1/4 with LONG NEXT on a dense lane converts to SHORT over LONG (500 ms over a 125 ms gap). SHORT is held at LONG: the part's
+  next note already ended that note there.
+- **The average gap** uses the pattern the lane plays: COPY / FILL and EUCLID FROM, a custom pattern and a DRUM lane's RATE pad are included.
+- **A new session stamps all four parts of all four lanes**, so its DRUM and KIT parts are ABS when the session is switched to DRUM.
+- **A tie between two slider steps goes up.**

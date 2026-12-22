@@ -269,6 +269,17 @@ struct EuclideousGateSnap: Equatable {
     var shortBeats: [Double] = [Double](repeating: EuclideousGateSnap.beats(euclideousGateShortDefault), count: 8)   // GATE FULL RANGE: the resolved defaults (1/64T, NEXT = +∞)
     var longBeats:  [Double] = [Double](repeating: EuclideousGateSnap.beats(euclideousGateLongDefault), count: 8)
     var hitLanes: UInt8 = 0   // lanes with a HIT gate walk (only those pay for the hit ordinal)
+    // GATE ABS | REL AND OFF: 0 = AS SAVED (the stops above), 1 = ABS, 2 = REL; the pair of the mode in use (ms or %, SHORT 0 = OFF); velocity MIN at OFF. `modeParts` / `velOffParts`
+    // are the same as bits (lane·2 + part): 0 ⇒ no part has one and the Router never leaves the built path.
+    var modeRaw: [UInt8] = [UInt8](repeating: 0, count: 8)
+    var modeShort: [Double] = [Double](repeating: 0, count: 8)
+    var modeLong: [Double] = [Double](repeating: 0, count: 8)
+    var modeParts: UInt8 = 0
+    var velOffParts: UInt8 = 0
+    mutating func setMode(_ i: Int, _ l: EuclidLine, _ p: EuclideousGatePart) {
+        if let m = l.gateMode(p) { let w = l.gatePair(p, m); modeRaw[i] = m == .abs ? 1 : 2; modeShort[i] = Double(w.short); modeLong[i] = Double(w.long); modeParts |= UInt8(1) << UInt8(i & 7) }
+        if l.velOff(p) { velOffParts |= UInt8(1) << UInt8(i & 7) }
+    }
     static func beats(_ s: EuclideousGateStop) -> Double { s == .bar ? -1 : s.beats(beatsPerBar: 4) }
     mutating func set(_ i: Int, _ g: EuclideousGateWalk) {
         dir[i] = g.walk.direction; every[i] = g.walk.every; len[i] = g.walk.length; shift[i] = g.walk.shift; stride[i] = g.walk.stride; flip[i] = g.walk.flip

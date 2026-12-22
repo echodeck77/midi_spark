@@ -652,7 +652,9 @@ enum SnapshotBuilder {
             out.melVelSnap = mel
             // GATE TAB §2.3: every lane's two gate walks (DRUM/KIT on a DRUM lane, RIFF/STACK on a MELODIC one).
             var gs = EuclideousGateSnap()
-            for (li, l) in kitLanes.prefix(4).enumerated() { let w = l.gateLaneWalks; gs.set(li * 2, w.first); gs.set(li * 2 + 1, w.second) }
+            for (li, l) in kitLanes.prefix(4).enumerated() { let w = l.gateLaneWalks; gs.set(li * 2, w.first); gs.set(li * 2 + 1, w.second)
+                let isDrum = l.laneModeResolved == .drum   // GATE ABS | REL AND OFF
+                gs.setMode(li * 2, l, .of(drum: isDrum, second: false)); gs.setMode(li * 2 + 1, l, .of(drum: isDrum, second: true)) }
             out.gateSnap = gs
         }
         // LISTEN TAB preset-load safety (§4's own "(My interpretation.)"): "if a loaded preset contains a

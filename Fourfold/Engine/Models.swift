@@ -1071,6 +1071,33 @@ struct EuclidLine: Codable, Equatable, EuclideousFillOwnFields {
     var stackGateShift: Int? = nil
     var stackGateStride: Int? = nil
     var stackGateFlip: Bool? = nil
+    // GATE ABS | REL AND OFF (2026-12-22, Docs/ferry-gate-relative.md) §1.1, §1.3: per part, additive-Optional. `…GateMode` nil = AS SAVED: the part reads the stops
+    // above through the built engine path. Ms / Pct 0 = OFF (SHORT only). `…VelOff` is velocity MIN's OFF; the MIN field keeps its value and its clamp. A bare
+    // `EuclidLine()` has no mode: only `stampNewSessionGates` writes one, for a new session (§1.4). Read through `EuclideousGateModeKeys`.
+    var drumGateMode: EuclideousGateMode? = nil
+    var drumGateShortMs: Int? = nil
+    var drumGateLongMs: Int? = nil
+    var drumGateShortPct: Int? = nil
+    var drumGateLongPct: Int? = nil
+    var drumVelOff: Bool? = nil
+    var kitGateMode: EuclideousGateMode? = nil
+    var kitGateShortMs: Int? = nil
+    var kitGateLongMs: Int? = nil
+    var kitGateShortPct: Int? = nil
+    var kitGateLongPct: Int? = nil
+    var kitVelOff: Bool? = nil
+    var riffGateMode: EuclideousGateMode? = nil
+    var riffGateShortMs: Int? = nil
+    var riffGateLongMs: Int? = nil
+    var riffGateShortPct: Int? = nil
+    var riffGateLongPct: Int? = nil
+    var riffVelOff: Bool? = nil
+    var stackGateMode: EuclideousGateMode? = nil
+    var stackGateShortMs: Int? = nil
+    var stackGateLongMs: Int? = nil
+    var stackGateShortPct: Int? = nil
+    var stackGateLongPct: Int? = nil
+    var stackVelOff: Bool? = nil
     // DRUM POOL ferry (2026-12-05) §1.1: a DRUM lane's pool of 8 drums + which are lit. Additive-Optional, saved; NOT lane-lock.
     // Read at EMIT (baked into EuclideousKitSnap, like swapNote). No migration (§0.2) — nil decodes to the §1.2 per-lane GM defaults.
     var drumPool: [UInt8]? = nil                       // §1.1 8 notes 0…127; nil ⇒ euclideousDrumPoolDefault(lane)
@@ -2187,6 +2214,31 @@ extension EuclidLine {
         stackGateShift = (try? c.decodeIfPresent(Int.self, forKey: .stackGateShift)).flatMap { $0 }
         stackGateStride = (try? c.decodeIfPresent(Int.self, forKey: .stackGateStride)).flatMap { $0 }
         stackGateFlip = (try? c.decodeIfPresent(Bool.self, forKey: .stackGateFlip)).flatMap { $0 }
+        // GATE ABS | REL AND OFF §1.1: tolerant decode, no conversion — a part saved without a mode stays AS SAVED.
+        drumGateMode = (try? c.decodeIfPresent(EuclideousGateMode.self, forKey: .drumGateMode)).flatMap { $0 }
+        drumGateShortMs = (try? c.decodeIfPresent(Int.self, forKey: .drumGateShortMs)).flatMap { $0 }
+        drumGateLongMs = (try? c.decodeIfPresent(Int.self, forKey: .drumGateLongMs)).flatMap { $0 }
+        drumGateShortPct = (try? c.decodeIfPresent(Int.self, forKey: .drumGateShortPct)).flatMap { $0 }
+        drumGateLongPct = (try? c.decodeIfPresent(Int.self, forKey: .drumGateLongPct)).flatMap { $0 }
+        drumVelOff = (try? c.decodeIfPresent(Bool.self, forKey: .drumVelOff)).flatMap { $0 }
+        kitGateMode = (try? c.decodeIfPresent(EuclideousGateMode.self, forKey: .kitGateMode)).flatMap { $0 }
+        kitGateShortMs = (try? c.decodeIfPresent(Int.self, forKey: .kitGateShortMs)).flatMap { $0 }
+        kitGateLongMs = (try? c.decodeIfPresent(Int.self, forKey: .kitGateLongMs)).flatMap { $0 }
+        kitGateShortPct = (try? c.decodeIfPresent(Int.self, forKey: .kitGateShortPct)).flatMap { $0 }
+        kitGateLongPct = (try? c.decodeIfPresent(Int.self, forKey: .kitGateLongPct)).flatMap { $0 }
+        kitVelOff = (try? c.decodeIfPresent(Bool.self, forKey: .kitVelOff)).flatMap { $0 }
+        riffGateMode = (try? c.decodeIfPresent(EuclideousGateMode.self, forKey: .riffGateMode)).flatMap { $0 }
+        riffGateShortMs = (try? c.decodeIfPresent(Int.self, forKey: .riffGateShortMs)).flatMap { $0 }
+        riffGateLongMs = (try? c.decodeIfPresent(Int.self, forKey: .riffGateLongMs)).flatMap { $0 }
+        riffGateShortPct = (try? c.decodeIfPresent(Int.self, forKey: .riffGateShortPct)).flatMap { $0 }
+        riffGateLongPct = (try? c.decodeIfPresent(Int.self, forKey: .riffGateLongPct)).flatMap { $0 }
+        riffVelOff = (try? c.decodeIfPresent(Bool.self, forKey: .riffVelOff)).flatMap { $0 }
+        stackGateMode = (try? c.decodeIfPresent(EuclideousGateMode.self, forKey: .stackGateMode)).flatMap { $0 }
+        stackGateShortMs = (try? c.decodeIfPresent(Int.self, forKey: .stackGateShortMs)).flatMap { $0 }
+        stackGateLongMs = (try? c.decodeIfPresent(Int.self, forKey: .stackGateLongMs)).flatMap { $0 }
+        stackGateShortPct = (try? c.decodeIfPresent(Int.self, forKey: .stackGateShortPct)).flatMap { $0 }
+        stackGateLongPct = (try? c.decodeIfPresent(Int.self, forKey: .stackGateLongPct)).flatMap { $0 }
+        stackVelOff = (try? c.decodeIfPresent(Bool.self, forKey: .stackVelOff)).flatMap { $0 }
         // DRUM POOL ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — nil ⇒ the §1.2 per-lane GM defaults.
         drumPool = (try? c.decodeIfPresent([UInt8].self, forKey: .drumPool)).flatMap { $0 }
         drumPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .drumPoolLit)).flatMap { $0 }

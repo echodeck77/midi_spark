@@ -14945,3 +14945,14 @@ the old INPUTS switches, so the two differ on main). **Never edit a pin.** The c
 
 **R6 confirmed, not fixed:** `testR6ANextHoldOutlivesItsLanesEmptyPool` — lane 1 on MIDI IN at NEXT, lane 2 on KEY; keys lifted at beat 4, lane 1's note is still down at
 beat 32 while lane 2 plays on.
+
+## 2026-12-22 — GATE ABS | REL AND OFF, step 4: the model and pure functions (branch `feature/gate-modes`, NOT on main)
+
+24 additive-Optional fields on `EuclidLine` (per part: mode, both pairs, velocity OFF), decoded tolerantly with no conversion; the pure functions in `Derivations.swift` (row
+lengths, velocity rows with MIN at OFF, slider steps, pushing, the band, leaving AS SAVED, the lane's average gap); the render snapshot carries the mode in use and OFF bits. New
+defaults are written only by `PluginState.stampNewSessionGates()`, called by a fresh plug-in instance and the NEW row. **The Router does not read any of it yet (step 5).**
+The velocity band drag and double-tap now know OFF (§3.6, §3.7); with no OFF set they do what they did.
+
+**Proven.** Full suite: 3,470 passed and one failed — `EffectiveParamsTests.testEveryStoredEuclidLineFieldSurvivesAnEncodeDecodeRoundTrip`, a tripwire that demands each new
+field be added to its list. **Paul approved that one additive edit (2026-12-22)**, an exception to ferry §6.26 beyond new-lane defaults; the class and the new model tests then
+pass (74). Golden: empty diff, 64 documents, hash 89f6bced08314779; all event lists identical. The as-saved pins match.

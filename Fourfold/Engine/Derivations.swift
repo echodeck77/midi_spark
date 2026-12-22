@@ -15380,6 +15380,7 @@ func euclideousDrumVelApply(_ l: inout EuclidLine, kit: Bool, accentRow: Bool, v
 }
 /// §3.4 double-tap / VoiceOver "Reset": that drum's pair back to §1.2's defaults.
 func euclideousDrumVelReset(_ l: inout EuclidLine, kit: Bool) {
+    l[keyPath: EuclideousGateModeKeys.of(.of(drum: l.laneModeResolved == .drum, second: kit)).velOff] = nil   // GATE ABS | REL AND OFF §3.7: the reset also clears OFF
     if l.laneModeResolved != .drum { if kit { l.stackVelLevel = nil; l.stackVelAccent = nil } else { l.riffVelLevel = nil; l.riffVelAccent = nil }; return }   // VELOCITY GRID: MELODIC ⇒ 127/127
     if kit { l.kitVelLevel = nil; l.kitVelAccent = nil } else { l.drumVelLevel = nil; l.drumVelAccent = nil }
 }
@@ -15680,6 +15681,7 @@ func euclideousRangeShifted(lo: Int, hi: Int, by delta: Int, lower: Int, upper: 
 /// The VELOCITY tab's range drag: MIN and MAX of the walk (`kit` = the second column) set together.
 func euclideousDrumVelSetRange(_ l: inout EuclidLine, kit: Bool, level: Int, accent: Int) {
     let lo = max(1, min(127, min(level, accent))), hi = max(1, min(127, max(level, accent)))
+    if l.velOff(.of(drum: l.laneModeResolved == .drum, second: kit)) { euclideousDrumVelApply(&l, kit: kit, accentRow: true, value: hi); return }   // GATE ABS | REL AND OFF §3.6: MIN at OFF stays there; the band moves MAX only
     if l.laneModeResolved == .drum {
         if kit { l.kitVelLevel = lo; l.kitVelAccent = hi } else { l.drumVelLevel = lo; l.drumVelAccent = hi }
     } else {
@@ -15692,6 +15694,167 @@ func euclideousGateSetRange(_ l: inout EuclidLine, part p: EuclideousGatePart, s
     let lo = min(s, g), hi = max(s, g)
     if lo != w.short { l[keyPath: k.short] = lo }
     if hi != w.long { l[keyPath: k.long] = hi }
+}
+
+// MARK: - GATE ABS | REL AND OFF (2026-12-22, Docs/ferry-gate-relative.md) — the model's pure functions
+// AS SAVED (no mode) never reaches anything here: it keeps the stops, `euclideousGateLengthBeatsRaw` and the built engine path.
+
+/// §1.1 a part's gate mode; nil on the lane = AS SAVED.
+enum EuclideousGateMode: String, Codable, CaseIterable { case abs = "ABS", rel = "REL"
+    /// The lowest and highest value of the mode's sliders (OFF, stored 0, sits below the lowest).
+    var lowest: Int { self == .abs ? 1 : 5 }
+    var highest: Int { self == .abs ? 5000 : 400 }
+}
+/// §1.4 / §3.7 the pairs a new lane and a double-tap get.
+func euclideousGateModeDefault(_ m: EuclideousGateMode) -> (short: Int, long: Int) { m == .abs ? (125, 125) : (50, 100) }
+
+/// The stored fields of one part (the ONE table every reader and writer goes through).
+struct EuclideousGateModeKeys {
+    let mode: WritableKeyPath<EuclidLine, EuclideousGateMode?>
+    let shortMs: WritableKeyPath<EuclidLine, Int?>, longMs: WritableKeyPath<EuclidLine, Int?>, shortPct: WritableKeyPath<EuclidLine, Int?>, longPct: WritableKeyPath<EuclidLine, Int?>
+    let velOff: WritableKeyPath<EuclidLine, Bool?>
+    func pair(_ m: EuclideousGateMode) -> (short: WritableKeyPath<EuclidLine, Int?>, long: WritableKeyPath<EuclidLine, Int?>) { m == .abs ? (shortMs, longMs) : (shortPct, longPct) }
+    static func of(_ p: EuclideousGatePart) -> EuclideousGateModeKeys { all[p.rawValue] }
+    static let all: [EuclideousGateModeKeys] = [
+        EuclideousGateModeKeys(mode: \.drumGateMode, shortMs: \.drumGateShortMs, longMs: \.drumGateLongMs, shortPct: \.drumGateShortPct, longPct: \.drumGateLongPct, velOff: \.drumVelOff),
+        EuclideousGateModeKeys(mode: \.kitGateMode, shortMs: \.kitGateShortMs, longMs: \.kitGateLongMs, shortPct: \.kitGateShortPct, longPct: \.kitGateLongPct, velOff: \.kitVelOff),
+        EuclideousGateModeKeys(mode: \.riffGateMode, shortMs: \.riffGateShortMs, longMs: \.riffGateLongMs, shortPct: \.riffGateShortPct, longPct: \.riffGateLongPct, velOff: \.riffVelOff),
+        EuclideousGateModeKeys(mode: \.stackGateMode, shortMs: \.stackGateShortMs, longMs: \.stackGateLongMs, shortPct: \.stackGateShortPct, longPct: \.stackGateLongPct, velOff: \.stackVelOff),
+    ]
+}
+extension EuclidLine {
+    /// The part's mode; nil = AS SAVED.
+    func gateMode(_ p: EuclideousGatePart) -> EuclideousGateMode? { self[keyPath: EuclideousGateModeKeys.of(p).mode] }
+    /// A mode's pair, resolved: SHORT 0 = OFF, else within the slider and never over LONG; LONG never OFF.
+    func gatePair(_ p: EuclideousGatePart, _ m: EuclideousGateMode) -> (short: Int, long: Int) {
+        let k = EuclideousGateModeKeys.of(p).pair(m), d = euclideousGateModeDefault(m)
+        let long = max(m.lowest, min(m.highest, self[keyPath: k.long] ?? d.long)), s = self[keyPath: k.short] ?? d.short
+        return (s <= 0 ? 0 : max(m.lowest, min(long, s)), long)
+    }
+    /// §1.3 velocity MIN at OFF.
+    func velOff(_ p: EuclideousGatePart) -> Bool { self[keyPath: EuclideousGateModeKeys.of(p).velOff] ?? false }
+}
+
+/// §2.1 a row's length in the mode's own unit (ms or %); 0 = the row doesn't play. `short` 0 = OFF.
+@inline(__always) func euclideousGateModeLength(_ m: EuclideousGateMode, level g: Int, flip: Bool, short S: Double, long L: Double) -> Double {
+    let gc = max(1, min(euclideousGridLevels, g)), row = flip ? 5 - gc : gc
+    if S <= 0 { return L * Double(row - 1) / 3 }
+    if row == 1 || L <= S { return S }
+    if row == 4 { return L }
+    return m == .abs ? S * pow(L / S, Double(row - 1) / 3) : S + Double(row - 1) * (L - S) / 3
+}
+/// §2.2 a row's velocity with MIN at OFF: 0 = doesn't play, then a third, two thirds and all of MAX, never under 1. (MIN not OFF: `euclideousDrumVelocity`, untouched.)
+@inline(__always) func euclideousVelocityMinOff(rank r: Int, accent: Int, flip: Bool) -> Int {
+    let rc = max(1, min(4, r)), row = flip ? 5 - rc : rc
+    guard row > 1 else { return 0 }
+    return max(1, min(127, Int((Double(max(1, min(127, accent))) * Double(row - 1) / 3 + 0.5).rounded(.down))))
+}
+
+/// §3.3 / §3.4 the slider's steps, lowest first. ABS: 1 ms to 20, 5 to 200, 25 to 1000, then 100. REL: 5 % to 100, then 25.
+private let euclideousGateAbsSteps: [Int] = Array(1...20) + Array(stride(from: 25, through: 200, by: 5)) + Array(stride(from: 225, through: 1000, by: 25)) + Array(stride(from: 1100, through: 5000, by: 100))
+private let euclideousGateRelSteps: [Int] = Array(stride(from: 5, through: 100, by: 5)) + Array(stride(from: 125, through: 400, by: 25))
+func euclideousGateModeSteps(_ m: EuclideousGateMode) -> [Int] { m == .abs ? euclideousGateAbsSteps : euclideousGateRelSteps }
+/// The nearest slider step (a tie goes up); held within the slider. Never OFF.
+func euclideousGateModeNearestStep(_ m: EuclideousGateMode, _ v: Double) -> Int {
+    var best = m.lowest, d = Double.infinity
+    for s in euclideousGateModeSteps(m) { let e = Swift.abs(Double(s) - v); if e <= d { d = e; best = s } }
+    return best
+}
+/// One step up or down (VoiceOver, §5.2). OFF is one step below the lowest and only SHORT reaches it.
+func euclideousGateModeStep(_ m: EuclideousGateMode, from v: Int, up: Bool, long: Bool) -> Int {
+    let a = euclideousGateModeSteps(m)
+    if v <= 0 { return up ? m.lowest : 0 }
+    if up { return a.first { $0 > v } ?? m.highest }
+    return a.last { $0 < v } ?? (long ? m.lowest : 0)
+}
+
+/// §1.7 pushing. SHORT may be 0 (OFF), which moves nothing else; LONG pushes a playing SHORT down with it and leaves an OFF one alone.
+func euclideousGateModeSetShort(_ m: EuclideousGateMode, _ v: Int, short: Int, long: Int) -> (short: Int, long: Int) {
+    if v <= 0 { return (0, long) }
+    let s = max(m.lowest, min(m.highest, v)); return (s, max(long, s))
+}
+func euclideousGateModeSetLong(_ m: EuclideousGateMode, _ v: Int, short: Int, long: Int) -> (short: Int, long: Int) {
+    let l = max(m.lowest, min(m.highest, v)); return (short <= 0 ? 0 : min(short, l), l)
+}
+/// §3.6 the band moved by `delta` slider steps: both thumbs, stopping at either end, never into OFF; an OFF SHORT stays and LONG moves alone.
+func euclideousGateModeShifted(_ m: EuclideousGateMode, short: Int, long: Int, bySteps delta: Int) -> (short: Int, long: Int) {
+    let a = euclideousGateModeSteps(m)
+    func at(_ v: Int) -> Int { a.firstIndex(of: euclideousGateModeNearestStep(m, Double(v))) ?? 0 }
+    if short <= 0 { return (0, a[max(0, min(a.count - 1, at(long) + delta))]) }
+    let r = euclideousRangeShifted(lo: at(short), hi: at(long), by: delta, lower: 0, upper: a.count - 1)
+    return (a[r.lo], a[r.hi])
+}
+
+/// Write one slider of the mode in use (nothing on an AS SAVED part). Only a key whose resolved value changes is written, so a tap at the value records no undo step.
+func euclideousGateModeApply(_ l: inout EuclidLine, part p: EuclideousGatePart, long: Bool, value v: Int) {
+    guard let m = l.gateMode(p) else { return }
+    let w = l.gatePair(p, m)
+    euclideousGateModeSetPair(&l, part: p, long ? euclideousGateModeSetLong(m, v, short: w.short, long: w.long) : euclideousGateModeSetShort(m, v, short: w.short, long: w.long))
+}
+func euclideousGateModeSetPair(_ l: inout EuclidLine, part p: EuclideousGatePart, _ r: (short: Int, long: Int)) {
+    guard let m = l.gateMode(p) else { return }
+    let k = EuclideousGateModeKeys.of(p).pair(m), w = l.gatePair(p, m)
+    if r.short != w.short { l[keyPath: k.short] = r.short }
+    if r.long != w.long { l[keyPath: k.long] = r.long }
+}
+/// §3.7 double-tap in ABS or REL: the pair of the mode in use.
+func euclideousGateModeReset(_ l: inout EuclidLine, part p: EuclideousGatePart) {
+    guard let m = l.gateMode(p) else { return }
+    euclideousGateModeSetPair(&l, part: p, euclideousGateModeDefault(m))
+}
+
+/// §1.3 / §1.7 one velocity slider. MIN at 0 sets OFF and leaves the stored MIN alone; MIN anywhere else clears OFF and is written as built; MAX is as built, OFF unmoved.
+func euclideousVelSliderApply(_ l: inout EuclidLine, kit: Bool, accentRow: Bool, value v: Int) {
+    let k = EuclideousGateModeKeys.of(.of(drum: l.laneModeResolved == .drum, second: kit)).velOff
+    if !accentRow {
+        if v <= 0 { l[keyPath: k] = true; return }
+        l[keyPath: k] = nil
+    }
+    euclideousDrumVelApply(&l, kit: kit, accentRow: accentRow, value: v)
+}
+
+/// §1.5 the lane's average gap in beats: its whole pattern over the hits it plays (the pattern the engine runs: COPY / FILL and EUCLID FROM included), or the whole pattern if it plays none.
+func euclideousLaneAverageGapBeats(lane: Int, lines: [EuclidLine]) -> Double {
+    guard lane >= 0, lane < lines.count else { return 1 }
+    let sub = euclideousVelWalkStepBeats(lane: lane, lines: lines)
+    var source = lines
+    let root = euclideousEffectiveEuclid(lines, lane).root
+    if root != lane, root >= 0, root < lines.count, euclideousRhythmBorrowPartner(lane: lane, lines: lines) == nil { source[lane] = lines[root] }
+    guard let e = euclideousEffectiveHitPattern(lane: lane, lines: source) else { return sub }
+    let hits = e.buf.prefix(e.lap).filter { $0 }.count
+    return Double(max(1, e.lap)) * sub / Double(max(1, hits))
+}
+/// §1.5 the first tap on ABS or REL fills BOTH pairs from what the part plays today and sets the mode; §1.6 a later tap changes only the mode. True when anything changed.
+@discardableResult
+func euclideousGateSetMode(_ lines: inout [EuclidLine], lane: Int, part p: EuclideousGatePart, _ m: EuclideousGateMode, tempo: Double, beatsPerBar: Double) -> Bool {
+    guard lane >= 0, lane < lines.count, lines[lane].gateMode(p) != m else { return false }
+    let k = EuclideousGateModeKeys.of(p)
+    if lines[lane].gateMode(p) == nil {
+        let gap = euclideousLaneAverageGapBeats(lane: lane, lines: lines), w = lines[lane].gateWalk(p), msPerBeat = 60_000 / max(1, tempo)
+        func ms(_ s: EuclideousGateStop) -> Int { euclideousGateModeNearestStep(.abs, (s == .next ? gap : s.beats(beatsPerBar: beatsPerBar)) * msPerBeat) }
+        func pct(_ s: EuclideousGateStop) -> Int { s == .next ? 100 : euclideousGateModeNearestStep(.rel, s.beats(beatsPerBar: beatsPerBar) / gap * 100) }
+        // SHORT ≤ LONG: a finite SHORT can be longer than the gap a NEXT stands for; it reads as LONG, as the note it played did (the part's next note ended it)
+        lines[lane][keyPath: k.longMs] = ms(w.long); lines[lane][keyPath: k.shortMs] = min(ms(w.short), ms(w.long))
+        lines[lane][keyPath: k.longPct] = pct(w.long); lines[lane][keyPath: k.shortPct] = min(pct(w.short), pct(w.long))
+    }
+    lines[lane][keyPath: k.mode] = m
+    return true
+}
+
+extension PluginState {
+    /// §1.4 a NEW session only — the fresh plug-in instance and the NEW row call this, nothing else: every part of every lane gets its mode and both pairs, written out.
+    /// NOT in `makeInit()` or the default lane: an untouched saved session, the extended presets and every golden document resolve through those and must stay AS SAVED.
+    mutating func stampNewSessionGates() {
+        var lines = euclideousLinesResolved
+        for i in lines.indices {
+            for p in EuclideousGatePart.allCases {
+                let k = EuclideousGateModeKeys.of(p), a = euclideousGateModeDefault(.abs), r = euclideousGateModeDefault(.rel)
+                lines[i][keyPath: k.mode] = p == .drum || p == .kit ? .abs : .rel
+                lines[i][keyPath: k.shortMs] = a.short; lines[i][keyPath: k.longMs] = a.long; lines[i][keyPath: k.shortPct] = r.short; lines[i][keyPath: k.longPct] = r.long
+            }
+        }
+        euclideousLines = lines
+    }
 }
 
 /// §3.2 the SHORT–LONG band, measured from the track's bottom, at least `minWidth` tall (VELOCITY TAB V2's band rule).

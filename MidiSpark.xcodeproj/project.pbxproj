@@ -741,6 +741,7 @@
 		FDC4CCB5FA83EBBCF5518EFE /* PresetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E074C5873A3072DF6841935F /* PresetStore.swift */; };
 		FDCDC1A098E8D7AA5F19DD58 /* PartSoloTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A4FCADE9E792859C25B95C5 /* PartSoloTests.swift */; };
 		FE78E589ED55F31D39E8C4CF /* MixPanelViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1789A8785BE83C4F4C04A00 /* MixPanelViews.swift */; };
+		FE802A3E8C6CE64C05DB9F39 /* GateModesModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F98A5669F46C27409033B609 /* GateModesModelTests.swift */; };
 		FEA5BFC3C5181521186804C3 /* NoteRollLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8515C7210E9F11CE0F1D84D6 /* NoteRollLive.swift */; };
 		FFBDF1E480433FFC8F4294A9 /* UnreadableState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54D65806099618000C3E93E0 /* UnreadableState.swift */; };
 		FFF68A224F94D3D845FC95EB /* PolyRiffEdit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C340F6C0DDE17211F0D4E422 /* PolyRiffEdit.swift */; };
@@ -1294,6 +1295,7 @@
 		F7F5438279482ACA2B564D35 /* RibbonTuttiRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RibbonTuttiRouterTests.swift; sourceTree = "<group>"; };
 		F83DE6BC106F7FAAF5034BAB /* ClarityPassTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClarityPassTests.swift; sourceTree = "<group>"; };
 		F8F30766AEE34AB998FBBAED /* EuclideousFillModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EuclideousFillModelTests.swift; sourceTree = "<group>"; };
+		F98A5669F46C27409033B609 /* GateModesModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GateModesModelTests.swift; sourceTree = "<group>"; };
 		F9F33A41FDB47C91D08D42B4 /* RestartFlashPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestartFlashPainter.swift; sourceTree = "<group>"; };
 		F9F426003B0AC179AD87C598 /* CardBackViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardBackViews.swift; sourceTree = "<group>"; };
 		FB063FFA85E3C1D33C041573 /* DrumCountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrumCountTests.swift; sourceTree = "<group>"; };
@@ -1510,6 +1512,7 @@
 				61A29EBC243C8C44F0013668 /* FXTabTests.swift */,
 				66D87D11666ECF9450162BD9 /* GateEngineTests.swift */,
 				D282663D087DA771887F51F5 /* GateModesAsSavedTests.swift */,
+				F98A5669F46C27409033B609 /* GateModesModelTests.swift */,
 				80370E91693CA3F7A0F24FF4 /* GatePanelTests.swift */,
 				314C1E54B84179C55C171910 /* GateTabModelTests.swift */,
 				A74CFE134BECC2248C322DC6 /* GateTabTests.swift */,
@@ -2586,6 +2589,7 @@
 				BE8C5FC00FE0F49C2EB7F07F /* FourfoldTransportTests.swift in Sources */,
 				B9D7398979DE0145F6530229 /* GateEngineTests.swift in Sources */,
 				B730AA69C70BC4899872B92F /* GateModesAsSavedTests.swift in Sources */,
+				FE802A3E8C6CE64C05DB9F39 /* GateModesModelTests.swift in Sources */,
 				0BE3AFDE9F872A8B71DD3848 /* GatePanelTests.swift in Sources */,
 				C789FE2971D1A33666AA0628 /* GateTabModelTests.swift in Sources */,
 				14376B6213C8A01F5B5A35D6 /* GateTabTests.swift in Sources */,

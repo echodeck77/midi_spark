@@ -892,6 +892,11 @@ final class EffectiveParamsTests: XCTestCase {
         l.kitGateShort = .s16t; l.kitGateLong = .s4; l.kitGateDirection = .pingpong; l.kitGateEvery = .bar; l.kitGateLen = 4; l.kitGateShift = 2; l.kitGateStride = 2; l.kitGateFlip = true
         l.riffGateShort = .s64; l.riffGateLong = .s2d; l.riffGateDirection = .reverse; l.riffGateEvery = .s4; l.riffGateLen = 6; l.riffGateShift = 3; l.riffGateStride = 5; l.riffGateFlip = true
         l.stackGateShort = .s8t; l.stackGateLong = .bar; l.stackGateDirection = .pingpong; l.stackGateEvery = .s8; l.stackGateLen = 7; l.stackGateShift = 4; l.stackGateStride = 7; l.stackGateFlip = true
+        // GATE ABS | REL AND OFF ferry (2026-12-22) §1.1/§1.3: per-part mode, both pairs and velocity OFF
+        l.drumGateMode = .abs; l.drumGateShortMs = 30; l.drumGateLongMs = 2000; l.drumGateShortPct = 25; l.drumGateLongPct = 200; l.drumVelOff = true
+        l.kitGateMode = .rel; l.kitGateShortMs = 31; l.kitGateLongMs = 2001; l.kitGateShortPct = 30; l.kitGateLongPct = 225; l.kitVelOff = true
+        l.riffGateMode = .rel; l.riffGateShortMs = 32; l.riffGateLongMs = 2002; l.riffGateShortPct = 35; l.riffGateLongPct = 250; l.riffVelOff = true
+        l.stackGateMode = .abs; l.stackGateShortMs = 33; l.stackGateLongMs = 2003; l.stackGateShortPct = 40; l.stackGateLongPct = 275; l.stackVelOff = true
         // every OPTIONAL stored field is populated (so this test can't silently stop covering a newly added one)
         for child in Mirror(reflecting: l).children {
             let m = Mirror(reflecting: child.value)
