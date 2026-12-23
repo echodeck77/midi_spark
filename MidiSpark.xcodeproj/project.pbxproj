@@ -247,6 +247,7 @@
 		51C730004A1AC324DDB4C4B9 /* FillRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BA41AD77C8490B0DE3D73D5 /* FillRegion.swift */; };
 		52285FEB6BDCD4E6215D40FA /* SharedUIHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F380ACB5AA7EF62B0F677A8A /* SharedUIHelpers.swift */; };
 		52F5DCC716C93C7604A01595 /* RiffDirectionHuntTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB94EF7295FC02210D4E1DDD /* RiffDirectionHuntTests.swift */; };
+		5342A21C2A13A19E3E00F0DE /* ReelLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3EBBD7C39C461CC8F3F8970 /* ReelLoop.swift */; };
 		53591EC4B814157906A84E55 /* TapeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B187EF1F183D7FB9E3E25FE /* TapeStore.swift */; };
 		535A1B2559F8F03BB5220091 /* Emission.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9400D76881E4F5F6EFFF6BF3 /* Emission.swift */; };
 		5378CBD9629BE30614DE2733 /* ReelHeaderIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4CAB42385A6596470BEA324 /* ReelHeaderIcon.swift */; };
@@ -283,6 +284,7 @@
 		5CD10BE7CE98FDD633F57ACB /* EuclideousPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBEC1F7B72193F1CEA1119EC /* EuclideousPresets.swift */; };
 		5CE639FE1C31C52CF9452B0C /* PresetStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99F625F72C3FD2D49A4440D5 /* PresetStoreTests.swift */; };
 		5D1E2E4438D55ECB438D5529 /* FourfoldTouchMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD80DC643F69D5DC993E468 /* FourfoldTouchMarks.swift */; };
+		5D45DFF6F972056FD94CFB0F /* ReelLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3EBBD7C39C461CC8F3F8970 /* ReelLoop.swift */; };
 		5D4E488D47E3D6260D8F0FF5 /* DrumGridViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF2C43D1A9F715E1D4E9EC0F /* DrumGridViews.swift */; };
 		5E970B6C60B8B0AF78C866B7 /* RiffPanelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67906574F7AC7903958AF3B /* RiffPanelTests.swift */; };
 		5EFF4C096B3915D67DE6E24D /* ScenesPanelLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 727C5F2AE9CFA7A61011E6D2 /* ScenesPanelLayout.swift */; };
@@ -452,6 +454,7 @@
 		960ACD49BD8FBEB02D6E8C4F /* ChordCanonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C65CD0797F00553F393868 /* ChordCanonTests.swift */; };
 		965C21A77C376F3057CB4206 /* RestartFlashTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF9C44DDB2035A6F3CE3FA8C /* RestartFlashTests.swift */; };
 		96D95AD2579E7D75BE561066 /* AcceptanceFactoryLibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 487507F0C28C27276746785D /* AcceptanceFactoryLibraryTests.swift */; };
+		9775F0E6C5BF6894CF1DE8AA /* ReelLoopTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9860A3FFEB8D98827F2235C /* ReelLoopTests.swift */; };
 		981570A593FE41A139816F6C /* KernelHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4B699546974CAE2E93625C /* KernelHostTests.swift */; };
 		9823091D20B2F0B914889A3F /* HarmonyPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DCB3F95776A8BE51B7E0584 /* HarmonyPage.swift */; };
 		9824AF2008EB998246B476F2 /* LaneStripClarityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370AADF7BB97B31974239E41 /* LaneStripClarityTests.swift */; };
@@ -530,6 +533,7 @@
 		B3D64AB33865DC9A7476B164 /* fourfold-guide in Resources */ = {isa = PBXBuildFile; fileRef = 2C7C03AE235B053602E07E5B /* fourfold-guide */; };
 		B3F638FA24B325B4205F3C75 /* FourfoldSeqTabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92AC0D2B6D74F45B5EBC1D15 /* FourfoldSeqTabTests.swift */; };
 		B421863728D43057F3C6B6B5 /* LaneViewStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 594C398B05FB437D79DB0AFA /* LaneViewStrip.swift */; };
+		B48A75CC418BB5A1AF812289 /* ReelLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3EBBD7C39C461CC8F3F8970 /* ReelLoop.swift */; };
 		B4B265FC5D368CFCE12A1F3C /* NoteRollRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B90A0E5E3C7A378FB0B7952 /* NoteRollRing.swift */; };
 		B4C9115BCC69FB671BDEAAB0 /* ClarityPassTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F83DE6BC106F7FAAF5034BAB /* ClarityPassTests.swift */; };
 		B64A1ED4BC582D4B5BE08990 /* FourfoldStackProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 586ABD7101A0017667893A62 /* FourfoldStackProbe.swift */; };
@@ -1268,6 +1272,7 @@
 		E12712233F1DCB4E2F40949A /* FourfoldScenes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldScenes.swift; sourceTree = "<group>"; };
 		E384B53385A46CFA0081B89A /* SeqPanelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeqPanelLayout.swift; sourceTree = "<group>"; };
 		E398927CED84CAC2C67B9CF0 /* PulseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulseTests.swift; sourceTree = "<group>"; };
+		E3EBBD7C39C461CC8F3F8970 /* ReelLoop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelLoop.swift; sourceTree = "<group>"; };
 		E3ED784D8D44D8DED77F121C /* RoomsLatticeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsLatticeTests.swift; sourceTree = "<group>"; };
 		E4719CCB62E446D031068139 /* FourfoldAudioUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldAudioUnit.swift; sourceTree = "<group>"; };
 		E575B1D5376C5D667A10621E /* EmitterToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmitterToken.swift; sourceTree = "<group>"; };
@@ -1278,6 +1283,7 @@
 		E7475350DB6D7B44E6B0EF7E /* FourfoldDebug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FourfoldDebug.entitlements; sourceTree = "<group>"; };
 		E770A793676A3FB65C9E3AB8 /* DemoModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoModeTests.swift; sourceTree = "<group>"; };
 		E96F54D4F221EBC6B79FE989 /* InputsGoldenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputsGoldenTests.swift; sourceTree = "<group>"; };
+		E9860A3FFEB8D98827F2235C /* ReelLoopTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelLoopTests.swift; sourceTree = "<group>"; };
 		EA1064FD5A30CAAF595381D1 /* SnapshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotStore.swift; sourceTree = "<group>"; };
 		EA248C4B247A003B7AAAA678 /* FillTwoTabTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillTwoTabTests.swift; sourceTree = "<group>"; };
 		EA5DC7EFEB4471221D0D8474 /* ReelDeckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelDeckTests.swift; sourceTree = "<group>"; };
@@ -1623,6 +1629,7 @@
 				CD57513582FB79CA7D0105B1 /* ReelDeckTests.swift */,
 				FEEB3F91B098254B25E5B502 /* ReelExportTests.swift */,
 				C2FE5510E78B7CE4EC173418 /* ReelKeepTests.swift */,
+				E9860A3FFEB8D98827F2235C /* ReelLoopTests.swift */,
 				96BEC45A065B6D7177657EB9 /* ReelPhase2Tests.swift */,
 				10F72272A1B25436B913EB17 /* ReelScreenTests.swift */,
 				5FB2E25857363CC39BC7A1F9 /* ReelTapeAdapterTests.swift */,
@@ -1920,6 +1927,7 @@
 				E074C5873A3072DF6841935F /* PresetStore.swift */,
 				171FC42B5CE2A794E3C3B194 /* RateTile.swift */,
 				B082E4CB531BF1B8D9D2803C /* ReelKeep.swift */,
+				E3EBBD7C39C461CC8F3F8970 /* ReelLoop.swift */,
 				DEBD08079332D4A520876D2D /* ReelScreen.swift */,
 				68F897CA5367D074206AFCA5 /* ReelTapeAdapter.swift */,
 				90EAEB14B47BC1D8B4B2D73E /* ResetsTileV3.swift */,
@@ -2369,6 +2377,7 @@
 				1E56C30F5283E673DEF30B41 /* RateTile.swift in Sources */,
 				7DB4F2646E77BBDA02216FB1 /* ReelHeaderIcon.swift in Sources */,
 				30C738F88FFD922DF7B406A6 /* ReelKeep.swift in Sources */,
+				B48A75CC418BB5A1AF812289 /* ReelLoop.swift in Sources */,
 				7266341EE167DBAFB443C912 /* ReelScreen.swift in Sources */,
 				5B0BECCA9EE233272181562B /* ReelTapeAdapter.swift in Sources */,
 				C56BD96C30001FA505500624 /* ResetsTileV3.swift in Sources */,
@@ -2737,6 +2746,8 @@
 				C4B21D64133FF65C1D73F27A /* ReelExportTests.swift in Sources */,
 				1A5100EEEED46DCAA0EB51C6 /* ReelKeep.swift in Sources */,
 				2B37665D287605C70051BDA3 /* ReelKeepTests.swift in Sources */,
+				5D45DFF6F972056FD94CFB0F /* ReelLoop.swift in Sources */,
+				9775F0E6C5BF6894CF1DE8AA /* ReelLoopTests.swift in Sources */,
 				93E2014210F35D067F10E7E1 /* ReelPhase2Tests.swift in Sources */,
 				0E649B8A90F3B8F5D6C75225 /* ReelScreen.swift in Sources */,
 				16BD7EF77210DFD916AD33EA /* ReelScreenTests.swift in Sources */,
@@ -2918,6 +2929,7 @@
 				3377D6CBFA663342F51107D9 /* RateTile.swift in Sources */,
 				6F87BEE1EB3257DD5CC2B374 /* ReelHeaderIcon.swift in Sources */,
 				BAC90F8A441EA17223D23868 /* ReelKeep.swift in Sources */,
+				5342A21C2A13A19E3E00F0DE /* ReelLoop.swift in Sources */,
 				BE533581B9493122006D1AA4 /* ReelScreen.swift in Sources */,
 				5ABD56A8428921E9D40CD132 /* ReelTapeAdapter.swift in Sources */,
 				75EA204A11A3EBD66D3506F1 /* ResetsTileV3.swift in Sources */,

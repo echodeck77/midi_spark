@@ -283,6 +283,7 @@ targets:
       - path: Fourfold/Engine/TapeStore.swift
       - path: Fourfold/Engine/ReelScreen.swift   # REEL redesign phase 3: the new screen's pure layer — shape/layout/selection/snap/zoom, overview density, ×n brackets (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/ReelKeep.swift   # REEL redesign phase 4: the KEEP model + naming + list ops (Foundation-only)
+      - path: Fourfold/Engine/ReelLoop.swift   # REEL LOOPS (2026-12-23): the loop, its moves, the strip, the page's frames, the export choice and the page's decisions (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/FourfoldParam.swift   # host parameters: the pure address↔document mapping table (Foundation-only)
       - path: Fourfold/Engine/NoteRollRing.swift
       - path: Fourfold/Engine/GridChanceEventRing.swift   # GRID CHANCE amendment 2: the % toggle's flash feed ring + pure flash model
