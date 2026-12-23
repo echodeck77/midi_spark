@@ -9,6 +9,7 @@
 #   ruby Scripts/appstore/listing.rb text <version> <field …> --yes    only the named fields: subtitle promotional_text description keywords release_notes
 #   ruby Scripts/appstore/listing.rb images <version> --yes      only the images, replacing the version's own
 #   ruby Scripts/appstore/listing.rb promo <version> --yes       the promotional text only (allowed on a live version, without a review)
+#   ruby Scripts/appstore/listing.rb notes <version> --yes       only the notes for App Review: Design/AppStore/review-notes.txt (Apple wants a version's new features described there)
 #   ruby Scripts/appstore/listing.rb attach <version> <build> --yes    make <build> the version's build, once Apple has processed it (waits up to 45 minutes)
 #
 # The key comes from the same three variables as Scripts/testflight-upload.sh and is never printed:
@@ -85,12 +86,17 @@ def save(name, folder)
   puts "saved #{name} (#{state(v)}, #{a['locale']}): #{out.reject { |_, t| t.to_s.empty? }.keys.join(', ')}; #{list.size} images listed"
 end
 
+# The notes for App Review belong to the version but not to its public page. The contact details kept beside them are compared, never printed.
+def review(v) api('get', "/v1/appStoreVersions/#{v['id']}/appStoreReviewDetail")['data'] || abort('this version has no review details yet') end
+def our_notes() File.read(File.join(STORE, 'review-notes.txt'), encoding: 'UTF-8').chomp end
+
 def verify(name)
   v = version(name); l = loc(v); a = l['attributes']; bad = 0
   row = lambda { |f, ok| bad += 1 unless ok; puts "  #{ok ? 'same     ' : 'DIFFERENT'} #{f}" }
   puts "#{name}: #{state(v)}"
   row.call('subtitle', info_loc(v)['attributes']['subtitle'] == our_text('subtitle'))
   VERSION_FIELDS.each { |f, k| row.call(f, a[k].to_s == our_text(f)) }
+  row.call('review notes', review(v)['attributes']['notes'].to_s == our_notes)
   s = ipad_set(l); page = s ? shots(s).map { |x| x['attributes'] } : []; ours = our_images
   row.call("number of images (page #{page.size}, files #{ours.size})", page.size == ours.size)
   ours.zip(page).each { |f, p| row.call(File.basename(f), p && p['fileName'] == File.basename(f) && p['sourceFileChecksum'] == Digest::MD5.file(f).hexdigest && p.dig('assetDeliveryState', 'state') == 'COMPLETE') }
@@ -137,6 +143,14 @@ def text(name, fields)
   back.all?(&:last)
 end
 
+def notes(name)
+  our_notes.size <= 4000 || abort("the notes are #{our_notes.size} characters, and 4000 is the limit: nothing was changed")
+  v = editable(name); was = review(v); patch('appStoreReviewDetails', was['id'], { notes: our_notes })
+  now = review(v)['attributes']; rest = lambda { |a| a.reject { |k, _| k == 'notes' } }
+  puts "  #{now['notes'] == our_notes ? "review notes saved and read back (#{our_notes.size} characters)" : 'READ BACK DIFFERENT'}; contact and sign-in details #{rest.call(now) == rest.call(was['attributes']) ? 'unchanged' : 'CHANGED'}"
+  now['notes'] == our_notes && rest.call(now) == rest.call(was['attributes'])
+end
+
 def images(name)
   checked; l = loc(editable(name))
   set = ipad_set(l) || api('post', '/v1/appScreenshotSets', { data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType: IPAD13 }, relationships: { appStoreVersionLocalization: { data: { type: 'appStoreVersionLocalizations', id: l['id'] } } } } })['data']
@@ -175,10 +189,11 @@ when 'verify' then exit(verify(ARGV[1] || abort('which version?')) ? 0 : 1)
 when 'upload' then abort('add --yes, once Paul has seen the list') unless yes; exit(upload(ARGV[1] || abort('which version?')) ? 0 : 1)
 when 'text' then abort('add --yes, once Paul has said so') unless yes; exit(text(ARGV[1] || abort('which version?'), ARGV[2..]) ? 0 : 1)
 when 'images' then abort('add --yes, once Paul has said so') unless yes; images(ARGV[1] || abort('which version?')); exit(verify(ARGV[1]) ? 0 : 1)
+when 'notes' then abort('add --yes, once Paul has said so') unless yes; exit(notes(ARGV[1] || abort('which version?')) ? 0 : 1)
 when 'attach' then abort('add --yes, once Paul has said so') unless yes; exit(attach(ARGV[1] || abort('which version?'), ARGV[2] || abort('which build?')) ? 0 : 1)
 when 'promo'
   abort('add --yes, once Paul has said so') unless yes
   l = loc(version(ARGV[1] || abort('which version?'))); patch('appStoreVersionLocalizations', l['id'], { promotionalText: our_text('promotional_text') })
   puts loc(version(ARGV[1]))['attributes']['promotionalText'] == our_text('promotional_text') ? 'promotional text saved and read back' : 'READ BACK DIFFERENT'
-else puts File.readlines(__FILE__)[1..15].map { |x| x.sub(/^# ?/, '') }
+else puts File.readlines(__FILE__)[1..16].map { |x| x.sub(/^# ?/, '') }
 end

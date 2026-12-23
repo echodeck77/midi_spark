@@ -21,6 +21,8 @@ tests, docs or refactors.
 - Ableton Link must be off (`sh Scripts/link-switch.sh` says which state it is in).
 - Factory presets are stored by hosts as a number: add, drop or reorder them only BEFORE the build
   that first ships them.
+- The notes for App Review describe the version's new features (Apple's guideline 2.3.1(a)); a new version starts with a copy
+  of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.1.0 (18))
 - The built-in guide (?) covers what 1.1 added: a chapter on SCENES and REVERT, ABS | REL gate lengths, OFF, the second fill and TOUCH MARKS, with new pictures. Lines that were wrong are put right: mutes and ratchets have patterns of their own, the factory presets include drum sessions, and a drum fill's four drums come from the lane's kit (the guide said toms). (1.1.0 ships with the old guide: Paul 2026-12-23.)

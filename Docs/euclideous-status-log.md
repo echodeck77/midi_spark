@@ -15101,3 +15101,9 @@ The guide behind ? said nothing about what 1.1 added. 1.1.0 (18) ships with the 
 - **Proofs:** the three picture tours pass (Release build). The page's links, pictures and tags check out, and the app and the plug-in each carry the same copy of it. Opened from ? in the simulator (13-inch, iPadOS 18.6): the Scenes link lands on its chapter and the pictures load. No engine or interface code changed, so the full suite was not run again.
 - **HOLD, checked in the real app** for Paul's device test: build 18's own source in the simulator, chords played into "Fourfold In". Fingers coming up over 15 to 40 ms kept the whole chord 40 times out of 40; 45 ms, 7 of 10; 50 ms, 2 of 10; 60 and 80 ms, never (0 of 20). One finger 400 ms early: its note drops out.
   Playing one chord over another: only the last stays. With HOLD off the lanes go back to the progression. The edge is soft because the standalone app stamps each incoming note at the start of an audio buffer (10 ms here). How hosts time what they pass on was not measured.
+
+## 2026-12-23 — THE NOTES FOR APP REVIEW on 1.1.0 (branch `feature/review-notes`; Paul's yes to the text)
+
+App Store Connect starts a new version with a copy of the last one's review notes, so 1.1.0 said nothing about SCENES, ABS | REL, OFF, the second fill, TOUCH MARKS or the fixes. They now open the notes, and the guide line says the guide doesn't cover them yet.
+- `Scripts/appstore/listing.rb notes <version> --yes` (new) sends `Design/AppStore/review-notes.txt`, reads it back and checks that the contact and sign-in details beside it did not change; `verify` compares the notes too.
+- **Proofs:** before the change `verify 1.1.0` found the notes and nothing else different; after it, everything matches. 0.3.0's notes, both versions' other details and the state ("Prepare for Submission", build 18) are as they were. No app code changed.

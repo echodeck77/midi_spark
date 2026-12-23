@@ -1,0 +1,28 @@
+NEW IN 1.1.0
+1. SCENES. In the panel with MUTE, RATCH and CC, tap SCENES. Press and hold slot 1 until it fills: it now holds what is playing. Change something, for example by dragging on a lane strip, then tap slot 1 to bring the scene back. NOW | BAR sets when a tapped scene takes over. RESTART | CARRY sets whether the lanes line up with the four-bar phrase or carry on from where they are. The button with the circular arrow is REVERT (off, 1, 2, 4 or 8 bars): it puts your changes back to the scene by itself.
+2. GATE tab. ABS | REL above the sliders sets note lengths in time, or as a share of the gap to the next note.
+3. OFF. With ABS or REL lit, drag SHORT to the bottom on the GATE tab, or drag MIN to the bottom on the VELOCITY tab. Notes on the lowest row of the VEL/GATE grid then don't play.
+4. FILL tab. Each lane has two fills. The top row of bars is fill 1 and the bottom row is fill 2.
+5. Settings (gear), CLOCK, TOUCH MARKS. Off by default. Shows a ring under each finger, for screen recordings.
+6. Fixes. Sessions restored by a host play before the plug-in window is opened. HOLD keeps a whole chord when the fingers lift at slightly different times. A chord grid set to follow a lane's riff no longer stays on one chord. Also hanging notes, a crash during a host's count-in, and sliders that stuck at their ends.
+
+No account or sign-in is needed, and there are no in-app purchases.
+
+FOURFOLD MAKES MIDI, NOT SOUND
+Fourfold is a MIDI sequencer. It is silent on its own by design and needs a MIDI instrument app or device to be heard.
+
+HOW TO TEST THE STANDALONE APP
+1. Open Fourfold. Tap the folder in the header, choose the factory preset RIFF LEAD, and close the list.
+2. Tap Play in the transport bar. The lanes and the grid animate as notes are sent.
+3. To hear it, open any synth app that accepts Core MIDI input, and choose "Fourfold All" as its MIDI input. Return to Fourfold.
+4. Drag up or down on a lane strip to change the rhythm, or draw on the RIFF grid to change the melody.
+5. Tap ? in the header for the built-in guide. It doesn't cover the new features above yet.
+
+HOW TO TEST THE AUDIO UNIT EXTENSION
+In an AUv3 host that supports MIDI processors (for example AUM), add "Fourfold" as a MIDI processor, route its MIDI output to an instrument, and press play in the host.
+
+WHY THE APP USES BACKGROUND AUDIO
+Users play Fourfold while a synth app is in the foreground, so the sequencer must keep sending accurately timed MIDI in the background. Its timing comes from an AVAudioEngine render callback, whose own audio output is silent. The audio session is released when Fourfold goes to the background while stopped, so it stays active in the background only while the user has the sequencer playing.
+
+WHY THE APP ASKS FOR BLUETOOTH
+Only to connect Bluetooth MIDI keyboards and controllers, through Apple's standard pairing screen (the Bluetooth button in the transport bar).
