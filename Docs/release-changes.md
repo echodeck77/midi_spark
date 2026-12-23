@@ -24,7 +24,7 @@ tests, docs or refactors.
 
 ## Not yet in a build (on main after 1.1.0 (17))
 
-## 1.1.0 (17) — 2026-12-23, cut from `main`
+## 1.1.0 (17) — 2026-12-23, cut from `main`; uploaded 2026-12-23
 - The version is 1.1.0 (Paul 2026-12-21). App Store Connect refused build 15 because the 0.3.0 version is closed to new uploads: 0.3.0 was the first public release, which Paul counts as 1.0.0, so the release that adds SCENES is 1.1.0. Build 15's changes below ship under 1.1.0. Build 16 went to Paul's iPad only.
 - GATE tab: each part has an ABS | REL switch. ABS sets note lengths in real time (1 ms to 5 s), REL as 5% to 400% of the gap to the part's next note, and those notes ring over the different notes that follow. Parts saved before show neither side lit and play exactly as they did until one is tapped.
 - OFF at the bottom of SHORT and of velocity MIN: notes on the bottom row don't play. Fills play through it.

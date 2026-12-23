@@ -15038,3 +15038,4 @@ Paul: "Land this, into main. I want to upload to TestFlight again as v1.1. I wan
 - **Found by the UI test:** the page's tempo was 0 until the engine's first render, so ABS | REL before the first PLAY converted at 1 BPM (5 % became 4 s). The page's poll now goes through `euclideousPageTempo` (playing: the engine's; stopped: the
   app's own, else the host's last, else 120). It also corrects the first tap on an AS SAVED part before the first PLAY.
 - **Proofs after these two:** full suite 3,538 passed, 0 failed; golden and golden-events identical; allocation audit 0 over 108 documents; gate-modes, touch-marks and range-drag UI tests pass on the iPad Pro 11 (M5) simulator.
+- **Uploaded** 1.1.0 (17) to TestFlight 2026-12-23, from main at 0d4a250c.
