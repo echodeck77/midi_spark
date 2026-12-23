@@ -93,18 +93,25 @@ def drum(rows=None):
     d['euclideousEmitterRatchets'] = [ratchet(steps=8, hits=1, offset=7, countsBits=1), ratchet(steps=12, hits=5, countsBits=2), ratchet(steps=16, hits=3, offset=6, countsBits=4), ratchet(steps=8, hits=2, offset=3, countsBits=3)]
     return d
 
-def like_01():
+def plain():
     d = melodic(); L = d['euclideousLines']; d['euclideousChords'] = chords([0, 4], voicing='triad')
     for i, (l, (hits, riff)) in enumerate(zip(L, [(6, True), (3, False), (2, False), (3, True)])):
         l.update(pulses=hits, steps=8, rate='1/8', riffOn=riff, notesOn=not riff, riffDir='FWD', riffInvert=False, riffStride=1, riffOctave=1 if i == 0 else 0, poolSrcMask=0b00011)
     return d
+def like_01():
+    d = plain()
+    # per lane: hits · riff direction · stride · stack notes lit (0: STACK off) · riff octave
+    for l, (hits, way, stride, lit, octave) in zip(d['euclideousLines'], [(6, 'FWD', 1, 0, 1), (3, 'REV', 1, 0b10101, 0), (5, 'FWD', 3, 0b11, 0), (3, 'FWD', 1, 0, -1)]):
+        l.update(pulses=hits, riffOn=True, riffDir=way, riffStride=stride, riffOctave=octave, notesOn=lit != 0, litNotes=lit or 1,
+                 notesOrderChain=[dict(value='UP', hits=8)], notesVoicesChain=[dict(value='1', hits=8)], notesSpreadChain=[dict(value='TOGETHER', hits=8)])
+    return d
 def like_03():
-    d = like_01(); L = d['euclideousLines']
+    d = plain(); L = d['euclideousLines']
     for l in L: l.update(riffOn=True, notesOn=False, pulses=5)
     L[1]['riffDir'] = 'REV'; L[2]['riffStride'] = 3; L[3]['riffInvert'] = True
     return d
 def like_04():
-    d = like_01()
+    d = plain()
     for l, (lit, octave) in zip(d['euclideousLines'], [(0b00111000, 0), (0b00010100, 0), (0b00000101, -2), (0b11100000, 0)]): l.update(notesOn=True, litNotes=lit, octave=octave)
     return d
 def like_05():
@@ -117,7 +124,7 @@ def like_06():
     L[1].update(notesVoicesChain=[dict(value='ALL', hits=8)], notesSpreadChain=[dict(value='TOGETHER', hits=8)])
     return d
 def like_02():
-    d = like_01(); L = d['euclideousLines']
+    d = plain(); L = d['euclideousLines']
     for l, hits in zip(L, (7, 5, 3, 0)): l.update(pulses=hits, riffOn=True, notesOn=False)
     return d
 

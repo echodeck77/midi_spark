@@ -6,11 +6,14 @@
 #   ruby Scripts/appstore/listing.rb save <version> <folder>     one version's text into <folder> (one file per field), and its image list
 #   ruby Scripts/appstore/listing.rb verify <version>            compare the page with Design/AppStore, field by field and image by image
 #   ruby Scripts/appstore/listing.rb upload <version> --yes      text and images 01…10 of Design/AppStore, replacing the version's images; then verify
+#   ruby Scripts/appstore/listing.rb text <version> <field …> --yes    only the named fields: subtitle promotional_text description keywords release_notes
+#   ruby Scripts/appstore/listing.rb images <version> --yes      only the images, replacing the version's own
 #   ruby Scripts/appstore/listing.rb promo <version> --yes       the promotional text only (allowed on a live version, without a review)
+#   ruby Scripts/appstore/listing.rb attach <version> <build> --yes    make <build> the version's build, once Apple has processed it (waits up to 45 minutes)
 #
 # The key comes from the same three variables as Scripts/testflight-upload.sh and is never printed:
 #   ASC_KEY_ID · ASC_ISSUER_ID · ASC_KEY_PATH
-# `upload` runs check-listing.py first and refuses if it fails, if the version is not editable, or without --yes.
+# `upload`, `text` and `images` run check-listing.py first and refuse if it fails, if the version is not editable, or without --yes.
 require 'openssl'; require 'json'; require 'base64'; require 'net/http'; require 'uri'; require 'digest'; require 'fileutils'
 
 BUNDLE = 'com.paulbarrett.Fourfold'
@@ -117,19 +120,51 @@ def send_image(set, file)
   abort "#{name}: still processing after three minutes"
 end
 
-def upload(name)
-  system('python3', File.join(ROOT, 'Scripts/appstore/check-listing.py')) || abort('the check failed: nothing was uploaded')
+def editable(name)
   v = version(name)
-  abort "#{name} is #{state(v)}: nothing was changed" unless EDITABLE.include?(state(v))
-  l = loc(v)
-  patch('appInfoLocalizations', info_loc(v)['id'], { subtitle: our_text('subtitle') })
-  patch('appStoreVersionLocalizations', l['id'], VERSION_FIELDS.map { |f, k| [k, our_text(f)] }.to_h)
-  puts '  text saved'
+  EDITABLE.include?(state(v)) ? v : abort("#{name} is #{state(v)}: nothing was changed")
+end
+def checked() system('python3', File.join(ROOT, 'Scripts/appstore/check-listing.py')) || abort('the check failed: nothing was uploaded') end
+
+def text(name, fields)
+  known = ['subtitle'] + VERSION_FIELDS.keys
+  fields.all? { |f| known.include?(f) } && !fields.empty? || abort("fields: #{known.join(' ')}")
+  checked; v = editable(name); l = loc(v); own = fields & VERSION_FIELDS.keys
+  patch('appInfoLocalizations', info_loc(v)['id'], { subtitle: our_text('subtitle') }) if fields.include?('subtitle')
+  patch('appStoreVersionLocalizations', l['id'], own.map { |f| [VERSION_FIELDS[f], our_text(f)] }.to_h) unless own.empty?
+  a = loc(v)['attributes']; back = fields.map { |f| [f, (f == 'subtitle' ? info_loc(v)['attributes']['subtitle'] : a[VERSION_FIELDS[f]]) == our_text(f)] }
+  back.each { |f, ok| puts "  #{ok ? 'saved and read back' : 'READ BACK DIFFERENT'} #{f}" }
+  back.all?(&:last)
+end
+
+def images(name)
+  checked; l = loc(editable(name))
   set = ipad_set(l) || api('post', '/v1/appScreenshotSets', { data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType: IPAD13 }, relationships: { appStoreVersionLocalization: { data: { type: 'appStoreVersionLocalizations', id: l['id'] } } } } })['data']
   shots(set).each { |s| api('delete', "/v1/appScreenshots/#{s['id']}"); puts "  removed #{s['attributes']['fileName']}" }   # a set holds ten at most, so the old ones go first
   ids = our_images.map { |f| send_image(set, f) }
   api('patch', "/v1/appScreenshotSets/#{set['id']}/relationships/appScreenshots", { data: ids.map { |i| { type: 'appScreenshots', id: i } } })
-  verify(name)
+end
+
+def upload(name)
+  text(name, ['subtitle'] + VERSION_FIELDS.keys) || abort('the text did not read back: the images were left alone')
+  images(name); verify(name)
+end
+
+def attached(v) (d = api('get', "/v1/appStoreVersions/#{v['id']}/build")['data']) && d['attributes']['version'] end
+def attach(name, number)
+  v = editable(name); b = nil
+  90.times do
+    b = api('get', "/v1/builds?filter[app]=#{app_id}&filter[version]=#{number}&filter[preReleaseVersion.version]=#{name}&limit=5")['data'].first
+    st = b && b['attributes']['processingState']
+    abort "build #{number} is #{st}: nothing was changed" if %w[FAILED INVALID].include?(st)
+    break if st == 'VALID'
+    b = nil; sleep 30
+  end
+  b || abort("build #{number} of #{name} was not ready after 45 minutes: nothing was changed")
+  puts "  #{name} had build #{attached(v) || 'none'}"
+  api('patch', "/v1/appStoreVersions/#{v['id']}/relationships/build", { data: { type: 'builds', id: b['id'] } })
+  now = attached(v); puts "  #{name} has build #{now || 'none'} (#{state(version(name))})"
+  now == number
 end
 
 yes = ARGV.delete('--yes')
@@ -138,9 +173,12 @@ when 'show' then show
 when 'save' then save(ARGV[1] || abort('which version?'), ARGV[2] || abort('which folder?'))
 when 'verify' then exit(verify(ARGV[1] || abort('which version?')) ? 0 : 1)
 when 'upload' then abort('add --yes, once Paul has seen the list') unless yes; exit(upload(ARGV[1] || abort('which version?')) ? 0 : 1)
+when 'text' then abort('add --yes, once Paul has said so') unless yes; exit(text(ARGV[1] || abort('which version?'), ARGV[2..]) ? 0 : 1)
+when 'images' then abort('add --yes, once Paul has said so') unless yes; images(ARGV[1] || abort('which version?')); exit(verify(ARGV[1]) ? 0 : 1)
+when 'attach' then abort('add --yes, once Paul has said so') unless yes; exit(attach(ARGV[1] || abort('which version?'), ARGV[2] || abort('which build?')) ? 0 : 1)
 when 'promo'
   abort('add --yes, once Paul has said so') unless yes
   l = loc(version(ARGV[1] || abort('which version?'))); patch('appStoreVersionLocalizations', l['id'], { promotionalText: our_text('promotional_text') })
   puts loc(version(ARGV[1]))['attributes']['promotionalText'] == our_text('promotional_text') ? 'promotional text saved and read back' : 'READ BACK DIFFERENT'
-else puts File.readlines(__FILE__)[1..12].map { |x| x.sub(/^# ?/, '') }
+else puts File.readlines(__FILE__)[1..15].map { |x| x.sub(/^# ?/, '') }
 end
