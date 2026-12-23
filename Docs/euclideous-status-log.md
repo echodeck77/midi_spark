@@ -15053,3 +15053,4 @@ TestFlight 17 both do it.
 - **Left as it is (rule a):** a hit that lands in the few ms while the fingers are coming up still plays the thinner chord, once.
 - **Proofs:** `HoldReleaseTests` (14, through the real Kernel at buffers of 64, 256 and 1024 and three starting offsets: Paul's six cases, the 50 ms edge, runs, a stab inside one buffer, LISTEN ON, all-notes-off, and 150 random hands against a plain restatement of the
   rule). 9 of the first 13 failed with the new line taken out of the Router; the 14th came after. Golden, its event lists and the KEEP golden identical (the harness has no MIDI input, so they show that nothing else moved); allocation audit 0 over 108 documents; full suite 3,553 passed, 0 failed.
+- **Uploaded** 1.1.0 (18) to TestFlight 2026-12-23, from branch `release/1.1.0-18` (build 17's commit, this fix and the build number; the reel loops work already on main was left out so that HOLD is the only new thing in the release).
