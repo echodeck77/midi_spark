@@ -45,7 +45,7 @@ tests, docs or refactors.
 
 ## 0.3.0 (15) — 2026-12-21, cut from `main`; a Release build installed on Paul's iPad Pro 11 the same day (not uploaded). Builds 13 (with SEQ in it) and 14 (without the REVERT bar), cut earlier the same day, went to the iPad only and are superseded.
 - SCENES is now in release builds (until build 12 it was in development builds only): a new tab beside MUTE · RATCH · CC with sixteen slots —
-  capture what is playing into a slot, tap a slot to load it (at once, on the bar or on the phrase), REVERT to take edits back. A session saved
+  capture what is playing into a slot, tap a slot to load it (at once or on the next bar), REVERT to snap your edits back to the scene every 1, 2, 4 or 8 bars. A session saved
   by an older release build opens the same; one that holds scenes now shows and plays them. The scene sequencer (SEQ) stays in development builds:
   a release build has no SEQ tab, and a sequence saved in a session by a development build (or by build 13) is kept in the session but does not
   play. (device check owed: never run in a Release build on an iPad)

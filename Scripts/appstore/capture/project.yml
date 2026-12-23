@@ -1,0 +1,21 @@
+# The screenshot driver: an empty host app plus one UI test that taps the INSTALLED Fourfold. Generated into build/ by ../capture.sh; never part of MidiSpark.xcodeproj.
+name: Driver
+options: {bundleIdPrefix: local.fourfold.capture}
+targets:
+  Host:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [Host]
+    settings: {base: {GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: local.fourfold.capture.host, CODE_SIGNING_ALLOWED: NO, TARGETED_DEVICE_FAMILY: "2"}}
+  DriverUI:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [UI]
+    dependencies: [{target: Host}]
+    settings: {base: {GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: local.fourfold.capture.ui, TEST_TARGET_NAME: Host, CODE_SIGNING_ALLOWED: NO, TARGETED_DEVICE_FAMILY: "2"}}
+schemes:
+  Driver:
+    build: {targets: {Host: all, DriverUI: [test]}}
+    test: {config: Debug, targets: [DriverUI]}

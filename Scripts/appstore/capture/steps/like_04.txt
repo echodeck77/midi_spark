@@ -1,0 +1,5 @@
+launch --autoplay
+tap label BEGINSWITH 'Riff, '
+tap label == 'Stack'
+wait 6
+burst like_04 6 0.2

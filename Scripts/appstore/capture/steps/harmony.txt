@@ -1,0 +1,8 @@
+# 07: the HARMONY page, both chord grids filled, the STACK grid, the SCENES panel
+launch --autoplay
+tap label BEGINSWITH 'Riff, '
+tap label == 'Stack'
+tap label == 'Scenes'
+tap label == 'Harmony'
+wait 6
+burst harmony 14 0.25

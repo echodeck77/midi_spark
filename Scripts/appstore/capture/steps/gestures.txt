@@ -1,0 +1,56 @@
+# The moves the store text describes, on a new session (lanes 3 and 4 open with no hits). Positions are for the 13-inch page in landscape.
+launch --autoplay
+tap label BEGINSWITH 'Riff, '
+tap label == 'Scenes'
+tree tree
+shot 0-new
+# one slide from an empty lane: up for hits and right to place them, without lifting
+drag 0.17 0.625 0.21 0.53
+shot 1-lane3-one-slide
+# straight on to the next lane
+drag 0.50 0.625 0.50 0.55
+shot 2-lane4-up
+drag 0.50 0.625 0.56 0.625
+shot 3-lane4-slid
+drag 0.50 0.625 0.50 0.655
+shot 4-lane4-down
+# tap one step of lane 1
+at 0.089 0.225
+shot 5-lane1-step-tapped
+# capture a scene, change it, bring it back on the next bar
+hold label == 'Scene 1'
+shot 6-scene1-captured
+drag 0.17 0.225 0.17 0.30
+shot 7-lane1-changed
+tap label == 'Scene 1'
+wait 2.5
+shot 8-scene1-back
+# pinch lane 2 in for fewer steps, out for more (the driver opens its fingers inside the strip, so it takes a big scale to move them far)
+pinch 0.6 label == 'Lane 2 step strip'
+shot 9a-lane2-pinched-in
+pinch 8 label == 'Lane 2 step strip'
+shot 9b-lane2-pinched-out
+# one stroke across the riff grid: every lane plays it
+drag 0.7325 0.2 0.965 0.473
+wait 1.5
+shot 9c-riff-drawn
+# tap stack notes in for lane 1, then one out
+tap label == 'Stack'
+at 0.7485 0.439
+at 0.7485 0.351
+wait 1
+shot 9d-stack-two-in
+at 0.7485 0.351
+wait 1
+shot 9e-stack-one-out
+# a drum session: tap two kit drums in for lane 1, then one out
+tap label == 'Drum'
+wait 1.5
+shot 9f-drum-new
+at 0.7485 0.353
+at 0.7485 0.482
+wait 1.5
+shot 9g-kit-two-in
+at 0.7485 0.482
+wait 1.5
+shot 9h-kit-one-out

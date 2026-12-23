@@ -1,0 +1,7 @@
+# 10: VELOCITY tab, VEL/GATE grid, RATCH panel
+launch --autoplay
+tap label == 'Velocity' OR label BEGINSWITH 'Velocity, '
+tap label == 'Velocity and gate'
+tap label == 'Ratchet'
+wait 5
+burst velocity 14 0.12

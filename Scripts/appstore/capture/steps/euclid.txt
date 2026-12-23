@@ -1,0 +1,6 @@
+# 09: EUCLID tab, RIFF grid, CC panel
+launch --autoplay
+tap label == 'Euclid' OR label BEGINSWITH 'Euclid, '
+tap label == 'C C emitters'
+wait 6
+burst euclid 14 0.12

@@ -1,0 +1,5 @@
+# 08: a DRUM session, KIT tab, KIT grid, MUTE panel
+launch --autoplay
+tap label BEGINSWITH 'Kit, '
+wait 6
+burst drum 14 0.12

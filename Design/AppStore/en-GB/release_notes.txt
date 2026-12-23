@@ -1,0 +1,6 @@
+• SCENES: hold one of sixteen slots to capture what's playing, then tap it to bring it back, at once or on the next bar.
+• With REVERT on, your edits snap back to the scene every 1, 2, 4 or 8 bars.
+• GATE: set note lengths in real time (ABS, 1 ms to 5 s) or as a share of the gap to the next note (REL, 5% to 400%), so notes can ring over the ones that follow.
+• OFF: drag SHORT or the velocity MIN to the bottom and notes on the bottom row don't play.
+• FILL: each lane has a second fill, with its own bars and settings.
+• Fixed: sessions restored by your host now play before you open the plug-in window. Also hanging notes, a crash during host count-ins, and sliders that stuck at their ends.
