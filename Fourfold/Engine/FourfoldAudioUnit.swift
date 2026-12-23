@@ -142,62 +142,39 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let events = t.reelPassEvents(p)
         for _ in 0..<8 { if kernel.reelStageLoop(events, cycle: cycle, pass: p) { break }; usleep(500) }   // the render thread holds the buffer for microseconds; give up after a few tries
     }
-    // REEL PHASE 2: replay a tape BEAT range anchored to NOW — `loop` repeats it, else it plays once then hands back to live. The range events are built here on the main thread (the render thread can't read the tape) and staged like a pass.
-    func reelPlayRange(fromTapeBeat lo: Double, toTapeBeat hi: Double, loop: Bool) {
-        let startTick = Int((min(lo, hi) * Double(SessionTape.ppq)).rounded())
-        let endTick = Int((max(lo, hi) * Double(SessionTape.ppq)).rounded())
-        guard endTick > startTick else { return }
-        let span = Double(endTick - startTick) / Double(SessionTape.ppq)
-        let events = reelRangeEvents(startTick: startTick, endTick: endTick)
-        for _ in 0..<8 { if kernel.reelStageRange(events, span: span, mode: loop ? .loop : .toLive, pass: -1) { break }; usleep(500) }
+    // REEL LOOPS (2026-12-23, `Docs/reel-loops.md`): what the reel page reads and asks for. All MAIN THREAD.
+    private func reelTicks(_ beat: Double) -> Int { Int((beat * Double(SessionTape.ppq)).rounded()) }
+    /// What the engine is doing with the tape (`ReelPageModel.poll`), after bringing the tape up to date.
+    func reelEngineState() -> ReelEngineState {
+        let end = Double(kernel.tape.endTick()) / Double(SessionTape.ppq), r = kernel.looper.report(), nd = kernelDiagnostics()
+        return ReelEngineState(playing: nd.playing, looping: r.looping, armed: r.armed, rangeStart: r.start, rangeEnd: r.end, headBeat: nd.playing ? max(r.head, end) : end, tapeEndBeat: end,
+                               barBeats: nd.beatsPerBar > 0 ? nd.beatsPerBar : 4, runShiftBars: kernel.tape.runs.last?.shiftBars ?? 0)
     }
-    /// The staged form of a tape range: its events with RANGE-RELATIVE beats (main thread — the render thread can't read the tape).
-    /// A plain loop, never inlined: the Release-WMO optimizer crashed (SIL ownership verifier) inlining the `.map` form into `reelPlayRange` (2026-11-16).
+    /// Where on the tape the loop is playing, in beats, as of the last render window.
+    func reelPlayhead() -> Double { kernel.looper.report().at }
+    /// §1.2: the length the reel opens with — once round the chord grid(s) the lanes are playing.
+    func reelDefaultBars() -> Int {
+        let lanes = document.euclideousLinesResolved.prefix(4), nd = kernelDiagnostics()
+        let inUse = (0..<2).map { g in lanes.contains { !$0.euclideousFixedLane && $0.poolChordsOn && $0.poolChordGrid == g } }
+        return reelDefaultLoopBars(grids: document.euclideousChordSetsResolved.map { $0.chordsAdvanceConfig }, inUse: inUse, barBeats: nd.beatsPerBar > 0 ? nd.beatsPerBar : 4)
+    }
+    /// Hand the loop player a request and the loop's content, and return that content for the rolls: what is drawn is what is played.
+    func reelAsk(_ c: ReelCommand, _ loop: ReelLoop, barBeats: Double, headBeat: Double) -> ReelLoopContent {
+        let content = kernel.tape.loopContent(from: reelTicks(loop.startBeat(barBeats)), to: reelTicks(loop.endBeat(barBeats)), head: reelTicks(headBeat))
+        reelHand(c, content, start: loop.startBeat(barBeats), span: loop.spanBeats(barBeats))
+        return content
+    }
+    /// The page closed: back to the live engine, which has been running underneath.
+    func reelLeave() { reelHand(.leave, ReelLoopContent(), start: 0, span: 4) }
     @inline(never)
-    private func reelRangeEvents(startTick: Int, endTick: Int) -> [ReelDeck.Ev] {
-        let raw = kernel.tape.events(from: startTick, to: endTick, kinds: [.note, .control])
-        var out: [ReelDeck.Ev] = []
-        out.reserveCapacity(raw.count)
-        for e in raw {
-            let w = e.wire
-            out.append(ReelDeck.Ev(beat: Double(Int(e.tick) - startTick) / Double(SessionTape.ppq), cable: UInt8(e.cable), b0: w.status, b1: w.d1, b2: w.d2, machine: 0))
-        }
-        return out
+    private func reelHand(_ c: ReelCommand, _ content: ReelLoopContent, start: Double, span: Double) {
+        for _ in 0..<8 { if kernel.looper.ask(c, content.events, start: start, span: span) { return }; usleep(200) }   // the render thread holds the hand-over for well under a microsecond
     }
-    // REEL V3 — the paged looper (`Docs/reel-v3-paged-looper.md` §2). All main thread; a page's events are re-based to its start.
-    // ARM: stage what the tape holds of the page and flip to looping it when the live clock reaches `endBeat` (open / page-forward-onto-live;
-    // if already replaying, the engine hands back to live first). SHOW: instant phase-matched switch to another page (same width). TOP-UP:
-    // re-stage the same page as the recorder completes it (the UI's poll drives this; the anchor — the phase — is kept, nothing flushes).
-    // RETILE: a width change; the playhead's tape position maps into the new grid exactly.
-    func reelArmPage(startBeat: Double, endBeat: Double) { reelStageV3(startBeat, endBeat, arm: true, keepAnchor: false, livePhase: false, flush: false, retile: false) }
-    func reelShowPage(startBeat: Double, endBeat: Double) { reelStageV3(startBeat, endBeat, arm: false, keepAnchor: true, livePhase: true, flush: true, retile: false) }   // replaying ⇒ phase kept; live ⇒ starts at the live clock's page phase
-    func reelTopUpPage(startBeat: Double, endBeat: Double) { reelStageV3(startBeat, endBeat, arm: false, keepAnchor: true, livePhase: false, flush: false, retile: false) }
-    func reelRetilePage(startBeat: Double, endBeat: Double) { reelStageV3(startBeat, endBeat, arm: false, keepAnchor: true, livePhase: false, flush: true, retile: true) }
-    @inline(never)   // Release-WMO: the SIL ownership verifier crashed optimizing this shape twice (2026-11-16) — keep it un-inlined, locals hoisted, no `kernel.tape` local
-    private func reelStageV3(_ lo: Double, _ hi: Double, arm: Bool, keepAnchor: Bool, livePhase: Bool, flush: Bool, retile: Bool) {
-        kernel.tape.drain()                                                  // pull everything the render has queued, so the staged page is as complete as it can be
-        let startTick = Int((lo * Double(SessionTape.ppq)).rounded())
-        let endTick = Int((hi * Double(SessionTape.ppq)).rounded())
-        guard endTick > startTick else { return }
-        let span = Double(endTick - startTick) / Double(SessionTape.ppq)
-        let armEnd: Double? = arm ? hi : nil
-        let events = reelRangeEvents(startTick: startTick, endTick: endTick)
-        for _ in 0..<8 {
-            if kernel.reelStageRangeV3(events, span: span, startTapeBeat: lo, armEndTapeBeat: armEnd,
-                                       keepAnchor: keepAnchor, livePhase: livePhase, flushOnAdopt: flush, retile: retile) { break }
-            usleep(500)
-        }
-    }
-    /// REEL V3: the render-published positions — the live write head and the replay playhead, both in session beats (the page's sweep lines).
-    func reelLivePositions() -> (live: Double, replay: Double, replaying: Bool) { kernel.reelLivePositions() }
-    func reelModeValue() -> Int { kernel.reelModeValue() }               // REEL PHASE 2: 0 loop · 1 to-live (the LIVE/TAPE pill)
-    // REEL PHASE 3 (the new screen): beat-domain queries the overview / tape / close-up read.
-    func reelSessionEndBeat() -> Double { Double(kernel.tape.endTick()) / Double(SessionTape.ppq) }   // the whole session's length in beats (the overview's right edge = now)
-    func reelNotesInRange(fromBeat lo: Double, toBeat hi: Double) -> [ReelDeck.Note] {                 // the drawable notes (outputs A–D) with session-absolute beats
-        kernel.tape.notesInRange(fromTick: Int((lo * Double(SessionTape.ppq)).rounded()), toTick: Int((max(lo, hi) * Double(SessionTape.ppq)).rounded()))
-    }
-    func reelExportKeepFiles(fromBeat lo: Double, toBeat hi: Double, emitterMask: UInt8) -> [(label: String, data: Data)] {   // REEL PHASE 4: the SMF files for a tape BEAT range (a keep / the selection) — mask 0 = All, else per output
-        kernel.tape.reelExportBeatFiles(fromBeat: lo, toBeat: hi, emitterMask: emitterMask)
+    /// §6: note-ons per beat for outputs A…D, for the strip.
+    func reelActivity() -> [[UInt16]] { kernel.tape.activity }
+    /// §5: the MIDI files for a loop.
+    func reelLoopFiles(_ loop: ReelLoop, barBeats: Double, headBeat: Double, choice: ReelExportChoice) -> [(label: String, data: Data)] {
+        kernel.tape.loopFiles(from: reelTicks(loop.startBeat(barBeats)), to: reelTicks(loop.endBeat(barBeats)), head: reelTicks(headBeat), barBeats: barBeats, choice: choice)
     }
     func reelKeeps() -> [ReelKeep] { document.reelKeepsResolved }                                       // REEL PHASE 4: the session's keeps (read)
     func reelSetKeeps(_ keeps: [ReelKeep]) { editDocument { $0.reelKeeps = keeps.isEmpty ? nil : keeps } }   // write + persist with the session (keeps are not render data, so no republish of sound is needed)

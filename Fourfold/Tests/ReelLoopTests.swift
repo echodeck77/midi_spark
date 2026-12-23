@@ -146,6 +146,7 @@ final class ReelLoopTests: XCTestCase {
         let a = reelStripActivity(counts: c, beats: 8, bins: 4)
         XCTAssertEqual(a[0], [1, 0, 0, 0.5]); XCTAssertEqual(a[2], [0, 0, 1, 0]); XCTAssertEqual(a[1], [0, 0, 0, 0])
         XCTAssertEqual(reelStripActivity(counts: c, beats: 0, bins: 4), [[], [], [], []])
+        XCTAssertEqual(reelStripBins(beats: 32, width: 800), 32, "a short session: one bar a beat, side by side"); XCTAssertEqual(reelStripBins(beats: 7200, width: 800), 266); XCTAssertEqual(reelStripBins(beats: 0, width: 800), 1)
     }
 
     // MARK: §6 the page's frames
@@ -189,6 +190,13 @@ final class ReelLoopTests: XCTestCase {
         XCTAssertTrue(reelRollPitches([]) == (48, 72)); XCTAssertTrue(reelRollPitches([60]) == (60, 72)); XCTAssertTrue(reelRollPitches([59, 61]) == (48, 72)); XCTAssertTrue(reelRollPitches([36, 72]) == (36, 72))
         XCTAssertTrue(reelRollPitches([127]) == (120, 132))
     }
+    func testANotesBoxIsOnItsRoll() {
+        let size = CGSize(width: 800, height: 120)
+        let a = reelNoteBox(ReelNote(output: 0, pitch: 60, vel: 90, start: 0, end: 16), lo: 60, hi: 72, span: 32, size: size), b = reelNoteBox(ReelNote(output: 0, pitch: 72, vel: 90, start: 31.99, end: 32), lo: 60, hi: 72, span: 32, size: size)
+        XCTAssertEqual(a.minX, 0); XCTAssertEqual(a.width, 400, accuracy: 0.001); XCTAssertLessThanOrEqual(a.maxY, 120); XCTAssertGreaterThanOrEqual(b.minY, 0); XCTAssertLessThan(b.midY, a.midY, "higher notes sit higher")
+        XCTAssertEqual(reelNoteBox(ReelNote(output: 0, pitch: 60, vel: 90, start: 4, end: 5, ringing: true), to: 20, lo: 60, hi: 72, span: 32, size: size).maxX, 500, accuracy: 0.001, "still sounding: drawn as far as the recording has got")
+        XCTAssertGreaterThanOrEqual(b.width, 2, "never too short to see")
+    }
     func testRulerNumbersNeverTouch() {
         XCTAssertEqual(reelRulerEvery(bars: 8, width: 800), 1); XCTAssertEqual(reelRulerEvery(bars: 64, width: 800), 4); XCTAssertEqual(reelRulerEvery(bars: 1, width: 10), 1)
     }
@@ -215,7 +223,8 @@ final class ReelLoopTests: XCTestCase {
     func testWords() {
         XCTAssertEqual(reelLoopLabel(ReelLoop(startBar: 8, bars: 8)), "BARS 9\u{2013}16"); XCTAssertEqual(reelLoopLabel(ReelLoop(startBar: 2, bars: 1)), "BAR 3")
         XCTAssertEqual(reelLengthLabel(8), "8 BARS"); XCTAssertEqual(reelLengthLabel(1), "1 BAR")
-        XCTAssertEqual(reelStripSpoken(first, live: true), "bars 1 to 8, recording now"); XCTAssertEqual(reelStripSpoken(ReelLoop(startBar: 2, bars: 1), live: false), "bar 3, looping")
+        XCTAssertEqual(reelStripSpoken(first, live: true, playing: true), "bars 1 to 8, recording now"); XCTAssertEqual(reelStripSpoken(first, live: true, playing: false), "bars 1 to 8, part recorded")
+        XCTAssertEqual(reelStripSpoken(ReelLoop(startBar: 2, bars: 1), live: false, playing: true), "bar 3, looping")
         XCTAssertEqual(reelRollSpoken(output: 0, notes: 12), "Output A, 12 notes"); XCTAssertEqual(reelRollSpoken(output: 3, notes: 0), "Output D, nothing in this loop")
         XCTAssertEqual(reelExportButtonLabel(3), "EXPORT 3"); XCTAssertEqual(reelExportButtonLabel(0), "EXPORT")
         XCTAssertEqual(reelExportSpoken(1, first), "Export bars 1 to 8, 1 file"); XCTAssertEqual(reelExportSpoken(0, first), "Export, nothing chosen")
@@ -235,7 +244,7 @@ final class ReelLoopTests: XCTestCase {
         /// Play on to `beat`; the armed range flips when its end is reached.
         mutating func play(to beat: Double) { s.playing = true; s.headBeat = beat; s.tapeEndBeat = beat; if s.armed, beat >= s.rangeEnd { s.armed = false; s.looping = true } }
     }
-    private func poll(_ m: inout ReelPageModel, _ e: inout Engine, bars: Int = 8) -> ReelCommand? { let r = m.poll(e.s, defaultBars: { bars }); e.take(r.command, m); return r.command }
+    private func poll(_ m: inout ReelPageModel, _ e: inout Engine, bars: Int = 8) -> ReelCommand? { let c = m.poll(e.s, defaultBars: { bars }); e.take(c, m); return c }
 
     func testAnEmptyTapeSeatsNothingAndTheFirstNotesDo() {
         var m = ReelPageModel(), e = Engine()
@@ -317,17 +326,25 @@ final class ReelLoopTests: XCTestCase {
         var m = ReelPageModel(), e = Engine()
         e.play(to: 100); _ = poll(&m, &e)
         _ = m.step(-1)                                                          // …and the engine never hears it
-        XCTAssertNil(m.poll(e.s, defaultBars: { 8 }).command, "it may be on its way")
+        XCTAssertNil(m.poll(e.s, defaultBars: { 8 }), "it may be on its way")
         XCTAssertEqual(poll(&m, &e), .show, "two polls later it is not: ask again")
         XCTAssertNil(poll(&m, &e))
-        _ = m.backToLive(); XCTAssertNil(m.poll(e.s, defaultBars: { 8 }).command); XCTAssertEqual(poll(&m, &e), .arm, "the same for going back to live")
+        _ = m.backToLive(); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertEqual(poll(&m, &e), .arm, "the same for going back to live")
+    }
+    func testTheLineGoesWhereThePlayerWill() {
+        let a = ReelLoop(startBar: 8, bars: 4), b = ReelLoop(startBar: 16, bars: 4)          // beats 32–48 and 64–80
+        func after(_ c: ReelCommand, _ to: ReelLoop, _ at: Double, live: Bool = false, playing: Bool = true) -> Double { reelLineAfter(c, from: a, to: to, at: at, live: live, head: 200, playing: playing, barBeats: 4) }
+        XCTAssertEqual(after(.show, b, 37), 69, "five beats in stays five beats in"); XCTAssertEqual(after(.show, ReelLoop(startBar: 16, bars: 1), 37), 65, "a shorter loop: the same beat of the bar")
+        XCTAssertEqual(after(.show, b, 205, live: true), 77, "from live: where the live engine is in a loop laid from there"); XCTAssertEqual(after(.show, b, 37, playing: false), 64)
+        XCTAssertEqual(after(.slide, ReelLoop(startBar: 9, bars: 4), 37), 37, "still in it: it does not move"); XCTAssertEqual(after(.slide, ReelLoop(startBar: 9, bars: 4), 33), 49, "no longer: round to the same place on the grid")
+        XCTAssertEqual(after(.arm, b, 37), 200); XCTAssertEqual(after(.fill, a, 37), 37)
     }
     func testANewTimeSignatureOrAClearedTapeStartsOver() {
         var m = ReelPageModel(), e = Engine()
         e.play(to: 100); _ = poll(&m, &e); e.take(m.step(-2), m)
         e.s.barBeats = 3
-        XCTAssertEqual(m.poll(e.s, defaultBars: { 11 }).command, .arm); XCTAssertEqual(m.loop, ReelLoop(startBar: 33, bars: 11), "bars are 3 beats now")
-        e.s = ReelEngineState(); XCTAssertNil(m.poll(e.s, defaultBars: { 8 }).command); XCTAssertFalse(m.seated)
+        XCTAssertEqual(m.poll(e.s, defaultBars: { 11 }), .arm); XCTAssertEqual(m.loop, ReelLoop(startBar: 33, bars: 11), "bars are 3 beats now")
+        e.s = ReelEngineState(); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertFalse(m.seated)
         e.play(to: 2); XCTAssertEqual(poll(&m, &e), .arm); XCTAssertEqual(m.loop, first)
     }
 }

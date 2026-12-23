@@ -21,7 +21,7 @@ Docs to read on demand (all in `Docs/`):
   spec) · `standalone-plan.md` (plan of record + the three seam rules — load-bearing) ·
   `router-design.md` (pools/voice/PHASE formulas).
 - `claude-playbook.md` (how to work on this codebase) · `fourstep-design-tokens.md` (read before
-  picking a colour or gap) · `reel-redesign-plan.md` (read before touching the reel) ·
+  picking a colour or gap) · `reel-loops.md` (read before touching the reel) ·
   `test-procedures.md` (device-test method).
 
 ## How I respond to Paul (apply to EVERY reply)

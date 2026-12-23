@@ -262,12 +262,17 @@ final class Kernel {
     func tapeSetOrigin(_ tick: Int) { tapeRecorder.setOrigin(tick: tick) }   // main thread, before the first window: continue a restored session's clock
     private let reelSilentTap = ReelTap()
     private let reelFlushTap = ReelTap()
+    // REEL LOOPS (2026-12-23, `Docs/reel-loops.md` §4): the loop player, and `wire` — the last stop before the host for the live engine and the loop alike. It knows which keys the host is holding, so a change-over ends exactly those.
+    let looper = ReelLooper()
+    private let wire: ReelWire
     init() {
         tapeRecorder = TapeRecorder(writer: tape.writer)
+        wire = ReelWire(liveEmitter)
         reelTap.recorder = tapeRecorder
         reelSilentTap.recorder = tapeRecorder
         reelFlushTap.recorder = tapeRecorder
-        reelFlushTap.out = liveEmitter
+        reelTap.out = wire
+        reelFlushTap.out = wire
     }
     private var reelToggle = false
     private var reelExitFlush = false
@@ -279,7 +284,11 @@ final class Kernel {
     private var reelStoppedFlush = false                            // host transport stopped WHILE replaying → the loop's ringing notes have been closed once (see the transport-stop handler below). Reset when the host plays again.
     func reelSetBrowsing(_ on: Bool) { reelBrowsing = on }          // control thread: pop-up opened/closed
     func reelTouch() { reelToggle = true }                          // control thread: request a state toggle
-    func reelStateValue() -> Int { switch reel.state { case .off: return reel.isArmedV3 ? 1 : 0; case .armed: return 1; case .replaying: return 2 } }   // REEL V3: a pending armed page reads as armed
+    /// 0 live · 1 set to loop · 2 a loop (or a legacy pass) has the output. Any thread.
+    func reelStateValue() -> Int {
+        let r = looper.report()
+        return r.looping || reel.state == .replaying ? 2 : r.armed || reel.state == .armed ? 1 : 0
+    }
     // THE PASS BROWSER (Paul 2026-08-19): the pop-up reads the ring + selected roll; taps select+replay / stop (deferred to render).
     func reelPassNumbers() -> [Int] { reel.passNumbers() }
     func reelPassSignatures() -> [UInt64] { reel.passSignatures() }   // per-pass content hash (aligned with passNumbers) → REMOVE DUPLICATES
@@ -287,13 +296,6 @@ final class Kernel {
     func reelSelectedRoll() -> [ReelDeck.Note] { reel.selectedRoll() }   // read-only value copy — safe off the render thread (see BUILD reel note)
     func reelSelectedPassNo() -> Int { reel.selectedPassNo }
     func reelStageLoop(_ events: [ReelDeck.Ev], cycle: Double, pass: Int) -> Bool { reel.stageLoop(events, cycle: cycle, pass: pass) }   // main thread: pin + replay this pass (adopted by the next render window)
-    func reelStageRange(_ events: [ReelDeck.Ev], span: Double, mode: ReelDeck.ReplayMode, pass: Int) -> Bool { reel.stageRange(events, span: span, mode: mode, pass: pass) }   // REEL PHASE 2: main thread — stage a tape RANGE (anchored replay), adopted + replayed by the next window
-    // REEL V3 (`Docs/reel-v3-paged-looper.md`): main thread — stage a PAGE (arm at its boundary / instant phase-matched switch / top-up / retile), and the UI's position feed.
-    func reelStageRangeV3(_ events: [ReelDeck.Ev], span: Double, startTapeBeat: Double, armEndTapeBeat: Double?, keepAnchor: Bool, livePhase: Bool, flushOnAdopt: Bool, retile: Bool) -> Bool {
-        reel.stageRangeV3(events, span: span, startTapeBeat: startTapeBeat, armEndTapeBeat: armEndTapeBeat, keepAnchor: keepAnchor, livePhase: livePhase, flushOnAdopt: flushOnAdopt, retile: retile)
-    }
-    func reelLivePositions() -> (live: Double, replay: Double, replaying: Bool) { (reel.livePos(), reel.replayPos(), reel.state == .replaying) }
-    func reelModeValue() -> Int { reel.usesAnchoredReplay ? (reel.replayMode == .toLive ? 1 : 0) : 0 }   // REEL PHASE 2: 0 loop · 1 to-live (the LIVE/TAPE pill's detail)
     func reelStopReplay() { reelStopRequest = true }
     func reelCycleValue() -> Double { reel.loopCycle }              // the SELECTED pass's length in beats (piano-roll x-axis + export) — not the live rate
     /// EXPORT (step 2): the recorded pass as SMF files — the A–D "sum" plus a per-emitter stem for each that has events.
@@ -332,7 +334,8 @@ final class Kernel {
     private func performReset() {
         pool.reset()
         liveEmitter.out = midiOut       // pick up the current host block before flushing
-        router.allNotesOff(atSample: renderSampleImmediate, out: liveEmitter)    // flush any hung notes
+        router.allNotesOff(atSample: renderSampleImmediate, out: wire)           // flush any hung notes
+        looper.reset(wire: wire); tapeRecorder.endRun()                          // REEL LOOPS: …the loop's too, and back to live (an open page asks again); on the tape the run ends here, and with it every note
         reel.clear(); reelLastPass = Int.min; reelStoppedFlush = false           // THE REEL-TO-REEL: drop the tape on reset
         for r in doorRings { r.clearLoop() }; replayEngagedMask = 0; replayCatchToggle = 0   // REPLAY: drop each door's loop + disengage on reset
         fileMask = 0; fileClipGen = .max                                         // FILE: force a reload of clips from the box on the next render
@@ -493,34 +496,20 @@ final class Kernel {
         } else {
             reelStoppedFlush = false
         }
-        if reel.adoptStagedLoop() {                                // the pop-up tapped a pass (REEL PHASE 1c: built from the session tape on the main thread and staged): it is pinned now — REPLAY NOW (replace live output)
-            switch reel.adoptedKind {                              // REEL V3 (`Docs/reel-v3-paged-looper.md` §2): an adopt is no longer always "replay now"
-            case .arm:                                             // an ARMED page: stay (or hand back to) LIVE; the flip happens at the tape boundary below
-                if reel.state == .replaying { reel.state = .off; reelExitFlush = true }   // paging forward onto the live page
-            case .keep:                                            // a mid-replay top-up (no flush — the new buffer is a superset) or an instant page switch / retile (flush the old loop's ringing notes)
-                if reel.adoptedFlush { reelBlanketOff(out: liveEmitter) }
-            case .livePhase: break                                 // paging back from the live page: the flip block below starts it, phase from the live tape clock
-            case .dropped: break                                   // a keep-adopt raced the hand-back: replay already ended — nothing starts
-            case .start:
-                if reel.state == .replaying { reelBlanketOff(out: liveEmitter) }   // PASS→PASS switch: the OLD loop's notes sound on liveEmitter and are NOT router-tracked, so externalFlush can't close them → blanket them off here (else they hang, Paul 2026-11-01)
-                reel.state = .replaying; router.externalFlush(box: box, atSample: renderSampleImmediate, out: reelFlushTap)   // reel REPLACES live output (externalFlush also clears glide/mod — Finding 1: no process() edge here) → flush the live WIRE/bypass monitor too (reconcileBypass is skipped during replay, so it can't close them → hung notes, Paul 2026-08-24)
-            }
+        if reel.adoptStagedLoop() {                                // a PASS was picked (REEL PHASE 1c: built from the session tape on the main thread and staged): it is pinned now — REPLAY NOW (replace live output)
+            if reel.state == .replaying { reelBlanketOff(out: liveEmitter) }   // PASS→PASS switch: the OLD loop's notes sound on liveEmitter and are NOT router-tracked, so externalFlush can't close them → blanket them off here (else they hang, Paul 2026-11-01)
+            reel.state = .replaying; router.externalFlush(box: box, atSample: renderSampleImmediate, out: reelFlushTap)   // reel REPLACES live output (externalFlush also clears glide/mod — Finding 1: no process() edge here) → flush the live WIRE/bypass monitor too (reconcileBypass is skipped during replay, so it can't close them → hung notes, Paul 2026-08-24)
         }
-        if reelStopRequest {                                       // the pop-up stopped replay: resume live, drop the pin
+        if reelStopRequest {                                       // the replay was stopped: resume live, drop the pin
             reelStopRequest = false
-            reel.cancelArm()                                       // REEL V3: closing the page also drops a pending arm
             if reel.state == .replaying { reel.state = .off; reelExitFlush = true }
             reel.clearSelection()
-        }
-        // REEL PHASE 2: a `.toLive` replay that has played its whole range hands back to live automatically (the live engine is already running on the silent tap, so it just resumes to the live emitter; the loop's ringing notes are flushed below).
-        if playing, reel.state == .replaying, reel.toLiveReachedEnd(beatPos: beatPos) {
-            reel.state = .off; reelExitFlush = true; reel.clearSelection()
         }
         reelTempoStored = tempo                                     // remembered for EXPORT (the loop length is now per-pass: reel.loopCycle)
         reel.cycleBeats = reelCycleBeats                            // the pass browser closes open notes in the roll at this length
         // THE HISTORY FREEZES while you're IN reel-to-reel (Paul 2026-08-19): the browser open OR a pass replaying → the
         // tape stops writing, so the pass list stays a stable snapshot. Recording resumes on the NEXT full pass on exit.
-        let reelFrozen = reelBrowsing || reel.state == .replaying
+        let reelFrozen = reelBrowsing || reel.state == .replaying || looper.isLooping
         let reelPass = playing ? Int((beatPos / max(0.0001, reelCycleBeats)).rounded(.down)) : Int.min
         if playing, reelPass != reelLastPass {                     // pass boundary
             if reelRecordFromStart && !reelFrozen { reel.promote() }   // file ONLY a pass recorded start→finish, uninterrupted by reel mode
@@ -529,31 +518,16 @@ final class Kernel {
             reelRecordFromStart = playing && !reelFrozen           // will the NEW pass record from its start? (partial/frozen passes never file)
         }
         if reelExitFlush { reelExitFlush = false; reelBlanketOff(out: liveEmitter) }
-        reelTap.out = liveEmitter; reelTap.deck = reel
-        tapeRecorder.beginWindow(playing: playing, beatPos: beatPos, windowBeats: Double(frameCount) * reelBps, tempo: tempo, cycleBeats: reelCycleBeats, sampleStart: reelWinStart, beatsPerSample: reelBps)
+        reelTap.deck = reel
+        let run = tapeRecorder.beginWindow(playing: playing, beatPos: beatPos, windowBeats: Double(frameCount) * reelBps, tempo: tempo, cycleBeats: reelCycleBeats, sampleStart: reelWinStart, beatsPerSample: reelBps, barBeats: beatsPerBar)
         reelTap.recording = playing && !reelFrozen
         reelTap.base = beatPos; reelTap.beatsPerSample = reelBps; reelTap.cycleBeats = reelCycleBeats; reelTap.windowStart = reelWinStart
-        // REEL V3 (`Docs/reel-v3-paged-looper.md` §2): the UI's live-write-head feed, and the ARMED flip — when the live tape
-        // clock (the recorder's own segment mapping, so a stop/seek cannot shear it) reaches the armed page boundary, replay
-        // begins THIS window, anchored sample-exact at the boundary. A late adopt anchors in the past: the missed head played
-        // LIVE — the identical content — so the phase stays true. Tape and host beats advance 1:1 inside a segment (derived,
-        // nothing accumulated — invariant 2).
-        if playing, let liveTB = tapeRecorder.liveTapeBeat(atHostBeat: beatPos) {
-            reel.publishLivePos(liveTB)
-            if reel.state != .replaying {
-                if reel.livePhasePending {                         // paging back from the live page: start NOW, phase = the live clock's position in the page grid (beat-aligned)
-                    reel.beginLivePhaseReplay(beatPos: beatPos, liveTapeBeat: liveTB)
-                    reel.state = .replaying
-                    router.externalFlush(box: box, atSample: renderSampleImmediate, out: reelFlushTap)
-                } else if let armEnd = reel.armEndTapeBeat {
-                    let remain = armEnd - liveTB
-                    if remain < Double(frameCount) * reelBps {
-                        reel.beginArmedReplay(anchor: beatPos + remain)
-                        reel.state = .replaying
-                        router.externalFlush(box: box, atSample: renderSampleImmediate, out: reelFlushTap)   // the live notes ringing across the boundary end there (the loop re-strikes its own)
-                    }
-                }
-            }
+        // REEL LOOPS §4: the looper decides how much of the live engine the wire lets through this window — all of it, none, or up to the sample the loop comes round on. The loop's own notes go out after the Router's (below).
+        let loopWindow = ReelLooper.Window(playing: playing, beat: beatPos, beats: Double(frameCount) * reelBps, barBeats: beatsPerBar, sample: reelWinStart, frames: Int64(frameCount), beatsPerSample: reelBps,
+                                           tapeBeat: playing ? tapeRecorder.liveTapeBeat(atHostBeat: beatPos) : nil, run: run)
+        looper.begin(loopWindow, wire: wire)
+        if panicRequested, looper.isLooping {                      // the Router's own PANIC is not heard while a loop has the output: the host must get one all the same
+            wire.releaseAll(atSample: renderSampleImmediate); router.panicControllers(atSample: renderSampleImmediate, out: liveEmitter)
         }
 
         // FREE-RUN CLOCK: host stopped + an effective note held (live OR latched — latch/hold/keys honoured) ⇒ advance the
@@ -579,12 +553,12 @@ final class Kernel {
                 rPlaying = true; rBeat = freeRunBeat
             } else if freeRunActive {                    // grace elapsed with no input → genuinely stop + flush
                 freeRunActive = false; freeRunBeat = 0; freeRunEmptyStreak = 0
-                router.externalFlush(box: box, atSample: renderSampleImmediate, out: liveEmitter)   // Finding 1: flush glide/mod too (no process() edge here → stale glide slot otherwise)
+                router.externalFlush(box: box, atSample: renderSampleImmediate, out: wire)   // Finding 1: flush glide/mod too (no process() edge here → stale glide slot otherwise)
             }
         } else if freeRunActive {   // host started, or free-run disabled mid-run → stop + flush the free-run notes (immediate — NOT debounced; hand the clock back at once)
             freeRunEmptyStreak = 0
             freeRunActive = false; freeRunBeat = 0
-            router.externalFlush(box: box, atSample: renderSampleImmediate, out: liveEmitter)   // Finding 1: flush glide/mod too (no process() edge here → stale glide slot otherwise)
+            router.externalFlush(box: box, atSample: renderSampleImmediate, out: wire)   // Finding 1: flush glide/mod too (no process() edge here → stale glide slot otherwise)
             // FIRST-HIT-AT-START (Paul 2026-11-30): if the HOST transport is what just started, `playing` stayed true across the
             // whole free-run, so the Router would see no play-edge and the host's first hit (step 0 at beat 0) would be DEDUPED
             // against the free-run's last fired tick. Force the Router to restart cleanly for this window. (If instead free-run
@@ -596,12 +570,8 @@ final class Kernel {
         // REPLACE the live output with the recorded loop — but keep the live engine running underneath, silently (REEL PHASE 1c): the session tape goes on recording what it plays.
         let replayingLoop = reel.state == .replaying && reel.hasLoop
         if replayingLoop && playing {   // EMIT the loop only while the transport runs — the host beat is frozen when stopped, so a paused replay stays SILENT (and ready to resume on restart); the live Euclid underneath keeps going to the SILENT tap below
-            if reel.usesAnchoredReplay {   // REEL PHASE 2: a staged tape RANGE — anchored to when replay started; `.loop` repeats, `.toLive` plays once then hands back (handled above)
-                reel.replayAnchored(beatPos: beatPos, windowBeats: Double(frameCount) * reelBps, beatsPerSample: reelBps, windowStart: reelWinStart, out: liveEmitter)
-            } else {                       // the current pass browser: the legacy phase-locked loop, unchanged
-                reel.replay(beatPos: beatPos, windowBeats: Double(frameCount) * reelBps, cycleBeats: reel.loopCycle,
-                            beatsPerSample: reelBps, windowStart: reelWinStart, out: liveEmitter)
-            }
+            reel.replay(beatPos: beatPos, windowBeats: Double(frameCount) * reelBps, cycleBeats: reel.loopCycle,   // loop at the SELECTED pass's own length, not the live rate
+                        beatsPerSample: reelBps, windowStart: reelWinStart, out: liveEmitter)
         }
         do {
         // ---- hand off to the router (columns, arp, emission, note tracker) — output through the recording tap ----
@@ -632,8 +602,9 @@ final class Kernel {
                         euclideousStackRankHold: euclideousStackRankHold,
                         euclideousLoopLo: euclideousLoopLo, euclideousLoopHi: euclideousLoopHi,
                         sceneFlush: flushRequested, hostPlaying: playing,
-                        out: replayingLoop ? reelSilentTap : reelTap, diag: &diag)   // → reelTap (reel + session tape) → liveEmitter; or, while a pass replays, the silent tap (session tape only)
+                        out: replayingLoop ? reelSilentTap : reelTap, diag: &diag)   // → reelTap (reel + session tape) → wire → liveEmitter; or, while a PASS replays, the silent tap (session tape only)
         }
+        looper.play(loopWindow, wire: wire)      // REEL LOOPS §4: after the Router, so the window the loop comes round in goes out in time order
         diag.reelState = reelStateValue()
         panicRequested = false          // master panel PANIC is a one-shot — consumed by this render's flush
         euclideousAllNotesOffRequested = false   // one-shot — consumed by this render's flush
@@ -650,7 +621,7 @@ final class Kernel {
         // `producing` = the engine is legitimately driving output: the host plays, the free-run clock runs, OR the reel
         // is replaying (which REPLACES the output and SKIPS router.process → activeVoiceCount goes stale; the soft net
         // already exempts it, so the hard net must too).
-        let producing = rPlaying || reel.state == .replaying
+        let producing = rPlaying || reel.state == .replaying || looper.isLooping
         // INPUTS TEST: the stopped-net is NOT exempted for the pool audition (it only runs while `playing`). But the KIT editor PREVIEW (§4.8) is deliberately emitted even while STOPPED — a one-shot voice that rings ~120 ms — so while it rings
         // (`now < router.euclideousKitAuditionOffSample`) it is a LEGITIMATE sounding voice, not a stuck note, and must exempt this hard net (else the preview crashes the stopped silence invariant). In free-run `producing` is true and this net is a no-op anyway.
         if silenceInvariantViolated(playing: producing, heldInput: pool.count, auditioning: now < router.euclideousKitAuditionOffSample,
@@ -671,7 +642,7 @@ final class Kernel {
             // canon-delayed) pattern legitimately sustains voices with an EMPTY live `pool`. Count that as input present,
             // else the empty-input clock runs out and the leak net force-closes real notes every debounce (Paul's reel
             // "long notes", every 2 bars, 2026-10-31). `euclideousSourcePresent` = the row's own per-window source guard.
-            let liveEmpty = playing && pool.count == 0 && !router.euclideousSourcePresent && reel.state != .replaying
+            let liveEmpty = playing && pool.count == 0 && !router.euclideousSourcePresent && reel.state != .replaying && !looper.isLooping
             emptyInputSamples = liveEmpty ? emptyInputSamples &+ Int64(frameCount) : 0
             let columnSamples = Int64(max(1.0, box.stepBeats * 60.0 / max(1.0, tempo) * sampleRate))
             let debounce = max(Int64(sampleRate), 4 &* columnSamples)   // ≥ 1 s AND ≥ 4 columns — never cuts a legit tail

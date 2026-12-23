@@ -539,7 +539,7 @@ extension Host {
         timer?.invalidate()
         guard AllocWatch.install() else { fputs("ALLOC UNAVAILABLE: no malloc_logger symbol in this process\n", stderr); exit(2) }
         // the factory presets all read the KEY source, so the other note sources (CHORDS, MIDI IN with the held chord, MIDI IN + HOLD, + LATCH) are audited on the default document too
-        let sourceRuns = ["(default) GATE MODES MIDI IN", "(default) GATE MODES EMITTER RATCHETS OUTPUT MUTE", "(default) GATE MODES POLY", "(default) SCENES", "(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY",
+        let sourceRuns = ["(default) GATE MODES MIDI IN", "(default) GATE MODES EMITTER RATCHETS OUTPUT MUTE", "(default) GATE MODES POLY", "(default) SCENES", "(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY", "(default) MIDI IN + REEL LOOPS",
                           "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL", "(default) FILL TWO", "(default) DRUM FILL TWO"]
         var names = ["(default)"]; names += au.factoryPresetNames(); names += sourceRuns
         var totalAllocs = 0, totalFrees = 0, dirty = 0
@@ -771,6 +771,11 @@ extension Host {
                     if name.contains("REPLAY") {   // a pass replays from the middle of the run to three-quarters of it: the replay itself, the live engine running silently underneath, and the hand-back
                         if w == 3200, let p = au.reelPassNumbers().last(where: { $0 >= 0 }) { au.reelSelectPass(p) }
                         if w == 4800 { au.reelStopReplay() }
+                    }
+                    if name.contains("REEL LOOPS"), w >= 1600, w % 100 == 0 {   // the loop player (2026-12-23): the live loop comes round, then it is moved, nudged, resized, filled, sent back to live and left — asked for on this thread, outside the watch; taken and played inside it, with the live engine running unheard underneath
+                        let s = au.reelEngineState(), n = (w - 1600) / 100, bar = min(max(0, Int(s.headBeat / 4) - 4), [0, 1, 2, 5, 9][n % 5]), loop = ReelLoop(startBar: bar, bars: [4, 8, 1, 2, 16][(n / 5) % 5])
+                        let asks: [ReelCommand] = [.arm, .fill, .show, .slide, .slide, .show, .fill, .slide, .arm, .show, .leave, .show]
+                        _ = au.reelAsk(asks[n % asks.count], loop, barBeats: 4, headBeat: s.headBeat)
                     }
                     if name.contains("SCENES"), w % 400 == 100 {   // prepared on this thread, outside the watch; landed inside it
                         if w == 3300 { au.editDocument { $0.fourfoldScenePlayheads = .carry } }

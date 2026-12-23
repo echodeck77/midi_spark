@@ -24,6 +24,7 @@ final class TapeStore {
     private(set) var blocks: [Block] = []            // the good blocks, in file order (a live tail is not among them)
     private(set) var tailOffset: UInt64 = TapeStore.fileHeaderBytes
     private(set) var ioErrors = 0
+    private var writable = true                      // false after a failed write (a full disk): the file is left as it is, and what is on it can still be read
     var isUsable: Bool { handle != nil }
 
     /// Opens (creating if need be) the file at `url`. Call `load` next to bring back what is in it. Nil if it cannot be opened for writing.
@@ -72,6 +73,8 @@ final class TapeStore {
         if deleteOnClose { try? FileManager.default.removeItem(at: url) }
     }
     private func fail() { ioErrors += 1; try? handle?.close(); handle = nil }
+    /// A write failed: write no more, but keep the file open. The tape has dropped its older chunks from memory because they are here (found in the review of 2026-12-23: closing it lost them).
+    private func failWriting() { ioErrors += 1; writable = false }
 
     private static func u32(_ d: Data, _ at: Int) -> UInt32 {
         let i = d.startIndex + at
@@ -141,7 +144,7 @@ final class TapeStore {
             guard let payload = try h.read(upToCount: n), payload.count == n else { return false }
             payload.withUnsafeBytes { UnsafeMutableRawPointer(out).copyMemory(from: $0.baseAddress!, byteCount: n) }
             return true
-        } catch { fail(); return false }
+        } catch { ioErrors += 1; return false }
     }
 
     private func blockData(_ p: UnsafePointer<TapeEvent>, _ count: Int, _ mn: UInt32, _ mx: UInt32) -> Data {
@@ -154,7 +157,7 @@ final class TapeStore {
     }
     /// File one finished chunk as the next block (over a tail written earlier for the same chunk). Returns its block index, or nil if the file can no longer be written.
     func appendBlock(from p: UnsafePointer<TapeEvent>, count: Int, minTick: UInt32, maxTick: UInt32) -> Int? {
-        guard let h = handle else { return nil }
+        guard let h = handle, writable else { return nil }
         let d = blockData(p, count, minTick, maxTick)
         do {
             try h.seek(toOffset: tailOffset)
@@ -162,14 +165,14 @@ final class TapeStore {
             blocks.append(Block(offset: tailOffset, count: count, minTick: minTick, maxTick: maxTick))
             tailOffset += UInt64(d.count)
             return blocks.count - 1
-        } catch { fail(); return nil }
+        } catch { failWriting(); return nil }
     }
     /// Write the chunk still being filled as a partial block at the end of the file, without closing it: the next `writeTail` or `appendBlock` overwrites it.
     @discardableResult
     func writeTail(from p: UnsafePointer<TapeEvent>, count: Int, minTick: UInt32, maxTick: UInt32) -> Bool {
-        guard let h = handle else { return false }
+        guard let h = handle, writable else { return false }
         let d = blockData(p, count, minTick, maxTick)
-        do { try h.seek(toOffset: tailOffset); try h.write(contentsOf: d); return true } catch { fail(); return false }
+        do { try h.seek(toOffset: tailOffset); try h.write(contentsOf: d); return true } catch { failWriting(); return false }
     }
     /// The file's length in bytes (via the file handle, not file attributes).
     func lengthBytes() -> UInt64 { guard let h = handle else { return 0 }; return (try? h.seekToEnd()) ?? 0 }

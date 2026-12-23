@@ -1,5 +1,9 @@
 # REEL V3 — the paged looper (2026-11-16)
 
+> **Superseded 2026-12-23 by `Docs/reel-loops.md`** (a loop of any start and length, one roll per output, five export
+> toggles, a new player). What still stands from here: §1.1 and §1.2 (live, then the loop comes round), §1.7–§1.10.
+> §7, the two-option close, is still parked.
+
 Plan of record for the reel from this ferry on; supersedes the phase-3 screen's three-panel/selection
 model (`Docs/reel-redesign-plan.md` stays as the history of phases 0–4 and the tape/anchored-replay
 engine, which this ferry builds ON, not over). Brief (Paul, 2026-11-16, decisions ratified by Q&A):

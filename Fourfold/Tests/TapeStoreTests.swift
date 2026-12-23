@@ -195,12 +195,12 @@ final class TapeStoreTests: XCTestCase {
         XCTAssertEqual(tape.filedPasses(), before.filed)
         XCTAssertEqual(tape.endTick(), before.end)
         XCTAssertEqual(tape.bpm(at: before.end), 120)
-        // the new run picks up where the old one ended
+        // the new run picks up on the next bar line after the old one (REEL LOOPS §2.1)
         let rec = TapeRecorder(writer: tape.writer)
         rec.setOrigin(tick: tape.endTick())
         play(rec, tape, from: 0, beats: 12)                                      // the host starts again at beat 0
         let segs = tape.events(from: 0, to: Int.max, kinds: [.segment])
-        XCTAssertEqual(Int(segs.last!.tick), before.end, "the new run starts where the old one stopped")
+        XCTAssertEqual(Int(segs.last!.tick), (before.end + 3839) / 3840 * 3840, "the new run starts on the first bar line after the old one stopped")
         XCTAssertTrue(segs.last!.isSegmentStart)
         XCTAssertEqual(tape.filedPasses().count, before.filed.count + 2, "the old run's unfinished sixth pass is not whole; the new run adds its own whole passes")
         XCTAssertTrue(tape.events(from: before.end, to: Int.max).count > 0)
@@ -226,6 +226,19 @@ final class TapeStoreTests: XCTestCase {
         fill(tape, notes: 3000)
         XCTAssertEqual(tape.events(from: 0, to: Int.max).count, 3000, "every note is still there: with no file to fall back on, nothing is evicted")
         XCTAssertEqual(tape.droppedEvents, 0)
+    }
+    func testAFullDiskLosesNothingAlreadyOnIt() {                          // review 2026-12-23: a failed write closed the file, and with it every chunk the tape had dropped from memory because it was there
+        let s = TapeStore(url: url(), chunkEvents: 32)!, tape = SessionTape(chunkEvents: 32, poolSize: 8)
+        tape.residentChunks = 2; tape.attach(store: s)
+        fill(tape, notes: 1000)
+        XCTAssertGreaterThan(tape.evictedCount, 10, "most of it is only on disk")
+        var was = rlimit(); getrlimit(RLIMIT_FSIZE, &was)
+        let old = signal(SIGXFSZ, SIG_IGN); var full = was; full.rlim_cur = 64
+        setrlimit(RLIMIT_FSIZE, &full)                                     // no file of this process may grow: every write fails from here on
+        fill(tape, notes: 1000)
+        setrlimit(RLIMIT_FSIZE, &was); signal(SIGXFSZ, old)
+        XCTAssertGreaterThan(tape.storeErrors, 0)
+        XCTAssertEqual(tape.events(from: 0, to: Int.max).count, 2000, "what was on disk is still read from there; what came after stays in memory")
     }
     func testFourSimulatedHoursStayInsideTheMemoryCeiling() {
         // 4 h at 120 BPM = 28 800 beats, ~150 records a beat (the audit's mean), a whole pass every 16 beats. The 8 MiB budget plus the pool is what may be resident; the rest lives in the file.

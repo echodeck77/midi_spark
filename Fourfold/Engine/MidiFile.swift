@@ -19,12 +19,14 @@ enum MidiFile {
 
     /// A format-0 SMF from pass-relative events (beat = quarter notes). `bpm` sets the tempo meta; `ppq` = ticks/quarter;
     /// `loopBeats` = the loop length (the end-of-track lands there so the file is exactly one pass long).
-    static func encode(events: [(beat: Double, b0: UInt8, b1: UInt8, b2: UInt8)], bpm: Double, ppq: Int, loopBeats: Double) -> Data {
+    /// `signature` = a time signature to state; nil writes none, which every reader takes as 4/4.
+    static func encode(events: [(beat: Double, b0: UInt8, b1: UInt8, b2: UInt8)], bpm: Double, ppq: Int, loopBeats: Double, signature: (beats: Int, unit: Int)? = nil) -> Data {
         var track: [UInt8] = []
         // tempo meta at tick 0
         let us = UInt32(60_000_000.0 / max(1.0, bpm))
         track += varlen(0)
         track += [0xFF, 0x51, 0x03, UInt8((us >> 16) & 0xFF), UInt8((us >> 8) & 0xFF), UInt8(us & 0xFF)]
+        if let s = signature { track += varlen(0); track += [0xFF, 0x58, 0x04, UInt8(clamping: s.beats), UInt8(s.unit.trailingZeroBitCount), 24, 8] }
         // events sorted by tick (stable — recording order breaks ties, keeping off-before-on where they coincide)
         let sorted = events.enumerated().sorted { a, b in
             let ta = Int((a.element.beat * Double(ppq)).rounded()), tb = Int((b.element.beat * Double(ppq)).rounded())
@@ -45,6 +47,15 @@ enum MidiFile {
         out += Array("MThd".utf8); out += be32(6); out += be16(0); out += be16(1); out += be16(UInt16(max(1, min(0x7FFF, ppq))))
         out += Array("MTrk".utf8); out += be32(UInt32(track.count)); out += track
         return Data(out)
+    }
+
+    /// The time signature of a bar `barBeats` quarter notes long, in the largest unit that fits (3 ⇒ 3/4, 3.5 ⇒ 7/8). nil for 4/4, and for a length no signature has.
+    static func signature(barBeats: Double) -> (beats: Int, unit: Int)? {
+        for unit in [4, 8, 16, 32, 64] {
+            let n = barBeats * Double(unit) / 4
+            if abs(n - n.rounded()) < 1e-6, n >= 1, n < 256 { return n.rounded() == 4 && unit == 4 ? nil : (Int(n.rounded()), unit) }
+        }
+        return nil
     }
 
     // MARK: - DECODE (config-sheets FILE mode, Paul 2026-08-20)

@@ -174,8 +174,12 @@ Detail and history: the archive and the status log.
   Log what's unconfirmed in `Docs/euclideous-device-verification-debt.md`.
 - **Session tape** (`Fourfold/Engine/SessionTape.swift`, `TapeStore.swift`): records every output
   message on a 960-tick clock; the render thread only appends (never allocates), the main thread drains.
-  Bump the file magic if a recorded field's meaning changes. Run `--alloc` after touching it. Plan:
-  `Docs/reel-redesign-plan.md`.
+  Bump the file magic if a recorded field's meaning changes. Run `--alloc` after touching it. A run of the
+  transport lies on the tape at its host position plus whole BARS, so bar lines match (`TapeRecorder.placeRun`).
+- **The reel** (spec `Docs/reel-loops.md`; Debug builds only): `SessionTape.loopContent` is the ONE answer to
+  what is in a loop (rolls, playback and MIDI files all read it); `ReelLooper` plays it; `ReelWire`, the last
+  stop before the host, knows which keys the host has down; `ReelPageModel` decides what the page asks for.
+  Proofs: `ReelLoopTests`, `ReelLoopContentTests`, `ReelLooperTests`, `ReelLoopHostTests` (through a real Kernel).
 - **Undo/redo** (audit in `Docs/pending-tasks.md` "UNDO / REDO ADVERSARIAL AUDIT"): every recording
   funnel in `FourfoldRootView` compares before it records (a tripwire in `UndoAuditTests` checks);
   coalesce keys come from `gestureKey(…)`, never a fixed string; burst funnels use `m.checkpoint`;

@@ -60,31 +60,63 @@ in release builds too, so everything in §2 ships.
 
 ## §3 One loop, one content
 
-`SessionTape.loopContent(from:to:)` is the ONLY function that says what is in a loop. The roll draws it, the
-engine replays it and the files are written from it, so what you see is what you hear is what you export.
+`SessionTape.loopContent(from:to:)` (`ReelLoopContent.swift`) is the ONLY function that says what is in a loop. The
+roll draws it, the engine plays it and the files are written from it, so what you see is what you hear is what you
+export.
 
 - Every note has a start and an end inside the loop. A note still sounding at the end stops there. (The file used
   to have a note-on with no note-off.)
 - **A note already sounding when the loop starts** is struck at the loop's start if more than a 1/16 of it is
   left (a held pad); a shorter tail is dropped (a swung or legato note's overhang would be a stray attack). Notes
   are looked for up to 32 bars back.
-- Notes are paired per output, channel and pitch; the shortest is one tick (1/960 beat).
-- At one instant note-offs come before note-ons.
+- **A hit nudged early belongs to the bar it is meant for.** Negative FEEL or NUDGE sends a downbeat just before its
+  bar line. The Router tags each strike with the beat it is meant for (`markOnset`, no change to the output), the
+  recorder marks the ones that cross their bar line (`TapeEvent.isEarly`), and a loop starts with its own early
+  downbeat, moved onto the line, and does not end with the next bar's.
+- **A stop ends every note**, whether or not its note-off was filed (a reset, KEEP PLAYING and a killed app each lost
+  some). After a jump or a new time signature notes ring on: the stop marker says which it was.
+- **Controllers** are stated at the loop's start with the value they stood at, however long ago it was set (the
+  engine sends one only when it changes), on the channels that play in the loop.
+- Notes are paired per output, channel and pitch, in the order they were filed; the shortest is one tick (1/960
+  beat). At one instant note-offs come first.
 
-## §4 The engine
+## §4 The engine (`ReelLooper.swift`)
 
-Filled in after the review of the reused code (§8).
+1. **Hand-over.** The main thread hands the render thread a whole range and a request; two buffers change places
+   under one atomic word. Nothing is copied or allocated on the render thread and a loop has no size limit. A newer
+   request replaces one not taken yet, except that more of the same range (`fill`) keeps the request it came with.
+   Requests: `arm` (live, loop at the range's end) · `show` (loop now, same place in the loop) · `slide` (the edges
+   move, playback carries on from the same place on the tape) · `fill` · `leave`.
+2. **Position** is host beat − anchor, never accumulated. Windows are cut at one shared number, so an event on the
+   line between two is played once, however the host rounds.
+3. **The seam** lets go of everything that rings, then strikes the new turn's first notes, on the same sample.
+4. **`ReelWire`** is the last stop before the host for the live engine and the loop. It knows which keys the HOST has
+   down, so a change-over ends exactly those, with real note-offs (no CC 120/123), and which keys the LIVE engine has
+   down, so going back to live strikes again what it has been holding for a bar or more. Until a loop has played, it
+   only watches: the stream is untouched.
+5. **The live engine keeps running, unheard, and keeps its voices.** Nothing the reel does reaches the tape.
+6. **Jumping into the middle of a loop** strikes at once what has a bar or more left to run (a pad, a drone);
+   anything shorter waits for its next turn.
+7. **The transport.** Stop lets go once. Resume in place carries on. PLAY from elsewhere starts the loop from its
+   top, on the host's bar. A host that cycles whole bars is played straight through; any other jump goes on from the
+   nearest place that is on the host's bars.
+8. A silent stretch is silent. A PANIC reaches the host while a loop plays. An engine reset lets go and goes back to
+   live; an open page asks again.
+9. The page is level-triggered (`ReelPageModel.poll`): it compares what it wants with what the engine reports and asks
+   again when they differ on two polls running.
 
 ## §5 Export
 
 - Five independent toggles: A, B, C, D and MASTER. MASTER on and the outputs off by default. Each one that is on
   makes one file; all are exactly the loop's length. MASTER is always the full mix, whichever outputs are on.
-- MASTER is written from the ALL output's own recording (every output on its own channel).
+- MASTER is written from the ALL output's own recording (every output on its own channel, one clean stream), not
+  from the four outputs merged.
 - An output with nothing in the loop makes no file: its toggle is dimmed and not counted. EXPORT shows the number
   of files and is off at 0.
 - The toggles choose files. They do not mute anything.
 - Files: `Fourfold <date time> bars 9–16 Master.mid` / `… A.mid`, 960 ticks a beat (the tape's own, so nothing is
-  rounded), the tempo in force at the loop's start.
+  rounded), the tempo in force an eighth into the loop (a change on its first bar line is filed a buffer late), a
+  time signature unless it is 4/4.
 
 ## §6 The page
 
@@ -106,4 +138,23 @@ Listed with the results in `Docs/euclideous-status-log.md`.
 
 ## §8 The review of the reused code (2026-12-23, before building)
 
-Filled in when it reports.
+Two read-only reviewers over the replay engine and the tape (Paul's standing wish: review code before building on
+it). 28 findings; every one that affects a loop or a file is fixed here, with a test named after it.
+
+**Fixed.** PLAY from the top while looping was silent for as long as the loop had been playing · at the seam the old
+note's off came after the new one's on, so the first note of each turn was cut · a silent stretch let the live engine
+through · a dense 64-bar loop lost its tail and hung notes · bar lines drifted after a stop, a jump or a relaunch · a
+host cycle stranded ringing notes · events on a buffer edge were doubled or lost · a second request wiped out the
+first · an engine reset stranded the loop's notes · held notes were missing from a loop and, for a whole session,
+from the tape after each visit · CC 120/123 stood in for note-offs · a resize while stopped was lost · loops ran up to
+12 samples early · a close heard late undid the next pick · exported notes with no end · notes with no end on the
+tape · re-struck and doubled notes · early downbeats in the wrong bar · the whole session read again every second ·
+the wrong tempo header · missing controllers · no time signature · a full disk lost music already saved.
+
+**Not fixed, on purpose or for later.**
+- Keeps live in the document: loading a preset replaces them, and in a host they come back without their tape.
+  → `Docs/pending-tasks.md`.
+- A host that changes time signature in the middle of a song counts its bars from the change. The engine (and so the
+  reel) counts bars from the song's start, everywhere.
+- Runs recorded before this update keep the bar offset they were filed with.
+- Controllers other than CCs (pitch bend) are not stated at a loop's start; Fourfold sends none.

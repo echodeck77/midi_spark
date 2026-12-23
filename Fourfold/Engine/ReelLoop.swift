@@ -97,6 +97,8 @@ func reelStripLines(_ l: ReelLoop, stripBars: Int, width: CGFloat) -> [CGFloat] 
     guard CGFloat(step) * per >= ReelStripMetrics.minLineGap else { return [] }
     return stride(from: reelFirstStart(l), to: stripBars, by: step).filter { $0 > 0 }.map { CGFloat($0) * per }
 }
+/// How many bars wide its activity is drawn: one per beat, until they would be thinner than 3 pt.
+func reelStripBins(beats: Double, width: CGFloat) -> Int { max(1, min(Int(width / 3), Int(beats.rounded(.up)))) }
 /// Per output, per bin, 0…1: how much it played there. `counts[o][beat]` are the tape's note-ons per beat (`SessionTape.activity`); each output is measured against its own busiest bin, so a quiet one still reads.
 func reelStripActivity(counts: [[UInt16]], beats: Double, bins: Int) -> [[Double]] {
     guard bins > 0, beats > 0 else { return counts.map { _ in [] } }
@@ -173,6 +175,13 @@ func reelRollPitches(_ notes: [Int]) -> (lo: Int, hi: Int) {
     let lo = a / 12 * 12
     return (lo, max(lo + 12, (b + 11) / 12 * 12))
 }
+/// Where a note lies on a roll `size` big that spans `span` beats and pitches `lo`…`hi`. `to`: draw it only as far as here (a note still sounding where the tape is being recorded).
+func reelNoteBox(_ n: ReelNote, to: Double? = nil, lo: Int, hi: Int, span: Double, size: CGSize) -> CGRect {
+    let inset: CGFloat = 5, rows = CGFloat(max(1, hi - lo)), thick = min(7, max(2.5, (size.height - 2 * inset) / rows * 0.8))
+    let x = CGFloat(n.start / max(1e-6, span)) * size.width, end = CGFloat(min(span, to ?? n.end) / max(1e-6, span)) * size.width
+    let y = inset + (1 - CGFloat(Int(n.pitch) - lo) / rows) * (size.height - 2 * inset)
+    return CGRect(x: x, y: y - thick / 2, width: max(2, end - x), height: thick)
+}
 /// Every how many bars the ruler prints a number, so two never touch.
 func reelRulerEvery(bars: Int, width: CGFloat) -> Int {
     var n = 1
@@ -204,7 +213,7 @@ func reelLoopLabel(_ l: ReelLoop) -> String { l.bars == 1 ? "BAR \(l.startBar + 
 func reelLengthLabel(_ bars: Int) -> String { bars == 1 ? "1 BAR" : "\(bars) BARS" }
 func reelLoopSpoken(_ l: ReelLoop) -> String { l.bars == 1 ? "bar \(l.startBar + 1)" : "bars \(l.startBar + 1) to \(l.endBar)" }
 /// The strip, for VoiceOver: an adjustable value that steps by whole loops.
-func reelStripSpoken(_ l: ReelLoop, live: Bool) -> String { reelLoopSpoken(l) + (live ? ", recording now" : ", looping") }
+func reelStripSpoken(_ l: ReelLoop, live: Bool, playing: Bool) -> String { reelLoopSpoken(l) + (!live ? ", looping" : playing ? ", recording now" : ", part recorded") }
 func reelRollSpoken(output o: Int, notes: Int) -> String { "Output \(FourfoldPorts.shortName(cable: o + 1)), " + (notes == 0 ? "nothing in this loop" : notes == 1 ? "1 note" : "\(notes) notes") }
 func reelExportButtonLabel(_ n: Int) -> String { n == 0 ? "EXPORT" : "EXPORT \(n)" }
 func reelExportSpoken(_ n: Int, _ l: ReelLoop) -> String { n == 0 ? "Export, nothing chosen" : "Export \(reelLoopSpoken(l)), \(n) file\(n == 1 ? "" : "s")" }
@@ -230,14 +239,26 @@ enum ReelCommand: Equatable {
     case show                       // loop the range now, at the same place in the loop
     case slide                      // the range's edges move; what is playing carries on from the same place on the tape
     case fill                       // the same range, with more of it recorded
+    case leave                      // the page has closed: the live engine, whatever was asked for before
+}
+
+/// Where on the tape the line goes the moment `c` is asked for — what the player will do with it (`ReelLooper.take`) — so it does not wait at the wrong place until the engine next reports. `at`: where it is now; `live`: that is the
+/// recording head, not a loop's playhead.
+func reelLineAfter(_ c: ReelCommand, from old: ReelLoop, to new: ReelLoop, at: Double, live: Bool, head: Double, playing: Bool, barBeats: Double) -> Double {
+    let start = new.startBeat(barBeats), span = max(1e-6, new.spanBeats(barBeats))
+    func inside(_ x: Double) -> Double { let r = x.truncatingRemainder(dividingBy: span); return start + (r < 0 ? r + span : r) }
+    switch c {
+    case .arm, .leave: return head
+    case .fill: return at
+    case .show: return playing ? inside(at - (live ? start : old.startBeat(barBeats))) : start      // the same place in the loop; picked while stopped, it starts from its top
+    case .slide: return inside(at - start)                                                          // the same place on the tape
+    }
 }
 
 /// The reel page as a value: which loop it is on, whether it is LIVE or on TAPE, and what to ask of the engine next. Level-triggered: every `poll` compares what the page wants with what the engine reports and asks again until
 /// they agree, so a request that is lost (or that the engine could not take while it was not rendering) heals by itself.
 struct ReelPageModel: Equatable {
     enum Mode: Equatable { case live, tape }
-    /// `command` to run, and whether the rolls must be read again (running a command reads them too).
-    struct Step: Equatable { var command: ReelCommand?; var reads = false }
 
     private(set) var loop = ReelLoop(startBar: 0, bars: ReelLoopLimits.fallbackBars)
     private(set) var mode = Mode.live
@@ -257,30 +278,30 @@ struct ReelPageModel: Equatable {
     var canHalve: Bool { seated && loop.bars > ReelLoopLimits.minBars }
     var canDouble: Bool { seated && reelCanDouble(loop) }
 
-    /// The timer: take in a fresh report and decide. `defaultBars` is asked for only when the page picks its loop.
-    mutating func poll(_ s: ReelEngineState, defaultBars: () -> Int) -> Step {
+    /// The timer: take in a fresh report and say what to ask for, if anything (carrying a request out reads the loop, so the rolls follow). `defaultBars` is called only when the page picks its loop.
+    mutating func poll(_ s: ReelEngineState, defaultBars: () -> Int) -> ReelCommand? {
         let was = engine
         engine = s
-        guard s.tapeEndBeat > 0 else { seated = false; mode = .live; return Step() }
+        guard s.tapeEndBeat > 0 else { seated = false; mode = .live; return nil }
         if !seated || s.barBeats != was.barBeats || s.tapeEndBeat < was.tapeEndBeat - 1e-6 {       // the first notes, a new time signature (§2.4), or a tape that was cleared
             seated = true
-            return Step(command: seat(bars: defaultBars()), reads: true)
+            return seat(bars: defaultBars())
         }
-        if mode == .live, s.runShiftBars != was.runShiftBars { return Step(command: seat(bars: loop.bars), reads: true) }        // §1.5: PLAY again, from somewhere else
+        if mode == .live, s.runShiftBars != was.runShiftBars { return seat(bars: loop.bars) }        // §1.5: PLAY again, from somewhere else
         if s.playing {                              // (a stopped engine may not be rendering, so it cannot have taken anything yet: asking again would only repeat the read)
             let mine = abs(s.rangeStart - loop.startBeat(barBeats)) < 1e-6 && abs(s.rangeEnd - loop.endBeat(barBeats)) < 1e-6
             if mode == .live, s.looping, mine, s.headBeat >= loop.endBeat(barBeats) - ReelPageModel.flipSlack {
                 mode = .tape                                                                       // the loop has come round
-                return Step(command: hand(.fill), reads: true)
+                return hand(.fill)
             }
             if !mine || (mode == .live ? s.looping || !s.armed : !s.looping) {
                 doubts += 1                                                                        // once: it may simply not have got there yet. Twice running: it was lost
-                return doubts < 2 ? Step() : Step(command: mode == .tape ? hand(.show) : ask(), reads: true)
+                return doubts < 2 ? nil : mode == .tape ? hand(.show) : ask()
             }
             doubts = 0
         }
         let grew = s.tapeEndBeat > stagedTo + 1e-9
-        return grew && (mode == .live || stagedTo < loop.endBeat(barBeats)) ? Step(command: hand(.fill), reads: true) : Step()
+        return grew && (mode == .live || stagedTo < loop.endBeat(barBeats)) ? hand(.fill) : nil
     }
     /// The engine reports the recording head once a window, at the window's start, and flips inside the window that holds the loop's end: up to a window early by its own report.
     private static let flipSlack = 0.5
