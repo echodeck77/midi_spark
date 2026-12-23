@@ -15059,3 +15059,17 @@ same day: the default length follows the chord grid (8 bars when it has no fixed
   816 note-offs; 111 reports, none with reel or tape code in either racing call (their sites are the engine's status and live words, the open TSan DECIDE). On the iPad (A16) simulator: every control on the page, the share sheet, the tape after a force quit, open and close, both accessibility audits, the stack budget
   (314 KB of 600). Pictures on the A16 and the iPad mini, portrait and landscape. Two exported files read back byte by byte: 8 bars each, first note on the line, every note ended.
 - **Found on the way:** the main page's RIFF-tab audits fail on main too (12 captions reported as clipped, 14 in landscape): `Docs/pending-tasks.md`.
+
+## 2026-12-23 — HOLD keeps the chord your fingers let go of (branch `fix/hold-release`; Paul, App Store listing amendment 1 §3; build 1.1.0 (18))
+
+Found while checking the store text, which says HOLD keeps your notes going: C, E and G lifted 11 ms apart left only the G. HOLD copied the keys that were down, so each finger that came up a moment early took its note with it. The live build 12 and
+TestFlight 17 both do it.
+- **The rule (Paul's).** While any key is down HOLD follows the keys, as before, so one chord replaces another. When the last key lifts, the frozen chord is that key plus every note released within RELEASE GRACE (50 ms, the constant that was there) before it that
+  was down at the same time as it. A note let go earlier is dropped, as before. My first proposal, keeping notes until every key is up, was wrong: overlapping chords from legato playing or a host clip would pile up.
+- **How.** `NotePool` records when each note came up and the order of the key edges; `captureReleased` decides; the Router asks it when no key is down; the Kernel dates each note from its own event. Unchanged: LATCH, playing without HOLD, sequenced chords, saved
+  sessions, and every existing HOLD test.
+- **Goes with it**, so that the buffer size makes no difference: a chord pressed and let go inside one buffer is held too (HOLD used to miss it). An all-notes-off that Fourfold is told to OBEY counts as lifting every key at that moment. A chord let go before PLAY, or while
+  HOLD is off, does not come back.
+- **Left as it is (rule a):** a hit that lands in the few ms while the fingers are coming up still plays the thinner chord, once.
+- **Proofs:** `HoldReleaseTests` (14, through the real Kernel at buffers of 64, 256 and 1024 and three starting offsets: Paul's six cases, the 50 ms edge, runs, a stab inside one buffer, LISTEN ON, all-notes-off, and 150 random hands against a plain restatement of the
+  rule). 9 of the first 13 failed with the new line taken out of the Router; the 14th came after. Golden, its event lists and the KEEP golden identical (the harness has no MIDI input, so they show that nothing else moved); allocation audit 0 over 108 documents; full suite 3,553 passed, 0 failed.

@@ -1708,7 +1708,7 @@ final class Router {
     // genuinely analogous to a door's `latchedPools` entry (reuses the SAME `NotePool.captureFiltered`/
     // `latchAddStep` primitives, Derivations.swift), but owned directly by Router (like the note tracker
     // above), not Kernel: there's no arm gesture here, just a pure function of (this render's resolved
-    // `euclideousHoldLatchMode`, this render's `livePool`). ONE instance (Euclideous has one global pool, not
+    // `euclideousHoldLatchMode`, this render's `livePool` — for HOLD that includes when its keys came up). ONE instance (Euclideous has one global pool, not
     // 4 per-door ones). `euclideousHoldLatchPrevHeld` is `latchAddStep`'s own caller-owned rising-edge state
     // (fixed 128-entry array, allocated once — render-thread safe, no per-tick allocation).
     private let euclideousHoldLatchPool = NotePool()
@@ -3150,7 +3150,7 @@ final class Router {
             resetCanonClock()             // CHORD CANON: a run starts at elapsed 0 with an empty history (a held chord is the first entry of the first window)
             resetDrumLive()   // DRUM VELOCITY TAB §2.6: a fresh play/stop starts the live strips over
             resetEmitterRatchetOrigin()   // EMITTER RATCHET §2.5: every lane's rhythm origin restarts together at a transport edge — the four counters go back to 0 (a lane's OWN restart, an edit to STEPS / HITS / OFFSET: no)
-            euclideousHoldLatchPool.reset()   // HOLD/LATCH: a fresh play/stop drops any stale frozen/latched notes (Paul 2026-10-20)
+            euclideousHoldLatchPool.reset(); pool.forgetRelease()   // HOLD/LATCH: a fresh play/stop drops any stale frozen/latched notes (Paul 2026-10-20), and a chord let go before it
             for i in euclideousHoldLatchPrevHeld.indices { euclideousHoldLatchPrevHeld[i] = false }   // no re-allocation on the render thread — mutate in place, matching every sibling reset above
             lockPrevValid = false; for i in 0..<4 { lockOverrideActive[i] = false }   // LANE LOCK: a fresh play starts at L (the page has applied it) — no override, and the first window may sit on a line
             answerResetRun()   // ANSWER: a run starts at unit 0, phase A, with no lane trading yet
@@ -3339,7 +3339,9 @@ final class Router {
         let euProc = box.cells[Snap.euclideousRow].procs.first
         // HOLD/LATCH (Paul 2026-10-20): a HOLD-sustained or LATCH-accumulated pool keeps driving the row once every
         // physical key is released — a non-empty MIDI contribution even with nothing held.
-        let euclideousHoldLatchActive = euProc?.euclideousHoldLatchMode != nil && euclideousHoldLatchPool.count > 0
+        // A chord let go while HOLD is off is not HOLD's to keep; one pressed and let go inside ONE buffer has never been captured, and HOLD takes it from its release (`fillMidiLayer`), so the row must run for that too.
+        if euProc?.euclideousHoldLatchMode != .hold { pool.forgetRelease() }
+        let euclideousHoldLatchActive = euProc?.euclideousHoldLatchMode != nil && (euclideousHoldLatchPool.count > 0 || (euProc?.euclideousHoldLatchMode == .hold && pool.lastUp >= 0))
         let euMidiNonEmpty = (euProc.map { pool.srcCount(chanMask: $0.globalSrcChanMask, cableMask: 0b1111) > 0 } ?? false) || euclideousHoldLatchActive
         if euMidiNonEmpty { euclideousMidiLastNonEmptySample = windowStart }
         euclideousStackMidiPlaying = euclideousMidiPlaying(nonEmpty: euMidiNonEmpty, windowStart: windowStart, lastNonEmptySample: euclideousMidiLastNonEmptySample, sampleRate: sampleRate)
@@ -3893,11 +3895,15 @@ final class Router {
             // The MIDI layer: `livePool` (not the shadowed `pool`) avoids a self-arming door's content leaking in;
             // filtered by LISTEN ON. HOLD mirrors/freezes it, LATCH accumulates — both read back OMNI (filtered at
             // capture). Always built now (MIDI always listens); an empty live pool yields an empty layer.
+            // HOLD (Paul 2026-12-23): while any key is down it follows the keys, so one chord replaces another; when the last one lifts it freezes the chord the hand let go of (`captureReleased`, within RELEASE GRACE),
+            // not what was left of it as the fingers came up.
             func fillMidiLayer() {
                 switch p.euclideousHoldLatchMode {
                 case .hold:
                     if livePool.srcCount(chanMask: p.globalSrcChanMask, cableMask: 0b1111) > 0 {
                         euclideousHoldLatchPool.captureFiltered(from: livePool, chanMask: p.globalSrcChanMask, cableMask: 0b1111)
+                    } else {
+                        euclideousHoldLatchPool.captureReleased(from: livePool, grace: EuclideousSourceStack.releaseGraceSeconds * fSampleRate)
                     }
                     midiLayerCount = euclideousFillPoolLayer(into: &midiLayerBuf, from: euclideousHoldLatchPool, chanMask: 0xFFFF)
                 case .latch:

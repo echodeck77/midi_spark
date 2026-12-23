@@ -23,6 +23,8 @@ tests, docs or refactors.
   that first ships them.
 
 ## Not yet in a build (on main after 1.1.0 (17))
+- Fixed: HOLD keeps the whole chord when your fingers lift at slightly different times (up to 50 ms apart). It used to keep only the last note or two. (device check owed)
+- HOLD also catches a chord so short that it starts and ends inside one audio buffer.
 
 ## 1.1.0 (17) — 2026-12-23, cut from `main`; uploaded 2026-12-23
 - The version is 1.1.0 (Paul 2026-12-21). App Store Connect refused build 15 because the 0.3.0 version is closed to new uploads: 0.3.0 was the first public release, which Paul counts as 1.0.0, so the release that adds SCENES is 1.1.0. Build 15's changes below ship under 1.1.0. Build 16 went to Paul's iPad only.

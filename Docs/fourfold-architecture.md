@@ -87,6 +87,10 @@ Detail and history: the archive and the status log.
   lane's hold (`drumHoldBegin`, `EuclideousPage`; the Kernel's `euclideousDrumHoldLive` word; the Router's hold branch in the DRUM block plays the
   held note on every step). The touch itself sends no note; stopped, a note change sounds once through the one-shot audition
   (`euclideousPlayKitAudition`). Audition voices are exempt from lane / part cuts. Proofs: `DrumHoldEngineTests`.
+- **HOLD / LATCH (the header's; HOLD's release rule 2026-12-23).** One frozen pool, `Router.euclideousHoldLatchPool`, filled per window by `fillMidiLayer`. HOLD copies the live keys (through LISTEN ON) while any is down,
+  so one chord replaces another. When the last key comes up, `NotePool.captureReleased` — the ONE deciding function — freezes that key plus every note that came up less than `EuclideousSourceStack.releaseGraceSeconds`
+  before it and was down with it. Times are the events' own (`Kernel.handleIncoming` clamps them into the window) and "down with it" is the order of the key edges, so the buffer size does not matter. A release is
+  read once, and forgotten at a transport edge and while HOLD is off. LATCH reads only presses. Proofs: `HoldReleaseTests`, `RouterTests.testEuclideousHold…` / `…Latch…`.
 - **DEMO MODE (2026-12-18; TOUCH MARKS in every build since 2026-12-22, RANDOM FIXED dev builds only; `Docs/ferry-demo-mode.md`).** Two device settings in UserDefaults (not the document):
   TOUCH MARKS and RANDOM FIXED, read through `fourfoldDemoTouchMarksOn` / `fourfoldDemoRandomFixed` (Engine/DemoMode.swift), RANDOM
   always FREE in a release build; TOUCH MARKS is on the settings' CLOCK tab, OFF by default. Marks: `FourfoldTouchMarks.swift` (Shared) — one passive recogniser on the

@@ -1463,3 +1463,8 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - Stop in mid-bar a few times, play on, open the reel: loops start on the downbeat.
 - With VoiceOver on, swipe through the reel: only the reel and the app's transport bar are read, never the page underneath. Close it: the page is back.
 - The rolls read well at four outputs in portrait and landscape and in AUM's small window; the export toggles do not look like mutes; the strip is still usable after an hour of play.
+
+### HOLD at the release (2026-12-23, build 18)
+- On a real keyboard, HOLD on, playing: hold a three-note chord and lift your hand normally, ten times. All three notes keep playing every time. Lift one finger well before the others: that note stops.
+- Play chords legato, one running into the next, then let go: only the last chord is held. The same from a host clip.
+- The same in the standalone app with a USB or Bluetooth keyboard (its notes are dated to the audio buffer, not to the moment).
