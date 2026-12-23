@@ -24,7 +24,7 @@ tests, docs or refactors.
 
 ## Not yet in a build (on main after 1.1.0 (18))
 
-## 1.1.0 (18) — 2026-12-23, cut from `release/1.1.0-18` (build 17's code and the HOLD fix; the REEL LOOPS work that was on main by then is not in it)
+## 1.1.0 (18) — 2026-12-23, cut from `release/1.1.0-18` (build 17's code and the HOLD fix; the REEL LOOPS work that was on main by then is not in it); uploaded 2026-12-23
 - Fixed: HOLD keeps the whole chord when your fingers lift at slightly different times (up to 50 ms apart). It used to keep only the last note or two. (device check owed)
 - HOLD also catches a chord so short that it starts and ends inside one audio buffer.
 
