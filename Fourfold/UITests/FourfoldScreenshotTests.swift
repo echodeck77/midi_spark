@@ -12,26 +12,27 @@ final class FourfoldScreenshotTests: XCTestCase {
         a.name = name; a.lifetime = .keepAlways; add(a)
     }
 
-    /// REEL V3 (2026-11-16): the paged looper — one page drawing itself LIVE, the auto-loop at the page boundary (frame lit,
-    /// pill TAPE), ‹ › paging, the ×½/×2 width row, the minimap and a keep chip. Plays a few bars, opens the reel (the open
-    /// page arms), waits past the 4-bar boundary so the loop closes, keeps the page, pages back, and screenshots landscape + portrait.
+    /// REEL LOOPS (2026-12-23): the live loop drawing itself, the same loop once it has come round, a nudged one with a keep and two export toggles on, and the wide layout. 120 BPM: the first 8-bar loop is whole after 16 s.
     func testTheReel() {
+        XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
-        Thread.sleep(forTimeInterval: 4)   // let the tape record a few bars so the page has notes
+        Thread.sleep(forTimeInterval: 5)
         let reel = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reel")).element(boundBy: 0)
         guard reel.waitForExistence(timeout: 6) else { XCTFail("the reel header button was not found"); return }
-        reel.tap(); Thread.sleep(forTimeInterval: 1)
+        reel.tap(); Thread.sleep(forTimeInterval: 2)
         attach("reel-1-live")
-        Thread.sleep(forTimeInterval: 9)   // past the 4-bar page boundary at 120 BPM → the engine is looping the page now
+        Thread.sleep(forTimeInterval: 14)
         attach("reel-2-looping")
-        let keep = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Keep bars")).element(boundBy: 0)
-        if keep.waitForExistence(timeout: 2) { keep.tap(); Thread.sleep(forTimeInterval: 1) }
-        let back = app.buttons["Previous page"]
-        if back.waitForExistence(timeout: 2) { back.tap(); Thread.sleep(forTimeInterval: 1) }
-        attach("reel-3-paged-back-with-keep")
-        XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 1.5)
-        attach("reel-4-tall")
-        XCUIDevice.shared.orientation = .landscapeLeft; Thread.sleep(forTimeInterval: 1)
+        app.buttons["Export output A"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Keep bars")).element(boundBy: 0).tap()
+        app.buttons["Nudge the loop on one bar"].tap(); app.buttons["Nudge the loop on one bar"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        attach("reel-3-nudged-with-a-keep")
+        app.buttons["Halve the loop"].tap(); Thread.sleep(forTimeInterval: 1)
+        attach("reel-4-halved")
+        XCUIDevice.shared.orientation = .landscapeLeft; Thread.sleep(forTimeInterval: 1.5)
+        attach("reel-5-wide")
+        XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 1)
     }
 
     /// RESTART UNITS (2026-11-04); RESTARTS EDITOR V2 (2026-11-06): the restart tiles and editor — free, then set with a RIFF rhythm of its own lane, a PASS source of another lane, a melody HIT chain with WITH RHYTHM — in portrait and landscape,

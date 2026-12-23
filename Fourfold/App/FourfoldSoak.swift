@@ -36,6 +36,8 @@ final class FourfoldSoak {
     private var counts: [String: Int] = [:]
     private var replayStartEvents = -1          // the session tape's size when the current replay began (-1 = none running)
     private var replays = 0, replaysTapeGrew = 0
+    private let reel = ReelPageState()          // the reel page's own state, with no page
+    private var reelIsOpen = false
 
     private func next() -> UInt64 { rng &+= 0x9E37_79B9_7F4A_7C15; var z = rng; z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return z ^ (z >> 31) }
     private func rand(_ r: ClosedRange<Int>) -> Int { r.lowerBound + Int(next() % UInt64(r.upperBound - r.lowerBound + 1)) }
@@ -98,20 +100,25 @@ final class FourfoldSoak {
         }
         add("solo", 5, 12) { [self] in engine.au.setEuclideousSoloLive([0, 0, 1, 2, 4, 8, 3][rand(0...6)]) }
         add("all-notes-off", 12, 30) { engine.au.euclideousAllNotesOff() }
-        // REEL PHASE 1c: start replaying a random recorded pass, or hand back to live. The engine must keep running underneath (the session tape keeps growing), and a stop / hand-back must leave no key on.
-        add("reel", 5, 11) { [self] in
-            let au = engine.au
-            if replayStartEvents >= 0, au.uiReelState() != 2 {                     // a replay ended (hand-back, or the transport stopped): did the tape keep growing?
+        // REEL LOOPS (2026-12-23): the reel page as fingers drive it — open, scrub, step, nudge, /2, ×2, back to live, close — through the page's own state object. The engine must keep running underneath (the session tape keeps
+        // growing while a loop plays), and a stop, a change of loop or a hand-back must leave no key on.
+        add("reel", 0.4, 2.5) { [self] in
+            let au = engine.au, looping = au.uiReelState() == 2
+            if looping, replayStartEvents < 0 { replayStartEvents = au.tapeStats().events }
+            if !looping, replayStartEvents >= 0 {                                  // a loop ended (hand-back or close): did the tape keep growing?
                 replays += 1; if au.tapeStats().events > replayStartEvents { replaysTapeGrew += 1 }
                 replayStartEvents = -1
             }
-            if au.uiReelState() == 2 {
-                au.reelStopReplay()
-            } else if playing {
-                let nums = au.reelPassNumbers().filter { $0 >= 0 }
-                guard !nums.isEmpty else { return }
-                replayStartEvents = au.tapeStats().events
-                au.reelSelectPass(nums[rand(0...(nums.count - 1))])
+            guard reelIsOpen else { if rand(0...2) == 0 { reel.open(au); reelIsOpen = true }; return }
+            switch rand(0...11) {
+            case 0: reel.close(); reelIsOpen = false
+            case 1: reel.act { $0.backToLive() }
+            case 2...3: let n = [-3, -1, -1, 1, 2][rand(0...4)]; reel.act { $0.step(n) }
+            case 4...5: let n = rand(0...1) * 2 - 1; reel.act { $0.nudge(n) }
+            case 6: reel.act { $0.halve() }
+            case 7: reel.act { $0.double() }
+            case 8...10: for _ in 0..<rand(3...12) { let x = CGFloat(rand(0...800)); reel.act { $0.scrub(toX: x, width: 800) } }      // a drag: many moves in a row, faster than the audio thread takes them
+            default: reel.choice.outputs[rand(0...3)].toggle()
             }
         }
 
