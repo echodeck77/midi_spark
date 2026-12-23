@@ -853,8 +853,9 @@ final class FourfoldTapTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         app.buttons["Reel"].tap()
         need(app.staticTexts["Play to start the tape."], "the reel's empty state")
+        XCTAssertTrue(app.buttons["Play"].isHittable, "the transport bar stays in reach")
         app.buttons["Close the reel"].tap()
-        need(app.buttons["Reel"], "back on the page after closing")
+        need(app.buttons["Reel"], "back on the page after closing"); XCTAssertTrue(app.buttons["Settings"].isHittable)
     }
 
     /// REEL LOOPS (2026-12-23): every control on the page, by its VoiceOver label and what it does to the loop.

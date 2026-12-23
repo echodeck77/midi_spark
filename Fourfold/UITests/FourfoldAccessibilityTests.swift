@@ -15,6 +15,8 @@ enum FourfoldAuditAllowList {
         "contrast": "DECIDE (Paul): the page draws secondary text (labels, step numbers, dim states, 42 % solo/mute dims) in mid greys on dark tints, 8–11 pt; Apple's audit flags about 130 distinct labels as below its contrast threshold. A look decision, not a defect to patch silently.",
         "hitRegion": "DECIDE (Paul): dense editors (the 16-cell LANES grid, the 8×8 riff grid's rank labels, the key popup's note letters, the rails) have touch targets under Apple's 44 pt. Changing them changes the layout; the known-small ones are what the instrument is.",
     ]
+    /// REEL LOOPS (2026-12-23): the reel has no small targets of its own, so a small one found there is the page it covers, back in VoiceOver's reach.
+    static func accepts(_ type: String, on screen: String) -> Bool { acceptedTypes[type] != nil && !(type == "hitRegion" && screen.hasSuffix(" reel")) }
     /// Single known issues: audit type + the element's label (matched by prefix).
     static let known: [(type: String, label: String, why: String)] = [
         ("textClipped", "TOP", "the rank chip's TOP label (10 pt heavy in a 13 pt line, 17 × 10 text frame) — the NOTES keys' TOP / TOP 2 and, since the STACK GRID ferry (2026-11-08), the grid's TOP, TOP−1, TOP−2 axis chips: flagged, drawn whole in the pictures"),
@@ -82,8 +84,9 @@ final class FourfoldAccessibilityTests: XCTestCase {
                             if let mf = self.modalFrame, !mf.contains(CGPoint(x: snap.frame.midX, y: snap.frame.midY)) || Self.underTheEditor.contains(snap.label) { behindModal = true }
                         }
                         if name == "elementDetection" && label == "?" { unlocated += 1 }
-                        let known = behindModal || (name == "textClipped" && FourfoldAuditAllowList.isRestartAxisLabel(label)) || FourfoldAuditAllowList.acceptedTypes[name] != nil || FourfoldAuditAllowList.known.contains { $0.type == name && label.hasPrefix($0.label) }
+                        var known = behindModal || (name == "textClipped" && FourfoldAuditAllowList.isRestartAxisLabel(label)) || FourfoldAuditAllowList.accepts(name, on: screen) || FourfoldAuditAllowList.known.contains { $0.type == name && label.hasPrefix($0.label) }
                             || (name == "elementDetection" && label == "?" && unlocated <= FourfoldAuditAllowList.unlocatedElementDetectionCeilingFor(screen: screen))
+                        if !known, name != "hitRegion", screen.hasSuffix(" reel"), issue.element?.isHittable == false { known = true }      // the page the reel covers is not drawn, but its text is still in the audit's snapshot
                         if !known { mineUnknown += 1 }
                         let detail = label == "?" ? " | " + issue.detailedDescription.replacingOccurrences(of: "\n", with: " ") : ""   // an issue with no element (elementDetection) says where only in its detail
                         mine.append("\(known ? "known  " : "NEW    ")\(name) | \(label) | \(f) | \(issue.compactDescription)\(detail)")
@@ -185,6 +188,16 @@ final class FourfoldAccessibilityTests: XCTestCase {
     func testAuditSwingLandscape()    { screen("swing", landscape: true, open("Swing, straight", expect: "SWING")) }
     func testAuditSettingsLandscape() { screen("settings", landscape: true) { $0.buttons["Settings"].tap() } }
     func testAuditRestartEditorLandscape() { screen("restart editor", landscape: true, restartEditor) }
+    /// REEL LOOPS (2026-12-23): the reel with a loop picked, a keep, and toggles on and off — stopped: a page that redraws itself 30 times a second times the audit out.
+    private func reel(_ app: XCUIApplication) {
+        app.buttons["Play"].tap(); Thread.sleep(forTimeInterval: 4); app.buttons["Stop"].tap(); Thread.sleep(forTimeInterval: 0.5)
+        app.buttons["Reel"].tap()
+        XCTAssertTrue(app.el("Loop position").waitForExistence(timeout: 5), "the reel did not open")
+        app.buttons["Halve the loop"].tap(); app.buttons["Export output A"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep bar'")).element(boundBy: 0).tap()
+    }
+    func testAuditReelPortrait()  { screen("reel", landscape: false, reel) }
+    func testAuditReelLandscape() { screen("reel", landscape: true, reel) }
 
     /// The one rule the audit cannot see: a control with NO label at all is invisible to VoiceOver. Every Button / Switch / Slider on every screen must have one.
     func testNoButtonSwitchOrSliderIsUnlabelled() {

@@ -141,7 +141,7 @@ struct FourfoldRootView: View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
                 Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).ignoresSafeArea()
-                pageView(geo)
+                underTheReel(pageView(geo))
                     .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.bottom, alignment: .topLeading)
                     .ignoresSafeArea(.container, edges: .bottom)
                 overlays(geo)
@@ -197,6 +197,15 @@ struct FourfoldRootView: View {
     /// DEMO MODE ferry (2026-12-18) §1: the touch marks' mount, a leaf of its own (the 1 MB stack). In every build; OFF (the default) mounts nothing.
     private var fourfoldTouchMarksLayer: AnyView {
         AnyView(FourfoldTouchMarksLayer())
+    }
+
+    /// REEL LOOPS (2026-12-23): the reel covers the whole page, so while it is open the page is not drawn and VoiceOver cannot reach it (the app's transport bar is outside this view, and stays). Builds without the reel: the page as it is.
+    /// Not a plain `accessibilityHidden(reelShowPopup)`: its `false` brings back everything the page itself hides.
+    private func underTheReel(_ page: AnyView) -> AnyView {
+        guard euclideousReelVisible else { return page }
+        let drawn = page.opacity(reelShowPopup ? 0 : 1)
+        if #available(iOS 18.0, *) { return AnyView(drawn.accessibilityHidden(true, isEnabled: reelShowPopup)) }
+        return AnyView(drawn)
     }
 
     /// The page. `body` frames it to the root `geo` on the view's FULL height (PAGE LAYOUT ferry 2026-10-19: the page ignores the bottom safe area and keeps a bottom margin of max(16, inset) itself); the modifiers sit OUTSIDE this function so the
