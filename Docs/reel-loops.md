@@ -129,6 +129,9 @@ Top to bottom: the **strip** (the whole session, faint activity per output, the 
 - Controls: ‹ › · /2 `8 BARS` ×2 · nudge −1 +1 · KEEP · MASTER · EXPORT n · LIVE/TAPE · ×. One row where it fits, else
   two.
 - KEEP stores the exact loop; its chip brings back that exact loop.
+- VoiceOver: every control is labelled and the strip is one adjustable value ("bars 9 to 16, looping"). While the reel is
+  open the main page underneath is not drawn and is out of VoiceOver's reach (`FourfoldRootView.underTheReel`); the app's
+  transport bar stays.
 - Pure layer: `ReelLoop.swift` (loop, moves, strip, layout, words) + `ReelPageModel` (what the page asks of the
   engine). The views paint and pass on taps.
 
@@ -139,7 +142,8 @@ Listed with the results in `Docs/euclideous-status-log.md`.
 ## §8 The review of the reused code (2026-12-23, before building)
 
 Two read-only reviewers over the replay engine and the tape (Paul's standing wish: review code before building on
-it). 28 findings; every one that affects a loop or a file is fixed here, with a test named after it.
+it). 28 findings; every one that affects a loop or a file is fixed here, with a test (those of the player's
+defects carry the finding's number: `review 7`).
 
 **Fixed.** PLAY from the top while looping was silent for as long as the loop had been playing · at the seam the old
 note's off came after the new one's on, so the first note of each turn was cut · a silent stretch let the live engine
@@ -148,8 +152,8 @@ host cycle stranded ringing notes · events on a buffer edge were doubled or los
 first · an engine reset stranded the loop's notes · held notes were missing from a loop and, for a whole session,
 from the tape after each visit · CC 120/123 stood in for note-offs · a resize while stopped was lost · loops ran up to
 12 samples early · a close heard late undid the next pick · exported notes with no end · notes with no end on the
-tape · re-struck and doubled notes · early downbeats in the wrong bar · the whole session read again every second ·
-the wrong tempo header · missing controllers · no time signature · a full disk lost music already saved.
+tape · re-struck and doubled notes · early downbeats in the wrong bar · the whole session read again every second
+(speed only: no test) · the wrong tempo header · missing controllers · no time signature · a full disk lost music already saved.
 
 **Not fixed, on purpose or for later.**
 - Keeps live in the document: loading a preset replaces them, and in a host they come back without their tape.

@@ -1035,7 +1035,6 @@ LANE STRIP amendment 1 (2026-11-12), device-owed (§B9 + the landed slices):
   - the triangle's 55 % → 100 % change is visible at fast tempos (it follows the held set, not the playhead);
   - the 0.12 s collapse doesn't distract when parts are toggled in time; a stopped part leaves NO empty boxes and its hits grow; both-parts-off dims the hit cells (not the rails/tiles/rest cells) to 42 %;
   - the §5 predicted stack chips show a real chip on every upcoming hit like the riff (MONO); a POLY lane / a predicted-silent hit shows the flat #2B2D33 placeholder; a lane with its OWN sources predicts against the global pool (a known limit).
-- 2026-11-16 REEL V3 paged looper (`Docs/reel-v3-paged-looper.md`): open→live page draws→auto-loop at the 4-bar boundary (frame lights, pill TAPE — is the ≤1-buffer early live cut at the flip audible?); ‹ ›/swipe paging stays in the groove (instant, phase-matched); ×½/×2 keeps the musical position; minimap jump; KEEP/EXPORT on the page; the pen sweep + sounding-note lift read at a glance; the AUM small window; the updated reel UI tests on the mini.
 - 2026-11-17 FILL TAB V2 (§10, `Docs/fill-tab-v2-findings.md`): the bar cells read as buttons and stay tappable at 16 bars (≈14.3 pt wide); the grey normal notes are visible without competing with the fill; the 19 pt segments + 20/22 pt stepper buttons are comfortable and the NOTES labels (6.5 pt) fit; FLAT / PEDAL / OCT / CHORD / BUILD / STUTTER by ear (note any click or doubled note); the lit-but-skipped dashed region reads; the shrunk layouts (rows 30 / roll 52) on the mini; the AMEND-1 default change on any old session with lit bars (×2 KEEP → ×1 ALL — intended, but listen).
 - 2026-11-17 RIBBON SETTINGS ferry (§15, `Docs/ribbon-settings-ferry-spec.md` + `ribbon-settings-findings.md`). Engine (TUTTI FIRING / LOOP / CONTINUE) is proven off-device (golden byte-identical + both pinned `PortsStressTests` fingerprints unchanged + alloc 0 + real-engine `RibbonTuttiRouterTests` / `RibbonLoopRouterTests`), so the DEVICE debt is the UI/feel at portrait-AUM:
   - the SETTINGS button sits in the RIFF-view bottom-left free space (sliders icon) and the tab replaces the grid/rails with the header kept; the rows (TOUCH / RELEASE / LATCH / PARTS) read and the lane tiles' on/off + 35 % part-off dim are clear;
@@ -1456,3 +1455,11 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 ### Held key across STOP, standalone app (2026-12-22)
 - A lane on MIDI IN: hold a chord, press STOP, wait a few seconds, let go, press PLAY: that lane is silent. Again, but keep the chord down through STOP and PLAY: it plays.
 - (HANGING NOTES, 2026-12-22) On the iPad in AUM: lane 1 with only its MIDI chip lit, lane 2 with only KEY; play keys, let go — lane 1's last note stops at its next hit and lane 2 plays on.
+### Reel loops (2026-12-23; Debug build, `Docs/reel-loops.md`)
+- Open the reel while playing: the live loop draws itself and, at its end, comes round with no click, gap or doubled downbeat; the pill turns to TAPE.
+- Drag along the strip: the loop follows the finger in whole loops, the groove holds, pads come in at once, and it does not feel jumpy. The same with ‹ ›, −1 +1, /2 and ×2 while it plays.
+- STOP and PLAY while a loop plays: it starts from its top. Close the reel: the live session is there, a long pad or drone included.
+- Export MASTER + A + B, drop the files into a DAW: same length, line up on the bar, every note ends, the first beat is there. Again with a drum lane at NUDGE −20 ms.
+- Stop in mid-bar a few times, play on, open the reel: loops start on the downbeat.
+- With VoiceOver on, swipe through the reel: only the reel and the app's transport bar are read, never the page underneath. Close it: the page is back.
+- The rolls read well at four outputs in portrait and landscape and in AUM's small window; the export toggles do not look like mutes; the strip is still usable after an hour of play.

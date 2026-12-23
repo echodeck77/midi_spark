@@ -15039,3 +15039,23 @@ Paul: "Land this, into main. I want to upload to TestFlight again as v1.1. I wan
   app's own, else the host's last, else 120). It also corrects the first tap on an AS SAVED part before the first PLAY.
 - **Proofs after these two:** full suite 3,538 passed, 0 failed; golden and golden-events identical; allocation audit 0 over 108 documents; gate-modes, touch-marks and range-drag UI tests pass on the iPad Pro 11 (M5) simulator.
 - **Uploaded** 1.1.0 (17) to TestFlight 2026-12-23, from main at 0d4a250c.
+
+## 2026-12-23 — REEL LOOPS: pick a loop, hear it, export it (Debug builds only; branch `feature/reel-loop-export`; spec `Docs/reel-loops.md`)
+
+Paul: "We need to allow the user to define the length of the loop that will be exported […] a piano roll per emitter […] the entire session in a strip […] scrubbing it […] '/2' and 'x2' buttons […] nudge the loop forward or backwards by a number of bars." Agreed the
+same day: the default length follows the chord grid (8 bars when it has no fixed length), the nudge is 1 bar, and an export toggle on each of the four emitters plus one for the master.
+- **The page** (`FourfoldReel.swift`, rewritten): the session strip, dragged to scrub the loop in whole loop lengths · one roll per output on one ruler, thin when an output has played nothing all session · A, B, C, D and MASTER export toggles, EXPORT n · /2, ×2, −1, +1,
+  ‹ › · keeps in a row of their own that bring back their exact loop. The page grid of REEL V3 is gone: the grid IS the loop, so a nudge moves it, and /2 and ×2 keep the start.
+- **Reviewed before building** (Paul's standing wish for reused code): two read-only reviewers over the replay engine and the tape, 28 findings; the list and what became of each is in the spec, §8. The worst: after STOP and PLAY the reel was silent for as long as the
+  loop had been playing; every exported loop could hold a note that never ends; bar lines drifted at every stop in mid-bar.
+- **The tape** (in release builds too): a run of the transport lies on the tape at its host position plus whole BARS (`TapeRecorder.placeRun`), its start marker carries that shift, a stop marker says whether notes ring on, a hit nudged early over its bar line is marked
+  (`markOnset`, one more tag from the Router, no change to the output), and the tape keeps a per-beat activity count and each controller's history. A failed disk write no longer loses what was already saved.
+- **One content function** (`loopContent`) feeds the rolls, the player and the files. **A new player** (`ReelLooper` + `ReelWire`) replaces the anchored replay in `ReelDeck`: no copy or size limit, exact at buffer edges, real note-offs, the live engine keeps its voices underneath.
+- **VoiceOver:** every control is labelled and the strip is one adjustable value. Apple's audit, never run on the reel before, found nothing wrong with the page itself but listed the main page's 79 small buttons under it: while the reel is open that page is now
+  not drawn and out of reach (`FourfoldRootView.underTheReel`, only in builds that have the reel). A plain `accessibilityHidden(open)` was tried first and is wrong: its `false` brings back what the page itself hides.
+- **Removed:** `ReelScreen.swift` (phase 3's unmounted screen and V3's page grid), `ReelDeck`'s anchored replay, and their tests. The old pass replay stays for the golden corpus; its 64-pass ring (8 MB, written on the render thread) has no other user now.
+- **Proofs:** full suite 3,611 passed, 0 failed, 4 skipped; 101 of them are the reel's new ones (`ReelLoopTests` 40, `ReelLooperTests` 26, `ReelLoopContentTests` 25, `ReelLoopHostTests` 10, the last through a real Kernel, with random walks through the page on hosts with
+  odd buffers and time signatures). Golden and golden-events identical; Release allocation audit 0 over 109 documents (new: "REEL LOOPS"); the Release device build compiles. ThreadSanitizer soak of the real app, 180 s with 125 random actions on the page: PASS, 816 note-ons and
+  816 note-offs; 111 reports, none with reel or tape code in either racing call (their sites are the engine's status and live words, the open TSan DECIDE). On the iPad (A16) simulator: every control on the page, the share sheet, the tape after a force quit, open and close, both accessibility audits, the stack budget
+  (314 KB of 600). Pictures on the A16 and the iPad mini, portrait and landscape. Two exported files read back byte by byte: 8 bars each, first note on the line, every note ended.
+- **Found on the way:** the main page's RIFF-tab audits fail on main too (12 captions reported as clipped, 14 in landscape): `Docs/pending-tasks.md`.
