@@ -23,6 +23,7 @@ tests, docs or refactors.
   that first ships them.
 
 ## Not yet in a build (on main after 1.1.0 (18))
+- The built-in guide (?) covers what 1.1 added: a chapter on SCENES and REVERT, ABS | REL gate lengths, OFF, the second fill and TOUCH MARKS, with new pictures. Lines that were wrong are put right: mutes and ratchets have patterns of their own, the factory presets include drum sessions, and a drum fill's four drums come from the lane's kit (the guide said toms). (1.1.0 ships with the old guide: Paul 2026-12-23.)
 
 ## 1.1.0 (18) — 2026-12-23, cut from `release/1.1.0-18` (build 17's code and the HOLD fix; the REEL LOOPS work that was on main by then is not in it); uploaded 2026-12-23
 - Fixed: HOLD keeps the whole chord when your fingers lift at slightly different times (up to 50 ms apart). It used to keep only the last note or two. (device check owed)

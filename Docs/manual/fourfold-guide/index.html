@@ -28,6 +28,7 @@
   figcaption b { display:block; letter-spacing: 0.04em; margin-bottom: 2px; }
   .wide { margin: 0 0 26px; }
   .figs { display:grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 28px 24px; }
+  .figs.one { grid-template-columns: minmax(0, 460px); }
   ul.glance { list-style:none; padding:0; margin:0 0 26px; max-width:640px; }
   ul.glance li { padding:7px 0 7px 16px; border-left:3px solid var(--accent); margin:6px 0; font-size:1rem; }
   .tipcards { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:14px; }
@@ -66,13 +67,15 @@
   <li><b>One riff, four ways.</b> Draw a riff once, and each lane plays it in its own direction, speed and octave.</li>
   <li><b>Stack grid.</b> Build counter-melodies, harmonies and chords.</li>
   <li><b>Drum mode.</b> Four main drums, one per lane, each with a kit that plays with it or against it.</li>
-  <li><b>Ratchets and CCs</b> on every output, driven by the same rhythms.</li>
+  <li><b>Scenes.</b> Capture what's playing in one of sixteen slots, and bring it back with a tap.</li>
+  <li><b>Mutes, ratchets and CCs</b> on every output.</li>
 </ul>
 
 <nav class="toc">
   <a href="#idea">What it is</a>
   <a href="#modes">Melodic &amp; drum</a>
   <a href="#tour">Around the screen</a>
+  <a href="#scenes">Scenes</a>
   <a href="#start">Getting started</a>
   <a href="#live">Playing live</a>
   <a href="#drum">Drum mode</a>
@@ -151,16 +154,16 @@
     <figcaption><b>STACK</b>Which ranks the stack plays, and when it plays them against the riff. ORDER, VOICES and SPREAD set how they're played, and + chains extra settings.</figcaption>
   </figure>
   <figure>
-    <img src="img/card-velocity.jpg" alt="VELOCITY tab with the riff's walk settings open">
-    <figcaption><b>VELOCITY</b>A MIN and MAX velocity for each part, with a meter beside them. Where each note lands between the two comes from the VEL grid. Tap the small grid under a part to open its walk settings, as on the left here.</figcaption>
+    <img src="img/card-velocity.jpg" alt="VELOCITY tab with the riff's walk settings open and the stack's MIN at OFF">
+    <figcaption><b>VELOCITY</b>A MIN and MAX velocity for each part, with a meter beside them. Where each note lands between the two comes from the VEL grid. With MIN right at the bottom, on OFF, notes on the grid's lowest row don't play: the stack is set that way here. Tap the small grid under a part to open its walk settings, as on the left.</figcaption>
   </figure>
   <figure>
-    <img src="img/card-gate.jpg" alt="GATE tab">
-    <figcaption><b>GATE</b>The same layout for note length, from SHORT to LONG. NEXT holds each note until the part's next one, for a legato line.</figcaption>
+    <img src="img/card-gate.jpg" alt="GATE tab with REL on the riff and ABS on the stack">
+    <figcaption><b>GATE</b>The same layout for note length, from SHORT to LONG. ABS sets lengths in time. REL sets them as a share of the gap to the part's next note, and past 100% notes ring over the ones that follow. SHORT has an OFF at the bottom too.</figcaption>
   </figure>
   <figure>
-    <img src="img/card-fill.jpg" alt="FILL tab">
-    <figcaption><b>FILL</b>Plays an automatic fill. Tap the bars that should fill, then shape its speed, length, order, notes and dynamics.</figcaption>
+    <img src="img/card-fill.jpg" alt="FILL tab with two rows of bars">
+    <figcaption><b>FILL</b>Two automatic fills for each lane. Tap bars in the top row for fill 1 and in the bottom row for fill 2. The 1 and 2 buttons choose which fill the controls below set: its speed, length, order, notes and dynamics. A bar lit in both rows, like bar 8 here, takes turns.</figcaption>
   </figure>
   <figure>
     <img src="img/card-alt.jpg" alt="ALT tab">
@@ -189,7 +192,7 @@
 </div>
 
 <h3>Outputs A–D</h3>
-<p class="prose">This panel works on what leaves Fourfold, so its rows are the four outputs rather than the lanes.</p>
+<p class="prose"><span class="ctl">MUTE</span>, <span class="ctl">RATCH</span> and <span class="ctl">CC</span> work on what leaves Fourfold, so their rows are the four outputs rather than the lanes. The fourth tab, <span class="ctl">SCENES</span>, has <a href="#scenes">a chapter of its own</a>.</p>
 <div class="figs">
   <figure>
     <img src="img/out-mute.jpg" alt="MUTE panel">
@@ -207,6 +210,34 @@
     <img src="img/out-cc-edit.jpg" alt="CC slot editor">
     <figcaption><b>CC editor</b>Long-press a slot to set its CC number, the lane that drives it, and how the value moves between hits.</figcaption>
   </figure>
+</div>
+
+<h2 id="scenes">Scenes</h2>
+<p class="prose">A scene is everything you're hearing, kept in a slot. Build something and capture it, turn it into something else and capture that, and you can move between the two with a tap. The sixteen slots are on the <span class="ctl">SCENES</span> tab of the output panel, and they're saved with your session.</p>
+<div class="figs one">
+  <figure>
+    <img src="img/out-scenes.jpg" alt="SCENES panel">
+    <figcaption><b>SCENES</b>Seven scenes, with the first one playing and REVERT set to 4 bars. The small picture on each slot sketches its four lanes: a bar for the riff and dots for the stack, longer when there are more hits.</figcaption>
+  </figure>
+</div>
+<div class="prose">
+<h3>Capture and play</h3>
+<ul>
+  <li><strong>Capture:</strong> press and hold a slot until it fills. What's playing is copied into it, and the music carries on. Holding a slot that already has a scene replaces it, and undo brings the old one back.</li>
+  <li><strong>Play:</strong> tap a slot that has a scene. The one that's playing is lit.</li>
+  <li><strong><span class="ctl">NOW | BAR</span>:</strong> when the new scene takes over, at once or on the next bar. A slot blinks while it waits for the bar. Tap it again to cancel, or tap another slot to change your mind.</li>
+  <li><strong><span class="ctl">RESTART | CARRY</span>:</strong> what the lanes do when a scene arrives. <span class="ctl">RESTART</span> lines them up with the host's four-bar phrase, so a scene that comes in on bar 3 plays its own bar 3. <span class="ctl">CARRY</span> leaves each lane where it was in its pattern. The chords play on either way.</li>
+</ul>
+<h3>What a scene holds</h3>
+<p>All four lanes with everything on their tabs, the grids, the key and both chord progressions, and the mutes, ratchets and CCs. <span class="ctl">HOLD</span> and <span class="ctl">LATCH</span>, the <span class="ctl">RIFF</span> and <span class="ctl">STACK</span> switches in the header, the tempo and your MIDI channels aren't part of a scene, so they stay as they are when scenes change.</p>
+<h3>REVERT</h3>
+<p>A dot on the playing slot means you've changed something since it was captured. Tap the slot to take the changes back, or hold it to keep them.</p>
+<p><span class="ctl">REVERT</span> takes them back for you. Tap it to step through 1, 2, 4 and 8 bars. Each time that many bars go by, whatever you've changed snaps back to the scene, so you can pull a pattern apart and it's whole again on the next phrase. A thin line fills along the bottom of the button and the playing slot as the time runs out.</p>
+<ul>
+  <li>If your finger is still on a control when the time is up, the revert waits for the first bar after you let go.</li>
+  <li>To keep a change, hold a slot before the time is up: the same slot to update its scene, or an empty one to make a new scene.</li>
+  <li>Undo doesn't bring back what a revert took away.</li>
+</ul>
 </div>
 
 <div class="prose">
@@ -228,6 +259,7 @@
   <li><strong>Switch parts on.</strong> Use the buttons at each end of a lane strip, or <span class="ctl">RIFF</span> and <span class="ctl">STACK</span> in the header for all lanes at once.</li>
   <li><strong>Route.</strong> Choose outputs <span class="ctl">A–D</span> for each part on <span class="ctl">POOL</span>, or on the RIFF and STACK tabs.</li>
   <li><strong>Add dynamics.</strong> Set a range on <span class="ctl">VELOCITY</span> and <span class="ctl">GATE</span>, then draw accents in the <span class="ctl">VEL/GATE</span> grid.</li>
+  <li><strong>Capture it.</strong> On the <span class="ctl">SCENES</span> tab, hold a slot. Now you can change anything and tap the slot to come back.</li>
   <li><strong>Save.</strong> Open the folder, type a name and tap <span class="ctl">SAVE</span>.</li>
 </ol>
 <div class="note"><strong>No sound?</strong> Check that the lane's part is switched on, that the part has an output (A–D), and that the output reaches a synth. A lane that listens only to MIDI IN stays silent until you hold some notes. Use <span class="ctl">HOLD</span> to keep them going after you let go.</div>
@@ -239,6 +271,7 @@
   <li><strong>HOLD and LATCH:</strong> <span class="ctl">HOLD</span> freezes the notes you're playing. With <span class="ctl">LATCH</span>, each key press adds or removes a note, so you can build up a chord one note at a time.</li>
   <li><strong>Scrub:</strong> hold a spot under the riff grid, or on the rank numbers at its left edge, to pin every lane to that column or rank. Slide to sweep through them, then let go to release.</li>
   <li><strong>VEL/GATE grid:</strong> redraw the accents or note lengths and every lane follows.</li>
+  <li><strong>SCENES:</strong> tap a slot to change everything at once. Or set <span class="ctl">REVERT</span> and play as roughly as you like, because the <a href="#scenes">scene</a> puts itself back together.</li>
   <li><strong>Undo:</strong> undo and redo sit at the left of the header, so experiment freely.</li>
 </ul>
 </div>
@@ -288,7 +321,7 @@
   </figure>
   <figure>
     <img src="img/card-fill-drum.jpg" alt="FILL tab on a drum lane">
-    <figcaption><b>FILL</b>A drum fill on the bars you tap, here bars 4 and 8. It plays from the lane's own fill pool: four drums (toms to start with) and a <span class="ctl">LAND</span> note for the downbeat after.</figcaption>
+    <figcaption><b>FILL</b>A drum fill on the bars you tap, here bars 4 and 8. It plays from the lane's own fill pool: four drums, taken from the lane's kit until you choose others, and a <span class="ctl">LAND</span> note for the downbeat after. Both fills play from the same pool, and each has its own drums lit.</figcaption>
   </figure>
   <figure>
     <img src="img/card-fill-pool.jpg" alt="FILL pool pop-up">
@@ -298,7 +331,7 @@
 
 <div class="prose">
 <h3>A drum session from scratch</h3>
-<p>A new drum session already has a kick, a snare, a closed hat and a clap on General MIDI notes, all sent to output <span class="ctl">A</span>. Point that output at a drum machine or drum app and it plays. The factory presets are all melodic, so a drum session starts here.</p>
+<p>A new drum session already has a kick, a snare, a closed hat and a clap on General MIDI notes, all sent to output <span class="ctl">A</span>. Point that output at a drum machine or drum app and it plays. To start from something finished instead, load a factory preset whose name starts with DRUM.</p>
 <ol>
   <li><strong>Switch to drums.</strong> Tap <span class="ctl">DRUM</span> in the header.</li>
   <li><strong>Choose the four main drums.</strong> On <span class="ctl">POOL</span>, set each lane's big <span class="ctl">DRUM</span> selector. If your drum machine or app is in the drop-down beside it, pick it so the selector only stops on notes it uses. Hold a selector while the music plays to hear that drum on its own.</li>
@@ -315,7 +348,7 @@
   <li><strong>KIT grid:</strong> tap kit drums in and out while the lanes play. With <span class="ctl">MAX</span> set low on a lane, each drum you light pushes the oldest one out, so one finger keeps the kit changing.</li>
   <li><strong>Drum selectors:</strong> hold one while the music plays and the lane plays that drum on every step, with everything else muted, until you let go.</li>
   <li><strong>DRUM and KIT in the header:</strong> these work like RIFF and STACK. Tap to drop the main drums or the kits out of all four lanes, or press and hold to hear that part on its own.</li>
-  <li><strong>Everything else:</strong> the lane strips, the VEL/GATE grid, mutes, ratchets and CCs work as they do in a melodic session.</li>
+  <li><strong>Everything else:</strong> the lane strips, the VEL/GATE grid, mutes, ratchets, CCs and scenes work as they do in a melodic session.</li>
 </ul>
 </div>
 
@@ -379,7 +412,8 @@
 <ul>
   <li>Keep MIN and MAX close for a steady part, or pull them apart for strong accents. Drag inside the band to move both together.</li>
   <li>Every lane reads the same VEL grid, but each part walks it in its own way. Give two parts a different LEN or direction and the same accents fall in different places.</li>
-  <li>LONG at NEXT plays legato. Pull LONG down for plucks, or raise SHORT for pads.</li>
+  <li>LONG at 100% REL plays legato. Go past it to let notes ring over each other, or use ABS for plucks that stay short at any tempo.</li>
+  <li>Set SHORT to OFF and the lowest row of the GATE grid mutes the notes that land on it. Each part walks the grid in its own way, so one pattern mutes every lane differently.</li>
   <li>Double-tap a slider to put it back.</li>
 </ul>
 </section>
@@ -395,7 +429,8 @@
 <section>
 <h4>FILL</h4>
 <ul>
-  <li>Tap bars 4 and 8 for a classic fill at the end of each phrase.</li>
+  <li>Put a short fill on bar 4 in the top row and a bigger one on bar 8 in the bottom row.</li>
+  <li>Light bar 8 in both rows, and the phrase ends differently every other time.</li>
   <li>BREAK with LAND drops the lane out just before the fill and brings it back hard on the downbeat.</li>
   <li>HITS set to FLIP plays the fill in the lane's gaps. BUILD makes it grow through the bar.</li>
   <li>CHANCE at 50% means the fills don't come round the same way every time.</li>
@@ -443,6 +478,15 @@
 </ul>
 </section>
 <section>
+<h4>SCENES</h4>
+<ul>
+  <li>Capture before you experiment. With REVERT on 4 BAR, every four bars is a fresh start.</li>
+  <li>Capture a scene, change one or two things and capture it in the next slot. Small steps from slot to slot build an arrangement.</li>
+  <li>CARRY keeps every lane's place, so all you hear is the change. RESTART makes a scene arrive like a new section.</li>
+  <li>Scenes hold their chords. Give two scenes different progressions, and the new one picks up from the same step.</li>
+</ul>
+</section>
+<section>
 <h4>Settings</h4>
 <ul>
   <li>If another app keeps cutting off your held chord, set ALL-NOTES-OFF to IGNORE.</li>
@@ -477,9 +521,9 @@
 <section>
 <h4>FILL</h4>
 <ul>
-  <li>The fill pool starts with four toms and a crash for LAND, on General MIDI notes. Change them in the POOL pop-up.</li>
+  <li>The fill's four drums start as the first four in the lane's kit, with a crash for LAND. They follow the kit until you set one in the POOL pop-up.</li>
   <li>ORDER set to GAPS keeps the lane's own drum on its hits and puts the fill drums in between.</li>
-  <li>Light all four fill drums for a run down the toms, or just one for a single-drum roll.</li>
+  <li>Put four toms in the pool, high to low, and light them all for a run down the kit. Light just one for a single-drum roll.</li>
   <li>Set a slot's side to KIT to send that fill drum to KIT OUT.</li>
 </ul>
 </section>
@@ -528,7 +572,7 @@
 <p class="sum">One control above the lane cards. Whichever tab is lit is the page all four cards show, and switching flips every card together. The page opens on POOL.</p>
 <dl class="ref">
   <dt>POOL · EUCLID · RIFF · STACK</dt><dd>Each lane's note sources and routing, its rhythm, its riff walk, and its stack.</dd>
-  <dt>VELOCITY · GATE · RESETS · FILL · ALT</dt><dd>Each lane's velocity and gate ranges, restarts, automatic fill, and alternate overrides.</dd>
+  <dt>VELOCITY · GATE · RESETS · FILL · ALT</dt><dd>Each lane's velocity and gate ranges, restarts, automatic fills, and alternate overrides.</dd>
   <dt>Drum session</dt><dd>POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL. POOL holds each lane's drums and KIT sets how its kit plays. The others are the same pages, for the DRUM and KIT parts, and there is no ALT.</dd>
 </dl>
 </details>
@@ -621,6 +665,7 @@
 <dl class="ref">
   <dt>Part header</dt><dd>The part's most recent note and the velocity it played at.</dd>
   <dt>MIN · MAX</dt><dd>The softest and loudest the part plays (1–127). Drag a slider, drag inside the band between them to move both, or double-tap to reset.</dd>
+  <dt>OFF</dt><dd>MIN at the very bottom of its slider. Notes on the VEL grid's lowest row don't play, and the other three rows play at a third, two thirds and all of MAX. The melody still moves on underneath, and fills play through it.</dd>
   <dt>Meter</dt><dd>The bar at the right of each part flashes to the velocity of each note.</dd>
   <dt>Walk button</dt><dd>The small grid under each part shows the VEL grid and the column the part is reading. Tap it to open that part's walk settings. One walk is open at a time.</dd>
   <dt>Walk settings</dt><dd>How the part steps through the grid's eight columns: LEN, STRIDE, SHIFT and FLIP as on the RIFF tab, a direction, and when it moves on: every STEP, every HIT, or on a time grid from 1/16 to a BAR.</dd>
@@ -632,10 +677,15 @@
 <summary>GATE tab</summary>
 <p class="sum">A note-length range for each part, laid out like the VELOCITY tab. The GATE grid decides where in the range each note lands.</p>
 <dl class="ref">
-  <dt>SHORT · LONG</dt><dd>The shortest and longest the part's notes last, from 1/64T up to a BAR. NEXT, at the top, holds each note until the part's next one.</dd>
+  <dt>ABS | REL</dt><dd>How this part's lengths are measured. ABS is a time, from 1 ms to 5 s, and stays the same at any tempo. REL is a share of the gap to the part's next note, from 5% to 400%. At 100% each note ends as the next one starts. Switching over keeps the notes about the same length.</dd>
+  <dt>SHORT · LONG</dt><dd>The length of a note on the GATE grid's lowest row, and on its highest. The two rows between fall between them. Drag a slider, drag inside the band to move both, or double-tap to reset.</dd>
+  <dt>OFF</dt><dd>SHORT at the very bottom of its slider. Notes on the grid's lowest row don't play, and the other three rows play a third, two thirds and all of LONG. The melody still moves on underneath, the lane strip draws the missing notes faintly, and fills play through it.</dd>
+  <dt>Notes that overlap</dt><dd>A long note rings over the different notes that follow it. The same note played again on the same output always ends the one before.</dd>
+  <dt>RING</dt><dd>Shown in place of the length while LET RING, on the EUCLID tab, is holding the part's notes.</dd>
   <dt>Part header · meter · walk button</dt><dd>As on the VELOCITY tab, showing the most recent note's length. Each part has a separate walk for gate.</dd>
 </dl>
-<p class="sum">A new session has SHORT at 1/64T and LONG at NEXT, with the GATE grid on its top row, so notes play legato until you change it.</p>
+<p class="sum">A new melodic session starts on REL, from 50% to 100%. A new drum session starts on ABS, with SHORT at OFF and LONG at 125 ms, so a column on the grid's lowest row is silent.</p>
+<p class="sum">In the factory presets, and in sessions saved before version 1.1, neither ABS nor REL is lit. The sliders keep the older lengths, from 1/64T to a BAR and NEXT, with no OFF, and everything sounds as it did. Tap ABS or REL to move a part to the new lengths.</p>
 </details>
 
 <details>
@@ -660,11 +710,13 @@
 
 <details>
 <summary>FILL tab</summary>
-<p class="sum">Designs an automatic fill across a loop of bars, with a live preview.</p>
+<p class="sum">Designs two automatic fills across a loop of bars, with a live preview.</p>
 <dl class="ref">
-  <dt>FILL</dt><dd>Turns the fill on or off.</dd>
-  <dt>Bar cells</dt><dd>One cell per bar, previewing that bar's fill. Tap a bar to choose whether it fills.</dd>
-  <dt>LOOP</dt><dd>The loop's length: 4, 8 or 16 bars.</dd>
+  <dt>FILL</dt><dd>Turns both fills on or off.</dd>
+  <dt>1 · 2</dt><dd>The lane's two fills. Tap one, and every control below shows and sets that fill. The mark under the number is lit when the fill has any bars. Fill 2 starts as a copy of fill 1 with no bars lit.</dd>
+  <dt>Bar cells</dt><dd>One cell per bar, in two rows: the top row for fill 1, the bottom row for fill 2. Tap a bar to choose whether it fills, which also brings that fill's controls up. Each cell previews its bar.</dd>
+  <dt>Bars lit in both rows</dt><dd>The two fills take turns: fill 1 on one time round the loop, fill 2 on the next. The one that's waiting is drawn fainter.</dd>
+  <dt>LOOP</dt><dd>The loop's length: 4, 8 or 16 bars, shared by both fills.</dd>
   <dt>SPEED</dt><dd>×½, ×1, ×1½, ×2 or ×4.</dd>
   <dt>LENGTH</dt><dd>How much of the bar the fill takes: ¼, ½ or BAR.</dd>
   <dt>RUSH</dt><dd>Makes the fill speed up as it goes, instead of staying steady.</dd>
@@ -684,9 +736,9 @@
   <dt>ORDER</dt><dd>How the fill moves through its lit drums. RUN plays each for an equal share of the fill, in order. ALT steps to the next drum on every note. GAPS keeps the lane's own drum on its hits and puts the fill drums in between. SHUF shuffles them, the same way each time, and STUT repeats the first.</dd>
   <dt>Fill drums</dt><dd>The four tiles are the fill's drums. Tap one to light it or put it out.</dd>
   <dt>LAND</dt><dd>Plays the LAND note on the downbeat after the fill. Tap the tile to turn it on or off.</dd>
-  <dt>POOL</dt><dd>Opens the fill pool: the four drums and LAND, each with an on/off, a side and a note. A DRUM-side note plays on the DRUM part and DRUM OUT, and a KIT-side note on KIT OUT. While PLAY KIT is off, a KIT-side slot plays the lane's main drum instead.</dd>
+  <dt>POOL</dt><dd>Opens the fill pool: the four drums and LAND, each with an on/off, a side and a note. The drums are the first four different notes in the lane's kit, and they follow it until you set one yourself. Double-tap a note to put it back. A DRUM-side note plays on the DRUM part and DRUM OUT, and a KIT-side note on KIT OUT. While PLAY KIT is off, a KIT-side slot plays the lane's main drum instead.</dd>
 </dl>
-<p class="sum">A drum lane's kit doesn't play while its fill does.</p>
+<p class="sum">The pool's drums and the LAND note are shared by both fills. Which drums are lit, ORDER, and LAND on or off belong to each fill. A drum lane's kit doesn't play while a fill does.</p>
 </details>
 
 <details>
@@ -705,7 +757,7 @@
 <p class="sum">Drum sessions. Sets how the lane's kit plays against its main drum: with it or instead of it, on which moments, and which drums. The rows dim while the kit is off.</p>
 <dl class="ref">
   <dt>SWAP | LAYER</dt><dd>SWAP plays the kit against the main drum: on the hits the kit takes, a kit drum replaces it. LAYER plays the kit with the main drum, so both sound. Tap the lit one to turn the kit off.</dd>
-  <dt>ON · HITS / MISSES / PASSES</dt><dd>What the kit counts: the lane's hits, its rests (so the kit plays in the gaps), or its passes. With PASSES, FIRST · MID · LAST choose which hits of a picked pass the kit takes.</dd>
+  <dt>ON · HITS / MISSES / PASSES</dt><dd>What the kit counts: the lane's hits, its rests (so the kit plays in the gaps), or its passes. With MISSES, INNER takes the rests between the first hit and the last, and OUTER the ones before and after them. With PASSES, FIRST · MID · LAST choose which hits of a picked pass the kit takes.</dd>
   <dt>PICK</dt><dd>How many the kit takes, as "1/7": one out of every seven of the things it counts.</dd>
   <dt>OFFSET</dt><dd>Rotates that pattern, so the kit takes a different one of the seven.</dd>
   <dt>DELAY</dt><dd>Plays the kit drum 0–15 of the lane's steps after the moment it was picked on. For example, LAYER with DELAY +2 on a four-on-the-floor kick gives offbeat hats.</dd>
@@ -750,8 +802,8 @@
 </details>
 
 <details>
-<summary>Output panel: MUTE · RATCH · CC</summary>
-<p class="sum">The panel at the bottom right works on the four outputs rather than the lanes.</p>
+<summary>Output panel: MUTE · RATCH · CC · SCENES</summary>
+<p class="sum">The panel at the bottom right. MUTE, RATCH and CC work on the four outputs rather than the lanes, and SCENES keeps and brings back everything at once.</p>
 <h4>MUTE</h4>
 <dl class="ref">
   <dt>Output token</dt><dd>Tap to change how much time the row shows: 1/16, 1/8, 1/4 or a bar.</dd>
@@ -768,6 +820,13 @@
 <dl class="ref">
   <dt>CC slots</dt><dd>Four per output, each a CC number over one bar of its curve. Tap to switch a slot on or off, or long-press to edit it.</dd>
   <dt>Edit page</dt><dd>Power, the CC number, its output (ON) and the lane that drives it (FROM). VALUE sets where the value comes from (HITS, RIFF, PING or CLIMB). HIGH, LOW, HOLD, RAMP, TO (REST/NEXT) and CURVE (LIN/EXP) set its shape between hits.</dd>
+</dl>
+<h4>SCENES</h4>
+<dl class="ref">
+  <dt>Slots 1–16</dt><dd>Hold for a moment to capture what's playing, or tap to play what's there. The playing slot is lit, a waiting one blinks, and a dot means the playing scene has been changed since it was captured.</dd>
+  <dt>NOW | BAR</dt><dd>When a tapped scene takes over: at once, or on the next bar. With the music stopped it's always at once.</dd>
+  <dt>RESTART | CARRY</dt><dd>RESTART plays the lanes from their place in the host's four-bar phrase. CARRY leaves each lane where it was.</dd>
+  <dt>REVERT</dt><dd>OFF, 1, 2, 4 or 8 bars: how often your changes snap back to the playing scene.</dd>
 </dl>
 </details>
 
@@ -789,7 +848,7 @@
 <summary>Presets</summary>
 <dl class="ref">
   <dt>Name · SAVE</dt><dd>Saves the whole set-up under a name, and asks before overwriting.</dd>
-  <dt>FACTORY</dt><dd>Built-in presets. Tap one to load it. They are all melodic. The first row, <span class="ctl">NEW</span>, starts an empty session, the one a fresh copy of Fourfold opens with. Like any preset load it is one undo step, and it keeps your MIDI and settings-page choices.</dd>
+  <dt>FACTORY</dt><dd>Built-in presets. Tap one to load it. The ones whose names start with DRUM are drum sessions, and the rest are melodic. The first row, <span class="ctl">NEW</span>, starts an empty session, the one a fresh copy of Fourfold opens with. Like any preset load it is one undo step, and it keeps your MIDI and settings-page choices.</dd>
   <dt>YOUR PRESETS</dt><dd>Tap to load, as one undo step. Use the bin to delete, which asks you to confirm.</dd>
 </dl>
 <p class="sum">The music keeps playing while you browse.</p>
@@ -807,6 +866,7 @@
   <dt>CLOCK · SAME-NOTE GAP</dt><dd>Leaves a tiny gap before a repeated note so hosts can't merge them into a stuck note.</dd>
   <dt>CLOCK · MIN NOTE</dt><dd>The shortest a note can be, however short its gate (1–50 ms).</dd>
   <dt>CLOCK · STRIKE PULSE</dt><dd>How strongly hits pulse on screen: OFF, SUBTLE or FULL. Not saved with presets.</dd>
+  <dt>CLOCK · TOUCH MARKS</dt><dd>Shows a ring under each finger and a trail behind a drag, for screen recordings. Off until you switch it on. Not saved with presets.</dd>
 </dl>
 </details>
 

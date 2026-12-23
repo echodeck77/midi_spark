@@ -8,7 +8,7 @@ set -e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 OUT="$PWD/build/guide"; mkdir -p "$OUT"; rm -rf "$OUT/shots" "$OUT/run.xcresult"; mkdir -p "$OUT/shots"
-NAME=${GUIDE_IPAD:-iPad Air 11-inch}
+NAME=${GUIDE_IPAD:-iPad Air 11-inch (M4)}      # the one the frames in guide-crop.py were measured on (iPadOS 26.5); an older iPadOS puts the page 4 pt higher
 UDID=$(xcrun simctl list devices available | grep -m1 "$NAME" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
 [ -n "$UDID" ] || { echo "no '$NAME' simulator found"; exit 1; }
 xcodebuild build-for-testing -project MidiSpark.xcodeproj -scheme FourfoldUITests -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$OUT/dd" CODE_SIGNING_ALLOWED=NO > "$OUT/build.log" 2>&1 \

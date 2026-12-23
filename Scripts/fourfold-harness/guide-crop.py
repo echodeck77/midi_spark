@@ -41,9 +41,9 @@ PICS = {
     "card-euclid":         ("m-tab-euclid", CARD[1], 760),
     "card-riff":           ("m-tab-riff", CARD[1], 760),
     "card-stack":          ("m-tab-stack", CARD[2], 760),
-    "card-velocity":       ("m-tab-velocity-walk", CARD[1], 760),
-    "card-gate":           ("m-tab-gate", CARD[1], 760),
-    "card-fill":           ("m-tab-fill", CARD[1], 760),
+    "card-velocity":       ("m-velocity-off", CARD[1], 760),
+    "card-gate":           ("m-gate-rel-abs", CARD[1], 760),
+    "card-fill":           ("m-fill-two", CARD[1], 760),
     "card-alt":            ("m-tab-alt", CARD[1], 760),
     "card-resets":         ("m-tab-resets", RESETS, 1200),
     # DRUM lane tabs
@@ -55,12 +55,13 @@ PICS = {
     # the grid panel and the output panel
     "grid-riff":           ("m-overview", GRID, 760),
     "grid-stack":          ("m-grid-stack", GRID, 760),
-    "grid-kit":            ("d-grid-kit", GRID, 760),
+    "grid-kit":            ("d-tab-fill", GRID, 760),       # the KIT grid is open in every drum shot: use one with a cell flashing
     "grid-velgate":        ("m-grid-velgate", GRID, 760),
     "out-mute":            ("m-out-mute", OUTP, 760),
     "out-ratch":           ("m-out-ratch", OUTP, 760),
     "out-cc":              ("m-out-cc", OUTP, 760),
     "out-cc-edit":         ("m-out-cc-edit", OUTP, 760),
+    "out-scenes":          ("m-out-scenes-4", OUTP, 760),     # four are taken, 1.2 s apart: use the one whose REVERT bar reads best
 }
 
 def upright(shot):
