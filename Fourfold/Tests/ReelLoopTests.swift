@@ -146,6 +146,7 @@ final class ReelLoopTests: XCTestCase {
         let a = reelStripActivity(counts: c, beats: 8, bins: 4)
         XCTAssertEqual(a[0], [1, 0, 0, 0.5]); XCTAssertEqual(a[2], [0, 0, 1, 0]); XCTAssertEqual(a[1], [0, 0, 0, 0])
         XCTAssertEqual(reelStripActivity(counts: c, beats: 0, bins: 4), [[], [], [], []])
+        for n in 1...300 { XCTAssertEqual(reelStripActivity(counts: [[UInt16](repeating: 3, count: n)], beats: Double(n), bins: n)[0], [Double](repeating: 1, count: n), "\(n) beats, \(n) bins: one each, no beat doubled up beside a gap") }
         XCTAssertEqual(reelStripBins(beats: 32, width: 800), 32, "a short session: one bar a beat, side by side"); XCTAssertEqual(reelStripBins(beats: 7200, width: 800), 266); XCTAssertEqual(reelStripBins(beats: 0, width: 800), 1)
     }
 

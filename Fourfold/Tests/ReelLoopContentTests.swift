@@ -140,6 +140,19 @@ final class ReelLoopContentTests: XCTestCase {
         XCTAssertEqual(t.controllers[(1 << 4) << 7 | 74]?.map { [Int($0.beat), Int($0.value)] }, [[0, 95], [9, 7]], "a ramp keeps its last value of each beat; an unchanged value adds nothing")
     }
 
+    func testALoopReadWhileItFillsIsTheSameAsOneReadAtTheEnd() {                           // the stretch before a loop is walked once and kept: what is kept must not be read too early, nor go stale
+        var rng = SeededRNG(seed: 77)
+        for _ in 0..<40 {
+            var evs: [TapeEvent] = [.segment(tick: 0, starting: true)]
+            for o in 0..<2 { for key in 0..<3 { var t = Int.random(in: 0...900, using: &rng); while t < 6 * bar { let n = [40, 900, 5000, 9000].randomElement(using: &rng)!; evs += note(t, t + n, UInt8(50 + key), o: o, early: false); t += n + Int.random(in: 1...3000, using: &rng) } } }
+            evs += (0..<20).flatMap { _ in cc(Int.random(in: 0...(6 * bar), using: &rng), UInt8.random(in: 0...127, using: &rng)) }
+            let all = evs.enumerated().sorted { ($0.element.tick, $0.offset) < ($1.element.tick, $1.offset) }.map { $0.element }
+            let filling = SessionTape(chunkEvents: 64, poolSize: 256), done = tape(all)
+            for (i, e) in all.enumerated() { filling.writer.append(e); if i % 9 == 0 { _ = filling.loopContent(from: 2 * bar, to: 4 * bar) }; if i % 31 == 0 { _ = filling.loopContent(from: 3 * bar, to: 4 * bar) } }
+            for (a, b) in [(2, 4), (3, 4), (2, 6), (2, 3), (1, 5)] { XCTAssertEqual(filling.loopContent(from: a * bar, to: b * bar), done.loopContent(from: a * bar, to: b * bar), "bars \(a + 1)–\(b)") }
+        }
+    }
+
     // MARK: §5 the files
 
     private func decoded(_ d: Data) -> (notes: [MidiFile.NoteEvent], loopBeats: Double) { MidiFile.decode(d)! }

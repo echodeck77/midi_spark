@@ -386,7 +386,7 @@ struct FourfoldReelBrowser: View {
         return AnyView(Button { s.act { $0.backToLive() } } label: {
             Text(tape ? "TAPE" : "LIVE").font(ReelInk.mono(12)).foregroundColor(Color(hex: FourfoldSelect.switchInk(tape)))
                 .frame(width: M.pillW, height: 32).background(Capsule().fill(Color(hex: FourfoldSelect.switchFill(tape)))).frame(height: M.controlH).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!tape).accessibilityLabel(tape ? "Playing the tape; tap to return to live" : "Live"))
+        }.buttonStyle(.plain).allowsHitTesting(tape).accessibilityLabel(tape ? "Playing the tape; tap to return to live" : "Live"))      // (LIVE is a state to read, not a dimmed button)
     }
     private func button(_ label: String = "", icon: String? = nil, w: CGFloat, on: Bool = true, a11y: String, _ act: @escaping () -> Void) -> AnyView {
         AnyView(Button(action: act) {
@@ -396,7 +396,7 @@ struct FourfoldReelBrowser: View {
             }
             .foregroundColor(ReelInk.value).frame(width: w, height: M.controlH)
             .background(RoundedRectangle(cornerRadius: 8).fill(ReelInk.control)).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!on).opacity(on ? 1 : 0.35).accessibilityLabel(a11y))
+        }.buttonStyle(.plain).disabled(!on).accessibilityLabel(a11y))        // (the system dims a disabled one; dimming it again here made it vanish)
     }
 
     private var emptyState: AnyView {

@@ -104,7 +104,7 @@ func reelStripActivity(counts: [[UInt16]], beats: Double, bins: Int) -> [[Double
     guard bins > 0, beats > 0 else { return counts.map { _ in [] } }
     return counts.map { c in
         var out = [Double](repeating: 0, count: bins)
-        for (i, n) in c.enumerated() where n > 0 { let b = Int(Double(i) / beats * Double(bins)); if b < bins { out[b] += Double(n) } }
+        for (i, n) in c.enumerated() where n > 0 { let b = Int(Double(i) * Double(bins) / beats + 1e-6); if b < bins { out[b] += Double(n) } }      // (the hair: 28 / 88 × 88 is a shade under 28, and two beats would land in one bin)
         let peak = out.max() ?? 0
         return peak > 0 ? out.map { $0 / peak } : out
     }

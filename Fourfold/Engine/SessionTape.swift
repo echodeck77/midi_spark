@@ -230,6 +230,7 @@ final class SessionTape {
     /// session may hold none of a filter that has stood at 100 since bar 1. At most one entry per controller per beat.
     private(set) var controllers: [Int: [(beat: Int32, value: UInt8)]] = [:]
     private var finals: [TapePass] = []                             // passes whose end is known (the next pass has started), final the moment they are made
+    var reelScanCache: ReelScan?                                // `loopContent`: the walk up to the start of the loop it was last asked for (ReelLoopContent.swift). What is recorded never changes, so it is done once per loop
     var reelSignatureCache: [UInt64] = []                       // the browser's REMOVE DUPLICATES hash per filed pass (ReelTapeAdapter.swift); a whole pass never changes, so each is computed once
     private(set) var filed: [TapePass] = []                         // the whole ones among them, in order: what the reel browser lists as passes 1, 2, 3 …
     private(set) var tempoChanges: [(tick: Int, bpm: Double)] = []

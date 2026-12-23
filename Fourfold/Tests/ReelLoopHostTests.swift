@@ -101,6 +101,22 @@ final class ReelLoopHostTests: XCTestCase {
         let want = struck(h, from: 16, to: 32).map { [$0[0] - 16_000, $0[1], $0[2]] }
         XCTAssertEqual(reel.content.notes.map { [Int(($0.start * 1000).rounded()), $0.output + 1, Int($0.pitch)] }.sorted { $0.lexicographicallyPrecedes($1) }, want, "beat for beat what the host played in its bars 5–8")
     }
+    func testALoopOfDrumsNudgedEarlyStartsWithItsOwnKick() {                               // from the Router's NUDGE to the rolls: a kick on every beat, all sent 20 ms early (as far as each buffer lets them)
+        for frames in [256, 1024] {
+            let h = host { s in
+                var l = s.euclideousLinesResolved
+                for i in l.indices { l[i].enabled = i == 0 }
+                l[0].laneMode = .drum; l[0].drumNote = 36; l[0].pulses = 1; l[0].steps = 4; l[0].rate = .r1_16; l[0].riffOn = true; l[0].notesOn = false; l[0].riffNudge = -20
+                s.euclideousLines = l
+            }
+            play(h, to: 41, frames: frames)
+            XCTAssertGreaterThan(h.kernel.tape.events(from: 0, to: .max).filter { $0.isEarly && $0.cable == 1 }.count, 5, "\(frames): bar lines' kicks left before them")
+            for bar in 1..<10 {
+                let starts = h.kernel.tape.loopContent(from: bar * 3840, to: (bar + 1) * 3840).notes.filter { $0.output == 0 }.map { $0.start }.sorted()
+                XCTAssertEqual(starts.count, 4, "\(frames) frames, bar \(bar + 1): its own four kicks"); XCTAssertEqual(starts.first, 0, "the first on the line"); XCTAssertLessThan(starts.last ?? 9, 3.5, "and not the next bar's")
+            }
+        }
+    }
     func testThreeFourTimeAndAChangeOfSignature() {
         let h = host(), reel = Reel(h); h.bpb = 3; reel.bars = 4
         play(h, to: 40); reel.poll()

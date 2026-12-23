@@ -885,8 +885,13 @@ final class FourfoldTapTests: XCTestCase {
         need(app.buttons["Export bars 1 to 8, 2 files"], "…makes no file, chosen or not")
         app.buttons["Keep bars 1 to 8"].tap(); app.buttons["Next loop"].tap(); app.buttons["Keep, bars 1\u{2013}8"].tap()
         XCTAssertEqual(value(strip), "bars 1 to 8, looping", "a keep brings its loop back")
+        app.buttons["Play"].tap(); Thread.sleep(forTimeInterval: 3)                       // PLAY from the top while a loop is picked: it loops, and stays the loop that was picked
+        XCTAssertEqual(value(strip), "bars 1 to 8, looping")
+        need(app.buttons["Playing the tape; tap to return to live"], "TAPE").tap()
+        need(app.buttons["Live"], "LIVE"); XCTAssertTrue(value(strip).hasSuffix("recording now"), "back to live: \(value(strip))")
+        app.buttons["Keep, bars 1\u{2013}8"].tap(); app.buttons["Stop"].tap(); Thread.sleep(forTimeInterval: 0.5)
         app.buttons["Export bars 1 to 8, 2 files"].tap()
-        need(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Fourfold' AND label CONTAINS 'bars 1'")).firstMatch, "the share sheet, with the files in it", timeout: 12)
+        need(app.otherElements["ActivityListView"].firstMatch, "the share sheet", timeout: 12)      // (iOS captions it "2 Documents")
     }
 
     func testTheReelKeepsItsTapeAcrossAForceQuitAndRelaunch() {          // the strip only exists once the tape has content
