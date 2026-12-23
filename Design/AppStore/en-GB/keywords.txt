@@ -1,1 +1,1 @@
-generative,arpeggiator,polyrhythm,polymeter,drum machine,riff,chord,groove,beat,ratchet,step,synth
+generative,arpeggiator,polyrhythm,polymeter,drum machine,riff,chord,rhythm,beat,ratchet,step,synth
