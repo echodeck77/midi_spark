@@ -3208,7 +3208,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         var pattern = [Bool](repeating: false, count: steps)
         for hs in hitSteps where hs.bufIdx >= 0 && hs.bufIdx < steps { pattern[hs.bufIdx] = true }
         let notes: EuclideousStripNotes? = layerOn
-            ? EuclideousStripNotes(layerOn: true, when: line.notesWhenResolved, chance: line.notesChanceResolved, way: line.notesPlayAsResolved, list: notesPlayList(line), lane: idx) : nil
+            ? EuclideousStripNotes(layerOn: true, when: line.notesWhenResolved, chance: line.notesChanceResolved, way: line.notesPlayAsResolved, list: notesPlayList(line), lane: idx,
+                                   gapOn: line.notesGapsResolved, firstOn: line.notesFirstResolved) : nil
         var legs = euclideousStripLegs(pattern: pattern, hitSteps: hitSteps, prediction: prediction, lapSteps: steps, ranks: ranks, anyLit: layerOn, fxTieColumns: riffPoly ? 0 : euclideousFXTieColumns(fx, line: line, lane: idx),   // POLY: the FX rows are off
                                        pingPong: dispDir == .pingpong, riffPlays: playsRiff, grey: grey, onRest: riffPoly ? .skip : line.riffOnRestResolved, cfg: cfg, lapStartTick: lapStartTick,   // POLY: ON REST is SKIP — no hollow REPEAT chip on a silent column
                                        notes: notes, poly: polySnap, polyOrdinals: polyOrdinals,
@@ -3249,7 +3250,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         if layerOn && !lightweight {   // PERF (2026-11-18): the predicted ranks are read only by the lane card strip — skip for the lightweight callers
             let poolInts = pool.map { Int($0) }
             for l in 0..<legs.count {
-                let pr = euclideousStripStackRanks(line: line, pool: poolInts, cfg: cfg, hits: legs[l].hits, lapStartTick: lapStartTick, lane: idx, ranks: ranks, poly: riffPoly ? polySnap : nil)
+                let pr = euclideousStripStackRanks(line: line, pool: poolInts, cfg: cfg, hits: legs[l].hits, lapStartTick: lapStartTick, lane: idx, ranks: ranks, poly: riffPoly ? polySnap : nil, columns: stackColumns(idx))
                 for i in 0..<legs[l].hits.count where i < pr.count { legs[l].hits[i].predictedStackRanks = pr[i] }
             }
         }
@@ -8512,8 +8513,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.segRadius).fill(Color(hex: K.popControl)))
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in   // §4.4 a tap steps once; holding repeats after 400 ms every 80 ms (the KIT tab's selector) — one undo step per hold
+                .modifier(EuclideousHoldDrag(
+                    onChanged: { _ in   // §4.4 a tap steps once; holding repeats after 400 ms every 80 ms (the KIT tab's selector) — one undo step per hold
                         guard fillPoolTask == nil else { return }
                         fillPoolHoldBegin(lane, row: row)   // FILL POOL HOLD: held ⇒ this note on every step, the rest muted
                         fillPoolStep(lane, row: row, up: up, newStep: true)
@@ -8521,8 +8522,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                             try? await Task.sleep(nanoseconds: 400_000_000)
                             while !Task.isCancelled { fillPoolStep(lane, row: row, up: up, newStep: false); try? await Task.sleep(nanoseconds: 80_000_000) }
                         }
-                    }
-                    .onEnded { _ in fillPoolTask?.cancel(); fillPoolTask = nil; fillPoolHoldEnd(lane, row: row); onEditStepEnded() })
+                    },
+                    onEnd: { _ in fillPoolTask?.cancel(); fillPoolTask = nil; fillPoolHoldEnd(lane, row: row); onEditStepEnded() }))
                 .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillPoolChevronSpoken(row: row, up: up)).accessibilityAddTraits(.isButton))
         }
         return AnyView(ZStack(alignment: .topLeading) {
@@ -8550,8 +8551,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.segRadius).fill(scrubbing ? accent.lane(.wash, dark: 0.18) : Color(hex: K.popControl)))
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { v in   // §4.4 one template note per 16 pt, up raises; one undo step per drag
+                .modifier(EuclideousHoldDrag(
+                    onChanged: { v in   // §4.4 one template note per 16 pt, up raises; one undo step per drag
                         if fillPoolScrub?.row != row { fillPoolScrub = (row, live(), live(), false); fillPoolHoldBegin(lane, row: row) }   // FILL POOL HOLD
                         guard var sc = fillPoolScrub else { return }
                         let nn = euclideousFillPoolScrubNote(drumKitLines, lane: lane, row: row, startNote: sc.start, startY: v.startLocation.y, y: v.location.y)
@@ -8559,8 +8560,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         sc.note = nn
                         if nn != live() { fillPoolWriteNote(lane, row: row, note: nn, newStep: !sc.wrote); sc.wrote = true }
                         fillPoolScrub = sc
-                    }
-                    .onEnded { _ in if fillPoolScrub?.row == row { fillPoolScrub = nil }; fillPoolHoldEnd(lane, row: row); onEditStepEnded() })
+                    },
+                    onEnd: { _ in if fillPoolScrub?.row == row { fillPoolScrub = nil }; fillPoolHoldEnd(lane, row: row); onEditStepEnded() }))
                 .simultaneousGesture(TapGesture(count: 2).onEnded { fillPoolWriteNote(lane, row: row, note: euclideousFillPoolRowDefault(row: row, kit: laneKit(lane)), newStep: true) })   // §4.4 double-tap ⇒ the row's default, one undo step
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(noteAX.label).accessibilityValue(noteAX.value)
@@ -8612,9 +8613,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// (`euclideousRanksPopupPass`; DRUM lanes from §2.3), no round separators. Chips filled `stackRankColour(rank)`, ink #151518 on 6–8 / #ECECEE on 1–5,
     /// the label the rank number (MELODIC) or the kit note (DRUM); pedal entries #24262C / #AAB0BA. SHUFFLE shows nothing. Scrolls when it overruns.
     @ViewBuilder private func notesRepeatPassRow(_ lane: Int, _ line: EuclidLine, drumLit: [Bool]?, drumPool: [UInt8]?) -> some View {
-        // the current ORDER chip: the one playing now (via the polled walk ordinal — the riff ordinal, an accepted approximation like the UI-clock offset) while running, else the first.
-        let ord = (clock.playing && lane < riffWalkState.count) ? riffWalkState[lane] : Int64(0)
-        let oIdx = clock.playing ? euclideousRowsActiveChip(line.notesOrderChainResolved, hits: { $0.hits }, hitOrdinal: ord) : 0
+        // the current ORDER chip: the one playing now (`stackPlace`) while running, else the first.
+        let oIdx = clock.playing ? euclideousRowsActiveChip(line.notesOrderChainResolved, hits: { $0.hits }, hitOrdinal: stackPlace(lane, line)) : 0
         let order = euclideousRowsOrderValue(line.notesOrderChain, oIdx)
         if order == .shuffle {
             Color.clear.accessibilityLabel("Pass").accessibilityValue("shuffles each pass")
@@ -8710,10 +8710,27 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     // MARK: - PLAY AS ROWS §A4 / §A6 — the ORDER / VOICES / SPREAD chip rows (Amendment 1)
 
-    /// §A4.1-§A4.4: the active chip of a chain NOW (for the playing-chip outline) — via the polled walk ordinal (the riff ordinal; an accepted approximation, exact for the common WHEN=BOTH default). −1 when stopped.
+    /// The place in the STACK's sequence NOW — the engine's own count (`euclideousNotesKeptOrdinal`) at the lane's current step, so the chip that lights is the one playing whatever WHEN, GAP and FIRST leave out (Paul 2026-12-23; it used to
+    /// read the riff's hits). A lane that plays every hit: the polled hit, as before. A DRUM lane's chain still reads the lane's hits, not its kit's picks (pending-tasks).
+    private func stackPlace(_ idx: Int, _ line: EuclidLine) -> Int64 {
+        let polled = idx < riffWalkState.count ? riffWalkState[idx] : Int64(0)
+        let rule = EuclideousNotesRule(line: line, ranks: effectiveGridRanks, poly: riffPoly ? polySnap : nil)
+        guard line.laneModeResolved != .drum, !rule.isPlain, let cfg = riffWalkConfig(idx), cfg.sub > 0 else { return polled }
+        let beat = lanesMusicalBeat(real: walkTagBeat(at: Date())), w = euclideousNotesWalk(from: cfg)
+        let tick = max(0, euclideousDisplayLaneTick(euclideousDisplayRateMap(idx, cfg: cfg, beat: beat), beat: beat, sub: cfg.sub))
+        var memo = EuclideousKeptMemo()
+        return euclideousNotesKeptOrdinal(buf: cfg.buf, w: w, tick: tick, advOrd: euclideousNotesHitOrdinal(buf: cfg.buf, w: w, tick: tick), rule: rule, columns: stackColumns(idx), memo: &memo)
+    }
+    /// Whose riff the lane's hits read, for the stack's count: the lane it borrows from (RIFF SOURCE; MONO only, as `riffSourceColumn0`), else its own walk. Only a one-sided WHEN asks. A ribbon hold is not modelled here, as in the rest of the strip.
+    private func stackColumns(_ idx: Int) -> EuclideousNotesColumns {
+        guard !riffPoly, idx >= 0, idx < lines.count, lines[idx].notesWhenResolved & 0b11 != 0b11, let src = lines[idx].riffSourceLaneResolved(ownLane: idx) else { return EuclideousNotesColumns() }
+        return EuclideousNotesColumns(source: src, clocks: euclideousDisplayRiffClocks())
+    }
+
+    /// §A4.1-§A4.4: the active chip of a chain NOW (for the playing-chip outline), from `stackPlace`. −1 when stopped.
     private func activeChainChip(_ idx: Int, _ line: EuclidLine, _ kind: EuclideousChainKind) -> Int {
         guard clock.playing, idx < riffWalkState.count else { return -1 }
-        let h = riffWalkState[idx]
+        let h = stackPlace(idx, line)
         switch kind {
         case .order:  return euclideousRowsActiveChip(line.notesOrderChainResolved, hits: { $0.hits }, hitOrdinal: h)
         case .voices: return euclideousRowsActiveChip(line.notesVoicesChainResolved, hits: { $0.hits }, hitOrdinal: h)
@@ -10497,16 +10514,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .overlay(off && stacked == nil ? RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: 0x8A909A), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5])) : nil)
         .opacity(readOnly ? 0.45 : (off && stacked == nil ? 0.6 : 1))   // §3: pill-off ⇒ dimmed + read-only; off-template ⇒ 0.6
         .contentShape(Rectangle())
-        .gesture(readOnly ? nil : DragGesture(minimumDistance: 0)
-            .onChanged { v in
+        .modifier(EuclideousHoldDrag(on: !readOnly,
+            onChanged: { v in
                 if let h = hold, !h.begin() { return }   // DRUM HOLD AND KIT TRIM §1.4: another selector of this lane holds — this touch is ignored until it lifts
                 if refs.lane.wrappedValue != idx { refs.lane.wrappedValue = idx; refs.startNote.wrappedValue = docNote; refs.note.wrappedValue = docNote; refs.wrote.wrappedValue = false }
                 let nn = euclideousDrumScrubNote(startNote: refs.startNote.wrappedValue, startY: v.startLocation.y, y: v.location.y, set: laneTemplateSet(idx))   // DRUM TEMPLATE ON HARMONY: step through the session template's notes (nil ⇒ free)
                 guard nn != refs.note.wrappedValue else { return }
                 refs.note.wrappedValue = nn
                 if nn != live() { onScrub(nn, !refs.wrote.wrappedValue); refs.wrote.wrappedValue = true }   // §2.2 live; §1.3 one undo step per drag (the caller's onScrub persists + auditions)
-            }
-            .onEnded { _ in refs.lane.wrappedValue = nil; hold?.end() })
+            },
+            onEnd: { _ in refs.lane.wrappedValue = nil; hold?.end() }))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(voLabel)
         .accessibilityValue("\(shown), \(euclideousAccessibleNoteName(UInt8(shown), flatKey: false))")
@@ -10519,8 +10536,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .opacity(readOnly ? 0.45 : 1)
             .contentShape(Rectangle())
-            .gesture(readOnly ? nil : DragGesture(minimumDistance: 0)
-                .onChanged { _ in
+            .modifier(EuclideousHoldDrag(on: !readOnly,
+                onChanged: { _ in
                     if let h = hold, !h.begin() { return }   // DRUM HOLD AND KIT TRIM §1.4
                     guard refs.task.wrappedValue == nil else { return }
                     step(left ? -1 : 1, true)
@@ -10528,8 +10545,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         try? await Task.sleep(nanoseconds: 400_000_000)
                         while !Task.isCancelled { step(left ? -1 : 1, false); try? await Task.sleep(nanoseconds: 80_000_000) }
                     }
-                }
-                .onEnded { _ in refs.task.wrappedValue?.cancel(); refs.task.wrappedValue = nil; hold?.end() })
+                },
+                onEnd: { _ in refs.task.wrappedValue?.cancel(); refs.task.wrappedValue = nil; hold?.end() }))
             .accessibilityElement(children: .ignore).accessibilityLabel(left ? "Note down" : "Note up").accessibilityAddTraits(.isButton)
     }
     /// §3.3 CONVERT DRUM TO KIT — two lines, filling the row; does what TO KIT did (one undo step).
@@ -10954,8 +10971,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         func chevron(_ left: Bool) -> some View {
             kitCellChevron(left, dimmed: false, L: L)
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
+                .modifier(EuclideousHoldDrag(
+                    onChanged: { _ in
                         guard drumHoldBegin(idx, sel, note: liveNote()) else { return }   // §1.4
                         guard kitCellTask[idx] == nil else { return }
                         step(!left, true)
@@ -10963,8 +10980,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                             try? await Task.sleep(nanoseconds: 400_000_000)
                             while !Task.isCancelled { step(!left, false); try? await Task.sleep(nanoseconds: 80_000_000) }
                         }
-                    }
-                    .onEnded { _ in kitCellTask[idx]?.cancel(); kitCellTask[idx] = nil; drumHoldEnd(idx, sel) })
+                    },
+                    onEnd: { _ in kitCellTask[idx]?.cancel(); kitCellTask[idx] = nil; drumHoldEnd(idx, sel) }))
                 .accessibilityElement(children: .ignore).accessibilityLabel("Kit \(slot + 1) \(left ? "down" : "up")").accessibilityAddTraits(.isButton)
         }
         return AnyView(HStack(spacing: 0) {
@@ -10975,8 +10992,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { v in
+            .modifier(EuclideousHoldDrag(
+                onChanged: { v in
                     guard drumHoldBegin(idx, sel, note: liveNote()) else { return }   // §1.4
                     if kitCellScrub[idx]?.slot != slot { kitCellScrub[idx] = (slot, Int(kit[slot]), Int(kit[slot]), false) }
                     guard var sc = kitCellScrub[idx] else { return }
@@ -10985,8 +11002,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     sc.note = nn
                     if nn != liveNote() { drumKitWrite(idx, slot: slot, note: nn, newStep: !sc.wrote); sc.wrote = true }
                     kitCellScrub[idx] = sc
-                }
-                .onEnded { _ in if kitCellScrub[idx]?.slot == slot { kitCellScrub[idx] = nil }; drumHoldEnd(idx, sel) })
+                },
+                onEnd: { _ in if kitCellScrub[idx]?.slot == slot { kitCellScrub[idx] = nil }; drumHoldEnd(idx, sel) }))
             chevron(false)
         }
         .background(RoundedRectangle(cornerRadius: 10).fill(scrubbing ? laneCol.opacity(0.18) : Color(hex: 0x202125)))
@@ -11016,16 +11033,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         func chevron(_ left: Bool) -> some View {
             let atEnd = left ? shown <= -euclideousKitTrimMax : shown >= euclideousKitTrimMax
             return kitCellChevron(left, dimmed: atEnd, L: L)
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
+                .modifier(EuclideousHoldDrag(
+                    onChanged: { _ in
                         guard kitTrimTask[idx] == nil else { return }
                         step(!left, true)
                         kitTrimTask[idx] = Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 400_000_000)
                             while !Task.isCancelled { step(!left, false); try? await Task.sleep(nanoseconds: 80_000_000) }
                         }
-                    }
-                    .onEnded { _ in kitTrimTask[idx]?.cancel(); kitTrimTask[idx] = nil; onEditStepEnded() })
+                    },
+                    onEnd: { _ in kitTrimTask[idx]?.cancel(); kitTrimTask[idx] = nil; onEditStepEnded() }))
                 .accessibilityHidden(true)
         }
         return AnyView(HStack(spacing: 0) {
@@ -11422,13 +11439,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .accessibilityElement(children: .ignore).accessibilityLabel("Ranks").accessibilityAddTraits(.isStaticText)
             TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
                 let beat = walkTagBeat(at: tl.date)
-                let notesPart = (2 * idx + 1) < rollLive.model.parts.count ? rollLive.model.parts[2 * idx + 1] : []
+                let notesPart = (2 * idx + 1) < rollLive.model.parts.count ? rollLive.model.parts[2 * idx + 1] : [], drumPart = kitDrumPart(idx, line)
                 ZStack(alignment: .topLeading) {
                     ForEach(0..<8, id: \.self) { k in
                         let note = k < pool.count ? Int(pool[k]) : 36
                         let isLit = k < lit.count && lit[k]
-                        let snd = clock.playing && euclideousKitRankSounding(notesPart: notesPart, kitRank: k + 1, nowBeat: beat).sounding   // KIT GRID PLAY §5.1 by rank
-                        let match = clock.playing && euclideousKitRankMatching(notesPart: notesPart, pool: pool, rank: k + 1, nowBeat: beat)   // §5.3
+                        let snd = clock.playing && euclideousKitRankSounding(notesPart: notesPart, drumPart: drumPart, kitRank: k + 1, nowBeat: beat).sounding   // KIT GRID PLAY §5.1 by rank
+                        let match = clock.playing && euclideousKitRankMatching(notesPart: notesPart, drumPart: drumPart, pool: pool, rank: k + 1, nowBeat: beat)   // §5.3
                         let f = L.tiles[k]
                         kitRankTile(idx, line, rank: k + 1, note: note, lit: isLit, sounding: snd, nextToDrop: nextDrop == k + 1, matching: match, width: f.width, accent: accent)
                             .frame(width: f.width, height: f.height).position(x: f.midX, y: f.midY - row.minY)
@@ -11436,6 +11453,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 }.frame(width: row.width, height: row.height, alignment: .topLeading)
             }
         }.frame(width: row.width, height: row.height, alignment: .topLeading))
+    }
+    /// The lane's DRUM part as the KIT reads it: the notes in it that the KIT picked too (the two merge on a shared output, `euclideousKitRankSounding`). Only while the KIT part plays: switched off, stopped or solo-silenced, that note is the drum's alone.
+    private func kitDrumPart(_ idx: Int, _ line: EuclidLine) -> [NoteRollNote] {
+        guard laneSounds(line.notesOnResolved, swapMaster), line.enabledResolved, !partSoloSilenced(idx, part: 1), 2 * idx < rollLive.model.parts.count else { return [] }
+        return rollLive.model.parts[2 * idx]
     }
     private func kitRankTile(_ idx: Int, _ line: EuclidLine, rank: Int, note: Int, lit: Bool, sounding: Bool, nextToDrop: Bool, matching: Bool, width: CGFloat, accent: Color) -> some View {
         let look = euclideousDrumRankTileLook(lit: lit, sounding: sounding, nextToDrop: nextToDrop, matching: matching)   // KIT GRID PLAY §2.3 / §3.4 / §5.3
@@ -13485,12 +13507,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // RIBBON SETTINGS §8 (LATCH): begin a ribbon touch (the first onChanged) — the pre-touch latched value + the first value touched.
     private static let ribbonLatchTapSeconds: Double = 0.25
     private func ribbonTouchBegin(preVal: Int, firstVal: Int) { if ribbonDownAt == nil { ribbonDownAt = Date(); ribbonPreVal = preVal; ribbonFirstVal = firstVal } }
-    /// §8: on lift, true = CLEAR the hold/loop (LATCH off ⇒ ends on lift, §8.1; or a quick TAP on the already-latched value, §8.3), false = KEEP it latched at `curVal`.
-    private func ribbonReleaseClears(curVal: Int) -> Bool {
+    /// §8: on lift, true = CLEAR the hold/loop (LATCH off ⇒ ends on lift, §8.1; or a quick TAP on the already-latched value, §8.3), false = KEEP it latched at `curVal`. A touch the system took away (`lifted` false) is no tap.
+    private func ribbonReleaseClears(curVal: Int, lifted: Bool) -> Bool {
         defer { ribbonDownAt = nil }
         if !ribbonSettings.latch { return true }                                   // §8.1
         let quick = ribbonDownAt.map { Date().timeIntervalSince($0) < Self.ribbonLatchTapSeconds } ?? false
-        return quick && curVal == ribbonFirstVal && ribbonPreVal == curVal && curVal != 0   // §8.3: a tap (no drag), on a value that was already latched
+        return lifted && quick && curVal == ribbonFirstVal && ribbonPreVal == curVal && curVal != 0   // §8.3: a tap (no drag), on a value that was already latched
     }
 
     /// §2.1/§2.2 — the two riff ribbons (column over the rail block, rank over the note-label column), in the riff panel's coordinate space. Mounted over the grid; neither overlaps the editable cells, so cell editing is unchanged (§12). Clears on lift and when the panel disappears (§1.3).
@@ -13500,8 +13522,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let rankY = layout.rowTop(0), rankH = layout.rowTop(7) + layout.cellH - rankY
         return ZStack(alignment: .topLeading) {
             Color.clear.frame(width: max(1, colW), height: max(1, layout.box.height - colY)).contentShape(Rectangle())   // §2.1 column ribbon
-                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.scrubRiffSpace))
-                    .onChanged { v in
+                .modifier(EuclideousHoldDrag(space: .named(Self.scrubRiffSpace),
+                    onChanged: { v in
                         let col = euclideousScrubColumn(x: v.location.x, layout: layout)
                         switch ribbonSettings.touchMode {
                         case .tutti: if !tuttiDragHandled { tuttiDragHandled = true; toggleTuttiStep(col) }   // §6.1: one mark per touch-down
@@ -13510,28 +13532,28 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                             setLoopSpan(min(loopAnchor ?? col, col), max(loopAnchor ?? col, col))
                         case .scrub: ribbonTouchBegin(preVal: riffColumnHold, firstVal: col); setRiffColumnHold(col)   // §8.2: a new touch takes over the latch
                         }
-                    }
-                    .onEnded { v in
-                        let col = euclideousScrubColumn(x: v.location.x, layout: layout)
+                    },
+                    onEnd: { v in
+                        let col = v.map { euclideousScrubColumn(x: $0.location.x, layout: layout) }      // nil: the system took the touch away
                         switch ribbonSettings.touchMode {
                         case .tutti: tuttiDragHandled = false
                         case .loop:   // §8.1/§8.3: lift clears unless LATCH holds it; a quick tap while a loop was latched clears it
                             let quick = ribbonDownAt.map { Date().timeIntervalSince($0) < Self.ribbonLatchTapSeconds } ?? false
                             loopAnchor = nil; ribbonDownAt = nil
                             if !ribbonSettings.latch || (quick && col == ribbonFirstVal && ribbonPreVal != 0) { setLoopSpan(0, 0) }
-                        case .scrub: if ribbonReleaseClears(curVal: riffColumnHold) { setRiffColumnHold(0) }
+                        case .scrub: if ribbonReleaseClears(curVal: riffColumnHold, lifted: v != nil) { setRiffColumnHold(0) }
                         }
-                    })
+                    }))
                 .offset(x: colX, y: colY)
             Color.clear.frame(width: layout.labelW, height: max(1, rankH)).contentShape(Rectangle())                      // §2.2 rank ribbon
-                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.scrubRiffSpace))
-                    .onChanged { v in
+                .modifier(EuclideousHoldDrag(space: .named(Self.scrubRiffSpace),
+                    onChanged: { v in
                         let rank = euclideousScrubRiffRank(y: v.location.y, layout: layout)
                         if ribbonSettings.touchMode == .tutti {
                             if !tuttiDragHandled { tuttiDragHandled = true; toggleTuttiRank(rank) }
                         } else { ribbonTouchBegin(preVal: riffRankHold, firstVal: rank); setRiffRankHold(rank) }
-                    }
-                    .onEnded { _ in if ribbonSettings.touchMode == .tutti { tuttiDragHandled = false } else if ribbonReleaseClears(curVal: riffRankHold) { setRiffRankHold(0) } })
+                    },
+                    onEnd: { v in if ribbonSettings.touchMode == .tutti { tuttiDragHandled = false } else if ribbonReleaseClears(curVal: riffRankHold, lifted: v != nil) { setRiffRankHold(0) } }))
                 .offset(x: EuclideousRiffPanelMetrics.padding, y: rankY)
         }
         .frame(width: layout.box.width, height: layout.box.height, alignment: .topLeading)
@@ -13548,14 +13570,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func scrubStackRibbon(layout: EuclideousStackGridLayout) -> some View {
         let a0 = layout.axis(0), a7 = layout.axis(7)
         return Color.clear.frame(width: a0.width, height: max(1, a7.maxY - a0.minY)).contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.scrubStackSpace))
-                .onChanged { v in
+            .modifier(EuclideousHoldDrag(space: .named(Self.scrubStackSpace),
+                onChanged: { v in
                     let rank = euclideousScrubStackRank(y: v.location.y, layout: layout)
                     if ribbonSettings.touchMode == .tutti {   // §6.1: the stack axis toggles a rank mark on touch-down
                         if !tuttiDragHandled { tuttiDragHandled = true; toggleTuttiRank(rank) }
                     } else { ribbonTouchBegin(preVal: stackRankHold, firstVal: rank); setStackRankHold(rank) }   // §8.2
-                }
-                .onEnded { _ in if ribbonSettings.touchMode == .tutti { tuttiDragHandled = false } else if ribbonReleaseClears(curVal: stackRankHold) { setStackRankHold(0) } })
+                },
+                onEnd: { v in if ribbonSettings.touchMode == .tutti { tuttiDragHandled = false } else if ribbonReleaseClears(curVal: stackRankHold, lifted: v != nil) { setStackRankHold(0) } }))
             .offset(x: a0.minX, y: a0.minY)
             .frame(width: layout.box.width, height: layout.box.height, alignment: .topLeading)
             .coordinateSpace(name: Self.scrubStackSpace)
@@ -13721,9 +13743,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let riffPart = (on && stackPlays && 2 * lane < rollLive.model.parts.count) ? rollLive.model.parts[2 * lane] : []
             // KIT GRID PLAY §5.1 (replaces DRUM POOL AMD 1 §1.2's match by pitch): a drum cell sounds only for a second-drum note from ITS kit rank; a same-note
             // rank of this lane that sounds gives it the matching outline (§5.3). MELODIC columns: unchanged.
-            let s = isDrum ? euclideousKitRankSounding(notesPart: notesPart, kitRank: r, nowBeat: beat)
+            let drumPart = isDrum ? euclideousNotesStruck(after: after, kitDrumPart(lane, line)) : []
+            let s = isDrum ? euclideousKitRankSounding(notesPart: notesPart, drumPart: drumPart, kitRank: r, nowBeat: beat)
                            : euclideousStackSounding(notesPart: notesPart, riffPart: riffPart, rank: r, nowBeat: beat)
-            if isDrum { drumMatching = euclideousKitRankMatching(notesPart: notesPart, pool: laneKit(lane), rank: r, nowBeat: beat) }
+            if isDrum { drumMatching = euclideousKitRankMatching(notesPart: notesPart, drumPart: drumPart, pool: laneKit(lane), rank: r, nowBeat: beat) }
             sounding = s.sounding
             glowAge = s.glowOnset.map { (beat - $0) * 60 / max(1, clock.tempo) }
         }
@@ -14323,6 +14346,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                               gateLen: { gateWalkLength(lane, l, second: false, musical: $0) },
                                               rankAt: { col, _ in col >= 0 && col < ranks.count ? ranks[col] : 0 })
             var ghostHits: [EuclideousGhostHit] = []
+            var memo = EuclideousKeptMemo()      // the stack count's checkpoint, handed on from hit to hit
+            let columns = stackColumns(lane)
             var held: UInt8? = nil   // the riff pitch currently held across tied rests, tracked forward (nil at the window edge — the one boundary we cannot see)
             var i = 0
             while i < hits.count {   // POLY yields one roll hit per struck note at a beat; group them so the notes layer is predicted ONCE per onset
@@ -14348,7 +14373,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 var notesPitches: [UInt8] = []
                 if notesLive, !pool.isEmpty {
                     let tick = Int64((onset / cfg.sub + 1e-6).rounded(.down))
-                    for p in euclideousNotesHitPitches(line: l, pool: pool, cfg: cfg, tick: tick, lane: lane, oct: notesOct, isRestHit: isRest, ranks: ranks, poly: poly) {
+                    for p in euclideousNotesHitPitches(line: l, pool: pool, cfg: cfg, tick: tick, lane: lane, oct: notesOct, isRestHit: isRest, ranks: ranks, poly: poly, columns: columns, memo: &memo) {
                         notesPitches.append(UInt8(p))
                     }
                 }

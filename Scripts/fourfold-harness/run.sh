@@ -108,7 +108,7 @@ fi
 if [ "$1" = "--alloc" ]; then
   for i in $(seq 1 900); do grep -aqE "ALLOC (ALL|UNAVAILABLE)" "$OUT/console.log" && break; sleep 1; done
   grep -a "^ALLOC" "$OUT/console.log" | xcrun swift-demangle --simplified | tee "$OUT/alloc.txt"
-  grep -aq "ALLOC ALL: .* allocations=0 " "$OUT/alloc.txt" && echo "ALLOC AUDIT: PASS ($CONFIG)" || { echo "ALLOC AUDIT: FAIL ($CONFIG)"; exit 1; }
+  grep -aq "ALLOC ALL: .* allocations=0 .*documentsNotPlayed=0" "$OUT/alloc.txt" && echo "ALLOC AUDIT: PASS ($CONFIG)" || { echo "ALLOC AUDIT: FAIL ($CONFIG)"; exit 1; }
   exit 0
 fi
 if [ "$1" = "--reel" ]; then sleep 26; else sleep 20; fi

@@ -113,6 +113,7 @@ func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane
     let landedInto = plan.active && (plan.region(bar: b - 1)?.land ?? false)
     // ---- the PLAIN span: [barLo, region?.F ?? barHi) — the lane's ordinary ×1 walk (SKIP semantics) ----
     let plainHi = region?.F ?? barHi
+    var memo = EuclideousKeptMemo()      // the stack count's checkpoint, handed on from hit to hit
     var t = Int64((barLo / cfg.sub - 1e-9).rounded(.up))
     while Double(t) * cfg.sub < plainHi - 1e-9 {
         let hostBeat = Double(t) * cfg.sub
@@ -127,7 +128,7 @@ func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane
                 out.notes.append(EuclideousFillRollNote(onset: hostBeat, length: gateLen, pitch: pr.pitch, vel: max(1, min(127, v)), land: isLandStep))
             }
             if notesLive, info.rawIsHit {
-                for p in euclideousNotesHitPitches(line: line, pool: pool, cfg: cfg, tick: t, lane: lane, oct: notesOct, isRestHit: isRestHit, ranks: ranks, poly: nil) where (0...127).contains(p) {
+                for p in euclideousNotesHitPitches(line: line, pool: pool, cfg: cfg, tick: t, lane: lane, oct: notesOct, isRestHit: isRestHit, ranks: ranks, poly: nil, memo: &memo) where (0...127).contains(p) {
                     out.notes.append(EuclideousFillRollNote(onset: hostBeat, length: max(0.002, cfg.sub * notesGate), pitch: p, vel: notesVel, stack: true))
                 }
             }
@@ -203,7 +204,7 @@ func euclideousFillRollBar(cfg: EuclideousWalkLaneConfig, line: EuclidLine, lane
         if notesLive {
             let sv = max(1, min(127, Int((Double(notesVel) * swell).rounded())))
             var pedalDone = false
-            for p0 in euclideousNotesHitPitches(line: line, pool: pool, cfg: cfg, tick: tick, lane: lane, oct: notesOct, isRestHit: isRestHit, ranks: ranks, poly: nil) {
+            for p0 in euclideousNotesHitPitches(line: line, pool: pool, cfg: cfg, tick: tick, lane: lane, oct: notesOct, isRestHit: isRestHit, ranks: ranks, poly: nil, memo: &memo) {
                 // the stack voices through the mode (rank-space transform mirrored in pitch form: the engine transforms the RANK;
                 // here each voice's rank is recovered from the play list — use the engine's own voice fn on the voice's rank)
                 var pitches = [p0]
@@ -356,6 +357,7 @@ func euclideousFillPreviewNotes(cfg: EuclideousWalkLaneConfig, line: EuclidLine,
     let originTick = Int64((originBeat / cfg.sub).rounded(.down))
     var out: [EuclideousFillPreviewNote] = []
     var shuf = [Int](repeating: 0, count: euclideousFillReverseCap)
+    var memo = EuclideousKeptMemo()      // the stack count's checkpoint, handed on from hit to hit
     // A PITCH-borrowing lane (SHADOW / ECHO) plays its source's notes, not its own riff / stack — not mirrored here.
     let borrowing = line.listenPitchResolved == .shadow || line.listenPitchResolved == .echo
     let riffLive = cfg.riffOn && !borrowing
@@ -409,7 +411,7 @@ func euclideousFillPreviewNotes(cfg: EuclideousWalkLaneConfig, line: EuclidLine,
             // NOTES (stack) layer — the same euclideousNotesHitPitches the Router's body runs, struck at the hit's onset (WHEN / CHANCE / the play list inside); the swell scales it like the riff
             if notesLive {
                 let sv = max(1, min(127, Int((Double(notesVel) * swell).rounded())))
-                for p in euclideousNotesHitPitches(line: line, pool: pool, cfg: cfg, tick: tick, lane: lane, oct: notesOct, isRestHit: isRestHit, ranks: ranks, poly: nil) where (0...127).contains(p) {
+                for p in euclideousNotesHitPitches(line: line, pool: pool, cfg: cfg, tick: tick, lane: lane, oct: notesOct, isRestHit: isRestHit, ranks: ranks, poly: nil, memo: &memo) where (0...127).contains(p) {
                     out.append(EuclideousFillPreviewNote(bar: b, onset: hostBeat, length: max(0.002, slotLen * notesGate), pitch: p, vel: sv, broken: broken, stack: true))
                 }
             }

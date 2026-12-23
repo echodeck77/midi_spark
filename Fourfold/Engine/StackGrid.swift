@@ -193,26 +193,34 @@ func euclideousNotesStruck(after b: Double, _ notes: [NoteRollNote]) -> [NoteRol
 /// KIT GRID PLAY §5.1 (Paul 2026-12-12): a DRUM lane's KIT cell / RANKS tile sounds ONLY for a second-drum note whose kit rank (the pass entry that
 /// produced it, `NoteRollNote.kitRank`) is `kitRank`, from note-on to note-off — never by matching note numbers. Main-drum, FILL and hold-preview notes
 /// carry kit rank 0 and never mark (§5.2). The glow onset is the newest such note-on (as `euclideousStackSounding`).
-func euclideousKitRankSounding(notesPart: [NoteRollNote], kitRank r: Int, nowBeat: Double) -> EuclideousStackSounding {
+/// `drumPart` = the same lane's DRUM part while its KIT plays ([] otherwise). BUGFIX Paul 2026-12-23: when ORDER picks the very drum the lane is playing on that hit, on the same output, the two are ONE note and the DRUM part
+/// keeps it (`Router.addPitch`, §2.5); its record still names the kit rank. Reading the KIT part alone, the cell that is the lane's own drum never lit.
+func euclideousKitRankSounding(notesPart: [NoteRollNote], drumPart: [NoteRollNote], kitRank r: Int, nowBeat: Double) -> EuclideousStackSounding {
     var sounding = false, newestOn = -Double.infinity
     guard (1...8).contains(r) else { return EuclideousStackSounding(sounding: false, glowOnset: nil) }
-    for n in notesPart where n.secondDrum && Int(n.kitRank) == r && n.outs != 0 && n.onBeat <= nowBeat {
-        if euclideousMixNoteSounds(n, at: nowBeat) { sounding = true }
-        newestOn = max(newestOn, n.onBeat)
+    func read(_ part: [NoteRollNote]) {
+        for n in part where n.secondDrum && Int(n.kitRank) == r && n.outs != 0 && n.onBeat <= nowBeat {
+            if euclideousMixNoteSounds(n, at: nowBeat) { sounding = true }
+            newestOn = max(newestOn, n.onBeat)
+        }
     }
+    read(notesPart); read(drumPart)
     return EuclideousStackSounding(sounding: sounding, glowOnset: newestOn.isFinite ? newestOn : nil)
 }
 /// KIT GRID PLAY §5.3: while some OTHER rank r′ of the same lane sounds (5.1), rank `rank` "matches" when its kit note equals r′'s kit note — the faint
 /// outline, for that note's on-to-off. `pool` is the lane's effective kit (8 notes, rank k at index k−1). Only this lane's own feed is read.
-func euclideousKitRankMatching(notesPart: [NoteRollNote], pool: [UInt8], rank r: Int, nowBeat: Double) -> Bool {
+func euclideousKitRankMatching(notesPart: [NoteRollNote], drumPart: [NoteRollNote], pool: [UInt8], rank r: Int, nowBeat: Double) -> Bool {
     guard (1...8).contains(r), r - 1 < pool.count else { return false }
     let mine = pool[r - 1]
-    for n in notesPart where n.secondDrum && n.outs != 0 && n.onBeat <= nowBeat {
-        let o = Int(n.kitRank)
-        guard o != r, (1...8).contains(o), o - 1 < pool.count, pool[o - 1] == mine else { continue }
-        if euclideousMixNoteSounds(n, at: nowBeat) { return true }
+    func read(_ part: [NoteRollNote]) -> Bool {
+        for n in part where n.secondDrum && n.outs != 0 && n.onBeat <= nowBeat {
+            let o = Int(n.kitRank)
+            guard o != r, (1...8).contains(o), o - 1 < pool.count, pool[o - 1] == mine else { continue }
+            if euclideousMixNoteSounds(n, at: nowBeat) { return true }
+        }
+        return false
     }
-    return false
+    return read(notesPart) || read(drumPart)
 }
 
 /// §2.1 / §5.2 — the cell's look from selection + sounding + the glow age (seconds since the newest routed note-on; nil = none). `fillAlpha` over lane100: sounding = 1 (today's on look, ink label); selected-at-rest = 50 % (#F2F4F7 label);

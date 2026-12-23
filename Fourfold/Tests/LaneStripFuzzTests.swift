@@ -83,12 +83,12 @@ final class LaneStripFuzzTests: XCTestCase {
                         while tt < t {
                             let e = euclideousWalkTick(cfg, tick: tt)
                             if e.isHit {
-                                if euclideousNotesWhenChooses(when: notes.when, isRestHit: ranks[e.playedStep] < 1) && euclideousNotesChanceAllows(chance: notes.chance, lane: 0, h: Int64(hOrd)) { k += 1 }
+                                if euclideousNotesWhenChooses(when: notes.when, isRestHit: ranks[e.playedStep] < 1) { k += 1 }      // the hits it plays move it on, no others (CHANCE is retired: the engine ignores it)
                                 hOrd += 1
                             }
                             tt += 1
                         }
-                        if hOrd < 1000 {
+                        if t - origin < euclideousNotesBlock {      // §3.2: where the count has to walk (ADV STEP here) it starts over every 1024 steps
                             let want = euclideousNotesWayPick(list: list, way: notes.way, k: euclideousNotesWayUsesCount(notes.way) ? k : 0)
                             XCTAssertEqual(h.key?.picked, (0..<want.count).map { list.pitch(want[$0]) }, "trial \(trial) leg \(li) hit \(j): the way's pick at k = \(k) (\(notes.way), h \(hOrd))")
                             labelsChecked += 1

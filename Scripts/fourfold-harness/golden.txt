@@ -31,7 +31,7 @@ GOLDEN RIFF STEP DRIFT: events=1932 hash=5d4d43fd535b0483
 GOLDEN RIFF WINDOWS: events=2480 hash=e894b3cbb37b71f9
 GOLDEN RIFF CHANCE: events=3384 hash=e3ad506c5dbcd919
 GOLDEN STACK ROLES: events=3920 hash=514860d5b0522cfd
-GOLDEN STACK ANSWERS: events=904 hash=ecd9adce70dbb4f7
+GOLDEN STACK ANSWERS: events=904 hash=3dd6c91d85bcf35b
 GOLDEN STACK STRUM: events=1356 hash=77abfda84df2ed71
 GOLDEN CHORD 4 AGAINST 3: events=2760 hash=420622d6a6abbf29
 GOLDEN CHORD BORROWED: events=1292 hash=4d29dede4c8c0df3
@@ -62,7 +62,7 @@ GOLDEN DRUM TOM FILL: events=2696 hash=a82b933852d8e8a1
 GOLDEN DRUM FILL GAPS: events=2396 hash=edbf0da0038d4b5b
 GOLDEN DRUM POLYMETER: events=5104 hash=53ef621d25f8041d
 GOLDEN DRUM RATCH HATS: events=2300 hash=5cb51ef9fb7cafed
-GOLDEN ALL: documents=64 events=134752 hash=89f6bced08314779
+GOLDEN ALL: documents=64 events=134752 hash=52a0655f2e55eaed
 GOLDEN POLY POLY seeded: events=1032 hash=9c1984d161d83919
 GOLDEN POLY POLY chords and long notes: events=1800 hash=4b3a7214c0dc2bed
 GOLDEN POLY POLY walks: events=640 hash=f1d49723bf2d8417
@@ -103,7 +103,7 @@ GOLDEN INPUTS ALL: documents=4 events=14340 hash=ed09e8349a4c1fcb
 GOLDEN HARDENING EUCLID directions and timing: events=2556 hash=d5a4167e6a889c7d
 GOLDEN HARDENING EUCLID let ring: events=2012 hash=22c9721589f9e443
 GOLDEN HARDENING RIFF walks: events=2280 hash=e251950af57e6a1d
-GOLDEN HARDENING STACK chains: events=4192 hash=53ea601d110febd9
+GOLDEN HARDENING STACK chains: events=4196 hash=63b7475453341e01
 GOLDEN HARDENING STACK ring and shift drift: events=5940 hash=824f73433b4a3b93
 GOLDEN HARDENING INPUTS lanes apart: events=3256 hash=62fa391557e3a191
 GOLDEN HARDENING CANON delays: events=3748 hash=5d26b40f01507f3f
@@ -136,4 +136,4 @@ GOLDEN HARDENING COMBO 14 masters off part solo: events=0 hash=cbf29ce484222325
 GOLDEN HARDENING COMBO 15 locked lanes scrubbed: events=3256 hash=c5119b40c89ee52d
 GOLDEN HARDENING COMBO 16 ratchet cc fill alt: events=7694 hash=213b4ba63fe5521f
 GOLDEN HARDENING COMBO 17 tempo dense flood: events=262208 hash=c747cb82aa4c107d
-GOLDEN HARDENING ALL: documents=36 events=537298 hash=9c8d973478310cf6
+GOLDEN HARDENING ALL: documents=36 events=537302 hash=809d2b82c20e139e

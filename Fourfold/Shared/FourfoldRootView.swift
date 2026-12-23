@@ -157,40 +157,18 @@ struct FourfoldRootView: View {
             refreshTiming()
             publish()   // the first sound does not wait for the 4 Hz resync to notice a difference
         }
-        .onDisappear {
-            uiAppeared = false
-            // LANE SOLO: a page that goes away takes any finger-held solo with it — the render thread keeps only the LATCHED mask.
-            // Review 2026-12-19: the latched masks are read from the DOCUMENT here — a page hidden while the host restored a session still mirrors the session before it, and must not put that one's solo back.
-            euclideousSoloHeld = 0
-            let latchedSolo = au?.uiEuclideousSoloMask() ?? euclideousSoloMask, latchedPartSolo = au?.uiEuclideousPartSoloMask() ?? euclideousPartSoloMask
-            au?.setEuclideousSoloLive(latchedSolo)
-            euclideousPartSoloHeld = 0   // PER-PART SOLO: the same — a page that goes away takes a finger-held part solo with it
-            au?.setEuclideousPartSoloLive(latchedPartSolo)
-            euclideousLockTouches = [0, 0, 0, 0]   // LANE LOCK: a finger the page never saw lift must not hold a lane forever
-            adoptOffPageLockRevs()
-            pushLockLive()
-            m.sceneTouches = 0; m.sceneScrubs = 0; m.sceneDrumHolds = [:]; m.sceneAuditions = 0   // SCENES: the same for a revert
-            if fourfoldScenesEnabled, m.seqTab.picker || m.seqTab.previewBusy { pickerLeave() }   // SEQ ferry 2 §3.6: the page closing leaves the picker
-            if fourfoldScenesEnabled {                                                             // …and the audio unit, which lands scenes with the window closed, is told: nothing is held, no solo is under a finger
-                au?.setSceneHeld(false)
-                au?.setSceneChainLive(soloMask: euclideousSoloEffective(latched: latchedSolo, held: 0), partSoloMask: euclideousPartSoloEffective(latched: latchedPartSolo, held: 0), lockRevs: euclideousLockRevs)
-            }
-            if euclideousTestLane != nil { euclideousTestLane = nil; au?.setEuclideousTestLive(nil) }   // INPUTS TEST: a page that goes away stops its audition — the kernel must not keep auditioning with no UI to stop it
-            au?.setEuclideousNotesAuditionLive(nil)   // NOTES AUDITION: a page that goes away releases any held-cell audition
-            au?.setEuclideousDrumAuditionLive(nil)    // DRUM POOL HOLD: the same for a held POOL cell
-            au?.clearEuclideousDrumHolds()            // DRUM HOLD AND KIT TRIM §1.4: and for a held drum selector
-        }
+        .onDisappear { pageHasGone(removed: true) }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in appActive = false }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in appActive = true }
         // UI-CPU fix: the host's view-controller appearance (AUv3) / scenePhase (app) is the reliable "on screen" signal —
         // reflect it into `uiAppeared` (which already freezes the polls) so a host that HIDES-without-removing the view
         // still stops the animations. On re-appearing, resync at once (as `.onAppear` does).
-        .onChange(of: visibility.onScreen) { on in uiAppeared = on; if on { refreshFromDocument(); refreshTiming(); publish() } }
+        .onChange(of: visibility.onScreen) { on in if on { uiAppeared = true; refreshFromDocument(); refreshTiming(); publish() } else { pageHasGone(removed: false) } }
         .environment(\.fourfoldViewAppeared, uiAppeared && appActive)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
         .background(FourfoldAppearanceAnchor(raw: fourfoldAppearanceRaw).frame(width: 0, height: 0))   // LIGHT MODE SPIKE: DARK (default) · LIGHT · SYSTEM, applied to the window the page is in
         .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
         .background(fourfoldTouchMarksLayer)   // DEMO MODE §1: TOUCH MARKS (OFF ⇒ nothing is mounted)
-        .overlay(alignment: .bottomLeading) { FourfoldUndoProbe(m: m, au: au) }   // UNDO AUDIT: draws nothing unless the app was launched with `--undo-probe`
+        .overlay(alignment: .bottomLeading) { FourfoldUndoProbe(m: m, au: au, visibility: visibility) }   // UNDO AUDIT: draws nothing unless the app was launched with `--undo-probe`
         .overlay(alignment: .bottomTrailing) { FourfoldStackProbeView() }   // STACK BUDGET GUARD: draws nothing unless the app was launched with `--stack-probe` (Debug builds)
     }
 
@@ -1167,6 +1145,29 @@ struct FourfoldRootView: View {
         var held: UInt8 = 0
         for i in 0..<4 where euclideousLockTouches[i] > 0 { held |= 1 << UInt8(i) }
         au?.setEuclideousLockLive(held: held, revs: euclideousLockRevs)
+    }
+    /// The page has gone, and every finger with it: nothing goes on sounding as if it were still held. `removed`: SwiftUI took the page away. A host may only HIDE it when its window closes; no disappearance is reported then, and perhaps no lift
+    /// either (Paul 2026-12-23: a STACK cell held at such a moment stayed the lane's only note).
+    private func pageHasGone(removed: Bool) {
+        uiAppeared = false
+        // LANE SOLO: a page that goes away takes any finger-held solo with it — the render thread keeps only the LATCHED mask.
+        // Review 2026-12-19: the latched masks are read from the DOCUMENT here — a page hidden while the host restored a session still mirrors the session before it, and must not put that one's solo back.
+        euclideousSoloHeld = 0
+        let latchedSolo = au?.uiEuclideousSoloMask() ?? euclideousSoloMask, latchedPartSolo = au?.uiEuclideousPartSoloMask() ?? euclideousPartSoloMask
+        au?.setEuclideousSoloLive(latchedSolo)
+        euclideousPartSoloHeld = 0   // PER-PART SOLO: the same — a page that goes away takes a finger-held part solo with it
+        au?.setEuclideousPartSoloLive(latchedPartSolo)
+        euclideousLockTouches = [0, 0, 0, 0]   // LANE LOCK: a finger the page never saw lift must not hold a lane forever
+        adoptOffPageLockRevs()
+        pushLockLive()
+        m.sceneTouches = 0; m.sceneScrubs = 0; m.sceneDrumHolds = [:]; m.sceneAuditions = 0   // SCENES: the same for a revert
+        if removed, fourfoldScenesEnabled, m.seqTab.picker || m.seqTab.previewBusy { pickerLeave() }   // SEQ ferry 2 §3.6: the page closing leaves the picker
+        if fourfoldScenesEnabled {                                                             // …and the audio unit, which lands scenes with the window closed, is told: nothing is held, no solo is under a finger
+            au?.setSceneHeld(false)
+            au?.setSceneChainLive(soloMask: euclideousSoloEffective(latched: latchedSolo, held: 0), partSoloMask: euclideousPartSoloEffective(latched: latchedPartSolo, held: 0), lockRevs: euclideousLockRevs)
+        }
+        if euclideousTestLane != nil { euclideousTestLane = nil }
+        au?.letGoOfHeldFingers()   // INPUTS TEST, NOTES AUDITION, DRUM POOL HOLD, DRUM HOLD §1.4, the ribbons: the kernel must not go on holding them with no page to stop it
     }
     func bumpLockRev(_ lane: Int) { euclideousLockRevs = EuclideousLockLive.bumped(euclideousLockRevs, lane: lane) }
     /// Review 2026-12-19: the audio unit moved a revision while the page was not looking (a host parameter on a locked lane, a document replaced with the window closed). Start from ITS number, so the bump the

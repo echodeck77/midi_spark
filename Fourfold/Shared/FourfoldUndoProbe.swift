@@ -2,6 +2,7 @@
 //  With the launch argument `--undo-probe` the page carries one 3 × 3 pt, all-but-invisible accessibility element ("Undo probe") whose VALUE says, in one line, whether the page's undo state, the document and the render input agree:
 //    snap=<hash of the page's undo snapshot> doc=<the same fields read back from the AU document> agree=<snap == doc> stage=<the chain the page last published == the document's lanes> parts=<one short hash per snapshot field> play=<lane PLAY flags>
 //    box=<the snapshot the render thread holds == one freshly built from what the AU was given> undo=<steps back> redo=<steps forward> resyncs=<times the 4 Hz poll found the page ≠ the document> pend=<queued random rolls> owed=<a scene has landed that the document's snapshots do not contain: edits are not heard> lanes=<steps/hits/offset per lane>
+//    held=<what a finger holds down in the engine, "0" = nothing (`Kernel.heldForProbe`)> left=<the same when `leaveApp` or `hidePage` came> hid=<…and 0.3 s after `hidePage` hid the page, the finger still down>
 //  Without the argument it draws and publishes nothing. It reads only; it never writes the document, the stack or the engine.
 
 import SwiftUI
@@ -9,6 +10,7 @@ import SwiftUI
 struct FourfoldUndoProbe: View {
     @ObservedObject var m: FourfoldModel
     weak var au: FourfoldAudioUnit?
+    let visibility: FourfoldViewVisibility
     static let enabled = ProcessInfo.processInfo.arguments.contains("--undo-probe")
 
     static func fnv(_ s: String) -> UInt64 {
@@ -29,7 +31,8 @@ struct FourfoldUndoProbe: View {
                     .accessibilityLabel("Undo probe")
                     .accessibilityValue(describe())
                     .allowsHitTesting(false)
-                    .onAppear { FourfoldUndoProbeHost.install(au: au) }
+                    .background(FourfoldUndoProbeWindow().allowsHitTesting(false))
+                    .onAppear { FourfoldUndoProbeHost.visibility = visibility; FourfoldUndoProbeHost.install(au: au) }
             }
         }
     }
@@ -54,7 +57,7 @@ struct FourfoldUndoProbe: View {
                      h(snap.lanesSeq), h(snap.riffsSeq), h(snap.fx), h(snap.holdLatchMode), h(snap.emitterRatchets), h(snap.riffPoly), h(snap.polyRiff as Any), h(snap.canonUnit), h(snap.riffMaster), h(snap.stackMaster), h(snap.gridChance)].joined(separator: ",")
         let play = m.euclideousLines.map { $0.enabledResolved ? "1" : "0" }.joined()
         return "snap=\(short(Self.fnv(String(describing: snap)))) doc=\(short(Self.fnv(String(describing: doc)))) agree=\(snap == doc ? 1 : 0) stage=\(staged ? 1 : 0) box=\(box ? 1 : 0) parts=\(parts) play=\(play) "
-             + "undo=\(m.euclideousUndo.past.count) redo=\(m.euclideousUndo.future.count) resyncs=\(m.probeResyncs) pend=\(pend) owed=\(au.scenePending ? 1 : 0) voices=\(au.kernelDiagnostics().activeVoiceCount) lanes=\(lanes)"
+             + "undo=\(m.euclideousUndo.past.count) redo=\(m.euclideousUndo.future.count) resyncs=\(m.probeResyncs) pend=\(pend) owed=\(au.scenePending ? 1 : 0) voices=\(au.kernelDiagnostics().activeVoiceCount) lanes=\(lanes) held=\(au.probeHeld) left=\(FourfoldUndoProbeHost.heldAtLeave) hid=\(FourfoldUndoProbeHost.heldAfterHide)"
     }
 }
 
@@ -70,13 +73,37 @@ enum FourfoldUndoProbeHost {
     static let writeParam = "com.paulbarrett.fourfold.undoprobe.hostWriteParam"
     static let stopPage = "com.paulbarrett.fourfold.undoprobe.hostStopPage", runPage = "com.paulbarrett.fourfold.undoprobe.hostRunPage"
     static var pageStopped = false
+    /// The SYSTEM taking a touch away: as soon as a press holds something, and 0.7 s more, another app (Settings) comes forward. `heldAtLeave` = what was held at that moment ("never" = no press came within five seconds).
+    static let leaveApp = "com.paulbarrett.fourfold.undoprobe.leaveApp"
+    static weak var window: UIWindow?
+    static var heldAtLeave = "never"
+    /// …and a host HIDING the page under a finger that stays down: `visibility` goes off, as the extension's view controller sets it, and on again 0.3 s later.
+    static let hidePage = "com.paulbarrett.fourfold.undoprobe.hidePage"
+    static weak var visibility: FourfoldViewVisibility?
+    static var heldAfterHide = "never"
+    static func onceHeld(tries: Int = 50, _ act: @escaping (FourfoldAudioUnit) -> Void) {
+        guard let au, tries > 0 else { return }
+        guard au.probeHeld != "0" else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { onceHeld(tries: tries - 1, act) }; return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { heldAtLeave = au.probeHeld; act(au) }
+    }
+    static func leave() {
+        heldAtLeave = "never"
+        onceHeld { _ in if let url = URL(string: "app-settings:") { window?.windowScene?.open(url, options: nil) } }
+    }
+    static func hide() {
+        heldAtLeave = "never"; heldAfterHide = "never"
+        onceHeld { au in
+            visibility?.onScreen = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { heldAfterHide = au.probeHeld; visibility?.onScreen = true }
+        }
+    }
     static func install(au: FourfoldAudioUnit?) {
         guard !installed, let au else { return }
         installed = true
         self.au = au
         launchState = au.fullState
         let center = CFNotificationCenterGetDarwinNotifyCenter()
-        for name in [loadPreset, restoreLaunch, writeParam, stopPage, runPage] {
+        for name in [loadPreset, restoreLaunch, writeParam, stopPage, runPage, leaveApp, hidePage] {
             CFNotificationCenterAddObserver(center, nil, { _, _, n, _, _ in
                 DispatchQueue.main.async {
                     switch n?.rawValue as String? {
@@ -86,10 +113,19 @@ enum FourfoldUndoProbeHost {
                         if let p = FourfoldUndoProbeHost.au?.parameterTree?.allParameters.first(where: { $0.displayName == "Key Root" }) { p.value = p.value == 5 ? 7 : 5 }
                     case FourfoldUndoProbeHost.stopPage: FourfoldUndoProbeHost.pageStopped = true
                     case FourfoldUndoProbeHost.runPage: FourfoldUndoProbeHost.pageStopped = false
+                    case FourfoldUndoProbeHost.leaveApp: FourfoldUndoProbeHost.leave()
+                    case FourfoldUndoProbeHost.hidePage: FourfoldUndoProbeHost.hide()
                     default: break
                     }
                 }
             }, name as CFString, nil, .deliverImmediately)
         }
     }
+}
+
+/// The window the page is in, for `leaveApp` (an extension has no `UIApplication.shared` to ask).
+private struct FourfoldUndoProbeWindow: UIViewRepresentable {
+    final class Anchor: UIView { override func didMoveToWindow() { super.didMoveToWindow(); if let window { FourfoldUndoProbeHost.window = window } } }
+    func makeUIView(context: Context) -> Anchor { let v = Anchor(); v.isUserInteractionEnabled = false; return v }
+    func updateUIView(_ v: Anchor, context: Context) {}
 }

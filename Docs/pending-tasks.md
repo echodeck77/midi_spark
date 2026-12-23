@@ -33,6 +33,23 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] Accessibility labels: none declared, and only Dark Interface clearly qualifies (the release is always dark). VoiceOver: labels and actions are there and the audits pass with an allow-list, except the two on the RIFF tab (clipped captions, see REEL LOOPS above), but nobody has used it by ear on a device, no
   audit covers a DRUM session, and Settings holds hidden duplicates. Reduced Motion: probably, needs one look with the setting on. Voice Control, Larger Text, Sufficient Contrast and Differentiate Without Colour: no.
 
+## ★ TWO CELLS LIT, ONE SOUNDING (2026-12-23; branch `fix/stack-and-chord-lights`; log in `euclideous-status-log.md`)
+- [x] The held cell nobody let go of (also when a host hides the page under a finger), the stack's count, FIRST under a rhythm restart, the KIT cell that is the lane's own drum, the borrowed chords' cells.
+- [ ] **DECIDE (Paul): does a hit that is silenced after the stack's turn use the turn up?** Today it does (`Docs/ferry-gate-relative.md` 2.8, and GRID CHANCE's own rule): OFF on SHORT or velocity MIN, GRID CHANCE, an output or lane mute, ALT with no output, ANSWER AVOID / MEET. With two cells lit and
+  every other hit silenced (a gate row 4 1 4 1 with OFF, a 1/8 mute pattern) one of the two is never heard, which looks just like the bug. The other rule: a silenced hit leaves the sequence where it is.
+- [ ] A lit STACK cell whose note the riff plays at the same moment from ANOTHER rank (riff and stack at different OCT, the same output) stays dark: the two are one note, in the riff's record, which names the riff's rank. The same rank already flashes (Paul 2026-11-22). Lighting it exactly needs the record to
+  name the stack's rank as well.
+- [ ] The EUCLID tab's sliders and HITS / STEPS boxes count a finger on a LOCKED lane (`lockDown`, three places in `EuclideousPage.swift`) and let go only on a normal lift. A touch the system takes away there keeps that lane from snapping back until the page closes or is hidden. `EuclideousHoldDrag` is the cure.
+- [ ] Displays only, from the same look: the MUTE roll doesn't predict the notes a stack plays on GAP steps · on a DRUM lane the RANKS pop-up's PASS band and the ORDER chip highlight read the lane's hits, not what the KIT counts · VoiceOver's sentence for the strip still names the stack's notes by the retired PLAY AS
+  way (`euclideousNotesWayPick`, `RandomModePainter.swift`).
+- [ ] A rhythm restart that falls between two steps (a dotted rate against the bar) is counted from the step before it, which the old pass played. The stack's new count leaves that step out; the riff and a plain stack still count it, so there a melody that restarts with the rhythm can start on its second note.
+  Changing it changes how existing sessions sound.
+- [x] The allocation audit (`run.sh --alloc`) had stopped auditing 34 documents: a reel loop plays on through Stop and a new document until the page leaves it, so everything after the new "REEL LOOPS" run (4607de10, 23 Dec) was the tape again, each with the same 1,040 events. Each document starts live now,
+  the audit fails if one doesn't (`documentsNotPlayed`), and all 112 (three are new) are at zero. Runs quoted between that commit and this one proved nothing for those 34.
+- [ ] iPadOS 17.5 only (main's code too; 26.5 is fine; 18 not tried): a touch in a spot of about 3 × 5 pt in the middle of some KIT right arrows (1, 2 and 5, not 4) is ignored. The rest of the arrow works. Cause unknown. XCTest presses dead centre, so the "Kit 1 up" parts of `FourfoldHeldCellUITests` fail there.
+  Apple's test tool can also crash the app under test on 17.5 (`runtime_issue_os_log_fault_callback`, no Fourfold code on the stack): run UI tests on 26.5.
+- [ ] Limit: where the stack's count has to be walked (a one-sided WHEN, GAP or FIRST with rhythm restarts, a borrowed or looped riff) it starts over every 1024 steps, as GAP's always did.
+
 ## ★ HANGING NOTES (2026-12-22; branch `fix/hanging-notes`)
 - [x] R6 (a MIDI IN lane's NEXT note after the keys go up) and R8 (a deferred strike as a DRUM lane turns MELODIC) fixed; `HangingNoteTests`.
 - DECIDE (Paul): ANSWER with BORROW stamps some offs 480 samples before their own on, so those notes ring on (golden `answer-answer-borrow`, `answer-answer-swap-borrow`: on 191999, off 191520). Released behaviour; a fix changes the sound.

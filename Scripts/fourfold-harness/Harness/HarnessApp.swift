@@ -540,17 +540,18 @@ extension Host {
         guard AllocWatch.install() else { fputs("ALLOC UNAVAILABLE: no malloc_logger symbol in this process\n", stderr); exit(2) }
         // the factory presets all read the KEY source, so the other note sources (CHORDS, MIDI IN with the held chord, MIDI IN + HOLD, + LATCH) are audited on the default document too
         let sourceRuns = ["(default) GATE MODES MIDI IN", "(default) GATE MODES EMITTER RATCHETS OUTPUT MUTE", "(default) GATE MODES POLY", "(default) SCENES", "(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY", "(default) MIDI IN + REEL LOOPS",
-                          "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL", "(default) FILL TWO", "(default) DRUM FILL TWO"]
+                          "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL", "(default) FILL TWO", "(default) DRUM FILL TWO", "(default) STACK WHEN", "(default) STACK WHEN GATE MODES", "(default) STACK WHEN POLY"]
         var names = ["(default)"]; names += au.factoryPresetNames(); names += sourceRuns
-        var totalAllocs = 0, totalFrees = 0, dirty = 0
+        var totalAllocs = 0, totalFrees = 0, dirty = 0, notLive = 0
         func step(_ i: Int) {
             if i == names.count {
-                fputs("ALLOC ALL: documents=\(names.count) allocations=\(totalAllocs) frees=\(totalFrees) documentsThatAllocated=\(dirty)\n", stderr)
-                exit(totalAllocs == 0 ? 0 : 1)
+                fputs("ALLOC ALL: documents=\(names.count) allocations=\(totalAllocs) frees=\(totalFrees) documentsThatAllocated=\(dirty) documentsNotPlayed=\(notLive)\n", stderr)
+                exit(totalAllocs == 0 && notLive == 0 ? 0 : 1)
             }
             let name = names[i]
             watching = false
-            playing = false; for _ in 0..<8 { render(480) }
+            playing = false; au.reelLeave()   // a loop plays on through Stop and a new document until the page leaves it: every document after "REEL LOOPS" was the tape again, not itself (found 2026-12-23: all of them with the same 1,040 events)
+            for _ in 0..<8 { render(480) }
             if name.hasPrefix("(default)") {
                 au.resetToFreshInit()
                 if name.contains("SCENES") {   // SCENES capture tab (2026-12-17): four presets as scenes; one lands every two bars below, RESTART then CARRY — the split window, the swap and the start point
@@ -752,6 +753,18 @@ extension Host {
                         $0.euclideousLines = ls
                     }
                 }
+                if name.contains("STACK WHEN") {   // the stack's count where it has to be walked (`euclideousNotesKeptOrdinal`, 2026-12-23): one-sided WHEN over a riff with empty columns, across rhythm resets on and off the grid, over a lent riff, with GAP, FIRST and TIE
+                    au.editDocument {
+                        $0.euclideousRiff = EuclideousRiff(steps: 8, ranks: [1, 0, 3, 0, 5, 0, 2, 0])
+                        var ls = $0.euclideousLinesResolved
+                        for i in 0..<4 {
+                            ls[i].enabled = true; ls[i].riffOn = true; ls[i].notesOn = true; ls[i].notesLitOrder = [0, 2, 4]; ls[i].pulses = [5, 4, 3, 7][i]; ls[i].steps = [8, 8, 5, 12][i]; ls[i].rate = [.r1_16, .r1_8, .r1_8d, .r1_8t][i]
+                            ls[i].notesWhen = [0b01, 0b10, 0b10, 0b01][i]; ls[i].notesGaps = i == 2; ls[i].notesFirst = i >= 2; ls[i].riffOnRest = i == 0 ? .tie : .skip
+                        }
+                        ls[0].restartRhythmBars = [1, 2]; ls[1].riffSourceLane = 0; ls[2].restartRhythmBars = [1]; ls[3].restartMelodyPasses = [3]
+                        $0.euclideousLines = ls
+                    }
+                }
                 if name.contains("HOLD") { au.editDocument { $0.euclideousHoldLatchMode = .hold } }
                 if name.contains("LATCH") { au.editDocument { $0.euclideousHoldLatchMode = .latch } }
             } else { au.loadFactoryPreset(named: name) }
@@ -785,6 +798,9 @@ extension Host {
                     render(480)
                 }
                 if name.contains("SCENES") { fputs("ALLOC \(name): landings=\(au.sceneLandedToken())\n", stderr) }
+                let looping = au.reelEngineState().looping
+                if name.contains("REEL LOOPS") { fputs("ALLOC \(name): looping=\(looping)\n", stderr) }   // true here, so the check below can tell
+                else if looping { notLive += 1; fputs("ALLOC \(name): NOT PLAYED, a reel loop is replacing the live output\n", stderr) }
                 playing = false; for _ in 0..<8 { render(480) }
                 watching = false
                 let (a, f) = AllocWatch.counts

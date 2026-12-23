@@ -21,7 +21,8 @@ public class AudioUnitViewController: AUViewController, AUAudioUnitFactory {
     }
 
     public override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); visibility.onScreen = true }
-    public override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); visibility.onScreen = false }
+    /// The page hears of it through `visibility`; the engine is told here as well, in case the hidden page is not being updated: a cell held as the window closes must not stay the only one that sounds.
+    public override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); visibility.onScreen = false; audioUnit?.letGoOfHeldFingers() }
 
     public override func viewDidLoad() {
         super.viewDidLoad()

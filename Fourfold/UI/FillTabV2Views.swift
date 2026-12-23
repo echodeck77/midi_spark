@@ -493,8 +493,8 @@ struct EuclideousFillV2StepButton: View {
             .frame(width: frame.width, height: frame.height)
             .background(RoundedRectangle(cornerRadius: EuclideousFillV2Metrics.segRadius).fill(Color(hex: EuclideousFillV2Look.stepButton).opacity(down ? 0.6 : 1)))
             .contentShape(Rectangle())   // HIT REGION FIX (2026-11-17): contentShape + gesture MUST precede .position (same as the segmented tile) — else .position fills the row and the two steppers overlap, one swallowing both taps
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in
+            .modifier(EuclideousHoldDrag(
+                onChanged: { _ in
                     guard !down else { return }
                     down = true
                     onStep(true)
@@ -505,8 +505,8 @@ struct EuclideousFillV2StepButton: View {
                             try? await Task.sleep(nanoseconds: 120_000_000)
                         }
                     }
-                }
-                .onEnded { _ in down = false; repeater?.cancel(); repeater = nil })
+                },
+                onEnd: { _ in down = false; repeater?.cancel(); repeater = nil }))
             .position(x: frame.midX, y: frame.midY)
             .onDisappear { repeater?.cancel(); repeater = nil; down = false }
             .accessibilityHidden(true)   // the stepper's value box is the adjustable element (§8.3)

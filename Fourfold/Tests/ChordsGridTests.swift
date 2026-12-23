@@ -337,6 +337,32 @@ final class ChordsGridRowMappingTests: XCTestCase {
         XCTAssertNil(euclideousChordsDegreeRow(-1))
     }
 
+    /// Paul 2026-12-23: "the lower options on the chord grid don't light up. They sound, but not light up." Whatever row a finger sets in a column, that row's cell — and no other — reads as set, in every column; and what the grid shows is what the engine plays there.
+    func testEveryRowLightsTheCellItSets() {
+        for column in 0..<8 {
+            for row in 0...11 {
+                let code = euclideousChordsRowDegree(row)!
+                var degrees = [0, 3, 4, 5, 0, 3, 4, 5]; degrees[column] = code
+                let cell = chordsMatrixCell(degrees, step: column, steps: 8)
+                XCTAssertEqual((0...11).filter { cell.bright == euclideousChordsRowDegree($0) }, [row], "column \(column + 1): row \(row) (\(euclideousChordsRowLabel(row: row, scaleTones: ScaleType.major.intervals, minorKey: false))) is the one lit")
+                XCTAssertNil(cell.faint, "a cell that is set is not also shown as carried")
+                let plays = chordsDegreeAt(step: column, degrees: degrees, rotate: 0)
+                if row == 11 { XCTAssertTrue(plays.rest) } else { XCTAssertFalse(plays.rest); XCTAssertEqual(plays.degree, code, "…and the chord that sounds is that row's") }
+            }
+        }
+    }
+    /// A column nobody set carries the chord before it, borrowed or not: nothing in it reads as set, and the carried chord is the faint one.
+    func testAnUnsetColumnCarriesABorrowedChordFaintly() {
+        for code in 8...11 {
+            for column in 1..<8 {
+                let cell = chordsMatrixCell([code], step: column, steps: 8)
+                XCTAssertNil(cell.bright, "code \(code) column \(column + 1)"); XCTAssertEqual(cell.faint, code)
+                XCTAssertEqual(chordsDegreeAt(step: column, degrees: [code] + Array(repeating: -1, count: 7), rotate: 0).degree, code, "what the engine carries there")
+            }
+        }
+        XCTAssertNil(chordsMatrixCell([0, 12], step: 1, steps: 8).bright, "a code with no row of its own never lights one")
+    }
+
     func testRowLabelsMatchTheMinorAndMajorKeyTables() {
         let cMinor = ScaleType.naturalMinor.intervals
         XCTAssertEqual(euclideousChordsRowLabel(row: 7, scaleTones: cMinor, minorKey: true), "V")

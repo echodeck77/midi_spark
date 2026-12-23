@@ -67,6 +67,7 @@ decision (`euclideousStackSounding(drumSecondPitch:)`): with 58 at ranks 2 and 4
 - The kit allows them. The KIT selector writes `pool[p] = nn` with no check (EuclideousPage.swift:10631), and some templates repeat a voice.
 - Nothing de-duplicates between the lit ranks and the pass.
 - The only same-pitch merge is `addPitch`'s per-bus merge within ONE hit (Router.swift:4777). Main (riff bus) and second (notes bus) never merge, so nothing needs removing.
+  **Wrong, corrected 2026-12-23:** on a shared output `addPitch` also folds a second-drum note into the main drum's when the pitch is the same (§2.5, HIGHEST VELOCITY WINS). The sound is right; the kit cell that is the lane's own drum never lit, because the lights read the KIT part alone.
 
 **Other differences from the ferry text (source wins, to report):**
 - The VoiceOver values are "on"/"off" today, not "lit"/"unlit"/"sounding"; I'll add ", next to drop".

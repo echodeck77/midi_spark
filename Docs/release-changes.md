@@ -25,6 +25,11 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.1.0 (18))
+- Fixed: a STACK cell could stay "held" after iPadOS took the finger away (another app coming forward, a call) or the plug-in's window closed under it, so it was the only one of the lane's lit cells to sound until the next press. The ribbons, the KIT tab's note selectors and FILL's drums did the same, and a ‹ › or − + held at that moment ran on by itself to the end of its range. (device check owed)
+- Fixed: a stack with WHEN on NOTE or REST only, or with GAP or FIRST on, could keep playing the same one of two lit cells. Its order now moves on once for each note the stack plays, so every lit cell gets its turn. Sessions that use these settings, and the factory preset STACK ANSWERS, play their cells in a new order; a stack that plays on every hit sounds as before. (device check owed)
+- Fixed: FIRST was silent on a lane whose rhythm restarts every pass.
+- Fixed: on the KIT grid, the cell that is the lane's own drum lights on its turns. (device check owed)
+- Fixed: on the chord grid, the borrowed chords at the bottom light when they are set. They sounded but stayed dark. (device check owed)
 - The built-in guide (?) covers what 1.1 added: a chapter on SCENES and REVERT, ABS | REL gate lengths, OFF, the second fill and TOUCH MARKS, with new pictures. Lines that were wrong are put right: mutes and ratchets have patterns of their own, the factory presets include drum sessions, and a drum fill's four drums come from the lane's kit (the guide said toms). (1.1.0 ships with the old guide: Paul 2026-12-23.)
 
 ## 1.1.0 (18) — 2026-12-23, cut from `release/1.1.0-18` (build 17's code and the HOLD fix; the REEL LOOPS work that was on main by then is not in it); uploaded 2026-12-23

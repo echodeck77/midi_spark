@@ -302,6 +302,21 @@ final class PortsStressTests: XCTestCase {
         f.fillDrumOrder = EuclideousFillDrumOrder.allCases.randomElement(using: &g)!; f.fillPoolLit = (0..<4).map { _ in Bool.random(using: &g) }
         return f
     }
+    /// THE STACK'S COUNT (Paul 2026-12-23): GAP, FIRST and WHEN on every lane, and restarts of its rhythm (with or without its melody), so the count is asked in its closed form and walked. `off` makes the same draws and stores nothing.
+    private func rewhen(_ st: inout PluginState, _ g: inout SM64, off: Bool) {
+        var ls = st.euclideousLines ?? []
+        for i in ls.indices {
+            let gap = Bool.random(using: &g), first = Bool.random(using: &g), when = [UInt8(0b01), 0b10, 0b11].randomElement(using: &g)!
+            let restart = Int.random(in: 0...4, using: &g), unit = [EuclideousRhythmRestartUnit.bar, .pass].randomElement(using: &g)!, melody = Bool.random(using: &g)
+            if off { continue }
+            ls[i].notesGaps = gap; ls[i].notesFirst = first; ls[i].notesWhen = when
+            if (1...3).contains(restart) { ls[i].restartRhythmBars = [UInt8(restart)]; ls[i].restartRhythmUnit = unit; ls[i].restartMelodyWithRhythm = melody }
+        }
+        st.euclideousLines = ls
+        let input = FourfoldCompose.Input(lines: ls, riff: st.euclideousRiffResolved, riffs: st.riffsResolved, activeRiff: st.activeRiffResolved,
+                                          soloMask: st.euclideousSoloMaskResolved, locks: st.euclideousLocksResolved, lockRevs: 0)
+        st.scenes = [FourfoldCompose.scene(input)]
+    }
     /// Both fills of every lane, the shared loop and the FILL switch. `off` makes the same draws and stores nothing (the "really changes the wire" comparison).
     private func refill(_ st: inout PluginState, _ g: inout SM64, off: Bool) {
         var ls = st.euclideousLines ?? []
@@ -473,7 +488,7 @@ final class PortsStressTests: XCTestCase {
     /// A roll record names the pool rank 1…8 — except inside a FILL, whose RANKS climb (±7) and CHORD voices (+2, +4) have always been fed as the climbed rank (found by the FILL TWO fuzz, 2026-12-20; older than it).
     private var rollRankCap: UInt8 = 8
     private var rollUnrankedSeeds: [String] = []
-    private func runSession(seed: UInt64, windows: Int, rawGates: Bool = false, emitters: Bool = false, poly: Bool = false, polyModeOff: Bool = false, canon: Bool = false, canonOff: Bool = false, octaves: Bool = false, octavesOff: Bool = false, answer: Bool = false, answerOff: Bool = false, pool poolFeature: Bool = false, poolOff: Bool = false, mutes: Bool = false, mutesOff: Bool = false, gates: Bool = false, fills: Bool = false, fillsOff: Bool = false) -> String? {
+    private func runSession(seed: UInt64, windows: Int, rawGates: Bool = false, emitters: Bool = false, poly: Bool = false, polyModeOff: Bool = false, canon: Bool = false, canonOff: Bool = false, octaves: Bool = false, octavesOff: Bool = false, answer: Bool = false, answerOff: Bool = false, pool poolFeature: Bool = false, poolOff: Bool = false, mutes: Bool = false, mutesOff: Bool = false, gates: Bool = false, fills: Bool = false, fillsOff: Bool = false, whens: Bool = false, whensOff: Bool = false) -> String? {
         var g = SM64(seed)
         rollRankCap = fills ? 8 + 7 + 4 : 8
         var an = SM64(seed ^ 0xA25E_3E40_0000)     // ANSWER ferry: the rows, CYCLE flags, TRADE and EACH / UNIT draw from their OWN stream, so every pinned fingerprint (no ANSWER fields) stays exactly what it was
@@ -485,6 +500,7 @@ final class PortsStressTests: XCTestCase {
         var mu = SM64(seed ^ 0x4D17_E000_0003)     // MUTE TAB ferry: the per-output mutes draw from their OWN stream, so every pinned fingerprint (no output mutes) stays exactly what it was
         var fl = SM64(seed ^ 0xF177_2000_0002)     // FILL TWO ferry: both fills of every lane draw from their OWN stream, so every pinned fingerprint (no fill) stays exactly what it was
         var gw = SM64(seed ^ 0x6A7E_7AB0_0001)     // GATE TAB ferry: the gate walks, SHORT / LONG (NEXT included), grid and MIN NOTE draw from their OWN stream, so every pinned fingerprint stays exactly what it was
+        var wh = SM64(seed ^ 0x57AC_C0C0_0001)     // THE STACK'S COUNT: GAP, FIRST, WHEN and the rhythm restarts draw from their OWN stream, so every pinned fingerprint (no GAP, no FIRST) stays exactly what it was
         let router = Router()
         var rolls: [NoteRollRecord] = [], winParams: [(beat: Double, ts: Double)] = []
         var diag = KernelDiag()
@@ -499,6 +515,7 @@ final class PortsStressTests: XCTestCase {
         if mutes { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff) }
         if gates { regate(&st, &gw) }
         if fills { refill(&st, &fl, off: fillsOff) }
+        if whens { rewhen(&st, &wh, off: whensOff) }
         var box = SnapshotBuilder.build(from: st, chordDelay: true)
         let sr = 48_000.0
         var tempo = Double([90, 120, 140].randomElement(using: &g)!)
@@ -513,8 +530,9 @@ final class PortsStressTests: XCTestCase {
         for w in 0..<windows {
             e.win = w
             // mutate the document / transport between windows
-            if Int.random(in: 0...3, using: &g) == 0 { (st, _) = rDoc(&g, rawGates: rawGates); if emitters { st.euclideousEmitterRatchets = rEmitters(&x) }; if poly { repoly(&st, &q, modeOff: polyModeOff) }; if canon { recanon(&st, &kc, off: canonOff) }; if octaves { reoctaves(&st, &oc, off: octavesOff) }; if answer { reanswer(&st, &an, off: answerOff) }; if mutes { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff) }; if fills { refill(&st, &fl, off: fillsOff) }; box = SnapshotBuilder.build(from: st, chordDelay: true) }   // whole new doc
+            if Int.random(in: 0...3, using: &g) == 0 { (st, _) = rDoc(&g, rawGates: rawGates); if emitters { st.euclideousEmitterRatchets = rEmitters(&x) }; if poly { repoly(&st, &q, modeOff: polyModeOff) }; if canon { recanon(&st, &kc, off: canonOff) }; if octaves { reoctaves(&st, &oc, off: octavesOff) }; if answer { reanswer(&st, &an, off: answerOff) }; if mutes { st.euclideousOutputMutes = rMutes(&mu, off: mutesOff) }; if fills { refill(&st, &fl, off: fillsOff) }; if whens { rewhen(&st, &wh, off: whensOff) }; box = SnapshotBuilder.build(from: st, chordDelay: true) }   // whole new doc
             if fills, fl.next() % 3 == 0 { refill(&st, &fl, off: fillsOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // FILL TWO: bars lit and unlit in either row, and any setting of either fill, edited while a region sounds
+            if whens, wh.next() % 3 == 0 { rewhen(&st, &wh, off: whensOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // THE STACK'S COUNT: WHEN, GAP, FIRST or a restart edited while its notes sound
             if emitters, x.next() % 3 == 0 { st.euclideousEmitterRatchets = rEmitters(&x); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // RATCH tab ferry: a toggle / value dragged while notes (and deferred strikes) sound
             if canon, kc.next() % 3 == 0 { recanon(&st, &kc, off: canonOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }   // CHORD CANON: a DELAY / SLIP / UNIT edited while notes sound
             if octaves, oc.next() % 3 == 0 { reoctaves(&st, &oc, off: octavesOff); box = SnapshotBuilder.build(from: st, chordDelay: true) }
@@ -647,7 +665,7 @@ final class PortsStressTests: XCTestCase {
         XCTAssertEqual(rollUnranked, 0, "MIX ROWS: every strike of the 600 sessions names a pool rank (\(rollUnranked) of \(rollRecordsSeen) records did not: \(rollUnrankedSeeds.prefix(5)))")
         XCTAssertEqual(fingerprint, Self.fuzzFingerprint, "CAPTURE fuzzFingerprint = \(fingerprint) — the 600 seeded sessions' message streams must be bit-identical with no hocket rule")
     }
-    private static let fuzzFingerprint: UInt64 = 10640135305729408036   // GATE FULL RANGE (Paul 2026-12-11): re-derived — an unset SHORT/LONG is now 1/64T/NEXT, so every untouched part plays legato and every note-off moves (golden: note-ons identical in all 91 documents, offs only). Prior: 8906591735935254658. GATE TAB review fixes (2026-12-09): moved again — SAME-NOTE GAP now trims a note that runs up to its repeat, and a part that stops striking ends its NEXT hold; invariants all held (only the fingerprint assert failed). Prior: 17630523592932861500. GATE TAB (2026-12-09): re-derived — every note's length now comes from its part's gate walk (default 1/16 … 1/4, the next note ends the last) and velocity steps in 4 levels, so every stream moves; every per-session invariant (no stuck note, no orphan off, channels, ALL = union, roll = wire) still holds. Prior: 1961968097640958833 — STALE-PIN RE-DERIVE (2026-11-30, during DRUM LADDER amd 2 but NOT caused by it — that ferry is drum-gated and the fuzz builds no drum lane): the pinned 5524352566779995801 was itself never re-pinned after a prior default/stream change; PROVEN pre-existing — base `main` (bbee417, no engine change) and this branch BOTH capture 1961968097640958833, golden is green, every per-session invariant holds. Prior: 5524352566779995801 — STALE-PIN RE-DERIVE (2026-11-23, during EUCLID FROM but NOT caused by it): a prior same-day ferry (STACK WHEN made notesChance engine-inert) changed the fuzz stream and did not re-pin; the actual value is deterministic and IDENTICAL at base ca7ea9b, golden is green, every per-session invariant holds. Prior: 5210019941104477874 — DEFAULT RIFF ASCENDING (Paul 2026-11-18): re-derived — the fresh default riff is a plain ascending run (was the arch R1) and the default source is CHORDS grid 1 (was KEY), so every seed walking the default MONO riff emits a different stream; the per-session invariants (no stuck note, ALL=union, lane isolation, every strike ranked) all still hold. Prior: 15171727163838971658 — PLAY AS ROWS (2026-11-11): re-derived — the notes layer plays through the three chains (an UP arpeggio by default) instead of PLAY AS's single mode, so every seed with a notes-on lane emits a different stream (by design, §1.10). The per-session structural invariants (no stuck notes, ALL=union, lane isolation, every strike ranked) all still hold. Prior: 3789743785234825546 (INPUTS ferry; AVOID IS STEP-BASED 2026-11-06). Earlier note: ANSWER ferry (2026-11-02): re-derived — the fuzz draws listenPitch from ALL FOUR old modes and ECHO is gone (an ECHO lane now plays as SHADOW), so the ECHO seeds' streams move. PROVEN to be the only change: with ECHO mapped to OWN in the fuzz, the pre-ferry build (origin/main e95a3e2) and this one both capture 3399493082176765281 — every other seed's 600-session stream is bit-identical. Prior: 12319841424680479494 (LISTEN AVOID REBUILT, time-based hole punch)
+    private static let fuzzFingerprint: UInt64 = 1368046071824751810   // THE STACK'S COUNT (Paul 2026-12-23): re-derived — a stack with WHEN on NOTE or REST only moves its order on per note it plays. Old engine against new, session by session: 10 kinds of session, 3,100 with WHEN on both are bit-identical; with WHEN drawn, 78 of 3,100 differ (5 of these 600). Prior: 10640135305729408036. GATE FULL RANGE (Paul 2026-12-11): re-derived — an unset SHORT/LONG is now 1/64T/NEXT, so every untouched part plays legato and every note-off moves (golden: note-ons identical in all 91 documents, offs only). Prior: 8906591735935254658. GATE TAB review fixes (2026-12-09): moved again — SAME-NOTE GAP now trims a note that runs up to its repeat, and a part that stops striking ends its NEXT hold; invariants all held (only the fingerprint assert failed). Prior: 17630523592932861500. GATE TAB (2026-12-09): re-derived — every note's length now comes from its part's gate walk (default 1/16 … 1/4, the next note ends the last) and velocity steps in 4 levels, so every stream moves; every per-session invariant (no stuck note, no orphan off, channels, ALL = union, roll = wire) still holds. Prior: 1961968097640958833 — STALE-PIN RE-DERIVE (2026-11-30, during DRUM LADDER amd 2 but NOT caused by it — that ferry is drum-gated and the fuzz builds no drum lane): the pinned 5524352566779995801 was itself never re-pinned after a prior default/stream change; PROVEN pre-existing — base `main` (bbee417, no engine change) and this branch BOTH capture 1961968097640958833, golden is green, every per-session invariant holds. Prior: 5524352566779995801 — STALE-PIN RE-DERIVE (2026-11-23, during EUCLID FROM but NOT caused by it): a prior same-day ferry (STACK WHEN made notesChance engine-inert) changed the fuzz stream and did not re-pin; the actual value is deterministic and IDENTICAL at base ca7ea9b, golden is green, every per-session invariant holds. Prior: 5210019941104477874 — DEFAULT RIFF ASCENDING (Paul 2026-11-18): re-derived — the fresh default riff is a plain ascending run (was the arch R1) and the default source is CHORDS grid 1 (was KEY), so every seed walking the default MONO riff emits a different stream; the per-session invariants (no stuck note, ALL=union, lane isolation, every strike ranked) all still hold. Prior: 15171727163838971658 — PLAY AS ROWS (2026-11-11): re-derived — the notes layer plays through the three chains (an UP arpeggio by default) instead of PLAY AS's single mode, so every seed with a notes-on lane emits a different stream (by design, §1.10). The per-session structural invariants (no stuck notes, ALL=union, lane isolation, every strike ranked) all still hold. Prior: 3789743785234825546 (INPUTS ferry; AVOID IS STEP-BASED 2026-11-06). Earlier note: ANSWER ferry (2026-11-02): re-derived — the fuzz draws listenPitch from ALL FOUR old modes and ECHO is gone (an ECHO lane now plays as SHADOW), so the ECHO seeds' streams move. PROVEN to be the only change: with ECHO mapped to OWN in the fuzz, the pre-ferry build (origin/main e95a3e2) and this one both capture 3399493082176765281 — every other seed's 600-session stream is bit-identical. Prior: 12319841424680479494 (LISTEN AVOID REBUILT, time-based hole punch)
     // The same fuzz with gate/notesGate left as generated (up to exactly 1.0 = legato), so the legato tracking runs on every port with every layer feature around it.
     func testFuzzRawGatesReachLegatoOnEveryPort() {
         var firstFail: String? = nil
@@ -659,7 +677,7 @@ final class PortsStressTests: XCTestCase {
         if let f = firstFail { XCTFail(f); return }
         XCTAssertEqual(fingerprint, Self.fuzzFingerprintRaw, "CAPTURE fuzzFingerprintRaw = \(fingerprint) — the 600 raw-gate sessions' message streams must be bit-identical with no hocket rule")
     }
-    private static let fuzzFingerprintRaw: UInt64 = 13625342156427786440   // GATE FULL RANGE (2026-12-11): re-derived, same reason as fuzzFingerprint. Prior: 3954797352090677698. GATE TAB review fixes (2026-12-09): moved again, same reason as fuzzFingerprint. Prior: 3849725767157716460. GATE TAB (2026-12-09): re-derived for the same reason as fuzzFingerprint (lengths from the gate walk; RAW gates no longer set a length). Prior: 11191357059888741253 — STALE-PIN RE-DERIVE (2026-11-23, pre-existing, not EUCLID FROM — see fuzzFingerprint): deterministic + identical at base ca7ea9b. Prior: 13536725083654671232 — DEFAULT RIFF ASCENDING (Paul 2026-11-18): re-derived for the same reason as fuzzFingerprint (the default MONO riff is a plain ascending run + source CHORDS grid 1); the per-session invariants all still hold. Prior: 18364091519542017372 — PLAY AS ROWS (2026-11-11): re-derived for the same reason as fuzzFingerprint (the notes layer plays the three chains now). Prior: 17757931293296337924 (INPUTS ferry; AVOID IS STEP-BASED 2026-11-06). Earlier note: ANSWER ferry (2026-11-02): re-derived for the same reason (ECHO → SHADOW); with ECHO mapped to OWN the pre-ferry build and this one both capture 6866546876186653398. Prior: 13291222476058734517 (LISTEN AVOID REBUILT)
+    private static let fuzzFingerprintRaw: UInt64 = 14515967224613651176   // THE STACK'S COUNT (2026-12-23): re-derived, same reason as fuzzFingerprint (15 of these 600 differ). Prior: 13625342156427786440. GATE FULL RANGE (2026-12-11): re-derived, same reason as fuzzFingerprint. Prior: 3954797352090677698. GATE TAB review fixes (2026-12-09): moved again, same reason as fuzzFingerprint. Prior: 3849725767157716460. GATE TAB (2026-12-09): re-derived for the same reason as fuzzFingerprint (lengths from the gate walk; RAW gates no longer set a length). Prior: 11191357059888741253 — STALE-PIN RE-DERIVE (2026-11-23, pre-existing, not EUCLID FROM — see fuzzFingerprint): deterministic + identical at base ca7ea9b. Prior: 13536725083654671232 — DEFAULT RIFF ASCENDING (Paul 2026-11-18): re-derived for the same reason as fuzzFingerprint (the default MONO riff is a plain ascending run + source CHORDS grid 1); the per-session invariants all still hold. Prior: 18364091519542017372 — PLAY AS ROWS (2026-11-11): re-derived for the same reason as fuzzFingerprint (the notes layer plays the three chains now). Prior: 17757931293296337924 (INPUTS ferry; AVOID IS STEP-BASED 2026-11-06). Earlier note: ANSWER ferry (2026-11-02): re-derived for the same reason (ECHO → SHADOW); with ECHO mapped to OWN the pre-ferry build and this one both capture 6866546876186653398. Prior: 13291222476058734517 (LISTEN AVOID REBUILT)
 
     // POLY RIFF ferry (2026-10-29): POLY riffs drawn at random AND edited mid-note, on top of the full random document (hocket-free, random routing masks, FX, sources, locks, solo): nothing strands, no orphan off, each message on its
     // output's channel, ALL = the union of the outputs, the roll equals the wire — the same invariants as every other fuzz here.
@@ -736,6 +754,27 @@ final class PortsStressTests: XCTestCase {
             total += 1; if on != off { differing += 1 }
         }
         XCTAssertGreaterThan(differing, total / 12, "only \(differing) of \(total) sessions sounded different with per-lane sources / MIDI modes on — they are not reaching the wire")
+    }
+    // THE STACK'S COUNT (Paul 2026-12-23): GAP, FIRST, a one-sided WHEN and rhythm restarts on every lane, drawn at random AND edited mid-note, with seeks and negative beats on top of the full random document: nothing strands, no orphan off,
+    // right channel, ALL = union, and every note on the wire (a GAP step's too) has its roll record.
+    func testStackWhenSessionsHoldEveryInvariant() {
+        for s in 1...300 { if let msg = runSession(seed: UInt64(s) &+ 1_500_000, windows: 24, whens: true) { XCTFail(msg); return } }
+    }
+    func testStackWhenSessionsAtGate100() {
+        for s in 1...200 { if let msg = runSession(seed: UInt64(s) &+ 1_510_000, windows: 24, rawGates: true, whens: true) { XCTFail(msg); return } }
+    }
+    func testStackWhenSessionsWithPolyRiffsFillsRatchetsAndGateWalks() {
+        for s in 1...150 { if let msg = runSession(seed: UInt64(s) &+ 1_520_000, windows: 24, emitters: true, poly: true, gates: true, fills: true, whens: true) { XCTFail(msg); return } }
+    }
+    func testStackWhenSessionsReallyChangeTheNotesOnTheWire() {
+        var differing = 0, total = 0
+        for s in 1...120 {
+            let seed = UInt64(s) &+ 1_530_000
+            XCTAssertNil(runSession(seed: seed, windows: 24, whens: true)); let on = lastSessionHash
+            XCTAssertNil(runSession(seed: seed, windows: 24, whens: true, whensOff: true)); let off = lastSessionHash
+            total += 1; if on != off { differing += 1 }
+        }
+        XCTAssertGreaterThan(differing, total / 6, "only \(differing) of \(total) sessions sounded different — GAP, FIRST and WHEN are not reaching the wire")
     }
     // MUTE TAB ferry (2026-11-02): four random per-output mutes (random 16-bit patterns + 1…8 pass sizes) drawn at random AND edited mid-note (a jack muted / unmuted, a pass size changed), on top of the full random document: nothing strands
     // (the gate drops note-ONS only; offs always fire), no orphan off, each message on its output's channel, ALL = the union of the UNMUTED outputs, every wire note-on has a roll record. Random routing + random swing + deferred strikes are in the mix.

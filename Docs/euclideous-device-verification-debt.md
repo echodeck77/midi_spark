@@ -65,6 +65,14 @@ Nothing in Fourfold has run on a device yet: everything so far is simulator + un
 
 If something fails: which step, what you saw, and for a crash the line Xcode prints. Don't try to fix it on the device.
 
+### STACK, KIT and CHORDS: lit cells that didn't sound, chords that didn't light (2026-12-23, `fix/stack-and-chord-lights`)
+- In AUM, playing, two STACK cells lit: press and hold one, and with the finger still down leave AUM (the app switcher, or a notification you open). Back in AUM both cells play again. The simulator proves it for the app being left; whether AUM takes a finger away in other ways too, only your iPad can say.
+- The same, but close the plug-in's window in AUM with the finger still on the cell: both cells go on playing. Same for an iPadOS four- or five-finger gesture made while a cell is held.
+- Two STACK cells lit with WHEN on REST only, then GAP on, then FIRST on: both sound in turn. Sessions that use these play their cells in a new order: say if one you like has changed for the worse.
+- FIRST on, RHYTHM restarting every bar: one stack note at the start of each bar (it was silent).
+- DRUM, a lane whose KIT counts HITS or PASSES, with the lane's own drum among the lit kit cells: that cell flashes on its turns.
+- HARMONY, the chord grid: the four borrowed chords at the bottom light when set.
+
 ### 1.1.0 (17): TOUCH MARKS in a release build (2026-12-22)
 - Settings, CLOCK: TOUCH MARKS reads OFF at first; ON shows a ring under each finger in the app and in AUM; OFF removes it at once. No SEQ tab.
 

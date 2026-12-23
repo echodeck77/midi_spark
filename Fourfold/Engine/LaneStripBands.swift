@@ -615,19 +615,20 @@ func euclideousDrumPlayChipFill(lane: Int, f: Double) -> EuclideousRGB {
 /// (fuzz-proven against the Router's notes body) mapped to pool ranks by `euclideousPoolRankOf` (the Router's own stamp), so
 /// an upcoming predicted chip and the played chip (which reads a note record's stamped rank) agree as a hit transitions.
 /// MONO only — a POLY lane (`poly != nil`) returns empty (⇒ the §5.1 #2B2D33 placeholder). Empty for a hit = predicted silent
-/// (CHANCE-dropped / WHEN-excluded / empty pool). `pool` is the live pitch pool ascending; `isRestHit` per hit is the riff
+/// (left out by WHEN or FIRST / empty pool). `columns`: whose riff the lane reads, for the hits before (its own walk unless it borrows). `pool` is the live pitch pool ascending; `isRestHit` per hit is the riff
 /// column's written-rest state (MONO: `ranks[col−1] < 1`). Known limit (shared with the whole strip): `pool` is the GLOBAL
 /// pool, so a lane with its own sources predicts against the global pool.
-func euclideousStripStackRanks(line: EuclidLine, pool: [Int], cfg: EuclideousWalkLaneConfig?, hits: [EuclideousStripHit], lapStartTick: Int64?, lane: Int, ranks: [Int], poly: PolyRiffSnap?) -> [[Int]] {
+func euclideousStripStackRanks(line: EuclidLine, pool: [Int], cfg: EuclideousWalkLaneConfig?, hits: [EuclideousStripHit], lapStartTick: Int64?, lane: Int, ranks: [Int], poly: PolyRiffSnap?, columns: EuclideousNotesColumns = EuclideousNotesColumns()) -> [[Int]] {
     var out = [[Int]](repeating: [], count: hits.count)
     guard poly == nil, euclideousNotesLayerIsOn(line), !pool.isEmpty, let cfg, let lapStartTick else { return out }
     let oct = max(-2, min(2, line.octaveResolved))
     let slice = pool.map { (note: $0, vel: UInt8(100)) }[...]
+    var memo = EuclideousKeptMemo()
     for i in 0..<hits.count {
         let h = hits[i]
         guard h.kind != .rhythmRest, h.tick >= 0 else { continue }
         let isRestHit: Bool = { guard let col = h.column, col >= 1, col - 1 < ranks.count else { return true }; return ranks[col - 1] < 1 }()
-        let pitches = euclideousNotesHitPitches(line: line, pool: pool, cfg: cfg, tick: lapStartTick + Int64(h.tick), lane: lane, oct: oct, isRestHit: isRestHit, ranks: ranks, poly: nil)
+        let pitches = euclideousNotesHitPitches(line: line, pool: pool, cfg: cfg, tick: lapStartTick + Int64(h.tick), lane: lane, oct: oct, isRestHit: isRestHit, ranks: ranks, poly: nil, columns: columns, memo: &memo)
         var rs: [Int] = []
         for p in pitches { let r = Int(euclideousPoolRankOf(slice, note: p)); if r >= 1 && r <= 8 && !rs.contains(r) { rs.append(r) } }
         out[i] = rs.sorted()

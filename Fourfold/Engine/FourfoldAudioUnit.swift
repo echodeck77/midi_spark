@@ -320,11 +320,16 @@ public class FourfoldAudioUnit: AUAudioUnit {
         DispatchQueue.main.async { [weak self] in guard let self, self.notesAuditionSeq == seq else { return }; self.kernel.setEuclideousNotesAuditionLive(nil) }
     }
     private var notesAuditionSeq: UInt32 = 0
+    var probeHeld: String { kernel.heldForProbe }   // FourfoldUndoProbe's `held=`
     func setEuclideousDrumHold(lane: Int, selector: Int?, note: Int) { kernel.setEuclideousDrumHold(lane: lane, selector: selector, note: note) }   // DRUM HOLD AND KIT TRIM §1.4: the held drum selector (nil = none)
     func clearEuclideousDrumHolds() { kernel.clearEuclideousDrumHolds() }
     func setEuclideousDrumAuditionLive(_ v: (lane: Int, cell: Int)?) { kernel.setEuclideousDrumAuditionLive(v) }   // DRUM POOL HOLD (2026-12-08): the held DRUM-mode POOL cell (0 = DRUM, 1-8 = kit rank; nil = off)
     func setEuclideousScrubHolds(riffColumn: Int, riffRank: Int, stackRank: Int) { kernel.setEuclideousScrubHolds(riffColumn: riffColumn, riffRank: riffRank, stackRank: stackRank) }   // Scrub ferry (2026-11-16): the three GLOBAL ribbon holds (0 = none, 1-8); ephemeral live words, same hand-off as the live words above
     func setEuclideousLoopSpan(lo: Int, hi: Int) { kernel.setEuclideousLoopSpan(lo: lo, hi: hi) }   // RIBBON SETTINGS §9: the GLOBAL loop span (columns 1-8; 0 = none); ephemeral live word
+    /// What a finger holds on the page ends with the page, removed or only hidden: TEST, the STACK and POOL auditions, the drum holds and the ribbons (always a finger's: LATCH went with the ribbon settings, 2026-11-17). Main thread.
+    func letGoOfHeldFingers() {
+        setEuclideousTestLive(nil); setEuclideousNotesAuditionLive(nil); setEuclideousDrumAuditionLive(nil); clearEuclideousDrumHolds(); setEuclideousScrubHolds(riffColumn: 0, riffRank: 0, stackRank: 0)
+    }
     /// RANDOM MODE ferry: a per-lane pending THROW/TWEAK/BACK/hold override straight to the render thread — same hand-off as setEuclideousSoloLive above. Main thread.
     func setEuclideousPendingRolls(_ rolls: EuclideousPendingRollSlots) { kernel.setEuclideousPendingRolls(rolls) }
     /// §5.6: the hold's own higher-priority override — same hand-off, separate channel.

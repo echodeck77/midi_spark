@@ -306,6 +306,31 @@ extension View {
 
 // MARK: - 6.2 / 6.9 held fingers and momentary buttons
 
+/// A drag that HOLDS something while the finger is down: a rank heard alone, a drum on every step, a value that keeps stepping. The system can take a touch away (another app comes forward, a call, a gesture of the host's), and SwiftUI then never
+/// calls `onEnded`; `@GestureState` does go back, so the end is read from there as well, and from the page going off screen. `onEnd` comes once per touch: with the lift, or with nil when there was none (Paul 2026-12-23: "at least two cells lit
+/// but only one is sounding").
+struct EuclideousHoldDrag: ViewModifier {
+    var on = true
+    var space: CoordinateSpace = .local
+    let onChanged: (DragGesture.Value) -> Void
+    let onEnd: (DragGesture.Value?) -> Void
+    @State private var landed: Date? = nil      // nil = no finger down
+    @GestureState private var touching = false
+    @Environment(\.fourfoldViewAppeared) private var onScreen
+    func body(content: Content) -> some View {
+        content
+            .gesture(on ? DragGesture(minimumDistance: 0, coordinateSpace: space)
+                .updating($touching) { _, t, _ in t = true }
+                .onChanged { v in if landed == nil { landed = Date() }; onChanged(v) }
+                .onEnded { v in if landed != nil { landed = nil; onEnd(v) } } : nil)
+            .onChange(of: touching) { live in
+                guard !live, let touch = landed else { return }
+                Task { @MainActor in if landed == touch { landed = nil; onEnd(nil) } }      // a turn later, so a real lift has been dealt with first
+            }
+            .onChange(of: onScreen) { on in if !on, landed != nil { landed = nil; onEnd(nil) } }
+    }
+}
+
 /// For a control that acts on a TAP: an unlocked lane (or a locked one on a bar grid) gets exactly `.onTapGesture` as before — with a finger counted while locked (6.2) — and a lane locked on the BEAT grid gets the
 /// action at TOUCH-DOWN instead (6.9), so a tap is momentary: it sounds from the touch until the first beat after the lift. Lock and unlock never happen under a finger the page is counting (the count is reset by the VC).
 struct EuclideousLaneTap: ViewModifier {
@@ -317,23 +342,40 @@ struct EuclideousLaneTap: ViewModifier {
     var onHold: ((Bool) -> Void)? = nil   // STACK grid (2026-11-13, Paul): fires (true) the INSTANT the finger lands — no waiting out `tapMaxSeconds` — so the audition lights + sounds immediately; fires (false) on release. Whether the press was a tap or a hold is judged on release (by elapsed time), not on touch.
     @State private var down = false
     @State private var downAt = Date()
+    /// On while the touch lives. SwiftUI puts it back however the touch ends, also when the SYSTEM takes it away (a system gesture, an alert, a host panel), which `onEnded` never hears of. Paul 2026-12-23: a STACK cell whose lift was lost stayed
+    /// auditioned — the lane's only note, with its other cells lit and silent — until another cell was pressed.
+    @GestureState private var touching = false
+    @Environment(\.fourfoldViewAppeared) private var onScreen
+    private func landed() { down = true; downAt = Date(); onTouch(true) }
+    /// The finger has gone and was not a tap: let go of everything it held. Does nothing once the lift has been dealt with.
+    private func letGo() {
+        guard down else { return }
+        down = false
+        if !momentary, tapMaxSeconds != nil { onHold?(false) }
+        onTouch(false)
+    }
+    /// The touch is over. A real lift has reached `onEnded` by the time this runs; if not, the system took the finger. Only the touch that ended is let go: another may have landed since.
+    private func over(_ live: Bool) {
+        guard !live else { return }
+        let touch = downAt
+        Task { @MainActor in if downAt == touch { letGo() } }
+    }
     func body(content: Content) -> some View {
         if momentary {
             content
                 .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in if !down { down = true; onTouch(true); action() } }
-                    .onEnded { _ in if down { down = false; onTouch(false) } })
-                .onDisappear { if down { down = false; onTouch(false) } }
+                    .updating($touching) { _, t, _ in t = true }
+                    .onChanged { _ in if !down { landed(); action() } }
+                    .onEnded { _ in letGo() })
+                .onChange(of: touching) { over($0) }
+                .onChange(of: onScreen) { on in if !on { letGo() } }
+                .onDisappear { letGo() }
         } else if let maxS = tapMaxSeconds {
             // STACK grid (2026-11-13, Paul): the HOLD is engaged the INSTANT the finger lands — `onHold?(true)` on touch-down, so the audition lights + sounds with no wait. Whether it was a TAP or a HOLD is decided on RELEASE, not on touch: released before `maxS` with the finger not slid off ⇒ a tap ⇒ `action` runs (the toggle); held past `maxS` (or slid) ⇒ no toggle. `onHold?(false)` always fires on release so the audition is torn down either way; `onTouch` still marks a locked lane "held" for the whole press.
             content
                 .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        if !down {
-                            down = true; downAt = Date(); onTouch(true)
-                            onHold?(true)
-                        }
-                    }
+                    .updating($touching) { _, t, _ in t = true }
+                    .onChanged { _ in if !down { landed(); onHold?(true) } }
                     .onEnded { v in
                         guard down else { return }
                         down = false; onTouch(false)
@@ -341,14 +383,19 @@ struct EuclideousLaneTap: ViewModifier {
                         if Date().timeIntervalSince(downAt) < maxS, abs(v.translation.width) < 12, abs(v.translation.height) < 12 { action() }
                         onHold?(false)
                     })
-                .onDisappear { if down { down = false; onHold?(false); onTouch(false) } }
+                .onChange(of: touching) { over($0) }
+                .onChange(of: onScreen) { on in if !on { letGo() } }
+                .onDisappear { letGo() }
         } else if locked {
             content
                 .onTapGesture(perform: action)
                 .simultaneousGesture(DragGesture(minimumDistance: 0)
-                    .onChanged { _ in if !down { down = true; onTouch(true) } }
-                    .onEnded { _ in if down { down = false; onTouch(false) } })
-                .onDisappear { if down { down = false; onTouch(false) } }
+                    .updating($touching) { _, t, _ in t = true }
+                    .onChanged { _ in if !down { landed() } }
+                    .onEnded { _ in letGo() })
+                .onChange(of: touching) { over($0) }
+                .onChange(of: onScreen) { on in if !on { letGo() } }
+                .onDisappear { letGo() }
         } else {
             content.onTapGesture(perform: action)
         }

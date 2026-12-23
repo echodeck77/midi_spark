@@ -45,9 +45,21 @@ Detail and history: the archive and the status log.
   `euclideousPolyTrigger` (one function for engine and every picture); per-key refcount keeps a pitch on
   until its last holder ends. Proofs: `PolyRiffTests`, `PolyRiffRouterTests`, golden POLY group.
   Grid colours: `riffMapColour` (RIFF MAP, `RiffMapTuning`).
-- **NOTES layer.** One stored lit order (`notesLitOrder`), WHEN, CHANCE (`splitmix64Mix`), RECEIVED.
+- **NOTES layer.** One stored lit order (`notesLitOrder`), WHEN (NOTE · REST · GAP) and FIRST, RECEIVED (CHANCE is retired: stored, never read).
   Played through PLAY AS ROWS — ORDER · VOICES · SPREAD chains — `euclideousRowsResolve`
   (`PlayAsRows.swift`); tab `PlayAsRowsUI.swift`. `notesPlayAs` is decode-only.
+  **Its place in the sequence (2026-12-23) is ONE count, `euclideousNotesKeptOrdinal`:** the steps the stack has KEPT since the melody
+  origin, whatever WHEN, GAP and FIRST left out (`EuclideousNotesRule`; FIRST is `euclideousNotesPassIsUsed`; whose riff a hit reads is
+  `EuclideousNotesColumns`). The hit, the GAP step, the look-aheads, TUTTI, the strip, the MUTE roll and the chip highlight all ask it: never hand
+  `euclideousRowsResolve` a hit's own number, or two lit cells can fall in step with the pattern and one never sounds. A lane that plays
+  every hit gets the hit's number back unchanged. Silences decided later (OFF, GRID CHANCE, mutes, ANSWER) do take a turn. Proof: `StackCountTests`.
+- **STACK and KIT grid cells.** What lights one is `euclideousStackSounding` / `euclideousKitRankSounding` (`StackGrid.swift`), read from the roll's records. A KIT note the lane's own drum
+  plays too, on the same output, is ONE note in the DRUM part's record (it still names its kit rank), so the KIT reads both parts. Proof: `KitGridPlayTests`.
+- **A press that HOLDS something** (a rank or a drum heard alone, a stepper that repeats) never ends on `onEnded` alone: SwiftUI doesn't call it when the system takes the touch away (another app comes forward, a call, a host's
+  gesture), and the lane then goes on playing that one note. Use `EuclideousHoldDrag` (`LockModePainter.swift`; the ribbons, the KIT card's selectors, FILL's drums) or a `@GestureState` of the control's own, as
+  `EuclideousLaneTap` (STACK cells, headphones) and the solo, lock and part buttons do. Nor does it end on `.onDisappear` alone: a host may only HIDE the page. `FourfoldRootView.pageHasGone` runs for both, the two modifiers read
+  `fourfoldViewAppeared`, and the view controller calls `FourfoldAudioUnit.letGoOfHeldFingers` itself: a new live word a finger holds goes in there. Proof: `FourfoldHeldCellUITests`, which leaves the app, and hides the page, in the middle of
+  a press; the probe's `held=` is what the engine still holds (`Kernel.heldForProbe`).
 - **INPUTS (pools).** Each lane's pool = `euclideousBuildSourceStack` over
   `euclideousLaneSourcePlan(plan, mask:, mode:)`: its chips (`poolSrcMask` bits 0 MIDI · 1 CHORD 1 ·
   2 PICK · 3 KEY · 4 CHORD 2; CHORD 1/2 exclusive) and its MIDI mode (`EuclidLine.midiMode`

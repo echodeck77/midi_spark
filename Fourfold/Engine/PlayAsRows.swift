@@ -166,7 +166,7 @@ func euclideousRowsBuildPass(asc: EuclideousRowsRankList, added: EuclideousRowsR
 /// phase is preserved exactly; only the far-out pass seam moves. In practice a melody restart keeps `h` small (`euclideousNotesHitOrdinal` resets there), so this never triggers for a restarting lane.
 let euclideousRowsSimCap: Int64 = 4096
 /// The RUN BLOCK (code-review 2026-11-12): a non-restarting lane's hit ordinal grows without bound, so the walk is reduced to `h mod block`, where `block` is the smallest whole number of chain periods that reaches this target. The PASS
-/// restarts every `block` hits — the same deliberate loop the old `euclideousNotesCountBefore` made in 1024-hit blocks, not a glitch — which bounds the per-hit render cost (the walk is O(block), not O(h)) and never freezes (the earlier
+/// restarts every `block` hits — the same deliberate loop the old notes count made in 1024-hit blocks, not a glitch — which bounds the per-hit render cost (the walk is O(block), not O(h)) and never freezes (the earlier
 /// `(cap − p)` floor pinned a small-period lane on one note forever). `block` is a multiple of the chains' period so the chain phase stays continuous across the seam. 2048 ⇒ a 32-bar harness (≤ ~2048 hits) never reduces, so no golden moves.
 let euclideousRowsRunBlock: Int64 = 2048
 

@@ -5993,6 +5993,8 @@ final class RouterTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mech
     /// GOLDEN: "ON REST/riff/gate" -> (stream hash, note-on count) over 8 passes. First captured on origin/main 03adfa5 before the NOTES-tab engine change; RE-BASELINED 2026-10-28 for CARD BACKS (a lane's two parts now leave on its own
     /// output, once each — the old hashes covered four fanned copies on cables 1-4). Equivalence with the previous engine is pinned event by event (`testDefaultRoutingReproducesTheFourOutputEngineEventForEvent`), not assumed. With lit notes FILL is NOT the same as SKIP (984 vs 408
     /// note-ons at riff/50): SKIP silences the lit notes on a rest hit, FILL sounds them. (The riff-ferry goldens that show FILL == SKIP had no lit notes.)
+    /// SKIP/riff and TIE/riff RE-PINNED 2026-12-23 (Paul: "at least two cells lit but only one is sounding"): these old documents decode to WHEN = NOTE, and the stack's order now moves on per note it PLAYS, not per hit of the rhythm. The riff plays hits 0 and 3
+    /// of the five, so three lit cells used to come out in pairs (ranks 5 5 8 8 6 6); now 5 6 8 5 6 8. Worked out by hand: 29 notes an output instead of 28 at 50 %, 17 instead of 15 at TIE 100 % — fewer of them land on the riff's own note.
     private let notesExampleGolden: [String: (UInt64, Int)] = [
         "FILL/noriff/100": (1910767569113055993, 82),
         "FILL/noriff/50": (3205757122892720313, 82),
@@ -6004,12 +6006,12 @@ final class RouterTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mech
         "REPEAT/riff/50": (3565076064490741717, 136),
         "SKIP/noriff/100": (1910767569113055993, 82),
         "SKIP/noriff/50": (3205757122892720313, 82),
-        "SKIP/riff/100": (5995920577308842893, 56),
-        "SKIP/riff/50": (11595250687021728757, 56),
+        "SKIP/riff/100": (365609849744960341, 58),
+        "SKIP/riff/50": (18126194764436897021, 58),
         "TIE/noriff/100": (1910767569113055993, 82),
         "TIE/noriff/50": (3205757122892720313, 82),
-        "TIE/riff/100": (181177876428154661, 30),
-        "TIE/riff/50": (6008669509637986421, 56),
+        "TIE/riff/100": (15270665044360827721, 34),
+        "TIE/riff/50": (17685894903164500989, 58),
     ]
     // CARD BACKS (2026-10-28) test 1 — DEFAULT ROUTING REPRODUCES THE FOUR-OUTPUT ENGINE. Every scenario the golden tables below cover (the 20 factory presets over 8 and 32 bars, the synthetic and TILT/OFFSET lanes, the NOTES example
     // lane and its seven ways at GATE 50/100) is rendered and its note events — (sample, status, note, velocity), as a SORTED MULTISET, the channel left out — are hashed over the outputs. The pins were captured by running the SAME
@@ -6048,6 +6050,7 @@ final class RouterTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mech
         return e
     }
     private let routingPreNinePins: [String: String] = [
+        // "ex SKIP/true/0.5" and "ex TIE/true" RE-PINNED 2026-12-23: WHEN = NOTE, and the stack's order moves on per note it plays (worked out by hand at `notesExampleGolden`). Every other pin stands.
         // RE-PINNED 2026-11-22 for the 22-preset roster (preset redesign b22ef71/c2788bf/943a7e3), engine unchanged:
         // rebuilt ARPEGGIO LADDER / KOTEKAN / PING-PONG LEAD / SCALE WALK re-captured, the new presets added, retired names dropped.
         "ex FILL/false/0.5": "13238208635778421044 82 | 16976079706179645191 41",
@@ -6060,12 +6063,12 @@ final class RouterTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mech
         "ex REPEAT/true/1.0": "8215005984033305912 66 | 4547473994638730099 33",
         "ex SKIP/false/0.5": "13238208635778421044 82 | 16976079706179645191 41",
         "ex SKIP/false/1.0": "14506109266087611120 82 | 16976079706179645191 41",
-        "ex SKIP/true/0.5": "11776574436685902057 56 | 13367634539837065397 28",
+        "ex SKIP/true/0.5": "9759097451223961084 58 | 5786426100824116176 29",
         "ex SKIP/true/1.0": "17305268509584102826 56 | 8057956855259500729 28",
         "ex TIE/false/0.5": "13238208635778421044 82 | 16976079706179645191 41",
         "ex TIE/false/1.0": "14506109266087611120 82 | 16976079706179645191 41",
-        "ex TIE/true/0.5": "11817048320361813865 56 | 13367634539837065397 28",
-        "ex TIE/true/1.0": "16939626186901923424 30 | 9317446292875816016 15",
+        "ex TIE/true/0.5": "3086286356115352716 58 | 5786426100824116176 29",
+        "ex TIE/true/1.0": "9281992539018533124 34 | 6854707595127815039 17",
         "preset32 ARPEGGIO LADDER": "10760988357637074399 2118 | 12629020232644549363 1059",
         "preset32 CANON": "1300999148733059543 2118 | 12873492775796743972 1059",
         "preset32 CHORD ARP": "16423346059111359995 1102 | 1100011485049819115 551",
@@ -6599,7 +6602,7 @@ final class RouterTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mech
             var seen = 0
             return euclideousChainTieExtensions(buf: buf, n: 8, dir: .fwd, cycleLen: 8, sub: 0.5, tick: 0, chains: .off, legacySpanBeats: 0, advanceStep: true,
                                                 riffDir: .forward, stride: 1, length: 8, rotate: 5, seed: 0, bound: 64, restTies: true, rankAt: { c, _ in ranks[c] },
-                                                notesStrikes: { _, _, _ in defer { seen += 1 }; return strikeAt.contains(seen) })
+                                                notesStrikes: { _, _ in defer { seen += 1 }; return strikeAt.contains(seen) })
         }
         XCTAssertEqual(ext(strikeAt: []).riff, 2.0); XCTAssertEqual(ext(strikeAt: []).notes, 2.0, "no tied rest strikes: the notes carry as far as the riff note")
         XCTAssertEqual(ext(strikeAt: [0]).notes, 0, "the first tied rest strikes: what was struck before ends at its own length"); XCTAssertEqual(ext(strikeAt: [0]).riff, 2.0, "the riff note's extension is unchanged")

@@ -161,42 +161,10 @@ final class NotesTabTests: XCTestCase {
         for way in EuclidNotesPlayAs.allCases { XCTAssertEqual(euclideousNotesWayPick(list: EuclideousNotesList(), way: way, k: 3).count, 0) }
     }
 
-    func testTheCountRunsInBlocksOf1024HitsFromTheMelodyOrigin() {
-        let w = walk(advanceStep: false)
-        // FREE melody: the hit with h = 1024 has k = 0; the one with h = 1023 has k equal to the count over hits 0-1022 (1023 when both are chosen, otherwise counted)
-        XCTAssertEqual(euclideousNotesCountBefore(buf: exBuf, w: w, tick: 0, h: 1024, when: 0b11, chance: 100, lane: 0, thisBeat: 0, rankAt: rankAt(exRanks)), 0)
-        XCTAssertEqual(euclideousNotesCountBefore(buf: exBuf, w: w, tick: 0, h: 1023, when: 0b11, chance: 100, lane: 0, thisBeat: 0, rankAt: rankAt(exRanks)), 1023)
-        // one-sided WHEN: count the rest hits among hit ordinals 0-1022 by the closed form (the walk is ADV HIT here, so the column of hit h' is a function of h')
-        var restCount = 0
-        for hp in 0..<1023 { let col = euclideousRiffColumn(ordinal: Int64(hp), every: 1, direction: .forward, length: 8, stride: 1, shift: 5, seed: 0); if exRanks[col] < 1 { restCount += 1 } }
-        XCTAssertEqual(euclideousNotesCountBefore(buf: exBuf, w: w, tick: 0, h: 1023, when: 0b10, chance: 100, lane: 0, thisBeat: 0, rankAt: rankAt(exRanks)), restCount)
-        XCTAssertEqual(euclideousNotesCountBefore(buf: exBuf, w: w, tick: 0, h: 2047, when: 0b10, chance: 100, lane: 0, thisBeat: 0, rankAt: rankAt(exRanks)),
-                       (1024..<2047).filter { exRanks[Int(euclideousRiffColumn(ordinal: Int64($0), every: 1, direction: .forward, length: 8, stride: 1, shift: 5, seed: 0))] < 1 }.count)
-    }
-
     // MARK: STACK WHEN ferry (2026-11-22) — NOTE/REST/GAP + FIRST + the kept-step ordinal
 
     /// The riff column a hit of ordinal `o` reads on the example walk (rotate 5, FWD, len 8), for the rest-ness test.
     private func exCol(_ o: Int64) -> Int { Int(euclideousRiffColumn(ordinal: o, every: 1, direction: .forward, length: 8, stride: 1, shift: 5, seed: 0)) }
-    /// A brute-force reference for §2: the kind, chosen and kept of every tick 0..<count on the example FREE lane (one pass).
-    /// Brute-force reference for §3 (Paul 2026-11-22): the KEPT GAPS before `tick` on the example FREE lane — 0 if GAP off;
-    /// else every gap (no FIRST), or the first chosen step of each pass when that step is a gap (FIRST). k = advOrd + this.
-    private func gapRef(tick: Int, when: UInt8, gap: Bool, first: Bool, passLap: Int = 8) -> Int64 {
-        guard gap else { return 0 }
-        var gaps = 0, firstPass = Int.min, chosenSeen = false, ordinal: Int64 = 0
-        for t in 0..<tick {
-            let hit = exBuf[t % 8]
-            if first && (t / passLap) != firstPass { firstPass = t / passLap; chosenSeen = false }
-            if hit {
-                if first, euclideousNotesStepChosen(kind: exRanks[exCol(ordinal)] < 1 ? .rest : .note, when: when, gapOn: false) { chosenSeen = true }
-                ordinal += 1
-            } else {
-                if first { if !chosenSeen { gaps += 1; chosenSeen = true } } else { gaps += 1 }
-            }
-        }
-        return Int64(gaps)
-    }
-
     func testStepKindMatchesTheRhythmAndRiffColumn() {   // §8.1
         // on the example: steps 0,2,4,5,7 hit (exBuf); a hit's kind is NOTE/REST by its riff column's rank
         var ordinal: Int64 = 0
@@ -217,73 +185,7 @@ final class NotesTabTests: XCTestCase {
         XCTAssertFalse(euclideousNotesStepChosen(kind: .gap, when: 0b11, gapOn: false))
     }
 
-    func testKeptOrdinalIsAdvOrdPlusKeptGaps() {   // §3 (Paul 2026-11-22) + §8.2 / §8.5
-        let w = walk(advanceStep: false)   // ADV HIT: the riff column's ordinal is the hit count, matching gapRef
-        for when: UInt8 in [0b01, 0b10, 0b11] {
-            for gap in [false, true] {
-                for first in [false, true] {
-                    for t in (1...24).map(Int64.init) {
-                        let adv = euclideousNotesHitOrdinal(buf: exBuf, w: w, tick: t)
-                        let k = euclideousNotesKeptCountBefore(buf: exBuf, w: w, tick: t, originTick: 0, when: when, gapOn: gap, firstOn: first,
-                                                               advOrd: adv, thisBeat: 0, rankAt: rankAt(exRanks))
-                        XCTAssertEqual(k, adv + gapRef(tick: Int(t), when: when, gap: gap, first: first),
-                                       "k = advOrd + kept gaps — when \(when) gap \(gap) first \(first) tick \(t)")
-                    }
-                }
-            }
-        }
-    }
-
-    // BUG HUNT 2026-12-12: the GAP walk-back's checkpoint is a pure optimisation — the same count as the full walk, whatever order the ticks
-    // are asked in, across block seams, restarts, a changed pattern or chain, another snapshot box, and with FIRST on (which never uses it).
-    func testKeptCountCheckpointEqualsTheFullWalk() {
-        let memo = UnsafeMutablePointer<EuclideousKeptMemo>.allocate(capacity: 1); memo.initialize(to: EuclideousKeptMemo()); defer { memo.deallocate() }
-        var seed: UInt64 = 99
-        func rnd(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int((seed >> 33) % UInt64(n)) }
-        let bars4 = EuclideousLaneRestartChains(rhythm: EuclideousRestartChain.from([2]), melody: .free, barBeats: 4, lapBeats: 4)
-        var buf = exBuf, w = walk(advanceStep: false), origin: Int64 = 0, serial: UInt64 = 5, first = false, t: Int64 = 1
-        var checked = 0, resumed = 0
-        for _ in 0..<6000 {
-            switch rnd(60) {
-            case 0: buf = (0..<8).map { _ in rnd(3) > 0 }                       // an edit to the pattern (the same box in a fixture)
-            case 1: w = walk(advanceStep: rnd(2) == 0, chains: rnd(2) == 0 ? bars4 : .off)
-            case 2: origin = Int64(rnd(40)); t = origin + 1                    // a melody restart
-            case 3: serial += 1                                                 // a republish
-            case 4: first.toggle()
-            case 5: t += Int64(900 + rnd(400))                                  // across a 1024-step block seam
-            case 6: t = max(origin + 1, t - Int64(rnd(200)))                    // a loop back
-            default: t += Int64(1 + rnd(4))
-            }
-            let adv = euclideousNotesHitOrdinal(buf: buf, w: w, tick: t)
-            let before = memo.pointee.at
-            let a = euclideousNotesKeptCountBefore(buf: buf, w: w, tick: t, originTick: origin, when: 0b11, gapOn: true, firstOn: first, advOrd: adv,
-                                                   thisBeat: 0, rankAt: rankAt(exRanks), memo: memo, boxSerial: serial)
-            let b = euclideousNotesKeptCountBefore(buf: buf, w: w, tick: t, originTick: origin, when: 0b11, gapOn: true, firstOn: first, advOrd: adv,
-                                                   thisBeat: 0, rankAt: rankAt(exRanks))
-            XCTAssertEqual(a, b, "tick \(t) origin \(origin) first \(first)"); checked += 1
-            if memo.pointee.valid, memo.pointee.at != before { resumed += 1 }
-        }
-        XCTAssertEqual(checked, 6000); XCTAssertGreaterThan(resumed, 200, "the checkpoint really moves")
-    }
-
-    func testGapOffIsByteIdenticalAndGapOnAddsGaps() {   // §3 byte-identity (any WHEN / FIRST) + GAP fills
-        let w = walk()
-        // GAP off ⇒ k == advOrd for ANY WHEN / FIRST — every existing lane is unchanged (Paul 2026-11-22)
-        for when: UInt8 in [0b01, 0b10, 0b11] {
-            for first in [false, true] {
-                for t in (1...24).map(Int64.init) {
-                    let adv = euclideousNotesHitOrdinal(buf: exBuf, w: w, tick: t)
-                    XCTAssertEqual(euclideousNotesKeptCountBefore(buf: exBuf, w: w, tick: t, originTick: 0, when: when, gapOn: false, firstOn: first,
-                                                                  advOrd: adv, thisBeat: 0, rankAt: rankAt(exRanks)), adv, "GAP off when \(when) first \(first) tick \(t)")
-                }
-            }
-        }
-        // GAP + both, no FIRST: every step (5 hits + 3 gaps per lap) advances the sequence ⇒ k == the step ordinal
-        for laps in 1...3 {
-            XCTAssertEqual(euclideousNotesKeptCountBefore(buf: exBuf, w: w, tick: Int64(laps * 8), originTick: 0, when: 0b11, gapOn: true, firstOn: false,
-                                                          advOrd: euclideousNotesHitOrdinal(buf: exBuf, w: w, tick: Int64(laps * 8)), thisBeat: 0, rankAt: rankAt(exRanks)), Int64(laps * 8))
-        }
-    }
+    // k — the step's number in the STACK's own sequence (§3) — is proved in `StackCountTests`: against a step-by-step replay, on every path, with and without its checkpoint, and through the real Router.
 
     func testWhenRowFourTilesFitAndFillTheRow() {   // §1.2 / §8.10
         for rowWidth in [300.0, 240.0] as [CGFloat] {

@@ -107,6 +107,13 @@ final class Kernel {
     }
     func clearEuclideousDrumHolds() { euclideousDrumHoldLive = 0 }
     func setEuclideousDrumAuditionLive(_ v: (lane: Int, cell: Int)?) { euclideousDrumAuditionLive = v.map { 0x100 | UInt16(($0.lane & 3) << 4) | UInt16(max(0, min(8, $0.cell))) } ?? 0 }
+    /// What a finger holds down right now, for the UI tests' probe (main thread): "0" = nothing, else the words above that are set, in hex.
+    var heldForProbe: String {
+        let words: [(String, UInt64)] = [("stack", UInt64(euclideousNotesAuditionLive)), ("pool", UInt64(euclideousDrumAuditionLive)), ("kit", euclideousDrumHoldLive), ("test", UInt64(euclideousTestLive)),
+                                         ("ribbon", UInt64(euclideousRiffColumnHold) << 16 | UInt64(euclideousRiffRankHold) << 8 | UInt64(euclideousStackRankHold)), ("loop", UInt64(euclideousLoopLo) << 8 | UInt64(euclideousLoopHi))]
+        let held = words.filter { $0.1 != 0 }.map { "\($0.0):\(String($0.1, radix: 16))" }
+        return held.isEmpty ? "0" : held.joined(separator: "+")
+    }
     /// RANDOM MODE ferry (§6.1/§6.3): one pending THROW/TWEAK/BACK/hold override per (lane, tab) — §6.1's
     /// "one slot per card tab," so a lane may have up to 3 in flight at once — carrying the beat each takes
     /// effect at. Flat, 12 slots (`euclideousRandomPendingSlot(lane:tab:)` is the one index every reader/

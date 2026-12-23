@@ -190,36 +190,36 @@ final class KitGridPlayTests: XCTestCase {
     // §7 test 14 — 58 at ranks 2 and 4, only rank 4 lit and playing: only rank 4 takes the sounding look; rank 2 shows the matching outline only.
     func testSoundingByRankNotByNote() {
         let feed = [note(58, kitRank: 4, on: 1, end: 2)]
-        XCTAssertTrue(euclideousKitRankSounding(notesPart: feed, kitRank: 4, nowBeat: 1.5).sounding)
-        XCTAssertFalse(euclideousKitRankSounding(notesPart: feed, kitRank: 2, nowBeat: 1.5).sounding, "the same-note rank does NOT sound (the 0.1(d) bug)")
-        XCTAssertTrue(euclideousKitRankMatching(notesPart: feed, pool: kit, rank: 2, nowBeat: 1.5), "it matches instead")
-        XCTAssertTrue(euclideousKitRankMatching(notesPart: feed, pool: kit, rank: 6, nowBeat: 1.5), "every other 58 rank matches (lit or unlit)")
-        XCTAssertFalse(euclideousKitRankMatching(notesPart: feed, pool: kit, rank: 4, nowBeat: 1.5), "the sounding rank itself does not match")
-        XCTAssertFalse(euclideousKitRankMatching(notesPart: feed, pool: kit, rank: 3, nowBeat: 1.5), "a different note never matches")
+        XCTAssertTrue(euclideousKitRankSounding(notesPart: feed, drumPart: [], kitRank: 4, nowBeat: 1.5).sounding)
+        XCTAssertFalse(euclideousKitRankSounding(notesPart: feed, drumPart: [], kitRank: 2, nowBeat: 1.5).sounding, "the same-note rank does NOT sound (the 0.1(d) bug)")
+        XCTAssertTrue(euclideousKitRankMatching(notesPart: feed, drumPart: [], pool: kit, rank: 2, nowBeat: 1.5), "it matches instead")
+        XCTAssertTrue(euclideousKitRankMatching(notesPart: feed, drumPart: [], pool: kit, rank: 6, nowBeat: 1.5), "every other 58 rank matches (lit or unlit)")
+        XCTAssertFalse(euclideousKitRankMatching(notesPart: feed, drumPart: [], pool: kit, rank: 4, nowBeat: 1.5), "the sounding rank itself does not match")
+        XCTAssertFalse(euclideousKitRankMatching(notesPart: feed, drumPart: [], pool: kit, rank: 3, nowBeat: 1.5), "a different note never matches")
     }
     // §7 test 15 — the outline shows for exactly the note's on-to-off; never for main-drum notes (not second drum) or FILL / audition notes (kit rank 0).
     func testMatchingSpansExactlyTheNote() {
         let feed = [note(58, kitRank: 4, on: 1, end: 2)]
-        XCTAssertFalse(euclideousKitRankMatching(notesPart: feed, pool: kit, rank: 2, nowBeat: 0.99))
-        XCTAssertTrue(euclideousKitRankMatching(notesPart: feed, pool: kit, rank: 2, nowBeat: 1.0))
-        XCTAssertFalse(euclideousKitRankMatching(notesPart: feed, pool: kit, rank: 2, nowBeat: 2.01))
+        XCTAssertFalse(euclideousKitRankMatching(notesPart: feed, drumPart: [], pool: kit, rank: 2, nowBeat: 0.99))
+        XCTAssertTrue(euclideousKitRankMatching(notesPart: feed, drumPart: [], pool: kit, rank: 2, nowBeat: 1.0))
+        XCTAssertFalse(euclideousKitRankMatching(notesPart: feed, drumPart: [], pool: kit, rank: 2, nowBeat: 2.01))
         let held = [note(58, kitRank: 4, on: 1, end: nil)]
-        XCTAssertTrue(euclideousKitRankMatching(notesPart: held, pool: kit, rank: 2, nowBeat: 9), "a held note matches until its off")
+        XCTAssertTrue(euclideousKitRankMatching(notesPart: held, drumPart: [], pool: kit, rank: 2, nowBeat: 9), "a held note matches until its off")
         let main = [note(58, kitRank: 0, on: 1, end: 2, second: false)], fill = [note(58, kitRank: 0, on: 1, end: 2)]
         for f in [main, fill] {
-            XCTAssertFalse(euclideousKitRankSounding(notesPart: f, kitRank: 2, nowBeat: 1.5).sounding)
-            XCTAssertFalse(euclideousKitRankSounding(notesPart: f, kitRank: 4, nowBeat: 1.5).sounding)
-            XCTAssertFalse(euclideousKitRankMatching(notesPart: f, pool: kit, rank: 2, nowBeat: 1.5))
+            XCTAssertFalse(euclideousKitRankSounding(notesPart: f, drumPart: [], kitRank: 2, nowBeat: 1.5).sounding)
+            XCTAssertFalse(euclideousKitRankSounding(notesPart: f, drumPart: [], kitRank: 4, nowBeat: 1.5).sounding)
+            XCTAssertFalse(euclideousKitRankMatching(notesPart: f, drumPart: [], pool: kit, rank: 2, nowBeat: 1.5))
         }
-        XCTAssertFalse(euclideousKitRankSounding(notesPart: [], kitRank: 4, nowBeat: 1.5).sounding, "another lane's feed is never read (each column reads its own part)")
+        XCTAssertFalse(euclideousKitRankSounding(notesPart: [], drumPart: [], kitRank: 4, nowBeat: 1.5).sounding, "another lane's feed is never read (each column reads its own part)")
     }
     // §7 test 16 — two overlapping second-drum notes from different ranks each mark their own rank.
     func testOverlapMarksEachRank() {
         let feed = [note(58, kitRank: 2, on: 1, end: 3), note(61, kitRank: 5, on: 2, end: 4)]
-        XCTAssertTrue(euclideousKitRankSounding(notesPart: feed, kitRank: 2, nowBeat: 2.5).sounding)
-        XCTAssertTrue(euclideousKitRankSounding(notesPart: feed, kitRank: 5, nowBeat: 2.5).sounding)
-        XCTAssertFalse(euclideousKitRankSounding(notesPart: feed, kitRank: 4, nowBeat: 2.5).sounding)
-        XCTAssertTrue(euclideousKitRankMatching(notesPart: feed, pool: kit, rank: 4, nowBeat: 2.5), "58 at rank 4 matches rank 2's")
+        XCTAssertTrue(euclideousKitRankSounding(notesPart: feed, drumPart: [], kitRank: 2, nowBeat: 2.5).sounding)
+        XCTAssertTrue(euclideousKitRankSounding(notesPart: feed, drumPart: [], kitRank: 5, nowBeat: 2.5).sounding)
+        XCTAssertFalse(euclideousKitRankSounding(notesPart: feed, drumPart: [], kitRank: 4, nowBeat: 2.5).sounding)
+        XCTAssertTrue(euclideousKitRankMatching(notesPart: feed, drumPart: [], pool: kit, rank: 4, nowBeat: 2.5), "58 at rank 4 matches rank 2's")
     }
     // §7 test 17 — MELODIC columns: the grid still asks `euclideousStackSounding` by POOL rank (unchanged); a next-to-drop never applies to a melodic look.
     func testMelodicUnchanged() {
@@ -259,6 +259,36 @@ final class KitGridPlayTests: XCTestCase {
         let held = records(hold: (0x8000 | (UInt64(2) << 8) | 58))   // KIT HOLD: selector 2 (kit rank 2) held — a preview, never a mark
         XCTAssertFalse(held.isEmpty)
         XCTAssertTrue(held.allSatisfy { $0.kitRank == 0 }, "§5.2 held-selector audition notes never mark")
+    }
+    // Paul 2026-12-23: "at least two cells lit but only one is sounding … maybe kit too". The lane's own drum lit in the KIT: on its turns the KIT's note and the drum's are one note on the shared output, kept by the DRUM part. Its cell lights
+    // for exactly those hits (not for the drum's other hits), and only from this lane's own feed.
+    func testTheCellThatIsTheLanesOwnDrumLightsOnItsTurns() {
+        var l = EuclidLine(target: 0, pulses: 8, steps: 8, octave: 0, rate: .r1_8, useRiff: true, riffOn: true, sourceMode: .midi)
+        l.laneMode = .drum; l.drumNote = 36; l.drumPool = [40, 36, 42, 43, 44, 45, 46, 47]; l.notesOn = true; l.gate = 0.5
+        l.swapOn = true; l.swapMode = .layer; l.swapOf = 2; l.swapHits = 1      // the KIT answers every other hit
+        func turns(lit ranks: [Int], kitOut: UInt8? = nil) -> (byRank: [Int: Int], model: NoteRollModel) {
+            l.drumPoolLit = lit(ranks); l.notesOutMask = kitOut
+            let router = Router(), e = KitEmitter(); var diag = KernelDiag(), model = NoteRollModel()
+            let box = SnapshotBuilder.build(from: state(l)); let sr = 48_000.0, tempo = 120.0, frames: UInt32 = 512
+            var ts = 0.0, starts: [Int: Set<Double>] = [:]
+            while ts * tempo / 60.0 / sr < 16 {
+                router.process(box: box, pool: NotePool(), playing: true, beatPos: ts * tempo / 60.0 / sr, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: e, diag: &diag)
+                model.ingest(router.rollRing.drain()); ts += Double(frames)
+                let beat = ts * tempo / 60.0 / sr
+                for r in 1...8 { if let on = euclideousKitRankSounding(notesPart: model.parts[1], drumPart: model.parts[0], kitRank: r, nowBeat: beat).glowOnset, on < 15.9 { starts[r, default: []].insert((on * 1000).rounded()) } }
+            }
+            return (starts.mapValues { $0.count }, model)
+        }
+        // 4 hits a beat pair ⇒ 32 hits in 16 beats, 16 of them the KIT's: two cells share them, then three
+        let two = turns(lit: [1, 2])
+        XCTAssertEqual(two.byRank, [1: 8, 2: 8], "both cells light, turn about (cell 2, the lane's own drum, used to stay dark)")
+        XCTAssertTrue(two.model.parts[1].allSatisfy { $0.pitch == 40 }, "…although only the other one is in the KIT part's own feed")
+        XCTAssertEqual(Set(turns(lit: [1, 2, 3]).byRank.keys), [1, 2, 3])
+        // on an output of its own nothing merges, and the cell lights as it always did
+        XCTAssertEqual(turns(lit: [1, 2], kitOut: 0b0010).byRank, [1: 8, 2: 8])
+        // the drum's own hits, between the KIT's, light nothing
+        let alone = turns(lit: [1])
+        XCTAssertEqual(alone.byRank, [1: 16]); XCTAssertTrue(alone.model.parts[0].contains { $0.pitch == 36 })
     }
     // §5.2 after the rebase onto FILL POOL: a drum fill's KIT-side pool note is filed under the KIT part (second drum) but is not a kit rank's — it carries
     // kit rank 0, while the kit's own second drum outside the region still names its rank.
