@@ -2,7 +2,7 @@
 # Real screenshots of the standalone app for the App Store: a Release simulator build, a prepared session, the transport playing.
 #
 #   sh Scripts/appstore/capture.sh <Fourfold.app> harmony drum euclid velocity      the four real captures (07 to 10)
-#   sh Scripts/appstore/capture.sh <Fourfold.app> like_01 … like_06                 what the redrawn images 01 to 06 show, for comparing
+#   sh Scripts/appstore/capture.sh <Fourfold.app> like_overview like_riff like_drums like_lanes like_chords like_outputs      what the redrawn images 01 to 06 show, for comparing
 #
 # Pictures land in build/appstore-capture/shots/<session>-<time>/, the right way up and opaque; pick one by eye. The simulator is the 13-inch iPad Pro (M4) on
 # iPadOS 18.6: 2752 × 2064, and no windowed mode, so no resize handle in the corner (iPadOS 26 draws one). Override with SIM=<udid>.

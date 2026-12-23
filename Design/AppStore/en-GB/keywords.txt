@@ -1,1 +1,1 @@
-melody,arpeggiator,arp,euclid,step,chord,drum,polyrhythm,polymeter,rhythm,pattern,beat,riff,synth
+melody,generative,arpeggiator,arp,euclid,step,chord,polyrhythm,polymeter,rhythm,pattern,beat,synth

@@ -98,35 +98,35 @@ def plain():
     for i, (l, (hits, riff)) in enumerate(zip(L, [(6, True), (3, False), (2, False), (3, True)])):
         l.update(pulses=hits, steps=8, rate='1/8', riffOn=riff, notesOn=not riff, riffDir='FWD', riffInvert=False, riffStride=1, riffOctave=1 if i == 0 else 0, poolSrcMask=0b00011)
     return d
-def like_01():
+def like_overview():
     d = plain()
     # per lane: hits · riff direction · stride · stack notes lit (0: STACK off) · riff octave
     for l, (hits, way, stride, lit, octave) in zip(d['euclideousLines'], [(6, 'FWD', 1, 0, 1), (3, 'REV', 1, 0b10101, 0), (5, 'FWD', 3, 0b11, 0), (3, 'FWD', 1, 0, -1)]):
         l.update(pulses=hits, riffOn=True, riffDir=way, riffStride=stride, riffOctave=octave, notesOn=lit != 0, litNotes=lit or 1,
                  notesOrderChain=[dict(value='UP', hits=8)], notesVoicesChain=[dict(value='1', hits=8)], notesSpreadChain=[dict(value='TOGETHER', hits=8)])
     return d
-def like_02():
+def like_riff():
     d = plain(); L = d['euclideousLines']
     for l in L: l.update(riffOn=True, notesOn=False, pulses=5)
     L[1]['riffDir'] = 'REV'; L[2]['riffStride'] = 3; L[3]['riffInvert'] = True
     return d
-def like_04():
+def like_chords():
     d = plain()
     for l, (lit, octave) in zip(d['euclideousLines'], [(0b00111000, 0), (0b00010100, 0), (0b00000101, -2), (0b11100000, 0)]): l.update(notesOn=True, litNotes=lit, octave=octave)
     return d
-def like_05():
+def like_drums():
     d = drum([(4, 8, 0, [3, 5], 'HITS', 'LAYER', 2, 4), (4, 16, 2, [4, 8], 'HITS', 'LAYER', 2, 4), (5, 8, 0, [6], 'HITS', 'LAYER', 2, 5), (2, 8, 0, [7], 'HITS', 'LAYER', 1, 2)])
     d.pop('euclideousEmitterRatchets'); return d
-def like_06():
+def like_outputs():
     d = melodic(); L = d['euclideousLines']
     for i, (l, (hits, steps, rate, riff)) in enumerate(zip(L, [(6, 8, '1/8', True), (3, 8, '1/8', False), (5, 8, '1/8', True), (12, 16, '1/16', True)])):
         l.update(pulses=hits, steps=steps, rate=rate, riffOn=riff, notesOn=not riff, riffDir='FWD', riffInvert=False, riffStride=1)
     L[1].update(notesVoicesChain=[dict(value='ALL', hits=8)], notesSpreadChain=[dict(value='TOGETHER', hits=8)])
     return d
-def like_03():
+def like_lanes():
     d = plain(); L = d['euclideousLines']
     for l, hits in zip(L, (7, 5, 3, 0)): l.update(pulses=hits, riffOn=True, notesOn=False)
     return d
 
 def gestures(): return copy.deepcopy(BASE)          # a new session as it opens, for steps/gestures.txt
-for f in (gestures, harmony, drum, euclid, velocity, like_01, like_02, like_03, like_04, like_05, like_06): json.dump(f(), open('%s/%s.json' % (sys.argv[2], f.__name__), 'w'))
+for f in (gestures, harmony, drum, euclid, velocity, like_overview, like_riff, like_lanes, like_chords, like_drums, like_outputs): json.dump(f(), open('%s/%s.json' % (sys.argv[2], f.__name__), 'w'))

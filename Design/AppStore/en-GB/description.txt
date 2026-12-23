@@ -1,8 +1,10 @@
 IMPORTANT: Fourfold Euclidean Sequencer is a MIDI app that does not produce any sound of its own. The AUv3 plug-in requires a host that supports full screen, such as AUM, Loopy Pro or Drambo.
 
-Fourfold is a four-lane MIDI sequencer for iPad, with deep melodic control and rhythms you shape by hand.
+Fourfold is a four-lane MIDI sequencer for iPad that plays melodies or drums.
 
-All four lanes take their notes from one shared grid, and those notes follow whatever key or chords you feed in. Change the chord and every lane follows, with nothing to reprogram. Each lane has its own Euclidean rhythm: drag up or down to set how many notes it plays, left or right to place them. You can go from an empty lane to the pattern you want in one slide.
+Each lane has its own Euclidean rhythm, and you shape it by hand: drag up or down to set how many notes it plays, left or right to place them. You can go from an empty lane to the pattern you want in one slide.
+
+In melodic mode, all four lanes take their notes from one shared grid, and those notes follow whatever key or chords you feed in. Change the chord and every lane follows, with nothing to reprogram. In drum mode, each lane plays a drum of its own, with a kit of eight more that can layer with it, replace it or fill its gaps.
 
 It runs as an AUv3 MIDI plug-in or as a standalone app, and plays your synths, samplers and drum machines: apps directly, and hardware through a host such as AUM.
 

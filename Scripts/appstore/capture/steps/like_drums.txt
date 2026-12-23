@@ -1,4 +1,4 @@
 launch --autoplay
 tap label BEGINSWITH 'Kit, '
 wait 6
-burst like_05 6 0.2
+burst like_drums 6 0.2
