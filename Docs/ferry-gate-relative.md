@@ -200,3 +200,11 @@ ADDENDUM E (Paul, 2026-12-22, after trying the build on the iPad; replaces the s
 Built as: with SHORT or MIN at OFF, dragging the band UP lifts both, OFF counting as the step just below the lowest value, so the bottom row plays again. Dragging it down still moves LONG or MAX only, and returning to where the finger began, in the same drag, is OFF again (Claude's reading). A band that doesn't start at OFF still never enters it.
 
 Paul, the same day: "Dragging the handle from off should shorten the range, dragging range itself should move both min and max together. This was previously working well." So: the handle (a touch on the thumb) moves SHORT or MIN alone, as built; the band moves both.
+
+ADDENDUM F (Paul, 2026-12-22, in the Claude Code session; replaces 1.6 and the drum half of 1.4's defaults)
+
+"I want the defaults changed on drum mode for gate. It's important on drum mode in particular that it defaults to having gate 0. That's minimum, so what do you suggest for max and abs/rel? Also, when switching abs/rel, the sliders jump to a different default. Is there a graceful way to switch"
+
+Agreed ("Yes please"):
+1. New drum and kit parts start on ABS, SHORT at OFF, LONG 125 ms; double-tap gives the same. (Claude's choice: their REL pair is OFF and 100%.)
+2. Switching ABS | REL converts the pair in use at the lane's average gap (1.5's) and the current tempo, to the nearest slider step, held within the slider. OFF stays OFF. Switching back with nothing edited, and the same tempo and pattern, returns the exact values. An edit clears the other mode's pair.

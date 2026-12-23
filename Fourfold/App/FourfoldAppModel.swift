@@ -8,7 +8,7 @@ import SwiftUI
 final class FourfoldAppModel: ObservableObject {
     let engine: FourfoldEngine?
     @Published var playing = false
-    @Published var tempo: Double
+    @Published var tempo: Double { didSet { fourfoldAppTempo = tempo } }
     let launchError: String?
 
     #if FOURFOLD_LINK   // ABLETON LINK is OFF until after release — see `Docs/standalone-plan.md` "Ableton Link" for the switch
@@ -31,7 +31,7 @@ final class FourfoldAppModel: ObservableObject {
     init() {
         let d = UserDefaults.standard
         let saved = CommandLine.arguments.contains("--fresh") ? 120 : FourfoldTransportClock.clamped((d.object(forKey: "fourfold.tempo") as? Double) ?? 120)
-        tempo = saved
+        tempo = saved; fourfoldAppTempo = saved   // no didSet inside init
         #if FOURFOLD_LINK && DEBUG
         linkSelfTest = CommandLine.arguments.contains("--link-selftest") ? FourfoldLinkSelfTest() : nil   // before the engine: its peer must already be the running session
         #endif

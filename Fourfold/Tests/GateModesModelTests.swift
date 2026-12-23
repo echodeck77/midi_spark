@@ -41,7 +41,7 @@ final class GateModesModelTests: XCTestCase {
             let lines = try XCTUnwrap(doc.euclideousLines); XCTAssertEqual(lines.count, 4)
             for l in lines { for p in parts {
                 XCTAssertEqual(l.gateMode(p), p == .drum || p == .kit ? .abs : .rel)
-                let k = EuclideousGateModeKeys.of(p); XCTAssertEqual([l[keyPath: k.shortMs], l[keyPath: k.longMs], l[keyPath: k.shortPct], l[keyPath: k.longPct]], [125, 125, 50, 100], "written out, not resolved")
+                let k = EuclideousGateModeKeys.of(p); XCTAssertEqual([l[keyPath: k.shortMs], l[keyPath: k.longMs], l[keyPath: k.shortPct], l[keyPath: k.longPct]], p == .drum || p == .kit ? [0, 125, 0, 100] : [125, 125, 50, 100], "written out, not resolved")
                 XCTAssertFalse(l.velOff(p))
             } }
         }
@@ -73,10 +73,43 @@ final class GateModesModelTests: XCTestCase {
         a = before; XCTAssertEqual(a, before)
         var u = lane(16, 16); euclideousGateSetMode(&u, lane: 0, part: .riff, .abs, tempo: 120, beatsPerBar: 4)
         XCTAssertEqual([u[0].riffGateShortMs, u[0].riffGateLongMs, u[0].riffGateShortPct, u[0].riffGateLongPct], [20, 125, 15, 100])
-        // switching later keeps both pairs, and a tap on the lit side changes nothing
-        u[0].riffGateLongMs = 2000; let kept = u[0]
+        // switching there and back returns the pair exactly (Addendum F), and a tap on the lit side changes nothing
+        u[0].riffGateLongMs = 2000; let kept = u[0].gatePair(.riff, .abs)
         XCTAssertTrue(euclideousGateSetMode(&u, lane: 0, part: .riff, .rel, tempo: 60, beatsPerBar: 4)); XCTAssertFalse(euclideousGateSetMode(&u, lane: 0, part: .riff, .rel, tempo: 60, beatsPerBar: 4))
-        XCTAssertTrue(euclideousGateSetMode(&u, lane: 0, part: .riff, .abs, tempo: 60, beatsPerBar: 4)); XCTAssertEqual(u[0], kept)
+        XCTAssertTrue(euclideousGateSetMode(&u, lane: 0, part: .riff, .abs, tempo: 60, beatsPerBar: 4)); XCTAssertTrue(u[0].gatePair(.riff, .abs) == kept)
+    }
+    // MARK: Addendum F — ABS | REL converts, so the notes keep their length
+    /// Before the first PLAY the engine reports no tempo; the switch must not work at 1 BPM.
+    func testThePagesTempoBeforeTheEngineHasRun() {
+        XCTAssertEqual(euclideousPageTempo(engine: 0, app: nil, playing: false), 120); XCTAssertEqual(euclideousPageTempo(engine: 0, app: 97, playing: false), 97); XCTAssertEqual(euclideousPageTempo(engine: 0, app: 97, playing: true), 97)
+        XCTAssertEqual(euclideousPageTempo(engine: 140, app: nil, playing: false), 140); XCTAssertEqual(euclideousPageTempo(engine: 140, app: 97, playing: true), 140); XCTAssertEqual(euclideousPageTempo(engine: 140, app: 97, playing: false), 97, "changed while stopped")
+        XCTAssertEqual(euclideousPageTempo(engine: .nan, app: nil, playing: true), 120)
+    }
+    func testSwitchingConverts() {
+        func sw(_ a: inout [EuclidLine], _ m: EuclideousGateMode, _ tempo: Double = 120, _ p: EuclideousGatePart = .riff) -> (short: Int, long: Int) { euclideousGateSetMode(&a, lane: 0, part: p, m, tempo: tempo, beatsPerBar: 4); return a[0].gatePair(p, m) }
+        // hits 250 ms apart (8 in 16 sixteenths at 120): 125 ms is 50 %
+        var a = lane(8, 16) { $0.riffGateMode = .rel; $0.riffGateShortPct = 50; $0.riffGateLongPct = 100; $0.riffGateShortMs = 125; $0.riffGateLongMs = 125 }
+        XCTAssertTrue(sw(&a, .abs) == (125, 250), "converted, not the stored default"); XCTAssertTrue(sw(&a, .rel) == (50, 100))
+        // OFF stays OFF both ways, on every part
+        for p in parts { var o = lane(8, 16); let k = EuclideousGateModeKeys.of(p); o[0][keyPath: k.mode] = .abs; o[0][keyPath: k.shortMs] = 0; o[0][keyPath: k.longMs] = 125
+            XCTAssertTrue(sw(&o, .rel, 120, p) == (0, 50)); XCTAssertTrue(sw(&o, .abs, 120, p) == (0, 125)) }
+        // rounding and the 5 % floor never cost the original: 3 ms and 130 ms come back exactly, however often
+        var x = lane(1, 16) { $0.riffGateMode = .abs; $0.riffGateShortMs = 3; $0.riffGateLongMs = 130 }
+        for _ in 0..<5 { XCTAssertTrue(sw(&x, .rel) == (5, 5)); XCTAssertTrue(sw(&x, .abs) == (3, 130)) }
+        // an edit in between is what converts: the old 3 ms can't come back
+        _ = sw(&x, .rel); euclideousGateModeApply(&x[0], part: .riff, long: true, value: 50); euclideousGateModeApply(&x[0], part: .riff, long: true, value: 5)
+        XCTAssertTrue(sw(&x, .abs) == (100, 100), "5 % of a 2 s gap")
+        // the tempo moved while in REL: worked out afresh at the new one
+        var t = lane(8, 16) { $0.riffGateMode = .abs; $0.riffGateShortMs = 125; $0.riffGateLongMs = 250 }
+        XCTAssertTrue(sw(&t, .rel) == (50, 100)); XCTAssertTrue(sw(&t, .abs, 60) == (250, 500))
+        // SHORT never passes LONG, and both stay inside the slider, at any density and tempo
+        for hits in [0, 1, 3, 7, 16] { for tempo in [30.0, 97, 300] { for pair in [(1, 1), (1, 5000), (0, 5000), (19, 20), (4900, 5000)] { for m in EuclideousGateMode.allCases {
+            var l = lane(hits, 16); let k = EuclideousGateModeKeys.of(.stack), to: EuclideousGateMode = m == .abs ? .rel : .abs
+            l[0].stackGateMode = m; l[0][keyPath: k.pair(m).short] = pair.0; l[0][keyPath: k.pair(m).long] = pair.1
+            let w = l[0].gatePair(.stack, m), c = sw(&l, to, tempo, .stack)
+            XCTAssertEqual(c.short == 0, w.short == 0); XCTAssertLessThanOrEqual(c.short, c.long); XCTAssertTrue((to.lowest...to.highest).contains(c.long))
+            XCTAssertTrue(sw(&l, m, tempo, .stack) == w, "there and back")
+        } } } }
     }
     func testAverageGap() {
         XCTAssertEqual(euclideousLaneAverageGapBeats(lane: 0, lines: lane(4, 16)), 1, accuracy: 1e-9); XCTAssertEqual(euclideousLaneAverageGapBeats(lane: 0, lines: lane(5, 16)), 0.8, accuracy: 1e-9)
@@ -120,7 +153,7 @@ final class GateModesModelTests: XCTestCase {
         l.kitGateMode = .rel; euclideousGateModeApply(&l, part: .kit, long: true, value: 200); euclideousGateModeApply(&l, part: .kit, long: false, value: 0)
         XCTAssertTrue(l.gatePair(.kit, .rel) == (0, 200)); XCTAssertNil(l.kitGateLongMs, "the other mode's pair is untouched")
         let same = l; euclideousGateModeApply(&l, part: .kit, long: true, value: 200); XCTAssertEqual(l, same)
-        euclideousGateModeReset(&l, part: .kit); XCTAssertTrue(l.gatePair(.kit, .rel) == (50, 100))
+        euclideousGateModeReset(&l, part: .kit); XCTAssertTrue(l.gatePair(.kit, .rel) == (0, 100), "drum and kit reset to OFF")
         l.kitGateShortPct = 390; l.kitGateLongPct = -4; XCTAssertTrue(l.gatePair(.kit, .rel) == (5, 5), "an odd stored pair resolves inside the slider")
     }
     func testVelocityOffIsAFlagOfItsOwn() {

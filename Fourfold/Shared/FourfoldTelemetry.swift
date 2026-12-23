@@ -4,6 +4,13 @@
 
 import Foundation
 
+/// The STANDALONE app's own tempo (main thread only; `FourfoldAppModel` keeps it current); nil in a host. Read through `euclideousPageTempo`.
+var fourfoldAppTempo: Double? = nil
+extension KernelDiag {
+    /// The polled diagnostics with the tempo the page works with (`euclideousPageTempo`).
+    func withPageTempo() -> KernelDiag { var d = self; d.tempo = euclideousPageTempo(engine: tempo, app: fourfoldAppTempo, playing: effectivePlaying); return d }
+}
+
 final class FourfoldTelemetry {
     /// ANSWER (2026-11-02): each lane's running cycle (the CYCLE row's phase bar) and the pool it is choosing from (the POOL tab's NOW row) — observed by those leaf views only.
     let answer = AnswerLiveModel()

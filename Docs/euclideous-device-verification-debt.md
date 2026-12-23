@@ -1451,7 +1451,8 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - OFF is easy to reach on purpose and hard to reach by accident.
 - OFF notes at a third of MAX inside a drum fill sound like ghost notes, not weak ones.
 - The ABS | REL switch is easy to hit, reads clearly with neither side lit, and the shorter sliders still work well.
-- New drum lanes at ABS 125 ms suit a GM drum app and a gated sampler (no gap at all is left between ratchet strikes at REL 100%).
+- New drum lanes start with SHORT at OFF: a gate column at the bottom is silent, one row up plays 42 ms and triggers the drum app reliably. ABS | REL while playing: the notes keep about the same length, no jump.
+- New drum lanes at ABS, LONG 125 ms, suit a GM drum app and a gated sampler (no gap at all is left between ratchet strikes at REL 100%).
 ### Held key across STOP, standalone app (2026-12-22)
 - A lane on MIDI IN: hold a chord, press STOP, wait a few seconds, let go, press PLAY: that lane is silent. Again, but keep the chord down through STOP and PLAY: it plays.
 - (HANGING NOTES, 2026-12-22) On the iPad in AUM: lane 1 with only its MIDI chip lit, lane 2 with only KEY; play keys, let go — lane 1's last note stops at its next hit and lane 2 plays on.

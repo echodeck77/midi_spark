@@ -30,9 +30,9 @@ final class FourfoldGateModesUITests: XCTestCase {
         drag(long, 0.5, 1.4); XCTAssertEqual(value(long), "5 percent"); XCTAssertEqual(value(short), "5 percent", "pushed to the lowest value, not OFF")
         // past the track's bottom edge is OFF too
         drag(short, 0.88, 1.3); XCTAssertEqual(value(short), "off")
-        // ABS keeps its own pair; one undo step comes back
+        // ABS converts what REL plays, and OFF stays OFF (Addendum F); one undo step comes back
         mode(app, "Absolute").tap(); Thread.sleep(forTimeInterval: 0.4)
-        XCTAssertTrue(mode(app, "Absolute").isSelected); XCTAssertEqual(value(hittable(app, "Riff short")), "125 milliseconds"); shot("gate-abs")
+        XCTAssertTrue(mode(app, "Absolute").isSelected); XCTAssertEqual(value(hittable(app, "Riff short")), "off"); shot("gate-abs"); let ms = value(hittable(app, "Riff long")); XCTAssertEqual(ms, "35 milliseconds", "5 % of the lane's 667 ms gap at 120 BPM, to the nearest step, before the first PLAY")
         app.buttons["Undo"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.5); XCTAssertTrue(mode(app, "Relative").isSelected)
         // the switch answers a touch over the header (its 44 pt)
         mode(app, "Absolute").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap(); Thread.sleep(forTimeInterval: 0.4); XCTAssertTrue(mode(app, "Absolute").isSelected)
@@ -124,7 +124,7 @@ final class FourfoldGateModesUITests: XCTestCase {
         let app = XCUIApplication.fresh()
         let sw = app.descendants(matching: .any).matching(identifier: "Instrument mode").firstMatch
         need(sw.waitForExistence(timeout: 3) ? sw.descendants(matching: .any).matching(NSPredicate(format: "label == 'Drum'")).firstMatch : app.buttons["Drum"].firstMatch, "the DRUM mode switch").tap()
-        Thread.sleep(forTimeInterval: 1.2); tab(app, "Gate"); shot("drum-gate"); XCTAssertTrue(mode(app, "Absolute").isSelected); XCTAssertEqual(value(hittable(app, "Drum short")), "125 milliseconds")
+        Thread.sleep(forTimeInterval: 1.2); tab(app, "Gate"); shot("drum-gate"); XCTAssertTrue(mode(app, "Absolute").isSelected); XCTAssertEqual(value(hittable(app, "Drum short")), "off"); XCTAssertEqual(value(hittable(app, "Drum long")), "125 milliseconds")
         tab(app, "Velocity"); drag(hittable(app, "Drum minimum"), 0.5, 0.98); bottomRow(app, [1, 4, 6])
         app.buttons["Play"].firstMatch.tap(); Thread.sleep(forTimeInterval: 2.5); shot("drum-strip-off"); app.buttons["Stop"].firstMatch.tap()
     }

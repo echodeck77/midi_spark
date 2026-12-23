@@ -15033,3 +15033,8 @@ Paul: "Land this, into main. I want to upload to TestFlight again as v1.1. I wan
 - **Faded new notes** (Paul, same day): OFF was left on, and the added hits fell on bottom-row columns. Paul agreed that was it; nothing changed. Open question: the other tabs give no reason why a hit is faded.
 - **Proofs:** full suite 3,536 passed, 0 failed; golden and golden-events identical; Release allocation audit 0 over 108 documents; `FourfoldGateModesUITests`, range-drag, stack-budget and undo-audit UI tests
   passed on the iPad Pro 11 (M5) simulator; `testReleaseHasTouchMarksOffAndNoSeq` passed on a RELEASE simulator build (TOUCH MARKS OFF, in reach, switches; no SEQ, no RANDOM FREE | FIXED).
+- **Drum gate default and the ABS | REL switch** (Paul, same day, before the upload; ferry Addendum F). New drum and kit parts: ABS, SHORT OFF, LONG 125 ms (was 125 / 125); the default gate grid is all top row, so a new drum session sounds
+  as before until a column is lowered. ABS | REL now converts the pair (`euclideousGateModeConverted`, `euclideousGateSetMode`), replacing "each mode keeps its own pair". Tests of the old default and the old rule updated with Paul's yes.
+- **Found by the UI test:** the page's tempo was 0 until the engine's first render, so ABS | REL before the first PLAY converted at 1 BPM (5 % became 4 s). The page's poll now goes through `euclideousPageTempo` (playing: the engine's; stopped: the
+  app's own, else the host's last, else 120). It also corrects the first tap on an AS SAVED part before the first PLAY.
+- **Proofs after these two:** full suite 3,538 passed, 0 failed; golden and golden-events identical; allocation audit 0 over 108 documents; gate-modes, touch-marks and range-drag UI tests pass on the iPad Pro 11 (M5) simulator.
