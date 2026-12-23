@@ -15,6 +15,20 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] (found on the way, the same on main before this) Two accessibility audits of the main page fail: `testAuditRiffTabPortrait`/`Landscape` report the RIFF tab's SHIFT, TRANS and HIT and, in landscape, the header's MELODIC | DRUM as clipped text. Look at them on the iPad, then widen them or add them to `FourfoldAuditAllowList`.
 - [ ] Limits: a file carries ONE tempo, the loop's at its start (a tempo that moves inside it is not written) · a host that changes time signature in mid-song counts bars from the change; the engine and the reel count from the song's start.
 
+## ★ APP STORE LISTING 2026-12-23 (branch `feature/app-store-listing`; log in `euclideous-status-log.md`; files in `Design/AppStore/`, tools in `Scripts/appstore/`)
+- [ ] **BUG, confirmed in the engine (in the live version too): HOLD keeps only the last key lifted unless a chord's keys all come up in the same buffer.** `Router.swift` `fillMidiLayer`, `case .hold`, copies the keys still down on every render tick
+  while any is down, so the chord shrinks as the fingers leave. Test run 2026-12-23 (not committed): C–E–G held, one key lifted per 512-sample buffer (11 ms) ⇒ the lane plays G alone; lifted together ⇒ the chord stays; LATCH keeps it either way.
+  The existing HOLD tests only release one note. DECIDE: notes stay once pressed and the first press after all keys are up starts a new chord (the usual arpeggiator HOLD; my pick), or a short grace time so a finger lifted on purpose still drops its note.
+  The store text says "HOLD and LATCH keep your notes going after you let go", and the guide says HOLD "keeps the notes you held".
+- [ ] Paul: the app preview video, from `Design/AppStore/preview.md`. TestFlight build 17 with Settings, CLOCK, TOUCH MARKS on is the recording set-up (SEQ is hidden there); `Scripts/appstore/preview.swift` converts and checks the edit.
+- [ ] Paul: 1.1.0 is set to go live BY ITSELF once Apple approves it (`AFTER_APPROVAL`). Change it on the version page before submitting if you want to pick the day.
+- [ ] Paul: revoke the App Store Connect key used for this once the page is checked.
+- [ ] DECIDE: images 01 and 06 are redrawn without the SCENES tab, and 01 shows lanes 2 and 3 dimmed (true to the app: they play only their stack). Redo them for a later version?
+- [ ] The built-in guide has nothing on SCENES, REVERT, ABS | REL, OFF or the second FILL, and says the factory presets are melodic (13 of the 63 are drum). The listing says "a guide", not "the full guide".
+- [ ] The VELOCITY tab's note readout always spells with sharps ("D♯4") where the STACK grid follows the key ("E♭4" in C minor).
+- [ ] Accessibility labels: none declared, and only Dark Interface clearly qualifies (the release is always dark). VoiceOver: labels and actions are there and the audits pass with an allow-list, but nobody has used it by ear on a device, no
+  audit covers a DRUM session, and Settings holds hidden duplicates. Reduced Motion: probably, needs one look with the setting on. Voice Control, Larger Text, Sufficient Contrast and Differentiate Without Colour: no.
+
 ## ★ HANGING NOTES (2026-12-22; branch `fix/hanging-notes`)
 - [x] R6 (a MIDI IN lane's NEXT note after the keys go up) and R8 (a deferred strike as a DRUM lane turns MELODIC) fixed; `HangingNoteTests`.
 - DECIDE (Paul): ANSWER with BORROW stamps some offs 480 samples before their own on, so those notes ring on (golden `answer-answer-borrow`, `answer-answer-swap-borrow`: on 191999, off 191520). Released behaviour; a fix changes the sound.
