@@ -105,7 +105,7 @@ def like_01():
         l.update(pulses=hits, riffOn=True, riffDir=way, riffStride=stride, riffOctave=octave, notesOn=lit != 0, litNotes=lit or 1,
                  notesOrderChain=[dict(value='UP', hits=8)], notesVoicesChain=[dict(value='1', hits=8)], notesSpreadChain=[dict(value='TOGETHER', hits=8)])
     return d
-def like_03():
+def like_02():
     d = plain(); L = d['euclideousLines']
     for l in L: l.update(riffOn=True, notesOn=False, pulses=5)
     L[1]['riffDir'] = 'REV'; L[2]['riffStride'] = 3; L[3]['riffInvert'] = True
@@ -123,7 +123,7 @@ def like_06():
         l.update(pulses=hits, steps=steps, rate=rate, riffOn=riff, notesOn=not riff, riffDir='FWD', riffInvert=False, riffStride=1)
     L[1].update(notesVoicesChain=[dict(value='ALL', hits=8)], notesSpreadChain=[dict(value='TOGETHER', hits=8)])
     return d
-def like_02():
+def like_03():
     d = plain(); L = d['euclideousLines']
     for l, hits in zip(L, (7, 5, 3, 0)): l.update(pulses=hits, riffOn=True, notesOn=False)
     return d

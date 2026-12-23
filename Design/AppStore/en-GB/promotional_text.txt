@@ -1,1 +1,1 @@
-Shape four rhythms with your fingertips. Drag a lane to set how busy it is and where it falls, then draw one riff for all four, or switch to drums. AUv3 and standalone.
+Draw one melody and four lanes play it, each in its own rhythm, direction and octave. Change the chord and they all follow. Shape any lane by touch, or switch to drums.

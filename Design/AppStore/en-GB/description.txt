@@ -1,20 +1,22 @@
 IMPORTANT: Fourfold Euclidean Sequencer is a MIDI app that does not produce any sound of its own. The AUv3 plug-in requires a host that supports full screen, such as AUM, Loopy Pro or Drambo.
 
-Four Euclidean lanes, played by hand. Drag up or down on a lane to set how dense the rhythm is, left or right to place it. You can go from an empty lane to the pattern you want in one slide, then straight on to the next lane.
+Fourfold is a four-lane MIDI sequencer for iPad, with deep melodic control and rhythms you shape by hand.
 
-Pair it with a synth, drum machine or sampler, as an app or as hardware, to hear it. It runs as an AUv3 MIDI plug-in or as a standalone app.
+All four lanes take their notes from one shared grid, and those notes follow whatever key or chords you feed in. Change the chord and every lane follows, with nothing to reprogram. Each lane has its own Euclidean rhythm: drag up or down to set how many notes it plays, left or right to place them. You can go from an empty lane to the pattern you want in one slide.
 
-LANES
-• Drag for more or fewer hits, slide to move them, pinch to change the number of steps, tap steps on and off
-• Set rate, feel, direction, offset and tilt for each lane
-• Restart lanes by passes, bars or hits, for phrases that drift apart and come back together
+It runs as an AUv3 MIDI plug-in or as a standalone app, and plays your synths, samplers and drum machines: apps directly, and hardware through a host such as AUM.
 
 MELODIC MODE
 • Riff grid: draw a sequence once, and each lane plays it at its own pace, in its own direction and octave
 • Stack grid: tap notes in and out for each lane, as chords or arpeggios locked to that lane's rhythm
 • Riff and stack can go to different MIDI outputs, so one lane can drive two instruments
-• Set a key and scale, paint two chord progressions, or play chords in from a keyboard. Change the chord and all four lanes follow
+• Set a key and scale, paint two chord progressions, or play chords in from a keyboard
 • HOLD and LATCH keep your notes going after you let go
+
+LANES
+• Drag for more or fewer notes, slide to move them, pinch to change the number of steps, tap steps on and off
+• Set rate, feel, direction, offset and tilt for each lane
+• Restart lanes by passes, bars or hits, for phrases that drift apart and come back together
 
 DRUM MODE
 • Four main drums, one per lane: a kick, a snare, a hat and a clap, say
@@ -24,8 +26,7 @@ DRUM MODE
 • Automatic fills on the bars you choose
 
 SCENES
-• Hold one of sixteen slots to capture what's playing, then tap it to bring it back, at once or on the next bar
-• With REVERT on, your edits snap back to the scene every 1, 2, 4 or 8 bars
+• Capture what's playing into one of sixteen slots, then tap it to bring it back, at once or on the next bar
 
 OUTPUTS
 • Four MIDI outputs, A–D, plus one that carries everything

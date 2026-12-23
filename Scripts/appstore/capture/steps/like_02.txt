@@ -1,4 +1,4 @@
 launch --autoplay
 tap label BEGINSWITH 'Riff, '
-wait 3
-burst like_02 4 0.2
+wait 6
+burst like_02 6 0.2

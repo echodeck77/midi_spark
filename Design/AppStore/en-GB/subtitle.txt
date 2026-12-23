@@ -1,1 +1,1 @@
-AUv3 MIDI for melody & drums
+Melodic Generative MIDI AUv3
