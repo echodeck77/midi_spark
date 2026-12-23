@@ -20,13 +20,13 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] Paul: the app preview video, from `Design/AppStore/preview.md`. TestFlight build 18 with Settings, CLOCK, TOUCH MARKS on is the recording set-up (SEQ is hidden there); `Scripts/appstore/preview.swift` converts and checks the edit.
 - [ ] Paul: 1.1.0 is set to go live BY ITSELF once Apple approves it (`AFTER_APPROVAL`). Change it on the version page before submitting if you want to pick the day.
 - [ ] Paul: revoke the App Store Connect key used for this once the page is checked.
-- [ ] Paul's yes for the 1.1.0 page (amendment 3, 2026-12-23: subtitle "Melodic & Drum MIDI AUv3", keywords, description, What's New, ten images). The new promotional text is already live, and build 18 is attached.
+- [x] The 1.1.0 page: text and ten images uploaded and read back 2026-12-23, build 18 attached. **Paul submits it**, after trying HOLD on a real keyboard.
 - [ ] Found checking the text: **the standalone app can't reach hardware by itself.** It publishes five MIDI ports that other apps can listen to (`FourfoldMIDI`: `MIDIReceived` on virtual sources) and never sends to a hardware port, so a synth on USB or Bluetooth needs a host such as AUM
   to pass the notes on. The old store text said "sending to other MIDI apps and devices, including Bluetooth MIDI". DECIDE: a setting that sends the outputs straight to a connected device?
 - [ ] The built-in guide: a draft of the missing sections (SCENES, REVERT, ABS and REL, OFF, the second fill) went to Paul 2026-12-23; nothing goes in the app before his yes. It also needs new pictures (overview, the output tabs, GATE, VELOCITY, FILL). The guide has nothing on them today, and says the factory presets are melodic (13 of the 63 are drum). The listing says "a guide", not "the full guide".
 - [ ] The VELOCITY tab's note readout always spells with sharps ("D♯4") where the STACK grid follows the key ("E♭4" in C minor).
 - [ ] Cosmetic: on the MUTE tab the soft outer ring of the A–D tokens is cut square at its frame (seen at full size in a 13-inch capture; hard to see at normal size).
-- [ ] Accessibility labels: none declared, and only Dark Interface clearly qualifies (the release is always dark). VoiceOver: labels and actions are there and the audits pass with an allow-list, but nobody has used it by ear on a device, no
+- [ ] Accessibility labels: none declared, and only Dark Interface clearly qualifies (the release is always dark). VoiceOver: labels and actions are there and the audits pass with an allow-list, except the two on the RIFF tab (clipped captions, see REEL LOOPS above), but nobody has used it by ear on a device, no
   audit covers a DRUM session, and Settings holds hidden duplicates. Reduced Motion: probably, needs one look with the setting on. Voice Control, Larger Text, Sufficient Contrast and Differentiate Without Colour: no.
 
 ## ★ HANGING NOTES (2026-12-22; branch `fix/hanging-notes`)

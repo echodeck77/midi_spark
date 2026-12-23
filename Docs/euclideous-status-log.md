@@ -15075,3 +15075,15 @@ TestFlight 17 both do it.
   rule). 9 of the first 13 failed with the new line taken out of the Router; the 14th came after. Golden, its event lists and the KEEP golden identical (the harness has no MIDI input, so they show that nothing else moved); allocation audit 0 over 108 documents; full suite 3,553 passed, 0 failed.
 - **Uploaded** 1.1.0 (18) to TestFlight 2026-12-23, from branch `release/1.1.0-18` (build 17's commit, this fix and the build number; the reel loops work already on main was left out so that HOLD is the only new thing in the release). Attached to the 1.1.0 page in place of 17; not submitted.
 - **On main**, rebased over the reel loops work: full suite 3,626 passed, 0 failed; golden and its event lists identical; allocation audit 0 over 109 documents.
+
+## 2026-12-23 — THE APP STORE PAGE FOR 1.1.0 (branch `feature/app-store-listing`; Paul's listing ferry and its three amendments)
+
+The page's text, images and tools are in the repo for the first time: `Design/AppStore/` (the live page as it was in `live-1.0/`, the new text in `en-GB/`, ten images, the video's shot list) and `Scripts/appstore/`. No Swift in the app changed.
+- **Text:** melody and drums in balance (amendment 3; amendment 2 had put melody first). Checked line by line against the 1.1 release build. Three lines were not true and were changed with Paul: the standalone app reaches hardware only through a host (it publishes ports, `FourfoldMIDI`, and never sends to one);
+  mutes and ratchets have their own patterns and only the CCs follow a lane; ALT is a melodic-mode tab. The warning (no sound of its own; a host that supports full screen) opens the description, on Paul's word.
+- **Images:** 01 to 06 are Paul's (his fourth set), used byte for byte and compared with the real screen; 07 to 10 are real captures of the release build on the 13-inch simulator with iPadOS 18.6, which has no resize handle (`Scripts/appstore/capture.sh`).
+- **Tools:** `check-listing.py` (lengths, sizes, no alpha, no price, no SEQ), `listing.rb` (show, save, verify, text, images, promo, attach a build; it cannot submit, release or touch price, availability, privacy or age rating), `capture.sh`, `preview.swift`
+  (converts the video and checks Apple's limits). The key is read from the environment, as in `testflight-upload.sh`; nothing of it is in the repo.
+- **Found on the way:** HOLD dropping notes at the release (fixed, the entry above), and the lines in `Docs/pending-tasks.md` under APP STORE LISTING.
+- **Uploaded** 2026-12-23 with Paul's yes: the subtitle, keywords, description, What's New and ten images on 1.1.0 (build 18), every field and image checksum read back equal to the files; the promotional text on 1.1.0 and on the live 0.3.0, whose
+  other fields and images are unchanged. 1.1.0 is still "Prepare for Submission": Paul submits it, after trying HOLD on a keyboard.

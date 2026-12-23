@@ -66,7 +66,7 @@ def our_images() Dir[File.join(STORE, 'screenshots', '*.png')].sort end
 def show
   versions['data'].each do |v|
     l = loc(v); a = l['attributes']
-    puts "#{v['attributes']['versionString']}  #{state(v)}  release: #{v['attributes']['releaseType']}  language: #{a['locale']}"
+    puts "#{v['attributes']['versionString']}  #{state(v)}  build #{attached(v) || 'none'}  release: #{v['attributes']['releaseType']}  language: #{a['locale']}"
     puts "  subtitle #{info_loc(v)['attributes']['subtitle'].inspect}"
     VERSION_FIELDS.each { |f, k| puts "  #{f.ljust(17)}#{a[k].to_s.size} characters" }
     s = ipad_set(l); puts "  images           #{s ? shots(s).map { |x| x['attributes']['fileName'] }.join(', ') : 'none'}"
