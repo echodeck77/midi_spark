@@ -1,0 +1,40 @@
+IMPORTANT: Fourfold Euclidean Sequencer is a MIIDI app that does not produce any sound of its own. The AUv3 plugin requires a host that supports full screen, such as AUM, Loopy Pro or Drambo.
+
+Fourfold is a four-lane MIDI sequencer for iPad, designed for fingertip control over rhythm, with deep melodic control.
+
+Each lane plays a Euclidean rhythm that you shape by touch. All four lanes take their notes from one shared grid, and those notes follow whatever key or chords you feed in. Change the chord and every lane follows, with nothing to reprogram.
+
+Fourfold makes MIDI, not sound. Pair it with a synth, drum machine or sampler, as an app or as hardware, to hear it.
+
+RHYTHM
+• Drag a lane for more or fewer hits, slide to move them, pinch to change the number of steps, tap steps on and off
+• Set rate, feel, direction, offset and tilt for each lane
+• Restart lanes by passes, bars or hits, for phrases that drift apart and come back together
+
+MELODY AND HARMONY
+• Draw a riff once, and each lane plays it in its own direction, speed and octave
+• Build counter-melodies, harmonies and chords on the STACK grid
+• Set a key and scale, paint two chord progressions, or play chords in from a keyboard
+• HOLD and LATCH keep your notes going after you let go
+
+DRUM MODE
+• Four main drums, one per lane, each with a kit of eight more
+• Kit drums swap in for the main drum, layer on top, or play in the gaps
+• Automatic fills on the bars you choose
+
+SHAPING AND OUTPUTS
+• Velocity, gate, fills and alternating settings for every lane
+• Four MIDI outputs, A–D, plus one that carries everything
+• Mutes, ratchets and four CC slots on every output, driven by the same rhythms
+
+TWO WAYS TO USE IT
+• As an AUv3 MIDI processor in AUM or another compatible host
+• As a standalone app with its own transport, sending to other MIDI apps and devices, including Bluetooth MIDI
+
+Factory presets get you started, and the full guide is built in: tap ? in the header.
+
+Unless you add chance, a pattern plays back the same way every time.
+
+Fourfold has no accounts, no ads and no tracking, and it collects no data.
+
+Requires an iPad with iPadOS 15 or later.
