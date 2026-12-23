@@ -1456,3 +1456,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 ### Held key across STOP, standalone app (2026-12-22)
 - A lane on MIDI IN: hold a chord, press STOP, wait a few seconds, let go, press PLAY: that lane is silent. Again, but keep the chord down through STOP and PLAY: it plays.
 - (HANGING NOTES, 2026-12-22) On the iPad in AUM: lane 1 with only its MIDI chip lit, lane 2 with only KEY; play keys, let go — lane 1's last note stops at its next hit and lane 2 plays on.
+### HOLD at the release (2026-12-23, build 18)
+- On a real keyboard, HOLD on, playing: hold a three-note chord and lift your hand normally, ten times. All three notes keep playing every time. Lift one finger well before the others: that note stops.
+- Play chords legato, one running into the next, then let go: only the last chord is held. The same from a host clip.
+- The same in the standalone app with a USB or Bluetooth keyboard (its notes are dated to the audio buffer, not to the moment).

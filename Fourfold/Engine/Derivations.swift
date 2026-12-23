@@ -422,36 +422,59 @@ final class NotePool {
     private var order = [UInt8](repeating: 0, count: 128)
     private(set) var playedCount = 0
 
+    // THE MOMENT OF RELEASE (Paul 2026-12-23), for HOLD: the sample each note came up on, stamped by the Kernel from the event's own time, so the answer does not depend on the buffer size; and the order in which keys went down
+    // and came up, because the app's own MIDI input dates every event of a buffer alike. A pool fed without times never sets `lastUp`, and HOLD then keeps what it captured while the keys were down.
+    private var upAt = [Int64](repeating: .min, count: 128)     // .min: not come up since it went down
+    private var upVel = [UInt8](repeating: 0, count: 128)       // its velocity when it came up
+    private var edge = 0                                        // counts key edges
+    private var downEdge = [Int](repeating: 0, count: 128)
+    private var upEdge = [Int](repeating: 0, count: 128)
+    var listen: UInt16 = 0xFFFF                                 // LISTEN ON as channel bits: `lastUp` is about these channels only
+    private(set) var lastUp = -1                                // the note that came up last and left nothing down; −1 while a key is down, and once HOLD has read it
+    @inline(__always) private func hears(_ n: Int) -> Bool { listen & (UInt16(1) << UInt16(chan[n] & 15)) != 0 }
+
     func reset() {
-        for i in 0..<128 { vel[i] = 0; chan[i] = 0; cbl[i] = 0 }
+        for i in 0..<128 { vel[i] = 0; chan[i] = 0; cbl[i] = 0; upAt[i] = .min }
         count = 0
         playedCount = 0
+        lastUp = -1
     }
 
 
-    func noteOn(_ note: UInt8, velocity: UInt8, channel: UInt8, cable: UInt8 = 0) {
+    func noteOn(_ note: UInt8, velocity: UInt8, channel: UInt8, cable: UInt8 = 0, at sample: Int64 = .min) {
         let n = Int(note)
         if velocity > 0 {
             if vel[n] == 0 {
                 count += 1
                 if playedCount < 128 { order[playedCount] = note; playedCount += 1 }
+                edge += 1; downEdge[n] = edge; upAt[n] = .min
             }
             vel[n] = velocity
             chan[n] = channel
             cbl[n] = cable
+            if hears(n) { lastUp = -1 }
         } else {
-            noteOff(note)
+            noteOff(note, at: sample)
         }
     }
 
-    func noteOff(_ note: UInt8) {
-        let n = Int(note)
-        if vel[n] != 0 {
-            count -= 1
-            removeFromOrder(note)
-        }
+    func noteOff(_ note: UInt8, at sample: Int64 = .min) {
+        let n = Int(note), v = vel[n]
         vel[n] = 0
+        guard v != 0 else { return }
+        count -= 1
+        removeFromOrder(note)
+        edge += 1; upEdge[n] = edge; upAt[n] = sample; upVel[n] = v
+        guard sample != .min, hears(n) else { return }
+        for k in 0..<128 where vel[k] != 0 && hears(k) { return }
+        lastUp = n
     }
+
+    /// Every held note comes up now (a source's all-notes-off): the held set empties as `reset()` empties it, but HOLD still learns when.
+    func releaseAll(at sample: Int64) { for n in 0..<128 where vel[n] != 0 { noteOff(UInt8(n), at: sample) } }
+
+    /// Forget the last release: what came up before PLAY, or while HOLD was off, is not HOLD's to keep.
+    func forgetRelease() { lastUp = -1 }
 
     private func removeFromOrder(_ note: UInt8) {
         var i = 0
@@ -642,6 +665,20 @@ final class NotePool {
             if note >= noteLo && note <= noteHi && src.matchesMask(note, chanMask, cableMask) {
                 noteOn(note, velocity: src.vel[Int(note)], channel: src.chan[Int(note)], cable: src.cbl[Int(note)])
             }
+        }
+        rebuildSorted()
+    }
+    /// HOLD when the last key has come up (Paul 2026-12-23): freeze the chord the hand let go of — that key, plus every note that came up less than `grace` samples before it and was down at the same time as it. So fingers that lift a few
+    /// ms apart keep the whole chord, while a note let go earlier, or a chord the last one replaced, stays dropped. Reads the release once (`live.lastUp`); does nothing when there is none. Allocation-free; render thread.
+    func captureReleased(from live: NotePool, grace: Double) {
+        let last = live.lastUp
+        guard last >= 0 else { return }
+        live.lastUp = -1
+        reset()
+        for n in 0..<128 where live.upAt[n] != .min && live.hears(n) {
+            let earlier = Double(live.upAt[last] - live.upAt[n])
+            guard n == last || (live.upEdge[n] > live.downEdge[last] && earlier >= 0 && earlier < grace) else { continue }   // `<`: exactly the grace counts as over, as in `euclideousMidiPlaying`
+            noteOn(UInt8(n), velocity: live.upVel[n], channel: live.chan[n], cable: live.cbl[n])
         }
         rebuildSorted()
     }

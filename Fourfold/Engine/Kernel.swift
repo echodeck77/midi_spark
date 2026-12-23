@@ -241,6 +241,7 @@ final class Kernel {
     // ARC, so the only residual race is a benign torn value (a stale meter byte). Mirrors the Router's flat feeds.
 
     private let pool = NotePool()       // the source (§2.5), fed by incoming MIDI
+    private var windowFirstSample: Int64 = 0, windowLastSample: Int64 = 0   // this render window, for dating its notes
     private(set) var euclideousMidiNoteOnCount: UInt32 = 0   // HEADER STATUS §1.2b: monotonic MIDI-IN note-on edges (render thread writes, main thread reads — a stale/torn read only delays the lamp by a poll, harmless)
     private let router = Router()       // grid → emission (§2/§7)
 
@@ -415,6 +416,10 @@ final class Kernel {
         }
 
         // ---- event list: MIDI + parameter events ----
+        // HOLD AT THE RELEASE (2026-12-23): each note is dated by its own event, inside this window — an event sent "immediately" carries a sentinel far in the past and counts as the window's first sample.
+        windowFirstSample = Int64(sampleTimeNow); windowLastSample = windowFirstSample + Int64(max(1, frameCount)) - 1
+        let euProcs = box.cells[Snap.euclideousRow].procs
+        pool.listen = euProcs.isEmpty ? 0xFFFF : euProcs[0].globalSrcChanMask
         var ev = events
         while let e = ev {
             // Read each event as the one struct it is, NOT through `e.pointee.<member>`: AURenderEvent is a union, and Swift copies the WHOLE union (296 bytes) to read any member — more than the host allocated for a 24-byte MIDI event, so
@@ -731,11 +736,12 @@ final class Kernel {
         let status = bytes[0] & 0xF0
         let isNote = (status == 0x90 || status == 0x80)
         let channel = bytes[0] & 0x0F
+        let at = min(max(sampleTime, windowFirstSample), windowLastSample)
         if status == 0x90, length >= 3 {
             if bytes[2] > 0 { euclideousMidiNoteOnCount &+= 1 }   // HEADER STATUS §1.2b: a real note-on (vel 0 = note-off); output unchanged
-            pool.noteOn(bytes[1], velocity: bytes[2], channel: channel, cable: UInt8(clamping: cable))
+            pool.noteOn(bytes[1], velocity: bytes[2], channel: channel, cable: UInt8(clamping: cable), at: at)
         } else if status == 0x80, length >= 3 {
-            pool.noteOff(bytes[1])
+            pool.noteOff(bytes[1], at: at)
         }
         if !isNote {
             diag.ccCount &+= 1
@@ -755,7 +761,7 @@ final class Kernel {
                 // Default ON (ignore); real note-offs still release notes, host/transport panic still flushes stuck notes.
                 // (The HOLD door no longer needs a "boundary" signal from this flood — it MIRRORS the live chord; see
                 // updateLatchedPools' HOLD branch.)
-                if (bytes[1] == 120 || bytes[1] == 123) && !ignoreAllNotesOff { pool.reset() }
+                if (bytes[1] == 120 || bytes[1] == 123) && !ignoreAllNotesOff { pool.releaseAll(at: at) }
             }
         }
         // CONTROLLER ROUTING (v1): CC · PB · AT · PC forward to each door's CONTROLLERS emitters (union), RE-STAMPED to
