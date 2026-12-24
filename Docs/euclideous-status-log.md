@@ -15272,3 +15272,15 @@ which fails with the fix taken out, and `testThePageTellsOutWhichDocumentItShows
 muted lane came back with the old session's riff alone. Also pass: the OCT drag as one undo step (now on POOL), the 500-wide window, the panel's tabs, the lane strip's pictures and the stack budget. The tests of MIX's panel skip while it has no tab. Pictures looked at in both modes.
 **Not proven.** In AUM: the two hidden-page checks in the device-debt list. (`testTheCCTrace` stops where it would on main: it asks for "Emitter A", which the CC tab hasn't had since 2026-11-13.)
 **Why the simulators froze that afternoon.** From 14:40:52 macOS had a password box open: a debugger asking to attach to another program. While it waited, simulators stopped answering soon after booting, with only Apple's own apps open too. They worked again as soon as Paul closed it.
+
+## 2026-12-24 — OUT GRID is on main (**not shipped**: no version change and no build)
+
+Paul: "Don't worry about saved solos. Merge to main, please."
+- **On top of the reel page,** which landed while the branch was being tested, so everything below was run again on the two together. Rebased onto `237bc087`; the tree is the one git's own merge of the two gives, apart from the two files that clashed (this log and `Scripts/fourfold-harness/run.sh`, both sides kept). The entries above name the
+  branch's own commits, still on `origin/feature/out-grid`: `410b3b4b` is `b2223d71` on main, `0e0c891b` is `d19bc66e`, `06893c7d` is `81a6c493`. Work begun on one of the old ones moves over with `git rebase --onto origin/main <that commit>`.
+- **Saved solos stay as they are.** A part solo latched with MIX's S buttons still acts in a saved session, OUT dims what it silences, and nothing in the app clears it except loading something else. Release builds have been like that since 2026-12-09.
+
+**Proven,** on `81a6c493` (only these records came after it). Full suite 3,781 passed, 0 failed, 5 skipped (the same five), the 718 as-saved pins in it. Golden hashes (139 lines) and event lists (132 files) identical to the checked-in ones. `--alloc` Release: 112 documents, all played, 0 allocations. The Release app builds for iPad.
+iPad Air 11 (M2) simulator, iPadOS 17.5: OUT's nine UI tests, the panel's tabs, the stack budget with the reel in it (319 KB of 600) and four of the reel's five.
+**One reel test fails there, and it is the reel's own.** The top of a keep's button switches output D's export on iPadOS 17.5. The same taps give the same answers with RATCH in OUT's place, and this branch doesn't touch the reel's page. In `Docs/pending-tasks.md` under REEL PAGE.
+**Not proven.** What the OUT lines of the device-debt list ask for. Paul's iPad has main as it was before this (`237bc087`, installed 19:39 with the reel page): no OUT tab on it.

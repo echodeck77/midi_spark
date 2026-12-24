@@ -1493,7 +1493,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - Play chords legato, one running into the next, then let go: only the last chord is held. The same from a host clip.
 - The same in the standalone app with a USB or Bluetooth keyboard (its notes are dated to the audio buffer, not to the moment).
 
-### OUT tab (2026-12-24; branch `feature/out-grid`, not on main)
+### OUT tab (2026-12-24; on main, in no build yet)
 - 38-wide buttons are easy to hit while playing, and a stray tap is rare.
 - (Paul on the calm cells and the quicker answer, build `410b3b4b`, 2026-12-24: "Much better, thanks.") The four output tokens still light with their notes: too much, or right?
 - The bars are in time with the sound at a fast tempo.

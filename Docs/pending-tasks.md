@@ -6,14 +6,15 @@ AND add its commit line to CLAUDE.md status. Terse by design — detail lives in
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
 
-## ★ OUT GRID (2026-12-24; branch `feature/out-grid`, pushed, **not merged and not shipped: waiting for Paul's word**; ferry `Docs/ferry-out-grid.md`; findings `Docs/out-grid-findings.md`; log of the same day)
+## ★ OUT GRID (2026-12-24; **on main since that evening, on Paul's word; not shipped**; ferry `Docs/ferry-out-grid.md`; findings `Docs/out-grid-findings.md`; log of the same day)
 - [x] (Paul, 2026-12-24, after trying it) Cells that stand still, bars that match the sound, an answer under the finger. Log of the same day; what it replaced in the ferry is at the end of the findings.
 - [x] (Paul, 2026-12-24) No MIX tab in either mode, no ALT tab in DRUM: every build now, as release builds since 2026-12-09.
-- [ ] Paul: merge it, or send changes first? Before that, a small adversarial review: OUT's live state (the page hidden or reopened, another session, scenes landing, undo), the pad under several fingers, and what the hidden tabs leave
-  behind in saved sessions. My own check found two faults the green suite had missed (log of the same day). Offered; not yet answered.
+- [x] (Paul, 2026-12-24: "Merge to main, please") On main.
+- [ ] Before the build that ships it, a small adversarial review: OUT's live state (the page hidden or reopened, another session, scenes landing, undo), the pad under several fingers, and what the hidden tabs leave behind in saved
+  sessions. My own check found two faults the green suite had missed (log of the same day). Offered; not yet answered.
 - [x] (2026-12-24, evening) The UI tests that had waited for the simulators have run and pass (log of the same day). One is stale, as on main: `FourfoldScreenshotTests.testTheCCTrace` asks for "Emitter A", which the CC tab hasn't had since 2026-11-13.
-- [ ] DECIDE (Paul): a part solo left on with MIX's S buttons in a saved session can't be cleared any more except by loading something else: OUT dims those parts and has no control for it. Release builds have been like that since
-  2026-12-09. Drop such a solo on load, or let a tap in OUT clear it? (The first would change how a saved session sounds.) The parts' VEL levels are out of reach in the app too; hosts still have them as Riff and Stack Velocity.
+- [x] (Paul, 2026-12-24: "Don't worry about saved solos") A part solo left on with MIX's S buttons in a saved session stays as it is: it still acts, OUT dims the parts it silences, and nothing in the app clears it except loading something
+  else. Release builds have been like that since 2026-12-09. The parts' VEL levels are out of reach in the app too; hosts still have them as Riff and Stack Velocity.
 - [ ] MIX's seeded undo fuzz (`FourfoldUndoAuditTests.runMixFuzz`) skips while the tab is hidden. OUT's taps have undo tests of their own but no fuzz.
 - [ ] Before the build that ships it: the built-in guide still describes MUTE (`Docs/manual/fourfold-guide/index.html`:195–199, 465–467, 805–807; picture `img/out-mute.jpg`), and so do the store description ("A mute grid …"),
   the review notes ("In the panel with MUTE, RATCH and CC") and any store picture that shows the tab. Out of the ferry's scope.
@@ -46,7 +47,9 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] Limits: a file carries ONE tempo, the loop's at its start (a tempo that moves inside it is not written) · a host that changes time signature in mid-song counts bars from the change; the engine and the reel count from the song's start.
 
 ### REEL PAGE (ferry `Docs/ferry-reel-page.md`, 2026-12-24; on main the same day; findings `Docs/reel-page-findings.md`)
-- [x] Landed 2026-12-24 on Paul's word. (`feature/out-grid` still waits: tried that day, the two clash only in the status log and in `Scripts/fourfold-harness/run.sh`, `SIM=` here beside the `--seq` switch there: keep both.)
+- [x] Landed 2026-12-24 on Paul's word. (`feature/out-grid` followed the same evening; the two clashed where expected, the status log and `Scripts/fourfold-harness/run.sh`, and both sides are kept.)
+- [ ] (Found landing OUT GRID; the reel's own, the same with RATCH in OUT's place) On iPadOS 17.5 the top of a keep's button belongs to output D's export toggle above it (measured with D silent, so its row thin): taps 0.25 to 12 pt below the button's upper edge switched D's export and left the loop alone, from 22 pt down they
+  loaded the keep. The toggle's frame ends 2 pt above the button, so it takes touches well outside itself there. `FourfoldTapTests.testTheReelsLoopIsPickedResizedNudgedScrubbedAndExported` taps that edge and fails on the iPad Air 11 (M2) simulator; it passes on the iPad (A16) one (the reel's log).
 - [ ] DECIDE (Paul): the count is on the status tile only, as the ferry asks. If it is too small to play by, the big number over the rolls can come back beside it.
 - [ ] DECIDE (Paul): in the standalone app a session begun since the window was left opens at its own start, not at the old window. Right?
 - [ ] (choice made) Dragging the strip keeps to whole loops on the first loop's grid (Paul, 2026-12-23); a tap centres the window on whole bars, as the ferry says.
