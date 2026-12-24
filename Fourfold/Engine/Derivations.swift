@@ -16483,3 +16483,81 @@ func euclideousFillPoolScrubNote(_ lines: [EuclidLine], lane: Int, row: Int, sta
 func euclideousFillSourceAccent(_ line: EuclidLine, source: EuclideousFillSource) -> Int {
     max(1, min(127, source == .drum ? line.drumVelAccentResolved : line.kitVelAccentResolved))
 }
+
+// MARK: - OUT GRID (Docs/ferry-out-grid.md, 2026-12-24) §7 — the pure layer of the lower-right panel's OUT tab. Its note model, looks and words are in `OutGrid.swift`.
+
+/// A lane's two PLAY flags as the document stores them (nil = never touched, which plays): RIFF or DRUM, then STACK or KIT.
+struct LanePlayFlags: Equatable {
+    var first: Bool?, second: Bool?
+    static let bothOff = LanePlayFlags(first: false, second: false), bothOn = LanePlayFlags(first: true, second: true)
+}
+/// §4.3 / §7.1 — a tap on a lane's header. A lane that plays goes quiet (both flags off) and its flags are remembered as they were stored, so the next tap puts back exactly what was there. With nothing remembered, both go on.
+func laneMuteTap(_ flags: LanePlayFlags, remembered: LanePlayFlags?) -> (flags: LanePlayFlags, remembered: LanePlayFlags?) {
+    flags == .bothOff ? (remembered ?? .bothOn, nil) : (.bothOff, flags)
+}
+
+/// §3.4 — the light's times (seconds) and the level it settles to.
+enum OutLight { static let rise = 0.05, settleTau = 0.15, settled = 0.72, fade = 0.22 }
+/// §3.4 / §7.2 — a note's light, 0–1, `age` seconds after its note-on, held for `gate` seconds: up over 50 ms, down to 72 % while it is held (time constant 150 ms), and out over 220 ms after its note-off. A note shorter than
+/// the rise goes on rising while it fades, so the shortest gate still shows.
+func outLight(age: Double, gate: Double) -> Double {
+    guard age > 0 else { return 0 }
+    let held = min(age, max(gate, OutLight.rise))                                    // the level stops settling at the note-off
+    let level = held <= OutLight.rise ? 1 : OutLight.settled + (1 - OutLight.settled) * exp(-(held - OutLight.rise) / OutLight.settleTau)
+    let fade = age <= gate ? 1 : max(0, 1 - (age - max(0, gate)) / OutLight.fade)
+    return min(1, min(1, age / OutLight.rise) * level * fade)
+}
+/// §2.8 / §7.2 — the gate line's length: the gate on a log scale from 10 ms to 5 s over `width`, never under 2.
+func outGateLineLength(ms: Double, width: CGFloat) -> CGFloat {
+    let f = log(max(10, min(5000, ms)) / 10) / log(500)
+    return max(2, width * CGFloat(f))
+}
+
+/// §1 / §7.3 — every frame of the OUT grid. Rows are outputs A–D (0…3), columns lanes 1–4 (0…3); a cell is two buttons, the riff or drum (`second` false) and the stack or kit. Frames are in the grid's own points, `origin` is the
+/// grid's place in its panel. Plain numbers: nothing here allocates.
+struct OutGridFrames: Equatable {
+    static let headerH: CGFloat = 28, gap: CGFloat = 4, leadW: CGFloat = 36, pairGap: CGFloat = 2.5
+    static let slotInset: CGFloat = 5, slotTop: CGFloat = 4.5, slotPitch: CGFloat = 4.5, slotH: CGFloat = 3.75, drumH: CGFloat = 33.5
+    static let lip: CGFloat = 2.5, lineH: CGFloat = 2, lineAboveLip: CGFloat = 1.5
+    static let token: CGFloat = 28, stripH: CGFloat = 3, stripGap: CGFloat = 4, clearH: CGFloat = 20
+    static let minButton = CGSize(width: 32, height: 44)
+
+    let origin: CGPoint, size: CGSize
+    let columnW: CGFloat, buttonW: CGFloat, rowH: CGFloat
+
+    func columnX(_ lane: Int) -> CGFloat { Self.leadW + Self.gap + CGFloat(lane) * (columnW + Self.gap) }
+    func rowY(_ output: Int) -> CGFloat { Self.headerH + Self.gap + CGFloat(output) * (rowH + Self.gap) }
+    func header(lane: Int) -> CGRect { CGRect(x: columnX(lane), y: 0, width: columnW, height: Self.headerH) }
+    func tile(output: Int) -> CGRect { CGRect(x: 0, y: rowY(output), width: Self.leadW, height: rowH) }
+    func button(output: Int, lane: Int, second: Bool) -> CGRect { CGRect(x: columnX(lane) + (second ? buttonW + Self.pairGap : 0), y: rowY(output), width: buttonW, height: rowH) }
+
+    // inside a button `b`
+    var slotW: CGFloat { max(0, buttonW - 2 * Self.slotInset) }
+    /// §2.5: rank 8 at the top.
+    func slot(rank: Int, in b: CGRect) -> CGRect { CGRect(x: b.minX + Self.slotInset, y: b.minY + Self.slotTop + CGFloat(8 - rank) * Self.slotPitch, width: slotW, height: Self.slotH) }
+    /// §2.6: the main drum's one recess, in the slots' place.
+    func drumSlot(in b: CGRect) -> CGRect { CGRect(x: b.minX + Self.slotInset, y: b.minY + Self.slotTop, width: slotW, height: Self.drumH) }
+    /// §2.8: the gate line, `length` long, 1.5 above the lip and leading-aligned with the slots.
+    func gateLine(in b: CGRect, length: CGFloat) -> CGRect { CGRect(x: b.minX + Self.slotInset, y: b.maxY - Self.lip - Self.lineAboveLip - Self.lineH, width: min(slotW, length), height: Self.lineH) }
+    /// §2.7: the room between the slots and the gate line; the label is centred in it.
+    func label(in b: CGRect) -> CGRect { let top = slot(rank: 1, in: b).maxY, bottom = gateLine(in: b, length: 0).minY; return CGRect(x: b.minX, y: top, width: b.width, height: max(0, bottom - top)) }
+
+    // inside an output's tile
+    /// §1.4, §5.2: the token centred, or moved up so that it and the painted strip under it are centred as a pair.
+    func token(output: Int, painted: Bool) -> CGRect {
+        let t = tile(output: output), h = Self.token + (painted ? Self.stripGap + Self.stripH : 0)
+        return CGRect(x: t.midX - Self.token / 2, y: t.midY - h / 2, width: Self.token, height: Self.token)
+    }
+    /// §5.2: the painted cells' strip, 16 segments across 28.
+    func strip(output: Int) -> CGRect { let k = token(output: output, painted: true); return CGRect(x: k.minX, y: k.maxY + Self.stripGap, width: Self.token, height: Self.stripH) }
+    /// §5.3: the bottom 20 of the tile, which clears the painted cells. On a tall row the strip starts above it, and the zone grows just enough to hold the strip.
+    func clearZone(output: Int) -> CGRect { let t = tile(output: output), y = min(t.maxY - Self.clearH, strip(output: output).minY - 3.5); return CGRect(x: t.minX, y: y, width: t.width, height: t.maxY - y) }
+}
+/// §1.1, §1.6 — the grid in a panel of `panel` points: inside its 8 pt padding, below its tab strip (20 and a gap of 4), or filling it when the strip isn't there (Compact, whose strip is the page's own).
+func outGridFrames(panel: CGSize, tabRow: Bool = true) -> OutGridFrames {
+    let pad: CGFloat = 8, strip: CGFloat = tabRow ? 24 : 0
+    let size = CGSize(width: max(0, panel.width - 2 * pad), height: max(0, panel.height - 2 * pad - strip))
+    let column = max(0, (size.width - OutGridFrames.leadW - 4 * OutGridFrames.gap) / 4)
+    return OutGridFrames(origin: CGPoint(x: pad, y: pad + strip), size: size, columnW: column, buttonW: max(0, (column - OutGridFrames.pairGap) / 2),
+                         rowH: max(0, (size.height - OutGridFrames.headerH - 4 * OutGridFrames.gap) / 4))
+}
