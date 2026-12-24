@@ -1464,12 +1464,17 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 ### Held key across STOP, standalone app (2026-12-22)
 - A lane on MIDI IN: hold a chord, press STOP, wait a few seconds, let go, press PLAY: that lane is silent. Again, but keep the chord down through STOP and PLAY: it plays.
 - (HANGING NOTES, 2026-12-22) On the iPad in AUM: lane 1 with only its MIDI chip lit, lane 2 with only KEY; play keys, let go — lane 1's last note stops at its next hit and lane 2 plays on.
-### Reel loops (2026-12-23; Debug build, `Docs/reel-loops.md`)
-- Open the reel while playing: the live loop draws itself and, at its end, comes round with no click, gap or doubled downbeat; the pill turns to TAPE.
+### Reel loops (2026-12-23, amended 2026-12-24; Debug build, `Docs/reel-loops.md`)
+- Open the reel while playing: the live music goes on, the count runs down on the beat, and bars 1–8 start on the bar line with no click, gap or doubled downbeat.
+- While a loop plays the strip does not grow. Close the reel, play on, open it again: what you played live is there, and nothing of the loop.
+- The rolls: the music before and after the loop helps, and the loop still reads as the main thing, in bright light too. On the session's first loop the left side is empty.
 - Drag along the strip: the loop follows the finger in whole loops, the groove holds, pads come in at once, and it does not feel jumpy. The same with ‹ ›, −1 +1, /2 and ×2 while it plays.
 - STOP and PLAY while a loop plays: it starts from its top. Close the reel: the live session is there, a long pad or drone included.
+- With a CC slot moving a filter: loop the start of the session, close the reel: the filter is where live has it.
 - Export MASTER + A + B, drop the files into a DAW: same length, line up on the bar, every note ends, the first beat is there. Again with a drum lane at NUDGE −20 ms.
-- Stop in mid-bar a few times, play on, open the reel: loops start on the downbeat.
+- Stop in mid-bar a few times, play on, open the reel: every bar line is on a downbeat.
+- In AUM, close the plug-in's window with a loop playing: the loop plays on. Open it: the reel is still there.
+- The standalone app, opened again after some playing: PLAY, then the reel: the strip is about this session only, from bar 1.
 - With VoiceOver on, swipe through the reel: only the reel and the app's transport bar are read, never the page underneath. Close it: the page is back.
 - The rolls read well at four outputs in portrait and landscape and in AUM's small window; the export toggles do not look like mutes; the strip is still usable after an hour of play.
 

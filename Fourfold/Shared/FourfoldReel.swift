@@ -223,6 +223,7 @@ struct FourfoldReelBrowser: View {
 
     @StateObject private var s = ReelPageState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.fourfoldViewAppeared) private var onScreen       // false while the host hides the window or the app is away: draw nothing (the loop plays on: closing a plug-in's window does not change its sound)
 
     private typealias M = ReelPageMetrics
 
@@ -316,7 +317,7 @@ struct FourfoldReelBrowser: View {
     private func line(_ L: ReelPageLayout) -> AnyView {
         let r = CGRect(x: L.plotX, y: L.lanes[0].minY, width: L.plotW, height: L.lanes[L.lanes.count - 1].maxY - L.lanes[0].minY)
         return placed(
-            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !playing)) { t in
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !playing || !onScreen)) { t in
                 ReelLinePicture(rolls: s.rolls, around: s.around, lanes: L.lanes, quiet: L.quiet, span: s.page.span, now: s.now(t.date, playing: playing, tempo: tempo))
             }
             .frame(width: r.width, height: r.height).allowsHitTesting(false).accessibilityHidden(true), r)
@@ -411,7 +412,7 @@ struct FourfoldReelBrowser: View {
     private var emptyState: AnyView {
         AnyView(VStack(spacing: 12) {
             Image(systemName: "recordingtape").font(.system(size: 36, weight: .light)).foregroundColor(ReelInk.key)
-            Text(reelEmptyLabel(waitingFor: s.page.waitsFor)).font(.system(size: 15, weight: .semibold)).foregroundColor(ReelInk.label)
+            Text(reelEmptyLabel(waitingFor: s.page.waitsFor)).font(.system(size: 15, weight: .semibold)).foregroundColor(ReelInk.label).multilineTextAlignment(.center).padding(.horizontal, M.margin)
             button("CLOSE", w: 100, a11y: "Close the reel", onClose).padding(.top, 6)
         }.frame(width: size.width, height: size.height))
     }

@@ -9,10 +9,13 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 ## ★ REEL LOOPS (2026-12-23; branch `feature/reel-loop-export`; spec `Docs/reel-loops.md`; Debug builds only)
 - [x] The loop page, five export toggles, bar-aligned tape, one content function, the new player. Closes most of the 2026-10-24 usability review and the open slices of phases 2–4 (each marked below).
 - [ ] DECIDE (Paul), after trying it on the iPad: turn the reel on in release builds (`euclideousReelVisible`)?
-- [ ] DECIDE (Paul): a "new session" button. In the standalone app the tape carries on across launches, so the strip covers all of them and gets hard to scrub. Nothing marks where one launch ends and the next begins.
+- [x] (Paul, 2026-12-24, amendment 1) The tape stands still while a loop plays; it opens on the session's first loop, counted in; the rolls show what is around the loop; no LIVE | TAPE button.
+- [x] (2026-12-24, my reading of "the beginning of the session") A session is one sitting: from the first PLAY after the app was opened or the plug-in loaded. The strip and the bar numbers are about that one.
+- [ ] DECIDE (Paul): a way back to earlier sessions in the standalone app. They are still on the tape, but once something new is played only a keep reaches them. And a "new session" button, for a plug-in that has been loaded for hours?
 - [ ] Keeps live in the document: loading a preset replaces them, and in a host they come back without their tape (REEL-13). Store them with the tape.
 - [ ] The 64-pass ring in `ReelDeck` (8 MB of the extension's memory, written on the render thread) serves only the golden corpus and tests: retire it.
 - [ ] (found on the way, the same on main before this) Two accessibility audits of the main page fail: `testAuditRiffTabPortrait`/`Landscape` report the RIFF tab's SHIFT, TRANS and HIT and, in landscape, the header's MELODIC | DRUM as clipped text. Look at them on the iPad, then widen them or add them to `FourfoldAuditAllowList`.
+- [ ] An adversarial review of the new code before it goes into a release build (asked by Paul, 2026-12-23; the recorder and the wire run in release builds too). Offered; not yet answered.
 - [ ] Limits: a file carries ONE tempo, the loop's at its start (a tempo that moves inside it is not written) · a host that changes time signature in mid-song counts bars from the change; the engine and the reel count from the song's start.
 
 ## ★ APP STORE LISTING 2026-12-23 (branch `feature/app-store-listing`; log in `euclideous-status-log.md`; files in `Design/AppStore/`, tools in `Scripts/appstore/`)

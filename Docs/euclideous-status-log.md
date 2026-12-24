@@ -15141,3 +15141,19 @@ Four faults behind the first, one behind the second.
 iPad Pro 11 (M5) simulator, iPadOS 26.5: `FourfoldHeldCellUITests` (3), `FourfoldChordGridUITests`, the two "goes dark" tests, `FourfoldFillTwoUITests`, the stack budget (314 KB of 600). `FourfoldTapTests`: the same 24 stale failures as on main, name by name.
 iPad Air 11 (M2), iPadOS 17.5: taps, the held STACK cell and eight of the nine other holds; "Kit 1 up" can't be judged there (`Docs/pending-tasks.md`).
 **Not proven.** Whether a finger lost in AUM is what Paul met: the simulator can only show the app being left and the page being hidden. What the new order sounds like. Both are in the device-debt list.
+
+## 2026-12-24 — REEL LOOPS, amendment 1: from the beginning of the session, counted in (Debug builds only; branch `feature/reel-loops-2`; spec `Docs/reel-loops.md`)
+
+Paul, after trying it on his iPad: "It seems to keep writing so the timeline keeps expanding. For the view, I think it would make sense to show some of the leading and trailing timeline, outside of the focus. The live and playback button […] I don't see the point. I believe it would make more sense to the user
+to load from the beginning of the session, maybe with a countdown from live to playback."
+- **The tape stands still while a loop plays.** It went on recording the live engine underneath, so the session filled with music nobody had heard. Now the tape holds what the live engine was heard to play and nothing else: one rule (`ReelHearing`), set by the loop player, for what `ReelWire` sends and what
+  `TapeRecorder` files. A loop takes over on a bar line and the run ends there; when live comes back a new run starts at the same place in the tape's next bar, with the keys the engine holds and its controllers stated. (Paul had asked for the same on 2026-08-19; REEL-2, 2026-10-25, had undone it.)
+- **It opens on the session's first loop, counted in** (`reelTakeover`: the first bar line a whole bar away). Live is heard until then, the beats count down over the rolls, and the loop starts from its top. Replaces REEL V3's "the live loop comes round at its end", and with it the LIVE | TAPE button: an open reel
+  plays the loop, closing it is live. A session shorter than the loop opens on a half, a quarter … of it, so there is no silent tail; opened on an empty session the page lets a loop's length be played first.
+- **The rolls show what is around the loop:** a quarter of its length on either side, dim, the loop between two bright edges in the middle (`ReelView`).
+- **Sessions** (my reading of "the beginning of the session"): in AUM the tape starts empty each time the plug-in loads, but the app's goes on across launches, and "the beginning" would have been weeks back. The first run after a launch is marked on the tape now; the strip and the bar numbers are about that sitting.
+- **Found on the way:** coming back to live left the synth's controllers where the loop had put them. The engine sends a controller only when it changes, so a filter could stay shut for good. The wire knows both sides now and restates those that differ, a stop and a reset included. Two smaller ones, never seen by
+  a user: a keep on the first loop of a session that began in mid-bar was filed under the session before, and the page could, for an instant, see the tape get shorter and start over.
+- **Simpler for it:** the page has no live mode, no re-seating at PLAY, no notes "still ringing" and no cache of the stretch before a loop.
+- **The page draws nothing while its window is hidden** (AUM closing the plug-in's window), like the other animated views. The loop plays on.
+- **Proofs:** PROOFS_HERE

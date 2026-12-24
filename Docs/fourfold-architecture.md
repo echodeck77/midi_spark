@@ -193,8 +193,11 @@ Detail and history: the archive and the status log.
   Bump the file magic if a recorded field's meaning changes. Run `--alloc` after touching it. A run of the
   transport lies on the tape at its host position plus whole BARS, so bar lines match (`TapeRecorder.placeRun`).
 - **The reel** (spec `Docs/reel-loops.md`; Debug builds only): `SessionTape.loopContent` is the ONE answer to
-  what is in a loop (rolls, playback and MIDI files all read it); `ReelLooper` plays it; `ReelWire`, the last
-  stop before the host, knows which keys the host has down; `ReelPageModel` decides what the page asks for.
+  what is in a loop (rolls, playback and MIDI files all read it); `ReelLooper` counts it in and plays it;
+  `ReelWire`, the last stop before the host, knows which keys the host has down and where its controllers stand;
+  `ReelHearing` is the ONE rule for how much of the live engine is heard: the wire sends by it and `TapeRecorder`
+  records by it, so the tape stands still under a loop; `reelTakeover` says where a loop takes over;
+  `ReelPageModel` decides what the page asks for.
   Proofs: `ReelLoopTests`, `ReelLoopContentTests`, `ReelLooperTests`, `ReelLoopHostTests` (through a real Kernel).
 - **Undo/redo** (audit in `Docs/pending-tasks.md` "UNDO / REDO ADVERSARIAL AUDIT"): every recording
   funnel in `FourfoldRootView` compares before it records (a tripwire in `UndoAuditTests` checks);

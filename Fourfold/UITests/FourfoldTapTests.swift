@@ -924,6 +924,8 @@ final class FourfoldTapTests: XCTestCase {
         app.buttons["Reel"].tap()
         need(app.staticTexts["Play to start the tape."], "an empty tape says so")
         XCTAssertFalse(app.el("Loop position").exists)
+        app.buttons["Play"].tap(); need(app.staticTexts["Recording. The loop starts once 8 bars have been played."], "PLAY with the reel open on nothing: it lets a loop's length go by first"); app.buttons["Stop"].tap()
+        need(app.el("Loop position"), "stopped before that: the loop is what there is")
     }
 
     func testAnEditSurvivesAForceQuitAndRelaunch() {
