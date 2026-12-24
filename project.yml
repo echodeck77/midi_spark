@@ -261,6 +261,7 @@ targets:
       - path: Fourfold/Engine/StyleTokens.swift   # STYLE PASS 1 (2026-11-17): the surface/selected/text tokens (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/FourfoldTheme.swift   # LIGHT MODE SPIKE (2026-12-13): the dark→light colour mapping (Foundation-only)
       - path: Fourfold/Engine/CardBack.swift
+      - path: Fourfold/UI/FourfoldPageSizing.swift   # PAGE HEIGHT (2026-12-24): the page's one size (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/Models.swift
       - path: Fourfold/Engine/Snapshot.swift
       - path: Fourfold/Engine/SnapshotBuilder.swift
