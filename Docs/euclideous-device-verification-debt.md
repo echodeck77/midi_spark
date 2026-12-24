@@ -1510,3 +1510,14 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - In AUM, with Fourfold's window open, raise AUM's keyboard (rename the session): the page keeps its size under the keyboard.
 - In Fourfold, open the presets and type a name, in landscape and portrait, in AUM and in the app: the name field stays above the keyboard and the page behind does not move.
 - If the page is ever squashed again, the iPad's console (Xcode or Console.app, any build) has a line starting `FOURFOLD page size MISMATCH` with both sizes and the insets: send it.
+
+### FOURFOLD CONTROLLER (2026-12-24; branch `feature/controller`, not on main; dev build)
+Step 2's check, in AUM (ferry §6). Nothing after step 2 is built before it has passed:
+- Fourfold Controller is in AUM's MIDI plug-in list. Fourfold is still there and opens its saved sessions.
+- Two Fourfolds and a Controller loaded: PROCESS reads the same in all three (the Controller's window; in Fourfold, settings, CLOCK, CONTROLLER) and INSTANCES reads 2.
+- A third makes it 3; taking it away makes it 2 (within a second or two).
+- Save, force-quit AUM, open the session again: still 2, with neither Fourfold's window opened.
+- The Controller's CONTROL output shows in AUM's routing.
+- A second host open with a Fourfold in it: that one isn't counted.
+- What AUM calls an instance: the readout shows it between quotation marks, or a dash.
+Later steps (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes · a host other than AUM lists and loads the Controller.

@@ -161,6 +161,13 @@ Detail and history: the archive and the status log.
 - **Random mode** (`EuclideousRandom.swift`, `RandomModePainter.swift`): THROW/TWEAK queue an
   apply-at-a-beat roll (`EuclideousPendingRollSlots`, tuple-backed — never an Array, see invariant 1);
   the AU's main-thread loop commits landed rolls. Only the dice (or a strip tab) ends the mode.
+- **Two plug-ins in one extension (FOURFOLD CONTROLLER, 2026-12-24; branch `feature/controller`, not on main).** `Fourfold/AU/Info.plist` lists Fourfold (`Frfd`)
+  and the Controller (`Frfc`, provisional); `AudioUnitViewController` makes the one it is asked for, and the page is chosen once the unit is there (a host may load the
+  view first). `Fourfold/Controller/` is in the extension only. All the plug-ins one host loads share a process, so `FourfoldInstanceList.shared`
+  (`Engine/FourfoldInstances.swift`; main thread, weak, no polling) finds every Fourfold of that host: it joins in `allocateRenderResources`, and leaves as it is let go or
+  a second after a stop. Its ID is saved by the host beside the session (`com.paulbarrett.fourfold.instance` in `fullState`), never in the document. Only the extension
+  switches this on (`joinsInstances`). **Apple's `-[AUAudioUnit dealloc]` calls `deallocateRenderResources`: a weak reference to `self` made in there stops the process.**
+  Proofs: `FourfoldInstancesTests`, `run.sh --instances` (the real unit), `two-plugins.sh` (the real extension under a host).
 - **Page size (PAGE HEIGHT, 2026-12-24).** ONE size: `fourfoldPageSizing(view:bottomInset:compactMode:)`
   (`Fourfold/UI/FourfoldPageSizing.swift`) gives the size class, the scale and the render size. The root view (`FourfoldRootView.body`) reads the
   view from a `GeometryReader` that IGNORES THE KEYBOARD and hands it to the page as `pageViewSize`; the page's own reader is not read for a size.

@@ -78,7 +78,8 @@ func fourfoldIconProbeReport() -> String {
     for h in ours {
         lines.append("\(h.name) · \(h.typeSubtype) · v\(h.version) · GetIcon \(yn(h.legacyIcon)) · icon \(yn(h.modernIcon))")
     }
-    if ours.count > 1 { lines.append("⚠︎ \(ours.count) Fourfold identities registered — a stale install is likely what hosts list") }
+    let fourfolds = ours.filter { !$0.typeSubtype.contains("/Frfc/") }      // the Controller (2026-12-24) is a second plug-in, not a stale one
+    if fourfolds.count > 1 { lines.append("⚠︎ \(fourfolds.count) Fourfold identities registered — a stale install is likely what hosts list") }
 
     // Positive controls: every non-Apple component on an iPad is an extension-based AUv3 — the comparable population.
     let controls = hits.filter { !$0.isOurs && $0.manufacturer != "Apple" }

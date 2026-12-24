@@ -10,7 +10,7 @@ import UIKit
 enum FourfoldHostEmbedding {
     /// Put the page in `parent`, filling it. Returns the hosting controller (already a child).
     @discardableResult
-    static func embed(_ root: FourfoldRootView, in parent: UIViewController, visibility: FourfoldViewVisibility) -> UIViewController {
+    static func embed<Page: View>(_ root: Page, in parent: UIViewController, visibility: FourfoldViewVisibility) -> UIViewController {
         let host = UIHostingController(rootView: root)
         parent.addChild(host)
         host.view.frame = parent.view.bounds

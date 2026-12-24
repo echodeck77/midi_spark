@@ -42,7 +42,7 @@ final class StylePassTests: XCTestCase {
     /// the selected look itself.
     func testNoSecondCopyOfTheOwnedSurfaceValues() throws {
         let owned = ["0x17191E", "0x17191e", "0x23262D", "0x23262d", "0x2E323A", "0x2e323a"]
-        for sub in ["UI", "Engine", "Shared", "App"] {
+        for sub in ["UI", "Engine", "Shared", "App", "Controller"] {
             for f in try swiftSources(under: sub) where f.name != "StyleTokens.swift" {
                 for v in owned {
                     XCTAssertFalse(f.text.contains(v), "\(f.name) holds \(v) — read FourfoldStyle instead (§1.5)")

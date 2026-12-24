@@ -205,6 +205,7 @@ targets:
     deploymentTarget: "15.0"   # FOURFOLD floor (2026-10-24): iOS 15 is the oldest SwiftUI Canvas / TimelineView / GraphicsContext allow — the painters are the page. Musicians' iPads sit on old iPadOS; 8x8 State stays at the project default (16).
     templates: [FourfoldEngine]
     sources:
+      - path: Fourfold/Controller     # FOURFOLD CONTROLLER (2026-12-24): the second plug-in in this extension. Not in the app
       - path: Fourfold/AU
         excludes: ["Info.plist"]     # hand-maintained, like MidiSparkAU's: never let XcodeGen generate it (it would drop the aumi AudioComponents)
       - path: Fourfold/AU/AUAssets.xcassets   # the extension's OWN AppIcon set — a FULL classic size ladder (every iPhone/iPad px, generated from the app's 1024 master), replacing the app's single-1024 "universal" set here (2026-11-19). Ground truth from the on-device AU ICON PROBE: with the single-size set the system's own `AudioComponentGetIcon` returns NO icon for our registered component, while the appex bundle looks complete — shipping AUv3s whose icons DO show carry full classic sets, so the appex now ships one. The app keeps the single-1024 master (its home-screen icon works). Regenerate with sips from fourfold-icon-1024.png if the mark changes.
@@ -324,6 +325,7 @@ targets:
       - path: Fourfold/Engine/KitTemplates.swift   # KIT TEMPLATES ferry (2026-11-25): the static drum-machine template table + its lookups (Foundation only)
       - path: Fourfold/Engine/ScenesPanelLayout.swift   # SCENES capture tab (2026-12-17): the tab's frames, press, looks and VoiceOver words (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/FourfoldScenes.swift   # SCENES capture tab (2026-12-17): the scene fields, slots, edited, undo rewrite and the landing director (Foundation only)
+      - path: Fourfold/Engine/FourfoldInstances.swift   # FOURFOLD CONTROLLER §2: the list of live instances (Foundation only)
       - path: Fourfold/Engine/SeqPanelLayout.swift   # SEQ ferry 2 (2026-12-18): the SEQ tab's frames, looks, taps and VoiceOver words (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/FourfoldSeq.swift   # SEQ ferry 1 (2026-12-18): the scene sequence's boxes and the walk (Foundation only)
       - path: Fourfold/Engine/FourfoldSeqTake.swift   # SEQ v2 (2026-12-19): a recorded take — scene changes as rows (Foundation only)

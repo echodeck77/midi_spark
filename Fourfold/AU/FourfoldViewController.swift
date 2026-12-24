@@ -8,13 +8,22 @@ import UIKit
 
 public class AudioUnitViewController: AUViewController, AUAudioUnitFactory {
     var audioUnit: FourfoldAudioUnit?
+    /// FOURFOLD CONTROLLER (2026-12-24) §1.1: the extension holds two plug-ins, and one principal class makes both. Set instead of `audioUnit` when the host asked for the Controller.
+    private var controller: FourfoldControllerAudioUnit?
     // UI-CPU fix (2026-11-20): the host calls these appearance callbacks when it shows / hides the plugin view — the
     // reliable "on screen" signal for the AUv3 (SwiftUI's own `.onDisappear` may not fire when a host hides rather than
     // removes the view). While off screen the page freezes its animations; the audio render thread is unaffected.
     private let visibility = FourfoldViewVisibility()
 
     public func createAudioUnit(with componentDescription: AudioComponentDescription) throws -> AUAudioUnit {
+        if componentDescription.componentSubType == FourfoldControllerAudioUnit.subType {
+            let unit = try FourfoldControllerAudioUnit(componentDescription: componentDescription, options: [])
+            controller = unit
+            DispatchQueue.main.async { [weak self] in self?.embedUI() }
+            return unit
+        }
         let au = try FourfoldAudioUnit(componentDescription: componentDescription, options: [])
+        au.joinsInstances = true      // …and a Controller beside it can find it
         audioUnit = au
         DispatchQueue.main.async { [weak self] in self?.embedUI() }
         return au
@@ -32,11 +41,12 @@ public class AudioUnitViewController: AUViewController, AUAudioUnitFactory {
         preferredContentSize = CGSize(width: 760, height: 480)
         // DARK DEFAULT (2026-12-14, Paul): no pin here — the APPEARANCE setting (`FourfoldAppearanceAnchor` on the root view, DARK by default) sets the
         // window's style, which the alert, keyboard, share sheet and menus follow. A view-controller pin would sit BELOW the window and override LIGHT / SYSTEM.
-        if audioUnit != nil { embedUI() }
+        if audioUnit != nil || controller != nil { embedUI() }
     }
 
     private func embedUI() {
         guard children.isEmpty else { return }
+        if controller != nil { FourfoldHostEmbedding.embed(FourfoldControllerPage(), in: self, visibility: visibility); return }      // (which page can only be told here: a host may load the view before it asks for a unit)
         FourfoldHostEmbedding.embed(FourfoldRootView(au: audioUnit, visibility: visibility), in: self, visibility: visibility)
     }
 }
