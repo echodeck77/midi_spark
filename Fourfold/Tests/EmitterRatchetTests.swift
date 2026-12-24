@@ -422,7 +422,7 @@ final class EmitterRatchetTests: XCTestCase {
         XCTAssertEqual(euclideousSeqTabWidths(tabs: [], contentWidth: 100), [])
         XCTAssertEqual(euclideousSeqTabWidth(count: 2, contentWidth: 401), 198.5, "matches the equal-split helper")
         XCTAssertEqual(EuclideousSeqTab.ratch.rawValue, 4); XCTAssertEqual(EuclideousSeqTab.ratch.label, "RATCH"); XCTAssertEqual(emitterRatchetTabAccessibilityLabel(), "Ratchet")
-        XCTAssertEqual(EuclideousSeqTab.default, .lanes, "the panel still opens on LANES")
+        XCTAssertEqual(EuclideousSeqTab.default, .out, "the panel opens on OUT (OUT GRID, 2026-12-24; it was MUTE)")
     }
 
     // MARK: - §4.2–§4.8 — the layout

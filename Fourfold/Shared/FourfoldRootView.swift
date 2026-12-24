@@ -1402,6 +1402,7 @@ struct FourfoldRootView: View {
     }
     /// SEQ ferry 2: everything the SEQ tab asks for.
     func seqAction(_ a: FourfoldSeqAction) {
+        guard fourfoldSeqEnabled else { return }                                      // OUT GRID §6.4: SEQ is in no build — no view asks, and none would be answered
         switch a {
         case .run(let on): seqSetOn(on)                                               // §1.7: not an undo step
         case .bars(let b): seqEdit(.bars(box: b))
@@ -1721,7 +1722,8 @@ struct FourfoldRootView: View {
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
-        if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; meters.out.clear(); FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
+        meters.out.resynced(documents: au.documentsReplaced, changed: euclideousResynced)   // OUT GRID: another document blanks its labels; a host parameter, which also lands here, doesn't
+        if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics().withPageTempo()   // the engine reports no tempo until it has run
         if nd.panics != lastStuckPanics {   // a8 STUCK-NOTE: the render thread healed since the last poll — log it ONCE here, off the audio thread (was an os_log PER BLOCK on the render path = crackle; Paul 2026-09-12)
             lastStuckPanics = nd.panics

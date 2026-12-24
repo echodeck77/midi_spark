@@ -4,6 +4,15 @@ import XCTest
 
 final class FourfoldScenesUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false; XCUIDevice.shared.orientation = .landscapeLeft }
+    /// OUT GRID §6.4 (Paul 2026-12-24): SEQ is in no build, so these have no way in. Hidden with its code, not deleted: they run against an app built with FOURFOLD_SEQ.
+    override func setUpWithError() throws {
+        #if !FOURFOLD_SEQ
+        let seq = ["testBuildPlaysTheScenesInTurn", "testThePlayingTab", "testAPadJumpWaitsForTheBarLine", "testATakeWithTheEditorClosed", "testRecShowsTheEditorAtOnce", "testTheWaysOutOfSeqMode", "testTheEditorEditsTheRows",
+                   "testTheGridPreviewsSetsAndLoads", "testTheInspectorsPlayAndOutputs", "testFromTakesALaneFromAnotherScene", "testClearingARowEndsAFromsChoosingAndTheRibbonShowsItsRow", "testPlayFromHereAndATakeWithTheEditorOpen",
+                   "testInsertingAboveThePlayingRowAndUndoingIt", "testPortraitSeqShots"]
+        try XCTSkipIf(seq.contains { name.contains(" \($0)]") }, "SEQ is in no build")
+        #endif
+    }
 
     private func slot(_ app: XCUIApplication, _ n: Int) -> XCUIElement { app.descendants(matching: .any).matching(identifier: "scenes.slot.\(n)").firstMatch }
     private func wait(_ app: XCUIApplication, _ n: Int, _ want: String, _ what: String, timeout: TimeInterval = 4, file: StaticString = #filePath, line: UInt = #line) {
@@ -20,17 +29,13 @@ final class FourfoldScenesUITests: XCTestCase {
     private func shot(_ app: XCUIApplication, _ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
     private func riff(_ app: XCUIApplication, _ lane: Int) -> XCUIElement { app.el("Play riff, lane \(lane)") }
 
-    /// Paul 2026-12-21: SCENES is in every build; SEQ is in dev builds only. This file is compiled in the app's own configuration, so the test says which it expects.
-    func testTheSeqTabIsInDevBuildsOnly() {
+    /// Paul 2026-12-21: SCENES is in every build. Paul 2026-12-24 (OUT GRID §6.4): SEQ is in none — no tab, and none of its controls or marks on SCENES.
+    func testNoBuildOffersSeq() {
         let app = open()
-        let seq = app.descendants(matching: .any).matching(identifier: "emitterTab.seq").firstMatch
-        #if DEBUG
-        XCTAssertTrue(seq.waitForExistence(timeout: 2), "a dev build offers SEQ")
-        #else
-        XCTAssertFalse(seq.waitForExistence(timeout: 2), "a release build offers SCENES and no SEQ")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "emitterTab.seq").firstMatch.waitForExistence(timeout: 2), "SCENES and no SEQ")
         slot(app, 1).press(forDuration: 0.9); wait(app, 1, "playing", "…and SCENES still captures")
-        shot(app, "scenes-release-no-seq")
-        #endif
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'seq.' OR identifier == 'scenes.rec'")).count, 0, "nothing of SEQ on SCENES")
+        shot(app, "scenes-no-seq")
     }
 
     func testCaptureEditReloadAndUndoWhileStopped() {

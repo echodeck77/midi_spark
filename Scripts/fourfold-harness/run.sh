@@ -4,7 +4,7 @@
 #   sh Scripts/fourfold-harness/run.sh --reel     # the page for 15 s, then the REEL pass browser (screenshot at ~25 s)
 #   sh Scripts/fourfold-harness/run.sh --alloc    # the render-thread allocation audit: counts every malloc/free the AU's render block makes over the default doc + every factory preset (32 bars each); exits 1 and lists the call stacks if any
 #                                                 #   CONFIG=Release sh Scripts/fourfold-harness/run.sh --alloc     (Debug is the default; Release is what ships, and Debug allocates more — run both)
-#   sh Scripts/fourfold-harness/run.sh --seq      # SEQ ferry 1: the scene sequence on the real audio unit with no page (PASS / FAIL lines)
+#   sh Scripts/fourfold-harness/run.sh --seq      # SEQ ferry 1: the scene sequence on the real audio unit with no page (PASS / FAIL lines). SEQ is in no build since 2026-12-24 (OUT GRID §6.4): this run alone compiles it back in
 #   sh Scripts/fourfold-harness/run.sh --restore  # SOUND FOLLOWS THE DOCUMENT: a host session restore, host presets, a reset, host parameter writes, both solo words and a locked lane on the real audio unit with NO page (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --golden   # the sound oracle: default doc + every factory preset, 32 bars each, a hash of every MIDI byte (diff against golden.txt after an engine change)
 #   sh Scripts/fourfold-harness/run.sh --golden --octaves-keep   # the same with MIDI IN OCTAVES forced to KEEP (the pre-2026-11-01 sound): diff against golden-keep.txt — the proof that KEEP is byte-for-byte what the engine always did
@@ -17,9 +17,10 @@ OUT="$PWD/build/fourfold-harness"; mkdir -p "$OUT"
 rm -f "$OUT/golden.txt" "$OUT/console.log" "$OUT/alloc.txt"   # never diff a stale result against the baseline
 UDID=$(xcrun simctl list devices available | grep -m1 "iPad Pro 11-inch" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
 [ -n "$UDID" ] || { echo "no 'iPad Pro 11-inch' simulator found"; exit 1; }
-python3 - "$PWD" "$OUT" <<'PY'
+SEQ=""; [ "$1" = "--seq" ] && SEQ=" FOURFOLD_SEQ"
+python3 - "$PWD" "$OUT" "$SEQ" <<'PY'
 import sys
-root, out = sys.argv[1], sys.argv[2]
+root, out, seq = sys.argv[1], sys.argv[2], sys.argv[3]
 open(out + '/project.yml', 'w').write(f'''name: FFHarness
 options:
   bundleIdPrefix: com.example
@@ -54,7 +55,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.FFHarness
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FOURFOLD"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FOURFOLD{seq}"
 ''')
 PY
 ( cd "$OUT" && xcodegen generate >/dev/null && xcodebuild -project FFHarness.xcodeproj -scheme FFHarness -configuration "$CONFIG" -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$OUT/dd-$CONFIG" CODE_SIGNING_ALLOWED=NO build > "$OUT/build.log" 2>&1 ) || { grep "error:" "$OUT/build.log" | head; echo "BUILD FAILED (see $OUT/build.log)"; exit 1; }

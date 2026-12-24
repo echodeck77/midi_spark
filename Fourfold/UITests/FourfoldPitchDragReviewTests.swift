@@ -25,7 +25,7 @@ final class FourfoldPitchDragReviewTests: XCTestCase {
     /// ONE continuous drag across the OCT boxes must be ONE undo step however many boxes it crosses, and a single ↶ must return to exactly the pre-drag document.
     func testADragAcrossASliderIsExactlyOneUndoStep() {
         let p0 = launch(); openBacks()
-        let oct = need(app.el("Lane 1").descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Riff octave")).firstMatch, "the riff's OCT boxes")
+        let oct = need(app.laneCard(1).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Riff octave")).firstMatch, "the riff's OCT boxes")
         let before = settled()
         oct.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).press(forDuration: 0.1, thenDragTo: oct.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
         let after = settled()

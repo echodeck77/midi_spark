@@ -204,8 +204,18 @@ func fourfoldSceneHeld(touches: Int, performance: Int) -> Bool { touches > max(0
 /// The tab a layout without SCENES shows when SCENES was selected.
 func fourfoldSceneFallbackTab(previous: EuclideousSeqTab) -> EuclideousSeqTab { previous.isSceneTab ? .default : previous }
 extension EuclideousSeqTab {
-    /// SCENES and SEQ (ferry 2 §1.1): the dev tabs Compact never shows.
+    /// SCENES and SEQ (ferry 2 §1.1): the tabs Compact never shows.
     var isSceneTab: Bool { self == .scenes || self == .seq }
+}
+/// OUT GRID §6.5 — the ONE answer to which tab the lower-right panel shows. `remembered` is the page's choice, `before` the tab chosen before SCENES, which a layout without SCENES (Compact) goes back to; RATCH and CC need the
+/// `wide` panel. A tab no build offers any more (MUTE, SEQ, and the older MIX and FX) opens OUT.
+func euclideousShownSeqTab(_ remembered: EuclideousSeqTab, before: EuclideousSeqTab, scenes: Bool, wide: Bool = true, seqEnabled: Bool = fourfoldSeqEnabled) -> EuclideousSeqTab {
+    let t = fourfoldSeqFallbackTab(scenes ? remembered : fourfoldSceneFallbackTab(previous: remembered.isSceneTab ? before : remembered), seqEnabled: seqEnabled)
+    switch t {
+    case .mix, .lanes, .fx: return .out
+    case .ratch, .cc: return wide ? t : .out
+    case .riffs, .scenes, .seq, .out: return t
+    }
 }
 
 // MARK: - §5 VoiceOver

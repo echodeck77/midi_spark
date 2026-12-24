@@ -164,7 +164,7 @@ final class FourfoldAccessibilityTests: XCTestCase {
     func testAuditHarmonyPopoverPortrait()  { screen("harmony popover", landscape: false, harmonyPopover) }
     func testAuditHarmonyPopoverLandscape() { screen("harmony popover", landscape: true, harmonyPopover) }
     func testAuditMixPanelPortrait()  { screen("mix panel", landscape: false) { $0.buttons["Mix"].tap() } }   // MIX ROWS (2026-11-03): the panel; the card backs are retired
-    func testAuditLanesPortrait()    { screen("page LANES", landscape: false) { $0.buttons["Mute"].tap() } }
+    func testAuditLanesPortrait()    { screen("page OUT", landscape: false) { $0.buttons["Out"].tap() } }   // OUT GRID (2026-12-24): OUT took MUTE's place
     func testAuditRatchPortrait()    { screen("page RATCH", landscape: false) { $0.buttons["Ratchet"].tap() } }   // RATCH tab ferry (2026-10-28)
     func testAuditRiffTabPortrait()  { screen("lane tab RIFF", landscape: false, laneTab("Riff, ")) }
     func testAuditStackGridPortrait() { screen("stack grid", landscape: false) { $0.buttons["Stack"].firstMatch.tap() } }   // STACK GRID (2026-11-08): the riff panel's RIFF | STACK switch and the four-lane grid
@@ -179,7 +179,7 @@ final class FourfoldAccessibilityTests: XCTestCase {
     func testAuditRestartEditorPortrait() { screen("restart editor", landscape: false, restartEditor) }   // RESTART UNITS (2026-11-04)
 
     func testAuditMixPanelLandscape() { screen("mix panel", landscape: true) { $0.buttons["Mix"].tap() } }
-    func testAuditLanesLandscape()    { screen("page LANES", landscape: true) { $0.buttons["Mute"].tap() } }
+    func testAuditLanesLandscape()    { screen("page OUT", landscape: true) { $0.buttons["Out"].tap() } }
     func testAuditRatchLandscape()    { screen("page RATCH", landscape: true) { $0.buttons["Ratchet"].tap() } }   // RATCH tab ferry (2026-10-28)
     func testAuditRiffTabLandscape()  { screen("lane tab RIFF", landscape: true, laneTab("Riff, ")) }
     func testAuditNotesTabLandscape() { screen("lane tab NOTES", landscape: true, laneTab("Stack, ")) }

@@ -33,7 +33,7 @@ Compact goes under §1.5's 32 below an 834 pt window (it is a dev-only setting, 
 - **One SEQ tab:** the bottom-right strip's `.seq`, shown while `fourfoldSeqEnabled` (`FourfoldScenes.swift`:16) is true: dev builds only. The same flag gates the editor (page:2134, :2292, :3110), REC (`FourfoldAudioUnit.swift`:955), the switch (:618) and the stored running state (`fourfoldSeqSwitchRead`, `FourfoldScenes.swift`:22). REC is on the SEQ tab only.
 - **A release build shows neither already.** §6.3 and §6.4 therefore change dev builds only, and a release build already reads a stored running sequence as stopped.
 - Of the drum grid's stored values, RATE, FEEL and REPEAT are heard. INTENSITY and VARIATION have been silent since 2026-12-08 (`Router.swift`:5834). Pinned as they are.
-- No SEQ control is a host parameter. Fourfold has had no host parameters since 2026-11-09.
+- **No SEQ control is a host parameter,** and neither is a drum pad or a tab. (Corrected 2026-12-24: this line first said Fourfold has no host parameters, as `CLAUDE.md` does. It has 70, `fourfoldParams()` in `FourfoldParam.swift`:53.)
 
 ## (c) Each part's output mask
 - `EuclidLine.riffOutMask` / `notesOutMask` (`Models.swift`:352–353), four bits each, nil = the part's own output (MELODIC: output n for lane n; DRUM: A). The drum uses the first, the kit the second. Read through `riffOutMaskResolved(lane:)` / `notesOutMaskResolved(lane:)`.
@@ -52,7 +52,10 @@ Compact goes under §1.5's 32 below an 834 pt window (it is a dev-only setting, 
 - **"Muted" is not a field.** An output shows as muted when all sixteen cells are clear (`isFullyMuted`, Paul's one rule of 2026-12-12).
 - Writers, all through `onEditOutputMute` (`Fourfold/Shared/FourfoldRootView.swift`:579, one undo step per tap or stroke): MIX's emitter tap page:3754 (`toggledFull`: anything sounding → all clear; all clear → all sounding), and the MUTE tab's cells and unit page:14205–14208.
 - Engine: `Router.swift`:2439 refuses the strike before either cable is written, so **a muted output takes the note off ALL as well**, unless another unmuted output carries it. A note already sounding is cut at the first muted cell (`euclideousLaneMuteStart`, :2474). A kit hold's preview ignores it.
-- Copied by scenes (`FourfoldScenes.swift`:50), three factory presets (`EuclideousPresetsExtended.swift`:477, :552, :722), undo (`Models.swift`:5832), and the resync after a host restore. No host parameters.
+- Copied by scenes (`FourfoldScenes.swift`:50), three factory presets (`EuclideousPresetsExtended.swift`:477, :552, :722), undo (`Models.swift`:5832), and the resync after a host restore.
+- **Host parameters** (corrected 2026-12-24, as in (b); the plan Paul approved said there were none): "Out a…d Mute" (addresses 2000, 2100, 2200, 2300; `FourfoldParam.swift`:97) reads "all sixteen cells clear" and writes 0 or
+  all sixteen, so a host that mutes and unmutes an output wipes its painted pattern, as MIX does. The units and single cells have none. For §4.3, "Lane n Play", "Riff Play" and "Stack Play" (1000, 1010, 1020, then +100 a
+  lane; :77, :83, :88) write the lane's three switches, and "Play riff" and "Play stack" (2 and 3) two of the four masters. OUT writes the same fields and adds no parameter.
 - An older per-lane mute (`EuclidLine.muteCells16`) is still live in the engine for old sessions and has no view. Not touched.
 
 ## (f) MIX's part solo

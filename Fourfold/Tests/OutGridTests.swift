@@ -135,11 +135,12 @@ final class OutGridTests: XCTestCase {
         private(set) var feed = OutGridFeed(), rolls = NoteRollModel()
         /// Every note each button has shown, as it last stood.
         private(set) var shown = [[String: OutGridNote]](repeating: [:], count: 32)
+        private let frames: Int
         var doc: PluginState { didSet { box = A.box(doc) } }
         private var box: SnapshotBox
         var loop = Double.infinity, onPoll: (Rig) -> Void = { _ in }
-        init(_ d: PluginState) {
-            doc = d; box = A.box(d); feed.at = 1000
+        init(_ d: PluginState, frames: Int = 256) {
+            doc = d; box = A.box(d); feed.at = 1000; self.frames = frames
             for n: UInt8 in [48, 50, 52, 53, 55, 57, 59, 60] { pool.noteOn(n, velocity: 100, channel: 0) }
         }
         var now: Double { 1000 + ts / 48_000 }
@@ -147,7 +148,7 @@ final class OutGridTests: XCTestCase {
         var beat: Double { loop.isFinite ? time.truncatingRemainder(dividingBy: loop) : time }
         func run(to end: Double, playing: Bool = true, polling: Bool = true) {
             while time < end - 1e-9 {
-                router.process(box: box, pool: pool, playing: playing, beatPos: beat, tempo: 120, sampleRate: 48_000, timestampSample: ts, frameCount: 256, out: wire, diag: &diag); ts += 256
+                router.process(box: box, pool: pool, playing: playing, beatPos: beat, tempo: 120, sampleRate: 48_000, timestampSample: ts, frameCount: UInt32(frames), out: wire, diag: &diag); ts += Double(frames)
                 if polling, ts - polled >= 1600 { poll(playing: playing) }
             }
             if polling { poll(playing: playing) }
@@ -212,16 +213,18 @@ final class OutGridTests: XCTestCase {
         // an ALT note to an output that is muted never left, so it is no light; A's label is A's own
         XCTAssertNotNil(r.live.model.labels[0]); XCTAssertNotEqual(r.live.model.labels[0]?.onBeat, r.live.model.labels[3]?.onBeat)
     }
-    /// Every pinned document of test 1: what the grid shows as sent is exactly what each output's cable carried.
+    /// Every pinned document of test 1: what the grid shows as sent is exactly what each output's cable carried, at every buffer size.
     func testTheGridShowsExactlyWhatEveryOutputSent() {
-        var notes = 0, held = 0
-        for (name, d) in A.fixtures where !name.hasSuffix("-scenes") {
-            let r = Rig(d); r.run(to: 12)
-            XCTAssertEqual(r.lit(), r.sent(), name)
-            if !name.contains("drum"), !name.contains("pad"), Int(name.suffix(2)).map({ $0 % 2 == 0 }) ?? true { XCTAssertEqual(r.lit(true), r.sent(true), "\(name): velocities") }
-            notes += r.lit().count; held += r.lit(silenced: true).count
+        for frames in [64, 256, 1024] {
+            var notes = 0, held = 0
+            for (name, d) in A.fixtures where !name.hasSuffix("-scenes") {
+                let r = Rig(d, frames: frames); r.run(to: 12)
+                XCTAssertEqual(r.lit(), r.sent(), "\(name) at \(frames)")
+                if !name.contains("drum"), !name.contains("pad"), Int(name.suffix(2)).map({ $0 % 2 == 0 }) ?? true { XCTAssertEqual(r.lit(true), r.sent(true), "\(name) at \(frames): velocities") }
+                notes += r.lit().count; held += r.lit(silenced: true).count
+            }
+            XCTAssertGreaterThan(notes, 5000); XCTAssertGreaterThan(held, 500)
         }
-        XCTAssertGreaterThan(notes, 5000); XCTAssertGreaterThan(held, 500)
     }
     /// §3.4: a button is lit for exactly the gate that note had on that output — the cut at a painted cell included, which the note's record doesn't mention.
     func testALightLastsAsLongAsItsNoteDoes() {
@@ -290,6 +293,16 @@ final class OutGridTests: XCTestCase {
         }
         r.run(to: 32)
         XCTAssertGreaterThan(polls, 300); XCTAssertLessThan(Double(dark) / Double(polls), 0.35, "eighths at a 60 % gate keep the button lit most of the time, straight through every loop point")
+    }
+    /// A host moving a parameter puts the page out of step with the document four times a second. That is no new document: labels, lines and light stay. A session or a preset from the host blanks them.
+    func testAHostParameterLeavesTheLabelsAndAnotherDocumentBlanksThem() {
+        let r = Rig(one(drum: false) { $0.riffOutMask = 1; $0.notesOn = false }); r.live.resynced(documents: 1, changed: true); r.run(to: 4.2)
+        XCTAssertNotNil(r.live.model.labels[0])
+        for _ in 0..<8 { r.live.resynced(documents: 1, changed: true) }
+        XCTAssertNotNil(r.live.model.labels[0], "the same document"); XCTAssertFalse(r.live.model.notes[0].isEmpty)
+        r.live.resynced(documents: 2, changed: false); XCTAssertNotNil(r.live.model.labels[0], "the page loaded that one itself, and blanked the grid then")
+        r.live.resynced(documents: 2, changed: true); XCTAssertNotNil(r.live.model.labels[0])
+        r.live.resynced(documents: 3, changed: true); XCTAssertTrue(r.live.model.labels.allSatisfy { $0 == nil }); XCTAssertTrue(r.live.model.notes.allSatisfy { $0.isEmpty })
     }
     func testComingBackToThePageFlashesNothing() {
         let r = Rig(one(drum: false) { $0.riffOutMask = 1; $0.notesOn = false })
@@ -423,6 +436,46 @@ final class OutGridTests: XCTestCase {
             for i in 0..<16 { let g = f.segment(i, output: o); XCTAssertTrue(s.insetBy(dx: -0.001, dy: -0.001).contains(g), name); XCTAssertGreaterThan(g.width, 1); if i > 0 { XCTAssertEqual(g.minX - f.segment(i - 1, output: o).maxX, 0.5, accuracy: 0.001) } }
             XCTAssertEqual(f.segment(0, output: o).minX - s.minX, s.maxX - f.segment(15, output: o).maxX, accuracy: 0.001, "centred under the token")
         } }
+    }
+
+    // MARK: §6 — tests 11 and 12: the tabs, and a sequence saved while it ran (on the real audio unit: `run.sh --restore`)
+
+    func testTheTabsAreTheSameInEveryBuildAndARememberedOneOpensOut() throws {
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).map { $0.label }, ["OUT", "RATCH", "CC", "SCENES"]); XCTAssertEqual(EuclideousSeqTab.default, .out)
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false).map { $0.label }, ["OUT", "RATCH", "CC"], "Compact: OUT in MUTE's place")
+        // §6.5: what the panel shows for any remembered tab is one the strip offers, and it is OUT for MUTE and SEQ
+        for t in EuclideousSeqTab.allCases where t != .riffs {
+            let full = euclideousShownSeqTab(t, before: .default, scenes: true), compact = euclideousShownSeqTab(t, before: .cc, scenes: false)
+            XCTAssertEqual(full, [.ratch, .cc, .scenes].contains(t) ? t : .out, "\(t)"); XCTAssertTrue(EuclideousSeqTab.visible(fxAvailable: true).contains(full))
+            XCTAssertEqual(compact, [.scenes, .seq].contains(t) ? .cc : full, "\(t): Compact goes back to the tab before SCENES"); XCTAssertTrue(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false).contains(compact))
+        }
+        XCTAssertEqual(euclideousShownSeqTab(.scenes, before: .seq, scenes: false), .out); XCTAssertEqual(euclideousShownSeqTab(.ratch, before: .out, scenes: true, wide: false), .out)
+        // the grid panel: no DRUM tab in either mode, and a remembered DRUM opens the first one
+        XCTAssertEqual(euclideousRiffPanelTabs(drum: false).map { $0.label(drum: false) }, ["RIFF", "STACK", "VEL/GATE"]); XCTAssertEqual(euclideousRiffPanelTabs(drum: true).map { $0.label(drum: true) }, ["KIT", "VEL/GATE"])
+        for drum in [false, true] { XCTAssertEqual(EuclideousRiffPanelTab.drum.resolved(drum: drum), euclideousRiffPanelTabs(drum: drum).first)
+            for t in EuclideousRiffPanelTab.allCases { XCTAssertTrue(euclideousRiffPanelTabs(drum: drum).contains(t.resolved(drum: drum)), "\(t)") } }
+        // release and dev builds alike: neither switch looks at the build, and no app target turns SEQ back on
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        func source(_ p: String) throws -> String { try String(contentsOf: root.appendingPathComponent(p), encoding: .utf8) }
+        XCTAssertTrue(try source("Fourfold/Engine/FourfoldScenes.swift").contains("#if FOURFOLD_SEQ\nlet fourfoldSeqEnabled = true\n#else\nlet fourfoldSeqEnabled = false\n#endif"))
+        XCTAssertTrue(try source("Fourfold/Engine/StackGrid.swift").contains("untouched, and those keep sounding.\nlet euclideousDrumGridVisible = false\n"))
+        for p in ["project.yml", "MidiSpark.xcodeproj/project.pbxproj"] { XCTAssertFalse(try source(p).contains("FOURFOLD_SEQ"), p) }
+    }
+    func testASequenceSavedWhileItRanReadsStoppedAndIsWrittenBackAsItCame() throws {
+        for drum in [false, true] {
+            var d = A.scenes(drum: drum), base = FourfoldSeqPlay(); base.setPlays(2, true); base.setMask(5, 0b0110)
+            d.fourfoldSeqJumpWhen = .end; d.fourfoldSeqBase = base; d.fourfoldSeqBaseFrom = FourfoldSeqFrom(lane: 1, slot: 5)
+            XCTAssertEqual(d.fourfoldSeqOn, true, "saved running")
+            let saved = try XCTUnwrap(PresetStore.encode(d)), back = try XCTUnwrap(PresetStore.decode(saved))
+            XCTAssertFalse(back.fourfoldSeqOnResolved); XCTAssertFalse(FourfoldSeqTabState(document: back).on); XCTAssertFalse(FourfoldSceneTabState(document: back).seqOn, "and nothing on SCENES says otherwise")
+            XCTAssertEqual(back.fourfoldSeqOn, true); XCTAssertEqual(back.fourfoldSeqBoxes, d.fourfoldSeqBoxes); XCTAssertEqual(back.fourfoldSeqJumpWhen, .end); XCTAssertEqual(back.fourfoldSeqBase, base); XCTAssertEqual(back.fourfoldSeqBaseFrom, d.fourfoldSeqBaseFrom)
+            // as it is written: the same JSON under the same names (the whole document's opening and saving is pinned in `OutGridAsSavedTests`)
+            XCTAssertEqual(try seqJSON(XCTUnwrap(PresetStore.encode(back))), try seqJSON(saved)); XCTAssertEqual(try seqJSON(saved).count, 5)
+        }
+    }
+    private func seqJSON(_ d: Data) throws -> [String: String] {
+        let all = try XCTUnwrap(JSONSerialization.jsonObject(with: d) as? [String: Any]).filter { $0.key.hasPrefix("fourfoldSeq") }
+        return try all.mapValues { String(decoding: try JSONSerialization.data(withJSONObject: [$0], options: .sortedKeys), as: UTF8.self) }
     }
 
     // MARK: §4.6 — test 9: the looks (a long press being one tap is `FourfoldOutGridUITests`)

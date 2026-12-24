@@ -13,7 +13,7 @@ final class FourfoldSeqTabTests: XCTestCase {
         var d = PluginState.makeInit(); d.euclideousLines = d.euclideousLinesResolved
         for s in filledSlots.sorted() { fourfoldCaptureScene(s, in: &d) }
         d.fourfoldSeqBoxes = b; d.fourfoldSeqOn = on ? true : nil
-        var t = FourfoldSeqTabState(document: d); t.canJump = canJump
+        var t = FourfoldSeqTabState(document: d); t.canJump = canJump; t.on = on      // SEQ is in no build (OUT GRID §6.4), so a document's switch reads off: the hidden tab's own rules are tested with it as given
         return t
     }
 
@@ -40,12 +40,13 @@ final class FourfoldSeqTabTests: XCTestCase {
             XCTAssertEqual(FourfoldSeqLayout.thumb(in: b).width, 24); XCTAssertEqual(FourfoldSeqLayout.thumb(in: b).minX - map.maxX, 4, accuracy: 1e-9)
             XCTAssertGreaterThan(euclideousSeqTabWidth(count: 5, contentWidth: body.width), FourfoldScenesLayout.textW("SCENES", 12) + 8, "\(name): five tabs, the widest label fits")
         }
-        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).map { $0.label }, ["MUTE", "RATCH", "CC", "SCENES", "SEQ"])
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).map { $0.label }, ["OUT", "RATCH", "CC", "SCENES"])
         XCTAssertFalse(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false).contains(.seq), "Compact")
-        // Paul 2026-12-21: SCENES is in the release build, SEQ is not (`fourfoldSeqEnabled`)
-        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, seqVisible: false).map { $0.label }, ["MUTE", "RATCH", "CC", "SCENES"], "a release build")
-        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false, seqVisible: true), [.lanes, .ratch, .cc], "no SEQ tab without SCENES")
-        XCTAssertEqual(fourfoldSeqFallbackTab(.seq, seqEnabled: false), .scenes, "a SEQ selection shows SCENES"); XCTAssertEqual(fourfoldSeqFallbackTab(.seq, seqEnabled: true), .seq)
+        // Paul 2026-12-24 (OUT GRID §6.4): SEQ is in no build (`fourfoldSeqEnabled`)
+        XCTAssertFalse(fourfoldSeqEnabled)
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, seqVisible: true).map { $0.label }, ["OUT", "RATCH", "CC", "SCENES", "SEQ"], "the harness's own checks")
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false, seqVisible: true), [.out, .ratch, .cc], "no SEQ tab without SCENES")
+        XCTAssertEqual(fourfoldSeqFallbackTab(.seq, seqEnabled: false), .out, "a SEQ selection shows OUT"); XCTAssertEqual(fourfoldSeqFallbackTab(.seq, seqEnabled: true), .seq)
         XCTAssertEqual(fourfoldSeqFallbackTab(.cc, seqEnabled: false), .cc)
         XCTAssertFalse(fourfoldSeqSwitchRead(stored: true, enabled: false), "a stored SEQ switch reads off in a build without SEQ: a saved sequence never plays unseen")
         XCTAssertTrue(fourfoldSeqSwitchRead(stored: true, enabled: true)); XCTAssertFalse(fourfoldSeqSwitchRead(stored: nil, enabled: true)); XCTAssertFalse(fourfoldSeqSwitchRead(stored: false, enabled: true))

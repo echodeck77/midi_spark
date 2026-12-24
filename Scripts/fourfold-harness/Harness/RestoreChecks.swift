@@ -5,6 +5,7 @@
 //  Review 2026-12-19 added: a factory preset loaded over a live solo, a reset, a USER preset from the host's menu, the LANE solo word, a parameter write that must leave a solo alone, a parameter write and a
 //  restore made from a background thread (as a host makes them), and host automation of a LOCKED lane across two lock lines. NOT covered here (the oracle is note-ons per output, and there is no page): riff
 //  content, a second instance restored straight after its init, and anything a visible or hidden page does — the device list has those.
+//  OUT GRID §9.12 (2026-12-24) added: a session saved with a running sequence — SEQ is in no build, so it opens stopped, loads no scene by itself, and is written back as it came.
 
 import Foundation
 import AVFoundation
@@ -46,6 +47,34 @@ extension Host {
             return onsPerCable[3]
         }
         func stop() { playing = false; for _ in 0..<8 { render(480) }; release([60, 64, 67]) }
+        /// OUT GRID §9.12 — two scenes that sound on different outputs, one bar each in a sequence, saved while it ran; and the sequence's fields as the saved session holds them.
+        func sequenced(_ d: inout PluginState, running: Bool) {
+            for k in 0..<2 {
+                var ls = d.euclideousLinesResolved
+                for l in 0..<min(4, ls.count) { ls[l].enabled = true; ls[l].riffOn = l == k; ls[l].notesOn = false; ls[l].steps = 16; ls[l].pulses = 8 }
+                d.euclideousLines = ls; fourfoldCaptureScene(k, in: &d)
+            }
+            guard running else { return }
+            var b = FourfoldSeqBoxes(), play = FourfoldSeqPlay(); play.setPlays(0, false)
+            b[0] = FourfoldSeqBox(scene: 0, bars: 1); b[1] = FourfoldSeqBox(scene: 1, bars: 1, next: 0, play: play)
+            d.fourfoldSeqBoxes = b; d.fourfoldSeqOn = true; d.fourfoldSeqJumpWhen = .end; d.fourfoldSeqBase = play
+        }
+        func seqFields(_ state: [String: Any]?) -> [String] {
+            let d = (state?["com.paulbarrett.fourfold.document"] as? Data).flatMap { try? JSONDecoder().decode(PluginState.self, from: $0) }
+            return [String(describing: d?.fourfoldSeqBoxes), String(describing: d?.fourfoldSeqOn), String(describing: d?.fourfoldSeqJumpWhen), String(describing: d?.fourfoldSeqBase)]
+        }
+        /// `play()` with the scene clock ticking, as the audio unit's own timer does: 8 bars, and how many scenes landed in them.
+        func playTicking() -> (ons: [Int], landed: UInt64) {
+            var now = 5000.0; let before = au.sceneLandedToken()
+            playing = false; for _ in 0..<8 { render(480); now += 0.01; au.sceneClockTick(now: now, enabled: true) }
+            onsPerCable = [Int](repeating: 0, count: FourfoldPorts.cableCount); baseSample = sampleTime
+            hold([60, 64, 67]); playing = true
+            for i in 0..<1600 { now += 0.01; au.sceneClockTick(now: now, enabled: true); if i % 3 == 0 { RunLoop.main.run(until: Date().addingTimeInterval(0.0015)) }; render(480) }
+            playing = false; for _ in 0..<8 { render(480) }
+            release([60, 64, 67])
+            return (onsPerCable, au.sceneLandedToken() - before)
+        }
+        var plainScenes: [Int] = [], savedSeq: [String: Any]?, documents = 0
         let userPreset = "FF restore check"
         var wantLane: [Int] = [], savedLane: [String: Any]?, lA = 0, lB = 0, lC = 0, d1 = 0, l3 = 0
         let preset = au.factoryPresetNames().first ?? ""
@@ -124,7 +153,23 @@ extension Host {
             { let d2 = stretch(100); stop()                                                        // the rest of bar 4 must deviate again
               check(d1 > lA, "a locked lane: the host's first write is heard until the lock line — \(d1) note-ons in the half bar, L has \(lA)")
               check(l3 == lB, "…the lane is back on L for the bar after the line — \(l3), L has \(lB)")
-              check(d2 > lC, "…and the host's NEXT write is heard too — \(d2) note-ons in the half bar, L has \(lC)") },
+              check(d2 > lC, "…and the host's NEXT write is heard too — \(d2) note-ons in the half bar, L has \(lC)")
+              // ── OUT GRID §9.12: the same two scenes, without a sequence and then saved with one running
+              self.au.resetToFreshInit(); self.au.editDocument { sequenced(&$0, running: false) }; self.publishDocument() },
+            { plainScenes = playTicking().ons
+              check(plainScenes[1] == 0 && plainScenes[2] > 0, "two scenes, the second one active: it alone sounds — \(plainScenes)")
+              self.au.resetToFreshInit(); self.au.editDocument { sequenced(&$0, running: true) }; savedSeq = self.au.fullState
+              self.au.resetToFreshInit(); self.au.fullState = savedSeq },
+            { let active = self.au.uiSceneTab().active, got = playTicking()
+              check(!self.au.uiSeqOn(), "a session saved with a running sequence opens stopped")
+              check(got.landed == 0 && self.au.uiSceneTab().active == active && got.ons == plainScenes, "…loads no scene by itself in eight bars — \(got.ons), \(got.landed) landed; without the sequence \(plainScenes)")
+              let was = seqFields(savedSeq), now = seqFields(self.au.fullState)
+              check(was == now && was[1].contains("true"), "…and is saved with its SEQ fields as they came — \(now[1]), \(was == now ? "the same" : "\(was) → \(now)")")
+              // ── what tells the page's OUT tab a new document from a host parameter: only the first one blanks its labels
+              documents = self.au.documentsReplaced; lanePlay?.value = 0; lanePlay?.value = 1 },
+            { check(self.au.documentsReplaced == documents, "a host parameter write is no new document")
+              self.au.fullState = saved },
+            { check(self.au.documentsReplaced == documents + 1, "…and a restored session is one") },
         ]
         func run(_ i: Int) {
             if i == steps.count { fputs("RESTORE CHECKS: \(fails == 0 ? "PASS" : "FAIL (\(fails))") — \(checks) checks\n", stderr); exit(fails == 0 ? 0 : 1) }
