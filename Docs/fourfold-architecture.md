@@ -197,7 +197,12 @@ Detail and history: the archive and the status log.
   `ReelWire`, the last stop before the host, knows which keys the host has down and where its controllers stand;
   `ReelHearing` is the ONE rule for how much of the live engine is heard: the wire sends by it and `TapeRecorder`
   records by it, so the tape stands still under a loop; `reelTakeover` says where a loop takes over;
-  `ReelPageModel` decides what the page asks for.
+  `ReelPageModel` decides what the page asks for. FOLLOW is the same player on a longer loop, the session, begun at the
+  window: `SessionTape.followContent` hands over the stretch ahead at every page turn, `reelPageStart` is the ONE rule for
+  which page playback is on (player and page), `reelNextLine` for when a move takes effect. LOOP's own output is pinned
+  (`testLoopPlaysWhatItPlayedBeforeFollow`, `testLoopAndItsFilesAreWhatTheyWereBeforeFollow`). What the page remembers
+  is `PluginState.reelView` (view state: no undo, preset or scene; written without a rebuild), its start tied to
+  `SessionTape.id`. What the status tile says (`ReelPageModel.status`) comes from the player's report.
   Proofs: `ReelLoopTests`, `ReelLoopContentTests`, `ReelLooperTests`, `ReelLoopHostTests` (through a real Kernel).
 - **Undo/redo** (audit in `Docs/pending-tasks.md` "UNDO / REDO ADVERSARIAL AUDIT"): every recording
   funnel in `FourfoldRootView` compares before it records (a tripwire in `UndoAuditTests` checks);

@@ -57,6 +57,11 @@ final class FourfoldStackBudgetTests: XCTestCase {
             stepReading(app, "HARMONY page")
             let close = app.buttons["Close harmony"]; if close.waitForExistence(timeout: 3) { close.tap() }
         }
+        // REEL PAGE (2026-12-24): the page with music on it, which mounts over the whole of the one below
+        if app.buttons["Play"].waitForExistence(timeout: 3) {
+            app.buttons["Play"].tap(); Thread.sleep(forTimeInterval: 5); app.buttons["Stop"].tap(); app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reel'")).firstMatch.tap()
+            XCTAssertTrue(app.el("Loop position").waitForExistence(timeout: 5), "the reel"); app.buttons["Follow"].tap(); stepReading(app, "REEL page"); app.buttons["Close the reel"].tap()
+        }
         // HOCKET RETIRED (2026-11-17): the pop-up probe is removed (no button to open it; the pop-up is no longer mounted).
         let kb = deepest(app)
         print("STACK PROBE deepest = \(kb) KB (budget \(Self.budgetKB) KB)")

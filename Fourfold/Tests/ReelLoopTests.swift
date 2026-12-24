@@ -278,13 +278,15 @@ final class ReelLoopTests: XCTestCase {
     func testWords() {
         XCTAssertEqual(reelLoopLabel(ReelLoop(startBar: 8, bars: 8)), "BARS 9\u{2013}16"); XCTAssertEqual(reelLoopLabel(ReelLoop(startBar: 2, bars: 1)), "BAR 3")
         XCTAssertEqual(reelLengthLabel(8), "8 BARS"); XCTAssertEqual(reelLengthLabel(1), "1 BAR")
-        XCTAssertEqual(reelStripSpoken(first, .counting), "bars 1 to 8, about to start"); XCTAssertEqual(reelStripSpoken(first, .stopped), "bars 1 to 8, stopped"); XCTAssertEqual(reelStripSpoken(ReelLoop(startBar: 2, bars: 1), .looping), "bar 3, looping")
+        XCTAssertEqual(reelStripSpoken(first, .counting), "bars 1 to 8, about to start"); XCTAssertEqual(reelStripSpoken(first, .stopped), "bars 1 to 8, stopped"); XCTAssertEqual(reelStripSpoken(ReelLoop(startBar: 2, bars: 1), .looping), "bar 3, looping"); XCTAssertEqual(reelStripSpoken(first, .looping, follow: true), "bars 1 to 8, following")
         XCTAssertEqual(reelKeepChipLabel(ReelLoop(startBar: 8, bars: 8), earlier: false), "9\u{2013}16"); XCTAssertEqual(reelKeepChipLabel(ReelLoop(startBar: 2, bars: 1), earlier: true), "EARLIER 3")
         XCTAssertEqual(reelEmptyLabel(nil), "TAPE EMPTY"); XCTAssertEqual(reelEmptyLabel((3, 8)), "3 / 8 BARS"); XCTAssertEqual(reelEmptySpoken((3, 8)), "3 of 8 bars recorded"); XCTAssertEqual(reelEmptySpoken((0, 1)), "0 of 1 bar recorded"); XCTAssertEqual(reelEmptySpoken(nil), "Tape empty")
         XCTAssertEqual([ReelStatus.live, .counting(3), .reel].map { $0.label }, ["LIVE", "3", "REEL"]); XCTAssertEqual([ReelStatus.live, .counting(2), .reel].map { $0.spoken }, ["Live", "Reel in 2", "Playing reel"])
-        XCTAssertEqual(reelRollSpoken(output: 0, notes: 12), "Output A, 12 notes"); XCTAssertEqual(reelRollSpoken(output: 3, notes: 0), "Output D, nothing in this loop")
+        XCTAssertEqual(reelRollSpoken(output: 0, notes: 12), "Output A, 12 notes"); XCTAssertEqual(reelRollSpoken(output: 3, notes: 0), "Output D, nothing in this window")
         XCTAssertEqual(reelExportButtonLabel(3), "EXPORT 3"); XCTAssertEqual(reelExportButtonLabel(0), "EXPORT 0")
-        XCTAssertEqual(reelExportSpoken(1, first), "Export bars 1 to 8, 1 file"); XCTAssertEqual(reelExportSpoken(0, first), "Export, nothing chosen")
+        XCTAssertEqual([0, 1, 2].map(reelExportSpoken), ["Export, 0 files", "Export, 1 file", "Export, 2 files"])
+        XCTAssertEqual([ReelExportFile.master, .output(0), .output(3)].map(reelToggleSpoken), ["Export master", "Export output A", "Export output D"])
+        let (m, _) = opened(after: 70); XCTAssertEqual(reelPhaseSpoken(.counting, m), "Reel in 6"); XCTAssertEqual(reelPhaseSpoken(.looping, m), "Playing reel, bars 1 to 8"); XCTAssertNil(reelPhaseSpoken(.stopped, m))
     }
 
     // MARK: the page's decisions (`ReelPageModel`)
@@ -381,7 +383,7 @@ final class ReelLoopTests: XCTestCase {
         e.take(.show, m); e.play(3); XCTAssertNil(poll(&m, &e)); XCTAssertEqual(m.session, before, "the strip stays on it"); XCTAssertTrue(m.canStepForward)
     }
 
-    // MARK: §1.8 reopening (REEL PAGE §1; the ferry's tests 1 and 2)
+    // MARK: §1.6 reopening (REEL PAGE §1; the ferry's tests 1 and 2)
 
     /// The page closed and opened again on engine `e`, `beats` later, with what was remembered.
     private func reopened(_ left: ReelRemembered, _ e: inout Engine, after beats: Double = 0, tape: UInt32 = 7, holding: @escaping (Double) -> ReelSession = { _ in ReelSession() }) -> ReelPageModel {
@@ -441,7 +443,7 @@ final class ReelLoopTests: XCTestCase {
         XCTAssertNil(ReelRemembered().bars); let odd = try! JSONDecoder().decode(ReelRemembered.self, from: Data("{\"bars\":16,\"follow\":\"x\"}".utf8)); XCTAssertEqual(odd.bars, 16, "one bad field does not take the others with it")
     }
 
-    // MARK: §1.9 FOLLOW (REEL PAGE §2)
+    // MARK: §1.7 FOLLOW (REEL PAGE §2)
 
     func testThePageTurnsByWholeWindowsAndCountsFromBarOneOnceRound() {        // in bars here: the rule is the same in any unit
         func on(_ at: Double, from: Double = 4) -> Double { reelPageStart(from: from, page: 8, at: at) }
@@ -459,20 +461,20 @@ final class ReelLoopTests: XCTestCase {
         var l = m; XCTAssertEqual(l.set(follow: false), .carry); XCTAssertEqual(l.range, ReelRange(start: 16, span: 32), "LOOP: the window in view"); XCTAssertNil(l.set(follow: false)); var unseated = ReelPageModel(); XCTAssertNil(unseated.set(follow: true)); XCTAssertTrue(unseated.follow)
     }
     func testThePageTurnsWithThePlayerAndIsNeverTurnedBack() {
-        var (m, e) = following(3); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertNil(m.turn(at: 47.9)); XCTAssertEqual(m.pageBar(at: 47.9), 4)
-        XCTAssertEqual(m.turn(at: 48.02), .fill, "by the page's own clock, on the bar line"); XCTAssertEqual(m.loop, ReelLoop(startBar: 12, bars: 8))
-        report(&e, m, at: 47.9, page: 4); XCTAssertNil(m.poll(e.s, defaultBars: { 8 }), "the engine's last word is a moment old"); XCTAssertEqual(m.loop.startBar, 12)
+        var (m, e) = following(3); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertFalse(m.turn(at: 47.9)); XCTAssertEqual(m.pageBar(at: 47.9), 4)
+        XCTAssertTrue(m.turn(at: 48.02), "by the page's own clock, on the bar line"); XCTAssertEqual(m.loop, ReelLoop(startBar: 12, bars: 8))
+        report(&e, m, at: 47.9, page: 4); XCTAssertEqual(m.poll(e.s, defaultBars: { 8 }), .fill, "the engine's last word is a moment old: it is not turned back, and the player gets its next stretch"); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertEqual(m.loop.startBar, 12)
         report(&e, m, at: 49); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); report(&e, m, at: 81, page: 20); XCTAssertEqual(m.poll(e.s, defaultBars: { 8 }), .fill, "nobody was looking: the next report turns it"); XCTAssertEqual(m.loop.startBar, 20)
-        for bar in stride(from: 28, through: 100, by: 8) { XCTAssertEqual(m.turn(at: Double(bar) * 4), .fill); XCTAssertEqual(m.loop.startBar, bar) }
-        XCTAssertEqual(m.session.bars, 101); XCTAssertEqual(m.turn(at: 404.1), .fill, "past the last bar, the only one of its page"); XCTAssertEqual(m.loop.startBar, 0); report(&e, m, at: 403.9, page: 100); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertEqual(m.loop.startBar, 0)
+        for bar in stride(from: 28, through: 100, by: 8) { XCTAssertTrue(m.turn(at: Double(bar) * 4)); XCTAssertEqual(m.loop.startBar, bar) }
+        XCTAssertEqual(m.session.bars, 101); XCTAssertTrue(m.turn(at: 404.1), "past the last bar, the only one of its page"); XCTAssertEqual(m.loop.startBar, 0); report(&e, m, at: 403.9, page: 100); XCTAssertEqual(m.poll(e.s, defaultBars: { 8 }), .fill); XCTAssertEqual(m.loop.startBar, 0)
         XCTAssertEqual(m.remembered(ReelExportChoice()).start, 0); XCTAssertEqual(m.remembered(ReelExportChoice()).follow, true)
     }
     func testEveryMoveInFollowIsTheSameRequestAndThePageWaitsForItsBarLine() {
         for move: (inout ReelPageModel) -> ReelCommand? in [{ $0.step(1) }, { $0.nudge(1) }, { $0.nudge(-1) }, { $0.halve() }, { $0.double() }, { $0.drag(from: $0.loop, by: 300, width: 800) }, { $0.centre(atX: 500, width: 800) }, { $0.load(startBeat: 40, endBeat: 56, session: $0.session) }] {
             var (m, e) = following(3.5); XCTAssertNil(m.landing(from: 19.5)); XCTAssertEqual(move(&m), .show); let there = m.loop
             let l = m.landing(from: 19.5); XCTAssertEqual(l?.line, 20); XCTAssertEqual(l?.to, m.start, "the bar line playback is on its way to, and where it goes on from")
-            report(&e, m, at: 19.8, page: 4, waiting: true); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertNil(m.turn(at: 200)); XCTAssertEqual(m.loop, there, "until then the engine's window is not the page's"); for _ in 0..<9 { XCTAssertNil(m.poll(e.s, defaultBars: { 8 }), "nor is it asked again") }
-            report(&e, m, at: m.start + 0.2); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertNil(m.landing(from: m.start)); XCTAssertEqual(m.turn(at: m.start + m.span + 0.1), .fill, "and then it follows from there")
+            report(&e, m, at: 19.8, page: 4, waiting: true); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertFalse(m.turn(at: 200)); XCTAssertEqual(m.loop, there, "until then the engine's window is not the page's"); for _ in 0..<9 { XCTAssertNil(m.poll(e.s, defaultBars: { 8 }), "nor is it asked again") }
+            report(&e, m, at: m.start + 0.2); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertNil(m.landing(from: m.start)); XCTAssertTrue(m.turn(at: m.start + m.span + 0.1), "and then it follows from there")
         }
         var (l, _) = following(3); _ = l.set(follow: false); XCTAssertEqual(l.nudge(1), .slide); XCTAssertEqual(l.step(1), .show); XCTAssertNil(l.landing(from: 20))
     }

@@ -58,6 +58,7 @@ final class ReelKeepTests: XCTestCase {
         XCTAssertEqual(a[0].tape, 7); XCTAssertEqual(reelAddKeep(a, startBeat: 32, endBeat: 64, beatsPerBar: 4, at: now, tape: 7).count, 1); XCTAssertEqual(reelAddKeep(a, startBeat: 32, endBeat: 64, beatsPerBar: 4, at: now, tape: 8).count, 2, "the same bars of another tape are other bars")
         XCTAssertTrue(reelKeepIsOf(a[0], tape: 7, lasts: false)); XCTAssertFalse(reelKeepIsOf(a[0], tape: 8, lasts: true))
         let old = try JSONDecoder().decode(ReelKeep.self, from: Data("{\"startBeat\":32,\"endBeat\":64,\"name\":\"x\"}".utf8)); XCTAssertNil(old.tape, "one from before tapes had ids"); XCTAssertTrue(reelKeepIsOf(old, tape: 7, lasts: true), "in the app it is the one tape there has been"); XCTAssertFalse(reelKeepIsOf(old, tape: 7, lasts: false))
+        XCTAssertEqual(reelAddKeep([old], startBeat: 32, endBeat: 64, beatsPerBar: 4, at: now, tape: 7, lasts: true).count, 1); XCTAssertEqual(reelAddKeep([old], startBeat: 32, endBeat: 64, beatsPerBar: 4, at: now, tape: 7, lasts: false).count, 2, "in AUM a keep that outlived its tape does not stand in the way of a new one")
         XCTAssertEqual(try JSONDecoder().decode(ReelKeep.self, from: JSONEncoder().encode(a[0])), a[0]); XCTAssertFalse(String(decoding: try JSONEncoder().encode(old), as: UTF8.self).contains("tape"))
     }
 }

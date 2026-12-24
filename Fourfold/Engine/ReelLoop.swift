@@ -57,7 +57,7 @@ func reelOpeningBars(_ wanted: Int, recorded: Int) -> Int {
     return n
 }
 
-// MARK: §1.8 what the page remembers (REEL PAGE §1)
+// MARK: §1.6 what the page remembers (REEL PAGE §1)
 
 /// The window, LOOP | FOLLOW and the export toggles as they were left. Saved with the session (`PluginState.reelView`), in no preset and no scene, and no undo step: how the page is looked at, not the music. Every field is optional and
 /// none can fail to decode: one that is missing opens as a page with nothing remembered does.
@@ -101,7 +101,7 @@ func reelNow(counting: Bool, startsIn: Double, at: Double, span: Double, elapsed
     return .at(r < 0 ? r + whole : r)
 }
 
-// MARK: §1.9 FOLLOW — on through the session, the window turning with it (REEL PAGE §2)
+// MARK: §1.7 FOLLOW — on through the session, the window turning with it (REEL PAGE §2)
 
 /// What the player is handed: where on the tape it goes round, and where it starts over. LOOP: the window, from its top. FOLLOW: the whole session, from the window.
 struct ReelRange: Equatable {
@@ -350,13 +350,13 @@ func reelLengthLabel(_ bars: Int) -> String { bars == 1 ? "1 BAR" : "\(bars) BAR
 func reelStartLabel(_ l: ReelLoop) -> String { "BAR \(l.startBar + 1)" }
 func reelLoopSpoken(_ l: ReelLoop) -> String { l.bars == 1 ? "bar \(l.startBar + 1)" : "bars \(l.startBar + 1) to \(l.endBar)" }
 /// The strip, for VoiceOver: an adjustable value that steps by whole loops.
-func reelStripSpoken(_ l: ReelLoop, _ phase: ReelPageModel.Phase) -> String { reelLoopSpoken(l) + (phase == .looping ? ", looping" : phase == .counting ? ", about to start" : ", stopped") }
-/// Said once when the page changes over. nil: nothing to say (a stop is not the reel's to announce).
+func reelStripSpoken(_ l: ReelLoop, _ phase: ReelPageModel.Phase, follow: Bool = false) -> String { reelLoopSpoken(l) + (phase == .looping ? follow ? ", following" : ", looping" : phase == .counting ? ", about to start" : ", stopped") }
+/// Said once when the page changes over, in the status tile's words. nil: nothing to say (a stop is not the reel's to announce).
 func reelPhaseSpoken(_ phase: ReelPageModel.Phase, _ p: ReelPageModel) -> String? {
     switch phase {
     case .stopped: return nil
-    case .counting: let n = max(1, Int((p.startsIn - 1e-6).rounded(.up))); return "Loop starts in \(n) beat\(n == 1 ? "" : "s")"
-    case .looping: return "Looping \(reelLoopSpoken(p.loop))"
+    case .counting: return ReelStatus.counting(max(1, Int((p.startsIn - 1e-6).rounded(.up)))).spoken
+    case .looping: return "\(ReelStatus.reel.spoken), \(reelLoopSpoken(p.loop))"
     }
 }
 /// A keep's bars on its chip. One from an earlier session says so: its numbers count from that session's first bar.
@@ -364,11 +364,13 @@ func reelKeepChipLabel(_ l: ReelLoop, earlier: Bool) -> String { (earlier ? "EAR
 /// The page with nothing to show: that there is nothing, or once PLAY is pressed how many bars it has of those it waits for. Labels and values only (REEL PAGE).
 func reelEmptyLabel(_ bars: (has: Int, wants: Int)?) -> String { bars.map { "\($0.has) / \(reelLengthLabel($0.wants))" } ?? "TAPE EMPTY" }
 func reelEmptySpoken(_ bars: (has: Int, wants: Int)?) -> String { bars.map { "\($0.has) of \(reelLengthLabel($0.wants).lowercased()) recorded" } ?? "Tape empty" }
-func reelRollSpoken(output o: Int, notes: Int) -> String { "Output \(FourfoldPorts.shortName(cable: o + 1)), " + (notes == 0 ? "nothing in this loop" : notes == 1 ? "1 note" : "\(notes) notes") }
+func reelRollSpoken(output o: Int, notes: Int) -> String { "Output \(FourfoldPorts.shortName(cable: o + 1)), " + (notes == 0 ? "nothing in this window" : notes == 1 ? "1 note" : "\(notes) notes") }
 func reelExportButtonLabel(_ n: Int) -> String { "EXPORT \(n)" }
-func reelExportSpoken(_ n: Int, _ l: ReelLoop) -> String { n == 0 ? "Export, nothing chosen" : "Export \(reelLoopSpoken(l)), \(n) file\(n == 1 ? "" : "s")" }
+func reelExportSpoken(_ n: Int) -> String { "Export, \(n) file\(n == 1 ? "" : "s")" }
+/// REEL PAGE §7.1: a toggle's name; its value is "on" or "off".
+func reelToggleSpoken(_ f: ReelExportFile) -> String { switch f { case .master: return "Export master"; case .output: return "Export output \(f.label)" } }
 
-// MARK: - §1.10 what is being heard (REEL PAGE §5)
+// MARK: - §1.8 what is being heard (REEL PAGE §5)
 
 /// What the outputs carry: the live engine; the live engine, with the reel `n` beats off; the reel.
 enum ReelStatus: Equatable {
@@ -388,7 +390,7 @@ struct ReelEngineState: Equatable {
     var rangeStart = 0.0            // the range it is looping, or counting in to
     var rangeEnd = 0.0
     var at = 0.0                    // where the loop is playing
-    var page: Double?               // §1.9 FOLLOW: where the window it is in starts. nil: it loops
+    var page: Double?               // §1.7 FOLLOW: where the window it is in starts. nil: it loops
     var waiting = false             // the newest request has not been taken yet
     var endBeat = 0.0               // how far the tape is recorded
     var barBeats = 4.0              // §2.4: the host's bar
@@ -422,17 +424,18 @@ struct ReelPageModel: Equatable {
     private(set) var loop = ReelLoop(startBar: 0, bars: ReelLoopLimits.fallbackBars)
     private(set) var session = ReelSession()    // the one the loop is in: the strip spans it and the bar numbers count from its first
     private(set) var seated = false             // something is recorded and the page has picked its loop
-    private(set) var follow = false             // §1.9: play on through the session, the page turning with it
+    private(set) var follow = false             // §1.7: play on through the session, the page turning with it
     private(set) var waitsFor: Int?             // §1.4: opened with nothing recorded, and now playing: how many bars are let through first
     private(set) var engine = ReelEngineState()
     private var openedEmpty = false
-    private var left = ReelRemembered()         // §1.8: what the page was opened with…
+    private var left = ReelRemembered()         // §1.6: what the page was opened with…
     private var tape: UInt32 = 0                // …and the tape it was opened on
     private var reopening = true                // it has not had a window yet
     private var wished: Int?                    // the length to remember, while it opened on a shorter one because the recording was too short
     private var stagedTo = -1.0                 // how far the tape was recorded the last time the range was handed over
     private var doubts = 0                      // polls in a row on which the engine was not doing what was asked
-    private var moving = false                  // §1.9 FOLLOW: a move has been asked for and its bar line has not come yet. Until it does, the engine's window is not the page's
+    private var turned = false                  // §1.7: the page has turned by its own clock and the player has not been handed the stretch after it yet
+    private var moving = false                  // §1.7 FOLLOW: a move has been asked for and its bar line has not come yet. Until it does, the engine's window is not the page's
 
     init(left: ReelRemembered = ReelRemembered(), tape: UInt32 = 0) { self.left = left; self.tape = tape; follow = left.follow ?? false }
 
@@ -451,7 +454,7 @@ struct ReelPageModel: Equatable {
     /// How many beats are left of the count as of the last report.
     var startsIn: Double { engine.counting ? engine.startsIn : reelTakeover(after: engine.endBeat, barBeats: barBeats) - engine.endBeat }
 
-    /// §1.10: read from what the player says it is doing, never from what it was asked. `now`: the count, reckoned on from the last report. While the transport is stopped nothing sounds, and what PLAY starts is the reel.
+    /// §1.8: read from what the player says it is doing, never from what it was asked. `now`: the count, reckoned on from the last report. While the transport is stopped nothing sounds, and what PLAY starts is the reel.
     func status(_ now: ReelNow) -> ReelStatus {
         guard seated else { return .live }
         if engine.looping || !engine.playing { return .reel }
@@ -482,7 +485,7 @@ struct ReelPageModel: Equatable {
             openedEmpty = false; waitsFor = nil; seated = true
             session = ReelSession(firstBar: s.session.firstBar, bars: recordedBars)
             loop = ReelLoop(startBar: 0, bars: reelOpeningBars(wanted, recorded: session.bars))     // §1.4: the session's first loop
-            if reopening, let at = left.start, left.tape == tape, let sitting = left.sitting, abs(sitting - Double(session.firstBar) * barBeats) < 1e-6 {      // §1.8: …or the window that was left, on this tape, with no session begun since
+            if reopening, let at = left.start, left.tape == tape, let sitting = left.sitting, abs(sitting - Double(session.firstBar) * barBeats) < 1e-6 {      // §1.6: …or the window that was left, on this tape, with no session begun since
                 let there = holding(at)
                 if !there.isEmpty, there.firstBar != session.firstBar { session = there }           // (it was left on an earlier one: a keep's)
                 loop = reelReopened(startBar: Int((at / barBeats).rounded()) - session.firstBar, bars: wanted, recorded: session.bars)
@@ -501,10 +504,10 @@ struct ReelPageModel: Equatable {
             }
             doubts = 0
         }
-        if keepUp(s) { return hand(.fill) }
+        if keepUp(s) || turned { return hand(.fill) }
         return s.endBeat > stagedTo + 1e-9 && (follow || stagedTo < start + span + view.around) ? hand(.fill) : nil
     }
-    /// §1.9 FOLLOW: the window goes where the player's is. True: it turned. The page has a clock of its own (`turn`) that can be a moment ahead of a report: it is not turned back for that.
+    /// §1.7 FOLLOW: the window goes where the player's is. True: it turned. The page has a clock of its own (`turn`) that can be a moment ahead of a report: it is not turned back for that.
     private mutating func keepUp(_ s: ReelEngineState) -> Bool {
         guard follow, seated, s.looping, !moving, let page = s.page else { return false }
         let there = Int((page / barBeats).rounded()) - session.firstBar, end = min(session.bars, there + loop.bars)
@@ -516,13 +519,14 @@ struct ReelPageModel: Equatable {
     /// The bar the window starts on when playback is at beat `at` of the tape: the player's own rule.
     func pageBar(at: Double) -> Int { follow ? Int((reelPageStart(from: loop.startBeat(barBeats), page: span, at: intoSession(at)) / barBeats).rounded()) : loop.startBar }
     private func intoSession(_ at: Double) -> Double { let r = range, x = (at - r.start).truncatingRemainder(dividingBy: max(1e-6, r.span)); return x < 0 ? x + r.span : x }
-    /// The page's own clock: playback, reckoned on from the last report, is at `at` on the tape. It turns the page on the bar line, not when the engine is next asked.
-    mutating func turn(at: Double) -> ReelCommand? {
-        guard follow, seated, engine.playing, engine.looping, !moving else { return nil }
+    /// The page's own clock: playback, reckoned on from the last report, is at `at` on the tape. It turns the page on the bar line, not when the engine is next asked. True: it turned. The player has the next stretch in hand already, so it
+    /// is not kept waiting for here; the next `poll` hands over the one after.
+    mutating func turn(at: Double) -> Bool {
+        guard follow, seated, engine.playing, engine.looping, !moving else { return false }
         let there = pageBar(at: at)
-        guard there != loop.startBar else { return nil }
-        loop.startBar = there
-        return hand(.fill)
+        guard there != loop.startBar else { return false }
+        loop.startBar = there; turned = true
+        return true
     }
     /// FOLLOW: a move takes effect on the next bar line, and what plays keeps to the host's bars, so from where it is now that line can be told: at beat `line` of the tape, playback goes to `to`. nil: nothing is on its way.
     func landing(from at: Double) -> (line: Double, to: Double)? {
@@ -536,7 +540,7 @@ struct ReelPageModel: Equatable {
         let live = phase == .counting
         return max(1, live ? Int(((engine.endBeat + startsIn) / barBeats).rounded()) - engine.session.firstBar : Int((engine.endBeat / barBeats - 1e-6).rounded(.up)) - engine.session.firstBar)
     }
-    /// §1.8: what to remember of the page as it stands. Until it has a window, whatever it was opened with stays.
+    /// §1.6: what to remember of the page as it stands. Until it has a window, whatever it was opened with stays.
     func remembered(_ c: ReelExportChoice) -> ReelRemembered {
         var r = left
         if seated { r.start = start; r.tape = tape; r.sitting = Double(engine.session.firstBar) * barBeats; r.bars = wished ?? loop.bars }
@@ -584,15 +588,13 @@ struct ReelPageModel: Equatable {
         return hand(c)
     }
     private mutating func hand(_ c: ReelCommand) -> ReelCommand {
-        stagedTo = engine.endBeat; doubts = 0
+        stagedTo = engine.endBeat; doubts = 0; turned = false
         let c = follow && c == .slide ? .show : c
         if c == .show { moving = true }
         return c
     }
 }
 
-/// Is this keep of the tape with id `tape`? One from before tapes had ids is, if the tape `lasts`: the app's is the one it always was, a plug-in's is never the one an old session was kept on.
-func reelKeepIsOf(_ k: ReelKeep, tape: UInt32, lasts: Bool) -> Bool { k.tape.map { $0 == tape } ?? lasts }
 /// The loop a keep stands for, in bars of its session.
 func reelKeepLoop(startBeat: Double, endBeat: Double, session s: ReelSession, barBeats: Double) -> ReelLoop {
     let bar = max(0.0001, barBeats), from = Int((startBeat / bar).rounded()) - s.firstBar, n = Int(((endBeat - startBeat) / bar).rounded())

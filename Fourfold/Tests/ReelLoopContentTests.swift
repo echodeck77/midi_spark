@@ -203,7 +203,7 @@ final class ReelLoopContentTests: XCTestCase {
         XCTAssertEqual(decoded(Data(three)).loopBeats, 3)
     }
 
-    // MARK: §1.9 what FOLLOW is handed (REEL PAGE §2)
+    // MARK: §1.7 what FOLLOW is handed (REEL PAGE §2)
 
     /// Notes of every length, some longer than is looked back for, some with no end, and controllers, on four outputs and ALL.
     private func anyTape(_ rng: inout SeededRNG, bars: Int, from first: Int = 0) -> SessionTape {

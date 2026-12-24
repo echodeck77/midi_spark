@@ -71,6 +71,7 @@ final class ReelPageState: ObservableObject {
         if p.phase == .counting { counting = true; startsIn = p.startsIn; saidAt = Date(); return }
         counting = false
         let r = p.range
+        if p.follow, s.waiting, !s.playing { return }                                                // (stopped, the app renders nothing: what was asked for last is taken when PLAY is pressed, and the line is where that will begin)
         if !s.looping { at = p.start } else if abs(s.rangeStart - r.start) < 1e-6, abs(s.rangeEnd - r.start - r.span) < 1e-6 { at = s.at; saidAt = Date(); lands = p.landing(from: at) }      // (else it has not taken the last move yet: the line goes on as it was)
     }
     private func readKeeps() {
@@ -103,7 +104,7 @@ final class ReelPageState: ObservableObject {
         guard let ask = move(&p) else { return }
         if !counting {
             let tempo = au.kernelDiagnostics().tempo, x = onTape(now, playing: s.playing, tempo: tempo)
-            if p.follow || page.follow { at = x; lands = p.landing(from: x) }                        // (FOLLOW goes on from where it is until its bar line, and so does a change between the two)
+            if p.follow || page.follow { at = s.playing || ask != .show ? x : p.start; lands = p.landing(from: x) }                        // (FOLLOW goes on from where it is until its bar line, and so does a change between the two)
             else if case .at(let into) = self.now(now, playing: s.playing, tempo: tempo) { at = p.start + reelLineAfter(ask, at: into, oldStart: start, newStart: p.start, newSpan: p.span, playing: s.playing) }
             saidAt = now
         }
@@ -114,9 +115,13 @@ final class ReelPageState: ObservableObject {
         if other { activity = au.reelActivity(p.session, barBeats: p.barBeats) }
     }
     private func run(_ c: ReelCommand?) {
-        guard let c, let au else { return }
+        if let c, let au { show(au.reelAsk(c, page.range, start: page.start, span: page.span)) }
+    }
+    /// The rolls: what is in the window, and what is around it.
+    private func show(_ content: ReelLoopContent) {
+        guard let au else { return }
         func perOutput(_ notes: [ReelNote]) -> [[ReelNote]] { (0..<FourfoldPorts.outputCount).map { o in notes.filter { $0.output == o } } }
-        let content = au.reelAsk(c, page.range, start: page.start, span: page.span), r = perOutput(content.notes)
+        let r = perOutput(content.notes)
         let a = perOutput(au.reelAround(start: page.start, span: page.span, reach: page.view.around, session: page.session, barBeats: page.barBeats))
         if r != rolls { rolls = r }
         if a != around { around = a }
@@ -139,9 +144,9 @@ final class ReelPageState: ObservableObject {
     func status(_ date: Date, playing: Bool, tempo: Double) -> ReelStatus { page.status(now(date, playing: playing, tempo: tempo)) }
     func turn(_ date: Date, tempo: Double) {
         var p = page
-        guard !counting, let ask = p.turn(at: onTape(date, playing: true, tempo: tempo)) else { return }
+        guard let au, !counting, p.turn(at: onTape(date, playing: true, tempo: tempo)) else { return }
         page = p
-        run(ask)
+        show(au.reelContent(start: p.start, span: p.span))
         remember()
     }
 
@@ -149,7 +154,7 @@ final class ReelPageState: ObservableObject {
 
     func keep() {
         guard let au, page.seated else { return }
-        au.reelSetKeeps(reelAddKeep(au.reelKeeps(), startBeat: page.start, endBeat: page.start + page.span, beatsPerBar: page.barBeats, at: Date(), tape: au.reelTape))
+        au.reelSetKeeps(reelAddKeep(au.reelKeeps(), startBeat: page.start, endBeat: page.start + page.span, beatsPerBar: page.barBeats, at: Date(), tape: au.reelTape, lasts: au.reelTapeLasts))
         readKeeps()
     }
     func drop(keep i: Int) { guard let au else { return }; au.reelSetKeeps(reelRemoveKeep(au.reelKeeps(), at: i)); readKeeps() }
@@ -328,7 +333,7 @@ struct FourfoldReelBrowser: View {
                 .gesture(DragGesture(minimumDistance: 0).onChanged { g in s.strip(from: g.startLocation.x, to: g.location.x, width: L.strip.width) }.onEnded { _ in s.letGo() })
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Loop position")
-                .accessibilityValue(reelStripSpoken(p.loop, p.phase))
+                .accessibilityValue(reelStripSpoken(p.loop, p.phase, follow: p.follow))
                 .accessibilityHint("Swipe up or down to move by one loop")
                 .accessibilityAdjustableAction { d in s.act { $0.step(d == .increment ? 1 : -1) } }, L.strip)
     }
@@ -388,7 +393,7 @@ struct FourfoldReelBrowser: View {
                     .frame(width: r.width, height: r.height).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Export output \(name)" + (s.sounding[o] ? "" : ", nothing in this loop"))
+            .accessibilityLabel(reelToggleSpoken(.output(o)))
             .accessibilityValue(on ? "on" : "off")
             .accessibilityHint("Its own MIDI file. Does not change what you hear"), r)
     }
@@ -465,17 +470,19 @@ struct FourfoldReelBrowser: View {
         case .start:
             return AnyView(HStack(spacing: M.inner) {
                 button("−1", w: M.buttonW, on: p.canNudgeBack, a11y: "Nudge the loop back one bar") { s.act { $0.nudge(-1) } }
-                value(reelStartLabel(p.loop), M.startW).accessibilityHidden(true)
+                value(reelStartLabel(p.loop), M.startW)
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Start bar").accessibilityValue("\(p.loop.startBar + 1)")
+                    .accessibilityAdjustableAction { d in s.act { $0.nudge(d == .increment ? 1 : -1) } }
                 button("+1", w: M.buttonW, on: p.canNudgeForward, a11y: "Nudge the loop on one bar") { s.act { $0.nudge(1) } }
             })
         case .mode:
             return AnyView(FourfoldScenesSegments(options: ["LOOP", "FOLLOW"], spoken: ["Loop", "Follow"], selected: p.follow ? 1 : 0, radius: 8, innerRadius: 6, inset: 3) { i in s.act { $0.set(follow: i == 1) } })
-        case .keep: return button("KEEP", icon: s.isKept ? "star.fill" : "star", w: M.keepW, a11y: "Keep \(reelLoopSpoken(p.loop))") { s.keep() }
+        case .keep: return button("KEEP", icon: s.isKept ? "star.fill" : "star", w: M.keepW, a11y: "Keep \(reelLoopSpoken(p.loop))", selected: s.isKept) { s.keep() }
         case .export: return AnyView(HStack(spacing: M.sendGap) { master; export })
         case .close: return button(icon: "xmark", w: M.buttonW, a11y: "Close the reel", onClose)
         }
     }
-    private func value(_ text: String, _ w: CGFloat) -> AnyView { AnyView(Text(text).font(ReelInk.mono(12)).foregroundColor(ReelInk.value).lineLimit(1).frame(width: w)) }
+    private func value(_ text: String, _ w: CGFloat) -> AnyView { AnyView(Text(text).font(ReelInk.mono(12)).foregroundColor(ReelInk.value).lineLimit(1).frame(width: w, height: M.controlH).contentShape(Rectangle())) }
     private var master: AnyView {
         let on = s.choice.master
         return AnyView(Button { s.toggle(.master) } label: {
@@ -485,21 +492,22 @@ struct FourfoldReelBrowser: View {
             }
             .foregroundColor(Color(hex: FourfoldSelect.switchInk(on))).frame(width: M.masterW, height: M.controlH)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldSelect.switchFill(on)))).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("Export the master, all outputs in one file").accessibilityValue(on ? "on" : "off"))
+        }.buttonStyle(.plain).accessibilityLabel(reelToggleSpoken(.master)).accessibilityValue(on ? "on" : "off").accessibilityHint("All outputs in one MIDI file. Does not change what you hear"))
     }
     private var export: AnyView {
         let n = s.choice.files(sounding: s.sounding).count
-        return button(reelExportButtonLabel(n), icon: "arrow.up.doc", w: M.exportW, on: n > 0, a11y: reelExportSpoken(n, s.page.loop)) { s.export() }
+        return button(reelExportButtonLabel(n), icon: "arrow.up.doc", w: M.exportW, on: n > 0, a11y: reelExportSpoken(n)) { s.export() }
     }
-    private func button(_ label: String = "", icon: String? = nil, w: CGFloat, on: Bool = true, a11y: String, _ act: @escaping () -> Void) -> AnyView {
-        AnyView(Button(action: act) {
+    private func button(_ label: String = "", icon: String? = nil, w: CGFloat, on: Bool = true, a11y: String, selected: Bool = false, _ act: @escaping () -> Void) -> AnyView {
+        FourfoldStackProbe.note()                            // (the page's deepest leaf: FourfoldStackBudgetTests)
+        return AnyView(Button(action: act) {
             HStack(spacing: 6) {
                 if let icon { Image(systemName: icon).font(.system(size: 14, weight: .bold)) }
                 if !label.isEmpty { Text(label).font(ReelInk.mono(icon == nil ? 14 : 11)) }
             }
             .foregroundColor(ReelInk.value).frame(width: w, height: M.controlH)
             .background(RoundedRectangle(cornerRadius: 8).fill(ReelInk.control)).contentShape(Rectangle())
-        }.buttonStyle(ReelButtonStyle()).disabled(!on).accessibilityLabel(a11y))
+        }.buttonStyle(ReelButtonStyle()).disabled(!on).accessibilityLabel(a11y).accessibilityAddTraits(selected ? .isSelected : []))
     }
 
     private var emptyState: AnyView {

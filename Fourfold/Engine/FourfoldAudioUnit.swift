@@ -163,13 +163,15 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     /// Hand the player a request and what it is to play, and return what is in the window [`start`, `start + span`) for the rolls. LOOP plays the window, so they are the same; FOLLOW plays on past it.
     func reelAsk(_ c: ReelCommand, _ r: ReelRange, start: Double, span: Double) -> ReelLoopContent {
-        let content = kernel.tape.loopContent(from: reelTicks(start), to: reelTicks(start + span))
+        let content = reelContent(start: start, span: span)
         if r.page > 0 {
             let first = reelTicks(r.start)
             reelHand(c, kernel.tape.followContent(first: first, last: reelTicks(r.start + r.span), page: first + reelTicks(r.top), reach: reelTicks(r.page) + ReelLoopRules.followTicks), r)
         } else { reelHand(c, ReelFollowContent(stream: content.events), r) }
         return content
     }
+    /// What is in a window, for the rolls alone.
+    func reelContent(start: Double, span: Double) -> ReelLoopContent { kernel.tape.loopContent(from: reelTicks(start), to: reelTicks(start + span)) }
     /// §6: the notes just before and just after the loop, up to `reach` beats off, inside its session.
     func reelAround(start: Double, span: Double, reach: Double, session s: ReelSession, barBeats: Double) -> [ReelNote] {
         kernel.tape.notesAround(from: reelTicks(start), to: reelTicks(start + span), reach: reelTicks(reach), first: reelTicks(Double(s.firstBar) * barBeats), last: reelTicks(Double(s.firstBar + s.bars) * barBeats))

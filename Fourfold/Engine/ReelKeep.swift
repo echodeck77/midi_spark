@@ -29,12 +29,14 @@ func reelKeepName(startBeat: Double, endBeat: Double, beatsPerBar: Double, at da
 
 /// Add a keep for `[startBeat, endBeat]` with an auto name. An empty range is ignored; a range within half a bar of an existing keep (both ends) is treated as a duplicate and dropped.
 /// One of another tape is none: its bars are not these.
-func reelAddKeep(_ keeps: [ReelKeep], startBeat: Double, endBeat: Double, beatsPerBar: Double, at date: Date, tape: UInt32? = nil) -> [ReelKeep] {
+func reelAddKeep(_ keeps: [ReelKeep], startBeat: Double, endBeat: Double, beatsPerBar: Double, at date: Date, tape: UInt32? = nil, lasts: Bool = true) -> [ReelKeep] {
     guard endBeat > startBeat else { return keeps }
     let eps = max(0.0001, beatsPerBar) / 2
-    if keeps.contains(where: { abs($0.startBeat - startBeat) < eps && abs($0.endBeat - endBeat) < eps && ($0.tape == nil || tape == nil || $0.tape == tape) }) { return keeps }
+    if keeps.contains(where: { abs($0.startBeat - startBeat) < eps && abs($0.endBeat - endBeat) < eps && (tape == nil || reelKeepIsOf($0, tape: tape!, lasts: lasts)) }) { return keeps }
     return keeps + [ReelKeep(startBeat: startBeat, endBeat: endBeat, name: reelKeepName(startBeat: startBeat, endBeat: endBeat, beatsPerBar: beatsPerBar, at: date), tape: tape)]
 }
+/// Is this keep of the tape with id `tape`? One from before tapes had ids is, if the tape `lasts`: the app's is the one it always was, a plug-in's is never the one an old session was kept on.
+func reelKeepIsOf(_ k: ReelKeep, tape: UInt32, lasts: Bool) -> Bool { k.tape.map { $0 == tape } ?? lasts }
 /// Remove the keep at `index` (no-op if out of range).
 func reelRemoveKeep(_ keeps: [ReelKeep], at index: Int) -> [ReelKeep] {
     guard index >= 0, index < keeps.count else { return keeps }

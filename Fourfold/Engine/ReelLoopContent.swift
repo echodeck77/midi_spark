@@ -26,11 +26,11 @@ enum ReelLoopRules {
     static let lookBackTicks = 128 * SessionTape.ppq    // …and how far back such a note is looked for: 32 bars of 4/4
     static let earlyTicks = SessionTape.ppq / 2         // a note-on the tape marks EARLY this close before a bar line belongs to that bar (the recorder marks none further off)
     static let tempoTicks = SessionTape.ppq / 8         // the tempo of a loop is read this far into it: a change ON its first bar line is filed a render window late
-    static let followTicks = 128 * SessionTape.ppq      // §1.9 FOLLOW: how much is handed over beyond the window. It is asked for afresh at every page turn, so this is how long the main thread may take over one: 25 s at 300 BPM
+    static let followTicks = 128 * SessionTape.ppq      // §1.7 FOLLOW: how much is handed over beyond the window. It is asked for afresh at every page turn, so this is how long the main thread may take over one: 25 s at 300 BPM
     static let leadTicks = 4 * SessionTape.ppq          // …and how much before it: the page can turn a moment before the player is there, and what it has left of the last one must not be lost
 }
 
-/// §1.9 FOLLOW: what the player is handed of a session it plays through, in beats from the session's start.
+/// §1.7 FOLLOW: what the player is handed of a session it plays through, in beats from the session's start.
 struct ReelFollowContent: Equatable {
     /// Struck, and set, when it begins at the window's first bar: what sounds or stands there and began before it. Note-ons and controllers, all on that bar line; `length` is what is left of a note.
     var entry: [ReelLooper.Ev] = []
@@ -139,7 +139,7 @@ extension SessionTape {
         return standing
     }
 
-    /// §1.9 FOLLOW: the session [`first`, `last`) from the window at `page` on, for `reach` ticks, round its end if that goes past it. It is what a loop of the whole session would hold there, note for note: nothing is cut at a window's
+    /// §1.7 FOLLOW: the session [`first`, `last`) from the window at `page` on, for `reach` ticks, round its end if that goes past it. It is what a loop of the whole session would hold there, note for note: nothing is cut at a window's
     /// edge, only at the session's own ends. A session that is longer than that is read in part, so one of any length costs the same.
     func followContent(first: Int, last: Int, page: Int, reach: Int) -> ReelFollowContent {
         guard first >= 0, page >= first, page < last, reach > 0 else { return ReelFollowContent() }

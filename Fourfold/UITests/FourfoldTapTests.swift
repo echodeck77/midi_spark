@@ -852,51 +852,84 @@ final class FourfoldTapTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.5)
         app.buttons["Reel"].tap()
-        need(app.staticTexts["Play to start the tape."], "the reel's empty state")
+        need(app.staticTexts["Tape empty"], "the reel's empty state"); need(app.el("Live"), "and what is being heard")
         XCTAssertTrue(app.buttons["Play"].isHittable, "the transport bar stays in reach")
         app.buttons["Close the reel"].tap()
         need(app.buttons["Reel"], "back on the page after closing"); XCTAssertTrue(app.buttons["Settings"].isHittable)
     }
 
-    /// REEL LOOPS (2026-12-23, amended 2026-12-24): it opens on the session's first loop, counted in; then every control on the page, by its VoiceOver label and what it does to the loop.
+    /// REEL LOOPS (2026-12-23; REEL PAGE, 2026-12-24): it opens on the session's first loop, counted in; then every control on the page, by its VoiceOver label and what it does to the window.
     func testTheReelsLoopIsPickedResizedNudgedScrubbedAndExported() {
         let app = XCUIApplication.fresh()
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.5)
         app.buttons["Play"].tap()
         Thread.sleep(forTimeInterval: 37)                // 120 BPM: into bar 19
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reel'")).firstMatch.tap()      // ("Reel, recording" while it plays)
+        openReel(app)
         let strip = need(app.el("Loop position"), "the session strip")
-        func becomes(_ v: String, _ what: String, timeout: TimeInterval = 9) { XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", v), evaluatedWith: strip)], timeout: timeout), .completed, "\(what): \(value(strip))") }
-        becomes("bars 1 to 8, looping", "the session's first loop, 8 bars long, once it has been counted in")
-        app.buttons["Stop"].tap(); becomes("bars 1 to 8, stopped", "STOP")
+        func becomes(_ v: String, _ what: String, timeout: TimeInterval = 40) { XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", v), evaluatedWith: strip)], timeout: timeout), .completed, "\(what): \(value(strip))") }
+        func drag(_ from: CGFloat, _ to: CGFloat) { strip.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).press(forDuration: 0.05, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5))) }
+        becomes("bars 1 to 8, looping", "the session's first loop, 8 bars long, once it has been counted in"); need(app.el("Playing reel"), "the tile says so for as long as it plays")
+        app.buttons["Stop"].tap(); becomes("bars 1 to 8, stopped", "STOP"); XCTAssertTrue(app.el("Playing reel").exists, "PLAY starts the reel")
         need(app.el("Loop length, 8 bars"), "the loop's length"); XCTAssertFalse(app.buttons["Previous loop"].isEnabled, "nothing before the first")
-        app.buttons["Next loop"].tap(); XCTAssertEqual(value(strip), "bars 9 to 16, stopped")
-        app.buttons["Halve the loop"].tap(); XCTAssertEqual(value(strip), "bars 9 to 12, stopped"); need(app.el("Loop length, 4 bars"), "/2")
+        let start = need(app.el("Start bar"), "the window's place on the tape"); XCTAssertEqual(value(start), "1")
+        app.buttons["Next loop"].tap(); XCTAssertEqual(value(strip), "bars 9 to 16, stopped"); XCTAssertEqual(value(start), "9")
+        app.buttons["Halve the loop"].tap(); XCTAssertEqual(value(strip), "bars 9 to 12, stopped"); need(app.el("Loop length, 4 bars"), "÷2")
         app.buttons["Double the loop"].tap(); XCTAssertEqual(value(strip), "bars 9 to 16, stopped")
-        app.buttons["Nudge the loop back one bar"].tap(); XCTAssertEqual(value(strip), "bars 8 to 15, stopped")
+        app.buttons["Nudge the loop back one bar"].tap(); XCTAssertEqual(value(strip), "bars 8 to 15, stopped"); XCTAssertEqual(value(start), "8")
         XCTAssertFalse(app.buttons["Previous loop"].isEnabled, "no whole loop before this one on its grid")
         app.buttons["Nudge the loop on one bar"].tap(); XCTAssertEqual(value(strip), "bars 9 to 16, stopped")
-        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)))
-        XCTAssertEqual(value(strip), "bars 1 to 8, stopped", "scrubbed along the strip")
-        need(app.buttons["Export bars 1 to 8, 1 file"], "the master alone, to begin with")
+        drag(0.5, 0.02); XCTAssertEqual(value(strip), "bars 1 to 8, stopped", "dragged along the strip, by whole loops")
+        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.5)).tap(); let tapped = value(strip); XCTAssertTrue(["bars 11 to 18, stopped", "bars 12 to 19, stopped", "bars 13 to 20, stopped"].contains(tapped), "a tap beside the window centres it there, on whole bars and inside the tape: \(tapped)")
+        drag(0.62, 0.0); app.buttons["Nudge the loop back one bar"].tap(); while app.buttons["Nudge the loop back one bar"].isEnabled { app.buttons["Nudge the loop back one bar"].tap() }; XCTAssertEqual(value(strip), "bars 1 to 8, stopped")
+        need(app.buttons["Export, 1 file"], "the master alone, to begin with"); XCTAssertEqual(value(app.buttons["Export master"]), "on"); XCTAssertEqual(value(app.buttons["Export output A"]), "off")
         app.buttons["Export output A"].tap(); app.buttons["Export output B"].tap()
-        need(app.buttons["Export bars 1 to 8, 3 files"], "the master, A and B")
-        app.buttons["Export the master, all outputs in one file"].tap(); need(app.buttons["Export bars 1 to 8, 2 files"], "A and B")
-        need(app.buttons["Export output C, nothing in this loop"], "an output that has not played").tap()
-        need(app.buttons["Export bars 1 to 8, 2 files"], "…makes no file, chosen or not")
-        app.buttons["Keep bars 1 to 8"].tap(); app.buttons["Next loop"].tap(); app.buttons["Keep, bars 1\u{2013}8"].tap()
+        need(app.buttons["Export, 3 files"], "the master, A and B"); XCTAssertEqual(value(app.buttons["Export output A"]), "on")
+        app.buttons["Export master"].tap(); need(app.buttons["Export, 2 files"], "A and B"); XCTAssertEqual(value(app.buttons["Export master"]), "off")
+        app.buttons["Export output A"].tap(); app.buttons["Export output B"].tap(); XCTAssertFalse(need(app.buttons["Export, 0 files"], "nothing chosen").isEnabled); app.buttons["Export output A"].tap(); app.buttons["Export output B"].tap()
+        need(app.buttons["Export output C"], "an output that has not played").tap()
+        need(app.buttons["Export, 2 files"], "…makes no file, chosen or not")
+        for o in ["A", "B", "C", "D"] { let f = app.buttons["Export output \(o)"].frame; XCTAssertGreaterThanOrEqual(min(f.width, f.height), 43.9, "\(o): \(f)") }
+        app.buttons["Keep bars 1 to 8"].tap(); XCTAssertTrue(app.buttons["Keep bars 1 to 8"].isSelected, "kept: its star is filled"); app.buttons["Next loop"].tap(); XCTAssertFalse(app.buttons["Keep bars 9 to 16"].isSelected); app.buttons["Keep, bars 1\u{2013}8"].tap()
         XCTAssertEqual(value(strip), "bars 1 to 8, stopped", "a keep brings its loop back")
         // the timeline stands still while a loop plays: on the last bar of the session, two more bars of playing add nothing to step on to
-        for _ in 0..<3 { app.buttons["Halve the loop"].tap() }; need(app.el("Loop length, 1 bar"), "/2 three times")
-        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)))
+        for _ in 0..<3 { app.buttons["Halve the loop"].tap() }; need(app.el("Loop length, 1 bar"), "÷2 three times")
+        drag(0.03, 0.999)
         XCTAssertFalse(app.buttons["Next loop"].isEnabled, "the last bar: \(value(strip))"); let last = value(strip).replacingOccurrences(of: "stopped", with: "looping")
-        app.buttons["Play"].tap(); becomes(last, "PLAY starts the loop that was picked, with no count", timeout: 3)
+        app.buttons["Play"].tap(); becomes(last, "PLAY starts the loop that was picked, with no count")
         Thread.sleep(forTimeInterval: 4.5); XCTAssertFalse(app.buttons["Next loop"].isEnabled, "nothing was recorded meanwhile"); XCTAssertEqual(value(strip), last)
         app.buttons["Keep, bars 1\u{2013}8"].tap(); app.buttons["Stop"].tap(); Thread.sleep(forTimeInterval: 0.5)
-        app.buttons["Export bars 1 to 8, 2 files"].tap()
+        app.buttons["Export, 2 files"].tap()
         need(app.otherElements["ActivityListView"].firstMatch, "the share sheet", timeout: 12)      // (iOS captions it "2 Documents")
     }
+
+    /// REEL PAGE §1 and §2: FOLLOW turns the page by itself, all the way round; and closed and opened again the page is where it was, FOLLOW, toggles and all, a preset load in between included.
+    func testTheReelFollowsAndReopensWhereItWasLeft() {
+        let app = XCUIApplication.fresh()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 1.5)
+        app.buttons["Play"].tap()
+        Thread.sleep(forTimeInterval: 21)                // 120 BPM: into bar 11
+        openReel(app)
+        let strip = need(app.el("Loop position"), "the session strip")
+        func becomes(_ v: String, _ what: String, timeout: TimeInterval = 40) { XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", v), evaluatedWith: strip)], timeout: timeout), .completed, "\(what): \(value(strip))") }
+        becomes("bars 1 to 8, looping", "counted in"); XCTAssertTrue(app.buttons["Loop"].isSelected); XCTAssertFalse(app.buttons["Follow"].isSelected)
+        app.buttons["Halve the loop"].tap(); app.buttons["Follow"].tap(); XCTAssertTrue(app.buttons["Follow"].isSelected)
+        // pages of 4 bars, 8 s each, on a tape of 12 or 13: whatever passes by is written down (the simulator can be slow to answer), and it has to pass in order
+        var seen: [Int] = []; let end = Date().addingTimeInterval(60)
+        while Date() < end { let v = value(strip); if v.hasSuffix(", following"), let bar = Int(v.split(separator: " ")[1]), seen.last != bar { seen.append(bar) }; Thread.sleep(forTimeInterval: 0.2) }
+        let pages = [1, 5, 9] + (seen.contains(13) ? [13] : []); XCTAssertEqual(Set(seen), Set(pages), "every page, by itself, whole windows from bar 1: \(seen)"); XCTAssertGreaterThan(seen.count, 4)
+        for (a, b) in zip(seen, seen.dropFirst()) { XCTAssertEqual(pages.firstIndex(of: b), (pages.firstIndex(of: a)! + 1) % pages.count, "in order, and round after the last bar: \(seen)") }
+        app.buttons["Stop"].tap(); Thread.sleep(forTimeInterval: 0.6); while app.buttons["Previous loop"].isEnabled { app.buttons["Previous loop"].tap() }; app.buttons["Next loop"].tap(); XCTAssertEqual(value(strip), "bars 5 to 8, stopped")
+        app.buttons["Export output B"].tap(); app.buttons["Close the reel"].tap()
+        need(app.buttons["Presets"], "the page").tap()
+        need(app.buttons.matching(NSPredicate(format: "label ENDSWITH ', factory preset'")).firstMatch, "a preset").tap(); Thread.sleep(forTimeInterval: 1); if app.buttons["Close presets"].exists { app.buttons["Close presets"].tap(); Thread.sleep(forTimeInterval: 0.5) }
+        openReel(app)
+        XCTAssertEqual(value(need(app.el("Loop position"), "opened again")), "bars 5 to 8, stopped"); XCTAssertTrue(app.buttons["Follow"].isSelected); XCTAssertEqual(value(app.buttons["Export output B"]), "on"); XCTAssertEqual(value(app.buttons["Export master"]), "on")
+        app.buttons["Play"].tap(); becomes("bars 9 to 12, following", "and it plays on from there"); app.buttons["Loop"].tap(); let page = value(strip); XCTAssertTrue(page.hasSuffix(", looping"), page); Thread.sleep(forTimeInterval: 10); XCTAssertEqual(value(strip), page, "LOOP stays on the page it was on")
+        app.buttons["Stop"].tap()
+    }
+    private func openReel(_ app: XCUIApplication) { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reel'")).firstMatch.tap() }      // ("Reel, recording" while it plays)
 
     func testTheReelKeepsItsTapeAcrossAForceQuitAndRelaunch() {          // the strip only exists once the tape has content
         var app = XCUIApplication.fresh()
@@ -904,14 +937,14 @@ final class FourfoldTapTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         app.buttons["Play"].tap()
         Thread.sleep(forTimeInterval: 22)                // 120 BPM: 11 bars are on the tape
-        app.buttons["Stop"].tap()
+        app.buttons["Stop"].tap(); openReel(app); need(app.el("Loop position"), "the strip"); app.buttons["Nudge the loop on one bar"].tap(); app.buttons["Nudge the loop on one bar"].tap(); app.buttons["Close the reel"].tap()
         XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 1.5)
         app.terminate()
         app = XCUIApplication(); app.launchArguments = []; app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.5)
         app.buttons["Reel"].tap()
-        XCTAssertEqual(value(need(app.el("Loop position"), "the session recorded before the relaunch")), "bars 1 to 8, stopped"); XCTAssertFalse(app.staticTexts["Play to start the tape."].exists)
+        XCTAssertEqual(value(need(app.el("Loop position"), "the session recorded before the relaunch")), "bars 3 to 10, stopped", "and the window it was left on"); XCTAssertFalse(app.staticTexts["Tape empty"].exists)
         // PLAY after a relaunch starts a new session: the strip is about that one, from its own bar 1
         app.buttons["Close the reel"].tap(); need(app.buttons["Play"], "the transport bar").tap(); Thread.sleep(forTimeInterval: 5); app.buttons["Stop"].tap(); Thread.sleep(forTimeInterval: 0.5); app.buttons["Reel"].tap()
         XCTAssertEqual(value(need(app.el("Loop position"), "the new session")), "bars 1 to 2, stopped", "2.5 bars were played: the longest loop they fill")
@@ -922,9 +955,9 @@ final class FourfoldTapTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.5)
         app.buttons["Reel"].tap()
-        need(app.staticTexts["Play to start the tape."], "an empty tape says so")
+        need(app.staticTexts["Tape empty"], "an empty tape says so")
         XCTAssertFalse(app.el("Loop position").exists)
-        app.buttons["Play"].tap(); need(app.staticTexts["Recording. The loop starts once 8 bars have been played."], "PLAY with the reel open on nothing: it lets a loop's length go by first"); app.buttons["Stop"].tap()
+        app.buttons["Play"].tap(); need(app.els(prefix: "2 of 8 bars recorded").firstMatch, "PLAY with the reel open on nothing: it lets a loop's length go by first, and counts it", timeout: 9); app.buttons["Stop"].tap()
         need(app.el("Loop position"), "stopped before that: the loop is what there is")
     }
 

@@ -12,26 +12,34 @@ final class FourfoldScreenshotTests: XCTestCase {
         a.name = name; a.lifetime = .keepAlways; add(a)
     }
 
-    /// REEL LOOPS (2026-12-23, amended 2026-12-24): the count over the session's first loop, that loop playing, one further on with music on both sides, a keep and two export toggles, and the wide layout.
+    /// REEL LOOPS (2026-12-23; REEL PAGE, 2026-12-24): the count on the status tile, the first loop playing, FOLLOW further on, a kept section on the strip, toggles on, both ways up, dark and light, and in the size a host is asked for.
     func testTheReel() {
-        XCUIDevice.shared.orientation = .portrait
-        let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
-        Thread.sleep(forTimeInterval: 44)
-        let reel = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reel")).element(boundBy: 0)
-        guard reel.waitForExistence(timeout: 6) else { XCTFail("the reel header button was not found"); return }
-        reel.tap(); Thread.sleep(forTimeInterval: 0.8)
-        attach("reel-1-counting")
-        Thread.sleep(forTimeInterval: 6)
-        attach("reel-2-first-loop")
-        app.buttons["Export output A"].tap()
-        app.buttons["Next loop"].tap(); app.buttons["Nudge the loop on one bar"].tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Keep bars")).element(boundBy: 0).tap()
-        Thread.sleep(forTimeInterval: 1)
-        attach("reel-3-further-on")
-        app.buttons["Halve the loop"].tap(); Thread.sleep(forTimeInterval: 1)
-        attach("reel-4-halved")
-        XCUIDevice.shared.orientation = .landscapeLeft; Thread.sleep(forTimeInterval: 1.5)
-        attach("reel-5-wide")
+        for (tag, args) in [("dark", ["-fourfold.appearance", "0"]), ("light", ["-fourfold.appearance", "1"])] {
+            XCUIDevice.shared.orientation = .portrait
+            let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"] + args; app.launch()
+            Thread.sleep(forTimeInterval: 44)
+            let reel = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reel")).element(boundBy: 0)
+            guard reel.waitForExistence(timeout: 6) else { XCTFail("the reel header button was not found"); return }
+            reel.tap(); Thread.sleep(forTimeInterval: 0.8)
+            attach("reel-\(tag)-1-counting")
+            Thread.sleep(forTimeInterval: 6)
+            attach("reel-\(tag)-2-first-loop")
+            app.buttons["Export output A"].tap(); app.buttons["Export output D"].tap()
+            app.buttons["Next loop"].tap(); app.buttons["Nudge the loop on one bar"].tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Keep bars")).element(boundBy: 0).tap()
+            app.buttons["Follow"].tap(); Thread.sleep(forTimeInterval: 1)
+            attach("reel-\(tag)-3-follow")
+            XCUIDevice.shared.orientation = .landscapeLeft; Thread.sleep(forTimeInterval: 1.5)
+            attach("reel-\(tag)-4-wide")
+            app.buttons["Halve the loop"].tap(); app.buttons["Loop"].tap(); Thread.sleep(forTimeInterval: 2.5)
+            attach("reel-\(tag)-5-halved")
+            app.terminate()
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        for size in ["760x480", "480x700", "340x700"] {
+            let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay", "--window-size=" + size]; app.launch(); Thread.sleep(forTimeInterval: 14)
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reel")).element(boundBy: 0).tap(); Thread.sleep(forTimeInterval: 7); attach("reel-window-" + size); app.terminate()
+        }
         XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 1)
     }
 

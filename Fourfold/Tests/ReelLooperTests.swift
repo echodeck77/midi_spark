@@ -414,6 +414,12 @@ final class ReelLooperTests: XCTestCase {
         (r, f) = begun(); r.play(to: 40); r.beat = 8; r.run = .jumped; r.heardAt = []; r.play(to: 30); XCTAssertEqual(line(r, 8, 30), (8..<30).map { [$0, 48 + $0] }, "a cycle of whole bars: straight on")
         (r, f) = begun(); r.beat = 63.2; r.run = .jumped; r.heardAt = []; r.play(to: 75); let l = line(r, 63.3, 75); XCTAssertEqual(l.map { ($0[1] - $0[0] % 4) % 4 }, l.map { _ in 0 }, "any other jump: on the host's bars"); XCTAssertEqual(l.map { $0[0] }, Array(64..<75))
         (r, f) = begun(); r.play(to: 48.4); r.beat = 47.1; r.run = .jumped; r.play(to: 49); XCTAssertEqual(f.turns.last?[1], 13, "moved back over the page's edge: that page, not round to bar 1")
+        // a stopped host can be moved about: that is not playback, and the window stays where it is
+        (r, f) = begun(); r.stop(); for b in [0, 21.5, 80, 3] as [Double] { r.beat = b; for _ in 0..<3 { r.window() }; XCTAssertEqual(r.looper.report().page, 48); XCTAssertEqual(r.looper.report().at, 48 + 5, accuracy: 0.05) }
+        r.start(at: 0); r.heardAt = []; r.play(to: 10); XCTAssertEqual(line(r, 0, 10), (0..<10).map { [$0, 48 + $0] }); XCTAssertEqual(r.host.faults.filter { !$0.hasPrefix("left") }, [])
+        (r, f) = begun(); r.stop(); r.beat = 2; r.window(); f.loop(); r.window(); r.beat = 9; r.window(); f.top = 12; f.ask(.carry); r.window(); XCTAssertEqual(r.looper.report().at, 53, accuracy: 0.05, "LOOP and back, stopped")
+        r.beat = 37; r.playing = true; r.run = .resumed; r.heardAt = []; r.play(to: 48); XCTAssertEqual(line(r, 38, 48), (38..<48).map { [$0, 16 + $0] }, "moved away and back: PLAY carries on from where it stopped")
+        (r, f) = begun(); let stop = r.beat; r.stop(); r.beat = 70; r.window(); f.top = 2; f.ask(.show); r.window(); r.beat = stop; r.playing = true; r.run = .resumed; r.heardAt = []; r.play(to: 48); XCTAssertEqual(line(r, 38, 48).first, [38, 10], "a move made while it was away: from the new window's first bar, on the host's bar"); XCTAssertEqual(f.top, 2)
     }
 
     func testSwitchingAtAnyMomentTheNextBeatIsTheNextOnTheTape() {             // the ferry's test 5, first half: the position never jumps, and no beat is lost or struck twice
@@ -463,7 +469,7 @@ final class ReelLooperTests: XCTestCase {
                 case 3: f.window = [1, 2, 3, 8, 16].randomElement(using: &rng)!; follows ? f.ask(.show) : f.loop(.slide)
                 case 4...7: if looping, let page = r.looper.report().page { f.top = Int((page / 4).rounded()) }; follows.toggle(); follows ? f.ask(.carry) : f.loop()
                 case 8: r.ask(.leave); for _ in 0..<Int.random(in: 0...3, using: &rng) { r.window() }; follows ? f.ask(.show) : f.loop(.show)
-                case 9: let was = r.beat; r.stop(); if Bool.random(using: &rng) { r.window() }; r.start(at: [0, was, 17.3].randomElement(using: &rng)!); if r.beat == was { r.run = .resumed }
+                case 9: let was = r.beat; r.stop(); if Bool.random(using: &rng) { r.beat = Double.random(in: 0...90, using: &rng); r.window() }; if Bool.random(using: &rng) { follows ? f.ask(.show) : f.loop(.show); r.window() }; r.start(at: [0, was, 17.3].randomElement(using: &rng)!); if r.beat == was { r.run = .resumed }
                 case 10: r.beat = 4 * Double(Int.random(in: 0...9, using: &rng)); r.run = .jumped
                 default: break
                 }

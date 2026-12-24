@@ -12,11 +12,18 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [x] (Paul, 2026-12-24, amendment 1) The tape stands still while a loop plays; it opens on the session's first loop, counted in; the rolls show what is around the loop; no LIVE | TAPE button.
 - [x] (2026-12-24, my reading of "the beginning of the session") A session is one sitting: from the first PLAY after the app was opened or the plug-in loaded. The strip and the bar numbers are about that one.
 - [ ] DECIDE (Paul): a way back to earlier sessions in the standalone app. They are still on the tape, but once something new is played only a keep reaches them. And a "new session" button, for a plug-in that has been loaded for hours?
-- [ ] Keeps live in the document: loading a preset replaces them, and in a host they come back without their tape (REEL-13). Store them with the tape.
+- [ ] Keeps live in the document: loading a preset replaces them, and in a host they come back without their tape (REEL-13). Store them with the tape. (Since the REEL PAGE ferry a keep knows its tape, and one of another tape marks nothing on the strip; its chip still loads the bars of the tape that is there.)
 - [ ] The 64-pass ring in `ReelDeck` (8 MB of the extension's memory, written on the render thread) serves only the golden corpus and tests: retire it.
 - [ ] (found on the way, the same on main before this) Two accessibility audits of the main page fail: `testAuditRiffTabPortrait`/`Landscape` report the RIFF tab's SHIFT, TRANS and HIT and, in landscape, the header's MELODIC | DRUM as clipped text. Look at them on the iPad, then widen them or add them to `FourfoldAuditAllowList`.
-- [ ] An adversarial review of the new code before it goes into a release build (asked by Paul, 2026-12-23; the recorder and the wire run in release builds too). Offered; not yet answered.
+- [ ] An adversarial review of the new code before it goes into a release build (asked by Paul, 2026-12-23; the recorder and the wire run in release builds too). Offered; not yet answered. The REEL PAGE ferry (below) adds the player's FOLLOW half, the tape's id in its file header and activity per lane.
 - [ ] Limits: a file carries ONE tempo, the loop's at its start (a tempo that moves inside it is not written) · a host that changes time signature in mid-song counts bars from the change; the engine and the reel count from the song's start.
+
+### REEL PAGE (ferry `Docs/ferry-reel-page.md`, 2026-12-24; branch `feature/reel-page`; findings `Docs/reel-page-findings.md`)
+- [ ] **Paul: say when to land it.** Built, tested and pushed on the branch; the ferry says merge and ship nothing until he does.
+- [ ] DECIDE (Paul): the count is on the status tile only, as the ferry asks. If it is too small to play by, the big number over the rolls can come back beside it.
+- [ ] DECIDE (Paul): in the standalone app a session begun since the window was left opens at its own start, not at the old window. Right?
+- [ ] (choice made) Dragging the strip keeps to whole loops on the first loop's grid (Paul, 2026-12-23); a tap centres the window on whole bars, as the ferry says.
+- [ ] (choice made) A window with no notes in it makes no file, MASTER included, so EXPORT says 0 there.
 
 ## ★ APP STORE LISTING 2026-12-23 (branch `feature/app-store-listing`; log in `euclideous-status-log.md`; files in `Design/AppStore/`, tools in `Scripts/appstore/`)
 - [x] HOLD kept only the last key lifted (in the live version too). Fixed 2026-12-23 with Paul's rule: the chord let go within RELEASE GRACE stays (branch `fix/hold-release`, build 18; log of the same day). His try on a real keyboard is owed before he submits.
