@@ -17,6 +17,8 @@ enum ReelLoopLimits {
 struct ReelSession: Equatable {
     var firstBar = 0
     var bars = 0
+    var lead = 0                             // how many of them went by before its first note
+    var over = false                         // another has begun since: it grows no more
     var isEmpty: Bool { bars <= 0 }
     var lastBar: Int { max(0, bars - 1) }    // counted from the session's own first bar, as a loop is
 }
@@ -174,6 +176,22 @@ func reelStripCentred(_ l: ReelLoop, atX x: CGFloat, width: CGFloat, lastBar: In
     let bar = Int((min(1, max(0, x / width)) * CGFloat(reelStripBars(l, lastBar: lastBar))).rounded(.down))
     return ReelLoop(startBar: max(0, min(bar - l.bars / 2, lastBar + 1 - l.bars)), bars: l.bars)
 }
+/// A finger on the strip (REEL PAGE §6.5): it takes hold of the window, or brings it to where it is and has hold of it there.
+struct ReelGrip {
+    private var from: CGPoint?, loop = ReelLoop(startBar: 0, bars: 1), moved = false
+    /// The touch that came down at `start` is at `x`. A new one is told by where it came down: one that the system takes away never says that it is over.
+    mutating func touch(_ p: inout ReelPageModel, from start: CGPoint, to x: CGFloat, width: CGFloat) -> ReelCommand? {
+        var ask: ReelCommand?
+        if from != start {
+            if !p.grabs(atX: start.x, width: width) { ask = p.centre(atX: start.x, width: width) }
+            from = start; loop = p.loop; moved = false
+        }
+        if !moved, reelStripDragged(loop, by: x - start.x, width: width, lastBar: p.session.lastBar) == loop { return ask }      // (held still it leaves FOLLOW to turn the page)
+        moved = true
+        return p.drag(from: loop, by: x - start.x, width: width) ?? ask
+    }
+    mutating func letGo() { from = nil }
+}
 /// Where the loops meet, inside the strip. Empty when they are too close together to tell apart.
 func reelStripLines(_ l: ReelLoop, stripBars: Int, width: CGFloat) -> [CGFloat] {
     let per = width / CGFloat(max(1, stripBars)), step = max(1, l.bars)
@@ -203,7 +221,7 @@ enum ReelPageMetrics {                            // GEOMETRY IS DEVICE-OWED: na
     static let margin: CGFloat = 16, gap: CGFloat = 8, laneGap: CGFloat = 4
     static let stripH: CGFloat = 48, stripSmallH: CGFloat = 36, smallHeight: CGFloat = 420     // a short plug-in window gets a shorter strip
     static let rulerH: CGFloat = 24                 // the bar numbers, and level with them the status tile (REEL PAGE §5.2)
-    static let headerW: CGFloat = 52                // the output's letter and its export toggle, left of its roll
+    static let headerW: CGFloat = 58                // the output's letter and its export toggle, left of its roll: side by side in a low row, and the letter no smaller for it (REEL PAGE §6.7: no text under 9 pt)
     static let quietH: CGFloat = 40                 // an output that has played nothing all session
     static let touch: CGFloat = 44                  // REEL PAGE §4.4: the least a toggle can be hit on, either way
     static let keepsH: CGFloat = 36
@@ -436,6 +454,8 @@ struct ReelPageModel: Equatable {
     private var tape: UInt32 = 0                // …and the tape it was opened on
     private var reopening = true                // it has not had a window yet
     private var wished: Int?                    // the length to remember besides the window's own, while it stands on a shorter one because the recording was too short
+    private var pickedStart = 0.0, pickedBars = 1, pickedBar = 4.0       // the window as it was last put somewhere: its first beat on the tape, its bars, and how long a bar was then. What is remembered, and what a new time signature measures again
+    private var asked = false                   // …and something has been asked for since the last report
     private var stagedTo = -1.0                 // how far the tape was recorded the last time the range was handed over
     private var doubts = 0                      // polls in a row on which the engine was not doing what was asked
     private var turned = false                  // §1.7: the page has turned by its own clock and the player has not been handed the stretch after it yet
@@ -458,16 +478,19 @@ struct ReelPageModel: Equatable {
     /// How many beats are left of the count as of the last report.
     var startsIn: Double { engine.counting ? engine.startsIn : reelTakeover(after: engine.endBeat, barBeats: barBeats) - engine.endBeat }
 
-    /// §1.8: read from what the player says it is doing, never from what it was asked. `now`: the count, reckoned on from the last report. While the transport is stopped nothing sounds, and what PLAY starts is the reel.
+    /// §1.8: read from what the player says it is doing, never from what it was asked. `now`: the count, reckoned on from the last report. While the transport is stopped nothing sounds, and it says what PLAY will start: the reel, if the
+    /// player has it or has it coming.
     func status(_ now: ReelNow) -> ReelStatus {
         guard seated else { return .live }
-        if engine.looping || !engine.playing { return .reel }
-        guard engine.counting else { return .live }
+        if engine.looping || !engine.playing && (engine.waiting || asked) { return .reel }
+        guard engine.playing, engine.counting else { return .live }
         if case .counting(let n) = now { return .counting(n) }
         return .reel                                    // (the count has run out since: the bar line is behind us)
     }
     /// How many whole bars there are of those the page waits for (`waitsFor`).
-    var waited: (has: Int, wants: Int)? { waitsFor.map { (engine.session.isEmpty ? 0 : min($0, max(0, Int((engine.endBeat / barBeats + 1e-6).rounded(.down)) - engine.session.firstBar)), $0) } }
+    var waited: (has: Int, wants: Int)? { waitsFor.map { (engine.session.isEmpty ? 0 : min($0, max(0, wholeBars)), $0) } }
+    /// Whole bars recorded of the newest session, from the first with a note in it.
+    private var wholeBars: Int { Int((engine.endBeat / barBeats + 1e-6).rounded(.down)) - engine.session.firstBar - engine.session.lead }
 
     var canStepBack: Bool { seated && loop.startBar > reelFirstStart(loop) }
     var canStepForward: Bool { seated && loop.startBar < reelLastStart(loop, lastBar: session.lastBar) }
@@ -480,30 +503,35 @@ struct ReelPageModel: Equatable {
     /// the tape lies in) only when it goes back to one it was left on.
     mutating func poll(_ s: ReelEngineState, defaultBars: () -> Int, holding: (Double) -> ReelSession = { _ in ReelSession() }) -> ReelCommand? {
         let was = engine
-        engine = s
+        engine = s; asked = false
         func letThrough(_ wanted: Int) -> Int { min(max(1, wanted), ReelLoopLimits.fallbackBars) }  // opened with nothing recorded: a loop's length is played before one takes over, 8 bars at the most
         func chosen() -> Int { min(ReelLoopLimits.maxBars, max(ReelLoopLimits.minBars, (reopening ? left.wanted ?? left.bars : nil) ?? defaultBars())) }
         guard !s.session.isEmpty else { seated = false; openedEmpty = true; waitsFor = s.playing ? letThrough(chosen()) : nil; return nil }
-        if !seated || s.barBeats != was.barBeats || s.endBeat < was.endBeat - 1e-6 {                // the first notes, a new time signature (§2.4), or a tape that was cleared
-            let wanted = chosen(), whole = Int((s.endBeat / barBeats + 1e-6).rounded(.down)) - s.session.firstBar
-            if openedEmpty, s.playing, whole < letThrough(wanted) { waitsFor = letThrough(wanted); return nil }
+        if !seated || s.endBeat < was.endBeat - 1e-6 {                                              // the first notes, or a tape that was cleared
+            let wanted = chosen()
+            if openedEmpty, s.playing, wholeBars < letThrough(wanted) { waitsFor = letThrough(wanted); return nil }
             openedEmpty = false; waitsFor = nil; seated = true
-            session = ReelSession(firstBar: s.session.firstBar, bars: recordedBars)
-            loop = ReelLoop(startBar: 0, bars: reelOpeningBars(wanted, recorded: session.bars))     // §1.4: the session's first loop
+            session = s.session; session.bars = recordedBars
+            loop = ReelLoop(startBar: session.lead, bars: reelOpeningBars(wanted, recorded: session.bars - session.lead))      // §1.4: the session's first loop, from the first bar with a note in it. (A transport that ran for a while before anything sounded has recorded silence)
             if reopening, let at = left.start, left.tape == tape, let sitting = left.sitting, abs(sitting - Double(session.firstBar) * barBeats) < 1e-6 {      // §1.6: …or the window that was left, on this tape, with no session begun since
                 let there = holding(at)
                 if !there.isEmpty, there.firstBar != session.firstBar { session = there }           // (it was left on an earlier one: a keep's)
                 loop = reelReopened(startBar: Int((at / barBeats).rounded()) - session.firstBar, bars: left.bars ?? wanted, recorded: session.bars)
             }
             wished = loop.bars == wanted ? nil : wanted
-            reopening = false
+            reopening = false; picked()
             return hand(.show)
+        }
+        if s.barBeats != was.barBeats {                                                             // §2.4 a new time signature: the same place on the tape, in its bars. One that comes and goes leaves the window where it was
+            let there = holding(pickedStart)
+            session = there.isEmpty ? s.session : there; if session.firstBar == s.session.firstBar { session.bars = recordedBars }
+            loop = reelReopened(startBar: Int((pickedStart / barBeats).rounded()) - session.firstBar, bars: Int((Double(pickedBars) * pickedBar / barBeats).rounded()), recorded: session.bars)
+            return isPlayers(s) ? nil : hand(follow ? .carry : .slide)
         }
         if s.session.firstBar == session.firstBar { session.bars = recordedBars }                   // (it grows while the live engine is still heard: until the count is over, and never after)
         if !s.waiting { moving = false }
-        if s.playing, !(follow && s.waiting) {      // (a stopped engine may not be rendering, so it cannot have taken anything yet: asking again would only repeat the read. In FOLLOW a move is let wait for its bar line)
-            let r = range, mine = abs(s.rangeStart - r.start) < 1e-6 && abs(s.rangeEnd - r.start - r.span) < 1e-6 && (s.page != nil) == follow
-            if !mine || !(s.looping || s.counting) {
+        if !s.waiting || s.playing && !follow {     // (a stopped engine may not be rendering, so it cannot have taken what is waiting: asking again would only repeat the read. In FOLLOW a move is let wait for its bar line)
+            if !isPlayers(s) {
                 doubts += 1                                                                         // once: it may simply not have got there yet. Twice running: it was lost
                 return doubts < 2 ? nil : hand(follow && s.looping ? .carry : .show)
             }
@@ -512,15 +540,18 @@ struct ReelPageModel: Equatable {
         if keepUp(s) || turned { return hand(.fill) }
         return s.endBeat > stagedTo + 1e-9 && (follow || stagedTo < start + span + view.around) ? hand(.fill) : nil
     }
+    /// Is what the page wants what the player is playing, or counting in to?
+    private func isPlayers(_ s: ReelEngineState) -> Bool { let r = range; return (s.looping || s.counting) && abs(s.rangeStart - r.start) < 1e-6 && abs(s.rangeEnd - r.start - r.span) < 1e-6 && (s.page != nil) == follow }
     /// §1.7 FOLLOW: the window goes where the player's is. True: it turned. The page has a clock of its own (`turn`) that can be a moment ahead of a report: it is not turned back for that.
     private mutating func keepUp(_ s: ReelEngineState) -> Bool {
         guard follow, seated, s.looping, !moving, let page = s.page else { return false }
         let there = Int((page / barBeats).rounded()) - session.firstBar, end = min(session.bars, there + loop.bars)
         guard there != loop.startBar, there >= 0, there < max(1, session.bars) else { return false }
         if loop.startBar == (end < session.bars ? end : 0), Double(session.firstBar + end) * barBeats - s.at < 1 { return false }
-        loop.startBar = there
+        loop.startBar = there; picked()
         return true
     }
+    private mutating func picked() { pickedStart = start; pickedBars = loop.bars; pickedBar = barBeats }
     /// The bar the window starts on when playback is at beat `at` of the tape: the player's own rule.
     func pageBar(at: Double) -> Int { follow ? Int((reelPageStart(from: loop.startBeat(barBeats), page: span, at: intoSession(at)) / barBeats).rounded()) : loop.startBar }
     private func intoSession(_ at: Double) -> Double { let r = range, x = (at - r.start).truncatingRemainder(dividingBy: max(1e-6, r.span)); return x < 0 ? x + r.span : x }
@@ -530,7 +561,7 @@ struct ReelPageModel: Equatable {
         guard follow, seated, engine.playing, engine.looping, !moving else { return false }
         let there = pageBar(at: at)
         guard there != loop.startBar else { return false }
-        loop.startBar = there; turned = true
+        loop.startBar = there; turned = true; picked()
         return true
     }
     /// FOLLOW: a move takes effect on the next bar line, and what plays keeps to the host's bars, so from where it is now that line can be told: at beat `line` of the tape, playback goes to `to`. nil: nothing is on its way.
@@ -538,17 +569,21 @@ struct ReelPageModel: Equatable {
         guard follow, moving, engine.playing, engine.looping else { return nil }
         return (range.start + reelNextLine(after: at - range.start, barBeats: barBeats), start)
     }
-    /// FOLLOW: where in the window the line is when playback is at `at` on the tape.
-    func line(at: Double) -> ReelNow { let x = intoSession(at) - loop.startBeat(barBeats); return x > -view.around && x < span + view.around ? .at(x) : .away }
+    /// FOLLOW: where in the window the line is when playback is at `at` on the tape. A move to another session is on its way until its bar line, and till then that is not in this one at all.
+    func line(at: Double) -> ReelNow {
+        let x = intoSession(at) - loop.startBeat(barBeats)
+        return at > range.start - 1e-3 && at < range.start + range.span + barBeats && x > -view.around && x < span + view.around ? .at(x) : .away
+    }
     /// How many bars of the newest session are recorded — or will be, by the time the loop takes over from the live engine.
     private var recordedBars: Int {
+        if engine.session.over { return max(1, engine.session.bars) }
         let live = phase == .counting
         return max(1, live ? Int(((engine.endBeat + startsIn) / barBeats).rounded()) - engine.session.firstBar : Int((engine.endBeat / barBeats - 1e-6).rounded(.up)) - engine.session.firstBar)
     }
     /// §1.6: what to remember of the page as it stands. Until it has a window, whatever it was opened with stays.
     func remembered(_ c: ReelExportChoice) -> ReelRemembered {
         var r = left
-        if seated { r.start = start; r.tape = tape; r.sitting = Double(engine.session.firstBar) * barBeats; r.bars = loop.bars; r.wanted = wished }
+        if seated { r.start = pickedStart; r.tape = tape; r.sitting = Double(engine.session.firstBar) * barBeats; r.bars = pickedBars; r.wanted = wished }
         r.follow = follow; r.master = c.master; r.outputs = c.outputMask
         return r
     }
@@ -582,18 +617,18 @@ struct ReelPageModel: Equatable {
         guard moved || l != loop else { return nil }
         if moved { session = s }
         if l.bars != loop.bars { wished = nil }
-        loop = l
+        loop = l; picked()
         return hand(.show)
     }
 
     private mutating func go(to l: ReelLoop, _ c: ReelCommand) -> ReelCommand? {
         guard seated, l != loop else { return nil }
         if l.bars != loop.bars { wished = nil }                                                     // (a length of the user's own from here on)
-        loop = l
+        loop = l; picked()
         return hand(c)
     }
     private mutating func hand(_ c: ReelCommand) -> ReelCommand {
-        stagedTo = engine.endBeat; doubts = 0; turned = false
+        stagedTo = engine.endBeat; doubts = 0; turned = false; asked = true
         let c = follow && c == .slide ? .show : c
         if c == .show { moving = true }
         return c

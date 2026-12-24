@@ -352,6 +352,7 @@ final class ReelLoopTests: XCTestCase {
         e.play(1); XCTAssertEqual(poll(&m, &e), .fill); XCTAssertNil(poll(&m, &e), "nothing new: nothing to do")
         e.play(6); XCTAssertEqual(poll(&m, &e), .fill, "the last of it"); XCTAssertEqual(m.phase, .looping); e.play(9); XCTAssertNil(poll(&m, &e))
         var (far, f) = opened(after: 90); f.play(1); XCTAssertNil(poll(&far, &f), "bar 23 does not show")
+        var (near, g) = opened(after: 33); XCTAssertEqual(near.loop, first); g.play(1); XCTAssertEqual(poll(&near, &g), .fill, "the loop is all there, the two bars after it are not")
     }
     func testStepsAndScrubsShowNudgesAndResizesSlide() {
         var (m, e) = opened(after: 200); e.play(8); _ = poll(&m, &e)
@@ -420,8 +421,9 @@ final class ReelLoopTests: XCTestCase {
     }
     func testASessionBegunSinceOpensAtItsOwnStart() {                           // the app: yesterday's bar 200 is not where today's music is
         var (r, e) = left(at: 199); XCTAssertEqual(reopened(r, &e).loop.startBar, 199, "after a relaunch, with nothing played yet")
-        e = Engine(first: 260); e.play(80); XCTAssertEqual(reopened(r, &e).loop, ReelLoop(startBar: 0, bars: 8))
-        r.sitting = 1040; let there = ReelSession(firstBar: 0, bars: 252)       // …but one it was left on after that (a keep's) is where it goes back to
+        let there = ReelSession(firstBar: 0, bars: 252, over: true)
+        e = Engine(first: 260); e.play(80); let now = reopened(r, &e, holding: { _ in there }); XCTAssertEqual(now.loop, ReelLoop(startBar: 0, bars: 8)); XCTAssertEqual(now.session.firstBar, 260)
+        r.sitting = 1040                                                        // …but one it was left on after that (a keep's) is where it goes back to
         let m = reopened(r, &e, holding: { XCTAssertEqual($0, 796); return there }); XCTAssertEqual(m.loop.startBar, 199); XCTAssertEqual(m.session, there)
     }
     func testAWindowOfASessionLaterOnTheTapeComesBackToItsOwnBars() {           // review 2026-12-24, 10: every reopening had been tried on a session at the tape's bar 1
@@ -433,9 +435,9 @@ final class ReelLoopTests: XCTestCase {
         let back = reopened(k, &e, holding: { $0 == 200 ? old : ReelSession(firstBar: 100, bars: 60) }); XCTAssertEqual(back.loop, ReelLoop(startBar: 10, bars: 4)); XCTAssertEqual(back.session, old)
         var next = Engine(first: 200); next.play(80); XCTAssertEqual(reopened(k, &next, holding: { _ in old }).loop.startBar, 0)
     }
-    func testANewTimeSignatureAfterReopeningIsNotAReopening() {                 // what was remembered is used once: after that the page picks its loop as it always has
+    func testWhatWasRememberedIsUsedOnce() {                                    // after that a tape that starts over is a new one, and the page picks its loop as it always has
         var (r, e) = left(at: 199, bars: 16); r.bars = 16; var m = reopened(r, &e); XCTAssertEqual(m.loop.startBar, 199)
-        e.s.barBeats = 3; e.s.session = ReelSession(firstBar: 0, bars: 400); XCTAssertEqual(m.poll(e.s, defaultBars: { 11 }), .show); XCTAssertEqual(m.loop, ReelLoop(startBar: 0, bars: 11))
+        e.s = ReelEngineState(playing: true, looping: true, endBeat: 1200, session: ReelSession(firstBar: 0, bars: 300)); e.s.endBeat = 900; XCTAssertEqual(m.poll(e.s, defaultBars: { 11 }), .show); XCTAssertEqual(m.loop, ReelLoop(startBar: 0, bars: 11))
     }
     func testBarsThatAreGoneGiveWayToTheNearestThatAreNot() {                   // §1.4. No tape in use loses any today
         XCTAssertEqual(reelReopened(startBar: 199, bars: 8, recorded: 150), ReelLoop(startBar: 142, bars: 8)); XCTAssertEqual(reelReopened(startBar: 199, bars: 8, recorded: 5), ReelLoop(startBar: 1, bars: 4))
@@ -461,6 +463,42 @@ final class ReelLoopTests: XCTestCase {
             let d = try? JSONDecoder().decode(PluginState.self, from: Data(String(decoding: try! JSONEncoder().encode(PluginState.makeInit()), as: UTF8.self).dropLast().appending(",\"reelView\":\(junk)}").utf8)); XCTAssertEqual(d?.reelView, ReelRemembered(), "a session is never lost to it: \(junk)")
         }
         XCTAssertNil(ReelRemembered().bars); let odd = try! JSONDecoder().decode(ReelRemembered.self, from: Data("{\"bars\":16,\"follow\":\"x\"}".utf8)); XCTAssertEqual(odd.bars, 16, "one bad field does not take the others with it")
+    }
+
+    // MARK: the review of 2026-12-24
+
+    func testBarsBeforeTheFirstNoteAreNotTheFirstLoop() {                       // the host ran for 20 bars before anything sounded: the page took bars 1 to 8, and cut the player off for silence
+        var m = ReelPageModel(), s = ReelEngineState(playing: true, endBeat: 80); XCTAssertNil(m.poll(s, defaultBars: { 8 })); XCTAssertEqual(m.waited?.has, 0)
+        s.endBeat = 86; s.session = ReelSession(firstBar: 0, bars: 22, lead: 20); XCTAssertNil(m.poll(s, defaultBars: { 8 })); XCTAssertFalse(m.seated); XCTAssertEqual(m.waited?.has, 1)
+        s.endBeat = 112.1; s.session.bars = 29; XCTAssertEqual(m.poll(s, defaultBars: { 8 }), .show); XCTAssertEqual(m.loop, ReelLoop(startBar: 20, bars: 8))
+        var late = ReelPageModel(); s.endBeat = 90; s.playing = false; s.session.bars = 23; XCTAssertEqual(late.poll(s, defaultBars: { 8 }), .show); XCTAssertEqual(late.loop, ReelLoop(startBar: 20, bars: 2), "what there is of it")
+    }
+    func testASessionThatIsOverDoesNotGrowWhileTheHostRunsOn() {                // the app: yesterday's, while today's transport runs and nothing has sounded yet
+        var m = ReelPageModel(), s = ReelEngineState(playing: true, endBeat: 4000, session: ReelSession(firstBar: 10, bars: 30, over: true)); XCTAssertEqual(m.poll(s, defaultBars: { 8 }), .show); XCTAssertEqual(m.session.bars, 30)
+        s.counting = true; s.startsIn = 6; s.rangeStart = 40; s.rangeEnd = 72; s.endBeat = 4001; _ = m.poll(s, defaultBars: { 8 }); XCTAssertEqual(m.session.bars, 30); XCTAssertEqual(m.loop, first)
+    }
+    func testTheTileDoesNotPromiseWhatPlayWillNotStart() {                      // stopped: REEL only while a reel is what PLAY starts, and a page that finds it is not asks again
+        var (m, e) = opened(after: 70); e.play(6); _ = poll(&m, &e); e.stop(); _ = poll(&m, &e); XCTAssertEqual(m.status(.at(0)), .reel)
+        e.close(); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertEqual(m.status(.at(0)), .live); XCTAssertEqual(m.poll(e.s, defaultBars: { 8 }), .show, "without waiting for PLAY"); XCTAssertEqual(m.status(.at(0)), .reel, "asked for")
+        e.s.waiting = true; for _ in 0..<5 { XCTAssertNil(m.poll(e.s, defaultBars: { 8 }), "the app renders nothing while it is stopped: it is waiting there, and PLAY takes it"); XCTAssertEqual(m.status(.at(0)), .reel) }
+        var s = ReelPageModel(), f = Engine(); f.play(40); f.stop(); XCTAssertEqual(s.poll(f.s, defaultBars: { 8 }), .show); XCTAssertEqual(s.status(.at(0)), .reel, "opened while stopped: from the first")
+    }
+    func testANewTimeSignatureMeasuresTheSamePlaceAgain() {
+        var (m, e) = opened(after: 1000); e.play(8); _ = poll(&m, &e); e.take(m.nudge(40), m); for _ in 0..<1 { e.take(m.double(), m) }; XCTAssertEqual(m.loop, ReelLoop(startBar: 40, bars: 16)); XCTAssertNil(poll(&m, &e))
+        func sign(_ bar: Double) -> ReelCommand? { e.s.barBeats = bar; e.s.session = ReelSession(firstBar: 0, bars: Int((e.s.endBeat / bar).rounded(.up))); return poll(&m, &e) }
+        XCTAssertNil(sign(2), "the same beats: nothing to ask for"); XCTAssertEqual(m.loop, ReelLoop(startBar: 80, bars: 32)); XCTAssertNil(sign(4)); XCTAssertEqual(m.loop, ReelLoop(startBar: 40, bars: 16))
+        for bar in [3, 3.5, 5, 7, 1.5] { XCTAssertEqual(sign(bar), .slide, "\(bar)"); XCTAssertEqual(m.start, 160, accuracy: bar / 2 + 1e-9); XCTAssertEqual(m.span, 64, accuracy: bar / 2 + 1e-9); XCTAssertEqual(m.remembered(ReelExportChoice()).start, 160); XCTAssertEqual(m.remembered(ReelExportChoice()).bars, 16) }
+        _ = sign(4); XCTAssertEqual(m.loop, ReelLoop(startBar: 40, bars: 16), "however many there have been"); _ = sign(3); _ = m.nudge(1); let moved = m.start; _ = sign(4); XCTAssertEqual(m.start, moved, accuracy: 2, "from where it was last put")
+        var (f, g) = following(3); g.s.barBeats = 3; g.s.session = ReelSession(firstBar: 0, bars: 135); XCTAssertEqual(f.poll(g.s, defaultBars: { 8 }), .carry, "FOLLOW: played on from where it is"); XCTAssertEqual(f.loop, ReelLoop(startBar: 5, bars: 11))
+    }
+    func testAGripTheSystemTookAwayDoesNotSpoilTheNextTouch() {                 // a drag that is cancelled never says so: the next touch took it for its own, and put the window back where that one had found it
+        var (m, e) = opened(after: 1000); e.play(8); _ = poll(&m, &e); var grip = ReelGrip(); let w: CGFloat = 1000, all = reelStripBars(m.loop, lastBar: m.session.lastBar), per = w / CGFloat(all)
+        func at(_ bar: CGFloat, _ y: CGFloat = 5) -> CGPoint { CGPoint(x: bar * per, y: y) }
+        XCTAssertNil(grip.touch(&m, from: at(2), to: at(2).x, width: w), "taken hold of"); XCTAssertEqual(grip.touch(&m, from: at(2), to: at(19).x, width: w), .show); XCTAssertEqual(m.loop, ReelLoop(startBar: 16, bars: 8))
+        _ = m.halve(); _ = m.nudge(1); XCTAssertEqual(m.loop, ReelLoop(startBar: 17, bars: 4))
+        XCTAssertEqual(grip.touch(&m, from: at(79), to: at(79).x, width: w), .show); XCTAssertEqual(m.loop.bars, 4, "the window as it is"); XCTAssertEqual(m.loop.startBar + 2, 79, accuracy: 1, "centred on the tap")
+        let there = m.loop; XCTAssertEqual(grip.touch(&m, from: at(79), to: at(79 + 5).x, width: w), .show, "and held there"); XCTAssertEqual(m.loop.startBar, there.startBar + 4); XCTAssertEqual(grip.touch(&m, from: at(79), to: at(79).x, width: w), .show, "and back"); XCTAssertEqual(m.loop, there)
+        grip.letGo(); XCTAssertNil(grip.touch(&m, from: at(79), to: at(79).x, width: w), "the same spot again: it is on the window")
     }
 
     // MARK: §1.7 FOLLOW (REEL PAGE §2)
@@ -498,8 +536,17 @@ final class ReelLoopTests: XCTestCase {
         }
         var (l, _) = following(3); _ = l.set(follow: false); XCTAssertEqual(l.nudge(1), .slide); XCTAssertEqual(l.step(1), .show); XCTAssertNil(l.landing(from: 20))
     }
+    func testAKeepOfAnEarlierSessionIsFollowedThroughThatOne() {                // review 2026-12-24: through that one, not the newest
+        var (m, e) = following(3); let old = ReelSession(firstBar: 200, bars: 30, over: true); let was = e.s
+        XCTAssertEqual(m.load(startBeat: 816, endBeat: 832, session: old), .show); XCTAssertEqual(m.range, ReelRange(start: 800, span: 120, top: 16, page: 16)); XCTAssertEqual(m.loop, ReelLoop(startBar: 4, bars: 4))
+        e.s = was; e.s.waiting = true; for _ in 0..<9 { XCTAssertNil(m.poll(e.s, defaultBars: { 8 }), "on its way: not asked for again") }; XCTAssertEqual(m.line(at: 20), .away, "and until its bar line comes playback is somewhere this page does not show")
+        XCTAssertEqual(m.landing(from: 21.5)?.line, 24); XCTAssertEqual(m.landing(from: 21.5)?.to, 816); report(&e, m, at: 817); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertEqual(m.line(at: 817), .at(1))
+    }
+    func testAPageThatHasRunFarAheadOfThePlayerIsBroughtBack() {
+        var (m, e) = following(3); XCTAssertTrue(m.turn(at: 48.1)); report(&e, m, at: 47.2, page: 4); _ = m.poll(e.s, defaultBars: { 8 }); XCTAssertEqual(m.loop.startBar, 12, "a moment"); report(&e, m, at: 30, page: 4); _ = m.poll(e.s, defaultBars: { 8 }); XCTAssertEqual(m.loop.startBar, 4, "18 beats: it is wrong")
+    }
     func testTheLineIsDrawnWhereItIsAndNotWhereThePageLooks() {
-        let (m, _) = following(3); XCTAssertEqual(m.line(at: 19), .at(3)); XCTAssertEqual(m.line(at: 49), .at(33), "just past the edge, for the moment before the page turns"); XCTAssertEqual(m.line(at: 12), .at(-4)); XCTAssertEqual(m.line(at: 200), .away); XCTAssertEqual(m.line(at: 404 + 17), .at(1), "round again")
+        let (m, _) = following(3); XCTAssertEqual(m.line(at: 19), .at(3)); XCTAssertEqual(m.line(at: 49), .at(33), "just past the edge, for the moment before the page turns"); XCTAssertEqual(m.line(at: 12), .at(-4)); XCTAssertEqual(m.line(at: 200), .away); let (t, _) = following(3, top: 0); XCTAssertEqual(t.line(at: 404 + 1), .at(1), "round again")
     }
     func testALostChangeToFollowIsAskedForAgain() {
         var (m, e) = opened(after: 400); e.play(8); _ = poll(&m, &e); _ = m.set(follow: true); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertEqual(m.poll(e.s, defaultBars: { 8 }), .carry, "the engine still loops")
@@ -520,10 +567,8 @@ final class ReelLoopTests: XCTestCase {
         XCTAssertEqual(after(.show, at: 5, to: 64), 5, "five beats in stays five beats in"); XCTAssertEqual(after(.show, at: 5, to: 64, span: 4), 1, "a shorter loop: the same beat of the bar"); XCTAssertEqual(after(.show, at: 5, to: 64, playing: false), 0)
         XCTAssertEqual(after(.slide, at: 5, to: 36), 1, "still in it: it stays where it is on the tape"); XCTAssertEqual(after(.slide, at: 1, to: 36), 13, "no longer: round to the same place on the grid"); XCTAssertEqual(after(.fill, at: 5, to: 32), 5)
     }
-    func testANewTimeSignatureOrAClearedTapeStartsOver() {
-        var (m, e) = opened(after: 100); e.play(8); _ = poll(&m, &e); e.take(m.step(2), m)
-        e.s.barBeats = 3; e.s.session = ReelSession(firstBar: 0, bars: 36)
-        XCTAssertEqual(m.poll(e.s, defaultBars: { 11 }), .show); XCTAssertEqual(m.loop, ReelLoop(startBar: 0, bars: 11), "bars are 3 beats now"); XCTAssertEqual(m.span, 33)
+    func testAClearedTapeStartsOver() {
+        var (m, e) = opened(after: 100); e.play(8); _ = poll(&m, &e); e.take(m.step(2), m); XCTAssertNil(poll(&m, &e)); XCTAssertEqual(m.loop.startBar, 16)
         e.s = ReelEngineState(); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertFalse(m.seated)
     }
 }

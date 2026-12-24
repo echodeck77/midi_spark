@@ -72,7 +72,7 @@ final class ReelPageState: ObservableObject {
         counting = false
         let r = p.range
         if p.follow, s.waiting, !s.playing { return }                                                // (stopped, the app renders nothing: what was asked for last is taken when PLAY is pressed, and the line is where that will begin)
-        if !s.looping { at = p.start } else if abs(s.rangeStart - r.start) < 1e-6, abs(s.rangeEnd - r.start - r.span) < 1e-6 { at = s.at; saidAt = Date(); lands = p.landing(from: at) }      // (else it has not taken the last move yet: the line goes on as it was)
+        if !s.looping { at = p.start } else if p.follow && s.waiting || abs(s.rangeStart - r.start) < 1e-6 && abs(s.rangeEnd - r.start - r.span) < 1e-6 { at = s.at; saidAt = Date(); lands = p.landing(from: at) }      // (else it has not taken the last move yet: the line goes on as it was. In FOLLOW that can be a bar)
     }
     private func readKeeps() {
         guard let au else { return }
@@ -83,18 +83,9 @@ final class ReelPageState: ObservableObject {
     var kept: [ReelLoop] { keeps.filter { $0.ofThisTape && $0.session.firstBar == page.session.firstBar }.map { $0.loop } }
     var isKept: Bool { kept.contains(page.loop) }
 
-    /// A finger on the strip: it takes hold of the window, or brings it to where it is and then has hold of it.
-    private var grip: (x: CGFloat, loop: ReelLoop, moved: Bool)?
-    func strip(from x0: CGFloat, to x: CGFloat, width: CGFloat) {
-        if grip == nil {
-            if !page.grabs(atX: x0, width: width) { act { $0.centre(atX: x0, width: width) } }
-            grip = (x0, page.loop, false)
-        }
-        guard let g = grip, g.moved || reelStripDragged(g.loop, by: x - g.x, width: width, lastBar: page.session.lastBar) != g.loop else { return }      // (held still it leaves FOLLOW to turn the page)
-        grip?.moved = true
-        act { $0.drag(from: g.loop, by: x - g.x, width: width) }
-    }
-    func letGo() { grip = nil }
+    private var grip = ReelGrip()
+    func strip(from start: CGPoint, to x: CGFloat, width: CGFloat) { act { grip.touch(&$0, from: start, to: x, width: width) } }
+    func letGo() { grip.letGo() }
     /// A tap or a drag.
     func act(_ move: (inout ReelPageModel) -> ReelCommand?) {
         guard let au else { return }
@@ -330,7 +321,7 @@ struct FourfoldReelBrowser: View {
             ReelStripPicture(activity: s.activity, loop: p.loop, stripBars: reelStripBars(p.loop, lastBar: p.session.lastBar), barBeats: p.barBeats, looping: p.phase != .counting, kept: s.kept)
                 .frame(width: L.strip.width, height: L.strip.height)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { g in s.strip(from: g.startLocation.x, to: g.location.x, width: L.strip.width) }.onEnded { _ in s.letGo() })
+                .gesture(DragGesture(minimumDistance: 0).onChanged { g in s.strip(from: g.startLocation, to: g.location.x, width: L.strip.width) }.onEnded { _ in s.letGo() })
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Loop position")
                 .accessibilityValue(reelStripSpoken(p.loop, p.phase, follow: p.follow))
@@ -384,7 +375,7 @@ struct FourfoldReelBrowser: View {
     /// The output's token, live when it has notes in the window, and its export toggle: one button over the whole column. The mark is dim when there is nothing in the window for a file.
     private func header(_ o: Int, _ L: ReelPageLayout) -> AnyView {
         let r = L.toggle(o), name = FourfoldPorts.shortName(cable: o + 1), on = s.choice.outputs[o], tall = r.height >= 66
-        let letter = EuclideousEmitterTokenView(size: tall ? .d28 : .d22, letter: name, state: s.sounding[o] ? .live : .unused)
+        let letter = EuclideousEmitterTokenView(size: .d28, letter: name, state: s.sounding[o] ? .live : .unused)
         let side: CGFloat = tall ? 28 : 22, mark = toggleGlyph(on, size: tall ? 15 : 13).foregroundColor(Color(hex: FourfoldSelect.switchInk(on))).frame(width: side, height: side)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(on))))
         return placed(

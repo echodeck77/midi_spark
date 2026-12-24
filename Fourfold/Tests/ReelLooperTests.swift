@@ -203,7 +203,7 @@ final class ReelLooperTests: XCTestCase {
             let from = r.host.out.count; r.ask(.leave); r.window()
             XCTAssertEqual(sent(r, from).sorted { $0[0] < $1[0] }, [[10, 6], [74, 100]], "what differs, once: 71 is where live has it, and live has never set 1"); let now = r.host.out.count; r.window(); XCTAssertEqual(sent(r, now), [])
         }
-        let e = Rig(); e.wire.emit(sampleTime: 0, cable: 1, 0xB0, 74, 100); e.ask(.show, [cc(0, 74, 20)]); e.play(to: 2); let from = e.host.out.count; e.looper.reset(wire: e.wire); XCTAssertEqual(sent(e, from), [[74, 100]], "a reset too")
+        let e = Rig(); e.wire.emit(sampleTime: 0, cable: 1, 0xB0, 74, 100); e.ask(.show, [cc(0, 74, 20)]); e.play(to: 2); let from = e.host.out.count; e.looper.reset(wire: e.wire); e.play(to: 3); XCTAssertEqual(sent(e, from), [], "a reset does not end the loop"); e.ask(.leave); e.window(); XCTAssertEqual(sent(e, from), [[74, 100]])
         var standing: [[UInt8]] = []; e.wire.eachStanding { standing.append([$0, $1, $2, $3]) }; XCTAssertEqual(standing, [[1, 0xB0, 74, 100]])
     }
 
@@ -303,10 +303,11 @@ final class ReelLooperTests: XCTestCase {
         XCTAssertEqual(r.heardAt.map { ($0.beat * 100).rounded() / 100 }.filter { $0 > 6 }, [64, 68], "its downbeats are the host's")
         r.ask(.leave); r.window(); XCTAssertEqual(r.host.faults, [])
     }
-    func testAnEngineResetLetsGoAndGoesBackToLive() {                                      // review 9
-        let r = Rig(); r.ask(.show, [on(0, 40), off(8, 40)]); r.play(to: 3)
-        r.looper.reset(wire: r.wire); XCTAssertEqual(r.host.faults, []); XCTAssertFalse(r.looper.report().looping)
-        r.live = [(4, 0x90, 70)]; r.play(to: 5); XCTAssertEqual(struck(r, 70), [4])
+    func testAnEngineResetLetsGoAndPlaysOn() {                                             // review 9; and that of 2026-12-24: it went back to live, for the page to ask again
+        let r = Rig(); r.ask(.show, [on(0, 40, for: 14), on(5, 41), off(5.5, 41), off(14, 40), on(14.5, 42, for: 0.25), off(14.75, 42)]); r.live = (0..<40).flatMap { [(Double($0) + 0.25, 0x90, 70), (Double($0) + 0.5, 0x80, 70)] }; r.play(to: 3)
+        r.looper.reset(wire: r.wire); XCTAssertEqual(r.host.faults, [], "it has let go of everything"); XCTAssertTrue(r.looper.report().looping)
+        r.play(to: 18); XCTAssertEqual(struck(r, 41), [5]); XCTAssertEqual(struck(r, 42), [14.5]); let pad = struck(r, 40); XCTAssertEqual(pad.count, 3); XCTAssertEqual(pad[1], 3, accuracy: 0.03, "a pad sounds again at once"); XCTAssertEqual(pad[2], 16); XCTAssertEqual(struck(r, 70), [], "and live is not heard")
+        r.stop(); r.looper.reset(wire: r.wire); r.window(); r.start(at: 40); r.play(to: 41); XCTAssertEqual(struck(r, 40).last, 40, "reset while it was stopped: PLAY starts the loop"); XCTAssertTrue(r.looper.report().looping); r.ask(.leave); r.window(); r.stop(); XCTAssertEqual(r.host.faults, [])
     }
 
     // MARK: FOLLOW (REEL PAGE §2)

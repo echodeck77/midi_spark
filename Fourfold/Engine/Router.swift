@@ -2263,6 +2263,12 @@ final class Router {
         }
     }
 
+    /// CC 123 on each of the four outputs' own channels.
+    func outputNotesOff(atSample time: Int64, out: MIDIEmitter?) {
+        guard let out else { return }
+        for o in 0..<FourfoldPorts.outputCount { out.emit(sampleTime: time, cable: UInt8(o + 1), 0xB0 | ((busChannels[o] &- 1) & 15), 123, 0) }
+    }
+
     /// §2 CONTINUITY: the column-transition close, minus the legato drones. Truncates every voice at the
     /// boundary (arp tails, retrig/chance/harmonize holds, claim ghosts) EXCEPT audible IMMORTAL voices —
     /// the legato chord-holds. Those survive into `emitColumnHolds`, which then ADOPTS the ones the new
@@ -3215,12 +3221,7 @@ final class Router {
             for i in voices.indices where voices[i].active && Int(voices[i].cellIndex) % Snap.rows == Snap.euclideousRow {
                 closeVoice(i, atSample: renderSampleImmediate, out: out)
             }
-            if let out {
-                for o in 0..<FourfoldPorts.outputCount {
-                    let ch = (busChannels[o] &- 1) & 15
-                    out.emit(sampleTime: renderSampleImmediate, cable: UInt8(o + 1), 0xB0 | ch, 123, 0)
-                }
-            }
+            outputNotesOff(atSample: renderSampleImmediate, out: out)
         }
         // MULTI-SCENE scene SWITCH flush: close the OLD scene's sounding notes so the new scene (this render's
         // new snapshot generation) starts clean — a generation change alone doesn't flush. NOT hang-logged.

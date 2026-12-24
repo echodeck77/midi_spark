@@ -619,12 +619,13 @@ final class SessionTapeTests: XCTestCase {
         XCTAssertEqual(tape.session(holding: .max, bar: 3840), ReelSession(), "an empty tape")
         play(rec, from: 0, to: 9.2); XCTAssertTrue(tape.session(holding: .max, bar: 3840).isEmpty, "running, and not a note played")
         note(rec, atBeat: 9.2); window(rec, playing: false, beat: 9.22)
-        XCTAssertEqual(tape.session(holding: .max, bar: 3840), ReelSession(firstBar: 0, bars: 3), "a bar that was begun counts")
+        XCTAssertEqual(tape.session(holding: .max, bar: 3840), ReelSession(firstBar: 0, bars: 3, lead: 2), "a bar that was begun counts")
         let next = TapeRecorder(writer: tape.writer); next.setOrigin(tick: tape.endTick())      // the app was closed and opened again
-        XCTAssertEqual(tape.session(holding: .max, bar: 3840), ReelSession(firstBar: 0, bars: 3), "nothing played yet: the last session is still the newest")
-        play(next, from: 1.5, to: 6); note(next, atBeat: 6)
+        XCTAssertEqual(tape.session(holding: .max, bar: 3840), ReelSession(firstBar: 0, bars: 3, lead: 2), "nothing played yet: the last session is still the newest")
+        play(next, from: 1.5, to: 5.9); XCTAssertEqual(tape.session(holding: .max, bar: 3840), ReelSession(firstBar: 0, bars: 3, lead: 2, over: true), "PLAY, and nothing sounding: still (review 2026-12-24: the page said TAPE EMPTY)")
+        play(next, from: 5.9, to: 6); note(next, atBeat: 6)
         XCTAssertEqual(tape.events(from: 0, to: .max, kinds: [.segment]).last.map { [Int($0.tick), $0.opensSession ? 1 : 0] }, [12 * 960 + 1440, 1], "bar 4, though bar 3 had room after beat 9.2 for a run that begins on beat 1.5")
-        XCTAssertEqual(tape.session(holding: .max, bar: 3840), ReelSession(firstBar: 3, bars: 2)); XCTAssertEqual(tape.session(holding: 11 * 960, bar: 3840), ReelSession(firstBar: 0, bars: 3), "the earlier one")
+        XCTAssertEqual(tape.session(holding: .max, bar: 3840), ReelSession(firstBar: 3, bars: 2, lead: 1)); XCTAssertEqual(tape.session(holding: 11 * 960, bar: 3840), ReelSession(firstBar: 0, bars: 3, lead: 2, over: true), "the earlier one: its only note is in its third bar")
         XCTAssertEqual(tape.session(holding: 12 * 960, bar: 3840).firstBar, 3, "the bar it begins in is all its own, though its first run starts a beat and a half into it: a keep on its first loop starts here")
         window(next, playing: false, beat: 6); play(next, from: 0, to: 1)
         XCTAssertEqual(tape.session(holding: .max, bar: 3840).firstBar, 3, "a stop and a start are the same sitting")
@@ -633,9 +634,15 @@ final class SessionTapeTests: XCTestCase {
         let t = SessionTape(chunkEvents: 64, poolSize: 8)
         for e in [TapeEvent.segment(tick: 0, starting: true), .note(tick: 100, on: true, note: 60, vel: 90, cable: 1, lane: 0, channel: 0), .segment(tick: 5000, starting: false), .segment(tick: 7680, starting: true, shiftBars: 2), .note(tick: 9000, on: true, note: 60, vel: 90, cable: 1, lane: 0, channel: 0)] { t.writer.append(e) }
         XCTAssertEqual(t.session(holding: .max, bar: 3840), ReelSession(firstBar: 0, bars: 3))
+        t.writer.append(.segment(tick: 11_520, starting: true, opensSession: true)); XCTAssertEqual(t.session(holding: .max, bar: 3840), ReelSession(firstBar: 0, bars: 3, over: true)); t.writer.append(.note(tick: 11_600, on: true, note: 60, vel: 90, cable: 1, lane: 0, channel: 0))
+        XCTAssertEqual(t.session(holding: .max, bar: 3840), ReelSession(firstBar: 3, bars: 1)); XCTAssertEqual(t.session(holding: 0, bar: 3840), ReelSession(firstBar: 0, bars: 3, over: true), "until one that is")
         for e in [TapeEvent.segment(tick: 1, starting: true, opensSession: true), .segment(tick: 1, starting: true), .segment(tick: 1, starting: false, ringsOn: true)] { XCTAssertEqual([e.isSegmentStart, e.opensSession], [e.isSegmentStart, e.aux == 5]); XCTAssertEqual(e.kind, .segment) }
     }
 
+    func testASessionsLeadIsTheBarsBeforeItsFirstNote() {                       // review 2026-12-24
+        func lead(_ tick: Int, early: Bool = false, bar: Int = 3840) -> Int { let t = SessionTape(chunkEvents: 64, poolSize: 8); t.writer.append(.segment(tick: 0, starting: true, opensSession: true)); t.writer.append(TapeEvent.message(tick: UInt32(tick), status: 0x90, d1: 60, d2: 90, cable: 2, lane: 1, early: early)!); return t.session(holding: .max, bar: bar).lead }
+        XCTAssertEqual([0, 3839, 3840, 80_000].map { lead($0) }, [0, 0, 1, 20]); XCTAssertEqual(lead(3830, early: true), 1, "sent early, for the bar that starts next"); XCTAssertEqual(lead(3830, bar: 1920), 1)
+    }
     func testARunsShiftSurvivesInItsMarker() {
         for shift in [0, 1, -1, 250, -32768, 32767] { XCTAssertEqual(TapeEvent.segment(tick: 5, starting: true, shiftBars: shift).shiftBars, shift) }
         XCTAssertEqual(TapeEvent.segment(tick: 5, starting: true, shiftBars: 99_999).shiftBars, 32767, "clamped, not wrapped")

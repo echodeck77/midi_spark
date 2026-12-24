@@ -344,7 +344,7 @@ final class Kernel {
         pool.reset()
         liveEmitter.out = midiOut       // pick up the current host block before flushing
         router.allNotesOff(atSample: renderSampleImmediate, out: wire)           // flush any hung notes
-        looper.reset(wire: wire); tapeRecorder.endRun()                          // REEL LOOPS: …the loop's too, and back to live (an open page asks again); on the tape the run ends here, and with it every note
+        looper.reset(wire: wire); tapeRecorder.endRun()                          // REEL LOOPS: …the loop's too (it plays on, or counts on); on the tape the run ends here, and with it every note
         reel.clear(); reelLastPass = Int.min; reelStoppedFlush = false           // THE REEL-TO-REEL: drop the tape on reset
         for r in doorRings { r.clearLoop() }; replayEngagedMask = 0; replayCatchToggle = 0   // REPLAY: drop each door's loop + disengage on reset
         fileMask = 0; fileClipGen = .max                                         // FILE: force a reload of clips from the box on the next render
@@ -542,8 +542,9 @@ final class Kernel {
         looper.begin(loopWindow, wire: wire)
         tapeRecorder.beginWindow(run, playing: playing, beatPos: beatPos, windowBeats: reelWinBeats, tempo: tempo, cycleBeats: reelCycleBeats, sampleStart: reelWinStart, beatsPerSample: reelBps, barBeats: beatsPerBar, hearing: wire.hearing)
         if tapeRecorder.resumed { wire.eachStanding { tapeRecorder.stand(cable: $0, $1, $2, $3) } }      // the tape picks up after a loop: what the live engine holds, and where it has its controllers
-        if panicRequested, looper.isLooping {                      // the Router's own PANIC is not heard while a loop has the output: the host must get one all the same
-            wire.releaseAll(atSample: renderSampleImmediate); router.panicControllers(atSample: renderSampleImmediate, out: liveEmitter)
+        if looper.isLooping, panicRequested || euclideousAllNotesOffRequested {      // the Router's own PANIC and ALL NOTES OFF are not heard while a loop has the output: the host must get them all the same
+            wire.releaseAll(atSample: renderSampleImmediate)
+            if panicRequested { router.panicControllers(atSample: renderSampleImmediate, out: liveEmitter) } else { router.outputNotesOff(atSample: renderSampleImmediate, out: liveEmitter) }
         }
 
         // FREE-RUN CLOCK: host stopped + an effective note held (live OR latched — latch/hold/keys honoured) ⇒ advance the

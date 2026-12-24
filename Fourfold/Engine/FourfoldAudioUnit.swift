@@ -146,7 +146,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     // REEL LOOPS (2026-12-23, `Docs/reel-loops.md`): what the reel page reads and asks for. All MAIN THREAD. Beats are the tape's.
     private func reelTicks(_ beat: Double) -> Int { Int((beat * Double(SessionTape.ppq)).rounded()) }
-    private func reelBar(_ d: KernelDiag) -> Double { d.beatsPerBar > 0 ? d.beatsPerBar : 4 }
+    /// The host's bar as it last played in it. One that has stopped may no longer say (the Kernel then takes 4/4), and that is not a new time signature.
+    private func reelBar(_ d: KernelDiag) -> Double { if d.beatsPerBar > 0, d.playing || reelBarPlayed == 0 { reelBarPlayed = d.beatsPerBar }; return reelBarPlayed > 0 ? reelBarPlayed : 4 }
+    private var reelBarPlayed = 0.0
     /// What the engine is doing with the tape (`ReelPageModel.poll`), after bringing the tape up to date.
     func reelEngineState() -> ReelEngineState {
         let nd = kernelDiagnostics(), bar = reelBar(nd), r = kernel.looper.report(), end = max(kernel.tape.endTick(), kernel.tapeHeadTick())
@@ -164,6 +166,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// Hand the player a request and what it is to play, and return what is in the window [`start`, `start + span`) for the rolls. LOOP plays the window, so they are the same; FOLLOW plays on past it.
     func reelAsk(_ c: ReelCommand, _ r: ReelRange, start: Double, span: Double) -> ReelLoopContent {
         let content = reelContent(start: start, span: span)
+        reelAsks += 1
         if r.page > 0 {
             let first = reelTicks(r.start)
             reelHand(c, kernel.tape.followContent(first: first, last: reelTicks(r.start + r.span), page: first + reelTicks(r.top), reach: reelTicks(r.page) + ReelLoopRules.followTicks), r)
@@ -178,11 +181,17 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func reelAround(start: Double, span: Double, reach: Double, session s: ReelSession, barBeats: Double) -> [ReelNote] {
         kernel.tape.notesAround(from: reelTicks(start), to: reelTicks(start + span), reach: reelTicks(reach), first: reelTicks(Double(s.firstBar) * barBeats), last: reelTicks(Double(s.firstBar + s.bars) * barBeats))
     }
-    /// The page closed: back to the live engine, which has been running underneath.
-    func reelLeave() { reelHand(.leave, ReelFollowContent(), ReelRange(start: 0, span: 4)) }
-    @inline(never)
-    private func reelHand(_ c: ReelCommand, _ f: ReelFollowContent, _ r: ReelRange) {
-        for _ in 0..<8 { if kernel.looper.ask(c, f.stream, entry: f.entry, start: r.start, span: r.span, top: r.top, page: r.page) { return }; usleep(200) }   // the render thread holds the hand-over for well under a microsecond
+    /// The page closed: back to the live engine, which has been running underneath. An open page asks again for what was not taken; there is none now, so this must not be lost.
+    func reelLeave() { reelAsks += 1; leave(reelAsks) }
+    private func leave(_ ask: Int) {
+        guard ask == reelAsks, !reelHand(.leave, ReelFollowContent(), ReelRange(start: 0, span: 4)) else { return }      // (a page opened since wants something else)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in self?.leave(ask) }
+    }
+    private var reelAsks = 0
+    @inline(never) @discardableResult
+    private func reelHand(_ c: ReelCommand, _ f: ReelFollowContent, _ r: ReelRange) -> Bool {
+        for _ in 0..<8 { if kernel.looper.ask(c, f.stream, entry: f.entry, start: r.start, span: r.span, top: r.top, page: r.page) { return true }; usleep(200) }   // the render thread holds the hand-over for well under a microsecond, or for one buffer when a move in FOLLOW lands
+        return false
     }
     /// §6: note-ons per beat for outputs A…D and their lanes over a session, for the strip (`SessionTape.activity`; a list with nothing in it is empty).
     func reelActivity(_ s: ReelSession, barBeats: Double) -> [[UInt16]] {
@@ -1709,6 +1718,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             // and keep a non-periodic schedule ahead of the playhead (adversarial review 2026-11-04).
             let nd = self.kernelDiagnostics()
             if nd.beatsPerBar > 0 { self.setRestartBarBeats(nd.beatsPerBar) }
+            _ = self.reelBar(nd)
             self.extendRestartScheduleIfNeeded(playheadBeat: nd.beat)
         }
         t.resume()

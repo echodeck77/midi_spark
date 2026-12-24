@@ -177,7 +177,8 @@ struct FourfoldRootView: View {
         AnyView(FourfoldTouchMarksLayer())
     }
 
-    /// REEL LOOPS (2026-12-23): the reel covers the whole page, so while it is open the page is not drawn and VoiceOver cannot reach it (the app's transport bar is outside this view, and stays). Builds without the reel: the page as it is.
+    /// REEL LOOPS (2026-12-23): the reel covers the whole page, so while it is open the page is not seen and VoiceOver cannot reach it (the app's transport bar is outside this view, and stays). It is still built and painted underneath
+    /// (`Docs/pending-tasks.md`). Builds without the reel: the page as it is.
     /// Not a plain `accessibilityHidden(reelShowPopup)`: its `false` brings back everything the page itself hides.
     private func underTheReel(_ page: AnyView) -> AnyView {
         guard euclideousReelVisible else { return page }

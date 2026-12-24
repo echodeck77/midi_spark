@@ -230,7 +230,7 @@ final class SessionTape {
     private var segmentTicks: [Int] = []                            // ascending: the clock never runs backwards
     private var runIsOpen = false                                   // the newest segment marker is a start
     private(set) var runs: [(tick: Int, shiftBars: Int)] = []       // REEL LOOPS §2.5: every run of the transport, where it starts on the tape and how many bars later than on the host's timeline
-    private var sessionStarts: [Int] = []                           // §2.7: where each sitting's first run starts, ascending
+    private var sittings: [(start: Int, note: Int?)] = []           // §2.7: where each sitting's first run starts, ascending, and the first note in it: the tick of the bar it is meant for, or later. (A tape without marks is one, from tick 0)
     /// REEL LOOPS §6: note-ons per beat for each output A…D and each lane that sent them (`activityLanes` lists an output: lanes 1…4, then those the tape names no lane for) — what the session strip draws. Counted as records arrive,
     /// so a poll never re-reads the session. A silent tail is not padded: a list ends at its last note.
     private(set) var activity = [[UInt16]](repeating: [], count: FourfoldPorts.outputCount * SessionTape.activityLanes)
@@ -415,13 +415,15 @@ final class SessionTape {
             if e.isSegmentStart, runIsOpen { segmentTicks.append(lastTick) }        // the last run has no stop: the app was killed while playing. It was cut off at its last record, not where this one begins
             segmentTicks.append(Int(e.tick)); runIsOpen = e.isSegmentStart
             if e.isSegmentStart { runs.append((Int(e.tick), e.shiftBars)) }
-            if e.opensSession { sessionStarts.append(Int(e.tick)); for key in controllers.keys { stands(key, at: nil, tick: Int(e.tick)) } }
+            if e.opensSession { sittings.append((Int(e.tick), nil)); for key in controllers.keys { stands(key, at: nil, tick: Int(e.tick)) } }
         case .tempo: tempoChanges.append((Int(e.tick), e.bpm))
         case .note:
             if e.isOn, let o = e.output {
                 let beat = Int(e.tick) / SessionTape.ppq, i = o * SessionTape.activityLanes + (e.lane ?? SessionTape.activityLanes - 1)
                 if beat >= activity[i].count, beat < SessionTape.maxActivityBeats { activity[i].append(contentsOf: repeatElement(0, count: beat + 1 - activity[i].count)) }
                 if beat < activity[i].count, activity[i][beat] < .max { activity[i][beat] += 1 }
+                if sittings.isEmpty { sittings.append((0, nil)) }
+                if sittings[sittings.count - 1].note == nil { sittings[sittings.count - 1].note = Int(e.tick) + (e.isEarly ? ReelLoopRules.earlyTicks : 0) }
             }
         case .control:
             if e.isStanding { stands((e.cable << 4 | Int(e.channel)) << 7 | Int(e.d1), at: e.d2, tick: Int(e.tick)) }
@@ -463,19 +465,21 @@ final class SessionTape {
     /// Where the tape ends, in ticks (the latest record seen so far).
     func endTick() -> Int { drain(); return lastTick }
 
-    /// §2.7: the session that `tick` lies in (`.max`: the newest), in whole bars of `bar` ticks. No bars: the newest, and not a note has been played in it.
+    /// §2.7: the session that `tick` lies in (`.max`: the newest with a note in it), in whole bars of `bar` ticks. No bars: nothing has been played.
     func session(holding tick: Int, bar: Int) -> ReelSession {
         drain()
-        var lo = 0, hi = sessionStarts.count                          // the first that starts after `tick`. A session is the whole of the bar its first run starts in
-        while lo < hi { let mid = (lo + hi) / 2; if sessionStarts[mid] / bar * bar <= tick { lo = mid + 1 } else { hi = mid } }
-        let first = (lo > 0 ? sessionStarts[lo - 1] : 0) / bar, last = lo < sessionStarts.count ? sessionStarts[lo] / bar : (lastTick + bar - 1) / bar
-        let from = first * bar / SessionTape.ppq
-        return ReelSession(firstBar: first, bars: activity.contains { $0.count > from } ? max(0, last - first) : 0)
+        var lo = 0, hi = sittings.count                               // the first that starts after `tick`. A session is the whole of the bar its first run starts in
+        while lo < hi { let mid = (lo + hi) / 2; if sittings[mid].start / bar * bar <= tick { lo = mid + 1 } else { hi = mid } }
+        if tick == .max { while lo > 1, sittings[lo - 1].note == nil { lo -= 1 } }                  // (the transport has run since, and nothing sounded: the last one played is still the one to show)
+        let first = (lo > 0 ? sittings[lo - 1].start : 0) / bar, over = lo < sittings.count, last = over ? sittings[lo].start / bar : (lastTick + bar - 1) / bar
+        guard lo > 0, let note = sittings[lo - 1].note else { return ReelSession(firstBar: first, over: over) }
+        let end = over ? last : max(last, note / bar + 1)             // (a bar is begun by a note on its line, though nothing has been filed after it yet)
+        return ReelSession(firstBar: first, bars: max(0, end - first), lead: max(0, min(note / bar, end - 1) - first), over: over)
     }
     /// …and where that one is over because the next begins; `.max`: none has begun since. A loop that hangs over the end of its session has nothing there.
-    func sessionEnd(holding tick: Int, bar: Int) -> Int { drain(); return sessionStarts.first { $0 / bar * bar > tick } ?? .max }
+    func sessionEnd(holding tick: Int, bar: Int) -> Int { drain(); return sittings.first { $0.start / bar * bar > tick }?.start ?? .max }
     /// Has another session begun at `end` or after it?
-    func isOver(at end: Int) -> Bool { sessionStarts.last ?? -1 >= end }
+    func isOver(at end: Int) -> Bool { sittings.last?.start ?? -1 >= end }
 
     /// The records with `lo <= tick < hi`, of the given kinds, in time order (records with the same tick keep the order they were appended in).
     func events(from lo: Int, to hi: Int, kinds: Set<TapeEvent.Kind> = [.note]) -> [TapeEvent] {

@@ -188,7 +188,7 @@ final class ReelLoopHostTests: XCTestCase {
             XCTAssertEqual(counts, [8, 7, 6, 5, 4, 3, 2, 1], "asked for just after beat 60.5, for the bar line at 68")
             for _ in 0..<6 { XCTAssertEqual(reel.status, .reel); XCTAssertFalse(liveIsHeard(for: 3)); reel.poll() }
             stop(h); reel.poll(); XCTAssertEqual(reel.status, .reel, "stopped, with the outputs still the reel's"); start(h); h.render(512); reel.poll(); XCTAssertEqual(reel.status, .reel); XCTAssertFalse(liveIsHeard(for: 3), "PLAY starts the reel")
-            h.kernel.reset(); h.render(512); _ = reel.page.poll(reel.state(), defaultBars: { 4 }); XCTAssertEqual(reel.status, .live, "an engine reset: live has the outputs, whatever the page has asked for"); XCTAssertTrue(liveIsHeard(for: 0.4))
+            XCTAssertTrue(h.kernel.looper.ask(.leave)); h.render(512); _ = reel.page.poll(reel.state(), defaultBars: { 4 }); XCTAssertEqual(reel.status, .live, "live has the outputs, whatever the page has asked for"); XCTAssertTrue(liveIsHeard(for: 0.4))
             play(h, to: beat(h) + 9, reel: reel); XCTAssertEqual(reel.status, .reel, "it asked again"); XCTAssertEqual(h.kernel.reelStateValue(), 2)
             reel.close(); h.render(512); XCTAssertEqual(h.kernel.reelStateValue(), 0, "closed: live from the next buffer on, which is why the header's icon needs no look of its own for it"); XCTAssertTrue(liveIsHeard(for: 3)); stop(h); assertClean(h, "status")
         }
@@ -206,6 +206,55 @@ final class ReelLoopHostTests: XCTestCase {
             let notes = c.notes.filter { $0.output == o }, strip = Array(a[(o * 5)..<(o * 5 + 5)])
             XCTAssertEqual(Set(notes.map { $0.lane ?? -1 }), want[o], "output \(o)"); XCTAssertEqual(Set((0..<5).filter { !strip[$0].isEmpty }), want[o], "and the strip counts them so")
             var struck = 0; for list in strip { for n in list.prefix(32) { struck += Int(n) } }; XCTAssertGreaterThanOrEqual(struck, notes.count, "(two lanes on one key at one instant are one note)")
+        }
+    }
+
+    // MARK: the review of 2026-12-24
+
+    /// A session with every lane on MIDI IN: nothing sounds until a key is held.
+    private func silent() -> Host { Host(HardeningCorpus.box(for: { var s = PluginState.makeInit(); s.euclideousNoteSource = .midi; var l = s.euclideousLinesResolved; for i in l.indices { l[i].poolSrcMask = 0b00001 }; s.euclideousLines = l; return s }())) }
+    private func keysDown(_ h: Host) { h.render(512, midi: [60, 64, 67].map { (0, UInt8(0), [0x90, $0, 100]) }) }
+
+    func testAPlayerWhoStartsLateIsNotCutOffForSilence() {                                  // the host had been running for 20 bars: the page took those for the music, and looped them over the first notes played
+        let h = silent(), reel = Reel(h)
+        play(h, to: 1); reel.poll(); play(h, to: 81.5, reel: reel); XCTAssertFalse(reel.page.seated); XCTAssertEqual(reelEmptyLabel(reel.page.waited), "0 / 8 BARS")
+        keysDown(h); play(h, to: 90, reel: reel); XCTAssertEqual(reelEmptyLabel(reel.page.waited), "2 / 8 BARS", "bars 21 and 22, counted from the first with a note in it"); XCTAssertFalse(h.kernel.looper.report().looping)
+        play(h, to: 112.5, reel: reel); XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 20, bars: 8), "and that is where the loop begins"); XCTAssertEqual(reel.page.phase, .counting); play(h, to: 121, reel: reel); XCTAssertEqual(reel.page.phase, .looping); XCTAssertGreaterThan(reel.content.notes.count, 20)
+        reel.close(); h.render(512); play(h, to: 130); reel.open(); XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 20, bars: 8), "opened afresh it is the same: the first loop with something in it"); reel.close(); h.render(512); stop(h); assertClean(h, "a late start")
+    }
+    func testAResetLeavesTheReelWhereItIs() {                                               // some hosts reset a plug-in at every PLAY; the app does when the sample rate has changed. The tile said REEL, and live played for two bars and went onto the tape
+        for follow in [false, true] {
+            let h = host(), reel = Reel(h); reel.bars = 4; play(h, to: 60); reel.open(); if follow { reel.act { $0.set(follow: true) } }; play(h, to: 73, reel: reel); XCTAssertEqual(reel.page.phase, .looping)
+            let events = h.kernel.tape.eventCount, once = struck(h, from: 0, to: 64)
+            h.kernel.reset(); play(h, to: 90, reel: reel); XCTAssertTrue(h.kernel.looper.report().looping, "while playing"); XCTAssertEqual(reel.status, .reel)
+            func part(_ a: Int, _ b: Int, by: Int) -> [[Int]] { once.filter { $0[0] >= a * 1000 && $0[0] < b * 1000 }.map { [$0[0] + by * 1000, $0[1], $0[2]] } }
+            assertSame(struck(h, from: 76, to: 89), follow ? part(12, 25, by: 64) : part(12, 16, by: 64) + part(0, 9, by: 80), "and it goes on from where it was")
+            stop(h); reel.poll(); h.kernel.reset(); h.render(512); reel.poll(); XCTAssertEqual(reel.status, .reel, "while stopped")
+            h.kernel.reset(); start(h); play(h, to: 6, reel: reel); XCTAssertTrue(h.kernel.looper.report().looping, "and at PLAY"); XCTAssertEqual(reel.status, .reel)
+            XCTAssertEqual(h.kernel.tape.eventCount, events, "nothing live has gone onto the tape"); reel.close(); h.render(512); stop(h); assertClean(h, "resets")
+        }
+    }
+    func testAResetWhileItCountsLetsItCountOn() {
+        let h = host(), reel = Reel(h); reel.bars = 4; play(h, to: 60.5); reel.open(); play(h, to: 63, reel: reel); XCTAssertEqual(reel.page.phase, .counting)
+        h.kernel.reset(); play(h, to: 67.5, reel: reel); XCTAssertEqual(reel.status, .counting(1)); play(h, to: 69, reel: reel); XCTAssertEqual(reel.status, .reel, "on the bar line it said")
+        reel.close(); h.render(512); stop(h); assertClean(h, "a reset during the count")
+    }
+    func testAllNotesOffReachesTheHostWhileAReelIsOpen() {                                  // STOP pressed again in the app, or the settings' button: it went to the live engine, which nobody hears
+        let h = host(), reel = Reel(h); play(h, to: 60); reel.poll(); play(h, to: 72, reel: reel)
+        for stopped in [false, true] {
+            if stopped { stop(h) }; let from = h.events.count; h.kernel.euclideousAllNotesOffRequest(); h.render(512)
+            XCTAssertEqual(h.events[from...].filter { $0.status == 0xB0 && $0.b1 == 123 }.map { Int($0.cable) }.sorted(), [1, 2, 3, 4], stopped ? "stopped" : "playing")
+        }
+        XCTAssertEqual(HardeningInvariants.checkBalance(Array(h.events)).filter { $0.hasPrefix("ORPHAN") }, [])
+    }
+    func testABarOfAnotherTimeSignatureLeavesTheWindowWhereItIs() {
+        for follow in [false, true] {
+            let h = host(), reel = Reel(h); reel.bars = 4; play(h, to: 120); reel.open(); play(h, to: 126, reel: reel); reel.act { $0.step(5) }; h.render(512); if follow { reel.act { $0.set(follow: true) } }; play(h, to: 128, reel: reel)
+            XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 20, bars: 4))
+            h.bpb = 2; play(h, to: 129.5, reel: reel); XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 40, bars: 8), "the same beats, in bars of two"); h.bpb = 4; play(h, to: 139.5, reel: reel)
+            XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 20, bars: 4)); XCTAssertEqual(reel.page.remembered(reel.choice).start, 80)
+            assertSame(struck(h, from: 127, to: 139), struck(h, from: 83, to: 95).map { [$0[0] + 44_000, $0[1], $0[2]] }, "and nothing of it is heard")
+            reel.close(); h.render(512); stop(h); assertClean(h, "a bar of two")
         }
     }
 
@@ -249,7 +298,7 @@ final class ReelLoopHostTests: XCTestCase {
         play(h, to: 40); reel.poll()
         XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 0, bars: 4)); XCTAssertEqual(reel.page.span, 12, "four bars of three")
         play(h, to: 50, reel: reel); XCTAssertEqual(reel.page.phase, .looping); XCTAssertEqual(reel.page.session.bars, 15, "taking over on beat 45")
-        h.bpb = 4; play(h, to: 60, reel: reel); XCTAssertEqual(reel.page.barBeats, 4); XCTAssertEqual(reel.page.span, 16)
+        h.bpb = 4; play(h, to: 60, reel: reel); XCTAssertEqual(reel.page.barBeats, 4); XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 0, bars: 3), "the same twelve beats"); XCTAssertEqual(reel.page.span, 12)
         reel.close(); h.render(512); stop(h); assertClean(h, "signatures")
     }
     func testAPanicWhileALoopPlaysReachesTheHost() {
@@ -257,10 +306,10 @@ final class ReelLoopHostTests: XCTestCase {
         let from = h.events.count; h.kernel.panic(); h.render(512)
         XCTAssertTrue(h.events[from...].contains { $0.status == 0xB0 && $0.b1 == 123 }); XCTAssertEqual(HardeningInvariants.checkBalance(Array(h.events)).filter { $0.hasPrefix("ORPHAN") }, [])
     }
-    func testAResetWhileLoopingHealsItself() {                                              // review 9 (an audio route change in the app)
+    func testAReelThatWasLostIsAskedForAgain() {                                            // whatever took it away: the page asks for what it wants until it has it
         let h = host(), reel = Reel(h); play(h, to: 60); reel.poll(); play(h, to: 72, reel: reel)
-        h.kernel.reset(); h.render(512); XCTAssertFalse(h.kernel.looper.report().looping)
-        play(h, to: 82, reel: reel); XCTAssertTrue(h.kernel.looper.report().looping, "the page asks again, and it is counted in"); reel.close(); h.render(512); stop(h); assertClean(h, "reset")
+        XCTAssertTrue(h.kernel.looper.ask(.leave)); h.render(512); XCTAssertFalse(h.kernel.looper.report().looping)
+        play(h, to: 82, reel: reel); XCTAssertTrue(h.kernel.looper.report().looping, "and it is counted in"); reel.close(); h.render(512); stop(h); assertClean(h, "lost")
     }
     func testClosedWhileStoppedAndOpenedAgain() {                                           // review 15: a close that was only heard at the next PLAY used to undo what was picked since
         let h = host(), reel = Reel(h); play(h, to: 60); reel.poll(); play(h, to: 72, reel: reel); stop(h)

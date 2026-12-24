@@ -190,6 +190,7 @@ final class ReelLooper {
     private var movesAt = Double.nan                    // `moveLine`, in the window it falls in
     private var quietFrom = Double.infinity             // the host beat this window strikes nothing from: a page or a move begins on a line at its very end, and a note ON that line is the next window's, however it was rounded
     private var owesStart = false                       // FOLLOW was put somewhere while the transport was stopped: it begins there with PLAY, and what rings and stands there comes then
+    private var wasReset = false                        // the engine was reset: whatever plays on is begun again where it is
     private var stoppedAt = Double.nan                  // the host beat `anchor` was last good for: a stopped host can be moved about, and that is not playback
     private var placed = Double.nan                     // FOLLOW, stopped: where it was put in this window, in beats from the range's start
     private static let hair = 1e-6                      // beats. The first window after a change looks this far back, so a downbeat computed a rounding error before it is not missed
@@ -210,10 +211,11 @@ final class ReelLooper {
             if state == .looping, !letGo { wire.releaseAll(atSample: renderSampleImmediate); letGo = true }
             if !playedTo.isNaN { stoppedAt = playedTo; playedTo = .nan }
         } else {
-            letGo = false
+            letGo = false; defer { wasReset = false }
             if state == .looping {
                 switch w.run {
-                case .none, .resumed: if owesStart { start(at: pageAt + intoBar(w), w, wire) }           // (stopped and resumed in place: carry on from there)
+                case .none, .resumed:                                                                    // (stopped and resumed in place: carry on from there)
+                    if owesStart { start(at: pageAt + intoBar(w), w, wire) } else if wasReset, !fromTheTop { start(at: mod(w.beat - anchor, now.span), w, wire) }
                 case .started: if !fromTheTop { start(at: (now.page > 0 ? pageAt : 0) + intoBar(w), w, wire) }      // PLAY from somewhere else: the loop starts from its top, on the host's bar (FOLLOW: from the window's)
                 case .jumped:                                                                            // the host cycled or was moved: go on from the nearest place that is on its bars
                     let was = mod((playedTo.isNaN ? w.beat : playedTo) - anchor, now.span), bar = max(1e-3, w.barBeats)
@@ -394,10 +396,10 @@ final class ReelLooper {
         }
     }
 
-    /// The engine was reset (the host let go of everything): back to live. A page that is open asks again.
+    /// The engine was reset: the host lets go of everything. That is not about who has the output, and some hosts do it at every PLAY: a loop goes on from where it is (its pads struck again), a count goes on counting. (Until 2026-12-24 it
+    /// went back to live, for the page to ask again: two bars of live were heard and taped while the page said REEL.)
     func reset(wire: ReelWire) {
-        if state == .looping { wire.releaseAll(atSample: renderSampleImmediate); wire.restoreLive(heldSince: nil) }
+        if state == .looping { wire.releaseAll(atSample: renderSampleImmediate); wasReset = true }
         wire.forgetLive()
-        state = .live; playedTo = .nan; stateWord.store(State.live.rawValue, ordering: .releasing)
     }
 }
