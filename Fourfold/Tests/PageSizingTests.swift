@@ -98,6 +98,14 @@ final class PageSizingTests: XCTestCase {
         XCTAssertEqual(fourfoldPageBottomInset(reader: -3, host: nil), 0); XCTAssertEqual(fourfoldPageBottomInset(reader: .nan, host: 9), 0)
     }
 
+    /// The reel page lies above the bottom inset and has the same one size: with no keyboard that is the reader's own, and one the reader still believes in takes nothing from it (its first size came straight from the reader).
+    func testTheReelHasThePagesSizeAndNoKeyboardIsTakenOffIt() {
+        func reel(reader: CGFloat, inset: CGFloat, host: CGFloat?) -> CGSize { fourfoldOverlaySize(view: fourfoldPageViewSize(safeSize: CGSize(width: 1190, height: reader), bottomInset: inset), bottomInset: fourfoldPageBottomInset(reader: inset, host: host)) }
+        XCTAssertEqual(reel(reader: 726, inset: 0, host: 0), L); XCTAssertEqual(reel(reader: 706, inset: 20, host: 20), CGSize(width: 1190, height: 706)); XCTAssertEqual(reel(reader: 706, inset: 20, host: nil), CGSize(width: 1190, height: 706), "the app")
+        XCTAssertEqual(reel(reader: 314, inset: 412, host: 0), L); XCTAssertEqual(reel(reader: 314, inset: 412, host: 20), CGSize(width: 1190, height: 706), "the 412 of a keyboard")
+        XCTAssertEqual(fourfoldOverlaySize(view: .zero, bottomInset: 20), .zero)
+    }
+
     /// §2.9: what the host's view controller expects the page to fill, and when that counts as different.
     func testTheHostsExpectedViewAndTheDifference() {
         XCTAssertEqual(fourfoldPageExpectedView(bounds: L, insetTop: 0, insetLeft: 0, insetRight: 0), L)

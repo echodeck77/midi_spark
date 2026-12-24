@@ -224,7 +224,7 @@ enum ReelPageMetrics {                            // GEOMETRY IS DEVICE-OWED: na
     static let headerW: CGFloat = 58                // the output's letter and its export toggle, left of its roll: side by side in a low row, and the letter no smaller for it (REEL PAGE §6.7: no text under 9 pt)
     static let quietH: CGFloat = 40                 // an output that has played nothing all session
     static let touch: CGFloat = 44                  // REEL PAGE §4.4: the least a toggle can be hit on, either way
-    static let keepsH: CGFloat = 36
+    static let keepsH: CGFloat = 36, keepsGap: CGFloat = 6
     static let controlH: CGFloat = 44, buttonW: CGFloat = 44, inner: CGFloat = 4, groupGap: CGFloat = 12
     static let lengthW: CGFloat = 64, startW: CGFloat = 68, modeW: CGFloat = 126, keepW: CGFloat = 76, masterW: CGFloat = 100, exportW: CGFloat = 112
     static let sendGap: CGFloat = 6, keepGap: CGFloat = 28          // REEL PAGE §4.5: MASTER belongs to EXPORT, KEEP to neither
@@ -381,6 +381,9 @@ func reelPhaseSpoken(_ phase: ReelPageModel.Phase, _ p: ReelPageModel) -> String
     case .looping: return "\(ReelStatus.reel.spoken), \(reelLoopSpoken(p.loop))"
     }
 }
+/// Do the kept sections' chips fit side by side in `width`? Then the row does not scroll: on iPadOS 17 a scroll view gives touches within a dozen points of its edge to the button next door (output D's export toggle, found 2026-12-24).
+/// Reckoned a little wide: 7 pt a character, of a font that takes 6.6.
+func reelKeepsFit(_ labels: [String], width: CGFloat) -> Bool { labels.reduce(0) { $0 + 58 + 7 * CGFloat($1.count) } + ReelPageMetrics.keepsGap * CGFloat(max(0, labels.count - 1)) <= width }
 /// A keep's bars on its chip. One from an earlier session says so: its numbers count from that session's first bar.
 func reelKeepChipLabel(_ l: ReelLoop, earlier: Bool) -> String { (earlier ? "EARLIER " : "") + (l.bars == 1 ? "\(l.startBar + 1)" : "\(l.startBar + 1)\u{2013}\(l.endBar)") }
 /// The page with nothing to show: that there is nothing, or once PLAY is pressed how many bars it has of those it waits for. Labels and values only (REEL PAGE).

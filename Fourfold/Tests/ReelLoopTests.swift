@@ -275,6 +275,12 @@ final class ReelLoopTests: XCTestCase {
 
     // MARK: the words
 
+    func testTheKeptSectionsScrollOnlyWhenThereIsNoRoomForThem() {               // on iPadOS 17 a row that scrolls loses its upper edge to output D's export toggle (found 2026-12-24 by the session that landed OUT GRID)
+        let near = "1217\u{2013}1224", early = "EARLIER 9\u{2013}16"
+        for w in [448, 728, 912, 1158] as [CGFloat] { XCTAssertTrue(reelKeepsFit([near, near, near], width: w), "\(w)") }
+        XCTAssertTrue(reelKeepsFit([], width: 1)); XCTAssertTrue(reelKeepsFit(Array(repeating: near, count: 7), width: 1158)); XCTAssertFalse(reelKeepsFit(Array(repeating: near, count: 10), width: 1158)); XCTAssertFalse(reelKeepsFit(Array(repeating: early, count: 4), width: 448))
+        for n in 0..<12 { for w in stride(from: 100, to: 1300, by: 50) as StrideTo<CGFloat> where reelKeepsFit(Array(repeating: near, count: n + 1), width: w) { XCTAssertTrue(reelKeepsFit(Array(repeating: near, count: n), width: w)) } }      // one fewer always fits too
+    }
     func testWords() {
         XCTAssertEqual(reelLoopLabel(ReelLoop(startBar: 8, bars: 8)), "BARS 9\u{2013}16"); XCTAssertEqual(reelLoopLabel(ReelLoop(startBar: 2, bars: 1)), "BAR 3")
         XCTAssertEqual(reelLengthLabel(8), "8 BARS"); XCTAssertEqual(reelLengthLabel(1), "1 BAR")

@@ -15285,7 +15285,7 @@ iPad Air 11 (M2) simulator, iPadOS 17.5: OUT's nine UI tests, the panel's tabs, 
 **One reel test fails there, and it is the reel's own.** The top of a keep's button switches output D's export on iPadOS 17.5. The same taps give the same answers with RATCH in OUT's place, and this branch doesn't touch the reel's page. In `Docs/pending-tasks.md` under REEL PAGE.
 **Not proven.** What the OUT lines of the device-debt list ask for. Paul's iPad has main as it was before this (`237bc087`, installed 19:39 with the reel page): no OUT tab on it.
 
-## 2026-12-24 — PAGE HEIGHT: the keyboard no longer squashes the page (branch `fix/page-height`, pushed, **not merged and not shipped**; ferry `Docs/ferry-page-height.md`)
+## 2026-12-24 — PAGE HEIGHT: the keyboard no longer squashes the page (on main the same evening, on Paul's word, see the entry after this one; **not shipped**; ferry `Docs/ferry-page-height.md`)
 
 Paul, with a screenshot from AUM: "Sometimes the page loads looking wrong." The view was 1190 × 726 and the page in it was the FULL layout at 1× squeezed into the top 314 pt.
 - **Branch.** From `feature/out-grid` (`0e0c891b`): main has no OUT tab, and the build in the screenshot does.

@@ -404,15 +404,13 @@ struct FourfoldReelBrowser: View {
 
     private func keepsRow(_ L: ReelPageLayout) -> AnyView {
         guard let r = L.keepsTouch else { return AnyView(EmptyView()) }
-        return placed(
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(Array(s.keeps.enumerated()), id: \.offset) { i, k in keepChip(i, k) }
-                }
-            }.frame(width: r.width, height: r.height), r)
+        let chips = HStack(spacing: M.keepsGap) { ForEach(Array(s.keeps.enumerated()), id: \.offset) { i, k in keepChip(i, k) } }
+        let fits = reelKeepsFit(s.keeps.map { chipLabel($0) }, width: r.width)
+        return placed((fits ? AnyView(chips) : AnyView(ScrollView(.horizontal, showsIndicators: false) { chips })).frame(width: r.width, height: r.height, alignment: .leading), r)
     }
+    private func chipLabel(_ k: ReelKeepChip) -> String { reelKeepChipLabel(k.loop, earlier: k.session.firstBar != s.page.session.firstBar) }
     private func keepChip(_ i: Int, _ k: ReelKeepChip) -> AnyView {
-        let here = k.session.firstBar == s.page.session.firstBar, bars = reelKeepChipLabel(k.loop, earlier: !here), shown = here && k.loop == s.page.loop
+        let here = k.session.firstBar == s.page.session.firstBar, bars = chipLabel(k), shown = here && k.loop == s.page.loop
         return AnyView(HStack(spacing: 0) {
             Button { s.act { $0.load(startBeat: k.keep.startBeat, endBeat: k.keep.endBeat, session: k.session) } } label: {
                 HStack(spacing: 5) { Image(systemName: "star.fill").font(.system(size: 9)); Text(bars).font(ReelInk.mono(11)) }

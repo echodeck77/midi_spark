@@ -27,6 +27,10 @@ func fourfoldPageViewSize(safeSize: CGSize, bottomInset: CGFloat) -> CGSize {
     CGSize(width: max(0, safeSize.width), height: max(0, safeSize.height + max(0, bottomInset)))
 }
 
+/// What an overlay that keeps inside the safe area has of that view (the reel page): all of it above the bottom inset. From the page's one size, never
+/// from a reader's own: that is the one a keyboard could still be in.
+func fourfoldOverlaySize(view: CGSize, bottomInset: CGFloat) -> CGSize { CGSize(width: view.width, height: max(0, view.height - max(0, bottomInset))) }
+
 /// §2.1 / §2.5 / §2.6: the ONE deciding function. `view` from `fourfoldPageViewSize`.
 func fourfoldPageSizing(view: CGSize, bottomInset: CGFloat, compactMode: EuclideousCompactMode) -> FourfoldPageSizing {
     let inset = max(0, bottomInset)

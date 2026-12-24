@@ -183,7 +183,7 @@ struct FourfoldRootView: View {
                         .frame(width: pageSize.width, height: pageSize.height, alignment: .topLeading)
                         .ignoresSafeArea(.container, edges: .bottom)
                         .opacity(pageSize.width > 0 && pageSize.height > 0 ? 1 : 0)   // §2.5: no size yet ⇒ the background only (the page stays mounted: its state is kept, §2.7)
-                    overlays(geo)
+                    overlays(fourfoldOverlaySize(view: pageSize, bottomInset: bottomInset))
                 }
                 .background(fourfoldScenesEnabled ? AnyView(FourfoldTouchWatcher(topInset: sceneHeaderFoot(pageSize)) { m.sceneTouches = $0; _ = sceneHoldNow() }) : AnyView(EmptyView()))   // SCENES §3.4
             }
@@ -845,10 +845,10 @@ struct FourfoldRootView: View {
     }
 
     @_optimize(speed)
-    @ViewBuilder func overlays(_ geo: GeometryProxy) -> some View {
+    @ViewBuilder func overlays(_ size: CGSize) -> some View {
         if euclideousReelVisible, reelShowPopup {      // the REEL pass browser, above the page (FOURFOLD REEL LINK 2026-10-23); framed to the root geo like the page. DEV-only since Paul 2026-11-19 — hidden in release (the icon is gone, so it can't open, but gate the mount too)
-            FourfoldReelBrowser(au: au, size: geo.size, playing: d.playing, tempo: d.tempo, onClose: { reelShowPopup = false })
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            FourfoldReelBrowser(au: au, size: size, playing: d.playing, tempo: d.tempo, onClose: { reelShowPopup = false })
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
         }
     }
     /// The preset browser (overlay; the engine keeps running). PAGE HEIGHT §2.3: mounted outside the keyboard-ignoring reader, so SwiftUI's own
