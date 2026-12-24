@@ -174,6 +174,21 @@ final class ReelLoopContentTests: XCTestCase {
         let t = tape(all + note(0, 960, o: 0, channel: 0).filter { $0.cable != 0 } + note(0, 960, o: 1, channel: 0).filter { $0.cable != 0 })
         XCTAssertEqual(decoded(t.loopFiles(from: 0, to: bar, choice: ReelExportChoice()).first!.data).notes.filter { $0.on }.count, 1)
     }
+    func testExportsNumberIsTheNumberOfFilesWritten() {                        // REEL PAGE §4.3, test 8: every choice of toggles, whichever outputs have notes in the window
+        for playing in 0..<16 {
+            func bits(_ n: Int) -> [Bool] { (0..<4).map { (n >> $0) & 1 == 1 } }
+            var events: [TapeEvent] = []
+            for o in 0..<4 { events += bits(playing)[o] ? note(bar + 100 * o, bar + 900, 60, o: o) : note(100, 200, 60, o: o) }
+            let t = tape(events), sounding = t.loopContent(from: bar, to: 2 * bar).sounding
+            XCTAssertEqual(sounding, bits(playing))
+            for on in 0..<32 {
+                let c = ReelExportChoice(master: on & 16 != 0, outputs: bits(on)), files = t.loopFiles(from: bar, to: 2 * bar, choice: c), shown = c.files(sounding: sounding).count
+                let want = playing == 0 ? 0 : (c.master ? 1 : 0) + bits(on & playing).filter { $0 }.count
+                XCTAssertEqual(files.count, shown, "toggles \(on), playing \(playing)"); XCTAssertEqual(shown, want, "the master, and each output that is on and has notes")
+                XCTAssertEqual(Set(files.map { $0.label }).count, files.count); XCTAssertEqual(ReelExportChoice(ReelPageModel().remembered(c)), c, "and remembered as they are")
+            }
+        }
+    }
     func testAnEmptyLoopMakesNoFile() { XCTAssertEqual(tape(note(0, 100)).loopFiles(from: bar, to: 2 * bar, choice: ReelExportChoice(master: true, outputs: [true, true, true, true])).count, 0) }
     func testTheTempoIsTheOneTheLoopWasPlayedAtEvenIfItChangedOnItsFirstBarLine() {
         let t = tape([.tempo(tick: 0, bpm: 120)] + note(0, 100) + [.tempo(tick: UInt32(bar + 20), bpm: 140)] + note(bar + 100, bar + 200))        // filed a window after the bar line

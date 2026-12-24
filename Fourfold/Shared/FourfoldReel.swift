@@ -246,6 +246,12 @@ private struct ReelLinePicture: View {
     }
 }
 
+/// REEL PAGE §4.3: a button with nothing to do is at 42 %, and does nothing.
+private struct ReelButtonStyle: ButtonStyle {
+    private struct Face<L: View>: View { let label: L, pressed: Bool; @Environment(\.isEnabled) private var on; var body: some View { label.opacity(on ? pressed ? 0.7 : 1 : 0.42) } }
+    func makeBody(configuration: Configuration) -> some View { Face(label: configuration.label, pressed: configuration.isPressed) }
+}
+
 // MARK: - the page
 
 struct FourfoldReelBrowser: View {
@@ -327,18 +333,16 @@ struct FourfoldReelBrowser: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(reelRollSpoken(output: o, notes: s.rolls[o].count)), r)
     }
-    /// The output's letter and its export toggle. Dim: it has nothing in this loop, so it would make no file.
+    /// The output's letter and its export toggle, one button over the whole column. Dim: it has nothing in this loop, so it would make no file.
     private func header(_ o: Int, _ L: ReelPageLayout) -> AnyView {
-        let r = L.lanes[o], name = FourfoldPorts.shortName(cable: o + 1), on = s.choice.outputs[o], tall = r.height >= 60
-        let letter = Text(name).font(ReelInk.mono(L.quiet[o] ? 11 : 16)).foregroundColor(ReelInk.lanes[o])
-        let mark = exportMark(on: on, fill: ReelInk.lanes[o])
+        let r = L.toggle(o), name = FourfoldPorts.shortName(cable: o + 1), on = s.choice.outputs[o], tall = r.height >= 66
+        let letter = Text(name).font(ReelInk.mono(tall ? 16 : 13)).foregroundColor(ReelInk.lanes[o])
+        let side: CGFloat = tall ? 28 : 24, mark = toggleGlyph(on, size: tall ? 15 : 13).foregroundColor(Color(hex: FourfoldSelect.switchInk(on))).frame(width: side, height: side)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(on))))
         return placed(
             Button { s.toggle(.output(o)) } label: {
-                Group {
-                    if L.quiet[o] { letter } else if tall { VStack(spacing: 6) { letter; mark } } else { HStack(spacing: 3) { letter; mark } }
-                }
-                .frame(width: M.headerW - 6, height: r.height)
-                .contentShape(Rectangle())
+                Group { if tall { VStack(spacing: 6) { letter; mark } } else { HStack(spacing: 4) { letter; mark } } }
+                    .frame(width: r.width, height: r.height).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .opacity(s.sounding[o] ? 1 : 0.35)
@@ -346,12 +350,8 @@ struct FourfoldReelBrowser: View {
             .accessibilityValue(on ? "on" : "off")
             .accessibilityHint("Its own MIDI file. Does not change what you hear"), r)
     }
-    private func exportMark(on: Bool, fill: Color) -> AnyView {
-        AnyView(Image(systemName: "square.and.arrow.up").font(.system(size: 12, weight: .bold))
-            .foregroundColor(on ? Color(hex: FourfoldStyle.selectedInk) : ReelInk.label)
-            .frame(width: 28, height: 28)
-            .background(RoundedRectangle(cornerRadius: 6).fill(on ? fill : ReelInk.control)))
-    }
+    /// REEL PAGE §4.1: the one mark of every export toggle, a ring, with a tick in it when it is on. A choice, not an action: only EXPORT wears an arrow.
+    private func toggleGlyph(_ on: Bool, size: CGFloat) -> AnyView { AnyView(Image(systemName: on ? "checkmark.circle" : "circle").font(.system(size: size, weight: .bold))) }
     private func line(_ L: ReelPageLayout) -> AnyView {
         let r = CGRect(x: L.plotX, y: L.lanes[0].minY, width: L.plotW, height: L.lanes[L.lanes.count - 1].maxY - L.lanes[0].minY)
         return placed(
@@ -438,7 +438,7 @@ struct FourfoldReelBrowser: View {
         let on = s.choice.master
         return AnyView(Button { s.toggle(.master) } label: {
             HStack(spacing: 6) {
-                Image(systemName: "square.and.arrow.up").font(.system(size: 12, weight: .bold))
+                toggleGlyph(on, size: 15)
                 Text("MASTER").font(ReelInk.mono(11))
             }
             .foregroundColor(Color(hex: FourfoldSelect.switchInk(on))).frame(width: M.masterW, height: M.controlH)
@@ -457,7 +457,7 @@ struct FourfoldReelBrowser: View {
             }
             .foregroundColor(ReelInk.value).frame(width: w, height: M.controlH)
             .background(RoundedRectangle(cornerRadius: 8).fill(ReelInk.control)).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!on).accessibilityLabel(a11y))        // (the system dims a disabled one; dimming it again here made it vanish)
+        }.buttonStyle(ReelButtonStyle()).disabled(!on).accessibilityLabel(a11y))
     }
 
     private var emptyState: AnyView {

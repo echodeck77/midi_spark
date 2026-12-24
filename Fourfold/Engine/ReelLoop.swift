@@ -187,7 +187,8 @@ enum ReelPageMetrics {                            // GEOMETRY IS DEVICE-OWED: na
     static let stripH: CGFloat = 48, stripSmallH: CGFloat = 36, smallHeight: CGFloat = 420     // a short plug-in window gets a shorter strip
     static let rulerH: CGFloat = 16
     static let headerW: CGFloat = 52                // the output's letter and its export toggle, left of its roll
-    static let quietH: CGFloat = 24                 // an output that has played nothing all session
+    static let quietH: CGFloat = 40                 // an output that has played nothing all session
+    static let touch: CGFloat = 44                  // REEL PAGE §4.4: the least a toggle can be hit on, either way
     static let keepsH: CGFloat = 36
     static let controlH: CGFloat = 44, buttonW: CGFloat = 44, inner: CGFloat = 4, groupGap: CGFloat = 12
     static let lengthW: CGFloat = 64, startW: CGFloat = 68, modeW: CGFloat = 126, keepW: CGFloat = 76, masterW: CGFloat = 100, exportW: CGFloat = 112
@@ -235,6 +236,8 @@ struct ReelPageLayout: Equatable {
     var height: CGFloat                             // the page's own: the window's, or more when that is too short for everything at its size. Then it scrolls (REEL PAGE §6.7: nothing shrinks, nothing overlaps)
     var plotX: CGFloat { ruler.minX }
     var plotW: CGFloat { ruler.width }
+    /// Where a finger finds output `o`'s export toggle: all of its column beside the roll, and never less than 44 × 44.
+    func toggle(_ o: Int) -> CGRect { let l = lanes[o], h = max(ReelPageMetrics.touch, l.height); return CGRect(x: l.minX, y: l.midY - h / 2, width: ReelPageMetrics.headerW - 6, height: h) }
 }
 
 /// `silent[o]`: output o has played nothing all session. When all four have, none is thin (a page of four thin rows and a hole would say nothing).
@@ -347,7 +350,7 @@ func reelKeepChipLabel(_ l: ReelLoop, earlier: Bool) -> String { (earlier ? "EAR
 /// The page with nothing to show. `bars`: how many it waits for once PLAY is pressed (nil: it is not playing).
 func reelEmptyLabel(waitingFor bars: Int?) -> String { bars.map { "Recording. The loop starts once \($0 == 1 ? "a bar has" : "\($0) bars have") been played." } ?? "Play to start the tape." }
 func reelRollSpoken(output o: Int, notes: Int) -> String { "Output \(FourfoldPorts.shortName(cable: o + 1)), " + (notes == 0 ? "nothing in this loop" : notes == 1 ? "1 note" : "\(notes) notes") }
-func reelExportButtonLabel(_ n: Int) -> String { n == 0 ? "EXPORT" : "EXPORT \(n)" }
+func reelExportButtonLabel(_ n: Int) -> String { "EXPORT \(n)" }
 func reelExportSpoken(_ n: Int, _ l: ReelLoop) -> String { n == 0 ? "Export, nothing chosen" : "Export \(reelLoopSpoken(l)), \(n) file\(n == 1 ? "" : "s")" }
 
 // MARK: - the page's decisions
