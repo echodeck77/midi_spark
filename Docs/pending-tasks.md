@@ -24,7 +24,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] Limits: a file carries ONE tempo, the loop's at its start (a tempo that moves inside it is not written) · a host that changes time signature in mid-song counts bars from the change; the engine and the reel count from the song's start.
 
 ### REEL PAGE (ferry `Docs/ferry-reel-page.md`, 2026-12-24; branch `feature/reel-page`; findings `Docs/reel-page-findings.md`)
-- [ ] **Paul: say when to land it.** Built, tested and pushed on the branch; the ferry says merge and ship nothing until then.
+- [ ] **Paul: say when to land it.** Built, reviewed, tested and pushed on the branch; the ferry says merge and ship nothing until then. (`feature/out-grid` waits as well: tried on 2026-12-24, the two clash only in the status log and in `Scripts/fourfold-harness/run.sh`, `SIM=` here beside the `--seq` switch there: keep both.)
 - [ ] DECIDE (Paul): the count is on the status tile only, as the ferry asks. If it is too small to play by, the big number over the rolls can come back beside it.
 - [ ] DECIDE (Paul): in the standalone app a session begun since the window was left opens at its own start, not at the old window. Right?
 - [ ] (choice made) Dragging the strip keeps to whole loops on the first loop's grid (Paul, 2026-12-23); a tap centres the window on whole bars, as the ferry says.
