@@ -612,6 +612,16 @@ final class SessionTapeTests: XCTestCase {
         window(rec, playing: false, beat: 5); window(rec, beat: 5.02); XCTAssertFalse(rec.resumed, "nothing was kept from the tape")
     }
 
+    /// The Router can send a strike and then, stamped before it, an earlier strike of the same key and its end (two lanes on one output, in one buffer). By the stamps the last one is still down.
+    func testANoteStruckTwiceInABufferKeepsTheEndOfTheLast() {                  // review 2026-12-24, audio 2: the end of the first fell on the tick of the second and closed it. Release builds record too
+        for (first, before) in [(100, 1), (3, 1), (2000, 40), (30, 30)] { for at in [10_000, 10_012] { for bufferStart in [0, 9_984] {
+            let (tape, rec) = recorder(chunk: 256); window(rec, beat: Double(bufferStart) * bps, frames: 24_000)
+            for (t, on, lane) in [(at, true, 1), (at - first, false, 0), (at - first, true, 0), (at - before, false, 0), (20_000, false, 1)] where t >= bufferStart { rec.record(sampleTime: Int64(t), cable: 1, on ? 0x90 : 0x80, 60, on ? (lane == 1 ? 90 : 50) : 0, lane: lane) }
+            let c = tape.loopContent(from: 0, to: 3840), last = c.notes.max { $0.start < $1.start }, from = Double(at) * bps, what = "\(first) and \(before) samples before \(at), the buffer from \(bufferStart)"
+            XCTAssertEqual(last?.start ?? 0, from, accuracy: 1.1 / 960, what); XCTAssertEqual(last?.vel, 90, what); XCTAssertEqual(last?.lane, 1, what); XCTAssertEqual(last?.end ?? 0, 20_000 * bps, accuracy: 1.1 / 960, what); XCTAssertTrue(c.notes.count <= 2 && c.notes.allSatisfy { $0.start == last?.start || $0.end <= (last?.start ?? 0) }, what)
+        } } }
+    }
+
     // MARK: REEL LOOPS §2.7 — sessions
 
     func testASittingBeginsInABarOfItsOwnAndTheTapeCanTellThemApart() {

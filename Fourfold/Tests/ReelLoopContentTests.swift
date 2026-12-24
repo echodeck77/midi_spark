@@ -337,6 +337,13 @@ final class ReelLoopContentTests: XCTestCase {
             }
         }
     }
+    func testOneKeyStruckTwiceJustBeforeTheWindowIsStruckOnceInIt() {                      // review 2026-12-24, audio 10: FOLLOW struck both, and the end of the first cut the second to a tick or two
+        for (a, b) in [(note(2 * bar - 38, 2 * bar - 12, 36, early: true), note(2 * bar - 12, 2 * bar + 900, 36, early: true)), (note(2 * bar - 400, 2 * bar - 100, 36, early: true), note(2 * bar - 100, 2 * bar + 900, 36)), (note(2 * bar - 38, 2 * bar - 12, 36, early: true), note(2 * bar - 12, 2 * bar - 5, 36))] {
+            let t = tape(a + b), loop = t.loopContent(from: 2 * bar, to: 3 * bar).events, f = t.followContent(first: 0, last: 4 * bar, page: 2 * bar, reach: bar)
+            func ticks(_ e: [ReelLooper.Ev], _ kind: UInt8, _ by: Double) -> [Int] { e.filter { $0.cable == 1 && $0.b0 & 0xF0 == kind && $0.beat >= by }.map { Int((($0.beat - by) * 960).rounded()) } }
+            XCTAssertEqual(ticks(f.entry, 0x90, 8), ticks(loop, 0x90, 0), "as many strikes as in the loop"); if let end = ticks(loop, 0x80, 0).first { XCTAssertEqual(ticks(f.stream, 0x80, 8).first ?? 0, end, accuracy: 12, "and the end of it is the first there is") }
+        }
+    }
     func testFollowCostsTheSameHoweverLongTheSessionIs() {
         var rng = SeededRNG(seed: 5); let t = anyTape(&rng, bars: 400)
         let f = t.followContent(first: 0, last: 400 * bar, page: 200 * bar, reach: 8 * bar + ReelLoopRules.followTicks), all = t.loopContent(from: 0, to: 400 * bar)

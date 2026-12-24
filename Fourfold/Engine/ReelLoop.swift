@@ -526,7 +526,7 @@ struct ReelPageModel: Equatable {
             let there = holding(pickedStart)
             session = there.isEmpty ? s.session : there; if session.firstBar == s.session.firstBar { session.bars = recordedBars }
             loop = reelReopened(startBar: Int((pickedStart / barBeats).rounded()) - session.firstBar, bars: Int((Double(pickedBars) * pickedBar / barBeats).rounded()), recorded: session.bars)
-            return isPlayers(s) ? nil : hand(follow ? .carry : .slide)
+            return hand(follow ? .carry : .slide)                                                   // (even if the beats are the same: it lays them on the host's new bars)
         }
         if s.session.firstBar == session.firstBar { session.bars = recordedBars }                   // (it grows while the live engine is still heard: until the count is over, and never after)
         if !s.waiting { moving = false }

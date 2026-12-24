@@ -578,6 +578,8 @@ final class TapeRecorder {
     private(set) var resumed = false
     // The lane that played each sounding note, so its note-off (which the Router sends without a tag) carries the same lane: [cable 0…4][channel][note].
     private let laneOfNote: UnsafeMutablePointer<Int8>
+    // …and where that note was struck: its stamp, and the tick it was filed at (`.max`: it was not). The Router can send an earlier strike of the same key, and the end of that, after it (`ReelWire.isLatest`).
+    private let struckAt: UnsafeMutablePointer<Int64>, struckTick: UnsafeMutablePointer<Int>
     /// How far the tape is recorded, in ticks. Read by the page: a held chord files nothing while it rings, so the last record can be bars behind.
     let head = ManagedAtomic<Int>(0)
     static let jumpToleranceBeats = 0.05         // a beat further than this (plus one window) from where the last window ended is a jump, not a continuation
@@ -590,8 +592,10 @@ final class TapeRecorder {
         self.writer = writer
         laneOfNote = UnsafeMutablePointer<Int8>.allocate(capacity: FourfoldPorts.cableCount * 16 * 128)
         laneOfNote.initialize(repeating: -1, count: FourfoldPorts.cableCount * 16 * 128)
+        struckAt = UnsafeMutablePointer<Int64>.allocate(capacity: FourfoldPorts.cableCount * 16 * 128); struckAt.initialize(repeating: .min, count: FourfoldPorts.cableCount * 16 * 128)
+        struckTick = UnsafeMutablePointer<Int>.allocate(capacity: FourfoldPorts.cableCount * 16 * 128); struckTick.initialize(repeating: .max, count: FourfoldPorts.cableCount * 16 * 128)
     }
-    deinit { laneOfNote.deallocate() }
+    deinit { laneOfNote.deallocate(); struckAt.deallocate(); struckTick.deallocate() }
 
     /// Start the session clock at `tick` instead of 0 — after a session was restored from disk, so the new run follows the old one. Only before the first window.
     func setOrigin(tick: Int) { if !isOpen { lastTick = max(0, tick) } }
@@ -676,18 +680,24 @@ final class TapeRecorder {
 
     /// File one emitted message, if it is heard. `lane` is the tag the Router set before a note-on (−1 = none); a note-off takes the lane its note-on had. `onset`: the host beat a note-on is meant for, if the Router said.
     @inline(__always) func record(sampleTime: Int64, cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, lane: Int, onset: Double = .nan) {
-        var laneTag = -1
-        let status = b0 & 0xF0
+        var laneTag = -1, key = -1, latest = true
+        let status = b0 & 0xF0, strike = status == 0x90 && b2 > 0
         if status == 0x80 || status == 0x90 {                                                // (kept up while nothing is recorded: a note struck then may be ended, or stood, once something is)
-            let idx = (Int(min(cable, UInt8(FourfoldPorts.outputCount))) * 16 + Int(b0 & 0x0F)) * 128 + Int(b1 & 0x7F)
-            if status == 0x90 && b2 > 0 { laneOfNote[idx] = Int8(truncatingIfNeeded: lane); laneTag = lane } else { laneTag = Int(laneOfNote[idx]) }
+            key = (Int(min(cable, UInt8(FourfoldPorts.outputCount))) * 16 + Int(b0 & 0x0F)) * 128 + Int(b1 & 0x7F)
+            latest = sampleTime == renderSampleImmediate || !stampedBefore(sampleTime, struckAt[key])
+            if strike { laneTag = lane; if latest { laneOfNote[key] = Int8(truncatingIfNeeded: lane); struckAt[key] = max(sampleTime, winStart); struckTick[key] = .max } } else { laneTag = Int(laneOfNote[key]) }
         }
         guard isOpen && hearing.hears(sampleTime, onset: onset) || stopWindow && !(status == 0x90 && b2 > 0) else { return }        // the window after a stop is for the note-offs: a note the free-running engine strikes there is not part of the run
-        let t: Int
+        var t: Int
         if isOpen {
             let off = sampleTime > winStart ? sampleTime - winStart : 0               // an "immediate" flush (a hugely negative time) lands at the window's start
             t = tick(forBeat: winBase + Double(off) * winBps)
         } else { t = stopTick }
+        if key >= 0, !latest, struckTick[key] != .max {                                      // an earlier strike of a key, or the end of one, sent after a later strike: before that on the tape too. On its very tick it would be taken for that one, or for its end
+            if strike { if t >= struckTick[key] { return } } else { t = min(t, struckTick[key] - 1) }
+            if t < baseTick { return }
+        }
+        if strike, latest { struckTick[key] = t }
         var early = false
         if onset > winBase, barTicks > 0 {                                                  // (NaN compares false)
             let meant = tick(forBeat: onset)

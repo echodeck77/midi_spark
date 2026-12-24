@@ -538,7 +538,7 @@ final class Kernel {
         // out after the Router's (below).
         let reelWinBeats = Double(frameCount) * reelBps
         let run = tapeRecorder.follow(playing: playing, beatPos: beatPos, windowBeats: reelWinBeats, barBeats: beatsPerBar)
-        let loopWindow = ReelLooper.Window(playing: playing, beat: beatPos, beats: reelWinBeats, barBeats: beatsPerBar, sample: reelWinStart, frames: Int64(frameCount), beatsPerSample: reelBps, run: run)
+        let loopWindow = ReelLooper.Window(playing: playing, beat: beatPos, beats: reelWinBeats, barBeats: beatsPerBar, sample: reelWinStart, frames: Int64(frameCount), beatsPerSample: reelBps, run: run, running: playing || freeRunActive)
         looper.begin(loopWindow, wire: wire)
         tapeRecorder.beginWindow(run, playing: playing, beatPos: beatPos, windowBeats: reelWinBeats, tempo: tempo, cycleBeats: reelCycleBeats, sampleStart: reelWinStart, beatsPerSample: reelBps, barBeats: beatsPerBar, hearing: wire.hearing)
         if tapeRecorder.resumed { wire.eachStanding { tapeRecorder.stand(cable: $0, $1, $2, $3) } }      // the tape picks up after a loop: what the live engine holds, and where it has its controllers

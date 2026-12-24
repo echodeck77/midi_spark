@@ -165,7 +165,7 @@ extension SessionTape {
             }
             for s in scan.strays where s.tick >= a { off(s.key, at: s.tick) }
             guard page >= a, page < b else { return }
-            for n in scan.built where n.on < page && n.on >= page - ReelLoopRules.lookBackTicks && n.off > n.on {      // a held note with more than a 1/16 left of it, no further back than a loop looks; and the window's own first downbeat if that was sent early (whole, moved onto the line)
+            for n in scan.built where n.on < page && n.on >= page - ReelLoopRules.lookBackTicks && n.off > n.on && !scan.built.contains(where: { $0.key == n.key && $0.on > n.on && $0.on < page }) {      // a held note with more than a 1/16 left of it, no further back than a loop looks; and the window's own first downbeat if that was sent early (whole, moved onto the line). Of each key the last one struck
                 let whole = n.early && page - n.on <= ReelLoopRules.earlyTicks && !scan.cutOff(n, before: page)
                 guard whole || n.off - page > ReelLoopRules.heldTicks else { continue }
                 let left = whole ? min(n.off - n.on, scan.built.filter { $0.key == n.key && $0.on >= page }.map { $0.on - page }.min() ?? .max) : min(n.off, b) - page

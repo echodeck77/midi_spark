@@ -239,6 +239,50 @@ final class ReelLoopHostTests: XCTestCase {
         h.kernel.reset(); play(h, to: 67.5, reel: reel); XCTAssertEqual(reel.status, .counting(1)); play(h, to: 69, reel: reel); XCTAssertEqual(reel.status, .reel, "on the bar line it said")
         reel.close(); h.render(512); stop(h); assertClean(h, "a reset during the count")
     }
+    /// Every new session's gates, lanes that share outputs, a NUDGE here and there: what the Router then sends is not in time order.
+    private func shared(_ rng: inout SeededRNG) -> PluginState {
+        var s = PluginState.makeInit(); s.stampNewSessionGates(); var l = s.euclideousLinesResolved
+        let drums = Bool.random(using: &rng)
+        for i in l.indices {
+            l[i].enabled = i < 3; l[i].steps = Int.random(in: 4...16, using: &rng); l[i].pulses = Int.random(in: 3...8, using: &rng); l[i].rate = [.r1_8, .r1_16].randomElement(using: &rng)!; l[i].riffOutMask = [1, 1, 3].randomElement(using: &rng)!; l[i].notesOutMask = 1
+            l[i].riffOn = true; l[i].notesOn = Bool.random(using: &rng); l[i].riffNudge = [0, 0, 6, -9].randomElement(using: &rng)!; if drums { l[i].laneMode = .drum; l[i].drumNote = 36 }
+        }
+        s.euclideousLines = l; return s
+    }
+    /// Notes as a host that goes by the stamps hears them (`HardeningInvariants` §3.2): [cable and key, start, end] in samples, and what is still down at the end.
+    private func byStamp(_ h: Host) -> (notes: [[Int64]], down: [Int64]) {
+        var all: [(t: Int64, n: Int)] = []
+        for w in h.windows { for i in w.firstEvent..<w.endEvent where h.events[i].isNoteOn || h.events[i].isNoteOff { all.append((h.events[i].sample == renderSampleImmediate ? w.start : h.events[i].sample, i)) } }
+        all.sort { $0.t != $1.t ? $0.t < $1.t : $0.n < $1.n }
+        var down: [Int64: Int64] = [:], notes: [[Int64]] = []
+        for (t, n) in all { let e = h.events[n], k = Int64(e.cable) << 11 | Int64(e.channel) << 7 | Int64(e.b1); if let from = down.removeValue(forKey: k) { notes.append([k, from, t]) }; if e.isNoteOn { down[k] = t } }
+        return (notes, down.keys.sorted())
+    }
+    func testLanesThatShareAnOutputLeaveNoKeyDownAfterAVisit() {                            // audio 1, through the Router: down at the host alone, so STOP did not end it
+        for seed in 0..<40 {
+            var rng = SeededRNG(seed: UInt64(seed + 1) &* 0x8CB9_2BA7_2F3D_8DD7); let frames = [256, 512, 1024, 2048].randomElement(using: &rng)!
+            let h = Host(HardeningCorpus.box(for: shared(&rng))), reel = Reel(h); reel.bars = 2; h.render(512, midi: [60, 64, 67].map { (0, UInt8(0), [0x90, $0, 100]) })
+            play(h, to: 17, frames: frames); reel.open(); play(h, to: 31, reel: reel, frames: frames); XCTAssertEqual(reel.page.phase, .looping); reel.close(); play(h, to: 60, frames: frames)
+            var off = PluginState.makeInit(), l = off.euclideousLinesResolved; for i in l.indices { l[i].enabled = false }; off.euclideousLines = l; h.publish(HardeningCorpus.box(for: off)); play(h, to: 72, frames: frames)      // the lanes are switched off: nothing strikes the key again
+            XCTAssertEqual(byStamp(h).down, [], "seed \(seed), \(frames) frames"); stop(h); h.render(frames); XCTAssertEqual(byStamp(h).down, [], "and stopped"); if testRun?.failureCount ?? 0 > 0 { return }
+        }
+    }
+    func testTheTapeHasEveryNoteAsLongAsItWasHeard() {                                      // audio 2, through the Router
+        var checked = 0
+        for seed in 0..<40 {
+            var rng = SeededRNG(seed: UInt64(seed + 1) &* 0xD1B5_4A32_D192_ED03); let frames = [256, 512, 1024].randomElement(using: &rng)!
+            let h = Host(HardeningCorpus.box(for: shared(&rng))); h.render(512, midi: [60, 64, 67].map { (0, UInt8(0), [0x90, $0, 100]) }); play(h, to: 63.9, frames: frames); stop(h)
+            func tick(_ s: Int64) -> Int { Int((Double(s) * 2 / 48_000 * 960).rounded()) }
+            var tape: [Int64: [(on: Int, off: Int)]] = [:], open: [Int64: Int] = [:]
+            for e in h.kernel.tape.loopContent(from: 0, to: 64 * 960).events where e.b0 & 0xF0 != 0xB0 { let k = Int64(e.cable) << 11 | Int64(e.b0 & 15) << 7 | Int64(e.b1), t = Int((e.beat * 960).rounded()); if e.b0 & 0xF0 == 0x90 { open[k] = t } else if let from = open.removeValue(forKey: k) { tape[k, default: []].append((from, t)) } }
+            for n in byStamp(h).notes where tick(n[2]) - tick(n[1]) > 6 && tick(n[1]) < 63 * 960 {
+                checked += 1; let near = tape[n[0]]?.first { abs($0.on - tick(n[1])) <= 2 && abs($0.off - tick(n[2])) <= 3 }
+                if near == nil { XCTFail("seed \(seed), \(frames) frames: cable \(n[0] >> 11) key \(n[0] & 127) heard from \(tick(n[1])) to \(tick(n[2])), on the tape \(tape[n[0]]?.filter { abs($0.on - tick(n[1])) < 40 } ?? [])"); return }
+            }
+        }
+        XCTAssertGreaterThan(checked, 10_000)
+    }
+
     func testAllNotesOffReachesTheHostWhileAReelIsOpen() {                                  // STOP pressed again in the app, or the settings' button: it went to the live engine, which nobody hears
         let h = host(), reel = Reel(h); play(h, to: 60); reel.poll(); play(h, to: 72, reel: reel)
         for stopped in [false, true] {
@@ -327,7 +371,7 @@ final class ReelLoopHostTests: XCTestCase {
     }
 
     /// REEL PAGE §2.2, test 3: what the host hears of LOOP through a real Kernel, and the files of what is looped, are what they were before FOLLOW was built. Pinned on 3755a3c7. The requests go straight to the player, so a change
-    /// in what the page asks for cannot hide a change in what is played.
+    /// in what the page asks for cannot hide a change in what is played. (The ninth was pinned again on 2026-12-24, one pad more: `ReelLooperTests.testLoopPlaysWhatItPlayedBeforeFollow` says why. The files are as they were.)
     func testLoopAndItsFilesAreWhatTheyWereBeforeFollow() {
         var now: [String] = []
         for seed in 0..<10 {
@@ -366,17 +410,19 @@ final class ReelLoopHostTests: XCTestCase {
                              "4248 66e5f2d760fd12c9 / 160 d3855037a12d9f02", "1168 9927e32a6f4a86e1 / 195 8137976f3a1b344b",
                              "1396 b1d82ac31546a335 / 155 cdff7632be49a2e3", "3952 c7d7f13697c503d / 200 cd8ed93daf6cd04f",
                              "8520 d317cfb13ea02929 / 150 8450423fe90a078a", "2320 ae218ca4d042d811 / 185 c22b6b7af8bb6c7a",
-                             "3024 81043ac2690514e5 / 180 c71836a9f995dff2", "1440 eef45263b1db1a71 / 135 5d7efb3dea877e21"])
+                             "3028 474012386ffba63d / 180 c71836a9f995dff2", "1440 eef45263b1db1a71 / 135 5d7efb3dea877e21"])
     }
 
     func testAnyWalkThroughTheReelOnAnyHostLeavesNothingOutOfPlace() {
-        for seed in 0..<14 {
+        for seed in 0..<24 {
             var rng = SeededRNG(seed: UInt64(seed + 1) &* 0xA076_1D64_78BD_642F)
-            let h = host { s in
+            let sharing = seed >= 14                                                        // every new session's gates, and lanes that share outputs: the Router sends out of time order, so only the stamps can say what is down
+            let h = sharing ? Host(HardeningCorpus.box(for: shared(&rng))) : host { s in
                 var l = s.euclideousLinesResolved
                 for i in l.indices { l[i].steps = Int.random(in: 3...16, using: &rng); l[i].pulses = Int.random(in: 1...6, using: &rng); l[i].gate = Double.random(in: 0.2...0.99, using: &rng); l[i].rate = [.r1_4, .r1_8, .r1_16, .r1_1].randomElement(using: &rng)! }
                 s.euclideousLines = l
             }
+            if sharing { keysDown(h) }
             let reel = Reel(h); reel.bars = Int.random(in: 1...9, using: &rng); h.bpb = [4, 4, 3].randomElement(using: &rng)!
             let frames = [64, 512, 1024, 4096].randomElement(using: &rng)!
             var open = false
@@ -394,6 +440,8 @@ final class ReelLoopHostTests: XCTestCase {
                 case 9: stop(h); if Bool.random(using: &rng) { h.render(512) }; start(h, at: [0, beat(h), 7.3].randomElement(using: &rng)!)
                 case 10: start(h, at: h.bpb * Double(Int.random(in: 0...12, using: &rng)))       // a jump while playing
                 case 11: h.tempo = Double.random(in: 60...180, using: &rng); start(h, at: Double(Int.random(in: 0...20, using: &rng)))
+                case 14: if sharing { h.kernel.reset() }
+                case 15: if sharing { h.bpb = [4, 3, 2].randomElement(using: &rng)! }
                 default: break
                 }
                 play(h, to: beat(h) + Double.random(in: 0.1...6, using: &rng), reel: open ? reel : nil, frames: frames)
@@ -401,9 +449,9 @@ final class ReelLoopHostTests: XCTestCase {
             }
             if open { reel.close() }
             h.render(512); stop(h); h.render(512)
-            let v = HardeningInvariants.checkBalance(h.events) + HardeningInvariants.checkRange(h.events)
-            XCTAssertTrue(v.isEmpty, "seed \(seed): \(v.prefix(3))"); XCTAssertEqual(h.kernel.diag.stuckReason, 0, "seed \(seed)")
-            if !v.isEmpty { return }
+            let v = (sharing ? [] : HardeningInvariants.checkBalance(h.events)) + HardeningInvariants.checkRange(h.events)
+            XCTAssertTrue(v.isEmpty, "seed \(seed): \(v.prefix(3))"); XCTAssertEqual(h.kernel.diag.stuckReason, 0, "seed \(seed)"); XCTAssertEqual(byStamp(h).down, [], "seed \(seed), by the stamps")
+            if testRun?.failureCount ?? 0 > 0 { return }
         }
     }
 }
