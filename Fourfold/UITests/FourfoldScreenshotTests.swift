@@ -174,7 +174,7 @@ final class FourfoldScreenshotTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    /// TAB STRIP (2026-10-29): the one strip above the lane cards on each tab (the glyph clusters, the selected segment), MIX, then random mode and lock mode with their faces at the shorter cards — landscape.
+    /// TAB STRIP (2026-10-29): the one strip above the lane cards on each tab (the glyph clusters, the selected segment), then random mode and lock mode with their faces at the shorter cards — landscape.
     func testTheLaneStripAndTheModes() {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
@@ -184,7 +184,7 @@ final class FourfoldScreenshotTests: XCTestCase {
         step(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Riff, '")).firstMatch); Thread.sleep(forTimeInterval: 1); attach("9-strip-2-riff")
         step(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Notes, '")).firstMatch); Thread.sleep(forTimeInterval: 1); attach("9-strip-3-notes")
         // ANSWER tab removed (Paul 2026-11-25): no "9-strip-4-listen" capture.
-        step(app.buttons["Mix"]); Thread.sleep(forTimeInterval: 1.2); attach("9-strip-5-mix")
+        // MIX has no tab (Paul 2026-12-24): no "9-strip-5-mix" capture.
         step(app.buttons["Euclid"]); Thread.sleep(forTimeInterval: 1.2)
         step(app.buttons["Random mode"]); Thread.sleep(forTimeInterval: 1); attach("9-strip-6-random-mode")
         step(app.buttons["Random mode"]); Thread.sleep(forTimeInterval: 0.6)
@@ -308,13 +308,12 @@ final class FourfoldScreenshotTests: XCTestCase {
 
     /// MIX ROWS (2026-11-03): the MIX panel (the strip's MIX segment — four lane bands and the A–D emitters), playing, in every orientation — the picture the ferry's §13 acceptance is judged against — then with lane 1's riff also routed
     /// to C, its OCT moved and lane 1's notes off, then back on the cards.
-    func testTheMixPanel() {
+    func testTheMixPanel() throws {
         let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
         let device = XCUIDevice.shared
         device.orientation = .portrait
         Thread.sleep(forTimeInterval: 1.5)
-        let mix = app.buttons["Mix"]
-        if mix.waitForExistence(timeout: 5) { mix.tap() }
+        try app.openMix()
         for (name, o) in [("9-mix-1-portrait", UIDeviceOrientation.portrait), ("9-mix-2-landscape-left", .landscapeLeft), ("9-mix-3-portrait-upside-down", .portraitUpsideDown), ("9-mix-4-landscape-right", .landscapeRight)] {
             device.orientation = o
             Thread.sleep(forTimeInterval: 3)
@@ -344,13 +343,12 @@ final class FourfoldScreenshotTests: XCTestCase {
     }
 
     /// MIX v2 (2026-11-05): a part solo latched (lane 2's riff — every other part dims and goes silent, lane 2's notes dims too), and the dev OUTLINE toggles.
-    func testTheMixV2PartSoloAndOutlineToggles() {
+    func testTheMixV2PartSoloAndOutlineToggles() throws {
         for (tag, extra) in [("solo", [String]()), ("outline", ["-fourfold.mixToggleMode", "OUTLINE"])] {
             let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"] + extra; app.launch()
             XCUIDevice.shared.orientation = .landscapeLeft
             Thread.sleep(forTimeInterval: 2)
-            let mix = app.buttons["Mix"]
-            if mix.waitForExistence(timeout: 5) { mix.tap() }
+            try app.openMix()
             if tag == "solo" {
                 let s = app.switches["Solo riff, lane 2"]
                 if s.waitForExistence(timeout: 3) { s.tap() }
@@ -362,12 +360,11 @@ final class FourfoldScreenshotTests: XCTestCase {
     }
 
     /// ONE SOLO (2026-11-05): lane 2's riff soloed on MIX alone → on the RHYTHM tab lane 2's SOLO is half-lit; lane 3 fully soloed from the cards beside it for comparison.
-    func testTheHalfLitLaneSolo() {
+    func testTheHalfLitLaneSolo() throws {
         let app = XCUIApplication(); app.launchArguments = ["--fresh"]; app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 2)
-        let mix = app.buttons["Mix"]
-        if mix.waitForExistence(timeout: 5) { mix.tap() }
+        try app.openMix()
         let s = app.switches["Solo riff, lane 2"]
         if s.waitForExistence(timeout: 3) { s.tap() }
         Thread.sleep(forTimeInterval: 0.8)
@@ -459,9 +456,9 @@ final class FourfoldScreenshotTests: XCTestCase {
         attach("15-cc-trace-1-collapsed-off")
         app.el("Emitter A").tap(); app.el("Emitter B").tap(); Thread.sleep(forTimeInterval: 1.2)
         attach("15-cc-trace-2-collapsed-two-on")
-        app.buttons["Mix"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8)
-        app.els(prefix: "Riff to A, off").firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6)   // lane 2's riff also goes to A
-        app.buttons["Euclid"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8)
+        app.buttons["Out"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8)
+        app.descendants(matching: .any).matching(identifier: "out.part.3.1").firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6)   // lane 2's riff also goes to A
+        app.buttons["C C emitters"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8)
         attach("15-cc-trace-3-collapsed-lane-2-on-A")
         app.els(prefix: "Emitter A CC").firstMatch.tap(); Thread.sleep(forTimeInterval: 1)
         attach("15-cc-trace-4-expanded-hits-default")

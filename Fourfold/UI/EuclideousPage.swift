@@ -2012,7 +2012,7 @@ struct EuclideousPage: View {
                     .onChange(of: euclideousSessionIsDrum(lines)) { drum in
                         drumHoldResetAll()   // DRUM HOLD AND KIT TRIM §1.4 / §3.1: a mode change ends every hold and puts the KIT section back on NOTE
                         // OPENING VIEW (Paul 2026-12-12): a mode change shows the mode's opening view — the POOL tab and its own grid (RIFF / KIT).
-                        // (This covers RELEASE TABS' fallback too: POOL is on every strip, so no hidden tab — ALT in a release DRUM session — stays open.)
+                        // (This covers RELEASE TABS' fallback too: POOL is on every strip, so no hidden tab — ALT in a DRUM session — stays open.)
                         let open = euclideousSessionModeOpeningView(drum: drum)
                         if open.tab != pageTab { closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = open.tab }   // review 2026-12-10: close what a tab change closes
                         if drum { riffPanelTabDrum = open.grid } else { riffPanelTabMelodic = open.grid }

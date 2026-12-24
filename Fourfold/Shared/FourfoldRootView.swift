@@ -934,6 +934,7 @@ struct FourfoldRootView: View {
         euclideousOutputMutes = au.uiEuclideousOutputMutes()   // MUTE TAB (2026-11-02)
         euclideousGridChance = au.uiEuclideousGridChance()     // GRID CHANCE (2026-11-22)
         euclideousRiffsSeq = au.uiEuclideousRiffsSeq()
+        meters.out.tookUp(document: au.documentsReplaced)      // OUT GRID: a session the host loaded while the page was away is another document too
     }
 
     // ── presets ──
@@ -966,7 +967,7 @@ struct FourfoldRootView: View {
     private func presetLoaded() {
         FourfoldDemoRandom.shared.reseed()   // DEMO MODE §3.4: RANDOM FIXED starts over on every load (FREE never reads it)
         historyMoved(clearStack: false)   // the random session, a queued roll and any open run belong to the document just replaced
-        m.loadEpoch &+= 1; meters.out.clear()
+        m.loadEpoch &+= 1
         refreshFromDocument()
         refreshTiming()
         currentPreset = au?.uiCurrentPreset() ?? ""
@@ -1723,7 +1724,7 @@ struct FourfoldRootView: View {
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
-        meters.out.resynced(documents: au.documentsReplaced, changed: euclideousResynced)   // OUT GRID: another document blanks its labels; a host parameter, which also lands here, doesn't
+        meters.out.tookUp(document: au.documentsReplaced)   // OUT GRID: another document blanks its labels; a host parameter, which also lands here, doesn't
         if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics().withPageTempo()   // the engine reports no tempo until it has run
         if nd.panics != lastStuckPanics {   // a8 STUCK-NOTE: the render thread healed since the last poll — log it ONCE here, off the audio thread (was an os_log PER BLOCK on the render path = crackle; Paul 2026-09-12)

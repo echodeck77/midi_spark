@@ -19,6 +19,8 @@ struct OutGridView: View {
     let want: (OutGridTarget) -> OutGridWant?
     let tap: (OutGridTarget) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// False while the host hides the page, or the app is away.
+    @Environment(\.fourfoldViewAppeared) private var onScreen
     /// The targets under a finger, each with what its lift will write: the grid shows it from the moment the finger lands.
     @State private var down: [OutGridTarget: OutGridWant] = [:]
 
@@ -35,10 +37,11 @@ struct OutGridView: View {
                 }
             }
             .allowsHitTesting(false).accessibilityHidden(true)
-            OutGridTouches(targets: targets, press: { t, on in down[t] = on ? want(t) : nil }, tap: tap).accessibilityHidden(true)
+            OutGridTouches(targets: targets, onScreen: onScreen, press: { t, on in down[t] = on ? want(t) : nil }, tap: tap).accessibilityHidden(true)
             OutGridSpoken(f: f, s: state, tap: tap).equatable()
         }
         .frame(width: f.size.width, height: f.size.height, alignment: .topLeading)
+        .onChange(of: onScreen) { on in if !on { down = [:] } }
         .accessibilityElement(children: .contain)
     }
     private var targets: [(OutGridTarget, CGRect)] {
@@ -52,16 +55,20 @@ struct OutGridView: View {
 
 // MARK: - the fingers
 
-/// §4.1–§4.4 — one tap, on release inside, however long it was held; every finger is its own. A finger that slides off, or that the system takes, puts back what was there.
+/// §4.1–§4.4 — one tap, on release inside, however long it was held; every finger is its own. A finger that slides off, or that the system takes, puts back what was there. So does one that is down as the host hides the page: its lift
+/// may never be reported, and if it is it's no tap.
 private struct OutGridTouches: UIViewRepresentable {
-    let targets: [(target: OutGridTarget, frame: CGRect)]
+    let targets: [(target: OutGridTarget, frame: CGRect)], onScreen: Bool
     let press: (OutGridTarget, Bool) -> Void
     let tap: (OutGridTarget) -> Void
     /// A finger that rolls a little as it lifts is still inside.
     static let slop: CGFloat = 10
 
     func makeUIView(context: Context) -> Pad { let v = Pad(); v.isMultipleTouchEnabled = true; v.backgroundColor = .clear; v.accessibilityElementsHidden = true; return v }
-    func updateUIView(_ v: Pad, context: Context) { v.owner = self }
+    func updateUIView(_ v: Pad, context: Context) {
+        if v.owner?.onScreen == true, !onScreen { v.letGo() }      // as it goes, and only then: what the view shows is let go at the same moment
+        v.owner = self
+    }
 
     final class Pad: UIView {
         var owner: OutGridTouches?
@@ -83,6 +90,7 @@ private struct OutGridTouches: UIViewRepresentable {
         }
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { lift(t, taps: true) } }
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { lift(t, taps: false) } }
+        func letGo() { fingers = [:] }
         private func isInside(_ t: UITouch, _ frame: CGRect) -> Bool { frame.insetBy(dx: -OutGridTouches.slop, dy: -OutGridTouches.slop).contains(t.location(in: self)) }
         private func lift(_ t: UITouch, taps: Bool) {
             guard let f = fingers.removeValue(forKey: ObjectIdentifier(t)) else { return }

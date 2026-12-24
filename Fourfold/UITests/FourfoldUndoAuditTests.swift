@@ -151,10 +151,10 @@ final class FourfoldUndoAuditTests: XCTestCase {
 
     // MARK: MIX ROWS (2026-11-03) — the panel's edits go through the same funnels (the card backs' ones, retired): an output toggle, a part toggle and a slider drag are each ONE step, and ↶ / ↷ retrace them exactly
 
-    func openMix() { app.buttons["Mix"].tap(); Thread.sleep(forTimeInterval: 0.6) }   // the panel replaces the cards at once
+    func openMix() throws { try app.openMix(); Thread.sleep(forTimeInterval: 0.6) }   // the panel replaces the cards at once (no tab, no test: `openMix` skips)
     private func drag(_ e: XCUIElement, from: Double, to: Double) { e.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).press(forDuration: 0.05, thenDragTo: e.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5))) }
-    func testMix_OutputPartAndSliderEditsAreStepsAndUndoRedoRetraceThemExactly() {
-        let p0 = launch(); openMix()
+    func testMix_OutputPartAndSliderEditsAreStepsAndUndoRedoRetraceThemExactly() throws {
+        let p0 = launch(); try openMix()
         let pMix = settled()
         XCTAssertEqual(pMix.snap, p0.snap, "showing the MIX panel edits nothing"); XCTAssertEqual(pMix.undo, 0, pMix.raw)
         app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Riff to B, off'")).firstMatch.tap(); let p1 = settled()
@@ -174,9 +174,9 @@ final class FourfoldUndoAuditTests: XCTestCase {
         XCTAssertEqual(r.snap, p4.snap, "↷ ×3 retraces to the last edit"); XCTAssertTrue(r.consistent, r.raw); XCTAssertEqual(r.resyncs, 0, "the 4 Hz poll never had to correct the page: \(r.raw)")
     }
     /// A seeded run of panel edits and undo / redo against the same oracle the front's fuzz uses.
-    private func runMixFuzz(seed: UInt64, length: Int) {
+    private func runMixFuzz(seed: UInt64, length: Int) throws {
         var rng = SplitMix(seed)
-        let first = launch(); openMix()
+        let first = launch(); try openMix()
         var oracle = Timeline(start: first.snap)
         var log: [String] = []
         for i in 0..<length {
@@ -213,8 +213,8 @@ final class FourfoldUndoAuditTests: XCTestCase {
             if p.snap != oracle.live || p.undo != oracle.past || !p.consistent { print("UNDOAUDIT MIX FUZZ STOPPED \(ctx)"); return }
         }
     }
-    func testMix_RandomOutputPartAndSliderEditsUndoAndRedoAgreeWithTheHistoryContract_seed1() { runMixFuzz(seed: 11, length: 24) }
-    func testMix_RandomOutputPartAndSliderEditsUndoAndRedoAgreeWithTheHistoryContract_seed2() { runMixFuzz(seed: 12, length: 24) }
+    func testMix_RandomOutputPartAndSliderEditsUndoAndRedoAgreeWithTheHistoryContract_seed1() throws { try runMixFuzz(seed: 11, length: 24) }
+    func testMix_RandomOutputPartAndSliderEditsUndoAndRedoAgreeWithTheHistoryContract_seed2() throws { try runMixFuzz(seed: 12, length: 24) }
 
     // MARK: S1 — different controls, one key
 

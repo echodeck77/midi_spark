@@ -1113,7 +1113,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         }
         composeOwnChain()
     }
-    /// OUT GRID (2026-12-24): how many whole documents have arrived this way. The page's resync sees only that the document differs from what it shows, and a host parameter does that too. Main thread.
+    /// OUT GRID (2026-12-24): how many whole documents have arrived this way (`OutGridLive.tookUp`). The page's resync sees only that the document differs from what it shows, and a host parameter does that too. Main thread.
     private(set) var documentsReplaced = 0
     private var sceneTimer: DispatchSourceTimer?
     /// For a host that ticks `sceneClockTick` itself (the harness's `--seq` checks): the audio unit's own clock stops.

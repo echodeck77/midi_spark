@@ -29,12 +29,12 @@ final class FourfoldAppearanceCaptureTests: XCTestCase {
             let e = tab.waitForExistence(timeout: 1) && tab.isHittable ? tab : app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
             if e.waitForExistence(timeout: 2) && e.isHittable { e.tap(); Thread.sleep(forTimeInterval: 0.4) }
         }
-        let stripTabs = ["Pool", "Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill", "Alt", "Mix"]
+        let stripTabs = ["Pool", "Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill", "Alt"]   // (ALT is MELODIC's only)
         for (tag, o) in [("port", UIDeviceOrientation.portrait), ("land", .landscapeLeft)] {
             XCUIDevice.shared.orientation = o
             for mode in ["Melodic", "Drum"] {
                 launch(); tap(mode)
-                for t in stripTabs { tap(t); shot("\(tag)-\(mode.lowercased())-tab-\(t.lowercased())") }
+                for t in stripTabs where mode == "Melodic" || t != "Alt" { tap(t); shot("\(tag)-\(mode.lowercased())-tab-\(t.lowercased())") }
                 tap("Euclid")
                 for t in ["Out", "Ratch", "Vel", "CC"] { tap(t); shot("\(tag)-\(mode.lowercased())-panel-\(t.lowercased())") }
                 app.terminate()

@@ -9,11 +9,11 @@ final class FourfoldOutGridUITests: XCTestCase {
     override func tearDown() { XCUIDevice.shared.orientation = .portrait }
 
     /// The page in ONE look. (Searching a page this full element by element, some hundred times, makes XCTest's own library crash the app under test on iOS 17.5: its log callback reads a null string.)
-    private struct Node { let id: String, label: String, value: String, frame: CGRect, inside: [String] }
+    private struct Node { let id: String, label: String, value: String, frame: CGRect, inside: [String]; var selected = false }
     private func look(_ app: XCUIApplication) -> [Node] {
         var out: [Node] = []
         func walk(_ s: XCUIElementSnapshot, _ inside: [String]) {
-            out.append(Node(id: s.identifier, label: s.label, value: (s.value as? String) ?? "", frame: s.frame, inside: inside))
+            out.append(Node(id: s.identifier, label: s.label, value: (s.value as? String) ?? "", frame: s.frame, inside: inside, selected: s.isSelected))
             for c in s.children { walk(c, inside + [s.label]) }
         }
         if let s = try? app.snapshot() { walk(s, []) } else { XCTFail("the page can't be read") }
@@ -32,9 +32,10 @@ final class FourfoldOutGridUITests: XCTestCase {
 
     private func open(drum: Bool = false, _ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication(); app.launchArguments = ["--fresh", "--undo-probe"] + extra; app.launch()
-        if drum { tap(app, node(app, "the DRUM mode switch") { $0.label == "Drum" && !$0.id.hasPrefix("emitterTab") && $0.frame.minY < 260 }) }
+        if drum { mode(app, "Drum") }
         _ = out(app, "out.lane.1"); return app
     }
+    private func mode(_ app: XCUIApplication, _ name: String) { tap(app, node(app, "the \(name) mode switch") { $0.label == name && !$0.id.hasPrefix("emitterTab") && $0.frame.minY < 260 }) }
     private func shot(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["FF_OUT_SHOTS"], !dir.isEmpty else { return }
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
@@ -108,6 +109,32 @@ final class FourfoldOutGridUITests: XCTestCase {
         }
     }
 
+    /// A host may hide the page without taking it away (AUM closing the plug-in's window), and no lift need ever be reported. A finger on OUT at that moment is let go: its late lift is no tap, and the button works afterwards.
+    func testAFingerDownAsTheHostHidesThePageIsNoTap() {
+        let app = open()
+        for id in [part(0, false, 1), "out.output.3", "out.lane.2"] {
+            let e = out(app, id), steps = undo(app)
+            probe("hideSoon"); at(app, e).press(forDuration: 2); Thread.sleep(forTimeInterval: 0.6)
+            XCTAssertEqual(out(app, id).value, e.value, "\(id): the page was hidden under the finger"); XCTAssertEqual(undo(app), steps)
+            tap(app, e); XCTAssertNotEqual(out(app, id).value, e.value, "\(id): the next tap is a tap"); XCTAssertEqual(undo(app), steps + 1)
+        }
+    }
+    /// …and a host may give the audio unit another session while the page is away. What OUT remembers of the old one goes with it: a lane saved muted there has nothing to put back, so a tap turns both of its parts on.
+    func testAnotherSessionWhileThePageIsHiddenTakesTheMutesMemoryWithIt() {
+        let app = open()
+        func plays() -> [String] { ["Play riff, lane 1", "Play stack, lane 1"].map { named(app, $0).value } }
+        func press(_ label: String) { tap(app, named(app, label)) }
+        press("Play stack, lane 1"); press("Play stack, lane 1")                                                  // the stack has a lit note, and is off
+        if plays()[0] == "on" { press("Play riff, lane 1") }
+        XCTAssertEqual(plays(), ["off", "off"]); probe("keepState"); Thread.sleep(forTimeInterval: 0.5)            // the other session: lane 1 saved with both parts off
+        press("Play riff, lane 1"); XCTAssertEqual(plays(), ["on", "off"])
+        tap(app, out(app, "out.lane.1")); XCTAssertEqual(plays(), ["off", "off"], "muted here, the riff alone remembered")
+        probe("swapHidden"); Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(out(app, "out.lane.1").value, "muted"); tap(app, out(app, "out.lane.1"))
+        XCTAssertEqual(plays(), ["on", "on"], "nothing is remembered of the session before")
+    }
+    private func probe(_ what: String) { CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.paulbarrett.fourfold.undoprobe.\(what)" as CFString), nil, nil, true) }
+
     /// §5.2, §5.3 / §9.10 — FILL BREAK STUTTER stores cells painted on output B (beat 4 of every bar is silent). Its strip takes the bottom of B's tile and nobody else's: a tap there clears them in one undo step, and undo puts
     /// them back. Higher up the tile is the output's mute, and a second tap brings the pattern back with it.
     func testPaintedCellsCanBeSeenAndCleared() {
@@ -145,6 +172,21 @@ final class FourfoldOutGridUITests: XCTestCase {
             tap(app, out(app, "emitterTab.out")); _ = out(app, "out.part.8.4")
             app.terminate()
         }
+    }
+    /// Paul 2026-12-24 — the strip above the lane cards has no MIX in either mode and no ALT in a DRUM session. ALT open when the session turns DRUM gives way to POOL, and is there again in MELODIC.
+    func testTheLaneStripHasNoMixAndADrumSessionsNoAlt() {
+        let app = open()
+        func strip() -> [Node] { look(app).filter { $0.inside.contains("Lane view") && !["", "Random mode", "Lock mode"].contains($0.label) }.sorted { $0.frame.minX < $1.frame.minX } }     // (the dev build's dice and padlock sit beside the tabs)
+        func check(_ want: [String], open: String, _ when: String) {
+            let s = strip(); XCTAssertEqual(s.map { String($0.label.prefix { $0 != "," }) }, want, when); XCTAssertEqual(s.filter { $0.selected }.map { String($0.label.prefix { $0 != "," }) }, [open], when)
+            XCTAssertEqual(look(app).contains { $0.label.contains("octave override") }, open == "Alt", "\(when): ALT's own controls")
+        }
+        let melodic = ["Pool", "Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill", "Alt"], drum = ["Pool", "Euclid", "Kit", "Velocity", "Gate", "Resets", "Fill"]
+        check(melodic, open: "Pool", "MELODIC as opened")
+        tap(app, named(app, "Alt")); check(melodic, open: "Alt", "MELODIC on ALT")
+        mode(app, "Drum"); Thread.sleep(forTimeInterval: 0.8); check(drum, open: "Pool", "DRUM, from ALT")
+        mode(app, "Melodic"); Thread.sleep(forTimeInterval: 0.8); check(melodic, open: "Pool", "back in MELODIC")
+        app.terminate()
     }
     func testCompactShowsOutInMutesPlace() {
         XCUIDevice.shared.orientation = .landscapeLeft

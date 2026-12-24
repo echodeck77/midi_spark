@@ -20,11 +20,11 @@ final class FourfoldCardBackReviewTests: XCTestCase {
         for _ in 0..<8 { Thread.sleep(forTimeInterval: 0.35); let now = read(); if now.raw == last.raw { return now }; last = now }
         return last
     }
-    func openBacks() { app.buttons["Mix"].tap(); Thread.sleep(forTimeInterval: 0.6) }   // MIX ROWS: the panel replaces the cards at once
+    func openBacks() throws { try app.openMix(); Thread.sleep(forTimeInterval: 0.6) }   // MIX ROWS: the panel replaces the cards at once (no tab, no test: `openMix` skips)
 
     /// On the FACTORY document every lane's NOTES part is off (no lit note): the NOTES label is the switch (there is no turn-on button) and one tap turns it on in ONE step — it lights the lowest note, since "on" needs a lit note.
-    func testTheNotesLabelTurnsTheNotesPartOnInOneStepOnTheFactoryDocument() {
-        let p0 = launch(); openBacks()
+    func testTheNotesLabelTurnsTheNotesPartOnInOneStepOnTheFactoryDocument() throws {
+        let p0 = launch(); try openBacks()
         XCTAssertFalse(app.el("Turn on notes").exists, "no turn-on pill on the back")
         need(app.els(prefix: "Notes, off").firstMatch, "lane 1's NOTES label on the factory document").tap(); let p1 = settled()
         XCTAssertNotEqual(p1.snap, p0.snap, "the NOTES label changed nothing"); XCTAssertEqual(p1.undo, 1, p1.raw); XCTAssertTrue(p1.consistent, p1.raw)
@@ -34,8 +34,8 @@ final class FourfoldCardBackReviewTests: XCTestCase {
     }
 
     /// A part's sliders stay live while the part is off — a touch writes (OCT) — but a slider NEVER switches the part on, and a touch on one tile reaches no other control (MIX ROWS: the card backs' pads, as sliders).
-    func testAnOffPartsSlidersWriteButNeverSwitchThePartOn() {
-        launch(); openBacks()
+    func testAnOffPartsSlidersWriteButNeverSwitchThePartOn() throws {
+        launch(); try openBacks()
         let lane1 = app.laneCard(1)
         func tile(_ prefix: String) -> XCUIElement { lane1.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch }
         need(tile("Notes, off"), "lane 1's NOTES part starts off on the factory document")
@@ -52,15 +52,15 @@ final class FourfoldCardBackReviewTests: XCTestCase {
         XCTAssertNotEqual(tile("Notes octave").label, "Notes octave 0", "a tap on one tile did not fall through to another")
     }
 
-    /// A 500 pt wide window (Split View half, a small AUM window; it is centred on the screen, so everything is judged against the gear, which ends at the page's trailing edge): HOLD, LATCH and the strip's MIX stay inside it —
+    /// A 500 pt wide window (Split View half, a small AUM window; it is centred on the screen, so everything is judged against the gear, which ends at the page's trailing edge): HOLD, LATCH and the strip's last tab, ALT, stay inside it —
     /// TAB STRIP (2026-10-29): the header is two rows there (NOTES alone on row 2), and the lane strip sits below it.
     func testAPortraitWindow500WideKeepsHoldAndLatchInsideThePage() {
         launch(["--window-size=500x900"], orientation: .portrait)
         let edge = need(app.buttons["Settings"], "the gear (the page's trailing edge)").frame.maxX
-        for name in ["Hold", "Latch", "Mix"] {
+        for name in ["Hold", "Latch", "Alt"] {
             let b = need(app.buttons[name], "the \(name) control")
             XCTAssertLessThanOrEqual(b.frame.maxX, edge + 1, "\(name) ends at \(b.frame.maxX), past the page's edge \(edge)")
         }
-        XCTAssertGreaterThan(app.buttons["Mix"].frame.minY, app.buttons["Hold"].frame.maxY - 1, "the lane strip sits below the header")
+        XCTAssertGreaterThan(app.buttons["Alt"].frame.minY, app.buttons["Hold"].frame.maxY - 1, "the lane strip sits below the header")
     }
 }

@@ -81,6 +81,15 @@ enum FourfoldUndoProbeHost {
     static let hidePage = "com.paulbarrett.fourfold.undoprobe.hidePage"
     static weak var visibility: FourfoldViewVisibility?
     static var heldAfterHide = "never"
+    /// The same whatever is held, 0.7 s from now; `swapHidden` also gives the audio unit another document while the page is away: the one `keepState` put by.
+    static let hideSoon = "com.paulbarrett.fourfold.undoprobe.hideSoon", swapHidden = "com.paulbarrett.fourfold.undoprobe.swapHidden", keepState = "com.paulbarrett.fourfold.undoprobe.keepState"
+    static func hideSoon(swap: Bool) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            visibility?.onScreen = false
+            if swap, let s = launchState { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { au?.fullState = s } }      // the page has been told by then
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { visibility?.onScreen = true }
+        }
+    }
     static func onceHeld(tries: Int = 50, _ act: @escaping (FourfoldAudioUnit) -> Void) {
         guard let au, tries > 0 else { return }
         guard au.probeHeld != "0" else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { onceHeld(tries: tries - 1, act) }; return }
@@ -103,7 +112,7 @@ enum FourfoldUndoProbeHost {
         self.au = au
         launchState = au.fullState
         let center = CFNotificationCenterGetDarwinNotifyCenter()
-        for name in [loadPreset, restoreLaunch, writeParam, stopPage, runPage, leaveApp, hidePage] {
+        for name in [loadPreset, restoreLaunch, writeParam, stopPage, runPage, leaveApp, hidePage, hideSoon, swapHidden, keepState] {
             CFNotificationCenterAddObserver(center, nil, { _, _, n, _, _ in
                 DispatchQueue.main.async {
                     switch n?.rawValue as String? {
@@ -115,6 +124,9 @@ enum FourfoldUndoProbeHost {
                     case FourfoldUndoProbeHost.runPage: FourfoldUndoProbeHost.pageStopped = false
                     case FourfoldUndoProbeHost.leaveApp: FourfoldUndoProbeHost.leave()
                     case FourfoldUndoProbeHost.hidePage: FourfoldUndoProbeHost.hide()
+                    case FourfoldUndoProbeHost.hideSoon: FourfoldUndoProbeHost.hideSoon(swap: false)
+                    case FourfoldUndoProbeHost.swapHidden: FourfoldUndoProbeHost.hideSoon(swap: true)
+                    case FourfoldUndoProbeHost.keepState: FourfoldUndoProbeHost.launchState = FourfoldUndoProbeHost.au?.fullState
                     default: break
                     }
                 }

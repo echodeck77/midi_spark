@@ -1332,7 +1332,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - 2026-12-09 GATE TAB: NEXT on a single lit hit sustains a melodic note for the whole pass and releases cleanly at the next hit (and at stop, solo, mute and a lane-mode change).
 - 2026-12-09 GATE TAB: the panel's GATE and VEL halves (VEL · GATE tab) are told apart at a glance and both feel tappable at real size.
 - 2026-12-09 GATE TAB: a gate walk drifting against the velocity walk sounds like phrasing, not randomness.
-- 2026-12-09 RELEASE TABS: in a Release build the strip reads POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT (MELODIC) and POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL (DRUM); switching to DRUM while on ALT lands on POOL.
+- 2026-12-09 RELEASE TABS (every build since 2026-12-24): the strip reads POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT (MELODIC) and POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL (DRUM); switching to DRUM while on ALT lands on POOL.
 - 2026-12-09 STRIP OUTPUT: on a DRUM lane, DRUM (bar + top chip), KIT (dotted ring + bottom chip), BOTH and NEITHER read apart at a glance; a kit on misses reads as sounding but not selected; the dotted ring survives slim cells; the white flash reads as transitory; the trail (last pass) is not confusing after an edit or a stop.
 - 2026-12-10 VEL · GATE panel touch fix: the drag now reads panel space (named coordinate space); check on iPad that a touch sets the cell under the finger in both halves, top row and left column included.
 - 2026-12-10 MASTER FOLLOWS LANE: with the header DRUM / KIT / RIFF / STACK master off, a lane's play button for that part turns the master back on (DRUM session: DRUM / KIT; MELODIC: RIFF / STACK) — check each on iPad.
@@ -1488,8 +1488,10 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 
 ### OUT tab (2026-12-24; branch `feature/out-grid`, not on main)
 - 38-wide buttons are easy to hit while playing, and a stray tap is rare.
-- A cell changes as the finger touches it, on or off, while four busy outputs play; switched off, it is dark at once. (Simulator: 6 to 31 ms after the finger lands.)
-- The bars are in time with the sound at a fast tempo, and only they flash: cells, names and gate lines keep their brightness. The four output tokens still light as in MIX: too much, or right?
+- (Paul on the calm cells and the quicker answer, build `410b3b4b`, 2026-12-24: "Much better, thanks.") The four output tokens still light with their notes: too much, or right?
+- The bars are in time with the sound at a fast tempo.
+- In AUM, close Fourfold's window with a finger still on an OUT button: nothing is switched, and the button works when the window is back.
+- In AUM, with Fourfold's window closed and the song playing, pick another preset from AUM's own menu, then open the window: OUT names no note of the preset before.
 - Four busy outputs drop no frames. (Simulator: OUT takes 2 to 4 % of a core more than RATCH.)
 - Everything reads in light mode.
 - With VoiceOver on, an output with painted cells offers "Clear painted mutes" in the rotor's actions (load FILL BREAK STUTTER: output B), and one without them doesn't.

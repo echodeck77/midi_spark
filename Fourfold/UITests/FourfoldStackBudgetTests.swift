@@ -38,7 +38,7 @@ final class FourfoldStackBudgetTests: XCTestCase {
                 if t.waitForExistence(timeout: 3) { t.tap() }
                 stepReading(app, "\(orientation.rawValue) tab \(tab)")
             }
-            for panel in ["Lanes", "Ratchet", "Mix", "Euclid", "Mix", "Euclid"] where app.buttons[panel].waitForExistence(timeout: 3) { app.buttons[panel].tap(); stepReading(app, "\(orientation.rawValue) panel \(panel)") }
+            for panel in ["Ratchet", "C C emitters", "Scenes", "Out"] where app.buttons[panel].waitForExistence(timeout: 3) { app.buttons[panel].tap(); stepReading(app, "\(orientation.rawValue) panel \(panel)") }
         }
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.0)

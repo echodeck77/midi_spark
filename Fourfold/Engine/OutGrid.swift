@@ -250,12 +250,15 @@ final class OutGridLive {
     var offWatch = OutGridOffWatch()
     private var lanes = [LanePlayFlags?](repeating: nil, count: 4), cells = [UInt16?](repeating: nil, count: 4)
     private var lastPoll = -Double.infinity, wasPlaying = false
+    /// The document the page shows (nil: a page made anew, which reads what the ring still holds), and whether the ring may still hold notes of the one before it.
+    private var document: Int?, leftOver = false
 
     /// On the page's existing 30 Hz poll, with the records it has already drained.
     func poll(_ records: [NoteRollRecord], feed: OutGridFeed, now: Double, playing: Bool, lines: [EuclidLine]) {
         let gap = now - lastPoll
         lastPoll = now
-        if !records.isEmpty { model.ingest(records, feed: feed, now: now, gap: gap); nameLabels() }
+        if !records.isEmpty, !leftOver { model.ingest(records, feed: feed, now: now, gap: gap); nameLabels() }
+        leftOver = false
         if wasPlaying, !playing { model.close(at: now) }
         wasPlaying = playing
         for lane in 0..<4 where lane < lines.count {
@@ -290,12 +293,12 @@ final class OutGridLive {
     func tapTile(_ m: inout EuclideousOutputMute, output: Int) { cells[output] = outTileTap(&m, remembered: cells[output]) }
     /// A scene landed: what the taps remember belongs to the lanes that were there before.
     func forgetTaps() { lanes = Array(repeating: nil, count: 4); cells = Array(repeating: nil, count: 4) }
-    /// Another document: nothing has been sent yet either.
-    func clear() { model = OutGridModel(); offWatch = OutGridOffWatch(); forgetTaps(); nameLabels() }
-    /// The page's resync, four times a second. `changed`: it found the document different from what it shows. `documents`: how many whole ones the audio unit has been given. One more is another document (the host's preset menu, a
-    /// session); otherwise a host parameter moved, and what was sent still stands (a tap's memory goes by itself, in `poll`).
-    func resynced(documents n: Int, changed: Bool) { if changed, n != documents { clear() }; documents = n }
-    private var documents = 0
+    /// The page has taken up the audio unit's document: four times a second, and whenever it comes back on screen. `n`: how many whole ones the audio unit has been given. A new number is another document (a preset, or a session from
+    /// the host, with the page open or away): nothing in it has been sent yet, and no tap has muted anything in it. A host parameter doesn't move it, so what was sent still stands.
+    func tookUp(document n: Int) {
+        if document != nil, document != n { model = OutGridModel(); offWatch = OutGridOffWatch(); forgetTaps(); nameLabels(); leftOver = true }
+        document = n
+    }
 }
 
 // MARK: - §8: what VoiceOver says
