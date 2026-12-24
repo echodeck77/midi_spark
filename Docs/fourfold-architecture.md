@@ -90,7 +90,9 @@ Detail and history: the archive and the status log.
   voices. Displays dim via `euclideousLaneIsDimmed` (one 42 %). Proofs: `PartSoloTests`.
 - **OUT tab (2026-12-24, ferry `Docs/ferry-out-grid.md`, findings `Docs/out-grid-findings.md`):** outputs A–D by lanes, a riff | stack (drum | kit) button each. `Engine/OutGrid.swift` = what it shows (`outGridState`,
   `outButtonKind`, `outButtonLook`), what a tap writes (`outHeaderTap`, `outTileTap`, `outClearCells`; a button is `euclideousPartOutToggle`, as everywhere) and its own live model (`OutGridLive`, seconds not beats, so a host
-  loop doesn't wipe it); the frames, `outLight` and the gate line are at the end of `Derivations.swift`; `UI/OutGridViews.swift` paints one Canvas on one timeline. It stores nothing: what a second tap puts back is view state.
+  loop doesn't wipe it); the frames, the lights and the gate line are at the end of `Derivations.swift`. It stores nothing: what a second tap puts back is view state.
+  `UI/OutGridViews.swift` paints three layers: keys and names stand still (redrawn on a change), and only bars, gate lines and tokens are on the timeline. A button's colour never depends on a note. One UIKit view takes every finger; while one is down the
+  grid shows `OutGridState.showing(OutGridLive.want(…))`, the tap's own function on a copy, and `OutGridOffWatch` keeps a button that was switched off dark while its note rings. `outLight` = a bar's light, `outGlow` = a token's.
   An output's mute and its painted cells are ONE value, so OUT remembers a painted pattern while it covers it. The feed names what a mute held back (`NoteRollRecord.mutedOuts`); every other reader skips a record that left
   nowhere (`isMutedOnly`). Which tab the panel shows: `euclideousShownSeqTab`, only there. The page's resync can't tell a new document from a host parameter; `FourfoldAudioUnit.documentsReplaced` can.
   Proofs: `OutGridAsSavedTests` (pins from unmodified main in `Scripts/fourfold-harness/as-saved-out/`: never edit one), `OutGridTests`, `FourfoldOutGridUITests`, `run.sh --restore`.

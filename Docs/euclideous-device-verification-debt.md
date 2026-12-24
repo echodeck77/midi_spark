@@ -1495,8 +1495,9 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 
 ### OUT tab (2026-12-24; branch `feature/out-grid`, not on main)
 - 38-wide buttons are easy to hit while playing, and a stray tap is rare.
-- The light reads as the note being heard, without distracting from the lanes.
-- Four busy outputs drop no frames.
+- A cell changes as the finger touches it, on or off, while four busy outputs play; switched off, it is dark at once. (Simulator: 6 to 31 ms after the finger lands.)
+- The bars are in time with the sound at a fast tempo, and only they flash: cells, names and gate lines keep their brightness. The four output tokens still light as in MIX: too much, or right?
+- Four busy outputs drop no frames. (Simulator: OUT takes 2 to 4 % of a core more than RATCH.)
 - Everything reads in light mode.
 - With VoiceOver on, an output with painted cells offers "Clear painted mutes" in the rotor's actions (load FILL BREAK STUTTER: output B), and one without them doesn't.
 - In AUM, automate a parameter (Lane 1 Riff Velocity, say) with the OUT tab open: the labels stay while it moves.
