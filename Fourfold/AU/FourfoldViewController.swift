@@ -20,7 +20,10 @@ public class AudioUnitViewController: AUViewController, AUAudioUnitFactory {
         return au
     }
 
-    public override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); visibility.onScreen = true }
+    public override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); FourfoldHostEmbedding.willAppear(self, visibility: visibility); visibility.onScreen = true }
+    // PAGE HEIGHT (2026-12-24) §2.4: every change of this view's bounds (the host's window opening, growing, rotating — on screen or not) lays the page out again.
+    public override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); FourfoldHostEmbedding.measured(self, visibility: visibility) }
+    public override func viewSafeAreaInsetsDidChange() { super.viewSafeAreaInsetsDidChange(); FourfoldHostEmbedding.measured(self, visibility: visibility) }
     /// The page hears of it through `visibility`; the engine is told here as well, in case the hidden page is not being updated: a cell held as the window closes must not stay the only one that sounds.
     public override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); visibility.onScreen = false; audioUnit?.letGoOfHeldFingers() }
 
@@ -34,11 +37,6 @@ public class AudioUnitViewController: AUViewController, AUAudioUnitFactory {
 
     private func embedUI() {
         guard children.isEmpty else { return }
-        let host = UIHostingController(rootView: FourfoldRootView(au: audioUnit, visibility: visibility))
-        addChild(host)
-        host.view.frame = view.bounds
-        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(host.view)
-        host.didMove(toParent: self)
+        FourfoldHostEmbedding.embed(FourfoldRootView(au: audioUnit, visibility: visibility), in: self, visibility: visibility)
     }
 }

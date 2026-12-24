@@ -17,7 +17,36 @@ import os
 /// `scenePhase`. When false, the page freezes every `TimelineView(.animation)` and backs off the 30 Hz poll — the audio /
 /// MIDI render thread is untouched. (An AUv3 left playing while its UI is non-frontmost was pegging a core at 93 % —
 /// FourfoldAU.cpu_resource report, 2026-11-17.)
-final class FourfoldViewVisibility: ObservableObject { @Published var onScreen: Bool = true }
+final class FourfoldViewVisibility: ObservableObject {
+    @Published var onScreen: Bool = true
+    // PAGE HEIGHT §2.9 (2026-12-24): plain words, not published (nothing is drawn from them). The host's view controller writes what
+    // its view measures at every layout; the root view writes what the page was laid out for. `slowPoll` compares the two.
+    /// The size the host says the page should fill (`fourfoldPageExpectedView`); nil where no view controller reports (the standalone app).
+    var hostView: CGSize? = nil
+    var hostBounds: CGSize = .zero
+    var hostInsets: UIEdgeInsets = .zero
+    /// The size the page was laid out for on its last pass, and the bottom inset it was given.
+    var laidOutView: CGSize = .zero
+    var laidOutBottomInset: CGFloat = 0
+    var sizeMismatchPolls = 0
+    var sizeMismatchLogged = false
+    func hostMeasured(bounds: CGSize, insets: UIEdgeInsets) {
+        hostBounds = bounds; hostInsets = insets
+        hostView = fourfoldPageExpectedView(bounds: bounds, insetTop: insets.top, insetLeft: insets.left, insetRight: insets.right)
+    }
+    /// Called at 4 Hz while the page is on screen: one log line when the two sizes have differed for more than a second, and one when they agree again.
+    func checkSizes() {
+        guard let want = hostView, fourfoldPageSizeDiffers(want, laidOutView) else {
+            if sizeMismatchLogged { NSLog("FOURFOLD page size agrees again: view %@ laid out for %@", "\(hostBounds)", "\(laidOutView)") }
+            sizeMismatchPolls = 0; sizeMismatchLogged = false; return
+        }
+        sizeMismatchPolls += 1
+        if sizeMismatchPolls > 4, !sizeMismatchLogged {
+            sizeMismatchLogged = true
+            NSLog("FOURFOLD page size MISMATCH: view bounds %@ safe-area insets %@ (expects %@), page laid out for %@ bottom inset %@", "\(hostBounds)", "\(hostInsets)", "\(want)", "\(laidOutView)", "\(laidOutBottomInset)")
+        }
+    }
+}
 private struct FourfoldViewAppearedKey: EnvironmentKey { static let defaultValue = true }   // fail-safe: default ON (animations run) so nothing can accidentally freeze a visible page
 extension EnvironmentValues { var fourfoldViewAppeared: Bool { get { self[FourfoldViewAppearedKey.self] } set { self[FourfoldViewAppearedKey.self] = newValue } } }
 
@@ -138,15 +167,25 @@ struct FourfoldRootView: View {
     // ── body ──
     @_optimize(speed)
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .topLeading) {
-                Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).ignoresSafeArea()
-                underTheReel(pageView(geo))
-                    .frame(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.bottom, alignment: .topLeading)
-                    .ignoresSafeArea(.container, edges: .bottom)
-                overlays(geo)
+        // PAGE HEIGHT (2026-12-24) §2.1 / §2.2: the page's ONE size is read here, from a reader that IGNORES THE KEYBOARD. SwiftUI counts the
+        // on-screen keyboard as bottom safe area; this view used to hand that to the page as its bottom margin, so a keyboard (Fourfold's, the
+        // host's, or one iOS still believed was up) squashed the six boxes into the top of the view. The preset browser sits OUTSIDE the
+        // reader on purpose (§2.3): it alone still moves for the keyboard, which keeps its name field in view.
+        ZStack(alignment: .topLeading) {
+            GeometryReader { geo in
+                let pageSize = notePageSize(fourfoldPageViewSize(safeSize: geo.size, bottomInset: geo.safeAreaInsets.bottom), bottomInset: geo.safeAreaInsets.bottom)
+                ZStack(alignment: .topLeading) {
+                    Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).ignoresSafeArea()
+                    underTheReel(pageView(geo, pageSize: pageSize))
+                        .frame(width: pageSize.width, height: pageSize.height, alignment: .topLeading)
+                        .ignoresSafeArea(.container, edges: .bottom)
+                        .opacity(pageSize.width > 0 && pageSize.height > 0 ? 1 : 0)   // §2.5: no size yet ⇒ the background only (the page stays mounted: its state is kept, §2.7)
+                    overlays(geo)
+                }
+                .background(fourfoldScenesEnabled ? AnyView(FourfoldTouchWatcher(topInset: sceneHeaderFoot(pageSize)) { m.sceneTouches = $0; _ = sceneHoldNow() }) : AnyView(EmptyView()))   // SCENES §3.4
             }
-            .background(fourfoldScenesEnabled ? AnyView(FourfoldTouchWatcher(topInset: sceneHeaderFoot(geo.size)) { m.sceneTouches = $0; _ = sceneHoldNow() }) : AnyView(EmptyView()))   // SCENES §3.4
+            .ignoresSafeArea(.keyboard)
+            presetsOverlay
         }
         .onReceive(meterTimer) { _ in fastPoll() }
         .onReceive(timer) { _ in slowPoll() }
@@ -190,7 +229,7 @@ struct FourfoldRootView: View {
     /// Debug frame holds one copy of the (large) page value, not four.
     /// An `AnyView`-returning leaf on purpose: the page call is ~240 lines of closures and the extension's main thread has a 1 MB stack (feedback_extension-main-stack-1mb).
     @_optimize(speed)
-    func pageView(_ geo: GeometryProxy) -> AnyView {
+    func pageView(_ geo: GeometryProxy, pageSize: CGSize) -> AnyView {
         AnyView(
             EuclideousPage(lines: euclideousLines,
                                                riffs: euclideousRiffs, activeRiff: euclideousActiveRiff, riffPoly: euclideousRiffPoly, polyRiff: euclideousPolyRiff ?? EuclideousPolyRiff(),
@@ -796,6 +835,7 @@ struct FourfoldRootView: View {
                                               
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
                                                pageBottomInset: geo.safeAreaInsets.bottom,
+                                               pageViewSize: pageSize,   // PAGE HEIGHT §2.1: the one size
                                    showsHostStopBehavior: !internalTransport)
         )
     }
@@ -806,11 +846,20 @@ struct FourfoldRootView: View {
             FourfoldReelBrowser(au: au, size: geo.size, playing: d.playing, tempo: d.tempo, onClose: { reelShowPopup = false })
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
-        if showPresets {        // the preset browser (overlay; the engine keeps running)
+    }
+    /// The preset browser (overlay; the engine keeps running). PAGE HEIGHT §2.3: mounted outside the keyboard-ignoring reader, so SwiftUI's own
+    /// keyboard avoidance moves THIS overlay (its name field stays above the keyboard) and never the page.
+    @ViewBuilder var presetsOverlay: some View {
+        if showPresets {
             PresetBrowser(presets: presetList, factory: au?.factoryPresetNames() ?? [], current: currentPreset,
                           onSave: savePreset, onLoad: loadPreset, onLoadFactory: loadFactoryPreset, onNew: loadNewSession,
                           onDelete: deletePreset, onClose: { showPresets = false })
         }
+    }
+    /// PAGE HEIGHT §2.9: remember what this pass laid the page out for (a plain word on `visibility`: nothing is redrawn by it).
+    func notePageSize(_ size: CGSize, bottomInset: CGFloat) -> CGSize {
+        visibility.laidOutView = size; visibility.laidOutBottomInset = bottomInset
+        return size
     }
 
     // ── ONE SOLO (2026-11-05): the lane SOLO tile and MIX's S buttons write the same eight part bits ──
@@ -1679,6 +1728,7 @@ struct FourfoldRootView: View {
     func slowPoll() {
         if FourfoldUndoProbe.enabled, FourfoldUndoProbeHost.pageStopped { return }
         guard uiAppeared, let au else { return }
+        visibility.checkSizes()   // PAGE HEIGHT §2.9
         applyLandedScene()   // before the resync below reads a document a landing has changed
         if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: UnreadableStateNotice.title, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once
         var euclideousResynced = false

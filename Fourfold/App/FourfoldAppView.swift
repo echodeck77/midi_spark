@@ -27,7 +27,13 @@ struct FourfoldAppView: View {
             VStack(spacing: 0) {
                 transportBar
                 if let au = model.engine?.au {
+                    #if DEBUG
+                    if FourfoldPageHeightTestView.requested { FourfoldPageHeightTestView(au: au).ignoresSafeArea(.keyboard) } else {
+                        FourfoldRootView(au: au, internalTransport: true, visibility: visibility).modifier(FourfoldTestWindowSize())
+                    }
+                    #else
                     FourfoldRootView(au: au, internalTransport: true, visibility: visibility).modifier(FourfoldTestWindowSize())
+                    #endif
                 } else {
                     Spacer()
                     Text(model.launchError ?? "NO ENGINE").font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundColor(dim)

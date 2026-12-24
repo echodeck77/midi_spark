@@ -1116,6 +1116,9 @@ struct EuclideousPage: View {
     /// view's FULL height (it ignores the bottom safe area, and a view whose frame sits inside the safe area reads its own inset as 0). The page's bottom margin is
     /// `max(16, inset)` (`EuclideousPageMetrics.bottomMargin`), so no box sits in that zone. 0 = nothing to avoid (the default).
     var pageBottomInset: CGFloat = 0
+    /// PAGE HEIGHT (2026-12-24) §2.1: the ONE size the page is laid out for, from the root view (`fourfoldPageViewSize`). The size class, the scale and
+    /// every frame come from `fourfoldPageSizing` of this value; the page's own `GeometryReader` is no longer read for a size.
+    var pageViewSize: CGSize = .zero
     /// false (the standalone Fourfold app): hides the settings sheet's "WHEN THE HOST STOPS" row — the app's own transport is the clock.
     var showsHostStopBehavior: Bool = true
 
@@ -1165,7 +1168,10 @@ struct EuclideousPage: View {
     /// POOL ferry 6.3: the lane whose notes the riff grid's label column names (UI state, never saved; starts at lane 1).
     @State private var gridLane = 0
     @StateObject private var fillV2Memo = EuclideousFillV2RollMemo()   // FILL TAB V2 §3.7: the roll row's per-bar prediction cache (recomputed on a key change — a setting, a bar line, a cycle move — never per frame)
-    @State private var pageFitScale: CGFloat = 1   // LANE STRIP CLARITY §1.1: the page's scale-to-fit factor (euclideousScaleToFit), kept for the strip's on-screen slim decision
+    /// PAGE HEIGHT §2.1: the page's sizing for this pass, the one place it is worked out.
+    private var pageSizing: FourfoldPageSizing { fourfoldPageSizing(view: pageViewSize, bottomInset: pageBottomInset, compactMode: euclideousCompactMode) }
+    /// LANE STRIP CLARITY §1.1: the page's scale-to-fit factor, for the strip's on-screen slim decision. (It was a kept copy in @State until PAGE HEIGHT §2.1.)
+    private var pageFitScale: CGFloat { pageSizing.fit.scale }
     // Scrub ferry (2026-11-16) §1.1: the three GLOBAL ribbon holds (0 = none, 1-8), ephemeral UI state → the kernel live words via `onScrubHolds`. Not saved/undone.
     @State private var riffColumnHold = 0
     @State private var riffRankHold = 0
@@ -1989,14 +1995,16 @@ struct EuclideousPage: View {
         GeometryReader { geo in
             // COMPACT LAYOUT §1 (2026-11-26): pick the size class first, then scale to the right reference. FULL / portrait use the
             // orientation reference (unchanged); COMPACT (landscape, below the full design minimum) uses `compactRef`.
-            let compact = euclideousSizeClass(size: geo.size, compactMode: euclideousCompactMode) == .compact
-            let fit = euclideousScaleToFit(geo.size, ref: compact ? EuclideousScaleToFit.compactRef : nil)   // GRACEFUL SCALE-TO-FIT: lay out at the reference when small, scale the whole page down
+            let sizing = pageSizing   // PAGE HEIGHT §2.1: one value for the size class, the scale and the frames
+            let compact = sizing.sizeClass == .compact
+            let fit = sizing.fit   // GRACEFUL SCALE-TO-FIT: lay out at the reference when small, scale the whole page down
+            let _ = FourfoldPageSizeRecorder.record(sizing, pageGeo: geo.size)
             let box = fit.renderSize
             // ORIENTATION (Paul 2026-10-08, ferry §3): recomputed from the view's OWN live bounds every time
             // SwiftUI re-lays-out (host rotation, AUM windowed ↔ full-screen, split-view resize, …) — never a
             // cached/fixed assumption. Landscape = strictly wider than tall (`euclideousPageLayout` owns the chooser).
             ZStack(alignment: .topLeading) {
-                Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07).ignoresSafeArea()
+                Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07).ignoresSafeArea(.container)   /* PAGE HEIGHT §2.2: not the keyboard (with one up, this ground used to spread over the letterbox of a scaled page) */
                     // PULSE §9.1: when the page stops playing, bump a tick once the 1.5 s settle window is over so the strike views re-evaluate and pause (they idle from then on)
                     .onChange(of: clock.playing) { playing in
                         if !playing { DispatchQueue.main.asyncAfter(deadline: .now() + euclideousPulseMaxAge + 0.1) { pulseSettleTick &+= 1 } }
@@ -2137,17 +2145,11 @@ struct EuclideousPage: View {
             .frame(width: box.width, height: box.height, alignment: .topLeading)
             .scaleEffect(fit.scale, anchor: .topLeading)   // GRACEFUL SCALE-TO-FIT: interactive (scaleEffect carries hit testing), no overlay message
             .offset(x: fit.origin.x, y: fit.origin.y)
-            // LANE STRIP CLARITY §1.1: keep the fit scale in state so the strip's SLIM decision reads on-screen width.
-            .onAppear { if pageFitScale != fit.scale { pageFitScale = fit.scale } }
-            .onChange(of: geo.size) { sz in let c = euclideousSizeClass(size: sz, compactMode: euclideousCompactMode) == .compact; let s = euclideousScaleToFit(sz, ref: c ? EuclideousScaleToFit.compactRef : nil).scale; if pageFitScale != s { pageFitScale = s } }
             #if DEBUG
-            .onAppear {
-                let pg = euclideousPageLayout(size: geo.size, bottomInset: pageBottomInset)
-                print("EUCLIDEOUS page size \(geo.size) bottomInset \(pageBottomInset) geo.safeAreaInsets \(geo.safeAreaInsets) → box \(pg.box) floors \(pg.floors)")
-            }
-            .onChange(of: geo.size) { sz in
-                let pg = euclideousPageLayout(size: sz, bottomInset: pageBottomInset)
-                print("EUCLIDEOUS page size \(sz) bottomInset \(pageBottomInset) geo.safeAreaInsets \(geo.safeAreaInsets) → box \(pg.box) floors \(pg.floors)")
+            .onAppear { print("EUCLIDEOUS page size \(sizing.view) bottomInset \(sizing.bottomInset) laid out for \(fit.renderSize) × \(fit.scale) (own geo \(geo.size))") }
+            .onChange(of: sizing) { z in
+                let pg = euclideousPageLayout(size: z.fit.renderSize, bottomInset: z.bottomInset)
+                print("EUCLIDEOUS page size \(z.view) bottomInset \(z.bottomInset) laid out for \(z.fit.renderSize) × \(z.fit.scale) → box \(pg.box) floors \(pg.floors)")
             }
             #endif
             .onPreferenceChange(EuclideousRiffTabFramePreferenceKey.self) { if let f = $0 { riffKeyTabFrame = f } }
