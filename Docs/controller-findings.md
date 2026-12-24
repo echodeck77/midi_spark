@@ -1,0 +1,110 @@
+# FOURFOLD CONTROLLER, step 1: the findings (2026-12-24)
+
+Ferry `Docs/ferry-controller.md`. Read on main `3e80925d` before anything was changed. Branch `feature/controller` starts there.
+Files are in `Fourfold/Engine` unless named: AU = `FourfoldAudioUnit.swift`, FS = `FourfoldScenes.swift`, SL = `ScenesPanelLayout.swift`,
+ROOT = `Shared/FourfoldRootView.swift`, PAGE = `UI/EuclideousPage.swift`, SV = `UI/ScenesPanelViews.swift`, VC = `AU/FourfoldViewController.swift`.
+"Read" means read in the code, not run.
+
+## The base: SCENES has no punch and no lane chips, in any branch
+
+The ferry says to branch from the newest branch with SCENES punch and lane chips. There is none: `Docs/ferry-scenes-punch-plan.md:3` says
+"Nothing is built", `Docs/pending-tasks.md` the same, and no code in any branch names them. Not there either: lane loads, EDIT, the "part"
+look, lane ticks. So this branch starts from main. Steps 1 to 3 don't need them. **DECIDE (Paul), before step 4:** the grids with SCENES as it is
+(punch then appears in both windows the day it is built, because it is one view), or punch first (16 to 20 hours by its own plan).
+
+## Can one extension hold two plug-ins? (§1.6) In the simulator, yes
+
+A throwaway app with one extension and two `AudioComponents` entries, one principal class, iPadOS 26.5:
+- `AVAudioUnitComponentManager` lists both. Two players and a controller, loaded as a host does (out of process), have ONE process id, not the host's.
+- The controller sees 2 players; 3 after a third is made; 2 after one is let go, 1.5 s later.
+- `createAudioUnit(with:)` runs OFF the main thread, and each unit gets a principal object of its own.
+- The view can be loaded before `createAudioUnit` has run (the controller's page was sized as a player's), so the page has to be chosen when the unit is there.
+- `contextName`, set by the host, arrives in the extension. A key of our own in `fullState` comes back to the host with the rest.
+- A second host app gets a second extension process: each controller counted only its own host's players (§6.6).
+
+Not known from this: AUM, and anything on the iPad. The list of plug-ins a host shows may be an old one until it, or the iPad, is restarted.
+
+## (c) Where a live session lives
+
+The document, the sound and every landing are the audio unit's. The page keeps mirrors, the undo history and what fingers do.
+
+| SCENES | State | Code | Page closed | Page never opened |
+|---|---|---|---|---|
+| Load on NOW and BAR, the queue | director in the unit, AU:548 | tap AU:961, prepared AU:488, swapped on the render thread, written down by the unit's own 30 Hz clock AU:837 | works, unless "paused" stuck (below) | works |
+| RESTART / CARRY; NOW / BAR; REVERT's bars | document, FS:198-200 | read by the unit | works | works |
+| REVERT | director, FS:580 | the unit's clock; the render thread decides last | works, unless stuck | works |
+| Playing, edited, thumbnails | derived from the document, AU:480, SL:101, FS:241 | – | readable | readable |
+| Queued | AU:830 | the view blinks its ring, SV:192 | readable | readable |
+| Countdown | computed, FS:602, SL:168. REVERT's only: a queued scene has none | the view | computable from `kernelDiagnostics()` | same |
+| Capture, 0.6 s, on filled slots too | document | **page only**, ROOT:1419. It writes down a landed scene and a lane's snap back to its lock first, then records the undo step | **no** | **no** |
+| Undo, redo | **the page's model**, ROOT:1895, 50 steps, in memory | page | **no way to undo**; a load's step waits in the unit's log (AU:832, 32 at most) for the page | **none; the log is dropped when the page first opens**, ROOT:1361 |
+| "A finger is down" (REVERT waits) | counted in the page, ROOT:1321, sent to the unit at every tick | page | cleared, ROOT:1217 | none |
+| Random mode, lock mode, Compact ("paused") | view state in the page, told to the unit, AU:549 | page | **the last word stays**: nothing takes it back when the page goes (ROOT:1205), and the unit then refuses taps without a word (AU:963) and holds REVERT off | off |
+| MELODIC / DRUM | each lane's mode in the document; lane 1 decides | – | readable; a scene load can change it | same |
+
+Two traps for a capture with no page (read, not run): lanes a page has never opened can lack their restart chains, which only the page fills in
+(ROOT:900), so the slot could read "edited" for good; and a capture that leaves no undo step is lost when an older step is undone (FS:327).
+
+**Large (§4.4).** Undo and capture have to move into the unit: 46 places in the page record steps, from the page's own mirrors. About 3 to 4 hours
+with its tests, in a commit of its own, before the grids. To be asked again after step 2.
+
+## (a) The extension
+
+- `Fourfold/AU/Info.plist` holds one entry: `aumi`, `Frfd`, `PBrt`, "Paul Barrett: Fourfold Euclidean Sequencer", version 65536. The plist is kept by hand (`project.yml:211`).
+- Principal class `AudioUnitViewController` (VC:9). `createAudioUnit` never looks at the component it is asked for (VC:16): a second entry without a code change
+  would give a host a whole Fourfold under the Controller's name.
+- Order: the unit is made on the caller's thread, document and first snapshot included (AU:1199); then on main the unit composes its own sound (AU:1225) and the page is made and
+  attached (VC:19, 38), whether or not a window is ever opened. If the view is loaded first it stays empty until then.
+- Serving two needs: a branch on the subtype, a page chosen when the unit is there, an embedding that takes any page (`Shared/FourfoldHostEmbedding.swift`), a size asked for per page.
+- A unit has no `deinit`. `deallocateRenderResources` stops its two timers (AU:1732). Page references are weak; the view controller holds the unit.
+
+## (b) Shared by every instance in the process
+
+- **The main thread:** per instance 30 Hz + 2 Hz timers once it is prepared for playing; per page another 30 Hz + 4 Hz and its drawing. Its stack is 1 MB; a page rebuild has used about 320 KB of it.
+- **The restart-schedule memo** (`RestartSchedule.swift:1062`): 16 entries, sized for one instance. Several push each other out; a rebuild can take tens of milliseconds. Answers stay right.
+- **Settings** (`UserDefaults`), the preset folder and list, the kit templates: one for all.
+- **Debug only:** a stuck note stops the process on purpose (`Kernel.swift:209`), and with it every instance and any Controller.
+- Per instance: 8 MiB for the pass ring and up to 8 MiB of tape.
+- There is no list of live instances.
+
+## (d) The SCENES view
+
+`FourfoldScenesPanel` (SV:9) takes values and closures, no unit and no model. For an instance without a page: its state is `uiSceneTab()` plus `sceneQueued`, read again when `sceneRev` moves; the beat
+comes from `kernelDiagnostics()`; a tap is `sceneTap`; the three settings are plain document edits. Missing: "paused" can't be read from outside (AU:549 is private), and capture (above).
+Two WHOLE pages on one unit would fight (one-reader queues, live words written by the last), so the Controller must only read, tap and set. That touches none of it.
+
+## (e) From a touch to the render that uses it
+
+- **Scene on NOW:** the tap acts as the finger lifts. The scene is built on main at once (about 2 ms on the Mac) and lands 60 ms after the last rendered buffer's beat, to the sample. The 30 Hz clock is not in that road; it only writes the landing down afterwards.
+- **HITS** (PAGE:714 → ROOT:436 → AU:67): undo step, mirror, document, then ONE turn of the main queue (AU:1154), a build, an atomic store; the render thread takes it at the start of its next buffer. No timer, no debounce. Heard from the lane's next step.
+- **A riff cell:** the same road (ROOT:500). MONO travels in the composed chain, POLY in the document.
+- For the Controller: scene loads are already the unit's own calls. HITS has a road without a page (host parameter 1001 + 100 × lane, AU:1306). A MONO riff cell has none yet.
+- **A lane changed from outside empties an open page's undo history** at its next 4 Hz look (ROOT:1782) and can be written over by a page edit until then (ROOT:448). Scene loads are logged and are not affected. This is for the ferry that brings Euclid and riff.
+- Nothing measures the time from an edit to the first render today.
+
+## (f) What the host saves, and where the ID goes
+
+- `fullState` is Apple's own dictionary plus one key, `com.paulbarrett.fourfold.document` (AU:1641). The getter can run on any thread and reads a locked copy. The setter reads that one key and nothing else (AU:1666).
+- `fullStateForDocument` is not overridden, so it is the same. Presets of our own, scenes, undo and kit templates never pass through `fullState`. The app's `session.state` does: the app must not have an ID.
+- So: a second key beside the document. Not in the document, where every replacement would have to carry it along. Builds 9 to 18 ignore an unknown key on load and drop it on save: a session that has been through one gets a new ID, and only the Controller's link is lost.
+- A preset the HOST makes from `fullState` carries the ID. So an instance takes an ID from the host once only, the first time a session is given to it.
+- Looking or using: a host that only looks at a plug-in never calls `allocateRenderResources`. The page is no sign, it is made for every unit.
+
+## (g) (h) (i)
+
+- **(g)** `contextName` is used nowhere in Fourfold. What AUM puts in it isn't known: the readout will show it.
+- **(h)** SCENES is in every build since 21 December (`FourfoldScenes.swift:12`). SEQ is in none.
+- **(i)** Compact is a page setting of dev builds, told to the unit as "paused". Closed in Compact, REVERT stays off; an instance never opened reads "not paused". "A finger down" reads no once the page is closed.
+
+## Where the ferry and the code differ
+
+1. No punch, lane chips, lane loads, EDIT, part look or lane ticks (above). 4.3 has nothing to hide, and 4.6 to 4.9 and tests 6 to 8 wait for them.
+2. Capture works on filled slots too. The Controller will do what the tab does.
+3. Only REVERT has a countdown.
+4. `feature/out-grid` is on main. No branch is called `fix/live-displays`.
+5. The KIT tab's drop-down is not a component but part of the page (PAGE:10789). To be lifted out unchanged for step 3.
+6. The settings row is 30 pt tall as built, under 44.
+
+## Conflicts
+
+`fix/load-silent-lane` (being built) changes AU, ROOT and `project.yml` near the same places. `feature/drum-ratch-lanes` and `fix/out-grid-review` don't. The bottom-right tabs and the note feed are not touched here.
