@@ -110,7 +110,7 @@ in release builds too, so everything in §2 ships.
    ("EARLIER 9–16") brings its session back with it. A loop that hangs over the end of its session has nothing there: the next one's music is not
    its own (`sessionEnd`). A tape from before 2026-12-24 has no marks and reads as one session.
 8. **Stamps, not order.** Two lanes on one output can strike a key twice within a buffer, and the Router can send the later strike first. The recorder files the earlier one, and its end, before it (as `ReelWire` does, §4.4).
-9. **The file** is the tape's, in its order. A write that fails (a full disk) is tried again every 10 s, oldest chunk first; until then those chunks stay in memory. What the tape keeps besides its chunks is small: activity per beat, and where each
+9. **The file** is the tape's, in its order. A write that fails (a full disk) is tried again every 10 s and whenever the app goes to the background, oldest chunk first, the unfinished one last; until then those chunks stay in memory. What the tape keeps besides its chunks is small: activity per beat, and where each
    controller stood every 128 beats.
 
 ## §3 One loop, one content
@@ -258,7 +258,7 @@ from the host · TAPE EMPTY over yesterday's session · a page that closed at th
 **Found while fixing them:** a loop that hung over the end of an earlier session ran into the next · a host's cycle whose line is also a buffer's edge could strike the note there twice · in FOLLOW, moved back over the page's edge, controllers
 stood where they had been later · picked while stopped, a loop did not start from its top when PLAY resumed in place · in FOLLOW, a kept section of another session stopped the line in the wrong place.
 **Reading the fixes themselves once more:** one of them compared every held note with every other one, so a page turn in FOLLOW took the main thread up to 0.3 s on a very dense session; it is 11 ms again, as before the review · a note that ended on the very first
-tick of the stretch FOLLOW is handed had no end there (four beats behind the page, where the player never is).
+tick of the stretch FOLLOW is handed had no end there (four beats behind the page, where the player never is) · the last stretch of the tape, kept out of the file by a full disk, went in later only if something was played after it.
 
 **Not fixed, on purpose or for later** (`Docs/pending-tasks.md`): the main page is still painted under the reel · the page's own state and the audio unit's reel calls have no unit tests of their own · in FOLLOW the window's early downbeat ends when it did, not that much
 later as in LOOP and the file (20 ms at the most) · opened while the host is stopped and KEEP PLAYING runs the engine, the reel silences it.

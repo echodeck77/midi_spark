@@ -340,8 +340,8 @@ final class SessionTape {
         let p = inFlight[k]
         var lo = UInt32.max, hi: UInt32 = 0
         for i in 0..<n { let t = p[i].tick; if t < lo { lo = t }; if t > hi { hi = t } }
-        store.writeTail(from: p, count: n, minTick: lo, maxTick: hi)
-        lastTailFlush = now; lastTailCount = n
+        lastTailFlush = now
+        if store.writeTail(from: p, count: n, minTick: lo, maxTick: hi) { lastTailCount = n }       // (else it is written again, though nothing has been added to it)
     }
 
     /// Main thread: take back the chunks the writer filled, refill the pool, and index what arrived. Call this from the UI's poll (a few times a second); every reading call also does it.

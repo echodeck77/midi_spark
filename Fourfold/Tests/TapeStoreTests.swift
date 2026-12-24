@@ -273,6 +273,14 @@ final class TapeStoreTests: XCTestCase {
         setrlimit(RLIMIT_FSIZE, &full); add(100..<133); add(133..<166); setrlimit(RLIMIT_FSIZE, &was); signal(SIGXFSZ, old)       // room for a tail of a few records, not for a whole chunk
         let back = loadAll(TapeStore(url: url(), chunkEvents: 32)!).flatMap { $0 }; XCTAssertEqual(back, Array(music.prefix(96))); XCTAssertEqual(tape.eventCount, 166)
     }
+    func testATailThatCouldNotBeWrittenIsWrittenOnceThereIsRoom() {            // …and nothing was played in between: the app going to the background is the last chance it gets
+        let s = TapeStore(url: url(), chunkEvents: 32)!, tape = SessionTape(chunkEvents: 32, poolSize: 8), music = block(1, count: 40); s.retrySeconds = 0; tape.attach(store: s)
+        music.prefix(32).forEach { tape.writer.append($0) }; tape.flushNow()
+        var was = rlimit(); getrlimit(RLIMIT_FSIZE, &was); let old = signal(SIGXFSZ, SIG_IGN); var full = was; full.rlim_cur = rlim_t(s.tailOffset + 4)
+        setrlimit(RLIMIT_FSIZE, &full); music.suffix(8).forEach { tape.writer.append($0) }; tape.flushNow(); setrlimit(RLIMIT_FSIZE, &was); signal(SIGXFSZ, old)
+        XCTAssertGreaterThan(tape.storeErrors, 0); tape.flushNow()
+        XCTAssertEqual(loadAll(TapeStore(url: url(), chunkEvents: 32)!).flatMap { $0 }, music)
+    }
     func testEveryRelaunchKeepsWhatTheLastOneAdded() {                         // review 2026-12-24, 10: a second relaunch was never tried
         let kinds: Set<TapeEvent.Kind> = [.note, .control, .tempo, .pass, .segment], bps = 120.0 / 60 / 48_000; var all: [TapeEvent] = []
         for run in 0..<5 {
