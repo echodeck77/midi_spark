@@ -2343,6 +2343,7 @@ final class Router {
     /// GRID CHANCE amendment 2 §1: one event per real chance roll (value < 100), flashing the % toggle's cell. Single-producer / single-consumer, lock-free, pre-allocated — like `rollRing`. Drained on the main thread.
     let gridChanceEventRing = GridChanceEventRing()
     private var rollStruckOuts: UInt8 = 0       // the outputs whose own voice took the strike being emitted (set by `emitOneOutput`, read by `emitOneBus`)
+    private var rollMutedOuts: UInt8 = 0        // OUT GRID §4.6: …and the outputs whose MUTE held it back
     // GATE FULL RANGE (2026-12-11): a strike's END records must follow its START. An output mute that cuts a NEXT hold inside the window it starts in closes the voice
     // DURING `emitOneOutput` — before `emitOneBus` pushes the strike's START — so the roll met the END first and then a held note nothing ever closed. While a strike's
     // outputs are being emitted, END records wait here (fixed, pre-allocated — no render-path allocation) and are pushed right after the START.
@@ -2359,8 +2360,8 @@ final class Router {
         rollEndDeferredN = 0
     }
     @inline(__always) private func rollBeat(_ sample: Int64) -> Double { fBeatPos + Double(sample - fWindowStart) * fBeatsPerSample }
-    @inline(__always) private func rollNoteStruck(part: Int, note: UInt8, velocity: UInt8, onSample: Int64, offSample: Int64, outs: UInt8, rank: UInt8) {
-        let held = offSample == .max && outs & NoteRollRecord.outsMask != 0     // a silent note has no voice to close, so it is never left open (a legato strike of one is drawn as a tick)
+    @inline(__always) private func rollNoteStruck(part: Int, note: UInt8, velocity: UInt8, onSample: Int64, offSample: Int64, outs: UInt8, mutedOuts: UInt8, rank: UInt8) {
+        let held = offSample == .max && (outs | mutedOuts) & NoteRollRecord.outsMask != 0     // a silent note has no voice to close, so it is never left open (a legato strike of one is drawn as a tick)
         let length: Float = held ? .infinity : offSample == .max ? 0 : Float(max(0, Double(offSample - onSample) * fBeatsPerSample))
         // DRUM SWAP VISUAL §1: mark a second-drum note — a deferred flam/roll strike (euclideousStrikeSecondDrum), or (for an immediate strike) a SWAP hit's whole note / a LAYER hit's swapNote pitch.
         let secondDrum = euclideousStrikeSecondDrum || (euclideousHitSwapActive && (euclideousHitSwapWhole || Int(note) == euclideousHitSwapNote))
@@ -2370,7 +2371,7 @@ final class Router {
         // any tick, e.g. an audition) can't produce a sane lag, so anything outside −1 … 64 beats is recorded as the hit itself.
         let rawLag = euclideousStrikeMuteBeat + euclideousStrikeShiftBeats - euclideousStrikeHitBeat
         let lag: Float = rawLag > -1 && rawLag < 64 ? Float(rawLag) : 0
-        rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0) | (secondDrum ? NoteRollRecord.secondDrumFlag : 0), rank: rank, kitRank: kitRank, hitLag: lag))
+        rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0) | (secondDrum ? NoteRollRecord.secondDrumFlag : 0), rank: rank, kitRank: kitRank, mutedOuts: mutedOuts, hitLag: lag))
     }
     /// One articulation (note, on/off samples) fanned across the PARTS in `busMask` (usually one: a lane's riff or its notes). Fourfold has no rack (claim / flatten / curve / fence / mono / pocket / conversation), no ALT / TURNS / DEAL
     /// routing and no receiver strip, so a part is just: enabled? → the outputs it is routed to (`outsOverride`, else `partOut`) → for each output the flood budget and the two cables (the output's own and ALL), stamped with the output's channel.
@@ -2412,7 +2413,7 @@ final class Router {
         if euclideousStrikeEndsPart, euclideousStrikeLane >= 0, euclideousStrikeLane < 4 { euclideousEndPartHolds(bus: bus, lane: Int(euclideousStrikeLane), at: onSample, out: out) }   // GATE TAB §2.4: the part's next note ends its last
         var outs = (outsOverride ?? (bus < 8 ? partOut[bus] : 0x0F)) & 0x0F
         let routed = outs
-        rollStruckOuts = 0
+        rollStruckOuts = 0; rollMutedOuts = 0
         var lastCh = -1
         rollEndDeferring = true   // GATE FULL RANGE: an END made while this strike's outputs are emitted waits for its START (below)
         while outs != 0 {
@@ -2421,7 +2422,8 @@ final class Router {
             if c >= 0 { lastCh = c }
         }
         // the roll draws what the part struck: the outputs that took the note (a strike the flood governor or a full voice table refused is not drawn), or — a part routed nowhere — the note marked silent
-        if routed == 0 || rollStruckOuts != 0 { rollNoteStruck(part: bus, note: note, velocity: velocity, onSample: onSample, offSample: offSample, outs: rollStruckOuts, rank: euclideousStrikeRank) }
+        // OUT GRID §4.6: …and a strike an output's mute held back is named too, for the OUT tab alone (`NoteRollModel` skips one that left nowhere)
+        if routed == 0 || rollStruckOuts | rollMutedOuts != 0 { rollNoteStruck(part: bus, note: note, velocity: velocity, onSample: onSample, offSample: offSample, outs: rollStruckOuts, mutedOuts: rollMutedOuts, rank: euclideousStrikeRank) }
         flushRollEnds()
         return lastCh
     }
@@ -2437,6 +2439,7 @@ final class Router {
         // (they all funnel through here). Offs are never gated ⇒ no stuck note. `euclideousOutputMuteAny` false (the default) makes this a no-op, bit for bit.
         if euclideous, euclideousOutputMuteAny, !euclideousStrikeIsHoldPreview, euclideousOutputMuteCells[o] != 0xFFFF,   // KIT HOLD EVERY HIT: a hold's preview ignores the MUTE tab
            !euclideousLaneAudible(beat: euclideousStrikeMuteBeat, cells16: euclideousOutputMuteCells[o], unitBeats: euclideousOutputMuteUnitBeats[o]) {
+            rollMutedOuts |= UInt8(1) << UInt8(o)
             return -1
         }
         // THE FLOOD GOVERNOR: a hard per-OUTPUT budget per beat; overflow DROPS (counted, not silent-failing). Offs are never governed, so a dropped on never opens a voice.

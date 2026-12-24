@@ -75,15 +75,17 @@ struct EuclideousStackCellView: View {
         return look.labelInk ? Color(hex: 0x0D0F14) : Color(hex: 0xF2F4F7)   // sounding = ink; selected-at-rest = #F2F4F7
     }
 }
-/// A lane's column header: its number on its colour.
+/// A lane's column header: its number on its colour. `muted` (OUT GRID §4.6): the colour is only its border.
 struct EuclideousStackHeaderView: View {
     let lane: Int
     let accent: Color
     let size: CGSize
     let fontSize: CGFloat
+    var muted = false
     var body: some View {
-        RoundedRectangle(cornerRadius: 5).fill(accent)
-            .overlay(Text("\(lane + 1)").font(stackHeavyMono(fontSize)).foregroundColor(Color(hex: 0x0D0F14)))
+        RoundedRectangle(cornerRadius: 5).fill(muted ? Color(tone: OutGridStyle.notRouted) : accent)
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(accent.opacity(muted ? OutGridStyle.mutedHeaderBorder : 0), lineWidth: 1))
+            .overlay(Text("\(lane + 1)").font(stackHeavyMono(fontSize)).foregroundColor(muted ? Color(tone: OutGridStyle.mutedNumber) : Color(hex: 0x0D0F14)))
             .frame(width: size.width, height: size.height)
     }
 }
