@@ -15156,4 +15156,9 @@ to load from the beginning of the session, maybe with a countdown from live to p
   a user: a keep on the first loop of a session that began in mid-bar was filed under the session before, and the page could, for an instant, see the tape get shorter and start over.
 - **Simpler for it:** the page has no live mode, no re-seating at PLAY, no notes "still ringing" and no cache of the stretch before a loop.
 - **The page draws nothing while its window is hidden** (AUM closing the plug-in's window), like the other animated views. The loop plays on.
-- **Proofs:** PROOFS_HERE
+- **Proofs:** full suite 3,652 passed, 0 failed, 4 skipped; the reel's own classes were rewritten around the new behaviour (`ReelLoopTests` 42, `ReelLooperTests` 31, `ReelLoopContentTests` 26, `ReelLoopHostTests` 13, the last through a real Kernel: one compares the tape,
+  note for note, with what a second host heard that never opened the reel). Broken on purpose in fourteen places, they noticed thirteen; the one they missed (what the live engine holds was not filed when the tape picked up) has two tests now. Golden and golden-events identical; allocation audit 0 over
+  112 documents, all played; the Release device build compiles. ThreadSanitizer soak of the real app, 180 s, 117 random actions on the page: PASS, 7 loops, the tape grew under none of them (that check asked for the opposite before), 110 race reports, none with reel or tape code in either racing call. iPad (A16)
+  simulator: every control, the count, the timeline standing still, a relaunch and the new session after it, the empty page, both accessibility audits, the stack budget. Pictures on the A16 and the iPad mini. A scrub reads three stretches of the tape now: 1.3 ms for 8 bars, 4 ms at worst for 64, on the densest session
+  measured (on the Mac).
+- **Not proven:** how it sounds and feels on the iPad; the list is in `Docs/euclideous-device-verification-debt.md`.
