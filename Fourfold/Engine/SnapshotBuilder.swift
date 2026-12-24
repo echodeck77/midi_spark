@@ -656,6 +656,13 @@ enum SnapshotBuilder {
                 let isDrum = l.laneModeResolved == .drum   // GATE ABS | REL AND OFF
                 gs.setMode(li * 2, l, .of(drum: isDrum, second: false)); gs.setMode(li * 2 + 1, l, .of(drum: isDrum, second: true)) }
             out.gateSnap = gs
+            // DRUM RATCH ON THE LANES §1.7: a DRUM lane's two ratchets (a MELODIC lane's stay stored and do nothing, §1.3). nil ⇒ the default, off.
+            var lr = LaneRatchetSnap()
+            for (li, l) in kitLanes.prefix(4).enumerated() where l.laneModeResolved == .drum {
+                if let r = l.drumRatch { lr[li * 2] = EmitterRatchetCfg(r) }
+                if let r = l.kitRatch { lr[li * 2 + 1] = EmitterRatchetCfg(r) }
+            }
+            out.laneRatchets = lr
         }
         // LISTEN TAB preset-load safety (§4's own "(My interpretation.)"): "if a loaded preset contains a
         // loop, switch off the row that closes it." Applied ONCE here, after every lane's own fields have

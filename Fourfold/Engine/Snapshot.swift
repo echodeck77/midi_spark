@@ -153,6 +153,18 @@ struct EmitterRatchetSnap: Equatable {
     /// RATCH LENGTH ferry (2026-11-15): at least one ON emitter has a LENGTH that can spill past its own step (2/3/4 or AUTO) — the ONLY case the per-output choke runs. False for every ½/1 (and pre-ferry nil⇒1) document, so the choke never fires and the engine is byte-identical.
     var spillAny: Bool { (e0.on && e0.length.spills) || (e1.on && e1.length.spills) || (e2.on && e2.length.spills) || (e3.on && e3.length.spills) }
 }
+/// DRUM RATCH ON THE LANES §1.7: the eight lane ratchets, slot = lane·2 + part (0 the drum, 1 the kit), as the gate snap. Fixed-size value storage (two sets of four named members). Only a DRUM lane's ratchets are
+/// baked; a MELODIC lane's slots stay at the default, off (§1.3). `anyOn` false (every document saved before this ferry) ⇒ the Router skips the whole lane-ratchet path, bit for bit.
+struct LaneRatchetSnap: Equatable {
+    var drum = EmitterRatchetSnap(), kit = EmitterRatchetSnap()
+    subscript(slot: Int) -> EmitterRatchetCfg {
+        get { slot & 1 == 0 ? drum[(slot >> 1) & 3] : kit[(slot >> 1) & 3] }
+        set { if slot & 1 == 0 { drum[(slot >> 1) & 3] = newValue } else { kit[(slot >> 1) & 3] = newValue } }
+    }
+    var anyOn: Bool { drum.anyOn || kit.anyOn }
+    /// Lane `lane` has a ratchet on.
+    @inline(__always) func laneOn(_ lane: Int) -> Bool { drum[lane & 3].on || kit[lane & 3].on }
+}
 
 // MARK: - EMITTER CC (CC tab, Nov 2026) — the four per-output CC emitters as the render thread reads them. No Euclid pattern of its own (it rides the lanes' hits), so no mask — just the fields.
 struct EmitterCCCfg: Equatable {
@@ -541,6 +553,7 @@ struct SnapParams {
     // KIT SOURCE (ferry 2026-11-23): the render-ready per-lane drum kit, gated to `Snap.euclideousRow`. `anyOn` false (no KIT lane — the default) ⇒ the Router skips every KIT branch, bit for bit. kitNames are UI-only and NOT here.
     var kitSnap: EuclideousKitSnap = EuclideousKitSnap()
     var gateSnap: EuclideousGateSnap = EuclideousGateSnap()   // GATE TAB §2.3: every part's gate walk
+    var laneRatchets: LaneRatchetSnap = LaneRatchetSnap()   // DRUM RATCH ON THE LANES §1.7: every DRUM lane's two ratchets; all off (the default) ⇒ the Router's output is unchanged, bit for bit
     var euclideousGateGrid: SIMD8<UInt8> = euclideousVelocityGridSnap(euclideousGateGridDefault)   // GATE TAB §1.1: the session gate grid
     var euclideousMinNoteMs: Int = euclideousMinNoteMsDefault   // GATE TAB §1.5/§2.5: MIN NOTE
     var melVelSnap: EuclideousMelVelSnap = EuclideousMelVelSnap()   // VELOCITY GRID §2.3: the MELODIC lanes' RIFF/STACK velocity walks
@@ -703,7 +716,8 @@ final class SnapshotBox {
         guard Snap.euclideousRow < cells.count else { return nil }
         let cell = cells[Snap.euclideousRow]
         guard cell.machineIndex >= 0, Int(cell.machineIndex) < machines.count else { return nil }
-        return String(describing: machines[Int(cell.machineIndex)].a.euclidLines) + "|" + String(describing: cell.procs.first?.emitterRatchets)   // EMITTER RATCHET (2026-10-28): the four output ratchets live in procs[0] too
+        return String(describing: machines[Int(cell.machineIndex)].a.euclidLines) + "|" + String(describing: cell.procs.first?.emitterRatchets)
+            + "|" + String(describing: cell.procs.first?.laneRatchets)   // DRUM RATCH: the lane ratchets are baked beside them, apart from the lanes   // EMITTER RATCHET (2026-10-28): the four output ratchets live in procs[0] too
     }
 }
 

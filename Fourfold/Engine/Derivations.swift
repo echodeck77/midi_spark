@@ -12682,16 +12682,15 @@ func emitterRatchetPatternMask(steps: Int, hits: Int, offset: Int) -> UInt16 {
 /// §2.6 — the salt of the emitter ratchet's CHANCE roll ("EMITRTCH"): no other roll in the engine uses it (notes CHANCE 0x4E4F5445…, mask CHANCE 0xA24BAED4963EE407, mask ratchet 0x2545F491…).
 let emitterRatchetSalt: UInt64 = 0x454D_4954_5254_4348
 /// §2.6 — the roll, 0…99: `splitmix64Mix` of the output's index and the hit's count (c_X BEFORE its increment in HITS mode; the striking lane's pattern step `s` in STEPS mode) under the salt. Replay-exact.
-func emitterRatchetRoll(output: Int, v: Int64) -> Int {
-    let seed = emitterRatchetSalt ^ (UInt64(truncatingIfNeeded: output &+ 1) &* 0x9E37_79B9_7F4A_7C15) ^ UInt64(bitPattern: v)
-    return Int(splitmix64Mix(seed) % 100)
+func emitterRatchetRoll(output: Int, v: Int64) -> Int { Int(ratchetRoll(salt: emitterRatchetSalt, key: output, v: v) % 100) }
+/// The one roll of every ratchet: `splitmix64Mix` of who rolls (`key`: an output, or a lane's part) and the hit's count under a salt. The output ratchets' two salts give exactly their old rolls.
+@inline(__always) func ratchetRoll(salt: UInt64, key: Int, v: Int64) -> UInt64 {
+    splitmix64Mix(salt ^ (UInt64(truncatingIfNeeded: key &+ 1) &* 0x9E37_79B9_7F4A_7C15) ^ UInt64(bitPattern: v))
 }
 /// RATCH EXPAND ferry (2026-11-04) §2.2 — the RANGE mode roll, seeded exactly as CHANCE's (output index and the
 /// hit's count `v`) but under its OWN salt ("RATCHRNG"), used by no other roll. Replay-exact.
 let emitterRatchetRangeSalt: UInt64 = 0x5241_5443_4852_4E47
-func emitterRatchetRangeRoll(output: Int, v: Int64) -> UInt64 {
-    splitmix64Mix(emitterRatchetRangeSalt ^ (UInt64(truncatingIfNeeded: output &+ 1) &* 0x9E37_79B9_7F4A_7C15) ^ UInt64(bitPattern: v))
-}
+func emitterRatchetRangeRoll(output: Int, v: Int64) -> UInt64 { ratchetRoll(salt: emitterRatchetRangeSalt, key: output, v: v) }
 /// §1.4 — the PRE-OFFSET hit ordinal (0…) for a hitting pattern slot `index`. OFFSET left-rotates the pattern
 /// (`new[i] = noOffset[(i + offset) mod n]`, `euclidRotateBuffer`), so the slot came from pre-offset position
 /// `(index + offset) mod n`; the ordinal is how many of the UN-rotated pattern's hits sit below it. So a per-hit
@@ -12802,11 +12801,15 @@ struct EmitterRatchetDecision: Equatable {
 }
 /// §2.6 — X ratchets the hit if ON, and P(index) is a hit, and roll < CHANCE. CHANCE 100 always passes; CHANCE 0 never does. `v` is the count (HITS) or the lane's pattern step (STEPS); the index is `v mod STEPS`.
 func emitterRatchetDecide(_ cfg: EmitterRatchetCfg, output: Int, v: Int64) -> EmitterRatchetDecision {
+    ratchetDecide(cfg, key: output, v: v, salt: emitterRatchetSalt, rangeSalt: emitterRatchetRangeSalt)
+}
+/// The decision itself, for whoever counts (`key`) under its own two salts: an output (`emitterRatchetDecide`) or a lane's part (`laneRatchetDecide`, DRUM RATCH ON THE LANES §2.4). One function, never a second derivation.
+func ratchetDecide(_ cfg: EmitterRatchetCfg, key: Int, v: Int64, salt: UInt64, rangeSalt: UInt64) -> EmitterRatchetDecision {
     let n = Int64(max(1, cfg.steps))
     let index = Int(((v % n) + n) % n)
     let hit = cfg.isHit(index)
     var passes = false
-    if cfg.on && hit { passes = cfg.chance >= 100 || (cfg.chance > 0 && emitterRatchetRoll(output: output, v: v) < cfg.chance) }
+    if cfg.on && hit { passes = cfg.chance >= 100 || (cfg.chance > 0 && Int(ratchetRoll(salt: salt, key: key, v: v) % 100) < cfg.chance) }
     // RATCH v2 §2.2 — the strike count when the hit ratchets, from the resolved COUNTS / PER HIT (the cfg carries them,
     // derived on the main thread from MODE/STRIKES/RANGE — §1.7). PER HIT → the stored per-hit count; COUNTS with one
     // member → it; several → the members ascending, indexed by the RANGE roll mod the member count (reuses "RATCHRNG").
@@ -12819,7 +12822,7 @@ func emitterRatchetDecide(_ cfg: EmitterRatchetCfg, output: Int, v: Int64) -> Em
         } else {
             let mc = emitterCountMemberCount(cfg.countsBits)
             strikes = mc <= 1 ? emitterCountMember(cfg.countsBits, index: 0)
-                              : emitterCountMember(cfg.countsBits, index: Int(emitterRatchetRangeRoll(output: output, v: v) % UInt64(mc)))
+                              : emitterCountMember(cfg.countsBits, index: Int(ratchetRoll(salt: rangeSalt, key: key, v: v) % UInt64(mc)))
         }
     }
     return EmitterRatchetDecision(index: index, isHit: hit, ratchets: passes && strikes >= 2, strikes: strikes, missed: cfg.on && hit && !passes)
@@ -16238,14 +16241,9 @@ func euclideousPartGap(_ start: EuclideousDueScan, walk w: EuclideousNotesWalk, 
         guard scan.chains.hasMelodyRestarts else { return 0 }
         return euclideousLaneChainPhase(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, tick: t, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats, hostBeat: hb).originTickM
     }
-    var cycleHits = 0
-    if rule.part == .drum || rule.part == .kit { for s in 0..<max(1, scan.cycleLen) where scan.buf[euclidReadIndex(s, n: scan.n, dir: scan.dir)] { cycleHits += 1 } }
-    func picked(_ t: Int64) -> (picked: Bool, isRest: Bool) {
-        let k = rule.swap
-        let p = euclideousSwapSourcePicked(sourceTick: t, count: k.count, first: k.first, mid: k.mid, last: k.last, missInner: k.missInner, missOuter: k.missOuter, mask: k.mask, of: k.of,
-                                           buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, cycleHits: cycleHits, sub: scan.sub, chains: scan.chains)
-        return (p.picked, p.isRest)
-    }
+    let drumLane: EuclideousDrumDueLane? = rule.part == .drum || rule.part == .kit
+        ? EuclideousDrumDueLane(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats,
+                                swapOn: rule.swapOn, swapLayer: rule.swapLayer, swapDelay: rule.swapDelay, swap: rule.swap) : nil
     let needsWalk = rule.tie || rule.part == .stack && (rule.when != 0b11 || rule.firstOn)
     let origin0 = rule.tie || rule.holdHits > 0 || rule.holdSteps > 0 ? melodyOrigin(tick0, hitBeat) : 0
     func passOf(_ t: Int64, _ i: EuclideousLaneTickInfo) -> EuclideousPassStart { EuclideousPassStart(tick: t, localT: i.localT, raw: i.raw) }
@@ -16282,17 +16280,7 @@ func euclideousPartGap(_ start: EuclideousDueScan, walk w: EuclideousNotesWalk, 
             if chosen { passUsed = true }
         case .drum, .kit:
             if st.inFill { due = st.isHit; break }        // a drum fill's pool decides DRUM or KIT per slot: the fill's own hits
-            let src = st.tick - Int64(rule.swapDelay)
-            var target = false
-            if rule.swapOn {
-                let ph = euclideousLaneChainPhase(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, tick: st.tick, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats, hostBeat: st.hitBeat)
-                target = src >= ph.originTickO && picked(src).picked
-            }
-            if rule.part == .kit { due = target || !rule.swapOn && st.isHit }
-            else {
-                due = st.isHit && !(rule.swapOn && !rule.swapLayer && target)
-                if due, rule.swapOn, !rule.swapLayer, rule.swapDelay > 0 { let own = picked(st.tick); if own.picked && !own.isRest { due = false } }
-            }
+            if let drumLane { let d = euclideousDrumPartsDue(drumLane, tick: st.tick, isHit: st.isHit, hostBeat: st.hitBeat); due = rule.part == .kit ? d.kit : d.drum }
             if st.landStep, rule.landIsKit == (rule.part == .kit) { due = true }
         }
         if due { return (from - onset, max(0, st.onset - from), false) }
@@ -16608,4 +16596,136 @@ func outGridFrames(panel: CGSize, tabRow: Bool = true) -> OutGridFrames {
     let column = max(0, (size.width - OutGridFrames.leadW - 4 * OutGridFrames.gap) / 4)
     return OutGridFrames(origin: CGPoint(x: pad, y: pad + strip), size: size, columnW: column, buttonW: max(0, (column - OutGridFrames.pairGap) / 2),
                          rowH: max(0, (size.height - OutGridFrames.headerH - 4 * OutGridFrames.gap) / 4))
+}
+
+// MARK: - DRUM RATCH ON THE LANES (Docs/ferry-drum-ratch-lanes.md) §2 — counting and deciding (pure; the Router and every display call these, never a second derivation)
+
+/// What decides, on a DRUM lane's plain step, whether each part is due: the lane's pattern and the second drum's pick rule. A value; `buf` is the lane's own pattern buffer (shared, never copied).
+struct EuclideousDrumDueLane {
+    var buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, sub: Double, chains: EuclideousLaneRestartChains, legacySpanBeats: Double
+    var swapOn = false, swapLayer = false, swapDelay = 0, swap = EuclideousDrumPickShape()
+    var cycleHits = 0
+    init(buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, sub: Double, chains: EuclideousLaneRestartChains, legacySpanBeats: Double,
+         swapOn: Bool = false, swapLayer: Bool = false, swapDelay: Int = 0, swap: EuclideousDrumPickShape = EuclideousDrumPickShape()) {
+        self.buf = buf; self.n = n; self.dir = dir; self.cycleLen = cycleLen; self.sub = sub; self.chains = chains; self.legacySpanBeats = legacySpanBeats
+        self.swapOn = swapOn; self.swapLayer = swapLayer; self.swapDelay = swapDelay; self.swap = swap
+        for s in 0..<max(1, cycleLen) where buf[euclidReadIndex(s, n: n, dir: dir)] { cycleHits += 1 }
+    }
+    @inline(__always) func phase(_ tick: Int64, hostBeat: Double?) -> EuclideousLaneChainPhase {
+        euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: legacySpanBeats, hostBeat: hostBeat)
+    }
+}
+/// GATE ABS | REL §2.3's rule for a DRUM lane's two parts on a plain step, lifted out of `euclideousPartGap` so the lane ratchets count by the very same rule (§2.1): the DRUM is due on a lane hit unless a SWAP target or a
+/// delayed SWAP's source takes it; the KIT is due where the second drum's pick lands (`tick − DELAY` picked, no RHYTHM restart since), or on every lane hit while there is no second drum. CHANCE, mutes, solo, PLAY and OFF are never asked.
+func euclideousDrumPartsDue(_ l: EuclideousDrumDueLane, tick: Int64, isHit: Bool, hostBeat: Double?) -> (drum: Bool, kit: Bool) {
+    func picked(_ t: Int64) -> EuclideousSwapSource {
+        let k = l.swap
+        return euclideousSwapSourcePicked(sourceTick: t, count: k.count, first: k.first, mid: k.mid, last: k.last, missInner: k.missInner, missOuter: k.missOuter, mask: k.mask, of: k.of,
+                                          buf: l.buf, n: l.n, dir: l.dir, cycleLen: l.cycleLen, cycleHits: l.cycleHits, sub: l.sub, chains: l.chains)
+    }
+    let src = tick - Int64(l.swapDelay)
+    var target = false
+    if l.swapOn { target = src >= l.phase(tick, hostBeat: hostBeat).originTickO && picked(src).picked }
+    let kit = target || !l.swapOn && isHit
+    var drum = isHit && !(l.swapOn && !l.swapLayer && target)
+    if drum, l.swapOn, !l.swapLayer, l.swapDelay > 0 { let own = picked(tick); if own.picked && !own.isRest { drum = false } }
+    return (drum, kit)
+}
+
+/// §2.4 the lane ratchets' own two salts ("LANERTCH", "LANERRNG"): no other roll uses them, so a lane's part never rolls as an output does.
+let laneRatchetSalt: UInt64 = 0x4C41_4E45_5254_4348
+let laneRatchetRangeSalt: UInt64 = 0x4C41_4E45_5252_4E47
+/// §2.4 the output ratchet's decision, seeded by lane and part (`slot` = lane·2 + part) and the part's own count `v`. Replay-exact.
+func laneRatchetDecide(_ cfg: EmitterRatchetCfg, slot: Int, v: Int64) -> EmitterRatchetDecision {
+    ratchetDecide(cfg, key: slot, v: v, salt: laneRatchetSalt, rangeSalt: laneRatchetRangeSalt)
+}
+/// §2.5 / §3.3 how many times a ratcheted hit strikes, after AUTO and the 10 ms cap, exactly as the output ratchet lays them out; under 2 the hit plays once (0).
+func laneRatchetStrikeCount(_ cfg: EmitterRatchetCfg, _ d: EmitterRatchetDecision, stepBeats: Double, tempo: Double) -> Int {
+    guard d.ratchets else { return 0 }
+    let len = emitterStrikeResolveLength(cfg.length, stepBeats: stepBeats, tempo: tempo, maxCount: cfg.maxCount)
+    let n = emitterStrikeCappedCount(n: d.strikes, length: len, bend: cfg.bend, stepBeats: stepBeats, tempo: tempo)
+    return n >= 2 ? n : 0
+}
+
+/// §2.1–§2.3 the eight parts' counts (slot = lane·2 + part). A part's count is the number of its due steps, on the lane's plain ×1 steps, since its origin — so it is the same whether or not a hit sounds (§2.2), and a FILL
+/// region's own slots never move it (§3.5): the steps the region covered are judged when the lane comes back to a plain step. Fixed-size value storage; the Router owns one, the displays run a copy forward.
+/// The count returns to 0 at the part's HIT-walk origin (a RHYTHM restart for the drum, a KIT restart for the kit; ALL restarts and a scene's start point move both), at a RESTART block, and at `reset()`
+/// (transport edge, locate, loop, load), after which the first step judged is the origin of the count.
+struct LaneRatchetCounter: Equatable {
+    /// A lane left unjudged for longer than this many steps starts its counts again where it resumes (bounds the work a render window can be asked for).
+    static let catchUpLimit: Int64 = 2048
+    private(set) var count = SIMD8<Int64>(repeating: 0)
+    private(set) var next = SIMD8<Int64>(repeating: Int64.min)          // the next plain tick to judge; Int64.min = none judged since the reset
+    private var origin = SIMD8<Int64>(repeating: Int64.min)
+    private var restartKey = SIMD8<Int64>(repeating: Int64.min)
+    /// Byte i = slot i's pattern index at its most recent due step, 0xFF = none yet.
+    private(set) var indexPacked: UInt64 = ~0
+
+    mutating func reset() { self = LaneRatchetCounter() }
+    mutating func reset(lane: Int) { resetSlot(lane * 2); resetSlot(lane * 2 + 1) }
+    private mutating func resetSlot(_ i: Int) { count[i] = 0; next[i] = Int64.min; origin[i] = Int64.min; restartKey[i] = Int64.min; indexPacked |= UInt64(0xFF) << UInt64(8 * i) }
+    func currentIndex(_ slot: Int) -> Int? { let b = (indexPacked >> UInt64(8 * slot)) & 0xFF; return b == 0xFF ? nil : Int(b) }
+
+    /// Judge one plain tick for one part and return its count there, before the tick itself is counted. `origin` = the part's HIT-walk origin tick at that tick; `restartKey` = its RESTART block (`Int64.min` = FREE).
+    private mutating func judge(_ i: Int, tick: Int64, due: Bool, origin o: Int64, restartKey rk: Int64, steps: Int) -> Int64 {
+        if o != origin[i] { count[i] = 0; origin[i] = o }                                   // §2.3: the HIT walk's origin moved
+        if rk != Int64.min && rk != restartKey[i] { count[i] = 0; restartKey[i] = rk }      // RESTART as built: a new N-bar block
+        let v = count[i]
+        if due {
+            count[i] &+= 1
+            let n = Int64(max(1, steps)), shift = UInt64(8 * i)
+            indexPacked = (indexPacked & ~(UInt64(0xFF) << shift)) | (UInt64(truncatingIfNeeded: ((v % n) + n) % n) << shift)
+        }
+        next[i] = tick + 1
+        return v
+    }
+    /// Judge every plain tick of `lane` not yet judged, up to and including `tick`, and say what `tick` is for each part: due or not, and its count. `restartBars` = each part's RESTART (0 FREE).
+    /// `hostBeat(u)` = the host beat of plain tick u on a lane whose steps aren't `u × sub` (a FILL lane: origin + k × sub), nil otherwise.
+    mutating func advance(lane: Int, _ l: EuclideousDrumDueLane, to tick: Int64, restartBars: (drum: Int, kit: Int), steps: (drum: Int, kit: Int), beatsPerBar: Double,
+                          fillOriginBeat: Double? = nil, fillOriginTick: Int64 = 0) -> (drumDue: Bool, kitDue: Bool, drumCount: Int64, kitCount: Int64) {
+        let a = lane * 2, b = a + 1
+        var from = next[a]
+        if from == Int64.min || from > tick || tick - from > Self.catchUpLimit { reset(lane: lane); from = tick }
+        var out = (drumDue: false, kitDue: false, drumCount: Int64(0), kitCount: Int64(0))
+        let bar = max(1e-9, beatsPerBar)
+        var u = from
+        while u <= tick {
+            let hb: Double? = fillOriginBeat.map { $0 + Double(u - fillOriginTick) * l.sub }
+            let ph = l.phase(u, hostBeat: hb)
+            let due = euclideousDrumPartsDue(l, tick: u, isHit: ph.rawIsHit, hostBeat: hb)
+            let beat = hb ?? Double(u) * l.sub
+            func key(_ rb: Int) -> Int64 { rb > 0 ? Int64(((beat + 1e-9) / (Double(rb) * bar)).rounded(.down)) : Int64.min }
+            out = (due.drum, due.kit, judge(a, tick: u, due: due.drum, origin: ph.originTickO, restartKey: key(restartBars.drum), steps: steps.drum),
+                   judge(b, tick: u, due: due.kit, origin: ph.originTickM, restartKey: key(restartBars.kit), steps: steps.kit))
+            u += 1
+        }
+        return out
+    }
+}
+
+/// §4.9 what a lane's two ratchets will do on each plain tick from `from` to `through`: the strikes of each part's hit there (0 = not due, off, passed by the pattern or CHANCE, or struck once). It runs a COPY of the engine's
+/// counter forward with the engine's own functions, so it is what the engine then plays as long as nothing is changed and no reset comes. `counter` = the engine's counter as last read (or a fresh one when stopped: the
+/// count then starts at `from`, as play would).
+func laneRatchetForecast(counter: LaneRatchetCounter, lane: Int, _ l: EuclideousDrumDueLane, drum: EmitterRatchetCfg, kit: EmitterRatchetCfg, from: Int64, through: Int64, beatsPerBar: Double, tempo: Double,
+                         fillOriginBeat: Double? = nil, fillOriginTick: Int64 = 0) -> (drum: [UInt8], kit: [UInt8]) {
+    var c = counter
+    let n = Int(max(0, through - from + 1))
+    var d = [UInt8](repeating: 0, count: n), k = [UInt8](repeating: 0, count: n)
+    guard n > 0 else { return (d, k) }
+    var u = from
+    let started = c.next[lane * 2]
+    if started != Int64.min && started <= through && started > from { u = started }   // the ticks before the counter's place are already played: left at 0
+    while u <= through {
+        let r = c.advance(lane: lane, l, to: u, restartBars: (drum.restartBars, kit.restartBars), steps: (drum.steps, kit.steps), beatsPerBar: beatsPerBar, fillOriginBeat: fillOriginBeat, fillOriginTick: fillOriginTick)
+        let i = Int(u - from)
+        if r.drumDue { d[i] = UInt8(laneRatchetStrikeCount(drum, laneRatchetDecide(drum, slot: lane * 2, v: r.drumCount), stepBeats: l.sub, tempo: tempo)) }
+        if r.kitDue { k[i] = UInt8(laneRatchetStrikeCount(kit, laneRatchetDecide(kit, slot: lane * 2 + 1, v: r.kitCount), stepBeats: l.sub, tempo: tempo)) }
+        u += 1
+    }
+    return (d, k)
+}
+/// The displays' lane for `euclideousDrumPartsDue`, from the walk mirror's lane (as `euclideousDisplayPartGap` builds its rule). `kitLit` = the lane's kit has a lit drum (no second drum without one).
+func euclideousDrumDueLane(cfg c: EuclideousWalkLaneConfig, line: EuclidLine, kitLit: Bool) -> EuclideousDrumDueLane {
+    EuclideousDrumDueLane(buf: c.buf, n: c.n, dir: c.dir, cycleLen: euclidCycleLen(c.dir, n: c.n), sub: c.sub, chains: c.chains, legacySpanBeats: c.spanBeats,
+                          swapOn: line.swapOnResolved && kitLit, swapLayer: line.swapModeResolved == .layer, swapDelay: line.swapDelayResolved, swap: euclideousDrumPickShape(line))
 }

@@ -13,6 +13,7 @@ Read against the code before anything was changed: `Docs/drum-ratch-lanes-findin
 9. **LOCK does not hold the ratchets**, as it does not hold GATE.
 10. **A due hit inside a fill region still moves the count** (§3.5).
 11. The repo holds no `ferry-ratch-*` texts: "as built" is the source alone.
+12. **OFFSET turns the other way** (tests 3 and 6, §8). As built, for the output ratchets and the RHYTHM tab alike, step i plays what step i + OFFSET held: STEPS 8, HITS 1, OFFSET 7 is the pass's SECOND hit, and the LAST hit is OFFSET 1. The lane ratchets use the built pattern; the tests check "the last hit" with OFFSET 1. (Found at step 3, after the plan was approved: not yet confirmed by Paul.)
 
 ---
 

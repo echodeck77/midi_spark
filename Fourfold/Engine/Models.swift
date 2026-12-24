@@ -1098,6 +1098,10 @@ struct EuclidLine: Codable, Equatable, EuclideousFillOwnFields {
     var stackGateShortPct: Int? = nil
     var stackGateLongPct: Int? = nil
     var stackVelOff: Bool? = nil
+    // DRUM RATCH ON THE LANES (Docs/ferry-drum-ratch-lanes.md) §1.1: a DRUM lane's two ratchets, one for the drum and one for the kit, each the output ratchet's own type. Additive-Optional, saved; NOT lane-lock (as GATE).
+    // nil = off at the defaults, and nil writes no key: only an edit on the RATCH tab stores a value (THE RULE: an old document saves as it was). Stored but unread in a MELODIC session (§1.3). Baked into `LaneRatchetSnap`.
+    var drumRatch: EmitterRatchet? = nil
+    var kitRatch: EmitterRatchet? = nil
     // DRUM POOL ferry (2026-12-05) §1.1: a DRUM lane's pool of 8 drums + which are lit. Additive-Optional, saved; NOT lane-lock.
     // Read at EMIT (baked into EuclideousKitSnap, like swapNote). No migration (§0.2) — nil decodes to the §1.2 per-lane GM defaults.
     var drumPool: [UInt8]? = nil                       // §1.1 8 notes 0…127; nil ⇒ euclideousDrumPoolDefault(lane)
@@ -2239,6 +2243,8 @@ extension EuclidLine {
         stackGateShortPct = (try? c.decodeIfPresent(Int.self, forKey: .stackGateShortPct)).flatMap { $0 }
         stackGateLongPct = (try? c.decodeIfPresent(Int.self, forKey: .stackGateLongPct)).flatMap { $0 }
         stackVelOff = (try? c.decodeIfPresent(Bool.self, forKey: .stackVelOff)).flatMap { $0 }
+        drumRatch = (try? c.decodeIfPresent(EmitterRatchet.self, forKey: .drumRatch)).flatMap { $0 }   // DRUM RATCH §1.1: tolerant, no migration
+        kitRatch = (try? c.decodeIfPresent(EmitterRatchet.self, forKey: .kitRatch)).flatMap { $0 }
         // DRUM POOL ferry (2026-12-05) §1.1: tolerant decode, no migration (§0.2) — nil ⇒ the §1.2 per-lane GM defaults.
         drumPool = (try? c.decodeIfPresent([UInt8].self, forKey: .drumPool)).flatMap { $0 }
         drumPoolLit = (try? c.decodeIfPresent([Bool].self, forKey: .drumPoolLit)).flatMap { $0 }

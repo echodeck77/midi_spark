@@ -897,6 +897,9 @@ final class EffectiveParamsTests: XCTestCase {
         l.kitGateMode = .rel; l.kitGateShortMs = 31; l.kitGateLongMs = 2001; l.kitGateShortPct = 30; l.kitGateLongPct = 225; l.kitVelOff = true
         l.riffGateMode = .rel; l.riffGateShortMs = 32; l.riffGateLongMs = 2002; l.riffGateShortPct = 35; l.riffGateLongPct = 250; l.riffVelOff = true
         l.stackGateMode = .abs; l.stackGateShortMs = 33; l.stackGateLongMs = 2003; l.stackGateShortPct = 40; l.stackGateLongPct = 275; l.stackVelOff = true
+        // DRUM RATCH ON THE LANES §1.1: the lane's two ratchets
+        l.drumRatch = EmitterRatchet(on: true, steps: 7, hits: 2, offset: 3, chance: 75, strikes: 4); l.kitRatch = EmitterRatchet(on: false, steps: 5, hits: 1, offset: 4, chance: 50, strikes: 2)
+        l.kitRatch?.length = .auto; l.kitRatch?.bend = -30; l.kitRatch?.vel = .swell; l.kitRatch?.depth = 35; l.kitRatch?.perHit = true; l.kitRatch?.countsBits = 0b101
         // every OPTIONAL stored field is populated (so this test can't silently stop covering a newly added one)
         for child in Mirror(reflecting: l).children {
             let m = Mirror(reflecting: child.value)
