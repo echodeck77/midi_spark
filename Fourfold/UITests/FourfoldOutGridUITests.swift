@@ -108,6 +108,25 @@ final class FourfoldOutGridUITests: XCTestCase {
         }
     }
 
+    /// §5.2, §5.3 / §9.10 — FILL BREAK STUTTER stores cells painted on output B (beat 4 of every bar is silent). Its strip takes the bottom of B's tile and nobody else's: a tap there clears them in one undo step, and undo puts
+    /// them back. Higher up the tile is the output's mute, and a second tap brings the pattern back with it.
+    func testPaintedCellsCanBeSeenAndCleared() {
+        let app = open()
+        app.buttons["Presets"].firstMatch.tap(); need(app.buttons["FILL BREAK STUTTER, factory preset"].firstMatch, "the preset").tap(); Thread.sleep(forTimeInterval: 1.2)
+        shot("painted-1-as-stored")
+        func poke(_ o: Int, _ y: CGFloat) { let t = out(app, "out.output.\(o)"); app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: t.frame.midX, dy: t.frame.minY + t.frame.height * y)).tap(); Thread.sleep(forTimeInterval: 0.5) }
+        func muted(_ o: Int) -> Bool { out(app, "out.output.\(o)").value == "muted" }
+        /// Whether the bottom of a tile clears (it holds painted cells) or mutes, put back afterwards.
+        func clears(_ o: Int) -> Bool { let steps = undo(app); poke(o, 0.92); let c = !muted(o); XCTAssertEqual(undo(app), steps + 1, "one undo step"); tap(app, named(app, "Undo")); XCTAssertEqual(undo(app), steps); return c }
+        XCTAssertEqual((1...4).map(clears), [false, true, false, false], "only B holds painted cells, and undo restores what each tap did")
+        XCTAssertEqual((1...4).map(clears), [false, true, false, false])
+        // the mute above it covers the pattern and gives it back
+        poke(2, 0.2); XCTAssertTrue(muted(2)); shot("painted-2-b-muted"); poke(2, 0.2); XCTAssertFalse(muted(2)); XCTAssertTrue(clears(2), "the pattern came back with the output")
+        // cleared: its tile is a plain one again
+        poke(2, 0.92); XCTAssertFalse(muted(2)); XCTAssertFalse(clears(2)); shot("painted-3-cleared")
+        app.terminate()
+    }
+
     /// For the eye: the ferry's three boards and the muted looks, dark and light, in both orientations.
     func testPictures() throws {
         guard ProcessInfo.processInfo.environment["FF_OUT_SHOTS"].map({ !$0.isEmpty }) == true else { throw XCTSkip("TEST_RUNNER_FF_OUT_SHOTS not set") }

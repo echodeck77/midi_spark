@@ -4,7 +4,7 @@
 import SwiftUI
 
 /// What a finger can be on.
-enum OutGridTarget: Hashable { case button(part: Int, output: Int), tile(Int), header(Int) }
+enum OutGridTarget: Hashable { case button(part: Int, output: Int), tile(Int), cells(Int), header(Int) }
 
 struct OutGridView: View {
     let frames: OutGridFrames
@@ -13,8 +13,11 @@ struct OutGridView: View {
     let accents: [Color]
     /// The page is on screen and playing, or the last light is still going out.
     let isLive: Bool
+    /// The painted cell an output's mute is on at a moment; nil while the transport is stopped.
+    let cellAt: (_ output: Int, _ at: Date) -> Int?
     let onRoute: (_ lane: Int, _ second: Bool, _ output: Int) -> Void
     let onOutput: (Int) -> Void
+    let onClear: (Int) -> Void
     let onLane: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pressed: Set<OutGridTarget> = []
@@ -22,12 +25,12 @@ struct OutGridView: View {
     private static let bleed: CGFloat = 8
 
     var body: some View {
-        let f = frames, s = state, live = live, accents = accents, isLive = isLive, pressed = pressed
+        let f = frames, s = state, live = live, accents = accents, isLive = isLive, pressed = pressed, cellAt = cellAt
         ZStack(alignment: .topLeading) {
             TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !isLive)) { tl in
                 Canvas { ctx, _ in
                     var c = ctx; c.translateBy(x: Self.bleed, y: Self.bleed)
-                    OutGridPainter(f: f, s: s, m: live.model, accents: accents, t: tl.date.timeIntervalSinceReferenceDate, lit: isLive, pressed: pressed).draw(c)
+                    OutGridPainter(f: f, s: s, m: live.model, accents: accents, t: tl.date.timeIntervalSinceReferenceDate, lit: isLive, pressed: pressed, cells: (0..<4).map { s.painted(output: $0) ? cellAt($0, tl.date) : nil }).draw(c)
                 }
             }
             .frame(width: f.size.width + 2 * Self.bleed, height: f.size.height + 2 * Self.bleed)
@@ -39,7 +42,9 @@ struct OutGridView: View {
                 spoken(OutGridAX.header(lane), OutGridAX.muted(s.laneMuted[lane]), "out.lane.\(lane + 1)", f.header(lane: lane)) { onLane(lane) }
             }
             ForEach(0..<4, id: \.self) { o in
-                touch(.tile(o), f.tile(output: o)) { onOutput(o) }
+                let tile = f.tile(output: o), clear = s.painted(output: o) ? f.clearZone(output: o).height : 0
+                touch(.tile(o), CGRect(x: tile.minX, y: tile.minY, width: tile.width, height: tile.height - clear)) { onOutput(o) }
+                if clear > 0 { touch(.cells(o), f.clearZone(output: o)) { onClear(o) } }   // §5.3
                 spoken(OutGridAX.tile(o), OutGridAX.muted(s.mutes[o].isFullyMuted), "out.output.\(o + 1)", f.tile(output: o)) { onOutput(o) }
                 ForEach(0..<8, id: \.self) { p in
                     touch(.button(part: p, output: o), f.button(output: o, lane: p / 2, second: p % 2 == 1)) { onRoute(p / 2, p % 2 == 1, o) }
@@ -83,7 +88,7 @@ private struct OutGridTouch: View {
 /// One frame of the grid. No two keys touch, so each layer of all of them is one fill.
 private struct OutGridPainter {
     typealias S = OutGridStyle
-    let f: OutGridFrames, s: OutGridState, m: OutGridModel, accents: [Color], t: Double, lit: Bool, pressed: Set<OutGridTarget>
+    let f: OutGridFrames, s: OutGridState, m: OutGridModel, accents: [Color], t: Double, lit: Bool, pressed: Set<OutGridTarget>, cells: [Int?]
 
     private struct Key {
         let k: Int, part: Int, output: Int, b: CGRect, kind: OutButtonKind, look: OutButtonLook, light: Double, notes: [OutGridNote]
@@ -111,12 +116,15 @@ private struct OutGridPainter {
         if !dimmed.isEmpty { ctx.drawLayer { l in l.opacity = EuclideousLaneDimStyle.opacity; paint(dimmed, l) } }
     }
 
-    // MARK: §1.4, §3.5 — an output's tile
+    // MARK: §1.4, §3.5, §5.2 — an output's tile
     private func tile(_ o: Int, _ ctx: GraphicsContext) {
         ctx.fill(Path(roundedRect: f.tile(output: o), cornerRadius: S.tileRadius), with: .color(EuclideousMutePalette.tileBG))
         let now = lit ? m.token(output: o, at: t) : (light: 0, lane: -1)
         let look = euclideousEmitterTokenEmitterState(muted: s.mutes[o].isFullyMuted, activity: now.light, anyRouted: s.used(output: o))
-        drawEuclideousEmitterToken(ctx, rect: f.token(output: o, painted: false), size: .d28, letter: euclideousJackLetters[o], paint: euclideousEmitterTokenPaint(look, size: .d28), lane: now.lane < 0 ? .clear : accents[now.lane % accents.count])
+        let painted = s.painted(output: o)
+        drawEuclideousEmitterToken(ctx, rect: f.token(output: o, painted: painted), size: .d28, letter: euclideousJackLetters[o], paint: euclideousEmitterTokenPaint(look, size: .d28), lane: now.lane < 0 ? .clear : accents[now.lane % accents.count])
+        guard painted else { return }
+        for i in 0..<16 { ctx.fill(Path(f.segment(i, output: o)), with: .color(Color(tone: i == cells[o] ? S.cellNow : s.mutes[o].sounds(i) ? S.cellSounds : S.cellMuted))) }
     }
 
     // MARK: §2, §3 — the keys
