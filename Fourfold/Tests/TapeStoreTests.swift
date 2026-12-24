@@ -252,6 +252,47 @@ final class TapeStoreTests: XCTestCase {
         XCTAssertGreaterThan(tape.storeErrors, 0)
         XCTAssertEqual(tape.events(from: 0, to: Int.max).count, 2000, "what was on disk is still read from there; what came after stays in memory")
     }
+    func testADiskThatWasFullForAWhileGetsEverythingItMissed() {               // review 2026-12-24, 3: one failed write ended the file for good, and from there on the tape only grew in memory
+        let s = TapeStore(url: url(), chunkEvents: 32)!, tape = SessionTape(chunkEvents: 32, poolSize: 8); s.retrySeconds = 0
+        tape.residentChunks = 2; tape.attach(store: s)
+        fill(tape, notes: 1000); let small = tape.residentBytes
+        var was = rlimit(); getrlimit(RLIMIT_FSIZE, &was)
+        let old = signal(SIGXFSZ, SIG_IGN); var full = was; full.rlim_cur = 64
+        setrlimit(RLIMIT_FSIZE, &full)
+        fill(tape, notes: 1000); tape.flushNow(); XCTAssertGreaterThan(tape.residentBytes, small * 2, "nowhere to put it")
+        setrlimit(RLIMIT_FSIZE, &was); signal(SIGXFSZ, old)                // room again
+        fill(tape, notes: 1000); tape.flushNow()
+        XCTAssertEqual(tape.sealedCount - tape.evictedCount, 2, "back inside its budget"); XCTAssertEqual(tape.events(from: 0, to: Int.max).count, 3000)
+        let all: Set<TapeEvent.Kind> = [.note, .control, .tempo, .pass, .segment], again = SessionTape(chunkEvents: 32, poolSize: 8)
+        XCTAssertEqual(again.attach(store: TapeStore(url: url(), chunkEvents: 32)!), tape.eventCount, "and a relaunch brings back all of it…"); XCTAssertEqual(again.events(from: 0, to: Int.max, kinds: all), tape.events(from: 0, to: Int.max, kinds: all), "…in its order")
+    }
+    func testATailIsNotWrittenPastAChunkTheFileDoesNotHave() {                 // …and killed before there was room: what comes back has no hole in it
+        let s = TapeStore(url: url(), chunkEvents: 32)!, tape = SessionTape(chunkEvents: 32, poolSize: 8), music = block(1, count: 1000); s.retrySeconds = 0; tape.attach(store: s)
+        func add(_ r: Range<Int>) { for e in music[r] { tape.writer.append(e) }; tape.flushNow() }
+        add(0..<100); var was = rlimit(); getrlimit(RLIMIT_FSIZE, &was); let old = signal(SIGXFSZ, SIG_IGN); var full = was; full.rlim_cur = rlim_t(s.tailOffset + 100)
+        setrlimit(RLIMIT_FSIZE, &full); add(100..<133); add(133..<166); setrlimit(RLIMIT_FSIZE, &was); signal(SIGXFSZ, old)       // room for a tail of a few records, not for a whole chunk
+        let back = loadAll(TapeStore(url: url(), chunkEvents: 32)!).flatMap { $0 }; XCTAssertEqual(back, Array(music.prefix(96))); XCTAssertEqual(tape.eventCount, 166)
+    }
+    func testEveryRelaunchKeepsWhatTheLastOneAdded() {                         // review 2026-12-24, 10: a second relaunch was never tried
+        let kinds: Set<TapeEvent.Kind> = [.note, .control, .tempo, .pass, .segment], bps = 120.0 / 60 / 48_000; var all: [TapeEvent] = []
+        for run in 0..<5 {
+            let t = SessionTape(chunkEvents: 64, poolSize: 8); t.attach(store: TapeStore(url: url(), chunkEvents: 64)!)
+            XCTAssertEqual(t.events(from: 0, to: Int.max, kinds: kinds), all, "launch \(run + 1)"); XCTAssertEqual(t.eventCount, all.count)
+            let rec = TapeRecorder(writer: t.writer); rec.setOrigin(tick: t.endTick())
+            for w in 0..<(150 + 37 * run) { let b = Double(w) * 512 * bps; rec.window(playing: true, beatPos: b, windowBeats: 512 * bps, tempo: 120, cycleBeats: 4, sampleStart: Int64((b / bps).rounded()), beatsPerSample: bps); rec.record(sampleTime: Int64((b / bps).rounded()), cable: 1, w % 2 == 0 ? 0x90 : 0x80, 60, w % 2 == 0 ? 90 : 0, lane: 0); if w % 20 == 0 { t.drain() } }
+            t.flushNow(); all = t.events(from: 0, to: Int.max, kinds: kinds)
+        }
+        XCTAssertGreaterThan(all.count, 1000)
+    }
+    func testEightHoursOfMovingControllersStaySmall() {                        // review 2026-12-24, 4: every CC slot moving on every beat. The index is outside the 8 MiB the chunks are held to
+        let t = SessionTape(); t.attach(store: TapeStore(url: url(), chunkEvents: t.chunkEvents)!)
+        for beat in 0..<57_600 {
+            for slot in 0..<16 { for cable in [1 + slot / 4, 0] { t.writer.append(TapeEvent.message(tick: UInt32(beat * 960), status: 0xB0 | UInt8(slot / 4), d1: UInt8(20 + slot), d2: UInt8((beat * 7 + slot) % 128), cable: cable, lane: nil)!) } }
+            if beat % 200 == 0 { t.drain() }
+        }
+        t.drain(); XCTAssertEqual(t.droppedEvents, 0)
+        XCTAssertLessThan(t.controllers.values.reduce(0) { $0 + $1.count * 8 }, 256 * 1024, "bytes"); XCTAssertEqual(t.controllers.count, 32)
+    }
     func testFourSimulatedHoursStayInsideTheMemoryCeiling() {
         // 4 h at 120 BPM = 28 800 beats, ~150 records a beat (the audit's mean), a whole pass every 16 beats. The 8 MiB budget plus the pool is what may be resident; the rest lives in the file.
         let tape = SessionTape()

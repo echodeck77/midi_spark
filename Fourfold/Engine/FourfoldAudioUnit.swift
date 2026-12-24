@@ -171,7 +171,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
         return content
     }
     /// What is in a window, for the rolls alone.
-    func reelContent(start: Double, span: Double) -> ReelLoopContent { kernel.tape.loopContent(from: reelTicks(start), to: reelTicks(start + span)) }
+    func reelContent(start: Double, span: Double) -> ReelLoopContent { kernel.tape.loopContent(from: reelTicks(start), to: reelTicks(start + span), until: reelSessionEnd(start, barBeats: reelBar(kernelDiagnostics()))) }
+    /// §2.7: where the session that beat `start` lies in gives way to the next. A window of an earlier one can hang over it.
+    private func reelSessionEnd(_ start: Double, barBeats: Double) -> Int { kernel.tape.sessionEnd(holding: reelTicks(start), bar: max(1, reelTicks(barBeats))) }
     /// §6: the notes just before and just after the loop, up to `reach` beats off, inside its session.
     func reelAround(start: Double, span: Double, reach: Double, session s: ReelSession, barBeats: Double) -> [ReelNote] {
         kernel.tape.notesAround(from: reelTicks(start), to: reelTicks(start + span), reach: reelTicks(reach), first: reelTicks(Double(s.firstBar) * barBeats), last: reelTicks(Double(s.firstBar + s.bars) * barBeats))
@@ -189,7 +191,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     /// §5: the MIDI files for a loop.
     func reelLoopFiles(start: Double, span: Double, barBeats: Double, choice: ReelExportChoice) -> [(label: String, data: Data)] {
-        kernel.tape.loopFiles(from: reelTicks(start), to: reelTicks(start + span), barBeats: barBeats, choice: choice)
+        kernel.tape.loopFiles(from: reelTicks(start), to: reelTicks(start + span), until: reelSessionEnd(start, barBeats: barBeats), barBeats: barBeats, choice: choice)
     }
     func reelKeeps() -> [ReelKeep] { document.reelKeepsResolved }                                       // REEL PHASE 4: the session's keeps (read)
     func reelSetKeeps(_ keeps: [ReelKeep]) { editDocument { $0.reelKeeps = keeps.isEmpty ? nil : keeps } }   // write + persist with the session (keeps are not render data, so no republish of sound is needed)
@@ -1602,10 +1604,13 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// Any NEW write the page makes without the user must go through here too, or opening the page alone releases the hold (Scripts/fourfold-harness/unreadable-test.sh catches it).
     func stabiliseDocument(_ work: () -> Void) {
         guard let hold = unreadableHold else { work(); return }
-        let before = encodeDocument
+        let before = encodeDocument, held = hostSaveHeld
+        hostSaveHeld = true                     // the host gets the document and the hold that goes with it at once: a save between the two would find a changed document and write it over the session that is being kept
         work()
         unreadableHold = hold.settled(from: before, to: encodeDocument)
+        hostSaveHeld = held; hostSaveChanged()
     }
+    private var hostSaveHeld = false
     /// The page's 4 Hz poll takes the notice once and shows it.
     func takeUnreadableNotice() -> UnreadableStateNotice? {
         defer { unreadableNotice = nil }
@@ -1618,7 +1623,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// it after every change of anything the getter encodes (`document`, the five pending BUILD fields, the unreadable hold — each one's `didSet`), and
     /// the getter never waits on main (the 2026-10-11 deadlock rule). Seeded in `init` (property observers do not run there).
     private let hostSave: FourfoldLocked<(doc: PluginState, hold: UnreadableStateHold?)>
-    private func hostSaveChanged() { hostSave.set((encodeDocument, unreadableHold)) }
+    private func hostSaveChanged() { if !hostSaveHeld { hostSave.set((encodeDocument, unreadableHold)) } }
 
     public override var fullState: [String: Any]? {
         get {

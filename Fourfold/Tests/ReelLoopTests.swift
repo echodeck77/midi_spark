@@ -424,14 +424,34 @@ final class ReelLoopTests: XCTestCase {
         r.sitting = 1040; let there = ReelSession(firstBar: 0, bars: 252)       // …but one it was left on after that (a keep's) is where it goes back to
         let m = reopened(r, &e, holding: { XCTAssertEqual($0, 796); return there }); XCTAssertEqual(m.loop.startBar, 199); XCTAssertEqual(m.session, there)
     }
+    func testAWindowOfASessionLaterOnTheTapeComesBackToItsOwnBars() {           // review 2026-12-24, 10: every reopening had been tried on a session at the tape's bar 1
+        var m = ReelPageModel(tape: 7), e = Engine(first: 100); e.play(200); _ = poll(&m, &e); e.play(8); _ = poll(&m, &e); _ = m.nudge(20); _ = m.halve()
+        let r = m.remembered(ReelExportChoice()); XCTAssertEqual(r.start, 480, "a place on the tape"); XCTAssertEqual(r.sitting, 400)
+        for later in [0.0, 90] { let again = reopened(r, &e, after: later); XCTAssertEqual(again.loop, ReelLoop(startBar: 20, bars: 4)); XCTAssertEqual(again.session.firstBar, 100) }
+        // left on a keep's session: what is remembered is where the NEWEST began, so it comes back there, and only until something newer is begun
+        let old = ReelSession(firstBar: 40, bars: 30); _ = m.load(startBeat: 200, endBeat: 216, session: old); let k = m.remembered(ReelExportChoice()); XCTAssertEqual(k.start, 200); XCTAssertEqual(k.sitting, 400)
+        let back = reopened(k, &e, holding: { $0 == 200 ? old : ReelSession(firstBar: 100, bars: 60) }); XCTAssertEqual(back.loop, ReelLoop(startBar: 10, bars: 4)); XCTAssertEqual(back.session, old)
+        var next = Engine(first: 200); next.play(80); XCTAssertEqual(reopened(k, &next, holding: { _ in old }).loop.startBar, 0)
+    }
+    func testANewTimeSignatureAfterReopeningIsNotAReopening() {                 // what was remembered is used once: after that the page picks its loop as it always has
+        var (r, e) = left(at: 199, bars: 16); r.bars = 16; var m = reopened(r, &e); XCTAssertEqual(m.loop.startBar, 199)
+        e.s.barBeats = 3; e.s.session = ReelSession(firstBar: 0, bars: 400); XCTAssertEqual(m.poll(e.s, defaultBars: { 11 }), .show); XCTAssertEqual(m.loop, ReelLoop(startBar: 0, bars: 11))
+    }
     func testBarsThatAreGoneGiveWayToTheNearestThatAreNot() {                   // §1.4. No tape in use loses any today
         XCTAssertEqual(reelReopened(startBar: 199, bars: 8, recorded: 150), ReelLoop(startBar: 142, bars: 8)); XCTAssertEqual(reelReopened(startBar: 199, bars: 8, recorded: 5), ReelLoop(startBar: 1, bars: 4))
         XCTAssertEqual(reelReopened(startBar: 148, bars: 8, recorded: 150), ReelLoop(startBar: 148, bars: 8), "a window that hangs over the end was left that way"); XCTAssertEqual(reelReopened(startBar: 4, bars: 999, recorded: 0), ReelLoop(startBar: 0, bars: 1)); XCTAssertEqual(reelReopened(startBar: -3, bars: 0, recorded: 9), ReelLoop(startBar: 0, bars: 1))
         let (r, _) = left(at: 199); var e = Engine(); e.play(80); XCTAssertEqual(reopened(r, &e).loop, ReelLoop(startBar: 13, bars: 8), "20 bars and the one it is counted in over"); e.stop(); XCTAssertEqual(reopened(r, &e).loop, ReelLoop(startBar: 12, bars: 8))
     }
+    func testAShortSessionReopensOnTheWindowItWasLeftOn() {                     // review 2026-12-24, 2: six bars recorded, a page on bars 1 to 4, and it came back on 1 to 8
+        for (played, bars) in [(24.0, 4), (22, 4), (10, 2)] {
+            var m = ReelPageModel(tape: 7), e = Engine(); e.play(played); e.stop(); _ = poll(&m, &e); XCTAssertEqual(m.loop, ReelLoop(startBar: 0, bars: bars), "\(played) beats")
+            for _ in 0..<3 { m = reopened(m.remembered(ReelExportChoice()), &e); XCTAssertEqual(m.loop, ReelLoop(startBar: 0, bars: bars), "\(played) beats, reopened") }
+            _ = m.nudge(1); m = reopened(m.remembered(ReelExportChoice()), &e); XCTAssertEqual(m.loop, ReelLoop(startBar: 1, bars: bars)); e.play(400); XCTAssertEqual(reopened(m.remembered(ReelExportChoice()), &e).loop, ReelLoop(startBar: 1, bars: bars), "and played on since")
+        }
+    }
     func testTheLengthChosenIsRememberedThroughATapeTooShortForIt() {
-        var (r, _) = left(at: 0, bars: 16); var e = Engine(); e.play(9); let short = reopened(r, &e, tape: 8); XCTAssertEqual(short.loop.bars, 4); r = short.remembered(ReelExportChoice()); XCTAssertEqual(r.bars, 16)
-        e.play(200); XCTAssertEqual(reopened(r, &e, tape: 8).loop.bars, 16); var cut = short; _ = cut.halve(); XCTAssertEqual(cut.remembered(ReelExportChoice()).bars, 2, "until another is chosen")
+        var (r, _) = left(at: 0, bars: 16); var e = Engine(); e.play(9); let short = reopened(r, &e, tape: 8); XCTAssertEqual(short.loop.bars, 4); r = short.remembered(ReelExportChoice())
+        XCTAssertEqual(reopened(r, &e, after: 200, tape: 8).loop.bars, 4, "on this tape: the window that was left"); XCTAssertEqual(reopened(r, &e, tape: 9).loop.bars, 16, "on another: the length that was chosen"); var cut = short; _ = cut.halve(); XCTAssertEqual(reopened(cut.remembered(ReelExportChoice()), &e, tape: 9).loop.bars, 2, "until another is")
         var w = ReelPageModel(left: r, tape: 9); XCTAssertNil(w.poll(ReelEngineState(playing: true), defaultBars: { 8 })); XCTAssertEqual(w.waitsFor, 8); XCTAssertEqual(w.remembered(ReelExportChoice()).start, r.start, "nor does an empty tape forget anything")
     }
     func testNothingRememberedOpensAsItAlwaysHas() {                            // §1.5

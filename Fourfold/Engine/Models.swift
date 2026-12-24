@@ -5065,7 +5065,7 @@ struct PluginState: Codable, Equatable {
     // REEL redesign Phase 4 (2026-11-16): KEEPS — named tape ranges the user marked to export, stored WITH the session.
     // Not render data (the engine never reads them), so they are not threaded into the snapshot and never move the golden.
     var reelKeeps: [ReelKeep]? = nil
-    var reelKeepsResolved: [ReelKeep] { reelKeeps ?? [] }
+    var reelKeepsResolved: [ReelKeep] { (reelKeeps ?? []).filter { $0.isSound } }
     // REEL PAGE §1 (2026-12-24): how the reel page was left (its window, LOOP | FOLLOW, the export toggles). View state: read by nothing that sounds, in no preset (`PresetStore.save`), no scene and no undo step. nil = nothing remembered.
     var reelView: ReelRemembered? = nil
     // KEY + SCALE: a page-level root+type pair, reusing the existing `ScaleType` enum purely as storage —

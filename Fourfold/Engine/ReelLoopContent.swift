@@ -25,7 +25,7 @@ enum ReelLoopRules {
     static let heldTicks = SessionTape.ppq / 4          // §3: more than a 1/16 left of a note that was already sounding ⇒ strike it at the loop's start; less is a swung or legato note's overhang, and is dropped
     static let lookBackTicks = 128 * SessionTape.ppq    // …and how far back such a note is looked for: 32 bars of 4/4
     static let earlyTicks = SessionTape.ppq / 2         // a note-on the tape marks EARLY this close before a bar line belongs to that bar (the recorder marks none further off)
-    static let tempoTicks = SessionTape.ppq / 8         // the tempo of a loop is read this far into it: a change ON its first bar line is filed a render window late
+    static let tempoTicks = SessionTape.ppq / 8         // the tempo of a loop is read this long after its first note: a change ON a bar line is filed a render window late
     static let followTicks = 128 * SessionTape.ppq      // §1.7 FOLLOW: how much is handed over beyond the window. It is asked for afresh at every page turn, so this is how long the main thread may take over one: 25 s at 300 BPM
     static let leadTicks = 4 * SessionTape.ppq          // …and how much before it: the page can turn a moment before the player is there, and what it has left of the last one must not be lost
 }
@@ -41,10 +41,10 @@ struct ReelFollowContent: Equatable {
 /// The walk that turns records into notes, as a value: `loopContent` runs it over the stretch before the loop (what is still sounding, where the controllers stand) and on through the loop.
 struct ReelScan {
     struct Open { var tick: Int, order: Int, late = 0; var vel: UInt8; var early = false; var lane: Int? }  // `late`: how far an early hit was moved on, to sit on its bar line
-    struct Built { var key: Int, on: Int, off: Int, order: Int; var vel: UInt8; var early = false; var lane: Int? }
+    struct Built { var key: Int, on: Int, off: Int, order: Int; var vel: UInt8; var early = false; var lane: Int?; var struck: Int }      // `struck`: where on the tape, before it was moved or cut to the loop's start
     let lo: Int                                                                             // the loop's start
     private(set) var built: [Built] = []
-    private(set) var standing: [Int: UInt8] = [:]                                           // controllers: their values when the loop starts…
+    private(set) var standing: [Int: UInt8]                                                 // controllers: their values when the loop starts…
     private(set) var setAtStart = Set<Int>()                                                // …and those it sets on its very first tick
     private var open: [Int: Open] = [:]                                                     // by cable, channel and pitch
     private var newest: [Int: Int] = [:]                                                    // …the last note built on that key
@@ -52,9 +52,14 @@ struct ReelScan {
     private(set) var strays: [(key: Int, tick: Int)] = []                                   // where a note ends whose note-on lies further back than was read (kept only if `keepsStrays`: FOLLOW has struck those notes, a loop has not)
     private let keepsStrays: Bool
     private var met = Set<Int>()
-    private var seen = 0, stopped = false
+    private(set) var seen = 0                                                               // the last record there was
+    private var stopped = false
+    private var stops: [Int] = []                                                           // where the transport stopped, not merely jumped
 
-    init(lo: Int, keepsStrays: Bool = false) { self.lo = lo; self.keepsStrays = keepsStrays }
+    /// `standing`: the controllers as they stood where the reading begins.
+    init(lo: Int, standing: [Int: UInt8] = [:], keepsStrays: Bool = false) { self.lo = lo; self.standing = standing; self.keepsStrays = keepsStrays }
+    /// A downbeat sent early that a stop cut off before its bar line, `line`, came: that bar never began, and what lies there now is another run's.
+    func cutOff(_ n: Built, before line: Int) -> Bool { n.early && n.struck < line && stops.contains { $0 >= n.struck && $0 <= line } }
 
     private mutating func close(_ key: Int, at tick: Int) {
         guard let o = open.removeValue(forKey: key) else { return }                         // a note-off whose note-on is not here
@@ -62,7 +67,7 @@ struct ReelScan {
         if o.tick < lo, end - lo <= ReelLoopRules.heldTicks { return }                      // over before the loop starts, or as good as
         let on = max(lo, o.tick)
         newest[key] = built.count
-        built.append(Built(key: key, on: on, off: max(on + 1, end), order: o.tick < lo ? 0 : o.order, vel: o.vel, early: o.early, lane: o.lane))
+        built.append(Built(key: key, on: on, off: max(on + 1, end), order: o.tick < lo ? 0 : o.order, vel: o.vel, early: o.early, lane: o.lane, struck: o.tick - o.late))
     }
     mutating func closeAll(at tick: Int) { for key in open.keys.sorted() { close(key, at: tick) } }
 
@@ -73,11 +78,12 @@ struct ReelScan {
         defer { seen = max(seen, t) }
         switch e.kind {
         case .segment:                                                                      // a stop ends every note, filed or not; so does a run that begins with no stop before it (the app was killed while playing)
-            if e.isSegmentStart { if !stopped { closeAll(at: seen) } } else if !e.ringsOn { closeAll(at: t) }
+            if e.isSegmentStart { if !stopped { closeAll(at: seen); stops.append(seen) } } else if !e.ringsOn { closeAll(at: t); stops.append(t) }
             stopped = !e.isSegmentStart
+            if e.opensSession { standing = [:] }                                            // what an earlier sitting sent is not where this one's stand: its engine never knew of it
         case .control:
-            if t < lo { if !e.isPitchBend { standing[key] = e.d2 }; return false }
-            if t == lo, !e.isPitchBend { setAtStart.insert(key) }
+            if t < lo { if e.isStanding { standing[key] = e.d2 }; return false }
+            if t == lo, e.isStanding { setAtStart.insert(key) }
             return true
         case .note:
             if keepsStrays, met.insert(key).inserted || !e.isOn, open[key] == nil { strays.append((key, t)) }      // (a key's first strike too: it may be a re-strike whose note-off is missing. Letting go of a key that is not down does nothing)
@@ -94,24 +100,30 @@ struct ReelScan {
 }
 
 extension SessionTape {
-    /// What is in [`lo`, `hi`) ticks.
-    func loopContent(from lo: Int, to hi: Int) -> ReelLoopContent {
+    /// Where the reading for a loop that starts at `lo` begins: as far back as held notes are looked for, and from there to where a stretch of the controller index does, for its controllers.
+    private func readsFrom(_ lo: Int) -> (notes: Int, controls: Int, stood: [Int: UInt8]) {
+        drain()
+        let notes = max(0, lo - ReelLoopRules.lookBackTicks), n = notes / SessionTape.stretchTicks
+        return (notes, n * SessionTape.stretchTicks, stood(atStretch: n))
+    }
+    /// What is in [`lo`, `hi`) ticks. `end`: where its session is over because another begins (`sessionEnd`); there is nothing of this one from there on.
+    func loopContent(from lo: Int, to hi: Int, until end: Int = .max) -> ReelLoopContent {
         guard hi > lo, lo >= 0 else { return ReelLoopContent() }
         struct Item { var tick: Int, rank: Int, order: Int; var ev: ReelLooper.Ev }         // at one tick: note-offs, then the controllers' standing values, then the rest as it was played
         var items: [Item] = []
         func beat(_ tick: Int) -> Double { Double(tick - lo) / Double(SessionTape.ppq) }
 
-        let kinds: Set<TapeEvent.Kind> = [.note, .control, .segment]
-        var scan = ReelScan(lo: lo)
-        for e in events(from: max(0, lo - ReelLoopRules.lookBackTicks), to: hi, kinds: kinds) where scan.take(e, hi: hi) {
+        let kinds: Set<TapeEvent.Kind> = [.note, .control, .segment], from = readsFrom(lo)
+        var scan = ReelScan(lo: lo, standing: from.stood)
+        for e in events(from: from.controls, to: min(hi, end), kinds: kinds) where (e.kind != .note || Int(e.tick) >= from.notes) && scan.take(e, hi: hi) {
             let w = e.wire
             items.append(Item(tick: Int(e.tick), rank: 2, order: scan.order, ev: ReelLooper.Ev(beat: beat(Int(e.tick)), cable: UInt8(e.cable), b0: w.status, b1: w.d1, b2: w.d2)))
         }
-        scan.closeAll(at: endTick())
+        scan.closeAll(at: hi >= end ? scan.seen : endTick())                                // (a session that is over was cut off at its last record, not where the next begins)
 
         var out = ReelLoopContent(span: Double(hi - lo) / Double(SessionTape.ppq))
         var voices = Set<Int>()                                                             // cable and channel of everything that sounds
-        for n in scan.built where n.off > n.on {
+        for n in scan.built where n.off > n.on && !scan.cutOff(n, before: lo) {
             let cable = n.key >> 11, channel = UInt8((n.key >> 7) & 0x0F), pitch = UInt8(n.key & 0x7F), off = min(n.off, hi)
             voices.insert(n.key >> 7)
             items.append(Item(tick: n.on, rank: 2, order: n.order, ev: ReelLooper.Ev(beat: beat(n.on), cable: UInt8(cable), b0: 0x90 | channel, b1: pitch, b2: n.vel, length: Float(beat(off) - beat(n.on)))))
@@ -121,22 +133,12 @@ extension SessionTape {
                 out.sounding[cable - 1] = true
             }
         }
-        for (key, value) in standing(at: lo, seen: scan.standing) where voices.contains(key >> 7) && !scan.setAtStart.contains(key) {
+        for (key, value) in scan.standing where voices.contains(key >> 7) && !scan.setAtStart.contains(key) {
             items.append(Item(tick: lo, rank: 1, order: key, ev: ReelLooper.Ev(beat: 0, cable: UInt8(key >> 11), b0: 0xB0 | UInt8((key >> 7) & 0x0F), b1: UInt8(key & 0x7F), b2: value)))
         }
         items.sort { ($0.tick, $0.rank, $0.order) < ($1.tick, $1.rank, $1.order) }
         out.events = items.map { $0.ev }
         return out
-    }
-    /// Every controller's value when `lo` comes: `seen` in the stretch before it, or set longer ago than that.
-    private func standing(at lo: Int, seen: [Int: UInt8]) -> [Int: UInt8] {
-        var standing = seen
-        for (key, changes) in controllers where standing[key] == nil {
-            var a = 0, b = changes.count
-            while a < b { let mid = (a + b) / 2; if Int(changes[mid].beat) < lo / SessionTape.ppq { a = mid + 1 } else { b = mid } }
-            if a > 0 { standing[key] = changes[a - 1].value }
-        }
-        return standing
     }
 
     /// §1.7 FOLLOW: the session [`first`, `last`) from the window at `page` on, for `reach` ticks, round its end if that goes past it. It is what a loop of the whole session would hold there, note for note: nothing is cut at a window's
@@ -156,7 +158,7 @@ extension SessionTape {
                 let w = e.wire
                 items.append(Item(tick: Int(e.tick), rank: 2, order: scan.order, ev: ReelLooper.Ev(beat: beat(Int(e.tick)), cable: UInt8(e.cable), b0: w.status, b1: w.d1, b2: w.d2)))
             }
-            scan.closeAll(at: min(b, max(a, endTick())))
+            scan.closeAll(at: min(b, max(a, b == last && isOver(at: last) ? scan.seen : endTick())))
             for n in scan.built where n.off > n.on && n.off > a {
                 if n.on >= a { voices.insert(n.key >> 7); items.append(Item(tick: n.on, rank: 2, order: n.order, ev: on(n, at: n.on, for: min(n.off, b) - n.on))) }
                 off(n.key, at: min(n.off, b))
@@ -164,7 +166,7 @@ extension SessionTape {
             for s in scan.strays where s.tick >= a { off(s.key, at: s.tick) }
             guard page >= a, page < b else { return }
             for n in scan.built where n.on < page && n.on >= page - ReelLoopRules.lookBackTicks && n.off > n.on {      // a held note with more than a 1/16 left of it, no further back than a loop looks; and the window's own first downbeat if that was sent early (whole, moved onto the line)
-                let whole = n.early && page - n.on <= ReelLoopRules.earlyTicks
+                let whole = n.early && page - n.on <= ReelLoopRules.earlyTicks && !scan.cutOff(n, before: page)
                 guard whole || n.off - page > ReelLoopRules.heldTicks else { continue }
                 let left = whole ? min(n.off - n.on, scan.built.filter { $0.key == n.key && $0.on >= page }.map { $0.on - page }.min() ?? .max) : min(n.off, b) - page
                 guard left > 0 else { continue }
@@ -177,9 +179,10 @@ extension SessionTape {
         if to - from >= whole { read(first, last) }
         else if from < first { read(from + whole, last); read(first, to) }
         else { read(from, min(last, to)); read(first, to - whole) }
-        var before = ReelScan(lo: page)
-        for e in events(from: max(0, page - ReelLoopRules.lookBackTicks), to: page + 1, kinds: [.control]) { _ = before.take(e, hi: .max) }
-        out.entry = standing(at: page, seen: before.standing).filter { voices.contains($0.key >> 7) && !before.setAtStart.contains($0.key) }.sorted { $0.key < $1.key }
+        let back = readsFrom(page)
+        var before = ReelScan(lo: page, standing: page > first && back.controls >= first ? back.stood : [:])      // (what stood before the session is another's)
+        for e in events(from: max(first, back.controls), to: page + 1, kinds: [.control, .segment]) { _ = before.take(e, hi: .max) }
+        out.entry = before.standing.filter { voices.contains($0.key >> 7) && !before.setAtStart.contains($0.key) }.sorted { $0.key < $1.key }
             .map { ReelLooper.Ev(beat: beat(page), cable: UInt8($0.key >> 11), b0: 0xB0 | UInt8(($0.key >> 7) & 0x0F), b1: UInt8($0.key & 0x7F), b2: $0.value) } + out.entry
         items.sort { ($0.tick, $0.rank, $0.order) < ($1.tick, $1.rank, $1.order) }
         out.stream = items.map { $0.ev }
@@ -196,9 +199,9 @@ extension SessionTape {
     }
 
     /// §5: one MIDI file per choice, each exactly the loop's length. The master is the ALL output as it was sent — every output on its own channel, one clean stream — not the four outputs merged by hand.
-    /// 960 ticks a beat, the tape's own, so nothing is rounded.
-    func loopFiles(from lo: Int, to hi: Int, barBeats: Double = 4, choice: ReelExportChoice) -> [(label: String, data: Data)] {
-        let c = loopContent(from: lo, to: hi), tempo = bpm(at: lo + ReelLoopRules.tempoTicks)
+    /// 960 ticks a beat, the tape's own, so nothing is rounded. The tempo is the one the first note was played at: a run that began in mid-bar files its own only there, and before it the tape has the last run's.
+    func loopFiles(from lo: Int, to hi: Int, until end: Int = .max, barBeats: Double = 4, choice: ReelExportChoice) -> [(label: String, data: Data)] {
+        let c = loopContent(from: lo, to: hi, until: end), first = c.events.first { $0.b0 & 0xF0 == 0x90 }?.beat ?? 0, tempo = bpm(at: lo + Int((first * Double(SessionTape.ppq)).rounded()) + ReelLoopRules.tempoTicks)
         return choice.files(sounding: c.sounding).map { file in
             let cable: UInt8
             switch file { case .master: cable = UInt8(FourfoldPorts.all); case .output(let o): cable = UInt8(FourfoldPorts.cable(output: o)) }

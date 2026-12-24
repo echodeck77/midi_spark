@@ -13,6 +13,7 @@ final class ReelLoopHostTests: XCTestCase {
         var turns: [Int] = []                                    // the bars the window has started on, in order
         init(_ h: Host) { self.h = h }
         private func ticks(_ b: Double) -> Int { Int((b * 960).rounded()) }
+        private var until: Int { h.kernel.tape.sessionEnd(holding: ticks(page.start), bar: ticks(h.kernel.diag.beatsPerBar)) }
         func session(holding b: Double? = nil) -> ReelSession { h.kernel.tape.session(holding: b.map(ticks) ?? .max, bar: ticks(h.kernel.diag.beatsPerBar)) }
         func state() -> ReelEngineState {
             let r = h.kernel.looper.report(), d = h.kernel.diag, end = max(h.kernel.tape.endTick(), h.kernel.tapeHeadTick())
@@ -20,7 +21,7 @@ final class ReelLoopHostTests: XCTestCase {
         }
         func run(_ c: ReelCommand?) {
             guard let c else { return }
-            let r = page.range; content = h.kernel.tape.loopContent(from: ticks(page.start), to: ticks(page.start + page.span))
+            let r = page.range; content = h.kernel.tape.loopContent(from: ticks(page.start), to: ticks(page.start + page.span), until: until)
             let f = r.page == 0 ? ReelFollowContent(stream: content.events) : h.kernel.tape.followContent(first: ticks(r.start), last: ticks(r.start + r.span), page: ticks(r.start + r.top), reach: ticks(r.page) + ReelLoopRules.followTicks)
             XCTAssertTrue(h.kernel.looper.ask(c, f.stream, entry: f.entry, start: r.start, span: r.span, top: r.top, page: r.page))
         }
@@ -33,7 +34,7 @@ final class ReelLoopHostTests: XCTestCase {
         /// The notes of a file: [beat to 1/1000, key], as struck.
         func file(_ f: ReelExportFile) -> [[Int]] {
             var one = ReelExportChoice(master: false); switch f { case .master: one.master = true; case .output(let o): one.outputs[o] = true }
-            guard let d = h.kernel.tape.loopFiles(from: ticks(page.start), to: ticks(page.start + page.span), barBeats: page.barBeats, choice: one).first else { return [] }
+            guard let d = h.kernel.tape.loopFiles(from: ticks(page.start), to: ticks(page.start + page.span), until: until, barBeats: page.barBeats, choice: one).first else { return [] }
             return (MidiFile.decode(d.data)?.notes ?? []).filter { $0.on }.map { [Int(($0.beat * 1000).rounded()), Int($0.note)] }.sorted { $0.lexicographicallyPrecedes($1) }
         }
         func act(_ move: (inout ReelPageModel) -> ReelCommand?) { page.sync(state()); run(move(&page)) }

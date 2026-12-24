@@ -10,6 +10,17 @@ struct ReelKeep: Codable, Equatable {
     var name: String
     var tape: UInt32? = nil         // REEL PAGE §6.6: the tape its beats are on (`SessionTape.id`). nil: kept before tapes had one
     var spanBeats: Double { max(0, endBeat - startBeat) }
+    /// It lies where a tape can be (its ticks are 32 bits), so its beats can be counted in bars and ticks.
+    var isSound: Bool { startBeat >= 0 && endBeat > startBeat && endBeat <= reelLastBeat }
+}
+let reelLastBeat = Double(UInt32.max) / Double(SessionTape.ppq)
+extension ReelKeep {
+    /// Nothing in it can fail to decode: a damaged keep costs itself, not the session it is saved with (`PluginState.reelKeepsResolved` leaves out one that is not sound).
+    init(from decoder: Decoder) throws {
+        let c = try? decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ k: CodingKeys) -> T? { c.flatMap { (try? $0.decodeIfPresent(T.self, forKey: k)) ?? nil } }
+        self.init(startBeat: read(.startBeat) ?? 0, endBeat: read(.endBeat) ?? 0, name: read(.name) ?? "", tape: read(.tape))
+    }
 }
 
 /// The 1-based bar label for a keep's range, e.g. "5–12" (or "5" for one bar).

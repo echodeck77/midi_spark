@@ -25,7 +25,9 @@ final class TapeStore {
     private(set) var tailOffset: UInt64 = TapeStore.fileHeaderBytes
     private(set) var ioErrors = 0
     private(set) var id: UInt32 = 0                  // REEL PAGE §1.3: which tape this is, for as long as the file lives. Known once `load` or `reset` has run
-    private var writable = true                      // false after a failed write (a full disk): the file is left as it is, and what is on it can still be read
+    var retrySeconds = 10.0                          // after a failed write (a full disk) the file is left as it is, what is on it can still be read, and this much later it is tried again
+    private var failedAt = Date.distantPast
+    private var writable: Bool { abs(Date().timeIntervalSince(failedAt)) >= retrySeconds }      // (either way round: the clock can be set back)
     var isUsable: Bool { handle != nil }
 
     /// Opens (creating if need be) the file at `url`. Call `load` next to bring back what is in it. Nil if it cannot be opened for writing.
@@ -74,8 +76,10 @@ final class TapeStore {
         if deleteOnClose { try? FileManager.default.removeItem(at: url) }
     }
     private func fail() { ioErrors += 1; try? handle?.close(); handle = nil }
-    /// A write failed: write no more, but keep the file open. The tape has dropped its older chunks from memory because they are here (found in the review of 2026-12-23: closing it lost them).
-    private func failWriting() { ioErrors += 1; writable = false }
+    /// A write failed: write no more for now, but keep the file open. The tape has dropped its older chunks from memory because they are here (found in the review of 2026-12-23: closing it lost them).
+    private func failWriting() { ioErrors += 1; failedAt = Date() }
+    /// Do not wait to try again.
+    func tryAgain() { failedAt = .distantPast }
 
     private static func u32(_ d: Data, _ at: Int) -> UInt32 {
         let i = d.startIndex + at
@@ -163,7 +167,7 @@ final class TapeStore {
         d.append(contentsOf: raw)
         return d
     }
-    /// File one finished chunk as the next block (over a tail written earlier for the same chunk). Returns its block index, or nil if the file can no longer be written.
+    /// File one finished chunk as the next block (over a tail written earlier for the same chunk). Returns its block index, or nil if the file cannot be written now.
     func appendBlock(from p: UnsafePointer<TapeEvent>, count: Int, minTick: UInt32, maxTick: UInt32) -> Int? {
         guard let h = handle, writable else { return nil }
         let d = blockData(p, count, minTick, maxTick)

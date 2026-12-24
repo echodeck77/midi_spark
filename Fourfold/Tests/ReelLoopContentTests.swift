@@ -102,6 +102,13 @@ final class ReelLoopContentTests: XCTestCase {
         let whole = tape(hits).loopContent(from: 0, to: 4 * bar)
         XCTAssertEqual(whole.notes.filter { $0.pitch == 36 }.map { Int(($0.start * 960).rounded()) }, [0, bar - 14, 2 * bar - 14, 3 * bar - 14], "inside a loop it stays as early as it was played")
     }
+    func testAnEarlyDownbeatThatAStopCutOffIsNotTheNextRunsDownbeat() {                    // review 2026-12-24, 8: STOP between the early hit and its bar line, then PLAY from somewhere else
+        for stop in [2 * bar - 4, 2 * bar] { for filed in [true, false] {
+            let t = tape([.segment(tick: 0, starting: true)] + note(bar - 14, bar + 100, 36, early: true) + note(2 * bar - 14, filed ? 2 * bar - 8 : nil, 36, early: true) + [.segment(tick: UInt32(stop), starting: false), .segment(tick: UInt32(2 * bar), starting: true)] + note(2 * bar + 10, 2 * bar + 300, 40))
+            XCTAssertEqual(t.loopContent(from: 2 * bar, to: 3 * bar).notes.map { $0.pitch }, [40], "stopped at \(stop - 2 * bar), its note-off \(filed ? "" : "not ")filed"); XCTAssertEqual(t.followContent(first: 0, last: 3 * bar, page: 2 * bar, reach: bar).entry, [])
+            XCTAssertEqual(t.loopContent(from: bar, to: 2 * bar).notes.map { $0.pitch }, [36], "the one whose bar did begin is still its downbeat"); XCTAssertEqual(t.followContent(first: 0, last: 3 * bar, page: bar, reach: bar).entry.map { $0.b1 }, [36, 36])
+        } }
+    }
     func testTheRecorderMarksOnlyHitsThatCrossTheirBarLine() {
         let t = SessionTape(chunkEvents: 256, poolSize: 16), rec = TapeRecorder(writer: t.writer), bps = 120.0 / 60 / 48_000
         func at(_ beat: Double, meant: Double, key: UInt8) { rec.record(sampleTime: Int64((beat / bps).rounded()), cable: 1, 0x90, key, 90, lane: 0, onset: meant) }
@@ -150,8 +157,77 @@ final class ReelLoopContentTests: XCTestCase {
         XCTAssertEqual(tape(cc(10, 30) + cc(3000, 31) + note(bar, bar + 9)).loopContent(from: bar, to: 2 * bar).events.first { $0.cable == 1 }?.b2, 31)
     }
     func testTheControllerIndexIsThinAndRight() {
-        let t = tape((0..<96).flatMap { cc($0 * 10, UInt8($0)) } + cc(5000, 95) + cc(9000, 7)); t.drain()
-        XCTAssertEqual(t.controllers[(1 << 4) << 7 | 74]?.map { [Int($0.beat), Int($0.value)] }, [[0, 95], [9, 7]], "a ramp keeps its last value of each beat; an unchanged value adds nothing")
+        let part = SessionTape.stretchTicks, t = tape((0..<96).flatMap { cc($0 * 10, UInt8($0)) } + cc(part + 5, 95) + cc(3 * part - 1, 7) + [.segment(tick: UInt32(4 * part), starting: true, opensSession: true)]); t.drain()
+        XCTAssertEqual(t.controllers[(1 << 4) << 7 | 74]?.map { [Int($0.stretch), Int($0.value ?? 255)] }, [[0, 95], [2, 7], [4, 255]], "a ramp keeps its last value of each stretch, an unchanged value adds nothing, and a new sitting starts with none")
+        XCTAssertEqual([0, 1, 2, 3, 4, 5].map { t.stood(atStretch: $0)[(1 << 4) << 7 | 74] }, [nil, 95, 95, 7, 7, nil], "when the stretch begins")
+    }
+
+    func testAControllerOfAnEarlierSittingIsNotThisOnes() {                                // review 2026-12-24, 1: the app's tape spans launches, and yesterday's filter went into today's loops and files
+        for far in [2, 90] { for into in [0, 1000] {                                       // the new sitting two bars on, and further back than is read; begun on a bar line and in mid-bar
+            let from = far * bar, start = from + into
+            func t(_ b: [TapeEvent]) -> SessionTape { twoSittings(cc(100, 20) + note(200, 900), until: 1000, b, from: start) }
+            func set(_ e: [ReelLooper.Ev]) -> [UInt8] { e.filter { $0.cable == 1 && $0.b0 & 0xF0 == 0xB0 }.map { $0.b2 } }
+            let bare = t(note(start + 10, start + 500) + note(from + 60 * bar, from + 60 * bar + 100)), own = t(cc(start + 5, 33) + note(start + 10, start + 500) + note(from + 60 * bar, from + 60 * bar + 100))
+            for at in [0, 60] {
+                let lo = from + at * bar, what = "\(far) bars on, from tick \(into), loop at \(at)"
+                XCTAssertEqual(bare.loopContent(from: lo, to: lo + bar).notes.count, 1); XCTAssertEqual(set(bare.loopContent(from: lo, to: lo + bar).events), [], what)
+                XCTAssertEqual(set(bare.followContent(first: from, last: from + 61 * bar, page: lo, reach: bar).entry), [], what)
+                XCTAssertEqual(set(own.loopContent(from: lo, to: lo + bar).events), [33], "one it sent itself: \(what)"); if at > 0 { XCTAssertEqual(set(own.followContent(first: from, last: from + 61 * bar, page: lo, reach: bar).entry), [33], what) }
+            }
+            XCTAssertEqual(set(bare.loopContent(from: 0, to: bar).events), [20], "and the earlier one keeps its own")
+        } }
+    }
+    func testAllNotesOffDoesNotStandAsAControllerDoes() {                                  // review 2026-12-24, 6: a second STOP in the app sends one, and every loop for 32 bars after it began with it
+        let off = [1, 0].map { TapeEvent.message(tick: UInt32(2 * bar), status: 0xB0, d1: 123, d2: 0, cable: $0, lane: nil)! }, t = tape(cc(10, 40) + off + note(16 * bar, 16 * bar + 100))
+        XCTAssertEqual(t.loopContent(from: 16 * bar, to: 20 * bar).events.filter { $0.b0 & 0xF0 == 0xB0 }.map { $0.b1 }, [74, 74])
+        XCTAssertEqual(t.followContent(first: 0, last: 20 * bar, page: 16 * bar, reach: bar).entry.filter { $0.b0 & 0xF0 == 0xB0 }.map { $0.b1 }, [74, 74])
+    }
+    /// The oracle: read back everything, and take the last it was set to before the loop, in the same sitting.
+    func testWhatAControllerStandsAtIsTheLastThisSittingSetIt() {
+        for seed in 0..<60 {
+            var rng = SeededRNG(seed: UInt64(seed) &* 0xC2B2_AE3D_27D4_EB4F | 1), evs: [TapeEvent] = [], starts: [Int] = [], at = 0
+            for _ in 0..<Int.random(in: 1...4, using: &rng) {
+                let bars = Int.random(in: 1...120, using: &rng), end = at + bars * bar; starts.append(at)
+                var run: [TapeEvent] = []
+                for b in 0..<bars { for o in 0..<4 { run += note(at + b * bar + 100, at + b * bar + 300, o: o) } }
+                for _ in 0..<Int.random(in: 0...12, using: &rng) { run += cc(Int.random(in: at..<end, using: &rng), UInt8.random(in: 0...127, using: &rng), number: [1, 74].randomElement(using: &rng)!, o: Int.random(in: 0...3, using: &rng)) }
+                evs += [.segment(tick: UInt32(at), starting: true, opensSession: true)] + run.enumerated().sorted { ($0.element.tick, $0.offset) < ($1.element.tick, $1.offset) }.map { $0.element } + [.segment(tick: UInt32(end), starting: false)]
+                at = end
+            }
+            let t = tape(evs)
+            for _ in 0..<40 {
+                let lo = Int.random(in: 0..<(at / bar), using: &rng) * bar, since = starts.last { $0 <= lo }!, end = starts.first { $0 > lo } ?? at
+                var want: [Int: UInt8] = [:]
+                for e in evs where e.kind == .control && Int(e.tick) >= since && Int(e.tick) <= lo { want[(e.cable << 4 | Int(e.channel)) << 7 | Int(e.d1)] = e.d2 }
+                func got(_ e: [ReelLooper.Ev], _ beat: Double) -> [Int: UInt8] { var g: [Int: UInt8] = [:]; for x in e where x.b0 & 0xF0 == 0xB0 && abs(x.beat - beat) < 1e-6 { g[(Int(x.cable) << 4 | Int(x.b0 & 15)) << 7 | Int(x.b1)] = x.b2 }; return g }
+                XCTAssertEqual(got(t.loopContent(from: lo, to: lo + bar).events, 0), want, "seed \(seed) at bar \(lo / bar)")
+                let f = t.followContent(first: since, last: end, page: lo, reach: bar), page = Double(lo - since) / 960
+                XCTAssertEqual(got(f.entry, page).merging(got(f.stream, page)) { $1 }, want, "FOLLOW, seed \(seed) at bar \(lo / bar)"); if testRun?.failureCount ?? 0 > 0 { return }
+            }
+        }
+    }
+
+    // MARK: §2.7 a loop stays in its sitting
+
+    func testALoopThatHangsOverTheEndOfAnEarlierSittingHasNothingOfTheNext() {             // review 2026-12-24: one step on from a kept section of yesterday's was today's music, on the page, in the sound and in the file
+        for into in [0, 1000] {
+            let start = 10 * bar + into, t = twoSittings(note(100, 200) + note(9 * bar + 100, 9 * bar + 400, 61), until: 10 * bar - 700, cc(start + 1, 9) + note(start + 5, start + 300, 72), from: start), end = t.sessionEnd(holding: 8 * bar, bar: bar)
+            XCTAssertEqual(end, start); XCTAssertEqual(t.sessionEnd(holding: 0, bar: bar), start); XCTAssertEqual(t.sessionEnd(holding: 10 * bar, bar: bar), .max, "the newest has no end yet")
+            XCTAssertEqual(t.loopContent(from: 8 * bar, to: 16 * bar, until: end).notes.map { $0.pitch }, [61]); XCTAssertEqual(t.loopContent(from: 8 * bar, to: 16 * bar, until: end).span, 32, "it is as long as it was")
+            XCTAssertEqual(decoded(t.loopFiles(from: 8 * bar, to: 16 * bar, until: end, choice: ReelExportChoice()).first!.data).notes.filter { $0.on }.map { $0.note }, [61])
+            XCTAssertEqual(t.loopContent(from: 10 * bar, to: 11 * bar, until: t.sessionEnd(holding: 10 * bar, bar: bar)).notes.map { $0.pitch }, [72])
+        }
+    }
+    func testANoteAnEarlierSittingNeverEndedStopsWhereThatWasCutOff() {                    // the app was killed while playing: in LOOP, in FOLLOW and in the file alike
+        let t = tape([.segment(tick: 0, starting: true, opensSession: true)] + note(2 * bar + 100, nil) + note(2 * bar + 900, 2 * bar + 1000, 62) + [.segment(tick: UInt32(3 * bar), starting: true, opensSession: true)] + note(3 * bar, 3 * bar + 100, 72)), end = t.sessionEnd(holding: 0, bar: bar)
+        XCTAssertEqual(spans(t.loopContent(from: 2 * bar, to: 3 * bar, until: end)), [[100, 1000], [900, 1000]]); XCTAssertEqual(spans(t.loopContent(from: 2 * bar, to: 6 * bar, until: end)), [[100, 1000], [900, 1000]])
+        let f = t.followContent(first: 0, last: 3 * bar, page: 0, reach: 3 * bar).stream; XCTAssertEqual(f.filter { $0.cable == 1 && $0.b1 == 60 && $0.b0 & 0xF0 == 0x80 }.map { Int(($0.beat * 960).rounded()) - 2 * bar }.max(), 1000)
+        XCTAssertEqual(spans(t.loopContent(from: 2 * bar, to: 2 * bar + 500, until: end)), [[100, 500]], "still sounding where a loop inside it ends")
+    }
+
+    /// Two sittings on one tape, as the app's has them, the second marked.
+    private func twoSittings(_ a: [TapeEvent], until end: Int, _ b: [TapeEvent], from start: Int) -> SessionTape {
+        tape([.segment(tick: 0, starting: true, opensSession: true)] + a + [.segment(tick: UInt32(end), starting: false), .segment(tick: UInt32(start), starting: true, opensSession: true)] + b)
     }
 
     // MARK: §5 the files
@@ -194,6 +270,11 @@ final class ReelLoopContentTests: XCTestCase {
         let t = tape([.tempo(tick: 0, bpm: 120)] + note(0, 100) + [.tempo(tick: UInt32(bar + 20), bpm: 140)] + note(bar + 100, bar + 200))        // filed a window after the bar line
         func bpm(_ lo: Int) -> Double { let d = Array(t.loopFiles(from: lo, to: lo + bar, choice: ReelExportChoice()).first!.data), i = d.indices.first { d[$0] == 0xFF && d[$0 + 1] == 0x51 }!; return 60_000_000 / Double(Int(d[i + 3]) << 16 | Int(d[i + 4]) << 8 | Int(d[i + 5])) }
         XCTAssertEqual(bpm(0), 120, accuracy: 0.01); XCTAssertEqual(bpm(bar), 140, accuracy: 0.01)
+    }
+    func testAFileHasTheTempoItsFirstNoteWasPlayedAt() {                                   // review 2026-12-24, 5: a run that begins in mid-bar files its tempo there, and the file said what the run before it had been played at
+        let t = tape([.segment(tick: 0, starting: true), .tempo(tick: 0, bpm: 120)] + note(100, 200) + [.segment(tick: 7584, starting: false), .segment(tick: UInt32(2 * bar + 1440), starting: true, shiftBars: -3), .tempo(tick: UInt32(2 * bar + 1440), bpm: 90)] + note(2 * bar + 1500, 2 * bar + 1700) + note(3 * bar, 3 * bar + 9))
+        func bpm(_ lo: Int) -> Double { let d = Array(t.loopFiles(from: lo, to: lo + bar, choice: ReelExportChoice()).first!.data), i = d.indices.first { d[$0] == 0xFF && d[$0 + 1] == 0x51 }!; return 60_000_000 / Double(Int(d[i + 3]) << 16 | Int(d[i + 4]) << 8 | Int(d[i + 5])) }
+        XCTAssertEqual(bpm(0), 120, accuracy: 0.01); XCTAssertEqual(bpm(2 * bar), 90, accuracy: 0.01); XCTAssertEqual(bpm(3 * bar), 90, accuracy: 0.01)
     }
     func testTheTimeSignatureIsStatedUnlessItIsFourFour() {
         XCTAssertNil(MidiFile.signature(barBeats: 4)); XCTAssertNil(MidiFile.signature(barBeats: 0)); XCTAssertNil(MidiFile.signature(barBeats: 4.0 / 3))

@@ -53,6 +53,15 @@ final class ReelKeepTests: XCTestCase {
     func testPluginStateDefaultsEmpty() {
         XCTAssertEqual(PluginState(machines: [], scenes: [SceneState.empty()]).reelKeepsResolved, [])
     }
+    func testADamagedKeepCostsNeitherTheSessionNorThePage() throws {                       // review 2026-12-24, 7: one bad number in one keep made the whole session unreadable, and an enormous one crashed the page each time it opened
+        let good = #"{"startBeat":16,"endBeat":32,"name":"k","tape":7}"#
+        for junk in [#"{"startBeat":0,"endBeat":4,"name":"x","tape":-1}"#, #"{"startBeat":0,"endBeat":4,"name":"x","tape":4294967296}"#, #"{"startBeat":0,"endBeat":4}"#, #"{"startBeat":1e17,"endBeat":2e17,"name":"x"}"#, #"{"startBeat":0,"endBeat":1e300,"name":"x"}"#, #"{"startBeat":-8,"endBeat":4,"name":"x"}"#, #"{"startBeat":"a","endBeat":4,"name":3}"#, "7", "null"] {
+            let json = String(decoding: try JSONEncoder().encode(PluginState.makeInit()), as: UTF8.self).dropLast() + ",\"reelKeeps\":[\(good),\(junk)]}"
+            let d = try XCTUnwrap(try? JSONDecoder().decode(PluginState.self, from: Data(json.utf8)), "the session opens: \(junk)")
+            XCTAssertEqual(d.reelKeepsResolved.first, ReelKeep(startBeat: 16, endBeat: 32, name: "k", tape: 7)); XCTAssertLessThanOrEqual(d.reelKeepsResolved.count, 2)
+            for k in d.reelKeepsResolved { let l = reelKeepLoop(startBeat: k.startBeat, endBeat: k.endBeat, session: ReelSession(firstBar: 0, bars: 9), barBeats: 0.25); XCTAssertTrue((0...8).contains(l.startBar) && (1...64).contains(l.bars)); XCTAssertLessThan(k.endBeat * 960, 1e10) }
+        }
+    }
     func testAKeepIsOfTheTapeItWasMadeOn() throws {                            // REEL PAGE §6.6: in AUM the keeps come back with a session and their tape does not
         let now = Date(), a = reelAddKeep([], startBeat: 32, endBeat: 64, beatsPerBar: 4, at: now, tape: 7)
         XCTAssertEqual(a[0].tape, 7); XCTAssertEqual(reelAddKeep(a, startBeat: 32, endBeat: 64, beatsPerBar: 4, at: now, tape: 7).count, 1); XCTAssertEqual(reelAddKeep(a, startBeat: 32, endBeat: 64, beatsPerBar: 4, at: now, tape: 8).count, 2, "the same bars of another tape are other bars")

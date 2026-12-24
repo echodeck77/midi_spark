@@ -38,6 +38,8 @@ struct TapeEvent: Equatable {
     var isNote: Bool { kind == .note }
     var isOn: Bool { type == .noteOn }
     var isPitchBend: Bool { type == .pitchBend }
+    /// A controller that stands where it was put until it is moved. (Those from 120 up are channel-mode messages, all notes off and the like: over when they have been sent.)
+    var isStanding: Bool { type == .controlChange && d1 < 120 }
     /// 0 = the ALL cable, 1–4 = the outputs A … D (`FourfoldPorts`).
     var cable: Int { Int((aux >> 4) & 0x0F) }
     /// 0…3 for A–D; nil for the ALL cable.
@@ -214,6 +216,7 @@ final class SessionTape {
     private var sealedTotal = 0                                     // records in `segs` = the index of the first record in `inFlight`
     private var writerBase = 0                                      // records restored from the store: the writer's own numbering starts after them
     private var restoredSegs = 0
+    private var unsaved = 0                                         // with a store: the first of `segs` it may not have yet
     private var allocated: [UnsafeMutablePointer<TapeEvent>] = []   // every chunk buffer ever allocated, for deinit
     private var spare: [UnsafeMutablePointer<TapeEvent>] = []       // evicted buffers, reused for the next chunk
     private var store: TapeStore?
@@ -233,9 +236,11 @@ final class SessionTape {
     private(set) var activity = [[UInt16]](repeating: [], count: FourfoldPorts.outputCount * SessionTape.activityLanes)
     static let activityLanes = 5
     private static let maxActivityBeats = 1 << 21                   // ≈ 290 h at 120 BPM: a bound for a damaged tick, not a limit anyone meets
-    /// REEL LOOPS §3: every controller's value over the session, by cable, channel and number: (the beat it was last changed in, its value at the end of that beat). The engine sends one only when it changes, so a loop deep in the
-    /// session may hold none of a filter that has stood at 100 since bar 1. At most one entry per controller per beat.
-    private(set) var controllers: [Int: [(beat: Int32, value: UInt8)]] = [:]
+    /// REEL LOOPS §3: what every controller stood at when a stretch of `stretchTicks` ended, by cable, channel and number, for the stretches in which that changed. The engine sends one only when it changes, so a loop deep in the session
+    /// may hold none of a filter that has stood at 100 since bar 1. Coarse, because it lies outside the 8 MiB the chunks are held to and a release build fills it too: the stretch a loop is read from is read again (`stood`). nil: this
+    /// sitting has not said, whatever an earlier one sent.
+    private(set) var controllers: [Int: [(stretch: Int32, value: UInt8?)]] = [:]
+    static let stretchTicks = 128 * ppq
     private var finals: [TapePass] = []                             // passes whose end is known (the next pass has started), final the moment they are made
     var reelSignatureCache: [UInt64] = []                       // the browser's REMOVE DUPLICATES hash per filed pass (ReelTapeAdapter.swift); a whole pass never changes, so each is computed once
     private(set) var filed: [TapePass] = []                         // the whole ones among them, in order: what the reel browser lists as passes 1, 2, 3 …
@@ -290,19 +295,28 @@ final class SessionTape {
             }
             restoredSegs = segs.count; writerBase = sealedTotal; indexed = sealedTotal
             if s.id != 0 { id = s.id }
-        } else {
-            s.reset(id: id)
-            for i in segs.indices where segs[i].block == nil { if let base = segs[i].base { segs[i].block = s.appendBlock(from: base, count: segs[i].count, minTick: segs[i].minTick, maxTick: segs[i].maxTick) } }
-        }
+        } else { s.reset(id: id) }
         store = s.isUsable ? s : nil
+        saveChunks()
         evictIfNeeded()
         return restored
     }
     var hasStore: Bool { store != nil }
     var storeErrors: Int { store?.ioErrors ?? 0 }
     /// Write everything not yet on disk — the chunk still being filled included. Call when the app is about to go to the background.
-    func flushNow() { drain(); flushTail(force: true) }
+    func flushNow() { store?.tryAgain(); drain(); flushTail(force: true) }
 
+    /// Write the finished chunks the file has not got, oldest first: it holds them in the tape's order. One that cannot be written (a full disk) stays in memory, and so does all that comes after it, until the store takes it.
+    private func saveChunks() {
+        guard let store else { return }
+        while unsaved < segs.count {
+            if segs[unsaved].block == nil {
+                guard let base = segs[unsaved].base, let block = store.appendBlock(from: base, count: segs[unsaved].count, minTick: segs[unsaved].minTick, maxTick: segs[unsaved].maxTick) else { return }
+                segs[unsaved].block = block; lastTailCount = -1
+            }
+            unsaved += 1
+        }
+    }
     private func evictIfNeeded() {
         guard store != nil else { return }
         var resident = 0
@@ -317,6 +331,7 @@ final class SessionTape {
         guard let store else { return }
         let now = Date()
         if !force, now.timeIntervalSince(lastTailFlush) < SessionTape.tailFlushSeconds { return }
+        guard unsaved == segs.count else { return }                    // never past a chunk the file has not got: a tape read back from it would have a hole in it
         let (total, gen) = published()
         let n = total - writerBase - gen * chunkEvents
         let k = gen - (segs.count - restoredSegs)
@@ -336,10 +351,9 @@ final class SessionTape {
             inFlight.removeFirst()
             var lo = UInt32.max, hi: UInt32 = 0
             for i in 0..<chunkEvents { let t = p[i].tick; if t < lo { lo = t }; if t > hi { hi = t } }
-            var c = TapeChunk(first: sealedTotal, count: chunkEvents, minTick: lo, maxTick: hi, base: p, block: nil)
-            if let store { c.block = store.appendBlock(from: p, count: chunkEvents, minTick: lo, maxTick: hi); lastTailCount = -1 }
-            segs.append(c); sealedTotal += chunkEvents
+            segs.append(TapeChunk(first: sealedTotal, count: chunkEvents, minTick: lo, maxTick: hi, base: p, block: nil)); sealedTotal += chunkEvents
         }
+        saveChunks()
         evictIfNeeded()
         topUp()
         index()
@@ -401,7 +415,7 @@ final class SessionTape {
             if e.isSegmentStart, runIsOpen { segmentTicks.append(lastTick) }        // the last run has no stop: the app was killed while playing. It was cut off at its last record, not where this one begins
             segmentTicks.append(Int(e.tick)); runIsOpen = e.isSegmentStart
             if e.isSegmentStart { runs.append((Int(e.tick), e.shiftBars)) }
-            if e.opensSession { sessionStarts.append(Int(e.tick)) }
+            if e.opensSession { sessionStarts.append(Int(e.tick)); for key in controllers.keys { stands(key, at: nil, tick: Int(e.tick)) } }
         case .tempo: tempoChanges.append((Int(e.tick), e.bpm))
         case .note:
             if e.isOn, let o = e.output {
@@ -410,14 +424,24 @@ final class SessionTape {
                 if beat < activity[i].count, activity[i][beat] < .max { activity[i][beat] += 1 }
             }
         case .control:
-            if !e.isPitchBend, e.d1 < 120 {                        // (120 and up are channel-mode messages: all sound off and the like)
-                let key = (e.cable << 4 | Int(e.channel)) << 7 | Int(e.d1), beat = Int32(clamping: Int(e.tick) / SessionTape.ppq)
-                if let last = controllers[key]?.last {
-                    if last.beat >= beat { controllers[key]![controllers[key]!.count - 1].value = e.d2 } else if last.value != e.d2 { controllers[key]!.append((beat, e.d2)) }
-                } else { controllers[key] = [(beat, e.d2)] }
-            }
+            if e.isStanding { stands((e.cable << 4 | Int(e.channel)) << 7 | Int(e.d1), at: e.d2, tick: Int(e.tick)) }
         }
         lastTick = max(lastTick, Int(e.tick))
+    }
+    private func stands(_ key: Int, at value: UInt8?, tick: Int) {
+        let stretch = Int32(clamping: tick / SessionTape.stretchTicks)
+        guard let last = controllers[key]?.last else { controllers[key] = [(stretch, value)]; return }
+        if last.stretch >= stretch { controllers[key]![controllers[key]!.count - 1].value = value } else if last.value != value { controllers[key]!.append((stretch, value)) }
+    }
+    /// What every controller this sitting has sent stood at when stretch `n` began.
+    func stood(atStretch n: Int) -> [Int: UInt8] {
+        var out: [Int: UInt8] = [:]
+        for (key, changes) in controllers {
+            var a = 0, b = changes.count
+            while a < b { let mid = (a + b) / 2; if Int(changes[mid].stretch) < n { a = mid + 1 } else { b = mid } }
+            if a > 0, let v = changes[a - 1].value { out[key] = v }
+        }
+        return out
     }
     private func index() {
         let total = published().total
@@ -448,6 +472,10 @@ final class SessionTape {
         let from = first * bar / SessionTape.ppq
         return ReelSession(firstBar: first, bars: activity.contains { $0.count > from } ? max(0, last - first) : 0)
     }
+    /// …and where that one is over because the next begins; `.max`: none has begun since. A loop that hangs over the end of its session has nothing there.
+    func sessionEnd(holding tick: Int, bar: Int) -> Int { drain(); return sessionStarts.first { $0 / bar * bar > tick } ?? .max }
+    /// Has another session begun at `end` or after it?
+    func isOver(at end: Int) -> Bool { sessionStarts.last ?? -1 >= end }
 
     /// The records with `lo <= tick < hi`, of the given kinds, in time order (records with the same tick keep the order they were appended in).
     func events(from lo: Int, to hi: Int, kinds: Set<TapeEvent.Kind> = [.note]) -> [TapeEvent] {

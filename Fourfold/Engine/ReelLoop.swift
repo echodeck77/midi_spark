@@ -65,7 +65,8 @@ struct ReelRemembered: Codable, Equatable {
     var start: Double?                          // the window's first beat, on the tape…
     var tape: UInt32?                           // …with this id (`SessionTape.id`): on any other it means nothing
     var sitting: Double?                        // …and where the newest session on it began. One begun since is opened at its own start
-    var bars: Int?                              // the window's length
+    var bars: Int?                              // the window's length…
+    var wanted: Int?                            // …and the one it stood in for, if the recording was too short for that: it is what opens on another tape
     var follow: Bool?
     var master: Bool?
     var outputs: UInt8?                         // bit 0 = A … bit 3 = D
@@ -73,7 +74,8 @@ struct ReelRemembered: Codable, Equatable {
     init(from decoder: Decoder) throws {
         guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
         func read<T: Decodable>(_ k: CodingKeys) -> T? { (try? c.decodeIfPresent(T.self, forKey: k)) ?? nil }
-        start = read(.start); tape = read(.tape); sitting = read(.sitting); bars = read(.bars); follow = read(.follow); master = read(.master); outputs = read(.outputs)
+        start = read(.start).flatMap { $0 >= 0 && $0 <= reelLastBeat ? $0 : nil }
+        tape = read(.tape); sitting = read(.sitting); bars = read(.bars); wanted = read(.wanted); follow = read(.follow); master = read(.master); outputs = read(.outputs)
     }
 }
 /// §1.4: the window left at `startBar`, in a session of `recorded` bars: that very window while its first bar is there; if it is gone, the nearest bars that are, as many of them as there are to be had.
@@ -433,7 +435,7 @@ struct ReelPageModel: Equatable {
     private var left = ReelRemembered()         // §1.6: what the page was opened with…
     private var tape: UInt32 = 0                // …and the tape it was opened on
     private var reopening = true                // it has not had a window yet
-    private var wished: Int?                    // the length to remember, while it opened on a shorter one because the recording was too short
+    private var wished: Int?                    // the length to remember besides the window's own, while it stands on a shorter one because the recording was too short
     private var stagedTo = -1.0                 // how far the tape was recorded the last time the range was handed over
     private var doubts = 0                      // polls in a row on which the engine was not doing what was asked
     private var turned = false                  // §1.7: the page has turned by its own clock and the player has not been handed the stretch after it yet
@@ -480,9 +482,10 @@ struct ReelPageModel: Equatable {
         let was = engine
         engine = s
         func letThrough(_ wanted: Int) -> Int { min(max(1, wanted), ReelLoopLimits.fallbackBars) }  // opened with nothing recorded: a loop's length is played before one takes over, 8 bars at the most
-        guard !s.session.isEmpty else { seated = false; openedEmpty = true; waitsFor = s.playing ? letThrough(reopening ? left.bars ?? defaultBars() : defaultBars()) : nil; return nil }
+        func chosen() -> Int { min(ReelLoopLimits.maxBars, max(ReelLoopLimits.minBars, (reopening ? left.wanted ?? left.bars : nil) ?? defaultBars())) }
+        guard !s.session.isEmpty else { seated = false; openedEmpty = true; waitsFor = s.playing ? letThrough(chosen()) : nil; return nil }
         if !seated || s.barBeats != was.barBeats || s.endBeat < was.endBeat - 1e-6 {                // the first notes, a new time signature (§2.4), or a tape that was cleared
-            let wanted = min(ReelLoopLimits.maxBars, max(ReelLoopLimits.minBars, (reopening ? left.bars : nil) ?? defaultBars())), whole = Int((s.endBeat / barBeats + 1e-6).rounded(.down)) - s.session.firstBar
+            let wanted = chosen(), whole = Int((s.endBeat / barBeats + 1e-6).rounded(.down)) - s.session.firstBar
             if openedEmpty, s.playing, whole < letThrough(wanted) { waitsFor = letThrough(wanted); return nil }
             openedEmpty = false; waitsFor = nil; seated = true
             session = ReelSession(firstBar: s.session.firstBar, bars: recordedBars)
@@ -490,7 +493,7 @@ struct ReelPageModel: Equatable {
             if reopening, let at = left.start, left.tape == tape, let sitting = left.sitting, abs(sitting - Double(session.firstBar) * barBeats) < 1e-6 {      // §1.6: …or the window that was left, on this tape, with no session begun since
                 let there = holding(at)
                 if !there.isEmpty, there.firstBar != session.firstBar { session = there }           // (it was left on an earlier one: a keep's)
-                loop = reelReopened(startBar: Int((at / barBeats).rounded()) - session.firstBar, bars: wanted, recorded: session.bars)
+                loop = reelReopened(startBar: Int((at / barBeats).rounded()) - session.firstBar, bars: left.bars ?? wanted, recorded: session.bars)
             }
             wished = loop.bars == wanted ? nil : wanted
             reopening = false
@@ -545,7 +548,7 @@ struct ReelPageModel: Equatable {
     /// §1.6: what to remember of the page as it stands. Until it has a window, whatever it was opened with stays.
     func remembered(_ c: ReelExportChoice) -> ReelRemembered {
         var r = left
-        if seated { r.start = start; r.tape = tape; r.sitting = Double(engine.session.firstBar) * barBeats; r.bars = wished ?? loop.bars }
+        if seated { r.start = start; r.tape = tape; r.sitting = Double(engine.session.firstBar) * barBeats; r.bars = loop.bars; r.wanted = wished }
         r.follow = follow; r.master = c.master; r.outputs = c.outputMask
         return r
     }
