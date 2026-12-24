@@ -17,6 +17,8 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] (Found on the way; main's behaviour, not changed.) A host moving a parameter while the page is open clears the undo history and puts the FILL tab back on fill 1, because the page takes any difference for a new document.
   `FourfoldAudioUnit.documentsReplaced` can now tell the two apart; OUT uses it for its labels.
 - [ ] (Found on the way; main's behaviour.) Some sessions play slightly differently at different buffer sizes: RATCH's hit counts, a drum FEEL that pushes hits early, a painted cell read a hair before its line. Each size is pinned to what it played.
+- [ ] `testAuditLanesLandscape` fails, as on main, for the header's MELODIC | DRUM (clipped text). Its slowest check, text that VoiceOver has no element for, rarely finishes in Apple's time limit. Twice it did, and it counted 22 on this page in landscape (6 are allowed) without saying where. On main it never finished, so nobody knows
+  whether any are OUT's. Every OUT control has its spoken name and value.
 - MUTE's, SEQ's and the drum grid's own open lines below wait while their tabs are hidden.
 
 ## ★ REEL LOOPS (2026-12-23; branch `feature/reel-loop-export`; spec `Docs/reel-loops.md`; Debug builds only)
