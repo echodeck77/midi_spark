@@ -8,7 +8,15 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 
 ## ★ OUT GRID (2026-12-24; branch `feature/out-grid`, pushed, **not merged and not shipped: waiting for Paul's word**; ferry `Docs/ferry-out-grid.md`; findings `Docs/out-grid-findings.md`; log of the same day)
 - [x] (Paul, 2026-12-24, after trying it) Cells that stand still, bars that match the sound, an answer under the finger. Log of the same day; what it replaced in the ferry is at the end of the findings.
-- [ ] Paul: merge it, or send changes first?
+- [x] (Paul, 2026-12-24) No MIX tab in either mode, no ALT tab in DRUM: every build now, as release builds since 2026-12-09.
+- [ ] Paul: merge it, or send changes first? Before that, a small adversarial review: OUT's live state (the page hidden or reopened, another session, scenes landing, undo), the pad under several fingers, and what the hidden tabs leave
+  behind in saved sessions. My own check found two faults the green suite had missed (log of the same day). Offered; not yet answered.
+- [ ] **UI tests owed on this branch.** On the afternoon of 2026-12-24 the iMac's simulators began to freeze soon after booting, with Apple's own apps alone too (the simulator's `runningboardd` stops answering; cause not known). Not run since the tabs went:
+  `FourfoldOutGridUITests` (three new tests) and the MIX and ALT changes in `FourfoldTapTests`, `FourfoldUndoAuditTests`, `FourfoldPitchDragReviewTests`, `FourfoldCardBackReviewTests`, `FourfoldAccessibilityTests`,
+  `FourfoldStackBudgetTests`, `FourfoldScreenshotTests` and `FourfoldAppearanceCaptureTests`. They compile. Run them before the merge.
+- [ ] DECIDE (Paul): a part solo left on with MIX's S buttons in a saved session can't be cleared any more except by loading something else: OUT dims those parts and has no control for it. Release builds have been like that since
+  2026-12-09. Drop such a solo on load, or let a tap in OUT clear it? (The first would change how a saved session sounds.) The parts' VEL levels are out of reach in the app too; hosts still have them as Riff and Stack Velocity.
+- [ ] MIX's seeded undo fuzz (`FourfoldUndoAuditTests.runMixFuzz`) skips while the tab is hidden. OUT's taps have undo tests of their own but no fuzz.
 - [ ] Before the build that ships it: the built-in guide still describes MUTE (`Docs/manual/fourfold-guide/index.html`:195–199, 465–467, 805–807; picture `img/out-mute.jpg`), and so do the store description ("A mute grid …"),
   the review notes ("In the panel with MUTE, RATCH and CC") and any store picture that shows the tab. Out of the ferry's scope.
 - [ ] Limit: a session or scene saved while an output is muted from OUT loses that output's painted pattern (one stored value holds both; MIX's tap and the host's "Out a–d Mute" do the same). Approved with the plan.

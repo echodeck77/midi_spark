@@ -318,7 +318,7 @@ final class AnswerTabTests: XCTestCase {
     }
     func testTheSixSegmentsAtTheReferenceWidths() {
         let land = euclideousLaneStripLayout(width: 769.33), port = euclideousLaneStripLayout(width: 782)
-        XCTAssertEqual(land.segments.count, 10); XCTAssertEqual(land.segmentWidth, 66.83, accuracy: 0.01); XCTAssertEqual(port.segmentWidth, 68.1, accuracy: 0.01)   // GATE TAB (2026-12-09): 10 MELODIC tabs   // ANSWER removed (2026-11-25); VELOCITY added (2026-12-08): 9 MELODIC tabs
+        XCTAssertEqual(land.segments.count, 9); XCTAssertEqual(land.segmentWidth, 74.59, accuracy: 0.01); XCTAssertEqual(port.segmentWidth, 76, accuracy: 0.01)   // 9 MELODIC tabs (MIX left every build on 2026-12-24)
         XCTAssertFalse(land.clustersVisible); XCTAssertFalse(port.clustersVisible)   // 8 tabs → segments below the 96 cluster floor at the reference
         XCTAssertFalse(euclideousLaneStripLayout(width: 660).clustersVisible)
         // at 8 tabs the reference segment (84.29) is BELOW the 96 cluster floor by design — the clusters hide and `.laneStrip` fires (LaneViewStripTests / PageLayoutTests pin this); the labels still fit (widest "EUCLID"/"RESETS" ≈ 50 pt; LANE MODE → MODE 2026-11-26).

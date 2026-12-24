@@ -518,30 +518,32 @@ struct EuclideousSettingsSheet: View {
             #if DEBUG
             // MIX ROWS (2026-11-03): dev-only MIX STRIP — FIT spreads each lane's steps across its rhythm strip; ALIGNED puts every lane on one 16-column grid so steps line up down the panel (a lane over 16 steps falls back to FIT).
             // A rig setting kept in UserDefaults like the PULSE level: not in a session or a preset, no undo. Release builds always FIT.
-            block(name: "MIX STRIP") {
-                segmented([("FIT", 48), ("ALIGNED", 72)], selected: mixStripModeRaw == EuclideousMixStripMode.aligned.rawValue ? 1 : 0) { i in
-                    mixStripModeRaw = (i == 0 ? EuclideousMixStripMode.fit : EuclideousMixStripMode.aligned).rawValue
+            if euclideousMixTabVisible {      // the two act on the MIX panel only, so they come and go with its tab
+                block(name: "MIX STRIP") {
+                    segmented([("FIT", 48), ("ALIGNED", 72)], selected: mixStripModeRaw == EuclideousMixStripMode.aligned.rawValue ? 1 : 0) { i in
+                        mixStripModeRaw = (i == 0 ? EuclideousMixStripMode.fit : EuclideousMixStripMode.aligned).rawValue
+                    }
                 }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Mix strip")
-            .accessibilityValue(mixStripModeRaw == EuclideousMixStripMode.aligned.rawValue ? "ALIGNED" : "FIT")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAdjustableAction { _ in
-                mixStripModeRaw = (mixStripModeRaw == EuclideousMixStripMode.aligned.rawValue ? EuclideousMixStripMode.fit : EuclideousMixStripMode.aligned).rawValue
-            }
-            // MIX v2 §8.1: dev-only MIX TOGGLES — FILLED draws an ON part toggle as a lane-coloured tile; OUTLINE as a dark tile with a lane-coloured border and glyph. A rig setting (UserDefaults), not in a session or preset, no undo.
-            block(name: "MIX TOGGLES") {
-                segmented([("FILLED", 64), ("OUTLINE", 72)], selected: mixToggleModeRaw == EuclideousMixToggleMode.outline.rawValue ? 1 : 0) { i in
-                    mixToggleModeRaw = (i == 0 ? EuclideousMixToggleMode.filled : EuclideousMixToggleMode.outline).rawValue
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Mix strip")
+                .accessibilityValue(mixStripModeRaw == EuclideousMixStripMode.aligned.rawValue ? "ALIGNED" : "FIT")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAdjustableAction { _ in
+                    mixStripModeRaw = (mixStripModeRaw == EuclideousMixStripMode.aligned.rawValue ? EuclideousMixStripMode.fit : EuclideousMixStripMode.aligned).rawValue
                 }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Mix toggles")
-            .accessibilityValue(mixToggleModeRaw == EuclideousMixToggleMode.outline.rawValue ? "OUTLINE" : "FILLED")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAdjustableAction { _ in
-                mixToggleModeRaw = (mixToggleModeRaw == EuclideousMixToggleMode.outline.rawValue ? EuclideousMixToggleMode.filled : EuclideousMixToggleMode.outline).rawValue
+                // MIX v2 §8.1: dev-only MIX TOGGLES — FILLED draws an ON part toggle as a lane-coloured tile; OUTLINE as a dark tile with a lane-coloured border and glyph. A rig setting (UserDefaults), not in a session or preset, no undo.
+                block(name: "MIX TOGGLES") {
+                    segmented([("FILLED", 64), ("OUTLINE", 72)], selected: mixToggleModeRaw == EuclideousMixToggleMode.outline.rawValue ? 1 : 0) { i in
+                        mixToggleModeRaw = (i == 0 ? EuclideousMixToggleMode.filled : EuclideousMixToggleMode.outline).rawValue
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Mix toggles")
+                .accessibilityValue(mixToggleModeRaw == EuclideousMixToggleMode.outline.rawValue ? "OUTLINE" : "FILLED")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAdjustableAction { _ in
+                    mixToggleModeRaw = (mixToggleModeRaw == EuclideousMixToggleMode.outline.rawValue ? EuclideousMixToggleMode.filled : EuclideousMixToggleMode.outline).rawValue
+                }
             }
             // LANE STRIP BANDS §5.7: dev-only STRIP CC — the faint CC trace on each lane strip. ON by default; release builds always draw it. A rig setting (UserDefaults), not in a session or preset, no undo.
             block(name: "STRIP CC") {

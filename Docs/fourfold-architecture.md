@@ -84,6 +84,8 @@ Detail and history: the archive and the status log.
   fork into RIFF and NOTES rows — S (part solo) · toggle · rank stack · VEL · GATE · OCT (five boxes,
   `EuclideousOctaveBoxes`, used on every surface) · A–D. The note feed (`NoteRollRing`, each record
   carrying its pool rank) drives stacks/lines. Proofs: `MixPanelV2Tests`, `NoteRollRankTests`.
+  **No build has its tab since 2026-12-24** (`euclideousMixTabVisible`, `LaneViewStrip.swift`; DRUM's ALT the same, `euclideousDrumAltTabVisible`): hidden, not deleted, and what a session
+  saved there still acts. OUT, POOL and GATE do the rest of its work. Two things have no other control in the app: a latched part solo (S), and the parts' VEL levels, which are also host parameters.
 - **Solo.** ONE latched solo = the eight PART bits (`euclideousPartSoloMask`) + a held UI mask; lane
   SOLO sets both of its lane's bits. Decisions: `euclideousPartAudible` / `euclideousLaneMayStrike`
   (change the rule only there). Live word on Kernel ⇒ ≤ one buffer latency; silencing cuts sounding
@@ -94,7 +96,9 @@ Detail and history: the archive and the status log.
   `UI/OutGridViews.swift` paints three layers: keys and names stand still (redrawn on a change), and only bars, gate lines and tokens are on the timeline. A button's colour never depends on a note. One UIKit view takes every finger; while one is down the
   grid shows `OutGridState.showing(OutGridLive.want(…))`, the tap's own function on a copy, and `OutGridOffWatch` keeps a button that was switched off dark while its note rings. `outLight` = a bar's light, `outGlow` = a token's.
   An output's mute and its painted cells are ONE value, so OUT remembers a painted pattern while it covers it. The feed names what a mute held back (`NoteRollRecord.mutedOuts`); every other reader skips a record that left
-  nowhere (`isMutedOnly`). Which tab the panel shows: `euclideousShownSeqTab`, only there. The page's resync can't tell a new document from a host parameter; `FourfoldAudioUnit.documentsReplaced` can.
+  nowhere (`isMutedOnly`). Which tab the panel shows: `euclideousShownSeqTab`, only there. The page's resync can't tell a new document from a host parameter; `FourfoldAudioUnit.documentsReplaced` can,
+  and wherever the page takes a document up (`slowPoll`; `refreshFromDocument`, where a page that was hidden does so without a word) it tells `OutGridLive.tookUp`, which forgets the old one's notes and taps. A finger that is down
+  as the host hides the page is let go: its lift is no tap.
   Proofs: `OutGridAsSavedTests` (pins from unmodified main in `Scripts/fourfold-harness/as-saved-out/`: never edit one), `OutGridTests`, `FourfoldOutGridUITests`, `run.sh --restore`.
 - **MUTE tab (hidden in every build since 2026-12-24, not deleted; OUT has its place)** (`MutePanelViews.swift`): per-OUTPUT 16-cell strips in a host-relative unit
   (`EuclideousOutputMute`, `PluginState.euclideousOutputMutes`); the Router gates in `emitOneOutput` on

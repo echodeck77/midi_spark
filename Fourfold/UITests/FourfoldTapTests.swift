@@ -229,10 +229,10 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertEqual(hits(), "3")
     }
     /// The same tap on the MIX band's strip: its spoken hit count and the card's HITS follow.
-    func testATapOnAStepOfTheMixStripTogglesItsHit() {
+    func testATapOnAStepOfTheMixStripTogglesItsHit() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
-        app.buttons["Mix"].tap()
+        try app.openMix()
         func strip() -> XCUIElement { app.laneCard(1).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm, ")).firstMatch }
         let s = need(strip(), "lane 1's rhythm strip"); XCTAssertEqual(s.label, "Rhythm, 3 hits in 8 steps")
         s.coordinate(withNormalizedOffset: CGVector(dx: 0.1875, dy: 0.5)).tap()
@@ -398,7 +398,7 @@ final class FourfoldTapTests: XCTestCase {
         let app = XCUIApplication.fresh(), first = app.descendants(matching: .any).matching(identifier: "out.part.1.1").firstMatch
         need(first, "the OUT panel's first button (it opens on OUT)")
         XCTAssertTrue(app.buttons["Out"].isSelected)
-        XCTAssertFalse(app.buttons["Mix"].exists && app.buttons["Out"].frame.intersects(app.buttons["Mix"].frame), "no MIX tab beside OUT")
+        XCTAssertFalse(app.buttons["Mix"].exists, "no MIX tab beside OUT, nor on the lane strip")
         XCTAssertFalse(app.buttons["FX"].exists, "the FX tab is retired")
         app.buttons["Ratchet"].tap()
         need(app.el("Ratchet on emitter A"), "the RATCH panel's first card")
@@ -530,11 +530,11 @@ final class FourfoldTapTests: XCTestCase {
     // MARK: MIX ROWS (2026-11-03)
 
     /// MIX swaps the four lane cards for the panel (four lane groups and the emitters) and a front tab swaps them back; the panel's controls read their values aloud. (That the swap has no flip is pinned by `euclideousPageTabTap`.)
-    func testSelectingMixSwapsTheCardsForThePanelAndBack() {
+    func testSelectingMixSwapsTheCardsForThePanelAndBack() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(app.els(prefix: "Riff velocity").count, 0, "the lane cards are showing")
-        app.buttons["Mix"].tap()
+        try app.openMix()
         need(app.els(prefix: "Riff velocity").firstMatch, "the panel's riff VEL slider", timeout: 1.5)
         for n in 1...4 { need(app.laneCard(n), "lane \(n)'s band") }
         for o in ["A", "B", "C", "D"] { need(app.els(prefix: "Output \(o), ").firstMatch, "emitter \(o)") }
@@ -544,10 +544,10 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 2.5), .completed, "the cards return and the panel is gone")
     }
     /// A fresh session routes lane n to output n from BOTH rows; a tap on a row's A–D toggle is one undo step; the label carries the state.
-    func testTheMixPanelsOutputTogglesRouteAPartAndUndoPutsItBack() {
+    func testTheMixPanelsOutputTogglesRouteAPartAndUndoPutsItBack() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
-        app.buttons["Mix"].tap()
+        try app.openMix()
         func inLane(_ n: Int, _ label: String) -> XCUIElement { app.laneCard(n).descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
         need(inLane(1, "Riff to A, on"), "lane 1's riff leaves through A"); need(inLane(1, "Notes to A, on"), "…and its notes too")
         need(inLane(2, "Notes to B, on"), "lane 2's notes leave through B")
@@ -561,10 +561,10 @@ final class FourfoldTapTests: XCTestCase {
         app.buttons["Undo"].tap(); need(inLane(3, "Riff to C, on"), "undo")
     }
     /// The part's toggle switches it on or off (the same field and undo as the tabs' switch), through the panel.
-    func testTheMixPanelsPartToggleSwitchesThePartAndUndoReturnsIt() {
+    func testTheMixPanelsPartToggleSwitchesThePartAndUndoReturnsIt() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
-        app.buttons["Mix"].tap()
+        try app.openMix()
         func inLane(_ n: Int, _ label: String) -> XCUIElement { app.laneCard(n).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch }
         let riff = need(inLane(3, "Riff, on"), "lane 3's riff toggle"); riff.tap()
         need(inLane(3, "Riff, off"), "after the tap the part is off")
@@ -573,10 +573,10 @@ final class FourfoldTapTests: XCTestCase {
         app.buttons["Undo"].tap(); need(inLane(3, "Notes, off"), "undo")
     }
     /// The MIX band's rhythm strip takes the lane card strip's gestures: a drag UP adds hits (here lane 1 goes from 3 hits in 8 steps), the whole drag is ONE undo step, and a drag DOWN takes them away again.
-    func testTheMixStripTakesTheCardStripsHitsDragAndItsUndo() {
+    func testTheMixStripTakesTheCardStripsHitsDragAndItsUndo() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
-        app.buttons["Mix"].tap()
+        try app.openMix()
         func strip() -> XCUIElement { app.laneCard(1).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm, ")).firstMatch }
         let s = need(strip(), "lane 1's rhythm strip"); XCTAssertEqual(s.label, "Rhythm, 3 hits in 8 steps")
         s.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).press(forDuration: 0.05, thenDragTo: s.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1.5)))
@@ -591,10 +591,10 @@ final class FourfoldTapTests: XCTestCase {
     }
     /// MIX v2: VEL and GATE are sliders (a horizontal drag moves a value relative to where it started and is ONE undo step; a vertical drag that starts on a tile moves nothing; a double tap sets the default); OCT is five linked boxes
     /// (a tap selects, a drag across them is ONE undo step). There is no TRANS control on the MIX panel (removed 2026-11-07).
-    func testTheMixPanelsSlidersDragRelativeAndOctBoxesUndoAsOneStepAndDoubleTapToDefault() {
+    func testTheMixPanelsSlidersDragRelativeAndOctBoxesUndoAsOneStepAndDoubleTapToDefault() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
-        app.buttons["Mix"].tap()
+        try app.openMix()
         func tile(_ prefix: String) -> XCUIElement { app.laneCard(1).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch }
         // a vertical drag starting on the VEL tile moves nothing
         let vel = need(tile("Riff velocity"), "the riff VEL tile"); XCTAssertEqual(vel.label, "Riff velocity 100")
@@ -622,19 +622,19 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertEqual(tile("Riff octave").label, "Riff octave 0", "a drag across the boxes is ONE undo step")
     }
     /// MIX v2: a part's stack of eight ranks lights from the note feed — while the page plays, one of lane 2's stacks (16 steps, 5 hits) reads "playing rank n" within a few seconds, and reads "silent" when nothing sounds.
-    func testTheMixPanelsStacksReadTheNoteFeed() {
+    func testTheMixPanelsStacksReadTheNoteFeed() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
-        app.buttons["Mix"].tap()
+        try app.openMix()
         let playing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: app.els(prefix: "Riff playing rank").firstMatch)
         XCTAssertEqual(XCTWaiter.wait(for: [playing], timeout: 12), .completed, "no riff stack ever read \"playing rank n\" in 12 s of playback")
         XCTAssertTrue(app.els(prefix: "Notes silent").firstMatch.exists, "the factory document's notes part is off, so its stack stays silent")
     }
     /// MIX v2 §7: a part's S latches its solo (value "on"); while lane 2's riff is soloed no other part's stack ever reads "playing" (lane 1's riff, a lane that otherwise plays, goes silent), and a second tap releases it.
-    func testAPartSoloLatchesOnTheMixPanelAndSilencesEveryOtherPart() {
+    func testAPartSoloLatchesOnTheMixPanelAndSilencesEveryOtherPart() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
-        app.buttons["Mix"].tap()
+        try app.openMix()
         let solo = need(app.switches["Solo riff, lane 2"], "lane 2's riff S")
         XCTAssertEqual(solo.value as? String, "off")
         solo.tap()
@@ -655,13 +655,13 @@ final class FourfoldTapTests: XCTestCase {
     }
     /// ONE SOLO (2026-11-05): the lane SOLO tile (cards) and the MIX S buttons are views of the same eight bits. A lane soloed on the cards lights BOTH of its S buttons; switching one S off leaves the lane's SOLO half-lit ("notes only"); a tap on a
     /// half-lit SOLO completes it; a tap on a full one clears both S buttons.
-    func testALaneSoloAndThePartSolosOnMixAreOneThing() {
+    func testALaneSoloAndThePartSolosOnMixAreOneThing() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
         func v(_ label: String) -> String? { app.switches[label].value as? String }
         need(app.switches["Solo lane 2"], "lane 2's SOLO on the cards").tap()
         XCTAssertEqual(v("Solo lane 2"), "on")
-        app.buttons["Mix"].tap()
+        try app.openMix()
         need(app.switches["Solo riff, lane 2"], "lane 2's riff S")
         XCTAssertEqual(v("Solo riff, lane 2"), "on", "a lane soloed on the cards lights its riff S"); XCTAssertEqual(v("Solo notes, lane 2"), "on", "…and its notes S")
         XCTAssertEqual(v("Solo riff, lane 1"), "off", "another lane's S is untouched")
@@ -672,13 +672,13 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertEqual(v("Solo lane 2"), "notes only", "only the notes soloed: the lane's SOLO is half-lit, and says so")
         app.switches["Solo lane 2"].tap()
         XCTAssertEqual(v("Solo lane 2"), "on", "a tap completes a half-lit SOLO")
-        app.buttons["Mix"].tap()
+        try app.openMix()
         need(app.switches["Solo riff, lane 2"], "lane 2's riff S")
         XCTAssertEqual(v("Solo riff, lane 2"), "on"); XCTAssertEqual(v("Solo notes, lane 2"), "on")
         app.buttons["Euclid"].tap()
         need(app.switches["Solo lane 2"], "lane 2's SOLO").tap()
         XCTAssertEqual(v("Solo lane 2"), "off", "a tap on a full SOLO clears it")
-        app.buttons["Mix"].tap()
+        try app.openMix()
         need(app.switches["Solo riff, lane 2"], "lane 2's riff S")
         XCTAssertEqual(v("Solo riff, lane 2"), "off"); XCTAssertEqual(v("Solo notes, lane 2"), "off", "both S buttons cleared with it")
     }
@@ -713,10 +713,10 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertEqual(first()?.octave, o0 + 2, "picking lane 2 shows its own riff OCT (+2)")
     }
     /// Random mode started from MIX shows the cards (their random faces) and finishing returns to the panel.
-    func testRandomModeStartedFromMixShowsTheCardsAndReturnsToThePanel() {
+    func testRandomModeStartedFromMixShowsTheCardsAndReturnsToThePanel() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
-        app.buttons["Mix"].tap()
+        try app.openMix()
         need(app.els(prefix: "Riff velocity").firstMatch, "the panel")
         app.buttons["Random mode"].tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.els(prefix: "Riff velocity").firstMatch)

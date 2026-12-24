@@ -360,7 +360,8 @@ final class OutGridTests: XCTestCase {
         }
         r.run(to: 16)
         XCTAssertGreaterThan(changes, 0); XCTAssertEqual(told, changes); XCTAssertLessThan(told, r.lit().count, "a drum strikes one note over and over")
-        r.live.clear(); XCTAssertTrue(r.live.names.names.allSatisfy { $0 == nil }); XCTAssertEqual(r.live.offWatch, OutGridOffWatch())
+        r.live.tookUp(document: 1); XCTAssertTrue(r.live.names.names.contains { $0 != nil }, "the first one it is told of is the one it shows")
+        r.live.tookUp(document: 2); XCTAssertTrue(r.live.names.names.allSatisfy { $0 == nil }); XCTAssertEqual(r.live.offWatch, OutGridOffWatch())
     }
 
     // MARK: §4.6, §5.4 — notes an output's mute held back
@@ -412,15 +413,38 @@ final class OutGridTests: XCTestCase {
         r.run(to: 32)
         XCTAssertGreaterThan(polls, 300); XCTAssertLessThan(Double(dark) / Double(polls), 0.35, "eighths at a 60 % gate keep the button lit most of the time, straight through every loop point")
     }
-    /// A host moving a parameter puts the page out of step with the document four times a second. That is no new document: labels, lines and light stay. A session or a preset from the host blanks them.
+    /// A host moving a parameter puts the page out of step with the document four times a second. That is no new document: labels, lines and light stay. A session or a preset blanks them, whoever loaded it.
     func testAHostParameterLeavesTheLabelsAndAnotherDocumentBlanksThem() {
-        let r = Rig(one(drum: false) { $0.riffOutMask = 1; $0.notesOn = false }); r.live.resynced(documents: 1, changed: true); r.run(to: 4.2)
+        let r = Rig(one(drum: false) { $0.riffOutMask = 1; $0.notesOn = false }); r.live.tookUp(document: 1); r.run(to: 4.2)
         XCTAssertNotNil(r.live.model.labels[0])
-        for _ in 0..<8 { r.live.resynced(documents: 1, changed: true) }
+        for _ in 0..<8 { r.live.tookUp(document: 1) }
         XCTAssertNotNil(r.live.model.labels[0], "the same document"); XCTAssertFalse(r.live.model.notes[0].isEmpty)
-        r.live.resynced(documents: 2, changed: false); XCTAssertNotNil(r.live.model.labels[0], "the page loaded that one itself, and blanked the grid then")
-        r.live.resynced(documents: 2, changed: true); XCTAssertNotNil(r.live.model.labels[0])
-        r.live.resynced(documents: 3, changed: true); XCTAssertTrue(r.live.model.labels.allSatisfy { $0 == nil }); XCTAssertTrue(r.live.model.notes.allSatisfy { $0.isEmpty })
+        r.live.tookUp(document: 2); XCTAssertTrue(r.live.model.labels.allSatisfy { $0 == nil }); XCTAssertTrue(r.live.model.notes.allSatisfy { $0.isEmpty })
+        r.run(to: 8); XCTAssertNotNil(r.live.model.labels[0], "its own notes are read as before")
+    }
+    /// The page away while the host loads another session (adversarial check, 2026-12-24): the ring still holds the old one's notes when the page comes back. They are none of the new one's, whose silent parts would have worn their names.
+    func testNotesOfTheSessionBeforeAreNotRead() {
+        for away in [false, true] {
+            let r = Rig(one(drum: false) { $0.riffOutMask = 1; $0.notesOn = false }); r.live.tookUp(document: 1); r.run(to: 4)
+            r.run(to: away ? 40 : 6, polling: false)                                                              // struck, and still in the ring
+            r.live.tookUp(document: 2); r.poll()
+            XCTAssertTrue(r.live.model.labels.allSatisfy { $0 == nil }); XCTAssertTrue(r.live.names.names.allSatisfy { $0 == nil }); XCTAssertTrue(r.live.model.notes.allSatisfy { $0.isEmpty })
+            r.doc = one(drum: false) { $0.riffOutMask = 0b0100; $0.notesOn = false }; r.run(to: away ? 48 : 14)      // the new session leaves on C
+            XCTAssertNil(r.live.model.labels[0], "nothing of it has left on A"); XCTAssertNotNil(r.live.model.labels[2])
+        }
+        // a page made anew, on a session that has been playing: the last notes are this one's
+        let r = Rig(one(drum: false) { $0.riffOutMask = 1; $0.notesOn = false }); r.run(to: 8, polling: false); r.live.tookUp(document: 3); r.poll(); XCTAssertNotNil(r.live.model.labels[0])
+    }
+    /// What only the page can do, and `FourfoldOutGridUITests` tries with a finger: it says which document it shows wherever it takes one up, and every finger is let go when it is hidden. This keeps those lines from going missing.
+    func testThePageTellsOutWhichDocumentItShowsAndThatItIsHidden() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        func source(_ p: String) throws -> String { try String(contentsOf: root.appendingPathComponent(p), encoding: .utf8) }
+        let page = try source("Shared/FourfoldRootView.swift"), view = try source("UI/OutGridViews.swift")
+        for f in ["    func refreshFromDocument() {", "    func slowPoll() {"] {
+            let from = try XCTUnwrap(page.range(of: f)), to = try XCTUnwrap(page.range(of: "\n    }\n", range: from.upperBound..<page.endIndex))
+            XCTAssertEqual(page[from.upperBound..<to.lowerBound].components(separatedBy: "meters.out.tookUp(document: au.documentsReplaced)").count, 2, f)
+        }
+        XCTAssertTrue(view.contains("if v.owner?.onScreen == true, !onScreen { v.letGo() }")); XCTAssertTrue(view.contains(".onChange(of: onScreen) { on in if !on { down = [:] } }"))
     }
     func testComingBackToThePageFlashesNothing() {
         let r = Rig(one(drum: false) { $0.riffOutMask = 1; $0.notesOn = false })
@@ -531,10 +555,13 @@ final class OutGridTests: XCTestCase {
         live.tapHeader(&l, lane: 0); l.notesOn = true; poll(l); l.notesOn = false; poll(l); live.tapHeader(&l, lane: 0); XCTAssertEqual(LanePlayFlags(first: l.riffOn, second: l.notesOn), .bothOn)
         // a scene or another document: not known
         l = was; live.tapHeader(&l, lane: 0); live.forgetTaps(); live.tapHeader(&l, lane: 0); XCTAssertEqual(LanePlayFlags(first: l.riffOn, second: l.notesOn), .bothOn)
+        live.tookUp(document: 1); l = was; live.tapHeader(&l, lane: 0); live.tookUp(document: 1); live.tapHeader(&l, lane: 0); XCTAssertEqual(l, was, "the same document: still known")
+        live.tapHeader(&l, lane: 0); live.tookUp(document: 2); live.tapHeader(&l, lane: 0); XCTAssertEqual(LanePlayFlags(first: l.riffOn, second: l.notesOn), .bothOn, "another one, which was saved with the lane muted")
         // the same for an output's painted cells
         var m = EuclideousOutputMute(cells16: 0x0F0F, passes: 1, muteUnit: 0)
         live.tapTile(&m, output: 0); poll(l, m); live.tapTile(&m, output: 0); XCTAssertEqual(m.cells16, 0x0F0F)
         live.tapTile(&m, output: 0); m.cells16 = 0x00FF; poll(l, m); m.cells16 = 0; poll(l, m); live.tapTile(&m, output: 0); XCTAssertEqual(m.cells16, 0xFFFF)
+        m.cells16 = 0x0F0F; live.tapTile(&m, output: 0); live.tookUp(document: 3); live.tapTile(&m, output: 0); XCTAssertEqual(m.cells16, 0xFFFF)
     }
 
     // MARK: §5 — test 10: painted mutes (the tap itself and its undo are `FourfoldOutGridUITests`)

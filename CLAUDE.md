@@ -91,8 +91,9 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
   (`riffOutMask`/`notesOutMask`; the lane's own output is stored as nil). Channels per OUTPUT:
   `PluginState.busChannels`.
 - **Session mode:** DRUM | MELODIC, one header switch for all lanes.
-- **Page tabs (the lane strip):** INPUTS · RHYTHM · RIFF · NOTES · ANSWER · MIX (`EuclideousPageTab`,
-  code names `.pool`/`.listen` for INPUTS/ANSWER). **Lower-right panel:** OUT (outputs A–D by lanes: routing, mutes, what is sent) · RATCH · CC,
+- **Page tabs (the lane strip):** POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT; in DRUM
+  POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL (`EuclideousPageTab`; the one list is
+  `euclideousLaneStripOrder`). ANSWER, MIX and DRUM's ALT are hidden in every build. **Lower-right panel:** OUT (outputs A–D by lanes: routing, mutes, what is sent) · RATCH · CC,
   all per OUTPUT · SCENES. The MUTE, SEQ and DRUM-grid tabs are hidden in every build since 2026-12-24, not deleted (`Docs/ferry-out-grid.md`).
 
 ## Architecture invariants (violating these = bug, regardless of tests passing)

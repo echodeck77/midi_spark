@@ -19,6 +19,11 @@ extension XCUIApplication {
         if riffGrid { let r = app.buttons["Riff"].firstMatch; if r.waitForExistence(timeout: 5) { r.tap() } }
         return app
     }
+    /// MIX has no tab in any build since 2026-12-24 (`euclideousMixTabVisible`), but its panel stays compiled: a test of the panel skips here, and runs again the day the tab is turned on.
+    func openMix() throws {
+        guard buttons["Mix"].waitForExistence(timeout: 3) else { throw XCTSkip("MIX has no tab in this build") }
+        buttons["Mix"].tap()
+    }
 }
 
 extension XCTestCase {

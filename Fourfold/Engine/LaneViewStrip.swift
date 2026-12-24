@@ -47,16 +47,11 @@ let euclideousReelVisible = true
 let euclideousReelVisible = false
 #endif
 /// The strip's left-to-right tabs with ANSWER dropped when it is hidden (release) — the ONE list the layout's segment count, the painter's per-segment tab and the tap mapping all read, so they can never disagree. `answerVisible` is a parameter only so the tests can check both builds.
-/// VELOCITY GRID §3.2: a DRUM session drops `.velocity` (its VELOCITY is `.riff`, the DRUM VELOCITY TAB) — MELODIC 9 tabs, DRUM 8.
-/// RELEASE TABS (Paul 2026-12-09): MIX leaves the release build in both modes, ALT leaves it in a DRUM session — kept in the DEBUG dev build
-/// (the reel's convention above). The MIX panel and ALT engine stay compiled and keep playing a saved document's settings.
-#if DEBUG
-let euclideousMixTabVisible = true
-let euclideousDrumAltTabVisible = true
-#else
+/// VELOCITY GRID §3.2: a DRUM session drops `.velocity` (its VELOCITY is `.riff`, the DRUM VELOCITY TAB).
+/// RELEASE TABS (Paul 2026-12-09), in every build since 2026-12-24 (Paul, once OUT routes and mutes): MIX has no tab in either mode, ALT none in a DRUM session. Hidden, not deleted: the MIX panel and the ALT engine stay
+/// compiled, and a saved document's settings keep playing. Turn one on here and its tab, its rig settings and its UI tests are back.
 let euclideousMixTabVisible = false
 let euclideousDrumAltTabVisible = false
-#endif
 /// RELEASE TABS (Paul 2026-12-09): the parts come before VELOCITY · GATE — MELODIC POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · …;
 /// DRUM POOL · EUCLID · KIT · VELOCITY · GATE · … (a DRUM session's VELOCITY is `.riff`, the DRUM VELOCITY TAB, so `.velocity` is dropped).
 func euclideousLaneStripOrder(answerVisible: Bool = euclideousAnswerTabVisible, drum: Bool = false,
@@ -69,7 +64,7 @@ func euclideousLaneStripOrder(answerVisible: Bool = euclideousAnswerTabVisible, 
         return !(drum && t == .velocity)
     }
 }
-/// RELEASE TABS: the tab the page shows when the open one has left the strip (ALT when the session turns DRUM in release; MIX never opens there) —
+/// RELEASE TABS: the tab the page shows when the open one has left the strip (ALT when the session turns DRUM; MIX never opens) —
 /// POOL, the opening tab. MELODIC VELOCITY in a DRUM session stays (the strip lights `.riff` for it, VELOCITY GRID).
 func euclideousVisiblePageTab(_ tab: EuclideousPageTab, drum: Bool, order: [EuclideousPageTab]) -> EuclideousPageTab {
     if order.contains(tab) || (drum && tab == .velocity) { return tab }
@@ -167,7 +162,7 @@ func euclideousLaneStripLayout(width: CGFloat, tabCount: Int = euclideousLaneStr
     let diceX = padlockX - M.sp4 - M.tileSize
     let controlW = tilesVisible ? max(1, diceX - M.sp8) : w
     let control = CGRect(x: 0, y: 0, width: controlW, height: M.height)
-    let count = max(1, tabCount)                          // the VISIBLE tabs (euclideousLaneStripOrder): nine in DEBUG, eight in release (ANSWER dev-only, 2026-11-16)
+    let count = max(1, tabCount)                          // the VISIBLE tabs (euclideousLaneStripOrder)
     let segW = max(1, (controlW - 2 * M.containerInset - CGFloat(count - 1) * M.segmentGap) / CGFloat(count))
     let segY = (M.height - M.segmentHeight) / 2
     var segs: [CGRect] = [], targets: [CGRect] = []

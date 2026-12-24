@@ -106,10 +106,10 @@ final class FourfoldAccessibilityTests: XCTestCase {
     private func settle() { Thread.sleep(forTimeInterval: 1) }
 
     /// One test per screen and orientation (a fresh app each): the audit is slow and Apple's test daemon occasionally dies mid-run, so a crash costs one screen, not all of them.
-    private func screen(_ name: String, landscape: Bool, _ prepare: (XCUIApplication) -> Void) {
+    private func screen(_ name: String, landscape: Bool, _ prepare: (XCUIApplication) throws -> Void) rethrows {
         XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
         let app = XCUIApplication.fresh(); settle()
-        prepare(app); settle()
+        try prepare(app); settle()
         audit(app, "\(landscape ? "landscape" : "portrait") \(name)")
     }
     /// RESTART UNITS (2026-11-04); RESTARTS EDITOR V2 (2026-11-06): the restart editor with a PASS-counting rhythm chain (a source square dashed-unavailable), an active HIT melody chain and WITH RHYTHM lit, so every kind of control (FREE pills, chips, source squares, count chips, the link row, the timelines) exists when the audit looks.
@@ -163,7 +163,7 @@ final class FourfoldAccessibilityTests: XCTestCase {
     func testAuditHarmonyPageLandscape() { screen("harmony page", landscape: true, harmonyPage) }
     func testAuditHarmonyPopoverPortrait()  { screen("harmony popover", landscape: false, harmonyPopover) }
     func testAuditHarmonyPopoverLandscape() { screen("harmony popover", landscape: true, harmonyPopover) }
-    func testAuditMixPanelPortrait()  { screen("mix panel", landscape: false) { $0.buttons["Mix"].tap() } }   // MIX ROWS (2026-11-03): the panel; the card backs are retired
+    func testAuditMixPanelPortrait() throws { try screen("mix panel", landscape: false) { try $0.openMix() } }   // MIX ROWS (2026-11-03): the panel; the card backs are retired
     func testAuditLanesPortrait()    { screen("page OUT", landscape: false) { $0.buttons["Out"].tap() } }   // OUT GRID (2026-12-24): OUT took MUTE's place
     func testAuditRatchPortrait()    { screen("page RATCH", landscape: false) { $0.buttons["Ratchet"].tap() } }   // RATCH tab ferry (2026-10-28)
     func testAuditRiffTabPortrait()  { screen("lane tab RIFF", landscape: false, laneTab("Riff, ")) }
@@ -178,7 +178,7 @@ final class FourfoldAccessibilityTests: XCTestCase {
     // HOCKET RETIRED (2026-11-17): the hocket pop-up audits are removed (no button to open it).
     func testAuditRestartEditorPortrait() { screen("restart editor", landscape: false, restartEditor) }   // RESTART UNITS (2026-11-04)
 
-    func testAuditMixPanelLandscape() { screen("mix panel", landscape: true) { $0.buttons["Mix"].tap() } }
+    func testAuditMixPanelLandscape() throws { try screen("mix panel", landscape: true) { try $0.openMix() } }
     func testAuditLanesLandscape()    { screen("page OUT", landscape: true) { $0.buttons["Out"].tap() } }
     func testAuditRatchLandscape()    { screen("page RATCH", landscape: true) { $0.buttons["Ratchet"].tap() } }   // RATCH tab ferry (2026-10-28)
     func testAuditRiffTabLandscape()  { screen("lane tab RIFF", landscape: true, laneTab("Riff, ")) }

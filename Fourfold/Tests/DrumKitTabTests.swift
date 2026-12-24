@@ -327,11 +327,11 @@ final class DrumKitTabHeaderTests: XCTestCase {
         XCTAssertFalse(try DrumKitTabCardTests.function("headerModeSwitch").contains("holdLatch"), "the switch writes only the lanes")
     }
 
-    // 10. Tabs (Paul 2026-12-08): DRUM mode reads POOL · EUCLID · VELOCITY · KIT · RESETS · FILL · ALT · MIX; the panel VELOCITY · KIT; MELODIC unchanged.
+    // 10. Tabs (Paul 2026-12-08): DRUM mode reads POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL; the panel VELOCITY · KIT; MELODIC unchanged.
     func testTabs() {
         let strip = euclideousLaneStripOrder(answerVisible: false, drum: true)
-        XCTAssertEqual(strip.map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL", "ALT", "MIX"])   // RELEASE TABS (Paul 2026-12-09): KIT before VELOCITY · GATE · GATE TAB §3.1 · Paul 2026-12-08: POOL stays POOL; the stack tab is KIT
-        XCTAssertEqual(euclideousLaneStripOrder(answerVisible: false).map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT", "MIX"], "MELODIC: VELOCITY GRID §3.2 adds VELOCITY after RIFF, GATE TAB §3.1 GATE after it")
+        XCTAssertEqual(strip.map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"])   // RELEASE TABS (Paul 2026-12-09; no ALT and no MIX in any build since 2026-12-24): KIT before VELOCITY · GATE · GATE TAB §3.1 · Paul 2026-12-08: POOL stays POOL; the stack tab is KIT
+        XCTAssertEqual(euclideousLaneStripOrder(answerVisible: false).map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT"], "MELODIC: VELOCITY GRID §3.2 adds VELOCITY after RIFF, GATE TAB §3.1 GATE after it")
         XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: false).map { $0.label(drum: true) }, ["KIT", "VEL/GATE"], "release: no DRUM grid tab")
         XCTAssertEqual(euclideousRiffPanelTabs(drum: false, drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "STACK", "VEL/GATE"], "VELOCITY GRID §4.1")
         XCTAssertEqual(EuclideousPageTab.pool.spokenName(drum: true), "Pool")
