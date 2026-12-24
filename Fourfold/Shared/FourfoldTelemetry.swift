@@ -16,6 +16,8 @@ final class FourfoldTelemetry {
     let answer = AnswerLiveModel()
     /// CARD BACKS §5: the notes each part struck (the rolls) and when each output last took one (the jack lights).
     let rolls = NoteRollLive()
+    /// OUT GRID (2026-12-24): the same notes as the OUT tab shows them (kept in seconds, so a host loop doesn't wipe its labels), and what its two mute taps remember.
+    let out = OutGridLive()
     /// GRID CHANCE amendment 2 (2026-11-24): the chance rolls that fired / dropped, flashing the % toggle's cells — observed by the toggle's own frame clock only.
     let gridChanceFlash = GridChanceFlashLive()
     /// RATCH tab §3.10: each output's pattern index at its latest emitter hit (the RATCH tab's strikes' current slot — observed by that tab's leaf views only).

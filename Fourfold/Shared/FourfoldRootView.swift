@@ -225,7 +225,7 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.gateGrid = euclideousGateGridStored(ng) }
                                                    publish()
                                                },
-                                               rollLive: meters.rolls, emitterLive: meters.emitters, ccLive: meters.cc,
+                                               rollLive: meters.rolls, outLive: meters.out, emitterLive: meters.emitters, ccLive: meters.cc,
                                                lanesSeqStep: euclideousLanesSeqStep, riffsSeqStep: euclideousRiffsSeqStep,
                                                wipeEvents: euclideousWipeEvent, strikeEvents: euclideousStrikeEvent,
                                                pulseFeed: meters.pulse, pulseLevel: pulseLevel, drumLiveVel: meters.drumVel,
@@ -967,7 +967,7 @@ struct FourfoldRootView: View {
     private func presetLoaded() {
         FourfoldDemoRandom.shared.reseed()   // DEMO MODE §3.4: RANDOM FIXED starts over on every load (FREE never reads it)
         historyMoved(clearStack: false)   // the random session, a queued roll and any open run belong to the document just replaced
-        m.loadEpoch &+= 1
+        m.loadEpoch &+= 1; meters.out.clear()
         refreshFromDocument()
         refreshTiming()
         currentPreset = au?.uiCurrentPreset() ?? ""
@@ -1336,7 +1336,7 @@ struct FourfoldRootView: View {
     /// The document has a scene in it: the page's mirrors follow in the same turn (a difference at the 4 Hz resync would clear the history), then one publish.
     private func sceneAdopt() {
         guard let au else { return }
-        historyMoved(clearStack: false)
+        historyMoved(clearStack: false); meters.out.forgetTaps()
         setEuclideousLines(au.uiEuclideousLines())
         euclideousRiff = au.uiEuclideousRiff(); euclideousRiffs = au.uiEuclideousRiffs(); euclideousActiveRiff = au.uiEuclideousActiveRiff(); euclideousRiffPoly = au.uiRiffPoly(); euclideousPolyRiff = au.uiPolyRiff()
         euclideousGridChance = au.uiEuclideousGridChance(); velocityGrid = au.uiVelocityGrid(); gateGrid = au.uiGateGrid(); minNoteMs = au.uiMinNoteMs(); euclideousAllChain = au.uiAllChain()
@@ -1613,7 +1613,8 @@ struct FourfoldRootView: View {
     if mp != euclideousMaskPositions { euclideousMaskPositions = mp }
     let rlp = au.pollEuclideousRiffLivePool()
     if rlp != euclideousRiffLivePool { euclideousRiffLivePool = rlp }
-    meters.rolls.poll(records: au.pollNoteRoll(), beat: meters.beat, playing: d.effectivePlaying)   // CARD BACKS §5: the rolls and jack lights, from the same 30 Hz poll
+    let struck = au.pollNoteRoll()   // the ring has one consumer: every view that draws the notes shares this drain
+    meters.rolls.poll(records: struck, beat: meters.beat, playing: d.effectivePlaying)   // CARD BACKS §5: the rolls and jack lights, from the same 30 Hz poll
     meters.gridChanceFlash.poll(events: au.pollGridChanceEvents(), anchorBeat: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, beat: meters.beat, playing: d.effectivePlaying)   // GRID CHANCE amd 2 §1/§3: the % toggle's cell flashes, onset-stamped on the display clock like PULSE, from the same 30 Hz poll
     meters.emitters.update(packed: au.pollEmitterIndexPacked(), running: d.effectivePlaying)   // RATCH tab §3.10: each output's current pattern index, from the same 30 Hz poll (cleared while the transport is not running)
     meters.cc.update(packed: au.pollEmitterCCValuePacked(), running: d.effectivePlaying)
@@ -1625,6 +1626,7 @@ struct FourfoldRootView: View {
     meters.answer.update(status: ans, pools: lps)   // leaf views observe this; the page body does not
     let lpn = lps.map { EuclideousLanePoolNotes($0) }   // the page reads only the notes of each pool (the NOTES keys), so it re-runs when a pool changes, not at the hit rate
     if lpn != euclideousLanePools { euclideousLanePools = lpn }
+    pollOut(struck)   // after the pools, which name its notes
     let phs2 = ans.map { $0.running && $0.phaseB && d.effectivePlaying }
     if phs2 != euclideousAnswerPhases { euclideousAnswerPhases = phs2 }   // the page changes with the PHASE (once a unit), not with the playhead
     applyLandedLockSnaps()   // LANE LOCK: a snap the render thread has landed is written into the document within a poll tick (30 Hz)
@@ -1661,6 +1663,14 @@ struct FourfoldRootView: View {
         for lane in 0..<4 { meters.pulse.ingest(lane: lane, events: nvEvents[lane], anchorBeat: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo) }
     }
 
+    }
+    /// OUT GRID: the notes this poll drained, for the OUT tab. A melodic label is named as the STACK grid names it, from the lane's own pool.
+    private func pollOut(_ struck: [NoteRollRecord]) {
+        let pools = euclideousLanePools, source = euclideousNoteSource, root = euclideousKeyRoot, type = euclideousKeyType
+        let feed = OutGridFeed(beat: meters.beatAnchor, at: meters.beatAnchorAt.timeIntervalSinceReferenceDate, tempo: meters.tempo, beatsPerBar: meters.beatsPerBar, swing: Double(swing), stepBeats: stepBeats,
+                               drum: euclideousLines.prefix(4).map { $0.laneModeResolved == .drum }, mutes: euclideousOutputMutes,
+                               name: { euclideousDisplayNoteName($1, source: source, pool: $0 < pools.count ? pools[$0].notes : [], keyRoot: root, keyType: type) })
+        meters.out.poll(struck, feed: feed, now: Date().timeIntervalSinceReferenceDate, playing: d.effectivePlaying, lines: euclideousLines)
     }
     /// 4 Hz: resync the mirrors from the document (a host session restore, a preset), the migrations, the transport / beat clock.
     @_optimize(speed)
@@ -1712,7 +1722,7 @@ struct FourfoldRootView: View {
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
-        if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
+        if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; meters.out.clear(); FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics().withPageTempo()   // the engine reports no tempo until it has run
         if nd.panics != lastStuckPanics {   // a8 STUCK-NOTE: the render thread healed since the last poll — log it ONCE here, off the audio thread (was an os_log PER BLOCK on the render path = crackle; Paul 2026-09-12)
             lastStuckPanics = nd.panics

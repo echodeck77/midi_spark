@@ -875,6 +875,7 @@ struct EuclideousPage: View {
     var gateGrid: [Int] = euclideousGateGridDefault   // GATE TAB §1.1: the session gate grid every gate walk reads
     var onSetGateGrid: ([Int], Bool) -> Void = { _, _ in }   // GATE TAB §4.5/§1.6: (grid, gesture start), as `onSetVelocityGrid`   // §4.3/§1.6: (grid, gesture start) — the root records ONE undo step at a gesture's start
     let rollLive: NoteRollLive           // CARD BACKS §5: each part's recent notes and when each output last took one — read ONLY inside the card backs' own frame clocks
+    let outLive: OutGridLive             // OUT GRID: the OUT tab's notes and what its mute taps remember — read inside its own frame clock and its taps
     let emitterLive: EmitterRatchetLive  // RATCH tab §3.10: each output's current pattern index — observed ONLY by the RATCH tab's own leaf views
     let ccLive: EmitterRatchetLive  // CC tab (Nov 2026): each output's current CC value — observed ONLY by the CC tab's leaf views
     let lanesSeqStep: Int
@@ -14115,8 +14116,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             switch tab {
             case .mix:
                 mixGrid(width: innerW, height: mixH)
-            case .lanes:
-                lanesTab(width: tabBody.width, height: tabBody.height)   // LANES GRID (2026-10-18): replaces the old step grid + ON/RATE/LEN row
+            case .lanes:   // OUT GRID (2026-12-24): the grid of outputs by lanes took the MUTE roll's place (`lanesTab` stays compiled, unmounted)
+                EuclideousStackBreak { outTab(panel: CGSize(width: maxWidth, height: maxHeight), tabRow: showTabRow) }
             case .fx:
                 // GATE TAB §5.1 (2026-12-09): the FX tab's per-step GATE / VEL rows are not drawn — the panel is no longer mounted (the tab was in no visible
                 // tab list already; `fxTab` and its painter stay compiled, unmounted, like the other retired panels). Nothing reads its cells.
@@ -14183,6 +14184,32 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
         }
         .frame(width: width, height: height)
+    }
+    // MARK: - THE OUT TAB (OUT GRID ferry, 2026-12-24)
+    /// Outputs A–D by lanes 1–4: what each part sends where (`Engine/OutGrid.swift`). The three taps write the fields the lane tabs, MIX and the PLAY buttons write, through the same funnels, one undo step each.
+    private func outTab(panel: CGSize, tabRow: Bool) -> AnyView {
+        let state = outGridState(lines: lines, masters: OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster), mutes: outputMutes,
+                                 soloSilenced: { partSoloSilenced($0, part: $1) }, ranks: { outRanks($0, second: $1) })
+        return AnyView(OutGridView(frames: outGridFrames(panel: panel, tabRow: tabRow), state: state, live: outLive, accents: laneAccents.map { lane100($0) }, isLive: pulseLive,
+                                   onRoute: { lane, second, o in editStep(lane, true) { euclideousPartOutToggle(&$0, lane: lane, notes: second, output: o) } },
+                                   onOutput: { o in onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o) } },
+                                   onLane: { lane in editStep(lane, true) { outLive.tapHeader(&$0, lane: lane) } }))
+    }
+    /// §2.5 — a part's ranks in play: the riff's are what its walk can read (on a lane that reads another's riff, that lane's walk through this one's INVERT and TRANSPOSE), the stack's and the kit's the lit ones.
+    private func outRanks(_ lane: Int, second: Bool) -> UInt8 {
+        guard lane < lines.count else { return 0 }
+        let l = lines[lane]
+        if l.laneModeResolved == .drum { return second ? l.drumPoolLitResolved(lane: lane, template: laneKitTemplate(lane)).prefix(8).enumerated().reduce(0) { $1.element ? $0 | UInt8(1) << UInt8($1.offset) : $0 } : 0 }
+        if second { return l.litNotesResolved }
+        let root = euclideousRiffRootChain(lane: lane, sources: lines.prefix(4).enumerated().map { $1.riffSourceLaneResolved(ownLane: $0) }).last ?? lane
+        guard let w = riffWalkConfig(root) else { return 0 }
+        let walked = euclideousRailPlayedColumns(length: w.length, shift: w.rotate, neverPlay: riffReadout(root)?.neverPlay ?? [], columns: w.columns)
+        let poly = polySnap, mono = poly == nil ? effectiveGridRanks : []
+        let meets: EuclideousPolyTrigger = w.riffDir == .pendulum || w.riffDir == .pingpong ? .both : w.riffDir == .reverse ? .ends : .starts      // which end of a POLY note a hit can meet
+        return outRiffRanks(columns: walked, invert: l.riffInvertResolved, transpose: l.melodyTransposeResolved) { c in
+            if let poly { return poly.triggerMask(c, meets) }
+            return c < mono.count && (1...8).contains(mono[c]) ? UInt8(1) << UInt8(mono[c] - 1) : 0
+        }
     }
     // MARK: - THE LANES TAB (LANES GRID ferry, 2026-10-18)
     /// MUTE | RESTART, four lane blocks of 16 cells, a roll behind them and a playhead per lane — all painted by `EuclideousLanesPanel`

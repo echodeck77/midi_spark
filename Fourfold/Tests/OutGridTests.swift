@@ -124,4 +124,308 @@ final class OutGridTests: XCTestCase {
         // a panel with no room gives empty frames, never negative ones
         let none = outGridFrames(panel: .zero); XCTAssertEqual(none.buttonW, 0); XCTAssertEqual(none.rowH, 0); XCTAssertEqual(none.slotW, 0)
     }
+
+    // MARK: the rig — the real Router, its feed drained 30 times a second as the page drains it, at 120 BPM (a beat is half a second); the page's clock reads 1000 at beat 0
+
+    private typealias A = OutGridAsSavedTests
+    private final class Rig {
+        let live = OutGridLive(), wire = GateModesAsSavedTests.Rec()
+        private let router = Router(), pool = NotePool()
+        private var diag = KernelDiag(), ts = 0.0, polled = 0.0, anchored = 0.0
+        private(set) var feed = OutGridFeed(), rolls = NoteRollModel()
+        /// Every note each button has shown, as it last stood.
+        private(set) var shown = [[String: OutGridNote]](repeating: [:], count: 32)
+        var doc: PluginState { didSet { box = A.box(doc) } }
+        private var box: SnapshotBox
+        var loop = Double.infinity, onPoll: (Rig) -> Void = { _ in }
+        init(_ d: PluginState) {
+            doc = d; box = A.box(d); feed.at = 1000
+            for n: UInt8 in [48, 50, 52, 53, 55, 57, 59, 60] { pool.noteOn(n, velocity: 100, channel: 0) }
+        }
+        var now: Double { 1000 + ts / 48_000 }
+        var time: Double { ts / 24_000 }                                          // beats played, loops included
+        var beat: Double { loop.isFinite ? time.truncatingRemainder(dividingBy: loop) : time }
+        func run(to end: Double, playing: Bool = true, polling: Bool = true) {
+            while time < end - 1e-9 {
+                router.process(box: box, pool: pool, playing: playing, beatPos: beat, tempo: 120, sampleRate: 48_000, timestampSample: ts, frameCount: 256, out: wire, diag: &diag); ts += 256
+                if polling, ts - polled >= 1600 { poll(playing: playing) }
+            }
+            if polling { poll(playing: playing) }
+        }
+        func poll(playing: Bool = true) {
+            polled = ts
+            if loop.isFinite, ts - anchored >= 12_000 { anchored = ts; feed.beat = beat; feed.at = now }     // the display clock follows a loop four times a second
+            feed.drum = doc.euclideousLinesResolved.map { $0.laneModeResolved == .drum }; feed.mutes = doc.euclideousOutputMutesResolved
+            feed.name = { "\($0 + 1):\($1)" }
+            let r = router.rollRing.drain()
+            rolls.ingest(r)
+            live.poll(r, feed: feed, now: now, playing: playing, lines: doc.euclideousLinesResolved)
+            for k in 0..<32 { for n in live.model.notes[k] { shown[k]["\(n.onBeat) \(n.pitch)"] = n } }
+            onPoll(self)
+        }
+        /// The note-ons each output's own cable really sent: output, pitch, the 1/100 s it began.
+        func sent(_ velocity: Bool = false) -> Set<String> { Set(wire.ev.filter { $0.cable > 0 && $0.a & 0xF0 == 0x90 && $0.c > 0 }.map { "\($0.cable - 1) \($0.b) \((Double($0.t) / 480).rounded())" + (velocity ? " \($0.c)" : "") }) }
+        func lit(_ velocity: Bool = false, silenced: Bool = false) -> Set<String> {
+            var out = Set<String>()
+            for k in 0..<32 { for n in shown[k].values where n.silenced == silenced { out.insert("\(k % 4) \(n.pitch) \(((n.on - 1000) * 100).rounded())" + (velocity ? " \(n.velocity)" : "")) } }
+            return out
+        }
+        /// The buttons that ever lit in colour: (part, output).
+        var buttons: Set<[Int]> { Set((0..<32).filter { k in shown[k].values.contains { !$0.silenced } }.map { [$0 / 4, $0 % 4] }) }
+        func state() -> OutGridState { outGridState(lines: doc.euclideousLinesResolved, masters: OutGridMasters(), mutes: doc.euclideousOutputMutesResolved, soloSilenced: { _, _ in false }, ranks: { _, _ in 0 }) }
+    }
+    private func one(drum: Bool, _ lane: (inout EuclidLine) -> Void) -> PluginState {
+        A.doc(drum: drum, { l, i in if i == 0 { lane(&l) } else { l.enabled = false } })
+    }
+
+    // MARK: §3.1 — test 7: the light
+
+    func testANoteOnTwoOutputsLightsBothButtonsAndNoOthers() {
+        let r = Rig(one(drum: false) { $0.riffOutMask = 0b0101; $0.notesOn = false })
+        r.run(to: 8)
+        XCTAssertEqual(r.buttons, [[0, 0], [0, 2]], "A and C, the riff's buttons"); XCTAssertGreaterThan(r.lit().count, 20)
+        XCTAssertEqual(r.lit(true), r.sent(true), "what lit is what left, with the velocity it left with")
+        // at every moment both glow alike, and nothing else does
+        r.onPoll = { r in
+            let m = r.live.model, a = m.light(part: 0, output: 0, at: r.now)
+            XCTAssertEqual(a, m.light(part: 0, output: 2, at: r.now)); for k in 0..<32 where k != 0 && k != 2 { XCTAssertEqual(m.light(part: k / 4, output: k % 4, at: r.now), 0) }
+        }
+        r.run(to: 12)
+    }
+    func testDrumAndKitLightOnlyWhereEachLeaves() {
+        let r = Rig(one(drum: true) { $0.riffOutMask = 0b0001; $0.notesOutMask = 0b1000 })
+        r.run(to: 16)
+        XCTAssertEqual(r.buttons, [[0, 0], [1, 3]], "the drum on A, the kit on D")
+        XCTAssertEqual(r.lit(), r.sent())
+        XCTAssertTrue(r.shown[0].values.allSatisfy { $0.rank == 0 }, "the main drum has no rank"); XCTAssertTrue(r.shown[7].values.allSatisfy { (1...8).contains($0.rank) }, "a kit note names its own")
+    }
+    func testAnAltNoteLightsAButtonThatIsntRouted() {
+        let d = one(drum: false) { $0.riffOutMask = 0b0001; $0.notesOn = false; $0.altUnit = .hit; $0.altMainCount = 2; $0.altAltCount = 1; $0.altRiff = EuclideousAltPart(outOn: true, out: 0b1000) }
+        let r = Rig(d); r.run(to: 8)
+        XCTAssertEqual(r.buttons, [[0, 0], [0, 3]], "ALT sent notes to D"); XCTAssertEqual(r.lit(), r.sent())
+        XCTAssertEqual(r.doc.euclideousLinesResolved[0].riffOutMask, 0b0001, "the mask is left alone")
+        XCTAssertEqual(outButtonKind(r.state(), part: 0, output: 3), .notRouted, "…and the button stays not routed"); XCTAssertEqual(outButtonKind(r.state(), part: 0, output: 0), .routed)
+        // …dark again afterwards: 220 ms after its note-off nothing is left of it
+        var dark = 0, lit = 0
+        r.onPoll = { r in if r.live.model.light(part: 0, output: 3, at: r.now) > 0 { lit += 1 } else { dark += 1; XCTAssertTrue(r.live.model.notes[3].allSatisfy { $0.on >= r.now || $0.off + OutLight.fade <= r.now + 0.04 }) } }
+        r.run(to: 16); XCTAssertGreaterThan(lit, 5); XCTAssertGreaterThan(dark, 5)
+        // an ALT note to an output that is muted never left, so it is no light; A's label is A's own
+        XCTAssertNotNil(r.live.model.labels[0]); XCTAssertNotEqual(r.live.model.labels[0]?.onBeat, r.live.model.labels[3]?.onBeat)
+    }
+    /// Every pinned document of test 1: what the grid shows as sent is exactly what each output's cable carried.
+    func testTheGridShowsExactlyWhatEveryOutputSent() {
+        var notes = 0, held = 0
+        for (name, d) in A.fixtures where !name.hasSuffix("-scenes") {
+            let r = Rig(d); r.run(to: 12)
+            XCTAssertEqual(r.lit(), r.sent(), name)
+            if !name.contains("drum"), !name.contains("pad"), Int(name.suffix(2)).map({ $0 % 2 == 0 }) ?? true { XCTAssertEqual(r.lit(true), r.sent(true), "\(name): velocities") }
+            notes += r.lit().count; held += r.lit(silenced: true).count
+        }
+        XCTAssertGreaterThan(notes, 5000); XCTAssertGreaterThan(held, 500)
+    }
+    /// §3.4: a button is lit for exactly the gate that note had on that output — the cut at a painted cell included, which the note's record doesn't mention.
+    func testALightLastsAsLongAsItsNoteDoes() {
+        for name in ["mel-plain", "mel-cells-u0", "mel-cells-u1", "mel-cells-u2", "mel-cells-units", "drum-cells-u0", "drum-cells-u1"] {
+            let r = Rig(A.fixtures.first { $0.0 == name }!.1); r.run(to: 12)
+            var checked = 0
+            for o in 0..<4 {
+                let all = (0..<8).flatMap { r.shown[$0 * 4 + o].values }.filter { !$0.silenced }
+                for n in all where n.off < 1005.5 {
+                    // two parts may hold one pitch on one output, and the wire's note-off is then the last one's: only a note that has its output to itself is measured
+                    guard all.filter({ $0.pitch == n.pitch && $0.on <= n.off + 0.001 && $0.off >= n.on - 0.001 }).count == 1 else { continue }
+                    let same = r.wire.ev.filter { $0.cable == UInt8(o + 1) && $0.b == n.pitch }, start = (n.on - 1000) * 48_000
+                    guard let i = same.firstIndex(where: { abs(Double($0.t) - start) <= 1.5 && $0.a & 0xF0 == 0x90 && $0.c > 0 }), i + 1 < same.count else { XCTFail("\(name): \(n) isn't on the wire"); continue }
+                    XCTAssertTrue(same[i + 1].a & 0xF0 == 0x80 || same[i + 1].c == 0); XCTAssertEqual((n.off - 1000) * 48_000, Double(same[i + 1].t), accuracy: 30, "\(name) \(o) \(n)"); checked += 1
+                }
+            }
+            XCTAssertGreaterThan(checked, 20, name)
+        }
+    }
+
+    // MARK: §4.6, §5.4 — notes an output's mute held back
+
+    func testNotesHeldBackByAMuteAreNamedAndNothingElseSeesThem() {
+        for (name, clean) in [("mel-cells-u0", "mel-plain"), ("mel-cells-u3", "mel-plain"), ("mel-muted-b", "mel-plain"), ("mel-muted-all", "mel-plain"), ("drum-cells-u1", "drum-plain"), ("drum-muted-all", "drum-plain")] {
+            let r = Rig(A.fixtures.first { $0.0 == name }!.1), all = Rig(A.fixtures.first { $0.0 == clean }!.1)
+            r.run(to: 12); all.run(to: 12)
+            XCTAssertTrue(all.lit(silenced: true).isEmpty, "nothing is muted in \(clean)"); XCTAssertFalse(r.lit(silenced: true).isEmpty, name)
+            XCTAssertEqual(r.lit().union(r.lit(silenced: true)), all.sent(), "\(name): sent or held back, every note the same document plays without its mutes")
+            XCTAssertTrue(r.lit().isDisjoint(with: r.lit(silenced: true)))
+            // the model the other views read has never seen them
+            XCTAssertTrue(r.rolls.parts.allSatisfy { $0.allSatisfy { $0.outs != 0 } }, "\(name): no silent note where every part is routed")
+            if name.hasSuffix("all") { XCTAssertTrue(r.rolls.parts.allSatisfy { $0.isEmpty }); XCTAssertTrue(r.buttons.isEmpty); XCTAssertTrue(r.live.model.labels.allSatisfy { $0 == nil }, "a note that wasn't sent is no label") }
+        }
+    }
+
+    // MARK: §2.7, §3.7 — labels, loops, stops
+
+    func testLabelsNameTheLastNoteAndAChordsHighest() {
+        // a stack that plays its three lit ranks together: C3 F3 B3 of the held pool (ranks 1, 4, 7)
+        let r = Rig(one(drum: false) { $0.riffOn = false; $0.litNotes = 0b0100_1001; $0.notesVoicesChain = [EuclideousVoicesChip(value: .all)]; $0.notesOutMask = 0b0011; $0.octave = 0; $0.notesGate = 0.5 })
+        XCTAssertNil(r.live.model.labels[4], "blank before any note")
+        r.run(to: 8)
+        let together = Dictionary(grouping: r.shown[4].values) { $0.onBeat }.values.map { $0.count }.max()!
+        XCTAssertEqual(together, 3); XCTAssertEqual(Set(r.shown[4].values.map { $0.rank }), [1, 4, 7])
+        for o in 0..<2 {
+            let l = r.live.model.labels[4 + o]!, chord = r.shown[4 + o].values.filter { $0.onBeat == l.onBeat }
+            XCTAssertEqual(l.pitch, chord.map { $0.pitch }.max(), "of \(together) together, the highest"); XCTAssertEqual(l.name, "1:\(l.pitch)", "named for its lane")
+            XCTAssertEqual(l.off - l.on, chord.first { $0.pitch == l.pitch }!.off - l.on, accuracy: 1e-9, "the gate line is that note's gate")
+            XCTAssertEqual(l.gateMs(at: l.on + 0.01), 10, accuracy: 1e-6, "it grows while the note sounds"); XCTAssertEqual(l.gateMs(at: l.off + 9), (l.off - l.on) * 1000, accuracy: 1e-6, "then stays")
+        }
+        XCTAssertNil(r.live.model.labels[6], "nothing left on C")
+        // a stop closes everything; the labels stay and no light is left
+        let was = r.live.model.labels[4]!.pitch
+        r.run(to: 8.5, playing: false)
+        XCTAssertEqual(r.live.model.labels[4]!.pitch, was); XCTAssertTrue(r.live.model.labels[4]!.off <= r.now)
+        for k in 0..<32 { XCTAssertEqual(r.live.model.light(part: k / 4, output: k % 4, at: r.now), 0) }
+    }
+    func testAHostLoopKeepsTheLabelsAndTheLight() {
+        let r = Rig(one(drum: false) { $0.riffOutMask = 1; $0.notesOn = false; $0.pulses = 8; $0.steps = 8; $0.rate = .r1_8 }); r.loop = 4
+        var dark = 0, polls = 0
+        r.run(to: 4)
+        r.onPoll = { r in
+            polls += 1; XCTAssertNotNil(r.live.model.labels[0], "a pass of the loop doesn't wipe the label")
+            for n in r.live.model.notes[0] where n.on > r.now + 0.05 { XCTFail("a note \(n.on - r.now) s ahead: the clock is a pass behind") }
+            if r.live.model.light(part: 0, output: 0, at: r.now) == 0 { dark += 1 }
+        }
+        r.run(to: 32)
+        XCTAssertGreaterThan(polls, 300); XCTAssertLessThan(Double(dark) / Double(polls), 0.35, "eighths at a 60 % gate keep the button lit most of the time, straight through every loop point")
+    }
+    func testComingBackToThePageFlashesNothing() {
+        let r = Rig(one(drum: false) { $0.riffOutMask = 1; $0.notesOn = false })
+        r.run(to: 4); r.run(to: 40, polling: false); r.poll()                                        // 18 seconds with the page away: the ring holds every note of it
+        let alight = r.live.model.notes[0].filter { $0.light(at: r.now) > 0 }
+        XCTAssertLessThanOrEqual(alight.count, 3, "only what is sounding or has just ended"); XCTAssertNotNil(r.live.model.labels[0])
+        for n in alight { XCTAssertGreaterThan(n.off + OutLight.fade, r.now); XCTAssertLessThan(n.on, r.now + 0.01) }
+    }
+
+    // MARK: §2.9 — test 8: slots by rank
+
+    func testTheSameKitNoteAtTwoRanksLightsOnlyTheOneThatPlayed() {
+        // ranks 2 and 5 hold the same note; only 5 is lit
+        func kit(_ lit: [Int]) -> PluginState { one(drum: true) { l in l.drumPool = [38, 42, 40, 41, 42, 43, 44, 45]; l.drumPoolLit = (1...8).map { lit.contains($0) }; l.notesOutMask = 0b0010; l.swapHits = 3 } }
+        let r = Rig(kit([5])); r.run(to: 16)
+        XCTAssertGreaterThan(r.shown[5].count, 5); XCTAssertTrue(r.shown[5].values.allSatisfy { $0.pitch == 42 && $0.rank == 5 }, "\(r.shown[5].values.map { $0.rank })")
+        // both lit: they take turns, and each lights as itself
+        let both = Rig(kit([2, 5])); both.run(to: 16)
+        XCTAssertEqual(Set(both.shown[5].values.map { $0.rank }), [2, 5]); XCTAssertTrue(both.shown[5].values.allSatisfy { $0.pitch == 42 })
+        for (_, at) in Dictionary(grouping: both.shown[5].values, by: { $0.onBeat }) { XCTAssertEqual(at.count, 1, "one rank a hit") }
+    }
+    func testAStackNoteLightsItsRankAndTheRiffsRanksInPlay() {
+        let r = Rig(one(drum: false) { $0.riffOn = false; $0.litNotes = 0b0010_0100; $0.notesOutMask = 0b0100 }); r.run(to: 8)
+        XCTAssertEqual(Set(r.shown[6].values.map { $0.rank }), [3, 6], "the two lit ranks")
+        // §2.5: a riff's slots are the ranks its walk can read
+        let ranks = [1, 3, 0, 8, 5, 5, 2, 7], cols = euclideousRiffWindowColumns(length: 4, shift: 1)     // columns 2–5: a 3, a rest, an 8, a 5
+        func mask(_ m: UInt8) -> [Int] { (1...8).filter { m >> ($0 - 1) & 1 == 1 } }
+        func written(_ c: Int) -> UInt8 { ranks[c] >= 1 ? 1 << (ranks[c] - 1) : 0 }
+        XCTAssertEqual(mask(outRiffRanks(columns: cols, invert: false, transpose: 0, written: written)), [3, 5, 8])
+        XCTAssertEqual(mask(outRiffRanks(columns: cols, invert: true, transpose: 0, written: written)), [1, 4, 6])
+        XCTAssertEqual(mask(outRiffRanks(columns: cols, invert: false, transpose: -1, written: written)), [2, 4, 7])
+        XCTAssertEqual(mask(outRiffRanks(columns: cols, invert: false, transpose: 2, written: written)), [5, 7, 8], "one past the top shows where the feed names it")
+        XCTAssertEqual(outRiffRanks(columns: [], invert: false, transpose: 0, written: written), 0)
+    }
+
+    // MARK: §4.1 — test 6: routing (the taps themselves, with their undo step and the other views, are `FourfoldOutGridUITests`)
+
+    func testATapWritesTheFieldTheLaneTabWrites() {
+        for drum in [false, true] { for lane in 0..<4 { for second in [false, true] { for start in [nil, 0, 0b0001, 0b1010, 0b1111] as [UInt8?] { for o in 0..<4 {
+            var l = drum ? GateModesAsSavedTests.drum() : GateModesAsSavedTests.melodic()
+            if second { l.notesOutMask = start } else { l.riffOutMask = start }
+            let was = second ? l.notesOutMaskResolved(lane: lane) : l.riffOutMaskResolved(lane: lane), before = l
+            euclideousPartOutToggle(&l, lane: lane, notes: second, output: o)                                     // the one writer: OUT, MIX and the lane tabs
+            let now = second ? l.notesOutMaskResolved(lane: lane) : l.riffOutMaskResolved(lane: lane)
+            XCTAssertEqual(now, was ^ (1 << UInt8(o)), "one output, and an empty mask is allowed")
+            var lines = [EuclidLine](repeating: before, count: 4); lines[lane] = l
+            let s = outGridState(lines: lines, masters: OutGridMasters(), mutes: EuclideousOutputMutes(), soloSilenced: { _, _ in false }, ranks: { _, _ in 0 })
+            XCTAssertEqual(s.routed[lane * 2 + (second ? 1 : 0)], now, "the grid reads the field it writes"); XCTAssertEqual(outButtonKind(s, part: lane * 2 + (second ? 1 : 0), output: o) == .notRouted, was & (1 << UInt8(o)) != 0)
+            // nothing else of the lane moves
+            var back = l; if second { back.notesOutMask = before.notesOutMask } else { back.riffOutMask = before.riffOutMask }; XCTAssertEqual(back, before)
+        } } } } }
+    }
+
+    // MARK: §4.2, §4.3 — the mutes
+
+    func testAHeaderTapMutesTheLaneAndPutsBackWhatWasPlaying() {
+        func flags(_ l: EuclidLine) -> LanePlayFlags { LanePlayFlags(first: l.riffOn, second: l.notesOn) }
+        for drum in [false, true] { for f in [nil, true, false] as [Bool?] { for s in [nil, true, false] as [Bool?] { for kitOn in [true, false] {
+            var l = drum ? GateModesAsSavedTests.drum() : GateModesAsSavedTests.melodic(); l.riffOn = f; l.notesOn = s; if drum { l.swapOn = kitOn }
+            let was = l
+            guard !outLaneIsMuted(l) else { continue }
+            let m = outHeaderTap(&l, remembered: nil)
+            XCTAssertTrue(outLaneIsMuted(l)); XCTAssertEqual(flags(l), .bothOff)
+            var other = l; other.riffOn = was.riffOn; other.notesOn = was.notesOn; XCTAssertEqual(other, was, "two flags, and nothing else")
+            XCTAssertNil(outHeaderTap(&l, remembered: m)); XCTAssertEqual(l, was, "a second tap puts back exactly what was playing")
+        } } } }
+        // both off by hand, nothing remembered: both on
+        var l = GateModesAsSavedTests.melodic(); l.riffOn = false; l.notesOn = false
+        XCTAssertTrue(outLaneIsMuted(l)); _ = outHeaderTap(&l, remembered: nil); XCTAssertEqual(flags(l), .bothOn); XCTAssertFalse(outLaneIsMuted(l))
+        // a stack with no note lit plays nothing, whatever its flag says: with the riff off the lane is muted, and a tap brings the riff back
+        l = GateModesAsSavedTests.melodic(); l.riffOn = false; l.setLitOrder(EuclideousLitOrder())
+        XCTAssertTrue(outLaneIsMuted(l)); _ = outHeaderTap(&l, remembered: nil); XCTAssertEqual(l.riffOn, true); XCTAssertFalse(outLaneIsMuted(l)); XCTAssertFalse(euclideousNotesHaveSelection(l), "no note is lit for it")
+        // a drum lane whose kit was never switched on: the kit stays off
+        l = GateModesAsSavedTests.drum(); l.swapOn = nil; l.riffOn = false
+        XCTAssertTrue(outLaneIsMuted(l)); _ = outHeaderTap(&l, remembered: nil); XCTAssertEqual(l.riffOn, true); XCTAssertNil(l.swapOn); XCTAssertFalse(outLaneIsMuted(l))
+        // a lane its PLAY tile in MIX has stopped (the factory presets' lane 4): muted, and a tap starts it with its flags as they are
+        l = GateModesAsSavedTests.melodic(); l.enabled = false; l.notesOn = false; let stopped = l
+        XCTAssertTrue(outLaneIsMuted(l)); _ = outHeaderTap(&l, remembered: nil); XCTAssertEqual(l.enabled, true); XCTAssertEqual(flags(l), flags(stopped)); XCTAssertFalse(outLaneIsMuted(l))
+        l.riffOn = false; l.enabled = false; _ = outHeaderTap(&l, remembered: nil); XCTAssertEqual(l.enabled, true); XCTAssertEqual(flags(l), .bothOn, "stopped with both parts off: one tap is enough")
+    }
+    func testATileTapMutesTheOutputAndPutsBackAPaintedPattern() {
+        for cells in [0xFFFF, 0b0110_1101_1011_0110, 0x0001] as [UInt16] {
+            var m = EuclideousOutputMute(cells16: cells, passes: 3, muteUnit: 2); let was = m
+            let r = outTileTap(&m, remembered: nil)
+            XCTAssertTrue(m.isFullyMuted); XCTAssertEqual(m.muteUnit, 2); XCTAssertEqual(m, was.toggledFull(), "MIX's own toggle")
+            XCTAssertNil(outTileTap(&m, remembered: r)); XCTAssertEqual(m, was)
+        }
+        var m = EuclideousOutputMute(cells16: 0, passes: 1, muteUnit: 1); _ = outTileTap(&m, remembered: nil); XCTAssertEqual(m.cells16, 0xFFFF, "muted when the session was saved: everything sounds"); XCTAssertEqual(m.muteUnit, 1)
+    }
+    func testWhatATapRemembersLastsOnlyWhileNothingElseMovedIt() {
+        let live = OutGridLive(); var l = GateModesAsSavedTests.melodic(); l.notesOn = false; let was = l
+        func poll(_ l: EuclidLine, _ m: EuclideousOutputMute = EuclideousOutputMute()) { var f = OutGridFeed(); f.mutes = EuclideousOutputMutes([m]); live.poll([], feed: f, now: 0, playing: false, lines: [l, l, l, l]) }
+        live.tapHeader(&l, lane: 0); poll(l); live.tapHeader(&l, lane: 0); XCTAssertEqual(l, was)
+        // undone (the flags are what they were) and done again: still known
+        live.tapHeader(&l, lane: 0); let muted = l; poll(was); poll(muted); live.tapHeader(&l, lane: 0); XCTAssertEqual(l, was)
+        // turned on elsewhere, then off by hand: not known any more, so both on
+        live.tapHeader(&l, lane: 0); l.notesOn = true; poll(l); l.notesOn = false; poll(l); live.tapHeader(&l, lane: 0); XCTAssertEqual(LanePlayFlags(first: l.riffOn, second: l.notesOn), .bothOn)
+        // a scene or another document: not known
+        l = was; live.tapHeader(&l, lane: 0); live.forgetTaps(); live.tapHeader(&l, lane: 0); XCTAssertEqual(LanePlayFlags(first: l.riffOn, second: l.notesOn), .bothOn)
+        // the same for an output's painted cells
+        var m = EuclideousOutputMute(cells16: 0x0F0F, passes: 1, muteUnit: 0)
+        live.tapTile(&m, output: 0); poll(l, m); live.tapTile(&m, output: 0); XCTAssertEqual(m.cells16, 0x0F0F)
+        live.tapTile(&m, output: 0); m.cells16 = 0x00FF; poll(l, m); m.cells16 = 0; poll(l, m); live.tapTile(&m, output: 0); XCTAssertEqual(m.cells16, 0xFFFF)
+    }
+
+    // MARK: §4.6 — test 9: the looks (a long press being one tap is `FourfoldOutGridUITests`)
+
+    func testLooks() {
+        var lines = (0..<4).map { _ in GateModesAsSavedTests.melodic { $0.riffOutMask = 0b0011; $0.notesOutMask = 0b0011 } }
+        func kind(_ part: Int, _ o: Int, _ masters: OutGridMasters = OutGridMasters(), _ mutes: EuclideousOutputMutes = EuclideousOutputMutes()) -> OutButtonKind {
+            outButtonKind(outGridState(lines: lines, masters: masters, mutes: mutes, soloSilenced: { _, _ in false }, ranks: { _, _ in 0 }), part: part, output: o)
+        }
+        XCTAssertEqual(kind(0, 0), .routed); XCTAssertEqual(kind(0, 2), .notRouted)
+        // muted outputs: every routed button of the row, and only a whole mute counts
+        var mutes = EuclideousOutputMutes(); mutes[0].cells16 = 0; mutes[1].cells16 = 0x0F0F; mutes[2].cells16 = 0
+        XCTAssertEqual(kind(0, 0, OutGridMasters(), mutes), .cannotSound); XCTAssertEqual(kind(0, 1, OutGridMasters(), mutes), .routed, "a painted output still sounds"); XCTAssertEqual(kind(0, 2, OutGridMasters(), mutes), .notRouted, "not routed stays not routed")
+        // a part off, its master off, its lane stopped
+        lines[1].riffOn = false; lines[2].enabled = false; lines[3].setLitOrder(EuclideousLitOrder())
+        XCTAssertEqual(kind(2, 0), .cannotSound); XCTAssertEqual(kind(3, 0), .routed); XCTAssertEqual(kind(4, 0), .cannotSound); XCTAssertEqual(kind(5, 0), .cannotSound); XCTAssertEqual(kind(7, 0), .cannotSound, "a stack with no note lit reads off, as its PLAY button does")
+        XCTAssertEqual(kind(0, 0, OutGridMasters(riff: false)), .cannotSound); XCTAssertEqual(kind(1, 0, OutGridMasters(riff: false)), .routed); XCTAssertEqual(kind(1, 0, OutGridMasters(stack: false)), .cannotSound); XCTAssertEqual(kind(0, 0, OutGridMasters(drum: false, kit: false)), .routed, "the drum masters are the drum lanes'")
+        lines = (0..<4).map { _ in GateModesAsSavedTests.drum { $0.riffOutMask = 1; $0.notesOutMask = 1 } }
+        XCTAssertEqual(kind(0, 0), .routed); XCTAssertEqual(kind(1, 0), .routed); XCTAssertEqual(kind(0, 0, OutGridMasters(drum: false)), .cannotSound); XCTAssertEqual(kind(1, 0, OutGridMasters(kit: false)), .cannotSound); XCTAssertEqual(kind(0, 0, OutGridMasters(riff: false, stack: false)), .routed)
+        lines[0].swapOn = false; XCTAssertEqual(kind(1, 0), .cannotSound, "no second drum")
+        // the ferry's numbers
+        let r = outButtonLook(.routed, soloSilenced: false), n = outButtonLook(.notRouted, soloSilenced: false), g = outButtonLook(.cannotSound, soloSilenced: false)
+        XCTAssertEqual([r.fill.dark, n.fill.dark, g.fill.dark], [0x1D1F24, 0x212429, 0x2C2F36]); XCTAssertEqual([r.lane, n.lane, g.lane], [0.27, 0, 0]); XCTAssertEqual([r.border, n.border, g.border], [0, 0.22, 0])
+        XCTAssertEqual(r.label?.dark, 0xD3D6DC); XCTAssertEqual(g.label?.dark, 0x959BA6); XCTAssertNil(n.label, "nothing inside")
+        // MIX's solo: 42 % once, whatever else is true, and for both of a lane's solos at once
+        for k in [OutButtonKind.routed, .notRouted, .cannotSound] {
+            XCTAssertEqual(outButtonLook(k, soloSilenced: true).opacity, 0.42); XCTAssertEqual(outButtonLook(k, soloSilenced: false).opacity, 1)
+            var same = outButtonLook(k, soloSilenced: true); same.opacity = 1; XCTAssertEqual(same, outButtonLook(k, soloSilenced: false), "the dim is all it changes")
+        }
+        let both = outGridState(lines: lines, masters: OutGridMasters(), mutes: EuclideousOutputMutes(), soloSilenced: { euclideousPartSoloSilences(lane: $0, part: $1, soloMask: 0b0010, partMask: 0b0000_1000) }, ranks: { _, _ in 0 })
+        XCTAssertEqual(both.soloSilenced, [true, true, false, false, true, true, true, true], "a lane's solo and its part's are a union")
+        // the light values: a tone of the app's where the dark one is a token, and always darker ink on lighter keys
+        for t in [OutGridStyle.notRouted, OutGridStyle.routed, OutGridStyle.cannotSound] { XCTAssertEqual(t.light, fourfoldLightHex(t.dark)) }
+        for t in [OutGridStyle.label, OutGridStyle.labelLit, OutGridStyle.labelCannotSound, OutGridStyle.heldBack, OutGridStyle.mutedNumber] { XCTAssertLessThan(t.light & 0xFF, 0x80) }
+    }
 }
