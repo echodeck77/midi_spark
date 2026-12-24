@@ -309,37 +309,57 @@ final class ReelLooperTests: XCTestCase {
 
     // MARK: everything at once
 
+    /// A random walk through LOOP: requests of every kind, stops, jumps and cycles, over a random tape and a live engine that plays on.
+    private func walk(_ seed: Int) -> Rig {
+        var rng = SeededRNG(seed: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 | 1)
+        let r = Rig(); r.frames = [64, 512, 1024, 4096].randomElement(using: &rng)!; r.bar = [4, 4, 3, 3.5].randomElement(using: &rng)!
+        // a tape: well-formed notes on five cables
+        var tape: [Ev] = []
+        for cable in 0..<5 { for key in 0..<4 { var t = Double.random(in: 0...6, using: &rng); while t < 230 {
+            let n = [0.1, 0.5, 2, 9, 20].randomElement(using: &rng)!; tape.append(on(t, UInt8(40 + key), for: n, cable: UInt8(cable))); tape.append(off(t + n, UInt8(40 + key), cable: UInt8(cable))); t += n + Double.random(in: 0...5, using: &rng)
+        } } }
+        func range(_ a: Double, _ n: Double) -> [Ev] { tape.filter { $0.beat >= a && $0.beat < a + n }.map { var e = $0; e.beat -= a; return e }.sorted { $0.beat != $1.beat ? $0.beat < $1.beat : $0.b0 < $1.b0 } }
+        for i in 0..<40 { let t = Double(i) * 3.3, k = UInt8(80 + i % 5); r.live += [(t, 0x90, k), (t + [0.3, 3, 11].randomElement(using: &rng)!, 0x80, k)] }
+        r.live.sort { $0.beat < $1.beat }
+        r.ask(.show); r.window(); r.ask(.leave); r.window()                            // from here on the wire drops the ends of notes the host never heard start, so nothing at all may be out of place
+        for _ in 0..<60 {
+            let start = r.bar * Double(Int.random(in: 0...30, using: &rng)), span = r.bar * Double([1, 2, 3, 8, 16].randomElement(using: &rng)!)
+            switch Int.random(in: 0..<12, using: &rng) {
+            case 0...2: r.ask(.show, range(start, span), start: start, span: span)
+            case 3...4: r.ask(.slide, range(start, span), start: start, span: span)
+            case 5...6: r.ask(.leave)
+            case 7: let was = r.beat; r.stop(); r.start(at: [0, was, 17.3].randomElement(using: &rng)!); if r.beat == was { r.run = .resumed }
+            case 8: r.beat = r.bar * Double(Int.random(in: 0...9, using: &rng)); r.run = .jumped
+            default: break
+            }
+            for _ in 0..<Int.random(in: 1...30, using: &rng) { r.window(jitter: Double.random(in: -1e-9...1e-9, using: &rng)) }
+        }
+        r.ask(.leave); r.window(); r.stop()
+        return r
+    }
     func testNoWalkThroughTheReelEverLeavesANoteDownOrStrikesOneTwice() {
         for seed in 0..<250 {
-            var rng = SeededRNG(seed: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 | 1)
-            let r = Rig(); r.frames = [64, 512, 1024, 4096].randomElement(using: &rng)!; r.bar = [4, 4, 3, 3.5].randomElement(using: &rng)!
-            // a tape: well-formed notes on five cables
-            var tape: [Ev] = []
-            for cable in 0..<5 { for key in 0..<4 { var t = Double.random(in: 0...6, using: &rng); while t < 230 {
-                let n = [0.1, 0.5, 2, 9, 20].randomElement(using: &rng)!; tape.append(on(t, UInt8(40 + key), for: n, cable: UInt8(cable))); tape.append(off(t + n, UInt8(40 + key), cable: UInt8(cable))); t += n + Double.random(in: 0...5, using: &rng)
-            } } }
-            func range(_ a: Double, _ n: Double) -> [Ev] { tape.filter { $0.beat >= a && $0.beat < a + n }.map { var e = $0; e.beat -= a; return e }.sorted { $0.beat != $1.beat ? $0.beat < $1.beat : $0.b0 < $1.b0 } }
-            for i in 0..<40 { let t = Double(i) * 3.3, k = UInt8(80 + i % 5); r.live += [(t, 0x90, k), (t + [0.3, 3, 11].randomElement(using: &rng)!, 0x80, k)] }
-            r.live.sort { $0.beat < $1.beat }
-            r.ask(.show); r.window(); r.ask(.leave); r.window()                            // from here on the wire drops the ends of notes the host never heard start, so nothing at all may be out of place
-            for _ in 0..<60 {
-                let start = r.bar * Double(Int.random(in: 0...30, using: &rng)), span = r.bar * Double([1, 2, 3, 8, 16].randomElement(using: &rng)!)
-                switch Int.random(in: 0..<12, using: &rng) {
-                case 0...2: r.ask(.show, range(start, span), start: start, span: span)
-                case 3...4: r.ask(.slide, range(start, span), start: start, span: span)
-                case 5...6: r.ask(.leave)
-                case 7: let was = r.beat; r.stop(); r.start(at: [0, was, 17.3].randomElement(using: &rng)!); if r.beat == was { r.run = .resumed }
-                case 8: r.beat = r.bar * Double(Int.random(in: 0...9, using: &rng)); r.run = .jumped
-                default: break
-                }
-                for _ in 0..<Int.random(in: 1...30, using: &rng) { r.window(jitter: Double.random(in: -1e-9...1e-9, using: &rng)) }
-            }
-            r.ask(.leave); r.window(); r.stop()
-            let faults = r.host.faults
+            let faults = walk(seed).host.faults
             XCTAssertEqual(faults, [], "seed \(seed)")
             if !faults.isEmpty { return }
         }
     }
+    /// REEL PAGE §2.2, test 3: LOOP plays, message for message and sample for sample, what it played before FOLLOW was built. Pinned on 3755a3c7; one hash for every 50 walks.
+    func testLoopPlaysWhatItPlayedBeforeFollow() {
+        let now = (0..<5).map { g -> String in var h = StreamHash(); for seed in g * 50..<(g + 1) * 50 { for e in walk(seed).host.out { h.add(e.sample, e.cable, e.b0, e.b1, e.b2) } }; return h.text }
+        XCTAssertEqual(now, ["8722 53c32d37e91fb988", "10998 42029390ca0981b", "9774 b3d943b5f1d197a5", "10818 cf3b67fa261c8b36", "8924 12525e92b0b1a4ee"])
+    }
+}
+
+/// FNV-1a over a MIDI stream: when, where and what, in the order it was sent.
+struct StreamHash {
+    private var h: UInt64 = 0xcbf2_9ce4_8422_2325, n = 0
+    mutating func add(_ sample: Int64, _ cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
+        for v in [UInt64(bitPattern: sample), UInt64(cable) << 24 | UInt64(b0) << 16 | UInt64(b1) << 8 | UInt64(b2)] { h = (h ^ v) &* 0x100_0000_01b3 }
+        n += 1
+    }
+    mutating func add(_ d: Data) { for b in d { h = (h ^ UInt64(b)) &* 0x100_0000_01b3 }; n += 1 }
+    var text: String { "\(n) " + String(h, radix: 16) }
 }
 
 /// A small repeatable generator (SplitMix64), so a failing seed can be run again.

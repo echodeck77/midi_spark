@@ -190,6 +190,49 @@ final class ReelLoopHostTests: XCTestCase {
         XCTAssertEqual(struck(k, from: 36, to: 44).map { [$0[0] - 36_000, $0[1], $0[2]] }, struck(k, from: 0, to: 8), "eight bars played, one to count, and round"); reel.close(); k.render(512); stop(k); assertClean(k, "opened on nothing")
     }
 
+    /// REEL PAGE §2.2, test 3: what the host hears of LOOP through a real Kernel, and the files of what is looped, are what they were before FOLLOW was built. Pinned on 3755a3c7. The requests go straight to the player, so a change
+    /// in what the page asks for cannot hide a change in what is played.
+    func testLoopAndItsFilesAreWhatTheyWereBeforeFollow() {
+        var now: [String] = []
+        for seed in 0..<10 {
+            var rng = SeededRNG(seed: UInt64(seed + 1) &* 0xD6E8_FEB8_6659_FD93)
+            let h = host { s in
+                var l = s.euclideousLinesResolved
+                for i in l.indices { l[i].steps = Int.random(in: 3...16, using: &rng); l[i].pulses = Int.random(in: 1...6, using: &rng); l[i].gate = Double.random(in: 0.2...0.99, using: &rng); l[i].rate = [.r1_4, .r1_8, .r1_16, .r1_1].randomElement(using: &rng)! }
+                s.euclideousLines = l
+            }
+            h.bpb = [4, 4, 3].randomElement(using: &rng)!; let frames = [64, 512, 1024, 4096].randomElement(using: &rng)!
+            var from = 0.0, span = 4 * h.bpb, files = StreamHash()
+            func ask(_ c: ReelCommand) {
+                let lo = Int(from * 960), hi = Int((from + span) * 960)
+                XCTAssertTrue(h.kernel.looper.ask(c, h.kernel.tape.loopContent(from: lo, to: hi).events, start: from, span: span))
+                for f in h.kernel.tape.loopFiles(from: lo, to: hi, barBeats: h.bpb, choice: ReelExportChoice(master: true, outputs: [true, true, true, true])) { files.add(f.data) }
+            }
+            play(h, to: 60, frames: frames); ask(.show)
+            for _ in 0..<50 {
+                func pick() { from = h.bpb * Double(Int.random(in: 0...14, using: &rng)); span = h.bpb * Double([1, 2, 3, 4, 8].randomElement(using: &rng)!) }
+                switch Int.random(in: 0..<11, using: &rng) {
+                case 0...2: pick(); ask(.show)
+                case 3...4: pick(); ask(.slide)
+                case 5: ask(.fill)
+                case 6: ask(.leave)
+                case 7: stop(h); start(h, at: [0, beat(h), 7.3].randomElement(using: &rng)!)
+                case 8: start(h, at: h.bpb * Double(Int.random(in: 0...12, using: &rng)))         // a jump while playing
+                default: break
+                }
+                play(h, to: beat(h) + Double.random(in: 0.1...6, using: &rng), frames: frames)
+            }
+            ask(.leave); h.render(512); stop(h); assertClean(h, "seed \(seed)")
+            var heard = StreamHash(); for e in h.events { heard.add(e.sample, e.cable, e.b0, e.b1, e.b2) }
+            now.append(heard.text + " / " + files.text)
+        }
+        XCTAssertEqual(now, ["1308 235ef6cfa4f09059 / 155 fbee7ee0205dd72d", "2140 7fc4602c13d4c675 / 185 10d3e9afc49e38a7",
+                             "4248 66e5f2d760fd12c9 / 160 d3855037a12d9f02", "1168 9927e32a6f4a86e1 / 195 8137976f3a1b344b",
+                             "1396 b1d82ac31546a335 / 155 cdff7632be49a2e3", "3952 c7d7f13697c503d / 200 cd8ed93daf6cd04f",
+                             "8520 d317cfb13ea02929 / 150 8450423fe90a078a", "2320 ae218ca4d042d811 / 185 c22b6b7af8bb6c7a",
+                             "3024 81043ac2690514e5 / 180 c71836a9f995dff2", "1440 eef45263b1db1a71 / 135 5d7efb3dea877e21"])
+    }
+
     func testAnyWalkThroughTheReelOnAnyHostLeavesNothingOutOfPlace() {
         for seed in 0..<14 {
             var rng = SeededRNG(seed: UInt64(seed + 1) &* 0xA076_1D64_78BD_642F)
