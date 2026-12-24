@@ -66,7 +66,7 @@ func code(_ s: String) -> OSType { s.utf8.reduce(0) { $0 << 8 | OSType($1) } }
         unit("melody").contextName = "Melody track"; let named = await all(3, "a name from the host"); check(named.names.contains("Melody track"), "…reaches the list: \(named.names)")
         units.removeAll { $0.name == "third" }; await wait(1); let two = await all(2, "the third taken away")
         check(Set(two.ids) == [id("melody"), id("drums")], "the IDs on the list are the ones the host saves")
-        await load("copy", "Frfd", unit("drums").fullState); check(id("copy") != id("drums") && id("copy") != "none", "a copy gets an ID of its own"); units.removeAll { $0.name == "copy" }; await wait(1)
+        await load("copy", "Frfd", unit("drums").fullState); await wait(0.6); let ids = (id("drums"), id("copy")); check(ids.0 != ids.1 && ids.1 != "none", "a copy gets an ID of its own, as it joins: \(ids)"); units.removeAll { $0.name == "copy" }; await wait(1)
         var out: [String: Any] = ["process": two.process]; for u in units { out[u.name] = u.au.fullState }
         check((out as NSDictionary).write(to: saved, atomically: true), "the session is saved")
     }

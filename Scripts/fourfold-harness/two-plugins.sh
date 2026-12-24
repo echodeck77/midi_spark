@@ -47,7 +47,7 @@ xcrun simctl io "$UDID" screenshot "$OUT/windows.png" > /dev/null 2>&1 || true
 ONE=$(extension_pids)
 run_host TwoPluginsB --first second "a second host, the first still open"
 BOTH=$(extension_pids)
-if [ "$(echo $BOTH | wc -w)" -gt "$(echo $ONE | wc -w)" ]; then echo "TWO ok   the second host's plug-ins have a process of their own ($ONE→ $BOTH)"; else echo "TWO FAIL one process for two hosts ($ONE→ $BOTH)"; FAILED=1; fi
+if [ "$(echo $BOTH | wc -w)" -gt "$(echo $ONE | wc -w)" ]; then echo "TWO ok   the second host's plug-ins have a process of their own (${ONE}then ${BOTH})"; else echo "TWO FAIL one process for two hosts (${ONE}then ${BOTH})"; FAILED=1; fi
 for h in TwoPlugins TwoPluginsB; do
   xcrun simctl terminate "$UDID" com.example.$h 2>/dev/null || true
   xcrun simctl uninstall "$UDID" com.example.$h 2>/dev/null || true
