@@ -92,14 +92,34 @@ func reelTakeover(after beat: Double, barBeats: Double) -> Double {
     let bar = max(1e-3, barBeats)
     return (beat / bar + 1 - 1.0 / 8).rounded(.up) * bar
 }
-/// What the page shows `elapsed` beats after the engine last reported: the count, or where in the loop the playhead is.
-enum ReelNow: Equatable { case counting(Int), at(Double) }
+/// What the page shows `elapsed` beats after the engine last reported: the count, or where in the loop the playhead is. `away`: not where the page is looking (FOLLOW, until the bar line on which a move takes effect).
+enum ReelNow: Equatable { case counting(Int), at(Double), away }
 func reelNow(counting: Bool, startsIn: Double, at: Double, span: Double, elapsed: Double) -> ReelNow {
     let left = startsIn - elapsed, whole = max(1e-6, span)
     if counting, left > 1e-6 { return .counting(max(1, Int((left - 1e-6).rounded(.up)))) }
     let r = (counting ? -left : at + elapsed).truncatingRemainder(dividingBy: whole)                    // (the count ran out between two reports: the loop is playing)
     return .at(r < 0 ? r + whole : r)
 }
+
+// MARK: §1.9 FOLLOW — on through the session, the window turning with it (REEL PAGE §2)
+
+/// What the player is handed: where on the tape it goes round, and where it starts over. LOOP: the window, from its top. FOLLOW: the whole session, from the window.
+struct ReelRange: Equatable {
+    var start: Double                           // beats on the tape
+    var span: Double                            // how much is played before it goes round to `start`
+    var top = 0.0                               // beats from `start`: where it begins when it begins over
+    var page = 0.0                              // FOLLOW: the window's length. 0: LOOP
+}
+/// Where the window lies once playback is `at` beats into the session, if it lay at `from`: whole windows on from there. Playback that is behind it has gone round the session's end, and from then on the windows count from the
+/// session's first bar. ONE rule: the player begins over by it, and the page turns by it.
+func reelPageStart(from: Double, page: Double, at: Double) -> Double {
+    guard page > 0 else { return 0 }
+    let origin = at > from - 1e-4 ? from : 0
+    return origin + max(0, ((at - origin + 1e-4) / page).rounded(.down)) * page
+}
+
+/// The bar line a move in FOLLOW takes effect on: the next one after `beat`. On a bar line that is the one after, because what begins there has been struck. ONE rule: the player moves by it, and the line on the page with it.
+func reelNextLine(after beat: Double, barBeats: Double) -> Double { let bar = max(1e-3, barBeats); return (((beat + 1e-3) / bar).rounded(.down) + 1) * bar }
 
 // MARK: §1.3 moving it — the grid is the loop
 
@@ -170,15 +190,38 @@ enum ReelPageMetrics {                            // GEOMETRY IS DEVICE-OWED: na
     static let quietH: CGFloat = 24                 // an output that has played nothing all session
     static let keepsH: CGFloat = 36
     static let controlH: CGFloat = 44, buttonW: CGFloat = 44, inner: CGFloat = 4, groupGap: CGFloat = 12
-    static let lengthW: CGFloat = 64, nudgeLabelW: CGFloat = 52, keepW: CGFloat = 76, masterW: CGFloat = 100, exportW: CGFloat = 112
-    static let tightKeepW: CGFloat = 44, tightMasterW: CGFloat = 52, tightExportW: CGFloat = 60
-    static let minLaneH: CGFloat = 40               // a floor that is flagged, not clamped (the project rule)
+    static let lengthW: CGFloat = 64, startW: CGFloat = 68, modeW: CGFloat = 126, keepW: CGFloat = 76, masterW: CGFloat = 100, exportW: CGFloat = 112
+    static let sendGap: CGFloat = 6, keepGap: CGFloat = 28          // REEL PAGE §4.5: MASTER belongs to EXPORT, KEEP to neither
+    static let minLaneH: CGFloat = 40               // no roll is lower than this: with the gap, room for its toggle's 44
     static let aroundShare = 0.25                   // how much of the session the rolls show before and after the loop, as a share of the loop's length
-    /// ‹ › · /2 8 BARS ×2 · nudge
-    static var moveW: CGFloat { (2 * buttonW + inner) + groupGap + (2 * buttonW + lengthW + 2 * inner) + groupGap + (2 * buttonW + nudgeLabelW + 2 * inner) }
-    /// KEEP · MASTER · EXPORT n · ×
-    static var sendW: CGFloat { keepW + masterW + exportW + buttonW + 3 * groupGap }
-    static var oneRowW: CGFloat { moveW + groupGap + sendW }
+}
+
+/// REEL PAGE §6.7: the groups of the bottom row, in reading order. Each has one width: a page too narrow for them in one row gets more rows, and nothing on them ever shrinks.
+enum ReelControl: CaseIterable {
+    case step, length, start, mode, keep, export, close
+    var width: CGFloat {
+        typealias M = ReelPageMetrics
+        switch self {
+        case .step: return 2 * M.buttonW + M.inner                              // ‹ ›
+        case .length: return 2 * M.buttonW + M.lengthW + 2 * M.inner            // ÷2 8 BARS ×2
+        case .start: return 2 * M.buttonW + M.startW + 2 * M.inner              // −1 BAR 9 +1
+        case .mode: return M.modeW                                              // LOOP | FOLLOW
+        case .keep: return M.keepW
+        case .export: return M.masterW + M.sendGap + M.exportW                  // MASTER EXPORT 2
+        case .close: return M.buttonW
+        }
+    }
+    /// The gap to the group after it on the same row.
+    static func gap(_ a: ReelControl, _ b: ReelControl) -> CGFloat { a == .keep ? ReelPageMetrics.keepGap : ReelPageMetrics.groupGap }
+    static func width(_ row: [ReelControl]) -> CGFloat { row.reduce(0) { $0 + $1.width } + zip(row, row.dropFirst()).reduce(0) { $0 + gap($1.0, $1.1) } }
+}
+/// The rows for a page with `width` for them: everything on one; else what picks the window, then what is done with it, with LOOP | FOLLOW on whichever has the room; else as many as it takes.
+func reelControlRows(width: CGFloat) -> [[ReelControl]] {
+    let shapes: [[[ReelControl]]] = [[ReelControl.allCases], [[.step, .length, .start, .mode], [.keep, .export, .close]], [[.step, .length, .start], [.mode, .keep, .export, .close]], [[.step, .length], [.start, .mode], [.keep, .export, .close]]]
+    if let fits = shapes.first(where: { $0.allSatisfy { ReelControl.width($0) <= width } }) { return fits }
+    var rows: [[ReelControl]] = []
+    for c in ReelControl.allCases { if let row = rows.last, ReelControl.width(row + [c]) <= width { rows[rows.count - 1].append(c) } else { rows.append([c]) } }
+    return rows
 }
 
 struct ReelPageLayout: Equatable {
@@ -187,28 +230,30 @@ struct ReelPageLayout: Equatable {
     var lanes: [CGRect]                             // A…D, header included
     var quiet: [Bool]                               // the thin ones
     var keeps: CGRect?
-    var controls: [CGRect]                          // one row, or two: moving the loop, then sending it
-    var tight: Bool                                 // too narrow for the words beside the icons
+    var controls: [CGRect]                          // a row each of `rows`
+    var rows: [[ReelControl]]
+    var height: CGFloat                             // the page's own: the window's, or more when that is too short for everything at its size. Then it scrolls (REEL PAGE §6.7: nothing shrinks, nothing overlaps)
     var plotX: CGFloat { ruler.minX }
     var plotW: CGFloat { ruler.width }
-    var belowFloor: Bool { zip(lanes, quiet).contains { !$1 && $0.height < ReelPageMetrics.minLaneH } }
 }
 
 /// `silent[o]`: output o has played nothing all session. When all four have, none is thin (a page of four thin rows and a hole would say nothing).
 func reelPageLayout(size: CGSize, silent: [Bool], hasKeeps: Bool) -> ReelPageLayout {
     typealias M = ReelPageMetrics
     let x = M.margin, w = max(1, size.width - 2 * M.margin)
-    let strip = CGRect(x: x, y: M.margin, width: w, height: size.height < M.smallHeight ? M.stripSmallH : M.stripH)
-    let rows = w >= M.oneRowW ? 1 : 2
-    let controlsH = CGFloat(rows) * M.controlH + CGFloat(rows - 1) * M.gap
-    let controlsY = max(strip.maxY + M.gap, size.height - M.margin - controlsH)
-    let controls = (0..<rows).map { CGRect(x: x, y: controlsY + CGFloat($0) * (M.controlH + M.gap), width: w, height: M.controlH) }
-    let keeps = hasKeeps ? CGRect(x: x, y: controlsY - M.gap - M.keepsH, width: w, height: M.keepsH) : nil
-    let ruler = CGRect(x: x + M.headerW, y: strip.maxY + M.gap, width: max(1, w - M.headerW), height: M.rulerH)
     let outputs = FourfoldPorts.outputCount
     var quiet = (0..<outputs).map { $0 < silent.count && silent[$0] }
     if quiet.allSatisfy({ $0 }) { quiet = [Bool](repeating: false, count: outputs) }
     let thin = CGFloat(quiet.filter { $0 }.count), tall = CGFloat(outputs) - thin
+    let strip = CGRect(x: x, y: M.margin, width: w, height: size.height < M.smallHeight ? M.stripSmallH : M.stripH)
+    let rows = reelControlRows(width: w)
+    let controlsH = CGFloat(rows.count) * M.controlH + CGFloat(rows.count - 1) * M.gap
+    let ruler = CGRect(x: x + M.headerW, y: strip.maxY + M.gap, width: max(1, w - M.headerW), height: M.rulerH)
+    let least = ruler.maxY + tall * M.minLaneH + thin * M.quietH + CGFloat(outputs - 1) * M.laneGap + M.gap + (hasKeeps ? M.keepsH + M.gap : 0) + controlsH + M.margin
+    let height = max(size.height, least)
+    let controlsY = height - M.margin - controlsH
+    let controls = rows.indices.map { CGRect(x: x, y: controlsY + CGFloat($0) * (M.controlH + M.gap), width: w, height: M.controlH) }
+    let keeps = hasKeeps ? CGRect(x: x, y: controlsY - M.gap - M.keepsH, width: w, height: M.keepsH) : nil
     let bottom = (keeps?.minY ?? controlsY) - M.gap
     let laneH = max(1, (bottom - ruler.maxY - CGFloat(outputs - 1) * M.laneGap - thin * M.quietH) / max(1, tall))
     var y = ruler.maxY, lanes: [CGRect] = []
@@ -217,7 +262,7 @@ func reelPageLayout(size: CGSize, silent: [Bool], hasKeeps: Bool) -> ReelPageLay
         lanes.append(CGRect(x: x, y: y, width: w, height: h))
         y += h + M.laneGap
     }
-    return ReelPageLayout(strip: strip, ruler: ruler, lanes: lanes, quiet: quiet, keeps: keeps, controls: controls, tight: w < max(M.moveW, M.sendW))
+    return ReelPageLayout(strip: strip, ruler: ruler, lanes: lanes, quiet: quiet, keeps: keeps, controls: controls, rows: rows, height: height)
 }
 
 /// The pitches a roll spans: whole octaves round what it holds, so a C sits at the top and the bottom. Nothing to show ⇒ C2–C4's octaves.
@@ -284,6 +329,8 @@ struct ReelExportChoice: Equatable {
 
 func reelLoopLabel(_ l: ReelLoop) -> String { l.bars == 1 ? "BAR \(l.startBar + 1)" : "BARS \(l.startBar + 1)\u{2013}\(l.endBar)" }
 func reelLengthLabel(_ bars: Int) -> String { bars == 1 ? "1 BAR" : "\(bars) BARS" }
+/// REEL PAGE §6.3: the window's first bar, as the strip counts them.
+func reelStartLabel(_ l: ReelLoop) -> String { "BAR \(l.startBar + 1)" }
 func reelLoopSpoken(_ l: ReelLoop) -> String { l.bars == 1 ? "bar \(l.startBar + 1)" : "bars \(l.startBar + 1) to \(l.endBar)" }
 /// The strip, for VoiceOver: an adjustable value that steps by whole loops.
 func reelStripSpoken(_ l: ReelLoop, _ phase: ReelPageModel.Phase) -> String { reelLoopSpoken(l) + (phase == .looping ? ", looping" : phase == .counting ? ", about to start" : ", stopped") }
@@ -314,6 +361,8 @@ struct ReelEngineState: Equatable {
     var rangeStart = 0.0            // the range it is looping, or counting in to
     var rangeEnd = 0.0
     var at = 0.0                    // where the loop is playing
+    var page: Double?               // §1.9 FOLLOW: where the window it is in starts. nil: it loops
+    var waiting = false             // the newest request has not been taken yet
     var endBeat = 0.0               // how far the tape is recorded
     var barBeats = 4.0              // §2.4: the host's bar
     var session = ReelSession()     // the newest one with anything in it
@@ -323,7 +372,8 @@ struct ReelEngineState: Equatable {
 enum ReelCommand: Equatable {
     case show                       // loop the range. From the live engine: count in to it, then start from its top. From another loop: at once, at the same place in it. Stopped: PLAY starts it from its top
     case slide                      // the range's edges move; what is playing carries on from the same place on the tape
-    case fill                       // the same range, with more of it recorded
+    case fill                       // the same range, with more of it recorded; in FOLLOW, the next stretch of it
+    case carry                      // LOOP ↔ FOLLOW: playback carries on from the same place on the tape, and what sounds there goes on sounding
     case leave                      // the page has closed: the live engine, whatever was asked for before
 }
 
@@ -333,7 +383,7 @@ func reelLineAfter(_ c: ReelCommand, at: Double, oldStart: Double, newStart: Dou
     switch c {
     case .fill, .leave: return at
     case .show: return playing ? inside(at) : 0                                                     // the same place in the loop; picked while stopped, it starts from its top
-    case .slide: return inside(oldStart + at - newStart)                                            // the same place on the tape
+    case .slide, .carry: return inside(oldStart + at - newStart)                                    // the same place on the tape
     }
 }
 
@@ -355,6 +405,7 @@ struct ReelPageModel: Equatable {
     private var wished: Int?                    // the length to remember, while it opened on a shorter one because the recording was too short
     private var stagedTo = -1.0                 // how far the tape was recorded the last time the range was handed over
     private var doubts = 0                      // polls in a row on which the engine was not doing what was asked
+    private var moving = false                  // §1.9 FOLLOW: a move has been asked for and its bar line has not come yet. Until it does, the engine's window is not the page's
 
     init(left: ReelRemembered = ReelRemembered(), tape: UInt32 = 0) { self.left = left; self.tape = tape; follow = left.follow ?? false }
 
@@ -363,6 +414,11 @@ struct ReelPageModel: Equatable {
     var start: Double { Double(session.firstBar + loop.startBar) * barBeats }
     var span: Double { loop.spanBeats(barBeats) }
     var view: ReelView { ReelView(span: span) }
+    /// What the player is to go round.
+    var range: ReelRange {
+        guard follow else { return ReelRange(start: start, span: span) }
+        return ReelRange(start: Double(session.firstBar) * barBeats, span: Double(session.bars) * barBeats, top: loop.startBeat(barBeats), page: span)
+    }
     /// Playing and not looping yet is a count, whether or not the engine has said so.
     var phase: Phase { !engine.playing ? .stopped : engine.looping ? .looping : .counting }
     /// How many beats are left of the count as of the last report.
@@ -398,16 +454,45 @@ struct ReelPageModel: Equatable {
             return hand(.show)
         }
         if s.session.firstBar == session.firstBar { session.bars = recordedBars }                   // (it grows while the live engine is still heard: until the count is over, and never after)
-        if s.playing {                              // (a stopped engine may not be rendering, so it cannot have taken anything yet: asking again would only repeat the read)
-            let mine = abs(s.rangeStart - start) < 1e-6 && abs(s.rangeEnd - start - span) < 1e-6
+        if !s.waiting { moving = false }
+        if s.playing, !(follow && s.waiting) {      // (a stopped engine may not be rendering, so it cannot have taken anything yet: asking again would only repeat the read. In FOLLOW a move is let wait for its bar line)
+            let r = range, mine = abs(s.rangeStart - r.start) < 1e-6 && abs(s.rangeEnd - r.start - r.span) < 1e-6 && (s.page != nil) == follow
             if !mine || !(s.looping || s.counting) {
                 doubts += 1                                                                         // once: it may simply not have got there yet. Twice running: it was lost
-                return doubts < 2 ? nil : hand(.show)
+                return doubts < 2 ? nil : hand(follow && s.looping ? .carry : .show)
             }
             doubts = 0
         }
-        return s.endBeat > stagedTo + 1e-9 && stagedTo < start + span + view.around ? hand(.fill) : nil
+        if keepUp(s) { return hand(.fill) }
+        return s.endBeat > stagedTo + 1e-9 && (follow || stagedTo < start + span + view.around) ? hand(.fill) : nil
     }
+    /// §1.9 FOLLOW: the window goes where the player's is. True: it turned. The page has a clock of its own (`turn`) that can be a moment ahead of a report: it is not turned back for that.
+    private mutating func keepUp(_ s: ReelEngineState) -> Bool {
+        guard follow, seated, s.looping, !moving, let page = s.page else { return false }
+        let there = Int((page / barBeats).rounded()) - session.firstBar, end = min(session.bars, there + loop.bars)
+        guard there != loop.startBar, there >= 0, there < max(1, session.bars) else { return false }
+        if loop.startBar == (end < session.bars ? end : 0), Double(session.firstBar + end) * barBeats - s.at < 1 { return false }
+        loop.startBar = there
+        return true
+    }
+    /// The bar the window starts on when playback is at beat `at` of the tape: the player's own rule.
+    func pageBar(at: Double) -> Int { follow ? Int((reelPageStart(from: loop.startBeat(barBeats), page: span, at: intoSession(at)) / barBeats).rounded()) : loop.startBar }
+    private func intoSession(_ at: Double) -> Double { let r = range, x = (at - r.start).truncatingRemainder(dividingBy: max(1e-6, r.span)); return x < 0 ? x + r.span : x }
+    /// The page's own clock: playback, reckoned on from the last report, is at `at` on the tape. It turns the page on the bar line, not when the engine is next asked.
+    mutating func turn(at: Double) -> ReelCommand? {
+        guard follow, seated, engine.playing, engine.looping, !moving else { return nil }
+        let there = pageBar(at: at)
+        guard there != loop.startBar else { return nil }
+        loop.startBar = there
+        return hand(.fill)
+    }
+    /// FOLLOW: a move takes effect on the next bar line, and what plays keeps to the host's bars, so from where it is now that line can be told: at beat `line` of the tape, playback goes to `to`. nil: nothing is on its way.
+    func landing(from at: Double) -> (line: Double, to: Double)? {
+        guard follow, moving, engine.playing, engine.looping else { return nil }
+        return (range.start + reelNextLine(after: at - range.start, barBeats: barBeats), start)
+    }
+    /// FOLLOW: where in the window the line is when playback is at `at` on the tape.
+    func line(at: Double) -> ReelNow { let x = intoSession(at) - loop.startBeat(barBeats); return x > -view.around && x < span + view.around ? .at(x) : .away }
     /// How many bars of the newest session are recorded — or will be, by the time the loop takes over from the live engine.
     private var recordedBars: Int {
         let live = phase == .counting
@@ -421,9 +506,20 @@ struct ReelPageModel: Equatable {
         return r
     }
     /// A tap or a drag: take in a fresh report without deciding anything, so the move is judged on how things are now.
-    mutating func sync(_ s: ReelEngineState) { if seated, !s.session.isEmpty, s.barBeats == engine.barBeats, s.endBeat >= engine.endBeat - 1e-6 { engine = s } }
+    mutating func sync(_ s: ReelEngineState) {
+        guard seated, !s.session.isEmpty, s.barBeats == engine.barBeats, s.endBeat >= engine.endBeat - 1e-6 else { return }
+        engine = s
+        if !s.waiting { moving = false }
+        _ = keepUp(s)                                                                               // (what the tap is about is the window playback is in now)
+    }
 
-    // §1.3 the moves. Each returns what to ask for; nil: nothing changed.
+    /// LOOP | FOLLOW. Playback carries on from where it is: LOOP goes on to repeat the window in view.
+    mutating func set(follow on: Bool) -> ReelCommand? {
+        guard on != follow else { return nil }
+        follow = on
+        return seated ? hand(.carry) : nil
+    }
+    // §1.3 the moves. Each returns what to ask for; nil: nothing changed. In FOLLOW every one of them is the same request: from the new window's first bar, on the next bar line.
     mutating func step(_ n: Int) -> ReelCommand? { go(to: reelStep(loop, by: n, lastBar: session.lastBar), .show) }
     mutating func scrub(toX x: CGFloat, width: CGFloat) -> ReelCommand? { go(to: reelStripLoop(atX: x, width: width, current: loop, lastBar: session.lastBar), .show) }
     mutating func nudge(_ n: Int) -> ReelCommand? { go(to: reelNudge(loop, by: n, lastBar: session.lastBar), .slide) }
@@ -446,7 +542,12 @@ struct ReelPageModel: Equatable {
         loop = l
         return hand(c)
     }
-    private mutating func hand(_ c: ReelCommand) -> ReelCommand { stagedTo = engine.endBeat; doubts = 0; return c }
+    private mutating func hand(_ c: ReelCommand) -> ReelCommand {
+        stagedTo = engine.endBeat; doubts = 0
+        let c = follow && c == .slide ? .show : c
+        if c == .show { moving = true }
+        return c
+    }
 }
 
 /// The loop a keep stands for, in bars of its session.

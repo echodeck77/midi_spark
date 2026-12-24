@@ -148,7 +148,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// What the engine is doing with the tape (`ReelPageModel.poll`), after bringing the tape up to date.
     func reelEngineState() -> ReelEngineState {
         let nd = kernelDiagnostics(), bar = reelBar(nd), r = kernel.looper.report(), end = max(kernel.tape.endTick(), kernel.tapeHeadTick())
-        return ReelEngineState(playing: nd.playing, looping: r.looping, counting: r.counting, startsIn: r.startsIn, rangeStart: r.start, rangeEnd: r.end, at: r.at, endBeat: Double(end) / Double(SessionTape.ppq), barBeats: bar,
+        return ReelEngineState(playing: nd.playing, looping: r.looping, counting: r.counting, startsIn: r.startsIn, rangeStart: r.start, rangeEnd: r.end, at: r.at, page: r.page, waiting: r.waiting, endBeat: Double(end) / Double(SessionTape.ppq), barBeats: bar,
                                session: reelSession(holding: nil, barBeats: bar))
     }
     /// §2.7: the session a beat of the tape lies in; nil: the newest.
@@ -159,10 +159,13 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let inUse = (0..<2).map { g in lanes.contains { !$0.euclideousFixedLane && $0.poolChordsOn && $0.poolChordGrid == g } }
         return reelDefaultLoopBars(grids: document.euclideousChordSetsResolved.map { $0.chordsAdvanceConfig }, inUse: inUse, barBeats: reelBar(kernelDiagnostics()))
     }
-    /// Hand the loop player a request and the loop's content, and return that content for the rolls: what is drawn is what is played.
-    func reelAsk(_ c: ReelCommand, start: Double, span: Double) -> ReelLoopContent {
+    /// Hand the player a request and what it is to play, and return what is in the window [`start`, `start + span`) for the rolls. LOOP plays the window, so they are the same; FOLLOW plays on past it.
+    func reelAsk(_ c: ReelCommand, _ r: ReelRange, start: Double, span: Double) -> ReelLoopContent {
         let content = kernel.tape.loopContent(from: reelTicks(start), to: reelTicks(start + span))
-        reelHand(c, content, start: start, span: span)
+        if r.page > 0 {
+            let first = reelTicks(r.start)
+            reelHand(c, kernel.tape.followContent(first: first, last: reelTicks(r.start + r.span), page: first + reelTicks(r.top), reach: reelTicks(r.page) + ReelLoopRules.followTicks), r)
+        } else { reelHand(c, ReelFollowContent(stream: content.events), r) }
         return content
     }
     /// §6: the notes just before and just after the loop, up to `reach` beats off, inside its session.
@@ -170,10 +173,10 @@ public class FourfoldAudioUnit: AUAudioUnit {
         kernel.tape.notesAround(from: reelTicks(start), to: reelTicks(start + span), reach: reelTicks(reach), first: reelTicks(Double(s.firstBar) * barBeats), last: reelTicks(Double(s.firstBar + s.bars) * barBeats))
     }
     /// The page closed: back to the live engine, which has been running underneath.
-    func reelLeave() { reelHand(.leave, ReelLoopContent(), start: 0, span: 4) }
+    func reelLeave() { reelHand(.leave, ReelFollowContent(), ReelRange(start: 0, span: 4)) }
     @inline(never)
-    private func reelHand(_ c: ReelCommand, _ content: ReelLoopContent, start: Double, span: Double) {
-        for _ in 0..<8 { if kernel.looper.ask(c, content.events, start: start, span: span) { return }; usleep(200) }   // the render thread holds the hand-over for well under a microsecond
+    private func reelHand(_ c: ReelCommand, _ f: ReelFollowContent, _ r: ReelRange) {
+        for _ in 0..<8 { if kernel.looper.ask(c, f.stream, entry: f.entry, start: r.start, span: r.span, top: r.top, page: r.page) { return }; usleep(200) }   // the render thread holds the hand-over for well under a microsecond
     }
     /// §6: note-ons per beat for outputs A…D over a session, for the strip.
     func reelActivity(_ s: ReelSession, barBeats: Double) -> [[UInt16]] {

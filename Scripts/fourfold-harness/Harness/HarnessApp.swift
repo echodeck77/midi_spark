@@ -787,7 +787,9 @@ extension Host {
                     }
                     if name.contains("REEL LOOPS"), w >= 1600, w % 100 == 0 {   // the loop player (2026-12-23): a loop is counted in, then moved, nudged, resized, filled and left, over and over — asked for on this thread, outside the watch; taken and played inside it, with the live engine running unheard underneath and the tape standing still until it is handed back (held notes and controllers filed again)
                         let n = (w - 1600) / 100, asks: [ReelCommand] = [.show, .fill, .show, .show, .slide, .slide, .show, .fill, .slide, .leave, .fill, .show, .leave]
-                        _ = au.reelAsk(asks[n % asks.count], start: 4 * Double([0, 1, 2, 5, 9][n % 5]), span: 4 * Double([4, 8, 1, 2, 16][(n / 5) % 5]))
+                        let start = 4 * Double([0, 1, 2, 5, 9][n % 5]), span = 4 * Double([4, 8, 1, 2, 16][(n / 5) % 5]), session = 4 * Double(au.reelEngineState().session.bars)
+                        let follows = n % 3 == 1 && start < session, c = asks[n % asks.count]      // (REEL PAGE §2) every third one in FOLLOW: begun, moved, and changed to from LOOP and back
+                        _ = au.reelAsk(follows && (c == .slide || c == .fill) ? .carry : c, follows ? ReelRange(start: 0, span: session, top: start, page: span) : ReelRange(start: start, span: span), start: start, span: span)
                     }
                     if name.contains("SCENES"), w % 400 == 100 {   // prepared on this thread, outside the watch; landed inside it
                         if w == 3300 { au.editDocument { $0.fourfoldScenePlayheads = .carry } }

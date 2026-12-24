@@ -25,12 +25,22 @@ enum ReelLoopRules {
     static let lookBackTicks = 128 * SessionTape.ppq    // …and how far back such a note is looked for: 32 bars of 4/4
     static let earlyTicks = SessionTape.ppq / 2         // a note-on the tape marks EARLY this close before a bar line belongs to that bar (the recorder marks none further off)
     static let tempoTicks = SessionTape.ppq / 8         // the tempo of a loop is read this far into it: a change ON its first bar line is filed a render window late
+    static let followTicks = 128 * SessionTape.ppq      // §1.9 FOLLOW: how much is handed over beyond the window. It is asked for afresh at every page turn, so this is how long the main thread may take over one: 25 s at 300 BPM
+    static let leadTicks = 4 * SessionTape.ppq          // …and how much before it: the page can turn a moment before the player is there, and what it has left of the last one must not be lost
+}
+
+/// §1.9 FOLLOW: what the player is handed of a session it plays through, in beats from the session's start.
+struct ReelFollowContent: Equatable {
+    /// Struck, and set, when it begins at the window's first bar: what sounds or stands there and began before it. Note-ons and controllers, all on that bar line; `length` is what is left of a note.
+    var entry: [ReelLooper.Ev] = []
+    /// The session's own events from there on, note-offs first at one instant. A note that began before the window has only its note-off here.
+    var stream: [ReelLooper.Ev] = []
 }
 
 /// The walk that turns records into notes, as a value: `loopContent` runs it over the stretch before the loop (what is still sounding, where the controllers stand) and on through the loop.
 struct ReelScan {
-    struct Open { var tick: Int, order: Int, late = 0; var vel: UInt8 }                     // `late`: how far an early hit was moved on, to sit on its bar line
-    struct Built { var key: Int, on: Int, off: Int, order: Int; var vel: UInt8 }
+    struct Open { var tick: Int, order: Int, late = 0; var vel: UInt8; var early = false }  // `late`: how far an early hit was moved on, to sit on its bar line
+    struct Built { var key: Int, on: Int, off: Int, order: Int; var vel: UInt8; var early = false }
     let lo: Int                                                                             // the loop's start
     private(set) var built: [Built] = []
     private(set) var standing: [Int: UInt8] = [:]                                           // controllers: their values when the loop starts…
@@ -38,9 +48,12 @@ struct ReelScan {
     private var open: [Int: Open] = [:]                                                     // by cable, channel and pitch
     private var newest: [Int: Int] = [:]                                                    // …the last note built on that key
     private(set) var order = 0
+    private(set) var strays: [(key: Int, tick: Int)] = []                                   // where a note ends whose note-on lies further back than was read (kept only if `keepsStrays`: FOLLOW has struck those notes, a loop has not)
+    private let keepsStrays: Bool
+    private var met = Set<Int>()
     private var seen = 0, stopped = false
 
-    init(lo: Int) { self.lo = lo }
+    init(lo: Int, keepsStrays: Bool = false) { self.lo = lo; self.keepsStrays = keepsStrays }
 
     private mutating func close(_ key: Int, at tick: Int) {
         guard let o = open.removeValue(forKey: key) else { return }                         // a note-off whose note-on is not here
@@ -48,7 +61,7 @@ struct ReelScan {
         if o.tick < lo, end - lo <= ReelLoopRules.heldTicks { return }                      // over before the loop starts, or as good as
         let on = max(lo, o.tick)
         newest[key] = built.count
-        built.append(Built(key: key, on: on, off: max(on + 1, end), order: o.tick < lo ? 0 : o.order, vel: o.vel))
+        built.append(Built(key: key, on: on, off: max(on + 1, end), order: o.tick < lo ? 0 : o.order, vel: o.vel, early: o.early))
     }
     mutating func closeAll(at tick: Int) { for key in open.keys.sorted() { close(key, at: tick) } }
 
@@ -66,12 +79,13 @@ struct ReelScan {
             if t == lo, !e.isPitchBend { setAtStart.insert(key) }
             return true
         case .note:
+            if keepsStrays, met.insert(key).inserted || !e.isOn, open[key] == nil { strays.append((key, t)) }      // (a key's first strike too: it may be a re-strike whose note-off is missing. Letting go of a key that is not down does nothing)
             close(key, at: t)                                                               // its note-off — or a re-strike whose note-off is missing
             guard e.isOn else { break }
             if let i = newest[key], built[i].off > t { built[i].off = t }                   // the one-tick minimum must not run into the next strike (two lanes on one key are filed as on, off, on at one tick)
             if e.isEarly, t >= max(lo, hi - ReelLoopRules.earlyTicks) { break }             // the downbeat of the bar after the loop
             let late = e.isEarly && t < lo && t >= lo - ReelLoopRules.earlyTicks ? lo - t : 0      // …and of the loop's own first bar
-            open[key] = Open(tick: t + late, order: order, late: late, vel: e.vel)
+            open[key] = Open(tick: t + late, order: order, late: late, vel: e.vel, early: e.isEarly)
         default: break
         }
         return false
@@ -106,17 +120,68 @@ extension SessionTape {
                 out.sounding[cable - 1] = true
             }
         }
-        var standing = scan.standing
-        for (key, changes) in controllers where standing[key] == nil {                      // set longer ago than the look-back
-            var a = 0, b = changes.count
-            while a < b { let mid = (a + b) / 2; if Int(changes[mid].beat) < lo / SessionTape.ppq { a = mid + 1 } else { b = mid } }
-            if a > 0 { standing[key] = changes[a - 1].value }
-        }
-        for (key, value) in standing where voices.contains(key >> 7) && !scan.setAtStart.contains(key) {
+        for (key, value) in standing(at: lo, seen: scan.standing) where voices.contains(key >> 7) && !scan.setAtStart.contains(key) {
             items.append(Item(tick: lo, rank: 1, order: key, ev: ReelLooper.Ev(beat: 0, cable: UInt8(key >> 11), b0: 0xB0 | UInt8((key >> 7) & 0x0F), b1: UInt8(key & 0x7F), b2: value)))
         }
         items.sort { ($0.tick, $0.rank, $0.order) < ($1.tick, $1.rank, $1.order) }
         out.events = items.map { $0.ev }
+        return out
+    }
+    /// Every controller's value when `lo` comes: `seen` in the stretch before it, or set longer ago than that.
+    private func standing(at lo: Int, seen: [Int: UInt8]) -> [Int: UInt8] {
+        var standing = seen
+        for (key, changes) in controllers where standing[key] == nil {
+            var a = 0, b = changes.count
+            while a < b { let mid = (a + b) / 2; if Int(changes[mid].beat) < lo / SessionTape.ppq { a = mid + 1 } else { b = mid } }
+            if a > 0 { standing[key] = changes[a - 1].value }
+        }
+        return standing
+    }
+
+    /// §1.9 FOLLOW: the session [`first`, `last`) from the window at `page` on, for `reach` ticks, round its end if that goes past it. It is what a loop of the whole session would hold there, note for note: nothing is cut at a window's
+    /// edge, only at the session's own ends. A session that is longer than that is read in part, so one of any length costs the same.
+    func followContent(first: Int, last: Int, page: Int, reach: Int) -> ReelFollowContent {
+        guard first >= 0, page >= first, page < last, reach > 0 else { return ReelFollowContent() }
+        struct Item { var tick: Int, rank: Int, order: Int; var ev: ReelLooper.Ev }
+        var items: [Item] = [], out = ReelFollowContent(), voices = Set<Int>()
+        func beat(_ tick: Int) -> Double { Double(tick - first) / Double(SessionTape.ppq) }
+        func on(_ n: ReelScan.Built, at tick: Int, for ticks: Int) -> ReelLooper.Ev { ReelLooper.Ev(beat: beat(tick), cable: UInt8(n.key >> 11), b0: 0x90 | UInt8((n.key >> 7) & 0x0F), b1: UInt8(n.key & 0x7F), b2: n.vel, length: Float(ticks) / Float(SessionTape.ppq)) }
+        func off(_ key: Int, at tick: Int) { items.append(Item(tick: tick, rank: 0, order: key, ev: ReelLooper.Ev(beat: beat(tick), cable: UInt8(key >> 11), b0: 0x80 | UInt8((key >> 7) & 0x0F), b1: UInt8(key & 0x7F), b2: 0))) }
+        /// The stretch [`a`, `b`): the notes struck in it, the ends of those that began before it, and its controllers. If the window starts in it: what a loop starting there would strike at once.
+        func read(_ a: Int, _ b: Int) {
+            guard a < b else { return }
+            var scan = ReelScan(lo: first, keepsStrays: true)
+            for e in events(from: max(first, a - ReelLoopRules.lookBackTicks), to: b, kinds: [.note, .control, .segment]) where scan.take(e, hi: b == last ? last : .max) && Int(e.tick) >= a {
+                let w = e.wire
+                items.append(Item(tick: Int(e.tick), rank: 2, order: scan.order, ev: ReelLooper.Ev(beat: beat(Int(e.tick)), cable: UInt8(e.cable), b0: w.status, b1: w.d1, b2: w.d2)))
+            }
+            scan.closeAll(at: min(b, max(a, endTick())))
+            for n in scan.built where n.off > n.on && n.off > a {
+                if n.on >= a { voices.insert(n.key >> 7); items.append(Item(tick: n.on, rank: 2, order: n.order, ev: on(n, at: n.on, for: min(n.off, b) - n.on))) }
+                off(n.key, at: min(n.off, b))
+            }
+            for s in scan.strays where s.tick >= a { off(s.key, at: s.tick) }
+            guard page >= a, page < b else { return }
+            for n in scan.built where n.on < page && n.on >= page - ReelLoopRules.lookBackTicks && n.off > n.on {      // a held note with more than a 1/16 left of it, no further back than a loop looks; and the window's own first downbeat if that was sent early (whole, moved onto the line)
+                let whole = n.early && page - n.on <= ReelLoopRules.earlyTicks
+                guard whole || n.off - page > ReelLoopRules.heldTicks else { continue }
+                let left = whole ? min(n.off - n.on, scan.built.filter { $0.key == n.key && $0.on >= page }.map { $0.on - page }.min() ?? .max) : min(n.off, b) - page
+                guard left > 0 else { continue }
+                voices.insert(n.key >> 7); out.entry.append(on(n, at: page, for: left))
+                if whole { off(n.key, at: page + left) }                                    // (a key that is not down when this comes is not let go twice: `ReelWire`)
+            }
+        }
+        // from a little before the window (the page can turn a moment before the player gets there) to `reach` past its start
+        let whole = last - first, from = page - ReelLoopRules.leadTicks, to = page + reach
+        if to - from >= whole { read(first, last) }
+        else if from < first { read(from + whole, last); read(first, to) }
+        else { read(from, min(last, to)); read(first, to - whole) }
+        var before = ReelScan(lo: page)
+        for e in events(from: max(0, page - ReelLoopRules.lookBackTicks), to: page + 1, kinds: [.control]) { _ = before.take(e, hi: .max) }
+        out.entry = standing(at: page, seen: before.standing).filter { voices.contains($0.key >> 7) && !before.setAtStart.contains($0.key) }.sorted { $0.key < $1.key }
+            .map { ReelLooper.Ev(beat: beat(page), cable: UInt8($0.key >> 11), b0: 0xB0 | UInt8(($0.key >> 7) & 0x0F), b1: UInt8($0.key & 0x7F), b2: $0.value) } + out.entry
+        items.sort { ($0.tick, $0.rank, $0.order) < ($1.tick, $1.rank, $1.order) }
+        out.stream = items.map { $0.ev }
         return out
     }
 

@@ -33,6 +33,7 @@ final class ReelLooperTests: XCTestCase {
         var live: [(beat: Double, b0: UInt8, key: UInt8)] = []           // what the live engine plays
         private var liveDown = Set<UInt8>()
         var heardAt: [(beat: Double, key: UInt8)] = []                   // note-ons at the host, on its beat clock
+        var after: () -> Void = {}                                       // the main thread, between two windows
         func window(jitter: Double = 0) {
             let beats = Double(frames) * bps, b = beat + jitter
             let w = ReelLooper.Window(playing: playing, beat: b, beats: beats, barBeats: bar, sample: sample, frames: Int64(frames), beatsPerSample: bps, run: run)
@@ -50,6 +51,7 @@ final class ReelLooperTests: XCTestCase {
             for e in host.out[first...] where e.on { heardAt.append((e.sample == renderSampleImmediate ? beat : beat + Double(e.sample - sample) * bps, e.b1)) }
             sample += Int64(frames)
             if playing { beat += beats }
+            after()
         }
         func play(to end: Double, jitter: () -> Double = { 0 }) { while beat < end - 1e-9 { window(jitter: jitter()) } }
         func stop() { playing = false; window() }
@@ -305,6 +307,172 @@ final class ReelLooperTests: XCTestCase {
         let r = Rig(); r.ask(.show, [on(0, 40), off(8, 40)]); r.play(to: 3)
         r.looper.reset(wire: r.wire); XCTAssertEqual(r.host.faults, []); XCTAssertFalse(r.looper.report().looping)
         r.live = [(4, 0x90, 70)]; r.play(to: 5); XCTAssertEqual(struck(r, 70), [4])
+    }
+
+    // MARK: FOLLOW (REEL PAGE §2)
+
+    /// A session of whole 4/4 bars on which beat n plays key n on output A, half a beat long, so what is heard says where on the tape it comes from. (On A alone: these tests look at one output.)
+    private func session(bars: Int, _ extra: [TapeEvent] = []) -> SessionTape {
+        let t = SessionTape(chunkEvents: 1024, poolSize: 64)
+        var all: [TapeEvent] = [.segment(tick: 0, starting: true)]
+        for b in 0..<bars * 4 { let key = UInt8(b % 100), at = Double(b); all.append(note(at, key, on: true)); all.append(note(at + 0.5, key, on: false)) }
+        all += extra
+        let inOrder = all.enumerated().sorted { $0.element.tick != $1.element.tick ? $0.element.tick < $1.element.tick : $0.offset < $1.offset }
+        for e in inOrder { t.writer.append(e.element) }
+        return t
+    }
+    private func note(_ beat: Double, _ key: UInt8, on: Bool, early: Bool = false) -> TapeEvent { TapeEvent.message(tick: UInt32((beat * 960).rounded()), status: on ? 0x90 : 0x80, d1: key, d2: on ? 90 : 0, cable: 1, lane: 0, early: early)! }
+    private func cc(_ beat: Double, _ value: UInt8) -> TapeEvent { TapeEvent.message(tick: UInt32((beat * 960).rounded()), status: 0xB0, d1: 74, d2: value, cable: 1, lane: nil)! }
+
+    /// The page's part in FOLLOW: hands over the stretch from its window on, and again whenever the player has turned the page. In bars of 4.
+    private final class Follower {
+        let r: Rig, tape: SessionTape, bars: Int
+        var top: Int, window: Int, late = 0                              // `late`: how many windows it takes to notice
+        var turns: [[Int]] = []                                          // [host beat, bar] at each turn, as the player reports it
+        private var wait = 0
+        init(_ r: Rig, _ tape: SessionTape, bars: Int, top: Int, window: Int) {
+            self.r = r; self.tape = tape; self.bars = bars; self.top = top; self.window = window
+            r.after = { [weak self] in self?.look() }
+        }
+        func ask(_ c: ReelCommand) {
+            let f = tape.followContent(first: 0, last: bars * 3840, page: top * 3840, reach: window * 3840 + ReelLoopRules.followTicks)
+            XCTAssertTrue(r.looper.ask(c, f.stream, entry: f.entry, start: 0, span: Double(bars * 4), top: Double(top * 4), page: Double(window * 4)))
+        }
+        func loop(_ c: ReelCommand = .carry) { XCTAssertTrue(r.looper.ask(c, tape.loopContent(from: top * 3840, to: (top + window) * 3840).events, start: Double(top * 4), span: Double(window * 4))) }
+        private func look() {
+            let s = r.looper.report()
+            guard s.looping, !s.waiting, let page = s.page else { return }
+            let bar = Int((page / 4).rounded())
+            if turns.last?[1] != bar + 1 { turns.append([Int(r.beat.rounded(.down)), bar + 1]) }
+            if bar == top { wait = 0 } else { wait += 1; if wait > late { top = bar; ask(.fill) } }
+        }
+    }
+    /// What was heard, as [host beat, key], from host beat `a` to `b`.
+    private func line(_ r: Rig, _ a: Double, _ b: Double) -> [[Int]] { r.heardAt.filter { $0.key < 100 && $0.beat > a - 0.01 && $0.beat < b - 0.01 }.map { [Int($0.beat.rounded()), Int($0.key)] } }
+
+    func testFollowPlaysOnThroughTheTapeAndRoundWithNoGapAndTurnsThePageOnTheBarLine() {        // the ferry's test 4: 22 bars, an 8-bar window from bar 5
+        for (frames, late) in [(64, 40), (512, 0), (700, 9), (4096, 2)] {
+            let r = Rig(), f = Follower(r, session(bars: 22), bars: 22, top: 4, window: 8); r.frames = frames; f.late = late
+            f.ask(.show); r.play(to: 200)
+            XCTAssertEqual(line(r, 0, 200), (0..<200).map { [$0, (16 + $0) % 88] }, "\(frames) frames: bars 5 to 22, then 1, a note on every beat")
+            XCTAssertEqual(f.turns, [[0, 5], [32, 13], [64, 21], [72, 1], [104, 9], [136, 17], [160, 1], [192, 9]], "\(frames): the two bars of page 21 add no silence, and once round the pages count from bar 1")
+            r.ask(.leave); r.window(); XCTAssertEqual(r.host.faults, [])
+        }
+    }
+    func testFollowIsCountedInFromLiveToTheWindowsFirstBar() {
+        for frames in [64, 512, 700, 4096] {
+            let r = Rig(), f = Follower(r, session(bars: 22), bars: 22, top: 4, window: 8); r.frames = frames; r.live = (0..<100).map { (Double($0), 0x90, 120) }
+            r.play(to: 5); f.ask(.show); r.play(to: 60)
+            XCTAssertEqual(struck(r, 120), (0..<12).map { Double($0) }, "\(frames): live up to the bar line"); XCTAssertEqual(line(r, 12, 60), (12..<60).map { [$0, 16 + $0 - 12] }); XCTAssertEqual(f.turns.first?[1], 5)
+            r.ask(.leave); r.window(); r.stop(); XCTAssertEqual(r.host.faults, [])
+        }
+    }
+    func testWhatRingsAndStandsAtTheWindowIsThereWhenFollowBegins() {
+        let held = [note(6, 110, on: true), note(50, 110, on: false), note(15, 111, on: true), note(16.2, 111, on: false), note(15.99, 112, on: true, early: true), note(16.05, 112, on: false)]
+        let r = Rig(), f = Follower(r, session(bars: 22, held + [cc(1, 33), cc(20, 44)]), bars: 22, top: 4, window: 8)
+        f.ask(.show); r.play(to: 70)
+        XCTAssertEqual(struck(r, 110), [0], "a held note, struck once: it rings on across the page turn at beat 32"); XCTAssertEqual(r.host.out.first { $0.b1 == 110 && !$0.on }?.sample, 34 * 24_000, "and ends where it did")
+        XCTAssertEqual(struck(r, 111), [], "the last 1/16 of one is not worth an attack"); XCTAssertEqual(struck(r, 112).first, 0, "the window's own downbeat, sent early, is on the line")
+        XCTAssertEqual(r.host.out.filter { $0.b0 == 0xB0 }.prefix(2).map { [$0.sample < 0 ? 0 : $0.sample / 24_000, Int64($0.b2)] }, [[0, 33], [4, 44]]); r.ask(.leave); r.window(); XCTAssertEqual(r.host.faults, [])
+        // begun over while stopped: it comes with PLAY, wherever in the bar that is
+        let s = Rig(), g = Follower(s, session(bars: 22, held), bars: 22, top: 4, window: 8); s.play(to: 5.5); s.stop(); g.ask(.show); s.window(); s.playing = true; s.run = .resumed; s.play(to: 9)
+        XCTAssertEqual(struck(s, 110).count, 1); XCTAssertEqual(line(s, 5.6, 9), [[6, 18], [7, 19], [8, 20]], "from the window's first bar, on the host's bar")
+    }
+    func testAMoveInFollowWaitsForTheNextBarLine() {                           // §2.6
+        for frames in [64, 500, 512, 700, 4096] { for at in [4.0, 5.3, 7.9] {
+            let r = Rig(), f = Follower(r, session(bars: 40), bars: 40, top: 4, window: 8); r.frames = frames
+            f.ask(.show); r.play(to: at); let from = Int(((r.beat + 1e-3) / 4).rounded(.down)) * 4 + 4; f.top = 20; f.ask(.show); r.play(to: 60)
+            XCTAssertEqual(self.line(r, 0, 60), (0..<60).map { [$0, $0 < from ? 16 + $0 : (80 + $0 - from) % 100] }, "\(frames), \(at): what was playing plays on up to it, and nothing of it is struck on it")
+            XCTAssertEqual(f.turns.map { $0[1] }.prefix(3), [5, 21, 29]); r.ask(.leave); r.window(); XCTAssertEqual(r.host.faults, [])
+        } }
+    }
+    func testOnlyTheLastOfManyMovesCounts() {
+        let r = Rig(), f = Follower(r, session(bars: 24), bars: 24, top: 0, window: 4); f.ask(.show); r.play(to: 4.5)
+        for top in [3, 9, 17, 11, 12] { f.top = top; f.ask(.show); r.window() }; f.window = 2; f.ask(.show); r.play(to: 26)
+        XCTAssertEqual(line(r, 0, 24), (0..<24).map { [$0, $0 < 8 ? $0 : 48 + $0 - 8] }); XCTAssertEqual(f.turns.map { $0[1] }.prefix(4), [1, 13, 15, 17], "the last window, and its length")
+    }
+    func testChangingBetweenLoopAndFollowNeverBreaksTheLine() {                // §2.5
+        for frames in [64, 512, 700, 4096] {
+            let pad = [note(17, 110, on: true), note(47, 110, on: false)], r = Rig(), f = Follower(r, session(bars: 22, pad), bars: 22, top: 4, window: 8); r.frames = frames
+            f.loop(.show); r.play(to: 37); f.ask(.carry); r.play(to: 53); f.loop(); r.play(to: 100)
+            XCTAssertEqual(line(r, 0, 53), (0..<53).map { [$0, 16 + $0 % 32] }, "\(frames): not a beat out of place")
+            XCTAssertEqual(line(r, 53, 100), (53..<100).map { [$0, 16 + $0 % 32] }, "\(frames): back in LOOP it repeats the page it was on")
+            XCTAssertEqual(struck(r, 110), [1, 33, 65, 97], "\(frames): a note that rings goes on ringing, unstruck"); r.ask(.leave); r.window(); XCTAssertEqual(r.host.faults, [])
+        }
+        let r = Rig(), f = Follower(r, session(bars: 22), bars: 22, top: 4, window: 8); f.loop(.show); r.play(to: 30); f.ask(.carry); r.play(to: 40); XCTAssertEqual(line(r, 30, 40), (30..<40).map { [$0, 16 + $0] }, "FOLLOW goes on past the window's end…"); XCTAssertEqual(f.top, 12)
+        f.loop(); r.play(to: 80); XCTAssertEqual(line(r, 40, 80), (40..<80).map { [$0, 48 + ($0 - 32) % 32] }, "…and LOOP stays on the page it had reached")
+    }
+    func testFollowFromPastTheLastBarGoesRound() {                             // a window that hangs over the end loops with a silent tail; FOLLOW has none
+        let r = Rig(), f = Follower(r, session(bars: 22), bars: 22, top: 20, window: 8); f.loop(.show); r.play(to: 17); f.ask(.carry); r.play(to: 40)
+        XCTAssertEqual(line(r, 0, 17), (0..<8).map { [$0, 80 + $0] }); XCTAssertEqual(line(r, 17, 40), (18..<40).map { [$0, $0 - 16] }, "from bar 1, in time with the host"); XCTAssertEqual(f.top, 0)
+    }
+    func testTheHostStopsJumpsAndCyclesUnderFollowAsUnderLoop() {              // §2.7
+        func begun() -> (Rig, Follower) { let r = Rig(), f = Follower(r, session(bars: 22), bars: 22, top: 4, window: 8); f.ask(.show); r.play(to: 37); return (r, f) }      // on page 13, at bar 14
+        var (r, f) = begun(); r.stop(); XCTAssertEqual(r.host.faults, []); r.window(); r.playing = true; r.run = .resumed; r.play(to: 50); XCTAssertEqual(line(r, 37, 50), (37..<50).map { [$0, 16 + $0] }, "in place: it carries on")
+        (r, f) = begun(); r.stop(); r.start(at: 0); r.heardAt = []; r.play(to: 10); XCTAssertEqual(line(r, 0, 10), (0..<10).map { [$0, 48 + $0] }, "from elsewhere: from the first bar of the window it is on"); XCTAssertEqual(f.top, 12)
+        (r, f) = begun(); r.stop(); r.start(at: 9); r.heardAt = []; r.play(to: 16); XCTAssertEqual(line(r, 9, 16), (9..<16).map { [$0, 40 + $0] }, "from mid-bar: its bars stay on the host's")
+        (r, f) = begun(); r.play(to: 40); r.beat = 8; r.run = .jumped; r.heardAt = []; r.play(to: 30); XCTAssertEqual(line(r, 8, 30), (8..<30).map { [$0, 48 + $0] }, "a cycle of whole bars: straight on")
+        (r, f) = begun(); r.beat = 63.2; r.run = .jumped; r.heardAt = []; r.play(to: 75); let l = line(r, 63.3, 75); XCTAssertEqual(l.map { ($0[1] - $0[0] % 4) % 4 }, l.map { _ in 0 }, "any other jump: on the host's bars"); XCTAssertEqual(l.map { $0[0] }, Array(64..<75))
+        (r, f) = begun(); r.play(to: 48.4); r.beat = 47.1; r.run = .jumped; r.play(to: 49); XCTAssertEqual(f.turns.last?[1], 13, "moved back over the page's edge: that page, not round to bar 1")
+    }
+
+    func testSwitchingAtAnyMomentTheNextBeatIsTheNextOnTheTape() {             // the ferry's test 5, first half: the position never jumps, and no beat is lost or struck twice
+        var switches = 0, rounds = 0
+        for seed in 0..<250 {
+            var rng = SeededRNG(seed: UInt64(seed) &* 0xE703_7ED1_A0B4_28DB | 1)
+            let window = [1, 2, 4, 8].randomElement(using: &rng)!, pages = Int.random(in: 1...(24 / window), using: &rng), bars = window * pages      // (whole pages: LOOP on a last page that hangs over the end has a silent tail, and here every beat of the host has one of the tape)
+            let r = Rig(); r.frames = [64, 480, 500, 512, 1024, 4096].randomElement(using: &rng)!
+            let f = Follower(r, session(bars: bars), bars: bars, top: window * Int.random(in: 0..<pages, using: &rng), window: window); f.late = Int.random(in: 0...6, using: &rng)
+            var follows = Bool.random(using: &rng), last = f.top * 4 - 1, seen = 0, switched = false
+            follows ? f.ask(.show) : f.loop(.show)
+            func check() {
+                for h in r.heardAt[seen...] {
+                    let key = Int(h.key), on = follows ? (last + 1) % (bars * 4) : last + 1 >= (f.top + f.window) * 4 ? f.top * 4 : last + 1
+                    // switched in this very window: a page edge crossed in it may have been crossed the old way
+                    let ok = key == on || switched && (key == last + 1 || key == 0 || key % 4 == 0 && key < last)
+                    XCTAssertTrue(ok, "seed \(seed), beat \(h.beat), \(follows ? "FOLLOW" : "LOOP") bars \(f.top + 1)+\(f.window) of \(bars): heard \(key) after \(last)"); if key <= last { rounds += 1 }
+                    XCTAssertEqual(h.beat, h.beat.rounded(), accuracy: 0.18, "on the host's beat"); last = key
+                }
+                seen = r.heardAt.count; switched = false
+            }
+            for _ in 0..<60 {
+                for _ in 0..<Int.random(in: 1...60, using: &rng) { r.window(jitter: Double.random(in: -1e-9...1e-9, using: &rng)); check() }
+                if let page = r.looper.report().page { f.top = Int((page / 4).rounded()) }
+                follows.toggle(); switched = true; switches += 1; follows ? f.ask(.carry) : f.loop()
+            }
+            let beats = Int(r.beat + 1e-6); XCTAssertEqual(Double(r.heardAt.count), Double(beats), accuracy: 1.01, "seed \(seed): one note for every beat"); if testRun?.failureCount ?? 0 > 0 { return }
+        }
+        XCTAssertGreaterThan(switches, 10_000); XCTAssertGreaterThan(rounds, 500)
+    }
+
+    /// A random walk through LOOP and FOLLOW: every request, at any time, under any transport.
+    func testNoWalkThroughFollowLeavesANoteDownStrikesOneTwiceOrLosesItsPlace() {        // the ferry's test 5
+        for seed in 0..<300 {
+            var rng = SeededRNG(seed: UInt64(seed) &* 0xA24B_AED4_963E_E407 | 1)
+            let bars = Int.random(in: 1...40, using: &rng), r = Rig(); r.frames = [64, 480, 512, 1024, 4096].randomElement(using: &rng)!
+            var extra: [TapeEvent] = []
+            for key in 100..<106 { var t = Double.random(in: 0...20, using: &rng); while t < Double(bars * 4) - 1 { let n = min(Double(bars * 4) - t, [0.1, 1, 7, 30, 140].randomElement(using: &rng)!); extra += [note(t, UInt8(key), on: true), note(t + n, UInt8(key), on: false)]; t += n + Double.random(in: 0.01...9, using: &rng) } }
+            let f = Follower(r, session(bars: bars, extra), bars: bars, top: Int.random(in: 0..<bars, using: &rng), window: [1, 2, 3, 8, 16].randomElement(using: &rng)!); f.late = Int.random(in: 0...12, using: &rng)
+            for i in 0..<60 { let t = Double(i) * 3.3, k = UInt8(120 + i % 5); r.live += [(t, 0x90, k), (t + [0.3, 3, 11].randomElement(using: &rng)!, 0x80, k)] }
+            r.live.sort { $0.beat < $1.beat }
+            var follows = true; r.ask(.show); r.window(); r.ask(.leave); r.window(); f.ask(.show)
+            for _ in 0..<70 {
+                let looping = r.looper.report().looping
+                switch Int.random(in: 0..<14, using: &rng) {
+                case 0...2: f.top = Int.random(in: 0..<bars, using: &rng); follows ? f.ask(.show) : f.loop(.show)
+                case 3: f.window = [1, 2, 3, 8, 16].randomElement(using: &rng)!; follows ? f.ask(.show) : f.loop(.slide)
+                case 4...7: if looping, let page = r.looper.report().page { f.top = Int((page / 4).rounded()) }; follows.toggle(); follows ? f.ask(.carry) : f.loop()
+                case 8: r.ask(.leave); for _ in 0..<Int.random(in: 0...3, using: &rng) { r.window() }; follows ? f.ask(.show) : f.loop(.show)
+                case 9: let was = r.beat; r.stop(); if Bool.random(using: &rng) { r.window() }; r.start(at: [0, was, 17.3].randomElement(using: &rng)!); if r.beat == was { r.run = .resumed }
+                case 10: r.beat = 4 * Double(Int.random(in: 0...9, using: &rng)); r.run = .jumped
+                default: break
+                }
+                for _ in 0..<Int.random(in: 1...30, using: &rng) { r.window(jitter: Double.random(in: -1e-9...1e-9, using: &rng)) }
+            }
+            r.ask(.leave); r.window(); r.stop()
+            let faults = r.host.faults
+            XCTAssertEqual(faults, [], "seed \(seed)"); if !faults.isEmpty { return }
+        }
     }
 
     // MARK: everything at once

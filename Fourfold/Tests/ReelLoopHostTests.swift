@@ -9,20 +9,31 @@ final class ReelLoopHostTests: XCTestCase {
     /// The reel page on a Kernel.
     private final class Reel {
         let h: Host
-        var page = ReelPageModel(), content = ReelLoopContent(), bars = 8
+        var page = ReelPageModel(), content = ReelLoopContent(), bars = 8, choice = ReelExportChoice()
+        var turns: [Int] = []                                    // the bars the window has started on, in order
         init(_ h: Host) { self.h = h }
         private func ticks(_ b: Double) -> Int { Int((b * 960).rounded()) }
         func session(holding b: Double? = nil) -> ReelSession { h.kernel.tape.session(holding: b.map(ticks) ?? .max, bar: ticks(h.kernel.diag.beatsPerBar)) }
         func state() -> ReelEngineState {
             let r = h.kernel.looper.report(), d = h.kernel.diag, end = max(h.kernel.tape.endTick(), h.kernel.tapeHeadTick())
-            return ReelEngineState(playing: d.playing, looping: r.looping, counting: r.counting, startsIn: r.startsIn, rangeStart: r.start, rangeEnd: r.end, at: r.at, endBeat: Double(end) / 960, barBeats: d.beatsPerBar, session: session())
+            return ReelEngineState(playing: d.playing, looping: r.looping, counting: r.counting, startsIn: r.startsIn, rangeStart: r.start, rangeEnd: r.end, at: r.at, page: r.page, waiting: r.waiting, endBeat: Double(end) / 960, barBeats: d.beatsPerBar, session: session())
         }
         func run(_ c: ReelCommand?) {
             guard let c else { return }
-            content = h.kernel.tape.loopContent(from: ticks(page.start), to: ticks(page.start + page.span))
-            XCTAssertTrue(h.kernel.looper.ask(c, content.events, start: page.start, span: page.span))
+            let r = page.range; content = h.kernel.tape.loopContent(from: ticks(page.start), to: ticks(page.start + page.span))
+            let f = r.page == 0 ? ReelFollowContent(stream: content.events) : h.kernel.tape.followContent(first: ticks(r.start), last: ticks(r.start + r.span), page: ticks(r.start + r.top), reach: ticks(r.page) + ReelLoopRules.followTicks)
+            XCTAssertTrue(h.kernel.looper.ask(c, f.stream, entry: f.entry, start: r.start, span: r.span, top: r.top, page: r.page))
         }
-        func poll() { run(page.poll(state(), defaultBars: { bars })) }
+        func poll() { run(page.poll(state(), defaultBars: { bars }, holding: { self.session(holding: $0) })); if page.seated, turns.last != page.loop.startBar + 1 { turns.append(page.loop.startBar + 1) } }
+        /// Close the page and open it again on what it left behind, `between` in the meantime.
+        func reopen(tape: UInt32? = nil, _ between: () -> Void = {}) { let left = page.remembered(choice); XCTAssertTrue(h.kernel.looper.ask(.leave)); between(); turns = []; choice = ReelExportChoice(left); page = ReelPageModel(left: left, tape: tape ?? h.kernel.tape.id); poll() }
+        func open() { page = ReelPageModel(tape: h.kernel.tape.id); poll() }
+        /// The notes of a file: [beat to 1/1000, key], as struck.
+        func file(_ f: ReelExportFile) -> [[Int]] {
+            var one = ReelExportChoice(master: false); switch f { case .master: one.master = true; case .output(let o): one.outputs[o] = true }
+            guard let d = h.kernel.tape.loopFiles(from: ticks(page.start), to: ticks(page.start + page.span), barBeats: page.barBeats, choice: one).first else { return [] }
+            return (MidiFile.decode(d.data)?.notes ?? []).filter { $0.on }.map { [Int(($0.beat * 1000).rounded()), Int($0.note)] }.sorted { $0.lexicographicallyPrecedes($1) }
+        }
         func act(_ move: (inout ReelPageModel) -> ReelCommand?) { page.sync(state()); run(move(&page)) }
         func close() { XCTAssertTrue(h.kernel.looper.ask(.leave)); page = ReelPageModel() }
     }
@@ -122,6 +133,49 @@ final class ReelLoopHostTests: XCTestCase {
         reel.close(); play(h, to: 96); XCTAssertEqual(stands(), 60); XCTAssertEqual(onTape(end + 4), 60, "and the tape is told what it never saw change")
         stop(h); assertClean(h, "controllers")
     }
+    // MARK: FOLLOW and reopening (REEL PAGE)
+
+    func testFollowPlaysTheSessionThroughAsItWasPlayedAndThePageTurnsWithIt() {
+        for frames in [512, 4096] {
+            let h = host(), reel = Reel(h); reel.bars = 4
+            play(h, to: 60, frames: frames); reel.open(); reel.act { $0.set(follow: true) }; reel.act { $0.nudge(2) }                     // a window of 4 bars from bar 3, while it is counted in to beat 64: 16 bars are recorded
+            XCTAssertEqual(reel.page.phase, .counting); play(h, to: 64 + 56 + 40, reel: reel, frames: frames)
+            XCTAssertEqual(reel.page.session.bars, 16); XCTAssertEqual(reel.turns, [1, 3, 7, 11, 15, 1, 5, 9], "\(frames): from bar 3 by fours, the two bars of page 15, and round to bar 1")
+            let once = struck(h, from: 0, to: 64), rows = { (d: [[Int]], by: Int) in d.map { [$0[0] + by, $0[1], $0[2]] } }
+            assertSame(struck(h, from: 64, to: 64 + 56), rows(once.filter { $0[0] >= 8000 }, 56_000), "\(frames): bars 3 to 16 as they were played…"); assertSame(struck(h, from: 120, to: 160), rows(once.filter { $0[0] < 40_000 }, 120_000), "\(frames): …then bar 1 on, with no gap")
+            reel.close(); h.render(512); stop(h); assertClean(h, "FOLLOW, \(frames)")
+        }
+    }
+    func testWhatIsHeardIsWhatIsExported() {                                                // the ferry's test 7: every output against its file, ALL against the master
+        let loud: (inout PluginState) -> Void = { s in var l = s.euclideousLinesResolved; for i in l.indices { l[i].enabled = true; l[i].gate = 0.4; l[i].pulses = 3 + i; l[i].riffOutMask = i == 1 ? 0b0011 : nil }; s.euclideousLines = l }
+        for follow in [false, true] {
+            let h = host(loud), reel = Reel(h); reel.bars = 4
+            play(h, to: 60); reel.open(); if follow { reel.act { $0.set(follow: true) } }; play(h, to: 66, reel: reel); XCTAssertEqual(reel.page.phase, .looping)
+            for turn in 0..<(follow ? 4 : 2) {
+                let from = 64 + Double(turn) * 16; play(h, to: from + 1, reel: reel); if turn > 0 && !follow { reel.act { $0.step(1) } }                  // LOOP: another window, heard from its next time round
+                let seen = reel.page.loop, files = [ReelExportFile.master, .output(0), .output(1), .output(2), .output(3)].map(reel.file); play(h, to: from + 15.5, reel: reel); XCTAssertEqual(reel.page.loop, seen)
+                let at = follow ? from : from + 16; play(h, to: at + 15.9, reel: reel)
+                for (i, f) in files.enumerated() {
+                    let heard = h.events.filter { $0.isNoteOn && Int($0.cable) == i }.compactMap { e -> [Int]? in let t = (Double(e.sample) - h.baseSample) * h.tempo / 60 / h.sr - at; return t > -1e-3 && t < 16 - 1e-3 ? [Int((t * 1000).rounded()), Int(e.b1)] : nil }.sorted { $0.lexicographicallyPrecedes($1) }
+                    XCTAssertGreaterThan(f.count, 5, "file \(i)"); XCTAssertEqual(heard.map { $0[1] }, f.map { $0[1] }, "\(follow ? "FOLLOW" : "LOOP") bars \(seen.startBar + 1)+4, \(i == 0 ? "ALL and the master" : "output \(i)")"); for (a, b) in zip(heard, f) { XCTAssertEqual(a[0], b[0], accuracy: 2) }
+                }
+                if !follow { break }
+            }
+            reel.close(); h.render(512); stop(h); assertClean(h, "heard = exported")
+        }
+    }
+    func testThePageReopensWhereItWasLeftWithTheTapeGoingOn() {                             // §1, §9: "Move to bar 200, close the page, reopen it: it's at bar 200" (here 21)
+        let h = host(), reel = Reel(h); reel.bars = 4
+        play(h, to: 120); reel.open(); play(h, to: 126, reel: reel); reel.act { $0.step(5) }; reel.act { $0.set(follow: true) }; reel.choice = ReelExportChoice(master: false, outputs: [false, true, false, false])
+        XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 20, bars: 4)); play(h, to: 127, reel: reel)
+        reel.reopen { play(h, to: 180) }                                                    // closed, played on live, opened again
+        XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 20, bars: 4)); XCTAssertTrue(reel.page.follow); XCTAssertEqual(reel.choice.outputs[1], true); XCTAssertEqual(reel.page.phase, .counting)
+        play(h, to: 203, reel: reel); XCTAssertEqual(reel.page.phase, .looping); XCTAssertGreaterThan(reel.page.session.bars, 40, "what was played since is on the strip"); let on = reel.page.loop; XCTAssertGreaterThan(on.startBar, 20)
+        reel.reopen(); XCTAssertEqual(reel.page.loop, on, "§1.6: in FOLLOW, the window that was showing")
+        reel.reopen(tape: 12); XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 0, bars: 4), "§1.3: another tape has no such place"); XCTAssertTrue(reel.page.follow)
+        reel.close(); h.render(512); stop(h); assertClean(h, "reopened")
+    }
+
     func testStopAndPlayFromTheTopWhileLoopingPlaysTheLoopFromItsTop() {                   // review 1: silence, for as long as the loop had been playing
         let h = host(), reel = Reel(h); reel.bars = 4
         play(h, to: 50); reel.poll(); play(h, to: 57, reel: reel); reel.act { $0.step(1) }     // bars 5–8, looping
@@ -252,6 +306,8 @@ final class ReelLoopHostTests: XCTestCase {
                 case 5: if open { reel.act { $0.halve() } }
                 case 6: if open { reel.act { $0.double() } }
                 case 7: if open { reel.act { $0.scrub(toX: CGFloat.random(in: 0...800, using: &rng), width: 800) } }
+                case 12: if open { reel.act { $0.set(follow: !$0.follow) } }
+                case 13: if open { reel.reopen { if Bool.random(using: &rng) { play(h, to: beat(h) + 2, frames: frames) } } }
                 case 8: if open { let b = reel.page.barBeats, at = b * Double(Int.random(in: 0...30, using: &rng)); reel.act { $0.load(startBeat: at, endBeat: at + b * 3, session: reel.session(holding: at)) } }
                 case 9: stop(h); if Bool.random(using: &rng) { h.render(512) }; start(h, at: [0, beat(h), 7.3].randomElement(using: &rng)!)
                 case 10: start(h, at: h.bpb * Double(Int.random(in: 0...12, using: &rng)))       // a jump while playing

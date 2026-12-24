@@ -188,6 +188,65 @@ final class ReelLoopContentTests: XCTestCase {
         XCTAssertEqual(decoded(Data(three)).loopBeats, 3)
     }
 
+    // MARK: §1.9 what FOLLOW is handed (REEL PAGE §2)
+
+    /// Notes of every length, some longer than is looked back for, some with no end, and controllers, on four outputs and ALL.
+    private func anyTape(_ rng: inout SeededRNG, bars: Int, from first: Int = 0) -> SessionTape {
+        var evs: [TapeEvent] = [.segment(tick: UInt32(first * bar), starting: true, opensSession: first > 0)]
+        for o in 0..<4 { for key in 0..<3 { var t = first * bar + Int.random(in: 0...2000, using: &rng); while t < (first + bars) * bar {
+            let len = [0, 1, 40, 480, 3000, 30_000, 140_000].randomElement(using: &rng)!
+            evs += note(t, t + len < (first + bars) * bar && (Bool.random(using: &rng) || len < 3000) ? t + len : nil, UInt8(50 + key), o: o); t += len + 1 + Int.random(in: 0...6000, using: &rng)
+        } } }
+        for _ in 0..<bars * 2 { evs += cc(first * bar + Int.random(in: 0..<(bars * bar), using: &rng), UInt8.random(in: 0...127, using: &rng), o: Int.random(in: 0...3, using: &rng)) }
+        if first > 0 { evs += note(first * bar - 5000, first * bar - 100, 99) + [.segment(tick: UInt32(first * bar - 50), starting: false)] + cc(first * bar - 9000, 11) }
+        return tape(evs.enumerated().sorted { ($0.element.tick, $0.offset) < ($1.element.tick, $1.offset) }.map { $0.element })
+    }
+    /// What one list has and the other has not, or where their order parts.
+    private func differs(_ a: [String], _ b: [String]) -> String {
+        let more = a.filter { !Set(b).contains($0) }.prefix(6), less = b.filter { !Set(a).contains($0) }.prefix(6)
+        return "\(a.count) against \(b.count); only in the first \(more), only in the second \(less), part at \(zip(a, b).enumerated().first { $0.element.0 != $0.element.1 }.map { "\($0.offset): \($0.element)" } ?? "the end")"
+    }
+    private func text(_ e: ReelLooper.Ev) -> String { "\(Int((e.beat * 960).rounded())) \(e.cable) \(String(e.b0, radix: 16)) \(e.b1) \(e.b2)" }
+
+    func testFollowIsHandedTheSessionNoteForNote() {                           // whatever part of it is read: the same as one loop of the whole session, except where the reading stops
+        for seed in 0..<120 {
+            var rng = SeededRNG(seed: UInt64(seed) &* 0x2545_F491_4F6C_DD1D | 1)
+            let bars = Int.random(in: 1...70, using: &rng), first = [0, 0, 9].randomElement(using: &rng)!, t = anyTape(&rng, bars: bars, from: first), whole = t.loopContent(from: first * bar, to: (first + bars) * bar).events
+            for _ in 0..<6 {
+                let page = Int.random(in: 0..<bars, using: &rng) * bar, reach = [1, 2, 9, 32, 64].randomElement(using: &rng)! * bar, all = bars * bar
+                let f = t.followContent(first: first * bar, last: first * bar + all, page: first * bar + page, reach: reach), a = page - ReelLoopRules.leadTicks, b = page + reach
+                func read(_ e: ReelLooper.Ev) -> Bool { let x = Int((e.beat * 960).rounded()); return b - a >= all || (-1...1).contains { x + $0 * all >= a && x + $0 * all < b && (x + $0 * all > a || a < 0) } }
+                let end = t.endTick() - first * bar                         // (what is still down where the tape ends is let go there; from further back than was read, by the seam that follows)
+                func counts(_ e: ReelLooper.Ev) -> Bool { read(e) && !(e.b0 & 0xF0 == 0x80 && Int((e.beat * 960).rounded()) == end) }
+                let want = whole.filter { counts($0) && !($0.beat == 0 && $0.b0 & 0xF0 == 0xB0 && first > 0) }.map(text), known = Set(want), struck = Set(want.filter { $0.contains(" 9") })
+                // (a note-off on the very tick its key is struck, that no note in the session has: in case one from further back than was read is still down. `ReelWire` drops it if not)
+                let got = f.stream.filter(counts).filter { e in var on = e; on.b0 |= 0x10; on.b2 = 90; return known.contains(text(e)) || e.b0 & 0xF0 != 0x80 || !struck.contains(text(on)) }.map(text)
+                if got != want { XCTFail("seed \(seed): \(bars) bars from \(first), the window at \(page / bar), \(reach / bar) read: \(differs(got, want))"); return }
+                XCTAssertTrue(zip(f.stream, f.stream.dropFirst()).allSatisfy { $0.beat <= $1.beat }); XCTAssertTrue(f.entry.allSatisfy { abs($0.beat * 960 - Double(page)) < 0.5 })
+            }
+        }
+    }
+    func testFollowBeginsWithWhatALoopThereBeginsWith() {                      // §8.7: what is heard of a window is what its file holds
+        for seed in 0..<120 {
+            var rng = SeededRNG(seed: UInt64(seed) &* 0x9FB2_1C65_1E98_DF25 | 1)
+            let bars = Int.random(in: 2...40, using: &rng), t = anyTape(&rng, bars: bars)
+            for _ in 0..<8 {
+                let page = Int.random(in: 0..<bars, using: &rng), n = Int.random(in: 1...8, using: &rng), lo = page * bar, hi = min(bars, page + n) * bar
+                func ons(_ e: [ReelLooper.Ev], from: Int) -> [String] { e.filter { $0.b0 & 0xF0 == 0x90 }.map { var x = $0; x.beat += Double(from) / 960; return text(x) }.sorted() }
+                let loop = t.loopContent(from: lo, to: hi).events, f = t.followContent(first: 0, last: bars * bar, page: lo, reach: n * bar + ReelLoopRules.followTicks)
+                let got = ons(f.entry + f.stream.filter { $0.beat * 960 >= Double(lo) - 0.5 && $0.beat * 960 < Double(hi) - 0.5 }, from: 0), want = ons(loop, from: lo)
+                if got != want { XCTFail("seed \(seed) bars \(page + 1)+\(n) of \(bars): \(differs(got, want))"); return }
+                let set = Set(f.entry.filter { $0.b0 & 0xF0 == 0xB0 }.map { "\($0.cable) \($0.b0) \($0.b1) \($0.b2)" }); for e in loop where e.beat == 0 && e.b0 & 0xF0 == 0xB0 && !f.stream.contains(where: { $0.cable == e.cable && $0.b0 == e.b0 && abs($0.beat * 960 - Double(lo)) < 0.5 }) { XCTAssertTrue(set.contains("\(e.cable) \(e.b0) \(e.b1) \(e.b2)"), "seed \(seed): the filter stands where the loop has it") }
+                if testRun?.failureCount ?? 0 > 0 { return }
+            }
+        }
+    }
+    func testFollowCostsTheSameHoweverLongTheSessionIs() {
+        var rng = SeededRNG(seed: 5); let t = anyTape(&rng, bars: 400)
+        let f = t.followContent(first: 0, last: 400 * bar, page: 200 * bar, reach: 8 * bar + ReelLoopRules.followTicks), all = t.loopContent(from: 0, to: 400 * bar)
+        XCTAssertLessThan(f.stream.count * 6, all.events.count); XCTAssertEqual(t.followContent(first: 0, last: 400 * bar, page: 400 * bar, reach: bar), ReelFollowContent(), "no window, nothing")
+    }
+
     // MARK: everything at once
 
     func testAnyTapeAnyLoopIsWellFormedAndLoopsLaidEndToEndLoseNothing() {
