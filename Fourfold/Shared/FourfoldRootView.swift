@@ -1666,11 +1666,12 @@ struct FourfoldRootView: View {
     }
     /// OUT GRID: the notes this poll drained, for the OUT tab. A melodic label is named as the STACK grid names it, from the lane's own pool.
     private func pollOut(_ struck: [NoteRollRecord]) {
-        let pools = euclideousLanePools, source = euclideousNoteSource, root = euclideousKeyRoot, type = euclideousKeyType
+        let pools = euclideousLanePools, source = euclideousNoteSource, root = euclideousKeyRoot, type = euclideousKeyType, lines = euclideousLines
         let feed = OutGridFeed(beat: meters.beatAnchor, at: meters.beatAnchorAt.timeIntervalSinceReferenceDate, tempo: meters.tempo, beatsPerBar: meters.beatsPerBar, swing: Double(swing), stepBeats: stepBeats,
-                               drum: euclideousLines.prefix(4).map { $0.laneModeResolved == .drum }, mutes: euclideousOutputMutes,
-                               name: { euclideousDisplayNoteName($1, source: source, pool: $0 < pools.count ? pools[$0].notes : [], keyRoot: root, keyType: type) })
-        meters.out.poll(struck, feed: feed, now: Date().timeIntervalSinceReferenceDate, playing: d.effectivePlaying, lines: euclideousLines)
+                               drum: lines.prefix(4).map { $0.laneModeResolved == .drum }, mutes: euclideousOutputMutes,
+                               name: { euclideousDisplayNoteName($1, source: source, pool: $0 < pools.count ? pools[$0].notes : [], keyRoot: root, keyType: type) },
+                               kitRank: { outKitRank(euclideousDrumEffectiveKit(lines, lane: $0), pitch: $1) })
+        meters.out.poll(struck, feed: feed, now: Date().timeIntervalSinceReferenceDate, playing: d.effectivePlaying, lines: lines)
     }
     /// 4 Hz: resync the mirrors from the document (a host session restore, a preset), the migrations, the transport / beat clock.
     @_optimize(speed)

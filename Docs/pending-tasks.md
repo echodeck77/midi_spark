@@ -7,18 +7,19 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 
 
 ## ★ OUT GRID (2026-12-24; branch `feature/out-grid`, pushed, **not merged and not shipped: waiting for Paul's word**; ferry `Docs/ferry-out-grid.md`; findings `Docs/out-grid-findings.md`; log of the same day)
+- [x] (Paul, 2026-12-24, after trying it) Cells that stand still, bars that match the sound, an answer under the finger. Log of the same day; what it replaced in the ferry is at the end of the findings.
 - [ ] Paul: merge it, or send changes first?
 - [ ] Before the build that ships it: the built-in guide still describes MUTE (`Docs/manual/fourfold-guide/index.html`:195–199, 465–467, 805–807; picture `img/out-mute.jpg`), and so do the store description ("A mute grid …"),
   the review notes ("In the panel with MUTE, RATCH and CC") and any store picture that shows the tab. Out of the ferry's scope.
 - [ ] Limit: a session or scene saved while an output is muted from OUT loses that output's painted pattern (one stored value holds both; MIX's tap and the host's "Out a–d Mute" do the same). Approved with the plan.
 - [ ] Limit: a riff note's slot is found from its pitch, so when two ranks hold one pitch the lower one lights, as on the STACK grid. Naming the rank the riff read needs a second change to the note feed, which the ferry ruled out.
-- [ ] Limit: a drum FILL's kit note names no rank in the feed, so it lights the button, the label and the gate line but no slot.
 - [ ] Compact only (a dev setting): under an 834 pt window the buttons are narrower than 32 (19 at 730). Drawn as the formula gives them, by Paul's yes.
 - [ ] (Found on the way; main's behaviour, not changed.) A host moving a parameter while the page is open clears the undo history and puts the FILL tab back on fill 1, because the page takes any difference for a new document.
   `FourfoldAudioUnit.documentsReplaced` can now tell the two apart; OUT uses it for its labels.
 - [ ] (Found on the way; main's behaviour.) Some sessions play slightly differently at different buffer sizes: RATCH's hit counts, a drum FEEL that pushes hits early, a painted cell read a hair before its line. Each size is pinned to what it played.
 - [ ] `testAuditLanesLandscape` fails, as on main, for the header's MELODIC | DRUM (clipped text). Its slowest check, text that VoiceOver has no element for, rarely finishes in Apple's time limit. Twice it did, and it counted 22 on this page in landscape (6 are allowed) without saying where. On main it never finished, so nobody knows
   whether any are OUT's. Every OUT control has its spoken name and value.
+- [ ] (Found on the way; page-wide, not changed.) On iPadOS 17 every themed colour a Canvas uses makes UIKit look for the active scene (`UITraitCollection.current` outside a UIKit callback): 12 % of the main thread's time while playing. Not on iPadOS 26. Setting `UITraitCollection.current` once, from the page's own window, may be enough.
 - MUTE's, SEQ's and the drum grid's own open lines below wait while their tabs are hidden.
 
 ## ★ REEL LOOPS (2026-12-23; branch `feature/reel-loop-export`; spec `Docs/reel-loops.md`; Debug builds only)

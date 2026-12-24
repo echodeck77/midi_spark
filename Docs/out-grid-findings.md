@@ -134,10 +134,9 @@ In bold: under §1.5's 32 wide. Compact is a dev-only setting; nothing in it was
 | Button that can't sound, its label | #2C2F36, #959BA6 | #C9CCD3, #626873 |
 | Highlight, routed / not | white 14 % / 6 % | white 70 % / 40 % |
 | Lip, recess | black 32 %, 30 % | #15171C at 18 %, 12 % |
-| Label at rest / lit | #D3D6DC / #FFFFFF | #3F444D / #15171C |
-| Gate line sounding / after | #F2F4F7 / white 34 % | #15171C / the same at 34 % |
+| Label | #D3D6DC | #3F444D |
+| Gate line | white 34 % | #15171C at 34 % |
 | Sounding slot; the main drum's | lane mixed 45 % with white; lane 80 % | lane ink; lane ink 80 % |
-| Glow | lane 40 % | lane ink 28 % |
 | A note held back | #7A808A at 50 % | #626873 at 50 % |
 | Muted lane header, its number | #212429, border lane 50 %, #8A909A | #D6D9DE, border lane ink 50 %, #626873 |
 | Painted cell: sounds / muted / now | #AAB0BA / #3A3E47 / #F2F4F7 | #3F444D / #A3A8B1 / #15171C |
@@ -146,6 +145,24 @@ In bold: under §1.5's 32 wide. Compact is a dev-only setting; nothing in it was
 The lanes' inks in light mode: #AB4140, #0073A2, #8C6000, #3A7B20.
 
 ### What draws for silenced notes (§4.6)
-- **An output mute or a painted cell held the note back:** its slot lights grey, no glow. The note feed carries one new byte for this, `NoteRollRecord.mutedOuts`.
+- **An output mute or a painted cell held the note back:** its slot lights grey. The note feed carries one new byte for this, `NoteRollRecord.mutedOuts`.
 - **The part's PLAY, its master or its lane is off:** the button is grey and still. The engine doesn't walk such a part, so there is no note to draw.
 - **MIX's solo silences the part:** the button is at 42 % and still.
+
+### After Paul tried it (2026-12-24)
+"Toggling cells on and off results in huge latency [on the visuals]. The cells also flash too much. Could we have the colour and brightness of the cell static and only have the bars flash? Also, can you check the accuracy of the flashes to make sure they reflect the sound?" What that replaced in the ferry:
+
+| Ferry | Now |
+|---|---|
+| 2.7 the label turns white while lit | it keeps its resting colour; only the name changes |
+| 2.8 the gate line is #F2F4F7 while the note sounds | it grows with the note at the brightness it keeps |
+| 3.3 the button's light and its 7 pt glow | gone: a button's colour says only how it is routed, muted or stopped |
+| 3.4 the light: up over 50 ms, out over 220 | a bar's: full from its first frame, settling to 72 % while held, out over 80 ms. A token keeps the ferry's |
+| 3.6 an ALT note on a button that isn't routed lights its slot and its label | its slot only |
+| 3.7 one Canvas for the whole grid | three layers; one timeline still, and only what moves is on it |
+| 4.1 nothing changes until the finger lifts | the grid shows what the lift will write from the moment the finger lands. The write is still one, on the lift |
+| — | a button switched off is dark at once, though its last note rings on (the STACK grid's rule) |
+
+**The notes against the sound:** 110 documents (the pinned ones that stay on one scene, and every factory preset), 18,890 notes compared with each output's own cable: none missing, none extra, every velocity right, every start exact, every end within 0.02 ms. (The end of a note that shares its pitch with another part on one output can't be told from the cable.)
+**One gap in the bars:** a drum FILL's kit notes lit none, because the feed names no rank for them (701 notes, in six of the documents). They light the slot that holds the drum they play now; a fill's drum from outside the kit (picked by hand, or LAND's) takes the whole recess, as the main drum does.
+**In the running app** (simulator, two runs of iPadOS): the page's clock is 1 to 10 ms ahead of the sound and moved 2.4 ms in ten minutes; a bar is first drawn 1 to 38 ms after its note begins, about 20 as a rule: the feed is read 30 times a second, and then there is the frame.

@@ -16496,16 +16496,22 @@ func laneMuteTap(_ flags: LanePlayFlags, remembered: LanePlayFlags?) -> (flags: 
     flags == .bothOff ? (remembered ?? .bothOn, nil) : (.bothOff, flags)
 }
 
-/// §3.4 — the light's times (seconds) and the level it settles to.
-enum OutLight { static let rise = 0.05, settleTau = 0.15, settled = 0.72, fade = 0.22 }
-/// §3.4 / §7.2 — a note's light, 0–1, `age` seconds after its note-on, held for `gate` seconds: up over 50 ms, down to 72 % while it is held (time constant 150 ms), and out over 220 ms after its note-off. A note shorter than
-/// the rise goes on rising while it fades, so the shortest gate still shows.
+/// §3.4 — the lights' times (seconds) and the level they settle to. `fade` is a bar's, `glowRise` and `glowFade` an output token's.
+enum OutLight { static let settleTau = 0.15, settled = 0.72, fade = 0.08, glowRise = 0.05, glowFade = 0.22 }
+/// §3.4 / §7.2 — a bar's light, 0–1, `age` seconds after its note-on, held for `gate` seconds: full from the first frame, down to 72 % while it is held (time constant 150 ms), and out over 80 ms from its note-off, so the shortest
+/// gate still shows. (Paul 2026-12-24, after trying it: the bars must match the sound. The ferry's 50 ms rise put a bar's peak behind its note, and with its 220 ms fade two or three bars were lit while one note sounded.)
 func outLight(age: Double, gate: Double) -> Double {
+    guard age >= 0 else { return 0 }
+    let held = min(age, max(0, gate)), level = OutLight.settled + (1 - OutLight.settled) * exp(-held / OutLight.settleTau)      // the level stops settling at the note-off
+    return age <= gate ? level : level * max(0, 1 - (age - max(0, gate)) / OutLight.fade)
+}
+/// §3.5 — an output token's light, the ferry's softer curve: up over 50 ms, down to 72 %, and out over 220 ms.
+func outGlow(age: Double, gate: Double) -> Double {
     guard age > 0 else { return 0 }
-    let held = min(age, max(gate, OutLight.rise))                                    // the level stops settling at the note-off
-    let level = held <= OutLight.rise ? 1 : OutLight.settled + (1 - OutLight.settled) * exp(-(held - OutLight.rise) / OutLight.settleTau)
-    let fade = age <= gate ? 1 : max(0, 1 - (age - max(0, gate)) / OutLight.fade)
-    return min(1, min(1, age / OutLight.rise) * level * fade)
+    let held = min(age, max(gate, OutLight.glowRise))
+    let level = held <= OutLight.glowRise ? 1 : OutLight.settled + (1 - OutLight.settled) * exp(-(held - OutLight.glowRise) / OutLight.settleTau)
+    let fade = age <= gate ? 1 : max(0, 1 - (age - max(0, gate)) / OutLight.glowFade)
+    return min(1, min(1, age / OutLight.glowRise) * level * fade)
 }
 /// §2.8 / §7.2 — the gate line's length: the gate on a log scale from 10 ms to 5 s over `width`, never under 2.
 func outGateLineLength(ms: Double, width: CGFloat) -> CGFloat {
@@ -16537,6 +16543,8 @@ struct OutGridFrames: Equatable {
     func slot(rank: Int, in b: CGRect) -> CGRect { CGRect(x: b.minX + Self.slotInset, y: b.minY + Self.slotTop + CGFloat(8 - rank) * Self.slotPitch, width: slotW, height: Self.slotH) }
     /// §2.6: the main drum's one recess, in the slots' place.
     func drumSlot(in b: CGRect) -> CGRect { CGRect(x: b.minX + Self.slotInset, y: b.minY + Self.slotTop, width: slotW, height: Self.drumH) }
+    /// Where a note's bar goes: its rank's slot, or for one without a rank the whole recess.
+    func bar(rank: Int, in b: CGRect) -> CGRect { (1...8).contains(rank) ? slot(rank: rank, in: b) : drumSlot(in: b) }
     /// §2.8: the gate line, `length` long, 1.5 above the lip and leading-aligned with the slots.
     func gateLine(in b: CGRect, length: CGFloat) -> CGRect { CGRect(x: b.minX + Self.slotInset, y: b.maxY - Self.lip - Self.lineAboveLip - Self.lineH, width: min(slotW, length), height: Self.lineH) }
     /// §2.7: the room between the slots and the gate line; the label is centred in it.
