@@ -17,7 +17,7 @@ final class ReelTapeAdapterTests: XCTestCase {
         let t = SessionTape(chunkEvents: 256, poolSize: 64), rec = TapeRecorder(writer: t.writer)
         var beat = startBeat
         let wb = 512 * bps
-        func window() { rec.beginWindow(playing: true, beatPos: beat, windowBeats: wb, tempo: bpm, cycleBeats: 4, sampleStart: Int64((beat / bps).rounded()), beatsPerSample: bps) }
+        func window() { rec.window(playing: true, beatPos: beat, windowBeats: wb, tempo: bpm, cycleBeats: 4, sampleStart: Int64((beat / bps).rounded()), beatsPerSample: bps) }
         func put(_ b: Double, _ cable: UInt8, _ b0: UInt8, _ k: UInt8, _ v: UInt8) { rec.record(sampleTime: Int64((b / bps).rounded()), cable: cable, b0, k, v, lane: -1) }
         var scheduled: [(beat: Double, cable: UInt8, b0: UInt8, k: UInt8, v: UInt8)] = []
         for p in 0..<passes + 1 {

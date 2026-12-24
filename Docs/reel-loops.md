@@ -1,8 +1,7 @@
-# REEL LOOPS — pick a loop, hear it, export it (2026-12-23)
+# REEL LOOPS — pick a loop, hear it, export it (2026-12-23, amended 2026-12-24)
 
-Plan of record for the reel from this ferry on. Supersedes the PAGE GRID and the screen of
-`Docs/reel-v3-paged-looper.md` (§0, §1.3–§1.6, §3); its live → loop behaviour (§1.1, §1.2, §1.7–§1.10)
-stands unless a section here says otherwise. Built on the session tape (`SessionTape.swift`).
+Plan of record for the reel from this ferry on. Supersedes `Docs/reel-v3-paged-looper.md` (what stands of it:
+§1.7 and §1.8, closing and stopping). Built on the session tape (`SessionTape.swift`).
 
 Brief (Paul, 2026-12-23):
 
@@ -18,6 +17,17 @@ Agreed the same day: the default follows the current chord grid, rounded up to w
 when the grid has no fixed length · the nudge is 1 bar a tap · an export toggle on each of the four
 emitters plus one for the master.
 
+**Amendment 1 (Paul, 2026-12-24, after trying it on his iPad):**
+
+> It seems to keep writing so the timeline keeps expanding. For the view, I think it would make sense to show
+> some of the leading and trailing timeline, outside of the focus. The live and playback button […] I don't see
+> the point. I believe it would make more sense to the user to load from the beginning of the session, maybe
+> with a countdown from live to playback.
+
+So: the tape stands still while a loop plays (§2.6) · the rolls show what is around the loop (§6) · no LIVE | TAPE
+button: an open reel plays the loop, closing it is live · it opens on the session's first loop, counted in (§1.4,
+§1.5). It replaces "opens on the loop being recorded, which comes round at its end" (REEL V3 §1.1, §1.2).
+
 **The reel stays in Debug builds only** (`euclideousReelVisible`) until Paul has tried it. The TAPE records
 in release builds too, so everything in §2 ships.
 
@@ -31,18 +41,21 @@ in release builds too, so everything in §2 ships.
    fixed length and is left out. Nothing left ⇒ 8 bars (the chord grid's own default: 8 steps, a bar each).
 3. **The grid is the loop.** There is no separate page grid: the loops you can step to are the shown loop
    moved by whole loop lengths. From the first loop (bars 1–8) the next is 9–16, and so on.
-   - **Step** ‹ › and **scrub** (a drag along the strip): whole loop lengths. Never before bar 1; never past
-     the loop the tape is being recorded into (the LIVE loop).
+   - **Step** ‹ › and **scrub** (a drag along the strip): whole loop lengths. Never before the session's bar 1;
+     never past the loop that holds its last recorded bar.
    - **Nudge**: 1 bar. The grid moves with it: 2–9 steps to 10–17.
    - **/2, ×2**: the START stays where it is. An odd length halves UPWARDS (5 → 3): always whole bars.
      1 bar is the floor; ×2 stops at 64.
-4. **Which loop it opens on**: the one being recorded, on a grid counted from the song position the host
-   counts from (its bar 1) in the CURRENT run of the transport, so a loop starts where the chord progression
-   does. In a session played once from the top that is bars 1–8, 9–16 …. After a stop and a restart the loops
-   line up with the new run. A loop that would start before the tape does starts at bar 1.
-   Stopped exactly at a loop's end ⇒ the loop just finished, not an empty one.
-5. **PLAY pressed again while the reel shows the live loop** re-seats it on the new run by the same rule. A
-   loop you are LOOPING stays put, and starts from its top.
+4. **It opens on the session's first loop**, every time: bars 1–8 of §2.7's newest session.
+   - Fewer bars recorded than that ⇒ the length is halved until the recording fills it (`reelOpeningBars`): no
+     silent tail. A bar that was begun counts, and so do the bars still to come during the count.
+   - Opened with nothing recorded: the page waits. Once PLAY is pressed a loop's length (8 bars at the most) goes
+     by live and is recorded, then the loop is counted in.
+5. **The count.** From the live engine a loop starts on the first bar line a whole bar away (`reelTakeover`; an
+   eighth of a bar short of one still counts), from its top. Until then live is heard and recorded, and the page
+   counts the beats over the rolls. Picking another loop, or resizing, does not start the count again. STOP ends it:
+   PLAY then starts the loop at once. A host that cycles or jumps carries on with what was left of it. With the
+   transport stopped there is no count.
 
 ## §2 The tape: bars that line up
 
@@ -56,13 +69,23 @@ in release builds too, so everything in §2 ships.
 4. The bar is the HOST's (`beatsPerBar`), not 4/4. A new time signature starts a new run, placed on the new bar's
    grid. The reel reads the whole tape with the current signature: material from before a change is cut to the new
    bars (declared limit).
-5. The run's start marker carries its shift in bars, so §1.4 also works on a session restored from disk.
+5. The run's start marker carries its shift in bars.
+6. **The tape holds what the live engine was heard to play, and nothing else** (amendment 1). A loop takes over on a
+   bar line and the run ends there; while it plays nothing is written; when live comes back a new run starts, at the
+   same place in the tape's next bar. One rule says what is heard (`ReelHearing`): the wire sends by it and the
+   recorder files by it. The new run begins with what the live engine has standing: the keys it holds and where its
+   controllers are (`ReelWire.eachStanding`).
+7. **A session is one sitting**: from the first PLAY after the app was opened, or the plug-in loaded, until it is
+   closed. Its first run is marked on the tape (`TapeEvent.opensSession`) and starts in a bar of its own. The strip
+   spans one session and bar numbers count from its first bar. In the app earlier sessions stay on the tape: the
+   reel shows the last one until something is played, and a keep from an earlier one ("EARLIER 9–16") brings its
+   session back with it. A tape from before 2026-12-24 has no marks and reads as one session.
 
 ## §3 One loop, one content
 
 `SessionTape.loopContent(from:to:)` (`ReelLoopContent.swift`) is the ONLY function that says what is in a loop. The
 roll draws it, the engine plays it and the files are written from it, so what you see is what you hear is what you
-export.
+export. What the rolls show on either side of the loop is the same function over those bars (`notesAround`).
 
 - Every note has a start and an end inside the loop. A note still sounding at the end stops there. (The file used
   to have a note-on with no note-off.)
@@ -85,16 +108,19 @@ export.
 1. **Hand-over.** The main thread hands the render thread a whole range and a request; two buffers change places
    under one atomic word. Nothing is copied or allocated on the render thread and a loop has no size limit. A newer
    request replaces one not taken yet, except that more of the same range (`fill`) keeps the request it came with.
-   Requests: `arm` (live, loop at the range's end) · `show` (loop now, same place in the loop) · `slide` (the edges
-   move, playback carries on from the same place on the tape) · `fill` · `leave`.
+   Requests: `show` (loop this: counted in from live, at once and at the same place in the loop from another loop,
+   from its top at PLAY if stopped) · `slide` (the edges move, playback carries on from the same place on the tape) ·
+   `fill` (more of the same range) · `leave`.
 2. **Position** is host beat − anchor, never accumulated. Windows are cut at one shared number, so an event on the
    line between two is played once, however the host rounds.
 3. **The seam** lets go of everything that rings, then strikes the new turn's first notes, on the same sample.
 4. **`ReelWire`** is the last stop before the host for the live engine and the loop. It knows which keys the HOST has
    down, so a change-over ends exactly those, with real note-offs (no CC 120/123), and which keys the LIVE engine has
-   down, so going back to live strikes again what it has been holding for a bar or more. Until a loop has played, it
-   only watches: the stream is untouched.
-5. **The live engine keeps running, unheard, and keeps its voices.** Nothing the reel does reaches the tape.
+   down, so going back to live strikes again what it has been holding for a bar or more. It knows the same of the
+   controllers: the live engine sends one only when it changes, so on the way back it restates those a loop has moved.
+   Until something has been kept from the host it only watches: the stream is untouched.
+5. **The live engine keeps running, unheard, and keeps its voices**, so coming back is seamless. The tape stands still
+   meanwhile (§2.6).
 6. **Jumping into the middle of a loop** strikes at once what has a bar or more left to run (a pad, a drone);
    anything shorter waits for its next turn.
 7. **The transport.** Stop lets go once. Resume in place carries on. PLAY from elsewhere starts the loop from its
@@ -123,11 +149,15 @@ export.
 Top to bottom: the **strip** (the whole session, faint activity per output, the loop as a window you drag) · the
 **rolls**, one per output, sharing one ruler · the **keeps** row, only when there are keeps · the **controls**.
 
+- **The loop sits in the middle of the rolls**, between two bright edges, with a quarter of its length on either side,
+  dim (`ReelView`, `aroundShare`): 2 bars each side of an 8-bar loop. It keeps its place and size on the page whatever
+  its length. Before the session's first bar, and after its last, there is nothing.
+- **The count** is a number over the rolls, which wait behind a veil: what is heard is not yet what they show. It runs on
+  the page's own clock between two reports of the engine (`reelNow`), so it ends on the beat.
 - A roll has its own pitch range. Left of it: the output's letter and its export toggle.
 - An output that has played nothing all session is a thin row, so the others get the space. Judged on the session,
   not the loop: the layout must not jump while you scrub.
-- Controls: ‹ › · /2 `8 BARS` ×2 · nudge −1 +1 · KEEP · MASTER · EXPORT n · LIVE/TAPE · ×. One row where it fits, else
-  two.
+- Controls: ‹ › · /2 `8 BARS` ×2 · nudge −1 +1 · KEEP · MASTER · EXPORT n · ×. One row where it fits, else two.
 - KEEP stores the exact loop; its chip brings back that exact loop.
 - VoiceOver: every control is labelled and the strip is one adjustable value ("bars 9 to 16, looping"). While the reel is
   open the main page underneath is not drawn and is out of VoiceOver's reach (`FourfoldRootView.underTheReel`); the app's
@@ -160,5 +190,6 @@ tape · re-struck and doubled notes · early downbeats in the wrong bar · the w
   → `Docs/pending-tasks.md`.
 - A host that changes time signature in the middle of a song counts its bars from the change. The engine (and so the
   reel) counts bars from the song's start, everywhere.
-- Runs recorded before this update keep the bar offset they were filed with.
+- Runs recorded before 2026-12-23 keep the bar offset they were filed with.
+- Controllers that come in from outside are passed straight on to the host and are not on the tape.
 - Controllers other than CCs (pitch bend) are not stated at a loop's start; Fourfold sends none.

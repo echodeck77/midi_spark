@@ -7864,7 +7864,7 @@ final class RouterTests: GateLegacyDefaultsTestCase {   // GATE FULL RANGE: mech
                 deck.startPass(pass: pass); lastPass = pass; fromStart = true
             }
             tap.recording = true; tap.base = beat; tap.beatsPerSample = bps; tap.cycleBeats = cycle; tap.windowStart = Int64(ts)
-            recorder.beginWindow(playing: true, beatPos: beat, windowBeats: Double(frames) * bps, tempo: tempo, cycleBeats: cycle, sampleStart: Int64(ts), beatsPerSample: bps)
+            recorder.window(playing: true, beatPos: beat, windowBeats: Double(frames) * bps, tempo: tempo, cycleBeats: cycle, sampleStart: Int64(ts), beatsPerSample: bps)
             let before = live.events.count
             router.process(box: box, pool: pool, playing: true, beatPos: beat, tempo: tempo, sampleRate: sr, timestampSample: ts, frameCount: frames, forceColumn: 0, out: tap, diag: &diag)
             perPass[pass, default: 0] += live.events.count - before

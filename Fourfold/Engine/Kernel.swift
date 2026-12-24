@@ -268,6 +268,7 @@ final class Kernel {
     // REEL PHASE 1c (REEL-2): while a pass replays, the live engine keeps RUNNING — its output goes to `reelSilentTap` (the tape hears it, the host does not) so the session tape has no hole and the engine is exactly where it
     // would have been when the user hands back to live. `reelFlushTap` is for the flush at the moment replay starts: the host DOES get those note-offs (the live notes must end), and so does the tape. Neither touches the deck.
     func tapeSetOrigin(_ tick: Int) { tapeRecorder.setOrigin(tick: tick) }   // main thread, before the first window: continue a restored session's clock
+    func tapeHeadTick() -> Int { tapeRecorder.head.load(ordering: .relaxed) }     // any thread: how far the tape is recorded
     private let reelSilentTap = ReelTap()
     private let reelFlushTap = ReelTap()
     // REEL LOOPS (2026-12-23, `Docs/reel-loops.md` §4): the loop player, and `wire` — the last stop before the host for the live engine and the loop alike. It knows which keys the host is holding, so a change-over ends exactly those.
@@ -292,10 +293,10 @@ final class Kernel {
     private var reelStoppedFlush = false                            // host transport stopped WHILE replaying → the loop's ringing notes have been closed once (see the transport-stop handler below). Reset when the host plays again.
     func reelSetBrowsing(_ on: Bool) { reelBrowsing = on }          // control thread: pop-up opened/closed
     func reelTouch() { reelToggle = true }                          // control thread: request a state toggle
-    /// 0 live · 1 set to loop · 2 a loop (or a legacy pass) has the output. Any thread.
+    /// 0 live · 1 counting in to a loop · 2 a loop (or a legacy pass) has the output. Any thread.
     func reelStateValue() -> Int {
         let r = looper.report()
-        return r.looping || reel.state == .replaying ? 2 : r.armed || reel.state == .armed ? 1 : 0
+        return r.looping || reel.state == .replaying ? 2 : r.counting || reel.state == .armed ? 1 : 0
     }
     // THE PASS BROWSER (Paul 2026-08-19): the pop-up reads the ring + selected roll; taps select+replay / stop (deferred to render).
     func reelPassNumbers() -> [Int] { reel.passNumbers() }
@@ -531,13 +532,16 @@ final class Kernel {
         }
         if reelExitFlush { reelExitFlush = false; reelBlanketOff(out: liveEmitter) }
         reelTap.deck = reel
-        let run = tapeRecorder.beginWindow(playing: playing, beatPos: beatPos, windowBeats: Double(frameCount) * reelBps, tempo: tempo, cycleBeats: reelCycleBeats, sampleStart: reelWinStart, beatsPerSample: reelBps, barBeats: beatsPerBar)
         reelTap.recording = playing && !reelFrozen
         reelTap.base = beatPos; reelTap.beatsPerSample = reelBps; reelTap.cycleBeats = reelCycleBeats; reelTap.windowStart = reelWinStart
-        // REEL LOOPS §4: the looper decides how much of the live engine the wire lets through this window — all of it, none, or up to the sample the loop comes round on. The loop's own notes go out after the Router's (below).
-        let loopWindow = ReelLooper.Window(playing: playing, beat: beatPos, beats: Double(frameCount) * reelBps, barBeats: beatsPerBar, sample: reelWinStart, frames: Int64(frameCount), beatsPerSample: reelBps,
-                                           tapeBeat: playing ? tapeRecorder.liveTapeBeat(atHostBeat: beatPos) : nil, run: run)
+        // REEL LOOPS §4: the looper decides how much of the live engine is heard this window — all of it, none, or up to the sample a loop starts on. The wire sends by that and the tape records by it (§2.6). The loop's own notes go
+        // out after the Router's (below).
+        let reelWinBeats = Double(frameCount) * reelBps
+        let run = tapeRecorder.follow(playing: playing, beatPos: beatPos, windowBeats: reelWinBeats, barBeats: beatsPerBar)
+        let loopWindow = ReelLooper.Window(playing: playing, beat: beatPos, beats: reelWinBeats, barBeats: beatsPerBar, sample: reelWinStart, frames: Int64(frameCount), beatsPerSample: reelBps, run: run)
         looper.begin(loopWindow, wire: wire)
+        tapeRecorder.beginWindow(run, playing: playing, beatPos: beatPos, windowBeats: reelWinBeats, tempo: tempo, cycleBeats: reelCycleBeats, sampleStart: reelWinStart, beatsPerSample: reelBps, barBeats: beatsPerBar, hearing: wire.hearing)
+        if tapeRecorder.resumed { wire.eachStanding { tapeRecorder.stand(cable: $0, $1, $2, $3) } }      // the tape picks up after a loop: what the live engine holds, and where it has its controllers
         if panicRequested, looper.isLooping {                      // the Router's own PANIC is not heard while a loop has the output: the host must get one all the same
             wire.releaseAll(atSample: renderSampleImmediate); router.panicControllers(atSample: renderSampleImmediate, out: liveEmitter)
         }
@@ -616,7 +620,8 @@ final class Kernel {
                         sceneFlush: flushRequested, hostPlaying: playing,
                         out: replayingLoop ? reelSilentTap : reelTap, diag: &diag)   // → reelTap (reel + session tape) → wire → liveEmitter; or, while a PASS replays, the silent tap (session tape only)
         }
-        looper.play(loopWindow, wire: wire)      // REEL LOOPS §4: after the Router, so the window the loop comes round in goes out in time order
+        looper.play(loopWindow, wire: wire)      // REEL LOOPS §4: after the Router, so the window the loop starts in goes out in time order
+        tapeRecorder.endWindow()
         diag.reelState = reelStateValue()
         panicRequested = false          // master panel PANIC is a one-shot — consumed by this render's flush
         euclideousAllNotesOffRequested = false   // one-shot — consumed by this render's flush

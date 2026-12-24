@@ -1,10 +1,11 @@
 //  ReelLooper.swift — REEL LOOPS (2026-12-23, `Docs/reel-loops.md` §4): plays a loop of the session tape in place of the live output.
 //
 //  The main thread can read the tape and the render thread cannot, so the main thread hands over a whole range (`ask`) and the render thread takes it at its next window. Two buffers change places and one atomic word says who may
-//  touch the spare one: the render thread never allocates, never copies a range and never waits. While a loop plays the live engine keeps running underneath, unheard, so the tape has no hole and going back to live is seamless.
+//  touch the spare one: the render thread never allocates, never copies a range and never waits. From the live engine a loop is COUNTED IN: live goes on until the bar line `reelTakeover` gives, and there the loop starts from its top.
+//  While a loop plays the live engine keeps running underneath, unheard and unrecorded, so going back to live is seamless.
 //  Position is derived — host beat − `anchor` — never accumulated; `playedTo` only remembers where the last window ended, so two windows share one number for the line between them and nothing on it is played twice or not at all.
-//  `ReelWire` is the last stop before the host for both the live engine and the loop: it knows which keys the HOST is holding, so every change-over lets go of exactly those, with real note-offs.
-//  Foundation + Atomics only, so the unit tests drive it without a Kernel.
+//  `ReelWire` is the last stop before the host for both the live engine and the loop: it knows which keys the HOST is holding and where its controllers stand, so every change-over lets go of exactly those keys, with real note-offs, and
+//  live finds its controllers where it left them. Foundation + Atomics only, so the unit tests drive it without a Kernel.
 
 import Foundation
 import Atomics
@@ -17,62 +18,79 @@ final class ReelWire: MIDIEmitter {
     private let live: UnsafeMutablePointer<UInt64>                       // the keys the LIVE ENGINE has down, whether or not anyone hears it
     private let liveVel: UnsafeMutablePointer<UInt8>                     // …how hard it struck them
     private let liveSince: UnsafeMutablePointer<Int64>                   // …and at which sample
-    private var handedOver = false                                       // has a loop ever taken the output? Until then this only watches: what the live engine sends is passed on untouched
-    /// The live engine is heard before this sample: `.max` — always; `.min` — not at all; a sample inside the window — up to the moment the loop comes round. The looper sets it once a window, and `liveUntilBeat` with it: a strike
-    /// MEANT for that moment's beat or later belongs to what the loop replaces, even if rounding or a NUDGE sends it a little before.
-    var liveHeardBefore = Int64.max, liveUntilBeat = Double.infinity
+    private static let unset: UInt8 = 0xFF
+    private let hostControl: UnsafeMutablePointer<UInt8>                 // where the HOST's controllers stand, by cable, channel and number (`unset`: never sent)
+    private let liveControl: UnsafeMutablePointer<UInt8>                 // …and where the LIVE ENGINE has put them. It sends one only when it changes, so nothing else would ever put back what a loop has moved
+    private var handedOver = false                                       // has anything of the live engine's ever been kept from the host? Until then this only watches: what the live engine sends is passed on untouched
+    /// How much of the live engine is heard. The looper sets it once a window.
+    var hearing = ReelHearing()
     private var onset = Double.nan                                       // the host beat the next live note-on is meant for
     func markOnset(_ beat: Double) { onset = beat }
 
     init(_ out: MIDIEmitter) {
         self.out = out
-        held = .allocate(capacity: ReelWire.words); held.initialize(repeating: 0, count: ReelWire.words)
-        live = .allocate(capacity: ReelWire.words); live.initialize(repeating: 0, count: ReelWire.words)
-        liveVel = .allocate(capacity: ReelWire.keys); liveVel.initialize(repeating: 0, count: ReelWire.keys)
-        liveSince = .allocate(capacity: ReelWire.keys); liveSince.initialize(repeating: 0, count: ReelWire.keys)
+        func table<T>(_ n: Int, _ v: T) -> UnsafeMutablePointer<T> { let p = UnsafeMutablePointer<T>.allocate(capacity: n); p.initialize(repeating: v, count: n); return p }
+        held = table(ReelWire.words, 0); live = table(ReelWire.words, 0); liveVel = table(ReelWire.keys, 0); liveSince = table(ReelWire.keys, 0)
+        hostControl = table(ReelWire.keys, ReelWire.unset); liveControl = table(ReelWire.keys, ReelWire.unset)
     }
-    deinit { held.deallocate(); live.deallocate(); liveVel.deallocate(); liveSince.deallocate() }
+    deinit { held.deallocate(); live.deallocate(); liveVel.deallocate(); liveSince.deallocate(); hostControl.deallocate(); liveControl.deallocate() }
 
-    /// The key a message is about, and whether it goes down; nil for anything that is not a note.
-    @inline(__always) private func key(_ cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) -> (Int, Bool)? {
+    @inline(__always) private func index(_ cable: UInt8, _ b0: UInt8, _ b1: UInt8) -> Int { (Int(cable) * 16 + Int(b0 & 0x0F)) * 128 + Int(b1 & 0x7F) }
+    /// What a message is about: a key and whether it goes down, a controller (channel-mode messages, 120 and up, are not one), or neither.
+    @inline(__always) private func note(_ cable: UInt8, _ b0: UInt8, _ b2: UInt8) -> Bool? {
         let kind = b0 & 0xF0
-        guard kind == 0x90 || kind == 0x80, Int(cable) < FourfoldPorts.cableCount else { return nil }
-        return ((Int(cable) * 16 + Int(b0 & 0x0F)) * 128 + Int(b1 & 0x7F), kind == 0x90 && b2 > 0)
+        return (kind == 0x90 || kind == 0x80) && Int(cable) < FourfoldPorts.cableCount ? kind == 0x90 && b2 > 0 : nil
     }
+    @inline(__always) private func isControl(_ cable: UInt8, _ b0: UInt8, _ b1: UInt8) -> Bool { b0 & 0xF0 == 0xB0 && b1 < 120 && Int(cable) < FourfoldPorts.cableCount }
+
     func emit(sampleTime: Int64, cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
-        if let (k, down) = key(cable, b0, b1, b2) {
+        if let down = note(cable, b0, b2) {
+            let k = index(cable, b0, b1)
             if down { live[k >> 6] |= 1 << UInt64(k & 63); liveVel[k] = b2; liveSince[k] = sampleTime } else { live[k >> 6] &= ~(1 << UInt64(k & 63)) }
-        }
-        if sampleTime < liveHeardBefore, !(onset >= liveUntilBeat - 1e-6) { loop(sampleTime: sampleTime, cable: cable, b0, b1, b2) }      // (NaN, "not said", compares false)
+        } else if isControl(cable, b0, b1) { liveControl[index(cable, b0, b1)] = b2 & 0x7F }
+        if hearing.hears(sampleTime, onset: onset) { loop(sampleTime: sampleTime, cable: cable, b0, b1, b2) } else { handedOver = true }      // (a strike that is not heard must not have its end heard either)
         onset = .nan
     }
     func loop(sampleTime: Int64, cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
-        if let (k, down) = key(cable, b0, b1, b2) {
-            let bit = UInt64(1) << UInt64(k & 63)
+        if let down = note(cable, b0, b2) {
+            let k = index(cable, b0, b1), bit = UInt64(1) << UInt64(k & 63)
             if down { held[k >> 6] |= bit } else {
                 if handedOver, held[k >> 6] & bit == 0 { return }       // the end of a note the live engine struck while a loop was playing: the host never heard it start
                 held[k >> 6] &= ~bit
             }
-        }
+        } else if isControl(cable, b0, b1) { hostControl[index(cable, b0, b1)] = b2 & 0x7F }
         out.emit(sampleTime: sampleTime, cable: cable, b0, b1, b2)
     }
     private func eachKey(_ set: UInt64, word w: Int, _ body: (Int) -> Void) { var bits = set; while bits != 0 { body(w * 64 + bits.trailingZeroBitCount); bits &= bits - 1 } }
+    private func cable(_ k: Int) -> UInt8 { UInt8(k >> 11) }
+    private func status(_ kind: UInt8, _ k: Int) -> UInt8 { kind | UInt8((k >> 7) & 0x0F) }
+
     /// Let go of every key the host has down.
     func releaseAll(atSample s: Int64) {
         handedOver = true
         for w in 0..<ReelWire.words where held[w] != 0 {
             let set = held[w]
             held[w] = 0
-            eachKey(set, word: w) { k in out.emit(sampleTime: s, cable: UInt8(k >> 11), 0x80 | UInt8((k >> 7) & 0x0F), UInt8(k & 0x7F), 0) }
+            eachKey(set, word: w) { k in out.emit(sampleTime: s, cable: cable(k), status(0x80, k), UInt8(k & 0x7F), 0) }
         }
     }
-    /// Back to live: what the live engine has been holding since `before` or earlier — a drone, a pad — sounds again now, not at its next strike (which may be many bars off, or never).
-    func strikeHeldLive(since before: Int64) {
+    /// Back to live. Its controllers go back to where it has them. What it has been holding since `before` or earlier — a drone, a pad — sounds again now, not at its next strike, which may be many bars off, or never (nil: the
+    /// transport is stopped, so nothing does).
+    func restoreLive(heldSince before: Int64?) {
+        for k in 0..<ReelWire.keys where liveControl[k] != ReelWire.unset && liveControl[k] != hostControl[k] {
+            loop(sampleTime: renderSampleImmediate, cable: cable(k), status(0xB0, k), UInt8(k & 0x7F), liveControl[k])
+        }
+        guard let before else { return }
         for w in 0..<ReelWire.words where live[w] & ~held[w] != 0 {
             eachKey(live[w] & ~held[w], word: w) { k in
-                if liveSince[k] <= before { loop(sampleTime: renderSampleImmediate, cable: UInt8(k >> 11), 0x90 | UInt8((k >> 7) & 0x0F), UInt8(k & 0x7F), liveVel[k]) }
+                if liveSince[k] <= before { loop(sampleTime: renderSampleImmediate, cable: cable(k), status(0x90, k), UInt8(k & 0x7F), liveVel[k]) }
             }
         }
+    }
+    /// Everything the live engine has standing that the host is hearing: controllers, then keys. The tape files it when it picks up after a loop (`TapeRecorder.stand`).
+    func eachStanding(_ body: (_ cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) -> Void) {
+        for k in 0..<ReelWire.keys where liveControl[k] != ReelWire.unset { body(cable(k), status(0xB0, k), UInt8(k & 0x7F), liveControl[k]) }
+        for w in 0..<ReelWire.words where held[w] & live[w] != 0 { eachKey(held[w] & live[w], word: w) { k in body(cable(k), status(0x90, k), UInt8(k & 0x7F), liveVel[k]) } }
     }
     /// The engine was reset: it has nothing down.
     func forgetLive() { for w in 0..<ReelWire.words { live[w] = 0 } }
@@ -89,7 +107,6 @@ final class ReelLooper {
         var barBeats = 4.0
         var sample: Int64 = 0, frames: Int64 = 0
         var beatsPerSample = 0.0
-        var tapeBeat: Double?                           // where the tape is being recorded at `beat` (nil: it is not)
         var run = TapeRecorder.RunStart.none
     }
 
@@ -129,22 +146,23 @@ final class ReelLooper {
 
     // MARK: what the page may read (any thread)
 
-    struct Report: Equatable { var looping = false, armed = false, start = 0.0, end = 0.0, head = 0.0, at = 0.0 }
+    struct Report: Equatable { var looping = false, counting = false, start = 0.0, end = 0.0, at = 0.0, startsIn = 0.0 }
     private let stateWord = ManagedAtomic<Int>(0)       // `State`
-    private let startWord = ManagedAtomic<UInt64>(0), endWord = ManagedAtomic<UInt64>(0), headWord = ManagedAtomic<UInt64>(0), atWord = ManagedAtomic<UInt64>(0)
-    /// `start`/`end`: the range it is looping or armed for. `head`: where the tape is being recorded. `at`: where on the tape the loop is playing. All in tape beats, as of the last window.
+    private let startWord = ManagedAtomic<UInt64>(0), endWord = ManagedAtomic<UInt64>(0), atWord = ManagedAtomic<UInt64>(0), countWord = ManagedAtomic<UInt64>(0)
+    /// `start`/`end`: the range it is looping or counting in to. `at`: where on the tape the loop is playing. All in tape beats, as of the last window. `startsIn`: how many beats were left of the count at that window's end.
     func report() -> Report {
         func d(_ a: ManagedAtomic<UInt64>) -> Double { Double(bitPattern: a.load(ordering: .relaxed)) }
         let s = stateWord.load(ordering: .acquiring)
-        return Report(looping: s == State.looping.rawValue, armed: s == State.armed.rawValue, start: d(startWord), end: d(endWord), head: d(headWord), at: d(atWord))
+        return Report(looping: s == State.looping.rawValue, counting: s == State.counting.rawValue, start: d(startWord), end: d(endWord), at: d(atWord), startsIn: d(countWord))
     }
 
     // MARK: the render thread
 
-    private enum State: Int { case live = 0, armed, looping }
+    private enum State: Int { case live = 0, counting, looping }
     private var state = State.live
     private var anchor = 0.0                            // the host beat a turn of the loop starts on
     private var playedTo = Double.nan                   // where the last window ended (NaN: this is the first since something changed)
+    private var startsAt = 0.0, countedTo = 0.0, countBar = 0.0       // the count: the host beat it ends on, how far it has got, and the bar it was made with
     private var letGo = false                           // the transport is stopped and the loop's notes have been ended
     private static let hair = 1e-6                      // beats. The first window after a change looks this far back, so a downbeat computed a rounding error before it is not missed
     private static let overhang = Double(ReelLoopRules.heldTicks) / Double(SessionTape.ppq)
@@ -155,10 +173,11 @@ final class ReelLooper {
     /// How far into its bar a host beat is. A shade before a bar line is on it.
     private func intoBar(_ w: Window) -> Double { mod(w.beat + 1e-4, max(1e-3, w.barBeats)) - 1e-4 }
 
-    /// Once a window, before the live engine runs: take what was asked for, follow the transport, and tell the wire how much of the live engine is heard.
+    /// Once a window, before the live engine runs: take what was asked for, follow the transport, and say how much of the live engine is heard.
     func begin(_ w: Window, wire: ReelWire) {
         let fromTheTop = take(w, wire)
-        wire.liveHeardBefore = state == .looping ? .min : .max; wire.liveUntilBeat = .infinity
+        if state == .counting, !w.playing { state = .looping; start(at: intoBar(w), w, wire) }           // STOP during the count: the loop is what PLAY starts
+        wire.hearing = state == .looping ? ReelHearing(before: .min) : ReelHearing()
         if !w.playing {
             if state == .looping, !letGo { wire.releaseAll(atSample: renderSampleImmediate); letGo = true }
             playedTo = .nan
@@ -173,18 +192,22 @@ final class ReelLooper {
                     let into = intoBar(w), at = into + ((was - into) / bar).rounded() * bar
                     if abs(at - was) > 1e-3 { start(at: at, w, wire) } else { anchor = w.beat - at; if !playedTo.isNaN { playedTo = anchor + was } }      // a cycle of whole bars: the loop plays straight through it
                 }
-            } else if state == .armed, let tape = w.tapeBeat {
-                let left = now.start + now.span - tape
-                wire.liveUntilBeat = w.beat + left                                                       // (set before the last window too: a strike meant for the loop's end can leave in the window before it)
-                if left < w.beats {                                                                       // the end of the range falls in this window: the loop comes round
-                    state = .looping; anchor = w.beat + left; playedTo = .nan
-                    if left > 0, w.beatsPerSample > 0 { wire.liveHeardBefore = w.sample + Int64((left / w.beatsPerSample).rounded()) }
-                    else { wire.liveHeardBefore = .min; start(at: -left, w, wire) }                        // it went by already
+            } else if state == .counting {
+                let bar = max(1e-3, w.barBeats)
+                if bar != countBar { countIn(from: w) }                                                   // a new time signature: its own bar line
+                else if w.run == .jumped { startsAt = ((w.beat + max(0, startsAt - countedTo)) / bar - 1.0 / 8).rounded(.up) * bar }      // the host cycled or was moved: what was left of the count, to the bar line there
+                countedTo = w.beat + w.beats
+                let left = startsAt - w.beat
+                wire.hearing.untilBeat = startsAt                                                        // (from the first: a strike meant for the loop's downbeat can leave in the window before it)
+                if left < w.beats {                                                                       // the count ends in this window: the loop starts
+                    state = .looping; anchor = startsAt; playedTo = .nan
+                    if left > 0, w.beatsPerSample > 0 { wire.hearing.before = w.sample + Int64((left / w.beatsPerSample).rounded()) } else { wire.hearing.before = .min; start(at: -left, w, wire) }
                 }
             }
         }
         publish(w)
     }
+    private func countIn(from w: Window) { state = .counting; countBar = max(1e-3, w.barBeats); startsAt = reelTakeover(after: w.beat, barBeats: countBar); countedTo = w.beat }
 
     /// Play the loop from `at` beats into it, starting with this window: end what the host is holding, and strike what would be sounding there by now — if it has a bar or more to run (a pad, a drone; a shorter note would be a stray
     /// attack off the beat).
@@ -201,21 +224,21 @@ final class ReelLooper {
     /// Take what was asked for, if anything. True: the loop was started from its top, on the host's bar.
     private func take(_ w: Window, _ wire: ReelWire) -> Bool {
         guard gate.compareExchange(expected: Gate.ready, desired: Gate.taking, ordering: .acquiring).exchanged else { return false }
-        let was = now, wasLooping = state == .looping
+        let was = now
         swap(&now, &spare)
         gate.store(Gate.free, ordering: .releasing)                                                      // (`was` keeps only numbers: its buffer is the main thread's again)
-        switch now.ask {
-        case .leave, .arm:
-            state = now.ask == .arm ? .armed : .live
-            if wasLooping {
+        switch (now.ask, state) {
+        case (.leave, _):
+            if state == .looping {
                 wire.releaseAll(atSample: renderSampleImmediate)
-                if w.playing, w.beatsPerSample > 0 { wire.strikeHeldLive(since: w.sample - Int64((w.barBeats / w.beatsPerSample).rounded())) }
+                wire.restoreLive(heldSince: w.playing && w.beatsPerSample > 0 ? w.sample - Int64((w.barBeats / w.beatsPerSample).rounded()) : nil)
             }
-        case .fill: break                                                                                // whatever it is doing with this range, it goes on doing
-        case .show, .slide:
-            state = .looping
-            guard w.run != .started, wasLooping || w.playing else { start(at: intoBar(w), w, wire); return true }      // picked while stopped, or in the very window PLAY starts
-            guard wasLooping else { start(at: mod((w.tapeBeat ?? now.start) - now.start, now.span), w, wire); break }  // the place in the loop that the live engine is at in its own: the beat goes on
+            state = .live
+        case (.fill, _), (_, .counting): break                                                           // the same loop with more in it; or another one before the count is over: the count goes on
+        case (_, .live) where w.playing && w.run != .started && w.run != .resumed: countIn(from: w)
+        case (_, .live): state = .looping; start(at: intoBar(w), w, wire); return true                   // picked while stopped, or in the very window PLAY starts: from its top
+        case (_, .looping):
+            guard w.run != .started else { start(at: intoBar(w), w, wire); return true }
             let phase = mod(w.beat - anchor, was.span)
             guard now.ask == .slide else { start(at: phase, w, wire); break }                            // another loop, at the same place in it
             let at = was.start + phase                                                                   // where on the tape it is
@@ -227,8 +250,8 @@ final class ReelLooper {
 
     private func publish(_ w: Window) {
         startWord.store(now.start.bitPattern, ordering: .relaxed); endWord.store((now.start + now.span).bitPattern, ordering: .relaxed)
-        if let t = w.tapeBeat { headWord.store(t.bitPattern, ordering: .relaxed) }
         if state == .looping { atWord.store((now.start + (anchor > w.beat ? 0 : mod(w.beat - anchor, now.span))).bitPattern, ordering: .relaxed) }
+        if state == .counting { countWord.store(max(0, startsAt - countedTo).bitPattern, ordering: .relaxed) }
         stateWord.store(state.rawValue, ordering: .releasing)
     }
 
@@ -263,7 +286,7 @@ final class ReelLooper {
 
     /// The engine was reset (the host let go of everything): back to live. A page that is open asks again.
     func reset(wire: ReelWire) {
-        if state == .looping { wire.releaseAll(atSample: renderSampleImmediate) }
+        if state == .looping { wire.releaseAll(atSample: renderSampleImmediate); wire.restoreLive(heldSince: nil) }
         wire.forgetLive()
         state = .live; playedTo = .nan; stateWord.store(State.live.rawValue, ordering: .releasing)
     }

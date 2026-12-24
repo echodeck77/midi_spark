@@ -15,7 +15,7 @@ import Atomics
 /// One recorded record, 8 bytes — everything the output sent: channel-voice messages (note on/off, CC, pitch bend) exactly as the `ReelDeck` holds them, on cables 0–4 (0 = ALL, 1–4 = outputs A–D), plus
 /// three markers (tempo, pass start, transport segment). `tick` is session time (`SessionTape.ppq` per beat).
 /// meta: bits 0-2 type · bits 3-4 lane (0…3) · bit 5 lane known · bit 6 (note-ons) struck early for the bar that starts next.   aux: bits 0-3 MIDI channel · bits 4-7 cable (0…4) — for a segment marker bit 0 = starting,
-/// bit 1 (stops) = what is sounding rings on (a jump, not a stop).
+/// bit 1 (stops) = what is sounding rings on (a jump, not a stop), bit 2 (starts) = the first run of a session.
 struct TapeEvent: Equatable {
     var tick: UInt32
     var d1: UInt8
@@ -97,12 +97,14 @@ struct TapeEvent: Equatable {
     /// The transport started (`starting` true) or stopped / jumped here. The tape clock does not run while stopped; a start sits on the first bar grid position at or after the stop (REEL LOOPS §2.1).
     /// `shiftBars` (starts only): how many bars later this run lies on the tape than on the host's timeline (§2.5) — a loop grid that starts where the song does needs it. Tapes from before 2026-12-23 read 0.
     /// `ringsOn` (stops only): the beat jumped or the time signature changed and the notes that are sounding go on; after a real stop nothing does, whether or not its note-offs were filed.
-    static func segment(tick: UInt32, starting: Bool, shiftBars: Int = 0, ringsOn: Bool = false) -> TapeEvent {
+    /// `opensSession` (starts only): the first run since the app was opened or the plug-in loaded (§2.7). Tapes from before 2026-12-24 have none: they read as one session.
+    static func segment(tick: UInt32, starting: Bool, shiftBars: Int = 0, ringsOn: Bool = false, opensSession: Bool = false) -> TapeEvent {
         let v = UInt16(bitPattern: Int16(clamping: shiftBars))
-        return TapeEvent(tick: tick, d1: UInt8(v >> 8), d2: UInt8(v & 0xFF), meta: T.segment.rawValue, aux: (starting ? 1 : 0) | (ringsOn ? 2 : 0))
+        return TapeEvent(tick: tick, d1: UInt8(v >> 8), d2: UInt8(v & 0xFF), meta: T.segment.rawValue, aux: (starting ? 1 : 0) | (ringsOn ? 2 : 0) | (opensSession ? 4 : 0))
     }
     var isSegmentStart: Bool { aux & 1 != 0 }
     var ringsOn: Bool { aux & 2 != 0 }
+    var opensSession: Bool { aux & 5 == 5 }
     var shiftBars: Int { Int(Int16(bitPattern: UInt16(payload16))) }
 }
 
@@ -223,6 +225,7 @@ final class SessionTape {
     private var segmentTicks: [Int] = []                            // ascending: the clock never runs backwards
     private var runIsOpen = false                                   // the newest segment marker is a start
     private(set) var runs: [(tick: Int, shiftBars: Int)] = []       // REEL LOOPS §2.5: every run of the transport, where it starts on the tape and how many bars later than on the host's timeline
+    private var sessionStarts: [Int] = []                           // §2.7: where each sitting's first run starts, ascending
     /// REEL LOOPS §6: note-ons per beat for each output A…D — what the session strip draws. Counted as records arrive, so a poll never re-reads the session. A silent tail is not padded: an output's list ends at its last note.
     private(set) var activity = [[UInt16]](repeating: [], count: FourfoldPorts.outputCount)
     private static let maxActivityBeats = 1 << 21                   // ≈ 290 h at 120 BPM: a bound for a damaged tick, not a limit anyone meets
@@ -230,7 +233,6 @@ final class SessionTape {
     /// session may hold none of a filter that has stood at 100 since bar 1. At most one entry per controller per beat.
     private(set) var controllers: [Int: [(beat: Int32, value: UInt8)]] = [:]
     private var finals: [TapePass] = []                             // passes whose end is known (the next pass has started), final the moment they are made
-    var reelScanCache: ReelScan?                                // `loopContent`: the walk up to the start of the loop it was last asked for (ReelLoopContent.swift). What is recorded never changes, so it is done once per loop
     var reelSignatureCache: [UInt64] = []                       // the browser's REMOVE DUPLICATES hash per filed pass (ReelTapeAdapter.swift); a whole pass never changes, so each is computed once
     private(set) var filed: [TapePass] = []                         // the whole ones among them, in order: what the reel browser lists as passes 1, 2, 3 …
     private(set) var tempoChanges: [(tick: Int, bpm: Double)] = []
@@ -394,6 +396,7 @@ final class SessionTape {
             if e.isSegmentStart, runIsOpen { segmentTicks.append(lastTick) }        // the last run has no stop: the app was killed while playing. It was cut off at its last record, not where this one begins
             segmentTicks.append(Int(e.tick)); runIsOpen = e.isSegmentStart
             if e.isSegmentStart { runs.append((Int(e.tick), e.shiftBars)) }
+            if e.opensSession { sessionStarts.append(Int(e.tick)) }
         case .tempo: tempoChanges.append((Int(e.tick), e.bpm))
         case .note:
             if e.isOn, let o = e.output {
@@ -430,6 +433,16 @@ final class SessionTape {
     var evictedCount: Int { segs.reduce(0) { $0 + ($1.base == nil ? 1 : 0) } }
     /// Where the tape ends, in ticks (the latest record seen so far).
     func endTick() -> Int { drain(); return lastTick }
+
+    /// §2.7: the session that `tick` lies in (`.max`: the newest), in whole bars of `bar` ticks. No bars: the newest, and not a note has been played in it.
+    func session(holding tick: Int, bar: Int) -> ReelSession {
+        drain()
+        var lo = 0, hi = sessionStarts.count                          // the first that starts after `tick`. A session is the whole of the bar its first run starts in
+        while lo < hi { let mid = (lo + hi) / 2; if sessionStarts[mid] / bar * bar <= tick { lo = mid + 1 } else { hi = mid } }
+        let first = (lo > 0 ? sessionStarts[lo - 1] : 0) / bar, last = lo < sessionStarts.count ? sessionStarts[lo] / bar : (lastTick + bar - 1) / bar
+        let from = first * bar / SessionTape.ppq
+        return ReelSession(firstBar: first, bars: activity.contains { $0.count > from } ? max(0, last - first) : 0)
+    }
 
     /// The records with `lo <= tick < hi`, of the given kinds, in time order (records with the same tick keep the order they were appended in).
     func events(from lo: Int, to hi: Int, kinds: Set<TapeEvent.Kind> = [.note]) -> [TapeEvent] {
@@ -486,13 +499,21 @@ final class SessionTape {
     func filedPasses() -> [TapePass] { drain(); return filed }
 }
 
+/// How much of the live engine the host hears in a render window. ONE rule, set by the loop player: `ReelWire` sends by it and `TapeRecorder` records by it, so the tape holds what the live engine was heard to play and nothing else.
+struct ReelHearing: Equatable {
+    var before = Int64.max                       // `.max` — all of it; `.min` — none; a sample inside the window — up to the moment a loop takes over
+    var untilBeat = Double.infinity              // that moment, in host beats: a strike MEANT for it or later belongs to what the loop replaces, even if rounding or a NUDGE sends it a little before
+    var any: Bool { before != .min }
+    @inline(__always) func hears(_ sample: Int64, onset: Double) -> Bool { sample < before && !(onset >= untilBeat - 1e-6) }      // (NaN, "not said", compares false)
+}
+
 /// The render-thread side of the session clock: turns what the Kernel knows each window (is the transport playing, where is the beat, what tempo, how long is a pass) into the tape's markers, and turns each emitted message
-/// into a `TapeEvent` at the right session tick. Foundation-only and allocation-free after init, so the unit tests drive it exactly as the Kernel does.
+/// into a `TapeEvent` at the right session tick. Foundation-only and allocation-free after init, so the unit tests drive it exactly as the Kernel does: `follow`, then `beginWindow`, then the messages, then `endWindow`.
 ///
-/// THE SESSION CLOCK. Ticks (960 per beat) run only while the host transport plays. A SEGMENT (a RUN) is one uninterrupted run of the transport: it opens when playing begins and closes when the transport stops, the beat jumps
-/// (a loop point, a locate) or the time signature changes. REEL LOOPS §2.1: a run lies on the tape at its host position plus a WHOLE NUMBER OF BARS — the fewest that do not go back over what is recorded — so a bar line on the
-/// host is a bar line on the tape, always a multiple of the bar from tick 0. A stop in mid-bar leaves the rest of that bar silent; no segment overlaps another. Resuming where the host stopped keeps the shift, so no gap.
-/// Within a run a beat maps to a tick by `shiftTicks + beat × 960`.
+/// THE SESSION CLOCK. Ticks (960 per beat) run only while the host transport plays and the live engine is heard. A SEGMENT (a RUN) is one uninterrupted run of both: it opens when playing begins (or a loop hands back) and closes when
+/// the transport stops, the beat jumps (a loop point, a locate), the time signature changes, or a loop takes the output. REEL LOOPS §2.1: a run lies on the tape at its host position plus a WHOLE NUMBER OF BARS — the fewest that do not
+/// go back over what is recorded — so a bar line on the host is a bar line on the tape, always a multiple of the bar from tick 0. A stop in mid-bar leaves the rest of that bar silent; no segment overlaps another. Resuming where the
+/// host stopped keeps the shift, so no gap. Within a run a beat maps to a tick by `shiftTicks + beat × 960`.
 final class TapeRecorder {
     let writer: TapeWriter
     private(set) var isOpen = false              // a segment is running
@@ -500,7 +521,6 @@ final class TapeRecorder {
     private var shiftTicks = 0                   // §2.1: tape tick − host tick, a whole number of bars
     private var barTicks = 0                     // the bar that shift is counted in (0: no run yet)
     private var startBeat = 0.0
-    private var endBeat = 0.0                    // where the beat should be at the start of the next window
     private var lastTick = 0                     // the tick the last window ended at (where a segment closes)
     private var lastPass = Int.min
     private var lastTempoCenti = -1
@@ -509,12 +529,24 @@ final class TapeRecorder {
     private var stopWindow = false               // the one window after a stop: the Router's flush note-offs land here
     private var stopTick = 0
     private(set) var recordedEvents = 0
+    // The host's transport, followed whether or not anything is being recorded.
+    private var wasPlaying = false
+    private var endBeat = 0.0                    // where the beat should be at the start of the next window
+    private var endBar = 0                       // the bar of the last window that played, in ticks
+    // What is recorded of the live engine (§2.6), and whose session this is (§2.7).
+    private var hearing = ReelHearing()
+    private var paused = false                   // a loop has had the output since the last run
+    private var opensSession = true              // the next run is the first one of this sitting
+    /// This window opened the first run after a loop: file what the live engine has standing (`stand`), which nothing on the tape says any more.
+    private(set) var resumed = false
     // The lane that played each sounding note, so its note-off (which the Router sends without a tag) carries the same lane: [cable 0…4][channel][note].
     private let laneOfNote: UnsafeMutablePointer<Int8>
+    /// How far the tape is recorded, in ticks. Read by the page: a held chord files nothing while it rings, so the last record can be bars behind.
+    let head = ManagedAtomic<Int>(0)
     static let jumpToleranceBeats = 0.05         // a beat further than this (plus one window) from where the last window ended is a jump, not a continuation
     static let minTempoGapTicks = 60             // a tempo ramp files at most one marker per 1/16 beat
     static let slackTicks = 120                  // §2.3: a host that resumes (or starts) up to 1/8 beat early is squeezed onto its place, not pushed on by a whole bar
-    /// What a window did to the run. `resumed`: after a stop, where the host stopped. `started`: the first run, or after a stop from somewhere else. `jumped`: the beat moved while playing.
+    /// What the transport did since the last window. `resumed`: after a stop, where the host stopped. `started`: for the first time, or after a stop from somewhere else. `jumped`: the beat moved while playing.
     enum RunStart: Equatable { case none, resumed, started, jumped }
 
     init(writer: TapeWriter) {
@@ -527,53 +559,52 @@ final class TapeRecorder {
     /// Start the session clock at `tick` instead of 0 — after a session was restored from disk, so the new run follows the old one. Only before the first window.
     func setOrigin(tick: Int) { if !isOpen { lastTick = max(0, tick) } }
 
-    /// RENDER THREAD, after `beginWindow`: the tape beat being recorded at host beat `b`, through the open run's own mapping (nil while no run is open). The loop player's flip and the page's recording head read this;
-    /// tape and host beats advance 1:1 inside a run, so it is exact and seek-proof.
-    func liveTapeBeat(atHostBeat b: Double) -> Double? { isOpen ? max(Double(baseTick) / Double(SessionTape.ppq), b + Double(shiftTicks) / Double(SessionTape.ppq)) : nil }      // not rounded to a tick: the loop's downbeat is laid out from it
+    private func ticks(_ beats: Double) -> Int { Int((beats * Double(SessionTape.ppq)).rounded()) }
+    private func tick(forBeat b: Double) -> Int { max(baseTick, shiftTicks + ticks(b)) }
 
-    private func tick(forBeat b: Double) -> Int { max(baseTick, shiftTicks + Int((b * Double(SessionTape.ppq)).rounded())) }
+    /// First thing in a window: what the host's transport did. The one answer for the recorder and the loop player.
+    func follow(playing: Bool, beatPos: Double, windowBeats: Double, barBeats: Double) -> RunStart {
+        guard playing else { wasPlaying = false; return .none }
+        let bar = max(1, ticks(barBeats)), off = abs(beatPos - endBeat)
+        let run: RunStart = wasPlaying ? (off > TapeRecorder.jumpToleranceBeats + windowBeats ? .jumped : .none) : endBar == bar && ticks(off) <= TapeRecorder.slackTicks ? .resumed : .started
+        wasPlaying = true; endBar = bar; endBeat = beatPos + windowBeats
+        return run
+    }
 
-    /// §2.1: where a run that begins at host `beat` lies on the tape. True when it carries straight on from the last one. `overlap`: how many ticks it may go back over (they are filed where the last run ended): a host's own
-    /// rounding, or the part of a window that ran past its loop point, must not push the next run on by a whole bar.
-    private func placeRun(atBeat beat: Double, bar: Int, overlap: Int) -> Bool {
-        let host = Int((beat * Double(SessionTape.ppq)).rounded())
-        if barTicks == bar, abs(shiftTicks + host - lastTick) <= TapeRecorder.slackTicks { return true }        // the host is where it was: the shift stands
+    /// §2.1: where a run that begins at host `beat` lies on the tape. `overlap`: how many ticks it may go back over (they are filed where the last run ended): a host's own rounding, or the part of a window that ran past its loop point,
+    /// must not push the next run on by a whole bar.
+    private func placeRun(atBeat beat: Double, bar: Int, overlap: Int) {
+        let host = ticks(beat)
+        if barTicks == bar, abs(shiftTicks + host - lastTick) <= TapeRecorder.slackTicks { return }             // the host is where the tape is: the shift stands
         let intoBar = ((host % bar) + bar) % bar
         let from = bar - intoBar <= TapeRecorder.slackTicks ? host + bar - intoBar : host                       // begun a hair before a bar line: it begins ON it, not a bar later
         let need = lastTick - from - overlap
         shiftTicks = need > 0 ? (need + bar - 1) / bar * bar : need / bar * bar                                // the fewest whole bars that reach what is recorded (rounded up, for a negative one too)
         barTicks = bar
-        return false
     }
 
-    /// Call once per render window, before the Router runs. `windowBeats` is the window's length in beats; `cycleBeats` the pass length (8 steps); `barBeats` the host's bar.
-    @discardableResult
-    func beginWindow(playing: Bool, beatPos: Double, windowBeats: Double, tempo: Double, cycleBeats: Double, sampleStart: Int64, beatsPerSample: Double, barBeats: Double = 4) -> RunStart {
-        stopWindow = false
-        if !playing {
-            if isOpen {
-                writer.append(.segment(tick: UInt32(clamping: lastTick), starting: false))
-                isOpen = false; stopWindow = true; stopTick = lastTick
-            }
-            lastPass = Int.min
-            return .none
+    private func closeRun(at tick: Int, ringsOn: Bool = false) {
+        writer.append(.segment(tick: UInt32(clamping: tick), starting: false, ringsOn: ringsOn))
+        isOpen = false; lastPass = Int.min
+    }
+
+    /// Once per render window, after `follow` and before the Router runs. `windowBeats` is the window's length in beats; `cycleBeats` the pass length (8 steps); `barBeats` the host's bar; `hearing`: how much of the live engine is heard.
+    func beginWindow(_ run: RunStart, playing: Bool, beatPos: Double, windowBeats: Double, tempo: Double, cycleBeats: Double, sampleStart: Int64, beatsPerSample: Double, barBeats: Double = 4, hearing: ReelHearing = ReelHearing()) {
+        stopWindow = false; resumed = false; self.hearing = hearing
+        guard playing, hearing.any else {                                                                      // stopped, or a loop has the output: the clock stands still
+            if isOpen { stopTick = lastTick; stopWindow = !playing; closeRun(at: lastTick) }
+            if playing { paused = true }
+            return
         }
-        let bar = max(1, Int((barBeats * Double(SessionTape.ppq)).rounded()))
-        var began = RunStart.none
-        if isOpen {
-            let jumped = abs(beatPos - endBeat) > TapeRecorder.jumpToleranceBeats + windowBeats                // a loop or a locate
-            if jumped || bar != barTicks {                                                                     // …or a new time signature, whose bars need their own shift (§2.4)
-                writer.append(.segment(tick: UInt32(clamping: lastTick), starting: false, ringsOn: true))
-                isOpen = false; lastPass = Int.min
-                if jumped { began = .jumped }
-            }
-        } else { began = .started }
+        let bar = max(1, ticks(barBeats))
+        if isOpen, run == .jumped || bar != barTicks { closeRun(at: lastTick, ringsOn: true) }                  // a loop or a locate, or a new time signature, whose bars need their own shift (§2.4)
         if !isOpen {
+            if opensSession { lastTick = (lastTick + bar - 1) / bar * bar }                                     // §2.7: a new sitting begins in a bar of its own
             isOpen = true; baseTick = lastTick; startBeat = beatPos
-            let overlap = began == .jumped ? 4 + Int((windowBeats * Double(SessionTape.ppq)).rounded(.up)) : 4
-            if placeRun(atBeat: beatPos, bar: bar, overlap: overlap), began == .started { began = .resumed }
-            writer.append(.segment(tick: UInt32(clamping: tick(forBeat: beatPos)), starting: true, shiftBars: shiftTicks / bar))
-            lastTempoCenti = -1
+            placeRun(atBeat: beatPos, bar: bar, overlap: run == .jumped ? 4 + Int((windowBeats * Double(SessionTape.ppq)).rounded(.up)) : 4)
+            writer.append(.segment(tick: UInt32(clamping: tick(forBeat: beatPos)), starting: true, shiftBars: shiftTicks / bar, opensSession: opensSession))
+            opensSession = false; lastTempoCenti = -1
+            resumed = paused; paused = false
         }
         let now = tick(forBeat: beatPos)
         let centi = Int((tempo * 100).rounded())
@@ -584,37 +615,42 @@ final class TapeRecorder {
             let pass = Int((beatPos / max(0.0001, cycleBeats)).rounded(.down))
             if pass != lastPass {
                 let boundary = max(Double(pass) * cycleBeats, startBeat)       // the first window of a run that starts mid-pass: the pass "starts" where the run does
-                writer.append(.pass(tick: UInt32(clamping: tick(forBeat: boundary)), cycleTicks: Int((cycleBeats * Double(SessionTape.ppq)).rounded())))
+                writer.append(.pass(tick: UInt32(clamping: tick(forBeat: boundary)), cycleTicks: ticks(cycleBeats)))
                 lastPass = pass
             }
         }
         winBase = beatPos; winBps = beatsPerSample; winStart = sampleStart
-        endBeat = beatPos + windowBeats
-        lastTick = tick(forBeat: endBeat)
-        return began
+        lastTick = tick(forBeat: beatPos + windowBeats)
+        head.store(lastTick, ordering: .relaxed)
+    }
+    /// Last thing in a window: a loop took over part way through it, so the run ends there (§2.6) — on the bar line.
+    func endWindow() {
+        guard isOpen, hearing.before != .max, hearing.untilBeat.isFinite else { return }
+        lastTick = tick(forBeat: hearing.untilBeat)
+        closeRun(at: lastTick); paused = true
+        head.store(lastTick, ordering: .relaxed)
     }
 
     /// The engine was reset while playing: it lost its notes without ending them on the tape. End the run here (which ends them) — the next window opens a new one in the same place.
     func endRun() {
         guard isOpen else { return }
-        writer.append(.segment(tick: UInt32(clamping: lastTick), starting: false))
-        isOpen = false; stopWindow = false; lastPass = Int.min
+        closeRun(at: lastTick); stopWindow = false
     }
 
-    /// File one emitted message. `lane` is the tag the Router set before a note-on (−1 = none); a note-off takes the lane its note-on had. `onset`: the host beat a note-on is meant for, if the Router said.
+    /// File one emitted message, if it is heard. `lane` is the tag the Router set before a note-on (−1 = none); a note-off takes the lane its note-on had. `onset`: the host beat a note-on is meant for, if the Router said.
     @inline(__always) func record(sampleTime: Int64, cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, lane: Int, onset: Double = .nan) {
-        guard isOpen || stopWindow && !(b0 & 0xF0 == 0x90 && b2 > 0) else { return }        // the window after a stop is for the note-offs: a note the free-running engine strikes there is not part of the run
+        var laneTag = -1
+        let status = b0 & 0xF0
+        if status == 0x80 || status == 0x90 {                                                // (kept up while nothing is recorded: a note struck then may be ended, or stood, once something is)
+            let idx = (Int(min(cable, UInt8(FourfoldPorts.outputCount))) * 16 + Int(b0 & 0x0F)) * 128 + Int(b1 & 0x7F)
+            if status == 0x90 && b2 > 0 { laneOfNote[idx] = Int8(truncatingIfNeeded: lane); laneTag = lane } else { laneTag = Int(laneOfNote[idx]) }
+        }
+        guard isOpen && hearing.hears(sampleTime, onset: onset) || stopWindow && !(status == 0x90 && b2 > 0) else { return }        // the window after a stop is for the note-offs: a note the free-running engine strikes there is not part of the run
         let t: Int
         if isOpen {
             let off = sampleTime > winStart ? sampleTime - winStart : 0               // an "immediate" flush (a hugely negative time) lands at the window's start
             t = tick(forBeat: winBase + Double(off) * winBps)
         } else { t = stopTick }
-        var laneTag = -1
-        let status = b0 & 0xF0
-        if status == 0x80 || status == 0x90 {
-            let idx = (Int(min(cable, UInt8(FourfoldPorts.outputCount))) * 16 + Int(b0 & 0x0F)) * 128 + Int(b1 & 0x7F)
-            if status == 0x90 && b2 > 0 { laneOfNote[idx] = Int8(truncatingIfNeeded: lane); laneTag = lane } else { laneTag = Int(laneOfNote[idx]) }
-        }
         var early = false
         if onset > winBase, barTicks > 0 {                                                  // (NaN compares false)
             let meant = tick(forBeat: onset)
@@ -623,5 +659,10 @@ final class TapeRecorder {
         guard let e = TapeEvent.message(tick: UInt32(clamping: t), status: b0, d1: b1, d2: b2, cable: Int(cable), lane: laneTag >= 0 ? laneTag : nil, early: early) else { return }
         writer.append(e)
         recordedEvents &+= 1
+    }
+    /// File something the live engine has standing — a key it holds, a controller's value — at the start of this window (`resumed`).
+    func stand(cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
+        let idx = (Int(min(cable, UInt8(FourfoldPorts.outputCount))) * 16 + Int(b0 & 0x0F)) * 128 + Int(b1 & 0x7F)
+        record(sampleTime: renderSampleImmediate, cable: cable, b0, b1, b2, lane: b0 & 0xF0 == 0x90 ? Int(laneOfNote[idx]) : -1)
     }
 }

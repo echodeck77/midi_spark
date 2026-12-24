@@ -173,7 +173,7 @@ final class TapeStoreTests: XCTestCase {
             var beat = b0, windows = 0
             while beat < b0 + beats {
                 windows += 1; if windows % 20 == 0 { tape.drain() }                    // the UI's timer
-                rec.beginWindow(playing: true, beatPos: beat, windowBeats: wb, tempo: 120, cycleBeats: 4, sampleStart: Int64((beat / bps).rounded()), beatsPerSample: bps)
+                rec.window(playing: true, beatPos: beat, windowBeats: wb, tempo: 120, cycleBeats: 4, sampleStart: Int64((beat / bps).rounded()), beatsPerSample: bps)
                 for k in 0..<4 { let b = beat + Double(k) * wb / 4; rec.record(sampleTime: Int64((b / bps).rounded()), cable: UInt8(1 + k % 2), k % 2 == 0 ? 0x90 : 0x80, UInt8(50 + k), k % 2 == 0 ? 100 : 0, lane: k % 4) }
                 beat += wb
             }
@@ -202,6 +202,7 @@ final class TapeStoreTests: XCTestCase {
         let segs = tape.events(from: 0, to: Int.max, kinds: [.segment])
         XCTAssertEqual(Int(segs.last!.tick), (before.end + 3839) / 3840 * 3840, "the new run starts on the first bar line after the old one stopped")
         XCTAssertTrue(segs.last!.isSegmentStart)
+        XCTAssertEqual(tape.session(holding: .max, bar: 3840).firstBar, (before.end + 3839) / 3840, "and it is a session of its own (REEL LOOPS §2.7)"); XCTAssertEqual(tape.session(holding: 0, bar: 3840), ReelSession(firstBar: 0, bars: (before.end + 3839) / 3840))
         XCTAssertEqual(tape.filedPasses().count, before.filed.count + 2, "the old run's unfinished sixth pass is not whole; the new run adds its own whole passes")
         XCTAssertTrue(tape.events(from: before.end, to: Int.max).count > 0)
         XCTAssertEqual(tape.events(from: 0, to: before.end, kinds: [.note, .control, .tempo, .pass, .segment]), before.events.filter { Int($0.tick) < before.end }, "what was recorded stays exactly where it was")

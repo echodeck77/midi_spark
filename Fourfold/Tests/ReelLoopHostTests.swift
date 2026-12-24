@@ -12,15 +12,15 @@ final class ReelLoopHostTests: XCTestCase {
         var page = ReelPageModel(), content = ReelLoopContent(), bars = 8
         init(_ h: Host) { self.h = h }
         private func ticks(_ b: Double) -> Int { Int((b * 960).rounded()) }
+        func session(holding b: Double? = nil) -> ReelSession { h.kernel.tape.session(holding: b.map(ticks) ?? .max, bar: ticks(h.kernel.diag.beatsPerBar)) }
         func state() -> ReelEngineState {
-            let end = Double(h.kernel.tape.endTick()) / 960, r = h.kernel.looper.report(), d = h.kernel.diag
-            return ReelEngineState(playing: d.playing, looping: r.looping, armed: r.armed, rangeStart: r.start, rangeEnd: r.end, headBeat: d.playing ? max(r.head, end) : end, tapeEndBeat: end, barBeats: d.beatsPerBar, runShiftBars: h.kernel.tape.runs.last?.shiftBars ?? 0)
+            let r = h.kernel.looper.report(), d = h.kernel.diag, end = max(h.kernel.tape.endTick(), h.kernel.tapeHeadTick())
+            return ReelEngineState(playing: d.playing, looping: r.looping, counting: r.counting, startsIn: r.startsIn, rangeStart: r.start, rangeEnd: r.end, at: r.at, endBeat: Double(end) / 960, barBeats: d.beatsPerBar, session: session())
         }
         func run(_ c: ReelCommand?) {
             guard let c else { return }
-            let lo = page.loop.startBeat(page.barBeats), hi = page.loop.endBeat(page.barBeats)
-            content = h.kernel.tape.loopContent(from: ticks(lo), to: ticks(hi), head: ticks(page.engine.headBeat))
-            XCTAssertTrue(h.kernel.looper.ask(c, content.events, start: lo, span: hi - lo))
+            content = h.kernel.tape.loopContent(from: ticks(page.start), to: ticks(page.start + page.span))
+            XCTAssertTrue(h.kernel.looper.ask(c, content.events, start: page.start, span: page.span))
         }
         func poll() { run(page.poll(state(), defaultBars: { bars })) }
         func act(_ move: (inout ReelPageModel) -> ReelCommand?) { page.sync(state()); run(move(&page)) }
@@ -55,49 +55,89 @@ final class ReelLoopHostTests: XCTestCase {
         XCTAssertTrue(v.isEmpty, "\(what): \(v.prefix(4).joined(separator: " | "))", file: file, line: line); XCTAssertEqual(h.kernel.diag.stuckReason, 0, what, file: file, line: line)
     }
 
+    /// The notes on the tape, as the host would have heard them: [host beat (to 1/1000), cable, key], for a stretch recorded in one run whose bars lie `shift` beats later on the tape.
+    private func taped(_ h: Host, from a: Double, to b: Double, shift: Double = 0) -> [[Int]] {
+        h.kernel.tape.events(from: Int((a + shift) * 960), to: Int((b + shift) * 960)).filter { $0.isOn && $0.cable > 0 }.map { [Int((Double($0.tick) / 960 - shift) * 1000), $0.cable, Int($0.note)] }.sorted { $0.lexicographicallyPrecedes($1) }
+    }
+    private func assertSame(_ a: [[Int]], _ b: [[Int]], _ what: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        XCTAssertEqual(a.map { [$0[1], $0[2]] }, b.map { [$0[1], $0[2]] }, what, file: file, line: line)
+        for (x, y) in zip(a, b) { XCTAssertEqual(x[0], y[0], accuracy: 2, what, file: file, line: line) }
+    }
+
     // MARK: -
 
-    func testTheLoopComesRoundAndPlaysExactlyWhatWasPlayed() {
+    func testItCountsInAndLoopsTheBeginningOfTheSessionExactlyAsItWasPlayed() {
         let h = host(), reel = Reel(h); reel.bars = 4
-        play(h, to: 21); reel.poll()
-        XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 4, bars: 4)); XCTAssertEqual(reel.page.mode, .live)
-        play(h, to: 80, reel: reel); XCTAssertEqual(reel.page.mode, .tape)
-        let once = struck(h, from: 16, to: 32)
+        play(h, to: 37); reel.poll()
+        XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 0, bars: 4)); XCTAssertEqual(reel.page.phase, .counting)
+        play(h, to: 100, reel: reel); XCTAssertEqual(reel.page.phase, .looping)
+        let once = struck(h, from: 0, to: 16)
         XCTAssertGreaterThan(once.count, 10, "the session plays something")
-        for turn in 1...3 { XCTAssertEqual(struck(h, from: 16 + Double(turn) * 16, to: 32 + Double(turn) * 16).map { [$0[0] - turn * 16_000, $0[1], $0[2]] }, once, "turn \(turn)") }
-        XCTAssertEqual(reel.content.notes.count, once.count, "and that is what the rolls show")
-        reel.close(); h.render(512); stop(h); assertClean(h, "a loop that came round")
+        for turn in 0...2 { let at = 44 + Double(turn) * 16; XCTAssertEqual(struck(h, from: at, to: at + 16).map { [$0[0] - Int(at) * 1000, $0[1], $0[2]] }, once, "turn \(turn + 1), from beat 44: the first bar line a whole bar after 37") }
+        XCTAssertEqual(reel.content.notes.count, once.count, "and that is what the rolls show"); XCTAssertEqual(reel.page.session, ReelSession(firstBar: 0, bars: 11))
+        reel.close(); h.render(512); stop(h); assertClean(h, "a loop that was counted in")
     }
-    func testVisitingTheReelLeavesTheTapeAndTheSessionAsTheyWouldHaveBeen() {              // review 11: every visit used to cut the tape's held notes short
+    func testTheTapeHoldsWhatWasHeardOfTheLiveEngineAndNothingElse() {                     // Paul 2026-12-24: "it seems to keep writing"
         let long: (inout PluginState) -> Void = { s in var l = s.euclideousLinesResolved; for i in l.indices { l[i].gate = 0.99; l[i].rate = i == 0 ? .r1_1 : l[i].rate }; s.euclideousLines = l }
-        let a = host(long), b = host(long), reel = Reel(a)
-        play(a, to: 30); play(b, to: 30)
-        reel.poll(); play(a, to: 41.3, reel: reel); reel.act { $0.step(-1) }; play(a, to: 47, reel: reel); reel.act { $0.nudge(1) }; play(a, to: 60, reel: reel); reel.act { $0.halve() }
-        play(a, to: 71, reel: reel); reel.act { $0.backToLive() }; play(a, to: 77, reel: reel); reel.close(); a.render(512)
-        let back = beat(a)
-        play(a, to: 120); play(b, to: 120)
-        XCTAssertEqual(a.kernel.tape.events(from: 0, to: .max, kinds: [.note, .control, .tempo, .pass, .segment]), b.kernel.tape.events(from: 0, to: .max, kinds: [.note, .control, .tempo, .pass, .segment]), "the tape cannot tell")
-        XCTAssertEqual(struck(a, from: back, to: 120), struck(b, from: back, to: 120), "nor can a listener, once it is closed")
-        stop(a); assertClean(a, "a visit")
+        for frames in [512, 700, 4096] {
+            let a = host(long), b = host(long), reel = Reel(a)
+            play(a, to: 30, frames: frames); play(b, to: 200, frames: frames)              // b never opens the reel: it is the live engine as it would have gone
+            reel.poll(); play(a, to: 41.3, reel: reel, frames: frames); let events = a.kernel.tape.eventCount                  // taking over on beat 36
+            reel.act { $0.step(1) }; play(a, to: 47, reel: reel, frames: frames); reel.act { $0.nudge(-1) }; play(a, to: 60, reel: reel, frames: frames); reel.act { $0.halve() }; play(a, to: 77.4, reel: reel, frames: frames)
+            XCTAssertEqual(a.kernel.tape.eventCount, events, "\(frames): nothing is written while a loop plays"); XCTAssertEqual(a.kernel.tape.endTick(), 36 * 960)
+            reel.close(); a.render(frames); let back = beat(a) - Double(frames) * a.tempo / 60 / a.sr
+            play(a, to: 120, frames: frames)
+            assertSame(taped(a, from: 0, to: 36), struck(b, from: 0, to: 36), "\(frames): up to the takeover")
+            let into = back.truncatingRemainder(dividingBy: 4), shift = 36 + into - back                                       // handed back in mid-bar: the same place in the tape's next bar
+            assertSame(taped(a, from: back, to: 119, shift: shift), struck(a, from: back, to: 119), "\(frames): from the hand-back on, held notes struck again included")
+            assertSame(struck(a, from: 80, to: 119), struck(b, from: 80, to: 119), "\(frames): and by the next bar line a listener cannot tell"); XCTAssertEqual(a.kernel.tape.session(holding: .max, bar: 3840), ReelSession(firstBar: 0, bars: (a.kernel.tape.endTick() + 3839) / 3840))
+            stop(a); assertClean(a, "a visit, \(frames)")
+        }
+    }
+    func testAPadTheLiveEngineIsHoldingIsHeardAndTapedAgainWhenTheReelCloses() {            // struck before the loop took over, still down when it hands back
+        let h = host { s in
+            var l = s.euclideousLinesResolved
+            for i in l.indices { l[i].enabled = i == 0 }
+            l[0].pulses = 1; l[0].steps = 4; l[0].rate = .r1_1; l[0].riffOn = true; l[0].notesOn = false; l[0].riffGateMode = .rel; l[0].riffGateShortPct = 100; l[0].riffGateLongPct = 100       // one hit every four bars, ringing until the next
+            s.euclideousLines = l
+        }
+        let reel = Reel(h); reel.bars = 4
+        play(h, to: 30); reel.poll(); play(h, to: 41.3, reel: reel); reel.close(); let back = beat(h), from = h.events.count; h.render(512)
+        XCTAssertEqual(h.events[from...].filter { $0.isNoteOn && $0.cable == 1 }.map { $0.sample }, [renderSampleImmediate], "the one it holds, at once"); play(h, to: 60); XCTAssertEqual(struck(h, from: back, to: 59).map { $0[0] }, [48_000], "and the next in its place")
+        let onTape = h.kernel.tape.loopContent(from: 36 * 960, to: 52 * 960).notes.map { [Int(($0.start * 1000).rounded()), Int(($0.end * 1000).rounded())] }
+        XCTAssertEqual(onTape.count, 2); XCTAssertEqual(onTape.first?[0] ?? 0, Int(((back - 40) * 1000).rounded()), accuracy: 2, "the tape has it from where live came back…"); XCTAssertEqual(onTape.first?[1] ?? 0, 8000, accuracy: 2, "…to where it ends"); XCTAssertEqual(onTape.last?[0] ?? 0, 8000, accuracy: 2)
+        stop(h); assertClean(h, "a pad across a visit")
+    }
+    func testAFilterTheLoopMovedGoesBackWhenTheReelCloses() {                              // a CC slot sends its value once and then only when it changes
+        func session(_ high: Int) -> PluginState { var s = PluginState.makeInit(), set = EmitterCCSet(); set[output: 0, slot: 0] = EmitterCC(on: true, ccNumber: 74, high: high, hold: 100); s.euclideousEmitterCCs = set; return s }
+        let h = Host(HardeningCorpus.box(for: session(20))), reel = Reel(h); reel.bars = 4
+        h.render(512, midi: [60, 64, 67].map { (0, UInt8(0), [0x90, $0, 100]) })
+        func stands(_ cable: Int = 1) -> UInt8? { h.events.last { $0.b0 & 0xF0 == 0xB0 && $0.b1 == 74 && Int($0.cable) == cable }?.b2 }
+        play(h, to: 20); XCTAssertEqual(stands(), 20); h.publish(HardeningCorpus.box(for: session(100))); play(h, to: 30); XCTAssertEqual(stands(), 100)
+        reel.poll(); play(h, to: 50, reel: reel); XCTAssertEqual(stands(), 20, "the loop has the filter where it stood in bar 1"); XCTAssertEqual(stands(0), 20)
+        reel.close(); h.render(512); XCTAssertEqual(stands(), 100, "live has it back at once: nothing else would send it again"); XCTAssertEqual(stands(0), 100)
+        func onTape(_ bar: Int) -> UInt8? { h.kernel.tape.loopContent(from: bar * 3840, to: (bar + 1) * 3840).events.last { $0.b0 & 0xF0 == 0xB0 && $0.cable == 1 }?.b2 }
+        play(h, to: 60); XCTAssertEqual(onTape(11), 100); let end = h.kernel.tape.endTick() / 3840
+        reel.poll(); play(h, to: 70, reel: reel); h.publish(HardeningCorpus.box(for: session(60))); play(h, to: 80, reel: reel); XCTAssertEqual(stands(), 20, "moved again by the live engine, unheard")
+        reel.close(); play(h, to: 96); XCTAssertEqual(stands(), 60); XCTAssertEqual(onTape(end + 4), 60, "and the tape is told what it never saw change")
+        stop(h); assertClean(h, "controllers")
     }
     func testStopAndPlayFromTheTopWhileLoopingPlaysTheLoopFromItsTop() {                   // review 1: silence, for as long as the loop had been playing
         let h = host(), reel = Reel(h); reel.bars = 4
-        play(h, to: 50); reel.poll(); reel.act { $0.step(-2) }                             // bars 5–8, looping
+        play(h, to: 50); reel.poll(); play(h, to: 57, reel: reel); reel.act { $0.step(1) }     // bars 5–8, looping
         play(h, to: 61.7, reel: reel); stop(h); start(h)
         let from = h.events.count
         play(h, to: 16, reel: reel)
         let again = struck(h, from: 0, to: 16)
         XCTAssertEqual(again.map { $0[2] }, reel.content.notes.sorted { ($0.start, $0.output, $0.pitch) < ($1.start, $1.output, $1.pitch) }.map { Int($0.pitch) }, "the whole loop, once"); XCTAssertGreaterThan(h.events.count, from)
-        XCTAssertEqual(reel.page.mode, .tape); stop(h); assertClean(h, "stop and play")
+        XCTAssertEqual(reel.page.phase, .looping); stop(h); assertClean(h, "stop and play")
     }
-    func testAStopInMidBarKeepsTheNextRunsDownbeatsAtTheStartsOfLoops() {                  // review 5
+    func testAStopInMidBarKeepsTheNextRunsDownbeatsOnBarLines() {                          // review 5
         let h = host(), reel = Reel(h); reel.bars = 4
         play(h, to: 21.3); stop(h); start(h); play(h, to: 40)
-        reel.poll()
-        XCTAssertEqual(reel.page.loop.startBar % 4, 2, "stopped in bar 6: the second run starts on the tape's bar 7, and the loops with it")
-        reel.act { $0.step(-1) }
-        let first = h.kernel.tape.runs[1].tick
-        XCTAssertEqual(Int(reel.page.loop.startBeat(4) * 960), first + 16 * 960, "bars 5–8 of the second run")
+        reel.poll(); reel.act { $0.step(2) }; reel.act { $0.nudge(2) }
+        XCTAssertEqual(reel.page.loop.startBar, 10, "stopped in bar 6: the second run starts on the tape's bar 7")
+        XCTAssertEqual(Int(reel.page.start * 960), h.kernel.tape.runs[1].tick + 16 * 960, "bars 5–8 of the second run")
         let want = struck(h, from: 16, to: 32).map { [$0[0] - 16_000, $0[1], $0[2]] }
         XCTAssertEqual(reel.content.notes.map { [Int(($0.start * 1000).rounded()), $0.output + 1, Int($0.pitch)] }.sorted { $0.lexicographicallyPrecedes($1) }, want, "beat for beat what the host played in its bars 5–8")
     }
@@ -120,26 +160,34 @@ final class ReelLoopHostTests: XCTestCase {
     func testThreeFourTimeAndAChangeOfSignature() {
         let h = host(), reel = Reel(h); h.bpb = 3; reel.bars = 4
         play(h, to: 40); reel.poll()
-        XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 12, bars: 4)); XCTAssertEqual(reel.page.loop.spanBeats(reel.page.barBeats), 12, "four bars of three")
-        h.bpb = 4; play(h, to: 60, reel: reel); XCTAssertEqual(reel.page.barBeats, 4); XCTAssertTrue(reel.page.loop.startBeat(4) <= reel.page.engine.headBeat)
+        XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 0, bars: 4)); XCTAssertEqual(reel.page.span, 12, "four bars of three")
+        play(h, to: 50, reel: reel); XCTAssertEqual(reel.page.phase, .looping); XCTAssertEqual(reel.page.session.bars, 15, "taking over on beat 45")
+        h.bpb = 4; play(h, to: 60, reel: reel); XCTAssertEqual(reel.page.barBeats, 4); XCTAssertEqual(reel.page.span, 16)
         reel.close(); h.render(512); stop(h); assertClean(h, "signatures")
     }
     func testAPanicWhileALoopPlaysReachesTheHost() {
-        let h = host(), reel = Reel(h); play(h, to: 70); reel.poll(); reel.act { $0.step(-1) }; play(h, to: 72)
+        let h = host(), reel = Reel(h); play(h, to: 60); reel.poll(); play(h, to: 72, reel: reel)
         let from = h.events.count; h.kernel.panic(); h.render(512)
         XCTAssertTrue(h.events[from...].contains { $0.status == 0xB0 && $0.b1 == 123 }); XCTAssertEqual(HardeningInvariants.checkBalance(Array(h.events)).filter { $0.hasPrefix("ORPHAN") }, [])
     }
     func testAResetWhileLoopingHealsItself() {                                              // review 9 (an audio route change in the app)
-        let h = host(), reel = Reel(h); play(h, to: 70); reel.poll(); reel.act { $0.step(-1) }; play(h, to: 72, reel: reel)
+        let h = host(), reel = Reel(h); play(h, to: 60); reel.poll(); play(h, to: 72, reel: reel)
         h.kernel.reset(); h.render(512); XCTAssertFalse(h.kernel.looper.report().looping)
-        play(h, to: 74, reel: reel); XCTAssertTrue(h.kernel.looper.report().looping, "the page asks again"); reel.close(); h.render(512); stop(h); assertClean(h, "reset")
+        play(h, to: 82, reel: reel); XCTAssertTrue(h.kernel.looper.report().looping, "the page asks again, and it is counted in"); reel.close(); h.render(512); stop(h); assertClean(h, "reset")
     }
     func testClosedWhileStoppedAndOpenedAgain() {                                           // review 15: a close that was only heard at the next PLAY used to undo what was picked since
-        let h = host(), reel = Reel(h); play(h, to: 70); reel.poll(); reel.act { $0.step(-1) }; play(h, to: 72, reel: reel); stop(h)
-        reel.close(); reel.poll(); reel.act { $0.step(-1) }; reel.act { $0.step(-1) }       // (nothing is rendered in between)
-        let want = reel.page.loop
+        let h = host(), reel = Reel(h); play(h, to: 60); reel.poll(); play(h, to: 72, reel: reel); stop(h)
+        reel.close(); reel.poll(); reel.act { $0.step(1) }                                  // (nothing is rendered in between)
+        let want = reel.page.loop; XCTAssertEqual(want.startBar, 8)
         start(h); play(h, to: 3, reel: reel)
-        XCTAssertEqual(reel.page.loop, want); XCTAssertEqual(reel.page.mode, .tape); XCTAssertTrue(h.kernel.looper.report().looping)
+        XCTAssertEqual(reel.page.loop, want); XCTAssertEqual(reel.page.phase, .looping, "PLAY starts it, with no count"); XCTAssertTrue(h.kernel.looper.report().looping)
+    }
+    func testOpenedOnAnEmptySessionItWaitsThenLoopsWhatWasPlayed() {
+        let h = host(); stop(h)
+        let k = Host(HardeningCorpus.box(for: PluginState.makeInit())), reel = Reel(k); k.playing = false; k.render(512); reel.poll(); XCTAssertFalse(reel.page.seated)
+        k.render(512, midi: [60, 64, 67].map { (0, UInt8(0), [0x90, $0, 100]) }); start(k); play(k, to: 20, reel: reel)
+        XCTAssertFalse(reel.page.seated); XCTAssertEqual(reel.page.waitsFor, 8); play(k, to: 48, reel: reel); XCTAssertEqual(reel.page.loop, ReelLoop(startBar: 0, bars: 8)); XCTAssertEqual(reel.page.phase, .looping)
+        XCTAssertEqual(struck(k, from: 36, to: 44).map { [$0[0] - 36_000, $0[1], $0[2]] }, struck(k, from: 0, to: 8), "eight bars played, one to count, and round"); reel.close(); k.render(512); stop(k); assertClean(k, "opened on nothing")
     }
 
     func testAnyWalkThroughTheReelOnAnyHostLeavesNothingOutOfPlace() {
@@ -161,14 +209,14 @@ final class ReelLoopHostTests: XCTestCase {
                 case 5: if open { reel.act { $0.halve() } }
                 case 6: if open { reel.act { $0.double() } }
                 case 7: if open { reel.act { $0.scrub(toX: CGFloat.random(in: 0...800, using: &rng), width: 800) } }
-                case 8: if open { reel.act { $0.backToLive() } }
+                case 8: if open { let b = reel.page.barBeats, at = b * Double(Int.random(in: 0...30, using: &rng)); reel.act { $0.load(startBeat: at, endBeat: at + b * 3, session: reel.session(holding: at)) } }
                 case 9: stop(h); if Bool.random(using: &rng) { h.render(512) }; start(h, at: [0, beat(h), 7.3].randomElement(using: &rng)!)
                 case 10: start(h, at: h.bpb * Double(Int.random(in: 0...12, using: &rng)))       // a jump while playing
                 case 11: h.tempo = Double.random(in: 60...180, using: &rng); start(h, at: Double(Int.random(in: 0...20, using: &rng)))
                 default: break
                 }
                 play(h, to: beat(h) + Double.random(in: 0.1...6, using: &rng), reel: open ? reel : nil, frames: frames)
-                if open, reel.page.seated { XCTAssertLessThanOrEqual(reel.page.loop.startBeat(reel.page.barBeats), reel.page.engine.headBeat + 1e-6, "seed \(seed)") }
+                if open, reel.page.seated { XCTAssertLessThan(reel.page.start, max(reel.page.engine.endBeat, reel.page.barBeats) + 2 * reel.page.barBeats, "seed \(seed)") }
             }
             if open { reel.close() }
             h.render(512); stop(h); h.render(512)

@@ -1,4 +1,4 @@
-//  ReelLooperTests.swift — REEL LOOPS (2026-12-23, `Docs/reel-loops.md` §4): the loop player and the wire, driven window by window without a Kernel. Each test under "review" is a defect of the page looper this replaces.
+//  ReelLooperTests.swift — REEL LOOPS (2026-12-23, `Docs/reel-loops.md` §4): the loop player and the wire, driven window by window without a Kernel. A test marked "review n" is a defect of the page looper this replaced.
 
 import XCTest
 
@@ -24,18 +24,18 @@ final class ReelLooperTests: XCTestCase {
     private func on(_ beat: Double, _ key: UInt8 = 60, for length: Double = 0.5, cable: UInt8 = 1) -> Ev { Ev(beat: beat, cable: cable, b0: 0x90, b1: key, b2: 100, length: Float(length)) }
     private func off(_ beat: Double, _ key: UInt8 = 60, cable: UInt8 = 1) -> Ev { Ev(beat: beat, cable: cable, b0: 0x80, b1: key, b2: 0) }
 
-    /// A looper, its wire and a host clock. The tape lies `shift` beats after the host's timeline.
+    /// A looper, its wire and a host clock.
     private final class Rig {
         let host = Host(), looper = ReelLooper()
         lazy var wire = ReelWire(host)
-        var beat = 0.0, sample: Int64 = 0, frames = 512, bps = 120.0 / 60.0 / 48_000.0, playing = true, shift = 0.0, bar = 4.0
+        var beat = 0.0, sample: Int64 = 0, frames = 512, bps = 120.0 / 60.0 / 48_000.0, playing = true, bar = 4.0
         var run = TapeRecorder.RunStart.started
         var live: [(beat: Double, b0: UInt8, key: UInt8)] = []           // what the live engine plays
         private var liveDown = Set<UInt8>()
         var heardAt: [(beat: Double, key: UInt8)] = []                   // note-ons at the host, on its beat clock
         func window(jitter: Double = 0) {
             let beats = Double(frames) * bps, b = beat + jitter
-            let w = ReelLooper.Window(playing: playing, beat: b, beats: beats, barBeats: bar, sample: sample, frames: Int64(frames), beatsPerSample: bps, tapeBeat: playing ? b + shift : nil, run: run)
+            let w = ReelLooper.Window(playing: playing, beat: b, beats: beats, barBeats: bar, sample: sample, frames: Int64(frames), beatsPerSample: bps, run: run)
             run = .none
             let first = host.out.count
             looper.begin(w, wire: wire)
@@ -92,10 +92,9 @@ final class ReelLooperTests: XCTestCase {
     }
     func testASilentStretchIsSilent() {                                                    // review 3
         let r = Rig(); r.live = (0..<64).map { (Double($0), 0x90, 70) } + (0..<64).map { (Double($0) + 0.5, 0x80, 70) }
-        r.play(to: 3.9)
-        r.ask(.show, [], start: 32, span: 16); r.play(to: 30)
-        XCTAssertEqual(struck(r, 70), [0, 1, 2, 3], "the live engine is not heard through a loop with nothing in it")
-        XCTAssertTrue(r.looper.report().looping); XCTAssertEqual(r.looper.report().at, 32 + r.beat.truncatingRemainder(dividingBy: 16), accuracy: 0.03, "and the playhead moves")
+        r.play(to: 1); r.ask(.show, [], start: 32, span: 16); r.play(to: 30)
+        XCTAssertEqual(struck(r, 70), [0, 1, 2, 3, 4, 5, 6, 7], "the live engine is not heard through a loop with nothing in it")
+        XCTAssertTrue(r.looper.report().looping); XCTAssertEqual(r.looper.report().at, 32 + (r.beat - 8).truncatingRemainder(dividingBy: 16), accuracy: 0.03, "and the playhead moves")
     }
     func testAVeryDenseLongLoopIsNotCut() {                                                // review 4
         let r = Rig(); r.frames = 4096
@@ -106,51 +105,82 @@ final class ReelLooperTests: XCTestCase {
         XCTAssertGreaterThan(r.heardAt.count, n / 2, "…then the start of the next turn")
     }
 
-    // MARK: live → loop → live
+    // MARK: the count-in
 
-    func testTheLoopComesRoundOnTheSampleAndLiveIsHeardUpToIt() {
-        let r = Rig(); r.shift = 8; r.frames = 700
-        r.live = [(0, 0x90, 70), (15.99, 0x90, 71), (16.01, 0x90, 72)]                     // 70 rings on; 71 is struck 240 samples before the loop's end, 72 just after it
-        r.play(to: 10)
-        r.ask(.arm, [on(0, 40), off(1, 40)], start: 8, span: 16)                           // tape bars 3–6: host beats 0–16
-        r.window(); XCTAssertTrue(r.looper.report().armed)
-        r.play(to: 40)
-        XCTAssertEqual(struck(r, 40), [16, 32]); XCTAssertEqual(struck(r, 71), [15.99], "heard, although its window is the one the loop comes round in"); XCTAssertEqual(struck(r, 72), [])
-        let flip = r.host.out.filter { $0.sample == 16 * 24_000 }
-        XCTAssertEqual(flip.map { [$0.b1, $0.on ? 1 : 0] }, [[70, 0], [71, 0], [40, 1]], "what was ringing ends as the loop starts")
+    func testALoopIsCountedInToTheFirstBarLineAWholeBarAwayAndStartsFromItsTop() {
+        for frames in [64, 700, 4096] { for (asked, bar, starts) in [(0.6, 4.0, 8.0), (4.0, 4, 8), (4.3, 4, 8), (4.9, 4, 12), (7.99, 4, 12), (5.0, 3, 9), (5.9, 3, 9), (6.9, 3, 12), (10, 3.5, 14)] {
+            let r = Rig(); r.frames = frames; r.bar = bar; r.live = (0..<200).map { (Double($0) / 4, 0x90, 70) }
+            r.play(to: asked); let from = r.beat
+            guard reelTakeover(after: from, barBeats: bar) == starts else { XCTFail("the case does not say what it means: asked at \(from)"); continue }
+            r.ask(.show, [on(0, 40), off(0.5, 40), on(2, 41), off(2.5, 41)], start: 100, span: 2 * bar); r.play(to: starts + 2 * bar + 0.2)
+            XCTAssertEqual(struck(r, 40), [starts, starts + 2 * bar], "\(frames) frames, asked at \(asked) in bars of \(bar)"); XCTAssertEqual(struck(r, 41), [starts + 2])
+            XCTAssertEqual(struck(r, 70), (0..<Int(starts * 4)).map { Double($0) / 4 }, "live is heard up to the loop's first beat, and not after"); XCTAssertGreaterThanOrEqual(starts - from, bar * 7 / 8 - 0.2)
+            r.ask(.leave); r.window(); r.stop(); XCTAssertEqual(r.host.faults, [])
+        } }
+    }
+    func testWhatRingsEndsOnTheVerySampleTheLoopStarts() {
+        let r = Rig(); r.frames = 700
+        r.live = [(0, 0x90, 70), (15.99, 0x90, 71), (16.01, 0x90, 72)]                     // 70 rings on; 71 is struck 240 samples before the loop starts, 72 just after it
+        r.play(to: 11); r.ask(.show, [on(0, 40), off(1, 40)]); r.play(to: 17)
+        XCTAssertEqual(struck(r, 71), [15.99], "heard, although its window is the one the loop starts in"); XCTAssertEqual(struck(r, 72), [])
+        XCTAssertEqual(r.host.out.filter { $0.sample == 16 * 24_000 }.map { [$0.b1, $0.on ? 1 : 0] }, [[70, 0], [71, 0], [40, 1]])
     }
     func testALiveDownbeatThatRoundingOrANudgeSendsEarlyIsNotHeardBesideTheLoops() {       // found by ReelLoopHostTests: the Router truncates to a sample where the looper rounds, and the live bar 9 sounded with the loop's bar 1
         let r = Rig(); r.frames = 700
-        r.ask(.arm, [on(0, 40), off(1, 40)]); r.play(to: 15.96)
-        let w = ReelLooper.Window(playing: true, beat: r.beat, beats: 700 * bps, sample: r.sample, frames: 700, beatsPerSample: bps, tapeBeat: r.beat)
+        r.play(to: 12); r.ask(.show, [on(0, 40), off(1, 40)]); r.play(to: 15.96)
+        let w = ReelLooper.Window(playing: true, beat: r.beat, beats: 700 * bps, sample: r.sample, frames: 700, beatsPerSample: bps)
         r.looper.begin(w, wire: r.wire)
         for (key, sample, meant) in [(70, 383_999, 16.0), (71, 383_700, 16.0), (72, 383_700, 15.75), (73, 383_700, .nan)] as [(UInt8, Int64, Double)] { r.wire.markOnset(meant); r.wire.emit(sampleTime: sample, cable: 1, 0x90, key, 90) }
         r.looper.play(w, wire: r.wire)
         XCTAssertEqual(r.host.out.filter { $0.on }.map { $0.b1 }, [72, 73, 40])
-        let e = Rig(); e.ask(.arm, [on(0, 40), off(1, 40)]); while e.beat < 15.97 { e.window() }        // 512 frames: the loop's end is a window's edge, and the strike leaves in the window before
-        e.wire.markOnset(16); e.wire.emit(sampleTime: 383_999, cable: 1, 0x90, 70, 90); e.play(to: 16.1)
-        XCTAssertEqual(e.host.out.filter { $0.on }.map { $0.b1 }, [40])
+        let e = Rig(); e.play(to: 12); e.ask(.show, [on(0, 40), off(1, 40)]); while e.beat < 15.97 { e.window() }        // 512 frames: the loop starts on a window's edge, and the strike leaves in the window before
+        e.wire.markOnset(16); e.wire.emit(sampleTime: 383_999, cable: 1, 0x90, 70, 90); e.wire.emit(sampleTime: 383_999, cable: 1, 0x80, 70, 0); e.play(to: 16.1)
+        XCTAssertEqual(e.host.out.filter { $0.on }.map { $0.b1 }, [40]); e.ask(.leave); e.window(); XCTAssertEqual(e.host.faults, [], "and what was not heard to start is not heard to end")
     }
+    func testAnotherLoopPickedDuringTheCountDoesNotStartItAgain() {
+        let r = Rig(); r.play(to: 1); r.ask(.show, [on(0, 40)]); r.play(to: 5)
+        r.ask(.show, [on(0, 50)], start: 32); r.play(to: 6); r.ask(.slide, [on(0, 51), off(1, 51)], start: 36, span: 8); r.play(to: 17)
+        XCTAssertEqual(struck(r, 51), [8, 16], "the last one picked, when the first would have started"); XCTAssertEqual(r.heardAt.count, 2)
+    }
+    func testAStopDuringTheCountLeavesTheLoopReadyAndPlayStartsIt() {
+        for at in [0, 5, 6.2] {
+            let r = Rig(); r.live = [(0, 0x90, 70)]; r.play(to: 1); r.ask(.show, [on(0, 40), off(1, 40)]); r.play(to: 5); XCTAssertTrue(r.looper.report().counting)
+            r.stop(); XCTAssertEqual(r.host.faults, [], "the live note was let go"); XCTAssertTrue(r.looper.report().looping); XCTAssertFalse(r.looper.report().counting)
+            r.heardAt = []; r.playing = true; r.run = at == 5 ? .resumed : .started; r.beat = at; r.play(to: at + 16)
+            XCTAssertEqual(struck(r, 40), at == 0 ? [0] : [20], "PLAY from \(at): no second count, and the loop's bars are the host's")
+        }
+    }
+    func testAHostThatCyclesOrMovesDuringTheCountCarriesOnCounting() {
+        let r = Rig(); r.play(to: 14); r.ask(.show, [on(0, 40)]); r.play(to: 16); r.beat = 0; r.run = .jumped; r.window()      // to be on 20; the host goes round at 16
+        XCTAssertEqual(r.looper.report().startsIn, 4, accuracy: 0.03); r.play(to: 5); XCTAssertEqual(struck(r, 40), [4])
+        let m = Rig(); m.play(to: 1); m.ask(.show, [on(0, 40)]); m.play(to: 3); m.beat = 41.7; m.run = .jumped; m.play(to: 50)      // moved off its bars with 5 beats to go
+        XCTAssertEqual(struck(m, 40), [48], "on a bar line of the host's")
+        let b = Rig(); b.play(to: 1); b.ask(.show, [on(0, 40)], span: 12); b.play(to: 6); b.bar = 3; b.play(to: 13); XCTAssertEqual(struck(b, 40), [9], "a new time signature: its own bar line, a whole bar away")
+    }
+    func testClosingDuringTheCountChangesNothingAListenerCanHear() {
+        let a = Rig(), b = Rig()
+        for i in 0..<40 { let at = Double(i) / 2, key = UInt8(60 + i % 5); a.live.append((at, 0x90, key)); a.live.append((at + 1.2, 0x80, key)) }
+        a.live.sort { $0.beat < $1.beat }; b.live = a.live
+        a.play(to: 2); a.ask(.show, [on(0, 40)]); a.play(to: 5); a.ask(.leave); a.play(to: 20); b.play(to: 20)
+        XCTAssertEqual(a.host.out, b.host.out)
+    }
+    func testTheReportCountsDown() {
+        let r = Rig(); r.play(to: 2); r.ask(.show, [on(0, 40)], start: 64, span: 8)
+        r.window(); var last = r.looper.report(); XCTAssertTrue(last.counting); XCTAssertEqual([last.start, last.end], [64, 72]); XCTAssertEqual(last.startsIn, 8 - r.beat, accuracy: 1e-9, "as of the window's end")
+        while r.beat < 7.97 { r.window(); let now = r.looper.report(); XCTAssertLessThan(now.startsIn, last.startsIn); last = now }
+        r.window(); r.window(); XCTAssertTrue(r.looper.report().looping); XCTAssertEqual(r.looper.report().at, 64, accuracy: 0.05)
+    }
+
+    // MARK: back to live
+
     func testAPadIsStruckOnceWhenALoopIsPickedInTheWindowPlayStarts() {
         let r = Rig(); r.play(to: 5); r.stop()
         r.ask(.show, [on(0, 40, for: 15), off(15, 40)]); r.start(at: 2); r.play(to: 3)
         XCTAssertEqual(r.host.out.filter { $0.on }.count, 1); XCTAssertEqual(struck(r, 40), [2], "two beats into its bar, with thirteen to run")
     }
-    func testAskedForAfterItsEndWentByItStartsInPlace() {
-        let r = Rig()
-        r.play(to: 18); r.ask(.arm, [on(0, 40), off(1, 40), on(4, 41), off(5, 41)]); r.play(to: 33)
-        XCTAssertEqual(struck(r, 41), [20]); XCTAssertEqual(struck(r, 40), [32])
-    }
-    func testPickingALoopWhileLiveCarriesOnAtTheSamePlaceInIt() {
-        let r = Rig(); r.shift = 40
-        r.play(to: 6)                                                                      // the tape is at 46: 14 beats into its own 16-beat loop
-        r.ask(.show, [on(14.5, 40), off(15, 40), on(1, 41), off(2, 41)].sorted { $0.beat < $1.beat }, start: 16, span: 16)
-        r.play(to: 12)
-        XCTAssertEqual(struck(r, 40), [6.5]); XCTAssertEqual(struck(r, 41), [9])
-    }
     func testClosingLetsGoOfTheLoopAndLiveIsWholeAgain() {                                 // review 11: a drone struck once must not be lost
         let r = Rig(); r.live = [(0, 0x90, 70), (9.5, 0x90, 71), (10, 0x80, 71), (30, 0x80, 70)]
-        r.play(to: 5); r.ask(.show, [on(0, 40), off(15, 40)]); r.play(to: 17.2); r.ask(.leave); r.play(to: 40)
+        r.play(to: 3); r.ask(.show, [on(0, 40), off(15, 40)]); r.play(to: 17.2); r.ask(.leave); r.play(to: 40)
         XCTAssertEqual(struck(r, 70), [0, 17.216], "the drone the live engine has held all along sounds again at once…")
         XCTAssertEqual(r.host.out.filter { $0.b1 == 70 }.map { $0.on }, [true, false, true, false], "…and ends when it really does")
         XCTAssertEqual(struck(r, 71), [], "a note that came and went meanwhile is not heard, nor its note-off"); XCTAssertEqual(r.host.faults, [])
@@ -159,6 +189,20 @@ final class ReelLooperTests: XCTestCase {
         let r = Rig(); r.live = [(16.5, 0x90, 70), (18, 0x80, 70)]
         r.ask(.show, [on(0, 40), off(1, 40)]); r.play(to: 17); r.ask(.leave); r.play(to: 20)
         XCTAssertEqual(struck(r, 70), [], "half a beat in, an attack off the beat would be a wrong note")
+    }
+    func testClosingPutsTheControllersBackWhereLiveHasThem() {                             // the engine sends one only when it changes: a filter the loop had moved stayed moved
+        func cc(_ b: Double, _ n: UInt8, _ v: UInt8) -> Ev { Ev(beat: b, cable: 1, b0: 0xB0, b1: n, b2: v) }
+        func sent(_ r: Rig, _ from: Int) -> [[UInt8]] { r.host.out[from...].filter { $0.b0 == 0xB0 }.map { [$0.b1, $0.b2] } }
+        for stopped in [false, true] {
+            let r = Rig(); for (n, v) in [(74, 100), (71, 64), (10, 5)] as [(UInt8, UInt8)] { r.wire.emit(sampleTime: 0, cable: 1, 0xB0, n, v) }
+            r.play(to: 1); r.ask(.show, [cc(0, 74, 20), cc(0, 71, 64), cc(3, 1, 9)]); r.play(to: 12)
+            r.wire.emit(sampleTime: r.sample, cable: 1, 0xB0, 10, 6)                       // moved by the live engine while the loop had the output
+            if stopped { r.stop() }
+            let from = r.host.out.count; r.ask(.leave); r.window()
+            XCTAssertEqual(sent(r, from).sorted { $0[0] < $1[0] }, [[10, 6], [74, 100]], "what differs, once: 71 is where live has it, and live has never set 1"); let now = r.host.out.count; r.window(); XCTAssertEqual(sent(r, now), [])
+        }
+        let e = Rig(); e.wire.emit(sampleTime: 0, cable: 1, 0xB0, 74, 100); e.ask(.show, [cc(0, 74, 20)]); e.play(to: 2); let from = e.host.out.count; e.looper.reset(wire: e.wire); XCTAssertEqual(sent(e, from), [[74, 100]], "a reset too")
+        var standing: [[UInt8]] = []; e.wire.eachStanding { standing.append([$0, $1, $2, $3]) }; XCTAssertEqual(standing, [[1, 0xB0, 74, 100]])
     }
 
     // MARK: moving the loop while it plays
@@ -206,8 +250,8 @@ final class ReelLooperTests: XCTestCase {
         let a = Rig(); a.ask(.show, [on(0, 40), off(9, 40)]); a.play(to: 3)
         a.ask(.show, [on(4, 50), off(5, 50)], start: 16); a.ask(.fill, [on(4, 50), off(5, 50)], start: 16); a.play(to: 6)
         XCTAssertEqual(struck(a, 50), [4]); XCTAssertEqual(a.host.faults, [], "the old loop's note was ended")
-        let b = Rig(); b.ask(.show, [on(0, 40), off(1, 40)]); b.play(to: 3); b.ask(.arm, [], start: 0, span: 64); b.ask(.fill, [], start: 0, span: 64); b.window()
-        XCTAssertTrue(b.looper.report().armed, "back to live is not lost")
+        let b = Rig(); b.ask(.show, [on(0, 40), off(1, 40)]); b.play(to: 3); b.ask(.leave); b.ask(.fill, [], start: 0, span: 64); b.window()
+        XCTAssertFalse(b.looper.report().looping, "back to live is not lost")
         let c = Rig(); c.ask(.show, [on(0, 40)]); c.ask(.slide, [on(0, 41), off(1, 41)], start: 4); c.window(); XCTAssertEqual(struck(c, 41), [0]); XCTAssertEqual(struck(c, 40), [])
         let d = Rig(); d.ask(.show, [on(0, 40)]); d.ask(.leave); d.window(); XCTAssertFalse(d.looper.report().looping); XCTAssertEqual(d.host.out, [], "closed before it started")
     }
@@ -230,10 +274,10 @@ final class ReelLooperTests: XCTestCase {
         XCTAssertEqual(struck(r, 41), [6]); XCTAssertEqual(struck(r, 40), [0, 16])
     }
     func testALoopPickedWhileStoppedStartsFromItsTop() {
-        let r = Rig(); r.shift = 24; r.play(to: 5.3); r.stop()
+        let r = Rig(); r.play(to: 5.3); r.stop()
         r.ask(.show, [on(0, 40), off(1, 40)], start: 8, span: 16); r.window(); XCTAssertTrue(r.looper.report().looping); XCTAssertEqual(r.host.out, [])
         r.start(at: 0); r.play(to: 1); XCTAssertEqual(struck(r, 40), [0])
-        let s = Rig(); s.shift = 24; s.play(to: 5.3); s.stop()                             // the app renders nothing while stopped: the request is taken in the very window PLAY starts
+        let s = Rig(); s.play(to: 5.3); s.stop()                                           // the app renders nothing while stopped: the request is taken in the very window PLAY starts
         s.ask(.show, [on(0, 40), off(1, 40)], start: 8, span: 16); s.start(at: 0); s.play(to: 1); XCTAssertEqual(struck(s, 40), [0])
     }
     func testAResizeWhileStoppedIsNotLost() {                                              // review 13
@@ -268,7 +312,7 @@ final class ReelLooperTests: XCTestCase {
     func testNoWalkThroughTheReelEverLeavesANoteDownOrStrikesOneTwice() {
         for seed in 0..<250 {
             var rng = SeededRNG(seed: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 | 1)
-            let r = Rig(); r.frames = [64, 512, 1024, 4096].randomElement(using: &rng)!; r.bar = [4, 4, 3, 3.5].randomElement(using: &rng)!; r.shift = r.bar * Double(Int.random(in: 0...9, using: &rng))
+            let r = Rig(); r.frames = [64, 512, 1024, 4096].randomElement(using: &rng)!; r.bar = [4, 4, 3, 3.5].randomElement(using: &rng)!
             // a tape: well-formed notes on five cables
             var tape: [Ev] = []
             for cable in 0..<5 { for key in 0..<4 { var t = Double.random(in: 0...6, using: &rng); while t < 230 {
@@ -283,8 +327,7 @@ final class ReelLooperTests: XCTestCase {
                 switch Int.random(in: 0..<12, using: &rng) {
                 case 0...2: r.ask(.show, range(start, span), start: start, span: span)
                 case 3...4: r.ask(.slide, range(start, span), start: start, span: span)
-                case 5: r.ask(.arm, range(start, span), start: start, span: span)
-                case 6: r.ask(.leave)
+                case 5...6: r.ask(.leave)
                 case 7: let was = r.beat; r.stop(); r.start(at: [0, was, 17.3].randomElement(using: &rng)!); if r.beat == was { r.run = .resumed }
                 case 8: r.beat = r.bar * Double(Int.random(in: 0...9, using: &rng)); r.run = .jumped
                 default: break

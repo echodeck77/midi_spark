@@ -142,27 +142,32 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let events = t.reelPassEvents(p)
         for _ in 0..<8 { if kernel.reelStageLoop(events, cycle: cycle, pass: p) { break }; usleep(500) }   // the render thread holds the buffer for microseconds; give up after a few tries
     }
-    // REEL LOOPS (2026-12-23, `Docs/reel-loops.md`): what the reel page reads and asks for. All MAIN THREAD.
+    // REEL LOOPS (2026-12-23, `Docs/reel-loops.md`): what the reel page reads and asks for. All MAIN THREAD. Beats are the tape's.
     private func reelTicks(_ beat: Double) -> Int { Int((beat * Double(SessionTape.ppq)).rounded()) }
+    private func reelBar(_ d: KernelDiag) -> Double { d.beatsPerBar > 0 ? d.beatsPerBar : 4 }
     /// What the engine is doing with the tape (`ReelPageModel.poll`), after bringing the tape up to date.
     func reelEngineState() -> ReelEngineState {
-        let end = Double(kernel.tape.endTick()) / Double(SessionTape.ppq), r = kernel.looper.report(), nd = kernelDiagnostics()
-        return ReelEngineState(playing: nd.playing, looping: r.looping, armed: r.armed, rangeStart: r.start, rangeEnd: r.end, headBeat: nd.playing ? max(r.head, end) : end, tapeEndBeat: end,
-                               barBeats: nd.beatsPerBar > 0 ? nd.beatsPerBar : 4, runShiftBars: kernel.tape.runs.last?.shiftBars ?? 0)
+        let nd = kernelDiagnostics(), bar = reelBar(nd), r = kernel.looper.report(), end = max(kernel.tape.endTick(), kernel.tapeHeadTick())
+        return ReelEngineState(playing: nd.playing, looping: r.looping, counting: r.counting, startsIn: r.startsIn, rangeStart: r.start, rangeEnd: r.end, at: r.at, endBeat: Double(end) / Double(SessionTape.ppq), barBeats: bar,
+                               session: reelSession(holding: nil, barBeats: bar))
     }
-    /// Where on the tape the loop is playing, in beats, as of the last render window.
-    func reelPlayhead() -> Double { kernel.looper.report().at }
+    /// §2.7: the session a beat of the tape lies in; nil: the newest.
+    func reelSession(holding beat: Double?, barBeats: Double) -> ReelSession { kernel.tape.session(holding: beat.map(reelTicks) ?? .max, bar: max(1, reelTicks(barBeats))) }
     /// §1.2: the length the reel opens with — once round the chord grid(s) the lanes are playing.
     func reelDefaultBars() -> Int {
-        let lanes = document.euclideousLinesResolved.prefix(4), nd = kernelDiagnostics()
+        let lanes = document.euclideousLinesResolved.prefix(4)
         let inUse = (0..<2).map { g in lanes.contains { !$0.euclideousFixedLane && $0.poolChordsOn && $0.poolChordGrid == g } }
-        return reelDefaultLoopBars(grids: document.euclideousChordSetsResolved.map { $0.chordsAdvanceConfig }, inUse: inUse, barBeats: nd.beatsPerBar > 0 ? nd.beatsPerBar : 4)
+        return reelDefaultLoopBars(grids: document.euclideousChordSetsResolved.map { $0.chordsAdvanceConfig }, inUse: inUse, barBeats: reelBar(kernelDiagnostics()))
     }
     /// Hand the loop player a request and the loop's content, and return that content for the rolls: what is drawn is what is played.
-    func reelAsk(_ c: ReelCommand, _ loop: ReelLoop, barBeats: Double, headBeat: Double) -> ReelLoopContent {
-        let content = kernel.tape.loopContent(from: reelTicks(loop.startBeat(barBeats)), to: reelTicks(loop.endBeat(barBeats)), head: reelTicks(headBeat))
-        reelHand(c, content, start: loop.startBeat(barBeats), span: loop.spanBeats(barBeats))
+    func reelAsk(_ c: ReelCommand, start: Double, span: Double) -> ReelLoopContent {
+        let content = kernel.tape.loopContent(from: reelTicks(start), to: reelTicks(start + span))
+        reelHand(c, content, start: start, span: span)
         return content
+    }
+    /// §6: the notes just before and just after the loop, up to `reach` beats off, inside its session.
+    func reelAround(start: Double, span: Double, reach: Double, session s: ReelSession, barBeats: Double) -> [ReelNote] {
+        kernel.tape.notesAround(from: reelTicks(start), to: reelTicks(start + span), reach: reelTicks(reach), first: reelTicks(Double(s.firstBar) * barBeats), last: reelTicks(Double(s.firstBar + s.bars) * barBeats))
     }
     /// The page closed: back to the live engine, which has been running underneath.
     func reelLeave() { reelHand(.leave, ReelLoopContent(), start: 0, span: 4) }
@@ -170,11 +175,14 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private func reelHand(_ c: ReelCommand, _ content: ReelLoopContent, start: Double, span: Double) {
         for _ in 0..<8 { if kernel.looper.ask(c, content.events, start: start, span: span) { return }; usleep(200) }   // the render thread holds the hand-over for well under a microsecond
     }
-    /// §6: note-ons per beat for outputs A…D, for the strip.
-    func reelActivity() -> [[UInt16]] { kernel.tape.activity }
+    /// §6: note-ons per beat for outputs A…D over a session, for the strip.
+    func reelActivity(_ s: ReelSession, barBeats: Double) -> [[UInt16]] {
+        let from = Int((Double(s.firstBar) * barBeats).rounded(.down)), n = Int((Double(s.bars) * barBeats).rounded(.up))
+        return kernel.tape.activity.map { let a = Array($0.dropFirst(from).prefix(n)); return a.contains { $0 > 0 } ? a : [] }
+    }
     /// §5: the MIDI files for a loop.
-    func reelLoopFiles(_ loop: ReelLoop, barBeats: Double, headBeat: Double, choice: ReelExportChoice) -> [(label: String, data: Data)] {
-        kernel.tape.loopFiles(from: reelTicks(loop.startBeat(barBeats)), to: reelTicks(loop.endBeat(barBeats)), head: reelTicks(headBeat), barBeats: barBeats, choice: choice)
+    func reelLoopFiles(start: Double, span: Double, barBeats: Double, choice: ReelExportChoice) -> [(label: String, data: Data)] {
+        kernel.tape.loopFiles(from: reelTicks(start), to: reelTicks(start + span), barBeats: barBeats, choice: choice)
     }
     func reelKeeps() -> [ReelKeep] { document.reelKeepsResolved }                                       // REEL PHASE 4: the session's keeps (read)
     func reelSetKeeps(_ keeps: [ReelKeep]) { editDocument { $0.reelKeeps = keeps.isEmpty ? nil : keeps } }   // write + persist with the session (keeps are not render data, so no republish of sound is needed)

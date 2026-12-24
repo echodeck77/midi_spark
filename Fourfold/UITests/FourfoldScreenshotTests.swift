@@ -12,22 +12,22 @@ final class FourfoldScreenshotTests: XCTestCase {
         a.name = name; a.lifetime = .keepAlways; add(a)
     }
 
-    /// REEL LOOPS (2026-12-23): the live loop drawing itself, the same loop once it has come round, a nudged one with a keep and two export toggles on, and the wide layout. 120 BPM: the first 8-bar loop is whole after 16 s.
+    /// REEL LOOPS (2026-12-23, amended 2026-12-24): the count over the session's first loop, that loop playing, one further on with music on both sides, a keep and two export toggles, and the wide layout.
     func testTheReel() {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
-        Thread.sleep(forTimeInterval: 5)
+        Thread.sleep(forTimeInterval: 44)
         let reel = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reel")).element(boundBy: 0)
         guard reel.waitForExistence(timeout: 6) else { XCTFail("the reel header button was not found"); return }
-        reel.tap(); Thread.sleep(forTimeInterval: 2)
-        attach("reel-1-live")
-        Thread.sleep(forTimeInterval: 14)
-        attach("reel-2-looping")
+        reel.tap(); Thread.sleep(forTimeInterval: 0.8)
+        attach("reel-1-counting")
+        Thread.sleep(forTimeInterval: 6)
+        attach("reel-2-first-loop")
         app.buttons["Export output A"].tap()
+        app.buttons["Next loop"].tap(); app.buttons["Nudge the loop on one bar"].tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Keep bars")).element(boundBy: 0).tap()
-        app.buttons["Nudge the loop on one bar"].tap(); app.buttons["Nudge the loop on one bar"].tap()
         Thread.sleep(forTimeInterval: 1)
-        attach("reel-3-nudged-with-a-keep")
+        attach("reel-3-further-on")
         app.buttons["Halve the loop"].tap(); Thread.sleep(forTimeInterval: 1)
         attach("reel-4-halved")
         XCUIDevice.shared.orientation = .landscapeLeft; Thread.sleep(forTimeInterval: 1.5)

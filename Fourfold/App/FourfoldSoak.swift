@@ -34,8 +34,8 @@ final class FourfoldSoak {
     private var stops = 0, checks = 0, failures = 0
     private var onsAtLastStop = -1
     private var counts: [String: Int] = [:]
-    private var replayStartEvents = -1          // the session tape's size when the current replay began (-1 = none running)
-    private var replays = 0, replaysTapeGrew = 0
+    private var loopSightings = 0, loopEvents = 0          // how many times running a loop was seen playing, and the session tape's size at the second (by then the takeover's last records are in)
+    private var loops = 0, loopsTapeGrew = 0
     private let reel = ReelPageState()          // the reel page's own state, with no page
     private var reelIsOpen = false
 
@@ -100,19 +100,19 @@ final class FourfoldSoak {
         }
         add("solo", 5, 12) { [self] in engine.au.setEuclideousSoloLive([0, 0, 1, 2, 4, 8, 3][rand(0...6)]) }
         add("all-notes-off", 12, 30) { engine.au.euclideousAllNotesOff() }
-        // REEL LOOPS (2026-12-23): the reel page as fingers drive it — open, scrub, step, nudge, /2, ×2, back to live, close — through the page's own state object. The engine must keep running underneath (the session tape keeps
-        // growing while a loop plays), and a stop, a change of loop or a hand-back must leave no key on.
+        // REEL LOOPS (2026-12-23): the reel page as fingers drive it — open (counted in), scrub, step, nudge, /2, ×2, close — through the page's own state object. While a loop plays the session tape must stand still, and a stop, a
+        // change of loop or a hand-back must leave no key on.
         add("reel", 0.4, 2.5) { [self] in
-            let au = engine.au, looping = au.uiReelState() == 2
-            if looping, replayStartEvents < 0 { replayStartEvents = au.tapeStats().events }
-            if !looping, replayStartEvents >= 0 {                                  // a loop ended (hand-back or close): did the tape keep growing?
-                replays += 1; if au.tapeStats().events > replayStartEvents { replaysTapeGrew += 1 }
-                replayStartEvents = -1
-            }
+            let au = engine.au
+            if au.uiReelState() == 2 {
+                let events = au.tapeStats().events
+                loopSightings += 1
+                if loopSightings == 1 { loops += 1 } else if loopSightings > 2, events > loopEvents { loopsTapeGrew += 1 }
+                loopEvents = events
+            } else { loopSightings = 0 }
             guard reelIsOpen else { if rand(0...2) == 0 { reel.open(au); reelIsOpen = true }; return }
             switch rand(0...11) {
-            case 0: reel.close(); reelIsOpen = false
-            case 1: reel.act { $0.backToLive() }
+            case 0...1: reel.close(); reelIsOpen = false
             case 2...3: let n = [-3, -1, -1, 1, 2][rand(0...4)]; reel.act { $0.step(n) }
             case 4...5: let n = rand(0...1) * 2 - 1; reel.act { $0.nudge(n) }
             case 6: reel.act { $0.halve() }
@@ -178,10 +178,10 @@ final class FourfoldSoak {
             // so a run SAYS whether the stress actually pushed the instrument past what one output can carry —
             // rather than leaving it to inference. Normal patterns should never hit it; a non-zero here is "extremes".
             let floodDropped = engine.au.kernelDiagnostics().floodDropped
-            log("SOAK TAPE: events=\(tape.events) dropped=\(tape.dropped) passes=\(tape.passes) whole=\(tape.completePasses) resident=\(tape.residentBytes / 1024) KiB evicted chunks=\(tape.evictedChunks) file errors=\(tape.storeErrors); replays=\(replays) (tape kept growing in \(replaysTapeGrew)); all-notes-off CCs=\(blanketOffs); flood-dropped note-ons=\(floodDropped)")
+            log("SOAK TAPE: events=\(tape.events) dropped=\(tape.dropped) passes=\(tape.passes) whole=\(tape.completePasses) resident=\(tape.residentBytes / 1024) KiB evicted chunks=\(tape.evictedChunks) file errors=\(tape.storeErrors); loops=\(loops) (the tape grew \(loopsTapeGrew) times under them); all-notes-off CCs=\(blanketOffs); flood-dropped note-ons=\(floodDropped)")
             if tape.storeErrors > 0 { failures += 1; log("SOAK FAIL: the tape's file reported \(tape.storeErrors) error(s)") }
             if tape.dropped > 0 { failures += 1; log("SOAK FAIL: the session tape dropped \(tape.dropped) record(s) — the render thread ran out of chunks") }
-            if replays >= 3, replaysTapeGrew == 0 { failures += 1; log("SOAK FAIL: the session tape did not grow during any of \(replays) replays — the engine froze under replay") }
+            if loopsTapeGrew > 0 { failures += 1; log("SOAK FAIL: the session tape grew \(loopsTapeGrew) times while a loop was playing") }
             log("SOAK ACTIONS: " + counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))
             let unmatchedBad = u > 0; if unmatchedBad { log("SOAK NOTE: \(u) note-off(s) arrived with no matching note-on (harmless to a synth, but worth knowing)") }
             writeCapturedMidi()

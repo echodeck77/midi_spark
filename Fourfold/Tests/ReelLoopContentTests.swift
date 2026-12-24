@@ -37,7 +37,7 @@ final class ReelLoopContentTests: XCTestCase {
     }
     func testANoteHeldPastTheEndStopsThere() {
         let c = tape(note(3000, 9000)).loopContent(from: 0, to: bar)
-        XCTAssertEqual(spans(c), [[3000, 3840]]); assertWellFormed(c, "held past the end"); XCTAssertFalse(c.notes[0].ringing)
+        XCTAssertEqual(spans(c), [[3000, 3840]]); assertWellFormed(c, "held past the end")
     }
     func testAPadAlreadySoundingIsStruckAtTheStart() {
         let c = tape(note(30_000, 34_560)).loopContent(from: 30_720, to: 61_440)
@@ -53,11 +53,25 @@ final class ReelLoopContentTests: XCTestCase {
         XCTAssertEqual(tape(note(bar, 40 * bar)).loopContent(from: 33 * bar, to: 34 * bar).notes.count, 1)
         XCTAssertEqual(tape(note(bar, 40 * bar)).loopContent(from: 34 * bar, to: 35 * bar).notes.count, 0, "the declared limit")
     }
-    func testANoteStillSoundingWhereTheTapeIsBeingRecordedSaysSo() {
-        let t = tape(note(1000, nil))
-        let c = t.loopContent(from: 0, to: bar, head: 2000)
-        XCTAssertEqual(spans(c), [[1000, 2000]]); XCTAssertTrue(c.notes[0].ringing); assertWellFormed(c, "ringing")
-        XCTAssertFalse(t.loopContent(from: 0, to: bar, head: 9000).notes[0].ringing); XCTAssertEqual(spans(t.loopContent(from: 0, to: bar, head: 9000)), [[1000, 3840]])
+    func testANoteWithNoEndYetReachesAsFarAsTheTapeDoes() {                                // read while it is still being recorded, during the count
+        let c = tape(note(1000, nil) + cc(2000, 5)).loopContent(from: 0, to: bar)
+        XCTAssertEqual(spans(c), [[1000, 2000]]); assertWellFormed(c, "no end yet")
+    }
+
+    // MARK: §6 what is around the loop
+
+    func testTheNotesAroundALoopLieOnEitherSideOfItAndStayInItsSession() {
+        let t = tape(note(bar - 500, bar - 100, 50) + note(bar + 200, bar + 300, 60) + note(2 * bar + 100, 2 * bar + 400, 70) + note(4 * bar, 4 * bar + 100, 71))
+        func around(_ reach: Int, first: Int = 0, last: Int? = nil) -> [[Int]] {
+            t.notesAround(from: bar, to: 2 * bar, reach: reach, first: first, last: last ?? 5 * bar).map { [Int($0.pitch), Int(($0.start * 960).rounded()), Int(($0.end * 960).rounded())] }
+        }
+        XCTAssertEqual(around(bar / 2), [[50, -500, -100], [70, bar + 100, bar + 400]], "in beats from the loop's start; the loop's own notes are not among them")
+        XCTAssertEqual(around(300), [[70, bar + 100, bar + 300]], "cut where the view ends"); XCTAssertEqual(around(4 * bar).last, [71, 3 * bar, 3 * bar + 100])
+        XCTAssertEqual(around(bar, first: bar), [[70, bar + 100, bar + 400]], "nothing from before the session"); XCTAssertEqual(around(bar, last: 2 * bar), [[50, -500, -100]], "nor from after it")
+    }
+    func testANoteThatRingsThroughTheLoopIsWholeAcrossTheThree() {
+        let t = tape(note(bar - 960, 2 * bar + 960)), inside = spans(t.loopContent(from: bar, to: 2 * bar))
+        XCTAssertEqual(t.notesAround(from: bar, to: 2 * bar, reach: bar, first: 0, last: 9 * bar).map { [Int($0.start * 960), Int($0.end * 960)] }, [[-960, 0], [bar, bar + 960]]); XCTAssertEqual(inside, [[0, bar]])
     }
 
     // MARK: §3 pairing
@@ -91,7 +105,7 @@ final class ReelLoopContentTests: XCTestCase {
     func testTheRecorderMarksOnlyHitsThatCrossTheirBarLine() {
         let t = SessionTape(chunkEvents: 256, poolSize: 16), rec = TapeRecorder(writer: t.writer), bps = 120.0 / 60 / 48_000
         func at(_ beat: Double, meant: Double, key: UInt8) { rec.record(sampleTime: Int64((beat / bps).rounded()), cable: 1, 0x90, key, 90, lane: 0, onset: meant) }
-        for b in [3.5, 3.7, 3.9] { rec.beginWindow(playing: true, beatPos: b, windowBeats: 0.2, tempo: 120, cycleBeats: 16, sampleStart: Int64((b / bps).rounded()), beatsPerSample: bps) }
+        for b in [3.5, 3.7, 3.9] { rec.window(playing: true, beatPos: b, windowBeats: 0.2, tempo: 120, cycleBeats: 16, sampleStart: Int64((b / bps).rounded()), beatsPerSample: bps) }
         at(3.98, meant: 4, key: 1); at(3.98, meant: 3.98, key: 2); at(3.92, meant: 3.95, key: 3); at(4, meant: 4, key: 4); at(4.02, meant: 4, key: 5); at(3.98, meant: .nan, key: 6); at(3.91, meant: 40, key: 7)
         XCTAssertEqual(t.events(from: 0, to: .max).filter { $0.isEarly }.map { $0.note }, [1], "early, for the next bar — not merely early, not late, not unknown, not nonsense")
         XCTAssertFalse(TapeEvent.message(tick: 1, status: 0x80, d1: 1, d2: 0, cable: 1, lane: 3, early: true)!.isEarly)
@@ -115,9 +129,9 @@ final class ReelLoopContentTests: XCTestCase {
     }
     func testTheRecorderEndsARunItsEngineLost() {                                          // a reset while playing; and a note struck in the window after a stop
         let t = SessionTape(chunkEvents: 256, poolSize: 16), rec = TapeRecorder(writer: t.writer), bps = 120.0 / 60 / 48_000
-        func window(_ beat: Double, playing: Bool = true) -> TapeRecorder.RunStart { rec.beginWindow(playing: playing, beatPos: beat, windowBeats: 0.1, tempo: 120, cycleBeats: 16, sampleStart: Int64((beat / bps).rounded()), beatsPerSample: bps) }
+        func window(_ beat: Double, playing: Bool = true) -> TapeRecorder.RunStart { rec.window(playing: playing, beatPos: beat, windowBeats: 0.1, tempo: 120, cycleBeats: 16, sampleStart: Int64((beat / bps).rounded()), beatsPerSample: bps) }
         _ = window(0); rec.record(sampleTime: 0, cable: 1, 0x90, 60, 90, lane: 0); _ = window(0.1)
-        rec.endRun(); XCTAssertEqual(window(0.2), .resumed, "the same run of the host's"); rec.record(sampleTime: Int64(0.25 / bps), cable: 1, 0x90, 62, 90, lane: 0)
+        rec.endRun(); XCTAssertEqual(window(0.2), .none, "the host's transport never stopped"); rec.record(sampleTime: Int64(0.25 / bps), cable: 1, 0x90, 62, 90, lane: 0)
         _ = window(0.3, playing: false); rec.record(sampleTime: renderSampleImmediate, cable: 1, 0x80, 62, 0, lane: 0); rec.record(sampleTime: 0, cable: 1, 0x90, 64, 90, lane: 0)
         let c = t.loopContent(from: 0, to: bar)
         XCTAssertEqual(spans(c), [[0, 192], [240, 288]], "the reset ended the first note; the free-running engine's note is not on the tape"); XCTAssertEqual(t.runs.map { $0.shiftBars }, [0, 0])
@@ -138,19 +152,6 @@ final class ReelLoopContentTests: XCTestCase {
     func testTheControllerIndexIsThinAndRight() {
         let t = tape((0..<96).flatMap { cc($0 * 10, UInt8($0)) } + cc(5000, 95) + cc(9000, 7)); t.drain()
         XCTAssertEqual(t.controllers[(1 << 4) << 7 | 74]?.map { [Int($0.beat), Int($0.value)] }, [[0, 95], [9, 7]], "a ramp keeps its last value of each beat; an unchanged value adds nothing")
-    }
-
-    func testALoopReadWhileItFillsIsTheSameAsOneReadAtTheEnd() {                           // the stretch before a loop is walked once and kept: what is kept must not be read too early, nor go stale
-        var rng = SeededRNG(seed: 77)
-        for _ in 0..<40 {
-            var evs: [TapeEvent] = [.segment(tick: 0, starting: true)]
-            for o in 0..<2 { for key in 0..<3 { var t = Int.random(in: 0...900, using: &rng); while t < 6 * bar { let n = [40, 900, 5000, 9000].randomElement(using: &rng)!; evs += note(t, t + n, UInt8(50 + key), o: o, early: false); t += n + Int.random(in: 1...3000, using: &rng) } } }
-            evs += (0..<20).flatMap { _ in cc(Int.random(in: 0...(6 * bar), using: &rng), UInt8.random(in: 0...127, using: &rng)) }
-            let all = evs.enumerated().sorted { ($0.element.tick, $0.offset) < ($1.element.tick, $1.offset) }.map { $0.element }
-            let filling = SessionTape(chunkEvents: 64, poolSize: 256), done = tape(all)
-            for (i, e) in all.enumerated() { filling.writer.append(e); if i % 9 == 0 { _ = filling.loopContent(from: 2 * bar, to: 4 * bar) }; if i % 31 == 0 { _ = filling.loopContent(from: 3 * bar, to: 4 * bar) } }
-            for (a, b) in [(2, 4), (3, 4), (2, 6), (2, 3), (1, 5)] { XCTAssertEqual(filling.loopContent(from: a * bar, to: b * bar), done.loopContent(from: a * bar, to: b * bar), "bars \(a + 1)–\(b)") }
-        }
     }
 
     // MARK: §5 the files
