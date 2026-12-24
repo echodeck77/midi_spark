@@ -15,7 +15,12 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] Keeps live in the document: loading a preset replaces them, and in a host they come back without their tape (REEL-13). Store them with the tape. (Since the REEL PAGE ferry a keep knows its tape, and one of another tape marks nothing on the strip; its chip still loads the bars of the tape that is there.)
 - [ ] The 64-pass ring in `ReelDeck` (8 MB of the extension's memory, written on the render thread) serves only the golden corpus and tests: retire it.
 - [ ] (found on the way, the same on main before this) Two accessibility audits of the main page fail: `testAuditRiffTabPortrait`/`Landscape` report the RIFF tab's SHIFT, TRANS and HIT and, in landscape, the header's MELODIC | DRUM as clipped text. Look at them on the iPad, then widen them or add them to `FourfoldAuditAllowList`.
-- [ ] An adversarial review of the new code before it goes into a release build (asked by Paul, 2026-12-23; the recorder and the wire run in release builds too). Offered; not yet answered. The REEL PAGE ferry (below) adds the player's FOLLOW half, the tape's id in its file header and activity per lane.
+- [x] The adversarial review of the new code (Paul, 2026-12-23 and 24): done 2026-12-24 on branch `feature/reel-page`, everything since the reel rewrite, three reviewers. Findings and what became of each: `Docs/reel-loops.md` §9. The recorder and the wire run in release builds too, so the fixes there land with
+  the branch and are in no build until it does.
+- [ ] (review) The main page is still built and painted under the open reel: about a third of a core on the Mac with both, 11 % with the page not built. The same before the REEL PAGE ferry. Its state must survive (tab, selection), so it cannot simply be taken out of the view tree.
+- [ ] (review) The page's own state (`ReelPageState`) and the audio unit's reel calls are in no unit test; `ReelLoopHostTests` repeats them in a few lines. What EXPORT writes (names, bars, count) was checked over 687 exports by the reviewer, by no test.
+- [ ] DECIDE (Paul; review): KEEP PLAYING, with the host stopped: opening the reel silences the engine that runs on its own clock, and nothing sounds until PLAY. Or should it be heard until then?
+- [ ] (review) A preset made by the HOST (its own preset menu saves `fullState`) carries how the reel page was left. Fourfold's own presets do not. Apple's `fullStateForDocument` could tell the two apart; which of them AUM saves a session with is not known.
 - [ ] Limits: a file carries ONE tempo, the loop's at its start (a tempo that moves inside it is not written) · a host that changes time signature in mid-song counts bars from the change; the engine and the reel count from the song's start.
 
 ### REEL PAGE (ferry `Docs/ferry-reel-page.md`, 2026-12-24; branch `feature/reel-page`; findings `Docs/reel-page-findings.md`)
@@ -24,6 +29,8 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] DECIDE (Paul): in the standalone app a session begun since the window was left opens at its own start, not at the old window. Right?
 - [ ] (choice made) Dragging the strip keeps to whole loops on the first loop's grid (Paul, 2026-12-23); a tap centres the window on whole bars, as the ferry says.
 - [ ] (choice made) A window with no notes in it makes no file, MASTER included, so EXPORT says 0 there.
+- [ ] (choice made, review) The first time, the page opens on the first bar with a NOTE in it, not on bars that went by in silence before anyone played. The ferry says "the start of the tape"; where the music starts in bar 1 they are the same.
+- [ ] (choice made, review) A new time signature keeps the window where it is on the tape, measured in the new bars. It used to go back to bar 1 at the default length.
 
 ## ★ APP STORE LISTING 2026-12-23 (branch `feature/app-store-listing`; log in `euclideous-status-log.md`; files in `Design/AppStore/`, tools in `Scripts/appstore/`)
 - [x] HOLD kept only the last key lifted (in the live version too). Fixed 2026-12-23 with Paul's rule: the chord let go within RELEASE GRACE stays (branch `fix/hold-release`, build 18; log of the same day). His try on a real keyboard is owed before he submits.

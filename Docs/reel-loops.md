@@ -53,16 +53,16 @@ in release builds too, so everything in §2 ships.
    - **Nudge**: 1 bar. The grid moves with it: 2–9 steps to 10–17.
    - **÷2, ×2**: the START stays where it is. An odd length halves UPWARDS (5 → 3): always whole bars.
      1 bar is the floor; ×2 stops at 64.
-4. **It opens on the session's first loop** the first time, bars 1–8 of §2.7's newest session, and after that where it was left (§1.6).
+4. **It opens on the session's first loop** the first time, from the first bar with a note in it (`ReelSession.lead`: a host can run for minutes before anything sounds), in §2.7's newest session, and after that where it was left (§1.6).
    - Fewer bars recorded than that ⇒ the length is halved until the recording fills it (`reelOpeningBars`): no
      silent tail. A bar that was begun counts, and so do the bars still to come during the count.
-   - Opened with nothing recorded: the page waits. Once PLAY is pressed a loop's length (8 bars at the most) goes
+   - Opened with nothing recorded: the page waits. From the first bar with a note in it a loop's length (8 bars at the most) goes
      by live and is recorded, then the loop is counted in.
 5. **The count.** From the live engine a loop starts on the first bar line a whole bar away (`reelTakeover`; an
    eighth of a bar short of one still counts), from its top. Until then live is heard and recorded, and the
    status tile counts the beats. Picking another loop, or resizing, does not start the count again. STOP ends it:
-   PLAY then starts the loop at once. A host that cycles or jumps carries on with what was left of it. With the
-   transport stopped there is no count.
+   PLAY then starts the loop at once. A host that cycles or jumps carries on with what was left of it; one that cycles less than a bar may never
+   come to a bar line, so after two bars' worth the loop starts where the host is in its bar. With the transport stopped there is no count.
 6. **What the page remembers** (`ReelRemembered`, `PluginState.reelView`): the window's start and length, LOOP | FOLLOW and the export
    toggles. Saved with the session; in no preset (`PresetStore.save` drops it, a preset load keeps the one that is there), no scene and no
    undo step; written without a rebuild. With nothing remembered: §1.4, LOOP, MASTER on, every output off.
@@ -70,7 +70,8 @@ in release builds too, so everything in §2 ships.
      always has another, everything comes back but the start.
    - A session begun since the window was left opens at its own start (the app: yesterday's bar 200 is not where today's music is).
    - Bars that are gone give way to the nearest that are left (`reelReopened`). No tape in use loses any today.
-   - A tape too short for the length opens on a shorter window; the length that was chosen stays the one remembered.
+   - A tape too short for the length opens on a shorter window. That window is what comes back on this tape; the length that was chosen (`wanted`) is remembered beside it, for another.
+   - **A new time signature** is not a new page: the same place on the tape is measured in the new bars, always from where the window was last put, so a single bar of 2/4 leaves it as it was.
 7. **LOOP | FOLLOW.** LOOP repeats the bars in view, exactly as before FOLLOW was built (pinned, §7). FOLLOW plays on through the session and
    the window goes with it, by its own length, on the bar line; past the last recorded bar it goes round to the session's first with no
    gap, and from then on the pages count from there (22 bars, a window of 8 from bar 5: 5, 13, 21, 1, 9, 17, 1 …). One rule says which page
@@ -82,7 +83,7 @@ in release builds too, so everything in §2 ships.
      sounding, and nothing is struck.
    - Stop, PLAY, a cycle and a jump are LOOP's (§4.7), with the window's first bar for the loop's top.
 8. **What is being heard** (`ReelStatus`): LIVE, the count's own number, or REEL for as long as the reel has the outputs. Read from what the
-   player reports, never from what it was asked. While the transport is stopped it is REEL: that is what PLAY starts.
+   player reports, never from what it was asked. While the transport is stopped it says what PLAY will start: REEL, if the player has it or has it coming.
 
 ## §2 The tape: bars that line up
 
@@ -105,8 +106,12 @@ in release builds too, so everything in §2 ships.
 7. **A session is one sitting**: from the first PLAY after the app was opened, or the plug-in loaded, until it is
    closed. Its first run is marked on the tape (`TapeEvent.opensSession`) and starts in a bar of its own. The strip
    spans one session and bar numbers count from its first bar. In the app earlier sessions stay on the tape: the
-   reel shows the last one until something is played, and a keep from an earlier one ("EARLIER 9–16") brings its
-   session back with it. A tape from before 2026-12-24 has no marks and reads as one session.
+   reel shows the last one until something is played (a transport that runs with nothing sounding is not yet), and a keep from an earlier one
+   ("EARLIER 9–16") brings its session back with it. A loop that hangs over the end of its session has nothing there: the next one's music is not
+   its own (`sessionEnd`). A tape from before 2026-12-24 has no marks and reads as one session.
+8. **Stamps, not order.** Two lanes on one output can strike a key twice within a buffer, and the Router can send the later strike first. The recorder files the earlier one, and its end, before it (as `ReelWire` does, §4.4).
+9. **The file** is the tape's, in its order. A write that fails (a full disk) is tried again every 10 s, oldest chunk first; until then those chunks stay in memory. What the tape keeps besides its chunks is small: activity per beat, and where each
+   controller stood every 128 beats.
 
 ## §3 One loop, one content
 
@@ -122,11 +127,12 @@ export. What the rolls show on either side of the loop is the same function over
 - **A hit nudged early belongs to the bar it is meant for.** Negative FEEL or NUDGE sends a downbeat just before its
   bar line. The Router tags each strike with the beat it is meant for (`markOnset`, no change to the output), the
   recorder marks the ones that cross their bar line (`TapeEvent.isEarly`), and a loop starts with its own early
-  downbeat, moved onto the line, and does not end with the next bar's.
+  downbeat, moved onto the line, and does not end with the next bar's. One that a stop cut off before its bar line came belongs to no bar.
 - **A stop ends every note**, whether or not its note-off was filed (a reset, KEEP PLAYING and a killed app each lost
   some). After a jump or a new time signature notes ring on: the stop marker says which it was.
-- **Controllers** are stated at the loop's start with the value they stood at, however long ago it was set (the
-  engine sends one only when it changes), on the channels that play in the loop.
+- **Controllers** are stated at the loop's start with the value they stood at, however long ago it was set in this session (the
+  engine sends one only when it changes), on the channels that play in the loop. What an earlier session sent is not this one's, and ALL NOTES
+  OFF and its like (120 and up) stand for nothing.
 - Notes are paired per output, channel and pitch, in the order they were filed; the shortest is one tick (1/960
   beat). At one instant note-offs come first.
 
@@ -142,26 +148,25 @@ export. What the rolls show on either side of the loop is the same function over
    line between two is played once, however the host rounds.
 3. **The seam** lets go of everything that rings, then strikes the new turn's first notes, on the same sample.
 4. **`ReelWire`** is the last stop before the host for the live engine and the loop. It knows which keys the HOST has
-   down, so a change-over ends exactly those, with real note-offs (no CC 120/123), and which keys the LIVE engine has
+   down, by the messages' stamps and not the order they are sent in, so a change-over ends exactly those, with real note-offs (no CC 120/123), and which keys the LIVE engine has
    down, so going back to live strikes again what it has been holding for a bar or more. It knows the same of the
    controllers: the live engine sends one only when it changes, so on the way back it restates those a loop has moved.
    Until something has been kept from the host it only watches: the stream is untouched.
 5. **The live engine keeps running, unheard, and keeps its voices**, so coming back is seamless. The tape stands still
    meanwhile (§2.6).
-6. **Jumping into the middle of a loop** strikes at once what has a bar or more left to run (a pad, a drone);
-   anything shorter waits for its next turn.
+6. **Jumping into the middle of a loop** puts the controllers where they stand there and strikes at once what has a bar or more left to run (a pad, a
+   drone); anything shorter waits for its next turn. Wherever it is entered: another loop, a jump, PLAY from mid-bar, PLAY after something was picked while stopped.
 7. **The transport.** Stop lets go once. Resume in place carries on. PLAY from elsewhere starts the loop from its
-   top, on the host's bar. A host that cycles whole bars is played straight through; any other jump goes on from the
-   nearest place that is on the host's bars.
-8. A silent stretch is silent. A PANIC reaches the host while a loop plays. An engine reset lets go and goes back to
-   live; an open page asks again.
+   top, on the host's bar, and so it does in place if another was picked meanwhile. A host that cycles whole bars is played straight through; any other jump goes on from the
+   nearest place that is on the host's bars (just before the top is the end of the loop). After a new time signature a loop is laid on the new bars.
+8. A silent stretch is silent. PANIC and ALL NOTES OFF reach the host while a loop plays. An engine reset lets go of everything and changes nothing else: a loop plays on, a count goes on (some hosts reset at every PLAY).
 9. **FOLLOW is the same player on a longer loop**, the whole session, begun at the window: a range says where it begins over (`top`) and how
    long a page is (`page`). It is handed only the stretch ahead (`SessionTape.followContent`: a bar's worth before the window, the window, and
    128 beats beyond it, round the session's end), again at every page turn, so a session of any length costs the same. What a start at the
    window must strike and state besides (held notes, its early downbeat, controllers) comes with it as `entry`, and is used only when it
    begins over there. A move stays in the spare buffer until its bar line.
 10. The page is level-triggered (`ReelPageModel.poll`): it compares what it wants with what the engine reports and asks
-   again when they differ on two polls running.
+   again when they differ on two polls running, stopped or not. Closing is asked for until it is taken: no page is left to ask again.
 
 ## §5 Export
 
@@ -175,7 +180,7 @@ export. What the rolls show on either side of the loop is the same function over
   included. EXPORT shows the number of files a tap writes; at 0 it is at 42 % and does nothing.
 - The toggles choose files. They do not mute anything.
 - Files: `Fourfold <date time> bars 9–16 Master.mid` / `… A.mid`, 960 ticks a beat (the tape's own, so nothing is
-  rounded), the tempo in force an eighth into the loop (a change on its first bar line is filed a buffer late), a
+  rounded), the tempo its first note was played at (read an eighth after it: a change on a bar line is filed a buffer late), a
   time signature unless it is 4/4.
 
 ## §6 The page
@@ -236,3 +241,24 @@ tape · re-struck and doubled notes · early downbeats in the wrong bar · the w
 - Runs recorded before 2026-12-23 keep the bar offset they were filed with.
 - Controllers that come in from outside are passed straight on to the host and are not on the tape.
 - Controllers other than CCs (pitch bend) are not stated at a loop's start; Fourfold sends none.
+
+## §9 The review of the new code (2026-12-24, before it lands)
+
+Asked for by Paul. Three independent reviewers, none of whom changed a file in the repo: the audio thread, the tape and what is saved, the page against its ferry. Each finding was checked against the code and shown to happen on it, by the reviewer's
+probe or by a test that failed before the fix; the three marked * only by reading, or by forcing them. **In a release build with the reel hidden nothing that a host is sent changes** (250 random sessions, 7 million buffers), and no saved session, preset or scene opens or saves differently (128 documents, there and back through 1.1.0).
+
+**The audio thread.** After one visit to the reel a key could stay down at the host for good, with two lanes on one output (§4.4) · the recorder cut such notes to a tick, release builds too (§2.8) · entered anywhere but on its first beat, a loop had the last
+one's controllers (§4.6) · a new time signature left a loop off the host's bars · picked while stopped, its pads were not struck when PLAY resumed in place · near its top, a move by part of a bar was silence · a host cycling less than a
+bar held the count up for ever · what FOLLOW owed from a stop outlived the page · a resize could leave a note ringing · FOLLOW could strike a key twice at its window · with KEEP PLAYING and the host stopped, held pads did not come back.
+**The tape.** Yesterday's controllers in today's loops and files · a short session reopened on a longer window than it was left on · one failed write ended the tape's file for good · the controller index took up to 24 MB in eight hours · the tempo of the run
+before, in a file · ALL NOTES OFF as a standing controller · an early downbeat cut off by a stop, in the next run's loop · one damaged keep cost the session, an enormous one crashed the page · a host saving at the very moment the page wrote could replace a session
+that was being kept because it could not be read *.
+**The page.** Bars of silence taken for the first loop, the player cut off for them · a reset went back to live while the tile said REEL · a bar of another time signature threw the window away · a drag the system took away spoiled the next tap · ALL NOTES OFF kept
+from the host · TAPE EMPTY over yesterday's session · a page that closed at the wrong microsecond left the reel playing * · the letters A to D at 8 pt in low rows *.
+**Found while fixing them:** a loop that hung over the end of an earlier session ran into the next · a host's cycle whose line is also a buffer's edge could strike the note there twice · in FOLLOW, moved back over the page's edge, controllers
+stood where they had been later · picked while stopped, a loop did not start from its top when PLAY resumed in place · in FOLLOW, a kept section of another session stopped the line in the wrong place.
+**Reading the fixes themselves once more:** one of them compared every held note with every other one, so a page turn in FOLLOW took the main thread up to 0.3 s on a very dense session; it is 11 ms again, as before the review · a note that ended on the very first
+tick of the stretch FOLLOW is handed had no end there (four beats behind the page, where the player never is).
+
+**Not fixed, on purpose or for later** (`Docs/pending-tasks.md`): the main page is still painted under the reel · the page's own state and the audio unit's reel calls have no unit tests of their own · in FOLLOW the window's early downbeat ends when it did, not that much
+later as in LOOP and the file (20 ms at the most) · opened while the host is stopped and KEEP PLAYING runs the engine, the reel silences it.

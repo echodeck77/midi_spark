@@ -622,6 +622,13 @@ final class SessionTapeTests: XCTestCase {
         } } }
     }
 
+    func testNotesAreFiledWhenTheHostsSampleClockStartsOver() {                 // …by less than a buffer can be out of order: the engine is reset with it, which ends the run
+        let (tape, rec) = recorder(chunk: 256)
+        rec.window(playing: true, beatPos: 0, windowBeats: 0.3, cycleBeats: 4, sampleStart: 0, beatsPerSample: bps); rec.record(sampleTime: 5000, cable: 1, 0x90, 60, 90, lane: 0); rec.record(sampleTime: 5400, cable: 1, 0x80, 60, 0, lane: 0)
+        rec.endRun(); rec.window(playing: true, beatPos: 0.3, windowBeats: 0.6, cycleBeats: 4, sampleStart: 0, beatsPerSample: bps); rec.record(sampleTime: 100, cable: 1, 0x90, 60, 80, lane: 1); rec.record(sampleTime: 4900, cable: 1, 0x80, 60, 0, lane: 1)
+        XCTAssertEqual(tape.loopContent(from: 0, to: 3840).notes.map { [Int(($0.start * 960).rounded()), Int(($0.end * 960).rounded()), Int($0.vel)] }, [[200, 216, 90], [292, 484, 80]])
+    }
+
     // MARK: REEL LOOPS §2.7 — sessions
 
     func testASittingBeginsInABarOfItsOwnAndTheTapeCanTellThemApart() {

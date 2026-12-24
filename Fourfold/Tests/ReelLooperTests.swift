@@ -337,6 +337,9 @@ final class ReelLooperTests: XCTestCase {
         let r = Rig(); r.ask(.show); r.window(); r.ask(.leave); r.window()
         r.wire.emit(sampleTime: 9_000_000, cable: 1, 0x90, 60, 90); r.wire.emit(sampleTime: 9_000_100, cable: 1, 0x80, 60, 0); r.wire.emit(sampleTime: 500, cable: 1, 0x90, 60, 90); let n = r.host.out.count
         r.wire.emit(sampleTime: 900, cable: 1, 0x80, 60, 0); XCTAssertEqual(r.host.out.count, n + 1); r.wire.emit(sampleTime: 950, cable: 1, 0x80, 60, 0); XCTAssertEqual(r.host.out.count, n + 1)
+        // by less than a buffer can be out of order: the engine is reset with it (new headphones a moment after PLAY)
+        let s = Rig(); s.ask(.show); s.window(); s.ask(.leave); s.window(); s.wire.emit(sampleTime: 5000, cable: 1, 0x90, 60, 90); s.wire.emit(sampleTime: 5400, cable: 1, 0x80, 60, 0)
+        s.looper.reset(wire: s.wire); s.wire.emit(sampleTime: 100, cable: 1, 0x90, 60, 90); let m = s.host.out.count; s.wire.emit(sampleTime: 6000, cable: 1, 0x80, 60, 0); XCTAssertEqual(s.host.out.count, m + 1, "its end is not kept from the host")
     }
     private func set(_ beat: Double, _ value: UInt8, _ number: UInt8 = 74) -> Ev { Ev(beat: beat, cable: 1, b0: 0xB0, b1: number, b2: value) }
     private func stands(_ r: Rig, _ number: UInt8 = 74) -> UInt8? { r.host.out.last { $0.b0 == 0xB0 && $0.b1 == number }?.b2 }
@@ -363,6 +366,8 @@ final class ReelLooperTests: XCTestCase {
         let r = Rig(); r.ask(.show, [on(0, 50, for: 9), off(9, 50), on(12, 51), off(13, 51)]); r.play(to: 6); r.bar = 2; r.ask(.slide, [on(0, 50, for: 9), off(9, 50), on(12, 51), off(13, 51)]); r.play(to: 20)
         XCTAssertEqual(r.host.out.filter { $0.b1 == 50 }.map { [$0.sample / 24_000, $0.on ? 1 : 0] }, [[0, 1], [9, 0], [16, 1]], "the same beats, in time already: nothing of it is heard")
         let t = Rig(); t.bar = 2; t.ask(.show, [on(0, 51), off(1, 51)], span: 8); t.play(to: 1); t.stop(); t.start(at: 6); t.play(to: 9); t.bar = 4; t.heardAt = []; t.ask(.slide, [on(0, 51), off(1, 51)], span: 8); t.play(to: 33); XCTAssertEqual(struck(t, 51), [12, 20, 28], "2/4 to 4/4: the same beats, and half a bar out until they are laid on the new bars")
+        let k = Rig(), q = Follower(k, session(bars: 24), bars: 24, top: 3, window: 2); q.ask(.show); k.play(to: 8.3); k.after = {}; k.bar = 5; k.heardAt = []        // FOLLOW to LOOP in the same breath, at beat 20.3 of the tape: the nearest place on the new bars lies before the loop's top
+        XCTAssertTrue(k.looper.ask(.carry, q.tape.loopContent(from: 20 * 960, to: 30 * 960).events, start: 20, span: 10)); k.play(to: 10.9); XCTAssertEqual(k.heardAt.map { [Int($0.beat.rounded()), Int($0.key)] }, [[9, 29], [10, 20]], "the end of it, not silence")
         let g = Rig(), f = Follower(g, session(bars: 24), bars: 24, top: 0, window: 4); f.ask(.show); g.play(to: 29.5); g.bar = 3; g.after = {}
         XCTAssertTrue(g.looper.ask(.carry, f.tape.followContent(first: 0, last: 24 * 3840, page: 27 * 960, reach: 12 * 960 + ReelLoopRules.followTicks).stream, start: 0, span: 96, top: 27, page: 12)); g.play(to: 60); let l = line(g, 32, 60); XCTAssertEqual(l.map { ($0[1] - $0[0] % 3 + 3) % 3 }, l.map { _ in 0 }, "FOLLOW")
     }

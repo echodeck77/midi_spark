@@ -105,6 +105,13 @@ By **output**: the strip (RV:150), the rolls (RV:172, 182–183), the lit notes 
 - A–D show the live look when they have notes in the window, the unused look when they do not.
 - A tape too short for the remembered length opens on a shorter window, and the length chosen stays the one remembered.
 
+## Changed by the review (2026-12-24, `Docs/reel-loops.md` §9)
+
+- The first time, the page opens on the first bar with a note in it. Where the music starts in the tape's first bar that is the start of the tape, as the ferry says; a host that ran in silence before that is not the music.
+- While the host is stopped the tile says REEL if PLAY will start the reel, which it now does after an engine reset too; if the player has nothing to start, LIVE.
+- (b): PLAY after another loop was picked while stopped starts that loop from its first bar, on the host's bar, wherever PLAY is pressed. An engine reset leaves the reel playing. After a new time signature the window stays where it is on the tape.
+- §6.7: the letters A–D are the 28 pt token (11 pt letter) in every row. The 22 pt one, used in low rows until then, has an 8 pt letter.
+
 ## The bottom row (§6.7)
 
 One row needed 804 pt; with LOOP | FOLLOW, the start bar and the wider gap it needs 968, plus the page's 32 of margins. It does not fit

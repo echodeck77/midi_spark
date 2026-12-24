@@ -645,6 +645,7 @@ final class TapeRecorder {
             placeRun(atBeat: beatPos, bar: bar, overlap: run == .jumped ? 4 + Int((windowBeats * Double(SessionTape.ppq)).rounded(.up)) : 4)
             writer.append(.segment(tick: UInt32(clamping: tick(forBeat: beatPos)), starting: true, shiftBars: shiftTicks / bar, opensSession: opensSession))
             opensSession = false; lastTempoCenti = -1
+            struckTick.update(repeating: .max, count: FourfoldPorts.cableCount * 16 * 128)                    // (nothing in this run is earlier than what was struck in the last)
             resumed = paused; paused = false
         }
         let now = tick(forBeat: beatPos)

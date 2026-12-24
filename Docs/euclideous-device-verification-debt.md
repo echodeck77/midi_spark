@@ -1469,6 +1469,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - The strip's window is easy to grab on a tape of several hundred bars.
 - The share sheet still presents from the AUv3 in AUM.
 - The status tile reads clearly in light and dark.
+- With the reel open in AUM, STOP then PLAY: the reel starts at once, with no bars of live first (a host that resets its plug-ins at PLAY used to get two). The same after plugging headphones in while the app is stopped.
 
 ### Reel loops (2026-12-23, amended 2026-12-24; Debug build, `Docs/reel-loops.md`)
 - Open the reel while playing: the live music goes on, the count runs down on the beat, and bars 1–8 start on the bar line with no click, gap or doubled downbeat.

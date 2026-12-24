@@ -129,8 +129,8 @@ final class ReelWire: MIDIEmitter {
         for k in 0..<ReelWire.keys where liveControl[k] != ReelWire.unset { body(cable(k), status(0xB0, k), UInt8(k & 0x7F), liveControl[k]) }
         for w in 0..<ReelWire.words where held[w] & live[w] != 0 { eachKey(held[w] & live[w], word: w) { k in body(cable(k), status(0x90, k), UInt8(k & 0x7F), liveVel[k]) } }
     }
-    /// The engine was reset: it has nothing down.
-    func forgetLive() { for w in 0..<ReelWire.words { live[w] = 0 } }
+    /// The engine was reset: it has nothing down. The host's sample clock can have started over with it, so the stamps say nothing any more.
+    func forgetLive() { for w in 0..<ReelWire.words { live[w] = 0 }; heldAt.update(repeating: .min, count: ReelWire.keys); liveSince.update(repeating: .min, count: ReelWire.keys) }
 }
 /// Is `stamp` earlier than `last`, within what one buffer can put out of order? (Further back the host's sample clock has started over, and it is not earlier at all.)
 @inline(__always) func stampedBefore(_ stamp: Int64, _ last: Int64) -> Bool { stamp < last && last &- stamp < 1 << 15 }
@@ -250,7 +250,7 @@ final class ReelLooper {
     /// Once a window, before the live engine runs: take what was asked for, follow the transport, and say how much of the live engine is heard.
     func begin(_ w: Window, wire: ReelWire) {
         let fromTheTop = take(w, wire)
-        if state == .counting, !w.playing { state = .looping; start(at: now.top + intoBar(w), w, wire) }  // STOP during the count: the loop is what PLAY starts
+        if state == .counting, !w.playing { state = .looping; laidOn = countBar; start(at: now.top + intoBar(w), w, wire) }  // STOP during the count: the loop is what PLAY starts
         wire.hearing = state == .looping ? ReelHearing(before: .min) : ReelHearing()
         if !w.playing {
             if state == .looping, !letGo { wire.releaseAll(atSample: renderSampleImmediate); letGo = true }
@@ -359,7 +359,7 @@ final class ReelLooper {
         let tick = (at * Double(SessionTape.ppq)).rounded() / Double(SessionTape.ppq), onTape = now.start + tick - was.start
         if !playedTo.isNaN, abs(at - tick) < 1e-4 { playedTo = anchor + tick + (onTape < was.span - 1e-6 && turn + onTape < playedTo ? 2e-4 : -2e-4) }
         let put = onBars(at, w)
-        if put != at { start(at: put, w, wire); return }                                                 // (a new time signature)
+        if put != at { start(at: mod(put, now.span), w, wire); return }                                  // (a new time signature)
         letGoOfTheRest(at: playedTo.isNaN ? at : playedTo - anchor, wire)                                // (everything before that has been played)
     }
 

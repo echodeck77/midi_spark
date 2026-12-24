@@ -202,7 +202,9 @@ Detail and history: the archive and the status log.
   which page playback is on (player and page), `reelNextLine` for when a move takes effect. LOOP's own output is pinned
   (`testLoopPlaysWhatItPlayedBeforeFollow`, `testLoopAndItsFilesAreWhatTheyWereBeforeFollow`). What the page remembers
   is `PluginState.reelView` (view state: no undo, preset or scene; written without a rebuild), its start tied to
-  `SessionTape.id`. What the status tile says (`ReelPageModel.status`) comes from the player's report.
+  `SessionTape.id`. What the status tile says (`ReelPageModel.status`) comes from the player's report. What the Router
+  sends within a buffer is NOT in time order: the wire and the recorder go by the stamps (`stampedBefore`). An engine
+  reset does not take the output from a reel.
   Proofs: `ReelLoopTests`, `ReelLoopContentTests`, `ReelLooperTests`, `ReelLoopHostTests` (through a real Kernel).
 - **Undo/redo** (audit in `Docs/pending-tasks.md` "UNDO / REDO ADVERSARIAL AUDIT"): every recording
   funnel in `FourfoldRootView` compares before it records (a tripwire in `UndoAuditTests` checks);

@@ -283,6 +283,18 @@ final class ReelLoopHostTests: XCTestCase {
         XCTAssertGreaterThan(checked, 10_000)
     }
 
+    func testPadsOfAnEngineOnItsOwnClockComeBackWhenTheReelCloses() {                       // audio 11: KEEP PLAYING, with the host stopped
+        let h = host { s in
+            var l = s.euclideousLinesResolved
+            for i in l.indices { l[i].enabled = i == 0 }
+            l[0].pulses = 1; l[0].steps = 4; l[0].rate = .r1_1; l[0].riffOn = true; l[0].notesOn = false; l[0].riffGateMode = .rel; l[0].riffGateShortPct = 100; l[0].riffGateLongPct = 100       // one hit every four bars, ringing until the next
+            s.euclideousLines = l
+        }
+        let reel = Reel(h); play(h, to: 20); h.kernel.setFreeRunEnabled(true); stop(h); func render(_ beats: Double) { for _ in 0..<Int(beats * 24_000 / 512) { h.render(512) } }
+        render(1); XCTAssertTrue(h.kernel.diag.effectivePlaying); let pads = byStamp(h).down; XCTAssertFalse(pads.isEmpty, "its clock starts at beat 0: the pad is struck"); reel.open(); render(8); XCTAssertEqual(byStamp(h).down, [], "the reel has the outputs, and the host is stopped")
+        reel.close(); h.render(512); XCTAssertEqual(byStamp(h).down, pads, "live is back, and what it holds"); h.kernel.setFreeRunEnabled(false); h.render(512); h.render(512); XCTAssertEqual(byStamp(h).down, [])
+    }
+
     func testAllNotesOffReachesTheHostWhileAReelIsOpen() {                                  // STOP pressed again in the app, or the settings' button: it went to the live engine, which nobody hears
         let h = host(), reel = Reel(h); play(h, to: 60); reel.poll(); play(h, to: 72, reel: reel)
         for stopped in [false, true] {

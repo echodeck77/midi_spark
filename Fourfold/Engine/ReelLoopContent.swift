@@ -158,14 +158,16 @@ extension SessionTape {
                 let w = e.wire
                 items.append(Item(tick: Int(e.tick), rank: 2, order: scan.order, ev: ReelLooper.Ev(beat: beat(Int(e.tick)), cable: UInt8(e.cable), b0: w.status, b1: w.d1, b2: w.d2)))
             }
-            scan.closeAll(at: min(b, max(a, b == last && isOver(at: last) ? scan.seen : endTick())))
-            for n in scan.built where n.off > n.on && n.off > a {
+            scan.closeAll(at: min(b, b == last && isOver(at: last) ? scan.seen : endTick()))
+            for n in scan.built where n.off > n.on && n.off >= a {
                 if n.on >= a { voices.insert(n.key >> 7); items.append(Item(tick: n.on, rank: 2, order: n.order, ev: on(n, at: n.on, for: min(n.off, b) - n.on))) }
                 off(n.key, at: min(n.off, b))
             }
             for s in scan.strays where s.tick >= a { off(s.key, at: s.tick) }
             guard page >= a, page < b else { return }
-            for n in scan.built where n.on < page && n.on >= page - ReelLoopRules.lookBackTicks && n.off > n.on && !scan.built.contains(where: { $0.key == n.key && $0.on > n.on && $0.on < page }) {      // a held note with more than a 1/16 left of it, no further back than a loop looks; and the window's own first downbeat if that was sent early (whole, moved onto the line). Of each key the last one struck
+            var last: [Int: Int] = [:]                                                      // where each key was last struck before the window
+            for n in scan.built where n.on < page { last[n.key] = max(last[n.key] ?? .min, n.on) }
+            for n in scan.built where n.on == last[n.key] && n.on < page && n.on >= page - ReelLoopRules.lookBackTicks && n.off > n.on {      // a held note with more than a 1/16 left of it, no further back than a loop looks; and the window's own first downbeat if that was sent early (whole, moved onto the line)
                 let whole = n.early && page - n.on <= ReelLoopRules.earlyTicks && !scan.cutOff(n, before: page)
                 guard whole || n.off - page > ReelLoopRules.heldTicks else { continue }
                 let left = whole ? min(n.off - n.on, scan.built.filter { $0.key == n.key && $0.on >= page }.map { $0.on - page }.min() ?? .max) : min(n.off, b) - page

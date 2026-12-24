@@ -230,6 +230,20 @@ final class ReelLoopContentTests: XCTestCase {
         tape([.segment(tick: 0, starting: true, opensSession: true)] + a + [.segment(tick: UInt32(end), starting: false), .segment(tick: UInt32(start), starting: true, opensSession: true)] + b)
     }
 
+    /// A page turn reads about as much as a loop of 64 bars does, so it costs about as much. (Review 2026-12-24: every held note was compared with every other one, 0.3 s of a dense session, and the page stood still for that.) Timed against each other, so a
+    /// busy Mac slows both.
+    func testAPageTurnCostsNoMoreThanReadingItsStretch() {
+        let t = SessionTape(chunkEvents: 8192, poolSize: 64), step = 120
+        for tick in stride(from: 0, to: 400 * 960, by: step) {
+            for key in stride(from: 40, to: 56, by: 4) { for o in 0..<4 { note(tick, nil, UInt8(key), o: o).forEach { t.writer.append($0) } } }
+            for key in stride(from: 40, to: 56, by: 4) { for o in 0..<4 { note(tick + step - 20, nil, UInt8(key), o: o, vel: 0).forEach { t.writer.append($0) } } }
+            if tick % 38_400 == 0 { _ = t.endTick() }
+        }
+        func best(_ f: () -> Int) -> Double { (0..<5).map { _ in let a = Date(); XCTAssertGreaterThan(f(), 60_000); return Date().timeIntervalSince(a) }.min()! }
+        let turn = best { t.followContent(first: 0, last: 400 * 960, page: 200 * 960, reach: 160 * 960).stream.count }, loop = best { t.loopContent(from: 128 * 960, to: 384 * 960).events.count }
+        XCTAssertLessThan(turn, 6 * loop, "a page turn took \(Int(turn * 1000)) ms, a loop of 64 bars \(Int(loop * 1000)) ms")
+    }
+
     // MARK: §5 the files
 
     private func decoded(_ d: Data) -> (notes: [MidiFile.NoteEvent], loopBeats: Double) { MidiFile.decode(d)! }
@@ -311,10 +325,13 @@ final class ReelLoopContentTests: XCTestCase {
             for _ in 0..<6 {
                 let page = Int.random(in: 0..<bars, using: &rng) * bar, reach = [1, 2, 9, 32, 64].randomElement(using: &rng)! * bar, all = bars * bar
                 let f = t.followContent(first: first * bar, last: first * bar + all, page: first * bar + page, reach: reach), a = page - ReelLoopRules.leadTicks, b = page + reach
-                func read(_ e: ReelLooper.Ev) -> Bool { let x = Int((e.beat * 960).rounded()); return b - a >= all || (-1...1).contains { x + $0 * all >= a && x + $0 * all < b && (x + $0 * all > a || a < 0) } }
+                func read(_ e: ReelLooper.Ev) -> Bool {
+                    let x = Int((e.beat * 960).rounded())
+                    return b - a >= all || (x == all ? a < 0 || b >= all : (-1...1).contains { x + $0 * all >= a && x + $0 * all < b })      // (what ends ON the session's end is read with that end, not with its beginning)
+                }
                 let end = t.endTick() - first * bar                         // (what is still down where the tape ends is let go there; from further back than was read, by the seam that follows)
-                func counts(_ e: ReelLooper.Ev) -> Bool { read(e) && !(e.b0 & 0xF0 == 0x80 && Int((e.beat * 960).rounded()) == end) }
-                let want = whole.filter { counts($0) && !($0.beat == 0 && $0.b0 & 0xF0 == 0xB0 && first > 0) }.map(text), known = Set(want), struck = Set(want.filter { $0.contains(" 9") })
+                func counts(_ e: ReelLooper.Ev) -> Bool { read(e) && !(e.b0 & 0xF0 == 0x80 && Int((e.beat * 960).rounded()) == end) && !(e.beat == 0 && e.b0 & 0xF0 == 0xB0 && first > 0) }      // (nor where the controllers stand as it starts: a loop has that among its events, FOLLOW apart)
+                let want = whole.filter(counts).map(text), known = Set(want), struck = Set(want.filter { $0.contains(" 9") })
                 // (a note-off on the very tick its key is struck, that no note in the session has: in case one from further back than was read is still down. `ReelWire` drops it if not)
                 let got = f.stream.filter(counts).filter { e in var on = e; on.b0 |= 0x10; on.b2 = 90; return known.contains(text(e)) || e.b0 & 0xF0 != 0x80 || !struck.contains(text(on)) }.map(text)
                 if got != want { XCTFail("seed \(seed): \(bars) bars from \(first), the window at \(page / bar), \(reach / bar) read: \(differs(got, want))"); return }
