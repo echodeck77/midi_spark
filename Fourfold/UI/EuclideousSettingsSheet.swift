@@ -516,6 +516,11 @@ struct EuclideousSettingsSheet: View {
             .accessibilityLabel("A U icon probe")
             #endif
             #if DEBUG
+            // FOURFOLD CONTROLLER (2026-12-24) §2.7: dev-only — the process this plug-in runs in, and the Fourfolds in it that a Controller beside them finds. (The standalone app: 0, its one Fourfold joins no list.)
+            block(name: "CONTROLLER", description: "The process this Fourfold runs in, and the Fourfolds a Controller in the same host can find.") { FourfoldInstanceReadout() }
+                .accessibilityElement(children: .contain)
+            #endif
+            #if DEBUG
             // MIX ROWS (2026-11-03): dev-only MIX STRIP — FIT spreads each lane's steps across its rhythm strip; ALIGNED puts every lane on one 16-column grid so steps line up down the panel (a lane over 16 steps falls back to FIT).
             // A rig setting kept in UserDefaults like the PULSE level: not in a session or a preset, no undo. Release builds always FIT.
             if euclideousMixTabVisible {      // the two act on the MIX panel only, so they come and go with its tab

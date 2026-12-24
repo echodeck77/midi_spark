@@ -1527,3 +1527,13 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - BEND and DEPTH in an open part print as the built cells do (key above value at 26 pt), not on one line as the ferry asks: check they read.
 - A long SPREAD (2, 3, 4) on a busy drum: only that drum's own next hit cuts the roll, at any buffer size in AUM.
 - In a DRUM session saved before this build with an output's ratchet on: the bottom-right RATCH tab is there, works, and stays after the last one is turned off until another session is loaded.
+### FOURFOLD CONTROLLER (2026-12-24; branch `feature/controller`, not on main; dev build)
+Step 2's check, in AUM (ferry §6). Nothing after step 2 is built before it has passed:
+- Fourfold Controller is in AUM's MIDI plug-in list. Fourfold is still there and opens its saved sessions.
+- Two Fourfolds and a Controller loaded: PROCESS reads the same in all three (the Controller's window; in Fourfold, settings, CLOCK, CONTROLLER) and INSTANCES reads 2.
+- A third makes it 3; taking it away makes it 2 (within a second or two).
+- Save, force-quit AUM, open the session again: still 2, with neither Fourfold's window opened.
+- The Controller's CONTROL output shows in AUM's routing.
+- A second host open with a Fourfold in it: that one isn't counted.
+- What AUM calls an instance: the readout shows it between quotation marks, or a dash.
+Later steps (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes · a host other than AUM lists and loads the Controller.

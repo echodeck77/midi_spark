@@ -6,9 +6,10 @@
 #                                                 #   CONFIG=Release sh Scripts/fourfold-harness/run.sh --alloc     (Debug is the default; Release is what ships, and Debug allocates more — run both)
 #   sh Scripts/fourfold-harness/run.sh --seq      # SEQ ferry 1: the scene sequence on the real audio unit with no page (PASS / FAIL lines). SEQ is in no build since 2026-12-24 (OUT GRID §6.4): this run alone compiles it back in
 #   sh Scripts/fourfold-harness/run.sh --restore  # SOUND FOLLOWS THE DOCUMENT: a host session restore, host presets, a reset, host parameter writes, both solo words and a locked lane on the real audio unit with NO page (PASS / FAIL lines)
+#   sh Scripts/fourfold-harness/run.sh --instances # FOURFOLD CONTROLLER: which instances are on the list, their saved IDs, old sessions opened and saved again, and the Controller's silent unit (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --golden   # the sound oracle: default doc + every factory preset, 32 bars each, a hash of every MIDI byte (diff against golden.txt after an engine change)
 #   sh Scripts/fourfold-harness/run.sh --golden --octaves-keep   # the same with MIDI IN OCTAVES forced to KEEP (the pre-2026-11-01 sound): diff against golden-keep.txt — the proof that KEEP is byte-for-byte what the engine always did
-# The harness compiles Fourfold/Engine + Fourfold/UI + Fourfold/Shared — the same folders the real targets do. Output: build/fourfold-harness/ (gitignored).
+# The harness compiles Fourfold/Engine + Fourfold/UI + Fourfold/Shared + Fourfold/Controller — the folders the extension does, but for its view controller. Output: build/fourfold-harness/ (gitignored).
 set -e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -43,6 +44,7 @@ targets:
       - path: {root}/Fourfold/Engine
       - path: {root}/Fourfold/UI
       - path: {root}/Fourfold/Shared
+      - path: {root}/Fourfold/Controller
       - path: {root}/Scripts/fourfold-harness/Harness
     dependencies:
       - package: Atomics
@@ -99,6 +101,13 @@ if [ "$1" = "--seq" ]; then
   grep -a "Fatal error" "$OUT/console.log" || true
   grep -a "^SEQ" "$OUT/console.log" | tee "$OUT/seq.txt"
   grep -aq "^SEQ CHECKS: PASS" "$OUT/seq.txt" && exit 0 || { echo "SEQ CHECKS: FAIL (or did not finish)"; exit 1; }
+fi
+if [ "$1" = "--instances" ]; then
+  # FOURFOLD CONTROLLER (2026-12-24): the list of live instances, the ID a host saves beside the session, and the Controller's silent unit, on the REAL audio units (Harness/InstanceChecks.swift)
+  for i in $(seq 1 300); do grep -aqE "^INSTANCE CHECKS|Fatal error" "$OUT/console.log" && break; sleep 1; done
+  grep -a "Fatal error" "$OUT/console.log" || true
+  grep -a "^INSTANCE" "$OUT/console.log" | tee "$OUT/instances.txt"
+  grep -aq "^INSTANCE CHECKS: PASS" "$OUT/instances.txt" && exit 0 || { echo "INSTANCE CHECKS: FAIL (or did not finish)"; exit 1; }
 fi
 if [ "$1" = "--restore" ]; then
   # SOUND FOLLOWS THE DOCUMENT (2026-12-19): what the REAL audio unit sounds when the document arrives with no page to compose it (Harness/RestoreChecks.swift)

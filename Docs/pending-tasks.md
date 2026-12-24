@@ -6,6 +6,15 @@ AND add its commit line to CLAUDE.md status. Terse by design — detail lives in
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
 
+## ★ FOURFOLD CONTROLLER (2026-12-24; branch `feature/controller`, pushed, **not merged and not shipped**; ferry `Docs/ferry-controller.md`; findings `Docs/controller-findings.md`; log of the same day)
+- [x] Steps 1 and 2: the findings; the second plug-in, the list of instances, the dev readout.
+- [ ] **STOP: Paul's check in AUM** (the device-debt list). Nothing further is built before he says it passed.
+- [ ] CONFIRM (Paul): the subtype `Frfc`. It can never change once a build with it is released.
+- [ ] DECIDE (Paul), before step 4: SCENES punch, lane chips and lane loads, which the ferry builds on, exist in no branch (`Docs/ferry-scenes-punch-plan.md`). The Controller's grids with SCENES as it is, or punch first?
+- [ ] Before step 4 (ask again, it is large): capture and the undo history live in Fourfold's page and must move into the audio unit, or they do nothing with the window closed. 3 to 4 hours.
+- [ ] Step 4: an instance whose window was closed in lock or random mode (dev builds) refuses taps for good; and lanes that no page has opened lack their restart chains, so a slot captured then can read "edited" for ever (findings (c)).
+- [ ] DECIDE (Paul), before any merge: the plug-in list is in every build, so on main the Controller would be in the next release too, whatever state it is in.
+
 ## ★ PAGE HEIGHT (2026-12-24; **on main since that evening, on Paul's word; not shipped**; ferry `Docs/ferry-page-height.md`; log of the same day)
 - [ ] DECIDE (Paul): 1.1.0 (18), in submission, has the fault. Let it go out so, or cut a build with the fix? It would have to be moved onto `release/1.1.0-18`, which has no OUT tab.
 - [ ] Device checks: five lines in the device-debt list. Why the page STAYED squashed on the iPad after the keyboard had gone was not reproduced in the simulator; the fix does not depend on the reason, but only AUM can show it holds.

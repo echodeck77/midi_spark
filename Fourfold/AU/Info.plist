@@ -46,6 +46,26 @@
 					<key>version</key>
 					<integer>65536</integer>
 				</dict>
+				<dict>
+					<key>description</key>
+					<string>Plays the scenes of the Fourfolds beside it</string>
+					<key>manufacturer</key>
+					<string>PBrt</string>
+					<key>name</key>
+					<string>Paul Barrett: Fourfold Controller</string>
+					<key>sandboxSafe</key>
+					<true/>
+					<key>subtype</key>
+					<string>Frfc</string>
+					<key>tags</key>
+					<array>
+						<string>MIDI</string>
+					</array>
+					<key>type</key>
+					<string>aumi</string>
+					<key>version</key>
+					<integer>65536</integer>
+				</dict>
 			</array>
 		</dict>
 		<key>NSExtensionPointIdentifier</key>

@@ -28,7 +28,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private let paramDefs = FourfoldAudioUnit.sharedParamDefs
     private let paramByAddress = FourfoldAudioUnit.sharedParamByAddress
     private var pushingToTree = false   // main thread only: set while syncParameterTreeToDocument writes param.value
-    private var document: PluginState { didSet { hostSaveChanged() } }   // HOST SAVE RACE: every change refreshes the host's locked copy. A fresh instance loads the EMPTY "INIT" (the ARC is a named preset); built ONCE in init (Paul 2026-09-11 startup perf — was makeInit'd twice)
+    private var document: PluginState { didSet { hostSaveChanged(); instanceModeMayHaveChanged() } }   // HOST SAVE RACE: every change refreshes the host's locked copy. A fresh instance loads the EMPTY "INIT" (the ARC is a named preset); built ONCE in init (Paul 2026-09-11 startup perf — was makeInit'd twice)
     private let store: SnapshotStore
     private var rebuildPending = false
     /// RESTART UNITS (2026-11-04): the host's bar length the restart schedule is simulated with (the page's slow poll hands it over; a change republishes). 4 until the host's meter is known.
@@ -1647,6 +1647,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             // KEEP UNREADABLE STATE: after a load that could not be read, an untouched document saves the ORIGINAL bytes back — the session is not replaced by the empty one.
             if let kept = saved.hold?.bytes(savingOver: doc) { state[Self.stateKey] = kept }
             else if let data = try? JSONEncoder().encode(doc) { state[Self.stateKey] = data }
+            if let id = instanceIDNow.get() { state[Self.instanceKey] = id }      // FOURFOLD CONTROLLER §2.3: beside the session, never in it
             return state
         }
         set {
@@ -1665,6 +1666,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             // the AU "appeared" in the host but crashed on create (Logic's "won't instantiate"; the AUM crash report). Decode
             // off-main (cheap, no shared state), then apply on main. Async (not sync) — a value provider/ writer must never
             // block on main (the 2026-10-11 deadlock). On an in-process host already on main, run inline.
+            takeInstanceID(from: newValue)      // FOURFOLD CONTROLLER §2.3: before the session is looked at, so that one this build cannot read still brings it
             guard let data = newValue?[Self.stateKey] as? Data else { return }
             guard var doc = try? JSONDecoder().decode(PluginState.self, from: data) else {
                 // KEEP UNREADABLE STATE (2026-12-13): a session this build cannot read (a newer build's, or damaged) is kept, not dropped — see UnreadableState.swift.
@@ -1697,6 +1699,55 @@ public class FourfoldAudioUnit: AUAudioUnit {
         }
     }
 
+    // MARK: - FOURFOLD CONTROLLER (ferry 2026-12-24) §2: this instance on the list a Controller reads (`FourfoldInstances.swift`)
+    /// Switched on by the extension as it makes the unit (`AudioUnitViewController`), never by the standalone app. An instance that does not join has no ID, and what is saved of it is what it always was.
+    var joinsInstances = false
+    private static let instanceKey = "com.paulbarrett.fourfold.instance"
+    private let instanceIDNow = FourfoldLocked<String?>(nil)      // the host reads it on its own thread, as it saves
+    // Main thread from here on.
+    private var sessionGiven = false                              // a host has given it a session before: only the first can bring an ID
+    private var instanceDrum = false
+    /// Whether its host has it prepared for playing: one that is only looked at never gets that far. A thing apart from the unit, because Apple's `-[AUAudioUnit dealloc]` calls `deallocateRenderResources`, and a unit on its way out cannot be
+    /// referred to weakly any more: that stops the process, and with it every instance the host has (found by `run.sh --instances`).
+    private final class Membership {
+        weak var unit: FourfoldAudioUnit?
+        var prepared = false
+        /// A host stops and starts a unit for a new sample rate too: gone is one that stays stopped.
+        func stopped() {
+            prepared = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in if !prepared, let u = unit { FourfoldInstanceList.shared.leave(u) } }
+        }
+    }
+    private let membership = Membership()
+
+    private func takeInstanceID(from state: [String: Any]?) {
+        let saved = FourfoldInstanceID.valid(state?[Self.instanceKey])
+        guard joinsInstances, saved != nil || state?[Self.stateKey] != nil else { return }
+        onMain { [weak self] in
+            guard let self else { return }
+            let own = self.instanceID, list = FourfoldInstanceList.shared
+            self.instanceID = FourfoldInstanceID.after(own: own, saved: saved, first: !self.sessionGiven) { list.inUse($0, otherThan: self) }
+            self.sessionGiven = true
+            if self.instanceID != own { list.changed(self) }
+        }
+    }
+    private func instancePrepared() {
+        membership.unit = self; membership.prepared = true; instanceDrum = isDrumSession
+        FourfoldInstanceList.shared.join(self)
+    }
+    private func instanceModeMayHaveChanged() {
+        guard joinsInstances, membership.prepared, isDrumSession != instanceDrum else { return }
+        instanceDrum.toggle(); FourfoldInstanceList.shared.changed(self)
+    }
+    public override var contextName: String? {
+        didSet { if joinsInstances, contextName != oldValue { onMain { [weak self] in if let self { FourfoldInstanceList.shared.changed(self) } } } }
+    }
+    deinit { if joinsInstances { DispatchQueue.main.async { FourfoldInstanceList.shared.sweep() } } }
+    #if DEBUG
+    @available(iOS 16.0, *)
+    public override func messageChannel(for channelName: String) -> AUMessageChannel { channelName == Self.fourfoldReadoutChannel ? FourfoldReadoutChannel() : super.messageChannel(for: channelName) }
+    #endif
+
     // MARK: - Render plumbing
     public override func allocateRenderResources() throws {
         try super.allocateRenderResources()
@@ -1708,6 +1759,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         kernel.reset()
         attachSpillTapeIfNeeded()
         startTapeDrain()
+        if joinsInstances { onMain { [weak self] in self?.instancePrepared() } }
     }
 
     /// REEL PHASE 1b: the session tape's main-thread half — take back the chunks the render thread filled and top the pool up. Twice a second is far inside the pool's headroom (8 chunks ≈ 65 k records ≈ 100 s of the densest music measured).
@@ -1738,6 +1790,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         kernel.musicalContext = nil
         kernel.transportState = nil
         super.deallocateRenderResources()
+        if joinsInstances { let m = membership; onMain { m.stopped() } }      // (never `self` in here: see `Membership`)
     }
 
     public override func reset() {
@@ -1756,4 +1809,10 @@ public class FourfoldAudioUnit: AUAudioUnit {
             return noErr
         }
     }
+}
+
+extension FourfoldAudioUnit: FourfoldInstance {
+    var instanceID: String? { get { instanceIDNow.get() } set { instanceIDNow.set(newValue) } }
+    var hostName: String? { contextName }
+    var isDrumSession: Bool { euclideousSessionIsDrum(document.euclideousLinesResolved) }      // main thread, like everything that reads the document
 }

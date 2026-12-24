@@ -128,7 +128,7 @@ final class LightModeTests: XCTestCase {
         let stray = ["Color.white", "Color.black", ".white.opacity(", ".black.opacity(", "Color.primary", "Color.secondary", "(.primary)", "(.secondary)", "foregroundColor(.white)", "foregroundColor(.black)"]
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         var found: [String] = []
-        for sub in ["UI", "Shared"] {
+        for sub in ["UI", "Shared", "Controller"] {
             for name in try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(sub).path) where name.hasSuffix(".swift") && !exempt.contains(name) {
                 let text = try String(contentsOf: root.appendingPathComponent(sub).appendingPathComponent(name), encoding: .utf8)
                 for (n, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
