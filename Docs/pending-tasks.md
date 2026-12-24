@@ -17,6 +17,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [x] (Paul, 2026-12-24, after trying it) Cells that stand still, bars that match the sound, an answer under the finger. Log of the same day; what it replaced in the ferry is at the end of the findings.
 - [x] (Paul, 2026-12-24) No MIX tab in either mode, no ALT tab in DRUM: every build now, as release builds since 2026-12-09.
 - [x] (Paul, 2026-12-24: "Merge to main, please") On main.
+- [ ] (Found landing PAGE HEIGHT, the same without it) `FourfoldOutGridUITests.testCompactShowsOutInMutesPlace` fails on the iPad (A16) simulator, iPadOS 26.5: it finds a label DRUM lower than 100 pt, which it takes for the panel's old tab. It passed on the iPad Air 11 (M2), 17.5. Not looked into: the test's measure, or a tab left in COMPACT?
 - [ ] Before the build that ships it, a small adversarial review: OUT's live state (the page hidden or reopened, another session, scenes landing, undo), the pad under several fingers, and what the hidden tabs leave behind in saved
   sessions. My own check found two faults the green suite had missed (log of the same day). Offered; not yet answered.
 - [x] (2026-12-24, evening) The UI tests that had waited for the simulators have run and pass (log of the same day). One is stale, as on main: `FourfoldScreenshotTests.testTheCCTrace` asks for "Emitter A", which the CC tab hasn't had since 2026-11-13.
@@ -55,8 +56,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 
 ### REEL PAGE (ferry `Docs/ferry-reel-page.md`, 2026-12-24; on main the same day; findings `Docs/reel-page-findings.md`)
 - [x] Landed 2026-12-24 on Paul's word. (`feature/out-grid` followed the same evening; the two clashed where expected, the status log and `Scripts/fourfold-harness/run.sh`, and both sides are kept.)
-- [ ] (Found landing OUT GRID; the reel's own, the same with RATCH in OUT's place) On iPadOS 17.5 the top of a keep's button belongs to output D's export toggle above it (measured with D silent, so its row thin): taps 0.25 to 12 pt below the button's upper edge switched D's export and left the loop alone, from 22 pt down they
-  loaded the keep. The toggle's frame ends 2 pt above the button, so it takes touches well outside itself there. `FourfoldTapTests.testTheReelsLoopIsPickedResizedNudgedScrubbedAndExported` taps that edge and fails on the iPad Air 11 (M2) simulator; it passes on the iPad (A16) one (the reel's log).
+- [x] (FIXED 2026-12-24, landing PAGE HEIGHT) On iPadOS 17.5 the top 12 pt of a kept section's button switched output D's export. The row of kept sections scrolls only when they do not fit now (`reelKeepsFit`); with more than fit (8 in portrait, 12 in landscape on an 11-inch) it is still so there.
 - [ ] DECIDE (Paul): the count is on the status tile only, as the ferry asks. If it is too small to play by, the big number over the rolls can come back beside it.
 - [ ] DECIDE (Paul): in the standalone app a session begun since the window was left opens at its own start, not at the old window. Right?
 - [ ] (choice made) Dragging the strip keeps to whole loops on the first loop's grid (Paul, 2026-12-23); a tap centres the window on whole bars, as the ferry says.
@@ -125,7 +125,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] Optional: `laneCometRow` keeps a 134 KB Debug frame (the deepest chain now) — wrap its heaviest builders if a new strip feature adds to it.
 
 ## ★ STALE TAP TESTS 2026-12-14
-- [ ] 24 of the 52 `FourfoldTapTests` fail on main (a4992f7e, iOS 26.5 iPad Air 11 M4) — the SAME 24 with and without the STACK GROWTH fix, so
+- [ ] (2026-12-24: 22 of 54 on `c06ea1ab`, iPad (A16), iPadOS 26.5, and the same 22 with PAGE HEIGHT.) 24 of the 52 `FourfoldTapTests` fail on main (a4992f7e, iOS 26.5 iPad Air 11 M4) — the SAME 24 with and without the STACK GROWTH fix, so
   stale, not regressions: their labels predate later redesigns ("More steps, now 8", "the NOTES tab's layer switch", "emitter A's token", the
   HITS fader / OFFSET slider of EUCLID v1, …). Update or retire each (read it by name first): `testALaneSoloAndThePartSolosOnMixAreOneThing`, `testAnEditSurvivesAForceQuitAndRelaunch`, `testAStackGridCellAndTheNotesKeyAreOneSelection`, `testATapOnAStepOfTheCardStripTogglesItsHit`, `testATapOnAStepOfTheMixStripTogglesItsHit`, `testDraggingOffsetMovesThePattern`, `testDraggingTheHitsFaderChangesTheHitCount`, `testEveryCCSliderReachesItsWholeRange`, `testEveryLaneTabOpensItsOwnContent`, `testPlayAndStopFlipTheButtonAndTheBarReadout`, `testPolyGridTapsAddAndRemoveAndADragStretchesANote`, `testSoloLatchesAndReleases`, `testStepsUndoAndRedoGoThroughTheEngineAndBack`, `testTappingAFromChipMakesTheLaneFollowAndShowTheSourcesSteps`, `testTheCanonRowStepsDelayAndTheSharedUnit`, `testTheCCNumberSlidesAndTheTabReopensOnItsRows`, `testTheHarmonyButtonTogglesThePageAndHoldLatchSelect`, `testTheInputsTabSwitchesSourcesMidiModeAndTheGridPicker`, `testTheMixPanelsSlidersDragRelativeAndOctBoxesUndoAsOneStepAndDoubleTapToDefault`, `testThePresetBrowserLoadsAPreset`, `testTheRatchTabTogglesAnEmitterDragsAValueResetsItAndUndoes`, `testTheRestartEditorFreePillUnitChipsSourcesAndLinks`, `testTheRiffGridsLabelColumnFollowsThePickedLanesRiffOctave`, `testTheSwingPopoverMovesTheSwing`.
 

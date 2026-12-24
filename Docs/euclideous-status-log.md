@@ -15326,3 +15326,16 @@ Paul, with a screenshot from AUM: "Sometimes the page loads looking wrong." The 
 - No existing test was changed. `FourfoldTapTests` on this branch: 23 of its tests fail on the 11-inch simulator; five of them, run on `0e0c891b` unchanged, fail with the same messages (the POOL opening view and the hidden tabs; already owed in the OUT GRID list above). Not this ferry's.
 
 **Not proven.** Anything in AUM: the extension was not run inside a host, only its embedding inside the app. Why the squash outlasted the keyboard on the iPad. Five lines in the device-debt list.
+
+## 2026-12-24 — PAGE HEIGHT is on main too, with two repairs to the reel page (**not shipped**: no version change and no build)
+
+Paul: "Bring the out tab too. I want everything in main." OUT GRID was there already (`c06ea1ab`, its own session landed it).
+- **Page height** was built on OUT GRID as it was before that moved: `7873a5c7` is `db00e114` on main and `25164503` is `48e7d6fb`. Only records clashed, both sides kept. The branch's session had finished and left the landing to this one.
+- **The reel page has the page's one size.** It covers the main page and took its size from the same reader, which no longer counts a keyboard; but where iOS goes on believing in one that has gone, only the main page had UIKit's figure as a ceiling. Now both have it (`fourfoldOverlaySize`).
+- **A kept section's button is its own on iPadOS 17.** The session that landed OUT GRID found that taps on the top 12 pt of it switched output D's export, 2 pt above it. The buttons sit in a row that scrolls, and iPadOS 17 gives touches near a scroll view's edge to the button next door. The row scrolls now only when they do not fit
+  (`reelKeepsFit`: an 11-inch has room for 8 in portrait and 12 in landscape); with more than that the fault is still there on iPadOS 17. `testTheReelsLoopIsPickedResizedNudgedScrubbedAndExported`, which failed on 17.5, passes there.
+
+**Proven,** on `a8b6a140` (only records came after it). Full suite 3,792 passed, 0 failed, 5 skipped (the same five). `page-height.sh 60`: 68 fixed and 60 random sequences of resizing, rotating, hiding and the keyboard, 460 checks, 0 failed. The Release app builds for iPad.
+iPad (A16) simulator, iPadOS 26.5: page height's four UI tests, the reel's five, both reel audits, the reel's pictures, the stack budget and eight of OUT's ten; of the other two one only takes pictures (skipped) and `testCompactShowsOutInMutesPlace` fails, on `c06ea1ab` without page height too. All of `FourfoldTapTests`, on both: the same 22 of 54 fail
+(they look for controls the page no longer opens on; known). iPadOS 17.5: three of the reel's, the one above among them; a fourth died in Apple's test tool (`runtime_issue_os_log_fault_callback`, no Fourfold code on the stack). Golden and `--alloc` were not repeated: nothing the engine plays from has changed since `81a6c493`.
+**Not proven.** Page height in AUM (its five lines in the device-debt list), above all that the page never stays squashed after a session is loaded.
