@@ -13,6 +13,9 @@ mining them accurately would mean re-reading the whole archived log). Starting f
 > three ferries that built them were removed from the tail of this file; the open checks for what replaced them are the
 > "Nine ports" lines at the end.
 
+> **OUT GRID (2026-12-24, branch `feature/out-grid`):** the MUTE, SEQ and DRUM-grid tabs are hidden in every build. Any older line below about them is void while they are (SCENES' own lines stand). The open checks for
+> what replaced MUTE are the "OUT tab" lines at the end.
+
 
 ## The rule going forward
 
@@ -1489,3 +1492,11 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - On a real keyboard, HOLD on, playing: hold a three-note chord and lift your hand normally, ten times. All three notes keep playing every time. Lift one finger well before the others: that note stops.
 - Play chords legato, one running into the next, then let go: only the last chord is held. The same from a host clip.
 - The same in the standalone app with a USB or Bluetooth keyboard (its notes are dated to the audio buffer, not to the moment).
+
+### OUT tab (2026-12-24; branch `feature/out-grid`, not on main)
+- 38-wide buttons are easy to hit while playing, and a stray tap is rare.
+- The light reads as the note being heard, without distracting from the lanes.
+- Four busy outputs drop no frames.
+- Everything reads in light mode.
+- With VoiceOver on, an output with painted cells offers "Clear painted mutes" in the rotor's actions (load FILL BREAK STUTTER: output B), and one without them doesn't.
+- In AUM, automate a parameter (Lane 1 Riff Velocity, say) with the OUT tab open: the labels stay while it moves.

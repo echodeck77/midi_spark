@@ -213,6 +213,22 @@ final class OutGridTests: XCTestCase {
         // an ALT note to an output that is muted never left, so it is no light; A's label is A's own
         XCTAssertNotNil(r.live.model.labels[0]); XCTAssertNotEqual(r.live.model.labels[0]?.onBeat, r.live.model.labels[3]?.onBeat)
     }
+    /// §3.5 — an output's token wears the lane of the latest note leaving there, however short, and goes back to one still held. What a mute held back lights nothing, and a new note never blinks the token out.
+    func testATokenFollowsTheLatestNoteLeavingItsOutput() {
+        var m = OutGridModel(); let feed = OutGridFeed(beat: 0, at: 100, tempo: 120)      // a beat is half a second
+        func strike(_ beat: Double, _ length: Float, part: UInt8, outs: UInt8, muted: UInt8 = 0) {
+            m.ingest([NoteRollRecord(onBeat: beat, length: length, pitch: 60 + part, velocity: 100, part: part, flags: outs, rank: 1, mutedOuts: muted)], feed: feed, now: 100 + beat / 2, gap: 0.03)
+        }
+        strike(0, 8, part: 0, outs: 0b0001)                         // lane 1 holds A for four seconds
+        strike(1, 0.04, part: 4, outs: 0b0011)                      // lane 3: 20 ms on A and B
+        strike(1.2, 1, part: 7, outs: 0b0100, muted: 0b0001)        // lane 4 leaves on C; A held it back
+        XCTAssertEqual(m.token(output: 0, at: 100.3).lane, 0); XCTAssertEqual(m.token(output: 0, at: 100.3).light, m.light(part: 0, output: 0, at: 100.3), "on the buttons' own light")
+        XCTAssertEqual(m.token(output: 0, at: 100.51).lane, 2, "the latest, from its first moment"); XCTAssertGreaterThanOrEqual(m.token(output: 0, at: 100.51).light, OutLight.settled, "…and no blink")
+        XCTAssertEqual(m.token(output: 1, at: 100.51).lane, 2); XCTAssertEqual(m.token(output: 1, at: 100.51).light, 0.2, accuracy: 1e-9, "alone on B: 10 ms into a 50 ms rise")
+        XCTAssertEqual(m.token(output: 0, at: 100.7).lane, 2, "still fading, and lane 4's note never left here"); XCTAssertEqual(m.token(output: 2, at: 100.7).lane, 3)
+        XCTAssertEqual(m.token(output: 0, at: 100.75).lane, 0, "gone: the held note has the token back"); XCTAssertEqual(m.token(output: 1, at: 100.75).lane, -1)
+        for o in 0..<4 { let t = m.token(output: o, at: 104.23); XCTAssertEqual(t.lane, -1); XCTAssertEqual(t.light, 0) }
+    }
     /// Every pinned document of test 1: what the grid shows as sent is exactly what each output's cable carried, at every buffer size.
     func testTheGridShowsExactlyWhatEveryOutputSent() {
         for frames in [64, 256, 1024] {
@@ -476,6 +492,19 @@ final class OutGridTests: XCTestCase {
     private func seqJSON(_ d: Data) throws -> [String: String] {
         let all = try XCTUnwrap(JSONSerialization.jsonObject(with: d) as? [String: Any]).filter { $0.key.hasPrefix("fourfoldSeq") }
         return try all.mapValues { String(decoding: try JSONSerialization.data(withJSONObject: [$0], options: .sortedKeys), as: UTF8.self) }
+    }
+
+    // MARK: §8 — VoiceOver's words, and which tiles offer to clear (that the page says them is `FourfoldOutGridUITests`)
+
+    func testWhatVoiceOverSays() {
+        typealias AX = OutGridAX
+        XCTAssertEqual([AX.button(lane: 1, second: false, drum: false, output: 1), AX.button(lane: 1, second: true, drum: false, output: 1), AX.button(lane: 3, second: false, drum: true, output: 3), AX.button(lane: 0, second: true, drum: true, output: 0)],
+                       ["Lane 2 riff to output B", "Lane 2 stack to output B", "Lane 4 drum to output D", "Lane 1 kit to output A"])
+        XCTAssertEqual([AX.on(true), AX.on(false)], ["on", "off"]); XCTAssertEqual([AX.muted(true), AX.muted(false)], ["muted", "not muted"])
+        XCTAssertEqual((0..<4).map(AX.tile), ["Output A", "Output B", "Output C", "Output D"]); XCTAssertEqual((0..<4).map(AX.header), ["Lane 1", "Lane 2", "Lane 3", "Lane 4"]); XCTAssertEqual(AX.clear, "Clear painted mutes")
+        // the action is there exactly while the strip is: some cells muted, not all sixteen
+        var s = OutGridState(); s.mutes[1].cells16 = 0xFFF0; s.mutes[2].cells16 = 0
+        XCTAssertEqual((0..<4).map { s.painted(output: $0) }, [false, true, false, false])
     }
 
     // MARK: §4.6 — test 9: the looks (a long press being one tap is `FourfoldOutGridUITests`)

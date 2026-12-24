@@ -94,3 +94,56 @@ Compact goes under §1.5's 32 below an 834 pt window (it is a dev-only setting, 
 7. §5.3: on rows taller than 69 the strip starts above the tile's bottom 20, so the area that clears it grows just enough to hold it.
 8. `enabled`, the lane's PLAY tile in MIX, isn't in the text (d).
 9. The built-in guide (`Docs/manual/fourfold-guide`) describes the MUTE tab. Not in this ferry's scope.
+
+## As built (2026-12-24)
+### Every frame (page points; printed by `OutGridTests.testFramesAtEveryLayout`)
+Rows and columns are 4 apart, a cell's two buttons 2.5. The token is 28 across in the middle of its tile; with a painted pattern the strip is 28 × 3, 4 below it, and the pair is centred.
+
+| Layout | Panel | Grid | Lane header (28 tall) | Row, and the tile (36 wide) | Button | Page drawn at |
+|---|---|---|---|---|---|---|
+| mini landscape | 380.7 × 319 | 364.7 × 279 | 78.2 | 58.8 | 37.8 × 58.8 | 0.952 |
+| mini portrait | 387 × 319.7 | 371 × 279.7 | 79.8 | 58.9 | 38.6 × 58.9 | 0.914 |
+| 10.2-inch landscape | 380.7 × 319 | 364.7 × 279 | 78.2 | 58.8 | 37.8 × 58.8 | 0.908 |
+| 10.2-inch portrait | 387 × 319.7 | 371 × 279.7 | 79.8 | 58.9 | 38.6 × 58.9 | 0.98 |
+| Air 11 landscape | 380.7 × 319 | 364.7 × 279 | 78.2 | 58.8 | 37.8 × 58.8 | 0.992 |
+| Air 11 portrait | 390 × 345.7 | 374 × 305.7 | 80.5 | 65.4 | 39 × 65.4 | 1 |
+| Pro 11 landscape | 382 × 373 | 366 × 333 | 78.5 | 72.2 | 38 × 72.2 | 1 |
+| Pro 11 portrait | 397 × 350.3 | 381 × 310.3 | 82.2 | 66.6 | 39.9 × 66.6 | 1 |
+| Pro 11 M4 landscape | 387.3 × 373 | 371.3 × 333 | 79.8 | 72.2 | 38.7 × 72.2 | 1 |
+| Pro 11 M4 portrait | 397 × 355.7 | 381 × 315.7 | 82.2 | 67.9 | 39.9 × 67.9 | 1 |
+| Air 13 landscape | 380.7 × 402 | 364.7 × 362 | 78.2 | 79.5 | 37.8 × 79.5 | 1.148 |
+| Air 13 portrait | 406.7 × 331.8 | 390.7 × 291.8 | 84.7 | 61.9 | 41.1 × 61.9 | 1.2 |
+| Pro 13 landscape | 380.7 × 402.2 | 364.7 × 362.2 | 78.2 | 79.6 | 37.8 × 79.6 | 1.156 |
+| Pro 13 portrait | 410 × 334.6 | 394 × 294.6 | 85.5 | 62.6 | 41.5 × 62.6 | 1.2 |
+| Compact 730 | 230 × 439 | 214 × 423 | 40.5 | 94.8 | **19 × 94.8** | 1 |
+| Compact 800 | 300 × 445 | 284 × 429 | 58 | 96.2 | **27.8 × 96.2** | 1 |
+| Compact 834 | 334 × 445 | 318 × 429 | 66.5 | 96.2 | 32 × 96.2 | 1 |
+| Compact 900 | 399 × 445 | 383 × 429 | 82.8 | 96.2 | 40.1 × 96.2 | 1 |
+| Compact 1024 | 456 × 613 | 440 × 597 | 97 | 138.2 | 47.2 × 138.2 | 1 |
+| Compact 1194 | 534 × 726 | 518 × 710 | 116.5 | 166.5 | 57 × 166.5 | 1 |
+
+In bold: under §1.5's 32 wide. Compact is a dev-only setting; nothing in it was shrunk. No other layout goes under 32 × 44, in page points or on the screen.
+
+### Light-mode values (dark is the ferry's own)
+| What | Dark | Light |
+|---|---|---|
+| Button, not routed | #212429, border lane 22 % | #D6D9DE, border lane ink 22 % |
+| Button, routed | #1D1F24 mixed 27 % to the lane | #EBEDF0 mixed 27 % to the lane's ink |
+| Button that can't sound, its label | #2C2F36, #959BA6 | #C9CCD3, #626873 |
+| Highlight, routed / not | white 14 % / 6 % | white 70 % / 40 % |
+| Lip, recess | black 32 %, 30 % | #15171C at 18 %, 12 % |
+| Label at rest / lit | #D3D6DC / #FFFFFF | #3F444D / #15171C |
+| Gate line sounding / after | #F2F4F7 / white 34 % | #15171C / the same at 34 % |
+| Sounding slot; the main drum's | lane mixed 45 % with white; lane 80 % | lane ink; lane ink 80 % |
+| Glow | lane 40 % | lane ink 28 % |
+| A note held back | #7A808A at 50 % | #626873 at 50 % |
+| Muted lane header, its number | #212429, border lane 50 %, #8A909A | #D6D9DE, border lane ink 50 %, #626873 |
+| Painted cell: sounds / muted / now | #AAB0BA / #3A3E47 / #F2F4F7 | #3F444D / #A3A8B1 / #15171C |
+| Output tile | #1D1F24 | #EBEDF0, the panel's own fill, so the tile has no visible edge (as on the MUTE tab) |
+
+The lanes' inks in light mode: #AB4140, #0073A2, #8C6000, #3A7B20.
+
+### What draws for silenced notes (§4.6)
+- **An output mute or a painted cell held the note back:** its slot lights grey, no glow. The note feed carries one new byte for this, `NoteRollRecord.mutedOuts`.
+- **The part's PLAY, its master or its lane is off:** the button is grey and still. The engine doesn't walk such a part, so there is no note to draw.
+- **MIX's solo silences the part:** the button is at 42 % and still.

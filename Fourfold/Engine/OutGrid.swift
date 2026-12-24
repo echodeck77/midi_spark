@@ -178,14 +178,16 @@ struct OutGridModel: Equatable {
 
     /// §3.3 — the button's light: its brightest sent note.
     func light(part: Int, output: Int, at t: Double) -> Double { notes[Self.button(part: part, output: output)].reduce(0) { $1.silenced ? $0 : max($0, $1.light(at: t)) } }
-    /// §3.5 — the light of an output's token and the lane it is for: the brightest note leaving there, which is the latest for as long as that one is held. An older note still sounding takes the token back when the newest has faded.
+    /// §3.5 — an output's token: the lane of the latest note leaving there that still shows, on the brightest light there. The latest note's own light would blink the token out each time a note starts over one still held.
     func token(output: Int, at t: Double) -> (light: Double, lane: Int) {
-        var best = (light: 0.0, lane: -1, on: -Double.infinity)
+        var light = 0.0, lane = -1, latest = -Double.infinity
         for p in 0..<8 { for n in notes[Self.button(part: p, output: output)] where !n.silenced {
             let l = n.light(at: t)
-            if l > best.light || (l == best.light && l > 0 && n.on > best.on) { best = (l, p >> 1, n.on) }
+            guard l > 0 else { continue }
+            light = max(light, l)
+            if n.on > latest { latest = n.on; lane = p >> 1 }
         } }
-        return (best.light, best.lane)
+        return (light, lane)
     }
 }
 
@@ -230,6 +232,8 @@ enum OutGridAX {
     static func header(_ lane: Int) -> String { "Lane \(lane + 1)" }
     static func on(_ on: Bool) -> String { on ? "on" : "off" }
     static func muted(_ muted: Bool) -> String { muted ? "muted" : "not muted" }
+    /// §8.2 — the tile's second action, while its output has painted cells to clear.
+    static let clear = "Clear painted mutes"
 }
 
 // MARK: - §2–§4: how a button looks

@@ -5516,7 +5516,7 @@ struct PluginState: Codable, Equatable {
     var fourfoldScenePlayheads: FourfoldScenePlayheads? = nil
     var fourfoldSceneRevert: Int? = nil
     var fourfoldActiveScene: Int? = nil
-    // SEQ ferry 1 (2026-12-18, dev builds only — `FourfoldSeq.swift`) §2.1: the scene sequence. Additive-Optional; a release build never reads them and writes them back as they decoded (an out-of-range value is normalised at decode, so it is not kept).
+    // SEQ ferry 1 (2026-12-18; in no build since 2026-12-24 — `FourfoldSeq.swift`) §2.1: the scene sequence. Additive-Optional; a build without SEQ never reads them and writes them back as they decoded (an out-of-range value is normalised at decode, so it is not kept).
     var fourfoldSeqBoxes: FourfoldSeqBoxes? = nil
     var fourfoldSeqOn: Bool? = nil
     var fourfoldSeqJumpWhen: FourfoldSeqJumpWhen? = nil   // SEQ v2 §1.4: BAR | END for pad and skip jumps (nil = BAR)

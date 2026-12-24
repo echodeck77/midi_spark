@@ -45,7 +45,7 @@ struct OutGridView: View {
                 let tile = f.tile(output: o), clear = s.painted(output: o) ? f.clearZone(output: o).height : 0
                 touch(.tile(o), CGRect(x: tile.minX, y: tile.minY, width: tile.width, height: tile.height - clear)) { onOutput(o) }
                 if clear > 0 { touch(.cells(o), f.clearZone(output: o)) { onClear(o) } }   // §5.3
-                spoken(OutGridAX.tile(o), OutGridAX.muted(s.mutes[o].isFullyMuted), "out.output.\(o + 1)", f.tile(output: o)) { onOutput(o) }
+                spoken(OutGridAX.tile(o), OutGridAX.muted(s.mutes[o].isFullyMuted), "out.output.\(o + 1)", f.tile(output: o), clears: clear > 0 ? { onClear(o) } : nil) { onOutput(o) }
                 ForEach(0..<8, id: \.self) { p in
                     touch(.button(part: p, output: o), f.button(output: o, lane: p / 2, second: p % 2 == 1)) { onRoute(p / 2, p % 2 == 1, o) }
                     spoken(OutGridAX.button(lane: p / 2, second: p % 2 == 1, drum: s.drum[p / 2], output: o), OutGridAX.on(s.routed[p] & (UInt8(1) << UInt8(o)) != 0), "out.part.\(p + 1).\(o + 1)",
@@ -60,10 +60,11 @@ struct OutGridView: View {
     private func touch(_ target: OutGridTarget, _ r: CGRect, _ tap: @escaping () -> Void) -> some View {
         place(OutGridTouch(size: r.size, onPress: { if $0 { pressed.insert(target) } else { pressed.remove(target) } }, onTap: tap), at: r)
     }
-    /// §8 — a toggle for VoiceOver over each touch area; the notes and the light say nothing.
-    private func spoken(_ label: String, _ value: String, _ id: String, _ r: CGRect, _ tap: @escaping () -> Void) -> some View {
-        place(Color.clear.frame(width: r.width, height: r.height).allowsHitTesting(false).accessibilityElement()
-            .accessibilityLabel(label).accessibilityValue(value).accessibilityAddTraits(.isButton).ringToggleTrait().accessibilityIdentifier(id).accessibilityAction { tap() }, at: r)
+    /// §8 — a toggle for VoiceOver over each touch area; the notes and the light say nothing. `clears`: the tile's second action, while there are painted cells to clear (§8.2).
+    @ViewBuilder private func spoken(_ label: String, _ value: String, _ id: String, _ r: CGRect, clears: (() -> Void)? = nil, _ tap: @escaping () -> Void) -> some View {
+        let e = Color.clear.frame(width: r.width, height: r.height).allowsHitTesting(false).accessibilityElement()
+            .accessibilityLabel(label).accessibilityValue(value).accessibilityAddTraits(.isButton).ringToggleTrait().accessibilityIdentifier(id).accessibilityAction { tap() }
+        if let clears { place(e.accessibilityAction(named: Text(OutGridAX.clear)) { clears() }, at: r) } else { place(e, at: r) }
     }
 }
 
