@@ -15,16 +15,16 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] Keeps live in the document: loading a preset replaces them, and in a host they come back without their tape (REEL-13). Store them with the tape. (Since the REEL PAGE ferry a keep knows its tape, and one of another tape marks nothing on the strip; its chip still loads the bars of the tape that is there.)
 - [ ] The 64-pass ring in `ReelDeck` (8 MB of the extension's memory, written on the render thread) serves only the golden corpus and tests: retire it.
 - [ ] (found on the way, the same on main before this) Two accessibility audits of the main page fail: `testAuditRiffTabPortrait`/`Landscape` report the RIFF tab's SHIFT, TRANS and HIT and, in landscape, the header's MELODIC | DRUM as clipped text. Look at them on the iPad, then widen them or add them to `FourfoldAuditAllowList`.
-- [x] The adversarial review of the new code (Paul, 2026-12-23 and 24): done 2026-12-24 on branch `feature/reel-page`, everything since the reel rewrite, three reviewers. Findings and what became of each: `Docs/reel-loops.md` §9. The recorder and the wire run in release builds too, so the fixes there land with
-  the branch and are in no build until it does.
+- [x] The adversarial review of the new code (Paul, 2026-12-23 and 24): done 2026-12-24 on branch `feature/reel-page`, everything since the reel rewrite, three reviewers. Findings and what became of each: `Docs/reel-loops.md` §9. The recorder and the wire run in release builds too: the fixes there are on
+  main since 2026-12-24 and in no build yet.
 - [ ] (review) The main page is still built and painted under the open reel: about a third of a core on the Mac with both, 11 % with the page not built. The same before the REEL PAGE ferry. Its state must survive (tab, selection), so it cannot simply be taken out of the view tree.
 - [ ] (review) The page's own state (`ReelPageState`) and the audio unit's reel calls are in no unit test; `ReelLoopHostTests` repeats them in a few lines. What EXPORT writes (names, bars, count) was checked over 687 exports by the reviewer, by no test.
 - [ ] DECIDE (Paul; review): KEEP PLAYING, with the host stopped: opening the reel silences the engine that runs on its own clock, and nothing sounds until PLAY. Or should it be heard until then?
 - [ ] (review) A preset made by the HOST (its own preset menu saves `fullState`) carries how the reel page was left. Fourfold's own presets do not. Apple's `fullStateForDocument` could tell the two apart; which of them AUM saves a session with is not known.
 - [ ] Limits: a file carries ONE tempo, the loop's at its start (a tempo that moves inside it is not written) · a host that changes time signature in mid-song counts bars from the change; the engine and the reel count from the song's start.
 
-### REEL PAGE (ferry `Docs/ferry-reel-page.md`, 2026-12-24; branch `feature/reel-page`; findings `Docs/reel-page-findings.md`)
-- [ ] **Paul: say when to land it.** Built, reviewed, tested and pushed on the branch; the ferry says merge and ship nothing until then. (`feature/out-grid` waits as well: tried on 2026-12-24, the two clash only in the status log and in `Scripts/fourfold-harness/run.sh`, `SIM=` here beside the `--seq` switch there: keep both.)
+### REEL PAGE (ferry `Docs/ferry-reel-page.md`, 2026-12-24; on main the same day; findings `Docs/reel-page-findings.md`)
+- [x] Landed 2026-12-24 on Paul's word. (`feature/out-grid` still waits: tried that day, the two clash only in the status log and in `Scripts/fourfold-harness/run.sh`, `SIM=` here beside the `--seq` switch there: keep both.)
 - [ ] DECIDE (Paul): the count is on the status tile only, as the ferry asks. If it is too small to play by, the big number over the rolls can come back beside it.
 - [ ] DECIDE (Paul): in the standalone app a session begun since the window was left opens at its own start, not at the old window. Right?
 - [ ] (choice made) Dragging the strip keeps to whole loops on the first loop's grid (Paul, 2026-12-23); a tap centres the window on whole bars, as the ferry says.

@@ -15163,7 +15163,7 @@ to load from the beginning of the session, maybe with a countdown from live to p
   measured (on the Mac).
 - **Not proven:** how it sounds and feels on the iPad; the list is in `Docs/euclideous-device-verification-debt.md`.
 
-## 2026-12-24 — REEL PAGE: reopens where it was left, LOOP | FOLLOW, clearer toggles, LIVE / REEL (Debug builds only; branch `feature/reel-page`, pushed, NOT merged: the ferry says wait for Paul)
+## 2026-12-24 — REEL PAGE: reopens where it was left, LOOP | FOLLOW, clearer toggles, LIVE / REEL (Debug builds only; landed the same day, with the review below, on Paul's word)
 
 Ferry `Docs/ferry-reel-page.md`, findings `Docs/reel-page-findings.md` (Paul approved the plan made from them), spec `Docs/reel-loops.md` amendment 2.
 - **It reopens on the window it was left on** (§1.6). `PluginState.reelView`: start, length, LOOP | FOLLOW, toggles. View state: no undo step, no scene, no preset (`PresetStore.save` drops it; both preset-load paths keep the one that is there), and written without a rebuild. The start is a place on
@@ -15186,7 +15186,7 @@ Ferry `Docs/ferry-reel-page.md`, findings `Docs/reel-page-findings.md` (Paul app
 - **Not proven:** how it sounds and feels in AUM. The ferry's four device lines are in `Docs/euclideous-device-verification-debt.md`.
 - **Cost of a page turn** (Mac, under heavy load, 128 events a beat, an 8-bar window): 10.5 ms for the stretch the player is handed and 6.5 ms for the rolls, in two separate polls.
 
-## 2026-12-24 — REEL PAGE: the adversarial review before it lands (Debug builds, and the recorder and the wire in release builds; branch `feature/reel-page`, pushed, NOT merged)
+## 2026-12-24 — REEL PAGE: the adversarial review before it lands (Debug builds, and the recorder and the wire in release builds)
 
 Paul: "Please run an adversarial review, but only if you think it's required." It was: the recorder and the last stop before the host run on the audio thread in release builds too, the saved session gained a field, and nobody but its author had read what was written since the reel rewrite of 2026-12-23. By Paul's own
 rule of 2026-12-19 it should have come BEFORE the page was built on that code.
@@ -15209,3 +15209,5 @@ rule of 2026-12-19 it should have come BEFORE the page was built on that code.
   skipped · the random tests once over many more seeds, on that code: 35,000 walks of the player, 1,200 through a real Kernel, 70,000 tapes · the Release device build compiles · ThreadSanitizer soak of the real app, 240 s, 162 random actions on the page: PASS, 8 loops, the tape grew under none; 119 race reports, none with reel or tape code in either racing call and none of a kind
   that was not there before · iPad (A16) simulator: five reel tests, both accessibility audits, the stack budget and the pictures: 9 passed, the pictures looked at · broken on purpose in six places, all six noticed (one test had to be sharpened first).
 - **Not proven:** anything a real host does with it. The device list has one new line (STOP, then PLAY in AUM: no bars of live first).
+- **Landed** on Paul's word, the same day ("Merge to main then push to iPad"), on top of `3755a3c7`, which had not moved. The two choices the report asked about (the first bar with a note; the window after a new time signature) and KEEP PLAYING stay open in
+  `Docs/pending-tasks.md`. In no TestFlight build yet, and not in 1.1.0 (18).
