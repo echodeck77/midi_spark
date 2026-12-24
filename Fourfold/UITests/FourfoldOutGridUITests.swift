@@ -9,11 +9,11 @@ final class FourfoldOutGridUITests: XCTestCase {
     override func tearDown() { XCUIDevice.shared.orientation = .portrait }
 
     /// The page in ONE look. (Searching a page this full element by element, some hundred times, makes XCTest's own library crash the app under test on iOS 17.5: its log callback reads a null string.)
-    private struct Node { let id: String, label: String, value: String, frame: CGRect, inside: [String]; var selected = false }
+    private struct Node { let id: String, label: String, value: String, frame: CGRect, inside: [String]; var selected = false, button = false }
     private func look(_ app: XCUIApplication) -> [Node] {
         var out: [Node] = []
         func walk(_ s: XCUIElementSnapshot, _ inside: [String]) {
-            out.append(Node(id: s.identifier, label: s.label, value: (s.value as? String) ?? "", frame: s.frame, inside: inside, selected: s.isSelected))
+            out.append(Node(id: s.identifier, label: s.label, value: (s.value as? String) ?? "", frame: s.frame, inside: inside, selected: s.isSelected, button: s.elementType == .button))
             for c in s.children { walk(c, inside + [s.label]) }
         }
         if let s = try? app.snapshot() { walk(s, []) } else { XCTFail("the page can't be read") }
@@ -176,7 +176,7 @@ final class FourfoldOutGridUITests: XCTestCase {
     /// Paul 2026-12-24 — the strip above the lane cards has no MIX in either mode and no ALT in a DRUM session. ALT open when the session turns DRUM gives way to POOL, and is there again in MELODIC.
     func testTheLaneStripHasNoMixAndADrumSessionsNoAlt() {
         let app = open()
-        func strip() -> [Node] { look(app).filter { $0.inside.contains("Lane view") && !["", "Random mode", "Lock mode"].contains($0.label) }.sorted { $0.frame.minX < $1.frame.minX } }     // (the dev build's dice and padlock sit beside the tabs)
+        func strip() -> [Node] { look(app).filter { $0.button && $0.inside.contains("Lane view") && !["", "Random mode", "Lock mode"].contains($0.label) }.sorted { $0.frame.minX < $1.frame.minX } }     // (the dev build's dice and padlock sit beside the tabs)
         func check(_ want: [String], open: String, _ when: String) {
             let s = strip(); XCTAssertEqual(s.map { String($0.label.prefix { $0 != "," }) }, want, when); XCTAssertEqual(s.filter { $0.selected }.map { String($0.label.prefix { $0 != "," }) }, [open], when)
             XCTAssertEqual(look(app).contains { $0.label.contains("octave override") }, open == "Alt", "\(when): ALT's own controls")
