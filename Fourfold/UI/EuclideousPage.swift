@@ -984,7 +984,7 @@ struct EuclideousPage: View {
     var onScenePlayheads: (FourfoldScenePlayheads) -> Void = { _ in }
     var onSceneRevert: (Int) -> Void = { _ in }
     var onScenesPaused: (Bool) -> Void = { _ in }
-    // SEQ ferry 1 (2026-12-18, dev builds only) §4.12, §5: the sequence pauses in random and lock mode only; the cog's SEQ switch and SEQ TEST button.
+    // SEQ ferry 1 (2026-12-18; in no build since 2026-12-24, OUT GRID §6.4) §4.12, §5: the sequence pauses in random and lock mode only.
     var onSeqPaused: (Bool) -> Void = { _ in }
     var onSeqOn: (Bool) -> Void = { _ in }
     var seqTab = FourfoldSeqTabState()                      // SEQ ferry 2: the SEQ tab's one value, and its one callback
@@ -14127,7 +14127,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 ccTab(width: tabBody.width, height: tabBody.height, portrait: portrait)
             case .scenes:   // SCENES capture tab (2026-12-17): sixteen slots — dev builds only
                 scenesPanel(width: tabBody.width, height: tabBody.height)
-            case .seq:      // SEQ ferry 2 (2026-12-18): the sixteen boxes — dev builds only
+            case .seq:      // SEQ ferry 2 (2026-12-18): the sixteen boxes — in no build since 2026-12-24 (OUT GRID §6.4)
                 seqPanel(width: tabBody.width, height: tabBody.height)
             case .riffs:   // hidden (unreachable from the tab row) — kept so its code stays compiled
                 VStack(spacing: sp4) {

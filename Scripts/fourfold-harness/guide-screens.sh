@@ -1,7 +1,7 @@
 #!/bin/bash
 # FOURFOLD user-guide pictures (Scripts/fourfold-harness/guide-screens.sh).
 # Runs FourfoldUITests/FourfoldGuideScreenshotTests on ONE iPad simulator in the RELEASE configuration — the tabs the shipping app shows (the
-# DEBUG build adds MIX, REEL, the DRUM pads …) — and exports every attachment to build/guide/shots/ (pictures as .png, frames / trees as .txt).
+# DEBUG build adds REEL and more) — and exports every attachment to build/guide/shots/ (pictures as .png, frames / trees as .txt).
 # Then look at them and crop with Scripts/fourfold-harness/guide-crop.py into Docs/manual/fourfold-guide/img/.
 #   sh Scripts/fourfold-harness/guide-screens.sh [test]      e.g.  … FourfoldGuideScreenshotTests/testDrumTour
 set -e

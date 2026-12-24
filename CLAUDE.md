@@ -92,8 +92,8 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
   `PluginState.busChannels`.
 - **Session mode:** DRUM | MELODIC, one header switch for all lanes.
 - **Page tabs (the lane strip):** INPUTS · RHYTHM · RIFF · NOTES · ANSWER · MIX (`EuclideousPageTab`,
-  code names `.pool`/`.listen` for INPUTS/ANSWER). **Lower-right panel:** MUTE · RATCH · CC, all per OUTPUT
-  · SCENES (in release builds since 2026-12-21, `fourfoldScenesEnabled`) · SEQ (dev builds only, `fourfoldSeqEnabled`).
+  code names `.pool`/`.listen` for INPUTS/ANSWER). **Lower-right panel:** OUT (outputs A–D by lanes: routing, mutes, what is sent) · RATCH · CC,
+  all per OUTPUT · SCENES. The MUTE, SEQ and DRUM-grid tabs are hidden in every build since 2026-12-24, not deleted (`Docs/ferry-out-grid.md`).
 
 ## Architecture invariants (violating these = bug, regardless of tests passing)
 1. **The render thread reads ONLY `SnapshotBox`** (immutable, atomically published). UI/document →

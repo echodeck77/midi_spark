@@ -1,6 +1,6 @@
 //  FourfoldGuideScreenshotTests.swift
 //  The pictures for the bundled user guide (Docs/manual/fourfold-guide). Run by Scripts/fourfold-harness/guide-screens.sh on ONE iPad in the
-//  RELEASE configuration, so the pictures show the tabs the shipping app shows (the DEBUG build adds MIX, REEL, the DRUM pads and more).
+//  RELEASE configuration, so the pictures show the tabs the shipping app shows (the DEBUG build adds REEL and more).
 //  Each step attaches a landscape screenshot; `tree` attachments carry the accessibility tree (the labels the guide's wording is checked
 //  against) and the `-log` attachment says which page-tab taps found their target. Scripts/fourfold-harness/guide-crop.py cuts the guide's
 //  pictures out of the screenshots (its frames belong to the 11-inch iPad Air). Like FourfoldScreenshotTests it judges nothing.

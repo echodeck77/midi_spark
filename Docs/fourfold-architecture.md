@@ -18,8 +18,8 @@ Detail and history: the archive and the status log.
   line must also move that lane's lock revision, as `applyParamValue` does (a landed snap is released only by a revision that differs); the page
   takes the audio unit's revisions up through `takeOffPageLockRevs` before its own resync bumps. **Still the page's alone (not carried by
   `composeOffPage`): free-run (WHEN THE HOST STOPS) and its halt at a host stop** — `Docs/pending-tasks.md`. Proof:
-  `sh Scripts/fourfold-harness/run.sh --restore` (20 checks: a new instance, `fullState`, factory and user presets, a reset, host parameters,
-  both solo words, a locked lane; writes from a background thread). It is run by hand — the unit suite does not compile `FourfoldAudioUnit.swift` —
+  `sh Scripts/fourfold-harness/run.sh --restore` (26 checks: a new instance, `fullState`, factory and user presets, a reset, host parameters,
+  both solo words, a locked lane; writes from a background thread; a session saved while its sequence ran). It is run by hand — the unit suite does not compile `FourfoldAudioUnit.swift` —
   and it has no page and counts note-ons per output, so riff content and everything a visible or hidden page does are the device's.
 - **Session mode (DRUM | MELODIC, branch `feature/drum-header-mode`).** One header switch writes every lane
   (`euclideousSetSessionMode`); `euclideousSessionIsDrum` (lane 1) decides the VELOCITY/KIT names and the masters. The
@@ -88,9 +88,15 @@ Detail and history: the archive and the status log.
   SOLO sets both of its lane's bits. Decisions: `euclideousPartAudible` / `euclideousLaneMayStrike`
   (change the rule only there). Live word on Kernel ⇒ ≤ one buffer latency; silencing cuts sounding
   voices. Displays dim via `euclideousLaneIsDimmed` (one 42 %). Proofs: `PartSoloTests`.
-- **MUTE tab** (`MutePanelViews.swift`): per-OUTPUT 16-cell strips in a host-relative unit
+- **OUT tab (2026-12-24, ferry `Docs/ferry-out-grid.md`, findings `Docs/out-grid-findings.md`):** outputs A–D by lanes, a riff | stack (drum | kit) button each. `Engine/OutGrid.swift` = what it shows (`outGridState`,
+  `outButtonKind`, `outButtonLook`), what a tap writes (`outHeaderTap`, `outTileTap`, `outClearCells`; a button is `euclideousPartOutToggle`, as everywhere) and its own live model (`OutGridLive`, seconds not beats, so a host
+  loop doesn't wipe it); the frames, `outLight` and the gate line are at the end of `Derivations.swift`; `UI/OutGridViews.swift` paints one Canvas on one timeline. It stores nothing: what a second tap puts back is view state.
+  An output's mute and its painted cells are ONE value, so OUT remembers a painted pattern while it covers it. The feed names what a mute held back (`NoteRollRecord.mutedOuts`); every other reader skips a record that left
+  nowhere (`isMutedOnly`). Which tab the panel shows: `euclideousShownSeqTab`, only there. The page's resync can't tell a new document from a host parameter; `FourfoldAudioUnit.documentsReplaced` can.
+  Proofs: `OutGridAsSavedTests` (pins from unmodified main in `Scripts/fourfold-harness/as-saved-out/`: never edit one), `OutGridTests`, `FourfoldOutGridUITests`, `run.sh --restore`.
+- **MUTE tab (hidden in every build since 2026-12-24, not deleted; OUT has its place)** (`MutePanelViews.swift`): per-OUTPUT 16-cell strips in a host-relative unit
   (`EuclideousOutputMute`, `PluginState.euclideousOutputMutes`); the Router gates in `emitOneOutput` on
-  the strike's musical beat and clamps offs at the first muted boundary. The old per-lane mute is
+  the strike's musical beat and clamps offs at the first muted boundary. The cells still work; OUT shows and clears them. The old per-lane mute is
   still live in the engine but hidden.
 - **RATCH tab** (`EmitterRatchetUI.swift`/`RatchPanelPainter.swift`): per-output Euclid patterns counting the hits
   that send on that output (`EmitterRatchetCounter`); ratchet strikes applied in `emitOneOutput`. All-off ⇒ byte-identical.
@@ -140,7 +146,7 @@ Detail and history: the archive and the status log.
 - **Lane lock** (`EuclideousLock.swift`): `LaneLockFields` is the ONE list of what a lock holds;
   `PluginState.euclideousLocks`; snap-back lands tick-exact in `Router.planLocks`; edits to locked
   fields record no undo step.
-- **SCENES (2026-12-17; dev builds only until 2026-12-21 — `fourfoldScenesEnabled` is now on in every build; SEQ is behind `fourfoldSeqEnabled`, dev builds only, and every reader of the SEQ switch goes through `fourfoldSeqSwitchRead`)** (`FourfoldScenes.swift`, `ScenesPanelLayout.swift`, `UI/ScenesPanelViews.swift`, `Shared/FourfoldTouchWatcher.swift`): `FourfoldSceneFields` is the ONE
+- **SCENES (2026-12-17; dev builds only until 2026-12-21 — `fourfoldScenesEnabled` is now on in every build; SEQ is behind `fourfoldSeqEnabled`, on in no build since 2026-12-24 (OUT GRID §6.4): only `run.sh --seq` compiles it in, with `FOURFOLD_SEQ`, which no app target may define. Every reader of the SEQ switch goes through `fourfoldSeqSwitchRead`)** (`FourfoldScenes.swift`, `ScenesPanelLayout.swift`, `UI/ScenesPanelViews.swift`, `Shared/FourfoldTouchWatcher.swift`): `FourfoldSceneFields` is the ONE
   list of what a scene holds — **a new stored field must be placed in `fourfoldSceneDocumentFields`** (a test fails otherwise). A landing is a prepared `SnapshotBox` the Router swaps to inside one
   window (`processScenes`: two `process` calls split at the line; `sceneTickBefore` / `sceneFreshLanes`). The RESTART start point is the HOST 4-BAR PHRASE LINE at or before the landing (`fourfoldSceneStartBeat`, amendment 3; it was the bar line); it lives in the
   restart schedule (`startBeat`), in `euclideousAllAnchor`, the one anchor for everything that reads the ALL chain, and, for the chord grids, in their OWN origins (`SnapshotBox.sceneChords`, `FourfoldChordOrigin`, read by `chordsPosition`): every
@@ -259,7 +265,7 @@ Full rules in the archive.
 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData` (the pinned DerivedData path is
 required — the default one serves stale bundles). Extension bundle ID must be prefixed by the app's.
 
-### The SEQ tab and the scene picker (SEQ ferry 2, 2026-12-18; DEV builds)
+### The SEQ tab and the scene picker (SEQ ferry 2, 2026-12-18; hidden in every build since 2026-12-24)
 - **Owning files:** `Engine/SeqPanelLayout.swift` (the tab's ONE value `FourfoldSeqTabState`, frames, taps, words) · `UI/SeqPanelViews.swift` (paints; the picker reuses `FourfoldSceneSlotView`) · `Engine/FourfoldSeq.swift`
   (`fourfoldSeqApply` — the edits; `fourfoldSeqJumpTap` — the waiting jump) · `Engine/FourfoldScenes.swift` (`FourfoldScenePreview` — the picker's kept copy; director kinds `.preview` / `.restore`) · `FourfoldAudioUnit`
   (`uiSeqTab`, `seqJumpTap`, `previewTap`, `previewLeave`) · `FourfoldRootView.seqAction` (the page's one entry).
@@ -272,7 +278,7 @@ required — the default one serves stale bundles). Extension bundle ID must be 
   line, and is kept until that box is in (`seqCanTakeOver`, `previewForSeq`); the page's undo history is never replaced after a preview — `fourfoldPreviewHistory` settles the steps recorded during it; a box
   edit's undo step is `FourfoldSceneStep.boxesOnly` (no scene boundary); a landing nobody holds is written down by `settleWithdrawn`.
 
-### SEQ MODE: the row list, the inspector, per-row PLAY and outputs (2026-12-20; DEV builds) — ferry `Docs/ferry-seq-mode.md`, findings `Docs/ferry-seq-mode-findings.md`
+### SEQ MODE: the row list, the inspector, per-row PLAY and outputs (2026-12-20; hidden in every build since 2026-12-24) — ferry `Docs/ferry-seq-mode.md`, findings `Docs/ferry-seq-mode-findings.md`
 - **Owning files:** `Engine/FourfoldSeq.swift` (`FourfoldSeqPlay`, the part helpers), `Engine/SeqModeLayout.swift` (every frame, word and decision of the editor and of the SCENES grid in the riff panel's place),
   `UI/SeqModeViews.swift` (they only paint), `Engine/SeqPlayLayout.swift` + `UI/SeqPlayViews.swift` (the SEQ tab). SEQ v2's editor views and the SCENES tab's picker stay compiled and are not mounted.
 - **The ONE write a row start makes:** `fourfoldSeqRowFields(box, scene:)` — the row's scene with its overrides laid over the lanes (the part's own flag and mask only). `stageScene` uses it for a `.seq` stage, so the values
@@ -294,7 +300,7 @@ required — the default one serves stale bundles). Extension bundle ID must be 
 - **Test host, the lanes:** a lane edit reaches the render thread in the composed chain, so `publishNowForTests()` composes it first.
 - **Proofs:** `FourfoldSeqModeTests` (20), `FourfoldSeqModeLayoutTests` (6), `run.sh --seq` (173 checks; the SEQ MODE ones follow "SEQ MODE §5", the review's follow "Review 2026-12-21"), `FourfoldScenesUITests` (21).
 
-### SEQ v2: the editor, the playing tab and takes (2026-12-19; DEV builds) — contract `Docs/ferry-seq-v2-consolidated.md`
+### SEQ v2: the editor, the playing tab and takes (2026-12-19; hidden in every build since 2026-12-24) — contract `Docs/ferry-seq-v2-consolidated.md`
 - **Slice 1, the engine (no surface yet).** Owning files: `Engine/FourfoldSeq.swift` (bars 1–64; `FourfoldSeqJumpWhen`; `FourfoldSeqWalk.passEnd` / `.moved`; `fourfoldSeqEndLine`; `fourfoldSeqSkipTarget`;
   `FourfoldSeqMove` and `fourfoldSeqMoved`; the bars helpers) · `FourfoldAudioUnit` (the one command set: `seqSetOn(_:from:)`, `seqSetHold`, `seqJumpTap`, `seqSkip`, `seqPlayFrom`, `seqSetJumpWhen`, `seqMove`).
 - **The deciding functions:** where an END jump or HOLD lands — `fourfoldSeqEndLine` (the playing row's pass end; too late for it, the end of the row that then begins). What is due — still `fourfoldSeqNeed`;

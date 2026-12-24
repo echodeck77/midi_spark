@@ -6725,7 +6725,7 @@ enum EuclideousSeqTab: Int, CaseIterable {
     static let visible: [EuclideousSeqTab] = [.out]
     /// FX is RETIRED (Paul, 2026-11-07): the case stays (hidden, not deleted — its panel code and the document's `euclideousFX` are still compiled), but no tab offers it; a stray `.fx` shows OUT.
     /// SCENES (2026-12-17) is last and DEV-only; Compact never shows it (§4.2: `scenesVisible: false`).
-    static func visible(fxAvailable: Bool, scenesVisible: Bool = fourfoldScenesEnabled, seqVisible: Bool = fourfoldSeqEnabled) -> [EuclideousSeqTab] { fxAvailable ? ([.out, .ratch, .cc] + (scenesVisible ? [.scenes] + (seqVisible ? [.seq] : []) : [])) : visible }   // SEQ: dev builds only (Paul 2026-12-21); SCENES ships   // RATCH tab ferry: RATCH is the third VISIBLE tab (MIX is retired), after FX; the emitter VEL tab that sat after it is REMOVED (Paul 2026-12-17: per-lane VELOCITY replaces it); CC tab (Nov 2026): after RATCH
+    static func visible(fxAvailable: Bool, scenesVisible: Bool = fourfoldScenesEnabled, seqVisible: Bool = fourfoldSeqEnabled) -> [EuclideousSeqTab] { fxAvailable ? ([.out, .ratch, .cc] + (scenesVisible ? [.scenes] + (seqVisible ? [.seq] : []) : [])) : visible }   // SEQ: in no build (OUT GRID §6.4, 2026-12-24); SCENES ships   // RATCH tab ferry: RATCH is the third VISIBLE tab (MIX is retired), after FX; the emitter VEL tab that sat after it is REMOVED (Paul 2026-12-17: per-lane VELOCITY replaces it); CC tab (Nov 2026): after RATCH
     static let `default`: EuclideousSeqTab = .out
 }
 /// Tabs only: equal widths across the full content width, sp4 apart (two tabs at the 401pt reference = 198.5 each).
