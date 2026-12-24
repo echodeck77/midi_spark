@@ -15162,3 +15162,26 @@ to load from the beginning of the session, maybe with a countdown from live to p
   simulator: every control, the count, the timeline standing still, a relaunch and the new session after it, the empty page, both accessibility audits, the stack budget. Pictures on the A16 and the iPad mini. A scrub reads three stretches of the tape now: 1.3 ms for 8 bars, 4 ms at worst for 64, on the densest session
   measured (on the Mac).
 - **Not proven:** how it sounds and feels on the iPad; the list is in `Docs/euclideous-device-verification-debt.md`.
+
+## 2026-12-24 — REEL PAGE: reopens where it was left, LOOP | FOLLOW, clearer toggles, LIVE / REEL (Debug builds only; branch `feature/reel-page`, pushed, NOT merged: the ferry says wait for Paul)
+
+Ferry `Docs/ferry-reel-page.md`, findings `Docs/reel-page-findings.md` (Paul approved the plan made from them), spec `Docs/reel-loops.md` amendment 2.
+- **It reopens on the window it was left on** (§1.6). `PluginState.reelView`: start, length, LOOP | FOLLOW, toggles. View state: no undo step, no scene, no preset (`PresetStore.save` drops it; both preset-load paths keep the one that is there), and written without a rebuild. The start is a place on
+  one tape, so tapes have an id: the app's sits in the unused word of its file's header, which older builds don't read; a plug-in's goes with the plug-in, so a reopened AUM project gets everything back but the start.
+- **LOOP | FOLLOW** (§1.7). FOLLOW is the same player on a longer loop, the whole session, begun at the window; the player keeps a session of any length by being handed only the stretch ahead, at every page turn. A move waits for the next bar line while the old page plays on. Changing between the two
+  keeps the place on the tape and lets go only of what does not sound there. One rule for "which page is this" (`reelPageStart`), asked by the player and by the page, which turns on its drawing clock.
+- **LOOP is what it was**: before the first engine change its output was pinned on 3755a3c7, the player alone over 250 random walks and through a real Kernel over 10 with the files of everything looped. Neither pin has moved.
+- **What is being heard** (§1.8): a tile in the letters' column says LIVE, the count, or REEL, read from the player's report. The count over the rolls is gone, the veil stays.
+- **The page**: A–D are the emitter token; notes wear their lane's colour (the lane has been on the tape since 2026-10-25), stacked in the strip; numbers over the rolls count the window's bars and `BAR 369` says where it is; ring-and-tick toggles over the whole column; kept sections on the strip; no sentences.
+  The bottom row wraps (968 pt in one row, 804 before) and nothing on it shrinks.
+- **Paul's own words against the ferry's**: a drag on the strip still moves by whole loops on the first loop's grid (2026-12-23); the ferry's tap centres the window on whole bars.
+- **Found on the way, all in new code:** a page line inside the buffer just played was reported as the old page, so LOOP jumped back to it · a move taken exactly on a bar line could lose the new window's downbeat to rounding, or cut a note struck a moment before · with the host stopped, moving its playhead moved
+  FOLLOW's window · a held note picked while stopped was not struck at PLAY · in AUM a kept section whose tape was gone stood in the way of keeping the same bars again.
+- **Tests changed, and why:** the strip's scrub tests (a drag goes from where it took hold, a tap centres: §6.5) · the ruler's numbers and the words (§6.2, §7) · activity per output is per output and lane (§6.1) · the "tight" layout is gone (§6.7) · `reelView` joins the fields no scene holds · the UI tests go by the new labels.
+- **No button under 44 pt tall:** a kept section's chip was 36 to a finger and a LOOP | FOLLOW segment 38 (the shared segmented control's rim did not respond; SCENES has no rim, so nothing changes there). Drawn as they were, found at 44.
+- `Scripts/fourfold-harness/run.sh` takes `SIM=`, as `soak.sh` does, so it need not share a simulator with another session.
+- **Proven off the iPad:** golden (139 lines), golden-events (132 files) and `--octaves-keep` (139 lines) identical, files unmodified · the full suite on `9c0fda47`: 3,692 passed, 0 failed, the four usual opt-in tests skipped · the random tests once over many more seeds: 15,000 walks of the player, 400 through a real Kernel,
+  9,000 tapes · Release `--alloc` with FOLLOW: 0 over 112 documents, all played · the Release device build compiles · ThreadSanitizer soak of the real app, 240 s, 150 random actions on the page: PASS, 13 loops, the tape grew under none; 107 race
+  reports, none with reel or tape code in them (the engine's status and live words, the open TSan DECIDE) · iPad (A16) simulator: every reel UI test, both accessibility audits, the stack budget with the reel in it, and two of SCENES (it shares the segmented control): 11 passed
+- **Not proven:** how it sounds and feels in AUM. The ferry's four device lines are in `Docs/euclideous-device-verification-debt.md`.
+- **Cost of a page turn** (Mac, under heavy load, 128 events a beat, an 8-bar window): 10.5 ms for the stretch the player is handed and 6.5 ms for the rolls, in two separate polls.

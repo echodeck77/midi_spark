@@ -79,7 +79,7 @@ By **output**: the strip (RV:150), the rolls (RV:172, 182–183), the lit notes 
 
 ## Where the ferry, the code and Paul's own words differ
 
-1. **Dragging the strip.** Paul, 2026-12-23: scrubbing "will always be relative to the start and end of the first loop". His word
+1. **Dragging the strip.** Paul, 2026-12-23: scrubbing "will always be relative to the start and end of the first loop". That word
    wins: a drag moves by whole window lengths, as built. §6.5's tap centres the window on whole bars, and the grid moves with it, as
    it does for −1 and +1.
 2. **"The reel glyph's replaying look"** (§5.2, §5.4) does not exist: `UI/ReelHeaderIcon.swift:12–31` has a plain look and a
@@ -109,7 +109,8 @@ By **output**: the strip (RV:150), the rolls (RV:172, 182–183), the lit notes 
 
 One row needed 804 pt; with LOOP | FOLLOW, the start bar and the wider gap it needs 968, plus the page's 32 of margins. It does not fit
 in portrait on any iPad but the 13-inch (it did not before either). Nothing shrinks: the row wraps, every control keeps its size, and the
-cramped version for narrow windows is gone.
+cramped version for narrow windows is gone. Every button is found by a finger at 44 pt tall or more: a kept section's chip (36) and a LOOP |
+FOLLOW segment (38) are drawn as they were and reach into the gap around them.
 
 | Window width | Which iPads | Rows |
 |---|---|---|
