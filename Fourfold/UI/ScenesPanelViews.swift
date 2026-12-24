@@ -132,7 +132,7 @@ struct FourfoldScenesSegments: View {
                 Text(options[i]).font(mono(FourfoldScenesLayout.settingText)).foregroundColor(Color(hex: FourfoldSelect.segmentInk(i == selected))).lineLimit(1).fixedSize()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(i == selected ? AnyView(RoundedRectangle(cornerRadius: innerRadius).fill(Color(hex: FourfoldStyle.selectedFill))) : AnyView(EmptyView()))
-                    .contentShape(Rectangle())
+                    .contentShape(Rectangle().inset(by: -inset))                                // (the rim round the segments is theirs to a finger: REEL PAGE §6.7. SCENES has none)
                     .onTapGesture { if i != selected { onSelect(i) } }
                     .accessibilityElement(children: .ignore).accessibilityLabel(spoken[i]).accessibilityAddTraits(i == selected ? [.isButton, .isSelected] : .isButton)
             }

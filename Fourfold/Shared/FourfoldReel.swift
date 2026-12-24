@@ -412,7 +412,7 @@ struct FourfoldReelBrowser: View {
     // MARK: the keeps
 
     private func keepsRow(_ L: ReelPageLayout) -> AnyView {
-        guard let r = L.keeps else { return AnyView(EmptyView()) }
+        guard let r = L.keepsTouch else { return AnyView(EmptyView()) }
         return placed(
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
@@ -425,13 +425,13 @@ struct FourfoldReelBrowser: View {
         return AnyView(HStack(spacing: 0) {
             Button { s.act { $0.load(startBeat: k.keep.startBeat, endBeat: k.keep.endBeat, session: k.session) } } label: {
                 HStack(spacing: 5) { Image(systemName: "star.fill").font(.system(size: 9)); Text(bars).font(ReelInk.mono(11)) }
-                    .foregroundColor(shown ? Color(hex: FourfoldStyle.selectedInk) : ReelInk.label).padding(.leading, 10).frame(height: M.keepsH).contentShape(Rectangle())
+                    .foregroundColor(shown ? Color(hex: FourfoldStyle.selectedInk) : ReelInk.label).padding(.leading, 10).frame(height: M.touch).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Keep, bars \(bars.lowercased())")
             Button { s.drop(keep: i) } label: {
-                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(shown ? Color(hex: FourfoldStyle.selectedInk) : ReelInk.key).frame(width: 32, height: M.keepsH).contentShape(Rectangle())
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(shown ? Color(hex: FourfoldStyle.selectedInk) : ReelInk.key).frame(width: 32, height: M.touch).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Remove keep, bars \(bars.lowercased())")
         }
-        .background(RoundedRectangle(cornerRadius: 8).fill(shown ? ReelInk.ink : ReelInk.control)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(shown ? ReelInk.ink : ReelInk.control).frame(height: M.keepsH)))      // (a finger finds it a little above and below what is drawn: REEL PAGE §6.7)
     }
 
     // MARK: the controls

@@ -209,7 +209,7 @@ final class ReelLoopTests: XCTestCase {
         for w in stride(from: CGFloat(300), through: 1400, by: 110) { for h in stride(from: CGFloat(200), through: 1100, by: 45) { for silent in [[false, false, false, false], [true, true, false, true], [false, false, false, true]] {
             let L = reelPageLayout(size: CGSize(width: w, height: h), silent: silent, hasKeeps: true), t = (0..<4).map { L.toggle($0) }
             for (o, r) in t.enumerated() { XCTAssertGreaterThanOrEqual(r.width, 44); XCTAssertGreaterThanOrEqual(r.height, 44, "\(w)×\(h) \(o)"); XCTAssertLessThan(r.maxX, L.plotX); XCTAssertTrue(r.insetBy(dx: 0, dy: -0.001).contains(CGRect(x: r.minX, y: L.lanes[o].minY, width: 1, height: L.lanes[o].height))) }
-            for (a, b) in zip(t, t.dropFirst()) { XCTAssertLessThanOrEqual(a.maxY, b.minY + 0.001, "\(w)×\(h)") }; XCTAssertLessThanOrEqual(t[3].maxY, L.keeps!.minY)
+            for (a, b) in zip(t, t.dropFirst()) { XCTAssertLessThanOrEqual(a.maxY, b.minY + 0.001, "\(w)×\(h)") }; XCTAssertLessThanOrEqual(t[3].maxY, L.keepsTouch!.minY); XCTAssertGreaterThanOrEqual(L.keepsTouch!.height, 44); XCTAssertLessThanOrEqual(L.keepsTouch!.maxY, L.controls[0].minY)
         } } }
         XCTAssertEqual(ReelPageMetrics.sendGap, 6); XCTAssertGreaterThan(ReelPageMetrics.keepGap, 4 * ReelPageMetrics.sendGap, "§4.5: choosing and exporting are one group")
     }

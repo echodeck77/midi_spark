@@ -255,6 +255,8 @@ struct ReelPageLayout: Equatable {
     var plotW: CGFloat { ruler.width }
     /// Where a finger finds output `o`'s export toggle: all of its column beside the roll, and never less than 44 × 44.
     func toggle(_ o: Int) -> CGRect { let l = lanes[o], h = max(ReelPageMetrics.touch, l.height); return CGRect(x: l.minX, y: l.midY - h / 2, width: ReelPageMetrics.headerW - 6, height: h) }
+    /// …and the kept sections: their row, and as much of the gaps above and below it as makes 44.
+    var keepsTouch: CGRect? { keeps.map { $0.insetBy(dx: 0, dy: min(0, ($0.height - ReelPageMetrics.touch) / 2)) } }
 }
 
 /// `silent[o]`: output o has played nothing all session. When all four have, none is thin (a page of four thin rows and a hole would say nothing).

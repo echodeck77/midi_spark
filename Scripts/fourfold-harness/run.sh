@@ -15,8 +15,9 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 CONFIG=${CONFIG:-Debug}
 OUT="$PWD/build/fourfold-harness"; mkdir -p "$OUT"
 rm -f "$OUT/golden.txt" "$OUT/console.log" "$OUT/alloc.txt"   # never diff a stale result against the baseline
-UDID=$(xcrun simctl list devices available | grep -m1 "iPad Pro 11-inch" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
-[ -n "$UDID" ] || { echo "no 'iPad Pro 11-inch' simulator found"; exit 1; }
+SIM=${SIM:-iPad Pro 11-inch}   # SIM="iPad Air 11-inch" … picks another simulator (one another session is not using), as in soak.sh
+UDID=$(xcrun simctl list devices available | grep -m1 "$SIM" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+[ -n "$UDID" ] || { echo "no '$SIM' simulator found"; exit 1; }
 python3 - "$PWD" "$OUT" <<'PY'
 import sys
 root, out = sys.argv[1], sys.argv[2]
