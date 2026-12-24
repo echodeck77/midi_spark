@@ -1496,3 +1496,10 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - Everything reads in light mode.
 - With VoiceOver on, an output with painted cells offers "Clear painted mutes" in the rotor's actions (load FILL BREAK STUTTER: output B), and one without them doesn't.
 - In AUM, automate a parameter (Lane 1 Riff Velocity, say) with the OUT tab open: the labels stay while it moves.
+
+### PAGE HEIGHT (2026-12-24; branch `fix/page-height`, not on main)
+- In AUM: rename or search for a session with the on-screen keyboard, load it, open Fourfold. The page fills the view. Repeat ten times.
+- Open Fourfold in a small AUM window, go full screen and back, and rotate with the plug-in closed and open: the page fills the view each time.
+- In AUM, with Fourfold's window open, raise AUM's keyboard (rename the session): the page keeps its size under the keyboard.
+- In Fourfold, open the presets and type a name, in landscape and portrait, in AUM and in the app: the name field stays above the keyboard and the page behind does not move.
+- If the page is ever squashed again, the iPad's console (Xcode or Console.app, any build) has a line starting `FOURFOLD page size MISMATCH` with both sizes and the insets: send it.

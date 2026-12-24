@@ -25,6 +25,7 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.1.0 (18))
+- (branch `fix/page-height`, not on main) Fixed: the page could open squashed into the top third of its window, with everything overlapping and the rest empty, after the on-screen keyboard had been up (naming or searching for a session in AUM, typing a preset name). The keyboard no longer changes the page's size; the preset list still moves up for it. 1.1.0 (18) has the fault. (device check owed)
 - Fixed: a STACK cell could stay "held" after iPadOS took the finger away (another app coming forward, a call) or the plug-in's window closed under it, so it was the only one of the lane's lit cells to sound until the next press. The ribbons, the KIT tab's note selectors and FILL's drums did the same, and a ‹ › or − + held at that moment ran on by itself to the end of its range. (device check owed)
 - Fixed: a stack with WHEN on NOTE or REST only, or with GAP or FIRST on, could keep playing the same one of two lit cells. Its order now moves on once for each note the stack plays, so every lit cell gets its turn. Sessions that use these settings, and the factory preset STACK ANSWERS, play their cells in a new order; a stack that plays on every hit sounds as before. (device check owed)
 - Fixed: FIRST was silent on a lane whose rhythm restarts every pass.

@@ -58,3 +58,11 @@ enum FourfoldPageSizeRecorder {
         return on
     }
 }
+
+/// §2.1: the page's bottom margin inset. `reader` is what SwiftUI reports (keyboard already ignored); `host` is the bottom safe-area inset the host's
+/// view controller measured with UIKit, which never includes a keyboard — nil where nothing measures it (the standalone app). The smaller wins.
+func fourfoldPageBottomInset(reader: CGFloat, host: CGFloat?) -> CGFloat {
+    let r = max(0, reader.isFinite ? reader : 0)
+    guard let h = host, h.isFinite else { return r }
+    return min(r, max(0, h))
+}

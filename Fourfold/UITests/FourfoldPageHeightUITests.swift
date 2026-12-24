@@ -16,22 +16,56 @@ final class FourfoldPageHeightUITests: XCTestCase {
     }
     /// The frames of things at the foot of the page: they move if the page is squashed.
     private func pageFrames(_ app: XCUIApplication) -> [CGRect] {
-        [app.laneCard(3).frame, app.laneCard(4).frame, app.buttons["Scenes"].firstMatch.frame, app.buttons["Presets"].frame]
+        [app.el("Lane 3 step strip").frame, app.el("Lane 4 step strip").frame, app.buttons["Scenes"].firstMatch.frame, app.buttons["Presets"].frame]
     }
     private func same(_ a: [CGRect], _ b: [CGRect], _ what: String) {
         for (x, y) in zip(a, b) { XCTAssertTrue(abs(x.minY - y.minY) < 1 && abs(x.height - y.height) < 1 && abs(x.minX - y.minX) < 1 && abs(x.width - y.width) < 1, "\(what): \(x) became \(y)") }
     }
 
+    /// §3 test 8: pictures of the page at Paul's two reference sizes and in COMPACT at 900 × 600, for comparing a build with the one before it
+    /// (run it on both commits on one simulator and compare the attachments: the status log of 2026-12-24 says how). It judges nothing itself.
+    func testReferencePictures() {
+        for (name, size, o, extra) in [("ref-landscape-1190x726", "1190x726", UIDeviceOrientation.landscapeLeft, [String]()),
+                                       ("ref-portrait-814x1102", "814x1102", .portrait, []),
+                                       ("ref-compact-900x600", "900x600", .landscapeLeft, ["-fourfold.compactMode", "auto"])] {
+            XCUIDevice.shared.orientation = o
+            let app = XCUIApplication(); app.launchArguments = ["--fresh", "--window-size=\(size)"] + extra; app.launch()
+            need(app.buttons["Presets"], "the page (\(name))")
+            Thread.sleep(forTimeInterval: 2.5)
+            let a = XCTAttachment(screenshot: app.windows.firstMatch.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+            let k = app.windows.firstMatch.frame
+            print("PAGEHEIGHT picture \(name) window \(k)")
+            app.terminate()
+        }
+    }
+
+    /// §2.7: a change of size keeps the selected tab and an open overlay.
+    func testRotatingKeepsTheSelectedTabAndAnOpenOverlay() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication.fresh()
+        need(app.buttons["Euclid"].firstMatch, "the EUCLID tab").tap()
+        XCTAssertTrue(app.buttons["Euclid"].firstMatch.isSelected, "EUCLID is selected")
+        app.buttons["Presets"].tap()
+        need(app.buttons["Close presets"], "the preset browser")
+        for o in [UIDeviceOrientation.portrait, .landscapeRight, .portrait, .landscapeLeft] {
+            XCUIDevice.shared.orientation = o; Thread.sleep(forTimeInterval: 1.2)
+            XCTAssertTrue(app.buttons["Close presets"].exists, "the preset browser is still open after turning to \(o.rawValue)")
+        }
+        app.buttons["Close presets"].tap()
+        XCTAssertTrue(need(app.buttons["Euclid"].firstMatch, "the EUCLID tab").isSelected, "EUCLID is still selected")
+    }
+
     private func presetName(_ o: UIDeviceOrientation, _ name: String) throws {
         XCUIDevice.shared.orientation = o
         let app = XCUIApplication.fresh()
-        need(app.laneCard(4), "lane 4's card")
+        need(app.el("Lane 4 step strip"), "lane 4's step strip")
         let before = pageFrames(app)
-        XCTAssertGreaterThan(before[1].maxY, app.frame.height * 0.75, "\(name): lane 4's card reaches the lower part of the window to begin with")
+        XCTAssertGreaterThan(before[1].minY, app.frame.height * 0.4, "\(name): lane 4's card is in the lower part of the window to begin with")
         app.buttons["Presets"].tap()
         let field = need(app.textFields.firstMatch, "the preset name field")
         field.tap()
         let k = try keyboard(app)
+        print("PAGEHEIGHT keyboard \(name): frame \(k.frame) in a window of \(app.windows.firstMatch.frame.size)")
         XCTAssertLessThanOrEqual(field.frame.maxY, k.frame.minY, "\(name): the preset name field is above the keyboard")
         XCTAssertTrue(field.isHittable, "\(name): the preset name field can be touched while typing")
         field.typeText("Page Height")
@@ -48,27 +82,7 @@ final class FourfoldPageHeightUITests: XCTestCase {
     func testThePresetNameFieldStaysAboveTheKeyboardAndThePageKeepsItsSizeInLandscape() throws { try presetName(.landscapeLeft, "landscape") }
     func testThePresetNameFieldStaysAboveTheKeyboardAndThePageKeepsItsSizeInPortrait() throws { try presetName(.portrait, "portrait") }
 
-    /// SAVE KIT's name prompt (a system alert with a text field): the alert keeps itself above the keyboard, and the page behind it keeps its size.
-    private func kitName(_ o: UIDeviceOrientation, _ name: String) throws {
-        XCUIDevice.shared.orientation = o
-        let app = XCUIApplication.fresh()
-        need(app.buttons["Drum"].firstMatch, "the DRUM mode switch").tap()
-        need(app.buttons["Kit"].firstMatch, "the KIT tab").tap()
-        need(app.laneCard(4), "lane 4's card")
-        let before = pageFrames(app)
-        need(app.buttons["Save kit"].firstMatch, "a lane's SAVE (kit) button").tap()
-        let alert = need(app.alerts.firstMatch, "the SAVE KIT prompt")
-        let field = need(alert.textFields.firstMatch, "the kit name field")
-        let k = try keyboard(app)
-        XCTAssertLessThanOrEqual(field.frame.maxY, k.frame.minY, "\(name): the kit name field is above the keyboard")
-        field.typeText("X")
-        XCTAssertLessThanOrEqual(field.frame.maxY, k.frame.minY, "\(name): …and while typing")
-        same(before, pageFrames(app), "\(name): the page behind the prompt keeps its size")
-        alert.buttons["Cancel"].tap()
-        gone(app.keyboards.firstMatch, "the keyboard after Cancel")
-        Thread.sleep(forTimeInterval: 0.6)
-        same(before, pageFrames(app), "\(name): the page after the prompt has gone")
-    }
-    func testTheKitNamePromptStaysAboveTheKeyboardInLandscape() throws { try kitName(.landscapeLeft, "landscape") }
-    func testTheKitNamePromptStaysAboveTheKeyboardInPortrait() throws { try kitName(.portrait, "portrait") }
+    // The other two text fields in the source are not tested here because this build cannot reach them: SAVE KIT's name prompt belongs to the KIT lane
+    // mode's card, which no lane resolves to since HEADER MODE (2026-12-06), and the kit editor's NAME field is in a view that is never mounted.
+    // (RENAME on a user kit is the same system alert; iOS keeps its own alerts above the keyboard.)
 }

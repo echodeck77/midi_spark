@@ -88,6 +88,16 @@ final class PageSizingTests: XCTestCase {
         }
     }
 
+    /// The margin is the real inset: UIKit's figure (no keyboard in it, ever) is the ceiling where a host's view controller measures one.
+    func testTheBottomInsetNeverExceedsWhatUIKitMeasured() {
+        XCTAssertEqual(fourfoldPageBottomInset(reader: 20, host: nil), 20, "the standalone app: the reader's own")
+        XCTAssertEqual(fourfoldPageBottomInset(reader: 20, host: 20), 20)
+        XCTAssertEqual(fourfoldPageBottomInset(reader: 412, host: 0), 0, "a keyboard's 412 from the reader is not a margin")
+        XCTAssertEqual(fourfoldPageBottomInset(reader: 412, host: 20), 20)
+        XCTAssertEqual(fourfoldPageBottomInset(reader: 0, host: 20), 0, "the keyboard covers the home-indicator zone: the reader says 0")
+        XCTAssertEqual(fourfoldPageBottomInset(reader: -3, host: nil), 0); XCTAssertEqual(fourfoldPageBottomInset(reader: .nan, host: 9), 0)
+    }
+
     /// §2.9: what the host's view controller expects the page to fill, and when that counts as different.
     func testTheHostsExpectedViewAndTheDifference() {
         XCTAssertEqual(fourfoldPageExpectedView(bounds: L, insetTop: 0, insetLeft: 0, insetRight: 0), L)
