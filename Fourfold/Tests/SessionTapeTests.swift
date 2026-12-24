@@ -583,7 +583,7 @@ final class SessionTapeTests: XCTestCase {
         var b = play(rec, from: 0, to: 15.95)
         note(rec, atBeat: b - 0.01, key: 50)
         let cut = ReelHearing(before: Int64(16 / bps), untilBeat: 16)                  // a loop starts on beat 16, inside this window
-        window(rec, beat: b, frames: 4096, hearing: cut)
+        window(rec, beat: b, frames: 4096, hearing: cut); XCTAssertLessThanOrEqual(rec.head.load(ordering: .relaxed), 16 * 960, "the page never sees the tape get shorter")
         note(rec, atBeat: 15.97, key: 51); note(rec, atBeat: 16, key: 52); note(rec, atBeat: 16.05, key: 53); note(rec, atBeat: 16.06, on: false, key: 50)
         rec.record(sampleTime: Int64(15.99 / bps), cable: 1, 0x90, 54, 100, lane: 0, onset: 16)      // the live bar 5's downbeat, sent early: not heard
         rec.endWindow(); b += 4096 * bps

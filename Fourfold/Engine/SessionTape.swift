@@ -621,7 +621,7 @@ final class TapeRecorder {
         }
         winBase = beatPos; winBps = beatsPerSample; winStart = sampleStart
         lastTick = tick(forBeat: beatPos + windowBeats)
-        head.store(lastTick, ordering: .relaxed)
+        if hearing.before == .max { head.store(lastTick, ordering: .relaxed) }                                 // (a loop takes over in this window: `endWindow` says where. The page must never see the tape get shorter)
     }
     /// Last thing in a window: a loop took over part way through it, so the run ends there (§2.6) — on the bar line.
     func endWindow() {

@@ -42,8 +42,8 @@ final class ReelPageState: ObservableObject {
         RunLoop.main.add(t, forMode: .common)                // .common: it must go on while a finger is on the strip
         timer?.invalidate(); timer = t
     }
-    func close() { timer?.invalidate(); timer = nil; au?.reelLeave() }
-    deinit { timer?.invalidate() }
+    func close() { guard timer != nil else { return }; timer?.invalidate(); timer = nil; au?.reelLeave() }
+    deinit { close() }                                       // (a host can throw the page away without its ever saying it disappeared: the loop must not play on with nothing to stop it)
 
     private func poll() {
         guard let au else { return }
@@ -54,8 +54,9 @@ final class ReelPageState: ObservableObject {
         run(ask)
         if p.session != old.session || s.endBeat != old.engine.endBeat { let a = au.reelActivity(p.session, barBeats: p.barBeats); if a != activity { activity = a } }
         readKeeps()
-        counting = p.phase == .counting; startsIn = p.startsIn; at = s.looping ? s.at - p.start : 0; saidAt = Date()
-        if at < 0 || at >= p.span { at = 0 }                                                    // (it was moved while stopped, and will start from its top)
+        if p.phase == .counting { counting = true; startsIn = p.startsIn; saidAt = Date(); return }
+        counting = false
+        if !s.looping { at = 0 } else if abs(s.rangeStart - p.start) < 1e-6, abs(s.rangeEnd - p.start - p.span) < 1e-6 { at = s.at - p.start; saidAt = Date() }      // (else it has not taken the last move yet: the line goes on as it was)
     }
     private func readKeeps() {
         guard let au else { return }
