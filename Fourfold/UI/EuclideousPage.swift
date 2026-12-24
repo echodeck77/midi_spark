@@ -14191,8 +14191,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let state = outGridState(lines: lines, masters: OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster), mutes: outputMutes,
                                  soloSilenced: { partSoloSilenced($0, part: $1) }, ranks: { outRanks($0, second: $1) })
         return AnyView(OutGridView(frames: outGridFrames(panel: panel, tabRow: tabRow), state: state, live: outLive, accents: laneAccents.map { lane100($0) }, isLive: pulseLive,
+                                   cellAt: { o, date in clock.playing ? euclideousLaneMuteCell(beat: lanesMusicalBeat(real: walkTagBeat(at: date)), unitBeats: euclideousMuteUnitBeats(outputMutes[o].muteUnit, beatsPerBar: clock.beatsPerBar)) : nil },
                                    onRoute: { lane, second, o in editStep(lane, true) { euclideousPartOutToggle(&$0, lane: lane, notes: second, output: o) } },
                                    onOutput: { o in onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o) } },
+                                   onClear: { o in onEditOutputMute(true) { outClearCells(&$0[o]) } },
                                    onLane: { lane in editStep(lane, true) { outLive.tapHeader(&$0, lane: lane) } }))
     }
     /// §2.5 — a part's ranks in play: the riff's are what its walk can read (on a lane that reads another's riff, that lane's walk through this one's INVERT and TRANSPOSE), the stack's and the kit's the lit ones.

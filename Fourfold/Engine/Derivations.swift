@@ -16550,6 +16550,8 @@ struct OutGridFrames: Equatable {
     }
     /// §5.2: the painted cells' strip, 16 segments across 28.
     func strip(output: Int) -> CGRect { let k = token(output: output, painted: true); return CGRect(x: k.minX, y: k.maxY + Self.stripGap, width: Self.token, height: Self.stripH) }
+    /// One of the strip's 16 segments, half a point apart.
+    func segment(_ i: Int, output: Int) -> CGRect { let s = strip(output: output), w = s.width / 16; return CGRect(x: s.minX + CGFloat(i) * w + 0.25, y: s.minY, width: w - 0.5, height: s.height) }
     /// §5.3: the bottom 20 of the tile, which clears the painted cells. On a tall row the strip starts above it, and the zone grows just enough to hold the strip.
     func clearZone(output: Int) -> CGRect { let t = tile(output: output), y = min(t.maxY - Self.clearH, strip(output: output).minY - 3.5); return CGRect(x: t.minX, y: y, width: t.width, height: t.maxY - y) }
 }

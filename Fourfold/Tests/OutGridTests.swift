@@ -395,6 +395,36 @@ final class OutGridTests: XCTestCase {
         live.tapTile(&m, output: 0); m.cells16 = 0x00FF; poll(l, m); m.cells16 = 0; poll(l, m); live.tapTile(&m, output: 0); XCTAssertEqual(m.cells16, 0xFFFF)
     }
 
+    // MARK: §5 — test 10: painted mutes (the tap itself and its undo are `FourfoldOutGridUITests`)
+
+    func testAPaintedStripShowsOnlyWhereSomeCellsAreMutedAndClearsAlone() {
+        let mutes = A.cells([0, 2, 1, 3], [0xFFFF, 0b0111_0111_0111_0111, 0, 0x0001])
+        func painted(_ m: EuclideousOutputMutes) -> [Bool] {
+            let s = outGridState(lines: A.lanes(drum: false), masters: OutGridMasters(), mutes: m, soloSilenced: { _, _ in false }, ranks: { _, _ in 0 }); return (0..<4).map { s.painted(output: $0) }
+        }
+        XCTAssertEqual(painted(EuclideousOutputMutes()), [false, false, false, false], "no new session has any")
+        XCTAssertEqual(painted(mutes), [false, true, false, true], "all sixteen is the output's mute, which the token shows")
+        for o in 0..<4 {
+            var m = mutes; outClearCells(&m[o])
+            XCTAssertFalse(m[o].hasMute); XCTAssertEqual(m[o].muteUnit, mutes[o].muteUnit, "the unit stays"); for x in 0..<4 where x != o { XCTAssertEqual(m[x], mutes[x], "the others are left alone") }
+        }
+        // what the wire then carries: B as if it had never been painted, the rest exactly as before
+        let plain = Rig(A.doc(drum: false)), cut = Rig(A.doc(drum: false, { _, _ in }, { $0.euclideousOutputMutes = mutes })), cleared = Rig(A.doc(drum: false, { _, _ in }, { var m = mutes; outClearCells(&m[1]); $0.euclideousOutputMutes = m }))
+        for r in [plain, cut, cleared] { r.run(to: 16) }
+        func on(_ r: Rig, _ o: Int) -> Set<String> { r.sent().filter { $0.hasPrefix("\(o) ") } }
+        XCTAssertLessThan(on(cut, 1).count, on(plain, 1).count); XCTAssertEqual(on(cleared, 1), on(plain, 1)); for o in [0, 2, 3] { XCTAssertEqual(on(cleared, o), on(cut, o)) }
+        // §5.4: the notes the cells hold back light grey, on a button that keeps its routed look
+        XCTAssertFalse(cut.lit(silenced: true).isEmpty); XCTAssertEqual(on(cut, 1).union(cut.lit(silenced: true).filter { $0.hasPrefix("1 ") }), on(plain, 1))
+        XCTAssertEqual(outButtonKind(cut.state(), part: 1, output: 1), .routed)
+    }
+    func testAPaintedStripsSegments() {
+        for (name, panel, tabRow, _) in Self.layouts { let f = outGridFrames(panel: panel, tabRow: tabRow); for o in 0..<4 {
+            let s = f.strip(output: o)
+            for i in 0..<16 { let g = f.segment(i, output: o); XCTAssertTrue(s.insetBy(dx: -0.001, dy: -0.001).contains(g), name); XCTAssertGreaterThan(g.width, 1); if i > 0 { XCTAssertEqual(g.minX - f.segment(i - 1, output: o).maxX, 0.5, accuracy: 0.001) } }
+            XCTAssertEqual(f.segment(0, output: o).minX - s.minX, s.maxX - f.segment(15, output: o).maxX, accuracy: 0.001, "centred under the token")
+        } }
+    }
+
     // MARK: §4.6 — test 9: the looks (a long press being one tap is `FourfoldOutGridUITests`)
 
     func testLooks() {

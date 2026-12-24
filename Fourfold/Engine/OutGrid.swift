@@ -31,6 +31,8 @@ struct OutGridState: Equatable {
     var mutes = EuclideousOutputMutes()
     var ranks = [UInt8](repeating: 0, count: 8)                      // per part: the ranks in play, bit 0 = rank 1; 0 for the main drum, which has none
     func used(output o: Int) -> Bool { routed.contains { $0 & (UInt8(1) << UInt8(o)) != 0 } }
+    /// §5.2 — the output has cells painted on the old MUTE tab. All sixteen of them is the output's mute, which its token shows.
+    func painted(output o: Int) -> Bool { mutes[o].hasMute && !mutes[o].isFullyMuted }
 }
 
 /// §4.3 — a lane counts as muted when neither of its PLAY buttons is on, however that happened, or when its own PLAY tile in MIX has stopped it.
@@ -83,6 +85,9 @@ func outTileTap(_ m: inout EuclideousOutputMute, remembered: UInt16?) -> UInt16?
     if before.isFullyMuted { m.cells16 = remembered ?? m.cells16; return nil }
     return before.hasMute ? before.cells16 : nil
 }
+
+/// §5.3 — a tap on the strip: every cell sounds again. The cells' unit stays as it was stored.
+func outClearCells(_ m: inout EuclideousOutputMute) { m.cells16 = 0xFFFF }
 
 // MARK: - the notes
 
@@ -247,6 +252,8 @@ enum OutGridStyle {
     static let slotWhite = 0.45, drumFill = 0.80, body = 0.42, glow = (dark: 0.40, light: 0.28), glowReach: CGFloat = 7
     // §4.6 — a note held back, and a muted lane's number
     static let heldBack = FourfoldTone(dark: 0x7A808A, light: 0x626873), heldBackAlpha = 0.50, mutedNumber = FourfoldTone(dark: 0x8A909A, light: 0x626873), headerSize: CGFloat = 14
+    // §5.2 — a painted cell: it sounds, it is muted, it is the one playing now
+    static let cellSounds = FourfoldTone(dark: 0xAAB0BA, light: 0x3F444D), cellMuted = T.staticMark, cellNow = T.sounding
     /// §3.2 — a lane's colour mixed `t` of the way to white.
     static func whitened(_ hex: UInt32, _ t: Double = slotWhite) -> UInt32 {
         func c(_ shift: UInt32) -> UInt32 { let v = Double((hex >> shift) & 0xFF); return UInt32((v + (255 - v) * t).rounded()) << shift }
