@@ -28,6 +28,8 @@ final class ReelLoopHostTests: XCTestCase {
         /// Close the page and open it again on what it left behind, `between` in the meantime.
         func reopen(tape: UInt32? = nil, _ between: () -> Void = {}) { let left = page.remembered(choice); XCTAssertTrue(h.kernel.looper.ask(.leave)); between(); turns = []; choice = ReelExportChoice(left); page = ReelPageModel(left: left, tape: tape ?? h.kernel.tape.id); poll() }
         func open() { page = ReelPageModel(tape: h.kernel.tape.id); poll() }
+        /// What the tile says, as of the last poll.
+        var status: ReelStatus { page.status(page.phase == .counting ? reelNow(counting: true, startsIn: page.startsIn, at: 0, span: page.span, elapsed: 0) : .at(0)) }
         /// The notes of a file: [beat to 1/1000, key], as struck.
         func file(_ f: ReelExportFile) -> [[Int]] {
             var one = ReelExportChoice(master: false); switch f { case .master: one.master = true; case .output(let o): one.outputs[o] = true }
@@ -176,6 +178,36 @@ final class ReelLoopHostTests: XCTestCase {
         reel.close(); h.render(512); stop(h); assertClean(h, "reopened")
     }
 
+    func testTheStatusSaysWhatTheHostIsReallySent() {                                       // REEL PAGE test 9. The tape files what is heard of the live engine and nothing else, so it says which of the two it is
+        for follow in [false, true] {
+            let h = host(), reel = Reel(h); reel.bars = 4; play(h, to: 60.5); reel.open(); if follow { reel.act { $0.set(follow: true) } }; h.render(512)
+            func liveIsHeard(for beats: Double = 0.9) -> Bool { let was = h.kernel.tape.eventCount, sent = h.events.count; play(h, to: beat(h) + beats, reel: reel); XCTAssertGreaterThan(h.events.count, sent, "something is sounding"); return h.kernel.tape.eventCount > was }
+            reel.poll(); var counts: [Int] = []
+            while case .counting(let n) = reel.status { counts.append(n); let live = liveIsHeard(for: 1); if n > 1 { XCTAssertTrue(live, "live, until the count is over") }; reel.poll() }
+            XCTAssertEqual(counts, [8, 7, 6, 5, 4, 3, 2, 1], "asked for just after beat 60.5, for the bar line at 68")
+            for _ in 0..<6 { XCTAssertEqual(reel.status, .reel); XCTAssertFalse(liveIsHeard(for: 3)); reel.poll() }
+            stop(h); reel.poll(); XCTAssertEqual(reel.status, .reel, "stopped, with the outputs still the reel's"); start(h); h.render(512); reel.poll(); XCTAssertEqual(reel.status, .reel); XCTAssertFalse(liveIsHeard(for: 3), "PLAY starts the reel")
+            h.kernel.reset(); h.render(512); _ = reel.page.poll(reel.state(), defaultBars: { 4 }); XCTAssertEqual(reel.status, .live, "an engine reset: live has the outputs, whatever the page has asked for"); XCTAssertTrue(liveIsHeard(for: 0.4))
+            play(h, to: beat(h) + 9, reel: reel); XCTAssertEqual(reel.status, .reel, "it asked again"); XCTAssertEqual(h.kernel.reelStateValue(), 2)
+            reel.close(); h.render(512); XCTAssertEqual(h.kernel.reelStateValue(), 0, "closed: live from the next buffer on, which is why the header's icon needs no look of its own for it"); XCTAssertTrue(liveIsHeard(for: 3)); stop(h); assertClean(h, "status")
+        }
+    }
+    func testEveryNoteIsTheLanesThatSentItOnWhicheverOutput() {                             // REEL PAGE §6.1: riff and stack alike
+        let h = host { s in
+            var l = s.euclideousLinesResolved
+            for i in l.indices { l[i].enabled = true; l[i].riffOn = true; l[i].pulses = 3 + i; l[i].notesOn = i == 2 }; l[2].notesLitOrder = [1, 3]
+            l[0].riffOutMask = 0b1000; l[1].riffOutMask = 0b0011; l[2].notesOutMask = 0b0001; l[3].riffOutMask = 0b0100          // lane 1 on D, lane 2 on A and B, lane 3's stack on A and its riff on C, lane 4 on C
+            s.euclideousLines = l
+        }
+        play(h, to: 33); let c = h.kernel.tape.loopContent(from: 0, to: 32 * 960)
+        let a = h.kernel.tape.activity, want: [Set<Int>] = [[1, 2], [1], [2, 3], [0]]
+        for o in 0..<4 {
+            let notes = c.notes.filter { $0.output == o }, strip = Array(a[(o * 5)..<(o * 5 + 5)])
+            XCTAssertEqual(Set(notes.map { $0.lane ?? -1 }), want[o], "output \(o)"); XCTAssertEqual(Set((0..<5).filter { !strip[$0].isEmpty }), want[o], "and the strip counts them so")
+            var struck = 0; for list in strip { for n in list.prefix(32) { struck += Int(n) } }; XCTAssertGreaterThanOrEqual(struck, notes.count, "(two lanes on one key at one instant are one note)")
+        }
+    }
+
     func testStopAndPlayFromTheTopWhileLoopingPlaysTheLoopFromItsTop() {                   // review 1: silence, for as long as the loop had been playing
         let h = host(), reel = Reel(h); reel.bars = 4
         play(h, to: 50); reel.poll(); play(h, to: 57, reel: reel); reel.act { $0.step(1) }     // bars 5–8, looping
@@ -305,7 +337,7 @@ final class ReelLoopHostTests: XCTestCase {
                 case 3...4: if open { reel.act { $0.nudge(Int.random(in: -2...2, using: &rng)) } }
                 case 5: if open { reel.act { $0.halve() } }
                 case 6: if open { reel.act { $0.double() } }
-                case 7: if open { reel.act { $0.scrub(toX: CGFloat.random(in: 0...800, using: &rng), width: 800) } }
+                case 7: if open { let x = CGFloat.random(in: 0...800, using: &rng); if Bool.random(using: &rng) { reel.act { $0.centre(atX: x, width: 800) } } else { reel.act { $0.drag(from: $0.loop, by: x - 400, width: 800) } } }
                 case 12: if open { reel.act { $0.set(follow: !$0.follow) } }
                 case 13: if open { reel.reopen { if Bool.random(using: &rng) { play(h, to: beat(h) + 2, frames: frames) } } }
                 case 8: if open { let b = reel.page.barBeats, at = b * Double(Int.random(in: 0...30, using: &rng)); reel.act { $0.load(startBeat: at, endBeat: at + b * 3, session: reel.session(holding: at)) } }

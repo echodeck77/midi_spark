@@ -117,7 +117,7 @@ final class FourfoldSoak {
             case 4...5: let n = rand(0...1) * 2 - 1; reel.act { $0.nudge(n) }
             case 6: reel.act { $0.halve() }
             case 7: reel.act { $0.double() }
-            case 8...10: for _ in 0..<rand(3...12) { let x = CGFloat(rand(0...800)); reel.act { $0.scrub(toX: x, width: 800) } }      // a drag: many moves in a row, faster than the audio thread takes them
+            case 8...10: let from = CGFloat(rand(0...800)); for _ in 0..<rand(3...12) { reel.strip(from: from, to: CGFloat(rand(0...800)), width: 800) }; reel.letGo()      // a drag: many moves in a row, faster than the audio thread takes them
             case 11: reel.act { $0.set(follow: !$0.follow) }
             default: reel.toggle(.output(rand(0...3)))
             }

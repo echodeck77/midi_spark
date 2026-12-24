@@ -8,6 +8,7 @@ struct ReelKeep: Codable, Equatable {
     var startBeat: Double
     var endBeat: Double
     var name: String
+    var tape: UInt32? = nil         // REEL PAGE §6.6: the tape its beats are on (`SessionTape.id`). nil: kept before tapes had one
     var spanBeats: Double { max(0, endBeat - startBeat) }
 }
 
@@ -27,11 +28,12 @@ func reelKeepName(startBeat: Double, endBeat: Double, beatsPerBar: Double, at da
 }
 
 /// Add a keep for `[startBeat, endBeat]` with an auto name. An empty range is ignored; a range within half a bar of an existing keep (both ends) is treated as a duplicate and dropped.
-func reelAddKeep(_ keeps: [ReelKeep], startBeat: Double, endBeat: Double, beatsPerBar: Double, at date: Date) -> [ReelKeep] {
+/// One of another tape is none: its bars are not these.
+func reelAddKeep(_ keeps: [ReelKeep], startBeat: Double, endBeat: Double, beatsPerBar: Double, at date: Date, tape: UInt32? = nil) -> [ReelKeep] {
     guard endBeat > startBeat else { return keeps }
     let eps = max(0.0001, beatsPerBar) / 2
-    if keeps.contains(where: { abs($0.startBeat - startBeat) < eps && abs($0.endBeat - endBeat) < eps }) { return keeps }
-    return keeps + [ReelKeep(startBeat: startBeat, endBeat: endBeat, name: reelKeepName(startBeat: startBeat, endBeat: endBeat, beatsPerBar: beatsPerBar, at: date))]
+    if keeps.contains(where: { abs($0.startBeat - startBeat) < eps && abs($0.endBeat - endBeat) < eps && ($0.tape == nil || tape == nil || $0.tape == tape) }) { return keeps }
+    return keeps + [ReelKeep(startBeat: startBeat, endBeat: endBeat, name: reelKeepName(startBeat: startBeat, endBeat: endBeat, beatsPerBar: beatsPerBar, at: date), tape: tape)]
 }
 /// Remove the keep at `index` (no-op if out of range).
 func reelRemoveKeep(_ keeps: [ReelKeep], at index: Int) -> [ReelKeep] {

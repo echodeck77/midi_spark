@@ -228,8 +228,10 @@ final class SessionTape {
     private var runIsOpen = false                                   // the newest segment marker is a start
     private(set) var runs: [(tick: Int, shiftBars: Int)] = []       // REEL LOOPS §2.5: every run of the transport, where it starts on the tape and how many bars later than on the host's timeline
     private var sessionStarts: [Int] = []                           // §2.7: where each sitting's first run starts, ascending
-    /// REEL LOOPS §6: note-ons per beat for each output A…D — what the session strip draws. Counted as records arrive, so a poll never re-reads the session. A silent tail is not padded: an output's list ends at its last note.
-    private(set) var activity = [[UInt16]](repeating: [], count: FourfoldPorts.outputCount)
+    /// REEL LOOPS §6: note-ons per beat for each output A…D and each lane that sent them (`activityLanes` lists an output: lanes 1…4, then those the tape names no lane for) — what the session strip draws. Counted as records arrive,
+    /// so a poll never re-reads the session. A silent tail is not padded: a list ends at its last note.
+    private(set) var activity = [[UInt16]](repeating: [], count: FourfoldPorts.outputCount * SessionTape.activityLanes)
+    static let activityLanes = 5
     private static let maxActivityBeats = 1 << 21                   // ≈ 290 h at 120 BPM: a bound for a damaged tick, not a limit anyone meets
     /// REEL LOOPS §3: every controller's value over the session, by cable, channel and number: (the beat it was last changed in, its value at the end of that beat). The engine sends one only when it changes, so a loop deep in the
     /// session may hold none of a filter that has stood at 100 since bar 1. At most one entry per controller per beat.
@@ -403,9 +405,9 @@ final class SessionTape {
         case .tempo: tempoChanges.append((Int(e.tick), e.bpm))
         case .note:
             if e.isOn, let o = e.output {
-                let beat = Int(e.tick) / SessionTape.ppq
-                if beat >= activity[o].count, beat < SessionTape.maxActivityBeats { activity[o].append(contentsOf: repeatElement(0, count: beat + 1 - activity[o].count)) }
-                if beat < activity[o].count, activity[o][beat] < .max { activity[o][beat] += 1 }
+                let beat = Int(e.tick) / SessionTape.ppq, i = o * SessionTape.activityLanes + (e.lane ?? SessionTape.activityLanes - 1)
+                if beat >= activity[i].count, beat < SessionTape.maxActivityBeats { activity[i].append(contentsOf: repeatElement(0, count: beat + 1 - activity[i].count)) }
+                if beat < activity[i].count, activity[i][beat] < .max { activity[i][beat] += 1 }
             }
         case .control:
             if !e.isPitchBend, e.d1 < 120 {                        // (120 and up are channel-mode messages: all sound off and the like)

@@ -1,6 +1,7 @@
 //  FourfoldReel.swift — REEL LOOPS (2026-12-23, `Docs/reel-loops.md` §6): the reel page. Pick a loop of the session, hear it, export it.
-//  Top to bottom: the STRIP (the whole session; drag along it to scrub the loop) · one piano ROLL per output, the loop in the middle with a little of what comes before and after it, and its export toggle · the KEEPS, when there are any ·
-//  the CONTROLS (move, resize, nudge, keep, master, export). It opens on the session's first loop; from the live engine that is counted in, over the rolls.
+//  Top to bottom: the STRIP (the whole session; drag the window along it, or tap beside it) · the STATUS TILE, what is being heard: live, the count, or the reel · one piano ROLL per output, the window in the middle with a little of what
+//  comes before and after it, and its export toggle · the KEEPS, when there are any · the CONTROLS. It opens where it was left (REEL PAGE, 2026-12-24), the first time on the session's first loop. Outputs are neutral, notes wear the
+//  colour of the lane that sent them, and there is no text on it but labels and values.
 //  Everything decided or measured is in the pure layer (`ReelLoop.swift`: the loop, its moves, `ReelPageModel`, the frames, the words); what is in the loop comes from `loopContent`, the same answer the engine plays and the files are
 //  written from. This file paints and passes on taps. Page state is ONE object and every leaf returns `AnyView`: the extension's main thread has a 1 MB stack. GEOMETRY IS DEVICE-OWED (`ReelPageMetrics`).
 
@@ -17,7 +18,7 @@ struct FourfoldShareSheet: UIViewControllerRepresentable {
 // MARK: - the page's state
 
 /// A keep as its chip shows it.
-struct ReelKeepChip: Equatable { var keep: ReelKeep, session: ReelSession, loop: ReelLoop }
+struct ReelKeepChip: Equatable { var keep: ReelKeep, session: ReelSession, loop: ReelLoop, ofThisTape: Bool }
 
 /// Asks the engine a few times a second, runs what `ReelPageModel` decides, and holds what the page shows. Main thread.
 final class ReelPageState: ObservableObject {
@@ -25,7 +26,7 @@ final class ReelPageState: ObservableObject {
     @Published private(set) var rolls = [[ReelNote]](repeating: [], count: FourfoldPorts.outputCount)       // the loop's notes, per output
     @Published private(set) var around = [[ReelNote]](repeating: [], count: FourfoldPorts.outputCount)      // …and those just before and after it
     @Published private(set) var sounding = [Bool](repeating: false, count: FourfoldPorts.outputCount)
-    @Published private(set) var activity = [[UInt16]](repeating: [], count: FourfoldPorts.outputCount)
+    @Published private(set) var activity = [[UInt16]](repeating: [], count: FourfoldPorts.outputCount * SessionTape.activityLanes)
     @Published private(set) var keeps: [ReelKeepChip] = []
     @Published private(set) var choice = ReelExportChoice()
     @Published private(set) var files: [URL] = []
@@ -74,9 +75,25 @@ final class ReelPageState: ObservableObject {
     }
     private func readKeeps() {
         guard let au else { return }
-        let bar = page.barBeats, k = au.reelKeeps().map { k -> ReelKeepChip in let s = au.reelSession(holding: k.startBeat, barBeats: bar); return ReelKeepChip(keep: k, session: s, loop: reelKeepLoop(startBeat: k.startBeat, endBeat: k.endBeat, session: s, barBeats: bar)) }
+        let bar = page.barBeats, k = au.reelKeeps().map { k -> ReelKeepChip in let s = au.reelSession(holding: k.startBeat, barBeats: bar); return ReelKeepChip(keep: k, session: s, loop: reelKeepLoop(startBeat: k.startBeat, endBeat: k.endBeat, session: s, barBeats: bar), ofThisTape: reelKeepIsOf(k, tape: au.reelTape, lasts: au.reelTapeLasts)) }
         if k != keeps { keeps = k }
     }
+    /// The kept sections of the session shown: marked on the strip, and KEEP's star is filled on one (REEL PAGE §6.6).
+    var kept: [ReelLoop] { keeps.filter { $0.ofThisTape && $0.session.firstBar == page.session.firstBar }.map { $0.loop } }
+    var isKept: Bool { kept.contains(page.loop) }
+
+    /// A finger on the strip: it takes hold of the window, or brings it to where it is and then has hold of it.
+    private var grip: (x: CGFloat, loop: ReelLoop, moved: Bool)?
+    func strip(from x0: CGFloat, to x: CGFloat, width: CGFloat) {
+        if grip == nil {
+            if !page.grabs(atX: x0, width: width) { act { $0.centre(atX: x0, width: width) } }
+            grip = (x0, page.loop, false)
+        }
+        guard let g = grip, g.moved || reelStripDragged(g.loop, by: x - g.x, width: width, lastBar: page.session.lastBar) != g.loop else { return }      // (held still it leaves FOLLOW to turn the page)
+        grip?.moved = true
+        act { $0.drag(from: g.loop, by: x - g.x, width: width) }
+    }
+    func letGo() { grip = nil }
     /// A tap or a drag.
     func act(_ move: (inout ReelPageModel) -> ReelCommand?) {
         guard let au else { return }
@@ -119,6 +136,7 @@ final class ReelPageState: ObservableObject {
     }
     /// FOLLOW: the bar the window should be on by now. When that is not where it is, the page turns: on the bar line, by the drawing clock, not up to a quarter of a second later when the engine is next asked.
     func pageBar(_ date: Date, playing: Bool, tempo: Double) -> Int { playing && !counting ? page.pageBar(at: onTape(date, playing: playing, tempo: tempo)) : page.loop.startBar }
+    func status(_ date: Date, playing: Bool, tempo: Double) -> ReelStatus { page.status(now(date, playing: playing, tempo: tempo)) }
     func turn(_ date: Date, tempo: Double) {
         var p = page
         guard !counting, let ask = p.turn(at: onTape(date, playing: true, tempo: tempo)) else { return }
@@ -131,7 +149,7 @@ final class ReelPageState: ObservableObject {
 
     func keep() {
         guard let au, page.seated else { return }
-        au.reelSetKeeps(reelAddKeep(au.reelKeeps(), startBeat: page.start, endBeat: page.start + page.span, beatsPerBar: page.barBeats, at: Date()))
+        au.reelSetKeeps(reelAddKeep(au.reelKeeps(), startBeat: page.start, endBeat: page.start + page.span, beatsPerBar: page.barBeats, at: Date(), tape: au.reelTape))
         readKeeps()
     }
     func drop(keep i: Int) { guard let au else { return }; au.reelSetKeeps(reelRemoveKeep(au.reelKeeps(), at: i)); readKeeps() }
@@ -162,29 +180,38 @@ final class ReelPageState: ObservableObject {
 private enum ReelInk {
     static let ground = Color(hex: 0x15161A), panel = Color(hex: 0x1B1D23), control = Color(hex: FourfoldStyle.control)
     static let ink = Color(hex: FourfoldStyle.selectedFill), value = Color(hex: FourfoldStyle.value), label = Color(hex: FourfoldStyle.label), key = Color(hex: FourfoldStyle.key)
-    static let lanes = FourfoldLaneTone.dark.map { Color(hex: $0) }           // A B C D
+    private static let lanes = FourfoldLaneTone.dark.map { Color(hex: $0) }, unknown = Color(hex: 0xAAB0BA)
+    /// The lane that sent it; nil (or a fifth): the tape does not say.
+    static func lane(_ l: Int?) -> Color { l.map { $0 >= 0 && $0 < lanes.count ? lanes[$0] : unknown } ?? unknown }
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .heavy) -> Font { .system(size: size, weight: weight, design: .monospaced) }
 }
 
-/// The whole session: what each output played, where the loops meet, and the loop itself.
+/// The whole session: what each output played, its lanes stacked in their order, where the loops meet, what has been kept, and the window itself.
 private struct ReelStripPicture: View {
-    let activity: [[UInt16]], loop: ReelLoop, stripBars: Int, barBeats: Double, looping: Bool
+    let activity: [[UInt16]], loop: ReelLoop, stripBars: Int, barBeats: Double, looping: Bool, kept: [ReelLoop]
     var body: some View {
         Canvas { ctx, size in
             ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 6), with: .color(ReelInk.panel))
-            let beats = Double(stripBars) * barBeats, bins = reelStripBins(beats: beats, width: size.width), played = activity.indices.filter { !activity[$0].isEmpty }, rowH = (size.height - 8) / CGFloat(max(1, played.count))
-            let levels = reelStripActivity(counts: activity, beats: beats, bins: bins)
+            let beats = Double(stripBars) * barBeats, bins = reelStripBins(beats: beats, width: size.width), lanes = SessionTape.activityLanes
+            let played = reelSilent(activity, lanes: lanes).enumerated().filter { !$0.element }.map { $0.offset }, rowH = (size.height - 8) / CGFloat(max(1, played.count))
+            let levels = reelStripActivity(counts: activity, lanes: lanes, beats: beats, bins: bins)
             for (row, o) in played.enumerated() {                          // a row for each output that has played
-                var p = Path()
-                for (b, v) in levels[o].enumerated() where v > 0 {
-                    let h = max(1.5, CGFloat(v) * (rowH - 2))
-                    p.addRect(CGRect(x: CGFloat(b) / CGFloat(bins) * size.width, y: 4 + CGFloat(row + 1) * rowH - h, width: max(1, size.width / CGFloat(bins) - 0.5), height: h))
+                var foot = [CGFloat](repeating: 4 + CGFloat(row + 1) * rowH, count: bins)
+                for l in 0..<lanes where !levels[o][l].isEmpty {
+                    var p = Path()
+                    for (b, v) in levels[o][l].enumerated() where v > 0 {
+                        let h = max(1, CGFloat(v) * (rowH - 2))
+                        foot[b] -= h
+                        p.addRect(CGRect(x: CGFloat(b) / CGFloat(bins) * size.width, y: foot[b], width: max(1, size.width / CGFloat(bins) - 0.5), height: h))
+                    }
+                    ctx.fill(p, with: .color(ReelInk.lane(l).opacity(0.7)))
                 }
-                ctx.fill(p, with: .color(ReelInk.lanes[min(o, 3)].opacity(0.6)))
             }
             var lines = Path()
             for x in reelStripLines(loop, stripBars: stripBars, width: size.width) { lines.move(to: CGPoint(x: x, y: 0)); lines.addLine(to: CGPoint(x: x, y: size.height)) }
             ctx.stroke(lines, with: .color(.fourfoldOverlay(0.10)), lineWidth: 0.5)
+            let per = size.width / CGFloat(max(1, stripBars))
+            for k in kept { ctx.fill(Path(CGRect(x: CGFloat(k.startBar) * per, y: 0, width: max(2, CGFloat(k.bars) * per), height: 2)), with: .color(ReelInk.ink)) }
             let w = reelStripWindow(loop, stripBars: stripBars, width: size.width), box = Path(roundedRect: CGRect(x: w.x + 1, y: 1, width: max(1, w.w - 2), height: size.height - 2), cornerRadius: 4)
             ctx.fill(box, with: .color(ReelInk.ink.opacity(0.14)))
             ctx.stroke(box, with: .color(ReelInk.ink.opacity(looping ? 1 : 0.6)), lineWidth: 2)
@@ -202,7 +229,7 @@ private struct ReelRollPicture: View, Equatable {
             let a = max(0, v.x(-Double(startBar) * barBeats, size.width)), z = max(focus.maxX, min(size.width, v.x(Double(sessionBars - startBar) * barBeats, size.width)))
             ctx.fill(Path(roundedRect: CGRect(x: a, y: 0, width: z - a, height: size.height), cornerRadius: 6), with: .color(ReelInk.panel.opacity(0.45)))
             ctx.fill(Path(focus), with: .color(ReelInk.panel))
-            let (lo, hi) = reelRollPitches((notes + around).map { Int($0.pitch) }), hue = ReelInk.lanes[output]
+            let (lo, hi) = reelRollPitches((notes + around).map { Int($0.pitch) })
             func box(_ n: ReelNote) -> Path { Path(roundedRect: reelNoteBox(n, lo: lo, hi: hi, view: v, size: size), cornerRadius: 1.5) }
             var octaves = Path(), barLines = Path()
             for c in stride(from: lo, through: hi, by: 12) {
@@ -212,25 +239,21 @@ private struct ReelRollPicture: View, Equatable {
             for b in 1..<max(2, bars) where b < bars { let x = v.x(Double(b) * barBeats, size.width); barLines.move(to: CGPoint(x: x, y: 0)); barLines.addLine(to: CGPoint(x: x, y: size.height)) }
             ctx.stroke(octaves, with: .color(.fourfoldOverlay(0.05)), lineWidth: 0.5)
             ctx.stroke(barLines, with: .color(.fourfoldOverlay(bars > 32 ? 0.05 : 0.09)), lineWidth: 0.5)
-            for n in around { ctx.fill(box(n), with: .color(hue.opacity(0.32))) }
-            for n in notes { ctx.fill(box(n), with: .color(hue.opacity(0.45 + 0.4 * Double(n.vel) / 127))) }
+            for n in around { ctx.fill(box(n), with: .color(ReelInk.lane(n.lane).opacity(0.32))) }
+            for n in notes { ctx.fill(box(n), with: .color(ReelInk.lane(n.lane).opacity(0.45 + 0.4 * Double(n.vel) / 127))) }
             for x in [focus.minX, focus.maxX] { ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(ReelInk.ink.opacity(0.55))) }      // the loop's edges
         }
     }
 }
 
-/// What moves, over all four rolls: the count while the live engine still plays, then the line and the notes it is on.
+/// What moves, over all four rolls: a veil while the live engine still plays, then the line and the notes it is on.
 private struct ReelLinePicture: View {
     let rolls: [[ReelNote]], around: [[ReelNote]], lanes: [CGRect], quiet: [Bool], span: Double, now: ReelNow
     var body: some View {
         Canvas { ctx, size in
             let v = ReelView(span: span)
             switch now {
-            case .counting(let n):                                          // the rolls wait behind a veil: what is heard is not what they show yet
-                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(ReelInk.ground.opacity(0.62)))
-                let mid = CGPoint(x: size.width / 2, y: size.height / 2), big = min(150, size.height * 0.45)
-                ctx.draw(Text("\(n)").font(ReelInk.mono(big)).foregroundColor(ReelInk.ink), at: CGPoint(x: mid.x, y: mid.y + 10))
-                ctx.draw(Text("LOOP STARTS IN").font(ReelInk.mono(12, .bold)).foregroundColor(ReelInk.label), at: CGPoint(x: mid.x, y: mid.y - big * 0.5 - 8))
+            case .counting: ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(ReelInk.ground.opacity(0.62)))      // what is heard is not what the rolls show yet. The count is on the status tile
             case .away: break
             case .at(let at):
                 let top = lanes.first?.minY ?? 0
@@ -238,7 +261,7 @@ private struct ReelLinePicture: View {
                     let (lo, hi) = reelRollPitches((notes + around[o]).map { Int($0.pitch) }), lane = CGSize(width: size.width, height: lanes[o].height)
                     var lit = ctx
                     lit.translateBy(x: 0, y: lanes[o].minY - top)
-                    for n in notes where n.start <= at && n.end > at { lit.fill(Path(roundedRect: reelNoteBox(n, lo: lo, hi: hi, view: v, size: lane).insetBy(dx: 0, dy: -0.75), cornerRadius: 2), with: .color(ReelInk.lanes[o])) }
+                    for n in notes where n.start <= at && n.end > at { lit.fill(Path(roundedRect: reelNoteBox(n, lo: lo, hi: hi, view: v, size: lane).insetBy(dx: 0, dy: -0.75), cornerRadius: 2), with: .color(ReelInk.lane(n.lane))) }
                 }
                 ctx.fill(Path(CGRect(x: v.x(at, size.width) - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(ReelInk.ink))
             }
@@ -268,7 +291,7 @@ struct FourfoldReelBrowser: View {
     private typealias M = ReelPageMetrics
 
     var body: some View {
-        let L = reelPageLayout(size: size, silent: s.activity.map { $0.isEmpty }, hasKeeps: !s.keeps.isEmpty)
+        let L = reelPageLayout(size: size, silent: reelSilent(s.activity, lanes: SessionTape.activityLanes), hasKeeps: !s.keeps.isEmpty)
         return ZStack(alignment: .topLeading) {
             ReelInk.ground.ignoresSafeArea()
             if !s.page.seated { emptyState } else if L.height <= size.height { sheet(L) } else { ScrollView(.vertical) { sheet(L).frame(width: size.width, height: L.height, alignment: .topLeading) } }
@@ -284,7 +307,7 @@ struct FourfoldReelBrowser: View {
 
     private func sheet(_ L: ReelPageLayout) -> AnyView {
         AnyView(ZStack(alignment: .topLeading) {
-            strip(L); ruler(L)
+            strip(L); status(L); ruler(L)
             ForEach(0..<FourfoldPorts.outputCount, id: \.self) { o in roll(o, L); header(o, L) }
             line(L); keepsRow(L)
             controls(L)
@@ -299,15 +322,35 @@ struct FourfoldReelBrowser: View {
     private func strip(_ L: ReelPageLayout) -> AnyView {
         let p = s.page
         return placed(
-            ReelStripPicture(activity: s.activity, loop: p.loop, stripBars: reelStripBars(p.loop, lastBar: p.session.lastBar), barBeats: p.barBeats, looping: p.phase != .counting)
+            ReelStripPicture(activity: s.activity, loop: p.loop, stripBars: reelStripBars(p.loop, lastBar: p.session.lastBar), barBeats: p.barBeats, looping: p.phase != .counting, kept: s.kept)
                 .frame(width: L.strip.width, height: L.strip.height)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { g in s.act { $0.scrub(toX: g.location.x, width: L.strip.width) } })
+                .gesture(DragGesture(minimumDistance: 0).onChanged { g in s.strip(from: g.startLocation.x, to: g.location.x, width: L.strip.width) }.onEnded { _ in s.letGo() })
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Loop position")
                 .accessibilityValue(reelStripSpoken(p.loop, p.phase))
                 .accessibilityHint("Swipe up or down to move by one loop")
                 .accessibilityAdjustableAction { d in s.act { $0.step(d == .increment ? 1 : -1) } }, L.strip)
+    }
+
+    // MARK: what is being heard
+
+    /// REEL PAGE §5.2: in the column of the letters, level with the bar numbers. While it counts it runs on the page's own clock, so the number changes on the beat.
+    private func status(_ L: ReelPageLayout) -> AnyView {
+        placed(
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !playing || !onScreen || s.page.phase != .counting)) { t in tile(s.status(t.date, playing: playing, tempo: tempo)) }
+                .frame(width: L.status.width, height: L.status.height), L.status)
+    }
+    private func tile(_ now: ReelStatus) -> AnyView {
+        let reel = now == .reel, ink = Color(hex: FourfoldSelect.switchInk(reel)), counting: Bool = { if case .counting = now { return true }; return false }()
+        return AnyView(HStack(spacing: 2) {
+            if reel { Image(systemName: "recordingtape").font(.system(size: 9, weight: .bold)) }
+            Text(now.label).font(ReelInk.mono(counting ? 16 : 10)).lineLimit(1).fixedSize()
+        }
+        .foregroundColor(counting ? ReelInk.value : ink)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(reel))))
+        .accessibilityElement(children: .ignore).accessibilityLabel(now.spoken))
     }
 
     // MARK: the rolls
@@ -316,7 +359,7 @@ struct FourfoldReelBrowser: View {
         let marks = reelRuler(s.page.loop, barBeats: s.page.barBeats, width: L.plotW)
         return placed(
             Canvas { ctx, size in
-                for m in marks { ctx.draw(Text("\(m.bar + 1)").font(ReelInk.mono(9, .bold)).foregroundColor(ReelInk.key.opacity(m.inLoop ? 1 : 0.45)), at: CGPoint(x: m.x + 2, y: size.height / 2), anchor: .leading) }
+                for m in marks { ctx.draw(Text("\(m.number)").font(ReelInk.mono(10, .bold)).foregroundColor(ReelInk.key), at: CGPoint(x: m.x + 2, y: size.height / 2), anchor: .leading) }
             }.frame(width: L.ruler.width, height: L.ruler.height).allowsHitTesting(false).accessibilityHidden(true), L.ruler)
     }
     private func roll(_ o: Int, _ L: ReelPageLayout) -> AnyView {
@@ -333,19 +376,18 @@ struct FourfoldReelBrowser: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(reelRollSpoken(output: o, notes: s.rolls[o].count)), r)
     }
-    /// The output's letter and its export toggle, one button over the whole column. Dim: it has nothing in this loop, so it would make no file.
+    /// The output's token, live when it has notes in the window, and its export toggle: one button over the whole column. The mark is dim when there is nothing in the window for a file.
     private func header(_ o: Int, _ L: ReelPageLayout) -> AnyView {
         let r = L.toggle(o), name = FourfoldPorts.shortName(cable: o + 1), on = s.choice.outputs[o], tall = r.height >= 66
-        let letter = Text(name).font(ReelInk.mono(tall ? 16 : 13)).foregroundColor(ReelInk.lanes[o])
-        let side: CGFloat = tall ? 28 : 24, mark = toggleGlyph(on, size: tall ? 15 : 13).foregroundColor(Color(hex: FourfoldSelect.switchInk(on))).frame(width: side, height: side)
+        let letter = EuclideousEmitterTokenView(size: tall ? .d28 : .d22, letter: name, state: s.sounding[o] ? .live : .unused)
+        let side: CGFloat = tall ? 28 : 22, mark = toggleGlyph(on, size: tall ? 15 : 13).foregroundColor(Color(hex: FourfoldSelect.switchInk(on))).frame(width: side, height: side)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(on))))
         return placed(
             Button { s.toggle(.output(o)) } label: {
-                Group { if tall { VStack(spacing: 6) { letter; mark } } else { HStack(spacing: 4) { letter; mark } } }
+                Group { if tall { VStack(spacing: 6) { letter; mark.opacity(s.sounding[o] ? 1 : 0.42) } } else { HStack(spacing: 2) { letter; mark.opacity(s.sounding[o] ? 1 : 0.42) } } }
                     .frame(width: r.width, height: r.height).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .opacity(s.sounding[o] ? 1 : 0.35)
             .accessibilityLabel("Export output \(name)" + (s.sounding[o] ? "" : ", nothing in this loop"))
             .accessibilityValue(on ? "on" : "off")
             .accessibilityHint("Its own MIDI file. Does not change what you hear"), r)
@@ -416,7 +458,7 @@ struct FourfoldReelBrowser: View {
             })
         case .length:
             return AnyView(HStack(spacing: M.inner) {
-                button("/2", w: M.buttonW, on: p.canHalve, a11y: "Halve the loop") { s.act { $0.halve() } }
+                button("÷2", w: M.buttonW, on: p.canHalve, a11y: "Halve the loop") { s.act { $0.halve() } }
                 value(reelLengthLabel(p.loop.bars), M.lengthW).accessibilityLabel("Loop length, \(reelLengthLabel(p.loop.bars).lowercased())")
                 button("×2", w: M.buttonW, on: p.canDouble, a11y: "Double the loop") { s.act { $0.double() } }
             })
@@ -428,7 +470,7 @@ struct FourfoldReelBrowser: View {
             })
         case .mode:
             return AnyView(FourfoldScenesSegments(options: ["LOOP", "FOLLOW"], spoken: ["Loop", "Follow"], selected: p.follow ? 1 : 0, radius: 8, innerRadius: 6, inset: 3) { i in s.act { $0.set(follow: i == 1) } })
-        case .keep: return button("KEEP", icon: "star", w: M.keepW, a11y: "Keep \(reelLoopSpoken(p.loop))") { s.keep() }
+        case .keep: return button("KEEP", icon: s.isKept ? "star.fill" : "star", w: M.keepW, a11y: "Keep \(reelLoopSpoken(p.loop))") { s.keep() }
         case .export: return AnyView(HStack(spacing: M.sendGap) { master; export })
         case .close: return button(icon: "xmark", w: M.buttonW, a11y: "Close the reel", onClose)
         }
@@ -461,10 +503,14 @@ struct FourfoldReelBrowser: View {
     }
 
     private var emptyState: AnyView {
-        AnyView(VStack(spacing: 12) {
-            Image(systemName: "recordingtape").font(.system(size: 36, weight: .light)).foregroundColor(ReelInk.key)
-            Text(reelEmptyLabel(waitingFor: s.page.waitsFor)).font(.system(size: 15, weight: .semibold)).foregroundColor(ReelInk.label).multilineTextAlignment(.center).padding(.horizontal, M.margin)
-            button("CLOSE", w: 100, a11y: "Close the reel", onClose).padding(.top, 6)
-        }.frame(width: size.width, height: size.height))
+        let L = reelPageLayout(size: size, silent: [], hasKeeps: false), p = s.page
+        return AnyView(ZStack(alignment: .topLeading) {
+            status(L)
+            VStack(spacing: 12) {
+                Image(systemName: "recordingtape").font(.system(size: 36, weight: .light)).foregroundColor(ReelInk.key).accessibilityHidden(true)
+                Text(reelEmptyLabel(p.waited)).font(ReelInk.mono(15)).foregroundColor(ReelInk.label).accessibilityLabel(reelEmptySpoken(p.waited))
+                button("CLOSE", w: 100, a11y: "Close the reel", onClose).padding(.top, 6)
+            }.frame(width: size.width, height: size.height)
+        })
     }
 }

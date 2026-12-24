@@ -143,7 +143,8 @@ func reelDoubled(_ l: ReelLoop) -> ReelLoop { reelCanDouble(l) ? ReelLoop(startB
 // MARK: - §6 the strip
 
 enum ReelStripMetrics {
-    static let minWindowW: CGFloat = 8          // the loop stays findable in an hours-long session
+    static let minWindowW: CGFloat = 10         // the loop stays findable in an hours-long session
+    static let grab: CGFloat = 22               // REEL PAGE §6.5: it can be taken hold of this far from its middle on either side, however thin it is
     static let minLineGap: CGFloat = 6          // closer than this the loop lines are a grey smear: draw none
 }
 /// How many bars the strip spans: to the end of the last loop on the shown loop's grid. The same for every loop of that grid, so the scale holds still while you scrub.
@@ -154,12 +155,22 @@ func reelStripWindow(_ l: ReelLoop, stripBars: Int, width: CGFloat) -> (x: CGFlo
     guard w < ReelStripMetrics.minWindowW else { return (x, w) }
     return (min(max(0, x + (w - ReelStripMetrics.minWindowW) / 2), max(0, width - ReelStripMetrics.minWindowW)), ReelStripMetrics.minWindowW)
 }
-/// The loop under a finger at `x` (scrubbing): whole loop lengths, on the shown loop's grid.
-func reelStripLoop(atX x: CGFloat, width: CGFloat, current l: ReelLoop, lastBar: Int) -> ReelLoop {
+/// Does a finger that comes down at `x` take hold of the window?
+func reelStripGrabs(_ l: ReelLoop, atX x: CGFloat, stripBars: Int, width: CGFloat) -> Bool {
+    let w = reelStripWindow(l, stripBars: stripBars, width: width)
+    return abs(x - (w.x + w.w / 2)) <= max(w.w / 2, ReelStripMetrics.grab)
+}
+/// …and drags it by `dx`: whole loop lengths from where it was, so it keeps to the first loop's grid (Paul, 2026-12-23).
+func reelStripDragged(_ from: ReelLoop, by dx: CGFloat, width: CGFloat, lastBar: Int) -> ReelLoop {
+    guard width > 0 else { return from }
+    let bars = dx / width * CGFloat(reelStripBars(from, lastBar: lastBar))
+    return reelStep(from, by: Int((bars / CGFloat(max(1, from.bars))).rounded()), lastBar: lastBar)
+}
+/// …and if not, it puts the window's middle where it is: on whole bars, and inside the recording. The grid goes with it.
+func reelStripCentred(_ l: ReelLoop, atX x: CGFloat, width: CGFloat, lastBar: Int) -> ReelLoop {
     guard width > 0 else { return l }
-    let all = reelStripBars(l, lastBar: lastBar)
-    let bar = min(all - 1, max(0, Int((min(1, max(0, x / width)) * CGFloat(all)).rounded(.down))))
-    return reelStep(l, by: floorDiv(bar - l.startBar, max(1, l.bars)), lastBar: lastBar)
+    let bar = Int((min(1, max(0, x / width)) * CGFloat(reelStripBars(l, lastBar: lastBar))).rounded(.down))
+    return ReelLoop(startBar: max(0, min(bar - l.bars / 2, lastBar + 1 - l.bars)), bars: l.bars)
 }
 /// Where the loops meet, inside the strip. Empty when they are too close together to tell apart.
 func reelStripLines(_ l: ReelLoop, stripBars: Int, width: CGFloat) -> [CGFloat] {
@@ -169,23 +180,27 @@ func reelStripLines(_ l: ReelLoop, stripBars: Int, width: CGFloat) -> [CGFloat] 
 }
 /// How many bars wide its activity is drawn: one per beat, until they would be thinner than 3 pt.
 func reelStripBins(beats: Double, width: CGFloat) -> Int { max(1, min(Int(width / 3), Int(beats.rounded(.up)))) }
-/// Per output, per bin, 0…1: how much it played there. `counts[o][beat]` are the tape's note-ons per beat (`SessionTape.activity`); each output is measured against its own busiest bin, so a quiet one still reads.
-func reelStripActivity(counts: [[UInt16]], beats: Double, bins: Int) -> [[Double]] {
-    guard bins > 0, beats > 0 else { return counts.map { _ in [] } }
-    return counts.map { c in
-        var out = [Double](repeating: 0, count: bins)
-        for (i, n) in c.enumerated() where n > 0 { let b = Int(Double(i) * Double(bins) / beats + 1e-6); if b < bins { out[b] += Double(n) } }      // (the hair: 28 / 88 × 88 is a shade under 28, and two beats would land in one bin)
-        let peak = out.max() ?? 0
-        return peak > 0 ? out.map { $0 / peak } : out
+/// Per output, per lane, per bin, 0…1: how much of that lane it played there. `counts` are the tape's note-ons per beat (`SessionTape.activity`: `lanes` lists for each output). An output's lanes are measured together, against its own
+/// busiest bin, so stacked they never pass 1 and a quiet output still reads.
+func reelStripActivity(counts: [[UInt16]], lanes: Int, beats: Double, bins: Int) -> [[[Double]]] {
+    guard lanes > 0 else { return [] }
+    return stride(from: 0, to: counts.count, by: lanes).map { o in
+        guard bins > 0, beats > 0 else { return [[Double]](repeating: [], count: lanes) }
+        var out = [[Double]](repeating: [Double](repeating: 0, count: bins), count: lanes)
+        for l in 0..<lanes { for (i, n) in counts[o + l].enumerated() where n > 0 { let b = Int(Double(i) * Double(bins) / beats + 1e-6); if b < bins { out[l][b] += Double(n) } } }      // (the hair: 28 / 88 × 88 is a shade under 28, and two beats would land in one bin)
+        let peak = (0..<bins).map { b in out.reduce(0) { $0 + $1[b] } }.max() ?? 0
+        return peak > 0 ? out.map { $0.map { $0 / peak } } : out
     }
 }
+/// Which outputs have played nothing in the session.
+func reelSilent(_ counts: [[UInt16]], lanes: Int) -> [Bool] { stride(from: 0, to: counts.count, by: max(1, lanes)).map { o in counts[o..<min(counts.count, o + lanes)].allSatisfy { $0.isEmpty } } }
 
 // MARK: - §6 the page's frames
 
 enum ReelPageMetrics {                            // GEOMETRY IS DEVICE-OWED: named so a device pass can retune without touching logic
     static let margin: CGFloat = 16, gap: CGFloat = 8, laneGap: CGFloat = 4
     static let stripH: CGFloat = 48, stripSmallH: CGFloat = 36, smallHeight: CGFloat = 420     // a short plug-in window gets a shorter strip
-    static let rulerH: CGFloat = 16
+    static let rulerH: CGFloat = 24                 // the bar numbers, and level with them the status tile (REEL PAGE §5.2)
     static let headerW: CGFloat = 52                // the output's letter and its export toggle, left of its roll
     static let quietH: CGFloat = 40                 // an output that has played nothing all session
     static let touch: CGFloat = 44                  // REEL PAGE §4.4: the least a toggle can be hit on, either way
@@ -234,6 +249,8 @@ struct ReelPageLayout: Equatable {
     var controls: [CGRect]                          // a row each of `rows`
     var rows: [[ReelControl]]
     var height: CGFloat                             // the page's own: the window's, or more when that is too short for everything at its size. Then it scrolls (REEL PAGE §6.7: nothing shrinks, nothing overlaps)
+    /// The status tile: in the column of the letters, level with the bar numbers.
+    var status: CGRect { CGRect(x: strip.minX, y: ruler.minY, width: ReelPageMetrics.headerW - 6, height: ruler.height) }
     var plotX: CGFloat { ruler.minX }
     var plotW: CGFloat { ruler.width }
     /// Where a finger finds output `o`'s export toggle: all of its column beside the roll, and never less than 44 × 44.
@@ -296,14 +313,11 @@ func reelRulerEvery(bars: Int, width: CGFloat) -> Int {
     while n < bars, width / CGFloat(max(1, bars)) * CGFloat(n) < 34 { n *= 2 }
     return n
 }
-struct ReelRulerMark: Equatable { var bar: Int, x: CGFloat, inLoop: Bool }
-/// The ruler's numbers: the loop's first bar always, then every so many, on through what is around it. Nothing before the session's first bar.
+struct ReelRulerMark: Equatable { var number: Int, x: CGFloat }
+/// The ruler's numbers (REEL PAGE §6.2): the window's own bars, 1 to its length, the first always and then every so many. What is around it has none; where the window is on the tape is `reelStartLabel`'s to say.
 func reelRuler(_ l: ReelLoop, barBeats: Double, width: CGFloat) -> [ReelRulerMark] {
-    let view = ReelView(span: l.spanBeats(barBeats)), every = reelRulerEvery(bars: l.bars, width: view.loop(width).w), reach = Int((view.around / max(1e-6, barBeats)).rounded(.up))
-    return ((-reach)...(l.bars + reach)).filter { floorDiv($0, every) * every == $0 && l.startBar + $0 >= 0 }.compactMap { b in
-        let x = view.x(Double(b) * barBeats, width)
-        return x >= 0 && x <= width - 14 ? ReelRulerMark(bar: l.startBar + b, x: x, inLoop: b >= 0 && b < l.bars) : nil
-    }
+    let view = ReelView(span: l.spanBeats(barBeats)), every = reelRulerEvery(bars: l.bars, width: view.loop(width).w)
+    return stride(from: 0, to: l.bars, by: every).map { ReelRulerMark(number: $0 + 1, x: view.x(Double($0) * barBeats, width)) }
 }
 
 // MARK: - §5 what to export
@@ -347,11 +361,21 @@ func reelPhaseSpoken(_ phase: ReelPageModel.Phase, _ p: ReelPageModel) -> String
 }
 /// A keep's bars on its chip. One from an earlier session says so: its numbers count from that session's first bar.
 func reelKeepChipLabel(_ l: ReelLoop, earlier: Bool) -> String { (earlier ? "EARLIER " : "") + (l.bars == 1 ? "\(l.startBar + 1)" : "\(l.startBar + 1)\u{2013}\(l.endBar)") }
-/// The page with nothing to show. `bars`: how many it waits for once PLAY is pressed (nil: it is not playing).
-func reelEmptyLabel(waitingFor bars: Int?) -> String { bars.map { "Recording. The loop starts once \($0 == 1 ? "a bar has" : "\($0) bars have") been played." } ?? "Play to start the tape." }
+/// The page with nothing to show: that there is nothing, or once PLAY is pressed how many bars it has of those it waits for. Labels and values only (REEL PAGE).
+func reelEmptyLabel(_ bars: (has: Int, wants: Int)?) -> String { bars.map { "\($0.has) / \(reelLengthLabel($0.wants))" } ?? "TAPE EMPTY" }
+func reelEmptySpoken(_ bars: (has: Int, wants: Int)?) -> String { bars.map { "\($0.has) of \(reelLengthLabel($0.wants).lowercased()) recorded" } ?? "Tape empty" }
 func reelRollSpoken(output o: Int, notes: Int) -> String { "Output \(FourfoldPorts.shortName(cable: o + 1)), " + (notes == 0 ? "nothing in this loop" : notes == 1 ? "1 note" : "\(notes) notes") }
 func reelExportButtonLabel(_ n: Int) -> String { "EXPORT \(n)" }
 func reelExportSpoken(_ n: Int, _ l: ReelLoop) -> String { n == 0 ? "Export, nothing chosen" : "Export \(reelLoopSpoken(l)), \(n) file\(n == 1 ? "" : "s")" }
+
+// MARK: - §1.10 what is being heard (REEL PAGE §5)
+
+/// What the outputs carry: the live engine; the live engine, with the reel `n` beats off; the reel.
+enum ReelStatus: Equatable {
+    case live, counting(Int), reel
+    var label: String { switch self { case .live: return "LIVE"; case .counting(let n): return "\(n)"; case .reel: return "REEL" } }
+    var spoken: String { switch self { case .live: return "Live"; case .counting(let n): return "Reel in \(n)"; case .reel: return "Playing reel" } }
+}
 
 // MARK: - the page's decisions
 
@@ -426,6 +450,17 @@ struct ReelPageModel: Equatable {
     var phase: Phase { !engine.playing ? .stopped : engine.looping ? .looping : .counting }
     /// How many beats are left of the count as of the last report.
     var startsIn: Double { engine.counting ? engine.startsIn : reelTakeover(after: engine.endBeat, barBeats: barBeats) - engine.endBeat }
+
+    /// §1.10: read from what the player says it is doing, never from what it was asked. `now`: the count, reckoned on from the last report. While the transport is stopped nothing sounds, and what PLAY starts is the reel.
+    func status(_ now: ReelNow) -> ReelStatus {
+        guard seated else { return .live }
+        if engine.looping || !engine.playing { return .reel }
+        guard engine.counting else { return .live }
+        if case .counting(let n) = now { return .counting(n) }
+        return .reel                                    // (the count has run out since: the bar line is behind us)
+    }
+    /// How many whole bars there are of those the page waits for (`waitsFor`).
+    var waited: (has: Int, wants: Int)? { waitsFor.map { (engine.session.isEmpty ? 0 : min($0, max(0, Int((engine.endBeat / barBeats + 1e-6).rounded(.down)) - engine.session.firstBar)), $0) } }
 
     var canStepBack: Bool { seated && loop.startBar > reelFirstStart(loop) }
     var canStepForward: Bool { seated && loop.startBar < reelLastStart(loop, lastBar: session.lastBar) }
@@ -524,7 +559,10 @@ struct ReelPageModel: Equatable {
     }
     // §1.3 the moves. Each returns what to ask for; nil: nothing changed. In FOLLOW every one of them is the same request: from the new window's first bar, on the next bar line.
     mutating func step(_ n: Int) -> ReelCommand? { go(to: reelStep(loop, by: n, lastBar: session.lastBar), .show) }
-    mutating func scrub(toX x: CGFloat, width: CGFloat) -> ReelCommand? { go(to: reelStripLoop(atX: x, width: width, current: loop, lastBar: session.lastBar), .show) }
+    /// §6.5 the strip: a drag, from the window as it was taken hold of; a tap beside it.
+    mutating func drag(from l: ReelLoop, by dx: CGFloat, width: CGFloat) -> ReelCommand? { go(to: reelStripDragged(l, by: dx, width: width, lastBar: session.lastBar), .show) }
+    mutating func centre(atX x: CGFloat, width: CGFloat) -> ReelCommand? { go(to: reelStripCentred(loop, atX: x, width: width, lastBar: session.lastBar), .show) }
+    func grabs(atX x: CGFloat, width: CGFloat) -> Bool { reelStripGrabs(loop, atX: x, stripBars: reelStripBars(loop, lastBar: session.lastBar), width: width) }
     mutating func nudge(_ n: Int) -> ReelCommand? { go(to: reelNudge(loop, by: n, lastBar: session.lastBar), .slide) }
     mutating func halve() -> ReelCommand? { go(to: reelHalved(loop), .slide) }
     mutating func double() -> ReelCommand? { go(to: reelDoubled(loop), .slide) }
@@ -553,6 +591,8 @@ struct ReelPageModel: Equatable {
     }
 }
 
+/// Is this keep of the tape with id `tape`? One from before tapes had ids is, if the tape `lasts`: the app's is the one it always was, a plug-in's is never the one an old session was kept on.
+func reelKeepIsOf(_ k: ReelKeep, tape: UInt32, lasts: Bool) -> Bool { k.tape.map { $0 == tape } ?? lasts }
 /// The loop a keep stands for, in bars of its session.
 func reelKeepLoop(startBeat: Double, endBeat: Double, session s: ReelSession, barBeats: Double) -> ReelLoop {
     let bar = max(0.0001, barBeats), from = Int((startBeat / bar).rounded()) - s.firstBar, n = Int(((endBeat - startBeat) / bar).rounded())

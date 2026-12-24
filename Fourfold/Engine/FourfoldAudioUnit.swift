@@ -103,10 +103,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
         }
         guard let store else { return 0 }
         let restored = tape.attach(store: store)
+        reelTapeLasts = tape.hasStore
         if restored > 0 { kernel.tapeSetOrigin(tape.endTick()) }
         return restored
     }
     static let tapeFileCapBytes: UInt64 = 96 * 1024 * 1024
+    private(set) var reelTapeLasts = false       // the tape is in a file of its own and comes back after a relaunch: the standalone app's
     /// Write every record not yet on disk (the app calls this as it leaves the foreground).
     func flushTape() { kernel.tape.flushNow() }
     /// THE EXTENSION (AUM) has no durable session yet — which instance's tape a relaunched host session should bring back needs an id carried in the host's saved state, and how hosts treat that is not something to guess at (REEL
@@ -178,7 +180,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private func reelHand(_ c: ReelCommand, _ f: ReelFollowContent, _ r: ReelRange) {
         for _ in 0..<8 { if kernel.looper.ask(c, f.stream, entry: f.entry, start: r.start, span: r.span, top: r.top, page: r.page) { return }; usleep(200) }   // the render thread holds the hand-over for well under a microsecond
     }
-    /// §6: note-ons per beat for outputs A…D over a session, for the strip.
+    /// §6: note-ons per beat for outputs A…D and their lanes over a session, for the strip (`SessionTape.activity`; a list with nothing in it is empty).
     func reelActivity(_ s: ReelSession, barBeats: Double) -> [[UInt16]] {
         let from = Int((Double(s.firstBar) * barBeats).rounded(.down)), n = Int((Double(s.bars) * barBeats).rounded(.up))
         return kernel.tape.activity.map { let a = Array($0.dropFirst(from).prefix(n)); return a.contains { $0 > 0 } ? a : [] }

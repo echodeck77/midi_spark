@@ -82,12 +82,13 @@ final class ReelLoopTests: XCTestCase {
             let last = Int.random(in: 0...200, using: &rng)
             var l = ReelLoop(startBar: 0, bars: Int.random(in: 1...64, using: &rng))
             for _ in 0..<60 {
-                switch Int.random(in: 0..<5, using: &rng) {
+                switch Int.random(in: 0..<6, using: &rng) {
                 case 0: l = reelStep(l, by: Int.random(in: -5...5, using: &rng), lastBar: last)
                 case 1: l = reelNudge(l, by: Int.random(in: -3...3, using: &rng), lastBar: last)
                 case 2: l = reelHalved(l)
                 case 3: l = reelDoubled(l)
-                default: l = reelStripLoop(atX: CGFloat.random(in: -50...900, using: &rng), width: 800, current: l, lastBar: last)
+                case 4: l = reelStripDragged(l, by: CGFloat.random(in: -900...900, using: &rng), width: 800, lastBar: last)
+                default: l = reelStripCentred(l, atX: CGFloat.random(in: -50...900, using: &rng), width: 800, lastBar: last)
                 }
                 XCTAssertGreaterThanOrEqual(l.startBar, 0); XCTAssertLessThanOrEqual(l.startBar, last, "a loop always starts on something recorded")
                 XCTAssertTrue((1...64).contains(l.bars))
@@ -126,19 +127,30 @@ final class ReelLoopTests: XCTestCase {
             XCTAssertEqual(reelStripBars(ReelLoop(startBar: start, bars: 8), lastBar: 43), 48, "every loop of the grid sees the same strip")
         }
     }
-    func testScrubbingPicksWholeLoopsUnderTheFinger() {
+    func testADragMovesByWholeLoopsFromWhereItTookHold() {
         let l = ReelLoop(startBar: 16, bars: 8)                                  // the strip is 48 bars over 480 pt: 10 pt a bar
-        XCTAssertEqual(reelStripLoop(atX: 5, width: 480, current: l, lastBar: 43), ReelLoop(startBar: 0, bars: 8))
-        XCTAssertEqual(reelStripLoop(atX: 79, width: 480, current: l, lastBar: 43), ReelLoop(startBar: 0, bars: 8))
-        XCTAssertEqual(reelStripLoop(atX: 81, width: 480, current: l, lastBar: 43), ReelLoop(startBar: 8, bars: 8))
-        XCTAssertEqual(reelStripLoop(atX: 200, width: 480, current: l, lastBar: 43), l, "a finger on the loop leaves it where it is")
-        XCTAssertEqual(reelStripLoop(atX: 9999, width: 480, current: l, lastBar: 43), ReelLoop(startBar: 40, bars: 8), "off the end: the last one")
-        XCTAssertEqual(reelStripLoop(atX: -40, width: 480, current: l, lastBar: 43), ReelLoop(startBar: 0, bars: 8))
+        func dragged(_ dx: CGFloat, _ from: ReelLoop) -> Int { reelStripDragged(from, by: dx, width: from.startBar == 3 ? 510 : 480, lastBar: 43).startBar }
+        XCTAssertEqual([0, 39, -39, 41, 119, 121, -41, -9999, 9999].map { dragged($0, l) }, [16, 16, 16, 24, 24, 32, 8, 0, 40], "to the nearest whole loop, from the first to the last with anything in it")
+        XCTAssertEqual([0, 100, 130, -900].map { dragged($0, ReelLoop(startBar: 3, bars: 8)) }, [3, 11, 19, 3], "a nudged loop keeps its grid"); XCTAssertEqual(reelStripDragged(l, by: 50, width: 0, lastBar: 43), l)
     }
-    func testScrubbingANudgedLoopKeepsItsGrid() {
-        let l = ReelLoop(startBar: 3, bars: 8)
-        XCTAssertEqual(reelStripLoop(atX: 0, width: 510, current: l, lastBar: 43), l, "bars 1–3 are before the first loop of this grid")
-        XCTAssertEqual(reelStripLoop(atX: 120, width: 510, current: l, lastBar: 43), ReelLoop(startBar: 11, bars: 8))
+    func testATapBesideTheWindowCentresItOnThatBar() {                         // REEL PAGE §6.5
+        func tapped(_ x: CGFloat, _ bars: Int = 8) -> Int { reelStripCentred(ReelLoop(startBar: 16, bars: bars), atX: x, width: 480, lastBar: 43).startBar }
+        XCTAssertEqual([305, 0, -5, 39, 41, 400, 479, 999].map { tapped($0) }, [26, 0, 0, 0, 0, 36, 36, 36], "whole bars, inside the 44 recorded")
+        XCTAssertEqual(tapped(300, 5), 26, "bar 29 of the 46 that windows of five span"); XCTAssertEqual(tapped(300, 1), 27); XCTAssertEqual(tapped(300, 64), 0, "a window longer than the tape starts with it")
+    }
+    func testTheStripAtTheShortestAndTheLongestTapeAndWindow() {               // REEL PAGE test 10
+        for recorded in [1, 2, 3, 44, 400, 10_000] { for bars in [1, 2, 8, 64] { for start in Set([0, recorded / 2, recorded - 1]) { for width in [268, 728, 1178] as [CGFloat] {
+            let l = ReelLoop(startBar: start, bars: bars), all = reelStripBars(l, lastBar: recorded - 1), w = reelStripWindow(l, stripBars: all, width: width), true_ = CGFloat(bars) / CGFloat(all) * width, middle = w.x + w.w / 2, what = "\(recorded) bars, \(start)+\(bars), \(width) pt"
+            XCTAssertEqual(w.w, max(10, true_), accuracy: 1e-6, "its true width, never under 10: \(what)"); XCTAssertGreaterThanOrEqual(w.x, -1e-6, what); XCTAssertLessThanOrEqual(w.x + w.w, width + 1e-6, what)
+            if true_ >= 10 { XCTAssertEqual(w.x, CGFloat(start) / CGFloat(all) * width, accuracy: 1e-6, what) }
+            let reach = max(w.w / 2, 22); for d in [0, 21.9, -21.9, reach - 0.1, 0.1 - reach] { XCTAssertTrue(reelStripGrabs(l, atX: middle + d, stripBars: all, width: width), what) }; for d in [reach + 0.1, -reach - 0.1] { XCTAssertFalse(reelStripGrabs(l, atX: middle + d, stripBars: all, width: width), what) }
+            for x in stride(from: 0, through: width, by: width / 13) {
+                let t = reelStripCentred(l, atX: x, width: width, lastBar: recorded - 1), bar = Int((x / width * CGFloat(all)).rounded(.down))
+                XCTAssertEqual(t.bars, bars); XCTAssertGreaterThanOrEqual(t.startBar, 0); XCTAssertLessThanOrEqual(t.startBar, max(0, recorded - bars), "inside the tape: \(what)")
+                if t.startBar > 0, t.startBar < recorded - bars { XCTAssertEqual(t.startBar + bars / 2, bar, what) }
+                let d = reelStripDragged(l, by: x - width / 2, width: width, lastBar: recorded - 1); XCTAssertEqual((d.startBar - start) % bars, 0, "whole loops: \(what)"); XCTAssertTrue(d.startBar >= 0 && d.startBar < recorded, what)
+            }
+        } } } }
     }
     func testTheWindowIsWhereTheLoopIsAndNeverTooThinToSee() {
         let w = reelStripWindow(ReelLoop(startBar: 16, bars: 8), stripBars: 48, width: 480)
@@ -150,13 +162,13 @@ final class ReelLoopTests: XCTestCase {
         XCTAssertEqual(reelStripLines(ReelLoop(startBar: 11, bars: 8), stripBars: 27, width: 270), [30, 110, 190])
         XCTAssertEqual(reelStripLines(ReelLoop(startBar: 0, bars: 1), stripBars: 1000, width: 500), [])
     }
-    func testActivityIsMeasuredAgainstEachOutputsOwnPeak() {
-        var c = [[UInt16]](repeating: [UInt16](repeating: 0, count: 8), count: 4)
-        c[0][0] = 10; c[0][7] = 5; c[2][4] = 1
-        let a = reelStripActivity(counts: c, beats: 8, bins: 4)
-        XCTAssertEqual(a[0], [1, 0, 0, 0.5]); XCTAssertEqual(a[2], [0, 0, 1, 0]); XCTAssertEqual(a[1], [0, 0, 0, 0])
-        XCTAssertEqual(reelStripActivity(counts: c, beats: 0, bins: 4), [[], [], [], []])
-        for n in 1...300 { XCTAssertEqual(reelStripActivity(counts: [[UInt16](repeating: 3, count: n)], beats: Double(n), bins: n)[0], [Double](repeating: 1, count: n), "\(n) beats, \(n) bins: one each, no beat doubled up beside a gap") }
+    func testActivityIsStackedByLaneAgainstEachOutputsOwnPeak() {
+        var c = [[UInt16]](repeating: [], count: 20)                             // four outputs of five lists: lanes 1 to 4, and those with no lane
+        c[0] = [6, 0, 0, 0, 0, 0, 0, 0]; c[1] = [2, 0, 0, 0, 0, 0, 0, 4]; c[4] = [0, 2]; c[2 * 5 + 3] = [0, 0, 0, 0, 1]
+        let a = reelStripActivity(counts: c, lanes: 5, beats: 8, bins: 4)
+        XCTAssertEqual(a.map { $0.count }, [5, 5, 5, 5]); XCTAssertEqual(a[0][0], [0.6, 0, 0, 0]); XCTAssertEqual(a[0][1], [0.2, 0, 0, 0.4]); XCTAssertEqual(a[0][4], [0.2, 0, 0, 0], "stacked, the busiest reaches 1: 6, 2 and 2 of 10"); XCTAssertEqual(a[2][3], [0, 0, 1, 0]); XCTAssertEqual(a[1][0], [0, 0, 0, 0])
+        XCTAssertEqual(reelSilent(c, lanes: 5), [false, true, false, true]); XCTAssertEqual(reelStripActivity(counts: c, lanes: 5, beats: 0, bins: 4).flatMap { $0 }.flatMap { $0 }, [])
+        for n in 1...300 { XCTAssertEqual(reelStripActivity(counts: [[UInt16](repeating: 3, count: n)], lanes: 1, beats: Double(n), bins: n)[0][0], [Double](repeating: 1, count: n), "\(n) beats, \(n) bins: one each, no beat doubled up beside a gap") }
         XCTAssertEqual(reelStripBins(beats: 32, width: 800), 32, "a short session: one bar a beat, side by side"); XCTAssertEqual(reelStripBins(beats: 7200, width: 800), 266); XCTAssertEqual(reelStripBins(beats: 0, width: 800), 1)
     }
 
@@ -180,7 +192,7 @@ final class ReelLoopTests: XCTestCase {
                 boxes += L.controls
                 for (a, b) in zip(boxes, boxes.dropFirst()) { XCTAssertLessThanOrEqual(a.maxY, b.minY + 0.001, "\(w)×\(h) keeps \(keeps) \(silent)") }
                 XCTAssertEqual(boxes.last!.maxY, L.height - ReelPageMetrics.margin, accuracy: 0.001); XCTAssertTrue(boxes.allSatisfy { $0.minX >= 0 && $0.maxX <= w + 0.001 })
-                XCTAssertTrue(L.lanes.allSatisfy { $0.height >= ReelPageMetrics.quietH }); XCTAssertGreaterThanOrEqual(L.height, h); if h >= 585 || w >= 548 && h >= 430 { XCTAssertEqual(L.height, h, "\(w)×\(h): it scrolls only in a window this small") }
+                XCTAssertTrue(L.lanes.allSatisfy { $0.height >= ReelPageMetrics.quietH }); XCTAssertGreaterThanOrEqual(L.height, h); if h >= 640 || w >= 548 && h >= 430 { XCTAssertEqual(L.height, h, "\(w)×\(h): it scrolls only in a window this small") }
             }
         } } }
     }
@@ -237,12 +249,11 @@ final class ReelLoopTests: XCTestCase {
     func testRulerNumbersNeverTouch() {
         XCTAssertEqual(reelRulerEvery(bars: 8, width: 800), 1); XCTAssertEqual(reelRulerEvery(bars: 64, width: 800), 4); XCTAssertEqual(reelRulerEvery(bars: 1, width: 10), 1)
         for bars in [1, 2, 3, 5, 8, 11, 32, 64] { for start in [0, 1, 7, 40] { for width in [CGFloat(300), 700, 1100] {
-            let marks = reelRuler(ReelLoop(startBar: start, bars: bars), barBeats: 4, width: width)
-            XCTAssertEqual(marks.first { $0.inLoop }?.bar, start, "the loop's first bar is always numbered"); XCTAssertTrue(marks.allSatisfy { $0.bar >= 0 && $0.x >= 0 && $0.x < width })
-            for (a, b) in zip(marks, marks.dropFirst()) { XCTAssertGreaterThanOrEqual(b.x - a.x, bars == 1 ? 0 : 30, "\(bars) bars from \(start) in \(width)") }
+            let marks = reelRuler(ReelLoop(startBar: start, bars: bars), barBeats: 4, width: width), v = ReelView(span: Double(bars) * 4).loop(width)
+            XCTAssertEqual(marks.first, ReelRulerMark(number: 1, x: v.x), "the window's own first bar is 1, wherever it is"); XCTAssertTrue(marks.allSatisfy { $0.number <= bars && $0.x >= v.x - 1e-6 && $0.x < v.x + v.w }, "none outside it")
+            for (a, b) in zip(marks, marks.dropFirst()) { XCTAssertGreaterThanOrEqual(b.x - a.x, 30, "\(bars) bars from \(start) in \(width)") }
         } } }
-        XCTAssertEqual(reelRuler(ReelLoop(startBar: 8, bars: 8), barBeats: 4, width: 1200).map { $0.bar }, Array(6...17)); XCTAssertEqual(reelRuler(ReelLoop(startBar: 8, bars: 8), barBeats: 4, width: 1200).filter { $0.inLoop }.count, 8)
-        XCTAssertEqual(reelRuler(ReelLoop(startBar: 0, bars: 8), barBeats: 4, width: 1200).first, ReelRulerMark(bar: 0, x: 200, inLoop: true), "nothing before the session's first bar")
+        XCTAssertEqual(reelRuler(ReelLoop(startBar: 368, bars: 8), barBeats: 4, width: 1200).map { $0.number }, Array(1...8)); XCTAssertEqual(reelStartLabel(ReelLoop(startBar: 368, bars: 8)), "BAR 369")
     }
 
     // MARK: §5 the export choice
@@ -269,7 +280,8 @@ final class ReelLoopTests: XCTestCase {
         XCTAssertEqual(reelLengthLabel(8), "8 BARS"); XCTAssertEqual(reelLengthLabel(1), "1 BAR")
         XCTAssertEqual(reelStripSpoken(first, .counting), "bars 1 to 8, about to start"); XCTAssertEqual(reelStripSpoken(first, .stopped), "bars 1 to 8, stopped"); XCTAssertEqual(reelStripSpoken(ReelLoop(startBar: 2, bars: 1), .looping), "bar 3, looping")
         XCTAssertEqual(reelKeepChipLabel(ReelLoop(startBar: 8, bars: 8), earlier: false), "9\u{2013}16"); XCTAssertEqual(reelKeepChipLabel(ReelLoop(startBar: 2, bars: 1), earlier: true), "EARLIER 3")
-        XCTAssertEqual(reelEmptyLabel(waitingFor: nil), "Play to start the tape."); XCTAssertEqual(reelEmptyLabel(waitingFor: 8), "Recording. The loop starts once 8 bars have been played."); XCTAssertEqual(reelEmptyLabel(waitingFor: 1), "Recording. The loop starts once a bar has been played.")
+        XCTAssertEqual(reelEmptyLabel(nil), "TAPE EMPTY"); XCTAssertEqual(reelEmptyLabel((3, 8)), "3 / 8 BARS"); XCTAssertEqual(reelEmptySpoken((3, 8)), "3 of 8 bars recorded"); XCTAssertEqual(reelEmptySpoken((0, 1)), "0 of 1 bar recorded"); XCTAssertEqual(reelEmptySpoken(nil), "Tape empty")
+        XCTAssertEqual([ReelStatus.live, .counting(3), .reel].map { $0.label }, ["LIVE", "3", "REEL"]); XCTAssertEqual([ReelStatus.live, .counting(2), .reel].map { $0.spoken }, ["Live", "Reel in 2", "Playing reel"])
         XCTAssertEqual(reelRollSpoken(output: 0, notes: 12), "Output A, 12 notes"); XCTAssertEqual(reelRollSpoken(output: 3, notes: 0), "Output D, nothing in this loop")
         XCTAssertEqual(reelExportButtonLabel(3), "EXPORT 3"); XCTAssertEqual(reelExportButtonLabel(0), "EXPORT 0")
         XCTAssertEqual(reelExportSpoken(1, first), "Export bars 1 to 8, 1 file"); XCTAssertEqual(reelExportSpoken(0, first), "Export, nothing chosen")
@@ -341,7 +353,7 @@ final class ReelLoopTests: XCTestCase {
     }
     func testStepsAndScrubsShowNudgesAndResizesSlide() {
         var (m, e) = opened(after: 200); e.play(8); _ = poll(&m, &e)
-        XCTAssertEqual(m.step(2), .show); XCTAssertEqual(m.loop, ReelLoop(startBar: 16, bars: 8)); XCTAssertEqual(m.scrub(toX: 0, width: 800), .show); XCTAssertEqual(m.loop, first); XCTAssertNil(m.step(-1), "nothing before the first")
+        XCTAssertEqual(m.step(2), .show); XCTAssertEqual(m.loop, ReelLoop(startBar: 16, bars: 8)); XCTAssertEqual(m.drag(from: m.loop, by: -800, width: 800), .show); XCTAssertEqual(m.loop, first); XCTAssertNil(m.step(-1), "nothing before the first")
         XCTAssertEqual(m.nudge(1), .slide); XCTAssertEqual(m.halve(), .slide); XCTAssertEqual(m.loop, ReelLoop(startBar: 1, bars: 4)); XCTAssertEqual(m.double(), .slide); XCTAssertEqual(m.double(), .slide); XCTAssertEqual(m.loop, ReelLoop(startBar: 1, bars: 16))
         XCTAssertEqual([m.start, m.span], [4, 64])
     }
@@ -456,7 +468,7 @@ final class ReelLoopTests: XCTestCase {
         XCTAssertEqual(m.remembered(ReelExportChoice()).start, 0); XCTAssertEqual(m.remembered(ReelExportChoice()).follow, true)
     }
     func testEveryMoveInFollowIsTheSameRequestAndThePageWaitsForItsBarLine() {
-        for move: (inout ReelPageModel) -> ReelCommand? in [{ $0.step(1) }, { $0.nudge(1) }, { $0.nudge(-1) }, { $0.halve() }, { $0.double() }, { $0.scrub(toX: 700, width: 800) }, { $0.load(startBeat: 40, endBeat: 56, session: $0.session) }] {
+        for move: (inout ReelPageModel) -> ReelCommand? in [{ $0.step(1) }, { $0.nudge(1) }, { $0.nudge(-1) }, { $0.halve() }, { $0.double() }, { $0.drag(from: $0.loop, by: 300, width: 800) }, { $0.centre(atX: 500, width: 800) }, { $0.load(startBeat: 40, endBeat: 56, session: $0.session) }] {
             var (m, e) = following(3.5); XCTAssertNil(m.landing(from: 19.5)); XCTAssertEqual(move(&m), .show); let there = m.loop
             let l = m.landing(from: 19.5); XCTAssertEqual(l?.line, 20); XCTAssertEqual(l?.to, m.start, "the bar line playback is on its way to, and where it goes on from")
             report(&e, m, at: 19.8, page: 4, waiting: true); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertNil(m.turn(at: 200)); XCTAssertEqual(m.loop, there, "until then the engine's window is not the page's"); for _ in 0..<9 { XCTAssertNil(m.poll(e.s, defaultBars: { 8 }), "nor is it asked again") }
@@ -471,6 +483,14 @@ final class ReelLoopTests: XCTestCase {
         var (m, e) = opened(after: 400); e.play(8); _ = poll(&m, &e); _ = m.set(follow: true); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertEqual(m.poll(e.s, defaultBars: { 8 }), .carry, "the engine still loops")
         report(&e, m, at: 3); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); _ = m.set(follow: false); XCTAssertNil(m.poll(e.s, defaultBars: { 8 })); XCTAssertEqual(m.poll(e.s, defaultBars: { 8 }), .show)
         report(&e, m, at: 3); e.s.page = nil; XCTAssertNil(m.poll(e.s, defaultBars: { 8 }))
+    }
+
+    func testTheStatusIsWhatIsHeard() {                                        // REEL PAGE §5, test 9: from what the player reports. (Through a real Kernel: ReelLoopHostTests)
+        func status(_ m: ReelPageModel, _ elapsed: Double = 0) -> ReelStatus { m.status(m.phase == .counting ? reelNow(counting: true, startsIn: m.startsIn, at: 0, span: m.span, elapsed: elapsed) : .at(0)) }
+        XCTAssertEqual(status(ReelPageModel()), .live, "nothing recorded"); var (m, e) = opened(after: 70); XCTAssertEqual(status(m), .live, "asked for, and not yet counting"); _ = poll(&m, &e)
+        XCTAssertEqual([0, 1.5, 5.9, 6.1].map { status(m, $0) }, [.counting(6), .counting(5), .counting(1), .reel], "on the beat, between two reports"); e.play(6); _ = poll(&m, &e); XCTAssertEqual(status(m), .reel)
+        e.stop(); _ = poll(&m, &e); XCTAssertEqual(status(m), .reel, "PLAY starts it"); e.play(1); _ = poll(&m, &e); XCTAssertEqual(status(m), .reel); e.close(); _ = m.poll(e.s, defaultBars: { 8 }); XCTAssertEqual(status(m), .live, "the engine was reset: live is what is heard, whatever the page wants")
+        var w = ReelPageModel(), f = Engine(); _ = poll(&w, &f); f.play(13); _ = poll(&w, &f); XCTAssertEqual(status(w), .live); XCTAssertEqual(w.waited?.has, 3); XCTAssertEqual(w.waited?.wants, 8); XCTAssertNil(m.waited)
     }
 
     func testTheLineGoesWhereThePlayerWill() {

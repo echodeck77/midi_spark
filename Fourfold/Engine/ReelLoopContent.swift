@@ -10,6 +10,7 @@ struct ReelNote: Equatable {
     var vel: UInt8
     var start: Double
     var end: Double
+    var lane: Int? = nil            // 0…3, the lane that sent it, riff and stack alike; nil: the tape does not say
 }
 
 /// Everything in a loop. `events` is every cable (0 = ALL, 1–4 = A–D), in time order, note-offs first at one instant; every note-on in it has its note-off at or before the loop's end.
@@ -39,8 +40,8 @@ struct ReelFollowContent: Equatable {
 
 /// The walk that turns records into notes, as a value: `loopContent` runs it over the stretch before the loop (what is still sounding, where the controllers stand) and on through the loop.
 struct ReelScan {
-    struct Open { var tick: Int, order: Int, late = 0; var vel: UInt8; var early = false }  // `late`: how far an early hit was moved on, to sit on its bar line
-    struct Built { var key: Int, on: Int, off: Int, order: Int; var vel: UInt8; var early = false }
+    struct Open { var tick: Int, order: Int, late = 0; var vel: UInt8; var early = false; var lane: Int? }  // `late`: how far an early hit was moved on, to sit on its bar line
+    struct Built { var key: Int, on: Int, off: Int, order: Int; var vel: UInt8; var early = false; var lane: Int? }
     let lo: Int                                                                             // the loop's start
     private(set) var built: [Built] = []
     private(set) var standing: [Int: UInt8] = [:]                                           // controllers: their values when the loop starts…
@@ -61,7 +62,7 @@ struct ReelScan {
         if o.tick < lo, end - lo <= ReelLoopRules.heldTicks { return }                      // over before the loop starts, or as good as
         let on = max(lo, o.tick)
         newest[key] = built.count
-        built.append(Built(key: key, on: on, off: max(on + 1, end), order: o.tick < lo ? 0 : o.order, vel: o.vel, early: o.early))
+        built.append(Built(key: key, on: on, off: max(on + 1, end), order: o.tick < lo ? 0 : o.order, vel: o.vel, early: o.early, lane: o.lane))
     }
     mutating func closeAll(at tick: Int) { for key in open.keys.sorted() { close(key, at: tick) } }
 
@@ -85,7 +86,7 @@ struct ReelScan {
             if let i = newest[key], built[i].off > t { built[i].off = t }                   // the one-tick minimum must not run into the next strike (two lanes on one key are filed as on, off, on at one tick)
             if e.isEarly, t >= max(lo, hi - ReelLoopRules.earlyTicks) { break }             // the downbeat of the bar after the loop
             let late = e.isEarly && t < lo && t >= lo - ReelLoopRules.earlyTicks ? lo - t : 0      // …and of the loop's own first bar
-            open[key] = Open(tick: t + late, order: order, late: late, vel: e.vel, early: e.isEarly)
+            open[key] = Open(tick: t + late, order: order, late: late, vel: e.vel, early: e.isEarly, lane: e.lane)
         default: break
         }
         return false
@@ -116,7 +117,7 @@ extension SessionTape {
             items.append(Item(tick: n.on, rank: 2, order: n.order, ev: ReelLooper.Ev(beat: beat(n.on), cable: UInt8(cable), b0: 0x90 | channel, b1: pitch, b2: n.vel, length: Float(beat(off) - beat(n.on)))))
             items.append(Item(tick: off, rank: 0, order: n.key, ev: ReelLooper.Ev(beat: beat(off), cable: UInt8(cable), b0: 0x80 | channel, b1: pitch, b2: 0)))
             if cable >= 1, cable <= FourfoldPorts.outputCount {
-                out.notes.append(ReelNote(output: cable - 1, pitch: pitch, vel: n.vel, start: beat(n.on), end: beat(off)))
+                out.notes.append(ReelNote(output: cable - 1, pitch: pitch, vel: n.vel, start: beat(n.on), end: beat(off), lane: n.lane))
                 out.sounding[cable - 1] = true
             }
         }

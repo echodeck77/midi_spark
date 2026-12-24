@@ -53,4 +53,11 @@ final class ReelKeepTests: XCTestCase {
     func testPluginStateDefaultsEmpty() {
         XCTAssertEqual(PluginState(machines: [], scenes: [SceneState.empty()]).reelKeepsResolved, [])
     }
+    func testAKeepIsOfTheTapeItWasMadeOn() throws {                            // REEL PAGE §6.6: in AUM the keeps come back with a session and their tape does not
+        let now = Date(), a = reelAddKeep([], startBeat: 32, endBeat: 64, beatsPerBar: 4, at: now, tape: 7)
+        XCTAssertEqual(a[0].tape, 7); XCTAssertEqual(reelAddKeep(a, startBeat: 32, endBeat: 64, beatsPerBar: 4, at: now, tape: 7).count, 1); XCTAssertEqual(reelAddKeep(a, startBeat: 32, endBeat: 64, beatsPerBar: 4, at: now, tape: 8).count, 2, "the same bars of another tape are other bars")
+        XCTAssertTrue(reelKeepIsOf(a[0], tape: 7, lasts: false)); XCTAssertFalse(reelKeepIsOf(a[0], tape: 8, lasts: true))
+        let old = try JSONDecoder().decode(ReelKeep.self, from: Data("{\"startBeat\":32,\"endBeat\":64,\"name\":\"x\"}".utf8)); XCTAssertNil(old.tape, "one from before tapes had ids"); XCTAssertTrue(reelKeepIsOf(old, tape: 7, lasts: true), "in the app it is the one tape there has been"); XCTAssertFalse(reelKeepIsOf(old, tape: 7, lasts: false))
+        XCTAssertEqual(try JSONDecoder().decode(ReelKeep.self, from: JSONEncoder().encode(a[0])), a[0]); XCTAssertFalse(String(decoding: try JSONEncoder().encode(old), as: UTF8.self).contains("tape"))
+    }
 }

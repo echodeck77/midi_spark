@@ -669,15 +669,15 @@ final class SessionTapeTests: XCTestCase {
 
     // MARK: REEL LOOPS §6 — what the strip draws
 
-    func testActivityCountsNoteOnsPerBeatPerOutput() {
+    func testActivityCountsNoteOnsPerBeatPerOutputAndLane() {
         let tape = SessionTape(chunkEvents: 4, poolSize: 16)
         for (t, cable, on) in [(0, 1, true), (10, 1, true), (500, 1, false), (960, 1, true), (1000, 0, true), (4000, 3, true)] {
             tape.writer.append(.note(tick: UInt32(t), on: on, note: 60, vel: 90, cable: cable, lane: nil, channel: 0))
         }
         tape.drain()
-        XCTAssertEqual(tape.activity, [[2, 1], [], [0, 0, 0, 0, 1], []], "note-ons only, outputs A–D only")
-        tape.writer.append(.note(tick: 970, on: true, note: 61, vel: 90, cable: 1, lane: nil, channel: 0)); tape.drain()
-        XCTAssertEqual(tape.activity[0], [2, 2], "counted as it arrives, once")
+        XCTAssertEqual(tape.activity.count, 20); XCTAssertEqual(tape.activity.enumerated().filter { !$0.element.isEmpty }.map { $0.offset }, [4, 14], "the fifth list of A and of C: notes the tape names no lane for"); XCTAssertEqual([tape.activity[4], tape.activity[14]], [[2, 1], [0, 0, 0, 0, 1]], "note-ons only, outputs A–D only")
+        for lane in [0, 3] { tape.writer.append(.note(tick: 970, on: true, note: 61, vel: 90, cable: 1, lane: lane, channel: 0)) }; tape.drain()
+        XCTAssertEqual([tape.activity[0], tape.activity[3], tape.activity[4]], [[0, 1], [0, 1], [2, 1]], "counted as it arrives, once, for the lane that sent it")
     }
     func testTheTempoReachesBackOverASilentLeadIn() {
         let tape = SessionTape(chunkEvents: 4, poolSize: 8)
