@@ -94,6 +94,8 @@ Compact goes under §1.5's 32 below an 834 pt window (it is a dev-only setting, 
 7. §5.3: on rows taller than 69 the strip starts above the tile's bottom 20, so the area that clears it grows just enough to hold it.
 8. `enabled`, the lane's PLAY tile in MIX, isn't in the text (d).
 9. The built-in guide (`Docs/manual/fourfold-guide`) describes the MUTE tab. Not in this ferry's scope.
+10. §6.4, §9 test 13: SCENES has no punch. Its ferry (2026-12-21) was reviewed and not built, so there is nothing to keep and no test of it.
+11. §9 test 14: output is not identical at 64, 256 and 1024 samples on main either. RATCH's hit counts, a drum FEEL that pushes hits early and a painted cell read a hair before its line follow the buffer, and the same-note guard ends a note a buffer and a half before the next one, by design. Each size is pinned to what main played at that size.
 
 ## As built (2026-12-24)
 ### Every frame (page points; printed by `OutGridTests.testFramesAtEveryLayout`)
