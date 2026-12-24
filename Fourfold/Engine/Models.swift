@@ -5066,6 +5066,8 @@ struct PluginState: Codable, Equatable {
     // Not render data (the engine never reads them), so they are not threaded into the snapshot and never move the golden.
     var reelKeeps: [ReelKeep]? = nil
     var reelKeepsResolved: [ReelKeep] { reelKeeps ?? [] }
+    // REEL PAGE §1 (2026-12-24): how the reel page was left (its window, LOOP | FOLLOW, the export toggles). View state: read by nothing that sounds, in no preset (`PresetStore.save`), no scene and no undo step. nil = nothing remembered.
+    var reelView: ReelRemembered? = nil
     // KEY + SCALE: a page-level root+type pair, reusing the existing `ScaleType` enum purely as storage —
     // does NOT pre-wire the SCALE-door/KEY±/FOUNT machinery §4.3 explicitly leaves open (a genuinely
     // independent new field, not a reference to any door's own scale pool).

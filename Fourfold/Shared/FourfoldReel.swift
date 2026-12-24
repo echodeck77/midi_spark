@@ -27,31 +27,43 @@ final class ReelPageState: ObservableObject {
     @Published private(set) var sounding = [Bool](repeating: false, count: FourfoldPorts.outputCount)
     @Published private(set) var activity = [[UInt16]](repeating: [], count: FourfoldPorts.outputCount)
     @Published private(set) var keeps: [ReelKeepChip] = []
-    @Published var choice = ReelExportChoice()
+    @Published private(set) var choice = ReelExportChoice()
     @Published private(set) var files: [URL] = []
     @Published var sharing = false
     // What the engine said last, and when: `now` carries it on, so the count and the line move smoothly between two polls.
     private var counting = false, startsIn = 0.0, at = 0.0, saidAt = Date.distantPast
     private weak var au: FourfoldAudioUnit?
     private var timer: Timer?
+    private var written: ReelRemembered?                     // what the session holds of this page (REEL PAGE §1)
 
     func open(_ unit: FourfoldAudioUnit?) {
         au = unit
+        takeUp(unit?.reelRemembered())
         poll()
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.poll() }
         RunLoop.main.add(t, forMode: .common)                // .common: it must go on while a finger is on the strip
         timer?.invalidate(); timer = t
     }
-    func close() { guard timer != nil else { return }; timer?.invalidate(); timer = nil; au?.reelLeave() }
+    func close() { guard timer != nil else { return }; timer?.invalidate(); timer = nil; remember(); au?.reelLeave() }
     deinit { close() }                                       // (a host can throw the page away without its ever saying it disappeared: the loop must not play on with nothing to stop it)
+
+    /// The page as it was left: what the session says, or the start of the tape.
+    private func takeUp(_ r: ReelRemembered?) {
+        written = r
+        choice = ReelExportChoice(r ?? ReelRemembered()); page = ReelPageModel(left: r ?? ReelRemembered(), tape: au?.reelTape ?? 0)
+    }
+    private func remember() { let r = page.remembered(choice); if r != written { written = r; au?.reelRemember(r) } }
+    func toggle(_ f: ReelExportFile) { switch f { case .master: choice.master.toggle(); case .output(let o): choice.outputs[o].toggle() }; remember() }
 
     private func poll() {
         guard let au else { return }
+        let there = au.reelRemembered(); if there != written { takeUp(there) }                       // the host has opened another session under the page
         let s = au.reelEngineState(), old = page
         var p = page
-        let ask = p.poll(s) { au.reelDefaultBars() }
+        let ask = p.poll(s, defaultBars: { au.reelDefaultBars() }, holding: { [bar = s.barBeats] in au.reelSession(holding: $0, barBeats: bar) })
         if p != page { page = p }
         run(ask)
+        remember()
         if p.session != old.session || s.endBeat != old.engine.endBeat { let a = au.reelActivity(p.session, barBeats: p.barBeats); if a != activity { activity = a } }
         readKeeps()
         if p.phase == .counting { counting = true; startsIn = p.startsIn; saidAt = Date(); return }
@@ -77,6 +89,7 @@ final class ReelPageState: ObservableObject {
         let other = p.session != page.session
         page = p
         run(ask)
+        remember()
         if other { activity = au.reelActivity(p.session, barBeats: p.barBeats) }
     }
     private func run(_ c: ReelCommand?) {
@@ -295,7 +308,7 @@ struct FourfoldReelBrowser: View {
         let letter = Text(name).font(ReelInk.mono(L.quiet[o] ? 11 : 16)).foregroundColor(ReelInk.lanes[o])
         let mark = exportMark(on: on, fill: ReelInk.lanes[o])
         return placed(
-            Button { s.choice.outputs[o].toggle() } label: {
+            Button { s.toggle(.output(o)) } label: {
                 Group {
                     if L.quiet[o] { letter } else if tall { VStack(spacing: 6) { letter; mark } } else { HStack(spacing: 3) { letter; mark } }
                 }
@@ -385,7 +398,7 @@ struct FourfoldReelBrowser: View {
         return AnyView(HStack(spacing: L.tight ? M.inner : M.groupGap) {
             button(L.tight ? "" : "KEEP", icon: "star", w: L.tight ? M.tightKeepW : M.keepW, a11y: "Keep \(reelLoopSpoken(p.loop))") { s.keep() }
             if spread { Spacer(minLength: 0) }
-            Button { s.choice.master.toggle() } label: {
+            Button { s.toggle(.master) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 12, weight: .bold))
                     Text(L.tight ? "ALL" : "MASTER").font(ReelInk.mono(11))

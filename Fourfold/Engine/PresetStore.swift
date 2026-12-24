@@ -90,6 +90,8 @@ enum PresetStore {
 
     @discardableResult
     static func save(_ doc: PluginState, as name: String) -> Bool {
+        var doc = doc
+        doc.reelView = nil                       // REEL PAGE §1.2: how the reel page was left is the session's, never a preset's
         guard let data = encode(doc) else { return false }
         guard (try? data.write(to: fileURL(for: name), options: .atomic)) != nil else { return false }
         try? FileManager.default.removeItem(at: legacyURL(for: name))   // only once the new file is safely written: it replaces the old one

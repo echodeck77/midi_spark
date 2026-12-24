@@ -3,7 +3,7 @@
 //  the standalone app, where one session owns one file — it lets the session survive a relaunch. Main thread only. Foundation only (so the unit tests reach it), and deliberately no file-attribute calls: reading a file's
 //  dates or the disk's free space would need a required-reason entry in both privacy manifests, and nothing here needs either (the file's length comes from `seekToEnd`, a session's age is not used).
 //
-//  Layout (little-endian):  FILE HEADER 16 B = "FFTAPE\0\1" · chunkEvents u32 · 0 u32.   then BLOCK* — HEADER 24 B = 0xB10C7A9E u32 · count u32 · minTick u32 · maxTick u32 · checksum u32 · 0 u32, then count × 8 B records.
+//  Layout (little-endian):  FILE HEADER 16 B = "FFTAPE\0\1" · chunkEvents u32 · the tape's id u32 (0 until 2026-12-24, and not read before then).   then BLOCK* — HEADER 24 B = 0xB10C7A9E u32 · count u32 · minTick u32 · maxTick u32 · checksum u32 · 0 u32, then count × 8 B records.
 //  The checksum (FNV-1a, 32 bit) covers count, minTick, maxTick and the records. Blocks are full chunks except possibly the LAST, which may be a partial "tail" the tape rewrites in place every few seconds and replaces with a full block
 //  when its chunk fills; a crash mid-write leaves a block that fails its checksum, and loading keeps everything before it and cuts the file there.
 
@@ -24,6 +24,7 @@ final class TapeStore {
     private(set) var blocks: [Block] = []            // the good blocks, in file order (a live tail is not among them)
     private(set) var tailOffset: UInt64 = TapeStore.fileHeaderBytes
     private(set) var ioErrors = 0
+    private(set) var id: UInt32 = 0                  // REEL PAGE §1.3: which tape this is, for as long as the file lives. Known once `load` or `reset` has run
     private var writable = true                      // false after a failed write (a full disk): the file is left as it is, and what is on it can still be read
     var isUsable: Bool { handle != nil }
 
@@ -89,13 +90,14 @@ final class TapeStore {
         return h
     }
 
-    /// Start the file over: empty, with a fresh header.
-    func reset() {
+    /// Start the file over: empty, with a fresh header. It is a new tape unless told whose it is.
+    func reset(id: UInt32 = .random(in: 1 ... .max)) {
         guard let h = handle else { return }
+        self.id = id
         do {
             try h.truncate(atOffset: 0)
             try h.seek(toOffset: 0)
-            var head = Data(TapeStore.fileMagic); TapeStore.put(&head, UInt32(chunkEvents)); TapeStore.put(&head, 0)
+            var head = Data(TapeStore.fileMagic); TapeStore.put(&head, UInt32(chunkEvents)); TapeStore.put(&head, id)
             try h.write(contentsOf: head)
             blocks = []; tailOffset = TapeStore.fileHeaderBytes
         } catch { fail() }
@@ -112,6 +114,12 @@ final class TapeStore {
             try h.seek(toOffset: 0)
             let head = try h.read(upToCount: Int(TapeStore.fileHeaderBytes)) ?? Data()
             guard head.count == Int(TapeStore.fileHeaderBytes), Array(head.prefix(8)) == TapeStore.fileMagic, Int(TapeStore.u32(head, 8)) == chunkEvents else { reset(); return }
+            id = TapeStore.u32(head, 12)
+            if id == 0 {                                                // a file from before tapes had one: it gets it now. (On a full disk it has it for this run only; that must not lose the music)
+                id = .random(in: 1 ... .max)
+                var d = Data(); TapeStore.put(&d, id)
+                try h.seek(toOffset: 12); try? h.write(contentsOf: d)
+            }
             var offset = TapeStore.fileHeaderBytes
             while true {
                 try h.seek(toOffset: offset)

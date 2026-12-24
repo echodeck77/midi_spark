@@ -204,6 +204,8 @@ final class SessionTape {
 
     let writer: TapeWriter
     let chunkEvents: Int
+    /// REEL PAGE §1.3: which tape this is. A place on it means nothing on another. The app's lives in its file, so it is the same after a relaunch; a plug-in's goes with the plug-in.
+    private(set) var id = UInt32.random(in: 1 ... .max)
     var residentChunks = SessionTape.defaultResidentChunks
     private let poolSize: Int
     private let free: TapeChunkRing, full: TapeChunkRing
@@ -285,8 +287,9 @@ final class SessionTape {
                 for j in 0..<b.count { note(p[j]) }
             }
             restoredSegs = segs.count; writerBase = sealedTotal; indexed = sealedTotal
+            if s.id != 0 { id = s.id }
         } else {
-            s.reset()
+            s.reset(id: id)
             for i in segs.indices where segs[i].block == nil { if let base = segs[i].base { segs[i].block = s.appendBlock(from: base, count: segs[i].count, minTick: segs[i].minTick, maxTick: segs[i].maxTick) } }
         }
         store = s.isUsable ? s : nil

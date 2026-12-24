@@ -186,6 +186,10 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     func reelKeeps() -> [ReelKeep] { document.reelKeepsResolved }                                       // REEL PHASE 4: the session's keeps (read)
     func reelSetKeeps(_ keeps: [ReelKeep]) { editDocument { $0.reelKeeps = keeps.isEmpty ? nil : keeps } }   // write + persist with the session (keeps are not render data, so no republish of sound is needed)
+    // REEL PAGE §1: how the page was left. The write goes straight to the document: no rebuild (nothing that sounds reads it), no undo step, and a session that could not be opened stays held (`stabiliseDocument`).
+    var reelTape: UInt32 { kernel.tape.id }
+    func reelRemembered() -> ReelRemembered? { document.reelView }
+    func reelRemember(_ r: ReelRemembered) { if document.reelView != r { stabiliseDocument { document.reelView = r } } }
     /// UNDO AUDIT probe (main thread, read-only): is the snapshot the render thread holds the one the AU would build from what it was given right now? Compares the Euclideous lanes of the published box with a fresh build.
     func probeBoxAgreement() -> Bool {
         func lanesHash(_ box: SnapshotBox?) -> UInt64 {
@@ -1358,6 +1362,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let keepCanonEntry = document.euclideousCanonEntry   // CHORD CANON ferry (2026-10-31): rig setting, kept across a preset load
         let keepSameNoteGuard = document.euclideousSameNoteGuard   // SAME-NOTE GAP GUARD (2026-10-31): rig setting, kept across a preset load
         let keepMinNote = document.minNoteMs   // GATE TAB §5.3 (decision 7): MIN NOTE is a settings-page value, kept across a preset load
+        let keepReelView = document.reelView   // REEL PAGE §1.2: how the reel page was left; the tape it is about goes on
         previewDiscardForLoad()
         editDocument {
             $0 = fresh; $0.migrateLegacyRoutingIfNeeded()   // migrate is a no-op for v4 builders
@@ -1377,6 +1382,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             $0.euclideousCanonEntry = keepCanonEntry
             $0.euclideousSameNoteGuard = keepSameNoteGuard
             $0.minNoteMs = keepMinNote
+            $0.reelView = keepReelView
         }
         clearPendingBuild()   // K2: the new doc carries its own BUILD state — drop the outgoing session's stale pending
         composeOffPage(replaced: true)   // SOUND FOLLOWS THE DOCUMENT: a preset from the host's own menu sounds with the window closed (this republishes)
@@ -1448,6 +1454,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let keepCanonEntry = document.euclideousCanonEntry   // CHORD CANON ferry (2026-10-31): rig setting
         let keepSameNoteGuard = document.euclideousSameNoteGuard   // SAME-NOTE GAP GUARD (2026-10-31): rig setting
         let keepMinNote = document.minNoteMs   // GATE TAB §5.3
+        let keepReelView = document.reelView   // REEL PAGE §1.2
         previewDiscardForLoad()
         editDocument {                       // one undoable step
             $0 = doc
@@ -1460,6 +1467,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             $0.euclideousCanonEntry = keepCanonEntry
             $0.euclideousSameNoteGuard = keepSameNoteGuard
             $0.minNoteMs = keepMinNote
+            $0.reelView = keepReelView
         }
         clearPendingBuild()                  // K2: drop the outgoing session's stale BUILD pending (the preset carries its own)
         currentPresetName = PresetStore.sanitize(name)

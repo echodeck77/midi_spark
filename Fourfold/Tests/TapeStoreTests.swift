@@ -207,6 +207,17 @@ final class TapeStoreTests: XCTestCase {
         XCTAssertTrue(tape.events(from: before.end, to: Int.max).count > 0)
         XCTAssertEqual(tape.events(from: 0, to: before.end, kinds: [.note, .control, .tempo, .pass, .segment]), before.events.filter { Int($0.tick) < before.end }, "what was recorded stays exactly where it was")
     }
+    func testATapeIsKnownByItsIdForAsLongAsItsFileLives() {                  // REEL PAGE §1.3: a place on one tape means nothing on another
+        func open() -> SessionTape { let t = SessionTape(chunkEvents: 16, poolSize: 4); t.attach(store: TapeStore(url: url(), chunkEvents: 16)!); return t }
+        func header() -> [UInt8] { Array(try! Data(contentsOf: url()).prefix(16)) }
+        let a = open(), id = a.id; for e in block(1, count: 40) { a.writer.append(e) }; a.flushNow()
+        XCTAssertNotEqual(id, 0); XCTAssertEqual(open().id, id, "a relaunch"); XCTAssertEqual(open().eventCount, 40)
+        XCTAssertNotEqual(SessionTape().id, SessionTape().id); XCTAssertEqual(header()[0..<12], ArraySlice(TapeStore.fileMagic + [16, 0, 0, 0]), "the rest of the header is as older builds read it")
+        let h = try! FileHandle(forUpdating: url()); try! h.seek(toOffset: 12); try! h.write(contentsOf: Data([0, 0, 0, 0])); try! h.close()
+        let old = open(); XCTAssertNotEqual(old.id, 0, "a file from before tapes had one is given one"); XCTAssertEqual(old.eventCount, 40, "and keeps its music"); XCTAssertEqual(open().id, old.id)
+        try! FileManager.default.removeItem(at: url()); XCTAssertNotEqual(open().id, old.id, "a new file is a new tape")
+        let live = SessionTape(chunkEvents: 16, poolSize: 4), was = live.id; for e in block(2, count: 20) { live.writer.append(e) }; live.drain(); live.attach(store: TapeStore(url: url("late.tape"), chunkEvents: 16)!); XCTAssertEqual(live.id, was, "one that is already recording stays what it is")
+    }
     func testAnAttachedStoreIsIgnoredOnceRecordingHasStarted() {
         do { let s = TapeStore(url: url(), chunkEvents: 32)!; _ = loadAll(s); _ = put(s, block(1, count: 32)); _ = put(s, block(2, count: 32)) }
         let tape = SessionTape(chunkEvents: 32, poolSize: 8)
