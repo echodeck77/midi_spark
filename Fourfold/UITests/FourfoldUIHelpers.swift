@@ -6,6 +6,8 @@ import XCTest
 extension XCUIApplication {
     /// The first element (any type) whose accessibility label is exactly `label`.
     func el(_ label: String) -> XCUIElement { descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
+    /// Lane N's card. OUT GRID (2026-12-24): the OUT tab's lane headers are spoken "Lane N" as well (Docs/ferry-out-grid.md §8.2) and come first on the page, so the label alone no longer means the card.
+    func laneCard(_ n: Int) -> XCUIElement { otherElements.matching(NSPredicate(format: "label == %@", "Lane \(n)")).firstMatch }
     /// Every element whose label starts with `prefix` (lane tabs: "Riff, ", "Notes, " …; four lanes → four matches, in lane order).
     func els(prefix: String) -> XCUIElementQuery { descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)) }
     /// A fresh launch on the factory document (the app restores its last session otherwise).

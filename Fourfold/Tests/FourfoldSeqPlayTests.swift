@@ -15,7 +15,7 @@ final class FourfoldSeqPlayTests: XCTestCase {
         var d = PluginState.makeInit(); d.euclideousLines = d.euclideousLinesResolved
         for s in filledSlots.sorted() { fourfoldCaptureScene(s, in: &d) }
         d.fourfoldSeqBoxes = b; d.fourfoldSeqOn = on ? true : nil
-        var t = FourfoldSeqTabState(document: d)
+        var t = FourfoldSeqTabState(document: d); t.on = on                           // SEQ is in no build (OUT GRID §6.4), so a document's switch reads off: the hidden tab's own rules are tested with it as given
         let w = FourfoldSeqWalk(boxes: b, filled: d.fourfoldSeqFilled)
         t.first = w.spans.first?.box; t.standing = t.first; t.nextRow = w.next(after: 0)?.box
         return t

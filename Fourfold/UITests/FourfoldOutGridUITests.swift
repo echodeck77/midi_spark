@@ -127,6 +127,33 @@ final class FourfoldOutGridUITests: XCTestCase {
         app.terminate()
     }
 
+    /// §6 / §9.11 — the tabs: OUT · RATCH · CC · SCENES in both modes, in this build whichever it is; no MUTE, no SEQ, and no DRUM beside RIFF, STACK, KIT and VEL/GATE. Compact shows OUT in MUTE's place and no SCENES.
+    func testTheTabsInBothModes() {
+        for drum in [false, true] {
+            let app = open(drum: drum)
+            func check(_ when: String) {
+                let page = look(app), strip = page.filter { $0.id.hasPrefix("emitterTab.") }.sorted { $0.frame.minX < $1.frame.minX }
+                XCTAssertEqual(strip.map { $0.id }, ["emitterTab.out", "emitterTab.ratch", "emitterTab.cc", "emitterTab.scenes"], when); XCTAssertEqual(strip.map { $0.label }, ["Out", "Ratchet", "C C emitters", "Scenes"], when)
+                XCTAssertEqual(page.filter { ["Mute", "Seq", "MUTE", "SEQ"].contains($0.label) || $0.id.hasPrefix("seq.") || $0.id == "scenes.rec" }.map { $0.label + $0.id }, [], when)
+                // the grid panel's own strip: the row its last tab, VEL/GATE, is on (each tab holds its drawn text, all capitals, as well as its spoken name)
+                let last = page.first { $0.label == "Velocity and gate" }?.frame ?? .zero
+                XCTAssertEqual(page.filter { abs($0.frame.midY - last.midY) < 1 && abs($0.frame.height - last.height) < 1 && $0.frame.maxX <= last.maxX && $0.frame.width < 200 && $0.label != $0.label.uppercased() }.sorted { $0.frame.minX < $1.frame.minX }.map { $0.label },
+                               drum ? ["Kit", "Velocity and gate"] : ["Riff", "Stack", "Velocity and gate"], "\(when): the grid panel's tabs")
+            }
+            check("as opened")
+            for id in ["emitterTab.ratch", "emitterTab.cc", "emitterTab.scenes"] { tap(app, out(app, id)); check(id); XCTAssertFalse(look(app).contains { $0.id.hasPrefix("out.") }, "\(id) took OUT's place") }
+            tap(app, out(app, "emitterTab.out")); _ = out(app, "out.part.8.4")
+            app.terminate()
+        }
+    }
+    func testCompactShowsOutInMutesPlace() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication(); app.launchArguments = ["--fresh", "-fourfold.compactMode", "always"]; app.launch()
+        tap(app, named(app, "OUT")); _ = out(app, "out.part.8.4")
+        XCTAssertEqual(look(app).filter { ["MUTE", "SEQ", "SCENES", "DRUM"].contains($0.label) && $0.frame.minY > 100 }.map { $0.label }, [])
+        shot("compact-out"); app.terminate()
+    }
+
     /// For the eye: the ferry's three boards and the muted looks, dark and light, in both orientations.
     func testPictures() throws {
         guard ProcessInfo.processInfo.environment["FF_OUT_SHOTS"].map({ !$0.isEmpty }) == true else { throw XCTSkip("TEST_RUNNER_FF_OUT_SHOTS not set") }

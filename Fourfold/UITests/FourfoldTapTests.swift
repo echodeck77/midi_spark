@@ -24,12 +24,12 @@ final class FourfoldTapTests: XCTestCase {
     /// source's). Proves the whole path (chip tap → euclidFrom set → the display reads the effective line).
     func testTappingAFromChipMakesTheLaneFollowAndShowTheSourcesSteps() {
         let app = XCUIApplication.fresh()
-        let chip = need(app.buttons["Lane 1"].firstMatch, "a FROM chip for lane 1 on another lane's EUCLID tab")
+        let chip = need(app.laneCard(2).buttons["Lane 1"].firstMatch, "a FROM chip for lane 1 on another lane's EUCLID tab")
         XCTAssertFalse(chip.isSelected, "no lane follows lane 1 yet")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", "lane 1's")).firstMatch.exists,
                        "nothing reads 'lane 1's' before any lane follows")
         chip.tap()
-        XCTAssertTrue(app.buttons["Lane 1"].firstMatch.isSelected, "the chip lit — a lane now follows lane 1")
+        XCTAssertTrue(app.laneCard(2).buttons["Lane 1"].firstMatch.isSelected, "the chip lit — a lane now follows lane 1")
         let borrowed = need(app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", "lane 1's")).firstMatch,
                             "a HITS/STEPS value now reading '…, lane 1's' — the follower shows the SOURCE's count")
         XCTAssertTrue(borrowed.label.contains("lane 1's"), "the follower's display speaks the source: \(borrowed.label)")
@@ -233,7 +233,7 @@ final class FourfoldTapTests: XCTestCase {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
         app.buttons["Mix"].tap()
-        func strip() -> XCUIElement { app.el("Lane 1").descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm, ")).firstMatch }
+        func strip() -> XCUIElement { app.laneCard(1).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm, ")).firstMatch }
         let s = need(strip(), "lane 1's rhythm strip"); XCTAssertEqual(s.label, "Rhythm, 3 hits in 8 steps")
         s.coordinate(withNormalizedOffset: CGVector(dx: 0.1875, dy: 0.5)).tap()
         XCTAssertEqual(strip().label, "Rhythm, 4 hits in 8 steps", "a tap on a rest added a hit")
@@ -393,17 +393,18 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertEqual(value(units.element(boundBy: 2)), "passes", "…on every row")
     }
 
-    /// CARD BACKS §8: the MIX tab is gone, and so is FX (retired 2026-11-07) — the lower-right panel is MUTE | RATCH | VEL, and opens on MUTE.
-    func testTheSequencerPanelSwitchesBetweenMuteAndRatchAndHasNoFxTab() {
-        let app = XCUIApplication.fresh()
-        need(app.els(prefix: "Output A cell 1,").firstMatch, "the MUTE panel's first cell (it opens on MUTE)")   // MUTE TAB ferry (2026-11-02): the tab is "Mute", its blocks are outputs
-        XCTAssertTrue(app.buttons["Mute"].isSelected)
-        XCTAssertFalse(app.buttons["Mix"].exists && app.buttons["Mute"].frame.intersects(app.buttons["Mix"].frame), "no MIX tab beside MUTE")
+    /// CARD BACKS §8: the MIX tab is gone, and so is FX (retired 2026-11-07) — the lower-right panel is OUT | RATCH | CC | SCENES, and opens on OUT (OUT GRID, 2026-12-24; it was MUTE).
+    func testTheSequencerPanelSwitchesBetweenOutAndRatchAndHasNoFxTab() {
+        let app = XCUIApplication.fresh(), first = app.descendants(matching: .any).matching(identifier: "out.part.1.1").firstMatch
+        need(first, "the OUT panel's first button (it opens on OUT)")
+        XCTAssertTrue(app.buttons["Out"].isSelected)
+        XCTAssertFalse(app.buttons["Mix"].exists && app.buttons["Out"].frame.intersects(app.buttons["Mix"].frame), "no MIX tab beside OUT")
         XCTAssertFalse(app.buttons["FX"].exists, "the FX tab is retired")
         app.buttons["Ratchet"].tap()
         need(app.el("Ratchet on emitter A"), "the RATCH panel's first card")
-        app.buttons["Mute"].tap()
-        need(app.els(prefix: "Output A cell 1,").firstMatch, "the MUTE panel again")
+        gone(first, "the OUT panel, while RATCH shows")
+        app.buttons["Out"].tap()
+        need(first, "the OUT panel again")
     }
 
     /// RATCH tab ferry (2026-10-28): the third visible tab shows four cards; a toggle tap, a value drag and a double-tap reset each reach the document, and each is ONE undo step.
@@ -437,7 +438,7 @@ final class FourfoldTapTests: XCTestCase {
         let steps = need(app.el("Emitter A steps 8"), "A's STEPS cell"); steps.tap()
         XCTAssertTrue(app.el("Emitter A steps 8").exists, "a single tap changes nothing")
         // switching tabs never changes data
-        app.buttons["Mute"].tap(); app.buttons["Ratchet"].tap()
+        app.buttons["Out"].tap(); app.buttons["Ratchet"].tap()
         XCTAssertEqual(value(app.el("Ratchet on emitter A")), "on")
     }
 
@@ -456,7 +457,7 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertEqual(value(app.el("CC number")), "74", "the whole slide was one undo step")
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 45)))
         XCTAssertLessThan(Int(value(app.el("CC number"))) ?? 999, 74 - 5, "sliding down lowered it")
-        app.buttons["Mute"].tap(); app.buttons["C C emitters"].firstMatch.tap()
+        app.buttons["Out"].tap(); app.buttons["C C emitters"].firstMatch.tap()
         need(app.els(prefix: "Emitter A CC").firstMatch, "the four rows again after leaving and returning")
         XCTAssertFalse(app.el("CC number").exists, "the editing page is not what comes back")
     }
@@ -467,8 +468,8 @@ final class FourfoldTapTests: XCTestCase {
             let app = XCUIApplication.fresh(["--window-size=\(size)"])
             XCTAssertFalse(app.el("Window too small. Resize to continue.").exists, "no too-small screen at \(size)")
             XCTAssertFalse(app.staticTexts["RESIZE TO CONTINUE"].exists, "no resize message at \(size)")
-            need(app.buttons["Mute"], "the MUTE tab at \(size)").tap()
-            XCTAssertTrue(app.buttons["Mute"].isSelected, "tapping MUTE selects it at \(size)")
+            need(app.buttons["Out"], "the OUT tab at \(size)").tap()
+            XCTAssertTrue(app.buttons["Out"].isSelected, "tapping OUT selects it at \(size)")
             app.buttons["Ratchet"].tap()
             XCTAssertTrue(app.buttons["Ratchet"].isSelected, "tapping RATCH selects it at \(size)")
             app.terminate()
@@ -486,7 +487,7 @@ final class FourfoldTapTests: XCTestCase {
                 XCTAssertEqual(hits.count, 0, "\(tab): the caption \"\(c)\" is hidden")
             }
         }
-        need(app.buttons["Mute"], "the MUTE tab"); assertNone("MUTE")
+        need(app.buttons["Out"], "the OUT tab"); assertNone("OUT")
         app.buttons["Ratchet"].tap(); assertNone("RATCH")
     }
 
@@ -535,7 +536,7 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertEqual(app.els(prefix: "Riff velocity").count, 0, "the lane cards are showing")
         app.buttons["Mix"].tap()
         need(app.els(prefix: "Riff velocity").firstMatch, "the panel's riff VEL slider", timeout: 1.5)
-        for n in 1...4 { need(app.el("Lane \(n)"), "lane \(n)'s band") }
+        for n in 1...4 { need(app.laneCard(n), "lane \(n)'s band") }
         for o in ["A", "B", "C", "D"] { need(app.els(prefix: "Output \(o), ").firstMatch, "emitter \(o)") }
         XCTAssertTrue(app.buttons["Mix"].isSelected)
         app.buttons["Euclid"].tap()
@@ -547,7 +548,7 @@ final class FourfoldTapTests: XCTestCase {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
         app.buttons["Mix"].tap()
-        func inLane(_ n: Int, _ label: String) -> XCUIElement { app.el("Lane \(n)").descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
+        func inLane(_ n: Int, _ label: String) -> XCUIElement { app.laneCard(n).descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
         need(inLane(1, "Riff to A, on"), "lane 1's riff leaves through A"); need(inLane(1, "Notes to A, on"), "…and its notes too")
         need(inLane(2, "Notes to B, on"), "lane 2's notes leave through B")
         XCTAssertFalse(inLane(2, "Notes to A, on").exists)
@@ -564,7 +565,7 @@ final class FourfoldTapTests: XCTestCase {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
         app.buttons["Mix"].tap()
-        func inLane(_ n: Int, _ label: String) -> XCUIElement { app.el("Lane \(n)").descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch }
+        func inLane(_ n: Int, _ label: String) -> XCUIElement { app.laneCard(n).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch }
         let riff = need(inLane(3, "Riff, on"), "lane 3's riff toggle"); riff.tap()
         need(inLane(3, "Riff, off"), "after the tap the part is off")
         app.buttons["Undo"].tap(); need(inLane(3, "Riff, on"), "one undo step")
@@ -576,7 +577,7 @@ final class FourfoldTapTests: XCTestCase {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
         app.buttons["Mix"].tap()
-        func strip() -> XCUIElement { app.el("Lane 1").descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm, ")).firstMatch }
+        func strip() -> XCUIElement { app.laneCard(1).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm, ")).firstMatch }
         let s = need(strip(), "lane 1's rhythm strip"); XCTAssertEqual(s.label, "Rhythm, 3 hits in 8 steps")
         s.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).press(forDuration: 0.05, thenDragTo: s.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1.5)))
         XCTAssertNotEqual(strip().label, "Rhythm, 3 hits in 8 steps", "dragging up on the strip added hits: \(strip().label)")
@@ -594,7 +595,7 @@ final class FourfoldTapTests: XCTestCase {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
         app.buttons["Mix"].tap()
-        func tile(_ prefix: String) -> XCUIElement { app.el("Lane 1").descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch }
+        func tile(_ prefix: String) -> XCUIElement { app.laneCard(1).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch }
         // a vertical drag starting on the VEL tile moves nothing
         let vel = need(tile("Riff velocity"), "the riff VEL tile"); XCTAssertEqual(vel.label, "Riff velocity 100")
         vel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).press(forDuration: 0.05, thenDragTo: vel.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
@@ -643,13 +644,13 @@ final class FourfoldTapTests: XCTestCase {
         for _ in 0..<10 {
             Thread.sleep(forTimeInterval: 0.4)
             for n in [1, 3, 4] {
-                let playing = app.el("Lane \(n)").descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Riff playing' OR label BEGINSWITH 'Notes playing'")).count
+                let playing = app.laneCard(n).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Riff playing' OR label BEGINSWITH 'Notes playing'")).count
                 XCTAssertEqual(playing, 0, "lane \(n) sounds while lane 2's riff is soloed")
             }
         }
         app.switches["Solo riff, lane 2"].tap()
         XCTAssertEqual(app.switches["Solo riff, lane 2"].value as? String, "off", "a second tap releases it")
-        let playing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: app.el("Lane 1").descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Riff playing'")).firstMatch)
+        let playing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: app.laneCard(1).descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Riff playing'")).firstMatch)
         XCTAssertEqual(XCTWaiter.wait(for: [playing], timeout: 12), .completed, "lane 1's riff plays again once the solo is released")
     }
     /// ONE SOLO (2026-11-05): the lane SOLO tile (cards) and the MIX S buttons are views of the same eight bits. A lane soloed on the cards lights BOTH of its S buttons; switching one S off leaves the lane's SOLO half-lit ("notes only"); a tap on a

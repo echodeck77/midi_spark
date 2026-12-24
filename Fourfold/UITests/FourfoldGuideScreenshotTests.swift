@@ -77,7 +77,7 @@ final class FourfoldGuideScreenshotTests: XCTestCase {
         for (col, level) in [(1, 2), (3, 3), (5, 2), (7, 3)] { let e = find("label == 'Gate column \(col)'"); if e.exists { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.125 + 0.25 * Double(level))).tap() } }
         Thread.sleep(forTimeInterval: 1.2); shot("m-grid-velgate", tree: true)
         tap("label == 'Riff'", settle: 1.2)
-        tap("label == 'Mute'", settle: 1.4); shot("m-out-mute")
+        tap("label == 'Out'", settle: 1.4); shot("m-out-mute")   // OUT GRID (2026-12-24): OUT took MUTE's place; the guide's text and this picture's name still say MUTE (Docs/pending-tasks.md)
         tap("label == 'Ratchet'", settle: 1.0); tap("label BEGINSWITH 'Ratchet on emitter A'", settle: 1.4); shot("m-out-ratch", tree: true)
         tap("label == 'C C emitters'", settle: 1.0)
         tap("label BEGINSWITH 'Output A, CC 74'", settle: 1.4); shot("m-out-cc")

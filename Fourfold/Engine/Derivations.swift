@@ -6717,16 +6717,16 @@ struct EuclideousPadUndoBurst: Equatable {
 /// lived inside this tab strip at all, in any revision — it lives in the standalone `riffGridView` panel,
 /// shown directly in the page layout, restored there 2026-10-18.
 enum EuclideousSeqTab: Int, CaseIterable {
-    case mix = 0, lanes = 1, riffs = 2, fx = 3, ratch = 4, cc = 6, scenes = 7, seq = 8   // RATCH tab ferry (2026-10-28): the fourth case; emitter VELOCITY (5, 2026-11-03) REMOVED 2026-12-17 — 5 stays unused; CC tab (Nov 2026): the sixth — a per-output CC emitter (`EmitterCC`)
-    var label: String { switch self { case .mix: return "MIX"; case .lanes: return "MUTE"; case .riffs: return "RIFFS"; case .fx: return "FX"; case .ratch: return "RATCH"; case .cc: return "CC"; case .scenes: return "SCENES"; case .seq: return "SEQ" } }   // MUTE TAB ferry (2026-11-02): the old LANES tab is now MUTE (per-output mute); the case name `.lanes` stays (stable raw value, coupled across the page)
+    case mix = 0, lanes = 1, riffs = 2, fx = 3, ratch = 4, cc = 6, scenes = 7, seq = 8, out = 9   // OUT GRID ferry (2026-12-24): OUT took MUTE's place (`lanes`, hidden, not deleted) · RATCH tab ferry (2026-10-28): the fourth case; emitter VELOCITY (5, 2026-11-03) REMOVED 2026-12-17 — 5 stays unused; CC tab (Nov 2026): the sixth — a per-output CC emitter (`EmitterCC`)
+    var label: String { switch self { case .mix: return "MIX"; case .lanes: return "MUTE"; case .riffs: return "RIFFS"; case .fx: return "FX"; case .ratch: return "RATCH"; case .cc: return "CC"; case .scenes: return "SCENES"; case .seq: return "SEQ"; case .out: return "OUT" } }   // MUTE TAB ferry (2026-11-02): the old LANES tab is now MUTE (per-output mute); the case name `.lanes` stays (stable raw value, coupled across the page)
     /// The tabs a layout without FX shows. PAGE LAYOUT ferry (2026-10-19): no layout is without FX any more — portrait's panel is the riff panel's own width,
     /// so the FX columns match the riff grid's, and it is 319 tall — but the list stays for a caller that wants it.
     /// CARD BACKS (2026-10-28) §8: the MIX tab is RETIRED — what it edited (VEL, GATE, OCT per part) now lives on the lane cards' backs. The case stays (hidden, not deleted), so the panel is LANES | FX and LANES is the default.
-    static let visible: [EuclideousSeqTab] = [.lanes]
-    /// FX is RETIRED (Paul, 2026-11-07): the case stays (hidden, not deleted — its panel code and the document's `euclideousFX` are still compiled), but no tab offers it; a stray `.fx` shows MUTE.
+    static let visible: [EuclideousSeqTab] = [.out]
+    /// FX is RETIRED (Paul, 2026-11-07): the case stays (hidden, not deleted — its panel code and the document's `euclideousFX` are still compiled), but no tab offers it; a stray `.fx` shows OUT.
     /// SCENES (2026-12-17) is last and DEV-only; Compact never shows it (§4.2: `scenesVisible: false`).
-    static func visible(fxAvailable: Bool, scenesVisible: Bool = fourfoldScenesEnabled, seqVisible: Bool = fourfoldSeqEnabled) -> [EuclideousSeqTab] { fxAvailable ? ([.lanes, .ratch, .cc] + (scenesVisible ? [.scenes] + (seqVisible ? [.seq] : []) : [])) : visible }   // SEQ: dev builds only (Paul 2026-12-21); SCENES ships   // RATCH tab ferry: RATCH is the third VISIBLE tab (MIX is retired), after FX; the emitter VEL tab that sat after it is REMOVED (Paul 2026-12-17: per-lane VELOCITY replaces it); CC tab (Nov 2026): after RATCH
-    static let `default`: EuclideousSeqTab = .lanes
+    static func visible(fxAvailable: Bool, scenesVisible: Bool = fourfoldScenesEnabled, seqVisible: Bool = fourfoldSeqEnabled) -> [EuclideousSeqTab] { fxAvailable ? ([.out, .ratch, .cc] + (scenesVisible ? [.scenes] + (seqVisible ? [.seq] : []) : [])) : visible }   // SEQ: dev builds only (Paul 2026-12-21); SCENES ships   // RATCH tab ferry: RATCH is the third VISIBLE tab (MIX is retired), after FX; the emitter VEL tab that sat after it is REMOVED (Paul 2026-12-17: per-lane VELOCITY replaces it); CC tab (Nov 2026): after RATCH
+    static let `default`: EuclideousSeqTab = .out
 }
 /// Tabs only: equal widths across the full content width, sp4 apart (two tabs at the 401pt reference = 198.5 each).
 func euclideousSeqTabWidth(count: Int, contentWidth: CGFloat) -> CGFloat {

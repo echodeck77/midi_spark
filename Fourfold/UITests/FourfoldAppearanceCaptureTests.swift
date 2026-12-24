@@ -36,7 +36,7 @@ final class FourfoldAppearanceCaptureTests: XCTestCase {
                 launch(); tap(mode)
                 for t in stripTabs { tap(t); shot("\(tag)-\(mode.lowercased())-tab-\(t.lowercased())") }
                 tap("Euclid")
-                for t in ["Mute", "Ratch", "Vel", "CC"] { tap(t); shot("\(tag)-\(mode.lowercased())-panel-\(t.lowercased())") }
+                for t in ["Out", "Ratch", "Vel", "CC"] { tap(t); shot("\(tag)-\(mode.lowercased())-panel-\(t.lowercased())") }
                 app.terminate()
             }
             launch(); tap("Harmony"); shot("\(tag)-harmony"); app.terminate()

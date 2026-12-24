@@ -1771,7 +1771,7 @@ struct EuclideousPage: View {
     @State private var riffPanelTabMelodic: EuclideousRiffPanelTab = .opening(drum: false)
     @State private var riffPanelTabDrum: EuclideousRiffPanelTab = .opening(drum: true)
     private var riffPanelTab: EuclideousRiffPanelTab {
-        get { sessionDrum ? riffPanelTabDrum.resolved(drum: true) : riffPanelTabMelodic }
+        get { (sessionDrum ? riffPanelTabDrum : riffPanelTabMelodic).resolved(drum: sessionDrum) }
         nonmutating set { if sessionDrum { riffPanelTabDrum = newValue.resolved(drum: true) } else { riffPanelTabMelodic = newValue } }
     }
     /// HEADER MODE (Paul 2026-12-06): the session is DRUM or MELODIC as a whole (lane 1 decides) — drives the header switch and the VELOCITY / KIT names.
@@ -2462,13 +2462,13 @@ struct EuclideousPage: View {
     /// (`compactRightGrid` true + `riffPanelTab`); the emitters drive `sequencerTab` (`compactRightGrid` false). The look is the
     /// sequencer panel's pill. An extra sp10 sits before MUTE.
     private func compactRightTabRow(_ L: EuclideousCompactLayout) -> some View {
-        let emitters = EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false)             // [.lanes, .ratch, (.velocity dev), .cc]
+        let emitters = EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false)             // OUT, RATCH, CC
         func gridSeg(_ t: EuclideousRiffPanelTab, _ label: String) -> some View {
             let sel = compactRightGrid && riffPanelTab == t
             return compactTabSegment(label: label, selected: sel) { compactRightGrid = true; if riffPanelTab != t { riffPanelTab = t } }
         }
         func emitterSeg(_ t: EuclideousSeqTab) -> some View {
-            let sel = !compactRightGrid && (sequencerTab.isSceneTab ? fourfoldSceneFallbackTab(previous: sceneReturnTab) : sequencerTab) == t   // SCENES §4.2
+            let sel = !compactRightGrid && euclideousShownSeqTab(sequencerTab, before: sceneReturnTab, scenes: false) == t   // SCENES §4.2
             return compactTabSegment(label: t.label, selected: sel) { compactRightGrid = false; if sequencerTab != t { sequencerTab = t }; if t != .cc { ccExpanded = nil } }
         }
         return HStack(spacing: 2) {
@@ -14097,8 +14097,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func sequencerPanel(maxWidth: CGFloat, maxHeight: CGFloat, fxAvailable: Bool = false, portrait: Bool = false, showTabRow: Bool = true) -> some View {
         // FX TAB: offered in both orientations since the PAGE LAYOUT ferry (2026-10-19) — in portrait this panel sits BESIDE the riff panel at the same width, so each FX
         // column takes the riff grid's column width and the same offset from its own panel's leading edge (§10.3, by construction); `fxAvailable` stays a parameter.
-        let sequencerTab = fourfoldSeqFallbackTab(!showTabRow || !fourfoldScenesEnabled ? fourfoldSceneFallbackTab(previous: self.sequencerTab.isSceneTab ? sceneReturnTab : self.sequencerTab) : self.sequencerTab)   // SCENES §4.2: never in Compact; a build without SEQ shows SCENES for a SEQ selection
-        let tab: EuclideousSeqTab = ((sequencerTab == .ratch || sequencerTab == .cc) && !fxAvailable) || sequencerTab == .mix || sequencerTab == .fx ? .lanes : sequencerTab   // CARD BACKS §8: MIX is retired — a stray .mix shows LANES (RATCH / CC, like FX, need the wide panel)
+        let tab = euclideousShownSeqTab(sequencerTab, before: sceneReturnTab, scenes: showTabRow && fourfoldScenesEnabled, wide: fxAvailable)   // SCENES §4.2: never in Compact; OUT GRID §6.5: a tab no build offers any more opens OUT
         let innerW = max(1, maxWidth - sp8 * 2)
         let innerH = max(1, maxHeight - sp8 * 2)
         let tabBody = euclideousSeqTabBodySize(panelWidth: maxWidth, panelHeight: maxHeight)   // LANES' and FX's area: one function, shared with the page's floor list
@@ -14116,9 +14115,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             switch tab {
             case .mix:
                 mixGrid(width: innerW, height: mixH)
-            case .lanes:   // OUT GRID (2026-12-24): the grid of outputs by lanes took the MUTE roll's place (`lanesTab` stays compiled, unmounted)
+            case .out:   // OUT GRID (2026-12-24): the grid of outputs by lanes took the MUTE roll's place
                 EuclideousStackBreak { outTab(panel: CGSize(width: maxWidth, height: maxHeight), tabRow: showTabRow) }
-            case .fx:
+            case .lanes, .fx:   // MUTE is hidden, not deleted (OUT GRID §6.2: `lanesTab` stays compiled, unmounted), as FX is; `euclideousShownSeqTab` never answers either
                 // GATE TAB §5.1 (2026-12-09): the FX tab's per-step GATE / VEL rows are not drawn — the panel is no longer mounted (the tab was in no visible
                 // tab list already; `fxTab` and its painter stay compiled, unmounted, like the other retired panels). Nothing reads its cells.
                 Color.clear.frame(width: tabBody.width, height: tabBody.height)

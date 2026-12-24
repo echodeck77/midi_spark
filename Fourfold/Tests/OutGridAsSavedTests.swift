@@ -5,6 +5,8 @@
 //    pins.txt        one line per fixture and buffer: name, frames, event count, FNV-1a hash of every MIDI message; `<name>~saved 0` is the size and hash of the JSON main writes after opening it
 //    <name>.json     the document exactly as main's encoder wrote it (the "saved session / user preset")
 //    <name>.events   the event list at 256 frames, so a difference can be read and not only detected (kept for ten of the fixtures)
+//  Each size is held to what main played at that size. Main itself doesn't play every one of these alike at every size (the same-note guard ends a note a buffer and a half before the next one; RATCH's counts, a FEEL that
+//  pushes hits early and a cell read a hair before its line can also follow the buffer), so the sizes are not compared with each other here: `RenderInvariantTests` §3.5 does that where the engine promises it.
 //  NO PIN MAY EVER BE EDITED TO MAKE THIS PASS. Capture refuses to overwrite: it writes only what is missing, and only under TEST_RUNNER_FF_PIN_AS_SAVED=1.
 
 import XCTest
@@ -68,7 +70,7 @@ final class OutGridAsSavedTests: XCTestCase {
         var e = EmitterRatchetSet(); e[0] = EmitterRatchet(on: true, steps: 2, hits: 1, offset: 0, chance: 100, strikes: 3); e[1] = EmitterRatchet(on: true, steps: 3, hits: 2, offset: 0, chance: 100, strikes: 4); return e
     }
     /// Three scenes that differ in routing, mutes, rhythm and (on drums) pad values, and a stored sequence saved while it ran; the document is back on the first.
-    private static func scenes(drum: Bool) -> PluginState {
+    static func scenes(drum: Bool) -> PluginState {
         var d = doc(drum: drum); fourfoldCaptureScene(0, in: &d)
         d.euclideousLines = lanes(drum: drum) { l, i in l.pulses = [3, 5, 4, 7][i]; l.riffOutMask = [0b1000, 0b0001, 0, 0b0110][i]; if drum { l.drumPadXParam = .repeatDiv; l.drumPadXValue = 2; l.drumPadYParam = .variation; l.drumPadYValue = 4 } }
         d.euclideousOutputMutes = cells([1, 1, 2, 0]); fourfoldCaptureScene(5, in: &d)

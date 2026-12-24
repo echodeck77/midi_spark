@@ -216,6 +216,10 @@ final class OutGridLive {
     func forgetTaps() { lanes = Array(repeating: nil, count: 4); cells = Array(repeating: nil, count: 4) }
     /// Another document: nothing has been sent yet either.
     func clear() { model = OutGridModel(); forgetTaps() }
+    /// The page's resync, four times a second. `changed`: it found the document different from what it shows. `documents`: how many whole ones the audio unit has been given. One more is another document (the host's preset menu, a
+    /// session); otherwise a host parameter moved, and what was sent still stands (a tap's memory goes by itself, in `poll`).
+    func resynced(documents n: Int, changed: Bool) { if changed, n != documents { clear() }; documents = n }
+    private var documents = 0
 }
 
 // MARK: - §8: what VoiceOver says

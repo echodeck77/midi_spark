@@ -127,9 +127,9 @@ final class FourfoldScreenshotTests: XCTestCase {
         let lane2 = app.buttons.matching(NSPredicate(format: "label == %@", "Lane 2")).element(boundBy: 0)
         if lane2.waitForExistence(timeout: 3) { lane2.tap(); Thread.sleep(forTimeInterval: 1) }
         attach("10-compact-2-lane-2")
-        let mute = app.buttons.matching(NSPredicate(format: "label == %@", "MUTE")).element(boundBy: 0)
-        if mute.waitForExistence(timeout: 2) { mute.tap(); Thread.sleep(forTimeInterval: 1) }
-        attach("10-compact-3-right-mute")
+        let out = app.buttons.matching(NSPredicate(format: "label == %@", "OUT")).element(boundBy: 0)
+        if out.waitForExistence(timeout: 2) { out.tap(); Thread.sleep(forTimeInterval: 1) }
+        attach("10-compact-3-right-out")
         let mode = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Pool, ")).element(boundBy: 0)
         if mode.waitForExistence(timeout: 2) { mode.tap(); Thread.sleep(forTimeInterval: 1) }
         attach("10-compact-4-mode-tab")
@@ -140,7 +140,7 @@ final class FourfoldScreenshotTests: XCTestCase {
     func testEveryTabPopupAndSheet() {
         XCUIDevice.shared.orientation = .portrait
         let screens: [(String, (XCUIApplication) -> Void)] = [
-            ("5-mix", { _ in }), ("5-lanes", { $0.buttons["Mute"].tap() }),
+            ("5-mix", { _ in }), ("5-out", { $0.buttons["Out"].tap() }),
             ("5-lane-riff", { $0.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Riff, '")).element(boundBy: 0).tap() }),
             ("5-lane-notes", { $0.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Notes'")).element(boundBy: 0).tap() }),
             // ANSWER tab removed (Paul 2026-11-25): no "5-lane-listen" capture.

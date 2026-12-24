@@ -293,8 +293,11 @@ enum EuclideousRiffPanelTab: Int, CaseIterable, Equatable {
     /// VELOCITY GRID §4.1: VELOCITY is its own tab now (it showed the riff under RIFF's code name); RIFF reads RIFF (MELODIC only).
     func label(drum: Bool) -> String { switch self { case .riff: return "RIFF"; case .velocity: return "VEL/GATE"; case .stack: return drum ? "KIT" : "STACK"; case .drum: return "DRUM" } }   // GATE TAB §4.1
     func spoken(drum: Bool) -> String { switch self { case .riff: return "Riff"; case .velocity: return "Velocity and gate"; case .stack: return drum ? "Kit" : "Stack"; case .drum: return "Drum" } }
-    /// VELOCITY GRID §4.1/§4.5: DRUM mode doesn't show the riff — a stray RIFF reads as VELOCITY there.
-    func resolved(drum: Bool) -> EuclideousRiffPanelTab { drum && self == .riff ? .velocity : self }
+    /// VELOCITY GRID §4.1/§4.5: DRUM mode doesn't show the riff — a stray RIFF reads as VELOCITY there. OUT GRID §6.5: a remembered DRUM opens the panel's first tab, which is the mode's opening view.
+    func resolved(drum: Bool, drumGridVisible: Bool = euclideousDrumGridVisible) -> EuclideousRiffPanelTab {
+        if self == .drum, !drumGridVisible { return .opening(drum: drum) }
+        return drum && self == .riff ? .velocity : self
+    }
 }
 /// OPENING VIEW (Paul 2026-12-12): what the page shows when the session's mode CHANGES — the header's MELODIC | DRUM switch, an undo of it,
 /// a loaded session of the other mode — which is the view a new session of that mode opens on: the POOL tab and the mode's own grid
@@ -302,15 +305,11 @@ enum EuclideousRiffPanelTab: Int, CaseIterable, Equatable {
 func euclideousSessionModeOpeningView(drum: Bool) -> (tab: EuclideousPageTab, grid: EuclideousRiffPanelTab) {
     (tab: .opening, grid: .opening(drum: drum))
 }
-/// HEADER MODE (Paul 2026-12-06): the DRUM grid (the four XY pads) is DEV-only — its tab shows in the DEBUG build, never in release
-/// (the same convention as the reel and the emitter VEL tab). Its engine and saved pad values are untouched.
-#if DEBUG
-let euclideousDrumGridVisible = true
-#else
+/// OUT GRID ferry §6.3 (Paul 2026-12-24): the DRUM grid (the four XY pads) has no tab in any build (from 2026-12-06 it was in dev builds only). Hidden, not deleted: its view, its engine and the pad values a session stores are
+/// untouched, and those keep sounding.
 let euclideousDrumGridVisible = false
-#endif
-/// The grid panel's header tabs, left to right — MELODIC RIFF · STACK · VEL/GATE, DRUM KIT · VEL/GATE (Paul 2026-12-11: VEL/GATE always last); DRUM sits before VEL/GATE in the dev
-/// build. `drumGridVisible` is a parameter only so the tests can check both builds.
+/// The grid panel's header tabs, left to right — MELODIC RIFF · STACK · VEL/GATE, DRUM KIT · VEL/GATE (Paul 2026-12-11: VEL/GATE always last); the hidden DRUM
+/// tab would sit before VEL/GATE. `drumGridVisible` is a parameter only so the tests can check both.
 func euclideousRiffPanelTabs(drum: Bool = false, drumGridVisible: Bool = euclideousDrumGridVisible) -> [EuclideousRiffPanelTab] {
     // VEL/GATE LAST (Paul 2026-12-11): "always put vel/gate last" — after the dev-only DRUM tab too.
     (drum ? [.stack] : [.riff, .stack]) + (drumGridVisible ? [.drum] : []) + [.velocity]

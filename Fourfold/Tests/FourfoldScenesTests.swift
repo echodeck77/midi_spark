@@ -323,9 +323,9 @@ final class FourfoldScenesTests: XCTestCase {
     }
 
     // MARK: 1 (pure part), 4, 15 — the tab
-    func testTheTabIsDevOnlyLastAndNeverInCompact() {
-        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false).map { $0.label }, ["MUTE", "RATCH", "CC"], "a release build")
-        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).suffix(2), [.scenes, .seq])
+    func testTheTabIsLastAndNeverInCompact() {
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false).map { $0.label }, ["OUT", "RATCH", "CC"], "Compact")
+        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true).last, .scenes)
         XCTAssertEqual(fourfoldSceneFallbackTab(previous: .ratch), .ratch); XCTAssertEqual(fourfoldSceneFallbackTab(previous: .scenes), .default)
     }
     func testThePressCapturesAtSixTenthsAndNotBefore() {

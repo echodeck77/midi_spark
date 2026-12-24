@@ -36,7 +36,7 @@ final class FourfoldCardBackReviewTests: XCTestCase {
     /// A part's sliders stay live while the part is off — a touch writes (OCT) — but a slider NEVER switches the part on, and a touch on one tile reaches no other control (MIX ROWS: the card backs' pads, as sliders).
     func testAnOffPartsSlidersWriteButNeverSwitchThePartOn() {
         launch(); openBacks()
-        let lane1 = app.el("Lane 1")
+        let lane1 = app.laneCard(1)
         func tile(_ prefix: String) -> XCUIElement { lane1.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch }
         need(tile("Notes, off"), "lane 1's NOTES part starts off on the factory document")
         let oct = need(tile("Notes octave"), "the notes OCT boxes"); XCTAssertEqual(oct.label, "Notes octave 0")
