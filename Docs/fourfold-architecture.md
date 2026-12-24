@@ -161,6 +161,12 @@ Detail and history: the archive and the status log.
 - **Random mode** (`EuclideousRandom.swift`, `RandomModePainter.swift`): THROW/TWEAK queue an
   apply-at-a-beat roll (`EuclideousPendingRollSlots`, tuple-backed — never an Array, see invariant 1);
   the AU's main-thread loop commits landed rolls. Only the dice (or a strip tab) ends the mode.
+- **Page size (PAGE HEIGHT, 2026-12-24; branch `fix/page-height`).** ONE size: `fourfoldPageSizing(view:bottomInset:compactMode:)`
+  (`Fourfold/UI/FourfoldPageSizing.swift`) gives the size class, the scale and the render size. The root view (`FourfoldRootView.body`) reads the
+  view from a `GeometryReader` that IGNORES THE KEYBOARD and hands it to the page as `pageViewSize`; the page's own reader is not read for a size.
+  The bottom margin's inset is `fourfoldPageBottomInset` (never more than UIKit measured). Anything with a text field goes OUTSIDE that reader
+  (the preset browser), so only it moves for the keyboard. Hosting: `FourfoldHostEmbedding`. Proofs: `PageSizingTests`,
+  `Scripts/fourfold-harness/page-height.sh` (simulator), `FourfoldPageHeightUITests`.
 - **Page display.** Layout = `euclideousPageLayout(size:headerKind:)` (six boxes; floors listed, never
   shrunk) — never frame the page from screen/window size. Header = `euclideousHeaderLayout`. Lane strip
   (`LaneStripPainter.swift`, `euclideousStrip*`), riff arrows/rails (`RiffArrowPainter.swift`,

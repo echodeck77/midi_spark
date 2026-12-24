@@ -6,6 +6,13 @@ AND add its commit line to CLAUDE.md status. Terse by design — detail lives in
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
 
+## ★ PAGE HEIGHT (2026-12-24; **on main since that evening, on Paul's word; not shipped**; ferry `Docs/ferry-page-height.md`; log of the same day)
+- [ ] DECIDE (Paul): 1.1.0 (18), in submission, has the fault. Let it go out so, or cut a build with the fix? It would have to be moved onto `release/1.1.0-18`, which has no OUT tab.
+- [ ] Device checks: five lines in the device-debt list. Why the page STAYED squashed on the iPad after the keyboard had gone was not reproduced in the simulator; the fix does not depend on the reason, but only AUM can show it holds.
+- [ ] (Found by the test; not fixed, not a host's behaviour as far as known.) A lane's step strip (a SwiftUI Canvas) keeps its old picture when it changes while a UIKit ancestor has `isHidden` set, until something redraws it: after a resize under `isHidden` a stopped page showed numbered chips where slim bars belonged. A host hides its container in its own process, where the extension cannot see it, so this should not arise in AUM; noted in case a host is found that does.
+- [ ] The kit editor's NAME field (`kitEditorView`, never mounted) and SAVE KIT's prompt (the KIT lane mode's card, unreachable since 2026-12-06) are dead code with text fields in them. If either comes back it must sit outside the root's keyboard-ignoring reader, as the preset browser does, or move itself.
+- [ ] `Scripts/fourfold-harness/page-height.sh` takes about 35 minutes for 500 sequences; `page-height.sh 0` (the fixed ones) about 4. Run it after any change to `FourfoldRootView.body`, the hosting, or `fourfoldPageSizing`.
+
 ## ★ OUT GRID (2026-12-24; **on main since that evening, on Paul's word; not shipped**; ferry `Docs/ferry-out-grid.md`; findings `Docs/out-grid-findings.md`; log of the same day)
 - [x] (Paul, 2026-12-24, after trying it) Cells that stand still, bars that match the sound, an answer under the finger. Log of the same day; what it replaced in the ferry is at the end of the findings.
 - [x] (Paul, 2026-12-24) No MIX tab in either mode, no ALT tab in DRUM: every build now, as release builds since 2026-12-09.

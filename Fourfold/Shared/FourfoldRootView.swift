@@ -173,10 +173,13 @@ struct FourfoldRootView: View {
         // reader on purpose (§2.3): it alone still moves for the keyboard, which keeps its name field in view.
         ZStack(alignment: .topLeading) {
             GeometryReader { geo in
-                let pageSize = notePageSize(fourfoldPageViewSize(safeSize: geo.size, bottomInset: geo.safeAreaInsets.bottom), bottomInset: geo.safeAreaInsets.bottom)
+                // The margin is the REAL bottom inset. Where the host's view controller measures it (the extension), UIKit's figure is the ceiling: it never
+                // counts a keyboard, so nothing SwiftUI may still believe about one (Apple forum threads 804413, 847540) can become a margin again.
+                let bottomInset = fourfoldPageBottomInset(reader: geo.safeAreaInsets.bottom, host: visibility.hostView == nil ? nil : visibility.hostInsets.bottom)
+                let pageSize = notePageSize(fourfoldPageViewSize(safeSize: geo.size, bottomInset: geo.safeAreaInsets.bottom), bottomInset: bottomInset)
                 ZStack(alignment: .topLeading) {
                     Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).ignoresSafeArea()
-                    underTheReel(pageView(geo, pageSize: pageSize))
+                    underTheReel(pageView(geo, pageSize: pageSize, bottomInset: bottomInset))
                         .frame(width: pageSize.width, height: pageSize.height, alignment: .topLeading)
                         .ignoresSafeArea(.container, edges: .bottom)
                         .opacity(pageSize.width > 0 && pageSize.height > 0 ? 1 : 0)   // §2.5: no size yet ⇒ the background only (the page stays mounted: its state is kept, §2.7)
@@ -230,7 +233,7 @@ struct FourfoldRootView: View {
     /// Debug frame holds one copy of the (large) page value, not four.
     /// An `AnyView`-returning leaf on purpose: the page call is ~240 lines of closures and the extension's main thread has a 1 MB stack (feedback_extension-main-stack-1mb).
     @_optimize(speed)
-    func pageView(_ geo: GeometryProxy, pageSize: CGSize) -> AnyView {
+    func pageView(_ geo: GeometryProxy, pageSize: CGSize, bottomInset: CGFloat) -> AnyView {
         AnyView(
             EuclideousPage(lines: euclideousLines,
                                                riffs: euclideousRiffs, activeRiff: euclideousActiveRiff, riffPoly: euclideousRiffPoly, polyRiff: euclideousPolyRiff ?? EuclideousPolyRiff(),
@@ -835,7 +838,7 @@ struct FourfoldRootView: View {
                                                  // Paul 2026-12-18: undo and redo wait while the scene picker is open
                                               
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
-                                               pageBottomInset: geo.safeAreaInsets.bottom,
+                                               pageBottomInset: bottomInset,
                                                pageViewSize: pageSize,   // PAGE HEIGHT §2.1: the one size
                                    showsHostStopBehavior: !internalTransport)
         )
