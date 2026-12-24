@@ -11,9 +11,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [x] (Paul, 2026-12-24) No MIX tab in either mode, no ALT tab in DRUM: every build now, as release builds since 2026-12-09.
 - [ ] Paul: merge it, or send changes first? Before that, a small adversarial review: OUT's live state (the page hidden or reopened, another session, scenes landing, undo), the pad under several fingers, and what the hidden tabs leave
   behind in saved sessions. My own check found two faults the green suite had missed (log of the same day). Offered; not yet answered.
-- [ ] **UI tests owed on this branch.** On the afternoon of 2026-12-24 the iMac's simulators began to freeze soon after booting, with Apple's own apps alone too (the simulator's `runningboardd` stops answering; cause not known). Not run since the tabs went:
-  `FourfoldOutGridUITests` (three new tests) and the MIX and ALT changes in `FourfoldTapTests`, `FourfoldUndoAuditTests`, `FourfoldPitchDragReviewTests`, `FourfoldCardBackReviewTests`, `FourfoldAccessibilityTests`,
-  `FourfoldStackBudgetTests`, `FourfoldScreenshotTests` and `FourfoldAppearanceCaptureTests`. They compile. Run them before the merge.
+- [x] (2026-12-24, evening) The UI tests that had waited for the simulators have run and pass (log of the same day). One is stale, as on main: `FourfoldScreenshotTests.testTheCCTrace` asks for "Emitter A", which the CC tab hasn't had since 2026-11-13.
 - [ ] DECIDE (Paul): a part solo left on with MIX's S buttons in a saved session can't be cleared any more except by loading something else: OUT dims those parts and has no control for it. Release builds have been like that since
   2026-12-09. Drop such a solo on load, or let a tap in OUT clear it? (The first would change how a saved session sounds.) The parts' VEL levels are out of reach in the app too; hosts still have them as Riff and Stack Velocity.
 - [ ] MIX's seeded undo fuzz (`FourfoldUndoAuditTests.runMixFuzz`) skips while the tab is hidden. OUT's taps have undo tests of their own but no fuzz.
