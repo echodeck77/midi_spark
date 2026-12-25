@@ -108,6 +108,7 @@ struct EuclideousRailsView: View {
     let layout: EuclideousRiffPanelLayout
     let rails: [EuclideousRailSpec]
     var tuttiSteps: UInt8 = 0   // HELD RIBBON HIGHLIGHT (2026-11-17): the held column's one-hot mask — every other column's segment draws at 30% in all four rails while one is held (the ex-tutti §6.3 plumbing; the marks are removed)
+    var numbers = true          // FOURFOLD MINI: false on the phone's page, where the % button always stands over them and only their corners would show
     private typealias S = EuclideousRailStyle
 
     private func laneColour(_ lane: Int) -> Color { Color(euclideousLaneRGB[lane % euclideousLaneRGB.count]) }
@@ -147,11 +148,13 @@ struct EuclideousRailsView: View {
             ForEach(rails.indices, id: \.self) { k in
                 let rail = rails[k]
                 let nf = layout.railNumberFrame(rail.lane)
-                Text("\(rail.lane + 1)").font(.system(size: S.numberSize, weight: .heavy, design: .monospaced))
-                    .foregroundColor(laneColour(rail.lane).opacity(rail.numberOpacity))
-                    .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: rail.numberOpacity)
-                    .frame(width: nf.width, height: nf.height, alignment: .trailing)
-                    .offset(x: nf.minX, y: nf.minY)
+                if numbers {
+                    Text("\(rail.lane + 1)").font(.system(size: S.numberSize, weight: .heavy, design: .monospaced))
+                        .foregroundColor(laneColour(rail.lane).opacity(rail.numberOpacity))
+                        .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: rail.numberOpacity)
+                        .frame(width: nf.width, height: nf.height, alignment: .trailing)
+                        .offset(x: nf.minX, y: nf.minY)
+                }
                 ForEach(0..<rail.segments.count, id: \.self) { c in
                     let f = layout.railSegmentFrame(lane: rail.lane, column: c)
                     // §6.3: a marked column draws normally; while any is marked, unmarked ones drop to 30% (the whole segment, over its own look's opacity).

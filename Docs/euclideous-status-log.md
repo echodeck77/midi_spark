@@ -15497,3 +15497,22 @@ grid with it), and its loop was held up by (5). Both are put right, and the chec
   scenes with the window closed, the page height tests and the fixed sequences of `page-height.sh`, the stack (326 KB at its deepest).
 
 **Not proven.** All of it on the iPad: how the grids move and feel in AUM, above all with several busy instances (the lines in the device-debt list); how AUM closes a window; §5.3's TIME table.
+
+## 2026-12-25 — FOURFOLD MINI MELODIC SEQUENCER: the shell is on its branch (**not merged, not shipped**: `feature/mini-melodic`, stopped after the ferry's step 5 for Paul's word)
+
+Paul's ferry: a second product from Fourfold's sources, an iPhone app and AUv3, portrait, MELODIC only. Text `Docs/ferry-mini-melodic.md`, findings `Docs/mini-melodic-findings.md`. The rule above all others: Fourfold doesn't change. Paul's four answers before the plan: a slim transport row without the slider (dragging the BPM number changes the tempo) · random and lock left out · HOLD and LATCH left out · DRUM presets greyed in LOAD, an alert for a DRUM session from a host.
+
+- **Steps 1–4** (`e07ed258`, `bf16a132`, `abf618df`, `d57e7b9c`, `5db300bc`): the findings; the baselines; the product switch with two new targets and the DRUM refusal; the PHONE layout.
+- **Step 5, the shell:** the header (44 × 44 masters over the strips' PLAY columns, undo, redo, the status button in the space left, LOAD, settings), the lanes panel (TALL 74 pt strips with the edit button and the count; SHORT Compact's 50 pt ones), the box (GRIDS: RIFF · STACK · VEL/GATE · OUT; LANE n: its nine tabs in its colour) and the app's slim transport row. All of it is drawn by views the page already had; the frames are `PhoneLayout.swift`'s.
+- **What gave way in the box, in PHONE alone:** STACK's lane headers are 42 tall (its % button stood on two rows, and one of them left) · RIFF's source picker ends at the LEN row · RESETS' rows are 4 apart, its ALL row stands at the bottom where there is room, and a value strip that doesn't fit takes its own PASS · BAR row's place.
+- **Still to come after Paul's word:** HARMONY, settings and LOAD at the phone's width (not fitted and not looked at yet), VoiceOver's order, light mode, the touch marks, the sweep of pictures in both modes.
+- **Found on the way, not changed:** the list is in `Docs/pending-tasks.md`.
+
+**Proven,** on the commit that brings this entry:
+- **Nothing saved changes (test 1):** Fourfold's golden harness, 139 lines and 132 event files, identical; the Mini's build of the same, identical; 41 documents (MIX values, ratchets, CCs, scenes, painted mutes among them) play and save back alike in both products (`run.sh --mini`).
+- **Fourfold looks the same (test 2):** 100 pictures of its app at 1190 × 726, 814 × 1102 and in Compact, 0 different from the untouched build. How six undecided ones were settled is in the findings.
+- **The Mini's app** on 402 × 874 and 375 × 667 simulators: 7 UI tests on each, 0 failures; 42 pictures of each looked at.
+- **Full suite:** 3,882 passed, 0 failed, 6 skipped (the standing ones). One existing test changed: `DrumKitTabHeaderTests.testHeader` reads the page's source for the Redo button, which is a function of its own now that both headers draw it.
+- **All four products build for a device,** iOS 15.0 and up; the Mini is iPhone only, portrait only, `aumi`/`Frfm`/`PBrt`.
+
+**Not proven.** Everything under "FOURFOLD MINI" in the device-debt list; the size AUM gives the plug-in; the Mini on any real phone; the Mini's light mode (no picture of it yet).

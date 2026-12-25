@@ -168,6 +168,8 @@ struct EuclidLaneBox: View {
     var lockOutline: Bool = false
     /// TAB STRIP ferry (2026-10-29) §6.2: a locked lane's badge (34 × 34, `EuclideousLockBadge`) sits between the comet strip and the SOLO tile, sp4 either side; the strip ends sp4 before it. nil (every other caller / lane) ⇒ the row is unchanged.
     var lockBadge: AnyView? = nil
+    /// FOURFOLD MINI §5.2 (2026-12-25): where the riff's rail starts. 0 (every Fourfold caller): PLAY RIFF's leading edge, as the button is as tall as the row; a TALL phone strip has the edit button up there, so its rail starts at the steps.
+    var riffRailX: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion   // PLAY BUTTONS RAIL+NOTE §3.4: no collapse ease under Reduce Motion
 
     var body: some View {
@@ -233,7 +235,8 @@ struct EuclidLaneBox: View {
                 let riffRailOn = (strip?.drum ?? false) ? (strip?.playDrumOn ?? false) : (strip?.riffPartOn ?? false)
                 let stackRailOn = (strip?.drum ?? false) ? (strip?.playSwapOn ?? false) : (strip?.notesPartOn ?? false)
                 ZStack(alignment: .topLeading) {
-                    accent.frame(width: max(0, width - badgeReserve), height: railH)             // riff: top edge
+                    accent.frame(width: max(0, width - badgeReserve - riffRailX), height: railH)             // riff: top edge
+                        .offset(x: riffRailX)
                         .opacity(riffRailOn ? 1 : 0)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: riffRailOn)   // COMPACT+STRIP STYLE §4.3: 0.15 s (was 0.12)
                     accent.frame(width: max(0, width - leadReserve), height: railH)               // stack: bottom edge

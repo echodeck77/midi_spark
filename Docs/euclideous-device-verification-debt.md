@@ -1542,3 +1542,14 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - TIME, the table of `Docs/pending-tasks.md` (step 5): through the Controller no more than 2 ms slower at the median and 8 ms at the worst.
 - A host other than AUM lists and loads the Controller.
 - Later, with punch (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes.
+
+### FOURFOLD MINI (2026-12-25, branch `feature/mini-melodic`, not merged; ferry `Docs/ferry-mini-melodic.md`)
+- Steps about 15 pt wide at 16 steps: drags feel right, and a single hit can be tapped on and off.
+- The edit button is easy to hit without catching PLAY RIFF, in TALL and SHORT.
+- It is obvious which lane the box belongs to, and how to get back to the grids.
+- The header's 36-wide buttons are comfortable.
+- OUT's buttons while playing.
+- The Mini in AUM and one other host on an iPhone, at their usual plug-in sizes, and on a 375 × 667 phone. (What sizes AUM gives could not be measured here: write them down.)
+- The app on a phone with a Dynamic Island: nothing under it or under the home indicator.
+- Dragging on the BPM number changes the tempo at a comfortable pace (3 pt a beat, right or up).
+- The RESETS tab's ALL row: its eight lengths are 26 to 30 wide.

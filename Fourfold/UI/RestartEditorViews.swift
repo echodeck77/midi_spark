@@ -638,10 +638,11 @@ struct EuclideousAllRowView: View {
     var openSlot: Int? = nil                     // AMEND 1 §3.2: the ALL chip whose value strip is open (nil = none)
     var onOpenToggle: (Int) -> Void = { _ in }   // §3.2: a chip tap toggles its strip
     var onCloseStrip: () -> Void = {}            // §3.4: close after a value / ⌫
+    var phone: Bool = false                      // FOURFOLD MINI (2026-12-25): the row in the phone's box, 100 pt narrower than any of Fourfold's (`euclideousPhoneAllRowLayout`)
 
     var body: some View {
         let ints = chain.map { Int($0) }
-        let L = euclideousAllRowLayout(width: rect.width, height: rect.height, count: ints.count)
+        let L = phone ? euclideousPhoneAllRowLayout(width: rect.width, height: rect.height, count: ints.count) : euclideousAllRowLayout(width: rect.width, height: rect.height, count: ints.count)
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x16181E))
             RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0x24262C), lineWidth: 1)
@@ -704,6 +705,7 @@ struct EuclideousAllRowView: View {
             let linkStart = euclideousAllRestartAtOrBefore(beat: beat, barBeats: barBeats, chain: chain)
             let frac = (running && barBeats > 0 && now.linkBars > 0) ? max(0, min(1, (beat - linkStart) / (Double(now.linkBars) * barBeats))) : 0
             ZStack(alignment: .topLeading) {
+                if phone, let s = openSlot, s < ints.count { valueStrip(s, ints: ints, frame: euclideousPhoneAllStrip(width: rect.width, height: rect.height)) } else {
                 ForEach(Array(ints.enumerated()), id: \.offset) { i, v in
                     let playing = running && now.link == i
                     EuclideousValueChipView(value: v, frame: L.chips[i], accent: Color(hex: 0xDFE3EA), dim: 1, open: openSlot == i,
@@ -716,7 +718,8 @@ struct EuclideousAllRowView: View {
                     allStrip(s, ints: ints, ruler: L.ruler)
                 } else {
                     allRuler(bars: now.linkBars, frac: frac, frame: L.ruler)
-                    nmValue(n: now.barInLink, m: now.linkBars, frame: L.value)
+                    if L.value.width > 0 { nmValue(n: now.barInLink, m: now.linkBars, frame: L.value) }
+                }
                 }
             }
         }
@@ -725,8 +728,10 @@ struct EuclideousAllRowView: View {
     private func allStrip(_ s: Int, ints: [Int], ruler: CGRect) -> some View {
         let probe = euclideousRestartValueStripLayout(width: ruler.width, count: euclideousAllChainLadder.count)
         let w = min(ruler.width, probe.backspace.maxX)
-        let frame = CGRect(x: ruler.maxX - w, y: (rect.height - 28) / 2, width: w, height: 28)
-        return EuclideousRestartValueStrip(frame: frame, values: euclideousAllChainLadder, current: ints[s],
+        return valueStrip(s, ints: ints, frame: CGRect(x: ruler.maxX - w, y: (rect.height - 28) / 2, width: w, height: 28))
+    }
+    private func valueStrip(_ s: Int, ints: [Int], frame: CGRect) -> some View {
+        EuclideousRestartValueStrip(frame: frame, values: euclideousAllChainLadder, current: ints[s],
                                            onPick: { v in if v != ints[s] { var c = ints; c[s] = v; onSet(c.map { UInt8($0) }) }; onCloseStrip() },
                                            onDelete: { var c = ints; c.remove(at: s); onSet(c.map { UInt8($0) }); onCloseStrip() })
     }

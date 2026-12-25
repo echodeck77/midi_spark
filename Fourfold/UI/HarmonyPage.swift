@@ -750,6 +750,10 @@ struct EuclideousHarmonyHeaderButton: View {
     let fallbackStep: Int      // §5.2: 0 full · 1 name hidden · 2 icon hidden
     var hideLamp: Bool = false      // HEADER FULL NAMES (Paul 2026-12-11): the landscape trim step before COMPRESSED — the MIDI lamp + ROOT readout go, the chord stays
     var compressed: Bool = false   // DRUM MASTERS (Paul 2026-12-04): drop the chord-grid tokens + the MIDI lamp/readout (keep the key + chevron) to reclaim header width for a mixed project's four masters. The reserved width (`headerButtonLayoutWidth(compressed:)`) matches.
+    // FOURFOLD MINI §4.1/§4.3 (2026-12-25): the phone's header gives the button a slot to fill (nil: it hugs its contents, as built). `euclideousPhoneStatusFit` has picked what is shown in it; a key too long for it is cut at the scale's name.
+    var slot: CGFloat? = nil
+    var chevron: Bool = true
+    var sidePad: CGFloat = EuclideousHeaderStatusMetrics.pad
     let open: Bool
     let onTap: () -> Void
 
@@ -757,8 +761,11 @@ struct EuclideousHarmonyHeaderButton: View {
     var body: some View {
         HStack(spacing: 0) {
             do {   // DRUM KIT ferry §5.2: no drum template segment, no all-drum value
-                Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).fixedSize()   // §4.3 key 11 pt heavy, 0.08 em, always in full (HEADER FULL NAMES 2026-12-11: never truncated)
+                let key = Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7))
+                if slot != nil { key.lineLimit(1).truncationMode(.tail).frame(maxWidth: M.keyWidth(parts.keyLabel), alignment: .leading).layoutPriority(1) } else {
+                key.lineLimit(1).fixedSize()   // §4.3 key 11 pt heavy, 0.08 em, always in full (HEADER FULL NAMES 2026-12-11: never truncated)
                     .frame(width: M.keyWidth(parts.keyLabel), alignment: .leading)   // the measured-advance width (it was 0.6 em, which cut "F LYDIAN" to "F LYDI…")
+                }
                 if !compressed {   // DRUM MASTERS (Paul 2026-12-04): COMPRESSED shows only the key + chevron — the tokens and the MIDI lamp are dropped so the four masters fit on one row.
                     ForEach(Array(parts.tokens.enumerated()), id: \.offset) { i, tok in
                         if i == 0 { divider } else { Spacer().frame(width: M.tokenGap) }   // §2.2 divider before the first token, sp10 between tokens
@@ -771,14 +778,18 @@ struct EuclideousHarmonyHeaderButton: View {
                     }
                 }
             }
+            if slot != nil { Spacer(minLength: 0) }
+            if chevron {
             Spacer().frame(width: M.sp6)
             Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium)).foregroundColor(Color(h: FourfoldStyle.label)).rotationEffect(.degrees(open ? 180 : 0)).fixedSize().accessibilityHidden(true)
+            }
         }
-        .padding(.horizontal, M.pad)
-        .frame(height: 32)
+        .padding(.horizontal, sidePad)
+        .frame(width: slot, height: 32)
         // STYLE PASS 1 §5.4: fill control, no border (was #2A2D34); the OPEN outline is a state stroke and stays (§2.6).
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(h: FourfoldStyle.control)))
         .overlay(open ? RoundedRectangle(cornerRadius: 8).strokeBorder(Color(h: FourfoldStyle.selectedFill), lineWidth: 1.5) : nil)
+        .frame(height: slot == nil ? nil : EuclideousPhoneMetrics.headerH)   // the phone's row is the target's height; the look stays 32
         .contentShape(Rectangle()).onTapGesture(perform: onTap)
         .accessibilityElement(children: .ignore).accessibilityLabel("Harmony")
         .accessibilityValue(euclideousHeaderVoiceOver(parts: parts, keySpoken: euclideousKeySpokenName(root: keyRoot, type: keyType), running: running, t: t) + (open ? ", expanded" : ", collapsed"))

@@ -60,6 +60,7 @@ extension FourfoldStyle {
         static let card = FourfoldTone(dark: FourfoldStyle.card, light: 0xEBEDF0)
         static let control = FourfoldTone(dark: FourfoldStyle.control, light: 0xFFFFFF)
         static let controlPressed = FourfoldTone(dark: FourfoldStyle.controlPressed, light: 0xDADDE3)
+        static let lanesPanel = FourfoldTone(dark: 0x141518, light: 0xE2E5E9)      // FOURFOLD MINI §5.1: the panel under the phone's lane strips, between the ground and the card. Read as a pair: the same dark hex is also an ink (`onFill`)
         // §1.3 selected: one neutral slate; nothing is pure black
         static let selectedFill = FourfoldTone(dark: FourfoldStyle.selectedFill, light: 0x474C56)
         static let selectedInk = FourfoldTone(dark: FourfoldStyle.selectedInk, light: 0xF7F8FA)

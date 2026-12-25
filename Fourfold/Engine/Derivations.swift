@@ -10344,8 +10344,8 @@ func euclideousRiffChanceToggleRect(box: CGSize) -> CGRect {
 }
 /// §3.1 stack (Paul 2026-11-23): the % toggle fills the empty top-left column for the FULL top chrome — the tab row AND the lane-header row (same height as "the header + the tabs").
 /// `above` (FOURFOLD CONTROLLER): where another window's own, taller tabs stand over the grid, this and the lane band below go up as far as they do.
-func euclideousStackChanceToggleRect(box: CGSize, above: CGFloat = 0) -> CGRect {
-    let l = euclideousStackGridLayout(box: box), top = EuclideousRiffPanelMetrics.padding - above
+func euclideousStackChanceToggleRect(box: CGSize, above: CGFloat = 0, phone: Bool = false) -> CGRect {
+    let l = euclideousStackGridLayout(box: box, phone: phone), top = EuclideousRiffPanelMetrics.padding - above
     return CGRect(x: EuclideousRiffPanelMetrics.padding, y: top, width: l.labelW, height: l.headerTop + l.headerH - top)
 }
 
@@ -10358,8 +10358,8 @@ struct EuclideousStackChanceLaneBand: Equatable {
     var segments: [CGRect]
     func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -band.minX, dy: -band.minY) }
 }
-func euclideousStackChanceLaneBand(box: CGSize, above: CGFloat = 0) -> EuclideousStackChanceLaneBand {
-    let l = euclideousStackGridLayout(box: box), pad = EuclideousRiffPanelMetrics.padding
+func euclideousStackChanceLaneBand(box: CGSize, above: CGFloat = 0, phone: Bool = false) -> EuclideousStackChanceLaneBand {
+    let l = euclideousStackGridLayout(box: box, phone: phone), pad = EuclideousRiffPanelMetrics.padding
     let band = CGRect(x: pad, y: pad - above, width: max(1, box.width - 2 * pad), height: max(1, l.headerTop + l.headerH - pad + above))
     let segH = max(1, band.height - 4)
     let segments = (0..<4).map { lane -> CGRect in

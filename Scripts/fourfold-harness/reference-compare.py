@@ -3,6 +3,7 @@
 #   python3 Scripts/fourfold-harness/reference-compare.py <after-dir> <before-dir> [<another run of the same before build> …]
 # Two runs of ONE build are not the same to the pixel: a few antialiased tiles (the VELOCITY and GATE grid buttons) land a few levels apart, and the system's home indicator fades as it likes (measured 2026-12-25:
 # 12 of 86 pictures). So a pixel is a DIFFERENCE only when it is more than 2 levels (in any channel) from what EVERY before run shows there, and the strip under the page that holds the home indicator is left out.
+# An edge that shows its other look only now and then needs more runs of the before build: reference-captures.sh with ONLY=<those pictures> TIMES=8, then give this script each of the numbered folders too.
 # Exit 0 = every picture is there and none has such a pixel.
 import sys, os, subprocess, tempfile
 after, befores, tol = sys.argv[1], sys.argv[2:], 2
@@ -26,7 +27,7 @@ for name in names:
         ra = A[y * row:(y + 1) * row]; rbs = [b[0][y * row:(y + 1) * row] for b in Bs]
         if ra in rbs: continue
         for x in range(w):
-            if up >= H - 30 and 0.34 * w < x < 0.66 * w: continue          # the home indicator (15 pt, below the page)
+            if up >= H - 30 and 0.3 * w < x < 0.7 * w: continue            # the home indicator with its ends (15 pt, below the page)
             i = x * bp; p = ra[i:i + 3]
             if not any(all(abs(p[c] - rb[i + c]) <= tol for c in range(3)) for rb in rbs):
                 cnt += 1; box = [min(box[0], x), max(box[1], x), min(box[2], up), max(box[3], up)]

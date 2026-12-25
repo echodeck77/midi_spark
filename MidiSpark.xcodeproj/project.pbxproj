@@ -463,6 +463,7 @@
 		64D188D201F0A89626124457 /* RestartTilePainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33ADAC80653CA2A15DC3535E /* RestartTilePainter.swift */; };
 		65474F46CCF46A2F9D7EA3A0 /* HarmonyLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24C15BDAB89DD4B8DEF42338 /* HarmonyLayout.swift */; };
 		655BDA74456D70180C0D412C /* MixPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 509B7DDC7021AB0416D8EBF9 /* MixPanel.swift */; };
+		65C53100967165B3C03C9E26 /* FourfoldMiniCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D3662BF7B8C680801C14F03 /* FourfoldMiniCaptureTests.swift */; };
 		665BDC583909BE1F9A624DDC /* GridChanceFlashLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AB38A8B9FA44D2F33CCB292 /* GridChanceFlashLive.swift */; };
 		66B62D718672E1EA4381C7A7 /* PhoneLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E7364AE59227D6F177C8062 /* PhoneLayout.swift */; };
 		66E87FCC147957D2D5BE9931 /* LanesPanelPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF83C9F0A7C01E583A2B753F /* LanesPanelPainter.swift */; };
@@ -1378,6 +1379,7 @@
 		4C3D05D84CB3BB7FF47E7851 /* Dice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dice.swift; sourceTree = "<group>"; };
 		4CBF035AD049143522CAD057 /* GridSkin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridSkin.swift; sourceTree = "<group>"; };
 		4D19AE4FB122F125CE9C31EA /* FillTimingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillTimingTests.swift; sourceTree = "<group>"; };
+		4D3662BF7B8C680801C14F03 /* FourfoldMiniCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldMiniCaptureTests.swift; sourceTree = "<group>"; };
 		4DBFF5E26F62376802BC80AC /* FillPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillPreview.swift; sourceTree = "<group>"; };
 		4F27CCA1D229CE4863430480 /* FourfoldTapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldTapTests.swift; sourceTree = "<group>"; };
 		4F3AA481367944D3FFA6FECD /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -2533,6 +2535,7 @@
 		E91441536E6E4135E8CA3FBF /* MiniUITests */ = {
 			isa = PBXGroup;
 			children = (
+				4D3662BF7B8C680801C14F03 /* FourfoldMiniCaptureTests.swift */,
 				2D9514742D7CF0FE2C0EECB9 /* FourfoldMiniUITests.swift */,
 			);
 			path = MiniUITests;
@@ -3859,6 +3862,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				65C53100967165B3C03C9E26 /* FourfoldMiniCaptureTests.swift in Sources */,
 				C2E10EA06448A7F301BC2007 /* FourfoldMiniUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

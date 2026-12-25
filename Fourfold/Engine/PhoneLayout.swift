@@ -132,6 +132,48 @@ func euclideousPhoneCount(lane: Int, lines: [EuclidLine]) -> (text: String, spok
     return ("\(c.hits)/\(c.steps)", "\(c.hits) of \(c.steps) hits")
 }
 
+// MARK: - §3.3 the app's transport row
+
+/// Paul 2026-12-25: Fourfold's transport row as one slim line, 44 tall, without the slider. Every button is Fourfold's size at every width from 375; the gaps come down first, then the two readouts (the tempo from 56, the position from 84).
+/// Local to the row, in its own points; under the page's narrowest width it is laid out there and drawn at `scale`, as the page is.
+struct EuclideousPhoneTransport: Equatable {
+    var scale: CGFloat
+    var play: CGRect, stop: CGRect, minus: CGRect, tempo: CGRect, plus: CGRect, bluetooth: CGRect, position: CGRect
+    var all: [CGRect] { [play, stop, minus, tempo, plus, bluetooth, position] }
+}
+func euclideousPhoneTransport(width: CGFloat) -> EuclideousPhoneTransport {
+    typealias M = EuclideousPhoneMetrics
+    let scale = min(1, max(0.05, width / M.minW)), w = max(M.minW, width)
+    let play = CGSize(width: 52, height: 40), step = CGSize(width: 36, height: 36), blue = CGSize(width: 44, height: 36)   // `FourfoldAppView.transportBar`'s
+    let tempoW: CGFloat = 48, positionW: CGFloat = 76, grown: CGFloat = 8                                                  // …whose tempo is 56 wide and whose position is 84
+    let room = w - 2 * M.pad - 2 * play.width - 2 * step.width - blue.width - tempoW - positionW
+    let gap = min(4, room / 6), afterGaps = room - 6 * gap, more = min(grown, afterGaps / 2)
+    let group = gap + min(8, (afterGaps - 2 * more) / 3)                                                                   // between the groups Fourfold has 12
+    var x = M.pad
+    func put(_ s: CGSize, then g: CGFloat) -> CGRect { defer { x += s.width + g }; return CGRect(x: x, y: (M.transportH - s.height) / 2, width: s.width, height: s.height) }
+    let p = put(play, then: gap), s = put(play, then: group), minus = put(step, then: gap)
+    let tempo = put(CGSize(width: tempoW + more, height: M.transportH), then: gap), plus = put(step, then: group), bt = put(blue, then: group)
+    let position = CGRect(x: w - M.pad - positionW - more, y: 0, width: positionW + more, height: M.transportH)
+    return EuclideousPhoneTransport(scale: scale, play: p, stop: s, minus: minus, tempo: tempo, plus: plus, bluetooth: bt, position: position)
+}
+/// Dragging on the tempo: one beat a minute for every 3 pt to the right or up (the row is at the top of the screen, so up alone would run out of room). Whole numbers, as − and + give.
+func euclideousPhoneTempoDrag(from start: Double, dx: CGFloat, dy: CGFloat, range: ClosedRange<Double>) -> Double {
+    min(range.upperBound, max(range.lowerBound, (start + Double((dx - dy) / 3)).rounded()))
+}
+
+// MARK: - §4.3 what the status button shows in its slot
+
+/// The first of the built fit steps that fits; under the last one (the key alone) the chevron goes, then half the padding, and only then is the scale's name cut. The key always shows.
+struct EuclideousPhoneStatusFit: Equatable { var trim: EuclideousHeaderNotesTrim, chevron: Bool, pad: CGFloat, whole: Bool }
+/// `widths`: the button's width at each built step, in `EuclideousHeaderNotesTrim.allCases` order.
+func euclideousPhoneStatusFit(slot: CGFloat, widths: [CGFloat]) -> EuclideousPhoneStatusFit {
+    typealias M = EuclideousHeaderStatusMetrics
+    for t in EuclideousHeaderNotesTrim.allCases where t.rawValue < widths.count && widths[t.rawValue] <= slot { return EuclideousPhoneStatusFit(trim: t, chevron: true, pad: M.pad, whole: true) }
+    let keyOnly = (widths.last ?? 0) - M.sp6 - M.chevronW, tight = M.pad / 2
+    if keyOnly <= slot { return EuclideousPhoneStatusFit(trim: .keyOnly, chevron: false, pad: M.pad, whole: true) }
+    return EuclideousPhoneStatusFit(trim: .keyOnly, chevron: false, pad: tight, whole: keyOnly - 2 * (M.pad - tight) <= slot)
+}
+
 // MARK: - §6.3–§6.5 the tab rows
 
 /// One cell of a tab row: `fill` is what is drawn (inside the built strip's 3 pt trough), `hit` what a finger gets: the row's whole height, with no dead gap between two cells.
@@ -158,11 +200,11 @@ enum EuclideousPhoneGrid: CaseIterable {
     var spoken: String { panelTab?.spoken ?? "Out" }
 }
 
-/// §6.3 "at the full remaining frame": the grids are drawn by the page's own views, which keep a panel's 8 pt of padding and (the three grids) a tab row's room at the top. In PHONE they are laid out for a panel that much larger than
-/// `view` and moved up and left by the same, so what they draw fills it.
+/// §6.3 "at the full remaining frame": the grids are drawn by the page's own views, which keep a panel's 8 pt of padding and (RIFF, VEL/GATE) a tab row's room at the top. In PHONE they are laid out for a panel that much larger than
+/// `view` and moved up and left by the same, so what they draw fills it. STACK keeps the tab row's room in view: its lane headers fill it (`euclideousStackGridLayout`'s `phone`).
 func euclideousPhoneGridPanel(view: CGSize, _ g: EuclideousPhoneGrid) -> (size: CGSize, offset: CGPoint) {
     typealias R = EuclideousRiffPanelMetrics
-    let top = g == .out ? R.padding : R.padding + R.tabRowH + R.tabToGrid
+    let top = g == .out || g == .stack ? R.padding : R.padding + R.tabRowH + R.tabToGrid
     return (CGSize(width: view.width + 2 * R.padding, height: view.height + top + R.padding), CGPoint(x: -R.padding, y: -top))
 }
 
@@ -197,4 +239,42 @@ func euclideousPhoneResets(body: CGSize, rhythmActive: Bool, melodyActive: Bool,
     if openStrip != nil, c.contentBottom > body.height { c = card(openStrip, inPlace: true) }
     let all = c.contentBottom + P.gap + P.allH <= body.height
     return EuclideousPhoneResets(card: c, allRow: all ? CGRect(x: 0, y: body.height - P.allH, width: body.width, height: P.allH) : nil)
+}
+
+/// The ALL row at the box's width: Fourfold's (`euclideousAllRowLayout`) with a smaller ALL and value, so that the eight lengths are still a finger wide. The value goes (`.zero`) where a sixth link would touch it.
+func euclideousPhoneAllRowLayout(width: CGFloat, height: CGFloat, count: Int) -> EuclideousAllRowLayout {
+    let pad: CGFloat = 8, sp6: CGFloat = 6, sp4: CGFloat = 4, allW: CGFloat = 46, chipW: CGFloat = 36, addW: CGFloat = 28, ctrlH: CGFloat = 28, rulerH: CGFloat = 10
+    let valueW: CGFloat = count <= 0 ? 36 : 52                                                      // "FREE" · "12 OF 16"
+    func centred(_ x: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x, y: (height - h) / 2, width: w, height: h) }
+    let all = CGRect(x: pad, y: 0, width: allW, height: height), start = all.maxX + sp6
+    var value = CGRect(x: width - pad - valueW, y: 0, width: valueW, height: height)
+    if count <= 0 {
+        let n = euclideousAllRowSlotValues.count, w = max(0, (value.minX - sp6 - start - CGFloat(n - 1) * sp4) / CGFloat(n))
+        return EuclideousAllRowLayout(allLabel: all, free: true, slots: (0..<n).map { centred(start + CGFloat($0) * (w + sp4), w, ctrlH) }, chips: [], addBox: nil, ruler: .zero, value: value, rulerUnder80: false)
+    }
+    let chips = (0..<count).map { centred(start + CGFloat($0) * (chipW + sp4), chipW, ctrlH) }
+    var x = chips[count - 1].maxX + sp4, add: CGRect? = nil
+    if count < EuclideousRestartChain.maxLinks { add = centred(x, addW, ctrlH); x += addW + sp4 }
+    if x > value.minX { value = .zero }
+    let w = max(0, (value == .zero ? width - pad : value.minX - sp6) - x)
+    return EuclideousAllRowLayout(allLabel: all, free: false, slots: [], chips: chips, addBox: add, ruler: CGRect(x: x, y: (height - rulerH) / 2, width: w, height: rulerH), value: value, rulerUnder80: w < 80)
+}
+/// An open chip's value strip on it: over the chips, the + and the ruler, everything after ALL (in Fourfold it has the ruler's place, which is too narrow here).
+func euclideousPhoneAllStrip(width: CGFloat, height: CGFloat) -> CGRect {
+    let L = euclideousPhoneAllRowLayout(width: width, height: height, count: 1)
+    return CGRect(x: L.chips[0].minX, y: (height - 28) / 2, width: max(1, width - 8 - L.chips[0].minX), height: 28)
+}
+
+// MARK: - §6.6 the cards' pop-ups
+
+/// The RIFF tab's source picker lies over the tile, the walk and the ADVANCE row, and ends where the LEN row begins: Fourfold's fixed 130 is measured on its own card and cuts the ADVANCE row through the middle in a taller body.
+/// (That row's tiles are drawn about 3 pt past their 49 pt band, so the gap under the band is covered too.)
+func euclideousPhoneRiffPickerH(body: CGSize) -> CGFloat { euclideousRiffTabLayout(contentAreaH: body.height, fullWidth: body.width).notesBandTop }
+/// RANKS and ORDER / VOICES / SPREAD draw themselves over the body of a lane's card on Fourfold's page. Here every lane's card is the box's: this is a page whose four cards have `body` for theirs.
+func euclideousPhonePopupPage(body: CGRect, size: CGSize) -> EuclideousPageLayout {
+    typealias C = EuclideousLaneCardMetrics
+    var page = euclideousPageLayout(size: size, headerKind: .c)
+    let card = CGRect(x: body.minX - C.inset, y: body.minY - C.bodyTop, width: body.width + 2 * C.inset, height: body.height + C.chromeH)
+    page.lanes = Array(repeating: card, count: 4); page.laneBox = card.size
+    return page
 }

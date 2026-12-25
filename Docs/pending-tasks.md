@@ -25,6 +25,14 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] `fix/load-silent-lane` (finished 2026-12-25, `32e2ec63`, waits for Paul): one place in `FourfoldAudioUnit.swift` (`publishNow`), one in `FourfoldRootView.swift` (`refreshFromDocument`), two each in `HarnessApp.swift` and `run.sh`, four docs: both sides stay; the project file is made again. Its
   guard at the top of `sceneDrain` is here already, word for word. **Its `run.sh --page` is a run of its own, here `--page` is a part of `--controller`: one of the two has to be renamed**, or the stage for the finger tests runs its checks. Then both sets: `--page`, `--grids`, `--instances`, `controller-ui.sh`, `two-plugins.sh`.
 
+## ★ FOURFOLD MINI MELODIC SEQUENCER (2026-12-25; **on its branch `feature/mini-melodic`, not merged, not shipped**; ferry `Docs/ferry-mini-melodic.md`; findings `Docs/mini-melodic-findings.md`; log of the same day)
+- [ ] **Waits for Paul's word** at the ferry's stop after step 5 (the shell). Then steps 6 (HARMONY, settings, LOAD with DRUM presets greyed), 7 (VoiceOver, light mode, touch marks), 8 (the sweep, tests 8, 12 and 13 whole, records).
+- [ ] DECIDE (Paul): the identity, which can never change once released: bundle IDs `com.paulbarrett.FourfoldMini[.AU]`, subtype `Frfm`, plug-in name "Paul Barrett: Fourfold Mini Melodic Sequencer".
+- [ ] DECIDE (Paul): the words of the two DRUM alerts ("This session uses DRUM, which is in Fourfold. The original is kept until you change something." · "This preset uses DRUM, which is in Fourfold.").
+- [ ] (Found on the way; Fourfold's behaviour, not changed.) The RESETS tab is taller than its card with RHYTHM and MELODY both on and the ALL row showing: 238 needed of about 205. A speck of the rails' lane numbers shows at a corner of the riff grid's % button. RIFF's source picker is a fixed 130 tall, so on a
+  card whose body is taller than 229 it ends part-way down the ADVANCE row. COMPACT (dev-only): the grids' ribbons and arrows are placed a tab row too low (read in the code, not tried), and its lanes panel stays near-black in light mode.
+- [ ] (Found on the way.) `CLAUDE.md` says Fourfold exposes no host parameters; it has 72. With Fourfold and the Mini open on one iPad each app hears the other's MIDI ports, as any two apps do.
+
 ## ★ PAGE HEIGHT (2026-12-24; **on main since that evening, on Paul's word; not shipped**; ferry `Docs/ferry-page-height.md`; log of the same day)
 - [ ] DECIDE (Paul): 1.1.0 (18), in submission, has the fault. Let it go out so, or cut a build with the fix? It would have to be moved onto `release/1.1.0-18`, which has no OUT tab.
 - [ ] Device checks: five lines in the device-debt list. Why the page STAYED squashed on the iPad after the keyboard had gone was not reproduced in the simulator; the fix does not depend on the reason, but only AUM can show it holds.

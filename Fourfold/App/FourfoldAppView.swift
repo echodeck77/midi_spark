@@ -20,12 +20,16 @@ struct FourfoldAppView: View {
     private let text = Color.fourfoldThemed(red: 0.949, green: 0.957, blue: 0.969)
     private let dim = Color.fourfoldThemed(red: 0.541, green: 0.565, blue: 0.604)
     private let accent = Color.fourfoldThemed(red: 0.31, green: 0.82, blue: 0.91)
+    /// FOURFOLD MINI §3.3: the Mini's row is slim, and one ground runs behind it and the page.
+    private let phone = FourfoldProduct.current == .miniMelodic
+    private let pageGround = Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07)   // `EuclideousPage`'s own
+    @State private var tempoDrag: (start: CGPoint, tempo: Double, moved: CGSize)? = nil
 
     var body: some View {
         ZStack(alignment: .top) {
-            bg.ignoresSafeArea()
+            (phone ? pageGround : bg).ignoresSafeArea()
             VStack(spacing: 0) {
-                transportBar
+                if phone { phoneTransportBar } else { transportBar }
                 if let au = model.engine?.au {
                     #if DEBUG
                     if FourfoldPageHeightTestView.requested { FourfoldPageHeightTestView(au: au).ignoresSafeArea(.keyboard) } else {
@@ -45,7 +49,8 @@ struct FourfoldAppView: View {
         // window go smaller, and on some iPadOS versions resets to 0), so the page itself stays live and interactive at whatever size it is given (the old "RESIZE TO CONTINUE" fallback was removed).
         .onAppear {
             if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                scene.sizeRestrictions?.minimumSize = CGSize(width: 760, height: 480)
+                typealias M = EuclideousPhoneMetrics
+                scene.sizeRestrictions?.minimumSize = phone ? CGSize(width: M.minW, height: M.pad + M.transportH + M.minH(.short)) : CGSize(width: 760, height: 480)
             }
         }
         .onChange(of: scenePhase) { phase in visibility.onScreen = (phase == .active); if phase != .active { model.saveState() } }
@@ -69,28 +74,13 @@ struct FourfoldAppView: View {
             // HEADER v2 §6.2: separate ▶ and ■. ▶ starts (does nothing while playing); ■ stops while playing, and while
             // stopped returns to bar 1 beat 1 + silences every output. sp4 between them.
             HStack(spacing: 4) {
-                Button { if !model.playing { model.togglePlaying() } } label: {
-                    Image(systemName: "play.fill").font(.system(size: 18))
-                        .foregroundColor(model.playing ? bg : accent)
-                        .frame(width: 52, height: 40)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(model.playing ? accent : Color.fourfoldThemed(red: 0.137, green: 0.149, blue: 0.176)))   // playing: cyan/bg triangle · stopped: #23262D/#AAB0BA
-                }
-                .accessibilityLabel("Play")
-                Button { if model.playing { model.togglePlaying() } else { model.returnToStart() } } label: {
-                    Image(systemName: "stop.fill").font(.system(size: 18))
-                        .foregroundColor(model.playing ? Color.fourfoldThemed(red: 0.874, green: 0.890, blue: 0.918) : dim)   // #DFE3EA playing · #8A909A stopped
-                        .frame(width: 52, height: 40)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.fourfoldThemed(red: 0.137, green: 0.149, blue: 0.176)))   // always #23262D
-                }
-                .accessibilityLabel(model.playing ? "Stop" : "Return to start")
+                playButton
+                stopButton
             }
 
             HStack(spacing: 4) {
                 stepButton("minus") { model.stepTempo(up: false) }
-                VStack(spacing: 0) {
-                    Text(fourfoldTempoText(model.tempo)).lineLimit(1).minimumScaleFactor(0.7).font(.system(size: 18, weight: .heavy, design: .monospaced)).foregroundColor(text)
-                    Text("BPM").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.2).foregroundColor(dim)
-                }
+                tempoReadout
                 .frame(width: 56)
                 stepButton("plus") { model.stepTempo(up: true) }
             }
@@ -112,17 +102,80 @@ struct FourfoldAppView: View {
 
             // HEADER v2 §6.6: two lines — "<bar> · <beat>" over one pip per beat of the bar (4/4). "BAR" is gone.
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
-                positionReadout
+                positionReadout(width: 84)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 6)
         .background(panel.opacity(0.6))
     }
 
+    private var playButton: some View {
+        Button { if !model.playing { model.togglePlaying() } } label: {
+            Image(systemName: "play.fill").font(.system(size: 18))
+                .foregroundColor(model.playing ? bg : accent)
+                .frame(width: 52, height: 40)
+                .background(RoundedRectangle(cornerRadius: 8).fill(model.playing ? accent : Color.fourfoldThemed(red: 0.137, green: 0.149, blue: 0.176)))   // playing: cyan/bg triangle · stopped: #23262D/#AAB0BA
+        }
+        .accessibilityLabel("Play")
+    }
+    private var stopButton: some View {
+        Button { if model.playing { model.togglePlaying() } else { model.returnToStart() } } label: {
+            Image(systemName: "stop.fill").font(.system(size: 18))
+                .foregroundColor(model.playing ? Color.fourfoldThemed(red: 0.874, green: 0.890, blue: 0.918) : dim)   // #DFE3EA playing · #8A909A stopped
+                .frame(width: 52, height: 40)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.fourfoldThemed(red: 0.137, green: 0.149, blue: 0.176)))   // always #23262D
+        }
+        .accessibilityLabel(model.playing ? "Stop" : "Return to start")
+    }
+    private var tempoReadout: some View {
+        VStack(spacing: 0) {
+            Text(fourfoldTempoText(model.tempo)).lineLimit(1).minimumScaleFactor(0.7).font(.system(size: 18, weight: .heavy, design: .monospaced)).foregroundColor(text)
+            Text("BPM").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.2).foregroundColor(dim)
+        }
+    }
+
+    /// FOURFOLD MINI §3.3 (Paul 2026-12-25: one slim row, no slider): the same controls in one 44 pt line, every frame from `euclideousPhoneTransport`. A drag on the tempo changes it; − and + step as ever.
+    private var phoneTransportBar: some View {
+        GeometryReader { geo in
+            let t = euclideousPhoneTransport(width: geo.size.width), group = t.minus.union(t.plus)
+            ZStack(alignment: .topLeading) {
+                playButton.offset(x: t.play.minX, y: t.play.minY)
+                stopButton.offset(x: t.stop.minX, y: t.stop.minY)
+                ZStack(alignment: .topLeading) {
+                    stepButton("minus") { model.stepTempo(up: false) }.offset(y: t.minus.minY)
+                    tempoReadout
+                        .frame(width: t.tempo.width, height: t.tempo.height).contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 4).onChanged(dragTempo).onEnded { _ in tempoDrag = nil })
+                        .offset(x: t.tempo.minX - group.minX)
+                    stepButton("plus") { model.stepTempo(up: true) }.offset(x: t.plus.minX - group.minX, y: t.plus.minY)
+                }
+                .frame(width: group.width, height: t.tempo.height, alignment: .topLeading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Tempo, \(fourfoldTempoText(model.tempo)) beats per minute")
+                .accessibilityAdjustableAction { dir in model.stepTempo(up: dir == .increment) }
+                .offset(x: group.minX)
+                bluetoothButton.offset(x: t.bluetooth.minX, y: t.bluetooth.minY)
+                TimelineView(.periodic(from: .now, by: 0.1)) { _ in positionReadout(width: t.position.width) }
+                    .frame(width: t.position.width, height: t.position.height)
+                    .offset(x: t.position.minX)
+            }
+            .frame(width: max(geo.size.width, EuclideousPhoneMetrics.minW), height: EuclideousPhoneMetrics.transportH, alignment: .topLeading)
+            .scaleEffect(t.scale, anchor: .topLeading)
+        }
+        .frame(height: EuclideousPhoneMetrics.transportH)
+        .padding(.top, EuclideousPhoneMetrics.pad)
+    }
+    /// One finger, one drag: a new place to start from is a new drag, so a drag the system took away leaves nothing behind. The first movement is where it counts from, not a jump.
+    private func dragTempo(_ g: DragGesture.Value) {
+        let d = tempoDrag.flatMap { $0.start == g.startLocation ? $0 : nil } ?? (start: g.startLocation, tempo: model.tempo, moved: g.translation)
+        tempoDrag = d
+        model.setTempo(euclideousPhoneTempoDrag(from: d.tempo, dx: g.translation.width - d.moved.width, dy: g.translation.height - d.moved.height, range: FourfoldTransportClock.tempoRange))
+    }
+
     // HEADER v2 §6.6: the position — two lines (84 wide, 5 apart). Numbers #AAB0BA playing / #5C626C stopped; the " · "
     // always #5C626C. Below, one 6×6 pip per beat of the bar: the current beat #DFE3EA while playing, the rest #3A3E47;
     // all #3A3E47 while stopped. Beats per bar = 4 (Fourfold's internal clock is 4/4).
-    private var positionReadout: some View {
+    private func positionReadout(width: CGFloat) -> some View {
         let beatsPerBar = 4
         let beat = model.engine?.au.kernelDiagnostics().beat ?? 0
         let pos = euclideousTransportPosition(beat: beat, beatsPerBar: beatsPerBar)
@@ -138,7 +191,7 @@ struct FourfoldAppView: View {
                 }
             }.accessibilityHidden(true)
         }
-        .frame(width: 84, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("bar \(pos.bar), beat \(pos.beatInBar)")
     }

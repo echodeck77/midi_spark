@@ -99,11 +99,14 @@ No document type is registered and nothing opens files (`onOpenURL` is not used)
 5. No info.json and no diagnostics bundle exist (`Docs/euclideous-status-log.md`:15313).
 6. `CLAUDE.md` says Fourfold exposes no host parameters; it has 72 (`fourfoldParams()`, `FourfoldParam.swift`:53). The Mini keeps them, addresses included.
 7. The RESETS ALL row has no place in the text; HOLD, LATCH and HELP have no control in §4.1's header.
+8. §6.3 names TUTTI and LOOP. They are touch modes of the ribbons whose settings button Fourfold took away on 2026-11-17 (page:12544); nothing in Fourfold turns them on now. The Mini's ribbons are the same code and do what Fourfold's do.
+9. §6.6 names FILL POOL among the pop-ups: it belongs to DRUM lanes, so the Mini never opens it.
 
 ## The baselines (step 2, on the branch point)
 - **Sound:** `run.sh --golden` on unmodified afccae95 gives `Scripts/fourfold-harness/golden.txt` line for line (139) and all 132 event files: main's own record is the baseline.
 - **Pictures:** 100 of Fourfold, dark, transport stopped: 1190 × 726, 814 × 1102 and Compact at 900 × 600, on every tab, MELODIC and DRUM (`FourfoldReferenceCaptureTests`, `Scripts/fourfold-harness/reference-captures.sh`). A picture is taken when two in a row are equal.
-- Two runs of the SAME build still differ in 11 of the 100: antialiased tiles on the VELOCITY and GATE grids land one of two ways (at most 3,357 pixels, about ten levels). So `reference-compare.py` calls a pixel different only when it is more than 2 levels from what BOTH runs of the untouched build show there, and leaves out the system's home indicator.
+- Two runs of the SAME build still differ in 11 of the 100: antialiased tiles on the VELOCITY and GATE grids land one of two ways (at most 3,357 pixels, about ten levels). So `reference-compare.py` calls a pixel different only when it is more than 2 levels from what EVERY run of the untouched build shows there, and leaves out the system's home indicator.
+- **After step 5: 0 of 100 differ.** Three runs of the untouched app left six pictures open (four with VELOCITY and GATE tiles, two with 4 pixels at the end of TILT's centre line). Those six were taken 8 times more with each build, from fresh launches (`ONLY=… TIMES=8`): every tile and edge flips between two looks, and the untouched app shows both by itself.
 
 ## The states test 12 looks at
 Each in TALL at 402 × 874 and in SHORT at 375 × 667, dark and light:
@@ -131,7 +134,7 @@ The same at every width from 375 to 440. 844 has 5 pt to spare in the app, 852 h
 | Lane tab | Whole from | | Grid | Whole from |
 |---|---|---|---|---|
 | POOL | 210 | | RIFF | 269 |
-| EUCLID | 216 | | STACK | 269 |
+| EUCLID | 216 | | STACK | 259 (its lane headers 42 tall, step 5) |
 | RIFF | 225 | | VEL/GATE | 269 |
 | STACK | 226 | | OUT | 220 |
 | VELOCITY | 215 | | | |
@@ -140,7 +143,23 @@ The same at every width from 375 to 440. 844 has 5 pt to spare in the app, 852 h
 | FILL | 190 | | | |
 | ALT | 220 | | | |
 
-- STACK's and VEL/GATE's grids share the riff grid's frame function, which shrinks its tab row below 269; their own rows would go on smaller.
+- VEL/GATE shares the riff grid's frame function, which shrinks its tab row below 269; its own rows would go on smaller.
 - At 375 the lane tabs' cells are 66.6 wide: VELOCITY has 4.2 to spare. The grids' are 84: VEL/GATE has 21.6.
 - POOL's output discs are 27 at 375 (28 from 376): Fourfold's own rule for a row under 352.
 - The status button's slot: 120 at 402, 108 at 390, 93 at 375 in TALL; 65 at 375 in SHORT.
+
+## The shell (step 5)
+`EuclideousPage.phoneBody` and what it calls (header, lanes panel, box, both tab groups) and `FourfoldAppView.phoneTransportBar`. Every frame comes from `PhoneLayout.swift`; everything drawn is a view the page already had.
+
+**The transport row** (the app alone, 44 tall, no slider): play 52 × 40 · stop 52 × 40 · − 36 × 36 · tempo 48 to 56 · + 36 × 36 · Bluetooth 44 × 36 · position 76 to 84. Buttons are Fourfold's sizes at every width from 375; the gaps come down first. A drag on the tempo is one beat a minute for every 3 pt right or up.
+
+**What had to give way in the box, each in PHONE alone:**
+- STACK's % button is 48 × 42 in Fourfold because it stands beside the panel's tab row AND the lane headers. The box's tab row is a row of its own, so STACK's lane headers are 42 tall instead of 16 (`euclideousStackGridLayout(phone:)`); the % editor's LANE band is that row.
+- RIFF's source picker ends where the LEN row begins, not at a fixed 130, which is measured on Fourfold's card and cuts the ADVANCE row in half in TALL's taller body.
+- RESETS: rows 4 apart. The ALL row stands along the BOTTOM edge where there is room (at the top it would push every row down each time it came or went); with RHYTHM and MELODY both on there is room from a 268 pt body. A value strip that doesn't fit takes its own PASS · BAR row's place until it closes. The ALL row's eight lengths are 26 × 28 at 375 (FLOOR).
+- The status button drops its chevron, then half its padding, after the last built fit step; only then is the scale's name cut. The root is always whole.
+- The rails' lane numbers aren't drawn (they stand behind the % button; Fourfold shows a speck of them at its corner).
+
+**The pop-ups** (RANKS, ORDER, VOICES, SPREAD) stand exactly on the lane's body; PLAY AS and the RIFF tab's CLEAR are centred on the box; the STEPS picker fills the body.
+
+**The app itself, on both simulators** (`Fourfold/MiniUITests/FourfoldMiniUITests.swift`, `Scripts/fourfold-harness/mini-tests.sh`): the box's two states, tab memory and that none of it touches the document or undo (test 8, but for pages opening and closing, step 6) · taps, a drag and the PLAY buttons on all four strips, in GRIDS and with a lane open, never open a lane (§5.7) · OUT and the POOL tab write one field, one undo step each (test 10) · no label of anything left out is on the page in any state of the box (test 3) · the ribbons and a STACK cell hold what they should in the engine and let go when the page goes away under a finger; the four % sliders lie on their rows and columns and write one undo step a drag · the tempo drag and the masters · the stack budget (271 KB of the 600 allowed, Debug).

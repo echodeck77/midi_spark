@@ -262,11 +262,12 @@ struct EuclideousStackGridLayout: Equatable {
     static let minRowH: CGFloat = 14
     var belowFloor: Bool { rowH < Self.minRowH }
 }
-func euclideousStackGridLayout(box: CGSize) -> EuclideousStackGridLayout {
+/// `phone` (FOURFOLD MINI §6.3): the box's tab row is a row of its own above this panel, so the lane headers take the tab row's room: the % button beside them and the % editor's LANE band over them keep Fourfold's 42.
+func euclideousStackGridLayout(box: CGSize, phone: Bool = false) -> EuclideousStackGridLayout {
     typealias M = EuclideousRiffPanelMetrics
     let base = euclideousRiffPanelLayout(box: box)   // the label column's width and the switch row's height: the same fair-share rules as the riff grid, so the axis lines up with the riff grid's label column
-    let headerH: CGFloat = 16, headerGap: CGFloat = 4, rowGap: CGFloat = 3, colGap: CGFloat = M.colGap
-    let headerTop = M.padding + base.tabRowH + M.tabToGrid
+    let headerH: CGFloat = 16 + (phone ? M.tabRowH + M.tabToGrid : 0), headerGap: CGFloat = 4, rowGap: CGFloat = 3, colGap: CGFloat = M.colGap
+    let headerTop = phone ? M.padding : M.padding + base.tabRowH + M.tabToGrid
     let rowsTop = headerTop + headerH + headerGap
     let rows = CGFloat(euclideousStackGridRows.count)
     let avail = box.height - rowsTop - M.padding

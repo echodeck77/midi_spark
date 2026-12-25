@@ -321,7 +321,7 @@ final class DrumKitTabHeaderTests: XCTestCase {
         XCTAssertEqual(euclideousPageLayout(size: EuclideousScaleToFit.portraitRef).headerKind, .b)
         // the view: right after redo in BRAND (before anything else), out of UTILITIES; DRUM mode skips NOTES (the harmony button + HOLD/LATCH)
         let brand = try DrumKitTabCardTests.function("headerBrand")
-        let redo = try XCTUnwrap(brand.range(of: "accessibilityLabel(\"Redo\")")), sw = try XCTUnwrap(brand.range(of: "headerModeSwitch()"))
+        let redo = try XCTUnwrap(brand.range(of: "headerRedoButton(")), sw = try XCTUnwrap(brand.range(of: "headerModeSwitch()"))   // the button is a function of its own since FOURFOLD MINI (its header draws it too)
         XCTAssertLessThan(redo.lowerBound, sw.lowerBound, "after undo and redo")
         XCTAssertFalse(try DrumKitTabCardTests.function("headerUtilities").contains("headerModeSwitch()"))
         let header = try DrumKitTabCardTests.function("fourfoldHeader")
