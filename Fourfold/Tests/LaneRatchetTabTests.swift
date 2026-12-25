@@ -220,6 +220,18 @@ final class LaneRatchetTabTests: XCTestCase {
         XCTAssertEqual(euclideousSetSessionMode(mel, drum: true)[2].kitRatch, b)
     }
 
+    // MARK: §4.11 — light mode
+
+    func testTheNewColoursLightValues() {
+        // The toggle's off look and the strip's hit fill are written as DARK hexes through the theme, which gives each its light value: #1D1F24 is in the theme's table; the three new ones take its lightness mirror.
+        let want: [(UInt32, UInt32)] = [(0x1D1F24, fourfoldLightHex(0x1D1F24)), (0x33373F, fourfoldLightHex(0x33373F)), (0x9299A4, fourfoldLightHex(0x9299A4)), (0x2B2E36, fourfoldLightHex(0x2B2E36))]
+        print("RATCH TAB LIGHT VALUES " + want.map { String(format: "#%06X -> #%06X", $0.0, $0.1) }.joined(separator: " · "))
+        func luma(_ h: UInt32) -> Double { (0.2126 * Double((h >> 16) & 0xFF) + 0.7152 * Double((h >> 8) & 0xFF) + 0.0722 * Double(h & 0xFF)) / 255 }
+        XCTAssertGreaterThan(luma(want[0].1), 0.8, "the off toggle's fill is a light surface"); XCTAssertGreaterThan(luma(want[3].1), 0.7, "the hit fill is a light surface")
+        XCTAssertLessThan(luma(want[2].1), 0.55, "the off toggle's text is dark enough to read on it"); XCTAssertLessThan(luma(want[1].1), luma(want[0].1), "the border is darker than the fill")
+        XCTAssertEqual(fourfoldLightHex(FourfoldStyle.card), FourfoldStyle.Tone.card.light, "the on toggle's base is the card")
+    }
+
     // MARK: 22 and §6 — the flare and the words
 
     func testTheFlareReadsTheLanesOwnFeed() {
