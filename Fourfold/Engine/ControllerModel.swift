@@ -120,12 +120,17 @@ struct FourfoldTimesTable: Equatable {
     enum Kind: String, CaseIterable { case scene = "NOW", hits = "HITS", riff = "RIFF" }
     enum Road: String, CaseIterable { case page, controller }
     struct Spread: Equatable { var median: Double, worst: Double }
-    private var taken: [Kind: [Road: [Double]]] = [:]
-    mutating func add(_ ms: Double, _ k: Kind, _ r: Road) { taken[k, default: [:]][r, default: []].append(ms) }
-    func spread(_ k: Kind, _ r: Road) -> Spread? {
-        guard let t = taken[k]?[r]?.sorted(), let worst = t.last else { return nil }
-        return Spread(median: (t[(t.count - 1) / 2] + t[t.count / 2]) / 2, worst: worst)
+    /// Where the time of an edit went (§5.4: say what is busy): in the call itself, until the main thread had the new snapshot ready, until the render thread took it.
+    enum Part: Int, CaseIterable { case call, main, audio }
+    private var taken: [Kind: [Road: [Double]]] = [:], went: [Kind: [Road: [[Double]]]] = [:]
+    mutating func add(_ ms: Double, _ k: Kind, _ r: Road, parts: [Double]? = nil) {
+        taken[k, default: [:]][r, default: []].append(ms)
+        if let parts, parts.count == Part.allCases.count { for (i, p) in parts.enumerated() { went[k, default: [:]][r, default: [[], [], []]][i].append(p) } }
     }
+    private static func median(_ v: [Double]) -> Double? { let t = v.sorted(); return t.isEmpty ? nil : (t[(t.count - 1) / 2] + t[t.count / 2]) / 2 }
+    func spread(_ k: Kind, _ r: Road) -> Spread? { taken[k]?[r].flatMap { t in Self.median(t).map { Spread(median: $0, worst: t.max()!) } } }
+    /// The medians of the parts; nil: not measured (a scene has none: it waits for its own 60 ms).
+    func parts(_ k: Kind, _ r: Road) -> [Double]? { went[k]?[r].map { $0.compactMap(Self.median) } }
     /// The Controller's less the page's. nil: one of them has not run.
     func behind(_ k: Kind) -> Spread? { spread(k, .controller).flatMap { c in spread(k, .page).map { Spread(median: c.median - $0.median, worst: c.worst - $0.worst) } } }
     func meetsTarget(_ k: Kind) -> Bool? { behind(k).map { $0.median <= 2 && $0.worst <= 8 } }
@@ -134,7 +139,7 @@ struct FourfoldTimesTable: Equatable {
         return Kind.allCases.compactMap { k in
             let s = Road.allCases.compactMap { r in spread(k, r).map { "\(r.rawValue) \(n($0.median)) \(n($0.worst))" } }
             return s.isEmpty ? nil : k.rawValue.padding(toLength: 5, withPad: " ", startingAt: 0) + s.joined(separator: "  ") + (meetsTarget(k).map { $0 ? "  ok" : "  SLOWER" } ?? "")
-        }
+        } + Kind.allCases.flatMap { k in Road.allCases.compactMap { r in parts(k, r).map { p in "\(k.rawValue.padding(toLength: 5, withPad: " ", startingAt: 0))\(r.rawValue): " + zip(Part.allCases, p).map { "\($0)\(n($1))" }.joined(separator: "  ") } } }
     }
 }
 #endif

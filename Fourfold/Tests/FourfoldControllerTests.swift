@@ -147,6 +147,7 @@ final class FourfoldControllerTests: XCTestCase {
         for v in [6.0, 4, 17, 8] { t.add(v, .hits, .controller) }; XCTAssertEqual(t.spread(.hits, .controller), .init(median: 7, worst: 17)); XCTAssertEqual(t.behind(.hits), .init(median: 2, worst: 8)); XCTAssertEqual(t.meetsTarget(.hits), true, "2 and 8 are allowed")
         t.add(17.1, .hits, .controller); XCTAssertEqual(t.meetsTarget(.hits), false); XCTAssertEqual(t.lines, ["HITS page   5.0   9.0  controller   8.0  17.1  SLOWER"])
         t.add(70, .scene, .page); t.add(71, .scene, .controller); XCTAssertEqual(t.lines.first, "NOW  page  70.0  70.0  controller  71.0  71.0  ok"); XCTAssertEqual(t.lines.count, 2)
+        t.add(20, .riff, .page, parts: [1, 15, 4]); t.add(30, .riff, .page, parts: [3, 21, 6]); XCTAssertEqual(t.parts(.riff, .page), [2, 18, 5]); XCTAssertNil(t.parts(.hits, .page), "not measured"); XCTAssertEqual(t.lines.last, "RIFF page: call  2.0  main 18.0  audio  5.0")
     }
     #endif
 

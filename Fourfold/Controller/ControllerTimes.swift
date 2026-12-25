@@ -41,7 +41,9 @@ final class FourfoldTimes: ObservableObject {
     private func next() {
         guard let u = unit, let job = jobs.popLast() else { return finish() }
         let n = counts[job.kind, default: 0]; counts[job.kind] = n + 1
-        let snapshot = u.nextSnapshot, landed = u.renderTimes.landedToken, roads = u.pageRoads, hits = 1 + n % 7, rank = 1 + n % 7, slot = slots[n % 2], active = u.uiEuclideousActiveRiff()
+        let snapshot = u.nextSnapshot; var ready: UInt64?
+        u.timeHeard = { [weak u] in if ready == nil, let m = u?.renderTimes.made, m.snapshot >= snapshot { ready = m.time } }
+        let landed = u.renderTimes.landedToken, roads = u.pageRoads, hits = 1 + n % 7, rank = 1 + n % 7, slot = slots[n % 2], active = u.uiEuclideousActiveRiff()
         let from = mach_absolute_time()
         switch (job.kind, job.road) {
         case (.scene, .page): roads?.scene(slot)
@@ -51,14 +53,18 @@ final class FourfoldTimes: ObservableObject {
         case (.riff, .page): roads?.riffs { Self.put(rank, &$0, active) }
         case (.riff, .controller): u.editFromOutside { var r = $0.riffsResolved; Self.put(rank, &r, active); $0.riffs = r }
         }
-        wait(job, from, 250) { [weak u] in
+        let back = mach_absolute_time()
+        wait(job, from, 250, { [weak u] in
             guard let t = u?.renderTimes else { return nil }
             return job.kind == .scene ? (t.landedToken > landed ? t.landedTime : nil) : t.firstUse(of: snapshot)
+        }) { used in
+            guard job.kind != .scene, let ready, ready >= back, used >= ready else { return nil }
+            return [back - from, ready - back, used - ready].map { Double($0) * Self.toMs }
         }
     }
-    private func wait(_ job: (kind: Table.Kind, road: Table.Road), _ from: UInt64, _ tries: Int, _ used: @escaping () -> UInt64?) {
+    private func wait(_ job: (kind: Table.Kind, road: Table.Road), _ from: UInt64, _ tries: Int, _ used: @escaping () -> UInt64?, _ parts: @escaping (UInt64) -> [Double]?) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.003) { [self] in
-            if let t = used() { table.add(t > from ? Double(t - from) * Self.toMs : 0, job.kind, job.road) } else if tries > 0, unit != nil { return wait(job, from, tries - 1, used) } else { lost += 1 }
+            if let t = used() { table.add(t > from ? Double(t - from) * Self.toMs : 0, job.kind, job.road, parts: parts(t)) } else if tries > 0, unit != nil { return wait(job, from, tries - 1, used, parts) } else { lost += 1 }
             if total > 0 { let p = 100 * (total - jobs.count) / total; if says != "\(p) %" { says = "\(p) %" } }
             DispatchQueue.main.asyncAfter(deadline: .now() + .random(in: 0.012...0.040)) { self.next() }     // (at no fixed place in the buffer)
         }
@@ -67,7 +73,7 @@ final class FourfoldTimes: ObservableObject {
         guard let old = before else { return }
         before = nil; jobs = []
         let d = unit?.kernelDiagnostics(), all = FourfoldInstanceList.shared.live.compactMap { $0 as? FourfoldAudioUnit }
-        unit?.editFromOutside { $0 = old }
+        unit?.timeHeard = nil; unit?.editFromOutside { $0 = old }
         lines = ["buffer \(d?.beatRefFrames ?? 0)   instances \(all.count)   pages open \(all.filter { $0.pageShown }.count)" + (lost > 0 ? "   lost \(lost)" : ""), "ms: median, worst"] + table.lines
         says = unit == nil ? "INSTANCE GONE" : "DONE"
         let text = "\(ISO8601DateFormatter().string(from: Date()))\n" + lines.joined(separator: "\n") + "\n\n"; print(text)
@@ -85,7 +91,7 @@ struct FourfoldTimesRows: View {
             ForEach(Array(times.lines.enumerated()), id: \.offset) { _, l in Text(l).font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.value)).lineLimit(1).fixedSize().frame(height: 18).padding(.leading, 10) }
         }
     }
-    /// As tall as it can be: the row, two headings and three lines.
-    static let height: CGFloat = 46 + 5 * 20
+    /// As tall as it can be: the row, two headings, three lines, and where the time of four of them went.
+    static let height: CGFloat = 46 + 9 * 20
 }
 #endif

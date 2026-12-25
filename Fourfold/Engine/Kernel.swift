@@ -831,9 +831,12 @@ final class Kernel {
 
 #if DEBUG
 /// FOURFOLD CONTROLLER (ferry 2026-12-24) §5.2, dev builds only: when the render thread began the first render with each snapshot, and the one that landed the newest scene. Fixed memory, written by the render thread alone, read by TIME.
+/// (`made`, when the main thread had each snapshot ready, is the main thread's own.)
 final class FourfoldRenderTimes {
     private static let slots: UInt64 = 256
     private let generation = UnsafeMutablePointer<UInt64>.allocate(capacity: Int(slots)), time = UnsafeMutablePointer<UInt64>.allocate(capacity: Int(slots))
+    private(set) var made: (snapshot: UInt64, time: UInt64) = (0, 0)
+    func ready(_ g: UInt64) { made = (g, mach_absolute_time()) }
     private var last: UInt64 = 0, now: UInt64 = 0
     private(set) var landedToken: UInt64 = 0, landedTime: UInt64 = 0
     init() { generation.initialize(repeating: 0, count: Int(Self.slots)); time.initialize(repeating: 0, count: Int(Self.slots)) }

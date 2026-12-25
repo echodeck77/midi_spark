@@ -522,8 +522,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
     #if DEBUG
     // §5.2 TIME (`Fourfold/Controller/ControllerTimes.swift`), dev builds only
     var renderTimes: FourfoldRenderTimes { kernel.renderTimes }
-    /// The snapshot an edit made now goes out in.
+    /// The snapshot an edit made now goes out in; and TIME's ear for the moment each is ready.
     var nextSnapshot: UInt64 { snapshotGeneration + 1 }
+    var timeHeard: (() -> Void)?
     /// This instance's page's own ways with an edit, while there is a page; and whether its window is on screen.
     var pageRoads: FourfoldPageRoads?
     var pageShown = false
@@ -1232,6 +1233,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let doc = renderDoc()
         store.publish(SnapshotBuilder.build(from: doc, generation: snapshotGeneration, hues: snapHues(doc), restartBarBeats: restartBarBeats,
                                             sceneToken: sceneCommitted, sceneStartBeat: sceneStart.beat, sceneStartToken: sceneStart.token, sceneChords: sceneStart.chords))
+        #if DEBUG
+        kernel.renderTimes.ready(snapshotGeneration); timeHeard?()
+        #endif
     }
     /// FOR THE NO-PAGE TEST HOST ONLY: its checks run inside ONE main-queue block, where the rebuild queued above never gets its turn — so an edit made there is never heard (only a scene
     /// landing is, which reaches the render thread as a prepared stage). A check that must HEAR a document edit publishes it itself.

@@ -111,6 +111,18 @@ instance's own window, as before. The ferry names the first two; Compact is ther
 flagged: **300 × 700**, stacked, NOW and BAR 35 wide. In windows both low and narrow (under about 710 × 650) neither way has room for 44: there the nearer one is used, side by side at 640 × 480 (NOW and BAR 39 wide), where the ferry's text
 would stack (slots 23 tall).
 
+**The timings** (§5). TIME sends 100 of each edit down the page's own closures and 100 down the Controller's road, mixed, and takes the time from the call to the start of the first render that uses it (`FourfoldRenderTimes`, dev builds only).
+HITS and riff go the way a host's parameter goes until the Controller has controls for them. From the simulator, debug build, the Mac under heavy load, so only the difference between the roads says anything (ms, median and worst):
+
+| | page | Controller |
+|---|---|---|
+| scene on NOW, buffer 512 | 48.6 / 54.0 | 47.8 / 53.8 |
+| HITS, 512 | 51.6 / 120.5 | 15.2 / 90.3 |
+| riff cell, 512 | 49.7 / 114.7 | 13.7 / 70.6 |
+
+A scene waits for its 60 ms by design on both. What is busy for HITS and riff is the main thread (another run, medians): the call 0.7 ms, then until the new snapshot is ready 56 ms from the page and 13 from the Controller, then 5 ms to the
+next buffer. The page draws itself anew before the queue's next turn, and the edit waits for that turn; nothing in the Controller's road does. TIME shows the same three parts. **The iPad's table is owed** (§5.3).
+
 **The dev readout** stands under the instances in either menu: the scenes left it no room in the window, and the window is now the same in every build.
 
 ## Where the ferry and the code differ
