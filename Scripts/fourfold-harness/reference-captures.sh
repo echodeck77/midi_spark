@@ -1,0 +1,23 @@
+#!/bin/bash
+# FOURFOLD MINI ferry (2026-12-25) §9 test 2: pictures of FOURFOLD at 1190 × 726, 814 × 1102 and in COMPACT at 900 × 600, on every tab, with the transport stopped.
+#   SIM="<start of a simulator's name or id>" bash Scripts/fourfold-harness/reference-captures.sh <out-dir> [dark|light]     (default simulator: iPad Pro 11-inch)
+# Run it before a change and after it, on the SAME simulator, then:  python3 Scripts/fourfold-harness/appearance-compare.py <before-dir> <after-dir>
+# NOBUILD=1 takes the pictures of the app already built in build/ref-dd (so the "before" set can be taken while the sources are being edited).
+set -e
+cd "$(dirname "$0")/../.."
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+OUT=$(mkdir -p "$1" && cd "$1" && pwd); MODE=${2:-dark}; A=0; [ "$MODE" = light ] && A=1
+UDID=$(xcrun simctl list devices available | grep -m1 -F "${SIM:-iPad Pro 11-inch}" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+[ -n "$UDID" ] || { echo "no simulator matches '${SIM:-iPad Pro 11-inch}'"; exit 1; }
+WAS=$(xcrun simctl list devices booted | grep -c "$UDID" || true)
+xcrun simctl boot "$UDID" 2>/dev/null || true
+xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1 || true
+xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 > /dev/null 2>&1 || true
+rm -f "$OUT"/*.png
+TEST_RUNNER_FOURFOLD_REF_CAPTURE_DIR="$OUT" TEST_RUNNER_FOURFOLD_REF_CAPTURE_APPEARANCE="$A" \
+xcodebuild $([ -n "$NOBUILD" ] && echo test-without-building || echo test) -project MidiSpark.xcodeproj -scheme FourfoldUITests -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build/ref-dd \
+  -only-testing:FourfoldUITests/FourfoldReferenceCaptureTests CODE_SIGNING_ALLOWED=NO > "$OUT/capture.log" 2>&1 || { grep -E "error:|XCTAssert" "$OUT/capture.log" | head; echo "CAPTURE RUN FAILED (see $OUT/capture.log)"; }
+grep -a "REFCAPTURE" "$OUT/capture.log" | tail -1
+xcrun simctl status_bar "$UDID" clear > /dev/null 2>&1 || true
+[ "$WAS" = "0" ] && xcrun simctl shutdown "$UDID" 2>/dev/null || true
+echo "$(ls "$OUT"/*.png 2>/dev/null | wc -l | tr -d ' ') pictures in $OUT ($MODE)"

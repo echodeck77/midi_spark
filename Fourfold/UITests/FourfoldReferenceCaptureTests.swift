@@ -1,0 +1,66 @@
+//  FourfoldReferenceCaptureTests.swift — FOURFOLD MINI ferry (2026-12-25) §9 test 2: pictures of Fourfold's page at its two reference sizes
+//  (1190 × 726 landscape, 814 × 1102 portrait) and in COMPACT at 900 × 600, on every lane tab, grid and panel tab in MELODIC and DRUM, and on every page
+//  that covers it, with the transport STOPPED so nothing moves. `Scripts/fourfold-harness/reference-captures.sh` runs it and writes the PNGs; run it before
+//  and after a change, and `appearance-compare.py` says whether every picture is the same. It judges nothing itself.
+//  Skipped unless FOURFOLD_REF_CAPTURE_DIR is set (the script sets it), so the ordinary UI-test runs do not pay for it.
+
+import XCTest
+
+final class FourfoldReferenceCaptureTests: XCTestCase {
+    override func setUp() { continueAfterFailure = true }
+    override func tearDown() { XCUIDevice.shared.orientation = .portrait }
+
+    func testReferencePictures() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let dir = env["FOURFOLD_REF_CAPTURE_DIR"], !dir.isEmpty else { throw XCTSkip("FOURFOLD_REF_CAPTURE_DIR not set") }
+        let appearance = env["FOURFOLD_REF_CAPTURE_APPEARANCE"] ?? "0"   // 0 DARK · 1 LIGHT (FourfoldAppearance)
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        var app = XCUIApplication(), missing: [String] = []
+        func shot(_ name: String) {
+            Thread.sleep(forTimeInterval: 0.8)
+            try? app.windows.firstMatch.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
+        }
+        func hit(_ e: XCUIElement) -> Bool {
+            guard e.waitForExistence(timeout: 2), e.isHittable else { return false }
+            e.tap(); Thread.sleep(forTimeInterval: 0.35); return true
+        }
+        /// A lane tab's label is "Riff, …": the prefixed form is tried first, because the bare "Riff" is the grid's own tab.
+        func laneTab(_ name: String, _ tag: String) {
+            let e = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", name + ", ")).firstMatch
+            if hit(e) || hit(app.buttons[name].firstMatch) { shot("\(tag)-tab-\(name.lowercased())") } else { missing.append("\(tag) lane tab \(name)") }
+        }
+        func bare(_ name: String, _ tag: String, _ kind: String) {
+            if hit(app.buttons[name].firstMatch) { shot("\(tag)-\(kind)-\(name.lowercased().replacingOccurrences(of: " ", with: "-"))") } else { missing.append("\(tag) \(kind) \(name)") }
+        }
+        for (ref, size, o, extra) in [("land", "1190x726", UIDeviceOrientation.landscapeLeft, [String]()),
+                                      ("port", "814x1102", .portrait, []),
+                                      ("compact", "900x600", .landscapeLeft, ["-fourfold.compactMode", "always"])] {
+            XCUIDevice.shared.orientation = o
+            func launch() {
+                app = XCUIApplication()
+                app.launchArguments = ["--fresh", "--window-size=\(size)", "-fourfold.appearance", appearance] + extra
+                app.launch(); _ = app.buttons["Presets"].waitForExistence(timeout: 15); Thread.sleep(forTimeInterval: 1.5)
+            }
+            for mode in ["Melodic", "Drum"] {
+                launch(); let tag = "\(ref)-\(mode.lowercased())"
+                if mode == "Drum" { if !hit(app.buttons["Drum"].firstMatch) { missing.append("\(tag) mode") } }
+                shot("\(tag)-opening")
+                for t in ["Pool", "Euclid", "Riff", "Stack", "Kit", "Velocity", "Gate", "Ratch", "Resets", "Fill", "Alt"] {
+                    let drum = mode == "Drum"
+                    if drum ? ["Riff", "Stack", "Alt"].contains(t) : ["Kit", "Ratch"].contains(t) { continue }   // the tabs that mode's strip has (LaneViewStrip)
+                    laneTab(t, tag)
+                }
+                for g in (mode == "Drum" ? ["Kit", "Velocity and gate"] : ["Riff", "Stack", "Velocity and gate"]) { bare(g, tag, "grid") }
+                for p in ["Out", "Ratch", "CC", "Scenes"] where !(ref == "compact" && p == "Scenes") && !(mode == "Drum" && p == "Ratch") { bare(p, tag, "panel") }
+                app.terminate()
+            }
+            launch(); if hit(app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Harmony")).firstMatch) || hit(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Harmony")).firstMatch) { shot("\(ref)-harmony") } else { missing.append("\(ref) harmony") }
+            app.terminate()
+            launch(); if hit(app.buttons["Presets"].firstMatch) { shot("\(ref)-load") } else { missing.append("\(ref) load") }
+            app.terminate()
+            launch(); if hit(app.buttons["Settings"].firstMatch) { shot("\(ref)-settings") } else { missing.append("\(ref) settings") }
+            app.terminate()
+        }
+        print("REFCAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | "))")
+    }
+}
