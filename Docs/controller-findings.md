@@ -136,4 +136,4 @@ next buffer. The page draws itself anew before the queue's next turn, and the ed
 
 ## Conflicts
 
-`fix/load-silent-lane` (being built) changes AU, ROOT and `project.yml` near the same places. `feature/drum-ratch-lanes` and `fix/out-grid-review` don't. The bottom-right tabs and the note feed are not touched here.
+`fix/load-silent-lane` (finished 25 December, waits for Paul) changes AU, ROOT and the harness in the same places, a few lines each: what to keep is in `Docs/pending-tasks.md`. `feature/drum-ratch-lanes` and `fix/out-grid-review` don't. The bottom-right tabs and the note feed are not touched here.
