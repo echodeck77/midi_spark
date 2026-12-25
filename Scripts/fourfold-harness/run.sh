@@ -6,6 +6,7 @@
 #                                                 #   CONFIG=Release sh Scripts/fourfold-harness/run.sh --alloc     (Debug is the default; Release is what ships, and Debug allocates more — run both)
 #   sh Scripts/fourfold-harness/run.sh --seq      # SEQ ferry 1: the scene sequence on the real audio unit with no page (PASS / FAIL lines). SEQ is in no build since 2026-12-24 (OUT GRID §6.4): this run alone compiles it back in
 #   sh Scripts/fourfold-harness/run.sh --restore  # SOUND FOLLOWS THE DOCUMENT: a host session restore, host presets, a reset, host parameter writes, both solo words and a locked lane on the real audio unit with NO page (PASS / FAIL lines)
+#   sh Scripts/fourfold-harness/run.sh --page     # LOADED LANES PLAY: a loaded session with its window never opened, open, closed or opened mid-run sends the same (PASS / FAIL lines); --docs=N for more random sessions, --from=joins|locks|scenes to begin with a later part
 #   sh Scripts/fourfold-harness/run.sh --golden   # the sound oracle: default doc + every factory preset, 32 bars each, a hash of every MIDI byte (diff against golden.txt after an engine change)
 #   sh Scripts/fourfold-harness/run.sh --golden --octaves-keep   # the same with MIDI IN OCTAVES forced to KEEP (the pre-2026-11-01 sound): diff against golden-keep.txt — the proof that KEEP is byte-for-byte what the engine always did
 # The harness compiles Fourfold/Engine + Fourfold/UI + Fourfold/Shared — the same folders the real targets do. Output: build/fourfold-harness/ (gitignored).
@@ -15,8 +16,8 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 CONFIG=${CONFIG:-Debug}
 OUT="$PWD/build/fourfold-harness"; mkdir -p "$OUT"
 rm -f "$OUT/golden.txt" "$OUT/console.log" "$OUT/alloc.txt"   # never diff a stale result against the baseline
-SIM=${SIM:-iPad Pro 11-inch}   # SIM="iPad Air 11-inch" … picks another simulator (one another session is not using), as in soak.sh
-UDID=$(xcrun simctl list devices available | grep -m1 "$SIM" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+SIM=${SIM:-iPad Pro 11-inch}   # SIM="iPad Air 11-inch" … picks another simulator (one another session is not using), as in soak.sh; UDID=… one by its id
+UDID=${UDID:-$(xcrun simctl list devices available | grep -m1 "$SIM" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')}
 [ -n "$UDID" ] || { echo "no '$SIM' simulator found"; exit 1; }
 SEQ=""; [ "$1" = "--seq" ] && SEQ=" FOURFOLD_SEQ"
 python3 - "$PWD" "$OUT" "$SEQ" <<'PY'
@@ -44,6 +45,8 @@ targets:
       - path: {root}/Fourfold/UI
       - path: {root}/Fourfold/Shared
       - path: {root}/Scripts/fourfold-harness/Harness
+      - path: {root}/Fourfold/AU/FourfoldViewController.swift   # --page: the extension's own view controller makes the audio unit and its page
+      - path: {root}/Fourfold/Tests/SessionLoadSupport.swift    # --page: the emulated host, the reference engine and the random sessions of the session-load tests
     dependencies:
       - package: Atomics
         product: Atomics
@@ -99,6 +102,13 @@ if [ "$1" = "--seq" ]; then
   grep -a "Fatal error" "$OUT/console.log" || true
   grep -a "^SEQ" "$OUT/console.log" | tee "$OUT/seq.txt"
   grep -aq "^SEQ CHECKS: PASS" "$OUT/seq.txt" && exit 0 || { echo "SEQ CHECKS: FAIL (or did not finish)"; exit 1; }
+fi
+if [ "$1" = "--page" ]; then
+  # LOADED LANES PLAY (2026-12-24): the real page round the real audio unit, its window open, closed or never made (Harness/PageChecks.swift)
+  for i in $(seq 1 900); do grep -aqE "^PAGE CHECKS|Fatal error" "$OUT/console.log" && break; sleep 1; done
+  grep -a "Fatal error" "$OUT/console.log" || true
+  grep -a "^PAGE" "$OUT/console.log" | tee "$OUT/page.txt"
+  grep -aq "^PAGE CHECKS: PASS" "$OUT/page.txt" && exit 0 || { echo "PAGE CHECKS: FAIL (or did not finish)"; exit 1; }
 fi
 if [ "$1" = "--restore" ]; then
   # SOUND FOLLOWS THE DOCUMENT (2026-12-19): what the REAL audio unit sounds when the document arrives with no page to compose it (Harness/RestoreChecks.swift)

@@ -950,7 +950,7 @@ struct FourfoldRootView: View {
     func refreshFromDocument() {
         guard let au else { return }
         if m.scenePageLoaded { applyLandedScene() } else { _ = au.takeSceneLog() }   // (a page made anew has no history for an old landing to belong to)   // SCENES: a landing made with the window closed is written down while the page still holds what was there before it (its undo step)
-        m.scenePageLoaded = true
+        m.scenePageLoaded = true; m.documentSeen = au.documentsReplaced
         busChannels = au.uiBusChannels()
         adoptOffPageLockRevs()
         euclideousLocks = au.uiEuclideousLocks()
@@ -995,7 +995,6 @@ struct FourfoldRootView: View {
         euclideousOutputMutes = au.uiEuclideousOutputMutes()   // MUTE TAB (2026-11-02)
         euclideousGridChance = au.uiEuclideousGridChance()     // GRID CHANCE (2026-11-22)
         euclideousRiffsSeq = au.uiEuclideousRiffsSeq()
-        m.documentSeen = au.documentsReplaced
         meters.out.tookUp(document: au.documentsReplaced)      // OUT GRID: a session the host loaded while the page was away is another document too
     }
 
@@ -1265,7 +1264,7 @@ struct FourfoldRootView: View {
     /// after a snap lands on L, not on the stale deviated line) and when the page opens.
     func applyLandedLockSnaps(ring: Bool = true) {
         applyLandedScene()   // SCENES: the same duty for a landed scene, at the same places (the head of every edit funnel, the poll, the page opening)
-        guard let au else { return }
+        guard let au, holdsTheDocument() else { return }
         let seq = au.pollEuclideousLockSnapSeq()
         guard seq != euclideousLockAppliedSeq else { return }
         var lines = euclideousLines
@@ -1284,9 +1283,16 @@ struct FourfoldRootView: View {
             publish()
         }
     }
+    /// LOADED LANES PLAY (2026-12-24): a host has loaded another session since the page last read the document (it looks four times a second), so what the page holds is the OLD session's: a snap of its lanes written down now would put them into
+    /// the new one. So the page reads the new document first. False when it can't: it is away, and writes nothing.
+    private func holdsTheDocument() -> Bool {
+        guard let au else { return false }
+        if m.documentSeen != au.documentsReplaced { slowPoll() }
+        return m.documentSeen == au.documentsReplaced
+    }
     /// 6.5: the page is not running — there are no lines to wait for, so a deviated lane nobody is touching goes back to L at once.
     func applyLockStoppedRule() {
-        guard !d.effectivePlaying, euclideousLocks.contains(where: { $0.isLocked }) else { return }
+        guard holdsTheDocument(), !d.effectivePlaying, euclideousLocks.contains(where: { $0.isLocked }) else { return }
         var lines = euclideousLines
         var changed = false
         for lane in 0..<4 where lane < lines.count {
@@ -1378,7 +1384,7 @@ struct FourfoldRootView: View {
         guard let au, !m.sceneCommitting else { return }
         let log = au.takeSceneLog()
         guard !log.isEmpty else { return }
-        guard m.scenePageLoaded else { return }                    // the page has never read the document: it has no history to keep right, and loads everything when it opens
+        guard m.scenePageLoaded, m.documentSeen == au.documentsReplaced else { return }   // the page has never read the document (or not this one: a host loaded it behind a closed window): it has no history to keep right, and loads everything when it opens
         m.sceneCommitting = true; defer { m.sceneCommitting = false }
         var cur = euclideousSnapshot()
         for e in log {
@@ -1756,6 +1762,7 @@ struct FourfoldRootView: View {
         applyLandedScene()   // before the resync below reads a document a landing has changed
         if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: UnreadableStateNotice.title, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once
         var euclideousResynced = false
+        m.documentSeen = au.documentsReplaced
         adoptOffPageLockRevs()
         let elk = au.uiEuclideousLocks(); if elk != euclideousLocks { setEuclideousLocks(elk, persist: false); euclideousResynced = true }   // LANE LOCK: a preset load / session restore replaces the locks
         let elv = au.uiEuclideousLines(); if elv != euclideousLines { setEuclideousLines(elv); euclideousResynced = true }
@@ -1798,7 +1805,6 @@ struct FourfoldRootView: View {
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
-        m.documentSeen = au.documentsReplaced
         meters.out.tookUp(document: au.documentsReplaced)   // OUT GRID: another document blanks its labels; a host parameter, which also lands here, doesn't
         if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics().withPageTempo()   // the engine reports no tempo until it has run
