@@ -100,7 +100,7 @@ Two WHOLE pages on one unit would fight (one-reader queues, live words written b
 
 **From the page to the audio unit** (§11.5): the three settings' writers (`sceneSetSwitch`, `sceneSetPlayheads`, `sceneSetRevert`), so that both windows use one; "a finger is down", counted per window and gone
 with its window; "paused", readable. Not moved, on Paul's word of 25 December: capture and the undo history. So the Controller cannot capture (a long press there does nothing, and does not load either), and a scene it loads in an
-instance whose window has never been opened leaves no undo step there. With that window open, or opened once since the session was loaded, the step is there.
+instance whose window has never been opened leaves no undo step there. With that window open, or opened once since the session was loaded, the step is there. (AUM's guide says that it shows each plug-in's window once, hidden, as it loads a session. So in AUM the step should be there with the window never touched; to be seen on the iPad.)
 
 **What a side is.** The view of Fourfold's own tab, told by the instance and reading it as it draws. Nothing of a scene is kept twice. Cost of one look: 0.3 ms in a debug build on the Mac, 0.04 in a Release one.
 

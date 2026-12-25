@@ -1512,10 +1512,10 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - If the page is ever squashed again, the iPad's console (Xcode or Console.app, any build) has a line starting `FOURFOLD page size MISMATCH` with both sizes and the insets: send it.
 
 ### FOURFOLD CONTROLLER (2026-12-24; branch `feature/controller`, not on main; dev build)
-Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successful"; build `449a7fcf`). AUM calls an instance by its place: "m1:1", "m5:1". Still to be seen on the iPad:
+Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successful"; build `449a7fcf`). The whole of it is on EchoPad since 25 December, 06:41 (build `1e949352`). AUM calls an instance by its place: "m1:1", "m5:1". Still to be seen on the iPad:
 - The selectors in AUM: both sides find the same two again after AUM was force-quit and the session opened.
 - The two grids: a tap on the Controller loads the scene in that instance, with its window open and with it closed; what either window changes shows in the other at once.
-- A scene loaded from the Controller comes back with the instance's own undo button (its window open, or opened once since the session was loaded).
+- A scene loaded from the Controller comes back with the instance's own undo button: its window open, and also with a session just loaded and its window not touched yet (AUM shows it once, hidden, as it loads).
 - A finger resting on a side's grid holds that instance's REVERT off; lifted, it comes on the next bar line. Closing the Controller's window with a finger on it leaves nothing held.
 - Light mode: the two selectors read as controls. The settings row takes a finger 7 pt above and below what is drawn.
 - TIME, the table of `Docs/pending-tasks.md` (step 5): through the Controller no more than 2 ms slower at the median and 8 ms at the worst.
