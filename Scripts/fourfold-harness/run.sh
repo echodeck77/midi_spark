@@ -10,6 +10,7 @@
 #   sh Scripts/fourfold-harness/run.sh --instances # FOURFOLD CONTROLLER: which instances are on the list, their saved IDs, old sessions opened and saved again, and the Controller's silent unit (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --grids    # FOURFOLD CONTROLLER §4: scenes worked from the Controller against the same touches on the instance's own tab: documents and every MIDI byte (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --golden   # the sound oracle: default doc + every factory preset, 32 bars each, a hash of every MIDI byte (diff against golden.txt after an engine change)
+#   sh Scripts/fourfold-harness/run.sh --golden --frames 64   # the same documents asked for in buffers of 64 (256, 1024 …): no baseline is kept, compare with another commit's run at the same size
 #   sh Scripts/fourfold-harness/run.sh --golden --octaves-keep   # the same with MIDI IN OCTAVES forced to KEEP (the pre-2026-11-01 sound): diff against golden-keep.txt — the proof that KEEP is byte-for-byte what the engine always did
 # The harness compiles Fourfold/Engine + Fourfold/UI + Fourfold/Shared + Fourfold/Controller — the folders the extension does, but for its view controller. Output: build/fourfold-harness/ (gitignored).
 set -e
