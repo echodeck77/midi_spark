@@ -40,6 +40,8 @@ tests, docs or refactors.
 - Fixed: in sessions with ABS or REL gates, which is every new one, the lane strip and the grids could show a note for seconds after it had ended. (device check owed)
 - Fixed: on the KIT tab, a ‹ or › still held while the tab changed ran on to the end of the set, and the lane's ‹ › didn't answer afterwards. And after iPadOS had taken a finger off PICK, OF, OFFSET, DELAY or the pattern, the next drag jumped back to the old value.
 - Fixed: HOLD could bring back a note let go long before, if the song had been moved back in between.
+- Fixed: with KEEP PLAYING on and the host not yet started, a chord kept by HOLD or LATCH plays on after your fingers lift. It went silent after half a second, though the page still showed it. (device check owed)
+- Fixed: at some tempos a step could sound twice at once, with the step before it again beside it. Sessions at those tempos lose the extra notes; nothing else about them changes. (device check owed)
 - The built-in guide (?) covers what 1.1 added: a chapter on SCENES and REVERT, ABS | REL gate lengths, OFF, the second fill and TOUCH MARKS, with new pictures. Lines that were wrong are put right: mutes and ratchets have patterns of their own, the factory presets include drum sessions, and a drum fill's four drums come from the lane's kit (the guide said toms). (1.1.0 ships with the old guide: Paul 2026-12-23.)
 
 ## 1.1.0 (18) — 2026-12-23, cut from `release/1.1.0-18` (build 17's code and the HOLD fix; the REEL LOOPS work that was on main by then is not in it); uploaded 2026-12-23

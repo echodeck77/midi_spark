@@ -1513,3 +1513,5 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - In AUM, with Fourfold's window open, raise AUM's keyboard (rename the session): the page keeps its size under the keyboard.
 - In Fourfold, open the presets and type a name, in landscape and portrait, in AUM and in the app: the name field stays above the keyboard and the page behind does not move.
 - If the page is ever squashed again, the iPad's console (Xcode or Console.app, any build) has a line starting `FOURFOLD page size MISMATCH` with both sizes and the insets: send it.
+- AUM not started since Fourfold was loaded, KEEP PLAYING on, HOLD on: play a chord and lift. It goes on playing until HOLD is switched off, or the next chord. The same with LATCH.
+- 100 BPM, a busy session, AUM's buffer at 256 and at 64: no step sounds doubled or louder than its neighbours.

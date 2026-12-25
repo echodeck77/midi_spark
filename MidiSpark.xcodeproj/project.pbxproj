@@ -324,6 +324,7 @@
 		692A1708CCCE988100850092 /* PulseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1FE1781AE0C4878A7935FE /* PulseTests.swift */; };
 		6999C2B52797AA1E94DE4BD8 /* DrumKitTabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF8AB64A2E1394AD2C5AC63E /* DrumKitTabTests.swift */; };
 		6A17D4234BFF5B8D175F6401 /* CCRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC16C1FCF618F1F29BFE95E2 /* CCRows.swift */; };
+		6A1F5727BBD5EC526B995583 /* StepAtBufferEdgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B790E9D9D18E30D8964A0612 /* StepAtBufferEdgeTests.swift */; };
 		6A375C221E5AD79912A93116 /* CardBackViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F426003B0AC179AD87C598 /* CardBackViews.swift */; };
 		6A80FF3C35E374A0CDF78CB1 /* LaneStripPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 978929AD94B53C409F7F63AA /* LaneStripPainter.swift */; };
 		6B0CAF0847316B78FC791973 /* OutputMuteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8F6B53AC233F6A8E597DA12 /* OutputMuteTests.swift */; };
@@ -1217,6 +1218,7 @@
 		B505AD7C314653CD2DB395CD /* FourfoldViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldViewController.swift; sourceTree = "<group>"; };
 		B54289CBCF22127DC50FB520 /* KitCardV2Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitCardV2Tests.swift; sourceTree = "<group>"; };
 		B685D12DF249234FFBB1055E /* Derivations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Derivations.swift; sourceTree = "<group>"; };
+		B790E9D9D18E30D8964A0612 /* StepAtBufferEdgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepAtBufferEdgeTests.swift; sourceTree = "<group>"; };
 		B832C1458B9FD53713167031 /* KitTrimTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitTrimTests.swift; sourceTree = "<group>"; };
 		B9188F7A070458EDDCB34B2C /* FillStepFlashTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillStepFlashTests.swift; sourceTree = "<group>"; };
 		B94A31D253520EA87F4B4A91 /* LaneStripTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneStripTests.swift; sourceTree = "<group>"; };
@@ -1711,6 +1713,7 @@
 				89E227C46A23C7B9BF9E36CE /* StackGridLiveTests.swift */,
 				FF7A8325F865AF22AAF72663 /* StackGridTests.swift */,
 				8462CE1B718FDEDFE558CB2F /* StackRiffArrowTests.swift */,
+				B790E9D9D18E30D8964A0612 /* StepAtBufferEdgeTests.swift */,
 				628B106AEBA7E124F318B89C /* StripOutputTests.swift */,
 				0F99D3AD8D53A00781D79639 /* StylePassTests.swift */,
 				AACBF8AB7F0AEC84050F092D /* TapeStoreTests.swift */,
@@ -2874,6 +2877,7 @@
 				8C2C89B835B3507C4ABAF06B /* StackGridLiveTests.swift in Sources */,
 				0045AB2F6FFEDC732215D060 /* StackGridTests.swift in Sources */,
 				956845B75C39C6295F60130B /* StackRiffArrowTests.swift in Sources */,
+				6A1F5727BBD5EC526B995583 /* StepAtBufferEdgeTests.swift in Sources */,
 				09A5ADF118DD20ACD5627FA3 /* StripOutputTests.swift in Sources */,
 				307012B569FAF812C16FFA20 /* StylePassTests.swift in Sources */,
 				357DC14C83401AC839525963 /* StyleTokens.swift in Sources */,

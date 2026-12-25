@@ -15384,3 +15384,24 @@ Each finding was checked against the code before anything was changed. No crash,
 - With the fixes taken out again, the KIT ‹ › test and the scene test fail for the right reason (the note ran on to the lift; two other outputs' mutes were lost). The KIT drag test has not been seen to fail on the old code: that run broke off for another reason.
 
 **Not proven.** Anything in AUM: two new lines in the device-debt list.
+
+## 2026-12-25 — TWO OLD FAULTS THAT WAIT FOR PAUL: a step struck twice on a buffer's edge; HOLD and LATCH before the host starts (branch `fix/step-at-buffer-edge`, pushed, **not merged: Paul decides, because saved sessions change**)
+
+Both found by the third reviewer (the entry before this one). Both are in 1.1.0 (18) and in the public 0.3.0.
+
+**A step struck twice** (`Router.iterateTicks`). Each window walks the steps from the one at or before its start to the one at or before its end, and remembers only the last one struck. A step exactly on the line between two buffers goes out at the end of the first. Where the second one's start is worked out a rounding short of that
+line, `floor` looks back a whole step: that one is not the last one struck, so it goes out again, and then the one on the line does too, both on the line. In the starting session at 100 BPM, buffer 256: the notes of beats 33.5 and 33.75 once more on beat 34, where nothing is due.
+- The cure: a last step no more than 1e-3 beats ahead of the window's start is that rounding, and nothing is struck again. Further ahead, the host has gone back, and its steps play again as they did.
+- What it changes, 64 sessions (the starting one and the 63 presets), 48 beats behind the app's own clock at 75, 99, 100, 105, 120, 125 and 137.3 BPM, buffers 64, 256 and 1024: a session without extra notes sends the same stream to the byte. Where there were some they go, and a few note-offs beside them move by a sample. Buffer 64: 777 extra
+  notes at 100 BPM in 63 sessions, 135 at 125, 76 at 99; buffer 256: 160 at 100, 132 at 125; buffer 1024: three, in EUCLID RATES at 75.
+- At which tempos AUM shows it is not known: its beat is its own sum.
+- Tried and left: a window whose end is not in it, as the FILL path has it. It also cures a host loop that ends on a buffer's edge (pending tasks), but moves notes by a sample in nearly every session at common tempos.
+
+**HOLD and LATCH before the host starts** (`Kernel`, `effHeld`). With KEEP PLAYING, Fourfold runs its own clock while a key is down and the host has not started. The chord that HOLD or LATCH keeps did not count as a key: half a second after the lift the clock stopped and the chord went silent, though the page still showed it. The comment beside the
+line says it should play on; when HOLD moved into the Router, the kernel lost sight of what it keeps. `Router.euclideousHoldKept` tells it. It only carries the clock on: with nothing under the fingers it starts nothing, and a host that has played and stopped still ends everything.
+
+**Proven,** on this branch: the full unit suite, 3,811 passed, 0 failed, 5 skipped (the same five), with the as-saved pins untouched; golden (139 lines) and its 132 event lists identical; `--alloc` on Release, 112 documents, 0 allocations; the Release app builds for iPad.
+- `StepAtBufferEdgeTests`, new: three note values, 16 tempos, five buffers and three ways for a host to work out its beat, every step once and at its time (44 of the 720 are wrong without the cure); a host loop still plays its steps again.
+- `HoldReleaseTests`, two more: what HOLD or LATCH keeps plays on until the switch goes off (it fails without the cure); a host that stops still ends it.
+
+**Not proven.** AUM: two lines in the device-debt list.
