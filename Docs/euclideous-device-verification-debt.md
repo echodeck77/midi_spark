@@ -1512,7 +1512,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - If the page is ever squashed again, the iPad's console (Xcode or Console.app, any build) has a line starting `FOURFOLD page size MISMATCH` with both sizes and the insets: send it.
 
 ### FOURFOLD CONTROLLER (2026-12-24; branch `feature/controller`, not on main; dev build)
-Step 2's check, in AUM (ferry §6). Nothing after step 2 is built before it has passed:
+Step 2's check, in AUM (ferry §6). Step 4 waits for it:
 - Fourfold Controller is in AUM's MIDI plug-in list. Fourfold is still there and opens its saved sessions.
 - Two Fourfolds and a Controller loaded: PROCESS reads the same in all three (the Controller's window; in Fourfold, settings, CLOCK, CONTROLLER) and INSTANCES reads 2.
 - A third makes it 3; taking it away makes it 2 (within a second or two).

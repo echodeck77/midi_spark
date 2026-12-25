@@ -25,6 +25,10 @@ extension Host {
         // the sessions saved by earlier builds that the project keeps for its as-saved pins
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let old = ["as-saved", "as-saved-out"].flatMap { d in ((try? FileManager.default.contentsOfDirectory(at: folder.appendingPathComponent(d), includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" && (try? JSONDecoder().decode(PluginState.self, from: Data(contentsOf: $0))) != nil }.sorted { $0.path < $1.path } }      // (one of them is a scene, not a session)
+        func controller() -> FourfoldControllerAudioUnit { try! FourfoldControllerAudioUnit(componentDescription: AudioComponentDescription(componentType: kAudioUnitType_MIDIProcessor, componentSubType: FourfoldControllerAudioUnit.subType, componentManufacturer: 0x50427274, componentFlags: 0, componentFlagsMask: 0)) }
+        func sides(_ c: FourfoldControllerAudioUnit?) -> [String?] { [c?.state.connected(.left)?.id, c?.state.connected(.right)?.id] }
+        func kept(_ s: [String: Any]?) -> [String: String]? { s?["com.paulbarrett.fourfold.controller"] as? [String: String] }
+        var controllers: [String: FourfoldControllerAudioUnit] = [:], choice: [String: Any]?, melody: [String: Any]?, drums: [String: Any]?
         var units: [String: FourfoldAudioUnit] = [:], saved: [String: Any]?, told = 0, first: String?, plainOut: [[String: Any]?] = []
         let hostPreset = AUAudioUnitPreset(); hostPreset.number = 3; hostPreset.name = "x"
         let steps: [() -> Void] = [
@@ -79,7 +83,7 @@ extension Host {
                   if session(now) != nil, session(now) == session(was), rest(now).isEqual(rest(was)), let i = id(now) { same += 1; ids.insert(i) } else { fputs("INSTANCES      \(f.lastPathComponent) differs\n", stderr) } } }
               check(old.count > 100 && same == old.count && ids.count == old.count, "\(same) of \(old.count) sessions from earlier builds, opened and saved again: the ID is new, and nothing else is") },
             // ── the Controller's unit: silent, empty, and never on the list
-            { let c = try! FourfoldControllerAudioUnit(componentDescription: AudioComponentDescription(componentType: kAudioUnitType_MIDIProcessor, componentSubType: FourfoldControllerAudioUnit.subType, componentManufacturer: 0x50427274, componentFlags: 0, componentFlagsMask: 0))
+            { let c = controller()
               var sent = 0; c.midiOutputEventBlock = { _, _, _, _ in sent += 1; return noErr }; c.maximumFramesToRender = 4096; prepare(c)
               check(c.midiOutputNames == ["CONTROL"] && (c.parameterTree?.allParameters.isEmpty ?? true) && (c.factoryPresets?.isEmpty ?? true) && !c.supportsUserPresets, "the Controller: one MIDI output, CONTROL; no parameters, no presets")
               check(c.fullState?[doc] == nil && c.fullState?[key] == nil, "…it saves nothing of a Fourfold's")
@@ -92,6 +96,25 @@ extension Host {
                   for ch in 0..<2 where b.floatChannelData![ch][Int(b.frameLength) - 1] != 0 { loud = true } }
               check(watch && AllocWatch.counts == (0, 0) && bad == 0, "…20,000 buffers of 64 to 4096: \(AllocWatch.counts.allocs) allocations, \(AllocWatch.counts.frees) frees (the first 8: \(first.0), \(first.1))"); AllocWatch.report(prefix: "INSTANCES      after them "); check(!loud && sent == 0, "…silence, and not one message")
               check(list.count == 0, "…and it is on no list") },
+            // ── §3 which two it shows, with no window
+            { controllers["a"] = controller(); units["drums"] = unit(); units["drums"]!.editDocument { $0.euclideousLines = euclideousSetSessionMode($0.euclideousLinesResolved, drum: true) }; units["melody"] = unit(); units["other"] = unit()
+              prepare(units["melody"]!); prepare(units["drums"]!); prepare(units["other"]!) },
+            { melody = units["melody"]!.fullState; drums = units["drums"]!.fullState; let want = [id(melody), id(drums)]
+              check(sides(controllers["a"]) == want, "a Controller that was there first fills itself: the first MELODIC left, the first DRUM right"); choice = controllers["a"]!.fullState
+              check(kept(choice) == ["left": id(melody)!, "right": id(drums)!], "…and its host saves the two IDs: \(kept(choice) ?? [:])")
+              controllers["b"] = controller(); let s = choice; DispatchQueue.global().async { controllers["b"]!.fullState = s; let at = kept(controllers["b"]!.fullState); DispatchQueue.main.async { check(at == kept(s), "asked for again at once, on the host's own thread, it is what was given") } } },
+            { check(sides(controllers["b"]) == [id(melody), id(drums)], "a second Controller given the same session shows the same two"); controllers["b"]!.state.choose(id(drums)!, .left)
+              check(sides(controllers["b"]) == [id(drums), id(melody)] && sides(controllers["a"]) == [id(melody), id(drums)] && kept(controllers["b"]!.fullState) == ["left": id(drums)!, "right": id(melody)!], "choosing the other side's swaps, in that Controller only, and is saved")
+              check(session(units["melody"]!.fullState) == session(melody) && session(units["drums"]!.fullState) == session(drums), "choosing changes nothing in either instance")
+              // everything closed; the session opened again: the Controller first, a stranger, then the two, the wrong way round
+              autoreleasepool { controllers = [:]; units = units.filter { $0.key == "app" } } },
+            { check(list.count == 0, "all let go"); controllers["a"] = controller(); controllers["a"]!.fullState = choice; units["other"] = unit(); prepare(units["other"]!) },
+            { check(sides(controllers["a"]) == [nil, nil] && kept(controllers["a"]!.fullState) == kept(choice), "opened again, it waits for its two and takes no other"); units["drums"] = unit(); prepare(units["drums"]!); units["drums"]!.fullState = drums },
+            { check(sides(controllers["a"]) == [nil, id(drums)], "the first of them comes: that side connects"); units["melody"] = unit(); units["melody"]!.fullState = melody; prepare(units["melody"]!) },
+            { check(sides(controllers["a"]) == [id(melody), id(drums)], "…and the other"); autoreleasepool { units["melody"] = nil } },
+            { check(sides(controllers["a"]) == [nil, id(drums)] && kept(controllers["a"]!.fullState) == kept(choice), "one is taken away: a dash, and its ID is kept"); units["melody"] = unit(); units["melody"]!.fullState = melody; prepare(units["melody"]!) },
+            { check(sides(controllers["a"]) == [id(melody), id(drums)], "…and it is there again when that comes back"); weak var gone = controllers["a"]; autoreleasepool { controllers = [:] }; check(gone == nil && list.count == 3, "a Controller taken away is let go, and changes nothing in them")
+              check(session(units["melody"]!.fullState) == opened(melody) && session(units["drums"]!.fullState) == opened(drums), "…nor did anything it did") },
         ]
         func run(_ i: Int) {
             if i == steps.count { fputs("INSTANCE CHECKS: \(fails == 0 ? "PASS" : "FAIL (\(fails))") — \(checks) checks\n", stderr); exit(fails == 0 ? 0 : 1) }

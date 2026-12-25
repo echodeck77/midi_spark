@@ -8,7 +8,8 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 
 ## ★ FOURFOLD CONTROLLER (2026-12-24; branch `feature/controller`, pushed, **not merged and not shipped**; ferry `Docs/ferry-controller.md`; findings `Docs/controller-findings.md`; log of the same day)
 - [x] Steps 1 and 2: the findings; the second plug-in, the list of instances, the dev readout.
-- [ ] **STOP: Paul's check in AUM** (the device-debt list). Nothing further is built before he says it passed.
+- [ ] **Paul's check in AUM** (the device-debt list), on the build of `449a7fcf` installed on EchoPad on 25 December. The ferry stops the work here; Paul asked for the build and to go on, so step 3 was built meanwhile. If AUM refuses the second plug-in, the selectors serve the fallback too.
+- [x] Step 3: the two selectors, names, swap, both choices saved with the Controller and waited for.
 - [ ] CONFIRM (Paul): the subtype `Frfc`. It can never change once a build with it is released.
 - [ ] DECIDE (Paul), before step 4: SCENES punch, lane chips and lane loads, which the ferry builds on, exist in no branch (`Docs/ferry-scenes-punch-plan.md`). The Controller's grids with SCENES as it is, or punch first?
 - [ ] Before step 4 (ask again, it is large): capture and the undo history live in Fourfold's page and must move into the audio unit, or they do nothing with the window closed. 3 to 4 hours.
