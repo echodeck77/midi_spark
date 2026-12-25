@@ -1,0 +1,101 @@
+# FOURFOLD MINI MELODIC SEQUENCER 1 — step 1 findings (2026-12-25)
+
+Branch `feature/mini-melodic`, cut from `origin/main` afccae95 (OUT GRID is on main: `c06ea1ab`, then `4efec651`). Ferry text and Paul's answers: `Docs/ferry-mini-melodic.md`.
+"Page" is `Fourfold/UI/EuclideousPage.swift`, "D" is `Fourfold/Engine/Derivations.swift`, "AU" is `Fourfold/Engine/FourfoldAudioUnit.swift`; other files without a folder are in `Fourfold/Engine/`. Line numbers are those of afccae95.
+Sizes marked *sums* were worked out from the layout functions by hand; the numbers the tests found replace them (last section).
+
+## (a) Fourfold's targets
+- `project.yml`: the shared template `FourfoldEngine` :20-60 (sources `Fourfold/Engine`, `Fourfold/UI`, `Fourfold/Shared`, the guide folder; flag `FOURFOLD` :35; device family 2 :41; version 1.1.0 (18) :44-45; Debug at `-O` :53), the app `Fourfold` :111-201, the extension `FourfoldAU` :202-217, the tests :254-374, the schemes :376-425.
+- App: `com.paulbarrett.Fourfold`, iPad only, iOS 15.0, all four orientations, home-screen name "Fourfold", file sharing and open-in-place on, background audio. Extension: `com.paulbarrett.Fourfold.AU`. Team `U9LCUSTWSQ`.
+- Audio unit (`Fourfold/AU/Info.plist`, hand-maintained): type `aumi`, subtype `Frfd`, manufacturer `PBrt`, name "Paul Barrett: Fourfold Euclidean Sequencer", version 65536. `Frfc` is taken by "Paul Barrett: Fourfold Controller" on `origin/feature/controller` (not on main).
+- The app makes its own audio unit from `FourfoldAudioUnit.componentDescription` (AU:1196, subtype hard-coded) at `Fourfold/App/FourfoldEngine.swift`:110. The app's five virtual MIDI sources and one destination are named "Fourfold …" with fixed unique ids from `FRFD` (`Fourfold/App/FourfoldMIDI.swift`:10-11, :34).
+- 8x8 State (`MidiSpark`, `MidiSparkAU`; `App/`, `AUExtension/`) shares no source file with Fourfold, only the Atomics package.
+
+## (b) The page layout
+- One size decides everything: `fourfoldPageSizing(view:bottomInset:compactMode:)` (`Fourfold/UI/FourfoldPageSizing.swift`:35) gives the size class and the scale. Classes FULL and COMPACT (D:5934, :5949); Compact is a dev-only setting, off in release (page:1792-1800).
+- Frames: `euclideousPageLayout` D:5822 (and :5858), floors `euclideousPageFloors` D:5767, scale-to-fit `euclideousScaleToFit` D:5908 with the references 1190 × 726, 814 × 1102 and 730 × 594 (D:5887), Compact `euclideousCompactLayout` D:5999, its strip `euclideousCompactStripParts` D:6032.
+- Readers of the frames: page:2004 (sizing), :2041 (which body), :2160 (settings), :2227 (`pageGeometry`), :2243 (`pageBody`), :2351 (`compactBody`), :2523 (Compact's overlays), :8397 (RANKS), :8458 (FILL POOL), :8912 (ORDER / VOICES / SPREAD); `Fourfold/Shared/FourfoldRootView.swift`:165-230 (measures the view) and :1337 (the header's foot); `Fourfold/App/FourfoldPageHeightTest.swift`:208.
+- **LAYOUT AT EVERY SIZE 1 never landed** (`Docs/compact-layout-findings.md`:61, `Docs/euclideous-status-log.md`:12677). Only its scale-to-fit exists.
+
+## (c) MELODIC's lane tabs
+- `euclideousLaneStripOrder` (`LaneViewStrip.swift`:58): POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT: the ferry's nine, in its order. MIX is hidden (:54), ANSWER hidden (:39). The strip is 28 tall, 10 pt heavy.
+- A card body is `tabContent` page:4589. At Fourfold's two references it is 360.7 × 233 (landscape) and 367 × 233.7 (portrait).
+
+| Tab | Smallest whole body (height) | Width | Where |
+|---|---|---|---|
+| POOL | 210 (its rows squeeze from 248 to 224; below 210 it scrolls) | 352 for full discs | D:14268, :14309; page:9935 |
+| EUCLID | 216 | 340 | D:5373 |
+| RIFF | 225 | **348** | D:8027 |
+| STACK | **226** (seven rows of 28, 6 apart) | | `PlayAsRowsUI.swift` |
+| VELOCITY | no floor in code (cells 29.5 tall at 226; 33 at the reference) | | D:15422; page:7250 |
+| GATE | as VELOCITY, less a 28 pt switch | | D:16120 |
+| RESETS | 166 one part on · **238** RHYTHM and MELODY both on · 202 / **274** with a value strip open | 330 | `RestartEditorUI.swift`:303 |
+| FILL | 190 (rows squeeze 36 → 30 at 207, then the roll) | | `FillTabV2.swift`:57 |
+| ALT | 220 | | `AltCard.swift`:34 |
+
+- **RESETS already overflows in Fourfold.** With RESETS open the page also shows the 46 pt ALL row above the cards (page:2222), and the card bodies shrink to about 205. RHYTHM and MELODY both on needs 238 there. The log says the same of an open value strip ("drawn, not clipped", RESETS V3 AMEND 1, `Docs/euclideous-status-log.md`). Reported, not changed.
+
+## (d) The grid panel
+- Tabs `euclideousRiffPanelTabs` (`StackGrid.swift`:313): RIFF · STACK · VEL/GATE in MELODIC, VEL/GATE always last.
+- Bare views (without the panel's own padding and tab row): the riff grid needs **269** tall (eight rows of 24, D:5470); the stack grid's rows are (H − 41) ÷ 8 (28.5 at 269); the velocity and gate grid's cells are 17.9 tall at 269 (18.9 at Fourfold's landscape reference).
+
+## (e) OUT
+- `outGridFrames(panel:tabRow:)` after `OutGridFrames` D:16567; the view is `Fourfold/UI/OutGridViews.swift`, mounted by `sequencerPanel` page:14148. Header row 28, four equal rows 4 apart, lead tile 36, no button under 32 × 44.
+- At a 351-wide box with 269 to fill: about 36 × 56 per button (*sums*).
+
+## (f) The header and the transport row
+- `fourfoldHeader` page:2620: mark and FOURFOLD, undo, redo, MELODIC | DRUM (:2931), the status button (`headerSourceButton` :2797, drawn by `EuclideousHarmonyHeaderButton` in `Fourfold/UI/HarmonyPage.swift`:742), HOLD and LATCH (:2836), the PLAY masters (`headerMasterButton` :2863, fixed 124 × 24), LOAD, REEL (:2975, dev only), "?", settings.
+- Fit steps `EuclideousHeaderNotesTrim` D:4935, :5180: full → no next chord → no lamp → key only. The key text is never cut in Fourfold.
+- Transport row `FourfoldAppView.transportBar` (`Fourfold/App/FourfoldAppView.swift`:67): 52 tall, 464 pt + the tempo slider. − and + step by whole BPM.
+
+## (g) Everything that covers the lanes or the page
+| View | Where | Smallest size as built | In the Mini |
+|---|---|---|---|
+| HARMONY | `Fourfold/UI/HarmonyPage.swift`:27, mounted page:3113 | block 769 × 610 | step 6, split into KEY · CHORDS 1 · CHORDS 2 |
+| Settings | `Fourfold/UI/EuclideousSettingsSheet.swift`, width D:4709 | 448 wide, narrower as it's given; a ScrollView | step 6 |
+| LOAD | `Fourfold/UI/PresetBrowser.swift` (`presetsOverlay` RootView:864) | 460 × 520 | step 6 |
+| HELP | `Fourfold/Shared/FourfoldHelpView.swift`, page:2114 | a web page | hidden: no button in §4.1 |
+| Reel | `FourfoldReelBrowser`, RootView:857 | | hidden (dev only in Fourfold too) |
+| MIX, KIT picker, FILL POOL | page:2282, :2311, :2131 | | hidden with DRUM and MIX; FILL POOL opens on DRUM lanes only |
+| RESTART, PLAY AS, RANKS, ORDER / VOICES / SPREAD, riff CLEAR menu | page:2063, :2123, :2128, :2138, :2076 | card-sized | inside the box |
+| Lane copy or compare | none exists | | |
+
+## (h) Random and lock
+- Dice and padlock are shown in test builds only (`euclideousStripTilesVisible`, `LaneViewStrip.swift`:151). Random works on one lane and needs no other card; its card has 204 of fixed height plus a picture. Lock needs 252 (hint from 276, `EuclideousLock.swift`:482) and ends with a tap "off the lane cards". Left out of the Mini, as Paul chose.
+
+## (i) DRUM, and how a document arrives
+- Stored per lane (`EuclidLine.laneMode`, `Models.swift`:895); the session's mode is lane 1's (D:14637). A document with lanes in different modes is from before 2026-12-06.
+- DRUM factory presets: the 13 in `EuclideousPresetsExtended.swift`:32, at the end of the roster (numbers 50–62): the 50 MELODIC ones keep Fourfold's numbers.
+- Three MELODIC factory presets use what the Mini hides: RATCH ROLLS, CC RIFF FILTER, CC HIT RAMP. They are listed; they sound as in Fourfold.
+
+| Road | Where | In the Mini |
+|---|---|---|
+| LOAD, a user preset | `loadPreset` AU:1518 → `applyPresetDocument` :1466 | refused: greyed in the list, nothing changes |
+| LOAD, a factory preset | `loadFactoryPreset` AU:1435 | no DRUM preset in the list |
+| The host's preset menu | `currentPreset` AU:1543 | refused: the document stays, the host's choice is put back |
+| The host's session | `fullState` setter AU:1652 (getter :1642) | refused: a new session, the data kept (the hold of KEEP UNREADABLE STATE), an alert |
+| The app's own session file | `FourfoldAppModel.restoreState` | the same road |
+| A preset file copied into Documents/Presets | `PresetStore` | listed by LOAD, so greyed |
+| A scene that comes back by itself (REVERT, SCENES §3) | `FourfoldSceneDirector` | skipped |
+| Undo / redo | the page's history | nothing DRUM can get in |
+
+No document type is registered and nothing opens files (`onOpenURL` is not used).
+
+## (j) Where presets and sessions live
+- App: `Documents/Presets/*.fourfold` (visible in Files; reads the older `.8x8`), its session in `Application Support/Fourfold/session.state`. Extension: `Application Support/Presets` in its own container. They share nothing (no App Group).
+- A preset saved by the Mini app opens in Fourfold on an iPad when the file is copied into Fourfold's Presets folder: same format, same extension. From the plug-in a file can't get out. Making it easy needs a registered `.fourfold` file type with an open handler in both apps, and an App Group (or iCloud) so app and plug-in share. Not built.
+
+## (k) The reel
+- Recording can't be left off outside the engine: `reelSetBrowsing` (AU:225, `Kernel.swift`:297) stops the old deck only; the session tape writes in every render window with no switch (`Kernel.swift`:269-283, `tapeRecorder` :546), in release builds too. Left running. It is capped at 96 MB plus one `.previous`, in the app's and the extension's own container.
+
+## (l) The plug-in's size on an iPhone
+- Not measured. AUM doesn't run in the simulator and no iPhone is attached to this Mac. The page logs its size in Debug, so the first device build says it.
+
+## What the text and the code disagree about
+1. LAYOUT AT EVERY SIZE 1's text (1.2, 3, 5.2) isn't in the repo: the list of states for test 12 is written in this file (below), and §3.5 uses `euclideousScaleToFit`'s rule.
+2. TALL's PLAY buttons are 41 tall by §5.2's own sums (74 − 6 − 24 − 3), under Fourfold's 44.
+3. Built tab strips are 28 tall; the Mini's are 40.
+4. The masters are 124 × 24 as built; §4.1 wants them 44 wide.
+5. No info.json and no diagnostics bundle exist (`Docs/euclideous-status-log.md`:15313).
+6. `CLAUDE.md` says Fourfold exposes no host parameters; it has 70 (`fourfoldParams()`, `FourfoldParam.swift`:53). The Mini keeps them, addresses included.
+7. The RESETS ALL row has no place in the text; HOLD, LATCH and HELP have no control in §4.1's header.
