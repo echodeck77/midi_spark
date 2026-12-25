@@ -335,6 +335,19 @@ final class FourfoldMiniUITests: XCTestCase {
         XCTFail("\(label) doesn't come into sight", line: line); return named(app, label)
     }
 
+    /// How far apart the colours on one line across the screen are, in levels of 255: 0 is one plain colour.
+    private func spread(_ app: XCUIApplication, y: CGFloat) throws -> Int {
+        let shot = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage), scale = CGFloat(shot.width) / app.frame.width, w = shot.width
+        let line = try XCTUnwrap(shot.cropping(to: CGRect(x: 0, y: (y * scale).rounded(), width: CGFloat(w), height: 1)))
+        var bytes = [UInt8](repeating: 0, count: 4 * w)
+        let drawn = bytes.withUnsafeMutableBytes { b -> Bool in
+            guard let into = CGContext(data: b.baseAddress, width: w, height: 1, bitsPerComponent: 8, bytesPerRow: 4 * w, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            into.draw(line, in: CGRect(x: 0, y: 0, width: w, height: 1)); return true
+        }
+        XCTAssertTrue(drawn)
+        return (0..<3).map { c in let v = stride(from: c, to: 4 * w, by: 4).map { Int(bytes[$0]) }; return v.max()! - v.min()! }.max()!
+    }
+
     /// §7.4, §2.6: the name stays in sight over the keyboard, SAVE lists a preset, a tap loads it; a DRUM preset put in the folder by the Files app is greyed with DRUM after its name, and a tap on it does nothing.
     func testLoad() throws {
         let app = open(), folder = try MiniPresetFolder(), names = ["Mini one", "Kit one"]
@@ -344,6 +357,7 @@ final class FourfoldMiniUITests: XCTestCase {
         field.typeText("Mini one"); let keys = keyboard.frame, save = named(app, "Save preset")
         XCTAssertEqual(field.frame.minY, at.minY, accuracy: 1, "the name field stands still"); XCTAssertLessThan(field.frame.maxY, keys.minY); XCTAssertLessThan(save.frame.maxY, keys.minY)
         let up = page(app, "Presets")!; XCTAssertEqual(up.minY, open.minY, accuracy: 1); XCTAssertLessThan(up.maxY, keys.minY - 5, "the list ends above the keyboard"); XCTAssertGreaterThan(up.maxY, keys.minY - 6 - 60, "…and not far above it (the row of suggestions over the keys isn't in their frame)"); XCTAssertEqual(field.value as? String, "Mini one")
+        XCTAssertLessThanOrEqual(try spread(app, y: up.maxY + 3), 3, "nothing of the page shows between the list and the keyboard")
         tap(app, save); XCTAssertTrue(named(app, "Mini one").selected, "the saved preset is the current one")
         try folder.addDrum("Kit one", from: "Mini one")
         tap(app, "Close presets"); tap(app, "Edit lane 2"); let before = probe(app)

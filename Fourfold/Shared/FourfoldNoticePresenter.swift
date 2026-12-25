@@ -14,16 +14,21 @@ struct FourfoldNotice: Identifiable, Equatable { let id = UUID(); let title: Str
 /// shown as soon as it can be — it is never dropped, because nothing else tells the user their session was not opened.
 struct FourfoldNoticePresenter: UIViewRepresentable {
     @Binding var notice: FourfoldNotice?
+    /// FOURFOLD MINI (2026-12-25): SwiftUI can update this view again before the block below has cleared the notice: whatever changes in the environment does it, the window's appearance for one. Each update sends the notice on, and the
+    /// second one waited behind the first alert and said it all again after OK (`Scripts/fourfold-harness/notice-test.sh`). `true`: a notice is shown once, however often it is sent. The Mini asks for it; Fourfold's is as released until Paul
+    /// says (`Docs/pending-tasks.md`).
+    var once = false
     func makeUIView(context: Context) -> Host { let v = Host(); v.isUserInteractionEnabled = false; v.isAccessibilityElement = false; return v }
     func updateUIView(_ v: Host, context: Context) {
         guard let n = notice else { return }
-        DispatchQueue.main.async { notice = nil; v.show(n) }
+        DispatchQueue.main.async { notice = nil; if !once || v.shown != n.id { v.show(n) } }
     }
 
     final class Host: UIView {
         private var waiting: FourfoldNotice?
         private var tries = 0
-        func show(_ n: FourfoldNotice) { waiting = n; tries = 0; attempt() }
+        private(set) var shown: UUID?
+        func show(_ n: FourfoldNotice) { shown = n.id; waiting = n; tries = 0; attempt() }
         override func didMoveToWindow() { super.didMoveToWindow(); attempt() }
         private func attempt() {
             guard let n = waiting, var top = window?.rootViewController else { return }   // no window yet — `didMoveToWindow` tries again

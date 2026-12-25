@@ -165,7 +165,7 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
   `screenshots.sh`, `ui-tests.sh`, `appearance-captures.sh`, `unreadable-test.sh`.
 - **Minimum OS iOS 15.0.** No iOS 16+ SwiftUI without `#available` + fallback (notably `ViewThatFits`,
   `accessibilityActions { }`, container `.tracking`/`.kerning`). Check with
-  `IPHONEOS_DEPLOYMENT_TARGET=15.0`; only iOS 26.5 simulators exist here.
+  `IPHONEOS_DEPLOYMENT_TARGET=15.0`; no simulator is older than iOS 17.5 (the iMac has 17.5, 18.6 and 26.5).
 - **Release:** app + AU share `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in `project.yml`; **run
   `sh Scripts/bump-build.sh` before every upload** and update `Docs/release-changes.md`. Both bundles
   have a `PrivacyInfo.xcprivacy` — a new required-reason API goes in BOTH.

@@ -1,4 +1,4 @@
-# FOURFOLD MINI MELODIC SEQUENCER 1 — step 1 findings (2026-12-25)
+# FOURFOLD MINI MELODIC SEQUENCER 1 — findings (2026-12-25)
 
 Branch `feature/mini-melodic`, cut from `origin/main` afccae95 (OUT GRID is on main: `c06ea1ab`, then `4efec651`). Ferry text and Paul's answers: `Docs/ferry-mini-melodic.md`.
 "Page" is `Fourfold/UI/EuclideousPage.swift`, "D" is `Fourfold/Engine/Derivations.swift`, "AU" is `Fourfold/Engine/FourfoldAudioUnit.swift`; other files without a folder are in `Fourfold/Engine/`. Line numbers are those of afccae95.
@@ -130,7 +130,7 @@ Each in TALL at 402 × 874 and in SHORT at 375 × 667, dark and light:
 
 The same at every width from 375 to 440. 844 has 5 pt to spare in the app, 852 has 1. Insets used (top, bottom): 667 20, 0 · 812 50, 34 · 844 47, 34 · 852 and 932 59, 34 · 874 and 956 62, 34.
 
-**Host windows** (guesses; AUM's sizes are finding (l)): 402 × 700 SHORT × 1 · 402 × 640 SHORT × 1 · 390 × 560 SHORT × 0.91 · 375 × 480 SHORT × 0.78 (344 wide, centred) · 320 × 568 SHORT × 0.86 · 390 × 300 SHORT × 0.49 · 844 × 390 SHORT × 0.64 · 932 × 430 SHORT × 0.7 · 667 × 375 SHORT × 0.61 · 768 × 1024 TALL × 1, 440 wide, centred.
+**Host windows** (guesses; AUM's sizes are finding (l)): 402 × 712, what the plug-in asks for, TALL × 1 · 402 × 700 SHORT × 1 · 402 × 640 SHORT × 1 · 390 × 560 SHORT × 0.91 · 375 × 480 SHORT × 0.78 (344 wide, centred) · 320 × 568 SHORT × 0.86 · 390 × 300 SHORT × 0.49 · 844 × 390 SHORT × 0.64 · 932 × 430 SHORT × 0.7 · 667 × 375 SHORT × 0.61 · 768 × 1024 TALL × 1, 440 wide, centred.
 
 **Each view against its box.** The box's inside at the two minimums: a grid gets 269 tall, a lane tab 226, both 351 wide at 375.
 
@@ -198,7 +198,7 @@ Bold = narrower than in Fourfold (FLOOR). Changed on the phone alone: the grid's
 
 **Settings:** its three tabs and rows as built, each block at the page's width, without the descriptions ("labels and values only"). MIDI IN and PORTS are whole everywhere; CLOCK scrolls in a debug build, and in the plug-in in SHORT (WHEN THE HOST STOPS makes it about 472 of 416). LISTEN ON's sixteen channel buttons are 31 × 32 at 375 (Fourfold 42 × 32, FLOOR). Three rows of test builds aren't shown (RANDOM, COMPACT, FX COUNTS): the Mini has nothing they act on.
 
-**LOAD:** as built at the page's width, the explanations gone (prompt NAME, empty list NONE). It is mounted outside the page, by the reader that still sees the keyboard (PAGE HEIGHT §2.3), and ends 6 above it; the name field, SAVE and the page behind stand still. A DRUM preset is greyed with DRUM after its name, a tap on it does nothing, and it can still be deleted. The user's own presets come after the 50 factory ones, as in Fourfold. Rows are 31 tall and SAVE 29, Fourfold's sizes.
+**LOAD:** as built at the page's width, the explanations gone (prompt NAME, empty list NONE). It is mounted outside the page, by the reader that still sees the keyboard (PAGE HEIGHT §2.3), and ends 6 above it; the name field, SAVE and the page behind stand still. The page's ground stands behind it down to the bottom of the screen. A DRUM preset is greyed with DRUM after its name, a tap on it does nothing, and it can still be deleted. The user's own presets come after the 50 factory ones, as in Fourfold. Rows are 31 tall and SAVE 29, Fourfold's sizes.
 
 **Seen in Fourfold on the way, not changed:** opening HARMONY leaves settings open under it, and a grid of 10 to 16 steps reads "16 STE…" (42 pt for 42.6).
 
@@ -254,3 +254,20 @@ A small host on an iPhone simulator, which knows nothing of Fourfold's code, fin
 | a long key name | 63 | whole at 402 (G♯ CHROMATIC); cut at 375 |
 | the alerts for a DRUM session and a DRUM preset | 64, 65 | whole |
 | touch marks | 74 | as built |
+
+## More phones, and older iOS (after it landed)
+The sweep above is two phones on iOS 26.5. The same 13 UI tests and 68 pictures were run on five more simulators, every picture looked at:
+
+| Phone | Screen | iOS | Strips | Tests |
+|---|---|---|---|---|
+| iPhone 15 | 393 × 852 | 17.5 | TALL, 1 pt to spare | 13 pass |
+| iPhone 14 | 390 × 844 | 18.6 | TALL, 5 to spare | 13 pass |
+| iPhone 17 Pro Max | 440 × 956 | 26.5 | TALL | 13 pass |
+| iPhone 13 mini | 375 × 812 | 26.5 | SHORT × 1 | 13 pass (at first 12: the other found the second fault below) |
+| iPhone 15 Plus | 430 × 932 | 18.6 | TALL | 13 pass |
+
+- Whole on all of them. On the two largest the box has 70 to 80 pt more than it needs: the grids grow with it, EUCLID's and RIFF's tiles too, and POOL, STACK, FILL and ALT end above its foot, as Fourfold's cards do in a taller view.
+- **A fault they showed, put right:** while a name was typed in LOAD, a line of the page showed between the list and the keyboard (the tops of the box's tabs at 393), and the grid through the keyboard's glass on iOS 26. LOAD now brings the page's ground with it (`FourfoldRootView.phonePresets`). `testLoad` looks at that line of the screen: colours 242 levels apart before, one plain colour now.
+- **A second fault, put right:** the alert for a DRUM session came back once after OK. SwiftUI can update the view that raises it again before the notice has been cleared (a change of the window's appearance does it), and each update sent the notice on. Rare: once, on a phone that had just started, and in none of 40 more openings. It is Fourfold's own presenter, unchanged since 2026-12-13: the Mini now shows a notice once (`once` in `FourfoldNoticePresenter.swift`), Fourfold's is as released (DECIDE). `notice-test.sh` makes it happen: one notice sent twice made two alerts, and makes one now.
+- Tests 1 and 2 were run again on the code with both fixes: 139 lines and 132 event files identical through both products, 121 pictures of Fourfold, none differs.
+- iOS 15 and 16 can't be run here: 17.5 is the oldest simulator on this Mac. The build is for iOS 15.0, and the compiler checks every call against that.

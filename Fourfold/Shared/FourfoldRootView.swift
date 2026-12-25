@@ -237,7 +237,7 @@ struct FourfoldRootView: View {
         .onChange(of: visibility.onScreen) { on in if on { pageIsBack() } else { pageHasGone(removed: false) } }
         .environment(\.fourfoldViewAppeared, uiAppeared && appActive)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
         .background(FourfoldAppearanceAnchor(raw: fourfoldAppearanceRaw).frame(width: 0, height: 0))   // LIGHT MODE SPIKE: DARK (default) · LIGHT · SYSTEM, applied to the window the page is in
-        .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
+        .background(FourfoldNoticePresenter(notice: $m.notice, once: Self.phone).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
         .background(fourfoldTouchMarksLayer)   // DEMO MODE §1: TOUCH MARKS (OFF ⇒ nothing is mounted)
         .overlay(alignment: .bottomLeading) { FourfoldUndoProbe(m: m, au: au, visibility: visibility) }   // UNDO AUDIT: draws nothing unless the app was launched with `--undo-probe`
         .overlay(alignment: .bottomTrailing) { FourfoldStackProbeView() }   // STACK BUDGET GUARD: draws nothing unless the app was launched with `--stack-probe` (Debug builds)
@@ -907,11 +907,15 @@ struct FourfoldRootView: View {
     }
     /// FOURFOLD MINI §3.1: PHONE is the Mini's page, at every size.
     private static let phone = FourfoldProduct.current == .miniMelodic
-    /// FOURFOLD MINI §7.4: LOAD is the phone's page below the header, laid out and drawn as the page is. This reader still sees a keyboard, so the card ends above it; its name field is at the top.
+    /// FOURFOLD MINI §7.4: LOAD is the phone's page below the header, laid out and drawn as the page is. This reader still sees a keyboard, so the card ends above it; its name field is at the top. The page's ground goes with it, down to
+    /// the edge of the screen: nothing of the lanes and the box shows between the card and a keyboard, or through the keyboard's glass.
     private var phonePresets: AnyView {
         AnyView(GeometryReader { geo in
             let load = euclideousPhoneLoad(safe: geo.size, bottomInset: geo.safeAreaInsets.bottom, pageInset: visibility.laidOutBottomInset)
-            presetBrowser(phone: load.size).scaleEffect(load.scale, anchor: .topLeading).offset(x: load.origin.x, y: load.origin.y)
+            ZStack(alignment: .topLeading) {
+                Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).padding(.top, load.origin.y).ignoresSafeArea(edges: [.horizontal, .bottom])
+                presetBrowser(phone: load.size).scaleEffect(load.scale, anchor: .topLeading).offset(x: load.origin.x, y: load.origin.y)
+            }
         })
     }
     /// PAGE HEIGHT §2.9: remember what this pass laid the page out for (a plain word on `visibility`: nothing is redrawn by it).

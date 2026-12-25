@@ -15522,3 +15522,21 @@ grid with it), and its loop was held up by (5). Both are put right, and the chec
 **Not proven.** Everything under "FOURFOLD MINI" in the device-debt list: the Mini on any real phone, in AUM or another host. The sizes AUM gives a plug-in on a phone could not be measured here.
 
 **Found on the way, not changed:** the list is in `Docs/pending-tasks.md`.
+
+## 2026-12-25 — FOURFOLD MINI on five more phones and two older iOS versions: two faults put right (on main, **not shipped**)
+
+**Why.** Paul's word covered going on while they are away. The Mini had been looked at on two phones, both on iOS 26.5. Its 13 UI tests and 68 pictures were run on five more simulators: 393 × 852 (iOS 17.5), 390 × 844 and 430 × 932 (iOS 18.6), 440 × 956 and 375 × 812 (iOS 26.5). Every picture was looked at; the page is whole on all of them, TALL and SHORT where the layout says so. The table is in `Docs/mini-melodic-findings.md`.
+
+**Two faults, both in the Mini alone now:**
+- **LOAD while typing.** A line of the page behind showed between the list and the keyboard, and the grid through the keyboard's glass on iOS 26. I had passed the same picture on the first two phones. LOAD now has the page's ground under it, down to the edge of the screen (`FourfoldRootView.phonePresets`). `testLoad` measures that line of the screen: it fails on the old app (colours 242 levels apart) and passes now.
+- **The DRUM alert came back once after OK.** Seen once, on the phone that had just started; a recording of the run showed it. The view that raises the alert can be updated again before the notice is cleared, and each update sent the notice on: the second one waited behind the first alert. It is Fourfold's own `FourfoldNoticePresenter`, unchanged since 2026-12-13. The Mini now shows a notice once (`once`). **Fourfold keeps what it was released with**, by the ferry's rule: a DECIDE beside the one about its lane strips. New: `notice-test.sh`, which makes the double update happen (one notice sent twice: two alerts before, one now; two notices with the same words still make two).
+
+**Proven,** on the code that landed:
+- The Mini's 13 UI tests on 402 × 874, 375 × 667 and 375 × 812: 0 failures. (The other four phones ran before the two fixes, 13 of 13 on each.) `notice-test.sh` passes.
+- **Nothing saved changes:** Fourfold's golden harness, 139 lines and 132 event files, identical, through Fourfold's build and through the Mini's; 41 documents play and save back alike in both products.
+- **Fourfold looks the same:** 121 pictures against the code that landed before (which didn't differ from untouched main `26594df6`): none differs. Three smoothed edges in the VELOCITY and GATE grids needed 29 runs of that build before it drew them this way too.
+- Full suite: 3,910 passed, 0 failed, 6 skipped (the standing ones). All four products build for a device with their identities as they were.
+
+**Not proven.** As in the entry before: the Mini on any real phone, in AUM or another host. The second fault was seen once in the app itself; that it is gone there is shown by the test app, which makes the double update happen every time.
+
+**Also.** `CLAUDE.md` said only iOS 26.5 simulators exist; the iMac has 17.5 and 18.6 as well. iOS 15 and 16, which both products are built for, can't be run on it.
