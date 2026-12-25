@@ -10,6 +10,8 @@ final class FourfoldControllerAudioUnit: AUAudioUnit {
     static let subType = "Frfc".utf8.reduce(OSType(0)) { $0 << 8 | OSType($1) }
 
     private var inBusses: AUAudioUnitBusArray!, outBusses: AUAudioUnitBusArray!
+    /// §3: which two instances it shows. Main thread; made there a moment after the unit, before its page.
+    private(set) lazy var state = makeState()
 
     override init(componentDescription: AudioComponentDescription, options: AudioComponentInstantiationOptions = []) throws {
         try super.init(componentDescription: componentDescription, options: options)
@@ -17,6 +19,32 @@ final class FourfoldControllerAudioUnit: AUAudioUnit {
         let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
         inBusses = AUAudioUnitBusArray(audioUnit: self, busType: .input, busses: [try AUAudioUnitBus(format: format)])
         outBusses = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [try AUAudioUnitBus(format: format)])
+        DispatchQueue.main.async { [weak self] in _ = self?.state }      // it watches the list from here on, window or no window (this initialiser may run on any thread)
+    }
+    private func makeState() -> FourfoldControllerState {
+        let s = FourfoldControllerState()
+        s.changed = { [weak self, weak s] in if let self, let s { self.saved.set(s.choice.saved) } }
+        saved.set(s.choice.saved)
+        return s
+    }
+
+    // MARK: §3.5 what its host saves: the two chosen IDs, and nothing else of its own
+    private static let stateKey = "com.paulbarrett.fourfold.controller"
+    /// The host reads it on its own thread, as it saves.
+    private final class Saved {
+        private let lock = NSLock()
+        private var value: [String: Any] = [:]
+        func get() -> [String: Any] { lock.lock(); defer { lock.unlock() }; return value }
+        func set(_ v: [String: Any]) { lock.lock(); value = v; lock.unlock() }
+    }
+    private let saved = Saved()
+    override var fullState: [String: Any]? {
+        get { var s = super.fullState ?? [:]; s[Self.stateKey] = saved.get(); return s }
+        set {
+            guard let ids = newValue?[Self.stateKey] as? [String: Any] else { return }
+            saved.set(ids)                                                 // (asked for again at once, on this thread, it is what was given)
+            if Thread.isMainThread { state.restore(ids) } else { DispatchQueue.main.async { [weak self] in self?.state.restore(ids) } }
+        }
     }
     override var inputBusses: AUAudioUnitBusArray { inBusses }
     override var outputBusses: AUAudioUnitBusArray { outBusses }
@@ -34,6 +62,6 @@ final class FourfoldControllerAudioUnit: AUAudioUnit {
     }
     #if DEBUG
     @available(iOS 16.0, *)
-    override func messageChannel(for channelName: String) -> AUMessageChannel { channelName == Self.fourfoldReadoutChannel ? FourfoldReadoutChannel() : super.messageChannel(for: channelName) }
+    override func messageChannel(for channelName: String) -> AUMessageChannel { channelName == Self.fourfoldReadoutChannel ? FourfoldReadoutChannel { [weak self] in ["left": self?.state.connected(.left)?.id ?? "", "right": self?.state.connected(.right)?.id ?? ""] } : super.messageChannel(for: channelName) }
     #endif
 }

@@ -1,0 +1,98 @@
+//  ControllerModel.swift
+//  FOURFOLD CONTROLLER (ferry 2026-12-24, `Docs/ferry-controller.md`) §3, §4.12: everything the Controller's window decides that needs no view and no audio unit: which two instances it shows, what they are called, what its host saves, and every
+//  frame. Foundation + CoreGraphics only; the view paints it.
+
+import CoreGraphics
+import Foundation
+
+/// An instance as the Controller sees it.
+struct FourfoldControllerInstance: Equatable {
+    var key: ObjectIdentifier                    // the audio unit itself: an ID can change once, as its host brings its session (`FourfoldInstanceID.after`)
+    var id: String
+    var hostName: String?
+    var drum: Bool
+    var mode: String { drum ? "DRUM" : "MELODIC" }
+}
+/// §3.2: what the instances of a list are called, in the order they joined: what their host calls them, else FOURFOLD n, n being the place in that order. Two that would read the same, name and mode, get a number after the name.
+func fourfoldControllerNames(_ list: [FourfoldControllerInstance]) -> [String] {
+    let names = list.enumerated().map { n, i in i.hostName.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } ?? "FOURFOLD \(n + 1)" }
+    let reads = zip(names, list).map { $0 + "\n" + $1.mode }
+    var seen: [String: Int] = [:]
+    return reads.indices.map { n in
+        guard reads.filter({ $0 == reads[n] }).count > 1 else { return names[n] }
+        seen[reads[n], default: 0] += 1
+        return "\(names[n]) \(seen[reads[n]]!)"
+    }
+}
+
+enum FourfoldControllerSide: Int, CaseIterable { case left = 0, right; var other: FourfoldControllerSide { self == .left ? .right : .left } }
+
+/// §3.3 to §3.6: the two sides and what each has chosen. A choice is an ID; the instance it belongs to may not be there yet, or may have gone.
+struct FourfoldControllerChoice: Equatable {
+    private(set) var ids: [String?] = [nil, nil]                                                   // nil: this side has never had a choice
+    private var keys: [ObjectIdentifier?] = [nil, nil]                                             // the instance each was last connected to
+
+    /// §3.5: as the host saved it. What is not an ID of ours was never a choice.
+    init(saved: [String: Any]? = nil) {
+        ids = ["left", "right"].map { FourfoldInstanceID.valid(saved?[$0]) }
+        if ids[0] != nil, ids[0] == ids[1] { ids[1] = nil }                                        // (one instance is never on both sides)
+    }
+    /// §1, §3.5: all that a Controller saves.
+    var saved: [String: Any] { var s: [String: Any] = [:]; if let l = ids[0] { s["left"] = l }; if let r = ids[1] { s["right"] = r }; return s }
+
+    func id(_ s: FourfoldControllerSide) -> String? { ids[s.rawValue] }
+    /// The instance on a side, if it is there: nil reads "–".
+    func connected(_ s: FourfoldControllerSide, in list: [FourfoldControllerInstance]) -> FourfoldControllerInstance? { ids[s.rawValue].flatMap { id in list.first { $0.id == id } } }
+
+    /// The list has changed. A side follows its instance to a new ID, and one that has never had a choice fills itself (§3.4); a side that has one waits for it, and never takes another in its place.
+    mutating func update(_ list: [FourfoldControllerInstance]) {
+        for i in 0..<2 where ids[i] != nil && !list.contains(where: { $0.id == ids[i] }) { if let k = keys[i], let now = list.first(where: { $0.key == k }), !ids.contains(now.id) { ids[i] = now.id } }
+        // §3.4: the left takes the first MELODIC instance, the right the first DRUM one; if only one mode is there, the first two, left then right. (An instance is on one side only: where the rule names the other side's, the first that is free.)
+        let oneMode = Set(list.map { $0.drum }).count < 2
+        for i in 0..<2 where ids[i] == nil {
+            let free = list.filter { !ids.contains($0.id) }
+            ids[i] = (oneMode ? free.first : free.first { $0.drum == (i == 1) } ?? free.first)?.id
+        }
+        for i in 0..<2 { if let c = connected(FourfoldControllerSide(rawValue: i)!, in: list) { keys[i] = c.key } }
+    }
+    /// §3.3: chosen from the menu. Choosing the instance on the other side swaps the sides.
+    mutating func choose(_ id: String, _ s: FourfoldControllerSide, in list: [FourfoldControllerInstance]) {
+        guard list.contains(where: { $0.id == id }) else { return }
+        let me = s.rawValue, other = s.other.rawValue
+        if ids[other] == id { ids.swapAt(0, 1); keys.swapAt(0, 1) } else { ids[me] = id; keys[me] = nil }
+        update(list)
+    }
+}
+
+// MARK: - §4.12 frames
+
+/// The window: two equal sides, 12 apart and 12 from its edges, each a selector over a card. Side by side, unless that would put a slot or a setting under its size: then stacked, left above right.
+struct FourfoldControllerLayout: Equatable {
+    static let edge: CGFloat = 12, apart: CGFloat = 12, selectorH: CGFloat = 44, selectorGap: CGFloat = 8, listRowH: CGFloat = 44
+    var stacked: Bool
+    var selectors: [CGRect]
+    var cards: [CGRect]
+    /// The scenes' own space inside a card, as in Fourfold's tab (`FourfoldScenesLayout(body:)` measures from there).
+    func body(_ s: FourfoldControllerSide) -> CGRect { cards[s.rawValue].insetBy(dx: FourfoldScenesLayout.panelPad, dy: FourfoldScenesLayout.panelPad) }
+    /// What is under its size even so (§4.12: reported, never shrunk).
+    var flags: [FourfoldScenesLayout.Floor] { FourfoldScenesLayout(body: body(.left).size, rec: false).floors.filter { $0 != .thumbOverNumber } }
+
+    init(size: CGSize) {
+        let beside = FourfoldControllerLayout(size: size, stacked: false)
+        self = beside.flags.isEmpty ? beside : FourfoldControllerLayout(size: size, stacked: true)
+    }
+    init(size: CGSize, stacked: Bool) {
+        typealias L = FourfoldControllerLayout
+        let w = max(1, size.width - 2 * L.edge), h = max(1, size.height - 2 * L.edge)
+        let side = stacked ? CGSize(width: w, height: max(1, (h - L.apart) / 2)) : CGSize(width: max(1, (w - L.apart) / 2), height: h)
+        let origins = [CGPoint(x: L.edge, y: L.edge), stacked ? CGPoint(x: L.edge, y: L.edge + side.height + L.apart) : CGPoint(x: L.edge + side.width + L.apart, y: L.edge)]
+        self.stacked = stacked
+        selectors = origins.map { CGRect(origin: $0, size: CGSize(width: side.width, height: L.selectorH)) }
+        cards = origins.map { CGRect(x: $0.x, y: $0.y + L.selectorH + L.selectorGap, width: side.width, height: max(1, side.height - L.selectorH - L.selectorGap)) }
+    }
+    /// The open menu hangs under its selector: as tall as its rows, and no further than the window's edge (it scrolls).
+    func menu(_ s: FourfoldControllerSide, rows: Int, in size: CGSize) -> CGRect {
+        let a = selectors[s.rawValue], y = a.maxY + 4
+        return CGRect(x: a.minX, y: y, width: a.width, height: min(CGFloat(max(1, rows)) * FourfoldControllerLayout.listRowH + 8, max(FourfoldControllerLayout.listRowH, size.height - FourfoldControllerLayout.edge - y)))
+    }
+}

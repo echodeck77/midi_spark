@@ -37,12 +37,12 @@ func code(_ s: String) -> OSType { s.utf8.reduce(0) { $0 << 8 | OSType($1) } }
             units.append((name, au)); return au
         } catch { check(false, "\(name) could not be loaded: \(error)"); return nil }
     }
-    struct Seen { var process = 0, instances = -1, ids: [String] = [], names: [String] = [] }
+    struct Seen { var process = 0, instances = -1, ids: [String] = [], names: [String] = [], sides: [String] = [] }
     func ask(_ au: AUAudioUnit) async -> Seen {
         let channel = au.messageChannel(for: "fourfold.readout")
         return await withCheckedContinuation { c in DispatchQueue.global().async {
             let r = channel.callAudioUnit?([:]) ?? [:]
-            c.resume(returning: Seen(process: r["process"] as? Int ?? 0, instances: r["instances"] as? Int ?? -1, ids: r["ids"] as? [String] ?? [], names: r["names"] as? [String] ?? []))
+            c.resume(returning: Seen(process: r["process"] as? Int ?? 0, instances: r["instances"] as? Int ?? -1, ids: r["ids"] as? [String] ?? [], names: r["names"] as? [String] ?? [], sides: [r["left"], r["right"]].compactMap { $0 as? String }))
         } }
     }
     func unit(_ n: String) -> AUAudioUnit { units.first { $0.name == n }!.au }
@@ -67,6 +67,7 @@ func code(_ s: String) -> OSType { s.utf8.reduce(0) { $0 << 8 | OSType($1) } }
         units.removeAll { $0.name == "third" }; await wait(1); let two = await all(2, "the third taken away")
         check(Set(two.ids) == [id("melody"), id("drums")], "the IDs on the list are the ones the host saves")
         await load("copy", "Frfd", unit("drums").fullState); await wait(0.6); let ids = (id("drums"), id("copy")); check(ids.0 != ids.1 && ids.1 != "none", "a copy gets an ID of its own, as it joins: \(ids)"); units.removeAll { $0.name == "copy" }; await wait(1)
+        let shown = await ask(unit("controller")).sides; check(shown == [id("melody"), id("drums")], "the Controller, loaded between them, shows both: \(shown)")
         var out: [String: Any] = ["process": two.process]; for u in units { out[u.name] = u.au.fullState }
         check((out as NSDictionary).write(to: saved, atomically: true), "the session is saved")
     }
@@ -85,10 +86,12 @@ func code(_ s: String) -> OSType { s.utf8.reduce(0) { $0 << 8 | OSType($1) } }
     func again() async {
         guard let s = NSDictionary(contentsOf: saved) as? [String: Any] else { check(false, "no saved session"); return }
         func state(_ n: String) -> [String: Any]? { s[n] as? [String: Any] }
-        await load("controller", "Frfc", state("controller")); await load("drums", "Frfd", state("drums")); await load("melody", "Frfd", state("melody"), prepareFirst: true); guard units.count == 3 else { return }
+        await load("controller", "Frfc", state("controller")); await wait(0.4); let none = await ask(unit("controller")).sides; check(none == ["", ""], "the Controller, opened before its two, waits: \(none)")
+        await load("drums", "Frfd", state("drums")); await load("melody", "Frfd", state("melody"), prepareFirst: true); guard units.count == 3 else { return }
         let two = await all(2, "the session opened again, with no window opened")
         check(two.process != s["process"] as? Int, "(in a new process: the old one is gone)")
         check(id("drums") == state("drums")?[key] as? String && id("melody") == state("melody")?[key] as? String && Set(two.ids) == [id("drums"), id("melody")], "both are the instances they were, whichever way round the host does it")
+        let shown = await ask(unit("controller")).sides; check(shown == [id("melody"), id("drums")], "…and has found the same two again, each on its side")
         for n in ["melody", "controller"] {                                      // …and only now the windows
             let vc = await withCheckedContinuation { c in unit(n).requestViewController { c.resume(returning: $0) } }
             check(vc != nil, "\(n) has a window")

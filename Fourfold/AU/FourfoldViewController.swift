@@ -46,7 +46,7 @@ public class AudioUnitViewController: AUViewController, AUAudioUnitFactory {
 
     private func embedUI() {
         guard children.isEmpty else { return }
-        if controller != nil { FourfoldHostEmbedding.embed(FourfoldControllerPage(), in: self, visibility: visibility); return }      // (which page can only be told here: a host may load the view before it asks for a unit)
+        if let controller { FourfoldHostEmbedding.embed(FourfoldControllerPage(state: controller.state), in: self, visibility: visibility); return }      // (which page can only be told here: a host may load the view before it asks for a unit)
         FourfoldHostEmbedding.embed(FourfoldRootView(au: audioUnit, visibility: visibility), in: self, visibility: visibility)
     }
 }

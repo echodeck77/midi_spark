@@ -6,6 +6,7 @@
 #                                                 #   CONFIG=Release sh Scripts/fourfold-harness/run.sh --alloc     (Debug is the default; Release is what ships, and Debug allocates more — run both)
 #   sh Scripts/fourfold-harness/run.sh --seq      # SEQ ferry 1: the scene sequence on the real audio unit with no page (PASS / FAIL lines). SEQ is in no build since 2026-12-24 (OUT GRID §6.4): this run alone compiles it back in
 #   sh Scripts/fourfold-harness/run.sh --restore  # SOUND FOLLOWS THE DOCUMENT: a host session restore, host presets, a reset, host parameter writes, both solo words and a locked lane on the real audio unit with NO page (PASS / FAIL lines)
+#   sh Scripts/fourfold-harness/run.sh --controller 1190x726 [--menu left|right] [--alone]   # the Controller's window on four real Fourfolds: a picture
 #   sh Scripts/fourfold-harness/run.sh --instances # FOURFOLD CONTROLLER: which instances are on the list, their saved IDs, old sessions opened and saved again, and the Controller's silent unit (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --golden   # the sound oracle: default doc + every factory preset, 32 bars each, a hash of every MIDI byte (diff against golden.txt after an engine change)
 #   sh Scripts/fourfold-harness/run.sh --golden --octaves-keep   # the same with MIDI IN OCTAVES forced to KEEP (the pre-2026-11-01 sound): diff against golden-keep.txt — the proof that KEEP is byte-for-byte what the engine always did
@@ -101,6 +102,11 @@ if [ "$1" = "--seq" ]; then
   grep -a "Fatal error" "$OUT/console.log" || true
   grep -a "^SEQ" "$OUT/console.log" | tee "$OUT/seq.txt"
   grep -aq "^SEQ CHECKS: PASS" "$OUT/seq.txt" && exit 0 || { echo "SEQ CHECKS: FAIL (or did not finish)"; exit 1; }
+fi
+if [ "$1" = "--controller" ]; then
+  # FOURFOLD CONTROLLER (2026-12-24): the Controller's window on four real Fourfolds (Harness/ControllerStage.swift). A picture: build/fourfold-harness/controller.png
+  for i in $(seq 1 60); do grep -aq "^CONTROLLER on stage" "$OUT/console.log" && break; sleep 1; done; sleep 2
+  xcrun simctl io "$UDID" screenshot "$OUT/controller.png" >/dev/null 2>&1; grep -a "^CONTROLLER\|Fatal error" "$OUT/console.log"; exit 0
 fi
 if [ "$1" = "--instances" ]; then
   # FOURFOLD CONTROLLER (2026-12-24): the list of live instances, the ID a host saves beside the session, and the Controller's silent unit, on the REAL audio units (Harness/InstanceChecks.swift)

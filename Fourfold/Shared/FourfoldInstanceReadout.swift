@@ -43,10 +43,13 @@ struct FourfoldInstanceReadout: View {
 @available(iOS 16.0, *)
 final class FourfoldReadoutChannel: NSObject, AUMessageChannel {
     var callHostBlock: CallHostBlock?
+    /// What this plug-in adds of its own (the Controller: its two sides). Main thread.
+    private let more: () -> [AnyHashable: Any]
+    init(_ more: @escaping () -> [AnyHashable: Any] = { [:] }) { self.more = more }
     func callAudioUnit(_ message: [AnyHashable: Any]) -> [AnyHashable: Any] {
         func read() -> [AnyHashable: Any] {
             let l = FourfoldInstanceList.shared.live
-            return ["process": Int(ProcessInfo.processInfo.processIdentifier), "instances": l.count, "ids": l.map { $0.instanceID ?? "" }, "names": l.map { $0.hostName ?? "" }, "drum": l.map { $0.isDrumSession }]
+            return more().merging(["process": Int(ProcessInfo.processInfo.processIdentifier), "instances": l.count, "ids": l.map { $0.instanceID ?? "" }, "names": l.map { $0.hostName ?? "" }, "drum": l.map { $0.isDrumSession }]) { $1 }
         }
         return Thread.isMainThread ? read() : DispatchQueue.main.sync(execute: read)
     }
