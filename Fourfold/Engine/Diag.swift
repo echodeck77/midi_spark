@@ -33,6 +33,8 @@ struct KernelDiag {
     var beatRefValid = false          // false ⇒ the host supplied no usable sampleOffsetToNextBeat, so the check says nothing
     var poolCount = 0
     var snapshotGen: UInt64 = 0
+    // LOADED LANES PLAY (2026-12-24) §2.5, for the log line written on the main thread (`FourfoldLaneLog`): what the snapshot of the last window says of each lane's PLAY, which session or preset load it was made from, and how often the host has started.
+    var lanePlay: UInt16 = 0, documentLoad = 0, transportStarts: UInt64 = 0
     var paramEventCount: UInt64 = 0
     var lastParamAddr: Int64 = -1
     var lastParamValue: Double = 0

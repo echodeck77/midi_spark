@@ -240,15 +240,15 @@ enum SessionCompare {
     /// Test 4's rule for a document loaded while the host runs (ferry §2.2: every lane plays from its NEXT hit). Against the run that had the document all along: no note-on it does not have, and none of its own missing —
     /// but for the later strikes of a hit made before the load (a roll, a strum), which can only fall within the longest lane's step (`grace` beats) of the join. Both slices are cut at `join`. nil = as it should be.
     /// `carried`: pitches, and until when. A riff's TIE carries its note over rests, and the stack leaves that pitch to it (`carriedPitches`); a note struck before the load isn't there, so the stack plays the pitch itself, as at a start
-    /// (`EngineReviewTests.testAStopForgetsTheHeldRiffPitch…`), until the lane's riff has struck one of its own.
+    /// (`EngineReviewTests.testAStopForgetsTheHeldRiffPitch…`), until the lane's riff has struck one of its own. Only on the output the riff holds it on, so where the stack plays on others too, ALL has the same note once more.
     static func joins(_ got: [WireEvent], _ want: [WireEvent], join: Int64, grace: Double, samplesPerBeat: Double, carried: [(pitch: Int, until: Int64)] = []) -> String? {
-        let got = got.filter { e in !(e.isNoteOn && carried.contains { $0.pitch == Int(e.b1) && e.sample <= $0.until } && !want.contains(e)) }
-        func ons(_ e: [WireEvent]) -> [String: (n: Int, sample: Int64)] {
-            e.filter(\.isNoteOn).reduce(into: [:]) { let k = "\($1.sample) \($1.cable) \($1.b0) \($1.b1) \($1.b2)"; $0[k] = (($0[k]?.n ?? 0) + 1, $1.sample) }
+        func ons(_ e: [WireEvent]) -> [String: (n: Int, sample: Int64, pitch: Int)] {
+            e.filter(\.isNoteOn).reduce(into: [:]) { let k = "\($1.sample) \($1.cable) \($1.b0) \($1.b1) \($1.b2)"; $0[k] = (($0[k]?.n ?? 0) + 1, $1.sample, Int($1.b1)) }
         }
         let g = ons(got), w = ons(want), last = join + Int64(grace * samplesPerBeat) + 2
         func name(_ k: String, _ t: Int64) -> String { "\(k) (\(String(format: "%+.3f", Double(t - join) / samplesPerBeat)) beats from the join)" }
-        if let e = g.filter({ $0.value.n > (w[$0.key]?.n ?? 0) }).min(by: { ($0.value.sample, $0.key) < ($1.value.sample, $1.key) }) { return "a note that was not due: \(name(e.key, e.value.sample))" }
+        func own(_ v: (n: Int, sample: Int64, pitch: Int)) -> Bool { carried.contains { $0.pitch == v.pitch && v.sample <= $0.until } }
+        if let e = g.filter({ $0.value.n > (w[$0.key]?.n ?? 0) && !own($0.value) }).min(by: { ($0.value.sample, $0.key) < ($1.value.sample, $1.key) }) { return "a note that was not due: \(name(e.key, e.value.sample))" }
         if let m = w.filter({ $0.value.n > (g[$0.key]?.n ?? 0) && $0.value.sample > last }).min(by: { ($0.value.sample, $0.key) < ($1.value.sample, $1.key) }) { return "a note missing: \(name(m.key, m.value.sample))" }
         return nil
     }

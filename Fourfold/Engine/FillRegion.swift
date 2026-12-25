@@ -272,7 +272,7 @@ func euclideousFillSourceStep(_ r: EuclideousFillRegion, origin o: Double, sub: 
     case .fwd:     i = k
     case .rev:     i = N - 1 - k
     case .bounce:  let h = (N + 1) / 2; i = k < h ? k : (N - 1 - k)   // out then back: 0…h−1, then N−1−k
-    case .shuffle: i = (shuffle != nil && k >= 0 && k < shuffle!.count) ? shuffle![k] : k   // k < 0: a region at a NEGATIVE host beat (a host count-in) seeds slots before its first — reading the scratch at −1 crashed the render thread (found by the FILL fuzz 2026-12-20)
+    case .shuffle: i = (shuffle != nil && k >= 0 && k < shuffle!.count) ? (k < N ? shuffle![k] : 0) : k   // k ≥ N: the lane's rhythm restarted inside the fill, and its order has no such slot. The scratch holds another lane's longer fill there, from this run or an old one; 0 is what a fresh engine's holds, and where REV and BOUNCE end up (LOADED LANES PLAY, 2026-12-24) · k < 0: a region at a NEGATIVE host beat (a host count-in) seeds slots before its first — reading the scratch at −1 crashed the render thread (found by the FILL fuzz 2026-12-20)
     case .stutter: i = 0                                              // FILL TAB V2 §2.1: every slot plays the region's first forward step
     }
     return j0 + Int64(max(0, min(N - 1, i)))
