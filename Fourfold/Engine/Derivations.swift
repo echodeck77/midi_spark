@@ -6239,7 +6239,7 @@ func euclideousPartPlayFlash(notes: [NoteRollNote], nowBeat: Double, tempo: Doub
 // `euclideousNotesLayerIsOn`, LISTEN a lit row) — and a 1.5 pt outline when off. The MIX pad's label wears the same glyph in the same state, and `euclideousMixLayerIsOff` is the ONE on/off both read.
 
 /// The five lane-card tabs, in tab order (the page's `EuclideousLaneTab` has the same raw values). ANSWER ferry: POOL joined between NOTES and ANSWER (`.listen`, renamed in the UI only).
-enum EuclideousTabKind: Int, CaseIterable { case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8, velocity = 9, gate = 10 }   // GATE TAB §3.1: gate = 10 in all three coupled enums   // VELOCITY GRID (2026-12-08): velocity = 9   // RESETS (2026-11-11) / FILL (2026-11-13) / ALT (2026-11-14): front tabs with no cluster glyph (shape .none), coupled by rawValue to EuclideousPageTab / EuclideousLaneTab (7, 8 skip MIX's 6, which has no front)
+enum EuclideousTabKind: Int, CaseIterable { case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8, velocity = 9, gate = 10, ratch = 11 }   // DRUM RATCH ON THE LANES §4.1: ratch = 11   // GATE TAB §3.1: gate = 10 in all three coupled enums   // VELOCITY GRID (2026-12-08): velocity = 9   // RESETS (2026-11-11) / FILL (2026-11-13) / ALT (2026-11-14): front tabs with no cluster glyph (shape .none), coupled by rawValue to EuclideousPageTab / EuclideousLaneTab (7, 8 skip MIX's 6, which has no front)
 enum EuclideousGlyphShape: Equatable { case none, square, bar, circle }
 // LISTEN REBUILT (2026-10-23): the old `.anyLane` case (the AVOID-ANY quartered circle) is retired — the
 // new model has exactly one source lane, never "any lane".
@@ -6259,7 +6259,7 @@ func euclideousListenSource(_ line: EuclidLine, lane: Int) -> EuclideousListenSo
 /// §5.3. `lane` is the lane the tab row belongs to (RIFF and NOTES fill in its colour).
 func euclideousTabGlyph(tab: EuclideousTabKind, line: EuclidLine, lane: Int, planMode: MidiMode = .add) -> EuclideousTabGlyph {
     switch tab {
-    case .rhythm, .resets, .fill, .alt, .velocity, .gate: return EuclideousTabGlyph(shape: .none, on: true, fill: .lane(lane))   // RESETS / FILL / ALT: shape .none, so the strip never draws a cluster for it (like RHYTHM)
+    case .rhythm, .resets, .fill, .alt, .velocity, .gate, .ratch: return EuclideousTabGlyph(shape: .none, on: true, fill: .lane(lane))   // RESETS / FILL / ALT: shape .none, so the strip never draws a cluster for it (like RHYTHM)
     case .riff:   return EuclideousTabGlyph(shape: .square, on: !euclideousMixLayerIsOff(line, notes: false), fill: .lane(lane))
     case .notes:  return EuclideousTabGlyph(shape: .bar, on: !euclideousMixLayerIsOff(line, notes: true), fill: .lane(lane))
     case .pool:   return EuclideousTabGlyph(shape: .circle, on: euclideousPoolGlyphLit(line, planMode: planMode), fill: .lane(lane))   // INPUTS ferry 3.7: lit when the lane's CANON delay is not 0, any of its SOURCES chips is off or its MIDI mode (its own, else the document's) is not ADD
@@ -6339,6 +6339,8 @@ func euclideousTabAccessibilityLabel(tab: EuclideousTabKind, lines: [EuclidLine]
         return "Velocity"   // VELOCITY GRID §3.2
     case .gate:
         return "Gate"       // GATE TAB §3.1
+    case .ratch:
+        return "Ratchet"    // DRUM RATCH ON THE LANES §4.1
     }
 }
 
@@ -16671,6 +16673,27 @@ struct LaneRatchetCounter: Equatable {
     mutating func reset(lane: Int) { resetSlot(lane * 2); resetSlot(lane * 2 + 1) }
     private mutating func resetSlot(_ i: Int) { count[i] = 0; next[i] = Int64.min; origin[i] = Int64.min; restartKey[i] = Int64.min; indexPacked |= UInt64(0xFF) << UInt64(8 * i) }
     func currentIndex(_ slot: Int) -> Int? { let b = (indexPacked >> UInt64(8 * slot)) & 0xFF; return b == 0xFF ? nil : Int(b) }
+
+    /// §3.10 one lane's place as ONE word for the page to read: bits 0…19 the drum's count, 20…39 the kit's, 40…63 the next tick to judge (each cut to its width); all ones = nothing judged since the reset.
+    func packed(lane: Int) -> UInt64 {
+        let a = lane * 2, b = a + 1
+        guard next[a] != Int64.min else { return ~0 }
+        return UInt64(truncatingIfNeeded: count[a]) & 0xF_FFFF | (UInt64(truncatingIfNeeded: count[b]) & 0xF_FFFF) << 20 | (UInt64(truncatingIfNeeded: next[a]) & 0xFF_FFFF) << 40
+    }
+    /// A counter standing where the engine's stood when it published `packed`, for the displays to run forward (`laneRatchetForecast`). `near` = a tick close to now (the lane's shown pass), to place the 24-bit tick.
+    static func seeded(lane: Int, packed: UInt64, near: Int64, _ l: EuclideousDrumDueLane, restartBars: (drum: Int, kit: Int), beatsPerBar: Double) -> LaneRatchetCounter {
+        var c = LaneRatchetCounter()
+        guard packed != ~0 else { return c }
+        let a = lane * 2, b = a + 1, span: Int64 = 1 << 24
+        var n = (near & ~(span - 1)) | Int64((packed >> 40) & 0xFF_FFFF)
+        if n - near > span / 2 { n -= span } else if near - n > span / 2 { n += span }
+        c.count[a] = Int64(packed & 0xF_FFFF); c.count[b] = Int64((packed >> 20) & 0xF_FFFF); c.next[a] = n; c.next[b] = n
+        let ph = l.phase(n - 1, hostBeat: nil), beat = Double(n - 1) * l.sub, bar = max(1e-9, beatsPerBar)
+        c.origin[a] = ph.originTickO; c.origin[b] = ph.originTickM
+        if restartBars.drum > 0 { c.restartKey[a] = Int64(((beat + 1e-9) / (Double(restartBars.drum) * bar)).rounded(.down)) }
+        if restartBars.kit > 0 { c.restartKey[b] = Int64(((beat + 1e-9) / (Double(restartBars.kit) * bar)).rounded(.down)) }
+        return c
+    }
 
     /// Judge one plain tick for one part and return its count there, before the tick itself is counted. `origin` = the part's HIT-walk origin tick at that tick; `restartKey` = its RESTART block (`Int64.min` = FREE).
     private mutating func judge(_ i: Int, tick: Int64, due: Bool, origin o: Int64, restartKey rk: Int64, steps: Int) -> Int64 {

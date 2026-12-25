@@ -800,8 +800,8 @@ enum EuclideousLaneTab: Int, CaseIterable {
     // not added alongside); `EuclidLine.mask`/`EuclidLineMask`/`runEuclidLine`'s own mask-application code
     // are all untouched, just never reachable from the UI and never fed a genuinely-enabled mask by the
     // one call site that used to (see Router.swift's own call-site comment).
-    case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8, velocity = 9, gate = 10   // GATE TAB §3.1 · VELOCITY GRID (2026-12-08): the MELODIC VELOCITY tab, rawValue 9 in all three coupled enums · ANSWER FERRY: POOL joined, LISTEN is ANSWER on screen (the case keeps its code name); RESETS added 2026-11-11, FILL 2026-11-13, ALT 2026-11-14 (rawValues 7, 8 past MIX's 6); coupled by raw value with EuclideousTabKind / EuclideousPageTab
-    var label: String { switch self { case .rhythm: "EUCLID"; case .riff: "RIFF"; case .notes: "NOTES"; case .pool: "POOL"; case .listen: "ANSWER"; case .resets: "RESETS"; case .fill: "FILL"; case .alt: "ALT"; case .velocity: "VELOCITY"; case .gate: "GATE" } }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (Paul 2026-12-06)
+    case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, fill = 7, alt = 8, velocity = 9, gate = 10, ratch = 11   // GATE TAB §3.1 · VELOCITY GRID (2026-12-08): the MELODIC VELOCITY tab, rawValue 9 in all three coupled enums · ANSWER FERRY: POOL joined, LISTEN is ANSWER on screen (the case keeps its code name); RESETS added 2026-11-11, FILL 2026-11-13, ALT 2026-11-14 (rawValues 7, 8 past MIX's 6); coupled by raw value with EuclideousTabKind / EuclideousPageTab
+    var label: String { switch self { case .rhythm: "EUCLID"; case .riff: "RIFF"; case .notes: "NOTES"; case .pool: "POOL"; case .listen: "ANSWER"; case .resets: "RESETS"; case .fill: "FILL"; case .alt: "ALT"; case .velocity: "VELOCITY"; case .gate: "GATE"; case .ratch: "RATCH" } }   // RHYTHM → EUCLID; POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (Paul 2026-12-06)
 }
 
 /// STACK BREAK (2026-10-25, crash `FourfoldAU-2026-10-25-213535.ips`): the extension's main thread has a 1 MB stack and building the page eagerly nests
@@ -876,6 +876,7 @@ struct EuclideousPage: View {
     var onSetGateGrid: ([Int], Bool) -> Void = { _, _ in }   // GATE TAB §4.5/§1.6: (grid, gesture start), as `onSetVelocityGrid`   // §4.3/§1.6: (grid, gesture start) — the root records ONE undo step at a gesture's start
     let rollLive: NoteRollLive           // CARD BACKS §5: each part's recent notes and when each output last took one — read ONLY inside the card backs' own frame clocks
     let outLive: OutGridLive             // OUT GRID: the OUT tab's notes and what its mute taps remember — read inside its own frame clock and its taps
+    var laneRatchLive = LaneRatchetLive()   // DRUM RATCH ON THE LANES §3.10: the lanes' own ratchets — observed only by the RATCH lane tab's leaf views
     let emitterLive: EmitterRatchetLive  // RATCH tab §3.10: each output's current pattern index — observed ONLY by the RATCH tab's own leaf views
     let ccLive: EmitterRatchetLive  // CC tab (Nov 2026): each output's current CC value — observed ONLY by the CC tab's leaf views
     let lanesSeqStep: Int
@@ -1824,6 +1825,7 @@ struct EuclideousPage: View {
     }
     private var resetsAllOpenSlot: Int? { if case let .all(s) = resetsStripOpen { return s }; return nil }
     private func toggleResetsAllStrip(slot: Int) { let t = EuclideousResetsStripTarget.all(slot: slot); resetsStripOpen = (resetsStripOpen == t) ? nil : t }
+    @State private var drumRatchOpen: [UInt8] = [0, 0, 0, 0]   // DRUM RATCH ON THE LANES §1.5: which part's settings are open on each lane (0 neither, 1 DRUM, 2 KIT) — unsaved, kept through tab changes
     @State private var drumGateOpen: [UInt8] = [0, 0, 0, 0]   // GATE TAB §1.6: the GATE tab's own open columns (VELOCITY TAB V2 §1.2's rule) — unsaved UI state
     @State private var drumVelOpen: [UInt8] = [0, 0, 0, 0]   // VELOCITY TAB V2 §1.2: per lane, bit 0 the first column (DRUM/RIFF) and bit 1 the second (KIT/STACK) show their controls. Ephemeral, never saved, not undoable.
     @State private var drumVelDragStart: [Int: CGPoint] = [:]   // §3.4: per slider (lane·4 + kit·2 + accent) the start point of the drag that owns its undo step — a NEW start point is a new drag, so a cancelled drag (no onEnded) or a second finger on another slider can't merge or split steps
@@ -3411,7 +3413,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// The card's TOP ROW — the play tile, the comet strip and the SOLO tile — shared by the front (PATTERN) and the back (MIX): the same view in the same place, so a flip never moves it.
     private func laneCometRow(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false) -> AnyView {
-        AnyView(laneCometRowBody(idx, line: line, accent: accent, innerWidth: innerWidth, stripPlan: stripPlan, soloDimContent: soloDimContent, flipping: flipping))
+        AnyView(laneCometRowBody(idx, line: line, accent: accent, innerWidth: innerWidth, stripPlan: ratchTicked(idx, line, stripPlan), soloDimContent: soloDimContent, flipping: flipping))
     }
     @ViewBuilder private func laneCometRowBody(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false) -> some View {
         // LISTEN TAB: a FOLLOW lane PLAYS its partner's pattern, at the partner's rate — so its bar shows THAT (lit cells in the
@@ -4587,6 +4589,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         case .velocity: return brk { AnyView(drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
         // GATE TAB §3.2 (2026-12-09): both modes — the VELOCITY tab frame for frame on the gate walks and SHORT / LONG.
         case .gate: return brk { AnyView(drumVelTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth, gate: true)) }
+        // DRUM RATCH ON THE LANES §4 (2026-12-24): a DRUM lane's two ratchets.
+        case .ratch: return brk { AnyView(drumRatchTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)) }
         case .riff:
             // DRUM RIFF ferry (2026-12-05 §3): a DRUM lane's RIFF tab is the host-clock dynamics editor (DRUM VELOCITY TAB 2026-12-08 replaced drumRiffTabContent,
             // kept unmounted). A MELODIC lane keeps the melodic tab + its source-picker overlay.
@@ -7198,6 +7202,44 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // open grid and buttons row (and VELOCITY GRID §3.2–3.3's layout); the bar well and the cycle readout are not drawn.
 
     /// GATE TAB §3.2 (2026-12-09): `gate` = the GATE tab — the same view, frame for frame, on the gate walks and SHORT / LONG.
+    /// DRUM RATCH ON THE LANES §4: the lane's two parts, DRUM above KIT, in `laneRatchetFrames`' frames. Every edit is one lane edit through `editStep` (one undo step a gesture, as GATE); opening a part is view state.
+    private func drumRatchTabContent(_ idx: Int, _ line: EuclidLine, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat) -> some View {
+        let open = LaneRatchetOpen(rawValue: idx < drumRatchOpen.count ? drumRatchOpen[idx] : 0) ?? .none
+        let F = laneRatchetFrames(body: CGSize(width: fullWidth, height: contentAreaH), open: open).frames
+        let feed = pulseFeed
+        func setOpen(_ part: Int, toggle: Bool) {
+            guard idx < drumRatchOpen.count else { return }
+            let want = UInt8(part + 1)
+            withAnimation(.easeInOut(duration: 0.15)) { drumRatchOpen[idx] = toggle && drumRatchOpen[idx] == want ? 0 : want }
+        }
+        return ZStack(alignment: .topLeading) {
+            ForEach(0..<2, id: \.self) { part in
+                LaneRatchetPartView(lane: idx, part: part, r: (part == 0 ? line.drumRatch : line.kitRatch) ?? EmitterRatchet(), f: F[part], accent: accent,
+                                    playing: pulseLive, pulseScale: euclideousPulseScale(level: pulseLevel), strikes: { feed.strikes(lane: idx) }, live: laneRatchLive,
+                                    onEdit: { first, m in
+                                        editStep(idx, first) { l in
+                                            var r = (part == 0 ? l.drumRatch : l.kitRatch) ?? EmitterRatchet()
+                                            m(&r); r = r.normalized()
+                                            if part == 0 { l.drumRatch = r } else { l.kitRatch = r }
+                                        }
+                                    },
+                                    onDragEnd: onEditStepEnded, onSettings: { setOpen(part, toggle: true) }, onOpen: { setOpen(part, toggle: false) })
+            }
+        }
+        .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
+    }
+    /// §4.9 the lane strip's ticks while the RATCH tab is open on a DRUM session: the plan for this pass plus what its two ratchets will strike (`laneRatchetStripTicks`, the engine's own count run forward).
+    private func ratchTicked(_ idx: Int, _ line: EuclidLine, _ plan: EuclideousStripPlan) -> EuclideousStripPlan {
+        guard pageTab == .ratch, line.laneModeResolved == .drum, let cfg = plan.cfg else { return plan }
+        let plays = line.enabledResolved && !soloSilenced(idx)
+        let kitLit = line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx)).contains(true)
+        let t = laneRatchetStripTicks(cfg: cfg, line: line, lane: idx, kitLit: kitLit, state: clock.playing ? laneRatchLive.state(lane: idx) : ~0, lapStartTick: plan.lapStartTick ?? 0,
+                                      beatsPerBar: clock.beatsPerBar, tempo: clock.tempo,
+                                      drumSounds: plays && !euclideousMixLayerIsOff(line, notes: false), kitSounds: plays && !euclideousMixLayerIsOff(line, notes: true))
+        var p = plan; p.ratchDrumTicks = t.drum; p.ratchKitTicks = t.kit
+        for i in 0..<min(t.drum.count, t.kit.count) where t.drum[i] >= 2 || t.kit[i] >= 2 { p.hitsPhrase += ", step \(i + 1) " + laneRatchetStepSpoken(drum: Int(t.drum[i]), kit: Int(t.kit[i])) }   // §6.5
+        return p
+    }
     private func drumVelTabContent(_ idx: Int, _ line: EuclidLine, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat, gate: Bool = false) -> some View {
         let L = euclideousVelTabV2Layout(width: fullWidth, height: contentAreaH)
         let store = gate ? drumGateOpen : drumVelOpen

@@ -17,3 +17,21 @@ final class EmitterRatchetLive: ObservableObject {
     func flareIndex(_ x: Int) -> Int? { x >= 0 && x < lastIndices.count && lastIndices[x] >= 0 ? lastIndices[x] : nil }
     func index(_ x: Int) -> Int? { x >= 0 && x < indices.count && indices[x] >= 0 ? indices[x] : nil }
 }
+
+/// DRUM RATCH ON THE LANES §3.10 / §4.9: what the lanes' RATCH tab reads live — each lane part's pattern index at its latest due step (slot = lane·2 + part; one byte a slot, 0xFF = none), and each lane's counts and
+/// place (`LaneRatchetCounter.packed`, one word a lane) for the lane strip's ticks. From the same 30 Hz poll; a leaf view observes it, never the page body.
+final class LaneRatchetLive: ObservableObject {
+    @Published private(set) var indices = [Int](repeating: -1, count: 8)
+    private(set) var lastIndices = [Int](repeating: -1, count: 8)
+    /// Not published: the page reads it when it builds a lane's strip for the pass.
+    private(set) var state = SIMD4<UInt64>(repeating: ~0)
+    func update(packed: UInt64, state s: SIMD4<UInt64>, running: Bool) {
+        var next = [Int](repeating: -1, count: 8)
+        for i in 0..<8 { let b = (packed >> UInt64(8 * i)) & 0xFF; if b != 0xFF { lastIndices[i] = Int(b); if running { next[i] = Int(b) } } }
+        state = running ? s : SIMD4<UInt64>(repeating: ~0)
+        if next != indices { indices = next }
+    }
+    func flareIndex(_ i: Int) -> Int? { i >= 0 && i < lastIndices.count && lastIndices[i] >= 0 ? lastIndices[i] : nil }
+    func index(_ i: Int) -> Int? { i >= 0 && i < indices.count && indices[i] >= 0 ? indices[i] : nil }
+    func state(lane: Int) -> UInt64 { lane >= 0 && lane < 4 ? state[lane] : ~0 }
+}

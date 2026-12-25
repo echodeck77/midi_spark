@@ -262,7 +262,7 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.gateGrid = euclideousGateGridStored(ng) }
                                                    publish()
                                                },
-                                               rollLive: meters.rolls, outLive: meters.out, emitterLive: meters.emitters, ccLive: meters.cc,
+                                               rollLive: meters.rolls, outLive: meters.out, laneRatchLive: meters.laneRatchets, emitterLive: meters.emitters, ccLive: meters.cc,
                                                lanesSeqStep: euclideousLanesSeqStep, riffsSeqStep: euclideousRiffsSeqStep,
                                                wipeEvents: euclideousWipeEvent, strikeEvents: euclideousStrikeEvent,
                                                pulseFeed: meters.pulse, pulseLevel: pulseLevel, drumLiveVel: meters.drumVel,
@@ -1690,6 +1690,7 @@ struct FourfoldRootView: View {
     let struck = au.pollNoteRoll()   // the ring has one consumer: every view that draws the notes shares this drain
     meters.rolls.poll(records: struck, beat: meters.beat, playing: d.effectivePlaying)   // CARD BACKS §5: the rolls and jack lights, from the same 30 Hz poll
     meters.gridChanceFlash.poll(events: au.pollGridChanceEvents(), anchorBeat: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, beat: meters.beat, playing: d.effectivePlaying)   // GRID CHANCE amd 2 §1/§3: the % toggle's cell flashes, onset-stamped on the display clock like PULSE, from the same 30 Hz poll
+    meters.laneRatchets.update(packed: au.pollLaneRatchetIndexPacked(), state: au.pollLaneRatchetState(), running: d.effectivePlaying)   // DRUM RATCH ON THE LANES §3.10
     meters.emitters.update(packed: au.pollEmitterIndexPacked(), running: d.effectivePlaying)   // RATCH tab §3.10: each output's current pattern index, from the same 30 Hz poll (cleared while the transport is not running)
     meters.cc.update(packed: au.pollEmitterCCValuePacked(), running: d.effectivePlaying)
     let dlv = au.pollDrumLiveVel(); meters.drumVel.packed = dlv.vel; meters.drumVel.kitNotes = dlv.kitNotes; meters.drumVel.partNotes = dlv.notes; meters.drumVel.updateStrikes(seq: dlv.strikes, now: ProcessInfo.processInfo.systemUptime); meters.drumVel.gatePacked = au.pollDrumLiveGate(); let lgm = au.pollLiveGateModes(); meters.drumVel.modeLength = lgm.length; meters.drumVel.offParts = lgm.off   // DRUM VELOCITY TAB §2.6 · GATE TAB §2.6   // CC tab (Nov 2026): each output's current CC value, same poll

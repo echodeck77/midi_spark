@@ -44,18 +44,18 @@ final class LaneViewStripTests: XCTestCase {
     // ANSWER removed (Paul 2026-11-25): `.listen` is absent from the strip in EVERY build, but the enum case stays (rawValue coupling + saved-document playback).
     func testAnswerTabIsRemovedFromTheStrip() {
         XCTAssertFalse(euclideousLaneStripOrder().contains(.listen), "ANSWER is not in the strip")
-        XCTAssertEqual(euclideousLaneStripOrder(), euclideousPageTabOrder.filter { $0 != .listen && $0 != .mix }, "only ANSWER and MIX are dropped; the rest keep their order")
+        XCTAssertEqual(euclideousLaneStripOrder(), euclideousPageTabOrder.filter { $0 != .listen && $0 != .mix && $0 != .ratch }, "only ANSWER, MIX and (off a DRUM session) RATCH are dropped; the rest keep their order")
         // RELEASE TABS (Paul 2026-12-09), every build since 2026-12-24: no MIX in either mode, no ALT in a DRUM session. VELOCITY GRID §3.2: a DRUM session drops the MELODIC VELOCITY tab too (its VELOCITY is `.riff`)
         XCTAssertEqual(euclideousLaneStripOrder().map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT"])
-        XCTAssertEqual(euclideousLaneStripOrder(drum: true).map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"])
+        XCTAssertEqual(euclideousLaneStripOrder(drum: true).map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RATCH", "RESETS", "FILL"])   // DRUM RATCH ON THE LANES §4.1
         // hidden, not deleted: turned on, both are back where they were
         XCTAssertEqual(euclideousLaneStripOrder(drum: false, mixVisible: true, drumAltVisible: true).map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT", "MIX"])
-        XCTAssertEqual(euclideousLaneStripOrder(drum: true, mixVisible: true, drumAltVisible: true).map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL", "ALT", "MIX"])
+        XCTAssertEqual(euclideousLaneStripOrder(drum: true, mixVisible: true, drumAltVisible: true).map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RATCH", "RESETS", "FILL", "ALT", "MIX"])
         let rel = euclideousLaneStripOrder(drum: true)
         XCTAssertEqual(euclideousVisiblePageTab(.alt, drum: true, order: rel), .pool, "ALT open when the session turns DRUM → POOL")
         XCTAssertEqual(euclideousVisiblePageTab(.velocity, drum: true, order: rel), .velocity, "MELODIC VELOCITY stays (the strip lights the DRUM VELOCITY)")
         XCTAssertEqual(euclideousVisiblePageTab(.gate, drum: true, order: rel), .gate)
-        XCTAssertEqual(euclideousLaneStripLayout(width: 800, tabCount: rel.count).segments.count, 7)
+        XCTAssertEqual(euclideousLaneStripLayout(width: 800, tabCount: rel.count).segments.count, 8)
         XCTAssertTrue(EuclideousPageTab.allCases.contains(.listen), "the case remains for the rawValue coupling and saved-document playback")
         // the layout divides the control among the visible tabs — eight segments are wider than the old nine, both ending at the control's trailing inset.
         let nine = euclideousLaneStripLayout(width: land.strip.width, tabCount: 9)
@@ -140,7 +140,7 @@ final class LaneViewStripTests: XCTestCase {
     func testTheTabIsOneValueAndTappingTheSelectedSegmentChangesNothing() {
         XCTAssertEqual(EuclideousPageTab.opening, .pool, "the page opens on the POOL (was MODE) tab (Paul 2026-11-27) and never on MIX"); XCTAssertNotEqual(EuclideousPageTab.opening, .mix)
         for t in EuclideousPageTab.allCases { XCTAssertNil(euclideousPageTabTap(current: t, tapped: t), "\(t): tapping the selected segment does nothing") }
-        XCTAssertEqual(EuclideousPageTab.allCases.count, 11)   // GATE TAB (2026-12-09)
+        XCTAssertEqual(EuclideousPageTab.allCases.count, 12)   // RATCH (2026-12-24)
         XCTAssertEqual(EuclideousPageTab.riff.front, .riff); XCTAssertNil(EuclideousPageTab.mix.front); XCTAssertEqual(EuclideousPageTab.resets.front, .resets); XCTAssertEqual(EuclideousPageTab.alt.front, .alt)
     }
     func testEveryChangeBetweenFrontTabsFlipsAndAChangeToOrFromMixIsInstant() {
@@ -224,8 +224,8 @@ final class LaneViewStripTests: XCTestCase {
         for tab in EuclideousPageTab.allCases where tab != .mix {
             XCTAssertEqual(tab.front.map { "\($0)" }, "\(tab)", "\(tab) must show the card tab of the same name")
         }
-        XCTAssertEqual(EuclideousPageTab.allCases.map { $0.rawValue }, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])   // RESETS = 5, MIX = 6, FILL = 7, ALT = 8 (2026-11-14), VELOCITY = 9 (2026-12-08), GATE = 10 (2026-12-09)
-        XCTAssertEqual(EuclideousTabKind.allCases.map { "\($0)" }, ["rhythm", "riff", "notes", "pool", "listen", "resets", "fill", "alt", "velocity", "gate"])
+        XCTAssertEqual(EuclideousPageTab.allCases.map { $0.rawValue }, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])   // RESETS = 5, MIX = 6, FILL = 7, ALT = 8 (2026-11-14), VELOCITY = 9 (2026-12-08), GATE = 10 (2026-12-09)
+        XCTAssertEqual(EuclideousTabKind.allCases.map { "\($0)" }, ["rhythm", "riff", "notes", "pool", "listen", "resets", "fill", "alt", "velocity", "gate", "ratch"])
     }
     /// Spec 2.5 puts the padlock sp4 after the dice with 36-wide targets: the two targets share 4 pt, and the padlock (later in the stack) owns it. Pinned so the overlap is a known number, not an accident.
     func testTheDiceAndPadlockTargetsShareFourPointsAndNothingElse() {

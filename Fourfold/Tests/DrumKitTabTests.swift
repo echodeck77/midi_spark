@@ -330,7 +330,7 @@ final class DrumKitTabHeaderTests: XCTestCase {
     // 10. Tabs (Paul 2026-12-08): DRUM mode reads POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL; the panel VELOCITY · KIT; MELODIC unchanged.
     func testTabs() {
         let strip = euclideousLaneStripOrder(answerVisible: false, drum: true)
-        XCTAssertEqual(strip.map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"])   // RELEASE TABS (Paul 2026-12-09; no ALT and no MIX in any build since 2026-12-24): KIT before VELOCITY · GATE · GATE TAB §3.1 · Paul 2026-12-08: POOL stays POOL; the stack tab is KIT
+        XCTAssertEqual(strip.map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RATCH", "RESETS", "FILL"])   // RATCH after GATE (DRUM RATCH ON THE LANES, 2026-12-24) · RELEASE TABS (Paul 2026-12-09; no ALT and no MIX in any build since 2026-12-24): KIT before VELOCITY · GATE · GATE TAB §3.1 · Paul 2026-12-08: POOL stays POOL; the stack tab is KIT
         XCTAssertEqual(euclideousLaneStripOrder(answerVisible: false).map { $0.label(drum: false) }, ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT"], "MELODIC: VELOCITY GRID §3.2 adds VELOCITY after RIFF, GATE TAB §3.1 GATE after it")
         XCTAssertEqual(euclideousRiffPanelTabs(drum: true, drumGridVisible: false).map { $0.label(drum: true) }, ["KIT", "VEL/GATE"], "release: no DRUM grid tab")
         XCTAssertEqual(euclideousRiffPanelTabs(drum: false, drumGridVisible: false).map { $0.label(drum: false) }, ["RIFF", "STACK", "VEL/GATE"], "VELOCITY GRID §4.1")

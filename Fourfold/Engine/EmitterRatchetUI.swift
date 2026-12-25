@@ -32,14 +32,15 @@ struct EmitterRatchetStripV2: Equatable {
 }
 
 /// §4.1–§4.4/§4.6. `size` the strip's frame; `r` the emitter; `current` the output's current index (−1 = none); `expanded` picks the pads / radius / minW and the PER HIT count row.
-func euclideousRatchetStripV2(size: CGSize, r: EmitterRatchet, current: Int, expanded: Bool) -> EmitterRatchetStripV2 {
+/// `pad` (DRUM RATCH ON THE LANES §4.6): the lane tab's own mark padding; nil = the built ones.
+func euclideousRatchetStripV2(size: CGSize, r: EmitterRatchet, current: Int, expanded: Bool, pad: CGSize? = nil) -> EmitterRatchetStripV2 {
     var out = EmitterRatchetStripV2()
     let n = max(EmitterRatchet.minSteps, min(EmitterRatchet.maxSteps, r.steps))
     let gap: CGFloat = 2, extra: CGFloat = 3                                   // §4.1 slots 2 apart, +3 before slots 4/8/12
     let groupExtras = CGFloat((n - 1) / 4) * extra
     let cellW = max(1, (size.width - CGFloat(n - 1) * gap - groupExtras) / CGFloat(n))
     out.radius = expanded ? 4 : 3                                             // §4.2
-    let padX: CGFloat = expanded ? 4 : 3, padY: CGFloat = expanded ? 5 : 3, minW: CGFloat = expanded ? 2.5 : 2   // §4.4
+    let padX: CGFloat = pad?.width ?? (expanded ? 4 : 3), padY: CGFloat = pad?.height ?? (expanded ? 5 : 3), minW: CGFloat = expanded ? 2.5 : 2   // §4.4
     let perHit = expanded && r.perHitResolved
     out.countRowH = perHit ? 14 : 0                                          // §4.6
     let markAreaH = size.height - out.countRowH
@@ -240,28 +241,31 @@ func emitterRatchetDragValue(_ f: EmitterRatchetField, start r: EmitterRatchet, 
 // MARK: - VoiceOver (§8)
 
 let emitterRatchetLetters = ["A", "B", "C", "D"]
+/// DRUM RATCH ON THE LANES §6: whose ratchet a control belongs to. 0…3 = an output ("Emitter A"); 8 + slot = a lane's part ("Lane 2 drum", "Lane 2 kit"; slot = lane·2 + part), as the engine tags them.
+func emitterRatchetOwner(_ x: Int) -> String {
+    x >= 8 ? "Lane \((x - 8) / 2 % 4 + 1) \((x - 8) % 2 == 0 ? "drum" : "kit")" : "Emitter \(emitterRatchetLetters[max(0, min(3, x))])"
+}
 func emitterRatchetTabAccessibilityLabel() -> String { "Ratchet" }
 /// RATCH EXPAND §8: the collapsed config button and its open/closed state.
-func emitterRatchetConfigLabel(output x: Int) -> String { "Configure emitter \(emitterRatchetLetters[max(0, min(3, x))])" }
+func emitterRatchetConfigLabel(output x: Int) -> String { x >= 8 ? "\(emitterRatchetOwner(x)) ratchet settings" : "Configure emitter \(emitterRatchetLetters[max(0, min(3, x))])" }
 func emitterRatchetConfigValue(open: Bool) -> String { open ? "open" : "closed" }
-func emitterRatchetToggleLabel(output x: Int) -> String { "Ratchet on emitter \(emitterRatchetLetters[max(0, min(3, x))])" }
+func emitterRatchetToggleLabel(output x: Int) -> String { x >= 8 ? "\(emitterRatchetOwner(x)) ratchet" : "Ratchet on emitter \(emitterRatchetLetters[max(0, min(3, x))])" }
 func emitterRatchetToggleValue(on: Bool) -> String { on ? "on" : "off" }
 /// "Emitter A pattern, 3 of 8, offset 0, 3 strikes" — `counts` is "hits" or "steps" in a dev build (as FX COUNTS reads), nil in release. One static element: it is not announced as it plays.
 func emitterRatchetStripLabel(output x: Int, _ r: EmitterRatchet, counts: String?) -> String {   // RATCH v2 §9.1
-    let letter = emitterRatchetLetters[max(0, min(3, x))]
     let strikesPart: String
     if r.perHitResolved { strikesPart = "strikes per hit" }
     else { let m = r.countsMembers; strikesPart = m.count <= 1 ? "strikes \(m.first ?? 2)" : "strikes \(m.dropLast().map(String.init).joined(separator: ", ")) or \(m.last!)" }
     let len = r.lengthResolved
     let lengthPart = len == .auto ? "length auto" : (len == .half ? "length half step" : "length \(Int(len.steps)) step\(len == .one ? "" : "s")")
     let bend = r.bendResolved, bendPart = bend == 0 ? "even" : (bend > 0 ? "rush \(bend)" : "drag \(abs(bend))")
-    var s = "Emitter \(letter) pattern, \(r.hits) of \(r.steps)\(counts.map { " \($0)" } ?? ""), offset \(r.offset), \(strikesPart), \(lengthPart), \(bendPart)"
+    var s = "\(emitterRatchetOwner(x)) pattern, \(r.hits) of \(r.steps)\(counts.map { " \($0)" } ?? ""), offset \(r.offset), \(strikesPart), \(lengthPart), \(bendPart)"
     if r.velResolved != .flat { s += ", \(r.velResolved == .fade ? "fade" : "swell") \(r.depthResolved) percent" }   // §9.1 leave out the velocity part when FLAT
     return s
 }
 /// "Emitter A steps 8" · "hits 3" · "offset plus 2" (0 reads "0") · "chance 75 percent" · "strikes 3".
 func emitterRatchetCellLabel(output x: Int, _ f: EmitterRatchetField, _ r: EmitterRatchet) -> String {
-    let who = "Emitter \(emitterRatchetLetters[max(0, min(3, x))])"
+    let who = emitterRatchetOwner(x)
     switch f {
     case .steps: return "\(who) steps \(r.steps)"
     case .hits: return "\(who) hits \(r.hits)"

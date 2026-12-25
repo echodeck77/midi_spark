@@ -507,6 +507,8 @@ final class Router {
     private var laneRatchets = LaneRatchetSnap()
     private var laneRatchetCounter = LaneRatchetCounter()
     private(set) var laneRatchetIndexLive: UInt64 = ~0
+    /// §3.10 / §4.9: each lane's counts and place (`LaneRatchetCounter.packed`), one word a lane, for the page's ticks.
+    private(set) var laneRatchetStateLive = SIMD4<UInt64>(repeating: ~0)
     private var laneRatchValid = false, laneRatchDrumDue = false, laneRatchKitDue = false
     private var laneRatchDrumV: Int64 = 0, laneRatchKitV: Int64 = 0
     /// §3.10: per NOTE VIEW event, the lane's own ratchets on this hit — bits 0…2 the DRUM's strikes (0 = it did not ratchet), bit 3 CHANCE stopped the DRUM's; bits 4…6 and 7 the same for the KIT.
@@ -768,7 +770,7 @@ final class Router {
         }
         ccArmedMask = 0; ccMuteSentMask = 0; ccValueLive = 0xFFFF_FFFF; ccRecValid = 0; ccPendingReset = 0
     }
-    private func resetEmitterRatchetOrigin() { emitterCounter.reset(); emitterIndexLive = emitterCounter.indexPacked; laneRatchetCounter.reset(); laneRatchetIndexLive = ~0; laneRatchValid = false; resetEmitterCC() }
+    private func resetEmitterRatchetOrigin() { emitterCounter.reset(); emitterIndexLive = emitterCounter.indexPacked; laneRatchetCounter.reset(); laneRatchetIndexLive = ~0; laneRatchetStateLive = SIMD4<UInt64>(repeating: ~0); laneRatchValid = false; resetEmitterCC() }
     /// DRUM RATCH ON THE LANES §3.9: the pending strikes of one lane ratchet (tagged 8 + slot, where an output's are tagged 0…3), dropped. Their sounding strikes end at their own offs.
     private func dropLaneRatchetTails(slot: Int) { let t = Int8(8 + slot); for i in echoTails.indices where echoTails[i].active && echoTails[i].emitterOut == t { echoTails[i].active = false } }
 
@@ -4893,7 +4895,7 @@ final class Router {
                             let r = laneRatchetCounter.advance(lane: lineIndex, dl, to: tick, restartBars: (dc.restartBars, kc.restartBars), steps: (dc.steps, kc.steps), beatsPerBar: beatsPerBar,
                                                                fillOriginBeat: fillPlan?.originBeat, fillOriginTick: fillPlan.map { Int64(($0.originBeat / sub).rounded(.down)) } ?? 0)
                             laneRatchValid = true; laneRatchDrumDue = r.drumDue; laneRatchKitDue = r.kitDue; laneRatchDrumV = r.drumCount; laneRatchKitV = r.kitCount
-                            laneRatchetIndexLive = laneRatchetCounter.indexPacked
+                            laneRatchetIndexLive = laneRatchetCounter.indexPacked; laneRatchetStateLive[lineIndex] = laneRatchetCounter.packed(lane: lineIndex)
                         }
                         // ALT ferry (§2/§3): this hit's per-part effective OCT / VEL / GATE / OUT. Decided ONCE here (§2.4 — every note of the hit and every ratchet strike share the state), from the unit's count (all 0-based from the rhythm origin:
                         // HIT `ord`, STEP `localT`, PASS `cy`, BAR the absolute host bar). Defaults = the main values, so a lane with no pill on (altUses false) leaves every value untouched ⇒ byte-identical.

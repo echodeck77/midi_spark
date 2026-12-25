@@ -212,7 +212,7 @@ final class StackGridTests: XCTestCase {
     }
     func testTheNotesTabIsCalledStackInTheTabStrip() {
         XCTAssertEqual(EuclideousPageTab.notes.label, "STACK"); XCTAssertEqual(EuclideousPageTab.notes.spokenName, "Stack")
-        XCTAssertEqual(euclideousPageTabOrder.map { $0.label }, ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ANSWER", "ALT", "MIX"], "POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (2026-12-06); euclideousPageTabOrder keeps the raw order incl. ANSWER (the strip filters it out)")
+        XCTAssertEqual(euclideousPageTabOrder.map { $0.label }, ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RATCH", "RESETS", "FILL", "ANSWER", "ALT", "MIX"], "RATCH is DRUM-only (2026-12-24: the strip filters it out of a MELODIC session); POOL → INPUTS → LANE MODE → MODE (Paul 2026-11-26) → POOL (2026-12-06); euclideousPageTabOrder keeps the raw order incl. ANSWER (the strip filters it out)")
         XCTAssertEqual(EuclideousPageTab.notes.front, .notes, "behaviour and content stay as they are")
     }
 }

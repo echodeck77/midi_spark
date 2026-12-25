@@ -64,6 +64,9 @@ struct EuclideousStripBandInput {
     var playSwapOn: Bool = true    // §3.4: off ⇒ the second-drum chips + the second-drum hits at 42 %
     /// STRIP OUTPUT (Paul 2026-12-09): what the DRUM and KIT parts actually SENT per step this pass (`laneStripDrumOutput`); nil ⇒ nothing yet (stopped / no feed).
     var drumOut: LaneStripDrumOutput? = nil
+    /// DRUM RATCH ON THE LANES §4.9: the RATCH tab's ticks (per step, 0 = none). Set ⇒ they take the two bands, and the sent-pitch chips give way on that tab.
+    var ratchDrumTicks: [UInt8]? = nil
+    var ratchKitTicks: [UInt8]? = nil
 }
 
 /// §5.4: the faint CC trace — a 1 pt line, a 3 pt dot at each hit's value, a 4 pt dot at the playhead. Over the cells,
@@ -349,11 +352,24 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
     // §5: the shared CC trace (over the cells, under the chips).
     if let cc = d.cc { laneStripDrawCC(&ctx, cc, playhead: cc.playhead) }
 
+    // DRUM RATCH ON THE LANES §4.9: on the RATCH tab the bands hold the ticks — n for n strikes, the drum's above the cells and the kit's below, lane100, #F2F4F7 while the step's hit sounds.
+    let ratchTicks = d.ratchDrumTicks != nil || d.ratchKitTicks != nil
+    if ratchTicks {
+        let hH = d.frames.bands.hH
+        for i in 0..<n {
+            for r in laneRatchetTickRects(count: Int(at(d.ratchDrumTicks ?? [], i, 0)), cell: d.frames.cells[i], bandY: d.frames.headerY, bandH: hH) {
+                ctx.fill(RoundedRectangle(cornerRadius: LaneRatchetMetrics.tickRadius).path(in: r), with: .color(at(out.drumSounding, i, false) ? white : d.tint))
+            }
+            for r in laneRatchetTickRects(count: Int(at(d.ratchKitTicks ?? [], i, 0)), cell: d.frames.cells[i], bandY: d.frames.footerY, bandH: hH) {
+                ctx.fill(RoundedRectangle(cornerRadius: LaneRatchetMetrics.tickRadius).path(in: r), with: .color(at(out.kitSounding, i, false) ? white : d.tint))
+            }
+        }
+    }
     // top row — the DRUM pitch each step SENT this pass (the hit's own strike): lane@25 % with #F2F4F7 ink, #F2F4F7 with dark ink while it sounds.
     do {
         let hH = d.frames.bands.hH, chipH = min(hH, 14)
         for i in 0..<n {
-            guard let pitch = at(out.drumPitch, i, nil) else { continue }
+            guard !ratchTicks, let pitch = at(out.drumPitch, i, nil) else { continue }
             let text = "\(pitch)"
             let chipW = max(16, CGFloat(text.count) * 7)
             let frame = CGRect(x: d.frames.cells[i].midX - chipW / 2, y: d.frames.headerY + max(0, (hH - chipH) / 2), width: chipW, height: chipH)
@@ -366,7 +382,7 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
 
     // bottom row — the KIT pitch each step SENT this pass (DRUM SWAP VISUAL 2.2's chip look): #2A2D34 + a 1 pt lane@60 % ring, white while it sounds.
     let chips: [(i: Int, center: CGFloat, text: String)] = (0..<n).compactMap { i in
-        guard let p = at(out.kitPitch, i, nil) else { return nil }
+        guard !ratchTicks, let p = at(out.kitPitch, i, nil) else { return nil }
         return (i, d.frames.cells[i].midX, "\(p)")
     }
     if !chips.isEmpty {

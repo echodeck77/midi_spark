@@ -111,13 +111,17 @@ struct EmitterRatchetStripV2View: View {
     let flare: EmitterRatchetFlare?
     let flareSlot: Int
     let accent: Color
+    var hitFill: Color? = nil    // DRUM RATCH ON THE LANES §4.6: the lane tab's own hit-slot fill (mixed 24 % towards `hitTint`) and mark padding (nil = as built)
+    var hitTint: Color? = nil
+    var pad: CGSize? = nil
     var body: some View {
-        let s = euclideousRatchetStripV2(size: size, r: r, current: current, expanded: expanded)
+        let s = euclideousRatchetStripV2(size: size, r: r, current: current, expanded: expanded, pad: pad)
         let bodyH = size.height - s.countRowH
         return Canvas { ctx, _ in
             for slot in s.slots {
                 let cell = CGRect(x: slot.rect.minX, y: 0, width: slot.rect.width, height: bodyH)
-                ctx.fill(RoundedRectangle(cornerRadius: s.radius).path(in: cell), with: .color(slot.isHit ? Color(hex: 0x383C46) : Color(hex: 0x1F2228)))   // §4.2
+                ctx.fill(RoundedRectangle(cornerRadius: s.radius).path(in: cell), with: .color(slot.isHit ? (hitFill ?? Color(hex: 0x383C46)) : Color(hex: 0x1F2228)))   // §4.2
+                if slot.isHit, let hitTint { ctx.fill(RoundedRectangle(cornerRadius: s.radius).path(in: cell), with: .color(hitTint.opacity(0.24))) }
                 if slot.isCurrent {   // §4.3 a 1.5 pt inner outline on top of the base fill
                     ctx.stroke(RoundedRectangle(cornerRadius: s.radius).path(in: cell.insetBy(dx: 0.75, dy: 0.75)), with: .color(Color(hex: 0xF2F4F7)), lineWidth: 1.5)
                 }
@@ -217,7 +221,7 @@ struct EmitterRatchetChipGroup: View {
     var fontSize: CGFloat = 12
     let onChip: (Int) -> Void
     var onPerHitChip: (() -> Void)? = nil
-    private var letter: String { emitterRatchetLetters[max(0, min(3, output))] }
+    private var owner: String { emitterRatchetOwner(output) }
     var body: some View {
         Group {
             if r.perHitResolved {
@@ -227,7 +231,7 @@ struct EmitterRatchetChipGroup: View {
                     .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0xDFE3EA)))
                     .contentShape(Rectangle()).onTapGesture { onPerHitChip?() }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Emitter \(letter) strikes per hit" + (onPerHitChip != nil ? ", open settings" : ""))
+                    .accessibilityLabel("\(owner) strikes per hit" + (onPerHitChip != nil ? ", open settings" : ""))
                     .accessibilityAddTraits(.isButton)
             } else {
                 HStack(spacing: 3) {
@@ -239,7 +243,7 @@ struct EmitterRatchetChipGroup: View {
                             .background(RoundedRectangle(cornerRadius: 6).fill(lit ? Color(hex: 0xDFE3EA) : Color(hex: 0x20232A)))
                             .contentShape(Rectangle()).onTapGesture { onChip(c) }
                             .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Emitter \(letter), \(c) strikes").accessibilityValue(lit ? "on" : "off")
+                            .accessibilityLabel("\(owner), \(c) strikes").accessibilityValue(lit ? "on" : "off")
                             .accessibilityAddTraits(lit ? [.isButton, .isSelected] : [.isButton])
                     }
                 }
@@ -261,7 +265,7 @@ struct EmitterRatchetPerHitSwitch: View {
             .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color(hex: 0xDFE3EA) : Color(hex: 0x20232A)))
             .contentShape(Rectangle()).onTapGesture(perform: onTap)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Emitter \(emitterRatchetLetters[max(0, min(3, output))]) strikes per hit").accessibilityValue(on ? "on" : "off")
+            .accessibilityLabel("\(emitterRatchetOwner(output)) strikes per hit").accessibilityValue(on ? "on" : "off")
             .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
     }
 }
@@ -301,7 +305,7 @@ struct EmitterRatchetValueDragCell: View {
 
 /// One of the six readout cells: a label, the value, a bar showing the value's share of its range. Dragging up raises the value and down lowers it (starting once the touch has moved 6 pt); a double tap resets it; a single tap does
 /// nothing. While a finger is down the cell fills #DFE3EA and draws in ink.
-private struct EmitterRatchetCell: View {
+struct EmitterRatchetCell: View {   // (not private: the DRUM lanes' RATCH tab uses it, DRUM RATCH ON THE LANES §4.3)
     let output: Int
     let field: EmitterRatchetField
     let r: EmitterRatchet
