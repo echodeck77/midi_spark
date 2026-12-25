@@ -1,6 +1,6 @@
 //  ControllerPage.swift
-//  FOURFOLD CONTROLLER (ferry 2026-12-24) — the Controller's window: two sides, each a selector (§3) over the chosen instance's scenes (§4). Frames, names and choices come from `ControllerModel.swift`; what a side shows and does from
-//  `ControllerScenes.swift`; this paints and passes on touches.
+//  FOURFOLD CONTROLLER (ferry 2026-12-24) — the Controller's window: two sides, each a selector (§3) over a card with the chosen instance's scenes (§4) or, on its other tabs (Paul 2026-12-25), one of the grids of its page: RIFF, STACK, and KIT for a
+//  DRUM session. Frames, names, tabs and choices come from `ControllerModel.swift`; what a side's scenes show and do from `ControllerScenes.swift`; a grid IS the instance's own page (`FourfoldRootView`, `alone`). This paints and passes on touches.
 
 import SwiftUI
 
@@ -83,30 +83,61 @@ struct FourfoldControllerPage: View {
             .accessibilityElement(children: .contain).accessibilityLabel("Instances"), L.menu(s, rows: state.list.count, extra: Self.readoutH(state.list.count), in: size))
     }
 
-    // MARK: §4 the scenes
+    // MARK: §4 the scenes, and the grids
 
     private func card(_ s: FourfoldControllerSide, _ L: FourfoldControllerLayout) -> AnyView {
-        let c = L.cards[s.rawValue], b = L.body(s)
-        return placed(FourfoldControllerCard(scenes: s == .left ? left : right, name: called(state.connected(s)) ?? "", inner: b.offsetBy(dx: -c.minX, dy: -c.minY)), c)
+        let c = L.cards[s.rawValue], i = state.connected(s), g = L.grid(s)
+        func inCard(_ r: CGRect) -> CGRect { r.offsetBy(dx: -c.minX, dy: -c.minY) }
+        return placed(FourfoldControllerCard(scenes: s == .left ? left : right, window: visibility, name: called(i) ?? "", drum: i?.drum ?? false, tab: state.tab(s),
+                                             tabs: inCard(L.tabs(s)), body: inCard(L.body(s)), grid: inCard(g.frame), above: g.above) { state.show($0, s) }, c)
     }
 }
 
-/// §4.1: one side's card: its instance's SCENES, by the very view Fourfold's own tab is.
+/// §4.1: one side's card: the tabs, and under them its instance's SCENES, by the very view Fourfold's own tab is, or a grid of its page, which is that page.
 private struct FourfoldControllerCard: View {
     @ObservedObject var scenes: FourfoldControllerScenes
-    let name: String, inner: CGRect
+    let window: FourfoldViewVisibility
+    let name: String, drum: Bool, tab: FourfoldControllerTab
+    let tabs: CGRect, inner: CGRect, grid: CGRect, above: CGFloat
+    let onTab: (FourfoldControllerTab) -> Void
+    /// The grid needs the tabs' place (the STACK grid's chance editor).
+    @State private var covered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    init(scenes: FourfoldControllerScenes, window: FourfoldViewVisibility, name: String, drum: Bool, tab: FourfoldControllerTab, tabs: CGRect, body: CGRect, grid: CGRect, above: CGFloat, onTab: @escaping (FourfoldControllerTab) -> Void) {
+        self.scenes = scenes; self.window = window; self.name = name; self.drum = drum; self.tab = tab; self.tabs = tabs; inner = body; self.grid = grid; self.above = above; self.onTab = onTab
+    }
     var body: some View {
         let look = scenes.look
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card))
-            Panel(scenes: scenes, look: look ?? .init(), size: inner.size, reduceMotion: reduceMotion).equatable()
-                .opacity(look == nil ? 0.32 : look!.paused ? 0.38 : 1)                                // §4.11, §4.10
-                .allowsHitTesting(look.map { !$0.paused } ?? false)
-                .accessibilityElement(children: .contain).accessibilityLabel(name).accessibilityHidden(look == nil)      // §7.2
-                .offset(x: inner.minX, y: inner.minY)
+            ZStack(alignment: .topLeading) {
+                if let t = tab.grid, let unit = scenes.unit {
+                    let page = FourfoldModel.of(unit).number                                          // another instance: another page
+                    Grid(unit: unit, page: page, alone: EuclideousGridAlone(tab: t, above: above), window: window, covered: $covered).equatable().id(page)
+                        .frame(width: grid.width, height: grid.height).offset(x: grid.minX, y: grid.minY)
+                } else {
+                    Panel(scenes: scenes, look: look ?? .init(), size: inner.size, reduceMotion: reduceMotion).equatable()
+                        .opacity(look == nil ? 0.32 : look!.paused ? 0.38 : 1)                        // §4.11, §4.10
+                        .allowsHitTesting(look.map { !$0.paused } ?? false)
+                        .offset(x: inner.minX, y: inner.minY)
+                }
+                if !(covered && tab.grid != nil) {
+                    FourfoldControllerTabs(drum: drum, shown: tab, onTab: onTab)
+                        .opacity(look == nil ? 0.32 : 1).allowsHitTesting(look != nil)
+                        .frame(width: tabs.width, height: tabs.height).offset(x: tabs.minX, y: tabs.minY)
+                }
+            }
+            .accessibilityElement(children: .contain).accessibilityLabel(name).accessibilityHidden(look == nil)      // §7.2
         }
         .background(FourfoldTouchWatcher(topInset: 0) { scenes.touched($0) })
+    }
+    /// A grid of the instance's page: that page, in this window. It draws itself; it is made anew only when it is another one, because the card is told of every edit, and the page's timers must not begin again with each.
+    private struct Grid: View, Equatable {
+        weak var unit: FourfoldAudioUnit?
+        let page: Int, alone: EuclideousGridAlone, window: FourfoldViewVisibility
+        @Binding var covered: Bool
+        static func == (a: Grid, b: Grid) -> Bool { a.page == b.page && a.alone == b.alone && a.window === b.window }
+        var body: some View { let c = $covered; return EuclideousStackBreak { AnyView(FourfoldRootView(au: unit, visibility: window, alone: alone, onAloneCover: { c.wrappedValue = $0 })) } }
     }
     /// Drawn again only when what it shows has changed: an instance that is being edited tells its Controllers of every edit, and few of them show here.
     private struct Panel: View, Equatable {
@@ -119,5 +150,29 @@ private struct FourfoldControllerCard: View {
                                 captureHeld: true,             // Paul 2026-12-25: no capture from here until it and the undo history have moved out of Fourfold's page. A long press does nothing, and does not load either
                                 showsRec: false, reach: FourfoldControllerLayout.settingsReach)
         }
+    }
+}
+
+/// A side's tabs, in the look of the page's own RIFF | STACK row and in its place. 44 to a finger.
+private struct FourfoldControllerTabs: View {
+    let drum: Bool, shown: FourfoldControllerTab
+    let onTab: (FourfoldControllerTab) -> Void
+    private typealias L = FourfoldControllerLayout
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(FourfoldControllerTab.tabs(drum: drum), id: \.rawValue) { t in
+                let sel = t == shown
+                Text(t.label(drum: drum)).font(.system(size: FourfoldScenesLayout.settingText, weight: .heavy, design: .monospaced)).tracking(1.1).lineLimit(1).fixedSize()
+                    .foregroundColor(Color(hex: sel ? 0x0D0F14 : FourfoldStyle.label))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.segmentRadius).fill(sel ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
+                    .contentShape(FourfoldReach(up: L.tabsUp + 2, down: L.tabsDown + 2))              // (from the segment, 2 inside the strip)
+                    .onTapGesture { if !sel { onTab(t) } }
+                    .accessibilityElement(children: .ignore).accessibilityLabel(t.spoken(drum: drum)).accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityIdentifier("controller.tab.\(t.rawValue)")
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
     }
 }

@@ -95,6 +95,73 @@ final class FourfoldControllerUITests: XCTestCase {
         shot("playing")
     }
 
+    // MARK: the grids (Paul 2026-12-25)
+
+    /// A cell of a grid in one of the three places, by the beginning of its spoken name ("Step 3, rank 5" · "Lane 2, rank 3").
+    private func cell(_ place: Place, _ name: String) -> XCUIElement {
+        let y = line.frame.midY, x = app.windows.firstMatch.frame.midX
+        let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).allElementsBoundByIndex.filter { e in let f = e.frame; return place == .page ? f.minY > y : f.maxY < y && (place == .left) == (f.midX < x) }
+        XCTAssertFalse(all.isEmpty, "\(name) \(place)"); return all.first ?? app.descendants(matching: .any)[name].firstMatch
+    }
+    private func tap(_ e: XCUIElement) { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }       // (by its place: a finger lands on what lies over the cell)
+    private func tab(_ p: Place, _ name: String) { let t = need(cell(p, name), "\(name) \(p)"); tap(t); until("\(name) \(p) is shown") { self.cell(p, name).isSelected } }
+    /// Both instances begin with one session, the first without a page. What is done to a grid of the first from the Controller, and to the second on its own page, must leave them the same.
+    private func onBoth(_ what: String, _ act: (Place) -> Void) { act(.left); until("\(what), from the Controller, is an edit") { self.says(2) == "different" }; act(.page); until("\(what): the same as on its own page") { self.says(2) == "same" } }
+
+    func testTheRiffGridIsThePagesOwn() {
+        open("--stopped")
+        tab(.left, "Riff"); tab(.right, "Riff")
+        onBoth("a cell") { self.tap(self.cell($0, "Step 3, rank 7")) }; XCTAssertEqual(value(cell(.left, "Step 3, rank 7")), "on"); XCTAssertEqual(value(cell(.page, "Step 3, rank 7")), "on"); XCTAssertEqual(value(cell(.right, "Step 3, rank 7")), "on", "the second one's side follows its page")
+        onBoth("the same cell again: off") { self.tap(self.cell($0, "Step 3, rank 7")) }; XCTAssertEqual(value(cell(.left, "Step 3, rank 7")), "off")
+        onBoth("a stroke along a rank") { p in self.cell(p, "Step 1, rank 2").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: self.cell(p, "Step 8, rank 2").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1) }
+        shot("riff")
+        // the second from the Controller: its page shows it at once, and its undo takes it back as it takes back an edit of the page's own
+        func shows(_ v: String) -> Bool { value(cell(.page, "Step 5, rank 6")) == v && value(cell(.right, "Step 5, rank 6")) == v }
+        var edited = "", own = ""; for _ in 0..<2 { tap(cell(.page, "Step 5, rank 6")); until("on its own page") { shows("on") }; edited = says(1); app.el("Undo").tap(); until("undone") { shows("off") }; own = says(1) }; XCTAssertNotEqual(edited, own)      // (twice: a first undo writes out what the session had left at its default)
+        tap(cell(.right, "Step 5, rank 6")); until("from the Controller: the same edit, in both windows") { shows("on") && self.says(1) == edited }
+        app.el("Undo").tap(); until("its own undo takes it back, and only that") { shows("off") && self.says(1) == own }; app.el("Redo").tap(); until("redo") { shows("on") && self.says(1) == edited }
+    }
+    func testTheStackGridIsThePagesOwnAndItsChance() {
+        open("--stopped")
+        tab(.left, "Stack"); tab(.right, "Stack"); tab(.page, "Stack")
+        onBoth("a cell") { self.tap(self.cell($0, "Lane 2, rank 5")) }; let on = value(cell(.left, "Lane 2, rank 5")); XCTAssertEqual(value(cell(.page, "Lane 2, rank 5")), on)
+        onBoth("a cell of another lane") { self.tap(self.cell($0, "Lane 4, rank 8")) }
+        // the chance editor: the toggle beside the tabs; its band of lanes stands where they do
+        tap(cell(.left, "Stack chance")); until("the band takes the tabs' place") { !self.app.descendants(matching: .any).matching(identifier: "controller.tab.2").allElementsBoundByIndex.contains { $0.frame.midX < self.app.windows.firstMatch.frame.midX } }; shot("stack-chance")
+        tap(cell(.left, "Chance by lane")); until("the tabs are back") { self.cell(.left, "Riff").exists }; tap(cell(.left, "Lane 2 chance")); until("a lane's chance is an edit") { self.says(2) == "different" }; shot("stack-chance-lane")
+        tab(.left, "Scenes"); tab(.left, "Stack"); XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Lane 2 chance'")).allElementsBoundByIndex.contains { $0.frame.maxY < line.frame.midY }, "another tab closes the editor")
+    }
+    func testTheKitGridIsThePagesOwn() {
+        open("--stopped", "--drum")
+        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "controller.tab.1").firstMatch.exists, "a DRUM session has no RIFF")
+        tab(.left, "Kit"); tab(.right, "Kit")
+        onBoth("a cell") { self.tap(self.cell($0, "Lane 3, rank 2")) }; XCTAssertEqual(value(cell(.left, "Lane 3, rank 2")), value(cell(.page, "Lane 3, rank 2"))); shot("kit")
+        var edited = "", own = says(1); for _ in 0..<2 { tap(cell(.page, "Lane 1, rank 6")); until("on its own page") { self.says(1) != own }; edited = says(1); app.el("Undo").tap(); until("undone") { self.says(1) != edited }; own = says(1) }
+        tap(cell(.right, "Lane 1, rank 6")); until("the same edit from the Controller") { self.says(1) == edited }; app.el("Undo").tap(); until("…and its own undo takes that back") { self.says(1) == own }
+    }
+    /// The grids live as long as one window shows them: with the instance's own window closed they still move, take edits, and leave its undo whole.
+    func testTheGridsWithItsOwnWindowClosed() {
+        open()
+        until("it plays") { self.says(3) == "playing" }; tab(.right, "Riff"); line.tap(); until("its own window is closed") { self.app.descendants(matching: .any).matching(identifier: "scenes.slot.1").count == 1 }
+        func rails() -> [String] { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Lane ' AND label CONTAINS 'plays column'")).allElementsBoundByIndex.map { $0.label } }
+        let then = rails(); XCTAssertFalse(then.isEmpty); until("the walk goes on") { rails() != then }
+        let grid = app                                                                          // (with keys held a cell is called by its note: found by its column, and its place in it)
+            .descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Step 6'")).allElementsBoundByIndex; XCTAssertEqual(grid.count, 8, "one grid, eight ranks")
+        let top = grid.min { $0.frame.minY < $1.frame.minY }!; let was = value(top); tap(top); until("a cell") { self.value(self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Step 6'")).allElementsBoundByIndex.min { $0.frame.minY < $1.frame.minY }!) != was }
+        line.tap(); until("its own window again") { self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Step 6'")).count == 16 }
+        app.el("Undo").tap(); until("its undo takes the cell back, in both windows") { let g = self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Step 6'")).allElementsBoundByIndex, y = self.line.frame.midY
+            return self.value(g.filter { $0.frame.maxY < y }.min { $0.frame.minY < $1.frame.minY }!) == was && self.value(g.filter { $0.frame.minY > y }.min { $0.frame.minY < $1.frame.minY }!) == was }
+        let live = rails(); until("and both go on") { rails() != live }; shot("riff-playing")
+    }
+    /// The tabs: 44 to a finger; they go with their instance when the sides swap; a side opens on SCENES.
+    func testTheTabs() {
+        open("--stopped")
+        for p in [Place.left, .right] { XCTAssertTrue(cell(p, "Scenes").isSelected); for n in ["Scenes", "Riff", "Stack"] { let f = cell(p, n).frame; XCTAssertEqual(f.height, 44, accuracy: 0.5, n); XCTAssertGreaterThanOrEqual(f.width, 44, n) } }
+        let f = cell(.left, "Riff").frame; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.minY + 1.5)).tap(); until("its top edge") { self.cell(.left, "Riff").isSelected }
+        let left = app.el("Left instance"); left.tap(); need(app.el("m5:1, melodic"), "the menu").tap(); until("swapped") { self.value(left) == "m5:1, melodic" }
+        XCTAssertTrue(cell(.right, "Riff").isSelected, "m1:1 is on the right now, still on RIFF"); XCTAssertTrue(cell(.left, "Scenes").isSelected); shot("swapped")
+    }
+
     /// §3.3, §7: the selectors and what VoiceOver hears of a side.
     func testChoosingTheOtherSidesInstanceSwapsThem() {
         open("--stopped")

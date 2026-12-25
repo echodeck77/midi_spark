@@ -9,6 +9,8 @@ final class FourfoldControllerState: ObservableObject {
     /// The Fourfolds of this host, in the order they joined.
     @Published private(set) var list: [FourfoldControllerInstance] = []
     @Published private(set) var choice: FourfoldControllerChoice
+    /// What each side shows of its instance (Paul 2026-12-25). Kept here, so that a window opened again shows what it did; not saved.
+    @Published private(set) var tabs: [FourfoldControllerTab] = [.scenes, .scenes]
     /// What a host saves of it has changed.
     var changed: () -> Void = { }
     /// After anything that can change which instance is on a side: each side looks again (`FourfoldControllerScenes`).
@@ -33,7 +35,15 @@ final class FourfoldControllerState: ObservableObject {
     }
     /// §3.5: its host has opened a session.
     func restore(_ saved: [String: Any]) { let l = list; take { $0 = FourfoldControllerChoice(saved: saved); $0.update(l) } }
-    func choose(_ id: String, _ side: FourfoldControllerSide) { let l = list; take { $0.choose(id, side, in: l) } }
+    /// Choosing the instance of the other side swaps the sides (§3.3): each brings its tab.
+    func choose(_ id: String, _ side: FourfoldControllerSide) {
+        let l = list, swap = choice.id(side.other) == id && l.contains { $0.id == id }
+        if swap { tabs.swapAt(0, 1) }
+        take { $0.choose(id, side, in: l) }
+    }
+    /// The tab a side shows. With nothing connected: the scenes, empty (§4.11).
+    func tab(_ side: FourfoldControllerSide) -> FourfoldControllerTab { connected(side).map { tabs[side.rawValue].resolved(drum: $0.drum) } ?? .scenes }
+    func show(_ tab: FourfoldControllerTab, _ side: FourfoldControllerSide) { if tabs[side.rawValue] != tab { tabs[side.rawValue] = tab } }
     func connected(_ side: FourfoldControllerSide) -> FourfoldControllerInstance? { choice.connected(side, in: list) }
     /// The instance itself, for what the window shows and does (§4).
     func unit(_ side: FourfoldControllerSide) -> FourfoldInstance? { choice.id(side).flatMap { live.unit(withID: $0) } }

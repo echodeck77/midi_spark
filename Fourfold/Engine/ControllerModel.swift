@@ -1,6 +1,6 @@
 //  ControllerModel.swift
-//  FOURFOLD CONTROLLER (ferry 2026-12-24, `Docs/ferry-controller.md`) §3, §4.12: everything the Controller's window decides that needs no view and no audio unit: which two instances it shows, what they are called, what its host saves, and every
-//  frame. Foundation + CoreGraphics only; the view paints it.
+//  FOURFOLD CONTROLLER (ferry 2026-12-24, `Docs/ferry-controller.md`) §3, §4.12: everything the Controller's window decides that needs no view and no audio unit: which two instances it shows, what they are called, what its host saves, each side's
+//  tabs (Paul 2026-12-25), and every frame. And which of the windows that show one page looks at the engine for all of them. Foundation + CoreGraphics only; the view paints it.
 
 import CoreGraphics
 import Foundation
@@ -64,6 +64,40 @@ struct FourfoldControllerChoice: Equatable {
     }
 }
 
+// MARK: - a side's tabs (Paul 2026-12-25)
+
+/// What a side shows of its instance: its scenes, or one of the two grids of its page. STACK is KIT in a DRUM session, as on the page. A DRUM session has no RIFF: a side left on RIFF shows KIT there, and RIFF again once the session is MELODIC.
+/// Like the page's own tabs it is never saved: a Controller opens on SCENES.
+enum FourfoldControllerTab: Int, CaseIterable, Equatable {
+    case scenes = 0, riff, stack
+    static func tabs(drum: Bool) -> [FourfoldControllerTab] { drum ? [.scenes, .stack] : allCases }
+    func resolved(drum: Bool) -> FourfoldControllerTab { drum && self == .riff ? .stack : self }
+    /// The page's grid; nil: the scenes.
+    var grid: EuclideousRiffPanelTab? { switch self { case .scenes: return nil; case .riff: return .riff; case .stack: return .stack } }
+    func label(drum: Bool) -> String { grid?.label(drum: drum) ?? "SCENES" }
+    func spoken(drum: Bool) -> String { grid?.spoken(drum: drum) ?? "Scenes" }
+}
+
+// MARK: - one page, several windows
+
+/// The places an instance's page is shown in: its own window, and a side of each Controller that shows one of its grids. They all show one state, which the instance keeps (`FourfoldModel.of`). Here is only which of them are on screen, in the order they came:
+/// the first looks at the engine for all, so that nothing is read twice and nothing stops while one is left. Held weakly: a window that went without a word is out.
+struct FourfoldPageWindows {
+    private struct Entry { weak var window: AnyObject? }
+    private var entries: [Entry] = []
+    private var known: [Entry] = []                                                                // every window that has ever said where it is
+    private var onScreen: [AnyObject] { entries.compactMap { $0.window } }
+    var any: Bool { !onScreen.isEmpty }
+    /// On screen. A window that hasn't said is taken for one that is.
+    func shows(_ w: AnyObject) -> Bool { onScreen.contains { $0 === w } || !known.contains { $0.window === w } }
+    /// Is it this one that looks at the engine? With none on screen each may: a closed page still writes down what lands.
+    func looks(_ w: AnyObject) -> Bool { onScreen.first.map { $0 === w } ?? true }
+    func others(than w: AnyObject) -> Bool { onScreen.contains { $0 !== w } }
+    private mutating func know(_ w: AnyObject) { known.removeAll { $0.window == nil || $0.window === w }; known.append(Entry(window: w)); entries.removeAll { $0.window == nil } }
+    mutating func came(_ w: AnyObject) { know(w); if !onScreen.contains(where: { $0 === w }) { entries.append(Entry(window: w)) } }
+    mutating func went(_ w: AnyObject) { know(w); entries.removeAll { $0.window === w } }
+}
+
 // MARK: - §4.12 frames
 
 /// The window: two equal sides, 12 apart and 12 from its edges, each a selector over a card. Side by side, unless that would put a slot or a part of the settings row under 44: then stacked, left above right. In a window with room for 44 in neither
@@ -75,21 +109,38 @@ struct FourfoldControllerLayout: Equatable {
     var stacked: Bool
     var selectors: [CGRect]
     var cards: [CGRect]
-    /// The scenes' own space inside a card, as in Fourfold's tab. `FourfoldScenesLayout` counts its top from the strip above it there; here it is the card's edge, 10 above the settings row as 10 below the slots.
+    /// A side's tabs stand where the page's grid panel has its RIFF | STACK row: beside the axis, the same distance from the panel's edge and from the grid. They are taller than that row (20 there), and to a finger 44: up over the gap under the selector.
+    static let tabsH: CGFloat = 30, tabsUp: CGFloat = 13, tabsDown: CGFloat = 1, tabsGap: CGFloat = 8
+    func tabs(_ s: FourfoldControllerSide) -> CGRect {
+        typealias M = EuclideousRiffPanelMetrics
+        let c = cards[s.rawValue], x = M.padding + euclideousRiffNoteLabelW(maxWidth: c.width) + M.labelGap
+        return CGRect(x: c.minX + x, y: c.minY + M.padding, width: max(1, c.width - x - M.padding), height: Self.tabsH)
+    }
+    /// The page's own grid panel, in the whole width of a card: as much lower than the card's edge as the tabs are taller than the row the panel keeps free for its own (`above`), so that its grid begins where the tabs end.
+    func grid(_ s: FourfoldControllerSide) -> (frame: CGRect, above: CGFloat) {
+        let c = cards[s.rawValue]
+        func above(_ row: CGFloat) -> CGFloat { max(0, Self.tabsH - row) }
+        let row = euclideousRiffPanelLayout(box: CGSize(width: c.width, height: max(1, c.height - above(EuclideousRiffPanelMetrics.tabRowH)))).tabRowH      // (its row is lower in a low box)
+        return (CGRect(x: c.minX, y: c.minY + above(row), width: c.width, height: max(1, c.height - above(row))), above(row))
+    }
+    /// The scenes' own space inside a card, as in Fourfold's tab. `FourfoldScenesLayout` counts its top from the strip above it there; here the settings row stands 8 under the tabs.
     func body(_ s: FourfoldControllerSide) -> CGRect {
-        let c = cards[s.rawValue], pad = FourfoldScenesLayout.panelPad, up = FourfoldScenesLayout.stripGap
-        return CGRect(x: c.minX + pad, y: c.minY + pad - up, width: max(1, c.width - 2 * pad), height: max(1, c.height - 2 * pad + up))
+        let c = cards[s.rawValue], pad = FourfoldScenesLayout.panelPad, top = tabs(s).maxY + Self.tabsGap - FourfoldScenesLayout.stripGap
+        return CGRect(x: c.minX + pad, y: top, width: max(1, c.width - 2 * pad), height: max(1, c.maxY - pad - top))
     }
     private var scenes: FourfoldScenesLayout { FourfoldScenesLayout(body: body(.left).size, rec: false) }
     /// The slots, and the parts of the settings row as wide as they are (NOW and BAR are half the switch each).
     private var slot: CGFloat { scenes.slots.map { min($0.width, $0.height) }.min() ?? 0 }
     private var setting: CGFloat { let l = scenes; return min((l.switchRect.width - 2) / 2, (l.playheadsRect.width - 2) / 2, l.revertRect.width) }
     var smallestTarget: CGFloat { min(slot, setting) }
-    /// What is under its size all the same (§4.12: reported, never shrunk): a slot or a setting under 44, a word wider than its part, a thumbnail that reaches its slot's number.
-    enum Flag: String { case slot, setting, word, thumb }
+    /// One of three tabs. (Wider than NOW or BAR at every size, so it has no say in the arrangement.)
+    private var tab: CGFloat { (tabs(.left).width - 4) / 3 }
+    /// What is under its size all the same (§4.12: reported, never shrunk): a slot or a setting under 44, a word wider than its part, a thumbnail that reaches its slot's number, a tab under 44 or narrower than its word.
+    enum Flag: String { case slot, setting, word, thumb, tab }
     var flags: [Flag] {
         let f = scenes.floors
         return (slot < Self.floor ? [.slot] : []) + (setting < Self.floor ? [.setting] : []) + (f.contains(.settingsText) ? [.word] : []) + (f.contains(.thumbOverNumber) ? [.thumb] : [])
+            + (tab < max(Self.floor, FourfoldScenesLayout.textW("SCENES", FourfoldScenesLayout.settingText) + 6 * 1.1) ? [.tab] : [])
     }
 
     init(size: CGSize) {

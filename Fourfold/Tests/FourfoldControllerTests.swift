@@ -96,10 +96,38 @@ final class FourfoldControllerTests: XCTestCase {
         }
     }
 
+    // MARK: a side's tabs (Paul 2026-12-25)
+
+    func testASidesTabs() {
+        XCTAssertEqual(FourfoldControllerTab.tabs(drum: false).map { $0.label(drum: false) }, ["SCENES", "RIFF", "STACK"]); XCTAssertEqual(FourfoldControllerTab.tabs(drum: true).map { $0.label(drum: true) }, ["SCENES", "KIT"])
+        XCTAssertEqual(FourfoldControllerTab.tabs(drum: true).map { $0.spoken(drum: true) }, ["Scenes", "Kit"])
+        XCTAssertEqual(FourfoldControllerTab.riff.resolved(drum: true), .stack, "a DRUM session has no RIFF: its KIT"); XCTAssertEqual(FourfoldControllerTab.riff.resolved(drum: false), .riff); XCTAssertEqual(FourfoldControllerTab.scenes.resolved(drum: true), .scenes)
+        for drum in [false, true] { for t in FourfoldControllerTab.allCases { XCTAssertTrue(FourfoldControllerTab.tabs(drum: drum).contains(t.resolved(drum: drum)), "a side shows one of its tabs"); if let g = t.grid { XCTAssertEqual(g.label(drum: drum), t.label(drum: drum), "the page's own names") } } }
+    }
+
+    // MARK: one page in several windows
+
+    func testTheFirstWindowOnScreenLooksForAll() {
+        final class Window {}
+        let own = Window(), left = Window(); var w = FourfoldPageWindows()
+        XCTAssertTrue(w.shows(own), "one that hasn't said is taken for one that is on screen: the page's first picture moves"); XCTAssertTrue(w.looks(own)); XCTAssertFalse(w.any)
+        w.came(own); w.came(own); XCTAssertTrue(w.shows(own) && w.looks(own) && w.any); XCTAssertFalse(w.others(than: own))
+        w.came(left); XCTAssertTrue(w.shows(left)); XCTAssertFalse(w.looks(left), "one of them looks"); XCTAssertTrue(w.looks(own)); XCTAssertTrue(w.others(than: own) && w.others(than: left))
+        w.went(own); XCTAssertFalse(w.shows(own)); XCTAssertTrue(w.shows(left) && w.looks(left), "the other goes on"); XCTAssertFalse(w.looks(own), "a closed page leaves it to the window that is there")
+        w.went(left); XCTAssertFalse(w.any); XCTAssertTrue(w.looks(own) && w.looks(left), "none on screen: a closed page still writes down what lands"); XCTAssertFalse(w.shows(left))
+    }
+    /// A host that takes a window away without a word must not leave the page to nobody.
+    func testAWindowThatIsSimplyGoneIsOut() {
+        final class Window {}
+        let own = Window(); var w = FourfoldPageWindows()
+        autoreleasepool { let gone = Window(); w.came(gone); w.came(own); XCTAssertFalse(w.looks(own)) }
+        XCTAssertTrue(w.looks(own)); XCTAssertFalse(w.others(than: own))
+    }
+
     // MARK: frames
 
     /// The project's own list of page sizes (`MixPanelV2Tests.pageSizes`), and the size the extension asks a host for.
-    private static let hostSizes = MixPanelV2Tests.pageSizes.map { $0.1 } + [CGSize(width: 760, height: 480)]
+    private static let hostSizes = MixPanelV2Tests.pageSizes.map { $0.1 } + [CGSize(width: 760, height: 480), CGSize(width: 480, height: 760), CGSize(width: 640, height: 480)]
 
     /// Test 9, for one window: nothing leaves it or its card, nothing overlaps, and what is under 44 is flagged.
     private func proveFrames(_ size: CGSize, _ L: FourfoldControllerLayout, _ at: String) {
@@ -115,6 +143,14 @@ final class FourfoldControllerTests: XCTestCase {
             // to a finger the settings row is 44 tall: still inside the card, and clear of the slots
             let reach = row.map { $0.insetBy(dx: 0, dy: -FourfoldControllerLayout.settingsReach) }
             XCTAssertTrue(reach.allSatisfy { abs($0.height - 44) < 0.001 && $0.minY >= card.minY && $0.maxY <= slots[0].minY }, "\(at): the row's reach")
+            // the tabs: 44 to a finger, clear of the selector above and of the settings row below; and over a grid just where the page's own row stands
+            let tabs = L.tabs(side), g = L.grid(side), P = euclideousRiffPanelLayout(box: g.frame.size), up = FourfoldControllerLayout.tabsUp, down = FourfoldControllerLayout.tabsDown
+            XCTAssertTrue(card.contains(tabs), "\(at): the tabs"); XCTAssertEqual(tabs.height + up + down, 44); XCTAssertGreaterThanOrEqual(tabs.minY - up, L.selectors[side.rawValue].maxY, at); XCTAssertLessThanOrEqual(tabs.maxY + down, reach[0].minY + 0.001, at)
+            if !L.flags.contains(.tab) { XCTAssertGreaterThanOrEqual((tabs.width - 4) / 3, 44, "\(at): each of three") } else { XCTAssertLessThan((tabs.width - 4) / 3, 51, at); XCTAssertLessThan(parts0(S), (tabs.width - 4) / 3 + 0.001, "\(at): NOW and BAR are narrower still, so the arrangement is theirs to choose") }
+            XCTAssertEqual(tabs.maxY, g.frame.minY + EuclideousRiffPanelMetrics.padding + P.tabRowH, accuracy: 0.001, at); XCTAssertEqual(tabs.minX, g.frame.minX + P.firstColumnX, accuracy: 0.001, at)
+            XCTAssertEqual(g.frame.maxY, card.maxY, accuracy: 0.001); XCTAssertEqual(g.frame.width, card.width); XCTAssertEqual(g.above, FourfoldControllerLayout.tabsH - P.tabRowH, accuracy: 0.001, at)
+            let chance = euclideousStackChanceToggleRect(box: g.frame.size, above: g.above), band = euclideousStackChanceLaneBand(box: g.frame.size, above: g.above)
+            XCTAssertEqual(g.frame.minY + chance.minY, tabs.minY, accuracy: 0.001, "\(at): the % beside the tabs is as high as they are"); XCTAssertEqual(chance.maxY, euclideousStackGridLayout(box: g.frame.size).header(0).maxY, accuracy: 0.001); XCTAssertEqual(band.band.minY, chance.minY, accuracy: 0.001); XCTAssertEqual(band.band.maxY, chance.maxY, accuracy: 0.001)
             // every target is 44, or flagged
             let parts = [(S.switchRect.width - 2) / 2, (S.playheadsRect.width - 2) / 2, S.revertRect.width]
             XCTAssertEqual(L.flags.contains(.slot), slots.contains { $0.width < 44 || $0.height < 44 }, at); XCTAssertEqual(L.flags.contains(.setting), parts.contains { $0 < 44 }, at)
@@ -122,6 +158,7 @@ final class FourfoldControllerTests: XCTestCase {
         }
         for rows in [0, 1, 3, 40] { let m = L.menu(.right, rows: rows, in: size); XCTAssertTrue(window.contains(m), "\(at): the menu stays in the window"); XCTAssertGreaterThanOrEqual(m.height, 44) }
     }
+    private func parts0(_ S: FourfoldScenesLayout) -> CGFloat { (S.switchRect.width - 2) / 2 }
     func testEveryFrameAtEveryHostSize() {
         // at every size a window can have: side by side where that has room, stacked where only that has, else whichever comes nearer
         for w in stride(from: 320, through: 1376, by: 8) { for h in stride(from: 320, through: 1376, by: 8) {
@@ -134,7 +171,8 @@ final class FourfoldControllerTests: XCTestCase {
         for size in Self.hostSizes {
             let L = FourfoldControllerLayout(size: size), name = "\(Int(size.width))×\(Int(size.height))"
             for x in [false, true] { proveFrames(size, FourfoldControllerLayout(size: size, stacked: x), name) }
-            said.append("\(name) \(L.stacked ? "stacked" : "side by side")\(L.flags.isEmpty ? "" : " FLAGGED " + L.flags.map { $0.rawValue }.joined(separator: ", ") + String(format: " (smallest %.0f)", L.smallestTarget))")
+            let slot = FourfoldScenesLayout(body: L.body(.left).size, rec: false).slots[0], cell = euclideousRiffPanelLayout(box: L.grid(.left).frame.size), stack = euclideousStackGridLayout(box: L.grid(.left).frame.size)
+            said.append("\(name) \(L.stacked ? "stacked" : "side by side"), slots \(Int(slot.width))×\(Int(slot.height)), riff cells \(Int(cell.cellW))×\(Int(cell.cellH)), stack cells \(Int(stack.colW))×\(Int(stack.rowH))\(L.flags.isEmpty ? "" : " FLAGGED " + L.flags.map { $0.rawValue }.joined(separator: ", ") + String(format: " (smallest %.0f)", L.smallestTarget))")
         }
         print("CONTROLLER frames: \(said.joined(separator: " | "))")
         for (w, h, stacked) in [(1190, 726, false), (814, 1102, false), (760, 480, false), (1376, 1032, false), (700, 900, true), (600, 900, true), (480, 760, true)] as [(CGFloat, CGFloat, Bool)] {

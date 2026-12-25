@@ -6,26 +6,20 @@ AND add its commit line to CLAUDE.md status. Terse by design — detail lives in
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
 
-## ★ FOURFOLD CONTROLLER (2026-12-24; branch `feature/controller`, pushed, **not merged and not shipped**; ferry `Docs/ferry-controller.md`; findings `Docs/controller-findings.md`; log of the same day)
-- [x] Steps 1 and 2: the findings; the second plug-in, the list of instances, the dev readout. **Paul's check in AUM passed (2026-12-25).**
-- [x] Step 3: the two selectors, names, swap, both choices saved with the Controller and waited for.
-- [x] Step 4: the scene grids. DECIDED (Paul, 2026-12-25): with SCENES as it is, no punch or lane chips yet; and **without capture and undo**, which live in Fourfold's page: not moved now.
-- [ ] Step 5: the timings. TIME is built (either selector's menu, under the instances, dev builds). **Owed: the table from the iPad** (§5.3): press TIME, host playing, on a throwaway session, at buffers of 256 and 1024, each with (a) only the
-  Controller open, (b) the Controller and both instances open, (c) both playing dense sessions. Open the left instance's window once first, or there is no page to compare with. The tables are kept in `controller-times.txt` in the extension's
-  Documents, which `devicectl` can copy.
-- [x] Step 6: VoiceOver's words.
-- [ ] Later, on Paul's word: capture and the undo history from the page into the audio unit (3 to 4 hours, touches Fourfold itself). Until then the Controller cannot capture, and a scene loaded in an instance whose window has never been opened leaves no undo step there.
-- [ ] DECIDE (Paul), small: where a window is both low and narrow (under about 710 × 650) neither arrangement has room for 44 pt. The ferry's text would stack there; built is whichever comes nearer (side by side at 640 × 480: NOW and BAR 39 wide, against slots 23 tall).
-- [ ] The ferry that brings HITS and riff to the Controller: an open page of that instance must take such an edit up at once, as it does a scene. Today its next look, a quarter of a second later, empties its undo history (findings (e)).
-- [ ] CONFIRM (Paul): the subtype `Frfc`. It can never change once a build with it is released.
-- [ ] DECIDE (Paul), before any merge: the plug-in list is in every build, so on main the Controller would be in the next release too, whatever state it is in.
-- [ ] When capture comes: lanes that no page has opened lack their restart chains, so a slot captured then can read "edited" for ever (findings (c)).
-- [ ] When it lands (main has moved since; it merges without a conflict): main now clears an instance's undo history when its host has opened another session behind the closed window (`pageIsBack`, `documentSeen`). A scene loaded from a Controller in between makes the
-  closed page take up the new session's lanes, so that check finds nothing to clear and ↶ could still bring the old session's back. `sceneDrain` has to look at `documentSeen` itself. Found by reading; no build has both. **`fix/load-silent-lane` does just that** (the
-  guard at the top of `sceneDrain`): with it on main there is nothing left to do; if the Controller lands first, it takes that guard along.
-- [ ] Whichever of this and `fix/load-silent-lane` (finished 2026-12-25, `32e2ec63`, waits for Paul) lands second: one place each in `FourfoldAudioUnit.swift` (`publishNow`) and `FourfoldRootView.swift` (`refreshFromDocument`), two each in `HarnessApp.swift` and `run.sh`, four docs:
-  both sides stay; the project file is made again. **Their `run.sh --page` is a run of its own, this branch's `--page` a part of `--controller`: one of the two has to be renamed**, or the stage for the finger tests runs their checks. Then both sets: `--page`, `--grids`, `--instances`, `controller-ui.sh`,
-  `two-plugins.sh`.
+## ★ FOURFOLD CONTROLLER (2026-12-24; **on main since 2026-12-25, on Paul's word; not shipped**; ferry `Docs/ferry-controller.md`; findings `Docs/controller-findings.md`; logs of both days)
+- [x] Steps 1 to 6 of the ferry: the second plug-in and the list of instances (Paul's check in AUM passed, 25 December); the selectors; the scene grids (DECIDED, Paul: SCENES as it is, no punch or lane chips yet, without capture and undo); TIME; VoiceOver.
+- [x] (Paul, 2026-12-25) Tabs on each side: SCENES · RIFF · STACK, in a DRUM session SCENES · KIT. The grids are the instance's own page.
+- [ ] **Owed from the iPad: TIME's table** (§5.3; either selector's menu, under the instances, dev builds): host playing, a throwaway session, buffers of 256 and 1024, each with (a) only the Controller open, (b) the Controller and both instances open, (c) both playing dense
+  sessions. The tables are kept in `controller-times.txt` in the extension's Documents, which `devicectl` can copy.
+- [ ] CONFIRM (Paul): the subtype `Frfc`. It can never change once a build with it is released, and every build cut from main has the Controller in it.
+- [ ] Not on the Controller: VEL/GATE, the third tab of the page's grid panel; the menu a long press on the page's RIFF tab opens (copy, paste, clear); undo and redo (an edit from here is a step of the instance's own ↶).
+- [ ] Capture, and undo for a scene loaded in an instance whose page has never been open. The page's state belongs to the instance now, so both are small work, on Paul's word. (Lanes that no page has opened lack their restart chains: a slot captured then can read "edited" for ever, findings (c).)
+- [ ] DECIDE (Paul), small: where a window is both low and narrow (under about 710 × 650) neither arrangement has room for 44 pt. The ferry's text would stack there; built is whichever comes nearer (side by side at 640 × 480: NOW and BAR 39 wide, against slots under 20 tall).
+- [ ] (Found on the way; main's behaviour, not changed.) Lanes sent again in the last 100 ms before a line, even unchanged, put a REVERT off by a bar: `settled` reads `sceneRev`, which moves with everything a page publishes. In a host it takes an open page that has just taken up a parameter the host
+  moved, or a window opened just then.
+- [ ] HITS and the Euclid lanes on the Controller, if they are wanted: the same way (`FourfoldRootView(au:alone:)`), with another part of the page.
+- [ ] `fix/load-silent-lane` (finished 2026-12-25, `32e2ec63`, waits for Paul): one place in `FourfoldAudioUnit.swift` (`publishNow`), one in `FourfoldRootView.swift` (`refreshFromDocument`), two each in `HarnessApp.swift` and `run.sh`, four docs: both sides stay; the project file is made again. Its
+  guard at the top of `sceneDrain` is here already, word for word. **Its `run.sh --page` is a run of its own, here `--page` is a part of `--controller`: one of the two has to be renamed**, or the stage for the finger tests runs its checks. Then both sets: `--page`, `--grids`, `--instances`, `controller-ui.sh`, `two-plugins.sh`.
 
 ## ★ PAGE HEIGHT (2026-12-24; **on main since that evening, on Paul's word; not shipped**; ferry `Docs/ferry-page-height.md`; log of the same day)
 - [ ] DECIDE (Paul): 1.1.0 (18), in submission, has the fault. Let it go out so, or cut a build with the fix? It would have to be moved onto `release/1.1.0-18`, which has no OUT tab.

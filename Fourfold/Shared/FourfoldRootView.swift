@@ -48,6 +48,13 @@ final class FourfoldViewVisibility: ObservableObject {
         }
     }
 }
+/// A view that stays as it was last drawn while `frozen`, and is itself again after.
+private struct FourfoldFrozen: View, Equatable {
+    let frozen: Bool
+    let content: () -> AnyView
+    static func == (a: FourfoldFrozen, b: FourfoldFrozen) -> Bool { a.frozen && b.frozen }
+    var body: some View { content() }
+}
 private struct FourfoldViewAppearedKey: EnvironmentKey { static let defaultValue = true }   // fail-safe: default ON (animations run) so nothing can accidentally freeze a visible page
 extension EnvironmentValues { var fourfoldViewAppeared: Bool { get { self[FourfoldViewAppearedKey.self] } set { self[FourfoldViewAppearedKey.self] = newValue } } }
 
@@ -56,8 +63,14 @@ struct FourfoldRootView: View {
     /// true in the standalone app: the app's own transport is the clock, so Fourfold must NOT free-run on its own while it is stopped (and the "when the host stops" setting is hidden). The AUv3 extension (a host drives it) leaves this false.
     let internalTransport: Bool
     @ObservedObject private var visibility: FourfoldViewVisibility
-    init(au: FourfoldAudioUnit?, internalTransport: Bool = false, visibility: FourfoldViewVisibility = FourfoldViewVisibility()) {
-        self.au = au; self.internalTransport = internalTransport; _visibility = ObservedObject(wrappedValue: visibility)
+    /// This view, among those that show the page (`FourfoldPageWindows`). Not the window: when a Controller's two sides swap, a grid is put on the other side before it is taken from this one, in one window.
+    @StateObject private var place = FourfoldPagePlace()
+    /// FOURFOLD CONTROLLER (Paul 2026-12-25): one of the page's grids by itself, in another window (nil: the whole page). It is this page: the same state, edits, undo steps and gestures. `visibility` is that window's.
+    let alone: EuclideousGridAlone?
+    /// …and that grid needs the place of the other window's tabs.
+    let onAloneCover: (Bool) -> Void
+    init(au: FourfoldAudioUnit?, internalTransport: Bool = false, visibility: FourfoldViewVisibility = FourfoldViewVisibility(), alone: EuclideousGridAlone? = nil, onAloneCover: @escaping (Bool) -> Void = { _ in }) {
+        self.au = au; self.internalTransport = internalTransport; _visibility = ObservedObject(wrappedValue: visibility); self.alone = alone; self.onAloneCover = onAloneCover; m = FourfoldModel.of(au)
     }
 
     // ── host / display state ──
@@ -70,10 +83,11 @@ struct FourfoldRootView: View {
 
     // The mutable state lives in ONE reference-type model (below), reached through the forwarding properties here: the page call hands ~60 closures a copy of `self`, and with ~55 @State members that was a 214 KB Debug stack
     // frame (Scripts/debug-frame-sizes.py) on a 1 MB main-thread stack. `self` is now a handful of words. Behaviour is the same: any change to a member re-evaluates the body, as with @State.
-    @StateObject var m = FourfoldModel()
+    // FOURFOLD CONTROLLER (2026-12-25): the instance keeps it (`FourfoldModel.of`), so that every window that shows its page shows the one state.
+    @ObservedObject var m: FourfoldModel
     var d: KernelDiag { get { m.d } nonmutating set { m.d = newValue } }
     var lastStuckPanics: UInt64 { get { m.lastStuckPanics } nonmutating set { m.lastStuckPanics = newValue } }
-    var uiAppeared: Bool { get { m.uiAppeared } nonmutating set { m.uiAppeared = newValue } }
+    var uiAppeared: Bool { m.windows.shows(place) }                     // this one
     var appActive: Bool { get { m.appActive } nonmutating set { m.appActive = newValue } }
     var meters: FourfoldTelemetry { m.meters }
     var swing: Int { get { m.swing } nonmutating set { m.swing = newValue } }
@@ -166,8 +180,27 @@ struct FourfoldRootView: View {
     var stepBeats: Double { StepRate.allCases[min(stepIndex, StepRate.allCases.count - 1)].beats }
 
     // ── body ──
+    var body: some View { if alone == nil { wholePage } else { gridAlone } }
+
+    /// One grid of the page in another window: the page draws it into the whole space it is given, and this looks, comes and goes as the page's own window does. What belongs to a window (its dark or light, messages, touch marks) is the other window's.
+    private var gridAlone: some View {
+        GeometryReader { geo in whileShown { pageView(geo, pageSize: geo.size, bottomInset: 0) } }
+            .onReceive(meterTimer) { _ in fastPoll() }
+            .onReceive(timer) { _ in slowPoll() }
+            .onChange(of: d.playing) { playing in transportEdge(playing) }
+            .onAppear { pageIsBack() }
+            .onDisappear { pageHasGone(removed: true) }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in appActive = false }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in appActive = true }
+            .onChange(of: visibility.onScreen) { on in if on { pageIsBack() } else { pageHasGone(removed: false) } }
+            .environment(\.fourfoldViewAppeared, uiAppeared && appActive)
+    }
+
+    /// INVISIBLE = FROZEN, with another window showing this page: what that one keeps moving, 30 times a second, must not draw the page again in a window that is away. (With no other window nothing moves then, and nothing is held back.)
+    private func whileShown(_ page: @escaping () -> AnyView) -> some View { FourfoldFrozen(frozen: !uiAppeared && m.windows.any, content: page).equatable() }
+
     @_optimize(speed)
-    var body: some View {
+    private var wholePage: some View {
         // PAGE HEIGHT (2026-12-24) §2.1 / §2.2: the page's ONE size is read here, from a reader that IGNORES THE KEYBOARD. SwiftUI counts the
         // on-screen keyboard as bottom safe area; this view used to hand that to the page as its bottom margin, so a keyboard (Fourfold's, the
         // host's, or one iOS still believed was up) squashed the six boxes into the top of the view. The preset browser sits OUTSIDE the
@@ -180,7 +213,7 @@ struct FourfoldRootView: View {
                 let pageSize = notePageSize(fourfoldPageViewSize(safeSize: geo.size, bottomInset: geo.safeAreaInsets.bottom), bottomInset: bottomInset)
                 ZStack(alignment: .topLeading) {
                     Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).ignoresSafeArea()
-                    underTheReel(pageView(geo, pageSize: pageSize, bottomInset: bottomInset))
+                    whileShown { underTheReel(pageView(geo, pageSize: pageSize, bottomInset: bottomInset)) }
                         .frame(width: pageSize.width, height: pageSize.height, alignment: .topLeading)
                         .ignoresSafeArea(.container, edges: .bottom)
                         .opacity(pageSize.width > 0 && pageSize.height > 0 ? 1 : 0)   // §2.5: no size yet ⇒ the background only (the page stays mounted: its state is kept, §2.7)
@@ -849,7 +882,7 @@ struct FourfoldRootView: View {
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
                                                pageBottomInset: bottomInset,
                                                pageViewSize: pageSize,   // PAGE HEIGHT §2.1: the one size
-                                   showsHostStopBehavior: !internalTransport)
+                                   showsHostStopBehavior: !internalTransport, alone: alone, onAloneCover: onAloneCover)
         )
     }
 
@@ -951,9 +984,9 @@ struct FourfoldRootView: View {
     func refreshFromDocument() {
         guard let au else { return }
         if m.scenePageLoaded { applyLandedScene() } else { _ = au.takeSceneLog() }   // (a page made anew has no history for an old landing to belong to)   // SCENES: a landing made with the window closed is written down while the page still holds what was there before it (its undo step)
-        m.scenePageLoaded = true
+        m.scenePageLoaded = true; m.documentSeen = au.documentsReplaced
         #if DEBUG
-        au.pageShown = uiAppeared
+        if alone == nil { au.pageShown = uiAppeared }
         #endif
         au.watchScenes(m, everyEdit: false) { [weak m] in m?.scenesMoved.send() }      // FOURFOLD CONTROLLER §4.5: what a Controller does to this instance shows here at once (with none loaded, nothing is ever sent)
         busChannels = au.uiBusChannels()
@@ -1000,7 +1033,6 @@ struct FourfoldRootView: View {
         euclideousOutputMutes = au.uiEuclideousOutputMutes()   // MUTE TAB (2026-11-02)
         euclideousGridChance = au.uiEuclideousGridChance()     // GRID CHANCE (2026-11-22)
         euclideousRiffsSeq = au.uiEuclideousRiffsSeq()
-        m.documentSeen = au.documentsReplaced
         meters.out.tookUp(document: au.documentsReplaced)      // OUT GRID: a session the host loaded while the page was away is another document too
     }
 
@@ -1217,7 +1249,8 @@ struct FourfoldRootView: View {
     }
     /// The page is on screen, for the first time or again.
     private func pageIsBack() {
-        uiAppeared = true
+        m.windows.came(place)
+        guard !m.windows.others(than: place) else { return }      // another window shows it already: what the page holds is as it is now, and a finger may be on it there
         let seen = m.documentSeen, shown = euclideousSnapshot()
         refreshFromDocument()
         // UNDO-3, review 2026-12-24: the host has put another document in while the page was away. As when that happens behind an open page (`slowPoll`), the history was the other one's: ↶ would have brought its lanes into this one.
@@ -1228,9 +1261,13 @@ struct FourfoldRootView: View {
     /// The page has gone, and every finger with it: nothing goes on sounding as if it were still held. `removed`: SwiftUI took the page away. A host may only HIDE it when its window closes; no disappearance is reported then, and perhaps no lift
     /// either (Paul 2026-12-23: a STACK cell held at such a moment stayed the lane's only note).
     private func pageHasGone(removed: Bool) {
-        uiAppeared = false
+        m.windows.went(place)
+        if alone != nil, m.windows.any {                               // a grid by itself: all it can hold are a cell and the ribbons. The rest is the page's, which is still there
+            m.sceneScrubs = 0; m.sceneAuditions = 0; au?.letGoOfHeldFingers()
+            return
+        }
         #if DEBUG
-        au?.pageShown = false; if removed { au?.pageRoads = nil }
+        if alone == nil { au?.pageShown = false; if removed { au?.pageRoads = nil } }
         #endif
         // LANE SOLO: a page that goes away takes any finger-held solo with it — the render thread keeps only the LATCHED mask.
         // Review 2026-12-19: the latched masks are read from the DOCUMENT here — a page hidden while the host restored a session still mirrors the session before it, and must not put that one's solo back.
@@ -1386,7 +1423,7 @@ struct FourfoldRootView: View {
         guard let au, !m.sceneCommitting else { return }
         let log = au.takeSceneLog()
         guard !log.isEmpty else { return }
-        guard m.scenePageLoaded else { return }                    // the page has never read the document: it has no history to keep right, and loads everything when it opens
+        guard m.scenePageLoaded, m.documentSeen == au.documentsReplaced else { return }   // the page has never read the document (or not this one: a host loaded it behind a closed window): it has no history to keep right, and loads everything when it opens
         m.sceneCommitting = true; defer { m.sceneCommitting = false }
         var cur = euclideousSnapshot()
         for e in log {
@@ -1687,6 +1724,7 @@ struct FourfoldRootView: View {
     @_optimize(speed)
     func fastPoll() {
         if FourfoldUndoProbe.enabled, FourfoldUndoProbeHost.pageStopped { return }   // UI tests: a host that stops a closed window's timers
+        guard m.windows.looks(place) else { return }                            // another window that shows this page looks, for all of them
         sceneTick()   // SCENES: before the on-screen guard — a queued scene or a revert lands whether or not anyone is looking
         guard uiAppeared, let au else { return }
     // BUG HUNT 2026-12-12: with the app / host in the background nothing is on screen — skip the display polls (they re-ran the page at up to
@@ -1766,10 +1804,12 @@ struct FourfoldRootView: View {
     func slowPoll() {
         if FourfoldUndoProbe.enabled, FourfoldUndoProbeHost.pageStopped { return }
         guard uiAppeared, let au else { return }
-        visibility.checkSizes()   // PAGE HEIGHT §2.9
+        if alone == nil { visibility.checkSizes() }   // PAGE HEIGHT §2.9
+        guard m.windows.looks(place) else { return }
         applyLandedScene()   // before the resync below reads a document a landing has changed
         if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: UnreadableStateNotice.title, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once
         var euclideousResynced = false
+        m.documentSeen = au.documentsReplaced
         adoptOffPageLockRevs()
         let elk = au.uiEuclideousLocks(); if elk != euclideousLocks { setEuclideousLocks(elk, persist: false); euclideousResynced = true }   // LANE LOCK: a preset load / session restore replaces the locks
         let elv = au.uiEuclideousLines(); if elv != euclideousLines { setEuclideousLines(elv); euclideousResynced = true }
@@ -1812,7 +1852,6 @@ struct FourfoldRootView: View {
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
-        m.documentSeen = au.documentsReplaced
         meters.out.tookUp(document: au.documentsReplaced)   // OUT GRID: another document blanks its labels; a host parameter, which also lands here, doesn't
         if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics().withPageTempo()   // the engine reports no tempo until it has run
@@ -1887,8 +1926,19 @@ struct FourfoldRootView: View {
     }
 }
 
+/// One view of a page, for as long as SwiftUI keeps it.
+final class FourfoldPagePlace: ObservableObject {}
+
 /// The Fourfold root view's mutable state (see the note in `FourfoldRootView`). Defaults are the ones the 8x8 host's @State declarations had.
 final class FourfoldModel: ObservableObject {
+    /// This instance's (without one: a state of its own). It is made by the first window that shows the page, and kept by the instance, which it doesn't know.
+    static func of(_ au: FourfoldAudioUnit?) -> FourfoldModel {
+        if let m = au?.page as? FourfoldModel { return m }
+        let m = FourfoldModel(); au?.page = m; return m
+    }
+    /// No two pages have the same. (An instance's ID can come back with another instance, and its place in memory too.)
+    let number: Int = { made += 1; return made }()
+    private static var made = 0
     // UNDO fixes (2026-10-25): what makes an edit an undo step — see `EuclideousEditGestures` / `EuclideousCheckpoint` in Models.swift. `historyEpoch` moves on every ↶ ↷, preset and replaced document, so the page can drop
     // anything that belonged to the document that was just left (the random session's baselines).
     var gestures = EuclideousEditGestures()
@@ -1910,7 +1960,7 @@ final class FourfoldModel: ObservableObject {
     var probeResyncs = 0   // UNDO AUDIT: counted by the 4 Hz poll, read by `FourfoldUndoProbe`; not published
     @Published var d: KernelDiag = KernelDiag()      // polled for playing / tempo / pass
     @Published var lastStuckPanics: UInt64 = 0   // a8 STUCK-NOTE: last-seen heal count — the poll logs a heal ONCE (off the render thread) when this rises
-    @Published var uiAppeared: Bool = true     // §4c INVISIBLE=FROZEN: this view is on-screen
+    @Published var windows = FourfoldPageWindows()     // §4c INVISIBLE=FROZEN: where this page is on screen (`FourfoldRootView.uiAppeared`)
     @Published var appActive: Bool = true
     let meters = FourfoldTelemetry()
     @Published var swing: Int = 50

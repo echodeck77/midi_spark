@@ -1528,9 +1528,13 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - A long SPREAD (2, 3, 4) on a busy drum: only that drum's own next hit cuts the roll, at any buffer size in AUM.
 - In a DRUM session saved before this build with an output's ratchet on: the bottom-right RATCH tab is there, works, and stays after the last one is turned off until another session is loaded.
 ### FOURFOLD CONTROLLER (2026-12-24; branch `feature/controller`, not on main; dev build)
+### FOURFOLD CONTROLLER (2026-12-24; on main since 2026-12-25)
 Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successful"; build `449a7fcf`). The whole of it is on EchoPad since 25 December, 06:41 (build `1e949352`). AUM calls an instance by its place: "m1:1", "m5:1". Still to be seen on the iPad:
 - The selectors in AUM: both sides find the same two again after AUM was force-quit and the session opened.
-- The two grids: a tap on the Controller loads the scene in that instance, with its window open and with it closed; what either window changes shows in the other at once.
+- The scenes: a tap on the Controller loads the scene in that instance, with its window open and with it closed; what either window changes shows in the other at once.
+- RIFF, STACK and KIT on the Controller, both Fourfold windows closed, AUM playing: the arrows and lights run smoothly on both sides, a tap or a stroke is heard from the lane's next step, a held STACK cell or ribbon plays as on the page and lets go with the finger, also when the Controller's window is closed under it.
+- The same with one Fourfold's window open: both windows show an edit at once, and its ↶ takes an edit made on the Controller back.
+- Both sides on a grid, dense sessions, buffer 256: no crackle and no stutter (in a simulator a grid costs the main thread about what a Fourfold window does).
 - A scene loaded from the Controller comes back with the instance's own undo button: its window open, and also with a session just loaded and its window not touched yet (AUM shows it once, hidden, as it loads).
 - A finger resting on a side's grid holds that instance's REVERT off; lifted, it comes on the next bar line. Closing the Controller's window with a finger on it leaves nothing held.
 - Light mode: the two selectors read as controls. The settings row takes a finger 7 pt above and below what is drawn.

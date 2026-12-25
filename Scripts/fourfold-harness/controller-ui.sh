@@ -5,7 +5,8 @@ set -e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 UDID=${SIM:?give SIM=<simulator id>}; OUT="$PWD/build/controller-ui"; mkdir -p "$OUT"
-SIM=$UDID sh Scripts/fourfold-harness/run.sh --controller 1190x726 --page | tail -1                  # builds the harness app and installs it
+SIM=$UDID sh Scripts/fourfold-harness/run.sh --controller 1190x726 --page > "$OUT/stage.log" 2>&1 || { tail -4 "$OUT/stage.log"; exit 1; }      # builds the harness app and installs it
+tail -1 "$OUT/stage.log"
 xcrun simctl terminate "$UDID" com.example.FFHarness 2>/dev/null || true
 xcodebuild build-for-testing -project MidiSpark.xcodeproj -scheme FourfoldUITests -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$OUT/dd" CODE_SIGNING_ALLOWED=NO > "$OUT/build.log" 2>&1 || { grep "error:" "$OUT/build.log" | head; echo "BUILD FAILED"; exit 1; }
 ONLY=""; for t in "$@"; do ONLY="$ONLY -only-testing:FourfoldUITests/FourfoldControllerUITests/$t"; done; [ -n "$ONLY" ] || ONLY="-only-testing:FourfoldUITests/FourfoldControllerUITests"

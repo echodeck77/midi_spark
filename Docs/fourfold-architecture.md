@@ -178,14 +178,20 @@ Detail and history: the archive and the status log.
 - **Random mode** (`EuclideousRandom.swift`, `RandomModePainter.swift`): THROW/TWEAK queue an
   apply-at-a-beat roll (`EuclideousPendingRollSlots`, tuple-backed — never an Array, see invariant 1);
   the AU's main-thread loop commits landed rolls. Only the dice (or a strip tab) ends the mode.
-- **Two plug-ins in one extension (FOURFOLD CONTROLLER, 2026-12-24; branch `feature/controller`, not on main).** `Fourfold/AU/Info.plist` lists Fourfold (`Frfd`)
+- **Two plug-ins in one extension (FOURFOLD CONTROLLER, 2026-12-24).** `Fourfold/AU/Info.plist` lists Fourfold (`Frfd`)
   and the Controller (`Frfc`, provisional); `AudioUnitViewController` makes the one it is asked for, and the page is chosen once the unit is there (a host may load the
   view first). `Fourfold/Controller/` is in the extension only. All the plug-ins one host loads share a process, so `FourfoldInstanceList.shared`
   (`Engine/FourfoldInstances.swift`; main thread, weak, no polling) finds every Fourfold of that host: it joins in `allocateRenderResources`, and leaves as it is let go or
   a second after a stop. Its ID is saved by the host beside the session (`com.paulbarrett.fourfold.instance` in `fullState`), never in the document. Only the extension
   switches this on (`joinsInstances`). **Apple's `-[AUAudioUnit dealloc]` calls `deallocateRenderResources`: a weak reference to `self` made in there stops the process.**
   Proofs: `FourfoldInstancesTests`, `run.sh --instances` (the real unit), `two-plugins.sh` (the real extension under a host).
-- **The Controller's window, and two windows on one instance (FOURFOLD CONTROLLER steps 3 to 5, 2026-12-25; same branch).** Which two instances it shows:
+- **One page in several windows (FOURFOLD CONTROLLER, Paul 2026-12-25: "add riff, stack, kit tabs").** The page's state (`FourfoldModel`: the mirrors, the undo history, the meters) belongs to the INSTANCE: `FourfoldModel.of(au)`, kept in `FourfoldAudioUnit.page`, made by whichever
+  window comes first. Every `FourfoldRootView` of an instance draws that one state, so an edit, its undo step and its publish are the page's own wherever the finger is. A Controller's RIFF, STACK and KIT are the page itself: `FourfoldRootView(au:alone:)` →
+  `EuclideousPage.gridAlone`, the riff panel with its ribbons and chance editor and nothing else (the row of tabs is the Controller's; `onAloneCover`: the STACK chance editor needs its place). `FourfoldPageWindows` (`Engine/ControllerModel.swift`, pure) says which of the views are on
+  screen and which ONE polls the engine for all (`looks`): the first; its queues have one reader. Each view counts by itself (`FourfoldPagePlace`), not by its window: when the Controller's sides swap, SwiftUI puts a grid on one side before it takes it from the other.
+  **What a window alone holds must not be let go of, or frozen, for the others** (`pageHasGone`, `whileShown`: a view that is away is not drawn again while another moves the state). A new `@Published` in the model is seen by every window; page-local `@State` (open tab, a drag)
+  is each view's own. Proofs: `FourfoldControllerTests`, `run.sh --grids`, `controller-ui.sh`.
+- **The Controller's window, and two windows on one instance's scenes (FOURFOLD CONTROLLER steps 3 to 5, 2026-12-25).** Which two instances it shows:
   `FourfoldControllerState` (the Controller's audio unit owns it, so it is chosen, kept and saved with the window closed); the rules, names, frames and TIME's arithmetic
   are pure, in `Engine/ControllerModel.swift`. A side at work: `FourfoldControllerScenes` (one per side, the window owns it). It KEEPS NO COPY of a scene or a setting: the
   instance tells it that something may have moved (`FourfoldAudioUnit.watchScenes`) and it reads the instance as it draws, by the calls the page reads (`uiSceneTab`,

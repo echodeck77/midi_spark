@@ -1,8 +1,9 @@
 //  ControllerStage.swift
 //  FOURFOLD CONTROLLER (ferry 2026-12-24): the Controller's window on real Fourfolds that are playing, for pictures and for real fingers.
-//    sh Scripts/fourfold-harness/run.sh --controller WIDTHxHEIGHT [--menu left|right] [--alone] [--light] [--stopped] [--busy]
+//    sh Scripts/fourfold-harness/run.sh --controller WIDTHxHEIGHT [--menu left|right] [--tabs riff,stack] [--alone] [--light] [--stopped] [--busy]
 //  Names as AUM gives them: a melody on m1:1 and drums on m5:1, then one its host doesn't name and one that reads as the first does. `--busy`: a scene waiting, one edited, REVERT counting.
 //  `--page` (for `controller-ui.sh`): the second instance's own page under the Controller, and between them one line that says what both hold. A tap on the line closes that instance's window, as a host does, and opens it again.
+//  `--drum`: both are DRUM sessions.
 //  `--time` (with `--page`, `--buffer N`): TIME (§5.2) on the second instance, by both roads; the table goes to the console.
 
 import SwiftUI
@@ -35,7 +36,7 @@ struct InstanceWindow: UIViewControllerRepresentable {
 struct ControllerStage: View {
     private static func has(_ a: String) -> Bool { CommandLine.arguments.contains(a) }
     private static func value(_ a: String) -> String? { CommandLine.arguments.firstIndex(of: a).flatMap { CommandLine.arguments.count > $0 + 1 ? CommandLine.arguments[$0 + 1] : nil } }
-    private static let units: [FourfoldAudioUnit] = has("--alone") ? [] : has("--page") ? [Band.unit("m1:1", scenes: 6), Band.unit("m5:1", scenes: 6)]
+    private static let units: [FourfoldAudioUnit] = has("--alone") ? [] : has("--page") ? [Band.unit("m1:1", scenes: 6, drum: has("--drum")), Band.unit("m5:1", scenes: 6, drum: has("--drum"))]
         : [Band.unit("m1:1", scenes: 7), Band.unit("m5:1", scenes: 5, drum: true), Band.unit(nil), Band.unit("m1:1")]
     private static let band = Band(units, byHand: false)
     static let size: CGSize = { let n = (value("--controller") ?? "").split(separator: "x").compactMap { Double($0) }; return n.count == 2 ? CGSize(width: n[0], height: n[1]) : CGSize(width: 1190, height: 726) }()
@@ -60,6 +61,7 @@ struct ControllerStage: View {
         .onAppear {
             if Self.has("--light") { UserDefaults.standard.set(FourfoldAppearance.light.rawValue, forKey: FourfoldAppearance.key) } else { UserDefaults.standard.set(FourfoldAppearance.dark.rawValue, forKey: FourfoldAppearance.key) }
             Self.band.bufferSize = Self.value("--buffer").flatMap { UInt32($0) } ?? 512
+            for (side, tab) in zip(FourfoldControllerSide.allCases, (Self.value("--tabs") ?? "").split(separator: ",")) { state.show(tab == "riff" ? .riff : tab == "stack" || tab == "kit" ? .stack : .scenes, side) }
             #if DEBUG
             if Self.has("--time") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { FourfoldTimes.shared.run(Self.units[1]) }; Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in if FourfoldTimes.shared.finished > 0 { t.invalidate(); fputs("TIMES \(FourfoldTimes.shared.lines.joined(separator: "\nTIMES "))\nTIMES DONE\n", stderr) } } }
             #endif

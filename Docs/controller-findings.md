@@ -125,6 +125,21 @@ next buffer. The page draws itself anew before the queue's next turn, and the ed
 
 **The dev readout** stands under the instances in either menu: the scenes left it no room in the window, and the window is now the same in every build.
 
+## Built: RIFF, STACK and KIT (25 December, Paul: "add riff, stack, kit tabs to controller")
+
+**Whose they are.** The grids are 1,500 lines of Fourfold's page, tied to its state. Neither a copy nor a second page on the same instance would do (section (d): one-reader queues, live words written by the last). So the page's state now belongs to the instance, and any window can show it:
+the Controller's grid IS the instance's page, drawing one panel. That settles finding (e)'s warning too: an edit from here is one of the page's own, with its undo step, and no page finds itself out of step with its document.
+
+**The tabs** are SCENES · RIFF · STACK, in a DRUM session SCENES · KIT, in the place of the page's own row and 44 to a finger. They go with their instance when the sides swap. The window opens on SCENES and keeps its tabs while the plug-in is loaded; like the page's own they are not saved. Not there:
+VEL/GATE, and the menu a long press on the page's RIFF tab opens.
+
+**What changes in Fourfold without a Controller:** nothing it plays, saves or shows. The page's state is kept by the audio unit instead of the view, and a page counts the windows it is in: one.
+
+**Frames.** The tabs take 36 pt of a side's height from the slots: at 760 × 480 these are 80 × 73, at 480 × 760 (stacked) 104 × 49. **300 × 700** is still the one host size that is flagged (NOW and BAR 35 wide, slots 42 tall). A grid's cells are what the page's own rule makes of the space: RIFF 60 × 60 and STACK
+124 × 69 at 1190 × 726, 33 × 33 and 70 × 38 at 760 × 480 (on an 11-inch page RIFF is 31 × 22). In a tall window the sides stand side by side by the ferry's rule, so the grids are narrow there: RIFF 37 × 37 at 834 × 1210. The cells' names keep the page's size, 11 pt at most.
+
+**Cost** (Release, simulator, the share of the main thread while everything plays): both sides on SCENES 9 %, one on RIFF 26, both 28, both on STACK 36, both on RIFF with one Fourfold's own window open about 50.
+
 ## Where the ferry and the code differ
 
 1. No punch, lane chips, lane loads, EDIT, part look or lane ticks (above). 4.3 has nothing to hide, and 4.6 to 4.9 and tests 6 to 8 wait for them.

@@ -1124,6 +1124,10 @@ struct EuclideousPage: View {
     var pageViewSize: CGSize = .zero
     /// false (the standalone Fourfold app): hides the settings sheet's "WHEN THE HOST STOPS" row — the app's own transport is the clock.
     var showsHostStopBehavior: Bool = true
+    /// FOURFOLD CONTROLLER (Paul 2026-12-25): this page is only one of its own grids, in another window (nil: the whole page). See `gridAlone`.
+    var alone: EuclideousGridAlone? = nil
+    /// …and this grid needs the place of that window's tabs (the STACK grid's chance editor lays its band of lanes there, as over the page's own).
+    var onAloneCover: (Bool) -> Void = { _ in }
 
     // FOUR RIFFS (2026-10-18 ferry): the grid shows `riffs[activeRiff]` directly — no looper, no
     // beat-dependent derivation. Every lane reads this SAME array via `activeRiff`, so editing the
@@ -1780,7 +1784,7 @@ struct EuclideousPage: View {
     @State private var riffPanelTabMelodic: EuclideousRiffPanelTab = .opening(drum: false)
     @State private var riffPanelTabDrum: EuclideousRiffPanelTab = .opening(drum: true)
     private var riffPanelTab: EuclideousRiffPanelTab {
-        get { (sessionDrum ? riffPanelTabDrum : riffPanelTabMelodic).resolved(drum: sessionDrum) }
+        get { alone?.tab ?? (sessionDrum ? riffPanelTabDrum : riffPanelTabMelodic).resolved(drum: sessionDrum) }
         nonmutating set { if sessionDrum { riffPanelTabDrum = newValue.resolved(drum: true) } else { riffPanelTabMelodic = newValue } }
     }
     /// HEADER MODE (Paul 2026-12-06): the session is DRUM or MELODIC as a whole (lane 1 decides) — drives the header switch and the VELOCITY / KIT names.
@@ -1999,7 +2003,27 @@ struct EuclideousPage: View {
     // "MELODY tab on the lane cards") — the ferry names no replacement slot for it anywhere in the new
     // tab layout, so it's treated as retired, not relocated (a disclosed interpretation, not a silent drop).
 
-    var body: some View {
+    var body: some View { if alone == nil { wholePage } else { EuclideousStackBreak { AnyView(gridAlone) } } }
+
+    /// FOURFOLD CONTROLLER (Paul 2026-12-25): the grid panel by itself, in the whole space given: the page's own views, gestures, ribbons and chance editor, laid over one another as `pageBody` lays them. Its row of tabs is the other window's.
+    private var gridAlone: some View {
+        let box = pageViewSize
+        return ZStack(alignment: .topLeading) {
+            EuclideousStackBreak { riffGridView(box: box) }.frame(width: box.width, height: box.height)
+                .overlay(alignment: .topLeading) { gridChanceOverlay(box: box) }
+            EuclideousStackBreak { AnyView(chanceLiveIndicatorsAbove(box: box)) }.frame(width: box.width, height: box.height).allowsHitTesting(false)
+        }
+        .onChange(of: alone?.tab) { _ in closeGridChanceAll(); riffDragLastCell = nil }              // as a tap on the page's own tab does
+        .onChange(of: stackChanceOpen && stackChanceAxis == .none) { onAloneCover($0) }
+        .onDisappear { onAloneCover(false) }
+        .onChange(of: clock.playing) { playing in settleAfterStop(playing) }
+    }
+    /// PULSE §9.1: when the page stops playing, bump a tick once the 1.5 s settle window is over so the strike views re-evaluate and pause (they idle from then on)
+    private func settleAfterStop(_ playing: Bool) {
+        if !playing { DispatchQueue.main.asyncAfter(deadline: .now() + euclideousPulseMaxAge + 0.1) { pulseSettleTick &+= 1 } }
+    }
+
+    private var wholePage: some View {
         GeometryReader { geo in
             // COMPACT LAYOUT §1 (2026-11-26): pick the size class first, then scale to the right reference. FULL / portrait use the
             // orientation reference (unchanged); COMPACT (landscape, below the full design minimum) uses `compactRef`.
@@ -2013,10 +2037,7 @@ struct EuclideousPage: View {
             // cached/fixed assumption. Landscape = strictly wider than tall (`euclideousPageLayout` owns the chooser).
             ZStack(alignment: .topLeading) {
                 Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07).ignoresSafeArea(.container)   /* PAGE HEIGHT §2.2: not the keyboard (with one up, this ground used to spread over the letterbox of a scaled page) */
-                    // PULSE §9.1: when the page stops playing, bump a tick once the 1.5 s settle window is over so the strike views re-evaluate and pause (they idle from then on)
-                    .onChange(of: clock.playing) { playing in
-                        if !playing { DispatchQueue.main.asyncAfter(deadline: .now() + euclideousPulseMaxAge + 0.1) { pulseSettleTick &+= 1 } }
-                    }
+                    .onChange(of: clock.playing) { playing in settleAfterStop(playing) }
                     // RANDOM MODE ferry: detect a roll's landing (its slot going non-nil → nil) to clear
                     // `waiting` and, for a landed BACK, decide the tab (§6.6/§5.2); and §6.8, an external
                     // write deciding an undecided tab. Both triggers share ONE idempotent reconciliation
@@ -12431,7 +12452,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func segTab(_ s: RiffHeaderSegment) -> EuclideousRiffPanelTab {
         switch s { case .riff, .poly: return .riff; case .velocity: return .velocity; case .stack: return .stack; case .drum: return .drum }
     }
-    private func riffModeRow(height: CGFloat) -> some View {
+    private func riffModeRow(height: CGFloat) -> AnyView {
+        if alone != nil { return AnyView(Color.clear.frame(height: height)) }      // FOURFOLD CONTROLLER: the other window's tabs stand here
         let ink = Color(hex: 0x0D0F14)
         let polyControl = riffPolyControl
         let drum = sessionDrum   // HEADER MODE: STACK → KIT in a drum session
@@ -12439,7 +12461,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let segments: [RiffHeaderSegment] = euclideousRiffPanelTabs(drum: drum).flatMap { t -> [RiffHeaderSegment] in
             switch t { case .riff: return polyControl ? [.riff, .poly] : [.riff]; case .velocity: return [.velocity]; case .stack: return [.stack]; case .drum: return [.drum] }
         }
-        return HStack(spacing: 2) {
+        return AnyView(HStack(spacing: 2) {
             ForEach(segments, id: \.self) { seg in
                 let sel: Bool = ribbonSettingsOpen ? false : {   // RIBBON SETTINGS §5.1: neither shows as selected while the settings tab is open
                     switch seg {
@@ -12476,7 +12498,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .frame(height: height)
         // CONSISTENCY PASS 1 (2026-11-18): the container takes the control tone at the shared strip's radius 8 (was #1F2127 r6).
         // It sits INSIDE the riff panel card, so it fills CONTROL, not the shared strip's CARD (§2.5 — same segment look, context-right ground).
-        .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
+        .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()))
     }
     /// The riff panel: the RIFF grid exactly as it was (MONO, or — for a stored POLY document — the sixteen-column grid) or the
     /// STACK grid. RIBBON SETTINGS REMOVED (Paul 2026-11-17): the settings tab and its button are UNMOUNTED (the views below
@@ -12735,7 +12757,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let stack = (riffPanelTab == .stack)
         let open = stack ? stackChanceOpen : riffChanceOpen
         let set = stack ? gridChance.stackSet : gridChance.riffSet
-        let toggleRect = stack ? euclideousStackChanceToggleRect(box: box) : euclideousRiffChanceToggleRect(box: box)
+        let toggleRect = stack ? euclideousStackChanceToggleRect(box: box, above: alone?.above ?? 0) : euclideousRiffChanceToggleRect(box: box)
         // DRUM GRID AMENDMENT 1 §1.4: the % toggle + editor belong to the RIFF and STACK tabs only — nothing of the riff/stack grids draws or responds on the DRUM tab.
         // VELOCITY GRID §4.4: nor on VELOCITY (its footer keeps the % box's place, empty and inert, drawn by the grid view).
         if riffPanelTab == .riff || riffPanelTab == .stack {
@@ -12870,7 +12892,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// LANE picker button (Paul 2026-11-25): the horizontal LANE option as a TALL, visible band spanning the RIFF/STACK tab row through the four lane-colour headers. An OPAQUE base hides the tab + header text beneath (no bleed-through); over the lane columns it draws four FAINT lane-coloured segments — "like the four coloured headers but faint" — each wearing the same picker ring the RANK axis uses, so the two axes read consistently. The whole band is one tap that picks the LANE axis.
     private func chanceLaneBand(box: CGSize, L: EuclideousStackGridLayout, onTap: @escaping () -> Void) -> some View {
-        let B = euclideousStackChanceLaneBand(box: box)   // panel coordinates; the ZStack below is framed to the band, so its children are placed band-locally
+        let B = euclideousStackChanceLaneBand(box: box, above: alone?.above ?? 0)   // panel coordinates; the ZStack below is framed to the band, so its children are placed band-locally
         let band = B.band
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x1B1D23))   // opaque — the tab / header text must not bleed through

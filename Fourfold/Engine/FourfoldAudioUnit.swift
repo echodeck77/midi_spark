@@ -489,6 +489,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
 
     // MARK: FOURFOLD CONTROLLER (ferry 2026-12-24) §4 — two windows on one instance's scenes: its own page, and a Controller's side. Both read `uiSceneTab()`, `sceneQueued`, `uiSceneClock` and `scenesPaused`, and both act through `sceneTap` and
     // the three settings below.
+    /// The state of this instance's page (`FourfoldModel`, which knows no audio unit): ONE, in however many windows the page or a part of it is shown, its undo history in it. The first window makes it, the instance keeps it. Main thread only.
+    var page: AnyObject?
     /// Random mode, lock mode and Compact hold the scenes still: a tap does nothing, and a revert waits.
     var scenesPaused: Bool { scenePaused }
     /// The clock the scenes run on (the countdown's bar length and beat, and whether anything runs).

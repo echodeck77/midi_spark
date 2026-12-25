@@ -147,10 +147,12 @@ struct FourfoldScenesSegments: View {
     }
 }
 
-/// Where a finger is on a control: `dx` and `dy` beyond what is drawn.
+/// Where a finger is on a control: `dx` and `dy` beyond what is drawn, or so far `up` and `down`.
 struct FourfoldReach: Shape {
-    var dx: CGFloat, dy: CGFloat
-    func path(in r: CGRect) -> Path { Path(r.insetBy(dx: -dx, dy: -dy)) }
+    var dx: CGFloat, up: CGFloat, down: CGFloat
+    init(dx: CGFloat, dy: CGFloat) { self.dx = dx; up = dy; down = dy }
+    init(up: CGFloat, down: CGFloat) { dx = 0; self.up = up; self.down = down }
+    func path(in r: CGRect) -> Path { Path(CGRect(x: r.minX - dx, y: r.minY - up, width: r.width + 2 * dx, height: r.height + up + down)) }
 }
 
 /// One scene slot. SEQ ferry 2 §3.1 draws its picker with this same view: `onCapture` nil = taps only; `ring` = the selected box's current slot; `spokenExtra` = ", previewing".

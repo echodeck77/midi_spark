@@ -299,6 +299,8 @@ enum EuclideousRiffPanelTab: Int, CaseIterable, Equatable {
         return drum && self == .riff ? .velocity : self
     }
 }
+/// FOURFOLD CONTROLLER (Paul 2026-12-25): one of the panel's grids by itself, in a window that isn't the page's own. The row of tabs over it is that window's, `above` taller than the one the panel keeps the place for.
+struct EuclideousGridAlone: Equatable { var tab: EuclideousRiffPanelTab, above: CGFloat = 0 }
 /// OPENING VIEW (Paul 2026-12-12): what the page shows when the session's mode CHANGES — the header's MELODIC | DRUM switch, an undo of it,
 /// a loaded session of the other mode — which is the view a new session of that mode opens on: the POOL tab and the mode's own grid
 /// (RIFF for MELODIC, KIT for DRUM). The ONE answer for the page's two `@State` defaults and its mode-change handler. View state only.

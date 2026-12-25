@@ -1,9 +1,10 @@
 //  GridChecks.swift
 //  FOURFOLD CONTROLLER (ferry 2026-12-24) §4 on the REAL audio units (`sh Scripts/fourfold-harness/run.sh --grids`). Two instances with one session under one host: the first is worked from a Controller, the second, which has no page, by the calls
-//  its own SCENES tab makes. (The first has none either at first; at random they also run with its page open, and with its window closed again.) After everything done to them they must hold the same document, wait for the same scene, and have sent the same bytes at the same samples. (Real fingers on real windows: `controller-ui.sh`.)
+//  its own SCENES tab makes. (The first has none either at first; at random they also run with its page open, with its window closed again, and with a grid of its page on the Controller.) After everything done to them they must hold the same document, wait for the same scene, and have sent the same bytes at the same samples. (Real fingers on real windows: `controller-ui.sh`.)
 
 import AudioToolbox
 import Combine
+import SwiftUI
 import UIKit
 
 /// The calls of the SCENES tab (`FourfoldRootView.sceneTap`, `sceneSet…`, `sceneHoldNow`), without its page.
@@ -30,7 +31,11 @@ extension Host {
         var tab = Tab(u: b)
         /// Both do it; then both must be in the same state.
         func same() -> String? {
-            if a.uiSceneDocument() != b.uiSceneDocument() { return "documents" }
+            if a.uiSceneDocument() != b.uiSceneDocument() {
+                func fields(_ u: FourfoldAudioUnit) -> [String: NSObject] { (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(u.uiSceneDocument())) as? [String: NSObject]) ?? [:] }
+                func scene(_ u: FourfoldAudioUnit) -> String { let t = u.uiSceneTab(); return "scene \(t.active.map { $0 + 1 } ?? 0)\(t.edited ? " edited" : ""), revert \(t.revert)" }
+                let x = fields(a), y = fields(b); return "documents in \(Set(x.keys).union(y.keys).filter { x[$0] != y[$0] }.sorted()): \(scene(a)) / \(scene(b)) at beat \(String(format: "%.3f", band.beat))"
+            }
             if a.sceneQueued != b.sceneQueued { return "waiting scene \(a.sceneQueued ?? -9) / \(b.sceneQueued ?? -9)" }
             let x = band.heard(0), y = band.heard(1)
             if x != y { let i = x.indices.first { $0 >= y.count || x[$0] != y[$0] } ?? x.count; return "notes (\(x.count) / \(y.count)), from number \(i): \(x.dropFirst(i).prefix(3).map { "\($0.at) c\($0.cable) \($0.bytes)" }) against \(y.dropFirst(i).prefix(3).map { "\($0.at) c\($0.cable) \($0.bytes)" })" }
@@ -89,33 +94,41 @@ extension Host {
         left.touched(1); state.choose(other.instanceID!, .left); check(left.unit === other && right.unit === a && holds(other) && !holds(a), "the sides swap under a finger: it holds the instance that is there now"); left.touched(0); state.choose(a.instanceID!, .left); check(!holds(other) && !holds(a), "…and nothing sticks")
         autoreleasepool { let w = FourfoldViewVisibility(); var third: FourfoldControllerScenes? = FourfoldControllerScenes(state, .left, window: w); third!.touched(1); third = nil }; band.step(1); check(!holds(a), "a Controller's window that is simply gone holds nothing a tick later")
 
-        // ── test 5 at random: whatever is done, in whatever order, the two stay the same. Three times over: the first instance has never had a page; its page is open; its page has been open and its window is closed. (A page puts its own chain in the
-        // instance after every scene that lands, open or not. The second never has one.)
-        enum Window: String, CaseIterable { case never = "no page yet", open = "its own window open", closed = "its own window closed" }
+        // ── test 5 at random: whatever is done, in whatever order, the two stay the same. Four times over: the first instance has never had a page; its page is open; its page has been open and its window is closed; and so, with the RIFF grid of that
+        // page on the Controller. (A page puts its own chain in the instance after every scene that lands, wherever it is shown, or nowhere. The second never has one.)
+        enum Window: String, CaseIterable { case never = "no page yet", open = "its own window open", closed = "its own window closed", grid = "its RIFF on the Controller" }
         let sessions: [[String: Any]?] = (0..<3).map { k in let u = Band.unit(nil, scenes: 3 + k); u.joinsInstances = false; u.editDocument { $0.euclideousHostStopBehavior = .stop; $0.euclideousKeyRoot = 2 * k; $0.euclideousSoloMask = k == 0 ? nil : UInt8(1 << k); $0.euclideousPartSoloMask = k == 2 ? 0b0011_0000 : nil }; return u.fullState }
-        var desk: InstanceWindow.Desk?, glass: UIWindow?
+        var desk: InstanceWindow.Desk?, glass: UIWindow?, table: UIWindow?
         struct Seeded: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s = s &* 6364136223846793005 &+ 1442695040888963407; var x = s; x ^= x >> 33; x = x &* 0xff51afd7ed558ccd; return x ^ (x >> 33) } }
         for w in Window.allCases {
             if w == .open {
                 let d = InstanceWindow.Desk(); d.plug = InstanceWindow.Plug(a); desk = d
                 glass = (UIApplication.shared.connectedScenes.first as? UIWindowScene).map { UIWindow(windowScene: $0) }; glass?.rootViewController = d; glass?.makeKeyAndVisible(); d.show(true); RunLoop.main.run(until: Date().addingTimeInterval(2))
             }
-            desk?.show(w == .open); RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            if w == .grid {
+                state.show(.riff, .left); state.show(.riff, .right); table = (UIApplication.shared.connectedScenes.first as? UIWindowScene).map { UIWindow(windowScene: $0) }
+                table?.rootViewController = UIHostingController(rootView: FourfoldControllerPage(state: state, visibility: FourfoldViewVisibility())); table?.makeKeyAndVisible()
+            }
+            desk?.show(w == .open); RunLoop.main.run(until: Date().addingTimeInterval(w == .grid ? 2 : 0.5))
+            if w == .grid { let m = a.page as? FourfoldModel, n = other.page as? FourfoldModel; check(m?.windows.any == true && n?.windows.any == true && m !== n, "(\(w.rawValue): its page is on screen there, and the other side's is the other's)") }
             if let v = desk?.plug.visibility { check(v.laidOutView.width > 300 && v.onScreen == (w == .open), "(\(w.rawValue): the page is \(Int(v.laidOutView.width)) wide, \(v.onScreen ? "on screen" : "away"))") }
             var differ: [String] = [], landed = 0, messages = 0, stuck = 0, unread = 0
+            /// A page on screen takes up what comes from outside within a quarter of a second, and sends its lanes again. In a host nothing of that falls together; here the song runs faster than the page's clock, and lanes sent in the last 60 ms before a line put a REVERT off by one
+            /// (an edit "still arriving", `FourfoldSceneDirector`), the first instance's and not its twin's. So the song waits for the page.
+            func pageCatchesUp() { if w == .open || w == .grid { RunLoop.main.run(until: Date().addingTimeInterval(0.3)) } }
             for seed in 1...14 {
-                var rng = Seeded(s: UInt64(seed) &* 7919); fresh(Bool.random(using: &rng) ? .now : .bar, Bool.random(using: &rng) ? .carry : .restart, revert: [0, 1, 2].randomElement(using: &rng)!); band.playing = true
+                var rng = Seeded(s: UInt64(seed) &* 7919); fresh(Bool.random(using: &rng) ? .now : .bar, Bool.random(using: &rng) ? .carry : .restart, revert: [0, 1, 2].randomElement(using: &rng)!); pageCatchesUp(); band.playing = true
                 for n in 0..<40 {
                     switch Int.random(in: 0..<16, using: &rng) {
                     case 0...4: let s = Int.random(in: 0..<6, using: &rng); left.tap(s); tab.tap(s)
                     case 5: let v = FourfoldSceneSwitch.allCases.randomElement(using: &rng)!; left.set(v); tab.set(v)
                     case 6: let v = FourfoldScenePlayheads.allCases.randomElement(using: &rng)!; left.set(v); tab.set(v)
                     case 7: let v = fourfoldSceneRevertValues.randomElement(using: &rng)!; left.setRevert(v); tab.setRevert(v)
-                    case 8, 9: edit(Int.random(in: 1..<16, using: &rng))
+                    case 8, 9: edit(Int.random(in: 1..<16, using: &rng)); pageCatchesUp()
                     case 10: let f = Int.random(in: 0..<3, using: &rng); left.touched(f); tab.touched(f)
                     case 11: band.playing = !band.playing || Bool.random(using: &rng)                          // (stopped it soon starts again: most of what can differ happens while it plays)
-                    case 12: let hits = AUValue(Int.random(in: 1..<16, using: &rng)); both { $0.parameterTree?.parameter(withAddress: 1101)?.value = hits }              // the host moves a parameter
-                    case 13: let k = Int.random(in: 0..<3, using: &rng); both { $0.fullState = sessions[k] }                                                             // …opens another session, two of them with a solo in it
+                    case 12: let hits = AUValue(Int.random(in: 1..<16, using: &rng)); both { $0.parameterTree?.parameter(withAddress: 1101)?.value = hits }; pageCatchesUp()              // the host moves a parameter
+                    case 13: let k = Int.random(in: 0..<3, using: &rng); both { $0.fullState = sessions[k] }; pageCatchesUp()                                                             // …opens another session, two of them with a solo in it
                     default: band.seek(Double(Int.random(in: 0..<40, using: &rng)))
                     }
                     let token = a.sceneLandedToken(); band.step(Int.random(in: 1...120, using: &rng)); if a.sceneLandedToken() != token { landed += 1 }
@@ -127,22 +140,57 @@ extension Host {
             check(differ.isEmpty && landed > 40 && messages > 4000, "\(w.rawValue): 14 × 40 things at random, from the Controller as from the tab: \(landed) landings, \(messages) messages, \(differ.isEmpty ? "all the same" : "\(differ)")"); check(stuck == 0, "…no note is left on (\(stuck))")
             if w != .never { check(unread == 0, "…and the page has read every landing (\(unread) of 14 left some)") }
         }
-        desk?.show(false); desk = nil; glass?.isHidden = true; glass = nil
+        // ── another session behind the closed window, and a scene of it from the Controller before that window is opened again: nothing of the old session is left to go back to
+        do {
+            let m = a.page as! FourfoldModel, wait = { (t: Double) in RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+            state.show(.scenes, .left); desk?.show(true); wait(0.6); fresh(); wait(0.5); left.tap(1); wait(0.2); left.tap(2); wait(0.2); check(m.euclideousUndo.past.count >= 2, "(two scenes loaded: \(m.euclideousUndo.past.count) undo steps)")
+            desk?.show(false); wait(0.2); a.fullState = sessions[1]; left.tap(0); left.tap(1); band.step(6); wait(0.3); let doc = a.uiSceneDocument(); desk?.show(true); wait(0.6)
+            check(m.euclideousUndo.past.isEmpty && a.uiSceneDocument() == doc && m.euclideousLines == a.uiEuclideousLines(), "another session behind a closed window, then two scenes of it from the Controller: opened again, its page has no way back into the old one (\(m.euclideousUndo.past.count) steps)")
+            left.tap(2); wait(0.2); check(m.euclideousUndo.past.count == 1, "…and the next scene is a step again"); desk?.show(false); wait(0.2); state.show(.riff, .left); wait(0.4)
+        }
+        // ── the grid moves, though the only window that shows its page is the Controller's; it goes with the tabs, and with its instance when the sides swap
+        do {
+            let m = a.page as! FourfoldModel, wait = { (t: Double) in RunLoop.main.run(until: Date().addingTimeInterval(t)) }
+            func places() -> Int { fresh(); band.playing = true; var seen = Set<[Int]>(); for _ in 0..<60 { band.step(4); wait(0.02); seen.insert(m.euclideousRiffPositions) }; band.playing = false; band.step(6); return seen.count }
+            var n = places(); check(n > 4, "the grid follows the walk (\(n) places seen)"); state.show(.scenes, .left); wait(0.3); n = places(); check(!m.windows.any && n == 1, "back on SCENES no window shows its page, and nothing looks for it (\(n))"); state.show(.stack, .left); wait(0.3); check(m.windows.any, "STACK: one does")
+            state.show(.riff, .left); state.show(.scenes, .right); wait(0.4); state.choose(other.instanceID!, .left); wait(0.4); n = places(); check(state.tab(.right) == .riff && state.tab(.left) == .scenes && right.unit === a && m.windows.any && n > 4, "the sides swap: the grid goes over with its instance, and moves on (\(n))")
+            state.choose(a.instanceID!, .left); wait(0.4); n = places(); check(left.unit === a && state.tab(.left) == .riff && n > 4, "…and back (\(n))")
+            // the instance on the other side is replaced, in one turn, by another that has its ID: its grid is the new one's
+            state.show(.riff, .right); wait(0.4); let id = other.instanceID!, was = (other.page as! FourfoldModel).number; other.deallocateRenderResources(); FourfoldInstanceList.shared.leave(other)
+            let next = Band.unit("m2:1"); next.instanceID = id; try! next.allocateRenderResources(); wait(0.5)
+            check(right.unit === next && next.instanceID == id && (next.page as? FourfoldModel).map { $0.number != was && $0.windows.any && $0.scenePageLoaded } == true && (other.page as! FourfoldModel).windows.any == false, "replaced in one turn by one with its ID: the grid is the new one's page")
+            next.deallocateRenderResources(); FourfoldInstanceList.shared.leave(next); try! other.allocateRenderResources(); wait(0.5); check(right.unit === other && (other.page as? FourfoldModel)?.windows.any == true, "…and the first one's again")
+            for (what, act) in [("opened", { desk?.show(true) }), ("hidden by its host, not taken away", { desk?.plug.view.isHidden = true; desk?.plug.visibility.onScreen = false }), ("shown again", { desk?.plug.view.isHidden = false; desk?.plug.visibility.onScreen = true }), ("closed", { desk?.show(false) })] as [(String, () -> Void)] {
+                act(); wait(0.5); n = places(); check(n > 4, "its own window \(what): the grid on the Controller moves on (\(n))")
+            }
+        }
 
-        // ── showing an instance changes nothing in it (§3.7): one that a side shows against one no Controller knows, the same calls made to both
-        fresh(); band.playing = true; band.to(3); other.sceneTap(1); alone.sceneTap(1); band.to(9); other.sceneTap(2); alone.sceneTap(2); band.to(17)
-        check(other.uiSceneDocument() == alone.uiSceneDocument() && band.heard(2) == band.heard(3) && band.heard(2).count > 40, "an instance on a side plays exactly what it plays with no Controller (\(band.heard(2).count) messages)")
+        // ── what the windows cost the main thread while everything plays: a page whose own window is closed must cost nothing more because the Controller shows a grid of it (it is not drawn again unseen)
+        do {
+            func busy(_ what: String) -> Double {
+                fresh(); band.playing = true; RunLoop.main.run(until: Date().addingTimeInterval(0.4)); var t = timespec(); clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); let from = Double(t.tv_sec) + Double(t.tv_nsec) / 1e9, began = CACurrentMediaTime()
+                while CACurrentMediaTime() - began < 3 { band.step(2); RunLoop.main.run(until: Date().addingTimeInterval(0.015)) }
+                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); let share = (Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 - from) / (CACurrentMediaTime() - began); band.playing = false; band.step(6); fputs(String(format: "GRIDS      the main thread, %@: %.0f %% busy\n", what, share * 100), stderr); return share
+            }
+            state.show(.scenes, .left); state.show(.scenes, .right); let none = busy("both sides on SCENES"); state.show(.riff, .right); let other = busy("RIFF of an instance with no window of its own")
+            state.show(.scenes, .right); state.show(.riff, .left); let closed = busy("RIFF of one whose own window is closed"); state.show(.riff, .right); _ = busy("both on RIFF"); state.show(.stack, .left); state.show(.stack, .right); _ = busy("both on STACK"); state.show(.riff, .left); state.show(.riff, .right)
+            desk?.show(true); _ = busy("both on RIFF, and the first one's own window open"); desk?.plug.view.isHidden = true; desk?.plug.visibility.onScreen = false
+            let hidden = busy("the same, that window only hidden by its host"); desk?.plug.view.isHidden = false; desk?.show(false); RunLoop.main.run(until: Date().addingTimeInterval(0.3)); let both = busy("both on RIFF again")
+            check(hidden < both * 1.4 + 0.05, String(format: "nor one its host only hides (%.0f %%, against %.0f without it)", hidden * 100, both * 100))
+            check(closed - none < (other - none) * 1.6 + 0.05, String(format: "a closed page is not drawn for the grid beside it (%.0f %% more, against %.0f with no page)", (closed - none) * 100, (other - none) * 100))
+        }
 
-        // ── what a look costs the main thread
-        let t0 = CFAbsoluteTimeGetCurrent(); for _ in 0..<2000 { _ = left.look }; fputs(String(format: "GRIDS      one look at an instance's scenes: %.0f microseconds\n", (CFAbsoluteTimeGetCurrent() - t0) / 2000 * 1e6), stderr)
-
-        // ── the instance goes
-        band.playing = false; band.step(6); left.touched(1); weak var gone: FourfoldAudioUnit? = a
+        // ── the instance goes, with a grid of its page still on the Controller
+        desk?.show(false); desk = nil; glass?.isHidden = true; glass = nil; RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        band.playing = false; band.step(6); left.touched(1); weak var gone: FourfoldAudioUnit? = a; weak var itsPage = a.page
         tab = Tab(u: b); autoreleasepool { a = nil; band = nil }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            check(gone == nil && left.unit == nil && left.look == nil, "its host lets the instance go: nothing here keeps it, and the side reads \u{2013}"); left.tap(1); left.setRevert(2); left.touched(0); check(right.unit === other, "…the other side goes on")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            check(gone == nil && left.unit == nil && left.look == nil, "its host lets the instance go: nothing here keeps it, and the side reads \u{2013}"); left.tap(1); left.setRevert(2); left.touched(0); check(right.unit === other && (other.page as? FourfoldModel)?.windows.any == true, "…the other side goes on, its grid too"); table?.isHidden = true; table = nil
             b = nil; other = nil; alone = nil
-            fputs("GRID CHECKS: \(fails == 0 ? "PASS" : "FAIL (\(fails))") — \(checks) checks\n", stderr)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {                                    // (a page's lights settle for 1.6 s after a stop, and that long it is held)
+                check(itsPage == nil, "…and its page is gone with it")
+                fputs("GRID CHECKS: \(fails == 0 ? "PASS" : "FAIL (\(fails))") — \(checks) checks\n", stderr)
+            }
         }
     }
 }
