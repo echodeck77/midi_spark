@@ -60,6 +60,11 @@ final class FourfoldControllerTests: XCTestCase {
         let a = instance(1), b = instance(2, true), x = instance(3); var c = FourfoldControllerChoice(); c.update([a, b, x]); c.update([b, x])
         XCTAssertNil(c.connected(.left, in: [b, x])); XCTAssertEqual(c.id(.left), a.id, "the ID is kept, and nothing takes its place"); c.update([b, x, a]); XCTAssertEqual(c.connected(.left, in: [b, x, a]), a)
     }
+    /// What lets a side follow its instance to a new ID is where that instance is in memory, and a new one can be made just where the old one was.
+    func testOneMadeWhereTheOldOneWasIsAStranger() {
+        let a = instance(1), b = instance(2, true); var c = FourfoldControllerChoice(); c.update([a, b]); c.update([b]); var y = instance(5); y.key = a.key
+        c.update([b, y]); XCTAssertEqual(sides(c), [a.id, b.id]); XCTAssertNil(c.connected(.left, in: [b, y]), "the side still waits for its own"); c.update([b, y, a]); XCTAssertEqual(c.connected(.left, in: [b, y, a])?.id, a.id)
+    }
     /// A host may prepare an instance before it brings the session with its ID: the side that has it already goes with it.
     func testASideFollowsItsInstanceToTheIDItsSessionBrings() {
         var a = instance(1); let b = instance(2, true); var c = FourfoldControllerChoice(); c.update([a, b]); a.id = hex(77); c.update([a, b]); XCTAssertEqual(sides(c), [hex(77), b.id])
@@ -77,7 +82,7 @@ final class FourfoldControllerTests: XCTestCase {
             for _ in 0..<40 {
                 let before = sides(c)
                 switch Int.random(in: 0..<7, using: &rng) {
-                case 0, 1: next += 1; here.append(instance(next, Bool.random(using: &rng))); c.update(here)
+                case 0, 1: next += 1; var u = instance(next, Bool.random(using: &rng)); if !away.isEmpty, Bool.random(using: &rng) { u.key = away.removeLast().key }; here.append(u); c.update(here)      // (one that went is gone for good now and then, and the new one is where it was)
                 case 2: if !here.isEmpty { away.append(here.remove(at: Int.random(in: 0..<here.count, using: &rng))); c.update(here) }
                 case 3: if !away.isEmpty { here.append(away.remove(at: Int.random(in: 0..<away.count, using: &rng))); c.update(here) }
                 case 4: if let i = here.indices.randomElement(using: &rng) { here[i].drum.toggle(); c.update(here) }

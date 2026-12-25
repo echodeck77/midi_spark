@@ -1,9 +1,10 @@
 //  GridChecks.swift
-//  FOURFOLD CONTROLLER (ferry 2026-12-24) §4 on the REAL audio units (`sh Scripts/fourfold-harness/run.sh --grids`). Two instances with one session under one host: the first is worked from a Controller and has never had a page, the second by the calls
-//  its own SCENES tab makes. After everything done to them they must hold the same document, wait for the same scene, and have sent the same bytes at the same samples. (Real fingers on real windows: `controller-ui.sh`.)
+//  FOURFOLD CONTROLLER (ferry 2026-12-24) §4 on the REAL audio units (`sh Scripts/fourfold-harness/run.sh --grids`). Two instances with one session under one host: the first is worked from a Controller, the second, which has no page, by the calls
+//  its own SCENES tab makes. (The first has none either at first; at random they also run with its page open, and with its window closed again.) After everything done to them they must hold the same document, wait for the same scene, and have sent the same bytes at the same samples. (Real fingers on real windows: `controller-ui.sh`.)
 
+import AudioToolbox
 import Combine
-import Foundation
+import UIKit
 
 /// The calls of the SCENES tab (`FourfoldRootView.sceneTap`, `sceneSet…`, `sceneHoldNow`), without its page.
 private struct Tab {
@@ -37,7 +38,7 @@ extension Host {
         }
         func fresh(_ sw: FourfoldSceneSwitch = .bar, _ heads: FourfoldScenePlayheads = .restart, revert: Int = 0) {
             left.touched(0); tab.touched(0); band.playing = false; band.step(10)
-            for u in band.units { u.resetToFreshInit(); u.editDocument { Band.fill(&$0) }; u.publishNowForTests(); u.setScenePaused(false, seq: false) }
+            for u in band.units { u.resetToFreshInit(); u.editDocument { Band.fill(&$0); $0.euclideousHostStopBehavior = .stop }; u.publishNowForTests(); u.setScenePaused(false, seq: false) }      // (KEEP PLAYING, the usual, is the page's alone: of two instances under a host that has stopped, the one with a page plays held notes on, and there is nothing to compare)
             band.turn(); band.seek(0); band.step(2); band.hold(); band.step(4)
             left.set(sw); tab.set(sw); left.set(heads); tab.set(heads); left.setRevert(revert); tab.setRevert(revert); band.step(6); band.forget()
         }
@@ -88,29 +89,45 @@ extension Host {
         left.touched(1); state.choose(other.instanceID!, .left); check(left.unit === other && right.unit === a && holds(other) && !holds(a), "the sides swap under a finger: it holds the instance that is there now"); left.touched(0); state.choose(a.instanceID!, .left); check(!holds(other) && !holds(a), "…and nothing sticks")
         autoreleasepool { let w = FourfoldViewVisibility(); var third: FourfoldControllerScenes? = FourfoldControllerScenes(state, .left, window: w); third!.touched(1); third = nil }; band.step(1); check(!holds(a), "a Controller's window that is simply gone holds nothing a tick later")
 
-        // ── test 5 at random: whatever is done, in whatever order, the two stay the same
+        // ── test 5 at random: whatever is done, in whatever order, the two stay the same. Three times over: the first instance has never had a page; its page is open; its page has been open and its window is closed. (A page puts its own chain in the
+        // instance after every scene that lands, open or not. The second never has one.)
+        enum Window: String, CaseIterable { case never = "no page yet", open = "its own window open", closed = "its own window closed" }
+        let sessions: [[String: Any]?] = (0..<3).map { k in let u = Band.unit(nil, scenes: 3 + k); u.joinsInstances = false; u.editDocument { $0.euclideousHostStopBehavior = .stop; $0.euclideousKeyRoot = 2 * k; $0.euclideousSoloMask = k == 0 ? nil : UInt8(1 << k); $0.euclideousPartSoloMask = k == 2 ? 0b0011_0000 : nil }; return u.fullState }
+        var desk: InstanceWindow.Desk?, glass: UIWindow?
         struct Seeded: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s = s &* 6364136223846793005 &+ 1442695040888963407; var x = s; x ^= x >> 33; x = x &* 0xff51afd7ed558ccd; return x ^ (x >> 33) } }
-        var differ: [String] = [], landed = 0, messages = 0, stuck = 0
-        for seed in 1...14 {
-            var rng = Seeded(s: UInt64(seed) &* 7919); fresh(Bool.random(using: &rng) ? .now : .bar, Bool.random(using: &rng) ? .carry : .restart, revert: [0, 1, 2].randomElement(using: &rng)!); band.playing = true
-            for n in 0..<40 {
-                switch Int.random(in: 0..<13, using: &rng) {
-                case 0...4: let s = Int.random(in: 0..<6, using: &rng); left.tap(s); tab.tap(s)
-                case 5: let v = FourfoldSceneSwitch.allCases.randomElement(using: &rng)!; left.set(v); tab.set(v)
-                case 6: let v = FourfoldScenePlayheads.allCases.randomElement(using: &rng)!; left.set(v); tab.set(v)
-                case 7: let v = fourfoldSceneRevertValues.randomElement(using: &rng)!; left.setRevert(v); tab.setRevert(v)
-                case 8, 9: edit(Int.random(in: 1..<16, using: &rng))
-                case 10: let f = Int.random(in: 0..<3, using: &rng); left.touched(f); tab.touched(f)
-                case 11: band.playing = !band.playing || Bool.random(using: &rng)                          // (stopped it soon starts again: most of what can differ happens while it plays)
-                default: band.seek(Double(Int.random(in: 0..<40, using: &rng)))
-                }
-                let token = a.sceneLandedToken(); band.step(Int.random(in: 1...120, using: &rng)); if a.sceneLandedToken() != token { landed += 1 }
-                if let d = same() { differ.append("seed \(seed), step \(n): \(d)"); break }
+        for w in Window.allCases {
+            if w == .open {
+                let d = InstanceWindow.Desk(); d.plug = InstanceWindow.Plug(a); desk = d
+                glass = (UIApplication.shared.connectedScenes.first as? UIWindowScene).map { UIWindow(windowScene: $0) }; glass?.rootViewController = d; glass?.makeKeyAndVisible(); d.show(true); RunLoop.main.run(until: Date().addingTimeInterval(2))
             }
-            left.touched(0); tab.touched(0); band.playing = false; band.step(20); messages += band.heard(0).count; stuck += band.hanging(0) + band.hanging(1)
-            check(same() == nil && left.look?.scenes == { var t = b.uiSceneTab(); t.queued = b.sceneQueued; return t }(), "seed \(seed): 40 things done to both, the same at the end")
+            desk?.show(w == .open); RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            if let v = desk?.plug.visibility { check(v.laidOutView.width > 300 && v.onScreen == (w == .open), "(\(w.rawValue): the page is \(Int(v.laidOutView.width)) wide, \(v.onScreen ? "on screen" : "away"))") }
+            var differ: [String] = [], landed = 0, messages = 0, stuck = 0, unread = 0
+            for seed in 1...14 {
+                var rng = Seeded(s: UInt64(seed) &* 7919); fresh(Bool.random(using: &rng) ? .now : .bar, Bool.random(using: &rng) ? .carry : .restart, revert: [0, 1, 2].randomElement(using: &rng)!); band.playing = true
+                for n in 0..<40 {
+                    switch Int.random(in: 0..<16, using: &rng) {
+                    case 0...4: let s = Int.random(in: 0..<6, using: &rng); left.tap(s); tab.tap(s)
+                    case 5: let v = FourfoldSceneSwitch.allCases.randomElement(using: &rng)!; left.set(v); tab.set(v)
+                    case 6: let v = FourfoldScenePlayheads.allCases.randomElement(using: &rng)!; left.set(v); tab.set(v)
+                    case 7: let v = fourfoldSceneRevertValues.randomElement(using: &rng)!; left.setRevert(v); tab.setRevert(v)
+                    case 8, 9: edit(Int.random(in: 1..<16, using: &rng))
+                    case 10: let f = Int.random(in: 0..<3, using: &rng); left.touched(f); tab.touched(f)
+                    case 11: band.playing = !band.playing || Bool.random(using: &rng)                          // (stopped it soon starts again: most of what can differ happens while it plays)
+                    case 12: let hits = AUValue(Int.random(in: 1..<16, using: &rng)); both { $0.parameterTree?.parameter(withAddress: 1101)?.value = hits }              // the host moves a parameter
+                    case 13: let k = Int.random(in: 0..<3, using: &rng); both { $0.fullState = sessions[k] }                                                             // …opens another session, two of them with a solo in it
+                    default: band.seek(Double(Int.random(in: 0..<40, using: &rng)))
+                    }
+                    let token = a.sceneLandedToken(); band.step(Int.random(in: 1...120, using: &rng)); if a.sceneLandedToken() != token { landed += 1 }
+                    if let d = same() { differ.append("seed \(seed), step \(n): \(d)"); break }
+                }
+                left.touched(0); tab.touched(0); band.playing = false; band.step(20); messages += band.heard(0).count; stuck += band.hanging(0) + band.hanging(1); if a.scenePending { unread += 1 }
+                if same() != nil || left.look?.scenes != { var t = b.uiSceneTab(); t.queued = b.sceneQueued; return t }() { differ.append("seed \(seed), at the end") }
+            }
+            check(differ.isEmpty && landed > 40 && messages > 4000, "\(w.rawValue): 14 × 40 things at random, from the Controller as from the tab: \(landed) landings, \(messages) messages, \(differ.isEmpty ? "all the same" : "\(differ)")"); check(stuck == 0, "…no note is left on (\(stuck))")
+            if w != .never { check(unread == 0, "…and the page has read every landing (\(unread) of 14 left some)") }
         }
-        check(differ.isEmpty && landed > 40 && messages > 4000, "at random, from the Controller as from the tab: \(landed) landings, \(messages) messages, \(differ.isEmpty ? "all the same" : "\(differ)")"); check(stuck == 0, "no note is left on (\(stuck))")
+        desk?.show(false); desk = nil; glass?.isHidden = true; glass = nil
 
         // ── showing an instance changes nothing in it (§3.7): one that a side shows against one no Controller knows, the same calls made to both
         fresh(); band.playing = true; band.to(3); other.sceneTap(1); alone.sceneTap(1); band.to(9); other.sceneTap(2); alone.sceneTap(2); band.to(17)

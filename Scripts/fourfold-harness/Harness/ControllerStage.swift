@@ -2,10 +2,35 @@
 //  FOURFOLD CONTROLLER (ferry 2026-12-24): the Controller's window on real Fourfolds that are playing, for pictures and for real fingers.
 //    sh Scripts/fourfold-harness/run.sh --controller WIDTHxHEIGHT [--menu left|right] [--alone] [--light] [--stopped] [--busy]
 //  Names as AUM gives them: a melody on m1:1 and drums on m5:1, then one its host doesn't name and one that reads as the first does. `--busy`: a scene waiting, one edited, REVERT counting.
-//  `--page` (for `controller-ui.sh`): the second instance's own page under the Controller, and between them one line that says what both hold.
+//  `--page` (for `controller-ui.sh`): the second instance's own page under the Controller, and between them one line that says what both hold. A tap on the line closes that instance's window, as a host does, and opens it again.
 //  `--time` (with `--page`, `--buffer N`): TIME (§5.2) on the second instance, by both roads; the table goes to the console.
 
 import SwiftUI
+import UIKit
+
+/// The second instance's window as its host has it: the page embedded as the extension embeds it, in a view controller that lives on when the window is closed (its view is then in no window) and tells the page what `AudioUnitViewController` tells it.
+struct InstanceWindow: UIViewControllerRepresentable {
+    let unit: FourfoldAudioUnit, open: Bool
+    final class Plug: UIViewController {
+        private let unit: FourfoldAudioUnit
+        let visibility = FourfoldViewVisibility()
+        init(_ u: FourfoldAudioUnit) { unit = u; super.init(nibName: nil, bundle: nil); FourfoldHostEmbedding.embed(FourfoldRootView(au: u, visibility: visibility), in: self, visibility: visibility) }
+        required init?(coder: NSCoder) { nil }
+        override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); FourfoldHostEmbedding.willAppear(self, visibility: visibility); visibility.onScreen = true }
+        override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); FourfoldHostEmbedding.measured(self, visibility: visibility) }
+        override func viewSafeAreaInsetsDidChange() { super.viewSafeAreaInsetsDidChange(); FourfoldHostEmbedding.measured(self, visibility: visibility) }
+        override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); visibility.onScreen = false; unit.letGoOfHeldFingers() }
+    }
+    final class Desk: UIViewController {
+        var plug: Plug!
+        func show(_ open: Bool) {
+            if open, plug.parent == nil { addChild(plug); plug.view.frame = view.bounds; plug.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]; view.addSubview(plug.view); plug.didMove(toParent: self) }
+            else if !open, plug.parent != nil { plug.willMove(toParent: nil); plug.view.removeFromSuperview(); plug.removeFromParent() }
+        }
+    }
+    func makeUIViewController(context: Context) -> Desk { let d = Desk(); d.plug = Plug(unit); d.show(open); return d }
+    func updateUIViewController(_ d: Desk, context: Context) { d.show(open) }
+}
 
 struct ControllerStage: View {
     private static func has(_ a: String) -> Bool { CommandLine.arguments.contains(a) }
@@ -17,14 +42,15 @@ struct ControllerStage: View {
     @StateObject private var state: FourfoldControllerState = { _ = ControllerStage.band; return FourfoldControllerState() }()
     @StateObject private var window = FourfoldViewVisibility()
     @State private var line = "\u{2013}"
+    @State private var pageOpen = true
     private var controller: some View { FourfoldControllerPage(state: state, visibility: window, open: Self.value("--menu").map { $0 == "right" ? .right : .left }) }
     var body: some View {
         GeometryReader { geo in
             if Self.has("--page") {
                 VStack(spacing: 0) {
                     controller.frame(height: 366)
-                    Text(line).font(.system(size: 11, design: .monospaced)).frame(maxWidth: .infinity).frame(height: 24).background(Color.gray).accessibilityIdentifier("stage.line").accessibilityLabel(line)
-                    FourfoldRootView(au: Self.units[1])
+                    Text(line).font(.system(size: 11, design: .monospaced)).frame(maxWidth: .infinity).frame(height: 24).background(Color.gray).contentShape(Rectangle()).onTapGesture { pageOpen.toggle() }.accessibilityIdentifier("stage.line").accessibilityLabel(line)
+                    InstanceWindow(unit: Self.units[1], open: pageOpen)
                 }
                 .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in line = Self.says() }
             } else {

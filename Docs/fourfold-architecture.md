@@ -175,7 +175,8 @@ Detail and history: the archive and the status log.
   `sceneQueued`, `uiSceneClock`, `scenesPaused`). The view is Fourfold's own `FourfoldScenesPanel`, the selector the KIT tab's `FourfoldDropDown`. Every touch is a call the
   page makes too (`sceneTap`, `sceneSetSwitch`, `sceneSetPlayheads`, `sceneSetRevert`). A finger in ANY window holds REVERT (`setSceneHeld(_:by:)`, weak: a window that is
   gone holds nothing). An open page is told of what another window does (`scenesMoved` → `sceneTick`), so both change in one frame. **With no Controller watching an instance,
-  nobody is told anything.** Every reference from the Controller to an instance is weak: its host alone decides how long it lives. Not there yet: capture and the undo
+  nobody is told anything.** Every reference from the Controller to an instance is weak: its host alone decides how long it lives. **And an instance is
+  known by its saved ID, by its place in memory only while it is on the list: a host's next one is made just where the last one was (5 times in 5, `run.sh --instances`).** Not there yet: capture and the undo
   history, which are still the page's. Proofs: `FourfoldControllerTests`, `run.sh --grids` (real units, byte for byte against the tab's own calls), `controller-ui.sh` (real
   fingers on both windows), `run.sh --controller` (a picture).
 - **Page size (PAGE HEIGHT, 2026-12-24).** ONE size: `fourfoldPageSizing(view:bottomInset:compactMode:)`

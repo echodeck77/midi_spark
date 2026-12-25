@@ -55,6 +55,18 @@ final class FourfoldControllerUITests: XCTestCase {
         slot(.page, 9).press(forDuration: 0.9); until("a capture on the instance's own tab shows on the Controller") { self.value(self.slot(.right, 9)) == "playing" && self.value(self.slot(.page, 9)) == "playing" }
     }
 
+    /// §4.4 with the instance's own window closed as a host closes it (its page has been open and lives on): everything works, and its undo, when the window is open again, takes back each scene loaded meanwhile, one at a time.
+    func testItsOwnWindowClosedAndOpenedAgain() {
+        open("--stopped")
+        XCTAssertTrue(says(1).contains("active 6 ")); line.tap(); until("its own window is closed") { self.app.descendants(matching: .any).matching(identifier: "scenes.slot.1").count == 2 }
+        let played = [2, 4, 1, 3, 5, 2, 6, 1]
+        for n in played { slot(.right, n).tap(); until("the Controller plays \(n)") { self.says(1).contains("active \(n) ") }; XCTAssertFalse(says(1).contains("edited")) }
+        until("…and shows it") { self.value(self.slot(.right, 1)) == "playing" }; shot("closed")
+        line.tap(); until("its own window again") { self.app.descendants(matching: .any).matching(identifier: "scenes.slot.1").count == 3 }; until("…shows what plays") { self.value(self.slot(.page, 1)) == "playing" }
+        for n in ([6] + played.dropLast()).reversed() { app.el("Undo").tap(); until("undo goes back to \(n)") { self.says(1).contains("active \(n) ") && !self.says(1).contains("edited") } }
+        until("both windows follow") { self.value(self.slot(.page, 6)) == "playing" && self.value(self.slot(.right, 6)) == "playing" }
+    }
+
     /// The settings row: every part does here what it does there. It is drawn 30 tall as on the tab, and to a finger (and to VoiceOver, which is what an element's frame is) it is 44 (§4.12); the instance's own tab keeps its 30.
     func testTheSettingsRowAndItsReach() {
         open("--stopped")

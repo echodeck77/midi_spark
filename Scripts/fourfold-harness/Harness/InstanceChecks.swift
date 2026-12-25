@@ -113,6 +113,16 @@ extension Host {
             { check(sides(controllers["a"]) == [nil, id(drums)], "the first of them comes: that side connects"); units["melody"] = unit(); units["melody"]!.fullState = melody; prepare(units["melody"]!) },
             { check(sides(controllers["a"]) == [id(melody), id(drums)], "…and the other"); autoreleasepool { units["melody"] = nil } },
             { check(sides(controllers["a"]) == [nil, id(drums)] && kept(controllers["a"]!.fullState) == kept(choice), "one is taken away: a dash, and its ID is kept"); units["melody"] = unit(); units["melody"]!.fullState = melody; prepare(units["melody"]!) },
+            { check(sides(controllers["a"]) == [id(melody), id(drums)], "(it is back)") },
+            // ── new ones made where the old one was in memory: strangers all the same (none of them holds its ID)
+            { var again = 0, taken = 0, tries = 0
+              while again < 5, tries < 400 { tries += 1
+                  let was = units["melody"].map { ObjectIdentifier($0) }
+                  autoreleasepool { units["melody"] = nil }; list.sweep()
+                  units["new"] = unit(); prepare(units["new"]!); if units["new"].map({ ObjectIdentifier($0) }) == was { again += 1 }
+                  if sides(controllers["a"]) != [nil, id(drums)] || kept(controllers["a"]!.fullState) != kept(choice) { taken += 1 }
+                  autoreleasepool { units["new"] = nil }; list.sweep(); units["melody"] = unit(); units["melody"]!.fullState = melody; prepare(units["melody"]!) }
+              check(again > 0 && taken == 0, "a new one in its place in memory (\(again) times in \(tries)): the side waits on (\(taken) taken)") },
             { check(sides(controllers["a"]) == [id(melody), id(drums)], "…and it is there again when that comes back"); weak var gone = controllers["a"]; autoreleasepool { controllers = [:] }; check(gone == nil && list.count == 3, "a Controller taken away is let go, and changes nothing in them")
               check(session(units["melody"]!.fullState) == opened(melody) && session(units["drums"]!.fullState) == opened(drums), "…nor did anything it did") },
         ]
