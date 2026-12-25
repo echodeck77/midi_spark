@@ -4,7 +4,7 @@ Ferry text: `Docs/ferry-loaded-lanes.md`. Branch `fix/load-silent-lane`. Line nu
 
 ## The cause
 A lane with FILL on and at least one bar lit is walked by a loop of its own (Router:2853–2925), in the filled bars and in all the others, and that loop lost hits by where the lane's steps fell in the host's buffers. So such a lane could be silent from one
-start and play from the next, with nothing in the session to explain it. Four ways, all since `612ce463` (2026-11-12), all in 1.1.0, whose loop is `main`'s line for line:
+start and play from the next, with nothing in the session to explain it. Four ways, all since `612ce463` (2026-11-12), all in 1.1.0 (18), whose loop is `main`'s line for line, and in the public 0.3.0 (12), whose loop has the same lines (read, not run):
 1. **Hits that sound late in their step** (OFFSET between two steps, a fine TILT). The loop looked only at steps that BEGIN in the window (`ceil`, Router:2881) and left a hit that falls after the window for a later one (Router:2899), which never looked back.
 2. **The first step after a RESETS (or ALL chain) restart** that falls between two of the lane's own steps (dotted and triplet rates, odd lengths). The origin was read once per window (Router:2853), so a window that began before the restart counted to its end from
    the one before; the new first step was struck only when a window happened to begin on it.
@@ -71,7 +71,7 @@ The other 844 (605 of them with a FILL bar lit) and all 63 factory presets (thre
 ## Found and not fixed (outside §2.6 or older than this)
 - **In any run, load or no load: while a lane is in its fill, the other lanes sound their steps at OFF too,** until the filling lane's next step outside it; and a filled drum hit that nobody hears leaves the next drum at full velocity. In 1.1.0 as well. One line cures both (`euclideousFillRegionNow` and
   `euclideousFillDrumHitNow` back to neutral at the top of `iterateTicks`). Tried in a copy: 14 of 400 random sessions play fewer notes and nothing else changes; none of the 63 factory presets does (none has a row at OFF). Left alone, because no lane was silent there (§2.6).
-- A note struck twice at the same instant when a buffer begins a rounding error before a step (3 of 2,000 random documents, in one odd buffer layout). The reviews of the same day found it too and measured it; its cure waits for Paul on `fix/step-at-buffer-edge`, which merges with this branch without a conflict.
+- A note struck twice at the same instant when a buffer begins a rounding error before a step (3 of 2,000 random documents, in one odd buffer layout). The reviews of the same day found it too and measured it; its cure waits for Paul on `fix/step-at-buffer-edge`. Its code merges with this branch's without a conflict; two append-only records keep both sides.
 - Below beat 0 a roll can repeat a note or not by the host's buffer size: 9 of 300 random documents played through a count-in in two buffer layouts, 2 of them without FILL (those 2 on `main` too, where 33 with FILL differed). Not looked into.
 - **ON REST at TIE doesn't carry the note** on a lane with TRANS below 0, or on one that reads its riff position from another lane, when the gate is less than full: the note stops at its own gate, because the look-ahead (`tieLookaheads`) reads the ranks as written and walks the lane's
   own position, and the strike does neither. The stack goes on leaving that pitch out, so until the riff's next note nobody plays it. No load is involved. Run on 1.1.0's own code: the same there.
