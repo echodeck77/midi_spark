@@ -1276,6 +1276,7 @@ struct FourfoldRootView: View {
     /// The page is on screen, for the first time or again.
     private func pageIsBack() {
         m.windows.came(place)
+        if Self.phone { drawAgainSoon() }
         guard !m.windows.others(than: place) else { return }      // another window shows it already: what the page holds is as it is now, and a finger may be on it there
         let seen = m.documentSeen, shown = euclideousSnapshot()
         refreshFromDocument()
@@ -1283,6 +1284,11 @@ struct FourfoldRootView: View {
         if let seen, seen != m.documentSeen, shown != euclideousSnapshot() { historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed() }
         refreshTiming()
         publish()   // the first sound does not wait for the 4 Hz resync to notice a difference
+    }
+    /// FOURFOLD MINI (2026-12-25): a lane strip drawn while its window is still opening can stay as it was first drawn, at another size or with old ranks, until something draws it again. While nothing plays, nothing does (5 openings
+    /// of 8 under `mini-host.sh`; none of 24 with this). So the page is drawn again as the window settles.
+    private func drawAgainSoon() {
+        for t in [0.25, 1, 2] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak m] in m?.objectWillChange.send() } }
     }
     /// The page has gone, and every finger with it: nothing goes on sounding as if it were still held. `removed`: SwiftUI took the page away. A host may only HIDE it when its window closes; no disappearance is reported then, and perhaps no lift
     /// either (Paul 2026-12-23: a STACK cell held at such a moment stayed the lane's only note).

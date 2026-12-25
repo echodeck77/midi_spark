@@ -49,6 +49,10 @@ tests, docs or refactors.
 - Changed: in a DRUM session the bottom-right panel has no RATCH tab unless an output's ratchet is on in the session (then it stays until another session or preset is loaded). MELODIC is unchanged. (device check owed)
 - Saved data: a session saved with a lane ratchet set carries two new lane fields. 1.1.0 opens such a session, plays it without the lane ratchets, and drops them if it saves it again. Sessions, presets and scenes saved before this build play and save exactly as before. (device check owed)
 
+## Fourfold Mini, a separate app: in no build yet (on main since 2026-12-25; its IDs wait for Paul)
+- New: Fourfold Mini Melodic Sequencer, an app and a plug-in for iPhone. Fourfold's four melodic lanes stay on screen, with their PLAY RIFF and PLAY STACK buttons, over one box: the RIFF, STACK, VEL/GATE and OUT grids, or one lane's nine tabs. No DRUM, MIX, RATCH, CC, SCENES or reel. Fourfold itself doesn't change. (device check owed)
+- Its version is 1.0.0 (1) in `project.yml`; `bump-build.sh` changes Fourfold's alone.
+
 ## 1.1.0 (18) — 2026-12-23, cut from `release/1.1.0-18` (build 17's code and the HOLD fix; the REEL LOOPS work that was on main by then is not in it); uploaded 2026-12-23
 - Fixed: HOLD keeps the whole chord when your fingers lift at slightly different times (up to 50 ms apart). It used to keep only the last note or two. (device check owed)
 - HOLD also catches a chord so short that it starts and ends inside one audio buffer.

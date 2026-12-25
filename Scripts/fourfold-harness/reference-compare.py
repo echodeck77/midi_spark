@@ -4,9 +4,11 @@
 # Two runs of ONE build are not the same to the pixel: a few antialiased tiles (the VELOCITY and GATE grid buttons) land a few levels apart, and the system's home indicator fades as it likes (measured 2026-12-25:
 # 12 of 86 pictures). So a pixel is a DIFFERENCE only when it is more than 2 levels (in any channel) from what EVERY before run shows there, and the strip under the page that holds the home indicator is left out.
 # An edge that shows its other look only now and then needs more runs of the before build: reference-captures.sh with ONLY=<those pictures> TIMES=8, then give this script each of the numbered folders too.
+# Settings' CLOCK tab shows the app's process number in debug builds (`varies`, in pixels): that is left out.
 # Exit 0 = every picture is there and none has such a pixel.
 import sys, os, subprocess, tempfile
 after, befores, tol = sys.argv[1], sys.argv[2:], 2
+varies = {'port-settings-clock.png': (1220, 1310, 1905, 1940)}
 t = tempfile.mkdtemp()
 def load(p, n):
     o = os.path.join(t, n); subprocess.run(['sips', '-s', 'format', 'bmp', p, '--out', o], capture_output=True)
@@ -28,6 +30,8 @@ for name in names:
         if ra in rbs: continue
         for x in range(w):
             if up >= H - 30 and 0.3 * w < x < 0.7 * w: continue            # the home indicator with its ends (15 pt, below the page)
+            v = varies.get(name)
+            if v and v[0] <= x < v[1] and v[2] <= up < v[3]: continue
             i = x * bp; p = ra[i:i + 3]
             if not any(all(abs(p[c] - rb[i + c]) <= tol for c in range(3)) for rb in rbs):
                 cnt += 1; box = [min(box[0], x), max(box[1], x), min(box[2], up), max(box[3], up)]

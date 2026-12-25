@@ -1543,13 +1543,17 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - A host other than AUM lists and loads the Controller.
 - Later, with punch (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes.
 
-### FOURFOLD MINI (2026-12-25, branch `feature/mini-melodic`, not merged; ferry `Docs/ferry-mini-melodic.md`)
+### FOURFOLD MINI (2026-12-25, on main, in no build; ferry `Docs/ferry-mini-melodic.md`)
 - Steps about 15 pt wide at 16 steps: drags feel right, and a single hit can be tapped on and off.
 - The edit button is easy to hit without catching PLAY RIFF, in TALL and SHORT.
 - It is obvious which lane the box belongs to, and how to get back to the grids.
 - The header's 36-wide buttons are comfortable.
 - OUT's buttons while playing.
-- The Mini in AUM and one other host on an iPhone, at their usual plug-in sizes, and on a 375 × 667 phone. (What sizes AUM gives could not be measured here: write them down.)
+- The Mini in AUM and one other host on an iPhone, at their usual plug-in sizes, and on a 375 × 667 phone. (What sizes AUM gives could not be measured here: write them down. And how its name reads in AUM's list.)
 - The app on a phone with a Dynamic Island: nothing under it or under the home indicator.
 - Dragging on the BPM number changes the tempo at a comfortable pace (3 pt a beat, right or up).
 - The RESETS tab's ALL row: its eight lengths are 26 to 30 wide.
+- HARMONY on the narrowest phone: the chord cells at 16 steps are 17 wide, the root keys 55.
+- LOAD on a real phone: the name field and SAVE stay in sight over the keyboard, in the app and in a host.
+- VoiceOver: the order (transport row, header, lanes, box), "Edit lane 2" and then "Lane 2" or "Grids" as the box changes, and the tabs as a tab bar.
+- A DRUM session saved in Fourfold and opened in the Mini in AUM: the alert, and the session still whole in Fourfold afterwards.

@@ -92,6 +92,7 @@ No document type is registered and nothing opens files (`onOpenURL` is not used)
 
 ## (l) The plug-in's size on an iPhone
 - Not measured. AUM doesn't run in the simulator and no iPhone is attached to this Mac. The page logs its size in Debug, so the first device build says it.
+- The plug-in asks for 402 × 712, just enough for TALL to be whole (`FourfoldProduct.plugInSize`). A host may ignore that. (Fourfold asks for 760 × 480, the size its window has in AUM.)
 
 ## What the text and the code disagree about
 1. LAYOUT AT EVERY SIZE 1's text (1.2, 3, 5.2) isn't in the repo: the list of states for test 12 is written in this file (below), and §3.5 uses `euclideousScaleToFit`'s rule.
@@ -200,3 +201,56 @@ Bold = narrower than in Fourfold (FLOOR). Changed on the phone alone: the grid's
 **LOAD:** as built at the page's width, the explanations gone (prompt NAME, empty list NONE). It is mounted outside the page, by the reader that still sees the keyboard (PAGE HEIGHT §2.3), and ends 6 above it; the name field, SAVE and the page behind stand still. A DRUM preset is greyed with DRUM after its name, a tap on it does nothing, and it can still be deleted. The user's own presets come after the 50 factory ones, as in Fourfold. Rows are 31 tall and SAVE 29, Fourfold's sizes.
 
 **Seen in Fourfold on the way, not changed:** opening HARMONY leaves settings open under it, and a grid of 10 to 16 steps reads "16 STE…" (42 pt for 42.6).
+
+## On the new main (26594df6, after step 6)
+The FOURFOLD CONTROLLER landed on main while step 6 was made, so the branch was moved onto it and every check below was made there. What it changed for the Mini:
+- `FourfoldMiniAU` compiles `Fourfold/Controller` as well: one principal class makes both plug-ins (`Fourfold/AU/FourfoldViewController.swift`). The Mini's `Info.plist` lists one (§1.5), so no host can ask it for the other.
+- `FourfoldProduct.hasController` is true in Fourfold alone. A Mini's instances join no list of instances (`au.joinsInstances`), so a Controller next to them never shows a Mini, and settings' debug block CONTROLLER isn't in the Mini.
+- The plug-in icon probe counts Fourfold's components without the Mini's, so that it can't take a Mini for a stale Fourfold.
+- Test 2's "before" pictures were taken again, from 26594df6 untouched, with four to seven more states at each size (HARMONY's timing and PICK, LOAD with presets of one's own, settings' other tabs).
+- **The final code against 26594df6: 0 of 121 pictures differ.** Six runs of untouched main left three pictures open (one VELOCITY tile, 4 pixels at the end of TILT's centre line, 2 on the RIFF tab). Those three were taken 8 times more with untouched main: every pixel of mine is one that main draws too. The process number in settings' CLOCK (debug builds) is left out.
+- **The sound, on the final code:** `golden.txt` line for line (139) and all 132 event files, through Fourfold's build and through the Mini's; 41 documents play and save alike in both (`run.sh --mini`).
+- Test 1's record is the same file on both (main's `golden.txt` didn't change).
+
+## VoiceOver, light mode, touch marks (step 7)
+**The order VoiceOver reads in** is written by the app itself in debug builds (`FourfoldUndoProbeHost.writeReadingOrder`: a UI test's own list of elements isn't in that order and holds hidden ones). `testVoiceOver` reads it in GRIDS, with a lane open and under each page, on both phones:
+- transport row → header → the group "Lanes" (for each strip: the edit button, PLAY RIFF, the steps, the count, PLAY STACK) → the box, a group called "Grids" or "Lane 2", its tab bar first.
+- Two faults it found, put right: the lanes and the box were read before the header, and the header before the transport row.
+- Under a page the lanes and the box aren't read. The page's group follows the header: "Harmony", "Settings" or "Presets".
+- "Edit lane 2" is selected while its lane is open; the count says "7 of 16 hits"; an edit button also says "Lane 2" or "Grids" as it changes the box.
+- Labels and values only, spoken as well: the NO INPUT flag says "No input", and the lit direction button on the RIFF tab says "Forward", without the sentence that Fourfold adds; a lane's tabs say their names alone (the built strip's words are about all four lanes: "Stack, all off"); LOAD's name field is "Preset name". The hints are Fourfold's (VoiceOver has a switch for them).
+- The tab rows are tab bars from iOS 17; before that, groups of buttons that can be selected.
+
+**Light mode** is in debug builds only (release is dark only, Paul 2026-12-16). Every state below was looked at in light on both phones. Three things put right on the phone alone: LOAD's text was white on a themed ground, so nearly invisible (Fourfold's list still has it, in light) · settings threw a shadow over the page's edge · RIFF's source picker showed a sliver of the walk at its corner. HARMONY's lit chord cells turn navy, by the rule that mirrors every colour without a role; the same in Fourfold.
+
+**Touch marks** work over the Mini as built (picture 74). There is no diagnostics bundle in the code, so nothing says which product wrote it (difference 5 above).
+
+## The extension in a host (`Scripts/fourfold-harness/mini-host.sh`)
+A small host on an iPhone simulator, which knows nothing of Fourfold's code, finds the Mini in the system's list and loads it out of process as AUM does. On both phones:
+- It lists one plug-in: `aumi`, `Frfm`, "Paul Barrett: Fourfold Mini Melodic Sequencer" (§1.5), with Fourfold's five outputs, its 72 host parameters and the 50 melodic factory presets under Fourfold's numbers.
+- It asks for a window of 402 × 712, and the host hears it.
+- Its page at the sizes a host may give (the script's pictures, looked at): 710 tall TALL · 620 SHORT · 480 scaled to fit · 844 × 320 scaled, whole and small · 700 × 720 TALL, 440 wide, centred.
+- Played, it sends as many notes on All as on A to D together, and leaves none sounding when the host stops. With its window closed it plays on.
+- **A fault it found, put right:** in a window opened while nothing plays, a lane strip could stay as it was first drawn, at the size the page has before the host gives it its own, or with the ranks of the last time (5 openings of 8; a strip that plays is drawn again at once). The Mini's page is now drawn again 0.25, 1 and 2 seconds after it appears (`FourfoldRootView.drawAgainSoon`): 0 of 24. The script opens it four times, stopped, and compares each with a forced redraw. Fourfold's own window has the same fault on untouched main (6 of 8 under the same host on an iPad simulator; in build 18 the sizes are right and only the ranks can be old). It isn't changed: a DECIDE in `Docs/pending-tasks.md`.
+- A session saved with a factory preset on opens in a second instance with the same document (read a moment later: both products take a session in on their main thread, so a host that asks in the same instant still gets the new instance's own). A DRUM session gives the alert and a new session in its place, and the host gets the DRUM session's own bytes back when it saves.
+
+## The picture sweep (test 12)
+`mini-tests.sh pictures <folder> dark|light`: 68 pictures in each of four sets (402 × 874 TALL, 375 × 667 SHORT, dark, light). Every one was looked at.
+
+| States | Pictures | What there is to say |
+|---|---|---|
+| GRIDS stopped: RIFF, STACK, VEL/GATE, OUT | 01 to 04, 19 | whole in both |
+| GRIDS playing, first session and a fuller one | 05, 40 | whole; lights follow the notes |
+| the % editor on RIFF (all, a rank, a position) and STACK (all, a rank, a lane) | 20, 21 | whole; the sliders lie on their rows and columns |
+| a ribbon, the rails and a STACK cell held; solo held on a lane and on a master | 70 to 73 | whole |
+| the nine lane tabs, each lane's colour | 10 to 18 | whole; POOL's discs 27 at 375 (FLOOR) |
+| a lane open while playing | 25, 41 | whole |
+| RESETS off, one part, both, a value strip open | 22 to 24, 60, 61 | whole; the ALL row leaves when there is no room; its lengths 26 × 28 (FLOOR) |
+| STEPS, RIFF's source, a lane with no input | 30, 31, 62 | whole; NO INPUT lies over the pool row, as on Fourfold's card |
+| RANKS, ORDER, VOICES, SPREAD, CLEAR | 32 to 36 | whole; CLEAR dims the page but not the app's transport row, as in Fourfold |
+| HARMONY: KEY, PICK open, CHORDS 1 and 2, COLOUR, the timing pop-up, 16 steps, playing | 50 to 53 | whole; keys, cells and chips under Fourfold's width are in the table above (FLOOR) |
+| settings: MIDI IN, PORTS, CLOCK | 54 | CLOCK scrolls (debug rows) |
+| LOAD: the list, typing, a DRUM preset greyed | 55 to 57 | the name and SAVE stay in sight over the keyboard |
+| a long key name | 63 | whole at 402 (G♯ CHROMATIC); cut at 375 |
+| the alerts for a DRUM session and a DRUM preset | 64, 65 | whole |
+| touch marks | 74 | as built |

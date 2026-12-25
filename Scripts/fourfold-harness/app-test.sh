@@ -1,13 +1,13 @@
 #!/bin/bash
 # FOURFOLD standalone-app test in the iOS simulator — builds the REAL Fourfold app, launches it playing (--autoplay) with its MIDI self-test (--midi-selftest), and prints what the self-test saw:
 # notes out per virtual source (All, Emit Riff A … Emit Notes D) with their host-time lead, and a note sent into "Fourfold In" reaching the engine. (The simulator's CoreMIDI does not reach macOS, so the app listens to itself.)
-#   sh Scripts/fourfold-harness/app-test.sh
+#   sh Scripts/fourfold-harness/app-test.sh        SIM=<a simulator's name or id>: another than the first iPad Pro 11-inch, which other sessions use too
 set -e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 OUT="$PWD/build/fourfold-harness"; mkdir -p "$OUT"
-UDID=$(xcrun simctl list devices available | grep -m1 "iPad Pro 11-inch" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
-[ -n "$UDID" ] || { echo "no 'iPad Pro 11-inch' simulator found"; exit 1; }
+UDID=$(xcrun simctl list devices available | grep -m1 -F "${SIM:-iPad Pro 11-inch}" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+[ -n "$UDID" ] || { echo "no simulator matches '${SIM:-iPad Pro 11-inch}'"; exit 1; }
 xcodebuild -project MidiSpark.xcodeproj -scheme Fourfold -configuration Debug -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$OUT/appdd" CODE_SIGNING_ALLOWED=NO build > "$OUT/app-build.log" 2>&1 \
   || { grep "error:" "$OUT/app-build.log" | head; echo "BUILD FAILED (see $OUT/app-build.log)"; exit 1; }
 xcrun simctl boot "$UDID" 2>/dev/null || true

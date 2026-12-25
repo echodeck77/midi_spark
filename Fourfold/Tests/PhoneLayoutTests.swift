@@ -191,6 +191,12 @@ final class PhoneLayoutTests: XCTestCase {
         }
     }
 
+    /// The window the plug-in asks for shows the page whole, in TALL and at full size: a host may well go by it.
+    func testTheSizeThePlugInAsksFor() {
+        let asked = FourfoldProduct.miniMelodic.plugInSize, z = fourfoldPageSizing(view: asked, bottomInset: 0, compactMode: .off, product: .miniMelodic)
+        XCTAssertEqual(z.fit, EuclideousScaleFit(renderSize: asked, scale: 1, origin: .zero, scaled: false)); XCTAssertEqual(euclideousPhoneLayout(size: asked).variant, .tall)
+    }
+
     /// Every size in between too, a point at a time: nothing is ever not whole, and a scaled page is never narrower or shorter than SHORT's minimum.
     func testNoSizeBreaksAnything() {
         for w in stride(from: CGFloat(200), through: 1000, by: 37) { for h in stride(from: CGFloat(160), through: 1100, by: 13) {

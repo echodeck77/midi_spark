@@ -48,8 +48,8 @@ enum FourfoldProduct: CaseIterable {
     var midiUniqueIDBase: Int32 { self == .fourfold ? 0x4652_4644 : 0x4652_4D00 }   // "FRFD" · "FRM\0"
     /// §1.5: Fourfold's extension holds a second plug-in, the Controller. The Mini's holds one and has nothing for a Controller to find: its instances join no list and save no ID (FOURFOLD CONTROLLER §2).
     var hasController: Bool { self == .fourfold }
-    /// The plug-in view's size when the host asks for one. The host has the last word (§1.4).
-    var plugInSize: CGSize { self == .fourfold ? CGSize(width: 760, height: 480) : CGSize(width: 402, height: 700) }
+    /// The plug-in view's size when the host asks for one. The host has the last word (§1.4). The Mini's: the width the ferry is drawn at, and tall enough for the TALL strips with 4 to spare.
+    var plugInSize: CGSize { self == .fourfold ? CGSize(width: 760, height: 480) : CGSize(width: 402, height: 712) }
 }
 
 // MARK: - §2.6 DRUM documents

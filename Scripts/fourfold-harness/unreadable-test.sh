@@ -5,14 +5,14 @@
 #        → the session file still holds those bytes after several autosaves; a copy is in Documents/Unreadable sessions; a message is on screen
 #   B  after A, the user changes something → the session file is now their new document; the copy is still there
 #   C  the session file itself is damaged (will not unarchive) → a copy of the file is kept; the app carries on and saves a readable session
-#   sh Scripts/fourfold-harness/unreadable-test.sh
+#   sh Scripts/fourfold-harness/unreadable-test.sh        SIM=<a simulator's name or id>: another than the first iPad Pro 11-inch, which other sessions use too
 set -e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 OUT="$PWD/build/fourfold-harness"; mkdir -p "$OUT"
 ID=com.paulbarrett.Fourfold
-UDID=$(xcrun simctl list devices available | grep -m1 "iPad Pro 11-inch" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
-[ -n "$UDID" ] || { echo "no 'iPad Pro 11-inch' simulator found"; exit 1; }
+UDID=$(xcrun simctl list devices available | grep -m1 -F "${SIM:-iPad Pro 11-inch}" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+[ -n "$UDID" ] || { echo "no simulator matches '${SIM:-iPad Pro 11-inch}'"; exit 1; }
 xcodebuild -project MidiSpark.xcodeproj -scheme Fourfold -configuration Debug -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$OUT/appdd" CODE_SIGNING_ALLOWED=NO build > "$OUT/app-build.log" 2>&1 \
   || { grep "error:" "$OUT/app-build.log" | head; echo "BUILD FAILED (see $OUT/app-build.log)"; exit 1; }
 xcrun swiftc -O -o "$OUT/unreadable-archive" Scripts/fourfold-harness/unreadable-archive.swift 2> "$OUT/unreadable-archive-build.log" \

@@ -10,6 +10,7 @@ Read against the code before anything was changed: `Docs/mini-melodic-findings.m
 6. **TALL's PLAY buttons are 41 tall** (§5.2's own sums), under Fourfold's 44: built as written, a FLOOR row.
 7. **There is no info.json and no diagnostics bundle** in Fourfold, so that half of §8.5 has nothing to attach to.
 8. The bundle IDs, the subtype `Frfm` and the names are PROVISIONAL until Paul confirms them (§1.3).
+9. After the stop at step 5 Paul wrote (2026-12-25): "Please continue on. I'm away from my iPad and desktop for a few days so please do as much as possible in my absence, including getting it on main." So steps 6 to 8 were made and the branch landed on main; shipping still waits.
 
 ---
 
