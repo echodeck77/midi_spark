@@ -2919,8 +2919,8 @@ Slice 1 is built (status log, `Docs/light-mode-pass-1-findings.md`). Still owed 
 
 - **DECIDE (2026-12-22): say why a hit is faded.** With SHORT or MIN at OFF, hits on bottom-row columns fade on the lane strip on every tab, but only GATE and VELOCITY say OFF. Paul met this and took it for a bug.
 
-## DRUM RATCH ON THE LANES (2026-12-24) — on `feature/drum-ratch-lanes`, pushed, NOT merged, in no build
-- **Waits on Paul's word to merge.** Ferry text and the readings Paul approved: `Docs/ferry-drum-ratch-lanes.md`; findings: `Docs/drum-ratch-lanes-findings.md`.
+## DRUM RATCH ON THE LANES (2026-12-24) — on main since 2026-12-25 (Paul: "Please land this"), in no build
+- Ferry text and the readings Paul approved: `Docs/ferry-drum-ratch-lanes.md`; findings: `Docs/drum-ratch-lanes-findings.md`.
 - **DECIDE (Paul): OFFSET's direction.** The ferry's example "STEPS 8, HITS 1, OFFSET 7 = the last hit" is the SECOND hit as built (output ratchets and the RHYTHM tab turn the pattern the other way); the last hit is OFFSET 1. Built as the source has it (reading 12, found after the plan was approved). Turning it round for lanes only would make the lane tab read differently from the two built ones.
 - **DECIDE (Paul): eight DRUM tabs, not ten.** ALT and MIX are hidden in DRUM on main, so RATCH is the sixth of eight.
 - **DECIDE (Paul): BEND and DEPTH on one line.** The open part reuses the built value cells, which print key above value. One line needs a new cell look.

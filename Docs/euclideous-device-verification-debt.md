@@ -1516,7 +1516,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - AUM not started since Fourfold was loaded, KEEP PLAYING on, HOLD on: play a chord and lift. It goes on playing until HOLD is switched off, or the next chord. The same with LATCH.
 - 100 BPM, a busy session, AUM's buffer at 256 and at 64: no step sounds doubled or louder than its neighbours.
 
-### DRUM RATCH on the lanes (2026-12-24; on `feature/drum-ratch-lanes`, not merged, in no build)
+### DRUM RATCH on the lanes (2026-12-24; on main since 2026-12-25, in no build)
 - Snare rolls and hat ratchets sound right on a General MIDI drum app and one hardware machine at 90 and 140 BPM.
 - Drum and kit ratcheting against each other is musical, not a mess.
 - The closed card's values and chips are easy to change while playing.

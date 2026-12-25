@@ -112,7 +112,7 @@ Detail and history: the archive and the status log.
   still live in the engine but hidden.
 - **RATCH tab** (`EmitterRatchetUI.swift`/`RatchPanelPainter.swift`): per-output Euclid patterns counting the hits
   that send on that output (`EmitterRatchetCounter`); the strikes are laid out in `emitHit` (`ratchetStrikes`), not `emitOneOutput`. All-off ⇒ byte-identical.
-- **DRUM RATCH on the lanes** (2026-12-24, `Docs/ferry-drum-ratch-lanes.md`; branch `feature/drum-ratch-lanes`): each DRUM lane's two ratchets,
+- **DRUM RATCH on the lanes** (2026-12-24, `Docs/ferry-drum-ratch-lanes.md`): each DRUM lane's two ratchets,
   `EuclidLine.drumRatch` / `kitRatch` (the output ratchet's own type; nil writes no key), baked into `LaneRatchetSnap` (slot = lane·2 + part).
   The ONE due rule is `euclideousDrumPartsDue` (also what `euclideousPartGap` reads); the ONE count is `LaneRatchetCounter.advance` (plain steps only,
   judged before mutes / solo / CHANCE / OFF / PLAY; reset with the output counters and at the part's HIT-walk origin); the ONE decision is
