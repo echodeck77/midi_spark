@@ -46,10 +46,18 @@ struct FourfoldControllerPage: View {
         let i = state.connected(s), name = called(i)
         return placed(
             FourfoldDropDownFace(value: name ?? "\u{2013}", valueFont: 15, mark: i?.mode, markFont: 12, raised: true)
-                .onTapGesture { open = open == s ? nil : s }
+                .onTapGesture { open = open == s || !Self.opens(state.list.count) ? nil : s }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(s == .left ? "Left instance" : "Right instance").accessibilityValue(name.map { "\($0), \(i!.mode.lowercased())" } ?? "none")
                 .accessibilityHint("Opens a list").accessibilityAddTraits(.isButton), L.selectors[s.rawValue])
+    }
+    /// With no Fourfold in the host there is nothing to choose, and nothing opens (a dev build still shows its readout).
+    private static func opens(_ instances: Int) -> Bool {
+        #if DEBUG
+        return true
+        #else
+        return instances > 0
+        #endif
     }
     private static func readoutH(_ instances: Int) -> CGFloat {
         #if DEBUG
@@ -64,7 +72,7 @@ struct FourfoldControllerPage: View {
         return placed(
             FourfoldDropDownList {
                 ForEach(Array(zip(names, state.list).enumerated()), id: \.offset) { _, x in
-                    FourfoldDropDownRow(name: x.0, lit: x.1 == chosen, dot: Color(hex: 0x0D0F14), detail: x.1.mode, height: FourfoldControllerLayout.listRowH) { state.choose(x.1.id, s); open = nil }
+                    FourfoldDropDownRow(name: x.0, lit: x.1 == chosen, dot: Color(hex: 0x0D0F14), detail: x.1.mode, height: FourfoldControllerLayout.listRowH, smallest: 1) { state.choose(x.1.id, s); open = nil }
                 }
                 #if DEBUG
                 FourfoldDropDownDivider()                                                             // §2.7: the dev readout. The window itself has no room for it now, and is the same in every build
