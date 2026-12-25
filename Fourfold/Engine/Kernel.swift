@@ -558,7 +558,8 @@ final class Kernel {
         // block is inert ⇒ stopped is silent. It was a blanket-true-on-BUILD (the reverted held-note internal transport).
         var rPlaying = playing, rBeat = beatPos
         if freeRunEnabled && !playing {
-            let effHeld = pool.count > 0
+            // …and a chord HOLD or LATCH keeps is held too, for as long as the switch is on: it used to go silent when the grace below ran out, though the page still showed it (review 2026-12-24). It only carries on: with nothing under the fingers it starts nothing.
+            let effHeld = pool.count > 0 || freeRunActive && euProcs.first?.euclideousHoldLatchMode != nil && router.euclideousHoldKept > 0
             // DEBOUNCE + CONTINUOUS BEAT (Paul 2026-09-07 — the "drops passes" amplifier): free-run must NOT stop the instant
             // the effective-held set reads empty for a single render. With a STACCATO source the live pool is empty between
             // chords, so effHeld leans entirely on the frozen HOLD pool; a one-render blink there would otherwise stop+flush

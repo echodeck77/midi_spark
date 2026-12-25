@@ -1712,6 +1712,7 @@ final class Router {
     // 4 per-door ones). `euclideousHoldLatchPrevHeld` is `latchAddStep`'s own caller-owned rising-edge state
     // (fixed 128-entry array, allocated once — render-thread safe, no per-tick allocation).
     private let euclideousHoldLatchPool = NotePool()
+    var euclideousHoldKept: Int { euclideousHoldLatchPool.count }      // the notes HOLD or LATCH keeps, for the kernel's free-run clock
     private var euclideousHoldLatchPrevHeld = [Bool](repeating: false, count: 128)
     private var euclideousHoldLatchPrevMode: EuclideousHoldLatchMode? = nil
     /// The pool a cell reads: its receiver's frozen LATCH pool when armed (which STILL feeds while the door is
@@ -2834,7 +2835,9 @@ final class Router {
                 let tickStep = Int((mTickBeatReal / S).rounded(.down))
                 let tickTrueCol = ((tickStep % columns) + columns) % columns   // wrap over the ROW's loop length (Lr < 8 → the short loop re-fires each pass)
                 if !forceColumnHold && lapColumn(laneMask: rowHeld[row], absoluteStep: tickStep, trueColumn: tickTrueCol) != effColumn { continue }   // PER-ROW LAP
-                if tick == lastTick[dedupSlot] { continue }
+                // Struck already. A step ON the line between two windows goes out at the first one's end; the second can start a rounding short of that line, and `floor` then looks back a whole step: the one before was struck again, and this one with it (review
+                // 2026-12-24). A last step no more than 1e-3 beats ahead is that rounding; further ahead the host has gone back, and its steps play again.
+                if tick == lastTick[dedupSlot] || tick < lastTick[dedupSlot] && Double(lastTick[dedupSlot]) * sub - mStart < 1e-3 { continue }
                 lastTick[dedupSlot] = tick
                 let onTime = sampleOf(musical: mTickBeatReal + delayBeats, beatPos: beatPos, beatsPerSample: beatsPerSample,
                                       windowStart: windowStart, S: S, a: a)

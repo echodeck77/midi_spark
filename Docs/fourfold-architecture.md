@@ -121,7 +121,8 @@ Detail and history: the archive and the status log.
   so one chord replaces another. When the last key comes up, `NotePool.captureReleased` — the ONE deciding function — freezes that key plus every note that came up less than `EuclideousSourceStack.releaseGraceSeconds`
   before it and was down with it. Times are the events' own (`Kernel.handleIncoming` clamps them into the window and counts them in frames the kernel has rendered, because a host's sample clock may go back) and "down with it" is the order of the
   key edges, so the buffer size does not matter. A release is
-  read once, and forgotten at a transport edge and while HOLD is off. LATCH reads only presses. Proofs: `HoldReleaseTests`, `RouterTests.testEuclideousHold…` / `…Latch…`.
+  read once, and forgotten at a transport edge and while HOLD is off. LATCH reads only presses. While KEEP PLAYING runs the kernel's own clock (the host not yet started), what either keeps counts as held for it (`effHeld`, `Router.euclideousHoldKept`) until the
+  switch goes off; it never starts that clock. Proofs: `HoldReleaseTests`, `RouterTests.testEuclideousHold…` / `…Latch…`.
 - **DEMO MODE (2026-12-18; TOUCH MARKS in every build since 2026-12-22, RANDOM FIXED dev builds only; `Docs/ferry-demo-mode.md`).** Two device settings in UserDefaults (not the document):
   TOUCH MARKS and RANDOM FIXED, read through `fourfoldDemoTouchMarksOn` / `fourfoldDemoRandomFixed` (Engine/DemoMode.swift), RANDOM
   always FREE in a release build; TOUCH MARKS is on the settings' CLOCK tab, OFF by default. Marks: `FourfoldTouchMarks.swift` (Shared) — one passive recogniser on the

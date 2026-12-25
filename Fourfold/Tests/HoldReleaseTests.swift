@@ -88,6 +88,35 @@ final class HoldReleaseTests: XCTestCase {
         } }
     }
 
+    // MARK: the host stopped
+
+    /// KEEP PLAYING, and the host has not started (review 2026-12-24): what HOLD or LATCH keeps plays on after the lift, and goes when the switch does. It used to stop with the clock, half a second after the last finger, while the page still showed it.
+    func testWithTheHostStoppedAKeptChordPlaysUntilTheSwitchIsOff() {
+        for mode in [EuclideousHoldLatchMode.hold, .latch, nil] { for f in sizes {
+            let h = Host(HardeningCorpus.box(for: document(mode))), at = "\(mode.map { "\($0)" } ?? "neither"), buffer \(f)"
+            func wait(_ ms: Double) { h.run(Int(ms * 48) / f, frames: f) }
+            h.playing = false; h.kernel.setFreeRunEnabled(true); wait(200)
+            h.render(f, midi: ([60, 64, 67] as [UInt8]).map { (0, 0, [0x90, $0, 100] as [UInt8]) }); wait(700)
+            h.render(f, midi: ([60, 64, 67] as [UInt8]).map { (0, 0, [0x80, $0, 0] as [UInt8]) }); let up = Int(h.sampleTime); wait(3000)
+            XCTAssertEqual(struck(h, from: up + ms(2000)), mode == nil ? [] : [0, 4, 7], "\(at): two seconds after the lift")
+            XCTAssertEqual(pool(h), mode == nil ? [] : [60, 64, 67], at); XCTAssertEqual(h.kernel.diag.effectivePlaying, mode != nil, at)
+            h.publish(HardeningCorpus.box(for: document(nil))); wait(700); let off = Int(h.sampleTime); wait(1000)
+            XCTAssertEqual(struck(h, from: off), [], "\(at): switched off"); XCTAssertFalse(h.kernel.diag.effectivePlaying, "\(at): and its clock stands")
+            XCTAssertTrue(HardeningInvariants.checkBalance(h.events).isEmpty, "\(at): nothing left sounding")
+        } }
+    }
+    /// The host has played and stopped: nothing it played goes on by itself, HOLD or not.
+    func testAHostStopEndsWhatHoldKeeps() {
+        for f in sizes {
+            let h = Host(HardeningCorpus.box(for: document(.hold))); h.kernel.setFreeRunEnabled(true)
+            h.render(f, midi: ([60, 64, 67] as [UInt8]).map { (0, 0, [0x90, $0, 100] as [UInt8]) }); h.run(24_000 / f, frames: f)
+            h.render(f, midi: ([60, 64, 67] as [UInt8]).map { (0, 0, [0x80, $0, 0] as [UInt8]) }); h.run(48_000 / f, frames: f)
+            XCTAssertEqual(pool(h), [60, 64, 67]); h.playing = false; h.render(f); let stop = Int(h.sampleTime); h.run(96_000 / f, frames: f)
+            XCTAssertEqual(struck(h, from: stop), [], "buffer \(f)"); XCTAssertFalse(h.kernel.diag.effectivePlaying)
+            XCTAssertTrue(HardeningInvariants.checkBalance(h.events).isEmpty, "nothing left sounding")
+        }
+    }
+
     // MARK: the rule's edges
 
     func testTheGraceEndsAtFiftyMilliseconds() {
