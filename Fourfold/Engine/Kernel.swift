@@ -249,6 +249,7 @@ final class Kernel {
 
     private let pool = NotePool()       // the source (§2.5), fed by incoming MIDI
     private var windowFirstSample: Int64 = 0, windowLastSample: Int64 = 0   // this render window, for dating its notes
+    private var framesHeard: Int64 = 0, windowFirstFrame: Int64 = 0         // …on a count of our own, which never jumps or goes back as a host's sample clock may
     private(set) var euclideousMidiNoteOnCount: UInt32 = 0   // HEADER STATUS §1.2b: monotonic MIDI-IN note-on edges (render thread writes, main thread reads — a stale/torn read only delays the lamp by a poll, harmless)
     private let router = Router()       // grid → emission (§2/§7)
 
@@ -428,7 +429,9 @@ final class Kernel {
 
         // ---- event list: MIDI + parameter events ----
         // HOLD AT THE RELEASE (2026-12-23): each note is dated by its own event, inside this window — an event sent "immediately" carries a sentinel far in the past and counts as the window's first sample.
+        // The date is this kernel's own count of frames (review 2026-12-24): two releases are compared with each other, and a host's clock may go back with the song between them.
         windowFirstSample = Int64(sampleTimeNow); windowLastSample = windowFirstSample + Int64(max(1, frameCount)) - 1
+        windowFirstFrame = framesHeard; framesHeard &+= Int64(frameCount)
         let euProcs = box.cells[Snap.euclideousRow].procs
         pool.listen = euProcs.isEmpty ? 0xFFFF : euProcs[0].globalSrcChanMask
         var ev = events
@@ -720,7 +723,7 @@ final class Kernel {
         let status = bytes[0] & 0xF0
         let isNote = (status == 0x90 || status == 0x80)
         let channel = bytes[0] & 0x0F
-        let at = min(max(sampleTime, windowFirstSample), windowLastSample)
+        let at = windowFirstFrame + min(max(sampleTime, windowFirstSample), windowLastSample) - windowFirstSample
         if status == 0x90, length >= 3 {
             if bytes[2] > 0 { euclideousMidiNoteOnCount &+= 1 }   // HEADER STATUS §1.2b: a real note-on (vel 0 = note-off); output unchanged
             pool.noteOn(bytes[1], velocity: bytes[2], channel: channel, cable: UInt8(clamping: cable), at: at)

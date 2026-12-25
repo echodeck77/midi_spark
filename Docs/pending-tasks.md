@@ -17,9 +17,8 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [x] (Paul, 2026-12-24, after trying it) Cells that stand still, bars that match the sound, an answer under the finger. Log of the same day; what it replaced in the ferry is at the end of the findings.
 - [x] (Paul, 2026-12-24) No MIX tab in either mode, no ALT tab in DRUM: every build now, as release builds since 2026-12-09.
 - [x] (Paul, 2026-12-24: "Merge to main, please") On main.
-- [ ] (Found landing PAGE HEIGHT, the same without it) `FourfoldOutGridUITests.testCompactShowsOutInMutesPlace` fails on the iPad (A16) simulator, iPadOS 26.5: it finds a label DRUM lower than 100 pt, which it takes for the panel's old tab. It passed on the iPad Air 11 (M2), 17.5. Not looked into: the test's measure, or a tab left in COMPACT?
-- [ ] Before the build that ships it, a small adversarial review: OUT's live state (the page hidden or reopened, another session, scenes landing, undo), the pad under several fingers, and what the hidden tabs leave behind in saved
-  sessions. My own check found two faults the green suite had missed (log of the same day). Offered; not yet answered.
+- [x] (Found landing PAGE HEIGHT) `FourfoldOutGridUITests.testCompactShowsOutInMutesPlace` failed on the iPad (A16) simulator, iPadOS 26.5: the DRUM it found is the header's mode switch, which stands lower there. The test looks only in the row OUT's own tab is in now.
+- [x] (Paul, 2026-12-24: "run a review of work that needs it") The adversarial review, by three reviewers. What it found is fixed and on main (log of 2026-12-25, "THE ADVERSARIAL REVIEWS"); what it left is the next section.
 - [x] (2026-12-24, evening) The UI tests that had waited for the simulators have run and pass (log of the same day). One is stale, as on main: `FourfoldScreenshotTests.testTheCCTrace` asks for "Emitter A", which the CC tab hasn't had since 2026-11-13.
 - [x] (Paul, 2026-12-24: "Don't worry about saved solos") A part solo left on with MIX's S buttons in a saved session stays as it is: it still acts, OUT dims the parts it silences, and nothing in the app clears it except loading something
   else. Release builds have been like that since 2026-12-09. The parts' VEL levels are out of reach in the app too; hosts still have them as Riff and Stack Velocity.
@@ -36,6 +35,24 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
   whether any are OUT's. Every OUT control has its spoken name and value.
 - [ ] (Found on the way; page-wide, not changed.) On iPadOS 17 every themed colour a Canvas uses makes UIKit look for the active scene (`UITraitCollection.current` outside a UIKit callback): 12 % of the main thread's time while playing. Not on iPadOS 26. Setting `UITraitCollection.current` once, from the page's own window, may be enough.
 - MUTE's, SEQ's and the drum grid's own open lines below wait while their tabs are hidden.
+
+## ★ FROM THE REVIEWS OF 2026-12-24 (OUT, the note feed, the stack's count, HOLD; log of 2026-12-25)
+- [ ] **DECIDE (Paul): a step struck twice at a buffer's edge.** In 1.1.0 (18) and the public 0.3.0, and as old as the engine. Where a step falls exactly on the edge between two buffers, a rounding can make it strike at the end of one and again at the start of the next, with the step before it struck once more beside it
+  (`Router.iterateTicks`: only the last tick is remembered). Measured with build 18 behind the app's own clock at 48 kHz, 64 beats of the starting session and the 63 presets at 27 tempos: buffer 256, two or three extra notes a session at 99, 100, 125 and 175 BPM and none at the others (the triplet preset EUCLID RATES also at 75, 105 and 150);
+  buffer 64, about twelve a session at 100 BPM and two at 99 and 125; buffers 512 and 1024, EUCLID RATES only. Which tempos do it in AUM depends on how AUM works out its beat. The cure takes away the extra notes and nothing else (everywhere without them, all 64 sessions send
+  the same stream, sample for sample), but that is a change to what a saved session plays, so it waits: branch `fix/step-at-buffer-edge`.
+- [ ] **DECIDE (Paul): HOLD and LATCH with the host stopped.** In 1.1.0 (18) and 0.3.0. KEEP PLAYING on, the host not yet started: a held chord plays, and half a second after the fingers lift it goes silent, while the page still shows it. The comments in `Kernel` say it should play on, as the same code does in 8x8 State; when HOLD moved
+  into the Router the line that keeps the clock running was left behind. On the same branch.
+- [ ] **DECIDE (Paul): settings that still sound and have no control now.** NUDGE (±20 ms on a drum lane's drum or kit) was set only in MIX · ALT set in MELODIC goes on in DRUM, where its tab is hidden · older: SWING, the lanes' own mute cells, the drum pads' stored values. Leave them, or show a way to clear them?
+- [ ] **DECIDE (Paul; old): a note cut short by its own repeat.** In a session saved before the ABS | REL gates, on an output with LET RING or RATCH, the off of the old note can go out one sample AFTER the same pitch's new on (4 of 97 notes of a LET RING stack at 120 BPM, about 1 in 10 with RATCH; none in the starting session, the presets or with
+  the new gates). A host that sorts by time ends the new note there. What AUM does with it isn't known. Curing it changes what those sessions send.
+- [ ] A host loop whose end falls on a buffer's edge: the step on the loop's end goes out with the last buffer before the host goes back, so it sounds together with the loop's first step. As old as the engine; the branch above does not cure it. Leaving a window's end out of it, as the FILL path does, would, but moves notes by one sample in nearly
+  every session at common tempos (tried 2026-12-25).
+- [ ] A tap within a quarter of a second of a host writing a parameter puts the host's change back: the page works from its own copy until its next resync. Every control, not new.
+- [ ] Four setters are given a whole value by the page (`onSetAllChain`, `onSetVelocityGrid`, `onSetGateGrid`, `onSetSourcePlan`), so an edit there in the thirtieth of a second after a scene lands still writes the scene before's. The funnels that work out their change themselves land the scene first now.
+- [ ] The same note held on two MIDI channels is one key to HOLD (`NotePool` has one place a pitch), so the first channel's release drops it.
+- [ ] Limit: where the stack's count has to be walked, the first time in a block costs up to 1024 steps on the render thread: 1.7 to 3 ms on this Mac in the worst session found (three lanes, each on the riff of the one before it, at 1/32). It comes with PLAY far into a song, or an edit that changes the count itself (HITS on the lane that lends its riff).
+- [ ] Not reviewed: the stack's count on FILL, ANSWER and DELAY lanes and after a scene's start point.
 
 ## ★ REEL LOOPS (2026-12-23; branch `feature/reel-loop-export`; spec `Docs/reel-loops.md`; Debug builds only)
 - [x] The loop page, five export toggles, bar-aligned tape, one content function, the new player. Closes most of the 2026-10-24 usability review and the open slices of phases 2–4 (each marked below).

@@ -27,6 +27,9 @@ final class KitTrimCardTests: XCTestCase {
         XCTAssertTrue(cell.contains("kitTrimLit[idx]") && cell.contains("kitTrimCellBody") && cell.contains("kitNoteCellBody"), "VEL ⇒ trims, NOTE ⇒ the notes as built")
         let reset = Self.body(of: "drumHoldResetAll", in: src)
         XCTAssertTrue(reset.contains("kitTrimLit = [false, false, false, false]"), "back to NOTE")
+        // review 2026-12-24: a ‹ › held as its tab goes stops there, and a drag that the system takes away is over
+        XCTAssertTrue(reset.contains("Array(kitTrimTask.values) + Array(kitCellTask.values) { t.cancel() }") && reset.contains("kitTrimTask = [:]") && reset.contains("kitCellTask = [:]"), "nothing goes on stepping")
+        XCTAssertTrue(Self.body(of: "kitBoxDrag", in: src).contains("EuclideousHoldDrag(")); XCTAssertFalse(Self.body(of: "kitPatternRow", in: src).contains("DragGesture("))
         XCTAssertTrue(Self.body(of: "closeTabScopedPickers", in: src).contains("drumHoldResetAll()"), "tab change")
         XCTAssertTrue(src.contains(".onChange(of: euclideousSessionIsDrum(lines)) { drum in\n                        drumHoldResetAll()"), "mode change")   // OPENING VIEW (2026-12-12) moved the line's comment; the call is what matters
         XCTAssertTrue(src.contains("euclideousRandomHistoryMoved(); drumHoldResetAll()"), "session load")

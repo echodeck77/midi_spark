@@ -87,7 +87,8 @@ final class PoolOutputsTests: XCTestCase {
         var m = EuclidLine(); euclideousMixSliderWrite(&m, kind: .octave, notes: false, value: 1); XCTAssertEqual(euclideousPartOctShown(m, notes: false), 1)
         // every surface goes through the one write, one undo step per tap
         let page = try DrumKitTabCardTests.pageSource()
-        XCTAssertEqual(page.components(separatedBy: "euclideousPartOutToggle(&").count - 1, 5, "POOL row, RIFF tab, STACK tab, MIX v2, OUT (OUT GRID, 2026-12-24)")
+        XCTAssertEqual(page.components(separatedBy: "euclideousPartOutToggle(&").count - 1, 4, "POOL row, RIFF tab, STACK tab, MIX v2")
+        XCTAssertTrue(page.contains("editStep(p / 2, true) { outLive.tapButton(&$0, part: p, output: o"), "OUT: one undo step too, and its write is the same one (`OutGridTests.testATapWritesTheFieldTheLaneTabWrites`)")
         // (the DRUM card's outputs row and the retired card-back MIX keep their own identical copies — DRUM mode is out of scope, §3.1)
         let row = try XCTUnwrap(page.range(of: "private func poolOutRow(").map { String(page[$0.lowerBound...].prefix(2600)) })
         XCTAssertTrue(row.contains("editStep(idx, true) { euclideousPartOutToggle(&$0"), "one undo step per token tap")

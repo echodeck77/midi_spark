@@ -5853,6 +5853,8 @@ struct EuclideousUndoSnapshot: Equatable {
     var presetPlay: [EuclideousLanePlay]? = nil
     /// SCENES (2026-12-17): only a capture, scene load or preset load step carries it (nil = every other step) — the slots, the active scene and what else that step replaced. Re-stamped on the opposite side by ↶ ↷, like `presetPlay`.
     var sceneStep: FourfoldSceneStep? = nil
+    /// OUT GRID (2026-12-24): what the OUT tab's mute taps remembered in this state. Never makes two steps differ.
+    var outTaps = OutGridTaps()
 }
 
 /// A lane's two play/stop flags (the lane's own and its mask's) — what `EuclideousUndoSnapshot.presetPlay` carries.

@@ -24,7 +24,7 @@ struct NoteRollRecord: Equatable {
     /// strikes carry it too); 0 for every other note (the main drum, FILL, a hold preview, melodic). Sits in the record's padding (offset 17): stride stays 24.
     var kitRank: UInt8 = 0
     /// OUT GRID §4.6 (2026-12-24): bits 0–3 — the outputs A–D this strike was routed to and an output's MUTE held it back from (all its cells, or the cell it started in). 0 on every other record. A record with no `outs` and this set
-    /// left nowhere: only the OUT tab reads it. Sits in the padding (offset 18): stride stays 24.
+    /// left nowhere: only the OUT tab reads it. On an END record: the output whose painted cell ended the note before its plan, and only the OUT tab reads that one too. Sits in the padding (offset 18): stride stays 24.
     var mutedOuts: UInt8 = 0
     /// STRIP OUTPUT (Paul 2026-12-09): musical beats from the HIT this strike belongs to (the tick's strike beat) to this strike — 0 for the hit's own
     /// strike, > 0 for its ratchet / ROLL / RUN / emitter-ratchet repeats (which may spill into later steps), slightly < 0 for a flam grace. The lane strip
@@ -41,6 +41,8 @@ struct NoteRollRecord: Equatable {
     var isSilent: Bool { outs == 0 }
     /// OUT GRID §4.6: every output this strike was routed to is muted at its beat.
     var isMutedOnly: Bool { !isEnd && outs == 0 && mutedOuts != 0 }
+    /// …and an END that a painted cell of its output brought (review 2026-12-24). The note may sound on at another output, so a reader that draws one length for all of them keeps the plan.
+    var isCellCut: Bool { isEnd && mutedOuts != 0 }
 }
 
 /// Single-producer (the render thread) / single-consumer (the main thread) ring of `NoteRollRecord`s that drops the OLDEST when the consumer falls behind.
@@ -117,7 +119,7 @@ struct NoteRollModel: Equatable {
     private(set) var lastOnBeatByOutput: [[Double]] = Array(repeating: Array(repeating: -.infinity, count: 4), count: 8)
 
     mutating func ingest(_ records: [NoteRollRecord]) {
-        for r in records where !r.isMutedOnly {   // OUT GRID §4.6: a strike an output's mute held back left nowhere, and it isn't an unrouted part's silent note either: no reader of this model has ever seen one
+        for r in records where !r.isMutedOnly && !r.isCellCut {   // OUT GRID §4.6: a strike an output's mute held back left nowhere, and it isn't an unrouted part's silent note either: no reader of this model has ever seen one
             let p = Int(r.part & 7)
             if r.isEnd {
                 // close the note this record names: same part, same pitch, same start (an END record repeats the start it closes) — and, when the record names the output whose voice closed, a note that left on that output. Several strikes of one

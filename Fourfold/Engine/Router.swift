@@ -81,7 +81,9 @@ final class Router {
                                      // so the grid boundary never closes it; allNotesOff closes it on every transport/scene edge.
         var euclideousLane: Int8 = -1 // LANE SOLO (2026-10-21): the Euclideous lane that struck this voice (−1 = none) — see `Router.euclideousStrikeLane`
         var onSample: Int64 = 0      // when this voice's note-on sounds
-        var rollOpenEnded = false    // GATE TAB: a NEXT hold whose roll record went out with no planned end (length ∞) but whose off an output-mute clamp made finite — it still owes the roll an END record when it closes on time
+        // When the roll expects this note to end, so that `closeVoice` can tell it otherwise (review 2026-12-24). A note can close on time by its own `offSample` and still end before its record says: that off was brought forward after the record.
+        var rollPlan: Int64 = .min   // the end its START record gave it (.max: a NEXT hold or a legato, which has none)
+        var rollCell: Int64 = .min   // …or the painted cell of its output that ends it, when that comes first (GATE TAB: a NEXT hold too). An ABS or REL note whose pitch comes back, and a NEXT hold an OFF step ends in a later window, end sooner still
         var kitAudition = false      // DRUM HOLD AND KIT TRIM §2.5: a one-shot audition note — the lane's next audition ends it first
         var endsOnNext = false       // GATE TAB §2.4 (2026-12-09): a plain Euclideous note — its PART's next note-on ends it (`euclideousEndPartHolds`). POLY / TIE / RING / RUN notes are not.
         var euclideousLegato = false // GATE FOLLOWS THE RHYTHM (2026-10-13 ferry): an IMMORTAL legato-held voice owned
@@ -1065,9 +1067,8 @@ final class Router {
     private var euclideousFillShuffleRNow: Double = 0   // §2.3 SHUFFLE: the per-slot draw ∈ [0,1)
     /// BUG HUNT 2026-12-12: the PLAY AS ROWS resolver's checkpoints, one per lane (see `EuclideousRowsMemo`) — render-thread only, fixed-size.
     private let rowsMemos: UnsafeMutablePointer<EuclideousRowsMemo> = { let p = UnsafeMutablePointer<EuclideousRowsMemo>.allocate(capacity: 4); p.initialize(repeating: EuclideousRowsMemo(), count: 4); return p }()
-    /// …and the stack count's checkpoints (`euclideousNotesKeptOrdinal`), one per lane, keyed on the snapshot box's serial.
+    /// …and the stack count's checkpoints (`euclideousNotesKeptOrdinal`), one per lane.
     private let keptMemos: UnsafeMutablePointer<EuclideousKeptMemo> = { let p = UnsafeMutablePointer<EuclideousKeptMemo>.allocate(capacity: 4); p.initialize(repeating: EuclideousKeptMemo(), count: 4); return p }()
-    private var boxSerialNow: UInt64 = 0
     deinit { rowsMemos.deinitialize(count: 4); rowsMemos.deallocate(); keptMemos.deinitialize(count: 4); keptMemos.deallocate() }
     @inline(__always) private func rowsMemoFor(_ lane: Int) -> UnsafeMutablePointer<EuclideousRowsMemo>? { lane >= 0 && lane < 4 ? rowsMemos + lane : nil }
     private var euclideousFillLandNow = false      // FILL POOL §2.6 LAND: this ×1 rejoin step of a DRUM lane also strikes the lane's LAND note (was the fill-only third drum)
@@ -2069,7 +2070,7 @@ final class Router {
         voices[slot].bypassRecv = bypassRecv   // BYPASS: tag direct-injection voices so grid/transport flushes skip them
         voices[slot].rtcHold = rtcHold         // RATCHET PATTERN standalone: tag the immortal pass-through sustain (owned by emitColumnRatchetPattern)
         voices[slot].euclideousLane = euclideousStrikeLane   // LANE SOLO: who struck it (stamped unconditionally, so a reused slot's stale tag is always overwritten)
-        voices[slot].rollOpenEnded = false
+        voices[slot].rollPlan = .min; voices[slot].rollCell = .min
         voices[slot].endsOnNext = false   // GATE TAB §2.4: set by `emitOneOutput` for a plain Euclideous strike (a reused slot's stale tag is always cleared)
         voices[slot].euclideousLegato = euclideousLegato   // GATE FOLLOWS THE RHYTHM: tag the immortal legato hold (owned by reconcileEuclidLegato) — unconditional, so a reused slot's stale tag is always cleared
         voices[slot].glideAnchor = meter && !rtcHold  // GLIDE: `meter` marks glide direct-injection voices (its sole users — see
@@ -2198,7 +2199,7 @@ final class Router {
         // An ABS or REL note never ends before it began: a sweep that ends the lane's notes at the window's start can meet one struck later in the window (R8 — AS SAVED notes keep the built stamp). An immediate flush stays immediate.
         let time = i >= Router.voiceModeBase && timeIn >= 0 ? max(timeIn, voices[i].onSample) : timeIn
         let cable = voices[i].cable, chan = voices[i].chan, note = voices[i].note
-        let wasSilent = voices[i].silent, rollOpenEnded = voices[i].rollOpenEnded
+        let wasSilent = voices[i].silent, rollPlan = voices[i].rollPlan, rollCell = voices[i].rollCell
         let plannedOff = voices[i].offSample, startedAt = voices[i].onSample, ofPart = voices[i].bus, wasLegato = voices[i].euclideousLegato, startBeat = voices[i].rollOnBeat, startRank = voices[i].rollRank
         voices[i].active = false
         voices[i].offSample = .max
@@ -2206,8 +2207,11 @@ final class Router {
         // §6a CLAIM: a silent reservation never touched the wire or the refcount — just free the slot.
         if wasSilent { return }
         // CARD BACKS §5: a note cut before its planned end (a mute, a solo, a stop, a panic) — or a legato hold that finally closes — tells the roll where it really ended: once per strike, from the output's own cable.
-        if cable != 0 && (plannedOff == .max || wasLegato || rollOpenEnded || timeIn < plannedOff) {   // a legato hold is closed by the reconcile, which has already rewritten its `offSample` — it always ends with a record
-            pushRollEnd(NoteRollRecord(onBeat: startBeat, length: Float(max(0, Double(max(time, fWindowStart) - startedAt) * fBeatsPerSample)), pitch: note, velocity: 0, part: ofPart & 7, flags: NoteRollRecord.endFlag | (cable <= 4 ? UInt8(1) << (cable &- 1) : 0), rank: startRank))   // RATCH tab: …naming the OUTPUT whose voice closed, so the roll can tell apart several strikes of one pitch that share a start beat   // (a stop / panic / reset cuts at `renderSampleImmediate`, far before any window: clamp to the window's start so the roll shows where it ended)
+        // One that only its output's painted cell ended early says so (`isCellCut`): the OUT tab alone reads that.
+        let output = cable <= 4 ? UInt8(1) << (cable &- 1) : 0
+        let early = plannedOff == .max || wasLegato || rollPlan == .max || timeIn < max(plannedOff, rollCell)   // a legato hold is closed by the reconcile, which has already rewritten its `offSample` — it always ends with a record
+        if cable != 0 && (early || timeIn < rollPlan) {
+            pushRollEnd(NoteRollRecord(onBeat: startBeat, length: Float(max(0, Double(max(time, fWindowStart) - startedAt) * fBeatsPerSample)), pitch: note, velocity: 0, part: ofPart & 7, flags: NoteRollRecord.endFlag | output, rank: startRank, mutedOuts: early ? 0 : output))   // RATCH tab: …naming the OUTPUT whose voice closed, so the roll can tell apart several strikes of one pitch that share a start beat   // (a stop / panic / reset cuts at `renderSampleImmediate`, far before any window: clamp to the window's start so the roll shows where it ended)
         }
 
         let idx = rcIndex(cable, chan, note)
@@ -2486,11 +2490,12 @@ final class Router {
             }
         }
         let mode = euclideous && partHasMode(bus)   // GATE ABS | REL AND OFF: this part's notes live in the upper half of the table and end after the window's strikes
+        let rollCell = effOff
         if mode { effOff = modeRepeatEnd(bus: bus, cable: UInt8(o + 1), note: note, on: onSample, off: effOff) }
         euclideousStrikeMode = mode; defer { euclideousStrikeMode = false }
         let own = openVoice(note: note, chan: ch, cable: UInt8(o + 1), bus: UInt8(bus),
                             onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato)
-        if own >= 0 { onVoiceOpened(own); rollStruckOuts |= UInt8(1) << UInt8(o); voices[own].rollOnBeat = rollBeat(onSample); voices[own].rollRank = euclideousStrikeRank; voices[own].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato; voices[own].rollOpenEnded = offSample == .max && effOff != .max }
+        if own >= 0 { onVoiceOpened(own); rollStruckOuts |= UInt8(1) << UInt8(o); voices[own].rollOnBeat = rollBeat(onSample); voices[own].rollPlan = offSample; voices[own].rollCell = rollCell; voices[own].rollRank = euclideousStrikeRank; voices[own].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato }
         if own >= 0, openVoiceLater != .max { closeVoice(own, atSample: max(voices[own].onSample, min(voices[own].offSample, openVoiceLater - 1)), out: out, cut: true) }
         else if own >= 0 && voices[own].offSample <= windowEnd && !mode { closeVoice(own, atSample: voices[own].offSample, out: out) }
         let all = openVoice(note: note, chan: ch, cable: 0, bus: UInt8(bus),
@@ -2522,7 +2527,7 @@ final class Router {
         return c
     }
     @inline(__always) private func stackOrdinal(_ tick: Int64, buf: [Bool], w: EuclideousNotesWalk, rule: EuclideousNotesRule, columns: EuclideousNotesColumns, memo: inout EuclideousKeptMemo) -> Int64 {
-        euclideousNotesKeptOrdinal(buf: buf, w: w, tick: tick, advOrd: euclideousNotesHitOrdinal(buf: buf, w: w, tick: tick), rule: rule, columns: columns, memo: &memo, boxSerial: boxSerialNow)
+        euclideousNotesKeptOrdinal(buf: buf, w: w, tick: tick, advOrd: euclideousNotesHitOrdinal(buf: buf, w: w, tick: tick), rule: rule, columns: columns, memo: &memo)
     }
 
     // RIBBON SETTINGS §6.5-6.9 — build this window's TUTTI fire table from the captured clock pre-pass (allocation-free). Called ONCE, after the
@@ -3036,7 +3041,6 @@ final class Router {
         let sceneAlive = box.sceneStartToken > sceneStartDeadToken
         sceneStartNow = sceneAlive && box.sceneStartBeat > 0 ? box.sceneStartBeat : 0
         sceneChordsNow = sceneAlive ? box.sceneChords : .zero         // a landing in the first bar has no start point, but the chords' place all the same
-        boxSerialNow = box.serial   // BUG HUNT 2026-12-12: which snapshot this window reads (the kept-count memo's key)
         if pendingReset { pendingReset = false; performReset() }   // deferred reset — runs on the render thread (no race with the control-thread reset())
         tickRamps(atSample: Int64(timestampSample))   // §7: advance any in-flight .parameterRamp before this window's over() reads
         self.beatsPerBar = beatsPerBar              // FERRY §3: this render's real bar length, in this engine's own beat unit (quarter notes)

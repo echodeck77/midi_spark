@@ -10873,8 +10873,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         for i in 0..<4 where drumHoldSel[i] >= 0 { onDrumHold(i, nil, 0) }
         drumHoldSel = [-1, -1, -1, -1]
         kitTrimLit = [false, false, false, false]
-        for t in kitTrimTask.values { t.cancel() }
-        kitTrimTask = [:]; kitTrimScrub = [:]
+        for t in Array(kitTrimTask.values) + Array(kitCellTask.values) { t.cancel() }      // a ‹ › held as the tab changed went on stepping its note to the end of the set, and was deaf afterwards (review 2026-12-24)
+        kitTrimTask = [:]; kitTrimScrub = [:]; kitCellTask = [:]; kitCellScrub = [:]
     }
 
     /// §2.4 (DRUM KIT) write kit note `slot`: a linked / following kit is copied first, then CUSTOM — one undo step per gesture (`newStep`).
@@ -11319,7 +11319,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         func unit(_ w: String) -> Text { Text(w).font(.system(size: EuclideousKitCardMetrics.unitFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: EuclideousKitCardLook.unitWord)) }
         func dragArea(_ field: Int, _ value: Int, _ w: CGFloat, _ label: String, _ spoken: String) -> some View {
             Color.clear.frame(width: max(0, w), height: L.pick.height).contentShape(Rectangle())
-                .gesture(kitBoxDrag(idx, field: field, value: value))
+                .modifier(kitBoxDrag(idx, field: field, value: value))
                 .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityValue(spoken)
                 .accessibilityAdjustableAction { d in swapApplyBox(idx, field: field, to: value + (d == .increment ? 1 : -1), newStep: true) }
         }
@@ -11333,30 +11333,30 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .overlay(HStack(spacing: 0) { dragArea(0, pick, split, "Pick", ax.pick); dragArea(1, of, L.pick.width - split, "Of", ax.of) })
             .offset(x: L.pick.minX, y: L.pick.minY - row.minY)
             box("OFFSET", L.offset) { num("\(off)") }
-                .contentShape(Rectangle()).gesture(kitBoxDrag(idx, field: 2, value: off))
+                .contentShape(Rectangle()).modifier(kitBoxDrag(idx, field: 2, value: off))
                 .accessibilityElement(children: .ignore).accessibilityLabel("Offset").accessibilityValue("\(off)")
                 .accessibilityAdjustableAction { d in swapApplyBox(idx, field: 2, to: off + (d == .increment ? 1 : -1), newStep: true) }
                 .offset(x: L.offset.minX, y: L.offset.minY - row.minY)
             box("DELAY", L.delay) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) { num(euclideousKitDelayText(delay)); unit("STEPS").padding(.leading, EuclideousKitCardMetrics.unitGap) }.lineLimit(1).minimumScaleFactor(0.6)
             }
-                .contentShape(Rectangle()).gesture(kitBoxDrag(idx, field: 3, value: delay))
+                .contentShape(Rectangle()).modifier(kitBoxDrag(idx, field: 3, value: delay))
                 .accessibilityElement(children: .ignore).accessibilityLabel("Delay").accessibilityValue(euclideousKitDelaySpoken(delay))
                 .accessibilityAdjustableAction { d in swapApplyBox(idx, field: 3, to: delay + (d == .increment ? 1 : -1), newStep: true) }
                 .offset(x: L.delay.minX, y: L.delay.minY - row.minY)
         }.frame(width: row.width, height: row.height, alignment: .topLeading))
     }
-    /// The built box drag (`swapBox`): 1 step per 16 pt, up raises; one undo step per drag.
-    private func kitBoxDrag(_ idx: Int, field: Int, value: Int) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { v in
+    /// The built box drag (`swapBox`): 1 step per 16 pt, up raises; one undo step per drag. Over when the finger is gone however it went, or the next drag starts from this one's value (review 2026-12-24).
+    private func kitBoxDrag(_ idx: Int, field: Int, value: Int) -> EuclideousHoldDrag {
+        EuclideousHoldDrag(
+            onChanged: { v in
                 let starting = swapBoxDragLane != idx || swapBoxDragField != field
                 if starting { swapBoxDragLane = idx; swapBoxDragField = field; swapBoxDragStart = value; swapBoxDragWrote = false }
                 let delta = Int((v.startLocation.y - v.location.y) / 16)
                 swapApplyBox(idx, field: field, to: swapBoxDragStart + delta, newStep: !swapBoxDragWrote)
                 if swapBoxDragStart + delta != value { swapBoxDragWrote = true }
-            }
-            .onEnded { _ in swapBoxDragLane = nil }
+            },
+            onEnd: { _ in swapBoxDragLane = nil })
     }
     /// §7 the pattern: cells and positions as built (`euclideousSwapPatternCells`), no lane colour, no dashes — looks by the ON unit
     /// (`euclideousKitPatternCellLook`); the playhead a 2 pt #FFFFFF outline 2 outside the cell. Gestures as built. 42 % off, baked into the colours.
@@ -11382,8 +11382,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
             .frame(width: fullWidth, height: height)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { v in
+            .modifier(EuclideousHoldDrag(
+                onChanged: { v in
                     let starting = swapPatLane != idx
                     if starting { swapPatLane = idx; swapPatAxis = 0; swapPatStartHits = line.swapHitsResolved; swapPatStartOffset = line.swapOffsetResolved; swapPatWrote = false }
                     let dx = v.location.x - v.startLocation.x, dy = v.location.y - v.startLocation.y
@@ -11400,15 +11400,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                             l.swapOffset = UInt8(noff)
                         }; swapPatWrote = true
                     }
-                }
-                .onEnded { v in
+                },
+                onEnd: { v in
                     defer { swapPatLane = nil }
-                    guard swapPatAxis == 0 else { return }
+                    guard let v, swapPatAxis == 0 else { return }
                     if let j = cells.firstIndex(where: { $0.contains(v.startLocation) }),
                        let cells2 = euclideousSwapToggleCell(hits: line.swapHitsResolved, of: of, offset: line.swapOffsetResolved, custom: line.swapCustomResolved, cell: j) {
                         edit(idx) { $0.swapCustom = cells2 }
                     }
-                })
+                }))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Second drum pattern")
             .accessibilityValue({
@@ -14194,12 +14194,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return AnyView(OutGridView(frames: outGridFrames(panel: panel, tabRow: tabRow), state: state, live: outLive, accents: laneAccents.map { lane100($0) }, isLive: pulseLive,
                                    cellAt: { o, date in clock.playing ? euclideousLaneMuteCell(beat: lanesMusicalBeat(real: walkTagBeat(at: date)), unitBeats: euclideousMuteUnitBeats(outputMutes[o].muteUnit, beatsPerBar: clock.beatsPerBar)) : nil },
                                    want: { outLive.want($0, lines: lines, mutes: outputMutes, masters: masters) },
-                                   tap: { target in
+                                   tap: { target, shown in
                                        switch target {
-                                       case let .button(p, o): editStep(p / 2, true) { euclideousPartOutToggle(&$0, lane: p / 2, notes: p % 2 == 1, output: o) }
-                                       case let .tile(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o) }
-                                       case let .cells(o): onEditOutputMute(true) { outClearCells(&$0[o]) }
-                                       case let .header(lane): editStep(lane, true) { outLive.tapHeader(&$0, lane: lane) }
+                                       case let .button(p, o): editStep(p / 2, true) { outLive.tapButton(&$0, part: p, output: o, shown: shown) }
+                                       case let .tile(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown: shown) }
+                                       case let .cells(o): onEditOutputMute(true) { outLive.tapCells(&$0[o]) }
+                                       case let .header(lane): editStep(lane, true) { outLive.tapHeader(&$0, lane: lane, shown: shown) }
                                        }
                                    }))
     }

@@ -15339,3 +15339,48 @@ Paul: "Bring the out tab too. I want everything in main." OUT GRID was there alr
 iPad (A16) simulator, iPadOS 26.5: page height's four UI tests, the reel's five, both reel audits, the reel's pictures, the stack budget and eight of OUT's ten; of the other two one only takes pictures (skipped) and `testCompactShowsOutInMutesPlace` fails, on `c06ea1ab` without page height too. All of `FourfoldTapTests`, on both: the same 22 of 54 fail
 (they look for controls the page no longer opens on; known). iPadOS 17.5: three of the reel's, the one above among them; a fourth died in Apple's test tool (`runtime_issue_os_log_fault_callback`, no Fourfold code on the stack). Golden and `--alloc` were not repeated: nothing the engine plays from has changed since `81a6c493`.
 **Not proven.** Page height in AUM (its five lines in the device-debt list), above all that the page never stays squashed after a session is loaded.
+
+## 2026-12-25 — THE ADVERSARIAL REVIEWS before the next build: OUT, the note feed, the stack's count, HOLD (branch `fix/out-grid-review`; **not shipped**)
+
+Paul: "Please fix it and run a review of work that needs it." ("It" was the reel's button on iPadOS 17: fixed on main, `a8b6a140`.) Three reviewers who could only read and measure: OUT's live state and its touches · OUT's lights, the note feed and what the hidden tabs leave behind · HOLD's release rule and the stack's count, which are in builds 18 and later.
+Each finding was checked against the code before anything was changed. No crash, no stuck note and no lost data in any of the three.
+
+**Two old faults wait for Paul,** because curing them changes what a saved session plays. Both are in 1.1.0 (18) and in the public 0.3.0. Not on this branch; see `Docs/pending-tasks.md`, "FROM THE REVIEWS".
+- A step that falls exactly on a buffer's edge can be struck twice, and the step before it once more beside it (`Router.iterateTicks`).
+- KEEP PLAYING with the host stopped: a chord kept by HOLD or LATCH goes silent half a second after the fingers lift (`Kernel`, `effHeld`).
+
+**OUT's touches (review 1).**
+- Mute, un-mute, ↶, tap: everything came back, not what had been playing. The un-mute had used up what the first tap remembered. It is one value now, `OutGridTaps`; a tap leaves it, and every undo step carries it (`EuclideousUndoSnapshot.outTaps`), so a mute that ↶ or ↷ brings back still knows what it covers.
+- An edit in the moment after a scene landed (until the page's next poll, a thirtieth of a second) was worked out from the scene before and written over the new one: one tap on an output put all four outputs' mutes back. Not OUT's alone: every funnel that works its change out from the page's copy did it. They land the waiting scene first now; `UndoAuditTests.testEveryFunnelThatReadsAMirrorLandsAWaitingSceneFirst` reads the source for it.
+- A lift switched whatever was there by then. Now it leaves what the grid has shown since the finger landed (my reading); where a scene, ↶ or the host has brought that about already, it writes nothing.
+- A finger that had slid off a button and stayed on the glass left it deaf to the next one. The fingers are plain values now (`OutGridFingers`), with tests.
+- A tap on the header of a lane muted by its PLAY buttons could change nothing one could see (its kit alone was remembered, and the session is MELODIC now). It always starts the lane: both parts, then.
+- Older, and the whole page's: a session the host loaded while the page was hidden left the undo history of the one before (`pageIsBack`).
+
+**OUT's lights (review 2).**
+- In a new session (ABS and REL gates) a bar and its gate line could outlast the sound, by up to 3.9 s in the reviewer's run: a note whose pitch comes back ends before its plan, and the engine didn't say so. `Router.closeVoice` now reports every end that comes before the one the feed was given (`Voice.rollPlan`, `rollCell`). The older views had it too (up to 2 s).
+- OUT no longer works out for itself where a painted cell cuts a note: with SWING it was wrong. The engine says that as well, marked as a cell's cut (`NoteRollRecord.isCellCut`), which the older views skip: they draw one length for all of a note's outputs.
+- A melodic FILL playing CHORD lit the whole button (ranks above 8 show on the top one now) · after a long time away a held note could stay lit · a grey NEXT bar outlived its part.
+- What the wire carries has not changed: golden and the as-saved pins are as they were.
+
+**The stack's count and FIRST (review 3; both came with the count's repair of 2026-12-23, which is on main and in no build).**
+- FIRST left out the stack's note after a bar line when the RESET fell between two steps and the pattern had just come round on the step before it (1/8 dotted, a RESET every bar: beats 4.5 and 8.25). A pass is named by its RESET and its first step now (`EuclideousPassStart`). Build 18 plays these; so does this again.
+- Found on the way by the test's own replay: a RESET just after the melody's first step was taken for an unbroken pattern, and the count started one short.
+- Where the count has to be walked, each new snapshot (every step of any slider) and each time round a host's loop walked it again, up to 1024 steps on the render thread: 1 to 2 ms on this Mac for lanes on a borrowed riff, 3.2 at worst. It keeps 32 marks a block now, good for exactly the inputs they were made with: 0.07 to 0.1 ms after an edit, as before the count was put right.
+  What is left is one walk when PLAY starts far into a block, or an edit changes the count itself: 1.7 to 3 ms in the worst session found (three lanes, each on the riff of the one before).
+
+**HOLD (review 3).** The rule stands: 5,638 random hands, no difference, nothing left ringing. One thing: releases were dated by the host's sample clock, and if that went back with the song, a note let go long before could come back in the chord. They are dated by the kernel's own count of frames.
+
+**The KIT tab (older; found on the way).** A ‹ or › held while the tab changed under it (a second finger) went on stepping to the end of the set, and the lane's ‹ › were deaf afterwards · a drag on PICK, OF, OFFSET, DELAY or the pattern that iPadOS took away left the next one starting from the old value. Both go through `EuclideousHoldDrag` now, which also ends when its control disappears.
+
+**Found sound by the reviewers:** the count against a brute force of their own (44,410 strikes), the order of cells, buffer sizes, seeks and loops, 180 runs for stuck notes, no allocations.
+**Not covered by them:** the stack's count on FILL, ANSWER and DELAY lanes, and after a scene's start point.
+
+**Proven.**
+- Full unit suite: 3,806 passed, 0 failed, 5 skipped (the same five). One test was corrected: `PoolOutputsTests.testOneValueManyPlaces` counts who calls the one routing write in the page's source, and OUT's call is in `OutGrid.swift` now; `OutGridTests.testATapWritesTheFieldTheLaneTabWrites` holds the two to the same result. That was the full run's one failure; both classes were run again after it.
+- Golden (139 lines) and its 132 event lists identical; the as-saved pins (part of the suite) untouched and green; `--alloc` on Release: 112 documents, 0 allocations. The Release app builds for iPad.
+- New or longer: `StackCountTests` (FIRST at a RESET between steps, the marks against a walk from the start), `HoldReleaseTests` (the host's clock going back), `OutGridTests` (taps, fingers, early ends, cells under SWING), `UndoAuditTests` (the waiting scene, another session while hidden), `KitTrimCardTests` (the reset ends every repeat).
+- In the app, iPad Air 11-inch (M2), iPadOS 17.5: all of `FourfoldOutGridUITests`, the two new KIT tests of `FourfoldHeldCellUITests`, the reel's button test, the stack budget. iPad (A16), 26.5: all of `FourfoldHeldCellUITests`, `testCompactShowsOutInMutesPlace` (it failed there before: a wrong measure in the test) and OUT's lift after a host's write.
+- With the fixes taken out again, the KIT ‹ › test and the scene test fail for the right reason (the note ran on to the lift; two other outputs' mutes were lost). The KIT drag test has not been seen to fail on the old code: that run broke off for another reason.
+
+**Not proven.** Anything in AUM: two new lines in the device-debt list.

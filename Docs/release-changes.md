@@ -35,6 +35,11 @@ tests, docs or refactors.
 - New: the OUT tab, in MUTE's place at the bottom right. Outputs A–D down the side, lanes across the top, two buttons a lane: riff and stack, or drum and kit. A coloured button is routed there; tap to route or unroute. As a note leaves, its rank's bar lights for as long as the note lasts, and the button shows the last note and its length. (device check owed)
 - OUT mutes too: tap an output or a lane's number, and tap it again to put back exactly what was playing. Mutes painted on the old MUTE tab still play; OUT shows them under their output, and a tap there clears them. (device check owed)
 - The MUTE tab is gone. Saved sessions, presets and scenes sound as they did.
+- Fixed: an edit made in the moment a scene landed could bring settings of the scene before back with it (all four outputs' mutes, for one tap). (device check owed)
+- Fixed: after the host had loaded another session with Fourfold's window closed, ↶ could put the old session's lanes into the new one.
+- Fixed: in sessions with ABS or REL gates, which is every new one, the lane strip and the grids could show a note for seconds after it had ended. (device check owed)
+- Fixed: on the KIT tab, a ‹ or › still held while the tab changed ran on to the end of the set, and the lane's ‹ › didn't answer afterwards. And after iPadOS had taken a finger off PICK, OF, OFFSET, DELAY or the pattern, the next drag jumped back to the old value.
+- Fixed: HOLD could bring back a note let go long before, if the song had been moved back in between.
 - The built-in guide (?) covers what 1.1 added: a chapter on SCENES and REVERT, ABS | REL gate lengths, OFF, the second fill and TOUCH MARKS, with new pictures. Lines that were wrong are put right: mutes and ratchets have patterns of their own, the factory presets include drum sessions, and a drum fill's four drums come from the lane's kit (the guide said toms). (1.1.0 ships with the old guide: Paul 2026-12-23.)
 
 ## 1.1.0 (18) — 2026-12-23, cut from `release/1.1.0-18` (build 17's code and the HOLD fix; the REEL LOOPS work that was on main by then is not in it); uploaded 2026-12-23

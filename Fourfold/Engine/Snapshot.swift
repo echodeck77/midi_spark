@@ -651,14 +651,7 @@ struct SnapMachine {
 
 // MARK: - The box: immutable after construction → safe concurrent reads, no locks
 
-/// BUG HUNT 2026-12-12: every box built in this process gets its own serial, so a render-side memo can say "built from THIS box" exactly (an
-/// object address can be reused by a later box; `generation` is 0 in fixtures). Boxes are built off the render thread; the lock is uncontended.
-private let snapshotBoxSerialLock = NSLock()
-private var snapshotBoxSerialNext: UInt64 = 1
-private func snapshotBoxNextSerial() -> UInt64 { snapshotBoxSerialLock.lock(); defer { snapshotBoxSerialLock.unlock() }; snapshotBoxSerialNext &+= 1; return snapshotBoxSerialNext }
-
 final class SnapshotBox {
-    let serial: UInt64 = snapshotBoxNextSerial()   // unique per box, never 0 (see above)
     let generation: UInt64           // increments per publish; render clears param overrides on change
     let stepBeats: Double
     let swing: Double                // 50…75 (§4 v2.3)

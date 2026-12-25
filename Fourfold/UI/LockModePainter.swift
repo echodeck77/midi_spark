@@ -307,7 +307,7 @@ extension View {
 // MARK: - 6.2 / 6.9 held fingers and momentary buttons
 
 /// A drag that HOLDS something while the finger is down: a rank heard alone, a drum on every step, a value that keeps stepping. The system can take a touch away (another app comes forward, a call, a gesture of the host's), and SwiftUI then never
-/// calls `onEnded`; `@GestureState` does go back, so the end is read from there as well, and from the page going off screen. `onEnd` comes once per touch: with the lift, or with nil when there was none (Paul 2026-12-23: "at least two cells lit
+/// calls `onEnded`; `@GestureState` does go back, so the end is read from there as well, from the page going off screen, and from the control itself going away. `onEnd` comes once per touch: with the lift, or with nil when there was none (Paul 2026-12-23: "at least two cells lit
 /// but only one is sounding").
 struct EuclideousHoldDrag: ViewModifier {
     var on = true
@@ -328,6 +328,7 @@ struct EuclideousHoldDrag: ViewModifier {
                 Task { @MainActor in if landed == touch { landed = nil; onEnd(nil) } }      // a turn later, so a real lift has been dealt with first
             }
             .onChange(of: onScreen) { on in if !on, landed != nil { landed = nil; onEnd(nil) } }
+            .onDisappear { if landed != nil { landed = nil; onEnd(nil) } }      // the control went from under the finger: another tab, another lane mode
     }
 }
 

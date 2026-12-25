@@ -156,17 +156,20 @@ final class OutGridTests: XCTestCase {
     private typealias A = OutGridAsSavedTests
     private final class Rig {
         let live = OutGridLive(), wire = GateModesAsSavedTests.Rec()
-        private let router = Router(), pool = NotePool()
+        let pool = NotePool()
+        private let router = Router()
         private var diag = KernelDiag(), ts = 0.0, polled = 0.0, anchored = 0.0
         private(set) var feed = OutGridFeed(), rolls = NoteRollModel()
         /// Every note each button has shown, as it last stood.
         private(set) var shown = [[String: OutGridNote]](repeating: [:], count: 32)
         private let frames: Int
-        var doc: PluginState { didSet { box = A.box(doc) } }
+        var doc: PluginState { didSet { box = A.box(doc, swing: swing) } }
         private var box: SnapshotBox
+        private let swing: Int?
+        private(set) var topRank: UInt8 = 0                                       // the highest any record has named
         var loop = Double.infinity, onPoll: (Rig) -> Void = { _ in }
-        init(_ d: PluginState, frames: Int = 256) {
-            doc = d; box = A.box(d); feed.at = 1000; self.frames = frames
+        init(_ d: PluginState, frames: Int = 256, swing: Int? = nil) {
+            doc = d; box = A.box(d, swing: swing); feed.at = 1000; self.frames = frames; self.swing = swing
             for n: UInt8 in [48, 50, 52, 53, 55, 57, 59, 60] { pool.noteOn(n, velocity: 100, channel: 0) }
         }
         var now: Double { 1000 + ts / 48_000 }
@@ -183,8 +186,10 @@ final class OutGridTests: XCTestCase {
             polled = ts
             if loop.isFinite, ts - anchored >= 12_000 { anchored = ts; feed.beat = beat; feed.at = now }     // the display clock follows a loop four times a second
             feed.drum = doc.euclideousLinesResolved.map { $0.laneModeResolved == .drum }; feed.mutes = doc.euclideousOutputMutesResolved
+            feed.masters = OutGridMasters(riff: doc.riffMaster ?? true, stack: doc.stackMaster ?? true, drum: doc.drumMaster ?? true, kit: doc.swapMaster ?? true)
             feed.name = { "\($0 + 1):\($1)" }; let lines = doc.euclideousLinesResolved; feed.kitRank = { outKitRank(euclideousDrumEffectiveKit(lines, lane: $0), pitch: $1) }
             let r = router.rollRing.drain()
+            for x in r { topRank = max(topRank, x.rank) }
             rolls.ingest(r)
             live.poll(r, feed: feed, now: now, playing: playing, lines: doc.euclideousLinesResolved)
             for k in 0..<32 { for n in live.model.notes[k] { shown[k]["\(n.onBeat) \(n.pitch)"] = n } }
@@ -199,7 +204,7 @@ final class OutGridTests: XCTestCase {
         }
         /// The buttons that ever lit in colour: (part, output).
         var buttons: Set<[Int]> { Set((0..<32).filter { k in shown[k].values.contains { !$0.silenced } }.map { [$0 / 4, $0 % 4] }) }
-        func state() -> OutGridState { outGridState(lines: doc.euclideousLinesResolved, masters: OutGridMasters(), mutes: doc.euclideousOutputMutesResolved, soloSilenced: { _, _ in false }, ranks: { _, _ in 0 }) }
+        func state() -> OutGridState { outGridState(lines: doc.euclideousLinesResolved, masters: feed.masters, mutes: doc.euclideousOutputMutesResolved, soloSilenced: { _, _ in false }, ranks: { _, _ in 0 }) }
     }
     /// Every pinned document but the ones that change scene mid-play, and every factory preset.
     private static let documents: [(String, PluginState)] = A.fixtures.filter { !$0.0.hasSuffix("-scenes") } + EuclideousPresets.all.enumerated().map { ("preset \($0 + 1)", $1.make()) }
@@ -271,45 +276,121 @@ final class OutGridTests: XCTestCase {
         }
     }
     /// §3.4: a button is lit for exactly the gate that note had on that output — the cut at a painted cell included, which the note's record doesn't mention.
-    /// Paul 2026-12-24: "check the accuracy of the flashes". Every document and preset, frame by frame at 60 a second: a bar is lit only for a note that is sounding on that output or ended at most 80 ms (and a poll) ago, every note that
-    /// sounds has its bar from the first frame after the poll that heard of it, and each bar starts, ends and is as long as what its output's cable carried.
-    func testTheBarsMatchTheSound() {
+    private struct Heard { var notes = 0, ends = 0, early = 0.0, late = 0.0, endOff = 0.0, lines = 0, lineOff = 0.0 }
+    /// Plays a document and compares OUT with the cables, frame by frame at 60 a second: a bar is lit only for a note that is sounding on that output or ended at most 80 ms (and a poll) ago, every note that sounds has its bar from the first
+    /// frame after the poll that heard of it, and each bar starts, ends and is as long as what its output's cable carried. `act`: something done while it plays, four times a beat.
+    private func listen(_ name: String, _ d: PluginState, to end: Double = 16, swing: Int? = nil, _ h: inout Heard, act: ((Rig, Int) -> Void)? = nil) {
         struct Sounding { let on: Double; var off = Double.infinity; let velocity: UInt8 }
         let poll = 1600.0 / 48_000 + 256.0 / 48_000
-        var notes = 0, ends = 0, early = 0.0, late = 0.0, endOff = 0.0
-        for (name, d) in Self.documents {
-            let r = Rig(d); var seen: [(t: Double, lit: [String: Double])] = []
-            r.onPoll = { r in for t in [r.now, r.now + 1 / 60.0] {
-                var lit: [String: Double] = [:]
-                for k in 0..<32 { for n in r.live.model.notes[k] where !n.silenced { let l = n.light(at: t); if l > 0 { lit["\(k % 4) \(n.pitch)", default: 0] = max(l, lit["\(k % 4) \(n.pitch)"] ?? 0) } } }
-                seen.append((t - 1000, lit))
+        let r = Rig(d, swing: swing); var seen: [(t: Double, lit: [String: Double])] = []
+        r.onPoll = { r in for t in [r.now, r.now + 1 / 60.0] {
+            var lit: [String: Double] = [:]
+            for k in 0..<32 { for n in r.live.model.notes[k] where !n.silenced { let l = n.light(at: t); if l > 0 { lit["\(k % 4) \(n.pitch)", default: 0] = max(l, lit["\(k % 4) \(n.pitch)"] ?? 0) } } }
+            seen.append((t - 1000, lit))
+        } }
+        if let act { for i in 0..<Int(end * 4) { r.run(to: Double(i + 1) / 4); act(r, i) } } else { r.run(to: end) }
+        for k in 0..<32 where !(r.feed.drum[k / 8] && k / 4 % 2 == 0) { for n in r.shown[k].values where !(1...8).contains(n.rank) { XCTFail("\(name): button \(k) has no slot for \(n)"); return } }      // only the main drum has no rank
+        var wire: [String: [Sounding]] = [:]
+        for e in r.wire.ev where e.cable > 0 {      // in the order the engine wrote them; an off ends only what had begun by then (a buffer can hold a later note before an earlier one of the same key)
+            let key = "\(e.cable - 1) \(e.b)", t = Double(e.t) / 48_000
+            if e.a & 0xF0 == 0x90, e.c > 0 { wire[key, default: []].append(Sounding(on: t, velocity: e.c)) }
+            else if e.a & 0xF0 == 0x80 || e.a & 0xF0 == 0x90 { for i in (wire[key] ?? []).indices where wire[key]![i].off == .infinity && wire[key]![i].on <= t { wire[key]![i].off = t } }
+        }
+        let last = seen.last?.t ?? 0
+        for (t, lit) in seen where t < last - 0.05 {
+            for key in lit.keys where !(wire[key] ?? []).contains(where: { $0.on <= t + 0.001 && $0.off + OutLight.fade + poll >= t }) { XCTFail("\(name): \(key) lit at \(t) with nothing sounding"); return }
+            for (key, all) in wire where all.contains(where: { $0.on + poll <= t && t < $0.off - 0.002 }) && (lit[key] ?? 0) < OutLight.settled { XCTFail("\(name): \(key) sounds at \(t) without its bar"); return }
+        }
+        // …and note by note. Two parts may hold one pitch on one output, whose note-off is then the last one's: only a note that has its output to itself is measured to its end
+        for o in 0..<4 {
+            let all = (0..<8).flatMap { r.shown[$0 * 4 + o].values }.filter { !$0.silenced }
+            for (key, played) in wire where key.hasPrefix("\(o) ") { for w in played {
+                let of = all.filter { "\(o) \($0.pitch)" == key }
+                guard let n = of.filter({ $0.velocity == w.velocity }).min(by: { abs($0.on - 1000 - w.on) < abs($1.on - 1000 - w.on) }), abs(n.on - 1000 - w.on) < 0.02 else { XCTFail("\(name): \(key) at \(w.on) has no bar"); return }
+                h.notes += 1; h.early = min(h.early, n.on - 1000 - w.on); h.late = max(h.late, n.on - 1000 - w.on)
+                if w.off < last, n.off.isFinite, of.filter({ $0.on <= n.off + 0.001 && $0.off >= n.on - 0.001 }).count == 1 { h.ends += 1; h.endOff = max(h.endOff, abs(n.off - 1000 - w.off)) }
             } }
-            r.run(to: 16)
-            for k in 0..<32 where !(r.feed.drum[k / 8] && k / 4 % 2 == 0) { for n in r.shown[k].values where !(1...8).contains(n.rank) { XCTFail("\(name): button \(k) has no slot for \(n)"); return } }      // only the main drum has no rank
-            var wire: [String: [Sounding]] = [:]
-            for e in r.wire.ev where e.cable > 0 {
-                let key = "\(e.cable - 1) \(e.b)", t = Double(e.t) / 48_000
-                if e.a & 0xF0 == 0x90, e.c > 0 { wire[key, default: []].append(Sounding(on: t, velocity: e.c)) }
-                else if e.a & 0xF0 == 0x80 || e.a & 0xF0 == 0x90 { for i in (wire[key] ?? []).indices where wire[key]![i].off == .infinity { wire[key]![i].off = t } }
-            }
-            let last = seen.last?.t ?? 0
-            for (t, lit) in seen where t < last - 0.05 {
-                for key in lit.keys where !(wire[key] ?? []).contains(where: { $0.on <= t + 0.001 && $0.off + OutLight.fade + poll >= t }) { XCTFail("\(name): \(key) lit at \(t) with nothing sounding"); return }
-                for (key, all) in wire where all.contains(where: { $0.on + poll <= t && t < $0.off - 0.002 }) && (lit[key] ?? 0) < OutLight.settled { XCTFail("\(name): \(key) sounds at \(t) without its bar"); return }
-            }
-            // …and note by note. Two parts may hold one pitch on one output, whose note-off is then the last one's: only a note that has its output to itself is measured to its end
-            for o in 0..<4 {
-                let all = (0..<8).flatMap { r.shown[$0 * 4 + o].values }.filter { !$0.silenced }
-                for (key, played) in wire where key.hasPrefix("\(o) ") { for w in played {
-                    let of = all.filter { "\(o) \($0.pitch)" == key }
-                    guard let n = of.filter({ $0.velocity == w.velocity }).min(by: { abs($0.on - 1000 - w.on) < abs($1.on - 1000 - w.on) }), abs(n.on - 1000 - w.on) < 0.02 else { XCTFail("\(name): \(key) at \(w.on) has no bar"); return }
-                    notes += 1; early = min(early, n.on - 1000 - w.on); late = max(late, n.on - 1000 - w.on)
-                    if w.off < last, n.off.isFinite, of.filter({ $0.on <= n.off + 0.001 && $0.off >= n.on - 0.001 }).count == 1 { ends += 1; endOff = max(endOff, abs(n.off - 1000 - w.off)) }
-                } }
+        }
+        // The older views (the lane strip, the rolls) keep one line a note, for all its outputs: where it has one output, and no cell painted there, that line is as long as the sound too
+        let open = (0..<4).filter { !outIsPainted(d.euclideousOutputMutesResolved[$0]) && !outIsPainted(r.doc.euclideousOutputMutesResolved[$0]) }
+        for o in open { let all = r.rolls.parts.flatMap { $0 }.filter { $0.outs & (1 << UInt8(o)) != 0 }
+            for n in all where n.outs == 1 << UInt8(o) { guard let end = n.endBeat, end / 2 < last else { continue }
+                guard let w = (wire["\(o) \(n.pitch)"] ?? []).filter({ $0.velocity == n.velocity }).min(by: { abs($0.on - n.onBeat / 2) < abs($1.on - n.onBeat / 2) }), abs(w.on - n.onBeat / 2) < 0.02, w.off < last else { continue }
+                if all.filter({ $0.pitch == n.pitch && $0.onBeat <= end + 0.002 && ($0.endBeat ?? .infinity) >= n.onBeat - 0.002 }).count == 1 { h.lines += 1; h.lineOff = max(h.lineOff, abs(end / 2 - w.off)) }
             }
         }
-        XCTAssertGreaterThan(notes, 15_000); XCTAssertGreaterThan(ends, 10_000)
-        XCTAssertLessThan(max(late, -early), 0.0001, "every bar starts on its note"); XCTAssertLessThan(endOff, 0.001, "and ends with it")
+    }
+    /// Paul 2026-12-24: "check the accuracy of the flashes". Every document and preset.
+    func testTheBarsMatchTheSound() {
+        var h = Heard()
+        for (name, d) in Self.documents { listen(name, d, &h) }
+        XCTAssertGreaterThan(h.notes, 15_000); XCTAssertGreaterThan(h.ends, 10_000); XCTAssertGreaterThan(h.lines, 4000); XCTAssertLessThan(h.lineOff, 0.001, "the older views' lines end with their notes too")
+        XCTAssertLessThan(max(h.late, -h.early), 0.0001, "every bar starts on its note"); XCTAssertLessThan(h.endOff, 0.001, "and ends with it")
+    }
+    /// The same with ABS and REL gates, which every new session has: a note whose pitch comes back ends before it, so its bar must too (review 2026-12-24). Every document with a new session's gates; long gates on one pitch; LET RING while the
+    /// chord changes, OUT's own buttons are tapped and a lane is muted.
+    func testTheBarsMatchTheSoundInANewSession() {
+        var h = Heard()
+        for (name, d) in Self.documents { var x = d; x.stampNewSessionGates(); listen("\(name), new gates", x, to: 8, &h) }
+        let tall: (inout PluginState) -> Void = { $0.gateGrid = [4, 1, 1, 1, 1, 1, 1, 1] }
+        listen("ABS 50 to 1000 ms, a drum every quarter second", A.doc(drum: true, { l, i in l.pulses = 4; l.steps = 4; l.rate = .r1_8; l.enabled = i == 0; l.swapOn = false; l.drumGateMode = .abs; l.drumGateShortMs = 50; l.drumGateLongMs = 1000; l.drumGateEvery = .hit }, tall), &h)
+        listen("REL 50 to 400 %", A.doc(drum: false, { l, i in l.pulses = 8; l.steps = 8; l.rate = .r1_16; l.enabled = i == 0; l.notesOn = false; l.riffGateMode = .rel; l.riffGateShortPct = 50; l.riffGateLongPct = 400; l.riffGateEvery = .hit }, tall), &h)
+        for lit: UInt8 in [0b1, 0b10101] {
+            var ring = A.doc(drum: false) { l, _ in l.notesRing = true; l.litNotes = lit }; ring.stampNewSessionGates()
+            listen("LET RING", ring, to: 32, &h)
+            listen("LET RING, another chord every two seconds", ring, to: 32, &h) { r, i in if i % 16 == 15 { r.pool.reset(); for n: UInt8 in [45, 48, 52, 55, 60, 64] { r.pool.noteOn(n + UInt8(i / 16 * 5 % 7), velocity: 100, channel: 0) } } }
+            listen("LET RING, a stack's button tapped every second", ring, to: 32, &h) { r, i in if i % 8 == 7 { var x = r.doc; euclideousPartOutToggle(&x.euclideousLines![i / 8 % 2], lane: i / 8 % 2, notes: true, output: i / 8 % 2); r.doc = x } }
+            listen("LET RING, a lane's header tapped every second", ring, to: 32, &h) { r, i in if i % 8 == 7 { var x = r.doc; let l = i / 16 % 2; r.live.tapHeader(&x.euclideousLines![l], lane: l); r.doc = x } }
+        }
+        XCTAssertGreaterThan(h.notes, 10_000); XCTAssertGreaterThan(h.ends, 6000); XCTAssertGreaterThan(h.lines, 4000); XCTAssertLessThan(h.lineOff, 0.001, "the older views' lines end with their notes too")
+        XCTAssertLessThan(max(h.late, -h.early), 0.0001, "every bar starts on its note"); XCTAssertLessThan(h.endOff, 0.001, "and ends with it")
+    }
+    /// Three more ways a note's end moves after it has begun. A NEXT hold that an OFF step ends, 20 ms late, in a buffer after the one that decided it; and SWING with painted cells, whose edge can fall between the beat a note is meant for and
+    /// the moment it plays.
+    func testTheBarsMatchTheSoundWhereAnEndIsMovedLate() {
+        var h = Heard()
+        for (short, long) in [(EuclideousGateStop.next, EuclideousGateStop.next), (.s4, .next)] { for nudge in [-20, 7, 20] {
+            listen("OFF, NUDGE \(nudge)", A.doc(drum: true, { l, _ in l.swapOn = false; l.notesOn = false; l.drumGateShort = short; l.drumGateLong = long; l.drumVelOff = true; l.riffNudge = nudge }) { $0.velocityLevels = [4, 1, 3, 1, 2, 4, 1, 3] }, &h)
+        } }
+        for swing in [58, 66, 75] { for unit: UInt8 in 0...3 { for drum in [false, true] {
+            listen("SWING \(swing), cells of unit \(unit)", A.doc(drum: drum, { _, _ in }, { $0.euclideousOutputMutes = A.cells([unit, unit, unit, unit]) }), swing: swing, &h)
+        } } }
+        XCTAssertGreaterThan(h.notes, 2000); XCTAssertGreaterThan(h.ends, 1500)
+        XCTAssertLessThan(max(h.late, -h.early), 0.0001, "every bar starts on its note"); XCTAssertLessThan(h.endOff, 0.001, "and ends with it")
+    }
+    /// The page away for a minute and a half beside three busy lanes: the ring overflows, and the end of the note that was held as it left is among what is lost. Nothing stays lit for it.
+    func testALongTimeAwayLeavesNoBarLit() {
+        let r = Rig(A.doc(drum: false, { l, i in
+            if i == 0 { l.pulses = 1; l.steps = 4; l.rate = .r1_4; l.riffOutMask = 1; l.notesOn = false; l.riffGateShort = .next; l.riffGateLong = .next }
+            else { l.pulses = 16; l.steps = 16; l.rate = .r1_16; l.riffOutMask = 2; l.notesOutMask = 4; l.litNotes = 0b1111 }
+        }))
+        r.run(to: 6.2); XCTAssertTrue(r.live.model.notes[0].contains { $0.off == .infinity }, "a note is held as the page goes")
+        r.run(to: 6.2 + 180, polling: false); r.poll(); r.run(to: 6.2 + 184)
+        XCTAssertLessThanOrEqual(r.live.model.notes[0].filter { $0.off == .infinity }.count, 1, "the one that is sounding")
+    }
+    /// The ranks a melodic FILL's chord names go past the pool's eight: its notes show in the top slot, not as a main drum's bar.
+    func testAMelodicFillsChordLightsSlots() {
+        for notes in EuclideousFillNotes.allCases {
+            let r = Rig(one(drum: false) { $0.pulses = 4; $0.steps = 8; $0.notesOn = true; $0.litNotes = 0b1100_1000; $0.fillOn = true; $0.fillBars = [Bool](repeating: true, count: 8); $0.fillSpeed = 2; $0.fillLength = 1; $0.fillNotes = notes })
+            r.run(to: 16); if notes == .chord { XCTAssertGreaterThan(r.topRank, 8, "the feed does name them") }
+            for k in 0..<8 { for n in r.shown[k].values { XCTAssertTrue((1...8).contains(n.rank), "\(notes): \(n)") } }
+        }
+    }
+    /// A NEXT note its output's mute holds back never left, so nothing says when it ends. It goes grey no longer than its part can play.
+    func testAHeldBackNoteGoesWithItsPart() {
+        func grey(_ after: (inout PluginState) -> Void) -> (before: Int, after: Int) {
+            var d = one(drum: false) { $0.pulses = 2; $0.steps = 8; $0.rate = .r1_8; $0.riffOutMask = 1; $0.notesOn = false; $0.riffGateShort = .next; $0.riffGateLong = .next }; d.euclideousOutputMutes = A.cells([0, 0, 0, 0], [0, 0xFFFF, 0xFFFF, 0xFFFF])
+            let r = Rig(d)
+            func count() -> Int { r.live.model.notes[0].filter { $0.silenced && $0.light(at: r.now) > 0 }.count }
+            r.run(to: 5); let before = count(); after(&d); r.doc = d; r.run(to: 45); return (before, count())      // beat 5: halfway between two hits
+        }
+        for (name, act) in [("PLAY off", { $0.euclideousLines![0].riffOn = false }), ("the header's master off", { $0.riffMaster = false }), ("no HITS", { $0.euclideousLines![0].pulses = 0 }), ("the lane stopped", { $0.euclideousLines![0].enabled = false })] as [(String, (inout PluginState) -> Void)] {
+            let g = grey(act); XCTAssertEqual(g.before, 1, name); XCTAssertEqual(g.after, 0, name)
+        }
+        // the riff emptied: the note is still open, and is not drawn
+        var s = OutGridState(); s.routed[0] = 1; let held = OutGridNote(on: 0, off: .infinity, seen: 0, onBeat: 0, pitch: 60, velocity: 100, rank: 3, silenced: true); var ended = held; ended.off = 1; var sent = held; sent.silenced = false; var drum = held; drum.rank = 0
+        XCTAssertFalse(outNoteShows(held, button: 0, kind: .cannotSound, state: s)); for n in [ended, sent, drum] { XCTAssertTrue(outNoteShows(n, button: 0, kind: .cannotSound, state: s)) }
+        s.ranks[0] = 0b1000; XCTAssertTrue(outNoteShows(held, button: 0, kind: .cannotSound, state: s)); XCTAssertFalse(outNoteShows(held, button: 0, kind: .notRouted, state: s))
     }
 
     // MARK: a finger down (Paul 2026-12-24)
@@ -321,13 +402,13 @@ final class OutGridTests: XCTestCase {
             let live = OutGridLive(); var lines = d.euclideousLinesResolved, mutes = d.euclideousOutputMutesResolved
             func state() -> OutGridState { outGridState(lines: lines, masters: masters, mutes: mutes, soloSilenced: { _, _ in false }, ranks: { _, _ in 0 }) }
             for tap in 1...3 {      // off, back to what was remembered, off again
-                guard let want = live.want(t, lines: lines, mutes: mutes, masters: masters) else { XCTFail("\(name) \(t)"); return }
+                guard let want = live.want(t, lines: lines, mutes: mutes, masters: masters) else { if case let .cells(o) = t, !outIsPainted(mutes[o]) { break }; XCTFail("\(name) \(t)"); return }
                 let shown = state().showing([want])
                 switch t {
-                case let .button(p, o): euclideousPartOutToggle(&lines[p / 2], lane: p / 2, notes: p % 2 == 1, output: o)
-                case let .tile(o): live.tapTile(&mutes[o], output: o)
-                case let .cells(o): outClearCells(&mutes[o])
-                case let .header(l): live.tapHeader(&lines[l], lane: l)
+                case let .button(p, o): live.tapButton(&lines[p / 2], part: p, output: o, shown: want)
+                case let .tile(o): live.tapTile(&mutes[o], output: o, shown: want)
+                case let .cells(o): live.tapCells(&mutes[o])
+                case let .header(l): live.tapHeader(&lines[l], lane: l, shown: want)
                 }
                 if shown != state() || state().showing([want]) != state() { XCTFail("\(name) \(t), tap \(tap)"); return }
             }
@@ -444,6 +525,7 @@ final class OutGridTests: XCTestCase {
             let from = try XCTUnwrap(page.range(of: f)), to = try XCTUnwrap(page.range(of: "\n    }\n", range: from.upperBound..<page.endIndex))
             XCTAssertEqual(page[from.upperBound..<to.lowerBound].components(separatedBy: "meters.out.tookUp(document: au.documentsReplaced)").count, 2, f)
         }
+        XCTAssertTrue(page.contains("masters: OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster)"), "which parts can still play: a grey bar goes with its part")
         XCTAssertTrue(view.contains("if v.owner?.onScreen == true, !onScreen { v.letGo() }")); XCTAssertTrue(view.contains(".onChange(of: onScreen) { on in if !on { down = [:] } }"))
     }
     func testComingBackToThePageFlashesNothing() {
@@ -499,6 +581,7 @@ final class OutGridTests: XCTestCase {
             if second { l.notesOutMask = start } else { l.riffOutMask = start }
             let was = second ? l.notesOutMaskResolved(lane: lane) : l.riffOutMaskResolved(lane: lane), before = l
             euclideousPartOutToggle(&l, lane: lane, notes: second, output: o)                                     // the one writer: OUT, MIX and the lane tabs
+            var byOut = before; OutGridLive().tapButton(&byOut, part: lane * 2 + (second ? 1 : 0), output: o); XCTAssertEqual(byOut, l, "OUT's tap is that write")
             let now = second ? l.notesOutMaskResolved(lane: lane) : l.riffOutMaskResolved(lane: lane)
             XCTAssertEqual(now, was ^ (1 << UInt8(o)), "one output, and an empty mask is allowed")
             var lines = [EuclidLine](repeating: before, count: 4); lines[lane] = l
@@ -562,6 +645,180 @@ final class OutGridTests: XCTestCase {
         live.tapTile(&m, output: 0); poll(l, m); live.tapTile(&m, output: 0); XCTAssertEqual(m.cells16, 0x0F0F)
         live.tapTile(&m, output: 0); m.cells16 = 0x00FF; poll(l, m); m.cells16 = 0; poll(l, m); live.tapTile(&m, output: 0); XCTAssertEqual(m.cells16, 0xFFFF)
         m.cells16 = 0x0F0F; live.tapTile(&m, output: 0); live.tookUp(document: 3); live.tapTile(&m, output: 0); XCTAssertEqual(m.cells16, 0xFFFF)
+    }
+
+    // MARK: Undo, scenes and presets around the taps (review 2026-12-24)
+
+    /// The page's own order of work around OUT's taps, on the real history and the real live side, for the two fields they write: `onEditStep`, `onEditOutputMute`, `euclideousSnapshot`, `euclideousApply`, `sceneDrain` and `presetLoaded` in
+    /// `FourfoldRootView`. An edit runs first and is recorded after, so a step holds what the tap has just remembered.
+    private final class Page {
+        var lines: [EuclidLine], mutes: EuclideousOutputMutes, history = UndoStack<EuclideousUndoSnapshot>(), recorded = 0, document = 1
+        let live = OutGridLive()
+        init(_ d: PluginState) { lines = d.euclideousLinesResolved; mutes = d.euclideousOutputMutesResolved; live.tookUp(document: document); poll() }
+        private func poll() { var f = OutGridFeed(); f.mutes = mutes; live.poll([], feed: f, now: 0, playing: false, lines: lines) }
+        private func snapshot() -> EuclideousUndoSnapshot {
+            EuclideousUndoSnapshot(lines: lines, riff: EuclideousRiff(), resetSpanBars: 0, keyRoot: 0, keyType: .major, chordSets: [], activeChordSet: 0, noteSource: .chords, riffs: [], activeRiff: 0,
+                                   lanesSeq: EuclideousLanesSeq(), riffsSeq: EuclideousRiffsSeq(), outputMutes: mutes, outTaps: live.taps)
+        }
+        private func record(_ s: EuclideousUndoSnapshot) { history.record(s); recorded += 1 }
+        func edit(_ lane: Int, _ f: (inout EuclidLine) -> Void) { var l = lines; f(&l[lane]); if l != lines { record(snapshot()); lines = l }; poll() }
+        func edit(_ f: (inout EuclideousOutputMutes) -> Void) { var m = mutes; f(&m); if m != mutes { record(snapshot()); mutes = m }; poll() }
+        func want(_ t: OutGridTarget) -> OutGridWant? { live.want(t, lines: lines, mutes: mutes, masters: OutGridMasters()) }
+        func tap(_ t: OutGridTarget, shown: OutGridWant? = nil) {
+            switch t {
+            case let .button(p, o): edit(p / 2) { live.tapButton(&$0, part: p, output: o, shown: shown) }
+            case let .tile(o): edit { live.tapTile(&$0[o], output: o, shown: shown) }
+            case let .cells(o): edit { live.tapCells(&$0[o]) }
+            case let .header(l): edit(l) { live.tapHeader(&$0, lane: l, shown: shown) }
+            }
+        }
+        private func restore(_ s: EuclideousUndoSnapshot?) {
+            guard let s else { return }
+            var l = s.lines; for i in l.indices { l[i].enabled = lines[i].enabled }      // a lane's own PLAY is never undone
+            lines = l; mutes = s.outputMutes; live.taps = s.outTaps; poll()
+        }
+        func undo() { restore(history.undo(current: snapshot())) }
+        func redo() { restore(history.redo(current: snapshot())) }
+        func land(_ scenes: [PluginState]) {
+            var now = snapshot()
+            for d in scenes { record(now); now = now.withSceneFields(FourfoldSceneFields(document: d)) }
+            live.forgetTaps(); lines = now.lines; mutes = now.outputMutes; poll()
+        }
+        func load(_ d: PluginState) { record(snapshot()); lines = d.euclideousLinesResolved; mutes = d.euclideousOutputMutesResolved; document += 1; live.tookUp(document: document); poll() }
+    }
+    private static let targets: [OutGridTarget] = (0..<8).flatMap { p in (0..<4).map { .button(part: p, output: $0) } } + (0..<4).flatMap { [.tile($0), .cells($0), .header($0)] }
+
+    /// Muted, un-muted, undone (muted again): the next tap still puts back what was playing, not everything. By header and by tile, and with another edit, a scene or a preset in between.
+    func testUndoneToAMuteATapStillPutsBackWhatWasPlaying() {
+        let cells: UInt16 = 0b0111_0111_0111_0111
+        func start() -> Page { Page(A.doc(drum: false, { l, _ in l.riffOn = true; l.notesOn = false }, { $0.euclideousOutputMutes = A.cells([0, 0, 0, 0], [0xFFFF, cells, 0xFFFF, 0xFFFF]) })) }
+        let other = A.doc(drum: false)
+        for (name, between, undos) in [("the un-mute", { p in p.tap(.header(0)); p.tap(.tile(1)) }, 2), ("PLAY STACK and a painted cell", { p in p.edit(0) { $0.notesOn = true }; p.edit { $0[1].cells16 = 1 } }, 2),
+                                       ("a scene", { $0.land([other]) }, 1), ("two scenes before the page looked", { $0.land([other, other]) }, 2), ("a preset", { $0.load(other) }, 1)] as [(String, (Page) -> Void, Int)] {
+            let p = start(), was = p.lines[0]
+            p.tap(.header(0)); p.tap(.tile(1)); XCTAssertTrue(outLaneIsMuted(p.lines[0]) && p.mutes[1].isFullyMuted)
+            between(p); for _ in 0..<undos { p.undo() }
+            XCTAssertTrue(outLaneIsMuted(p.lines[0]) && p.mutes[1].isFullyMuted, "\(name), undone: muted again")
+            p.tap(.header(0)); p.tap(.tile(1)); XCTAssertEqual(p.lines[0], was, "\(name): the riff alone"); XCTAssertEqual(p.mutes[1].cells16, cells, "\(name): the painted pattern")
+        }
+        // …and what a later document's taps remembered is not used in an earlier one: here both were muted when the session was saved
+        let p = Page(A.doc(drum: false, { l, _ in l.riffOn = false; l.notesOn = false }, { $0.euclideousOutputMutes = A.cells([0, 0, 0, 0], [0xFFFF, 0, 0xFFFF, 0xFFFF]) }))
+        p.load(A.doc(drum: false, { l, _ in l.riffOn = true; l.notesOn = false }, { $0.euclideousOutputMutes = A.cells([0, 0, 0, 0], [0xFFFF, cells, 0xFFFF, 0xFFFF]) }))
+        p.tap(.header(0)); p.tap(.tile(1)); p.undo(); p.undo(); p.undo(); p.tap(.header(0)); p.tap(.tile(1))
+        XCTAssertEqual(LanePlayFlags(first: p.lines[0].riffOn, second: p.lines[0].notesOn), .bothOn); XCTAssertEqual(p.mutes[1].cells16, 0xFFFF)
+    }
+    /// The same, for any road: whenever Undo or Redo comes back to a state, every tap does there exactly what it would have done the first time.
+    func testComingBackToAStateATapDoesWhatItDidThere() {
+        var rng = GateModesAsSavedTests.SplitMix(0x0A7), back = 0
+        for round in 0..<120 {
+            func any() -> PluginState { Self.documents[Int(rng.next() % UInt64(Self.documents.count))].1 }
+            let p = Page(any()); var node = 0, past: [Int] = [], future: [Int] = [], seen: [Int: (wants: [OutGridWant?], on: [Bool])] = [:], made = 0
+            func look() -> (wants: [OutGridWant?], on: [Bool]) { (Self.targets.map { p.want($0) }, p.lines.prefix(4).map { $0.enabledResolved }) }
+            seen[0] = look()
+            for step in 0..<60 {
+                let before = p.recorded, pick = rng.next() % 16, k = Int(rng.next() % 4)
+                switch pick {
+                case 0..<5: p.tap(.header(k))
+                case 5..<8: p.tap(.tile(k))
+                case 8: p.tap(.cells(k)); case 9: p.tap(.button(part: k * 2, output: Int(rng.next() % 4)))
+                case 10: p.edit(k) { if $0.riffOnResolved { $0.riffOn = false } else { $0.riffOn = true } }
+                case 11: p.edit(k) { $0.notesOn = !($0.notesOn ?? true) }
+                case 12: if rng.next() % 3 == 0 { rng.next() % 2 == 0 ? p.land([any()]) : p.load(any()) }
+                case 13, 14: if let to = past.popLast() { p.undo(); future.append(node); node = to } else { p.undo() }
+                default: if let to = future.popLast() { p.redo(); past.append(node); node = to } else { p.redo() }
+                }
+                if p.recorded > before { for _ in before..<p.recorded { past.append(node); made += 1; node = made }; if past.count > 50 { past.removeFirst(past.count - 50) }; future = [] }
+                let now = look()
+                guard let was = seen[node] else { seen[node] = now; continue }
+                back += 1
+                for (i, t) in Self.targets.enumerated() where was.wants[i] != now.wants[i] {
+                    if case let .header(l) = t, was.on[l] != now.on[l] { continue }                  // its own PLAY has been started meanwhile, which Undo leaves alone
+                    XCTFail("round \(round), step \(step): \(t) would now leave \(String(describing: now.wants[i])), and the first time \(String(describing: was.wants[i]))"); return
+                }
+            }
+        }
+        XCTAssertGreaterThan(back, 1500, "states come back to")
+    }
+    /// A scene lands, or the other hand undoes, under a finger: the lift leaves the button on or off, the output or the lane muted or not, as the grid has shown it since the finger landed, and writes nothing where that is already so.
+    func testALiftLeavesWhatTheGridHasShown() {
+        let docs = [A.doc(drum: false), A.doc(drum: true), A.doc(drum: false, { l, i in l.riffOn = false; l.notesOn = i > 1; l.riffOutMask = 0b0110; l.notesOutMask = 0 }, { $0.euclideousOutputMutes = A.cells([0, 2, 1, 3], [0xFFFF, 0b0111, 0, 0x0001]) }),
+                    A.doc(drum: true, { l, i in l.riffOn = false; l.notesOn = false; l.enabled = i != 2; l.riffOutMask = 0b1111 }, { $0.euclideousOutputMutes = A.cells([1, 1, 1, 1], [0, 0, 0xF0F0, 0]) }),
+                    A.doc(drum: false, { l, i in l.enabled = i != 3 }, { $0.euclideousOutputMutes = A.cells([3, 3, 3, 3], [0x0F0F, 0xFFFF, 0x7777, 0]) })]
+        var already = 0, written = 0
+        for from in docs { for to in docs { for t in Self.targets {
+            let p = Page(from); guard let shown = p.want(t) else { continue }
+            func on() -> Bool { switch t { case let .button(b, o): return outIsRouted(p.lines[b / 2], part: b, output: o); case let .tile(o), let .cells(o): return p.mutes[o].isFullyMuted; case let .header(l): return outLaneIsMuted(p.lines[l]) } }
+            p.land([to]); let lines = p.lines, mutes = p.mutes, steps = p.recorded, was = on()
+            p.tap(t, shown: shown)
+            if case let .cells(o) = t {      // the painted cells: cleared if there are any still; an output the scene has muted stays muted
+                XCTAssertEqual(p.mutes[o].cells16, outIsPainted(mutes[o]) ? 0xFFFF : mutes[o].cells16)
+            } else {
+                XCTAssertEqual(on(), shown.on, "\(t)"); XCTAssertEqual(p.recorded, steps + (was == shown.on ? 0 : 1), "\(t)")
+                if was == shown.on { already += 1; XCTAssertEqual(p.lines, lines); XCTAssertEqual(p.mutes, mutes) } else { written += 1 }
+            }
+        } } }
+        XCTAssertGreaterThan(already, 200); XCTAssertGreaterThan(written, 200)
+    }
+    /// A tap on a muted lane's header always starts it, whatever is remembered: flags that can't play in the lane as it is now are no use.
+    func testAHeaderTapAlwaysStartsAMutedLane() {
+        var muted = 0
+        for drum in [false, true] { for f in [nil, true, false] as [Bool?] { for s in [nil, true, false] as [Bool?] { for kit in [nil, true, false] as [Bool?] { for lit in [false, true] { for enabled in [nil, false] as [Bool?] {
+            var l = drum ? GateModesAsSavedTests.drum() : GateModesAsSavedTests.melodic(); l.riffOn = f; l.notesOn = s; l.swapOn = kit; l.enabled = enabled; if !lit { l.setLitOrder(EuclideousLitOrder()) }
+            let was = outLaneIsMuted(l); if was { muted += 1 }
+            let memories: [LanePlayFlags?] = [nil] + ([nil, true, false] as [Bool?]).flatMap { a in ([nil, true, false] as [Bool?]).map { LanePlayFlags(first: a, second: $0) } }
+            for m in memories { let live = OutGridLive(); live.taps.lanes[0] = m; var x = l; live.tapHeader(&x, lane: 0); XCTAssertEqual(outLaneIsMuted(x), !was, "\(drum) \(String(describing: f)) \(String(describing: s)) \(String(describing: m))") }
+        } } } } } }
+        XCTAssertGreaterThan(muted, 60)
+    }
+
+    // MARK: the fingers (review 2026-12-24)
+
+    private static let pads: [(target: OutGridTarget, frame: CGRect)] = (0..<6).map { (.button(part: $0, output: 0), CGRect(x: CGFloat($0) * 60, y: 0, width: 40, height: 60)) }
+    func testFingers() {
+        typealias F = OutGridFingers<Int>
+        let a = OutGridTarget.button(part: 0, output: 0), b = OutGridTarget.button(part: 1, output: 0), onA = CGPoint(x: 20, y: 30), onB = CGPoint(x: 80, y: 30), off = CGPoint(x: 20, y: 300)
+        var f = F()
+        XCTAssertEqual(f.began(1, at: onA, on: Self.pads, touching: [1]), [.press(a, true)]); XCTAssertEqual(f.lifted(1, at: CGPoint(x: 46, y: 66), taps: true), [.tap(a), .press(a, false)], "a finger that rolls a little is still inside"); XCTAssertTrue(f.isEmpty)
+        // it slides off, and back
+        _ = f.began(1, at: onA, on: Self.pads, touching: [1]); XCTAssertEqual(f.moved(1, to: off), [.press(a, false)]); XCTAssertEqual(f.moved(1, to: off), []); XCTAssertEqual(f.moved(1, to: onA), [.press(a, true)]); XCTAssertEqual(f.moved(1, to: off), [.press(a, false)])
+        XCTAssertEqual(f.lifted(1, at: off, taps: true), [.press(a, false)], "no tap"); XCTAssertEqual(f.lifted(1, at: onA, taps: true), [], "a lift nobody waits for")
+        // the system takes it
+        _ = f.began(1, at: onA, on: Self.pads, touching: [1]); XCTAssertEqual(f.lifted(1, at: onA, taps: false), [.press(a, false)])
+        // two fingers on two buttons are two taps, and two on one are one
+        _ = f.began(1, at: onA, on: Self.pads, touching: [1]); XCTAssertEqual(f.began(2, at: onB, on: Self.pads, touching: [1, 2]), [.press(b, true)]); XCTAssertEqual(f.began(3, at: onA, on: Self.pads, touching: [1, 2, 3]), [])
+        XCTAssertEqual(f.lifted(3, at: onA, taps: true), []); XCTAssertEqual(f.lifted(2, at: onB, taps: true), [.tap(b), .press(b, false)]); XCTAssertEqual(f.lifted(1, at: onA, taps: true), [.tap(a), .press(a, false)])
+        // one that slid off and stays on the glass doesn't hold the button: the next finger has it, and the first can't come back to it
+        _ = f.began(1, at: onA, on: Self.pads, touching: [1]); _ = f.moved(1, to: off)
+        XCTAssertEqual(f.began(2, at: onA, on: Self.pads, touching: [1, 2]), [.press(a, true)]); XCTAssertEqual(f.moved(1, to: onA), []); XCTAssertEqual(f.lifted(2, at: onA, taps: true), [.tap(a), .press(a, false)]); XCTAssertEqual(f.lifted(1, at: onA, taps: true), [])
+        // a lift that was never reported: the button goes dark as the next finger lands, wherever that is, and works
+        _ = f.began(1, at: onA, on: Self.pads, touching: [1]); XCTAssertEqual(f.began(2, at: onB, on: Self.pads, touching: [2]), [.press(a, false), .press(b, true)]); XCTAssertEqual(f.began(3, at: onA, on: Self.pads, touching: [2, 3]), [.press(a, true)])
+        f.letGo(); XCTAssertEqual(f.lifted(2, at: onB, taps: true), [], "the page was hidden under it")
+        // the same finger's name on another touch
+        _ = f.began(1, at: onA, on: Self.pads, touching: [1]); XCTAssertEqual(f.began(1, at: onB, on: Self.pads, touching: [1]), [.press(a, false), .press(b, true)])
+    }
+    /// Up to five fingers anywhere, some of them lost without a word: a button that isn't lit always answers the next finger, a tap is always the lift of a lit button, and nothing is left lit.
+    func testAnyFingersLeaveNothingLitAndNoButtonDeaf() {
+        var rng = GateModesAsSavedTests.SplitMix(0xF1), taps = 0, lost = 0
+        func spot() -> CGPoint { CGPoint(x: Double(rng.next() % 400), y: Double(rng.next() % 120)) }
+        for _ in 0..<400 {
+            var f = OutGridFingers<Int>(), glass: [Int: CGPoint] = [:], lit = Set<OutGridTarget>(), next = 0
+            func hear(_ says: [OutGridFingers<Int>.Says]) { for s in says { switch s { case let .press(t, on): if on { XCTAssertTrue(lit.insert(t).inserted) } else { lit.remove(t) }; case let .tap(t): taps += 1; XCTAssertTrue(lit.contains(t), "what was tapped was lit") } } }
+            for _ in 0..<80 {
+                let held = glass.keys.sorted(), k = held.isEmpty ? nil : held[Int(rng.next() % UInt64(held.count))]
+                switch rng.next() % 8 {
+                case 0..<3 where glass.count < 5:
+                    let p = spot(), hit = Self.pads.first { $0.frame.contains(p) }?.target; next += 1; glass[next] = p
+                    let before = lit; hear(f.began(next, at: p, on: Self.pads, touching: Set(glass.keys)))
+                    if let hit { XCTAssertTrue(lit.contains(hit), "it answers") } else { XCTAssertTrue(lit.isSubset(of: before)) }
+                case 3..<6: if let k { let p = spot(); glass[k] = p; hear(f.moved(k, to: p)) }
+                case 6: if let k, let p = glass.removeValue(forKey: k) { hear(f.lifted(k, at: p, taps: true)) }
+                default: if let k { glass[k] = nil; lost += 1 }
+                }
+            }
+            for (k, p) in glass { hear(f.lifted(k, at: p, taps: rng.next() % 2 == 0)) }
+            hear(f.began(-1, at: CGPoint(x: -50, y: -50), on: Self.pads, touching: [-1])); XCTAssertEqual(lit, []); XCTAssertTrue(f.isEmpty)
+        }
+        XCTAssertGreaterThan(taps, 500); XCTAssertGreaterThan(lost, 1000)
     }
 
     // MARK: §5 — test 10: painted mutes (the tap itself and its undo are `FourfoldOutGridUITests`)

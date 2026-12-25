@@ -343,6 +343,7 @@ extension EuclideousUndoSnapshot {
         s.outputMutes = d.euclideousOutputMutesResolved; s.emitterRatchets = d.euclideousEmitterRatchetsResolved; s.emitterCCs = d.euclideousEmitterCCsResolved
         s.sourcePlan = d.euclideousSourcePlan; s.noteSource = d.euclideousNoteSourceResolved
         if let c = scene.chords { s.chordSets = FourfoldSceneFields.chordSets(c, onto: chordSets) }
+        s.outTaps = OutGridTaps()      // OUT GRID: nothing has been muted by a tap in the lanes a scene brings
         if s.sceneStep?.boxesOnly == true { s.sceneStep?.base = scene.seqBase; s.sceneStep?.baseFrom = scene.seqBaseFrom }   // SEQ MODE §5.4: a row edit's step that a landing rewrites holds that landing's baseline too — undoing it later leaves the lanes and the baseline alone
         return s
     }

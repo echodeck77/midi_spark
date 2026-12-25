@@ -9,15 +9,21 @@ final class FourfoldHeldCellUITests: XCTestCase {
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
     private func el(_ app: XCUIApplication, _ format: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: format)).firstMatch }
     private func centre(_ e: XCUIElement) -> XCUICoordinate { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
+    /// With the test's own launch arguments. A simulator that was slow to come back from Settings has started the app without them: no probe to hear the events, the saved session on the page, and every check after it failing for the wrong reason.
+    private func launched() -> XCUIApplication {
+        let app = XCUIApplication.fresh(["--undo-probe"]); need(app.descendants(matching: .any).matching(identifier: "undoProbe").firstMatch, "the probe"); return app
+    }
     private func probe(_ app: XCUIApplication, _ key: String) -> String {
         UndoProbeReading(value(app.descendants(matching: .any).matching(identifier: "undoProbe").firstMatch)).kv[key] ?? "no \(key)"
     }
+    /// Settings has come forward (`app.state` can still say "in front" seconds later on iPadOS 17).
+    private func assertLeft(_ what: String) { XCTAssertTrue(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 10), "\(what): the app was left") }
     /// A two-second press during which the app is left; back in the app, nothing may be held.
     private func pressAndLeave(_ app: XCUIApplication, _ at: XCUICoordinate, _ what: String, holds: String) {
         XCTAssertEqual(probe(app, "held"), "0", "\(what): nothing held yet")
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.paulbarrett.fourfold.undoprobe.leaveApp" as CFString), nil, nil, true)
         at.press(forDuration: 2)
-        Thread.sleep(forTimeInterval: 0.5); XCTAssertNotEqual(app.state, .runningForeground, "\(what): the app was left")
+        assertLeft(what)
         app.activate(); Thread.sleep(forTimeInterval: 1.5)
         XCTAssertTrue(probe(app, "left").hasPrefix(holds), "\(what): held \(probe(app, "left")) when the finger was taken away")
         XCTAssertEqual(probe(app, "held"), "0", "\(what): let go")
@@ -26,7 +32,7 @@ final class FourfoldHeldCellUITests: XCTestCase {
     private func lit(_ app: XCUIApplication) -> [Int] { (1...8).filter { value(cell(app, $0)).hasPrefix("on") } }
     /// Playing, with lane 1's ranks 1 and 3 lit.
     private func openStack() -> XCUIApplication {
-        let app = XCUIApplication.fresh(["--undo-probe"])
+        let app = launched()
         app.buttons["Stack"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6)
         for r in 1...8 { let want = r == 1 || r == 3, c = need(cell(app, r), "lane 1's rank \(r)"); if value(c).hasPrefix("on") != want { c.tap(); Thread.sleep(forTimeInterval: 0.2) } }
         XCTAssertEqual(lit(app), [1, 3])
@@ -66,6 +72,37 @@ final class FourfoldHeldCellUITests: XCTestCase {
         let note = value(el(app, "label == 'Kit 1'")); Thread.sleep(forTimeInterval: 0.8)
         XCTAssertEqual(value(el(app, "label == 'Kit 1'")), note, "the stepper stopped")
         app.buttons["Stop"].firstMatch.tap()
+    }
+
+    private func post(_ what: String) { CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.paulbarrett.fourfold.undoprobe.\(what)" as CFString), nil, nil, true) }
+    private func openKit() -> XCUIApplication {
+        let app = launched(), sw = app.descendants(matching: .any).matching(identifier: "Instrument mode").firstMatch
+        need(sw.waitForExistence(timeout: 3) ? sw.descendants(matching: .any).matching(NSPredicate(format: "label == 'Drum'")).firstMatch : app.buttons["Drum"].firstMatch, "the DRUM mode switch").tap(); Thread.sleep(forTimeInterval: 1.2)
+        need(el(app, "label == 'Kit 4 up'"), "the KIT card"); return app
+    }
+    /// Review 2026-12-24: a tab change, a mode change, an undo and another session all end what is held through one reset. The KIT card's ‹ and › went on stepping after it, to the end of the set. (Kit 4: on iPadOS 17.5 a touch dead
+    /// centre on some of the others is not heard, see Docs/pending-tasks.md.)
+    func testAKitStepperStopsWhenItsHoldIsReset() {
+        let app = openKit(), up = centre(el(app, "label == 'Kit 4 up'"))
+        func note() -> Int { Int(value(el(app, "label == 'Kit 4'")).prefix { $0.isNumber }) ?? -1 }
+        let first = note(); XCTAssertGreaterThan(first, 0)
+        up.press(forDuration: 2.5); Thread.sleep(forTimeInterval: 0.6); let held = note()
+        app.buttons["Undo"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(note(), first, "one press, one step back")
+        post("hostMuteAtEdit"); up.press(forDuration: 2.5); Thread.sleep(forTimeInterval: 0.6); let cut = note()      // the host writes 0.7 s in, which the page takes for another session
+        XCTAssertGreaterThan(cut, first); XCTAssertLessThan(cut, held - 5, "it stopped at the reset, not at the lift")
+        up.tap(); Thread.sleep(forTimeInterval: 0.6); XCTAssertGreaterThan(note(), cut, "and it is not deaf afterwards")
+    }
+    /// The KIT card's boxes and its pattern: a drag that the system takes away is over, so the next one starts from the value it left. It used to go on from where the lost one had begun.
+    func testAKitDragThatIsTakenAwayIsOver() {
+        let app = openKit(); need(el(app, "label BEGINSWITH 'Kit, '"), "the strip's KIT tab").tap(); Thread.sleep(forTimeInterval: 1)
+        let box = need(el(app, "label == 'Delay'"), "DELAY"), row = need(el(app, "label == 'Second drum pattern'"), "the pattern")
+        func drag(_ from: XCUICoordinate, up: CGFloat, hold: Double) { from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -up)), withVelocity: .fast, thenHoldForDuration: hold) }
+        func steps(_ e: XCUIElement) -> Int { Int(value(e).prefix { $0.isNumber }) ?? 0 }
+        let was = steps(box)
+        post("leaveAtEdit"); drag(centre(box), up: 56, hold: 2); assertLeft("with the finger down")
+        app.activate(); Thread.sleep(forTimeInterval: 1.5); let left = steps(box); XCTAssertEqual(left, was + 3, "three steps up")
+        drag(centre(box), up: 24, hold: 0.1); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(steps(box), left + 1, "one more from there")
+        let pattern = value(row); centre(row).tap(); Thread.sleep(forTimeInterval: 0.6); XCTAssertNotEqual(value(row), pattern, "a tap on the pattern is still a tap")
     }
 
     /// The other presses that make one note sound alone, and the steppers that repeat while they are held.

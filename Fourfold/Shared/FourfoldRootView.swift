@@ -193,19 +193,14 @@ struct FourfoldRootView: View {
         .onReceive(meterTimer) { _ in fastPoll() }
         .onReceive(timer) { _ in slowPoll() }
         .onChange(of: d.playing) { playing in transportEdge(playing) }
-        .onAppear {
-            uiAppeared = true
-            refreshFromDocument()
-            refreshTiming()
-            publish()   // the first sound does not wait for the 4 Hz resync to notice a difference
-        }
+        .onAppear { pageIsBack() }
         .onDisappear { pageHasGone(removed: true) }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in appActive = false }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in appActive = true }
         // UI-CPU fix: the host's view-controller appearance (AUv3) / scenePhase (app) is the reliable "on screen" signal —
         // reflect it into `uiAppeared` (which already freezes the polls) so a host that HIDES-without-removing the view
         // still stops the animations. On re-appearing, resync at once (as `.onAppear` does).
-        .onChange(of: visibility.onScreen) { on in if on { uiAppeared = true; refreshFromDocument(); refreshTiming(); publish() } else { pageHasGone(removed: false) } }
+        .onChange(of: visibility.onScreen) { on in if on { pageIsBack() } else { pageHasGone(removed: false) } }
         .environment(\.fourfoldViewAppeared, uiAppeared && appActive)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
         .background(FourfoldAppearanceAnchor(raw: fourfoldAppearanceRaw).frame(width: 0, height: 0))   // LIGHT MODE SPIKE: DARK (default) · LIGHT · SYSTEM, applied to the window the page is in
         .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
@@ -353,6 +348,7 @@ struct FourfoldRootView: View {
                                                // RE-ENABLE ON ENABLE (Paul 2026-11-20): enabling a lane's part while its master is OFF turns the master back ON with ONLY that lane
                                                // playing (every other lane's same part off). ONE undo step: record once, mutate lines + the master together, publish once.
                                                onEnableLanePartSolo: { lane, isNotes in
+                                                   applyLandedLockSnaps()
                                                    // DRUM GRID amd 1 (2026-12-01): a DRUM lane's PLAY DRUM / PLAY SWAP re-enables the master but does NOT solo-off the other drums (all four should play).
                                                    let drum = lane >= 0 && lane < euclideousLines.count && euclideousLines[lane].laneModeResolved == .drum
                                                    let lines = euclideousEnableLanePartSolo(euclideousLines, lane: lane, isNotes: isNotes, solo: !drum)
@@ -360,7 +356,6 @@ struct FourfoldRootView: View {
                                                    // its header shows and the engine reads — so those are the ones turned back on; a melodic lane's stay RIFF / STACK.
                                                    let masterOn = drum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
                                                    guard lines != euclideousLines || !masterOn else { return }   // UNDO-6: a complete no-op (already soloed to this lane AND its master already on) records nothing
-                                                   applyLandedLockSnaps()
                                                    euclideousRecordUndo(coalesceKey: nil)
                                                    setEuclideousLines(lines)
                                                    switch (drum, isNotes) {
@@ -412,6 +407,7 @@ struct FourfoldRootView: View {
                                                onSetLoopSpan: { lo, hi in au?.setEuclideousLoopSpan(lo: lo, hi: hi) },   // RIBBON SETTINGS §9: the loop span straight to the render thread (ephemeral)
                                                chordSets: euclideousChordSets, activeChordSet: euclideousActiveChordSet,
                                                onEditChordSet: { idx, mutate in
+                                                   applyLandedScene()
                                                    var sets = euclideousChordSets
                                                    guard idx >= 0, idx < sets.count else { return }
                                                    mutate(&sets[idx])
@@ -498,6 +494,7 @@ struct FourfoldRootView: View {
                                                    publish()
                                                    },
                                                    onEditRiffs: { mutate in
+                                                   applyLandedScene()
                                                    var riffs = euclideousRiffs
                                                    mutate(&riffs)
                                                    guard riffs != euclideousRiffs else { return }
@@ -526,6 +523,7 @@ struct FourfoldRootView: View {
                                                },
                                                // DRUM GRID (2026-12-01): pad MOVEMENT writes the per-lane value LIVE with NO undo step (§1.4) — it still saves (editDocument) and reaches the engine (publish).
                                                onEditDrumPad: { mutate in
+                                                   applyLandedLockSnaps()
                                                    var lines = euclideousLines
                                                    mutate(&lines)
                                                    guard lines != euclideousLines else { return }
@@ -535,6 +533,7 @@ struct FourfoldRootView: View {
                                                },
                                                // DRUM GRID AMD 2 §1.7: a picker choice / chance drag is an UNDO step on the grid-CHANCE path — `newStep` opens a burst (one step per choice / per drag).
                                                onEditDrumUndoable: { newStep, mutate in
+                                                   applyLandedLockSnaps()
                                                    var lines = euclideousLines
                                                    mutate(&lines)
                                                    if newStep { m.checkpoint.newBurst() }
@@ -562,6 +561,7 @@ struct FourfoldRootView: View {
                                                    publish()
                                                },
                                                onEditPolyRiff: { mutate in
+                                                   applyLandedScene()
                                                    var r = euclideousPolyRiff ?? EuclideousPolyRiff()
                                                    mutate(&r)
                                                    r = r.normalized
@@ -572,6 +572,7 @@ struct FourfoldRootView: View {
                                                    publish()
                                                },
                                                onEditLanesSeq: { mutate in
+                                                   applyLandedScene()
                                                    var s = euclideousLanesSeq
                                                    mutate(&s)
                                                    guard s != euclideousLanesSeq else { return }
@@ -586,6 +587,7 @@ struct FourfoldRootView: View {
                                                // FX TAB (2026-10-18): one document write + one republish per edit; `newStep` takes a `coalesceKey: nil` undo checkpoint (a tap, a
                                                // stroke's first change, a value drag's first change, a lane toggle, a stepper tap) and the rest of that gesture writes into it.
                                                onEditFX: { newStep, mutate in
+                                                   applyLandedScene()
                                                    var f = euclideousFX
                                                    mutate(&f)
                                                    f = f.normalized()
@@ -599,6 +601,7 @@ struct FourfoldRootView: View {
                                                // EMITTER RATCHET (RATCH tab ferry, 2026-10-28): one document write + one republish per edit, like the FX tab's — `newStep` takes a `coalesceKey: nil` undo checkpoint (a toggle tap, a double-tap
                                                // reset, a VoiceOver swipe, the first change of a value drag) and the rest of a drag writes into it. An edit that changes nothing records nothing.
                                                onEditEmitterRatchet: { newStep, mutate in
+                                                   applyLandedScene()
                                                    var r = emitterRatchets
                                                    mutate(&r)
                                                    if newStep { m.checkpoint.newBurst() }
@@ -610,6 +613,7 @@ struct FourfoldRootView: View {
                                                },
                                                onEmitterRatchetDragEnd: { euclideousUndo.dropLastStepIfUnchanged(current: euclideousSnapshot()) },   // UNDO-6: a drag that wandered off and came back is not a step
                                                onEditEmitterCC: { newStep, mutate in   // CC tab (Nov 2026): one write + one republish, exactly like the emitter ratchets
+                                                   applyLandedScene()
                                                    var r = emitterCCs
                                                    mutate(&r)
                                                    if newStep { m.checkpoint.newBurst() }
@@ -620,6 +624,7 @@ struct FourfoldRootView: View {
                                                    publish()
                                                },
                                                onEditOutputMute: { newStep, mutate in   // MUTE TAB (2026-11-02): one write + one republish, like the emitter ratchets; a cell stroke coalesces into one step via the checkpoint burst
+                                                   applyLandedScene()
                                                    var o = euclideousOutputMutes
                                                    mutate(&o)
                                                    if newStep { m.checkpoint.newBurst() }
@@ -630,6 +635,7 @@ struct FourfoldRootView: View {
                                                    publish()
                                                },
                                                onEditGridChance: { newStep, mutate in   // GRID CHANCE (2026-11-22): one write + one republish; a slider drag coalesces into one step via the checkpoint burst (§1.4: a CLR / a toggle-less change is one step)
+                                                   applyLandedScene()
                                                    var g = euclideousGridChance
                                                    mutate(&g)
                                                    if newStep { m.checkpoint.newBurst() }
@@ -640,6 +646,7 @@ struct FourfoldRootView: View {
                                                    publish()
                                                },
                                                onEditRiffsSeq: { mutate in
+                                                   applyLandedScene()
                                                    var s = euclideousRiffsSeq
                                                    mutate(&s)
                                                    guard s != euclideousRiffsSeq else { return }
@@ -723,6 +730,7 @@ struct FourfoldRootView: View {
                                                    publish()
                                                },
                                                onSetDrumPadLock: { on in
+                                                   applyLandedLockSnaps()
                                                    guard on != euclideousDrumPadLock else { return }
                                                    euclideousDrumPadLock = on
                                                    if on { euclideousDrumPadLatch = false }   // §5.2 LOCK on ⇒ LATCH off
@@ -987,6 +995,7 @@ struct FourfoldRootView: View {
         euclideousOutputMutes = au.uiEuclideousOutputMutes()   // MUTE TAB (2026-11-02)
         euclideousGridChance = au.uiEuclideousGridChance()     // GRID CHANCE (2026-11-22)
         euclideousRiffsSeq = au.uiEuclideousRiffsSeq()
+        m.documentSeen = au.documentsReplaced
         meters.out.tookUp(document: au.documentsReplaced)      // OUT GRID: a session the host loaded while the page was away is another document too
     }
 
@@ -1054,7 +1063,7 @@ struct FourfoldRootView: View {
                                 gridChance: euclideousGridChance,   // GRID CHANCE (2026-11-22): the two grids' chance is undoable
                                 gateGrid: gateGrid, minNoteMs: minNoteMs,   // GATE TAB §1.6
                                 velocityGrid: velocityGrid,   // VELOCITY GRID §1.6: the session velocity grid is undoable
-                                allChain: euclideousAllChain)   // RESETS V3 (2026-11-24): the document-level ALL reset chain is undoable. DRUM GRID AMD 2 §1.7: no drum-pad field is undoable — the per-lane axis/chance ride `lines`.
+                                allChain: euclideousAllChain, outTaps: meters.out.taps)   // OUT GRID: what its mute taps remember · RESETS V3 (2026-11-24): the document-level ALL reset chain is undoable. DRUM GRID AMD 2 §1.7: no drum-pad field is undoable — the per-lane axis/chance ride `lines`.
     }
     /// Called BEFORE a mutation, with the PRE-mutation live state (`UndoStack.record`'s own documented
     /// contract) — every undoable Euclideous edit funnel (onEdit/onEditRiff/onEditChords/onSetResetSpanBars/
@@ -1126,6 +1135,7 @@ struct FourfoldRootView: View {
         emitterRatchets = s.emitterRatchets
         emitterCCs = s.emitterCCs
         euclideousOutputMutes = s.outputMutes
+        meters.out.taps = s.outTaps           // OUT GRID: a mute this puts back still knows what it covers
         euclideousGridChance = s.gridChance   // GRID CHANCE (2026-11-22): restore the two grids' chance
         euclideousAllChain = s.allChain   // RESETS V3 (2026-11-24): restore the document-level ALL reset chain
         velocityGrid = s.velocityGrid   // VELOCITY GRID §1.6
@@ -1199,6 +1209,16 @@ struct FourfoldRootView: View {
         var held: UInt8 = 0
         for i in 0..<4 where euclideousLockTouches[i] > 0 { held |= 1 << UInt8(i) }
         au?.setEuclideousLockLive(held: held, revs: euclideousLockRevs)
+    }
+    /// The page is on screen, for the first time or again.
+    private func pageIsBack() {
+        uiAppeared = true
+        let seen = m.documentSeen, shown = euclideousSnapshot()
+        refreshFromDocument()
+        // UNDO-3, review 2026-12-24: the host has put another document in while the page was away. As when that happens behind an open page (`slowPoll`), the history was the other one's: ↶ would have brought its lanes into this one.
+        if let seen, seen != m.documentSeen, shown != euclideousSnapshot() { historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed() }
+        refreshTiming()
+        publish()   // the first sound does not wait for the 4 Hz resync to notice a difference
     }
     /// The page has gone, and every finger with it: nothing goes on sounding as if it were still held. `removed`: SwiftUI took the page away. A host may only HIDE it when its window closes; no disappearance is reported then, and perhaps no lift
     /// either (Paul 2026-12-23: a STACK cell held at such a moment stayed the lane's only note).
@@ -1721,8 +1741,8 @@ struct FourfoldRootView: View {
     /// OUT GRID: the notes this poll drained, for the OUT tab. A melodic label is named as the STACK grid names it, from the lane's own pool.
     private func pollOut(_ struck: [NoteRollRecord]) {
         let pools = euclideousLanePools, source = euclideousNoteSource, root = euclideousKeyRoot, type = euclideousKeyType, lines = euclideousLines
-        let feed = OutGridFeed(beat: meters.beatAnchor, at: meters.beatAnchorAt.timeIntervalSinceReferenceDate, tempo: meters.tempo, beatsPerBar: meters.beatsPerBar, swing: Double(swing), stepBeats: stepBeats,
-                               drum: lines.prefix(4).map { $0.laneModeResolved == .drum }, mutes: euclideousOutputMutes,
+        let feed = OutGridFeed(beat: meters.beatAnchor, at: meters.beatAnchorAt.timeIntervalSinceReferenceDate, tempo: meters.tempo,
+                               drum: lines.prefix(4).map { $0.laneModeResolved == .drum }, mutes: euclideousOutputMutes, masters: OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster),
                                name: { euclideousDisplayNoteName($1, source: source, pool: $0 < pools.count ? pools[$0].notes : [], keyRoot: root, keyType: type) },
                                kitRank: { outKitRank(euclideousDrumEffectiveKit(lines, lane: $0), pitch: $1) })
         meters.out.poll(struck, feed: feed, now: Date().timeIntervalSinceReferenceDate, playing: d.effectivePlaying, lines: lines)
@@ -1778,6 +1798,7 @@ struct FourfoldRootView: View {
         let ecc = au.uiEmitterCCs(); if ecc != emitterCCs { emitterCCs = ecc; euclideousResynced = true }   // CC tab (Nov 2026)
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
+        m.documentSeen = au.documentsReplaced
         meters.out.tookUp(document: au.documentsReplaced)   // OUT GRID: another document blanks its labels; a host parameter, which also lands here, doesn't
         if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics().withPageTempo()   // the engine reports no tempo until it has run
@@ -1869,6 +1890,7 @@ final class FourfoldModel: ObservableObject {
     var sceneTouches = 0, sceneScrubs = 0, sceneAuditions = 0, sceneDrumHolds: [Int: Bool] = [:]
     var checkpoint = EuclideousCheckpoint()
     @Published var historyEpoch = 0
+    var documentSeen: Int? = nil   // `documentsReplaced` as the page last took a document up (nil: it never has)
     @Published var loadEpoch = 0   // FILL TWO §1.8: moves only when the document is REPLACED (a preset, a session, a host restore) — the page's per-lane view state that reads "1 after a load" keys on it
     var probeResyncs = 0   // UNDO AUDIT: counted by the 4 Hz poll, read by `FourfoldUndoProbe`; not published
     @Published var d: KernelDiag = KernelDiag()      // polled for playing / tempo / pass

@@ -1504,6 +1504,9 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - With VoiceOver on, an output with painted cells offers "Clear painted mutes" in the rotor's actions (load FILL BREAK STUTTER: output B), and one without them doesn't.
 - In AUM, automate a parameter (Lane 1 Riff Velocity, say) with the OUT tab open: the labels stay while it moves.
 
+- In a new session with long gates (REL 200%), playing: a bar, and its gate line, goes out with its note, also where the same pitch comes straight back.
+- Playing, with scenes that differ in their mutes: tap an output in OUT just as another scene lands. Only that output changes; the new scene's other mutes stay.
+
 ### PAGE HEIGHT (2026-12-24; on main)
 - In AUM: rename or search for a session with the on-screen keyboard, load it, open Fourfold. The page fills the view. Repeat ten times.
 - Open Fourfold in a small AUM window, go full screen and back, and rotate with the plug-in closed and open: the page fills the view each time.

@@ -95,6 +95,43 @@ final class FourfoldOutGridUITests: XCTestCase {
         }
     }
 
+    /// Muted, un-muted and undone, a lane whose stack was off is muted again, and the next tap still brings back the riff alone. However often.
+    func testUndoneToAMuteATapStillPutsBackWhatWasPlaying() {
+        let app = open()
+        func plays() -> [String] { ["Play riff, lane 1", "Play stack, lane 1"].map { named(app, $0).value } }
+        func press(_ label: String) { tap(app, named(app, label)) }
+        press("Play stack, lane 1"); press("Play stack, lane 1")                                                  // the stack has a lit note, and is off
+        if plays()[0] == "off" { press("Play riff, lane 1") }
+        XCTAssertEqual(plays(), ["on", "off"]); let h = out(app, "out.lane.1")
+        tap(app, h); XCTAssertEqual(plays(), ["off", "off"])
+        for _ in 0..<2 {
+            tap(app, h); XCTAssertEqual(plays(), ["on", "off"], "exactly what was playing"); press("Undo"); XCTAssertEqual(plays(), ["off", "off"], "muted again")
+        }
+        press("Redo"); XCTAssertEqual(plays(), ["on", "off"]); press("Undo"); tap(app, h); XCTAssertEqual(plays(), ["on", "off"])
+    }
+    /// The host mutes output A while a finger that is about to is down on it. The tile has shown it muted since the finger landed, and the lift leaves it so.
+    func testALiftLeavesWhatTheTileHasShownThoughTheHostWasFirst() {
+        let app = open(), a = out(app, "out.output.1"); XCTAssertEqual(a.value, "not muted")
+        probe("hostMuteSoon"); at(app, a).press(forDuration: 2); Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(out(app, "out.output.1").value, "muted")
+        tap(app, a); XCTAssertEqual(out(app, "out.output.1").value, "not muted", "the next tap is a tap")
+    }
+
+    /// A scene lands and the page has not followed it yet: its timers are stopped here; in life that is a thirtieth of a second. A tap on an output mutes that one in the scene that is playing now, and brings nothing of the scene before back.
+    func testATapRightAfterASceneLandsLeavesItsOtherMutesAlone() {
+        let app = open()
+        func mutes() -> [String] { (1...4).map { out(app, "out.output.\($0)").value } }
+        func capture(_ n: Int) { tap(app, out(app, "emitterTab.scenes")); at(app, out(app, "scenes.slot.\(n)")).press(forDuration: 0.9); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(out(app, "scenes.slot.\(n)").value, "playing") }
+        tap(app, out(app, "out.output.2")); tap(app, out(app, "out.output.3")); capture(1)                        // scene 1 has B and C muted
+        tap(app, named(app, "OUT")); tap(app, out(app, "out.output.2")); tap(app, out(app, "out.output.3")); capture(2)      // scene 2, playing, nothing
+        tap(app, named(app, "Play")); Thread.sleep(forTimeInterval: 1); probe("hostStopPage"); Thread.sleep(forTimeInterval: 0.3)      // first the page's timers, then the scene, or a slow machine is past the bar line
+        tap(app, out(app, "scenes.slot.1")); Thread.sleep(forTimeInterval: 4)                                                        // the bar line passes
+        tap(app, named(app, "OUT")); XCTAssertEqual(mutes(), ["not muted", "not muted", "not muted", "not muted"], "the page still shows scene 2")
+        tap(app, out(app, "out.output.1")); probe("hostRunPage"); Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(mutes(), ["muted", "muted", "muted", "not muted"], "scene 1's B and C, and the tap's A")
+        tap(app, named(app, "Undo")); XCTAssertEqual(mutes(), ["not muted", "muted", "muted", "not muted"], "one step back: the tap alone")
+    }
+
     /// §4.4 / §9.9 — holding does nothing extra: one tap, on release inside. A finger that slides off does nothing at all.
     func testALongPressIsOneTapAndASlideOffIsNone() {
         let app = open()
@@ -129,7 +166,9 @@ final class FourfoldOutGridUITests: XCTestCase {
         XCTAssertEqual(plays(), ["off", "off"]); probe("keepState"); Thread.sleep(forTimeInterval: 0.5)            // the other session: lane 1 saved with both parts off
         press("Play riff, lane 1"); XCTAssertEqual(plays(), ["on", "off"])
         tap(app, out(app, "out.lane.1")); XCTAssertEqual(plays(), ["off", "off"], "muted here, the riff alone remembered")
-        probe("swapHidden"); Thread.sleep(forTimeInterval: 2)
+        tap(app, out(app, "out.output.4")); XCTAssertEqual(out(app, "out.output.4").value, "muted", "the two sessions differ (given the very one it shows, the page keeps its history)")
+        XCTAssertGreaterThan(undo(app), 0); probe("swapHidden"); Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(out(app, "out.output.4").value, "not muted", "the other session is here"); XCTAssertEqual(undo(app), 0, "and there is nothing of the one before to undo")
         XCTAssertEqual(out(app, "out.lane.1").value, "muted"); tap(app, out(app, "out.lane.1"))
         XCTAssertEqual(plays(), ["on", "on"], "nothing is remembered of the session before")
     }
@@ -192,7 +231,8 @@ final class FourfoldOutGridUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         let app = XCUIApplication(); app.launchArguments = ["--fresh", "-fourfold.compactMode", "always"]; app.launch()
         tap(app, named(app, "OUT")); _ = out(app, "out.part.8.4")
-        XCTAssertEqual(look(app).filter { ["MUTE", "SEQ", "SCENES", "DRUM"].contains($0.label) && $0.frame.minY > 100 }.map { $0.label }, [])
+        let row = named(app, "OUT").frame      // the one strip its tab is in (the header's mode switch says DRUM too)
+        XCTAssertEqual(look(app).filter { ["MUTE", "SEQ", "SCENES", "DRUM"].contains($0.label) && abs($0.frame.midY - row.midY) < row.height }.map { $0.label }, [])
         shot("compact-out"); app.terminate()
     }
 

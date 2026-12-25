@@ -325,8 +325,8 @@ struct EuclideousRestartRecord: Equatable {
 struct EuclideousLaneSchedule: Equatable {
     let data: EuclideousLaneScheduleData
     static func == (a: EuclideousLaneSchedule, b: EuclideousLaneSchedule) -> Bool { a.data === b.data }
-    /// BUG HUNT 2026-12-12: which schedule object this is, as a plain value (a memo keys on it together with the owning box's serial — it holds no reference).
-    var identity: ObjectIdentifier { ObjectIdentifier(data) }
+    /// Which schedule this is, as a plain value from 1 up: no two ever have the same (an address could come back), so a memo may key on it alone and holds no reference.
+    var number: Int { data.id }
 
     var rhythmRestarts: Bool { data.rhythmRestarts }
     var melodyRestarts: Bool { data.melodyRestarts }

@@ -10482,17 +10482,17 @@ struct EuclideousNotesColumns {
         if source >= 0 { return euclideousRiffSourceColumn(clocks: clocks, lane: source, beat: Double(tick) * w.sub) ?? 0 }      // the lending lane has not hit yet: the Router reads column 1 then
         return euclideousRiffColumn(ordinal: ordinal + shift, every: w.every, direction: w.riffDir, length: w.length, stride: w.stride, shift: w.rotate, seed: w.seed, columns: w.columns)
     }
-    /// For a checkpoint: what the columns depend on beyond the snapshot box and the lane's own walk (a LOCK can change a lending lane without a new box).
+    /// For a checkpoint: everything the columns depend on beyond the lane's own walk — of a lending lane, all that `euclideousRiffSourceColumn` reads. Nothing else is compared, so a new field it reads belongs here too.
     var key: Int {
         if isOwnWalk { return 0 }
         var h = Hasher(); h.combine(shift); h.combine(loopLow); h.combine(loopHigh); h.combine(loopStart)
         var lane = source, depth = 0
         while depth < 3, lane >= 0, lane < clocks.count {
-            let c = clocks[lane]
+            let c = clocks[lane], r = c.chains
             var bits: UInt32 = 0; for i in 0..<min(32, c.buf.count) where c.buf[i] { bits |= UInt32(1) << UInt32(i) }
             h.combine(lane); h.combine(c.valid); h.combine(bits); h.combine(c.n); h.combine(c.cycleLen); h.combine(unsafeBitCast(c.dir, to: UInt8.self)); h.combine(c.sub); h.combine(c.legacySpanBeats)
-            h.combine(c.chains.rhythm.packed); h.combine(c.chains.melody.packed); h.combine(c.chains.startTick); h.combine(c.chains.schedule?.identity)
-            h.combine(unsafeBitCast(c.riffDir, to: UInt8.self)); h.combine(c.riffLength); h.combine(c.riffStride); h.combine(c.riffRotate); h.combine(c.riffEvery); h.combine(c.riffColumns)
+            h.combine(r.rhythm.packed); h.combine(r.melody.packed); h.combine(r.barBeats); h.combine(r.lapBeats); h.combine(r.startBeat); h.combine(r.startTick); h.combine(r.schedule?.number ?? 0)
+            h.combine(unsafeBitCast(c.riffDir, to: UInt8.self)); h.combine(c.riffLength); h.combine(c.riffStride); h.combine(c.riffRotate); h.combine(c.riffEvery); h.combine(c.riffColumns); h.combine(c.riffSeed)
             lane = c.riffSource; depth += 1
         }
         return h.finalize()
@@ -10507,13 +10507,25 @@ struct EuclideousNotesColumns {
     return rule.takesHit(w, column: columns.column(w, tick: tick, ordinal: o), ordinal: o)
 }
 
-/// §2.3 FIRST — was an earlier step of this step's pass chosen already? A pass starts where the pattern does (`raw` 0): each time round, and at every RESET of the rhythm.
+/// §2.3 FIRST — which pass of the pattern a step is in, told by where the pass began: the RESET it counts from and the step. A pass starts where the pattern does (`raw` 0): each time round, and at every RESET of the rhythm.
+/// Both are needed (review 2026-12-24). A RESET that falls between two steps (a dotted rate against the bar) counts from the step before it, and the pattern may just have come round on that very step: then two passes begin on it, and
+/// by the step alone the new one counted as used, so the stack left out its first note after the bar line.
+struct EuclideousPassStart: Equatable {
+    var reset = Int64.min, step = Int64.min      // as it stands: no pass
+    init() {}
+    /// `localT`: the steps since the RESET · `raw`: since the pattern last came round.
+    @inline(__always) init(tick: Int64, localT: Int64, raw: Int) { reset = tick - localT; step = tick - Int64(raw) }
+}
+/// Was an earlier step of this step's pass chosen already?
 /// BUGFIX Paul 2026-12-23: passes used to be told apart by `cy`, their number since the last RESET. Where the rhythm restarts every pass they are all number 0, so each looked like the one before it and FIRST silenced the stack.
 func euclideousNotesPassIsUsed(buf: [Bool], w: EuclideousNotesWalk, tick: Int64, rule: EuclideousNotesRule, columns: EuclideousNotesColumns = EuclideousNotesColumns()) -> Bool {
-    func place(_ t: Int64) -> Int { euclideousLaneChainPhase(buf: buf, n: w.n, dir: w.dir, cycleLen: w.cycleLen, sub: w.sub, tick: t, chains: w.chains, legacySpanBeats: w.legacySpanBeats).raw }
-    let raw = place(tick)
-    // A RESET that falls between two steps (a dotted rate against the bar) counts from the step before it, which the old pass played: the new one has no step 0 of its own.
-    var s = raw > 0 && w.chains.hasRhythmRestarts && place(tick - Int64(raw)) != 0 ? 1 : 0
+    func pass(_ t: Int64) -> (start: EuclideousPassStart, raw: Int) {
+        let p = euclideousLaneChainPhase(buf: buf, n: w.n, dir: w.dir, cycleLen: w.cycleLen, sub: w.sub, tick: t, chains: w.chains, legacySpanBeats: w.legacySpanBeats)
+        return (EuclideousPassStart(tick: t, localT: p.localT, raw: p.raw), p.raw)
+    }
+    let here = pass(tick), raw = here.raw
+    // the step a RESET between two steps counts from was the old pass's: the new one has no step 0 of its own
+    var s = raw > 0 && w.chains.hasRhythmRestarts && pass(here.start.step).start != here.start ? 1 : 0
     while s < raw {
         if euclideousNotesChooses(isHit: buf[euclidReadIndex(s, n: w.n, dir: w.dir)], buf: buf, w: w, tick: tick - Int64(raw - s), rule: rule, columns: columns) { return true }
         s += 1
@@ -10547,20 +10559,40 @@ private struct EuclideousNotesRound {
     }
 }
 
-/// `euclideousNotesKeptOrdinal`'s checkpoint (BUG HUNT 2026-12-12): its walk as it stood just before step `at`, for exactly these inputs (compared field by field; the schedule by identity within its own snapshot
-/// box, so no reference is held). Fixed-size; caller-owned: one per lane on the render thread, a fresh one per call on a display (`boxSerial` 1).
-let euclideousKeptCheckpointEvery: Int64 = 32
+/// Where `euclideousNotesKeptOrdinal`'s walk has been: how it stood just before every 32nd step of its block of 1024, as far as it has come, for exactly these inputs (compared field by field; a schedule by its number, which is never
+/// used twice, so no reference is held). Fixed-size; caller-owned: one per lane on the render thread, a fresh one per call on a display.
+/// Review 2026-12-24: it used to be one checkpoint, and every new snapshot threw it away. Under a borrowed riff each step of ANY slider, and each time round a host loop, then counted up to 1024 steps again on the render thread.
 struct EuclideousKeptMemo {
     struct Key: Equatable {
-        var boxSerial: UInt64 = 0, bufBits: UInt64 = 0, bufCount = 0, n = 0, dir = EuclidDir.fwd, cycleLen = 0, sub = 0.0
-        var rhythm = EuclideousRestartChain.free, melody = EuclideousRestartChain.free, barBeats = 0.0, lapBeats = 0.0, startTick: Int64 = 0
-        var schedule: ObjectIdentifier? = nil, legacySpanBeats = 0.0, advanceStep = false, start: Int64 = 0
+        var bufBits: UInt64 = 0, bufCount = 0, n = 0, dir = EuclidDir.fwd, cycleLen = 0, sub = 0.0
+        var rhythm = EuclideousRestartChain.free, melody = EuclideousRestartChain.free, barBeats = 0.0, lapBeats = 0.0, startBeat = 0.0, startTick: Int64 = 0
+        var schedule = 0, legacySpanBeats = 0.0, advanceStep = false, start: Int64 = 0      // `start`: the block's first step
         var rule = EuclideousNotesRule(), columnsKey = 0
         var riffDir = RiffDir.forward, stride = 1, length = 8, rotate = 0, seed: UInt64 = 0, every = 1, columns = 8
     }
-    var valid = false
-    var key = Key()
-    var at: Int64 = 0, kept: Int64 = 0, usedPass = Int64.min      // the step the last used pass began on
+    static let every: Int64 = 32                                      // … and 32 of them are a block
+    private(set) var key: Key? = nil
+    private var last = -1                                             // marks 0 … last stand
+    private var kept = SIMD32<Int32>(repeating: 0)                    // the steps kept since the block began
+    private var usedReset = SIMD32<Int32>(repeating: 0), usedStep = SIMD32<Int32>(repeating: 0)      // the last used pass (FIRST), counted from the block's first step; .min = none
+    /// Begin a block's marks anew.
+    mutating func restart(_ k: Key) { key = k; last = -1 }
+    /// The mark nearest before `tick`.
+    func mark(before tick: Int64) -> (at: Int64, kept: Int64, used: EuclideousPassStart)? {
+        guard let start = key?.start, last >= 0, tick >= start else { return nil }
+        let i = min(last, Int((tick - start) / EuclideousKeptMemo.every))
+        var u = EuclideousPassStart()
+        if usedStep[i] != .min { u.reset = start + Int64(usedReset[i]); u.step = start + Int64(usedStep[i]) }
+        return (start + Int64(i) * EuclideousKeptMemo.every, Int64(kept[i]), u)
+    }
+    /// The walk stands before step `at`: note it, if this is a place for a mark.
+    @inline(__always) mutating func note(at: Int64, kept k: Int64, used u: EuclideousPassStart) {
+        guard let start = key?.start, (at - start) % EuclideousKeptMemo.every == 0 else { return }
+        let i = Int((at - start) / EuclideousKeptMemo.every)
+        guard i >= 0, i < 32 else { return }
+        kept[i] = Int32(truncatingIfNeeded: k); usedReset[i] = u.step == .min ? .min : Int32(clamping: u.reset - start); usedStep[i] = u.step == .min ? .min : Int32(clamping: u.step - start)
+        last = max(last, i)
+    }
 }
 
 /// §3 — the number a step has in the STACK's own sequence (what ORDER / VOICES / SPREAD / BASS / the roles / SHIFT advance on, and what GRID CHANCE rolls for): how many steps the stack has KEPT since the melody origin, this one
@@ -10574,7 +10606,7 @@ struct EuclideousKeptMemo {
 ///   · where the pattern has run unbroken since the melody origin: closed forms. Of the hits so far, the ones WHEN takes (`EuclideousNotesRound`), plus with GAP every step that was not a hit; under FIRST, the same over its passes.
 ///   · otherwise (across a RESET of the rhythm; a one-sided WHEN on a borrowed, looped or ADV STEP riff): a walk over the lane's steps, in blocks of 1024 from the melody origin (§3.2), resumed from `memo`. Bounded, allocation-free.
 func euclideousNotesKeptOrdinal(buf: [Bool], w: EuclideousNotesWalk, tick: Int64, advOrd: Int64, rule: EuclideousNotesRule, columns: EuclideousNotesColumns = EuclideousNotesColumns(),
-                                memo: inout EuclideousKeptMemo, boxSerial: UInt64 = 1) -> Int64 {
+                                memo: inout EuclideousKeptMemo) -> Int64 {
     if rule.isPlain { return advOrd }
     func phase(_ t: Int64) -> EuclideousLaneChainPhase {
         euclideousLaneChainPhase(buf: buf, n: w.n, dir: w.dir, cycleLen: w.cycleLen, sub: w.sub, tick: t, chains: w.chains, legacySpanBeats: w.legacySpanBeats)
@@ -10585,7 +10617,9 @@ func euclideousNotesKeptOrdinal(buf: [Bool], w: EuclideousNotesWalk, tick: Int64
     let origin = here.gridOn && w.chains.hasMelodyRestarts && phase(marked).originTickM != marked ? marked + 1 : marked
     let steps = tick - origin                                   // since the melody origin, this one left out
     guard steps >= 0 else { return max(0, advOrd) }
-    if here.localT == steps, let round = rule.takesEveryHit ? EuclideousNotesRound() : (columns.isOwnWalk && !w.advanceStep ? EuclideousNotesRound(w, rule) : nil) {      // unbroken, and what a hit met follows from its number
+    // unbroken: the pattern has run on from the origin's step. A RESET just after that step counts from it too, but the step was the old pattern's (review 2026-12-24)
+    let unbroken = here.localT == steps && (steps == 0 || !w.chains.hasRhythmRestarts || phase(origin).localT == 0)
+    if unbroken, let round = rule.takesEveryHit ? EuclideousNotesRound() : (columns.isOwnWalk && !w.advanceStep ? EuclideousNotesRound(w, rule) : nil) {      // unbroken, and what a hit met follows from its number
         let cl = Int64(max(1, w.cycleLen))
         var perPass: Int64 = 0
         for s in 0..<Int(cl) where buf[euclidReadIndex(s, n: w.n, dir: w.dir)] { perPass += 1 }
@@ -10603,19 +10637,22 @@ func euclideousNotesKeptOrdinal(buf: [Bool], w: EuclideousNotesWalk, tick: Int64
         return max(0, pass / again * kept(again) + kept(pass % again) + (keeps(pass, hits: hits - pass * perPass, steps: steps % cl + 1) ? 1 : 0) - 1)
     }
     let start = origin + steps / euclideousNotesBlock * euclideousNotesBlock
-    var at = start, kept: Int64 = 0, usedPass = Int64.min
+    var at = start, kept: Int64 = 0, used = EuclideousPassStart()
     var bits: UInt64 = 0; for j in 0..<min(64, buf.count) where buf[j] { bits |= UInt64(1) << UInt64(j) }
-    let key = EuclideousKeptMemo.Key(boxSerial: boxSerial, bufBits: bits, bufCount: buf.count, n: w.n, dir: w.dir, cycleLen: w.cycleLen, sub: w.sub,
-                                     rhythm: w.chains.rhythm, melody: w.chains.melody, barBeats: w.chains.barBeats, lapBeats: w.chains.lapBeats, startTick: w.chains.startTick,
-                                     schedule: w.chains.schedule?.identity, legacySpanBeats: w.legacySpanBeats, advanceStep: w.advanceStep, start: start, rule: rule, columnsKey: columns.key,
+    let key = EuclideousKeptMemo.Key(bufBits: bits, bufCount: buf.count, n: w.n, dir: w.dir, cycleLen: w.cycleLen, sub: w.sub,
+                                     rhythm: w.chains.rhythm, melody: w.chains.melody, barBeats: w.chains.barBeats, lapBeats: w.chains.lapBeats, startBeat: w.chains.startBeat, startTick: w.chains.startTick,
+                                     schedule: w.chains.schedule?.number ?? 0, legacySpanBeats: w.legacySpanBeats, advanceStep: w.advanceStep, start: start, rule: rule, columnsKey: columns.key,
                                      riffDir: w.riffDir, stride: w.stride, length: w.length, rotate: w.rotate, seed: w.seed, every: w.every, columns: w.columns)
-    let remembers = boxSerial != 0 && buf.count <= 64
-    if remembers, memo.valid, memo.at <= tick, memo.key == key { at = memo.at; kept = memo.kept; usedPass = memo.usedPass }
-    else if rule.firstOn, euclideousNotesPassIsUsed(buf: buf, w: w, tick: start, rule: rule, columns: columns) { usedPass = start - Int64(phase(start).raw) }      // the block may open inside a pass
+    let remembers = buf.count <= 64
+    if remembers, memo.key == key, let m = memo.mark(before: tick) { at = m.at; kept = m.kept; used = m.used }
+    else {
+        if remembers { memo.restart(key) }
+        if rule.firstOn, euclideousNotesPassIsUsed(buf: buf, w: w, tick: start, rule: rule, columns: columns) { let s = phase(start); used = EuclideousPassStart(tick: start, localT: s.localT, raw: s.raw) }      // the block may open inside a pass
+    }
     while at <= tick {
-        if remembers, (at - start) % euclideousKeptCheckpointEvery == 0 { memo = EuclideousKeptMemo(valid: true, key: key, at: at, kept: kept, usedPass: usedPass) }
-        let s = phase(at), pass = at - Int64(s.raw)
-        if !(rule.firstOn && usedPass == pass), euclideousNotesChooses(isHit: s.rawIsHit, buf: buf, w: w, tick: at, rule: rule, columns: columns) { kept += 1; usedPass = pass }
+        if remembers { memo.note(at: at, kept: kept, used: used) }
+        let s = phase(at), pass = EuclideousPassStart(tick: at, localT: s.localT, raw: s.raw)
+        if !(rule.firstOn && used == pass), euclideousNotesChooses(isHit: s.rawIsHit, buf: buf, w: w, tick: at, rule: rule, columns: columns) { kept += 1; used = pass }
         at += 1
     }
     return max(0, kept - 1)
@@ -16211,7 +16248,8 @@ func euclideousPartGap(_ start: EuclideousDueScan, walk w: EuclideousNotesWalk, 
     }
     let needsWalk = rule.tie || rule.part == .stack && (rule.when != 0b11 || rule.firstOn)
     let origin0 = rule.tie || rule.holdHits > 0 || rule.holdSteps > 0 ? melodyOrigin(tick0, hitBeat) : 0
-    var pass = rule.firstOn ? tick0 - Int64(info(tick0, hitBeat, hits0).raw) : 0, passUsed = true      // FIRST: this note used up its own pass — known by the step it began on (`euclideousNotesPassIsUsed`)
+    func passOf(_ t: Int64, _ i: EuclideousLaneTickInfo) -> EuclideousPassStart { EuclideousPassStart(tick: t, localT: i.localT, raw: i.raw) }
+    var pass = rule.firstOn ? passOf(tick0, info(tick0, hitBeat, hits0)) : EuclideousPassStart(), passUsed = true      // FIRST: this note used up its own pass
     var from = onset, tying = rule.tie, hold = rule.holdHits, holdSteps = rule.holdSteps, i = 0
     while i < limit {
         i += 1
@@ -16239,7 +16277,7 @@ func euclideousPartGap(_ start: EuclideousDueScan, walk w: EuclideousNotesWalk, 
         case .riff: due = st.isHit && !(tying && rest && !restarted)
         case .stack:
             let chosen = euclideousNotesStepChosen(kind: euclideousNotesStepKind(rawIsHitPostFill: st.isHit, isRestColumn: rest), when: rule.when, gapOn: rule.gapOn)
-            if rule.firstOn, let tk, st.tick - Int64(tk.raw) != pass { pass = st.tick - Int64(tk.raw); passUsed = false }
+            if rule.firstOn, let tk, passOf(st.tick, tk) != pass { pass = passOf(st.tick, tk); passUsed = false }
             due = chosen && !(rule.firstOn && passUsed)
             if chosen { passUsed = true }
         case .drum, .kit:

@@ -21,11 +21,12 @@ final class OutGridAsSavedTests: XCTestCase {
     // MARK: rendering
 
     /// The snapshot as the audio unit publishes it (`FourfoldAudioUnit.chainInput`): the whole chain, both solo masks included.
-    static func box(_ s: PluginState) -> SnapshotBox {
+    static func box(_ s: PluginState, swing: Int? = nil) -> SnapshotBox {
         var st = s
         if !st.machines.contains(where: { $0.machineID == FourfoldCompose.machineID }) { st.machines.append(Machine(machineID: FourfoldCompose.machineID, type: .euclid)) }
         st.scenes = [FourfoldCompose.scene(FourfoldCompose.Input(lines: st.euclideousLinesResolved, riff: st.euclideousRiffResolved, riffs: st.riffsResolved, activeRiff: st.activeRiffResolved,
                                                                  soloMask: st.euclideousSoloMaskResolved, locks: st.euclideousLocksResolved, lockRevs: 0, partSoloMask: st.euclideousPartSoloMaskResolved))]
+        if let swing { st.scenes[0].swing = swing }
         return SnapshotBuilder.build(from: st)
     }
     /// Plays each document to its `until` beat, then stops, with eight notes held.

@@ -32,9 +32,12 @@ struct OutGridState: Equatable {
     var mutes = EuclideousOutputMutes()
     var ranks = [UInt8](repeating: 0, count: 8)                      // per part: the ranks in play, bit 0 = rank 1; 0 for the main drum, which has none
     func used(output o: Int) -> Bool { routed.contains { $0 & (UInt8(1) << UInt8(o)) != 0 } }
-    /// §5.2 — the output has cells painted on the old MUTE tab. All sixteen of them is the output's mute, which its token shows.
-    func painted(output o: Int) -> Bool { mutes[o].hasMute && !mutes[o].isFullyMuted }
+    func painted(output o: Int) -> Bool { outIsPainted(mutes[o]) }
 }
+/// §5.2 — the output has cells painted on the old MUTE tab. All sixteen of them is the output's mute, which its token shows.
+func outIsPainted(_ m: EuclideousOutputMute) -> Bool { m.hasMute && !m.isFullyMuted }
+/// Is a lane's part sent to an output.
+func outIsRouted(_ l: EuclidLine, part p: Int, output o: Int) -> Bool { (p % 2 == 1 ? l.notesOutMaskResolved(lane: p / 2) : l.riffOutMaskResolved(lane: p / 2)) & (UInt8(1) << UInt8(o)) != 0 }
 
 /// Does a part play: its PLAY, its master and its lane are on.
 func outPartPlays(_ l: EuclidLine, second: Bool, masters: OutGridMasters) -> Bool { l.enabledResolved && laneSounds(euclideousPartPlayIsOn(l, second: second), masters.on(l, second: second)) }
@@ -72,12 +75,14 @@ func outRiffRanks(columns: Set<Int>, invert: Bool, transpose: Int, written: (_ c
 // MARK: - the taps
 
 /// §4.3 — a tap on a lane's header. Returns the flags to remember. A lane that MIX's PLAY tile has stopped only starts when its parts are on; the kit's own switch, the lit notes and the masters are never touched.
+/// When what the lane was playing can't play any more (its kit alone, and the session is MELODIC now; its stack alone, and no note is lit), both parts go on: a tap on a muted lane always starts it.
 func outHeaderTap(_ l: inout EuclidLine, remembered: LanePlayFlags?) -> LanePlayFlags? {
     let partsOn = euclideousPartPlayIsOn(l, second: false) || euclideousPartPlayIsOn(l, second: true)
     if partsOn, !l.enabledResolved { l.enabled = true; return remembered }
     let tap = partsOn ? laneMuteTap(LanePlayFlags(first: l.riffOn, second: l.notesOn), remembered: nil) : laneMuteTap(.bothOff, remembered: remembered)
     l.riffOn = tap.flags.first; l.notesOn = tap.flags.second
     if !partsOn, !l.enabledResolved { l.enabled = true }
+    if !partsOn, outLaneIsMuted(l) { l.riffOn = true; l.notesOn = true }
     return tap.remembered
 }
 
@@ -92,6 +97,13 @@ func outTileTap(_ m: inout EuclideousOutputMute, remembered: UInt16?) -> UInt16?
 /// §5.3 — a tap on the strip: every cell sounds again. The cells' unit stays as it was stored.
 func outClearCells(_ m: inout EuclideousOutputMute) { m.cells16 = 0xFFFF }
 
+/// What the mute taps remember: per lane the PLAY flags, and per output the painted cells, that a tap turned off. View state, never saved. Every undo step carries it (`EuclideousUndoSnapshot.outTaps`), so a mute that Undo or Redo brings
+/// back still knows what it covers. Two steps never differ by it, and `==` says so: compare the arrays.
+struct OutGridTaps: Equatable {
+    var lanes = [LanePlayFlags?](repeating: nil, count: 4), cells = [UInt16?](repeating: nil, count: 4)
+    static func == (a: Self, b: Self) -> Bool { true }
+}
+
 // MARK: - a finger down
 
 /// What a finger can be on.
@@ -100,6 +112,12 @@ enum OutGridTarget: Hashable { case button(part: Int, output: Int), tile(Int), c
 /// What the tap under a finger will leave behind. The grid shows it from the moment the finger lands (Paul 2026-12-24: a cell must answer at once) and the lift writes it.
 enum OutGridWant: Equatable { case route(part: Int, output: Int, on: Bool), mute(output: Int, EuclideousOutputMute), lane(Int, muted: Bool, plays: [Bool]) }
 
+extension OutGridWant {
+    /// On, for a button; muted, for an output or a lane.
+    var on: Bool {
+        switch self { case let .route(_, _, on): return on; case let .mute(_, m): return m.isFullyMuted; case let .lane(_, muted, _): return muted }
+    }
+}
 extension OutGridState {
     /// The grid as those taps will leave it. They are values, not toggles: once the document has them, showing them again changes nothing, so nothing flickers as a finger lifts.
     func showing<S: Sequence>(_ wants: S) -> OutGridState where S.Element == OutGridWant {
@@ -156,15 +174,13 @@ struct OutGridLabel: Equatable {
 
 /// What the records are read against: the display clock (`beat` was at `at`), the document, and how a note is named.
 struct OutGridFeed {
-    var beat = 0.0, at = 0.0, tempo = 120.0, beatsPerBar = 4.0
-    var swing = 50.0, stepBeats = 0.25
+    var beat = 0.0, at = 0.0, tempo = 120.0
     var drum = [Bool](repeating: false, count: 4)
     var mutes = EuclideousOutputMutes()
+    var masters = OutGridMasters()
     var name: (_ lane: Int, _ pitch: UInt8) -> String = { _, _ in "" }
     var kitRank: (_ lane: Int, _ pitch: UInt8) -> UInt8 = { _, _ in 0 }
     var secondsPerBeat: Double { 60 / max(1, tempo) }
-    /// A host beat as the engine's musical (un-swung) one, which the mute cells are counted in.
-    func musical(_ beat: Double) -> Double { let a = min(75, max(50, swing)) / 50; return a == 1 ? beat : musicalOf(beat, stepBeats: max(0.03125, stepBeats), a: a) }
 }
 
 /// The rank of a drum FILL's kit note, which its record doesn't name: the lowest that holds the drum (a fill's four drums are the kit's, unless they were picked by hand; LAND's is its own). 0 = it isn't in the kit.
@@ -186,27 +202,20 @@ struct OutGridModel: Equatable {
             var on = feed.at + (r.onBeat - feed.beat) * spb
             if on > now + 0.25 || on < now - max(0.5, gap + 0.25) { on = away ? now - min(gap, 10) : now }
             let off = r.isHeld || !r.length.isFinite ? .infinity : on + Double(r.length) * spb
-            let rank = !feed.drum[lane] ? r.rank : !second ? 0 : r.kitRank > 0 ? r.kitRank : feed.kitRank(lane, r.pitch)      // §2.9; a drum FILL's note names no rank
+            // §2.9; a FILL playing a CHORD names ranks above the pool's eight, which show on the top one, and a drum FILL's note names none
+            let rank = !feed.drum[lane] ? min(8, r.rank) : !second ? 0 : r.kitRank > 0 ? r.kitRank : feed.kitRank(lane, r.pitch)
             for o in 0..<4 where (r.outs | r.mutedOuts) & (UInt8(1) << UInt8(o)) != 0 {
                 let sent = r.outs & (UInt8(1) << UInt8(o)) != 0, k = Self.button(part: part, output: o)
                 for i in notes[k].indices where notes[k][i].silenced && notes[k][i].off == .infinity && notes[k][i].onBeat != r.onBeat { notes[k][i].off = max(notes[k][i].on, on) }   // a held note nobody sent has no END: the part's next note ends it
-                var n = OutGridNote(on: on, off: off, seen: away ? on : now, onBeat: r.onBeat, pitch: r.pitch, velocity: r.velocity, rank: rank, silenced: !sent)
-                if sent, let c = cut(r, output: o, feed: feed) { n.off = min(n.off, on + max(0, c - r.onBeat) * spb) }
-                notes[k].append(n)
+                notes[k].append(OutGridNote(on: on, off: off, seen: away ? on : now, onBeat: r.onBeat, pitch: r.pitch, velocity: r.velocity, rank: rank, silenced: !sent))
                 if notes[k].count > Self.perButton { notes[k].removeFirst(notes[k].count - Self.perButton) }
                 guard sent else { continue }
                 if let l = labels[k], abs(l.onBeat - r.onBeat) < 1e-6, abs(l.on - on) < 0.25, l.pitch > r.pitch { continue }   // a chord: its highest note
-                labels[k] = OutGridLabel(name: feed.name(lane, r.pitch), pitch: r.pitch, on: on, off: n.off, onBeat: r.onBeat)
+                labels[k] = OutGridLabel(name: feed.name(lane, r.pitch), pitch: r.pitch, on: on, off: off, onBeat: r.onBeat)
             }
         }
     }
-    /// The host beat at which a painted cell cuts this note on output `o` — the engine's own search (`Router.emitOneOutput`), which the record's planned length doesn't know about.
-    private func cut(_ r: NoteRollRecord, output o: Int, feed: OutGridFeed) -> Double? {
-        let m = feed.mutes[o]
-        guard m.hasMute else { return nil }
-        let unit = euclideousMuteUnitBeats(m.muteUnit, beatsPerBar: feed.beatsPerBar), from = feed.musical(r.onBeat) + 1e-4
-        return euclideousLaneMuteStart(fromBeat: from, toBeat: from + (r.length.isFinite ? Double(r.length) : 16 * unit), cells16: m.cells16, unitBeats: unit)
-    }
+    /// A note has ended before its record's plan, at the output the END names: something cut it, its pitch came back, or a painted cell began. Always the engine's word: nothing here works out where a cell cuts a note (review 2026-12-24).
     private mutating func end(_ r: NoteRollRecord, part: Int, secondsPerBeat spb: Double) {
         func names(_ pitch: UInt8, _ onBeat: Double) -> Bool { pitch == r.pitch && abs(onBeat - r.onBeat) < 1e-6 }
         for o in 0..<4 {
@@ -248,7 +257,8 @@ final class OutGridLive {
     private(set) var model = OutGridModel()
     let names = OutGridNames()
     var offWatch = OutGridOffWatch()
-    private var lanes = [LanePlayFlags?](repeating: nil, count: 4), cells = [UInt16?](repeating: nil, count: 4)
+    /// What the two mute taps remember. The page puts it in every undo step and takes it back from the one it restores.
+    var taps = OutGridTaps()
     private var lastPoll = -Double.infinity, wasPlaying = false
     /// The document the page shows (nil: a page made anew, which reads what the ring still holds), and whether the ring may still hold notes of the one before it.
     private var document: Int?, leftOver = false
@@ -257,48 +267,103 @@ final class OutGridLive {
     func poll(_ records: [NoteRollRecord], feed: OutGridFeed, now: Double, playing: Bool, lines: [EuclidLine]) {
         let gap = now - lastPoll
         lastPoll = now
+        if records.count > NoteRollRing.capacity / 2 { model.close(at: now) }      // a long time away: the ring has written over the oldest, and with them the ends of notes still open here
         if !records.isEmpty, !leftOver { model.ingest(records, feed: feed, now: now, gap: gap); nameLabels() }
         leftOver = false
         if wasPlaying, !playing { model.close(at: now) }
         wasPlaying = playing
         for lane in 0..<4 where lane < lines.count {
-            for second in [false, true] where !(lines[lane].enabledResolved && euclideousPartPlayIsOn(lines[lane], second: second)) { model.close(at: now, heldBackOnly: true, part: lane * 2 + (second ? 1 : 0)) }
+            for second in [false, true] where lines[lane].pulses == 0 || !outPartPlays(lines[lane], second: second, masters: feed.masters) { model.close(at: now, heldBackOnly: true, part: lane * 2 + (second ? 1 : 0)) }
             // what a tap turned off is only worth putting back while nothing else has moved it
-            if let f = lanes[lane], !outLaneIsMuted(lines[lane]), f != LanePlayFlags(first: lines[lane].riffOn, second: lines[lane].notesOn) { lanes[lane] = nil }
+            if let f = taps.lanes[lane], !outLaneIsMuted(lines[lane]), f != LanePlayFlags(first: lines[lane].riffOn, second: lines[lane].notesOn) { taps.lanes[lane] = nil }
         }
-        for o in 0..<4 { if let c = cells[o], !feed.mutes[o].isFullyMuted, c != feed.mutes[o].cells16 { cells[o] = nil } }
+        for o in 0..<4 { if let c = taps.cells[o], !feed.mutes[o].isFullyMuted, c != feed.mutes[o].cells16 { taps.cells[o] = nil } }
         model.prune(at: now)
     }
     private func nameLabels() {
         let now = model.labels.map { $0.map { OutGridName(text: $0.name, pitch: $0.pitch) } }
         if now != names.names { names.names = now }
     }
-    /// What a tap on `t` will do: the tap's own function, on a copy.
+    /// What a tap on `t` will do: the tap's own function, on a copy. nil: nothing (a strip whose painted cells have gone).
     func want(_ t: OutGridTarget, lines: [EuclidLine], mutes: EuclideousOutputMutes, masters: OutGridMasters) -> OutGridWant? {
         switch t {
         case let .button(p, o):
             let lane = p / 2, second = p % 2 == 1
             guard lane < lines.count else { return nil }
             var l = lines[lane]; euclideousPartOutToggle(&l, lane: lane, notes: second, output: o)
-            return .route(part: p, output: o, on: (second ? l.notesOutMaskResolved(lane: lane) : l.riffOutMaskResolved(lane: lane)) & (UInt8(1) << UInt8(o)) != 0)
-        case let .tile(o): var m = mutes[o]; _ = outTileTap(&m, remembered: cells[o]); return .mute(output: o, m)
-        case let .cells(o): var m = mutes[o]; outClearCells(&m); return .mute(output: o, m)
+            return .route(part: p, output: o, on: outIsRouted(l, part: p, output: o))
+        case let .tile(o): var m = mutes[o]; _ = outTileTap(&m, remembered: taps.cells[o]); return .mute(output: o, m)
+        case let .cells(o): guard outIsPainted(mutes[o]) else { return nil }; var m = mutes[o]; outClearCells(&m); return .mute(output: o, m)
         case let .header(lane):
             guard lane < lines.count else { return nil }
-            var l = lines[lane]; _ = outHeaderTap(&l, remembered: lanes[lane])
+            var l = lines[lane]; _ = outHeaderTap(&l, remembered: taps.lanes[lane])
             return .lane(lane, muted: outLaneIsMuted(l), plays: [outPartPlays(l, second: false, masters: masters), outPartPlays(l, second: true, masters: masters)])
         }
     }
-    func tapHeader(_ l: inout EuclidLine, lane: Int) { lanes[lane] = outHeaderTap(&l, remembered: lanes[lane]) }
-    func tapTile(_ m: inout EuclideousOutputMute, output: Int) { cells[output] = outTileTap(&m, remembered: cells[output]) }
+    // The taps, on the document as it is when the finger lifts. `shown`: what the grid has shown since it landed (nil: VoiceOver, where nothing is shown first). The lift leaves the button on or off, the output or the lane muted or not, as
+    // it was shown; where a scene, an undo or the host has brought that about under the finger there is nothing left to write, and a plain toggle would turn it back.
+    // The mute taps keep what they put back: the undo step the page records for this very tap still needs it.
+    func tapButton(_ l: inout EuclidLine, part: Int, output: Int, shown: OutGridWant? = nil) {
+        var to = l; euclideousPartOutToggle(&to, lane: part / 2, notes: part % 2 == 1, output: output)
+        if shown.map({ $0.on == outIsRouted(to, part: part, output: output) }) ?? true { l = to }
+    }
+    func tapHeader(_ l: inout EuclidLine, lane: Int, shown: OutGridWant? = nil) {
+        var to = l; let was = outHeaderTap(&to, remembered: taps.lanes[lane])
+        guard shown.map({ $0.on == outLaneIsMuted(to) }) ?? true else { return }
+        l = to; if outLaneIsMuted(to) { taps.lanes[lane] = was }
+    }
+    func tapTile(_ m: inout EuclideousOutputMute, output: Int, shown: OutGridWant? = nil) {
+        var to = m; let was = outTileTap(&to, remembered: taps.cells[output])
+        guard shown.map({ $0.on == to.isFullyMuted }) ?? true else { return }
+        m = to; if to.isFullyMuted { taps.cells[output] = was }
+    }
+    func tapCells(_ m: inout EuclideousOutputMute) { if outIsPainted(m) { outClearCells(&m) } }
     /// A scene landed: what the taps remember belongs to the lanes that were there before.
-    func forgetTaps() { lanes = Array(repeating: nil, count: 4); cells = Array(repeating: nil, count: 4) }
+    func forgetTaps() { taps = OutGridTaps() }
     /// The page has taken up the audio unit's document: four times a second, and whenever it comes back on screen. `n`: how many whole ones the audio unit has been given. A new number is another document (a preset, or a session from
     /// the host, with the page open or away): nothing in it has been sent yet, and no tap has muted anything in it. A host parameter doesn't move it, so what was sent still stands.
     func tookUp(document n: Int) {
         if document != nil, document != n { model = OutGridModel(); offWatch = OutGridOffWatch(); forgetTaps(); nameLabels(); leftOver = true }
         document = n
     }
+}
+
+// MARK: - the fingers
+
+/// §4.1–§4.4 — the fingers on the grid: one tap, on release inside, however long it was held. Every finger is its own, and a target takes one at a time. A finger that slides off, or that the system takes, puts back what was there, and so does
+/// one whose lift is never reported: the host hid the page under it (`letGo`), or it is no longer on the glass when the next one lands. Plain values, so that `OutGridTests` can try them; the view hands them its touches.
+struct OutGridFingers<ID: Hashable> {
+    enum Says: Equatable { case press(OutGridTarget, Bool), tap(OutGridTarget) }
+    private var down: [ID: (target: OutGridTarget, frame: CGRect, inside: Bool)] = [:]
+    var isEmpty: Bool { down.isEmpty }
+
+    /// `touching`: every finger on the glass now, this one too (nil: not known).
+    mutating func began(_ id: ID, at p: CGPoint, on targets: [(target: OutGridTarget, frame: CGRect)], touching: Set<ID>?) -> [Says] {
+        var says: [Says] = []
+        for (k, f) in down where k == id || !(touching?.contains(k) ?? true) { down[k] = nil; says.append(.press(f.target, false)) }
+        guard let hit = targets.first(where: { $0.frame.contains(p) }) else { return says }
+        for (k, f) in down where f.target == hit.target {
+            if f.inside { return says }
+            down[k] = nil      // it slid off, and is still on the glass: the button is this finger's now
+        }
+        down[id] = (hit.target, hit.frame, true)
+        return says + [.press(hit.target, true)]
+    }
+    mutating func moved(_ id: ID, to p: CGPoint) -> [Says] {
+        guard let f = down[id] else { return [] }
+        let inside = Self.isInside(p, f.frame)
+        guard inside != f.inside else { return [] }
+        down[id]?.inside = inside
+        return [.press(f.target, inside)]
+    }
+    /// `taps`: false when the system took the finger, or the page has gone.
+    mutating func lifted(_ id: ID, at p: CGPoint, taps: Bool) -> [Says] {
+        guard let f = down.removeValue(forKey: id) else { return [] }
+        return (taps && Self.isInside(p, f.frame) ? [.tap(f.target)] : []) + [.press(f.target, false)]
+    }
+    mutating func letGo() { down = [:] }
+    /// A finger that rolls a little as it lifts is still inside.
+    static func isInside(_ p: CGPoint, _ frame: CGRect) -> Bool { frame.insetBy(dx: -10, dy: -10).contains(p) }
 }
 
 // MARK: - §8: what VoiceOver says
@@ -321,6 +386,11 @@ func outButtonKind(_ s: OutGridState, part: Int, output: Int) -> OutButtonKind {
     return s.plays[part] && !s.mutes[output].isFullyMuted ? .routed : .cannotSound
 }
 
+/// §4.6 — is a note's bar drawn on its button. One the output held back shows where the part is routed. It never left, so nothing says when it ends: a NEXT part's stays open until the part strikes again, and no longer shows once the part has
+/// nothing left to play (its riff emptied).
+func outNoteShows(_ n: OutGridNote, button k: Int, kind: OutButtonKind, state s: OutGridState) -> Bool {
+    !n.silenced || kind != .notRouted && (n.off != .infinity || !(1...8).contains(n.rank) || s.ranks[k / 4] != 0)
+}
 func outButtonKinds(_ s: OutGridState) -> [OutButtonKind] { (0..<32).map { outButtonKind(s, part: $0 / 4, output: $0 % 4) } }
 
 /// The ferry's numbers: dark as written there, light from the app's tokens and the KIT grid's cells. Since 2026-12-24 (Paul: "the colour and brightness of the cell static and only have the bars flash") §3.3's light on the whole

@@ -269,7 +269,7 @@ final class UndoAuditTests: XCTestCase {
         let capture = try body(of: src, from: "func euclideousSnapshot()", to: "func euclideousRecordUndo")
         let apply = try body(of: src, from: "func euclideousApply(", to: "func euclideousUndoAction")
         let labels = Mirror(reflecting: snapshot([])).children.compactMap { $0.label }
-        XCTAssertEqual(Set(labels), ["lines", "riff", "resetSpanBars", "keyRoot", "keyType", "chordSets", "activeChordSet", "noteSource", "sourcePlan", "riffs", "activeRiff", "lanesSeq", "riffsSeq", "fx", "holdLatchMode", "emitterRatchets", "emitterCCs", "outputMutes", "riffPoly", "polyRiff", "canonUnit", "presetPlay", "sceneStep", "ribbonSettings", "riffMaster", "stackMaster", "drumMaster", "swapMaster", "gridChance", "gateGrid", "minNoteMs", "velocityGrid", "allChain"],   // gridChance: GRID CHANCE ferry (2026-11-22) left this list stale at its landing, fixed here; allChain: RESETS V3 (2026-11-24) the document-level ALL reset chain. DRUM GRID AMD 2 (2026-12-02): the drumPad* page fields left the undo snapshot (§1.7 — LINK/LATCH/LOCK are not undoable; the per-lane axis/chance ride `lines`). DRUM MASTERS (2026-12-03): drumMaster/swapMaster — the drum PLAY pair is undoable like the melodic pair (snapshot+apply handle them; the list was left stale at that landing, fixed here).
+        XCTAssertEqual(Set(labels), ["lines", "riff", "resetSpanBars", "keyRoot", "keyType", "chordSets", "activeChordSet", "noteSource", "sourcePlan", "riffs", "activeRiff", "lanesSeq", "riffsSeq", "fx", "holdLatchMode", "emitterRatchets", "emitterCCs", "outputMutes", "riffPoly", "polyRiff", "canonUnit", "presetPlay", "sceneStep", "outTaps", "ribbonSettings", "riffMaster", "stackMaster", "drumMaster", "swapMaster", "gridChance", "gateGrid", "minNoteMs", "velocityGrid", "allChain"],   // gridChance: GRID CHANCE ferry (2026-11-22) left this list stale at its landing, fixed here; allChain: RESETS V3 (2026-11-24) the document-level ALL reset chain. DRUM GRID AMD 2 (2026-12-02): the drumPad* page fields left the undo snapshot (§1.7 — LINK/LATCH/LOCK are not undoable; the per-lane axis/chance ride `lines`). DRUM MASTERS (2026-12-03): drumMaster/swapMaster — the drum PLAY pair is undoable like the melodic pair (snapshot+apply handle them; the list was left stale at that landing, fixed here).
                        "the undo snapshot changed shape: update `euclideousSnapshot()`, `euclideousApply` and this list together")
         for l in labels {
             let uses = apply.components(separatedBy: "s.\(l)").count - 1
@@ -282,6 +282,10 @@ final class UndoAuditTests: XCTestCase {
                 continue
             }
             XCTAssertTrue(capture.contains("\(l):"), "euclideousSnapshot() never captures `\(l)`")
+            if l == "outTaps" {         // OUT GRID: what the OUT tab's mute taps remember — the page's alone, never saved
+                XCTAssertGreaterThanOrEqual(uses, 1, "euclideousApply never restores `outTaps`")
+                continue
+            }
             XCTAssertGreaterThanOrEqual(uses, l == "lines" ? 1 : 2, "euclideousApply restores `\(l)` \(uses)× — it must write BOTH the page's mirror and the document")
         }
     }
@@ -302,11 +306,40 @@ final class UndoAuditTests: XCTestCase {
         XCTAssertEqual(written.subtracting(restored), [], "an undoable funnel writes document fields that ↶ does not put back")
         XCTAssertFalse(written.isEmpty, "the tripwire found no funnel writes — its anchors moved")
     }
+    /// Review 2026-12-24. `euclideousRecordUndo` lands a waiting scene, but a funnel that has worked out its change from a mirror by then writes the scene before over the new one: the mutes of all four outputs for one tap on a tile. So it lands
+    /// the scene first. (`onSet…` funnels given a whole value from the page are not held to this: see Docs/pending-tasks.md.)
+    func testEveryFunnelThatReadsAMirrorLandsAWaitingSceneFirst() throws {
+        let src = try rootViewSource()
+        func matches(_ pattern: String, _ text: String) -> [[String]] {
+            let ns = text as NSString
+            return try! NSRegularExpression(pattern: pattern).matches(in: text, range: NSRange(location: 0, length: ns.length)).map { m in (0..<m.numberOfRanges).map { ns.substring(with: m.range(at: $0)) } }
+        }
+        let landed = try body(of: src, from: "private func sceneAdopt()", to: "publish()")
+        let mirrors = Set(matches("(\\w+) = au\\.ui", landed).map { $0[1] }).union(["euclideousLines"])
+        XCTAssertTrue(mirrors.isSuperset(of: ["euclideousLines", "euclideousOutputMutes", "emitterRatchets", "emitterCCs", "euclideousRiffs", "euclideousChordSets", "euclideousGridChance"]), "what a landing replaces: \(mirrors)")
+        var funnels = 0, name = "", at = 0, read = Int.max, land = Int.max, writes = false, bad: [String] = []
+        func close() { if writes, read < Int.max { funnels += 1; if land > read { bad.append(name) } }; read = .max; land = .max; writes = false; at = 0 }
+        for raw in try body(of: src, from: "func pageView(", to: "onAllNotesOff:").components(separatedBy: "\n") {
+            let line = raw.components(separatedBy: "//")[0]
+            if let h = matches("^\\s*(on[A-Z]\\w*): \\{", line).first { close(); name = h[1] }
+            at += 1
+            if line.contains("applyLandedScene()") || line.contains("applyLandedLockSnaps()") || line.contains("euclideousRecordUndo(") { land = min(land, at) }
+            if line.contains("editDocument") { writes = true }
+            for m in matches("(?:var|let) \\w+ = (.*)", line) where mirrors.contains(where: { !matches("\\b\($0)\\b", m[1]).isEmpty }) { read = min(read, at) }
+        }
+        close()
+        XCTAssertGreaterThan(funnels, 15, "the tripwire found no funnels — its anchors moved"); XCTAssertEqual(bad, [], "these work out a change before the scene that is waiting has landed")
+    }
     func testAReplacedDocumentClearsTheHistory() throws {
         // UNDO-3: every funnel writes the page AND the document, so the 4 Hz poll finding them different means the document was replaced behind the page's back (host preset menu, project load).
         let src = try rootViewSource()
         let poll = try body(of: src, from: "if euclideousResynced {", to: "let nd = au.kernelDiagnostics()")
         XCTAssertTrue(poll.contains("historyMoved(clearStack: true)"), "the resync must clear the undo history")
+        // …and one it replaced while the page was away (review 2026-12-24): both ways back come through `pageIsBack`
+        let back = try body(of: src, from: "private func pageIsBack()", to: "private func pageHasGone(")
+        XCTAssertTrue(back.contains("if let seen, seen != m.documentSeen, shown != euclideousSnapshot() { historyMoved(clearStack: true)"), "the page's return must clear it too")
+        XCTAssertTrue(src.contains(".onAppear { pageIsBack() }")); XCTAssertTrue(src.contains("if on { pageIsBack() } else { pageHasGone(removed: false) }"))
+        XCTAssertEqual(src.components(separatedBy: "m.documentSeen = au.documentsReplaced").count, 3, "the page says which document it shows wherever it takes one up")
         let moved = try body(of: src, from: "func historyMoved(clearStack: Bool)", to: "func euclideousApply(")
         XCTAssertTrue(moved.contains("euclideousUndo = UndoStack<EuclideousUndoSnapshot>()"), "…and `historyMoved(clearStack: true)` must really empty the stack")
         XCTAssertTrue(moved.contains("setEuclideousPendingRolls") && moved.contains("setEuclideousHoldOverrides"), "…and cancel a queued roll / hold (UNDO-4)")

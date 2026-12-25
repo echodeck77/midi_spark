@@ -15,9 +15,9 @@ struct OutGridView: View {
     let isLive: Bool
     /// The painted cell an output's mute is on at a moment; nil while the transport is stopped.
     let cellAt: (_ output: Int, _ at: Date) -> Int?
-    /// What a tap would leave behind, and the tap.
+    /// What a tap would leave behind, and the tap, with what the grid has shown for it since the finger landed (nil: VoiceOver).
     let want: (OutGridTarget) -> OutGridWant?
-    let tap: (OutGridTarget) -> Void
+    let tap: (OutGridTarget, OutGridWant?) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// False while the host hides the page, or the app is away.
     @Environment(\.fourfoldViewAppeared) private var onScreen
@@ -37,8 +37,8 @@ struct OutGridView: View {
                 }
             }
             .allowsHitTesting(false).accessibilityHidden(true)
-            OutGridTouches(targets: targets, onScreen: onScreen, press: { t, on in down[t] = on ? want(t) : nil }, tap: tap).accessibilityHidden(true)
-            OutGridSpoken(f: f, s: state, tap: tap).equatable()
+            OutGridTouches(targets: targets, onScreen: onScreen, press: { t, on in down[t] = on ? want(t) : nil }, tap: { tap($0, down[$0]) }).accessibilityHidden(true)
+            OutGridSpoken(f: f, s: state, tap: { tap($0, nil) }).equatable()
         }
         .frame(width: f.size.width, height: f.size.height, alignment: .topLeading)
         .onChange(of: onScreen) { on in if !on { down = [:] } }
@@ -55,14 +55,11 @@ struct OutGridView: View {
 
 // MARK: - the fingers
 
-/// §4.1–§4.4 — one tap, on release inside, however long it was held; every finger is its own. A finger that slides off, or that the system takes, puts back what was there. So does one that is down as the host hides the page: its lift
-/// may never be reported, and if it is it's no tap.
+/// The touches of the whole grid, handed to `OutGridFingers`, which decides what is a tap. A finger that is down as the host hides the page is let go: its lift may never be reported, and if it is it's no tap.
 private struct OutGridTouches: UIViewRepresentable {
     let targets: [(target: OutGridTarget, frame: CGRect)], onScreen: Bool
     let press: (OutGridTarget, Bool) -> Void
     let tap: (OutGridTarget) -> Void
-    /// A finger that rolls a little as it lifts is still inside.
-    static let slop: CGFloat = 10
 
     func makeUIView(context: Context) -> Pad { let v = Pad(); v.isMultipleTouchEnabled = true; v.backgroundColor = .clear; v.accessibilityElementsHidden = true; return v }
     func updateUIView(_ v: Pad, context: Context) {
@@ -72,30 +69,18 @@ private struct OutGridTouches: UIViewRepresentable {
 
     final class Pad: UIView {
         var owner: OutGridTouches?
-        private var fingers: [ObjectIdentifier: (target: OutGridTarget, frame: CGRect, inside: Bool)] = [:]
+        private var fingers = OutGridFingers<ObjectIdentifier>()
         override func point(inside p: CGPoint, with event: UIEvent?) -> Bool { owner?.targets.contains { $0.frame.contains(p) } ?? false }
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-            for t in touches {
-                let p = t.location(in: self)
-                guard let hit = owner?.targets.first(where: { $0.frame.contains(p) }), !fingers.values.contains(where: { $0.target == hit.target }) else { continue }
-                fingers[ObjectIdentifier(t)] = (hit.target, hit.frame, true); owner?.press(hit.target, true)
-            }
+            let touching = event?.allTouches.map { Set($0.map { ObjectIdentifier($0) }) }
+            for t in touches { say(fingers.began(ObjectIdentifier(t), at: t.location(in: self), on: owner?.targets ?? [], touching: touching)) }
         }
-        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-            for t in touches {
-                guard var f = fingers[ObjectIdentifier(t)] else { continue }
-                let inside = isInside(t, f.frame)
-                if inside != f.inside { f.inside = inside; fingers[ObjectIdentifier(t)] = f; owner?.press(f.target, inside) }
-            }
-        }
-        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { lift(t, taps: true) } }
-        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { lift(t, taps: false) } }
-        func letGo() { fingers = [:] }
-        private func isInside(_ t: UITouch, _ frame: CGRect) -> Bool { frame.insetBy(dx: -OutGridTouches.slop, dy: -OutGridTouches.slop).contains(t.location(in: self)) }
-        private func lift(_ t: UITouch, taps: Bool) {
-            guard let f = fingers.removeValue(forKey: ObjectIdentifier(t)) else { return }
-            if taps, window != nil, isInside(t, f.frame) { owner?.tap(f.target) }
-            owner?.press(f.target, false)
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { say(fingers.moved(ObjectIdentifier(t), to: t.location(in: self))) } }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { say(fingers.lifted(ObjectIdentifier(t), at: t.location(in: self), taps: window != nil)) } }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { say(fingers.lifted(ObjectIdentifier(t), at: t.location(in: self), taps: false)) } }
+        func letGo() { fingers.letGo() }
+        private func say(_ says: [OutGridFingers<ObjectIdentifier>.Says]) {
+            for s in says { switch s { case let .press(t, on): owner?.press(t, on); case let .tap(t): owner?.tap(t) } }
         }
     }
 }
@@ -239,7 +224,7 @@ private struct OutGridLights {
                 if s.soloSilenced[part] { dimmed.addRect(line) } else { lines.addRect(line) }
             }
             guard lit, !s.soloSilenced[part] else { continue }      // §4.6: no light on a part MIX's solo silences
-            for n in m.notes[k] where !(n.silenced && kinds[k] == .notRouted) && !watch.hides(n, button: k) { bar(n, k, b, ctx) }
+            for n in m.notes[k] where outNoteShows(n, button: k, kind: kinds[k], state: s) && !watch.hides(n, button: k) { bar(n, k, b, ctx) }
         }
         let ink = Color.fourfoldOverlay(S.line)
         ctx.fill(lines, with: .color(ink))

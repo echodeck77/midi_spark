@@ -99,6 +99,20 @@ final class HoldReleaseTests: XCTestCase {
         assertKept([Key(note: 60, on: 0, off: ms(500)), Key(note: 64, on: ms(500), off: ms(530))], [64], "back to back, on the same sample")
         assertKept([Key(note: 60, on: 0, off: ms(500)), Key(note: 64, on: ms(495), off: ms(530))], [60, 64], "down together for 5 ms and lifted 30 ms apart: one chord, by the rule")
     }
+    /// The host's sample clock may go back with the song, or jump: two lifts are still as far apart as the time that passed between them (review 2026-12-24).
+    func testTheHostsClockMayGoBackOrJump() {
+        for f in sizes {
+            func hand(_ lifts: [(after: Int, jump: Double, notes: [UInt8])]) -> [Int] {
+                let h = Host(HardeningCorpus.box(for: document(.hold)))
+                h.run(4, frames: f); h.render(f, midi: ([60, 64, 67] as [UInt8]).map { (0, 0, [0x90, $0, 100] as [UInt8]) })
+                for l in lifts { h.run(l.after / f, frames: f); h.sampleTime += l.jump; h.baseSample += l.jump; h.render(f, midi: l.notes.map { (0, 0, [0x80, $0, 0] as [UInt8]) }) }
+                h.run(24_000 / f, frames: f)
+                let got = pool(h); h.stopAndFlush(); return got
+            }
+            XCTAssertEqual(hand([(24_000, 0, [60]), (96_000, -96_000, [64, 67])]), [64, 67], "C two seconds before the others, and the clock set back to where it was — buffer \(f)")
+            for jump in [-500_000.0, 500_000] { XCTAssertEqual(hand([(24_000, 0, [60]), (1024, jump, [64, 67])]), [60, 64, 67], "21 ms apart, whatever the clock says: \(jump) — buffer \(f)") }
+        }
+    }
     /// The whole rule against a plain restatement of it, on random hands: chords, runs, legato and notes shorter than a buffer.
     func testTheRuleHoldsForRandomHandsAtEveryBufferSize() {
         var g = SeededScenes(seed: 0x401D)

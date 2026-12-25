@@ -52,13 +52,15 @@ Detail and history: the archive and the status log.
   origin, whatever WHEN, GAP and FIRST left out (`EuclideousNotesRule`; FIRST is `euclideousNotesPassIsUsed`; whose riff a hit reads is
   `EuclideousNotesColumns`). The hit, the GAP step, the look-aheads, TUTTI, the strip, the MUTE roll and the chip highlight all ask it: never hand
   `euclideousRowsResolve` a hit's own number, or two lit cells can fall in step with the pattern and one never sounds. A lane that plays
-  every hit gets the hit's number back unchanged. Silences decided later (OFF, GRID CHANCE, mutes, ANSWER) do take a turn. Proof: `StackCountTests`.
+  every hit gets the hit's number back unchanged. Silences decided later (OFF, GRID CHANCE, mutes, ANSWER) do take a turn. A pass of the pattern is named by the RESET it counts from AND its first step (`EuclideousPassStart`): a RESET that
+  falls between two steps can begin a pass on the very step the old one ended on. Where the count is walked it keeps 32 marks a block (`EuclideousKeptMemo`), good for its own inputs and nothing else, so an edit elsewhere or a host loop walks
+  nothing again: a new input of the count goes into the memo's key, or into `EuclideousNotesColumns.key` when it is a lending lane's. Proof: `StackCountTests` (each input changed alone).
 - **STACK and KIT grid cells.** What lights one is `euclideousStackSounding` / `euclideousKitRankSounding` (`StackGrid.swift`), read from the roll's records. A KIT note the lane's own drum
   plays too, on the same output, is ONE note in the DRUM part's record (it still names its kit rank), so the KIT reads both parts. Proof: `KitGridPlayTests`.
 - **A press that HOLDS something** (a rank or a drum heard alone, a stepper that repeats) never ends on `onEnded` alone: SwiftUI doesn't call it when the system takes the touch away (another app comes forward, a call, a host's
   gesture), and the lane then goes on playing that one note. Use `EuclideousHoldDrag` (`LockModePainter.swift`; the ribbons, the KIT card's selectors, FILL's drums) or a `@GestureState` of the control's own, as
   `EuclideousLaneTap` (STACK cells, headphones) and the solo, lock and part buttons do. Nor does it end on `.onDisappear` alone: a host may only HIDE the page. `FourfoldRootView.pageHasGone` runs for both, the two modifiers read
-  `fourfoldViewAppeared`, and the view controller calls `FourfoldAudioUnit.letGoOfHeldFingers` itself: a new live word a finger holds goes in there. Proof: `FourfoldHeldCellUITests`, which leaves the app, and hides the page, in the middle of
+  `fourfoldViewAppeared` (`EuclideousHoldDrag` also ends when its control goes: another tab, another lane mode), and the view controller calls `FourfoldAudioUnit.letGoOfHeldFingers` itself: a new live word a finger holds goes in there. Proof: `FourfoldHeldCellUITests`, which leaves the app, and hides the page, in the middle of
   a press; the probe's `held=` is what the engine still holds (`Kernel.heldForProbe`).
 - **INPUTS (pools).** Each lane's pool = `euclideousBuildSourceStack` over
   `euclideousLaneSourcePlan(plan, mask:, mode:)`: its chips (`poolSrcMask` bits 0 MIDI · 1 CHORD 1 ·
@@ -92,13 +94,17 @@ Detail and history: the archive and the status log.
   voices. Displays dim via `euclideousLaneIsDimmed` (one 42 %). Proofs: `PartSoloTests`.
 - **OUT tab (2026-12-24, ferry `Docs/ferry-out-grid.md`, findings `Docs/out-grid-findings.md`):** outputs A–D by lanes, a riff | stack (drum | kit) button each. `Engine/OutGrid.swift` = what it shows (`outGridState`,
   `outButtonKind`, `outButtonLook`), what a tap writes (`outHeaderTap`, `outTileTap`, `outClearCells`; a button is `euclideousPartOutToggle`, as everywhere) and its own live model (`OutGridLive`, seconds not beats, so a host
-  loop doesn't wipe it); the frames, the lights and the gate line are at the end of `Derivations.swift`. It stores nothing: what a second tap puts back is view state.
+  loop doesn't wipe it); the frames, the lights and the gate line are at the end of `Derivations.swift`. It saves nothing: what a second tap puts back is `OutGridTaps`, which every undo step carries (`EuclideousUndoSnapshot.outTaps`).
   `UI/OutGridViews.swift` paints three layers: keys and names stand still (redrawn on a change), and only bars, gate lines and tokens are on the timeline. A button's colour never depends on a note. One UIKit view takes every finger; while one is down the
   grid shows `OutGridState.showing(OutGridLive.want(…))`, the tap's own function on a copy, and `OutGridOffWatch` keeps a button that was switched off dark while its note rings. `outLight` = a bar's light, `outGlow` = a token's.
+  The fingers are `OutGridFingers` (plain values); a lift leaves what the grid showed since the touch, and writes nothing where that has come about by itself (`tapButton`, `tapHeader`, `tapTile`).
   An output's mute and its painted cells are ONE value, so OUT remembers a painted pattern while it covers it. The feed names what a mute held back (`NoteRollRecord.mutedOuts`); every other reader skips a record that left
-  nowhere (`isMutedOnly`). Which tab the panel shows: `euclideousShownSeqTab`, only there. The page's resync can't tell a new document from a host parameter; `FourfoldAudioUnit.documentsReplaced` can,
+  nowhere (`isMutedOnly`). A note's END is always the engine's word: `Router.closeVoice` sends one whenever the note ends before the end its START record gave (`Voice.rollPlan`), an ABS or REL note whose pitch came back included. One that only a
+  painted cell brought names its output in `mutedOuts` (`isCellCut`), and the older views, with one length for all of a note's outputs, skip it. Which tab the panel shows: `euclideousShownSeqTab`, only there. The page's resync can't tell a new document from a host parameter; `FourfoldAudioUnit.documentsReplaced` can,
   and wherever the page takes a document up (`slowPoll`; `refreshFromDocument`, where a page that was hidden does so without a word) it tells `OutGridLive.tookUp`, which forgets the old one's notes and taps. A finger that is down
   as the host hides the page is let go: its lift is no tap.
+  **Every page funnel that works a change out from the page's copy calls `applyLandedScene()` (lanes: `applyLandedLockSnaps()`) FIRST:** `euclideousRecordUndo` lands a waiting scene too, but by then the change was made from the scene before.
+  `UndoAuditTests` reads the source for it.
   Proofs: `OutGridAsSavedTests` (pins from unmodified main in `Scripts/fourfold-harness/as-saved-out/`: never edit one), `OutGridTests`, `FourfoldOutGridUITests`, `run.sh --restore`.
 - **MUTE tab (hidden in every build since 2026-12-24, not deleted; OUT has its place)** (`MutePanelViews.swift`): per-OUTPUT 16-cell strips in a host-relative unit
   (`EuclideousOutputMute`, `PluginState.euclideousOutputMutes`); the Router gates in `emitOneOutput` on
@@ -113,7 +119,8 @@ Detail and history: the archive and the status log.
   (`euclideousPlayKitAudition`). Audition voices are exempt from lane / part cuts. Proofs: `DrumHoldEngineTests`.
 - **HOLD / LATCH (the header's; HOLD's release rule 2026-12-23).** One frozen pool, `Router.euclideousHoldLatchPool`, filled per window by `fillMidiLayer`. HOLD copies the live keys (through LISTEN ON) while any is down,
   so one chord replaces another. When the last key comes up, `NotePool.captureReleased` — the ONE deciding function — freezes that key plus every note that came up less than `EuclideousSourceStack.releaseGraceSeconds`
-  before it and was down with it. Times are the events' own (`Kernel.handleIncoming` clamps them into the window) and "down with it" is the order of the key edges, so the buffer size does not matter. A release is
+  before it and was down with it. Times are the events' own (`Kernel.handleIncoming` clamps them into the window and counts them in frames the kernel has rendered, because a host's sample clock may go back) and "down with it" is the order of the
+  key edges, so the buffer size does not matter. A release is
   read once, and forgotten at a transport edge and while HOLD is off. LATCH reads only presses. Proofs: `HoldReleaseTests`, `RouterTests.testEuclideousHold…` / `…Latch…`.
 - **DEMO MODE (2026-12-18; TOUCH MARKS in every build since 2026-12-22, RANDOM FIXED dev builds only; `Docs/ferry-demo-mode.md`).** Two device settings in UserDefaults (not the document):
   TOUCH MARKS and RANDOM FIXED, read through `fourfoldDemoTouchMarksOn` / `fourfoldDemoRandomFixed` (Engine/DemoMode.swift), RANDOM

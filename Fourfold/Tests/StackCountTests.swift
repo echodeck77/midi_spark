@@ -18,7 +18,7 @@ final class StackCountTests: XCTestCase {
     // MARK: 1. the count, against the rule spelled out
 
     /// The rule replayed one step at a time: is step `tick` one the stack plays, and how many has it played since the melody origin (and since the last 1024-step seam), this one included?
-    /// A pass starts where the pattern does; only its first chosen step counts under FIRST, also when that one fell before the melody origin.
+    /// A pass starts where the pattern does and at every RESET; only its first chosen step counts under FIRST, also when that one fell before the melody origin.
     private func replay(_ buf: [Bool], _ w: EuclideousNotesWalk, _ rule: EuclideousNotesRule, _ columns: EuclideousNotesColumns, to tick: Int64) -> (plays: Bool, sinceOrigin: Int64, sinceSeam: Int64, steps: Int64) {
         func phase(_ t: Int64) -> EuclideousLaneChainPhase {
             euclideousLaneChainPhase(buf: buf, n: w.n, dir: w.dir, cycleLen: w.cycleLen, sub: w.sub, tick: t, chains: w.chains, legacySpanBeats: w.legacySpanBeats)
@@ -27,10 +27,12 @@ final class StackCountTests: XCTestCase {
         var origin = here.gridOn ? here.originTickM : tick - here.localT
         if here.gridOn, w.chains.hasMelodyRestarts, phase(origin).originTickM != origin { origin += 1 }      // the restart fell between two steps: the one it is marked on belongs to the old melody
         let seam = origin + (tick - origin) / 1024 * 1024
-        var usedPass: Int64? = nil, plays = false, a: Int64 = 0, b: Int64 = 0
+        var used = false, reset: Int64? = nil, plays = false, a: Int64 = 0, b: Int64 = 0
         var t = origin - Int64(phase(origin).raw)                                    // the pass the origin falls in
         while t <= tick {
-            let p = phase(t), pass = t - Int64(p.raw)
+            let p = phase(t)
+            if p.raw == 0 || reset != t - p.localT { used = false }                   // a new pass: the pattern has come round, or the rhythm was RESET since the last step (perhaps between the two)
+            reset = t - p.localT
             var chosen = rule.gapOn
             if p.rawIsHit {
                 let o = euclideousLaneChainTick(buf: buf, n: w.n, dir: w.dir, cycleLen: w.cycleLen, sub: w.sub, tick: t, chains: w.chains, legacySpanBeats: w.legacySpanBeats, advanceStep: w.advanceStep).advOrd
@@ -38,8 +40,8 @@ final class StackCountTests: XCTestCase {
                 let rest = rule.rests.isRest(columns.column(w, tick: t, ordinal: o), trigger)
                 chosen = rule.when & (rest ? 0b10 : 0b01) != 0
             }
-            plays = chosen && !(rule.firstOn && usedPass == pass)
-            if chosen { usedPass = pass }
+            plays = chosen && !(rule.firstOn && used)
+            if chosen { used = true }
             if plays, t >= origin { a += 1 }
             if plays, t >= seam { b += 1 }
             t += 1
@@ -117,7 +119,7 @@ final class StackCountTests: XCTestCase {
         var memo = EuclideousKeptMemo(), tick = Int64(r.int(0...40))
         for _ in 0..<10 {
             let want = replay(buf, w, rule, columns, to: tick), adv = euclideousNotesHitOrdinal(buf: buf, w: w, tick: tick)
-            let got = euclideousNotesKeptOrdinal(buf: buf, w: w, tick: tick, advOrd: adv, rule: rule, columns: columns, memo: &memo, boxSerial: 7)
+            let got = euclideousNotesKeptOrdinal(buf: buf, w: w, tick: tick, advOrd: adv, rule: rule, columns: columns, memo: &memo)
             var fresh = EuclideousKeptMemo()
             let story = "\(name) tick \(tick): when \(rule.when) gap \(rule.gapOn) first \(rule.firstOn) n \(w.n) \(w.dir) sub \(w.sub) step \(w.advanceStep) every \(w.every) rhythm \(w.chains.rhythm.links) melody \(w.chains.melody.links) schedule \(w.chains.schedule != nil) shift \(columns.shift) loop \(columns.loopLow)"
             XCTAssertEqual(got, euclideousNotesKeptOrdinal(buf: buf, w: w, tick: tick, advOrd: adv, rule: rule, columns: columns, memo: &fresh), "\(story): the checkpoint changes nothing")
@@ -158,6 +160,76 @@ final class StackCountTests: XCTestCase {
             XCTAssertTrue(euclideousNotesPassIsUsed(buf: buf, w: everyBar, tick: pass * 8 + 2, rule: EuclideousNotesRule(firstOn: true)), "pass \(pass): its second does not")
         }
         XCTAssertEqual(numbers(EuclideousNotesRule(firstOn: true), at: [0, 8, 16, 24], walk: everyBar), [0, 1, 2, 3])
+    }
+
+    /// The count keeps marks along its walk and starts from the nearest one, also after an edit and a loop back. So whatever it depends on must be part of what a mark is good for: one input changed at a time (the lane's own walk, the rule, a
+    /// lending lane two borrowings away), and the count from the old marks is the count from none. Each change is one that can alter the answer, and does somewhere here.
+    func testTheMarksAreGoodForTheirOwnInputsOnly() {
+        struct Case { var buf: [Bool]; var w: EuclideousNotesWalk; var rule: EuclideousNotesRule; var columns: EuclideousNotesColumns }
+        var r = Rng(s: 0x3A2C_0024)
+        func schedule(_ chain: [UInt8], _ unit: EuclideousRhythmRestartUnit) -> EuclideousLaneSchedule? {
+            var lines = (0..<4).map { _ in EuclidLine(target: 0, pulses: 5, steps: 7, rate: .r1_16, useRiff: true, sourceMode: .midi) }
+            lines[0].restartRhythmBars = chain; lines[0].restartRhythmUnit = unit; lines[0].restartRhythmSource = 1
+            return euclideousBuildRestartScheduleSet(euclideousScheduleInputs(lines: lines, barBeats: 4, defaultRateBeats: 0.25, riffColumns: 8), engagedMask: 0).lanes[0]
+        }
+        let a = schedule([3], .pass), b = schedule([2, 1], .pass)
+        XCTAssertNotNil(a); XCTAssertNotNil(b); XCTAssertNotEqual(a?.number, b?.number)
+        func chains(_ i: Int) -> EuclideousLaneRestartChains { var c = EuclideousLaneRestartChains.off; c.barBeats = 4; c.lapBeats = 1.75; if i == 1 { c.rhythm = .from([1]) } else if i == 2 { c.schedule = a }; return c }
+        func clock(_ i: Int, from source: Int) -> EuclideousLaneClock {
+            var c = EuclideousLaneClock(); let n = r.int(5...9)
+            c.capture(cells: (0..<n).map { $0 == 0 || r.bool(0.6) }, delays: [], timing: false, n: n, dir: .fwd, cycleLen: n, sub: 0.25, chains: chains(i), legacySpanBeats: 0)
+            c.captureRiff(dir: .forward, length: 7, stride: 1, rotate: 0, every: 1, columns: 8, seed: 5, source: source); return c
+        }
+        func make(_ i: Int, borrowed: Bool) -> Case {
+            let n = r.int(5...9)
+            var c = Case(buf: (0..<n).map { $0 == 0 || r.bool(0.6) }, w: EuclideousNotesWalk(n: n, dir: .fwd, cycleLen: n, sub: 0.25, chains: chains(i), legacySpanBeats: 0, advanceStep: !borrowed, riffDir: .forward, stride: 1, length: 7, rotate: 0,
+                                                                                         seed: 5, every: 1, columns: 8), rule: EuclideousNotesRule(when: 0b01, firstOn: r.bool(0.4)), columns: EuclideousNotesColumns())
+            let ranks = (0..<8).map { k in k == 0 ? 0 : k == 1 ? 3 : r.bool(0.45) ? 0 : r.int(1...8) }; c.rule.rests = EuclideousRestColumns(mono: { $0 < 8 ? ranks[$0] : 0 })
+            if borrowed { c.columns.source = 1; c.columns.clocks = [clock(0, from: -1), clock(i, from: 2), clock(i, from: -1), clock(0, from: -1)] }
+            return c
+        }
+        typealias Edit = (String, Bool?, (inout Case) -> Void)       // the bool: only with (true) or without (false) a borrowed riff
+        func flip(_ b: inout [Bool]) { let i = r.int(1...(b.count - 1)); b[i].toggle() }
+        var edits: [Edit] = [
+            ("the hits", nil, { flip(&$0.buf) }), ("the direction", nil, { $0.w.dir = .bkw }), ("the rate", nil, { $0.w.sub = 0.5; $0.w.chains.rhythm = .from([1]) }), ("the rhythm's chain", nil, { $0.w.chains.rhythm = .from([2]); $0.w.chains.schedule = nil }),
+            ("the melody's chain", nil, { $0.w.chains.melody = .from([3]); $0.w.chains.schedule = nil }), ("the bar", nil, { $0.w.chains.rhythm = .from([1]); $0.w.chains.schedule = nil; $0.w.chains.barBeats = 3 }),
+            ("the lap", nil, { $0.w.chains.melody = .from([2]); $0.w.chains.schedule = nil; $0.w.chains.lapBeats = 2.5 }), ("the schedule", nil, { $0.w.chains.schedule = b }), ("a start point", nil, { $0.w.chains.schedule = nil; $0.w.chains.startBeat = 8.25; $0.w.chains.startTick = 33 }),
+            ("a legacy span", nil, { $0.w.chains = .off; $0.w.legacySpanBeats = 4 }), ("WHEN", nil, { $0.rule.when = 0b10 }), ("GAP", nil, { $0.rule.gapOn = true }), ("FIRST", nil, { $0.rule.firstOn.toggle() }), ("the riff's rests", nil, { $0.rule.rests.starts ^= 0b110 }),
+            ("ADV STEP", false, { $0.w.advanceStep = false }), ("the riff's direction", false, { $0.w.riffDir = .reverse }), ("the riff's length", false, { $0.w.length = 5 }), ("the riff's stride", false, { $0.w.stride = 3 }), ("the riff's start", false, { $0.w.rotate = 2 }),
+            ("ADVANCE EVERY", false, { $0.w.every = 3 }), ("a ribbon's shift", false, { $0.columns.shift = 3 }), ("a ribbon's loop", false, { $0.columns.loopLow = 2; $0.columns.loopHigh = 4; $0.columns.loopStart = 20 }),
+            ("no source", true, { $0.columns = EuclideousNotesColumns() }), ("another source", true, { $0.columns.source = 3 }),
+        ]
+        for lane in [1, 2] { let who = lane == 1 ? "the lender's" : "its own lender's"      // lane 1 lends to this one and borrows from lane 2
+            edits += [("\(who) hits", true, { flip(&$0.columns.clocks[lane].buf) }), ("\(who) direction", true, { $0.columns.clocks[lane].dir = .bkw }), ("\(who) rate", true, { $0.columns.clocks[lane].sub = 0.5 }),
+                      ("\(who) steps", true, { let c = $0.columns.clocks[lane]; $0.columns.clocks[lane].n = c.n - 2; $0.columns.clocks[lane].cycleLen = c.n - 2 }),
+                      ("\(who) rhythm chain", true, { $0.columns.clocks[lane].chains.schedule = nil; $0.columns.clocks[lane].chains.rhythm = .from([2]) }), ("\(who) schedule", true, { $0.columns.clocks[lane].chains.schedule = b })]
+        }
+        edits += [("the root lender's melody chain", true, { $0.columns.clocks[2].chains.schedule = nil; $0.columns.clocks[2].chains.melody = .from([2]) }), ("the root lender's riff direction", true, { $0.columns.clocks[2].riffDir = .reverse }),
+                  ("the root lender's riff length", true, { $0.columns.clocks[2].riffLength = 5 }), ("the root lender's riff stride", true, { $0.columns.clocks[2].riffStride = 3 }), ("the root lender's riff start", true, { $0.columns.clocks[2].riffRotate = 2 }),
+                  ("the root lender's ADVANCE EVERY", true, { $0.columns.clocks[2].riffEvery = 3 }), ("the lender's own source", true, { $0.columns.clocks[1].riffSource = 3 }),
+                  ("the root lender's seed", true, { $0.columns.clocks[2].riffDir = .random; $0.columns.clocks[2].riffSeed = 99 }), ("a lender's bar", true, { $0.columns.clocks[1].chains.barBeats = 3 }), ("the root lender's lap", true, { $0.columns.clocks[2].chains.lapBeats = 2.5 }),
+                  ("a lender's start point", true, { $0.columns.clocks[1].chains.startBeat = 8.25; $0.columns.clocks[1].chains.startTick = 33 })]
+        func count(_ c: Case, _ tick: Int64, _ memo: inout EuclideousKeptMemo) -> Int64 {
+            euclideousNotesKeptOrdinal(buf: c.buf, w: c.w, tick: tick, advOrd: euclideousNotesHitOrdinal(buf: c.buf, w: c.w, tick: tick), rule: c.rule, columns: c.columns, memo: &memo)
+        }
+        for (name, borrowed, edit) in edits {
+            var moved = 0
+            for trial in 0..<60 {
+                var c = make(trial % 3, borrowed: borrowed ?? (trial % 2 == 0)), memo = EuclideousKeptMemo()
+                // some inputs matter only beside the setting that reads them: that setting is there from the start, so the edit is the input alone
+                if name.hasSuffix("seed") { c.columns.clocks[2].riffDir = .random }; if name.hasSuffix("lender's bar") { c.columns.clocks[1].chains.schedule = nil; c.columns.clocks[1].chains.rhythm = .from([1]) }
+                if name.hasSuffix("lender's lap") { c.columns.clocks[2].chains.schedule = nil; c.columns.clocks[2].chains.melody = .from([2]) }; if name.hasSuffix("lender's start point") { c.columns.clocks[1].chains.schedule = nil }
+                if name == "the bar" { c.w.chains = .off; c.w.chains.rhythm = .from([1]) }; if name == "the lap" { c.w.chains = .off; c.w.chains.melody = .from([2]) }; if name == "the rate" { c.w.chains = .off; c.w.chains.rhythm = .from([1]) }
+                _ = count(c, Int64(r.int(300...900)), &memo)
+                let was = c; edit(&c)
+                for _ in 0..<4 {
+                    let tick = Int64(r.int(40...900)); var none = EuclideousKeptMemo(), before = EuclideousKeptMemo()
+                    let want = count(c, tick, &none); if want != count(was, tick, &before) { moved += 1 }
+                    XCTAssertEqual(count(c, tick, &memo), want, "\(name), trial \(trial), step \(tick)")
+                }
+            }
+            XCTAssertGreaterThan(moved, 5, "\(name): the change can be heard")
+        }
     }
 
     /// Where the count is a closed form it has no seam, however far the transport has run.
@@ -233,6 +305,13 @@ final class StackCountTests: XCTestCase {
                 XCTAssertEqual(got, cycle(lit, perBar * 12), "\(name), cells \(lit)")
             }
         }
+    }
+
+    /// FIRST at a dotted rate, the rhythm restarting every bar: the bar line falls between two steps, and the pattern may just have come round on the step before it. The first step after the line begins a pass all the same (review 2026-12-24: the
+    /// stack left it out). Five steps of 3/8 of a beat's worth: a pass on beats 0 and 3.75, the bar line at 4, a pass on 4.5.
+    func testFirstPlaysAfterABarLineBetweenTwoSteps() {
+        let got = struck(box(session([1, 3]) { _, l in l.steps = 5; l.pulses = 5; l.rate = .r1_8d; l.notesFirst = true; euclideousPinRestartChains(&l, .from([1]), .free) }), bars: 5)
+        XCTAssertEqual(got.map { ($0.beat * 100).rounded() / 100 }, [0, 3.75, 4.5, 7.5, 8.25, 11.25, 12, 15.75, 16.5, 19.5], "one step a pass, the pass after each line included"); XCTAssertEqual(got.map(\.rank), cycle([1, 3], got.count))
     }
 
     /// The preset the bug shipped in: its first lane answers on the rests and gaps, once a pass.
