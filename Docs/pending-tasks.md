@@ -7,7 +7,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 
 
 ## ★ LOADED LANES PLAY (2026-12-24; branch `fix/load-silent-lane`, **pushed, not merged, not shipped**; ferry `Docs/ferry-loaded-lanes.md`; findings `Docs/loaded-lanes-findings.md`; log of the same day)
-- [ ] Paul: land it? And 1.1.0 (18), in submission, has the fault: let it go out so, or cut a build with the fix? (The first commit is the whole cure and stands alone: on 1.1.0's code it builds, and its tests and that version's FILL tests pass.)
+- [ ] Paul: land it? And 1.1.0 (18), in submission, has the fault, as the public 0.3.0 (12) does: let it go out so, or cut a build with the fix? (The first commit is the whole cure and stands alone: on 1.1.0's code it builds, and its tests and that version's FILL tests pass.)
   It changes how saved sessions with the fault sound: 156 of 1,000 random ones, all with a FILL bar lit, all getting lost hits back; none of the 63 presets (findings, "What the fix changes in saved sessions").
 - [ ] Paul: in the session that had the silent lane, does that lane have FILL lit, with OFFSET, a fine TILT or RESETS on it? If not, it was something else: the next silence names its lane in the iPad's log (Console, `LANES`).
 - [ ] DECIDE (Paul): the lane card draws PLAY RIFF and PLAY STACK on although the lane's own PLAY is off (22 of 63 factory presets, always lane 4). OUT draws such a lane muted. Its one switch was in MIX, which is hidden; turning a part on starts the lane too.
@@ -19,7 +19,7 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
   at the top of `iterateTicks`) and takes those notes away: 14 of 400 random sessions play fewer notes, none of the 63 factory presets changes. Do it?
 - [ ] Not fixed, older, small: an early NUDGE, the same-note guard, one roll note in 800 filled documents (seed 561) and the rolls of a count-in below beat 0 (9 of 300 random documents, 2 of them without FILL) depend on the host's buffer size.
 - [ ] Not fixed: a start beyond bar 1024 within half a second of a load plays the simple form of a RESETS schedule that has no period, until the 2 Hz timer extends it.
-- [ ] Beside it: `fix/step-at-buffer-edge` ("FROM THE REVIEWS" below) changes the same function, in the other of its two loops. The two branches merge without a conflict; the tests of both have to run on the merged tree.
+- [ ] Beside it: `fix/step-at-buffer-edge` ("FROM THE REVIEWS" below) changes the same function, in the other of its two loops. The code merges without a conflict (the status log and the device-debt list keep both sides, as with `feature/drum-ratch-lanes`); the tests of both have to run on the merged tree.
 
 ## ★ PAGE HEIGHT (2026-12-24; **on main since that evening, on Paul's word; not shipped**; ferry `Docs/ferry-page-height.md`; log of the same day)
 - [ ] DECIDE (Paul): 1.1.0 (18), in submission, has the fault. Let it go out so, or cut a build with the fix? It would have to be moved onto `release/1.1.0-18`, which has no OUT tab.
