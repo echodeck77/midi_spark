@@ -1527,7 +1527,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - BEND and DEPTH in an open part print as the built cells do (key above value at 26 pt), not on one line as the ferry asks: check they read.
 - A long SPREAD (2, 3, 4) on a busy drum: only that drum's own next hit cuts the roll, at any buffer size in AUM.
 - In a DRUM session saved before this build with an output's ratchet on: the bottom-right RATCH tab is there, works, and stays after the last one is turned off until another session is loaded.
-### FOURFOLD CONTROLLER (2026-12-24; branch `feature/controller`, not on main; dev build)
+
 ### FOURFOLD CONTROLLER (2026-12-24; on main since 2026-12-25)
 Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successful"; build `449a7fcf`). The whole of it is on EchoPad since 25 December, 06:41 (build `1e949352`). AUM calls an instance by its place: "m1:1", "m5:1". Still to be seen on the iPad:
 - The selectors in AUM: both sides find the same two again after AUM was force-quit and the session opened.
