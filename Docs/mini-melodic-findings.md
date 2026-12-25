@@ -97,5 +97,18 @@ No document type is registered and nothing opens files (`onOpenURL` is not used)
 3. Built tab strips are 28 tall; the Mini's are 40.
 4. The masters are 124 × 24 as built; §4.1 wants them 44 wide.
 5. No info.json and no diagnostics bundle exist (`Docs/euclideous-status-log.md`:15313).
-6. `CLAUDE.md` says Fourfold exposes no host parameters; it has 70 (`fourfoldParams()`, `FourfoldParam.swift`:53). The Mini keeps them, addresses included.
+6. `CLAUDE.md` says Fourfold exposes no host parameters; it has 72 (`fourfoldParams()`, `FourfoldParam.swift`:53). The Mini keeps them, addresses included.
 7. The RESETS ALL row has no place in the text; HOLD, LATCH and HELP have no control in §4.1's header.
+
+## The baselines (step 2, on the branch point)
+- **Sound:** `run.sh --golden` on unmodified afccae95 gives `Scripts/fourfold-harness/golden.txt` line for line (139) and all 132 event files: main's own record is the baseline.
+- **Pictures:** 100 of Fourfold, dark, transport stopped: 1190 × 726, 814 × 1102 and Compact at 900 × 600, on every tab, MELODIC and DRUM (`FourfoldReferenceCaptureTests`, `Scripts/fourfold-harness/reference-captures.sh`). A picture is taken when two in a row are equal.
+- Two runs of the SAME build still differ in 11 of the 100: antialiased tiles on the VELOCITY and GATE grids land one of two ways (at most 3,357 pixels, about ten levels). So `reference-compare.py` calls a pixel different only when it is more than 2 levels from what BOTH runs of the untouched build show there, and leaves out the system's home indicator.
+
+## The states test 12 looks at
+Each in TALL at 402 × 874 and in SHORT at 375 × 667, dark and light:
+1. GRIDS: RIFF, STACK, VEL/GATE, OUT, stopped and playing · the % editor on RIFF and on STACK · a ribbon held.
+2. LANE n: the nine tabs, one lane colour each at least once · RESETS with one part on, both on, and a value strip open · RIFF's source picker · the STEPS picker · a lane with no input.
+3. Pop-ups: PLAY AS, RANKS, ORDER, VOICES, SPREAD, the RIFF tab's CLEAR.
+4. Pages: HARMONY (each of its parts), settings (each tab), LOAD (the list, a DRUM preset greyed, a name being typed).
+5. The alerts for a DRUM session and a DRUM preset · solo held on a PLAY button and on a master · a long key name.

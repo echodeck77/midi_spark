@@ -1,7 +1,7 @@
 //  FourfoldReferenceCaptureTests.swift — FOURFOLD MINI ferry (2026-12-25) §9 test 2: pictures of Fourfold's page at its two reference sizes
 //  (1190 × 726 landscape, 814 × 1102 portrait) and in COMPACT at 900 × 600, on every lane tab, grid and panel tab in MELODIC and DRUM, and on every page
 //  that covers it, with the transport STOPPED so nothing moves. `Scripts/fourfold-harness/reference-captures.sh` runs it and writes the PNGs; run it before
-//  and after a change, and `appearance-compare.py` says whether every picture is the same. It judges nothing itself.
+//  and after a change, and `reference-compare.py` says whether every picture is the same. It judges nothing itself.
 //  Skipped unless FOURFOLD_REF_CAPTURE_DIR is set (the script sets it), so the ordinary UI-test runs do not pay for it.
 
 import XCTest
@@ -15,10 +15,18 @@ final class FourfoldReferenceCaptureTests: XCTestCase {
         guard let dir = env["FOURFOLD_REF_CAPTURE_DIR"], !dir.isEmpty else { throw XCTSkip("FOURFOLD_REF_CAPTURE_DIR not set") }
         let appearance = env["FOURFOLD_REF_CAPTURE_APPEARANCE"] ?? "0"   // 0 DARK · 1 LIGHT (FourfoldAppearance)
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        var app = XCUIApplication(), missing: [String] = []
+        var app = XCUIApplication(), missing: [String] = [], moving: [String] = []
+        /// The picture once nothing moves: the first one that is the same as the one before it (a turning card, a fading highlight).
         func shot(_ name: String) {
             Thread.sleep(forTimeInterval: 0.8)
-            try? app.windows.firstMatch.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
+            var last = app.windows.firstMatch.screenshot().pngRepresentation, still = false
+            for _ in 0..<8 where !still {
+                Thread.sleep(forTimeInterval: 0.3)
+                let next = app.windows.firstMatch.screenshot().pngRepresentation
+                still = next == last; last = next
+            }
+            if !still { moving.append(name) }
+            try? last.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
         }
         func hit(_ e: XCUIElement) -> Bool {
             guard e.waitForExistence(timeout: 2), e.isHittable else { return false }
@@ -29,8 +37,13 @@ final class FourfoldReferenceCaptureTests: XCTestCase {
             let e = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", name + ", ")).firstMatch
             if hit(e) || hit(app.buttons[name].firstMatch) { shot("\(tag)-tab-\(name.lowercased())") } else { missing.append("\(tag) lane tab \(name)") }
         }
+        /// The same tab is spoken differently on the full page and in COMPACT ("Riff" / "RIFF"), and the panel's RATCH and CC say "Ratchet" and "C C emitters".
+        let spoken = ["Riff": ["RIFF"], "Stack": ["STACK"], "Kit": ["KIT"], "Velocity and gate": ["VEL/GATE"], "Out": ["OUT"], "Ratch": ["Ratchet", "RATCH"], "CC": ["C C emitters"]]
         func bare(_ name: String, _ tag: String, _ kind: String) {
-            if hit(app.buttons[name].firstMatch) { shot("\(tag)-\(kind)-\(name.lowercased().replacingOccurrences(of: " ", with: "-"))") } else { missing.append("\(tag) \(kind) \(name)") }
+            for label in (tag.hasPrefix("compact") ? (spoken[name] ?? []) + [name] : [name] + (spoken[name] ?? [])) where app.buttons[label].firstMatch.exists {
+                if hit(app.buttons[label].firstMatch) { shot("\(tag)-\(kind)-\(name.lowercased().replacingOccurrences(of: " ", with: "-"))"); return }
+            }
+            missing.append("\(tag) \(kind) \(name)")
         }
         for (ref, size, o, extra) in [("land", "1190x726", UIDeviceOrientation.landscapeLeft, [String]()),
                                       ("port", "814x1102", .portrait, []),
@@ -61,6 +74,6 @@ final class FourfoldReferenceCaptureTests: XCTestCase {
             launch(); if hit(app.buttons["Settings"].firstMatch) { shot("\(ref)-settings") } else { missing.append("\(ref) settings") }
             app.terminate()
         }
-        print("REFCAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | "))")
+        print("REFCAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | ")) · never still: \(moving.isEmpty ? "none" : moving.joined(separator: " | "))")
     }
 }
