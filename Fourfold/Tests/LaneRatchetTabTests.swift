@@ -166,6 +166,60 @@ final class LaneRatchetTabTests: XCTestCase {
         XCTAssertEqual(ticks(filled, lap: 16).drum, [UInt8](repeating: 0, count: 8)); XCTAssertEqual(ticks(filled, lap: 24).drum, [UInt8](repeating: 0, count: 8)); XCTAssertEqual(ticks(filled).drum, t.drum)
     }
 
+    // MARK: 24 — the bottom-right panel
+
+    func testThePanelsRatchTabInADrumSession() {
+        typealias T = EuclideousSeqTab
+        XCTAssertEqual(T.visible(fxAvailable: true, scenesVisible: true, seqVisible: false), [.out, .ratch, .cc, .scenes], "as built"); XCTAssertEqual(T.visible(fxAvailable: true, scenesVisible: true, seqVisible: false, ratch: false), [.out, .cc, .scenes], "§5.1")
+        XCTAssertEqual(T.visible(fxAvailable: true, scenesVisible: false, ratch: false), [.out, .cc], "Compact")
+        // MELODIC always has it
+        for on in [false, true] { for latched in [false, true] { XCTAssertTrue(euclideousPanelRatchShown(drum: false, anyEmitterOn: on, latched: latched)) } }
+        // a new DRUM session has none; one with an output's ratchet on has it
+        XCTAssertFalse(euclideousPanelRatchShown(drum: true, anyEmitterOn: false, latched: false)); XCTAssertTrue(euclideousPanelRatchShown(drum: true, anyEmitterOn: true, latched: false))
+        // the page's latch through a session: load 3 opens with a ratchet on (a saved session, a preset, or a scene loaded in it), the last one is turned off, then another session loads
+        var latch: Int? = nil
+        func shown(drum: Bool, on: Bool, epoch: Int) -> Bool { latch = euclideousPanelRatchLatch(latch, drum: drum, anyEmitterOn: on, loadEpoch: epoch); return euclideousPanelRatchShown(drum: drum, anyEmitterOn: on, latched: latch == epoch) }
+        XCTAssertFalse(shown(drum: true, on: false, epoch: 2), "a new DRUM session")
+        XCTAssertTrue(shown(drum: true, on: true, epoch: 3), "a saved one with a ratchet on"); XCTAssertTrue(shown(drum: true, on: false, epoch: 3), "kept after the ratchet is turned off"); XCTAssertTrue(shown(drum: true, on: false, epoch: 3))
+        XCTAssertFalse(shown(drum: true, on: false, epoch: 4), "until the next load")
+        XCTAssertTrue(shown(drum: true, on: true, epoch: 4), "loading a scene with one on shows it"); XCTAssertTrue(shown(drum: true, on: false, epoch: 4))
+        // a session switched from MELODIC with one on: shown; a MELODIC session never latches
+        latch = nil; XCTAssertTrue(shown(drum: false, on: true, epoch: 5)); XCTAssertNil(latch); XCTAssertTrue(shown(drum: true, on: true, epoch: 5)); XCTAssertEqual(latch, 5)
+        var set = EmitterRatchetSet(); XCTAssertFalse(set.anyOn); set[2] = EmitterRatchet(on: true, steps: 8, hits: 3, offset: 0, chance: 100, strikes: 3); XCTAssertTrue(set.anyOn)
+        // §5.3 a remembered RATCH that isn't shown opens the strip's first tab
+        XCTAssertEqual(euclideousShownSeqTab(.ratch, before: .out, scenes: true, ratch: false), .out); XCTAssertEqual(euclideousShownSeqTab(.ratch, before: .out, scenes: true), .ratch)
+        XCTAssertEqual(euclideousShownSeqTab(.cc, before: .out, scenes: true, ratch: false), .cc); XCTAssertEqual(euclideousShownSeqTab(.scenes, before: .out, scenes: true, ratch: false), .scenes)
+        XCTAssertEqual(T.visible(fxAvailable: true, scenesVisible: true, seqVisible: false, ratch: false).first, euclideousShownSeqTab(.ratch, before: .cc, scenes: true, ratch: false))
+    }
+
+    // MARK: 25 — the two ratchets travel with the lane
+
+    func testUndoScenesPresetsAndLockCarryBothRatchets() throws {
+        let a = EmitterRatchet(on: true, steps: 8, hits: 1, offset: 1, chance: 50, strikes: 4), b = EmitterRatchet(on: true, steps: 5, hits: 2, offset: 0, chance: 100, strikes: 2).toggledOn().toggledOn()
+        var d = OutGridAsSavedTests.doc(drum: true, { l, i in if i == 1 { l.drumRatch = a }; if i == 2 { l.kitRatch = b } })
+        // a scene holds them, and loading it puts them back; a lane with none comes back with none (nil travels as nil)
+        fourfoldCaptureScene(2, in: &d)
+        var edited = d; edited.euclideousLines?[1].drumRatch = nil; edited.euclideousLines?[2].kitRatch?.strikes = 3; edited.euclideousLines?[0].drumRatch = a
+        XCTAssertTrue(fourfoldSceneDiffers(document: edited, from: try XCTUnwrap(edited.fourfoldScenesResolved[2])), "a ratchet edit makes the scene differ")
+        XCTAssertFalse(fourfoldSceneDiffers(document: d, from: try XCTUnwrap(d.fourfoldScenesResolved[2])))
+        fourfoldLoadScene(2, in: &edited)
+        XCTAssertEqual(edited.euclideousLinesResolved[1].drumRatch, a); XCTAssertEqual(edited.euclideousLinesResolved[2].kitRatch, b); XCTAssertNil(edited.euclideousLinesResolved[0].drumRatch); XCTAssertNil(edited.euclideousLinesResolved[1].kitRatch)
+        // a session and a user preset (the same document, encoded)
+        let back = try XCTUnwrap(PresetStore.decode(try XCTUnwrap(PresetStore.encode(d))))
+        XCTAssertEqual(back.euclideousLinesResolved.map { $0.drumRatch }, d.euclideousLinesResolved.map { $0.drumRatch }); XCTAssertEqual(back.euclideousLinesResolved.map { $0.kitRatch }, d.euclideousLinesResolved.map { $0.kitRatch })
+        XCTAssertEqual(back.fourfoldScenesResolved[2]?.lines.map { $0.drumRatch }, d.fourfoldScenesResolved[2]?.lines.map { $0.drumRatch }, "and its scenes' lanes")
+        // undo: the snapshot holds whole lanes
+        let undoLanes: KeyPath<EuclideousUndoSnapshot, [EuclidLine]> = \.lines; _ = undoLanes
+        XCTAssertTrue(Mirror(reflecting: d.euclideousLinesResolved[1]).children.contains { $0.label == "drumRatch" }); XCTAssertTrue(Mirror(reflecting: d.euclideousLinesResolved[1]).children.contains { $0.label == "kitRatch" })
+        // LOCK does not hold them, as it does not hold GATE: a lane that differs only in a ratchet is not deviated, and a locked lane's ratchet stays live through a scene load
+        let blank = EuclidLine(); var only = blank; only.drumRatch = a; only.kitRatch = b
+        XCTAssertFalse(euclideousLockDeviated(line: only, from: LaneLockFields(line: blank)))
+        var w = blank; LaneLockFields(line: only).applied(to: &w); XCTAssertNil(w.drumRatch); XCTAssertNil(w.kitRatch)
+        // a session switched to MELODIC keeps them stored, and they are there again in DRUM
+        let mel = euclideousSetSessionMode(d.euclideousLinesResolved, drum: false); XCTAssertEqual(mel[1].drumRatch, a)
+        XCTAssertEqual(euclideousSetSessionMode(mel, drum: true)[2].kitRatch, b)
+    }
+
     // MARK: 22 and §6 — the flare and the words
 
     func testTheFlareReadsTheLanesOwnFeed() {

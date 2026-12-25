@@ -1783,6 +1783,9 @@ struct EuclideousPage: View {
     }
     /// HEADER MODE (Paul 2026-12-06): the session is DRUM or MELODIC as a whole (lane 1 decides) — drives the header switch and the VELOCITY / KIT names.
     private var sessionDrum: Bool { euclideousSessionIsDrum(lines) }
+    /// DRUM RATCH ON THE LANES §5: the bottom-right panel's RATCH tab shows in MELODIC always, and in DRUM while an output's ratchet is on — then until the next load (`ratchPanelLatch`).
+    private var panelRatchShown: Bool { euclideousPanelRatchShown(drum: sessionDrum, anyEmitterOn: emitterRatchets.anyOn, latched: ratchPanelLatch == loadEpoch) }
+    private func noteRatchPanel() { let l = euclideousPanelRatchLatch(ratchPanelLatch, drum: sessionDrum, anyEmitterOn: emitterRatchets.anyOn, loadEpoch: loadEpoch); if l != ratchPanelLatch { ratchPanelLatch = l } }
     /// COMPACT LAYOUT (2026-11-26) §2.3/§3: which lane's card the Compact layout shows (chip-selected), and whether the Compact
     /// right column shows the RIFF/STACK grid (true) or an emitter tab (false). Both ephemeral — never saved, never an undo step;
     /// they survive a FULL↔COMPACT class switch (§1.4). The grid sub-tab lives on `riffPanelTab`, the emitter on `sequencerTab`.
@@ -1825,6 +1828,7 @@ struct EuclideousPage: View {
     }
     private var resetsAllOpenSlot: Int? { if case let .all(s) = resetsStripOpen { return s }; return nil }
     private func toggleResetsAllStrip(slot: Int) { let t = EuclideousResetsStripTarget.all(slot: slot); resetsStripOpen = (resetsStripOpen == t) ? nil : t }
+    @State private var ratchPanelLatch: Int? = nil   // DRUM RATCH ON THE LANES §5.2: the load in which a DRUM session showed the panel's RATCH tab (it stays for that load)
     @State private var drumRatchOpen: [UInt8] = [0, 0, 0, 0]   // DRUM RATCH ON THE LANES §1.5: which part's settings are open on each lane (0 neither, 1 DRUM, 2 KIT) — unsaved, kept through tab changes
     @State private var drumGateOpen: [UInt8] = [0, 0, 0, 0]   // GATE TAB §1.6: the GATE tab's own open columns (VELOCITY TAB V2 §1.2's rule) — unsaved UI state
     @State private var drumVelOpen: [UInt8] = [0, 0, 0, 0]   // VELOCITY TAB V2 §1.2: per lane, bit 0 the first column (DRUM/RIFF) and bit 1 the second (KIT/STACK) show their controls. Ephemeral, never saved, not undoable.
@@ -2015,7 +2019,10 @@ struct EuclideousPage: View {
                     // `waiting` and, for a landed BACK, decide the tab (§6.6/§5.2); and §6.8, an external
                     // write deciding an undecided tab. Both triggers share ONE idempotent reconciliation
                     // function — see its own doc comment for why.
-                    .onChange(of: loadEpoch) { _ in fillEdit = [1, 1, 1, 1] }   // FILL TWO §1.8: a load shows fill 1 again (an undo does not)
+                    .onChange(of: loadEpoch) { _ in fillEdit = [1, 1, 1, 1]; noteRatchPanel() }
+                    .onChange(of: emitterRatchets.anyOn) { _ in noteRatchPanel() }   // DRUM RATCH ON THE LANES §5.2
+                    .onChange(of: sessionDrum) { _ in noteRatchPanel() }
+                    .onAppear { noteRatchPanel() }   // FILL TWO §1.8: a load shows fill 1 again (an undo does not)
                     .onChange(of: historyEpoch) { _ in euclideousRandomHistoryMoved(); drumHoldResetAll() }   // DRUM HOLD AND KIT TRIM §1.4: a session load (or undo / redo) ends every hold
                     .onChange(of: pendingRolls) { _ in euclideousRandomReconcile() }
                     .onChange(of: lines) { _ in euclideousRandomReconcile() }
@@ -2466,13 +2473,13 @@ struct EuclideousPage: View {
     /// (`compactRightGrid` true + `riffPanelTab`); the emitters drive `sequencerTab` (`compactRightGrid` false). The look is the
     /// sequencer panel's pill. An extra sp10 sits before MUTE.
     private func compactRightTabRow(_ L: EuclideousCompactLayout) -> some View {
-        let emitters = EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false)             // OUT, RATCH, CC
+        let emitters = EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false, ratch: panelRatchShown)             // OUT, RATCH, CC (DRUM: no RATCH unless an output's ratchet is on, DRUM RATCH §5)
         func gridSeg(_ t: EuclideousRiffPanelTab, _ label: String) -> some View {
             let sel = compactRightGrid && riffPanelTab == t
             return compactTabSegment(label: label, selected: sel) { compactRightGrid = true; if riffPanelTab != t { riffPanelTab = t } }
         }
         func emitterSeg(_ t: EuclideousSeqTab) -> some View {
-            let sel = !compactRightGrid && euclideousShownSeqTab(sequencerTab, before: sceneReturnTab, scenes: false) == t   // SCENES §4.2
+            let sel = !compactRightGrid && euclideousShownSeqTab(sequencerTab, before: sceneReturnTab, scenes: false, ratch: panelRatchShown) == t   // SCENES §4.2
             return compactTabSegment(label: t.label, selected: sel) { compactRightGrid = false; if sequencerTab != t { sequencerTab = t }; if t != .cc { ccExpanded = nil } }
         }
         return HStack(spacing: 2) {
@@ -14141,7 +14148,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func sequencerPanel(maxWidth: CGFloat, maxHeight: CGFloat, fxAvailable: Bool = false, portrait: Bool = false, showTabRow: Bool = true) -> some View {
         // FX TAB: offered in both orientations since the PAGE LAYOUT ferry (2026-10-19) — in portrait this panel sits BESIDE the riff panel at the same width, so each FX
         // column takes the riff grid's column width and the same offset from its own panel's leading edge (§10.3, by construction); `fxAvailable` stays a parameter.
-        let tab = euclideousShownSeqTab(sequencerTab, before: sceneReturnTab, scenes: showTabRow && fourfoldScenesEnabled, wide: fxAvailable)   // SCENES §4.2: never in Compact; OUT GRID §6.5: a tab no build offers any more opens OUT
+        let tab = euclideousShownSeqTab(sequencerTab, before: sceneReturnTab, scenes: showTabRow && fourfoldScenesEnabled, wide: fxAvailable, ratch: panelRatchShown)   // SCENES §4.2: never in Compact; OUT GRID §6.5: a tab no build offers any more opens OUT
         let innerW = max(1, maxWidth - sp8 * 2)
         let innerH = max(1, maxHeight - sp8 * 2)
         let tabBody = euclideousSeqTabBodySize(panelWidth: maxWidth, panelHeight: maxHeight)   // LANES' and FX's area: one function, shared with the page's floor list
@@ -14191,7 +14198,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// hollow when OFF); MIX has none. The old trailing readout is GONE — "STEP n OF LEN" (the LANES grid's lit column and bold step number
     /// already show the step) and, sharing its slot, the RESET-hold hint "TAP = RESTART" (RESET's gesture and restart marks are unchanged).
     private func sequencerTabRow(width: CGFloat, height: CGFloat, fxAvailable: Bool, selected: EuclideousSeqTab) -> some View {
-        let tabs = EuclideousSeqTab.visible(fxAvailable: fxAvailable)
+        let tabs = EuclideousSeqTab.visible(fxAvailable: fxAvailable, ratch: panelRatchShown)   // DRUM RATCH ON THE LANES §5
         let tabWidths = euclideousSeqTabWidths(tabs: tabs, contentWidth: width)   // RATCH tab ferry (2026-10-28): RATCH is a fixed 80 wide; LANES and FX share the rest
         // PER-LAYER ROUTING ferry §6.2: routing moved off MIX onto the RIFF/NOTES tabs, so a pulse/trace no longer
         // rings the sequencer-panel MIX tab chip (the ring now goes to a lane's own RIFF/NOTES circle or tab cell).

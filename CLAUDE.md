@@ -92,9 +92,9 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
   `PluginState.busChannels`.
 - **Session mode:** DRUM | MELODIC, one header switch for all lanes.
 - **Page tabs (the lane strip):** POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT; in DRUM
-  POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL (`EuclideousPageTab`; the one list is
+  POOL · EUCLID · KIT · VELOCITY · GATE · RATCH · RESETS · FILL (`EuclideousPageTab`; the one list is
   `euclideousLaneStripOrder`). ANSWER, MIX and DRUM's ALT are hidden in every build. **Lower-right panel:** OUT (outputs A–D by lanes: routing, mutes, what is sent) · RATCH · CC,
-  all per OUTPUT · SCENES. The MUTE, SEQ and DRUM-grid tabs are hidden in every build since 2026-12-24, not deleted (`Docs/ferry-out-grid.md`).
+  all per OUTPUT · SCENES. In DRUM, ratchet is per LANE (the RATCH lane tab: a drum and a kit ratchet each) and the panel shows RATCH only while an output's ratchet is on (`Docs/ferry-drum-ratch-lanes.md`). The MUTE, SEQ and DRUM-grid tabs are hidden in every build since 2026-12-24, not deleted (`Docs/ferry-out-grid.md`).
 
 ## Architecture invariants (violating these = bug, regardless of tests passing)
 1. **The render thread reads ONLY `SnapshotBox`** (immutable, atomically published). UI/document →
@@ -103,7 +103,7 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
    only, never a class-backed Array.
 2. **Derived, never accumulated:** playhead, arp phase, swing — pure functions of host beat position.
    Sanctioned exceptions: the note tracker, the param-override table, the per-output emitter
-   ratchet counters, `EuclideousCanonHistory`, and the FILL owner memory
+   ratchet counters, the DRUM lanes' ratchet counters (`LaneRatchetCounter`), `EuclideousCanonHistory`, and the FILL owner memory
    (`EuclideousFillOwnerLatch`, Paul 2026-12-20) (each reset at transport edge / load / reset).
 3. **No allocation / locks / ObjC dispatch on the render path.** Measured by
    `CONFIG=Release sh Scripts/fourfold-harness/run.sh --alloc` — must stay at ZERO.

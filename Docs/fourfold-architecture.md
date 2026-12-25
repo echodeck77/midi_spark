@@ -111,7 +111,16 @@ Detail and history: the archive and the status log.
   the strike's musical beat and clamps offs at the first muted boundary. The cells still work; OUT shows and clears them. The old per-lane mute is
   still live in the engine but hidden.
 - **RATCH tab** (`EmitterRatchetUI.swift`/`RatchPanelPainter.swift`): per-output Euclid patterns counting the hits
-  that send on that output (`EmitterRatchetCounter`); ratchet strikes applied in `emitOneOutput`. All-off ⇒ byte-identical.
+  that send on that output (`EmitterRatchetCounter`); the strikes are laid out in `emitHit` (`ratchetStrikes`), not `emitOneOutput`. All-off ⇒ byte-identical.
+- **DRUM RATCH on the lanes** (2026-12-24, `Docs/ferry-drum-ratch-lanes.md`; branch `feature/drum-ratch-lanes`): each DRUM lane's two ratchets,
+  `EuclidLine.drumRatch` / `kitRatch` (the output ratchet's own type; nil writes no key), baked into `LaneRatchetSnap` (slot = lane·2 + part).
+  The ONE due rule is `euclideousDrumPartsDue` (also what `euclideousPartGap` reads); the ONE count is `LaneRatchetCounter.advance` (plain steps only,
+  judged before mutes / solo / CHANCE / OFF / PLAY; reset with the output counters and at the part's HIT-walk origin); the ONE decision is
+  `ratchetDecide` (outputs and lanes, own salts); the ONE layout is `ratchetStrikes` in `emitHit`. Lane tails are tagged `emitterOut` 8 + slot and
+  drained at the END of the window (`drainEchoTails(lanePass:)`) so the choke is exact. Displays: `laneRatchetForecast` / `laneRatchetStripTicks`
+  run a copy of the engine's counter (published one word a lane, `laneRatchetStateLive`) forward. UI: `LaneRatchetUI.swift` (frames, ticks),
+  `LaneRatchetTab.swift` (places the RATCH tab's built views). Proofs: `DrumRatchAsSavedTests` (1,729 pins from main c06ea1ab),
+  `LaneRatchetModelTests`, `LaneRatchetRouterTests`, `LaneRatchetTabTests`, alloc audit "LANE RATCHETS".
   (The emitter VEL tab beside it was REMOVED 2026-12-17 — per-lane VELOCITY replaces it; see Retired.)
 - **Drum selector hold (2026-12-15; the touch's own note removed 2026-12-17).** A touch on the main drum selector or a kit selector begins the
   lane's hold (`drumHoldBegin`, `EuclideousPage`; the Kernel's `euclideousDrumHoldLive` word; the Router's hold branch in the DRUM block plays the
@@ -255,6 +264,7 @@ Detail and history: the archive and the status log.
   (`riffOutMask`/`notesOutMask`, default = the lane's own output; the own-output mask is stored as nil).
   Per output a part opens one own-cable voice + one ALL voice on the OUTPUT's channel
   (`PluginState.busChannels`, 4 entries).
+- (DRUM RATCH ON THE LANES: in a DRUM session the panel shows RATCH only while an output's ratchet is on, then until the next load — `euclideousPanelRatchShown`.)
 - **Lower-right panel tabs:** MUTE (per-OUTPUT mute strips + emitter roll) · RATCH (per-output
   ratchet) · CC (per-output CC emitters) · SCENES (dev only). FX, MIX and the emitter VEL tab there are retired.
 - **While iterating:** `sh Scripts/run-fourfold-quick.sh [fast|engine|stress|golden|layout|reel]`

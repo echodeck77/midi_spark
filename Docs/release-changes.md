@@ -120,3 +120,8 @@ tests, docs or refactors.
 
 ## 0.3.0 (9) — uploaded 2026-12-13
 - Not itemised; see the status log.
+
+## On `feature/drum-ratch-lanes` (pushed 2026-12-24, NOT merged: move these lines to "Not yet in a build" when it lands)
+- New: in DRUM mode each lane has a RATCH tab after GATE, with one ratchet for the drum and one for the kit. Each counts only its own hits, and only its own next hit cuts off its roll. Small ticks on the lane strip show which hits will ratchet this pass. (device check owed)
+- Changed: in a DRUM session the bottom-right panel has no RATCH tab unless an output's ratchet is on in the session (then it stays until another session or preset is loaded). MELODIC is unchanged.
+- Saved data: a session saved with a lane ratchet set carries two new lane fields. 1.1.0 opens such a session, plays it without the lane ratchets, and drops them if it saves it again. Sessions, presets and scenes saved before this build play and save exactly as before.

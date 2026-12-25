@@ -209,11 +209,13 @@ extension EuclideousSeqTab {
 }
 /// OUT GRID §6.5 — the ONE answer to which tab the lower-right panel shows. `remembered` is the page's choice, `before` the tab chosen before SCENES, which a layout without SCENES (Compact) goes back to; RATCH and CC need the
 /// `wide` panel. A tab no build offers any more (MUTE, SEQ, and the older MIX and FX) opens OUT.
-func euclideousShownSeqTab(_ remembered: EuclideousSeqTab, before: EuclideousSeqTab, scenes: Bool, wide: Bool = true, seqEnabled: Bool = fourfoldSeqEnabled) -> EuclideousSeqTab {
+/// DRUM RATCH ON THE LANES §5.3: a remembered RATCH that isn't shown (`ratch` false) opens the strip's first tab, OUT.
+func euclideousShownSeqTab(_ remembered: EuclideousSeqTab, before: EuclideousSeqTab, scenes: Bool, wide: Bool = true, seqEnabled: Bool = fourfoldSeqEnabled, ratch: Bool = true) -> EuclideousSeqTab {
     let t = fourfoldSeqFallbackTab(scenes ? remembered : fourfoldSceneFallbackTab(previous: remembered.isSceneTab ? before : remembered), seqEnabled: seqEnabled)
     switch t {
     case .mix, .lanes, .fx: return .out
-    case .ratch, .cc: return wide ? t : .out
+    case .ratch: return wide && ratch ? t : .out
+    case .cc: return wide ? t : .out
     case .riffs, .scenes, .seq, .out: return t
     }
 }

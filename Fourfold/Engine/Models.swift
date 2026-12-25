@@ -3211,6 +3211,7 @@ struct EmitterRatchetSet: Equatable, Codable {
     var asArray: [EmitterRatchet] { [e0, e1, e2, e3] }
     /// Nothing has been touched: the same as no stored value at all (undo restores nil for it).
     var isAllDefault: Bool { self == EmitterRatchetSet() }
+    var anyOn: Bool { e0.on || e1.on || e2.on || e3.on }
 }
 
 // MARK: - EMITTER VELOCITY (VELOCITY tab, 2026-11-03) — DECODE ONLY since 2026-12-17: the emitter VEL tab and its engine path are removed (Paul: per-lane VELOCITY replaces it); nothing reads these.
