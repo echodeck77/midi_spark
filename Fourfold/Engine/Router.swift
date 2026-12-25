@@ -551,6 +551,7 @@ final class Router {
         mutating func add(_ n: UInt8) { if n < 64 { lo |= UInt64(1) << UInt64(n) } else { hi |= UInt64(1) << UInt64(n & 63) } } }
     private var modeRepeats = [ModeRepeat](repeating: ModeRepeat(), count: 8)
     private var modeMinSamples: Int64 = 0        // MIN NOTE at this window's tempo
+    private var euclideousFillOriginNow = 0.0                         // the rhythm restart the slot in flight counts from
     private var euclideousFillRegionNow: EuclideousFillRegion? = nil   // the region of the slot in flight (nil on a ×1 step) — the due scan starts from it
     @inline(__always) private func partHasMode(_ i: Int) -> Bool { i >= 0 && i < 8 && (euclideousGate.modeParts >> UInt8(i)) & 1 != 0 }
     /// The off a note of part `bus` may have: its own, or the guard's gap before the same pitch strikes again from this part (never under MIN NOTE — then it ends at that strike, §2.5).
@@ -2802,12 +2803,15 @@ final class Router {
                               // RHYTHM POLISH (2026-10-22): how many STEPS into its tick cell this tick's hit sounds (0 for no hit / no timing ⇒ byte-identical). A delay is always < 1 step, so a hit stays inside its own cell; the
                               // tick is DUE when its strike beat — not its cell start — has reached the window's end, and the body is handed the strike beat.
                               strikeDelaySteps: (Int64) -> Double = { _ in 0 },
+                              // LOADED LANES PLAY (2026-12-24), read by the fill walk only: some hit of this lane sounds after its step has begun (`strikeDelaySteps` is not always 0); and the rhythm restart a beat counts from, with the one after it.
+                              lateHits: Bool = false, rhythmAt: (Double) -> (origin: Double, next: Double) = { _ in (0, .infinity) },
                               fill: EuclideousFillPlan? = nil,   // FILL ferry (2026-11-13): a per-lane fill; nil / inactive ⇒ the loop below is byte-identical to today
                               _ body: (_ tick: Int64, _ mTickBeat: Double,
                                        _ onTime: Int64, _ offTime: Int64) -> Void) {
         euclideousFillStepScaleNow = 1; euclideousFillRankOffsetNow = 0; euclideousFillVelFactorNow = 1; euclideousFillRollNow = 1; euclideousFillGateScaleNow = 1; euclideousFillHitsNow = 0; euclideousFillForceHitNow = false   // FILL: neutral for the ×1 / non-fill path; the fill loop sets them per slot (§2.3 hits, §2.4 step scale, §2.5 rank climb + roll, §2.6 swell + LAND gate/force)
         euclideousFillNotesNow = 0; euclideousFillSlotOddNow = false; euclideousFillBarNow = Int.min   // FILL TAB V2 §2.3 NOTES: neutral off a region
         euclideousFillPoolLitNow = 0; euclideousFillLandNow = false   // FILL POOL: neutral off a region (the DRUM PRODUCE branch keys on a non-zero lit set)
+        euclideousFillOriginNow = fill?.originBeat ?? 0
         let dedupSlot = row * Router.tickDedupSlotsPerRow + min(max(0, lineIndex), Router.tickDedupSlotsPerRow - 1)
         let mStartReal = musicalOf(beatPos, stepBeats: S, a: a)
         let mEndReal = musicalOf(beatPos + windowBeats, stepBeats: S, a: a)
@@ -2855,16 +2859,28 @@ final class Router {
         // unchanged, only the CONTENT tick remaps (§2.3). §2.7 BREAK skips a slot's body (the slot still counts, k advances).
         // `body` gets the synthetic tick `contentK + originHostTick` (so the chain phase's localT = contentK) and the REAL host beat.
         let L = max(1e-6, fill.beatsPerBar)
-        let o = fill.originBeat
-        let originHostTick = Int64((o / sub).rounded(.down))   // the rhythm origin in host-tick units
-        var segStart = mStart
+        // LOADED LANES PLAY (2026-12-24): a late hit (OFFSET between two steps, a fine TILT) sounds up to one step after its step begins, mostly in a LATER window than the one the step began in. The plain loop above meets that
+        // step again (`floor`). This walk starts at the first step that BEGINS in the window, so it did not: the hit was left for a later window and never struck, and a whole lane could be silent from one start and play from
+        // the next, by where its steps fell in the host's buffer. A lane with late hits is walked from one step before the window (its longest: a fill at ×½ doubles it); of those steps only a hit still to come is struck, and nothing they read is remembered.
+        // The same for a rhythm RESTART inside the window: the walk counted the whole window from the restart it began in, so the first step after the new one was struck only when a window happened to start there. Each stretch
+        // counts from its own restart now, and ends at the next.
+        // Nothing that begins before beat 0 sounds after it, so from beat 0 on the look-back stops there; a host that counts in starts below it, and the lane plays there too.
+        let longest = sub / min(1, fill.one.m, fill.two.m)
+        var segStart = !lateHits ? mStart : mStart < 0 ? mStart - longest : max(0, mStart - longest)
+        let fresh = lastTick[dedupSlot] == -1 || lastTick[dedupSlot] == Int64.min   // nothing struck yet in this run
+        let lateSlack = fresh ? 1e-9 : 2 * beatsPerSample   // a window need not begin exactly where the last one ended; what that one struck, the dedup holds back
         var segGuard = 0
         while segStart < mEnd - 1e-9, segGuard < 512 {
             segGuard += 1
+            let lookingBack = segStart < mStart - 1e-9
+            var (o, nextRestart) = rhythmAt(segStart)
+            if segStart < -1e-9, o > segStart { o = -4096 * sub }   // below beat 0 the restart it counts from is still to come, and a fill's slots, counted from it, fell in the wrong places, many at one instant: any earlier step of the lane's grid gives the same steps, in order
+            let originHostTick = Int64((o / sub).rounded(.down))   // the rhythm origin in host-tick units
             let barN = Int((segStart / L + 1e-9).rounded(.down))
             let barLineNext = Double(barN + 1) * L
             let latchLane = min(max(0, lineIndex), 3)
-            let region = fill.region(bar: barN, at: segStart, latch: &euclideousFillOwnerLatches[latchLane])   // FILL TWO §2.2 whose bar it is, §2.7 held for the bar once its region begins
+            var latchCopy = euclideousFillOwnerLatches[latchLane]
+            let region = lookingBack ? fill.region(bar: barN, at: segStart, latch: &latchCopy) : fill.region(bar: barN, at: segStart, latch: &euclideousFillOwnerLatches[latchLane])   // FILL TWO §2.2 whose bar it is, §2.7 held for the bar once its region begins
             let inFill = region.map { segStart >= $0.F - 1e-9 && segStart < $0.E - 1e-9 } ?? false
             var run = EuclideousRateRun()
             var j0: Int64 = 0, N = 0
@@ -2876,7 +2892,8 @@ final class Router {
             }
             var segEnd = min(mEnd, run.active ? run.endBeat : barLineNext)
             if !inFill, let rg = region, rg.F > segStart + 1e-9, rg.F < segEnd { segEnd = rg.F }   // a ×1 segment stops at the fill's start
-            if o > segStart + 1e-9 { segEnd = min(segEnd, o) }   // split at the origin: the restart schedule reads the real beat there
+            segEnd = min(segEnd, nextRestart)   // split at a restart: the restart schedule reads the real beat there
+            if lookingBack { segEnd = min(segEnd, mStart) }
             let subEff = run.active ? sub / run.multiplier : sub
             let rush = run.active && region?.curve == .rush   // §2.1: RUSH's rate rises F→E; the slot↔host mapping is the curve, not the linear ×m
             let runId = run.active ? run.runBarIndex : Int64(barN)
@@ -2901,13 +2918,17 @@ final class Router {
                 if hostBeat + 1e-9 >= sceneTickBefore || (sceneFreshLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 && sceneStepIsOver(hostBeat, delay: strikeDelaySteps(tick) * slotLen)) { continue }   // SCENES
                 if hostBeat + 1e-9 < tickFrom || hostBeat + 1e-9 >= tickBefore { continue }   // LANE LOCK split segment
                 let delayBeats = strikeDelaySteps(tick) * slotLen
-                if delayBeats > 0 && hostBeat + delayBeats > mEnd + 1e-9 { continue }
+                if delayBeats > 0 && hostBeat + delayBeats > mEnd + 1e-9 { continue }   // its hit falls in a later window, which looks back for it
+                if lookingBack && (delayBeats <= 0 || hostBeat + delayBeats < mStart - lateSlack) { continue }   // it has sounded (or was over before this start)
+                if lookingBack && fresh && hostBeat < -1e-9 && hostBeat + slotLen > -1e-9 && hostBeat + 1e-9 < musicalOf(euclideousListenTransportStartBeat, stepBeats: S, a: a) { continue }   // a run that began just before beat 0 begins AT beat 0: the step it fell in is passed over (the loop above does so too, its `lastTick` starts at −1)
                 let tickStep = Int((hostBeat / S).rounded(.down))
                 let tickTrueCol = ((tickStep % columns) + columns) % columns
                 if !forceColumnHold && lapColumn(laneMask: rowHeld[row], absoluteStep: tickStep, trueColumn: tickTrueCol) != effColumn { continue }
-                let key = euclideousRateDedupKey(laneStep: k, runId: runId)   // per SLOT (k), so each slot fires once; reverse never double-fires
+                // per SLOT (k since this restart), so each slot fires once; reverse never double-fires. The restart is part of it: a rhythm that restarts on every step has the same k each time, and was silent for the rest of the bar
+                let key = euclideousRateDedupKey(laneStep: k &+ (Int64((o * 960).rounded()) &<< 20), runId: runId)
                 if key == lastTick[dedupSlot] { continue }
                 lastTick[dedupSlot] = key
+                euclideousFillOriginNow = o
                 euclideousFillStepScaleNow = slotLen / sub   // §2.4: 1/m in a STEADY region, RUSH's per-slot ratio, 1 on a ×1 segment — the body's gate + ratchet spacing read it
                 euclideousFillRegionNow = run.active ? region : nil   // GATE ABS | REL AND OFF: the due scan starts from this slot
                 if run.active {   // §2.4/§2.5/§2.6: the RANKS climb + ROLL count + SWELL factor for this time-slot (s = k − j0); the body reads them at rank→pitch, at the ratchet nRep and in strikeChord
@@ -4409,7 +4430,9 @@ final class Router {
                                  guard timingActive else { return 0 }
                                  let ph = euclideousLaneChainPhase(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: t, chains: chains, legacySpanBeats: ladderSpanBeats)
                                  return ph.rawIsHit ? euclidTickDelay[ph.raw] : 0
-                             }, fill: fillPlan) { tick, mTickBeat, _, _ in
+                             }, lateHits: timingActive,
+                             rhythmAt: { b in chains.hasRhythmRestarts ? (chains.rhythmOriginBeat(b), chains.nextRhythmRestart(after: b) ?? .infinity) : (0, .infinity) },
+                             fill: fillPlan) { tick, mTickBeat, _, _ in
                     // DRUM SWAP AMENDMENT 1 (§2.1) / DRUM COUNT (§2.4): the second drum sounds at THIS tick (the TARGET) — `layerSwapNote` = LAYER (add alongside), `hitSwapWholeNote` = SWAP (the whole hit is the second drum). Set in the DRUM COUNT block below from the BACKWARD lookup (was the source-tick swap test).
                     var layerSwapNote: Int? = nil
                     var hitSwapWholeNote: Int? = nil   // DRUM SWAP VISUAL §1: a SWAP target — marks every note of the hit as the second drum's
@@ -4596,7 +4619,8 @@ final class Router {
                                             seed: UInt64(bitPattern: Int64(riffDirSeed)), every: riffAdvanceEvery, columns: modePoly ? EuclideousPolyMetrics.columns : 8)
                     }
                     func modeScan() -> EuclideousDueScan {
-                        EuclideousDueScan(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats, timing: hitTiming, tick: tick,
+                        var fillPlan = fillPlan; fillPlan?.originBeat = euclideousFillOriginNow   // the restart THIS hit counts from, which can be later than the one the window began in
+                        return EuclideousDueScan(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats, timing: hitTiming, tick: tick,
                                           fill: fillPlan, region: euclideousFillRegionNow, slot: euclideousFillSlotNow, shuffle: euclideousFillRegionNow?.order == .shuffle ? euclideousFillShufBuf : nil)
                     }
                     func modeTrigger(_ ord: Int64) -> EuclideousPolyTrigger { euclideousPolyTrigger(riffDir: riffDir, length: riffLength, stride: riffStride, every: riffAdvanceEvery, ordinal: ord) }
