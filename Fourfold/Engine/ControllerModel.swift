@@ -30,7 +30,7 @@ enum FourfoldControllerSide: Int, CaseIterable { case left = 0, right; var other
 /// §3.3 to §3.6: the two sides and what each has chosen. A choice is an ID; the instance it belongs to may not be there yet, or may have gone.
 struct FourfoldControllerChoice: Equatable {
     private(set) var ids: [String?] = [nil, nil]                                                   // nil: this side has never had a choice
-    private var keys: [ObjectIdentifier?] = [nil, nil]                                             // the instance each was last connected to
+    private var keys: [ObjectIdentifier?] = [nil, nil]                                             // the instance each is connected to; nil as soon as it is off the list, for a new one can be made in memory just where it was
 
     /// §3.5: as the host saved it. What is not an ID of ours was never a choice.
     init(saved: [String: Any]? = nil) {
@@ -53,7 +53,7 @@ struct FourfoldControllerChoice: Equatable {
             let free = list.filter { !ids.contains($0.id) }
             ids[i] = (oneMode ? free.first : free.first { $0.drum == (i == 1) } ?? free.first)?.id
         }
-        for i in 0..<2 { if let c = connected(FourfoldControllerSide(rawValue: i)!, in: list) { keys[i] = c.key } }
+        for s in FourfoldControllerSide.allCases { keys[s.rawValue] = connected(s, in: list)?.key }
     }
     /// §3.3: chosen from the menu. Choosing the instance on the other side swaps the sides.
     mutating func choose(_ id: String, _ s: FourfoldControllerSide, in list: [FourfoldControllerInstance]) {

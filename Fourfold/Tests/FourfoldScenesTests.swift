@@ -419,6 +419,23 @@ final class FourfoldScenesTests: XCTestCase {
         let only = fourfoldSceneRewriteHistory(past: [s0, s1, s2], future: [], current: cur, scene: b)
         XCTAssertEqual(two.past, only.past); XCTAssertEqual(two.future, only.future); XCTAssertEqual(only.past.count, 1, "the step outside the scene fields is kept")
     }
+    /// FOURFOLD CONTROLLER (2026-12-25): a set played from a Controller while the page is away. However long the list, every undo step the page makes of it is one scene as it was, under its own name, and the first goes back to where the page left off.
+    func testEveryUndoStepOfALongListOfLandingsIsOneScene() {
+        var d = Self.busy(); for k in 0..<5 { d.euclideousKeyRoot = k + 1; fourfoldCaptureScene(k, in: &d) }      // five scenes, told apart by their key; the last is playing
+        for count in [1, 31, 32, 33, 40, 200] {
+            var now = d, log: [FourfoldSceneLanding] = [], played = [4]
+            for n in 0..<count {
+                let slot = (n * 3 + 1) % 5, scene = now.fourfoldScenesResolved[slot]!, before = FourfoldSceneStep(document: now, preset: false)
+                scene.apply(to: &now); now.fourfoldActiveScene = slot; played.append(slot); fourfoldSceneLog(&log, add: .init(kind: .load, before: before, fields: scene))
+            }
+            XCTAssertEqual(log.count, min(count, 32))
+            // as `FourfoldRootView.sceneDrain` reads it
+            var page = snap(d), steps: [EuclideousUndoSnapshot] = []
+            for e in log { var s = page; s.sceneStep = e.before; steps.append(s); page = page.withSceneFields(e.fields) }
+            XCTAssertTrue(steps.allSatisfy { $0.keyRoot == $0.sceneStep!.active! + 1 }, "\(count) landings: a step with one scene's name and another's lanes")
+            XCTAssertEqual(steps.first?.sceneStep?.active, 4, "\(count): the first step is where the page left off"); XCTAssertEqual(steps.dropFirst().map { $0.sceneStep!.active! }, Array(played.dropLast().suffix(log.count - 1)), "\(count): the others in order"); XCTAssertEqual(page.keyRoot, now.euclideousKeyRoot)
+        }
+    }
     func testWhatTheTabShowsAndSays() {
         var d = Self.busy(); fourfoldCaptureScene(4, in: &d)
         var s = FourfoldSceneTabState(document: d); s.queued = 4

@@ -413,12 +413,16 @@ struct FourfoldSceneLanding: Equatable {
     var fields: FourfoldSceneFields
 }
 /// Add a landing to the list the page will read. A revert straight after a revert replaces it (rewriting the history for the first and then the second leaves exactly what the second alone leaves), and a page
-/// that never comes back cannot make the list grow: past `cap` loads the oldest go, and with them only undo steps nobody could reach.
+/// that never comes back cannot make the list grow: past `cap` the two oldest become one undo step, from before the first to after the second. (FOURFOLD CONTROLLER, 2026-12-25: only from there do so many scenes land with the page away.
+/// The oldest used to be dropped, which left the first step with one scene's name and another's lanes.)
 func fourfoldSceneLog(_ log: inout [FourfoldSceneLanding], add e: FourfoldSceneLanding, cap: Int = 32) {
     func rewrites(_ k: FourfoldSceneDirector.Kind) -> Bool { k == .revert || k == .seq }
     func silent(_ k: FourfoldSceneDirector.Kind) -> Bool { k == .preview || k == .restore }                  // ferry 2 §3.9: no undo step and no rewrite — the page only follows
     if let last = log.last, (rewrites(e.kind) && rewrites(last.kind)) || (silent(e.kind) && silent(last.kind)) { log[log.count - 1] = e } else { log.append(e) }
-    if log.count > max(1, cap) { log.removeFirst(log.count - max(1, cap)) }
+    while log.count > max(1, cap) {
+        let first = log.removeFirst()
+        if let before = first.before, log[0].kind == .load || log[0].kind == .revert { log[0] = FourfoldSceneLanding(kind: .load, before: before, fields: log[0].fields) }
+    }
 }
 
 // MARK: - §2.4, §3 when a scene lands: the main-thread director

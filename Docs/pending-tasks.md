@@ -20,6 +20,8 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] CONFIRM (Paul): the subtype `Frfc`. It can never change once a build with it is released.
 - [ ] DECIDE (Paul), before any merge: the plug-in list is in every build, so on main the Controller would be in the next release too, whatever state it is in.
 - [ ] When capture comes: lanes that no page has opened lack their restart chains, so a slot captured then can read "edited" for ever (findings (c)).
+- [ ] When it lands (main has moved since; it merges without a conflict): main now clears an instance's undo history when its host has opened another session behind the closed window (`pageIsBack`, `documentSeen`). A scene loaded from a Controller in between makes the
+  closed page take up the new session's lanes, so that check finds nothing to clear and ↶ could still bring the old session's back. `sceneDrain` has to look at `documentSeen` itself. Found by reading; no build has both.
 
 ## ★ PAGE HEIGHT (2026-12-24; **on main since that evening, on Paul's word; not shipped**; ferry `Docs/ferry-page-height.md`; log of the same day)
 - [ ] DECIDE (Paul): 1.1.0 (18), in submission, has the fault. Let it go out so, or cut a build with the fix? It would have to be moved onto `release/1.1.0-18`, which has no OUT tab.
