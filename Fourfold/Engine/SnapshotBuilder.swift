@@ -23,7 +23,7 @@ enum SnapshotBuilder {
 
     /// `chordDelay`: POOL OUTPUTS §2.1 — false (the shipped `chordDelayEnabled`) bakes every lane's chord delay as nil, so the engine applies none; tests of the dormant DELAY CHORD path pass true.
     static func build(from doc: PluginState, generation: UInt64 = 0, hues: [String: UInt32] = [:], restartBarBeats: Double = 4, chordDelay canonOn: Bool = chordDelayEnabled,
-                      sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins = .zero) -> SnapshotBox {
+                      sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins = .zero, documentLoad: Int = 0) -> SnapshotBox {
         let scene = doc.activeSceneState   // MULTI-SCENE: bounds-safe active scene (never an out-of-range crash)
 
         // ---- machines: resolve each Machine's single (A) param bag + its ON assignments (the A/B morph layer was
@@ -320,7 +320,7 @@ enum SnapshotBuilder {
                            busEnabledMask: 0xFF,   // every part is always on (the per-output enable was an emitter toggle, retired 2026-10-26)
                            ignoreAllNotesOff: doc.ignoreAllNotesOffResolved,
                            rowStepBeats: rowStepBeats, rowLen: rowLenResolved, rowLaneMask: rowLaneResolved,
-                           rowLaunchAnchor: rowLaunchAnchorResolved, sceneToken: sceneToken, sceneStartBeat: sceneStartBeat, sceneStartToken: sceneStartToken, sceneChords: sceneChords)
+                           rowLaunchAnchor: rowLaunchAnchorResolved, sceneToken: sceneToken, sceneStartBeat: sceneStartBeat, sceneStartToken: sceneStartToken, sceneChords: sceneChords, documentLoad: documentLoad)
     }
 
     // Map document params → flat indices. `fallback` = A-state for sparse-B inheritance.

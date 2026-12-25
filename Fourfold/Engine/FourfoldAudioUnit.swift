@@ -9,6 +9,7 @@ import AudioToolbox
 import AVFoundation
 import CoreAudioKit
 import QuartzCore
+import os.log
 
 public class FourfoldAudioUnit: AUAudioUnit {
 
@@ -358,7 +359,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func setEuclideousLoopSpan(lo: Int, hi: Int) { kernel.setEuclideousLoopSpan(lo: lo, hi: hi) }   // RIBBON SETTINGS §9: the GLOBAL loop span (columns 1-8; 0 = none); ephemeral live word
     /// What a finger holds on the page ends with the page, removed or only hidden: TEST, the STACK and POOL auditions, the drum holds and the ribbons (always a finger's: LATCH went with the ribbon settings, 2026-11-17). Main thread.
     func letGoOfHeldFingers() {
-        setEuclideousTestLive(nil); setEuclideousNotesAuditionLive(nil); setEuclideousDrumAuditionLive(nil); clearEuclideousDrumHolds(); setEuclideousScrubHolds(riffColumn: 0, riffRank: 0, stackRank: 0)
+        setEuclideousTestLive(nil); setEuclideousNotesAuditionLive(nil); setEuclideousDrumAuditionLive(nil); clearEuclideousDrumHolds(); setEuclideousScrubHolds(riffColumn: 0, riffRank: 0, stackRank: 0); setEuclideousLoopSpan(lo: 0, hi: 0)
     }
     /// RANDOM MODE ferry: a per-lane pending THROW/TWEAK/BACK/hold override straight to the render thread — same hand-off as setEuclideousSoloLive above. Main thread.
     func setEuclideousPendingRolls(_ rolls: EuclideousPendingRollSlots) { kernel.setEuclideousPendingRolls(rolls) }
@@ -506,7 +507,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let bar = s.startBeat ?? fourfoldSceneStartBeat(landing: s.landingBeat, barBeats: restartBarBeats)          // amendments 1 §1.1 and 3: RESTART counts from the host's 4-bar phrase line, wherever it lands
         let prepared = PreparedScene(fields: fields, slot: s.slot, kind: s.kind, landing: s.landingBeat, active: active, from: was, to: doc, fromStart: start, startBeat: restart ? bar : start.beat, chordsTop: (s.kind == .seq || s.rowStart) && restart && fourfoldSeqChordsRestartAtBox)   // v2 D3: a landing made while REC is armed starts as a row does
         let next = landingStart(prepared, token: s.token, at: s.landingBeat)
-        let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: next.beat, sceneStartToken: next.token, sceneChords: next.chords)
+        let box = SnapshotBuilder.build(from: render, generation: snapshotGeneration, hues: snapHues(render), restartBarBeats: restartBarBeats, sceneToken: s.token, sceneStartBeat: next.beat, sceneStartToken: next.token, sceneChords: next.chords, documentLoad: documentsReplaced)
         let fresh: UInt8 = restart ? 0x0F : fourfoldSceneFreshLanes(from: was.euclideousLinesResolved, to: doc.euclideousLinesResolved)
         sceneLastToken = max(sceneLastToken, s.token)
         scenePrepared = scenePrepared.filter { $0.key >= landed }
@@ -1132,6 +1133,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             for lane in 0..<4 { sceneChainLive.lockRevs = EuclideousLockLive.bumped(sceneChainLive.lockRevs, lane: lane) }
             lockRevsMovedOffPage = true
             kernel.setEuclideousPendingRolls(EuclideousPendingRollSlots()); kernel.setEuclideousHoldOverrides(EuclideousPendingRollSlots())
+            letGoOfHeldFingers()   // LOADED LANES PLAY (2026-12-24): what a finger held was the old document's cell, pad or column — kept, it could leave most of the new one's lanes silent, through any stop and start
         }
         composeOwnChain()
     }
@@ -1165,7 +1167,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         snapshotGeneration &+= 1
         let doc = renderDoc()
         store.publish(SnapshotBuilder.build(from: doc, generation: snapshotGeneration, hues: snapHues(doc), restartBarBeats: restartBarBeats,
-                                            sceneToken: sceneCommitted, sceneStartBeat: sceneStart.beat, sceneStartToken: sceneStart.token, sceneChords: sceneStart.chords))
+                                            sceneToken: sceneCommitted, sceneStartBeat: sceneStart.beat, sceneStartToken: sceneStart.token, sceneChords: sceneStart.chords, documentLoad: documentsReplaced))
     }
     /// FOR THE NO-PAGE TEST HOST ONLY: its checks run inside ONE main-queue block, where the rebuild queued above never gets its turn — so an edit made there is never heard (only a scene
     /// landing is, which reaches the render thread as a prepared stage). A check that must HEAR a document edit publishes it itself.
@@ -1306,6 +1308,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private func applyParamValue(_ address: AUParameterAddress, _ value: AUValue) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let def = paramByAddress[UInt64(address)] else { return }
+        guard AUValue(def.get(document)) != value else { return }   // LOADED LANES PLAY (2026-12-24): the value it already has is no edit — a host writing its saved values back after `fullState` rounded gates, redrew hand-drawn patterns and pinned defaults
         let was = chainInput()
         editDocument { def.set(&$0, Float(value)) }
         let now = chainInput()
@@ -1708,6 +1711,13 @@ public class FourfoldAudioUnit: AUAudioUnit {
         startTapeDrain()
     }
 
+    /// LOADED LANES PLAY (ferry 2026-12-24) §2.5: a line for every session load and every transport start — each lane's PLAY in the document and in the snapshot the engine is using.
+    private(set) var laneLog = FourfoldLaneLog()
+    private static let lanesLog = OSLog(subsystem: "com.paulbarrett.Fourfold", category: "lanes")
+    func logLanes() {
+        for line in laneLog.look(kernelDiagnostics(), strikes: pollDrumLiveVel().strikes, loads: documentsReplaced, lines: document.euclideousLinesResolved) { os_log(.default, log: Self.lanesLog, "%{public}s", line) }
+    }
+
     /// REEL PHASE 1b: the session tape's main-thread half — take back the chunks the render thread filled and top the pool up. Twice a second is far inside the pool's headroom (8 chunks ≈ 65 k records ≈ 100 s of the densest music measured).
     private var tapeDrainTimer: DispatchSourceTimer?
     private func startTapeDrain() {
@@ -1723,6 +1733,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             if nd.beatsPerBar > 0 { self.setRestartBarBeats(nd.beatsPerBar) }
             _ = self.reelBar(nd)
             self.extendRestartScheduleIfNeeded(playheadBeat: nd.beat)
+            self.logLanes()
         }
         t.resume()
         tapeDrainTimer = t

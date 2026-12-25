@@ -412,6 +412,7 @@ final class Kernel {
                 if tsNum > 0, tsNum <= 256, tsDen > 0, tsDen <= 256 { beatsPerBar = tsNum * 4.0 / Double(tsDen) }
             }
         }
+        if playing, !diag.playing { diag.transportStarts &+= 1 }
         diag.playing = playing; diag.beat = beatPos; diag.tempo = tempo; diag.beatsPerBar = beatsPerBar
         // See KernelDiag.beatRefErrorSamples: does the host's own "samples to the next beat" agree with the
         // fractional part of the beat position it handed us in the same call?

@@ -671,14 +671,21 @@ final class SnapshotBox {
     let sceneStartToken: UInt64
     /// SCENES amendment 2: where each chord grid stood at the landing `sceneStartToken`; it dies with the start point.
     let sceneChords: FourfoldChordOrigins
+    /// LOADED LANES PLAY (ferry 2026-12-24): which whole document this box was made from — the audio unit's count of session and preset loads. A box with another number than the last one's makes the render thread forget the run it was in.
+    let documentLoad: Int
+    /// …and what it says of each lane's PLAY (`fourfoldLanePlay`), for the log.
+    let lanePlay: UInt16
     let rowLaneMask: [UInt16]         // PER-ROW LAP (Paul 2026-08-19): per-row column-loop mask; empty ⇒ use the EPHEMERAL global lap (laneMask) for every row. Non-empty (count Snap.rows) ⇒ each row reads its own.
 
     init(generation: UInt64, stepBeats: Double, swing: Double,
          machines: [SnapMachine], cells: [SnapCell], busChannels: [UInt8], busEnabledMask: UInt8 = 0xFF,
          ignoreAllNotesOff: Bool = true,
          rowStepBeats: [Double] = [], rowLen: [Int] = [], rowLaneMask: [UInt16] = [],
-         rowLaunchAnchor: [Double] = [], sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins = .zero) {
+         rowLaunchAnchor: [Double] = [], sceneToken: UInt64 = 0, sceneStartBeat: Double = 0, sceneStartToken: UInt64 = 0, sceneChords: FourfoldChordOrigins = .zero, documentLoad: Int = 0) {
         self.sceneChords = sceneChords
+        self.documentLoad = documentLoad
+        let lanes = Snap.euclideousRow < cells.count ? cells[Snap.euclideousRow].procs.first : nil
+        self.lanePlay = lanes.map { fourfoldLanePlay($0.euclidLines, kit: $0.kitSnap) } ?? 0
         self.sceneToken = sceneToken; self.sceneStartBeat = sceneStartBeat; self.sceneStartToken = sceneStartToken
         self.rowLaneMask = rowLaneMask
         self.generation = generation

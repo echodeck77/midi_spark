@@ -337,6 +337,7 @@ targets:
       - path: Fourfold/Engine/SnapshotStore.swift   # ENGINE HARDENING 1 (2026-11-21): the atomic snapshot seam, needed by the headless Kernel host (Foundation + Atomics only)
       - path: Fourfold/Engine/Kernel.swift   # ENGINE HARDENING 1 (2026-11-21): the render entry point itself — AudioToolbox/CoreMIDI/AVFoundation all exist on macOS; the headless host (KernelHostTests) drives render() through a synthetic transport
       - path: Fourfold/Engine/FourfoldAudioUnit.swift   # LOADED LANES PLAY (2026-12-24): the audio unit itself, so the REAL load path (fullState → publish → render) is tested headless with no view — CoreAudioKit and QuartzCore exist on macOS too
+      - path: Fourfold/Engine/FourfoldLaneLog.swift   # LOADED LANES PLAY (2026-12-24): the log line for a load and a start (Foundation only)
     dependencies:
       - package: Atomics
         product: Atomics

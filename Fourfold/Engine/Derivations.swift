@@ -7492,6 +7492,17 @@ func euclideousLaneChainTick(buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int,
     }
     return EuclideousLaneTickInfo(localT: ph.localT, raw: ph.raw, rawIsHit: ph.rawIsHit, cy: cy, hitsUpTo: hitsUpTo, ord: ord, advOrd: advOrd)
 }
+/// LOADED LANES PLAY (2026-12-24) §2.2: the walk ordinal of the lane's last hit before `tick`, from the position alone — what the Router remembers of a hit it struck (`euclideousRiffLastOrd`), for a lane that has not struck one since its document
+/// was loaded into a running host. 0 when there is none, as at a start.
+func euclideousLastHitOrd(before tick: Int64, buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, sub: Double, chains: EuclideousLaneRestartChains, legacySpanBeats: Double, advanceStep: Bool) -> Int64 {
+    var t = tick - 1
+    while t >= 0, tick - t <= Int64(2 * max(1, cycleLen)) {
+        let info = euclideousLaneChainTick(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: t, chains: chains, legacySpanBeats: legacySpanBeats, advanceStep: advanceStep)
+        if info.rawIsHit { return info.advOrd }
+        t -= 1
+    }
+    return 0
+}
 /// The chain-era counterpart of `euclideousNextHitGapBeats`.
 func euclideousNextChainHitGapBeats(buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, sub: Double, tick: Int64, cap: Int,
                                     chains: EuclideousLaneRestartChains, legacySpanBeats: Double, timing: EuclideousHitTiming = .none, hitsAhead: Int = 1) -> Double {
