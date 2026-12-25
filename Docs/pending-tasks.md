@@ -21,7 +21,11 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 - [ ] DECIDE (Paul), before any merge: the plug-in list is in every build, so on main the Controller would be in the next release too, whatever state it is in.
 - [ ] When capture comes: lanes that no page has opened lack their restart chains, so a slot captured then can read "edited" for ever (findings (c)).
 - [ ] When it lands (main has moved since; it merges without a conflict): main now clears an instance's undo history when its host has opened another session behind the closed window (`pageIsBack`, `documentSeen`). A scene loaded from a Controller in between makes the
-  closed page take up the new session's lanes, so that check finds nothing to clear and ↶ could still bring the old session's back. `sceneDrain` has to look at `documentSeen` itself. Found by reading; no build has both.
+  closed page take up the new session's lanes, so that check finds nothing to clear and ↶ could still bring the old session's back. `sceneDrain` has to look at `documentSeen` itself. Found by reading; no build has both. **`fix/load-silent-lane` does just that** (the
+  guard at the top of `sceneDrain`): with it on main there is nothing left to do; if the Controller lands first, it takes that guard along.
+- [ ] Whichever of this and `fix/load-silent-lane` (finished 2026-12-25, `32e2ec63`, waits for Paul) lands second: one place each in `FourfoldAudioUnit.swift` (`publishNow`) and `FourfoldRootView.swift` (`refreshFromDocument`), two each in `HarnessApp.swift` and `run.sh`, four docs:
+  both sides stay; the project file is made again. **Their `run.sh --page` is a run of its own, this branch's `--page` a part of `--controller`: one of the two has to be renamed**, or the stage for the finger tests runs their checks. Then both sets: `--page`, `--grids`, `--instances`, `controller-ui.sh`,
+  `two-plugins.sh`.
 
 ## ★ PAGE HEIGHT (2026-12-24; **on main since that evening, on Paul's word; not shipped**; ferry `Docs/ferry-page-height.md`; log of the same day)
 - [ ] DECIDE (Paul): 1.1.0 (18), in submission, has the fault. Let it go out so, or cut a build with the fix? It would have to be moved onto `release/1.1.0-18`, which has no OUT tab.
