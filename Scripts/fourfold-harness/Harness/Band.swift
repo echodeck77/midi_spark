@@ -22,16 +22,21 @@ final class Band {
         for (n, u) in units.enumerated() {
             try! u.inputBusses[0].setFormat(format); try! u.outputBusses[0].setFormat(format)         // (left at its own 44.1 kHz an instance sees the song jump at every buffer, and lands no scene)
             u.maximumFramesToRender = 4096
-            u.transportStateBlock = { [unowned self] f, _, _, _ in f?.pointee = playing ? .moving : []; return true }
-            u.musicalContextBlock = { [unowned self] bpm, num, den, beat, off, bar in
-                bpm?.pointee = tempo; num?.pointee = 4; den?.pointee = 4; beat?.pointee = self.beat; off?.pointee = 0; bar?.pointee = (self.beat / 4).rounded(.down) * 4; return true
-            }
-            u.midiOutputEventBlock = { [unowned self] t, cable, count, bytes in
-                lock.lock(); sent[n].append(Sent(at: Int64(t) - Int64(zero), cable: cable, bytes: (0..<count).map { bytes[$0] })); lock.unlock(); return noErr
-            }
             if byHand { u.stopSceneClock() }
-            try! u.allocateRenderResources()
+            prepare(n)
         }
+    }
+    /// Gives instance `n` the host's transport and its ear, and makes it ready to play. An instance that has been released has lost all three (AUAudioUnit forgets them): readied without them it stands still.
+    func prepare(_ n: Int) {
+        let u = units[n]
+        u.transportStateBlock = { [unowned self] f, _, _, _ in f?.pointee = playing ? .moving : []; return true }
+        u.musicalContextBlock = { [unowned self] bpm, num, den, beat, off, bar in
+            bpm?.pointee = tempo; num?.pointee = 4; den?.pointee = 4; beat?.pointee = self.beat; off?.pointee = 0; bar?.pointee = (self.beat / 4).rounded(.down) * 4; return true
+        }
+        u.midiOutputEventBlock = { [unowned self] t, cable, count, bytes in
+            lock.lock(); sent[n].append(Sent(at: Int64(t) - Int64(zero), cable: cable, bytes: (0..<count).map { bytes[$0] })); lock.unlock(); return noErr
+        }
+        try! u.allocateRenderResources()
     }
     var beat: Double { (sample - zero) * tempo / 60 / rate }
     /// Everything instance `n` has sent since the last `forget`.

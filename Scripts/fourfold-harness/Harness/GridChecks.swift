@@ -151,7 +151,7 @@ extension Host {
         // ── the grid moves, though the only window that shows its page is the Controller's; it goes with the tabs, and with its instance when the sides swap
         do {
             let m = a.page as! FourfoldModel, wait = { (t: Double) in RunLoop.main.run(until: Date().addingTimeInterval(t)) }
-            func places() -> Int { fresh(); band.playing = true; var seen = Set<[Int]>(); for _ in 0..<60 { band.step(4); wait(0.02); seen.insert(m.euclideousRiffPositions) }; band.playing = false; band.step(6); return seen.count }
+            func places(_ of: FourfoldModel? = nil) -> Int { fresh(); band.playing = true; var seen = Set<[Int]>(); for _ in 0..<60 { band.step(4); wait(0.02); seen.insert((of ?? m).euclideousRiffPositions) }; band.playing = false; band.step(6); return seen.count }
             var n = places(); check(n > 4, "the grid follows the walk (\(n) places seen)"); state.show(.scenes, .left); wait(0.3); n = places(); check(!m.windows.any && n == 1, "back on SCENES no window shows its page, and nothing looks for it (\(n))"); state.show(.stack, .left); wait(0.3); check(m.windows.any, "STACK: one does")
             state.show(.riff, .left); state.show(.scenes, .right); wait(0.4); state.choose(other.instanceID!, .left); wait(0.4); n = places(); check(state.tab(.right) == .riff && state.tab(.left) == .scenes && right.unit === a && m.windows.any && n > 4, "the sides swap: the grid goes over with its instance, and moves on (\(n))")
             state.choose(a.instanceID!, .left); wait(0.4); n = places(); check(left.unit === a && state.tab(.left) == .riff && n > 4, "…and back (\(n))")
@@ -159,7 +159,7 @@ extension Host {
             state.show(.riff, .right); wait(0.4); let id = other.instanceID!, was = (other.page as! FourfoldModel).number; other.deallocateRenderResources(); FourfoldInstanceList.shared.leave(other)
             let next = Band.unit("m2:1"); next.instanceID = id; try! next.allocateRenderResources(); wait(0.5)
             check(right.unit === next && next.instanceID == id && (next.page as? FourfoldModel).map { $0.number != was && $0.windows.any && $0.scenePageLoaded } == true && (other.page as! FourfoldModel).windows.any == false, "replaced in one turn by one with its ID: the grid is the new one's page")
-            next.deallocateRenderResources(); FourfoldInstanceList.shared.leave(next); try! other.allocateRenderResources(); wait(0.5); check(right.unit === other && (other.page as? FourfoldModel)?.windows.any == true, "…and the first one's again")
+            next.deallocateRenderResources(); FourfoldInstanceList.shared.leave(next); band.prepare(2); wait(0.5); n = places(other.page as? FourfoldModel); check(right.unit === other && (other.page as? FourfoldModel)?.windows.any == true && n > 4, "…and the first one's again, and moves on (\(n))")
             for (what, act) in [("opened", { desk?.show(true) }), ("hidden by its host, not taken away", { desk?.plug.view.isHidden = true; desk?.plug.visibility.onScreen = false }), ("shown again", { desk?.plug.view.isHidden = false; desk?.plug.visibility.onScreen = true }), ("closed", { desk?.show(false) })] as [(String, () -> Void)] {
                 act(); wait(0.5); n = places(); check(n > 4, "its own window \(what): the grid on the Controller moves on (\(n))")
             }
@@ -167,15 +167,23 @@ extension Host {
 
         // ── what the windows cost the main thread while everything plays: a page whose own window is closed must cost nothing more because the Controller shows a grid of it (it is not drawn again unseen)
         do {
+            func cpu() -> Double { var t = timespec(); clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }
+            /// The main thread's share of the time. Now and then the simulator holds this loop up, for seconds on end (12 turns in 3 s where there are 100 to 160): hardly any music plays then, there is little to draw whatever is on show, and the reading says nothing. So it is taken again.
             func busy(_ what: String) -> Double {
-                fresh(); band.playing = true; RunLoop.main.run(until: Date().addingTimeInterval(0.4)); var t = timespec(); clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); let from = Double(t.tv_sec) + Double(t.tv_nsec) / 1e9, began = CACurrentMediaTime()
-                while CACurrentMediaTime() - began < 3 { band.step(2); RunLoop.main.run(until: Date().addingTimeInterval(0.015)) }
-                clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); let share = (Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 - from) / (CACurrentMediaTime() - began); band.playing = false; band.step(6); fputs(String(format: "GRIDS      the main thread, %@: %.0f %% busy\n", what, share * 100), stderr); return share
+                for _ in 0..<6 {
+                    fresh(); band.playing = true; RunLoop.main.run(until: Date().addingTimeInterval(0.4)); let from = cpu(), began = CACurrentMediaTime(); var turns = 0
+                    while CACurrentMediaTime() - began < 3 { band.step(2); RunLoop.main.run(until: Date().addingTimeInterval(0.015)); turns += 1 }
+                    let share = (cpu() - from) / (CACurrentMediaTime() - began); band.playing = false; band.step(6)
+                    fputs(String(format: "GRIDS      the main thread, %@: %.0f %% busy%@\n", what, share * 100, turns < 60 ? " (held up, \(turns) turns: once more)" : ""), stderr); if turns >= 60 { return share }
+                }
+                check(false, "the main thread, \(what): could be measured"); return 0
             }
             state.show(.scenes, .left); state.show(.scenes, .right); let none = busy("both sides on SCENES"); state.show(.riff, .right); let other = busy("RIFF of an instance with no window of its own")
             state.show(.scenes, .right); state.show(.riff, .left); let closed = busy("RIFF of one whose own window is closed"); state.show(.riff, .right); _ = busy("both on RIFF"); state.show(.stack, .left); state.show(.stack, .right); _ = busy("both on STACK"); state.show(.riff, .left); state.show(.riff, .right)
             desk?.show(true); _ = busy("both on RIFF, and the first one's own window open"); desk?.plug.view.isHidden = true; desk?.plug.visibility.onScreen = false
-            let hidden = busy("the same, that window only hidden by its host"); desk?.plug.view.isHidden = false; desk?.show(false); RunLoop.main.run(until: Date().addingTimeInterval(0.3)); let both = busy("both on RIFF again")
+            let hidden = busy("the same, that window only hidden by its host"); desk?.plug.view.isHidden = false; let away = busy("the same, that window's page told it is away, its view left as it is")
+            state.show(.scenes, .left); state.show(.scenes, .right); let awayNone = busy("both sides on SCENES, that page away in the same way"); state.show(.riff, .left); state.show(.riff, .right); desk?.show(false); RunLoop.main.run(until: Date().addingTimeInterval(0.3)); let both = busy("both on RIFF again")
+            check(away - awayNone < (both - none) * 1.4 + 0.05, String(format: "nor does a grid cost more beside a page that is away, its view still there (%.0f %% more than SCENES, against %.0f with that window closed)", (away - awayNone) * 100, (both - none) * 100))
             check(hidden < both * 1.4 + 0.05, String(format: "nor one its host only hides (%.0f %%, against %.0f without it)", hidden * 100, both * 100))
             check(closed - none < (other - none) * 1.6 + 0.05, String(format: "a closed page is not drawn for the grid beside it (%.0f %% more, against %.0f with no page)", (closed - none) * 100, (other - none) * 100))
         }
