@@ -77,6 +77,8 @@ struct EuclideousSettingsSheet: View {
     // CHORD CANON ferry (2026-10-31): ENTRY — a DEV-build-only rig setting (WRAP · CHORD 1 · WAIT, judged by ear), on the CLOCK tab. Carried unconditionally; the control is `#if DEBUG`.
     let canonEntry: CanonEntry
     let onSetCanonEntry: (CanonEntry) -> Void
+    /// FOURFOLD MINI §7.3: the card is the phone's page, everything below the header, with nothing dimmed behind it; its tabs and rows as built, without their explanations (labels and values only), and no dev row for a thing the Mini hasn't got.
+    var phone: Bool = false
 
     // MIX ROWS (2026-11-03): the dev-only MIX STRIP choice (a rig setting in UserDefaults, read by the page too).
     @AppStorage(euclideousMixStripModeKey) private var mixStripModeRaw: String = EuclideousMixStripMode.fit.rawValue
@@ -110,44 +112,46 @@ struct EuclideousSettingsSheet: View {
         let desired = max(1, max(portsNaturalHeight, clockNaturalHeight)) + fixedChrome   // GATE TAB §5.3: MIN NOTE grows CLOCK — measured in release too
         #endif
         let available = max(1, containerH - headerBottomY - 16)
-        let cardH = min(desired, available)
+        let cardH = phone ? max(1, containerH - headerBottomY) : min(desired, available)
 
         return ZStack(alignment: .topTrailing) {
-            Color(hex: 0x0C0E12).opacity(0.58)
-                .frame(width: containerW, height: max(0, containerH - headerBottomY))
-                .offset(y: headerBottomY)
-                .contentShape(Rectangle())
-                .onTapGesture { onCloseSheet() }
-                .accessibilityHidden(true)
+            if !phone {
+                Color(hex: 0x0C0E12).opacity(0.58)
+                    .frame(width: containerW, height: max(0, containerH - headerBottomY))
+                    .offset(y: headerBottomY)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onCloseSheet() }
+                    .accessibilityHidden(true)
+            }
 
             card(width: cardW, height: cardH)
-                .offset(y: headerBottomY + 8)
-                .background(
+                .offset(y: headerBottomY + (phone ? 0 : 8))
+                .background(Group { if !phone {   // PHONE: the card is as tall as the page, so there is nothing to measure
                     // Hidden PORTS measurement — always rendered, never shown, drives the ONE fixed height.
                     portsTabContent(measuring: true)
                         .frame(width: cardW - 16, alignment: .top)
                         .fixedSize(horizontal: false, vertical: true)
                         .background(GeometryReader { g in Color.clear.preference(key: FFSHeightKey.self, value: g.size.height) })
                         .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
-                )
+                } })
                 .onPreferenceChange(FFSHeightKey.self) { portsNaturalHeight = $0 }
                 #if DEBUG
-                .background(   // §6.3: the DEBUG-only second measure — MIDI IN (with its CLASHES block) is now the tallest tab
+                .background(Group { if !phone {   // §6.3: the DEBUG-only second measure — MIDI IN (with its CLASHES block) is now the tallest tab
                     midiInTabContent
                         .frame(width: cardW - 16, alignment: .top)
                         .fixedSize(horizontal: false, vertical: true)
                         .background(GeometryReader { g in Color.clear.preference(key: FFSMidiInHeightKey.self, value: g.size.height) })
                         .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
-                )
+                } })
                 .onPreferenceChange(FFSMidiInHeightKey.self) { midiInNaturalHeight = $0 }
                 #endif
-                .background(   // RATCH tab §7.4: the third measure — CLOCK (its FX COUNTS block in DEBUG; GATE TAB §5.3: its MIN NOTE row in every build)
+                .background(Group { if !phone {   // RATCH tab §7.4: the third measure — CLOCK (its FX COUNTS block in DEBUG; GATE TAB §5.3: its MIN NOTE row in every build)
                     clockTabContent
                         .frame(width: cardW - 16, alignment: .top)
                         .fixedSize(horizontal: false, vertical: true)
                         .background(GeometryReader { g in Color.clear.preference(key: FFSClockHeightKey.self, value: g.size.height) })
                         .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
-                )
+                } })
                 .onPreferenceChange(FFSClockHeightKey.self) { clockNaturalHeight = $0 }
         }
     }
@@ -156,7 +160,7 @@ struct EuclideousSettingsSheet: View {
         VStack(spacing: 8) {
             titleRow
             tabRow
-            ScrollView(.vertical, showsIndicators: false) {
+            ScrollView(.vertical, showsIndicators: phone) {
                 Group {
                     switch tab {
                     case 0: midiInTabContent
@@ -231,8 +235,9 @@ struct EuclideousSettingsSheet: View {
                 }
             }
             .frame(height: 16)
+            .frame(maxWidth: phone ? .infinity : nil)   // PHONE §7.3: every block at the page width; elsewhere the description makes it so
             control()
-            if let description {   // SOURCES STACK §6.2: the DEBUG CLASHES block passes none — no description line
+            if let description, !phone {   // SOURCES STACK §6.2: the DEBUG CLASHES block passes none — no description line
                 Text(description).font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundColor(Color(hex: 0xAAB0BA)).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -297,14 +302,16 @@ struct EuclideousSettingsSheet: View {
                 }
             }
             // DEMO MODE ferry (2026-12-18) §4.2: beside CLASHES, no description line. Takes effect at once (§4.3). (TOUCH MARKS moved to CLOCK, in every build, 2026-12-22.)
-            block(name: "RANDOM") {
-                segmented([("FREE", 48), ("FIXED", 56)], selected: demoRandomFixed ? 1 : 0) { i in setDemoRandomFixed(i == 1) }
+            if !phone {   // the Mini has no dice
+                block(name: "RANDOM") {
+                    segmented([("FREE", 48), ("FIXED", 56)], selected: demoRandomFixed ? 1 : 0) { i in setDemoRandomFixed(i == 1) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Random")
+                .accessibilityValue(demoRandomFixed ? "FIXED" : "FREE")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAdjustableAction { _ in setDemoRandomFixed(!demoRandomFixed) }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Random")
-            .accessibilityValue(demoRandomFixed ? "FIXED" : "FREE")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAdjustableAction { _ in setDemoRandomFixed(!demoRandomFixed) }
             // SEQ v2 §4.7: SEQ TEST sat here. BUILD on the empty SEQ tab replaces it.
             #endif
         }
@@ -465,17 +472,19 @@ struct EuclideousSettingsSheet: View {
             }
             #if DEBUG
             // RATCH tab ferry (2026-10-28) §7: dev-only FX COUNTS — what an output's ratchet counts: HITS (the emitter hits that leave on the output) or STEPS (the striking lane's pattern step). No value, no description line.
-            block(name: "FX COUNTS") {
-                segmented([("HITS", 48), ("STEPS", 56)], selected: fxCounts == .hits ? 0 : 1) { i in
-                    onSetFxCounts(i == 0 ? .hits : .steps)
+            if FourfoldFeatures.current.ratch {
+                block(name: "FX COUNTS") {
+                    segmented([("HITS", 48), ("STEPS", 56)], selected: fxCounts == .hits ? 0 : 1) { i in
+                        onSetFxCounts(i == 0 ? .hits : .steps)
+                    }
                 }
+                // §8.5: the WHOLE block is ONE element, "FX counts" — its caption would otherwise be read as well — with the selected state as the value; a swipe up / down flips it
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("FX counts")
+                .accessibilityValue(fxCounts == .hits ? "HITS" : "STEPS")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAdjustableAction { _ in onSetFxCounts(fxCounts == .hits ? .steps : .hits) }
             }
-            // §8.5: the WHOLE block is ONE element, "FX counts" — its caption would otherwise be read as well — with the selected state as the value; a swipe up / down flips it
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("FX counts")
-            .accessibilityValue(fxCounts == .hits ? "HITS" : "STEPS")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAdjustableAction { _ in onSetFxCounts(fxCounts == .hits ? .steps : .hits) }
             #endif
             #if DEBUG
             // CHORD CANON ferry (2026-10-31): dev-only ENTRY — what a delayed lane does before its delay has run out from the host's beat 0. WRAP reads the end of the progression (as if the loop had been running); CHORD 1
@@ -564,15 +573,17 @@ struct EuclideousSettingsSheet: View {
             // COMPACT (2026-11-26, Paul): dev-only, OFF by default — the Compact layout is NOT a launch feature. OFF ⇒ the page is
             // always FULL (as before the ferry). AUTO ⇒ Compact when a landscape window is below the full design minimum. ALWAYS ⇒
             // Compact at any landscape size. A rig setting (UserDefaults), not in a session or preset, no undo. Release builds have no toggle (always OFF).
-            block(name: "COMPACT") {
-                let sel = compactModeRaw == "always" ? 2 : (compactModeRaw == "auto" ? 1 : 0)
-                segmented([("OFF", 40), ("AUTO", 48), ("ALWAYS", 64)], selected: sel) { i in compactModeRaw = (i == 2 ? "always" : (i == 1 ? "auto" : "off")) }
+            if !phone {   // the phone's page is never COMPACT
+                block(name: "COMPACT") {
+                    let sel = compactModeRaw == "always" ? 2 : (compactModeRaw == "auto" ? 1 : 0)
+                    segmented([("OFF", 40), ("AUTO", 48), ("ALWAYS", 64)], selected: sel) { i in compactModeRaw = (i == 2 ? "always" : (i == 1 ? "auto" : "off")) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Compact")
+                .accessibilityValue(compactModeRaw == "always" ? "ALWAYS" : (compactModeRaw == "auto" ? "AUTO" : "OFF"))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAdjustableAction { _ in compactModeRaw = (compactModeRaw == "off" ? "auto" : (compactModeRaw == "auto" ? "always" : "off")) }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Compact")
-            .accessibilityValue(compactModeRaw == "always" ? "ALWAYS" : (compactModeRaw == "auto" ? "AUTO" : "OFF"))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAdjustableAction { _ in compactModeRaw = (compactModeRaw == "off" ? "auto" : (compactModeRaw == "auto" ? "always" : "off")) }
             #endif
             // PULSE §7.1: how strongly a strike shows on the comet bars, riff arrows and MIX pads. OFF shows none (gaps still draw); SUBTLE is 60%. Reduce Motion is honoured on top of this.
             block(name: "STRIKE PULSE",
@@ -610,7 +621,7 @@ struct EuclideousSettingsSheet: View {
         HStack {
             let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
             let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
-            Text("FOURFOLD \(v) (\(b))").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(0.14 * 9)
+            Text("\(FourfoldProduct.current.name.uppercased()) \(v) (\(b))").font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(0.14 * 9)
                 .foregroundColor(Color(hex: 0x8A909A))
             Spacer()
         }

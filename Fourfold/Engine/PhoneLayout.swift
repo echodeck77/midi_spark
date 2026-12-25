@@ -210,11 +210,12 @@ func euclideousPhoneGridPanel(view: CGSize, _ g: EuclideousPhoneGrid) -> (size: 
 
 // MARK: - §6.1, §6.2, §6.9 what the box shows
 
-/// GRIDS or one lane, and which grid. VIEW STATE: never in the document, never in undo. The lane tab isn't here: it is the page's one shared tab (§6.7).
+/// GRIDS or one lane, and which grid; and the part of HARMONY that was last open. VIEW STATE: never in the document, never in undo. The lane tab isn't here: it is the page's one shared tab (§6.7).
 struct EuclideousPhoneBox: Equatable {
     /// The lane being edited, 0–3; nil is GRIDS, the state on first launch.
     private(set) var lane: Int? = nil
     var grid: EuclideousPhoneGrid = .riff
+    var harmony: EuclideousPhoneHarmonyTab = .key
     /// §6.2: a lane's edit button shows that lane; the one that is on goes back to GRIDS.
     mutating func tapEdit(_ n: Int) { lane = lane == n ? nil : n }
     /// §8.3
@@ -277,4 +278,54 @@ func euclideousPhonePopupPage(body: CGRect, size: CGSize) -> EuclideousPageLayou
     let card = CGRect(x: body.minX - C.inset, y: body.minY - C.bodyTop, width: body.width + 2 * C.inset, height: body.height + C.chromeH)
     page.lanes = Array(repeating: card, count: 4); page.laneBox = card.size
     return page
+}
+
+// MARK: - §7 the pages
+
+/// §7.2: HARMONY's sections in one column would take about 1,130 pt, more than any phone has. So they are in three parts, under a segmented control.
+enum EuclideousPhoneHarmonyTab: Int, CaseIterable {
+    case key, chords1, chords2
+    var label: String { ["KEY", "CHORDS 1", "CHORDS 2"][rawValue] }
+    var spoken: String { ["Key", "Chords 1", "Chords 2"][rawValue] }
+    /// The chord grid it shows; KEY has none.
+    var grid: Int? { self == .key ? nil : rawValue - 1 }
+}
+
+/// HARMONY on the phone's page. `sections` holds the built sections' frames for all three parts (each part draws its own; both grids have the same column), relative to its `content`, as on Fourfold's page.
+struct EuclideousPhoneHarmonyLayout: Equatable {
+    var tabs: CGRect             // the segmented control; the close button (`sections.closeTarget`) is at the end of its row
+    var rootRows: [CGRect]       // twelve keys in two rows of six: in one row a key would be 24 wide
+    var sections: EuclideousHarmonyLayout
+    static let toTabs: CGFloat = 8, scalesPerRow = 5, stripGap: CGFloat = 8, restartGap: CGFloat = 5
+}
+/// `page` is the page below the header (`EuclideousPhoneLayout.page`). KEY: the key's name, the roots, the scales, and PICK over MIDI IN along the bottom, where Fourfold's band is. CHORDS: the heading, then the grid with all the height that is left.
+func euclideousPhoneHarmonyLayout(page: CGSize, scaleCount: Int = 13) -> EuclideousPhoneHarmonyLayout {
+    typealias H = EuclideousHarmonyMetrics; typealias P = EuclideousPhoneHarmonyLayout; typealias M = EuclideousPhoneMetrics
+    let content = CGRect(x: M.pad, y: M.pad, width: max(1, page.width - 2 * M.pad), height: max(1, page.height - 2 * M.pad)), w = content.width
+    let close = CGRect(x: w - H.closeTarget, y: (M.tabRowH - H.closeTarget) / 2, width: H.closeTarget, height: H.closeTarget)
+    let tabs = CGRect(x: 0, y: 0, width: max(1, close.minX - M.headerGap), height: M.tabRowH), top = tabs.maxY + P.toTabs
+    // KEY
+    let title = CGRect(x: 0, y: top, width: w, height: H.titleH)
+    let roots = (0..<2).map { CGRect(x: 0, y: title.maxY + H.rootGapAbove + CGFloat($0) * (H.rootH + H.rootKeyGap), width: w, height: H.rootH) }
+    let perRow = P.scalesPerRow, chipW = (w - CGFloat(perRow - 1) * H.scaleChipGap) / CGFloat(perRow)
+    let scales = (0..<(max(1, scaleCount) + perRow - 1) / perRow).map { CGRect(x: 0, y: roots[1].maxY + H.scaleGapAbove + CGFloat($0) * (H.scaleH + H.scaleChipGap), width: w, height: H.scaleH) }
+    let midi = CGRect(x: 0, y: content.height - H.bandH, width: w, height: H.bandH), pick = midi.offsetBy(dx: 0, dy: -P.stripGap - H.bandH)
+    // CHORDS 1, CHORDS 2
+    let heading = CGRect(x: 0, y: top, width: w, height: H.chordsHeadingH), colY = heading.maxY + H.columnsGapAbove
+    let column = CGRect(x: 0, y: colY, width: w, height: max(1, content.height - colY))
+    return EuclideousPhoneHarmonyLayout(tabs: tabs, rootRows: roots, sections: EuclideousHarmonyLayout(
+        block: page, content: content, titleRow: title, closeTarget: close, rootRow: roots[0].union(roots[1]), rootKeyW: (w - 5 * H.rootKeyGap) / 6, scaleRows: scales, scaleChipW: chipW, scalePerRow: perRow,
+        chordsHeading: heading, columnW: w, column0: column, column1: column, gridH: max(0, column.height - (H.gridTitleH + H.stripGapAbove + H.stripH + H.gridGapAbove)), pickStrip: pick, midiStrip: midi))
+}
+/// A grid's timing popover: its RESTART row's lane squares, narrow enough to leave `restartGap` between EVERY and the switch, which touch at 375.
+func euclideousPhoneHarmonyRestartSquareW(innerW: CGFloat) -> CGFloat { euclideousHarmonyPopoverRows(innerW: innerW - EuclideousPhoneHarmonyLayout.restartGap).squareW }
+
+/// §7.4: LOAD on the phone: the page's frame, ending 6 above a keyboard. It is mounted outside the page, by the reader that still sees one (PAGE HEIGHT §2.3): `safe` and `bottomInset` are that reader's, `pageInset` is the page's own
+/// bottom inset, which never counts a keyboard. `size` is in the page's points; it is drawn at `scale` with its top-left corner at `origin`.
+struct EuclideousPhoneLoad: Equatable { var size: CGSize, origin: CGPoint, scale: CGFloat }
+func euclideousPhoneLoad(safe: CGSize, bottomInset: CGFloat, pageInset: CGFloat) -> EuclideousPhoneLoad {
+    let fit = fourfoldPageSizing(view: fourfoldPageViewSize(safeSize: safe, bottomInset: bottomInset), bottomInset: pageInset, compactMode: .off, product: .miniMelodic).fit
+    let page = euclideousPhoneLayout(size: fit.renderSize).page, shown = (safe.height - fit.origin.y) / fit.scale - EuclideousPhoneMetrics.pad - page.minY
+    return EuclideousPhoneLoad(size: CGSize(width: page.width, height: max(1, min(page.height, shown))),
+                               origin: CGPoint(x: fit.origin.x + page.minX * fit.scale, y: fit.origin.y + page.minY * fit.scale), scale: fit.scale)
 }

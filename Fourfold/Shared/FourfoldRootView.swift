@@ -873,7 +873,7 @@ struct FourfoldRootView: View {
                                                    publish()
                                                },
                                                onSetPulseLevel: { pulseLevel = max(0, min(2, $0)) },   // PULSE §7.1: a device preference (@AppStorage), not the document — no undo, no publish
-                                               onOpenPresets: openPresets,
+                                               onOpenPresets: openPresets, presetsOpen: Self.phone && showPresets, onClosePresets: { showPresets = false },   // FOURFOLD MINI §7.1: the header stays in reach while LOAD is open
                                                reelRecording: d.playing && reelState != 2,   // the 8×8 header's own rule for the tape's red
                                                onOpenReel: { reelShowPopup = true },
                                                canUndo: euclideousUndo.canUndo && !m.seqTab.previewBusy && m.seqTab.rec == nil, canRedo: euclideousUndo.canRedo && !m.seqTab.previewBusy && m.seqTab.rec == nil,   // v2: a row is selected most of the time in the editor, so undo waits only while a PREVIEW shows (or REC is armed)
@@ -897,10 +897,22 @@ struct FourfoldRootView: View {
     /// keyboard avoidance moves THIS overlay (its name field stays above the keyboard) and never the page.
     @ViewBuilder var presetsOverlay: some View {
         if showPresets {
-            PresetBrowser(presets: presetList, factory: au?.factoryPresetNames() ?? [], current: currentPreset,
-                          onSave: savePreset, onLoad: loadPreset, onLoadFactory: loadFactoryPreset, onNew: loadNewSession,
-                          onDelete: deletePreset, onClose: { showPresets = false })
+            if Self.phone { phonePresets } else { presetBrowser() }
         }
+    }
+    private func presetBrowser(phone: CGSize? = nil) -> PresetBrowser {
+        PresetBrowser(presets: presetList, factory: au?.factoryPresetNames() ?? [], current: currentPreset,
+                      onSave: savePreset, onLoad: loadPreset, onLoadFactory: loadFactoryPreset, onNew: loadNewSession,
+                      onDelete: deletePreset, onClose: { showPresets = false }, phone: phone, drum: m.drumPresets)
+    }
+    /// FOURFOLD MINI §3.1: PHONE is the Mini's page, at every size.
+    private static let phone = FourfoldProduct.current == .miniMelodic
+    /// FOURFOLD MINI §7.4: LOAD is the phone's page below the header, laid out and drawn as the page is. This reader still sees a keyboard, so the card ends above it; its name field is at the top.
+    private var phonePresets: AnyView {
+        AnyView(GeometryReader { geo in
+            let load = euclideousPhoneLoad(safe: geo.size, bottomInset: geo.safeAreaInsets.bottom, pageInset: visibility.laidOutBottomInset)
+            presetBrowser(phone: load.size).scaleEffect(load.scale, anchor: .topLeading).offset(x: load.origin.x, y: load.origin.y)
+        })
     }
     /// PAGE HEIGHT §2.9: remember what this pass laid the page out for (a plain word on `visibility`: nothing is redrawn by it).
     func notePageSize(_ size: CGSize, bottomInset: CGFloat) -> CGSize {
@@ -1040,14 +1052,28 @@ struct FourfoldRootView: View {
     func openPresets() {
         presetList = au?.listPresets() ?? []
         currentPreset = au?.uiCurrentPreset() ?? ""
+        findDrumPresets()
         showPresets = true
     }
     func savePreset(_ name: String) {
         au?.savePreset(named: name)
         presetList = au?.listPresets() ?? []
         currentPreset = au?.uiCurrentPreset() ?? ""
+        findDrumPresets()
+    }
+    /// FOURFOLD MINI §2.6: which of the listed presets are DRUM. Each file has to be read to know, so that is done behind the list; a tap on one that isn't greyed yet changes nothing either (`loadPreset`).
+    private func findDrumPresets() {
+        guard !FourfoldFeatures.current.drumMode else { return }
+        let files = presetList.compactMap { name in PresetStore.existingURL(for: name).map { (name: name, url: $0) } }, m = self.m
+        m.drumSearch &+= 1
+        let search = m.drumSearch
+        DispatchQueue.global(qos: .userInitiated).async {
+            let drum = Set(files.filter { (try? Data(contentsOf: $0.url)).flatMap(PresetStore.decode).map { !fourfoldOpens($0) } ?? false }.map(\.name))
+            DispatchQueue.main.async { if m.drumSearch == search, m.drumPresets != drum { m.drumPresets = drum } }
+        }
     }
     func loadPreset(_ name: String) {
+        guard au?.opensPreset(name) ?? true else { return }   // FOURFOLD MINI §2.6: a DRUM preset does nothing at all
         euclideousRecordPresetUndo()   // usability ferry §7.2: "loading a preset" is undoable
         au?.loadPreset(named: name)
         presetLoaded()
@@ -1974,6 +2000,8 @@ final class FourfoldModel: ObservableObject {
     @Published var showPresets: Bool = false
     @Published var presetList: [String] = []
     @Published var currentPreset: String = ""
+    @Published var drumPresets: Set<String> = []   // FOURFOLD MINI §2.6: the listed presets it doesn't open; always empty in Fourfold
+    var drumSearch = 0                             // …and which search of them is the latest
     @Published var reelShowPopup: Bool = false
     @Published var reelState: Int = 0    // 0 off · 1 armed · 2 replaying (polled)
     @Published var hostHalted: Bool = false

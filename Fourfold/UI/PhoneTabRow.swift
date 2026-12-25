@@ -1,0 +1,45 @@
+//  PhoneTabRow.swift
+//  FOURFOLD MINI MELODIC SEQUENCER 1 (ferry 2026-12-25, `Docs/ferry-mini-melodic.md`) §6.3–§6.5, §7.2 — the phone's tab rows: the built lane strip's trough and segments, 40 pt to a row. The box's two strips and HARMONY's three parts are all
+//  this one view; every frame is `euclideousPhoneTabCells`' (PhoneLayout.swift). Only the Mini draws it.
+
+import SwiftUI
+
+struct EuclideousPhoneTabRow: View {
+    struct Tab {
+        var label: String, spoken: String, selected: Bool
+        var hold: (() -> Void)? = nil
+        var tap: () -> Void
+    }
+    let size: CGSize
+    let columns: Int
+    var rows = 1
+    /// The selected segment's: the app's own selection, or a lane's colour (§6.5).
+    var fill = Color(hex: FourfoldStyle.selectedFill), ink = Color(hex: FourfoldStyle.selectedInk)
+    let tabs: [Tab]
+
+    var body: some View {
+        let cells = euclideousPhoneTabCells(strip: size, columns: columns, rows: rows)
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()   // the built strip's trough, in the tone it has inside a card
+            ForEach(0..<min(tabs.count, cells.count), id: \.self) { i in segment(tabs[i], cells[i]) }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// §6.5: a label never shrinks. What is drawn and what a finger gets are two frames.
+    private func segment(_ t: Tab, _ cell: EuclideousPhoneTabCell) -> some View {
+        typealias S = EuclideousLaneStripMetrics
+        let target = Color.clear.frame(width: cell.hit.width, height: cell.hit.height).contentShape(Rectangle()).onTapGesture(perform: t.tap)
+        return ZStack(alignment: .topLeading) {
+            Text(t.label).font(.system(size: S.labelFont, weight: .heavy, design: .monospaced)).tracking(S.labelFont * S.labelTracking).foregroundColor(t.selected ? ink : Color(hex: FourfoldStyle.label)).lineLimit(1).truncationMode(.tail)
+                .frame(width: cell.fill.width, height: cell.fill.height)
+                .background(RoundedRectangle(cornerRadius: S.segmentRadius).fill(t.selected ? fill : Color.clear))
+                .offset(x: cell.fill.minX, y: cell.fill.minY)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            Group { if let hold = t.hold { target.onLongPressGesture(minimumDuration: 0.5, perform: hold) } else { target } }
+                .accessibilityElement(children: .ignore).accessibilityLabel(t.spoken).accessibilityAddTraits(t.selected ? [.isButton, .isSelected] : .isButton)
+                .offset(x: cell.hit.minX, y: cell.hit.minY)
+        }
+    }
+}

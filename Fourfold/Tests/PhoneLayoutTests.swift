@@ -384,4 +384,80 @@ final class PhoneLayoutTests: XCTestCase {
         let c = euclideousResetsCardLayoutV3(size: CGSize(width: 361, height: 233), rhythmActive: true, melodyActive: true, withRhythm: false, openStrip: .melody)
         XCTAssertEqual(c.buttons[0].minY, 54); XCTAssertEqual(c.contentBottom, 274)
     }
+
+    // MARK: §7 the pages
+
+    /// Every page the phone can have: test 5's sizes, the hosts', and each variant's smallest.
+    private static let pages: [CGSize] = {
+        var out = [CGSize(width: M.minW, height: M.minH(.short)), CGSize(width: M.minW, height: M.minH(.tall))]
+        for w in widths { for h in heights { for app in [true, false] {
+            let i = insets(h), safe = CGSize(width: w, height: h - i.top - i.bottom)
+            out.append(euclideousPhoneFit(safe: app ? euclideousPhoneAppPage(safe: safe) : safe).renderSize)
+        } } }
+        return out + hosts.map { euclideousPhoneFit(safe: $0).renderSize }
+    }()
+
+    /// §7.2: HARMONY's three parts are whole at every size, nothing overlaps or scrolls, and every control is Fourfold's size or a finger's.
+    func testHarmonyIsWholeInItsThreeParts() {
+        typealias H = EuclideousHarmonyMetrics
+        let fourfold = euclideousHarmonyLayout(block: CGSize(width: 769.33, height: 610))   // HARMONY at Fourfold's landscape reference
+        var said = Set<String>()
+        for size in Self.pages {
+            let page = euclideousPhoneLayout(size: size).page, P = euclideousPhoneHarmonyLayout(page: page.size), L = P.sections, area = CGRect(origin: .zero, size: L.content.size), name = "\(f(size.width)) × \(f(size.height))"
+            XCTAssertEqual(L.content, CGRect(x: 6, y: 6, width: page.width - 12, height: page.height - 12)); XCTAssertEqual(L.block, page.size)
+            // the segmented control and the close button share the top row
+            XCTAssertTrue(inside(P.tabs, area)); XCTAssertEqual(P.tabs.height, 40); XCTAssertEqual(L.closeTarget.size, CGSize(width: 44, height: 44)); XCTAssertEqual(L.closeTarget.maxX, area.maxX); XCTAssertEqual(L.closeTarget.midY, P.tabs.midY)
+            XCTAssertEqual(L.closeTarget.minX - P.tabs.maxX, 4, accuracy: eps); XCTAssertGreaterThanOrEqual(L.closeTarget.minY, -L.content.minY, "\(name): inside the page")
+            // KEY: name, roots, scales, room for the PICK editor, PICK, MIDI IN; top to bottom with nothing touching
+            let key = [P.tabs, L.titleRow] + P.rootRows + L.scaleRows + [L.pickPopover, L.pickStrip, L.midiStrip]
+            for r in key { XCTAssertTrue(inside(r, area), "\(name): \(r)") }
+            for (a, b) in zip(key, key.dropFirst()) { XCTAssertGreaterThanOrEqual(b.minY - a.maxY, 3, "\(name): \(a) then \(b)") }
+            XCTAssertEqual(L.midiStrip.maxY, area.maxY, accuracy: eps, "the band ends the page, as Fourfold's does")
+            XCTAssertEqual(P.rootRows.count, 2); XCTAssertEqual(6 * L.rootKeyW + 5 * H.rootKeyGap, area.width, accuracy: eps); XCTAssertGreaterThanOrEqual(L.rootKeyW, 44); XCTAssertEqual(P.rootRows[0].height, H.rootH)
+            XCTAssertEqual(L.scaleRows.count, 3); XCTAssertGreaterThanOrEqual(3 * L.scalePerRow, ScaleType.allCases.count); XCTAssertEqual(CGFloat(L.scalePerRow) * L.scaleChipW + CGFloat(L.scalePerRow - 1) * H.scaleChipGap, area.width, accuracy: eps)
+            XCTAssertGreaterThanOrEqual(L.scaleChipW, fourfold.scaleChipW); XCTAssertEqual(L.scaleRows[0].height, fourfold.scaleRows[0].height)
+            // CHORDS: heading, then the column to the bottom; one frame for both grids
+            XCTAssertEqual(L.column0, L.column1); XCTAssertTrue(inside(L.chordsHeading, area)); XCTAssertTrue(inside(L.column0, area)); XCTAssertGreaterThanOrEqual(L.chordsHeading.minY, P.tabs.maxY + 8); XCTAssertEqual(L.column0.maxY, area.maxY, accuracy: eps)
+            XCTAssertEqual(L.gridY + L.gridH, L.column0.height, accuracy: eps); XCTAssertEqual(L.columnLeft(steps: 16, 15) + L.cellW(steps: 16), L.columnW, accuracy: eps)
+            for r in EuclideousHarmonyRows.allCases { XCTAssertGreaterThanOrEqual(L.rowH(r), fourfold.rowH(r), "\(name): \(r)") }
+            XCTAssertGreaterThanOrEqual(L.cellW(steps: 16) * L.rowH(.chords), fourfold.cellW(steps: 16) * fourfold.rowH(.chords)); XCTAssertGreaterThanOrEqual(L.cellW(steps: 16), 16.5)
+            // the timing popover: inside the page, its rows no wider than it is
+            let pop = L.pillPopover(set: 1), R = euclideousHarmonyPopoverRows(innerW: pop.width - 2 * H.popoverPad)
+            XCTAssertTrue(inside(pop, area)); XCTAssertLessThanOrEqual(max(R.advanceTimeW, R.restartW), R.innerW + eps, name)
+            let square = euclideousPhoneHarmonyRestartSquareW(innerW: R.innerW), gap = R.innerW - (R.restartW - 4 * (R.squareW - square))
+            XCTAssertGreaterThanOrEqual(square, 14); XCTAssertGreaterThanOrEqual(gap, (size.width < 375 ? 2 : 5) - eps, "\(name): EVERY and the switch don't touch")
+            if [372, 375, 390, 402, 440].contains(size.width), said.insert("\(f(size.width)) \(euclideousPhoneVariant(height: size.height))").inserted {
+                print("PHONE harmony \(name): page \(f(page.width)) × \(f(page.height)) · KEY: root key \(f(L.rootKeyW)) × \(f(H.rootH)), scale chip \(f(L.scaleChipW)) × \(f(H.scaleH)), PICK key \(f((L.pickPopover.width - 20 - H.pickStepperW - 8 - 33) / 12)) × \(f(H.pickKeyH)) · CHORDS: cell \(f(L.cellW(steps: 8))) at 8 steps, \(f(L.cellW(steps: 16))) at 16, × \(f(L.rowH(.chords))) (COLOUR \(f(L.rowH(.colour)))) · popover: rate chip \(f(R.rateChipW)), lane square \(f(R.squareW)), in RESTART \(f(square))")
+            }
+        }
+        for size in [CGSize(width: 402, height: 728), CGSize(width: 375, height: 614)] {   // §7.2: every frame, for the findings
+            let P = euclideousPhoneHarmonyLayout(page: euclideousPhoneLayout(size: size).page.size), L = P.sections, pop = L.pillPopover(set: 0), pick = L.pickPopover
+            func r(_ x: CGRect) -> String { "\(f(x.minX)), \(f(x.minY)) · \(f(x.width)) × \(f(x.height))" }
+            print("PHONE harmony frames \(f(size.width)) × \(f(size.height)) | control \(r(P.tabs)) | close \(r(L.closeTarget)) | name \(r(L.titleRow)) | roots \(P.rootRows.map(r).joined(separator: " and ")) | scales \(L.scaleRows.map(r).joined(separator: " and ")) | PICK \(r(L.pickStrip)) | MIDI IN \(r(L.midiStrip)) | editor \(r(pick)) | heading \(r(L.chordsHeading)) | column \(r(L.column0)) | grid from \(f(L.gridY)), \(f(L.gridH)) tall | popover \(r(pop))")
+        }
+        print("PHONE harmony, Fourfold's: root key \(f(fourfold.rootKeyW)) × 52, scale chip \(f(fourfold.scaleChipW)) × 30, cell \(f(fourfold.cellW(steps: 8))) / \(f(fourfold.cellW(steps: 16))) × \(f(fourfold.rowH(.chords)))")
+        XCTAssertEqual(EuclideousPhoneHarmonyTab.allCases.map(\.label), ["KEY", "CHORDS 1", "CHORDS 2"]); XCTAssertEqual(EuclideousPhoneHarmonyTab.allCases.map(\.grid), [nil, 0, 1])
+        // §7.2 "if they don't fit": in one column they never could
+        let L = euclideousPhoneHarmonyLayout(page: CGSize(width: 428, height: 838)).sections, one = L.scaleRows[2].maxY + 22 + 24 + 8 + 2 * (50 + fourfold.gridH) + 16 + 2 * H.bandH + 8
+        XCTAssertGreaterThan(one, 838)
+        print("PHONE harmony in one column would need \(f(one))")
+    }
+
+    /// §7.4: LOAD has the page's frame; a keyboard takes from its foot alone, so the name field at its top stays where it is and in sight.
+    func testLoadEndsAboveAKeyboard() {
+        for w in Self.widths { for h in Self.heights { for app in [true, false] {
+            let i = Self.insets(h), above = i.top + (app ? M.pad + M.transportH : 0), foot = i.bottom, open = CGSize(width: w, height: h - above - foot)
+            let fit = euclideousPhoneFit(safe: open), page = euclideousPhoneLayout(size: fit.renderSize).page
+            let still = euclideousPhoneLoad(safe: open, bottomInset: foot, pageInset: foot)
+            XCTAssertEqual(still.size.width, page.width, accuracy: eps); XCTAssertEqual(still.size.height, page.height, accuracy: eps); XCTAssertEqual(still.scale, fit.scale)
+            XCTAssertEqual(still.origin.x, fit.origin.x + page.minX * fit.scale, accuracy: eps); XCTAssertEqual(still.origin.y, page.minY * fit.scale, accuracy: eps)
+            for keyboard in [CGFloat(216), 260, 291, 336, 346] {   // from the screen's bottom edge, with and without the suggestions row
+                let up = euclideousPhoneLoad(safe: CGSize(width: w, height: h - above - keyboard), bottomInset: keyboard, pageInset: foot), name = "\(f(w)) × \(f(h)), keyboard \(f(keyboard))"
+                XCTAssertEqual(up.origin, still.origin, name); XCTAssertEqual(up.scale, still.scale, name); XCTAssertEqual(up.size.width, still.size.width, name)
+                XCTAssertEqual(above + up.origin.y + up.size.height * up.scale, h - keyboard - 6 * up.scale, accuracy: 0.01, "\(name): 6 above the keyboard")
+                XCTAssertGreaterThanOrEqual(up.size.height, 190, "\(name): the title, the name and some of the list")
+            }
+        } } }
+        let p = euclideousPhoneLoad(safe: CGSize(width: 390, height: 40), bottomInset: 0, pageInset: 0); XCTAssertGreaterThan(p.size.height, 0, "a sliver of a window is still a size")
+    }
 }

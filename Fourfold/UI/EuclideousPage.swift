@@ -1106,6 +1106,9 @@ struct EuclideousPage: View {
                                      // were only reachable by leaving this page; opens the SAME browser overlay
                                      // the main header already uses, which the VC renders as a sibling z-above
                                      // this one, so it's reachable without ever closing Euclideous.
+    /// FOURFOLD MINI §7.1: on the phone LOAD fills the page below the header, which stays in reach while it is open. Always false on Fourfold's page, which the browser covers whole.
+    var presetsOpen: Bool = false
+    var onClosePresets: () -> Void = {}
     /// FOURFOLD REEL LINK (2026-10-23): the tape icon in UTILITIES. `reelRecording` = the 8×8 header's own rule (host playing and not replaying); the VC mounts the pass browser above this page.
     let reelRecording: Bool
     let onOpenReel: () -> Void
@@ -2118,7 +2121,7 @@ struct EuclideousPage: View {
                 if settingsOpen {
                     let sheet = settingsArea(box)
                     EuclideousSettingsSheet(
-                        tab: $settingsTab, containerW: sheet.width, containerH: box.height,
+                        tab: $settingsTab, containerW: sheet.width, containerH: onPhone ? sheet.maxY : box.height,
                         headerBottomY: sheet.minY,
                         onCloseSheet: { settingsOpen = false },
                         midiInMask: midiInChannelMask, onSetMidiInMask: onSetMidiInChannelMask,
@@ -2131,7 +2134,8 @@ struct EuclideousPage: View {
                         pulseLevel: pulseLevel, onSetPulseLevel: onSetPulseLevel,
                         clashPolicy: clashPolicy, onSetClashPolicy: onSetClashPolicy,
                         fxCounts: fxCounts, onSetFxCounts: onSetFxCounts,
-                        canonEntry: canonEntry, onSetCanonEntry: onSetCanonEntry
+                        canonEntry: canonEntry, onSetCanonEntry: onSetCanonEntry,
+                        phone: onPhone
                     )
                     .padding(.horizontal, sheet.minX)
                     .zIndex(5)
@@ -3035,10 +3039,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
     }
     private func headerPresetsButton(target: CGFloat) -> some View {
-        Image(systemName: "folder").font(.system(size: 18, weight: .medium)).foregroundColor(headerDim)
+        Image(systemName: "folder").font(.system(size: 18, weight: .medium)).foregroundColor(presetsOpen ? Color(hex: 0x0D0F14) : headerDim)
+            .background(presetsOpen ? RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldStyle.selectedFill)).frame(width: 32, height: 32) : nil)   // FOURFOLD MINI: LOAD leaves the header in sight, so its button shows it is open, as the gear does
             .frame(width: target, height: HM.rowH).contentShape(Rectangle())
-            .onTapGesture { settingsOpen = false; harmonyOpen = false; helpOpen = false; onOpenPresets() }   // §2.1: opening it closes the other overlays first
-            .accessibilityLabel("Presets").accessibilityAddTraits(.isButton)
+            .onTapGesture {
+                if presetsOpen { onClosePresets(); return }
+                settingsOpen = false; harmonyOpen = false; helpOpen = false; onOpenPresets()   // §2.1: opening it closes the other overlays first
+            }
+            .accessibilityLabel("Presets").accessibilityAddTraits(.isButton).accessibilityAddTraits(presetsOpen ? .isSelected : [])
     }
     private func headerSettingsButton(target: CGFloat) -> some View {
         Image(systemName: "gearshape").font(.system(size: 18, weight: .medium)).foregroundColor(settingsOpen ? Color(hex: 0x0D0F14) : headerDim)
@@ -3083,6 +3091,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         commitOpenKitName(); kitEditor = nil; kitEditorIsDrumPicker = false; kitTemplatePickerOpen = false           // KIT SOURCE (§4.1): the same; KIT EDITOR V2 §2.1 commits a typed name first
         kitPickerLane = nil   // KIT CARD V2 §4.2: the standalone picker is one overlay at a time too
         helpOpen = false      // HELP (2026-12-03): the web-view overlay is one overlay at a time too
+        if presetsOpen { onClosePresets() }   // FOURFOLD MINI §7.1: LOAD leaves the phone's header in reach
     }
 
     /// PER-LANE RESTART PRESETS popup (2026-10-15 ferry §6, replacing the 2026-10-14 ferry's plain OFF/
@@ -3168,7 +3177,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                               playingColumn: { set, beat in chordsPagePlayingColumn(set: set, beat: beat) }, beatAt: { walkTagBeat(at: $0) },
                               rows: $harmonyRows, popover: $harmonyPopover, pickOctave: $pickEditorOctave,
                               onSetKeyRoot: onSetKeyRoot, onSetKeyType: onSetKeyType, onEditChordSet: onEditChordSet, onSetPlan: onSetSourcePlan,
-                              onClose: { closeHarmony() })
+                              onClose: { closeHarmony() }, phoneTab: onPhone ? $phoneBox.harmony : nil)
     }
     /// SEQ v2 §2: the editor, at the size of the lane cards' block.
     private var seqModeOpen: Bool { seqEditor.open && fourfoldScenesEnabled && fourfoldSeqEnabled }
@@ -3181,7 +3190,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func seqSceneGrid(box: CGSize) -> AnyView {
         AnyView(FourfoldSeqSceneGrid(scenes: sceneTab, state: seqTab, editor: seqEditor, size: box, laneColours: laneAccents.map { lane100($0) }, reduceMotion: reduceMotion, onAction: onSeq))
     }
-    private func openHarmony() { closeAllOtherOverlays(); harmonyRows = .chords; harmonyPopover = .none; harmonyOpen = true }
+    private func openHarmony() {
+        closeAllOtherOverlays()
+        if onPhone { settingsOpen = false }   // FOURFOLD MINI §7.1: one page at a time (on Fourfold's page the settings card stays over HARMONY)
+        harmonyRows = .chords; harmonyPopover = .none; harmonyOpen = true
+    }
     private func closeHarmony() { harmonyOpen = false; harmonyPopover = .none }
 
     // LANE-CARD RESET-PROGRESS BACKGROUND FILL REMOVED (Paul 2026-10-12: "remove... the Euclid control
@@ -15033,6 +15046,7 @@ private extension EuclideousPage {
 
     func phoneBody(_ size: CGSize) -> some View {
         let L = euclideousPhoneLayout(size: size), chance = riffChanceOpen || stackChanceOpen
+        let covered = harmonyOpen || settingsOpen || presetsOpen   // §7.1: a page fills everything below the header, so VoiceOver mustn't find the lanes and the box under it
         return ZStack(alignment: .topLeading) {
             EuclideousStackBreak { AnyView(phoneHeader(L)) }
             // RIFF's source picker closes on a tap outside the lanes and the box, as on Fourfold's page
@@ -15041,8 +15055,8 @@ private extension EuclideousPage {
                     .onTapGesture { withAnimation(.easeInOut(duration: 0.12)) { riffSourcePickerLane = nil } }
                     .accessibilityHidden(true)
             }
-            EuclideousStackBreak { AnyView(phoneLanesPanel(L)) }.offset(x: L.lanesPanel.minX, y: L.lanesPanel.minY)
-            EuclideousStackBreak { AnyView(phoneBoxView(L)) }.offset(x: L.box.minX, y: L.box.minY).zIndex(chance ? 8 : 0)
+            EuclideousStackBreak { AnyView(phoneLanesPanel(L)) }.offset(x: L.lanesPanel.minX, y: L.lanesPanel.minY).accessibilityHidden(covered)
+            EuclideousStackBreak { AnyView(phoneBoxView(L)) }.offset(x: L.box.minX, y: L.box.minY).zIndex(chance ? 8 : 0).accessibilityHidden(covered)
             // the % editor closes on a tap anywhere outside its grid
             if chance {
                 Color.clear.contentShape(Rectangle()).frame(width: size.width, height: size.height)
@@ -15214,56 +15228,25 @@ private extension EuclideousPage {
     // MARK: §6.3–§6.5 the box's tabs
 
     func phoneGridTabs(_ size: CGSize) -> some View {
-        let grids = EuclideousPhoneGrid.allCases, cells = euclideousPhoneTabCells(strip: size, columns: grids.count, rows: 1)
-        return ZStack(alignment: .topLeading) {
-            phoneTabTrough
-            ForEach(Array(grids.enumerated()), id: \.element) { i, g in
-                phoneTab(g.label, spoken: g.spoken, cell: cells[i], selected: phoneGrid == g, fill: Color(hex: FourfoldStyle.selectedFill), ink: Color(hex: FourfoldStyle.selectedInk),
-                         hold: g == .riff ? { riffTabMenuLane = 0 } : nil) {   // the built row's long press: RIFF's menu
-                    ribbonSettingsOpen = false; closeGridChanceAll(); riffDragLastCell = nil   // …and what its taps close
-                    phoneBox.grid = g
-                    if let t = g.panelTab { riffPanelTab = t } else { sequencerTab = .out }
-                }
+        let grids = EuclideousPhoneGrid.allCases
+        return EuclideousPhoneTabRow(size: size, columns: grids.count, tabs: grids.map { g in
+            .init(label: g.label, spoken: g.spoken, selected: phoneGrid == g, hold: g == .riff ? { riffTabMenuLane = 0 } : nil) {   // the built row's long press: RIFF's menu
+                ribbonSettingsOpen = false; closeGridChanceAll(); riffDragLastCell = nil   // …and what its taps close
+                phoneBox.grid = g
+                if let t = g.panelTab { riffPanelTab = t } else { sequencerTab = .out }
             }
-        }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
+        })
     }
 
-    /// §6.4: the shared tab in two rows of five, the tenth cell empty (Paul 2026-12-25: random and lock are left out).
+    /// §6.4: the shared tab in two rows of five, the tenth cell empty (Paul 2026-12-25: random and lock are left out). §6.5: the selected one in the lane's colour.
     func phoneLaneTabs(_ idx: Int, size: CGSize) -> some View {
-        let tabs = euclideousLaneStripOrder(), cells = euclideousPhoneTabCells(strip: size, columns: 5, rows: 2), accent = lane100(laneAccents[idx % laneAccents.count])
-        return ZStack(alignment: .topLeading) {
-            phoneTabTrough
-            ForEach(Array(zip(tabs, cells).enumerated()), id: \.element.0) { _, tc in
-                let t = tc.0
-                phoneTab(t.label, spoken: euclideousLaneStripLabel(tab: t, glyphs: euclideousLaneStripGlyphs(tab: t, lines: lines, planMode: sourcePlan.midiModeR)), cell: tc.1, selected: pageTab == t, fill: accent, ink: Color(hex: 0x111214)) {
-                    guard pageTab != t else { return }
-                    closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = t   // §6.7: one tab for all four lanes; one body on screen, so no card turns over
-                }
+        EuclideousPhoneTabRow(size: size, columns: 5, rows: 2, fill: lane100(laneAccents[idx % laneAccents.count]), ink: Color(hex: 0x111214), tabs: euclideousLaneStripOrder().map { t in
+            .init(label: t.label, spoken: euclideousLaneStripLabel(tab: t, glyphs: euclideousLaneStripGlyphs(tab: t, lines: lines, planMode: sourcePlan.midiModeR)), selected: pageTab == t) {
+                guard pageTab != t else { return }
+                closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = t   // §6.7: one tab for all four lanes; one body on screen, so no card turns over
             }
-        }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .accessibilityElement(children: .contain).accessibilityLabel(euclideousLaneStripGroupLabel)
-    }
-
-    /// The built strip's trough, in the control tone it has inside a card (`riffModeRow`).
-    var phoneTabTrough: some View { RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip() }
-
-    /// §6.5: the built strip's segment. A label never shrinks.
-    func phoneTab(_ label: String, spoken: String, cell: EuclideousPhoneTabCell, selected: Bool, fill: Color, ink: Color, hold: (() -> Void)? = nil, tap: @escaping () -> Void) -> some View {
-        typealias S = EuclideousLaneStripMetrics
-        let target = Color.clear.frame(width: cell.hit.width, height: cell.hit.height).contentShape(Rectangle()).onTapGesture(perform: tap)
-        return ZStack(alignment: .topLeading) {
-            Text(label).font(.system(size: S.labelFont, weight: .heavy, design: .monospaced)).tracking(S.labelFont * S.labelTracking).foregroundColor(selected ? ink : Color(hex: FourfoldStyle.label)).lineLimit(1).truncationMode(.tail)
-                .frame(width: cell.fill.width, height: cell.fill.height)
-                .background(RoundedRectangle(cornerRadius: S.segmentRadius).fill(selected ? fill : Color.clear))
-                .offset(x: cell.fill.minX, y: cell.fill.minY)
-                .allowsHitTesting(false).accessibilityHidden(true)
-            Group { if let hold { target.onLongPressGesture(minimumDuration: 0.5, perform: hold) } else { target } }
-                .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-                .offset(x: cell.hit.minX, y: cell.hit.minY)
-        }
+        })
+        .accessibilityLabel(euclideousLaneStripGroupLabel)
     }
 
     // MARK: §6.6, §7.1 where the page's overlays go
@@ -15272,9 +15255,9 @@ private extension EuclideousPage {
     func popupArea(_ box: CGSize) -> CGRect { onPhone ? euclideousPhoneLayout(size: box).box : CGRect(origin: .zero, size: box) }
     /// The page whose lane cards RANKS and ORDER / VOICES / SPREAD stand on; on the phone's page all four are the box's one lane.
     func popupPage(_ box: CGSize) -> EuclideousPageLayout { onPhone ? euclideousPhonePopupPage(body: euclideousPhoneLayout(size: box).laneBody, size: box) : pageGeometry(box).page }
-    /// Settings hangs 8 under this top edge, at this width: below the header.
+    /// Where settings goes: below the header. On Fourfold's page the card hangs 8 under this top edge, as tall as it needs; the phone's is the whole of it (§7.1).
     func settingsArea(_ box: CGSize) -> CGRect {
-        if onPhone { let p = euclideousPhoneLayout(size: box).page; return CGRect(x: p.minX, y: p.minY - 8, width: p.width, height: p.height) }
+        if onPhone { return euclideousPhoneLayout(size: box).page }
         let g = pageGeometry(box)
         return CGRect(x: sp16, y: HM.topMargin + g.hdr.height, width: g.containerW, height: max(1, box.height - HM.topMargin - g.hdr.height))
     }

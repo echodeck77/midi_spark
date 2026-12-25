@@ -45,6 +45,8 @@ struct EuclideousHarmonyPage: View {
     let onEditChordSet: (Int, @escaping (inout MachineParams) -> Void) -> Void
     let onSetPlan: (SourcePlan) -> Void
     let onClose: () -> Void
+    /// FOURFOLD MINI §7.2: which of the phone's three parts is open; nil is Fourfold's page, all in one.
+    var phoneTab: Binding<EuclideousPhoneHarmonyTab>? = nil
 
     private static let space = "euclideousHarmonyPage"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -52,7 +54,8 @@ struct EuclideousHarmonyPage: View {
     // DRAW (Paul 2026-11-21): the chord grids paint on drag like the riff grid — one overlay owns the gesture; this tracks the last cell it touched (so a drag edits each cell once) and, in COLOUR mode, the on/off value the first cell toggled to (then painted across the rest).
     @State private var chordDragLastCell: (col: Int, row: Int)? = nil
     @State private var chordDragColourVal: Int? = nil
-    private var L: EuclideousHarmonyLayout { euclideousHarmonyLayout(block: size, scaleCount: ScaleType.allCases.count) }   // DRUM KIT ferry §5.1: HARMONY has no drum section any more
+    private var P: EuclideousPhoneHarmonyLayout { euclideousPhoneHarmonyLayout(page: size, scaleCount: ScaleType.allCases.count) }
+    private var L: EuclideousHarmonyLayout { phoneTab != nil ? P.sections : euclideousHarmonyLayout(block: size, scaleCount: ScaleType.allCases.count) }   // DRUM KIT ferry §5.1: HARMONY has no drum section any more
     private var rootPc: Int { ((keyRoot % 12) + 12) % 12 }
     private var minorKey: Bool { euclideousScaleIsMinor(keyType.intervals) }
     private var flat: Bool { euclideousKeyIsFlat(rootPc, scaleType: keyType) }
@@ -63,19 +66,22 @@ struct EuclideousHarmonyPage: View {
             RoundedRectangle(cornerRadius: 12).fill(Color(h: 0x1A1C21))
                 .overlay(RoundedRectangle(cornerRadius: 12).inset(by: 0.5).stroke(Color(h: 0x2E3138), lineWidth: 1))   // 4.1
             do {   // DRUM KIT ferry §5.1: no all-drum page — HARMONY is always the key / scale / CHORDS / PICK / MIDI IN page
-                ZStack(alignment: .topLeading) {
-                    titleRow(L)
-                    rootRow(L)
-                    scaleRows(L)
-                    chordsHeading(L)
-                    column(0, L)
-                    column(1, L)
-                    pickStrip(L)
-                    midiStrip(L)
+                if let tab = phoneTab { phoneSections(tab.wrappedValue) } else {
+                    ZStack(alignment: .topLeading) {
+                        titleRow(L)
+                        rootRow(L)
+                        scaleRows(L)
+                        chordsHeading(L)
+                        column(0, L)
+                        column(1, L)
+                        pickStrip(L)
+                        midiStrip(L)
+                    }
+                    .frame(width: L.content.width, height: L.content.height, alignment: .topLeading)
+                    .offset(x: L.content.minX, y: L.content.minY)
                 }
-                .frame(width: L.content.width, height: L.content.height, alignment: .topLeading)
-                .offset(x: L.content.minX, y: L.content.minY)
                 if popover != .none { catcher }
+                if let tab = phoneTab { phoneTopRow(tab) }   // over the catcher: a tap on a part, or on the close button, works while a popover is open
                 popoverView(L)
             }
         }
@@ -85,7 +91,7 @@ struct EuclideousHarmonyPage: View {
         .onPreferenceChange(HarmonyAnchorKey.self) { anchors = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Harmony")
-        .accessibilityAddTraits(.isModal)
+        .accessibilityAddTraits(phoneTab == nil ? .isModal : [])   // PHONE §7.1: the header above it stays in use; the page itself hides what is under it
         .accessibilityAction(.escape) { if popover != .none { popover = .none } else { onClose() } }
         .onAppear { UIAccessibility.post(notification: .screenChanged, argument: nil) }
     }
@@ -114,20 +120,63 @@ struct EuclideousHarmonyPage: View {
     // MARK: 5.1 title row
     private func titleRow(_ L: EuclideousHarmonyLayout) -> some View {
         HStack(spacing: 0) {
-            Text(euclideousKeyLabel(root: keyRoot, type: keyType)).font(mono(24)).tracking(0.02 * 24)
-                .foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)
-                .accessibilityAddTraits(.isHeader).accessibilityLabel("Key, " + euclideousKeySpokenName(root: keyRoot, type: keyType))
-                .accessibilitySortPriority(100)   // 7.1 order: close first (101), then the title
+            keyTitle
             Spacer(minLength: 8)
-            Button(action: onClose) {
-                Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundColor(Color(h: 0xAAB0BA))
-                    .frame(width: EuclideousHarmonyMetrics.closeSize, height: EuclideousHarmonyMetrics.closeSize)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color(h: 0x2A2D34)))
-                    .frame(width: EuclideousHarmonyMetrics.closeTarget, height: EuclideousHarmonyMetrics.closeTarget)
-            }
-            .buttonStyle(.plain).accessibilityLabel("Close harmony").accessibilitySortPriority(101)
+            closeButton
         }
         .frame(width: L.titleRow.width, height: L.titleRow.height).offset(x: L.titleRow.minX, y: L.titleRow.minY)
+    }
+    private var keyTitle: some View {
+        Text(euclideousKeyLabel(root: keyRoot, type: keyType)).font(mono(24)).tracking(0.02 * 24)
+            .foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)
+            .accessibilityAddTraits(.isHeader).accessibilityLabel("Key, " + euclideousKeySpokenName(root: keyRoot, type: keyType))
+            .accessibilitySortPriority(100)   // 7.1 order: close first (101), then the title
+    }
+    private var closeButton: some View {
+        Button(action: onClose) {
+            Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundColor(Color(h: 0xAAB0BA))
+                .frame(width: EuclideousHarmonyMetrics.closeSize, height: EuclideousHarmonyMetrics.closeSize)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(h: 0x2A2D34)))
+                .frame(width: EuclideousHarmonyMetrics.closeTarget, height: EuclideousHarmonyMetrics.closeTarget)
+        }
+        .buttonStyle(.plain).accessibilityLabel("Close harmony").accessibilitySortPriority(101)
+    }
+
+    // MARK: FOURFOLD MINI §7.2 — the phone's three parts
+    /// The segmented control, with the close button at the end of its row. Changing the part closes a popover: it belongs to the part it opened on.
+    private func phoneTopRow(_ tab: Binding<EuclideousPhoneHarmonyTab>) -> AnyView {
+        let P = self.P, c = P.sections.content, close = P.sections.closeTarget
+        return AnyView(ZStack(alignment: .topLeading) {
+            EuclideousPhoneTabRow(size: P.tabs.size, columns: EuclideousPhoneHarmonyTab.allCases.count, tabs: EuclideousPhoneHarmonyTab.allCases.map { t in
+                .init(label: t.label, spoken: t.spoken, selected: tab.wrappedValue == t) { popover = .none; tab.wrappedValue = t }
+            })
+            .offset(x: P.tabs.minX, y: P.tabs.minY).accessibilitySortPriority(100.5)
+            closeButton.offset(x: close.minX, y: close.minY)
+        }
+        .frame(width: c.width, height: P.tabs.height, alignment: .topLeading)
+        .offset(x: c.minX, y: c.minY))
+    }
+    /// The built sections, in the part they belong to.
+    private func phoneSections(_ tab: EuclideousPhoneHarmonyTab) -> AnyView {
+        let P = self.P, L = P.sections
+        return AnyView(ZStack(alignment: .topLeading) {
+            if let set = tab.grid {
+                chordsHeading(L)
+                column(set, L).id(set)
+            } else {
+                keyTitle.frame(width: L.titleRow.width, height: L.titleRow.height, alignment: .leading).offset(x: L.titleRow.minX, y: L.titleRow.minY)
+                ForEach(0..<P.rootRows.count, id: \.self) { r in
+                    HStack(spacing: EuclideousHarmonyMetrics.rootKeyGap) { ForEach(0..<6, id: \.self) { rootKey(6 * r + $0, width: L.rootKeyW) } }
+                        .frame(width: P.rootRows[r].width, height: P.rootRows[r].height, alignment: .leading).offset(x: P.rootRows[r].minX, y: P.rootRows[r].minY)
+                        .accessibilityElement(children: .contain).accessibilitySortPriority(90 - Double(r))
+                }
+                scaleRows(L)
+                pickStrip(L)
+                midiStrip(L)
+            }
+        }
+        .frame(width: L.content.width, height: L.content.height, alignment: .topLeading)
+        .offset(x: L.content.minX, y: L.content.minY))
     }
 
     // MARK: 5.2 root keys
@@ -263,8 +312,8 @@ struct EuclideousHarmonyPage: View {
         let pill = harmonyPill(cfg)
         let open = popover == .pill(set)
         return HStack(spacing: 6) {
-            Text("\(set + 1)").font(mono(15)).foregroundColor(Color(h: 0xF2F4F7)).frame(width: 18, alignment: .leading).layoutPriority(2)
-            HStack(spacing: 6) {
+            if phoneTab == nil { Text("\(set + 1)").font(mono(15)).foregroundColor(Color(h: 0xF2F4F7)).frame(width: 18, alignment: .leading).layoutPriority(2) }   // PHONE: the part's name above says it, and the pill needs the room
+            HStack(spacing: phoneTab == nil ? 6 : 4) {
                 ForEach(lanesOnGrid(set), id: \.self) { i in
                     RoundedRectangle(cornerRadius: 2).fill(Color(h: laneHex[min(3, i)])).frame(width: 8, height: 8)
                 }
@@ -283,7 +332,7 @@ struct EuclideousHarmonyPage: View {
                 Text("\(steps)").font(mono(12)).foregroundColor(Color(h: 0xF2F4F7))
                 Text("STEPS").font(mono(8)).foregroundColor(Color(h: 0x8A909A))
             }
-            .frame(width: 42).lineLimit(1)
+            .frame(width: phoneTab == nil ? 42 : 44).lineLimit(1)   // "16 STEPS" is 42.6 wide
             .accessibilityElement(children: .ignore).accessibilityLabel("Steps").accessibilityValue("\(steps)")
             stepButton("+", disabled: steps >= 16, spoken: "More steps") { onEditChordSet(set) { $0.chordsSteps = min(16, steps + 1) } }
         }
@@ -643,6 +692,7 @@ struct EuclideousHarmonyPage: View {
     private func restartRow(_ set: Int, _ R: EuclideousHarmonyPopoverRows) -> some View {
         let cfg = chordSets[min(set, max(0, chordSets.count - 1))]
         let on = cfg.restartOnResolved, unit = cfg.restartUnitResolved
+        let squareW = phoneTab == nil ? R.squareW : euclideousPhoneHarmonyRestartSquareW(innerW: R.innerW)
         return HStack(spacing: 0) {
             Text("RESTART").font(mono(7.5)).tracking(0.1 * 7.5).foregroundColor(Color(h: 0x8A909A)).lineLimit(1).frame(width: R.labelW, alignment: .leading)
             Spacer().frame(width: 4)
@@ -654,10 +704,10 @@ struct EuclideousHarmonyPage: View {
             Spacer().frame(width: 6)
             if unit != .bar {
                 HStack(spacing: 4) {
-                    ForEach(0..<4, id: \.self) { i in laneSelect(i, selected: cfg.restartLaneResolved == i, dim: !on, width: R.squareW) { onEditChordSet(set) { $0.restartLane = i } } }
+                    ForEach(0..<4, id: \.self) { i in laneSelect(i, selected: cfg.restartLaneResolved == i, dim: !on, width: squareW) { onEditChordSet(set) { $0.restartLane = i } } }
                 }
             } else {
-                Spacer().frame(width: 4 * R.squareW + 3 * 4)   // BAR keeps the lane squares' space empty, nothing moves
+                Spacer().frame(width: 4 * squareW + 3 * 4)   // BAR keeps the lane squares' space empty, nothing moves
             }
             Spacer().frame(width: 4)
             everyChip(cfg.restartEveryResolved, spoken: everySpoken(cfg.restartEveryResolved, unit == .riff ? "riff" : (unit == .loop ? "loop" : "bar")), dim: !on, width: R.everyW) {
@@ -676,7 +726,7 @@ struct EuclideousHarmonyPage: View {
         return HStack(spacing: 0) {
             Text("HONOUR").font(mono(7.5)).tracking(0.1 * 7.5).foregroundColor(Color(h: 0x8A909A)).lineLimit(1).frame(width: R.labelW, alignment: .leading)
             Spacer().frame(width: 4)
-            Text("step on ALL resets").font(mono(7.5)).foregroundColor(Color(h: on ? 0xBFC4CC : 0x6A6F78)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(phoneTab == nil ? "step on ALL resets" : "ALL RESETS").font(mono(7.5)).foregroundColor(Color(h: on ? 0xBFC4CC : 0x6A6F78)).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 0)
             restartSwitch(on: on) { onEditChordSet(set) { $0.honourRestarts = on ? nil : true } }   // nil (off) ⇒ insulated, byte-identical
         }

@@ -201,4 +201,136 @@ final class FourfoldMiniUITests: XCTestCase {
             let b = named(app, m), undo = steps(app); tap(app, b); XCTAssertNotEqual(named(app, m).value, b.value, m); XCTAssertEqual(steps(app), undo + 1); tap(app, "Undo"); XCTAssertEqual(named(app, m).value, b.value)
         }
     }
+
+    // MARK: §7 the pages
+
+    /// The page that is open: the biggest thing of that name (the header's button has it too).
+    private func page(_ app: XCUIApplication, _ name: String) -> CGRect? { look(app).filter { $0.label == name && $0.frame.height > 200 }.map(\.frame).max { $0.height < $1.height } }
+    private func assertFrame(_ a: CGRect?, _ b: CGRect, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let a else { return XCTFail("\(what): not on screen", file: file, line: line) }
+        for (x, y) in [(a.minX, b.minX), (a.minY, b.minY), (a.maxX, b.maxX), (a.maxY, b.maxY)] { XCTAssertEqual(x, y, accuracy: 2.5, "\(what): \(a), not \(b)", file: file, line: line) }
+    }
+
+    /// §7.1, §6.9, §9.8: HARMONY, settings and LOAD fill the page below the header, one at a time, each from its own button in the header, which also closes it. What they cover is out of reach until they close, and is then as it was:
+    /// none of it is in the document or in undo.
+    func testThePages() {
+        let app = open(), lanes = named(app, "Lanes").frame, area = lanes.union(node(app, "the box") { $0.label == "Grids" }.frame)   // the box's frame here is that of the things in it, up to 2 outside its own
+        tap(app, "Edit lane 3"); boxTab(app, "Gate")
+        let shown = box(app), before = probe(app)
+        let pages = ["Harmony", "Settings", "Presets"]
+        func check(_ open: String?) {
+            let all = look(app)
+            for p in pages where p != open { XCTAssertFalse(all.contains { $0.label == p && $0.frame.height > 200 }, "\(p) is closed") }
+            if let open {
+                assertFrame(page(app, open), CGRect(x: lanes.minX, y: lanes.minY, width: lanes.width, height: area.height), open)
+                // what is hidden from VoiceOver is still in a UI test's tree, so this is about a finger
+                for under in ["Edit lane 1", "Edit lane 4", "Play riff, lane 2", "Play stack, lane 3"] { XCTAssertFalse(app.descendants(matching: .any)[under].firstMatch.isHittable, "\(open): \(under) is under it") }
+            } else { XCTAssertEqual(box(app), shown) }
+        }
+        for p in pages { tap(app, node(app, p) { $0.label == p && $0.frame.height < 60 }); check(p); tap(app, "Close \(p.lowercased())"); check(nil) }
+        // the header's buttons are there while a page is open: another's opens that one instead, its own closes it
+        for p in pages + ["Settings", "Harmony", "Presets", "Harmony"] { tap(app, node(app, p) { $0.label == p && $0.frame.height < 60 }); check(p) }
+        tap(app, node(app, "Harmony") { $0.label == "Harmony" && $0.frame.height < 60 }); check(nil)
+        for p in ["Settings", "Presets"] { for _ in 0..<2 { tap(app, node(app, p) { $0.label == p && $0.frame.height < 60 }) }; check(nil) }
+        let after = probe(app)
+        XCTAssertEqual(after["undo"], before["undo"]); XCTAssertEqual(after["snap"], before["snap"]); XCTAssertEqual(after["doc"], before["doc"])
+    }
+
+    /// §7.2: HARMONY's three parts under a finger. An edit is one undo step; a part, CHORDS · COLOUR and a popover are none.
+    func testHarmony() {
+        let app = open()
+        tap(app, "Harmony"); var n = steps(app)
+        let roots = ["C", "C♯", "D♭", "D", "D♯", "E♭", "E", "F", "F♯", "G♭", "G", "G♯", "A♭", "A", "A♯", "B♭", "B"], scales = ["MAJOR", "MINOR", "DORIAN"]
+        func key() -> [String] { look(app).filter { $0.selected && $0.inside.contains("Harmony") && (roots.contains(Self.word($0.label)) || scales.contains($0.label)) }.map { Self.word($0.label) } }
+        let first = key(); XCTAssertEqual(first.count, 2, "one root and one scale are lit: \(first)")
+        func did(_ what: String, steps by: Int = 1, line: UInt = #line) { n += by; XCTAssertEqual(steps(app), n, what, line: line) }
+        // KEY
+        tap(app, node(app, "the root G") { $0.label.hasPrefix("G,") || $0.label == "G" }); did("root G"); XCTAssertTrue(node(app, "the root G") { $0.label.hasPrefix("G,") && $0.button }.selected)
+        tap(app, "DORIAN"); did("DORIAN"); XCTAssertTrue(named(app, "DORIAN").selected); XCTAssertTrue(look(app).contains { $0.label.hasPrefix("Key, G") })
+        tap(app, "Edit pick notes"); let editor = named(app, "Pick editor").frame, strip = named(app, "Pick notes").frame
+        XCTAssertLessThan(editor.maxY, strip.minY, "the editor stands over its strip"); XCTAssertEqual(look(app).first { $0.label == "Pick notes" }?.value, "none")
+        tap(app, node(app, "the editor's D") { $0.label == "D" && $0.inside.contains("Pick editor") }); did("a picked note"); XCTAssertNotEqual(named(app, "Pick notes").value, "none")
+        tap(app, "Edit pick notes"); XCTAssertFalse(look(app).contains { $0.label == "Pick editor" }); did("the editor", steps: 0)
+        tap(app, "Keep"); did("octaves kept")
+        // CHORDS 2: a tap, a drag, COLOUR, the steps, the timing popover
+        tap(app, "Chords 2"); XCTAssertTrue(look(app).contains { $0.label.hasPrefix("Grid 2,") }); XCTAssertFalse(look(app).contains { $0.label.hasPrefix("Grid 1") || $0.label == "DORIAN" }, "one part at a time")
+        let cells = look(app).filter { $0.label.hasPrefix("Column 2, ") }.sorted { $0.frame.minY < $1.frame.minY }; XCTAssertEqual(cells.count, 12)
+        let off = cells.first { $0.value == "not selected" }!; tap(app, off); did("a chord"); XCTAssertEqual(named(app, off.label).value, "selected")
+        let a = named(app, "Column 4, REST").frame, b = named(app, "Column 7, REST").frame
+        point(app, a.midX, a.midY).press(forDuration: 0.05, thenDragTo: point(app, b.midX, b.midY)); did("a drag along REST"); XCTAssertEqual((4...7).map { named(app, "Column \($0), REST").value }, Array(repeating: "selected", count: 4))
+        tap(app, "Colour rows"); XCTAssertEqual(look(app).filter { $0.label.hasPrefix("Column 1, ") }.count, 6); tap(app, "Column 1, 9"); did("a colour")
+        tap(app, "Chord rows"); tap(app, "More steps"); did("a step more")
+        tap(app, "Grid 2 timing"); let pop = named(app, "Grid 2 advance and restart"); XCTAssertTrue(page(app, "Harmony")!.contains(pop.frame))
+        tap(app, "Advance by loop"); did("advance by loop"); tap(app, "Restart"); did("restart on")
+        tap(app, "Chords 1"); XCTAssertFalse(look(app).contains { $0.label.hasSuffix("advance and restart") }, "another part closes the popover"); XCTAssertTrue(look(app).contains { $0.label.hasPrefix("Grid 1,") })
+        // it opens again on the part that was open; the header's undo takes the edits back while it is open
+        tap(app, "Close harmony"); tap(app, "Harmony"); XCTAssertTrue(look(app).contains { $0.label.hasPrefix("Grid 1,") }); did("parts and pages", steps: 0)
+        for _ in 0..<n { tap(app, "Undo") }
+        XCTAssertEqual(steps(app), 0); tap(app, "Key"); XCTAssertEqual(key(), first, "undone to where it began")
+    }
+
+    /// A row of LOAD's list, brought into sight: the user's own presets come after the factory ones.
+    private func row(_ app: XCUIApplication, _ label: String, line: UInt = #line) -> Node {
+        let list = app.scrollViews.firstMatch
+        for _ in 0..<20 { let n = named(app, label, line: line); if list.frame.insetBy(dx: 0, dy: 8).contains(CGPoint(x: n.frame.midX, y: n.frame.midY)) { return n }; list.swipeUp(); Thread.sleep(forTimeInterval: 0.3) }
+        XCTFail("\(label) doesn't come into sight", line: line); return named(app, label)
+    }
+
+    /// §7.4, §2.6: the name stays in sight over the keyboard, SAVE lists a preset, a tap loads it; a DRUM preset put in the folder by the Files app is greyed with DRUM after its name, and a tap on it does nothing.
+    func testLoad() throws {
+        let app = open(), folder = try MiniPresetFolder(), names = ["Mini one", "Kit one"]
+        folder.clear(names); defer { folder.clear(names) }
+        tap(app, "Presets"); let open = page(app, "Presets")!, field = app.textFields.firstMatch, at = field.frame
+        field.tap(); let keyboard = app.keyboards.firstMatch; XCTAssertTrue(keyboard.waitForExistence(timeout: 5)); Thread.sleep(forTimeInterval: 0.8)
+        field.typeText("Mini one"); let keys = keyboard.frame, save = named(app, "Save preset")
+        XCTAssertEqual(field.frame.minY, at.minY, accuracy: 1, "the name field stands still"); XCTAssertLessThan(field.frame.maxY, keys.minY); XCTAssertLessThan(save.frame.maxY, keys.minY)
+        let up = page(app, "Presets")!; XCTAssertEqual(up.minY, open.minY, accuracy: 1); XCTAssertLessThan(up.maxY, keys.minY - 5, "the list ends above the keyboard"); XCTAssertGreaterThan(up.maxY, keys.minY - 6 - 60, "…and not far above it (the row of suggestions over the keys isn't in their frame)"); XCTAssertEqual(field.value as? String, "Mini one")
+        tap(app, save); XCTAssertTrue(named(app, "Mini one").selected, "the saved preset is the current one")
+        try folder.addDrum("Kit one", from: "Mini one")
+        tap(app, "Close presets"); tap(app, "Edit lane 2"); let before = probe(app)
+        tap(app, "Presets"); let kit = row(app, "Kit one, drum"); XCTAssertFalse(look(app).contains { $0.label == "Kit one" && $0.button }, "it isn't there as a preset to load")
+        for x in [0.1, 0.5, 0.9] { point(app, kit.frame.minX + kit.frame.width * x, kit.frame.midY).tap(); Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertNotNil(page(app, "Presets"), "LOAD is still open"); var now = probe(app)
+        for k in ["undo", "snap", "doc"] { XCTAssertEqual(now[k], before[k], k) }
+        // change something, then load the good one: one undo step, LOAD closes, the box is where it was
+        tap(app, "Close presets"); tap(app, "Play riff, lane 1"); tap(app, "Presets"); tap(app, row(app, "Mini one")); XCTAssertNil(page(app, "Presets")); XCTAssertEqual(box(app).state, "Lane 2")
+        now = probe(app); XCTAssertEqual(now["undo"], "2"); XCTAssertEqual(now["doc"], before["doc"], "the document that was saved")
+        // both can be deleted
+        tap(app, "Presets"); for n in names { tap(app, row(app, "Delete \(n)")); tap(app, "Confirm delete \(n)") }
+        XCTAssertFalse(look(app).contains { $0.label.hasPrefix("Mini one") || $0.label.hasPrefix("Kit one") }); XCTAssertFalse(FileManager.default.fileExists(atPath: folder.file("Mini one").path))
+    }
+
+    /// §7.3: the three tabs, each on the whole page, with labels and values and no sentences.
+    func testSettings() {
+        let app = open(), before = probe(app); tap(app, "Settings")
+        for (t, row) in [("MIDI IN", "All channels"), ("PORTS", "All notes off"), ("CLOCK", "Touch marks")] {
+            tap(app, t); XCTAssertTrue(named(app, t).selected); _ = named(app, row)
+            for n in look(app) where n.inside.contains("Settings") { XCTAssertLessThan(n.label.split(separator: " ").count, 6, "\(t): “\(n.label)” explains") }
+        }
+        // a channel's row is one element, its letter and stepper (124 wide) in the middle of it: › is 46 right of that
+        tap(app, "PORTS"); func a() -> Node { node(app, "output A's channel") { $0.label.contains(", channel ") } }
+        let first = a(); point(app, first.frame.midX + 46, first.frame.midY).tap(); Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertNotEqual(a().label, first.label, "› is the next channel")
+        tap(app, "Close settings"); XCTAssertEqual(probe(app)["undo"], before["undo"], "settings are not in undo, as built")
+    }
+}
+
+/// The app's own presets folder, which the Files app shows: on a simulator the containers of all apps lie side by side.
+struct MiniPresetFolder {
+    let url: URL
+    init() throws {
+        let all = URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent()
+        let mini = try FileManager.default.contentsOfDirectory(at: all, includingPropertiesForKeys: nil).first {
+            NSDictionary(contentsOf: $0.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist"))?["MCMMetadataIdentifier"] as? String == "com.paulbarrett.FourfoldMini"
+        }
+        url = try XCTUnwrap(mini, "the app's folder can't be found from here").appendingPathComponent("Documents/Presets")
+    }
+    func file(_ name: String) -> URL { url.appendingPathComponent("\(name).fourfold") }
+    func clear(_ names: [String]) { for n in names { try? FileManager.default.removeItem(at: file(n)) } }
+    /// A DRUM preset as it would come from an iPad: the preset `from` with lane 1 a DRUM lane.
+    func addDrum(_ name: String, from: String) throws {
+        var doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file(from))) as? [String: Any]), lines = try XCTUnwrap(doc["euclideousLines"] as? [[String: Any]])
+        lines[0]["laneMode"] = "DRUM"; doc["euclideousLines"] = lines
+        try JSONSerialization.data(withJSONObject: doc).write(to: file(name))
+    }
 }

@@ -1603,7 +1603,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         makeCurrent(named: name)
     }
     /// FOURFOLD MINI §2.6 — is this user preset one the running product opens? A file that is missing or can't be read is answered yes: what the loader does with it is unchanged.
-    private func opensPreset(_ name: String) -> Bool { FourfoldFeatures.current.drumMode || PresetStore.load(name).map { fourfoldOpens($0) } ?? true }
+    func opensPreset(_ name: String) -> Bool { FourfoldFeatures.current.drumMode || PresetStore.load(name).map { fourfoldOpens($0) } ?? true }
     func deletePreset(named name: String) {
         dispatchPrecondition(condition: .onQueue(.main))
         PresetStore.delete(name)

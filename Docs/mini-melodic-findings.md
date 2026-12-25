@@ -163,3 +163,38 @@ The same at every width from 375 to 440. 844 has 5 pt to spare in the app, 852 h
 **The pop-ups** (RANKS, ORDER, VOICES, SPREAD) stand exactly on the lane's body; PLAY AS and the RIFF tab's CLEAR are centred on the box; the STEPS picker fills the body.
 
 **The app itself, on both simulators** (`Fourfold/MiniUITests/FourfoldMiniUITests.swift`, `Scripts/fourfold-harness/mini-tests.sh`): the box's two states, tab memory and that none of it touches the document or undo (test 8, but for pages opening and closing, step 6) · taps, a drag and the PLAY buttons on all four strips, in GRIDS and with a lane open, never open a lane (§5.7) · OUT and the POOL tab write one field, one undo step each (test 10) · no label of anything left out is on the page in any state of the box (test 3) · the ribbons and a STACK cell hold what they should in the engine and let go when the page goes away under a finger; the four % sliders lie on their rows and columns and write one undo step a drag · the tempo drag and the masters · the stack budget (271 KB of the 600 allowed, Debug).
+
+## The pages (step 6)
+HARMONY, settings and LOAD fill the page below the header: 390 × 666 in the app at 402 × 874, 363 × 552 at SHORT's minimum on a 375 phone. One at a time. The header stays in use: its own button closes a page, another page's button opens that one instead, undo and the masters work. The lanes and the box are hidden from VoiceOver under a page and are as they were when it closes; pages put nothing in the document or in undo (`testThePages`).
+
+**HARMONY** in one column needs 1,130 pt, so it is in three parts under a segmented control: KEY (name, roots, scales, PICK, MIDI IN) · CHORDS 1 · CHORDS 2. It opens on the part last open. No scrolling. Every frame, inside the page's 6 pt padding (x, y · width × height):
+
+| | app at 402 × 874 | 375 wide, SHORT's minimum |
+|---|---|---|
+| segmented control · close target | 0, 0 · 330 × 40 · · 334, −2 · 44 × 44 | 0, 0 · 303 × 40 · · 307, −2 · 44 × 44 |
+| KEY: name | 0, 48 · 378 × 36 | 0, 48 · 351 × 36 |
+| roots, two rows of six | y 96 and 152 · 378 × 52 | y 96 and 152 · 351 × 52 |
+| scales, three rows of five | y 208, 241, 274 · 378 × 30 | y 208, 241, 274 · 351 × 30 |
+| PICK's editor (when open) | 0, 496 · 378 × 72 | 0, 382 · 351 × 72 |
+| PICK · MIDI IN | y 574 · y 618 · 378 × 36 each | y 460 · y 504 · 351 × 36 each |
+| CHORDS 1, 2: heading | 0, 48 · 378 × 24 | 0, 48 · 351 × 24 |
+| the grid's column | 0, 80 · 378 × 574 | 0, 80 · 351 × 460 |
+| its cells | from y 50 of the column, 524 tall | from y 50 of the column, 410 tall |
+| timing popover | 0, 112 · 378 × 114 | 0, 112 · 351 × 114 |
+
+| Against Fourfold's | Fourfold, 1190 × 726 | 375 | 390 | 402 |
+|---|---|---|---|---|
+| Root key | 57.8 × 52 | **55.2** × 52 | **57.7** × 52 | 59.7 × 52 |
+| Scale chip | 54 × 30 | 67.8 × 30 | 70.8 × 30 | 73.2 × 30 |
+| Chord cell at 8 steps | 38 × 20.8 | **36.8** × 31 to 40.5 | 38.6 × 33.8 to 40.5 | 40.1 × 33.8 to 40.5 |
+| Chord cell at 16 steps | 17.5 × 20.8 | **16.9** × 31 to 40.5 | 17.8 × 33.8 to 40.5 | 18.6 × 33.8 to 40.5 |
+| Popover: rate chip · lane square | 25 · 18 | **22.8** · **15.3** (RESTART 14) | 25 · 18 | 25 · 18 |
+| PICK key | 18 × 52 | **17.2** × 52 | 18.4 × 52 | 19.4 × 52 |
+
+Bold = narrower than in Fourfold (FLOOR). Changed on the phone alone: the grid's number isn't drawn before its lane squares (the control above says CHORDS 1) and "16 STEPS" has the 2 pt it lacks; HONOUR's words are ALL RESETS, a label, not "step on ALL resets".
+
+**Settings:** its three tabs and rows as built, each block at the page's width, without the descriptions ("labels and values only"). MIDI IN and PORTS are whole everywhere; CLOCK scrolls in a debug build, and in the plug-in in SHORT (WHEN THE HOST STOPS makes it about 472 of 416). LISTEN ON's sixteen channel buttons are 31 × 32 at 375 (Fourfold 42 × 32, FLOOR). Three rows of test builds aren't shown (RANDOM, COMPACT, FX COUNTS): the Mini has nothing they act on.
+
+**LOAD:** as built at the page's width, the explanations gone (prompt NAME, empty list NONE). It is mounted outside the page, by the reader that still sees the keyboard (PAGE HEIGHT §2.3), and ends 6 above it; the name field, SAVE and the page behind stand still. A DRUM preset is greyed with DRUM after its name, a tap on it does nothing, and it can still be deleted. The user's own presets come after the 50 factory ones, as in Fourfold. Rows are 31 tall and SAVE 29, Fourfold's sizes.
+
+**Seen in Fourfold on the way, not changed:** opening HARMONY leaves settings open under it, and a grid of 10 to 16 steps reads "16 STE…" (42 pt for 42.6).
