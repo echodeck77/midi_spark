@@ -2,7 +2,7 @@
 //  • `SessionHost`: an emulated host around the REAL `FourfoldAudioUnit` — its own `fullState`, publish and render path — with no view anywhere.
 //  • `FreshEngine`: the reference. A new Kernel that has never held anything but document B.
 //  • `SessionDocs`: seeded random documents over every feature a session can store. A seed alone reproduces a failure.
-//  No test framework here: the simulator harness compiles this file too (`run.sh --page`, test 7).
+//  No test framework here: the simulator harness compiles this file too (`run.sh --pagechecks`, test 7).
 
 import AudioToolbox
 import AVFoundation

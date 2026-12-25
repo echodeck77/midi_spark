@@ -1401,7 +1401,7 @@ struct FourfoldRootView: View {
     /// after a snap lands on L, not on the stale deviated line) and when the page opens.
     func applyLandedLockSnaps(ring: Bool = true) {
         applyLandedScene()   // SCENES: the same duty for a landed scene, at the same places (the head of every edit funnel, the poll, the page opening)
-        guard let au else { return }
+        guard let au, holdsTheDocument() else { return }
         let seq = au.pollEuclideousLockSnapSeq()
         guard seq != euclideousLockAppliedSeq else { return }
         var lines = euclideousLines
@@ -1420,9 +1420,16 @@ struct FourfoldRootView: View {
             publish()
         }
     }
+    /// LOADED LANES PLAY (2026-12-24): a host has loaded another session since the page last read the document (it looks four times a second), so what the page holds is the OLD session's: a snap of its lanes written down now would put them into
+    /// the new one. So the page reads the new document first. False when it can't: it is away, and writes nothing.
+    private func holdsTheDocument() -> Bool {
+        guard let au else { return false }
+        if m.documentSeen != au.documentsReplaced { slowPoll() }
+        return m.documentSeen == au.documentsReplaced
+    }
     /// 6.5: the page is not running — there are no lines to wait for, so a deviated lane nobody is touching goes back to L at once.
     func applyLockStoppedRule() {
-        guard !d.effectivePlaying, euclideousLocks.contains(where: { $0.isLocked }) else { return }
+        guard holdsTheDocument(), !d.effectivePlaying, euclideousLocks.contains(where: { $0.isLocked }) else { return }
         var lines = euclideousLines
         var changed = false
         for lane in 0..<4 where lane < lines.count {
