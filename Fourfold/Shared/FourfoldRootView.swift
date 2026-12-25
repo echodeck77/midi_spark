@@ -7,6 +7,7 @@
 //
 //  `publish()` replaces `buildPublishScene()`: `FourfoldCompose` (pure; `FourfoldComposeTests` prove it equals the 8x8 composer) builds the one-slot chain and the one-cell scene, which go to the AU as a staging scene.
 
+import Combine
 import SwiftUI
 import UIKit
 import os
@@ -185,7 +186,7 @@ struct FourfoldRootView: View {
                         .opacity(pageSize.width > 0 && pageSize.height > 0 ? 1 : 0)   // §2.5: no size yet ⇒ the background only (the page stays mounted: its state is kept, §2.7)
                     overlays(fourfoldOverlaySize(view: pageSize, bottomInset: bottomInset))
                 }
-                .background(fourfoldScenesEnabled ? AnyView(FourfoldTouchWatcher(topInset: sceneHeaderFoot(pageSize)) { m.sceneTouches = $0; _ = sceneHoldNow() }) : AnyView(EmptyView()))   // SCENES §3.4
+                .background(fourfoldScenesEnabled ? AnyView(FourfoldTouchWatcher(topInset: sceneHeaderFoot(pageSize)) { m.sceneTouches = $0; _ = sceneHoldNow() }.onReceive(m.scenesMoved) { sceneTick() }) : AnyView(EmptyView()))   // SCENES §3.4; FOURFOLD CONTROLLER §4.5
             }
             .ignoresSafeArea(.keyboard)
             presetsOverlay
@@ -429,7 +430,7 @@ struct FourfoldRootView: View {
                                                    publish()
                                                },
                                                clock: EuclidLiveClock(stepBeats: stepBeats, cols: Snap.cols, anchor: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, playing: d.effectivePlaying, swing: Double(swing), sceneStart: m.sceneStartBeat, sceneChords: m.sceneChords, beatsPerBar: meters.beatsPerBar),
-                                               sceneTab: m.sceneTab, onSceneTap: { sceneTap($0) }, onSceneCapture: { sceneCapture($0) }, onSceneSwitch: { sceneSetSwitch($0) },
+                                               sceneTab: m.sceneTab, onSceneTap: { sceneTap($0) }, onRoads: { takeRoads($0) }, onSceneCapture: { sceneCapture($0) }, onSceneSwitch: { sceneSetSwitch($0) },
                                                onScenePlayheads: { sceneSetPlayheads($0) }, onSceneRevert: { sceneSetRevert($0) },
                                                onScenesPaused: { m.scenePaused = $0; au?.setScenePaused($0, seq: m.seqPaused); if $0 { seqEditorClose() } },   // v2 D10: random mode, lock mode and Compact close the editor
                                                onSeqPaused: { m.seqPaused = $0; au?.setScenePaused(m.scenePaused, seq: $0) }, onSeqOn: { seqSetOn($0) }, seqTab: m.seqTab, onSeq: { seqAction($0) }, seqEditor: m.seqEditor,
@@ -943,6 +944,10 @@ struct FourfoldRootView: View {
         guard let au else { return }
         if m.scenePageLoaded { applyLandedScene() } else { _ = au.takeSceneLog() }   // (a page made anew has no history for an old landing to belong to)   // SCENES: a landing made with the window closed is written down while the page still holds what was there before it (its undo step)
         m.scenePageLoaded = true
+        #if DEBUG
+        au.pageShown = uiAppeared
+        #endif
+        au.watchScenes(m, everyEdit: false) { [weak m] in m?.scenesMoved.send() }      // FOURFOLD CONTROLLER §4.5: what a Controller does to this instance shows here at once (with none loaded, nothing is ever sent)
         busChannels = au.uiBusChannels()
         adoptOffPageLockRevs()
         euclideousLocks = au.uiEuclideousLocks()
@@ -1204,6 +1209,9 @@ struct FourfoldRootView: View {
     /// either (Paul 2026-12-23: a STACK cell held at such a moment stayed the lane's only note).
     private func pageHasGone(removed: Bool) {
         uiAppeared = false
+        #if DEBUG
+        au?.pageShown = false; if removed { au?.pageRoads = nil }
+        #endif
         // LANE SOLO: a page that goes away takes any finger-held solo with it — the render thread keeps only the LATCHED mask.
         // Review 2026-12-19: the latched masks are read from the DOCUMENT here — a page hidden while the host restored a session still mirrors the session before it, and must not put that one's solo back.
         euclideousSoloHeld = 0
@@ -1643,11 +1651,16 @@ struct FourfoldRootView: View {
         m.gestures.historyMoved(); m.checkpoint.historyMoved()
         refreshSceneTab()
     }
+    /// FOURFOLD CONTROLLER §5.2, dev builds: TIME sends edits down this page's own roads.
+    private func takeRoads(_ r: FourfoldPageRoads) {
+        #if DEBUG
+        au?.pageRoads = r
+        #endif
+    }
     /// §4.4: none of the three settings is an undo step.
-    private func sceneSetting(_ change: (inout PluginState) -> Void) { au?.editDocument(change); refreshSceneTab() }
-    func sceneSetSwitch(_ v: FourfoldSceneSwitch) { sceneSetting { $0.fourfoldSceneSwitch = v == .bar ? nil : v } }
-    func sceneSetPlayheads(_ v: FourfoldScenePlayheads) { sceneSetting { $0.fourfoldScenePlayheads = v == .restart ? nil : v } }
-    func sceneSetRevert(_ v: Int) { sceneSetting { $0.fourfoldSceneRevert = v == 0 ? nil : v } }
+    func sceneSetSwitch(_ v: FourfoldSceneSwitch) { au?.sceneSetSwitch(v); refreshSceneTab() }
+    func sceneSetPlayheads(_ v: FourfoldScenePlayheads) { au?.sceneSetPlayheads(v); refreshSceneTab() }
+    func sceneSetRevert(_ v: Int) { au?.sceneSetRevert(v); refreshSceneTab() }
 
     // ── polls ──
     /// ~30 Hz: the live per-lane indicators, the lock snaps, the strike feed.
@@ -1859,6 +1872,7 @@ final class FourfoldModel: ObservableObject {
     var gestures = EuclideousEditGestures()
     // SCENES (2026-12-17): only `sceneTab`, `sceneStartBeat` and `sceneChords` are drawn from, so only they publish.
     @Published var sceneTab = FourfoldSceneTabState()
+    let scenesMoved = PassthroughSubject<Void, Never>()         // FOURFOLD CONTROLLER §4.5: another window on this instance's scenes has done something
     @Published var seqTab = FourfoldSeqTabState()
     @Published var seqEditor = FourfoldSeqEditorState()      // SEQ v2 §2: the editor's state — page level, so a second surface can share it
     var seqBarsRun = 0                                       // §2.6: each press on the bars group is its own undo run

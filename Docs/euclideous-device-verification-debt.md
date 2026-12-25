@@ -1512,12 +1512,12 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - If the page is ever squashed again, the iPad's console (Xcode or Console.app, any build) has a line starting `FOURFOLD page size MISMATCH` with both sizes and the insets: send it.
 
 ### FOURFOLD CONTROLLER (2026-12-24; branch `feature/controller`, not on main; dev build)
-Step 2's check, in AUM (ferry §6). Step 4 waits for it:
-- Fourfold Controller is in AUM's MIDI plug-in list. Fourfold is still there and opens its saved sessions.
-- Two Fourfolds and a Controller loaded: PROCESS reads the same in all three (the Controller's window; in Fourfold, settings, CLOCK, CONTROLLER) and INSTANCES reads 2.
-- A third makes it 3; taking it away makes it 2 (within a second or two).
-- Save, force-quit AUM, open the session again: still 2, with neither Fourfold's window opened.
-- The Controller's CONTROL output shows in AUM's routing.
-- A second host open with a Fourfold in it: that one isn't counted.
-- What AUM calls an instance: the readout shows it between quotation marks, or a dash.
-Later steps (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes · a host other than AUM lists and loads the Controller.
+Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successful"; build `449a7fcf`). AUM calls an instance by its place: "m1:1", "m5:1". Still to be seen on the iPad:
+- The selectors in AUM: both sides find the same two again after AUM was force-quit and the session opened.
+- The two grids: a tap on the Controller loads the scene in that instance, with its window open and with it closed; what either window changes shows in the other at once.
+- A scene loaded from the Controller comes back with the instance's own undo button (its window open, or opened once since the session was loaded).
+- A finger resting on a side's grid holds that instance's REVERT off; lifted, it comes on the next bar line. Closing the Controller's window with a finger on it leaves nothing held.
+- Light mode: the two selectors read as controls. The settings row takes a finger 7 pt above and below what is drawn.
+- TIME, the table of `Docs/pending-tasks.md` (step 5): through the Controller no more than 2 ms slower at the median and 8 ms at the worst.
+- A host other than AUM lists and loads the Controller.
+- Later, with punch (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes.

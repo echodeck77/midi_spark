@@ -236,7 +236,7 @@ final class DrumKitTabCardTests: XCTestCase {
     func testLabelsNeverClipOrShrink() throws {
         let src = try Self.cardSource()
         XCTAssertFalse(src.contains("minimumScaleFactor"), "truncate, never shrink")
-        XCTAssertTrue(src.contains(".truncationMode(.tail)"), "a long template name takes an ellipsis")
+        XCTAssertTrue(try Self.dropDownFace().contains(".truncationMode(.tail)"), "a long template name takes an ellipsis"); XCTAssertTrue(try Self.function("drumDropDown").contains("FourfoldDropDownFace("), "…in the card's drop-downs")
         XCTAssertTrue(src.contains("\"DRUM OUT\"") && src.contains("\"KIT OUT\""))
         XCTAssertFalse(src.contains("\"DRUM OUTPUT\"") || src.contains("\"KIT OUTPUT\""), "OUT LABELS (2026-12-12): the short labels")
         XCTAssertTrue(src.contains("spoken: \"Drum output\"") && src.contains("spoken: \"Kit output\""), "VoiceOver keeps the full word")
@@ -291,8 +291,14 @@ final class DrumKitTabCardTests: XCTestCase {
         let b = rest.range(of: "\n    private func ")?.lowerBound ?? rest.endIndex
         return String(s[a.lowerBound..<b])
     }
+    /// The closed drop-down draws itself in a file of its own since FOURFOLD CONTROLLER step 3 (2026-12-25: the Controller's selectors are the same control). What these tests ask of the card, they ask of it too.
+    static func dropDownFace() throws -> String {
+        let s = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("UI/FourfoldDropDown.swift"), encoding: .utf8)
+        let a = try XCTUnwrap(s.range(of: "struct FourfoldDropDownFace")), b = try XCTUnwrap(s.range(of: "struct FourfoldDropDownRow"))
+        return String(s[a.lowerBound..<b.lowerBound])
+    }
     static func cardSource() throws -> String {
-        try ["drumKitCard", "drumCardSectionLabel", "drumKitOutputsRow", "drumDropDown", "drumMainSelector", "drumKitCell", "drumNoteStack", "kitTrimSwitch", "kitCellChevron", "kitNoteCellBody", "kitTrimCellBody"].map { try function($0) }.joined(separator: "\n")
+        try (["drumKitCard", "drumCardSectionLabel", "drumKitOutputsRow", "drumDropDown", "drumMainSelector", "drumKitCell", "drumNoteStack", "kitTrimSwitch", "kitCellChevron", "kitNoteCellBody", "kitTrimCellBody"].map { try function($0) } + [dropDownFace()]).joined(separator: "\n")
     }
 }
 

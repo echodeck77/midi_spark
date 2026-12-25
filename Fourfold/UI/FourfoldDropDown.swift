@@ -12,6 +12,8 @@ struct FourfoldDropDownFace: View {
     var k: CGFloat = 1
     /// Following another lane: a border in its colour.
     var border: Color? = nil
+    /// Standing on the page's own ground instead of a card (the Controller's selectors): the raised control's fill, or in light mode nothing would show where it is.
+    var raised = false
     var body: some View {
         HStack(spacing: 6) {
             Text(value).font(.system(size: valueFont, weight: .heavy, design: .monospaced)).tracking(tracking * valueFont)
@@ -22,7 +24,7 @@ struct FourfoldDropDownFace: View {
         }
         .padding(.horizontal, 14 * k)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 12 * k).fill(Color(hex: 0x202125)))
+        .background(RoundedRectangle(cornerRadius: 12 * k).fill(Color(hex: raised ? FourfoldStyle.control : 0x202125)).fourfoldLip(raised))
         .overlay(border.map { RoundedRectangle(cornerRadius: 12 * k).strokeBorder($0, lineWidth: 1.5) })
         .contentShape(Rectangle())
     }

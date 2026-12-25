@@ -1,5 +1,5 @@
 //  FourfoldControllerTests.swift
-//  FOURFOLD CONTROLLER (ferry 2026-12-24, `Docs/ferry-controller.md`) §3 and §4.12, §8 tests 3, 4 and 9: what the instances are called, which two the Controller shows, and the window's frames.
+//  FOURFOLD CONTROLLER (ferry 2026-12-24, `Docs/ferry-controller.md`) §3, §4.12 and §5, §8 tests 3, 4 and 9: what the instances are called, which two the Controller shows, the window's frames, and what its clock and its timings are made of.
 
 import XCTest
 
@@ -93,21 +93,89 @@ final class FourfoldControllerTests: XCTestCase {
 
     // MARK: frames
 
+    /// The project's own list of page sizes (`MixPanelV2Tests.pageSizes`), and the size the extension asks a host for.
+    private static let hostSizes = MixPanelV2Tests.pageSizes.map { $0.1 } + [CGSize(width: 760, height: 480)]
+
+    /// Test 9, for one window: nothing leaves it or its card, nothing overlaps, and what is under 44 is flagged.
+    private func proveFrames(_ size: CGSize, _ L: FourfoldControllerLayout, _ at: String) {
+        let window = CGRect(origin: .zero, size: size), all = L.selectors + L.cards
+        XCTAssertTrue(all.allSatisfy { window.insetBy(dx: 11.99, dy: 11.99).contains($0) }, "\(at): inside, 12 from the edges")
+        for i in all.indices { for j in all.indices where j > i { XCTAssertFalse(all[i].insetBy(dx: 0.01, dy: 0.01).intersects(all[j]), "\(at): \(i) and \(j) overlap") } }
+        XCTAssertEqual(L.selectors[0].size, L.selectors[1].size); XCTAssertEqual(L.cards[0].size, L.cards[1].size); XCTAssertEqual(L.selectors[0].height, 44); XCTAssertEqual(L.selectors[0].width, L.cards[0].width)
+        XCTAssertEqual(L.stacked ? L.selectors[1].minY - L.cards[0].maxY : L.selectors[1].minX - L.cards[0].maxX, 12, accuracy: 0.001, at)
+        for side in FourfoldControllerSide.allCases {
+            let card = L.cards[side.rawValue], b = L.body(side), S = FourfoldScenesLayout(body: b.size, rec: false)
+            let row = [S.switchRect, S.playheadsRect, S.revertRect].map { $0.offsetBy(dx: b.minX, dy: b.minY) }, slots = S.slots.map { $0.offsetBy(dx: b.minX, dy: b.minY) }
+            if !L.flags.contains(.slot) { XCTAssertTrue((row + slots).allSatisfy { card.insetBy(dx: -0.01, dy: -0.01).contains($0) }, "\(at): inside its card") }
+            // to a finger the settings row is 44 tall: still inside the card, and clear of the slots
+            let reach = row.map { $0.insetBy(dx: 0, dy: -FourfoldControllerLayout.settingsReach) }
+            XCTAssertTrue(reach.allSatisfy { abs($0.height - 44) < 0.001 && $0.minY >= card.minY && $0.maxY <= slots[0].minY }, "\(at): the row's reach")
+            // every target is 44, or flagged
+            let parts = [(S.switchRect.width - 2) / 2, (S.playheadsRect.width - 2) / 2, S.revertRect.width]
+            XCTAssertEqual(L.flags.contains(.slot), slots.contains { $0.width < 44 || $0.height < 44 }, at); XCTAssertEqual(L.flags.contains(.setting), parts.contains { $0 < 44 }, at)
+            XCTAssertEqual(L.smallestTarget, min(parts.min()!, slots.map { min($0.width, $0.height) }.min()!), accuracy: 0.001, at)
+        }
+        for rows in [0, 1, 3, 40] { let m = L.menu(.right, rows: rows, in: size); XCTAssertTrue(window.contains(m), "\(at): the menu stays in the window"); XCTAssertGreaterThanOrEqual(m.height, 44) }
+    }
     func testEveryFrameAtEveryHostSize() {
-        var flagged: [String] = []
+        // at every size a window can have: side by side where that has room, stacked where only that has, else whichever comes nearer
         for w in stride(from: 320, through: 1376, by: 8) { for h in stride(from: 320, through: 1376, by: 8) {
-            let size = CGSize(width: w, height: h), L = FourfoldControllerLayout(size: size), all = L.selectors + L.cards, window = CGRect(origin: .zero, size: size)
-            XCTAssertTrue(all.allSatisfy { window.insetBy(dx: 11.99, dy: 11.99).contains($0) }, "\(w)×\(h): inside, 12 from the edges"); for i in all.indices { for j in all.indices where j > i { XCTAssertFalse(all[i].insetBy(dx: 0.01, dy: 0.01).intersects(all[j]), "\(w)×\(h)") } }
-            XCTAssertEqual(L.selectors[0].size, L.selectors[1].size); XCTAssertEqual(L.cards[0].size, L.cards[1].size); XCTAssertEqual(L.selectors[0].height, 44); XCTAssertEqual(L.selectors[0].width, L.cards[0].width)
-            XCTAssertEqual(L.stacked ? L.selectors[1].minY - L.cards[0].maxY : L.selectors[1].minX - L.cards[0].maxX, 12, accuracy: 0.001)
-            if L.stacked { XCTAssertFalse(FourfoldControllerLayout(size: size, stacked: false).flags.isEmpty, "\(w)×\(h): stacked only where side by side does not fit") }
-            let slots = FourfoldScenesLayout(body: L.body(.left).size, rec: false).slots, fits = slots.allSatisfy { $0.width >= 44 && $0.height >= 44 }; XCTAssertTrue(fits || L.flags.contains(.slotUnder44), "\(w)×\(h)")
-            if !L.flags.isEmpty { flagged.append("\(w)×\(h)") }
-            for rows in [1, 3, 40] { let m = L.menu(.right, rows: rows, in: size); XCTAssertTrue(window.contains(m), "\(w)×\(h): the menu stays in the window"); XCTAssertGreaterThanOrEqual(m.height, 44) }
+            let size = CGSize(width: w, height: h), L = FourfoldControllerLayout(size: size), beside = FourfoldControllerLayout(size: size, stacked: false), stacked = FourfoldControllerLayout(size: size, stacked: true)
+            for x in [beside, stacked] { proveFrames(size, x, "\(w)×\(h)\(x.stacked ? " stacked" : "")") }
+            XCTAssertEqual(L, beside.smallestTarget >= 44 ? beside : stacked.smallestTarget >= 44 ? stacked : beside.smallestTarget >= stacked.smallestTarget ? beside : stacked, "\(w)×\(h)")
         } }
-        for (w, h, stacked) in [(1190, 726, false), (814, 1102, false), (760, 480, false), (1376, 1032, false), (480, 760, true), (340, 700, true)] as [(CGFloat, CGFloat, Bool)] {
+        // the project's host sizes, both ways: what is flagged is said here and in the findings
+        var said: [String] = []
+        for size in Self.hostSizes {
+            let L = FourfoldControllerLayout(size: size), name = "\(Int(size.width))×\(Int(size.height))"
+            for x in [false, true] { proveFrames(size, FourfoldControllerLayout(size: size, stacked: x), name) }
+            said.append("\(name) \(L.stacked ? "stacked" : "side by side")\(L.flags.isEmpty ? "" : " FLAGGED " + L.flags.map { $0.rawValue }.joined(separator: ", ") + String(format: " (smallest %.0f)", L.smallestTarget))")
+        }
+        print("CONTROLLER frames: \(said.joined(separator: " | "))")
+        for (w, h, stacked) in [(1190, 726, false), (814, 1102, false), (760, 480, false), (1376, 1032, false), (700, 900, true), (600, 900, true), (480, 760, true)] as [(CGFloat, CGFloat, Bool)] {
             let L = FourfoldControllerLayout(size: CGSize(width: w, height: h)); XCTAssertEqual(L.stacked, stacked, "\(w)×\(h)"); XCTAssertEqual(L.flags, [], "\(w)×\(h)")
         }
-        XCTAssertFalse(flagged.contains("760×480")); print("CONTROLLER flagged sizes: \(flagged.count), the largest of them \(flagged.last ?? "none")")
+        let low = FourfoldControllerLayout(size: CGSize(width: 640, height: 480)); XCTAssertFalse(low.stacked, "stacked, its slots would be 23 tall"); XCTAssertEqual(low.flags, [.setting])
+    }
+
+    // MARK: TIME's arithmetic (§5.3, §5.4)
+
+    #if DEBUG
+    func testTheTimesTable() {
+        var t = FourfoldTimesTable(); XCTAssertEqual(t.lines, []); XCTAssertNil(t.behind(.hits)); XCTAssertNil(t.meetsTarget(.hits))
+        for v in [9.0, 1, 5] { t.add(v, .hits, .page) }; XCTAssertEqual(t.spread(.hits, .page), .init(median: 5, worst: 9)); XCTAssertNil(t.behind(.hits), "one road is no comparison"); XCTAssertEqual(t.lines, ["HITS page   5.0   9.0"])
+        for v in [6.0, 4, 17, 8] { t.add(v, .hits, .controller) }; XCTAssertEqual(t.spread(.hits, .controller), .init(median: 7, worst: 17)); XCTAssertEqual(t.behind(.hits), .init(median: 2, worst: 8)); XCTAssertEqual(t.meetsTarget(.hits), true, "2 and 8 are allowed")
+        t.add(17.1, .hits, .controller); XCTAssertEqual(t.meetsTarget(.hits), false); XCTAssertEqual(t.lines, ["HITS page   5.0   9.0  controller   8.0  17.1  SLOWER"])
+        t.add(70, .scene, .page); t.add(71, .scene, .controller); XCTAssertEqual(t.lines.first, "NOW  page  70.0  70.0  controller  71.0  71.0  ok"); XCTAssertEqual(t.lines.count, 2)
+    }
+    #endif
+
+    // MARK: the countdown's clock (`FourfoldBeatAnchor`, which Fourfold's own page runs on too)
+
+    /// The page's rule as it stood in `FourfoldTelemetry.syncBeat` before it was lifted out for the Controller: the same answer to anything a host can do.
+    func testTheBeatAnchorIsThePagesOwnRule() {
+        final class Before {
+            var beatAnchor = 0.0, beatAnchorAt: Date, beat = 0.0, tempo = 120.0, wasPlaying = false, lastTempo = 120.0
+            init(_ at: Date) { beatAnchorAt = at }
+            func syncBeat(_ b: Double, tempo t: Double, playing: Bool, at when: Date) {
+                beat = b
+                let predicted = beatAnchor + when.timeIntervalSince(beatAnchorAt) * t / 60.0
+                if !playing || !wasPlaying || t != lastTempo || abs(b - predicted) > 0.25 { beatAnchor = b; beatAnchorAt = when }
+                tempo = t; wasPlaying = playing; lastTempo = t
+            }
+            func shown(_ d: Date) -> Double { wasPlaying ? beatAnchor + d.timeIntervalSince(beatAnchorAt) * tempo / 60.0 : beatAnchor }
+        }
+        for seed in 1...200 {
+            var rng = SeededRNG(seed: UInt64(seed)), now = FourfoldBeatAnchor(), beat = 0.0, tempo = 120.0, playing = false, t = now.at
+            let was = Before(now.at)
+            for _ in 0..<200 {
+                let dt = Double.random(in: 0.001...0.4, using: &rng); t += dt; if playing { beat += dt * tempo / 60 }
+                switch Int.random(in: 0..<20, using: &rng) { case 0: playing.toggle(); case 1: tempo = Double.random(in: 40...240, using: &rng); case 2: beat = Double.random(in: 0...400, using: &rng); default: break }
+                let seen = (beat * 93.75).rounded(.down) / 93.75                                     // a host's beat moves a buffer at a time
+                now.sync(seen, tempo: tempo, playing: playing, at: t); was.syncBeat(seen, tempo: tempo, playing: playing, at: t)
+                XCTAssertEqual(now.beat, was.beatAnchor); XCTAssertEqual(now.at, was.beatAnchorAt); XCTAssertEqual(now.tempo, was.tempo)
+                let d = t + Double.random(in: 0...0.3, using: &rng); XCTAssertEqual(now.beat(on: d), was.shown(d))
+            }
+        }
     }
 }

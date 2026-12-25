@@ -1,0 +1,97 @@
+//  FourfoldControllerUITests.swift
+//  FOURFOLD CONTROLLER (ferry 2026-12-24) §3, §4 and §7 with real fingers. The standalone app has no Controller (§1.5), so this drives the harness app: `sh Scripts/fourfold-harness/controller-ui.sh`. On its stage the Controller's window stands over the
+//  SECOND instance's own page; the FIRST never has a page. The two begin with one session, and one line between the windows says what each holds.
+
+import XCTest
+
+final class FourfoldControllerUITests: XCTestCase {
+    private let app = XCUIApplication(bundleIdentifier: "com.example.FFHarness")
+    private enum Place { case left, right, page }
+
+    override func setUpWithError() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["FOURFOLD_CONTROLLER_STAGE"] == nil, "controller-ui.sh runs these, on the harness app")
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft                       // the stage is a landscape one: on an upright iPad the system shows it at 69 %, and no size here would mean anything
+    }
+    private func open(_ more: String...) {
+        app.launchArguments = ["--controller", "1190x726", "--page"] + more; app.launch()
+        need(line, "the stage's line"); need(app.descendants(matching: .any).matching(identifier: "emitterTab.scenes").firstMatch, "the page's SCENES tab").tap()
+        until("the stage at its full size") { self.app.windows.firstMatch.frame.width > 1190 }
+        until("three sets of slots") { self.app.descendants(matching: .any).matching(identifier: "scenes.slot.1").count == 3 }
+    }
+    private var line: XCUIElement { app.descendants(matching: .any).matching(identifier: "stage.line").firstMatch }
+    private func says(_ i: Int) -> String { let p = line.label.components(separatedBy: " | "); return p.count > i ? p[i] : line.label }
+    private func until(_ what: String, _ seconds: TimeInterval = 5, file: StaticString = #filePath, line l: UInt = #line, _ ok: () -> Bool) {
+        let end = Date().addingTimeInterval(seconds); while !ok() { if Date() > end { return XCTFail("\(what): \(line.label)", file: file, line: l) }; Thread.sleep(forTimeInterval: 0.05) }
+    }
+    /// The same control in one of the three places.
+    private func at(_ place: Place, _ id: String) -> XCUIElement {
+        let y = line.frame.midY, x = app.windows.firstMatch.frame.midX
+        let all = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex.filter { e in let f = e.frame; return place == .page ? f.minY > y : f.maxY < y && (place == .left) == (f.midX < x) }
+        XCTAssertFalse(all.isEmpty, "\(id) \(place)"); return all.first ?? app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+    private func slot(_ p: Place, _ n: Int) -> XCUIElement { at(p, "scenes.slot.\(n)") }
+    /// One part of a row by its spoken name.
+    private func part(_ p: Place, _ row: String, _ name: String) -> XCUIElement { at(p, row).descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch }
+    private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+
+    /// §4.2, stopped: the first instance by the Controller, the second by its own tab; then the second by the Controller, with its own page looking on (§4.5) and taking the undo step.
+    func testATouchHereIsATouchThere() {
+        open("--stopped")
+        XCTAssertEqual(says(0).replacingOccurrences(of: "left ", with: ""), says(1).replacingOccurrences(of: "right ", with: "")); XCTAssertEqual(says(2), "same", "they begin alike")
+        slot(.left, 2).tap(); until("the first instance plays scene 2") { self.says(0).contains("active 2 ") }; XCTAssertTrue(says(1).contains("active 6 "), "…and only that one"); XCTAssertEqual(value(slot(.left, 2)), "playing")
+        slot(.page, 2).tap(); until("the same tap on the second one's own tab: the same document") { self.says(2) == "same" }
+        shot("both-play-2")
+
+        // the page's own tab, and its undo; then the same from the Controller: one step in that page's history, and the same document in the end
+        slot(.page, 4).tap(); until("its own tab: 4") { self.says(1).contains("active 4 ") }; app.el("Undo").tap(); until("its own undo: 2") { self.says(1).contains("active 2 ") && !self.says(1).contains("edited") }; let own = says(1)
+        slot(.right, 4).tap(); until("from the Controller, the second instance plays 4") { self.says(1).contains("active 4 ") }
+        until("…its own page shows it") { self.value(self.slot(.page, 4)) == "playing" }; until("…and the Controller") { self.value(self.slot(.right, 4)) == "playing" }
+        app.el("Undo").tap(); until("its page takes that back: one undo step, its own") { self.says(1) == own }
+        until("…and the Controller follows the page") { self.value(self.slot(.right, 2)) == "playing" }
+
+        let first = says(0); slot(.left, 9).tap(); slot(.left, 9).press(forDuration: 0.9); slot(.left, 5).press(forDuration: 0.9); Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertEqual(says(0), first, "a tap on an empty slot does nothing, and a long press captures nothing and loads nothing"); XCTAssertEqual(value(slot(.left, 9)), "empty"); XCTAssertTrue(first.contains("active 2 "))
+    }
+
+    /// The settings row: every part does here what it does there. It is drawn 30 tall as on the tab, and to a finger (and to VoiceOver, which is what an element's frame is) it is 44 (§4.12); the instance's own tab keeps its 30.
+    func testTheSettingsRowAndItsReach() {
+        open("--stopped")
+        enum Edge { case top, middle, bottom }
+        func tap(_ e: XCUIElement, _ at: Edge = .middle) { let f = e.frame; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: at == .top ? f.minY + 1.5 : at == .bottom ? f.maxY - 1.5 : f.midY)).tap() }
+        let now = part(.left, "scenes.switch", "Now"), bar = part(.left, "scenes.switch", "Bar"), carry = part(.left, "scenes.playheads", "Carry"), revert = at(.left, "scenes.revert")
+        for e in [now, bar, carry, revert] { XCTAssertEqual(e.frame.height, 44, accuracy: 0.5, "\(e.label)"); XCTAssertGreaterThanOrEqual(e.frame.width, 44) }
+        let own = part(.page, "scenes.switch", "Bar").frame, ownSlot = slot(.page, 1).frame, there = slot(.left, 1).frame
+        XCTAssertLessThan(own.maxY, ownSlot.minY, "on the instance's own tab the row ends where it is drawn"); XCTAssertLessThanOrEqual(bar.frame.maxY, there.minY + 0.5, "the reach stops short of the slots")
+        tap(now, .top); until("the top edge of NOW") { self.says(0).contains(" NOW ") }; tap(bar, .bottom); until("the bottom edge of BAR") { self.says(0).contains(" BAR ") }; tap(now, .bottom); until("the bottom edge of NOW") { self.says(0).contains(" NOW ") }
+        tap(carry, .bottom); until("CARRY") { self.says(0).contains(" CARRY ") }; tap(revert, .top); until("REVERT") { self.says(0).contains("revert 1") }; tap(revert, .bottom); until("REVERT again") { self.says(0).contains("revert 2") }
+        XCTAssertTrue(says(0).contains("active 6 "), "no slot was touched")
+        XCTAssertEqual(says(2), "different"); tap(part(.page, "scenes.switch", "Now")); tap(part(.page, "scenes.playheads", "Carry")); at(.page, "scenes.revert").tap(); at(.page, "scenes.revert").tap()
+        until("the same on its own tab: the same document") { self.says(2) == "same" }
+        tap(part(.right, "scenes.switch", "Bar"), .bottom); until("the second one's page follows") { self.part(.page, "scenes.switch", "Bar").isSelected }; tap(part(.page, "scenes.playheads", "Restart")); until("…and leads") { self.part(.right, "scenes.playheads", "Restart").isSelected }
+        shot("settings")
+    }
+
+    /// Playing: a scene waits for its line in both windows, and lands in both.
+    func testPlayingASceneWaitsInBothWindowsAndLands() {
+        open()
+        until("it plays") { self.says(3) == "playing" }
+        slot(.right, 1).tap(); until("it waits") { self.says(1).contains("waiting 1") || self.says(1).contains("active 1 ") }; until("…and lands") { self.says(1).contains("active 1 ") && self.says(1).contains("waiting none") }
+        until("the page shows it") { self.value(self.slot(.page, 1)) == "playing" }; until("the Controller shows it") { self.value(self.slot(.right, 1)) == "playing" }
+        slot(.left, 1).tap(); until("the first one too, and they are the same") { self.says(0).contains("active 1 ") && self.says(2) == "same" }
+        shot("playing")
+    }
+
+    /// §3.3, §7: the selectors and what VoiceOver hears of a side.
+    func testChoosingTheOtherSidesInstanceSwapsThem() {
+        open("--stopped")
+        let left = app.el("Left instance"), right = app.el("Right instance")
+        XCTAssertEqual(value(left), "m1:1, melodic"); XCTAssertEqual(value(right), "m5:1, melodic"); XCTAssertGreaterThanOrEqual(left.frame.height, 44)
+        XCTAssertTrue(app.otherElements["m1:1"].descendants(matching: .any).matching(identifier: "scenes.slot.16").firstMatch.exists, "a side's slots are a group named by its instance")
+        left.tap(); let row = need(app.el("m5:1, melodic"), "the menu's rows"); XCTAssertGreaterThanOrEqual(row.frame.height, 44); shot("menu"); row.tap()
+        until("swapped") { self.value(left) == "m5:1, melodic" && self.value(right) == "m1:1, melodic" }
+        slot(.left, 3).tap(); until("the left is the second instance now") { self.says(1).contains("active 3 ") && self.says(0).contains("active 6 ") }; until("…as its page shows") { self.value(self.slot(.page, 3)) == "playing" }
+        right.tap(); need(app.el("m1:1, melodic"), "the menu again"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.3)).tap(); gone(app.el("Instances"), "the menu (a tap beside it closes it)")
+        XCTAssertTrue(says(1).contains("active 3 "), "…and does nothing else")
+    }
+}

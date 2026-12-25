@@ -66,20 +66,35 @@ struct FourfoldControllerChoice: Equatable {
 
 // MARK: - §4.12 frames
 
-/// The window: two equal sides, 12 apart and 12 from its edges, each a selector over a card. Side by side, unless that would put a slot or a setting under its size: then stacked, left above right.
+/// The window: two equal sides, 12 apart and 12 from its edges, each a selector over a card. Side by side, unless that would put a slot or a part of the settings row under 44: then stacked, left above right. In a window with room for 44 in neither
+/// (a low and narrow one), whichever comes nearer.
 struct FourfoldControllerLayout: Equatable {
-    static let edge: CGFloat = 12, apart: CGFloat = 12, selectorH: CGFloat = 44, selectorGap: CGFloat = 8, listRowH: CGFloat = 44
+    static let edge: CGFloat = 12, apart: CGFloat = 12, selectorH: CGFloat = 44, selectorGap: CGFloat = 8, listRowH: CGFloat = 44, floor: CGFloat = 44
+    /// The settings row is 30 tall, as on Fourfold's own tab; to a finger it is 44.
+    static let settingsReach = (floor - FourfoldScenesLayout.settingsH) / 2
     var stacked: Bool
     var selectors: [CGRect]
     var cards: [CGRect]
-    /// The scenes' own space inside a card, as in Fourfold's tab (`FourfoldScenesLayout(body:)` measures from there).
-    func body(_ s: FourfoldControllerSide) -> CGRect { cards[s.rawValue].insetBy(dx: FourfoldScenesLayout.panelPad, dy: FourfoldScenesLayout.panelPad) }
-    /// What is under its size even so (§4.12: reported, never shrunk).
-    var flags: [FourfoldScenesLayout.Floor] { FourfoldScenesLayout(body: body(.left).size, rec: false).floors.filter { $0 != .thumbOverNumber } }
+    /// The scenes' own space inside a card, as in Fourfold's tab. `FourfoldScenesLayout` counts its top from the strip above it there; here it is the card's edge, 10 above the settings row as 10 below the slots.
+    func body(_ s: FourfoldControllerSide) -> CGRect {
+        let c = cards[s.rawValue], pad = FourfoldScenesLayout.panelPad, up = FourfoldScenesLayout.stripGap
+        return CGRect(x: c.minX + pad, y: c.minY + pad - up, width: max(1, c.width - 2 * pad), height: max(1, c.height - 2 * pad + up))
+    }
+    private var scenes: FourfoldScenesLayout { FourfoldScenesLayout(body: body(.left).size, rec: false) }
+    /// The slots, and the parts of the settings row as wide as they are (NOW and BAR are half the switch each).
+    private var slot: CGFloat { scenes.slots.map { min($0.width, $0.height) }.min() ?? 0 }
+    private var setting: CGFloat { let l = scenes; return min((l.switchRect.width - 2) / 2, (l.playheadsRect.width - 2) / 2, l.revertRect.width) }
+    var smallestTarget: CGFloat { min(slot, setting) }
+    /// What is under its size all the same (§4.12: reported, never shrunk): a slot or a setting under 44, a word wider than its part, a thumbnail that reaches its slot's number.
+    enum Flag: String { case slot, setting, word, thumb }
+    var flags: [Flag] {
+        let f = scenes.floors
+        return (slot < Self.floor ? [.slot] : []) + (setting < Self.floor ? [.setting] : []) + (f.contains(.settingsText) ? [.word] : []) + (f.contains(.thumbOverNumber) ? [.thumb] : [])
+    }
 
     init(size: CGSize) {
-        let beside = FourfoldControllerLayout(size: size, stacked: false)
-        self = beside.flags.isEmpty ? beside : FourfoldControllerLayout(size: size, stacked: true)
+        let beside = FourfoldControllerLayout(size: size, stacked: false), stacked = FourfoldControllerLayout(size: size, stacked: true)
+        self = beside.smallestTarget >= Self.floor || beside.smallestTarget >= stacked.smallestTarget ? beside : stacked
     }
     init(size: CGSize, stacked: Bool) {
         typealias L = FourfoldControllerLayout
@@ -90,9 +105,36 @@ struct FourfoldControllerLayout: Equatable {
         selectors = origins.map { CGRect(origin: $0, size: CGSize(width: side.width, height: L.selectorH)) }
         cards = origins.map { CGRect(x: $0.x, y: $0.y + L.selectorH + L.selectorGap, width: side.width, height: max(1, side.height - L.selectorH - L.selectorGap)) }
     }
-    /// The open menu hangs under its selector: as tall as its rows, and no further than the window's edge (it scrolls).
-    func menu(_ s: FourfoldControllerSide, rows: Int, in size: CGSize) -> CGRect {
+    /// The open menu hangs under its selector: as tall as its rows (and, in a dev build, the readout under them), and no further than the window's edge (it scrolls).
+    func menu(_ s: FourfoldControllerSide, rows: Int, extra: CGFloat = 0, in size: CGSize) -> CGRect {
         let a = selectors[s.rawValue], y = a.maxY + 4
-        return CGRect(x: a.minX, y: y, width: a.width, height: min(CGFloat(max(1, rows)) * FourfoldControllerLayout.listRowH + 8, max(FourfoldControllerLayout.listRowH, size.height - FourfoldControllerLayout.edge - y)))
+        return CGRect(x: a.minX, y: y, width: a.width, height: min(CGFloat(max(1, rows)) * (FourfoldControllerLayout.listRowH + 2) + 6 + extra, max(FourfoldControllerLayout.listRowH, size.height - FourfoldControllerLayout.edge - y)))
     }
 }
+
+// MARK: - §5 TIME: the arithmetic
+
+#if DEBUG
+/// The times of one run, in milliseconds, by what was edited and by whose road it went: the median and the worst of each, and how far the Controller's road is behind the page's (§5.4: 2 ms at the median, 8 at the worst).
+struct FourfoldTimesTable: Equatable {
+    enum Kind: String, CaseIterable { case scene = "NOW", hits = "HITS", riff = "RIFF" }
+    enum Road: String, CaseIterable { case page, controller }
+    struct Spread: Equatable { var median: Double, worst: Double }
+    private var taken: [Kind: [Road: [Double]]] = [:]
+    mutating func add(_ ms: Double, _ k: Kind, _ r: Road) { taken[k, default: [:]][r, default: []].append(ms) }
+    func spread(_ k: Kind, _ r: Road) -> Spread? {
+        guard let t = taken[k]?[r]?.sorted(), let worst = t.last else { return nil }
+        return Spread(median: (t[(t.count - 1) / 2] + t[t.count / 2]) / 2, worst: worst)
+    }
+    /// The Controller's less the page's. nil: one of them has not run.
+    func behind(_ k: Kind) -> Spread? { spread(k, .controller).flatMap { c in spread(k, .page).map { Spread(median: c.median - $0.median, worst: c.worst - $0.worst) } } }
+    func meetsTarget(_ k: Kind) -> Bool? { behind(k).map { $0.median <= 2 && $0.worst <= 8 } }
+    var lines: [String] {
+        func n(_ v: Double) -> String { String(format: "%5.1f", v) }
+        return Kind.allCases.compactMap { k in
+            let s = Road.allCases.compactMap { r in spread(k, r).map { "\(r.rawValue) \(n($0.median)) \(n($0.worst))" } }
+            return s.isEmpty ? nil : k.rawValue.padding(toLength: 5, withPad: " ", startingAt: 0) + s.joined(separator: "  ") + (meetsTarget(k).map { $0 ? "  ok" : "  SLOWER" } ?? "")
+        }
+    }
+}
+#endif

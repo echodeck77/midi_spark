@@ -71,3 +71,23 @@ struct KernelDiag {
     // FROZEN (held) note count. If a new chord doesn't update FRZ, the live→frozen HOLD capture is the fault; if LIVE never
     // shows the new chord, the input isn't reaching the door (channel/cable/range). Shown in cog HEALTH while armed.
 }
+
+/// What an instance's own page does with an edit of its lanes, an edit of its riffs, and a tap on a scene: the closures its controls call. In dev builds the page hands them to its audio unit, for TIME (FOURFOLD CONTROLLER §5.2).
+struct FourfoldPageRoads {
+    var lanes: (@escaping (inout [EuclidLine]) -> Void) -> Void
+    var riffs: (@escaping (inout [EuclideousRiff]) -> Void) -> Void
+    var scene: (Int) -> Void
+}
+
+/// The beat a display goes on from between two looks at the engine's own (`KernelDiag.beat`, which moves a buffer at a time).
+/// DEJITTER (Paul 2026-09-11): only HARD re-anchor on a genuine discontinuity (first tick / transport start / tempo change / a jump = loop or seek); otherwise FREE-RUN from the anchor, so the jitter of the looks never shows as a lurching
+/// playhead. Fourfold's page keeps one (`FourfoldTelemetry`), and each side of a Controller's window.
+struct FourfoldBeatAnchor {
+    private(set) var beat = 0.0, at = Date(), tempo = 120.0, playing = false
+    mutating func sync(_ b: Double, tempo t: Double, playing p: Bool, at when: Date) {
+        let predicted = beat + when.timeIntervalSince(at) * t / 60.0
+        if !p || !playing || t != tempo || abs(b - predicted) > 0.25 { beat = b; at = when }
+        tempo = t; playing = p
+    }
+    func beat(on date: Date) -> Double { playing ? beat + date.timeIntervalSince(at) * tempo / 60.0 : beat }
+}

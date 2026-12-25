@@ -26,24 +26,15 @@ final class FourfoldTelemetry {
     /// DRUM VELOCITY TAB §2.6: each DRUM lane's last sent DRUM / KIT velocity and last KIT note — plain values the tab's TimelineView reads (never the page body).
     let drumVel = DrumLiveVelModel()   // CC tab (Nov 2026): each output's current CC value (reuses the packed one-byte-per-output live model)
     // The BEAT anchor (4 Hz): the playheads extrapolate the beat from (anchor, anchorAt) at 30 fps, so it only needs re-anchoring periodically.
-    var beatAnchor = 0.0
-    var beatAnchorAt = Date()
-    var beat = 0.0
-    var tempo = 120.0
+    private var clock = FourfoldBeatAnchor()
+    var beatAnchor: Double { clock.beat }
+    var beatAnchorAt: Date { clock.at }
+    var tempo: Double { clock.tempo }
+    private(set) var beat = 0.0
     var beatsPerBar = 4.0         // the host's real bar length (quarter notes), re-read every 4 Hz poll — see `Router.beatsPerBar`
-    var wasPlaying = false        // dejitter: transport-edge detector for syncBeat
-    var lastTempo = 120.0         // dejitter: tempo-change detector for syncBeat
 
-    /// DEJITTER (Paul 2026-09-11, copied verbatim from `LiveTelemetry.syncBeat`): only HARD re-anchor on a genuine discontinuity (first tick / transport start / tempo change / a jump = loop or seek); otherwise FREE-RUN from the existing
-    /// anchor so the 4 Hz sampling jitter never shows as a lurching playhead.
-    func syncBeat(_ b: Double, tempo t: Double, playing: Bool, at when: Date) {
-        beat = b
-        let predicted = beatAnchor + when.timeIntervalSince(beatAnchorAt) * t / 60.0
-        if !playing || !wasPlaying || t != lastTempo || abs(b - predicted) > 0.25 {
-            beatAnchor = b; beatAnchorAt = when
-        }
-        tempo = t; wasPlaying = playing; lastTempo = t
-    }
+    /// The rule, with why, is `FourfoldBeatAnchor`'s.
+    func syncBeat(_ b: Double, tempo t: Double, playing: Bool, at when: Date) { beat = b; clock.sync(b, tempo: t, playing: playing, at: when) }
 
     /// PULSE (ferry 2026-10-20, §9.2): the strike feed every strike effect reads.
     let pulse = EuclideousPulseFeed()

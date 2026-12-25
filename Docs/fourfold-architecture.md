@@ -168,6 +168,16 @@ Detail and history: the archive and the status log.
   a second after a stop. Its ID is saved by the host beside the session (`com.paulbarrett.fourfold.instance` in `fullState`), never in the document. Only the extension
   switches this on (`joinsInstances`). **Apple's `-[AUAudioUnit dealloc]` calls `deallocateRenderResources`: a weak reference to `self` made in there stops the process.**
   Proofs: `FourfoldInstancesTests`, `run.sh --instances` (the real unit), `two-plugins.sh` (the real extension under a host).
+- **The Controller's window, and two windows on one instance (FOURFOLD CONTROLLER steps 3 to 5, 2026-12-25; same branch).** Which two instances it shows:
+  `FourfoldControllerState` (the Controller's audio unit owns it, so it is chosen, kept and saved with the window closed); the rules, names, frames and TIME's arithmetic
+  are pure, in `Engine/ControllerModel.swift`. A side at work: `FourfoldControllerScenes` (one per side, the window owns it). It KEEPS NO COPY of a scene or a setting: the
+  instance tells it that something may have moved (`FourfoldAudioUnit.watchScenes`) and it reads the instance as it draws, by the calls the page reads (`uiSceneTab`,
+  `sceneQueued`, `uiSceneClock`, `scenesPaused`). The view is Fourfold's own `FourfoldScenesPanel`, the selector the KIT tab's `FourfoldDropDown`. Every touch is a call the
+  page makes too (`sceneTap`, `sceneSetSwitch`, `sceneSetPlayheads`, `sceneSetRevert`). A finger in ANY window holds REVERT (`setSceneHeld(_:by:)`, weak: a window that is
+  gone holds nothing). An open page is told of what another window does (`scenesMoved` → `sceneTick`), so both change in one frame. **With no Controller watching an instance,
+  nobody is told anything.** Every reference from the Controller to an instance is weak: its host alone decides how long it lives. Not there yet: capture and the undo
+  history, which are still the page's. Proofs: `FourfoldControllerTests`, `run.sh --grids` (real units, byte for byte against the tab's own calls), `controller-ui.sh` (real
+  fingers on both windows), `run.sh --controller` (a picture).
 - **Page size (PAGE HEIGHT, 2026-12-24).** ONE size: `fourfoldPageSizing(view:bottomInset:compactMode:)`
   (`Fourfold/UI/FourfoldPageSizing.swift`) gives the size class, the scale and the render size. The root view (`FourfoldRootView.body`) reads the
   view from a `GeometryReader` that IGNORES THE KEYBOARD and hands it to the page as `pageViewSize`; the page's own reader is not read for a size.
