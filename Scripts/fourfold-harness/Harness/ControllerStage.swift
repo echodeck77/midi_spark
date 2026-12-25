@@ -3,6 +3,7 @@
 //    sh Scripts/fourfold-harness/run.sh --controller WIDTHxHEIGHT [--menu left|right] [--tabs riff,stack] [--alone] [--light] [--stopped] [--busy]
 //  Names as AUM gives them: a melody on m1:1 and drums on m5:1, then one its host doesn't name and one that reads as the first does. `--busy`: a scene waiting, one edited, REVERT counting.
 //  `--page` (for `controller-ui.sh`): the second instance's own page under the Controller, and between them one line that says what both hold. A tap on the line closes that instance's window, as a host does, and opens it again.
+//  Beside the line, how busy the main thread was in the last second. A tap on that tells the instance's page that it is away and leaves its view where it is (a host that hides its windows in its own process does that), or that it is back.
 //  `--drum`: both are DRUM sessions.
 //  `--time` (with `--page`, `--buffer N`): TIME (§5.2) on the second instance, by both roads; the table goes to the console.
 
@@ -12,6 +13,7 @@ import UIKit
 /// The second instance's window as its host has it: the page embedded as the extension embeds it, in a view controller that lives on when the window is closed (its view is then in no window) and tells the page what `AudioUnitViewController` tells it.
 struct InstanceWindow: UIViewControllerRepresentable {
     let unit: FourfoldAudioUnit, open: Bool
+    var away = false
     final class Plug: UIViewController {
         private let unit: FourfoldAudioUnit
         let visibility = FourfoldViewVisibility()
@@ -30,7 +32,7 @@ struct InstanceWindow: UIViewControllerRepresentable {
         }
     }
     func makeUIViewController(context: Context) -> Desk { let d = Desk(); d.plug = Plug(unit); d.show(open); return d }
-    func updateUIViewController(_ d: Desk, context: Context) { d.show(open) }
+    func updateUIViewController(_ d: Desk, context: Context) { d.show(open); if open, d.plug.visibility.onScreen == away { d.plug.visibility.onScreen = !away } }
 }
 
 struct ControllerStage: View {
@@ -44,16 +46,22 @@ struct ControllerStage: View {
     @StateObject private var window = FourfoldViewVisibility()
     @State private var line = "\u{2013}"
     @State private var pageOpen = true
+    @State private var pageAway = false
+    @State private var busy = "busy"
     private var controller: some View { FourfoldControllerPage(state: state, visibility: window, open: Self.value("--menu").map { $0 == "right" ? .right : .left }) }
     var body: some View {
         GeometryReader { geo in
             if Self.has("--page") {
                 VStack(spacing: 0) {
                     controller.frame(height: 366)
-                    Text(line).font(.system(size: 11, design: .monospaced)).frame(maxWidth: .infinity).frame(height: 24).background(Color.gray).contentShape(Rectangle()).onTapGesture { pageOpen.toggle() }.accessibilityIdentifier("stage.line").accessibilityLabel(line)
-                    InstanceWindow(unit: Self.units[1], open: pageOpen)
+                    HStack(spacing: 0) {
+                        Text(line).font(.system(size: 11, design: .monospaced)).frame(maxWidth: .infinity).frame(height: 24).background(Color.gray).contentShape(Rectangle()).onTapGesture { pageOpen.toggle() }.accessibilityIdentifier("stage.line").accessibilityLabel(line)
+                        Text(busy).font(.system(size: 11, design: .monospaced)).frame(width: 90, height: 24).background(pageAway ? Color.orange : Color.gray).contentShape(Rectangle()).onTapGesture { pageAway.toggle() }.accessibilityIdentifier("stage.busy").accessibilityLabel(busy)
+                    }
+                    InstanceWindow(unit: Self.units[1], open: pageOpen, away: pageAway)
                 }
                 .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in line = Self.says() }
+                .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in busy = Self.load() }
             } else {
                 controller.frame(width: Self.size.width, height: Self.size.height).border(Color.gray).scaleEffect(min(1, geo.size.width / Self.size.width, geo.size.height / Self.size.height), anchor: .topLeading)
             }
@@ -74,6 +82,12 @@ struct ControllerStage: View {
             }
             fputs("CONTROLLER on stage: \(FourfoldInstanceList.shared.count) instances, \(Self.size)\n", stderr)
         }
+    }
+    /// The main thread's share of the time since this was last asked.
+    private static var last = (cpu: 0.0, at: 0.0)
+    private static func load() -> String {
+        var t = timespec(); clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); let now = (cpu: Double(t.tv_sec) + Double(t.tv_nsec) / 1e9, at: CACurrentMediaTime()); defer { last = now }
+        return "busy \(Int(((now.cpu - last.cpu) / (now.at - last.at) * 100).rounded()))"
     }
     /// A document's fingerprint, made again only when the instance has changed.
     private static var prints: [ObjectIdentifier: (rev: UInt32, print: String)] = [:]

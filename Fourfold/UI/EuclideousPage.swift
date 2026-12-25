@@ -2313,7 +2313,7 @@ struct EuclideousPage: View {
             // RESETS V3 §4: the ALL row (the document-level reset chain) sits in the reserved rect above the four lane cards while the RESETS tab is selected.
             if pageTab == .resets, !mixPanelShows, page.allRowRect != .zero {
                 EuclideousStackBreak { AnyView(EuclideousAllRowView(chain: euclideousAllChain, rect: page.allRowRect, barBeats: clock.beatsPerBar,
-                                                                    beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) - fourfoldSceneStartBar(clock.sceneStart, barBeats: clock.beatsPerBar) * clock.beatsPerBar }, running: clock.playing, reduceMotion: reduceMotion,
+                                                                    beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) - fourfoldSceneStartBar(clock.sceneStart, barBeats: clock.beatsPerBar) * clock.beatsPerBar }, running: clock.playing && viewAppeared, reduceMotion: reduceMotion,
                                                                     onSet: { onSetAllChain($0) },
                                                                     openSlot: resetsAllOpenSlot, onOpenToggle: { toggleResetsAllStrip(slot: $0) }, onCloseStrip: { resetsStripOpen = nil })) }
             }
@@ -2381,7 +2381,7 @@ struct EuclideousPage: View {
             EuclideousStackBreak { AnyView(laneViewStrip(width: L.strip.width)) }.offset(x: L.strip.minX, y: L.strip.minY)
             if pageTab == .resets, L.allRowRect != .zero {
                 EuclideousStackBreak { AnyView(EuclideousAllRowView(chain: euclideousAllChain, rect: L.allRowRect, barBeats: clock.beatsPerBar,
-                                                                    beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) - fourfoldSceneStartBar(clock.sceneStart, barBeats: clock.beatsPerBar) * clock.beatsPerBar }, running: clock.playing, reduceMotion: reduceMotion,
+                                                                    beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) - fourfoldSceneStartBar(clock.sceneStart, barBeats: clock.beatsPerBar) * clock.beatsPerBar }, running: clock.playing && viewAppeared, reduceMotion: reduceMotion,
                                                                     onSet: { onSetAllChain($0) },
                                                                     openSlot: resetsAllOpenSlot, onOpenToggle: { toggleResetsAllStrip(slot: $0) }, onCloseStrip: { resetsStripOpen = nil })) }
             }
@@ -2838,7 +2838,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let rootInUse = (0..<n).contains { !lines[$0].euclideousFixedLane && lines[$0].poolSrcMaskResolved & 1 != 0 && euclideousLaneMidiMode(lines[$0].midiMode, planMode: sourcePlan.midiModeR) == .root }
         let t = sourceStatus.rootTranspose, held = sourceStatus.midiNotes.count, running = clock.playing
         let lampIdle = !running && held == 0 && (headerLampAt == nil || Date().timeIntervalSinceReferenceDate - (headerLampAt ?? 0) >= EuclideousHeaderStatusMetrics.lampHold)
-        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: lampIdle)) { tl in   // §3.6 the playing column moves live while running; while stopped we animate only until the lamp expires. PERF (2026-11-20): the chord/lamp change on musical steps — 30 fps (was display-max, no interval).
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: lampIdle || !viewAppeared)) { tl in   // §3.6 the playing column moves live while running; while stopped we animate only until the lamp expires. PERF (2026-11-20): the chord/lamp change on musical steps — 30 fps (was display-max, no interval).
             let beat = walkTagBeat(at: tl.date), now = tl.date.timeIntervalSinceReferenceDate
             let gs1 = euclideousGridStatus(laneOnGrid: la1.on, laneReading: la1.reading, running: running, column: chordsPagePlayingColumn(set: 0, beat: beat), nextColumn: chordsPageNextColumn(set: 0, beat: beat))
             let gs2 = euclideousGridStatus(laneOnGrid: la2.on, laneReading: la2.reading, running: running, column: chordsPagePlayingColumn(set: 1, beat: beat), nextColumn: chordsPageNextColumn(set: 1, beat: beat))
@@ -3135,7 +3135,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     private func harmonyPageView(size: CGSize) -> some View {
         EuclideousHarmonyPage(size: size, keyRoot: keyRoot, keyType: keyType, plan: sourcePlan, heldNotes: sourceStatus.midiNotes, midiPlaying: sourceStatus.midiPlaying,
-                              lines: lines, chordSets: chordSets, laneHex: [0xF25959, 0x59BFF2, 0xF2BF40, 0x8CD973], playing: clock.playing,
+                              lines: lines, chordSets: chordSets, laneHex: [0xF25959, 0x59BFF2, 0xF2BF40, 0x8CD973], playing: clock.playing && viewAppeared,
                               playingColumn: { set, beat in chordsPagePlayingColumn(set: set, beat: beat) }, beatAt: { walkTagBeat(at: $0) },
                               rows: $harmonyRows, popover: $harmonyPopover, pickOctave: $pickEditorOctave,
                               onSetKeyRoot: onSetKeyRoot, onSetKeyType: onSetKeyType, onEditChordSet: onEditChordSet, onSetPlan: onSetSourcePlan,
@@ -3946,7 +3946,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         if let start = euclideousRandomReturnHighlightStart[idx] {
             let accent = laneAccents[idx % laneAccents.count]
             let durationSeconds = clock.playing && clock.tempo > 0 ? (2 * clock.beatsPerBar * 60.0 / clock.tempo) : 4.0
-            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: false)) { tl in
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !viewAppeared)) { tl in
                 let elapsed = tl.date.timeIntervalSinceReferenceDate - start.timeIntervalSinceReferenceDate
                 if elapsed < 0 || elapsed > durationSeconds {
                     Color.clear.allowsHitTesting(false)
@@ -4711,7 +4711,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func altCycleStripLive(_ idx: Int, _ line: EuclidLine, _ accent: Color, frame: CGRect) -> some View {
         let running = euclideousLaneIsRunning(transportPlaying: clock.playing, line: line)
         let cfg = riffWalkConfig(idx)
-        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !running || cfg == nil)) { tl in
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !running || cfg == nil || !viewAppeared)) { tl in
             let cur: Int = {
                 guard running, let cfg else { return -1 }
                 let beat = lanesMusicalBeat(real: walkTagBeat(at: tl.date))
@@ -5007,7 +5007,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let running = euclideousLaneIsRunning(transportPlaying: clock.playing, line: line)
         let cfg = riffWalkConfig(idx)
         let input = EuclideousRestartEditorInput(lane: idx, line: line, laneColors: laneAccents, size: CGSize(width: fullWidth, height: contentAreaH), scheduleSet: restartScheduleSet,
-                                                 barBeats: clock.beatsPerBar, beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) }, running: running)
+                                                 barBeats: clock.beatsPerBar, beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) }, running: running && viewAppeared)
         // §3.4/§3.7: any unit/source/+ edit is "outside the strip" — close it (the strip's own value/⌫ taps close themselves).
         let edit: (EuclideousRestartEdit, Bool) -> Void = { e, first in resetsStripOpen = nil; restartEdit(idx, e, first) }
         return ZStack(alignment: .topLeading) {
@@ -5016,7 +5016,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 Color.clear.contentShape(Rectangle()).frame(width: fullWidth, height: contentAreaH, alignment: .topLeading).onTapGesture { resetsStripOpen = nil }
             }
             // RESETS V3 §2: ONE tile, two block rows (passes above, riff cycles below) on a shared span. (The old two tiles + link-row ruler are hidden — `restartTile`'s ruler path / `restartTilesRow` stay compiled, unmounted.)
-            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !running || cfg == nil)) { tl in
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !running || cfg == nil || !viewAppeared)) { tl in
                 let beat = lanesMusicalBeat(real: walkTagBeat(at: tl.date))
                 let rRhythm = resetsRulerAndRatio(cfg, beat: beat, running: running, line: line, kind: .rhythm)
                 let rMelody = resetsRulerAndRatio(cfg, beat: beat, running: running, line: line, kind: .melody)
@@ -5266,7 +5266,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let rhythmSpec = euclideousRestartTileSpec(rhythm: true, settings: settings, ownLane: idx), melodySpec = euclideousRestartTileSpec(rhythm: false, settings: settings, ownLane: idx)
         let running = euclideousLaneIsRunning(transportPlaying: clock.playing, line: line)
         let cfg = riffWalkConfig(idx)
-        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !running || cfg == nil)) { tl in
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !running || cfg == nil || !viewAppeared)) { tl in
             let beat = lanesMusicalBeat(real: walkTagBeat(at: tl.date))   // the engine's musical beat (identity at 50 % swing): the restarts are on its bar lines
             let melodyState = cfg.map { restartTileState(.melody, cfg: $0, beat: beat, running: running) }
             let bank: EuclideousCellStrikeBank? = (running && melodyState != nil)
@@ -5379,7 +5379,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func restartEditorV2(_ idx: Int, _ line: EuclidLine, width: CGFloat, height: CGFloat) -> AnyView {
         let running = euclideousLaneIsRunning(transportPlaying: clock.playing, line: line)
         var input = EuclideousRestartEditorInput(lane: idx, line: line, laneColors: laneAccents, size: CGSize(width: width, height: height), scheduleSet: restartScheduleSet, barBeats: clock.beatsPerBar,
-                                                 beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) }, running: running)
+                                                 beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) }, running: running && viewAppeared)
         input.openedFromRhythm = restartEditorOpenedFromRhythm
         return AnyView(EuclideousRestartEditorView(input: input, focus: $restartFocus, onEdit: { restartEdit(idx, $0, $1) },
                                                    onClose: { restartEditorLane = nil; restartFocus = .tile(lane: idx, rhythm: restartEditorOpenedFromRhythm) }))
@@ -5492,7 +5492,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let beatNow = lanesMusicalBeat(real: walkTagBeat(at: Date()))
         let spoken = cfg.map { restartTileState(kind, cfg: $0, beat: beatNow, running: running) }
         let value = [spoken?.restartsInText ?? "", isMelody ? (spoken?.notesThisCycleText ?? "") : ""].filter { !$0.isEmpty }.joined(separator: ", ")
-        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !running || cfg == nil)) { tl in
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !running || cfg == nil || !viewAppeared)) { tl in
             let beat = lanesMusicalBeat(real: walkTagBeat(at: tl.date))
             let state = cfg.map { restartTileState(kind, cfg: $0, beat: beat, running: running) }
             let bank: EuclideousCellStrikeBank? = (isMelody && running && state != nil)
@@ -6794,7 +6794,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let isRiff = line.riffOnResolved
         let ringEligible = clock.playing && line.enabledResolved && isRiff
         let trail = idx < walkTrails.count ? walkTrails[idx] : EuclideousRiffWalkTrail()
-        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 15, reduceMotion: reduceMotion), paused: !ringEligible)) { tl in
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 15, reduceMotion: reduceMotion), paused: !ringEligible || !viewAppeared)) { tl in
             let liveCur = (ringEligible ? cfg : nil).flatMap { riffWalkCurrentStep($0, beat: walkTagBeat(at: tl.date), P: P) } ?? -1
             let tick = ringEligible && riffWalkTickActive(idx, cfg: cfg, now: tl.date)
             Canvas { ctx, size in
@@ -7894,7 +7894,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §3.1 — the tile: a tap toggles `drumRiffIn` (IN/OUT). Mini-grid thumbnail + the clock-column playing cell + "RIFF" / in|out.
     private func drumRiffTile(_ idx: Int, _ line: EuclidLine, _ accent: Color, layout: EuclideousRiffTabLayout) -> some View {
         let on = line.drumRiffInResolved
-        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 15, reduceMotion: reduceMotion), paused: !(clock.playing && on))) { tl in
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 15, reduceMotion: reduceMotion), paused: !(clock.playing && on && viewAppeared))) { tl in
             let cur = (clock.playing && on) ? drumRiffDisplayColumn(idx, line, beat: walkTagBeat(at: tl.date)) : -1
             let stepRanks = euclideousRiffStepRanks(ranks: effectiveGridRanks, invert: false, transpose: 0)   // §1.3 FLIP/TRANS not read on a drum lane
             VStack(spacing: 0) {
@@ -7945,7 +7945,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let P = min(16, max(1, euclideousDrumRiffCycleLength(direction: dir, length: len)))
         let lo = line.drumRungLoResolved, hi = line.drumRungHiResolved
         let stepRanks = euclideousRiffStepRanks(ranks: effectiveGridRanks, invert: false, transpose: 0)
-        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 15, reduceMotion: reduceMotion), paused: !(clock.playing && on))) { tl in
+        return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 15, reduceMotion: reduceMotion), paused: !(clock.playing && on && viewAppeared))) { tl in
             let cur = (clock.playing && on) ? drumRiffDisplayColumn(idx, line, beat: walkTagBeat(at: tl.date)) : -1
             Canvas { ctx, size in
                 let grid = euclideousRiffWalkGrid(n: P, innerWidth: size.width)

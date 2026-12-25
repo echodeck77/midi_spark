@@ -223,7 +223,7 @@ struct EuclideousCCRowsPanel: View {
         let fs = euclideousCCNumberFontSize(cellSize: rect.size)
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: EuclideousCCRowsMetrics.cellRadius).fill(P.slot)
-            CCTraceView(trace: traces[k], laneColours: laneColours, playhead: cc.on ? playhead : nil,
+            CCTraceView(trace: traces[k], laneColours: laneColours, playhead: cc.on && playing ? playhead : nil,
                         lineColour: dc.opacity(cc.on ? 0.85 : 0.3), areaColour: dc.opacity(cc.on ? 0.14 : 0.05), hideDots: true, faintDividers: true, bgRadius: 0)
                 .frame(width: split.trace.width, height: split.trace.height)
                 .position(x: split.trace.midX, y: split.trace.midY)
@@ -295,7 +295,7 @@ struct EuclideousCCExpandedView: View {
     /// §3: the trace, full width, no lane tag now (the driver is in the header). On = the driver lane's detailed trace; off = a dashed grey line only. Tapping it opens the lane picker (§3.2).
     @ViewBuilder private func traceArea(_ cc: EmitterCC) -> some View {
         let dc = laneColour(driverLane)
-        CCTraceView(trace: trace, laneColours: laneColours, playhead: cc.on ? playhead : nil, detailed: cc.on,
+        CCTraceView(trace: trace, laneColours: laneColours, playhead: cc.on && playing ? playhead : nil, detailed: cc.on,
                     lineColour: cc.on ? dc : Color(hex: 0x5C626C), areaColour: cc.on ? nil : .clear, hideDots: !cc.on, bgRadius: 8, dashed: !cc.on)
             .contentShape(Rectangle())
             .onTapGesture { withAnimation(.easeInOut(duration: 0.12)) { pickerOpen = true } }

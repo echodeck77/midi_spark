@@ -12,9 +12,10 @@ import SwiftUI
 struct EuclideousReelIcon: View {
     let recording: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.fourfoldViewAppeared) private var onScreen
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !recording || reduceMotion)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !recording || reduceMotion || !onScreen)) { tl in
             let p = (recording && !reduceMotion) ? abs(sin(tl.date.timeIntervalSinceReferenceDate * 2.4)) : 0.0
             ZStack(alignment: .topTrailing) {
                 Image(systemName: "recordingtape").font(.system(size: 18, weight: .medium))   // §5.2 one weight

@@ -139,6 +139,8 @@ VEL/GATE, and the menu a long press on the page's RIFF tab opens.
 124 × 69 at 1190 × 726, 33 × 33 and 70 × 38 at 760 × 480 (on an 11-inch page RIFF is 31 × 22). In a tall window the sides stand side by side by the ferry's rule, so the grids are narrow there: RIFF 37 × 37 at 834 × 1210. The cells' names keep the page's size, 11 pt at most.
 
 **Cost** (Release, simulator, the share of the main thread while everything plays): both sides on SCENES 9 %, one on RIFF 26, both 28, both on STACK 36, both on RIFF with one Fourfold's own window open about 50.
+A Fourfold whose window is closed is not drawn for the grid beside it, and since the same day a page that is away draws nothing at all. On main its lane strips and some other lights went on: 17 % of the main thread, and in a host that hides the view instead of taking it away 85 % of it spent WAITING, because drawing
+into a layer nobody shows waits for pictures to be taken that nobody takes. All Fourfolds and the Controller share that thread, so the Controller beside a closed Fourfold ran at about four frames a second (measured with the real extension under a host of its own).
 
 ## Where the ferry and the code differ
 

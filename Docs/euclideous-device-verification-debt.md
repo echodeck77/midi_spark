@@ -1533,6 +1533,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - The selectors in AUM: both sides find the same two again after AUM was force-quit and the session opened.
 - The scenes: a tap on the Controller loads the scene in that instance, with its window open and with it closed; what either window changes shows in the other at once.
 - RIFF, STACK and KIT on the Controller, both Fourfold windows closed, AUM playing: the arrows and lights run smoothly on both sides, a tap or a stroke is heard from the lane's next step, a held STACK cell or ribbon plays as on the page and lets go with the finger, also when the Controller's window is closed under it.
+- **The Controller open, AUM playing: open one Fourfold's window and close it again. The Controller moves and answers as quickly as before.** (If it turns slow then, AUM hides windows without telling the plug-in: `Docs/pending-tasks.md`.)
 - The same with one Fourfold's window open: both windows show an edit at once, and its ↶ takes an edit made on the Controller back.
 - Both sides on a grid, dense sessions, buffer 256: no crackle and no stutter (in a simulator a grid costs the main thread about what a Fourfold window does).
 - A scene loaded from the Controller comes back with the instance's own undo button: its window open, and also with a session just loaded and its window not touched yet (AUM shows it once, hidden, as it loads).

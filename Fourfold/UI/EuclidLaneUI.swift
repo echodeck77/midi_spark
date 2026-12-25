@@ -478,7 +478,7 @@ struct EuclidCometBar: View {
             return b
         }()
         ZStack {
-        TimelineView(.animation(minimumInterval: euclideousAnimInterval(strip != nil && (running || pulseScale > 0) ? 1.0 / 60.0 : 1.0 / 30.0, reduceMotion: reduceMotion), paused: flipping || !(running || (pulseFeed != nil && pulseLive)))) { tl in   // the strip's playhead glides: 60 fps while it runs (LANE STRIP §2); PERF: frozen while the card flips (§2026-11-18); Reduce Motion caps the rate (2026-11-20)
+        TimelineView(.animation(minimumInterval: euclideousAnimInterval(strip != nil && (running || pulseScale > 0) ? 1.0 / 60.0 : 1.0 / 30.0, reduceMotion: reduceMotion), paused: flipping || !(pulseFeed != nil ? pulseLive : running))) { tl in   // the strip's playhead glides: 60 fps while it runs (LANE STRIP §2); PERF: frozen while the card flips (§2026-11-18); Reduce Motion caps the rate (2026-11-20)
             let liveBeat = clock.anchor + tl.date.timeIntervalSince(clock.anchorAt) * clock.tempo / 60.0
             // DIRECTION-AWARE SWEEP: `cometRaw` is the raw tick count mod the direction's real cycle length (n, or
             // 2n under PING-PONG); `cometPos` is its continuous screen position, reversing/bouncing per
