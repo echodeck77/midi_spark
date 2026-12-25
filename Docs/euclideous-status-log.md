@@ -15339,3 +15339,40 @@ Paul: "Bring the out tab too. I want everything in main." OUT GRID was there alr
 iPad (A16) simulator, iPadOS 26.5: page height's four UI tests, the reel's five, both reel audits, the reel's pictures, the stack budget and eight of OUT's ten; of the other two one only takes pictures (skipped) and `testCompactShowsOutInMutesPlace` fails, on `c06ea1ab` without page height too. All of `FourfoldTapTests`, on both: the same 22 of 54 fail
 (they look for controls the page no longer opens on; known). iPadOS 17.5: three of the reel's, the one above among them; a fourth died in Apple's test tool (`runtime_issue_os_log_fault_callback`, no Fourfold code on the stack). Golden and `--alloc` were not repeated: nothing the engine plays from has changed since `81a6c493`.
 **Not proven.** Page height in AUM (its five lines in the device-debt list), above all that the page never stays squashed after a session is loaded.
+
+## 2026-12-25 — FOURFOLD CONTROLLER, steps 1 to 6: a second plug-in that plays the scenes of the Fourfolds beside it (branch `feature/controller`, pushed, **not merged and not shipped**; ferry `Docs/ferry-controller.md`; findings, frames and timings `Docs/controller-findings.md`)
+
+**Asked (Paul).** The ferry and its plan (24 December). "Get it on the iPad then continue with the work please": step 2 went on EchoPad at 00:00. "Testing successful": the ferry's six points in AUM passed. To three questions: the grids with SCENES as it is, no punch first;
+without capture and undo for now; and AUM names an instance by its place, "m1:1", "m5:1".
+
+**What there is now.** A second plug-in in the host's MIDI list, from the same extension. Its window has two sides. Each chooses a Fourfold of the same host (choosing the other side's swaps them; both choices are saved with the Controller and waited for) and shows that
+instance's scenes by the view of its own SCENES tab: sixteen slots, NOW | BAR, RESTART | CARRY, REVERT, and what plays, waits, is edited and counts down. A touch there is the touch on the instance's own tab, its window open, closed or never opened. Not there: capture (a long
+press does nothing), and punch and lane chips, which are built nowhere yet.
+
+**In Fourfold itself**, and why nothing changes without a Controller: the three settings are written by the audio unit instead of the page (same writes); a finger is counted per window; an instance tells its windows of a change only while a Controller watches it; the KIT tab's
+drop-down and the page's beat rule are in files of their own, as they were. An ID is saved beside the session, not in it.
+
+**Found on the way.** (1) Apple's `-[AUAudioUnit dealloc]` calls `deallocateRenderResources`: a weak reference to `self` made in there stops the process. (2) In light mode the drop-down has the window's own colour; as a selector it is drawn as a raised control. (3) A check that runs
+inside a block of the main queue never lets an edit's rebuild run, so it compares what was, not what is: the grid checks run from the run loop. (4) The ferry's layout rule would stack a 640 × 480 window into slots 23 pt tall; there the nearer arrangement is used (to be confirmed).
+
+**Found on a last read, after the first round had passed, and fixed.** (5) A side knew its instance by its place in memory as well (that is how it follows it to the ID its session brings) and kept that place after the instance had gone. A new one is made just there: 5 times in 5 on
+real units. So one Fourfold removed and another added would have put the new one on that side, which §3.5 forbids. (6) The list of landings a page has still to read holds 32; past that the oldest was dropped, and the first undo step had one scene's name and another's lanes. Only a Controller
+lands that many with the page away. The two oldest are one step now (`fourfoldSceneLog`). (7) No check had a page beside the Controller, and a page puts its own chain in the instance after every scene that lands. They have one now, open and with its window closed.
+
+**One existing test changed:** `DrumKitTabCardTests.testLabelsNeverClipOrShrink` reads the drop-down's source where it now is.
+
+**Proven,** on `1e949352` (only records came after it).
+- *Fourfold's sound:* golden hashes (139 lines), event lists (132 files) and `--octaves-keep` identical to the checked-in ones; at buffers of 64, 256 and 1024 identical to main's (`--golden --frames N`, new). `--alloc` Release: 112 documents, 0 allocations, 0 frees. Full suite
+  3,815 passed, 0 failed, 5 skipped (the same five), the as-saved pins in it. Release build for a device: succeeded.
+- *Fourfold's look:* the same tests on the same simulator, main's pictures against the branch's. SCENES with playback stopped (4) and the KIT tab's eight drop-downs and open list: 0 pixels differ. While it plays only what moves does: playheads, lit notes, the end of the countdown line. The SCENES
+  tab's nine UI tests and the stack budget pass.
+- *The scenes, on real units in Release* (`run.sh --grids`, new, 47 checks): each touch once; then 14 random runs of 40 things (scenes, settings, edits, fingers, stops, jumps, the host moving a parameter and opening other sessions), done to one instance from the Controller and to its twin by the tab's own
+  calls. Three times: with no page yet, with its page open, with its window closed again. Each time 59 landings and about 4,440 messages: the same document, the same scene waiting and the same bytes at the same samples after every step, and no note left on. With no Controller watching, a page is told
+  nothing. One look at an instance's scenes: 43 µs. (Both twins on STOP: KEEP PLAYING works only in an instance whose window has been open, as on main, so there would be nothing to compare.)
+- *The list and the plug-in:* `--instances` 46 checks (the Controller's render: 20,000 buffers of 64 to 4096, 0 allocations), `--restore` 26. `two-plugins.sh`, the real extension under a throwaway host on iPadOS 26.5 and 17.5: §6's points 1 to 4 and 6, and both sides find the same two again after the host was ended.
+- *Fingers* (`controller-ui.sh`, new, 5 tests, iPadOS 26.5): a tap in either window shows in both, a waiting scene lands in both, the page's undo takes back a scene loaded from the Controller, eight loaded with its window closed come back one by one, the swap, the settings row's 44 pt, a long press does nothing.
+- *Frames:* the project's 18 page sizes and AUM's 760 × 480; 300 × 700 is flagged. Looked at: side by side, 760 × 480, stacked, the open menu, light, both sides empty.
+- *TIME in the simulator* (the numbers in the findings; before the last two fixes, which are not in an edit's way): through the Controller an edit is never slower than from the page, at the median and at the worst.
+
+**Not proven.** Anything of steps 3 to 6 on the iPad: Paul's has step 2 (`449a7fcf`). §5.3's table is owed from there, and the lines in the device-debt list. No other host than AUM has been tried. Main has moved since (`241835ee`): it merges without a conflict, but the two have not been run together, and one
+thing has to be done when they are (`Docs/pending-tasks.md`).
