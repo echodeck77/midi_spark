@@ -112,3 +112,35 @@ Each in TALL at 402 × 874 and in SHORT at 375 × 667, dark and light:
 3. Pop-ups: PLAY AS, RANKS, ORDER, VOICES, SPREAD, the RIFF tab's CLEAR.
 4. Pages: HARMONY (each of its parts), settings (each tab), LOAD (the list, a DRUM preset greyed, a name being typed).
 5. The alerts for a DRUM session and a DRUM preset · solo held on a PLAY button and on a master · a long key name.
+
+## The sweep (step 4, `PhoneLayoutTests`; replaces the *sums* above)
+**The smallest whole page:** TALL 708 tall, SHORT 614 tall, both 372 wide. In the app add 50 (the slim transport row and the 6 above it): 758 and 664 of screen between the status bar and the home indicator. One point less breaks STACK and the three grids (height) or RIFF (width).
+
+| Screen height | App, with insets | App, without | Plug-in, with insets | Plug-in, without |
+|---|---|---|---|---|
+| 667 (SE) | SHORT × 0.97 | SHORT × 1 | SHORT × 1 | SHORT × 1 |
+| 812 (13 mini) | SHORT × 1 | TALL × 1 | TALL × 1 | TALL × 1 |
+| 844 · 852 · 874 · 932 · 956 | TALL × 1 | TALL × 1 | TALL × 1 | TALL × 1 |
+
+The same at every width from 375 to 440. 844 has 5 pt to spare in the app, 852 has 1. Insets used (top, bottom): 667 20, 0 · 812 50, 34 · 844 47, 34 · 852 and 932 59, 34 · 874 and 956 62, 34.
+
+**Host windows** (guesses; AUM's sizes are finding (l)): 402 × 700 SHORT × 1 · 402 × 640 SHORT × 1 · 390 × 560 SHORT × 0.91 · 375 × 480 SHORT × 0.78 (344 wide, centred) · 320 × 568 SHORT × 0.86 · 390 × 300 SHORT × 0.49 · 844 × 390 SHORT × 0.64 · 932 × 430 SHORT × 0.7 · 667 × 375 SHORT × 0.61 · 768 × 1024 TALL × 1, 440 wide, centred.
+
+**Each view against its box.** The box's inside at the two minimums: a grid gets 269 tall, a lane tab 226, both 351 wide at 375.
+
+| Lane tab | Whole from | | Grid | Whole from |
+|---|---|---|---|---|
+| POOL | 210 | | RIFF | 269 |
+| EUCLID | 216 | | STACK | 269 |
+| RIFF | 225 | | VEL/GATE | 269 |
+| STACK | 226 | | OUT | 220 |
+| VELOCITY | 215 | | | |
+| GATE | 165 | | | |
+| RESETS | 218 (its rows 4 apart, not 8) | | | |
+| FILL | 190 | | | |
+| ALT | 220 | | | |
+
+- STACK's and VEL/GATE's grids share the riff grid's frame function, which shrinks its tab row below 269; their own rows would go on smaller.
+- At 375 the lane tabs' cells are 66.6 wide: VELOCITY has 4.2 to spare. The grids' are 84: VEL/GATE has 21.6.
+- POOL's output discs are 27 at 375 (28 from 376): Fourfold's own rule for a row under 352.
+- The status button's slot: 120 at 402, 108 at 390, 93 at 375 in TALL; 65 at 375 in SHORT.

@@ -335,6 +335,7 @@ targets:
     sources:
       - Fourfold/Tests
       - path: Fourfold/Engine/FourfoldProduct.swift   # FOURFOLD MINI (2026-12-25): which product, its feature set, DRUM documents
+      - path: Fourfold/Engine/PhoneLayout.swift   # FOURFOLD MINI §3-§6: the PHONE page's frames, its two variants, its scale and the box's state (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/Derivations.swift
       - path: Fourfold/Engine/StyleTokens.swift   # STYLE PASS 1 (2026-11-17): the surface/selected/text tokens (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/FourfoldTheme.swift   # LIGHT MODE SPIKE (2026-12-13): the dark→light colour mapping (Foundation-only)

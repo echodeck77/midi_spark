@@ -5931,7 +5931,7 @@ func euclideousScaleToFit(_ size: CGSize, ref overrideRef: CGSize? = nil) -> Euc
 // the SAME `euclideousScaleToFit` (now taking a `ref:`). §1.5: a dev build may force Compact at any landscape size.
 // These are the PURE functions the page (slice 4) lays itself out from; nothing here draws.
 
-enum EuclideousSizeClass: Equatable { case full, compact }
+enum EuclideousSizeClass: Equatable { case full, compact, phone }   // `phone`: Fourfold Mini's page at every size, and never Fourfold's (`PhoneLayout.swift`)
 
 /// Compact is OFF by default and behind a DEV-only toggle (Paul 2026-11-26: "not keen on the new interface as a launch
 /// feature"). OFF (the default, and ALWAYS the case in release builds) ⇒ the page is always FULL (+ the existing whole-page
