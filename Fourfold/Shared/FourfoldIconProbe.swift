@@ -78,7 +78,7 @@ func fourfoldIconProbeReport() -> String {
     for h in ours {
         lines.append("\(h.name) · \(h.typeSubtype) · v\(h.version) · GetIcon \(yn(h.legacyIcon)) · icon \(yn(h.modernIcon))")
     }
-    let fourfolds = ours.filter { !$0.typeSubtype.contains("/Frfc/") }      // the Controller (2026-12-24) is a second plug-in, not a stale one
+    let fourfolds = ours.filter { !$0.typeSubtype.contains("/Frfc/") && !$0.typeSubtype.contains("/\(FourfoldProduct.miniMelodic.audioUnitSubtype)/") }      // the Controller (2026-12-24) is a second plug-in, not a stale one; Fourfold Mini is another app's
     if fourfolds.count > 1 { lines.append("⚠︎ \(fourfolds.count) Fourfold identities registered — a stale install is likely what hosts list") }
 
     // Positive controls: every non-Apple component on an iPad is an extension-based AUv3 — the comparable population.

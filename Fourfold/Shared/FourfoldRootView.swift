@@ -1807,7 +1807,7 @@ struct FourfoldRootView: View {
         if alone == nil { visibility.checkSizes() }   // PAGE HEIGHT §2.9
         guard m.windows.looks(place) else { return }
         applyLandedScene()   // before the resync below reads a document a landing has changed
-        if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: UnreadableStateNotice.title, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once
+        if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: n.heading, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once
         var euclideousResynced = false
         m.documentSeen = au.documentsReplaced
         adoptOffPageLockRevs()

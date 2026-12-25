@@ -6728,7 +6728,11 @@ enum EuclideousSeqTab: Int, CaseIterable {
     /// FX is RETIRED (Paul, 2026-11-07): the case stays (hidden, not deleted — its panel code and the document's `euclideousFX` are still compiled), but no tab offers it; a stray `.fx` shows OUT.
     /// SCENES (2026-12-17) is last and DEV-only; Compact never shows it (§4.2: `scenesVisible: false`).
     /// DRUM RATCH ON THE LANES §5 (2026-12-24): `ratch` false (a DRUM session with no output ratchet shown, `euclideousPanelRatchShown`) leaves RATCH out — hidden, not deleted.
-    static func visible(fxAvailable: Bool, scenesVisible: Bool = fourfoldScenesEnabled, seqVisible: Bool = fourfoldSeqEnabled, ratch: Bool = true) -> [EuclideousSeqTab] { fxAvailable ? ([.out] + (ratch ? [.ratch] : []) + [.cc] + (scenesVisible ? [.scenes] + (seqVisible ? [.seq] : []) : [])) : visible }   // SEQ: in no build (OUT GRID §6.4, 2026-12-24); SCENES ships   // RATCH tab ferry: RATCH is the third VISIBLE tab (MIX is retired), after FX; the emitter VEL tab that sat after it is REMOVED (Paul 2026-12-17: per-lane VELOCITY replaces it); CC tab (Nov 2026): after RATCH
+    /// FOURFOLD MINI §2.2: a tab whose feature the product hasn't got is in no list — the Mini's is OUT alone.
+    static func visible(fxAvailable: Bool, scenesVisible: Bool = fourfoldScenesEnabled, seqVisible: Bool = fourfoldSeqEnabled, ratch: Bool = true, features: FourfoldFeatures = .current) -> [EuclideousSeqTab] {
+        guard fxAvailable else { return visible }
+        return [.out] + (ratch && features.ratch ? [.ratch] : []) + (features.cc ? [.cc] : []) + (scenesVisible && features.scenes ? [.scenes] + (seqVisible ? [.seq] : []) : [])
+    }   // SEQ: in no build (OUT GRID §6.4, 2026-12-24); SCENES ships   // RATCH tab ferry: RATCH is the third VISIBLE tab (MIX is retired), after FX; the emitter VEL tab that sat after it is REMOVED (Paul 2026-12-17: per-lane VELOCITY replaces it); CC tab (Nov 2026): after RATCH
     static let `default`: EuclideousSeqTab = .out
 }
 /// DRUM RATCH ON THE LANES §5.1 / §5.2 / §5.4 — does the bottom-right panel show its RATCH tab? Always in a MELODIC session. In a DRUM session only while an output's ratchet is on in the live document, however that came

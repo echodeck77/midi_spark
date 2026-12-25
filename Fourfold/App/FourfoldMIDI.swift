@@ -7,8 +7,9 @@ import CoreMIDI
 import Foundation
 
 final class FourfoldMIDI {
-    static let sourceNames = FourfoldPorts.names.map { "Fourfold " + $0 }
-    private static let uniqueIDBase: Int32 = 0x4652_4644   // "FRFD"; +0…4 the sources, +10 the destination
+    private static let product = FourfoldProduct.current   // FOURFOLD MINI: its ports carry its own name and its own ids — an iPad can run both apps
+    static let sourceNames = FourfoldPorts.names.map { product.name + " " + $0 }
+    private static let uniqueIDBase: Int32 = product.midiUniqueIDBase   // Fourfold's is "FRFD"; +0…4 the sources, +10 the destination
 
     private var client = MIDIClientRef()
     private(set) var sources = [MIDIEndpointRef](repeating: 0, count: FourfoldPorts.cableCount)
@@ -23,7 +24,7 @@ final class FourfoldMIDI {
     private(set) var inputMessageCount = 0
 
     init() {
-        MIDIClientCreateWithBlock("Fourfold" as CFString, &client) { [weak self] note in
+        MIDIClientCreateWithBlock(Self.product.name as CFString, &client) { [weak self] note in
             let id = note.pointee.messageID
             if id == .msgSetupChanged || id == .msgObjectAdded || id == .msgObjectRemoved { DispatchQueue.main.async { self?.connectAllSources() } }
         }
@@ -31,9 +32,9 @@ final class FourfoldMIDI {
             MIDISourceCreate(client, Self.sourceNames[i] as CFString, &sources[i])
             MIDIObjectSetIntegerProperty(sources[i], kMIDIPropertyUniqueID, Self.uniqueIDBase &+ Int32(i))
         }
-        MIDIDestinationCreateWithBlock(client, "Fourfold In" as CFString, &destination) { [weak self] list, _ in self?.receive(list) }
+        MIDIDestinationCreateWithBlock(client, (Self.product.name + " In") as CFString, &destination) { [weak self] list, _ in self?.receive(list) }
         MIDIObjectSetIntegerProperty(destination, kMIDIPropertyUniqueID, Self.uniqueIDBase &+ 10)
-        MIDIInputPortCreateWithBlock(client, "Fourfold Input" as CFString, &inputPort) { [weak self] list, _ in self?.receive(list) }
+        MIDIInputPortCreateWithBlock(client, (Self.product.name + " Input") as CFString, &inputPort) { [weak self] list, _ in self?.receive(list) }
         connectAllSources()
     }
 

@@ -174,7 +174,8 @@ extension Host {
     /// A chain of main-queue steps (load → publish → [let the AU rebuild its snapshot] → render), because the AU rebuilds on the main queue and a loop inside one block would starve it.
     func golden() {
         timer?.invalidate()
-        var names = ["(default)"]; names += au.factoryPresetNames()
+        var names = ["(default)"]; names += EuclideousPresets.roster.map { $0.name }   // FOURFOLD MINI: the whole roster in both products (Fourfold lists exactly it; the Mini lists its MELODIC part, and its engine must still play the rest alike)
+        let listed = Set(au.factoryPresetNames())
         var all: UInt64 = 0xcbf29ce484222325, total = 0
         func step(_ i: Int) {
             if i == names.count {
@@ -184,7 +185,7 @@ extension Host {
             }
             let name = names[i]
             playing = false; for _ in 0..<8 { render(480) }
-            if name == "(default)" { au.resetToFreshInit() } else { au.loadFactoryPreset(named: name) }
+            if name == "(default)" { au.resetToFreshInit() } else if listed.contains(name) { au.loadFactoryPreset(named: name) } else { au.loadRosterPresetForTests(named: name) }
             publishDocument()                                                      // schedules the snapshot rebuild on the main queue…
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in     // …which has run by now
                 for _ in 0..<8 { render(480) }
@@ -844,7 +845,7 @@ struct Switcher: View {
     @State var showReel = false
     var body: some View {
         Group {
-            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") || CommandLine.arguments.contains("--instances") || CommandLine.arguments.contains("--grids") {
+            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") || CommandLine.arguments.contains("--instances") || CommandLine.arguments.contains("--grids") || CommandLine.arguments.contains("--mini") {
                 Color.black         // golden mode: NO page — its 4 Hz poll edits the document (restart-chain pinning) and would race the steps below
             } else if CommandLine.arguments.contains("--controller") {
                 ControllerStage()
@@ -868,6 +869,7 @@ struct Switcher: View {
         if CommandLine.arguments.contains("--controller") { host.timer?.invalidate(); return }
         if CommandLine.arguments.contains("--instances") { DispatchQueue.main.async { host.instanceChecks() }; return }
         if CommandLine.arguments.contains("--grids") { RunLoop.main.perform { host.gridChecks() }; return }      // not in a main-queue block: the rebuild an edit queues there must get its turn between two steps, as it does in a host
+        if CommandLine.arguments.contains("--mini") { DispatchQueue.main.async { host.miniChecks() }; return }
         host.start(); fputs("HOST started\n", stderr)
     }
     var body: some Scene { WindowGroup { Switcher() } }

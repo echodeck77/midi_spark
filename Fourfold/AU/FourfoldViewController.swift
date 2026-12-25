@@ -23,7 +23,7 @@ public class AudioUnitViewController: AUViewController, AUAudioUnitFactory {
             return unit
         }
         let au = try FourfoldAudioUnit(componentDescription: componentDescription, options: [])
-        au.joinsInstances = true      // …and a Controller beside it can find it
+        au.joinsInstances = FourfoldProduct.current.hasController      // …and a Controller beside it can find it
         audioUnit = au
         DispatchQueue.main.async { [weak self] in self?.embedUI() }
         return au
@@ -38,7 +38,7 @@ public class AudioUnitViewController: AUViewController, AUAudioUnitFactory {
 
     public override func viewDidLoad() {
         super.viewDidLoad()
-        preferredContentSize = CGSize(width: 760, height: 480)
+        preferredContentSize = FourfoldProduct.current.plugInSize
         // DARK DEFAULT (2026-12-14, Paul): no pin here — the APPEARANCE setting (`FourfoldAppearanceAnchor` on the root view, DARK by default) sets the
         // window's style, which the alert, keyboard, share sheet and menus follow. A view-controller pin would sit BELOW the window and override LIGHT / SYSTEM.
         if audioUnit != nil || controller != nil { embedUI() }

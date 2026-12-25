@@ -913,7 +913,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         if previewForSeq, !seqCanTakeOver(nd) { previewForSeq = false }                              // SEQ went off, the host stopped, the boxes emptied: the picker's copy comes back after all (below)
         let seq = seqNeed(nd, clock: clock, enabled: enabled)
         if sceneRev != sceneSeenRev { sceneSeenRev = sceneRev; sceneRevAt = now; sceneEditedNow = fourfoldSceneEdited(document: document) }   // a box loaded while stopped
-        let page = FourfoldSceneDirector.Page(active: document.fourfoldActiveSceneResolved, edited: sceneEditedNow, held: sceneHeld, settled: now - sceneRevAt >= 0.05, rev: sceneRev, revertBars: document.fourfoldSceneRevertResolved,
+        let page = FourfoldSceneDirector.Page(active: fourfoldRevertSlot(active: document.fourfoldActiveSceneResolved, scenes: document.fourfoldScenesResolved), edited: sceneEditedNow, held: sceneHeld, settled: now - sceneRevAt >= 0.05, rev: sceneRev, revertBars: document.fourfoldSceneRevertResolved,
                                               paused: scenePaused, landedToken: sceneLandedToken(), run: sceneRun, seq: seq)
         sceneDo(sceneDirector.tick(clock: clock, page: page), enabled: enabled)
         recTick(nd, clock: clock, enabled: enabled)
@@ -1262,11 +1262,11 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // Static; serves single-cable and multi-out hosts simultaneously. Labels as Paul named them (AUM prepends the plugin name).
     public override var midiOutputNames: [String] { FourfoldPorts.names }
 
-    /// IDENTITY — keep in step with `Fourfold/AU/Info.plist` (type / subtype / manufacturer) and `project.yml` (bundle ids). The standalone app never registers this description (it builds the AU directly); it only needs to be well-formed.
+    /// IDENTITY — keep in step with `Fourfold/AU/Info.plist` (type / subtype / manufacturer) and `project.yml` (bundle ids); the Mini's are in `Fourfold/MiniAU/Info.plist` (FOURFOLD MINI §1.3: its own subtype). The standalone app never registers this description (it builds the AU directly); it only needs to be well-formed.
     /// `Frfd` / `PBrt` ("Paul Barrett") is a one-way door once anyone has saved an AUM session (plan: "Decisions").
     /// The manufacturer code was `OutM` (Outlier MIDI) until 2026-11-19 and `MSPK` before that; Paul changed it to `PBrt` and reinstalled fresh while no real session existed.
     static let componentDescription = AudioComponentDescription(componentType: kAudioUnitType_MIDIProcessor,
-                                                                componentSubType: fourCC("Frfd"), componentManufacturer: fourCC("PBrt"),
+                                                                componentSubType: fourCC(FourfoldProduct.current.audioUnitSubtype), componentManufacturer: fourCC("PBrt"),
                                                                 componentFlags: 0, componentFlagsMask: 0)
     private static func fourCC(_ s: String) -> FourCharCode { s.utf8.prefix(4).reduce(0) { ($0 << 8) | FourCharCode($1) } }
 
@@ -1291,6 +1291,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let outBus = try AUAudioUnitBus(format: format)
         _inputBusses = AUAudioUnitBusArray(audioUnit: self, busType: .input, busses: [inBus])
         _outputBusses = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outBus])
+
+        if !FourfoldFeatures.current.drumMode { untouchedDocument = encodeDocument }   // FOURFOLD MINI §2.6
 
         _parameterTree = Self.buildParameterTree(paramDefs)   // HOST PARAMETERS (slice 2): the 70-param tree from the pure table
         wireParameterTree()
@@ -1429,7 +1431,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     // SPARK/DELAYS + SceneFactory's 16 scenes) entirely, per Paul's explicit "remove any existing presets" —
     // confirmed via AskUserQuestion as the whole-plugin factory list, not just a Euclideous-scoped addition.
     // Code-defined builders, not files — so no save/overwrite/delete. Numbered non-negative for the host API.
-    static let factoryPresetBuilders: [(name: String, make: () -> PluginState)] = EuclideousPresets.roster   // the 22, then THE 41 CONTROL-FAMILY PRESETS (2026-12-14) — append only: the index is the host's preset number
+    static let factoryPresetBuilders: [(name: String, make: () -> PluginState)] = EuclideousPresets.listed()   // the 22, then THE 41 CONTROL-FAMILY PRESETS (2026-12-14) — append only: the index is the host's preset number. FOURFOLD MINI §2.5: without DRUM, the 50 MELODIC ones, under the same numbers
     func factoryPresetNames() -> [String] { Self.factoryPresetBuilders.map { $0.name } }
     /// Apply a factory preset's document — one undoable step + voice flush (from a builder, not a file). No KVO.
     private func applyFactoryDocument(named name: String) {
@@ -1491,6 +1493,13 @@ public class FourfoldAudioUnit: AUAudioUnit {
         replaceDocumentKeepingRig(with: PluginState.makeInit(), kitFollows: true)
         currentPresetName = ""
         willChangeValue(forKey: "currentPreset"); _currentPreset = nil; didChangeValue(forKey: "currentPreset")
+    }
+    /// FOR THE NO-PAGE TEST HOST ONLY (FOURFOLD MINI §9 test 1): any roster preset, listed in this product or not, loaded exactly as a listed one is — the golden run plays all 63 through the Mini's build too.
+    func loadRosterPresetForTests(named name: String) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard let fp = EuclideousPresets.roster.first(where: { $0.name == name }) else { return }
+        replaceDocumentKeepingRig(with: fp.make())
+        currentPresetName = name
     }
     /// The fresh-instance default document (`PluginState.makeInit()`); the harness's "(default)" golden entry loads it.
     func resetToFreshInit() {
@@ -1589,9 +1598,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// LOAD (our browser). Applies the document AND updates the host's current-preset selection.
     func loadPreset(named name: String) {
         dispatchPrecondition(condition: .onQueue(.main))
+        guard opensPreset(name) else { return }   // FOURFOLD MINI §2.6: LOAD greys it, and a tap changes nothing
         applyPresetDocument(named: name)
         makeCurrent(named: name)
     }
+    /// FOURFOLD MINI §2.6 — is this user preset one the running product opens? A file that is missing or can't be read is answered yes: what the loader does with it is unchanged.
+    private func opensPreset(_ name: String) -> Bool { FourfoldFeatures.current.drumMode || PresetStore.load(name).map { fourfoldOpens($0) } ?? true }
     func deletePreset(named name: String) {
         dispatchPrecondition(condition: .onQueue(.main))
         PresetStore.delete(name)
@@ -1619,6 +1631,11 @@ public class FourfoldAudioUnit: AUAudioUnit {
             // apply mutates the document + parameter tree (main-thread-only) — same crash class as the fullState setter.
             onMain { [weak self] in
                 guard let self else { return }
+                if let p = newValue, p.number < 0, !self.opensPreset(p.name) {   // FOURFOLD MINI §2.6: a DRUM preset from the host's menu — the session and the host's choice stay as they were, and the page says why
+                    self.unreadableNotice = UnreadableStateNotice(heldInPlace: false, copied: false, copyIsInFiles: false, drum: .preset)
+                    self.willChangeValue(forKey: "currentPreset"); self.didChangeValue(forKey: "currentPreset")
+                    return
+                }
                 self._currentPreset = newValue
                 guard let p = newValue else { return }
                 if p.number < 0 { self.applyPresetDocument(named: p.name) }      // a user preset → load its file
@@ -1685,11 +1702,26 @@ public class FourfoldAudioUnit: AUAudioUnit {
         if holdInPlace { unreadableHold = UnreadableStateHold(data: data, against: encodeDocument) }
         unreadableNotice = UnreadableStateNotice(heldInPlace: holdInPlace, copied: copied, copyIsInFiles: PresetStore.useDocumentsFolder)
     }
+    /// FOURFOLD MINI §2.6 — a DRUM session arrived in a product without DRUM. Nothing on screen changes. On an instance nobody has touched (a host opening its saved session: a new instance, then its state) the
+    /// session's bytes are held as an unreadable one's are, so a save writes them back until something is changed. On one in use they are not held — the next save would write them over the work on screen.
+    private func refuseDrumSession(_ data: Data) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let now = encodeDocument
+        keepUnreadableState(data, kind: .document, holdInPlace: unreadableHold.map { $0.bytes(savingOver: now) != nil } ?? (untouchedDocument == now))
+        unreadableNotice?.drum = .session
+    }
+    /// The new session this instance opened with, for as long as it is on screen unchanged; kept only by a product that refuses sessions (nil in Fourfold).
+    private var untouchedDocument: PluginState? = nil
     /// A write the page makes ON ITS OWN to settle what it just read — the restart-chain pin (`pinUnpinnedRestartChains`), which fills a fresh document's lanes in within a
     /// quarter-second of the page opening. That is not the user changing something, so it must not end a hold: a document that was untouched before `work` is untouched after it.
     /// Any NEW write the page makes without the user must go through here too, or opening the page alone releases the hold (Scripts/fourfold-harness/unreadable-test.sh catches it).
     func stabiliseDocument(_ work: () -> Void) {
-        guard let hold = unreadableHold else { work(); return }
+        guard let hold = unreadableHold else {
+            let untouched = untouchedDocument.map { $0 == encodeDocument } ?? false
+            work()
+            if untouched { untouchedDocument = encodeDocument }
+            return
+        }
         let before = encodeDocument, held = hostSaveHeld
         hostSaveHeld = true                     // the host gets the document and the hold that goes with it at once: a save between the two would find a changed document and write it over the session that is being kept
         work()
@@ -1745,6 +1777,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
                 onMain { [weak self] in self?.keepUnreadableState(data, kind: .document, holdInPlace: true) }
                 return
             }
+            guard fourfoldOpens(doc) else { onMain { [weak self] in self?.refuseDrumSession(data) }; return }   // FOURFOLD MINI §2.6
             doc.migrateLegacyRoutingIfNeeded()   // old saved AUM sessions → v3 schema on load (mandatory)
             doc.normalizeLocksAtLoad()           // LANE LOCK 3.5: a session always opens at its locked states
             doc.normalizeRiffsAtLoad()           // POLY RIFF: the four riff boxes are gone — the riff that was active is the one riff

@@ -12,17 +12,20 @@
 #   sh Scripts/fourfold-harness/run.sh --golden   # the sound oracle: default doc + every factory preset, 32 bars each, a hash of every MIDI byte (diff against golden.txt after an engine change)
 #   sh Scripts/fourfold-harness/run.sh --golden --frames 64   # the same documents asked for in buffers of 64 (256, 1024 …): no baseline is kept, compare with another commit's run at the same size
 #   sh Scripts/fourfold-harness/run.sh --golden --octaves-keep   # the same with MIDI IN OCTAVES forced to KEEP (the pre-2026-11-01 sound): diff against golden-keep.txt — the proof that KEEP is byte-for-byte what the engine always did
+#   MINI=1 sh Scripts/fourfold-harness/run.sh …   # FOURFOLD MINI (2026-12-25): the same run through the Mini's build (`FOURFOLD_MINI`), in its own folder, build/fourfold-harness-mini. `--golden` must give golden.txt line for line (the engine is
+#                                                 #   the same, DRUM documents included, though the Mini lists and opens none); `--mini` checks what the Mini's audio unit lists, opens, refuses and writes back (Harness/MiniChecks.swift; run it both ways)
 # The harness compiles Fourfold/Engine + Fourfold/UI + Fourfold/Shared + Fourfold/Controller — the folders the extension does, but for its view controller. Output: build/fourfold-harness/ (gitignored).
 set -e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 CONFIG=${CONFIG:-Debug}
-OUT="$PWD/build/fourfold-harness"; mkdir -p "$OUT"
+OUT="$PWD/build/fourfold-harness${MINI:+-mini}"; mkdir -p "$OUT"
 rm -f "$OUT/golden.txt" "$OUT/console.log" "$OUT/alloc.txt"   # never diff a stale result against the baseline
 SIM=${SIM:-iPad Pro 11-inch}   # SIM="iPad Air 11-inch" … picks another simulator (one another session is not using), as in soak.sh
 UDID=$(xcrun simctl list devices available | grep -m1 "$SIM" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
 [ -n "$UDID" ] || { echo "no '$SIM' simulator found"; exit 1; }
 SEQ=""; [ "$1" = "--seq" ] && SEQ=" FOURFOLD_SEQ"
+[ -n "$MINI" ] && SEQ="$SEQ FOURFOLD_MINI"
 python3 - "$PWD" "$OUT" "$SEQ" <<'PY'
 import sys
 root, out, seq = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -64,13 +67,17 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FOURFOLD{seq}"
 ''')
 PY
+# NOBUILD=1: run the app this script built last (several checks on one build, or while the sources are being edited)
+if [ -z "$NOBUILD" ]; then
 ( cd "$OUT" && xcodegen generate >/dev/null && xcodebuild -project FFHarness.xcodeproj -scheme FFHarness -configuration "$CONFIG" -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath "$OUT/dd-$CONFIG" CODE_SIGNING_ALLOWED=NO build > "$OUT/build.log" 2>&1 ) || { grep "error:" "$OUT/build.log" | head; echo "BUILD FAILED (see $OUT/build.log)"; exit 1; }
+fi
 xcrun simctl boot "$UDID" 2>/dev/null || true
 sleep 4
 APP=$(find "$OUT/dd-$CONFIG" -name FFHarness.app -path "*iphonesimulator*" | head -1)
 xcrun simctl terminate "$UDID" com.example.FFHarness 2>/dev/null || true
 xcrun simctl install "$UDID" "$APP"
-(xcrun simctl launch --console "$UDID" com.example.FFHarness "$@" > "$OUT/console.log" 2>&1 &)
+DOCS=""; [ "$1" = "--mini" ] && DOCS="--mini-docs=$PWD/Scripts/fourfold-harness"
+(xcrun simctl launch --console "$UDID" com.example.FFHarness "$@" $DOCS > "$OUT/console.log" 2>&1 &)
 if [ "$1" = "--golden" ]; then
   # ENGINE HARDENING 1 (2026-11-21): the chain now ends with the GOLDEN HARDENING group (per-feature +
   # combination documents) and every document also writes an EVENT-LIST golden (one text file per document,
@@ -130,6 +137,20 @@ if [ "$1" = "--restore" ]; then
   grep -a "Fatal error" "$OUT/console.log" || true
   grep -a "^RESTORE" "$OUT/console.log" | tee "$OUT/restore.txt"
   grep -aq "^RESTORE CHECKS: PASS" "$OUT/restore.txt" && exit 0 || { echo "RESTORE CHECKS: FAIL (or did not finish)"; exit 1; }
+fi
+if [ "$1" = "--mini" ]; then
+  # FOURFOLD MINI §9 tests 4 and 11 on the REAL audio unit with no page (Harness/MiniChecks.swift): through Fourfold's build, then with MINI=1; the two runs' saved bytes are compared by the second
+  for i in $(seq 1 900); do grep -aqE "^MINI CHECKS|Fatal error" "$OUT/console.log" && break; sleep 1; done
+  grep -a "Fatal error" "$OUT/console.log" || true
+  grep -a "^MINI" "$OUT/console.log" | tee "$OUT/mini.txt"
+  grep -aq "^MINI CHECKS: PASS" "$OUT/mini.txt" || { echo "MINI CHECKS: FAIL (or did not finish)"; exit 1; }
+  F="$PWD/build/fourfold-harness/mini.txt"
+  if [ -n "$MINI" ] && [ -f "$F" ]; then
+    grep "^MINI DOC" "$F" > "$OUT/mini-docs-fourfold.txt"; grep "^MINI DOC" "$OUT/mini.txt" > "$OUT/mini-docs-mini.txt"
+    if diff "$OUT/mini-docs-fourfold.txt" "$OUT/mini-docs-mini.txt" > "$OUT/mini.diff"; then echo "SAME IN BOTH PRODUCTS: $(grep -c . "$OUT/mini-docs-mini.txt") documents — notes and saved bytes"
+    else echo "THE TWO PRODUCTS DIFFER: see $OUT/mini.diff"; exit 1; fi
+  fi
+  exit 0
 fi
 if [ "$1" = "--alloc" ]; then
   for i in $(seq 1 900); do grep -aqE "ALLOC (ALL|UNAVAILABLE)" "$OUT/console.log" && break; sleep 1; done

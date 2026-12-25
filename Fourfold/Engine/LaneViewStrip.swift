@@ -42,8 +42,9 @@ let euclideousAnswerTabVisible = false
 /// the `SessionTape` recorder — stays compiled and runs. The macOS test target is DEBUG, so the header-width tests still see
 /// it (and the dedicated tests check the hidden state via the explicit parameters). Flip to a plain `true` / `false` to force
 /// it on / off in both builds. (The emitter VEL sequencer tab that shared this switch was REMOVED 2026-12-17.)
+/// FOURFOLD MINI §2.1: a product without the reel shows it in no build; its recording goes on (the kernel records in every render window).
 #if DEBUG
-let euclideousReelVisible = true
+let euclideousReelVisible = FourfoldFeatures.current.reel
 #else
 let euclideousReelVisible = false
 #endif
@@ -55,14 +56,15 @@ let euclideousMixTabVisible = false
 let euclideousDrumAltTabVisible = false
 /// RELEASE TABS (Paul 2026-12-09): the parts come before VELOCITY · GATE — MELODIC POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · …;
 /// DRUM POOL · EUCLID · KIT · VELOCITY · GATE · … (a DRUM session's VELOCITY is `.riff`, the DRUM VELOCITY TAB, so `.velocity` is dropped).
+/// FOURFOLD MINI §2.2: MIX and DRUM's RATCH also need the product's feature — off in the Mini whatever the build's own flag says.
 func euclideousLaneStripOrder(answerVisible: Bool = euclideousAnswerTabVisible, drum: Bool = false,
-                              mixVisible: Bool = euclideousMixTabVisible, drumAltVisible: Bool = euclideousDrumAltTabVisible) -> [EuclideousPageTab] {
+                              mixVisible: Bool = euclideousMixTabVisible, drumAltVisible: Bool = euclideousDrumAltTabVisible, features: FourfoldFeatures = .current) -> [EuclideousPageTab] {
     let order: [EuclideousPageTab] = drum ? [.pool, .rhythm, .notes, .riff, .gate, .ratch, .resets, .fill, .listen, .alt, .mix] : euclideousPageTabOrder   // DRUM RATCH ON THE LANES §4.1: RATCH after GATE, DRUM only
     return order.filter { t in
         if t == .listen { return answerVisible }
-        if t == .mix { return mixVisible }
+        if t == .mix { return mixVisible && features.mix }
         if drum, t == .alt { return drumAltVisible }
-        if t == .ratch { return drum }   // DRUM RATCH ON THE LANES §4.1: MELODIC's strip is unchanged
+        if t == .ratch { return drum && features.ratch }   // DRUM RATCH ON THE LANES §4.1: MELODIC's strip is unchanged
         return !(drum && t == .velocity)
     }
 }

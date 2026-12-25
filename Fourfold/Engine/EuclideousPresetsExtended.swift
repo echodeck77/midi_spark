@@ -15,6 +15,8 @@ extension EuclideousPresets {
 
     /// Every factory preset the AU offers: the 22, then the 41. Order is the host's preset numbering — append only.
     static let roster: [(name: String, make: () -> PluginState)] = all + extended
+    /// FOURFOLD MINI §2.5 — the ones a product lists: without DRUM, the 22 and the 28 melodic. They come first in the roster, so each keeps the number it has in Fourfold.
+    static func listed(_ features: FourfoldFeatures = .current) -> [(name: String, make: () -> PluginState)] { features.drumMode ? roster : all + extendedMelodic }
 
     static let extendedMelodic: [(name: String, make: () -> PluginState)] = [
         ("EUCLID OFFSETS", euclidOffsets), ("EUCLID POLYMETER", euclidPolymeter), ("EUCLID FOLLOW", euclidFollow),
