@@ -469,7 +469,69 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private var sceneStart = FourfoldSceneStart()
     private(set) var sceneRev: UInt32 = 0                // moves with every change that reaches the snapshot
     private var sceneHeld = false
-    func setSceneHeld(_ h: Bool) { if h != sceneHeld { sceneHeld = h; kernel.setSceneLive(held: h, rev: sceneRev) } }
+    /// SCENES §3.4: a finger holds a revert off. The page says so of its own; FOURFOLD CONTROLLER §4.7: a finger in another window that works on this instance counts too, for as long as that window (`by`) lives.
+    private var scenePageHeld = false
+    private struct SceneFinger { weak var window: AnyObject? }
+    private var sceneFingers: [SceneFinger] = []
+    func setSceneHeld(_ h: Bool) { scenePageHeld = h; sceneHeldNow() }
+    func setSceneHeld(_ h: Bool, by window: AnyObject) {
+        sceneFingers.removeAll { $0.window == nil || $0.window === window }
+        if h { sceneFingers.append(SceneFinger(window: window)) }
+        sceneHeldNow()
+    }
+    /// A finger is holding a revert off, wherever it is.
+    var scenesHeld: Bool { sceneHeld }
+    private func sceneHeldNow() {
+        if !sceneFingers.isEmpty { sceneFingers.removeAll { $0.window == nil } }
+        let h = scenePageHeld || !sceneFingers.isEmpty
+        if h != sceneHeld { sceneHeld = h; kernel.setSceneLive(held: h, rev: sceneRev) }
+    }
+
+    // MARK: FOURFOLD CONTROLLER (ferry 2026-12-24) §4 — two windows on one instance's scenes: its own page, and a Controller's side. Both read `uiSceneTab()`, `sceneQueued`, `uiSceneClock` and `scenesPaused`, and both act through `sceneTap` and
+    // the three settings below.
+    /// Random mode, lock mode and Compact hold the scenes still: a tap does nothing, and a revert waits.
+    var scenesPaused: Bool { scenePaused }
+    /// The clock the scenes run on (the countdown's bar length and beat, and whether anything runs).
+    var uiSceneClock: FourfoldSceneDirector.Clock { sceneClock(kernelDiagnostics()) }
+    /// SCENES §4.4: none of the three settings is an undo step.
+    func sceneSetSwitch(_ v: FourfoldSceneSwitch) { editDocument { $0.fourfoldSceneSwitch = v == .bar ? nil : v }; tellScenes() }
+    func sceneSetPlayheads(_ v: FourfoldScenePlayheads) { editDocument { $0.fourfoldScenePlayheads = v == .restart ? nil : v }; tellScenes() }
+    func sceneSetRevert(_ v: Int) { editDocument { $0.fourfoldSceneRevert = v == 0 ? nil : v }; tellScenes() }
+
+    private struct SceneWatcher { weak var owner: AnyObject?; let everyEdit: Bool, tell: () -> Void }
+    private struct SceneNews: Equatable { var queued: Int? = nil, committed: UInt64 = 0, running = false, barBeats = 4.0 }
+    private var sceneWatchers: [SceneWatcher] = []
+    private var sceneTold = SceneNews()
+    /// §4.5: `tell` runs in the very turn in which something the scenes show may have changed, for as long as `owner` lives. It carries nothing: whoever is told looks again. A Controller asks for `everyEdit` (an edit can light "edited"); the page
+    /// looks for itself 30 times a second and only wants what another window or the clock does. **While no Controller watches, nobody is told anything, and the page works as it always has.**
+    func watchScenes(_ owner: AnyObject, everyEdit: Bool, _ tell: @escaping () -> Void) {
+        unwatchScenes(owner)
+        sceneWatchers.append(SceneWatcher(owner: owner, everyEdit: everyEdit, tell: tell))
+    }
+    func unwatchScenes(_ owner: AnyObject) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        sceneWatchers.removeAll { $0.owner == nil || $0.owner === owner }
+    }
+    private func tellScenes(edit: Bool = false) {
+        guard sceneWatchers.contains(where: { $0.everyEdit && $0.owner != nil }) else { return }
+        for w in sceneWatchers where w.owner != nil && (w.everyEdit || !edit) { w.tell() }
+    }
+    /// What no call announces: a landing written down, a queued scene gone, the transport started or stopped.
+    private func tellScenesOfTheClock() {
+        let c = uiSceneClock, now = SceneNews(queued: sceneDirector.queued, committed: sceneCommitted, running: c.running, barBeats: c.barBeats)
+        if now != sceneTold { sceneTold = now; tellScenes() }
+    }
+    #if DEBUG
+    // §5.2 TIME (`Fourfold/Controller/ControllerTimes.swift`), dev builds only
+    var renderTimes: FourfoldRenderTimes { kernel.renderTimes }
+    /// The snapshot an edit made now goes out in.
+    var nextSnapshot: UInt64 { snapshotGeneration + 1 }
+    /// This instance's page's own ways with an edit, while there is a page; and whether its window is on screen.
+    var pageRoads: FourfoldPageRoads?
+    var pageShown = false
+    /// An edit of the lanes or the riffs with no page in between, down the road a host's parameter takes: the Controller's, until it has controls for them.
+    func editFromOutside(_ change: (inout PluginState) -> Void) { editDocument(change); composeOffPage(replaced: false) }
+    #endif
     func sceneLandedToken() -> UInt64 { kernel.sceneLandedToken() }
     var sceneRun: UInt32 { kernel.sceneRun() }
     /// The stored start point the lanes count from now (0 = none) — for the page's own schedule and playheads.
@@ -552,7 +614,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private var seqPaused = false                         // SEQ §4.12: random mode and lock mode only — the sequence keeps running in Compact
     func setScenePaused(_ p: Bool, seq: Bool) {
         if p, !scenePaused { seqHold = false; seqHoldJump = nil; if seqRec != nil { seqRecEnd() } }   // v2 D10: random mode, lock mode and Compact release HOLD and end a take
-        scenePaused = p
+        if p != scenePaused { scenePaused = p; tellScenes() }
         if seq != seqPaused { seqPaused = seq; seqJump = nil; seqJumpEnd = false; seqHoldJump = nil; if !seq { seqDone = .stale } }
     }
     // SEQ ferry 1 §3, §4: the walk and what it has landed (runtime only, never saved)
@@ -839,6 +901,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func sceneClockTick(now: Double = CACurrentMediaTime(), enabled: Bool = fourfoldScenesEnabled) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard enabled else { return }
+        defer { tellScenesOfTheClock() }
+        if !sceneFingers.isEmpty { sceneHeldNow() }                                                    // a window that went with a finger down holds nothing any more
         _ = uiSceneStartBeat()
         if sceneRev != sceneSeenRev { sceneSeenRev = sceneRev; sceneRevAt = now; sceneEditedNow = fourfoldSceneEdited(document: document) }
         sceneDirector.tokensAfter(sceneLastToken)
@@ -966,6 +1030,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         sceneSettle(enabled: enabled)
         sceneDirector.tokensAfter(sceneLastToken)
         sceneDo(sceneDirector.tap(slot: slot, sw: seqRec != nil ? .bar : document.fourfoldSceneSwitchResolved, clock: sceneClock(kernelDiagnostics()), rev: sceneRev, run: sceneRun), enabled: enabled)   // v2 §1.8: armed, a tap lands on a bar line whatever NOW | BAR says
+        tellScenes()                                               // FOURFOLD CONTROLLER §4.5: the instance's other window, if it has one
     }
     // MARK: SEQ v2 §1.8 — recording a take
     /// REC is armed: the take so far, the transport's run it is in (nil until the host is seen playing), and the last beat seen playing. Runtime only (D2): the sequence in the document is
@@ -1155,6 +1220,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
 
     private func scheduleRebuild() {
         sceneRev &+= 1; kernel.setSceneLive(held: sceneHeld, rev: sceneRev)
+        tellScenes(edit: true)
         if rebuildPending { return }
         rebuildPending = true
         DispatchQueue.main.async { [weak self] in

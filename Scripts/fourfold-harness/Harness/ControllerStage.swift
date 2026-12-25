@@ -1,29 +1,63 @@
 //  ControllerStage.swift
-//  FOURFOLD CONTROLLER (ferry 2026-12-24): the Controller's window on real Fourfolds, for pictures (`sh Scripts/fourfold-harness/run.sh --controller WIDTHxHEIGHT [--menu left|right] [--alone] [--light]`). Four instances: a MELODIC one with a name from its
-//  host, a DRUM one, and two that would read the same.
+//  FOURFOLD CONTROLLER (ferry 2026-12-24): the Controller's window on real Fourfolds that are playing, for pictures and for real fingers.
+//    sh Scripts/fourfold-harness/run.sh --controller WIDTHxHEIGHT [--menu left|right] [--alone] [--light] [--stopped] [--busy]
+//  Names as AUM gives them: a melody on m1:1 and drums on m5:1, then one its host doesn't name and one that reads as the first does. `--busy`: a scene waiting, one edited, REVERT counting.
+//  `--page` (for `controller-ui.sh`): the second instance's own page under the Controller, and between them one line that says what both hold.
+//  `--time` (with `--page`, `--buffer N`): TIME (§5.2) on the second instance, by both roads; the table goes to the console.
 
 import SwiftUI
 
 struct ControllerStage: View {
-    private static let units: [FourfoldAudioUnit] = {
-        guard !CommandLine.arguments.contains("--alone") else { return [] }
-        return [(false, "Lead" as String?), (true, nil), (false, "Bass"), (false, "Bass")].map { drum, name in
-            let u = try! FourfoldAudioUnit(componentDescription: FourfoldAudioUnit.componentDescription, options: [])
-            u.joinsInstances = true; if drum { u.editDocument { $0.euclideousLines = euclideousSetSessionMode($0.euclideousLinesResolved, drum: true) } }
-            u.contextName = name; try! u.allocateRenderResources(); return u
-        }
-    }()
-    @StateObject private var state: FourfoldControllerState = { _ = ControllerStage.units; return FourfoldControllerState() }()
-    static let size: CGSize = {
-        guard let i = CommandLine.arguments.firstIndex(of: "--controller"), CommandLine.arguments.count > i + 1 else { return CGSize(width: 1190, height: 726) }
-        let n = CommandLine.arguments[i + 1].split(separator: "x").compactMap { Double($0) }; return n.count == 2 ? CGSize(width: n[0], height: n[1]) : CGSize(width: 1190, height: 726)
-    }()
-    private static let menu: FourfoldControllerSide? = CommandLine.arguments.firstIndex(of: "--menu").flatMap { CommandLine.arguments.count > $0 + 1 ? (CommandLine.arguments[$0 + 1] == "right" ? .right : .left) : nil }
+    private static func has(_ a: String) -> Bool { CommandLine.arguments.contains(a) }
+    private static func value(_ a: String) -> String? { CommandLine.arguments.firstIndex(of: a).flatMap { CommandLine.arguments.count > $0 + 1 ? CommandLine.arguments[$0 + 1] : nil } }
+    private static let units: [FourfoldAudioUnit] = has("--alone") ? [] : has("--page") ? [Band.unit("m1:1", scenes: 6), Band.unit("m5:1", scenes: 6)]
+        : [Band.unit("m1:1", scenes: 7), Band.unit("m5:1", scenes: 5, drum: true), Band.unit(nil), Band.unit("m1:1")]
+    private static let band = Band(units, byHand: false)
+    static let size: CGSize = { let n = (value("--controller") ?? "").split(separator: "x").compactMap { Double($0) }; return n.count == 2 ? CGSize(width: n[0], height: n[1]) : CGSize(width: 1190, height: 726) }()
+    @StateObject private var state: FourfoldControllerState = { _ = ControllerStage.band; return FourfoldControllerState() }()
+    @StateObject private var window = FourfoldViewVisibility()
+    @State private var line = "\u{2013}"
+    private var controller: some View { FourfoldControllerPage(state: state, visibility: window, open: Self.value("--menu").map { $0 == "right" ? .right : .left }) }
     var body: some View {
         GeometryReader { geo in
-            FourfoldControllerPage(state: state, open: ControllerStage.menu).frame(width: ControllerStage.size.width, height: ControllerStage.size.height).border(Color.gray)
-                .scaleEffect(min(1, geo.size.width / ControllerStage.size.width, geo.size.height / ControllerStage.size.height), anchor: .topLeading)
+            if Self.has("--page") {
+                VStack(spacing: 0) {
+                    controller.frame(height: 366)
+                    Text(line).font(.system(size: 11, design: .monospaced)).frame(maxWidth: .infinity).frame(height: 24).background(Color.gray).accessibilityIdentifier("stage.line").accessibilityLabel(line)
+                    FourfoldRootView(au: Self.units[1])
+                }
+                .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in line = Self.says() }
+            } else {
+                controller.frame(width: Self.size.width, height: Self.size.height).border(Color.gray).scaleEffect(min(1, geo.size.width / Self.size.width, geo.size.height / Self.size.height), anchor: .topLeading)
+            }
         }
-        .onAppear { fputs("CONTROLLER on stage: \(FourfoldInstanceList.shared.count) instances, \(ControllerStage.size)\n", stderr) }
+        .onAppear {
+            if Self.has("--light") { UserDefaults.standard.set(FourfoldAppearance.light.rawValue, forKey: FourfoldAppearance.key) } else { UserDefaults.standard.set(FourfoldAppearance.dark.rawValue, forKey: FourfoldAppearance.key) }
+            Self.band.bufferSize = Self.value("--buffer").flatMap { UInt32($0) } ?? 512
+            #if DEBUG
+            if Self.has("--time") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { FourfoldTimes.shared.run(Self.units[1]) }; Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in if FourfoldTimes.shared.finished > 0 { t.invalidate(); fputs("TIMES \(FourfoldTimes.shared.lines.joined(separator: "\nTIMES "))\nTIMES DONE\n", stderr) } } }
+            #endif
+            if !Self.has("--stopped"), !Self.has("--alone") { Self.band.start(); Self.band.hold() }
+            if Self.has("--busy") {
+                let l = Self.units[0], r = Self.units[1]
+                l.sceneSetRevert(4); r.sceneSetSwitch(.now); r.sceneSetPlayheads(.carry); r.sceneTap(1)
+                l.editDocument { var ls = $0.euclideousLinesResolved; ls[0].pulses = 9; $0.euclideousLines = ls }
+                Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in if l.sceneQueued == nil, l.uiSceneClock.beat.truncatingRemainder(dividingBy: 4) < 0.5 { l.sceneTap(2) } else if l.sceneQueued != nil, l.uiSceneClock.beat.truncatingRemainder(dividingBy: 4) > 3.4 { l.sceneTap(2) } }   // it waits, and is called off before its line
+            }
+            fputs("CONTROLLER on stage: \(FourfoldInstanceList.shared.count) instances, \(Self.size)\n", stderr)
+        }
+    }
+    /// A document's fingerprint, made again only when the instance has changed.
+    private static var prints: [ObjectIdentifier: (rev: UInt32, print: String)] = [:]
+    private static func print(_ u: FourfoldAudioUnit) -> String {
+        if let p = prints[ObjectIdentifier(u)], p.rev == u.sceneRev { return p.print }
+        let e = JSONEncoder(); e.outputFormatting = .sortedKeys
+        var h: UInt64 = 0xcbf29ce484222325; for b in (try? e.encode(u.uiSceneDocument())) ?? Data() { h = (h ^ UInt64(b)) &* 0x100000001b3 }
+        prints[ObjectIdentifier(u)] = (u.sceneRev, String(h, radix: 16)); return String(h, radix: 16)
+    }
+    /// What the two hold, for a test that can only read the screen.
+    private static func says() -> String {
+        let t = units.map { u -> String in let s = u.uiSceneTab(); return "doc \(print(u)) active \(s.active.map { "\($0 + 1)" } ?? "none")\(s.edited ? " edited" : "") waiting \(u.sceneQueued.map { "\($0 + 1)" } ?? "none") \(s.sw.rawValue) \(s.playheads.rawValue) revert \(s.revert)" }
+        return "left \(t[0]) | right \(t[1]) | \(units[0].uiSceneDocument() == units[1].uiSceneDocument() ? "same" : "different") | \(units[1].uiSceneClock.running ? "playing" : "stopped")"
     }
 }

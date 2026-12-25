@@ -980,6 +980,8 @@ struct EuclideousPage: View {
     // SCENES capture tab (2026-12-17, dev builds only): what the tab shows, and its four gestures. `onScenesPaused` tells the root when random mode, lock mode or Compact is up (§3.1).
     var sceneTab = FourfoldSceneTabState()
     var onSceneTap: (Int) -> Void = { _ in }
+    /// Dev builds: this page's own closures for an edit (`FourfoldPageRoads`), handed over as the page appears.
+    var onRoads: (FourfoldPageRoads) -> Void = { _ in }
     var onSceneCapture: (Int) -> Void = { _ in }
     var onSceneSwitch: (FourfoldSceneSwitch) -> Void = { _ in }
     var onScenePlayheads: (FourfoldScenePlayheads) -> Void = { _ in }
@@ -2147,7 +2149,7 @@ struct EuclideousPage: View {
             }
             .coordinateSpace(name: "euclideousXY")
             .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode || compact, onChange: onScenesPaused))
-            .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode, onChange: onSeqPaused))   // SEQ §4.12: not Compact   // SCENES §3.1
+            .background(FourfoldScenesPauseReporter(paused: euclideousRandomMode || euclideousLockMode, onChange: seqPausedAndRoads))   // SEQ §4.12: not Compact   // SCENES §3.1
             // SEQ MODE §1.2, §1.3: opening the editor closes the other overlays and keeps the SEQ tab in view (the scenes stand in the riff panel's place); a tap on another tab of the strip closes it and shows that tab
             .background(FourfoldChangeReporter(value: seqEditor.open) { open in if open, fourfoldSeqEnabled { closeAllOtherOverlays(keepSeqEditor: true); closeGridChanceAll(); sequencerTab = .seq } })
             .background(FourfoldChangeReporter(value: sequencerTab) { t in if t != .seq, seqEditor.open { onSeq(.editorClose) } })
@@ -14103,6 +14105,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // panel this feature retired was the only surface that ever called `euclideousSilenceReason`
     // (Derivations.swift) — that pure function and its own tests are UNTOUCHED, just orphaned (zero UI call
     // sites now), ready to be wired into wherever §10 lands once it's answered. Not reused here as a guess.
+    /// Random and lock mode hold the sequence still (SEQ §4.12). As this leaf appears with the page, a dev build's page also hands over its own closures for an edit here (`FourfoldPageRoads`).
+    private func seqPausedAndRoads(_ paused: Bool) {
+        onSeqPaused(paused)
+        #if DEBUG
+        onRoads(FourfoldPageRoads(lanes: onEdit, riffs: onEditRiffs, scene: onSceneTap))      // FOURFOLD CONTROLLER §5.2
+        #endif
+    }
     /// SCENES §4: the tab. Random mode and lock mode dim it and take its input (§2.10) — here only: the other tabs stay live in random mode (Paul 2026-12-17), and lock mode already dims the whole panel.
     private func scenesPanel(width: CGFloat, height: CGFloat) -> AnyView {
         AnyView(FourfoldScenesPanel(state: sceneTab, size: CGSize(width: width, height: height), laneColours: laneAccents.map { lane100($0) }, running: clock.playing, barBeats: clock.beatsPerBar,

@@ -33,6 +33,8 @@ struct FourfoldScenesPanel: View {
     var recCan = true
     /// SEQ MODE §1.4: REC is on the SEQ tab only — the settings row is its three items again.
     var showsRec = true
+    /// FOURFOLD CONTROLLER §4.12: how far above and below the settings row (30 tall as drawn) a finger is still on it. Fourfold's own tab: no further.
+    var reach: CGFloat = 0
     @Environment(\.fourfoldViewAppeared) private var onScreen
 
     var body: some View {
@@ -55,11 +57,11 @@ struct FourfoldScenesPanel: View {
     }
     @ViewBuilder private func settings(_ L: FourfoldScenesLayout, armed: Bool) -> some View {
         // §3.1: while armed a tap lands on a bar line whatever this says — it shows BAR, dimmed, and keeps its saved value
-        FourfoldScenesSegments(options: FourfoldSceneSwitch.allCases.map { $0.rawValue }, spoken: FourfoldSceneSwitch.allCases.map { FourfoldScenesAX.sw($0) }, selected: armed ? 1 : (state.sw == .now ? 0 : 1)) { onSwitch($0 == 0 ? .now : .bar) }
+        FourfoldScenesSegments(options: FourfoldSceneSwitch.allCases.map { $0.rawValue }, spoken: FourfoldSceneSwitch.allCases.map { FourfoldScenesAX.sw($0) }, selected: armed ? 1 : (state.sw == .now ? 0 : 1), reach: reach) { onSwitch($0 == 0 ? .now : .bar) }
             .opacity(armed ? 0.38 : 1).allowsHitTesting(!armed)
             .frame(width: L.switchRect.width, height: L.switchRect.height).offset(x: L.switchRect.minX, y: L.switchRect.minY)
             .accessibilityIdentifier("scenes.switch")
-        FourfoldScenesSegments(options: FourfoldScenePlayheads.allCases.map { $0.rawValue }, spoken: FourfoldScenePlayheads.allCases.map { FourfoldScenesAX.playheads($0) }, selected: state.playheads == .restart ? 0 : 1) { onPlayheads($0 == 0 ? .restart : .carry) }
+        FourfoldScenesSegments(options: FourfoldScenePlayheads.allCases.map { $0.rawValue }, spoken: FourfoldScenePlayheads.allCases.map { FourfoldScenesAX.playheads($0) }, selected: state.playheads == .restart ? 0 : 1, reach: reach) { onPlayheads($0 == 0 ? .restart : .carry) }
             .frame(width: L.playheadsRect.width, height: L.playheadsRect.height).offset(x: L.playheadsRect.minX, y: L.playheadsRect.minY)
             .accessibilityIdentifier("scenes.playheads")
         revert(L.revertRect.size).frame(width: L.revertRect.width, height: L.revertRect.height).offset(x: L.revertRect.minX, y: L.revertRect.minY)
@@ -100,7 +102,7 @@ struct FourfoldScenesPanel: View {
             }
             .frame(width: box.width, height: box.height, alignment: .topLeading)
         }.clipShape(shape).allowsHitTesting(false).accessibilityHidden(true)) : AnyView(EmptyView()))
-        .contentShape(Rectangle())
+        .contentShape(FourfoldReach(dx: 0, dy: reach))
         .onTapGesture { onRevert(fourfoldSceneRevertNext(state.revert)) }
         .accessibilityElement(children: .ignore).accessibilityLabel("Revert").accessibilityValue(FourfoldScenesAX.revert(state.revert)).accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("scenes.revert")
@@ -125,6 +127,8 @@ struct FourfoldScenesSegments: View {
     let selected: Int
     /// SEQ MODE §7.1: the SEQ tab's BAR | END is a radius-22 container with radius-19 segments.
     var radius: CGFloat = 6, innerRadius: CGFloat = 6, inset: CGFloat = 0
+    /// How far above and below the row a finger is still on it.
+    var reach: CGFloat = 0
     let onSelect: (Int) -> Void
     var body: some View {
         HStack(spacing: 2) {
@@ -132,7 +136,7 @@ struct FourfoldScenesSegments: View {
                 Text(options[i]).font(mono(FourfoldScenesLayout.settingText)).foregroundColor(Color(hex: FourfoldSelect.segmentInk(i == selected))).lineLimit(1).fixedSize()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(i == selected ? AnyView(RoundedRectangle(cornerRadius: innerRadius).fill(Color(hex: FourfoldStyle.selectedFill))) : AnyView(EmptyView()))
-                    .contentShape(Rectangle().inset(by: -inset))                                // (the rim round the segments is theirs to a finger: REEL PAGE §6.7. SCENES has none)
+                    .contentShape(FourfoldReach(dx: inset, dy: inset + reach))                  // (the rim round the segments is theirs to a finger: REEL PAGE §6.7. SCENES has none)
                     .onTapGesture { if i != selected { onSelect(i) } }
                     .accessibilityElement(children: .ignore).accessibilityLabel(spoken[i]).accessibilityAddTraits(i == selected ? [.isButton, .isSelected] : .isButton)
             }
@@ -141,6 +145,12 @@ struct FourfoldScenesSegments: View {
         .background(RoundedRectangle(cornerRadius: radius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         .accessibilityElement(children: .contain)
     }
+}
+
+/// Where a finger is on a control: `dx` and `dy` beyond what is drawn.
+struct FourfoldReach: Shape {
+    var dx: CGFloat, dy: CGFloat
+    func path(in r: CGRect) -> Path { Path(r.insetBy(dx: -dx, dy: -dy)) }
 }
 
 /// One scene slot. SEQ ferry 2 §3.1 draws its picker with this same view: `onCapture` nil = taps only; `ring` = the selected box's current slot; `spokenExtra` = ", previewing".

@@ -2,6 +2,7 @@
 //  FOURFOLD CONTROLLER (ferry 2026-12-24) §3: which two instances this Controller shows. It belongs to the Controller's audio unit, not to its window: a choice is made, kept and saved with the window closed. The rules are `FourfoldControllerChoice`'s.
 //  Main thread only.
 
+import Combine
 import Foundation
 
 final class FourfoldControllerState: ObservableObject {
@@ -10,6 +11,8 @@ final class FourfoldControllerState: ObservableObject {
     @Published private(set) var choice: FourfoldControllerChoice
     /// What a host saves of it has changed.
     var changed: () -> Void = { }
+    /// After anything that can change which instance is on a side: each side looks again (`FourfoldControllerScenes`).
+    let moved = PassthroughSubject<Void, Never>()
     private let live: FourfoldInstanceList
 
     init(saved: [String: Any]? = nil, live: FourfoldInstanceList = .shared) {
@@ -23,6 +26,7 @@ final class FourfoldControllerState: ObservableObject {
         take { $0.update(now) }
     }
     private func take(_ change: (inout FourfoldControllerChoice) -> Void) {
+        defer { moved.send() }
         var c = choice; change(&c)
         guard c != choice else { return }
         choice = c; changed()

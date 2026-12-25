@@ -837,7 +837,7 @@ struct Switcher: View {
     @State var showReel = false
     var body: some View {
         Group {
-            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") || CommandLine.arguments.contains("--instances") {
+            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") || CommandLine.arguments.contains("--instances") || CommandLine.arguments.contains("--grids") {
                 Color.black         // golden mode: NO page — its 4 Hz poll edits the document (restart-chain pinning) and would race the steps below
             } else if CommandLine.arguments.contains("--controller") {
                 ControllerStage()
@@ -860,6 +860,7 @@ struct Switcher: View {
         if CommandLine.arguments.contains("--restore") { DispatchQueue.main.async { host.restoreChecks() }; return }
         if CommandLine.arguments.contains("--controller") { host.timer?.invalidate(); return }
         if CommandLine.arguments.contains("--instances") { DispatchQueue.main.async { host.instanceChecks() }; return }
+        if CommandLine.arguments.contains("--grids") { RunLoop.main.perform { host.gridChecks() }; return }      // not in a main-queue block: the rebuild an edit queues there must get its turn between two steps, as it does in a host
         host.start(); fputs("HOST started\n", stderr)
     }
     var body: some Scene { WindowGroup { Switcher() } }

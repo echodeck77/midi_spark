@@ -46,6 +46,9 @@ final class Kernel {
     var sampleRate: Double = 44_100
     var store: SnapshotStore?
     private(set) var diag = KernelDiag()
+    #if DEBUG
+    let renderTimes = FourfoldRenderTimes()
+    #endif
 
 
     // §5b COLUMN-SUBSET LAP: the held column keys (bit i = column i), set from the UI (PERFORM only),
@@ -361,6 +364,10 @@ final class Kernel {
                 events: UnsafePointer<AURenderEvent>?) {
 
         guard let box = store?.acquire() else { return }
+        #if DEBUG
+        renderTimes.begins(with: box.generation)
+        defer { renderTimes.has(landed: router.sceneLandedToken) }
+        #endif
         // HOST VALUE GUARD (crash-trap trace, 2026-12-13): the window's sample time is the host's Float64 and reaches three `Int64(…)`
         // conversions on this thread (the reel window, the silence check and the Router's window start) — each a Release TRAP on NaN,
         // ±∞ or a magnitude past Int64, and a trap here is the extension dying. A usable value passes through unchanged (so nothing a
@@ -827,3 +834,22 @@ final class Kernel {
         }
     }
 }
+
+#if DEBUG
+/// FOURFOLD CONTROLLER (ferry 2026-12-24) §5.2, dev builds only: when the render thread began the first render with each snapshot, and the one that landed the newest scene. Fixed memory, written by the render thread alone, read by TIME.
+final class FourfoldRenderTimes {
+    private static let slots: UInt64 = 256
+    private let generation = UnsafeMutablePointer<UInt64>.allocate(capacity: Int(slots)), time = UnsafeMutablePointer<UInt64>.allocate(capacity: Int(slots))
+    private var last: UInt64 = 0, now: UInt64 = 0
+    private(set) var landedToken: UInt64 = 0, landedTime: UInt64 = 0
+    init() { generation.initialize(repeating: 0, count: Int(Self.slots)); time.initialize(repeating: 0, count: Int(Self.slots)) }
+    deinit { generation.deallocate(); time.deallocate() }
+    func begins(with g: UInt64) { now = mach_absolute_time(); if g != last { last = g; let i = Int(g % 256); time[i] = now; generation[i] = g } }
+    func has(landed token: UInt64) { if token != landedToken { landedTime = now; landedToken = token } }
+    /// When snapshot `g` was first used, or the first after it if that one never was. nil: not yet.
+    func firstUse(of g: UInt64) -> UInt64? {
+        for k in g..<(g + Self.slots - 8) where generation[Int(k % Self.slots)] == k { return time[Int(k % Self.slots)] }
+        return nil
+    }
+}
+#endif

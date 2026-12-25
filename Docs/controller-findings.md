@@ -92,9 +92,26 @@ Two WHOLE pages on one unit would fight (one-reader queues, live words written b
 
 ## (g) (h) (i)
 
-- **(g)** `contextName` is used nowhere in Fourfold. What AUM puts in it isn't known: the readout will show it.
+- **(g)** `contextName` is used nowhere in Fourfold. AUM puts an instance's place in it, "m1:1" for the first slot of the first MIDI strip (Paul, 25 December, from the readout).
 - **(h)** SCENES is in every build since 21 December (`FourfoldScenes.swift:12`). SEQ is in none.
 - **(i)** Compact is a page setting of dev builds, told to the unit as "paused". Closed in Compact, REVERT stays off; an instance never opened reads "not paused". "A finger down" reads no once the page is closed.
+
+## Built: steps 3 to 5 (25 December)
+
+**From the page to the audio unit** (§11.5): the three settings' writers (`sceneSetSwitch`, `sceneSetPlayheads`, `sceneSetRevert`), so that both windows use one; "a finger is down", counted per window and gone
+with its window; "paused", readable. Not moved, on Paul's word of 25 December: capture and the undo history. So the Controller cannot capture (a long press there does nothing, and does not load either), and a scene it loads in an
+instance whose window has never been opened leaves no undo step there. With that window open, or opened once since the session was loaded, the step is there.
+
+**What a side is.** The view of Fourfold's own tab, told by the instance and reading it as it draws. Nothing of a scene is kept twice. Cost of one look: 0.3 ms in a debug build on the Mac.
+
+**Random mode, lock mode and Compact** (dev builds) dim the side and take its input, whether the instance's window is open or was closed in that mode. Nothing is refused without a sign any more; leaving the mode takes the
+instance's own window, as before. The ferry names the first two; Compact is there because the instance itself refuses scenes in it.
+
+**Frames** (§4.12, test 9). Side by side, or stacked where that would put a slot, NOW, BAR or another part of the row under 44 pt. The settings row is 30 tall as drawn and 44 to a finger. At the project's 18 page sizes and AUM's 760 × 480 one is
+flagged: **300 × 700**, stacked, NOW and BAR 35 wide. In windows both low and narrow (under about 710 × 650) neither way has room for 44: there the nearer one is used, side by side at 640 × 480 (NOW and BAR 39 wide), where the ferry's text
+would stack (slots 23 tall).
+
+**The dev readout** stands under the instances in either menu: the scenes left it no room in the window, and the window is now the same in every build.
 
 ## Where the ferry and the code differ
 
