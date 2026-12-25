@@ -19,8 +19,14 @@ Detail and history: the archive and the status log.
   takes the audio unit's revisions up through `takeOffPageLockRevs` before its own resync bumps. **Still the page's alone (not carried by
   `composeOffPage`): free-run (WHEN THE HOST STOPS) and its halt at a host stop** — `Docs/pending-tasks.md`. Proof:
   `sh Scripts/fourfold-harness/run.sh --restore` (26 checks: a new instance, `fullState`, factory and user presets, a reset, host parameters,
-  both solo words, a locked lane; writes from a background thread; a session saved while its sequence ran). It is run by hand — the unit suite does not compile `FourfoldAudioUnit.swift` —
-  and it has no page and counts note-ons per output, so riff content and everything a visible or hidden page does are the device's.
+  both solo words, a locked lane; writes from a background thread; a session saved while its sequence ran). It is run by hand, has no page and counts note-ons per output.
+- **What a load leaves behind: nothing (LOADED LANES PLAY, 2026-12-24;** ferry `Docs/ferry-loaded-lanes.md`, findings with the full table of state `Docs/loaded-lanes-findings.md`). `Router.forgetRun` is THE reset, for a host start or stop and for a session or
+  preset load. **New per-run state in the Router is reset there.** A load is met in the first window that reads the new document's snapshot: `SnapshotBox.documentLoad` is the audio unit's `documentsReplaced`. In a running host each lane joins on its next hit; a hit already past
+  isn't struck late (`loadJoinBeat`), and the number of the last one is worked out from the position (`euclideousLastHitOrd`). The keys, and the chord HOLD or LATCH keeps, are the player's: a load doesn't touch them. `composeOffPage(replaced:)` also lets go of what a finger held.
+  The page writes nothing of its own accord from copies older than the document: `FourfoldModel.documentSeen`, set BEFORE the page reads, and `holdsTheDocument()`.
+  Each load and each host start logs one line (`FourfoldLaneLog`: subsystem com.paulbarrett.Fourfold, category lanes): every PLAY button in the document and in the engine, the mismatches, and a part that was on through the run before and never heard. Written by the 2 Hz timer; the render thread only copies words.
+  Proofs: the unit suite compiles the REAL audio unit (`AudioUnitTestShim`, `SessionHost`): `SessionLoadTests`, `SessionLoadStateTests` (`testALoadLeavesNothingOfTheOldRunInTheEngine` reads the engine's memory and names whatever `forgetRun` misses), `SessionLoadPairTests` (random pairs; its
+  header says how to run thousands, or one seed), `SessionNeighbourTests`, `SessionLongPlayTests`, `SessionLogTests`. With the real page: `sh Scripts/fourfold-harness/run.sh --page`.
 - **Session mode (DRUM | MELODIC, branch `feature/drum-header-mode`).** One header switch writes every lane
   (`euclideousSetSessionMode`); `euclideousSessionIsDrum` (lane 1) decides the VELOCITY/KIT names and the masters. The
   engine still reads each lane's `laneMode`. Proof: `DrumKitTests.testSessionModeSwitch`.
@@ -140,6 +146,9 @@ Detail and history: the archive and the status log.
   tapped in the other row waits for the next region, unlighting the sounding fill's cell rejoins at once, and LAND follows the fill that played
   (`regionPlayed`). The controls edit a fill through `EuclidLine.fillProjected(_:)` / `fillEditing(_:_:)`; `fillCreate2()` makes fill 2 as a copy of
   fill 1 with no bars. Proofs: `FillTwoTests`, `FillTwoRouterTests`, `PortsStressTests.testFillTwo…`, alloc documents "FILL TWO" / "DRUM FILL TWO".
+  **The walk of a lane with a bar lit** (the second loop of `Router.iterateTicks`, in every bar, filled or not): each stretch counts from the rhythm restart in force and ends at the next; a lane whose hits can sound late (OFFSET, fine TILT) looks back one step, so
+  a hit is struck in the window it sounds in. Below beat 0 (a count-in) the restart is still to come, so it counts from an earlier step of the lane's grid. Where the host's buffers fall decides nothing.
+  Proof: `FillLateHitTests` (2026-12-24: without that, such a lane could be silent from one start and play from the next).
   **The tab** (as amended 2026-12-20, `Docs/ferry-fill-two-amend-1.md`): the roll row is the row tabs 1 and 2 (the whole leading column; the edited one
   wears the tab strip's selected-pill tokens, and an outline runs from it around its row — `rowOutlines`, drawn last; the other row's cells draw at
   `rowDimAlpha` by `euclideousFillTwoCellDim`, 2026-12-21) · two rows of cells with one number strip between · FILL over

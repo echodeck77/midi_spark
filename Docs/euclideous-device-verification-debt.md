@@ -1513,3 +1513,6 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - In AUM, with Fourfold's window open, raise AUM's keyboard (rename the session): the page keeps its size under the keyboard.
 - In Fourfold, open the presets and type a name, in landscape and portrait, in AUM and in the app: the name field stays above the keyboard and the page behind does not move.
 - If the page is ever squashed again, the iPad's console (Xcode or Console.app, any build) has a line starting `FOURFOLD page size MISMATCH` with both sizes and the insets: send it.
+
+### LOADED LANES PLAY (2026-12-24; branch `fix/load-silent-lane`, not on main)
+- In AUM: save a session with a MELODIC and a DRUM instance, all four melody lanes on. Close AUM, reopen it, press play without opening the MELODIC instance. All four lanes play. Stop and start: the same four play.

@@ -25,6 +25,12 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.1.0 (18))
+- Fixed: a lane with a FILL bar lit could lose hits, or stay silent until the transport was stopped and started, when it also had an OFFSET between steps, a fine TILT, or RESETS that don't meet its steps. Its hits now play wherever they fall, and a restart inside a filled bar takes effect on its beat. A filled bar in a host's count-in plays in time too; it came out as a burst. Lanes set up like that can sound notes they left out before; no factory preset is. (1.1.0 has this too; device check owed)
+- Fixed: nothing of the session, preset or run before carries over into the one you load. A session or preset loaded while the host plays comes in with each lane's next hit; it used to strike the step already under way late. (device check owed)
+- Fixed: a session loaded while Fourfold's window was closed, or in the quarter second after a locked lane had snapped back, could get the old session's locked lanes. (device check owed)
+- Fixed: stopping in the middle of a fill no longer changes the start of the next run.
+- Fixed: a SHUFFLE fill on a lane whose RESETS restart it inside the fill plays the same notes every time; what another lane's fill had played could change them. (1.1.0 has this too)
+- Fixed: when a host's audio clock starts over, lanes on MIDI IN · REPLACE no longer wait in silence for it to catch up.
 - Fixed: if the iPad ran out of storage while Fourfold was loaded, its memory use went on growing from then on, even once there was room again. (1.1.0 has this too.)
 - Fixed: the page could open squashed into the top third of its window, with everything overlapping and the rest empty, after the on-screen keyboard had been up (naming or searching for a session in AUM, typing a preset name). The keyboard no longer changes the page's size; the preset list still moves up for it. 1.1.0 (18) has the fault. (device check owed)
 - Fixed: a STACK cell could stay "held" after iPadOS took the finger away (another app coming forward, a call) or the plug-in's window closed under it, so it was the only one of the lane's lit cells to sound until the next press. The ribbons, the KIT tab's note selectors and FILL's drums did the same, and a ‹ › or − + held at that moment ran on by itself to the end of its range. (device check owed)

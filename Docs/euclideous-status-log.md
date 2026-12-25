@@ -15384,3 +15384,33 @@ Each finding was checked against the code before anything was changed. No crash,
 - With the fixes taken out again, the KIT ‹ › test and the scene test fail for the right reason (the note ran on to the lift; two other outputs' mutes were lost). The KIT drag test has not been seen to fail on the old code: that run broke off for another reason.
 
 **Not proven.** Anything in AUM: two new lines in the device-debt list.
+
+## 2026-12-25 — LOADED LANES PLAY: a lane that is on sounds from the first start (branch `fix/load-silent-lane`, pushed, **not merged and not shipped: Paul's word**; ferry `Docs/ferry-loaded-lanes.md`, findings `Docs/loaded-lanes-findings.md`)
+
+Paul: a session reloaded in AUM, a MELODIC instance playing behind the DRUM one, and a lane the page shows on stayed silent until AUM was stopped and started again.
+- **The cause found.** A lane with FILL on and any bar lit is walked by a loop of its own, and that loop lost hits by where the lane's steps fell in the host's buffers: hits that sound late in their step (OFFSET, a fine TILT), the first step after a RESETS restart off the lane's grid, and all but the first where the rhythm restarts on
+  every step. Such a lane can be silent from one start and play from the next. Since 2026-11-12; **1.1.0 (18) has it.** It is not proven that this is what Paul heard: nobody has looked at that session's FILL, OFFSET, TILT or RESETS.
+- **The fix** (`be09efbe`): the loop looks back one step for late hits, counts each stretch from the restart in force, ends it at the next, and tells steps of different restarts apart. In a host's count-in, below beat 0, a filled bar plays in time as well; its slots were counted from a beat still to come, and came out in a burst.
+  `FillLateHitTests`, seven tests; `main`'s code fails all seven. The commit stands alone. Put on 1.1.0 (18)'s code in a scratch copy it builds (only the generated project file has to be made anew), and its seven tests and that version's own 159 FILL tests pass there.
+- **A load leaves nothing behind** (`f896e142`). `Router.forgetRun` is one reset for a transport edge and a load. The snapshot says which load it belongs to, so the reset happens in the window that first reads the new document; it used to be spent by the render before it. In a running host the lanes join on their next hits. The leaks this
+  closed: a fill cut off by the stop (FLAT's rank, GAPS' count, OFF notes, a drum's velocity), what a finger held in TEST, on a ribbon or its loop, or on a STACK or KIT cell, MIDI IN's release time when the host's sample clock starts over, the flood limit's count, the beat a DRUM lane's velocity rows count from (heard only through TRADE, hidden; found by random pair 35175), and the order of a SHUFFLE fill read past its end.
+- **The page** (`715e23d0`, 12 lines in and 6 out in `FourfoldRootView`) no longer writes the old session's locked lanes into one that has just been loaded: it writes nothing of its own accord until it has read the new document.
+- **One log line** for each load and each host start, from the 2 Hz timer (`FourfoldLaneLog`): every PLAY button in the document and in the engine, the mismatches, and any part that was on through the whole run before and never heard.
+- **Tests.** The unit suite now compiles the real `FourfoldAudioUnit` (`AudioUnitTestShim` stands in for three names from the UI folders). New: `FillLateHitTests`, `SessionLoadTests`, `SessionLoadStateTests`, `SessionLoadPairTests`, `SessionNeighbourTests`, `SessionLongPlayTests`, `SessionLogTests`, and `run.sh --page` with the real page. No existing test
+  was changed.
+- **What it changes in saved sessions:** 156 of 1,000 random ones play differently from the top, every one with a FILL bar lit, and every one gets hits back that it lost; in 22 an output that was silent throughout is heard. The other 844 and all 63 factory presets are the same note for note.
+- **Not touched:** no stored field, no conversion on load, no control. What can sound different: lanes that had left hits out; a filled bar in a count-in; a session loaded while the host plays (it no longer strikes the step already begun); a RESETS restart inside a filled bar (now at its own beat, not at the next buffer); a SHUFFLE fill
+  restarted inside itself beside another lane's.
+- **Found and left alone,** each in `Docs/pending-tasks.md`: TIE doesn't carry with TRANS below 0 or on a lane that reads another's riff position; while a lane is in its fill the others play their steps at OFF too; the card draws PLAY on although the lane's own PLAY is off; FILL lanes count from their last restart outside the fill too; rolls in a count-in.
+
+**Proven,** on this branch's code:
+- Full unit suite: 3,838 passed, 0 failed, 5 skipped (the same five; `main`'s 3,807 and 31 new).
+- Random pairs of sessions (loaded before the first start, twice, over another that had played, while running; every note compared with a fresh engine): 10,000 on the final code (seeds 42001 to 52000), no failure. The 20,000 before them (22001 to 42000) had four, each run down: two were the comparison's own allowances, one the OFF steps beside a fill, one a real leftover, now fixed (the beat a DRUM lane's velocity rows count from).
+- Golden (139 lines) and its 132 event lists identical, KEEP identical; `--alloc` on Release: 112 documents, no allocation; `--restore` 26 checks; `--page` 228 checks. The Release app builds for iPad.
+- On 1.1.0 (18)'s own code: 4,000 random sessions started, stopped and started again; in eight an output stayed silent until the second start, each a lane with FILL lit. With only the FILL loop changed all eight play.
+- UI tests, iPad Air 11-inch (M4) simulator: 27 on locks, undo, preset loads, scenes, OUT and hiding the page: 24 pass. Three `FourfoldTapTests` fail as they do on `main` itself (`testAnEditSurvivesAForceQuitAndRelaunch`, `testStepsUndoAndRedoGoThroughTheEngineAndBack`, `testThePresetBrowserLoadsAPreset`): they look for "More steps, now 8" and "HITS", which the page doesn't show.
+
+**Seen on the way, not from here:** `SessionTapeTests.testAnyRunOfStopsJumpsAndSignaturesKeepsBarLinesInStep` fails about once in 200 runs (2 of 400; it draws from the system's random numbers). When the host jumps to less than 1/8 beat before a bar line just as the tape has passed one, the tape files that bar line up to one buffer
+late, as `placeRun`'s `overlap` means it to; the test allows nothing.
+
+**Not proven.** That it is what Paul heard. Anything in AUM: one line in the device-debt list.
