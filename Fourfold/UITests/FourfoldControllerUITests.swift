@@ -52,6 +52,7 @@ final class FourfoldControllerUITests: XCTestCase {
 
         let first = says(0); slot(.left, 9).tap(); slot(.left, 9).press(forDuration: 0.9); slot(.left, 5).press(forDuration: 0.9); Thread.sleep(forTimeInterval: 0.4)
         XCTAssertEqual(says(0), first, "a tap on an empty slot does nothing, and a long press captures nothing and loads nothing"); XCTAssertEqual(value(slot(.left, 9)), "empty"); XCTAssertTrue(first.contains("active 2 "))
+        slot(.page, 9).press(forDuration: 0.9); until("a capture on the instance's own tab shows on the Controller") { self.value(self.slot(.right, 9)) == "playing" && self.value(self.slot(.page, 9)) == "playing" }
     }
 
     /// The settings row: every part does here what it does there. It is drawn 30 tall as on the tab, and to a finger (and to VoiceOver, which is what an element's frame is) it is 44 (§4.12); the instance's own tab keeps its 30.

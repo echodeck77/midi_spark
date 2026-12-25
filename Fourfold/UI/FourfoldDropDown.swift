@@ -36,11 +36,13 @@ struct FourfoldDropDownRow: View {
     /// Trailing, in the label colour (the Controller: MELODIC or DRUM).
     var detail: String? = nil
     var height: CGFloat = 32
+    /// How small a long name may get before it is cut short (the KIT tab's rows; the Controller's keep their size).
+    var smallest: CGFloat = 0.7
     let act: () -> Void
     var body: some View {
         HStack(spacing: 8) {
             if lit { Circle().fill(dot).frame(width: 7, height: 7) }
-            Text(name).font(.system(size: 12, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7).foregroundColor(Color(hex: lit ? 0x0D0F14 : 0xF2F4F7))
+            Text(name).font(.system(size: 12, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(smallest).foregroundColor(Color(hex: lit ? 0x0D0F14 : 0xF2F4F7))
             Spacer(minLength: 0)
             if let d = detail { Text(d).font(.system(size: 11, weight: .heavy, design: .monospaced)).lineLimit(1).fixedSize().foregroundColor(Color(hex: lit ? 0x0D0F14 : 0xA3A4AA)).padding(.trailing, 10) }
         }
