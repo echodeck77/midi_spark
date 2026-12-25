@@ -69,6 +69,8 @@ enum FourfoldUndoProbeHost {
     private static var installed = false
     static let loadPreset = "com.paulbarrett.fourfold.undoprobe.hostLoadPreset"
     static let restoreLaunch = "com.paulbarrett.fourfold.undoprobe.hostRestoreLaunch"
+    /// …and one of the user's own from its preset menu: the first this product doesn't open (FOURFOLD MINI §2.6: a DRUM one, refused with a message), else the last.
+    static let userPreset = "com.paulbarrett.fourfold.undoprobe.hostUserPreset"
     /// A host automation write (Key Root), and a host that stops the page's timers while its window is closed.
     static let writeParam = "com.paulbarrett.fourfold.undoprobe.hostWriteParam"
     static let stopPage = "com.paulbarrett.fourfold.undoprobe.hostStopPage", runPage = "com.paulbarrett.fourfold.undoprobe.hostRunPage"
@@ -106,6 +108,27 @@ enum FourfoldUndoProbeHost {
         guard let was, was != lines else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { onceEdited(from: was ?? lines, tries: tries - 1, act) }; return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: act)
     }
+    /// What VoiceOver steps through, in its order: the window's accessibility elements as UIKit hands them out. (A UI test's own tree isn't in that order, and has the hidden ones in it.) One line each in tmp/reading-order.txt:
+    /// "[ name" and "]" round a named group; an element's label, then its traits (`UIAccessibilityTraits`' raw value).
+    static let readingOrder = "com.paulbarrett.fourfold.undoprobe.readingOrder"
+    static func writeReadingOrder() {
+        var out: [String] = []
+        func walk(_ o: NSObject) {
+            if let v = o as? UIView, v.isHidden || v.alpha < 0.01 { return }
+            if o.accessibilityElementsHidden { return }
+            let name = o.accessibilityLabel ?? "", traits = "\t\(o.accessibilityTraits.rawValue)"
+            if o.isAccessibilityElement { out.append(name + traits); return }
+            let count = o.accessibilityElementCount()
+            let inside = (o.accessibilityElements as? [NSObject]) ?? (count > 0 && count != NSNotFound ? (0..<count).compactMap { o.accessibilityElement(at: $0) as? NSObject } : (o as? UIView)?.subviews ?? [])
+            guard !inside.isEmpty else { return }
+            let group = !name.isEmpty || !o.accessibilityTraits.isEmpty
+            if group { out.append("[ " + name + traits) }
+            inside.forEach(walk)
+            if group { out.append("]") }
+        }
+        if let window { walk(window) }
+        try? out.joined(separator: "\n").write(to: FileManager.default.temporaryDirectory.appendingPathComponent("reading-order.txt"), atomically: true, encoding: .utf8)
+    }
     static func openSettings() { if let url = URL(string: "app-settings:") { window?.windowScene?.open(url, options: nil) } }
     static func leave() {
         heldAtLeave = "never"
@@ -124,12 +147,14 @@ enum FourfoldUndoProbeHost {
         self.au = au
         launchState = au.fullState
         let center = CFNotificationCenterGetDarwinNotifyCenter()
-        for name in [loadPreset, restoreLaunch, writeParam, stopPage, runPage, leaveApp, leaveAtEdit, hidePage, hideSoon, swapHidden, keepState, muteSoon, muteAtEdit] {
+        for name in [loadPreset, restoreLaunch, userPreset, writeParam, stopPage, runPage, leaveApp, leaveAtEdit, hidePage, hideSoon, swapHidden, keepState, muteSoon, muteAtEdit, readingOrder] {
             CFNotificationCenterAddObserver(center, nil, { _, _, n, _, _ in
                 DispatchQueue.main.async {
                     switch n?.rawValue as String? {
                     case FourfoldUndoProbeHost.loadPreset: FourfoldUndoProbeHost.au?.loadFactoryPreset(named: "FIVE ON EIGHT")
                     case FourfoldUndoProbeHost.restoreLaunch: if let s = FourfoldUndoProbeHost.launchState { FourfoldUndoProbeHost.au?.fullState = s }
+                    case FourfoldUndoProbeHost.userPreset:
+                        if let au = FourfoldUndoProbeHost.au, let p = au.userPresets.first(where: { !au.opensPreset($0.name) }) ?? au.userPresets.last { au.currentPreset = p }
                     case FourfoldUndoProbeHost.writeParam:
                         if let p = FourfoldUndoProbeHost.au?.parameterTree?.allParameters.first(where: { $0.displayName == "Key Root" }) { p.value = p.value == 5 ? 7 : 5 }
                     case FourfoldUndoProbeHost.stopPage: FourfoldUndoProbeHost.pageStopped = true
@@ -141,6 +166,7 @@ enum FourfoldUndoProbeHost {
                     case FourfoldUndoProbeHost.swapHidden: FourfoldUndoProbeHost.hideSoon(swap: true)
                     case FourfoldUndoProbeHost.muteSoon: DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { FourfoldUndoProbeHost.mute() }
                     case FourfoldUndoProbeHost.muteAtEdit: FourfoldUndoProbeHost.onceEdited { FourfoldUndoProbeHost.mute() }
+                    case FourfoldUndoProbeHost.readingOrder: FourfoldUndoProbeHost.writeReadingOrder()
                     case FourfoldUndoProbeHost.keepState: FourfoldUndoProbeHost.launchState = FourfoldUndoProbeHost.au?.fullState
                     default: break
                     }

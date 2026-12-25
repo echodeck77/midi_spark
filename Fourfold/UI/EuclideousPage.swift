@@ -3727,7 +3727,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .padding(.top, top)
             .allowsHitTesting(false)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("No input. This lane has no source on, so it is silent. Turn a source on in INPUTS.")
+            .accessibilityLabel(onPhone ? "No input" : "No input. This lane has no source on, so it is silent. Turn a source on in INPUTS.")   // FOURFOLD MINI: labels and values only, spoken too
     }
 
     // MARK: MIX ROWS (2026-11-03) — the MIX panel
@@ -6757,7 +6757,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             GeometryReader { geo in
                 let lay = euclideousRiffPickerRows(size: geo.size)
                 ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 10).fill(Color(hex: FourfoldStyle.card))   // §6.1: the card's own colour so nothing shows through
+                    RoundedRectangle(cornerRadius: onPhone ? 0 : 10).fill(Color(hex: FourfoldStyle.card))   // §6.1: the card's own colour so nothing shows through (FOURFOLD MINI: nor at its corners)
                     ForEach(0..<4, id: \.self) { lane in
                         riffSourcePickerRow(idx: idx, lane: lane, rect: lay.rows[lane],
                                             isCurrent: (current ?? idx) == lane,
@@ -7091,7 +7091,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                         action: { edit(idx) { l in if l.riffOnResolved && l.euclideousRiffDirResolved == dir { l.riffOn = false } else { l.riffOn = true; l.riffDir = dir } } }))
             .euclideousHelp("How the riff walks. Tap the lit one to turn the riff off.")
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(riffDirectionName(kind) + (lit && line.riffOnResolved ? ". Tap again to turn the riff off." : ""))
+            .accessibilityLabel(riffDirectionName(kind) + (lit && line.riffOnResolved && !onPhone ? ". Tap again to turn the riff off." : ""))   // FOURFOLD MINI: labels and values only
             .accessibilityValue(euclideousLockAppendSnapWords("", outlined: lit && lockOn(idx, .riffDirection)))
             .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
     }
@@ -15048,7 +15048,7 @@ private extension EuclideousPage {
         let L = euclideousPhoneLayout(size: size), chance = riffChanceOpen || stackChanceOpen
         let covered = harmonyOpen || settingsOpen || presetsOpen   // §7.1: a page fills everything below the header, so VoiceOver mustn't find the lanes and the box under it
         return ZStack(alignment: .topLeading) {
-            EuclideousStackBreak { AnyView(phoneHeader(L)) }
+            EuclideousStackBreak { AnyView(phoneHeader(L)) }.accessibilitySortPriority(2)   // §8.1: after the app's transport row (3), before the lanes and the box
             // RIFF's source picker closes on a tap outside the lanes and the box, as on Fourfold's page
             if riffSourcePickerLane != nil {
                 Color.clear.contentShape(Rectangle()).frame(width: size.width, height: size.height)
@@ -15154,6 +15154,7 @@ private extension EuclideousPage {
     func phoneTapEdit(_ idx: Int) {
         closeTabScopedPickers(); closeGridChanceAll(); riffDragLastCell = nil
         phoneBox.tapEdit(idx)
+        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(string: phoneBox.spoken, attributes: [.accessibilitySpeechQueueAnnouncement: true]))   // §8.3, after what the button itself says
     }
 
     // MARK: §6 the box
@@ -15241,7 +15242,7 @@ private extension EuclideousPage {
     /// §6.4: the shared tab in two rows of five, the tenth cell empty (Paul 2026-12-25: random and lock are left out). §6.5: the selected one in the lane's colour.
     func phoneLaneTabs(_ idx: Int, size: CGSize) -> some View {
         EuclideousPhoneTabRow(size: size, columns: 5, rows: 2, fill: lane100(laneAccents[idx % laneAccents.count]), ink: Color(hex: 0x111214), tabs: euclideousLaneStripOrder().map { t in
-            .init(label: t.label, spoken: euclideousLaneStripLabel(tab: t, glyphs: euclideousLaneStripGlyphs(tab: t, lines: lines, planMode: sourcePlan.midiModeR)), selected: pageTab == t) {
+            .init(label: t.label, spoken: t.spokenName, selected: pageTab == t) {   // the name alone: the built strip's words are about all four lanes ("Stack, all off"), and this one is one lane's
                 guard pageTab != t else { return }
                 closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = t   // §6.7: one tab for all four lanes; one body on screen, so no card turns over
             }

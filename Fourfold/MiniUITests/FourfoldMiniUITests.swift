@@ -2,6 +2,7 @@
 //  FOURFOLD MINI (ferry 2026-12-25, `Docs/ferry-mini-melodic.md`) §9 tests 3, 8 and 10 and §5.7: what only the running app can show. The box and its two states, the strips' gestures, OUT against the POOL tab, and that nothing
 //  the Mini leaves out can be reached. Frames, the variant, the scale and the minimums are `PhoneLayoutTests`; documents are the harness's `MiniChecks`. `Scripts/fourfold-harness/mini-tests.sh` runs it (402 × 874 is TALL, 375 × 667 SHORT).
 
+import UIKit
 import XCTest
 
 final class FourfoldMiniUITests: XCTestCase {
@@ -161,16 +162,20 @@ final class FourfoldMiniUITests: XCTestCase {
 
     /// §2.2, §9.3: nothing the Mini leaves out is anywhere on the page, in any state of the box, stopped or playing.
     func testNothingLeftOutCanBeReached() {
+        var long = Set<String>()
         for extra in [[], ["--autoplay"]] {
             let app = open(extra)
             func check(_ at: String) {
                 for n in look(app) where !n.label.isEmpty {
+                    if n.label.split(separator: " ").count > 7, long.insert(n.label).inserted { print("MINI LONG \(at): \(n.label)") }
                     let l = n.label.lowercased(), words = Set(l.split { !$0.isLetter }.map(String.init))
                     XCTAssertTrue(words.isDisjoint(with: ["mix", "ratch", "ratchet", "ratchets", "cc", "scene", "scenes", "reel", "drum", "drums", "kit", "melodic", "random", "lock", "latch", "help"]), "\(at): “\(n.label)”")
                 }
             }
             for g in Self.grids { boxTab(app, g); check("GRIDS \(g)") }
             for n in 1...4 { tap(app, "Edit lane \(n)"); for t in Self.lanes { boxTab(app, t); check("lane \(n) \(t)") } }
+            tap(app, "Harmony"); for t in ["Key", "Chords 1", "Chords 2"] { tap(app, t); check("HARMONY \(t)") }; tap(app, "Grid 2 timing"); check("HARMONY's timing")
+            tap(app, node(app, "settings' button") { $0.label == "Settings" && $0.frame.height < 60 }); for t in ["MIDI IN", "PORTS", "CLOCK"] { tap(app, t); check("settings \(t)") }
             app.terminate()
         }
     }
@@ -181,7 +186,11 @@ final class FourfoldMiniUITests: XCTestCase {
         func deepest() -> Int { Thread.sleep(forTimeInterval: 0.6); return Int(node(app, "the stack probe") { $0.label == "Stack probe" }.value.filter { $0.isNumber }) ?? -1 }   // "deepest=372 KB"
         for g in Self.grids { boxTab(app, g) }; print("MINI STACK grids: \(deepest()) KB")
         for n in 1...4 { tap(app, "Edit lane \(n)"); for t in Self.lanes { boxTab(app, t) } }
-        let kb = deepest(); print("MINI STACK with every lane tab: \(kb) KB (budget 600)")
+        print("MINI STACK with every lane tab: \(deepest()) KB")
+        tap(app, "Harmony"); for t in ["Key", "Chords 1", "Chords 2"] { tap(app, t); tap(app, t == "Key" ? "Edit pick notes" : "Grid \(t.suffix(1)) timing") }
+        tap(app, node(app, "settings' button") { $0.label == "Settings" && $0.frame.height < 60 }); for t in ["MIDI IN", "PORTS", "CLOCK"] { tap(app, t) }
+        tap(app, node(app, "LOAD's button") { $0.label == "Presets" && $0.frame.height < 60 })
+        let kb = deepest(); print("MINI STACK with every page: \(kb) KB (budget 600)")
         XCTAssertGreaterThan(kb, 0); XCTAssertLessThan(kb, 600)
     }
 
@@ -199,6 +208,56 @@ final class FourfoldMiniUITests: XCTestCase {
         // the masters
         for m in ["Play riff, all lanes", "Play stack, all lanes"] {
             let b = named(app, m), undo = steps(app); tap(app, b); XCTAssertNotEqual(named(app, m).value, b.value, m); XCTAssertEqual(steps(app), undo + 1); tap(app, "Undo"); XCTAssertEqual(named(app, m).value, b.value)
+        }
+    }
+
+    /// §8.1–§8.3: the order VoiceOver goes through the page, the lanes' group and the words of the edit button and the count, the box's name, and its tabs as a tab bar. The app writes its own order (`FourfoldUndoProbeHost.writeReadingOrder`):
+    /// a UI test's tree is not in it.
+    func testVoiceOver() throws {
+        let app = open(), file = try MiniPresetFolder().url.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("tmp/reading-order.txt")
+        struct Said { let words: String, group: Bool, inside: [String], traits: UInt64; func has(_ t: UIAccessibilityTraits) -> Bool { traits & t.rawValue != 0 } }
+        func said() -> [Said] {
+            try? FileManager.default.removeItem(at: file)
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.paulbarrett.fourfold.undoprobe.readingOrder" as CFString), nil, nil, true)
+            for _ in 0..<20 where !FileManager.default.fileExists(atPath: file.path) { Thread.sleep(forTimeInterval: 0.2) }
+            var inside: [String] = [], out: [Said] = []
+            for l in ((try? String(contentsOf: file, encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: true).map(String.init) {
+                if l == "]" { inside.removeLast(); continue }
+                let parts = l.components(separatedBy: "\t"), group = l.hasPrefix("[ "), words = group ? String(parts[0].dropFirst(2)) : parts[0]
+                out.append(Said(words: words, group: group, inside: inside, traits: UInt64(parts.last ?? "") ?? 0)); if group { inside.append(words) }
+            }
+            return out
+        }
+        func order(_ want: [String], line: UInt = #line) {   // "x…" starts with x, "…x" ends with it
+            let all = said(); print("MINI READS: " + all.map { ($0.group ? "[" : "") + $0.words }.joined(separator: " · ")); var at = -1
+            for w in want {
+                func fits(_ s: String) -> Bool { w.hasSuffix("…") ? s.hasPrefix(w.dropLast()) : w.hasPrefix("…") ? s.hasSuffix(w.dropFirst()) : s == w }
+                guard let i = all.indices.first(where: { $0 > at && fits(all[$0].words) }) else { return XCTFail("“\(w)” doesn't come after “\(at < 0 ? "the start" : all[at].words)”; what does: \(all.dropFirst(at + 1).prefix(30).map(\.words))", line: line) }
+                at = i
+            }
+        }
+        let tall = named(app, "Lanes").frame.height > 250
+        let strips = (1...4).flatMap { n in ["Edit lane \(n)", "Play riff, lane \(n)", "Lane \(n) step strip"] + (tall ? ["… hits"] : []) + ["Play stack, lane \(n)"] }
+        let page = ["Play", "Return to start", "Tempo, …", "Bluetooth MIDI devices", "bar …", "Play riff, all lanes", "Undo", "Redo", "Harmony", "Presets", "Settings", "Play stack, all lanes", "Lanes"] + strips
+        order(page + ["Grids"] + Self.grids + ["Rank 8"])
+        var all = said(), lanes = all.filter { $0.inside.contains("Lanes") }
+        XCTAssertEqual(lanes.first?.words, "Edit lane 1", "§8.1"); XCTAssertEqual(lanes.last?.words, "Play stack, lane 4")
+        XCTAssertEqual(lanes.filter { $0.words.hasSuffix(" hits") && $0.words.contains(" of ") }.count, tall ? 4 : 0, "§8.2: “7 of 16 hits”")
+        for n in 1...4 { let e = lanes.first { $0.words == "Edit lane \(n)" }; XCTAssertTrue(e?.has(.button) == true && e?.has(.selected) == false, "§8.2: edit lane \(n)") }
+        func bar(_ of: [String], in box: String, line: UInt = #line) {   // §8.3
+            let tabs = all.filter { $0.inside.contains(box) && !$0.group && !$0.words.hasPrefix("Close ") }.prefix(of.count)
+            XCTAssertEqual(tabs.map { Self.word($0.words) }, of, "the tabs come first", line: line); XCTAssertEqual(tabs.filter { $0.has(.selected) }.count, 1, line: line)
+            XCTAssertTrue(all.contains { $0.group && $0.has(.tabBar) && $0.inside.last == box }, "a tab bar", line: line)
+        }
+        bar(Self.grids, in: "Grids")
+        tap(app, "Edit lane 2")
+        order(page + ["Lane 2"] + Self.lanes); all = said(); lanes = all.filter { $0.inside.contains("Lanes") }; bar(Self.lanes, in: "Lane 2")
+        XCTAssertEqual(lanes.filter { $0.words.hasPrefix("Edit lane ") && $0.has(.selected) }.map(\.words), ["Edit lane 2"], "§8.2: the selected trait")
+        // a page comes after the header, and what it covers isn't there
+        for (p, tabs) in [("Harmony", ["Key", "Chords 1", "Chords 2"]), ("Settings", ["MIDI IN", "PORTS", "CLOCK"]), ("Presets", [])] {
+            tap(app, node(app, p) { $0.label == p && $0.frame.height < 60 }); all = said()
+            order(["Play stack, all lanes", p] + tabs + (p == "Presets" ? ["Close presets", "Preset name", "Save preset", "New, empty session"] : []))
+            XCTAssertFalse(all.contains { $0.words.hasPrefix("Edit lane ") || $0.words == "Lanes" || $0.words == "Lane 2" }, "\(p) covers the lanes and the box"); if p == "Harmony" { bar(tabs, in: p) }
         }
     }
 
@@ -300,6 +359,30 @@ final class FourfoldMiniUITests: XCTestCase {
         XCTAssertFalse(look(app).contains { $0.label.hasPrefix("Mini one") || $0.label.hasPrefix("Kit one") }); XCTAssertFalse(FileManager.default.fileExists(atPath: folder.file("Mini one").path))
     }
 
+    /// §2.6 in the running app: its session file with a DRUM session in it opens as a new session with an alert, and stays as it is until something is changed. A DRUM preset from a host's preset menu: an alert, and nothing changes.
+    func testADrumSession() throws {
+        var app = open(); let file = try MiniSessionFile(), folder = try MiniPresetFolder(), fresh = probe(app)["doc"]
+        tap(app, "Play riff, lane 1"); Thread.sleep(forTimeInterval: 4); app.terminate(); XCTAssertNotEqual(file.mode, "DRUM")
+        try file.makeDrum(); let was = try XCTUnwrap(file.document); XCTAssertEqual(file.mode, "DRUM")
+        func alert(_ title: String, _ words: String, line: UInt = #line) {
+            let a = app.alerts.firstMatch; XCTAssertTrue(a.waitForExistence(timeout: 8), "an alert", line: line); XCTAssertEqual(a.label, title, line: line); XCTAssertTrue(a.staticTexts[words].exists, "\(a.staticTexts.allElementsBoundByIndex.map(\.label))", line: line)
+            a.buttons.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6); XCTAssertFalse(app.alerts.firstMatch.exists, "it says so once", line: line)
+        }
+        app = XCUIApplication(); app.launchArguments = ["--undo-probe"]; app.launch()
+        alert("This session could not be opened", "This session uses DRUM, which is in Fourfold. The original is kept until you change something.")
+        XCTAssertEqual(probe(app)["doc"], fresh, "a new session"); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: "Riff"))
+        tap(app, "Edit lane 2"); boxTab(app, "Gate"); tap(app, "Harmony"); tap(app, "Close harmony"); Thread.sleep(forTimeInterval: 4)
+        XCTAssertEqual(file.document, was, "looking round keeps the original, byte for byte")
+        // a DRUM preset from a host's menu
+        try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true); try was.write(to: folder.file("Kit two")); defer { folder.clear(["Kit two"]) }
+        let before = probe(app)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.paulbarrett.fourfold.undoprobe.hostUserPreset" as CFString), nil, nil, true)
+        alert("This preset could not be opened", "This preset uses DRUM, which is in Fourfold."); let after = probe(app)
+        for k in ["undo", "snap", "doc"] { XCTAssertEqual(after[k], before[k], k) }
+        // the first change makes it a session of the Mini's own
+        tap(app, "Play riff, lane 1"); Thread.sleep(forTimeInterval: 4); XCTAssertNotEqual(file.mode, "DRUM"); XCTAssertNotEqual(file.document, was)
+    }
+
     /// §7.3: the three tabs, each on the whole page, with labels and values and no sentences.
     func testSettings() {
         let app = open(), before = probe(app); tap(app, "Settings")
@@ -332,5 +415,26 @@ struct MiniPresetFolder {
         var doc = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file(from))) as? [String: Any]), lines = try XCTUnwrap(doc["euclideousLines"] as? [[String: Any]])
         lines[0]["laneMode"] = "DRUM"; doc["euclideousLines"] = lines
         try JSONSerialization.data(withJSONObject: doc).write(to: file(name))
+    }
+}
+
+/// The app's own session file (`FourfoldAppModel`: written every 3 s when something has changed), and a DRUM session in it, as one from an iPad would be: lane 1 a DRUM lane.
+struct MiniSessionFile {
+    let url: URL
+    private static let key = "com.paulbarrett.fourfold.document"
+    init() throws { url = try MiniPresetFolder().url.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Library/Application Support/Fourfold/session.state") }
+    private var state: [String: Any]? {
+        guard let d = try? Data(contentsOf: url) else { return nil }
+        return try? NSKeyedUnarchiver.unarchivedObject(ofClasses: [NSDictionary.self, NSArray.self, NSString.self, NSNumber.self, NSData.self, NSDate.self, NSNull.self], from: d) as? [String: Any]
+    }
+    /// The document in it, as the app wrote it.
+    var document: Data? { state?[Self.key] as? Data }
+    private var lines: [[String: Any]]? { document.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["euclideousLines"] as? [[String: Any]] }
+    /// Lane 1's stored mode.
+    var mode: String? { lines?.first?["laneMode"] as? String }
+    func makeDrum() throws {
+        var s = try XCTUnwrap(state, "no session at \(url.path)"), doc = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(document)) as? [String: Any]), ls = try XCTUnwrap(lines)
+        ls[0]["laneMode"] = "DRUM"; doc["euclideousLines"] = ls; s[Self.key] = try JSONSerialization.data(withJSONObject: doc)
+        try NSKeyedArchiver.archivedData(withRootObject: s, requiringSecureCoding: false).write(to: url)
     }
 }

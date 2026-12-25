@@ -164,6 +164,7 @@ struct FourfoldAppView: View {
         }
         .frame(height: EuclideousPhoneMetrics.transportH)
         .padding(.top, EuclideousPhoneMetrics.pad)
+        .accessibilitySortPriority(3)   // §8.1: first, then the page's header (2)
     }
     /// One finger, one drag: a new place to start from is a new drag, so a drag the system took away leaves nothing behind. The first movement is where it counts from, not a jump.
     private func dragTempo(_ g: DragGesture.Value) {

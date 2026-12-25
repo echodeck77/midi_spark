@@ -176,7 +176,7 @@ struct EuclideousSettingsSheet: View {
         .frame(width: width, height: height)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x1B1D23)))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0x3A3E47), lineWidth: 1))
-        .shadow(color: .black.opacity(0.45), radius: 20, y: 16)
+        .shadow(color: .black.opacity(phone ? 0 : 0.45), radius: 20, y: 16)   // the phone's page lies on nothing
         // `.contain` makes the card ONE labelled group around its children; without it SwiftUI stamps "Settings" over every child's own label (the tabs, the close button, the scroll view all read "Settings").
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Settings")
@@ -562,14 +562,16 @@ struct EuclideousSettingsSheet: View {
                 }
             }
             // LANE STRIP BANDS §5.7: dev-only STRIP CC — the faint CC trace on each lane strip. ON by default; release builds always draw it. A rig setting (UserDefaults), not in a session or preset, no undo.
-            block(name: "STRIP CC") {
-                segmented([("ON", 40), ("OFF", 48)], selected: stripCCOn ? 0 : 1) { i in stripCCOn = (i == 0) }
+            if FourfoldFeatures.current.cc {
+                block(name: "STRIP CC") {
+                    segmented([("ON", 40), ("OFF", 48)], selected: stripCCOn ? 0 : 1) { i in stripCCOn = (i == 0) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Strip CC")
+                .accessibilityValue(stripCCOn ? "ON" : "OFF")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAdjustableAction { _ in stripCCOn.toggle() }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Strip CC")
-            .accessibilityValue(stripCCOn ? "ON" : "OFF")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAdjustableAction { _ in stripCCOn.toggle() }
             // COMPACT (2026-11-26, Paul): dev-only, OFF by default — the Compact layout is NOT a launch feature. OFF ⇒ the page is
             // always FULL (as before the ferry). AUTO ⇒ Compact when a landscape window is below the full design minimum. ALWAYS ⇒
             // Compact at any landscape size. A rig setting (UserDefaults), not in a session or preset, no undo. Release builds have no toggle (always OFF).

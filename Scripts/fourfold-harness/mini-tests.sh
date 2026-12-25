@@ -1,7 +1,7 @@
 #!/bin/bash
 # FOURFOLD MINI ferry (2026-12-25) §9: the Mini's own UI tests, on an iPhone simulator.
 #   SIM="<start of a simulator's name or id>" bash Scripts/fourfold-harness/mini-tests.sh                                  the tests
-#   SIM="…" bash Scripts/fourfold-harness/mini-tests.sh pictures <out-dir> [dark|light]                                    the pictures of test 12 (PART=grids|lanes|cards|pages|music: only those, into the same folder)
+#   SIM="…" bash Scripts/fourfold-harness/mini-tests.sh pictures <out-dir> [dark|light]                                    the pictures of test 12 (PART=grids|lanes|cards|pages|music|rest|held: only those, into the same folder)
 # 402 × 874 (iPhone 17) is TALL, 375 × 667 (iPhone SE) SHORT. NOBUILD=1 uses the build of the last run, so that two simulators can run at once; LOG=<file> is where the tests' log goes.
 set +e
 cd "$(dirname "$0")/../.."

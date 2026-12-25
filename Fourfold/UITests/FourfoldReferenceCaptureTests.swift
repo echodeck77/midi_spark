@@ -1,6 +1,6 @@
 //  FourfoldReferenceCaptureTests.swift — FOURFOLD MINI ferry (2026-12-25) §9 test 2: pictures of Fourfold's page at its two reference sizes
 //  (1190 × 726 landscape, 814 × 1102 portrait) and in COMPACT at 900 × 600, on every lane tab, grid and panel tab in MELODIC and DRUM, and on every page
-//  that covers it, with the transport STOPPED so nothing moves. `Scripts/fourfold-harness/reference-captures.sh` runs it and writes the PNGs; run it before
+//  that covers it (HARMONY with its editors open, settings' three tabs, LOAD with a preset of one's own), with the transport STOPPED so nothing moves. `Scripts/fourfold-harness/reference-captures.sh` runs it and writes the PNGs; run it before
 //  and after a change, and `reference-compare.py` says whether every picture is the same. It judges nothing itself.
 //  Skipped unless FOURFOLD_REF_CAPTURE_DIR is set (the script sets it), so the ordinary UI-test runs do not pay for it.
 //  FOURFOLD_REF_CAPTURE_ONLY (names, comma-separated) takes those pictures alone, reached by the same taps as in the whole set; FOURFOLD_REF_CAPTURE_TIMES takes them that often, each time from a fresh launch, into 1/, 2/ …:
@@ -39,6 +39,8 @@ final class FourfoldReferenceCaptureTests: XCTestCase {
             guard e.waitForExistence(timeout: 2), e.isHittable else { return false }
             e.tap(); Thread.sleep(forTimeInterval: 0.35); return true
         }
+        /// Whatever says exactly this, however it is written.
+        func spokenTap(_ label: String) -> Bool { hit(app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", label)).allElementsBoundByIndex.first { $0.isHittable } ?? app.buttons[label].firstMatch) }
         /// A lane tab's label is "Riff, …": the prefixed form is tried first, because the bare "Riff" is the grid's own tab.
         func laneTab(_ name: String, _ tag: String) {
             let e = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", name + ", ")).firstMatch
@@ -80,15 +82,30 @@ final class FourfoldReferenceCaptureTests: XCTestCase {
                 app.terminate()
             }
             if wanted("\(ref)-harmony") {
-                launch(); if hit(app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Harmony")).firstMatch) || hit(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Harmony")).firstMatch) { shot("\(ref)-harmony") } else { missing.append("\(ref) harmony") }
+                launch(); if hit(app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Harmony")).firstMatch) || hit(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Harmony")).firstMatch) {
+                    shot("\(ref)-harmony")
+                    if spokenTap("Grid 1 timing") { shot("\(ref)-harmony-timing"); _ = spokenTap("Restart by loop"); _ = spokenTap("Restart"); shot("\(ref)-harmony-timing-restart"); _ = spokenTap("Grid 1 timing") } else { missing.append("\(ref) harmony's timing") }
+                    if spokenTap("Edit pick notes") { shot("\(ref)-harmony-pick") } else { missing.append("\(ref) harmony's pick editor") }
+                } else { missing.append("\(ref) harmony") }
                 app.terminate()
             }
             if wanted("\(ref)-load") {
-                launch(); if hit(app.buttons["Presets"].firstMatch) { shot("\(ref)-load") } else { missing.append("\(ref) load") }
+                launch(); if hit(app.buttons["Presets"].firstMatch) {
+                    shot("\(ref)-load")
+                    // a preset of the user's own, at the end of the list, and its DELETE? (LOAD is opened again so that no caret blinks)
+                    let field = app.textFields.firstMatch, name = "Reference"
+                    if hit(field) { field.typeText(name); _ = spokenTap("Save preset") }
+                    launch(); _ = hit(app.buttons["Presets"].firstMatch); for _ in 0..<12 { app.scrollViews.firstMatch.swipeUp(velocity: .fast) }
+                    if app.descendants(matching: .any)["Delete \(name)"].firstMatch.waitForExistence(timeout: 3) {
+                        shot("\(ref)-load-own"); _ = spokenTap("Delete \(name)"); shot("\(ref)-load-delete"); _ = spokenTap("Confirm delete \(name)")
+                    } else { missing.append("\(ref) load, a preset of one's own") }
+                } else { missing.append("\(ref) load") }
                 app.terminate()
             }
             if wanted("\(ref)-settings") {
-                launch(); if hit(app.buttons["Settings"].firstMatch) { shot("\(ref)-settings") } else { missing.append("\(ref) settings") }
+                launch(); if hit(app.buttons["Settings"].firstMatch) {
+                    shot("\(ref)-settings"); for t in ["Ports", "Clock"] { if spokenTap(t) { shot("\(ref)-settings-\(t.lowercased())") } else { missing.append("\(ref) settings \(t)") } }
+                } else { missing.append("\(ref) settings") }
                 app.terminate()
             }
         }

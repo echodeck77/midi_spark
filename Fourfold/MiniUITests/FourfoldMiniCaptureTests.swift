@@ -20,16 +20,28 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         if !same { moving.append(name) }
         do { try last.write(to: URL(fileURLWithPath: "\(dir)/\(name).png")) } catch { missing.append("\(name) (not written: \(error.localizedDescription))") }   // a full disk
     }
-    private func launch(_ extra: [String] = []) {
+    /// `fresh: false`: on the session the app wrote last.
+    private func launch(_ extra: [String] = [], fresh: Bool = true) {
         app = XCUIApplication()
-        app.launchArguments = ["--fresh", "-fourfold.appearance", ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + extra
-        app.launch(); _ = app.buttons["Presets"].waitForExistence(timeout: 20); Thread.sleep(forTimeInterval: 1)
+        app.launchArguments = (fresh ? ["--fresh"] : []) + ["-fourfold.appearance", ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + extra
+        app.launch(); if fresh { _ = app.buttons["Presets"].waitForExistence(timeout: 20) }; Thread.sleep(forTimeInterval: 1)
     }
+    private func post(_ what: String) { CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.paulbarrett.fourfold.undoprobe.\(what)" as CFString), nil, nil, true) }
     /// A button by its spoken label, or by the start of it ("Riff, …" is the lane's tab, "Riff" the grid's).
     @discardableResult private func tap(_ label: String, starts: Bool = false) -> Bool {
         let e = starts ? app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", label)).firstMatch : app.buttons[label].firstMatch
         guard e.waitForExistence(timeout: 3), e.isHittable else { missing.append(label); return false }
         e.tap(); Thread.sleep(forTimeInterval: 0.35); return true
+    }
+    /// A picture 1.8 s into a press of 3: what shows only under a finger.
+    private func hold(_ label: String, _ name: String, starts: Bool = false, below: CGFloat? = nil) {
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: starts ? "label BEGINSWITH %@" : "label == %@", label)).firstMatch
+        guard e.waitForExistence(timeout: 3) else { missing.append("\(label) (to hold)"); return }
+        let at = e.coordinate(withNormalizedOffset: CGVector(dx: below == nil ? 0.5 : 4, dy: 0.5)).withOffset(CGVector(dx: 0, dy: below ?? 0)), taken = DispatchSemaphore(value: 0)
+        let file = URL(fileURLWithPath: "\(dir)/\(name).png"); var written = false
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 1.8) { written = (try? XCUIScreen.main.screenshot().pngRepresentation.write(to: file)) != nil; taken.signal() }
+        at.press(forDuration: 3); if taken.wait(timeout: .now() + 8) == .timedOut || !written { missing.append("\(name) (no picture)") }
+        Thread.sleep(forTimeInterval: 0.6)
     }
     private func laneTab(_ name: String) { if app.buttons[name].exists { tap(name) } else { tap(name + ", ", starts: true) } }
 
@@ -37,7 +49,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         guard let d = ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_DIR"], !d.isEmpty else { throw XCTSkip("FOURFOLD_MINI_CAPTURE_DIR not set") }
         dir = d; try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let only = ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_ONLY"] ?? ""
-        for (name, part) in [("grids", grids), ("lanes", lanes), ("cards", cards), ("pages", pages), ("music", music)] where only.isEmpty || only == name { part(); app.terminate() }
+        for (name, part) in [("grids", grids), ("lanes", lanes), ("cards", cards), ("pages", pages), ("music", music), ("rest", rest), ("held", held)] where only.isEmpty || only == name { part(); app.terminate() }
         print("MINICAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | ")) · never still: \(moving.isEmpty ? "none" : moving.joined(separator: " | "))")
     }
 
@@ -107,10 +119,37 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         } else { missing.append("LOAD's folder") }
     }
 
+    /// The states the other parts don't pass through: RESETS with a value strip open, a lane with no input, a long key name, and the two alerts for DRUM.
+    private func rest() {
+        launch(); tap("Edit lane 3"); laneTab("Resets")
+        if tap("Reset rhythm", starts: true), tap("Every ", starts: true) { shot("60-resets-strip"); tap("Every ", starts: true) }
+        if tap("Reset melody", starts: true), tap("Every ", starts: true) { shot("61-resets-both-strip") }
+        app.terminate(); launch(); tap("Edit lane 2"); laneTab("Pool")
+        for s in ["MIDI in", "Chords", "Key"] { let e = app.descendants(matching: .any)["\(s), lane 2"].firstMatch; if e.exists, e.value as? String == "on" { e.tap(); Thread.sleep(forTimeInterval: 0.35) } }
+        shot("62-no-input")
+        if tap("Harmony") { tap("Key"); tap("G♯", starts: true); tap("CHROMATIC"); tap("Close harmony"); shot("63-long-key") }
+        guard let session = try? MiniSessionFile(), let folder = try? MiniPresetFolder() else { missing.append("the app's files"); return }
+        launch(); app.descendants(matching: .any)["Play riff, lane 1"].firstMatch.tap(); Thread.sleep(forTimeInterval: 4); app.terminate()        // the app writes its session every 3 s
+        do { try session.makeDrum() } catch { missing.append("a DRUM session (\(error))"); return }
+        launch(fresh: false); if app.alerts.firstMatch.waitForExistence(timeout: 6) { shot("64-drum-session"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert for a DRUM session") }
+        let kit = "Kit for the roof"; try? FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true); try? session.document?.write(to: folder.file(kit)); defer { folder.clear([kit]) }
+        app.terminate(); launch(["--undo-probe"]); post("hostUserPreset")
+        if app.alerts.firstMatch.waitForExistence(timeout: 6) { shot("65-drum-preset"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert for a DRUM preset") }
+    }
+
+    /// What a resting finger shows, playing: a ribbon, the rails, a STACK cell, solo on a PLAY button and on a master. Then TOUCH MARKS (§8.5).
+    private func held() {
+        launch(["--autoplay"]); Thread.sleep(forTimeInterval: 2)
+        hold("Rank 8", "70-held-ribbon"); hold("Rank 1", "70-held-rails", below: 34)
+        if tap("Stack") { hold("Lane 1, rank 1,", "71-held-stack-cell", starts: true) }
+        hold("Play riff, lane 2", "72-solo-lane-2-riff"); hold("Play stack, all lanes", "73-solo-all-stacks")
+        app.terminate(); launch(["-fourfold.touchMarks", "YES"]); hold("Out", "74-touch-marks")
+    }
+
     /// FIVE ON EIGHT (the probe loads it as a host's preset menu does), playing, and a lane open while playing.
     private func music() {
         launch(["--undo-probe"])
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.paulbarrett.fourfold.undoprobe.hostLoadPreset" as CFString), nil, nil, true)
+        post("hostLoadPreset")
         Thread.sleep(forTimeInterval: 1.5); tap("Play"); Thread.sleep(forTimeInterval: 2.6)
         for g in ["Riff", "Stack", "Velocity and gate", "Out"] { if tap(g) { Thread.sleep(forTimeInterval: 0.5); shot("40-music-\(g.lowercased().replacingOccurrences(of: " ", with: "-"))", still: false) } }
         for (lane, t) in [(1, "Pool"), (2, "Riff"), (3, "Stack")] { tap("Edit lane \(lane)"); laneTab(t); Thread.sleep(forTimeInterval: 0.5); shot("41-music-lane\(lane)-\(t.lowercased())", still: false) }

@@ -2,6 +2,7 @@
 
 Branch `feature/mini-melodic`, cut from `origin/main` afccae95 (OUT GRID is on main: `c06ea1ab`, then `4efec651`). Ferry text and Paul's answers: `Docs/ferry-mini-melodic.md`.
 "Page" is `Fourfold/UI/EuclideousPage.swift`, "D" is `Fourfold/Engine/Derivations.swift`, "AU" is `Fourfold/Engine/FourfoldAudioUnit.swift`; other files without a folder are in `Fourfold/Engine/`. Line numbers are those of afccae95.
+Main moved on while steps 6 to 8 were made (26594df6, the FOURFOLD CONTROLLER). The branch stands on that now; what it changed here is under "On the new main".
 Sizes marked *sums* were worked out from the layout functions by hand; the numbers the tests found replace them (last section).
 
 ## (a) Fourfold's targets
@@ -57,7 +58,8 @@ Sizes marked *sums* were worked out from the layout functions by hand; the numbe
 | HELP | `Fourfold/Shared/FourfoldHelpView.swift`, page:2114 | a web page | hidden: no button in §4.1 |
 | Reel | `FourfoldReelBrowser`, RootView:857 | | hidden (dev only in Fourfold too) |
 | MIX, KIT picker, FILL POOL | page:2282, :2311, :2131 | | hidden with DRUM and MIX; FILL POOL opens on DRUM lanes only |
-| RESTART, PLAY AS, RANKS, ORDER / VOICES / SPREAD, riff CLEAR menu | page:2063, :2123, :2128, :2138, :2076 | card-sized | inside the box |
+| RANKS, ORDER / VOICES / SPREAD, riff CLEAR menu | page:2128, :2138, :2076 | card-sized | inside the box |
+| RESTART, PLAY AS | page:2063, :2123 | card-sized | can't be opened, as in Fourfold: nothing mounts the row that opens PLAY AS (`playAsSequenceRow`) any more, and the RESETS tab took RESTART's place |
 | Lane copy or compare | none exists | | |
 
 ## (h) Random and lock
@@ -112,7 +114,7 @@ No document type is registered and nothing opens files (`onOpenURL` is not used)
 Each in TALL at 402 × 874 and in SHORT at 375 × 667, dark and light:
 1. GRIDS: RIFF, STACK, VEL/GATE, OUT, stopped and playing · the % editor on RIFF and on STACK · a ribbon held.
 2. LANE n: the nine tabs, one lane colour each at least once · RESETS with one part on, both on, and a value strip open · RIFF's source picker · the STEPS picker · a lane with no input.
-3. Pop-ups: PLAY AS, RANKS, ORDER, VOICES, SPREAD, the RIFF tab's CLEAR.
+3. Pop-ups: RANKS, ORDER, VOICES, SPREAD, the RIFF tab's CLEAR.
 4. Pages: HARMONY (each of its parts), settings (each tab), LOAD (the list, a DRUM preset greyed, a name being typed).
 5. The alerts for a DRUM session and a DRUM preset · solo held on a PLAY button and on a master · a long key name.
 
@@ -160,7 +162,7 @@ The same at every width from 375 to 440. 844 has 5 pt to spare in the app, 852 h
 - The status button drops its chevron, then half its padding, after the last built fit step; only then is the scale's name cut. The root is always whole.
 - The rails' lane numbers aren't drawn (they stand behind the % button; Fourfold shows a speck of them at its corner).
 
-**The pop-ups** (RANKS, ORDER, VOICES, SPREAD) stand exactly on the lane's body; PLAY AS and the RIFF tab's CLEAR are centred on the box; the STEPS picker fills the body.
+**The pop-ups** (RANKS, ORDER, VOICES, SPREAD) stand exactly on the lane's body; the RIFF tab's CLEAR is centred on the box; the STEPS picker fills the body.
 
 **The app itself, on both simulators** (`Fourfold/MiniUITests/FourfoldMiniUITests.swift`, `Scripts/fourfold-harness/mini-tests.sh`): the box's two states, tab memory and that none of it touches the document or undo (test 8, but for pages opening and closing, step 6) · taps, a drag and the PLAY buttons on all four strips, in GRIDS and with a lane open, never open a lane (§5.7) · OUT and the POOL tab write one field, one undo step each (test 10) · no label of anything left out is on the page in any state of the box (test 3) · the ribbons and a STACK cell hold what they should in the engine and let go when the page goes away under a finger; the four % sliders lie on their rows and columns and write one undo step a drag · the tempo drag and the masters · the stack budget (271 KB of the 600 allowed, Debug).
 

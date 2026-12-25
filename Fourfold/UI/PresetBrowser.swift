@@ -22,7 +22,7 @@ struct PresetBrowser: View {
     @State private var confirmDelete: String? = nil
     @State private var confirmOverwrite = false   // SAVE onto an existing name arms an OVERWRITE? confirm (no silent clobber)
 
-    private let ink = Color.white
+    private var ink: Color { phone == nil ? .white : .fourfoldThemed(dark: 0xFFFFFF, light: 0x15171C) }   // the phone's page reads in light mode too (§8.4)
     private let cyan = UI.cyan
     private let amber = UI.amber
     private var trimmed: String { newName.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -47,6 +47,11 @@ struct PresetBrowser: View {
             }
         }
     }
+    /// The phone's prompt is one word, and a prompt is no name for VoiceOver: there the field has one of its own.
+    @ViewBuilder private var nameField: some View {
+        let field = TextField("", text: $newName, prompt: Text(phone == nil ? "name this preset…" : "NAME").foregroundColor(ink.opacity(0.3)))
+        if phone == nil { field } else { field.accessibilityLabel("Preset name") }
+    }
     private func ground(_ radius: CGFloat) -> some View { RoundedRectangle(cornerRadius: radius).fill(Color.fourfoldThemed(red: 0.10, green: 0.11, blue: 0.13)) }
 
     private var card: some View {
@@ -64,7 +69,7 @@ struct PresetBrowser: View {
 
             // SAVE AS — the whole document, under a name (overwrites a same-named user preset)
             HStack(spacing: 8) {
-                TextField("", text: $newName, prompt: Text(phone == nil ? "name this preset…" : "NAME").foregroundColor(ink.opacity(0.3)))
+                nameField
                     .font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundColor(ink)
                     .textInputAutocapitalization(.words).autocorrectionDisabled()
                     .padding(.horizontal, 10).padding(.vertical, 7)

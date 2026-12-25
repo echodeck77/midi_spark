@@ -24,8 +24,10 @@ struct EuclideousPhoneTabRow: View {
             ForEach(0..<min(tabs.count, cells.count), id: \.self) { i in segment(tabs[i], cells[i]) }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
+        .accessibilityElement(children: .contain).accessibilityAddTraits(Self.bar)
     }
+    /// §8.3: a tab bar to VoiceOver ("Riff, selected, 1 of 4"), from iOS 17; before that a group of buttons that can be selected, as the built strip is.
+    private static var bar: AccessibilityTraits { if #available(iOS 17.0, *) { return .isTabBar } else { return [] } }
 
     /// §6.5: a label never shrinks. What is drawn and what a finger gets are two frames.
     private func segment(_ t: Tab, _ cell: EuclideousPhoneTabCell) -> some View {
