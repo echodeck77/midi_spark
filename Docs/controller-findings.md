@@ -102,7 +102,7 @@ Two WHOLE pages on one unit would fight (one-reader queues, live words written b
 with its window; "paused", readable. Not moved, on Paul's word of 25 December: capture and the undo history. So the Controller cannot capture (a long press there does nothing, and does not load either), and a scene it loads in an
 instance whose window has never been opened leaves no undo step there. With that window open, or opened once since the session was loaded, the step is there.
 
-**What a side is.** The view of Fourfold's own tab, told by the instance and reading it as it draws. Nothing of a scene is kept twice. Cost of one look: 0.3 ms in a debug build on the Mac.
+**What a side is.** The view of Fourfold's own tab, told by the instance and reading it as it draws. Nothing of a scene is kept twice. Cost of one look: 0.3 ms in a debug build on the Mac, 0.04 in a Release one.
 
 **Random mode, lock mode and Compact** (dev builds) dim the side and take its input, whether the instance's window is open or was closed in that mode. Nothing is refused without a sign any more; leaving the mode takes the
 instance's own window, as before. The ferry names the first two; Compact is there because the instance itself refuses scenes in it.
