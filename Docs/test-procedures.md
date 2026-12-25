@@ -19,6 +19,12 @@ land; when asking the human to test, quote the relevant procedure by name.
   opens the DEV — MIDI SELF-TESTS overlay (BuildSelfTest.runAll() PASS/FAIL +
   the stuck-note monitor + CHAOS), DEBUG builds only.)
 
+## After an install (2026-12-25)
+Installing the app ends the plug-ins that run in AUM, and AUM stays open with dead ones. **SAVE in AUM, install, swipe AUM away, open it, load the saved session from FILES.** Not LAST STATE: AUM writes that by itself when it goes to the background or another session is opened,
+and from a plug-in that has ended a host reads nothing, so it brings back the defaults. That is no fault of Fourfold's. A session saved BEFORE the install that opens with the defaults would be one.
+Tried in a simulator with a host in AUM's order: after the install the host that went on read nothing from the old instance and could not load the new version (46 s); started again, it opened the session saved before whole, and an instance given nothing was the defaults.
+AUM's order as it loads a session (its user guide, "AUv3 init order", kymatica.com/aum/help): the unit is made, prepared for playing (`allocateRenderResources`), given `fullStateForDocument`, and **its window is shown once, hidden, and closed again.** So in AUM no page is one that has never been opened.
+
 ## Bridge regression (run after ANY kernel change) — 2 minutes
 
 Hold a chord, transport playing:
