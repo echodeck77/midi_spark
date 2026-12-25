@@ -1529,7 +1529,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - In a DRUM session saved before this build with an output's ratchet on: the bottom-right RATCH tab is there, works, and stays after the last one is turned off until another session is loaded.
 
 ### FOURFOLD CONTROLLER (2026-12-24; on main since 2026-12-25)
-Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successful"; build `449a7fcf`). The whole of it is on EchoPad since 25 December, 06:41 (build `1e949352`). AUM calls an instance by its place: "m1:1", "m5:1". Still to be seen on the iPad:
+Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successful"; build `449a7fcf`). On EchoPad since 25 December: without the tabs from 06:41 (build `1e949352`), with them from 08:41 (`8934f1f8`; not yet with the fix for pages that are away, `1da4fe96`). AUM calls an instance by its place: "m1:1", "m5:1". Still to be seen on the iPad:
 - The selectors in AUM: both sides find the same two again after AUM was force-quit and the session opened.
 - The scenes: a tap on the Controller loads the scene in that instance, with its window open and with it closed; what either window changes shows in the other at once.
 - RIFF, STACK and KIT on the Controller, both Fourfold windows closed, AUM playing: the arrows and lights run smoothly on both sides, a tap or a stroke is heard from the lane's next step, a held STACK cell or ribbon plays as on the page and lets go with the finger, also when the Controller's window is closed under it.

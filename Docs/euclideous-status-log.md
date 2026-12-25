@@ -15466,3 +15466,34 @@ lands that many with the page away. The two oldest are one step now (`fourfoldSc
 
 **Not proven.** Anything of steps 3 to 6 on the iPad: Paul's has step 2 (`449a7fcf`). §5.3's table is owed from there, and the lines in the device-debt list. No other host than AUM has been tried. Main has moved since (`241835ee`): it merges without a conflict, but the two have not been run together, and one
 thing has to be done when they are (`Docs/pending-tasks.md`).
+
+## 2026-12-25 — FOURFOLD CONTROLLER: RIFF, STACK and KIT on each side, and the Controller on main (**not shipped**; findings `Docs/controller-findings.md`)
+
+**Asked (Paul).** "Please add riff, stack, kit tabs to controller. Land to main and push to iPad."
+
+**What there is now.** Each side has tabs: SCENES · RIFF · STACK, in a DRUM session SCENES · KIT. The grids are Fourfold's own, with arrows, rails, ribbons, held cells and the chance editor, for the instance of that side, its own window open, closed or never opened. An edit from there is an edit of the page: heard the same way,
+shown in both windows at once, one step of the instance's own ↶. The tabs go with their instance when the sides swap. Not there: VEL/GATE, the RIFF tab's long-press menu, undo buttons.
+
+**How.** The grids are 1,500 lines of the page, tied to its state, so neither a copy nor a second page on one instance would do. Now the page's state (`FourfoldModel`, its undo history in it) belongs to the instance (`FourfoldAudioUnit.page`), and a `FourfoldRootView` draws the whole page or one grid of it (`alone`) from that one state.
+The first view on screen polls the engine for all of them (`FourfoldPageWindows`). In Fourfold without a Controller one view is one view: nothing it plays, saves or shows changes.
+
+**Found on the way.** (1) SwiftUI puts a grid on the other side before it takes it from this one when the sides swap; counted by its window, the page took itself for closed, and the grid would have stood still. Every view counts by itself. (2) What one window keeps moving 30 times a second would draw the page again in a window that is only
+hidden: that one is frozen (`whileShown`). (3) A host that opens another session behind a closed window, then a scene of it from the Controller: the page's ↶ could have brought the old session's lanes back. `sceneDrain` has `fix/load-silent-lane`'s guard, word for word; without it the new check fails. (4) A page's lights hold its state for
+1.6 s after a stop: a check that looks sooner sees a leak that isn't one. (5) **An old fault of Fourfold's, found because the Controller runs beside closed windows:** a page that has been told it is away
+went on drawing its lane strips and a few other lights as long as the music played. The switch of 20 November ("freezes every `TimelineView`") had missed them. Where the host hides the view instead of taking it away, drawing waits for pictures to be taken that nobody takes: the real extension under a host of its own spent 85 % of its
+main thread waiting, on main (`afccae95`) as here, and all Fourfolds and the Controller share that thread. Now every animation of the page asks whether the page is on screen; on screen nothing changes (every changed condition is the same there). The wait is 1 %. Two states are left as they are on main: a window never opened, and one
+hidden without a word (`Docs/pending-tasks.md`). (6) The way there: one check of the last round failed ("a closed page is not drawn for the grid beside it"), and for a while I took it for the harness. Two things lay under it: the harness's own host did not connect an instance again that it had taken out (its engine stood still, and its
+grid with it), and its loop was held up by (5). Both are put right, and the check notices a loop that stands still.
+
+**Installed** on EchoPad, 08:41, on Paul's word ("install on iPad now"), before the last round had finished: build `8934f1f8`, the code that landed but for (5). The build with (5) is made and waits for Paul's word.
+
+**Proven** (the code that landed: `dfce778e`; its plug-in and app code is that of `1da4fe96`, on main `afccae95`; its engine is that of `8934f1f8`, on which the full suite, the golden and the allocation runs were made).
+- *Real fingers* on the Controller above a real page: 12 tests, all passed. RIFF, STACK and KIT are the page's own (a tap, a stroke, a held cell, the chance editor; undone by the instance's ↶), the same with its window closed; the tabs; a page put away costs nothing on any of its tabs, in both modes (3 to 6 % of the main thread, as with the window closed; 26 to 46 % without the fix).
+- *Note for note:* pairs of instances under one host, one worked from the Controller, one by its own tab's calls, 14 × 40 things at random (59 landings, about 4,400 messages): the same documents and the same bytes at the same samples, whether the first has no page, its page open, closed, or a grid of it on the Controller.
+- *Windows:* the grid goes on through a swap of the sides, its own window opened, hidden, shown and closed, an instance replaced in one turn by another with its ID and back, and lets go of an instance its host lets go.
+- *Fourfold itself:* the full suite (3,877 passed, 0 failed, 6 skipped); golden 139 lines, 132 event files and KEEP identical; at 64, 256 and 1024 the same as main; no allocation while playing (114 documents, both plug-ins); restore 26, instances 46; the real extension with two plug-ins on iPadOS 26.5; two Fourfolds without a
+  Controller load the main thread as main's do, state by state; Release builds.
+- *Fourfold's page against main's, by the same tests on both:* the ten pictures are the same (those of a page standing still to the last pixel; the others were taken at another moment of the music); the undo audit, 29 of 29 on both; 62 tap tests, where the same 38 pass and the same 24 fail on both (stale ones, on main as well; 46 of the 62 ran just before the last change to the page's code, 16 after it);
+  scenes with the window closed, the page height tests and the fixed sequences of `page-height.sh`, the stack (326 KB at its deepest).
+
+**Not proven.** All of it on the iPad: how the grids move and feel in AUM, above all with several busy instances (the lines in the device-debt list); how AUM closes a window; §5.3's TIME table.
