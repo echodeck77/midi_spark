@@ -124,7 +124,14 @@ final class Host {
         }
         try! au.allocateRenderResources()
     }
+    /// `--frames N` (with `--golden`; FOURFOLD CONTROLLER §8 test 1: 64, 256, 1024): the documents are written in steps of 480 frames, and the unit is asked for N at a time. Compare such a run with one of another commit at the same N.
+    private static let chunk: UInt32? = CommandLine.arguments.firstIndex(of: "--frames").flatMap { CommandLine.arguments.count > $0 + 1 ? UInt32(CommandLine.arguments[$0 + 1]) : nil }
+    private static var owed: UInt32 = 0
     func render(_ frames: UInt32) {
+        guard let n = Host.chunk else { return renderNow(frames) }
+        Host.owed += frames; while Host.owed >= n { Host.owed -= n; renderNow(n) }
+    }
+    private func renderNow(_ frames: UInt32) {
         var flags = AudioUnitRenderActionFlags()
         var ts = AudioTimeStamp(); ts.mSampleTime = sampleTime; ts.mFlags = .sampleTimeValid
         buf.frameLength = frames
