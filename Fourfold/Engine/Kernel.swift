@@ -139,6 +139,7 @@ final class Kernel {
     func euclideousLockSnapSeq() -> UInt32 { router.lockSnapSeqPacked }
     /// EMITTER RATCHET §3.10: each output's pattern index at its most recent emitter hit, one byte per output A…D (0xFF = none yet) — a plain word the render thread rewrites and the page's 30 Hz poll reads, like the lock snap seq.
     func emitterIndexPacked() -> UInt32 { router.emitterIndexLive }
+    func laneRatchetIndexPacked() -> UInt64 { router.laneRatchetIndexLive }   // DRUM RATCH ON THE LANES §3.10: each lane part's pattern index, as the outputs' above
     func drumLiveVelPacked() -> (vel: UInt64, kitNotes: UInt32, notes: UInt64, strikes: UInt64) { (router.drumLiveVel, router.drumLiveKitNotes, router.liveNotes, router.liveStrikeSeq) }   // VELOCITY GRID §3.2: + every part's last note   // DRUM VELOCITY TAB §2.6
     func liveGateModes() -> (length: SIMD8<UInt32>, off: UInt8) { (router.liveModeLength, router.liveOffParts) }   // GATE ABS | REL AND OFF §2.11
     func drumLiveGatePacked() -> UInt64 { router.drumLiveGate }   // GATE TAB §2.6: each part's last sent length (stop index + 1, 20 = NEXT)

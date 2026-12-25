@@ -540,7 +540,7 @@ extension Host {
         guard AllocWatch.install() else { fputs("ALLOC UNAVAILABLE: no malloc_logger symbol in this process\n", stderr); exit(2) }
         // the factory presets all read the KEY source, so the other note sources (CHORDS, MIDI IN with the held chord, MIDI IN + HOLD, + LATCH) are audited on the default document too
         let sourceRuns = ["(default) GATE MODES MIDI IN", "(default) GATE MODES EMITTER RATCHETS OUTPUT MUTE", "(default) GATE MODES POLY", "(default) SCENES", "(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY", "(default) MIDI IN + REEL LOOPS",
-                          "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL", "(default) FILL TWO", "(default) DRUM FILL TWO", "(default) STACK WHEN", "(default) STACK WHEN GATE MODES", "(default) STACK WHEN POLY"]
+                          "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) LANE RATCHETS", "(default) LANE RATCHETS + EMITTER RATCHETS", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL", "(default) FILL TWO", "(default) DRUM FILL TWO", "(default) STACK WHEN", "(default) STACK WHEN GATE MODES", "(default) STACK WHEN POLY"]
         var names = ["(default)"]; names += au.factoryPresetNames(); names += sourceRuns
         var totalAllocs = 0, totalFrees = 0, dirty = 0, notLive = 0
         func step(_ i: Int) {
@@ -696,6 +696,20 @@ extension Host {
                         set[2] = EmitterRatchet(on: true, steps: 7, hits: 4, offset: 2, chance: 100, strikes: 3)
                         set[3] = EmitterRatchet(on: true, steps: 2, hits: 2, offset: 0, chance: 25, strikes: 4)
                         $0.euclideousEmitterRatchets = set
+                    }
+                }
+                if name.contains("LANE RATCHETS") {   // DRUM RATCH ON THE LANES (2026-12-24): a DRUM session with both ratchets of every lane on — the count's catch-up, the due rule, the decision, the strike layout, the choke and the end-of-window pass must allocate nothing
+                    au.editDocument {
+                        var lines = euclideousSetSessionMode($0.euclideousLinesResolved, drum: true)
+                        for i in lines.indices {
+                            lines[i].swapOn = true; lines[i].swapMode = i % 2 == 0 ? .layer : .swap; lines[i].swapOf = UInt8(2 + i); lines[i].swapHits = 1; lines[i].swapDelay = UInt8(i % 2); lines[i].notesOn = true
+                            var d = EmitterRatchet(on: true, steps: [8, 5, 16, 3][i % 4], hits: [3, 5, 16, 2][i % 4], offset: i, chance: [100, 50, 75, 100][i % 4], strikes: 2 + i % 3)
+                            d.length = [.auto, .four, .half, .two][i % 4]; d.bend = [0, 60, -40, 0][i % 4]; d.vel = [.flat, .fade, .swell, .fade][i % 4]; d.countsBits = i == 2 ? 0b111 : nil; d.restartBars = i == 1 ? 1 : 0
+                            var k = EmitterRatchet(on: true, steps: 4, hits: 3, offset: i, chance: 75, strikes: 4); k.perHit = i % 2 == 0; k.hitCountBits = 0b11_10_01_00; k.length = .three
+                            lines[i].drumRatch = d.normalized(); lines[i].kitRatch = k.normalized()
+                            if i == 3 { lines[i].fillOn = true; lines[i].fillBars = [Bool](repeating: true, count: 8); lines[i].fillSpeed = 3; lines[i].fillLength = 1; lines[i].fillLand = true; lines[i].restartRhythmBars = [2] }
+                        }
+                        $0.euclideousLines = lines
                     }
                 }
                 if name.contains("ANSWER") {   // ANSWER ferry (2026-11-02): the cycle latch, the window split, the phase rows, and TRADE's push — the record, the re-voiced rebuild and a second emission per hit (with the hocket fan-out and the routing worst case in the last run)

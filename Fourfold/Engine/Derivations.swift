@@ -11170,7 +11170,12 @@ struct EuclideousPulseStrike: Equatable { var onsetBeat: Double; var onsetAt: Do
     /// The output (bus 0…7) each layer's notes left on — the part's own; −1 = the event doesn't say (the strip then flashes in the lane's own colour).
     var riffDest: Int8 = -1, notesDest: Int8 = -1
     /// EMITTER RATCHET §3.10: the hit's RATCHED (low nibble) and MISSED (high nibble) outputs, bit 0…3 = A…D — what the RATCH tab's toggles and strips flare on. 0 for a hit no output ratcheted or missed.
-    var emitMasks: UInt8 = 0 }   // `rank` / `column`: the riff-grid row and column the engine reports for this hit (REPEAT's rank is the repeated note's); -1 = none
+    var emitMasks: UInt8 = 0
+    /// DRUM RATCH ON THE LANES §3.10: the lane's own ratchets on this hit (`EuclideousNoteViewEventSnapshot.laneRatch`).
+    var laneRatch: UInt8 = 0
+    /// §3.10 the strikes part `part` (0 the drum, 1 the kit) ratcheted this hit with (0 = it did not), and whether CHANCE stopped it.
+    func laneRatchStrikes(_ part: Int) -> Int { Int((laneRatch >> UInt8(4 * (part & 1))) & 0x07) }
+    func laneRatchMissed(_ part: Int) -> Bool { (laneRatch >> UInt8(4 * (part & 1))) & 0x08 != 0 } }   // `rank` / `column`: the riff-grid row and column the engine reports for this hit (REPEAT's rank is the repeated note's); -1 = none
 
 /// 9.2: the small retained list per lane, filled from the existing NOTE VIEW poll (nothing new is polled). Main-thread only (filled by the poll, read inside the surfaces' TimelineViews), held in
 /// `LiveTelemetry` so filling it never re-runs the page body. A strike is a kind 0 / 3 event that carries notes; a rest flash (kind 2), a tied rest with nothing struck and a muted / FX-tied hit post
@@ -11194,7 +11199,7 @@ final class EuclideousPulseFeed {
             if ev.notes.count > first { for i in first..<ev.notes.count { notes = max(notes, vel(i)) } }
             let at = anchorAt.timeIntervalSinceReferenceDate + (ev.onsetBeat - anchorBeat) * secPerBeat
             rings[lane].append(EuclideousPulseStrike(onsetBeat: ev.onsetBeat, onsetAt: at, riffVel: ev.hasRiffNote ? vel(0) : 0, notesVel: notes, rank: ev.hasRiffNote ? ev.rank : -1, column: ev.hasRiffNote ? ev.column : -1, cellColumn: ev.hasRiffNote ? ev.cellColumn : -1,
-                                                                            riffDest: ev.hasRiffNote && !ev.dests.isEmpty ? ev.dests[0] : -1, notesDest: ev.notes.count > first && ev.dests.count > first ? ev.dests[first] : -1, emitMasks: ev.emitMasks))
+                                                                            riffDest: ev.hasRiffNote && !ev.dests.isEmpty ? ev.dests[0] : -1, notesDest: ev.notes.count > first && ev.dests.count > first ? ev.dests[first] : -1, emitMasks: ev.emitMasks, laneRatch: ev.laneRatch))
             if rings[lane].count > Self.ringCap { rings[lane].removeFirst(rings[lane].count - Self.ringCap) }
         }
     }
@@ -16241,9 +16246,10 @@ func euclideousPartGap(_ start: EuclideousDueScan, walk w: EuclideousNotesWalk, 
         guard scan.chains.hasMelodyRestarts else { return 0 }
         return euclideousLaneChainPhase(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, tick: t, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats, hostBeat: hb).originTickM
     }
-    let drumLane: EuclideousDrumDueLane? = rule.part == .drum || rule.part == .kit
-        ? EuclideousDrumDueLane(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats,
-                                swapOn: rule.swapOn, swapLayer: rule.swapLayer, swapDelay: rule.swapDelay, swap: rule.swap) : nil
+    // (never an Optional: the first use of `Optional<EuclideousDrumDueLane>` on the render thread instantiated its metadata there — one allocation, found by the alloc audit. Off a DRUM lane the hits are not counted.)
+    let isDrumRule = rule.part == .drum || rule.part == .kit
+    let drumLane = EuclideousDrumDueLane(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats,
+                                         swapOn: rule.swapOn, swapLayer: rule.swapLayer, swapDelay: rule.swapDelay, swap: rule.swap, cycleHits: isDrumRule ? nil : 0)
     let needsWalk = rule.tie || rule.part == .stack && (rule.when != 0b11 || rule.firstOn)
     let origin0 = rule.tie || rule.holdHits > 0 || rule.holdSteps > 0 ? melodyOrigin(tick0, hitBeat) : 0
     func passOf(_ t: Int64, _ i: EuclideousLaneTickInfo) -> EuclideousPassStart { EuclideousPassStart(tick: t, localT: i.localT, raw: i.raw) }
@@ -16280,7 +16286,7 @@ func euclideousPartGap(_ start: EuclideousDueScan, walk w: EuclideousNotesWalk, 
             if chosen { passUsed = true }
         case .drum, .kit:
             if st.inFill { due = st.isHit; break }        // a drum fill's pool decides DRUM or KIT per slot: the fill's own hits
-            if let drumLane { let d = euclideousDrumPartsDue(drumLane, tick: st.tick, isHit: st.isHit, hostBeat: st.hitBeat); due = rule.part == .kit ? d.kit : d.drum }
+            let d = euclideousDrumPartsDue(drumLane, tick: st.tick, isHit: st.isHit, hostBeat: st.hitBeat); due = rule.part == .kit ? d.kit : d.drum
             if st.landStep, rule.landIsKit == (rule.part == .kit) { due = true }
         }
         if due { return (from - onset, max(0, st.onset - from), false) }
@@ -16606,10 +16612,10 @@ struct EuclideousDrumDueLane {
     var swapOn = false, swapLayer = false, swapDelay = 0, swap = EuclideousDrumPickShape()
     var cycleHits = 0
     init(buf: [Bool], n: Int, dir: EuclidDir, cycleLen: Int, sub: Double, chains: EuclideousLaneRestartChains, legacySpanBeats: Double,
-         swapOn: Bool = false, swapLayer: Bool = false, swapDelay: Int = 0, swap: EuclideousDrumPickShape = EuclideousDrumPickShape()) {
+         swapOn: Bool = false, swapLayer: Bool = false, swapDelay: Int = 0, swap: EuclideousDrumPickShape = EuclideousDrumPickShape(), cycleHits known: Int? = nil) {
         self.buf = buf; self.n = n; self.dir = dir; self.cycleLen = cycleLen; self.sub = sub; self.chains = chains; self.legacySpanBeats = legacySpanBeats
         self.swapOn = swapOn; self.swapLayer = swapLayer; self.swapDelay = swapDelay; self.swap = swap
-        for s in 0..<max(1, cycleLen) where buf[euclidReadIndex(s, n: n, dir: dir)] { cycleHits += 1 }
+        if let known { cycleHits = known } else { for s in 0..<max(1, cycleLen) where buf[euclidReadIndex(s, n: n, dir: dir)] { cycleHits += 1 } }
     }
     @inline(__always) func phase(_ tick: Int64, hostBeat: Double?) -> EuclideousLaneChainPhase {
         euclideousLaneChainPhase(buf: buf, n: n, dir: dir, cycleLen: cycleLen, sub: sub, tick: tick, chains: chains, legacySpanBeats: legacySpanBeats, hostBeat: hostBeat)

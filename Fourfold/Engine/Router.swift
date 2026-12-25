@@ -502,6 +502,15 @@ final class Router {
     private var emitterCounter = EmitterRatchetCounter()
     private var emitterWindowSerial: Int64 = 0
     private(set) var emitterIndexLive: UInt32 = 0xFFFF_FFFF
+    // DRUM RATCH ON THE LANES (Docs/ferry-drum-ratch-lanes.md) §3: the eight lane ratchets of the Euclideous row (all off ⇒ none of this is reached), their counts (a sanctioned accumulation, as the output counters: reset with them),
+    // the index each part's last due step fell on (one byte per slot = lane·2 + part, 0xFF = none yet; polled by the UI), and what the tick in flight is for its lane's two parts (set where the tick's walks are set, read by its `emitHit`).
+    private var laneRatchets = LaneRatchetSnap()
+    private var laneRatchetCounter = LaneRatchetCounter()
+    private(set) var laneRatchetIndexLive: UInt64 = ~0
+    private var laneRatchValid = false, laneRatchDrumDue = false, laneRatchKitDue = false
+    private var laneRatchDrumV: Int64 = 0, laneRatchKitV: Int64 = 0
+    /// §3.10: per NOTE VIEW event, the lane's own ratchets on this hit — bits 0…2 the DRUM's strikes (0 = it did not ratchet), bit 3 CHANCE stopped the DRUM's; bits 4…6 and 7 the same for the KIT.
+    private let nvLaneRatch = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 4 * Router.noteViewRing)
     /// §3.10: low nibble = the outputs that RATCHETED this hit, high nibble = the outputs where P(index) was a hit but CHANCE failed; one byte per NOTE VIEW event, parallel to the other `nv…` arrays.
     private let nvEmitMasks = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 4 * Router.noteViewRing)
     // KIT SOURCE (2026-11-23): the Euclideous row's render-ready drum kit — the one the render thread reads (the pool build in `runEuclidLine` and the per-rank velocity scale in `emitOneOutput`). Set per window from `p.kitSnap`; `anyOn` false (the default) ⇒ every KIT branch is skipped.
@@ -759,7 +768,9 @@ final class Router {
         }
         ccArmedMask = 0; ccMuteSentMask = 0; ccValueLive = 0xFFFF_FFFF; ccRecValid = 0; ccPendingReset = 0
     }
-    private func resetEmitterRatchetOrigin() { emitterCounter.reset(); emitterIndexLive = emitterCounter.indexPacked; resetEmitterCC() }
+    private func resetEmitterRatchetOrigin() { emitterCounter.reset(); emitterIndexLive = emitterCounter.indexPacked; laneRatchetCounter.reset(); laneRatchetIndexLive = ~0; laneRatchValid = false; resetEmitterCC() }
+    /// DRUM RATCH ON THE LANES §3.9: the pending strikes of one lane ratchet (tagged 8 + slot, where an output's are tagged 0…3), dropped. Their sounding strikes end at their own offs.
+    private func dropLaneRatchetTails(slot: Int) { let t = Int8(8 + slot); for i in echoTails.indices where echoTails[i].active && echoTails[i].emitterOut == t { echoTails[i].active = false } }
 
     // MARK: - EMITTER CC (CC SLOTS) — per-SLOT value, ramp and rate-limited emission. The state index is the SLOT k = output×ccSlotsPer + slot; the wire (cable / channel / `ccValueLive`) uses the output o = k / ccSlotsPer.
     /// One message per 1/96 note (a 96th note = 1/24 beat), in samples; ≥ 1. (An internal flood cap, not a user setting.)
@@ -1343,10 +1354,11 @@ final class Router {
     /// is pre-capped at `noteViewMaxNotes` by every caller (ample for any realistic chord). Write-side
     /// `nvNew` is capped at the ring size (never over-counted), matching `focusNoteNew`'s own idiom
     /// exactly — the ring naturally keeps-newest/drops-oldest with no extra branching needed.
-    private func pushNoteViewEvent(lane: Int, onsetBeat: Double, durationBeat: Double, kind: UInt8, noteCount: Int, column: Int8 = -1, rank: Int8 = -1, hasRiffNote: Bool = false, riffCount: Int = -1, withVels: Bool = false, cellColumn: Int8 = -1, emitMasks: UInt8 = 0) {
+    private func pushNoteViewEvent(lane: Int, onsetBeat: Double, durationBeat: Double, kind: UInt8, noteCount: Int, column: Int8 = -1, rank: Int8 = -1, hasRiffNote: Bool = false, riffCount: Int = -1, withVels: Bool = false, cellColumn: Int8 = -1, emitMasks: UInt8 = 0, laneRatch: UInt8 = 0) {
         guard lane >= 0, lane < 4 else { return }
         let slot = lane * Router.noteViewRing + nvHead[lane]
         nvOnsetBeat[slot] = onsetBeat; nvDurationBeat[slot] = durationBeat; nvKind[slot] = kind
+        nvLaneRatch[slot] = laneRatch   // DRUM RATCH ON THE LANES §3.10
         nvEmitMasks[slot] = emitMasks   // EMITTER RATCHET §3.10: RATCHED (low nibble) / MISSED (high nibble) outputs of this hit; 0 at every site that is not an emitter hit
         nvColumn[slot] = column; nvRank[slot] = rank; nvHasRiffNote[slot] = hasRiffNote; nvCellColumn[slot] = cellColumn
         nvRiffCount[slot] = UInt8(max(0, min(9, riffCount >= 0 ? riffCount : (hasRiffNote ? 1 : 0))))
@@ -1765,6 +1777,7 @@ final class Router {
     }
     private static let echoTailCap = 256
     private var echoTails = [EchoTail](repeating: EchoTail(), count: Router.echoTailCap)
+    private var echoLoNow: Double = 0          // DRUM RATCH ON THE LANES: this window's drain start, for the lane ratchets' own pass at its end
     private var echoPrevMEnd: Double = .nan   // last window's musical end — a large gap ⇒ a seek/loop discontinuity
 
     // THE FLOOD GOVERNOR (incident 2026-08-08: a runaway ECHO×HARM patch fed thousands of ev/s and wedged the
@@ -2161,6 +2174,8 @@ final class Router {
         var dests: [Int8] = []
         /// EMITTER RATCHET §3.10: low nibble = the outputs (bit 0…3 = A…D) whose own ratchet ratcheted this hit; high nibble = the outputs where P(index) was a hit but CHANCE failed. 0 = neither (and every site that is not an emitter hit).
         var emitMasks: UInt8 = 0
+        /// DRUM RATCH ON THE LANES §3.10: the lane's own ratchets on this hit — bits 0…2 the DRUM's strikes (0 = it did not ratchet), bit 3 CHANCE stopped the DRUM's; bits 4…6 and 7 the same for the KIT.
+        var laneRatch: UInt8 = 0
     }
     func drainEuclideousNoteViewEvents() -> [[EuclideousNoteViewEventSnapshot]] {
         var out: [[EuclideousNoteViewEventSnapshot]] = []
@@ -2177,7 +2192,7 @@ final class Router {
                 let notes = (0..<min(Router.noteViewMaxNotes, cnt)).map { nvNotes[nbase + $0] }
                 let vels = (0..<min(Router.noteViewMaxNotes, cnt)).map { nvVels[nbase + $0] }
                 let dests = (0..<min(Router.noteViewMaxNotes, cnt)).map { nvDests[nbase + $0] }
-                events.append(EuclideousNoteViewEventSnapshot(onsetBeat: nvOnsetBeat[slot], durationBeat: nvDurationBeat[slot], kind: nvKind[slot], notes: notes, column: nvColumn[slot], rank: nvRank[slot], hasRiffNote: nvHasRiffNote[slot], riffNoteCount: Int(nvRiffCount[slot]), hostSeconds: nvHostSeconds[slot], vels: vels, cellColumn: nvCellColumn[slot], dests: dests, emitMasks: nvEmitMasks[slot]))
+                events.append(EuclideousNoteViewEventSnapshot(onsetBeat: nvOnsetBeat[slot], durationBeat: nvDurationBeat[slot], kind: nvKind[slot], notes: notes, column: nvColumn[slot], rank: nvRank[slot], hasRiffNote: nvHasRiffNote[slot], riffNoteCount: Int(nvRiffCount[slot]), hostSeconds: nvHostSeconds[slot], vels: vels, cellColumn: nvCellColumn[slot], dests: dests, emitMasks: nvEmitMasks[slot], laneRatch: nvLaneRatch[slot]))
             }
             out.append(events)
         }
@@ -2718,9 +2733,11 @@ final class Router {
     /// preservation is v2). Runs BEFORE the empty-pool guard so a released chord's tail still sounds.
     private func drainEchoTails(mStart: Double, mEnd: Double, beatPos: Double, beatsPerSample: Double,
                                windowStart: Int64, windowEnd: Int64, S: Double, a: Double,
-                               out: MIDIEmitter?, diag: inout KernelDiag) {
+                               out: MIDIEmitter?, diag: inout KernelDiag, lanePass: Bool = false) {
+        // DRUM RATCH ON THE LANES §3.2: a lane ratchet's pending strikes (tagged 8 + slot) are sent in a pass of their own at the END of the window (`lanePass`), after its hits were judged, so a part's next note
+        // drops exactly the strikes that had not started at any buffer size. Every other tail is sent here, at the top of the window, as it always was.
         defer { euclideousStrikeEndsPart = true }
-        if !echoPrevMEnd.isNaN && abs(mStart - echoPrevMEnd) > S {   // seek/loop/tempo jump → drop tails
+        if !lanePass, !echoPrevMEnd.isNaN && abs(mStart - echoPrevMEnd) > S {   // seek/loop/tempo jump → drop tails
             clearEchoTails(); clearModeRepeats()
             resetEmitterRatchetOrigin()   // EMITTER RATCHET §2.5: a jump while the transport runs (a host loop, free-run handing the clock back) puts every lane back on a new beat with no transport edge — the count restarts with them, so a loop repeats
         }
@@ -2728,9 +2745,9 @@ final class Router {
         // next window is NOT bit-identical to `beatPos + frames × beatsPerSample`, so the half-open `[mStart, mEnd)` below could leave a one-ulp GAP between two windows —
         // and a deferred strike landing exactly on that boundary (a ratchet's thirds on a 64-multiple sample) would fire in neither. Within a microbeat of the previous
         // `mEnd`, start from it instead: windows tile exactly, so every strike fires once. Anything further apart (a real jump) is untouched.
-        let lo = (!echoPrevMEnd.isNaN && abs(mStart - echoPrevMEnd) < 1e-6) ? echoPrevMEnd : mStart
-        echoPrevMEnd = mEnd
-        for i in echoTails.indices where echoTails[i].active {
+        let lo = lanePass ? echoLoNow : ((!echoPrevMEnd.isNaN && abs(mStart - echoPrevMEnd) < 1e-6) ? echoPrevMEnd : mStart)
+        if !lanePass { echoPrevMEnd = mEnd; echoLoNow = lo }
+        for i in echoTails.indices where echoTails[i].active && (echoTails[i].emitterOut >= 8) == lanePass {
             let e = echoTails[i]
             euclideousStrikeLane = e.lane   // LANE SOLO: the repeat's voice is tagged with the lane that pushed it
             euclideousStrikeRank = e.rank   // MIX ROWS: …and drawn on the pool rank it was struck from
@@ -3232,6 +3249,7 @@ final class Router {
                 closeVoice(i, atSample: renderSampleImmediate, out: out)
             }
             outputNotesOff(atSample: renderSampleImmediate, out: out)
+            for i in echoTails.indices where echoTails[i].active && echoTails[i].emitterOut >= 8 { echoTails[i].active = false }   // DRUM RATCH ON THE LANES §3.9: ALL NOTES OFF drops the lane ratchets' pending strikes
         }
         // MULTI-SCENE scene SWITCH flush: close the OLD scene's sounding notes so the new scene (this render's
         // new snapshot generation) starts clean — a generation change alone doesn't flush. NOT hang-logged.
@@ -3350,6 +3368,12 @@ final class Router {
         drainEchoTails(mStart: mNow, mEnd: musicalOf(beatPos + Double(frameCount) * beatsPerSample, stepBeats: S, a: a),
                        beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, windowEnd: windowEnd,
                        S: S, a: a, out: out, diag: &diag)
+        defer {   // DRUM RATCH ON THE LANES §3.2: the lane ratchets' pending strikes due in this window, after its hits (every way out of this function passes here)
+            if laneRatchets.anyOn {
+                drainEchoTails(mStart: mNow, mEnd: musicalOf(beatPos + Double(frameCount) * beatsPerSample, stepBeats: S, a: a), beatPos: beatPos, beatsPerSample: beatsPerSample,
+                               windowStart: windowStart, windowEnd: windowEnd, S: S, a: a, out: out, diag: &diag, lanePass: true)
+            }
+        }
 
         // CHORDS BUTTON (Paul 2026-10-08): a real gap found while testing, not by inspection — this guard
         // predates CHORDS mode and was always safe before it: EVERY processor type in this engine has always
@@ -4858,6 +4882,19 @@ final class Router {
                             velWalkHitOrdRhythm = max(0, ord)   // D2: the DRUM row's HIT ordinal — hits since the RHYTHM origin
                             if lineIndex >= 0, lineIndex < 4 { drumRepeatHitOrd[lineIndex] = velWalkHitOrd; drumRepeatHitOrdRhythm[lineIndex] = velWalkHitOrdRhythm }
                         }
+                        // DRUM RATCH ON THE LANES §2: what this plain step is for the lane's two ratchets — due or not, and each part's count — judged here, before CHANCE, OFF, mutes, solo and PLAY are asked (§2.2), by the rule the
+                        // part's gap is read by. A FILL region's slots are not judged (§3.5): the plain steps the region covered are, at the first plain step after it. No lane ratchet on ⇒ skipped, bit for bit.
+                        laneRatchValid = false
+                        if isEuclideousRow, kitLane, lineIndex >= 0, lineIndex < 4, laneRatchets.laneOn(lineIndex), euclideousFillRegionNow == nil {
+                            let r0 = modeRule(second: false)
+                            let dl = EuclideousDrumDueLane(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats,
+                                                           swapOn: r0.swapOn, swapLayer: r0.swapLayer, swapDelay: r0.swapDelay, swap: r0.swap, cycleHits: cycleHits)
+                            let dc = laneRatchets[lineIndex * 2], kc = laneRatchets[lineIndex * 2 + 1]
+                            let r = laneRatchetCounter.advance(lane: lineIndex, dl, to: tick, restartBars: (dc.restartBars, kc.restartBars), steps: (dc.steps, kc.steps), beatsPerBar: beatsPerBar,
+                                                               fillOriginBeat: fillPlan?.originBeat, fillOriginTick: fillPlan.map { Int64(($0.originBeat / sub).rounded(.down)) } ?? 0)
+                            laneRatchValid = true; laneRatchDrumDue = r.drumDue; laneRatchKitDue = r.kitDue; laneRatchDrumV = r.drumCount; laneRatchKitV = r.kitCount
+                            laneRatchetIndexLive = laneRatchetCounter.indexPacked
+                        }
                         // ALT ferry (§2/§3): this hit's per-part effective OCT / VEL / GATE / OUT. Decided ONCE here (§2.4 — every note of the hit and every ratchet strike share the state), from the unit's count (all 0-based from the rhythm origin:
                         // HIT `ord`, STEP `localT`, PASS `cy`, BAR the absolute host bar). Defaults = the main values, so a lane with no pill on (altUses false) leaves every value untouched ⇒ byte-identical.
                         var altRiffOct = riffOctave, altNotesOct = octave, altRiffVel = velocityAbsolute, altNotesVel = notesVelocity
@@ -6264,6 +6301,7 @@ final class Router {
                                                            tau: mTickBeat, isRatchetThisHit: false, overlapBeats: overlapBeats10ms, busOf: busOf, outsOf: outsOf, ranks: pitchRank)
                                     // GATE TAB (review 2026-12-09): a per-lane-muted hit also ends the lane's NEXT holds — one struck earlier in the window the mute boundary fell in
                                     // opened after the window's mute sweep, and nothing else would end it before the lane's first hit after the unmute.
+                                    if lanesSeqMuted, isEuclideousRow, lineIndex >= 0, lineIndex < 4, laneRatchets.laneOn(lineIndex) { dropLaneRatchetTails(slot: lineIndex * 2); dropLaneRatchetTails(slot: lineIndex * 2 + 1) }   // DRUM RATCH §3.9: a muted lane's pending strikes go
                                     if lanesSeqMuted { euclideousEndNextHolds(lane: lineIndex, at: Int64(sampleOf(musical: mTickBeat, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)), out: out) }
                                     return
                                 }   // MUTE: "applies to the whole hit" — silent; the walk already advanced normally above
@@ -6419,6 +6457,31 @@ final class Router {
                                         emitterIndexLive = emitterCounter.indexPacked
                                     }
                                 }
+                                // DRUM RATCH ON THE LANES §3: the lane's own two ratchets. A part whose step is due (judged with the tick's walks) decides with its own count; where it strikes n times, every note that part sends on
+                                // this hit is struck n times on every output it leaves on (§3.1) — less the outputs whose OWN ratchet strikes this hit, which keep their strikes (§3.8). LAND's note is never struck (§3.5), and a
+                                // FILL region's slot never gets here with a judged step. Before deciding, a part that sends a note drops its own pending strikes from earlier hits (§3.2: the choke, by lane and part).
+                                var laneN = SIMD2<UInt8>(repeating: 0), laneBits: UInt16 = 0, laneFeed: UInt8 = 0
+                                func lanePartOf(_ j: Int) -> Int { pitchBus[j] > 0 ? Int(pitchBus[j].trailingZeroBitCount) & 1 : 0 }
+                                if laneRatchValid, isEuclideousRow, emits, emitLane == ownLineIndex, lineIndex >= 0, lineIndex < 4 {
+                                    for part in 0..<2 {
+                                        let slot = lineIndex * 2 + part, cfg = laneRatchets[slot]
+                                        guard cfg.on else { continue }
+                                        var sends = false
+                                        for j in 0..<pitchCount where lanePartOf(j) == part && !pitchSilenced(j) && finalPitch(pitches[j], oct: 0) != nil { sends = true; break }
+                                        if sends, cfg.length.spills { chokeEmitterTails(output: 8 + slot, hitBeat: mTickBeat) }
+                                        guard part == 0 ? laneRatchDrumDue : laneRatchKitDue else { continue }
+                                        let d = laneRatchetDecide(cfg, slot: slot, v: part == 0 ? laneRatchDrumV : laneRatchKitV)
+                                        if d.missed && sends { laneFeed |= UInt8(0x08) << UInt8(4 * part) }
+                                        let n = laneRatchetStrikeCount(cfg, d, stepBeats: subAtHit, tempo: tempo)
+                                        if n >= 2 { laneN[part] = UInt8(n) }
+                                    }
+                                    if laneN[0] >= 2 || laneN[1] >= 2 {
+                                        for j in 0..<pitchCount where j != landPitchIdx && laneN[lanePartOf(j)] >= 2 && emitOutsOf(j) & ~emitRatchetOuts != 0 {
+                                            laneBits |= UInt16(1) << UInt16(j)
+                                            if !pitchSilenced(j) && finalPitch(pitches[j], oct: 0) != nil { let part = lanePartOf(j); laneFeed |= (laneN[part] & 0x07) << UInt8(4 * part) }
+                                        }
+                                    }
+                                }
                                 // The outputs a pitch still strikes on the ordinary way: its outputs less those the emitter ratchet takes over (§3.3: copies on every other output strike as they would without this feature). With no output ratcheting this is
                                 // `outsOf` itself, so the whole engine below is the old one, bit for bit. A pitch left with no ordinary output (`emitOnlyBits`) strikes nothing there but keeps its place in the ROLL / RUN order.
                                 var emitOnlyBits: UInt16 = 0
@@ -6426,6 +6489,7 @@ final class Router {
                                     for j in 0..<pitchCount { let all = emitOutsOf(j); if all & emitRatchetOuts != 0 && all & ~emitRatchetOuts == 0 { emitOnlyBits |= UInt16(1) << UInt16(j) } }
                                 }
                                 func outsStrike(_ j: Int) -> UInt8? {
+                                    if (laneBits >> UInt16(j)) & 1 != 0 { return 0 }   // DRUM RATCH: every output of this pitch is struck by a ratchet (its lane's, or an output's own)
                                     guard emitRatchetOuts != 0 else { return outsOf(j) }
                                     let all = emitOutsOf(j)
                                     return all & emitRatchetOuts == 0 ? outsOf(j) : all & ~emitRatchetOuts
@@ -6433,19 +6497,20 @@ final class Router {
                                 // A DEFERRED strike of a pitch with no explicit output set still follows the part's routing when it falls due, as it always has: the tail names only the outputs the emitter ratchets took over (`outsExclude`).
                                 func tailExclude(_ j: Int) -> UInt8 { emitRatchetOuts != 0 && outsOf(j) == nil && emitOutsOf(j) & emitRatchetOuts != 0 ? emitRatchetOuts : 0 }
                                 func tailOuts(_ j: Int) -> UInt8? { tailExclude(j) != 0 ? nil : outsStrike(j) }
-                                func strikesPlain(_ j: Int) -> Bool { (emitOnlyBits >> UInt16(j)) & 1 == 0 }
+                                func strikesPlain(_ j: Int) -> Bool { ((emitOnlyBits | laneBits) >> UInt16(j)) & 1 == 0 }
                                 // RATCH v2 §2.3/§2.5 (2026-11-15): every note the hit sends on a ratcheting output sounds n times there — strike k at hitBeat + f(k/n)·spanBeats (SPREAD: spanBeats = LENGTH × the FILL-scaled step `subAtHit`;
                                 // f the BEND curve), lasting its effective gate as a share of its own slot, at the hit's velocity × the VEL ramp's share (§2.5). Strike 0 fires now; an in-window strike where it belongs; the rest deferred on the echo
                                 // ring. §0.2: LENGTH is ½ or 1 only, so every strike starts inside the step — nothing spills, no choke. The DEFAULT (LENGTH 1, BEND 0, VEL FLAT) is the even FIT path below, byte-identical to today. §3.7: a tie extends the last strike.
-                                func emitterRatchetStrikes() {
-                                    guard emitRatchetOuts != 0 else { return }
-                                    for x in 0..<4 where (emitRatchetOuts >> UInt8(x)) & 1 != 0 {
-                                        let n = Int(emitN[x]), xBit = UInt8(1) << UInt8(x)   // already SPREAD-capped at the decision site (§3.5)
-                                        let rc = emitterRatchets[x]
+                                // DRUM RATCH ON THE LANES §2.5: the same layout serves a lane's part (`lanePart` 0 the drum, 1 the kit): its pitches, on the outputs the lane strikes (`unitBit` is then unused), its tails tagged 8 + slot.
+                                func ratchetStrikes(_ rc: EmitterRatchetCfg, n: Int, unitBit: UInt8, tag: Int8, lanePart: Int) {
+                                    do {
                                         let effLen = emitterStrikeResolveLength(rc.length, stepBeats: subAtHit, tempo: tempo, maxCount: rc.maxCount)   // RATCH LENGTH §2.3: the same AUTO resolution the decision/cap used (maxCount ⇒ stable per emitter)
                                         let evenFlat = rc.bend == 0 && rc.vel == .flat     // BEND 0 + FLAT ⇒ even spacing + one velocity ⇒ today's single-tail path (byte-identical)
                                         let span = emitterStrikeSpanBeats(length: effLen, stepBeats: subAtHit)
-                                        for j in 0..<pitchCount where emitOutsOf(j) & xBit != 0 && !pitchSilenced(j) {   // §7: a CHANCE-silenced pitch sends nothing on any output (the emitter counters already ticked above)
+                                        for j in 0..<pitchCount where !pitchSilenced(j) {   // §7: a CHANCE-silenced pitch sends nothing on any output (the emitter counters already ticked above)
+                                            let xBit: UInt8 = lanePart < 0 ? unitBit : ((laneBits >> UInt16(j)) & 1 != 0 && lanePartOf(j) == lanePart ? emitOutsOf(j) & ~emitRatchetOuts : 0)
+                                            guard emitOutsOf(j) & xBit != 0 else { continue }
+                                            let nextGap = lanePart >= 0 && tieOf(j) > 0 ? modeGap(second: lanePart == 1).gap : nextHitGapBeats   // a lane ratchet's TIE runs to its own part's next due step
                                             guard let fp = finalPitch(pitches[j], oct: 0) else { continue }
                                             let mode = modeOf(j)
                                             let tieLast = tieOf(j) > 0 || mode   // an ABS / REL hit's last strike has its own length too (§2.7)
@@ -6454,7 +6519,7 @@ final class Router {
                                                 let spacing = span / Double(max(1, n))   // = subAtHit/n for LENGTH 1 (today's FIT spacing)
                                                 // GATE TAB §2.5: each strike lasts the shorter of the gate length and the time to the next strike, never under MIN NOTE (built: spacing × the part's gate share)
                                                 let gate = mode ? modeStrike(j, start: 0, slot: spacing, last: false) : gateAltOf(j) ? max(minGateBeats5ms, spacing * pitchGate[j]) : max(minGateBeats5ms, min(gateLenOf(j), spacing))
-                                                let lastGate = mode ? modeStrike(j, start: Double(n - 1) * spacing, slot: spacing, last: true) : tieLast ? max(gate, (nextHitGapBeats - Double(n - 1) * spacing) + (gateAltOf(j) ? pitchGate[j] * tieOf(j) : min(gateLenOf(j), tieOf(j)))) : gate
+                                                let lastGate = mode ? modeStrike(j, start: Double(n - 1) * spacing, slot: spacing, last: true) : tieLast ? max(gate, (nextGap - Double(n - 1) * spacing) + (gateAltOf(j) ? pitchGate[j] * tieOf(j) : min(gateLenOf(j), tieOf(j)))) : gate
                                                 euclideousStrikeEndsOnNext = !mode
                                                 strikeChord(tau: mTickBeat, velScale: 1.0, gateBeats: gate, octave: 0, explicitNote: pitches[j], rank: pitchRank[j], explicitVel: pitchVel[j], busOverride: busOf(j), outsOverride: xBit)
                                                 var k = 1
@@ -6468,11 +6533,11 @@ final class Router {
                                                 let lastRegular = tieLast ? n - 2 : n - 1
                                                 if k <= lastRegular {
                                                     pushEchoTail(onset: mTickBeat + Double(k - 1) * spacing, note: fp, vel: pitchVel[j], rank: pitchRank[j], busMask: repBusMask, outsOverride: outsOf(j) == nil ? nil : xBit, outsOnly: xBit,
-                                                                 timeBeats: spacing, repeats: lastRegular - k + 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: gate, emitterOut: Int8(x), emitterHitBeat: mTickBeat)
+                                                                 timeBeats: spacing, repeats: lastRegular - k + 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: gate, emitterOut: tag, emitterHitBeat: mTickBeat)
                                                 }
                                                 if tieLast && k <= n - 1 {
                                                     pushEchoTail(onset: mTickBeat + Double(n - 2) * spacing, note: fp, vel: pitchVel[j], rank: pitchRank[j], busMask: repBusMask, outsOverride: outsOf(j) == nil ? nil : xBit, outsOnly: xBit,
-                                                                 timeBeats: spacing, repeats: 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: lastGate, emitterOut: Int8(x), emitterHitBeat: mTickBeat)
+                                                                 timeBeats: spacing, repeats: 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: lastGate, emitterOut: tag, emitterHitBeat: mTickBeat)
                                                 }
                                             } else {
                                                 // §2.3 bent spacing / §2.5 per-strike velocity ⇒ ONE deferred tail per strike (a bent run can't share a fixed timeBeats).
@@ -6481,7 +6546,7 @@ final class Router {
                                                     let slot = emitterStrikeSlotBeats(k: k, n: n, length: effLen, bend: rc.bend, stepBeats: subAtHit)
                                                     var gate = gateAltOf(j) ? max(minGateBeats5ms, slot * pitchGate[j]) : max(minGateBeats5ms, min(gateLenOf(j), slot))   // GATE TAB §2.5
                                                     if mode { gate = modeStrike(j, start: start, slot: slot, last: k == n - 1) }
-                                                    else if tieLast && k == n - 1 { gate = max(gate, (nextHitGapBeats - start) + (gateAltOf(j) ? pitchGate[j] * tieOf(j) : min(gateLenOf(j), tieOf(j)))) }   // §3.7
+                                                    else if tieLast && k == n - 1 { gate = max(gate, (nextGap - start) + (gateAltOf(j) ? pitchGate[j] * tieOf(j) : min(gateLenOf(j), tieOf(j)))) }   // §3.7
                                                     euclideousStrikeEndsOnNext = !mode
                                                     let vel = UInt8(max(1, min(127, Int((Double(pitchVel[j]) * emitterStrikeVelShare(vel: rc.vel, depth: rc.depth, k: k, n: n)).rounded()))))   // §2.5 ramp, ≥1
                                                     let tau = mTickBeat + start
@@ -6491,25 +6556,31 @@ final class Router {
                                                     } else {
                                                         let tb = max(1e-6, slot)   // the drain fires at onset + timeBeats ⇒ onset = tau − tb
                                                         pushEchoTail(onset: tau - tb, note: fp, vel: vel, rank: pitchRank[j], busMask: repBusMask, outsOverride: outsOf(j) == nil ? nil : xBit, outsOnly: xBit,
-                                                                     timeBeats: tb, repeats: 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: gate, emitterOut: Int8(x), emitterHitBeat: mTickBeat)
+                                                                     timeBeats: tb, repeats: 1, feedDelay: 1.0, decay: 1.0, offset: 0, pitch: 0, gateBeats: gate, emitterOut: tag, emitterHitBeat: mTickBeat)
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 }
+                                func emitterRatchetStrikes() {
+                                    for x in 0..<4 where (emitRatchetOuts >> UInt8(x)) & 1 != 0 { ratchetStrikes(emitterRatchets[x], n: Int(emitN[x]), unitBit: UInt8(1) << UInt8(x), tag: Int8(x), lanePart: -1) }   // n already SPREAD-capped at the decision site (§3.5)
+                                    guard laneBits != 0 else { return }
+                                    for part in 0..<2 where laneN[part] >= 2 { ratchetStrikes(laneRatchets[lineIndex * 2 + part], n: Int(laneN[part]), unitBit: 0, tag: Int8(8 + lineIndex * 2 + part), lanePart: part) }
+                                }
                                 let emitMasks: UInt8 = (emitMissedOuts << 4) | emitRatchetOuts
                                 var nRep = maskRatchetReps(lineIndex: lineIndex, rank: repRank, mm: mm, maskedChancePassed: maskedChancePassed, sub: sub, tempo: tempo)
                                 if rollSuppressRatchet { nRep = nil }   // DRUM LADDER amd 2 §1.3: a ROLL hit's two tempo-locked strikes REPLACE the mask ratchet (a demoted roll does not set the flag ⇒ its ratchet stands)
                                 // FILL §2.5 ROLL: a fired hit inside a region strikes 1+round(ROLL·u) times — max with any mask ratchet, riding the shared RATCH path below (repSpacing = subAtHit/nRep, so a RUSH slot's roll rides its own shrinking step). 1 off a fill ⇒ nRep unchanged ⇒ byte-identical.
                                 if euclideousFillRollNow > 1 { nRep = max(nRep ?? 1, euclideousFillRollNow) }
+                                if nRep != nil { laneBits = 0; laneFeed &= 0x88 }   // DRUM RATCH: a hit the mask's own ratchet or a fill's ROLL already repeats is not struck again by its lane
                                 // RUN (§7.4): its notes are never carried on legato and never stay open into the next hit — they take part in the reconcile as ordinary (below-100%) notes, so what the
                                 // notes layer was holding legato ends here exactly as at a hit that doesn't continue it.
                                 if notesSpreadActive == .run, notesStruck > 0 {
                                     for j in 0..<pitchCount where (notesSlotBits >> UInt64(4 * j)) & 0xF != 0xF { pitchGate[j] = min(pitchGate[j], 0.99) }
                                 }
                                 let handled = reconcileEuclidLegato(lineIndex: lineIndex, pitches: pitches, pitchCount: pitchCount, vels: pitchVel, gates: pitchGate,
-                                                                     tau: mTickBeat, isRatchetThisHit: nRep != nil, overlapBeats: overlapBeats10ms, busOf: busOf, outsOf: outsStrike, neverLegatoBits: emitOnlyBits, ranks: pitchRank)
+                                                                     tau: mTickBeat, isRatchetThisHit: nRep != nil, overlapBeats: overlapBeats10ms, busOf: busOf, outsOf: outsStrike, neverLegatoBits: emitOnlyBits | laneBits, ranks: pitchRank)
                                 if let nRep {
                                     // AUDIBLE RATCHET, take 3 — THE REAL ROOT CAUSE (2026-10-13, Paul: first
                                     // "still not working in any perceptible way," then, after take 2 (every
@@ -6581,7 +6652,7 @@ final class Router {
                                         if nc > 0 {
                                             let (onset, duration) = nvTiming(repSpacing * pitchGate[0])   // NOTE VIEW's one duration: pitch 0's
                                             pushNoteViewEvent(lane: lineIndex, onsetBeat: onset, durationBeat: duration, kind: 0, noteCount: nc,
-                                                               column: wipeColumn, rank: wipeRankOut, hasRiffNote: hadRiffNote, riffCount: nvRiffLead(), withVels: true, cellColumn: wipeCellColumn, emitMasks: emitMasks)
+                                                               column: wipeColumn, rank: wipeRankOut, hasRiffNote: hadRiffNote, riffCount: nvRiffLead(), withVels: true, cellColumn: wipeCellColumn, emitMasks: emitMasks, laneRatch: laneFeed)
                                         }
                                     }
                                     cacheWholeSet()
@@ -6638,7 +6709,7 @@ final class Router {
                                     if nc > 0 {
                                         let (onset, duration) = nvTiming(gateBeatsOf(0))   // NOTE VIEW's one duration: pitch 0's (the riff note when the hit has one)
                                         pushNoteViewEvent(lane: lineIndex, onsetBeat: onset, durationBeat: duration, kind: tieOf(0) > 0 ? 3 : 0, noteCount: nc,
-                                                           column: wipeColumn, rank: wipeRankOut, hasRiffNote: hadRiffNote, riffCount: nvRiffLead(), withVels: true, cellColumn: wipeCellColumn, emitMasks: emitMasks)
+                                                           column: wipeColumn, rank: wipeRankOut, hasRiffNote: hadRiffNote, riffCount: nvRiffLead(), withVels: true, cellColumn: wipeCellColumn, emitMasks: emitMasks, laneRatch: laneFeed)
                                     }
                                 }
                             }
@@ -7368,6 +7439,10 @@ final class Router {
             else { euclideousListenCount = min(p.euclidLines.count, euclideousListenOrderScratch.count); for i in 0..<euclideousListenCount { euclideousListenOrderScratch[i] = i } }
             emitterRatchets = isEuclideousRow ? p.emitterRatchets : EmitterRatchetSnap()   // EMITTER RATCHET: the Euclideous row's four output ratchets (inert default for every other cell)
             emitterSpillAny = emitterRatchets.spillAny   // RATCH LENGTH: gate the per-output choke (false ⇒ never runs ⇒ byte-identical)
+            if isEuclideousRow, p.laneRatchets != laneRatchets {   // DRUM RATCH ON THE LANES §3.9: a ratchet turned off (or a lane no longer DRUM) drops its pending strikes
+                for slot in 0..<8 where laneRatchets[slot].on && !p.laneRatchets[slot].on { dropLaneRatchetTails(slot: slot) }
+                laneRatchets = p.laneRatchets
+            }
             euclideousKit = isEuclideousRow ? p.kitSnap : EuclideousKitSnap()   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
             euclideousMelVel = isEuclideousRow ? p.melVelSnap : EuclideousMelVelSnap()   // VELOCITY GRID §2.3 MELODIC
             euclideousGate = isEuclideousRow ? p.gateSnap : EuclideousGateSnap()   // GATE TAB §2.3

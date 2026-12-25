@@ -368,6 +368,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func setEuclideousLockLive(held: UInt8, revs: UInt32) { kernel.setEuclideousLockLive(held: held, revs: revs) }
     /// LANE LOCK: the Router's landed-snap counters (one byte per lane) and the beats they landed at — the page applies each landed snap to the document.
     func pollEuclideousLockSnapSeq() -> UInt32 { kernel.euclideousLockSnapSeq() }
+    func pollLaneRatchetIndexPacked() -> UInt64 { kernel.laneRatchetIndexPacked() }   // DRUM RATCH ON THE LANES §3.10
     func pollEmitterIndexPacked() -> UInt32 { kernel.emitterIndexPacked() }   // EMITTER RATCHET §3.10: rides the existing 30 Hz fast poll (no array copy — nothing for the render thread to copy-on-write)
     func pollDrumLiveVel() -> (vel: UInt64, kitNotes: UInt32, notes: UInt64, strikes: UInt64) { kernel.drumLiveVelPacked() }   // DRUM VELOCITY TAB §2.6: same 30 Hz poll
     func pollLiveGateModes() -> (length: SIMD8<UInt32>, off: UInt8) { kernel.liveGateModes() }   // GATE ABS | REL AND OFF §2.11: same 30 Hz poll
