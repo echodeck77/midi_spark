@@ -501,7 +501,9 @@ final class FourfoldUndoAuditTests: XCTestCase {
         let chance = app.el("Emitter A hits 3")   // RATCH EXPAND: CHANCE is behind the config button; the HITS cell on the collapsed row is the same cell view (drag = one step, double tap = reset)
         XCTAssertTrue(chance.waitForExistence(timeout: 3), "A's HITS cell")
         let from = chance.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        from.press(forDuration: 0.3, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 30)), withVelocity: .slow, thenHoldForDuration: 0.2); let b = settled()
+        // A SHORT drag, 15 points down, is one step of HITS. (2026-12-26: with the cell's double tap attached before its drag, iPadOS 17.5 gave the drag nothing for its first 45 points or so. Run this on a 17.5 simulator after any change to the cell's gestures.)
+        from.press(forDuration: 0.3, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 15)), withVelocity: .slow, thenHoldForDuration: 0.2); let b = settled()
+        XCTAssertEqual(app.els(prefix: "Emitter A hits ").element(boundBy: 0).label, "Emitter A hits 2", "15 points down is one step")
         XCTAssertEqual(b.differingParts(from: a), ["emitterRatchets"], "ONE drag across the cell: \(b.raw)"); XCTAssertEqual(b.undo, a.undo + 1, "one drag is ONE undo step: \(b.raw)"); XCTAssertTrue(b.consistent, b.raw)
 
         app.els(prefix: "Emitter A hits ").element(boundBy: 0).doubleTap(); let c = settled()

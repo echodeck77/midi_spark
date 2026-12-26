@@ -15702,3 +15702,50 @@ are in `Docs/pending-tasks.md`, the first as a DECIDE: it is in 1.1.0.
 **Not proven.** RATCH's undo test on iPadOS 17.5: it fails there at its first drag, as it does with main (above); the CC one passes there. All of it on the iPad, which wasn't there: whether OUT's keys, RATCH's cells and CC's slots can be read and hit in AUM's window at 95 %, how smoothly OUT's bars run on both sides, and the two things only hands can try (a scene landing under a ratchet drag; Control Center under a drag on BEND or a CC bar). The device-debt list has the lines.
 
 **My choices.** The tab's name, OUT, like the first of the three under it. VEL for VEL/GATE at 760 × 480 in a MELODIC session. An output's own page closes when the side goes to another of its tabs. The panel grows by a fifth at most, so a window from about 1000 × 700 up has empty card under it. Putting right the three faults of Fourfold's own page in this job, as with the review before. Leaving as they are: two drags at once on one page share an undo checkpoint (a step can then hold a little more or less than one of them).
+
+## 2026-12-26 — A ratchet's value cells take a drag from its start on iPadOS before 18 (on main, **not shipped**)
+
+**Asked (Paul, 26 December, late evening):** "Yes please", to: shall I fix the drag on a ratchet's STEPS, HITS and OFFSET cells for older iPadOS next.
+
+**What was wrong.** On the iPadOS 17.5 simulator a drag on one of a ratchet's value cells did nothing until the finger had gone about 45 points, and then began with all of that at once. HITS dragged 12, 20 or 30 points stayed where it was; dragged 60 it jumped by six. All six cells are the one view: STEPS, HITS, OFFSET and STRIKES on RATCH, CHANCE and RESTART on the
+ratchet's own page, the same on a DRUM lane's RATCH tab, and on the Controller's OUT tab. The evening's reply to Paul said "does nothing": only 30 points had been tried then. Measured with a log line in the cell's gesture: a short drag got `onEnded` and never `onChanged`; one of 60 or 100 points got its first `onChanged`
+at 48.5 or 47.0 points of translation.
+
+**Why.** The cell's double tap (its reset) was attached before its drag. The gesture system before iPadOS 18 lets the inner one go first: the drag waited until the touch could no longer be a tap, and that system decides so only at about 45 points of travel. iPadOS 18 rebuilt SwiftUI's gestures, and 18.6 and 26.5 take either order, so no
+device here ever showed it. It is in 1.1.0 (18), and has been since the cells came in October.
+
+**Tried on 17.5 before choosing**: one test build with the cell's gestures in several orders, and on each the same six drags, a double tap, a tap and a hold; then each order on 18.6 and 26.5 as well, where all of them behave alike.
+- the double tap, then `.gesture(drag)`, as it was: held back.
+- the double tap as `simultaneousGesture`, then `.gesture(drag)`: held back just the same.
+- the double tap, then a drag with no minimum distance and its 6 points counted by hand: held back just the same.
+- `.gesture(drag)`, then `.onTapGesture(count: 2)`: right. **This one landed.**
+- `.gesture(drag)`, then the double tap as `simultaneousGesture` (BEND's and DEPTH's shape): right.
+- the double tap, then the drag as `simultaneousGesture` or `highPriorityGesture`: right.
+
+**What changed.** Two modifiers of `EmitterRatchetCell` changed places (`Fourfold/UI/RatchPanelPainter.swift`): the drag first, the double tap after it. Nothing else: the same drag (it begins after 6 points, 10 points a step), the same reset, VoiceOver's actions untouched. Chosen over BEND's shape because there the two are recognised
+together, and a touch is still a tap at 44 points: two short drags one right after the other might count as a double tap and reset the value. With the drag first and the tap after it, a touch that has become a drag is no tap any more. (Read, not tried: no test tool here makes two touches that fast. `Docs/pending-tasks.md` has it for BEND
+and DEPTH, the device-debt list a check for a finger.)
+
+**Proven.**
+- `FourfoldUndoAuditTests.testRatch_EditsAreStepsAndUndoRedoRetraceThem` now drags HITS 15 points and wants exactly one step; then the reset, undo and redo, BEND and DEPTH as before. With main (`afe6c9ef`) it fails on 17.5 at its first drag (seen in the evening, with 30 points); with the fix it passes on iPadOS 17.5, 18.6 and 26.5. With it on
+  each system: `testCC_…` and `FourfoldDrumRatchUITests` (the drum lanes' RATCH tab). 3 of 3 on each.
+- `EmitterRatchetTests.testTheValueCellsDragIsAttachedBeforeItsDoubleTap` reads the cell's source for the order, and that the cell has the one tap only: held on every run of the suite, not only when someone boots a 17.5 simulator.
+- The whole undo audit on iPadOS 17.5 (`FourfoldUndoAuditTests`, 33 tests), to see what else of the page that system does not take: 21 pass, 3 skip as on every system, and 9 could not be run to their end, because there the test tool itself crashes the app in a long test (below). It says little about the page's OTHER drags,
+  though: the audit's are long ones (a fader from a fifth of its width to three fifths), and a drag held back for 45 points still ends where it should. DEPTH's 30 points do move it there, and CC's bars follow.
+- Read instead: a search of the sources for a tap attached before a drag on the same view finds the stepper of the hidden SEQ tab and nothing else. A tap on a view INSIDE one that drags was neither searched for nor tried.
+- The Mini's 13 tests (iPhone 17 Pro, iOS 26.5): 0 failures. Type-checked for the extension, the harness and the Mini.
+- The full unit suite, once, with the final code: 3,928 passed, 0 failed, 6 skipped (the afternoon's 3,927 and the new one).
+
+**Not proven.** A real iPad with iPadOS 15, 16 or 17: there is none here (EchoPad runs 26), and no simulator older than 17.5 exists on this machine. That two quick short drags don't reset a cell (above). That the page's other drags start at once on 17.5: only a short drag on each would show it, and no test makes one
+(offered to Paul; best after the Mini session's change to those drags is on main). The Controller's finger tests were not run again: its OUT tab shows the same cell, and none of them drags one.
+
+**Found on the way, not changed** (`Docs/pending-tasks.md`): the stepper of the SEQ tab's FX panel has the old order (no build shows that tab); BEND's and DEPTH's double tap and two quick drags (above).
+
+**The test tool on 17.5.** Nine tests of the audit ended there in "Lost connection to the application": the five random-edit runs (`testPOLICY_…`), the depth cap, sixty rapid taps, the undo storm while playing, a host's preset change. Every one of the crash reports has the same stack with none of Fourfold's code in it: XCTest's own
+library inside the app logs a line for each element of each snapshot on that system, the system quarantines the app for its logging volume, and XCTest's hook for that dies on a null string. The probe's first run had lost its last variant the same way, which I first put down to my own log lines. Switching the log stream off for
+what the simulator launches (`launchctl setenv OS_ACTIVITY_MODE disable`) got three of the nine through; the six longest still crash. So what the audit says of 17.5 is what its 21 shorter tests say, and those nine say nothing either way. In `Docs/pending-tasks.md` (STALE UNDO UI TESTS), with what is untried.
+
+**Other sessions.** The Mini session is changing every other drag of the page tonight (`fix/drags-stop-and-light`: the page's plain drags that lose their value as another app comes forward). Agreed with it: this cell first, here; it rebases over this, puts its own protection on the cell in the same place, and keeps the order and both tests. It
+was sent the cause, the orders tried and the audit's list on 17.5 as its baseline. Another session put a Debug build of main `afe6c9ef` on EchoPad at 21:51 on Paul's word: this fix is not in it.
+
+**My choices.** The order that landed, over BEND's shape (above). The test's drag: 15 points, slow, which is one step with room on both sides (a step is 10).

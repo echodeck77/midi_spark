@@ -1573,3 +1573,8 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 ### A stopped song that is moved, and a KIT drag as another app opens (2026-12-26; on main, in no build)
 - In AUM, stopped, with Fourfold's window open: take the song back to the start, and move it to another bar in whatever other ways AUM has. The numbers on the lane strips and the chord in the header follow within half a second, and no PLAY button's triangle is bright.
 - In a DRUM session in AUM, KIT tab: drag DELAY to +3 and, with the finger still on it, let another app come forward (a tap on a notification with the other hand, or the app switcher). Back in AUM, DELAY reads +3. The same with the KIT card's NOTE and its VEL trims.
+
+### A ratchet's value cells on iPadOS before 18 (2026-12-26; on main, in no build)
+- On an iPad with iPadOS 15, 16 or 17 (none here: EchoPad runs 26, and the oldest simulator is 17.5): on RATCH, drag STEPS, HITS or OFFSET of an output a finger's width up or down. The value follows from the start, one step for every 10 points, with no jump; a double tap puts it back. The same for CHANCE and RESTART on the ratchet's own page, and for a DRUM lane's on its RATCH tab.
+- On EchoPad (iPadOS 26), the same cells: a drag still begins after 6 points, a double tap still resets, and two short drags one right after the other do NOT reset the value (the cell's double tap now comes after its drag; no test tool here makes two touches that fast).
+- On EchoPad, on a ratchet's own page: flick BEND up a little twice, quickly, as fast as a double tap. Does it end at 0? Then its double tap takes two short drags for itself (`Docs/pending-tasks.md`, the reviews of 2026-12-24); the same on DEPTH.

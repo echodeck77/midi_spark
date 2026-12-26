@@ -496,6 +496,20 @@ final class EmitterRatchetTests: XCTestCase {
 
     // MARK: - §4.6 / §4.7 / §6.2 — the cells
 
+    /// The value cell's drag is attached BEFORE its double tap (2026-12-26). The other way round, iPadOS 17.5 gave the drag nothing until the finger had gone about 45 points: a drag of 30 changed nothing, one of 60 jumped. Only a finger on an
+    /// old system shows that (`FourfoldUndoAuditTests.testRatch_EditsAreStepsAndUndoRedoRetraceThem` on the iPadOS 17.5 simulator), and those tests run seldom; this one reads the order and runs every time.
+    func testTheValueCellsDragIsAttachedBeforeItsDoubleTap() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("UI/RatchPanelPainter.swift")
+        let src = try String(contentsOf: url, encoding: .utf8)
+        let from = try XCTUnwrap(src.range(of: "struct EmitterRatchetCell: View")), to = try XCTUnwrap(src.range(of: "struct EmitterRatchetConfigButton: View"))
+        let cell = src[from.upperBound..<to.lowerBound]
+        let code = cell.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.drop(while: { $0 == " " }).hasPrefix("//") }.joined(separator: "\n")      // (the comment above the gesture names both)
+        let drags = [".gesture(", "EuclideousHoldDrag("].compactMap { code.range(of: $0)?.lowerBound }
+        let drag = try XCTUnwrap(drags.min(), "the cell's drag"), tap = try XCTUnwrap(code.range(of: ".onTapGesture(count: 2)"), "the cell's double tap")
+        XCTAssertLessThan(drag, tap.lowerBound, "the drag comes first: a double tap attached before it holds it back on iPadOS 17")
+        XCTAssertEqual(code.components(separatedBy: "TapGesture(").count - 1, 1, "one double tap, and no other tap, on the cell")
+    }
+
     /// A drag on a value cell (review 2026-12-26). Alone on its ratchet it writes, at every point of its way, exactly what the cell always wrote. What something else has changed under the finger (a scene that landed, a tap in another window,
     /// a finger on the cell beside this one) stays: only the cell's own value follows the finger, without a jump, and for the rest of the drag.
     func testACellDragLeavesWhatElseHasChanged() {
