@@ -156,6 +156,12 @@ extension Host {
             var n = places(); check(n > 4, "the grid follows the walk (\(n) places seen)"); state.show(.scenes, .left); wait(0.3); n = places(); check(!m.windows.any && n == 1, "back on SCENES no window shows its page, and nothing looks for it (\(n))"); state.show(.stack, .left); wait(0.3); check(m.windows.any, "STACK: one does")
             state.show(.riff, .left); state.show(.scenes, .right); wait(0.4); state.choose(other.instanceID!, .left); wait(0.4); n = places(); check(state.tab(.right) == .riff && state.tab(.left) == .scenes && right.unit === a && m.windows.any && n > 4, "the sides swap: the grid goes over with its instance, and moves on (\(n))")
             state.choose(a.instanceID!, .left); wait(0.4); n = places(); check(left.unit === a && state.tab(.left) == .riff && n > 4, "…and back (\(n))")
+            // OUT (2026-12-26): the lower-right panel by itself hears what the instance sends, and RATCH where its outputs stand, though only the Controller shows its page
+            for t in [EuclideousSeqTab.out, .ratch, .cc] {
+                state.show(.out, .left); state.show(panelTab: t, .left); wait(0.4); n = places(); let named = m.meters.out.model.labels.compactMap { $0 }.count
+                check(m.windows.any && !m.windows.whole && n > 4 && named > 0, "OUT, its \(t.label): the page is looked at for it, and the notes it sends are named (\(n) places, \(named) buttons)")
+            }
+            state.show(panelTab: .out, .left); state.show(.riff, .left); wait(0.3)
             // the instance on the other side is replaced, in one turn, by another that has its ID: its grid is the new one's
             state.show(.riff, .right); wait(0.4); let id = other.instanceID!, was = (other.page as! FourfoldModel).number; other.deallocateRenderResources(); FourfoldInstanceList.shared.leave(other)
             let next = Band.unit("m2:1"); next.instanceID = id; try! next.allocateRenderResources(); wait(0.5)

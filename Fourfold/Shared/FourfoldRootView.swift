@@ -1899,8 +1899,8 @@ struct FourfoldRootView: View {
     }
     /// The views of this page that are on screen, this one last: what a leaf view looks at by itself is kept moving for these, and for no other.
     private var placesOnScreen: [FourfoldPagePlace] { m.windows.onScreen.compactMap { $0 as? FourfoldPagePlace }.filter { $0 !== place } + [place] }
-    /// OUT GRID: the names, to each view by itself. To one that is away none is told: it hears of them as it comes back.
-    private func tellOut() { for p in placesOnScreen { meters.out.tell(p.outNames) } }
+    /// OUT GRID: the names, to each view by itself. To one that is away none is told: it hears of them as it comes back. (At work for a window that doesn't show the page, `ask`, there is no view to tell, and no `place` to look at.)
+    private func tellOut() { if !m.unseen { for p in placesOnScreen { meters.out.tell(p.outNames) } } }
     /// 4 Hz: resync the mirrors from the document (a host session restore, a preset), the migrations, the transport / beat clock.
     @_optimize(speed)
     func slowPoll() {
