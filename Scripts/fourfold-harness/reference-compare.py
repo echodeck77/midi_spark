@@ -6,10 +6,11 @@
 # An edge that shows its other look only now and then needs more runs of the before build: reference-captures.sh with ONLY=<those pictures> TIMES=8, then give this script each of the numbered folders too.
 # Settings' CLOCK tab shows the app's process number in debug builds (`varies`, in pixels): that is left out.
 # Exit 0 = every picture is there and none has such a pixel.
-import sys, os, subprocess, tempfile
+import sys, os, subprocess, tempfile, atexit, shutil
 after, befores, tol = sys.argv[1], sys.argv[2:], 2
 varies = {'port-settings-clock.png': (1220, 1310, 1905, 1940)}
 t = tempfile.mkdtemp()
+atexit.register(shutil.rmtree, t, True)   # 12 MB a picture and run: left behind, ninety comparisons in a row filled the iMac's disk (2026-12-26)
 def load(p, n):
     o = os.path.join(t, n); subprocess.run(['sips', '-s', 'format', 'bmp', p, '--out', o], capture_output=True)
     d = open(o, 'rb').read(); off = int.from_bytes(d[10:14], 'little')

@@ -216,6 +216,51 @@ four strips back.
 8. TEST held in two windows at once: the first lane's could stay on with no finger on it.
 9. What only the whole page did, and the new tabs need: POOL's notes and RATCH's steps moving, the pop-ups, what an undo or a landing closes, RATCH's marks on the strip, the ALL row.
 
+## Built: OUT, RATCH and CC (26 December, Paul: "Yes to all of that", to "add them to the Controller next, together in one new tab on each side")
+
+**OUT** is a side's sixth tab: what the page's lower-right panel has beside its SCENES, which are a side's first tab. Under the panel's own tabs, OUT · RATCH · CC, stands the one that shows, drawn by the page's own view of it: OUT's grid of outputs by lanes, RATCH's four cards, CC's four rows, and
+what each opens over itself (an output's ratchet settings, a CC slot's page). An edit there is one of the page's own, with its undo step. A side's OUT opens on OUT and keeps its tab, which goes with the instance when the sides swap. In a DRUM session RATCH is there only while an output's ratchet is on,
+as in the page's panel: a DRUM session ratchets on its lanes (LANES, RATCH).
+
+**What closes.** Leaving CC closes a slot's page and leaves RATCH's settings open, both as on the page; another tab of the side closes whatever is open.
+
+**Frames.** The panel's tabs are one row across the side, 35 tall and 44 to a finger, in the look of the lanes' own. The body under them is laid out in no less than the page gives it at its own size, 365 × 279, and drawn into what there is: smaller in a small side, and in a large one larger, by a fifth
+at the most, which is as far as the page itself goes on a 13-inch screen (`EuclideousScaleToFit.growMax`). A taller side gives it more height, up to 350, and RATCH's four cards share that height, as on a page on end.
+
+| window | the body is laid out in | drawn at | in |
+|---|---|---|---|
+| 1190 × 726, a whole 11-inch screen | 468 × 350 | 1.2 | 561 × 420 |
+| 900 × 600 | 365 × 350 | 1.14 | 416 × 399 |
+| 760 × 480, what the extension asks a host for | 365 × 327 | 0.95 | 346 × 310 |
+| 834 × 1210, on end (768 × 1024: 0.96; 744 × 1133: 0.93) | 365 × 350 | 1.05 | 383 × 368 |
+| 480 × 760, one side over the other | 568 × 279 | 0.77 | 440 × 216 |
+| 640 × 480 | 365 × 395 | 0.78 | 286 × 310 |
+| 300 × 700 | 390 × 279 | 0.67 | 260 × 186 |
+
+The last three are flagged, as they are for LANES. Up to about 900 × 600 the body reaches the card's foot. In a larger window it does not: a whole 11-inch screen leaves 136 of the card's 556 empty under it, and a window on end most of the card. (LANES' card does the same from a 13-inch screen up.)
+
+**Six tabs.** In the 760 × 480 a host is asked for, six tabs have 44 each only with VEL/GATE as VEL; a DRUM session's five have room for the whole name. At 640 wide six are under 44 (flagged): SCENES, LANES and STACK as wide as their words, RIFF, VEL and OUT 34.
+
+**Each view by itself.** OUT's names and RATCH's steps move by themselves, not through the page's body, and the page kept one set of each for its one window. Each view of a page has its own now (`FourfoldPagePlace`), as the lane tabs' lights have since the morning: they move for the views that are on screen, and
+a page that is away is told nothing, so nothing draws it. A finger on an OUT button darkens it at once in the view it is in, and in no other.
+
+**What it costs** (`run.sh --grids`, Release, simulator, everything playing, both sides alike): OUT 18 % of the main thread, RATCH 27, CC 17. (In the same run: SCENES 9, VEL/GATE 20, RIFF 28, STACK 33, LANES 40.)
+
+**The adversarial review.** By Paul's rule one reviewer read the code this is built on before the checks: the morning's LANES code, the page's OUT, RATCH and CC, which a second window shows now for the first time, and the new change. Each finding was followed in the code, and tried where it could be.
+1. **A drag on a value cell of RATCH (STEPS, HITS, OFFSET, CHANCE, RESTART; an output's, and a DRUM lane's on its RATCH tab) wrote the whole ratchet as it was when the drag began**, with its one value moved. So a scene that landed under the finger came back as the scene before it at the finger's next
+   move, and a tap in another window, or a second finger on the cell beside it, was taken back. (Fourfold's own page too, and in 1.1.0: the same kind as the morning's stroke over VEL/GATE.) The cell's own value goes into the ratchet as it is now, and the drag counts on from that; alone on its ratchet a
+   drag writes what it always wrote (`EmitterRatchetCellDrag`, `EmitterRatchetTests.testACellDragLeavesWhatElseHasChanged`).
+2. **A drag along a bar of a CC slot's page (HIGH, LOW, HOLD, RAMP, PASSES) opened no undo step.** It went back together with whatever had been done before it, and as the first thing done in a session that a host had just opened it could not be taken back at all (`EuclideousCheckpoint` takes a step only when one is asked for). (Fourfold's own page, and in 1.1.0. The two tests of that page in `FourfoldTapTests`
+   are stale, so nothing had tried it; `FourfoldUndoAuditTests.testCC_EditsAreStepsAndUndoRedoRetraceThem` failed on it and passes now.)
+3. **BEND, DEPTH and the CC bars kept a drag's start when the system took the touch away** (Control Center, a window closing under the finger: more likely now that a second window shows them). The next drag began from the old value, so the value jumped, and it had no undo step. (Fourfold's own page too.)
+4. In the new change: a tap on OUT while it stood in for a RATCH that a DRUM session doesn't show did not count as a choice of OUT, so the side went to RATCH by itself when that came back.
+5. Unfounded: the reviewer thought a dimmed side (random or lock mode, a session that can't be opened) would still take touches on OUT's grid and the lanes' strips, which handle their touches themselves. It takes none, on iPadOS 17.5 and 26.5 (`testADimmedSideTakesNoTouch`, written for it and passed without any change).
+Left as they are (`Docs/pending-tasks.md`): two drags at once on one page, two fingers or a hand in each of two windows, share one undo checkpoint, so a step can hold the end of one with the other; and which window looks at the engine for all still depends on a hidden page hearing that it is hidden, which only AUM can
+show (the device-debt list has had the check since the 25th).
+
+**On iPadOS 17.5** (everything else ran on 26.5): five of the new finger tests, all pass, and the CC bars' undo test. Two things of Fourfold's own page showed there that main has too and that were not changed (`Docs/pending-tasks.md`): a drag on a ratchet's value cell does nothing, which is a DECIDE, and on the smallest test
+stage the page's own RATCH and CC tabs take a tap only near their top.
+
 ## Where the ferry and the code differ
 
 1. No punch, lane chips, lane loads, EDIT, part look or lane ticks (above). 4.3 has nothing to hide, and 4.6 to 4.9 and tests 6 to 8 wait for them.
@@ -227,4 +272,4 @@ four strips back.
 
 ## Conflicts
 
-`fix/load-silent-lane` (finished 25 December, waits for Paul) changes AU, ROOT and the harness in the same places, a few lines each: what to keep is in `Docs/pending-tasks.md`. `feature/drum-ratch-lanes` and `fix/out-grid-review` don't. The bottom-right tabs and the note feed are not touched here.
+`fix/load-silent-lane` (finished 25 December, waits for Paul) changes AU, ROOT and the harness in the same places, a few lines each: what to keep is in `Docs/pending-tasks.md`. `feature/drum-ratch-lanes` and `fix/out-grid-review` don't. The note feed is not touched here. Of the bottom-right tabs, since OUT on the Controller (26 December): the names and the off-watch of OUT's grid and RATCH's steps are each view's own (`OutGridNames`, `FourfoldPagePlace`); their views, their taps and what they write are as they were.

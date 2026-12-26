@@ -300,7 +300,8 @@ final class FourfoldControllerUITests: XCTestCase {
     private func ccSlot(_ p: Place, _ output: String, _ n: Int) -> XCUIElement { let all = those(p, "label BEGINSWITH %@", "Output \(output), CC "); XCTAssertGreaterThan(all.count, n, "output \(output)'s slots \(p)"); return all.count > n ? all[n] : app.el("no such slot") }
     /// One thing after another on a tab of the panel, on the Controller's left side and on the second instance's own page; each leaves the two alike. Then all of it back by each one's own \u{21B6}, and still alike.
     private func workPanel(_ id: String, _ steps: [(String, (Place) -> Void)]) {
-        for p in [Place.left, .page] { tap(need(panelTab(p, id), "\(id) \(p)")); until("\(id) \(p) is shown") { self.panelTab(p, id).isSelected } }
+        // (The page's own tab is tapped near its top. On iPadOS 17.5, on this stage's small page with its panel on OUT, the rest of RATCH's and CC's tabs takes no tap: main's too, `Docs/pending-tasks.md`.)
+        for p in [Place.left, .page] { need(panelTab(p, id), "\(id) \(p)").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: p == .page ? 0.2 : 0.5)).tap(); until("\(id) \(p) is shown") { self.panelTab(p, id).isSelected } }
         for (what, act) in steps { onBoth("\(id): \(what)", act) }; shot("panel-\(id)")
         for n in steps.indices { let was = says(0), own = says(1); app.el("Undo, left instance").tap(); until("\(id): back, \(n + 1)") { self.says(0) != was }; pageButton("Undo").tap(); until("\(id): back on its own page, \(n + 1)") { self.says(1) != own }; until("\(id): alike, \(n + 1) back") { self.says(2) == "same" } }
     }
@@ -326,7 +327,7 @@ final class FourfoldControllerUITests: XCTestCase {
         tap(panelTab(.left, "out")); tap(panelTab(.left, "ratch")); until("another tab of the panel leaves it open, as on the page") { self.panelTab(.left, "ratch").isSelected && !self.those(.left, "label == %@", "Edit emitter D").isEmpty }
         tab(.left, "Riff"); tab(.left, "Outputs"); until("another tab of the side closes it") { self.panelTab(.left, "ratch").isSelected && self.those(.left, "label == %@", "Edit emitter D").isEmpty }
         // the second instance from the Controller: its own page shows it at once, and its own \u{21B6} takes it back
-        tab(.right, "Outputs"); for p in [Place.right, .page] { tap(panelTab(p, "out")); until("OUT \(p)") { self.panelTab(p, "out").isSelected } }
+        tab(.right, "Outputs"); for p in [Place.right, .page] { panelTab(p, "out").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: p == .page ? 0.2 : 0.5)).tap(); until("OUT \(p)") { self.panelTab(p, "out").isSelected } }
         func routed(_ p: Place) -> String { value(at(p, "out.part.5.4")) }; let was = routed(.page); XCTAssertEqual(routed(.right), was)
         tap(at(.right, "out.part.5.4")); until("lane 3's riff to output D, from the Controller: its page shows it") { routed(.page) != was && routed(.right) == routed(.page) }
         pageButton("Undo").tap(); until("its own undo takes that back, in both") { routed(.page) == was && routed(.right) == was }

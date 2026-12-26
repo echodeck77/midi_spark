@@ -501,7 +501,7 @@ final class FourfoldUndoAuditTests: XCTestCase {
         let chance = app.el("Emitter A hits 3")   // RATCH EXPAND: CHANCE is behind the config button; the HITS cell on the collapsed row is the same cell view (drag = one step, double tap = reset)
         XCTAssertTrue(chance.waitForExistence(timeout: 3), "A's HITS cell")
         let from = chance.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 30))); let b = settled()
+        from.press(forDuration: 0.3, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 30)), withVelocity: .slow, thenHoldForDuration: 0.2); let b = settled()
         XCTAssertEqual(b.differingParts(from: a), ["emitterRatchets"], "ONE drag across the cell: \(b.raw)"); XCTAssertEqual(b.undo, a.undo + 1, "one drag is ONE undo step: \(b.raw)"); XCTAssertTrue(b.consistent, b.raw)
 
         app.els(prefix: "Emitter A hits ").element(boundBy: 0).doubleTap(); let c = settled()
