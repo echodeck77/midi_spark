@@ -317,7 +317,6 @@ struct EmitterRatchetCell: View {   // (not private: the DRUM lanes' RATCH tab u
     @State private var pressed = false
     @State private var drag: EmitterRatchetCellDrag? = nil
     @State private var dragEdited = false
-    @GestureState private var gestureLive = false            // false again when the system CANCELS the touch (a call, a Control Center swipe): `onEnded` never runs then, so this is what closes the drag (as on the card backs' pads)
 
     private func finishDrag() {
         let edited = dragEdited
@@ -354,10 +353,8 @@ struct EmitterRatchetCell: View {   // (not private: the DRUM lanes' RATCH tab u
         .contentShape(Rectangle())
         // The drag FIRST, the double tap after it (2026-12-26). With the double tap first, iPadOS 17.5 kept the drag waiting until the touch could no longer be a tap, which the gesture system before iPadOS 18 decides at about 45 pt of travel:
         // a shorter drag did nothing at all, a longer one began with a jump (four steps of HITS). iPadOS 18.6 and 26.5 take either order (`FourfoldUndoAuditTests.testRatch_…` on each; the order is held by `EmitterRatchetTests`).
-        .gesture(
-            DragGesture(minimumDistance: emitterRatchetDragActivation)
-                .updating($gestureLive) { _, live, _ in live = true }
-                .onChanged { v in
+        .modifier(EuclideousHoldDrag(minimum: emitterRatchetDragActivation,
+                onChanged: { v in
                     pressed = true
                     var d = drag ?? EmitterRatchetCellDrag(r)
                     if drag == nil { drag = d; dragEdited = false }
@@ -368,13 +365,9 @@ struct EmitterRatchetCell: View {   // (not private: the DRUM lanes' RATCH tab u
                         onEdit(!dragEdited) { set in set[i] = d.write(f, travelUp: up, into: set[i]) }
                         drag = d; dragEdited = true   // one undo step per drag
                     }
-                }
-                .onEnded { _ in finishDrag() }
-        )
+                },
+                onEnd: { _ in finishDrag() }))      // lifted, or taken away by the system: no stale fill, no stale start value, and the next drag is its own undo step
         .onTapGesture(count: 2) { onEdit(true) { $0[i] = f.reset(in: $0[i]) } }          // §6.2: a double tap resets the cell (HITS and OFFSET clamped by STEPS)
-        .onChange(of: gestureLive) { live in
-            if !live { finishDrag() }   // a cancelled touch: no stale fill, no stale start value, and the next drag is its own undo step
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(emitterRatchetCellLabel(output: output, field, r))
         .accessibilityAdjustableAction { dir in
