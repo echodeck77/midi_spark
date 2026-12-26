@@ -53,6 +53,15 @@ final class HeldDragTests: XCTestCase {
         XCTAssertEqual(Set(known).subtracting(found).sorted(), [], "gone from the sources: take it off the list")
     }
 
+    /// UIKit's own drags are told of that move too (a lane's step strip, a ratchet's): a recogniser's `.changed` asks before anything else.
+    func testUIKitsOwnDragsAskAsWell() throws {
+        var asked: [String: Int] = [:]
+        for (file, lines) in try Self.sources() {
+            for (i, line) in lines.enumerated() where line.contains("case .changed") { asked[file, default: 0] += 1; XCTAssertTrue(lines[i + 1].contains("guard front.hears("), "\(file):\(i + 1)") }
+        }
+        XCTAssertEqual(asked, ["EuclidLaneUI": 2], "the pan and the pinch of `EuclidGesturePad`")
+    }
+
     /// Before iPadOS 18 a tap that a view gets BEFORE its drag holds that drag back: it hears nothing until the finger has gone some 45 points, and of a shorter one nothing at all (a ratchet's value cell, 2026-12-26). A tap on the same view comes after the drag.
     func testNoTapStandsBeforeADragOnTheSameView() throws {
         var drags = 0, wrong: [String] = []

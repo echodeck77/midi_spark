@@ -62,39 +62,51 @@ final class FourfoldTakenDragUITests: XCTestCase {
         back(to: was.undo); XCTAssertEqual(now().doc, was.doc, "\(what): and all of it undone")
     }
 
-    // MARK: the controls
+    // MARK: the controls (a new launch for every few of them: on iPadOS 17.5 the test tool itself ends the app in a long test)
 
-    func testEuclid() {
+    func testHitsAndSteps() {
         open(); laneTab("Euclid")
         let hits = "label BEGINSWITH 'Hits, '", steps = "label BEGINSWITH 'Steps, '"
         keeps("HITS", Stroke(hits, 0.5, 0.5, by: 0, -36), next: Stroke(hits, 0.5, 0.5, by: 0, -14))
         keeps("STEPS", Stroke(steps, 0.5, 0.5, by: 0, -36), next: Stroke(steps, 0.5, 0.5, by: 0, -26))
+    }
+    func testOffsetAndTilt() {
+        open(); laneTab("Euclid")
         keeps("OFFSET", Stroke("label == 'OFFSET'", 0.2, 0.5, by: 60, 0), next: Stroke("label == 'OFFSET'", 0.6, 0.5, by: -40, 0))
         keeps("TILT", Stroke("label == 'TILT'", 0.5, 0.5, by: -50, 0), next: Stroke("label == 'TILT'", 0.4, 0.5, by: -30, 0))
-        let strip = "label == 'Lane 1 step strip'"      // (UIKit's own gesture, which is told when its touch is taken away)
-        keeps("the lane strip", Stroke(strip, 0.5, 0.5, by: 0, -50), next: Stroke(strip, 0.5, 0.5, by: 0, 30))
-        app.laneCard(2).buttons["Lane 1"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6)      // lane 2's pattern from lane 1: its OFFSET is another control then
+        app.buttons["Lane 1"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6)      // the first of that name is on lane 2's card: its pattern from lane 1, and its OFFSET is another control then
         keeps("a follower's OFFSET", Stroke("label == 'Offset'", 0.1, 0.5, by: 60, 0), next: Stroke("label == 'Offset'", 0.6, 0.5, by: -40, 0))
     }
-    func testVelocityAndGate() {
+    /// UIKit's own gestures (`EuclidGesturePad`): that they are told when the touch is taken away was not enough.
+    func testTheStrips() {
         open()
-        func pair(_ low: String, _ high: String, _ what: String) {      // (the track is the left half of each)
-            keeps("\(what) \(low)", Stroke("label == '\(low)'", 0.25, 0.9, by: 0, -40), next: Stroke("label == '\(low)'", 0.25, 0.5, by: 0, -30))
-            keeps("\(what) \(high)", Stroke("label == '\(high)'", 0.25, 0.2, by: 0, 40), next: Stroke("label == '\(high)'", 0.25, 0.6, by: 0, -25))
-        }
-        laneTab("Velocity"); pair("Riff minimum", "Riff maximum", "VELOCITY's")
-        laneTab("Gate"); pair("Riff short", "Riff long", "GATE's")
-        app.buttons["Presets"].firstMatch.tap(); need(app.buttons["RIFF LEAD, factory preset"].firstMatch, "a preset whose gate is as saved").tap(); Thread.sleep(forTimeInterval: 1.2)
+        let lane = "label == 'Lane 1 step strip'", ratchet = "label BEGINSWITH 'Emitter A pattern, '"
+        keeps("a lane's strip", Stroke(lane, 0.5, 0.5, by: 0, -50), next: Stroke(lane, 0.5, 0.5, by: 0, 30))
+        app.buttons["Ratchet"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6); app.el("Ratchet on emitter A").tap()
+        keeps("a ratchet's strip", Stroke(ratchet, 0.5, 0.5, by: 0, -45), next: Stroke(ratchet, 0.5, 0.5, by: 0, 30))
+    }
+    private func pair(_ low: String, _ high: String, _ what: String) {      // (the track is the left half of each)
+        keeps("\(what) \(low)", Stroke("label == '\(low)'", 0.25, 0.9, by: 0, -40), next: Stroke("label == '\(low)'", 0.25, 0.5, by: 0, -30))
+        keeps("\(what) \(high)", Stroke("label == '\(high)'", 0.25, 0.2, by: 0, 40), next: Stroke("label == '\(high)'", 0.25, 0.6, by: 0, -25))
+    }
+    func testVelocity() { open(); laneTab("Velocity"); pair("Riff minimum", "Riff maximum", "VELOCITY's") }
+    func testGate() { open(); laneTab("Gate"); pair("Riff short", "Riff long", "GATE's") }
+    func testAnOldGate() {
+        open(); app.buttons["Presets"].firstMatch.tap(); need(app.buttons["RIFF LEAD, factory preset"].firstMatch, "a preset whose gate is as saved").tap(); Thread.sleep(forTimeInterval: 1.2)
         laneTab("Gate"); pair("Riff short", "Riff long", "an old GATE's")
     }
-    /// Every grid that is painted. A stray cell, or a stroke that goes on in the next touch, is a different document.
-    func testTheGridsThatArePainted() {
+    // the grids that are painted: a stray cell, or a stroke that goes on in the next touch, is a different document
+    func testTheRiffAndVelocityGrids() {
         open()
         keeps("the RIFF grid", Stroke("label BEGINSWITH 'Step 2, '", 0.5, 0.5, by: 90, 0), next: Stroke("label BEGINSWITH 'Step 6, '", 0.5, 0.5, by: 0, 80))
         tap("label == 'Velocity and gate'")
         keeps("VEL/GATE", Stroke("label == 'Velocity column 3'", 0.5, 0.85, by: 70, 0), next: Stroke("label == 'Gate column 6'", 0.5, 0.85, by: -70, 0))
-        tap("label == 'Harmony'")
+    }
+    func testAChordGrid() {
+        open(); tap("label == 'Harmony'")
         keeps("a chord grid", Stroke("label == 'Column 3, V'", 0.5, 0.5, by: 50, 0), next: Stroke("label == 'Column 6, iv'", 0.5, 0.5, by: 0, 40))
+    }
+    func testThePolyGrid() {
         open(["--poly-control"]); tap("label == 'Poly'")
         keeps("the POLY grid", Stroke("label BEGINSWITH 'Step 3, '", 0.5, 0.5, by: 60, 0), next: Stroke("label BEGINSWITH 'Step 9, '", 0.5, 0.5, by: 45, 0))
     }
@@ -113,19 +125,23 @@ final class FourfoldTakenDragUITests: XCTestCase {
         let box = Double(reach(oct).frame.width) / 5
         keeps("ALT's OCT", Stroke(oct, 0.5, 0.5, by: -box, 0), next: Stroke(oct, 0.3, 0.5, by: -box, 0))
     }
-    func testRatchAndCC() {
+    func testRatch() {
         open(); app.buttons["Ratchet"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6); app.el("Ratchet on emitter A").tap()
         keeps("RATCH HITS", Stroke("label BEGINSWITH 'Emitter A hits '", 0.5, 0.5, by: 0, -30), next: Stroke("label BEGINSWITH 'Emitter A hits '", 0.5, 0.5, by: 0, -15))
         app.el("Configure emitter A").tap(); Thread.sleep(forTimeInterval: 0.8)
         keeps("BEND", Stroke("label == 'Emitter A bend'", 0.5, 0.5, by: 0, -45), next: Stroke("label == 'Emitter A bend'", 0.5, 0.5, by: 0, -30))
-        keeps("DEPTH", Stroke("label == 'Emitter A velocity depth'", 0.5, 0.5, by: 0, 30), next: Stroke("label == 'Emitter A velocity depth'", 0.5, 0.5, by: 0, 20))
-        app.buttons["C C emitters"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6); let slot = "label BEGINSWITH 'Output A, CC '"
+        keeps("DEPTH", Stroke("label == 'Emitter A velocity depth'", 0.5, 0.5, by: 0, 14), next: Stroke("label == 'Emitter A velocity depth'", 0.5, 0.5, by: 0, 11))      // (the page is drawn smaller in portrait: 30 points take it to 0)
+    }
+    func testCC() {
+        open(); app.buttons["C C emitters"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6); let slot = "label BEGINSWITH 'Output A, CC '"
         tap(slot); reach(slot).press(forDuration: 0.8); need(app.el("HIGH"), "the slot's own page")
         let says = { ["HIGH", "LOW", "Controller number"].map { self.value(self.app.el($0)) }.joined(separator: " ") }      // (the probe's snapshot has no CC in it)
         keeps("a CC's HIGH", Stroke("label == 'HIGH'", 0.5, 0.5, by: -60, 0), next: Stroke("label == 'HIGH'", 0.5, 0.5, by: -30, 0), says: says)
         keeps("a CC's number", Stroke("label == 'Controller number'", 0.6, 0.5, by: 0, -40), next: Stroke("label == 'Controller number'", 0.6, 0.5, by: 0, -24), says: says)
     }
-    /// The reel's strip is not in the document and has no undo: where the loop stands is all there is to compare.
+
+    // MARK: two that are not in the document and have no undo: what they show is all there is to compare
+
     func testTheReelsStrip() {
         open(); app.buttons["Play"].firstMatch.tap(); Thread.sleep(forTimeInterval: 37); tap("label BEGINSWITH 'Reel'")      // 120 BPM: into bar 19
         let strip = need(app.el("Loop position"), "the strip"); app.buttons["Stop"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8)
@@ -133,5 +149,13 @@ final class FourfoldTakenDragUITests: XCTestCase {
         let w = Double(strip.frame.width), on = Stroke("label == 'Loop position'", 0.1, 0.5, by: w * 0.45, 0), back = Stroke("label == 'Loop position'", 0.5, 0.5, by: -w * 0.45, 0)
         let was = loop(); draw(on); let lifted = loop(); XCTAssertNotEqual(lifted, was, "dragged"); draw(back); XCTAssertEqual(loop(), was, "and back")
         taken(on, "the strip", by: "leaveSoon", hold: 5); XCTAssertEqual(loop(), lifted, "the finger was taken away, and the loop stays"); draw(back); XCTAssertEqual(loop(), was, "the next drag is a new one")
+    }
+    /// The app's tempo slider, the system's own control. It is hidden from VoiceOver (the readout before it is the element), so it is reached from there: 12 points past it, 260 wide.
+    func testTheAppsTempoSlider() {
+        open(); let tempo = "label BEGINSWITH 'Tempo, '", w = Double(need(all(tempo).firstMatch, "the tempo").frame.width)
+        func bpm() -> Double { Thread.sleep(forTimeInterval: 0.8); return Double(all(tempo).firstMatch.label.components(separatedBy: " ")[1]) ?? -1 }
+        func from(_ t: Double, by dx: Double) -> Stroke { Stroke(tempo, (w + 12 + 16 + (t - 30) / 270 * 228) / w, 0.5, by: dx, 0) }      // the thumb's middle
+        let was = bpm(); draw(from(was, by: 60)); let lifted = bpm(); XCTAssertGreaterThan(lifted, was + 30, "dragged"); draw(from(lifted, by: -60)); let again = bpm(); XCTAssertEqual(again, was, accuracy: 10, "and back")
+        taken(from(again, by: 60), "the tempo", by: "leaveSoon", hold: 5); XCTAssertEqual(bpm(), lifted, accuracy: 10, "the finger was taken away, and the tempo stays")
     }
 }
