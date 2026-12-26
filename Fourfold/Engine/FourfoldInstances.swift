@@ -30,11 +30,12 @@ enum FourfoldInstanceID {
 ///
 /// A host brings an instance its ID with its session, and that ID may still be another's. Which of the two it belongs to depends on when they come and go (adversarial review 2026-12-26: a session opened again in a host that was still running left its instances with new
 /// IDs, and a Controller's side on "–"). If the holder is let go for good soon after, or had only just been stopped, a host is opening the session again, and the newcomer IS that instance. Otherwise the host has copied it, and the copy gets an ID of its own (§2.4). One
-/// that its host has stopped and still keeps has its ID and its place in the order, for as long as it lives: no copy can take them.
+/// that its host has stopped and still keeps has its ID and its place in the order, for as long as it lives: no copy can take them. And if one that had only just been stopped comes back all the same, its ID was only lent, and is its own again: its host had used another in its
+/// place for a while (to render its track, or two sessions that are played in turn), or had stopped everything to make a copy.
 final class FourfoldInstanceList {
     /// The process's own. (The tests make theirs.)
     static let shared = FourfoldInstanceList()
-    /// Seconds. A host may take this long to open a session, the old one still there; and nobody copies a track so soon after stopping it.
+    /// Seconds. A host may take this long to open a session, the old one still there; and what comes this soon after the other has been stopped is taken for it, unless the other comes back.
     static let opening = 60.0, justStopped = 10.0
 
     private struct Entry {
@@ -44,6 +45,8 @@ final class FourfoldInstanceList {
         var broughtOne = false, plain: Double?              // a session has brought it an ID; when one without first came
         /// The ID its host brought it, until it can have it; `first`: with its first session.
         var wish: (id: String, at: Double, first: Bool)?
+        /// Its ID, while another has it, and since when.
+        var lent: (id: String, at: Double)?
     }
     private struct Watcher { weak var owner: AnyObject?; let tell: () -> Void }
     private var entries: [Entry] = []                       // those that have joined, in the order they first did; then the others
@@ -62,9 +65,12 @@ final class FourfoldInstanceList {
     func join(_ u: FourfoldInstance, now: Double = FourfoldInstanceList.now) {
         dispatchPrecondition(condition: .onQueue(.main))
         var i = index(u); guard !entries[i].listed else { return }
-        if let id = u.instanceID, holder(of: id, otherThan: u) != nil { u.instanceID = nil; if entries[i].wish == nil { entries[i].wish = (id, now, true) } }
         if !entries[i].joined { let e = entries.remove(at: i); i = (entries.lastIndex { $0.joined } ?? -1) + 1; entries.insert(e, at: i); entries[i].joined = true }
-        entries[i].listed = true; entries[i].stopped = nil
+        if let id = u.instanceID, let h = holder(of: id, otherThan: u) {
+            if !entries[h].listed || entries[i].lent != nil && i < h { lend(h, now) }                // that one is stopped; or this one had it first, and it was only lent
+            else { u.instanceID = nil; if entries[i].wish == nil { entries[i].wish = (id, now, true) } }
+        }
+        entries[i].listed = true; entries[i].stopped = nil; entries[i].lent = nil
         settle(now)
         if u.instanceID == nil { u.instanceID = freshID() }
         tell()
@@ -74,6 +80,7 @@ final class FourfoldInstanceList {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let i = entries.firstIndex(where: { $0.unit === u }), entries[i].listed else { return }
         entries[i].listed = false; entries[i].stopped = at ?? now
+        if let l = entries[i].lent { if (at ?? now) > l.at { entries[i].lent = nil } else { u.instanceID = l.id } }      // (it ran on beside the one that took it: they are two)
         settle(now); tell()
     }
     /// One of them has been let go: its entry is empty already, and who watches has not heard.
@@ -113,7 +120,12 @@ final class FourfoldInstanceList {
         entries.append(Entry(unit: u)); return entries.count - 1
     }
     /// Who else has this ID: one that is there, or was and still lives. (One that a host only looks at holds nothing.)
-    private func holder(of id: String, otherThan u: FourfoldInstance) -> Int? { entries.firstIndex { $0.joined && $0.unit != nil && $0.unit !== u && $0.unit?.instanceID == id } }
+    private func holder(of id: String, otherThan u: FourfoldInstance) -> Int? { entries.firstIndex { $0.joined && $0.lent?.id != id && $0.unit != nil && $0.unit !== u && $0.unit?.instanceID == id } }
+    /// Its ID goes to another. While it is on the list it needs one all the same; stopped, it goes on being saved with its own.
+    private func lend(_ h: Int, _ now: Double) {
+        guard let u = entries[h].unit, let id = u.instanceID else { return }
+        entries[h].lent = (id, now); if entries[h].listed { u.instanceID = freshID() }
+    }
     /// Every ID that was brought to an instance goes to it as soon as it may. Whether one on the list has another now.
     @discardableResult private func settle(_ now: Double) -> Bool {
         var changed = false
@@ -124,9 +136,9 @@ final class FourfoldInstanceList {
             guard w.first || asked.contains(where: { $0.id == w.id }) else { continue }
             if let h = holder(of: w.id, otherThan: u) {
                 guard !entries[h].listed, let s = entries[h].stopped, w.at >= s, w.at - s < Self.justStopped else { continue }
-                entries[h].unit?.instanceID = nil                                                    // on its way out; should it come back all the same, it is a new one
+                lend(h, now)                                                                         // on its way out, by all appearances
             }
-            u.instanceID = w.id; entries[i].wish = nil
+            u.instanceID = w.id; entries[i].wish = nil; entries[i].lent = nil
             if entries[i].listed { changed = true }
         }
         return changed

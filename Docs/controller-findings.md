@@ -151,7 +151,8 @@ record steps", was not needed: the page's state belongs to the instance since th
 
 **EUCLID** shows the lanes themselves: the page's own strips with all their gestures (a tap on a step, a stroke up or down for HITS, sideways for OFFSET, a pinch for STEPS, PLAY RIFF and PLAY STACK, held: that part alone), each beside its number and what it plays, "7/16"; and one
 lane's EUCLID card, HITS to LET RING. Where there is room the card stands under the four strips. Where there isn't, as in the 760 × 480 the extension asks a host for, the strips have the space until a number is tapped; then that lane's strip and card stand beside the numbers, which stay where
-they are: one tap goes to another lane, and the lit number brings the four strips back. The lane is remembered per side, like the tab.
+they are: one tap goes to another lane, and the lit number brings the four strips back. The lane is remembered per side, like the tab. The strips are narrower there than any card's: 16 steps are 10.5 apart, and a DRUM lane's pitch number is 16 wide. So a number shows only where it has room,
+and is a small bar otherwise, as a melodic lane's chip is on narrow steps (`drumNumbersNeedRoom`; the page's own strips are as they were).
 
 **VEL/GATE** is the third grid of the page's panel, with nothing of its own.
 
@@ -162,7 +163,8 @@ smaller than the page draws them. Flagged, of the project's sizes: **300 × 700*
 
 **The adversarial review** (two reviewers, before anything was built on the tabs; each finding was checked in the code). Fixed the same day:
 1. A session opened again in a host that is still running: the new instances came while the old ones still had their IDs, and got new ones; a moment later both sides read "–", and the next save kept it so. Now an ID goes to the instance it was brought to as soon as its holder is let go
-   (within a minute), or at once if that had only just been stopped. One that is merely stopped keeps its ID and its place from a copy. `FourfoldInstanceList`; `two-plugins.sh` does it with the real extension.
+   (within a minute), or at once if that had only just been stopped. One that is merely stopped keeps its ID and its place from a copy; and if one that had just been stopped comes back all the same, its ID was only lent, and is its own again (a host that renders a track with another
+   instance, two sessions made from one and played in turn, everything stopped to make a copy). `FourfoldInstanceList`; `two-plugins.sh` opens a session again with the real extension.
 2. A side that had filled itself while a session was opening could be left with an ID that nobody would ever have.
 3. A window that closed let go of what a finger held in ANOTHER window on the same instance, and two windows overwrote each other's holds. Each view counts by itself now (`FourfoldHolds`), and the Controller's sides let go as their window leaves, whether or not SwiftUI updates them.
 4. Looking at a grid switched KEEP PLAYING on in an instance whose own window had never been open (§3.7). Only its own window does that.

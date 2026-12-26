@@ -37,7 +37,7 @@ final class FourfoldInstancesTests: XCTestCase {
         // it had just been stopped, and its host keeps it: it is on its way out
         for left in [100.5, 99.5] { old = Unit(a); list = FourfoldInstanceList(); list.join(old!, now: 0); new = Unit()
             if left < 100 { list.leave(old!, stopped: 98.5, now: left) }; list.given(new, a, now: 100); if left > 100 { XCTAssertNil(new.instanceID, "(the second a stopped one is given to come back)"); list.leave(old!, stopped: 99.5, now: left) }
-            XCTAssertEqual(new.instanceID, a); list.join(new, now: 102); XCTAssertEqual(new.instanceID, a); XCTAssertNil(old!.instanceID); list.join(old!, now: 103); XCTAssertNotNil(FourfoldInstanceID.valid(old!.instanceID)); XCTAssertNotEqual(old!.instanceID, a, "should it come back all the same, it is a new one") }
+            XCTAssertEqual(new.instanceID, a); list.join(new, now: 102); XCTAssertEqual(new.instanceID, a); XCTAssertTrue(list.unit(withID: a) === new); XCTAssertEqual(list.count, 1); old = nil; list.sweep(now: 110); XCTAssertEqual(new.instanceID, a) }
         // nobody has it any more
         old = nil; list = FourfoldInstanceList(); new = Unit(); list.given(new, a, now: 0); XCTAssertEqual(new.instanceID, a); list.join(new, now: 1); XCTAssertEqual(new.instanceID, a)
     }
@@ -47,6 +47,35 @@ final class FourfoldInstancesTests: XCTestCase {
         list.given(copy, a, now: 100); list.join(copy, now: 101); XCTAssertNotEqual(copy.instanceID, a); list.join(first, now: 120); XCTAssertEqual(first.instanceID, a); XCTAssertFalse(list.asleep(a)); XCTAssertTrue(zip(list.live, [first, other, copy]).allSatisfy { $0 === $1 })
         // one that a host only looks at holds nothing
         let l = FourfoldInstanceList(), looked = Unit(), real = Unit(); l.given(looked, a, now: 0); l.given(real, a, now: 30); XCTAssertEqual(real.instanceID, a); l.join(real, now: 31); XCTAssertEqual(real.instanceID, a)
+    }
+    /// One that had only just been stopped as another came for its ID, and comes back all the same: it has it again, however that came about. (Found 2026-12-26 by `run.sh --grids`: after a host had rendered a track with another instance of the same session, the Controller's side would have
+    /// read "–" for good.)
+    func testAnInstanceThatComesBackHasItsIDAgain() {
+        // rendered by another, which is then let go; or kept, stopped a second ago or just now
+        for gone in 0..<3 {
+            let list = FourfoldInstanceList(), track = Unit(a); list.join(track, now: 0); list.leave(track, stopped: 100, now: 101); var render: Unit? = Unit(); list.given(render!, a, now: 102); list.join(render!, now: 103)
+            XCTAssertTrue(list.unit(withID: a) === render); XCTAssertEqual(track.instanceID, a, "a host that saves meanwhile saves the track with its own"); XCTAssertTrue(list.asleep(a))
+            if gone == 0 { render = nil; list.sweep(now: 150) } else if gone == 1 { list.leave(render!, stopped: 150, now: 151) }
+            list.join(track, now: 151.5); XCTAssertTrue(list.unit(withID: a) === track, "\(gone)"); if gone == 2 { XCTAssertNotEqual(render!.instanceID, a); list.leave(render!, stopped: 151, now: 152) }
+            // the same again a minute later, with the one that was kept: while the track plays it can't have the ID; once the track has been stopped for it, it does
+            guard let r = render else { continue }
+            list.join(r, now: 300); XCTAssertTrue(list.unit(withID: a) === track, "\(gone)"); XCTAssertNotEqual(r.instanceID, a); list.leave(r, stopped: 310, now: 311); XCTAssertTrue(list.unit(withID: a) === track)
+        }
+        // everything stopped for longer than a second to make a copy, and started again in either order: the copy is the copy, for good, whatever order they start in later
+        for order in [[0, 1], [1, 0]] {
+            let list = FourfoldInstanceList(), first = Unit(a), copy = Unit(), both = [first, copy]; list.join(first, now: 0); list.leave(first, stopped: 100, now: 101); list.given(copy, a, now: 102)
+            for k in order { list.join(both[k], now: 103 + Double(k) / 10) }; let own = copy.instanceID; XCTAssertEqual(first.instanceID, a); XCTAssertNotEqual(own, a); XCTAssertNotNil(FourfoldInstanceID.valid(own))
+            for (n, again) in [[1, 0], [0, 1], [1, 0]].enumerated() { let t = 200 + 100 * Double(n); for k in 0..<2 { list.leave(both[k], stopped: t, now: t + 1) }; for k in again { list.join(both[k], now: t + 5) }; XCTAssertEqual(first.instanceID, a); XCTAssertEqual(copy.instanceID, own, "\(order), \(n)") }
+        }
+        // two sessions made from one, both loaded and played in turn, with a pause between them and without: the one that plays has the ID
+        for pause in [0.1, 5, 100] {
+            let list = FourfoldInstanceList(), songs = [Unit(), Unit()]; for (k, s) in songs.enumerated() { list.given(s, a, now: Double(k)) }; list.join(songs[0], now: 5); XCTAssertEqual(songs[0].instanceID, a)
+            for n in 1...7 {
+                let on = songs[n % 2], off = songs[1 - n % 2], t = 1000 * Double(n)
+                if pause > 1 { list.leave(off, stopped: t, now: t + 1); list.join(on, now: t + pause) } else { list.join(on, now: t + pause); list.leave(off, stopped: t, now: t + 1) }
+                XCTAssertTrue(list.unit(withID: a) === on, "\(pause), \(n)"); XCTAssertEqual(list.count, 1)
+            }
+        }
     }
     func testOnlyTheFirstSessionAnInstanceIsGivenBringsItsID() {
         func after(_ sessions: [(String?, Double)], joined: Double? = nil, asked: (String, Double)? = nil) -> String? {

@@ -67,6 +67,8 @@ struct EuclideousStripPlan {
     /// LANE STRIP CLARITY §1.1 (Paul 2026-11-17): the page's scale-to-fit factor (1 at/above the reference) — the strip's
     /// SLIM decision is the cell's ON-SCREEN width (laid-out width × this), since the page lays out at the reference and scales.
     var displayScale: CGFloat = 1
+    /// FOURFOLD CONTROLLER (2026-12-26): in its window a step can be narrower than a DRUM lane's pitch number, which it never is in a card. There the number needs its room, or it is a bar, as a slim melodic lane's chip is ("363636" says nothing).
+    var drumNumbersNeedRoom = false
     /// RIFF SOURCE ferry (§9): a READER lane borrows another lane's riff column, so its strip chips carry the SOURCE lane's
     /// COLOUR (not the riff-map colour of the borrowed cell) — the strip says whose line it is. nil ⇒ an own lane, unchanged.
     var riffSourceColor: EuclideousRGB? = nil

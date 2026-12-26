@@ -184,7 +184,8 @@ Detail and history: the archive and the status log.
   (`Engine/FourfoldInstances.swift`; main thread, weak, no polling) finds every Fourfold of that host: it joins in `allocateRenderResources`, and leaves as it is let go or
   a second after a stop. Its ID is saved by the host beside the session (`com.paulbarrett.fourfold.instance` in `fullState`), never in the document. Only the extension
   switches this on (`joinsInstances`). **Whose an ID is depends on when instances come and go (2026-12-26): a session opened again in a running host brings IDs that the old instances still have, and so does a copy.** The list decides (`settle`): the ID goes to the newcomer once
-  its holder is let go within a minute, or at once if that had just been stopped; one that is only stopped keeps its ID and its place. Every session a host gives goes through `given`, what a Controller is given to show through `asked`.
+  its holder is let go within a minute, or at once if that had just been stopped; one that is only stopped keeps its ID and its place, and one that comes back has the ID again that it had lent (`lent`). Every session a host gives goes through `given`, what a Controller is given to
+  show through `asked`.
   **Apple's `-[AUAudioUnit dealloc]` calls `deallocateRenderResources`: a weak reference to `self` made in there stops the process.** `contextName` is `nonatomic` and set on the host's threads: read `hostName`.
   Proofs: `FourfoldInstancesTests`, `run.sh --instances` (the real unit), `two-plugins.sh` (the real extension under a host).
 - **One page in several windows (FOURFOLD CONTROLLER, Paul 2026-12-25: "add riff, stack, kit tabs").** The page's state (`FourfoldModel`: the mirrors, the undo history, the meters) belongs to the INSTANCE: `FourfoldModel.of(au)`, kept in `FourfoldAudioUnit.page`, made by whichever

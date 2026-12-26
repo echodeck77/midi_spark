@@ -67,6 +67,8 @@ struct EuclideousStripBandInput {
     /// DRUM RATCH ON THE LANES §4.9: the RATCH tab's ticks (per step, 0 = none). Set ⇒ they take the two bands, and the sent-pitch chips give way on that tab.
     var ratchDrumTicks: [UInt8]? = nil
     var ratchKitTicks: [UInt8]? = nil
+    /// FOURFOLD CONTROLLER (2026-12-26): `EuclideousStripPlan.drumNumbersNeedRoom`.
+    var drumNumbersNeedRoom = false
 }
 
 /// §5.4: the faint CC trace — a 1 pt line, a 3 pt dot at each hit's value, a 4 pt dot at the playhead. Over the cells,
@@ -374,6 +376,11 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
             let chipW = max(16, CGFloat(text.count) * 7)
             let frame = CGRect(x: d.frames.cells[i].midX - chipW / 2, y: d.frames.headerY + max(0, (hH - chipH) / 2), width: chipW, height: chipH)
             let sounding = at(out.drumSounding, i, false)
+            if d.drumNumbersNeedRoom, n > 1, chipW > d.frames.cells[1].midX - d.frames.cells[0].midX {      // (the Controller only)
+                let bar = CGRect(x: d.frames.cells[i].minX, y: d.frames.headerY, width: d.frames.cells[i].width, height: min(hH, M.slimBandH))
+                ctx.fill(RoundedRectangle(cornerRadius: M.slimChipRadius).path(in: bar), with: .color(sounding ? white : d.tint.opacity(laneStripSlimChipOpacity(sounding: false) * drumDimAt(i))))
+                continue
+            }
             ctx.fill(RoundedRectangle(cornerRadius: 4).path(in: frame), with: .color(sounding ? white : d.tint.opacity(0.25 * drumDimAt(i))))
             ctx.draw(ctx.resolve(Text(text).font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(sounding ? Color(hex: 0x0D0F14) : white.opacity(drumDimAt(i)))),
                      at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)

@@ -3446,7 +3446,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                    // Router.swift:6358/6365). Without this, "stop stack" (stackMaster off) left the stack band drawn so the lane looked like it was still running.
                                    // DRUM LANE STRIP (ferry 2026-12-01, §3.4): a drum lane's bands STAY reserved (both frac 1) whether or not a part is on — §3.4 dims the glyphs/chips/hits in-place (the painter's drumDim/swapDim), it does NOT collapse the band. (Collapsing would let the cells extend over the role glyphs / second-drum chips, which sit at the fixed band positions.)
                                    riffPartOn: isDrumLane ? true : laneSounds(!euclideousMixLayerIsOff(line, notes: false), riffMaster), notesPartOn: isDrumLane ? true : laneSounds(!euclideousMixLayerIsOff(line, notes: true), stackMaster), altHitSteps: altHitSteps,
-                                   displayScale: pageFitScale,   // LANE STRIP CLARITY §1.1: the strip's slim decision is on-screen width
+                                   displayScale: pageFitScale, drumNumbersNeedRoom: alone != nil,   // LANE STRIP CLARITY §1.1: the strip's slim decision is on-screen width
                                    riffSourceColor: riffSourceColorRGB(idx),   // RIFF SOURCE §9: a reader's chips wear its source lane's colour
                                    drum: isDrumLane, drumRole: drumRole, drumRiffRungs: drumRiffRungs, playDrumOn: line.riffOnResolved, playSwapOn: line.notesOnResolved)   // DRUM LANE STRIP §3 / DRUM RIFF §4.1
     }

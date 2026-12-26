@@ -49,7 +49,7 @@ extension Host {
             band.playing = false; band.step(10)
             for u in [a, b, other] { u.resetToFreshInit(); u.editDocument { Band.fill(&$0); $0.euclideousHostStopBehavior = .stop; $0.fourfoldSceneRevert = revert == 0 ? nil : revert; change(&$0) }; u.publishNowForTests() }
             band.turn(); band.seek(0); band.step(2); band.hold(); band.step(4); wait(0.35)
-            FourfoldRootView.ask(a) { _ in }; band.step(6); wait(0.3); band.forget()
+            FourfoldRootView.ask(a) { $0.historyMoved(clearStack: true) }; own.historyMoved(clearStack: true); band.step(6); wait(0.3); band.forget()      // (a session with the same lanes and other scenes leaves the history standing: main's own behaviour, `Docs/pending-tasks.md`)
         }
         /// An edit on the page itself, as every one of its controls makes one.
         func edit(_ v: FourfoldRootView, _ hits: Int) {

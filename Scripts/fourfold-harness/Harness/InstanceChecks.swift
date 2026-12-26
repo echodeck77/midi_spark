@@ -53,7 +53,8 @@ extension Host {
             { check(id(units["1"]!.fullState) == first && list.count == 2 && ear.told > told, "…until the old one is let go: then it is the instance that was saved, and who watches is told")
               units["again"] = units.removeValue(forKey: "1"); units["again"]!.deallocateRenderResources(); units["1"] = unit(); units["1"]!.fullState = saved; prepare(units["1"]!) },
             { }, { }, { }, { }, { }, { },                                                              // 1.2 s
-            { check(id(units["1"]!.fullState) == first && id(units["again"]!.fullState) == nil, "the old one only stopped, and kept: the new one has the ID a second later"); autoreleasepool { units["again"] = nil; units["1"] = nil } },
+            { check(list.live.first { $0.instanceID == first } === units["1"] && id(units["again"]!.fullState) == first, "the old one only stopped, and kept: the new one has the ID a second later, and the old one would still be saved with its own"); prepare(units["again"]!) },
+            { check(list.live.first { $0.instanceID == first } === units["again"] && id(units["1"]!.fullState) != first && list.count == 3, "…and started again after all, the old one has it: the other was a copy"); autoreleasepool { units["again"] = nil; units["1"] = nil } },
             { units["1"] = unit(); prepare(units["1"]!) },
             { check(id(units["1"]!.fullState) != first, "(prepared before its session comes: it has one of its own)"); told = ear.told
               let s = saved; DispatchQueue.global().async { units["1"]!.fullState = s } },
