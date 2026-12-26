@@ -875,6 +875,7 @@ struct EuclideousPage: View {
     var onSetVelGate: (EuclideousVelGateHalf, Int, Int, Bool) -> Void = { _, _, _, _ in }   // VELOCITY GRID §4.3, GATE TAB §4.5, §1.6: (which grid, column, level, a new gesture) — the root records ONE undo step per gesture, at its first change
     let rollLive: NoteRollLive           // CARD BACKS §5: each part's recent notes and when each output last took one — read ONLY inside the card backs' own frame clocks
     let outLive: OutGridLive             // OUT GRID: the OUT tab's notes and what its mute taps remember — read inside its own frame clock and its taps
+    var outNames = OutGridNames()        // …and what this view of it shows by itself: the names, and the buttons it has seen go off (FOURFOLD CONTROLLER 2026-12-26: each view of a page has its own)
     var laneRatchLive = LaneRatchetLive()   // DRUM RATCH ON THE LANES §3.10: the lanes' own ratchets — observed only by the RATCH lane tab's leaf views
     let emitterLive: EmitterRatchetLive  // RATCH tab §3.10: each output's current pattern index — observed ONLY by the RATCH tab's own leaf views
     let ccLive: EmitterRatchetLive  // CC tab (Nov 2026): each output's current CC value — observed ONLY by the CC tab's leaf views
@@ -1133,6 +1134,8 @@ struct EuclideousPage: View {
     /// …and another lane's card, or none, is to show under the strips; and another tab of it.
     var onAloneLane: (Int?) -> Void = { _ in }
     var onAloneTab: (EuclideousPageTab) -> Void = { _ in }
+    /// …and another tab of the lower-right panel (`panelAlone`).
+    var onAlonePanel: (EuclideousSeqTab) -> Void = { _ in }
 
     // FOUR RIFFS (2026-10-18 ferry): the grid shows `riffs[activeRiff]` directly — no looper, no
     // beat-dependent derivation. Every lane reads this SAME array via `activeRiff`, so editing the
@@ -1151,7 +1154,12 @@ struct EuclideousPage: View {
 
     // SEQUENCER PANEL (2026-10-14 ferry §1; MIX ferry 2026-10-18 §1.5): which tab is showing — MIX first and the DEFAULT, LANES second,
     // RIFFS hidden — purely ephemeral, never persisted (so a fresh page always opens on MIX).
-    @State private var sequencerTab: EuclideousSeqTab = .default
+    @State private var ownSequencerTab: EuclideousSeqTab = .default
+    /// FOURFOLD CONTROLLER (2026-12-26): the panel by itself shows the tab that the Controller's window remembers for it.
+    private var sequencerTab: EuclideousSeqTab {
+        get { alone?.part == .panel ? alone?.panel ?? .default : ownSequencerTab }
+        nonmutating set { if alone?.part == .panel { onAlonePanel(newValue) } else { ownSequencerTab = newValue } }
+    }
     @State private var sceneReturnTab: EuclideousSeqTab = .default   // SCENES §4.2: the tab selected before SCENES
     // RATCH EXPAND ferry (§1.9): which emitter's config is open (nil = the four collapsed cards). View-state only — a sibling of `sequencerTab`, so it survives a tab switch but never a relaunch, and it is never in the document, undo or presets.
     @State private var ratchExpanded: Int? = nil
@@ -2018,15 +2026,18 @@ struct EuclideousPage: View {
     var body: some View {
         switch alone?.part {
         case nil: wholePage
-        case .grid?, .lanes?: partAlone
+        case .grid?, .lanes?, .panel?: partAlone
         }
     }
 
     /// FOURFOLD CONTROLLER: a part of the page by itself. When another part, another lane or another tab of its card takes its place, what closes is what a tap on the page's own tabs closes; and a session load, an undo and a change of mode do to it what they do to the
     /// whole page.
     private var partAlone: some View {
-        EuclideousStackBreak { alone?.part == .lanes ? AnyView(lanesAlone) : AnyView(gridAlone) }
-            .onChange(of: alone?.shows) { _ in closeTabScopedPickers(); closeLanePopups(); closeGridChanceAll(); riffDragLastCell = nil }
+        EuclideousStackBreak { alone?.part == .lanes ? AnyView(lanesAlone) : alone?.part == .panel ? AnyView(panelAlone) : AnyView(gridAlone) }
+            .onChange(of: alone?.shows) { now in
+                closeTabScopedPickers(); closeLanePopups(); closeGridChanceAll(); riffDragLastCell = nil
+                if now?.part != .panel { ratchExpanded = nil; ccExpanded = nil }                     // an output's own page goes with the panel, as a card's pop-up does with its card
+            }
             .onChange(of: sessionDrum) { _ in closeTabScopedPickers(); closeLanePopups() }
             .onChange(of: historyEpoch) { _ in drumHoldResetAll() }
             .onChange(of: loadEpoch) { _ in fillEdit = [1, 1, 1, 1] }
@@ -2043,6 +2054,40 @@ struct EuclideousPage: View {
         .onChange(of: stackChanceOpen && stackChanceAxis == .none) { onAloneCover($0) }
         .onDisappear { onAloneCover(false) }
         .onChange(of: clock.playing) { playing in settleAfterStop(playing) }
+    }
+    /// FOURFOLD CONTROLLER (2026-12-26): the lower-right panel by itself, without its SCENES (a Controller's side has those as a tab of its own): the panel's tabs, OUT · RATCH · CC as the page has them, and under them the one that shows, drawn by the
+    /// page's own views at no less than the page's own size (`EuclideousPanelAlone`, whose every frame this is). RATCH's four cards share the height, as on a page on end.
+    private var panelAlone: some View {
+        let order = EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: false, ratch: panelRatchShown), L = EuclideousPanelAlone(size: pageViewSize, order: order)
+        let tab = euclideousShownSeqTab(sequencerTab, before: .default, scenes: false, ratch: panelRatchShown)
+        return ZStack(alignment: .topLeading) {
+            EuclideousPhoneTabRow(size: L.tabs.size, frames: L.parts, tabs: order.map { t in
+                .init(label: t.label, spoken: t == .ratch ? emitterRatchetTabAccessibilityLabel() : t == .cc ? "C C emitters" : t.label.capitalized, selected: tab == t, id: "panel.tab.\(t)") { if tab != t { sequencerTab = t } }
+            })
+            .accessibilityLabel("Outputs panel").offset(x: L.tabs.minX, y: L.tabs.minY)
+            EuclideousStackBreak { AnyView(panelAloneBody(tab, size: L.bodySize)) }
+                .frame(width: L.bodySize.width, height: L.bodySize.height, alignment: .topLeading)
+                .scaleEffect(L.scale, anchor: .topLeading).offset(x: L.body.minX, y: L.body.minY)
+                .accessibilityElement(children: .contain)
+        }
+        .frame(width: pageViewSize.width, height: pageViewSize.height, alignment: .topLeading)
+        .onChange(of: tab) { t in if t != .cc { ccExpanded = nil } }                                // as the page's own panel: leaving CC closes an output's page
+        .onChange(of: loadEpoch) { _ in noteRatchPanel() }
+        .onChange(of: emitterRatchets.anyOn) { _ in noteRatchPanel() }
+        .onChange(of: sessionDrum) { _ in noteRatchPanel() }
+        .onAppear { noteRatchPanel() }
+        .onChange(of: clock.playing) { playing in settleAfterStop(playing) }
+    }
+    /// The body of one of the panel's tabs, in the space the page gives it inside the panel's padding and under its tab row.
+    private func panelAloneBody(_ tab: EuclideousSeqTab, size: CGSize) -> some View {
+        Group {
+            switch tab {
+            case .ratch: ratchTab(width: size.width, height: size.height, portrait: true)
+            case .cc: ccTab(width: size.width, height: size.height, portrait: true)
+            default: EuclideousStackBreak { outTab(panel: CGSize(width: size.width + 2 * sp8, height: size.height + 2 * sp8), tabRow: false) }
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
     /// FOURFOLD CONTROLLER (2026-12-26): the lanes by themselves. Each lane's row as its card has it, PLAY RIFF | steps | PLAY STACK with all their gestures, beside the lane's number; and one lane's card under the page's lane tabs. Every frame is `EuclideousLanesAlone`'s.
     private var lanesAlone: some View {
@@ -14395,7 +14440,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func outTab(panel: CGSize, tabRow: Bool) -> AnyView {
         let masters = OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster)
         let state = outGridState(lines: lines, masters: masters, mutes: outputMutes, soloSilenced: { partSoloSilenced($0, part: $1) }, ranks: { outRanks($0, second: $1) })
-        return AnyView(OutGridView(frames: outGridFrames(panel: panel, tabRow: tabRow), state: state, live: outLive, accents: laneAccents.map { lane100($0) }, isLive: pulseLive,
+        return AnyView(OutGridView(frames: outGridFrames(panel: panel, tabRow: tabRow), state: state, live: outLive, names: outNames, accents: laneAccents.map { lane100($0) }, isLive: pulseLive,
                                    cellAt: { o, date in clock.playing ? euclideousLaneMuteCell(beat: lanesMusicalBeat(real: walkTagBeat(at: date)), unitBeats: euclideousMuteUnitBeats(outputMutes[o].muteUnit, beatsPerBar: clock.beatsPerBar)) : nil },
                                    want: { outLive.want($0, lines: lines, mutes: outputMutes, masters: masters) },
                                    tap: { target, shown in

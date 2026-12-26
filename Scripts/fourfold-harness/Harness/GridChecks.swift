@@ -184,6 +184,8 @@ extension Host {
             for t in [FourfoldControllerTab.velocity, .lanes] { state.show(t, .left); state.show(t, .right); _ = busy("both on \(t.label(drum: false))") }; state.show(lane: 1, .left); state.show(lane: 2, .right)
             for t in euclideousLaneStripOrder() { state.show(laneTab: t, .left); state.show(laneTab: t, .right); _ = busy("both on LANES, a lane's \(t.label) open on each") }
             for s in FourfoldControllerSide.allCases { state.show(lane: nil, s); state.show(laneTab: .rhythm, s) }
+            for t in [EuclideousSeqTab.out, .ratch, .cc] { for s in FourfoldControllerSide.allCases { state.show(.out, s); state.show(panelTab: t, s) }; _ = busy("both on OUT, its \(t.label)") }
+            for s in FourfoldControllerSide.allCases { state.show(panelTab: .out, s) }
             state.show(.riff, .left); state.show(.riff, .right)
             desk?.show(true); _ = busy("both on RIFF, and the first one's own window open"); desk?.plug.view.isHidden = true; desk?.plug.visibility.onScreen = false
             let hidden = busy("the same, that window only hidden by its host"); desk?.plug.view.isHidden = false; let away = busy("the same, that window's page told it is away, its view left as it is")

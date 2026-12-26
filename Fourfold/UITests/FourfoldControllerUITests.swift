@@ -122,7 +122,7 @@ final class FourfoldControllerUITests: XCTestCase {
     private func tap(_ e: XCUIElement) { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }       // (by its place: a finger lands on what lies over the cell)
     /// One of a side's own tabs (a lane's card has tabs called Riff and Stack too), or of the page's grid panel.
     private func tabOf(_ p: Place, _ name: String) -> XCUIElement {
-        let side = ["Scenes": "scenes", "Lanes": "lanes", "Riff": "riff", "Stack": "stack", "Kit": "stack", "Velocity and gate": "velocity"]; return p == .page ? cell(p, name) : at(p, "controller.tab.\(side[name] ?? name)")
+        let side = ["Scenes": "scenes", "Lanes": "lanes", "Riff": "riff", "Stack": "stack", "Kit": "stack", "Velocity and gate": "velocity", "Outputs": "out"]; return p == .page ? cell(p, name) : at(p, "controller.tab.\(side[name] ?? name)")
     }
     private func tab(_ p: Place, _ name: String) { let t = need(tabOf(p, name), "\(name) \(p)"); tap(t); until("\(name) \(p) is shown") { self.tabOf(p, name).isSelected } }
     /// Both instances begin with one session, the first without a page. What is done to a grid of the first from the Controller, and to the second on its own page, must leave them the same.
@@ -180,8 +180,12 @@ final class FourfoldControllerUITests: XCTestCase {
     /// …and beside a grid or the lanes of that same page on the Controller, which keep its state moving. (The adversarial review of 2026-12-26 found leaf views of OUT, RATCH and CC that went on for them. What they cost is too little to show here, with the fix or without; this is for anything bigger.)
     func testAPagePutAwayCostsNothingBesideItsOwnGrid() { putAway(["Pool", "Euclid", "Riff"], grids: [], beside: "Riff") }
     func testADrumPagePutAwayCostsNothingBesideItsOwnLanes() { putAway(["Pool", "Ratch"], grids: [], beside: "Lanes", "--drum") }
-    private func putAway(_ tabs: [String], grids: [String], beside: String? = nil, _ more: String...) {
+    /// …and beside that page's OUT or RATCH on the Controller (2026-12-26): the names of the one and the steps of the other each view of the page has for itself, so that what moves for the Controller's draws nothing in a page that is away.
+    func testAPagePutAwayCostsNothingBesideItsOwnOutputs() { putAway(["Pool"], grids: [], beside: "Outputs") }
+    func testAPagePutAwayCostsNothingBesideItsOwnRatchets() { putAway(["Pool"], grids: [], beside: "Outputs", panel: "ratch") }
+    private func putAway(_ tabs: [String], grids: [String], beside: String? = nil, panel: String? = nil, _ more: String...) {
         if more.isEmpty { open() } else { open(more[0]) }; if let b = beside { tab(.right, b) }; let load = app.descendants(matching: .any).matching(identifier: "stage.busy").firstMatch
+        if let t = panel { tap(panelTab(.right, t)); until("\(t) on the Controller") { self.panelTab(.right, t).isSelected } }
         /// The main thread's load in a second in which nothing was asked of the app (to read the screen is work for it too).
         func busy(_ seconds: TimeInterval = 2.2) -> Int { Thread.sleep(forTimeInterval: seconds); let n = Int(load.label.replacingOccurrences(of: "busy ", with: "")); XCTAssertNotNil(n, load.label); return n ?? 100 }
         /// A button in the page's row of lane tabs, or in the grid panel's: by where the row is, for the Controller's tabs and some rows of the cards have the same names.
@@ -283,6 +287,58 @@ final class FourfoldControllerUITests: XCTestCase {
         work("fill", "Fill", [("a drum of its POOL off, in the pop-up", { p in self.tap(self.cell(p, "Fill pool")); let row = self.need(self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Fill drum 2'")).allElementsBoundByIndex.last { p == .page ? $0.frame.minY > self.line.frame.midY : $0.frame.maxY < self.line.frame.midY }!, "its rows"); if p == .left { self.inside(row, "POOL"); self.shot("fill-pool") }; self.tap(row); self.tap(self.cell(p, "Close")) })])
         shot("drum")
     }
+    // MARK: OUT, RATCH and CC (2026-12-26)
+
+    /// A tab of a side's OUT, or of the page's own lower-right panel.
+    private func panelTab(_ p: Place, _ id: String) -> XCUIElement { p == .page ? app.descendants(matching: .any).matching(identifier: "emitterTab.\(id)").firstMatch : at(p, "panel.tab.\(id)") }
+    /// What answers to a predicate in one of the three places, from the left.
+    private func those(_ p: Place, _ format: String, _ arg: String = "") -> [XCUIElement] {
+        let y = line.frame.midY, x = app.windows.firstMatch.frame.midX
+        return app.descendants(matching: .any).matching(NSPredicate(format: format, arg)).allElementsBoundByIndex.filter { e in let f = e.frame; return p == .page ? f.minY > y : f.maxY < y && (p == .left) == (f.midX < x) }.sorted { $0.frame.minX < $1.frame.minX }
+    }
+    /// A CC slot of an output, by its place in the output's row (its name says whether it is on).
+    private func ccSlot(_ p: Place, _ output: String, _ n: Int) -> XCUIElement { let all = those(p, "label BEGINSWITH %@", "Output \(output), CC "); XCTAssertGreaterThan(all.count, n, "output \(output)'s slots \(p)"); return all.count > n ? all[n] : app.el("no such slot") }
+    /// One thing after another on a tab of the panel, on the Controller's left side and on the second instance's own page; each leaves the two alike. Then all of it back by each one's own \u{21B6}, and still alike.
+    private func workPanel(_ id: String, _ steps: [(String, (Place) -> Void)]) {
+        for p in [Place.left, .page] { tap(need(panelTab(p, id), "\(id) \(p)")); until("\(id) \(p) is shown") { self.panelTab(p, id).isSelected } }
+        for (what, act) in steps { onBoth("\(id): \(what)", act) }; shot("panel-\(id)")
+        for n in steps.indices { let was = says(0), own = says(1); app.el("Undo, left instance").tap(); until("\(id): back, \(n + 1)") { self.says(0) != was }; pageButton("Undo").tap(); until("\(id): back on its own page, \(n + 1)") { self.says(1) != own }; until("\(id): alike, \(n + 1) back") { self.says(2) == "same" } }
+    }
+    /// OUT: what the page's lower-right panel has beside its SCENES, under that panel's own tabs. Each of the three is the page's own view: what a finger does to the first instance's on the Controller, and to the second one's on its own page, leaves the two alike, and each one's own \u{21B6} takes it back.
+    func testOutRatchAndCCAreThePagesOwn() {
+        open("--stopped", "--tall"); tab(.left, "Outputs"); XCTAssertTrue(panelTab(.left, "out").isSelected, "it opens on OUT")
+        for t in ["out", "ratch", "cc"] { let f = panelTab(.left, t).frame; XCTAssertGreaterThanOrEqual(min(f.width, f.height), 43.5, "\(t): \(f)"); XCTAssertTrue(panelTab(.left, t).isHittable, t) }
+        workPanel("out", [("lane 1's riff to output B too", { self.tap(self.at($0, "out.part.1.2")) }), ("output C muted", { self.tap(self.at($0, "out.output.3")) }), ("lane 2 muted", { self.tap(self.at($0, "out.lane.2")) })])
+        workPanel("ratch", [("output A ratchets", { self.tap(self.cell($0, "Ratchet on emitter A")) }),
+                            ("B's strikes swell, on its own page", { p in self.tap(self.cell(p, "Configure emitter B")); self.until("B's own page") { !self.those(p, "label == %@", "Strike velocity SWELL").isEmpty }; self.tap(self.cell(p, "Strike velocity SWELL")); self.tap(self.cell(p, "Configure emitter B")) })])
+        workPanel("cc", [("output A's first slot on", { self.tap(self.ccSlot($0, "A", 0)) }),
+                         ("D's second, on its own page", { p in
+                             self.ccSlot(p, "D", 1).press(forDuration: 0.8); self.until("the slot's own page") { !self.those(p, "label == %@", "Back to CC").isEmpty }
+                             self.tap(self.need(self.those(p, "label MATCHES %@", "CC [0-9]+").first ?? self.app.el("no switch"), "its switch")); self.tap(self.cell(p, "Back to CC")) })])
+        // the side keeps its tab; what a tab had open goes as the page's own does, or with the panel
+        tab(.left, "Scenes"); tab(.left, "Outputs"); until("still on CC") { self.panelTab(.left, "cc").isSelected }
+        ccSlot(.left, "B", 0).press(forDuration: 0.8); until("B's first slot's own page") { !self.those(.left, "label == %@", "Back to CC").isEmpty }; inside(cell(.left, "Back to CC"), "CC's own page"); shot("cc-page")
+        tap(panelTab(.left, "out")); until("OUT") { self.panelTab(.left, "out").isSelected }; tap(panelTab(.left, "cc")); until("leaving CC has closed it, as on the page") { self.panelTab(.left, "cc").isSelected && self.those(.left, "label == %@", "Back to CC").isEmpty }
+        tap(panelTab(.left, "ratch")); until("RATCH") { self.panelTab(.left, "ratch").isSelected }; tap(cell(.left, "Configure emitter C")); until("C's own page") { !self.those(.left, "label == %@", "Edit emitter D").isEmpty }; inside(cell(.left, "Edit emitter D"), "RATCH's own page"); shot("ratch-page")
+        tap(panelTab(.left, "out")); tap(panelTab(.left, "ratch")); until("another tab of the panel leaves it open, as on the page") { self.panelTab(.left, "ratch").isSelected && !self.those(.left, "label == %@", "Edit emitter D").isEmpty }
+        tab(.left, "Riff"); tab(.left, "Outputs"); until("another tab of the side closes it") { self.panelTab(.left, "ratch").isSelected && self.those(.left, "label == %@", "Edit emitter D").isEmpty }
+        // the second instance from the Controller: its own page shows it at once, and its own \u{21B6} takes it back
+        tab(.right, "Outputs"); for p in [Place.right, .page] { tap(panelTab(p, "out")); until("OUT \(p)") { self.panelTab(p, "out").isSelected } }
+        func routed(_ p: Place) -> String { value(at(p, "out.part.5.4")) }; let was = routed(.page); XCTAssertEqual(routed(.right), was)
+        tap(at(.right, "out.part.5.4")); until("lane 3's riff to output D, from the Controller: its page shows it") { routed(.page) != was && routed(.right) == routed(.page) }
+        pageButton("Undo").tap(); until("its own undo takes that back, in both") { routed(.page) == was && routed(.right) == was }
+        // the panel's tab goes with its instance when the sides swap
+        let left = app.el("Left instance"); left.tap(); need(app.el("m5:1, melodic"), "the menu").tap(); until("swapped") { self.value(left) == "m5:1, melodic" }
+        until("m1:1 is on the right now, still on RATCH; m5:1 on OUT") { self.panelTab(.right, "ratch").isSelected && self.panelTab(.left, "out").isSelected }; shot("out-swapped")
+    }
+    /// A DRUM session ratchets on its lanes: OUT has no RATCH there while no output ratchets, as the page's own panel has none.
+    func testADrumSessionsOut() {
+        open("--stopped", "--tall", "--drum"); tab(.left, "Outputs")
+        for id in ["panel.tab.ratch", "emitterTab.ratch"] { XCTAssertFalse(app.descendants(matching: .any).matching(identifier: id).firstMatch.exists, id) }
+        for t in ["out", "cc"] { let f = panelTab(.left, t).frame; XCTAssertGreaterThanOrEqual(min(f.width, f.height), 43.5, "\(t): \(f)") }
+        workPanel("out", [("lane 3's kit to output A too", { self.tap(self.at($0, "out.part.6.1")) }), ("lane 4 muted", { self.tap(self.at($0, "out.lane.4")) })])
+        workPanel("cc", [("output C's first slot on", { self.tap(self.ccSlot($0, "C", 0)) })]); shot("drum-out")
+    }
     func testTheVelocityAndGateGridIsThePagesOwn() {
         open("--stopped"); tab(.left, "Velocity and gate"); tab(.right, "Velocity and gate"); tab(.page, "Velocity and gate")
         for what in ["Velocity column 3", "Gate column 6"] {                                     // (both stand at their highest: a tap near the foot)
@@ -293,7 +349,7 @@ final class FourfoldControllerUITests: XCTestCase {
     /// The tabs: 44 to a finger; they go with their instance when the sides swap; a side opens on SCENES.
     func testTheTabs() {
         open("--stopped")
-        for p in [Place.left, .right] { XCTAssertTrue(cell(p, "Scenes").isSelected); for n in ["Scenes", "Lanes", "Riff", "Stack", "Velocity and gate"] { let f = cell(p, n).frame; XCTAssertEqual(f.height, 44, accuracy: 0.5, n); XCTAssertGreaterThanOrEqual(f.width, 44, n) } }
+        for p in [Place.left, .right] { XCTAssertTrue(cell(p, "Scenes").isSelected); for n in ["Scenes", "Lanes", "Riff", "Stack", "Velocity and gate", "Outputs"] { let f = cell(p, n).frame; XCTAssertEqual(f.height, 44, accuracy: 0.5, n); XCTAssertGreaterThanOrEqual(f.width, 44, n) } }
         let f = cell(.left, "Riff").frame; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.minY + 1.5)).tap(); until("its top edge") { self.cell(.left, "Riff").isSelected }
         let left = app.el("Left instance"); left.tap(); need(app.el("m5:1, melodic"), "the menu").tap(); until("swapped") { self.value(left) == "m5:1, melodic" }
         XCTAssertTrue(cell(.right, "Riff").isSelected, "m1:1 is on the right now, still on RIFF"); XCTAssertTrue(cell(.left, "Scenes").isSelected); shot("swapped")

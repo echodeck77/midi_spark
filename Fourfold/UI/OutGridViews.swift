@@ -10,6 +10,8 @@ struct OutGridView: View {
     let frames: OutGridFrames
     let state: OutGridState
     let live: OutGridLive
+    /// This view's own: the names, and the buttons it has seen go off.
+    let names: OutGridNames
     let accents: [Color]
     /// The page is on screen and playing, or the last light is still going out.
     let isLive: Bool
@@ -25,15 +27,15 @@ struct OutGridView: View {
     @State private var down: [OutGridTarget: OutGridWant] = [:]
 
     var body: some View {
-        let f = frames, s = state.showing(down.values), kinds = outButtonKinds(s), stored = outButtonKinds(state), live = live, accents = accents, isLive = isLive, pressed = Set(down.keys), cellAt = cellAt
+        let f = frames, s = state.showing(down.values), kinds = outButtonKinds(s), stored = outButtonKinds(state), live = live, names = names, accents = accents, isLive = isLive, pressed = Set(down.keys), cellAt = cellAt
         ZStack(alignment: .topLeading) {
             OutGridKeys(f: f, s: s, kinds: kinds, accents: accents, pressed: pressed).equatable()
-            OutGridNamesLayer(names: live.names, f: f, s: s, kinds: kinds, pressed: pressed)
+            OutGridNamesLayer(names: names, f: f, s: s, kinds: kinds, pressed: pressed)
             TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !isLive)) { tl in
                 Canvas { ctx, _ in
                     let t = tl.date.timeIntervalSinceReferenceDate
-                    live.offWatch.follow(kinds, stored: stored, at: t)
-                    OutGridLights(f: f, s: s, kinds: kinds, m: live.model, watch: live.offWatch, accents: accents, t: t, lit: isLive, pressed: pressed, cells: (0..<4).map { s.painted(output: $0) ? cellAt($0, tl.date) : nil }).draw(ctx)
+                    names.offWatch.follow(kinds, stored: stored, at: t)
+                    OutGridLights(f: f, s: s, kinds: kinds, m: live.model, watch: names.offWatch, accents: accents, t: t, lit: isLive, pressed: pressed, cells: (0..<4).map { s.painted(output: $0) ? cellAt($0, tl.date) : nil }).draw(ctx)
                 }
             }
             .allowsHitTesting(false).accessibilityHidden(true)

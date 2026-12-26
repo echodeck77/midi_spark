@@ -445,6 +445,27 @@ final class OutGridTests: XCTestCase {
         r.live.tookUp(document: 2); XCTAssertTrue(r.live.names.names.allSatisfy { $0 == nil }); XCTAssertEqual(r.live.offWatch, OutGridOffWatch())
     }
 
+    /// FOURFOLD CONTROLLER (2026-12-26): each view of a page has names of its own, and its own memory of the buttons it has seen go off. One that is away is told nothing, so that nothing draws it; back, it hears what the labels are now, once.
+    func testEachViewOfThePageHasItsOwnNames() {
+        let r = Rig(one(drum: false) { $0.riffOutMask = 0b0011; $0.notesOn = false }), here = OutGridNames(), there = OutGridNames(); var told = [0, 0], away = false
+        let watching = [here.objectWillChange.sink { told[0] += 1 }, there.objectWillChange.sink { told[1] += 1 }]; defer { watching.forEach { $0.cancel() } }
+        r.onPoll = { r in r.live.tell(here); if !away { r.live.tell(there) } }
+        r.run(to: 4); XCTAssertGreaterThan(told[0], 1); XCTAssertEqual(told[1], told[0]); XCTAssertEqual(here.names, r.live.names.names); XCTAssertEqual(there.names, here.names); XCTAssertTrue(here.names.contains { $0 != nil })
+        // one of them goes away: not a word to it, whatever plays
+        away = true; let was = told[1], had = there.names; r.run(to: 12); XCTAssertEqual(told[1], was); XCTAssertEqual(there.names, had); XCTAssertGreaterThan(told[0], was); XCTAssertNotEqual(here.names, had, "the riff has walked on")
+        // back: told once, what they are now; and nothing more until one changes
+        away = false; r.poll(); XCTAssertEqual(told[1], was + 1); XCTAssertEqual(there.names, here.names); let quiet = told; r.poll(); r.poll(); XCTAssertEqual(told, quiet, "nothing has played since")
+        // a finger on a button darkens it in its own view only
+        let on = [OutButtonKind](repeating: .routed, count: 32); var off = on; off[0] = .notRouted
+        func note(_ at: Double) -> OutGridNote { OutGridNote(on: at, off: .infinity, seen: at, onBeat: 0, pitch: 60, velocity: 100, rank: 1, silenced: false) }
+        here.offWatch.follow(on, stored: on, at: 100); there.offWatch.follow(on, stored: on, at: 100); here.offWatch.follow(off, stored: on, at: 101); there.offWatch.follow(on, stored: on, at: 101)
+        XCTAssertTrue(here.offWatch.hides(note(100.5), button: 0)); XCTAssertFalse(there.offWatch.hides(note(100.5), button: 0)); XCTAssertEqual(r.live.offWatch, OutGridOffWatch(), "…nor in the one nobody shows")
+        // another document: every view's names are blank as it is told, and what it had seen go off is forgotten; one that was away hears of it when it is back
+        r.live.tookUp(document: 1); r.live.tell(here); r.live.tell(there); XCTAssertTrue(here.offWatch.hides(note(100.5), button: 0), "the first document it is told of is the one it shows")
+        away = true; r.live.tookUp(document: 2); r.live.tell(here); XCTAssertTrue(here.names.allSatisfy { $0 == nil }); XCTAssertEqual(here.offWatch, OutGridOffWatch()); XCTAssertTrue(there.names.contains { $0 != nil }, "away: as it was")
+        there.offWatch.follow(off, stored: on, at: 102); r.live.tell(there); XCTAssertTrue(there.names.allSatisfy { $0 == nil }); XCTAssertEqual(there.offWatch, OutGridOffWatch())
+    }
+
     // MARK: §4.6, §5.4 — notes an output's mute held back
 
     func testNotesHeldBackByAMuteAreNamedAndNothingElseSeesThem() {

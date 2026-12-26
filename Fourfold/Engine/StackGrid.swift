@@ -300,11 +300,13 @@ enum EuclideousRiffPanelTab: Int, CaseIterable, Equatable {
         return drum && self == .riff ? .velocity : self
     }
 }
-/// FOURFOLD CONTROLLER (Paul 2026-12-25): a part of the page by itself, in a window that isn't the page's own: one of the panel's grids, or the lanes (2026-12-26). The row of tabs over it is that window's.
-enum EuclideousPagePart: Equatable { case grid(EuclideousRiffPanelTab), lanes }
+/// FOURFOLD CONTROLLER (Paul 2026-12-25): a part of the page by itself, in a window that isn't the page's own: one of the panel's grids, the lanes (2026-12-26), or the lower-right panel without its SCENES (`panel`, 2026-12-26: OUT, RATCH
+/// and CC). The row of tabs over it is that window's.
+enum EuclideousPagePart: Equatable { case grid(EuclideousRiffPanelTab), lanes, panel }
 /// `above`: how much taller that row is than the one the grid panel keeps the place for. `lane`, `tab`: the lane whose card shows under the strips (`EuclideousLanesAlone`), and that card's tab, which that window remembers.
+/// `panel`: the tab of the lower-right panel (`EuclideousPanelAlone`), remembered by that window too.
 struct EuclideousPageAlone: Equatable {
-    var part: EuclideousPagePart, above: CGFloat = 0, lane: Int? = nil, tab: EuclideousPageTab = .rhythm
+    var part: EuclideousPagePart, above: CGFloat = 0, lane: Int? = nil, tab: EuclideousPageTab = .rhythm, panel: EuclideousSeqTab = .out
     var grid: EuclideousRiffPanelTab? { if case .grid(let g) = part { return g }; return nil }
     /// What it is a part of, whatever the window's size.
     var shows: EuclideousPageAlone { var a = self; a.above = 0; return a }

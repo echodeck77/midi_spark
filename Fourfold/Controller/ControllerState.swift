@@ -14,6 +14,8 @@ final class FourfoldControllerState: ObservableObject {
     /// …and whose card stands under a side's lanes (2026-12-26; nil: none asked for), and on which of its tabs. Kept as the tabs are.
     @Published private(set) var lanes: [Int?] = [nil, nil]
     @Published private(set) var laneTabs: [EuclideousPageTab] = [.rhythm, .rhythm]
+    /// …and which tab of the page's lower-right panel a side's OUT shows: OUT, RATCH or CC (2026-12-26). Kept as the tabs are.
+    @Published private(set) var panelTabs: [EuclideousSeqTab] = [.out, .out]
     /// What a host saves of it has changed.
     var changed: () -> Void = { }
     /// After anything that can change which instance is on a side: each side looks again (`FourfoldControllerScenes`).
@@ -42,10 +44,10 @@ final class FourfoldControllerState: ObservableObject {
         live.asked(for: FourfoldControllerSide.allCases.compactMap { new.id($0) })                 // (it can bring an instance its ID: `FourfoldInstanceList.given`)
         let l = list; take { $0 = new; $0.update(l) }
     }
-    /// Choosing the instance of the other side swaps the sides (§3.3): each brings its tab, its lane and that lane's tab.
+    /// Choosing the instance of the other side swaps the sides (§3.3): each brings its tab, its lane and that lane's tab, and the tab of its panel.
     func choose(_ id: String, _ side: FourfoldControllerSide) {
         let l = list, swap = choice.id(side.other) == id && l.contains { $0.id == id }
-        if swap { tabs.swapAt(0, 1); lanes.swapAt(0, 1); laneTabs.swapAt(0, 1) }
+        if swap { tabs.swapAt(0, 1); lanes.swapAt(0, 1); laneTabs.swapAt(0, 1); panelTabs.swapAt(0, 1) }
         take { $0.choose(id, side, in: l) }
     }
     /// The tab a side shows. With nothing connected: the scenes, empty (§4.11).
@@ -55,6 +57,9 @@ final class FourfoldControllerState: ObservableObject {
     /// The tab of a side's lane card, as the page of its instance calls it.
     func laneTab(_ side: FourfoldControllerSide) -> EuclideousPageTab { laneTabs[side.rawValue].onALane(drum: connected(side)?.drum ?? false) }
     func show(laneTab: EuclideousPageTab, _ side: FourfoldControllerSide) { let t = laneTab.chosen(drum: connected(side)?.drum ?? false); if laneTabs[side.rawValue] != t { laneTabs[side.rawValue] = t } }
+    /// The tab of a side's panel as it was chosen. The page shows OUT in its place while it has no such tab: RATCH in a DRUM session whose outputs don't ratchet.
+    func panelTab(_ side: FourfoldControllerSide) -> EuclideousSeqTab { panelTabs[side.rawValue] }
+    func show(panelTab: EuclideousSeqTab, _ side: FourfoldControllerSide) { if panelTabs[side.rawValue] != panelTab { panelTabs[side.rawValue] = panelTab } }
     func connected(_ side: FourfoldControllerSide) -> FourfoldControllerInstance? { choice.connected(side, in: list) }
     /// The instance itself, for what the window shows and does (§4).
     func unit(_ side: FourfoldControllerSide) -> FourfoldInstance? { choice.id(side).flatMap { live.unit(withID: $0) } }

@@ -72,6 +72,7 @@ struct ControllerStage: View {
             for (side, tab) in zip(FourfoldControllerSide.allCases, (Self.value("--tabs") ?? "").split(separator: ",")) { state.show(FourfoldControllerTab.allCases.first { "\($0)" == tab } ?? (tab == "kit" ? .stack : tab == "vel" ? .velocity : .scenes), side) }
             for (side, tab) in zip(FourfoldControllerSide.allCases, (Self.value("--lanetabs") ?? "").split(separator: ",")) { let drum = state.connected(side)?.drum ?? false; if let t = euclideousLaneStripOrder(drum: drum).first(where: { $0.spokenName(drum: drum).lowercased() == tab }) { state.show(laneTab: t, side) } }
             for (side, lane) in zip(FourfoldControllerSide.allCases, (Self.value("--lanes") ?? "").split(separator: ",")) { state.show(lane: Int(lane).map { $0 - 1 }, side) }
+            for (side, tab) in zip(FourfoldControllerSide.allCases, (Self.value("--paneltabs") ?? "").split(separator: ",")) { if let t = [EuclideousSeqTab.out, .ratch, .cc].first(where: { "\($0)" == tab }) { state.show(panelTab: t, side) } }
             if FourfoldStackProbe.enabled { Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in fputs("STAGE stack \(FourfoldStackProbe.deepestKB) KB\n", stderr) } }
             if Self.has("--away") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { pageAway = true } }      // (to look at with `sample`; how busy the main thread is goes to the console)
             #if DEBUG

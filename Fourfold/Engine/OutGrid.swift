@@ -250,27 +250,38 @@ struct OutGridModel: Equatable {
 
 /// What the labels say. They change with the notes, but not with every one, so the layer that draws them is redrawn when this does.
 struct OutGridName: Equatable { var text: String, pitch: UInt8 }
-final class OutGridNames: ObservableObject { @Published fileprivate(set) var names = [OutGridName?](repeating: nil, count: 32) }
+/// What ONE view of the grid shows by itself: the names, and the buttons it has just seen go off (a finger that is down darkens its button in its own view, and in no other). Each view of a page has its own (FOURFOLD CONTROLLER,
+/// 2026-12-26): one that is away is told nothing, and so is not drawn, unseen, by what moves for another.
+final class OutGridNames: ObservableObject {
+    @Published fileprivate(set) var names = [OutGridName?](repeating: nil, count: 32)
+    var offWatch = OutGridOffWatch()
+    /// The state of the labels it was told of last (`OutGridLive.moved`), and the document they were of.
+    fileprivate var heard = -1, document: Int?
+}
 
 /// The page's live side of the OUT tab: the notes, and what the two mute taps remember. View state — never saved. Main thread.
 final class OutGridLive {
     private(set) var model = OutGridModel()
+    /// Its own view's, for one that is given no other (the tests).
     let names = OutGridNames()
-    var offWatch = OutGridOffWatch()
+    var offWatch: OutGridOffWatch { get { names.offWatch } set { names.offWatch = newValue } }
     /// What the two mute taps remember. The page puts it in every undo step and takes it back from the one it restores.
     var taps = OutGridTaps()
-    private var lastPoll = -Double.infinity, wasPlaying = false, wasShown = true
+    private var lastPoll = -Double.infinity, wasPlaying = false
     /// The document the page shows (nil: a page made anew, which reads what the ring still holds), and whether the ring may still hold notes of the one before it.
     private var document: Int?, leftOver = false
+    /// Counts every time the labels may have changed: a view that has heard of this one has nothing new to hear.
+    private var moved = 0
 
-    /// On the page's existing 30 Hz poll, with the records it has already drained. `shown`: the whole page is on screen; to a page that is away, while a Controller shows a part of it, no name is told (its view would draw it, unseen).
+    /// On the page's existing 30 Hz poll, with the records it has already drained. `shown`: its own names are told. The page tells each of its views that is on screen instead (`tell`): to one that is away no name is told (its view would
+    /// draw it, unseen).
     func poll(_ records: [NoteRollRecord], feed: OutGridFeed, now: Double, playing: Bool, lines: [EuclidLine], shown: Bool = true) {
         let gap = now - lastPoll
         lastPoll = now
         if records.count > NoteRollRing.capacity / 2 { model.close(at: now) }      // a long time away: the ring has written over the oldest, and with them the ends of notes still open here
         if !records.isEmpty, !leftOver { model.ingest(records, feed: feed, now: now, gap: gap) }
-        if shown, !records.isEmpty || !wasShown { nameLabels() }
-        wasShown = shown
+        if !records.isEmpty { moved &+= 1 }
+        if shown { tell(names) }
         leftOver = false
         if wasPlaying, !playing { model.close(at: now) }
         wasPlaying = playing
@@ -282,9 +293,13 @@ final class OutGridLive {
         for o in 0..<4 { if let c = taps.cells[o], !feed.mutes[o].isFullyMuted, c != feed.mutes[o].cells16 { taps.cells[o] = nil } }
         model.prune(at: now)
     }
-    private func nameLabels() {
+    /// One view's names, as the labels are now; and with another document, nothing it had seen go off counts any more. Nothing is worked out for a view that has heard of this state already.
+    func tell(_ view: OutGridNames) {
+        if view.document != document { if view.document != nil { view.offWatch = OutGridOffWatch() }; view.document = document }
+        guard view.heard != moved else { return }
+        view.heard = moved
         let now = model.labels.map { $0.map { OutGridName(text: $0.name, pitch: $0.pitch) } }
-        if now != names.names { names.names = now }
+        if now != view.names { view.names = now }
     }
     /// What a tap on `t` will do: the tap's own function, on a copy. nil: nothing (a strip whose painted cells have gone).
     func want(_ t: OutGridTarget, lines: [EuclidLine], mutes: EuclideousOutputMutes, masters: OutGridMasters) -> OutGridWant? {
@@ -325,8 +340,10 @@ final class OutGridLive {
     /// The page has taken up the audio unit's document: four times a second, and whenever it comes back on screen. `n`: how many whole ones the audio unit has been given. A new number is another document (a preset, or a session from
     /// the host, with the page open or away): nothing in it has been sent yet, and no tap has muted anything in it. A host parameter doesn't move it, so what was sent still stands.
     func tookUp(document n: Int) {
-        if document != nil, document != n { model = OutGridModel(); offWatch = OutGridOffWatch(); forgetTaps(); nameLabels(); leftOver = true }
+        let another = document != nil && document != n
+        if another { model = OutGridModel(); offWatch = OutGridOffWatch(); forgetTaps(); leftOver = true; moved &+= 1 }
         document = n
+        if another { tell(names) }
     }
 }
 

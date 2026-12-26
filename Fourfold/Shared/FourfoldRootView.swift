@@ -71,10 +71,12 @@ struct FourfoldRootView: View {
     let onAloneCover: (Bool) -> Void
     let onAloneLane: (Int?) -> Void
     let onAloneTab: (EuclideousPageTab) -> Void
+    /// …or another tab of the lower-right panel.
+    let onAlonePanel: (EuclideousSeqTab) -> Void
     /// …and how many of the fingers on it only perform (`FourfoldHolds.Held.performing`).
     let onAlonePerforming: (Int) -> Void
-    init(au: FourfoldAudioUnit?, internalTransport: Bool = false, visibility: FourfoldViewVisibility = FourfoldViewVisibility(), alone: EuclideousPageAlone? = nil, onAloneCover: @escaping (Bool) -> Void = { _ in }, onAloneLane: @escaping (Int?) -> Void = { _ in }, onAloneTab: @escaping (EuclideousPageTab) -> Void = { _ in }, onAlonePerforming: @escaping (Int) -> Void = { _ in }) {
-        self.au = au; self.internalTransport = internalTransport; _visibility = ObservedObject(wrappedValue: visibility); self.alone = alone; self.onAloneCover = onAloneCover; self.onAloneLane = onAloneLane; self.onAloneTab = onAloneTab; self.onAlonePerforming = onAlonePerforming
+    init(au: FourfoldAudioUnit?, internalTransport: Bool = false, visibility: FourfoldViewVisibility = FourfoldViewVisibility(), alone: EuclideousPageAlone? = nil, onAloneCover: @escaping (Bool) -> Void = { _ in }, onAloneLane: @escaping (Int?) -> Void = { _ in }, onAloneTab: @escaping (EuclideousPageTab) -> Void = { _ in }, onAlonePanel: @escaping (EuclideousSeqTab) -> Void = { _ in }, onAlonePerforming: @escaping (Int) -> Void = { _ in }) {
+        self.au = au; self.internalTransport = internalTransport; _visibility = ObservedObject(wrappedValue: visibility); self.alone = alone; self.onAloneCover = onAloneCover; self.onAloneLane = onAloneLane; self.onAloneTab = onAloneTab; self.onAlonePanel = onAlonePanel; self.onAlonePerforming = onAlonePerforming
         m = FourfoldModel.of(au)
     }
 
@@ -286,7 +288,7 @@ struct FourfoldRootView: View {
                                                velocityGrid: velocityGrid,
                                                gateGrid: gateGrid,
                                                onSetVelGate: { setVelGate($0, column: $1, level: $2, newStep: $3) },
-                                               rollLive: meters.rolls, outLive: meters.out, laneRatchLive: place.laneRatchets, emitterLive: meters.emitters, ccLive: meters.cc,
+                                               rollLive: meters.rolls, outLive: meters.out, outNames: place.outNames, laneRatchLive: place.laneRatchets, emitterLive: place.emitters, ccLive: meters.cc,
                                                lanesSeqStep: euclideousLanesSeqStep, riffsSeqStep: euclideousRiffsSeqStep,
                                                wipeEvents: euclideousWipeEvent, strikeEvents: euclideousStrikeEvent,
                                                pulseFeed: meters.pulse, pulseLevel: pulseLevel, drumLiveVel: meters.drumVel,
@@ -873,7 +875,7 @@ struct FourfoldRootView: View {
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
                                                pageBottomInset: bottomInset,
                                                pageViewSize: pageSize,   // PAGE HEIGHT §2.1: the one size
-                                   showsHostStopBehavior: !internalTransport, alone: alone, onAloneCover: onAloneCover, onAloneLane: onAloneLane, onAloneTab: onAloneTab)
+                                   showsHostStopBehavior: !internalTransport, alone: alone, onAloneCover: onAloneCover, onAloneLane: onAloneLane, onAloneTab: onAloneTab, onAlonePanel: onAlonePanel)
         )
     }
 
@@ -1042,6 +1044,7 @@ struct FourfoldRootView: View {
         euclideousGridChance = au.uiEuclideousGridChance()     // GRID CHANCE (2026-11-22)
         euclideousRiffsSeq = au.uiEuclideousRiffsSeq()
         meters.out.tookUp(document: au.documentsReplaced)      // OUT GRID: a session the host loaded while the page was away is another document too
+        tellOut()
     }
 
     // ── presets ──
@@ -1828,13 +1831,14 @@ struct FourfoldRootView: View {
     let struck = au.pollNoteRoll()   // the ring has one consumer: every view that draws the notes shares this drain
     meters.rolls.poll(records: struck, beat: meters.beat, playing: d.effectivePlaying)   // CARD BACKS §5: the rolls and jack lights, from the same 30 Hz poll
     meters.gridChanceFlash.poll(events: au.pollGridChanceEvents(), anchorBeat: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, beat: meters.beat, playing: d.effectivePlaying)   // GRID CHANCE amd 2 §1/§3: the % toggle's cell flashes, onset-stamped on the display clock like PULSE, from the same 30 Hz poll
-    // FOURFOLD CONTROLLER (review 2026-12-26): what only the whole page shows is kept moving only for it. Its views look at these by themselves, and a page that is away would be drawn again, unseen, by whatever a Controller's side keeps moving. (What the lane tabs look at
-    // that way each view of the page has for itself, and it moves while that one is on screen: `FourfoldPagePlace`.)
-    let whole = alone == nil || m.windows.whole, places = m.windows.onScreen.compactMap { $0 as? FourfoldPagePlace }.filter { $0 !== place } + [place]
+    // FOURFOLD CONTROLLER (review 2026-12-26): what the leaf views of a page look at by themselves each view of the page has for itself (`FourfoldPagePlace`), and it moves while that one is on screen: a page that is away would be drawn again, unseen, by whatever
+    // a Controller's side keeps moving. That is so for the lane tabs, and since the same day for the lower-right panel, which a side can show too (OUT's names, RATCH's steps). What only the whole page shows is kept moving only for it.
+    let whole = alone == nil || m.windows.whole, places = placesOnScreen
     let lri = au.pollLaneRatchetIndexPacked(), lrs = au.pollLaneRatchetState()
     for p in places { p.laneRatchets.update(packed: lri, state: lrs, running: d.effectivePlaying) }   // DRUM RATCH ON THE LANES §3.10
+    let eri = au.pollEmitterIndexPacked()
+    for p in places { p.emitters.update(packed: eri, running: d.effectivePlaying) }   // RATCH tab §3.10: each output's current pattern index, from the same 30 Hz poll (cleared while the transport is not running)
     if whole {
-    meters.emitters.update(packed: au.pollEmitterIndexPacked(), running: d.effectivePlaying)   // RATCH tab §3.10: each output's current pattern index, from the same 30 Hz poll (cleared while the transport is not running)
     meters.cc.update(packed: au.pollEmitterCCValuePacked(), running: d.effectivePlaying)
     }
     let dlv = au.pollDrumLiveVel(); meters.drumVel.packed = dlv.vel; meters.drumVel.kitNotes = dlv.kitNotes; meters.drumVel.partNotes = dlv.notes; meters.drumVel.updateStrikes(seq: dlv.strikes, now: ProcessInfo.processInfo.systemUptime); meters.drumVel.gatePacked = au.pollDrumLiveGate(); let lgm = au.pollLiveGateModes(); meters.drumVel.modeLength = lgm.length; meters.drumVel.offParts = lgm.off   // DRUM VELOCITY TAB §2.6 · GATE TAB §2.6   // CC tab (Nov 2026): each output's current CC value, same poll
@@ -1845,7 +1849,7 @@ struct FourfoldRootView: View {
     for p in places { p.answer.update(status: ans, pools: lps) }   // leaf views observe this; the page body does not
     let lpn = lps.map { EuclideousLanePoolNotes($0) }   // the page reads only the notes of each pool (the NOTES keys), so it re-runs when a pool changes, not at the hit rate
     if lpn != euclideousLanePools { euclideousLanePools = lpn }
-    pollOut(struck, shown: whole)   // after the pools, which name its notes
+    pollOut(struck)   // after the pools, which name its notes
     let phs2 = ans.map { $0.running && $0.phaseB && d.effectivePlaying }
     if phs2 != euclideousAnswerPhases { euclideousAnswerPhases = phs2 }   // the page changes with the PHASE (once a unit), not with the playhead
     applyLandedLockSnaps()   // LANE LOCK: a snap the render thread has landed is written into the document within a poll tick (30 Hz)
@@ -1884,14 +1888,19 @@ struct FourfoldRootView: View {
 
     }
     /// OUT GRID: the notes this poll drained, for the OUT tab. A melodic label is named as the STACK grid names it, from the lane's own pool.
-    private func pollOut(_ struck: [NoteRollRecord], shown: Bool) {
+    private func pollOut(_ struck: [NoteRollRecord]) {
         let pools = euclideousLanePools, source = euclideousNoteSource, root = euclideousKeyRoot, type = euclideousKeyType, lines = euclideousLines
         let feed = OutGridFeed(beat: meters.beatAnchor, at: meters.beatAnchorAt.timeIntervalSinceReferenceDate, tempo: meters.tempo,
                                drum: lines.prefix(4).map { $0.laneModeResolved == .drum }, mutes: euclideousOutputMutes, masters: OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster),
                                name: { euclideousDisplayNoteName($1, source: source, pool: $0 < pools.count ? pools[$0].notes : [], keyRoot: root, keyType: type) },
                                kitRank: { outKitRank(euclideousDrumEffectiveKit(lines, lane: $0), pitch: $1) })
-        meters.out.poll(struck, feed: feed, now: Date().timeIntervalSinceReferenceDate, playing: d.effectivePlaying, lines: lines, shown: shown)
+        meters.out.poll(struck, feed: feed, now: Date().timeIntervalSinceReferenceDate, playing: d.effectivePlaying, lines: lines, shown: false)
+        tellOut()
     }
+    /// The views of this page that are on screen, this one last: what a leaf view looks at by itself is kept moving for these, and for no other.
+    private var placesOnScreen: [FourfoldPagePlace] { m.windows.onScreen.compactMap { $0 as? FourfoldPagePlace }.filter { $0 !== place } + [place] }
+    /// OUT GRID: the names, to each view by itself. To one that is away none is told: it hears of them as it comes back.
+    private func tellOut() { for p in placesOnScreen { meters.out.tell(p.outNames) } }
     /// 4 Hz: resync the mirrors from the document (a host session restore, a preset), the migrations, the transport / beat clock.
     @_optimize(speed)
     func slowPoll() {
@@ -1948,6 +1957,7 @@ struct FourfoldRootView: View {
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
         meters.out.tookUp(document: au.documentsReplaced)   // OUT GRID: another document blanks its labels; a host parameter, which also lands here, doesn't
+        tellOut()
         if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics().withPageTempo()   // the engine reports no tempo until it has run
         if nd.panics != lastStuckPanics {   // a8 STUCK-NOTE: the render thread healed since the last poll — log it ONCE here, off the audio thread (was an os_log PER BLOCK on the render path = crackle; Paul 2026-09-12)
@@ -2022,11 +2032,14 @@ struct FourfoldRootView: View {
     }
 }
 
-/// One view of a page, for as long as SwiftUI keeps it, and what the leaf views of its lane tabs look at by themselves, never through the page's body: a view that is away must not be drawn, unseen, by what moves for another (FOURFOLD CONTROLLER, 2026-12-26).
+/// One view of a page, for as long as SwiftUI keeps it, and what the leaf views of its lane tabs and of its lower-right panel look at by themselves, never through the page's body: a view that is away must not be drawn, unseen, by what moves for another
+/// (FOURFOLD CONTROLLER, 2026-12-26).
 final class FourfoldPagePlace: ObservableObject {
     /// ANSWER (2026-11-02): each lane's running cycle (the CYCLE row's phase bar) and the pool it is choosing from (the POOL tab's NOW row).
     let answer = AnswerLiveModel()
     let laneRatchets = LaneRatchetLive()                                                           // DRUM RATCH ON THE LANES §3.10: the lanes' own ratchets
+    let emitters = EmitterRatchetLive()                                                            // RATCH tab §3.10: each output's pattern index at its latest hit
+    let outNames = OutGridNames()                                                                  // OUT GRID: the names, and the buttons this view has seen go off
 }
 
 /// The Fourfold root view's mutable state (see the note in `FourfoldRootView`). Defaults are the ones the 8x8 host's @State declarations had.
