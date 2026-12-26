@@ -7,12 +7,12 @@ delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-1
 
 
 ## ★ SCENE PICTURES (2026-12-26; on main, in no build; log of the same day)
-Paul: the slots' pictures "to show something that looks more like the actual lanes, with the Euclid patterns, and a clear indicator of whether stack and/or riff (and drum equivalents) are selected/playing".
-- [x] A slot's picture is its scene's four lanes: each lane's steps, a PLAY triangle at the left end for RIFF (DRUM) and at the right end for STACK (KIT). The guide's picture and words follow.
-- [ ] DECIDE (Paul): the lamp is a PLAY triangle, filled or hollow. In a mock-up the header's square pips read as two more steps. Say if another mark is wanted.
-- [ ] DECIDE (Paul): a triangle is filled only when the part will really play, as the header's pips are: a lane with no hits has hollow ones whatever its PLAY buttons say, a stack with no note selected and a kit that is off have none.
+Paul: the slots' pictures "to show something that looks more like the actual lanes, with the Euclid patterns, and a clear indicator of whether stack and/or riff (and drum equivalents) are selected/playing"; then, of a first version with four rows: "I'm more interested in a 2x2 version".
+- [x] A slot's picture is its scene's four lanes in a 2 x 2, in the lane cards' places: each lane's steps across its quarter, a line above them when RIFF (DRUM) will play and a line below when STACK (KIT) will. The guide's picture and words follow.
+- [ ] DECIDE (Paul): the sign that a part plays is a line above or below the steps, where the lane strip has the running part's rail. PLAY triangles at the two ends of each quarter were tried in a mock-up: they took a third of the width from the steps. Say if another mark is wanted.
+- [ ] DECIDE (Paul): a line shows only when the part will really play, as the header's pips light: a lane with no hits has none whatever its PLAY buttons say, nor has a stack with no note selected or a kit that is off. A part that is merely switched off looks the same as one with nothing to play.
 - [ ] DECIDE (Paul): a lane neither of whose parts plays has its hits at 42 %, as its strip has. Wanted, or should the pattern stay at full strength?
-- [ ] The SEQ views (in no build) still draw the old 2 x 2 of densities. To be changed when SEQ comes back, if it does.
+- [ ] The SEQ views (in no build) still draw the old densities. To be changed when SEQ comes back, if it does.
 - [ ] VoiceOver says of a slot "stored" or "playing", and nothing of its lanes (as before the change).
 - [ ] Not looked at: light mode. Device checks: the lines under SCENE PICTURES in the device-debt list.
 

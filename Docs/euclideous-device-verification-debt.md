@@ -1580,9 +1580,9 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - On EchoPad, on a ratchet's own page: flick BEND up a little twice, quickly, as fast as a double tap. Does it end at 0? Then its double tap takes two short drags for itself (`Docs/pending-tasks.md`, the reviews of 2026-12-24); the same on DEPTH.
 
 ### SCENE PICTURES (2026-12-26; on main, in no build)
-- SCENES with several scenes on the iPad: the four rows of a slot can be read at arm's length, and two sixteen-step lanes can be told apart (a step is about 2.6 pt wide there).
-- A filled triangle is easy to tell from a hollow one, on a stored slot and on the playing (light) one; a missing one (a stack with no notes, a kit that is off) is not taken for a fault.
-- A drum session's slots read the same way: DRUM at the left, KIT at the right.
+- SCENES with several scenes on the iPad: the four quarters of a slot can be read at arm's length, and sixteen-step lanes show their pattern (a step is about 1.5 pt wide there, 3 px with a 1 px gap).
+- The line above a lane's steps (its riff plays) and the line below (its stack plays) are seen at once, on a stored slot and on the playing (light) one.
+- A drum session's slots read the same way: DRUM above, KIT below.
 - Fourfold Controller: the same pictures in both sides' scene grids, in a small and a large window.
-- Light mode (Debug builds): the block, the rest cells and the hollow triangles. Nobody has looked at them.
+- Light mode (Debug builds): the block, the rest cells and the lines. Nobody has looked at them.
 - Under ? the SCENES picture and its two texts say what the tab shows.

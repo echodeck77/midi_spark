@@ -401,70 +401,69 @@ final class FourfoldScenesTests: XCTestCase {
         XCTAssertEqual(FourfoldScenesLayout.thumbH, 8 + 17)
     }
 
-    // MARK: SCENE PICTURES (Paul 2026-12-26): a slot shows its scene's four lanes — each lane's steps, and a PLAY lamp for each of its parts
+    // MARK: SCENE PICTURES (Paul 2026-12-26): a slot shows its scene's four lanes in a 2 × 2 — each lane's steps, and a rail for each of its parts that will play
 
-    private static func lampKind(_ k: FourfoldScenePictureMark) -> Bool { if case .lamp = k.kind { return true }; return false }
-    /// The picture's marks: lanes 1 to 4 top to bottom, a box for every step, RIFF's lamp at the left end and STACK's at the right, at the sizes the slot gives.
-    func testAScenePictureIsFourLaneRows() {
+    /// The picture's marks: a 2 × 2 of lane quarters in the lane cards' places, a box for every step across the quarter's whole width, RIFF's rail along the top and STACK's along the bottom, at the sizes the slot gives.
+    func testAScenePictureIsATwoByTwoOfLaneStrips() {
         typealias K = FourfoldScenePictureMark.Kind
         typealias P = FourfoldScenePictureMetrics
         typealias L = FourfoldScenesLayout
-        // the reference slot: the block stands under the number, 6 from the sides and the foot, and its rows are 5 tall
-        let slot = CGSize(width: 85.4, height: 54.5), block = L.picture(in: slot), box = L.pictureBox(block), m = P(box: box.size)
+        // the reference slot: the block stands under the number, 6 from the sides and the foot
+        let slot = CGSize(width: 85.4, height: 54.5), block = L.picture(in: slot), box = L.pictureBox(block), m = P(box: box.size), q = m.quarter
         XCTAssertEqual(block.minX, 6); XCTAssertEqual(block.maxX, slot.width - 6, accuracy: 1e-9); XCTAssertEqual(block.minY, L.slotInset + L.numberSize, accuracy: 1e-9); XCTAssertEqual(block.maxY, slot.height - 6, accuracy: 1e-9)
-        XCTAssertEqual(m.rowH, 5, accuracy: 1e-9); XCTAssertEqual(m.rowGap, 1.5); XCTAssertEqual(m.lamp, 5, accuracy: 1e-9); XCTAssertEqual(m.inset, 0, accuracy: 1e-9)
+        XCTAssertEqual(q.width, (box.width - 4) / 2, accuracy: 1e-9); XCTAssertEqual(q.height, 10.75, accuracy: 1e-9); XCTAssertEqual(m.rowGap, 3); XCTAssertEqual(m.rail, 1.5); XCTAssertEqual(m.railGap, 1); XCTAssertEqual(m.stepH, 5.75, accuracy: 1e-9)
+        XCTAssertEqual(m.inset, 0, accuracy: 1e-9)
         let on = EuclideousMasterPip.filled(opacity: 1)
-        let rows = [FourfoldSceneLaneLook(boxes: [true, false, false, true, false, false, true, false], first: on, second: .outline),
-                    FourfoldSceneLaneLook(boxes: (0..<16).map { $0 % 4 == 0 }, first: .outline, second: on),
-                    FourfoldSceneLaneLook(boxes: [true, false, true, false, false], first: .outline, second: .empty),
-                    FourfoldSceneLaneLook(boxes: [false, false, false], first: on, second: on)]
-        let marks = fourfoldScenePictureMarks(rows, in: box), side = m.lamp + P.lampGap
+        let lanes = [FourfoldSceneLaneLook(boxes: [true, false, false, true, false, false, true, false], first: on, second: .outline),
+                     FourfoldSceneLaneLook(boxes: (0..<16).map { $0 % 4 == 0 }, first: .outline, second: on),
+                     FourfoldSceneLaneLook(boxes: [true, false, true, false, false], first: .outline, second: .empty),
+                     FourfoldSceneLaneLook(boxes: [false, false, false], first: on, second: on)]
+        let marks = fourfoldScenePictureMarks(lanes, in: box)
         XCTAssertEqual(Set(marks.map(\.lane)), [0, 1, 2, 3])
         for l in 0..<4 {
-            let mine = marks.filter { $0.lane == l }, cells = mine.filter { !Self.lampKind($0) }, lamps = mine.filter(Self.lampKind), what = "lane \(l + 1)"
-            let y = box.minY + CGFloat(l) * (m.rowH + m.rowGap)
-            XCTAssertEqual(cells.map { $0.kind == .hit }, rows[l].boxes, "\(what): a box for every step, a hit where the strip has one")
-            XCTAssertTrue(cells.allSatisfy { abs($0.rect.minY - y) < 1e-9 && abs($0.rect.height - m.rowH) < 1e-9 }, "\(what): lanes 1 to 4 top to bottom")
-            // the steps share the width between the lamps whatever their number, so every row ends on the same line
-            let s = P.step(width: box.width - 2 * side, count: rows[l].boxes.count)
-            XCTAssertEqual(cells.first!.rect.minX, box.minX + side + s.gap / 2, accuracy: 1e-9, what); XCTAssertEqual(cells.last!.rect.maxX, box.maxX - side - s.gap / 2, accuracy: 1e-9, what)
-            XCTAssertTrue(zip(cells, cells.dropFirst()).allSatisfy { abs($1.rect.minX - $0.rect.maxX - s.gap) < 1e-9 }, "\(what): one gap between two steps")
-            XCTAssertGreaterThanOrEqual(cells[0].rect.width, 2.5, "\(what): a step can be seen (sixteen steps at the reference)"); XCTAssertGreaterThanOrEqual(s.gap, 0.5, what)
-            // the lamps: in their own squares at the row's two ends, clear of the steps; a part with nothing to play has none
-            XCTAssertEqual(lamps.filter { !$0.second }.map(\.kind), rows[l].first == .empty ? [] : [K.lamp(on: rows[l].first.lit)], what)
-            XCTAssertEqual(lamps.filter { $0.second }.map(\.kind), rows[l].second == .empty ? [] : [K.lamp(on: rows[l].second.lit)], what)
-            for k in lamps {
-                XCTAssertEqual(k.rect.minX, k.second ? box.maxX - m.lamp : box.minX, accuracy: 1e-9, what); XCTAssertEqual(k.rect.size.width, m.lamp, accuracy: 1e-9); XCTAssertEqual(k.rect.size.height, m.lamp, accuracy: 1e-9)
-                XCTAssertEqual(k.rect.midY, y + m.rowH / 2, accuracy: 1e-9, what)
-                XCTAssertTrue(cells.allSatisfy { k.second ? $0.rect.maxX <= k.rect.minX - P.lampGap + 1e-9 : $0.rect.minX >= k.rect.maxX + P.lampGap - 1e-9 }, "\(what): \(P.lampGap) between a lamp and the steps")
-            }
-            XCTAssertTrue(mine.allSatisfy { box.insetBy(dx: -1e-6, dy: -1e-6).contains($0.rect) }, "\(what): inside the block's padding")
+            let mine = marks.filter { $0.lane == l }, steps = mine.filter { $0.kind != .rail }, rails = mine.filter { $0.kind == .rail }, what = "lane \(l + 1)"
+            // lane 1 top-left, 2 top-right, 3 bottom-left, 4 bottom-right
+            let x = box.minX + CGFloat(l % 2) * (q.width + P.colGap), y = box.minY + CGFloat(l / 2) * (q.height + m.rowGap), frame = CGRect(x: x, y: y, width: q.width, height: q.height)
+            XCTAssertTrue(mine.allSatisfy { frame.insetBy(dx: -1e-6, dy: -1e-6).contains($0.rect) }, "\(what): in its own quarter")
+            // a box for every step, a hit where the strip has one, across the quarter's whole width whatever their number
+            XCTAssertEqual(steps.map { $0.kind == .hit }, lanes[l].boxes, what)
+            let s = P.steps(width: q.width, count: lanes[l].boxes.count)
+            XCTAssertEqual(steps.first!.rect.minX, x, accuracy: 1e-9, what); XCTAssertEqual(steps.last!.rect.maxX, x + q.width, accuracy: 1e-9, what)
+            XCTAssertTrue(steps.allSatisfy { abs($0.rect.width - s.step) < 1e-9 && abs($0.rect.minY - (y + m.rail + m.railGap)) < 1e-9 && abs($0.rect.height - m.stepH) < 1e-9 }, what)
+            XCTAssertTrue(zip(steps, steps.dropFirst()).allSatisfy { abs($1.rect.minX - $0.rect.maxX - s.gap) < 1e-9 }, "\(what): one gap between two steps")
+            XCTAssertGreaterThanOrEqual(s.step, 1.45, "\(what): a step can be seen (sixteen steps at the reference: 3 px and a 1 px gap)"); XCTAssertGreaterThanOrEqual(s.gap, 0.5, what)
+            // the rails: along the quarter's top when the first part will play, along its foot when the second will; a part that is off, or has nothing to play, has none
+            XCTAssertEqual(rails.filter { !$0.second }.map(\.rect), lanes[l].first.lit ? [CGRect(x: x, y: y, width: q.width, height: m.rail)] : [], what)
+            XCTAssertEqual(rails.filter { $0.second }.map(\.rect), lanes[l].second.lit ? [CGRect(x: x, y: y + q.height - m.rail, width: q.width, height: m.rail)] : [], what)
+            XCTAssertTrue(rails.allSatisfy { r in steps.allSatisfy { r.second ? $0.rect.maxY <= r.rect.minY - m.railGap + 1e-9 : $0.rect.minY >= r.rect.maxY + m.railGap - 1e-9 } }, "\(what): clear of the steps")
             // a lane neither of whose parts will play: its hits are dim
-            XCTAssertEqual(rows[l].silent, l == 2, what); XCTAssertTrue(cells.allSatisfy { $0.dim == ($0.kind == .hit && l == 2) }, what)
+            XCTAssertEqual(lanes[l].silent, l == 2, what); XCTAssertTrue(steps.allSatisfy { $0.dim == ($0.kind == .hit && l == 2) }, what)
         }
-        XCTAssertEqual(fourfoldScenePictureMarks(rows, in: CGRect(x: 0, y: 0, width: 2 * side, height: box.height)), [], "no room for a step: nothing is drawn")
-        // the block grows with its slot, from rows 3 tall to rows 10 tall, and keeps its foot; under 45 the smallest one stands over the number and is flagged
-        for (h, rowH, gap, over) in [(44.0, 3.0, 1.0, true), (45.0, 3.0, 1.0, false), (54.5, 5.0, 1.5, false), (68.0, 8.0, 2.0, false), (75.3, 9.825, 2.0, false), (120.0, 10.0, 2.0, false)] {
+        XCTAssertEqual(marks.filter { $0.kind == .rail }.map(\.lane), [0, 1, 3, 3]); XCTAssertEqual(marks.filter { $0.kind == .rail }.map(\.second), [false, true, false, true])
+        XCTAssertEqual(fourfoldScenePictureMarks(lanes, in: CGRect(x: 0, y: 0, width: P.colGap, height: box.height)), [], "no room for a step: nothing is drawn")
+        XCTAssertEqual(fourfoldScenePictureMarks(lanes, in: CGRect(x: 0, y: 0, width: 60, height: 8)), [], "no height for a step: nothing is drawn")
+        // the block grows with its slot, from the old thumbnail's 25 to 54, and keeps its foot; under 49 the smallest one stands over the number and is flagged, as the old one was
+        for (h, quarterH, over) in [(44.0, 8.0, true), (48.9, 8.0, true), (49.0, 8.0, false), (54.5, 10.75, false), (68.0, 17.0, false), (75.3, 20.65, false), (120.0, 22.0, false)] {
             let b = L.picture(in: CGSize(width: 85.4, height: h)), pm = P(box: L.pictureBox(b).size), what = "a slot \(h) tall"
-            XCTAssertEqual(b.maxY, h - 6, accuracy: 1e-9, what); XCTAssertEqual(pm.rowH, rowH, accuracy: 1e-9, what); XCTAssertEqual(pm.rowGap, gap, what); XCTAssertEqual(pm.lamp, min(rowH, P.maxLamp), accuracy: 1e-9, what)
-            XCTAssertEqual(b.minY < L.slotInset + L.numberSize - 1e-9, over, what); XCTAssertEqual(b.height, P.blockHeight(rowH: rowH, pad: L.picturePad), accuracy: 1e-9, what)
-            XCTAssertEqual(pm.inset, 0, accuracy: 1e-9, what)
+            XCTAssertEqual(b.maxY, h - 6, accuracy: 1e-9, what); XCTAssertEqual(pm.quarter.height, quarterH, accuracy: 1e-9, what); XCTAssertEqual(b.minY < L.slotInset + L.numberSize - 1e-9, over, what)
+            XCTAssertGreaterThanOrEqual(pm.stepH, 3 - 1e-9, what); XCTAssertEqual(pm.inset, 0, accuracy: 1e-9, what)
+            XCTAssertTrue((1.5...2).contains(pm.rail) && (1...1.5).contains(pm.railGap) && (3...4).contains(pm.rowGap), what)
         }
-        XCTAssertEqual(L.pictureMinH, 21); XCTAssertEqual(L.pictureMaxH, 52)
-        // at every full size the picture clears its slot's number, and its rows are at least the reference's
+        XCTAssertEqual(L.pictureMinH, 25); XCTAssertEqual(L.pictureMaxH, 54); XCTAssertEqual(L.pictureMinH, L.thumbH, "a slot too short for the old thumbnail is too short for the picture, and no other")
+        // at every full size the picture clears its slot's number, and sixteen steps are 3 px with a 1 px gap at least
         for size in [EuclideousScaleToFit.landscapeRef, EuclideousScaleToFit.portraitRef, CGSize(width: 1210, height: 834), CGSize(width: 1366, height: 1024), CGSize(width: 1376, height: 1032), CGSize(width: 834, height: 1210),
                      CGSize(width: 1024, height: 1366), CGSize(width: 1032, height: 1376)] {
             let page = euclideousPageLayout(size: euclideousScaleToFit(size).renderSize), body = euclideousSeqTabBodySize(panelWidth: page.seq.width, panelHeight: page.seq.height), s = L(body: body).slots[0].size
-            let b = L.picture(in: s), pm = P(box: L.pictureBox(b).size)
-            XCTAssertGreaterThanOrEqual(b.minY, L.slotInset + L.numberSize - 1e-9, "\(size)"); XCTAssertGreaterThanOrEqual(pm.rowH, 5 - 0.05, "\(size): rows \(pm.rowH)")
-            XCTAssertGreaterThanOrEqual(P.step(width: L.pictureBox(b).width - 2 * (pm.lamp + P.lampGap), count: 16).pitch, 3, "\(size): sixteen steps")
+            let b = L.picture(in: s), pm = P(box: L.pictureBox(b).size), sixteen = P.steps(width: pm.quarter.width, count: 16)
+            XCTAssertGreaterThanOrEqual(b.minY, L.slotInset + L.numberSize - 1e-9, "\(size)"); XCTAssertGreaterThanOrEqual(pm.stepH, 5.7, "\(size): steps \(pm.stepH) tall")
+            XCTAssertGreaterThanOrEqual(sixteen.step, 1.5, "\(size)"); XCTAssertEqual(sixteen.gap, 0.5, "\(size)")
         }
         // the rest cell is the lane strip's own
         let rest = LaneStripBandMetrics.stepFill
         XCTAssertEqual(L.pictureRest, UInt32(rest.r) << 16 | UInt32(rest.g) << 8 | UInt32(rest.b))
     }
-    /// What a row reads from a lane: the masters' own answer to "will this part play", and nothing of the header's masters.
-    func testASceneRowsLampsAreTheMastersPips() {
+    /// What a quarter reads from a lane: the masters' own answer to "will this part play", and nothing of the header's masters.
+    func testAScenePicturesPartsAreTheMastersPips() {
         let on = EuclideousMasterPip.filled(opacity: 1)
         func look(_ edit: (inout EuclidLine) -> Void) -> FourfoldSceneLaneLook {
             var l = EuclidLine(); l.steps = 8; l.pulses = 3; edit(&l)
@@ -472,14 +471,14 @@ final class FourfoldScenesTests: XCTestCase {
             XCTAssertEqual([got.first, got.second], euclideousLanePartPips(l)); XCTAssertEqual(got.drum, l.laneModeResolved == .drum)
             return got
         }
-        // MELODIC: RIFF is its PLAY; STACK is its PLAY and a note selected, and without a note it has no lamp at all
+        // MELODIC: RIFF is its PLAY; STACK is its PLAY and a note selected, and without a note it has nothing to show
         var a = look { $0.riffOn = true; $0.notesOn = true; $0.notesLitOrder = [0, 2] }
         XCTAssertEqual([a.first, a.second], [on, on]); XCTAssertFalse(a.silent); XCTAssertFalse(a.drum)
         XCTAssertEqual(a.boxes, euclideousNoteViewPattern(pulses: 3, steps: 8, rotate: 0, tilt: 0))
         a = look { $0.riffOn = false; $0.notesOn = false; $0.notesLitOrder = [0, 2] }; XCTAssertEqual([a.first, a.second], [.outline, .outline]); XCTAssertTrue(a.silent)
         a = look { $0.riffOn = true; $0.notesOn = true }; XCTAssertEqual([a.first, a.second], [on, .empty], "PLAY STACK with no note selected: nothing for it to play")
         a = look { $0.riffOn = false; $0.notesOn = true; $0.notesLitOrder = [3] }; XCTAssertEqual([a.first, a.second], [.outline, on]); XCTAssertFalse(a.silent)
-        // DRUM: DRUM is its PLAY; KIT is the second drum on and its PLAY, and with the second drum off it has no lamp
+        // DRUM: DRUM is its PLAY; KIT is the second drum on and its PLAY, and with the second drum off it has nothing to show
         a = look { $0.laneMode = .drum; $0.riffOn = true; $0.swapOn = true; $0.notesOn = true }; XCTAssertEqual([a.first, a.second], [on, on]); XCTAssertTrue(a.drum)
         a = look { $0.laneMode = .drum; $0.riffOn = true; $0.swapOn = true; $0.notesOn = false }; XCTAssertEqual([a.first, a.second], [on, .outline])
         a = look { $0.laneMode = .drum; $0.riffOn = false; $0.swapOn = false; $0.notesOn = true }; XCTAssertEqual([a.first, a.second], [.outline, .empty]); XCTAssertTrue(a.silent)
@@ -496,25 +495,25 @@ final class FourfoldScenesTests: XCTestCase {
         var lines = d.euclideousLinesResolved; lines[0].notesOn = true; lines[0].notesLitOrder = [0, 4]; lines[2].laneMode = .drum; lines[2].swapOn = true; lines[2].notesOn = true; d.euclideousLines = lines
         fourfoldCaptureScene(6, in: &d)
         let slot = FourfoldSceneTabState(document: d).slots[6]
-        XCTAssertTrue(slot.filled); XCTAssertEqual(slot.rows.count, 4)
-        XCTAssertEqual(slot.rows.map { $0.boxes.count }, [11, 12, 13, 14]); XCTAssertEqual(slot.rows.map { $0.boxes.filter { $0 }.count }, [4, 5, 6, 7])
-        XCTAssertEqual(slot.rows.map(\.first), [on, .outline, on, on]); XCTAssertEqual(slot.rows.map(\.second), [on, .empty, on, .empty]); XCTAssertEqual(slot.rows.map(\.drum), [false, false, true, false])
+        XCTAssertTrue(slot.filled); XCTAssertEqual(slot.picture.count, 4)
+        XCTAssertEqual(slot.picture.map { $0.boxes.count }, [11, 12, 13, 14]); XCTAssertEqual(slot.picture.map { $0.boxes.filter { $0 }.count }, [4, 5, 6, 7])
+        XCTAssertEqual(slot.picture.map(\.first), [on, .outline, on, on]); XCTAssertEqual(slot.picture.map(\.second), [on, .empty, on, .empty]); XCTAssertEqual(slot.picture.map(\.drum), [false, false, true, false])
         d.riffMaster = false; d.stackMaster = false; d.drumMaster = false; d.swapMaster = false
         XCTAssertEqual(FourfoldSceneTabState(document: d).slots[6], slot, "the masters are not in a scene")
         lines = d.euclideousLinesResolved; lines[3].enabled = false; d.euclideousLines = lines
-        XCTAssertEqual(FourfoldSceneTabState(document: d).slots[6].rows[3].first, .outline, "a lane switched off stays off when the scene lands: its lamp says so")
-        XCTAssertEqual(FourfoldSceneTabState(document: d).slots[6].rows[3].boxes, slot.rows[3].boxes)
-        // the audio unit keeps each slot's rows while its scene stands: the same pictures, and new ones when a lane's switch or the scene changes
-        var memo = FourfoldSceneRowsMemo()
+        XCTAssertEqual(FourfoldSceneTabState(document: d).slots[6].picture[3].first, .outline, "a lane switched off stays off when the scene lands: no rail")
+        XCTAssertEqual(FourfoldSceneTabState(document: d).slots[6].picture[3].boxes, slot.picture[3].boxes)
+        // the audio unit keeps each slot's picture while its scene stands: the same pictures, and new ones when a lane's switch or the scene changes
+        var memo = FourfoldScenePictureMemo()
         let kept = FourfoldSceneTabState(document: d, memo: &memo)
         XCTAssertEqual(kept, FourfoldSceneTabState(document: d)); XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo), kept)
         lines = d.euclideousLinesResolved; lines[3].enabled = nil; lines[0].pulses = 9; d.euclideousLines = lines
-        XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo).slots[6].rows[3].first, on, "the lane's switch is on again"); XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo), FourfoldSceneTabState(document: d))
+        XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo).slots[6].picture[3].first, on, "the lane's switch is on again"); XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo), FourfoldSceneTabState(document: d))
         fourfoldCaptureScene(6, in: &d)
-        XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo).slots[6].rows[0].boxes.filter { $0 }.count, 9, "captured again: its picture is the new scene's"); XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo), FourfoldSceneTabState(document: d))
+        XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo).slots[6].picture[0].boxes.filter { $0 }.count, 9, "captured again: its picture is the new scene's"); XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo), FourfoldSceneTabState(document: d))
     }
-    /// The boxes a row draws are the lane strip's: the three reads the page's strip plan makes, each against the function it calls.
-    func testASceneRowsBoxesAreTheLaneStrips() {
+    /// The boxes a quarter draws are the lane strip's: the three reads the page's strip plan makes, each against the function it calls.
+    func testAScenePicturesBoxesAreTheLaneStrips() {
         func lines(_ edit: (inout [EuclidLine]) -> Void) -> [EuclidLine] {
             var ls = (0..<4).map { i -> EuclidLine in var l = EuclidLine(); l.steps = 8 + 2 * i; l.pulses = 3 + i; l.rotate = i; return l }
             edit(&ls); return ls
