@@ -5883,18 +5883,22 @@ func euclideousApplyPlayFlags(_ flags: [EuclideousLanePlay], to lines: inout [Eu
 
 /// UNDO-2: the page's lane funnel used to record every edit under ONE key, so edits to different controls merged into a single step for as long as nothing else was recorded in between. A key now lives only as long as the
 /// EDITS KEEP ARRIVING: a pause longer than `gap` closes the run (a drag emits continuously; a person who lets go and starts again is making another edit), and the funnel adds which lanes the edit touched, so two
-/// lanes never share a step either.
+/// lanes never share a step either. Two that go on at once, two hands on two lanes or one in each of two windows, stay two runs (`UndoStack.openKeys`): one that the other's edits cut into has gone on if it was there less than `together` ago. (Two lanes tapped in
+/// turn are slower than that: a step for each tap, as ever.)
 struct EuclideousEditGestures: Equatable {
-    static let gap = 0.5
+    static let gap = 0.5, together = 0.25
+    private struct Run: Equatable { var n = 0, at: Double }
     private var epoch = 0
-    private var last: Double? = nil
+    private var last: Double? = nil, latest: String? = nil, runs: [String: Run] = [:]
     mutating func key(_ base: String, at t: Double) -> String {
-        if let l = last, t - l > Self.gap { epoch += 1 }
-        last = t
-        return "\(base)#\(epoch)"
+        if let l = last, t - l > Self.gap { epoch += 1; runs = [:] }
+        var r = runs[base] ?? Run(at: t)
+        if latest != base, t - r.at > Self.together { r.n += 1 }
+        r.at = t; runs[base] = r; last = t; latest = base
+        return "\(base)#\(epoch)" + (r.n > 0 ? ".\(r.n)" : "")
     }
     /// An undo, a redo, a preset or a replaced document ends whatever run was open.
-    mutating func historyMoved() { epoch += 1; last = nil }
+    mutating func historyMoved() { epoch += 1; last = nil; latest = nil; runs = [:] }
 }
 
 /// UNDO-1 / UNDO-8: the funnels that take an explicit checkpoint ("newStep": the MIX pad, the FX tab, the STEPS drag) rely on the caller saying "a new burst begins here" — and used to take the checkpoint on that write even
@@ -5923,6 +5927,8 @@ struct UndoStack<T: Equatable>: Equatable {
     private(set) var past: [T] = []
     private(set) var future: [T] = []
     private var lastKey: String? = nil
+    /// Runs that began before the last one and are still going: two hands on two lanes, or a hand in each of two windows (review 2026-12-26). They came in turn, each made a step of every movement of the other's, and a second of that threw the whole history out.
+    private var openKeys: Set<String> = []
     /// The redo branch the run that is still open threw away when it began — handed back if that run turns out to be a no-op (`dropOpenRunIfUnchanged`).
     private var stashedFuture: [T]? = nil
     let cap: Int
@@ -5933,14 +5939,16 @@ struct UndoStack<T: Equatable>: Equatable {
     var canRedo: Bool { !future.isEmpty }
 
     mutating func record(_ current: T, coalesceKey: String? = nil) {
-        let continuesRun = coalesceKey != nil && coalesceKey == lastKey && !past.isEmpty
+        let continuesRun = coalesceKey.map { $0 == lastKey || openKeys.contains($0) } == true && !past.isEmpty
         if !continuesRun { stashedFuture = future.isEmpty ? nil : future }
         future.removeAll()                                   // a fresh edit invalidates the redo branch
         if continuesRun { return }                           // same ongoing gesture → don't re-push
         past.append(current)
         if past.count > cap { past.removeFirst() }
+        if coalesceKey == nil { openKeys = [] } else if let k = lastKey { openKeys.insert(k) }      // (a step of its own ends every run)
         lastKey = coalesceKey
     }
+    private mutating func endRuns() { lastKey = nil; openKeys = []; stashedFuture = nil }
 
     /// UNDO-6: a coalesced run that ended exactly where it began (a drag that wandered off and came back) is not a step — drop it. Only ever the run that is still open.
     @discardableResult
@@ -5952,20 +5960,20 @@ struct UndoStack<T: Equatable>: Equatable {
     @discardableResult
     mutating func dropLastStepIfUnchanged(current: T) -> Bool {
         guard let last = past.last, last == current else { return false }
-        past.removeLast(); lastKey = nil
+        past.removeLast(); lastKey = nil; openKeys = []
         if let back = stashedFuture { future = back }        // the redo branch the step cleared comes back: nothing happened
         stashedFuture = nil
         return true
     }
 
     /// SCENES §3.6: replace both sides at once (a landed revert). Any open run ends.
-    mutating func rewrite(past p: [T], future f: [T]) { past = p; future = f; lastKey = nil; stashedFuture = nil }
+    mutating func rewrite(past p: [T], future f: [T]) { past = p; future = f; endRuns() }
 
     /// Returns the value to restore (and stashes `current` for redo), or nil if there is nothing to undo.
     mutating func undo(current: T) -> T? {
         guard let prev = past.popLast() else { return nil }
         future.append(current)
-        lastKey = nil; stashedFuture = nil                                        // the next record starts a fresh coalesce run
+        endRuns()                                                                 // the next record starts a fresh coalesce run
         return prev
     }
 
@@ -5973,7 +5981,7 @@ struct UndoStack<T: Equatable>: Equatable {
     mutating func redo(current: T) -> T? {
         guard let next = future.popLast() else { return nil }
         past.append(current)
-        lastKey = nil; stashedFuture = nil
+        endRuns()
         return next
     }
 }

@@ -8,11 +8,11 @@ import XCTest
 // MARK: - the reference: a timeline of states with a cursor
 
 /// What an ideal user-level undo does, written without a past/future split: `moments[cursor]` is the live value; undo moves the cursor back, redo forward; an edit throws away everything after the cursor.
-/// A keyed edit that continues the open run REPLACES the live moment instead of adding one (that is what "a continuous gesture is one step" means); a step too far back is dropped at `cap`.
+/// A keyed edit that continues an open run REPLACES the live moment instead of adding one (that is what "a continuous gesture is one step" means); several can be open at once (two hands), and an edit without a key ends them all; a step too far back is dropped at `cap`.
 private struct Timeline {
     var moments: [Int]
     var cursor = 0
-    var openKey: String? = nil
+    var open: Set<String> = []
     let cap: Int
     init(start: Int, cap: Int) { moments = [start]; self.cap = cap }
     var live: Int { moments[cursor] }
@@ -22,13 +22,13 @@ private struct Timeline {
     var future: Int { moments.count - 1 - cursor }
     mutating func edit(to v: Int, key: String?) {
         moments.removeSubrange((cursor + 1)...)
-        if let k = key, k == openKey, cursor > 0 { moments[cursor] = v; return }
-        moments.append(v); cursor += 1; openKey = key
+        if let k = key, open.contains(k), cursor > 0 { moments[cursor] = v; return }
+        moments.append(v); cursor += 1; if let k = key { open.insert(k) } else { open = [] }
         if cursor > cap { moments.removeFirst(); cursor -= 1 }
     }
     // an undo/redo that cannot move (nothing to go back to) changes nothing — including the open run: an edit that follows still continues the drag
-    mutating func undo() { if cursor > 0 { cursor -= 1; openKey = nil } }
-    mutating func redo() { if cursor < moments.count - 1 { cursor += 1; openKey = nil } }
+    mutating func undo() { if cursor > 0 { cursor -= 1; open = [] } }
+    mutating func redo() { if cursor < moments.count - 1 { cursor += 1; open = [] } }
 }
 
 private struct SplitMix {
@@ -390,6 +390,17 @@ final class UndoAuditTests: XCTestCase {
         f.edit(lane: 0, to: 9, at: 5.0)                                                                           // another control, seconds later
         f.edit(lane: 2, to: 4, at: 5.1)                                                                           // another lane at once
         XCTAssertEqual(f.stack.past.count, 3, "drag + a later edit + another lane: three steps, not one")
+    }
+    /// Two hands on two lanes, or one in each of two windows on one instance: the edits come in turn. (Review 2026-12-26: every movement was a step, and a second of it threw the whole history out.)
+    func testTwoHandsAtOnceAreTwoSteps() {
+        var f = FunnelSim(); f.edit(lane: 3, to: 7, at: 0)
+        for i in 0..<120 { let t = 2 + Double(i) * 0.016; f.edit(lane: 0, to: 1 + i % 29, at: t); f.edit(lane: 1, to: 2 + i % 28, at: t + 0.008) }
+        XCTAssertEqual(f.stack.past.count, 3, "what was there before, and one for each hand"); let end = f.live
+        f.undo(); XCTAssertEqual(f.live, [1, 0, 0, 7], "the second hand's whole stroke, with all the first did after it began"); f.undo(); XCTAssertEqual(f.live, [0, 0, 0, 7]); f.undo(); XCTAssertEqual(f.live, [0, 0, 0, 0]); XCTAssertNotEqual(end, f.live)
+        // one of them lets go and starts again while the other goes on: a step of its own
+        var g = FunnelSim(); for i in 0..<100 { let t = Double(i) * 0.02; g.edit(lane: 0, to: 1 + i % 29, at: t); if !(30..<60).contains(i) { g.edit(lane: 1, to: 1 + i % 29, at: t + 0.01) } }; XCTAssertEqual(g.stack.past.count, 3)
+        // two lanes tapped in turn, five taps a second: a step for each tap, as ever
+        var h = FunnelSim(); for i in 0..<10 { h.edit(lane: i % 2, to: 1 + i, at: Double(i) * 0.2) }; XCTAssertEqual(h.stack.past.count, 10)
     }
     func testAnEditThatChangesNothingRecordsNothingAndLeavesRedo() {
         var f = FunnelSim()
