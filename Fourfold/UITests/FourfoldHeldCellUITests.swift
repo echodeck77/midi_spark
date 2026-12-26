@@ -8,6 +8,7 @@ final class FourfoldHeldCellUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
     private func el(_ app: XCUIApplication, _ format: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: format)).firstMatch }
+    private func kitTab(_ app: XCUIApplication) -> XCUIElement { el(app, "label BEGINSWITH 'Kit, all' OR label BEGINSWITH 'Kit, lanes'") }      // (not "Kit, lane 1": a card's button, for a lane that uses another's kit)
     private func centre(_ e: XCUIElement) -> XCUICoordinate { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
     /// With the test's own launch arguments. A simulator that was slow to come back from Settings has started the app without them: no probe to hear the events, the saved session on the page, and every check after it failing for the wrong reason.
     private func launched() -> XCUIApplication {
@@ -92,9 +93,12 @@ final class FourfoldHeldCellUITests: XCTestCase {
         XCTAssertGreaterThan(cut, first); XCTAssertLessThan(cut, held - 5, "it stopped at the reset, not at the lift")
         up.tap(); Thread.sleep(forTimeInterval: 0.6); XCTAssertGreaterThan(note(), cut, "and it is not deaf afterwards")
     }
+    /// Settings has to be started: it comes slowly, and SwiftUI tells the drag of one more move as the app goes (`EuclideousFront`). With Settings still open from the test before, it mostly doesn't.
+    private func closeSettings() { XCUIApplication(bundleIdentifier: "com.apple.Preferences").terminate(); Thread.sleep(forTimeInterval: 0.5) }
     /// The KIT card's boxes and its pattern: a drag that the system takes away is over, so the next one starts from the value it left. It used to go on from where the lost one had begun.
     func testAKitDragThatIsTakenAwayIsOver() {
-        let app = openKit(); need(el(app, "label BEGINSWITH 'Kit, '"), "the strip's KIT tab").tap(); Thread.sleep(forTimeInterval: 1)
+        closeSettings()
+        let app = openKit(); need(kitTab(app), "the strip's KIT tab").tap(); Thread.sleep(forTimeInterval: 1)
         let box = need(el(app, "label == 'Delay'"), "DELAY"), row = need(el(app, "label == 'Second drum pattern'"), "the pattern")
         func drag(_ from: XCUICoordinate, up: CGFloat, hold: Double) { from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -up)), withVelocity: .fast, thenHoldForDuration: hold) }
         func steps(_ e: XCUIElement) -> Int { Int(value(e).prefix { $0.isNumber }) ?? 0 }
@@ -103,6 +107,41 @@ final class FourfoldHeldCellUITests: XCTestCase {
         app.activate(); Thread.sleep(forTimeInterval: 1.5); let left = steps(box); XCTAssertEqual(left, was + 3, "three steps up")
         drag(centre(box), up: 24, hold: 0.1); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(steps(box), left + 1, "one more from there")
         let pattern = value(row); centre(row).tap(); Thread.sleep(forTimeInterval: 0.6); XCTAssertNotEqual(value(row), pattern, "a tap on the pattern is still a tap")
+    }
+
+    /// The card's values that are dragged, one of each kind: when another app takes the finger away, each keeps what the same drag gives with a lift, in one undo step, and the next drag goes on from there. They used to jump far down (Paul 2026-12-26).
+    func testAKitDragThatIsTakenAwayKeepsItsValue() {
+        let app = openKit()
+        func keeps(_ label: String, on card: String? = nil) {
+            func show() { if let card { need(el(app, "label == '\(card)'"), card).tap() }; Thread.sleep(forTimeInterval: 0.6) }
+            func undoTwice() { for _ in 1...2 { app.buttons["Undo"].firstMatch.tap() }; show() }      // (an undo puts the card back on its notes)
+            show(); let e = need(el(app, "label == '\(label)'"), label), from = centre(e), was = value(e)
+            func drag(_ up: CGFloat, hold: Double) { from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -up)), withVelocity: .fast, thenHoldForDuration: hold) }
+            drag(56, hold: 0.1); Thread.sleep(forTimeInterval: 0.6); let lifted = value(e); XCTAssertNotEqual(lifted, was, "\(label): dragged")
+            drag(56, hold: 0.1); Thread.sleep(forTimeInterval: 0.6); let twice = value(e); XCTAssertNotEqual(twice, lifted, "\(label): …and again")
+            undoTwice(); XCTAssertEqual(value(e), was, "\(label): two steps back")
+            closeSettings(); post("leaveAtEdit"); drag(56, hold: 2); assertLeft("\(label) under the finger")
+            app.activate(); Thread.sleep(forTimeInterval: 1.5); XCTAssertEqual(value(e), lifted, "\(label): the finger was taken away")
+            drag(56, hold: 0.1); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(value(e), twice, "\(label): the next drag goes on from there")
+            undoTwice(); XCTAssertEqual(value(e), was, "\(label): one step each")
+        }
+        keeps("Drum note"); keeps("Kit 2"); keeps("Kit drum 2 velocity trim", on: "Kit velocities")
+        let trim = el(app, "label == 'Kit drum 2 velocity trim'"), at = centre(trim), none = value(trim)
+        at.press(forDuration: 0.1, thenDragTo: at.withOffset(CGVector(dx: 0, dy: -56)), withVelocity: .fast, thenHoldForDuration: 0.1); Thread.sleep(forTimeInterval: 0.6); XCTAssertNotEqual(value(trim), none)
+        at.doubleTap(); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(value(trim), none, "a double tap still puts a trim back to 0")
+        need(kitTab(app), "the strip's KIT tab").tap(); Thread.sleep(forTimeInterval: 1); keeps("Delay"); shot("kit-drags-kept")
+    }
+
+    /// The same in the real plug-in, in a host's window: `DRAG=1 PRODUCT=Fourfold … mini-host.sh`. The page there has no word yet that the host is going when the move comes that isn't one, and the drag is still the same drag.
+    func testAKitDragInAHostKeepsItsValue() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["FOURFOLD_HOST_STAGE"] == nil, "mini-host.sh runs this, on its host")
+        closeSettings(); let host = XCUIApplication(bundleIdentifier: "com.example.MiniHost"); host.launchArguments = ["--drag"]; host.launchEnvironment = ["HOST_PRODUCT": "Fourfold"]; host.launch()
+        need(kitTab(host), "the strip's KIT tab", timeout: 30).tap(); Thread.sleep(forTimeInterval: 1)
+        let from = centre(need(el(host, "label == 'Delay'"), "DELAY")), line = need(host.staticTexts["stage.line"], "what the plug-in's document holds"); XCTAssertEqual(line.label, "delay 0")
+        func drag(_ up: CGFloat, hold: Double) { from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -up)), withVelocity: .fast, thenHoldForDuration: hold) }
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.example.MiniHost.leaveAtEdit" as CFString), nil, nil, true)
+        drag(56, hold: 3); assertLeft("the host, with the finger down"); host.activate(); Thread.sleep(forTimeInterval: 2); XCTAssertEqual(line.label, "delay 3", "the finger was taken away")
+        drag(24, hold: 0.1); Thread.sleep(forTimeInterval: 1); XCTAssertEqual(line.label, "delay 4", "one more from there")
     }
 
     /// The other presses that make one note sound alone, and the steppers that repeat while they are held.

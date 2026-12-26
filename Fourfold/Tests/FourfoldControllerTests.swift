@@ -398,4 +398,36 @@ final class FourfoldControllerTests: XCTestCase {
             }
         }
     }
+
+    // MARK: a stopped song that is moved (`FourfoldStoppedBeat`, Fourfold's own page)
+
+    /// What the page showed at each look: drawn when it is told to, and as the song starts and stops. A song that has come to rest is shown where it stands; one that never does costs one picture.
+    func testAStoppedSongThatIsMovedIsDrawn() {
+        func looks(_ at: [(Double, Bool)]) -> [Bool] { var s = FourfoldStoppedBeat(); return at.map { s.moved(to: $0.0, playing: $0.1) } }
+        let play: [(Double, Bool)] = [(8, true), (8.5, true), (9.1, false)]
+        XCTAssertEqual(looks(play), [false, false, false], "as it plays and as it stops the page is drawn anyway")
+        XCTAssertEqual(looks(play + [(9.1, false), (9.1, false)]).suffix(2), [false, false], "it stands where it stopped")
+        XCTAssertEqual(looks(play + [(0, false), (0, false)]).suffix(2), [true, false], "back to the start, one look after it stopped")
+        XCTAssertEqual(looks(play + [(9.1, false), (0, false), (0, false), (12, false), (12, false)]).suffix(4), [true, false, true, false], "back to the start, and to another bar")
+        XCTAssertEqual(looks(play + [(9.1, false), (20, false), (30, false), (40, false), (40, false), (40, false)]).suffix(5), [true, false, false, true, false], "dragged along the host's ruler: as it sets off, and where it comes to rest")
+        XCTAssertEqual(looks(play + [(9.1, false), (20, false), (30, false), (20, false), (20, false)]).suffix(4), [true, false, false, false], "…to where it was last drawn")
+        XCTAssertEqual(looks(play + (1...400).map { (9.1 + Double($0) / 2, false) }).filter { $0 }.count, 1, "a host whose position runs on while it is stopped")
+        XCTAssertEqual(looks([(0, false), (0, false), (4, true), (4.5, true)]), [false, false, false, false], "a start from another bar")
+
+        for seed in 1...300 {
+            var rng = SeededRNG(seed: UInt64(seed)), s = FourfoldStoppedBeat(), beat = 0.0, shown = 0.0, playing = false, still = 0, pictures = 0, moves = 0
+            for _ in 0..<200 {
+                let was = (beat, playing)
+                switch Int.random(in: 0..<12, using: &rng) { case 0: playing.toggle(); case 1, 2: beat = Double(Int.random(in: 0...16, using: &rng)); case 3: beat += 0.5; default: break }
+                if playing { beat += 0.5 }
+                let told = s.moved(to: beat, playing: playing)
+                if told { pictures += 1 }; if !playing, !was.1, beat != was.0 { moves += 1 }
+                if told || playing || was.1 { shown = beat }
+                still = beat == was.0 && playing == was.1 ? still + 1 : 0
+                if !playing, still > 0 { XCTAssertEqual(shown, beat, "seed \(seed): the page shows where the stopped song stands") }
+                XCTAssertFalse(told && (playing || was.1), "seed \(seed): a picture more than there would have been")
+            }
+            XCTAssertLessThanOrEqual(pictures, moves, "seed \(seed): no more pictures than moves")
+        }
+    }
 }

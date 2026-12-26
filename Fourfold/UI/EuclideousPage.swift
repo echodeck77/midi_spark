@@ -11267,8 +11267,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { v in
+            .modifier(EuclideousHoldDrag(      // as the card's other drags: over when the finger is gone, however it went
+                onChanged: { v in
                     if kitTrimScrub[idx]?.slot != slot { kitTrimScrub[idx] = (slot, liveTrim(), liveTrim(), false) }
                     guard var sc = kitTrimScrub[idx] else { return }
                     let nt = euclideousKitTrimScrub(start: sc.start, startY: v.startLocation.y, y: v.location.y)
@@ -11276,8 +11276,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     sc.value = nt
                     if nt != liveTrim() { kitTrimWrite(idx, slot: slot, trim: nt, newStep: !sc.wrote); sc.wrote = true }
                     kitTrimScrub[idx] = sc
-                }
-                .onEnded { _ in if kitTrimScrub[idx]?.slot == slot { kitTrimScrub[idx] = nil }; onEditStepEnded() })
+                },
+                onEnd: { _ in if kitTrimScrub[idx]?.slot == slot { kitTrimScrub[idx] = nil }; onEditStepEnded() }))
             .simultaneousGesture(TapGesture(count: 2).onEnded { kitTrimWrite(idx, slot: slot, trim: 0, newStep: true) })   // §3.3 double-tap ⇒ 0, one undo step
             chevron(false)
         }

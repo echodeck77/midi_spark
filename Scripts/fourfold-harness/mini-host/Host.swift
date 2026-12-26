@@ -1,6 +1,6 @@
 //  Host.swift — the host of `Scripts/fourfold-harness/mini-host.sh` (FOURFOLD MINI, ferry 2026-12-25, §1, §2.6 and §10). A real host on an iPhone simulator, as `two-plugins/Host.swift` is on an iPad's: it knows nothing of Fourfold's code, finds the
 //  Mini in the system's list, loads it out of process as AUM does, shows its page at sizes a host may give, plays it, saves it, opens it again, and hands it a DRUM session. Only AUM on a phone can say how it is there.
-//  With `PRODUCT=Fourfold` it hosts Fourfold's own plug-in on an iPad simulator, for the windows opened while nothing plays alone (`two-plugins.sh` hosts it for the rest).
+//  With `PRODUCT=Fourfold` it hosts Fourfold's own plug-in on an iPad simulator, for its page while nothing plays alone: windows opened then, and a song moved then (`two-plugins.sh` hosts it for the rest).
 
 import AVFoundation
 import CoreAudioKit
@@ -53,6 +53,8 @@ final class Player {
     private var running: Bool { lock.lock(); defer { lock.unlock() }; return alive }
     private func step(_ status: OSStatus) { lock.lock(); defer { lock.unlock() }; if status != noErr { errors += 1 }; sample += Double(size); if moving { beat += Double(size) / rate * 2 } }
     func play(_ on: Bool, from start: Double = 0) { lock.lock(); moving = on; if on { beat = start }; lock.unlock() }
+    /// The song's position set while it stands still: "back to the start", or a tap on the host's ruler.
+    func move(to place: Double) { lock.lock(); beat = place; lock.unlock() }
     var held: Int { lock.lock(); defer { lock.unlock() }; return sounding.values.filter { $0 != 0 }.count }
     func end() { lock.lock(); alive = false; lock.unlock() }
 }
@@ -113,13 +115,42 @@ final class Player {
             place(page, s.width, s.height - 40); await wait(0.6); place(page, s.width, s.height); await wait(0.6); await picture("redrawn-\(i)"); close(page); await wait(0.5)
         }
     }
+    /// The page under a song that is moved while it stands still, its window open all the time (2026-12-26): the strips' numbers and the header's chord are those of the new place. To the start, to another bar, along the ruler and to the start again; `first` is the first picture's number, and the script compares these as it does the openings'.
+    func moveWhileStopped(_ au: AUAudioUnit, _ player: Player, first: Int, sizes: [CGSize]) async {
+        guard let page = await open(au) else { check(false, "the window doesn't open again"); return }
+        for (n, way) in [[0.0], [9], [2, 4, 6, 7.5, 9, 13], [0]].enumerated() {
+            let s = sizes[n % sizes.count], i = first + n; place(page, s.width, s.height); await wait(0.8)
+            player.play(true, from: n % 2 == 0 ? 4 : 8); await wait(1.1); player.play(false); await wait(2.4)      // (the last strike's light is out, and the page has long drawn the stop)
+            for place in way { player.move(to: place); await wait(0.2) }
+            await wait(1); await picture("again-\(i)")
+            place(page, s.width, s.height - 40); await wait(0.6); place(page, s.width, s.height); await wait(0.6); await picture("redrawn-\(i)")
+        }
+        close(page); await wait(0.5)
+    }
+    /// For a finger, which only a UI test has (`DRAG=1`, FourfoldHeldCellUITests): the plug-in's window stays open on a DRUM session, a line over it says lane 1's DELAY as the plug-in's document has it, and once the test has said so Settings comes forward 0.7 s after that next changes.
+    func stage() async throws {
+        let au = try await load(), line = UILabel(frame: CGRect(x: 20, y: window!.safeAreaInsets.top, width: 300, height: 20)); line.accessibilityIdentifier = "stage.line"; line.textColor = .white
+        au.currentPreset = au.factoryPresets?.first { $0.number == 50 }
+        guard let page = await open(au) else { line.text = "no window"; return }
+        place(page, 834, 1000); page.view.center.y += 24; window!.addSubview(line)
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in Host.leaves = true }, "com.example.MiniHost.leaveAtEdit" as CFString, nil, .deliverImmediately)
+        var was: Int?
+        while true {
+            let delay = (fields(document(au))?["euclideousLines"] as? [[String: Any]])?.first?["swapDelay"] as? Int ?? 0; line.text = "delay \(delay)"
+            if let was, was != delay, Host.leaves { Host.leaves = false; await wait(0.7); _ = await UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+            was = delay; await wait(0.1)
+        }
+    }
+    static var leaves = false
 
     func run() async throws {
         let ours = { AVAudioUnitComponentManager.shared().components { c, _ in c.audioComponentDescription.componentManufacturer == code("PBrt") } }
         for _ in 0..<60 where ours().isEmpty { await wait(0.5) }
+        if ProcessInfo.processInfo.arguments.contains("--drag") { return try await stage() }
         if fourfold {
             let au = try await load(), player = try Player(au)
-            await openWhileStopped(au, player, times: 8, sizes: [CGSize(width: 800, height: 560), CGSize(width: 820, height: 1000)])
+            let sizes = [CGSize(width: 800, height: 560), CGSize(width: 820, height: 1000)]
+            await openWhileStopped(au, player, times: 8, sizes: sizes); await moveWhileStopped(au, player, first: 9, sizes: sizes)
             check(player.ons[0] > 0 && player.held == 0 && player.errors == 0, "it played between the windows (\(player.ons[0]) notes, \(player.errors) failed renders) and nothing is left sounding (\(player.held) held)"); player.end(); await wait(0.3); return
         }
         let list = ours().map { "\(letters($0.audioComponentDescription.componentType)) \(letters($0.audioComponentDescription.componentSubType)) \($0.manufacturerName): \($0.name)" }
@@ -145,7 +176,8 @@ final class Player {
         close(vc); await wait(0.5); player.play(true); let before = player.ons[0]; await wait(2.5); player.play(false); await wait(1)
         check(player.ons[0] > before && player.held == 0, "with its window closed it plays on (\(player.ons[0] - before) notes)")
         if let again = await open(au) { place(again, w, 620); await picture("7-window-again"); close(again) } else { check(false, "the window doesn't open again") }
-        await openWhileStopped(au, player, times: 4, sizes: [CGSize(width: w, height: 620), CGSize(width: w, height: 710)])
+        let sizes = [CGSize(width: w, height: 620), CGSize(width: w, height: 710)]
+        await openWhileStopped(au, player, times: 4, sizes: sizes); await moveWhileStopped(au, player, first: 5, sizes: sizes)
 
         au.currentPreset = factory[4]; await wait(0.5)
         guard let saved = au.fullState, let bytes = saved[key] as? Data else { check(false, "nothing to save"); return }

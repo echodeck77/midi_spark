@@ -18,6 +18,16 @@ final class FourfoldTapTests: XCTestCase {
         need(app.buttons["Play"], "Play after pressing Stop")
         need(app.staticTexts["STOPPED"], "the stopped readout again")
     }
+    /// ■ stops the song where it is, and ■ again takes it back to its start. Nothing plays then and nothing on the page is touched, but the page is drawn for the new place: its chord had stayed the one of the stop until the next edit (Paul 2026-12-26).
+    func testAStoppedSongTakenBackToItsStartIsDrawnThere() {
+        let app = XCUIApplication.fresh(), chord = need(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Harmony'")).firstMatch, "the header's key and chord"), start = value(chord)
+        app.buttons["Play"].tap(); let stop = need(app.buttons["Stop"], "Stop after pressing Play").frame, square = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: stop.midX, dy: stop.midY)); Thread.sleep(forTimeInterval: 0.5); let first = value(chord), end = Date().addingTimeInterval(40)
+        while value(chord) == first, Date() < end { Thread.sleep(forTimeInterval: 0.2) }
+        square.tap(); Thread.sleep(forTimeInterval: 0.4); let there = value(chord)
+        square.tap()                                                                      // within two seconds: later the app has let go of the audio, and this waits for the next PLAY (Docs/pending-tasks.md)
+        XCTAssertNotEqual(there, start, "it stopped under another chord")
+        need(app.el("bar 1, beat 1"), "the song back at its start"); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(value(chord), start, "…under its first chord")
+    }
 
     /// EUCLID FROM (2026-11-23): tapping a FROM chip makes the lane follow the referenced lane END-TO-END — the chip lights,
     /// and the follower's STEPS value switches from "Steps, n" to "n, lane 1's" (it shows the SOURCE's count, spoken as the

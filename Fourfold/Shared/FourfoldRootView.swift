@@ -2008,7 +2008,8 @@ struct FourfoldRootView: View {
             }
         }
         meters.pulse.noteTransport(playing: nd.effectivePlaying, at: Date())   // PULSE: a start drops the last run's strikes, a stop starts the 1.5 s settle
-        meters.syncBeat(nd.beat, tempo: nd.tempo, playing: nd.effectivePlaying, at: Date())   // BEAT clock (4 Hz) → the telemetry; playheads extrapolate at 30 fps. DEJITTER: re-anchors only on a discontinuity, else free-runs (see syncBeat) → no 4 Hz stutter
+        let moved = meters.syncBeat(nd.beat, tempo: nd.tempo, playing: nd.effectivePlaying, at: Date())   // BEAT clock (4 Hz) → the telemetry; playheads extrapolate at 30 fps. DEJITTER: re-anchors only on a discontinuity, else free-runs (see syncBeat) → no 4 Hz stutter
+        if moved { m.objectWillChange.send() }   // a stopped song was moved: nothing else would draw the strips' numbers and the header's chord for its new place
         if nd.playing != d.playing || nd.effectivePlaying != d.effectivePlaying || nd.tempo != d.tempo || nd.pass != d.pass { d = nd }
         let nb = au.uiBusChannels();   if nb != busChannels { busChannels = nb }
         let ian = au.uiIgnoreAllNotesOff(); if ian != ignoreAllNotesOff { ignoreAllNotesOff = ian }

@@ -31,8 +31,14 @@ final class FourfoldTelemetry {
     private(set) var beat = 0.0
     var beatsPerBar = 4.0         // the host's real bar length (quarter notes), re-read every 4 Hz poll — see `Router.beatsPerBar`
 
-    /// The rule, with why, is `FourfoldBeatAnchor`'s.
-    func syncBeat(_ b: Double, tempo t: Double, playing: Bool, at when: Date) { beat = b; clock.sync(b, tempo: t, playing: playing, at: when) }
+    private var stopped = FourfoldStoppedBeat()
+    /// The rule, with why, is `FourfoldBeatAnchor`'s. True: a song that stands still has been moved, and the page has to be drawn for it (`FourfoldStoppedBeat`). What was struck where it stood before is forgotten first: in that one picture a PLAY button's
+    /// triangle would be lit for a note the song stands on again but doesn't sound (the 30 Hz poll forgets it a moment too late, and after a step back of half a beat or less not at all).
+    @discardableResult func syncBeat(_ b: Double, tempo t: Double, playing: Bool, at when: Date) -> Bool {
+        beat = b; clock.sync(b, tempo: t, playing: playing, at: when)
+        guard stopped.moved(to: b, playing: playing) else { return false }
+        rolls.clear(); return true
+    }
 
     /// PULSE (ferry 2026-10-20, §9.2): the strike feed every strike effect reads.
     let pulse = EuclideousPulseFeed()

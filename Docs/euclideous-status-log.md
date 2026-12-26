@@ -15619,3 +15619,33 @@ would have left it with a new ID and the Controller's side on "–", which main 
 - *Fourfold itself:* full suite 3,923 passed, 0 failed, 6 skipped (the standing ones); golden 139 lines and 132 event files identical; no allocation while playing; 121 pictures of its app against main's: none differs but where one launch differs from the next in main too, the little grids of VELOCITY and GATE (11 launches of main, 13 of this); its own UI tests: held touches, OUT, SCENES, page height, GATE, FILL, RATCH, the ranges and the stack, 49 pass and one fails (`testAKitDragThatIsTakenAwayIsOver`, the older fault in `Docs/pending-tasks.md`), and the undo audit, 29 of 29; deepest stack 304 KB of the 600 allowed; the fixed sequences of `page-height.sh`, `unreadable-test.sh` and `notice-test.sh`: all pass; Fourfold Mini's 13 tests on a 402 × 874 iPhone; the Release build for a device (1.1.0 (18), iOS 15.0 and up, `Frfd` as ever).
 
 **Not proven.** All of it on the iPad, which wasn't there: whether the names and the smallest controls can be read and hit in AUM's window, and how smoothly LANES runs there (the device-debt list has the lines).
+
+## 2026-12-26 — Fourfold's page follows a stopped song that is moved, and a KIT drag keeps its value as another app opens (on main, **not shipped**)
+
+**Why.** Both were found with the lane strips' fix of this morning and left alone. Asked whether Fourfold should have them fixed on main, Paul said "Yes please". Nothing else of Fourfold's changes. The Mini and the Controller's parts of the page are made of the same files and have both.
+
+**The song's position.** With the window open and the song stopped, the page's 4 Hz look took a new position into the telemetry, which by design draws nothing, and while nothing plays nothing else draws the page. The look now has the page drawn: when it finds the song moved, and once more where the song comes to rest (`FourfoldStoppedBeat`, pure). The thing to weigh was a host whose position runs on while it is stopped: that costs two pictures, not four a second.
+- My first version drew one picture of twelve wrong, in one run of the host check: after a step back a PLAY button's triangle was lit for a note of the last play that the song stood on again. The roll of struck notes was emptied by the 30 Hz poll a moment after that picture; now it is emptied before it.
+
+**The drag: not the cause written down this morning.** From a log of every move, in the app and in a host's window: as the app, or the host that shows the plug-in, stops being in front, SwiftUI tells every running drag of one more move, with the finger's place in the window's coordinates instead of the control's (43, −35 becomes 403, 287), and takes the touch away 1 to 70 ms later. DELAY fell from +3 to 0, the drum's note from 41 to 24, a VEL trim from +5 to −26.
+- In the app the page counts as off screen by then. In a host it doesn't, and the move belongs to the same drag, so the one condition I had proposed (no touch counts as new while the page is off screen) would have done nothing in AUM.
+- The system says "will resign active" 70 to 250 ms before that move, in the plug-in as in the app. What a touch that landed before is said to do afterwards isn't heard (`EuclideousFront`, in `EuclideousHoldDrag`).
+- The KIT card's VEL trims were still a plain drag: they lost their value too, and the next drag went on from where the lost one had begun. They take the same hold now. A window closed, hidden or covered by the host's alert under the finger brings no such move (one try each).
+
+**The checks.** The first four were shown to fail on main's code (`fdbfad23`). `mini-host.sh` moves the stopped song four times with the window open (back to 0, back to 9, along the ruler to 13, back to 0), for both products: main's Fourfold 4 wrong of 12, the four that were moved, in both runs (main's Mini wasn't tried). `testAStoppedSongTakenBackToItsStartIsDrawnThere`: main failed 3 of 3. `testAKitDragThatIsTakenAwayKeepsItsValue` (NOTE of the drum, NOTE of the kit, VEL trim, DELAY; the undo steps; a double tap on a trim): main failed 3 of 3. `DRAG=3 PRODUCT=Fourfold … mini-host.sh`, a finger on the real plug-in in a host's window as Settings opens: main 0 of 3 passed. The rule itself, which main doesn't have, has a unit test: `testAStoppedSongThatIsMovedIsDrawn`.
+
+**Proven** on the code that landed (on top of `4e3a7456`, the Controller's LANES).
+- **In a host:** Fourfold's plug-in, none of 12 pictures wrong, twice; the finger on DELAY as Settings opens, 3 of 3. The Mini's 11 checks and none of its 8 pictures wrong.
+- **Fingers:** the tests that reach what changed (held touches, FILL, RATCH, the ranges, GATE, OUT, SCENES, page height, the stack, the song taken back) and three of the undo audit: 56 passed, 0 failed, 18 skipped (17 for what is hidden, and the host's own, run above). The KIT drags on iPadOS 18.6 and 17.5 too, in a copy that logs every move: 6 of 6 kept on each.
+- **The page itself:** 121 pictures against main's. None differs but where main differs from itself, in the little grids of VELOCITY and GATE and on a few smoothed edges (9 launches of main for eleven pictures, 25 for the last four of them).
+- **The Controller,** whose LANES and grids are this page in a second window: `controller-ui.sh` 20 of 20, `two-plugins.sh` 51 checks. **The Mini's** own tests: 13 of 13.
+- **Builds:** both apps and both extensions build for a device, with the IDs, subtypes and versions they had (Fourfold 1.1.0 (18), the Mini 1.0.0 (1)). Full suite: 3,924 passed, 0 failed, 6 skipped (the standing ones). No engine code is touched: the rule for the picture is only told what the page's look reads.
+
+**Not proven.** All of it in AUM (the device-debt list has the lines): how AUM moves a stopped song, and whether it hears of the other app as my test host does.
+
+**Found nearby, not changed** (DECIDEs in `Docs/pending-tasks.md`):
+- The page's other drags are plain ones and can lose their value in the same way: HITS dragged from 3 to 6 in the host's window read 0 as another app came forward.
+- In the app, ■ pressed more than two seconds after a stop doesn't take the song back until the next PLAY.
+- After a stop, a PLAY button's triangle can stay bright as if its part still sounded (the app: lane 2 after 6 stops of 6, lane 1 after 3).
+
+**One trap for the next one.** `xcodebuild test-without-building` started right after a build ran the test runner installed before it: a new test "failed" three times for a mistake already corrected. The line number of the failure gave it away. Uninstall `com.paulbarrett.FourfoldUITests.xctrunner` first.

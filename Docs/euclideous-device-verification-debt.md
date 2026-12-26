@@ -1565,3 +1565,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 
 ### A window opened while nothing plays (2026-12-26; on main, in no build)
 - In AUM, with Fourfold's window closed: play, stop in another bar, open the window. The numbers on the lane strips and the chord in the header are those of where the song now stands, and every strip ends just before its PLAY STACK button. The same when the window is closed and opened again with nothing played in between.
+
+### A stopped song that is moved, and a KIT drag as another app opens (2026-12-26; on main, in no build)
+- In AUM, stopped, with Fourfold's window open: take the song back to the start, and move it to another bar in whatever other ways AUM has. The numbers on the lane strips and the chord in the header follow within half a second, and no PLAY button's triangle is bright.
+- In a DRUM session in AUM, KIT tab: drag DELAY to +3 and, with the finger still on it, let another app come forward (a tap on a notification with the other hand, or the app switcher). Back in AUM, DELAY reads +3. The same with the KIT card's NOTE and its VEL trims.

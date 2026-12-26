@@ -91,3 +91,17 @@ struct FourfoldBeatAnchor {
     }
     func beat(on date: Date) -> Double { playing ? beat + date.timeIntervalSince(at) * tempo / 60.0 : beat }
 }
+
+/// Has the page to be drawn for the song's position? While the song plays or as it stops, no: the page is drawn then anyway. But a song that stands still can be moved (the host's "back to the start", a tap on its ruler), and the page's looks at the engine take that up without a picture: the numbers on the lane strips and the
+/// chord in the header stayed those of the old place until something played or was touched (Paul 2026-12-26). So it is drawn at the look that finds the song moved, and once more where it has come to rest. Not at every look on the way: a host whose position runs on while it is stopped costs one picture a stop, not four a second.
+struct FourfoldStoppedBeat {
+    private var last = 0.0, drawn = 0.0, moving = false, playing = false
+    /// To be told of every look. True: draw the page now.
+    mutating func moved(to beat: Double, playing now: Bool) -> Bool {
+        let moves = beat != last, stands = !now && !playing      // (the look that finds the song stopped is still the play's: it stopped somewhere past the last one)
+        defer { last = beat; playing = now; moving = moves && stands }
+        guard stands else { drawn = beat; return false }
+        guard beat != drawn, !(moves && moving) else { return false }
+        drawn = beat; return true
+    }
+}

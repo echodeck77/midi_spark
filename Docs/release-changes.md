@@ -53,6 +53,8 @@ tests, docs or refactors.
 - Saved data: a session saved with a lane ratchet set carries two new lane fields. 1.1.0 opens such a session, plays it without the lane ratchets, and drops them if it saves it again. Sessions, presets and scenes saved before this build play and save exactly as before. (device check owed)
 - Fixed: a Fourfold window opened while nothing plays could show the numbers on the lane strips, and the chord in the header, of the place where the song had stopped the time before. They stayed until something played or changed. (1.1.0 has this too; device check owed)
 - Fixed: the message that a session could not be opened could come back once after OK. (1.1.0 has this too.)
+- Fixed: moving the song's position in the host while it is stopped, with Fourfold's window open, left the numbers on the lane strips and the chord in the header as they were until something played or was touched. (1.1.0 has this too; device check owed)
+- Fixed: a value being dragged on the KIT card could jump (DELAY back to 0, for one) when another app came forward with the finger still on it. (1.1.0 has this too; device check owed)
 
 ## Fourfold Mini, a separate app: in no build yet (on main since 2026-12-25; its IDs wait for Paul)
 - New: Fourfold Mini Melodic Sequencer, an app and a plug-in for iPhone. Fourfold's four melodic lanes stay on screen, with their PLAY RIFF and PLAY STACK buttons, over one box: the RIFF, STACK, VEL/GATE and OUT grids, or one lane's nine tabs. No DRUM, MIX, RATCH, CC, SCENES or reel. Fourfold itself doesn't change. (device check owed)

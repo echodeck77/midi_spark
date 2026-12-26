@@ -306,25 +306,36 @@ extension View {
 
 // MARK: - 6.2 / 6.9 held fingers and momentary buttons
 
+/// How often the app, or the host that shows the plug-in, has stopped being the one in front. As that happens SwiftUI tells a drag of one more move, at the finger's place in the WINDOW instead of on the control, and takes the touch away a moment after: a value dragged to +3 fell to 0 (Paul 2026-12-26; seen in a log of
+/// every move, in the app and in a host). The system says it first, 70 to 250 ms before in those logs, so a finger that landed before the last count is not heard any more. Counted here, not by the views: the page's own word for it (`fourfoldViewAppeared`) reaches a control too late in the app, and in a host only once the host is in the background.
+final class EuclideousFront {
+    static let shared = EuclideousFront()
+    private(set) var left = 0
+    private init() { NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) { [weak self] _ in self?.left += 1 } }
+}
+
 /// A drag that HOLDS something while the finger is down: a rank heard alone, a drum on every step, a value that keeps stepping. The system can take a touch away (another app comes forward, a call, a gesture of the host's), and SwiftUI then never
 /// calls `onEnded`; `@GestureState` does go back, so the end is read from there as well, from the page going off screen, and from the control itself going away. `onEnd` comes once per touch: with the lift, or with nil when there was none (Paul 2026-12-23: "at least two cells lit
-/// but only one is sounding").
+/// but only one is sounding"). What a touch is said to do after the app has stopped being in front is not passed on (`EuclideousFront`).
 struct EuclideousHoldDrag: ViewModifier {
     var on = true
     var space: CoordinateSpace = .local
     let onChanged: (DragGesture.Value) -> Void
     let onEnd: (DragGesture.Value?) -> Void
     @State private var landed: Date? = nil      // nil = no finger down
-    @GestureState private var touching = false
+    @GestureState private var touching: Int? = nil      // a finger is down, and `EuclideousFront`'s count as it landed
     @Environment(\.fourfoldViewAppeared) private var onScreen
     func body(content: Content) -> some View {
         content
             .gesture(on ? DragGesture(minimumDistance: 0, coordinateSpace: space)
-                .updating($touching) { _, t, _ in t = true }
-                .onChanged { v in if landed == nil { landed = Date() }; onChanged(v) }
+                .updating($touching) { _, t, _ in if t == nil { t = EuclideousFront.shared.left } }
+                .onChanged { v in
+                    if let since = touching, since != EuclideousFront.shared.left { return }
+                    if landed == nil { landed = Date() }; onChanged(v)
+                }
                 .onEnded { v in if landed != nil { landed = nil; onEnd(v) } } : nil)
             .onChange(of: touching) { live in
-                guard !live, let touch = landed else { return }
+                guard live == nil, let touch = landed else { return }
                 Task { @MainActor in if landed == touch { landed = nil; onEnd(nil) } }      // a turn later, so a real lift has been dealt with first
             }
             .onChange(of: onScreen) { on in if !on, landed != nil { landed = nil; onEnd(nil) } }
