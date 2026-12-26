@@ -192,15 +192,15 @@
 </div>
 
 <h3>Outputs A–D</h3>
-<p class="prose"><span class="ctl">MUTE</span>, <span class="ctl">RATCH</span> and <span class="ctl">CC</span> work on what leaves Fourfold, so their rows are the four outputs rather than the lanes. The fourth tab, <span class="ctl">SCENES</span>, has <a href="#scenes">a chapter of its own</a>.</p>
+<p class="prose"><span class="ctl">OUT</span>, <span class="ctl">RATCH</span> and <span class="ctl">CC</span> work on what leaves Fourfold, so their rows are the four outputs rather than the lanes. The fourth tab, <span class="ctl">SCENES</span>, has <a href="#scenes">a chapter of its own</a>.</p>
 <div class="figs">
   <figure>
-    <img src="img/out-mute.jpg" alt="MUTE panel">
-    <figcaption><b>MUTE</b>Shows exactly what each output is sending. Paint over the steps you want silenced.</figcaption>
+    <img src="img/out-grid.jpg" alt="OUT panel">
+    <figcaption><b>OUT</b>What each output is sending. Outputs A–D run down the side and the lanes across the top, with two buttons where they meet: the lane's riff and its stack. A coloured button is playing to that output, and a grey one is routed there but switched off. Tap a button to route it or to take it away. The bars in a button light as its notes sound, and the name under them is the last note it sent. Tap an output's letter or a lane's number to mute it.</figcaption>
   </figure>
   <figure>
     <img src="img/out-ratch.jpg" alt="RATCH panel">
-    <figcaption><b>RATCH</b>A Euclidean ratchet for each output, which re-strikes notes ×2, ×3 or ×4. The sliders button opens the full editor.</figcaption>
+    <figcaption><b>RATCH</b>A Euclidean ratchet for each output, which re-strikes notes ×2, ×3 or ×4. The sliders button opens the full editor. A drum session has its ratchets on the lanes instead.</figcaption>
   </figure>
   <figure>
     <img src="img/out-cc.jpg" alt="CC slots">
@@ -257,17 +257,18 @@
   <li><strong>Shape the rhythm.</strong> Drag on the lane strips, or use <span class="ctl">EUCLID</span>.</li>
   <li><strong>Draw a riff.</strong> Tap or drag across the <span class="ctl">RIFF</span> grid.</li>
   <li><strong>Switch parts on.</strong> Use the buttons at each end of a lane strip, or <span class="ctl">RIFF</span> and <span class="ctl">STACK</span> in the header for all lanes at once.</li>
-  <li><strong>Route.</strong> Choose outputs <span class="ctl">A–D</span> for each part on <span class="ctl">POOL</span>, or on the RIFF and STACK tabs.</li>
+  <li><strong>Route.</strong> Choose outputs <span class="ctl">A–D</span> for each part on <span class="ctl">POOL</span>, on the RIFF and STACK tabs, or with the buttons on <span class="ctl">OUT</span>.</li>
   <li><strong>Add dynamics.</strong> Set a range on <span class="ctl">VELOCITY</span> and <span class="ctl">GATE</span>, then draw accents in the <span class="ctl">VEL/GATE</span> grid.</li>
   <li><strong>Capture it.</strong> On the <span class="ctl">SCENES</span> tab, hold a slot. Now you can change anything and tap the slot to come back.</li>
   <li><strong>Save.</strong> Open the folder, type a name and tap <span class="ctl">SAVE</span>.</li>
 </ol>
-<div class="note"><strong>No sound?</strong> Check that the lane's part is switched on, that the part has an output (A–D), and that the output reaches a synth. A lane that listens only to MIDI IN stays silent until you hold some notes. Use <span class="ctl">HOLD</span> to keep them going after you let go.</div>
+<div class="note"><strong>No sound?</strong> Check that the lane's part is switched on, that the part has an output (A–D), and that the output reaches a synth. <span class="ctl">OUT</span> shows the first two at a glance: a coloured button is routed and will sound, and a grey one is routed but muted or switched off. A lane that listens only to MIDI IN stays silent until you hold some notes. Use <span class="ctl">HOLD</span> to keep them going after you let go.</div>
 
 <h2 id="live">Playing live</h2>
 <ul>
   <li><strong>Lane strips:</strong> drag, pinch and tap while the music plays.</li>
   <li><strong>RIFF and STACK in the header:</strong> tap to drop a part out of all four lanes, or press and hold to hear that part on its own.</li>
+  <li><strong>OUT:</strong> tap a lane's number or an output's letter to mute it, and tap it again to bring back exactly what was playing.</li>
   <li><strong>HOLD and LATCH:</strong> <span class="ctl">HOLD</span> freezes the notes you're playing. With <span class="ctl">LATCH</span>, each key press adds or removes a note, so you can build up a chord one note at a time.</li>
   <li><strong>Scrub:</strong> hold a spot under the riff grid, or on the rank numbers at its left edge, to pin every lane to that column or rank. Slide to sweep through them, then let go to release.</li>
   <li><strong>VEL/GATE grid:</strong> redraw the accents or note lengths and every lane follows.</li>
@@ -298,9 +299,9 @@
 </figure>
 <figure class="wide">
   <img src="img/tabs-drum.jpg" alt="Lane tab strip in a drum session">
-  <figcaption><b>Tabs</b>Seven tabs: KIT takes the place of RIFF and STACK, and there is no ALT.</figcaption>
+  <figcaption><b>Tabs</b>Eight tabs: KIT takes the place of RIFF and STACK, RATCH follows GATE, and there is no ALT.</figcaption>
 </figure>
-<p class="prose">There is no key or chord to set, so the harmony controls leave the header. <span class="ctl">EUCLID</span>, <span class="ctl">VELOCITY</span>, <span class="ctl">GATE</span> and <span class="ctl">RESETS</span> work as they do in a melodic session, with DRUM and KIT in place of RIFF and STACK, and RESETS shows a KIT row in place of MELODY. <span class="ctl">POOL</span>, <span class="ctl">KIT</span> and <span class="ctl">FILL</span> are the drum session's own, and the grid panel shows <span class="ctl">KIT</span> in place of RIFF and STACK.</p>
+<p class="prose">There is no key or chord to set, so the harmony controls leave the header. <span class="ctl">EUCLID</span>, <span class="ctl">VELOCITY</span>, <span class="ctl">GATE</span> and <span class="ctl">RESETS</span> work as they do in a melodic session, with DRUM and KIT in place of RIFF and STACK, and RESETS shows a KIT row in place of MELODY. <span class="ctl">POOL</span>, <span class="ctl">KIT</span>, <span class="ctl">RATCH</span> and <span class="ctl">FILL</span> are the drum session's own, and the grid panel shows <span class="ctl">KIT</span> in place of RIFF and STACK. The output panel has no <span class="ctl">RATCH</span> tab, because each drum lane has ratchets of its own.</p>
 <h3>Setting up a drum lane</h3>
 <div class="figs">
   <figure>
@@ -318,6 +319,14 @@
   <figure>
     <img src="img/grid-kit.jpg" alt="KIT grid">
     <figcaption><b>KIT grid</b>All four kits side by side, one column per lane. Tap a cell to light that drum or put it out. A cell flashes when its drum plays.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/card-ratch.jpg" alt="RATCH tab on a drum lane">
+    <figcaption><b>RATCH</b>Rolls for one lane. The drum and the kit each have a ratchet, which strikes some of that part's hits two, three or four times. Here the drum's is on, rolling 3 of every 8 kicks ×3, and the kit's is off. The ticks over the lane strip mark the hits that will roll this pass.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/card-ratch-open.jpg" alt="RATCH tab with the drum's settings open">
+    <figcaption><b>RATCH · settings</b>The sliders button opens a part's other settings: <span class="ctl">RESTART</span>, a strike count for each hit (<span class="ctl">PER HIT</span>), how long a roll takes (<span class="ctl">SPREAD</span> and <span class="ctl">BEND</span>) and how its velocity changes (<span class="ctl">VEL</span> and <span class="ctl">DEPTH</span>). The lane's other part shrinks to one line underneath.</figcaption>
   </figure>
   <figure>
     <img src="img/card-fill-drum.jpg" alt="FILL tab on a drum lane">
@@ -339,8 +348,9 @@
   <li><strong>Fill each kit.</strong> Still on <span class="ctl">POOL</span>, set the eight <span class="ctl">KIT</span> selectors to the drums that lane might want: other snares for the snare lane, open hats and rides for the hat lane. The KIT drop-down loads eight at once from a note map.</li>
   <li><strong>Choose with or against.</strong> On <span class="ctl">KIT</span>, tap <span class="ctl">SWAP</span> to play the kit against the main drum or <span class="ctl">LAYER</span> to play with it. Then set what it counts (<span class="ctl">HITS</span>, <span class="ctl">MISSES</span> or <span class="ctl">PASSES</span>) and how many it takes (<span class="ctl">PICK</span>).</li>
   <li><strong>Light some kit drums.</strong> Tap cells in the <span class="ctl">KIT</span> grid. Lighting a cell also switches that lane's kit on.</li>
-  <li><strong>Route.</strong> <span class="ctl">DRUM OUT</span> and <span class="ctl">KIT OUT</span> on <span class="ctl">POOL</span> send the two parts to outputs <span class="ctl">A–D</span>.</li>
+  <li><strong>Route.</strong> <span class="ctl">DRUM OUT</span> and <span class="ctl">KIT OUT</span> on <span class="ctl">POOL</span> send the two parts to outputs <span class="ctl">A–D</span>. The buttons on <span class="ctl">OUT</span> do the same.</li>
   <li><strong>Add dynamics and fills.</strong> <span class="ctl">VELOCITY</span>, <span class="ctl">GATE</span> and <span class="ctl">FILL</span> work per lane.</li>
+  <li><strong>Add rolls.</strong> On <span class="ctl">RATCH</span>, tap a lane's <span class="ctl">DRUM</span> button to switch its ratchet on, then lower <span class="ctl">HITS</span> so that only some of its hits roll.</li>
 </ol>
 <div class="note"><strong>No kit?</strong> A lane's kit stays silent until <span class="ctl">PLAY KIT</span> is on, <span class="ctl">SWAP</span> or <span class="ctl">LAYER</span> is lit, and at least one kit drum is lit.</div>
 <h3>Playing drums live</h3>
@@ -348,7 +358,7 @@
   <li><strong>KIT grid:</strong> tap kit drums in and out while the lanes play. With <span class="ctl">MAX</span> set low on a lane, each drum you light pushes the oldest one out, so one finger keeps the kit changing.</li>
   <li><strong>Drum selectors:</strong> hold one while the music plays and the lane plays that drum on every step, with everything else muted, until you let go.</li>
   <li><strong>DRUM and KIT in the header:</strong> these work like RIFF and STACK. Tap to drop the main drums or the kits out of all four lanes, or press and hold to hear that part on its own.</li>
-  <li><strong>Everything else:</strong> the lane strips, the VEL/GATE grid, mutes, ratchets, CCs and scenes work as they do in a melodic session.</li>
+  <li><strong>Everything else:</strong> the lane strips, the VEL/GATE grid, OUT, CCs and scenes work as they do in a melodic session. Ratchets are on each lane's <span class="ctl">RATCH</span> tab rather than on the outputs.</li>
 </ul>
 </div>
 
@@ -462,9 +472,10 @@
 </ul>
 </section>
 <section>
-<h4>MUTE and RATCH</h4>
+<h4>OUT and RATCH</h4>
 <ul>
-  <li>Paint mutes on an output to carve space out of a busy part without touching the lanes.</li>
+  <li>Tap a lane's number on OUT to drop the lane out, and tap it again to bring it back as it was.</li>
+  <li>Light a part's button in a second output's row to double it on another synth.</li>
   <li>Give the ratchet just 1 or 2 hits out of 8 for an occasional roll rather than a constant one.</li>
   <li>In the full ratchet editor, VEL FADE makes each re-strike quieter, like a bouncing ball.</li>
 </ul>
@@ -516,6 +527,16 @@
   <li>Light two or three kit drums under SWAP. Each hit the kit takes brings the next drum round, so the lane's variations rotate.</li>
   <li>To hear a kit drum twice in each round, put the same note on two ranks and light both.</li>
   <li>On RESETS, RESET KIT restarts the kit's count, so its drums come round at the same point in every phrase.</li>
+</ul>
+</section>
+<section>
+<h4>RATCH</h4>
+<ul>
+  <li>For a snare roll into the bar line, set STEPS to the number of snare hits in a pass and HITS to 1, then turn OFFSET until the tick sits over the last one.</li>
+  <li>Give the hat lane ×2 on a few hits, with VEL on FADE, for ghosted doubles.</li>
+  <li>Ratchet the kit and leave the drum plain, so only the lane's extra drums roll.</li>
+  <li>Lower CHANCE so a roll comes and goes instead of landing every pass.</li>
+  <li>BEND on RUSH with VEL on FADE is a bouncing ball: the strikes get closer together and quieter.</li>
 </ul>
 </section>
 <section>
@@ -573,7 +594,7 @@
 <dl class="ref">
   <dt>POOL · EUCLID · RIFF · STACK</dt><dd>Each lane's note sources and routing, its rhythm, its riff walk, and its stack.</dd>
   <dt>VELOCITY · GATE · RESETS · FILL · ALT</dt><dd>Each lane's velocity and gate ranges, restarts, automatic fills, and alternate overrides.</dd>
-  <dt>Drum session</dt><dd>POOL · EUCLID · KIT · VELOCITY · GATE · RESETS · FILL. POOL holds each lane's drums and KIT sets how its kit plays. The others are the same pages, for the DRUM and KIT parts, and there is no ALT.</dd>
+  <dt>Drum session</dt><dd>POOL · EUCLID · KIT · VELOCITY · GATE · RATCH · RESETS · FILL. POOL holds each lane's drums, KIT sets how its kit plays and RATCH gives each part its rolls. The others are the same pages, for the DRUM and KIT parts, and there is no ALT.</dd>
 </dl>
 </details>
 
@@ -769,6 +790,25 @@
 </details>
 
 <details>
+<summary>RATCH tab</summary>
+<p class="sum">Drum sessions. Two ratchets for each lane, one for its main drum and one for its kit. A ratchet strikes some of its part's hits two, three or four times in place of once.</p>
+<dl class="ref">
+  <dt>DRUM · KIT</dt><dd>Tap to switch that part's ratchet on or off. An off ratchet is drawn faded, and its settings can still be changed.</dd>
+  <dt>Pattern strip · STEPS · HITS · OFFSET</dt><dd>The ratchet's own Euclidean pattern. It counts the part's hits, not the lane's steps: with STEPS at 8 and HITS at 1, one hit in every eight rolls, and OFFSET chooses which. Drag a value to change it, or double-tap to reset it.</dd>
+  <dt>CHANCE</dt><dd>How likely each of those hits is to roll.</dd>
+  <dt>×2 · ×3 · ×4</dt><dd>How many times a rolled hit is struck. Light more than one and each roll takes one of them.</dd>
+  <dt>Sliders button</dt><dd>Opens the part's other settings, the four below. The lane's other part shrinks to a single line, which still works, until you close them.</dd>
+  <dt>RESTART</dt><dd>FREE lets the count run on. A number from 1 to 16 starts it again every so many bars, so the rolls repeat as a loop of that length.</dd>
+  <dt>PER HIT</dt><dd>Gives each hit of the pattern a strike count of its own, from 1 to 4. With the settings open, tap a hit on the pattern strip to step through them.</dd>
+  <dt>SPREAD · BEND</dt><dd>How long a roll takes: half a step, or 1, 2, 3 or 4 of the lane's steps. AUTO picks the shortest that keeps the strikes far enough apart to hear at the lane's speed. BEND spaces them evenly (EVEN), closer together as they go (RUSH) or further apart (DRAG).</dd>
+  <dt>VEL · DEPTH</dt><dd>FLAT plays every strike at the hit's velocity. FADE makes each one quieter than the last, and SWELL builds up to the hit's velocity. DEPTH sets by how much.</dd>
+  <dt>Ticks on the lane strip</dt><dd>While this tab is showing, ticks mark the hits that will roll this pass, one tick for each strike: the drum's above the steps and the kit's below.</dd>
+</dl>
+<p class="sum">Each part counts only its own hits, and only that part's next note cuts a roll short, so lanes that share an output don't disturb each other's rolls. Notes played by a fill don't roll.</p>
+<p class="sum">In a drum session the output panel has no RATCH tab. A session saved with a ratchet on one of its outputs keeps the tab, and on that output its strikes play in place of the lane's.</p>
+</details>
+
+<details>
 <summary>Grid panel: RIFF · STACK · VEL/GATE · KIT</summary>
 <p class="sum">The panel at the top right. The switch picks the grid it shows: RIFF, STACK or VEL/GATE. In a drum session it is KIT or VEL/GATE. A new session shows RIFF, and a drum session shows KIT. Changing view isn't an undo step.</p>
 <h4>RIFF grid</h4>
@@ -802,14 +842,20 @@
 </details>
 
 <details>
-<summary>Output panel: MUTE · RATCH · CC · SCENES</summary>
-<p class="sum">The panel at the bottom right. MUTE, RATCH and CC work on the four outputs rather than the lanes, and SCENES keeps and brings back everything at once.</p>
-<h4>MUTE</h4>
+<summary>Output panel: OUT · RATCH · CC · SCENES</summary>
+<p class="sum">The panel at the bottom right. OUT, RATCH and CC work on the four outputs rather than the lanes, and SCENES keeps and brings back everything at once.</p>
+<h4>OUT</h4>
 <dl class="ref">
-  <dt>Output token</dt><dd>Tap to change how much time the row shows: 1/16, 1/8, 1/4 or a bar.</dd>
-  <dt>Mute strip</dt><dd>Exactly what that output is sending, coloured by the lane sending it. Paint cells to mute or unmute them.</dd>
+  <dt>Buttons</dt><dd>A row for each output, A–D, and a column for each lane, with two buttons where they meet: the lane's riff and its stack, or its drum and its kit. A button in the lane's colour plays to that output. Tap one to route the part there or to take it away. This is the same routing as A–D on the lane tabs.</dd>
+  <dt>Bars</dt><dd>A routed button has a bar for each rank its part can play, with rank 8 at the top. The main drum has one tall bar. A bar lights while its note sounds on that output, and fills further for a louder note.</dd>
+  <dt>Note and line</dt><dd>Under the bars, the last note the part sent there: a note name, or a drum's note number. The line under it shows how long that note lasted.</dd>
+  <dt>Output letter</dt><dd>Tap to mute everything that output sends. Tap it again to bring it back.</dd>
+  <dt>Lane number</dt><dd>Tap to mute the lane, which switches both its parts off. Tap it again to switch back on the parts that were playing.</dd>
+  <dt>Grey buttons</dt><dd>A routed button turns grey when it can't sound: its output is muted, or its part is switched off. Notes that a mute holds back light their bars in grey.</dd>
+  <dt>Painted mutes</dt><dd>Step mutes painted on the MUTE tab of an earlier version still play. The output shows their pattern under its letter. Tap the pattern to clear it.</dd>
 </dl>
 <h4>RATCH</h4>
+<p class="sum">Melodic sessions. A drum session has its ratchets on the lanes' RATCH tab, and shows this one only if it was saved with an output's ratchet on.</p>
 <dl class="ref">
   <dt>Ratchet toggle</dt><dd>Arms that output's ratchet, which repeats its notes.</dd>
   <dt>Pattern strip · STEPS · HITS · OFFSET</dt><dd>The ratchet's own Euclidean pattern. Use the usual strip gestures, or drag the values and double-tap to reset them.</dd>

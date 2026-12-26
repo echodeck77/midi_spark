@@ -11,7 +11,9 @@ OUT="$PWD/build/guide"; mkdir -p "$OUT"; rm -rf "$OUT/shots" "$OUT/run.xcresult"
 NAME=${GUIDE_IPAD:-iPad Air 11-inch (M4)}      # the one the frames in guide-crop.py were measured on (iPadOS 26.5); an older iPadOS puts the page 4 pt higher
 UDID=$(xcrun simctl list devices available | grep -m1 "$NAME" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
 [ -n "$UDID" ] || { echo "no '$NAME' simulator found"; exit 1; }
-xcodebuild build-for-testing -project MidiSpark.xcodeproj -scheme FourfoldUITests -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$OUT/dd" CODE_SIGNING_ALLOWED=NO > "$OUT/build.log" 2>&1 \
+# For this Mac's processor only and with no dSYM: half the build and under half the disk. (Both processors and a dSYM ran the iMac's disk out, 2026-12-26.)
+xcodebuild build-for-testing -project MidiSpark.xcodeproj -scheme FourfoldUITests -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath "$OUT/dd" CODE_SIGNING_ALLOWED=NO \
+    ARCHS=$(uname -m) DEBUG_INFORMATION_FORMAT=dwarf > "$OUT/build.log" 2>&1 \
   || { grep "error:" "$OUT/build.log" | head; echo "BUILD FAILED (see $OUT/build.log)"; exit 1; }
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1 || true

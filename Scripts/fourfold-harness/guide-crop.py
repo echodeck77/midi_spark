@@ -50,6 +50,8 @@ PICS = {
     "card-pool-drum":      ("d-tab-pool", CARD[2], 760),
     "card-kit":            ("d-tab-kit-layer", CARD[1], 760),
     "card-kit-layer":      ("d-tab-kit-layer", CARD[2], 760),
+    "card-ratch":          ("d-tab-ratch", CARD[1], 760),       # DRUM RATCH ON THE LANES: lane 1 closed (the drum's ratchet on, the kit's off), lane 2 with the drum's settings open
+    "card-ratch-open":     ("d-tab-ratch", CARD[2], 760),
     "card-fill-drum":      ("d-tab-fill-set", CARD[1], 760),
     "card-fill-pool":      ("d-fill-pool", CARD[1], 760),
     # the grid panel and the output panel
@@ -57,11 +59,11 @@ PICS = {
     "grid-stack":          ("m-grid-stack", GRID, 760),
     "grid-kit":            ("d-tab-fill", GRID, 760),       # the KIT grid is open in every drum shot: use one with a cell flashing
     "grid-velgate":        ("m-grid-velgate", GRID, 760),
-    "out-mute":            ("m-out-mute", OUTP, 760),
+    "out-grid":            ("m-out-grid", OUTP, 760),           # OUT GRID (2026-12-24): OUT took MUTE's place
     "out-ratch":           ("m-out-ratch", OUTP, 760),
     "out-cc":              ("m-out-cc", OUTP, 760),
     "out-cc-edit":         ("m-out-cc-edit", OUTP, 760),
-    "out-scenes":          ("m-out-scenes-4", OUTP, 760),     # four are taken, 1.2 s apart: use the one whose REVERT bar reads best
+    "out-scenes":          ("m-out-scenes-3", OUTP, 760),     # four are taken, 1.2 s apart: use the one whose REVERT bar reads best (the third, 2026-12-26)
 }
 
 def upright(shot):

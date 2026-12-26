@@ -77,7 +77,7 @@ final class FourfoldGuideScreenshotTests: XCTestCase {
         for (col, level) in [(1, 2), (3, 3), (5, 2), (7, 3)] { let e = find("label == 'Gate column \(col)'"); if e.exists { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.125 + 0.25 * Double(level))).tap() } }
         Thread.sleep(forTimeInterval: 1.2); shot("m-grid-velgate", tree: true)
         tap("label == 'Riff'", settle: 1.2)
-        tap("label == 'Out'", settle: 1.4); shot("m-out-mute")   // OUT GRID (2026-12-24): OUT took MUTE's place; the guide's text and this picture's name still say MUTE (Docs/pending-tasks.md)
+        tap("label == 'Out'", settle: 1.4); Thread.sleep(forTimeInterval: 1.5); shot("m-out-grid", tree: true)   // OUT GRID (2026-12-24): OUT took MUTE's place
         tap("label == 'Ratchet'", settle: 1.0); tap("label BEGINSWITH 'Ratchet on emitter A'", settle: 1.4); shot("m-out-ratch", tree: true)
         tap("label == 'C C emitters'", settle: 1.0)
         tap("label BEGINSWITH 'Output A, CC 74'", settle: 1.4); shot("m-out-cc")
@@ -132,7 +132,7 @@ final class FourfoldGuideScreenshotTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    /// A DRUM session: four drums with hits, kit drums lit on three lanes, then every lane tab, the KIT and VEL/GATE grids and the FILL pool.
+    /// A DRUM session: four drums with hits, kit drums lit on three lanes, then every lane tab, the KIT and VEL/GATE grids, the FILL pool and the RATCH tab.
     func testDrumTour() {
         launch()
         toDrum()
@@ -161,6 +161,11 @@ final class FourfoldGuideScreenshotTests: XCTestCase {
         tap("label == 'Velocity and gate'", settle: 1.4); shot("d-grid-velgate")
         tap("label == 'Kit'", settle: 1.4); shot("d-grid-kit")
         pageTab("Pool"); tap("label == 'Kit velocities' OR label == 'VEL'", settle: 1.2); shot("d-tab-pool-vel", tree: true)
+        // DRUM RATCH ON THE LANES (2026-12-25): the RATCH tab comes last, so every picture above is of a session with no ratchet in it. Lane 1: the drum's ratchet on and the kit's off, both closed.
+        // Lane 2: the drum's on with its settings open, which leaves the kit's as a slim strip.
+        pageTab("Ratch")
+        for id in ["laneRatch.toggle.0.0", "laneRatch.toggle.1.0", "laneRatch.settings.1.0"] { let ok = tap("identifier == '\(id)'", settle: 0.6); tabLog.append("\(id): tapped \(ok)") }
+        Thread.sleep(forTimeInterval: 2.5); shot("d-tab-ratch", tree: true)
         flushLog("d-log")
         XCUIDevice.shared.orientation = .portrait
     }
