@@ -10,13 +10,13 @@ OUT="$PWD/build/two-plugins"; mkdir -p "$OUT"
 UDID=$(xcrun simctl list devices available | grep -m1 -F "${SIM:-iPad (A16)}" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
 [ -n "$UDID" ] || { echo "no simulator matches '${SIM:-iPad (A16)}'"; exit 1; }
 if [ -z "$NOBUILD" ]; then
-  xcodebuild -project MidiSpark.xcodeproj -scheme Fourfold -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$OUT/app" CODE_SIGNING_ALLOWED=NO build > "$OUT/build-app.log" 2>&1 \
+  xcodebuild -project MidiSpark.xcodeproj -scheme Fourfold -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$OUT/app" CODE_SIGNING_ALLOWED=NO ARCHS=$(uname -m) build > "$OUT/build-app.log" 2>&1 \
     || { grep "error:" "$OUT/build-app.log" | head; echo "BUILD FAILED (see $OUT/build-app.log)"; exit 1; }
   host_target() { printf '  %s:\n    type: application\n    platform: iOS\n    sources: [%s/Scripts/fourfold-harness/two-plugins]\n    info: { path: %s/%s.plist, properties: { UILaunchScreen: {} } }\n    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: com.example.%s } }\n' "$1" "$PWD" "$OUT" "$1" "$1"; }
   { printf 'name: TwoPlugins\noptions: { bundleIdPrefix: com.example, deploymentTarget: { iOS: "16.0" } }\nsettings: { base: { SWIFT_VERSION: "5.9", TARGETED_DEVICE_FAMILY: "2" } }\ntargets:\n'; host_target TwoPlugins; host_target TwoPluginsB; } > "$OUT/project.yml"
   ( cd "$OUT" && xcodegen generate > /dev/null )
   for s in TwoPlugins TwoPluginsB; do
-    xcodebuild -project "$OUT/TwoPlugins.xcodeproj" -scheme $s -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$OUT/host" CODE_SIGNING_ALLOWED=NO build > "$OUT/build-$s.log" 2>&1 \
+    xcodebuild -project "$OUT/TwoPlugins.xcodeproj" -scheme $s -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$OUT/host" CODE_SIGNING_ALLOWED=NO ARCHS=$(uname -m) build > "$OUT/build-$s.log" 2>&1 \
       || { grep "error:" "$OUT/build-$s.log" | head; echo "BUILD FAILED (see $OUT/build-$s.log)"; exit 1; }
   done
 fi

@@ -236,7 +236,8 @@ final class DrumKitTabCardTests: XCTestCase {
     func testLabelsNeverClipOrShrink() throws {
         let src = try Self.cardSource()
         XCTAssertFalse(src.contains("minimumScaleFactor"), "truncate, never shrink")
-        XCTAssertTrue(try Self.dropDownFace().contains(".truncationMode(.tail)"), "a long template name takes an ellipsis"); XCTAssertTrue(try Self.function("drumDropDown").contains("FourfoldDropDownFace("), "…in the card's drop-downs")
+        XCTAssertTrue(try Self.dropDownFace().contains(".truncationMode(keepsEnd ? .middle : .tail)") && Self.dropDownFace().contains("var keepsEnd = false"), "a long template name takes an ellipsis"); XCTAssertTrue(try Self.function("drumDropDown").contains("FourfoldDropDownFace("), "…in the card's drop-downs")
+        XCTAssertFalse(try Self.function("drumDropDown").contains("keepsEnd"), "…at its end: only the Controller's selectors keep theirs")
         XCTAssertTrue(src.contains("\"DRUM OUT\"") && src.contains("\"KIT OUT\""))
         XCTAssertFalse(src.contains("\"DRUM OUTPUT\"") || src.contains("\"KIT OUTPUT\""), "OUT LABELS (2026-12-12): the short labels")
         XCTAssertTrue(src.contains("spoken: \"Drum output\"") && src.contains("spoken: \"Kit output\""), "VoiceOver keeps the full word")
