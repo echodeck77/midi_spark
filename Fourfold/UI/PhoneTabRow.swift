@@ -24,6 +24,7 @@ struct EuclideousPhoneTabRow: View {
         let cells = frames ?? euclideousPhoneTabCells(strip: size, columns: columns, rows: rows)
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()   // the built strip's trough, in the tone it has inside a card
+                .frame(width: size.width, height: size.height)                                     // (its own size: a tab's reach can be taller than the row, and the trough grew with it)
             ForEach(0..<min(tabs.count, cells.count), id: \.self) { i in segment(tabs[i], cells[i]) }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)

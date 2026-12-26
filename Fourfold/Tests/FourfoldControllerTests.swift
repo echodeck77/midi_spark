@@ -211,7 +211,7 @@ final class FourfoldControllerTests: XCTestCase {
         XCTAssertEqual(L(size: CGSize(width: 400, height: 700), lane: 9).lane, 3)
         // the window a host is asked for, 760 \u{00D7} 480: a lane's row, its tabs in two lines, and EUCLID at its full size beside the numbers
         let side = FourfoldControllerLayout(size: CGSize(width: 760, height: 480)).lanes(.left).size, one = L(size: side, lane: 2); XCTAssertFalse(one.both); XCTAssertEqual(one.scale, 1); XCTAssertNotNil(one.rows[2]); XCTAssertEqual(one.tabs!.height, 73); XCTAssertFalse(one.tight)
-        XCTAssertGreaterThan(L(size: side, lane: 2, tab: .notes).scale, 0.85); XCTAssertGreaterThan(L(size: side, lane: 2, tab: .resets).scale, 0.8)
+        XCTAssertGreaterThan(L(size: side, lane: 2, tab: .notes).scale, 0.84); XCTAssertGreaterThan(L(size: side, lane: 2, tab: .resets).scale, 0.8)
         // a whole screen: all of it at once
         let full = L(size: FourfoldControllerLayout(size: CGSize(width: 1190, height: 726)).lanes(.left).size, lane: nil, tab: .alt); XCTAssertTrue(full.both); XCTAssertEqual(full.scale, 1); XCTAssertEqual(full.rows[3]!.height, 68); XCTAssertEqual(full.tabs!.height, 35)
     }

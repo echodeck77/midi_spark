@@ -198,14 +198,14 @@ struct EuclideousLanesAlone: Equatable {
         guard lane != nil else { return }
         var at = CGPoint(x: 0, y: L.fourH(tall: tall) + L.toTabs), t = wide, cw = w
         if !both {
-            t = L.tabParts(words, width: max(1, w - left)); cw = max(1, w - left)
+            t = L.tabParts(words, width: max(1, w - x)); cw = max(1, w - x)
             let under = tabsH(t.rows) + L.toCard, one = L.laneH(tall: size.height >= L.laneH(tall: true) + L.toTabs + under + L.cardMin.height)
             // the row goes where it would leave the card under three quarters of its size, and going helps (a low window): the numbers still say what each lane plays, and the lit one brings the rows back
             func scale(_ above: CGFloat) -> CGFloat { min(1, cw / L.cardMin.width, (size.height - above - under) / L.cardMin.height) }
             let stays = scale(one + L.toTabs) >= 0.75 || scale(one + L.toTabs) >= scale(0) - 0.001
             rows = (0..<4).map { $0 == pick && stays ? CGRect(x: x, y: L.rim, width: rowW, height: one - 2 * L.rim) : nil }
-            grounds = (0..<4).map { $0 == pick && stays ? CGRect(x: left, y: 0, width: cw, height: one) : nil }
-            at = CGPoint(x: left, y: stays ? one + L.toTabs : 0)
+            grounds = (0..<4).map { $0 == pick && stays ? CGRect(x: left, y: 0, width: max(1, w - left), height: one) : nil }
+            at = CGPoint(x: x, y: stays ? one + L.toTabs : 0)
         }
         tabs = CGRect(origin: at, size: CGSize(width: cw, height: tabsH(t.rows))); self.order = order; parts = t.parts; tight = t.tight
         let top = tabs!.maxY + L.toCard, c = CGRect(x: at.x, y: top, width: cw, height: max(1, min(L.cardMaxH, size.height - top))), least = L.least(tab)

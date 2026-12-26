@@ -2095,7 +2095,7 @@ struct EuclideousPage: View {
         switch p {
         case .ranks: return AnyView(notesRepeatPopupCard(n, page: euclideousPhonePopupPage(body: body, size: size)))
         case .chain(let t): return AnyView(notesChainPopupCard(t, page: euclideousPhonePopupPage(body: body, size: size)))
-        case .fillPool: return AnyView(fillPoolPopupCard(n, body: body))
+        case .fillPool: return AnyView(fillPoolPopupCard(n, body: CGRect(x: 0, y: -2, width: size.width, height: size.height + 2)))      // (over the outline of the fill it was opened from, which stands a little above the body)
         }
     }
     private func closeLanePopups() { notesRepeatPopup = nil; notesChainPopup = nil; drumDropDownOpen = nil; if fillPoolPopup != nil { fillPoolClose() } }
