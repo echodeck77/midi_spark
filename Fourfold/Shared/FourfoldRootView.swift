@@ -67,13 +67,15 @@ struct FourfoldRootView: View {
     @StateObject private var place = FourfoldPagePlace()
     /// FOURFOLD CONTROLLER (Paul 2026-12-25): a part of the page by itself, in another window (nil: the whole page). It is this page: the same state, edits, undo steps and gestures. `visibility` is that window's.
     let alone: EuclideousPageAlone?
-    /// …and a grid needs the place of the other window's tabs; and another lane's card is to show under the lanes.
+    /// …and a grid needs the place of the other window's tabs; and another lane's card is to show under the lanes, or another tab of it.
     let onAloneCover: (Bool) -> Void
     let onAloneLane: (Int?) -> Void
+    let onAloneTab: (EuclideousPageTab) -> Void
     /// …and how many of the fingers on it only perform (`FourfoldHolds.Held.performing`).
     let onAlonePerforming: (Int) -> Void
-    init(au: FourfoldAudioUnit?, internalTransport: Bool = false, visibility: FourfoldViewVisibility = FourfoldViewVisibility(), alone: EuclideousPageAlone? = nil, onAloneCover: @escaping (Bool) -> Void = { _ in }, onAloneLane: @escaping (Int?) -> Void = { _ in }, onAlonePerforming: @escaping (Int) -> Void = { _ in }) {
-        self.au = au; self.internalTransport = internalTransport; _visibility = ObservedObject(wrappedValue: visibility); self.alone = alone; self.onAloneCover = onAloneCover; self.onAloneLane = onAloneLane; self.onAlonePerforming = onAlonePerforming; m = FourfoldModel.of(au)
+    init(au: FourfoldAudioUnit?, internalTransport: Bool = false, visibility: FourfoldViewVisibility = FourfoldViewVisibility(), alone: EuclideousPageAlone? = nil, onAloneCover: @escaping (Bool) -> Void = { _ in }, onAloneLane: @escaping (Int?) -> Void = { _ in }, onAloneTab: @escaping (EuclideousPageTab) -> Void = { _ in }, onAlonePerforming: @escaping (Int) -> Void = { _ in }) {
+        self.au = au; self.internalTransport = internalTransport; _visibility = ObservedObject(wrappedValue: visibility); self.alone = alone; self.onAloneCover = onAloneCover; self.onAloneLane = onAloneLane; self.onAloneTab = onAloneTab; self.onAlonePerforming = onAlonePerforming
+        m = FourfoldModel.of(au)
     }
 
     // ── host / display state ──
@@ -282,24 +284,9 @@ struct FourfoldRootView: View {
                                                    publish()
                                                },
                                                velocityGrid: velocityGrid,
-                                               onSetVelocityGrid: { g, start in   // VELOCITY GRID §4.3/§1.6: one undo step per gesture (recorded at its touch-down), the document stores nil for the default
-                                                   let ng = euclideousVelocityGridResolved(g.map { UInt8(clamping: $0) })
-                                                   guard ng != velocityGrid else { return }
-                                                   if start { euclideousRecordUndo(coalesceKey: nil) }
-                                                   velocityGrid = ng
-                                                   au?.editDocument { $0.velocityLevels = euclideousVelocityGridStored(ng); $0.velocityGrid = nil }   // GATE TAB §1.2: the 1…4 key; the legacy 1…8 key is never written again
-                                                   publish()
-                                               },
                                                gateGrid: gateGrid,
-                                               onSetGateGrid: { g, start in   // GATE TAB §4.5/§1.6: one undo step per gesture, nil stored for the default
-                                                   let ng = euclideousLevelGridResolved(g.map { UInt8(clamping: $0) }, default: euclideousGateGridDefault)
-                                                   guard ng != gateGrid else { return }
-                                                   if start { euclideousRecordUndo(coalesceKey: nil) }
-                                                   gateGrid = ng
-                                                   au?.editDocument { $0.gateGrid = euclideousGateGridStored(ng) }
-                                                   publish()
-                                               },
-                                               rollLive: meters.rolls, outLive: meters.out, laneRatchLive: meters.laneRatchets, emitterLive: meters.emitters, ccLive: meters.cc,
+                                               onSetVelGate: { setVelGate($0, column: $1, level: $2, newStep: $3) },
+                                               rollLive: meters.rolls, outLive: meters.out, laneRatchLive: place.laneRatchets, emitterLive: meters.emitters, ccLive: meters.cc,
                                                lanesSeqStep: euclideousLanesSeqStep, riffsSeqStep: euclideousRiffsSeqStep,
                                                wipeEvents: euclideousWipeEvent, strikeEvents: euclideousStrikeEvent,
                                                pulseFeed: meters.pulse, pulseLevel: pulseLevel, drumLiveVel: meters.drumVel,
@@ -310,7 +297,7 @@ struct FourfoldRootView: View {
                                                // `onSwing` call site exactly).
                                                swing: swing, onSetSwing: { au?.setSwing($0); refreshTiming() },
                                                noteSource: euclideousNoteSource, sourceStatus: euclideousSourceStatus,
-                                               answerPhases: euclideousAnswerPhases, lanePools: euclideousLanePools, answerLive: meters.answer,
+                                               answerPhases: euclideousAnswerPhases, lanePools: euclideousLanePools, answerLive: place.answer,
                                                sourcePlan: euclideousSourcePlanResolvedUI,
                                                onToggleSourceCell: { kp in   // SOURCES STACK ferry (2026-10-26): flip one cell, undo like a source switch (§1.7); writes the plan, never the legacy source
                                                    euclideousRecordUndo(coalesceKey: nil)
@@ -426,7 +413,8 @@ struct FourfoldRootView: View {
                                                    au?.setEuclideousTestLive(euclideousTestLane)
                                                },
                                                onTestUp: { lane in
-                                                   if euclideousTestLane == lane { euclideousTestLane = hold { h in h.test = nil }.test; au?.setEuclideousTestLive(euclideousTestLane) }
+                                                   guard m.holds.held(place).test == lane else { return }      // (this window's own: another's may be on another lane, review 2026-12-26)
+                                                   euclideousTestLane = hold { h in h.test = nil }.test; au?.setEuclideousTestLive(euclideousTestLane)
                                                },
                                                onStackAudition: { lane, pos in   // NOTES AUDITION (2026-11-11): a held STACK cell makes its rank the lane's only lit note while held. Ephemeral live word; nil on release.
                                                    au?.setEuclideousNotesAuditionLive(hold { h in h.cell = pos.map { FourfoldHolds.Cell(lane: lane, at: $0) } }.cell.map { c in (c.lane, c.at) })
@@ -885,7 +873,7 @@ struct FourfoldRootView: View {
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
                                                pageBottomInset: bottomInset,
                                                pageViewSize: pageSize,   // PAGE HEIGHT §2.1: the one size
-                                   showsHostStopBehavior: !internalTransport, alone: alone, onAloneCover: onAloneCover, onAloneLane: onAloneLane)
+                                   showsHostStopBehavior: !internalTransport, alone: alone, onAloneCover: onAloneCover, onAloneLane: onAloneLane, onAloneTab: onAloneTab)
         )
     }
 
@@ -955,8 +943,11 @@ struct FourfoldRootView: View {
             au?.setBuildEphemeralMachines([(id: FourfoldCompose.machineID, machine: chain, transpose: 0)])
         }
         au?.setBuildStagingScene(FourfoldCompose.scene(chain: chain))
-        // FREE-RUN: KEEP PLAYING runs Fourfold on its own clock while the host is stopped — gated off after the host stopped following a play (8x8's `buildHostHalted`: resumes when the host starts again).
-        // (FOURFOLD CONTROLLER: a page whose own window has never been shown decides nothing about that, whatever a Controller shows of it: to look at an instance changes nothing in it, §3.7.)
+        tellFreeRun()
+    }
+    /// FREE-RUN: KEEP PLAYING runs Fourfold on its own clock while the host is stopped — gated off after the host stopped following a play (8x8's `buildHostHalted`: resumes when the host starts again).
+    /// (FOURFOLD CONTROLLER: a page whose own window has never been shown decides nothing about that, whatever a Controller shows of it: to look at an instance changes nothing in it, §3.7.)
+    private func tellFreeRun() {
         if m.everShown { au?.setFreeRunEnabled(!internalTransport && euclideousHostStopBehavior == .keepPlaying && !hostHalted) }   // the standalone app's transport is authoritative: STOP is silent
     }
     /// RESTART CHAINS stabilisation (see the long note in `slowPoll`): every lane whose chains are not yet pinned gets them pinned, in the page, the document and (for a locked lane) its lock state — an invisible stabilisation of what the lane
@@ -1148,6 +1139,23 @@ struct FourfoldRootView: View {
         s.sceneStep = au?.sceneStep(preset: true)   // SCENES §1.6: a preset replaces the sixteen slots and their settings
         euclideousUndo.record(s, coalesceKey: nil)
     }
+    /// VELOCITY GRID §4.3, GATE TAB §4.5, §1.6: one column of one of the two grids; one undo step per gesture (`newStep`), taken at its first change; the default is stored as nil.
+    /// Review 2026-12-26: it is set in the grid as it is NOW. The page used to hand over all eight columns as they were when the stroke began, and with them the last scene's over one that had just landed, or over what another window had painted since.
+    func setVelGate(_ half: EuclideousVelGateHalf, column: Int, level: Int, newStep: Bool) {
+        applyLandedScene()
+        if newStep { m.checkpoint.newBurst() }
+        let now = half == .gate ? gateGrid : velocityGrid, ng = euclideousVelocityGridSet(now, column: column, level: level)
+        guard ng != now else { return }
+        if m.checkpoint.take(changed: true) { euclideousRecordUndo(coalesceKey: nil) }
+        if half == .gate {
+            gateGrid = ng
+            au?.editDocument { $0.gateGrid = euclideousGateGridStored(ng) }
+        } else {
+            velocityGrid = ng
+            au?.editDocument { $0.velocityLevels = euclideousVelocityGridStored(ng); $0.velocityGrid = nil }   // GATE TAB §1.2: the 1…4 key; the legacy 1…8 key is never written again
+        }
+        publish()
+    }
     /// UNDO-2: a coalescing key that stays valid only while the edits keep arriving.
     func gestureKey(_ base: String) -> String { m.gestures.key(base, at: CACurrentMediaTime()) }
     /// Which lanes differ between two line arrays, as a bit mask (the funnel's key says which lanes an edit touched).
@@ -1284,6 +1292,7 @@ struct FourfoldRootView: View {
         if alone != nil, !visibility.onScreen { m.windows.went(place); return }
         if !m.windows.any { appActive = true }                    // the notifications that say so are heard by the views, and there was none: what the state last heard may be an hour old
         m.windows.came(place, whole: alone == nil)
+        let first = alone == nil && !m.everShown
         if alone == nil {
             m.everShown = true
             #if DEBUG
@@ -1291,7 +1300,10 @@ struct FourfoldRootView: View {
             #endif
         }
         drawAgainSoon()
-        guard !m.windows.others(than: place) else { return }      // another window shows it already: what the page holds is as it is now, and a finger may be on it there
+        guard !m.windows.others(than: place) else {               // another window shows it already: what the page holds is as it is now, and a finger may be on it there
+            if first { tellFreeRun() }                            // (…but KEEP PLAYING is for the page's own window to say, and this is it; review 2026-12-26)
+            return
+        }
         takeUp()
         refreshTiming()
         if let nd = au?.kernelDiagnostics().withPageTempo() { meters.syncBeat(nd.beat, tempo: nd.tempo, playing: nd.effectivePlaying, at: Date()) }   // the song may have moved on with the window closed: the page's first picture has the ranks and the next chord of where it stands NOW (the 4 Hz poll would take the beat up without drawing it)
@@ -1816,10 +1828,12 @@ struct FourfoldRootView: View {
     let struck = au.pollNoteRoll()   // the ring has one consumer: every view that draws the notes shares this drain
     meters.rolls.poll(records: struck, beat: meters.beat, playing: d.effectivePlaying)   // CARD BACKS §5: the rolls and jack lights, from the same 30 Hz poll
     meters.gridChanceFlash.poll(events: au.pollGridChanceEvents(), anchorBeat: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, beat: meters.beat, playing: d.effectivePlaying)   // GRID CHANCE amd 2 §1/§3: the % toggle's cell flashes, onset-stamped on the display clock like PULSE, from the same 30 Hz poll
-    // FOURFOLD CONTROLLER (review 2026-12-26): what only the whole page shows is kept moving only for it. Its views look at these by themselves, and a page that is away would be drawn again, unseen, by whatever a Controller's side keeps moving.
-    let whole = alone == nil || m.windows.whole
+    // FOURFOLD CONTROLLER (review 2026-12-26): what only the whole page shows is kept moving only for it. Its views look at these by themselves, and a page that is away would be drawn again, unseen, by whatever a Controller's side keeps moving. (What the lane tabs look at
+    // that way each view of the page has for itself, and it moves while that one is on screen: `FourfoldPagePlace`.)
+    let whole = alone == nil || m.windows.whole, places = m.windows.onScreen.compactMap { $0 as? FourfoldPagePlace }.filter { $0 !== place } + [place]
+    let lri = au.pollLaneRatchetIndexPacked(), lrs = au.pollLaneRatchetState()
+    for p in places { p.laneRatchets.update(packed: lri, state: lrs, running: d.effectivePlaying) }   // DRUM RATCH ON THE LANES §3.10
     if whole {
-    meters.laneRatchets.update(packed: au.pollLaneRatchetIndexPacked(), state: au.pollLaneRatchetState(), running: d.effectivePlaying)   // DRUM RATCH ON THE LANES §3.10
     meters.emitters.update(packed: au.pollEmitterIndexPacked(), running: d.effectivePlaying)   // RATCH tab §3.10: each output's current pattern index, from the same 30 Hz poll (cleared while the transport is not running)
     meters.cc.update(packed: au.pollEmitterCCValuePacked(), running: d.effectivePlaying)
     }
@@ -1828,7 +1842,7 @@ struct FourfoldRootView: View {
     if ss != euclideousSourceStatus { euclideousSourceStatus = ss }
     let ans = au.pollEuclideousAnswerStatus()   // ANSWER: each lane's running cycle (the CYCLE row's phase bar), same 30 Hz poll
     let lps = au.pollEuclideousLanePoolStatus()   // ANSWER: each lane's pool as it is choosing from it (the POOL tab's NOW row), same 30 Hz poll
-    if whole { meters.answer.update(status: ans, pools: lps) }   // leaf views observe this; the page body does not
+    for p in places { p.answer.update(status: ans, pools: lps) }   // leaf views observe this; the page body does not
     let lpn = lps.map { EuclideousLanePoolNotes($0) }   // the page reads only the notes of each pool (the NOTES keys), so it re-runs when a pool changes, not at the hit rate
     if lpn != euclideousLanePools { euclideousLanePools = lpn }
     pollOut(struck, shown: whole)   // after the pools, which name its notes
@@ -1883,10 +1897,12 @@ struct FourfoldRootView: View {
     func slowPoll() {
         if FourfoldUndoProbe.enabled, FourfoldUndoProbeHost.pageStopped { return }
         guard uiAppeared, let au else { return }
-        if alone == nil { visibility.checkSizes() }   // PAGE HEIGHT §2.9
+        if alone == nil {
+            visibility.checkSizes()   // PAGE HEIGHT §2.9
+            if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: n.heading, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once (in its own window, whichever looks for all; until then a Controller's side takes no touch)
+        }
         guard m.windows.looks(place) else { return }
         applyLandedScene()   // before the resync below reads a document a landing has changed
-        if alone == nil, let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: n.heading, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once (in its own window; until then a Controller's side takes no touch)
         var euclideousResynced = false
         m.documentSeen = au.documentsReplaced
         adoptOffPageLockRevs()
@@ -2005,8 +2021,12 @@ struct FourfoldRootView: View {
     }
 }
 
-/// One view of a page, for as long as SwiftUI keeps it.
-final class FourfoldPagePlace: ObservableObject {}
+/// One view of a page, for as long as SwiftUI keeps it, and what the leaf views of its lane tabs look at by themselves, never through the page's body: a view that is away must not be drawn, unseen, by what moves for another (FOURFOLD CONTROLLER, 2026-12-26).
+final class FourfoldPagePlace: ObservableObject {
+    /// ANSWER (2026-11-02): each lane's running cycle (the CYCLE row's phase bar) and the pool it is choosing from (the POOL tab's NOW row).
+    let answer = AnswerLiveModel()
+    let laneRatchets = LaneRatchetLive()                                                           // DRUM RATCH ON THE LANES §3.10: the lanes' own ratchets
+}
 
 /// The Fourfold root view's mutable state (see the note in `FourfoldRootView`). Defaults are the ones the 8x8 host's @State declarations had.
 final class FourfoldModel: ObservableObject {

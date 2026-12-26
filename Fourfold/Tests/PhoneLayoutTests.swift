@@ -4,6 +4,38 @@
 
 import XCTest
 
+/// The MELODIC lane tabs that are not whole in a body of this size, asked of the views' own layout functions. (The Controller's cards are drawn by the same views: `FourfoldControllerTests`.)
+func melodicLaneTabsNotWhole(_ b: CGSize) -> [String] {
+    let eps: CGFloat = 0.001
+    func inside(_ a: CGRect, _ b: CGRect) -> Bool { b.insetBy(dx: -eps, dy: -eps).contains(a) }
+    let area = CGRect(origin: .zero, size: b)
+    var out: [String] = []
+    let pool = euclideousInputsTabLayout(contentAreaH: b.height), row = euclideousPoolOutRowLayout(width: b.width, height: 44)
+    if !pool.fits || !pool.rowFrames(width: b.width).allSatisfy({ inside($0, area) }) || row.shrinks.contains(where: { $0.hasPrefix("boxes") }) { out.append("POOL") }
+    let e = euclideousEuclidTabLayout(W: b.width, H: b.height)
+    if !e.floors.isEmpty || !inside(e.groupTile(2, y: e.rowCY), area) { out.append("EUCLID") }
+    let r = euclideousRiffTabLayout(contentAreaH: b.height, fullWidth: b.width)
+    if r.underFloor || r.outputRowTop + r.outputRowHeight > b.height + eps { out.append("RIFF") }
+    let s = euclideousPlayAsRowsLayout(contentAreaH: b.height, fullWidth: b.width)
+    if !inside(s.emitRow, area) { out.append("STACK") }
+    let v = euclideousVelTabV2Layout(width: b.width, height: b.height)
+    if !v.allFrames.allSatisfy({ inside($0, area) }) || v.gridCells.contains(where: { $0.height < 24 }) { out.append("VELOCITY") }
+    let g = euclideousGateModeLayout(v)
+    if g.sliders.levelTrack.height < 60 || !inside(g.modeSwitch, area) { out.append("GATE") }
+    for (r, m, w) in [(false, false, false), (true, false, true), (true, false, false), (false, true, false), (true, true, false)] {
+        for open in [nil, EuclideousResetsStripSide.rhythm, .melody] as [EuclideousResetsStripSide?] where open == nil || (open == .rhythm ? r : m) {
+            let c = euclideousPhoneResets(body: b, rhythmActive: r, melodyActive: m, withRhythm: w, openStrip: open).card
+            if c.contentBottom > b.height + eps || !c.row1Fits || c.buttonTruncates { out.append("RESETS"); break }
+        }
+        if out.last == "RESETS" { break }
+    }
+    let fill = euclideousFillTabV2Layout(box: b, loop: 16)
+    if fill.rowH < EuclideousFillV2Metrics.rowMinH - eps || fill.rollH < EuclideousFillV2Metrics.rollMinH - eps || ![fill.swell, fill.roll, fill.chance, fill.brk, fill.land].allSatisfy({ inside($0, area) }) { out.append("FILL") }
+    let alt = euclideousAltCardLayout(size: b)
+    if alt.appliedCase == .cantFit || !inside(alt.stack.panel, area) || !inside(alt.stack.octBoxes, area) { out.append("ALT") }
+    return out
+}
+
 final class PhoneLayoutTests: XCTestCase {
     private typealias M = EuclideousPhoneMetrics
     private let eps: CGFloat = 0.001
@@ -12,35 +44,7 @@ final class PhoneLayoutTests: XCTestCase {
 
     // MARK: is a view whole at a size? (asked of the views' own layout functions)
 
-    /// The lane tabs that are not whole in a body of this size.
-    private func brokenTabs(_ b: CGSize) -> [String] {
-        let area = CGRect(origin: .zero, size: b)
-        var out: [String] = []
-        let pool = euclideousInputsTabLayout(contentAreaH: b.height), row = euclideousPoolOutRowLayout(width: b.width, height: 44)
-        if !pool.fits || !pool.rowFrames(width: b.width).allSatisfy({ inside($0, area) }) || row.shrinks.contains(where: { $0.hasPrefix("boxes") }) { out.append("POOL") }
-        let e = euclideousEuclidTabLayout(W: b.width, H: b.height)
-        if !e.floors.isEmpty || !inside(e.groupTile(2, y: e.rowCY), area) { out.append("EUCLID") }
-        let r = euclideousRiffTabLayout(contentAreaH: b.height, fullWidth: b.width)
-        if r.underFloor || r.outputRowTop + r.outputRowHeight > b.height + eps { out.append("RIFF") }
-        let s = euclideousPlayAsRowsLayout(contentAreaH: b.height, fullWidth: b.width)
-        if !inside(s.emitRow, area) { out.append("STACK") }
-        let v = euclideousVelTabV2Layout(width: b.width, height: b.height)
-        if !v.allFrames.allSatisfy({ inside($0, area) }) || v.gridCells.contains(where: { $0.height < 24 }) { out.append("VELOCITY") }
-        let g = euclideousGateModeLayout(v)
-        if g.sliders.levelTrack.height < 60 || !inside(g.modeSwitch, area) { out.append("GATE") }
-        for (r, m, w) in [(false, false, false), (true, false, true), (true, false, false), (false, true, false), (true, true, false)] {
-            for open in [nil, EuclideousResetsStripSide.rhythm, .melody] as [EuclideousResetsStripSide?] where open == nil || (open == .rhythm ? r : m) {
-                let c = euclideousPhoneResets(body: b, rhythmActive: r, melodyActive: m, withRhythm: w, openStrip: open).card
-                if c.contentBottom > b.height + eps || !c.row1Fits || c.buttonTruncates { out.append("RESETS"); break }
-            }
-            if out.last == "RESETS" { break }
-        }
-        let fill = euclideousFillTabV2Layout(box: b, loop: 16)
-        if fill.rowH < EuclideousFillV2Metrics.rowMinH - eps || fill.rollH < EuclideousFillV2Metrics.rollMinH - eps || ![fill.swell, fill.roll, fill.chance, fill.brk, fill.land].allSatisfy({ inside($0, area) }) { out.append("FILL") }
-        let alt = euclideousAltCardLayout(size: b)
-        if alt.appliedCase == .cantFit || !inside(alt.stack.panel, area) || !inside(alt.stack.octBoxes, area) { out.append("ALT") }
-        return out
-    }
+    private func brokenTabs(_ b: CGSize) -> [String] { melodicLaneTabsNotWhole(b) }
     /// The grids that are not whole in a view of this size, drawn as the page draws them (`euclideousPhoneGridPanel`).
     private func brokenGrids(_ v: CGSize) -> [String] {
         let area = CGRect(origin: .zero, size: v)

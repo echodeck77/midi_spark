@@ -1,10 +1,10 @@
 //  ControllerStage.swift
 //  FOURFOLD CONTROLLER (ferry 2026-12-24): the Controller's window on real Fourfolds that are playing, for pictures and for real fingers.
-//    sh Scripts/fourfold-harness/run.sh --controller WIDTHxHEIGHT [--menu left|right] [--tabs scenes|euclid|riff|stack|kit|vel,…] [--lanes 2,-] [--alone] [--light] [--stopped] [--busy]
+//    sh Scripts/fourfold-harness/run.sh --controller WIDTHxHEIGHT [--menu left|right] [--tabs scenes|lanes|riff|stack|kit|vel,…] [--lanes 2,-] [--lanetabs fill,resets] [--alone] [--light] [--stopped] [--busy]
 //  Names as AUM gives them: a melody on m1:1 and drums on m5:1, then one its host doesn't name and one that reads as the first does. `--busy`: a scene waiting, one edited, REVERT counting.
 //  `--page` (for `controller-ui.sh`): the second instance's own page under the Controller, and between them one line that says what both hold. A tap on the line closes that instance's window, as a host does, and opens it again.
 //  Beside the line, how busy the main thread was in the last second. A tap on that tells the instance's page that it is away and leaves its view where it is (a host that hides its windows in its own process does that), or that it is back.
-//  `--drum`: both are DRUM sessions.
+//  `--drum`: both are DRUM sessions. `--tall` (with `--page`): the Controller 440 tall instead of 366, room for a lane's row over its tabs and its card. `--stack-probe`: the main thread's deepest stack so far, to the console.
 //  `--time` (with `--page`, `--buffer N`): TIME (§5.2) on the second instance, by both roads; the table goes to the console.
 
 import SwiftUI
@@ -53,7 +53,7 @@ struct ControllerStage: View {
         GeometryReader { geo in
             if Self.has("--page") {
                 VStack(spacing: 0) {
-                    controller.frame(height: 366)
+                    controller.frame(height: Self.has("--tall") ? 440 : 366)
                     HStack(spacing: 0) {
                         Text(line).font(.system(size: 11, design: .monospaced)).frame(maxWidth: .infinity).frame(height: 24).background(Color.gray).contentShape(Rectangle()).onTapGesture { pageOpen.toggle() }.accessibilityIdentifier("stage.line").accessibilityLabel(line)
                         Text(busy).font(.system(size: 11, design: .monospaced)).frame(width: 90, height: 24).background(pageAway ? Color.orange : Color.gray).contentShape(Rectangle()).onTapGesture { pageAway.toggle() }.accessibilityIdentifier("stage.busy").accessibilityLabel(busy)
@@ -70,7 +70,9 @@ struct ControllerStage: View {
             if Self.has("--light") { UserDefaults.standard.set(FourfoldAppearance.light.rawValue, forKey: FourfoldAppearance.key) } else { UserDefaults.standard.set(FourfoldAppearance.dark.rawValue, forKey: FourfoldAppearance.key) }
             Self.band.bufferSize = Self.value("--buffer").flatMap { UInt32($0) } ?? 512
             for (side, tab) in zip(FourfoldControllerSide.allCases, (Self.value("--tabs") ?? "").split(separator: ",")) { state.show(FourfoldControllerTab.allCases.first { "\($0)" == tab } ?? (tab == "kit" ? .stack : tab == "vel" ? .velocity : .scenes), side) }
+            for (side, tab) in zip(FourfoldControllerSide.allCases, (Self.value("--lanetabs") ?? "").split(separator: ",")) { let drum = state.connected(side)?.drum ?? false; if let t = euclideousLaneStripOrder(drum: drum).first(where: { $0.spokenName(drum: drum).lowercased() == tab }) { state.show(laneTab: t, side) } }
             for (side, lane) in zip(FourfoldControllerSide.allCases, (Self.value("--lanes") ?? "").split(separator: ",")) { state.show(lane: Int(lane).map { $0 - 1 }, side) }
+            if FourfoldStackProbe.enabled { Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in fputs("STAGE stack \(FourfoldStackProbe.deepestKB) KB\n", stderr) } }
             if Self.has("--away") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { pageAway = true } }      // (to look at with `sample`; how busy the main thread is goes to the console)
             #if DEBUG
             if Self.has("--time") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { FourfoldTimes.shared.run(Self.units[1]) }; Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in if FourfoldTimes.shared.finished > 0 { t.invalidate(); fputs("TIMES \(FourfoldTimes.shared.lines.joined(separator: "\nTIMES "))\nTIMES DONE\n", stderr) } } }

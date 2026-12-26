@@ -123,6 +123,6 @@ final class GatePanelTests: XCTestCase {
         // the view sets one half per gesture through the locked hit (source tripwire)
         let src = try! String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/GatePanelTests.swift", with: "UI/EuclideousPage.swift"))
         XCTAssertTrue(src.contains("euclideousVelGatePanelHit(p, layout: L, lock: velGateDragHalf)"))
-        XCTAssertTrue(src.contains("onSetGateGrid(work, gestureStart)") && src.contains("onSetVelocityGrid(work, gestureStart)"))
+        XCTAssertTrue(src.contains("onSetVelGate(hit.half, hit.column, hit.level, first)"))
     }
 }

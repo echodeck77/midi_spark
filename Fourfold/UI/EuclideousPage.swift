@@ -871,9 +871,8 @@ struct EuclideousPage: View {
     var euclideousAllChain: [UInt8] = []       // RESETS V3 §1/§4: the document-level ALL reset chain (the ALL row edits it; the tile's span + the engine read it)
     var onSetAllChain: ([UInt8]) -> Void = { _ in }   // RESETS V3 §4: one undo step per ALL edit
     var velocityGrid: [Int] = euclideousVelocityGridDefault   // VELOCITY GRID ferry (2026-12-08) §1.1: the session velocity grid every velocity walk reads
-    var onSetVelocityGrid: ([Int], Bool) -> Void = { _, _ in }
     var gateGrid: [Int] = euclideousGateGridDefault   // GATE TAB §1.1: the session gate grid every gate walk reads
-    var onSetGateGrid: ([Int], Bool) -> Void = { _, _ in }   // GATE TAB §4.5/§1.6: (grid, gesture start), as `onSetVelocityGrid`   // §4.3/§1.6: (grid, gesture start) — the root records ONE undo step at a gesture's start
+    var onSetVelGate: (EuclideousVelGateHalf, Int, Int, Bool) -> Void = { _, _, _, _ in }   // VELOCITY GRID §4.3, GATE TAB §4.5, §1.6: (which grid, column, level, a new gesture) — the root records ONE undo step per gesture, at its first change
     let rollLive: NoteRollLive           // CARD BACKS §5: each part's recent notes and when each output last took one — read ONLY inside the card backs' own frame clocks
     let outLive: OutGridLive             // OUT GRID: the OUT tab's notes and what its mute taps remember — read inside its own frame clock and its taps
     var laneRatchLive = LaneRatchetLive()   // DRUM RATCH ON THE LANES §3.10: the lanes' own ratchets — observed only by the RATCH lane tab's leaf views
@@ -1131,8 +1130,9 @@ struct EuclideousPage: View {
     var alone: EuclideousPageAlone? = nil
     /// …and this grid needs the place of that window's tabs (the STACK grid's chance editor lays its band of lanes there, as over the page's own).
     var onAloneCover: (Bool) -> Void = { _ in }
-    /// …and another lane's card, or none, is to show under the strips.
+    /// …and another lane's card, or none, is to show under the strips; and another tab of it.
     var onAloneLane: (Int?) -> Void = { _ in }
+    var onAloneTab: (EuclideousPageTab) -> Void = { _ in }
 
     // FOUR RIFFS (2026-10-18 ferry): the grid shows `riffs[activeRiff]` directly — no looper, no
     // beat-dependent derivation. Every lane reads this SAME array via `activeRiff`, so editing the
@@ -1171,7 +1171,12 @@ struct EuclideousPage: View {
     // (nil = never: no flip to draw) and `cardFlipTick` is bumped when the last card has finished turning, so the frame clock can pause.
     // TAB STRIP (2026-10-29): `pageTab` is the ONE tab all four cards show (it replaces the per-card `laneTab` and `cardSide`): any front tab shows the fronts on that tab, MIX shows the backs. `flipFrom` is the tab it left, so a front
     // card keeps showing the OLD front tab through the first half of its turn to MIX. Ephemeral like the tabs before it: a fresh page always opens on RHYTHM, never on MIX.
-    @State private var pageTab: EuclideousPageTab = .opening
+    @State private var ownPageTab: EuclideousPageTab = .opening
+    /// FOURFOLD CONTROLLER (2026-12-26): the lanes by themselves show the tab that the Controller's window remembers for them.
+    private var pageTab: EuclideousPageTab {
+        get { alone?.tab ?? ownPageTab }
+        nonmutating set { if alone == nil { ownPageTab = newValue } else { onAloneTab(newValue) } }
+    }
     /// MIX ROWS (2026-11-03): the dev-build MIX STRIP choice (FIT | ALIGNED, FIT by default) — a rig setting kept in UserDefaults like the PULSE level, never saved in a session or a preset.
     @AppStorage(euclideousMixStripModeKey) private var mixStripModeRaw: String = EuclideousMixStripMode.fit.rawValue
     @AppStorage(euclideousMixToggleModeKey) private var mixToggleModeRaw: String = EuclideousMixToggleMode.filled.rawValue
@@ -1185,6 +1190,8 @@ struct EuclideousPage: View {
     /// LANE STRIP CLARITY §1.1: the page's scale-to-fit factor, for the strip's on-screen slim decision. (It was a kept copy in @State until PAGE HEIGHT §2.1.)
     private var pageFitScale: CGFloat { alone == nil ? pageSizing.fit.scale : 1 }
     private var onPhone: Bool { pageSizing.sizeClass == .phone }   // FOURFOLD MINI §3.1: PHONE is the Mini's class, never Fourfold's
+    /// One lane's card stands in a box of its own, without the lane's row over it in the same card: on the Mini's page, and in the lanes alone on a Controller.
+    private var laneBoxed: Bool { onPhone || alone != nil }
     // Scrub ferry (2026-11-16) §1.1: the three GLOBAL ribbon holds (0 = none, 1-8), ephemeral UI state → the kernel live words via `onScrubHolds`. Not saved/undone.
     @State private var riffColumnHold = 0
     @State private var riffRankHold = 0
@@ -1253,6 +1260,7 @@ struct EuclideousPage: View {
     // NOTES AUDITION (2026-11-11): the STACK cell held right now (lane / rank position, −1 = none) — drives the held cell's light and greys the lane's other lit cells. Ephemeral; mirrors the live word pushed to the engine.
     @State private var stackAuditionLane = -1
     @State private var stackAuditionPos = -1
+    @State private var stackAuditionRow: EuclideousStackRow? = nil   // …and the cell itself: the lift is that cell's, whatever a scene has made of the lane under the finger
     @State private var flipFrom: EuclideousPageTab? = nil
     @State private var cardFlipStart: Date? = nil
     @State private var cardFlipTick = 0
@@ -1929,10 +1937,6 @@ struct EuclideousPage: View {
     // that is a plain PAINT (always sets, never toggles) — the natural way to draw a melodic shape across
     // the 8 columns without each new column accidentally re-clearing whatever the finger started on.
     @State private var riffDragLastCell: (col: Int, row: Int)? = nil
-    /// VELOCITY GRID §4.3: the grid a paint gesture is building (nil between gestures) and whether it has taken its one undo step yet.
-    @State private var velGridWorking: [Int]? = nil
-    @State private var velGridUndoTaken = false
-    @State private var gateGridWorking: [Int]? = nil       // GATE TAB §4.5: the GATE half's working copy during a gesture
     @State private var velGateDragStart: CGPoint? = nil   // review: the running gesture's start (a cancelled gesture never ends — a new start resets the lock)
     @State private var velGateDragHalf: EuclideousVelGateHalf? = nil   // GATE TAB §4.5: the half a gesture started in (it sets only that one)
     // RIFF-CELL WIPES / RESET PROGRESS (Paul 2026-10-10 ferry "riff-cell wipes, reset progress on lane
@@ -2014,9 +2018,18 @@ struct EuclideousPage: View {
     var body: some View {
         switch alone?.part {
         case nil: wholePage
-        case .grid?: EuclideousStackBreak { AnyView(gridAlone) }
-        case .lanes?: EuclideousStackBreak { AnyView(lanesAlone) }
+        case .grid?, .lanes?: partAlone
         }
+    }
+
+    /// FOURFOLD CONTROLLER: a part of the page by itself. When another part, another lane or another tab of its card takes its place, what closes is what a tap on the page's own tabs closes; and a session load, an undo and a change of mode do to it what they do to the
+    /// whole page.
+    private var partAlone: some View {
+        EuclideousStackBreak { alone?.part == .lanes ? AnyView(lanesAlone) : AnyView(gridAlone) }
+            .onChange(of: alone?.shows) { _ in closeTabScopedPickers(); closeLanePopups(); closeGridChanceAll(); riffDragLastCell = nil }
+            .onChange(of: sessionDrum) { _ in closeTabScopedPickers(); closeLanePopups() }
+            .onChange(of: historyEpoch) { _ in drumHoldResetAll() }
+            .onChange(of: loadEpoch) { _ in fillEdit = [1, 1, 1, 1] }
     }
 
     /// FOURFOLD CONTROLLER (Paul 2026-12-25): the grid panel by itself, in the whole space given: the page's own views, gestures, ribbons and chance editor, laid over one another as `pageBody` lays them. Its row of tabs is the other window's.
@@ -2027,32 +2040,65 @@ struct EuclideousPage: View {
                 .overlay(alignment: .topLeading) { gridChanceOverlay(box: box) }
             EuclideousStackBreak { AnyView(chanceLiveIndicatorsAbove(box: box)) }.frame(width: box.width, height: box.height).allowsHitTesting(false)
         }
-        .onChange(of: alone?.grid) { _ in closeGridChanceAll(); riffDragLastCell = nil }             // as a tap on the page's own tab does
         .onChange(of: stackChanceOpen && stackChanceAxis == .none) { onAloneCover($0) }
         .onDisappear { onAloneCover(false) }
         .onChange(of: clock.playing) { playing in settleAfterStop(playing) }
     }
-    /// FOURFOLD CONTROLLER (2026-12-26): the lanes by themselves. Each lane's row as its card has it, PLAY RIFF | steps | PLAY STACK with all their gestures, beside the lane's number; and one lane's EUCLID card. Every frame is `EuclideousLanesAlone`'s.
+    /// FOURFOLD CONTROLLER (2026-12-26): the lanes by themselves. Each lane's row as its card has it, PLAY RIFF | steps | PLAY STACK with all their gestures, beside the lane's number; and one lane's card under the page's lane tabs. Every frame is `EuclideousLanesAlone`'s.
     private var lanesAlone: some View {
-        let L = EuclideousLanesAlone(size: pageViewSize, lane: alone?.lane)
+        let drum = sessionDrum, tab = pageTab, L = EuclideousLanesAlone(size: pageViewSize, lane: alone?.lane, tab: tab, drum: drum)
         return ZStack(alignment: .topLeading) {
             ForEach(0..<4, id: \.self) { i in
                 EuclideousStackBreak { AnyView(aloneLane(i, L)) }
             }
+            if let n = L.lane, let t = L.tabs { EuclideousStackBreak { AnyView(aloneLaneTabs(n, L)) }.offset(x: t.minX, y: t.minY) }
+            if let n = L.lane, alonePopup(n) != nil || riffSourcePickerLane != nil {                  // a tap anywhere outside a pop-up or the source picker closes it, as on the page
+                Color.clear.contentShape(Rectangle()).frame(width: pageViewSize.width, height: pageViewSize.height)
+                    .onTapGesture { closeLanePopups(); withAnimation(.easeInOut(duration: 0.12)) { riffSourcePickerLane = nil } }.accessibilityHidden(true)
+            }
             if let n = L.lane, let f = L.card {
-                EuclideousStackBreak { AnyView(phoneLaneBody(n, size: L.cardSize)) }
-                    .overlay(alignment: .top) { if n < lines.count, euclideousLaneHasNoInput(lines[n]) { noInputFlag(top: 2) } }
-                    .scaleEffect(L.scale, anchor: .topLeading).offset(x: f.minX, y: f.minY)
-                    .accessibilityElement(children: .contain).accessibilityLabel("Lane \(n + 1)")
-                    .id(n)                                                                            // another lane: its own steppers and sliders, not the last one's in mid-turn
+                ZStack(alignment: .topLeading) {
+                    EuclideousStackBreak { AnyView(phoneLaneBody(n, size: L.cardSize)) }
+                        .overlay(alignment: .top) { if n < lines.count, euclideousLaneHasNoInput(lines[n]) { noInputFlag(top: 2) } }
+                        .id(100 * n + tab.rawValue)                                                   // another lane or tab: its own steppers and sliders, not the last one's in mid-turn
+                    if let p = alonePopup(n) { EuclideousStackBreak { AnyView(alonePopupCard(p, n, size: L.cardSize)) } }
+                }
+                .frame(width: L.cardSize.width, height: L.cardSize.height, alignment: .topLeading)
+                .scaleEffect(L.scale, anchor: .topLeading).offset(x: f.minX, y: f.minY)
+                .accessibilityElement(children: .contain).accessibilityLabel("Lane \(n + 1) \(tab.spokenName(drum: drum))")
             }
         }
         .frame(width: pageViewSize.width, height: pageViewSize.height, alignment: .topLeading)
-        .onChange(of: L.lane) { _ in stepsPickerLane = nil }
         .onChange(of: lockOverlayMask) { new in lockOverlaysAre(new) }
-        .onDisappear { lockOverlaysAre(0); for i in 0..<4 { lockCometTouch(i, lane: i, down: false, all: false) } }
+        .onDisappear { lockOverlaysAre(0) }
         .onChange(of: clock.playing) { playing in settleAfterStop(playing) }
     }
+    /// The lane tabs over the card, the Mini's row in this window's frames: the selected one in the lane's colour, as there.
+    private func aloneLaneTabs(_ idx: Int, _ L: EuclideousLanesAlone) -> some View {
+        EuclideousPhoneTabRow(size: L.tabs?.size ?? .zero, frames: L.parts, fill: lane100(laneAccents[idx % laneAccents.count]), ink: Color(hex: 0x111214), tabs: L.order.map { t in
+            .init(label: t.label(drum: sessionDrum), spoken: t.spokenName(drum: sessionDrum), selected: pageTab == t, id: "lanes.tab.\(t)") { if pageTab != t { pageTab = t } }
+        })
+        .accessibilityLabel(euclideousLaneStripGroupLabel)
+    }
+    /// The pop-up a lane tab has open over lane `n`'s card, if there is anything left for it to show (the chip it was opened on can go by an undo, or in another window).
+    private enum AlonePopup { case ranks, chain(NotesChainPopupTarget), fillPool }
+    private func alonePopup(_ n: Int) -> AlonePopup? {
+        guard n < lines.count else { return nil }
+        let drum = lines[n].laneModeResolved == .drum
+        if notesRepeatPopup == n, !drum { return .ranks }                                             // (KIT GRID PLAY §2.1: never on a DRUM lane)
+        if let t = notesChainPopup, t.lane == n, t.chip < notesChainChips(lines[n], t.kind).count { return .chain(t) }
+        return fillPoolPopup == n && drum ? .fillPool : nil
+    }
+    /// …over the whole of the card's body, as on the page, and drawn at its size.
+    private func alonePopupCard(_ p: AlonePopup, _ n: Int, size: CGSize) -> AnyView {
+        let body = CGRect(origin: .zero, size: size)
+        switch p {
+        case .ranks: return AnyView(notesRepeatPopupCard(n, page: euclideousPhonePopupPage(body: body, size: size)))
+        case .chain(let t): return AnyView(notesChainPopupCard(t, page: euclideousPhonePopupPage(body: body, size: size)))
+        case .fillPool: return AnyView(fillPoolPopupCard(n, body: body))
+        }
+    }
+    private func closeLanePopups() { notesRepeatPopup = nil; notesChainPopup = nil; drumDropDownOpen = nil; if fillPoolPopup != nil { fillPoolClose() } }
     /// One lane's ground and row, in COMPACT's look, and its number over what the lane plays. Lit, it is the lane whose card shows.
     private func aloneLane(_ i: Int, _ L: EuclideousLanesAlone) -> some View {
         let lit = L.lane == i, accent = lane100(laneAccents[i % laneAccents.count]), shape = RoundedRectangle(cornerRadius: EuclideousLanesAlone.radius), n = L.numbers[i], count = euclideousPhoneCount(lane: i, lines: lines)
@@ -2068,7 +2114,10 @@ struct EuclideousPage: View {
                 }
                 .frame(width: g.width, height: g.height).offset(x: g.minX, y: g.minY)
             }
-            if let r = L.rows[i] { compactStripRow(i, innerWidth: r.width, tileH: r.height).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
+            if let r = L.rows[i] {
+                compactStripRow(i, innerWidth: r.width, tileH: r.height).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
+                    .onDisappear { lockCometTouch(i, lane: i, down: false, all: false); euclidStripDragState(i, nil); euclidStripTouchHold(i, down: false) }      // taken away under a finger (another hand has opened another lane): its pad says nothing of the lift
+            }
             VStack(spacing: n.height > 50 ? 4 : 1) {
                 Text("\(i + 1)").font(.system(size: 14, weight: .heavy, design: .monospaced))
                 Text(count.text).font(.system(size: 10, weight: .heavy, design: .monospaced)).lineLimit(1).fixedSize()
@@ -3135,7 +3184,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// too before opening their own overlay. No existing "one overlay at a time" coordination to extend —
     /// every pop-up on this page toggles fully independently today, confirmed by reading each one first.
     private func closeAllOtherOverlays(keepSeqEditor: Bool = false) {
-        if seqEditor.open, !keepSeqEditor { onSeq(.editorClose) }   // SEQ v2 §2.1: one overlay at a time
+        if seqEditor.open, !keepSeqEditor, alone == nil { onSeq(.editorClose) }   // SEQ v2 §2.1: one overlay at a time (of the page's own window)
         keyPopupOpen = false; chordsPopupOpen = false; resetPopupLane = nil; riffTabMenuLane = nil
         harmonyOpen = false; harmonyPopover = .none   // HARMONY: one overlay at a time (§4.1)
         playAsPopup = nil         // PLAY AS SEQUENCE (2026-11-08): the same
@@ -4737,7 +4786,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             return brk { AnyView(riffTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
                 .overlay(alignment: .top) {
                     if riffSourcePickerLane == idx {
-                        riffSourcePicker(idx, width: fullWidth, height: onPhone ? euclideousPhoneRiffPickerH(body: CGSize(width: fullWidth, height: contentAreaH)) : min(contentAreaH, 130))
+                        riffSourcePicker(idx, width: fullWidth, height: laneBoxed ? euclideousPhoneRiffPickerH(body: CGSize(width: fullWidth, height: contentAreaH)) : min(contentAreaH, 130))
                             .transition(.opacity)
                     }
                 }) }
@@ -5111,7 +5160,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // AMEND 1 §3: which of this lane's count chips (if any) has its value strip open, and which section it is under.
         let openForLane: (rhythm: Bool, slot: Int)? = { if case let .lane(l, r, s) = resetsStripOpen, l == idx { return (r, s) }; return nil }()
         let openSide: EuclideousResetsStripSide? = openForLane.map { $0.rhythm ? .rhythm : .melody }
-        let phone = onPhone   // FOURFOLD MINI: the rows 4 apart, so that both parts fit the phone's box (`euclideousPhoneResets`)
+        let phone = laneBoxed   // FOURFOLD MINI: the rows 4 apart, so that both parts fit the phone's box (`euclideousPhoneResets`)
         let V = phone ? euclideousPhoneResets(body: CGSize(width: fullWidth, height: contentAreaH), rhythmActive: settings.rhythmActive, melodyActive: settings.melodyActive, withRhythm: settings.withRhythm, openStrip: openSide).card
             : euclideousResetsCardLayoutV3(size: CGSize(width: fullWidth, height: contentAreaH), rhythmActive: settings.rhythmActive, melodyActive: settings.melodyActive, withRhythm: settings.withRhythm, openStrip: openSide)
         let running = euclideousLaneIsRunning(transportPlaying: clock.playing, line: line)
@@ -6818,7 +6867,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             GeometryReader { geo in
                 let lay = euclideousRiffPickerRows(size: geo.size)
                 ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: onPhone ? 0 : 10).fill(Color(hex: FourfoldStyle.card))   // §6.1: the card's own colour so nothing shows through (FOURFOLD MINI: nor at its corners)
+                    RoundedRectangle(cornerRadius: laneBoxed ? 0 : 10).fill(Color(hex: FourfoldStyle.card))   // §6.1: the card's own colour so nothing shows through (FOURFOLD MINI: nor at its corners)
                     ForEach(0..<4, id: \.self) { lane in
                         riffSourcePickerRow(idx: idx, lane: lane, rect: lay.rows[lane],
                                             isCurrent: (current ?? idx) == lane,
@@ -13290,13 +13339,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 // adding the grid origin counted the `.offset` twice — `.offset` moves the hit area but not the local origin — so a touch landed ~60 pt right / 34 pt down.
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.velGatePanelSpace)).onChanged { g in
                     // review 2026-12-09: a gesture the system cancelled never fires `onEnded` — a new start location is a new gesture, so its half lock and undo flag start fresh
-                    if velGateDragStart != g.startLocation { velGateDragStart = g.startLocation; velGateDragHalf = nil; velGridUndoTaken = false; velGridWorking = nil; gateGridWorking = nil }
+                    if velGateDragStart != g.startLocation { velGateDragStart = g.startLocation; velGateDragHalf = nil }
                     let p = g.location
                     guard let hit = euclideousVelGatePanelHit(p, layout: L, lock: velGateDragHalf) else { return }
-                    if velGateDragHalf == nil { velGateDragHalf = hit.half }
+                    let first = velGateDragHalf == nil; if first { velGateDragHalf = hit.half }
                     // the gesture's undo step is taken by its FIRST real change (a touch on a cell already at that level changes nothing and records nothing)
-                    if setVelGateLevel(hit.half, column: hit.column, level: hit.level, gestureStart: !velGridUndoTaken) { velGridUndoTaken = true }
-                }.onEnded { _ in velGridWorking = nil; gateGridWorking = nil; velGridUndoTaken = false; velGateDragHalf = nil; velGateDragStart = nil })
+                    onSetVelGate(hit.half, hit.column, hit.level, first)
+                }.onEnded { _ in velGateDragHalf = nil; velGateDragStart = nil })
                 .accessibilityHidden(true)
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
@@ -13304,23 +13353,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card))))
     }
     static let velGatePanelSpace = "velGatePanel"
-    /// §4.5 a level write to one half's grid (a gesture's working copy so a drag that crosses back doesn't re-record).
-    /// Returns true when it changed the grid (and so called the setter).
-    @discardableResult
-    private func setVelGateLevel(_ h: EuclideousVelGateHalf, column c: Int, level v: Int, gestureStart: Bool) -> Bool {
-        if h == .gate {
-            var work = gateGridWorking ?? gateGrid
-            guard work[c] != v else { if gateGridWorking == nil { gateGridWorking = work }; return false }
-            work = euclideousVelocityGridSet(work, column: c, level: v); gateGridWorking = work
-            onSetGateGrid(work, gestureStart)
-        } else {
-            var work = velGridWorking ?? velocityGrid
-            guard work[c] != v else { if velGridWorking == nil { velGridWorking = work }; return false }
-            work = euclideousVelocityGridSet(work, column: c, level: v); velGridWorking = work
-            onSetVelocityGrid(work, gestureStart)
-        }
-        return true
-    }
     /// §4.2/§4.3 one half: the label box, the 8 × 4 cells (GATE cells with their length lines), §6.2's eight adjustable columns.
     private func velGateHalf(_ h: EuclideousVelGateHalf, layout L: EuclideousVelGatePanelLayout) -> AnyView {
         typealias M = EuclideousVelGatePanelMetrics
@@ -13358,8 +13390,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         .accessibilityAdjustableAction { dir in
                             let v = grid[c] + (dir == .increment ? 1 : (dir == .decrement ? -1 : 0))
                             guard v != grid[c], (1...euclideousGridLevels).contains(v) else { return }
-                            if isGate { onSetGateGrid(euclideousVelocityGridSet(grid, column: c, level: v), true) }
-                            else { onSetVelocityGrid(euclideousVelocityGridSet(grid, column: c, level: v), true) }
+                            onSetVelGate(h, c, v, true)
                         }
                         .allowsHitTesting(false)
                 }
@@ -13940,12 +13971,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: cellOpacity)
                 .contentShape(Rectangle())
                 .modifier(laneTapMod(lane, tapMaxSeconds: EuclideousRingPress.holdSeconds,
-                                     onHold: position.map { pos in { (down: Bool) in   // Touch-down: audition this rank alone — light it, grey the lane's others, and tell the engine, immediately (no hold-threshold wait). Release restores; a quick tap also toggles (decided on release by elapsed time).
+                                     onHold: { (down: Bool) in   // Touch-down: audition this rank alone — light it, grey the lane's others, and tell the engine, immediately (no hold-threshold wait). Release restores; a quick tap also toggles (decided on release by elapsed time).
                                          // KIT grid (Paul 2026-12-08): a drum column does NOT preview its note on touch any more (was DRUM POOL §4.2's one-shot) — hearing a drum is the POOL tab's hold.
-                                         if drumRank != nil { }
-                                         else if down { stackAuditionLane = lane; stackAuditionPos = pos; onStackAudition(lane, pos) }
-                                         else if stackAuditionLane == lane && stackAuditionPos == pos { stackAuditionLane = -1; stackAuditionPos = -1; onStackAudition(lane, nil) }
-                                     } }) { if let dr = drumRank { drumRankToggle(lane, dr - 1) } else if position != nil { edit(lane) { _ = euclideousStackCellToggle(&$0, row: row, poolCount: poolCount) } } })   // §4.2 drum: light/unlight the pool rank
+                                         // Review 2026-12-26: a cell held while its lane turned DRUM, or its pool lost the cell's place, was never let go: its lift asked what it is now.
+                                         if down { if drumRank == nil, let pos = position { stackAuditionLane = lane; stackAuditionPos = pos; stackAuditionRow = row; onStackAudition(lane, pos) } }
+                                         else if stackAuditionLane == lane && stackAuditionRow == row { stackAuditionLane = -1; stackAuditionPos = -1; stackAuditionRow = nil; onStackAudition(lane, nil) }
+                                     }) { if let dr = drumRank { drumRankToggle(lane, dr - 1) } else if position != nil { edit(lane) { _ = euclideousStackCellToggle(&$0, row: row, poolCount: poolCount) } } })   // §4.2 drum: light/unlight the pool rank
                 .modifier(lockOutlineMod(lane, .noteKey(position ?? 0), accent))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Lane \(lane + 1), \(row.spoken), \(spoken)")
@@ -15259,9 +15290,9 @@ private extension EuclideousPage {
         .offset(x: L.gridView.minX - L.box.minX + P.offset.x, y: L.gridView.minY - L.box.minY + P.offset.y)
     }
 
-    /// §6.6: the lane's card body for the shared tab. RESETS has the ALL row along its bottom edge where there is room (`euclideousPhoneResets`).
+    /// §6.6: the lane's card body for the shared tab. RESETS has the ALL row along its bottom edge where there is room (`euclideousPhoneResets`). On a Controller it is the lanes' card (`lanesAlone`).
     func phoneLaneBody(_ idx: Int, size: CGSize) -> some View {
-        let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all), tab = alone == nil ? frontLaneTab : .rhythm   // (FOURFOLD CONTROLLER: the lanes alone show EUCLID)
+        let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all), tab = frontLaneTab
         let dim = soloSilenced(idx) || (laneTabPart(tab).map { partOnlySilenced(idx, part: $0) } ?? false)
         let all: CGRect? = {
             guard pageTab == .resets else { return nil }
@@ -15274,7 +15305,7 @@ private extension EuclideousPage {
                 .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: dim)
             if let all {
                 EuclideousStackBreak { AnyView(EuclideousAllRowView(chain: euclideousAllChain, rect: all, barBeats: clock.beatsPerBar,
-                                                                    beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) - fourfoldSceneStartBar(clock.sceneStart, barBeats: clock.beatsPerBar) * clock.beatsPerBar }, running: clock.playing, reduceMotion: reduceMotion,
+                                                                    beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) - fourfoldSceneStartBar(clock.sceneStart, barBeats: clock.beatsPerBar) * clock.beatsPerBar }, running: clock.playing && viewAppeared, reduceMotion: reduceMotion,
                                                                     onSet: { onSetAllChain($0) },
                                                                     openSlot: resetsAllOpenSlot, onOpenToggle: { toggleResetsAllStrip(slot: $0) }, onCloseStrip: { resetsStripOpen = nil }, phone: true)) }
             }

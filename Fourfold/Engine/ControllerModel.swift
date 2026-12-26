@@ -72,18 +72,39 @@ struct FourfoldControllerChoice: Equatable {
 
 // MARK: - a side's tabs (Paul 2026-12-25)
 
-/// What a side shows of its instance: its scenes, its lanes (EUCLID, 2026-12-26), or one of the grids of its page's panel. They stand in the page's own order, POOL · EUCLID · RIFF · STACK above its lanes and VEL/GATE last over its grid. STACK is KIT in a DRUM
-/// session, as on the page, and a DRUM session has no RIFF: a side left on RIFF shows KIT there, and RIFF again once the session is MELODIC. Like the page's own tabs it is never saved: a Controller opens on SCENES.
+/// What a side shows of its instance: its scenes, its lanes with the page's own lane tabs over one lane's card (2026-12-26), or one of the grids of its page's panel, VEL/GATE last as there. STACK is KIT in a DRUM session, as on the page, and a DRUM session has
+/// no RIFF: a side left on RIFF shows KIT there, and RIFF again once the session is MELODIC. Like the page's own tabs it is never saved: a Controller opens on SCENES.
 enum FourfoldControllerTab: Int, CaseIterable, Equatable {
-    case scenes = 0, euclid, riff, stack, velocity
+    case scenes = 0, lanes, riff, stack, velocity
     static func tabs(drum: Bool) -> [FourfoldControllerTab] { allCases.filter { !(drum && $0 == .riff) } }
     func resolved(drum: Bool) -> FourfoldControllerTab { drum && self == .riff ? .stack : self }
     /// The part of the page it is; nil: the scenes, which are drawn from the instance itself.
-    var part: EuclideousPagePart? { switch self { case .scenes: return nil; case .euclid: return .lanes; case .riff: return .grid(.riff); case .stack: return .grid(.stack); case .velocity: return .grid(.velocity) } }
-    func label(drum: Bool) -> String { switch part { case nil: return "SCENES"; case .lanes?: return EuclideousPageTab.rhythm.label; case .grid(let g)?: return g.label(drum: drum) } }
-    func spoken(drum: Bool) -> String { switch part { case nil: return "Scenes"; case .lanes?: return EuclideousPageTab.rhythm.spokenName; case .grid(let g)?: return g.spoken(drum: drum) } }
+    var part: EuclideousPagePart? { switch self { case .scenes: return nil; case .lanes: return .lanes; case .riff: return .grid(.riff); case .stack: return .grid(.stack); case .velocity: return .grid(.velocity) } }
+    func label(drum: Bool) -> String { switch part { case nil: return "SCENES"; case .lanes?: return "LANES"; case .grid(let g)?: return g.label(drum: drum) } }
+    func spoken(drum: Bool) -> String { switch part { case nil: return "Scenes"; case .lanes?: return "Lanes"; case .grid(let g)?: return g.spoken(drum: drum) } }
     /// Where the row is too narrow for all its words.
     func short(drum: Bool) -> String { self == .velocity ? "VEL" : label(drum: drum) }
+}
+
+extension EuclideousPageTab {
+    /// The lane tab a side has chosen, as it is remembered: a DRUM session's VELOCITY has the page's code name `.riff`.
+    func chosen(drum: Bool) -> EuclideousPageTab { drum && self == .riff ? .velocity : self }
+    /// …and what it shows of that in a session of either mode: RIFF is KIT in DRUM, as the side's own tab is, and a tab the other mode hasn't got (ALT, RATCH) is EUCLID, which a Controller opens on.
+    func onALane(drum: Bool) -> EuclideousPageTab {
+        let t: EuclideousPageTab = !drum ? self : self == .riff ? .notes : self == .velocity ? .riff : self
+        return euclideousLaneStripOrder(drum: drum).contains(t) ? t : .rhythm
+    }
+}
+
+/// The widths of parts that need `need`, side by side in `room`: equal where each has what it needs, else as wide as each needs, what is left over shared out so that every word has the same air, and none under `floor`. nil: too little room.
+func fourfoldSharedOut(_ need: [CGFloat], room: CGFloat, floor: CGFloat = FourfoldControllerLayout.floor) -> [CGFloat]? {
+    let n = CGFloat(need.count), least = need.map { max(floor, $0) }
+    if n == 0 || need.allSatisfy({ $0 <= room / n }) && room / n >= floor { return need.map { _ in room / n } }
+    guard room >= least.reduce(0, +) else { return nil }
+    var air: CGFloat = 0
+    for _ in 0..<12 { let now = need.map { max(floor, $0 + air) }.reduce(0, +); air += (room - now) / n }
+    let w = need.map { max(floor, $0 + air) }, off = (room - w.reduce(0, +)) / n
+    return w.allSatisfy { $0 + off >= floor - 0.5 } ? w.map { $0 + off } : nil
 }
 
 /// A row of tabs `width` wide, in the look of the page's own rows (2 of rim, 2 between two): equal parts where every word has room in one, else as wide as their words ask, none under 44. Where even that is too much VEL/GATE is VEL, and then the letters stand closer. In a
@@ -96,20 +117,12 @@ struct FourfoldControllerTabRow: Equatable {
     static func textW(_ s: String, _ tracking: CGFloat = 1.1) -> CGFloat { FourfoldScenesLayout.textW(s, FourfoldScenesLayout.settingText) + CGFloat(s.count) * tracking }
     init(width: CGFloat, drum: Bool) {
         typealias R = FourfoldControllerTabRow
-        let floor = FourfoldControllerLayout.floor, t = FourfoldControllerTab.tabs(drum: drum), n = CGFloat(t.count), room = max(n, width - 2 * R.rim - (n - 1) * R.gap), equal = Array(repeating: room / n, count: t.count)
+        let t = FourfoldControllerTab.tabs(drum: drum), n = CGFloat(t.count), room = max(n, width - 2 * R.rim - (n - 1) * R.gap), equal = Array(repeating: room / n, count: t.count)
         tabs = t; words = t.map { $0.label(drum: drum) }; widths = equal; tight = false
         let short = t.map { $0.short(drum: drum) }
         for (w, k, beside) in [(words, 1.1, 4), (short, 1.1, 4), (short, 0, 3)] as [([String], CGFloat, CGFloat)] {
-            let need = w.map { R.textW($0, k) + beside }
             words = w; tracking = k
-            if need.allSatisfy({ $0 <= room / n }), room / n >= floor { widths = equal; return }
-            // what is left over is shared out so that every word has the same air, but none is under 44
-            var least = need.map { max(floor, $0) }; let spare = room - least.reduce(0, +)
-            guard spare >= 0 else { continue }
-            var air: CGFloat = 0
-            for _ in 0..<12 { let now = need.map { max(floor, $0 + air) }.reduce(0, +); air += (room - now) / n }
-            least = need.map { max(floor, $0 + air) }; let off = (room - least.reduce(0, +)) / n
-            widths = least.map { $0 + off }; if widths.allSatisfy({ $0 >= floor - 0.5 }) { return }
+            if let s = fourfoldSharedOut(w.map { R.textW($0, k) + beside }, room: room) { widths = s; return }
         }
         widths = equal; tight = true
     }
@@ -117,8 +130,9 @@ struct FourfoldControllerTabRow: Equatable {
 
 // MARK: - the lanes by themselves (2026-12-26)
 
-/// The EUCLID tab of a side: the four lanes' numbers down its leading edge, each lane's row beside its number, PLAY RIFF | steps | PLAY STACK as its card has it, and one lane's EUCLID card. With room for all of it the card stands under the four, and a lane is always
-/// chosen. Where there isn't, the rows have the space to themselves until a number is tapped; then that lane's row and card stand beside the numbers, which stay where they are, so that one tap goes to another lane, and the lit one brings the four rows back.
+/// The LANES tab of a side: the four lanes' numbers down its leading edge, each lane's row beside its number, PLAY RIFF | steps | PLAY STACK as its card has it, and one lane's card under the page's own lane tabs, POOL to ALT. With room for all of it the tabs and the
+/// card stand under the four, and a lane is always chosen. Where there isn't, the rows have the space to themselves until a number is tapped; then that lane's row, the tabs and its card stand beside the numbers, which stay where they are, so that one tap goes to
+/// another lane, and the lit one brings the four rows back. None of these frames depends on the tab that shows: a tap on another one moves nothing but the card's inside.
 struct EuclideousLanesAlone: Equatable {
     /// The lane whose card shows; nil: none.
     var lane: Int?
@@ -126,40 +140,76 @@ struct EuclideousLanesAlone: Equatable {
     var both: Bool
     /// By lane: its number (over what it plays, "7/16"); its row, if it shows; and the ground they stand on.
     var numbers: [CGRect], rows: [CGRect?], grounds: [CGRect?]
+    /// The card's tabs, in the page's own order, and where each stands and is touched (in `tabs`' own points); `tight`: a name wider than its part.
+    var tabs: CGRect?, order: [EuclideousPageTab] = [], parts: [EuclideousPhoneTabCell] = [], tight = false
     var card: CGRect?
-    /// The card is laid out at this size and drawn into `card`: in the narrowest and the lowest windows smaller, with nothing in it cut off or on top of something else.
+    /// The card is laid out at this size and drawn into `card`: where that is less than the tab asks for smaller, with nothing in it cut off or on top of something else.
     var cardSize: CGSize = .zero, scale: CGFloat = 1
 
     // a row is a card's own (44) or, with room, as tall as the Mini's (68), which draws its steps larger. The number is as wide as a PLAY tile, and both are as tall as the row
-    static let rowH: CGFloat = 44, tallRowH: CGFloat = 68, rim: CGFloat = 3, gap: CGFloat = 3, columnGap: CGFloat = 4, toCard: CGFloat = 8, numberW: CGFloat = 44, radius: CGFloat = 10
-    /// The least the EUCLID card asks for: OFFSET and TILT 44 tall each, over FROM, over two rows of tiles; and nine tiles in a row that hold their words.
-    static let cardMinH: CGFloat = 216, cardMinW: CGFloat = 290
-    /// More than this it doesn't get: its two steppers would only grow taller and taller.
+    static let rowH: CGFloat = 44, tallRowH: CGFloat = 68, rim: CGFloat = 3, gap: CGFloat = 3, columnGap: CGFloat = 4, numberW: CGFloat = 44, radius: CGFloat = 10
+    /// The tabs: a row of them is 35 tall, two are 3 apart. To a finger they reach over what is free above and below them: two rows are 44 and 43 to it. (Three, in the narrowest windows: the middle one 38.)
+    static let tabH: CGFloat = 35, tabGap: CGFloat = 3, toTabs: CGFloat = 6, toCard: CGFloat = 5
+    /// The least every tab's card is whole in (`PhoneLayoutTests` and `testEveryLanesCardIsWholeInTheLeastItAsksFor` ask the cards' own frames): STACK's seven rows; RIFF's STRIDE.
+    static let cardMin = CGSize(width: 348, height: 226)
+    /// More than this it doesn't get: its controls would only grow taller and taller.
     static let cardMaxH: CGFloat = 320
+    /// What a tab asks for: EUCLID holds its words in less (OFFSET and TILT 44 tall each, over FROM, over two rows of nine tiles); RESETS wants the ALL row under both of its parts.
+    static func least(_ t: EuclideousPageTab) -> CGSize { t == .rhythm ? CGSize(width: 290, height: 216) : t == .resets ? CGSize(width: cardMin.width, height: 268) : cardMin }
     static func laneH(tall: Bool) -> CGFloat { (tall ? tallRowH : rowH) + 2 * rim }
     static func fourH(tall: Bool) -> CGFloat { 4 * laneH(tall: tall) + 3 * gap }
 
-    init(size: CGSize, lane chosen: Int?) {
+    /// The tabs in `width`: in as few rows as hold every name with 44 to each, the rows as equal in number as they can be.
+    static func tabParts(_ words: [String], width: CGFloat) -> (rows: Int, parts: [EuclideousPhoneTabCell], tight: Bool) {
         typealias L = EuclideousLanesAlone
-        let pick = chosen.map { max(0, min(3, $0)) }, w = size.width, x = L.rim + L.numberW + L.columnGap, rowW = max(1, w - L.rim - x)
-        both = size.height >= L.fourH(tall: false) + L.toCard + L.cardMinH
+        typealias S = EuclideousLaneStripMetrics
+        func rows(_ n: Int, _ widths: ([String], CGFloat) -> [CGFloat]?) -> [[CGFloat]]? {
+            let per = (words.count + n - 1) / n, split = stride(from: 0, to: words.count, by: per).map { Array(words[$0..<min(words.count, $0 + per)]) }
+            let w = split.compactMap { widths($0, width - 2 * S.containerInset - CGFloat($0.count - 1) * S.segmentGap) }; return w.count == split.count ? w : nil
+        }
+        let fits = (1...3).lazy.compactMap { n in rows(n) { fourfoldSharedOut($0.map { S.labelWidth($0.count) + 4 }, room: $1) } }.first
+        let all = fits ?? rows(3) { w, room in w.map { _ in max(1, room / CGFloat(w.count)) } }!, last = all.count - 1
+        return (all.count, all.enumerated().flatMap { r, widths -> [EuclideousPhoneTabCell] in
+            let top = CGFloat(r) * (L.tabH + L.tabGap), y0 = top + (r == 0 ? S.containerInset : 0), y1 = top + L.tabH - (r == last ? S.containerInset : 0)
+            let v0 = r == 0 ? -(L.toTabs + L.rim) : top - L.tabGap, v1 = top + L.tabH + (r == last ? L.toCard : 0)      // (the space between two rows is the lower one's, which has less under it)
+            var x = S.containerInset
+            return widths.indices.map { i in
+                defer { x += widths[i] + S.segmentGap }
+                let h0 = i == 0 ? 0 : x - S.segmentGap / 2, h1 = i == widths.count - 1 ? width : x + widths[i] + S.segmentGap / 2
+                return EuclideousPhoneTabCell(fill: CGRect(x: x, y: y0, width: widths[i], height: y1 - y0), hit: CGRect(x: h0, y: v0, width: h1 - h0, height: v1 - v0))
+            }
+        }, fits == nil)
+    }
+
+    init(size: CGSize, lane chosen: Int?, tab: EuclideousPageTab = .rhythm, drum: Bool = false) {
+        typealias L = EuclideousLanesAlone
+        let pick = chosen.map { max(0, min(3, $0)) }, w = size.width, x = L.rim + L.numberW + L.columnGap, left = x - L.rim, rowW = max(1, w - L.rim - x)
+        let order = euclideousLaneStripOrder(drum: drum), words = order.map { $0.label(drum: drum) }
+        func tabsH(_ rows: Int) -> CGFloat { CGFloat(rows) * L.tabH + CGFloat(rows - 1) * L.tabGap }
+        let wide = L.tabParts(words, width: w), foot = L.toTabs + tabsH(wide.rows) + L.toCard + L.cardMin.height
+        both = size.height >= L.fourH(tall: false) + foot
         // (in a side lower than four rows of 44 they share what there is: flagged, and out of the window none of them goes)
-        let tall = size.height >= L.fourH(tall: true) + (both ? L.toCard + L.cardMinH : 0), h = min(L.laneH(tall: tall), max(L.rim * 2 + 12, (size.height - 3 * L.gap) / 4))
+        let tall = size.height >= L.fourH(tall: true) + (both ? foot : 0), h = min(L.laneH(tall: tall), max(L.rim * 2 + 12, (size.height - 3 * L.gap) / 4))
         func y(_ i: Int) -> CGFloat { CGFloat(i) * (h + L.gap) }
-        func card(_ x: CGFloat, under y: CGFloat) -> CGRect { CGRect(x: x, y: y + L.toCard, width: max(1, w - x), height: max(1, min(L.cardMaxH, size.height - y - L.toCard))) }
         numbers = (0..<4).map { CGRect(x: L.rim, y: y($0) + L.rim, width: L.numberW, height: h - 2 * L.rim) }
         lane = both ? pick ?? 0 : pick
-        if both || pick == nil {
-            rows = (0..<4).map { CGRect(x: x, y: y($0) + L.rim, width: rowW, height: h - 2 * L.rim) }
-            grounds = (0..<4).map { CGRect(x: 0, y: y($0), width: w, height: h) }
-            self.card = both ? card(0, under: L.fourH(tall: tall)) : nil
-        } else {
-            let one = L.laneH(tall: size.height >= L.laneH(tall: true) + L.toCard + L.cardMinH), left = x - L.rim
-            rows = (0..<4).map { $0 == pick ? CGRect(x: x, y: L.rim, width: rowW, height: one - 2 * L.rim) : nil }
-            grounds = (0..<4).map { $0 == pick ? CGRect(x: left, y: 0, width: max(1, w - left), height: one) : nil }
-            self.card = card(x, under: one)
+        rows = (0..<4).map { CGRect(x: x, y: y($0) + L.rim, width: rowW, height: h - 2 * L.rim) }
+        grounds = (0..<4).map { CGRect(x: 0, y: y($0), width: w, height: h) }
+        guard lane != nil else { return }
+        var at = CGPoint(x: 0, y: L.fourH(tall: tall) + L.toTabs), t = wide, cw = w
+        if !both {
+            t = L.tabParts(words, width: max(1, w - left)); cw = max(1, w - left)
+            let under = tabsH(t.rows) + L.toCard, one = L.laneH(tall: size.height >= L.laneH(tall: true) + L.toTabs + under + L.cardMin.height)
+            // the row goes where it would leave the card under three quarters of its size, and going helps (a low window): the numbers still say what each lane plays, and the lit one brings the rows back
+            func scale(_ above: CGFloat) -> CGFloat { min(1, cw / L.cardMin.width, (size.height - above - under) / L.cardMin.height) }
+            let stays = scale(one + L.toTabs) >= 0.75 || scale(one + L.toTabs) >= scale(0) - 0.001
+            rows = (0..<4).map { $0 == pick && stays ? CGRect(x: x, y: L.rim, width: rowW, height: one - 2 * L.rim) : nil }
+            grounds = (0..<4).map { $0 == pick && stays ? CGRect(x: left, y: 0, width: cw, height: one) : nil }
+            at = CGPoint(x: left, y: stays ? one + L.toTabs : 0)
         }
-        if let c = self.card { scale = min(1, c.width / L.cardMinW, c.height / L.cardMinH); cardSize = CGSize(width: c.width / scale, height: c.height / scale) }
+        tabs = CGRect(origin: at, size: CGSize(width: cw, height: tabsH(t.rows))); self.order = order; parts = t.parts; tight = t.tight
+        let top = tabs!.maxY + L.toCard, c = CGRect(x: at.x, y: top, width: cw, height: max(1, min(L.cardMaxH, size.height - top))), least = L.least(tab)
+        card = c; scale = min(1, c.width / least.width, c.height / least.height); cardSize = CGSize(width: c.width / scale, height: c.height / scale)
     }
     /// What a tap on a lane's number leaves chosen.
     func tapped(_ n: Int) -> Int? { n == lane ? (both ? n : nil) : n }
@@ -173,7 +223,7 @@ struct FourfoldPageWindows {
     private struct Entry { weak var window: AnyObject?; var whole = true }
     private var entries: [Entry] = []
     private var known: [Entry] = []                                                                // every window that has ever said where it is
-    private var onScreen: [AnyObject] { entries.compactMap { $0.window } }
+    var onScreen: [AnyObject] { entries.compactMap { $0.window } }
     var any: Bool { !onScreen.isEmpty }
     /// Is the page itself on screen, and not only parts of it?
     var whole: Bool { entries.contains { $0.whole && $0.window != nil } }
@@ -281,12 +331,13 @@ struct FourfoldControllerLayout: Equatable {
         let c = cards[s.rawValue], pad = FourfoldScenesLayout.panelPad, top = tabs(s).maxY + Self.tabsGap
         return CGRect(x: c.minX + pad, y: top, width: max(1, c.width - 2 * pad), height: max(1, c.maxY - pad - top))
     }
-    /// What is under its size all the same (§4.12: reported, never shrunk): a slot or a setting under 44, a word wider than its part, a thumbnail that reaches its slot's number, a tab under 44; EUCLID: a lane's row under 44, or its card smaller than it asks for.
+    /// What is under its size all the same (§4.12: reported, never shrunk): a slot or a setting under 44, a word wider than its part, a thumbnail that reaches its slot's number, a tab under 44; LANES: a lane's number under 44, a chosen lane's row left out, a
+    /// tab's name wider than its part, or a card under four fifths of what it asks for.
     enum Flag: String { case slot, setting, word, thumb, tab, lanes }
     var flags: [Flag] {
-        let f = scenes.floors, space = lanes(.left).size, one = EuclideousLanesAlone(size: space, lane: 0)
+        let f = scenes.floors, one = EuclideousLanesAlone(size: lanes(.left).size, lane: 0, tab: .notes)
         return (slot < Self.floor ? [.slot] : []) + (setting < Self.floor ? [.setting] : []) + (f.contains(.settingsText) ? [.word] : []) + (f.contains(.thumbOverNumber) ? [.thumb] : [])
-            + (FourfoldControllerTabRow(width: tabs(.left).width, drum: false).tight ? [.tab] : []) + (one.scale < 1 || one.numbers[0].height < Self.floor ? [.lanes] : [])
+            + (FourfoldControllerTabRow(width: tabs(.left).width, drum: false).tight ? [.tab] : []) + (one.scale < 0.8 || one.rows[0] == nil || one.tight || one.numbers[0].height < Self.floor ? [.lanes] : [])
     }
 
     init(size: CGSize) {

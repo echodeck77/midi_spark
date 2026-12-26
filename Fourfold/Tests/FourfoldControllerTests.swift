@@ -111,18 +111,41 @@ final class FourfoldControllerTests: XCTestCase {
     // MARK: a side's tabs (Paul 2026-12-25)
 
     func testASidesTabs() {
-        XCTAssertEqual(FourfoldControllerTab.tabs(drum: false).map { $0.label(drum: false) }, ["SCENES", "EUCLID", "RIFF", "STACK", "VEL/GATE"]); XCTAssertEqual(FourfoldControllerTab.tabs(drum: true).map { $0.label(drum: true) }, ["SCENES", "EUCLID", "KIT", "VEL/GATE"])
-        XCTAssertEqual(FourfoldControllerTab.tabs(drum: true).map { $0.spoken(drum: true) }, ["Scenes", "Euclid", "Kit", "Velocity and gate"])
+        XCTAssertEqual(FourfoldControllerTab.tabs(drum: false).map { $0.label(drum: false) }, ["SCENES", "LANES", "RIFF", "STACK", "VEL/GATE"]); XCTAssertEqual(FourfoldControllerTab.tabs(drum: true).map { $0.label(drum: true) }, ["SCENES", "LANES", "KIT", "VEL/GATE"])
+        XCTAssertEqual(FourfoldControllerTab.tabs(drum: true).map { $0.spoken(drum: true) }, ["Scenes", "Lanes", "Kit", "Velocity and gate"])
         XCTAssertEqual(FourfoldControllerTab.riff.resolved(drum: true), .stack, "a DRUM session has no RIFF: its KIT"); XCTAssertEqual(FourfoldControllerTab.riff.resolved(drum: false), .riff)
         for drum in [false, true] {
             for t in FourfoldControllerTab.allCases {
                 XCTAssertTrue(FourfoldControllerTab.tabs(drum: drum).contains(t.resolved(drum: drum)), "a side shows one of its tabs")
-                switch t.part { case nil: XCTAssertEqual(t, .scenes); case .lanes?: XCTAssertEqual(t.label(drum: drum), EuclideousPageTab.rhythm.label(drum: drum)); case .grid(let g)?: XCTAssertEqual(g.label(drum: drum), t.label(drum: drum), "the page's own names") }
+                switch t.part { case nil: XCTAssertEqual(t, .scenes); case .lanes?: XCTAssertEqual(t, .lanes); case .grid(let g)?: XCTAssertEqual(g.label(drum: drum), t.label(drum: drum), "the page's own names") }
             }
-            // in the page's own order: the grids as its panel has them, the lanes' tab where its strip has it, before the parts
+            // the grids as the page's panel has them, after the scenes and the lanes
             let grids = FourfoldControllerTab.tabs(drum: drum).compactMap { t -> EuclideousRiffPanelTab? in if case .grid(let g)? = t.part { return g }; return nil }
-            XCTAssertEqual(grids, euclideousRiffPanelTabs(drum: drum)); let strip = euclideousLaneStripOrder(drum: drum); XCTAssertLessThan(strip.firstIndex(of: .rhythm)!, strip.firstIndex(of: .notes)!); XCTAssertEqual(FourfoldControllerTab.tabs(drum: drum)[1], .euclid)
+            XCTAssertEqual(grids, euclideousRiffPanelTabs(drum: drum)); XCTAssertEqual(Array(FourfoldControllerTab.tabs(drum: drum).prefix(2)), [.scenes, .lanes])
         }
+    }
+    /// The lane tab a side has chosen, in a session of either mode: always one of the page's own strip, with the name it was chosen by where that mode has it, and the first one again when its mode comes back.
+    func testALaneTabInASessionOfTheOtherMode() {
+        let melodic = euclideousLaneStripOrder(), drum = euclideousLaneStripOrder(drum: true)
+        for (here, order, there) in [(false, melodic, drum), (true, drum, melodic)] {
+            for t in order {
+                let kept = t.chosen(drum: here), other = kept.onALane(drum: !here), name = t.label(drum: here)
+                XCTAssertEqual(kept.onALane(drum: here), t, "what was chosen shows"); XCTAssertTrue(there.contains(other), name); XCTAssertEqual(other.chosen(drum: !here).onALane(drum: !here), other)
+                if there.contains(where: { $0.label(drum: !here) == name }) { XCTAssertEqual(other.label(drum: !here), name, "the same name where there is one") } else { XCTAssertEqual(other.label(drum: !here), ["RIFF": "KIT", "STACK": "KIT", "KIT": "STACK"][name] ?? "EUCLID", name) }
+            }
+        }
+        for t in EuclideousPageTab.allCases { for d in [false, true] { XCTAssertTrue(euclideousLaneStripOrder(drum: d).contains(t.onALane(drum: d)), "\(t)") } }
+    }
+    /// A side keeps its lane and that lane's tab; when the sides swap they go with their instance.
+    func testASideKeepsItsLaneAndItsTab() {
+        final class Unit: FourfoldInstance { var instanceID: String?, hostName: String?, isDrumSession = false; init(_ n: String, drum: Bool = false) { hostName = n; isDrumSession = drum } }
+        let list = FourfoldInstanceList(), a = Unit("m1:1"), b = Unit("m5:1", drum: true); list.join(a); list.join(b)
+        let s = FourfoldControllerState(live: list); XCTAssertEqual([s.connected(.left)?.hostName, s.connected(.right)?.hostName], ["m1:1", "m5:1"])
+        XCTAssertEqual([s.laneTab(.left), s.laneTab(.right)], [.rhythm, .rhythm], "it opens on EUCLID"); XCTAssertEqual(s.lanes, [nil, nil])
+        s.show(.lanes, .left); s.show(lane: 2, .left); s.show(laneTab: .fill, .left); s.show(laneTab: .riff, .right); XCTAssertEqual(s.laneTab(.right), .riff, "DRUM's VELOCITY, by the page's code name"); XCTAssertEqual(s.laneTab(.left), .fill)
+        s.choose(b.instanceID!, .left); XCTAssertEqual(s.connected(.left)?.hostName, "m5:1")
+        XCTAssertEqual([s.laneTab(.left), s.laneTab(.right)], [.riff, .fill]); XCTAssertEqual(s.lanes, [nil, 2]); XCTAssertEqual([s.tab(.left), s.tab(.right)], [.scenes, .lanes])
+        b.isDrumSession = false; list.changed(b); XCTAssertEqual(s.laneTab(.left), .velocity, "its session turns MELODIC: VELOCITY still"); a.isDrumSession = true; list.changed(a); s.show(laneTab: .ratch, .right); a.isDrumSession = false; list.changed(a); XCTAssertEqual(s.laneTab(.right), .rhythm)
     }
     /// The row of tabs at every width a side can have: it fills its row, no part is under 44, and every word has room in its part; or it says that it hasn't.
     func testTheRowOfTabs() {
@@ -144,16 +167,16 @@ final class FourfoldControllerTests: XCTestCase {
 
     // MARK: the lanes by themselves (2026-12-26)
 
-    /// At every size a side can have: the four numbers, always in their places, 44 each way; the four rows or one, with the card under them or none; nothing overlapping or outside; and what a tap on a number leaves.
+    /// At every size a side can have: the four numbers, always in their places, 44 each way; the four rows or one or none, with the tabs and the card under them; nothing overlapping or outside; and what a tap on a number leaves.
     func testTheLanesFrames() {
         typealias L = EuclideousLanesAlone
-        for w in stride(from: CGFloat(260), through: 720, by: 10) { for h in stride(from: CGFloat(209), through: 1200, by: 7) {
-            let box = CGRect(x: 0, y: 0, width: w, height: h), at = "\(w) \u{00D7} \(h)", none = L(size: box.size, lane: nil)
+        for drum in [false, true] { for w in stride(from: CGFloat(260), through: 720, by: 10) { for h in stride(from: CGFloat(226), through: 1200, by: 7) {
+            let box = CGRect(x: 0, y: 0, width: w, height: h), at = "\(w) \u{00D7} \(h)\(drum ? " drum" : "")", none = L(size: box.size, lane: nil, drum: drum)
             for lane in [nil, 0, 1, 2, 3] as [Int?] {
-                let l = L(size: box.size, lane: lane), shown = (0..<4).filter { l.rows[$0] != nil }
-                XCTAssertEqual(l.both, h >= 209 + 8 + 216, at); XCTAssertEqual(l.lane, l.both ? lane ?? 0 : lane, "\(at): with room for all of it a lane is always chosen"); XCTAssertEqual(l.card != nil, l.lane != nil, at)
-                XCTAssertEqual(shown, l.both || lane == nil ? [0, 1, 2, 3] : [lane!], at); XCTAssertEqual(l.numbers, none.numbers, "\(at): the numbers stay where they are"); XCTAssertEqual(l.grounds.map { $0 != nil }, l.rows.map { $0 != nil })
-                let frames = l.numbers + l.rows.compactMap { $0 } + [l.card].compactMap { $0 }
+                let l = L(size: box.size, lane: lane, drum: drum), shown = (0..<4).filter { l.rows[$0] != nil }
+                XCTAssertEqual(l.lane, l.both ? lane ?? 0 : lane, "\(at): with room for all of it a lane is always chosen"); XCTAssertEqual(l.card != nil, l.lane != nil, at); XCTAssertEqual(l.tabs != nil, l.lane != nil, at)
+                XCTAssertTrue(shown == (l.both || lane == nil ? [0, 1, 2, 3] : [lane!]) || shown == [] && !l.both, at); XCTAssertEqual(l.numbers, none.numbers, "\(at): the numbers stay where they are"); XCTAssertEqual(l.grounds.map { $0 != nil }, l.rows.map { $0 != nil })
+                let frames = l.numbers + l.rows.compactMap { $0 } + [l.tabs, l.card].compactMap { $0 }
                 for f in frames + l.grounds.compactMap({ $0 }) { XCTAssertTrue(box.insetBy(dx: -0.01, dy: -0.01).contains(f), "\(at): inside \(f)") }
                 for i in frames.indices { for j in frames.indices where j > i { XCTAssertFalse(frames[i].intersects(frames[j]), "\(at): \(i) and \(j) overlap") } }
                 for n in l.numbers { XCTAssertEqual(n.width, 44); XCTAssertTrue([44, 68].contains(n.height), at) }
@@ -162,18 +185,64 @@ final class FourfoldControllerTests: XCTestCase {
                     if shown.count == 4 { XCTAssertEqual(r.minY, l.numbers[i].minY, "\(at): beside its number"); XCTAssertTrue(g.contains(l.numbers[i])) }
                     XCTAssertGreaterThanOrEqual(r.width - 2 * (44 + EuclideousLaneCardMetrics.columnGap), 100, "\(at): the steps between the tiles")
                 }
-                if let c = l.card {
-                    XCTAssertEqual(l.cardSize.width * l.scale, c.width, accuracy: 0.01); XCTAssertEqual(l.cardSize.height * l.scale, c.height, accuracy: 0.01); XCTAssertEqual(l.scale, min(1, c.width / 290, c.height / 216), accuracy: 0.001, at); XCTAssertLessThanOrEqual(c.height, 320)
-                    let e = euclideousEuclidTabLayout(W: l.cardSize.width, H: l.cardSize.height); XCTAssertEqual(e.floors.filter { $0 != "g" }, [], "\(at): EUCLID is laid out in all the height it asks for"); XCTAssertGreaterThanOrEqual(e.g, 28, "\(at): a tile holds its word")
-                    if l.both { XCTAssertGreaterThanOrEqual(c.height, 216, at); XCTAssertEqual(c.width, w) }
+                if let c = l.card, let t = l.tabs {
+                    // the tabs: the page's own, each with 44 and its word's width, or it says that they haven't; to a finger 43 tall (the middle one of three rows 38), over nothing but the space between
+                    XCTAssertEqual(l.order, euclideousLaneStripOrder(drum: drum)); XCTAssertEqual(l.parts.count, l.order.count); let ground = l.grounds.compactMap { $0?.maxY }.max()
+                    for (x, p) in zip(l.order, l.parts) {
+                        XCTAssertTrue(CGRect(origin: .zero, size: t.size).insetBy(dx: -0.01, dy: -0.01).contains(p.fill), "\(at): \(x)"); XCTAssertTrue(p.hit.insetBy(dx: -0.01, dy: -0.01).contains(p.fill)); XCTAssertGreaterThanOrEqual(p.hit.height, t.height > 100 ? 38 : 43, at)
+                        if !l.tight { XCTAssertGreaterThanOrEqual(p.fill.width, max(43.5, EuclideousLaneStripMetrics.labelWidth(x.label(drum: drum).count) + 3.5), "\(at): \(x)") }
+                        XCTAssertGreaterThanOrEqual(t.minY + p.hit.minY, (ground ?? -9) - 3.01, "\(at): clear of the row"); XCTAssertLessThanOrEqual(t.minY + p.hit.maxY, c.minY + 0.01, "\(at): clear of the card")
+                    }
+                    for i in l.parts.indices { for j in l.parts.indices where j > i { XCTAssertFalse(l.parts[i].hit.insetBy(dx: 0.01, dy: 0.01).intersects(l.parts[j].hit), "\(at): tabs \(i) and \(j)") } }
+                    XCTAssertEqual(l.parts.map { $0.hit.width * $0.hit.height }.reduce(0, +), t.width * (t.height + (l.parts[0].hit.minY < 0 ? 9 + 5 : 0)), accuracy: 0.5, "\(at): no dead gap between them")
+                    // the card: each tab's laid out in no less than it asks for, and drawn into the same frame
+                    XCTAssertEqual(c.minX, t.minX); XCTAssertEqual(c.width, t.width); XCTAssertEqual(c.minY - t.maxY, 5, accuracy: 0.001); XCTAssertLessThanOrEqual(c.height, 320); if l.both { XCTAssertGreaterThanOrEqual(c.height, 226 - 0.001, at); XCTAssertEqual(c.width, w) }
+                    for tab in l.order {
+                        var x = L(size: box.size, lane: lane, tab: tab, drum: drum); let least = L.least(tab)
+                        XCTAssertEqual(x.cardSize.width * x.scale, c.width, accuracy: 0.01); XCTAssertEqual(x.cardSize.height * x.scale, c.height, accuracy: 0.01); XCTAssertEqual(x.scale, min(1, c.width / least.width, c.height / least.height), accuracy: 0.001, at)
+                        XCTAssertGreaterThanOrEqual(x.cardSize.width, least.width - 0.01); XCTAssertGreaterThanOrEqual(x.cardSize.height, least.height - 0.01); x.cardSize = l.cardSize; x.scale = l.scale; XCTAssertEqual(x, l, "\(at): \(tab) moves nothing but the card's inside")
+                    }
+                    // a row left out: only where the card would be under three quarters with it, and is larger without
+                    if shown.isEmpty { XCTAssertLessThan((c.height - 56) / 226, 0.75, at); XCTAssertEqual(t.minY, 0) }
                 }
-                for n in 0..<4 { XCTAssertEqual(L(size: box.size, lane: l.tapped(n)).lane, l.both || n != l.lane ? n : nil, "\(at): \(n) tapped") }
+                for n in 0..<4 { XCTAssertEqual(L(size: box.size, lane: l.tapped(n), drum: drum).lane, l.both || n != l.lane ? n : nil, "\(at): \(n) tapped") }
             }
-            XCTAssertEqual(none.numbers[0].height == 68, h >= 305 + (h >= 433 ? 224 : 0), at)
+        } } }
+        XCTAssertEqual(L(size: CGSize(width: 400, height: 700), lane: 9).lane, 3)
+        // the window a host is asked for, 760 \u{00D7} 480: a lane's row, its tabs in two lines, and EUCLID at its full size beside the numbers
+        let side = FourfoldControllerLayout(size: CGSize(width: 760, height: 480)).lanes(.left).size, one = L(size: side, lane: 2); XCTAssertFalse(one.both); XCTAssertEqual(one.scale, 1); XCTAssertNotNil(one.rows[2]); XCTAssertEqual(one.tabs!.height, 73); XCTAssertFalse(one.tight)
+        XCTAssertGreaterThan(L(size: side, lane: 2, tab: .notes).scale, 0.85); XCTAssertGreaterThan(L(size: side, lane: 2, tab: .resets).scale, 0.8)
+        // a whole screen: all of it at once
+        let full = L(size: FourfoldControllerLayout(size: CGSize(width: 1190, height: 726)).lanes(.left).size, lane: nil, tab: .alt); XCTAssertTrue(full.both); XCTAssertEqual(full.scale, 1); XCTAssertEqual(full.rows[3]!.height, 68); XCTAssertEqual(full.tabs!.height, 35)
+    }
+    /// The DRUM lane tabs that are not whole in a body of this size, asked of the cards' own frames; and the pop-ups their cards and MELODIC's open.
+    private func drumLaneTabsNotWhole(_ b: CGSize) -> [String] {
+        let area = CGRect(origin: .zero, size: b).insetBy(dx: -0.01, dy: -0.01), melodic = Set(melodicLaneTabsNotWhole(b)); var out = ["EUCLID", "VELOCITY", "GATE", "RESETS"].filter { melodic.contains($0) }
+        let pool = euclideousDrumKitCardLayout(width: b.width, height: b.height); if !pool.floors.filter({ !$0.hasPrefix("tokens shrunk") }).isEmpty || !area.contains(pool.out) { out.append("POOL \(pool.floors)") }
+        let kit = euclideousKitCardLayout(width: b.width, height: b.height, subOptions: true); if kit.scale < 0.98 || !(kit.rows + [kit.maxTrack, kit.maxLabel, kit.plusChip] + kit.tiles).allSatisfy(area.contains) || kit.maxLabel.minX < kit.plusChip.maxX || kit.maxSegs[0].width < 14 { out.append("KIT") }
+        for open in [LaneRatchetOpen.none, .drum, .kit] { let r = laneRatchetFrames(body: b, open: open); if !r.fits || !area.contains(r.frames.drum.part) || !area.contains(r.frames.kit.part) { out.append("RATCH \(open)") } }
+        let fill = euclideousFillTabV2Layout(box: b, loop: 16, drum: true); if fill.rowH < EuclideousFillV2Metrics.rowMinH - 0.01 || fill.rollH < EuclideousFillV2Metrics.rollMinH - 0.01 || ![fill.pool, fill.poolLand, fill.swell, fill.roll, fill.chance, fill.brk].allSatisfy(area.contains) { out.append("FILL") }
+        if euclideousFillPoolPopupLayout(size: b).scale < 1 { out.append("FILL's POOL") }
+        if euclideousRepeatPopupLayout(bodyW: b.width - 12, bodyH: b.height - 12).passArea.maxY > b.height - 12 + 0.01 { out.append("RANKS") }
+        return out
+    }
+    /// Every lane's card and every pop-up over one is whole in the least it asks for, and in everything larger that a side gives it; and a little less breaks something, so that nothing asks for more than it needs.
+    func testEveryLanesCardIsWholeInTheLeastItAsksFor() {
+        typealias L = EuclideousLanesAlone
+        let m = L.cardMin; XCTAssertEqual(m, CGSize(width: EuclideousPhoneMetrics.bodyMinW, height: EuclideousPhoneMetrics.bodyMinH), "the Mini's own, found by its sweep")
+        for w in stride(from: m.width, through: 660, by: 4) { for h in stride(from: m.height, through: L.cardMaxH, by: 2) {
+            let b = CGSize(width: w, height: h); XCTAssertEqual(melodicLaneTabsNotWhole(b), [], "\(w) \u{00D7} \(h)"); XCTAssertEqual(drumLaneTabsNotWhole(b), [], "\(w) \u{00D7} \(h) drum")
         } }
-        XCTAssertEqual(L(size: CGSize(width: 400, height: 600), lane: 9).lane, 3)
-        // the window a host is asked for, 760 \u{00D7} 480: the numbers, and a lane's card at its full size beside them
-        let side = FourfoldControllerLayout(size: CGSize(width: 760, height: 480)).lanes(.left).size, one = L(size: side, lane: 2); XCTAssertFalse(one.both); XCTAssertEqual(one.scale, 1); XCTAssertGreaterThanOrEqual(one.card!.height, 216)
+        XCTAssertFalse(melodicLaneTabsNotWhole(CGSize(width: m.width, height: m.height - 1)).isEmpty); XCTAssertFalse(melodicLaneTabsNotWhole(CGSize(width: m.width - 1, height: m.height)).isEmpty)
+        // EUCLID in less, but for the words' own floor
+        let e = L.least(.rhythm); for w in stride(from: e.width, through: 660, by: 4) { for h in stride(from: e.height, through: L.cardMaxH, by: 2) { let l = euclideousEuclidTabLayout(W: w, H: h); XCTAssertEqual(l.floors.filter { $0 != "g" }, [], "\(w) \u{00D7} \(h)"); XCTAssertGreaterThanOrEqual(l.g, 28, "a tile holds its word") } }
+        // RESETS: the ALL row under both parts, always
+        let r = L.least(.resets); for w in stride(from: r.width, through: 660, by: 12) { for h in stride(from: r.height, through: L.cardMaxH, by: 2) { for (a, b, c) in [(false, false, false), (true, false, true), (true, false, false), (false, true, false), (true, true, false)] {
+            XCTAssertNotNil(euclideousPhoneResets(body: CGSize(width: w, height: h), rhythmActive: a, melodyActive: b, withRhythm: c).allRow, "\(w) \u{00D7} \(h)")
+        } } }
+        // the pop-ups land on the card's body, whatever its size
+        for b in [m, e, r, CGSize(width: 561, height: 245)] { let p = euclideousPhonePopupPage(body: CGRect(origin: .zero, size: b), size: b); typealias C = EuclideousLaneCardMetrics
+            for c in p.lanes { XCTAssertEqual(CGRect(x: c.minX + C.inset, y: c.minY + C.bodyTop, width: C.innerWidth(cardWidth: p.laneBox.width), height: C.contentAreaH(cardHeight: p.laneBox.height)), CGRect(origin: .zero, size: b)) } }
     }
 
     // MARK: one page in several windows
@@ -249,10 +318,10 @@ final class FourfoldControllerTests: XCTestCase {
             XCTAssertTrue(card.contains(tabs), "\(at): the tabs"); XCTAssertEqual(tabs.height + up + down, 44); XCTAssertGreaterThanOrEqual(tabs.minY - up, L.selectors[side.rawValue].maxY, at); XCTAssertLessThanOrEqual(tabs.maxY + down, reach[0].minY + 0.001, at)
             XCTAssertEqual(L.flags.contains(.tab), FourfoldControllerTabRow(width: tabs.width, drum: false).tight, at)
             // the lanes: under the tabs, clear of their reach, to the card's foot
-            let lanes = L.lanes(side), four = EuclideousLanesAlone(size: lanes.size, lane: nil), one = EuclideousLanesAlone(size: lanes.size, lane: 0)
+            let lanes = L.lanes(side), four = EuclideousLanesAlone(size: lanes.size, lane: nil), one = EuclideousLanesAlone(size: lanes.size, lane: 0, tab: .fill)
             XCTAssertTrue(card.insetBy(dx: 7.99, dy: 0).contains(lanes) || lanes.width <= 1 || lanes.height <= 1, "\(at): the lanes"); XCTAssertGreaterThanOrEqual(lanes.minY, tabs.maxY + down, at)
             if lanes.height > 100 { XCTAssertLessThanOrEqual(four.grounds.compactMap { $0?.maxY }.max()!, lanes.height + 0.001, "\(at): four rows") }
-            XCTAssertEqual(L.flags.contains(.lanes), one.scale < 1 || lanes.height < 209, at)
+            XCTAssertEqual(L.flags.contains(.lanes), one.scale < 0.8 || one.tight || one.rows[0] == nil || lanes.height < 209, at)
             XCTAssertEqual(tabs.maxY, g.frame.minY + EuclideousRiffPanelMetrics.padding + P.tabRowH, accuracy: 0.001, at); XCTAssertEqual(tabs.minX, g.frame.minX + P.firstColumnX, accuracy: 0.001, at)
             XCTAssertEqual(g.frame.maxY, card.maxY, accuracy: 0.001); XCTAssertEqual(g.frame.width, card.width); XCTAssertEqual(g.above, FourfoldControllerLayout.tabsH - P.tabRowH, accuracy: 0.001, at)
             let chance = euclideousStackChanceToggleRect(box: g.frame.size, above: g.above), band = euclideousStackChanceLaneBand(box: g.frame.size, above: g.above)
@@ -277,14 +346,14 @@ final class FourfoldControllerTests: XCTestCase {
             let L = FourfoldControllerLayout(size: size), name = "\(Int(size.width))×\(Int(size.height))"
             for x in [false, true] { proveFrames(size, FourfoldControllerLayout(size: size, stacked: x), name) }
             let slot = FourfoldScenesLayout(body: L.body(.left).size, rec: false).slots[0], cell = euclideousRiffPanelLayout(box: L.grid(.left).frame.size), stack = euclideousStackGridLayout(box: L.grid(.left).frame.size)
-            let lanes = EuclideousLanesAlone(size: L.lanes(.left).size, lane: 0), row = FourfoldControllerTabRow(width: L.tabs(.left).width, drum: false)
-            said.append("\(name) \(L.stacked ? "stacked" : "side by side"), slots \(Int(slot.width))×\(Int(slot.height)), riff cells \(Int(cell.cellW))×\(Int(cell.cellH)), stack cells \(Int(stack.colW))×\(Int(stack.rowH)), tabs \(row.widths.map { "\(Int($0))" }.joined(separator: "/"))\(row.words.last == "VEL" ? " VEL" : ""), lanes \(lanes.both ? "four and a card" : "four or a card"), rows \(Int(lanes.rows[0]!.height)), card \(Int(lanes.card!.width))×\(Int(lanes.card!.height))\(lanes.scale < 1 ? String(format: " at %.2f", lanes.scale) : "")\(L.flags.isEmpty ? "" : " FLAGGED " + L.flags.map { $0.rawValue }.joined(separator: ", ") + String(format: " (smallest %.0f)", L.smallestTarget))")
+            let lanes = EuclideousLanesAlone(size: L.lanes(.left).size, lane: 0, tab: .fill), euclid = EuclideousLanesAlone(size: L.lanes(.left).size, lane: 0), row = FourfoldControllerTabRow(width: L.tabs(.left).width, drum: false)
+            said.append("\(name) \(L.stacked ? "stacked" : "side by side"), slots \(Int(slot.width))×\(Int(slot.height)), riff cells \(Int(cell.cellW))×\(Int(cell.cellH)), stack cells \(Int(stack.colW))×\(Int(stack.rowH)), tabs \(row.widths.map { "\(Int($0))" }.joined(separator: "/"))\(row.words.last == "VEL" ? " VEL" : ""), lanes \(lanes.both ? "four and a card" : "four or a card"), row \(lanes.rows[0].map { "\(Int($0.height))" } ?? "left out"), tabs \(Int(lanes.tabs!.height)) tall, card \(Int(lanes.card!.width))×\(Int(lanes.card!.height))\(lanes.scale < 1 ? String(format: " at %.2f, EUCLID %.2f", lanes.scale, euclid.scale) : "")\(L.flags.isEmpty ? "" : " FLAGGED " + L.flags.map { $0.rawValue }.joined(separator: ", ") + String(format: " (smallest %.0f)", L.smallestTarget))")
         }
         print("CONTROLLER frames: \(said.joined(separator: " | "))")
         for (w, h, stacked) in [(1190, 726, false), (814, 1102, false), (760, 480, false), (1376, 1032, false), (700, 900, true), (600, 900, true), (480, 760, true)] as [(CGFloat, CGFloat, Bool)] {
             let L = FourfoldControllerLayout(size: CGSize(width: w, height: h)); XCTAssertEqual(L.stacked, stacked, "\(w)×\(h)"); XCTAssertEqual(L.flags, h == 760 ? [.lanes] : [], "\(w)×\(h)")
         }
-        XCTAssertEqual(EuclideousLanesAlone(size: FourfoldControllerLayout(size: CGSize(width: 480, height: 760)).lanes(.left).size, lane: 0).scale, 0.917, accuracy: 0.001, "the low one: a lane's card 8 % smaller")
+        let l = EuclideousLanesAlone(size: FourfoldControllerLayout(size: CGSize(width: 480, height: 760)).lanes(.left).size, lane: 0, tab: .fill); XCTAssertNil(l.rows[0], "the low one: the tabs and the card, without the lane's row"); XCTAssertEqual(l.scale, 0.788, accuracy: 0.001)
         let low = FourfoldControllerLayout(size: CGSize(width: 640, height: 480)); XCTAssertFalse(low.stacked, "stacked, its slots would be 23 tall"); XCTAssertEqual(low.flags, [.setting, .lanes])
     }
 

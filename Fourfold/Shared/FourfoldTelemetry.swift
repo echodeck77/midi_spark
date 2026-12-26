@@ -12,8 +12,6 @@ extension KernelDiag {
 }
 
 final class FourfoldTelemetry {
-    /// ANSWER (2026-11-02): each lane's running cycle (the CYCLE row's phase bar) and the pool it is choosing from (the POOL tab's NOW row) — observed by those leaf views only.
-    let answer = AnswerLiveModel()
     /// CARD BACKS §5: the notes each part struck (the rolls) and when each output last took one (the jack lights).
     let rolls = NoteRollLive()
     /// OUT GRID (2026-12-24): the same notes as the OUT tab shows them (kept in seconds, so a host loop doesn't wipe its labels), and what its two mute taps remember.
@@ -22,7 +20,6 @@ final class FourfoldTelemetry {
     let gridChanceFlash = GridChanceFlashLive()
     /// RATCH tab §3.10: each output's pattern index at its latest emitter hit (the RATCH tab's strikes' current slot — observed by that tab's leaf views only).
     let emitters = EmitterRatchetLive()
-    let laneRatchets = LaneRatchetLive()   // DRUM RATCH ON THE LANES §3.10: the lanes' own ratchets
     let cc = EmitterRatchetLive()
     /// DRUM VELOCITY TAB §2.6: each DRUM lane's last sent DRUM / KIT velocity and last KIT note — plain values the tab's TimelineView reads (never the page body).
     let drumVel = DrumLiveVelModel()   // CC tab (Nov 2026): each output's current CC value (reuses the packed one-byte-per-output live model)

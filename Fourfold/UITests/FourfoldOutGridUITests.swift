@@ -222,7 +222,7 @@ final class FourfoldOutGridUITests: XCTestCase {
             let s = strip(); XCTAssertEqual(s.map { String($0.label.prefix { $0 != "," }) }, want, when); XCTAssertEqual(s.filter { $0.selected }.map { String($0.label.prefix { $0 != "," }) }, [open], when)
             XCTAssertEqual(look(app).contains { $0.label.contains("octave override") }, open == "Alt", "\(when): ALT's own controls")
         }
-        let melodic = ["Pool", "Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill", "Alt"], drum = ["Pool", "Euclid", "Kit", "Velocity", "Gate", "Resets", "Fill"]
+        let melodic = ["Pool", "Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill", "Alt"], drum = ["Pool", "Euclid", "Kit", "Velocity", "Gate", "Ratch", "Resets", "Fill"]
         check(melodic, open: "Pool", "MELODIC as opened")
         tap(app, named(app, "Alt")); check(melodic, open: "Alt", "MELODIC on ALT")
         mode(app, "Drum"); Thread.sleep(forTimeInterval: 0.8); check(drum, open: "Pool", "DRUM, from ALT")

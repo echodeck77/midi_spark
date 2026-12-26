@@ -181,7 +181,9 @@ extension Host {
             }
             state.show(.scenes, .left); state.show(.scenes, .right); let none = busy("both sides on SCENES"); state.show(.riff, .right); let other = busy("RIFF of an instance with no window of its own")
             state.show(.scenes, .right); state.show(.riff, .left); let closed = busy("RIFF of one whose own window is closed"); state.show(.riff, .right); _ = busy("both on RIFF"); state.show(.stack, .left); state.show(.stack, .right); _ = busy("both on STACK")
-            for t in [FourfoldControllerTab.velocity, .euclid] { state.show(t, .left); state.show(t, .right); _ = busy("both on \(t.label(drum: false))") }; state.show(lane: 1, .left); state.show(lane: 2, .right); _ = busy("both on EUCLID, a lane's card open on each"); state.show(lane: nil, .left); state.show(lane: nil, .right)
+            for t in [FourfoldControllerTab.velocity, .lanes] { state.show(t, .left); state.show(t, .right); _ = busy("both on \(t.label(drum: false))") }; state.show(lane: 1, .left); state.show(lane: 2, .right)
+            for t in euclideousLaneStripOrder() { state.show(laneTab: t, .left); state.show(laneTab: t, .right); _ = busy("both on LANES, a lane's \(t.label) open on each") }
+            for s in FourfoldControllerSide.allCases { state.show(lane: nil, s); state.show(laneTab: .rhythm, s) }
             state.show(.riff, .left); state.show(.riff, .right)
             desk?.show(true); _ = busy("both on RIFF, and the first one's own window open"); desk?.plug.view.isHidden = true; desk?.plug.visibility.onScreen = false
             let hidden = busy("the same, that window only hidden by its host"); desk?.plug.view.isHidden = false; let away = busy("the same, that window's page told it is away, its view left as it is")

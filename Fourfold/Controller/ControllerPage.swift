@@ -1,6 +1,6 @@
 //  ControllerPage.swift
 //  FOURFOLD CONTROLLER (ferry 2026-12-24) — the Controller's window: two sides, each a selector (§3), with its instance's ↶ and ↷ beside it (2026-12-26), over a card with the chosen instance's scenes (§4) or, on its other tabs, a part of its page: the lanes
-//  (EUCLID, 2026-12-26) and the grids, RIFF, STACK (KIT in a DRUM session) and VEL/GATE. Frames, names, tabs and choices come from `ControllerModel.swift`; what a side's scenes show and do from `ControllerScenes.swift`; a part of the page IS the instance's own
+//  (LANES, 2026-12-26: with all their tabs, POOL to ALT) and the grids, RIFF, STACK (KIT in a DRUM session) and VEL/GATE. Frames, names, tabs and choices come from `ControllerModel.swift`; what a side's scenes show and do from `ControllerScenes.swift`; a part of the page IS the instance's own
 //  page (`FourfoldRootView`, `alone`). This paints and passes on touches.
 
 import SwiftUI
@@ -98,9 +98,9 @@ struct FourfoldControllerPage: View {
     private func card(_ s: FourfoldControllerSide, _ L: FourfoldControllerLayout) -> AnyView {
         let c = L.cards[s.rawValue], i = state.connected(s), g = L.grid(s), tab = state.tab(s)
         func inCard(_ r: CGRect) -> CGRect { r.offsetBy(dx: -c.minX, dy: -c.minY) }
-        let part = tab.part.map { p in p == .lanes ? (EuclideousPageAlone(part: p, lane: state.lanes[s.rawValue]), inCard(L.lanes(s))) : (EuclideousPageAlone(part: p, above: g.above), inCard(g.frame)) }
+        let part = tab.part.map { p in p == .lanes ? (EuclideousPageAlone(part: p, lane: state.lanes[s.rawValue], tab: state.laneTab(s)), inCard(L.lanes(s))) : (EuclideousPageAlone(part: p, above: g.above), inCard(g.frame)) }
         return placed(FourfoldControllerCard(scenes: s == .left ? left : right, window: visibility, name: called(i) ?? "", drum: i?.drum ?? false, tab: tab, tabs: inCard(L.tabs(s)), body: inCard(L.body(s)), part: part,
-                                             onTab: { state.show($0, s) }, onLane: { state.show(lane: $0, s) }), c)
+                                             onTab: { state.show($0, s) }, onLane: { state.show(lane: $0, s) }, onLaneTab: { state.show(laneTab: $0, s) }), c)
     }
 }
 
@@ -112,12 +112,12 @@ private struct FourfoldControllerCard: View {
     let tabs: CGRect, inner: CGRect
     /// The part of the page this tab is, and where it goes; nil: the scenes.
     let part: (alone: EuclideousPageAlone, frame: CGRect)?
-    let onTab: (FourfoldControllerTab) -> Void, onLane: (Int?) -> Void
+    let onTab: (FourfoldControllerTab) -> Void, onLane: (Int?) -> Void, onLaneTab: (EuclideousPageTab) -> Void
     /// The part needs the tabs' place (the STACK grid's chance editor).
     @State private var covered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    init(scenes: FourfoldControllerScenes, window: FourfoldViewVisibility, name: String, drum: Bool, tab: FourfoldControllerTab, tabs: CGRect, body: CGRect, part: (alone: EuclideousPageAlone, frame: CGRect)?, onTab: @escaping (FourfoldControllerTab) -> Void, onLane: @escaping (Int?) -> Void) {
-        self.scenes = scenes; self.window = window; self.name = name; self.drum = drum; self.tab = tab; self.tabs = tabs; inner = body; self.part = part; self.onTab = onTab; self.onLane = onLane
+    init(scenes: FourfoldControllerScenes, window: FourfoldViewVisibility, name: String, drum: Bool, tab: FourfoldControllerTab, tabs: CGRect, body: CGRect, part: (alone: EuclideousPageAlone, frame: CGRect)?, onTab: @escaping (FourfoldControllerTab) -> Void, onLane: @escaping (Int?) -> Void, onLaneTab: @escaping (EuclideousPageTab) -> Void) {
+        self.scenes = scenes; self.window = window; self.name = name; self.drum = drum; self.tab = tab; self.tabs = tabs; inner = body; self.part = part; self.onTab = onTab; self.onLane = onLane; self.onLaneTab = onLaneTab
     }
     var body: some View {
         let look = scenes.look
@@ -126,7 +126,7 @@ private struct FourfoldControllerCard: View {
             ZStack(alignment: .topLeading) {
                 let page = scenes.unit.map { FourfoldModel.of($0).number } ?? 0                       // another instance: another page, and no finger that was on the last one's
                 if let p = part, let unit = scenes.unit {
-                    Part(unit: unit, page: page, alone: p.alone, window: window, covered: $covered, onLane: onLane, onPerforming: { scenes.performs($0) }).equatable().id(page)
+                    Part(unit: unit, page: page, alone: p.alone, window: window, covered: $covered, onLane: onLane, onLaneTab: onLaneTab, onPerforming: { scenes.performs($0) }).equatable().id(page)
                         .opacity(scenes.closed ? 0.38 : 1).disabled(scenes.closed)
                         .frame(width: p.frame.width, height: p.frame.height).offset(x: p.frame.minX, y: p.frame.minY)
                 } else {
@@ -150,9 +150,9 @@ private struct FourfoldControllerCard: View {
         weak var unit: FourfoldAudioUnit?
         let page: Int, alone: EuclideousPageAlone, window: FourfoldViewVisibility
         @Binding var covered: Bool
-        let onLane: (Int?) -> Void, onPerforming: (Int) -> Void
+        let onLane: (Int?) -> Void, onLaneTab: (EuclideousPageTab) -> Void, onPerforming: (Int) -> Void
         static func == (a: Part, b: Part) -> Bool { a.page == b.page && a.alone == b.alone && a.window === b.window }
-        var body: some View { let c = $covered; return EuclideousStackBreak { AnyView(FourfoldRootView(au: unit, visibility: window, alone: alone, onAloneCover: { c.wrappedValue = $0 }, onAloneLane: onLane, onAlonePerforming: onPerforming)) } }
+        var body: some View { let c = $covered; return EuclideousStackBreak { AnyView(FourfoldRootView(au: unit, visibility: window, alone: alone, onAloneCover: { c.wrappedValue = $0 }, onAloneLane: onLane, onAloneTab: onLaneTab, onAlonePerforming: onPerforming)) } }
     }
     /// Drawn again only when what it shows has changed: an instance that is being edited tells its Controllers of every edit, and few of them show here.
     private struct Panel: View, Equatable {

@@ -1706,6 +1706,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let copied = UnreadableStateStore.keep(data, kind: kind) != nil
         if holdInPlace { unreadableHold = UnreadableStateHold(data: data, against: encodeDocument) }
         unreadableNotice = UnreadableStateNotice(heldInPlace: holdInPlace, copied: copied, copyIsInFiles: PresetStore.useDocumentsFolder)
+        tellScenes()                            // FOURFOLD CONTROLLER (review 2026-12-26): a side that shows this instance takes no touch from now on (`hasSomethingToSay`), or the first one would end the hold
     }
     /// FOURFOLD MINI §2.6 — a DRUM session arrived in a product without DRUM. Nothing on screen changes. On an instance nobody has touched (a host opening its saved session: a new instance, then its state) the
     /// session's bytes are held as an unreadable one's are, so a save writes them back until something is changed. On one in use they are not held — the next save would write them over the work on screen.

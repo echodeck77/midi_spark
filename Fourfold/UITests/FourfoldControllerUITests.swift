@@ -175,7 +175,7 @@ final class FourfoldControllerUITests: XCTestCase {
     func testADrumPagePutAwayCostsNothing() { putAway(["Pool", "Euclid", "Kit", "Velocity", "Gate", "Ratch", "Resets", "Fill"], grids: ["Kit", "Velocity and gate"], "--drum") }
     /// …and beside a grid or the lanes of that same page on the Controller, which keep its state moving. (The adversarial review of 2026-12-26 found leaf views of OUT, RATCH and CC that went on for them. What they cost is too little to show here, with the fix or without; this is for anything bigger.)
     func testAPagePutAwayCostsNothingBesideItsOwnGrid() { putAway(["Pool", "Euclid", "Riff"], grids: [], beside: "Riff") }
-    func testADrumPagePutAwayCostsNothingBesideItsOwnLanes() { putAway(["Pool", "Ratch"], grids: [], beside: "Euclid", "--drum") }
+    func testADrumPagePutAwayCostsNothingBesideItsOwnLanes() { putAway(["Pool", "Ratch"], grids: [], beside: "Lanes", "--drum") }
     private func putAway(_ tabs: [String], grids: [String], beside: String? = nil, _ more: String...) {
         if more.isEmpty { open() } else { open(more[0]) }; if let b = beside { tab(.right, b) }; let load = app.descendants(matching: .any).matching(identifier: "stage.busy").firstMatch
         /// The main thread's load in a second in which nothing was asked of the app (to read the screen is work for it too).
@@ -201,9 +201,9 @@ final class FourfoldControllerUITests: XCTestCase {
     // MARK: the lanes (2026-12-26)
 
     private func strip(_ p: Place, _ lane: Int) -> XCUIElement { cell(p, "Lane \(lane) step strip") }
-    /// EUCLID: the four strips take the strokes of the page's own, and one lane's card its touches. (The stage's Controller is low: the strips or one lane, not both.)
+    /// LANES: the four strips take the strokes of the page's own, and one lane's card its touches. (The stage's Controller is low: the strips or one lane, not both.)
     func testTheLanesAreThePagesOwn() {
-        open("--stopped"); tab(.left, "Euclid"); tab(.right, "Euclid"); tap(cell(.page, "Euclid")); until("the page's own EUCLID") { self.cell(.page, "More hits").exists }
+        open("--stopped", "--tall"); tab(.left, "Lanes"); tab(.right, "Lanes"); tap(cell(.page, "Euclid")); until("the page's own EUCLID") { self.cell(.page, "More hits").exists }
         for n in 1...4 { let b = cell(.left, "Edit lane \(n)"); XCTAssertGreaterThanOrEqual(min(b.frame.width, b.frame.height), 43.5, "\(b.frame)"); XCTAssertTrue(strip(.left, n).exists) }; shot("lanes")
         onBoth("a tap on a step") { self.strip($0, 1).coordinate(withNormalizedOffset: CGVector(dx: 3.5 / 16, dy: 0.5)).tap() }; XCTAssertEqual(value(strip(.left, 1)), value(strip(.page, 1)))
         onBoth("PLAY STACK of lane 3") { self.tap(self.cell($0, "Play stack, lane 3")) }
@@ -218,10 +218,67 @@ final class FourfoldControllerUITests: XCTestCase {
         func plays(_ p: Place) -> String { value(cell(p, "Play riff, lane 4")) }; let was = plays(.right); XCTAssertEqual(plays(.page), was)
         tap(cell(.right, "Play riff, lane 4")); until("an edit of the second one from the Controller: its page shows it") { plays(.right) != was && plays(.page) == plays(.right) }; app.el("Undo, right instance").tap(); until("\u{21B6} beside its selector takes it back, in both") { plays(.right) == was && plays(.page) == was }
         // it goes with its instance, and is there when the side is on another tab and back
-        tap(cell(.left, "Edit lane 3")); until("lane 3's card") { self.cell(.left, "Edit lane 3").isSelected }; tab(.left, "Scenes"); tab(.left, "Euclid"); until("still lane 3") { self.cell(.left, "Edit lane 3").isSelected && rows() == 1 }
+        tap(cell(.left, "Edit lane 3")); until("lane 3's card") { self.cell(.left, "Edit lane 3").isSelected }; tab(.left, "Scenes"); tab(.left, "Lanes"); until("still lane 3") { self.cell(.left, "Edit lane 3").isSelected && rows() == 1 }
         // a stroke up gives more hits, in one step. (It can't be held against one on the page here, which is drawn at half its size: a finger's first few points count for more there; nor its document after an undo, which writes out what the session had left at its default)
         let hits = value(strip(.left, 3)), at = strip(.left, 3).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)); at.press(forDuration: 0.05, thenDragTo: at.withOffset(CGVector(dx: 0, dy: -44)), withVelocity: .slow, thenHoldForDuration: 0.1)
         until("a stroke up: more hits") { self.value(self.strip(.left, 3)) != hits }; app.el("Undo, left instance").tap(); until("…taken back in one step") { self.value(self.strip(.left, 3)) == hits }
+    }
+
+    // MARK: the lanes' own tabs (2026-12-26)
+
+    /// A lane tab over a side's card, by the page's code name for it.
+    private func laneTab(_ p: Place, _ id: String) -> XCUIElement { at(p, "lanes.tab.\(id)") }
+    /// The same tab of a side's card and of the page, by its name there.
+    private func showLaneTab(_ id: String, _ name: String) {
+        laneTab(.left, id).tap(); until("\(name) on the Controller") { self.laneTab(.left, id).isSelected }
+        let row = cell(.page, "Euclid").frame, t = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).allElementsBoundByIndex.first { abs($0.frame.midY - row.midY) < 3 }
+        guard let t else { return XCTFail("no \(name) on the page") }; tap(t); Thread.sleep(forTimeInterval: 0.7)                     // (its cards turn over)
+    }
+    /// One thing after another on lane 1's card, on the Controller and on the page; each leaves the two alike. Then all of it back by each one's own \u{21B6}, and still alike.
+    private func work(_ id: String, _ name: String, _ steps: [(String, (Place) -> Void)]) {
+        showLaneTab(id, name); for (what, act) in steps { onBoth("\(name): \(what)", act) }; shot("lane-\(id)")
+        for n in steps.indices { let was = says(0), own = says(1); app.el("Undo, left instance").tap(); until("\(name): back, \(n + 1)") { self.says(0) != was }; pageButton("Undo").tap(); until("\(name): back on its own page, \(n + 1)") { self.says(1) != own }; until("\(name): alike, \(n + 1) back") { self.says(2) == "same" } }
+    }
+    private func inside(_ e: XCUIElement, _ what: String) { let f = e.frame; XCTAssertTrue(f.maxX <= app.windows.firstMatch.frame.midX && f.maxY <= line.frame.minY, "\(what) stays on its side: \(f)") }
+
+    func testTheLaneTabsAreThePagesOwn() {
+        open("--stopped", "--tall"); tab(.left, "Lanes"); tap(cell(.left, "Edit lane 1")); until("lane 1's card, on EUCLID") { self.laneTab(.left, "rhythm").isSelected && self.cell(.left, "More hits").exists }
+        for t in ["pool", "rhythm", "riff", "notes", "velocity", "gate", "resets", "fill", "alt"] { let f = laneTab(.left, t).frame; XCTAssertGreaterThanOrEqual(min(f.width, f.height), 43.5, "\(t): \(f)"); XCTAssertTrue(laneTab(.left, t).isHittable, t) }
+        work("pool", "Pool", [("RIFF to output B too", { self.tap(self.cell($0, "Output B")) })])
+        work("riff", "Riff", [("backward", { self.tap(self.cell($0, "Backward")) })])
+        work("velocity", "Velocity", [("STACK's walk steps with every hit", { self.tap(self.cell($0, "Stack walk")); self.tap(self.need(self.cell($0, "Every hit"), "its controls")) })])
+        work("gate", "Gate", [("REL", { self.tap(self.cell($0, "Relative")) })])
+        work("resets", "Resets", [("all lanes every 4 bars", { self.tap(self.cell($0, "Reset all lanes every 4 bars")) }), ("RESET RHYTHM", { self.tap(self.cell($0, "Reset rhythm")) })])
+        work("fill", "Fill", [("a bar", { self.tap(self.cell($0, "Fill 1, bar 3")) }), ("the second fill's", { self.tap(self.cell($0, "Fill 2, bar 5")) })])
+        work("alt", "Alt", [("RIFF's own VEL", { self.tap(self.cell($0, "Riff velocity override")) })])
+        // it stays with the side, and with the lane next to it
+        tap(cell(.left, "Edit lane 2")); until("lane 2, on the same tab") { self.cell(.left, "Edit lane 2").isSelected && self.laneTab(.left, "alt").isSelected }
+        tab(.left, "Riff"); tab(.left, "Lanes"); until("ALT still") { self.laneTab(.left, "alt").isSelected }
+    }
+    /// STACK's pop-ups: over the card and nowhere else, closed by their cross, by a tap beside them, and by going away.
+    func testTheStackCardsPopUps() {
+        open("--stopped", "--tall"); tab(.left, "Lanes"); tap(cell(.left, "Edit lane 1")); showLaneTab("notes", "Stack")
+        func ranks(_ p: Place) -> XCUIElement { cell(p, "Close") }
+        func open(_ p: Place, _ name: String) { tap(cell(p, name)); until("the pop-up on \(p)") { self.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Close'")).allElementsBoundByIndex.contains { p == .page ? $0.frame.minY > self.line.frame.midY : $0.frame.maxY < self.line.frame.midY } } }
+        func closed() -> Bool { !app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Close'")).allElementsBoundByIndex.contains { $0.frame.maxY < line.frame.midY } }
+        open(.left, "Ranks"); inside(cell(.left, "Close"), "RANKS"); shot("ranks")
+        let role = need(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Rank 3' AND label CONTAINS[c] 'return'")).firstMatch, "a role").label
+        open(.page, "Ranks"); onBoth("rank 3 returns") { self.tap(self.cell($0, role)) }
+        tap(cell(.left, "Edit lane 2")); until("a tap beside it closes it, and does nothing else") { closed() && self.cell(.left, "Edit lane 1").isSelected }; tap(cell(.page, "Close"))
+        let order = need(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Order, 1 of'")).firstMatch, "ORDER's chip").label
+        open(.left, order); inside(cell(.left, "Close"), "ORDER"); shot("order"); open(.page, order); onBoth("DOWN") { self.tap(self.cell($0, "DOWN")) }; until("chosen: it closes") { closed() }
+        open(.left, "Ranks"); tab(.left, "Riff"); tab(.left, "Lanes"); until("another tab of the side closes it") { closed() && self.laneTab(.left, "notes").isSelected }
+        laneTab(.left, "riff").tap(); until("RIFF") { self.laneTab(.left, "riff").isSelected }; tap(need(cell(.left, "Riff source"), "whose riff it plays")); shot("riff-source")
+    }
+    func testTheDrumLaneTabsAreThePagesOwn() {
+        open("--stopped", "--tall", "--drum"); tab(.left, "Lanes"); tap(cell(.left, "Edit lane 1")); until("lane 1's card") { self.laneTab(.left, "rhythm").isSelected }
+        for t in ["pool", "rhythm", "notes", "riff", "gate", "ratch", "resets", "fill"] { let f = laneTab(.left, t).frame; XCTAssertGreaterThanOrEqual(min(f.width, f.height), 43.5, "\(t): \(f)") }
+        work("pool", "Pool", [("the drum a note up", { self.tap(self.cell($0, "Note up")) }), ("another template", { p in let d = self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Drum template'")).allElementsBoundByIndex.first { p == .page ? $0.frame.minY > self.line.frame.midY : $0.frame.maxY < self.line.frame.midY }!; self.tap(d); self.tap(self.need(self.cell(p, "GENERAL MIDI"), "the list")) })])
+        work("notes", "Kit", [("LAYER", { self.tap(self.cell($0, "Layer")) }), ("ORDER, in its pop-up", { p in self.tap(self.cell(p, "Order")); self.tap(self.need(self.cell(p, "DOWN"), "ORDER's tiles")) })])
+        work("riff", "Velocity", [("KIT's walk steps with every hit", { self.tap(self.cell($0, "Kit walk")); self.tap(self.need(self.cell($0, "Every hit"), "its controls")) })])
+        work("ratch", "Ratch", [("DRUM on", { p in self.tap(self.at(p, "laneRatch.toggle.0.0")) })])
+        work("fill", "Fill", [("a drum of its POOL off, in the pop-up", { p in self.tap(self.cell(p, "Fill pool")); let row = self.need(self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Fill drum 2'")).allElementsBoundByIndex.last { p == .page ? $0.frame.minY > self.line.frame.midY : $0.frame.maxY < self.line.frame.midY }!, "its rows"); if p == .left { self.inside(row, "POOL"); self.shot("fill-pool") }; self.tap(row); self.tap(self.cell(p, "Close")) })])
+        shot("drum")
     }
     func testTheVelocityAndGateGridIsThePagesOwn() {
         open("--stopped"); tab(.left, "Velocity and gate"); tab(.right, "Velocity and gate"); tab(.page, "Velocity and gate")
@@ -233,7 +290,7 @@ final class FourfoldControllerUITests: XCTestCase {
     /// The tabs: 44 to a finger; they go with their instance when the sides swap; a side opens on SCENES.
     func testTheTabs() {
         open("--stopped")
-        for p in [Place.left, .right] { XCTAssertTrue(cell(p, "Scenes").isSelected); for n in ["Scenes", "Euclid", "Riff", "Stack", "Velocity and gate"] { let f = cell(p, n).frame; XCTAssertEqual(f.height, 44, accuracy: 0.5, n); XCTAssertGreaterThanOrEqual(f.width, 44, n) } }
+        for p in [Place.left, .right] { XCTAssertTrue(cell(p, "Scenes").isSelected); for n in ["Scenes", "Lanes", "Riff", "Stack", "Velocity and gate"] { let f = cell(p, n).frame; XCTAssertEqual(f.height, 44, accuracy: 0.5, n); XCTAssertGreaterThanOrEqual(f.width, 44, n) } }
         let f = cell(.left, "Riff").frame; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.minY + 1.5)).tap(); until("its top edge") { self.cell(.left, "Riff").isSelected }
         let left = app.el("Left instance"); left.tap(); need(app.el("m5:1, melodic"), "the menu").tap(); until("swapped") { self.value(left) == "m5:1, melodic" }
         XCTAssertTrue(cell(.right, "Riff").isSelected, "m1:1 is on the right now, still on RIFF"); XCTAssertTrue(cell(.left, "Scenes").isSelected); shot("swapped")
