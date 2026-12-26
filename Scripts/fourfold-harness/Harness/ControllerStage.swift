@@ -1,6 +1,6 @@
 //  ControllerStage.swift
 //  FOURFOLD CONTROLLER (ferry 2026-12-24): the Controller's window on real Fourfolds that are playing, for pictures and for real fingers.
-//    sh Scripts/fourfold-harness/run.sh --controller WIDTHxHEIGHT [--menu left|right] [--tabs riff,stack] [--alone] [--light] [--stopped] [--busy]
+//    sh Scripts/fourfold-harness/run.sh --controller WIDTHxHEIGHT [--menu left|right] [--tabs scenes|euclid|riff|stack|kit|vel,…] [--lanes 2,-] [--alone] [--light] [--stopped] [--busy]
 //  Names as AUM gives them: a melody on m1:1 and drums on m5:1, then one its host doesn't name and one that reads as the first does. `--busy`: a scene waiting, one edited, REVERT counting.
 //  `--page` (for `controller-ui.sh`): the second instance's own page under the Controller, and between them one line that says what both hold. A tap on the line closes that instance's window, as a host does, and opens it again.
 //  Beside the line, how busy the main thread was in the last second. A tap on that tells the instance's page that it is away and leaves its view where it is (a host that hides its windows in its own process does that), or that it is back.
@@ -22,7 +22,7 @@ struct InstanceWindow: UIViewControllerRepresentable {
         override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); FourfoldHostEmbedding.willAppear(self, visibility: visibility); visibility.onScreen = true }
         override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); FourfoldHostEmbedding.measured(self, visibility: visibility) }
         override func viewSafeAreaInsetsDidChange() { super.viewSafeAreaInsetsDidChange(); FourfoldHostEmbedding.measured(self, visibility: visibility) }
-        override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); visibility.onScreen = false; unit.letGoOfHeldFingers() }
+        override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); visibility.onScreen = false; FourfoldRootView.letGo(unit, of: visibility) }
     }
     final class Desk: UIViewController {
         var plug: Plug!
@@ -69,7 +69,8 @@ struct ControllerStage: View {
         .onAppear {
             if Self.has("--light") { UserDefaults.standard.set(FourfoldAppearance.light.rawValue, forKey: FourfoldAppearance.key) } else { UserDefaults.standard.set(FourfoldAppearance.dark.rawValue, forKey: FourfoldAppearance.key) }
             Self.band.bufferSize = Self.value("--buffer").flatMap { UInt32($0) } ?? 512
-            for (side, tab) in zip(FourfoldControllerSide.allCases, (Self.value("--tabs") ?? "").split(separator: ",")) { state.show(tab == "riff" ? .riff : tab == "stack" || tab == "kit" ? .stack : .scenes, side) }
+            for (side, tab) in zip(FourfoldControllerSide.allCases, (Self.value("--tabs") ?? "").split(separator: ",")) { state.show(FourfoldControllerTab.allCases.first { "\($0)" == tab } ?? (tab == "kit" ? .stack : tab == "vel" ? .velocity : .scenes), side) }
+            for (side, lane) in zip(FourfoldControllerSide.allCases, (Self.value("--lanes") ?? "").split(separator: ",")) { state.show(lane: Int(lane).map { $0 - 1 }, side) }
             #if DEBUG
             if Self.has("--time") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { FourfoldTimes.shared.run(Self.units[1]) }; Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in if FourfoldTimes.shared.finished > 0 { t.invalidate(); fputs("TIMES \(FourfoldTimes.shared.lines.joined(separator: "\nTIMES "))\nTIMES DONE\n", stderr) } } }
             #endif

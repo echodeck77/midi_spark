@@ -1,6 +1,7 @@
 //  ControllerPage.swift
-//  FOURFOLD CONTROLLER (ferry 2026-12-24) — the Controller's window: two sides, each a selector (§3) over a card with the chosen instance's scenes (§4) or, on its other tabs (Paul 2026-12-25), one of the grids of its page: RIFF, STACK, and KIT for a
-//  DRUM session. Frames, names, tabs and choices come from `ControllerModel.swift`; what a side's scenes show and do from `ControllerScenes.swift`; a grid IS the instance's own page (`FourfoldRootView`, `alone`). This paints and passes on touches.
+//  FOURFOLD CONTROLLER (ferry 2026-12-24) — the Controller's window: two sides, each a selector (§3), with its instance's ↶ and ↷ beside it (2026-12-26), over a card with the chosen instance's scenes (§4) or, on its other tabs, a part of its page: the lanes
+//  (EUCLID, 2026-12-26) and the grids, RIFF, STACK (KIT in a DRUM session) and VEL/GATE. Frames, names, tabs and choices come from `ControllerModel.swift`; what a side's scenes show and do from `ControllerScenes.swift`; a part of the page IS the instance's own
+//  page (`FourfoldRootView`, `alone`). This paints and passes on touches.
 
 import SwiftUI
 
@@ -45,7 +46,7 @@ struct FourfoldControllerPage: View {
     private func selector(_ s: FourfoldControllerSide, _ L: FourfoldControllerLayout) -> AnyView {
         let i = state.connected(s), name = called(i)
         return placed(
-            FourfoldDropDownFace(value: name ?? "\u{2013}", valueFont: 15, mark: i?.mode, markFont: 12, raised: true)
+            FourfoldDropDownFace(value: name ?? "\u{2013}", valueFont: 15, mark: i?.mode, markFont: 12, keepsEnd: true, raised: true)
                 .onTapGesture { open = open == s || !Self.opens(state.list.count) ? nil : s }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(s == .left ? "Left instance" : "Right instance").accessibilityValue(name.map { "\($0), \(i!.mode.lowercased())" } ?? "none")
@@ -81,7 +82,7 @@ struct FourfoldControllerPage: View {
         return placed(
             FourfoldDropDownList {
                 ForEach(Array(zip(names, state.list).enumerated()), id: \.offset) { _, x in
-                    FourfoldDropDownRow(name: x.0, lit: x.1 == chosen, dot: Color(hex: 0x0D0F14), detail: x.1.mode, height: FourfoldControllerLayout.listRowH, smallest: 1) { state.choose(x.1.id, s); open = nil }
+                    FourfoldDropDownRow(name: x.0, lit: x.1 == chosen, dot: Color(hex: 0x0D0F14), keepsEnd: true, detail: x.1.mode, height: FourfoldControllerLayout.listRowH, smallest: 1) { state.choose(x.1.id, s); open = nil }
                 }
                 #if DEBUG
                 FourfoldDropDownDivider()                                                             // §2.7: the dev readout. The window itself has no room for it now, and is the same in every build
@@ -95,92 +96,106 @@ struct FourfoldControllerPage: View {
     // MARK: §4 the scenes, and the grids
 
     private func card(_ s: FourfoldControllerSide, _ L: FourfoldControllerLayout) -> AnyView {
-        let c = L.cards[s.rawValue], i = state.connected(s), g = L.grid(s)
+        let c = L.cards[s.rawValue], i = state.connected(s), g = L.grid(s), tab = state.tab(s)
         func inCard(_ r: CGRect) -> CGRect { r.offsetBy(dx: -c.minX, dy: -c.minY) }
-        return placed(FourfoldControllerCard(scenes: s == .left ? left : right, window: visibility, name: called(i) ?? "", drum: i?.drum ?? false, tab: state.tab(s),
-                                             tabs: inCard(L.tabs(s)), body: inCard(L.body(s)), grid: inCard(g.frame), above: g.above) { state.show($0, s) }, c)
+        let part = tab.part.map { p in p == .lanes ? (EuclideousPageAlone(part: p, lane: state.lanes[s.rawValue]), inCard(L.lanes(s))) : (EuclideousPageAlone(part: p, above: g.above), inCard(g.frame)) }
+        return placed(FourfoldControllerCard(scenes: s == .left ? left : right, window: visibility, name: called(i) ?? "", drum: i?.drum ?? false, tab: tab, tabs: inCard(L.tabs(s)), body: inCard(L.body(s)), part: part,
+                                             onTab: { state.show($0, s) }, onLane: { state.show(lane: $0, s) }), c)
     }
 }
 
-/// §4.1: one side's card: the tabs, and under them its instance's SCENES, by the very view Fourfold's own tab is, or a grid of its page, which is that page.
+/// §4.1: one side's card: the tabs, and under them its instance's SCENES, by the very view Fourfold's own tab is, or a part of its page, which is that page.
 private struct FourfoldControllerCard: View {
     @ObservedObject var scenes: FourfoldControllerScenes
     let window: FourfoldViewVisibility
     let name: String, drum: Bool, tab: FourfoldControllerTab
-    let tabs: CGRect, inner: CGRect, grid: CGRect, above: CGFloat
-    let onTab: (FourfoldControllerTab) -> Void
-    /// The grid needs the tabs' place (the STACK grid's chance editor).
+    let tabs: CGRect, inner: CGRect
+    /// The part of the page this tab is, and where it goes; nil: the scenes.
+    let part: (alone: EuclideousPageAlone, frame: CGRect)?
+    let onTab: (FourfoldControllerTab) -> Void, onLane: (Int?) -> Void
+    /// The part needs the tabs' place (the STACK grid's chance editor).
     @State private var covered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    init(scenes: FourfoldControllerScenes, window: FourfoldViewVisibility, name: String, drum: Bool, tab: FourfoldControllerTab, tabs: CGRect, body: CGRect, grid: CGRect, above: CGFloat, onTab: @escaping (FourfoldControllerTab) -> Void) {
-        self.scenes = scenes; self.window = window; self.name = name; self.drum = drum; self.tab = tab; self.tabs = tabs; inner = body; self.grid = grid; self.above = above; self.onTab = onTab
+    init(scenes: FourfoldControllerScenes, window: FourfoldViewVisibility, name: String, drum: Bool, tab: FourfoldControllerTab, tabs: CGRect, body: CGRect, part: (alone: EuclideousPageAlone, frame: CGRect)?, onTab: @escaping (FourfoldControllerTab) -> Void, onLane: @escaping (Int?) -> Void) {
+        self.scenes = scenes; self.window = window; self.name = name; self.drum = drum; self.tab = tab; self.tabs = tabs; inner = body; self.part = part; self.onTab = onTab; self.onLane = onLane
     }
     var body: some View {
         let look = scenes.look
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card))
             ZStack(alignment: .topLeading) {
-                if let t = tab.grid, let unit = scenes.unit {
-                    let page = FourfoldModel.of(unit).number                                          // another instance: another page
-                    Grid(unit: unit, page: page, alone: EuclideousGridAlone(tab: t, above: above), window: window, covered: $covered).equatable().id(page)
-                        .frame(width: grid.width, height: grid.height).offset(x: grid.minX, y: grid.minY)
+                let page = scenes.unit.map { FourfoldModel.of($0).number } ?? 0                       // another instance: another page, and no finger that was on the last one's
+                if let p = part, let unit = scenes.unit {
+                    Part(unit: unit, page: page, alone: p.alone, window: window, covered: $covered, onLane: onLane, onPerforming: { scenes.performs($0) }).equatable().id(page)
+                        .opacity(scenes.closed ? 0.38 : 1).disabled(scenes.closed)
+                        .frame(width: p.frame.width, height: p.frame.height).offset(x: p.frame.minX, y: p.frame.minY)
                 } else {
-                    Panel(scenes: scenes, look: look ?? .init(), size: inner.size, reduceMotion: reduceMotion).equatable()
+                    Panel(scenes: scenes, page: page, look: look ?? .init(), size: inner.size, reduceMotion: reduceMotion).equatable().id(page)
                         .opacity(look == nil ? 0.32 : look!.paused ? 0.38 : 1)                        // §4.11, §4.10
-                        .allowsHitTesting(look.map { !$0.paused } ?? false)
+                        .disabled(look?.paused ?? true)                                               // (VoiceOver says so too)
                         .offset(x: inner.minX, y: inner.minY)
                 }
-                if !(covered && tab.grid != nil) {
-                    FourfoldControllerTabs(drum: drum, shown: tab, onTab: onTab)
-                        .opacity(look == nil ? 0.32 : 1).allowsHitTesting(look != nil)
+                if !(covered && part != nil) {
+                    FourfoldControllerTabs(row: FourfoldControllerTabRow(width: tabs.width, drum: drum), drum: drum, shown: tab, onTab: onTab)
+                        .opacity(look == nil ? 0.32 : 1).disabled(look == nil)
                         .frame(width: tabs.width, height: tabs.height).offset(x: tabs.minX, y: tabs.minY)
                 }
             }
-            .accessibilityElement(children: .contain).accessibilityLabel(name).accessibilityHidden(look == nil)      // §7.2
+            .accessibilityElement(children: .contain).accessibilityLabel(name).modifier(FourfoldUnheard(look == nil))      // §7.2
         }
         .background(FourfoldTouchWatcher(topInset: 0) { scenes.touched($0) })
     }
-    /// A grid of the instance's page: that page, in this window. It draws itself; it is made anew only when it is another one, because the card is told of every edit, and the page's timers must not begin again with each.
-    private struct Grid: View, Equatable {
+    /// A part of the instance's page: that page, in this window. It draws itself; it is made anew only when it is another one, because the card is told of every edit, and the page's timers must not begin again with each.
+    private struct Part: View, Equatable {
         weak var unit: FourfoldAudioUnit?
-        let page: Int, alone: EuclideousGridAlone, window: FourfoldViewVisibility
+        let page: Int, alone: EuclideousPageAlone, window: FourfoldViewVisibility
         @Binding var covered: Bool
-        static func == (a: Grid, b: Grid) -> Bool { a.page == b.page && a.alone == b.alone && a.window === b.window }
-        var body: some View { let c = $covered; return EuclideousStackBreak { AnyView(FourfoldRootView(au: unit, visibility: window, alone: alone, onAloneCover: { c.wrappedValue = $0 })) } }
+        let onLane: (Int?) -> Void, onPerforming: (Int) -> Void
+        static func == (a: Part, b: Part) -> Bool { a.page == b.page && a.alone == b.alone && a.window === b.window }
+        var body: some View { let c = $covered; return EuclideousStackBreak { AnyView(FourfoldRootView(au: unit, visibility: window, alone: alone, onAloneCover: { c.wrappedValue = $0 }, onAloneLane: onLane, onAlonePerforming: onPerforming)) } }
     }
     /// Drawn again only when what it shows has changed: an instance that is being edited tells its Controllers of every edit, and few of them show here.
     private struct Panel: View, Equatable {
-        let scenes: FourfoldControllerScenes, look: FourfoldControllerScenes.Look, size: CGSize, reduceMotion: Bool
-        static func == (a: Panel, b: Panel) -> Bool { a.scenes === b.scenes && a.look == b.look && a.size == b.size && a.reduceMotion == b.reduceMotion }
+        let scenes: FourfoldControllerScenes, page: Int, look: FourfoldControllerScenes.Look, size: CGSize, reduceMotion: Bool
+        static func == (a: Panel, b: Panel) -> Bool { a.scenes === b.scenes && a.page == b.page && a.look == b.look && a.size == b.size && a.reduceMotion == b.reduceMotion }
         private static let laneColours = FourfoldLaneTone.dark.map { Color(hex: $0) }
         var body: some View {
             FourfoldScenesPanel(state: look.scenes, size: size, laneColours: Panel.laneColours, running: look.running, barBeats: look.barBeats, paused: look.paused, reduceMotion: reduceMotion, beatAt: { scenes.beat(at: $0) },
-                                onTap: { scenes.tap($0) }, onCapture: { scenes.capture($0) }, onSwitch: { scenes.set($0) }, onPlayheads: { scenes.set($0) }, onRevert: { scenes.setRevert($0) },
+                                onTap: { scenes.tap($0, of: page) }, onCapture: { scenes.capture($0, of: page) }, onSwitch: { scenes.set($0) }, onPlayheads: { scenes.set($0) }, onRevert: { scenes.setRevert($0) },
                                 showsRec: false, reach: FourfoldControllerLayout.settingsReach)
         }
     }
 }
 
+/// Out of VoiceOver's reach while `off`. Not a plain `accessibilityHidden(off)`: its `false` brings back everything that is hidden inside.
+private struct FourfoldUnheard: ViewModifier {
+    let off: Bool
+    init(_ off: Bool) { self.off = off }
+    @ViewBuilder func body(content: Content) -> some View { if off { content.accessibilityHidden(true) } else { content } }
+}
+
 /// A side's tabs, in the look of the page's own RIFF | STACK row and in its place. 44 to a finger.
 private struct FourfoldControllerTabs: View {
+    let row: FourfoldControllerTabRow
     let drum: Bool, shown: FourfoldControllerTab
     let onTab: (FourfoldControllerTab) -> Void
     private typealias L = FourfoldControllerLayout
+    private typealias R = FourfoldControllerTabRow
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(FourfoldControllerTab.tabs(drum: drum), id: \.rawValue) { t in
-                let sel = t == shown
-                Text(t.label(drum: drum)).font(.system(size: FourfoldScenesLayout.settingText, weight: .heavy, design: .monospaced)).tracking(1.1).lineLimit(1).fixedSize()
+        HStack(spacing: R.gap) {
+            ForEach(row.tabs.indices, id: \.self) { i in
+                let t = row.tabs[i], sel = t == shown
+                Text(row.words[i]).font(.system(size: FourfoldScenesLayout.settingText, weight: .heavy, design: .monospaced)).tracking(row.tracking).lineLimit(1).fixedSize()
                     .foregroundColor(Color(hex: sel ? 0x0D0F14 : FourfoldStyle.label))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: row.widths[i]).frame(maxHeight: .infinity)
                     .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.segmentRadius).fill(sel ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
-                    .contentShape(FourfoldReach(up: L.tabsUp + 2, down: L.tabsDown + 2))              // (from the segment, 2 inside the strip)
+                    .contentShape(FourfoldReach(up: L.tabsUp + R.rim, down: L.tabsDown + R.rim))      // (from the segment, 2 inside the strip)
                     .onTapGesture { if !sel { onTab(t) } }
                     .accessibilityElement(children: .ignore).accessibilityLabel(t.spoken(drum: drum)).accessibilityAddTraits(sel ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityIdentifier("controller.tab.\(t.rawValue)")
+                    .accessibilityIdentifier("controller.tab.\(t)")
             }
         }
-        .padding(2)
+        .padding(R.rim)
         .background(RoundedRectangle(cornerRadius: EuclideousLaneStripMetrics.containerRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
     }
 }

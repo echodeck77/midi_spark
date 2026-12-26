@@ -83,6 +83,18 @@ func code(_ s: String) -> OSType { s.utf8.reduce(0) { $0 << 8 | OSType($1) } }
             check(id(n) == "none", "…and saves none")
         }
     }
+    /// The same session opened again without the host being quit: whichever way the old instances go, the new ones are the ones that were saved, and the new Controller has them on its sides. (Adversarial review 2026-12-26: they used to come back with new IDs, and both sides read "–".)
+    func reopened() async {
+        guard let s = NSDictionary(contentsOf: saved) as? [String: Any] else { return }
+        func state(_ n: String) -> [String: Any]? { s[n] as? [String: Any] }
+        func open() async { await load("controller", "Frfc", state("controller")); await load("drums", "Frfd", state("drums"), prepareFirst: true); await load("melody", "Frfd", state("melody")) }
+        let want = ["melody", "drums"].map { state($0)?[key] as? String ?? "none" }
+        var old = units; units = []; await open(); await wait(0.5); let between = [id("melody"), id("drums")]; check(!between.contains(want[0]) && !between.contains(want[1]), "opened again beside the old one: for a moment they are strangers"); _ = old.count; old = []
+        await wait(2.5); check([id("melody"), id("drums")] == want, "the old one let go: they are the instances they were"); let two = await all(2, "the old one let go"); _ = two
+        var sides = await ask(unit("controller")).sides; check(sides == want, "…and the new Controller shows both: \(sides)")
+        old = units; units = []; for u in old { u.au.deallocateRenderResources() }; await wait(1.6); await open(); await wait(0.6)
+        check([id("melody"), id("drums")] == want, "the old one stopped, and kept: the same at once"); sides = await ask(unit("controller")).sides; check(sides == want, "…on both sides: \(sides)"); old = []; await wait(1.5); sides = await ask(unit("controller")).sides; check(sides == want && [id("melody"), id("drums")] == want, "…and still when it is let go")
+    }
     func again() async {
         guard let s = NSDictionary(contentsOf: saved) as? [String: Any] else { check(false, "no saved session"); return }
         func state(_ n: String) -> [String: Any]? { s[n] as? [String: Any] }
@@ -92,6 +104,7 @@ func code(_ s: String) -> OSType { s.utf8.reduce(0) { $0 << 8 | OSType($1) } }
         check(two.process != s["process"] as? Int, "(in a new process: the old one is gone)")
         check(id("drums") == state("drums")?[key] as? String && id("melody") == state("melody")?[key] as? String && Set(two.ids) == [id("drums"), id("melody")], "both are the instances they were, whichever way round the host does it")
         let shown = await ask(unit("controller")).sides; check(shown == [id("melody"), id("drums")], "…and has found the same two again, each on its side")
+        await reopened()
         for n in ["melody", "controller"] {                                      // …and only now the windows
             let vc = await withCheckedContinuation { c in unit(n).requestViewController { c.resume(returning: $0) } }
             check(vc != nil, "\(n) has a window")

@@ -24,6 +24,7 @@ final class FourfoldControllerTests: XCTestCase {
         XCTAssertEqual(fourfoldControllerNames([instance(1, false, "Fourfold"), instance(2, false, "Fourfold"), instance(3, false, "Bass")]), ["Fourfold 1", "Fourfold 2", "Bass"])
         let a = instance(1, false, "Fourfold"); var b = instance(2, true, "Fourfold")
         XCTAssertEqual(fourfoldControllerNames([a, b]), ["Fourfold", "Fourfold"], "one reads MELODIC, the other DRUM"); b.drum = false; XCTAssertEqual(fourfoldControllerNames([a, b]), ["Fourfold 1", "Fourfold 2"], "…until the mode changes")
+        XCTAssertEqual(fourfoldControllerNames([instance(1, false, "Lead"), instance(2, false, "Lead"), instance(3, false, "Lead 1"), instance(4, true, "Lead 1")]), ["Lead 2", "Lead 3", "Lead 1", "Lead 1"], "a number that another is called by already is not given again")
     }
 
     // MARK: which two
@@ -57,13 +58,24 @@ final class FourfoldControllerTests: XCTestCase {
         } }
     }
     func testAnInstanceThatGoesLeavesADashAndIsTakenUpAgain() {
-        let a = instance(1), b = instance(2, true), x = instance(3); var c = FourfoldControllerChoice(); c.update([a, b, x]); c.update([b, x])
-        XCTAssertNil(c.connected(.left, in: [b, x])); XCTAssertEqual(c.id(.left), a.id, "the ID is kept, and nothing takes its place"); c.update([b, x, a]); XCTAssertEqual(c.connected(.left, in: [b, x, a]), a)
+        let a = instance(1), b = instance(2, true), x = instance(3); var c = FourfoldControllerChoice(); c.update([a, b, x], now: 0); c.update([b, x], now: 100)
+        XCTAssertNil(c.connected(.left, in: [b, x])); XCTAssertEqual(c.id(.left), a.id, "the ID is kept, and nothing takes its place"); c.update([b, x, a], now: 200); XCTAssertEqual(c.connected(.left, in: [b, x, a]), a)
+    }
+    /// Adversarial review 2026-12-26: while a host opens a session, a side that has never had a choice fills itself with what is there just then. If that turns out to be the other side's instance, or one of the session that is closing, it was no choice: it would wait for ever.
+    func testASideThatFilledItselfWhileASessionWasOpeningIsNotStuck() {
+        // the session: one Fourfold, on the left. The host prepares it before it brings its ID, so for a moment it is a stranger, and the empty right side takes it
+        let a = instance(1); var u = instance(50); let drums = instance(3, true); var c = FourfoldControllerChoice(saved: ["left": a.id]); c.update([u], now: 0); XCTAssertEqual(sides(c), [a.id, u.id]); u.id = a.id; c.update([u], now: 1)
+        XCTAssertEqual(sides(c), [a.id, nil], "it is the left's: the right has never had a choice"); XCTAssertEqual(c.saved as NSDictionary, ["left": a.id] as NSDictionary); c.update([u, drums], now: 60); XCTAssertEqual(sides(c), [a.id, drums.id], "…and fills itself when it can")
+        // the right fills itself with one of the session that is just closing
+        let old = instance(7, true); c = FourfoldControllerChoice(saved: ["left": a.id]); c.update([old], now: 0); XCTAssertEqual(sides(c), [a.id, old.id]); c.update([a], now: 4); XCTAssertEqual(sides(c), [a.id, nil]); c.update([a, drums], now: 90); XCTAssertEqual(sides(c), [a.id, drums.id])
+        // …but one that its host has only stopped is waited for, one that went later too, and so is one that was chosen by hand
+        for (later, sleeping) in [(4.0, true), (40, false)] { c = FourfoldControllerChoice(); c.update([a, old], now: 0); c.update([a, drums], now: later) { _ in sleeping }; XCTAssertEqual(sides(c), [a.id, old.id]) }
+        let l = [a, old, drums]; c = FourfoldControllerChoice(); c.update(l, now: 0); c.choose(drums.id, .right, in: l); c.update([a, old]); XCTAssertEqual(sides(c), [a.id, drums.id])
     }
     /// What lets a side follow its instance to a new ID is where that instance is in memory, and a new one can be made just where the old one was.
     func testOneMadeWhereTheOldOneWasIsAStranger() {
-        let a = instance(1), b = instance(2, true); var c = FourfoldControllerChoice(); c.update([a, b]); c.update([b]); var y = instance(5); y.key = a.key
-        c.update([b, y]); XCTAssertEqual(sides(c), [a.id, b.id]); XCTAssertNil(c.connected(.left, in: [b, y]), "the side still waits for its own"); c.update([b, y, a]); XCTAssertEqual(c.connected(.left, in: [b, y, a])?.id, a.id)
+        let a = instance(1), b = instance(2, true); var c = FourfoldControllerChoice(); c.update([a, b], now: 0); c.update([b], now: 100); var y = instance(5); y.key = a.key
+        c.update([b, y], now: 101); XCTAssertEqual(sides(c), [a.id, b.id]); XCTAssertNil(c.connected(.left, in: [b, y]), "the side still waits for its own"); c.update([b, y, a]); XCTAssertEqual(c.connected(.left, in: [b, y, a])?.id, a.id)
     }
     /// A host may prepare an instance before it brings the session with its ID: the side that has it already goes with it.
     func testASideFollowsItsInstanceToTheIDItsSessionBrings() {
@@ -78,15 +90,15 @@ final class FourfoldControllerTests: XCTestCase {
     func testNoOrderOfThingsPutsOneOnBothSidesOrLosesAChoice() {
         struct RNG: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s &+= 0x9E37_79B9_7F4A_7C15; var z = s; z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return z ^ (z >> 31) } }
         for seed in 0..<2000 {
-            var rng = RNG(s: UInt64(seed)), next = 100; var here: [FourfoldControllerInstance] = [], away: [FourfoldControllerInstance] = [], c = FourfoldControllerChoice()
+            var rng = RNG(s: UInt64(seed)), next = 100; var here: [FourfoldControllerInstance] = [], away: [FourfoldControllerInstance] = [], c = FourfoldControllerChoice(), t = 0.0
             for _ in 0..<40 {
-                let before = sides(c)
+                let before = sides(c); t += 100
                 switch Int.random(in: 0..<7, using: &rng) {
-                case 0, 1: next += 1; var u = instance(next, Bool.random(using: &rng)); if !away.isEmpty, Bool.random(using: &rng) { u.key = away.removeLast().key }; here.append(u); c.update(here)      // (one that went is gone for good now and then, and the new one is where it was)
-                case 2: if !here.isEmpty { away.append(here.remove(at: Int.random(in: 0..<here.count, using: &rng))); c.update(here) }
-                case 3: if !away.isEmpty { here.append(away.remove(at: Int.random(in: 0..<away.count, using: &rng))); c.update(here) }
-                case 4: if let i = here.indices.randomElement(using: &rng) { here[i].drum.toggle(); c.update(here) }
-                case 5: c = FourfoldControllerChoice(saved: c.saved); c.update(here)
+                case 0, 1: next += 1; var u = instance(next, Bool.random(using: &rng)); if !away.isEmpty, Bool.random(using: &rng) { u.key = away.removeLast().key }; here.append(u); c.update(here, now: t)      // (one that went is gone for good now and then, and the new one is where it was)
+                case 2: if !here.isEmpty { away.append(here.remove(at: Int.random(in: 0..<here.count, using: &rng))); c.update(here, now: t) }
+                case 3: if !away.isEmpty { here.append(away.remove(at: Int.random(in: 0..<away.count, using: &rng))); c.update(here, now: t) }
+                case 4: if let i = here.indices.randomElement(using: &rng) { here[i].drum.toggle(); c.update(here, now: t) }
+                case 5: c = FourfoldControllerChoice(saved: c.saved); c.update(here, now: t)
                 default: if let u = here.randomElement(using: &rng) { let s: FourfoldControllerSide = Bool.random(using: &rng) ? .left : .right; c.choose(u.id, s, in: here); XCTAssertEqual(c.connected(s, in: here), u, "seed \(seed)") }
                     let now = sides(c); XCTAssertTrue(now[0] == nil || now[0] != now[1], "seed \(seed)"); continue
                 }
@@ -99,10 +111,69 @@ final class FourfoldControllerTests: XCTestCase {
     // MARK: a side's tabs (Paul 2026-12-25)
 
     func testASidesTabs() {
-        XCTAssertEqual(FourfoldControllerTab.tabs(drum: false).map { $0.label(drum: false) }, ["SCENES", "RIFF", "STACK"]); XCTAssertEqual(FourfoldControllerTab.tabs(drum: true).map { $0.label(drum: true) }, ["SCENES", "KIT"])
-        XCTAssertEqual(FourfoldControllerTab.tabs(drum: true).map { $0.spoken(drum: true) }, ["Scenes", "Kit"])
-        XCTAssertEqual(FourfoldControllerTab.riff.resolved(drum: true), .stack, "a DRUM session has no RIFF: its KIT"); XCTAssertEqual(FourfoldControllerTab.riff.resolved(drum: false), .riff); XCTAssertEqual(FourfoldControllerTab.scenes.resolved(drum: true), .scenes)
-        for drum in [false, true] { for t in FourfoldControllerTab.allCases { XCTAssertTrue(FourfoldControllerTab.tabs(drum: drum).contains(t.resolved(drum: drum)), "a side shows one of its tabs"); if let g = t.grid { XCTAssertEqual(g.label(drum: drum), t.label(drum: drum), "the page's own names") } } }
+        XCTAssertEqual(FourfoldControllerTab.tabs(drum: false).map { $0.label(drum: false) }, ["SCENES", "EUCLID", "RIFF", "STACK", "VEL/GATE"]); XCTAssertEqual(FourfoldControllerTab.tabs(drum: true).map { $0.label(drum: true) }, ["SCENES", "EUCLID", "KIT", "VEL/GATE"])
+        XCTAssertEqual(FourfoldControllerTab.tabs(drum: true).map { $0.spoken(drum: true) }, ["Scenes", "Euclid", "Kit", "Velocity and gate"])
+        XCTAssertEqual(FourfoldControllerTab.riff.resolved(drum: true), .stack, "a DRUM session has no RIFF: its KIT"); XCTAssertEqual(FourfoldControllerTab.riff.resolved(drum: false), .riff)
+        for drum in [false, true] {
+            for t in FourfoldControllerTab.allCases {
+                XCTAssertTrue(FourfoldControllerTab.tabs(drum: drum).contains(t.resolved(drum: drum)), "a side shows one of its tabs")
+                switch t.part { case nil: XCTAssertEqual(t, .scenes); case .lanes?: XCTAssertEqual(t.label(drum: drum), EuclideousPageTab.rhythm.label(drum: drum)); case .grid(let g)?: XCTAssertEqual(g.label(drum: drum), t.label(drum: drum), "the page's own names") }
+            }
+            // in the page's own order: the grids as its panel has them, the lanes' tab where its strip has it, before the parts
+            let grids = FourfoldControllerTab.tabs(drum: drum).compactMap { t -> EuclideousRiffPanelTab? in if case .grid(let g)? = t.part { return g }; return nil }
+            XCTAssertEqual(grids, euclideousRiffPanelTabs(drum: drum)); let strip = euclideousLaneStripOrder(drum: drum); XCTAssertLessThan(strip.firstIndex(of: .rhythm)!, strip.firstIndex(of: .notes)!); XCTAssertEqual(FourfoldControllerTab.tabs(drum: drum)[1], .euclid)
+        }
+    }
+    /// The row of tabs at every width a side can have: it fills its row, no part is under 44, and every word has room in its part; or it says that it hasn't.
+    func testTheRowOfTabs() {
+        var short: [Bool: CGFloat] = [:], tight: [Bool: CGFloat] = [:]
+        for drum in [false, true] {
+            for w in stride(from: CGFloat(150), through: 900, by: 0.5) {
+                let r = FourfoldControllerTabRow(width: w, drum: drum), n = CGFloat(r.tabs.count), at = "\(w) \(drum ? "drum" : "melodic")"
+                XCTAssertEqual(r.tabs, FourfoldControllerTab.tabs(drum: drum)); XCTAssertEqual(r.widths.reduce(0, +) + (n - 1) * 2 + 4, w, accuracy: 0.01, "\(at): as wide as it is told")
+                if r.tight { tight[drum] = w; continue }
+                for (i, x) in r.widths.enumerated() { XCTAssertGreaterThanOrEqual(x, 43.5, "\(at): \(r.words[i])"); XCTAssertGreaterThanOrEqual(x, FourfoldControllerTabRow.textW(r.words[i], r.tracking) + (r.tracking > 0 ? 3.5 : 2.5), "\(at): \(r.words[i]) has room") }
+                if r.words.last == "VEL" { short[drum] = w } else { XCTAssertEqual(r.words, r.tabs.map { $0.label(drum: drum) }) }
+                let equal = (w - 4 - (n - 1) * 2) / n; if r.words.allSatisfy({ FourfoldControllerTabRow.textW($0) + 4 <= equal }), equal >= 44, r.words.last != "VEL" { XCTAssertTrue(r.widths.allSatisfy { abs($0 - equal) < 0.001 }, "\(at): equal parts where they do") }
+            }
+        }
+        print("CONTROLLER tabs: VEL/GATE is VEL up to \(short[false] ?? 0) (melodic), \(short[true] ?? 0) (drum); too tight up to \(tight[false] ?? 0), \(tight[true] ?? 0)")
+        XCTAssertFalse(FourfoldControllerTabRow(width: 294, drum: false).tight, "the size the extension asks a host for (760 \u{00D7} 480)"); XCTAssertEqual(FourfoldControllerTabRow(width: 294, drum: false).words.last, "VEL/GATE")
+        let narrow = FourfoldControllerTabRow(width: FourfoldControllerLayout(size: CGSize(width: 640, height: 480)).tabs(.left).width, drum: false); XCTAssertFalse(narrow.tight); XCTAssertEqual(narrow.tracking, 0, "640 wide: the letters stand closer")
+    }
+
+    // MARK: the lanes by themselves (2026-12-26)
+
+    /// At every size a side can have: the four numbers, always in their places, 44 each way; the four rows or one, with the card under them or none; nothing overlapping or outside; and what a tap on a number leaves.
+    func testTheLanesFrames() {
+        typealias L = EuclideousLanesAlone
+        for w in stride(from: CGFloat(260), through: 720, by: 10) { for h in stride(from: CGFloat(209), through: 1200, by: 7) {
+            let box = CGRect(x: 0, y: 0, width: w, height: h), at = "\(w) \u{00D7} \(h)", none = L(size: box.size, lane: nil)
+            for lane in [nil, 0, 1, 2, 3] as [Int?] {
+                let l = L(size: box.size, lane: lane), shown = (0..<4).filter { l.rows[$0] != nil }
+                XCTAssertEqual(l.both, h >= 209 + 8 + 216, at); XCTAssertEqual(l.lane, l.both ? lane ?? 0 : lane, "\(at): with room for all of it a lane is always chosen"); XCTAssertEqual(l.card != nil, l.lane != nil, at)
+                XCTAssertEqual(shown, l.both || lane == nil ? [0, 1, 2, 3] : [lane!], at); XCTAssertEqual(l.numbers, none.numbers, "\(at): the numbers stay where they are"); XCTAssertEqual(l.grounds.map { $0 != nil }, l.rows.map { $0 != nil })
+                let frames = l.numbers + l.rows.compactMap { $0 } + [l.card].compactMap { $0 }
+                for f in frames + l.grounds.compactMap({ $0 }) { XCTAssertTrue(box.insetBy(dx: -0.01, dy: -0.01).contains(f), "\(at): inside \(f)") }
+                for i in frames.indices { for j in frames.indices where j > i { XCTAssertFalse(frames[i].intersects(frames[j]), "\(at): \(i) and \(j) overlap") } }
+                for n in l.numbers { XCTAssertEqual(n.width, 44); XCTAssertTrue([44, 68].contains(n.height), at) }
+                for i in shown {
+                    let r = l.rows[i]!, g = l.grounds[i]!; XCTAssertTrue(g.insetBy(dx: 2.99, dy: 2.99).contains(r), "\(at): on its ground"); XCTAssertTrue([44, 68].contains(r.height), at); XCTAssertEqual(r.maxX, w - 3, accuracy: 0.001)
+                    if shown.count == 4 { XCTAssertEqual(r.minY, l.numbers[i].minY, "\(at): beside its number"); XCTAssertTrue(g.contains(l.numbers[i])) }
+                    XCTAssertGreaterThanOrEqual(r.width - 2 * (44 + EuclideousLaneCardMetrics.columnGap), 100, "\(at): the steps between the tiles")
+                }
+                if let c = l.card {
+                    XCTAssertEqual(l.cardSize.width * l.scale, c.width, accuracy: 0.01); XCTAssertEqual(l.cardSize.height * l.scale, c.height, accuracy: 0.01); XCTAssertEqual(l.scale, min(1, c.width / 290, c.height / 216), accuracy: 0.001, at); XCTAssertLessThanOrEqual(c.height, 320)
+                    let e = euclideousEuclidTabLayout(W: l.cardSize.width, H: l.cardSize.height); XCTAssertEqual(e.floors.filter { $0 != "g" }, [], "\(at): EUCLID is laid out in all the height it asks for"); XCTAssertGreaterThanOrEqual(e.g, 28, "\(at): a tile holds its word")
+                    if l.both { XCTAssertGreaterThanOrEqual(c.height, 216, at); XCTAssertEqual(c.width, w) }
+                }
+                for n in 0..<4 { XCTAssertEqual(L(size: box.size, lane: l.tapped(n)).lane, l.both || n != l.lane ? n : nil, "\(at): \(n) tapped") }
+            }
+            XCTAssertEqual(none.numbers[0].height == 68, h >= 305 + (h >= 433 ? 224 : 0), at)
+        } }
+        XCTAssertEqual(L(size: CGSize(width: 400, height: 600), lane: 9).lane, 3)
+        // the window a host is asked for, 760 \u{00D7} 480: the numbers, and a lane's card at its full size beside them
+        let side = FourfoldControllerLayout(size: CGSize(width: 760, height: 480)).lanes(.left).size, one = L(size: side, lane: 2); XCTAssertFalse(one.both); XCTAssertEqual(one.scale, 1); XCTAssertGreaterThanOrEqual(one.card!.height, 216)
     }
 
     // MARK: one page in several windows
@@ -115,6 +186,31 @@ final class FourfoldControllerTests: XCTestCase {
         w.came(left); XCTAssertTrue(w.shows(left)); XCTAssertFalse(w.looks(left), "one of them looks"); XCTAssertTrue(w.looks(own)); XCTAssertTrue(w.others(than: own) && w.others(than: left))
         w.went(own); XCTAssertFalse(w.shows(own)); XCTAssertTrue(w.shows(left) && w.looks(left), "the other goes on"); XCTAssertFalse(w.looks(own), "a closed page leaves it to the window that is there")
         w.went(left); XCTAssertFalse(w.any); XCTAssertTrue(w.looks(own) && w.looks(left), "none on screen: a closed page still writes down what lands"); XCTAssertFalse(w.shows(left))
+    }
+    func testWhetherThePageItselfIsOnScreenOrOnlyPartsOfIt() {
+        final class Window {}
+        let own = Window(), left = Window(); var w = FourfoldPageWindows(); w.came(left, whole: false); XCTAssertTrue(w.any); XCTAssertFalse(w.whole, "only a part of it"); w.came(own); XCTAssertTrue(w.whole); XCTAssertTrue(w.looks(left), "(the first still looks for both)"); w.went(own); XCTAssertFalse(w.whole); XCTAssertTrue(w.any)
+    }
+    /// What fingers hold (adversarial review 2026-12-26): one window by itself is what it always was; with two, each lets go only of its own, and where both hold one thing the later has it until it lets go.
+    func testEachWindowHoldsForItself() {
+        final class Thing {}
+        typealias H = FourfoldHolds
+        let own = Thing(), ownWindow = Thing(), part = Thing(), controller = Thing(); var h = H()
+        XCTAssertEqual(h.all, H.Held()); XCTAssertEqual(h.performingOnThePage, 0)
+        h.change(own, in: ownWindow) { h in h.cell = .init(lane: 0, at: 3) }; XCTAssertEqual(h.all.cell, .init(lane: 0, at: 3)); XCTAssertEqual(h.performingOnThePage, 1)
+        h.change(part, in: controller, whole: false) { h in h.cell = .init(lane: 1, at: 5) }; XCTAssertEqual(h.all.cell, .init(lane: 1, at: 5), "the later press"); XCTAssertEqual(h.performingOnThePage, 1, "the Controller's finger isn't on the page"); XCTAssertEqual(h.held(part).performing, 1)
+        h.change(own, in: ownWindow) { h in h.cell = nil }; XCTAssertEqual(h.all.cell, .init(lane: 1, at: 5), "the first lifts: the other goes on"); h.change(own, in: ownWindow) { h in h.cell = .init(lane: 2, at: 1) }; h.change(own, in: ownWindow) { h in h.cell = nil }; XCTAssertEqual(h.all.cell, .init(lane: 1, at: 5), "…and comes back after a later one")
+        // the ribbons one by one, a drum by lane, solos together, the locks counted
+        h.change(own, in: ownWindow) { h in h.ribbons = [4, 0, 0]; h.drums[2] = .init(selector: 1, note: 40); h.solo = 1; h.parts = 2; h.locks[3] = 1 }; h.change(part, in: controller, whole: false) { h in h.ribbons = [0, 6, 0]; h.solo = 1; h.parts = 8; h.locks[3] = 2 }
+        XCTAssertEqual(h.all.ribbons, [4, 6, 0]); XCTAssertEqual(h.all.drums, [2: .init(selector: 1, note: 40)]); XCTAssertEqual(h.all.solo, 1); XCTAssertEqual(h.all.parts, 10); XCTAssertEqual(h.all.locks, [0, 0, 0, 3])
+        h.change(part, in: controller, whole: false) { h in h.solo = 0 }; XCTAssertEqual(h.all.solo, 1, "the same lane held twice: the other finger still has it"); h.unlock(3); XCTAssertEqual(h.all.locks, [0, 0, 0, 0])
+        // a lift is no press: it doesn't make a finger the later one
+        do { var g = H(); g.change(own, in: ownWindow) { h in h.cell = .init(lane: 0, at: 1); h.ribbons[0] = 3 }; g.change(part, in: controller, whole: false) { h in h.cell = .init(lane: 0, at: 7) }; g.change(own, in: ownWindow) { h in h.ribbons[0] = 0 }; XCTAssertEqual(g.all.cell, .init(lane: 0, at: 7)); g.change(own, in: ownWindow) { h in h.ribbons[2] = 5 }; XCTAssertEqual(g.all.cell, .init(lane: 0, at: 1)) }
+        // a window goes: its own holds go with it, whether its view says so or its host
+        var g = h; g.gone(part); XCTAssertEqual(g.all.ribbons, [4, 0, 0]); XCTAssertNil(g.all.cell); XCTAssertEqual(g.all.parts, 2); g = h; g.gone(window: ownWindow); XCTAssertEqual(g.all.ribbons, [0, 6, 0]); XCTAssertEqual(g.all.cell, .init(lane: 1, at: 5)); XCTAssertEqual(g.all.drums, [:]); g.gone(window: controller); XCTAssertEqual(g.all, H.Held())
+        autoreleasepool { let gone = Thing(); h.change(gone, in: gone) { h in h.test = 2 }; XCTAssertEqual(h.all.test, 2) }; XCTAssertNil(h.all.test, "a view that is simply gone holds nothing")
+        // SCENES §3.4: which fingers only perform
+        var e = H.Held(); e.pool = .init(lane: 0, at: 1); e.locks = [1, 0, 0, 0]; XCTAssertEqual(e.performing, 0, "a POOL cell and a lane's sliders are edits"); e.test = 1; e.cell = .init(lane: 0, at: 0); e.ribbons = [1, 0, 2]; e.drums = [0: .init(selector: 0, note: 36), 3: .init(selector: 0, note: 36)]; e.solo = 3; e.parts = 1; XCTAssertEqual(e.performing, 7)
     }
     /// A host that takes a window away without a word must not leave the page to nobody.
     func testAWindowThatIsSimplyGoneIsOut() {
@@ -151,7 +247,12 @@ final class FourfoldControllerTests: XCTestCase {
             // the tabs: 44 to a finger, clear of the selector above and of the settings row below; and over a grid just where the page's own row stands
             let tabs = L.tabs(side), g = L.grid(side), P = euclideousRiffPanelLayout(box: g.frame.size), up = FourfoldControllerLayout.tabsUp, down = FourfoldControllerLayout.tabsDown
             XCTAssertTrue(card.contains(tabs), "\(at): the tabs"); XCTAssertEqual(tabs.height + up + down, 44); XCTAssertGreaterThanOrEqual(tabs.minY - up, L.selectors[side.rawValue].maxY, at); XCTAssertLessThanOrEqual(tabs.maxY + down, reach[0].minY + 0.001, at)
-            if !L.flags.contains(.tab) { XCTAssertGreaterThanOrEqual((tabs.width - 4) / 3, 44, "\(at): each of three") } else { XCTAssertLessThan((tabs.width - 4) / 3, 51, at); XCTAssertLessThan(parts0(S), (tabs.width - 4) / 3 + 0.001, "\(at): NOW and BAR are narrower still, so the arrangement is theirs to choose") }
+            XCTAssertEqual(L.flags.contains(.tab), FourfoldControllerTabRow(width: tabs.width, drum: false).tight, at)
+            // the lanes: under the tabs, clear of their reach, to the card's foot
+            let lanes = L.lanes(side), four = EuclideousLanesAlone(size: lanes.size, lane: nil), one = EuclideousLanesAlone(size: lanes.size, lane: 0)
+            XCTAssertTrue(card.insetBy(dx: 7.99, dy: 0).contains(lanes) || lanes.width <= 1 || lanes.height <= 1, "\(at): the lanes"); XCTAssertGreaterThanOrEqual(lanes.minY, tabs.maxY + down, at)
+            if lanes.height > 100 { XCTAssertLessThanOrEqual(four.grounds.compactMap { $0?.maxY }.max()!, lanes.height + 0.001, "\(at): four rows") }
+            XCTAssertEqual(L.flags.contains(.lanes), one.scale < 1 || lanes.height < 209, at)
             XCTAssertEqual(tabs.maxY, g.frame.minY + EuclideousRiffPanelMetrics.padding + P.tabRowH, accuracy: 0.001, at); XCTAssertEqual(tabs.minX, g.frame.minX + P.firstColumnX, accuracy: 0.001, at)
             XCTAssertEqual(g.frame.maxY, card.maxY, accuracy: 0.001); XCTAssertEqual(g.frame.width, card.width); XCTAssertEqual(g.above, FourfoldControllerLayout.tabsH - P.tabRowH, accuracy: 0.001, at)
             let chance = euclideousStackChanceToggleRect(box: g.frame.size, above: g.above), band = euclideousStackChanceLaneBand(box: g.frame.size, above: g.above)
@@ -163,7 +264,6 @@ final class FourfoldControllerTests: XCTestCase {
         }
         for rows in [0, 1, 3, 40] { let m = L.menu(.right, rows: rows, in: size); XCTAssertTrue(window.contains(m), "\(at): the menu stays in the window"); XCTAssertGreaterThanOrEqual(m.height, 44); XCTAssertEqual(m.width, L.cards[1].width, "\(at): as wide as its side") }
     }
-    private func parts0(_ S: FourfoldScenesLayout) -> CGFloat { (S.switchRect.width - 2) / 2 }
     func testEveryFrameAtEveryHostSize() {
         // at every size a window can have: side by side where that has room, stacked where only that has, else whichever comes nearer
         for w in stride(from: 320, through: 1376, by: 8) { for h in stride(from: 320, through: 1376, by: 8) {
@@ -177,13 +277,15 @@ final class FourfoldControllerTests: XCTestCase {
             let L = FourfoldControllerLayout(size: size), name = "\(Int(size.width))×\(Int(size.height))"
             for x in [false, true] { proveFrames(size, FourfoldControllerLayout(size: size, stacked: x), name) }
             let slot = FourfoldScenesLayout(body: L.body(.left).size, rec: false).slots[0], cell = euclideousRiffPanelLayout(box: L.grid(.left).frame.size), stack = euclideousStackGridLayout(box: L.grid(.left).frame.size)
-            said.append("\(name) \(L.stacked ? "stacked" : "side by side"), slots \(Int(slot.width))×\(Int(slot.height)), riff cells \(Int(cell.cellW))×\(Int(cell.cellH)), stack cells \(Int(stack.colW))×\(Int(stack.rowH))\(L.flags.isEmpty ? "" : " FLAGGED " + L.flags.map { $0.rawValue }.joined(separator: ", ") + String(format: " (smallest %.0f)", L.smallestTarget))")
+            let lanes = EuclideousLanesAlone(size: L.lanes(.left).size, lane: 0), row = FourfoldControllerTabRow(width: L.tabs(.left).width, drum: false)
+            said.append("\(name) \(L.stacked ? "stacked" : "side by side"), slots \(Int(slot.width))×\(Int(slot.height)), riff cells \(Int(cell.cellW))×\(Int(cell.cellH)), stack cells \(Int(stack.colW))×\(Int(stack.rowH)), tabs \(row.widths.map { "\(Int($0))" }.joined(separator: "/"))\(row.words.last == "VEL" ? " VEL" : ""), lanes \(lanes.both ? "four and a card" : "four or a card"), rows \(Int(lanes.rows[0]!.height)), card \(Int(lanes.card!.width))×\(Int(lanes.card!.height))\(lanes.scale < 1 ? String(format: " at %.2f", lanes.scale) : "")\(L.flags.isEmpty ? "" : " FLAGGED " + L.flags.map { $0.rawValue }.joined(separator: ", ") + String(format: " (smallest %.0f)", L.smallestTarget))")
         }
         print("CONTROLLER frames: \(said.joined(separator: " | "))")
         for (w, h, stacked) in [(1190, 726, false), (814, 1102, false), (760, 480, false), (1376, 1032, false), (700, 900, true), (600, 900, true), (480, 760, true)] as [(CGFloat, CGFloat, Bool)] {
-            let L = FourfoldControllerLayout(size: CGSize(width: w, height: h)); XCTAssertEqual(L.stacked, stacked, "\(w)×\(h)"); XCTAssertEqual(L.flags, [], "\(w)×\(h)")
+            let L = FourfoldControllerLayout(size: CGSize(width: w, height: h)); XCTAssertEqual(L.stacked, stacked, "\(w)×\(h)"); XCTAssertEqual(L.flags, h == 760 ? [.lanes] : [], "\(w)×\(h)")
         }
-        let low = FourfoldControllerLayout(size: CGSize(width: 640, height: 480)); XCTAssertFalse(low.stacked, "stacked, its slots would be 23 tall"); XCTAssertEqual(low.flags, [.setting])
+        XCTAssertEqual(EuclideousLanesAlone(size: FourfoldControllerLayout(size: CGSize(width: 480, height: 760)).lanes(.left).size, lane: 0).scale, 0.917, accuracy: 0.001, "the low one: a lane's card 8 % smaller")
+        let low = FourfoldControllerLayout(size: CGSize(width: 640, height: 480)); XCTAssertFalse(low.stacked, "stacked, its slots would be 23 tall"); XCTAssertEqual(low.flags, [.setting, .lanes])
     }
 
     // MARK: TIME's arithmetic (§5.3, §5.4)

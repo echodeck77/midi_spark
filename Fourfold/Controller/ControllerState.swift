@@ -11,6 +11,8 @@ final class FourfoldControllerState: ObservableObject {
     @Published private(set) var choice: FourfoldControllerChoice
     /// What each side shows of its instance (Paul 2026-12-25). Kept here, so that a window opened again shows what it did; not saved.
     @Published private(set) var tabs: [FourfoldControllerTab] = [.scenes, .scenes]
+    /// …and whose EUCLID card stands under a side's lanes (2026-12-26; nil: none asked for). Kept as the tabs are.
+    @Published private(set) var lanes: [Int?] = [nil, nil]
     /// What a host saves of it has changed.
     var changed: () -> Void = { }
     /// After anything that can change which instance is on a side: each side looks again (`FourfoldControllerScenes`).
@@ -25,7 +27,7 @@ final class FourfoldControllerState: ObservableObject {
     private func look() {
         let now = live.live.compactMap { u in u.instanceID.map { FourfoldControllerInstance(key: ObjectIdentifier(u), id: $0, hostName: u.hostName, drum: u.isDrumSession) } }
         if now != list { list = now }
-        take { $0.update(now) }
+        take { c in c.update(now) { self.live.asleep($0) } }
     }
     private func take(_ change: (inout FourfoldControllerChoice) -> Void) {
         defer { moved.send() }
@@ -34,16 +36,21 @@ final class FourfoldControllerState: ObservableObject {
         choice = c; changed()
     }
     /// §3.5: its host has opened a session.
-    func restore(_ saved: [String: Any]) { let l = list; take { $0 = FourfoldControllerChoice(saved: saved); $0.update(l) } }
-    /// Choosing the instance of the other side swaps the sides (§3.3): each brings its tab.
+    func restore(_ saved: [String: Any]) {
+        let new = FourfoldControllerChoice(saved: saved)
+        live.asked(for: FourfoldControllerSide.allCases.compactMap { new.id($0) })                 // (it can bring an instance its ID: `FourfoldInstanceList.given`)
+        let l = list; take { $0 = new; $0.update(l) }
+    }
+    /// Choosing the instance of the other side swaps the sides (§3.3): each brings its tab, and its lane.
     func choose(_ id: String, _ side: FourfoldControllerSide) {
         let l = list, swap = choice.id(side.other) == id && l.contains { $0.id == id }
-        if swap { tabs.swapAt(0, 1) }
+        if swap { tabs.swapAt(0, 1); lanes.swapAt(0, 1) }
         take { $0.choose(id, side, in: l) }
     }
     /// The tab a side shows. With nothing connected: the scenes, empty (§4.11).
     func tab(_ side: FourfoldControllerSide) -> FourfoldControllerTab { connected(side).map { tabs[side.rawValue].resolved(drum: $0.drum) } ?? .scenes }
     func show(_ tab: FourfoldControllerTab, _ side: FourfoldControllerSide) { if tabs[side.rawValue] != tab { tabs[side.rawValue] = tab } }
+    func show(lane: Int?, _ side: FourfoldControllerSide) { if lanes[side.rawValue] != lane { lanes[side.rawValue] = lane } }
     func connected(_ side: FourfoldControllerSide) -> FourfoldControllerInstance? { choice.connected(side, in: list) }
     /// The instance itself, for what the window shows and does (§4).
     func unit(_ side: FourfoldControllerSide) -> FourfoldInstance? { choice.id(side).flatMap { live.unit(withID: $0) } }

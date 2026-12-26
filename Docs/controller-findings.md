@@ -142,10 +142,38 @@ VEL/GATE, and the menu a long press on the page's RIFF tab opens.
 A Fourfold whose window is closed is not drawn for the grid beside it, and since the same day a page that is away draws nothing at all. On main its lane strips and some other lights went on: 17 % of the main thread, and in a host that hides the view instead of taking it away 85 % of it spent WAITING, because drawing
 into a layer nobody shows waits for pictures to be taken that nobody takes. All Fourfolds and the Controller share that thread, so the Controller beside a closed Fourfold ran at about four frames a second (measured with the real extension under a host of its own).
 
+## Built: capture, undo, EUCLID and VEL/GATE (26 December, Paul: "I'd like to continue development on this")
+
+**Capture, ↶ and ↷.** A long press on a slot captures there, as on the instance's own tab. Beside each selector stand the instance's own ↶ and ↷, 44 each; they take their place from the selector, which §3.1 has as wide as its side. What leaves an undo step is asked of the
+instance's page (`FourfoldRootView.ask`): its own functions on its one state, with nothing mounted or drawn. If no window shows the page it first takes up its document, as it does when its window opens, and gives the lanes their restart chains (the trap of finding (c)). So a scene
+loaded from the Controller is an undo step now even in an instance whose window has never been open, and what ↶ brings back is what played just before the scene, also when the host has moved parameters behind a closed window. The large move of section (c), "46 places in the page
+record steps", was not needed: the page's state belongs to the instance since the 25th.
+
+**EUCLID** shows the lanes themselves: the page's own strips with all their gestures (a tap on a step, a stroke up or down for HITS, sideways for OFFSET, a pinch for STEPS, PLAY RIFF and PLAY STACK, held: that part alone), each beside its number and what it plays, "7/16"; and one
+lane's EUCLID card, HITS to LET RING. Where there is room the card stands under the four strips. Where there isn't, as in the 760 × 480 the extension asks a host for, the strips have the space until a number is tapped; then that lane's strip and card stand beside the numbers, which stay where
+they are: one tap goes to another lane, and the lit number brings the four strips back. The lane is remembered per side, like the tab.
+
+**VEL/GATE** is the third grid of the page's panel, with nothing of its own.
+
+**The tabs** are SCENES · EUCLID · RIFF · STACK · VEL/GATE, in a DRUM session SCENES · EUCLID · KIT · VEL/GATE, in the order the page has them. Five don't fit in equal parts beside the axis at 760 × 480: there each is as wide as its word asks, none under 44; in a narrower window VEL/GATE reads VEL.
+
+**The adversarial review** (two reviewers, before anything was built on the tabs; each finding was checked in the code). Fixed the same day:
+1. A session opened again in a host that is still running: the new instances came while the old ones still had their IDs, and got new ones; a moment later both sides read "–", and the next save kept it so. Now an ID goes to the instance it was brought to as soon as its holder is let go
+   (within a minute), or at once if that had only just been stopped. One that is merely stopped keeps its ID and its place from a copy. `FourfoldInstanceList`; `two-plugins.sh` does it with the real extension.
+2. A side that had filled itself while a session was opening could be left with an ID that nobody would ever have.
+3. A window that closed let go of what a finger held in ANOTHER window on the same instance, and two windows overwrote each other's holds. Each view counts by itself now (`FourfoldHolds`), and the Controller's sides let go as their window leaves, whether or not SwiftUI updates them.
+4. Looking at a grid switched KEEP PLAYING on in an instance whose own window had never been open (§3.7). Only its own window does that.
+5. A page put away on OUT, RATCH, CC or ANSWER was drawn again, unseen, by a grid of it on the Controller.
+6. A finger on a ribbon, or on a cell to hear it alone, held REVERT off here and not on the page. Now neither does.
+7. In random or lock mode the grids of the side took touches though the page's own didn't; and nothing says any more to VoiceOver that a dimmed side can be used.
+8. Smaller: a name was read while its host could be changing it; MELODIC could stand over a DRUM session after a quick stop and start; two long names lost the numbers that told them apart (now they lose their middle); a capture could land in the instance that had come to the side during the press;
+   a session that could not be opened could be written over from here before its own window had said so.
+Left as it is: while a ribbon is held on the Controller, the arrows in the instance's own window walk on as if it weren't.
+
 ## Where the ferry and the code differ
 
 1. No punch, lane chips, lane loads, EDIT, part look or lane ticks (above). 4.3 has nothing to hide, and 4.6 to 4.9 and tests 6 to 8 wait for them.
-2. Capture works on filled slots too. The Controller will do what the tab does.
+2. Capture works on filled slots too, on the tab and on the Controller.
 3. Only REVERT has a countdown.
 4. `feature/out-grid` is on main. No branch is called `fix/live-displays`.
 5. The KIT tab's drop-down is not a component but part of the page (PAGE:10789). To be lifted out unchanged for step 3.

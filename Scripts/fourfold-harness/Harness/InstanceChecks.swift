@@ -44,10 +44,16 @@ extension Host {
             { saved = units["1"]!.fullState; units["copy"] = unit(); units["copy"]!.fullState = saved; prepare(units["copy"]!) },
             { check(list.count == 2 && id(units["copy"]!.fullState) != first && id(units["1"]!.fullState) == first, "a copy made by the host gets an ID of its own; the first keeps its own")
               check(session(units["copy"]!.fullState) == opened(saved) && opened(saved) != nil, "…and the copy's session is the one it was given")
-              told = ear.told; autoreleasepool { units["1"] = nil } },
-            { check(list.count == 1 && ear.told == told + 1, "let go by its host, it is gone from the list, and who watches knows")
-              units["1"] = unit(); units["1"]!.fullState = saved; prepare(units["1"]!) },
-            { check(id(units["1"]!.fullState) == first, "the session opened again: the same instance"); autoreleasepool { units["1"] = nil } },
+              told = ear.told; autoreleasepool { units["copy"] = nil } },
+            { check(list.count == 1 && ear.told == told + 1, "let go by its host, it is gone from the list, and who watches knows"); autoreleasepool { units["1"] = nil } },
+            { units["copy"] = unit(); prepare(units["copy"]!); units["1"] = unit(); units["1"]!.fullState = saved; prepare(units["1"]!) },
+            // …and in a host that is still running (review 2026-12-26): the new one comes while the old one has the ID
+            { check(id(units["1"]!.fullState) == first, "the session opened again: the same instance"); units["again"] = unit(); units["again"]!.fullState = saved; prepare(units["again"]!) },
+            { check(id(units["again"]!.fullState) != first && id(units["1"]!.fullState) == first, "(opened again beside the old one, it is a stranger…)"); told = ear.told; autoreleasepool { units["1"] = units.removeValue(forKey: "again") } },
+            { check(id(units["1"]!.fullState) == first && list.count == 2 && ear.told > told, "…until the old one is let go: then it is the instance that was saved, and who watches is told")
+              units["again"] = units.removeValue(forKey: "1"); units["again"]!.deallocateRenderResources(); units["1"] = unit(); units["1"]!.fullState = saved; prepare(units["1"]!) },
+            { }, { }, { }, { }, { }, { },                                                              // 1.2 s
+            { check(id(units["1"]!.fullState) == first && id(units["again"]!.fullState) == nil, "the old one only stopped, and kept: the new one has the ID a second later"); autoreleasepool { units["again"] = nil; units["1"] = nil } },
             { units["1"] = unit(); prepare(units["1"]!) },
             { check(id(units["1"]!.fullState) != first, "(prepared before its session comes: it has one of its own)"); told = ear.told
               let s = saved; DispatchQueue.global().async { units["1"]!.fullState = s } },

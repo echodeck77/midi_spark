@@ -19,19 +19,47 @@ final class FourfoldInstancesTests: XCTestCase {
         XCTAssertEqual(list.count, 2, "joining again changes nothing"); XCTAssertNotNil(FourfoldInstanceID.valid(u.instanceID)); XCTAssertEqual(v.instanceID, b, "one that has an ID keeps it")
         XCTAssertTrue(list.unit(withID: b) === v); XCTAssertNil(list.unit(withID: a)); XCTAssertTrue(list.live[0] === u, "in the order they joined")
         list.leave(u); list.leave(u); XCTAssertEqual(list.count, 1); XCTAssertEqual(ear.counts, [1, 2, 1], "told at once, once for each change")
-        XCTAssertNotNil(u.instanceID, "it keeps its ID: it can come back"); let id = u.instanceID; list.join(u); XCTAssertEqual(u.instanceID, id); XCTAssertTrue(list.live[1] === u, "…at the end")
+        XCTAssertNotNil(u.instanceID, "it keeps its ID: it can come back"); let id = u.instanceID; list.join(u); XCTAssertEqual(u.instanceID, id); XCTAssertTrue(list.live[0] === u, "…in the place it had: FOURFOLD 1 and 2 don't change places because a host stopped one")
     }
     func testANewcomerWithAnIDThatIsTakenGetsANewOne() {                        // §2.4: a host that copies an instance copies its ID
-        let list = FourfoldInstanceList(), first = Unit(a), copy = Unit(a); list.join(first); list.join(copy)
+        let list = FourfoldInstanceList(), first = Unit(a), copy = Unit(a); list.join(first, now: 0); list.join(copy, now: 100)
         XCTAssertEqual(first.instanceID, a, "the first keeps it"); XCTAssertNotEqual(copy.instanceID, a); XCTAssertNotNil(FourfoldInstanceID.valid(copy.instanceID)); XCTAssertTrue(list.unit(withID: a) === first)
-        list.leave(first); let again = Unit(a); list.join(again); XCTAssertEqual(again.instanceID, a, "nobody has it any more: a session opened again finds the same two")
+        let own = copy.instanceID; list.leave(first, now: 200); list.sweep(now: 201); XCTAssertEqual(copy.instanceID, own, "taken away long after, the first leaves its ID to nobody")
+    }
+    /// Adversarial review 2026-12-26: a session opened again in a host that is still running. The new instance comes with the ID while the old one still has it; whichever way the old one goes, the ID is the new one's a moment later, and who watches is told.
+    func testASessionOpenedAgainWhileTheOldOneIsStillThere() {
+        // the old one is there, and is let go a moment later
+        var old: Unit? = Unit(a); var list = FourfoldInstanceList(); let ear = Ear(); ear.hear(list); list.join(old!, now: 0); var new = Unit()
+        list.given(new, a, now: 100); list.join(new, now: 101); XCTAssertNotEqual(new.instanceID, a); XCTAssertEqual(list.count, 2); let told = ear.told
+        old = nil; list.sweep(now: 120); XCTAssertEqual(new.instanceID, a, "20 s later: a big session takes a while"); XCTAssertGreaterThan(ear.told, told); XCTAssertEqual(list.count, 1)
+        // …it is stopped first, and let go later still
+        old = Unit(a); list = FourfoldInstanceList(); list.join(old!, now: 0); new = Unit(); list.given(new, a, now: 100); list.join(new, now: 101); list.leave(old!, stopped: 105, now: 106); XCTAssertNotEqual(new.instanceID, a, "stopped only after the other came: it could be the first of two"); old = nil; list.sweep(now: 110); XCTAssertEqual(new.instanceID, a)
+        // it had just been stopped, and its host keeps it: it is on its way out
+        for left in [100.5, 99.5] { old = Unit(a); list = FourfoldInstanceList(); list.join(old!, now: 0); new = Unit()
+            if left < 100 { list.leave(old!, stopped: 98.5, now: left) }; list.given(new, a, now: 100); if left > 100 { XCTAssertNil(new.instanceID, "(the second a stopped one is given to come back)"); list.leave(old!, stopped: 99.5, now: left) }
+            XCTAssertEqual(new.instanceID, a); list.join(new, now: 102); XCTAssertEqual(new.instanceID, a); XCTAssertNil(old!.instanceID); list.join(old!, now: 103); XCTAssertNotNil(FourfoldInstanceID.valid(old!.instanceID)); XCTAssertNotEqual(old!.instanceID, a, "should it come back all the same, it is a new one") }
+        // nobody has it any more
+        old = nil; list = FourfoldInstanceList(); new = Unit(); list.given(new, a, now: 0); XCTAssertEqual(new.instanceID, a); list.join(new, now: 1); XCTAssertEqual(new.instanceID, a)
+    }
+    /// …and one that its host has only stopped (its engine is off, the plug-in bypassed) still has its ID and its place, for as long as it lives.
+    func testAStoppedInstanceKeepsItsIDFromACopy() {
+        let list = FourfoldInstanceList(), first = Unit(a), other = Unit(b), copy = Unit(); list.join(first, now: 0); list.join(other, now: 1); list.leave(first, now: 50); XCTAssertTrue(list.asleep(a)); XCTAssertNil(list.unit(withID: a))
+        list.given(copy, a, now: 100); list.join(copy, now: 101); XCTAssertNotEqual(copy.instanceID, a); list.join(first, now: 120); XCTAssertEqual(first.instanceID, a); XCTAssertFalse(list.asleep(a)); XCTAssertTrue(zip(list.live, [first, other, copy]).allSatisfy { $0 === $1 })
+        // one that a host only looks at holds nothing
+        let l = FourfoldInstanceList(), looked = Unit(), real = Unit(); l.given(looked, a, now: 0); l.given(real, a, now: 30); XCTAssertEqual(real.instanceID, a); l.join(real, now: 31); XCTAssertEqual(real.instanceID, a)
     }
     func testOnlyTheFirstSessionAnInstanceIsGivenBringsItsID() {
-        func after(_ own: String?, _ saved: String?, first: Bool, taken: Set<String> = []) -> String? { FourfoldInstanceID.after(own: own, saved: saved, first: first) { taken.contains($0) } }
-        XCTAssertEqual(after(nil, a, first: true), a); XCTAssertEqual(after(b, a, first: true), a, "a host may prepare it before it brings the session")
-        XCTAssertNil(after(nil, nil, first: true), "an old session has none: it gets one as it joins"); XCTAssertEqual(after(b, nil, first: true), b)
-        XCTAssertEqual(after(b, a, first: false), b, "a host's own preset, saved from another instance"); XCTAssertNil(after(nil, a, first: false))
-        XCTAssertEqual(after(b, a, first: true, taken: [a]), b, "a copy"); XCTAssertNil(after(nil, a, first: true, taken: [a]))
+        func after(_ sessions: [(String?, Double)], joined: Double? = nil, asked: (String, Double)? = nil) -> String? {
+            let list = FourfoldInstanceList(), u = Unit(); if let j = joined { list.join(u, now: j); u.instanceID = b }
+            var events: [(Double, () -> Void)] = sessions.map { s in (s.1, { list.given(u, s.0, now: s.1) }) }; if let k = asked { events.append((k.1, { list.asked(for: [k.0], now: k.1) })) }
+            for e in events.sorted(by: { $0.0 < $1.0 }) { e.1() }; return u.instanceID
+        }
+        let c = "00000000000000cc"
+        XCTAssertEqual(after([(a, 0)]), a); XCTAssertEqual(after([(a, 3000)], joined: 0), a, "a host may prepare it before it brings the session, however long that takes"); XCTAssertNil(after([(nil, 0)]), "an old session has none: it gets one as it joins")
+        XCTAssertEqual(after([(nil, 1), (a, 2)], joined: 0), a, "a host may hand it back its own empty state first"); XCTAssertEqual(after([(nil, 1), (a, 300)], joined: 0), b, "but an old session was its session")
+        XCTAssertEqual(after([(a, 0), (c, 300)]), a, "a host's own preset, saved from another instance")
+        // a host that puts another session into the instances it has: a Controller is given that ID to show at about the same time, before or after
+        for t in [290.0, 310] { XCTAssertEqual(after([(a, 0), (c, 300)], asked: (c, t)), c) }; XCTAssertEqual(after([(a, 0), (c, 300)], asked: (c, 100)), a); XCTAssertEqual(after([(a, 0), (c, 300)], asked: (b, 301)), a)
     }
     func testWhatAHostHandsBackIsCheckedBeforeItIsAnID() {
         for _ in 0..<2000 { XCTAssertNotNil(FourfoldInstanceID.valid(FourfoldInstanceID.fresh())) }
@@ -53,20 +81,28 @@ final class FourfoldInstancesTests: XCTestCase {
         struct RNG: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s &+= 0x9E37_79B9_7F4A_7C15; var z = s; z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9; z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB; return z ^ (z >> 31) } }
         for seed in 0..<300 {
             var rng = RNG(s: UInt64(seed)); let list = FourfoldInstanceList(), ear = Ear(); ear.hear(list)
-            var kept: [Unit] = [], joined: [Unit] = [], changes = 0
-            for _ in 0..<100 {
-                switch Int.random(in: 0..<8, using: &rng) {
-                case 0...3: let u = Unit(Bool.random(using: &rng) ? kept.randomElement(using: &rng)?.instanceID : nil); kept.append(u); list.join(u); joined.append(u); changes += 1       // a new one, or a copy
-                case 4: if let u = kept.randomElement(using: &rng) { let new = !joined.contains { $0 === u }; list.join(u); if new { joined.append(u); changes += 1 } }
-                case 5: if let u = kept.randomElement(using: &rng) { let was = joined.contains { $0 === u }; list.leave(u); joined.removeAll { $0 === u }; if was { changes += 1 } }
-                case 6: if !kept.isEmpty { let u = kept.remove(at: Int.random(in: 0..<kept.count, using: &rng)), was = joined.contains { $0 === u }; joined.removeAll { $0 === u }; if was { changes += 1 } }                                      // let go, not left…
-                    list.sweep()                                                                                                                                                                                               // …which its deinit tells
-                default: if let u = joined.randomElement(using: &rng) { u.isDrumSession.toggle(); list.changed(u); changes += 1 }
+            var kept: [Unit] = [], order: [ObjectIdentifier] = [], joined: [Unit] = [], ids: [ObjectIdentifier: String] = [:], drums: [ObjectIdentifier: Bool] = [:], t = 0.0
+            /// Who is there, in the order they first joined.
+            func there() -> [Unit] { order.compactMap { k in joined.first { ObjectIdentifier($0) == k } } }
+            for step in 0..<100 {
+                t += [0.5, 3, 30].randomElement(using: &rng)!; let told = ear.told, was = there().map { ObjectIdentifier($0) }                      // (not the units: they must be free to go)
+                switch Int.random(in: 0..<9, using: &rng) {
+                case 0...2: let u = Unit(), copied = Bool.random(using: &rng) ? kept.randomElement(using: &rng)?.instanceID : nil; order.removeAll { $0 == ObjectIdentifier(u) }; kept.append(u); if let c = copied { list.given(u, c, now: t) }      // a new one, or a copy, or an old one again
+                    list.join(u, now: t + 0.1); order.append(ObjectIdentifier(u)); joined.append(u)
+                case 3, 4: if let u = kept.randomElement(using: &rng) { list.join(u, now: t); if !joined.contains(where: { $0 === u }) { joined.append(u) } }
+                case 5: if let u = kept.randomElement(using: &rng) { list.leave(u, stopped: t - 1, now: t); joined.removeAll { $0 === u } }
+                case 6: if !kept.isEmpty { let u = kept.remove(at: Int.random(in: 0..<kept.count, using: &rng)); joined.removeAll { $0 === u } }                                    // let go, not left…
+                    list.sweep(now: t)                                                                                                                                      // …which its deinit tells
+                case 7: if let u = kept.randomElement(using: &rng), let v = kept.randomElement(using: &rng) { if Bool.random(using: &rng) { list.asked(for: [v.instanceID].compactMap { $0 }, now: t) }; list.given(u, v.instanceID, now: t) }
+                default: if let u = joined.randomElement(using: &rng) { u.isDrumSession.toggle(); list.changed(u) }
                 }
-                XCTAssertTrue(list.live.count == joined.count && zip(list.live, joined).allSatisfy { $0 === $1 }, "seed \(seed)"); let ids = joined.map { $0.instanceID ?? "none" }
-                XCTAssertEqual(Set(ids).count, ids.count, "seed \(seed): two with one ID"); XCTAssertFalse(ids.contains("none"))
+                let now = there(); XCTAssertTrue(list.live.count == now.count && zip(list.live, now).allSatisfy { $0 === $1 }, "seed \(seed), \(step)"); let all = now.map { $0.instanceID ?? "none" }
+                XCTAssertEqual(Set(all).count, all.count, "seed \(seed), \(step): two with one ID"); XCTAssertFalse(all.contains("none"), "seed \(seed), \(step)")
+                // who watches has heard of every change, and of nothing else
+                let same = was == now.map { ObjectIdentifier($0) } && now.allSatisfy { ids[ObjectIdentifier($0)] == $0.instanceID && drums[ObjectIdentifier($0)] == $0.isDrumSession }
+                XCTAssertEqual(ear.told == told, same, "seed \(seed), \(step): told \(ear.told - told)"); if !same { XCTAssertEqual(ear.counts.last, now.count, "seed \(seed), \(step)") }
+                ids = Dictionary(uniqueKeysWithValues: now.map { (ObjectIdentifier($0), $0.instanceID ?? "") }); drums = Dictionary(uniqueKeysWithValues: now.map { (ObjectIdentifier($0), $0.isDrumSession) })
             }
-            XCTAssertEqual(ear.told, changes, "seed \(seed)"); XCTAssertEqual(ear.counts.last ?? 0, joined.count)
         }
     }
     /// §1.2, §1.5 and the rule above all others: the extension lists the Controller beside a Fourfold whose own entry is what it always was, and the app compiles none of it.

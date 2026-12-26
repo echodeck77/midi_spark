@@ -12,12 +12,14 @@ struct FourfoldDropDownFace: View {
     var k: CGFloat = 1
     /// Following another lane: a border in its colour.
     var border: Color? = nil
+    /// A value that has no room loses its middle instead of its end, which may be what tells it from another (the Controller: "… 1", "… 2").
+    var keepsEnd = false
     /// Standing on the page's own ground instead of a card (the Controller's selectors): the raised control's fill, or in light mode nothing would show where it is.
     var raised = false
     var body: some View {
         HStack(spacing: 6) {
             Text(value).font(.system(size: valueFont, weight: .heavy, design: .monospaced)).tracking(tracking * valueFont)
-                .foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1).truncationMode(.tail)
+                .foregroundColor(Color(hex: 0xF2F4F7)).lineLimit(1).truncationMode(keepsEnd ? .middle : .tail)
             Spacer(minLength: 0)
             if let m = mark { Text(m).font(.system(size: markFont, weight: .heavy, design: .monospaced)).foregroundColor(markColour).lineLimit(1).fixedSize() }
             Image(systemName: "chevron.down").font(.system(size: max(9, 16 * k), weight: .bold)).foregroundColor(Color(hex: 0xA3A4AA))
@@ -33,6 +35,7 @@ struct FourfoldDropDownFace: View {
 /// One row of the open list: the current choice is filled, with a dot.
 struct FourfoldDropDownRow: View {
     let name: String, lit: Bool, dot: Color
+    var keepsEnd = false
     /// Trailing, in the label colour (the Controller: MELODIC or DRUM).
     var detail: String? = nil
     var height: CGFloat = 32
@@ -42,7 +45,7 @@ struct FourfoldDropDownRow: View {
     var body: some View {
         HStack(spacing: 8) {
             if lit { Circle().fill(dot).frame(width: 7, height: 7) }
-            Text(name).font(.system(size: 12, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(smallest).foregroundColor(Color(hex: lit ? 0x0D0F14 : 0xF2F4F7))
+            Text(name).font(.system(size: 12, weight: .heavy, design: .monospaced)).lineLimit(1).truncationMode(keepsEnd ? .middle : .tail).minimumScaleFactor(smallest).foregroundColor(Color(hex: lit ? 0x0D0F14 : 0xF2F4F7))
             Spacer(minLength: 0)
             if let d = detail { Text(d).font(.system(size: 11, weight: .heavy, design: .monospaced)).lineLimit(1).fixedSize().foregroundColor(Color(hex: lit ? 0x0D0F14 : 0xA3A4AA)).padding(.trailing, 10) }
         }

@@ -183,14 +183,20 @@ Detail and history: the archive and the status log.
   view first). `Fourfold/Controller/` is in the extension only. All the plug-ins one host loads share a process, so `FourfoldInstanceList.shared`
   (`Engine/FourfoldInstances.swift`; main thread, weak, no polling) finds every Fourfold of that host: it joins in `allocateRenderResources`, and leaves as it is let go or
   a second after a stop. Its ID is saved by the host beside the session (`com.paulbarrett.fourfold.instance` in `fullState`), never in the document. Only the extension
-  switches this on (`joinsInstances`). **Apple's `-[AUAudioUnit dealloc]` calls `deallocateRenderResources`: a weak reference to `self` made in there stops the process.**
+  switches this on (`joinsInstances`). **Whose an ID is depends on when instances come and go (2026-12-26): a session opened again in a running host brings IDs that the old instances still have, and so does a copy.** The list decides (`settle`): the ID goes to the newcomer once
+  its holder is let go within a minute, or at once if that had just been stopped; one that is only stopped keeps its ID and its place. Every session a host gives goes through `given`, what a Controller is given to show through `asked`.
+  **Apple's `-[AUAudioUnit dealloc]` calls `deallocateRenderResources`: a weak reference to `self` made in there stops the process.** `contextName` is `nonatomic` and set on the host's threads: read `hostName`.
   Proofs: `FourfoldInstancesTests`, `run.sh --instances` (the real unit), `two-plugins.sh` (the real extension under a host).
 - **One page in several windows (FOURFOLD CONTROLLER, Paul 2026-12-25: "add riff, stack, kit tabs").** The page's state (`FourfoldModel`: the mirrors, the undo history, the meters) belongs to the INSTANCE: `FourfoldModel.of(au)`, kept in `FourfoldAudioUnit.page`, made by whichever
-  window comes first. Every `FourfoldRootView` of an instance draws that one state, so an edit, its undo step and its publish are the page's own wherever the finger is. A Controller's RIFF, STACK and KIT are the page itself: `FourfoldRootView(au:alone:)` →
-  `EuclideousPage.gridAlone`, the riff panel with its ribbons and chance editor and nothing else (the row of tabs is the Controller's; `onAloneCover`: the STACK chance editor needs its place). `FourfoldPageWindows` (`Engine/ControllerModel.swift`, pure) says which of the views are on
+  window comes first. Every `FourfoldRootView` of an instance draws that one state, so an edit, its undo step and its publish are the page's own wherever the finger is. A Controller's RIFF, STACK, KIT and VEL/GATE are the page itself: `FourfoldRootView(au:alone:)` →
+  `EuclideousPage.gridAlone`, the riff panel with its ribbons and chance editor and nothing else (the row of tabs is the Controller's; `onAloneCover`: the STACK chance editor needs its place); so is EUCLID, `lanesAlone`: the cards' own strips and one lane's EUCLID card, with frames of its own
+  (`EuclideousLanesAlone`; which lane is the Controller's to remember, `onAloneLane`). `FourfoldPageWindows` (`Engine/ControllerModel.swift`, pure) says which of the views are on
   screen and which ONE polls the engine for all (`looks`): the first; its queues have one reader. Each view counts by itself (`FourfoldPagePlace`), not by its window: when the Controller's sides swap, SwiftUI puts a grid on one side before it takes it from the other.
-  **What a window alone holds must not be let go of, or frozen, for the others** (`pageHasGone`, `whileShown`: a view that is away is not drawn again while another moves the state). A new `@Published` in the model is seen by every window; page-local `@State` (open tab, a drag)
-  is each view's own. Proofs: `FourfoldControllerTests`, `run.sh --grids`, `controller-ui.sh`.
+  **What fingers hold is counted for each view by itself (`FourfoldHolds`, 2026-12-26), and the engine is told what all of them hold together (`hold`, `tellHolds`): a window that goes takes only its own with it.** A new live word that a finger holds goes in there and in
+  `FourfoldAudioUnit.setHeldFingers`. A view that is away is not drawn again while another moves the state (`whileShown`); what only the whole page shows (OUT, RATCH, CC, ANSWER: leaf views that look at their feeds themselves) is kept moving only while the whole page is on screen
+  (`FourfoldPageWindows.whole`). A new `@Published` in the model is seen by every window; page-local `@State` (open tab, a drag) is each view's own. Only the page's own window decides about KEEP PLAYING (`everShown`).
+  **A window that does not show the page asks it with `FourfoldRootView.ask(au) { $0.… }`**: the page's own functions on its state, brought up to date first if nobody shows it. Never keep that value, or use `place` in what it calls: nothing is mounted.
+  Proofs: `FourfoldControllerTests`, `run.sh --grids`, `run.sh --history`, `controller-ui.sh`.
 - **A page that is away draws NOTHING (UI-CPU, 2026-11-20; the last ones 2026-12-25).** Every `TimelineView(.animation)` of the page has `viewAppeared` in its `paused:`, or `pulseLive`, which contains it; asking only whether the music plays is not enough. It is more than battery: a Canvas drawn into a layer nobody shows
   waits for a free picture, and the main thread, which all Fourfolds and the Controller of a host share, waits with it (four turns a second). Proof: `FourfoldControllerUITests.testAPagePutAwayCostsNothing` leaves the page on every tab in turn, tells it that it is away, and reads the main thread's load.
 - **The Controller's window, and two windows on one instance's scenes (FOURFOLD CONTROLLER steps 3 to 5, 2026-12-25).** Which two instances it shows:
@@ -198,11 +204,11 @@ Detail and history: the archive and the status log.
   are pure, in `Engine/ControllerModel.swift`. A side at work: `FourfoldControllerScenes` (one per side, the window owns it). It KEEPS NO COPY of a scene or a setting: the
   instance tells it that something may have moved (`FourfoldAudioUnit.watchScenes`) and it reads the instance as it draws, by the calls the page reads (`uiSceneTab`,
   `sceneQueued`, `uiSceneClock`, `scenesPaused`). The view is Fourfold's own `FourfoldScenesPanel`, the selector the KIT tab's `FourfoldDropDown`. Every touch is a call the
-  page makes too (`sceneTap`, `sceneSetSwitch`, `sceneSetPlayheads`, `sceneSetRevert`). A finger in ANY window holds REVERT (`setSceneHeld(_:by:)`, weak: a window that is
+  page makes too: the three settings directly, and what leaves an undo step (a scene, a capture, ↶ and ↷) through `FourfoldRootView.ask`. A finger in ANY window holds REVERT, less those that only perform (`setSceneHeld(_:by:)`, weak: a window that is
   gone holds nothing). An open page is told of what another window does (`scenesMoved` → `sceneTick`), so both change in one frame. **With no Controller watching an instance,
   nobody is told anything.** Every reference from the Controller to an instance is weak: its host alone decides how long it lives. **And an instance is
-  known by its saved ID, by its place in memory only while it is on the list: a host's next one is made just where the last one was (5 times in 5, `run.sh --instances`).** Not there yet: capture and the undo
-  history, which are still the page's. Proofs: `FourfoldControllerTests`, `run.sh --grids` (real units, byte for byte against the tab's own calls), `controller-ui.sh` (real
+  known by its saved ID, by its place in memory only while it is on the list: a host's next one is made just where the last one was (5 times in 5, `run.sh --instances`).**
+  Proofs: `FourfoldControllerTests`, `run.sh --grids` (real units, byte for byte against the tab's own calls), `run.sh --history` (capture, undo and redo against the page's own, step for step), `controller-ui.sh` (real
   fingers on both windows), `run.sh --controller` (a picture).
 - **Page size (PAGE HEIGHT, 2026-12-24).** ONE size: `fourfoldPageSizing(view:bottomInset:compactMode:)`
   (`Fourfold/UI/FourfoldPageSizing.swift`) gives the size class, the scale and the render size. The root view (`FourfoldRootView.body`) reads the

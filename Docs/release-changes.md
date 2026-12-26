@@ -25,7 +25,7 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.1.0 (18))
-- New: a second plug-in, Fourfold Controller, beside Fourfold in the host's MIDI list. It finds the Fourfolds loaded in the same host and shows two of them side by side: their scenes to play, and their RIFF, STACK and KIT grids to edit, with their own windows closed. (device check owed)
+- New: a second plug-in, Fourfold Controller, beside Fourfold in the host's MIDI list. It finds the Fourfolds loaded in the same host and shows two of them side by side: their scenes to play and capture, their four lanes with HITS and the rest of EUCLID, and their RIFF, STACK, KIT and VEL/GATE grids, each with its own undo and redo, and with their own windows closed. (device check owed)
 - Fixed: a Fourfold whose window was closed while the music played could go on drawing its moving lights unseen, which used battery and could make the other open Fourfold windows slow. (1.1.0 has this too; device check owed)
 - Fixed: if the iPad ran out of storage while Fourfold was loaded, its memory use went on growing from then on, even once there was room again. (1.1.0 has this too.)
 - Fixed: the page could open squashed into the top third of its window, with everything overlapping and the rest empty, after the on-screen keyboard had been up (naming or searching for a session in AUM, typing a preset name). The keyboard no longer changes the page's size; the preset list still moves up for it. 1.1.0 (18) has the fault. (device check owed)

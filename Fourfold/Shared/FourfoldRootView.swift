@@ -65,12 +65,15 @@ struct FourfoldRootView: View {
     @ObservedObject private var visibility: FourfoldViewVisibility
     /// This view, among those that show the page (`FourfoldPageWindows`). Not the window: when a Controller's two sides swap, a grid is put on the other side before it is taken from this one, in one window.
     @StateObject private var place = FourfoldPagePlace()
-    /// FOURFOLD CONTROLLER (Paul 2026-12-25): one of the page's grids by itself, in another window (nil: the whole page). It is this page: the same state, edits, undo steps and gestures. `visibility` is that window's.
-    let alone: EuclideousGridAlone?
-    /// …and that grid needs the place of the other window's tabs.
+    /// FOURFOLD CONTROLLER (Paul 2026-12-25): a part of the page by itself, in another window (nil: the whole page). It is this page: the same state, edits, undo steps and gestures. `visibility` is that window's.
+    let alone: EuclideousPageAlone?
+    /// …and a grid needs the place of the other window's tabs; and another lane's card is to show under the lanes.
     let onAloneCover: (Bool) -> Void
-    init(au: FourfoldAudioUnit?, internalTransport: Bool = false, visibility: FourfoldViewVisibility = FourfoldViewVisibility(), alone: EuclideousGridAlone? = nil, onAloneCover: @escaping (Bool) -> Void = { _ in }) {
-        self.au = au; self.internalTransport = internalTransport; _visibility = ObservedObject(wrappedValue: visibility); self.alone = alone; self.onAloneCover = onAloneCover; m = FourfoldModel.of(au)
+    let onAloneLane: (Int?) -> Void
+    /// …and how many of the fingers on it only perform (`FourfoldHolds.Held.performing`).
+    let onAlonePerforming: (Int) -> Void
+    init(au: FourfoldAudioUnit?, internalTransport: Bool = false, visibility: FourfoldViewVisibility = FourfoldViewVisibility(), alone: EuclideousPageAlone? = nil, onAloneCover: @escaping (Bool) -> Void = { _ in }, onAloneLane: @escaping (Int?) -> Void = { _ in }, onAlonePerforming: @escaping (Int) -> Void = { _ in }) {
+        self.au = au; self.internalTransport = internalTransport; _visibility = ObservedObject(wrappedValue: visibility); self.alone = alone; self.onAloneCover = onAloneCover; self.onAloneLane = onAloneLane; self.onAlonePerforming = onAlonePerforming; m = FourfoldModel.of(au)
     }
 
     // ── host / display state ──
@@ -180,10 +183,10 @@ struct FourfoldRootView: View {
     var stepBeats: Double { StepRate.allCases[min(stepIndex, StepRate.allCases.count - 1)].beats }
 
     // ── body ──
-    var body: some View { if alone == nil { wholePage } else { gridAlone } }
+    var body: some View { if alone == nil { wholePage } else { partAlone } }
 
-    /// One grid of the page in another window: the page draws it into the whole space it is given, and this looks, comes and goes as the page's own window does. What belongs to a window (its dark or light, messages, touch marks) is the other window's.
-    private var gridAlone: some View {
+    /// A part of the page in another window: the page draws it into the whole space it is given, and this looks, comes and goes as the page's own window does. What belongs to a window (its dark or light, messages, touch marks) is the other window's.
+    private var partAlone: some View {
         GeometryReader { geo in whileShown { pageView(geo, pageSize: geo.size, bottomInset: 0) } }
             .onReceive(meterTimer) { _ in fastPoll() }
             .onReceive(timer) { _ in slowPoll() }
@@ -375,7 +378,7 @@ struct FourfoldRootView: View {
                                                // Reuses the per-part held-solo path (bits 0x55 riff / 0xAA notes) — the render thread gets the live word first, `publish()` follows; no undo, nothing saved.
                                                onHeaderPartSoloHold: { isNotes, down in
                                                    let bits = euclideousHeaderSoloHeldBits(isNotes: isNotes)
-                                                   if down { euclideousPartSoloHeld |= bits } else { euclideousPartSoloHeld &= ~bits }
+                                                   euclideousPartSoloHeld = hold { h in if down { h.parts |= bits } else { h.parts &= ~bits } }.parts
                                                    au?.setEuclideousPartSoloLive(euclideousPartSoloEffective(latched: euclideousPartSoloMask, held: euclideousPartSoloHeld))
                                                    publish()
                                                },
@@ -419,25 +422,25 @@ struct FourfoldRootView: View {
                                                partSoloMask: euclideousPartSoloMask, partSoloHeld: euclideousPartSoloHeld,
                                                testLane: euclideousTestLane,
                                                onTestDown: { lane in   // INPUTS TEST: MOMENTARY (2026-11-11) — the pool auditions only while the headphones button is held. Ephemeral (no undo, no document) — just the kernel's live word.
-                                                   euclideousTestLane = lane
-                                                   au?.setEuclideousTestLive(lane)
+                                                   euclideousTestLane = hold { h in h.test = lane }.test
+                                                   au?.setEuclideousTestLive(euclideousTestLane)
                                                },
                                                onTestUp: { lane in
-                                                   if euclideousTestLane == lane { euclideousTestLane = nil; au?.setEuclideousTestLive(nil) }
+                                                   if euclideousTestLane == lane { euclideousTestLane = hold { h in h.test = nil }.test; au?.setEuclideousTestLive(euclideousTestLane) }
                                                },
                                                onStackAudition: { lane, pos in   // NOTES AUDITION (2026-11-11): a held STACK cell makes its rank the lane's only lit note while held. Ephemeral live word; nil on release.
-                                                   au?.setEuclideousNotesAuditionLive(pos.map { (lane, $0) }); m.sceneAuditions = pos == nil ? 0 : 1
+                                                   au?.setEuclideousNotesAuditionLive(hold { h in h.cell = pos.map { FourfoldHolds.Cell(lane: lane, at: $0) } }.cell.map { c in (c.lane, c.at) })
                                                },
                                                onDrumPoolHold: { lane, cell in   // DRUM POOL HOLD (2026-12-08): a held DRUM-mode POOL cell plays its pitch on every hit of the lane. Ephemeral live word; nil on release.
-                                                   au?.setEuclideousDrumAuditionLive(cell.map { (lane, $0) })
+                                                   au?.setEuclideousDrumAuditionLive(hold { h in h.pool = cell.map { FourfoldHolds.Cell(lane: lane, at: $0) } }.pool.map { c in (c.lane, c.at) })
                                                },
                                                onKitAudition: { lane, note, vel in   // KIT SOURCE §4.8: a one-shot editor audition — bump the seq so the render thread plays it once.
                                                    m.euclideousKitAudSeq &+= 1
                                                    au?.setEuclideousKitAudition(lane: lane, note: note, vel: vel, seq: m.euclideousKitAudSeq)
                                                },
-                                               onDrumHold: { lane, selector, note in au?.setEuclideousDrumHold(lane: lane, selector: selector, note: note); m.sceneDrumHolds[lane] = selector == nil ? nil : true },   // DRUM HOLD AND KIT TRIM §1.4/§1.7: the held drum selector straight to the render thread (transient, never undone)
+                                               onDrumHold: { lane, selector, note in let d = hold { h in h.drums[lane] = selector.map { FourfoldHolds.Drum(selector: $0, note: note) } }.drums[lane]; au?.setEuclideousDrumHold(lane: lane, selector: d?.selector, note: d?.note ?? note) },   // DRUM HOLD AND KIT TRIM §1.4/§1.7: the held drum selector straight to the render thread (transient, never undone)
                                                onEditStepEnded: { euclideousUndo.dropLastStepIfUnchanged(current: euclideousSnapshot()) },   // §1.6 / UNDO-6: a selector gesture that ended where it began is not a step
-                                               onScrubHolds: { rc, rr, sr in au?.setEuclideousScrubHolds(riffColumn: rc, riffRank: rr, stackRank: sr); m.sceneScrubs = [rc, rr, sr].filter { $0 > 0 }.count },   // Scrub ferry (2026-11-16): the three ribbon holds straight to the render thread (ephemeral)
+                                               onScrubHolds: { rc, rr, sr in let r = hold { h in h.ribbons = [rc, rr, sr] }.ribbons; au?.setEuclideousScrubHolds(riffColumn: r[0], riffRank: r[1], stackRank: r[2]) },   // Scrub ferry (2026-11-16): the three ribbon holds straight to the render thread (ephemeral)
                                                onSetLoopSpan: { lo, hi in au?.setEuclideousLoopSpan(lo: lo, hi: hi) },   // RIBBON SETTINGS §9: the loop span straight to the render thread (ephemeral)
                                                chordSets: euclideousChordSets, activeChordSet: euclideousActiveChordSet,
                                                onEditChordSet: { idx, mutate in
@@ -733,13 +736,13 @@ struct FourfoldRootView: View {
                                                // snapshot built and published; `publish()` still follows so the snapshot (the fallback, and what a session with no page open plays) agrees.
                                                onSoloDown: { lane in
                                                    guard (0..<4).contains(lane) else { return }
-                                                   euclideousSoloHeld |= UInt8(1 << lane)
+                                                   euclideousSoloHeld = hold { h in h.solo |= UInt8(1 << lane) }.solo
                                                    au?.setEuclideousSoloLive(euclideousSoloEffective(latched: euclideousSoloMask, held: euclideousSoloHeld))
                                                    publish()
                                                },
                                                onSoloUp: { lane, latchToggles in
                                                    guard (0..<4).contains(lane) else { return }
-                                                   euclideousSoloHeld &= ~UInt8(1 << lane)
+                                                   euclideousSoloHeld = hold { h in h.solo &= ~UInt8(1 << lane) }.solo
                                                    // ONE SOLO (2026-11-05): a tap sets or clears BOTH of the lane's part bits (an older document's lane mask is folded in first and cleared) — the lane tile and MIX's S buttons are views of the same eight bits
                                                    if latchToggles {
                                                        euclideousPartSoloMask = euclideousLaneSoloTap(parts: euclideousSoloFold(laneMask: euclideousSoloMask, partMask: euclideousPartSoloMask), lane: lane)
@@ -781,13 +784,13 @@ struct FourfoldRootView: View {
                                                // the render thread first, `publish()` follows. No undo (as lane solo); only the latched mask is saved.
                                                onPartSoloDown: { part in
                                                    guard (0..<8).contains(part) else { return }
-                                                   euclideousPartSoloHeld |= UInt8(1 << part)
+                                                   euclideousPartSoloHeld = hold { h in h.parts |= UInt8(1 << part) }.parts
                                                    au?.setEuclideousPartSoloLive(euclideousPartSoloEffective(latched: euclideousPartSoloMask, held: euclideousPartSoloHeld))
                                                    publish()
                                                },
                                                onPartSoloUp: { part, latchToggles in
                                                    guard (0..<8).contains(part) else { return }
-                                                   euclideousPartSoloHeld &= ~UInt8(1 << part)
+                                                   euclideousPartSoloHeld = hold { h in h.parts &= ~UInt8(1 << part) }.parts
                                                    if latchToggles {
                                                        euclideousPartSoloMask = euclideousSoloFold(laneMask: euclideousSoloMask, partMask: euclideousPartSoloMask) ^ UInt8(1 << part)   // ONE SOLO: fold an older lane mask in first
                                                        euclideousSoloMask = 0
@@ -882,7 +885,7 @@ struct FourfoldRootView: View {
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
                                                pageBottomInset: bottomInset,
                                                pageViewSize: pageSize,   // PAGE HEIGHT §2.1: the one size
-                                   showsHostStopBehavior: !internalTransport, alone: alone, onAloneCover: onAloneCover)
+                                   showsHostStopBehavior: !internalTransport, alone: alone, onAloneCover: onAloneCover, onAloneLane: onAloneLane)
         )
     }
 
@@ -953,7 +956,7 @@ struct FourfoldRootView: View {
         }
         au?.setBuildStagingScene(FourfoldCompose.scene(chain: chain))
         // FREE-RUN: KEEP PLAYING runs Fourfold on its own clock while the host is stopped — gated off after the host stopped following a play (8x8's `buildHostHalted`: resumes when the host starts again).
-        // (FOURFOLD CONTROLLER: a page that no window has ever shown, only asked something by a Controller, decides nothing about that.)
+        // (FOURFOLD CONTROLLER: a page whose own window has never been shown decides nothing about that, whatever a Controller shows of it: to look at an instance changes nothing in it, §3.7.)
         if m.everShown { au?.setFreeRunEnabled(!internalTransport && euclideousHostStopBehavior == .keepPlaying && !hostHalted) }   // the standalone app's transport is authoritative: STOP is silent
     }
     /// RESTART CHAINS stabilisation (see the long note in `slowPoll`): every lane whose chains are not yet pinned gets them pinned, in the page, the document and (for a locked lane) its lock state — an invisible stabilisation of what the lane
@@ -1277,11 +1280,17 @@ struct FourfoldRootView: View {
     }
     /// The page is on screen, for the first time or again.
     private func pageIsBack() {
-        m.windows.came(place); m.everShown = true
-        #if DEBUG
-        if alone == nil { au?.pageShown = true }
-        #endif
-        if Self.phone { drawAgainSoon() }
+        // FOURFOLD CONTROLLER (review 2026-12-26): SwiftUI can make a part of the page while its window is away (its instance has come back). It is as much away as the window is.
+        if alone != nil, !visibility.onScreen { m.windows.went(place); return }
+        if !m.windows.any { appActive = true }                    // the notifications that say so are heard by the views, and there was none: what the state last heard may be an hour old
+        m.windows.came(place, whole: alone == nil)
+        if alone == nil {
+            m.everShown = true
+            #if DEBUG
+            au?.pageShown = true
+            #endif
+        }
+        if Self.phone || alone?.part == .lanes { drawAgainSoon() }
         guard !m.windows.others(than: place) else { return }      // another window shows it already: what the page holds is as it is now, and a finger may be on it there
         takeUp()
         refreshTiming()
@@ -1315,32 +1324,43 @@ struct FourfoldRootView: View {
     /// The page has gone, and every finger with it: nothing goes on sounding as if it were still held. `removed`: SwiftUI took the page away. A host may only HIDE it when its window closes; no disappearance is reported then, and perhaps no lift
     /// either (Paul 2026-12-23: a STACK cell held at such a moment stayed the lane's only note).
     private func pageHasGone(removed: Bool) {
-        m.windows.went(place)
-        if alone != nil, m.windows.any {                               // a grid by itself: all it can hold are a cell and the ribbons. The rest is the page's, which is still there
-            m.sceneScrubs = 0; m.sceneAuditions = 0; au?.letGoOfHeldFingers()
-            return
-        }
+        m.windows.went(place); m.holds.gone(place)
+        if alone != nil { onAlonePerforming(0) }
         #if DEBUG
         if alone == nil { au?.pageShown = false; if removed { au?.pageRoads = nil } }
         #endif
+        tellHolds()
+        guard alone == nil || !m.windows.any else { return }           // a part of the page by itself: the rest is still there
+        m.sceneTouches = 0
+        if removed, fourfoldScenesEnabled, m.seqTab.picker || m.seqTab.previewBusy { pickerLeave() }   // SEQ ferry 2 §3.6: the page closing leaves the picker
+        if fourfoldScenesEnabled { au?.setSceneHeld(false) }          // …and the audio unit, which lands scenes with the window closed, is told that no finger is on this one
+    }
+    // ── what fingers hold (`FourfoldHolds`): each view of the page by itself, and the engine is told what all of them hold ──
+    @discardableResult private func hold(_ change: (inout FourfoldHolds.Held) -> Void) -> FourfoldHolds.Held {
+        m.holds.change(place, in: visibility, whole: alone == nil, change)
+        if alone != nil { onAlonePerforming(m.holds.held(place).performing) }
+        return m.holds.all
+    }
+    /// A window has gone, and its fingers with it: what is held now is what the fingers in the others hold. (None: nothing; the kernel must not go on holding it with no page to stop it.)
+    private func tellHolds() {
+        let h = m.holds.all, solos = (euclideousSoloHeld, euclideousPartSoloHeld)
         // LANE SOLO: a page that goes away takes any finger-held solo with it — the render thread keeps only the LATCHED mask.
         // Review 2026-12-19: the latched masks are read from the DOCUMENT here — a page hidden while the host restored a session still mirrors the session before it, and must not put that one's solo back.
-        euclideousSoloHeld = 0
         let latchedSolo = au?.uiEuclideousSoloMask() ?? euclideousSoloMask, latchedPartSolo = au?.uiEuclideousPartSoloMask() ?? euclideousPartSoloMask
-        au?.setEuclideousSoloLive(latchedSolo)
-        euclideousPartSoloHeld = 0   // PER-PART SOLO: the same — a page that goes away takes a finger-held part solo with it
-        au?.setEuclideousPartSoloLive(latchedPartSolo)
-        euclideousLockTouches = [0, 0, 0, 0]   // LANE LOCK: a finger the page never saw lift must not hold a lane forever
+        let solo = euclideousSoloEffective(latched: latchedSolo, held: h.solo), part = euclideousPartSoloEffective(latched: latchedPartSolo, held: h.parts)
+        euclideousSoloHeld = h.solo; au?.setEuclideousSoloLive(solo)
+        euclideousPartSoloHeld = h.parts; au?.setEuclideousPartSoloLive(part)   // PER-PART SOLO: the same
+        euclideousLockTouches = h.locks   // LANE LOCK: a finger the page never saw lift must not hold a lane forever
         adoptOffPageLockRevs()
         pushLockLive()
-        m.sceneTouches = 0; m.sceneScrubs = 0; m.sceneDrumHolds = [:]; m.sceneAuditions = 0   // SCENES: the same for a revert
-        if removed, fourfoldScenesEnabled, m.seqTab.picker || m.seqTab.previewBusy { pickerLeave() }   // SEQ ferry 2 §3.6: the page closing leaves the picker
-        if fourfoldScenesEnabled {                                                             // …and the audio unit, which lands scenes with the window closed, is told: nothing is held, no solo is under a finger
-            au?.setSceneHeld(false)
-            au?.setSceneChainLive(soloMask: euclideousSoloEffective(latched: latchedSolo, held: 0), partSoloMask: euclideousPartSoloEffective(latched: latchedPartSolo, held: 0), lockRevs: euclideousLockRevs)
-        }
-        if euclideousTestLane != nil { euclideousTestLane = nil }
-        au?.letGoOfHeldFingers()   // INPUTS TEST, NOTES AUDITION, DRUM POOL HOLD, DRUM HOLD §1.4, the ribbons: the kernel must not go on holding them with no page to stop it
+        if fourfoldScenesEnabled { au?.setSceneChainLive(soloMask: solo, partSoloMask: part, lockRevs: euclideousLockRevs) }
+        if euclideousTestLane != h.test { euclideousTestLane = h.test }
+        au?.setHeldFingers(h)   // INPUTS TEST, NOTES AUDITION, DRUM POOL HOLD, DRUM HOLD §1.4, the ribbons
+        if m.windows.any, solos != (h.solo, h.parts) { publish() }
+    }
+    /// The host has put a window away. Its view hears of it as SwiftUI updates it, which a hidden view may not be; so whoever holds the window says it here as well: a cell held as it closes must not stay the only one that sounds.
+    static func letGo(_ au: FourfoldAudioUnit, of window: FourfoldViewVisibility) {
+        let page = FourfoldRootView(au: au); page.m.holds.gone(window: window); page.tellHolds()
     }
     func bumpLockRev(_ lane: Int) { euclideousLockRevs = EuclideousLockLive.bumped(euclideousLockRevs, lane: lane) }
     /// Review 2026-12-19: the audio unit moved a revision while the page was not looking (a host parameter on a locked lane, a document replaced with the window closed). Start from ITS number, so the bump the
@@ -1415,7 +1435,7 @@ struct FourfoldRootView: View {
             euclideousLockRingStart[lane] = Date()
         case .unlock:
             locks[lane].on = false; locks[lane].state = nil                                      // what is playing stays, even if it was deviated
-            euclideousLockTouches[lane] = 0                                                      // no finger is "held" on an unlocked lane (a touch counted before the unlock must not outlive it)
+            m.holds.unlock(lane); euclideousLockTouches[lane] = 0                                 // no finger is "held" on an unlocked lane (a touch counted before the unlock must not outlive it)
         case .setGrid(let g):
             locks[lane].grid = g
         }
@@ -1425,7 +1445,7 @@ struct FourfoldRootView: View {
     /// A finger goes down on / lifts from a lock-field control of `lane` (6.2). Several touches: held until the last lifts. At the lift, a stopped page puts the lane straight back (6.5).
     func lockHeld(_ lane: Int, _ down: Bool) {
         guard (0..<4).contains(lane) else { return }
-        euclideousLockTouches[lane] = max(0, euclideousLockTouches[lane] + (down ? 1 : -1))
+        euclideousLockTouches = hold { h in h.locks[lane] = max(0, h.locks[lane] + (down ? 1 : -1)) }.locks
         pushLockLive()
         if !down && euclideousLockTouches[lane] == 0 { applyLockStoppedRule() }
     }
@@ -1438,8 +1458,7 @@ struct FourfoldRootView: View {
     }
     /// §3.4: is a finger holding a revert off? Straight to the render thread — called at the touch itself too, so a finger that lands on a slot just before a line keeps what it is about to capture.
     func sceneHoldNow() -> Bool {
-        let performing = m.sceneScrubs + m.sceneDrumHolds.count + m.sceneAuditions + (euclideousTestLane == nil ? 0 : 1) + (euclideousPartSoloHeld | euclideousSoloHeld == 0 ? 0 : 1)
-        let held = fourfoldSceneHeld(touches: m.sceneTouches, performance: performing)
+        let held = fourfoldSceneHeld(touches: m.sceneTouches, performance: m.holds.performingOnThePage)
         au?.setSceneHeld(held)
         return held
     }
@@ -1795,18 +1814,22 @@ struct FourfoldRootView: View {
     let struck = au.pollNoteRoll()   // the ring has one consumer: every view that draws the notes shares this drain
     meters.rolls.poll(records: struck, beat: meters.beat, playing: d.effectivePlaying)   // CARD BACKS §5: the rolls and jack lights, from the same 30 Hz poll
     meters.gridChanceFlash.poll(events: au.pollGridChanceEvents(), anchorBeat: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, beat: meters.beat, playing: d.effectivePlaying)   // GRID CHANCE amd 2 §1/§3: the % toggle's cell flashes, onset-stamped on the display clock like PULSE, from the same 30 Hz poll
+    // FOURFOLD CONTROLLER (review 2026-12-26): what only the whole page shows is kept moving only for it. Its views look at these by themselves, and a page that is away would be drawn again, unseen, by whatever a Controller's side keeps moving.
+    let whole = alone == nil || m.windows.whole
+    if whole {
     meters.laneRatchets.update(packed: au.pollLaneRatchetIndexPacked(), state: au.pollLaneRatchetState(), running: d.effectivePlaying)   // DRUM RATCH ON THE LANES §3.10
     meters.emitters.update(packed: au.pollEmitterIndexPacked(), running: d.effectivePlaying)   // RATCH tab §3.10: each output's current pattern index, from the same 30 Hz poll (cleared while the transport is not running)
     meters.cc.update(packed: au.pollEmitterCCValuePacked(), running: d.effectivePlaying)
+    }
     let dlv = au.pollDrumLiveVel(); meters.drumVel.packed = dlv.vel; meters.drumVel.kitNotes = dlv.kitNotes; meters.drumVel.partNotes = dlv.notes; meters.drumVel.updateStrikes(seq: dlv.strikes, now: ProcessInfo.processInfo.systemUptime); meters.drumVel.gatePacked = au.pollDrumLiveGate(); let lgm = au.pollLiveGateModes(); meters.drumVel.modeLength = lgm.length; meters.drumVel.offParts = lgm.off   // DRUM VELOCITY TAB §2.6 · GATE TAB §2.6   // CC tab (Nov 2026): each output's current CC value, same poll
     let ss = au.pollEuclideousSourceStatus()   // SOURCES STACK: lane-1 source status on the existing 30 Hz poll (no new timer)
     if ss != euclideousSourceStatus { euclideousSourceStatus = ss }
     let ans = au.pollEuclideousAnswerStatus()   // ANSWER: each lane's running cycle (the CYCLE row's phase bar), same 30 Hz poll
     let lps = au.pollEuclideousLanePoolStatus()   // ANSWER: each lane's pool as it is choosing from it (the POOL tab's NOW row), same 30 Hz poll
-    meters.answer.update(status: ans, pools: lps)   // leaf views observe this; the page body does not
+    if whole { meters.answer.update(status: ans, pools: lps) }   // leaf views observe this; the page body does not
     let lpn = lps.map { EuclideousLanePoolNotes($0) }   // the page reads only the notes of each pool (the NOTES keys), so it re-runs when a pool changes, not at the hit rate
     if lpn != euclideousLanePools { euclideousLanePools = lpn }
-    pollOut(struck)   // after the pools, which name its notes
+    if whole { pollOut(struck) }   // after the pools, which name its notes
     let phs2 = ans.map { $0.running && $0.phaseB && d.effectivePlaying }
     if phs2 != euclideousAnswerPhases { euclideousAnswerPhases = phs2 }   // the page changes with the PHASE (once a unit), not with the playhead
     applyLandedLockSnaps()   // LANE LOCK: a snap the render thread has landed is written into the document within a poll tick (30 Hz)
@@ -1861,7 +1884,7 @@ struct FourfoldRootView: View {
         if alone == nil { visibility.checkSizes() }   // PAGE HEIGHT §2.9
         guard m.windows.looks(place) else { return }
         applyLandedScene()   // before the resync below reads a document a landing has changed
-        if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: n.heading, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once
+        if alone == nil, let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: n.heading, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once (in its own window; until then a Controller's side takes no touch)
         var euclideousResynced = false
         m.documentSeen = au.documentsReplaced
         adoptOffPageLockRevs()
@@ -2006,11 +2029,12 @@ final class FourfoldModel: ObservableObject {
     @Published var sceneChords = FourfoldChordOrigins.zero
     var sceneSeenRev: UInt32 = .max, sceneRevAt = 0.0, sceneEdited = false, scenePaused = false, seqPaused = false, sceneCommitting = false, scenePageLoaded = false, sceneEpoch: UInt32 = 0
     var previewBefore: (past: [EuclideousUndoSnapshot], active: Int?)? = nil   // SEQ ferry 2 §3.9 / review 2026-12-19: the history and the active scene when the first preview began
-    var sceneTouches = 0, sceneScrubs = 0, sceneAuditions = 0, sceneDrumHolds: [Int: Bool] = [:]
+    var sceneTouches = 0
+    var holds = FourfoldHolds()                                 // what fingers hold, each window by itself
     var checkpoint = EuclideousCheckpoint()
     @Published var historyEpoch = 0
     var documentSeen: Int? = nil   // `documentsReplaced` as the page last took a document up (nil: it never has)
-    var everShown = false          // FOURFOLD CONTROLLER (2026-12-26): a window has shown the page
+    var everShown = false          // FOURFOLD CONTROLLER (2026-12-26): its own window has shown the page
     var unseen = false             // …it is at work for one that doesn't, and none does (`FourfoldRootView.ask`): what the audio unit has landed it has sent too
     /// ↶ and ↷ wait while a preview shows or a take is recorded (SEQ v2: a row is selected most of the time in the editor, so nothing else holds them).
     var canUndo: Bool { euclideousUndo.canUndo && !seqTab.previewBusy && seqTab.rec == nil }

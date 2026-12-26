@@ -356,9 +356,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func setEuclideousDrumAuditionLive(_ v: (lane: Int, cell: Int)?) { kernel.setEuclideousDrumAuditionLive(v) }   // DRUM POOL HOLD (2026-12-08): the held DRUM-mode POOL cell (0 = DRUM, 1-8 = kit rank; nil = off)
     func setEuclideousScrubHolds(riffColumn: Int, riffRank: Int, stackRank: Int) { kernel.setEuclideousScrubHolds(riffColumn: riffColumn, riffRank: riffRank, stackRank: stackRank) }   // Scrub ferry (2026-11-16): the three GLOBAL ribbon holds (0 = none, 1-8); ephemeral live words, same hand-off as the live words above
     func setEuclideousLoopSpan(lo: Int, hi: Int) { kernel.setEuclideousLoopSpan(lo: lo, hi: hi) }   // RIBBON SETTINGS §9: the GLOBAL loop span (columns 1-8; 0 = none); ephemeral live word
-    /// What a finger holds on the page ends with the page, removed or only hidden: TEST, the STACK and POOL auditions, the drum holds and the ribbons (always a finger's: LATCH went with the ribbon settings, 2026-11-17). Main thread.
-    func letGoOfHeldFingers() {
-        setEuclideousTestLive(nil); setEuclideousNotesAuditionLive(nil); setEuclideousDrumAuditionLive(nil); clearEuclideousDrumHolds(); setEuclideousScrubHolds(riffColumn: 0, riffRank: 0, stackRank: 0)
+    /// What a finger holds on the page ends with the page, removed or only hidden: TEST, the STACK and POOL auditions, the drum holds and the ribbons (always a finger's: LATCH went with the ribbon settings, 2026-11-17). `h`: what fingers in other windows still hold
+    /// (nothing, unless a Controller shows a part of the page). Main thread. **A new live word that a finger holds goes in here, and in `FourfoldHolds`.**
+    func setHeldFingers(_ h: FourfoldHolds.Held) {
+        setEuclideousTestLive(h.test); setEuclideousNotesAuditionLive(h.cell.map { ($0.lane, $0.at) }); setEuclideousDrumAuditionLive(h.pool.map { ($0.lane, $0.at) })
+        if h.drums.isEmpty { clearEuclideousDrumHolds() } else { for lane in 0..<4 { setEuclideousDrumHold(lane: lane, selector: h.drums[lane]?.selector, note: h.drums[lane]?.note ?? 0) } }
+        setEuclideousScrubHolds(riffColumn: h.ribbons[0], riffRank: h.ribbons[1], stackRank: h.ribbons[2])
     }
     /// RANDOM MODE ferry: a per-lane pending THROW/TWEAK/BACK/hold override straight to the render thread — same hand-off as setEuclideousSoloLive above. Main thread.
     func setEuclideousPendingRolls(_ rolls: EuclideousPendingRollSlots) { kernel.setEuclideousPendingRolls(rolls) }
@@ -493,6 +496,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
     var page: AnyObject?
     /// Random mode, lock mode and Compact hold the scenes still: a tap does nothing, and a revert waits.
     var scenesPaused: Bool { scenePaused }
+    /// Random mode and lock mode take the page's grids and its lanes over too: no part of it takes a touch elsewhere either (§4.10; review 2026-12-26).
+    var pageModeOn: Bool { seqPaused }
     /// The clock the scenes run on (the countdown's bar length and beat, and whether anything runs).
     var uiSceneClock: FourfoldSceneDirector.Clock { sceneClock(kernelDiagnostics()) }
     /// SCENES §4.4: none of the three settings is an undo step.
@@ -618,7 +623,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func setScenePaused(_ p: Bool, seq: Bool) {
         if p, !scenePaused { seqHold = false; seqHoldJump = nil; if seqRec != nil { seqRecEnd() } }   // v2 D10: random mode, lock mode and Compact release HOLD and end a take
         if p != scenePaused { scenePaused = p; tellScenes() }
-        if seq != seqPaused { seqPaused = seq; seqJump = nil; seqJumpEnd = false; seqHoldJump = nil; if !seq { seqDone = .stale } }
+        if seq != seqPaused { defer { tellScenes() }; seqPaused = seq; seqJump = nil; seqJumpEnd = false; seqHoldJump = nil; if !seq { seqDone = .stale } }
     }
     // SEQ ferry 1 §3, §4: the walk and what it has landed (runtime only, never saved)
     private var seqWalk: FourfoldSeqWalk?
@@ -1731,9 +1736,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private var hostSaveHeld = false
     /// The page's 4 Hz poll takes the notice once and shows it.
     func takeUnreadableNotice() -> UnreadableStateNotice? {
-        defer { unreadableNotice = nil }
-        return unreadableNotice
+        guard let n = unreadableNotice else { return nil }
+        unreadableNotice = nil; tellScenes()
+        return n
     }
+    /// A session that could not be opened, and nobody has been told: the original is kept until something is changed, so nothing is to be changed from elsewhere first.
+    var hasSomethingToSay: Bool { unreadableNotice != nil }
 
     // MARK: HOST SAVE RACE (2026-12-13) — what `fullState`'s getter saves, as a locked copy
     /// A host asks for `fullState` on ITS thread (AUM / Logic save from a background XPC queue) while the page edits `document` on main: reading the
@@ -1810,7 +1818,6 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private static let instanceKey = "com.paulbarrett.fourfold.instance"
     private let instanceIDNow = FourfoldLocked<String?>(nil)      // the host reads it on its own thread, as it saves
     // Main thread from here on.
-    private var sessionGiven = false                              // a host has given it a session before: only the first can bring an ID
     private var instanceDrum = false
     /// Whether its host has it prepared for playing: one that is only looked at never gets that far. A thing apart from the unit, because Apple's `-[AUAudioUnit dealloc]` calls `deallocateRenderResources`, and a unit on its way out cannot be
     /// referred to weakly any more: that stops the process, and with it every instance the host has (found by `run.sh --instances`).
@@ -1819,8 +1826,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
         var prepared = false
         /// A host stops and starts a unit for a new sample rate too: gone is one that stays stopped.
         func stopped() {
-            prepared = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in if !prepared, let u = unit { FourfoldInstanceList.shared.leave(u) } }
+            prepared = false; let at = FourfoldInstanceList.now
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in if !prepared, let u = unit { FourfoldInstanceList.shared.leave(u, stopped: at) } }
         }
     }
     private let membership = Membership()
@@ -1828,24 +1835,22 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private func takeInstanceID(from state: [String: Any]?) {
         let saved = FourfoldInstanceID.valid(state?[Self.instanceKey])
         guard joinsInstances, saved != nil || state?[Self.stateKey] != nil else { return }
-        onMain { [weak self] in
-            guard let self else { return }
-            let own = self.instanceID, list = FourfoldInstanceList.shared
-            self.instanceID = FourfoldInstanceID.after(own: own, saved: saved, first: !self.sessionGiven) { list.inUse($0, otherThan: self) }
-            self.sessionGiven = true
-            if self.instanceID != own { list.changed(self) }
-        }
+        onMain { [weak self] in if let self { FourfoldInstanceList.shared.given(self, saved) } }
     }
     private func instancePrepared() {
+        let list = FourfoldInstanceList.shared, was = instanceDrum, there = list.live.contains { $0 === self }
         membership.unit = self; membership.prepared = true; instanceDrum = isDrumSession
-        FourfoldInstanceList.shared.join(self)
+        list.join(self)
+        if there, was != instanceDrum { list.changed(self) }                                          // its host stopped it, gave it a session of the other mode and started it again, all within the second
     }
     private func instanceModeMayHaveChanged() {
         guard joinsInstances, membership.prepared, isDrumSession != instanceDrum else { return }
         instanceDrum.toggle(); FourfoldInstanceList.shared.changed(self)
     }
+    /// What its host calls it. Hosts set it on threads of their own, and Apple declares it `nonatomic`: whoever reads it on the main thread reads this copy, or a name could be freed while it is read (review 2026-12-26).
+    private let hostNameNow = FourfoldLocked<String?>(nil)
     public override var contextName: String? {
-        didSet { if joinsInstances, contextName != oldValue { onMain { [weak self] in if let self { FourfoldInstanceList.shared.changed(self) } } } }
+        didSet { let name = contextName; hostNameNow.set(name); if joinsInstances, name != oldValue { onMain { [weak self] in if let self { FourfoldInstanceList.shared.changed(self) } } } }
     }
     deinit { if joinsInstances { DispatchQueue.main.async { FourfoldInstanceList.shared.sweep() } } }
     #if DEBUG
@@ -1918,6 +1923,6 @@ public class FourfoldAudioUnit: AUAudioUnit {
 
 extension FourfoldAudioUnit: FourfoldInstance {
     var instanceID: String? { get { instanceIDNow.get() } set { instanceIDNow.set(newValue) } }
-    var hostName: String? { contextName }
+    var hostName: String? { hostNameNow.get() }
     var isDrumSession: Bool { euclideousSessionIsDrum(document.euclideousLinesResolved) }      // main thread, like everything that reads the document
 }

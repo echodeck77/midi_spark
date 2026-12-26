@@ -134,7 +134,7 @@ if [ "$1" = "--grids" ]; then
 fi
 if [ "$1" = "--history" ]; then
   # FOURFOLD CONTROLLER (2026-12-26): capture, undo and redo asked of an instance whose page may be shown nowhere, against the page's own buttons (Harness/HistoryChecks.swift)
-  for i in $(seq 1 900); do grep -aqE "^HISTORY CHECKS|Fatal error" "$OUT/console.log" && break; sleep 1; done
+  for i in $(seq 1 1800); do grep -aqE "^HISTORY CHECKS|Fatal error" "$OUT/console.log" && break; sleep 1; done
   grep -a "Fatal error" "$OUT/console.log" || true
   grep -a "^HISTORY" "$OUT/console.log" | tee "$OUT/history.txt"
   grep -aq "^HISTORY CHECKS: PASS" "$OUT/history.txt" && exit 0 || { echo "HISTORY CHECKS: FAIL (or did not finish)"; exit 1; }

@@ -1127,10 +1127,12 @@ struct EuclideousPage: View {
     var pageViewSize: CGSize = .zero
     /// false (the standalone Fourfold app): hides the settings sheet's "WHEN THE HOST STOPS" row — the app's own transport is the clock.
     var showsHostStopBehavior: Bool = true
-    /// FOURFOLD CONTROLLER (Paul 2026-12-25): this page is only one of its own grids, in another window (nil: the whole page). See `gridAlone`.
-    var alone: EuclideousGridAlone? = nil
+    /// FOURFOLD CONTROLLER (Paul 2026-12-25): this page is only a part of itself, in another window (nil: the whole page): one of its grids (`gridAlone`), or its lanes (`lanesAlone`).
+    var alone: EuclideousPageAlone? = nil
     /// …and this grid needs the place of that window's tabs (the STACK grid's chance editor lays its band of lanes there, as over the page's own).
     var onAloneCover: (Bool) -> Void = { _ in }
+    /// …and another lane's card, or none, is to show under the strips.
+    var onAloneLane: (Int?) -> Void = { _ in }
 
     // FOUR RIFFS (2026-10-18 ferry): the grid shows `riffs[activeRiff]` directly — no looper, no
     // beat-dependent derivation. Every lane reads this SAME array via `activeRiff`, so editing the
@@ -1181,7 +1183,7 @@ struct EuclideousPage: View {
     /// PAGE HEIGHT §2.1: the page's sizing for this pass, the one place it is worked out.
     private var pageSizing: FourfoldPageSizing { fourfoldPageSizing(view: pageViewSize, bottomInset: pageBottomInset, compactMode: euclideousCompactMode) }
     /// LANE STRIP CLARITY §1.1: the page's scale-to-fit factor, for the strip's on-screen slim decision. (It was a kept copy in @State until PAGE HEIGHT §2.1.)
-    private var pageFitScale: CGFloat { pageSizing.fit.scale }
+    private var pageFitScale: CGFloat { alone == nil ? pageSizing.fit.scale : 1 }
     private var onPhone: Bool { pageSizing.sizeClass == .phone }   // FOURFOLD MINI §3.1: PHONE is the Mini's class, never Fourfold's
     // Scrub ferry (2026-11-16) §1.1: the three GLOBAL ribbon holds (0 = none, 1-8), ephemeral UI state → the kernel live words via `onScrubHolds`. Not saved/undone.
     @State private var riffColumnHold = 0
@@ -1788,7 +1790,7 @@ struct EuclideousPage: View {
     @State private var riffPanelTabMelodic: EuclideousRiffPanelTab = .opening(drum: false)
     @State private var riffPanelTabDrum: EuclideousRiffPanelTab = .opening(drum: true)
     private var riffPanelTab: EuclideousRiffPanelTab {
-        get { alone?.tab ?? (sessionDrum ? riffPanelTabDrum : riffPanelTabMelodic).resolved(drum: sessionDrum) }
+        get { alone?.grid ?? (sessionDrum ? riffPanelTabDrum : riffPanelTabMelodic).resolved(drum: sessionDrum) }
         nonmutating set { if sessionDrum { riffPanelTabDrum = newValue.resolved(drum: true) } else { riffPanelTabMelodic = newValue } }
     }
     /// HEADER MODE (Paul 2026-12-06): the session is DRUM or MELODIC as a whole (lane 1 decides) — drives the header switch and the VELOCITY / KIT names.
@@ -2009,7 +2011,13 @@ struct EuclideousPage: View {
     // "MELODY tab on the lane cards") — the ferry names no replacement slot for it anywhere in the new
     // tab layout, so it's treated as retired, not relocated (a disclosed interpretation, not a silent drop).
 
-    var body: some View { if alone == nil { wholePage } else { EuclideousStackBreak { AnyView(gridAlone) } } }
+    var body: some View {
+        switch alone?.part {
+        case nil: wholePage
+        case .grid?: EuclideousStackBreak { AnyView(gridAlone) }
+        case .lanes?: EuclideousStackBreak { AnyView(lanesAlone) }
+        }
+    }
 
     /// FOURFOLD CONTROLLER (Paul 2026-12-25): the grid panel by itself, in the whole space given: the page's own views, gestures, ribbons and chance editor, laid over one another as `pageBody` lays them. Its row of tabs is the other window's.
     private var gridAlone: some View {
@@ -2019,10 +2027,61 @@ struct EuclideousPage: View {
                 .overlay(alignment: .topLeading) { gridChanceOverlay(box: box) }
             EuclideousStackBreak { AnyView(chanceLiveIndicatorsAbove(box: box)) }.frame(width: box.width, height: box.height).allowsHitTesting(false)
         }
-        .onChange(of: alone?.tab) { _ in closeGridChanceAll(); riffDragLastCell = nil }              // as a tap on the page's own tab does
+        .onChange(of: alone?.grid) { _ in closeGridChanceAll(); riffDragLastCell = nil }             // as a tap on the page's own tab does
         .onChange(of: stackChanceOpen && stackChanceAxis == .none) { onAloneCover($0) }
         .onDisappear { onAloneCover(false) }
         .onChange(of: clock.playing) { playing in settleAfterStop(playing) }
+    }
+    /// FOURFOLD CONTROLLER (2026-12-26): the lanes by themselves. Each lane's row as its card has it, PLAY RIFF | steps | PLAY STACK with all their gestures, beside the lane's number; and one lane's EUCLID card. Every frame is `EuclideousLanesAlone`'s.
+    private var lanesAlone: some View {
+        let L = EuclideousLanesAlone(size: pageViewSize, lane: alone?.lane)
+        return ZStack(alignment: .topLeading) {
+            ForEach(0..<4, id: \.self) { i in
+                EuclideousStackBreak { AnyView(aloneLane(i, L)) }
+            }
+            if let n = L.lane, let f = L.card {
+                EuclideousStackBreak { AnyView(phoneLaneBody(n, size: L.cardSize)) }
+                    .overlay(alignment: .top) { if n < lines.count, euclideousLaneHasNoInput(lines[n]) { noInputFlag(top: 2) } }
+                    .scaleEffect(L.scale, anchor: .topLeading).offset(x: f.minX, y: f.minY)
+                    .accessibilityElement(children: .contain).accessibilityLabel("Lane \(n + 1)")
+                    .id(n)                                                                            // another lane: its own steppers and sliders, not the last one's in mid-turn
+            }
+        }
+        .frame(width: pageViewSize.width, height: pageViewSize.height, alignment: .topLeading)
+        .onChange(of: L.lane) { _ in stepsPickerLane = nil }
+        .onChange(of: lockOverlayMask) { new in lockOverlaysAre(new) }
+        .onDisappear { lockOverlaysAre(0); for i in 0..<4 { lockCometTouch(i, lane: i, down: false, all: false) } }
+        .onChange(of: clock.playing) { playing in settleAfterStop(playing) }
+    }
+    /// One lane's ground and row, in COMPACT's look, and its number over what the lane plays. Lit, it is the lane whose card shows.
+    private func aloneLane(_ i: Int, _ L: EuclideousLanesAlone) -> some View {
+        let lit = L.lane == i, accent = lane100(laneAccents[i % laneAccents.count]), shape = RoundedRectangle(cornerRadius: EuclideousLanesAlone.radius), n = L.numbers[i], count = euclideousPhoneCount(lane: i, lines: lines)
+        return ZStack(alignment: .topLeading) {
+            if let g = L.grounds[i] {
+                ZStack {
+                    if lit {
+                        shape.fill(LinearGradient(gradient: Gradient(stops: [.init(color: accent.lane(.wash, dark: 0.18), location: 0), .init(color: Color(hex: 0x1D1E22), location: 0.55)]), startPoint: .leading, endPoint: .trailing))
+                        shape.strokeBorder(accent.lane(.ink, dark: 0.55), lineWidth: 1)
+                    } else {
+                        shape.fill(Color(hex: 0x1D1E22))
+                    }
+                }
+                .frame(width: g.width, height: g.height).offset(x: g.minX, y: g.minY)
+            }
+            if let r = L.rows[i] { compactStripRow(i, innerWidth: r.width, tileH: r.height).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY) }
+            VStack(spacing: n.height > 50 ? 4 : 1) {
+                Text("\(i + 1)").font(.system(size: 14, weight: .heavy, design: .monospaced))
+                Text(count.text).font(.system(size: 10, weight: .heavy, design: .monospaced)).lineLimit(1).fixedSize()
+            }
+            .foregroundColor(lit ? Color(hex: 0x111214) : accent)
+            .frame(width: n.width, height: n.height)
+            .background(RoundedRectangle(cornerRadius: 7).fill(lit ? accent : Color(hex: 0x25272C)))
+            .contentShape(Rectangle()).onTapGesture { onAloneLane(L.tapped(i)) }
+            .accessibilityElement(children: .ignore).accessibilityLabel("Edit lane \(i + 1)").accessibilityValue(count.spoken).accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton).accessibilitySortPriority(1)
+            .offset(x: n.minX, y: n.minY)
+        }
+        .frame(width: pageViewSize.width, height: pageViewSize.height, alignment: .topLeading)
+        .accessibilityElement(children: .contain)
     }
     /// PULSE §9.1: when the page stops playing, bump a tick once the 1.5 s settle window is over so the strike views re-evaluate and pause (they idle from then on)
     private func settleAfterStop(_ playing: Bool) {
@@ -2364,12 +2423,7 @@ struct EuclideousPage: View {
             modeHint(size)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .onChange(of: lockOverlayMask) { new in
-            for lane in 0..<4 {
-                let now = (new >> lane) & 1 == 1
-                if now != lockOverlayHeld[lane] { lockOverlayHeld[lane] = now; onLockHeld(lane, now) }
-            }
-        }
+        .onChange(of: lockOverlayMask) { new in lockOverlaysAre(new) }
     }
 
     // MARK: - COMPACT LAYOUT (ferry 2026-11-26): the Compact body + its left/right columns
@@ -2466,14 +2520,15 @@ struct EuclideousPage: View {
     }
 
     /// The built lane strip for a lane (mirrors `laneCard`'s own setup of `laneCometRow`), so a Compact strip reads exactly as the card header strip.
-    private func compactStripRow(_ idx: Int, innerWidth: CGFloat, tall: Bool = false) -> AnyView {
+    /// `tileH` (FOURFOLD CONTROLLER, 2026-12-26): the row and its PLAY tiles are this tall (nil: a card's).
+    private func compactStripRow(_ idx: Int, innerWidth: CGFloat, tall: Bool = false, tileH: CGFloat? = nil) -> AnyView {
         let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all)
         let accent = laneAccents[idx % laneAccents.count]
         let planLane = tradedWithLane(idx)
         let stripPlan = laneStripPlan(planLane, euclideousDisplayLine(planLane, planLane < lines.count ? phaseLines[planLane] : line))
         let soloDimContent = soloSilenced(idx)
         let cometLine = euclideousEuclidRoot(lines, idx).root != idx ? euclideousEffectiveLine(lines, idx) : line
-        return laneCometRow(idx, line: cometLine, accent: accent, innerWidth: innerWidth, stripPlan: stripPlan, soloDimContent: soloDimContent, tall: tall)
+        return laneCometRow(idx, line: cometLine, accent: accent, innerWidth: innerWidth, stripPlan: stripPlan, soloDimContent: soloDimContent, tall: tall, tileH: tileH)
     }
 
     /// §2.4/§2.5: the selected lane's card — the same per-tab `tabContent` as the full card, WITHOUT the comet row header
@@ -3483,10 +3538,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// The card's TOP ROW — the play tile, the comet strip and the SOLO tile — shared by the front (PATTERN) and the back (MIX): the same view in the same place, so a flip never moves it.
     /// `tall` (FOURFOLD MINI §5.2, 2026-12-25): the phone's 74 pt strip, whose PLAY buttons have the edit button and the count above them.
-    private func laneCometRow(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false) -> AnyView {
-        AnyView(laneCometRowBody(idx, line: line, accent: accent, innerWidth: innerWidth, stripPlan: ratchTicked(idx, line, stripPlan), soloDimContent: soloDimContent, flipping: flipping, tall: tall))
+    private func laneCometRow(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false, tileH: CGFloat? = nil) -> AnyView {
+        AnyView(laneCometRowBody(idx, line: line, accent: accent, innerWidth: innerWidth, stripPlan: ratchTicked(idx, line, stripPlan), soloDimContent: soloDimContent, flipping: flipping, tall: tall, tileH: tileH))
     }
-    @ViewBuilder private func laneCometRowBody(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false) -> some View {
+    @ViewBuilder private func laneCometRowBody(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false, tileH: CGFloat? = nil) -> some View {
         // LISTEN TAB: a FOLLOW lane PLAYS its partner's pattern, at the partner's rate — so its bar shows THAT (lit cells in the
         // partner's colour, faded; the comet sweeping at the partner's pace) and its bar gestures edit the PARTNER, the thing it
         // is following (2026-10-16). SHADOW keeps its footer-height partner-colour band (see `EuclidLaneBox`).
@@ -3529,7 +3584,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // `stripPlan` the strip below draws (so tile and strip cannot disagree) — the tiles' tick closures only map the
         // newest note-on onto it. nil while stopped (the chip only shows while playing, §4.6).
         let chipFeed: EuclideousMixStripFeed? = clock.playing ? mixStripFeed(idx, plan: stripPlan) : nil
-        EuclidLaneBox(idx: idx, line: line, width: innerWidth, height: tall ? EuclideousPhoneMetrics.stripH - 2 * EuclideousPhoneMetrics.stripPad : cometRowH, accent: accent,
+        EuclidLaneBox(idx: idx, line: line, width: innerWidth, height: tall ? EuclideousPhoneMetrics.stripH - 2 * EuclideousPhoneMetrics.stripPad : tileH ?? cometRowH, accent: accent,
                       // WHOLE-CARD OUTLINE (ferry §1.4): `selected` here used to draw EuclidLaneBox's own
                       // border/fill around just this row (the step-bar area) — always `false` now; the
                       // selection indicator moved to a single outline around the ENTIRE card below.
@@ -3573,8 +3628,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                       // LANE SOLO (2026-10-21, §1): the step-count box's slot — same 44 × 44 frame, so the strip doesn't move — now holds the SOLO button. `stepCountBadge` (and its parameter) stay, unused here (§1.3): the
                       // step count is still on the RHYTHM tab's STEPS stepper and in the strip's boxes. `soloDim` is "this lane is solo-silenced": its play button and strip dim; the button never does.
                       // PLAY RIFF / PLAY STACK ferry (2026-11-07): the play tile → PLAY RIFF (lead), the SOLO tile's slot → PLAY STACK — same 44 × 44 frames, so the comet strip and lock badge don't move. Lane PLAY / lane SOLO leave the card (MIX keeps the strip play + per-part solo).
-                      soloButton: tall ? phoneStripColumn(idx, isNotes: true, feed: chipFeed) : partPlayButton(idx, isNotes: true, feed: chipFeed, soloOnHold: true), soloButtonWidth: stepCountBadgeTotalWidth, soloDim: soloDimContent,
-                      leadTile: tall ? phoneStripColumn(idx, isNotes: false, feed: chipFeed) : partPlayButton(idx, isNotes: false, feed: chipFeed, soloOnHold: true),   // MOMENTARY PART SOLO (Paul 2026-12-03): hold PLAY RIFF / PLAY STACK (and the drum PLAY DRUM / PLAY SWAP) to solo that part while held
+                      soloButton: tall ? phoneStripColumn(idx, isNotes: true, feed: chipFeed) : partPlayButton(idx, isNotes: true, feed: chipFeed, soloOnHold: true, tile: CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: tileH ?? cometRowH)), soloButtonWidth: stepCountBadgeTotalWidth, soloDim: soloDimContent,
+                      leadTile: tall ? phoneStripColumn(idx, isNotes: false, feed: chipFeed) : partPlayButton(idx, isNotes: false, feed: chipFeed, soloOnHold: true, tile: CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: tileH ?? cometRowH)),   // MOMENTARY PART SOLO (Paul 2026-12-03): hold PLAY RIFF / PLAY STACK (and the drum PLAY DRUM / PLAY SWAP) to solo that part while held
                       // §4.1: both parts off → the comet strip greys (42 %) and keeps walking; one part on → no dim
                       partsOffDim: euclideousMixLayerIsOff(line, notes: false) && euclideousMixLayerIsOff(line, notes: true),
                       // EXACT DIMENSIONS (2026-10-13 ferry): zero self-padding, 6pt spacing, the CHIP+
@@ -4488,6 +4543,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                 action: { edit(idx) { $0.rate = euclideousRateFromDivisionFeel(division: i, feel: curFeel) } }) {
                 VStack(spacing: 0) {
                     Text(labels[i]).font(.system(size: 12, weight: .heavy, design: .monospaced)).lineLimit(1)
+                        .minimumScaleFactor(0.8).padding(.horizontal, 1.5)      // (a card is never so narrow that this does anything; the Controller's can be: "1/16" would read "1/…")
                         .foregroundColor(Color(hex: FourfoldSelect.switchInk(on)))
                     if let r = ratio {
                         Text(r).font(.system(size: 8, weight: .heavy, design: .monospaced)).lineLimit(1)
@@ -4553,6 +4609,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     private func lockOn(_ idx: Int, _ c: EuclideousLockControl) -> Bool { lockLocked(idx) && lockDiff(idx).contains(c) }
     private func lockTouch(_ idx: Int) -> (Bool) -> Void { { down in onLockHeld(idx, down) } }
+    /// An editor open over a lane's card (`lockOverlayMask`) holds the lane as a finger does.
+    private func lockOverlaysAre(_ new: Int) {
+        for lane in 0..<4 {
+            let now = (new >> lane) & 1 == 1
+            if now != lockOverlayHeld[lane] { lockOverlayHeld[lane] = now; onLockHeld(lane, now) }
+        }
+    }
     /// 5.6: a control with an outline adds ", will snap back" to its spoken value.
     private func lockSpoken(_ idx: Int, _ c: EuclideousLockControl, _ value: String) -> String { euclideousLockAppendSnapWords(value, outlined: lockOn(idx, c)) }
     @State private var lockCometHeld: [[Int]] = [[], [], [], []]
@@ -15064,12 +15127,7 @@ private extension EuclideousPage {
             if harmonyOpen { EuclideousStackBreak { AnyView(harmonyPageView(size: L.page.size)) }.offset(x: L.page.minX, y: L.page.minY).zIndex(6) }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .onChange(of: lockOverlayMask) { new in
-            for lane in 0..<4 {
-                let now = (new >> lane) & 1 == 1
-                if now != lockOverlayHeld[lane] { lockOverlayHeld[lane] = now; onLockHeld(lane, now) }
-            }
-        }
+        .onChange(of: lockOverlayMask) { new in lockOverlaysAre(new) }
     }
 
     // MARK: §4 the header
@@ -15203,7 +15261,7 @@ private extension EuclideousPage {
 
     /// §6.6: the lane's card body for the shared tab. RESETS has the ALL row along its bottom edge where there is room (`euclideousPhoneResets`).
     func phoneLaneBody(_ idx: Int, size: CGSize) -> some View {
-        let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all), tab = frontLaneTab
+        let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all), tab = alone == nil ? frontLaneTab : .rhythm   // (FOURFOLD CONTROLLER: the lanes alone show EUCLID)
         let dim = soloSilenced(idx) || (laneTabPart(tab).map { partOnlySilenced(idx, part: $0) } ?? false)
         let all: CGRect? = {
             guard pageTab == .resets else { return nil }

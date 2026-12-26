@@ -11,7 +11,7 @@ final class FourfoldControllerScenes: ObservableObject {
     private(set) weak var unit: FourfoldAudioUnit?
     /// …while the window shows it. A window that is away asks for nothing, and has no finger on anything.
     private weak var watched: FourfoldAudioUnit?
-    private var shown = true, fingers = 0
+    private var shown = true, fingers = 0, performing = 0
     private var clock = FourfoldBeatAnchor()
     private var listening: [AnyCancellable] = [], history: AnyCancellable?
     private var following = false
@@ -21,7 +21,11 @@ final class FourfoldControllerScenes: ObservableObject {
         shown = window.onScreen
         settle()
         listening = [state.moved.sink { [weak self, weak state] in self?.unit = state?.unit(side) as? FourfoldAudioUnit; self?.settle() },
-                     window.$onScreen.sink { [weak self] in self?.shown = $0; if !$0 { self?.fingers = 0 }; self?.settle() }]
+                     window.$onScreen.sink { [weak self, weak window] on in
+                         guard let self else { return }
+                         self.shown = on; if !on { self.fingers = 0; self.performing = 0; if let u = self.unit, let window, u.page != nil { FourfoldRootView.letGo(u, of: window) } }      // (its views may not hear of it: see `letGo`)
+                         self.settle()
+                     }]
     }
     private func settle() {
         let u = shown ? unit : nil
@@ -29,7 +33,7 @@ final class FourfoldControllerScenes: ObservableObject {
         watched?.setSceneHeld(false, by: self); watched?.unwatchScenes(self)
         watched = u; clock = FourfoldBeatAnchor()
         u?.watchScenes(self, everyEdit: true) { [weak self] in self?.objectWillChange.send(); self?.follow() }
-        u?.setSceneHeld(fingers > 0, by: self)
+        holdRevert()
         history = u.map { FourfoldModel.of($0).$euclideousUndo.map { [$0.canUndo, $0.canRedo] }.removeDuplicates().dropFirst().sink { [weak self] _ in self?.objectWillChange.send() } }      // a step can go without any edit
         objectWillChange.send()
     }
@@ -52,11 +56,13 @@ final class FourfoldControllerScenes: ObservableObject {
         guard let u = unit else { return nil }
         var t = u.uiSceneTab(); t.queued = u.sceneQueued
         let c = u.uiSceneClock
-        return Look(scenes: t, running: c.running, barBeats: c.barBeats, paused: u.scenesPaused)
+        return Look(scenes: t, running: c.running, barBeats: c.barBeats, paused: u.scenesPaused || u.hasSomethingToSay)
     }
+    /// The parts of its page take no touch either: random or lock mode has them (§4.10). (Compact, which holds the scenes still too, does not.)
+    var closed: Bool { unit.map { $0.pageModeOn || $0.hasSomethingToSay } ?? true }
     /// Whether the instance's page has a step to take back, and one to do again.
     var steps: (undo: Bool, redo: Bool) {
-        guard let u = unit, !u.scenesPaused, let page = u.page as? FourfoldModel else { return (false, false) }
+        guard let u = unit, !u.scenesPaused, !u.hasSomethingToSay, let page = u.page as? FourfoldModel else { return (false, false) }
         return (page.canUndo, page.canRedo)
     }
     /// The countdown's clock, looked at as it is drawn.
@@ -67,16 +73,19 @@ final class FourfoldControllerScenes: ObservableObject {
 
     // MARK: what a touch does (§4.2). An undo step, where there is one, is the instance's own.
 
-    private func act(_ call: (FourfoldAudioUnit) -> Void) { if let u = watched, !u.scenesPaused { call(u) } }      // §4.10
+    private func act(_ call: (FourfoldAudioUnit) -> Void) { if let u = watched, !u.scenesPaused, !u.hasSomethingToSay { call(u) } }      // §4.10
     /// …by the page's own function: the undo step it leaves, and the history it goes into, are the page's.
     private func ask(_ what: (FourfoldRootView) -> Void) { act { FourfoldRootView.ask($0, what) } }
-    func tap(_ slot: Int) { if unit?.uiScene(slot) != nil { ask { $0.sceneTap(slot) } } }                      // (an empty slot asks for nothing)
-    func capture(_ slot: Int) { ask { $0.sceneCapture(slot) } }
+    /// `page`: the number of the instance's page as the finger went down. A capture comes 0.6 s later, and another instance may be on the side by then.
+    func tap(_ slot: Int, of page: Int? = nil) { if unit?.uiScene(slot) != nil { ask { if page ?? $0.m.number == $0.m.number { $0.sceneTap(slot) } } } }                      // (an empty slot asks for nothing)
+    func capture(_ slot: Int, of page: Int? = nil) { ask { if page ?? $0.m.number == $0.m.number { $0.sceneCapture(slot) } } }
     func undo() { ask { if $0.m.canUndo { $0.euclideousUndoAction() } } }
     func redo() { ask { if $0.m.canRedo { $0.euclideousRedoAction() } } }
     func set(_ v: FourfoldSceneSwitch) { act { $0.sceneSetSwitch(v) } }
     func set(_ v: FourfoldScenePlayheads) { act { $0.sceneSetPlayheads(v) } }
     func setRevert(_ bars: Int) { act { $0.sceneSetRevert(bars) } }
-    /// §4.7: how many fingers are on this side's card. One is enough to hold the instance's REVERT off, as on its own page.
-    func touched(_ n: Int) { fingers = n; watched?.setSceneHeld(n > 0, by: self) }
+    /// §4.7: how many fingers are on this side's card. One is enough to hold the instance's REVERT off, as on its own page; and as there, not one that only performs: on a ribbon, on a cell to hear it alone.
+    func touched(_ n: Int) { fingers = n; holdRevert() }
+    func performs(_ n: Int) { performing = n; holdRevert() }
+    private func holdRevert() { watched?.setSceneHeld(fourfoldSceneHeld(touches: fingers, performance: performing), by: self) }
 }
