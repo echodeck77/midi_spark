@@ -25,7 +25,7 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.1.0 (18))
-- New: a second plug-in, Fourfold Controller, beside Fourfold in the host's MIDI list. It finds the Fourfolds loaded in the same host and shows two of them side by side: their scenes to play and capture, their four lanes with HITS and the rest of EUCLID, and their RIFF, STACK, KIT and VEL/GATE grids, each with its own undo and redo, and with their own windows closed. (device check owed)
+- New: a second plug-in, Fourfold Controller, beside Fourfold in the host's MIDI list. It finds the Fourfolds loaded in the same host and shows two of them side by side: their scenes to play and capture, their four lanes with all the lanes' tabs, POOL to ALT, and their RIFF, STACK, KIT and VEL/GATE grids, each with its own undo and redo, and with their own windows closed. (device check owed)
 - Fixed: a Fourfold whose window was closed while the music played could go on drawing its moving lights unseen, which used battery and could make the other open Fourfold windows slow. (1.1.0 has this too; device check owed)
 - Fixed: if the iPad ran out of storage while Fourfold was loaded, its memory use went on growing from then on, even once there was room again. (1.1.0 has this too.)
 - Fixed: the page could open squashed into the top third of its window, with everything overlapping and the rest empty, after the on-screen keyboard had been up (naming or searching for a session in AUM, typing a preset name). The keyboard no longer changes the page's size; the preset list still moves up for it. 1.1.0 (18) has the fault. (device check owed)
@@ -38,6 +38,9 @@ tests, docs or refactors.
 - OUT mutes too: tap an output or a lane's number, and tap it again to put back exactly what was playing. Mutes painted on the old MUTE tab still play; OUT shows them under their output, and a tap there clears them. (device check owed)
 - The MUTE tab is gone. Saved sessions, presets and scenes sound as they did.
 - Fixed: an edit made in the moment a scene landed could bring settings of the scene before back with it (all four outputs' mutes, for one tap). (device check owed)
+- Fixed: painting over VEL/GATE while a scene landed wrote the old scene's values over the new one's. (1.1.0 has this too; device check owed)
+- Fixed: turning a control on two lanes at the same time, with two fingers, filled the undo list with tiny steps and pushed everything before them out. It is two steps now. (1.1.0 has this too; device check owed)
+- Fixed: a STACK cell held while a scene switched the lane to DRUM stayed held, so that the lane played only that cell once it was MELODIC again. (1.1.0 has this too; device check owed)
 - Fixed: after the host had loaded another session with Fourfold's window closed, ↶ could put the old session's lanes into the new one.
 - Fixed: in sessions with ABS or REL gates, which is every new one, the lane strip and the grids could show a note for seconds after it had ended. (device check owed)
 - Fixed: on the KIT tab, a ‹ or › still held while the tab changed ran on to the end of the set, and the lane's ‹ › didn't answer afterwards. And after iPadOS had taken a finger off PICK, OF, OFFSET, DELAY or the pattern, the next drag jumped back to the old value.
