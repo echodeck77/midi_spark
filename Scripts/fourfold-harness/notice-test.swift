@@ -5,10 +5,10 @@
 import SwiftUI
 import UIKit
 
-final class Page: ObservableObject { @Published var notice: FourfoldNotice?; @Published var once = true }
+final class Page: ObservableObject { @Published var notice: FourfoldNotice? }
 struct PageView: View {
     @ObservedObject var page: Page
-    var body: some View { Color.gray.background(FourfoldNoticePresenter(notice: $page.notice, once: page.once).frame(width: 0, height: 0)) }
+    var body: some View { Color.gray.background(FourfoldNoticePresenter(notice: $page.notice).frame(width: 0, height: 0)) }
 }
 
 @main final class NoticeTest: UIResponder, UIApplicationDelegate {
@@ -17,11 +17,8 @@ struct PageView: View {
         window = UIWindow(frame: UIScreen.main.bounds); window!.rootViewController = UIHostingController(rootView: PageView(page: page)); window!.makeKeyAndVisible()
         Task { @MainActor in
             await wait(1)
-            for once in [true, false] {
-                page.once = once; await wait(0.3)
-                let made = [await alerts(for: ["one"], updates: 1), await alerts(for: ["two"], updates: 2), await alerts(for: ["five"], updates: 5), await alerts(for: ["same words", "same words"], updates: 1)]
-                print("NOTICE \(once ? "once" : "as released"): \(made)")
-            }
+            let made = [await alerts(for: ["one"], updates: 1), await alerts(for: ["two"], updates: 2), await alerts(for: ["five"], updates: 5), await alerts(for: ["same words", "same words"], updates: 1)]
+            print("NOTICE alerts: \(made)")
             print("NOTICE DONE"); fflush(stdout)
         }
         return true

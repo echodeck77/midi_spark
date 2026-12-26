@@ -1,5 +1,6 @@
 //  Host.swift — the host of `Scripts/fourfold-harness/mini-host.sh` (FOURFOLD MINI, ferry 2026-12-25, §1, §2.6 and §10). A real host on an iPhone simulator, as `two-plugins/Host.swift` is on an iPad's: it knows nothing of Fourfold's code, finds the
 //  Mini in the system's list, loads it out of process as AUM does, shows its page at sizes a host may give, plays it, saves it, opens it again, and hands it a DRUM session. Only AUM on a phone can say how it is there.
+//  With `PRODUCT=Fourfold` it hosts Fourfold's own plug-in on an iPad simulator, for the windows opened while nothing plays alone (`two-plugins.sh` hosts it for the rest).
 
 import AVFoundation
 import CoreAudioKit
@@ -39,8 +40,9 @@ final class Player {
         let thread = Thread { [weak self] in
             let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 512)!; buffer.frameLength = 512
             var next = CFAbsoluteTimeGetCurrent(), at = 0.0
+            let ahead = AVAudioTime.hostTime(forSeconds: 2 * Double(self?.size ?? 512) / 48_000)      // a window is stamped with the time it will be HEARD, as a real host does: iPadOS 17 and 18 take their deadline from it, and stamped "now" some renders were given up, with their note-offs
             while let self, self.running {
-                var flags = AudioUnitRenderActionFlags(), stamp = AudioTimeStamp(); stamp.mSampleTime = at; stamp.mHostTime = mach_absolute_time(); stamp.mFlags = [.sampleTimeValid, .hostTimeValid]
+                var flags = AudioUnitRenderActionFlags(), stamp = AudioTimeStamp(); stamp.mSampleTime = at; stamp.mHostTime = mach_absolute_time() + ahead; stamp.mFlags = [.sampleTimeValid, .hostTimeValid]
                 let status = render(&flags, &stamp, AUAudioFrameCount(self.size), 0, buffer.mutableAudioBufferList, nil)
                 at += Double(self.size); self.step(status)
                 next += Double(self.size) / self.rate; let left = next - CFAbsoluteTimeGetCurrent(); if left > 0 { Thread.sleep(forTimeInterval: left) } else { next = CFAbsoluteTimeGetCurrent() }
@@ -50,13 +52,14 @@ final class Player {
     }
     private var running: Bool { lock.lock(); defer { lock.unlock() }; return alive }
     private func step(_ status: OSStatus) { lock.lock(); defer { lock.unlock() }; if status != noErr { errors += 1 }; sample += Double(size); if moving { beat += Double(size) / rate * 2 } }
-    func play(_ on: Bool) { lock.lock(); moving = on; if on { beat = 0 }; lock.unlock() }
+    func play(_ on: Bool, from start: Double = 0) { lock.lock(); moving = on; if on { beat = start }; lock.unlock() }
     var held: Int { lock.lock(); defer { lock.unlock() }; return sounding.values.filter { $0 != 0 }.count }
     func end() { lock.lock(); alive = false; lock.unlock() }
 }
 
 @main final class Host: UIResponder, UIApplicationDelegate {
     var window: UIWindow?, checks = 0, fails = 0
+    let fourfold = ProcessInfo.processInfo.environment["HOST_PRODUCT"] == "Fourfold"
     let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0], key = "com.paulbarrett.fourfold.document"
 
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -75,8 +78,8 @@ final class Player {
         for _ in 0..<100 where !FileManager.default.fileExists(atPath: documents.appendingPathComponent(name).path) { await wait(0.1) }
     }
     func load(_ state: [String: Any]? = nil) async throws -> AUAudioUnit {
-        let mini = AudioComponentDescription(componentType: code("aumi"), componentSubType: code("Frfm"), componentManufacturer: code("PBrt"), componentFlags: 0, componentFlagsMask: 0)
-        let au = try await AUAudioUnit.instantiate(with: mini, options: .loadOutOfProcess)
+        let ours = AudioComponentDescription(componentType: code("aumi"), componentSubType: code(fourfold ? "Frfd" : "Frfm"), componentManufacturer: code("PBrt"), componentFlags: 0, componentFlagsMask: 0)
+        let au = try await AUAudioUnit.instantiate(with: ours, options: .loadOutOfProcess)
         if let state { au.fullState = state }
         return au
     }
@@ -98,10 +101,27 @@ final class Player {
         if let lanes = o["euclideousLines"] as? [[String: Any]] { o["euclideousLines"] = lanes.map { lane in lane.filter { !($0.key.hasPrefix("restart") && ($0.value as? [Any])?.isEmpty == true) } } }
         return o as NSDictionary
     }
+    /// The page as it is drawn while its window opens, nothing playing: opened `times` over, at each size in turn, and each time drawn once more from nothing (another height and back). The script compares the two pictures.
+    /// Before each the song stops in another bar than the last time, so that every strip's ranks are other ones: a page that shows the old ones is seen. Every fourth time nothing is played in between: then the page has no news to draw, and only its size is another.
+    func openWhileStopped(_ au: AUAudioUnit, _ player: Player, times: Int, sizes: [CGSize]) async {
+        for i in 1...times {
+            if i % 4 != 0 { player.play(true, from: Double(i % 3) * 4); await wait(1.1); player.play(false) }
+            await wait(1.2)
+            guard let page = await open(au) else { check(false, "the window doesn't open again"); return }
+            let s = sizes[(i - 1) % sizes.count]
+            place(page, s.width, s.height); await wait(1.8); await picture("again-\(i)")
+            place(page, s.width, s.height - 40); await wait(0.6); place(page, s.width, s.height); await wait(0.6); await picture("redrawn-\(i)"); close(page); await wait(0.5)
+        }
+    }
 
     func run() async throws {
         let ours = { AVAudioUnitComponentManager.shared().components { c, _ in c.audioComponentDescription.componentManufacturer == code("PBrt") } }
         for _ in 0..<60 where ours().isEmpty { await wait(0.5) }
+        if fourfold {
+            let au = try await load(), player = try Player(au)
+            await openWhileStopped(au, player, times: 8, sizes: [CGSize(width: 800, height: 560), CGSize(width: 820, height: 1000)])
+            check(player.ons[0] > 0 && player.held == 0 && player.errors == 0, "it played between the windows (\(player.ons[0]) notes, \(player.errors) failed renders) and nothing is left sounding (\(player.held) held)"); player.end(); await wait(0.3); return
+        }
         let list = ours().map { "\(letters($0.audioComponentDescription.componentType)) \(letters($0.audioComponentDescription.componentSubType)) \($0.manufacturerName): \($0.name)" }
         check(list == ["aumi Frfm Paul Barrett: Fourfold Mini Melodic Sequencer"], "the system lists one plug-in: \(list)")
 
@@ -125,14 +145,7 @@ final class Player {
         close(vc); await wait(0.5); player.play(true); let before = player.ons[0]; await wait(2.5); player.play(false); await wait(1)
         check(player.ons[0] > before && player.held == 0, "with its window closed it plays on (\(player.ons[0] - before) notes)")
         if let again = await open(au) { place(again, w, 620); await picture("7-window-again"); close(again) } else { check(false, "the window doesn't open again") }
-        // The page as it is drawn while its window opens, nothing playing: four times, and each time once more from nothing (another height and back). The script compares the two pictures.
-        for i in 1...4 {
-            player.play(true); await wait(1.1); player.play(false); await wait(1.2)
-            guard let page = await open(au) else { check(false, "the window doesn't open again"); return }
-            let h: CGFloat = i % 2 == 0 ? 710 : 620
-            place(page, w, h); await wait(1.8); await picture("again-\(i)")
-            place(page, w, h - 40); await wait(0.6); place(page, w, h); await wait(0.6); await picture("redrawn-\(i)"); close(page); await wait(0.5)
-        }
+        await openWhileStopped(au, player, times: 4, sizes: [CGSize(width: w, height: 620), CGSize(width: w, height: 710)])
 
         au.currentPreset = factory[4]; await wait(0.5)
         guard let saved = au.fullState, let bytes = saved[key] as? Data else { check(false, "nothing to save"); return }

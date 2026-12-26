@@ -1,7 +1,7 @@
 #!/bin/bash
-# One notice makes one alert, however often SwiftUI updates the presenter before the queue clears it (Fourfold/Shared/FourfoldNoticePresenter.swift, `once`; FOURFOLD MINI, 2026-12-25). `notice-test.swift` with the real file, on an iPhone simulator.
+# One notice makes one alert, however often SwiftUI updates the presenter before the queue clears it (Fourfold/Shared/FourfoldNoticePresenter.swift; found in FOURFOLD MINI, 2026-12-25). `notice-test.swift` with the real file, on an iPhone simulator.
 #   SIM=<a simulator's id or name> bash Scripts/fourfold-harness/notice-test.sh      default: iPhone 17
-# Prints the alerts made by a notice sent once, twice, five times, and by two notices with the same words. FAILS unless the Mini's (`once`) are 1 1 1 2. "As released" is Fourfold's, 1 2 2 2 until Paul says otherwise (Docs/pending-tasks.md).
+# Prints the alerts made by a notice sent once, twice, five times, and by two notices with the same words. FAILS unless they are 1 1 1 2 (up to 2026-12-26 Fourfold made 1 2 2 2).
 set -e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -22,5 +22,5 @@ for i in $(seq 1 120); do grep -q "NOTICE DONE" "$LOG" && break; sleep 0.5; done
 xcrun simctl terminate "$UDID" $ID 2>/dev/null || true
 xcrun simctl uninstall "$UDID" $ID 2>/dev/null || true
 [ "$WAS_BOOTED" = "0" ] && xcrun simctl shutdown "$UDID" 2>/dev/null || true
-grep "^NOTICE [oa]" "$LOG" || true
-grep -qF "NOTICE once: [1, 1, 1, 2]" "$LOG" && echo "NOTICE TEST: PASS" || { echo "NOTICE TEST: FAIL (see $LOG)"; exit 1; }
+grep "^NOTICE alerts" "$LOG" || true
+grep -qF "NOTICE alerts: [1, 1, 1, 2]" "$LOG" && echo "NOTICE TEST: PASS" || { echo "NOTICE TEST: FAIL (see $LOG)"; exit 1; }

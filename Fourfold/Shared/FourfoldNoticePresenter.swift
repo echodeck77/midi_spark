@@ -14,14 +14,12 @@ struct FourfoldNotice: Identifiable, Equatable { let id = UUID(); let title: Str
 /// shown as soon as it can be — it is never dropped, because nothing else tells the user their session was not opened.
 struct FourfoldNoticePresenter: UIViewRepresentable {
     @Binding var notice: FourfoldNotice?
-    /// FOURFOLD MINI (2026-12-25): SwiftUI can update this view again before the block below has cleared the notice: whatever changes in the environment does it, the window's appearance for one. Each update sends the notice on, and the
-    /// second one waited behind the first alert and said it all again after OK (`Scripts/fourfold-harness/notice-test.sh`). `true`: a notice is shown once, however often it is sent. The Mini asks for it; Fourfold's is as released until Paul
-    /// says (`Docs/pending-tasks.md`).
-    var once = false
     func makeUIView(context: Context) -> Host { let v = Host(); v.isUserInteractionEnabled = false; v.isAccessibilityElement = false; return v }
+    /// SwiftUI can come here again before the block below has cleared the notice: whatever changes in the environment does it, the window's appearance for one. Each time sends the notice on, and until 2026-12-26 the second one waited behind the first
+    /// alert and said it all again after OK. So a notice is shown once, however often it is sent (`Scripts/fourfold-harness/notice-test.sh`).
     func updateUIView(_ v: Host, context: Context) {
         guard let n = notice else { return }
-        DispatchQueue.main.async { notice = nil; if !once || v.shown != n.id { v.show(n) } }
+        DispatchQueue.main.async { notice = nil; if v.shown != n.id { v.show(n) } }
     }
 
     final class Host: UIView {

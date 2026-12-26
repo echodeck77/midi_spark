@@ -1560,3 +1560,6 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - LOAD on a real phone: the name field and SAVE stay in sight over the keyboard, in the app and in a host.
 - VoiceOver: the order (transport row, header, lanes, box), "Edit lane 2" and then "Lane 2" or "Grids" as the box changes, and the tabs as a tab bar.
 - A DRUM session saved in Fourfold and opened in the Mini in AUM: the alert, and the session still whole in Fourfold afterwards.
+
+### A window opened while nothing plays (2026-12-26; on main, in no build)
+- In AUM, with Fourfold's window closed: play, stop in another bar, open the window. The numbers on the lane strips and the chord in the header are those of where the song now stands, and every strip ends just before its PLAY STACK button. The same when the window is closed and opened again with nothing played in between.

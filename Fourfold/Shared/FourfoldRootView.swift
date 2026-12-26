@@ -240,7 +240,7 @@ struct FourfoldRootView: View {
         .onChange(of: visibility.onScreen) { on in if on { pageIsBack() } else { pageHasGone(removed: false) } }
         .environment(\.fourfoldViewAppeared, uiAppeared && appActive)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
         .background(FourfoldAppearanceAnchor(raw: fourfoldAppearanceRaw).frame(width: 0, height: 0))   // LIGHT MODE SPIKE: DARK (default) · LIGHT · SYSTEM, applied to the window the page is in
-        .background(FourfoldNoticePresenter(notice: $m.notice, once: Self.phone).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
+        .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
         .background(fourfoldTouchMarksLayer)   // DEMO MODE §1: TOUCH MARKS (OFF ⇒ nothing is mounted)
         .overlay(alignment: .bottomLeading) { FourfoldUndoProbe(m: m, au: au, visibility: visibility) }   // UNDO AUDIT: draws nothing unless the app was launched with `--undo-probe`
         .overlay(alignment: .bottomTrailing) { FourfoldStackProbeView() }   // STACK BUDGET GUARD: draws nothing unless the app was launched with `--stack-probe` (Debug builds)
@@ -1290,10 +1290,11 @@ struct FourfoldRootView: View {
             au?.pageShown = true
             #endif
         }
-        if Self.phone || alone?.part == .lanes { drawAgainSoon() }
+        drawAgainSoon()
         guard !m.windows.others(than: place) else { return }      // another window shows it already: what the page holds is as it is now, and a finger may be on it there
         takeUp()
         refreshTiming()
+        if let nd = au?.kernelDiagnostics().withPageTempo() { meters.syncBeat(nd.beat, tempo: nd.tempo, playing: nd.effectivePlaying, at: Date()) }   // the song may have moved on with the window closed: the page's first picture has the ranks and the next chord of where it stands NOW (the 4 Hz poll would take the beat up without drawing it)
         publish()   // the first sound does not wait for the 4 Hz resync to notice a difference
     }
     /// The page has been away, and what it holds is made what its document holds now.
@@ -1316,8 +1317,9 @@ struct FourfoldRootView: View {
         }
         what(page)
     }
-    /// FOURFOLD MINI (2026-12-25): a lane strip drawn while its window is still opening can stay as it was first drawn, at another size or with old ranks, until something draws it again. While nothing plays, nothing does (5 openings
-    /// of 8 under `mini-host.sh`; none of 24 with this). So the page is drawn again as the window settles.
+    /// A lane strip drawn while its window is still opening can stay on the screen at the size the page had before the host gave it its own: it IS drawn again at the right size, but that one picture is lost on its way to the screen (iPadOS 26, not 17 or 18;
+    /// 2026-12-26, seen in a log of every drawing). While nothing plays, nothing draws it another time, so the page is drawn again as the window settles. In the Mini since 2026-12-25, in Fourfold since the day after, on Paul's word. `mini-host.sh` counts the
+    /// openings that go wrong.
     private func drawAgainSoon() {
         for t in [0.25, 1, 2] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak m] in m?.objectWillChange.send() } }
     }
