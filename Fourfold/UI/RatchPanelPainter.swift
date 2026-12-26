@@ -283,7 +283,6 @@ struct EmitterRatchetValueDragCell: View {
     let onSet: (Bool, Int) -> Void   // (isFirstOfGesture, newValue)
     let onDragEnd: () -> Void
     @State private var start: Int? = nil
-    @GestureState private var gestureLive = false            // false again when the system CANCELS the touch: `onEnded` never runs then (as on the value cells beside it)
     private func finish() { if start != nil { start = nil; onDragEnd() } }
     var body: some View {
         VStack(spacing: 4) {
@@ -293,11 +292,9 @@ struct EmitterRatchetValueDragCell: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity).frame(height: 26)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x20232A)))
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
-            .updating($gestureLive) { _, live, _ in live = true }
-            .onChanged { v in let s = start ?? value; let first = start == nil; start = s; onSet(first, map(s, v.translation.height)) }
-            .onEnded { _ in finish() })
-        .onChange(of: gestureLive) { live in if !live { finish() } }   // a cancelled touch (review 2026-12-26): the next drag began from this one's start, so the value jumped, and it had no undo step of its own
+        .modifier(EuclideousHoldDrag(      // (a cancelled touch ends it too, review 2026-12-26: the next drag began from this one's start, so the value jumped, and it had no undo step of its own)
+            onChanged: { v in let s = start ?? value; let first = start == nil; start = s; onSet(first, map(s, v.translation.height)) },
+            onEnd: { _ in finish() }))
         .simultaneousGesture(TapGesture(count: 2).onEnded { onSet(true, resetValue) })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(a11y).accessibilityValue(a11yValue)

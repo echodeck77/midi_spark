@@ -145,7 +145,7 @@ struct FourfoldAppView: View {
                     stepButton("minus") { model.stepTempo(up: false) }.offset(y: t.minus.minY)
                     tempoReadout
                         .frame(width: t.tempo.width, height: t.tempo.height).contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 4).onChanged(dragTempo).onEnded { _ in tempoDrag = nil })
+                        .modifier(EuclideousHoldDrag(minimum: 4, onChanged: dragTempo, onEnd: { _ in tempoDrag = nil }))
                         .offset(x: t.tempo.minX - group.minX)
                     stepButton("plus") { model.stepTempo(up: true) }.offset(x: t.plus.minX - group.minX, y: t.plus.minY)
                 }

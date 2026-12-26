@@ -303,6 +303,11 @@ func euclideousMixPoolChips(sortedPool: [Int], lit: UInt8, name: (Int) -> String
 }
 /// A note is "sounding now" from its note-on until its note-off (held, with no end yet, until one arrives).
 func euclideousMixNoteSounds(_ n: NoteRollNote, at now: Double) -> Bool { n.onBeat <= now && (n.endBeat.map { $0 > now } ?? true) }
+/// §1.4/§8.5: does a part that is on and can be heard sound now, for its PLAY button's triangle: a note of it that goes to an output is held at this moment (`secondDrum`, on a DRUM lane: of the button's own drum). Never while the song stands: a note that
+/// the stop cuts ends at the very beat the song then stands at, its length is rounded on its way here, and half the time that left it sounding, to the eye, until the next PLAY (Paul 2026-12-26).
+func euclideousPartPlaySounds(_ notes: [NoteRollNote], at now: Double, playing: Bool, secondDrum: Bool? = nil) -> Bool {
+    playing && notes.contains { $0.outs != 0 && euclideousMixNoteSounds($0, at: now) && (secondDrum == nil || $0.secondDrum == secondDrum) }
+}
 /// §4.3: the ranks sounding in a lane — either part, silent notes included — as a bit mask (bit r−1).
 func euclideousMixLitRanks(parts: [[NoteRollNote]], nowBeat: Double) -> UInt8 {
     var m: UInt8 = 0

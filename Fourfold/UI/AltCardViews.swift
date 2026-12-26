@@ -66,7 +66,6 @@ struct EuclideousAltSliderTile: View {
     @State private var startValue = 0
     @State private var axisH: Bool? = nil
     @State private var wroteOnce = false
-    @GestureState private var live = false
     private func text(_ v: Int) -> String { gate ? "\(v)%" : "\(v)" }
     private func frac(_ v: Int) -> CGFloat { CGFloat(v - range.lowerBound) / CGFloat(max(1, range.upperBound - range.lowerBound)) }
     var body: some View {
@@ -78,9 +77,8 @@ struct EuclideousAltSliderTile: View {
         }
         .frame(width: frame.width, height: frame.height)
         .contentShape(Rectangle())
-        .gesture(drag(trackW))   // Paul 2026-11-16: draggable even when OFF — the first write enables the pill (the caller's onWrite ensures it on)
+        .modifier(drag(trackW))   // Paul 2026-11-16: draggable even when OFF — the first write enables the pill (the caller's onWrite ensures it on)
         .highPriorityGesture(on ? TapGesture(count: 2).onEnded { onReset() } : nil)
-        .onChange(of: live) { l in if !l { axisH = nil; wroteOnce = false } }
         .offset(x: frame.minX, y: frame.minY)
         .accessibilityElement(children: .ignore).accessibilityLabel(axLabel)
     }
@@ -100,16 +98,15 @@ struct EuclideousAltSliderTile: View {
             RoundedRectangle(cornerRadius: 1).fill(Color(hex: 0xCED2DA)).frame(width: 2, height: 10).offset(x: trackW * frac(main) - 1)
         }
     }
-    private func drag(_ trackW: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 4)
-            .updating($live) { _, l, _ in l = true }
-            .onChanged { d in
+    private func drag(_ trackW: CGFloat) -> EuclideousHoldDrag {
+        EuclideousHoldDrag(minimum: 4,
+            onChanged: { d in
                 if axisH == nil { axisH = abs(d.translation.width) >= abs(d.translation.height); if axisH == true { startValue = value; wroteOnce = false } }
                 guard axisH == true else { return }
                 let v = euclideousMixSliderDrag(kind: gate ? .gate : .velocity, startValue: startValue, translation: d.translation.width, trackWidth: trackW)
                 if v == value { return }
                 onWrite(v, !wroteOnce); wroteOnce = true
-            }
-            .onEnded { _ in axisH = nil; wroteOnce = false }
+            },
+            onEnd: { _ in axisH = nil; wroteOnce = false })
     }
 }

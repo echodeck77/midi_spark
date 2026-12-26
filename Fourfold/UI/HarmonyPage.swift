@@ -421,12 +421,12 @@ struct EuclideousHarmonyPage: View {
             Color.clear
                 .frame(width: L.columnW, height: L.gridH)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                .modifier(EuclideousHoldDrag(onChanged: { g in
                     guard let (col, pos) = chordGridCellAt(x: g.location.x, y: g.location.y, steps: steps, mode: mode, L: L) else { return }
                     guard (col, pos) != (chordDragLastCell?.col ?? -1, chordDragLastCell?.row ?? -1) else { return }
                     chordPaint(set: set, col: col, pos: pos, mode: mode, first: chordDragLastCell == nil, colours: colours)
                     chordDragLastCell = (col, pos)
-                }.onEnded { _ in chordDragLastCell = nil; chordDragColourVal = nil })
+                }, onEnd: { _ in chordDragLastCell = nil; chordDragColourVal = nil }))
                 .accessibilityHidden(true)
         }
         .frame(width: L.columnW, height: L.gridH, alignment: .topLeading)

@@ -438,10 +438,8 @@ struct EuclideousSlider: View {
         // touch is still accepted as belonging to this slider at all.
         .contentShape(touchPad > 0 ? Path(CGRect(x: 0, y: -touchPad, width: width, height: height + touchPad * 2)) : Path(CGRect(x: 0, y: 0, width: width, height: height)))
         .overlay { if let c = lockOutline { RoundedRectangle(cornerRadius: 10).stroke(c, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).padding(-3).allowsHitTesting(false) } }
-        .onDisappear { if lockDown { lockDown = false; onLockTouch?(false) } }
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { g in
+        .modifier(EuclideousHoldDrag(
+                onChanged: { g in
                     guard !edited, !listenFollowLocked else { return }   // ferry, literal: "touches elsewhere on a disabled TILT do nothing" / "[HITS/STEPS/TILT] can't be dragged" while following
                     if lockActive && !lockDown { lockDown = true; onLockTouch?(true) }
                     if snapshot == nil {
@@ -463,13 +461,14 @@ struct EuclideousSlider: View {
                         lastCommitted = v
                         onCommit { l in euclideousSliderCommit(field, &l, snapshot: snap, newValue: v) }
                     }
-                }
-                .onEnded { g in
+                },
+                onEnd: { lift in
                     if lockDown { lockDown = false; onLockTouch?(false) }
                     guard !edited, !listenFollowLocked else { return }
-                    let start = startLocation ?? g.location
-                    let totalMoved = hypot(g.location.x - start.x, g.location.y - start.y)
-                    let wasShortTap = totalMoved <= 4 && !helpActive
+                    let wasShortTap = lift.map { g in
+                        let start = startLocation ?? g.location
+                        return hypot(g.location.x - start.x, g.location.y - start.y) <= 4 && !helpActive
+                    } ?? false
                     cancelHelpCheck()
                     snapshot = nil; lastCommitted = nil; startLocation = nil; helpActive = false
                     if wasShortTap {
@@ -488,7 +487,7 @@ struct EuclideousSlider: View {
                         lastShortTapAt = nil
                     }
                 }
-        )
+        ))
         .overlay(alignment: horizontal ? .trailing : .top) {
             if edited {
                 // THE EDITED CHIP'S hit area (ferry, literal): "covers the top half of the slider" —
@@ -610,9 +609,8 @@ struct EuclideousStepsStepper: View {
             .overlay { if let b = followBorder { RoundedRectangle(cornerRadius: 6).strokeBorder(b, lineWidth: followBorderWidth) } }   // EUCLID FROM §6.2 / §2.3
             .animation(.easeOut(duration: 0.3), value: followBorder).animation(.easeOut(duration: 0.3), value: followBorderWidth)
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { g in
+            .modifier(EuclideousHoldDrag(
+                    onChanged: { g in
                         if lockActive && !lockDown { lockDown = true; onLockTouch?(true) }
                         if dragStartLocation == nil {
                             dragStartLocation = g.location
@@ -624,14 +622,14 @@ struct EuclideousStepsStepper: View {
                         guard isDragging, let base = dragStartSteps else { return }
                         let delta = Int((-dy / 12).rounded())   // §2.2: up = more, 1 per 12pt
                         commitSteps(max(2, min(16, base + delta)))
-                    }
-                    .onEnded { _ in
+                    },
+                    onEnd: { lift in
                         if lockDown { lockDown = false; onLockTouch?(false) }
                         // §2.2: "a touch that became a drag never opens the picker" — only a plain tap (never exceeded 4pt) does.
-                        if !isDragging { onToggleValueBoxTap() }
+                        if lift != nil, !isDragging { onToggleValueBoxTap() }
                         dragStartLocation = nil; dragStartSteps = nil; isDragging = false; firstWriteDone = false
                     }
-            )
+            ))
             .accessibilityLabel(followSpeak.map { "\(line.steps), lane \($0)'s" } ?? euclideousLockAppendSnapWords("Steps, \(line.steps)", outlined: lockOutline != nil))
             .accessibilityHint("Double-tap to pick a length")
             .accessibilityAdjustableAction { direction in
@@ -646,7 +644,6 @@ struct EuclideousStepsStepper: View {
         }
         .frame(width: width, height: height)
         .overlay { if let c = lockOutline { RoundedRectangle(cornerRadius: 10).stroke(c, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).padding(-3).allowsHitTesting(false) } }   // LANE LOCK 5.4
-        .onDisappear { if lockDown { lockDown = false; onLockTouch?(false) } }
     }
     /// + / −: a plain Button on every lane that isn't locked; a locked lane gets a tap that counts the finger (6.2) — and on the BEAT grid acts at touch-down (6.9).
     @ViewBuilder private func stepButton(_ glyph: String, enabled: Bool, height btnH: CGFloat, action: @escaping () -> Void) -> some View {
@@ -711,20 +708,20 @@ struct EuclideousHitsStepper: View {
             .overlay { if let b = followBorder { RoundedRectangle(cornerRadius: 6).strokeBorder(b, lineWidth: followBorderWidth) } }   // EUCLID FROM §6.2 / §2.3
             .animation(.easeOut(duration: 0.3), value: followBorder).animation(.easeOut(duration: 0.3), value: followBorderWidth)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { g in
+            .modifier(EuclideousHoldDrag(
+                onChanged: { g in
                     if lockActive && !lockDown { lockDown = true; onLockTouch?(true) }
                     if dragStartLocation == nil { dragStartLocation = g.location; dragStartLine = line; dragStartHits = line.pulses }
                     let dy = g.location.y - (dragStartLocation?.y ?? g.location.y)
                     if abs(dy) > 4 { isDragging = true }   // §2.1: < 4 pt is a tap
                     guard isDragging, let base = dragStartHits, let snap = dragStartLine else { return }
                     commit(snapshot: snap, target: max(0, min(steps, base + Int((-dy / 12).rounded()))))   // §2.1: 12 pt per hit, up = more
-                }
-                .onEnded { _ in
+                },
+                onEnd: { _ in
                     if lockDown { lockDown = false; onLockTouch?(false) }
                     // a tap (never a drag) on the HITS value box does nothing (§2.1)
                     dragStartLocation = nil; dragStartLine = nil; dragStartHits = nil; isDragging = false
-                })
+                }))
             .accessibilityLabel(followSpeak.map { "\(line.pulses), lane \($0)'s" } ?? euclideousLockAppendSnapWords("Hits, \(line.pulses)", outlined: lockOutline != nil))
             .accessibilityAdjustableAction { dir in commit(snapshot: line, target: dir == .increment ? min(steps, line.pulses + 1) : max(0, line.pulses - 1)) }
             stepButton("minus", enabled: minusEnabled, height: btnH) { commit(snapshot: line, target: max(0, line.pulses - 1)) }
@@ -732,7 +729,6 @@ struct EuclideousHitsStepper: View {
         }
         .frame(width: width, height: height)
         .overlay { if let c = lockOutline { RoundedRectangle(cornerRadius: 10).stroke(c, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).padding(-3).allowsHitTesting(false) } }
-        .onDisappear { if lockDown { lockDown = false; onLockTouch?(false) } }
     }
     @ViewBuilder private func stepButton(_ glyph: String, enabled: Bool, height btnH: CGFloat, action: @escaping () -> Void) -> some View {
         let face = Image(systemName: glyph).font(.system(size: 14, weight: .heavy))
@@ -1830,7 +1826,6 @@ struct EuclideousPage: View {
     #endif
     @State private var polyDrag: EuclideousPolyDrag? = nil      // POLY RIFF: the touch shaping a note right now
     @State private var polyDragLastCol: Int = -1
-    @GestureState private var polyTouching = false   // true while a finger is down on the POLY grid; it resets on a CANCELLED touch too (`onEnded` does not fire then) — see `polyGridGesture`
     @State private var riffClipboard: EuclideousRiff? = nil
     // FOURFOLD SETTINGS (2026-10-15 ferry): `settingsTab` is explicitly NOT saved ("the sheet reopens on the
     // tab it was left on, in memory, MIDI IN the first time," §2.6) — plain ephemeral @State, same convention
@@ -4225,8 +4220,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
             let notes = feedPart < rollLive.model.parts.count ? rollLive.model.parts[feedPart] : []
             let nowBeat = walkTagBeat(at: tl.date)
-            // §1.4/§8.5: the triangle follows the HELD SET (a note sounding now, routed to an emitter, audible), not the playhead.
-            let sounding = on && audible && notes.contains { n in n.outs != 0 && euclideousMixNoteSounds(n, at: nowBeat) && (!isDrum || n.secondDrum == isNotes) }
+            // §1.4/§8.5: the triangle follows the HELD SET (a note sounding now, routed to an emitter, audible), not the playhead; dark while the song stands.
+            let sounding = on && audible && euclideousPartPlaySounds(notes, at: nowBeat, playing: clock.playing, secondDrum: isDrum ? isNotes : nil)
             // §4: in place of PLAY, a chip of the part's most recent note-on hit (nil ⇒ PLAY). Computed in a helper so this ViewBuilder closure stays `let`s + one view (a bare mutating `if` here fails type inference under the harness compiler).
             // DRUM LANE STRIP (2026-12-01, §2): a drum lane shows the word (DRUM / SWAP / LAYER), not a riff/stack note chip, and carries no riff-source tab.
             let noteChip = isDrum ? nil : partNoteChip(idx: idx, notes: notes, nowBeat: nowBeat, on: on, audible: audible, rail: rail, feed: feed)
@@ -4572,11 +4567,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+        .modifier(EuclideousHoldDrag(onChanged: { g in
             let x = min(max(0, g.location.x - inset), trackW)
             let target = max(0, min(n - 1, Int((x / trackW * CGFloat(n - 1)).rounded())))
             if target != line.euclidFromOffsetResolved { edit(idx) { $0.euclidFromOffset = target } }
-        })
+        }, onEnd: { _ in }))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Offset")
         .accessibilityValue("plus \(rel) from lane \(srcLane)")
@@ -7703,8 +7698,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .frame(width: touch.width, height: touch.height, alignment: .topLeading)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { g in
+        .modifier(EuclideousHoldDrag(
+            onChanged: { g in
                 let first = drumVelDragStart[key] != g.startLocation
                 if first { drumVelDragStart[key] = g.startLocation }
                 let dy = track.minY - touch.minY, y = g.location.y - dy
@@ -7724,11 +7719,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 case .thumb: put(y, r); r.edited = true
                 }
                 drumVelRangeDrag[key] = r
-            }
-            .onEnded { _ in
-                if let r = drumVelRangeDrag[key], r.mode == .pending { put(r.startY, r) }   // rule 3: the tap jumps the thumb
-                drumVelDragStart[key] = nil; drumVelRangeDrag[key] = nil; drumVelLastEnd = (key, Date())
-            })
+            },
+            onEnd: { lift in
+                if lift != nil, let r = drumVelRangeDrag[key], r.mode == .pending { put(r.startY, r) }   // rule 3: the tap jumps the thumb
+                drumVelDragStart[key] = nil; drumVelRangeDrag[key] = nil
+                if lift != nil { drumVelLastEnd = (key, Date()) }
+            }))
         .simultaneousGesture(TapGesture(count: 2).onEnded { editStep(idx, false) { l in reset(&l) } })
         .offset(x: touch.minX, y: touch.minY)
         .accessibilityElement(children: .ignore)
@@ -7947,8 +7943,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .frame(width: touch.width, height: touch.height, alignment: .topLeading)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { g in
+        .modifier(EuclideousHoldDrag(
+            onChanged: { g in
                 let first = drumVelDragStart[key] != g.startLocation
                 if first { drumVelDragStart[key] = g.startLocation }
                 let dy = track.minY - touch.minY, y = g.location.y - dy
@@ -7971,11 +7967,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 case .thumb: set(euclideousGateSliderStop(y: y, height: th), r.newStep); r.edited = true
                 }
                 drumVelRangeDrag[key] = r
-            }
-            .onEnded { _ in
-                if let r = drumVelRangeDrag[key], r.mode == .pending { set(euclideousGateSliderStop(y: r.startY, height: th), r.newStep) }   // rule 3: the tap jumps the thumb
-                drumVelDragStart[key] = nil; drumVelRangeDrag[key] = nil; drumVelLastEnd = (key, Date())
-            })
+            },
+            onEnd: { lift in
+                if lift != nil, let r = drumVelRangeDrag[key], r.mode == .pending { set(euclideousGateSliderStop(y: r.startY, height: th), r.newStep) }   // rule 3: the tap jumps the thumb
+                drumVelDragStart[key] = nil; drumVelRangeDrag[key] = nil
+                if lift != nil { drumVelLastEnd = (key, Date()) }
+            }))
         .simultaneousGesture(TapGesture(count: 2).onEnded { reset() })
         .offset(x: touch.minX, y: touch.minY)
         .accessibilityElement(children: .ignore)
@@ -13074,13 +13071,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 )
         }
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { g in
+        .modifier(EuclideousHoldDrag(
+            onChanged: { g in
                 let v = euclideousGridChanceSliderValue(at: g.location, in: CGRect(origin: .zero, size: rect.size), vertical: vertical)
                 let newStep = !chanceDragActive; chanceDragActive = true
                 apply(newStep, v)
-            }
-            .onEnded { _ in chanceDragActive = false })
+            },
+            onEnd: { _ in chanceDragActive = false }))
         .accessibilityElement(children: .ignore).accessibilityLabel(axName).accessibilityValue("\(value) percent")
         .accessibilityAdjustableAction { dir in apply(true, max(0, min(100, value + (dir == .increment ? GCUI.snap : -GCUI.snap)))) }
         .position(x: rect.midX, y: rect.midY)
@@ -13311,16 +13308,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         .frame(width: gridW, height: gridH)
                         .contentShape(Rectangle())
                         .allowsHitTesting(!riffChanceOpen)   // GRID CHANCE §7.1: cell edits off while the chance editor is open
-                        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                        .modifier(EuclideousHoldDrag(onChanged: { g in
                             let col = max(0, min(n - 1, Int(g.location.x / max(1, cellW + sp4))))
                             let rankRow = max(0, min(7, Int(g.location.y / max(1, cellH + sp4))))
                             let rank = 8 - rankRow
                             guard (col, rank) != (riffDragLastCell?.col ?? -1, riffDragLastCell?.row ?? -1) else { return }
                             riffSetRank(col: col, rank: rank, n: n, toggle: riffDragLastCell == nil)
                             riffDragLastCell = (col, rank)
-                        }.onEnded { _ in
+                        }, onEnd: { _ in
                             riffDragLastCell = nil
-                        })
+                        }))
                     // §11.3: HOLD NOTES TO PLAY no longer takes its own row — it floats over the grid,
                     // non-hit-testable (the cells beneath still edit).
                     if midiEmpty {
@@ -13376,7 +13373,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .offset(x: L.riff.firstColumnX, y: L.halfTop(.vel))
                 // Touch fix (Paul 2026-12-10): the drag reads PANEL space directly (a named space on the panel). Converting from the overlay's `.local` space by
                 // adding the grid origin counted the `.offset` twice — `.offset` moves the hit area but not the local origin — so a touch landed ~60 pt right / 34 pt down.
-                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.velGatePanelSpace)).onChanged { g in
+                .modifier(EuclideousHoldDrag(space: .named(Self.velGatePanelSpace), onChanged: { g in
                     // review 2026-12-09: a gesture the system cancelled never fires `onEnded` — a new start location is a new gesture, so its half lock and undo flag start fresh
                     if velGateDragStart != g.startLocation { velGateDragStart = g.startLocation; velGateDragHalf = nil }
                     let p = g.location
@@ -13384,7 +13381,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     let first = velGateDragHalf == nil; if first { velGateDragHalf = hit.half }
                     // the gesture's undo step is taken by its FIRST real change (a touch on a cell already at that level changes nothing and records nothing)
                     onSetVelGate(hit.half, hit.column, hit.level, first)
-                }.onEnded { _ in velGateDragHalf = nil; velGateDragStart = nil })
+                }, onEnd: { _ in velGateDragHalf = nil; velGateDragStart = nil }))
                 .accessibilityHidden(true)
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
@@ -13525,10 +13522,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     Color.clear
                         .frame(width: gridSize.width, height: gridSize.height)
                         .contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 0)
-                            .updating($polyTouching) { _, touching, _ in touching = true }
-                            .onChanged { g in polyDragChanged(at: g.location, layout: layout) }
-                            .onEnded { _ in polyDragEnded() })
+                        .modifier(EuclideousHoldDrag(onChanged: { g in polyDragChanged(at: g.location, layout: layout) }, onEnd: { lift in polyDragEnded(lifted: lift != nil) }))
                     if midiEmpty {
                         Text("HOLD NOTES TO PLAY").font(.system(size: 10, weight: .heavy, design: .monospaced))
                             .foregroundColor(Color(hex: 0xAAB0BA))
@@ -13554,13 +13548,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card)))   // STYLE PASS 1 §2.1 (was white@3.5%)
         .overlay(alignment: .topLeading) { riffPanelOverlay(layout: layout, ranks: ranks, suppressArrows: midiEmpty, played: playedNow) }
         .overlay(alignment: .topLeading) { scrubRiffRibbons(layout: layout) }   // Scrub §2.1/§2.2
-        // A touch that is CANCELLED (another app comes forward, Control Center, an interruption) never calls `onEnded`: the gesture state resets, and a drag left armed would take the NEXT touch for its continuation. The hop lets a normal
-        // `onEnded` (which clears the drag itself, and may remove a tapped note) run first. Leaving the POLY grid (a mode switch) drops it too.
-        .onChange(of: polyTouching) { touching in
-            guard !touching else { return }
-            DispatchQueue.main.async { if polyDrag != nil { polyDrag = nil; polyDragLastCol = -1 } }
-        }
-        .onDisappear { polyDrag = nil; polyDragLastCol = -1 }
     }
     /// The touch: the first call of a gesture begins it (the cell it lands on), every later call that has moved to another column reshapes the note; the rank is the one it began on.
     private func polyDragChanged(at point: CGPoint, layout: EuclideousRiffPanelLayout) {
@@ -13578,8 +13565,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             polyDragLastCol = cell.col
         }
     }
-    private func polyDragEnded() {
-        if let d = polyDrag { onEditPolyRiff { r in r = d.end(r) } }
+    /// The touch is over. Only a lift can remove a tapped note; a touch the system took away, or a grid that has gone from under the finger, just drops the drag (left armed, it would take the NEXT touch for its continuation).
+    private func polyDragEnded(lifted: Bool) {
+        if lifted, let d = polyDrag { onEditPolyRiff { r in r = d.end(r) } }
         polyDrag = nil; polyDragLastCol = -1
     }
     /// One VoiceOver element per cell (the picture is a Canvas): "Step 3, E♭" (or "Step 3, rank 2" where the pool does not reach), plus the arrow phrase of any lane sitting there; the value says whether a note STARTS there
