@@ -241,10 +241,11 @@ struct FourfoldSceneSlotView: View {
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x111318)).frame(width: t.width, height: t.height).offset(x: t.minX, y: t.minY)
             Canvas { ctx, _ in
+                let rest = Color(hex: FourfoldScenesLayout.pictureRest)
                 for k in fourfoldScenePictureMarks(look.rows, in: FourfoldScenesLayout.pictureBox(t)) {
                     let lane = laneColours[k.lane % max(1, laneColours.count)]
                     switch k.kind {
-                    case .rest: ctx.fill(Path(roundedRect: k.rect, cornerRadius: P.radius(k.rect.width)), with: .color(Color(hex: FourfoldScenesLayout.pictureRest)))
+                    case .rest: ctx.fill(Path(roundedRect: k.rect, cornerRadius: P.radius(k.rect.width)), with: .color(rest))
                     case .hit: ctx.fill(Path(roundedRect: k.rect, cornerRadius: P.radius(k.rect.width)), with: .color(lane.opacity(k.dim ? EuclideousLaneDimStyle.opacity : 1)))
                     case .lamp(let on):
                         if on { ctx.fill(Self.playTriangle(k.rect), with: .color(lane)) }

@@ -3398,11 +3398,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // RHYTHM POLISH: a lane with a fractional OFFSET and/or a fine TILT is predicted from the engine's TICK-SPACE layout (the walk config's), each hit in the box its start time falls in
         let timed = walkCfg.flatMap { $0.timing.isNone ? nil : $0 }
         let dispDir = euclideousLaneDisplayDirection(lane: idx, lines: phaseLines)   // a lane borrowing RHYTHM plays FWD whatever its own (paused) DIRECTION field holds
-        let hitSteps = timed.map { euclideousLapHitSteps(layoutCells: $0.buf, n: steps, dir: dispDir) }
-            ?? follow.map { euclideousLapHitSteps(buf: Array($0.buf.prefix($0.n)), dir: dispDir) }
-            ?? euclideousLapHitSteps(pulses: line.pulses, steps: steps, rotate: line.rotate,
-                                      tilt: line.tiltResolved, patternMiss: line.patternMissResolved,
-                                      customHits: line.customHitsResolved(steps), dir: dispDir)
+        let hitSteps = euclideousLaneStripHitSteps(line: line, steps: steps, timed: timed?.buf, follow: follow.map { ($0.buf, $0.n) }, dir: dispDir)   // the one choice among the three reads (a scene's picture makes it too)
         let cfg = (playsRiff || grey || layerOn) ? walkCfg : nil   // the walk's facts: the pass, REPEAT's lookback and the keys' count k need them; a plain lane needs none
         let stripBeat = lanesMusicalBeat(real: walkTagBeat(at: Date()))
         let stripRate = euclideousDisplayRateMap(idx, cfg: cfg, beat: stripBeat)   // RATE: the comet strip / footer follow the sped-up lane during a run

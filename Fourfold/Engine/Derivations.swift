@@ -4317,19 +4317,22 @@ func euclideousLaneStripBoxes(lane idx: Int, lines: [EuclidLine]) -> [Bool] {
     let dir = euclideousLaneDisplayDirection(lane: idx, lines: lines)
     var src = lines
     src[idx] = line                                                               // as the page's walk config reads a following lane: its inherited shape in its own place
-    let hits: [EuclidHitStep]
+    var timed: [Bool]? = nil
     if let e = euclideousEffectiveHitPattern(lane: idx, lines: src), e.hasTiming {
         var cells = [Bool](repeating: false, count: 32), delay = [Double](repeating: 0, count: 32)
         let count = euclideousHitLayoutInto(cells: e.buf, micro: e.micro, fraction: e.fraction, n: e.lap, dir: e.followsPartner ? .fwd : src[idx].directionResolved, outCells: &cells, outDelay: &delay)
-        hits = euclideousLapHitSteps(layoutCells: Array(cells[0..<count]), n: steps, dir: dir)
-    } else if let follow {
-        hits = euclideousLapHitSteps(buf: Array(follow.buf.prefix(follow.n)), dir: dir)
-    } else {
-        hits = euclideousLapHitSteps(pulses: line.pulses, steps: steps, rotate: line.rotate, tilt: line.tiltResolved, patternMiss: line.patternMissResolved, customHits: line.customHitsResolved(steps), dir: dir)
+        timed = Array(cells[0..<count])
     }
     var boxes = [Bool](repeating: false, count: steps)
-    for h in hits where h.bufIdx >= 0 && h.bufIdx < steps { boxes[h.bufIdx] = true }
+    for h in euclideousLaneStripHitSteps(line: line, steps: steps, timed: timed, follow: follow.map { ($0.buf, $0.n) }, dir: dir) where h.bufIdx >= 0 && h.bufIdx < steps { boxes[h.bufIdx] = true }
     return boxes
+}
+/// One pass's hits of a lane in the boxes its strip draws — the ONE choice among the three reads, for the page's strip plan and for `euclideousLaneStripBoxes`: `timed` (the walk config's tick-space cells of a lane with a fractional
+/// OFFSET or a fine TILT) before `follow` (a borrowed RHYTHM: the source's finished pattern and its step count) before the lane's own pattern.
+func euclideousLaneStripHitSteps(line: EuclidLine, steps: Int, timed: [Bool]?, follow: (buf: [Bool], n: Int)?, dir: EuclidDir) -> [EuclidHitStep] {
+    if let timed { return euclideousLapHitSteps(layoutCells: timed, n: steps, dir: dir) }
+    if let follow { return euclideousLapHitSteps(buf: Array(follow.buf.prefix(follow.n)), dir: dir) }
+    return euclideousLapHitSteps(pulses: line.pulses, steps: steps, rotate: line.rotate, tilt: line.tiltResolved, patternMiss: line.patternMissResolved, customHits: line.customHitsResolved(steps), dir: dir)
 }
 
 func euclideousWalkLaneConfig(lane: Int, lines: [EuclidLine], cyc: Double, resetSpanBars: Int,
