@@ -259,16 +259,18 @@ final class OutGridLive {
     var offWatch = OutGridOffWatch()
     /// What the two mute taps remember. The page puts it in every undo step and takes it back from the one it restores.
     var taps = OutGridTaps()
-    private var lastPoll = -Double.infinity, wasPlaying = false
+    private var lastPoll = -Double.infinity, wasPlaying = false, wasShown = true
     /// The document the page shows (nil: a page made anew, which reads what the ring still holds), and whether the ring may still hold notes of the one before it.
     private var document: Int?, leftOver = false
 
-    /// On the page's existing 30 Hz poll, with the records it has already drained.
-    func poll(_ records: [NoteRollRecord], feed: OutGridFeed, now: Double, playing: Bool, lines: [EuclidLine]) {
+    /// On the page's existing 30 Hz poll, with the records it has already drained. `shown`: the whole page is on screen; to a page that is away, while a Controller shows a part of it, no name is told (its view would draw it, unseen).
+    func poll(_ records: [NoteRollRecord], feed: OutGridFeed, now: Double, playing: Bool, lines: [EuclidLine], shown: Bool = true) {
         let gap = now - lastPoll
         lastPoll = now
         if records.count > NoteRollRing.capacity / 2 { model.close(at: now) }      // a long time away: the ring has written over the oldest, and with them the ends of notes still open here
-        if !records.isEmpty, !leftOver { model.ingest(records, feed: feed, now: now, gap: gap); nameLabels() }
+        if !records.isEmpty, !leftOver { model.ingest(records, feed: feed, now: now, gap: gap) }
+        if shown, !records.isEmpty || !wasShown { nameLabels() }
+        wasShown = shown
         leftOver = false
         if wasPlaying, !playing { model.close(at: now) }
         wasPlaying = playing

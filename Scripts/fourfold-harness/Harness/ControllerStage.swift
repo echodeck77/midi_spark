@@ -61,7 +61,7 @@ struct ControllerStage: View {
                     InstanceWindow(unit: Self.units[1], open: pageOpen, away: pageAway)
                 }
                 .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in line = Self.says() }
-                .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in busy = Self.load() }
+                .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in busy = Self.load(); if Self.has("--away") { fputs("STAGE \(busy)\n", stderr) } }
             } else {
                 controller.frame(width: Self.size.width, height: Self.size.height).border(Color.gray).scaleEffect(min(1, geo.size.width / Self.size.width, geo.size.height / Self.size.height), anchor: .topLeading)
             }
@@ -71,6 +71,7 @@ struct ControllerStage: View {
             Self.band.bufferSize = Self.value("--buffer").flatMap { UInt32($0) } ?? 512
             for (side, tab) in zip(FourfoldControllerSide.allCases, (Self.value("--tabs") ?? "").split(separator: ",")) { state.show(FourfoldControllerTab.allCases.first { "\($0)" == tab } ?? (tab == "kit" ? .stack : tab == "vel" ? .velocity : .scenes), side) }
             for (side, lane) in zip(FourfoldControllerSide.allCases, (Self.value("--lanes") ?? "").split(separator: ",")) { state.show(lane: Int(lane).map { $0 - 1 }, side) }
+            if Self.has("--away") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { pageAway = true } }      // (to look at with `sample`; how busy the main thread is goes to the console)
             #if DEBUG
             if Self.has("--time") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { FourfoldTimes.shared.run(Self.units[1]) }; Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in if FourfoldTimes.shared.finished > 0 { t.invalidate(); fputs("TIMES \(FourfoldTimes.shared.lines.joined(separator: "\nTIMES "))\nTIMES DONE\n", stderr) } } }
             #endif

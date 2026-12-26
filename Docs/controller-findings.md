@@ -157,6 +157,9 @@ they are: one tap goes to another lane, and the lit number brings the four strip
 
 **The tabs** are SCENES · EUCLID · RIFF · STACK · VEL/GATE, in a DRUM session SCENES · EUCLID · KIT · VEL/GATE, in the order the page has them. Five don't fit in equal parts beside the axis at 760 × 480: there each is as wide as its word asks, none under 44; in a narrower window VEL/GATE reads VEL.
 
+**Frames.** The four strips and the card stand together from about 900 × 600 up (card 416 × 253 there, 561 × 283 at 1190 × 726), and in every window as tall as an iPad on end. At 760 × 480 the rows are 68 tall, a lane's card 295 × 268 beside the numbers, with "1/16" and "1/32" a tenth
+smaller than the page draws them. Flagged, of the project's sizes: **300 × 700** (as before; the tabs are 41 wide too, and the lane's card is drawn at 72 %), **640 × 480** (NOW and BAR 39 wide as before; the card at 81 %, VEL/GATE reads VEL) and **480 × 760** (the card at 92 %: the side is too low for it).
+
 **The adversarial review** (two reviewers, before anything was built on the tabs; each finding was checked in the code). Fixed the same day:
 1. A session opened again in a host that is still running: the new instances came while the old ones still had their IDs, and got new ones; a moment later both sides read "–", and the next save kept it so. Now an ID goes to the instance it was brought to as soon as its holder is let go
    (within a minute), or at once if that had only just been stopped. One that is merely stopped keeps its ID and its place from a copy. `FourfoldInstanceList`; `two-plugins.sh` does it with the real extension.

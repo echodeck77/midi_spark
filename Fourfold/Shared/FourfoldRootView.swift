@@ -1332,7 +1332,7 @@ struct FourfoldRootView: View {
         tellHolds()
         guard alone == nil || !m.windows.any else { return }           // a part of the page by itself: the rest is still there
         m.sceneTouches = 0
-        if removed, fourfoldScenesEnabled, m.seqTab.picker || m.seqTab.previewBusy { pickerLeave() }   // SEQ ferry 2 §3.6: the page closing leaves the picker
+        if removed, fourfoldScenesEnabled, m.seqTab.picker || m.seqTab.previewBusy { pickerLeave(); tellHolds() }   // SEQ ferry 2 §3.6: the page closing leaves the picker (which publishes: the document's own solos have the last word)
         if fourfoldScenesEnabled { au?.setSceneHeld(false) }          // …and the audio unit, which lands scenes with the window closed, is told that no finger is on this one
     }
     // ── what fingers hold (`FourfoldHolds`): each view of the page by itself, and the engine is told what all of them hold ──
@@ -1829,7 +1829,7 @@ struct FourfoldRootView: View {
     if whole { meters.answer.update(status: ans, pools: lps) }   // leaf views observe this; the page body does not
     let lpn = lps.map { EuclideousLanePoolNotes($0) }   // the page reads only the notes of each pool (the NOTES keys), so it re-runs when a pool changes, not at the hit rate
     if lpn != euclideousLanePools { euclideousLanePools = lpn }
-    if whole { pollOut(struck) }   // after the pools, which name its notes
+    pollOut(struck, shown: whole)   // after the pools, which name its notes
     let phs2 = ans.map { $0.running && $0.phaseB && d.effectivePlaying }
     if phs2 != euclideousAnswerPhases { euclideousAnswerPhases = phs2 }   // the page changes with the PHASE (once a unit), not with the playhead
     applyLandedLockSnaps()   // LANE LOCK: a snap the render thread has landed is written into the document within a poll tick (30 Hz)
@@ -1868,13 +1868,13 @@ struct FourfoldRootView: View {
 
     }
     /// OUT GRID: the notes this poll drained, for the OUT tab. A melodic label is named as the STACK grid names it, from the lane's own pool.
-    private func pollOut(_ struck: [NoteRollRecord]) {
+    private func pollOut(_ struck: [NoteRollRecord], shown: Bool) {
         let pools = euclideousLanePools, source = euclideousNoteSource, root = euclideousKeyRoot, type = euclideousKeyType, lines = euclideousLines
         let feed = OutGridFeed(beat: meters.beatAnchor, at: meters.beatAnchorAt.timeIntervalSinceReferenceDate, tempo: meters.tempo,
                                drum: lines.prefix(4).map { $0.laneModeResolved == .drum }, mutes: euclideousOutputMutes, masters: OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster),
                                name: { euclideousDisplayNoteName($1, source: source, pool: $0 < pools.count ? pools[$0].notes : [], keyRoot: root, keyType: type) },
                                kitRank: { outKitRank(euclideousDrumEffectiveKit(lines, lane: $0), pitch: $1) })
-        meters.out.poll(struck, feed: feed, now: Date().timeIntervalSinceReferenceDate, playing: d.effectivePlaying, lines: lines)
+        meters.out.poll(struck, feed: feed, now: Date().timeIntervalSinceReferenceDate, playing: d.effectivePlaying, lines: lines, shown: shown)
     }
     /// 4 Hz: resync the mirrors from the document (a host session restore, a preset), the migrations, the transport / beat clock.
     @_optimize(speed)

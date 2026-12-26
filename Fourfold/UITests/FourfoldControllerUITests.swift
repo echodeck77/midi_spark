@@ -33,6 +33,8 @@ final class FourfoldControllerUITests: XCTestCase {
     private func slot(_ p: Place, _ n: Int) -> XCUIElement { at(p, "scenes.slot.\(n)") }
     /// One part of a row by its spoken name.
     private func part(_ p: Place, _ row: String, _ name: String) -> XCUIElement { at(p, row).descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch }
+    /// ↶ or ↷ in the header of the second instance's own page. (The Controller's have the same glyph, and a UI test finds a glyph by the name the system gives it, "Undo", though VoiceOver doesn't.)
+    private func pageButton(_ name: String) -> XCUIElement { cell(.page, name) }
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
 
     /// §4.2, stopped: the first instance by the Controller, the second by its own tab; then the second by the Controller, with its own page looking on (§4.5) and taking the undo step.
@@ -44,10 +46,10 @@ final class FourfoldControllerUITests: XCTestCase {
         shot("both-play-2")
 
         // the page's own tab, and its undo; then the same from the Controller: one step in that page's history, and the same document in the end
-        slot(.page, 4).tap(); until("its own tab: 4") { self.says(1).contains("active 4 ") }; app.el("Undo").tap(); until("its own undo: 2") { self.says(1).contains("active 2 ") && !self.says(1).contains("edited") }; let own = says(1)
+        slot(.page, 4).tap(); until("its own tab: 4") { self.says(1).contains("active 4 ") }; pageButton("Undo").tap(); until("its own undo: 2") { self.says(1).contains("active 2 ") && !self.says(1).contains("edited") }; let own = says(1)
         slot(.right, 4).tap(); until("from the Controller, the second instance plays 4") { self.says(1).contains("active 4 ") }
         until("…its own page shows it") { self.value(self.slot(.page, 4)) == "playing" }; until("…and the Controller") { self.value(self.slot(.right, 4)) == "playing" }
-        app.el("Undo").tap(); until("its page takes that back: one undo step, its own") { self.says(1) == own }
+        pageButton("Undo").tap(); until("its page takes that back: one undo step, its own") { self.says(1) == own }
         until("…and the Controller follows the page") { self.value(self.slot(.right, 2)) == "playing" }
 
         let first = says(0); slot(.left, 9).tap(); Thread.sleep(forTimeInterval: 0.4); XCTAssertEqual(says(0), first, "a tap on an empty slot does nothing"); XCTAssertEqual(value(slot(.left, 9)), "empty"); XCTAssertTrue(first.contains("active 2 "))
@@ -62,11 +64,11 @@ final class FourfoldControllerUITests: XCTestCase {
         func both(_ what: String, _ here: () -> Void, _ there: () -> Void) { let was = says(0); here(); until("\(what), from the Controller") { self.says(0) != was }; there(); until("\(what): the same as on its own page") { self.says(2) == "same" } }
         both("a capture on an empty slot", { self.slot(.left, 9).press(forDuration: 0.9) }, { self.slot(.page, 9).press(forDuration: 0.9) }); XCTAssertTrue(says(0).contains("active 9 ")); XCTAssertFalse(says(0).contains("edited")); XCTAssertEqual(value(slot(.left, 9)), "playing")
         both("a scene", { self.slot(.left, 2).tap() }, { self.slot(.page, 2).tap() }); both("a capture over another", { self.slot(.left, 5).press(forDuration: 0.9) }, { self.slot(.page, 5).press(forDuration: 0.9) }); XCTAssertTrue(says(0).contains("active 5 ")); XCTAssertTrue(back.isEnabled); shot("captured")
-        for n in 1...3 { both("back, \(n)", { back.tap() }, { self.app.el("Undo").tap() }) }; until("nothing more to go back to") { !back.isEnabled && again.isEnabled }; XCTAssertTrue(says(0).contains("active 6 ")); XCTAssertEqual(value(slot(.left, 9)), "empty")
-        for n in 1...3 { both("again, \(n)", { again.tap() }, { self.app.el("Redo").tap() }) }; until("nothing more to do again") { !again.isEnabled && back.isEnabled }; XCTAssertEqual(value(slot(.left, 9)), "stored")
+        for n in 1...3 { both("back, \(n)", { back.tap() }, { self.pageButton("Undo").tap() }) }; until("nothing more to go back to") { !back.isEnabled && again.isEnabled }; XCTAssertTrue(says(0).contains("active 6 ")); XCTAssertEqual(value(slot(.left, 9)), "empty")
+        for n in 1...3 { both("again, \(n)", { again.tap() }, { self.pageButton("Redo").tap() }) }; until("nothing more to do again") { !again.isEnabled && back.isEnabled }; XCTAssertEqual(value(slot(.left, 9)), "stored")
         // the second one's page is on screen: the Controller's arrows are its own
         let now = says(1); app.el("Undo, right instance").tap(); until("the Controller takes the second one's capture back") { self.says(1).contains("active 2 ") }; until("…its own page follows") { self.value(self.slot(.page, 2)) == "playing" }
-        app.el("Redo").tap(); until("…and does it again") { self.says(1) == now }; until("the Controller follows") { !self.app.el("Redo, right instance").isEnabled }
+        pageButton("Redo").tap(); until("…and does it again") { self.says(1) == now }; until("the Controller follows") { !self.app.el("Redo, right instance").isEnabled }
     }
 
     /// §4.4 with the instance's own window closed as a host closes it (its page has been open and lives on): everything works, and its undo, when the window is open again, takes back each scene loaded meanwhile, one at a time.
@@ -77,7 +79,7 @@ final class FourfoldControllerUITests: XCTestCase {
         for n in played { slot(.right, n).tap(); until("the Controller plays \(n)") { self.says(1).contains("active \(n) ") }; XCTAssertFalse(says(1).contains("edited")) }
         until("…and shows it") { self.value(self.slot(.right, 1)) == "playing" }; shot("closed")
         line.tap(); until("its own window again") { self.app.descendants(matching: .any).matching(identifier: "scenes.slot.1").count == 3 }; until("…shows what plays") { self.value(self.slot(.page, 1)) == "playing" }
-        for n in ([6] + played.dropLast()).reversed() { app.el("Undo").tap(); until("undo goes back to \(n)") { self.says(1).contains("active \(n) ") && !self.says(1).contains("edited") } }
+        for n in ([6] + played.dropLast()).reversed() { pageButton("Undo").tap(); until("undo goes back to \(n)") { self.says(1).contains("active \(n) ") && !self.says(1).contains("edited") } }
         until("both windows follow") { self.value(self.slot(.page, 6)) == "playing" && self.value(self.slot(.right, 6)) == "playing" }
     }
 
@@ -131,9 +133,9 @@ final class FourfoldControllerUITests: XCTestCase {
         shot("riff")
         // the second from the Controller: its page shows it at once, and its undo takes it back as it takes back an edit of the page's own
         func shows(_ v: String) -> Bool { value(cell(.page, "Step 5, rank 6")) == v && value(cell(.right, "Step 5, rank 6")) == v }
-        var edited = "", own = ""; for _ in 0..<2 { tap(cell(.page, "Step 5, rank 6")); until("on its own page") { shows("on") }; edited = says(1); app.el("Undo").tap(); until("undone") { shows("off") }; own = says(1) }; XCTAssertNotEqual(edited, own)      // (twice: a first undo writes out what the session had left at its default)
+        var edited = "", own = ""; for _ in 0..<2 { tap(cell(.page, "Step 5, rank 6")); until("on its own page") { shows("on") }; edited = says(1); pageButton("Undo").tap(); until("undone") { shows("off") }; own = says(1) }; XCTAssertNotEqual(edited, own)      // (twice: a first undo writes out what the session had left at its default)
         tap(cell(.right, "Step 5, rank 6")); until("from the Controller: the same edit, in both windows") { shows("on") && self.says(1) == edited }
-        app.el("Undo").tap(); until("its own undo takes it back, and only that") { shows("off") && self.says(1) == own }; app.el("Redo").tap(); until("redo") { shows("on") && self.says(1) == edited }
+        pageButton("Undo").tap(); until("its own undo takes it back, and only that") { shows("off") && self.says(1) == own }; pageButton("Redo").tap(); until("redo") { shows("on") && self.says(1) == edited }
     }
     func testTheStackGridIsThePagesOwnAndItsChance() {
         open("--stopped")
@@ -150,8 +152,8 @@ final class FourfoldControllerUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "controller.tab.riff").firstMatch.exists, "a DRUM session has no RIFF")
         tab(.left, "Kit"); tab(.right, "Kit")
         onBoth("a cell") { self.tap(self.cell($0, "Lane 3, rank 2")) }; XCTAssertEqual(value(cell(.left, "Lane 3, rank 2")), value(cell(.page, "Lane 3, rank 2"))); shot("kit")
-        var edited = "", own = says(1); for _ in 0..<2 { tap(cell(.page, "Lane 1, rank 6")); until("on its own page") { self.says(1) != own }; edited = says(1); app.el("Undo").tap(); until("undone") { self.says(1) != edited }; own = says(1) }
-        tap(cell(.right, "Lane 1, rank 6")); until("the same edit from the Controller") { self.says(1) == edited }; app.el("Undo").tap(); until("…and its own undo takes that back") { self.says(1) == own }
+        var edited = "", own = says(1); for _ in 0..<2 { tap(cell(.page, "Lane 1, rank 6")); until("on its own page") { self.says(1) != own }; edited = says(1); pageButton("Undo").tap(); until("undone") { self.says(1) != edited }; own = says(1) }
+        tap(cell(.right, "Lane 1, rank 6")); until("the same edit from the Controller") { self.says(1) == edited }; pageButton("Undo").tap(); until("…and its own undo takes that back") { self.says(1) == own }
     }
     /// The grids live as long as one window shows them: with the instance's own window closed they still move, take edits, and leave its undo whole.
     func testTheGridsWithItsOwnWindowClosed() {
@@ -163,7 +165,7 @@ final class FourfoldControllerUITests: XCTestCase {
             .descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Step 6'")).allElementsBoundByIndex; XCTAssertEqual(grid.count, 8, "one grid, eight ranks")
         let top = grid.min { $0.frame.minY < $1.frame.minY }!; let was = value(top); tap(top); until("a cell") { self.value(self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Step 6'")).allElementsBoundByIndex.min { $0.frame.minY < $1.frame.minY }!) != was }
         line.tap(); until("its own window again") { self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Step 6'")).count == 16 }
-        app.el("Undo").tap(); until("its undo takes the cell back, in both windows") { let g = self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Step 6'")).allElementsBoundByIndex, y = self.line.frame.midY
+        pageButton("Undo").tap(); until("its undo takes the cell back, in both windows") { let g = self.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Step 6'")).allElementsBoundByIndex, y = self.line.frame.midY
             return self.value(g.filter { $0.frame.maxY < y }.min { $0.frame.minY < $1.frame.minY }!) == was && self.value(g.filter { $0.frame.minY > y }.min { $0.frame.minY < $1.frame.minY }!) == was }
         let live = rails(); until("and both go on") { rails() != live }; shot("riff-playing")
     }
@@ -204,7 +206,6 @@ final class FourfoldControllerUITests: XCTestCase {
         open("--stopped"); tab(.left, "Euclid"); tab(.right, "Euclid"); tap(cell(.page, "Euclid")); until("the page's own EUCLID") { self.cell(.page, "More hits").exists }
         for n in 1...4 { let b = cell(.left, "Edit lane \(n)"); XCTAssertGreaterThanOrEqual(min(b.frame.width, b.frame.height), 43.5, "\(b.frame)"); XCTAssertTrue(strip(.left, n).exists) }; shot("lanes")
         onBoth("a tap on a step") { self.strip($0, 1).coordinate(withNormalizedOffset: CGVector(dx: 3.5 / 16, dy: 0.5)).tap() }; XCTAssertEqual(value(strip(.left, 1)), value(strip(.page, 1)))
-        onBoth("a stroke up: more hits") { p in let a = self.strip(p, 2).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)); a.press(forDuration: 0.05, thenDragTo: a.withOffset(CGVector(dx: 0, dy: -44)), withVelocity: .slow, thenHoldForDuration: 0.1) }
         onBoth("PLAY STACK of lane 3") { self.tap(self.cell($0, "Play stack, lane 3")) }
         // lane 1's card, by its number; the numbers stay, and one tap goes to another lane
         func rows() -> Int { app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH ' step strip'")).allElementsBoundByIndex.filter { $0.frame.maxY < line.frame.midY && $0.frame.midX < app.windows.firstMatch.frame.midX }.count }
@@ -214,14 +215,18 @@ final class FourfoldControllerUITests: XCTestCase {
         tap(cell(.left, "Edit lane 4")); until("lane 4's, in one tap") { self.cell(.left, "Edit lane 4").isSelected && !self.cell(.left, "Edit lane 1").isSelected && rows() == 1 }
         tap(cell(.left, "Edit lane 4")); until("the lit number: the four rows are back") { rows() == 4 && !self.cell(.left, "Edit lane 4").isSelected }
         // the second one's page follows, and its undo takes the edit back
-        let own = says(1); tap(cell(.right, "Play riff, lane 4")); until("an edit of the second one from the Controller") { self.says(1) != own }; app.el("Undo, right instance").tap(); until("\u{21B6} beside its selector takes it back") { self.says(1) == own }
+        func plays(_ p: Place) -> String { value(cell(p, "Play riff, lane 4")) }; let was = plays(.right); XCTAssertEqual(plays(.page), was)
+        tap(cell(.right, "Play riff, lane 4")); until("an edit of the second one from the Controller: its page shows it") { plays(.right) != was && plays(.page) == plays(.right) }; app.el("Undo, right instance").tap(); until("\u{21B6} beside its selector takes it back, in both") { plays(.right) == was && plays(.page) == was }
         // it goes with its instance, and is there when the side is on another tab and back
         tap(cell(.left, "Edit lane 3")); until("lane 3's card") { self.cell(.left, "Edit lane 3").isSelected }; tab(.left, "Scenes"); tab(.left, "Euclid"); until("still lane 3") { self.cell(.left, "Edit lane 3").isSelected && rows() == 1 }
+        // a stroke up gives more hits, in one step. (It can't be held against one on the page here, which is drawn at half its size: a finger's first few points count for more there; nor its document after an undo, which writes out what the session had left at its default)
+        let hits = value(strip(.left, 3)), at = strip(.left, 3).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)); at.press(forDuration: 0.05, thenDragTo: at.withOffset(CGVector(dx: 0, dy: -44)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        until("a stroke up: more hits") { self.value(self.strip(.left, 3)) != hits }; app.el("Undo, left instance").tap(); until("…taken back in one step") { self.value(self.strip(.left, 3)) == hits }
     }
     func testTheVelocityAndGateGridIsThePagesOwn() {
         open("--stopped"); tab(.left, "Velocity and gate"); tab(.right, "Velocity and gate"); tab(.page, "Velocity and gate")
-        for (what, dy) in [("Velocity column 3", 0.1), ("Gate column 6", 0.9)] {
-            onBoth(what) { self.cell($0, what).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap() }; XCTAssertEqual(value(cell(.left, what)), value(cell(.page, what))); XCTAssertEqual(value(cell(.right, what)), value(cell(.page, what)), "the second one's side follows its page")
+        for what in ["Velocity column 3", "Gate column 6"] {                                     // (both stand at their highest: a tap near the foot)
+            onBoth(what) { self.cell($0, what).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap() }; XCTAssertEqual(value(cell(.left, what)), value(cell(.page, what))); XCTAssertEqual(value(cell(.right, what)), value(cell(.page, what)), "the second one's side follows its page")
         }
         shot("vel-gate")
     }
