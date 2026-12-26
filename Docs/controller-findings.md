@@ -161,6 +161,8 @@ and is a small bar otherwise, as a melodic lane's chip is on narrow steps (`drum
 **Frames.** The four strips and the card stand together from about 900 × 600 up (card 416 × 253 there, 561 × 283 at 1190 × 726), and in every window as tall as an iPad on end. At 760 × 480 the rows are 68 tall, a lane's card 295 × 268 beside the numbers, with "1/16" and "1/32" a tenth
 smaller than the page draws them. Flagged, of the project's sizes: **300 × 700** (as before; the tabs are 41 wide too, and the lane's card is drawn at 72 %), **640 × 480** (NOW and BAR 39 wide as before; the card at 81 %, VEL/GATE reads VEL) and **480 × 760** (the card at 92 %: the side is too low for it).
 
+**What they cost** (`run.sh --grids`, Release, simulator, everything playing, both sides on the same tab): SCENES 9 % of the main thread, VEL/GATE 23, RIFF 28, STACK 36, EUCLID 43. EUCLID is eight running strips, as two open Fourfold windows have; if anything stutters on the iPad, it is there.
+
 **The adversarial review** (two reviewers, before anything was built on the tabs; each finding was checked in the code). Fixed the same day:
 1. A session opened again in a host that is still running: the new instances came while the old ones still had their IDs, and got new ones; a moment later both sides read "–", and the next save kept it so. Now an ID goes to the instance it was brought to as soon as its holder is let go
    (within a minute), or at once if that had only just been stopped. One that is merely stopped keeps its ID and its place from a copy; and if one that had just been stopped comes back all the same, its ID was only lent, and is its own again (a host that renders a track with another
