@@ -2688,16 +2688,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// §3.3: undo/redo keep their glyphs and their 40%-disabled look, 18pt #AAB0BA, on adjacent targets (the phone's header draws them too, FOURFOLD MINI §4.1).
     private func headerUndoButton(target: CGFloat) -> some View {
-        Image(systemName: "arrow.uturn.backward").font(.system(size: 18, weight: .medium))
-            .foregroundColor(canUndo ? headerMuted : Color(hex: FourfoldStyle.disabled))   // §5.2 disabled is a colour now
+        FourfoldUndoArrow(redo: false, on: canUndo)
             .frame(width: target, height: HM.rowH).contentShape(Rectangle())
             .onTapGesture { if canUndo { onUndo() } }
             .euclideousHelp("Undo the last change")
             .accessibilityLabel("Undo").accessibilityAddTraits(.isButton)
     }
     private func headerRedoButton(target: CGFloat) -> some View {
-        Image(systemName: "arrow.uturn.forward").font(.system(size: 18, weight: .medium))
-            .foregroundColor(canRedo ? headerMuted : Color(hex: FourfoldStyle.disabled))
+        FourfoldUndoArrow(redo: true, on: canRedo)
             .frame(width: target, height: HM.rowH).contentShape(Rectangle())
             .onTapGesture { if canRedo { onRedo() } }
             .euclideousHelp("Redo the last undone change")

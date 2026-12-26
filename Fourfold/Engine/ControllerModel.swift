@@ -106,9 +106,14 @@ struct FourfoldControllerLayout: Equatable {
     static let edge: CGFloat = 12, apart: CGFloat = 12, selectorH: CGFloat = 44, selectorGap: CGFloat = 8, listRowH: CGFloat = 44, floor: CGFloat = 44
     /// The settings row is 30 tall, as on Fourfold's own tab; to a finger it is 44.
     static let settingsReach = (floor - FourfoldScenesLayout.settingsH) / 2
+    /// ↶ and ↷ of a side's instance (2026-12-26), at the end of its selector's row, 44 wide each. (§3.1 has the selector as wide as its side: the arrows take their place from it.)
+    static let arrowsGap: CGFloat = 4
     var stacked: Bool
     var selectors: [CGRect]
     var cards: [CGRect]
+    func undo(_ s: FourfoldControllerSide) -> CGRect { arrow(s, 2) }
+    func redo(_ s: FourfoldControllerSide) -> CGRect { arrow(s, 1) }
+    private func arrow(_ s: FourfoldControllerSide, _ fromTheEnd: CGFloat) -> CGRect { CGRect(x: cards[s.rawValue].maxX - fromTheEnd * Self.floor, y: selectors[s.rawValue].minY, width: Self.floor, height: Self.selectorH) }
     /// A side's tabs stand where the page's grid panel has its RIFF | STACK row: beside the axis, the same distance from the panel's edge and from the grid. They are taller than that row (20 there), and to a finger 44: up over the gap under the selector.
     static let tabsH: CGFloat = 30, tabsUp: CGFloat = 13, tabsDown: CGFloat = 1, tabsGap: CGFloat = 8
     func tabs(_ s: FourfoldControllerSide) -> CGRect {
@@ -153,13 +158,13 @@ struct FourfoldControllerLayout: Equatable {
         let side = stacked ? CGSize(width: w, height: max(1, (h - L.apart) / 2)) : CGSize(width: max(1, (w - L.apart) / 2), height: h)
         let origins = [CGPoint(x: L.edge, y: L.edge), stacked ? CGPoint(x: L.edge, y: L.edge + side.height + L.apart) : CGPoint(x: L.edge + side.width + L.apart, y: L.edge)]
         self.stacked = stacked
-        selectors = origins.map { CGRect(origin: $0, size: CGSize(width: side.width, height: L.selectorH)) }
+        selectors = origins.map { CGRect(origin: $0, size: CGSize(width: max(1, side.width - 2 * L.floor - L.arrowsGap), height: L.selectorH)) }
         cards = origins.map { CGRect(x: $0.x, y: $0.y + L.selectorH + L.selectorGap, width: side.width, height: max(1, side.height - L.selectorH - L.selectorGap)) }
     }
-    /// The open menu hangs under its selector: as tall as its rows (and, in a dev build, the readout under them), and no further than the window's edge (it scrolls).
+    /// The open menu hangs under its selector, as wide as its side: as tall as its rows (and, in a dev build, the readout under them), and no further than the window's edge (it scrolls).
     func menu(_ s: FourfoldControllerSide, rows: Int, extra: CGFloat = 0, in size: CGSize) -> CGRect {
         let a = selectors[s.rawValue], y = a.maxY + 4
-        return CGRect(x: a.minX, y: y, width: a.width, height: min(CGFloat(max(1, rows)) * (FourfoldControllerLayout.listRowH + 2) + 6 + extra, max(FourfoldControllerLayout.listRowH, size.height - FourfoldControllerLayout.edge - y)))
+        return CGRect(x: a.minX, y: y, width: cards[s.rawValue].width, height: min(CGFloat(max(1, rows)) * (FourfoldControllerLayout.listRowH + 2) + 6 + extra, max(FourfoldControllerLayout.listRowH, size.height - FourfoldControllerLayout.edge - y)))
     }
 }
 

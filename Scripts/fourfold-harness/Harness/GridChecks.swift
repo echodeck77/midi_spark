@@ -140,12 +140,13 @@ extension Host {
             check(differ.isEmpty && landed > 40 && messages > 4000, "\(w.rawValue): 14 × 40 things at random, from the Controller as from the tab: \(landed) landings, \(messages) messages, \(differ.isEmpty ? "all the same" : "\(differ)")"); check(stuck == 0, "…no note is left on (\(stuck))")
             if w != .never { check(unread == 0, "…and the page has read every landing (\(unread) of 14 left some)") }
         }
-        // ── another session behind the closed window, and a scene of it from the Controller before that window is opened again: nothing of the old session is left to go back to
+        // ── another session behind the closed window, and two scenes of it from the Controller before that window is opened again: the way back ends where that session began, and never leads into the old one
         do {
             let m = a.page as! FourfoldModel, wait = { (t: Double) in RunLoop.main.run(until: Date().addingTimeInterval(t)) }
             state.show(.scenes, .left); desk?.show(true); wait(0.6); fresh(); wait(0.5); left.tap(1); wait(0.2); left.tap(2); wait(0.2); check(m.euclideousUndo.past.count >= 2, "(two scenes loaded: \(m.euclideousUndo.past.count) undo steps)")
-            desk?.show(false); wait(0.2); a.fullState = sessions[1]; left.tap(0); left.tap(1); band.step(6); wait(0.3); let doc = a.uiSceneDocument(); desk?.show(true); wait(0.6)
-            check(m.euclideousUndo.past.isEmpty && a.uiSceneDocument() == doc && m.euclideousLines == a.uiEuclideousLines(), "another session behind a closed window, then two scenes of it from the Controller: opened again, its page has no way back into the old one (\(m.euclideousUndo.past.count) steps)")
+            desk?.show(false); wait(0.2); a.fullState = sessions[1]; let start = a.uiEuclideousLines(); left.tap(0); left.tap(1); band.step(6); wait(0.3); let doc = a.uiSceneDocument(); desk?.show(true); wait(0.6)
+            check(m.euclideousUndo.past.count == 2 && a.uiSceneDocument() == doc && m.euclideousLines == a.uiEuclideousLines(), "another session behind a closed window, then two scenes of it from the Controller: opened again, its page holds those two steps (\(m.euclideousUndo.past.count))")
+            left.undo(); left.undo(); left.undo(); wait(0.2); check(m.euclideousUndo.past.isEmpty && a.uiEuclideousLines() == start && !left.steps.undo, "…back twice, it is as the host opened it, and there is no way into the old one")
             left.tap(2); wait(0.2); check(m.euclideousUndo.past.count == 1, "…and the next scene is a step again"); desk?.show(false); wait(0.2); state.show(.riff, .left); wait(0.4)
         }
         // ── the grid moves, though the only window that shows its page is the Controller's; it goes with the tabs, and with its instance when the sides swap

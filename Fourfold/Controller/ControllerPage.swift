@@ -24,7 +24,7 @@ struct FourfoldControllerPage: View {
             ZStack(alignment: .topLeading) {
                 Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).ignoresSafeArea()
                 ForEach(FourfoldControllerSide.allCases, id: \.rawValue) { s in card(s, L) }
-                ForEach(FourfoldControllerSide.allCases, id: \.rawValue) { s in selector(s, L) }
+                ForEach(FourfoldControllerSide.allCases, id: \.rawValue) { s in selector(s, L); arrow(s, redo: false, L); arrow(s, redo: true, L) }
                 if let s = open {
                     Color.fourfoldShade(0.001).frame(width: geo.size.width, height: geo.size.height).onTapGesture { open = nil }.accessibilityHidden(true)      // a tap anywhere else closes the menu
                     menu(s, L, geo.size)
@@ -50,6 +50,15 @@ struct FourfoldControllerPage: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(s == .left ? "Left instance" : "Right instance").accessibilityValue(name.map { "\($0), \(i!.mode.lowercased())" } ?? "none")
                 .accessibilityHint("Opens a list").accessibilityAddTraits(.isButton), L.selectors[s.rawValue])
+    }
+    /// ↶ and ↷ of the side's instance (2026-12-26): the ones its own page has, for whatever was done to it, here or there.
+    private func arrow(_ s: FourfoldControllerSide, redo: Bool, _ L: FourfoldControllerLayout) -> AnyView {
+        let scenes = s == .left ? left : right, steps = scenes.steps, on = redo ? steps.redo : steps.undo
+        return placed(
+            FourfoldUndoArrow(redo: redo, on: on).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                .onTapGesture { if redo { scenes.redo() } else { scenes.undo() } }
+                .accessibilityElement(children: .ignore).accessibilityLabel("\(redo ? "Redo" : "Undo"), \(s == .left ? "left" : "right") instance").accessibilityAddTraits(.isButton)
+                .disabled(!on), redo ? L.redo(s) : L.undo(s))
     }
     /// With no Fourfold in the host there is nothing to choose, and nothing opens (a dev build still shows its readout).
     private static func opens(_ instances: Int) -> Bool {
@@ -146,8 +155,7 @@ private struct FourfoldControllerCard: View {
         private static let laneColours = FourfoldLaneTone.dark.map { Color(hex: $0) }
         var body: some View {
             FourfoldScenesPanel(state: look.scenes, size: size, laneColours: Panel.laneColours, running: look.running, barBeats: look.barBeats, paused: look.paused, reduceMotion: reduceMotion, beatAt: { scenes.beat(at: $0) },
-                                onTap: { scenes.tap($0) }, onCapture: { _ in }, onSwitch: { scenes.set($0) }, onPlayheads: { scenes.set($0) }, onRevert: { scenes.setRevert($0) },
-                                captureHeld: true,             // Paul 2026-12-25: no capture from here until it and the undo history have moved out of Fourfold's page. A long press does nothing, and does not load either
+                                onTap: { scenes.tap($0) }, onCapture: { scenes.capture($0) }, onSwitch: { scenes.set($0) }, onPlayheads: { scenes.set($0) }, onRevert: { scenes.setRevert($0) },
                                 showsRec: false, reach: FourfoldControllerLayout.settingsReach)
         }
     }

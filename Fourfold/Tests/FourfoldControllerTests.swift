@@ -131,10 +131,15 @@ final class FourfoldControllerTests: XCTestCase {
 
     /// Test 9, for one window: nothing leaves it or its card, nothing overlaps, and what is under 44 is flagged.
     private func proveFrames(_ size: CGSize, _ L: FourfoldControllerLayout, _ at: String) {
-        let window = CGRect(origin: .zero, size: size), all = L.selectors + L.cards
+        let window = CGRect(origin: .zero, size: size), arrows = FourfoldControllerSide.allCases.flatMap { [L.undo($0), L.redo($0)] }, all = L.selectors + L.cards + arrows
         XCTAssertTrue(all.allSatisfy { window.insetBy(dx: 11.99, dy: 11.99).contains($0) }, "\(at): inside, 12 from the edges")
         for i in all.indices { for j in all.indices where j > i { XCTAssertFalse(all[i].insetBy(dx: 0.01, dy: 0.01).intersects(all[j]), "\(at): \(i) and \(j) overlap") } }
-        XCTAssertEqual(L.selectors[0].size, L.selectors[1].size); XCTAssertEqual(L.cards[0].size, L.cards[1].size); XCTAssertEqual(L.selectors[0].height, 44); XCTAssertEqual(L.selectors[0].width, L.cards[0].width)
+        XCTAssertEqual(L.selectors[0].size, L.selectors[1].size); XCTAssertEqual(L.cards[0].size, L.cards[1].size); XCTAssertEqual(L.selectors[0].height, 44)
+        for s in FourfoldControllerSide.allCases {
+            let a = L.selectors[s.rawValue], u = L.undo(s), r = L.redo(s), c = L.cards[s.rawValue]
+            XCTAssertEqual(a.minX, c.minX, at); XCTAssertEqual(r.maxX, c.maxX, accuracy: 0.001, "\(at): selector, \u{21B6}, \u{21B7} are as wide as the side"); XCTAssertEqual(u.maxX, r.minX, accuracy: 0.001); XCTAssertEqual(u.minX - a.maxX, 4, accuracy: 0.001, at)
+            for x in [u, r] { XCTAssertEqual(x.size, CGSize(width: 44, height: 44)); XCTAssertEqual(x.minY, a.minY) }
+        }
         XCTAssertEqual(L.stacked ? L.selectors[1].minY - L.cards[0].maxY : L.selectors[1].minX - L.cards[0].maxX, 12, accuracy: 0.001, at)
         for side in FourfoldControllerSide.allCases {
             let card = L.cards[side.rawValue], b = L.body(side), S = FourfoldScenesLayout(body: b.size, rec: false)
@@ -156,7 +161,7 @@ final class FourfoldControllerTests: XCTestCase {
             XCTAssertEqual(L.flags.contains(.slot), slots.contains { $0.width < 44 || $0.height < 44 }, at); XCTAssertEqual(L.flags.contains(.setting), parts.contains { $0 < 44 }, at)
             XCTAssertEqual(L.smallestTarget, min(parts.min()!, slots.map { min($0.width, $0.height) }.min()!), accuracy: 0.001, at)
         }
-        for rows in [0, 1, 3, 40] { let m = L.menu(.right, rows: rows, in: size); XCTAssertTrue(window.contains(m), "\(at): the menu stays in the window"); XCTAssertGreaterThanOrEqual(m.height, 44) }
+        for rows in [0, 1, 3, 40] { let m = L.menu(.right, rows: rows, in: size); XCTAssertTrue(window.contains(m), "\(at): the menu stays in the window"); XCTAssertGreaterThanOrEqual(m.height, 44); XCTAssertEqual(m.width, L.cards[1].width, "\(at): as wide as its side") }
     }
     private func parts0(_ S: FourfoldScenesLayout) -> CGFloat { (S.switchRect.width - 2) / 2 }
     func testEveryFrameAtEveryHostSize() {

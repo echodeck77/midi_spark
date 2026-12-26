@@ -63,3 +63,12 @@ struct FourfoldDropDownList<Rows: View>: View {
             .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1A1C21)).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(hex: 0x2E3138), lineWidth: 1)))
     }
 }
+
+/// ↶ and ↷ as the header has them, there and in the Controller's window. Only the picture: what a tap does stays with whoever shows it.
+struct FourfoldUndoArrow: View {
+    let redo: Bool, on: Bool
+    var body: some View {
+        Image(systemName: redo ? "arrow.uturn.forward" : "arrow.uturn.backward").font(.system(size: 18, weight: .medium))
+            .foregroundColor(Color(hex: on ? FourfoldStyle.label : FourfoldStyle.disabled))   // STYLE PASS 1 §5.2: disabled is a colour
+    }
+}

@@ -876,7 +876,7 @@ struct FourfoldRootView: View {
                                                onOpenPresets: openPresets, presetsOpen: Self.phone && showPresets, onClosePresets: { showPresets = false },   // FOURFOLD MINI §7.1: the header stays in reach while LOAD is open
                                                reelRecording: d.playing && reelState != 2,   // the 8×8 header's own rule for the tape's red
                                                onOpenReel: { reelShowPopup = true },
-                                               canUndo: euclideousUndo.canUndo && !m.seqTab.previewBusy && m.seqTab.rec == nil, canRedo: euclideousUndo.canRedo && !m.seqTab.previewBusy && m.seqTab.rec == nil,   // v2: a row is selected most of the time in the editor, so undo waits only while a PREVIEW shows (or REC is armed)
+                                               canUndo: m.canUndo, canRedo: m.canRedo,   // v2: a row is selected most of the time in the editor, so undo waits only while a PREVIEW shows (or REC is armed)
                                                  // Paul 2026-12-18: undo and redo wait while the scene picker is open
                                               
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
@@ -953,7 +953,8 @@ struct FourfoldRootView: View {
         }
         au?.setBuildStagingScene(FourfoldCompose.scene(chain: chain))
         // FREE-RUN: KEEP PLAYING runs Fourfold on its own clock while the host is stopped — gated off after the host stopped following a play (8x8's `buildHostHalted`: resumes when the host starts again).
-        au?.setFreeRunEnabled(!internalTransport && euclideousHostStopBehavior == .keepPlaying && !hostHalted)   // the standalone app's transport is authoritative: STOP is silent
+        // (FOURFOLD CONTROLLER: a page that no window has ever shown, only asked something by a Controller, decides nothing about that.)
+        if m.everShown { au?.setFreeRunEnabled(!internalTransport && euclideousHostStopBehavior == .keepPlaying && !hostHalted) }   // the standalone app's transport is authoritative: STOP is silent
     }
     /// RESTART CHAINS stabilisation (see the long note in `slowPoll`): every lane whose chains are not yet pinned gets them pinned, in the page, the document and (for a locked lane) its lock state — an invisible stabilisation of what the lane
     /// already sounded like, not an edit, never an undo step. The 4 Hz poll runs it; so does a preset load (UNDO-6: a preset used to arrive un-pinned for ~250 ms, which made "this load changed nothing" impossible to tell).
@@ -1001,9 +1002,6 @@ struct FourfoldRootView: View {
         guard let au else { return }
         if m.scenePageLoaded { applyLandedScene() } else { _ = au.takeSceneLog() }   // (a page made anew has no history for an old landing to belong to)   // SCENES: a landing made with the window closed is written down while the page still holds what was there before it (its undo step)
         m.scenePageLoaded = true; m.documentSeen = au.documentsReplaced
-        #if DEBUG
-        if alone == nil { au.pageShown = uiAppeared }
-        #endif
         au.watchScenes(m, everyEdit: false) { [weak m] in m?.scenesMoved.send() }      // FOURFOLD CONTROLLER §4.5: what a Controller does to this instance shows here at once (with none loaded, nothing is ever sent)
         busChannels = au.uiBusChannels()
         adoptOffPageLockRevs()
@@ -1279,15 +1277,35 @@ struct FourfoldRootView: View {
     }
     /// The page is on screen, for the first time or again.
     private func pageIsBack() {
-        m.windows.came(place)
+        m.windows.came(place); m.everShown = true
+        #if DEBUG
+        if alone == nil { au?.pageShown = true }
+        #endif
         if Self.phone { drawAgainSoon() }
         guard !m.windows.others(than: place) else { return }      // another window shows it already: what the page holds is as it is now, and a finger may be on it there
+        takeUp()
+        refreshTiming()
+        publish()   // the first sound does not wait for the 4 Hz resync to notice a difference
+    }
+    /// The page has been away, and what it holds is made what its document holds now.
+    private func takeUp() {
         let seen = m.documentSeen, shown = euclideousSnapshot()
         refreshFromDocument()
         // UNDO-3, review 2026-12-24: the host has put another document in while the page was away. As when that happens behind an open page (`slowPoll`), the history was the other one's: ↶ would have brought its lanes into this one.
         if let seen, seen != m.documentSeen, shown != euclideousSnapshot() { historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed() }
-        refreshTiming()
-        publish()   // the first sound does not wait for the 4 Hz resync to notice a difference
+    }
+    /// FOURFOLD CONTROLLER (2026-12-26): a window that does not show this instance's page has something to ask of it. `what` gets the page itself, its one state and its own functions, the ones its own tab and buttons call. While no window shows the page it
+    /// first takes up its document, as it does when its window opens, so that an undo step holds what really was there; what it finds there is playing already, and it sends nothing for it. Nothing is mounted or drawn.
+    static func ask(_ au: FourfoldAudioUnit, _ what: (FourfoldRootView) -> Void) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        let page = FourfoldRootView(au: au)
+        page.m.unseen = !page.m.windows.any; defer { page.m.unseen = false }
+        if page.m.unseen {
+            page.takeUp()
+            let bar = au.kernelDiagnostics().beatsPerBar
+            if bar > 0 { au.setRestartBarBeats(bar); page.pinUnpinnedRestartChains(beatsPerBar: bar) }      // as `slowPoll` does a moment after a window opens: a scene captured without them would read "edited" for good
+        }
+        what(page)
     }
     /// FOURFOLD MINI (2026-12-25): a lane strip drawn while its window is still opening can stay as it was first drawn, at another size or with old ranks, until something draws it again. While nothing plays, nothing does (5 openings
     /// of 8 under `mini-host.sh`; none of 24 with this). So the page is drawn again as the window settles.
@@ -1499,7 +1517,7 @@ struct FourfoldRootView: View {
         euclideousSourcePlan = au.uiEuclideousSourcePlan(); euclideousNoteSource = au.uiEuclideousNoteSource()
         euclideousChordSets = au.uiEuclideousChordSets()
         m.sceneStartBeat = au.uiSceneStartBeat(); m.sceneChords = au.uiSceneChords()
-        publish()
+        if !m.unseen { publish() }
         m.sceneEdited = au.uiSceneEdited(); refreshSceneTab()
     }
     private func refreshSceneTab() {
@@ -1992,6 +2010,11 @@ final class FourfoldModel: ObservableObject {
     var checkpoint = EuclideousCheckpoint()
     @Published var historyEpoch = 0
     var documentSeen: Int? = nil   // `documentsReplaced` as the page last took a document up (nil: it never has)
+    var everShown = false          // FOURFOLD CONTROLLER (2026-12-26): a window has shown the page
+    var unseen = false             // …it is at work for one that doesn't, and none does (`FourfoldRootView.ask`): what the audio unit has landed it has sent too
+    /// ↶ and ↷ wait while a preview shows or a take is recorded (SEQ v2: a row is selected most of the time in the editor, so nothing else holds them).
+    var canUndo: Bool { euclideousUndo.canUndo && !seqTab.previewBusy && seqTab.rec == nil }
+    var canRedo: Bool { euclideousUndo.canRedo && !seqTab.previewBusy && seqTab.rec == nil }
     @Published var loadEpoch = 0   // FILL TWO §1.8: moves only when the document is REPLACED (a preset, a session, a host restore) — the page's per-lane view state that reads "1 after a load" keys on it
     var probeResyncs = 0   // UNDO AUDIT: counted by the 4 Hz poll, read by `FourfoldUndoProbe`; not published
     @Published var d: KernelDiag = KernelDiag()      // polled for playing / tempo / pass

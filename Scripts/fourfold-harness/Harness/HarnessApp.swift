@@ -845,7 +845,7 @@ struct Switcher: View {
     @State var showReel = false
     var body: some View {
         Group {
-            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") || CommandLine.arguments.contains("--instances") || CommandLine.arguments.contains("--grids") || CommandLine.arguments.contains("--mini") {
+            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") || CommandLine.arguments.contains("--instances") || CommandLine.arguments.contains("--grids") || CommandLine.arguments.contains("--history") || CommandLine.arguments.contains("--mini") {
                 Color.black         // golden mode: NO page — its 4 Hz poll edits the document (restart-chain pinning) and would race the steps below
             } else if CommandLine.arguments.contains("--controller") {
                 ControllerStage()
@@ -869,6 +869,7 @@ struct Switcher: View {
         if CommandLine.arguments.contains("--controller") { host.timer?.invalidate(); return }
         if CommandLine.arguments.contains("--instances") { DispatchQueue.main.async { host.instanceChecks() }; return }
         if CommandLine.arguments.contains("--grids") { RunLoop.main.perform { host.gridChecks() }; return }      // not in a main-queue block: the rebuild an edit queues there must get its turn between two steps, as it does in a host
+        if CommandLine.arguments.contains("--history") { RunLoop.main.perform { host.historyChecks() }; return }      // (the same)
         if CommandLine.arguments.contains("--mini") { DispatchQueue.main.async { host.miniChecks() }; return }
         host.start(); fputs("HOST started\n", stderr)
     }

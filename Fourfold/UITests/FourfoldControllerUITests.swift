@@ -50,9 +50,23 @@ final class FourfoldControllerUITests: XCTestCase {
         app.el("Undo").tap(); until("its page takes that back: one undo step, its own") { self.says(1) == own }
         until("…and the Controller follows the page") { self.value(self.slot(.right, 2)) == "playing" }
 
-        let first = says(0); slot(.left, 9).tap(); slot(.left, 9).press(forDuration: 0.9); slot(.left, 5).press(forDuration: 0.9); Thread.sleep(forTimeInterval: 0.4)
-        XCTAssertEqual(says(0), first, "a tap on an empty slot does nothing, and a long press captures nothing and loads nothing"); XCTAssertEqual(value(slot(.left, 9)), "empty"); XCTAssertTrue(first.contains("active 2 "))
+        let first = says(0); slot(.left, 9).tap(); Thread.sleep(forTimeInterval: 0.4); XCTAssertEqual(says(0), first, "a tap on an empty slot does nothing"); XCTAssertEqual(value(slot(.left, 9)), "empty"); XCTAssertTrue(first.contains("active 2 "))
         slot(.page, 9).press(forDuration: 0.9); until("a capture on the instance's own tab shows on the Controller") { self.value(self.slot(.right, 9)) == "playing" && self.value(self.slot(.page, 9)) == "playing" }
+    }
+
+    /// Capture, \u{21B6} and \u{21B7} (2026-12-26). The first instance by the Controller, though no window has ever shown its page; the second on its own page, by its own slots and its own header: after each the two are the same. Then the second by the Controller, its page looking on.
+    func testCaptureAndTheArrows() {
+        open("--stopped"); XCTAssertEqual(says(2), "same")
+        let back = app.el("Undo, left instance"), again = app.el("Redo, left instance")
+        for e in [back, again, app.el("Undo, right instance"), app.el("Redo, right instance")] { XCTAssertEqual(e.frame.size, CGSize(width: 44, height: 44)); XCTAssertFalse(e.isEnabled, "nothing to go back to yet") }
+        func both(_ what: String, _ here: () -> Void, _ there: () -> Void) { let was = says(0); here(); until("\(what), from the Controller") { self.says(0) != was }; there(); until("\(what): the same as on its own page") { self.says(2) == "same" } }
+        both("a capture on an empty slot", { self.slot(.left, 9).press(forDuration: 0.9) }, { self.slot(.page, 9).press(forDuration: 0.9) }); XCTAssertTrue(says(0).contains("active 9 ")); XCTAssertFalse(says(0).contains("edited")); XCTAssertEqual(value(slot(.left, 9)), "playing")
+        both("a scene", { self.slot(.left, 2).tap() }, { self.slot(.page, 2).tap() }); both("a capture over another", { self.slot(.left, 5).press(forDuration: 0.9) }, { self.slot(.page, 5).press(forDuration: 0.9) }); XCTAssertTrue(says(0).contains("active 5 ")); XCTAssertTrue(back.isEnabled); shot("captured")
+        for n in 1...3 { both("back, \(n)", { back.tap() }, { self.app.el("Undo").tap() }) }; until("nothing more to go back to") { !back.isEnabled && again.isEnabled }; XCTAssertTrue(says(0).contains("active 6 ")); XCTAssertEqual(value(slot(.left, 9)), "empty")
+        for n in 1...3 { both("again, \(n)", { again.tap() }, { self.app.el("Redo").tap() }) }; until("nothing more to do again") { !again.isEnabled && back.isEnabled }; XCTAssertEqual(value(slot(.left, 9)), "stored")
+        // the second one's page is on screen: the Controller's arrows are its own
+        let now = says(1); app.el("Undo, right instance").tap(); until("the Controller takes the second one's capture back") { self.says(1).contains("active 2 ") }; until("…its own page follows") { self.value(self.slot(.page, 2)) == "playing" }
+        app.el("Redo").tap(); until("…and does it again") { self.says(1) == now }; until("the Controller follows") { !self.app.el("Redo, right instance").isEnabled }
     }
 
     /// §4.4 with the instance's own window closed as a host closes it (its page has been open and lives on): everything works, and its undo, when the window is open again, takes back each scene loaded meanwhile, one at a time.
