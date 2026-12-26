@@ -177,6 +177,45 @@ smaller than the page draws them. Flagged, of the project's sizes: **300 × 700*
    a session that could not be opened could be written over from here before its own window had said so.
 Left as it is: while a ribbon is held on the Controller, the arrows in the instance's own window walk on as if it weren't.
 
+## Built: the lanes' other tabs (26 December, Paul: "Yes please" to "the lanes' other tabs … next")
+
+**LANES** is what the tab EUCLID was: the four strips beside their numbers, and one lane's card, now under the page's own lane tabs: POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT, in a DRUM session POOL · EUCLID · KIT · VELOCITY · GATE · RATCH · RESETS · FILL. RIFF and STACK are
+the lane's own cards, as on the page; the side's tabs of those names are the grids. A side opens on EUCLID and keeps its lane and that lane's tab, as it keeps its own; they go with their instance when the sides swap. In a session of the other mode a side shows the same tab under its name there, RIFF
+as KIT, and EUCLID where that mode has none (ALT, RATCH).
+
+**The cards** are the page's, drawn by its own views as the Mini draws them (`phoneLaneBody`), so what they do is what they do there, undo and all. What a card opens over the page on Fourfold's own window (RANKS, ORDER · VOICES · SPREAD, FILL's POOL) stands over the card here and nowhere else; a tap
+beside it closes it. RESETS has the ALL row at its foot, always. Nothing scrolls that doesn't on the page.
+
+**Frames.** None of them depends on the tab: a tap on another moves nothing but the card's inside. The tabs are in one row where every name has room beside its neighbours with 44 to each (from 462 wide, MELODIC; 415, DRUM), in two rows where not, in three in the narrowest windows; a row is 35 tall and
+44 and 43 to a finger. RIFF's card needs 348 in width and STACK's 226 in height, so a card is laid out in no less than that and drawn into what there is; EUCLID does with 290 × 216.
+
+| window | what a side shows | EUCLID | the other cards |
+|---|---|---|---|
+| 1190 × 726, a whole 11-inch screen, and from 1024 × 768 up | four strips, the tabs in one row, the card | 1 | 1 (RESETS from 0.9) |
+| 900 × 600 | four strips; or one, the tabs in two rows, the card | 1 | 1 |
+| 760 × 480, what the extension asks a host for | the same | 1 | 0.85 (RESETS 0.81) |
+| 834 × 1210, on end | four strips, two rows, the card | 1 | 1 |
+| 480 × 760, one side over the other | four strips; or two rows and the card, **without the lane's strip** | 0.82 | 0.79 (RESETS 0.66) |
+| 640 × 480 | four strips; or one, three rows, the card | 0.81 | 0.68 |
+| 300 × 700 | four strips; or three rows and the card, without the strip | 0.51 | 0.49 |
+
+The last three are flagged. (Fourfold's own page is drawn at 0.64, 0.58, 0.54 and 0.36 in windows of 760, 480, 640 and 300.) A lane's strip is left out only where the card would be under three quarters of its size with it and is larger without: its number says what it plays, "7/16", and the lit one brings the
+four strips back.
+
+**What they cost** (`run.sh --grids`, Release, simulator, everything playing, both sides alike): the four strips alone 40 % of the main thread, with a lane's card open under them 37 to 43 %, whichever tab it is on. (SCENES 8, VEL/GATE 22, RIFF 27, STACK 34 in the same run.)
+
+**The adversarial review.** By Paul's rule, one reviewer read the code of the morning before this was built on it. Nine findings, each followed in the code before anything was changed; all are put right:
+1. A session that can't be opened, arriving while the Controller shows that instance's lanes: the side went on taking touches until something else drew it again, and the first one ended the hold on the original. And opened beside a part of its page, the instance's own window never said that there was
+   something to say.
+2. A stroke over VEL/GATE wrote all eight columns as they were when it began: over a scene that landed under it, or over what another window had painted since. (Fourfold's own page too.) It sets the column under the finger now, in the grid as it is.
+3. Two hands on two lanes at once, on one page or in two windows, made every movement an undo step, and a second of that emptied the history. (Fourfold's own page too.) Two hands are two steps now.
+4. A STACK cell held while a scene turned its lane to DRUM stayed the lane's only cell. (Fourfold's own page too.)
+5. A strip taken away under a finger, because another finger opened another lane, left a locked lane held, and the next stroke on it began from the old one's values.
+6. Another tab of the side left what was open in a grid or a card as it was: the chance editor, the STEPS picker.
+7. KEEP PLAYING stayed off when an instance's window was opened for the first time beside a part of its page.
+8. TEST held in two windows at once: the first lane's could stay on with no finger on it.
+9. What only the whole page did, and the new tabs need: POOL's notes and RATCH's steps moving, the pop-ups, what an undo or a landing closes, RATCH's marks on the strip, the ALL row.
+
 ## Where the ferry and the code differ
 
 1. No punch, lane chips, lane loads, EDIT, part look or lane ticks (above). 4.3 has nothing to hide, and 4.6 to 4.9 and tests 6 to 8 wait for them.
