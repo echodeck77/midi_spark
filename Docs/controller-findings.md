@@ -166,7 +166,7 @@ smaller than the page draws them. Flagged, of the project's sizes: **300 × 700*
 2. A side that had filled itself while a session was opening could be left with an ID that nobody would ever have.
 3. A window that closed let go of what a finger held in ANOTHER window on the same instance, and two windows overwrote each other's holds. Each view counts by itself now (`FourfoldHolds`), and the Controller's sides let go as their window leaves, whether or not SwiftUI updates them.
 4. Looking at a grid switched KEEP PLAYING on in an instance whose own window had never been open (§3.7). Only its own window does that.
-5. A page put away on OUT, RATCH, CC or ANSWER was drawn again, unseen, by a grid of it on the Controller.
+5. A page put away on OUT, RATCH, CC or ANSWER had parts of it drawn again, unseen, by a grid of it on the Controller. (Followed in the code. In the test app it costs too little to measure.)
 6. A finger on a ribbon, or on a cell to hear it alone, held REVERT off here and not on the page. Now neither does.
 7. In random or lock mode the grids of the side took touches though the page's own didn't; and nothing says any more to VoiceOver that a dimmed side can be used.
 8. Smaller: a name was read while its host could be changing it; MELODIC could stand over a DRUM session after a quick stop and start; two long names lost the numbers that told them apart (now they lose their middle); a capture could land in the instance that had come to the side during the press;
