@@ -4311,16 +4311,19 @@ func euclideousEffectiveHitPattern(lane: Int, lines: [EuclidLine], defaultRateBe
 /// (`euclideousWalkLaneConfig`'s own layout); a lane borrowing its RHYTHM its source's finished pattern over the source's boxes; any other lane its own pattern (EUCLID FROM: its root's shape, `euclideousEffectiveLine`).
 func euclideousLaneStripBoxes(lane idx: Int, lines: [EuclidLine]) -> [Bool] {
     guard idx >= 0, idx < lines.count else { return [] }
-    let line = euclideousEuclidRoot(lines, idx).root != idx ? euclideousEffectiveLine(lines, idx) : lines[idx]
-    let follow = euclideousEffectiveHitPattern(lane: idx, lines: lines).flatMap { $0.followsPartner ? $0 : nil }
+    let inherits = euclideousEuclidRoot(lines, idx).root != idx
+    let line = inherits ? euclideousEffectiveLine(lines, idx) : lines[idx]
+    let own = euclideousEffectiveHitPattern(lane: idx, lines: lines)
+    let follow = own.flatMap { $0.followsPartner ? $0 : nil }
     let steps = follow?.n ?? max(2, min(16, line.steps))
     let dir = euclideousLaneDisplayDirection(lane: idx, lines: lines)
-    var src = lines
-    src[idx] = line                                                               // as the page's walk config reads a following lane: its inherited shape in its own place
+    // the walk config reads a following lane with its inherited shape in its own place (`riffWalkConfig`); any other lane as it stands
+    var walked = own
+    if inherits { var src = lines; src[idx] = line; walked = euclideousEffectiveHitPattern(lane: idx, lines: src) }
     var timed: [Bool]? = nil
-    if let e = euclideousEffectiveHitPattern(lane: idx, lines: src), e.hasTiming {
+    if let e = walked, e.hasTiming {
         var cells = [Bool](repeating: false, count: 32), delay = [Double](repeating: 0, count: 32)
-        let count = euclideousHitLayoutInto(cells: e.buf, micro: e.micro, fraction: e.fraction, n: e.lap, dir: e.followsPartner ? .fwd : src[idx].directionResolved, outCells: &cells, outDelay: &delay)
+        let count = euclideousHitLayoutInto(cells: e.buf, micro: e.micro, fraction: e.fraction, n: e.lap, dir: e.followsPartner ? .fwd : line.directionResolved, outCells: &cells, outDelay: &delay)
         timed = Array(cells[0..<count])
     }
     var boxes = [Bool](repeating: false, count: steps)

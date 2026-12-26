@@ -504,6 +504,14 @@ final class FourfoldScenesTests: XCTestCase {
         lines = d.euclideousLinesResolved; lines[3].enabled = false; d.euclideousLines = lines
         XCTAssertEqual(FourfoldSceneTabState(document: d).slots[6].rows[3].first, .outline, "a lane switched off stays off when the scene lands: its lamp says so")
         XCTAssertEqual(FourfoldSceneTabState(document: d).slots[6].rows[3].boxes, slot.rows[3].boxes)
+        // the audio unit keeps each slot's rows while its scene stands: the same pictures, and new ones when a lane's switch or the scene changes
+        var memo = FourfoldSceneRowsMemo()
+        let kept = FourfoldSceneTabState(document: d, memo: &memo)
+        XCTAssertEqual(kept, FourfoldSceneTabState(document: d)); XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo), kept)
+        lines = d.euclideousLinesResolved; lines[3].enabled = nil; lines[0].pulses = 9; d.euclideousLines = lines
+        XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo).slots[6].rows[3].first, on, "the lane's switch is on again"); XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo), FourfoldSceneTabState(document: d))
+        fourfoldCaptureScene(6, in: &d)
+        XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo).slots[6].rows[0].boxes.filter { $0 }.count, 9, "captured again: its picture is the new scene's"); XCTAssertEqual(FourfoldSceneTabState(document: d, memo: &memo), FourfoldSceneTabState(document: d))
     }
     /// The boxes a row draws are the lane strip's: the three reads the page's strip plan makes, each against the function it calls.
     func testASceneRowsBoxesAreTheLaneStrips() {

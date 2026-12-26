@@ -549,7 +549,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     /// …and where each chord grid counts from (read after `uiSceneStartBeat`, which drops a dead one).
     func uiSceneChords() -> FourfoldChordOrigins { sceneStart.chords }
-    func uiSceneTab() -> FourfoldSceneTabState { FourfoldSceneTabState(document: document) }
+    func uiSceneTab() -> FourfoldSceneTabState { FourfoldSceneTabState(document: document, memo: &sceneRowsMemo) }
+    /// SCENE PICTURES (2026-12-26): each slot's rows, kept while its scene stands (main thread, with `uiSceneTab`).
+    private var sceneRowsMemo = FourfoldSceneRowsMemo()
     func uiSceneDocument() -> PluginState { document }
     func uiSceneEdited() -> Bool { fourfoldSceneEdited(document: document) }
     func uiScene(_ i: Int) -> FourfoldSceneFields? { document.fourfoldScenesResolved[i] }

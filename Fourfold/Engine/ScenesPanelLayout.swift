@@ -40,6 +40,18 @@ struct FourfoldSceneLaneLook: Equatable {
         return (0..<4).map { FourfoldSceneLaneLook(lane: $0, lines: lines) }
     }
 }
+/// The rows of each slot, kept for as long as its scene's lanes (and the live lanes' retired switches) stay as they are: a scene's picture is worked out when the scene changes, not at every edit of the page. One per audio
+/// unit, read on the main thread like every `ui…` call.
+struct FourfoldSceneRowsMemo {
+    private var kept = [(scene: [EuclidLine], enabled: [Bool?], rows: [FourfoldSceneLaneLook])?](repeating: nil, count: fourfoldSceneCount)
+    mutating func rows(slot i: Int, scene: [EuclidLine], live: [EuclidLine]) -> [FourfoldSceneLaneLook] {
+        let enabled = live.map(\.enabled)
+        if kept.indices.contains(i), let k = kept[i], k.enabled == enabled, k.scene == scene { return k.rows }
+        let rows = FourfoldSceneLaneLook.rows(scene: scene, live: live)
+        if kept.indices.contains(i) { kept[i] = (scene, enabled, rows) }
+        return rows
+    }
+}
 extension EuclideousMasterPip {
     /// Filled at all: the part will play.
     var lit: Bool { if case .filled = self { return true }; return false }
@@ -181,12 +193,14 @@ struct FourfoldSceneTabState: Equatable {
     var seqOn = false                 // SEQ ferry 1 §5.2
 }
 extension FourfoldSceneTabState {
-    init(document d: PluginState) {
+    init(document d: PluginState) { var none = FourfoldSceneRowsMemo(); self.init(document: d, memo: &none) }
+    /// `memo`: the audio unit's own, so that the pictures are not worked out again while their scenes stand.
+    init(document d: PluginState, memo: inout FourfoldSceneRowsMemo) {
         let bank = d.fourfoldScenesResolved
         let live = d.euclideousLinesResolved
         slots = (0..<fourfoldSceneCount).map { i in
             guard let s = bank[i] else { return FourfoldSceneSlotLook() }
-            return FourfoldSceneSlotLook(filled: true, rows: FourfoldSceneLaneLook.rows(scene: s.lines, live: live),
+            return FourfoldSceneSlotLook(filled: true, rows: memo.rows(slot: i, scene: s.lines, live: live),
                                          lanes: (0..<4).map { $0 < s.lines.count ? FourfoldSceneThumbLane(line: s.lines[$0]) : FourfoldSceneThumbLane() })
         }
         active = d.fourfoldActiveSceneResolved; edited = fourfoldSceneEdited(document: d); seqOn = d.fourfoldSeqOnResolved

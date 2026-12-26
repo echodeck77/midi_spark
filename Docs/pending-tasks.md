@@ -6,6 +6,16 @@ AND add its commit line to CLAUDE.md status. Terse by design — detail lives in
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
 
+## ★ SCENE PICTURES (2026-12-26; on main, in no build; log of the same day)
+Paul: the slots' pictures "to show something that looks more like the actual lanes, with the Euclid patterns, and a clear indicator of whether stack and/or riff (and drum equivalents) are selected/playing".
+- [x] A slot's picture is its scene's four lanes: each lane's steps, a PLAY triangle at the left end for RIFF (DRUM) and at the right end for STACK (KIT). The guide's picture and words follow.
+- [ ] DECIDE (Paul): the lamp is a PLAY triangle, filled or hollow. In a mock-up the header's square pips read as two more steps. Say if another mark is wanted.
+- [ ] DECIDE (Paul): a triangle is filled only when the part will really play, as the header's pips are: a lane with no hits has hollow ones whatever its PLAY buttons say, a stack with no note selected and a kit that is off have none.
+- [ ] DECIDE (Paul): a lane neither of whose parts plays has its hits at 42 %, as its strip has. Wanted, or should the pattern stay at full strength?
+- [ ] The SEQ views (in no build) still draw the old 2 x 2 of densities. To be changed when SEQ comes back, if it does.
+- [ ] VoiceOver says of a slot "stored" or "playing", and nothing of its lanes (as before the change).
+- [ ] Not looked at: light mode. Device checks: the lines under SCENE PICTURES in the device-debt list.
+
 ## ★ FOURFOLD CONTROLLER (2026-12-24; **on main since 2026-12-25, on Paul's word; not shipped**; ferry `Docs/ferry-controller.md`; findings `Docs/controller-findings.md`; logs of both days)
 - [x] Steps 1 to 6 of the ferry: the second plug-in and the list of instances (Paul's check in AUM passed, 25 December); the selectors; the scene grids (DECIDED, Paul: SCENES as it is, no punch or lane chips yet, without capture and undo); TIME; VoiceOver.
 - [x] (Paul, 2026-12-25) Tabs on each side: SCENES · RIFF · STACK, in a DRUM session SCENES · KIT. The grids are the instance's own page.
