@@ -4306,6 +4306,31 @@ func euclideousEffectiveHitPattern(lane: Int, lines: [EuclidLine], defaultRateBe
     let n = euclideousBuildHitPatternInto(L, cells: &cells, micro: &micro)
     return EuclideousEffectiveHitPattern(buf: cells, n: n, followsPartner: false, rateBeats: L.rate?.beats ?? defaultRateBeats, micro: micro, fraction: L.offsetFractionResolved, lap: n)
 }
+/// SCENE PICTURES (Paul 2026-12-26): the boxes of lane `lane`'s strip that hold a hit, as the lane card draws them with nothing playing — for a picture of lanes that are not on the page (a stored scene's).
+/// The three reads the page's `laneStripPlan` makes, on the same functions and in the same order: a lane with a fractional OFFSET or a fine TILT in the engine's TICK-space layout, each hit in the box its start falls in
+/// (`euclideousWalkLaneConfig`'s own layout); a lane borrowing its RHYTHM its source's finished pattern over the source's boxes; any other lane its own pattern (EUCLID FROM: its root's shape, `euclideousEffectiveLine`).
+func euclideousLaneStripBoxes(lane idx: Int, lines: [EuclidLine]) -> [Bool] {
+    guard idx >= 0, idx < lines.count else { return [] }
+    let line = euclideousEuclidRoot(lines, idx).root != idx ? euclideousEffectiveLine(lines, idx) : lines[idx]
+    let follow = euclideousEffectiveHitPattern(lane: idx, lines: lines).flatMap { $0.followsPartner ? $0 : nil }
+    let steps = follow?.n ?? max(2, min(16, line.steps))
+    let dir = euclideousLaneDisplayDirection(lane: idx, lines: lines)
+    var src = lines
+    src[idx] = line                                                               // as the page's walk config reads a following lane: its inherited shape in its own place
+    let hits: [EuclidHitStep]
+    if let e = euclideousEffectiveHitPattern(lane: idx, lines: src), e.hasTiming {
+        var cells = [Bool](repeating: false, count: 32), delay = [Double](repeating: 0, count: 32)
+        let count = euclideousHitLayoutInto(cells: e.buf, micro: e.micro, fraction: e.fraction, n: e.lap, dir: e.followsPartner ? .fwd : src[idx].directionResolved, outCells: &cells, outDelay: &delay)
+        hits = euclideousLapHitSteps(layoutCells: Array(cells[0..<count]), n: steps, dir: dir)
+    } else if let follow {
+        hits = euclideousLapHitSteps(buf: Array(follow.buf.prefix(follow.n)), dir: dir)
+    } else {
+        hits = euclideousLapHitSteps(pulses: line.pulses, steps: steps, rotate: line.rotate, tilt: line.tiltResolved, patternMiss: line.patternMissResolved, customHits: line.customHitsResolved(steps), dir: dir)
+    }
+    var boxes = [Bool](repeating: false, count: steps)
+    for h in hits where h.bufIdx >= 0 && h.bufIdx < steps { boxes[h.bufIdx] = true }
+    return boxes
+}
 
 func euclideousWalkLaneConfig(lane: Int, lines: [EuclidLine], cyc: Double, resetSpanBars: Int,
                               lanesSeqRate: EuclideousSeqRate, lanesSeqLen: Int, lanesSeqOn: Bool = false, lanesSeqCells: [Bool]? = nil,
@@ -11927,6 +11952,21 @@ func euclideousStackMasterPips(master: Bool, parts: [Bool], hasRanks: [Bool]) ->
     euclideousMasterPips(master: master, parts: parts).enumerated().map { i, p in
         (i < hasRanks.count && !hasRanks[i]) ? .empty : p
     }
+}
+/// The ONE read of "is this lane's part switched on" for a display that shows the lane's own PLAY state (the masters' pips, a scene's picture). RIFF: its PLAY. STACK: the notes layer (`euclideousNotesLayerIsOn`: its PLAY and a
+/// note selected). A drum lane: DRUM is its PLAY; KIT is its second drum on AND its PLAY (raw flags, no lit-note selection).
+func euclideousLanePartIsOn(_ l: EuclidLine, second: Bool) -> Bool {
+    if l.laneModeResolved == .drum { return second ? (l.swapOnResolved && l.notesOnResolved) : l.riffOnResolved }
+    return second ? euclideousNotesLayerIsOn(l) : l.riffOnResolved
+}
+/// …and "has its second part anything to play": a lit-note selection, or a drum lane's second drum on. Without it the part shows nothing at all (`EuclideousMasterPip.empty`), so that it never reads as enabled.
+func euclideousLaneSecondPartHasSomething(_ l: EuclidLine) -> Bool { l.laneModeResolved == .drum ? l.swapOnResolved : euclideousNotesHaveSelection(l) }
+/// One lane's two pips with no master in the way (a scene holds none): `[RIFF or DRUM, STACK or KIT]`. A pip is filled only when the lane will ACTUALLY play that part: the part is on and the lane produces output
+/// (`euclideousLaneRunsInEngine`), exactly as the header's masters light theirs.
+func euclideousLanePartPips(_ l: EuclidLine) -> [EuclideousMasterPip] {
+    let runs = euclideousLaneRunsInEngine(l)
+    return [euclideousMasterPips(master: true, parts: [euclideousLanePartIsOn(l, second: false) && runs])[0],
+            euclideousStackMasterPips(master: true, parts: [euclideousLanePartIsOn(l, second: true) && runs], hasRanks: [euclideousLaneSecondPartHasSomething(l)])[0]]
 }
 /// RE-ENABLE ON ENABLE (Paul 2026-11-20): turn lane `lane`'s part ON and every OTHER lane's same part OFF, so re-enabling a
 /// stopped PLAY RIFF / PLAY STACK master from a single lane's switch leaves ONLY that lane playing. For NOTES (the stack), it

@@ -3057,16 +3057,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // a lane of the other type shows no pip (a drum lane is empty under RIFF/STACK, a melodic lane empty under DRUM/SWAP).
         let parts = (0..<4).map { i -> Bool in
             guard i < lines.count, (lines[i].laneModeResolved == .drum) == drum else { return false }
-            // A DRUM lane's "stack" is its SECOND drum (swapOn && notesOn — raw flags, no lit-note selection); a melodic lane's stack is its lit-note layer.
-            let partOn = drum ? (isNotes ? (lines[i].swapOnResolved && lines[i].notesOnResolved) : lines[i].riffOnResolved)
-                              : (isNotes ? euclideousNotesLayerIsOn(lines[i]) : lines[i].riffOnResolved)
-            return partOn && euclideousLaneRunsInEngine(lines[i])
+            // A DRUM lane's "stack" is its SECOND drum (swapOn && notesOn — raw flags, no lit-note selection); a melodic lane's stack is its lit-note layer. (`euclideousLanePartIsOn`: the one read, a scene's picture makes it too.)
+            return euclideousLanePartIsOn(lines[i], second: isNotes) && euclideousLaneRunsInEngine(lines[i])
         }
         // PLAY STACK (Paul 2026-11-20): a lane with NO ranks selected shows an EMPTY pip (not the off-outline) — nothing for its stack to play, so it must not read as enabled.
         let pips: [EuclideousMasterPip]
         if isNotes {
             // the second-part pip is EMPTY unless the lane (of this master's type) has something to play — a lit-note selection, or SWAP on for a drum lane.
-            let hasRanks = (0..<4).map { i in i < lines.count && (lines[i].laneModeResolved == .drum) == drum && (drum ? lines[i].swapOnResolved : euclideousNotesHaveSelection(lines[i])) }
+            let hasRanks = (0..<4).map { i in i < lines.count && (lines[i].laneModeResolved == .drum) == drum && euclideousLaneSecondPartHasSomething(lines[i]) }
             pips = euclideousStackMasterPips(master: on, parts: parts, hasRanks: hasRanks)
         } else {
             pips = euclideousMasterPips(master: on, parts: parts)

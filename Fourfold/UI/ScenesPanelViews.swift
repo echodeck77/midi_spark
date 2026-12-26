@@ -234,20 +234,33 @@ struct FourfoldSceneSlotView: View {
         .modifier(FourfoldScenePlayAction(filled: look.filled, play: onTap))
         .accessibilityIdentifier("scenes.slot.\(index + 1)")
     }
+    /// SCENE PICTURES (Paul 2026-12-26): the scene's four lanes, each its steps with a PLAY triangle at either end. The painter only draws what `fourfoldScenePictureMarks` returns.
     private func thumbnail(_ look: FourfoldSceneSlotLook) -> some View {
-        let t = FourfoldScenesLayout.thumb(in: size)
+        let t = FourfoldScenesLayout.picture(in: size)
+        typealias P = FourfoldScenePictureMetrics
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x111318)).frame(width: t.width, height: t.height).offset(x: t.minX, y: t.minY)
-            Canvas { ctx, _ in                                                                     // SEQ ferry 1 §1: the painter only fills what `fourfoldSceneThumbMarks` returns
-                let m = FourfoldSceneThumbMetrics.large
-                for k in fourfoldSceneThumbMarks(look.lanes, in: FourfoldScenesLayout.thumbBox(t), metrics: m) {
-                    let ink = k.kind == .track ? Color(hex: FourfoldScenesLayout.thumbTrack) : laneColours[k.lane % max(1, laneColours.count)]
-                    ctx.fill(k.kind == .dot ? Path(ellipseIn: k.rect) : Path(roundedRect: k.rect, cornerRadius: min(m.radius, k.rect.width / 2)), with: .color(ink))
+            Canvas { ctx, _ in
+                for k in fourfoldScenePictureMarks(look.rows, in: FourfoldScenesLayout.pictureBox(t)) {
+                    let lane = laneColours[k.lane % max(1, laneColours.count)]
+                    switch k.kind {
+                    case .rest: ctx.fill(Path(roundedRect: k.rect, cornerRadius: P.radius(k.rect.width)), with: .color(Color(hex: FourfoldScenesLayout.pictureRest)))
+                    case .hit: ctx.fill(Path(roundedRect: k.rect, cornerRadius: P.radius(k.rect.width)), with: .color(lane.opacity(k.dim ? EuclideousLaneDimStyle.opacity : 1)))
+                    case .lamp(let on):
+                        if on { ctx.fill(Self.playTriangle(k.rect), with: .color(lane)) }
+                        else { ctx.stroke(Self.playTriangle(k.rect.insetBy(dx: P.lampStroke / 2, dy: P.lampStroke / 2)), with: .color(lane.opacity(P.unlitOpacity)), style: StrokeStyle(lineWidth: P.lampStroke, lineJoin: .round)) }
+                    }
                 }
             }
             .frame(width: size.width, height: size.height)
         }
         .allowsHitTesting(false)
+    }
+    /// A PLAY triangle in `r`, pointing right.
+    private static func playTriangle(_ r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.midY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY)); p.closeSubpath()
+        return p
     }
 }
 private struct FourfoldSceneCaptureAction: ViewModifier {

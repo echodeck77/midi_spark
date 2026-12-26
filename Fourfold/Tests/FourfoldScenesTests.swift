@@ -400,6 +400,150 @@ final class FourfoldScenesTests: XCTestCase {
         XCTAssertEqual(FourfoldSceneTabState(document: d).slots[2], before)
         XCTAssertEqual(FourfoldScenesLayout.thumbH, 8 + 17)
     }
+
+    // MARK: SCENE PICTURES (Paul 2026-12-26): a slot shows its scene's four lanes — each lane's steps, and a PLAY lamp for each of its parts
+
+    private static func lampKind(_ k: FourfoldScenePictureMark) -> Bool { if case .lamp = k.kind { return true }; return false }
+    /// The picture's marks: lanes 1 to 4 top to bottom, a box for every step, RIFF's lamp at the left end and STACK's at the right, at the sizes the slot gives.
+    func testAScenePictureIsFourLaneRows() {
+        typealias K = FourfoldScenePictureMark.Kind
+        typealias P = FourfoldScenePictureMetrics
+        typealias L = FourfoldScenesLayout
+        // the reference slot: the block stands under the number, 6 from the sides and the foot, and its rows are 5 tall
+        let slot = CGSize(width: 85.4, height: 54.5), block = L.picture(in: slot), box = L.pictureBox(block), m = P(box: box.size)
+        XCTAssertEqual(block.minX, 6); XCTAssertEqual(block.maxX, slot.width - 6, accuracy: 1e-9); XCTAssertEqual(block.minY, L.slotInset + L.numberSize, accuracy: 1e-9); XCTAssertEqual(block.maxY, slot.height - 6, accuracy: 1e-9)
+        XCTAssertEqual(m.rowH, 5, accuracy: 1e-9); XCTAssertEqual(m.rowGap, 1.5); XCTAssertEqual(m.lamp, 5, accuracy: 1e-9); XCTAssertEqual(m.inset, 0, accuracy: 1e-9)
+        let on = EuclideousMasterPip.filled(opacity: 1)
+        let rows = [FourfoldSceneLaneLook(boxes: [true, false, false, true, false, false, true, false], first: on, second: .outline),
+                    FourfoldSceneLaneLook(boxes: (0..<16).map { $0 % 4 == 0 }, first: .outline, second: on),
+                    FourfoldSceneLaneLook(boxes: [true, false, true, false, false], first: .outline, second: .empty),
+                    FourfoldSceneLaneLook(boxes: [false, false, false], first: on, second: on)]
+        let marks = fourfoldScenePictureMarks(rows, in: box), side = m.lamp + P.lampGap
+        XCTAssertEqual(Set(marks.map(\.lane)), [0, 1, 2, 3])
+        for l in 0..<4 {
+            let mine = marks.filter { $0.lane == l }, cells = mine.filter { !Self.lampKind($0) }, lamps = mine.filter(Self.lampKind), what = "lane \(l + 1)"
+            let y = box.minY + CGFloat(l) * (m.rowH + m.rowGap)
+            XCTAssertEqual(cells.map { $0.kind == .hit }, rows[l].boxes, "\(what): a box for every step, a hit where the strip has one")
+            XCTAssertTrue(cells.allSatisfy { abs($0.rect.minY - y) < 1e-9 && abs($0.rect.height - m.rowH) < 1e-9 }, "\(what): lanes 1 to 4 top to bottom")
+            // the steps share the width between the lamps whatever their number, so every row ends on the same line
+            let s = P.step(width: box.width - 2 * side, count: rows[l].boxes.count)
+            XCTAssertEqual(cells.first!.rect.minX, box.minX + side + s.gap / 2, accuracy: 1e-9, what); XCTAssertEqual(cells.last!.rect.maxX, box.maxX - side - s.gap / 2, accuracy: 1e-9, what)
+            XCTAssertTrue(zip(cells, cells.dropFirst()).allSatisfy { abs($1.rect.minX - $0.rect.maxX - s.gap) < 1e-9 }, "\(what): one gap between two steps")
+            XCTAssertGreaterThanOrEqual(cells[0].rect.width, 2.5, "\(what): a step can be seen (sixteen steps at the reference)"); XCTAssertGreaterThanOrEqual(s.gap, 0.5, what)
+            // the lamps: in their own squares at the row's two ends, clear of the steps; a part with nothing to play has none
+            XCTAssertEqual(lamps.filter { !$0.second }.map(\.kind), rows[l].first == .empty ? [] : [K.lamp(on: rows[l].first.lit)], what)
+            XCTAssertEqual(lamps.filter { $0.second }.map(\.kind), rows[l].second == .empty ? [] : [K.lamp(on: rows[l].second.lit)], what)
+            for k in lamps {
+                XCTAssertEqual(k.rect.minX, k.second ? box.maxX - m.lamp : box.minX, accuracy: 1e-9, what); XCTAssertEqual(k.rect.size.width, m.lamp, accuracy: 1e-9); XCTAssertEqual(k.rect.size.height, m.lamp, accuracy: 1e-9)
+                XCTAssertEqual(k.rect.midY, y + m.rowH / 2, accuracy: 1e-9, what)
+                XCTAssertTrue(cells.allSatisfy { k.second ? $0.rect.maxX <= k.rect.minX - P.lampGap + 1e-9 : $0.rect.minX >= k.rect.maxX + P.lampGap - 1e-9 }, "\(what): \(P.lampGap) between a lamp and the steps")
+            }
+            XCTAssertTrue(mine.allSatisfy { box.insetBy(dx: -1e-6, dy: -1e-6).contains($0.rect) }, "\(what): inside the block's padding")
+            // a lane neither of whose parts will play: its hits are dim
+            XCTAssertEqual(rows[l].silent, l == 2, what); XCTAssertTrue(cells.allSatisfy { $0.dim == ($0.kind == .hit && l == 2) }, what)
+        }
+        XCTAssertEqual(fourfoldScenePictureMarks(rows, in: CGRect(x: 0, y: 0, width: 2 * side, height: box.height)), [], "no room for a step: nothing is drawn")
+        // the block grows with its slot, from rows 3 tall to rows 10 tall, and keeps its foot; under 45 the smallest one stands over the number and is flagged
+        for (h, rowH, gap, over) in [(44.0, 3.0, 1.0, true), (45.0, 3.0, 1.0, false), (54.5, 5.0, 1.5, false), (68.0, 8.0, 2.0, false), (75.3, 9.825, 2.0, false), (120.0, 10.0, 2.0, false)] {
+            let b = L.picture(in: CGSize(width: 85.4, height: h)), pm = P(box: L.pictureBox(b).size), what = "a slot \(h) tall"
+            XCTAssertEqual(b.maxY, h - 6, accuracy: 1e-9, what); XCTAssertEqual(pm.rowH, rowH, accuracy: 1e-9, what); XCTAssertEqual(pm.rowGap, gap, what); XCTAssertEqual(pm.lamp, min(rowH, P.maxLamp), accuracy: 1e-9, what)
+            XCTAssertEqual(b.minY < L.slotInset + L.numberSize - 1e-9, over, what); XCTAssertEqual(b.height, P.blockHeight(rowH: rowH, pad: L.picturePad), accuracy: 1e-9, what)
+            XCTAssertEqual(pm.inset, 0, accuracy: 1e-9, what)
+        }
+        XCTAssertEqual(L.pictureMinH, 21); XCTAssertEqual(L.pictureMaxH, 52)
+        // at every full size the picture clears its slot's number, and its rows are at least the reference's
+        for size in [EuclideousScaleToFit.landscapeRef, EuclideousScaleToFit.portraitRef, CGSize(width: 1210, height: 834), CGSize(width: 1366, height: 1024), CGSize(width: 1376, height: 1032), CGSize(width: 834, height: 1210),
+                     CGSize(width: 1024, height: 1366), CGSize(width: 1032, height: 1376)] {
+            let page = euclideousPageLayout(size: euclideousScaleToFit(size).renderSize), body = euclideousSeqTabBodySize(panelWidth: page.seq.width, panelHeight: page.seq.height), s = L(body: body).slots[0].size
+            let b = L.picture(in: s), pm = P(box: L.pictureBox(b).size)
+            XCTAssertGreaterThanOrEqual(b.minY, L.slotInset + L.numberSize - 1e-9, "\(size)"); XCTAssertGreaterThanOrEqual(pm.rowH, 5 - 0.05, "\(size): rows \(pm.rowH)")
+            XCTAssertGreaterThanOrEqual(P.step(width: L.pictureBox(b).width - 2 * (pm.lamp + P.lampGap), count: 16).pitch, 3, "\(size): sixteen steps")
+        }
+        // the rest cell is the lane strip's own
+        let rest = LaneStripBandMetrics.stepFill
+        XCTAssertEqual(L.pictureRest, UInt32(rest.r) << 16 | UInt32(rest.g) << 8 | UInt32(rest.b))
+    }
+    /// What a row reads from a lane: the masters' own answer to "will this part play", and nothing of the header's masters.
+    func testASceneRowsLampsAreTheMastersPips() {
+        let on = EuclideousMasterPip.filled(opacity: 1)
+        func look(_ edit: (inout EuclidLine) -> Void) -> FourfoldSceneLaneLook {
+            var l = EuclidLine(); l.steps = 8; l.pulses = 3; edit(&l)
+            let got = FourfoldSceneLaneLook(lane: 1, lines: [EuclidLine(), l, EuclidLine(), EuclidLine()])
+            XCTAssertEqual([got.first, got.second], euclideousLanePartPips(l)); XCTAssertEqual(got.drum, l.laneModeResolved == .drum)
+            return got
+        }
+        // MELODIC: RIFF is its PLAY; STACK is its PLAY and a note selected, and without a note it has no lamp at all
+        var a = look { $0.riffOn = true; $0.notesOn = true; $0.notesLitOrder = [0, 2] }
+        XCTAssertEqual([a.first, a.second], [on, on]); XCTAssertFalse(a.silent); XCTAssertFalse(a.drum)
+        XCTAssertEqual(a.boxes, euclideousNoteViewPattern(pulses: 3, steps: 8, rotate: 0, tilt: 0))
+        a = look { $0.riffOn = false; $0.notesOn = false; $0.notesLitOrder = [0, 2] }; XCTAssertEqual([a.first, a.second], [.outline, .outline]); XCTAssertTrue(a.silent)
+        a = look { $0.riffOn = true; $0.notesOn = true }; XCTAssertEqual([a.first, a.second], [on, .empty], "PLAY STACK with no note selected: nothing for it to play")
+        a = look { $0.riffOn = false; $0.notesOn = true; $0.notesLitOrder = [3] }; XCTAssertEqual([a.first, a.second], [.outline, on]); XCTAssertFalse(a.silent)
+        // DRUM: DRUM is its PLAY; KIT is the second drum on and its PLAY, and with the second drum off it has no lamp
+        a = look { $0.laneMode = .drum; $0.riffOn = true; $0.swapOn = true; $0.notesOn = true }; XCTAssertEqual([a.first, a.second], [on, on]); XCTAssertTrue(a.drum)
+        a = look { $0.laneMode = .drum; $0.riffOn = true; $0.swapOn = true; $0.notesOn = false }; XCTAssertEqual([a.first, a.second], [on, .outline])
+        a = look { $0.laneMode = .drum; $0.riffOn = false; $0.swapOn = false; $0.notesOn = true }; XCTAssertEqual([a.first, a.second], [.outline, .empty]); XCTAssertTrue(a.silent)
+        // a lane with no hits plays nothing, whatever its PLAY buttons say (as the header's masters show it)
+        a = look { $0.pulses = 0; $0.riffOn = true; $0.notesOn = true; $0.notesLitOrder = [0] }; XCTAssertEqual([a.first, a.second], [.outline, .outline]); XCTAssertEqual(a.boxes, [Bool](repeating: false, count: 8))
+        // the read the header makes, part by part
+        for drum in [false, true] { for first in [false, true] { for second in [false, true] { for has in [false, true] {
+            var l = EuclidLine(); l.laneMode = drum ? .drum : .melodic; l.riffOn = first; l.notesOn = second
+            if drum { l.swapOn = has } else if has { l.notesLitOrder = [1] }
+            XCTAssertEqual(euclideousLanePartIsOn(l, second: false), first); XCTAssertEqual(euclideousLanePartIsOn(l, second: true), second && has, "\(drum) \(second) \(has)"); XCTAssertEqual(euclideousLaneSecondPartHasSomething(l), has)
+        } } } }
+        // a stored scene: the retired lane switch is the live lane's, the header's masters are nobody's
+        var d = Self.busy()
+        var lines = d.euclideousLinesResolved; lines[0].notesOn = true; lines[0].notesLitOrder = [0, 4]; lines[2].laneMode = .drum; lines[2].swapOn = true; lines[2].notesOn = true; d.euclideousLines = lines
+        fourfoldCaptureScene(6, in: &d)
+        let slot = FourfoldSceneTabState(document: d).slots[6]
+        XCTAssertTrue(slot.filled); XCTAssertEqual(slot.rows.count, 4)
+        XCTAssertEqual(slot.rows.map { $0.boxes.count }, [11, 12, 13, 14]); XCTAssertEqual(slot.rows.map { $0.boxes.filter { $0 }.count }, [4, 5, 6, 7])
+        XCTAssertEqual(slot.rows.map(\.first), [on, .outline, on, on]); XCTAssertEqual(slot.rows.map(\.second), [on, .empty, on, .empty]); XCTAssertEqual(slot.rows.map(\.drum), [false, false, true, false])
+        d.riffMaster = false; d.stackMaster = false; d.drumMaster = false; d.swapMaster = false
+        XCTAssertEqual(FourfoldSceneTabState(document: d).slots[6], slot, "the masters are not in a scene")
+        lines = d.euclideousLinesResolved; lines[3].enabled = false; d.euclideousLines = lines
+        XCTAssertEqual(FourfoldSceneTabState(document: d).slots[6].rows[3].first, .outline, "a lane switched off stays off when the scene lands: its lamp says so")
+        XCTAssertEqual(FourfoldSceneTabState(document: d).slots[6].rows[3].boxes, slot.rows[3].boxes)
+    }
+    /// The boxes a row draws are the lane strip's: the three reads the page's strip plan makes, each against the function it calls.
+    func testASceneRowsBoxesAreTheLaneStrips() {
+        func lines(_ edit: (inout [EuclidLine]) -> Void) -> [EuclidLine] {
+            var ls = (0..<4).map { i -> EuclidLine in var l = EuclidLine(); l.steps = 8 + 2 * i; l.pulses = 3 + i; l.rotate = i; return l }
+            edit(&ls); return ls
+        }
+        func own(_ l: EuclidLine) -> [Bool] {
+            let n = max(2, min(16, l.steps))
+            return euclideousNoteViewPattern(pulses: l.pulses, steps: n, rotate: l.rotate, tilt: l.tiltResolved, patternMiss: l.patternMissResolved, customHits: l.customHitsResolved(n))
+        }
+        // a lane's own pattern: HITS, STEPS, OFFSET, TILT, a hand-drawn one, FLIP — in every direction the boxes are the same ones
+        for steps in [2, 3, 5, 8, 11, 16, 40] { for pulses in [0, 1, 3, steps] { for rotate in [0, 1, 5] { for dir in EuclidDir.allCases {
+            let ls = lines { $0[1].steps = steps; $0[1].pulses = pulses; $0[1].rotate = rotate; $0[1].direction = dir }
+            XCTAssertEqual(euclideousLaneStripBoxes(lane: 1, lines: ls), own(ls[1]), "\(pulses) of \(steps), offset \(rotate), \(dir)")
+        } } } }
+        var ls = lines { $0[2].tilt = 0.6 }; XCTAssertEqual(euclideousLaneStripBoxes(lane: 2, lines: ls), own(ls[2])); XCTAssertNotEqual(own(ls[2]), euclideousNoteViewPattern(pulses: 5, steps: 12, rotate: 2, tilt: 0), "the fixture's TILT moves a hit")
+        ls = lines { $0[0].customHits = [true, true, false, false, false, true, false, false] }; XCTAssertEqual(euclideousLaneStripBoxes(lane: 0, lines: ls), [true, true, false, false, false, true, false, false])
+        ls = lines { $0[0].patternMiss = true }; XCTAssertEqual(euclideousLaneStripBoxes(lane: 0, lines: ls), own(ls[0])); XCTAssertEqual(euclideousLaneStripBoxes(lane: 0, lines: ls).filter { $0 }.count, 5)
+        // EUCLID FROM: a following lane shows its root's shape, turned by its own offset
+        ls = lines { $0[3].euclidFrom = 0; $0[3].euclidFromOffset = 2 }
+        XCTAssertEqual(euclideousLaneStripBoxes(lane: 3, lines: ls), euclideousNoteViewPattern(pulses: 3, steps: 8, rotate: 2, tilt: 0)); XCTAssertEqual(euclideousLaneStripBoxes(lane: 3, lines: ls), own(euclideousEffectiveLine(ls, 3)))
+        // a borrowed RHYTHM: the source's finished pattern over the source's boxes, as `euclideousEffectivePattern` gives it
+        for mode in [EuclideousAnswerRhythmMode.copy, .fill] {
+            ls = lines { $0[2].answerRhythmOn = true; $0[2].answerRhythmMode = mode; $0[2].listenSource = 1 }
+            let e = euclideousEffectivePattern(lane: 2, lines: ls)!
+            XCTAssertTrue(e.followsPartner, "\(mode)"); XCTAssertEqual(euclideousLaneStripBoxes(lane: 2, lines: ls), Array(e.buf.prefix(e.n)), "\(mode)"); XCTAssertEqual(e.n, 10)
+        }
+        // a fractional OFFSET or a fine TILT: each hit in the box its start falls in — the tick-space layout of the walk config the page's strip reads
+        for (name, edit) in [("a fractional OFFSET", { (l: inout EuclidLine) in l.offsetFraction = 0.5 }), ("a fine TILT", { (l: inout EuclidLine) in l.tiltFine = 0.37 }),
+                             ("both, backwards", { (l: inout EuclidLine) in l.offsetFraction = 0.75; l.tiltFine = -0.61; l.direction = .bkw }), ("both, PING-PONG", { (l: inout EuclidLine) in l.offsetFraction = 0.25; l.tiltFine = 0.8; l.direction = .pingpong })] {
+            ls = lines { edit(&$0[1]) }
+            let cfg = euclideousWalkLaneConfig(lane: 1, lines: ls, cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8)!
+            XCTAssertFalse(cfg.timing.isNone, name)
+            var want = [Bool](repeating: false, count: 10)
+            for h in euclideousLapHitSteps(layoutCells: cfg.buf, n: 10, dir: ls[1].directionResolved) { want[h.bufIdx] = true }
+            XCTAssertEqual(euclideousLaneStripBoxes(lane: 1, lines: ls), want, name); XCTAssertTrue(want.contains(true), name)
+        }
+        XCTAssertEqual(euclideousLaneStripBoxes(lane: 7, lines: lines { _ in }), []); XCTAssertEqual(euclideousLaneStripBoxes(lane: 0, lines: []), [])
+    }
     /// SEQ ferry 1 §4.1: the list of landings the page reads when it runs again — reverts in a row are one, loads are each a step, and it cannot grow without end.
     func testTheLandingLogCoalescesRevertsAndIsBounded() {
         var d = Self.busy(); fourfoldCaptureScene(0, in: &d); let a = d.fourfoldScenesResolved[0]!

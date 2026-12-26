@@ -8,8 +8,91 @@ import CoreGraphics
 
 struct FourfoldSceneSlotLook: Equatable {
     var filled = false
-    /// SEQ ferry 1 §1: what each lane's quarter of the thumbnail shows, lanes 1–4.
+    /// SCENE PICTURES (Paul 2026-12-26): the scene's four lanes as its picture draws them, lanes 1–4 top to bottom. It replaces SEQ ferry 1's 2 × 2 of densities on the slots.
+    var rows = [FourfoldSceneLaneLook](repeating: FourfoldSceneLaneLook(), count: 4)
+    /// SEQ ferry 1 §1: what each lane's quarter of the 2 × 2 shows. Read only by SEQ MODE's own scene grid, which no build mounts (`fourfoldSeqEnabled`).
     var lanes = [FourfoldSceneThumbLane](repeating: FourfoldSceneThumbLane(), count: 4)
+}
+
+// MARK: - SCENE PICTURES (Paul 2026-12-26): a slot shows its scene's lanes as the page's strips show them
+
+/// One lane of a scene's picture: the boxes of its strip that hold a hit (`euclideousLaneStripBoxes`) and its two PLAY lamps, RIFF then STACK (a drum lane: DRUM then KIT), in the header masters' three looks
+/// (`euclideousLanePartPips`): filled = the part will play, outline = it is off, empty = it has nothing to play.
+struct FourfoldSceneLaneLook: Equatable {
+    var boxes: [Bool] = []
+    var first = EuclideousMasterPip.empty, second = EuclideousMasterPip.empty
+    var drum = false
+    /// Neither part will play: the lane's hits draw dimmed (`EuclideousLaneDimStyle.opacity`), as the strip dims a lane with both parts off.
+    var silent: Bool { !first.lit && !second.lit }
+    init() {}
+    init(boxes: [Bool], first: EuclideousMasterPip, second: EuclideousMasterPip, drum: Bool = false) { self.boxes = boxes; self.first = first; self.second = second; self.drum = drum }
+    /// The ONE read of a lane among its four (a lane's pattern can be another's: EUCLID FROM, a borrowed RHYTHM).
+    init(lane: Int, lines: [EuclidLine]) {
+        guard lane >= 0, lane < lines.count else { return }
+        let pips = euclideousLanePartPips(lines[lane])
+        boxes = euclideousLaneStripBoxes(lane: lane, lines: lines); first = pips[0]; second = pips[1]; drum = lines[lane].laneModeResolved == .drum
+    }
+    /// A stored scene's four rows. `enabled` is the retired lane switch and stays the live lane's when a scene lands (`fourfoldSceneLineFieldsKeptLive`), so the live one is read. The header's PLAY masters are not in a scene and
+    /// are not read.
+    static func rows(scene: [EuclidLine], live: [EuclidLine]) -> [FourfoldSceneLaneLook] {
+        var lines = scene
+        for i in lines.indices where i < live.count { lines[i].enabled = live[i].enabled }
+        return (0..<4).map { FourfoldSceneLaneLook(lane: $0, lines: lines) }
+    }
+}
+extension EuclideousMasterPip {
+    /// Filled at all: the part will play.
+    var lit: Bool { if case .filled = self { return true }; return false }
+}
+/// The picture's sizes, from the space it is given (`box` = the block inside its padding): four rows, as tall as the box allows up to 10, and a lamp at either end of each.
+struct FourfoldScenePictureMetrics: Equatable {
+    static let maxRowH: CGFloat = 10, minRowH: CGFloat = 3, maxLamp: CGFloat = 6, lampGap: CGFloat = 3
+    /// An unlit lamp: a 1 pt outline at 45 %, the masters' own for a part that is off.
+    static let lampStroke: CGFloat = 1, unlitOpacity = 0.45
+    /// A step's corner radius, by its width.
+    static func radius(_ w: CGFloat) -> CGFloat { max(0, min(1.5, w / 3)) }
+    var rowH: CGFloat, rowGap: CGFloat, lamp: CGFloat
+    /// Where the first row starts below the box's top (rows at their tallest leave room: they are centred).
+    var inset: CGFloat
+    init(box: CGSize) {
+        rowGap = box.height >= 4 * 6 + 3 * 2 ? 2 : (box.height >= 4 * 4 + 3 * 1.5 ? 1.5 : 1)             // 2 apart where that leaves rows 6 tall, 1.5 where it leaves them 4 tall, else 1 (`gap`)
+        rowH = max(1, min(Self.maxRowH, (box.height - 3 * rowGap) / 4)); lamp = min(rowH, Self.maxLamp)
+        inset = max(0, (box.height - 4 * rowH - 3 * rowGap) / 2)
+    }
+    /// The block's height (padding included) that gives rows `rowH` tall.
+    static func blockHeight(rowH: CGFloat, pad: CGFloat) -> CGFloat { 2 * pad + 4 * rowH + 3 * gap(rowH) }
+    /// The gap between rows `rowH` tall.
+    static func gap(_ rowH: CGFloat) -> CGFloat { rowH < 4 ? 1 : (rowH < 6 ? 1.5 : 2) }
+    /// A step's width and the gap after it, for `n` steps across `width`.
+    static func step(width: CGFloat, count n: Int) -> (pitch: CGFloat, gap: CGFloat) { let p = width / CGFloat(max(1, n)); return (p, max(0.5, min(1.5, p * 0.18))) }
+}
+struct FourfoldScenePictureMark: Equatable {
+    /// `rest` and `hit` are a step's box. `lamp` is a PLAY triangle in its square, pointing right: filled when `on`, an outline when not.
+    enum Kind: Equatable { case rest, hit, lamp(on: Bool) }
+    var lane: Int, kind: Kind, rect: CGRect
+    /// A hit of a lane neither of whose parts will play.
+    var dim = false
+    /// A lamp: the right-hand one (STACK; a drum lane: KIT).
+    var second = false
+}
+/// Everything a scene's picture draws, in `box`'s space. Lanes 1–4 top to bottom, each a row as wide as the box: the RIFF lamp (a drum lane: DRUM) at the left end, the STACK lamp (KIT) at the right — where the lane strips have their
+/// PLAY buttons — and the lane's steps between them, sharing the width equally whatever their number, so that every row ends on the same line. A part with nothing to play has no lamp. The painter fills `rest` in the strip's rest
+/// colour and the others in the lane's colour (a dim hit at `EuclideousLaneDimStyle.opacity`, an unlit lamp stroked at 45 %, the masters' own outline).
+func fourfoldScenePictureMarks(_ rows: [FourfoldSceneLaneLook], in box: CGRect) -> [FourfoldScenePictureMark] {
+    let m = FourfoldScenePictureMetrics(box: box.size), side = m.lamp + FourfoldScenePictureMetrics.lampGap, cellsW = box.width - 2 * side
+    var out: [FourfoldScenePictureMark] = []
+    guard cellsW > 0 else { return out }
+    for l in 0..<min(4, rows.count) {
+        let row = rows[l], y = box.minY + m.inset + CGFloat(l) * (m.rowH + m.rowGap), lampY = y + (m.rowH - m.lamp) / 2
+        for (second, pip) in [(false, row.first), (true, row.second)] where pip != .empty {
+            out.append(FourfoldScenePictureMark(lane: l, kind: .lamp(on: pip.lit), rect: CGRect(x: second ? box.maxX - m.lamp : box.minX, y: lampY, width: m.lamp, height: m.lamp), second: second))
+        }
+        let n = row.boxes.count, s = FourfoldScenePictureMetrics.step(width: cellsW, count: n)
+        for i in 0..<n {
+            out.append(FourfoldScenePictureMark(lane: l, kind: row.boxes[i] ? .hit : .rest, rect: CGRect(x: box.minX + side + CGFloat(i) * s.pitch + s.gap / 2, y: y, width: s.pitch - s.gap, height: m.rowH), dim: row.boxes[i] && row.silent))
+        }
+    }
+    return out
 }
 
 // MARK: - SEQ ferry 1 §1: the thumbnail (one drawing function, two sizes)
@@ -100,9 +183,11 @@ struct FourfoldSceneTabState: Equatable {
 extension FourfoldSceneTabState {
     init(document d: PluginState) {
         let bank = d.fourfoldScenesResolved
+        let live = d.euclideousLinesResolved
         slots = (0..<fourfoldSceneCount).map { i in
             guard let s = bank[i] else { return FourfoldSceneSlotLook() }
-            return FourfoldSceneSlotLook(filled: true, lanes: (0..<4).map { $0 < s.lines.count ? FourfoldSceneThumbLane(line: s.lines[$0]) : FourfoldSceneThumbLane() })
+            return FourfoldSceneSlotLook(filled: true, rows: FourfoldSceneLaneLook.rows(scene: s.lines, live: live),
+                                         lanes: (0..<4).map { $0 < s.lines.count ? FourfoldSceneThumbLane(line: s.lines[$0]) : FourfoldSceneThumbLane() })
         }
         active = d.fourfoldActiveSceneResolved; edited = fourfoldSceneEdited(document: d); seqOn = d.fourfoldSeqOnResolved
         sw = d.fourfoldSceneSwitchResolved; playheads = d.fourfoldScenePlayheadsResolved; revert = d.fourfoldSceneRevertResolved
@@ -143,9 +228,20 @@ struct FourfoldScenesLayout: Equatable {
         let sw = max(1, (w - 3 * Self.gap) / 4), sh = max(1, (foot - top - 3 * Self.gap) / 4)
         slots = (0..<fourfoldSceneCount).map { CGRect(x: x0 + CGFloat($0 % 4) * (sw + Self.gap), y: top + CGFloat($0 / 4) * (sh + Self.gap), width: sw, height: sh) }
     }
-    /// In a slot's own space.
-    static func thumb(in slot: CGSize) -> CGRect { CGRect(x: slotInset, y: slot.height - slotInset - thumbH, width: max(1, slot.width - 2 * slotInset), height: thumbH) }
-    /// The 2 × 2 inside the block's padding.
+    /// SCENE PICTURES (Paul 2026-12-26): the block's padding; its rest cell, the lane strip's own (`LaneStripBandMetrics.stepFill`); and the heights it may have (rows 3 to 10 tall).
+    static let picturePad: CGFloat = 3
+    static let pictureRest: UInt32 = 0x27292E
+    static var pictureMinH: CGFloat { FourfoldScenePictureMetrics.blockHeight(rowH: FourfoldScenePictureMetrics.minRowH, pad: picturePad) }
+    static var pictureMaxH: CGFloat { FourfoldScenePictureMetrics.blockHeight(rowH: FourfoldScenePictureMetrics.maxRowH, pad: picturePad) }
+    /// The picture's block in a slot's own space: along the bottom, inset 6 (capture ferry 4.7: its place, fill and radius are kept), and as tall as the slot leaves under its number. A slot that leaves less than the smallest
+    /// picture needs still gets that one, over its number (`Floor.thumbOverNumber`).
+    static func picture(in slot: CGSize) -> CGRect {
+        let h = max(pictureMinH, min(pictureMaxH, slot.height - 2 * slotInset - numberSize))
+        return CGRect(x: slotInset, y: slot.height - slotInset - h, width: max(1, slot.width - 2 * slotInset), height: h)
+    }
+    /// The four rows inside the block's padding.
+    static func pictureBox(_ block: CGRect) -> CGRect { block.insetBy(dx: min(picturePad, block.width / 2), dy: min(picturePad, block.height / 2)) }
+    /// The 2 × 2 inside the block's padding (the SEQ views' drawing).
     static func thumbBox(_ thumb: CGRect) -> CGRect { thumb.insetBy(dx: min(thumbPad, thumb.width / 2), dy: min(thumbPad, thumb.height / 2)) }
     /// What does not fit (a flag, never a clamp).
     enum Floor: Equatable { case slotUnder44, settingsText, thumbOverNumber }
@@ -154,7 +250,7 @@ struct FourfoldScenesLayout: Equatable {
         if let s = slots.first, s.width < 44 || s.height < 44 { f.append(.slotUnder44) }
         let seg = Self.settingText
         if Self.textW("RESTART", seg) > (playheadsRect.width - 2) / 2 || Self.textW("NOW", seg) > (switchRect.width - 2) / 2 || Self.glyph + Self.glyphGap + Self.textW("8 BAR", seg) > revertRect.width { f.append(.settingsText) }
-        if let s = slots.first, Self.thumb(in: s.size).minY < Self.slotInset + Self.numberSize { f.append(.thumbOverNumber) }
+        if let s = slots.first, Self.picture(in: s.size).minY < Self.slotInset + Self.numberSize - 1e-9 { f.append(.thumbOverNumber) }
         return f
     }
 }
