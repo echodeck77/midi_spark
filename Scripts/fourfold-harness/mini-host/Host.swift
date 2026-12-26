@@ -127,18 +127,18 @@ final class Player {
         }
         close(page); await wait(0.5)
     }
-    /// For a finger, which only a UI test has (`DRAG=1`, FourfoldHeldCellUITests): the plug-in's window stays open on a DRUM session, a line over it says lane 1's DELAY as the plug-in's document has it, and once the test has said so Settings comes forward 0.7 s after that next changes.
+    /// For a finger, which only a UI test has (`DRAG=1`, FourfoldHeldCellUITests): the plug-in's window stays open on a DRUM session, a line over it says lane 1's DELAY and HITS as the plug-in's document has them, and once the test has said so Settings comes forward 0.7 s after that next changes.
     func stage() async throws {
         let au = try await load(), line = UILabel(frame: CGRect(x: 20, y: window!.safeAreaInsets.top, width: 300, height: 20)); line.accessibilityIdentifier = "stage.line"; line.textColor = .white
         au.currentPreset = au.factoryPresets?.first { $0.number == 50 }
         guard let page = await open(au) else { line.text = "no window"; return }
         place(page, 834, 1000); page.view.center.y += 24; window!.addSubview(line)
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in Host.leaves = true }, "com.example.MiniHost.leaveAtEdit" as CFString, nil, .deliverImmediately)
-        var was: Int?
+        var was: String?
         while true {
-            let delay = (fields(document(au))?["euclideousLines"] as? [[String: Any]])?.first?["swapDelay"] as? Int ?? 0; line.text = "delay \(delay)"
-            if let was, was != delay, Host.leaves { Host.leaves = false; await wait(0.7); _ = await UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
-            was = delay; await wait(0.1)
+            let lane = (fields(document(au))?["euclideousLines"] as? [[String: Any]])?.first, says = "delay \(lane?["swapDelay"] as? Int ?? 0) hits \(lane?["pulses"] as? Int ?? -1)"; line.text = says
+            if let was, was != says, Host.leaves { Host.leaves = false; await wait(0.7); _ = await UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+            was = says; await wait(0.1)
         }
     }
     static var leaves = false

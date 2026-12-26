@@ -77,8 +77,10 @@ enum FourfoldUndoProbeHost {
     static var pageStopped = false
     /// The SYSTEM taking a touch away: as soon as a press holds something, and 0.7 s more, another app (Settings) comes forward. `heldAtLeave` = what was held at that moment ("never" = no press came within five seconds).
     static let leaveApp = "com.paulbarrett.fourfold.undoprobe.leaveApp"
-    /// The same under a finger that sounds nothing but writes as it goes (a drag, a stepper that repeats): 0.7 s after a lane next changes, however long the test took to put the finger down.
+    /// The same under a finger that sounds nothing but writes as it goes (a drag, a stepper that repeats): 0.7 s after the document next changes, however long the test took to put the finger down.
     static let leaveAtEdit = "com.paulbarrett.fourfold.undoprobe.leaveAtEdit"
+    /// …and under one that writes nothing into the document (what it drags isn't saved with the session): 2.5 s from now, by when the test has long put it down.
+    static let leaveSoon = "com.paulbarrett.fourfold.undoprobe.leaveSoon"
     static weak var window: UIWindow?
     static var heldAtLeave = "never"
     /// …and a host HIDING the page under a finger that stays down: `visibility` goes off, as the extension's view controller sets it, and on again 0.3 s later.
@@ -87,7 +89,7 @@ enum FourfoldUndoProbeHost {
     static var heldAfterHide = "never"
     /// The same whatever is held, 0.7 s from now; `swapHidden` also gives the audio unit another document while the page is away: the one `keepState` put by.
     static let hideSoon = "com.paulbarrett.fourfold.undoprobe.hideSoon", swapHidden = "com.paulbarrett.fourfold.undoprobe.swapHidden", keepState = "com.paulbarrett.fourfold.undoprobe.keepState"
-    /// A host automation write that mutes output A, whatever is under a finger then: 0.7 s from now, or 0.7 s after a lane next changes.
+    /// A host automation write that mutes output A, whatever is under a finger then: 0.7 s from now, or 0.7 s after the document next changes.
     static let muteSoon = "com.paulbarrett.fourfold.undoprobe.hostMuteSoon", muteAtEdit = "com.paulbarrett.fourfold.undoprobe.hostMuteAtEdit"
     static func mute() { au?.parameterTree?.allParameters.first(where: { $0.displayName == "Out a Mute" })?.value = 1 }
     static func hideSoon(swap: Bool) {
@@ -102,10 +104,10 @@ enum FourfoldUndoProbeHost {
         guard au.probeHeld != "0" else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { onceHeld(tries: tries - 1, act) }; return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { heldAtLeave = au.probeHeld; act(au) }
     }
-    static func onceEdited(from was: [EuclidLine]? = nil, tries: Int = 100, _ act: @escaping () -> Void) {
+    static func onceEdited(from was: PluginState? = nil, tries: Int = 100, _ act: @escaping () -> Void) {
         guard let au, tries > 0 else { return }
-        let lines = au.uiEuclideousLines()
-        guard let was, was != lines else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { onceEdited(from: was ?? lines, tries: tries - 1, act) }; return }
+        let doc = au.savedDocumentValue
+        guard let was, was != doc else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { onceEdited(from: was ?? doc, tries: tries - 1, act) }; return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: act)
     }
     /// What VoiceOver steps through, in its order: the window's accessibility elements as UIKit hands them out. (A UI test's own tree isn't in that order, and has the hidden ones in it.) One line each in tmp/reading-order.txt:
@@ -147,7 +149,7 @@ enum FourfoldUndoProbeHost {
         self.au = au
         launchState = au.fullState
         let center = CFNotificationCenterGetDarwinNotifyCenter()
-        for name in [loadPreset, restoreLaunch, userPreset, writeParam, stopPage, runPage, leaveApp, leaveAtEdit, hidePage, hideSoon, swapHidden, keepState, muteSoon, muteAtEdit, readingOrder] {
+        for name in [loadPreset, restoreLaunch, userPreset, writeParam, stopPage, runPage, leaveApp, leaveAtEdit, leaveSoon, hidePage, hideSoon, swapHidden, keepState, muteSoon, muteAtEdit, readingOrder] {
             CFNotificationCenterAddObserver(center, nil, { _, _, n, _, _ in
                 DispatchQueue.main.async {
                     switch n?.rawValue as String? {
@@ -161,6 +163,7 @@ enum FourfoldUndoProbeHost {
                     case FourfoldUndoProbeHost.runPage: FourfoldUndoProbeHost.pageStopped = false
                     case FourfoldUndoProbeHost.leaveApp: FourfoldUndoProbeHost.leave()
                     case FourfoldUndoProbeHost.leaveAtEdit: FourfoldUndoProbeHost.onceEdited { FourfoldUndoProbeHost.openSettings() }
+                    case FourfoldUndoProbeHost.leaveSoon: DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { FourfoldUndoProbeHost.openSettings() }
                     case FourfoldUndoProbeHost.hidePage: FourfoldUndoProbeHost.hide()
                     case FourfoldUndoProbeHost.hideSoon: FourfoldUndoProbeHost.hideSoon(swap: false)
                     case FourfoldUndoProbeHost.swapHidden: FourfoldUndoProbeHost.hideSoon(swap: true)

@@ -1,5 +1,5 @@
 //  HeldDragTests.swift — a drag whose touch the system takes away (Paul 2026-12-26: "protect its other drags when another app opens"). The rule for what such a drag is still said to do (`EuclideousFrontWatch`), and a look through the sources for
-//  a drag that doesn't have it. What a finger sees of it: `FourfoldHeldCellUITests`, `FourfoldUndoAuditTests`.
+//  a drag that doesn't have it. What a finger sees of it: `FourfoldTakenDragUITests`, `FourfoldHeldCellUITests`.
 
 import XCTest
 
@@ -53,24 +53,46 @@ final class HeldDragTests: XCTestCase {
         XCTAssertEqual(Set(known).subtracting(found).sorted(), [], "gone from the sources: take it off the list")
     }
 
-    /// "File.declaration" of every `DragGesture(` in the views, the app and the Controller. The declaration is the nearest one round it that has a name of its own (not `body`), found by the indentation.
-    private static func plainDrags() throws -> Set<String> {
+    /// Before iPadOS 18 a tap that a view gets BEFORE its drag holds that drag back: it hears nothing until the finger has gone some 45 points, and of a shorter one nothing at all (a ratchet's value cell, 2026-12-26). A tap on the same view comes after the drag.
+    func testNoTapStandsBeforeADragOnTheSameView() throws {
+        var drags = 0, wrong: [String] = []
+        for (file, lines) in try Self.sources() {
+            for (i, line) in lines.enumerated() where line.contains(".modifier(EuclideousHoldDrag(") {
+                drags += 1; let at = Self.indent(line)
+                for (k, l) in lines[..<i].enumerated().reversed() where Self.indent(l) <= at {      // up along the view's other modifiers to the view itself
+                    if Self.indent(l) < at { break }
+                    if l.contains("TapGesture") || l.contains("LongPressGesture") { wrong.append("\(file):\(k + 1), before the drag in line \(i + 1)") }
+                    if ![".", "}", ")"].contains(l.trimmingCharacters(in: .whitespaces).prefix(1)) { break }
+                }
+            }
+        }
+        XCTAssertGreaterThan(drags, 25, "the sources were read"); XCTAssertEqual(wrong, [])
+    }
+
+    /// The views, the app and the Controller, line by line, without their comments.
+    private static func sources() throws -> [(file: String, lines: [String])] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        return try ["App", "Controller", "Shared", "UI"].flatMap { folder in
+            try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil).filter { $0.pathExtension == "swift" }.map { file in
+                (file.deletingPathExtension().lastPathComponent, try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").map { $0.components(separatedBy: "//")[0] })
+            }
+        }
+    }
+    /// How far a line is set in; an empty one is no line.
+    private static func indent(_ l: String) -> Int { let n = l.prefix { $0 == " " }.count; return n < l.count ? n : Int.max }
+
+    /// "File.declaration" of every `DragGesture(`. The declaration is the nearest one round it that has a name of its own (not `body`), found by the indentation.
+    private static func plainDrags() throws -> Set<String> {
         let name = try NSRegularExpression(pattern: #"\b(?:func|struct|class|enum|extension|var) (\w+)"#)
         var out: Set<String> = []
-        for folder in ["App", "Controller", "Shared", "UI"] {
-            for file in try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
-                let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").map { $0.components(separatedBy: "//")[0] }
-                for (i, line) in lines.enumerated() where line.contains("DragGesture(") {
-                    var indent = Int.max, owner = "?"
-                    for l in lines[...i].reversed() {
-                        let n = l.prefix { $0 == " " }.count
-                        guard n < indent, n < l.count else { continue }
-                        indent = n
-                        if let m = name.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)), let r = Range(m.range(at: 1), in: l), l[r] != "body" { owner = String(l[r]); break }
-                    }
-                    out.insert("\(file.deletingPathExtension().lastPathComponent).\(owner)")
+        for (file, lines) in try sources() {
+            for (i, line) in lines.enumerated() where line.contains("DragGesture(") {
+                var inner = Int.max, owner = "?"
+                for l in lines[...i].reversed() where indent(l) < inner {
+                    inner = indent(l)
+                    if let m = name.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)), let r = Range(m.range(at: 1), in: l), l[r] != "body" { owner = String(l[r]); break }
                 }
+                out.insert("\(file).\(owner)")
             }
         }
         return out

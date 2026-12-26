@@ -137,11 +137,18 @@ final class FourfoldHeldCellUITests: XCTestCase {
         try XCTSkipIf(ProcessInfo.processInfo.environment["FOURFOLD_HOST_STAGE"] == nil, "mini-host.sh runs this, on its host")
         closeSettings(); let host = XCUIApplication(bundleIdentifier: "com.example.MiniHost"); host.launchArguments = ["--drag"]; host.launchEnvironment = ["HOST_PRODUCT": "Fourfold"]; host.launch()
         need(kitTab(host), "the strip's KIT tab", timeout: 30).tap(); Thread.sleep(forTimeInterval: 1)
-        let from = centre(need(el(host, "label == 'Delay'"), "DELAY")), line = need(host.staticTexts["stage.line"], "what the plug-in's document holds"); XCTAssertEqual(line.label, "delay 0")
-        func drag(_ up: CGFloat, hold: Double) { from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -up)), withVelocity: .fast, thenHoldForDuration: hold) }
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.example.MiniHost.leaveAtEdit" as CFString), nil, nil, true)
-        drag(56, hold: 3); assertLeft("the host, with the finger down"); host.activate(); Thread.sleep(forTimeInterval: 2); XCTAssertEqual(line.label, "delay 3", "the finger was taken away")
-        drag(24, hold: 0.1); Thread.sleep(forTimeInterval: 1); XCTAssertEqual(line.label, "delay 4", "one more from there")
+        let line = need(host.staticTexts["stage.line"], "what the plug-in's document holds")      // "delay 0 hits 4"
+        func says(_ what: String) -> Int { Thread.sleep(forTimeInterval: 1); let w = line.label.split(separator: " ").map(String.init); return w.firstIndex(of: what).flatMap { Int(w[$0 + 1]) } ?? -1 }
+        func keeps(_ what: String, _ from: XCUICoordinate, _ first: (up: CGFloat, by: Int), then next: (up: CGFloat, by: Int)) {
+            func drag(_ up: CGFloat, hold: Double) { from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -up)), withVelocity: .fast, thenHoldForDuration: hold) }
+            let was = says(what); XCTAssertGreaterThanOrEqual(was, 0); closeSettings()
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.example.MiniHost.leaveAtEdit" as CFString), nil, nil, true)
+            drag(first.up, hold: 3); assertLeft("the host, with the finger down"); host.activate(); Thread.sleep(forTimeInterval: 1); XCTAssertEqual(says(what), was + first.by, "\(what): the finger was taken away")
+            drag(next.up, hold: 0.1); XCTAssertEqual(says(what), was + first.by + next.by, "\(what): the next drag goes on from there")
+        }
+        XCTAssertEqual(says("delay"), 0); keeps("delay", centre(need(el(host, "label == 'Delay'"), "DELAY")), (56, 3), then: (24, 1))
+        need(el(host, "label == 'Euclid' OR label BEGINSWITH 'Euclid, '"), "the strip's EUCLID tab").tap(); Thread.sleep(forTimeInterval: 1)      // one of the lanes' own, which every session has
+        keeps("hits", centre(need(el(host, "label BEGINSWITH 'Hits, '"), "HITS")), (36, 3), then: (14, 1))
     }
 
     /// The other presses that make one note sound alone, and the steppers that repeat while they are held.

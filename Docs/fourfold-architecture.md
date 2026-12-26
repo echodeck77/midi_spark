@@ -65,13 +65,15 @@ Detail and history: the archive and the status log.
   And the first write of a drag that opens its undo step is remembered in a `@State` of the control (`burstOpen`), never asked of the `@GestureState` that the same event sets: `CCBarSlider` did, and no bar's drag ever had a step. Proofs: `EmitterRatchetTests.testACellDragLeavesWhatElseHasChanged`,
   `FourfoldUndoAuditTests.testCC_EditsAreStepsAndUndoRedoRetraceThem`, `run.sh --history` (the stroke under a landing scene).
 - **A press that HOLDS something** (a rank or a drum heard alone, a stepper that repeats) never ends on `onEnded` alone: SwiftUI doesn't call it when the system takes the touch away (another app comes forward, a call, a host's
-  gesture), and the lane then goes on playing that one note. Use `EuclideousHoldDrag` (`LockModePainter.swift`; the ribbons, the KIT card's selectors, FILL's drums) or a `@GestureState` of the control's own, as
+  gesture), and the lane then goes on playing that one note. Use `EuclideousHoldDrag` (`LockModePainter.swift`; every drag of a value too, below) or a `@GestureState` of the control's own, as
   `EuclideousLaneTap` (STACK cells, headphones) and the solo, lock and part buttons do. Nor does it end on `.onDisappear` alone: a host may only HIDE the page. `FourfoldRootView.pageHasGone` runs for both, the two modifiers read
   `fourfoldViewAppeared` (`EuclideousHoldDrag` also ends when its control goes: another tab, another lane mode), and the view controller calls `FourfoldAudioUnit.letGoOfHeldFingers` itself: a new live word a finger holds goes in there. Proof: `FourfoldHeldCellUITests`, which leaves the app, and hides the page, in the middle of
   a press; the probe's `held=` is what the engine still holds (`Kernel.heldForProbe`).
   **As the app, or the host that shows the plug-in, stops being in front, SwiftUI tells every running drag of one more move, at the finger's place in the WINDOW's coordinates, and then takes the touch away** (2026-12-26): a value under the finger jumps. In a host the page still counts as on screen at that moment. `EuclideousHoldDrag`
-  leaves out whatever comes after `UIApplication.willResignActiveNotification` (`EuclideousFront`, which counts them; the system says it 70 to 250 ms earlier, in the plug-in too). A plain `DragGesture` does not, and most of the page's drags still are (`Docs/pending-tasks.md`): a new control that sets a value from the finger's place takes `EuclideousHoldDrag`.
-  Proof: `FourfoldHeldCellUITests.testAKitDragThatIsTakenAwayKeepsItsValue`, and in a host `DRAG=3 PRODUCT=Fourfold … mini-host.sh`.
+  leaves out whatever comes after `UIApplication.willResignActiveNotification` (`EuclideousFront`; the system says it 70 to 250 ms earlier, in the plug-in too). A plain `DragGesture` does not. **So every drag that takes a value from the finger's place is an `EuclideousHoldDrag`**, in the page, the app and the Controller, with
+  `minimum:` where the drag waits for a move first and `space:` where it reads a named space. `onEnd(nil)` means the touch was taken away: let go of what the drag kept for itself (its start, its base value, whether its undo step is open) and do nothing that a tap would. The rule, pure: `EuclideousFrontWatch` (`Derivations.swift`); a drag that waits for a move could
+  begin WITH the move that isn't one, so it is deaf for the two seconds in which the app is leaving. On a view that has both, a tap is attached AFTER the drag: before iPadOS 18 a tap on the inside holds the drag back.
+  Proofs: `HeldDragTests` (the rule, and it reads the sources: a new plain `DragGesture` that isn't on its lists fails), `FourfoldTakenDragUITests` (each control, dragged as another app comes forward), `FourfoldHeldCellUITests` (the KIT card), and in a host `DRAG=3 PRODUCT=Fourfold … mini-host.sh`.
 - **INPUTS (pools).** Each lane's pool = `euclideousBuildSourceStack` over
   `euclideousLaneSourcePlan(plan, mask:, mode:)`: its chips (`poolSrcMask` bits 0 MIDI · 1 CHORD 1 ·
   2 PICK · 3 KEY · 4 CHORD 2; CHORD 1/2 exclusive) and its MIDI mode (`EuclidLine.midiMode`
@@ -305,6 +307,8 @@ Detail and history: the archive and the status log.
 - **Page wiring** is `Fourfold/Shared/FourfoldRootView.swift` — state in ONE `ObservableObject` on
   purpose (a big @State struct copied into 60 closures blew the extension's 1 MB main-thread stack).
   Keep new page leaves `AnyView`-returning functions; `Scripts/debug-frame-sizes.py` measures frames.
+- **The app renders nothing while it is stopped** (IDLE RELEASE): two seconds after a stop `FourfoldEngine` stops the audio engine and lets the session go, so whatever the audio thread was asked for waits until the next PLAY. What has to happen at once goes through `renderStopped()`, one stopped buffer rendered on the main thread by the audio
+  thread's own code (`renderBuffer`); ■ does (2026-12-26). It starts no hardware and makes no session active: other apps' sound isn't touched. Proof: `--return-test`, in `app-test.sh`.
 - **Ableton Link is compiled OUT until after release** (`#if FOURFOLD_LINK`). `sh Scripts/link-switch.sh
   on|off` toggles it; never commit the `on` state before release. Details in the archive. With Link enabled the ONE deciding
   function for the beat is `FourfoldTransportClock.follow` (+ `beginLink`), called from `FourfoldEngine.pumpLink`; session tempo

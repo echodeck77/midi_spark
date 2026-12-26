@@ -1586,3 +1586,8 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - Fourfold Controller: the same pictures in both sides' scene grids, in a small and a large window.
 - Light mode (Debug builds): the block, the rest cells and the lines. Nobody has looked at them.
 - Under ? the SCENES picture and its two texts say what the tab shows.
+
+### Every other drag, ■ and the PLAY triangle (2026-12-26; on main, in no build)
+- In AUM: drag HITS up on the EUCLID tab and, with the finger still on it, let another app come forward (a tap on a notification with the other hand, or the app switcher). Back in AUM, HITS is what the finger had made it, one ↶ takes it back, and the next drag goes on from there. The same with VELOCITY's MIN and with a stroke over the RIFF grid. (All other drags are the same code.)
+- The app: PLAY, stop, wait five seconds, ■. The bar and beat, the strips' numbers and the chord are those of the start at once, and music playing in another app isn't touched by it.
+- The app, and AUM: after a stop no PLAY button's triangle stays bright.
