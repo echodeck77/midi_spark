@@ -2062,7 +2062,7 @@ struct EuclideousPage: View {
         let tab = euclideousShownSeqTab(sequencerTab, before: .default, scenes: false, ratch: panelRatchShown)
         return ZStack(alignment: .topLeading) {
             EuclideousPhoneTabRow(size: L.tabs.size, frames: L.parts, tabs: order.map { t in
-                .init(label: t.label, spoken: t == .ratch ? emitterRatchetTabAccessibilityLabel() : t == .cc ? "C C emitters" : t.label.capitalized, selected: tab == t, id: "panel.tab.\(t)") { if tab != t { sequencerTab = t } }
+                .init(label: t.label, spoken: t == .ratch ? emitterRatchetTabAccessibilityLabel() : t == .cc ? "C C emitters" : t.label.capitalized, selected: tab == t, id: "panel.tab.\(t)") { if sequencerTab != t { sequencerTab = t } }      // (what is remembered, not what shows: a tap on OUT while it stands in for a RATCH that isn't there is a choice of OUT)
             })
             .accessibilityLabel("Outputs panel").offset(x: L.tabs.minX, y: L.tabs.minY)
             EuclideousStackBreak { AnyView(panelAloneBody(tab, size: L.bodySize)) }

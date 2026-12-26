@@ -34,6 +34,8 @@ struct CCBarSlider: View {
     let onChange: (Int, Bool) -> Void   // (new value, newStep)
     @GestureState private var dragging = false
     @State private var startValue: Int? = nil
+    @State private var burstOpen = false
+    private func finish() { startValue = nil; burstOpen = false }
 
     var body: some View {
         // CC page v2 §4.2: label 44 (10 pt, #9097A1) · bar (the rest, 14 tall, r5, #202329 track, #7C838E fill) · value 26 (12 pt, #F2F4F7), right.
@@ -53,9 +55,12 @@ struct CCBarSlider: View {
                         let base = startValue ?? value
                         let delta = Int((g.translation.width / max(1, geo.size.width) * CGFloat(hi - lo)).rounded())   // RELATIVE: a 1-bar-width drag spans the full range; no jump to the finger
                         let v = max(lo, min(hi, base + delta))
-                        if v != value { onChange(v, !dragging) }   // newStep on the first change of the drag
+                        // The first write of a drag opens its undo step; the rest join it. (Review 2026-12-26: this asked `!dragging`, which the same event has set just before, so no drag along a bar ever opened a step: it went back together with
+                        // whatever had been done before it, and as the first edit of a session it could not be taken back at all. `FourfoldUndoAuditTests.testCC_…`.)
+                        if v != value { onChange(v, !burstOpen); burstOpen = true }
                     }
-                    .onEnded { _ in startValue = nil })
+                    .onEnded { _ in finish() })
+                .onChange(of: dragging) { live in if !live { finish() } }   // the system took the touch away (Control Center, the window closing under it): `onEnded` never runs then, and the next drag would have begun from this one's start, with no step of its own
             }
             .frame(height: 26)   // a tall, easy touch target
             Text("\(value)").font(heavyMonoCC(12)).foregroundColor(P.text).frame(width: 26, alignment: .trailing)

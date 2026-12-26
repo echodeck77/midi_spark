@@ -227,8 +227,8 @@ struct EuclideousLanesAlone: Equatable {
 // MARK: - the lower-right panel by itself (2026-12-26)
 
 /// The OUT tab of a side: what the page's lower-right panel has beside its SCENES, under that panel's own tabs: OUT · RATCH · CC (a DRUM session's RATCH only while the page shows it). The tabs are one row across the side, 35 tall and 44 to a
-/// finger, in the look of the lanes' own; under them the body of the one that shows, the page's own view. A body is laid out in no less than the page gives it at its own two sizes and drawn into what there is (`scale`); a taller side gives it
-/// more height, up to `maxH`. None of these frames depends on the tab that shows.
+/// finger, in the look of the lanes' own; under them the body of the one that shows, the page's own view. A body is laid out in no less than the page gives it at its own two sizes and drawn into what there is (`scale`): smaller in a small
+/// side, and in a large one larger, by no more than the page itself is on a 13-inch screen (`EuclideousScaleToFit.growMax`). A taller side gives it more height, up to `maxH`. None of these frames depends on the tab that shows.
 struct EuclideousPanelAlone: Equatable {
     var order: [EuclideousSeqTab]
     /// The tabs' row, and where each stands and is touched (in the row's own points); `tight`: a name wider than its part.
@@ -241,7 +241,7 @@ struct EuclideousPanelAlone: Equatable {
     static let up: CGFloat = 6, down: CGFloat = 3
     /// The body as the page has it at its landscape reference, 1190 × 726 (at the portrait one it is a little wider): everything in the three tabs is whole there.
     static let least: CGSize = { let box = euclideousPageLayout(size: EuclideousScaleToFit.landscapeRef, headerKind: .a).box; return euclideousSeqTabBodySize(panelWidth: box.width, panelHeight: box.height) }()
-    /// More height than this it doesn't take: the rows would only grow taller and taller.
+    /// More height than this it doesn't take: the rows would only grow taller and taller. (Drawn smaller, it may be laid out in as much as is this tall when drawn.)
     static let maxH: CGFloat = 350
 
     init(size: CGSize, order: [EuclideousSeqTab] = [.out, .ratch, .cc]) {
@@ -256,8 +256,8 @@ struct EuclideousPanelAlone: Equatable {
         }
         tight = order.contains { S.labelWidth($0.label.count) + 4 > w }
         let top = P.tabH + P.toBody, room = CGSize(width: max(1, size.width), height: max(1, size.height - top))
-        scale = min(1, room.width / P.least.width, room.height / P.least.height)
-        bodySize = CGSize(width: room.width / scale, height: min(P.maxH, room.height / scale))
+        scale = min(EuclideousScaleToFit.growMax, room.width / P.least.width, room.height / P.least.height)
+        bodySize = CGSize(width: room.width / scale, height: min(P.maxH / min(1, scale), room.height / scale))
         body = CGRect(x: 0, y: top, width: room.width, height: bodySize.height * scale)
     }
 }

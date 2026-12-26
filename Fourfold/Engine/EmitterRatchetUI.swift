@@ -238,6 +238,35 @@ func emitterRatchetDragValue(_ f: EmitterRatchetField, start r: EmitterRatchet, 
     return f.setting(f.value(of: r) + steps * f.step, in: r)
 }
 
+/// One drag on a value cell of a ratchet (STEPS, HITS …): the ratchet it counts from, and what it has left there. The cell used to write the WHOLE ratchet as it was when the drag began, with its one value moved; so whatever else had changed
+/// that ratchet since, a scene that landed under the finger, a tap in another window, a finger on the cell beside this one, was taken back by the finger's next move (review 2026-12-26; the morning's review found the same of VEL/GATE's stroke).
+/// While nothing else touches the ratchet, this writes what the cell always wrote. When something has, the cell's own value goes into the ratchet as it is NOW, and the drag counts on from that.
+struct EmitterRatchetCellDrag: Equatable {
+    private(set) var start: EmitterRatchet, left: EmitterRatchet
+    /// The finger's travel where the drag last began to count.
+    private var origin: CGFloat = 0
+    init(_ r: EmitterRatchet) { start = r; left = r }
+    /// What the finger has reached, counted from where the drag began.
+    func reached(_ f: EmitterRatchetField, travelUp: CGFloat) -> EmitterRatchet { emitterRatchetDragValue(f, start: start, travelUp: travelUp - origin).normalized() }
+    /// …and what that makes of the ratchet as it is `now`.
+    mutating func write(_ f: EmitterRatchetField, travelUp: CGFloat, into now: EmitterRatchet) -> EmitterRatchet {
+        let target = reached(f, travelUp: travelUp)
+        guard now != left else { left = target; return target }
+        if f == .strikes, start.mode != now.mode { start = now; left = now; origin = travelUp; return now }      // STRIKES counts another thing in another mode (§7.5): from here on, what is there
+        let to = Self.own(f, of: target, in: now)
+        start = Self.own(f, of: start, in: now); left = to
+        return to
+    }
+    /// `r` with the cell's own value as `from` has it, and nothing else of `from`. STRIKES' own is the count, or in RANGE its MIN and MAX (§7.5).
+    static func own(_ f: EmitterRatchetField, of from: EmitterRatchet, in r: EmitterRatchet) -> EmitterRatchet {
+        if f == .strikes, r.mode != .fix {
+            guard r.mode == .range, from.mode == .range else { return r }
+            var m = r; m.rangeMin = from.rangeMin; m.rangeMax = from.rangeMax; return m.normalized()
+        }
+        return f.value(of: from) == f.value(of: r) ? r : f.setting(f.value(of: from), in: r)
+    }
+}
+
 // MARK: - VoiceOver (§8)
 
 let emitterRatchetLetters = ["A", "B", "C", "D"]

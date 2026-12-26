@@ -496,6 +496,44 @@ final class EmitterRatchetTests: XCTestCase {
 
     // MARK: - §4.6 / §4.7 / §6.2 — the cells
 
+    /// A drag on a value cell (review 2026-12-26). Alone on its ratchet it writes, at every point of its way, exactly what the cell always wrote. What something else has changed under the finger (a scene that landed, a tap in another window,
+    /// a finger on the cell beside this one) stays: only the cell's own value follows the finger, without a jump, and for the rest of the drag.
+    func testACellDragLeavesWhatElseHasChanged() {
+        var base = EmitterRatchet(); base.on = true; base.steps = 12; base.hits = 7; base.offset = 9; base.chance = 60; base.strikes = 3; base.restartBars = 4; base.customMask = 0b1010_1100_0101
+        var ranged = base; ranged.mode = .range; ranged.rangeMin = 2; ranged.rangeMax = 3
+        let way = Array(stride(from: CGFloat(0), through: 220, by: 7)) + Array(stride(from: CGFloat(220), through: -260, by: -7)) + Array(stride(from: CGFloat(-260), through: 0, by: 7))
+        for r0 in [base, ranged] { for f in EmitterRatchetField.allCases {
+            // alone: the same as counting from the ratchet the drag began on, there and back (a STEPS drag down takes HITS and OFFSET with it, and gives them back on the way up)
+            var d = EmitterRatchetCellDrag(r0), now = r0
+            for up in way { XCTAssertEqual(d.reached(f, travelUp: up), emitterRatchetDragValue(f, start: r0, travelUp: up).normalized(), "\(f) \(up)"); now = d.write(f, travelUp: up, into: now); XCTAssertEqual(now, emitterRatchetDragValue(f, start: r0, travelUp: up).normalized(), "\(f) \(up)") }
+            XCTAssertEqual(d.start, r0, "\(f): it still counts from where it began")
+            // something else changes the ratchet half way: each of these stays for the rest of the drag, and the cell's own value goes on from where the finger is
+            let others: [(String, (inout EmitterRatchet) -> Void)] = [("off", { $0.on.toggle() }), ("a chip", { $0 = $0.togglingCount(4) }), ("PER HIT", { $0 = $0.togglingPerHit() }), ("BEND", { $0.bend = 40 }), ("LENGTH", { $0.length = .two }),
+                                                                    ("another cell", { $0 = (f == .chance ? EmitterRatchetField.restart : .chance).setting(f == .chance ? 9 : 35, in: $0) })]
+            for (what, change) in others {
+                var d = EmitterRatchetCellDrag(r0), now = r0, changed = false, kept: EmitterRatchet? = nil
+                for (n, up) in way.enumerated() {
+                    if n == 20 { change(&now); changed = true; kept = now }
+                    let before = now; now = d.write(f, travelUp: up, into: now)
+                    guard changed, let k = kept else { continue }
+                    var same = now; change(&same)      // (each of these is a switch or a value: made twice, a switch is back where it was)
+                    XCTAssertEqual(now.on, k.on, "\(f), \(what), \(up)"); XCTAssertEqual(now.countsBits, k.countsBits, "\(f), \(what), \(up): the chips"); XCTAssertEqual(now.perHit, k.perHit, "\(f), \(what)"); XCTAssertEqual(now.bend, k.bend, "\(f), \(what)"); XCTAssertEqual(now.length, k.length, "\(f), \(what)")
+                    if f != .chance { XCTAssertEqual(now.chance, k.chance, "\(f), \(what)") } else { XCTAssertEqual(now.restartBars, k.restartBars) }
+                    // …and the cell's own value is where the finger has it, as if nothing had happened
+                    let alone = emitterRatchetDragValue(f, start: r0, travelUp: up).normalized()
+                    if f == .strikes, r0.mode == .range { XCTAssertEqual([now.rangeMin, now.rangeMax], [alone.rangeMin, alone.rangeMax], "\(what) \(up)") } else { XCTAssertEqual(f.value(of: now), f.value(of: alone), "\(f), \(what), \(up): no jump") }
+                    _ = before
+                }
+            }
+        } }
+        // a scene lands under the finger: nothing of the old ratchet comes back but the value the finger is on
+        var scene = EmitterRatchet(); scene.on = false; scene.steps = 5; scene.hits = 2; scene.offset = 1; scene.chance = 25; scene.strikes = 2; scene.restartBars = 8; scene.bend = -30
+        var d = EmitterRatchetCellDrag(base), now = base; now = d.write(.chance, travelUp: 30, into: now); XCTAssertEqual(now.chance, 100, "(60 and 10 steps of 5, stopped at the top)"); now = d.write(.chance, travelUp: -12, into: now); XCTAssertEqual(now.chance, 40)
+        now = d.write(.chance, travelUp: -15, into: scene); var want = scene; want.chance = 35; XCTAssertEqual(now, want, "the scene, with CHANCE where the finger is"); now = d.write(.chance, travelUp: -30, into: now); want.chance = 10; XCTAssertEqual(now, want)
+        // STRIKES while the other window turns the mode: it counts another thing there, and goes on from what it finds
+        var s = EmitterRatchetCellDrag(base); now = s.write(.strikes, travelUp: 20, into: base); XCTAssertEqual(now.strikes, 4); now = s.write(.strikes, travelUp: 25, into: ranged); XCTAssertEqual(now, ranged, "RANGE now: nothing of FIX's count is written into it")
+        now = s.write(.strikes, travelUp: 25 + 18, into: now); XCTAssertEqual([now.rangeMin, now.rangeMax], [3, 4], "…and 18 points further its window is one up")
+    }
     func testTheValueTextBarShareAndDragFollowTheFerry() {
         var r = EmitterRatchet(on: true, steps: 8, hits: 3, offset: 0, chance: 75, strikes: 3)
         XCTAssertEqual(EmitterRatchetField.allCases.map { emitterRatchetValueText($0, r) }, ["8", "3", "0", "75%", "\u{00D7}3", "FREE"])

@@ -217,18 +217,22 @@ final class FourfoldControllerTests: XCTestCase {
             XCTAssertEqual(l.parts.first!.hit.minX, 0); XCTAssertEqual(l.parts.last!.hit.maxX, w, accuracy: 0.001)
             // the body: under the tabs, inside, as wide as the side; laid out in no less than the page's own, and no taller than it may be
             XCTAssertEqual(l.body.minY, 40); XCTAssertEqual(l.body.minX, 0); XCTAssertEqual(l.body.width, w); XCTAssertLessThanOrEqual(l.body.maxY, max(h, 41) + 0.001, at)
-            XCTAssertEqual(l.scale, min(1, w / P.least.width, max(1, h - 40) / P.least.height), accuracy: 0.0001, at); XCTAssertEqual(l.bodySize.width * l.scale, l.body.width, accuracy: 0.01); XCTAssertEqual(l.bodySize.height * l.scale, l.body.height, accuracy: 0.01)
-            XCTAssertGreaterThanOrEqual(l.bodySize.width, P.least.width - 0.01, at); XCTAssertGreaterThanOrEqual(l.bodySize.height, P.least.height - 0.01, at); XCTAssertLessThanOrEqual(l.bodySize.height, P.maxH)
-            if h - 40 <= P.maxH * l.scale { XCTAssertEqual(l.body.maxY, max(h, 41), accuracy: 0.01, "\(at): to the foot") }
+            XCTAssertEqual(l.scale, min(1.2, w / P.least.width, max(1, h - 40) / P.least.height), accuracy: 0.0001, at); XCTAssertEqual(l.bodySize.width * l.scale, l.body.width, accuracy: 0.01); XCTAssertEqual(l.bodySize.height * l.scale, l.body.height, accuracy: 0.01)
+            XCTAssertGreaterThanOrEqual(l.bodySize.width, P.least.width - 0.01, at); XCTAssertGreaterThanOrEqual(l.bodySize.height, P.least.height - 0.01, at)
+            // no taller than 350: as it is laid out, or as it is drawn where that is smaller. Up to that it reaches the side's foot
+            XCTAssertLessThanOrEqual(min(l.bodySize.height, l.body.height), P.maxH + 0.01, at); if h - 40 <= P.maxH * max(1, l.scale) { XCTAssertEqual(l.body.maxY, max(h, 41), accuracy: 0.01, "\(at): to the foot") }
             var none = P(size: box.size, order: [.out]); none.order = l.order; none.parts = l.parts; XCTAssertEqual(none, l, "\(at): the tabs move nothing of the body")
         } } }
         // every body a side can give is whole, from the least on; and a little less is not, so that it asks for no more than it needs
-        for w in stride(from: P.least.width, through: 700, by: 5) { for h in stride(from: P.least.height, through: P.maxH, by: 3) { XCTAssertEqual(panelTabsNotWhole(CGSize(width: w, height: h)), [], "\(w) \u{00D7} \(h)") } }
+        for w in stride(from: P.least.width, through: 700, by: 5) { for h in stride(from: P.least.height, through: P.maxH / 0.5, by: 3) { XCTAssertEqual(panelTabsNotWhole(CGSize(width: w, height: h)), [], "\(w) \u{00D7} \(h)") } }
         XCTAssertFalse(panelTabsNotWhole(CGSize(width: P.least.width - 14, height: P.least.height)).isEmpty); XCTAssertFalse(panelTabsNotWhole(CGSize(width: P.least.width, height: P.least.height - 14)).isEmpty)
         // the window a host is asked for, 760 \u{00D7} 480: a twentieth smaller than on the page, and taller
         let asked = P(size: FourfoldControllerLayout(size: CGSize(width: 760, height: 480)).panel(.left).size); XCTAssertEqual(asked.scale, 0.949, accuracy: 0.001); XCTAssertEqual(asked.bodySize.height, 326.7, accuracy: 0.1); XCTAssertEqual(asked.body.size, CGSize(width: 346, height: 310))
-        // a whole screen: at its own size, as tall as it may be
-        let full = P(size: FourfoldControllerLayout(size: CGSize(width: 1190, height: 726)).panel(.left).size); XCTAssertEqual(full.scale, 1); XCTAssertEqual(full.bodySize, CGSize(width: 561, height: 350))
+        // 900 \u{00D7} 600: a seventh larger, and to the side's foot but for 31; a whole screen: a fifth larger, which is as far as the page itself goes
+        let mid = P(size: FourfoldControllerLayout(size: CGSize(width: 900, height: 600)).panel(.left).size); XCTAssertEqual(mid.scale, 1.141, accuracy: 0.001); XCTAssertEqual(mid.body.height, 399.3, accuracy: 0.1); XCTAssertEqual(mid.bodySize.height, 350)
+        let side = FourfoldControllerLayout(size: CGSize(width: 1190, height: 726)).panel(.left).size, full = P(size: side); XCTAssertEqual(full.scale, EuclideousScaleToFit.growMax); XCTAssertEqual(full.bodySize.width, 467.5, accuracy: 0.01); XCTAssertEqual(full.bodySize.height, 350); XCTAssertEqual(full.body.size, CGSize(width: 561, height: 420))
+        // 640 wide: smaller, and as tall as its side
+        let narrow = P(size: FourfoldControllerLayout(size: CGSize(width: 640, height: 480)).panel(.left).size); XCTAssertEqual(narrow.scale, 0.784, accuracy: 0.001); XCTAssertEqual(narrow.body.size, CGSize(width: 286, height: 310)); XCTAssertEqual(narrow.bodySize.height, 395.3, accuracy: 0.1)
     }
 
     // MARK: the lanes by themselves (2026-12-26)
@@ -416,7 +420,7 @@ final class FourfoldControllerTests: XCTestCase {
             for x in [false, true] { proveFrames(size, FourfoldControllerLayout(size: size, stacked: x), name) }
             let slot = FourfoldScenesLayout(body: L.body(.left).size, rec: false).slots[0], cell = euclideousRiffPanelLayout(box: L.grid(.left).frame.size), stack = euclideousStackGridLayout(box: L.grid(.left).frame.size)
             let lanes = EuclideousLanesAlone(size: L.lanes(.left).size, lane: 0, tab: .fill), euclid = EuclideousLanesAlone(size: L.lanes(.left).size, lane: 0), row = FourfoldControllerTabRow(width: L.tabs(.left).width, drum: false), out = EuclideousPanelAlone(size: L.panel(.left).size)
-            said.append("\(name) \(L.stacked ? "stacked" : "side by side"), slots \(Int(slot.width))×\(Int(slot.height)), riff cells \(Int(cell.cellW))×\(Int(cell.cellH)), stack cells \(Int(stack.colW))×\(Int(stack.rowH)), tabs \(row.widths.map { "\(Int($0))" }.joined(separator: "/"))\(row.words.last == "VEL" ? " VEL" : ""), lanes \(lanes.both ? "four and a card" : "four or a card"), row \(lanes.rows[0].map { "\(Int($0.height))" } ?? "left out"), tabs \(Int(lanes.tabs!.height)) tall, card \(Int(lanes.card!.width))×\(Int(lanes.card!.height))\(lanes.scale < 1 ? String(format: " at %.2f, EUCLID %.2f", lanes.scale, euclid.scale) : ""), out \(Int(out.bodySize.width))×\(Int(out.bodySize.height))\(out.scale < 1 ? String(format: " at %.2f", out.scale) : "")\(L.flags.isEmpty ? "" : " FLAGGED " + L.flags.map { $0.rawValue }.joined(separator: ", ") + String(format: " (smallest %.0f)", L.smallestTarget))")
+            said.append("\(name) \(L.stacked ? "stacked" : "side by side"), slots \(Int(slot.width))×\(Int(slot.height)), riff cells \(Int(cell.cellW))×\(Int(cell.cellH)), stack cells \(Int(stack.colW))×\(Int(stack.rowH)), tabs \(row.widths.map { "\(Int($0))" }.joined(separator: "/"))\(row.words.last == "VEL" ? " VEL" : ""), lanes \(lanes.both ? "four and a card" : "four or a card"), row \(lanes.rows[0].map { "\(Int($0.height))" } ?? "left out"), tabs \(Int(lanes.tabs!.height)) tall, card \(Int(lanes.card!.width))×\(Int(lanes.card!.height))\(lanes.scale < 1 ? String(format: " at %.2f, EUCLID %.2f", lanes.scale, euclid.scale) : ""), out \(Int(out.bodySize.width))×\(Int(out.bodySize.height))\(out.scale != 1 ? String(format: " at %.2f", out.scale) : "")\(L.flags.isEmpty ? "" : " FLAGGED " + L.flags.map { $0.rawValue }.joined(separator: ", ") + String(format: " (smallest %.0f)", L.smallestTarget))")
         }
         print("CONTROLLER frames: \(said.joined(separator: " | "))")
         for (w, h, stacked) in [(1190, 726, false), (814, 1102, false), (760, 480, false), (1376, 1032, false), (700, 900, true), (600, 900, true), (480, 760, true)] as [(CGFloat, CGFloat, Bool)] {

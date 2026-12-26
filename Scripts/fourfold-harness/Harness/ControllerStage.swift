@@ -4,6 +4,7 @@
 //  Names as AUM gives them: a melody on m1:1 and drums on m5:1, then one its host doesn't name and one that reads as the first does. `--busy`: a scene waiting, one edited, REVERT counting.
 //  `--page` (for `controller-ui.sh`): the second instance's own page under the Controller, and between them one line that says what both hold. A tap on the line closes that instance's window, as a host does, and opens it again.
 //  Beside the line, how busy the main thread was in the last second. A tap on that tells the instance's page that it is away and leaves its view where it is (a host that hides its windows in its own process does that), or that it is back.
+//  And beside that, "free": a tap puts the FIRST instance into the state its page reports in random or lock mode ("mode"), in which a side that shows it is dimmed and takes no touch (§4.10); another tap takes it out again.
 //  `--drum`: both are DRUM sessions. `--tall` (with `--page`): the Controller 440 tall instead of 366, room for a lane's row over its tabs and its card. `--stack-probe`: the main thread's deepest stack so far, to the console.
 //  `--time` (with `--page`, `--buffer N`): TIME (§5.2) on the second instance, by both roads; the table goes to the console.
 
@@ -47,6 +48,7 @@ struct ControllerStage: View {
     @State private var line = "\u{2013}"
     @State private var pageOpen = true
     @State private var pageAway = false
+    @State private var mode = false
     @State private var busy = "busy"
     private var controller: some View { FourfoldControllerPage(state: state, visibility: window, open: Self.value("--menu").map { $0 == "right" ? .right : .left }) }
     var body: some View {
@@ -57,6 +59,8 @@ struct ControllerStage: View {
                     HStack(spacing: 0) {
                         Text(line).font(.system(size: 11, design: .monospaced)).frame(maxWidth: .infinity).frame(height: 24).background(Color.gray).contentShape(Rectangle()).onTapGesture { pageOpen.toggle() }.accessibilityIdentifier("stage.line").accessibilityLabel(line)
                         Text(busy).font(.system(size: 11, design: .monospaced)).frame(width: 90, height: 24).background(pageAway ? Color.orange : Color.gray).contentShape(Rectangle()).onTapGesture { pageAway.toggle() }.accessibilityIdentifier("stage.busy").accessibilityLabel(busy)
+                        Text(mode ? "mode" : "free").font(.system(size: 11, design: .monospaced)).frame(width: 60, height: 24).background(mode ? Color.orange : Color.gray).contentShape(Rectangle())
+                            .onTapGesture { mode.toggle(); Self.units[0].setScenePaused(mode, seq: mode) }.accessibilityIdentifier("stage.mode").accessibilityLabel(mode ? "mode" : "free")
                     }
                     InstanceWindow(unit: Self.units[1], open: pageOpen, away: pageAway)
                 }

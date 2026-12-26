@@ -308,6 +308,9 @@ final class FourfoldControllerUITests: XCTestCase {
     func testOutRatchAndCCAreThePagesOwn() {
         open("--stopped", "--tall"); tab(.left, "Outputs"); XCTAssertTrue(panelTab(.left, "out").isSelected, "it opens on OUT")
         for t in ["out", "ratch", "cc"] { let f = panelTab(.left, t).frame; XCTAssertGreaterThanOrEqual(min(f.width, f.height), 43.5, "\(t): \(f)"); XCTAssertTrue(panelTab(.left, t).isHittable, t) }
+        for (t, edge) in [("ratch", CGFloat(1.5)), ("cc", -1.5)] {      // the whole of its 44, from its top edge (over the row) to its foot (under it)
+            let f = panelTab(.left, t).frame; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: (edge > 0 ? f.minY : f.maxY) + edge)).tap(); until("\(t), by its \(edge > 0 ? "top edge" : "foot")") { self.panelTab(.left, t).isSelected }
+        }
         workPanel("out", [("lane 1's riff to output B too", { self.tap(self.at($0, "out.part.1.2")) }), ("output C muted", { self.tap(self.at($0, "out.output.3")) }), ("lane 2 muted", { self.tap(self.at($0, "out.lane.2")) })])
         workPanel("ratch", [("output A ratchets", { self.tap(self.cell($0, "Ratchet on emitter A")) }),
                             ("B's strikes swell, on its own page", { p in self.tap(self.cell(p, "Configure emitter B")); self.until("B's own page") { !self.those(p, "label == %@", "Strike velocity SWELL").isEmpty }; self.tap(self.cell(p, "Strike velocity SWELL")); self.tap(self.cell(p, "Configure emitter B")) })])
@@ -345,6 +348,16 @@ final class FourfoldControllerUITests: XCTestCase {
             onBoth(what) { self.cell($0, what).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap() }; XCTAssertEqual(value(cell(.left, what)), value(cell(.page, what))); XCTAssertEqual(value(cell(.right, what)), value(cell(.page, what)), "the second one's side follows its page")
         }
         shot("vel-gate")
+    }
+    /// §4.10: a side whose instance is in random or lock mode is dimmed and takes no touch. Not on its scenes, and not on the parts of its page that take their touches themselves and never ask whether they are enabled: OUT's grid and the strips of LANES
+    /// (review 2026-12-26). Out of the mode, the same touches are edits.
+    func testADimmedSideTakesNoTouch() {
+        open("--stopped", "--tall"); let mode = need(app.descendants(matching: .any).matching(identifier: "stage.mode").firstMatch, "the stage's mode")
+        func touches() { tab(.left, "Outputs"); tap(at(.left, "out.part.1.2")); tap(at(.left, "out.lane.3")); tab(.left, "Lanes"); strip(.left, 1).coordinate(withNormalizedOffset: CGVector(dx: 3.5 / 16, dy: 0.5)).tap(); tap(cell(.left, "Play stack, lane 3")); tab(.left, "Scenes"); slot(.left, 3).tap() }
+        let was = says(0); mode.tap(); until("in the mode") { mode.label == "mode" }; Thread.sleep(forTimeInterval: 0.4)
+        touches(); Thread.sleep(forTimeInterval: 0.8); XCTAssertEqual(says(0), was, "a dimmed side: nothing of it is changed")
+        mode.tap(); until("out of it") { mode.label == "free" }; Thread.sleep(forTimeInterval: 0.4)
+        touches(); until("the same touches, now that it is not: edits") { self.says(0) != was }
     }
     /// The tabs: 44 to a finger; they go with their instance when the sides swap; a side opens on SCENES.
     func testTheTabs() {

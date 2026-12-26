@@ -130,7 +130,7 @@ private struct FourfoldControllerCard: View {
                 let page = scenes.unit.map { FourfoldModel.of($0).number } ?? 0                       // another instance: another page, and no finger that was on the last one's
                 if let p = part, let unit = scenes.unit {
                     Part(unit: unit, page: page, alone: p.alone, window: window, covered: $covered, onLane: onLane, onLaneTab: onLaneTab, onPanelTab: onPanelTab, onPerforming: { scenes.performs($0) }).equatable().id(page)
-                        .opacity(scenes.closed ? 0.38 : 1).disabled(scenes.closed)
+                        .opacity(scenes.closed ? 0.38 : 1).disabled(scenes.closed).allowsHitTesting(!scenes.closed)      // (`disabled` alone keeps the fingers off the parts that take their touches themselves, OUT's grid and the lanes' strips, on iPadOS 17.5 and 26.5: `testADimmedSideTakesNoTouch`. Nothing here can try iPadOS 15 or 16.)
                         .frame(width: p.frame.width, height: p.frame.height).offset(x: p.frame.minX, y: p.frame.minY)
                 } else {
                     Panel(scenes: scenes, page: page, look: look ?? .init(), size: inner.size, reduceMotion: reduceMotion).equatable().id(page)

@@ -517,6 +517,47 @@ final class FourfoldUndoAuditTests: XCTestCase {
         XCTAssertEqual(u3.snap, base.snap, "↶ takes the toggle back: \(u3.raw)"); XCTAssertTrue(u3.consistent, u3.raw)
         redo(); redo(); redo(); let r = settled()
         XCTAssertEqual(r.snap, c.snap, "↷ ×3 retraces them all: \(r.raw)"); XCTAssertTrue(r.consistent, r.raw); XCTAssertEqual(r.resyncs, 0, r.raw)
+
+        // A's own page: a drag on BEND and one on DEPTH are a step each. (Their gesture knows since 2026-12-26 when the system has taken its touch away; this is that it still does what it did.)
+        app.el("Configure emitter A").tap(); XCTAssertTrue(app.el("Emitter A bend").waitForExistence(timeout: 3), "A's own page"); let page = settled()
+        XCTAssertEqual(page.snap, r.snap, "opening it changes nothing"); XCTAssertEqual(page.undo, r.undo, "and is not a step")
+        var last = page
+        for (cell, dy) in [("Emitter A bend", CGFloat(-45)), ("Emitter A velocity depth", 30)] {
+            let e = app.el(cell), was = value(e), at = e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            at.press(forDuration: 0.05, thenDragTo: at.withOffset(CGVector(dx: 0, dy: dy))); let now = settled()
+            XCTAssertNotEqual(value(app.el(cell)), was, "\(cell) has moved"); XCTAssertEqual(now.differingParts(from: last), ["emitterRatchets"], now.raw); XCTAssertEqual(now.undo, last.undo + 1, "one drag on \(cell) is ONE undo step: \(now.raw)"); XCTAssertTrue(now.consistent, now.raw)
+            last = now
+        }
+        undo(); undo(); let back = settled(); XCTAssertEqual(back.snap, page.snap, "\u{21B6} \u{00D7}2 takes both back: \(back.raw)"); XCTAssertTrue(back.consistent, back.raw)
+    }
+
+    /// CC tab: a slot's switch, and each drag along a bar of its page, is ONE undo step of its own, and undo / redo retrace them. (Review 2026-12-26: a bar's drag opened no step, so it went back together with whatever had been done before it.
+    /// The two tests of the CC page in `FourfoldTapTests` are stale, and nothing else tried it. The probe's snapshot has no CC in it: the bars' own values are read.)
+    func testCC_EditsAreStepsAndUndoRedoRetraceThem() {
+        launch()
+        let base = settled()
+        app.buttons["C C emitters"].firstMatch.tap(); let opened = settled()
+        XCTAssertEqual(opened.snap, base.snap, "opening the tab changes no setting"); XCTAssertEqual(opened.undo, base.undo, "and is not a step")
+        func slot() -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Output A, CC '")).firstMatch }
+        XCTAssertTrue(slot().waitForExistence(timeout: 3), "output A's first slot"); XCTAssertEqual(value(slot()), "off"); slot().tap(); let a = settled()
+        XCTAssertEqual(value(slot()), "on", "a tap switches the slot on"); XCTAssertEqual(a.undo, base.undo + 1, a.raw); XCTAssertTrue(a.consistent, a.raw)
+        slot().press(forDuration: 0.8); XCTAssertTrue(app.el("HIGH").waitForExistence(timeout: 3), "the slot's own page"); let paged = settled()
+        XCTAssertEqual(paged.undo, a.undo, "opening its page is not a step")
+        func bar(_ label: String) -> Int { Int(value(app.el(label))) ?? -1 }
+        func drag(_ label: String, by dx: CGFloat) {
+            let f = app.el(label).frame, from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: dx, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        let high = bar("HIGH"), low = bar("LOW"); XCTAssertGreaterThan(high, 60); XCTAssertLessThan(low, 60)
+        drag("HIGH", by: -60); let b = settled(), high1 = bar("HIGH")
+        XCTAssertLessThan(high1, high, "HIGH has come down: \(high1)"); XCTAssertEqual(b.undo, a.undo + 1, "one drag along a bar is ONE undo step, its own: \(b.raw)"); XCTAssertTrue(b.consistent, b.raw)
+        drag("LOW", by: 50); let c = settled(), low1 = bar("LOW")
+        XCTAssertGreaterThan(low1, low, "LOW has gone up: \(low1)"); XCTAssertEqual(c.undo, b.undo + 1, "the next bar's drag is another: \(c.raw)"); XCTAssertTrue(c.consistent, c.raw)
+        undo(); let u1 = settled(); XCTAssertEqual([bar("HIGH"), bar("LOW")], [high1, low], "\u{21B6} takes LOW's drag back, and only that: \(u1.raw)")
+        undo(); let u2 = settled(); XCTAssertEqual([bar("HIGH"), bar("LOW")], [high, low], "\u{21B6} takes HIGH's back: \(u2.raw)"); XCTAssertEqual(u2.undo, a.undo)
+        undo(); let u3 = settled(); XCTAssertEqual(u3.undo, base.undo, "\u{21B6} takes the switch back: \(u3.raw)"); XCTAssertTrue(u3.consistent, u3.raw)
+        redo(); redo(); redo(); let r = settled()
+        XCTAssertEqual([bar("HIGH"), bar("LOW")], [high1, low1], "\u{21B7} \u{00D7}3 retraces them all: \(r.raw)"); XCTAssertEqual(r.undo, c.undo); XCTAssertTrue(r.consistent, r.raw); XCTAssertEqual(r.resyncs, 0, r.raw)
     }
 
     // HOCKET RETIRED (2026-11-17, Paul: "I now achieve the same thing with ALT"): the pop-up undo-audit is removed — there
