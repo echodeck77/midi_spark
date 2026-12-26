@@ -401,6 +401,8 @@ final class UndoAuditTests: XCTestCase {
         var g = FunnelSim(); for i in 0..<100 { let t = Double(i) * 0.02; g.edit(lane: 0, to: 1 + i % 29, at: t); if !(30..<60).contains(i) { g.edit(lane: 1, to: 1 + i % 29, at: t + 0.01) } }; XCTAssertEqual(g.stack.past.count, 3)
         // two lanes tapped in turn, five taps a second: a step for each tap, as ever
         var h = FunnelSim(); for i in 0..<10 { h.edit(lane: i % 2, to: 1 + i, at: Double(i) * 0.2) }; XCTAssertEqual(h.stack.past.count, 10)
+        // one stroke that goes on while the other hand taps 40 times: a step for each tap, and the stroke is cut no more than once in sixteen
+        var k = FunnelSim(); for i in 0..<800 { let t = Double(i) * 0.016; k.edit(lane: 0, to: 1 + i % 29, at: t); if i % 20 == 10 { k.edit(lane: 1, to: 1 + i / 20 % 29, at: t + 0.008) } }; XCTAssertEqual(Double(k.stack.past.count), 42.5, accuracy: 1.5)
     }
     func testAnEditThatChangesNothingRecordsNothingAndLeavesRedo() {
         var f = FunnelSim()

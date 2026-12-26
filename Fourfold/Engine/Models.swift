@@ -5928,7 +5928,8 @@ struct UndoStack<T: Equatable>: Equatable {
     private(set) var future: [T] = []
     private var lastKey: String? = nil
     /// Runs that began before the last one and are still going: two hands on two lanes, or a hand in each of two windows (review 2026-12-26). They came in turn, each made a step of every movement of the other's, and a second of that threw the whole history out.
-    private var openKeys: Set<String> = []
+    /// (The last sixteen: a key whose run is over never comes back, and nothing else says that it is over. A run that lasts through sixteen others is cut into another step, no more.)
+    private var openKeys: [String] = []
     /// The redo branch the run that is still open threw away when it began — handed back if that run turns out to be a no-op (`dropOpenRunIfUnchanged`).
     private var stashedFuture: [T]? = nil
     let cap: Int
@@ -5945,7 +5946,7 @@ struct UndoStack<T: Equatable>: Equatable {
         if continuesRun { return }                           // same ongoing gesture → don't re-push
         past.append(current)
         if past.count > cap { past.removeFirst() }
-        if coalesceKey == nil { openKeys = [] } else if let k = lastKey { openKeys.insert(k) }      // (a step of its own ends every run)
+        if coalesceKey == nil { openKeys = [] } else if let k = lastKey { openKeys = (openKeys + [k]).suffix(16) }      // (a step of its own ends every run)
         lastKey = coalesceKey
     }
     private mutating func endRuns() { lastKey = nil; openKeys = []; stashedFuture = nil }
