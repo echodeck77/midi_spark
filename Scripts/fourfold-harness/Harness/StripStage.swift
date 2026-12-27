@@ -1,6 +1,8 @@
 //  StripStage.swift
 //  LANE STRIP TIDY (ferry 2026-12-26) §10 test 5: the lane strip in set states, for pictures taken before and after the ferry.
-//    sh Scripts/fourfold-harness/run.sh --strips m8|m12|m16|drum [--light]        a picture: build/fourfold-harness/strips-<page>[-light].png
+//    sh Scripts/fourfold-harness/run.sh --strips m8|m12|m16|drum|x [--light]      a picture: build/fourfold-harness/strips-<page>[-light].png
+//  Page `x` is what else the strip draws (ferry 9.2): ALT's outline, the CC trace, REPEAT's hollow chip, a slot not yet known, a reader lane, POLY's other notes, withheld notes, a soloed-out lane, a follower's
+//  hits, RATCH's ticks.
 //  The picture is the stage's OWN: its window as the screen draws it, at the screen's own pixels (two a point). A simulator's screenshot of this landscape app on an upright iPad is scaled down to 1.39 pixels a point, too
 //  coarse to judge a half point by; it is kept only as the fallback.
 //  Every row is the REAL `EuclidLaneBox` with the real `EuclideousPartPlayButton`s, as the lane card mounts them, given a hand-made plan, hand-made notes and a clock at tempo 0, which holds the playhead on one step: the
@@ -31,6 +33,17 @@ struct StripStage: View {
         var kit: [Int] = []                              // DRUM: the steps the kit is sent on
         var layer = false                                // DRUM: on those steps the main drum sounds too (LAYER); false: the kit takes them (SWAP)
         var kitOn = true                                 // DRUM: SWAP | LAYER is on
+        // page x: what else the strip draws (hits are counted from 0, steps are steps)
+        var alt: Set<Int> = []                           // ALT: the steps whose hit plays in the ALT state
+        var cc = false                                   // the CC trace over the hits
+        var hollow: Set<Int> = []                        // REPEAT: the hits whose riff chip is hollow
+        var unknown: Set<Int> = []                       // the hits whose stack slot can't be predicted
+        var source: Int? = nil                           // a reader lane: the lane its riff is read from
+        var extra: [Int: [Int]] = [:]                    // POLY: the other riff ranks that start on a hit
+        var riffOff: Set<Int> = [], stackOff: Set<Int> = []   // GATE OFF: the hits whose riff note, or stack notes, are withheld
+        var soloedOut = false                            // another lane is soloed
+        var hitLane: Int? = nil                          // EUCLID FROM: the lane whose colour the hits take
+        var ratchDrum: [UInt8]? = nil, ratchKit: [UInt8]? = nil   // DRUM on the RATCH tab: the strikes of each step's drum hit and kit hit
         var steps: Int { hits.count }
     }
     private static func euclid(_ k: Int, _ n: Int, _ rot: Int = 0) -> [Bool] { (0..<n).map { (($0 + n - rot % n) % n * k) % n < k } }
@@ -59,10 +72,22 @@ struct StripStage: View {
                 Case(name: "12 steps, LAYER", lane: 3, hits: euclid(7, 12), drum: true, playhead: 9, kit: [3, 9], layer: true),
                 Case(name: "16 steps, SWAP", hits: euclid(9, 16), drum: true, playhead: 14, kit: [4, 14])]
     }
+    private static func extras() -> [Case] {
+        let h = euclid(5, 8)                             // hits on steps 0 2 4 5 7
+        return [Case(name: "ALT: three hits play in the ALT state", hits: h, playhead: 5, alt: [2, 5, 7]),
+                Case(name: "the CC trace", lane: 1, hits: h, playhead: 4, cc: true),
+                Case(name: "REPEAT's hollow chip on two hits; two stack slots not yet known", lane: 2, hits: h, playhead: 2, hollow: [1, 3], unknown: [3, 4]),
+                Case(name: "a reader lane (lane 2's riff) with POLY's other notes", lane: 3, hits: h, playhead: 4, source: 1, extra: [0: [5, 2], 2: [7]]),
+                Case(name: "GATE OFF: the riff withheld on hits 2 and 4, the stack on 3 and 4", hits: h, playhead: 7, riffOff: [1, 3], stackOff: [2, 3]),
+                Case(name: "a soloed-out lane", lane: 1, hits: h, playhead: 4, soloedOut: true),
+                Case(name: "EUCLID FROM: lane 1's card, the hits in lane 3's colour", hits: h, playhead: 4, hitLane: 2),
+                Case(name: "DRUM on the RATCH tab: ticks for the drum and the kit", lane: 2, hits: h, drum: true, playhead: 5, kit: [2, 5], layer: true, ratchDrum: [2, 0, 3, 0, 4, 2, 0, 3], ratchKit: [0, 0, 2, 0, 0, 3, 0, 0]),
+                Case(name: "DRUM on the RATCH tab, PLAY KIT off", lane: 3, hits: h, drum: true, stackOn: false, playhead: 5, kit: [2, 5], layer: true, ratchDrum: [2, 0, 3, 0, 4, 2, 0, 3], ratchKit: [0, 0, 2, 0, 0, 3, 0, 0])]
+    }
     /// `cost` (with `--strip-probe`): four lanes at 16 steps with both parts on, the playhead on a hit — §10 test 7. The clock runs (tempo 120), so the strips redraw every frame; after 20 s the mean time of a draw goes to the
     /// console.
     private static func cost() -> [Case] { (0..<4).map { Case(name: "lane \($0 + 1), 16 steps, both parts", lane: $0, hits: euclid(9, 16, $0), playhead: 14, stackRanks: [[2, 5]]) } }
-    private static let cases: [Case] = page == "cost" ? cost() : (page == "drum" ? drums() : melodic(page == "m16" ? 16 : (page == "m12" ? 12 : 8)))
+    private static let cases: [Case] = page == "cost" ? cost() : (page == "x" ? extras() : (page == "drum" ? drums() : melodic(page == "m16" ? 16 : (page == "m12" ? 12 : 8))))
 
     /// The plan the page would hand the strip, by hand.
     private static func plan(_ c: Case) -> EuclideousStripPlan {
@@ -70,14 +95,16 @@ struct StripStage: View {
         for i in 0..<c.steps where c.hits[i] {
             var h = EuclideousStripHit(); h.kind = .hit; h.tick = i; h.column = k % 8 + 1
             if !c.drum {
-                if c.riffOn { h.chip = EuclideousStripChip(rank: c.riffRanks[k % c.riffRanks.count], column: k % 8 + 1, hollow: false, grey: false) }
-                if c.stackOn { h.predictedStackRanks = c.stackRanks[(c.gaps ? i : k) % c.stackRanks.count] }
+                if c.riffOn { h.chip = EuclideousStripChip(rank: c.riffRanks[k % c.riffRanks.count], column: k % 8 + 1, hollow: c.hollow.contains(k), grey: false); h.extraRanks = c.extra[k] ?? [] }
+                if c.stackOn, !c.unknown.contains(k) { h.predictedStackRanks = c.stackRanks[(c.gaps ? i : k) % c.stackRanks.count] }
+                h.off = EuclideousStripOff(riffDue: c.riffOn, riffOff: c.riffOff.contains(k), stackDue: c.stackOn, stackOff: c.stackOff.contains(k))
             }
             hits[i] = h; k += 1
         }
         var p = EuclideousStripPlan(legs: [EuclideousStripLeg(hitSteps: (0..<c.steps).filter { c.hits[$0] }.map { EuclidHitStep(tick: $0, bufIdx: $0) }, hits: hits)], sweepLength: c.steps, cfg: nil, lapStartTick: nil,
                                     riffPlays: c.riffOn, shadowed: false, hitsPhrase: "", lane: c.lane)
         p.notesGaps = c.gaps; p.drum = c.drum; p.playDrumOn = c.riffOn; p.playSwapOn = c.stackOn
+        p.altHitSteps = c.alt; p.riffSourceColor = c.source.map { euclideousLaneTokens[$0 % 4] }; p.ratchDrumTicks = c.ratchDrum; p.ratchKitTicks = c.ratchKit
         // which rows are there: a MELODIC lane's by its parts; a DRUM lane's by `LaneStripTidy.drumRows`, as the page passes them (`EuclideousPage.laneStripPlan`)
         var drumLine = EuclidLine(); drumLine.laneMode = .drum; drumLine.riffOn = c.riffOn; drumLine.swapOn = c.kitOn; drumLine.notesOn = c.stackOn
         let rows = LaneStripTidy.drumRows(drumLine)
@@ -96,8 +123,8 @@ struct StripStage: View {
                 if c.hits[i], c.riffOn, !(kit && !c.layer) { riff.append(note(36 + c.lane)) }
                 if kit { stack.append(note(42 + c.lane, second: true)) }
             } else if c.hits[i] {
-                if c.riffOn { riff.append(note(60, rank: c.riffRanks[k % c.riffRanks.count])) }
-                if c.stackOn { for r in c.stackRanks[(c.gaps ? i : k) % c.stackRanks.count] { stack.append(note(60 + r, rank: r)) } }
+                if c.riffOn, !c.riffOff.contains(k) { riff.append(note(60, rank: c.riffRanks[k % c.riffRanks.count])) }
+                if c.stackOn, !c.stackOff.contains(k) { for r in c.stackRanks[(c.gaps ? i : k) % c.stackRanks.count] { stack.append(note(60 + r, rank: r)) } }
             } else if c.gaps, c.stackOn {
                 for r in c.stackRanks[i % c.stackRanks.count] { stack.append(note(60 + r, rank: r)) }
             }
@@ -110,6 +137,9 @@ struct StripStage: View {
         let p = plan(c), held = notes(c), accent = Color(hex: FourfoldLaneTone.dark[c.lane % 4]), now = c.playhead.map { (Double($0) + 0.5) * sub } ?? 0
         let hitSteps = (0..<c.steps).filter { c.hits[$0] }, stepOf: (Double) -> Int = { Int(($0 / sub).rounded()) }
         var line = EuclidLine(); line.steps = c.steps; line.pulses = hitSteps.count
+        // page x: a CC curve over the pass (a value 0…127 by beat), with a dot at each hit
+        let ccPoints: [CGPoint] = (0...16).map { CGPoint(x: Double($0) / 16 * Double(c.steps) * sub, y: 64 + 52 * sin(Double($0) / 16 * 2 * .pi * 1.5)) }
+        let cc: EuclideousStripCCInput? = c.cc ? EuclideousStripCCInput(points: ccPoints, dots: hitSteps.map { CGPoint(x: Double($0) * sub, y: emitterCCTraceValue(ccPoints, atBeat: Double($0) * sub) ?? 64) }, barBeats: Double(c.steps) * sub) : nil
         func button(_ second: Bool) -> AnyView {
             let on = second ? c.stackOn : c.riffOn, mine = second ? held.stack : held.riff
             var chip: EuclideousPartNoteChip? = nil, drumChip: EuclideousDrumPlayChip? = nil
@@ -124,7 +154,8 @@ struct StripStage: View {
                              clock: EuclidLiveClock(stepBeats: sub, cols: 8, anchor: now, anchorAt: Date(), tempo: page == "cost" ? 120 : 0, playing: c.playhead != nil), rate: .r1_16, spanN: 0,
                              onRotateDelta: { _ in }, onHitsDelta: { _ in }, onStepsDelta: { _ in }, onAllRotateDelta: { _ in }, onAllHitsDelta: { _ in }, onDragState: { _, _ in },
                              onSelect: { }, onToggleEnabled: { },
-                             strip: p, riffHeld: held.riff, stackHeld: held.stack, pulseLane: c.lane, soloButton: button(true), soloButtonWidth: EuclideousLaneCardMetrics.playButtonW, leadTile: button(false),
+                             strip: p, riffHeld: held.riff, stackHeld: held.stack, ccInput: cc, pulseLane: c.lane, hitColourLane: c.hitLane, soloButton: button(true), soloButtonWidth: EuclideousLaneCardMetrics.playButtonW,
+                             soloDim: c.soloedOut, leadTile: button(false),
                              partsOffDim: !c.riffOn && !c.stackOn, compact: true, grouped: true, patternOverride: c.hits, tidyGround: ground)
             .frame(width: width, height: EuclideousLaneCardMetrics.cometRowH)
     }
