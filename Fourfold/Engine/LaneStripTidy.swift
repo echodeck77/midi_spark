@@ -76,6 +76,54 @@ enum LaneStripTidy {
         (l.riffOnResolved && drumMaster, l.swapOnResolved && l.notesOnResolved && kitMaster)
     }
 
+    // MARK: §8 LIGHT MODE — every tidy colour as a pair, dark and light, so no view asks which mode it is in
+    /// A colour for each appearance, with its opacity in each.
+    struct Pair: Equatable { var dark: UInt32, light: UInt32, darkAlpha = 1.0, lightAlpha = 1.0 }
+    static func hex(_ c: EuclideousRGB) -> UInt32 { (UInt32(c.r) << 16) | (UInt32(c.g) << 8) | UInt32(c.b) }
+    static func rgb(_ h: UInt32) -> EuclideousRGB { EuclideousRGB(r: Int((h >> 16) & 0xFF), g: Int((h >> 8) & 0xFF), b: Int(h & 0xFF)) }
+    /// 8.4: a hit at rest and the playing hit, top and bottom, lanes 1 to 4. 8.5: the rest under the playhead. 8.6: a resting rank mark is the lane's ink at 72 %.
+    static let lightHit: [(top: UInt32, bottom: UInt32)] = [(0xFCA29C, 0xEF8F89), (0x71CAF8, 0x55BAEC), (0xDDB968, 0xCFA84D), (0x9BCF8A, 0x88C075)]
+    static let lightHitPlaying: [(top: UInt32, bottom: UInt32)] = [(0xE97873, 0xD76964), (0x19ACE7, 0x009CD6), (0xC59711, 0xB58700), (0x71B259, 0x62A34A)]
+    static let lightRestAtPlayhead: UInt32 = 0xB9BEC8, lightMarkRestOpacity = 0.72
+    /// The light counterparts of the two digit colours: ink on a fill, and white on a dark chip (LIGHT MODE §4.4, §6.4).
+    static let lightDigitDark = rgb(FourfoldStyle.Tone.onFill.light), lightDigitLight = EuclideousRGB(r: 0xFF, g: 0xFF, b: 0xFF)
+    /// The light ground under a strip: a card's, which Compact's strip fill also reads as.
+    static let lightGround = rgb(FourfoldStyle.Tone.card.light)
+    private static func l(_ lane: Int) -> Int { ((lane % 4) + 4) % 4 }
+    /// 8.2: an on button is fill 2 (its band is the lane colour, which reads as ink).
+    static func buttonFillPair(lane: Int, ground: EuclideousRGB = cardGround) -> Pair { Pair(dark: hex(buttonFill(lane: lane, ground: ground)), light: FourfoldLaneTone.lightHex(lane: l(lane), role: .fill2)) }
+    /// 8.3: the rail along the row is fill.
+    static func railPair(lane: Int, ground: EuclideousRGB = cardGround) -> Pair { Pair(dark: hex(rail(lane: lane, ground: ground)), light: FourfoldLaneTone.lightHex(lane: l(lane), role: .fill)) }
+    /// 5.1, 5.2 and 8.4: a hit's two colours. Dark: at rest lane100 × 0.76 → × 0.62; playing, the built lane100 → mid.
+    static func hitPairs(lane: Int, playing: Bool) -> (top: Pair, bottom: Pair) {
+        let i = l(lane), rest = hit(lane: lane)
+        if playing { return (Pair(dark: hex(self.lane(lane)), light: lightHitPlaying[i].top), Pair(dark: hex(stripHitMidColour(lane: lane)), light: lightHitPlaying[i].bottom)) }
+        return (Pair(dark: hex(rest.top), light: lightHit[i].top), Pair(dark: hex(rest.bottom), light: lightHit[i].bottom))
+    }
+    /// 8.4: the playing hit's glow, as built in dark; none in light.
+    static func glowPair(lane: Int, alpha: Double) -> Pair { Pair(dark: hex(self.lane(lane)), light: lightHitPlaying[l(lane)].top, darkAlpha: alpha, lightAlpha: 0) }
+    /// 5.5 and 8.5: a rest is rest cell B in light; under the playhead #B9BEC8.
+    static func restPair(atPlayhead: Bool) -> Pair { atPlayhead ? Pair(dark: hex(restAtPlayhead), light: lightRestAtPlayhead) : Pair(dark: hex(rest), light: FourfoldStyle.Tone.restB.light) }
+    /// 6.5, 8.5 and 8.6: a rank mark — at rest #0D0F14 at 50 % (light: the lane's ink at 72 %); sounding #FFFFFF (light: the sounding token). `dim` multiplies a resting mark (a withheld note's 42 %).
+    static func markPair(lane: Int, sounding: Bool, dim: Double = 1) -> Pair {
+        sounding ? Pair(dark: hex(markSounding), light: FourfoldStyle.Tone.sounding.light)
+                 : Pair(dark: hex(markRest), light: FourfoldLaneTone.lightHex(lane: l(lane), role: .ink), darkAlpha: markRestOpacity * dim, lightAlpha: lightMarkRestOpacity * dim)
+    }
+    /// 6.6: the ring round a stack mark beside the riff's line, the middle of the hit under it.
+    static func markRingPair(lane: Int) -> Pair {
+        let i = l(lane), a = rgb(lightHit[i].top), b = rgb(lightHit[i].bottom)
+        return Pair(dark: hex(hitMid(lane: lane)), light: hex(mix(a, share: 0.5, over: b)))
+    }
+    /// §4 and 8.7: a chip as it is drawn and its digits. Dark: `colour` (the riff map's, the grey ramp's, a drum button's), at rest mixed 26 % towards its ground. Light: that colour's own light value (the light riff map and
+    /// grey ramp), by the same rule on the light ground. The digits are chosen in each appearance against the chip as drawn there.
+    static func chipPairs(_ colour: EuclideousRGB, sounding: Bool, ground: EuclideousRGB = cardGround) -> (fill: Pair, digits: Pair) {
+        let lightColour = rgb(fourfoldLightHex(hex(colour)))
+        let dark = sounding ? colour : chipAtRest(colour, ground: ground), light = sounding ? lightColour : chipAtRest(lightColour, ground: lightGround)
+        return (Pair(dark: hex(dark), light: hex(light)), Pair(dark: hex(digits(on: dark)), light: hex(lightDigits(on: light))))
+    }
+    /// 4.3 in light: ink or white, whichever contrasts more with the chip as it is drawn.
+    static func lightDigits(on chip: EuclideousRGB) -> EuclideousRGB { contrast(lightDigitLight, chip) > contrast(lightDigitDark, chip) ? lightDigitLight : lightDigitDark }
+
     // MARK: colours
     static func lane(_ l: Int) -> EuclideousRGB { euclideousLaneTokens[((l % 4) + 4) % 4] }
     /// "Lane 20 %": `share` of `colour` and the rest `ground`, each 8-bit channel, rounded. An opaque colour, so it is the same wherever it is drawn.

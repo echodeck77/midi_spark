@@ -74,6 +74,40 @@ final class LaneStripTidyTests: XCTestCase {
         XCTAssertEqual((1...8).map { T.marksNeedSeparating(stack: $0, riff: 4, hitHeight: 31) }, [false, false, true, true, true, false, false, false])
         XCTAssertEqual(T.ccDot, 2)
     }
+    /// §8: the light values, lanes 1 to 4, and §10 test 3 in light: no chip's digit is under 4.1:1.
+    func testLightMode() {
+        func h(_ v: UInt32) -> String { String(format: "#%06X", v) }
+        XCTAssertEqual((0..<4).map { h(T.buttonFillPair(lane: $0).light) }, ["#FFC7C3", "#ADE0FC", "#EBD5A7", "#C3E2B9"], "8.2: an on button is fill 2")
+        XCTAssertEqual((0..<4).map { h(T.railPair(lane: $0).light) }, ["#FDB1AB", "#8AD2F9", "#E1C482", "#AAD69D"], "8.3: the rail is fill")
+        XCTAssertEqual((0..<4).map { h(T.hitPairs(lane: $0, playing: false).top.light) + " " + h(T.hitPairs(lane: $0, playing: false).bottom.light) }, ["#FCA29C #EF8F89", "#71CAF8 #55BAEC", "#DDB968 #CFA84D", "#9BCF8A #88C075"])
+        XCTAssertEqual((0..<4).map { h(T.hitPairs(lane: $0, playing: true).top.light) + " " + h(T.hitPairs(lane: $0, playing: true).bottom.light) }, ["#E97873 #D76964", "#19ACE7 #009CD6", "#C59711 #B58700", "#71B259 #62A34A"])
+        XCTAssertEqual(T.glowPair(lane: 0, alpha: 0.4).lightAlpha, 0, "8.4: no glow"); XCTAssertEqual(T.glowPair(lane: 0, alpha: 0.4).darkAlpha, 0.4)
+        XCTAssertEqual(h(T.restPair(atPlayhead: false).light), "#DFE2E7", "8.5: rest cell B"); XCTAssertEqual(h(T.restPair(atPlayhead: true).light), "#B9BEC8")
+        XCTAssertEqual(h(T.markPair(lane: 2, sounding: true).light), "#15171C", "8.5: a sounding mark is the sounding token")
+        let rest = T.markPair(lane: 2, sounding: false); XCTAssertEqual(h(rest.light), "#8C6000", "8.6: the lane's ink"); XCTAssertEqual(rest.lightAlpha, 0.72); XCTAssertEqual(rest.darkAlpha, 0.5); XCTAssertEqual(h(rest.dark), "#0D0F14")
+        // 8.4 says the hits are 1.5:1 or more against the rests. Measured (WCAG): each gradient's LOWER colour is; the upper ones are 1.38 to 1.50:1 (reported in the findings; the ferry's values stand)
+        let restB = T.rgb(T.restPair(atPlayhead: false).light)
+        for lane in 0..<4 {
+            XCTAssertGreaterThanOrEqual(T.contrast(T.rgb(T.lightHit[lane].bottom), restB), 1.5, "lane \(lane + 1), the lower colour")
+            XCTAssertGreaterThanOrEqual(T.contrast(T.rgb(T.lightHit[lane].top), restB), 1.38, "lane \(lane + 1), the upper colour")
+            XCTAssertGreaterThanOrEqual(T.contrast(T.rgb(T.lightHitPlaying[lane].top), restB), 1.5, "lane \(lane + 1), playing")
+        }
+        // the dark side of each pair is the dark look
+        XCTAssertEqual(h(T.hitPairs(lane: 0, playing: false).top.dark), "#B84444"); XCTAssertEqual(h(T.buttonFillPair(lane: 0).dark), "#43262A"); XCTAssertEqual(h(T.railPair(lane: 0).dark), "#733437")
+        // test 3 in light
+        var worst = 99.0, said = ""
+        func check(_ colour: EuclideousRGB, _ what: String) {
+            for sounding in [false, true] {
+                let p = T.chipPairs(colour, sounding: sounding), c = T.contrast(T.rgb(p.digits.light), T.rgb(p.fill.light))
+                if c < worst { worst = c; said = "\(what) \(sounding ? "sounding" : "at rest")" }
+                XCTAssertGreaterThanOrEqual(c, 4.1, "\(what) \(sounding ? "sounding" : "at rest"), light: \(h(p.digits.light)) on \(h(p.fill.light)) is \(String(format: "%.2f", c)):1")
+                XCTAssertEqual(p.digits.dark, T.hex(T.digits(on: T.rgb(p.fill.dark))), what)
+            }
+        }
+        for column in 1...8 { for rank in 1...8 { check(riffMapColour(column: column, rank: rank), "riff \(column)/\(rank)") } }
+        for rank in 1...8 { check(stackRankColour(rank: rank), "stack \(rank)") }
+        print("TIDY digits, light: the lowest contrast is \(String(format: "%.2f", worst)):1 (\(said))")
+    }
     /// §7: a DRUM lane's rows (7.4), its number's pill and digits (7.3), its sounding band (7.2).
     func testDrumLanes() {
         for drum in [false, true] { for swap in [false, true] { for kit in [false, true] { for dm in [false, true] { for km in [false, true] {

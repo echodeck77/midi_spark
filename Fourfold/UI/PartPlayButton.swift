@@ -227,9 +227,9 @@ struct EuclideousPartPlayButton: View {
             // built. Radius 8 on every other corner. Pressed as built (2.5).
             // (The edge is the part's own, RIFF's the top and STACK's the bottom, whether or not a rail runs on from it: a card in random mode shows the buttons alone.)
             let edge: EuclideousTileRailEdge = isNotes ? .bottom : .top
-            let shape = EuclideousTidyTile(radius: LaneStripTidy.buttonRadius, square: on ? edge : nil), fill = LaneStripTidy.buttonFill(lane: lane, ground: ground)
+            let shape = EuclideousTidyTile(radius: LaneStripTidy.buttonRadius, square: on ? edge : nil)
             return AnyView(ZStack(alignment: edge == .bottom ? .bottom : .top) {
-                shape.fill(on ? Color.fourfoldThemed(red: Double(fill.r) / 255, green: Double(fill.g) / 255, blue: Double(fill.b) / 255) : Color(hex: EuclideousPartPlayLook.tileRestFillHex))
+                shape.fill(on ? Color(tidy: LaneStripTidy.buttonFillPair(lane: lane, ground: ground)) : Color(hex: EuclideousPartPlayLook.tileRestFillHex))   // 8.2: fill 2 in light; the band below is the lane colour, ink in light
                 if pressed { shape.fill(Color(hex: EuclideousPartPlayLook.tilePressedFillHex)) }
                 if on { Rectangle().fill(accent).frame(height: LaneStripTidy.buttonBandH) }
             })

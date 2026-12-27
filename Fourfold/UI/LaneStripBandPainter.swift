@@ -104,6 +104,14 @@ private func laneStripDrawRankMark(_ ctx: inout GraphicsContext, cell: CGRect, h
 
 private func laneStripChipFont(_ size: CGFloat) -> Font { .system(size: size, weight: .heavy, design: .monospaced) }
 
+/// LANE STRIP TIDY 5.1 / 5.2 / 8.4: a hit's two colours, top and bottom. At rest the lane's two tidy shades; playing, the built fill — the CARD's own lane colour over the hit lane's mid, as it was — and in light the ferry's
+/// playing pair.
+private func laneStripHitColours(_ d: EuclideousStripBandInput, playing: Bool) -> (top: Color, bottom: Color) {
+    var p = LaneStripTidy.hitPairs(lane: d.hitColourLane, playing: playing)
+    if playing { p.top.dark = LaneStripTidy.hex(LaneStripTidy.lane(d.laneIndex)) }
+    return (Color(tidy: p.top), Color(tidy: p.bottom))
+}
+
 func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInput) {
     typealias M = LaneStripBandMetrics
     let n = d.frames.cells.count
@@ -136,7 +144,7 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
         g.clip(to: Path(CGRect(x: 0, y: 0, width: d.stripWidth, height: T)))
         g.drawLayer { layer in
             layer.addFilter(.blur(radius: M.glowBlur))
-            layer.fill(RoundedRectangle(cornerRadius: LaneStripTidy.radius(stepWidth: d.frames.cells[p].width)).path(in: d.frames.cells[p]), with: .color(d.tint.opacity(M.glowAlpha)))
+            layer.fill(RoundedRectangle(cornerRadius: LaneStripTidy.radius(stepWidth: d.frames.cells[p].width)).path(in: d.frames.cells[p]), with: .color(Color(tidy: LaneStripTidy.glowPair(lane: d.laneIndex, alpha: M.glowAlpha))))   // TIDY 8.4: no glow in light
         }
     }
     for i in 0..<n {
@@ -146,14 +154,12 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
         let look = stripCellLook(isHit: isHit, isPlayhead: atPlayhead)
         let shape = RoundedRectangle(cornerRadius: LaneStripTidy.radius(stepWidth: cell.width)).path(in: cell)   // TIDY 5.4: 24 % of the step's width, 2 to 4
         switch look.fill {
-        case .step:          ctx.fill(shape, with: .color(Color(LaneStripTidy.rest)))              // TIDY 5.5: the rest, with no highlight
-        case .playheadStep:  ctx.fill(shape, with: .color(Color(LaneStripTidy.restAtPlayhead)))    // TIDY 5.5: the rest at the playhead (the cap is drawn last)
+        case .step:          ctx.fill(shape, with: .color(Color(tidy: LaneStripTidy.restPair(atPlayhead: false))))   // TIDY 5.5: the rest, with no highlight (8.5: rest cell B)
+        case .playheadStep:  ctx.fill(shape, with: .color(Color(tidy: LaneStripTidy.restPair(atPlayhead: true))))    // TIDY 5.5: the rest at the playhead (the cap is drawn last)
         case .hit(let ph):   // TIDY 5.1: at rest lane100 × 0.76 → lane100 × 0.62. 5.2: the playing hit keeps its built fill, lane100 → mid (and its glow). §5.4 of the older ferry dims it
             let dim = d.cellDim * (d.offs(i).silent ? d.offDim : 1)   // GATE ABS | REL AND OFF: the hit dims only when no part plays on it
-            let rest = LaneStripTidy.hit(lane: d.hitColourLane)
-            let top = ph ? d.tint.opacity(dim) : Color(rest.top).opacity(dim)
-            let bottom = ph ? Color(stripHitMidColour(lane: d.hitColourLane)).opacity(dim) : Color(rest.bottom).opacity(dim)
-            ctx.fill(shape, with: .linearGradient(Gradient(colors: [top, bottom]),
+            let pair = laneStripHitColours(d, playing: ph)
+            ctx.fill(shape, with: .linearGradient(Gradient(colors: [pair.top.opacity(dim), pair.bottom.opacity(dim)]),
                                                   startPoint: CGPoint(x: cell.midX, y: cell.minY), endPoint: CGPoint(x: cell.midX, y: cell.maxY)))
         }
         // TIDY 5.3: the 3 pt lane bar along a hit's bottom is gone; the rank marks use the whole hit
@@ -184,7 +190,8 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
     // Over the cell fill + CC trace, under the §6 tick (§4.7). An off part (frac 0) draws none (§4.6).
     // LANE STRIP TIDY §6: the same ranks at the same times; the riff's mark is a LINE and the stack's a DOT (a bar each for several voices), so shape tells them apart. At rest #0D0F14 at 50 %, #FFFFFF while the note sounds.
     // A stack mark close to the riff's line draws on top, in a ring of the hit's mid colour (6.6).
-    let markRest = Color(LaneStripTidy.markRest), markSounding = Color(LaneStripTidy.markSounding), slim = d.frames.slim
+    let slim = d.frames.slim
+    func mark(_ sounding: Bool, dim: Double) -> Color { Color(tidy: LaneStripTidy.markPair(lane: d.hitColourLane, sounding: sounding, dim: dim)) }   // 8.6: at rest the lane's ink at 72 % in light
     for i in 0..<n where i < d.hits.count && d.hits[i].kind != .rhythmRest {
         let cell = d.frames.cells[i]
         let riffChip = riffFrac > 0 ? d.hits[i].chip : nil
@@ -192,7 +199,7 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
         let riffRanks: [Int] = riffChip.map { [$0.rank] + d.hits[i].extraRanks } ?? []     // POLY: the other riff notes started on this column
         for rank in riffRanks {
             let r = LaneStripTidy.riffMark(rank: rank, cell: cell, slim: slim)
-            ctx.fill(RoundedRectangle(cornerRadius: r.height / 2).path(in: r), with: .color(riffSounds ? markSounding : markRest.opacity(LaneStripTidy.markRestOpacity * (d.offs(i).riff ? d.offDim : 1))))
+            ctx.fill(RoundedRectangle(cornerRadius: r.height / 2).path(in: r), with: .color(mark(riffSounds, dim: d.offs(i).riff ? d.offDim : 1)))
         }
         if stackFrac > 0 {
             let played = i < s.stackChipRanks.count ? s.stackChipRanks[i] : []
@@ -203,9 +210,9 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
                 if sounds, laneStripStackBarFoldsIntoRiff(rank: m.rank, riffRank: riffChip?.rank, riffSounding: riffSounds) { continue }   // §4.4: one white mark, the riff's
                 func shape(_ r: CGRect) -> Path { m.dot ? Path(ellipseIn: r) : RoundedRectangle(cornerRadius: r.height / 2).path(in: r) }
                 if riffRanks.contains(where: { LaneStripTidy.marksNeedSeparating(stack: m.rank, riff: $0, hitHeight: cell.height) }) {
-                    ctx.fill(shape(m.rect.insetBy(dx: -ring, dy: -ring)), with: .color(Color(LaneStripTidy.hitMid(lane: d.hitColourLane))))
+                    ctx.fill(shape(m.rect.insetBy(dx: -ring, dy: -ring)), with: .color(Color(tidy: LaneStripTidy.markRingPair(lane: d.hitColourLane))))
                 }
-                ctx.fill(shape(m.rect), with: .color(sounds ? markSounding : markRest.opacity(LaneStripTidy.markRestOpacity * (d.offs(i).stack ? d.offDim : 1))))
+                ctx.fill(shape(m.rect), with: .color(mark(sounds, dim: d.offs(i).stack ? d.offDim : 1)))
             }
         }
     }
@@ -284,7 +291,7 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
         g.clip(to: Path(CGRect(x: 0, y: 0, width: d.stripWidth, height: T)))
         g.drawLayer { layer in
             layer.addFilter(.blur(radius: M.glowBlur))
-            layer.fill(RoundedRectangle(cornerRadius: LaneStripTidy.radius(stepWidth: d.frames.cells[p].width)).path(in: d.frames.cells[p]), with: .color(d.tint.opacity(M.glowAlpha)))
+            layer.fill(RoundedRectangle(cornerRadius: LaneStripTidy.radius(stepWidth: d.frames.cells[p].width)).path(in: d.frames.cells[p]), with: .color(Color(tidy: LaneStripTidy.glowPair(lane: d.laneIndex, alpha: M.glowAlpha))))   // TIDY 8.4: no glow in light
         }
     }
 
@@ -307,12 +314,10 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
         let atPlayhead = d.playheadStep == i
         if isHitCell(i) {   // 1. selected — TIDY 5.1 / 5.2, as a MELODIC lane's
             let dim = d.cellDim * (d.offs(i).silent ? d.offDim : 1)   // GATE ABS | REL AND OFF: the hit dims only when no part plays on it
-            let rest = LaneStripTidy.hit(lane: d.hitColourLane)
-            let top = atPlayhead ? d.tint.opacity(dim) : Color(rest.top).opacity(dim)
-            let bottom = atPlayhead ? Color(stripHitMidColour(lane: d.hitColourLane)).opacity(dim) : Color(rest.bottom).opacity(dim)
-            ctx.fill(shape, with: .linearGradient(Gradient(colors: [top, bottom]), startPoint: CGPoint(x: cell.midX, y: cell.minY), endPoint: CGPoint(x: cell.midX, y: cell.maxY)))
+            let pair = laneStripHitColours(d, playing: atPlayhead)
+            ctx.fill(shape, with: .linearGradient(Gradient(colors: [pair.top.opacity(dim), pair.bottom.opacity(dim)]), startPoint: CGPoint(x: cell.midX, y: cell.minY), endPoint: CGPoint(x: cell.midX, y: cell.maxY)))
         } else {
-            ctx.fill(shape, with: .color(Color(atPlayhead ? LaneStripTidy.restAtPlayhead : LaneStripTidy.rest)))   // TIDY 5.5: no highlight
+            ctx.fill(shape, with: .color(Color(tidy: LaneStripTidy.restPair(atPlayhead: atPlayhead))))   // TIDY 5.5: no highlight
         }
         // 3. TIDY 7.2: while the hit SOUNDS, main drum or kit, a #F2F4F7 band 3 tall along its bottom, inside its rounded corners. At rest none (the lane-coloured bar on a step the drum was sent on is gone: the number over
         //    the hit says it).
@@ -444,12 +449,12 @@ func laneStripDrawFooterChip(_ ctx: inout GraphicsContext, slot: CGRect, steps: 
     let size = labelSize ?? laneStripChipLabelSize(steps: steps), inside = frame.insetBy(dx: LaneStripTidy.ringW, dy: 0)
     for seg in laneStripFooterSegments(frameWidth: frame.width, ranks: ranks) {
         let rect = CGRect(x: frame.minX + seg.x, y: frame.minY, width: seg.width, height: frame.height)
-        let drawn = sounding ? stackRankColour(rank: seg.rank) : LaneStripTidy.chipAtRest(stackRankColour(rank: seg.rank), ground: ground)
-        ctx.fill(RoundedRectangle(cornerRadius: radius).path(in: rect), with: .color(Color(drawn).opacity(opacity)))
+        let look = LaneStripTidy.chipPairs(stackRankColour(rank: seg.rank), sounding: sounding, ground: ground)   // 8.7: the light grey ramp by the same rule
+        ctx.fill(RoundedRectangle(cornerRadius: radius).path(in: rect), with: .color(Color(tidy: look.fill).opacity(opacity)))
         guard !slim, labelled, rect.width >= LaneStripTidy.segmentDigitsMinW else { continue }   // §1.3: no labels on a slim band · TIDY 4.5: nor in a segment under 5.5
         let label = "\(seg.rank)", room = rect.intersection(inside)                               // 4.5: a digit is centred in what the ring leaves of its segment
         if laneStripChipLabelFits(label, chipWidth: rect.width, size: size) {   // §2.3: each segment's own width
-            ctx.draw(ctx.resolve(Text(label).font(laneStripChipFont(size)).foregroundColor(Color(LaneStripTidy.digits(on: drawn)).opacity(opacity))), at: CGPoint(x: room.midX, y: rect.midY), anchor: .center)
+            ctx.draw(ctx.resolve(Text(label).font(laneStripChipFont(size)).foregroundColor(Color(tidy: look.digits).opacity(opacity))), at: CGPoint(x: room.midX, y: rect.midY), anchor: .center)
         }
     }
     if sounding, opacity > 0.5 { laneStripDrawSoundStroke(&ctx, frame, radius: radius) }   // §2.4 · TIDY 4.7: a slim chip's ring too
@@ -489,9 +494,9 @@ func laneStripDrawChip(_ ctx: inout GraphicsContext, slot: CGRect, steps: Int, f
             labelColour = c
             if sounding, !slim, opacity > 0.5 { laneStripDrawSoundStroke(&ctx, frame) }   // §2.4 (as built)
         } else {
-            let drawn = sounding ? fillRGB(fill) : LaneStripTidy.chipAtRest(fillRGB(fill), ground: ground)   // TIDY 4.2
-            ctx.fill(shape, with: .color(Color(drawn).opacity(opacity)))
-            labelColour = Color(LaneStripTidy.digits(on: drawn))                                               // TIDY 4.3
+            let look = LaneStripTidy.chipPairs(fillRGB(fill), sounding: sounding, ground: ground)             // TIDY 4.2 · 8.7: the light riff map by the same rule
+            ctx.fill(shape, with: .color(Color(tidy: look.fill).opacity(opacity)))
+            labelColour = Color(tidy: look.digits)                                                             // TIDY 4.3
             if sounding, opacity > 0.5 { laneStripDrawSoundStroke(&ctx, frame, radius: radius) }               // §2.4 · TIDY 4.7: a slim chip's ring too
         }
     } else {

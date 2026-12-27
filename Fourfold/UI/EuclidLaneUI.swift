@@ -240,7 +240,7 @@ struct EuclidLaneBox: View {
                 let riffRailOn = drumRails ? (strip?.playDrumOn ?? false) : (strip?.riffPartOn ?? false)
                 let stackRailOn = drumRails ? (strip?.playSwapOn ?? false) : (strip?.notesPartOn ?? false)
                 // LANE STRIP TIDY 3.1: square ended, in the row's own dimmed colour, between the buttons (a TALL phone strip's riff rail starts where it did: PLAY RIFF is under the edit button there).
-                let rail: Color = tidyGround.map { let c = LaneStripTidy.rail(lane: idx, ground: $0); return Color.fourfoldThemed(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255) } ?? accent
+                let rail: Color = tidyGround.map { Color(tidy: LaneStripTidy.railPair(lane: idx, ground: $0)) } ?? accent   // 8.3: fill in light
                 let riffX = tidyGround == nil || riffRailX > 0 ? riffRailX : leadReserve - gap
                 let stackEnd = tidyGround != nil && soloButton != nil ? width - soloButtonWidth : width
                 ZStack(alignment: .topLeading) {

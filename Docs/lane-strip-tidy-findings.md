@@ -101,6 +101,10 @@ The drum strip paints what was SENT (STRIP OUTPUT, 2026-12-09), in three layers 
 8. **7.4 and the masters:** a MELODIC lane's row and rail also go when its header master is off (PAGE:3536). DRUM lanes do the same with the DRUM and KIT masters.
 9. **Test 5:** nothing in the app can hold a beat (the playhead is `anchor + elapsed × tempo ÷ 60`, ELU:485), so a playing strip never shows the same frame twice. The pictures come from a stage with hand-made states, plus stopped shots of the real page.
 
+10. **8.4's "1.5:1 or more against the rests"** (found while building, 2026-12-27): by WCAG's measure each resting gradient's LOWER colour is 1.5:1 or more against rest cell B (#DFE2E7), and so are the playing hits; the UPPER colours are 1.50, 1.41, 1.44 and 1.38:1 (lanes 1 to 4). The ferry's values are built as written; `LaneStripTidyTests.testLightMode` holds them and says so.
+11. **A reader lane's riff marks** carried its source lane's colour (RIFF SOURCE §9). By 6.5 a resting mark is #0D0F14 at 50 % whatever the lane, so that colour now shows on the reader's chips only.
+12. **6.7 "its dots become 2 across":** both of the CC trace's dots, the one at each hit (it was 3) and the one at the playhead (it was 4).
+
 Also: the scene pictures keep their look; the CC trace's top edge and the dead code are reported, not changed; "lane N %" mixes are per 8-bit channel, rounded, so the ferry's hexes are the tests' expected values.
 
 ## How it is built

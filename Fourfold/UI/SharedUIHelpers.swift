@@ -50,6 +50,8 @@ extension Color {
     /// A SHADE (a scrim behind a pop-up, a drop shadow) — black at `alpha` in dark, as built; the value ink in light (§3.4:
     /// nothing in light is pure black).
     static func fourfoldShade(_ alpha: Double) -> Color { fourfoldThemed(dark: 0x000000, light: FourfoldStyle.Tone.value.light, darkAlpha: alpha, lightAlpha: alpha) }
+    /// LANE STRIP TIDY §8: a strip colour given for both appearances (`LaneStripTidy.Pair`).
+    init(tidy p: LaneStripTidy.Pair) { self = Color.fourfoldThemed(dark: p.dark, light: p.light, darkAlpha: p.darkAlpha, lightAlpha: p.lightAlpha) }
     /// A colour that is the SAME in both appearances (the logo's faces, §8.2).
     static func fourfoldFixed(_ hex: UInt32, alpha: Double = 1) -> Color { fourfoldThemed(dark: hex, light: hex, darkAlpha: alpha, lightAlpha: alpha) }
 
