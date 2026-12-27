@@ -2617,7 +2617,7 @@ struct EuclideousPage: View {
         let stripPlan = laneStripPlan(planLane, euclideousDisplayLine(planLane, planLane < lines.count ? phaseLines[planLane] : line))
         let soloDimContent = soloSilenced(idx)
         let cometLine = euclideousEuclidRoot(lines, idx).root != idx ? euclideousEffectiveLine(lines, idx) : line
-        return laneCometRow(idx, line: cometLine, accent: accent, innerWidth: innerWidth, stripPlan: stripPlan, soloDimContent: soloDimContent, tall: tall, tileH: tileH)
+        return laneCometRow(idx, line: cometLine, accent: accent, innerWidth: innerWidth, stripPlan: stripPlan, soloDimContent: soloDimContent, tall: tall, tileH: tileH, ground: LaneStripTidy.compactGround)   // LANE STRIP TIDY: a strip of these three (Compact, the phone, the Controller's LANES) sits on #1D1E22
     }
 
     /// §2.4/§2.5: the selected lane's card — the same per-tab `tabContent` as the full card, WITHOUT the comet row header
@@ -3621,10 +3621,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// The card's TOP ROW — the play tile, the comet strip and the SOLO tile — shared by the front (PATTERN) and the back (MIX): the same view in the same place, so a flip never moves it.
     /// `tall` (FOURFOLD MINI §5.2, 2026-12-25): the phone's 74 pt strip, whose PLAY buttons have the edit button and the count above them.
-    private func laneCometRow(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false, tileH: CGFloat? = nil) -> AnyView {
-        AnyView(laneCometRowBody(idx, line: line, accent: accent, innerWidth: innerWidth, stripPlan: ratchTicked(idx, line, stripPlan), soloDimContent: soloDimContent, flipping: flipping, tall: tall, tileH: tileH))
+    private func laneCometRow(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false, tileH: CGFloat? = nil,
+                              ground: EuclideousRGB = LaneStripTidy.cardGround) -> AnyView {
+        AnyView(laneCometRowBody(idx, line: line, accent: accent, innerWidth: innerWidth, stripPlan: ratchTicked(idx, line, stripPlan), soloDimContent: soloDimContent, flipping: flipping, tall: tall, tileH: tileH, ground: ground))
     }
-    @ViewBuilder private func laneCometRowBody(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false, tileH: CGFloat? = nil) -> some View {
+    @ViewBuilder private func laneCometRowBody(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false, tileH: CGFloat? = nil,
+                                               ground: EuclideousRGB = LaneStripTidy.cardGround) -> some View {
         // LISTEN TAB: a FOLLOW lane PLAYS its partner's pattern, at the partner's rate — so its bar shows THAT (lit cells in the
         // partner's colour, faded; the comet sweeping at the partner's pace) and its bar gestures edit the PARTNER, the thing it
         // is following (2026-10-16). SHADOW keeps its footer-height partner-colour band (see `EuclidLaneBox`).
@@ -3711,8 +3713,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                       // LANE SOLO (2026-10-21, §1): the step-count box's slot — same 44 × 44 frame, so the strip doesn't move — now holds the SOLO button. `stepCountBadge` (and its parameter) stay, unused here (§1.3): the
                       // step count is still on the RHYTHM tab's STEPS stepper and in the strip's boxes. `soloDim` is "this lane is solo-silenced": its play button and strip dim; the button never does.
                       // PLAY RIFF / PLAY STACK ferry (2026-11-07): the play tile → PLAY RIFF (lead), the SOLO tile's slot → PLAY STACK — same 44 × 44 frames, so the comet strip and lock badge don't move. Lane PLAY / lane SOLO leave the card (MIX keeps the strip play + per-part solo).
-                      soloButton: tall ? phoneStripColumn(idx, isNotes: true, feed: chipFeed) : partPlayButton(idx, isNotes: true, feed: chipFeed, soloOnHold: true, tile: CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: tileH ?? cometRowH)), soloButtonWidth: stepCountBadgeTotalWidth, soloDim: soloDimContent,
-                      leadTile: tall ? phoneStripColumn(idx, isNotes: false, feed: chipFeed) : partPlayButton(idx, isNotes: false, feed: chipFeed, soloOnHold: true, tile: CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: tileH ?? cometRowH)),   // MOMENTARY PART SOLO (Paul 2026-12-03): hold PLAY RIFF / PLAY STACK (and the drum PLAY DRUM / PLAY SWAP) to solo that part while held
+                      soloButton: tall ? phoneStripColumn(idx, isNotes: true, feed: chipFeed) : partPlayButton(idx, isNotes: true, feed: chipFeed, soloOnHold: true, tile: CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: tileH ?? cometRowH), ground: ground), soloButtonWidth: stepCountBadgeTotalWidth, soloDim: soloDimContent,
+                      leadTile: tall ? phoneStripColumn(idx, isNotes: false, feed: chipFeed) : partPlayButton(idx, isNotes: false, feed: chipFeed, soloOnHold: true, tile: CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: tileH ?? cometRowH), ground: ground),   // MOMENTARY PART SOLO (Paul 2026-12-03): hold PLAY RIFF / PLAY STACK (and the drum PLAY DRUM / PLAY SWAP) to solo that part while held
                       // §4.1: both parts off → the comet strip greys (42 %) and keeps walking; one part on → no dim
                       partsOffDim: euclideousMixLayerIsOff(line, notes: false) && euclideousMixLayerIsOff(line, notes: true),
                       // EXACT DIMENSIONS (2026-10-13 ferry): zero self-padding, 6pt spacing, the CHIP+
@@ -3735,7 +3737,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                       mutedAt: cardMuteCells == 0xFFFF ? nil : { b in !euclideousLaneAudible(beat: lanesMusicalBeat(real: b), cells16: cardMuteCells, unitBeats: cardMuteUnit) },
                       lockOutline: lockOn(idx, .cometStrip),
                       lockBadge: lockBadgeView(idx),   // TAB STRIP §6.2: a locked lane's badge sits before SOLO, the strip ending sp4 before it
-                      riffRailX: tall ? EuclideousPhoneMetrics.columnW + EuclideousPhoneMetrics.stripInner : 0)
+                      riffRailX: tall ? EuclideousPhoneMetrics.columnW + EuclideousPhoneMetrics.stripInner : 0,
+                      tidyGround: ground)   // LANE STRIP TIDY §3
     }
 
     /// LANE STRIP BANDS ferry (2026-11-12): a lane's held notes for a part (riff = even part, stack = odd), from the live roll — the strip's header/footer rings and cell rank outlines read them.
@@ -4186,7 +4189,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// 30 Hz: the chip/triangle read `rollLive`, which the 30 Hz poll fills — sampling faster reads identical data. nil feed
     /// (the random card, `rail: false`, or stopped) ⇒ no chip, the word PLAY.
     private func partPlayButton(_ idx: Int, isNotes: Bool, rail: Bool = true, feed: EuclideousMixStripFeed? = nil, soloOnHold: Bool = false,
-                                tile: CGSize = CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: EuclideousLaneCardMetrics.cometRowH)) -> AnyView {
+                                tile: CGSize = CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: EuclideousLaneCardMetrics.cometRowH),
+                                ground: EuclideousRGB = LaneStripTidy.cardGround) -> AnyView {   // LANE STRIP TIDY: the ground its strip sits on (a card; Compact's, the phone's and the Controller's strips their own fill)
         let accent = laneAccents[idx % laneAccents.count]
         let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all)
         // DRUM LANE STRIP (ferry 2026-12-01, §2): on a DRUM lane the two buttons speak the drum's language — left PLAY DRUM (the riff flag),
@@ -4232,7 +4236,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             EuclideousPartPlayButton(isNotes: isNotes, accent: accent, on: on, sounding: sounding, noteChip: noteChip, drumNoteChip: drumChip,
                                      railEdge: (on && rail) ? (isNotes ? .bottom : .top) : nil, tile: tile, axLabel: label, heldByHeader: heldByHeader,
                                      riffSourceTab: riffSrc, riffSourceTabColor: riffSrc.map { lane100(laneAccents[$0 % laneAccents.count]) } ?? .clear,
-                                     nameOverride: drumName, inert: drumInert, onHold: holdSolo) { cardBackToggle(idx, isNotes ? .notes : .riff) }
+                                     nameOverride: drumName, inert: drumInert, lane: idx, ground: ground, onHold: holdSolo) { cardBackToggle(idx, isNotes ? .notes : .riff) }
         }
         // HEADER MASTER SOLO (Paul 2026-11-21): the button glyph dims to 42 % while JUST this part is solo-silenced (a held PLAY RIFF / PLAY STACK) and the lane still sounds its other part — so the silent part reads as silent on every tab.
         .opacity(partOnlySilenced(idx, part: isNotes ? 1 : 0) ? EuclideousLaneDimStyle.opacity : 1)
@@ -15260,7 +15264,7 @@ private extension EuclideousPage {
             } else {
                 phoneEditLook(idx, size: CGSize(width: PM.columnW, height: PM.columnTopH))
             }
-            partPlayButton(idx, isNotes: isNotes, feed: feed, soloOnHold: true, tile: CGSize(width: PM.columnW, height: playH))
+            partPlayButton(idx, isNotes: isNotes, feed: feed, soloOnHold: true, tile: CGSize(width: PM.columnW, height: playH), ground: LaneStripTidy.compactGround)
         })
     }
 

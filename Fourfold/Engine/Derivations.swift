@@ -6237,6 +6237,14 @@ func euclideousPartPlayType(height h: CGFloat, isNotes: Bool) -> EuclideousPartP
                                   lampStroke: EuclideousPartPlayLook.lampOffStroke, glowBlur: 4)
 }
 
+/// LANE STRIP TIDY 2.4 (ferry 2026-12-26): the lane strip's buttons name their part at ONE size — RIFF, STACK, DRUM and KIT all 9.5 pt heavy at 0.02 em — on the line they had. Everything else is `euclideousPartPlayType`'s
+/// (2.5: the triangle and the word PLAY as built), and the top line keeps its height, so the name does not move when a note chip takes PLAY's place.
+func euclideousPartPlayTidyType(height h: CGFloat, isNotes: Bool) -> EuclideousPartPlayType {
+    var t = euclideousPartPlayType(height: h, isNotes: isNotes)
+    t.nameSize = LaneStripTidy.nameSize; t.nameTracking = CGFloat(LaneStripTidy.nameTracking) * LaneStripTidy.nameSize; t.nameLineH = 1.06 * LaneStripTidy.nameSize
+    return t
+}
+
 /// §2.3 the lamp: a right-pointing triangle 5.5 × 6, its path `M1 1 L7 4.5 L1 8 Z` given in an 8 × 9 box. These are the path's three points and its own bounding box within that box (x 1…7, y 1…8), so the view (and a test) map them to the 5.5 × 6 frame.
 enum EuclideousPartPlayLamp {
     static let points: [CGPoint] = [CGPoint(x: 1, y: 1), CGPoint(x: 7, y: 4.5), CGPoint(x: 1, y: 8)]

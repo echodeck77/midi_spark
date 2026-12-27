@@ -170,6 +170,9 @@ struct EuclidLaneBox: View {
     var lockBadge: AnyView? = nil
     /// FOURFOLD MINI §5.2 (2026-12-25): where the riff's rail starts. 0 (every Fourfold caller): PLAY RIFF's leading edge, as the button is as tall as the row; a TALL phone strip has the edit button up there, so its rail starts at the steps.
     var riffRailX: CGFloat = 0
+    /// LANE STRIP TIDY (ferry 2026-12-26) §3: the ground this strip sits on. Set ⇒ the tidy rails: "lane 42 %", opaque on that ground, RIFF's from PLAY RIFF's inner edge to the last step's far edge and STACK's from the first
+    /// step's near edge to PLAY STACK's inner edge, where each meets its button's own band. nil (every other caller) ⇒ the rails as built.
+    var tidyGround: EuclideousRGB? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion   // PLAY BUTTONS RAIL+NOTE §3.4: no collapse ease under Reduce Motion
 
     var body: some View {
@@ -234,12 +237,16 @@ struct EuclidLaneBox: View {
                 // actual play state (`playDrumOn`/`playSwapOn`) instead — else PLAY DRUM off still showed a bright top rail ("looks active when disabled"). A MELODIC lane reads the part flags as before (the band and the rail agree).
                 let riffRailOn = (strip?.drum ?? false) ? (strip?.playDrumOn ?? false) : (strip?.riffPartOn ?? false)
                 let stackRailOn = (strip?.drum ?? false) ? (strip?.playSwapOn ?? false) : (strip?.notesPartOn ?? false)
+                // LANE STRIP TIDY 3.1: square ended, in the row's own dimmed colour, between the buttons (a TALL phone strip's riff rail starts where it did: PLAY RIFF is under the edit button there).
+                let rail: Color = tidyGround.map { let c = LaneStripTidy.rail(lane: idx, ground: $0); return Color.fourfoldThemed(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255) } ?? accent
+                let riffX = tidyGround == nil || riffRailX > 0 ? riffRailX : leadReserve - gap
+                let stackEnd = tidyGround != nil && soloButton != nil ? width - soloButtonWidth : width
                 ZStack(alignment: .topLeading) {
-                    accent.frame(width: max(0, width - badgeReserve - riffRailX), height: railH)             // riff: top edge
-                        .offset(x: riffRailX)
+                    rail.frame(width: max(0, width - badgeReserve - riffX), height: railH)             // riff: top edge
+                        .offset(x: riffX)
                         .opacity(riffRailOn ? 1 : 0)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: riffRailOn)   // COMPACT+STRIP STYLE §4.3: 0.15 s (was 0.12)
-                    accent.frame(width: max(0, width - leadReserve), height: railH)               // stack: bottom edge
+                    rail.frame(width: max(0, stackEnd - leadReserve), height: railH)               // stack: bottom edge
                         .offset(x: leadReserve, y: max(0, height - railH))
                         .opacity(stackRailOn ? 1 : 0)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: stackRailOn)   // COMPACT+STRIP STYLE §4.3: 0.15 s (was 0.12)

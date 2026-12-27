@@ -22,6 +22,23 @@ struct EuclideousPartPlayLampShape: Shape {
 /// that edge's stroke (the rail IS the edge). nil = off / the BUILD page ⇒ a full rounded-rect stroke on all four sides.
 enum EuclideousTileRailEdge { case top, bottom }
 
+/// LANE STRIP TIDY 2.1 (ferry 2026-12-26): a PLAY button's tile — radius `radius` on its corners, but square on the two along `square`, the edge its rail runs on (nil: all four round).
+struct EuclideousTidyTile: Shape {
+    var radius: CGFloat
+    var square: EuclideousTileRailEdge?
+    func path(in r: CGRect) -> Path {
+        let rr = max(0, min(radius, min(r.width, r.height) / 2))
+        guard let square else { return RoundedRectangle(cornerRadius: rr).path(in: r) }
+        let far = square == .top ? r.maxY : r.minY, near = square == .top ? r.minY : r.maxY
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: near)); p.addLine(to: CGPoint(x: r.maxX, y: near))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: far), tangent2End: CGPoint(x: r.minX, y: far), radius: rr)
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: far), tangent2End: CGPoint(x: r.minX, y: near), radius: rr)
+        p.closeSubpath()
+        return p
+    }
+}
+
 /// §2 the button. `isNotes` picks RIFF vs STACK; `accent` is the lane colour; `on` is the part's state; `sounding` (§1.4) is
 /// whether the part's held set is non-empty (the triangle 100 % vs 55 %); `railEdge` (§2.2) squares the rail-edge corners.
 /// Frame defaults to the card's 44 × 44 (the play / SOLO tile).
@@ -41,6 +58,10 @@ struct EuclideousPartPlayButton: View {
     var riffSourceTabColor: Color = .clear
     var nameOverride: String? = nil  // DRUM LANE STRIP (2026-12-01, §2): a drum lane names the buttons PLAY DRUM / PLAY SWAP|LAYER instead of RIFF / STACK. nil ⇒ RIFF / STACK as built.
     var inert: Bool = false          // §2.2: the right (PLAY SWAP) button when swapOn is false — drawn at 42 % and takes no tap (the stored mode still shows).
+    /// LANE STRIP TIDY (ferry 2026-12-26) §2: the lane this button is a strip's (0-based) and the ground the strip sits on. Set ⇒ the tidy look: an opaque "lane 20 %" fill with no outline when on, a lane100 band along its rail's
+    /// edge with square corners there, radius 8 elsewhere, one name size, the 20 × 10 note chip. nil (the FILL tab's and MIX's own buttons, ferry 9.3) ⇒ as built.
+    var lane: Int? = nil
+    var ground = LaneStripTidy.cardGround
     // MOMENTARY PART SOLO (Paul 2026-12-03): press-and-hold this button past the project's 0.3 s hold to momentary-solo its part
     // (the lane card passes it; it is NOT the tap). `true` at the hold crossing, `false` on release; a hold never also toggles the
     // part (Paul: "should not affect the tap on/off behaviour"). nil (MIX's PLAY buttons — MIX has its own S buttons —, the BUILD
@@ -54,7 +75,7 @@ struct EuclideousPartPlayButton: View {
     @State private var press = EuclideousRingPress()
     @State private var holdTask: Task<Void, Never>? = nil
 
-    private var type: EuclideousPartPlayType { euclideousPartPlayType(height: tile.height, isNotes: isNotes) }   // COMPACT+STRIP STYLE §4.2: fixed sizes, name by part
+    private var type: EuclideousPartPlayType { lane == nil ? euclideousPartPlayType(height: tile.height, isNotes: isNotes) : euclideousPartPlayTidyType(height: tile.height, isNotes: isNotes) }   // COMPACT+STRIP STYLE §4.2: fixed sizes, name by part · TIDY 2.4: one size
 
     var body: some View {
         content
@@ -125,12 +146,21 @@ struct EuclideousPartPlayButton: View {
             nameText
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, isNotes ? EuclideousPartPlayLook.leadInsetStack : EuclideousPartPlayLook.leadInsetRiff)
+        .padding(.leading, lane != nil ? LaneStripTidy.nameLead : (isNotes ? EuclideousPartPlayLook.leadInsetStack : EuclideousPartPlayLook.leadInsetRiff))   // TIDY 2.4: 7 for both
     }
     /// §4.1: line 1 is the triangle, then the word PLAY — or, while the part is running and has started a note, a chip of its
     /// most recent note-on hit (§4.2: 3 pt right of the triangle, filling to 3 pt inside the tile's right edge).
     @ViewBuilder private var topLine: some View {
-        if let drumNoteChip {
+        if lane != nil, drumNoteChip != nil || noteChip != nil {
+            // TIDY 2.3: the chip is 20 × 10 and ends 6.5 before the button's trailing edge, centred on the triangle's height; the line keeps PLAY's height
+            HStack(spacing: 0) {
+                lamp
+                Spacer(minLength: 0)
+                if let drumNoteChip { drumChipView(drumNoteChip) } else if let noteChip { noteChipView(noteChip) }
+            }
+            .frame(maxWidth: .infinity).frame(height: type.playLineH)
+            .padding(.trailing, LaneStripTidy.noteChipTrail)
+        } else if let drumNoteChip {
             HStack(spacing: 3) { lamp; drumChipView(drumNoteChip) }   // DRUM PITCH READOUTS (2026-12-04): the drum's live pitch, travel-coloured
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 3)
@@ -154,7 +184,7 @@ struct EuclideousPartPlayButton: View {
                 laneStripDrawChip(&ctx, slot: slot, steps: 8, fill: .map(riffMapColour(column: chip.column, rank: chip.rank)), label: "\(chip.column)", hollow: chip.hollow, sounding: nc.sounding)
             }
         }
-        .frame(maxWidth: .infinity).frame(height: hH)
+        .frame(maxWidth: lane == nil ? .infinity : LaneStripTidy.noteChipSize.width).frame(height: lane == nil ? hH : LaneStripTidy.noteChipSize.height)   // TIDY 2.3: 20 × 10
         .allowsHitTesting(false)   // §4.8: the chip never takes touches — a tap on it is a tap on the tile (it was eating the toggle)
     }
     /// DRUM PITCH READOUTS (2026-12-04): the drum lane's own chip — the live emitted pitch number on the travel-coloured fill,
@@ -165,7 +195,7 @@ struct EuclideousPartPlayButton: View {
         Canvas { ctx, size in
             laneStripDrawChip(&ctx, slot: CGRect(origin: .zero, size: size), steps: 8, fill: .rgb(nc.fill), label: nc.label, hollow: false, sounding: nc.sounding)
         }
-        .frame(maxWidth: .infinity).frame(height: hH)
+        .frame(maxWidth: lane == nil ? .infinity : LaneStripTidy.noteChipSize.width).frame(height: lane == nil ? hH : LaneStripTidy.noteChipSize.height)   // TIDY 2.3: 20 × 10
         .allowsHitTesting(false)   // §4.8: a tap on the chip is a tap on the tile
     }
     private var playText: some View {
@@ -186,16 +216,28 @@ struct EuclideousPartPlayButton: View {
         }
         return AnyView(name)
     }
-    private var tileBackground: some View {
+    private var tileBackground: AnyView {
         // COMPACT+STRIP STYLE §4.2 (2026-11-26): no outline stroke. Fill #25272C at rest; while the part plays, lane100 @ 14 %
         // with a 1 pt inner lane100 @ 50 % stroke. (Replaces §1.1/§1.2's no-fill + #5B606A stroke; the rail-edge squaring is
         // dropped with the stroke — the 2 pt rail sits on the tile's edge. A tap still fills #2B2D33 while pressed.)
+        if let lane {
+            // LANE STRIP TIDY 2.1 / 2.2: no outline. On: "lane 20 %", opaque on the strip's ground, and a lane100 band 2 tall across the button along its rail's edge, whose two corners are square. Off: the resting fill, as
+            // built. Radius 8 on every other corner. Pressed as built (2.5).
+            // (The edge is the part's own, RIFF's the top and STACK's the bottom, whether or not a rail runs on from it: a card in random mode shows the buttons alone.)
+            let edge: EuclideousTileRailEdge = isNotes ? .bottom : .top
+            let shape = EuclideousTidyTile(radius: LaneStripTidy.buttonRadius, square: on ? edge : nil), fill = LaneStripTidy.buttonFill(lane: lane, ground: ground)
+            return AnyView(ZStack(alignment: edge == .bottom ? .bottom : .top) {
+                shape.fill(on ? Color.fourfoldThemed(red: Double(fill.r) / 255, green: Double(fill.g) / 255, blue: Double(fill.b) / 255) : Color(hex: EuclideousPartPlayLook.tileRestFillHex))
+                if pressed { shape.fill(Color(hex: EuclideousPartPlayLook.tilePressedFillHex)) }
+                if on { Rectangle().fill(accent).frame(height: LaneStripTidy.buttonBandH) }
+            })
+        }
         let radius = EuclideousPartPlayLook.tileRadius
-        return ZStack {
+        return AnyView(ZStack {
             RoundedRectangle(cornerRadius: radius).fill(on ? accent.opacity(EuclideousPartPlayLook.runFillAlpha) : Color(hex: EuclideousPartPlayLook.tileRestFillHex))
             if pressed { RoundedRectangle(cornerRadius: radius).fill(Color(hex: EuclideousPartPlayLook.tilePressedFillHex)) }
             if on { RoundedRectangle(cornerRadius: radius).inset(by: 0.5).stroke(accent.opacity(EuclideousPartPlayLook.runStrokeAlpha), lineWidth: 1) }
-        }
+        })
     }
 
     /// §2.2: the tile stroke — a full rounded rect (nil), or an open 3-sided path with the rail edge omitted and its two

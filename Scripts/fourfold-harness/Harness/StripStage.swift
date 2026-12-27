@@ -98,7 +98,7 @@ struct StripStage: View {
         return (riff, stack)
     }
     /// One row: the lane card's top row, as `laneCometRowBody` mounts it.
-    private static func row(_ c: Case, width: CGFloat) -> some View {
+    private static func row(_ c: Case, width: CGFloat, ground: EuclideousRGB = LaneStripTidy.cardGround) -> some View {
         let p = plan(c), held = notes(c), accent = Color(hex: FourfoldLaneTone.dark[c.lane % 4]), now = c.playhead.map { (Double($0) + 0.5) * sub } ?? 0
         let hitSteps = (0..<c.steps).filter { c.hits[$0] }, stepOf: (Double) -> Int = { Int(($0 / sub).rounded()) }
         var line = EuclidLine(); line.steps = c.steps; line.pulses = hitSteps.count
@@ -110,14 +110,14 @@ struct StripStage: View {
                 drumChip = EuclideousDrumPlayChip(label: "\(pitch)", fill: euclideousDrumPlayChipFill(lane: c.lane, f: 1), sounding: mine.contains { $0.endBeat == nil })
             }
             return AnyView(EuclideousPartPlayButton(isNotes: second, accent: accent, on: on, sounding: on && mine.contains { $0.endBeat == nil }, noteChip: chip, drumNoteChip: drumChip, railEdge: second ? .bottom : .top,
-                                                    nameOverride: c.drum ? (second ? "KIT" : "DRUM") : nil, inert: c.drum && second && !c.kitOn, onTap: { }))
+                                                    nameOverride: c.drum ? (second ? "KIT" : "DRUM") : nil, inert: c.drum && second && !c.kitOn, lane: c.lane, ground: ground, onTap: { }))
         }
         return EuclidLaneBox(idx: c.lane, line: line, width: width, height: EuclideousLaneCardMetrics.cometRowH, accent: accent, selected: false, touched: false,
                              clock: EuclidLiveClock(stepBeats: sub, cols: 8, anchor: now, anchorAt: Date(), tempo: 0, playing: c.playhead != nil), rate: .r1_16, spanN: 0,
                              onRotateDelta: { _ in }, onHitsDelta: { _ in }, onStepsDelta: { _ in }, onAllRotateDelta: { _ in }, onAllHitsDelta: { _ in }, onDragState: { _, _ in },
                              onSelect: { }, onToggleEnabled: { },
                              strip: p, riffHeld: held.riff, stackHeld: held.stack, pulseLane: c.lane, soloButton: button(true), soloButtonWidth: EuclideousLaneCardMetrics.playButtonW, leadTile: button(false),
-                             partsOffDim: !c.riffOn && !c.stackOn, compact: true, grouped: true, patternOverride: c.hits)
+                             partsOffDim: !c.riffOn && !c.stackOn, compact: true, grouped: true, patternOverride: c.hits, tidyGround: ground)
             .frame(width: width, height: EuclideousLaneCardMetrics.cometRowH)
     }
     private static let fullWidth: CGFloat = 360.667                                  // the FULL card's content width at the landscape reference (380.667 less 10 a side)
@@ -131,7 +131,7 @@ struct StripStage: View {
                     Text("\(i + 1)  \(c.name)").font(.system(size: 10, design: .monospaced)).foregroundColor(.gray)
                     HStack(spacing: 28) {
                         Self.row(c, width: Self.fullWidth).padding(10).background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card)))
-                        Self.row(c, width: Self.compactWidth).padding(.horizontal, 3).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x1D1E22)))
+                        Self.row(c, width: Self.compactWidth, ground: LaneStripTidy.compactGround).padding(.horizontal, 3).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x1D1E22)))
                     }
                 }
             }
