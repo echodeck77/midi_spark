@@ -1,0 +1,567 @@
+full landscape-ref cards: 16.000 100.000 380.667 301.000 / 404.667 100.000 380.667 301.000 / 16.000 409.000 380.667 301.000 / 404.667 409.000 380.667 301.000
+full landscape-ref badge false: f037dc96e17b1f6d lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 264.667 44.000
+full landscape-ref badge false steps 2: 558af50758f2a830
+full landscape-ref badge false steps 3: 90c0320b0f906e77
+full landscape-ref badge false steps 4: af1b4f46ee957aa5
+full landscape-ref badge false steps 5: 9be183d2e3fbd866
+full landscape-ref badge false steps 6: 118cb79d2ca55552
+full landscape-ref badge false steps 7: 98a8725f8b1abf25
+full landscape-ref badge false steps 8: 5deabc93b804ae67
+full landscape-ref badge false steps 9: 5b207c6f91cf3387
+full landscape-ref badge false steps 10: 66c5440965136628
+full landscape-ref badge false steps 11: 81e8e05de992f190
+full landscape-ref badge false steps 12: a65f13f5df4dc3f0
+full landscape-ref badge false steps 13: b66c08d71119245f
+full landscape-ref badge false steps 14: ffee301eb69aa709
+full landscape-ref badge false steps 15: b41325deb74f8b79
+full landscape-ref badge false steps 16: c5bc73deea26266b
+full landscape-ref badge true: e8e6b1070963ca6d lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 226.667 44.000
+full landscape-ref badge true steps 2: 723ae6f28ff70d3e
+full landscape-ref badge true steps 3: 16c960803385c8d5
+full landscape-ref badge true steps 4: d243f1d6c3b1793c
+full landscape-ref badge true steps 5: 3543c58bb083d692
+full landscape-ref badge true steps 6: 21892ca9580a460e
+full landscape-ref badge true steps 7: c859d712b57062b2
+full landscape-ref badge true steps 8: 79d226e28844d4cd
+full landscape-ref badge true steps 9: 3607fcc8c34702d9
+full landscape-ref badge true steps 10: 4e475ae41c358de1
+full landscape-ref badge true steps 11: 45c6c106ca70b516
+full landscape-ref badge true steps 12: e477eb9b8721870e
+full landscape-ref badge true steps 13: a9a5ec8156eaf110
+full landscape-ref badge true steps 14: bc31f530ae1973d7
+full landscape-ref badge true steps 15: c4d794f08ea24951
+full landscape-ref badge true steps 16: 67f95b6114399981
+full portrait-ref cards: 16.000 147.000 387.000 301.667 / 411.000 147.000 387.000 301.667 / 16.000 456.667 387.000 301.667 / 411.000 456.667 387.000 301.667
+full portrait-ref badge false: edc88e610884671d lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 271.000 44.000
+full portrait-ref badge false steps 2: 5a7e2b18cf0b4314
+full portrait-ref badge false steps 3: 6f6660a95025d039
+full portrait-ref badge false steps 4: 58bf6594d8e2c785
+full portrait-ref badge false steps 5: deaf75ccbb1988ec
+full portrait-ref badge false steps 6: ed98eb1462a71a6
+full portrait-ref badge false steps 7: 5ba74d896d70728d
+full portrait-ref badge false steps 8: b02b0614d1f057a4
+full portrait-ref badge false steps 9: 4ac3178bd6036be2
+full portrait-ref badge false steps 10: e17839a4e34c1b53
+full portrait-ref badge false steps 11: 7c876c048d368559
+full portrait-ref badge false steps 12: 4aebb50ac52a5864
+full portrait-ref badge false steps 13: 6e3b0383158f58ed
+full portrait-ref badge false steps 14: a2682143f9235079
+full portrait-ref badge false steps 15: 532cbbb6a995d006
+full portrait-ref badge false steps 16: 66e3086763a67eb6
+full portrait-ref badge true: 7bbce243c6b3319 lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 233.000 44.000
+full portrait-ref badge true steps 2: 502976b1a564072
+full portrait-ref badge true steps 3: 619a7c196a46fe56
+full portrait-ref badge true steps 4: d1323fd25a0e1215
+full portrait-ref badge true steps 5: ac5f7ddd5bfecc41
+full portrait-ref badge true steps 6: d9d728513b335cca
+full portrait-ref badge true steps 7: a9c9b1da64e3fa98
+full portrait-ref badge true steps 8: 8526e6980bd018c9
+full portrait-ref badge true steps 9: a08e583dfa6d3a89
+full portrait-ref badge true steps 10: 1873523b7420508a
+full portrait-ref badge true steps 11: c88824e8ff4e2a9a
+full portrait-ref badge true steps 12: dcc559c6c538f11a
+full portrait-ref badge true steps 13: 60f45ed5cd648d67
+full portrait-ref badge true steps 14: 9435f8056962d6b5
+full portrait-ref badge true steps 15: c016a0880b816bb6
+full portrait-ref badge true steps 16: 29931fd903d9ed84
+full pro-11 cards: 16.000 100.000 387.333 355.000 / 411.333 100.000 387.333 355.000 / 16.000 463.000 387.333 355.000 / 411.333 463.000 387.333 355.000
+full pro-11 badge false: 8be4c460b9bdf6ed lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 271.333 44.000
+full pro-11 badge false steps 2: 4834e9af5406e95c
+full pro-11 badge false steps 3: f229e53d989d729
+full pro-11 badge false steps 4: cfb2d3cf77e4ef66
+full pro-11 badge false steps 5: f6f1b6eece3c9c16
+full pro-11 badge false steps 6: 8169f069355b72c8
+full pro-11 badge false steps 7: b5e2e602788782a6
+full pro-11 badge false steps 8: 9ad0c85cd5083a93
+full pro-11 badge false steps 9: b8dc6475e7ad3290
+full pro-11 badge false steps 10: 5b170d780d60c509
+full pro-11 badge false steps 11: 89598745ee6ae832
+full pro-11 badge false steps 12: 3c9ab74518b6d688
+full pro-11 badge false steps 13: da0592cf6d04822d
+full pro-11 badge false steps 14: 7a08b68f314af83f
+full pro-11 badge false steps 15: f88319734e6aa4fc
+full pro-11 badge false steps 16: 672ea0a9134fa078
+full pro-11 badge true: 511d4358019dbec0 lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 233.333 44.000
+full pro-11 badge true steps 2: 20a9c1da3fc2f4ba
+full pro-11 badge true steps 3: bcbc27b335c298d6
+full pro-11 badge true steps 4: 7acebf4877a4f073
+full pro-11 badge true steps 5: aef8baa761399aea
+full pro-11 badge true steps 6: 50b3d58cdbc1d754
+full pro-11 badge true steps 7: 9cf30a8bcc866848
+full pro-11 badge true steps 8: e8d8323aff26b7b0
+full pro-11 badge true steps 9: 90a2ba5746161b16
+full pro-11 badge true steps 10: 4728a130fcde3721
+full pro-11 badge true steps 11: 2398434c5305cc50
+full pro-11 badge true steps 12: 99d498fd231cd20a
+full pro-11 badge true steps 13: 66d15cdc6f651cfe
+full pro-11 badge true steps 14: 1f12100160c51651
+full pro-11 badge true steps 15: c1b3241da643a5bb
+full pro-11 badge true steps 16: 58343db86f393706
+full air-13 cards: 16.000 100.000 380.667 384.032 / 404.667 100.000 380.667 384.032 / 16.000 492.032 380.667 384.032 / 404.667 492.032 380.667 384.032
+full air-13 badge false: 8ac7645459112b3d lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 264.667 44.000
+full air-13 badge false steps 2: 558af50758f2a830
+full air-13 badge false steps 3: 90c0320b0f906e77
+full air-13 badge false steps 4: af1b4f46ee957aa5
+full air-13 badge false steps 5: 9be183d2e3fbd866
+full air-13 badge false steps 6: 118cb79d2ca55552
+full air-13 badge false steps 7: 98a8725f8b1abf25
+full air-13 badge false steps 8: 5deabc93b804ae67
+full air-13 badge false steps 9: 5b207c6f91cf3387
+full air-13 badge false steps 10: 66c5440965136628
+full air-13 badge false steps 11: 81e8e05de992f190
+full air-13 badge false steps 12: a65f13f5df4dc3f0
+full air-13 badge false steps 13: b66c08d71119245f
+full air-13 badge false steps 14: ffee301eb69aa709
+full air-13 badge false steps 15: b41325deb74f8b79
+full air-13 badge false steps 16: c5bc73deea26266b
+full air-13 badge true: 37a0240e3e00d723 lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 226.667 44.000
+full air-13 badge true steps 2: 723ae6f28ff70d3e
+full air-13 badge true steps 3: 16c960803385c8d5
+full air-13 badge true steps 4: d243f1d6c3b1793c
+full air-13 badge true steps 5: 3543c58bb083d692
+full air-13 badge true steps 6: 21892ca9580a460e
+full air-13 badge true steps 7: c859d712b57062b2
+full air-13 badge true steps 8: 79d226e28844d4cd
+full air-13 badge true steps 9: 3607fcc8c34702d9
+full air-13 badge true steps 10: 4e475ae41c358de1
+full air-13 badge true steps 11: 45c6c106ca70b516
+full air-13 badge true steps 12: e477eb9b8721870e
+full air-13 badge true steps 13: a9a5ec8156eaf110
+full air-13 badge true steps 14: bc31f530ae1973d7
+full air-13 badge true steps 15: c4d794f08ea24951
+full air-13 badge true steps 16: 67f95b6114399981
+full pro-13 cards: 16.000 100.000 380.667 384.250 / 404.667 100.000 380.667 384.250 / 16.000 492.250 380.667 384.250 / 404.667 492.250 380.667 384.250
+full pro-13 badge false: 67bc31af62606260 lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 264.667 44.000
+full pro-13 badge false steps 2: 558af50758f2a830
+full pro-13 badge false steps 3: 90c0320b0f906e77
+full pro-13 badge false steps 4: af1b4f46ee957aa5
+full pro-13 badge false steps 5: 9be183d2e3fbd866
+full pro-13 badge false steps 6: 118cb79d2ca55552
+full pro-13 badge false steps 7: 98a8725f8b1abf25
+full pro-13 badge false steps 8: 5deabc93b804ae67
+full pro-13 badge false steps 9: 5b207c6f91cf3387
+full pro-13 badge false steps 10: 66c5440965136628
+full pro-13 badge false steps 11: 81e8e05de992f190
+full pro-13 badge false steps 12: a65f13f5df4dc3f0
+full pro-13 badge false steps 13: b66c08d71119245f
+full pro-13 badge false steps 14: ffee301eb69aa709
+full pro-13 badge false steps 15: b41325deb74f8b79
+full pro-13 badge false steps 16: c5bc73deea26266b
+full pro-13 badge true: c08c01089567b02a lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 226.667 44.000
+full pro-13 badge true steps 2: 723ae6f28ff70d3e
+full pro-13 badge true steps 3: 16c960803385c8d5
+full pro-13 badge true steps 4: d243f1d6c3b1793c
+full pro-13 badge true steps 5: 3543c58bb083d692
+full pro-13 badge true steps 6: 21892ca9580a460e
+full pro-13 badge true steps 7: c859d712b57062b2
+full pro-13 badge true steps 8: 79d226e28844d4cd
+full pro-13 badge true steps 9: 3607fcc8c34702d9
+full pro-13 badge true steps 10: 4e475ae41c358de1
+full pro-13 badge true steps 11: 45c6c106ca70b516
+full pro-13 badge true steps 12: e477eb9b8721870e
+full pro-13 badge true steps 13: a9a5ec8156eaf110
+full pro-13 badge true steps 14: bc31f530ae1973d7
+full pro-13 badge true steps 15: c4d794f08ea24951
+full pro-13 badge true steps 16: 67f95b6114399981
+full pro-11-portrait cards: 16.000 147.000 397.000 337.667 / 421.000 147.000 397.000 337.667 / 16.000 492.667 397.000 337.667 / 421.000 492.667 397.000 337.667
+full pro-11-portrait badge false: 30686fb094f632d lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 281.000 44.000
+full pro-11-portrait badge false steps 2: effdbe01c0dc1d73
+full pro-11-portrait badge false steps 3: de673ea4758d8bab
+full pro-11-portrait badge false steps 4: 49a354ed2ef6ac6
+full pro-11-portrait badge false steps 5: 11059f15983f6c0c
+full pro-11-portrait badge false steps 6: 8b60795687876845
+full pro-11-portrait badge false steps 7: e2ca885de7d28393
+full pro-11-portrait badge false steps 8: fcc11ae92e2371b1
+full pro-11-portrait badge false steps 9: 1e6cb2ac2244f709
+full pro-11-portrait badge false steps 10: 39bc1eca8b1bafe1
+full pro-11-portrait badge false steps 11: e156a81d25e18ae1
+full pro-11-portrait badge false steps 12: 2c7d45d4cc74ba3
+full pro-11-portrait badge false steps 13: bef1c8b51a9256
+full pro-11-portrait badge false steps 14: 85c8102c5f427e4a
+full pro-11-portrait badge false steps 15: 3d77a0551c490561
+full pro-11-portrait badge false steps 16: e59ed735ae9915ab
+full pro-11-portrait badge true: ed73904fd526fcb5 lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 243.000 44.000
+full pro-11-portrait badge true steps 2: fbad052eca9e7072
+full pro-11-portrait badge true steps 3: df5d19edfcce14a4
+full pro-11-portrait badge true steps 4: c7f7b2d8fbad09a7
+full pro-11-portrait badge true steps 5: 6fd27a32303222aa
+full pro-11-portrait badge true steps 6: 170900ff91c0e375
+full pro-11-portrait badge true steps 7: a12a99f3fb6250d3
+full pro-11-portrait badge true steps 8: 7ff29dd91138ff5e
+full pro-11-portrait badge true steps 9: 37a6849e322c3194
+full pro-11-portrait badge true steps 10: 541384039b6b1dc4
+full pro-11-portrait badge true steps 11: c0e673b84941a754
+full pro-11-portrait badge true steps 12: 4d1e86d5d8c954fa
+full pro-11-portrait badge true steps 13: a1214325a354bac9
+full pro-11-portrait badge true steps 14: 9ce790399b0ea497
+full pro-11-portrait badge true steps 15: c20061667b13cd2d
+full pro-11-portrait badge true steps 16: 8f0d2d7cee365096
+full air-13-portrait cards: 16.000 147.000 406.667 313.778 / 430.667 147.000 406.667 313.778 / 16.000 468.778 406.667 313.778 / 430.667 468.778 406.667 313.778
+full air-13-portrait badge false: 405d91543bbfe916 lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 290.667 44.000
+full air-13-portrait badge false steps 2: dc2214b4ea74be88
+full air-13-portrait badge false steps 3: 2ccc3423a51ab24a
+full air-13-portrait badge false steps 4: 990a82b9297f8caa
+full air-13-portrait badge false steps 5: fe6b1fd622e7eefb
+full air-13-portrait badge false steps 6: 6e41946404f308bd
+full air-13-portrait badge false steps 7: e87c8a93b05fd127
+full air-13-portrait badge false steps 8: 10a2d9524eaae489
+full air-13-portrait badge false steps 9: 9c2cfeaeafc25021
+full air-13-portrait badge false steps 10: 6be16adf0ff94295
+full air-13-portrait badge false steps 11: 4fb8c5bc7833a0fd
+full air-13-portrait badge false steps 12: 6e8f6591a7910bef
+full air-13-portrait badge false steps 13: 1475fe83d15ec282
+full air-13-portrait badge false steps 14: 716fcf66aaa6e4c1
+full air-13-portrait badge false steps 15: 9982e4917951adaf
+full air-13-portrait badge false steps 16: c428730d7825c541
+full air-13-portrait badge true: fc28d7a7a35b81b6 lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 252.667 44.000
+full air-13-portrait badge true steps 2: f3507ae654e62f66
+full air-13-portrait badge true steps 3: 613b67e4f6d11282
+full air-13-portrait badge true steps 4: 92600e5e60ba3009
+full air-13-portrait badge true steps 5: 24aceb40752c8bda
+full air-13-portrait badge true steps 6: 72dabd979ef1b353
+full air-13-portrait badge true steps 7: 7543d167318b1ab1
+full air-13-portrait badge true steps 8: 1a9d21052ba1a00b
+full air-13-portrait badge true steps 9: 4806fc0d928fc79d
+full air-13-portrait badge true steps 10: 970c964df454ae84
+full air-13-portrait badge true steps 11: bbea6aeec69f1167
+full air-13-portrait badge true steps 12: 6979d2a001e28198
+full air-13-portrait badge true steps 13: c52c80c75a5df6c1
+full air-13-portrait badge true steps 14: 3e5ed1f8b0c051c9
+full air-13-portrait badge true steps 15: 3d77b3f1057da6fe
+full air-13-portrait badge true steps 16: 5ada3d0aa26156b4
+full pro-13-portrait cards: 16.000 147.000 410.000 316.556 / 434.000 147.000 410.000 316.556 / 16.000 471.556 410.000 316.556 / 434.000 471.556 410.000 316.556
+full pro-13-portrait badge false: f98fe91a9867284d lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 294.000 44.000
+full pro-13-portrait badge false steps 2: e820776cfc3c304c
+full pro-13-portrait badge false steps 3: d92fe6b28887b2c6
+full pro-13-portrait badge false steps 4: fb8a1c05738dd487
+full pro-13-portrait badge false steps 5: ecf18be4a54123d
+full pro-13-portrait badge false steps 6: 828952b781aa2087
+full pro-13-portrait badge false steps 7: 288e32d800a428c3
+full pro-13-portrait badge false steps 8: c3e2c8be38fedc1b
+full pro-13-portrait badge false steps 9: 33d3cc72edfef24b
+full pro-13-portrait badge false steps 10: a9683dd8c875f17c
+full pro-13-portrait badge false steps 11: d887b4c596077e1f
+full pro-13-portrait badge false steps 12: 2d7afc141aeb60e6
+full pro-13-portrait badge false steps 13: b6ff7c3076ff0265
+full pro-13-portrait badge false steps 14: a85c5f2aee669e6a
+full pro-13-portrait badge false steps 15: 85e4af61454b94ba
+full pro-13-portrait badge false steps 16: f70c235acc15c217
+full pro-13-portrait badge true: f5ebd940a07ed789 lead 10.000 10.000 44.000 44.000 strip 58.000 10.000 256.000 44.000
+full pro-13-portrait badge true steps 2: ea7cc2947dfae9e
+full pro-13-portrait badge true steps 3: a8151fe4472e0ea5
+full pro-13-portrait badge true steps 4: 3947af05e2a5dd2c
+full pro-13-portrait badge true steps 5: eb44ce46cb33c2f6
+full pro-13-portrait badge true steps 6: 3577093f0ab85ae4
+full pro-13-portrait badge true steps 7: c94a41e1b34d0f11
+full pro-13-portrait badge true steps 8: a22a87d68d7af102
+full pro-13-portrait badge true steps 9: 67da68a701f96c28
+full pro-13-portrait badge true steps 10: d37e2859e22aba9c
+full pro-13-portrait badge true steps 11: 8d1a45d19488b7e9
+full pro-13-portrait badge true steps 12: f6074ec3995de3d
+full pro-13-portrait badge true steps 13: 85fe29b1fd49f28a
+full pro-13-portrait badge true steps 14: c705ca7991d80c0a
+full pro-13-portrait badge true steps 15: f12cc4405c52edb7
+full pro-13-portrait badge true steps 16: 1c551e442954fea5
+compact 900x600 lane 0: strip 13.000 152.000 467.000 50.000 chip 16.000 154.000 22.000 46.000 hit 13.000 152.000 29.000 50.000 riff 42.000 154.000 44.000 46.000 steps 90.000 154.000 339.000 46.000 stack 433.000 154.000 44.000 46.000
+compact 900x600 steps 2: 81cda95ac74f78e7
+compact 900x600 steps 3: 66797e217910ffca
+compact 900x600 steps 4: 5c282ac42b7fb0b7
+compact 900x600 steps 5: 36d2686bc0ee112
+compact 900x600 steps 6: 72934792c2f2ce30
+compact 900x600 steps 7: 1272900ea3951f46
+compact 900x600 steps 8: a6e8e7f134be2751
+compact 900x600 steps 9: ddf6de7e59cee69e
+compact 900x600 steps 10: 5e022072d6e1d126
+compact 900x600 steps 11: 391c2b3274e2da29
+compact 900x600 steps 12: b68d39691d31c411
+compact 900x600 steps 13: 596176b2caa4b4d1
+compact 900x600 steps 14: cde006315b9c13e3
+compact 900x600 steps 15: 862cdf01e8c54429
+compact 900x600 steps 16: 5ad89b30aa966597
+compact 900x600 lane 1: strip 13.000 205.000 467.000 50.000 chip 16.000 207.000 22.000 46.000 hit 13.000 205.000 29.000 50.000 riff 42.000 207.000 44.000 46.000 steps 90.000 207.000 339.000 46.000 stack 433.000 207.000 44.000 46.000
+compact 900x600 lane 2: strip 13.000 258.000 467.000 50.000 chip 16.000 260.000 22.000 46.000 hit 13.000 258.000 29.000 50.000 riff 42.000 260.000 44.000 46.000 steps 90.000 260.000 339.000 46.000 stack 433.000 260.000 44.000 46.000
+compact 900x600 lane 3: strip 13.000 311.000 467.000 50.000 chip 16.000 313.000 22.000 46.000 hit 13.000 311.000 29.000 50.000 riff 42.000 313.000 44.000 46.000 steps 90.000 313.000 339.000 46.000 stack 433.000 313.000 44.000 46.000
+compact 760x480 lane 0: strip 13.000 152.000 466.000 50.000 chip 16.000 154.000 22.000 46.000 hit 13.000 152.000 29.000 50.000 riff 42.000 154.000 44.000 46.000 steps 90.000 154.000 338.000 46.000 stack 432.000 154.000 44.000 46.000
+compact 760x480 steps 2: 41be3e2152a08c75
+compact 760x480 steps 3: 28ccec8c05d3f468
+compact 760x480 steps 4: 989bc6bf68e649e0
+compact 760x480 steps 5: 266aa61f0cc611f4
+compact 760x480 steps 6: 44f72740b0e41ae5
+compact 760x480 steps 7: c57d52804ceb1c1d
+compact 760x480 steps 8: 52b796611b067e97
+compact 760x480 steps 9: d7d23fd9e9f9b564
+compact 760x480 steps 10: f033a4c988a1f36c
+compact 760x480 steps 11: b0f29d0d53607a37
+compact 760x480 steps 12: 98f21a6fbea82149
+compact 760x480 steps 13: 41c98883b3e0b2e9
+compact 760x480 steps 14: ec041aa4992ae53c
+compact 760x480 steps 15: 9ca55e81d84d3076
+compact 760x480 steps 16: b51878acc86c1b23
+compact 760x480 lane 1: strip 13.000 205.000 466.000 50.000 chip 16.000 207.000 22.000 46.000 hit 13.000 205.000 29.000 50.000 riff 42.000 207.000 44.000 46.000 steps 90.000 207.000 338.000 46.000 stack 432.000 207.000 44.000 46.000
+compact 760x480 lane 2: strip 13.000 258.000 466.000 50.000 chip 16.000 260.000 22.000 46.000 hit 13.000 258.000 29.000 50.000 riff 42.000 260.000 44.000 46.000 steps 90.000 260.000 338.000 46.000 stack 432.000 260.000 44.000 46.000
+compact 760x480 lane 3: strip 13.000 311.000 466.000 50.000 chip 16.000 313.000 22.000 46.000 hit 13.000 311.000 29.000 50.000 riff 42.000 313.000 44.000 46.000 steps 90.000 313.000 338.000 46.000 stack 432.000 313.000 44.000 46.000
+compact 640x480 lane 0: strip 13.000 152.000 466.000 50.000 chip 16.000 154.000 22.000 46.000 hit 13.000 152.000 29.000 50.000 riff 42.000 154.000 44.000 46.000 steps 90.000 154.000 338.000 46.000 stack 432.000 154.000 44.000 46.000
+compact 640x480 steps 2: 41be3e2152a08c75
+compact 640x480 steps 3: 28ccec8c05d3f468
+compact 640x480 steps 4: 989bc6bf68e649e0
+compact 640x480 steps 5: 266aa61f0cc611f4
+compact 640x480 steps 6: 44f72740b0e41ae5
+compact 640x480 steps 7: c57d52804ceb1c1d
+compact 640x480 steps 8: 52b796611b067e97
+compact 640x480 steps 9: d7d23fd9e9f9b564
+compact 640x480 steps 10: f033a4c988a1f36c
+compact 640x480 steps 11: b0f29d0d53607a37
+compact 640x480 steps 12: 98f21a6fbea82149
+compact 640x480 steps 13: 41c98883b3e0b2e9
+compact 640x480 steps 14: ec041aa4992ae53c
+compact 640x480 steps 15: 9ca55e81d84d3076
+compact 640x480 steps 16: b51878acc86c1b23
+compact 640x480 lane 1: strip 13.000 205.000 466.000 50.000 chip 16.000 207.000 22.000 46.000 hit 13.000 205.000 29.000 50.000 riff 42.000 207.000 44.000 46.000 steps 90.000 207.000 338.000 46.000 stack 432.000 207.000 44.000 46.000
+compact 640x480 lane 2: strip 13.000 258.000 466.000 50.000 chip 16.000 260.000 22.000 46.000 hit 13.000 258.000 29.000 50.000 riff 42.000 260.000 44.000 46.000 steps 90.000 260.000 338.000 46.000 stack 432.000 260.000 44.000 46.000
+compact 640x480 lane 3: strip 13.000 311.000 466.000 50.000 chip 16.000 313.000 22.000 46.000 hit 13.000 311.000 29.000 50.000 riff 42.000 313.000 44.000 46.000 steps 90.000 313.000 338.000 46.000 stack 432.000 313.000 44.000 46.000
+compact 1180x520 lane 0: strip 13.000 105.000 619.000 50.000 chip 16.000 107.000 22.000 46.000 hit 13.000 105.000 29.000 50.000 riff 42.000 107.000 44.000 46.000 steps 90.000 107.000 491.000 46.000 stack 585.000 107.000 44.000 46.000
+compact 1180x520 steps 2: ce1fce0ea42cd29a
+compact 1180x520 steps 3: f5e410bfe977743d
+compact 1180x520 steps 4: 5f22889c0b28ace9
+compact 1180x520 steps 5: 2314e0e7ffea3ec
+compact 1180x520 steps 6: 235091342336a6fa
+compact 1180x520 steps 7: e1c5381d0f8f9f87
+compact 1180x520 steps 8: 3cdd1c678515f888
+compact 1180x520 steps 9: b133d7b0453f0277
+compact 1180x520 steps 10: 24c11d8a8e65d9a9
+compact 1180x520 steps 11: 509afc8eb7c011a3
+compact 1180x520 steps 12: a7e58f2e4f2d6702
+compact 1180x520 steps 13: 531b34779642e755
+compact 1180x520 steps 14: 250d9039715d6e62
+compact 1180x520 steps 15: d07a1027d5768ebf
+compact 1180x520 steps 16: 11398dd0b177b64b
+compact 1180x520 lane 1: strip 13.000 158.000 619.000 50.000 chip 16.000 160.000 22.000 46.000 hit 13.000 158.000 29.000 50.000 riff 42.000 160.000 44.000 46.000 steps 90.000 160.000 491.000 46.000 stack 585.000 160.000 44.000 46.000
+compact 1180x520 lane 2: strip 13.000 211.000 619.000 50.000 chip 16.000 213.000 22.000 46.000 hit 13.000 211.000 29.000 50.000 riff 42.000 213.000 44.000 46.000 steps 90.000 213.000 491.000 46.000 stack 585.000 213.000 44.000 46.000
+compact 1180x520 lane 3: strip 13.000 264.000 619.000 50.000 chip 16.000 266.000 22.000 46.000 hit 13.000 264.000 29.000 50.000 riff 42.000 266.000 44.000 46.000 steps 90.000 266.000 491.000 46.000 stack 585.000 266.000 44.000 46.000
+compact 834x500 lane 0: strip 13.000 152.000 466.000 50.000 chip 16.000 154.000 22.000 46.000 hit 13.000 152.000 29.000 50.000 riff 42.000 154.000 44.000 46.000 steps 90.000 154.000 338.000 46.000 stack 432.000 154.000 44.000 46.000
+compact 834x500 steps 2: 41be3e2152a08c75
+compact 834x500 steps 3: 28ccec8c05d3f468
+compact 834x500 steps 4: 989bc6bf68e649e0
+compact 834x500 steps 5: 266aa61f0cc611f4
+compact 834x500 steps 6: 44f72740b0e41ae5
+compact 834x500 steps 7: c57d52804ceb1c1d
+compact 834x500 steps 8: 52b796611b067e97
+compact 834x500 steps 9: d7d23fd9e9f9b564
+compact 834x500 steps 10: f033a4c988a1f36c
+compact 834x500 steps 11: b0f29d0d53607a37
+compact 834x500 steps 12: 98f21a6fbea82149
+compact 834x500 steps 13: 41c98883b3e0b2e9
+compact 834x500 steps 14: ec041aa4992ae53c
+compact 834x500 steps 15: 9ca55e81d84d3076
+compact 834x500 steps 16: b51878acc86c1b23
+compact 834x500 lane 1: strip 13.000 205.000 466.000 50.000 chip 16.000 207.000 22.000 46.000 hit 13.000 205.000 29.000 50.000 riff 42.000 207.000 44.000 46.000 steps 90.000 207.000 338.000 46.000 stack 432.000 207.000 44.000 46.000
+compact 834x500 lane 2: strip 13.000 258.000 466.000 50.000 chip 16.000 260.000 22.000 46.000 hit 13.000 258.000 29.000 50.000 riff 42.000 260.000 44.000 46.000 steps 90.000 260.000 338.000 46.000 stack 432.000 260.000 44.000 46.000
+compact 834x500 lane 3: strip 13.000 311.000 466.000 50.000 chip 16.000 313.000 22.000 46.000 hit 13.000 311.000 29.000 50.000 riff 42.000 313.000 44.000 46.000 steps 90.000 313.000 338.000 46.000 stack 432.000 313.000 44.000 46.000
+phone 375x708 tall lane 0: strip 10.000 60.000 355.000 74.000 edit 13.000 63.000 44.000 24.000 hit 13.000 60.000 44.000 30.000 riff 13.000 90.000 44.000 41.000 steps 61.000 63.000 253.000 68.000 count 318.000 63.000 44.000 24.000 stack 318.000 90.000 44.000 41.000
+phone 375x708 tall steps 2: 80b998a6616118ed
+phone 375x708 tall steps 3: 1117a856c8b9fc45
+phone 375x708 tall steps 4: 5e5d0621cea1903a
+phone 375x708 tall steps 5: 6bd23b908fef7334
+phone 375x708 tall steps 6: 95b8aafc91b58baf
+phone 375x708 tall steps 7: 95fbcadc5ba6ea25
+phone 375x708 tall steps 8: af60581d72625134
+phone 375x708 tall steps 9: 561bfeaaf70bd47d
+phone 375x708 tall steps 10: f9d9bb1f10dfdf3b
+phone 375x708 tall steps 11: 470a0689e633471b
+phone 375x708 tall steps 12: 66b94fededd4666f
+phone 375x708 tall steps 13: 890c7c54433b81d0
+phone 375x708 tall steps 14: a72e9af4bda3d406
+phone 375x708 tall steps 15: 351befeb630dd388
+phone 375x708 tall steps 16: e06ded742e8c54fb
+phone 375x708 tall lane 1: strip 10.000 137.000 355.000 74.000 edit 13.000 140.000 44.000 24.000 hit 13.000 137.000 44.000 30.000 riff 13.000 167.000 44.000 41.000 steps 61.000 140.000 253.000 68.000 count 318.000 140.000 44.000 24.000 stack 318.000 167.000 44.000 41.000
+phone 375x708 tall lane 2: strip 10.000 214.000 355.000 74.000 edit 13.000 217.000 44.000 24.000 hit 13.000 214.000 44.000 30.000 riff 13.000 244.000 44.000 41.000 steps 61.000 217.000 253.000 68.000 count 318.000 217.000 44.000 24.000 stack 318.000 244.000 44.000 41.000
+phone 375x708 tall lane 3: strip 10.000 291.000 355.000 74.000 edit 13.000 294.000 44.000 24.000 hit 13.000 291.000 44.000 30.000 riff 13.000 321.000 44.000 41.000 steps 61.000 294.000 253.000 68.000 count 318.000 294.000 44.000 24.000 stack 318.000 321.000 44.000 41.000
+phone 375x708 short lane 0: strip 11.000 61.000 353.000 50.000 edit 14.000 63.000 22.000 46.000 hit 11.000 61.000 29.000 50.000 riff 40.000 63.000 44.000 46.000 steps 88.000 63.000 225.000 46.000 count 0.000 0.000 0.000 0.000 stack 317.000 63.000 44.000 46.000
+phone 375x708 short steps 2: a4f66ba63f307bbc
+phone 375x708 short steps 3: 58133bf77738daf0
+phone 375x708 short steps 4: 91433a697cfd50f5
+phone 375x708 short steps 5: 20040c677b648116
+phone 375x708 short steps 6: c0753d7d958a6ea0
+phone 375x708 short steps 7: e80e322585276757
+phone 375x708 short steps 8: 357fb91494c86c18
+phone 375x708 short steps 9: 621c999bfb2e62a8
+phone 375x708 short steps 10: 6f804348b18dcc8d
+phone 375x708 short steps 11: a27a9cd023205b25
+phone 375x708 short steps 12: 747bfffaa23e27b5
+phone 375x708 short steps 13: 6b9decc55e547bfa
+phone 375x708 short steps 14: 61f6ead0f51621ca
+phone 375x708 short steps 15: a3cac015245e7cc5
+phone 375x708 short steps 16: 9910b34e43622ad
+phone 375x708 short lane 1: strip 11.000 114.000 353.000 50.000 edit 14.000 116.000 22.000 46.000 hit 11.000 114.000 29.000 50.000 riff 40.000 116.000 44.000 46.000 steps 88.000 116.000 225.000 46.000 count 0.000 0.000 0.000 0.000 stack 317.000 116.000 44.000 46.000
+phone 375x708 short lane 2: strip 11.000 167.000 353.000 50.000 edit 14.000 169.000 22.000 46.000 hit 11.000 167.000 29.000 50.000 riff 40.000 169.000 44.000 46.000 steps 88.000 169.000 225.000 46.000 count 0.000 0.000 0.000 0.000 stack 317.000 169.000 44.000 46.000
+phone 375x708 short lane 3: strip 11.000 220.000 353.000 50.000 edit 14.000 222.000 22.000 46.000 hit 11.000 220.000 29.000 50.000 riff 40.000 222.000 44.000 46.000 steps 88.000 222.000 225.000 46.000 count 0.000 0.000 0.000 0.000 stack 317.000 222.000 44.000 46.000
+phone 393x760 tall lane 0: strip 10.000 60.000 373.000 74.000 edit 13.000 63.000 44.000 24.000 hit 13.000 60.000 44.000 30.000 riff 13.000 90.000 44.000 41.000 steps 61.000 63.000 271.000 68.000 count 336.000 63.000 44.000 24.000 stack 336.000 90.000 44.000 41.000
+phone 393x760 tall steps 2: d385d09084ac28a1
+phone 393x760 tall steps 3: e1805efe1ce732b9
+phone 393x760 tall steps 4: a215aa72fc2332a0
+phone 393x760 tall steps 5: 59e6b32a382617ee
+phone 393x760 tall steps 6: 4900e7bf1c900e27
+phone 393x760 tall steps 7: b116004c07747cdf
+phone 393x760 tall steps 8: cecef492ceb2f87f
+phone 393x760 tall steps 9: c9755980411ba7e
+phone 393x760 tall steps 10: ded086d40573849a
+phone 393x760 tall steps 11: b95895063e12f211
+phone 393x760 tall steps 12: 2946e11c7b4abfdd
+phone 393x760 tall steps 13: fe1fd64f20bde22f
+phone 393x760 tall steps 14: 3002bed4f148f442
+phone 393x760 tall steps 15: cc706c46dcb08112
+phone 393x760 tall steps 16: 683c41aa00da3cf3
+phone 393x760 tall lane 1: strip 10.000 137.000 373.000 74.000 edit 13.000 140.000 44.000 24.000 hit 13.000 137.000 44.000 30.000 riff 13.000 167.000 44.000 41.000 steps 61.000 140.000 271.000 68.000 count 336.000 140.000 44.000 24.000 stack 336.000 167.000 44.000 41.000
+phone 393x760 tall lane 2: strip 10.000 214.000 373.000 74.000 edit 13.000 217.000 44.000 24.000 hit 13.000 214.000 44.000 30.000 riff 13.000 244.000 44.000 41.000 steps 61.000 217.000 271.000 68.000 count 336.000 217.000 44.000 24.000 stack 336.000 244.000 44.000 41.000
+phone 393x760 tall lane 3: strip 10.000 291.000 373.000 74.000 edit 13.000 294.000 44.000 24.000 hit 13.000 291.000 44.000 30.000 riff 13.000 321.000 44.000 41.000 steps 61.000 294.000 271.000 68.000 count 336.000 294.000 44.000 24.000 stack 336.000 321.000 44.000 41.000
+phone 393x760 short lane 0: strip 11.000 61.000 371.000 50.000 edit 14.000 63.000 22.000 46.000 hit 11.000 61.000 29.000 50.000 riff 40.000 63.000 44.000 46.000 steps 88.000 63.000 243.000 46.000 count 0.000 0.000 0.000 0.000 stack 335.000 63.000 44.000 46.000
+phone 393x760 short steps 2: d54921df93b1ac84
+phone 393x760 short steps 3: 754791aa747a2c82
+phone 393x760 short steps 4: ce035ee3b2f381e5
+phone 393x760 short steps 5: f1dc141bfee4a276
+phone 393x760 short steps 6: 5b701bb869d55deb
+phone 393x760 short steps 7: 2f746777721a04c1
+phone 393x760 short steps 8: be4ca6c220c117bc
+phone 393x760 short steps 9: 6fc620e927ebb514
+phone 393x760 short steps 10: d2bea9d47bc6b72e
+phone 393x760 short steps 11: adb39652420e883a
+phone 393x760 short steps 12: 8134681fd5046796
+phone 393x760 short steps 13: d93936a2697e47dd
+phone 393x760 short steps 14: 1b4c41d8bc41b297
+phone 393x760 short steps 15: 699ed57deb5c4de7
+phone 393x760 short steps 16: a2a2aa5e745d0a7e
+phone 393x760 short lane 1: strip 11.000 114.000 371.000 50.000 edit 14.000 116.000 22.000 46.000 hit 11.000 114.000 29.000 50.000 riff 40.000 116.000 44.000 46.000 steps 88.000 116.000 243.000 46.000 count 0.000 0.000 0.000 0.000 stack 335.000 116.000 44.000 46.000
+phone 393x760 short lane 2: strip 11.000 167.000 371.000 50.000 edit 14.000 169.000 22.000 46.000 hit 11.000 167.000 29.000 50.000 riff 40.000 169.000 44.000 46.000 steps 88.000 169.000 243.000 46.000 count 0.000 0.000 0.000 0.000 stack 335.000 169.000 44.000 46.000
+phone 393x760 short lane 3: strip 11.000 220.000 371.000 50.000 edit 14.000 222.000 22.000 46.000 hit 11.000 220.000 29.000 50.000 riff 40.000 222.000 44.000 46.000 steps 88.000 222.000 243.000 46.000 count 0.000 0.000 0.000 0.000 stack 335.000 222.000 44.000 46.000
+phone 430x840 tall lane 0: strip 10.000 60.000 410.000 74.000 edit 13.000 63.000 44.000 24.000 hit 13.000 60.000 44.000 30.000 riff 13.000 90.000 44.000 41.000 steps 61.000 63.000 308.000 68.000 count 373.000 63.000 44.000 24.000 stack 373.000 90.000 44.000 41.000
+phone 430x840 tall steps 2: e8f33cbc998c65b9
+phone 430x840 tall steps 3: e5f896d0775e7c0
+phone 430x840 tall steps 4: 726bd05f042f90fa
+phone 430x840 tall steps 5: 674d3ccb0acfeb9f
+phone 430x840 tall steps 6: ed7bf07dbbc783e3
+phone 430x840 tall steps 7: ed757f6884e16771
+phone 430x840 tall steps 8: 491e7134d83425b4
+phone 430x840 tall steps 9: a4ed8e8048752f99
+phone 430x840 tall steps 10: a83880f5b9a7ce0f
+phone 430x840 tall steps 11: f305b1dd638a5c2b
+phone 430x840 tall steps 12: 1a86dd39b0bd00aa
+phone 430x840 tall steps 13: 98e16ffa8ba354e
+phone 430x840 tall steps 14: 6644021f5ef12f42
+phone 430x840 tall steps 15: 373ee9c7743052da
+phone 430x840 tall steps 16: 355bdba92b093a6e
+phone 430x840 tall lane 1: strip 10.000 137.000 410.000 74.000 edit 13.000 140.000 44.000 24.000 hit 13.000 137.000 44.000 30.000 riff 13.000 167.000 44.000 41.000 steps 61.000 140.000 308.000 68.000 count 373.000 140.000 44.000 24.000 stack 373.000 167.000 44.000 41.000
+phone 430x840 tall lane 2: strip 10.000 214.000 410.000 74.000 edit 13.000 217.000 44.000 24.000 hit 13.000 214.000 44.000 30.000 riff 13.000 244.000 44.000 41.000 steps 61.000 217.000 308.000 68.000 count 373.000 217.000 44.000 24.000 stack 373.000 244.000 44.000 41.000
+phone 430x840 tall lane 3: strip 10.000 291.000 410.000 74.000 edit 13.000 294.000 44.000 24.000 hit 13.000 291.000 44.000 30.000 riff 13.000 321.000 44.000 41.000 steps 61.000 294.000 308.000 68.000 count 373.000 294.000 44.000 24.000 stack 373.000 321.000 44.000 41.000
+phone 430x840 short lane 0: strip 11.000 61.000 408.000 50.000 edit 14.000 63.000 22.000 46.000 hit 11.000 61.000 29.000 50.000 riff 40.000 63.000 44.000 46.000 steps 88.000 63.000 280.000 46.000 count 0.000 0.000 0.000 0.000 stack 372.000 63.000 44.000 46.000
+phone 430x840 short steps 2: 4715923dbe2b6887
+phone 430x840 short steps 3: 8468b0ec411c15ca
+phone 430x840 short steps 4: 5ecaf2b6ec488a40
+phone 430x840 short steps 5: a4e08a873591ab40
+phone 430x840 short steps 6: 1b2fc4164765a290
+phone 430x840 short steps 7: 3253fc4625aa53e4
+phone 430x840 short steps 8: a9ce81902754ddb0
+phone 430x840 short steps 9: 84edf2ce2e45bd2a
+phone 430x840 short steps 10: 6d9a4a6849184a2f
+phone 430x840 short steps 11: df3f61a9c54585c3
+phone 430x840 short steps 12: 9eb30541a8665156
+phone 430x840 short steps 13: a339387667f285c0
+phone 430x840 short steps 14: afd2287407d5c9dd
+phone 430x840 short steps 15: dcf5840dc72379e5
+phone 430x840 short steps 16: 31549098628d33fd
+phone 430x840 short lane 1: strip 11.000 114.000 408.000 50.000 edit 14.000 116.000 22.000 46.000 hit 11.000 114.000 29.000 50.000 riff 40.000 116.000 44.000 46.000 steps 88.000 116.000 280.000 46.000 count 0.000 0.000 0.000 0.000 stack 372.000 116.000 44.000 46.000
+phone 430x840 short lane 2: strip 11.000 167.000 408.000 50.000 edit 14.000 169.000 22.000 46.000 hit 11.000 167.000 29.000 50.000 riff 40.000 169.000 44.000 46.000 steps 88.000 169.000 280.000 46.000 count 0.000 0.000 0.000 0.000 stack 372.000 169.000 44.000 46.000
+phone 430x840 short lane 3: strip 11.000 220.000 408.000 50.000 edit 14.000 222.000 22.000 46.000 hit 11.000 220.000 29.000 50.000 riff 40.000 222.000 44.000 46.000 steps 88.000 222.000 280.000 46.000 count 0.000 0.000 0.000 0.000 stack 372.000 222.000 44.000 46.000
+phone 320x520 tall lane 0: strip 10.000 60.000 300.000 74.000 edit 13.000 63.000 44.000 24.000 hit 13.000 60.000 44.000 30.000 riff 13.000 90.000 44.000 41.000 steps 61.000 63.000 198.000 68.000 count 263.000 63.000 44.000 24.000 stack 263.000 90.000 44.000 41.000
+phone 320x520 tall steps 2: d571b6305dfebc0d
+phone 320x520 tall steps 3: ac8d15a023c3b55a
+phone 320x520 tall steps 4: 59ecf282b5fcee93
+phone 320x520 tall steps 5: 2618c70d80690efe
+phone 320x520 tall steps 6: 96f89b79928b3fd6
+phone 320x520 tall steps 7: c6430b6138cb45d0
+phone 320x520 tall steps 8: 21fae0401b21406e
+phone 320x520 tall steps 9: 144846a1e021d209
+phone 320x520 tall steps 10: 3325ffea61a8663d
+phone 320x520 tall steps 11: 3d33ce49139c5822
+phone 320x520 tall steps 12: 8cb1bc577a14255
+phone 320x520 tall steps 13: b22389a0c63ad7fc
+phone 320x520 tall steps 14: 675805e2b8b52281
+phone 320x520 tall steps 15: d7eddc31a7b64497
+phone 320x520 tall steps 16: c07782a65c5b8f33
+phone 320x520 tall lane 1: strip 10.000 137.000 300.000 74.000 edit 13.000 140.000 44.000 24.000 hit 13.000 137.000 44.000 30.000 riff 13.000 167.000 44.000 41.000 steps 61.000 140.000 198.000 68.000 count 263.000 140.000 44.000 24.000 stack 263.000 167.000 44.000 41.000
+phone 320x520 tall lane 2: strip 10.000 214.000 300.000 74.000 edit 13.000 217.000 44.000 24.000 hit 13.000 214.000 44.000 30.000 riff 13.000 244.000 44.000 41.000 steps 61.000 217.000 198.000 68.000 count 263.000 217.000 44.000 24.000 stack 263.000 244.000 44.000 41.000
+phone 320x520 tall lane 3: strip 10.000 291.000 300.000 74.000 edit 13.000 294.000 44.000 24.000 hit 13.000 291.000 44.000 30.000 riff 13.000 321.000 44.000 41.000 steps 61.000 294.000 198.000 68.000 count 263.000 294.000 44.000 24.000 stack 263.000 321.000 44.000 41.000
+phone 320x520 short lane 0: strip 11.000 61.000 298.000 50.000 edit 14.000 63.000 22.000 46.000 hit 11.000 61.000 29.000 50.000 riff 40.000 63.000 44.000 46.000 steps 88.000 63.000 170.000 46.000 count 0.000 0.000 0.000 0.000 stack 262.000 63.000 44.000 46.000
+phone 320x520 short steps 2: 6cd8aa80d766a88c
+phone 320x520 short steps 3: 2a34e11130fba59c
+phone 320x520 short steps 4: f9c01e7784a23448
+phone 320x520 short steps 5: 47776d354f28d3ec
+phone 320x520 short steps 6: 35bd9a06cc2fc351
+phone 320x520 short steps 7: 41f77194dc89d63e
+phone 320x520 short steps 8: b53d4acb21da6123
+phone 320x520 short steps 9: 6b481031c687f59a
+phone 320x520 short steps 10: 603fcbdf01553aff
+phone 320x520 short steps 11: 897ded657bd214ed
+phone 320x520 short steps 12: 6dfe87bf64477315
+phone 320x520 short steps 13: 147f2e7b5af2d3b1
+phone 320x520 short steps 14: ef82b4a728f86f95
+phone 320x520 short steps 15: f6ab28cf0921bad9
+phone 320x520 short steps 16: 574632946ff645f2
+phone 320x520 short lane 1: strip 11.000 114.000 298.000 50.000 edit 14.000 116.000 22.000 46.000 hit 11.000 114.000 29.000 50.000 riff 40.000 116.000 44.000 46.000 steps 88.000 116.000 170.000 46.000 count 0.000 0.000 0.000 0.000 stack 262.000 116.000 44.000 46.000
+phone 320x520 short lane 2: strip 11.000 167.000 298.000 50.000 edit 14.000 169.000 22.000 46.000 hit 11.000 167.000 29.000 50.000 riff 40.000 169.000 44.000 46.000 steps 88.000 169.000 170.000 46.000 count 0.000 0.000 0.000 0.000 stack 262.000 169.000 44.000 46.000
+phone 320x520 short lane 3: strip 11.000 220.000 298.000 50.000 edit 14.000 222.000 22.000 46.000 hit 11.000 220.000 29.000 50.000 riff 40.000 222.000 44.000 46.000 steps 88.000 222.000 170.000 46.000 count 0.000 0.000 0.000 0.000 stack 262.000 222.000 44.000 46.000
+phone 402x620 tall lane 0: strip 10.000 60.000 382.000 74.000 edit 13.000 63.000 44.000 24.000 hit 13.000 60.000 44.000 30.000 riff 13.000 90.000 44.000 41.000 steps 61.000 63.000 280.000 68.000 count 345.000 63.000 44.000 24.000 stack 345.000 90.000 44.000 41.000
+phone 402x620 tall steps 2: 6b55f05fbc964724
+phone 402x620 tall steps 3: 559d550e6d39e194
+phone 402x620 tall steps 4: e7152787cfd67ef7
+phone 402x620 tall steps 5: d43b1e7e58981fda
+phone 402x620 tall steps 6: 60a9c907fb0ba747
+phone 402x620 tall steps 7: e386aba636b181d8
+phone 402x620 tall steps 8: 678df63da0c4b54f
+phone 402x620 tall steps 9: 8c8ac07671e1917a
+phone 402x620 tall steps 10: 4823e57b985ca682
+phone 402x620 tall steps 11: 6479b8dc8ebfd66f
+phone 402x620 tall steps 12: 91d2d4c4741d340b
+phone 402x620 tall steps 13: ab726913a078630a
+phone 402x620 tall steps 14: 9263ebb7f8bd1484
+phone 402x620 tall steps 15: 3e7da7f25c4d96b3
+phone 402x620 tall steps 16: de98cc2b81e39aae
+phone 402x620 tall lane 1: strip 10.000 137.000 382.000 74.000 edit 13.000 140.000 44.000 24.000 hit 13.000 137.000 44.000 30.000 riff 13.000 167.000 44.000 41.000 steps 61.000 140.000 280.000 68.000 count 345.000 140.000 44.000 24.000 stack 345.000 167.000 44.000 41.000
+phone 402x620 tall lane 2: strip 10.000 214.000 382.000 74.000 edit 13.000 217.000 44.000 24.000 hit 13.000 214.000 44.000 30.000 riff 13.000 244.000 44.000 41.000 steps 61.000 217.000 280.000 68.000 count 345.000 217.000 44.000 24.000 stack 345.000 244.000 44.000 41.000
+phone 402x620 tall lane 3: strip 10.000 291.000 382.000 74.000 edit 13.000 294.000 44.000 24.000 hit 13.000 291.000 44.000 30.000 riff 13.000 321.000 44.000 41.000 steps 61.000 294.000 280.000 68.000 count 345.000 294.000 44.000 24.000 stack 345.000 321.000 44.000 41.000
+phone 402x620 short lane 0: strip 11.000 61.000 380.000 50.000 edit 14.000 63.000 22.000 46.000 hit 11.000 61.000 29.000 50.000 riff 40.000 63.000 44.000 46.000 steps 88.000 63.000 252.000 46.000 count 0.000 0.000 0.000 0.000 stack 344.000 63.000 44.000 46.000
+phone 402x620 short steps 2: 5e439d61d1fc160c
+phone 402x620 short steps 3: f3ee21a2f4fead51
+phone 402x620 short steps 4: 277141047efff77f
+phone 402x620 short steps 5: d758ee8f17ffc1cb
+phone 402x620 short steps 6: 479c63aa14c7cf1e
+phone 402x620 short steps 7: ea59b7bcbe5e9184
+phone 402x620 short steps 8: ebce6d76d962a7c4
+phone 402x620 short steps 9: ecad8f07bb6c2210
+phone 402x620 short steps 10: e53a371c44f853aa
+phone 402x620 short steps 11: 6178d92d04ed5530
+phone 402x620 short steps 12: d6cd49de3dd1e856
+phone 402x620 short steps 13: 8c2452b11744eebf
+phone 402x620 short steps 14: 24b0c3a2f7142934
+phone 402x620 short steps 15: d1c7ee43d18a641d
+phone 402x620 short steps 16: 26cd901bf29dbe5f
+phone 402x620 short lane 1: strip 11.000 114.000 380.000 50.000 edit 14.000 116.000 22.000 46.000 hit 11.000 114.000 29.000 50.000 riff 40.000 116.000 44.000 46.000 steps 88.000 116.000 252.000 46.000 count 0.000 0.000 0.000 0.000 stack 344.000 116.000 44.000 46.000
+phone 402x620 short lane 2: strip 11.000 167.000 380.000 50.000 edit 14.000 169.000 22.000 46.000 hit 11.000 167.000 29.000 50.000 riff 40.000 169.000 44.000 46.000 steps 88.000 169.000 252.000 46.000 count 0.000 0.000 0.000 0.000 stack 344.000 169.000 44.000 46.000
+phone 402x620 short lane 3: strip 11.000 220.000 380.000 50.000 edit 14.000 222.000 22.000 46.000 hit 11.000 220.000 29.000 50.000 riff 40.000 222.000 44.000 46.000 steps 88.000 222.000 252.000 46.000 count 0.000 0.000 0.000 0.000 stack 344.000 222.000 44.000 46.000
+controller 364x380 lane - drum false: d3ca8d8a1ba7338
+controller 364x380 lane - drum true: d3ca8d8a1ba7338
+controller 364x380 lane 0 drum false: 78c25cfe8d170b04
+controller 364x380 lane 0 drum true: c43140ceb800e9f
+controller 364x380 lane 3 drum false: fd33e84bcd1872ed
+controller 364x380 lane 3 drum true: 612117f1c218682e
+controller 560x520 lane - drum false: 2e13a82f751c116f
+controller 560x520 lane - drum true: 984cbb570b671f89
+controller 560x520 lane 0 drum false: 2e13a82f751c116f
+controller 560x520 lane 0 drum true: 984cbb570b671f89
+controller 560x520 lane 3 drum false: b9f929abfd7652a4
+controller 560x520 lane 3 drum true: ba2eac1a5c9f65ac
+controller 300x300 lane - drum false: 43acde08ed7d80c4
+controller 300x300 lane - drum true: 43acde08ed7d80c4
+controller 300x300 lane 0 drum false: 674656e0be9a3c73
+controller 300x300 lane 0 drum true: b4ea1019b579bc58
+controller 300x300 lane 3 drum false: aa4b60ae773b7236
+controller 300x300 lane 3 drum true: bbfbc2db0d480d95
