@@ -1,0 +1,132 @@
+# LANE STRIP TIDY — findings and plan
+
+Ferry: `Docs/ferry-lane-strip-tidy.md` (Paul, 2026-12-26; pasted 2026-12-27). Branch `feature/lane-strip-tidy`, from main `cbb9acb5`. Read on main as it stood that night; paths are under `Fourfold/`. Short names: LSB = `Engine/LaneStripBands.swift`, LSBP = `UI/LaneStripBandPainter.swift`, PPB = `UI/PartPlayButton.swift`, DER = `Engine/Derivations.swift`, ELU = `UI/EuclidLaneUI.swift`, PAGE = `UI/EuclideousPage.swift`.
+
+Paul approved the plan at the foot of this file on 2026-12-27, with its readings.
+
+## Before starting (the ferry asks)
+
+- **LIVE DISPLAY FIXES** is not in this repo: no text, no branch, no log entry.
+- **DRUM RATCH LANES** is on main, nothing unmerged.
+- **MINI MELODIC** is on main. Its session's `fix/drags-stop-and-light` was pushed and not yet landed: it touches PAGE (drags, one line in `partPlayButton`), ELU (+7) and DER (+20). This branch is built on main and rebased onto that one when it lands.
+- **The SCENES slots' pictures** (on main since 2026-12-26, after the ferry was written) borrow the strip's rest colour through a test (`FourfoldScenesTests`, `LaneStripBandMetrics.stepFill`). They are not named in the ferry and keep their look, with a constant of their own.
+
+## (a) Where the strip and its PLAY buttons are drawn
+
+One chain serves every layout:
+
+`laneCometRow` (PAGE:3629) → `laneCometRowBody` (:3632) builds `EuclidLaneBox` (:3675; ELU:175-253) with `partPlayButton` as `leadTile` (:3720) and `soloButton` (:3719) → `EuclidCometBar` (ELU:325) → `drawLaneStripBands` (LSBP:105), which hands a DRUM lane to `drawDrumLaneStrip` (LSBP:274).
+
+- **The rails** are an overlay of `EuclidLaneBox` (ELU:230-252), `railH` 2: RIFF's along the top from `riffRailX` to `width − badgeReserve`, STACK's along the bottom from `leadReserve` to the right edge. A DRUM lane reads `playDrumOn` / `playSwapOn` (:235-236). They fade over 0.15 s and dim to 42 % on a solo-silenced lane.
+- **The strip's frames:** `laneStripIsSlim` (ELU:547), `laneStripBandFrames` (ELU:549; LSB:220) → `LaneStripBandFrames` (LSB:204). `riffBandFrac` / `stackBandFrac` (ELU:207) are 0 or 1 from the plan's `riffPartOn` / `notesPartOn`.
+- **The painter's input** is built inline (ELU:587; struct LSBP:22). MELODIC order (LSBP): glow :131, cells :140-165, ALT :175, CC :183, rank marks :190-214 (`laneStripDrawRankMark` :94), riff chips :220-229 (`laneStripDrawChip` :478), stack chips :234-257 (`laneStripDrawFooterChip` :442), the cap :262. The sounding ring is `laneStripDrawSoundStroke` :467.
+- **The button:** `partPlayButton` (PAGE:4193-4245) works out on, sounding, the note chip (`partNoteChip` :4248, `drumPlayChip` :4268) and the name ("DRUM" / "KIT" by `nameOverride` :4201), in a 30 Hz `TimelineView`. `EuclideousPartPlayButton` (PPB:28): tile :189-199, pressed :196, the triangle `EuclideousPartPlayLampShape` (:10, :226-239), text :171-180, chips :147/:163 (they reuse the strip's two chip functions), touch area :61-95.
+
+| Layout | Entry | Notes |
+|---|---|---|
+| FULL cards, landscape and portrait | `laneCard` PAGE:3800 → :3834 | row 44 |
+| Compact | `compactStripRow` PAGE:2618 | same views; ground #1D1E22 with a lane gradient under the selected lane (:2577-2590) |
+| Mini (iPhone) | `phoneLaneStrip` PAGE:15233 → `compactStripRow(tall:)` | SHORT = Compact's parts; TALL: strip 74, PLAY buttons 44 × 41 in `phoneStripColumn` (:15265); `riffRailX` (ELU:172, PAGE:3743) |
+| Fourfold Controller, LANES | `aloneLane` PAGE:2148 → :2163 | rows 44 or 68 (`EuclideousLanesAlone`, `Engine/ControllerModel.swift:145`) |
+| MIX card back (hidden) | PAGE:4047 | same row |
+| Random mode cards (dev) | PAGE:4788-4789 | the two buttons only, `rail: false` (`UI/RandomModePainter.swift:61-94`) |
+
+Separate copies, untouched (ferry 9.3): MIX v2's `EuclideousMixV2BandCanvas` (`UI/MixPanelV2Views.swift:354`) and v1's (`UI/MixPanelViews.swift:161`); SEQ's `FourfoldSeqModePlay` (`UI/SeqModeViews.swift:341`); the scene pictures (`Engine/ScenesPanelLayout.swift`, `fourfoldScenePictureMarks`). The lock card and the reel draw no strip.
+
+Dead code met: `drawEuclideousStrip` (`UI/LaneStripPainter.swift:135`, no callers; `euclideousStripChipPaint` DER:11458 serves only it), `tileStrokePath` (PPB:203), the `railEdge` argument (passed PAGE:4238, never read), `laneTopRowFrames` (LSB:175, tests only), `stripHitColour(atPlayhead: true)`, `drawDrumRoleGlyph` (LSBP:422), `M.answerLineH`, `M.hitAlpha`, `M.tileFill` / `tileBorder`, `M.trackCornerRadius`, the grey off-chip branch (LSBP:497-499).
+
+Pure sizes and colours: `LaneStripBandMetrics` (LSB:18-95), `laneStripBandHeights` (:103), `laneStripIsSlim` (:115), chip helpers (:233-272), `StackRankTuning` (:275), `stackRankColour` (:312), `stackRankLightColour` (:309), `stackRankInk` (:315), `rankSlotRect` (:327), `stripCellLook` (:349), `LaneRankBarTuning` (:357), `laneStripTickRect` (:369), `EuclideousPartNoteChip` (:559), `EuclideousDrumPlayChip` (:588), `euclideousDrumPlayChipFill` (:608). In DER: `EuclideousLaneCardMetrics` (:5273; `playButtonW` 44, `cometRowH` 44), `EuclideousCompactMetrics` (:5991), `euclideousCompactStripParts` (:6062), `EuclideousPartPlayLook` (:6194-6210), `euclideousPartPlayType` (:6219-6238), `stripHitColour` (:9805), `stripHitMidColour` (:9814), `riffMapColour` (:9816). `Engine/PhoneLayout.swift`: `EuclideousPhoneMetrics` (:15), `euclideousPhoneStripParts` (:114). `EuclideousStripPlan` is in `UI/LaneStripPainter.swift:42`.
+
+## (b) Values in source that differ from the ferry's "today"
+
+The same: strip 44 (`cometRowH`, DER:5274); rows 2 / 1 / 9 / 1 / 18 / 1 / 9 / 1 / 2 (LSB:91-108); MELODIC hits 31 with one part off and 44 with both (LSB:108, :223); chips at rest 78 % (`chipRestOpacity`), radius 3, 8 pt digits; the sounding ring 1 pt #F2F4F7 inset 0.5; slim under 12 wide on screen with chips 4 tall; a hit's gradient with a 3 pt lane bar; rests #27292E with a 1 pt white 3 % highlight; #3A3D44 under the playhead; a 2 pt #F2F4F7 cap; CC line 1, hit dots 3, playhead dot 4; stack numbers only where the rank set changes (LSB:127-138).
+
+Different:
+
+1. **Button on:** lane colour at 14 % (`runFillAlpha`) over the card and a 1 pt inner stroke at 50 % (`runStrokeAlpha`), inset 0.5, radius 7 (`tileRadius`) (PPB:195-197, DER:6201/6207). **Off:** #25272C (`tileRestFillHex`), no stroke. Pressed: #2B2D33 laid over.
+2. **Note chip:** 24 × 9 on RIFF / DRUM, 25 × 9 on STACK / KIT (width = 44 − inset − triangle 7 − gap 3 − right margin 3; PPB:138-148). It stands in place of the word PLAY, right of the triangle. Digits 8 pt. It shows while the part is on, heard, the transport runs and a note-on has reached an output (PAGE:4249, :4269).
+3. **Labels:** RIFF and DRUM 10 pt, 0.08 em; STACK and KIT 9 pt, 0.05 em; leading inset 7 (riff) and 6 (stack); #F2F4F7 on and off. PLAY: 7 pt, 0.84, #AAB0BA. Triangle 7 × 7.5; on: lane colour, 100 % while a note sounds, else 55 %; off: a 1.1 pt #AAB0BA outline (DER:6231-6236, PPB:229-235).
+4. **Rails:** lane colour at 100 %. RIFF's runs from the button's OUTER edge, over the button, to the last step's far edge; STACK's from x = 48 through the STACK button's outer edge (ELU:238-243). Hence the notch.
+5. **Chip digits:** riff always #141518 (`chipInk`); stack #16171A on ranks 5 to 8 and #E4E6EA on 1 to 4 (`stackRankInk`, LSB:315-318); a REPEAT chip's digits take the chip's colour.
+6. **Several voices:** a segment under 4 wide collapses to one chip at the lowest rank (LSB:261-267).
+7. **Slim chips:** 60 % / 100 % opacity, radius 1, no ring (LSB:47-50).
+8. **Hits:** corner radius a constant 5 (`cellRadius`). Colours are OKLCH: dark L 0.46, C 0.10 at the lane's hue; mid a 50 % OKLCH mix of the lane colour and dark (DER:9777-9814). The playing hit: lane colour → mid, with a glow of the lane colour at 40 %, blurred 10.
+9. **Rank marks:** slot (hit − 5) ÷ 8 = 1.625 in an 18-tall hit; a filled bar max(1, slot − 0.5) tall, radius 0.5; riff inset 2 a side (1 under 12 wide), stack inset 4 (3); at rest the part's colour at 50 %, #F2F4F7 while sounding. CLARITY 4.5's outlines need a slot of 4, that is a hit 37 tall; the tallest possible is 36, so they never draw.
+10. **DRUM lanes:** rows stay reserved whatever is off (`riffPartOn` / `notesPartOn` forced true, PAGE:3535-3536); only the rails follow the PLAY states, and the KIT rail follows PLAY KIT, not SWAP | LAYER. The main drum's pill: lane 25 %, radius 4, width max(16, 7 a digit), 11 pt digits, #F2F4F7 ink (they overflow the 9 pt row); playing: #F2F4F7 with #0D0F14 digits (LSBP:371-388). The bottom bar: the lane's colour on steps the drum was sent this pass, #F2F4F7 while it sounds, none otherwise (LSBP:326-329).
+11. **Light mode today:** button on = ink at 14 % plus an ink stroke (`accent.opacity`, not a role); rails, bottom bars and the glow ink; hits fill 2 → fill; the playing hit ink → fill 2; rests rest B (#DFE2E7); under the playhead rest A (#D3D6DC); cap and ring #15171C. Tokens: `FourfoldLaneTone.light` (`Engine/StyleTokens.swift:107-112`), ink / fill / fill 2 / wash: red AB4140 / FDB1AB / FFC7C3 / FFDFDD; blue 0073A2 / 8AD2F9 / ADE0FC / D2EDFC; yellow 8C6000 / E1C482 / EBD5A7 / F2E7CE; green 3A7B20 / AAD69D / C3E2B9 / DDEED8.
+
+Comments out of date: LSB:101 ("hC 19 / 31.5") and LSB:10 ("hH 10 / hC 20, slot 1.375").
+
+`LaneStripBandMetrics` today: headerRatio 0.2; rowGap 1; railH 2; chipRadius 3; chipLabel 8; chipLabelAdvance 0.6; chipRestOpacity 0.78; chipInk #141518; soundStroke #F2F4F7; inkStrokeMinH 12; chipLabelCapRatio 0.72; slimCellW 12; slimBandH 4; slimChipRadius 1; slimRestOpacity 0.6; tickH 2; offChipStroke #3A3D44; offChipLabel #5A5E66; emptySlotFill #2B2D33; stepFill #27292E; playheadStepFill #3A3D44; bottomBarH 3; cellRadius 5; restHighlight #FFFFFF at 0.03, 1 tall; glowBlur 10; glowAlpha 0.40; slotPad 1; outlineStroke 1; outlineRadius 1.5; slotInsetTB 0.4; riffInset 2; stackInset 4; riffInsetNarrow 1; stackInsetNarrow 3; narrowCell 12; slotFallback 4; barMinH 1; barRadius 0.5; ccLineAlpha 0.20; ccHitDotAlpha 0.35; ccPlayheadDotAlpha 0.55; ccHitDot 3; ccPlayheadDot 4; ccSamplesPerStep 8; ccInk #F2F4F7.
+
+Literals still unnamed in the painters: LSBP:81 (CC line 1), :178 (ALT outline), :279-281 (0.42), :332-336 (kit ring), :343-349 (strike dots), :372-385 (drum pill), :396-407 (kit chip), :469-471 (ring insets), :490 (hollow dash); LSB:336, :610; PPB:96, :134-140, :183-184, :197; DER:6231-6236; ELU:241/245.
+
+## (c) What else the strip draws (kept as built, ferry 9.2)
+
+- **Playhead glow** (LSBP:131-139; drum :284-292).
+- **CC trace** (`laneStripDrawCC`, LSBP:76-89): shows with STRIP CC on and a lane that can emit (PAGE:3650-3670).
+- **ALT:** a 1.5 pt #F2F4F7 inner outline on alt hits while running (LSBP:175-180).
+- **FILL:** only the playhead cell changes (`fillPlayheadFlash`, LSBP:122-128); no region mark.
+- **GATE OFF:** 42 % on a withheld riff chip and mark, a played stack chip hidden and its predicted one dimmed; the hit dims only when no part plays on it (LSBP:153, :198-251).
+- **The three dims:** solo-silenced (strip and rails 42 %, ELU:217/:248), muted (canvas 42 %, ELU:717), both parts off (hits only, `cellDim`, ELU:575).
+- **REPEAT:** a hollow chip with a 1 pt dash [3,2] and a label in the map colour (LSBP:489-491). **TIE** draws as a plain hit; there is no tie mark.
+- **Unpredicted stack slot:** a flat #2B2D33 rect, radius 3 (1 slim), no label (LSBP:252-253).
+- **A reader lane's source colour** on its chips and riff marks (LSBP:196, :224). **POLY:** extra riff marks in the cell. **PING-PONG:** one leg at a time.
+- **Lock** (dev): a dashed outline and a 34 × 34 badge between the strip and the STACK button (ELU:215/:221). **ANSWER** (hidden): a 2 pt line in the source lane's colour along the bottom (ELU:216).
+- **The hold swell:** the row at 1.07× after 0.3 s (ELU:264-266). Untouched (LIVE DISPLAY FIXES §10).
+- **DRUM lanes:** RATCH's ticks in the two chip rows on the RATCH tab (LSBP:358-369; `Engine/LaneRatchetUI.swift:82-87`); extra-strike dots along a cell's top (LSBP:341-351); the Controller's slim bar for a number too wide (LSBP:379-382). Held drum selectors have no look of their own.
+
+Possible fault met, not changed: the CC trace's top edge is set at y = 10 where the hits start at y = 13, and it ignores `cellsY` (ELU:568).
+
+## (d) DRUM lanes today
+
+The drum strip paints what was SENT (STRIP OUTPUT, 2026-12-09), in three layers (LSBP:294-299): the pattern's cells, what each part sent this pass (`drumOut`), what sounds now.
+
+- **PLAY DRUM off:** `drumDim` 42 % on the bar and the top number, but nothing is sent, so neither shows; the top rail fades; the row stays reserved; the cells keep full strength unless both parts are off.
+- **PLAY KIT off:** `swapDim` 42 % on the ring and the kit's number, in practice absent; bottom rail hidden; row reserved.
+- **SWAP | LAYER off:** no kit notes; the KIT button inert at 42 % (PPB:96); the rail still follows PLAY KIT; row reserved and empty.
+- **A kit drum on a rest or on a hit it takes:** the same dotted ring, 1.5 pt (1.25 slim), white at 80 %, dash [0.01, 3.25], solid white while it sounds (LSBP:331-337). Its number below: a chip with #2A2D34 fill and a 1 pt lane ring at 60 %, radius 2, 7 pt (LSBP:390-409, `euclideousSwapChipFrames` DER:13807).
+- **Not painted any more:** SWAP's hollow hit, LAYER's white border, the vacated hit, the role glyphs, the predicted `drumChip` / `swapChip`. They are still computed (DER:11481-11595).
+- **Lingering marks:** a part switched off keeps its sent marks for a pass and a step (LSB:675-690).
+
+## Where the text and the code disagree, and what is built (approved)
+
+1. **7.2:** white band while the hit sounds, main drum or kit; none at rest. The lane-coloured "sent this pass" bar goes; the number over the hit still says it.
+2. **7.6:** "kit drums as built" is the sent-note look of (d). Kept exactly.
+3. **4.5:** the built collapse under 4 wide stays, with "no digits under 5.5" added.
+4. **2.3:** the note chip keeps its place beside the triangle, at 20 × 10, 6.5 from the trailing edge, the same on both buttons.
+5. **Random mode's buttons** (dev) show the band too: it is part of an on button.
+6. **Test 3's rank split** is what the contrast function must give; another split is reported, the function kept.
+7. **Test 7:** nothing measures frame cost today; a DEBUG-only timer round the strip's draw call, read on the picture stage.
+8. **7.4 and the masters:** a MELODIC lane's row and rail also go when its header master is off (PAGE:3536). DRUM lanes do the same with the DRUM and KIT masters.
+9. **Test 5:** nothing in the app can hold a beat (the playhead is `anchor + elapsed × tempo ÷ 60`, ELU:485), so a playing strip never shows the same frame twice. The pictures come from a stage with hand-made states, plus stopped shots of the real page.
+
+Also: the scene pictures keep their look; the CC trace's top edge and the dead code are reported, not changed; "lane N %" mixes are per 8-bit channel, rounded, so the ferry's hexes are the tests' expected values.
+
+## How it is built
+
+- **A pure look layer** in LSB (and `EuclideousPartPlayLook` in DER): every new number a named constant; the mixed colours on a given ground; ONE digit-ink function by contrast for every chip; the hit gradient; the radius by step width; the rank marks' rects; the rails' reach; the button's shape and its chip's frame. Painters only fill.
+- **Ground:** the card (#17191E) or Compact's strip fill (#1D1E22). Mixes are computed solids, so Compact has its own hexes.
+- **Light mode:** `fourfoldLightHex` (`Engine/FourfoldTheme.swift:21-66`) is an exact-hex lookup, then an HSL lightness mirror. The strip's values are table entries (:85-100), pinned by `LightModeTests.swift:61-70`. Each new computed dark solid is registered with its light value; one light value per dark hex (the last write wins, :79-107), near misses do not match (#22242A already maps to control white, :94), and a hex with two roles passes the explicit pair as `laneStripSoundInnerColour` does (LSBP:466).
+- **DRUM rows:** a collapsed band never gets height 0: `hH` stays, `hC` grows, `cellsY` moves, `headerY` / `footerY` stay (LSB:106-109, :223-229). `drawDrumLaneStrip` never reads the fractions, so the top numbers and the Controller's slim bar (LSBP:371-388), the kit's numbers (:391-409) and RATCH's ticks (:362, :365) get the guard the melodic painter has. One pure function: DRUM shown = its PLAY and the DRUM master; KIT shown = SWAP | LAYER on, its PLAY and the KIT master (the button's own expression, PAGE:4209). It replaces the forced `true` at PAGE:3536, and the rail reads the same two flags in both modes. RATCH's ticks already hide for a part that is off (`Engine/LaneRatchetUI.swift:97-109`; `LaneRatchetTabTests.swift:152-154`).
+
+## Tests and tooling met
+
+- **Pin today's looks and will change:** `LaneStripBandsTests` (`testSoundingChipMetrics` :62, `testRankMarksInsetsAndOrder` :110, `testCellLooks` :132, `testPartNoteChip` :193, `testButtonTypeAtT44` :69), `LaneStripClarityTests` (`testSlimChipOpacity` :59, `testHitColoursAreEvenAndContrasty` :84, `testRankBarGeometryIsAmendmentOnes` :132, `testPlayTileNoteChipUsesTheSameStrokeRule` :154), `PartPlayButtonTests` (`testLooks` :11, `testFixedTypeModel` :30), `PlayButtonsAmendmentTests` (`testTheTypeSizes` :112, `testTheTileNeverChangesAndTheOffLooksAreTheRatifiedGreys` :138), `LightModeTests` (`testLaneStripTonesLight` :61), `FourfoldScenesTests` (the rest colour's tie).
+- **Pin frames and must not change:** `PlayButtonsAmendmentTests` (`testTheFramesAtEveryLayout` :26, `testTheReferenceNumbers` :70, `testTheStripReservesTheSameBandsEverywhere` :86), `LaneStripBandsTests` (`testBandHeights` :12, `testPartAwareCollapseAndBandPositions` :27, `testTopRowFramesAndChipSlotsMatchCells` :75), `CompactLayoutTests.testStripParts` :70, `PhoneLayoutTests` (:145-160, `testTheMastersStandOverThePlayColumns` :224), `FourfoldControllerTests` (`testTheLanesFrames` :240, `testEveryFrameAtEveryHostSize` :409), `LaneRatchetTabTests` :134.
+- **Nothing sounds different:** `run.sh --golden` and the diff; `PresetGoldenTests.testEveryDocumentRendersTheSameMessageStreamAtEveryWindowSize` :135; the as-saved pins `OutGridAsSavedTests` :201/:212, `DrumRatchAsSavedTests` :179, `GateModesAsSavedTests` :197-221.
+- **Pictures:** `reference-captures.sh <dir> [dark|light]` (`FourfoldReferenceCaptureTests`: 1190 × 726, 814 × 1102, Compact 900 × 600 by `-fourfold.compactMode always`; stopped; `ONLY=`, `TIMES=`); `appearance-captures.sh`; `screenshots.sh` (`--autoplay`); the harness app's Controller stage (`Scripts/fourfold-harness/Harness/ControllerStage.swift:3-9`, `run.sh:116-119`). The app takes `--fresh`, `--autoplay`, `--window-size=WxH`, `-fourfold.appearance 0/1/2`, `-fourfold.compactMode off/auto/always`; no argument names a document or a beat. A prepared session works only as `Library/Application Support/Fourfold/session.state` (`Scripts/appstore/capture.sh:26-32`).
+- **The seam for a stage:** the playhead, the note feed and the plan are plain parameters of `EuclidLaneBox` (ELU:76, :93-97); `EuclidLiveClock(tempo: 0, playing: true, anchor: (k + 0.5) × sub)` holds the playhead on step k. `EuclideousStripPlan` needs five fields (`UI/LaneStripPainter.swift:42-86`); `EuclideousStripHit` is all defaults (DER:11466-11487).
+- **Frame cost:** no signposts, no XCTest `measure`, no harness option.
+- **Guide pictures that show a strip:** `lanestrip.jpg`, `lanestrip-drum.jpg`, `overview.jpg`, `overview-drum.jpg`, and every `card-*.jpg` (the card's top row). Out of date once this ships; out of the ferry's scope.
+
+## Build order
+
+1. This file and the ferry text; frames pinned from unmodified main; the picture stage; pictures of today's strip in test 5's states.
+2. §1 to §3: rows, buttons, rails.
+3. §4: chips.
+4. §5 and §6: hits, rests, the playhead, rank marks, CC dots.
+5. §7: DRUM lanes.
+6. §8: light mode. Then the records on the branch.
+
+Before the last push: the full unit suite once, the golden diff, the Mini's and the Controller's UI tests, the stack-budget test. One build at a time on this Mac.
